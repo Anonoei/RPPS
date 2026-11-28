@@ -4,6 +4,12 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## Unreleased
+
+### Breaking
+- **pysdrlib 0.5.2 or newer is required** (was 0.5.1): its `File` and `Formats` pickle, which `rp.source.File` relies
+  on.
+
 ## 0.7.0 (2026-11-27)
 
 ### Breaking
