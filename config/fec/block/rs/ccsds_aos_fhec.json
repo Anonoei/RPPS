@@ -1,0 +1,16 @@
+{
+  "type": "rs",
+  "comment": [
+    "CCSDS AOS frame header error control: the shortened RS (10,6) over GF(16) (x^4+x+1), roots alpha^6..alpha^9.",
+    "Its six information symbols are header bits 0-15 and 40-47, its four check symbols bits 48-63 (a code step over",
+    "those bits, taken out of the header in that order)"
+  ],
+  "ref": "CCSDS 732.0-B-4 4.1.2.6",
+  "tags": ["ccsds"],
+  "n": 10,
+  "k": 6,
+  "m": 4,
+  "poly": 19,
+  "fcr": 6,
+  "prim": 1
+}

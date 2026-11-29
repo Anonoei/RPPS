@@ -1,0 +1,12 @@
+{
+  "type": "word",
+  "comment": [
+    "ACARS block start: '+' '*' SYN SYN SOH, each character 7 bits and odd parity, least significant bit first (0xAB",
+    "0x2A 0x16 0x16 0x01 as sent, parity included, in that order)"
+  ],
+  "ref": "ARINC 618 2.2",
+  "tags": ["acars"],
+  "word": "0x0116162AAB",
+  "bits": 40,
+  "order": "lsb"
+}

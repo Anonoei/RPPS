@@ -1,0 +1,33 @@
+{
+  "extends": "apsk/16apsk",
+  "comment": [
+    "DVB-S2X 4+12APSK: DVB-S2's points and labels, the outer radius (gamma) of the rates DVB-S2X adds (`rate`)"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.4.3, tables 11a, 11b",
+  "tags": ["dvb-s2x"],
+  "rings": [{"n": 4, "pha": 45}, {"n": 12, "pha": 15, "mag": {"param": "rate.gamma"}}],
+  "params": {
+    "gamma": null,
+    "rate": {
+      "default": null,
+      "example": "26/45",
+      "comment": [
+        "the LDPC code identifier, which sets gamma, ring 2's radius over ring 1's (EN 302 307-2 tables 11a, 11b;",
+        "the same in normal and short frames where both have it)"
+      ],
+      "choices": {
+        "26/45": {"gamma": 3.7},
+        "3/5": {"gamma": 3.7},
+        "28/45": {"gamma": 3.5},
+        "23/36": {"gamma": 3.1},
+        "25/36": {"gamma": 3.1},
+        "13/18": {"gamma": 2.85},
+        "140/180": {"gamma": 3.6},
+        "154/180": {"gamma": 3.2},
+        "7/15": {"gamma": 3.32},
+        "8/15": {"gamma": 3.5},
+        "32/45": {"gamma": 2.85}
+      }
+    }
+  }
+}

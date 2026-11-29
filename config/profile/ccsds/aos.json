@@ -1,0 +1,24 @@
+{
+  "extends": "ccsds/tm_rs",
+  "comment": [
+    "CCSDS AOS transfer frames over Reed-Solomon coding (ccsds/tm_rs): the 223 x depth bytes of each frame, its",
+    "primary header read (no frame header error control, no frame error control field: the RS code checks the frame;",
+    "`header` picks ccsds_aos_fecf or ccsds_aos_fhec). The payload is all after the header.",
+    "Each frame is one message, the header's (not also a `frame` one):",
+    "crc_ok False where the RS decoder failed, True only with the FECF, else None, so the header alone never passes",
+    "for a verified layer in blind identification"
+  ],
+  "ref": "CCSDS 732.0-B-4 4.1",
+  "params": {
+    "header": {
+      "default": "ccsds_aos",
+      "blind": false,
+      "choices": ["ccsds_aos", "ccsds_aos_fecf", "ccsds_aos_fhec"],
+      "comment": "the primary header's definition: plain, with the FECF, or with the (uncorrected) FHEC field"
+    }
+  },
+  "steps": {
+    "block": {"message": null},
+    "+end": [{"link": "header", "id": "aos", "name": {"param": "header"}, "length": {"expr": "8*223*depth"}}]
+  }
+}

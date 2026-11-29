@@ -1,0 +1,27 @@
+{
+  "extends": "apsk/dvbs2x",
+  "comment": [
+    "DVB-S2X 2+4+2APSK (8APSK): rings of 2, 4 and 2 points. The points are listed by label (point i carries i)"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.4.2, tables 10a, 10b",
+  "tags": ["dvb-s2x"],
+  "params": {
+    "rate": {
+      "default": null,
+      "example": "100/180",
+      "comment": "the LDPC code identifier, which sets the ring radii over ring 1's (EN 302 307-2 table 10b)",
+      "choices": {"100/180": {"gamma1": 5.32, "gamma2": 6.8}, "104/180": {"gamma1": 6.39, "gamma2": 8.0}}
+    }
+  },
+  "points": [
+    {"mag": 1, "pha": 180},
+    {"mag": {"param": "rate.gamma1"}, "pha": 243.36},
+    {"mag": {"param": "rate.gamma1"}, "pha": 116.64},
+    {"mag": {"param": "rate.gamma2"}, "pha": 180},
+    {"mag": 1, "pha": 0},
+    {"mag": {"param": "rate.gamma1"}, "pha": 296.64},
+    {"mag": {"param": "rate.gamma1"}, "pha": 63.36},
+    {"mag": {"param": "rate.gamma2"}, "pha": 0}
+  ],
+  "maps": [{"map": [0, 1, 2, 3, 4, 5, 6, 7], "comment": "DVB-S2X", "tags": ["dvb-s2x"]}]
+}

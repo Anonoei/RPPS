@@ -1,0 +1,11 @@
+{
+  "type": "halfsine",
+  "comment": [
+    "The pulse of MSK as a linear modulation (Laurent): a half-sine two symbols long, here at 10 samples a symbol (20",
+    "samples). With each symbol turned 90 degrees further than the one before, it is MSK: ACARS' audio at 24 kS/s"
+  ],
+  "ref": "P. Laurent, IEEE Trans. Comm. 34(2), 1986",
+  "tags": ["acars"],
+  "kind": "symbol",
+  "sps": 20
+}

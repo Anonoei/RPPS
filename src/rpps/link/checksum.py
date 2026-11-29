@@ -3,8 +3,11 @@
     {"base": "crc", "type": "checksum", "algorithm": "internet",   sum | internet | fletcher | adler | xor
      "width": 16,                                                   bits of the value (sum, xor: 8, 16 or 32)
      "word": 16, "endian": "big",                                   sum, xor: the message read as words of this many bits
-     "negate": false,                                               sum: the two's complement of the sum (Intel HEX, NMEA's
-                                                                    is xor) so that message + checksum sums to 0
+     "modulus": 256,                                                sum, fletcher: the sums are taken mod this (default:
+                                                                    sum 2**width; fletcher 2**(width/2) - 1)
+     "negate": false,                                               the check bytes that bring the sums over message +
+                                                                    checksum to 0 mod the modulus (sum: Intel HEX;
+                                                                    fletcher: two check values, see below)
      "xorout": "0x0",                                               XORed onto the value
      "refin": false,                                                the bytes are sent least significant bit first
      "order": "big",                                                the value's bytes as sent after the message
@@ -12,7 +15,11 @@
 
     internet  RFC 1071: the ones' complement of the ones' complement sum of big-endian 16-bit words (a last odd byte
               padded with a zero)
-    fletcher  width 16: two sums of bytes mod 255 (value sum2 << 8 | sum1); width 32: of 16-bit words (`endian`) mod 65535
+    fletcher  width 16: two sums of bytes mod 255 (value sum2 << 8 | sum1); width 32: of 16-bit words (`endian`) mod 65535.
+              `modulus` for others (256: sums that wrap in a byte). With `negate`, the value is not the sums but the two
+              check values that make both sums over the message and them 0 (ISO/IEC 8073's checksum): over a message
+              with sums c0, c1, first -(c0 + c1) then c1, both mod the modulus (value first << width/2 | second)
+              (`crc/fletcher16_mod256`: Orbcomm and Inmarsat-C packets)
     adler     Adler-32 (zlib): sums of bytes mod 65521, value s2 << 16 | s1
 
 It has the `crc` interface (width, compute, compute_bits, to_bytes, to_bits, field, syndrome, encode, decode), so it goes
@@ -27,7 +34,7 @@ ALGORITHMS = ("sum", "internet", "fletcher", "adler", "xor")
 
 class checksum(_code):
     def __init__(self, log, algorithm="sum", width=8, word=8, endian="big", negate=False, xorout=0, refin=False,
-                 order="big", check=None, name="checksum"):
+                 order="big", check=None, name="checksum", modulus=None):
         super().__init__(log, None, 1, 1)
         if algorithm not in ALGORITHMS:
             raise ConfigError(f"{name}: algorithm is one of {ALGORITHMS}, not {algorithm!r}")
@@ -41,6 +48,14 @@ class checksum(_code):
             raise ConfigError(f"{name}: width and word are 8, 16 or 32 bits")
         if endian not in ("big", "little") or order not in ("big", "little"):
             raise ConfigError(f"{name}: endian and order are big or little")
+        top = 1 << (width//2 if algorithm == "fletcher" else width) # (what a sum can hold)
+        if modulus is None:
+            modulus = top - 1 if algorithm == "fletcher" else top
+        elif algorithm not in ("sum", "fletcher"):
+            raise ConfigError(f"{name}: a modulus goes with sum or fletcher, not {algorithm}")
+        elif not 2 <= modulus <= top:
+            raise ConfigError(f"{name}: the modulus is 2 to {top}, not {modulus}")
+        self.modulus = modulus
         self.algorithm, self.width, self.word, self.endian, self.negate = algorithm, width, word, endian, negate
         self.xorout, self.refin, self.order = xorout, refin, order
         self.mask = (1 << width) - 1
@@ -58,8 +73,8 @@ class checksum(_code):
         data = bytes(data)
         a = self.algorithm
         if a == "sum":
-            v = sum(self._words(data, self.word)) & self.mask
-            v = (-v) & self.mask if self.negate else v
+            v = sum(self._words(data, self.word)) % self.modulus
+            v = -v % self.modulus if self.negate else v
         elif a == "xor":
             v = 0
             for w in self._words(data, self.word):
@@ -71,11 +86,13 @@ class checksum(_code):
                 s = (s & 0xFFFF) + (s >> 16)
             v = ~s & 0xFFFF
         elif a == "fletcher":
-            half, mod = (8, 255) if self.width == 16 else (16, 65535)
+            half, mod = self.width//2, self.modulus
             s1 = s2 = 0
             for w in (data if half == 8 else self._words(data, 16)):
                 s1 = (s1 + w) % mod
                 s2 = (s2 + s1) % mod
+            if self.negate: # The two check values that bring both sums to 0
+                s1, s2 = s2, -(s1 + s2) % mod
             v = s2 << half | s1
         else: # adler
             s1, s2 = 1, 0

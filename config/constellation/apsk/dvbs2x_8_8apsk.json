@@ -1,0 +1,36 @@
+{
+  "extends": "apsk/dvbs2x",
+  "comment": [
+    "DVB-S2X 8+8APSK of normal frames at 90/180, 96/180 and 100/180: two rings of 8.",
+    "The points are listed by label (point i carries i)"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.4.3, tables 11c, 11d",
+  "tags": ["dvb-s2x"],
+  "params": {
+    "rate": {
+      "default": null,
+      "example": "90/180",
+      "comment": "the LDPC code identifier, which sets the ring radii over ring 1's (EN 302 307-2 table 11d)",
+      "choices": {"90/180": {"gamma1": 2.19}, "96/180": {"gamma1": 2.19}, "100/180": {"gamma1": 2.19}}
+    }
+  },
+  "points": [
+    {"mag": 1, "pha": 22.5},
+    {"mag": 1, "pha": 67.5},
+    {"mag": 1, "pha": 157.5},
+    {"mag": 1, "pha": 112.5},
+    {"mag": 1, "pha": 337.5},
+    {"mag": 1, "pha": 292.5},
+    {"mag": 1, "pha": 202.5},
+    {"mag": 1, "pha": 247.5},
+    {"mag": {"param": "rate.gamma1"}, "pha": 22.5},
+    {"mag": {"param": "rate.gamma1"}, "pha": 67.5},
+    {"mag": {"param": "rate.gamma1"}, "pha": 157.5},
+    {"mag": {"param": "rate.gamma1"}, "pha": 112.5},
+    {"mag": {"param": "rate.gamma1"}, "pha": 337.5},
+    {"mag": {"param": "rate.gamma1"}, "pha": 292.5},
+    {"mag": {"param": "rate.gamma1"}, "pha": 202.5},
+    {"mag": {"param": "rate.gamma1"}, "pha": 247.5}
+  ],
+  "maps": [{"map": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "comment": "DVB-S2X", "tags": ["dvb-s2x"]}]
+}

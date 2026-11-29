@@ -1,0 +1,20 @@
+{
+  "extends": "dvbs2_short",
+  "abstract": true,
+  "comment": "DVB-S2X short frame outer BCH codes (t = 12, DVB-S2's polynomials) of the lengths DVB-S2 does not have",
+  "ref": "EN 302 307-2 V1.4.1 5.3.1, table 6",
+  "tags": ["dvb-s2x"],
+  "t": 12,
+  "variants": {
+    "columns": ["name", "n", "k", "comment"],
+    "rows": [
+      ["dvbs2x_short_11_45", 3960, 3792, "DVB-S2X short frame outer BCH, LDPC code 11/45 (kldpc=3960)"],
+      ["dvbs2x_short_4_15", 4320, 4152, "DVB-S2X short frame outer BCH, LDPC code 4/15 (kldpc=4320)"],
+      ["dvbs2x_short_14_45", 5040, 4872, "DVB-S2X short frame outer BCH, LDPC code 14/45 (kldpc=5040)"],
+      ["dvbs2x_short_7_15", 7560, 7392, "DVB-S2X short frame outer BCH, LDPC code 7/15 (kldpc=7560)"],
+      ["dvbs2x_short_8_15", 8640, 8472, "DVB-S2X short frame outer BCH, LDPC code 8/15 (kldpc=8640)"],
+      ["dvbs2x_short_26_45", 9360, 9192, "DVB-S2X short frame outer BCH, LDPC code 26/45 (kldpc=9360)"],
+      ["dvbs2x_short_32_45", 11520, 11352, "DVB-S2X short frame outer BCH, LDPC code 32/45 (kldpc=11520)"]
+    ]
+  }
+}

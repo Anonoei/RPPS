@@ -1,0 +1,9 @@
+{
+  "extends": "ccsds/tc",
+  "comment": [
+    "CCSDS telecommand without the randomizer (optional with BCH coding, managed per mission): otherwise ccsds/tc"
+  ],
+  "ref": "CCSDS 231.0-B-4 6.1",
+  "steps": {"random": null},
+  "controls": {"start": {"drive": {"random": null}}, "frame": {"drive": {"random": null}}}
+}

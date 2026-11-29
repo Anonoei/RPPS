@@ -1,0 +1,13 @@
+{
+  "ref": "GOES LRIT receiver specification",
+  "tags": ["ccsds"],
+  "title": "GOES LRIT (before GOES-R)",
+  "profile": "goes/lrit",
+  "features": {
+    "modulation": ["bpsk"],
+    "baud": 293883.0,
+    "beta": 0.5,
+    "frequency": [[1690800000.0, 1691200000.0]],
+    "burst": false
+  }
+}

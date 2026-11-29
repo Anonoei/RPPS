@@ -1,0 +1,79 @@
+{
+  "comment": [
+    "CCSDS turbo coded telemetry: BPSK, each codeword (information block k, nominal rate 1/2, 1/3, 1/4 or 1/6, both",
+    "encoders terminated) behind the 32/r-bit attached sync marker of its rate, the codeword randomized (not the",
+    "marker). The information block is one transfer frame with its frame error control field, which checks it.",
+    "Timing and carrier by block estimators, each frame found by its marker among the symbols (which sets the 180",
+    "degree ambiguity and, frame to frame, follows the phase), soft decoded.",
+    "Measured with these defaults (12 frames of k 1784, three seeds):",
+    "every frame down to -1.5 dB Es/N0 at rate 1/2, -2.5 at 1/3, -3.5 at 1/4 and -6 at 1/6;",
+    "the block estimators need some 8192 symbols"
+  ],
+  "ref": "CCSDS 131.0-B-5 6, 9, 10",
+  "tags": ["ccsds"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per symbol"},
+    "k": {
+      "default": 1784,
+      "choices": [1784, 3568, 7136, 8920],
+      "comment": "information block length: the transfer frame, FECF included, in bits"
+    },
+    "rate": {
+      "default": "1/2",
+      "choices": {
+        "1/2": {"code": "1_2", "inv": 2, "asm": "ccsds_asm_turbo_1_2", "threshold": 0.45},
+        "1/3": {"code": "1_3", "inv": 3, "asm": "ccsds_asm_turbo_1_3", "threshold": 0.36},
+        "1/4": {"code": "1_4", "inv": 4, "asm": "ccsds_asm_turbo_1_4", "threshold": 0.31},
+        "1/6": {"code": "1_6", "inv": 6, "asm": "ccsds_asm_turbo_1_6", "threshold": 0.26}
+      },
+      "comment": "nominal code rate"
+    },
+    "randomizer": {
+      "default": "additive/ccsds",
+      "blind": false,
+      "choices": ["additive/ccsds", "additive/ccsds_long"],
+      "comment": "the 255-bit randomizer (as most spacecraft send) or issue 5's 131071-bit one (additive/ccsds_long)"
+    },
+    "header": {
+      "default": "ccsds_tm_fecf",
+      "blind": false,
+      "choices": ["ccsds_tm_fecf", "ccsds_aos_fecf"],
+      "comment": "the transfer frame: TM or AOS, with its FECF (mandatory with turbo coding)"
+    }
+  },
+  "requires": {
+    "baud": null,
+    "Fs": "baud*sps",
+    "bw": "1.35*baud",
+    "min_samples": "3*sps*(32*rate.inv + (k + 4)*rate.inv)",
+    "comment": "any symbol rate: given, or measured"
+  },
+  "defaults": {
+    "timing": {
+      "method": "oerder_meyr",
+      "comment": "long windows and a low gate: the low rates sit near -6 dB Es/N0",
+      "min_symbols": 8192,
+      "window": 0,
+      "gate": 1.0
+    },
+    "carrier": {"min_symbols": 4096, "gate": 1.0}
+  },
+  "steps": [
+    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"sync": "carrier", "order": 2, "constellation": "bpsk"},
+    {
+      "sync": "frame",
+      "id": "asm",
+      "sequence": {"param": "rate.asm"},
+      "length": {"expr": "32*rate.inv + (k + 4)*rate.inv"},
+      "threshold": {"param": "rate.threshold"},
+      "segments": 1
+    },
+    {"symbol": "constellation", "name": "bpsk"},
+    {"code": "marker", "sequence": {"param": "rate.asm"}, "length": {"expr": "(k + 4)*rate.inv"}},
+    {"code": "scramble", "name": {"param": "randomizer"}, "length": {"expr": "(k + 4)*rate.inv"}},
+    {"code": "block", "name": {"expr": "'turbo/ccsds_' + rate.code"}, "args": {"k": {"param": "k"}}},
+    {"link": "header", "id": "frame", "name": {"param": "header"}, "length": {"param": "k"}}
+  ]
+}

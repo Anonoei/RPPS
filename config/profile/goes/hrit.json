@@ -1,0 +1,22 @@
+{
+  "extends": "ccsds/aos_packets",
+  "comment": [
+    "GOES-R HRIT / EMWIN (1694.1 MHz, 927 kBd BPSK):",
+    "concatenated coding, the convolutional code K=7 171/133 without inversion of G2, differential (NRZ-M) data bits",
+    "undone after it, 1024-byte CADUs (the 32-bit marker, a randomized block of four interleaved RS(255,223) codewords",
+    "in the dual basis) holding 892-byte AOS frames, M_PDU space packets, virtual channel 63 idle.",
+    "NRZ-M, the code and the layout are as the open receivers goestools and SatDump decode the broadcast;",
+    "NOAA's public page gives the rate, the codes and the roll-off. Receive only (its packet step)"
+  ],
+  "ref": "NOAASIS HRIT/EMWIN reception; CCSDS 131.0-B-5, 732.0-B-4; goestools, SatDump",
+  "params": {"depth": {"default": 4, "comment": "Reed-Solomon interleaving depth"}},
+  "requires": {"baud": "927e3", "Fs": "baud*sps", "bw": "1.205e6", "min_samples": "3*sps*2*(32 + 8*255*depth)"},
+  "steps": {
+    "shape": {"pulse": "rrc/0p30"},
+    "+after:constellation": [
+      {"sync": "puncture", "conv": "k7_171_133/1_2"},
+      {"code": "conv", "name": "k7_171_133/1_2"},
+      {"code": "line", "name": "nrzm"}
+    ]
+  }
+}

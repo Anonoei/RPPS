@@ -1,0 +1,9 @@
+{
+  "type": "additive",
+  "comment": [
+    "CCSDS telemetry's 131071-bit pseudo-randomizer, restarts every frame (issue 5's; additive/ccsds the 255-bit one)"
+  ],
+  "ref": "CCSDS 131.0-B-5 10",
+  "tags": ["ccsds"],
+  "sequence": "ccsds_long"
+}

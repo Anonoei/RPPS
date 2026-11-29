@@ -1,6 +1,7 @@
 {
   "ref": "ITU-R M.1371",
   "title": "AIS",
+  "profile": "ais/vhf",
   "features": {
     "modulation": ["2fsk", "gmsk", "msk"],
     "baud": 9600,

@@ -14,6 +14,11 @@ what to use instead.
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
 ### Added
+- Profiles from definitions: `ais/vhf`, `ax25/g3ruh9600`, `acars/vhf`; `ccsds/tm_turbo`, `ccsds/aos`,
+  `ccsds/aos_packets`, telecommand (`ccsds/tc`, `tc_clear`, `tc_pm`); `goes/hrit`, `goes/lrit`; `meteor/lrpt`,
+  `meteor/lrpt_oqpsk`; `dvbs2x/normal` (DVB-S2X normal and short frames; not 128APSK, medium or VL-SNR frames).
+- Checksums: `modulus` for `sum` and `fletcher`, `negate` on `fletcher` (check bytes bringing both sums to 0);
+  `crc/fletcher16_mod256` (Orbcomm, Inmarsat-C).
 - Block codes take `"puncture"` and `"shorten"`; arranged codes have batch methods and keep the LDPC device kernel.
 - Large LDPC codes encode from their sparse checks, without a dense generator.
 - Quasi-cyclic LDPC `shifts` allow several circulants a block.

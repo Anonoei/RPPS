@@ -1,0 +1,43 @@
+{
+  "abstract": true,
+  "type": "block",
+  "comment": [
+    "DVB-S2X bit interleavers: the LDPC codeword written column by column into as many columns as a symbol has bits,",
+    "each row read in the order of the MODCOD's pattern (row_perm: 0 the leftmost, first written, column).",
+    "Those whose pattern DVB-S2 has are DVB-S2's definitions"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.3.3, tables 9a, 9b",
+  "tags": ["dvb-s2x"],
+  "variants": {
+    "columns": ["name", "length", "cols", "row_perm"],
+    "rows": [
+      ["dvbs2x_8psk_102", 64800, 21600, [1, 0, 2]],
+      ["dvbs2x_16apsk_0321", 64800, 16200, [0, 3, 2, 1]],
+      ["dvbs2x_16apsk_2301", 64800, 16200, [2, 3, 0, 1]],
+      ["dvbs2x_16apsk_2310", 64800, 16200, [2, 3, 1, 0]],
+      ["dvbs2x_16apsk_3012", 64800, 16200, [3, 0, 1, 2]],
+      ["dvbs2x_16apsk_3021", 64800, 16200, [3, 0, 2, 1]],
+      ["dvbs2x_16apsk_3201", 64800, 16200, [3, 2, 0, 1]],
+      ["dvbs2x_16apsk_3210", 64800, 16200, [3, 2, 1, 0]],
+      ["dvbs2x_32apsk_21430", 64800, 12960, [2, 1, 4, 3, 0]],
+      ["dvbs2x_32apsk_40213", 64800, 12960, [4, 0, 2, 1, 3]],
+      ["dvbs2x_32apsk_40312", 64800, 12960, [4, 0, 3, 1, 2]],
+      ["dvbs2x_64apsk_124053", 64800, 10800, [1, 2, 4, 0, 5, 3]],
+      ["dvbs2x_64apsk_201543", 64800, 10800, [2, 0, 1, 5, 4, 3]],
+      ["dvbs2x_64apsk_305214", 64800, 10800, [3, 0, 5, 2, 1, 4]],
+      ["dvbs2x_64apsk_421053", 64800, 10800, [4, 2, 1, 0, 5, 3]],
+      ["dvbs2x_64apsk_520143", 64800, 10800, [5, 2, 0, 1, 4, 3]],
+      ["dvbs2x_256apsk_01234567", 64800, 8100, [0, 1, 2, 3, 4, 5, 6, 7]],
+      ["dvbs2x_256apsk_40372156", 64800, 8100, [4, 0, 3, 7, 2, 1, 5, 6]],
+      ["dvbs2x_256apsk_46320571", 64800, 8100, [4, 6, 3, 2, 0, 5, 7, 1]],
+      ["dvbs2x_256apsk_50743612", 64800, 8100, [5, 0, 7, 4, 3, 6, 1, 2]],
+      ["dvbs2x_256apsk_75642301", 64800, 8100, [7, 5, 6, 4, 2, 3, 0, 1]],
+      ["dvbs2x_8psk_102_short", 16200, 5400, [1, 0, 2]],
+      ["dvbs2x_16apsk_2103_short", 16200, 4050, [2, 1, 0, 3]],
+      ["dvbs2x_16apsk_2130_short", 16200, 4050, [2, 1, 3, 0]],
+      ["dvbs2x_16apsk_3201_short", 16200, 4050, [3, 2, 0, 1]],
+      ["dvbs2x_32apsk_10423_short", 16200, 3240, [1, 0, 4, 2, 3]],
+      ["dvbs2x_32apsk_41230_short", 16200, 3240, [4, 1, 2, 3, 0]]
+    ]
+  }
+}

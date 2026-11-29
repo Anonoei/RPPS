@@ -1,0 +1,17 @@
+{
+  "extends": "ccsds_tc",
+  "comment": "CCSDS TC transfer frame with its frame error control field (CRC-16 over header and data field)",
+  "ref": "CCSDS 232.0-B-4 4.1.2, 4.1.4",
+  "fields": [
+    {"name": "version", "bits": 2},
+    {"name": "bypass", "bits": 1},
+    {"name": "control", "bits": 1},
+    {"name": "spare", "bits": 2},
+    {"name": "scid", "bits": 10},
+    {"name": "vcid", "bits": 6},
+    {"name": "length", "bits": 10, "tx": "bits//8 + 6"},
+    {"name": "seq", "bits": 8}
+  ],
+  "payload": "8*(length + 1) - 56",
+  "fcs": "crc16_ccitt_false"
+}

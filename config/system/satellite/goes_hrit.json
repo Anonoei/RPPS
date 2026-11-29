@@ -1,0 +1,13 @@
+{
+  "ref": "NOAASIS HRIT/EMWIN reception",
+  "tags": ["ccsds"],
+  "title": "GOES-R HRIT/EMWIN",
+  "profile": "goes/hrit",
+  "features": {
+    "modulation": ["bpsk"],
+    "baud": 927000.0,
+    "beta": 0.3,
+    "frequency": [[1694000000.0, 1694200000.0]],
+    "burst": false
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "extends": "ccsds/tc",
+  "comment": [
+    "CCSDS telecommand on a residual carrier (PCM/PSK/PM): the NRZ symbols on a sine subcarrier (16 or 8 kHz) phase",
+    "modulate the carrier at a low index. The residual carrier is estimated and taken off, one subcarrier sideband",
+    "shifted to 0 and low-passed (the other, 3 dB, is not used), and the symbols read as ccsds/tc does.",
+    "The capture is complex baseband around the carrier at `sps` x `baud`. Receive only (transmit:",
+    "ccsds/tc's CLTU bits, modulated by the caller)"
+  ],
+  "ref": "CCSDS 401.0-B 2.2, CCSDS 231.0-B-4",
+  "params": {
+    "sps": {"default": 64, "comment": "samples per symbol (128 kS/s at 2000 baud)"},
+    "baud": {"default": 2000, "comment": "symbol rate"},
+    "subcarrier": {"default": 16000, "comment": "subcarrier frequency [Hz]: 16000 or 8000"}
+  },
+  "requires": {
+    "baud": "baud",
+    "Fs": "baud*sps",
+    "bw": "2*(subcarrier + 2*baud)",
+    "min_samples": "sps*200",
+    "comment": "the subcarrier below half the sample rate"
+  },
+  "steps": {
+    "+before:shape": [
+      {"sync": "carrier", "id": "residual", "order": 1, "min_symbols": 4096, "gate": 0},
+      {"signal": "shift", "freq": {"expr": "-subcarrier"}},
+      {"signal": "lowpass", "cutoff": {"expr": "1.5*baud"}, "transition": {"expr": "baud"}, "atten_db": 40}
+    ],
+    "shape": {"pulse": "rect/symbol"}
+  }
+}
