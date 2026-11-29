@@ -7,7 +7,7 @@
 """
 # pysdrlib is imported when a format is first asked for: `import rpps` works without it (codes, profiles, analysis)
 
-NEED = (0, 5) # pysdrlib before 0.5 named formats otherwise ("cf32" was two float16): its files would be read as noise
+NEED = (0, 6) # The oldest pysdrlib sources and sinks take (pyproject.toml): before 0.5, "cf32" was two float16
 
 def pysdrlib():
     """The pysdrlib module, refused (ImportError) when it is older than NEED"""
@@ -15,7 +15,7 @@ def pysdrlib():
     have = tuple(int(p) for p in lib.__version__.split(".")[:2] if p.isdigit())
     if have < NEED:
         raise ImportError(f"rpps needs pysdrlib >= {'.'.join(map(str, NEED))}, this is {lib.__version__} ({lib.__file__}): "
-                          f"its format names differ, so samples would be misread. pip install -U pysdrlib")
+                          f"pip install -U pysdrlib")
     return lib
 
 def ls():

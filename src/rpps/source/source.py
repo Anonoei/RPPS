@@ -446,13 +446,10 @@ class Device(Source):
 
     @staticmethod
     def _context_of(sdr):
-        """The radio's RxContext (pysdrlib 0.5.1 on), None from one that can't say"""
-        get = getattr(sdr, "get_rx_context", None)
-        if get is None: # pysdrlib before 0.5.1
-            return None
+        """The radio's RxContext, None from one that can't say"""
         from pysdrlib import err
         try:
-            return get()
+            return sdr.get_rx_context()
         except (err.NotSupported, err.RemoteError): # a device that doesn't answer it (a server older than 0.5.1): no context
             return None
 

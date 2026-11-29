@@ -7,8 +7,17 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
-- **pysdrlib 0.5.2 or newer is required** (was 0.5.1): its `File` and `Formats` pickle, which `rp.source.File` relies
-  on.
+- **pysdrlib 0.6.0 or newer is required** (was 0.5.1). A source or sink refuses an older one by name. Its own
+  breaking changes reach code that uses a radio directly: see pysdrlib's changelog (what a server accepts from a client, a
+  remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
+
+### Fixed
+- `rp.source.DeviceSink.count` counts the samples the device queued: a `write` that another thread's `close` or
+  `stop_tx` ends early queues fewer than it was given.
+- `rp.source.SigMF` takes `core:offset` off the sample numbers of captures and annotations: a part of a recording split
+  over files was read from the wrong sample.
+- `rp.source.SigMFSink` declares the `pysdrlib` SigMF extension at the version of the pysdrlib that wrote it (was always
+  1.0.0).
 
 ## 0.7.0 (2026-11-27)
 

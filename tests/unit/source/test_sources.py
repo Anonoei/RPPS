@@ -130,14 +130,32 @@ def test_udp_source_ends_on_silence():
     y = np.concatenate([b.data for b in src(512)])
     assert len(y) == 2000 and np.allclose(y, _tone(2000), atol=2/127)
 
+def test_sigmf_samples_count_from_the_files_first(tmp_path):
+    """A recording split over files (`core:offset`): captures and annotations number samples across all of them"""
+    tone = np.arange(100, dtype=np.complex64)
+    tone.tofile(tmp_path/"part.sigmf-data")
+    meta = {"global": {"core:datatype": "cf32_le", "core:sample_rate": 1e6, "core:offset": 1000},
+            "captures": [{"core:sample_start": 0, "core:frequency": 1e6},
+                         {"core:sample_start": 900, "core:frequency": 2e6},
+                         {"core:sample_start": 1050, "core:frequency": 3e6}],
+            "annotations": [{"core:sample_start": 10, "core:sample_count": 5, "core:label": "before"},
+                            {"core:sample_start": 990, "core:sample_count": 30, "core:label": "across"},
+                            {"core:sample_start": 1040, "core:label": "within"}]}
+    (tmp_path/"part.sigmf-meta").write_text(json.dumps(meta))
+    with rp.source.SigMF(tmp_path/"part") as src:
+        assert (src.cf, len(src)) == (2e6, 100) and np.array_equal(src.peek(100), tone)
+        assert [(c["core:sample_start"], c["core:frequency"]) for c in src.captures] == [(0, 2e6), (50, 3e6)]
+        assert [(a["core:label"], a["core:sample_start"], a.get("core:sample_count")) for a in src.annotations] == [
+            ("across", 0, 20), ("within", 40, None)]
+
 def test_bad_urls():
     with pytest.raises(ValueError):
         rp.source.Socket("cf32", "http://x:1")
 
-def test_a_pysdrlib_before_0_5_is_refused_by_name(monkeypatch):
-    """pysdrlib < 0.5 named the formats otherwise ("cf32" two float16s): its files would be read as noise, so a source
-    refuses it with the version and the fix rather than giving samples"""
+def test_an_old_pysdrlib_is_refused_by_name(monkeypatch):
+    """A source refuses a pysdrlib older than it needs with the version and the fix, rather than giving samples (before
+    0.5, "cf32" named two float16s: files read as noise)"""
     pysdrlib = pytest.importorskip("pysdrlib")
-    monkeypatch.setattr(pysdrlib, "__version__", "0.4.6")
-    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.5, this is 0\.4\.6"):
+    monkeypatch.setattr(pysdrlib, "__version__", "0.5.2")
+    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.6, this is 0\.5\.2"):
         rp.source.formats.get("cf32")

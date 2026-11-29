@@ -8,8 +8,6 @@ import pytest
 import rpps as rp
 
 pysdrlib = pytest.importorskip("pysdrlib")
-if not hasattr(pysdrlib, "RxContext"):
-    pytest.skip("pysdrlib before 0.5.1 has no RxContext", allow_module_level=True)
 from pysdrlib.base import caps
 
 LNB = caps.Chain(lo=5.15e9, invert=True, name="C-band LNB")
