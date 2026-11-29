@@ -7,6 +7,10 @@ frame step's `frame` and `frame_bits` driving the header's `frame` and `length`)
 Packets that cross frames (`rpps.link.packets`, `{"link": "packets"}`): a stream of packets in fixed frames' data fields,
 cut back out by a pointer (CCSDS first header pointer, DVB-S2 SYNCD) and each packet's length, per channel.
 
+Messages split across frames (`rpps.link.reassemble`, `{"link": "reassemble"}`): fragments that each say where they
+belong (first and last flags, segment number and count, an address word that starts one) joined back, per channel, with
+a check over the whole message.
+
 Captures (`rpps.link.capture`): a profile's messages as packets of a link type (config/linktype), for Wireshark and
 interfaces (rpps.source.PcapSink, rpps.source.Tun), each rule with its inverse for transmitting.
 """

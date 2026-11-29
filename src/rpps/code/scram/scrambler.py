@@ -16,6 +16,7 @@ from ...math import gf2
 
 
 SURE = 50.0 # LLR of a bit that is known (a frame marker): certain, short of overflowing anything
+_KEEP = object() # control(): the frame length stays
 
 class Scram(base.rpps.Pipe):
     """Scrambler parent class"""
@@ -190,16 +191,80 @@ class Additive(Scram):
             marker: the first byte of each frame as sent (DVB: the inverted sync byte, 0xB8), written on encode, and
             `sync` (default marker ^ 0xFF) written on decode. The stream must start on a frame boundary.
         length (a profile's control): every `length` bits from where a frame starts (a DVB-S2 BBFRAME)
+
+    Two more a profile's control (or `control`) can set, for the operator forms:
+        offset: where in the sequence a frame starts: after each restart (and each `length` bits) the sequence runs from
+            this position instead of its first (P25 phase 2: slot k of a superframe from bit 360 k). Not for `frame`
+        seed: the register's start (an integer in the component's bit order, or bits): which component is `seed_component`
+            (the definition's key, or `seed_from`), needed when the sequence has several (an LTE Gold sequence: 1). Given
+            alone to a scrambler with frames of its own (`length`, `period`, `frame`), it holds from the next frame start;
+            else, or with a frame start (`frame`, `length`, `offset`), from here, where the sequence restarts
     """
     SOFT = True
+    offset = 0
 
-    def __init__(self, sequence, frame=None, period=None):
+    def __init__(self, sequence, frame=None, period=None, seed_component=None):
         super().__init__()
-        self.seq = sequence
+        self.seq = self._unseeded = sequence
         self.frame = frame
         self.period = None if period is None else int(period)
         self.marker = None if frame is None else frame.get("marker")
         self._mask = None
+        self._seeded = None # A sequence with a new seed, waiting for a frame start
+        self.seed_from(seed_component)
+
+    def seed_from(self, component=None):
+        """Which component of the sequence `control(seed=...)` starts (None: its only one)"""
+        parts = getattr(self._unseeded, "specs", None)
+        if component is not None and (parts is None or not 0 <= int(component) < len(parts)):
+            raise ConfigError(f"scramble {self.seq.name}: seed_component {component}: the sequence has "
+                              f"{len(parts or [])} components")
+        self.seed_component = None if component is None else int(component)
+        takes = {"length": "live", "frame": "live"}
+        if self.frame is None:
+            takes["offset"] = "live"
+        if parts is not None and (self.seed_component is not None or len(parts) == 1):
+            takes["seed"] = "live"
+        self.CONTROLS = takes
+
+    def _frames_of(self):
+        """Bits in a frame the scrambler keeps by itself, None: frames start only where a control says"""
+        return self.length or (len(self.mask()) if self.frame is not None or self.period is not None else None)
+
+    def control(self, length=_KEEP, frame=None, offset=_KEEP, seed=_KEEP):
+        """As Scram.control (`length`, `frame`), and `offset` and `seed` (see the class; None: they stay as they are)"""
+        bare = length is _KEEP and frame is None and offset is _KEEP and seed is _KEEP
+        offset = None if offset is _KEEP else offset
+        seed = None if seed is _KEEP else seed
+        seeded = None
+        if offset is not None:
+            if "offset" not in self.CONTROLS or int(offset) < 0:
+                raise ConfigError(f"scramble {self.seq.name}: offset {offset}: not negative, and not with `frame`")
+        if seed is not None:
+            if "seed" not in self.CONTROLS:
+                raise ConfigError(f"scramble {self.seq.name}: no seed to set (a recurrence; name `seed_component` when it "
+                                  f"has several)")
+            try:
+                seeded = self._unseeded.seeded(seed, self.seed_component or 0)
+            except ValueError as e:
+                raise ConfigError(f"scramble {self.seq.name}: seed {seed!r}: {e}") from None
+        if seeded is not None:
+            self._seeded = seeded
+            if length is _KEEP and frame is None and offset is None and self._frames_of():
+                return # (from the next frame start)
+        if offset is not None:
+            self.offset = int(offset)
+        if length is not _KEEP:
+            super().control(length, frame)
+        elif frame is not None or offset is not None or seed is not None:
+            self._restart = True
+        elif bare:
+            super().control()
+
+    def _reseed(self):
+        """A frame starts: a new seed holds from here"""
+        if self._seeded is not None:
+            self.seq, self._seeded, self._mask = self._seeded, None, None
 
     def __str__(self):
         return f"{type(self).__name__}:{self.seq.name}"
@@ -253,15 +318,25 @@ class Additive(Scram):
             self.control(**params)
         if not self.length or self.frame is not None or self.period is not None:
             return None
+        self._reseed() # (a kernel's frame starts here)
         from ..kernels import XorMask
-        return XorMask(self.seq.bits(self.length), Category.CODE, Rep.CHANNEL if how == "*" else Rep.DATA, self.seq.name)
+        return XorMask(self.seq.bits(self.length, self.offset), Category.CODE, Rep.CHANNEL if how == "*" else Rep.DATA,
+                       self.seq.name)
 
     def _stream(self, ctx, key, bits, enc):
         self._frame_start(ctx, key)
+        if self._seeded is not None: # A new seed, from the next frame start
+            n, pos = self._frames_of(), ctx.get(key, 0)
+            if not pos or (n and not pos % n):
+                self._reseed()
+            elif n and pos % n + len(bits) > n:
+                k = n - pos % n
+                a = self._stream(ctx, key, bits[:k], enc)
+                return np.concatenate((a, self._stream(ctx, key, bits[k:], enc)))
         if self.length:
             return _framed(self, ctx, key, bits)
         start = ctx.get(key, 0)
-        out = self._apply(bits, start)
+        out = self._apply(bits, self.offset + start)
         if self.marker is not None and len(bits): # The first byte of each frame: the marker as sent, the sync byte as read
             pos = (start + np.arange(len(bits))) % len(self.mask())
             first = pos < 8
@@ -280,7 +355,7 @@ class Additive(Scram):
         if ref is None:
             raise ConfigError(f"scramble {name}: an additive scrambler names its 'sequence'")
         seq = _sequence.load(ref) if isinstance(ref, str) else _sequence.load(ref["name"], **ref.get("args", {}))
-        return type(name, (Additive,), dict(name=name))(seq, obj.get("frame"), obj.get("period"))
+        return type(name, (Additive,), dict(name=name))(seq, obj.get("frame"), obj.get("period"), obj.get("seed_component"))
 
 
 def _framed(scr, ctx, key, bits):
@@ -290,7 +365,9 @@ def _framed(scr, ctx, key, bits):
     out, i = [], 0
     while i < len(bits):
         n = min(len(bits) - i, scr.length - pos)
-        out.append(scr._apply(bits[i:i + n], pos))
+        if not pos:
+            scr._reseed()
+        out.append(scr._apply(bits[i:i + n], scr.offset + pos))
         i, pos = i + n, pos + n
         if pos >= scr.length:
             pos = 0

@@ -25,7 +25,10 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   pairs to decode constellation symbols (trellis-coded modulation)
       turbo       LTE turbo code: "length", "g0", "g1", "constraint", "qpp" or "qpp_table", "iters", "scale"; or multiplexed
                   bit time by bit time (CCSDS): "g0", "forward": {"1": g1, ...}, "interleave" (a definition), "outputs",
-                  "tail": the tail bits in the order sent, "<output>:<step>" (default: "outputs" go on over the tail)
+                  "tail": the tail bits in the order sent, "<output>:<step>" (default: "outputs" go on over the tail); or
+                  duo-binary and circular (DVB-RCS, RCS2): "g0", "forward": {"Y": g, "W": g}, "inputs": the adders A and B
+                  enter, "interleave" (the second encoder's couple order), "swap", "puncture": {"Y": pattern, ...},
+                  "outputs": groups of "A", "B", "Ya", "Yb", ... in the order sent
       polar       "n", "k", "frozen": [...] or "order": "pw" | "bhattacharyya" (+ "design_db"), "list": paths (1: SC),
                   "crc": a CRC definition for CRC-aided list decoding
       rm          Reed-Muller RM("r", "m")

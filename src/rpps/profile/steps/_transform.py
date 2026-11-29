@@ -1,4 +1,6 @@
 """wave, symbol, code and link steps: transmit / receive pairs"""
+import copy
+
 from ... import _config
 from ...base.types import Rep
 from ...errors import ConfigError
@@ -112,14 +114,30 @@ def _code(kind, spec, rep, ctx):
                 op = {"block": code.Block, "interleave": code.Interleaver, "conv": code.Convolutional}[folder](None, None)
                 op.folder, op.name = folder, "none"
                 return op
-            return code.load(f"{folder}/{name}", **spec.get("args", {}))
+            args = dict(spec.get("args") or {})
+            if ctx.get("cache"): # A restart: the definition as loaded before, in an operator of its own
+                op = copy.copy(code.cached(f"{folder}/{name}", **args))
+                op._restart = False
+            else:
+                op = code.load(f"{folder}/{name}", **args)
+            op.load_args = args # (what `control(name=...)` loads the next definition with)
+            return op
         return _pair(make(), make(), Rep.DATA)
     if kind == "scramble":
         ref = _need(spec, "name", "code scramble")
         def make():
             op = code.scram.load(ref, **spec.get("args", {}))
-            if "length" in spec: # Frames of a fixed length from the first bit: the sequence restarts at each (a CCSDS frame)
-                op.control(length=spec["length"])
+            if "seed_component" in spec:
+                if not hasattr(op, "seed_from"):
+                    raise ConfigError(f"code scramble {ref}: `seed_component` is an additive scrambler's")
+                op.seed_from(spec["seed_component"])
+            # length: frames of a fixed length from the first bit, the sequence restarting at each (a CCSDS frame)
+            start = {k: spec[k] for k in ("length", "offset", "seed") if k in spec}
+            if start:
+                bad = sorted(set(start) - set(op.CONTROLS))
+                if bad:
+                    raise ConfigError(f"code scramble {ref}: this scrambler takes no {bad}")
+                op.control(**start)
             return op
         return _pair(make(), make(), Rep.DATA)
     if kind == "uncoded":
@@ -142,10 +160,14 @@ def _link(kind, spec, rep, ctx):
         from ...link.packets import Packets
         make = lambda: Packets({k: v for k, v in spec.items() if k != "link"}, spec.get("id", "packets"))
         return _pair(make(), make(), Rep.PACKETS)
+    if kind == "reassemble": # Messages split across frames: rpps.link.reassemble
+        from ...link.reassemble import Reassemble
+        make = lambda: Reassemble({k: v for k, v in spec.items() if k != "link"}, spec.get("id", "reassemble"))
+        return _pair(make(), make(), Rep.PACKETS)
     if kind in ("crc", "frame", "header"):
         name = _need(spec, "name", f"link {kind}")
         def make():
-            op = link.load(f"{kind}/{name}")
+            op = link.load(f"{kind}/{name}", **spec.get("args", {}))
             if kind == "header" and spec.get("select"): # {"select": {"isi": 1}}: only the frames with those field values
                 op.select = dict(spec["select"])
             if kind == "header" and spec.get("length") is not None: # A framed header's frame length, from the profile
@@ -155,9 +177,31 @@ def _link(kind, spec, rep, ctx):
             return op
         return _pair(make(), make(), Rep.PACKETS)
 
+# ---- the definitions steps load with arguments (a control sets one as "args.k"): where each is
+
+def _source(resource, spec, key="name"):
+    ref = spec.get(key)
+    if isinstance(ref, dict):
+        ref = ref.get("name")
+    return None if not isinstance(ref, str) else _config.find(resource, ref)
+
+def _code_source(folder):
+    return lambda spec: None if not isinstance(spec.get("name"), str) else _config.find("fec", f"{folder}/{spec['name']}")
+
+def _link_source(kind):
+    return lambda spec: (None if not isinstance(spec.get("name"), str)
+                         else _config.find(kind, spec["name"], "link" if kind == "header" else None))
+
+_LOADING = {("symbol", "constellation"): ("params", lambda spec: _source("constellation", spec)),
+            ("symbol", "spread"): ("args", lambda spec: _source("sequence", spec, "sequence")),
+            ("symbol", "scramble"): ("args", lambda spec: _source("sequence", spec, "sequence")),
+            ("code", "scramble"): ("args", lambda spec: _source("scramble", spec)),
+            **{("code", k): ("args", _code_source(k)) for k in ("block", "conv", "interleave")},
+            **{("link", k): ("args", _link_source(k)) for k in ("crc", "frame", "header")}}
+
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
                           ("symbol", _symbol, ("constellation", "differential", "spread", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
                           ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker")),
-                          ("link", _link, ("crc", "frame", "header", "gse", "packets"))):
+                          ("link", _link, ("crc", "frame", "header", "gse", "packets", "reassemble"))):
     for _k in _kinds:
-        register_step(_cat, _k)(_fn)
+        register_step(_cat, _k, *_LOADING.get((_cat, _k), ()))(_fn)

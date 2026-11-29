@@ -1,4 +1,5 @@
 """Packets that cross frames: a stream of packets carried in the data fields of fixed frames, cut back into packets
+(messages split into fragments that each frame labels, by flags or segment numbers: rpps.link.reassemble)
 
     {"link": "packets", "id": "space", "params": ["fhp", "vcid", "vc_count"],          what a header before it gives
      "frame_fields": [...],                         read at the start of each frame's data (in band: a pointer byte)
@@ -72,26 +73,66 @@ from .fields import Schema, Short
 KEYS = {"link", "id", "comment", "params", "frame_fields", "active", "starts", "pointer", "idle_frame", "channel", "count",
         "modulo", "fields", "length", "idle", "end", "max", "carried_check", "keep", "trailer", "insert", "defaults", "tx"}
 
-class Packets(Pipe):
-    """Packets cut from frames' data fields (see module)"""
+class Framed(Pipe):
+    """A link step over frames that controls start: `frame` (one starts here), `length` (its bits) and the `params` a
+    header before it gives. What Packets and Reassemble (rpps.link.reassemble) share: those, expressions over them, and a
+    channel's frame count"""
     CATEGORY = Category.LINK
     EMITS = True
+    KIND = "framed"
+
+    def _framed(self, spec, name):
+        """The shared part of a definition: params, their defaults, channel, count and modulo"""
+        self.name = name
+        self.params = list(spec.get("params", []))
+        self.CONTROLS = {"frame": "live", "length": "live", **{p: "live" for p in self.params}}
+        self.channel, self.count = spec.get("channel"), spec.get("count")
+        self.modulo = int(spec.get("modulo", 0)) or None
+        defaults = dict(spec.get("defaults", {}))
+        if set(defaults) - set(self.params):
+            raise ConfigError(f"link {self.KIND} {name}: defaults {sorted(set(defaults) - set(self.params))} are not params "
+                              f"({self.params})")
+        self.defaults = {p: tuple(int(x) for x in v) if isinstance(v, (list, tuple)) else int(v)
+                         for p, v in ((p, defaults.get(p, 0)) for p in self.params)} # (a list: for `in`)
+        self.values = dict(self.defaults)
+        self.frame_len = None
+        self._start = False
+
+    def takes(self, encode):
+        return {Rep.DATA, Rep.PACKETS}
+
+    def control(self, frame=None, length=None, **params):
+        unknown = set(params) - set(self.params)
+        if unknown:
+            raise ConfigError(f"link {self.KIND} {self.name}: no parameter {sorted(unknown)} (params: {self.params})")
+        if length is not None:
+            self.frame_len = int(length)
+        self.values = {**self.values, **{k: v for k, v in params.items() if v is not None}}
+        self._start = True
+
+    def _ev(self, expr, values):
+        return _config.evaluate(str(expr), values, f"{self.KIND} {self.name}")
+
+    def _step(self, prev, c):
+        """How far a channel's count moved from `prev` to `c` (1: none lost)"""
+        return (c - prev) % (self.modulo or (1 << 32))
+
+class Packets(Framed):
+    """Packets cut from frames' data fields (see module)"""
+    KIND = "packets"
 
     def __init__(self, spec, name="packets"):
         spec = dict(spec)
         bad = set(spec) - KEYS
         if bad:
             raise ConfigError(f"link packets {name}: unknown keys {sorted(bad)}; it takes {sorted(KEYS)}")
-        self.name = name
-        self.params = list(spec.get("params", []))
-        self.CONTROLS = {"frame": "live", "length": "live", **{p: "live" for p in self.params}}
+        self._framed(spec, name)
         self.frame_fields = Schema(spec["frame_fields"], "msb", f"packets {name} frame_fields") if spec.get("frame_fields") else None
         self.active, self.starts = spec.get("active"), spec.get("starts", "1")
         if "pointer" not in spec or "length" not in spec:
             raise ConfigError(f"link packets {name}: needs \"pointer\" and \"length\"")
         self.pointer, self.length = spec["pointer"], spec["length"]
-        self.idle_frame, self.channel, self.count = spec.get("idle_frame"), spec.get("channel"), spec.get("count")
-        self.modulo = int(spec.get("modulo", 0)) or None
+        self.idle_frame = spec.get("idle_frame")
         self.fields = Schema(spec.get("fields", []), "msb", f"packets {name} fields")
         self.header_bits = self.fields.fixed_bits
         if self.header_bits is None:
@@ -122,33 +163,13 @@ class Packets(Pipe):
             pkt = np.concatenate((((hv >> np.arange(hb - 1, -1, -1)) & 1).astype(bool),
                                   np.tile(((fill >> np.arange(7, -1, -1)) & 1).astype(bool), max(0, nbits - hb)//8 + 1)))[:nbits]
             self.insert = (ins["count"], pkt)
-        defaults = dict(spec.get("defaults", {}))
-        if set(defaults) - set(self.params):
-            raise ConfigError(f"link packets {name}: defaults {sorted(set(defaults) - set(self.params))} are not params ({self.params})")
-        self.defaults = {p: tuple(int(x) for x in v) if isinstance(v, (list, tuple)) else int(v)
-                         for p, v in ((p, defaults.get(p, 0)) for p in self.params)} # (a list: for `in`)
         self.tx = dict(spec.get("tx", {}))
-        self.values = dict(self.defaults)
-        self.frame_len = None
-        self._start = False
 
     def __str__(self):
         return f"Packets({self.name})"
 
-    def takes(self, encode):
-        return {Rep.DATA, Rep.PACKETS}
-
     def pos_rate(self, decode):
         return None if decode else 1.0 # (receiving: packets of varying length, measured; transmitting: bits kept)
-
-    def control(self, frame=None, length=None, **params):
-        unknown = set(params) - set(self.params)
-        if unknown:
-            raise ConfigError(f"link packets {self.name}: no parameter {sorted(unknown)} (params: {self.params})")
-        if length is not None:
-            self.frame_len = int(length)
-        self.values = {**self.values, **{k: v for k, v in params.items() if v is not None}}
-        self._start = True
 
     # ---- transmit
 
@@ -246,9 +267,6 @@ class Packets(Pipe):
         ctx[key] = st
         return st
 
-    def _ev(self, expr, values):
-        return _config.evaluate(str(expr), values, f"packets {self.name}")
-
     def decode(self, data):
         ctx = dict(data.ctx)
         st = self._state(ctx)
@@ -309,7 +327,7 @@ class Packets(Pipe):
                                      "key": key}
         if self.count is not None:
             c = int(self._ev(self.count, values))
-            if ch["count"] is not None and (c - ch["count"]) % (self.modulo or (1 << 32)) != 1: # A frame of it was lost
+            if ch["count"] is not None and self._step(ch["count"], c) != 1: # A frame of it was lost
                 self._lose(ch, est, meta, out)
             ch["count"] = c
         if self.idle_frame is not None and self._ev(self.idle_frame, values):

@@ -23,7 +23,8 @@ block definition
 On encode: the shortened zeros put in, the code, the appended bits, the bits not sent taken out, the layout, the pattern;
 on decode the same undone in reverse, on bits or LLRs alike. A code type that gives a key a meaning of its own keeps it
 (`own_keys`): "puncture" of rs counts symbols, "shorten" of cyclic is a count taken by the code itself. rs is shortened
-by its "n" and "k".
+by its "n" and "k". Every other key counts bits, of a Reed-Solomon codeword too (symbols first sent first, each most
+significant bit first), and the arranged code's `num` and `den` are bits.
 """
 import numpy as np
 
@@ -102,11 +103,12 @@ def message_positions(code):
 class arranged(_code):
     """A block code with check bits appended (`append`, `extend`), bits not sent (`shorten`, `puncture`), the rest placed
     (`layout`) and masked (`xor`) as sent. `inner`: the code (its encoder), `dec`: what decodes it (default: the code
-    itself). `num` and `den` are the message bits and the bits sent. Decode status is the decoder's, plus each appended
-    bit that disagrees with the decision; a punctured code counts the sent bits that differ from the codeword decided"""
+    itself). `num` and `den` are the message bits and the bits sent (whatever the inner code counts). Decode status is
+    the decoder's, plus each appended bit that disagrees with the decision; a punctured code counts the sent bits that
+    differ from the codeword decided"""
     def __init__(self, log, inner, layout=None, xor=None, extend=False, dec=None, append=None, puncture=None, shorten=None):
         eqs = [np.asarray(e, dtype=np.int64) for e in (append or [])]
-        n0, k0 = inner.den, inner.num
+        n0, k0 = inner.den*inner.unit, inner.num*inner.unit # In bits
         for j, e in enumerate(eqs):
             if len(e) == 0 or e.min() < 0 or e.max() >= n0 + j:
                 raise ValueError(f"append {j}: codeword bits 0..{n0 + j - 1}, not {e.tolist()}")
@@ -161,14 +163,14 @@ class arranged(_code):
 
     def _codewords(self, u):
         """Whole codewords (W, full) of inner messages"""
-        c = np.asarray(self.inner.encode(u)).astype(bool).reshape(-1, self.inner.den)
+        c = np.asarray(self.inner.encode(u)).astype(bool).reshape(-1, self.inner.den*self.inner.unit)
         return self._appended(c)
 
     def encode(self, bits):
         if len(self.shortened):
             b = np.asarray(bits).astype(bool).reshape(-1)
             b = np.concatenate((b, np.zeros((-len(b)) % self.num, dtype=bool))).reshape(-1, self.num)
-            u = np.zeros((len(b), self.inner.num), dtype=bool)
+            u = np.zeros((len(b), self.inner.num*self.inner.unit), dtype=bool)
             u[:, self.message] = b
             if not len(u):
                 return np.zeros(0, dtype=bool)
@@ -206,7 +208,7 @@ class arranged(_code):
         whole[:, self.index] = w
         if soft:
             whole[:, self.known] = KNOWN
-        n0 = self.inner.den
+        n0 = self.inner.den*self.inner.unit
         inner = np.ascontiguousarray(whole[:, :n0]).reshape(-1)
         decided = None
         # An LDPC decoder gives the codewords it chose: no need to encode its message again

@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "POCSAG synchronization codeword, before each batch",
+  "ref": "ITU-R M.584-2 Annex 1 Table 1",
+  "tags": ["pocsag"],
+  "word": "0x7CD215D8",
+  "bits": 32,
+  "order": "msb"
+}

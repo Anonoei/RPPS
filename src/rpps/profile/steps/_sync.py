@@ -265,7 +265,7 @@ def _ofdm(m, ctx):
     from ... import sync
     return sync.CPSync(m.get("n_fft", 64), m.get("n_cp", 16), **_given(m, ("window", "min_symbols", "snr", "bw", "gate", "name")))
 
-_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count")
+_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap")
 
 def frame_words(m, where="sync frame"):
     """The preambles of a frame step: [(name, kind, value, fields)], kind "symbols" (a complex sequence: a Zadoff-Chu
@@ -310,7 +310,7 @@ def _frame(m, ctx):
     length, shifts), the one found published as `word` with its fields. Words given as bits become symbols through the
     profile's own transmit side, from the steps after this one down to the symbol mapping
     (rpps.profile.Profile._template), so any rotation of the constellation is resolved by the word. Also `before`,
-    `length`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync)"""
+    `length`, `overlap`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync)"""
     from ... import sync, symbol
     words = frame_words(m)
     if bool(words) == ("header" in m):

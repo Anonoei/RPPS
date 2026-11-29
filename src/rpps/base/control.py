@@ -27,8 +27,10 @@ class Control:
     """The control path of one stream (`stream.control`)
 
     published, anchors, messages: what operators reported since the runner last collected them (the runner empties these)
-    log: every change the runner accepted, in order: {"step", "fields", "at", "targets"}
-    reports: what did not go as announced: late changes re-run or dropped, restarts, fields with no table row
+    log: every change the runner accepted, in order: {"step", "fields", "at"}, and "group" (where the header the fields
+        were read from starts) when that is not "at"
+    reports: what did not go as announced: late changes re-run or dropped, restarts, fields with no table row, values a
+        step refused
     rerun: re-runs done; buffer: the re-run buffer's current size, in items at its first step
     """
     __slots__ = ("published", "anchors", "messages", "log", "reports", "rerun", "buffer")

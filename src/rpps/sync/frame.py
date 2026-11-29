@@ -110,6 +110,12 @@ class FrameSync(Stage):
         word (a Zadoff-Chu sequence moves its peak with it) and a coherent sum over the whole word loses it (a burst's
         own offset, 3 kHz at 512 kBd, turns a 64-symbol word by 145 degrees). "auto": one part a 16 symbols, at most 4
         (1 with header words): what a profile's frame step on a word takes unless it says.
+    overlap: with a fixed `length`, keep finding preambles inside a frame: each starts a frame of its own, `length`
+        long, so frames may share symbols (a two-slot TDMA whose frame, from one slot's sync, spans the other slot's: its
+        sync gives that slot's frame). The frames come out whole, one after another in order of their starts, a shared
+        symbol in each; positions stay each frame's own (its anchor), so the output can be longer than the input. Each
+        publishes as any frame does, `word` and its fields saying which sync it started from. A preamble matched in the
+        data of a frame now starts one too: mind the threshold. False: a preamble inside a frame is passed over.
     count: frames to find in a stream, then no more searching (None: all; a burst's runner: 1, as data later in the burst
         can pass for the word).
     cfo: take the carrier frequency its preamble measured off each frame too (within +-1/L cycles a symbol: a larger
@@ -139,7 +145,7 @@ class FrameSync(Stage):
 
     def __init__(self, preamble, words=None, threshold=None, max_length=None, name="frame", pending=False, device=False,
                  before=0, length=None, segments=1, scale=False, classify=None, margin=0.1, min_symbols=64, polarity=True,
-                 cfo=False, count=None, memory=32):
+                 cfo=False, count=None, memory=32, overlap=False):
         if preamble is None and not pending:
             raise ValueError("FrameSync: a preamble, or pending=True (set_template gives it later)")
         if pending and words is not None:
@@ -163,7 +169,7 @@ class FrameSync(Stage):
         self.before = int(before)
         if self.before < 0:
             raise ValueError("FrameSync: before >= 0 (symbols of the frame ahead of its preamble)")
-        self.length = None
+        self.length, self.overlap = None, bool(overlap)
         self.control(length=length)
         self.scale = bool(scale)
         self.classify = None if not classify else list(classify)
@@ -185,6 +191,8 @@ class FrameSync(Stage):
 
     def control(self, length=None):
         self.length = None if length is None else int(length)
+        if self.overlap and self.length is None:
+            raise ValueError("FrameSync: frames overlap only with a fixed `length`")
         if self.length is not None and self.length <= self.before:
             raise ValueError(f"FrameSync: a frame of {self.length} symbols does not reach its preamble ({self.before} before it)")
 
@@ -400,7 +408,7 @@ class FrameSync(Stage):
                 break
             st.found += 1
             f = p - before
-            if f < st.floor: # Its start is gone: before the stream, or inside the last frame of a fixed length
+            if f < st.floor: # Its start is gone: before the stream, or inside the last frame of a fixed length (no overlap)
                 continue
             st.last = p
             if self.cfo == "track" and not st.real:
@@ -415,7 +423,7 @@ class FrameSync(Stage):
                 st.floor = f
             else:
                 st.queue.append((f, f + self.length, p, info))
-                st.floor = f + self.length
+                st.floor = f if self.overlap else f + self.length
         while st.queue and (st.queue[0][1] <= end or flush): # Frames of a fixed length that are all in (or all there is)
             f, g, p, info = st.queue.pop(0)
             st.start, st.p, st.info = f, p, info

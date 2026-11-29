@@ -2,6 +2,7 @@ import numpy as np
 
 from ... import _accel
 from ._code import _code, register
+from .trellis import Trellis
 
 @register("fsm")
 class fsm(_code):
@@ -64,21 +65,14 @@ class fsm(_code):
         else: # Whole codewords: the message bits in, its steps and tail's words out (as amplitudes: n/bits of them a step)
             per = n // int(symbols["bits"]) if symbols is not None else n
             super().__init__(log, None, self.length, (self.length//k + self.tail)*per)
-        # Predecessors of each state: every (state, input) pair that leads there
-        pred = [[] for _ in range(S)]
-        for s in range(S):
-            for u in range(U):
-                pred[nxt[s, u]].append((s, u))
-        P = max(len(p) for p in pred)
-        if min(len(p) for p in pred) == 0:
-            raise ValueError("Some state can't be reached")
-        self.pred_s = np.array([[p[i % len(p)][0] for i in range(P)] for p in pred]) # (S, P), padded by repeating
-        self.pred_u = np.array([[p[i % len(p)][1] for i in range(P)] for p in pred])
-        self.out_bits = ((out[..., None] >> np.arange(n - 1, -1, -1)) & 1).astype(np.uint8) # (S, U, n)
-        # For rpps._native: branch j into s sends word _pat[s, j]; _tab holds each word's bits (or its amplitudes)
-        self._pred = np.ascontiguousarray(self.pred_s, dtype=np.int32)
-        self._pat = np.ascontiguousarray(out[self.pred_s, self.pred_u], dtype=np.int32)
         word_bits = ((np.arange(1 << n)[:, None] >> np.arange(n - 1, -1, -1)) & 1)
+        tr = self.trellis = Trellis(nxt, out, word_bits) # A branch's label is its output word
+        if not tr.pred_valid[:, :, 0].all():
+            raise ValueError("Some state can't be reached")
+        self.out_bits = tr.words[0] # (S, U, n)
+        # For rpps._native: branch j into s sends word _pat[s, j]; _tab holds each word's bits (or its amplitudes)
+        self._pred = np.ascontiguousarray(tr.pred_state[0], dtype=np.int32)
+        self._pat = np.ascontiguousarray(out[tr.pred_state[0], tr.pred_input[0]], dtype=np.int32)
         if self.levels is None:
             self._tab = word_bits.astype(np.float64)
         else:
@@ -154,7 +148,7 @@ class fsm(_code):
         if self.start is not None:
             pm[:, self.start] = 0.0
         dec = np.empty((T, W, self.S), dtype=np.int64)
-        ps, pu = self.pred_s, self.pred_u
+        ps, pu = self.trellis.pred_state[0], self.trellis.pred_input[0]
         rows = np.arange(W)[:, None, None]
         for t in range(T):
             cand = pm[:, ps] + cost_of(steps[:, t])[rows, ps, pu] # (W, S, P)
@@ -183,8 +177,8 @@ class fsm(_code):
         metric = 0 if self.levels is not None else 1
         states, branch, _ = _accel.native.viterbi_batch(np.ascontiguousarray(steps, dtype=np.float64), self._tab, metric,
                                                         self._pred, self._pat, pm0, end)
-        words = self.pred_u[states, branch]
-        prev = self.pred_s[states, branch]
+        words = self.trellis.pred_input[0][states, branch]
+        prev = self.trellis.pred_state[0][states, branch]
         return words, self.out[prev, words]
 
     def _finish(self, x, soft, words, path_out):

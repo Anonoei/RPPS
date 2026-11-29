@@ -4,6 +4,8 @@ A code type subclasses `rpps.code.types._code._code` and defines `_decode(x, ...
 None)`, keeping nothing of the call on itself, so one loaded (cached) code decodes on several threads at once. Soft or
 path outputs are methods that return them too (`app` of BCJR and turbo, `paths` of fsm), never attributes.
 
+Trellis decoders share one description (`Trellis`) and one soft-in soft-out algorithm (`siso`, see `trellis`).
+
 ## A trellis, worked
 
 The rate 1/2, constraint length 3 code with generators 101 and 111 (state = the last two input bits):
@@ -31,7 +33,8 @@ graph LR
     S11 -- 1/01 --> T11
 ```
 
-`fsm` holds such tables for any code (`output[s][u]`, `next[s][u]`); `viterbi` and `bcjr` decode on them.
+`fsm` holds such tables for any code (`output[s][u]`, `next[s][u]`); `Trellis.feedforward` makes them from a
+convolutional code's generators. `viterbi` takes the likeliest path through them, `bcjr` each bit's probability.
 """
 from ._code import REGISTRY, register
 from .bchgf import bchgf
@@ -40,6 +43,7 @@ from .conv import conv
 from .interleave import forney, block_interleaver, rowcol
 from .fsm import fsm
 from .turbo import turbo, rsc, qpp
+from .duobinary import turbo_duo
 from .ratematch import ratematch
 from .nr_polar import nr_polar
 from .nr_ldpc import nr_ldpc
@@ -55,4 +59,5 @@ from .rs import rs
 from .polar import polar
 from .rm import rm
 from .viterbi import viterbi
-from .trellis import Trellis, bcjr, bcjr_conv, trellis
+from .trellis import Trellis, Posterior, siso, bit_llrs
+from .mapdec import bcjr_conv, trellis

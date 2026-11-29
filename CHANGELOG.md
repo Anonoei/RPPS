@@ -7,6 +7,10 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- `rp.code.types.bcjr` is removed: use `siso(trellis, llr, trellis.llr_table, ...).llr()`.
+- `Trellis(next_state, label)` takes a label index per branch (coded bits: `Trellis.from_words`); `Trellis.sign`,
+  `.pred_bit`, `.L`, `fsm.pred_s` / `pred_u` and `viterbi.next_state` / `out_bits` / `out_pat` are gone (use `.trellis`).
+- A Reed-Solomon code arranged with `layout`, `xor`, `append` or `extend` counts `num` / `den` in bits.
 - A block code given `puncture`, `shorten`, `layout`, `append`, `extend` or `xor` no longer exposes its inner code's
   matrices and checks (`H`, `G`, `check`, `syndrome`, `dense`, ...): use `.inner`.
 - **pysdrlib 0.6.0 or newer is required** (was 0.5.1). A source or sink refuses an older one by name. Its own
@@ -14,6 +18,16 @@ what to use instead.
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
 ### Added
+- `{"link": "reassemble"}`: messages split across frames joined by first / last flags, segment number and count,
+  address words or length, per channel, with loss accounting and a check over the whole message; profile `pocsag/paging`.
+- Profile controls set any load argument of a step that loads a definition (`args.<key>`, a constellation's
+  `params.<key>`); the step is rebuilt only when a value changes. Link steps take `args`.
+- Additive scramblers take `offset` and `seed` controls (`seed_component` for multi-component sequences).
+- A branch `select` may read a step of an earlier branch (`fresh`: this frame only).
+- Frame sync `overlap`: sync words inside a frame start frames of their own.
+- `rp.code.types.siso`: M-ary soft-in soft-out decoding (max-log, log-MAP) over a `Trellis`, with priors, state metrics
+  in and out, circular blocks and labelled-bit posteriors.
+- Duo-binary circular turbo codes: `block/turbo/dvbrcs`, `block/turbo/dvbrcs2`.
 - Profiles from definitions: `ais/vhf`, `ax25/g3ruh9600`, `acars/vhf`; `ccsds/tm_turbo`, `ccsds/aos`,
   `ccsds/aos_packets`, telecommand (`ccsds/tc`, `tc_clear`, `tc_pm`); `goes/hrit`, `goes/lrit`; `meteor/lrpt`,
   `meteor/lrpt_oqpsk`; `dvbs2x/normal` (DVB-S2X normal and short frames; not 128APSK, medium or VL-SNR frames).
@@ -27,7 +41,15 @@ what to use instead.
 - Multiplexed turbo codes: a `"0b"` output and `"tail"`, for other tail arrangements.
 - CCSDS AR4JA LDPC codes: `fec/block/ldpc/ccsds_ar4ja_<k>_<rate>`.
 
+### Changed
+- Turbo decoders decode a call's words together (LTE turbo about 1.5x faster a thread, more for short blocks).
+
 ### Fixed
+- A header's change for an earlier step could be lost with small blocks, so output depended on the block cut.
+- Headers with list or group fields work as profile steps; controls from a `take` branch reach the rest of the frame;
+  `kinds=` with `take` / `select` branches no longer raises.
+- The `rs` operator took blocks in symbols while given bits: a stream cut short of whole codewords lost data.
+- The `bcjr` decoder ignored a convolutional code's `invert`.
 - `rp.source.DeviceSink.count` counts the samples the device queued: a `write` that another thread's `close` or
   `stop_tx` ends early queues fewer than it was given.
 - `rp.source.SigMF` takes `core:offset` off the sample numbers of captures and annotations: a part of a recording split

@@ -53,6 +53,19 @@ A step's parameters are fixed unless controlled. Each step declares how it takes
 LIVE (in place, keeping its state) or RESTART (rebuilt from the position: what was in flight is discarded and reported).
 A parameter it does not declare cannot be controlled, and the loader refuses a profile that tries. A change applied to a
 step marks a frame start for it, so frame-scoped steps (a header remover, a pilot remover) restart their frame there.
+
+**Load arguments:** a step that loads a definition (a code, scrambler, sequence, link definition; a "class" step's class)
+also takes any argument of that load, as "args.<key>" ("params.<key>" for a constellation):
+
+    "drive": {"scr": {"args.channel": "channel"},
+              "deint": {"args.depth": {"calc": "blocks*8"}}}
+
+The step's own "args" hold until a header says otherwise. A new value builds the step again from the position (a
+RESTART: the definition's loads are cached, positions go on through the new operator's rate); a value that is the one
+in use changes nothing (a header repeating itself every frame), except that a step whose "name" is a live parameter (a
+block code) still starts a frame there. With load arguments in use, a new "name" builds the step again too. The key must
+be one the definition declares (checked on loading, unless "name" is driven too); a value the definition refuses is
+reported ("refused") on receive, the step staying as it was, and raised transmitting. Not in a parallel region.
 """
 import bisect
 import functools
@@ -109,6 +122,18 @@ class Table:
 
 def _norm(v):
     return int(v) if isinstance(v, bool) else v
+
+def field_key(fields):
+    """Field values as a hashable key (what has been published once): a repeated or nested group's lists and dicts too"""
+    def freeze(v):
+        if isinstance(v, dict):
+            return tuple((k, freeze(v[k])) for k in sorted(v, key=str))
+        if hasattr(v, "tolist"):
+            v = v.tolist()
+        if isinstance(v, (list, tuple)):
+            return tuple(freeze(x) for x in v)
+        return frozenset(v) if isinstance(v, set) else bytes(v) if isinstance(v, bytearray) else v
+    return freeze(fields)
 
 DOMAIN = _config.register_domain("table", {"table": Table.load})
 
@@ -206,12 +231,28 @@ def parse(obj, steps, where):
         for sid, ps in entry.drive.items():
             st = one(sid, "drives")
             for p in ps:
-                how = st.controls.get(p)
+                how = st.takes_change(p)
                 if how not in (LIVE, RESTART):
+                    also = f", and {st.loads}.<key>" if st.loads else ""
                     raise ConfigError(f"{where}: controls[{header!r}] drives {sid}.{p}, which {st.category}:{st.kind} cannot "
-                                      f"take (it takes {sorted(st.controls) or 'no controlled parameters'})")
+                                      f"take (it takes {sorted(st.controls) or 'no controlled parameters'}{also})")
         out[header] = entry
+    _check_args(out, by_id, where)
     return out
+
+def _check_args(entries, by_id, where):
+    """A load argument driven must be one the definition declares, where the definition is known: its name not driven too"""
+    driven = {(sid, p) for e in entries.values() for sid, ps in e.drive.items() for p in ps}
+    for sid, p in sorted(driven):
+        st = by_id[sid][0]
+        if not st.is_load_arg(p) or st.source is None or (sid, "name") in driven:
+            continue
+        file = st.source(st.spec)
+        if file is None:
+            continue
+        have = _config.declared(_config.read(file))
+        if p.partition(".")[2] not in have:
+            raise ConfigError(f"{where}: controls drive {sid}.{p}, but its definition takes {sorted(have) or 'no parameters'}")
 
 # ---- Positions through a step
 

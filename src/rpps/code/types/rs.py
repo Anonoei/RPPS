@@ -11,6 +11,7 @@ class rs(_code):
 
     poly: field polynomial (0x11D). fcr/prim: first consecutive root and primitive element power of the generator
     (DVB: fcr=0, prim=1, 16 roots; P25: fcr=1). Bits are grouped MSB first into m-bit symbols.
+    `num` and `den` count symbols (`unit` = m bits each).
     puncture: positions of the n-symbol codeword that are not sent (negative counts from the end, so [-4, -3, -2, -1]
     drops the last four parity symbols). They are decoded as erasures; a word has n - len(puncture) symbols on the wire.
 
@@ -65,6 +66,10 @@ class rs(_code):
                 raise ValueError(f"RS dual basis: alpha^{beta}'s powers are not a basis")
         elif basis != "conventional":
             raise ValueError(f"RS basis {basis!r}: conventional or dual")
+
+    @property
+    def unit(self):
+        return self.m # num and den count symbols of m bits
 
     def dual_table(self, beta):
         """Each field element (conventional) in the dual basis of {1, b, ..., b^(m-1)}, b = alpha^beta: bit j, most

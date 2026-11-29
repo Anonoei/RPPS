@@ -88,6 +88,7 @@ class _Component:
 
 _COMPONENTS = {}
 _COMPONENTS_LOCK = threading.Lock()
+MAX_COMPONENTS = 1024 # Kept shared, the oldest forgotten first (seeds and arguments a header gives make new ones)
 
 def _component(obj):
     """The component of this definition: made once per process and shared, since its bits are the same wherever they are used
@@ -97,6 +98,8 @@ def _component(obj):
         c = _COMPONENTS.get(key)
         if c is None:
             c = _COMPONENTS[key] = _Component(obj)
+            while len(_COMPONENTS) > MAX_COMPONENTS:
+                _COMPONENTS.pop(next(iter(_COMPONENTS)))
     return c
 
 class Recurrence:
@@ -104,10 +107,23 @@ class Recurrence:
     `start` (0 = the first after `skip`); the sequence runs on as far as it is asked"""
     def __init__(self, name, components, skip=0):
         self.name = name
-        self.components = [_component(c) for c in components]
+        self.specs = [dict(c) for c in components]
+        self.components = [_component(c) for c in self.specs]
         if not self.components:
             raise ValueError(f"{name}: a sequence needs at least one component")
         self.skip = int(skip)
+
+    def seeded(self, seed, component=0):
+        """This sequence with one component started from `seed`: its "init" (a Galois register's "state") replaced, an
+        integer in the component's bit order or a list of bits. ValueError for one wider than the register"""
+        specs = list(self.specs)
+        obj = dict(specs[component])
+        key = "state" if obj.get("register") == "galois" else "init"
+        obj[key] = [int(b) for b in seed] if np.ndim(seed) else int(seed)
+        if not np.ndim(seed) and int(seed) < 0:
+            raise ValueError(f"{self.name}: a seed is not negative")
+        specs[component] = obj
+        return Recurrence(self.name, specs, self.skip)
 
     def bits(self, n, start=0):
         """n bits from position `start`, as 0/1"""

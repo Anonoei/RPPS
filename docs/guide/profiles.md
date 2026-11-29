@@ -139,6 +139,66 @@ data bursts' BPTC payload:
  "branches": {"slot": [...], "data": [...]}}
 ```
 
+## What a header can set
+
+`"controls"` maps a header's fields to parameters of other steps, each from the position they apply to. A step lists
+the parameters it takes (`name`, `length`, an additive scrambler's `offset` and `seed`...); a step that loads a
+definition also takes any argument of that load as `args.<key>` (`params.<key>` for a constellation), a `"calc"`
+included. A new value builds the step again from there; the same value again changes nothing.
+
+- **Load arguments:** `{"scr": {"args.channel": "channel"}}`. The step's own `"args"` hold until a header says
+  otherwise. A value the definition refuses is reported as `"refused"` and the step stays as it was.
+- **A scrambler's offset:** where in its sequence a frame starts, `{"scr": {"offset": {"calc": "slot*360"}}}`.
+- **A scrambler's seed:** the register's start, `{"scr": {"seed": {"calc": "(system << 12) + colour"}}}`, from any
+  header before it, also one in an earlier branch. Given alone to a scrambler with frames of its own (`length`,
+  `period`), it holds from the next frame; with an offset or a frame start, from there. A sequence of several
+  components names the one the seed starts: `"seed_component": 1`.
+
+```python
+import numpy as np
+import rpps as rp
+
+profile = rp.profile.Profile("demo/whitened", {
+    "steps": [{"code": "uncoded", "id": "frame"},
+              {"code": "scramble", "id": "white", "name": "additive/ble_whiten", "args": {"channel": 37}}],
+    "controls": {"frame": {"schedule": [{"channel": 38}], "drive": {"white": {"args.channel": "channel"}}}}})
+bits = np.zeros(64, bool)
+sent = profile.tx()(rp.Data(bits))
+channel38 = rp.code.scram.load("additive/ble_whiten", channel=38)
+assert np.array_equal(np.asarray(sent.data).astype(bool), channel38.encode(bits))
+```
+
+A branch can take its frames by what a header in an earlier branch read (a slot type, a link information channel that
+says voice or data). With `"fresh"`, only a frame whose own header read is taken:
+
+```json
+{"branch": "slots", "frame": 180,
+ "take": {"info": [[0, 30]], "voice": [[30, 180]]},
+ "select": {"voice": {"step": "lich", "when": "usage == 1", "fresh": true}},
+ "branches": {"info": [...], "voice": [...]}}
+```
+
+A header that is all its branch takes of a frame still drives the later branches for the rest of that frame.
+
+## Time slots that share a stream
+
+A frame sync with a fixed `length` passes over a sync word inside a frame. With `"overlap": true` each sync word
+starts a frame of its own, so in a two-slot TDMA a frame that runs over several bursts of its slot (and the other
+slot's between them) leaves the other slot's sync words to start theirs. The frames come out whole, one after another,
+and `word` (with `select`) says which slot each is:
+
+```python
+import numpy as np
+import rpps as rp
+
+rng = np.random.default_rng(0)
+words = {slot: np.exp(2j*np.pi*rng.integers(0, 4, 24)/4) for slot in ("one", "two")}
+bursts = [np.concatenate((words[("one", "two")[i % 2]], np.exp(2j*np.pi*rng.integers(0, 4, 40)/4))) for i in range(6)]
+x = rp.Data(np.concatenate(bursts).astype(np.complex64), flush=True)
+frames = x + rp.sync.FrameSync(words, length=192, overlap=True, threshold=0.8)
+assert len(frames) == 192*4 + 128 + 64   # a frame at every burst; the last two cut off by the end
+```
+
 ## Burst time plans
 
 A TDMA or MF-TDMA network's terminals send bursts in timeslots of a repeating plan: superframes of frames, each frame a
@@ -176,6 +236,56 @@ BTU and frame on (or, from the `NoPlan` it raises, why every period was passed o
 
 ```python
 --8<-- "examples/mftdma.py"
+```
+
+## Messages across frames
+
+Some messages are sent in pieces, each in a frame (or a codeword) of its own. A `{"link": "reassemble"}` step joins
+them: it reads each fragment's header (`fields`, or `params` a header step before it drives) and the definition says
+how messages are told apart:
+
+| A fragment says | Keys | Such as |
+|---|---|---|
+| first and last | `first`, `last` | begin and end flags; `end` for a fragment that closes a message without being part of it |
+| that it starts one | `first`, `end`, `unit` | paging: from an address word to the next address or idle word |
+| its number and how many | `index`, `segments`, `order` | numbered fragments, counting up or down; `"order": "any"` for a message sent round and round |
+| the message's length | `length` | a size in the first fragment |
+
+`channel` and `count` keep streams apart and notice losses (as `{"link": "packets"}` does), `check` is a CRC over the
+joined message, `decoder` and `failed` say what a codeword the FEC could not decode does. A message comes out of
+`take_messages()` at the place of its first fragment, goes into a capture as any other, and is published for a header
+step after it ({"frame", "message_bits"}). A lost, repeated or misplaced fragment drops only its own message, counted in
+`stream.est[<id>]`. The step needs frames from a control (`"frame"`, `"length"`) and is receive only; every key is in
+[`rpps.link`](../api/link.md) (`rpps.link.reassemble`).
+
+`pocsag/paging` is made this way: each batch a frame, its codewords the fragments.
+
+```json
+{"link": "reassemble", "id": "page", "unit": 21,
+ "fields": [{"name": "flag", "bits": 1}, {"name": "code", "bits": 20}],
+ "data": {"from": "1", "bits": "20*flag"},
+ "first": "flag == 0", "end": "flag == 0 and code == 1003832",
+ "set": {"address": "8*(code >> 2) + slot//2", "function": "code & 3"},
+ "decoder": "bch/pocsag", "failed": "keep"}
+```
+
+```
+python -m rpps rx pocsag/paging channel.cf32 --fs 38400 --param bit_rate=1200
+```
+
+The step on bits of your own: two numbered fragments of 40 bits in one frame, the second sent first.
+
+```python
+import numpy as np
+import rpps as rp
+from rpps.link.reassemble import Reassemble
+
+join = Reassemble({"unit": 40, "fields": [{"name": "i", "bits": 4}, {"name": "n", "bits": 4}],
+                   "index": "i", "segments": "n", "order": "any"})
+sent = bytes([0x12]) + b"ages" + bytes([0x02]) + b"mess"
+join.control(frame=0)
+out = rp.Data(np.unpackbits(np.frombuffer(sent, np.uint8)).astype(bool), Fs=1e3, sps=1, flush=True) / join
+assert np.packbits(out.data).tobytes() == b"messages"
 ```
 
 ## Decoded messages, and only some of them

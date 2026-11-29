@@ -217,7 +217,7 @@ class Header(_Frame):
             est["frames"] += 1
             at = st.pos + self.length
             emit(data.meta, self, None, {**fields, "errors": int(errors)}, None, True, st.pos)
-            publish(data.meta, self, fields, at=at, out=n_out)
+            publish(data.meta, self, fields, at=at, out=n_out, group=st.pos)
             anchor(data.meta, self, at, n_out)
             st.mode = "payload"
         y = np.concatenate(out) if out else x[:0]

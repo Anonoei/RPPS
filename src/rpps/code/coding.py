@@ -2,6 +2,7 @@
 from abc import abstractmethod
 from enum import Enum
 import functools
+import json
 import numpy as np
 
 from ..logger import Logger
@@ -69,7 +70,8 @@ class Coding(base.rpps.Pipe):
 
     def _block(self, enc):
         """Items taken at a time on the way in: message bits to encode, or received bits to decode"""
-        return self.encoder.num if enc else self.decoder.den
+        coder = self.encoder if enc else self.decoder
+        return (coder.num if enc else coder.den)*getattr(coder, "unit", 1)
 
     # ---- header-driven control (rpps.profile.control): which definition this is, changed at a frame boundary
 
@@ -83,12 +85,17 @@ class Coding(base.rpps.Pipe):
         if name is None:
             self.encoder = self.decoder = None
         else:
-            new = cached(f"{self.folder or type(self).__name__.lower()}/{name}")
+            new = cached(f"{self.folder or type(self).__name__.lower()}/{name}", **self.load_args)
             self.encoder, self.decoder = new.encoder, new.decoder
         self.name = name or "none"
         self._restart = True # A frame starts here: a codeword never spans two
 
     _restart = False
+    load_args = {} # The arguments its definitions are loaded with (a profile step's "args")
+
+    def mark_frame(self):
+        """A frame starts here: a codeword never spans two"""
+        self._restart = True
 
     def _frame_start(self, data, ctx, enc):
         """At a frame start, drop the part of a codeword the last frame left (a frame cut short), and report it"""
@@ -216,12 +223,23 @@ def mismatch_batch(code, hard):
     n = min(e.shape[1], hard.shape[1])
     return np.count_nonzero(e[:, :n] != hard[:, :n].astype(bool), axis=1).astype(np.int64), n
 
-@functools.lru_cache(maxsize=None)
-def cached(ref):
+def cached(ref, **args):
     """A definition loaded once per process and shared (a DVB-S2 LDPC code takes a moment to build): what `control`
-    swaps in, and what the blind tools try: `rp.code.cached("conv/k7_171_133/3_4")`"""
+    swaps in, and what the blind tools try: `rp.code.cached("conv/k7_171_133/3_4")`. args: the definition's parameters"""
+    if not args:
+        return _cached(ref)
+    key = json.dumps(args, sort_keys=True, default=lambda v: v.tolist() if hasattr(v, "tolist") else repr(v))
+    return _cached_args(ref, key, _config.state())
+
+@functools.lru_cache(maxsize=None)
+def _cached(ref):
     from .serial import load
     return load(ref)
+
+@functools.lru_cache(maxsize=256) # (bounded: a header's values choose the arguments)
+def _cached_args(ref, key, _searched):
+    from .serial import load
+    return load(ref, **json.loads(key))
 
 def _impl(parent, name):
     """Named subclass of `parent`, so each loaded code reports its own name"""

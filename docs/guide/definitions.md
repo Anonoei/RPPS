@@ -235,6 +235,12 @@ linear code in its own layout and decodes on its syndrome trellis, soft; any oth
 A trellis code (`fsm`) with a `length` (message bits a codeword) is one codeword per block, each started and flushed on
 its own: `trellis/p25_1_2` takes 96 bits to 196.
 
+A `turbo` definition's keys say its layout: three streams (LTE), `"outputs"` multiplexed bit time by bit time (CCSDS),
+or `"inputs"` for a duo-binary circular code, whose trellis takes the message a couple of bits at a time: the
+constituent's polynomials, the second encoder's couple order (`"interleave"`, and `"swap"` where it takes a couple as
+(B, A)), puncturing patterns of each parity and the order sent. `turbo/dvbrcs` (`couples`, `rate`, `order`) and
+`turbo/dvbrcs2` (a waveform's `couples`, `p`, `q`, `y`, `w`) are written this way.
+
 ## Tags
 `"tags": ["dvb-s2"]` says which standards or systems use a definition. The folders say what a thing is; tags say who uses
 it; `ref` cites the clause. Tags come from [tags.json](https://github.com/Anonoei/RPPS/blob/main/config/tags.json) (a tag not listed there fails the tests), and children

@@ -15,6 +15,7 @@
     "ccsds": {"comment": "CCSDS space data link and channel coding", "ref": "CCSDS 131.0-B"},
     "dab": {"comment": "Digital Audio Broadcasting", "ref": "ETSI EN 300 401"},
     "dmr": {"comment": "Digital Mobile Radio", "ref": "ETSI TS 102 361-1"},
+    "dvb-rcs": {"comment": "DVB-RCS interactive satellite return link, first generation", "ref": "EN 301 790"},
     "dvb-rcs2": {
       "comment": "DVB-RCS2 interactive satellite: MF-TDMA return link, burst time plan in the forward link",
       "ref": "EN 301 545-2"
@@ -42,6 +43,7 @@
     "nr": {"comment": "5G NR", "ref": "3GPP TS 38.211, 38.212"},
     "p25": {"comment": "APCO Project 25 phase 1", "ref": "TIA-102.BAAA"},
     "p25-phase2": {"comment": "APCO Project 25 phase 2 TDMA", "ref": "TIA-102.BBAC"},
+    "pocsag": {"comment": "POCSAG radio paging (ITU-R radio-paging code No. 1)", "ref": "ITU-R M.584-2"},
     "v.35": {"comment": "ITU-T V.35 / V.38 scrambler family", "ref": "ITU-T V.35"}
   }
 }

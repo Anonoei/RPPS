@@ -1,182 +1,366 @@
-"""Trellis (BCJR / MAP) decoding
+"""Trellises and the soft-in soft-out (SISO) algorithm on them
 
-A trellis lists, for every section of the code, which state each branch leaves and enters and which coded
-bits it carries. `bcjr` runs the forward-backward algorithm over it and returns, for every section, the
-a-posteriori log-likelihood ratio of the branch bit. The branch bit is whatever the trellis is built around:
+A `Trellis` is one description of a time-varying finite state machine: S states, M branches out of every state (one
+per input symbol), the state each branch reaches and the **label** it carries, an index into whatever the branch
+sends: a code word, a constellation point, the expected sample of an intersymbol interference channel or of a
+continuous phase modulation. Sections may repeat with a period P. Every decoder here is built on it: `viterbi` and
+`fsm` (survivor paths), `bcjr`, `trellis` (a linear block code's syndrome trellis) and `turbo` (`siso`).
 
- - convolutional codes (`bcjr` decoder): the information bit. States are the encoder register
- - linear block codes (`trellis` decoder): the coded bit. States are the syndrome so far (Wolf's trellis), so
-   it has 2^(n-k) states: practical for short codes (Hamming, small BCH), not for LDPC
+`siso` is the forward-backward (BCJR / MAP) algorithm. It knows nothing of codes: it takes a **branch metric** per
+step and label (a log-likelihood, larger is better), or samples and a table of what each label sends, and returns the
+a-posteriori log-probability of every input symbol (and of every label) at every step. So a binary code, a
+duo-binary one (M = 4), a sequence estimator over a channel's memory (MLSE: the table holds the noiseless outputs, the
+metric is the distance) and a CPM demodulator differ only in the trellis and the metrics. Priors on the input
+symbols, the state metrics at both ends (in and out, to chain windows) and circular (tail-biting) blocks are what an
+iterative receiver needs of it.
 
-Unlike Viterbi it gives soft outputs (usable by an iterative decoder) and it minimises the bit error rate
-rather than the sequence error rate. LLRs are log(P(0)/P(1)), positive means 0, as everywhere else. In the
-log domain (`maxlog=False`) the inputs have to be true LLRs: scale them wrong and the output is over or
-under confident. `maxlog=True` is the cheap approximation (Viterbi-like) and does not care about scale.
+Unlike Viterbi it gives soft outputs (usable by an iterative decoder) and it minimises the symbol error rate rather
+than the sequence error rate. LLRs are log(P(0)/P(1)), positive means 0, as everywhere else. In the log domain
+(`maxlog=False`) the metrics have to be true log-likelihoods: scale them wrong and the output is over or under
+confident. `maxlog=True` is the cheap approximation (Viterbi-like) and does not care about scale.
 """
+from functools import cached_property
+from typing import NamedTuple
+
 import numpy as np
 
-from ... import _accel, _effort
-from ._code import _code, register, word_errors, as_llr
-from .viterbi import viterbi
-from .conv import termination_of, generators_of
+from ... import _accel
+
+MAX_STATE_BITS = 16 # of a syndrome trellis
+LIMIT = 1e30        # Metrics beyond this (infinities included) are clipped to it
+
+def _word_labels(words):
+    """(labels, bits table) of branch words (..., L) of bits: the word as an integer, first bit most significant (L <= 12),
+    else an index into the distinct words"""
+    L = words.shape[-1]
+    if L <= 12:
+        label = words.astype(np.int64) @ (1 << np.arange(L - 1, -1, -1))
+        return label, ((np.arange(1 << L)[:, None] >> np.arange(L - 1, -1, -1)) & 1).astype(np.uint8)
+    bits, label = np.unique(words.reshape(-1, L), axis=0, return_inverse=True)
+    return label.reshape(words.shape[:-1]), bits.astype(np.uint8)
 
 class Trellis:
-    """Sections of a trellis
+    """A trellis of S states with M branches out of each, periodic over P sections
 
-    next: (P, S, 2) state reached from each state by each branch bit; section t uses next[t % P]
-    label: (P, S, 2, L) the L coded bits each branch carries
-    Every state needs exactly two branches in, which holds for convolutional and syndrome trellises.
+    next: (S, M), or (P, S, M): the state each state's branch of input symbol u reaches; step t uses section t % P
+    label: the same shape: the label (0 .. C-1) each branch carries. Default: every branch of a section its own,
+        s*M + u (what a channel with memory sends)
+    bits: optionally (C, L): the L bits of each label (`from_words`), for labelled-bit posteriors and LLR metrics
     """
-    def __init__(self, next_state, label):
-        self.next = np.asarray(next_state, dtype=np.int64)
-        self.label = np.asarray(label, dtype=np.uint8)
-        self.P, self.S, _ = self.next.shape
-        self.L = self.label.shape[-1]
-        self.sign = 1.0 - 2.0*self.label.astype(np.float64) # +1 for a 0 bit, -1 for a 1 bit
-        # Predecessors of each state: (P, S, 2) previous state and branch bit
-        self.pred_state = np.zeros((self.P, self.S, 2), dtype=np.int64)
-        self.pred_bit = np.zeros((self.P, self.S, 2), dtype=np.int64)
-        for p in range(self.P):
-            src = np.repeat(np.arange(self.S), 2)
-            bit = np.tile(np.arange(2), self.S)
-            order = np.argsort(self.next[p].reshape(-1), kind="stable")
-            dst = self.next[p].reshape(-1)[order]
-            if not np.array_equal(dst, np.repeat(np.arange(self.S), 2)):
-                raise ValueError("Every trellis state needs exactly two incoming branches")
-            self.pred_state[p] = src[order].reshape(self.S, 2)
-            self.pred_bit[p] = bit[order].reshape(self.S, 2)
+    def __init__(self, next_state, label=None, bits=None):
+        nxt = np.asarray(next_state, dtype=np.int64)
+        nxt = nxt[None] if nxt.ndim == 2 else nxt
+        if nxt.ndim != 3 or not nxt.size:
+            raise ValueError(f"Trellis: next states are (S, M) or (P, S, M), not {np.shape(next_state)}")
+        self.P, self.S, self.M = nxt.shape
+        if nxt.min() < 0 or nxt.max() >= self.S:
+            raise ValueError("Trellis: a next state is out of range")
+        if label is None:
+            label = np.broadcast_to(np.arange(self.S*self.M).reshape(self.S, self.M), nxt.shape)
+        label = np.asarray(label, dtype=np.int64)
+        label = label[None] if label.ndim == 2 else label
+        if label.shape != nxt.shape:
+            raise ValueError(f"Trellis: labels {label.shape} for branches {nxt.shape}")
+        self.bits = None if bits is None else np.asarray(bits, dtype=np.uint8)
+        self.C = int(label.max()) + 1 if self.bits is None else len(self.bits)
+        if label.min() < 0 or label.max() >= self.C:
+            raise ValueError("Trellis: a label is out of range")
+        self.next, self.label = np.ascontiguousarray(nxt), np.ascontiguousarray(label)
+        self._next32 = np.ascontiguousarray(nxt, dtype=np.int32) # (for rpps._native)
+        self._label32 = np.ascontiguousarray(label, dtype=np.int32)
 
-    @staticmethod
-    def syndrome(H):
-        """Syndrome trellis of a parity-check matrix H (m, n): sections are coded bits, states the partial syndrome"""
+    @classmethod
+    def from_words(cls, next_state, words):
+        """words: (S, M, L) or (P, S, M, L), the L coded bits each branch carries"""
+        label, bits = _word_labels(np.asarray(words, dtype=np.uint8))
+        return cls(next_state, label, bits)
+
+    @classmethod
+    def feedforward(cls, generator):
+        """A rate 1/n feed-forward convolutional code, generator (n, K) taps: `generator[j][i]` multiplies the input
+        delayed by i. State: the last K-1 input bits, the newest most significant. Words: the n coded bits"""
+        gen = np.asarray(generator, dtype=np.uint8)
+        n, K = gen.shape
+        S = 1 << (K - 1)
+        state = np.arange(S)
+        reg = np.zeros((S, 2, K), dtype=np.uint8) # [input, newest past bit, ..., oldest]
+        reg[:, :, 0] = np.arange(2)[None, :]
+        for i in range(1, K):
+            reg[:, :, i] = ((state >> (K - 1 - i)) & 1)[:, None]
+        words = (np.einsum("sik,nk->sin", reg, gen) & 1).astype(np.uint8)
+        nxt = (np.arange(2)[None, :] << (K - 1) >> 1) | (state[:, None] >> 1)
+        return cls.from_words(nxt, words)
+
+    @classmethod
+    def recursive(cls, feedback, forward, inject):
+        """A recursive systematic convolutional code with I input bits a step over a register of m stages
+
+        feedback: m + 1 taps, D^0 first: stage i's output (D^i) is added into the first stage's input where taps[i] is 1
+        forward: for each parity bit, m + 1 taps over (the first stage's input, stage 1, ... stage m)
+        inject: for each input bit, m flags: the adders it enters, i = in front of stage i + 1 (a binary code's one input
+            is [1, 0, ..., 0]; a duo-binary code's second input enters further ones too)
+        Input symbol: the I bits, the first most significant. State: the register, stage 1 most significant. Words: the
+        I input bits, then the parity bits"""
+        fb = np.asarray(feedback, dtype=np.uint8)
+        m = len(fb) - 1
+        fwd = np.asarray(forward, dtype=np.uint8).reshape(-1, m + 1)
+        inj = np.asarray(inject, dtype=np.uint8)
+        if inj.ndim != 2 or inj.shape[1] != m:
+            raise ValueError(f"recursive: an input's connections are {m} flags, one in front of each register stage")
+        I = len(inj)
+        S, M = 1 << m, 1 << I
+        reg = ((np.arange(S)[:, None] >> np.arange(m - 1, -1, -1)) & 1).astype(np.uint8)  # (S, m), stage 1 first
+        u = ((np.arange(M)[:, None] >> np.arange(I - 1, -1, -1)) & 1).astype(np.uint8)    # (M, I)
+        add = (u @ inj) & 1                                                               # (M, m)
+        node = ((reg @ fb[1:]) & 1)[:, None] ^ add[None, :, 0]                            # (S, M): the first stage's input
+        shifted = np.broadcast_to(reg[:, None, :-1], (S, M, m - 1)) ^ add[None, :, 1:]    # stage i's output into i + 1
+        new = np.concatenate((node[:, :, None], shifted), axis=2)
+        nxt = new.astype(np.int64) @ (1 << np.arange(m - 1, -1, -1))
+        tapped = np.concatenate((node[:, :, None], np.broadcast_to(reg[:, None, :], (S, M, m))), axis=2)
+        parity = (tapped.astype(np.int64) @ fwd.T.astype(np.int64)) & 1                   # (S, M, n)
+        words = np.concatenate((np.broadcast_to(u[None], (S, M, I)), parity), axis=2)
+        return cls.from_words(nxt, words)
+
+    @classmethod
+    def syndrome(cls, H):
+        """Syndrome trellis (Wolf's) of a parity-check matrix H (m, n): sections are coded bits, states the partial
+        syndrome, the input symbol and the word the coded bit. 2^m states: short codes only"""
         H = np.asarray(H, dtype=np.uint8)
         m, n = H.shape
         if m > MAX_STATE_BITS:
             raise ValueError(f"Syndrome trellis needs 2^{m} states: too many (limit 2^{MAX_STATE_BITS})")
         cols = (H.astype(np.int64) * (1 << np.arange(m - 1, -1, -1))[:, None]).sum(axis=0) # Each column as an integer
-        S = 1 << m
-        states = np.arange(S)
+        states = np.arange(1 << m)
         nxt = np.stack([np.stack((states, states ^ cols[t]), axis=1) for t in range(n)])
-        label = np.zeros((n, S, 2, 1), dtype=np.uint8)
-        label[:, :, 1, 0] = 1
-        return Trellis(nxt, label)
+        return cls(nxt, np.broadcast_to(np.arange(2), nxt.shape), [[0], [1]])
 
-MAX_STATE_BITS = 16
+    @property
+    def words(self):
+        """(P, S, M, L): the bits each branch carries (a trellis with `bits`)"""
+        return self.bits[self.label]
 
-def bcjr(tr, llr, start=0, end=0, maxlog=False):
-    """Forward-backward over a trellis
+    @cached_property
+    def llr_table(self):
+        """(C, L) table that turns the L coded bits' LLRs (positive = 0) into each label's log-likelihood, with `siso`'s dot
+        metric: +1/2 for a 0 bit, -1/2 for a 1 bit"""
+        return 0.5 - self.bits.astype(np.float64)
 
-    llr: (W, T, L) channel LLRs of the L coded bits of each of T sections, for W independent blocks
-    start/end: the state every block starts / ends in (None: free)
-    Returns (W, T) a-posteriori LLRs of the branch bits. Needs memory for 2 floats per state per section.
-    """
-    llr = np.asarray(llr, dtype=np.float64)
-    W, T, L = llr.shape
-    S = tr.S
-    if _accel.native is not None: # The blocks on several threads
-        return _accel.native.bcjr(np.ascontiguousarray(llr), np.ascontiguousarray(tr.sign.reshape(tr.P, S, 2, L)), tr.next,
-                                  tr.pred_state, tr.pred_bit, -1 if start is None else int(start), -1 if end is None else int(end),
-                                  bool(maxlog))
+    # ------------------------------------------------------------------ predecessors
+    @cached_property
+    def _pred(self):
+        """(states, inputs, valid), each (P, S, D): the branches into each state, ordered by (state, input), D the most any
+        state has; a state with fewer repeats its own (valid False there; one with none is nowhere valid)"""
+        D = max(int(np.bincount(self.next[p].reshape(-1), minlength=self.S).max()) for p in range(self.P))
+        ps, pu = np.zeros((self.P, self.S, D), dtype=np.int64), np.zeros((self.P, self.S, D), dtype=np.int64)
+        valid = np.zeros((self.P, self.S, D), dtype=bool)
+        for p in range(self.P):
+            flat = self.next[p].reshape(-1)
+            order = np.argsort(flat, kind="stable")
+            count = np.bincount(flat, minlength=self.S)
+            first = np.cumsum(count) - count
+            j = np.arange(D)[None, :]
+            has = count[:, None] > 0
+            src = np.where(has, order[np.minimum(first[:, None] + j % np.maximum(count, 1)[:, None], len(order) - 1)], 0)
+            ps[p], pu[p] = src // self.M, src % self.M
+            valid[p] = j < count[:, None]
+        return ps, pu, valid
+
+    @property
+    def pred_state(self):
+        """(P, S, D): the state each branch into a state comes from"""
+        return self._pred[0]
+
+    @property
+    def pred_input(self):
+        """(P, S, D): that branch's input symbol"""
+        return self._pred[1]
+
+    @property
+    def pred_valid(self):
+        """(P, S, D): False where a state with fewer than D branches into it repeats one"""
+        return self._pred[2]
+
+    @cached_property
+    def regular(self):
+        """Do exactly M branches lead into every state (as in a code's trellis)?"""
+        return self.pred_valid.shape[2] == self.M and bool(self.pred_valid.all())
+
+    @cached_property
+    def _pred32(self):
+        """(states, inputs) of a regular trellis for rpps._native, else empty arrays"""
+        if not self.regular:
+            return np.zeros((0, 0, 0), np.int32), np.zeros((0, 0, 0), np.int32)
+        return (np.ascontiguousarray(self.pred_state, dtype=np.int32), np.ascontiguousarray(self.pred_input, dtype=np.int32))
+
+    def __repr__(self):
+        return f"Trellis(S={self.S}, M={self.M}, C={self.C}, P={self.P})"
+
+def _clip(a):
+    """NaN an erasure (0), infinities clipped"""
+    if np.isfinite(a).all():
+        return a
+    return np.nan_to_num(a, nan=0.0, posinf=LIMIT, neginf=-LIMIT)
+
+def bit_llrs(logp, bits, maxlog=False):
+    """LLRs (positive = 0) of the bits of a symbol (a label, an input) from the symbol's log-probabilities
+
+    logp: (..., C); bits: (C, L), the bits of each symbol. Returns (..., L)"""
+    logp = np.asarray(logp)
+    bits = np.asarray(bits).astype(bool)
     comb = np.maximum if maxlog else np.logaddexp
-    sgn = tr.sign.reshape(tr.P, S, 2, L)
-
-    def gamma(t):
-        return 0.5*np.einsum("sil,wl->wsi", sgn[t % tr.P], llr[:, t])  # (W, S, 2)
-
-    alpha = np.full((T+1, W, S), -np.inf)
-    if start is None:
-        alpha[0] = 0.0
-    else:
-        alpha[0, :, start] = 0.0
-    for t in range(T):
-        p = t % tr.P
-        g = gamma(t)
-        ps, pb = tr.pred_state[p], tr.pred_bit[p]
-        a = alpha[t]
-        a_next = comb(a[:, ps[:, 0]] + g[:, ps[:, 0], pb[:, 0]], a[:, ps[:, 1]] + g[:, ps[:, 1], pb[:, 1]])
-        alpha[t+1] = a_next - a_next.max(axis=1, keepdims=True)
-
-    beta = np.full((W, S), -np.inf)
-    if end is None:
-        beta[:] = 0.0
-    else:
-        beta[:, end] = 0.0
-    out = np.empty((W, T))
-    for t in range(T-1, -1, -1):
-        p = t % tr.P
-        g = gamma(t)
-        nxt = tr.next[p]
-        m = alpha[t][:, :, None] + g + beta[:, nxt]  # (W, S, 2)
-        reduce = (lambda x: x.max(axis=1)) if maxlog else (lambda x: np.logaddexp.reduce(x, axis=1))
-        out[:, t] = reduce(m[:, :, 0]) - reduce(m[:, :, 1])
-        b_new = comb(g[:, :, 0] + beta[:, nxt[:, 0]], g[:, :, 1] + beta[:, nxt[:, 1]])
-        beta = b_new - b_new.max(axis=1, keepdims=True)
+    out = np.empty(logp.shape[:-1] + (bits.shape[1],))
+    for i in range(bits.shape[1]):
+        zero, one = logp[..., ~bits[:, i]], logp[..., bits[:, i]]
+        with np.errstate(invalid="ignore"):
+            out[..., i] = comb.reduce(zero, axis=-1, initial=-np.inf) - comb.reduce(one, axis=-1, initial=-np.inf)
     return np.nan_to_num(out, nan=0.0, posinf=1e4, neginf=-1e4)
 
-@register("bcjr")
-class bcjr_conv(viterbi):
-    """BCJR (MAP) decoder for feed-forward convolutional codes: same definition as `viterbi`
+class Posterior(NamedTuple):
+    """What `siso` gives. Log-probabilities are relative: the likeliest of a step is 0, an impossible one -inf"""
+    inputs: np.ndarray  # (W, T, M): of each input symbol at each step
+    labels: np.ndarray  # (W, T, C): of each label (asked for with labels=True), else None
+    alpha: np.ndarray   # (W, S): the forward state metrics after the last step: `start` of what follows
+    beta: np.ndarray    # (W, S): the backward state metrics before the first step: `end` of what came before
 
-    maxlog: max-log-MAP (no log-sum-exp, insensitive to the LLR scale)
-    hard_llr: the LLR magnitude given to hard input bits (log-MAP needs a guess at the channel; this is p = 5%)
-    decode() takes hard bits or LLRs; `app()` returns the a-posteriori LLR of every information bit.
-    """
-    soft = True
-    stream = False # Decodes a whole frame: in a stream the data is collected until it ends
+    def llr(self):
+        """(W, T) a-posteriori LLRs of a binary input: log P(0) / P(1), clipped to +-1e4 where one is impossible"""
+        with np.errstate(invalid="ignore"):
+            out = self.inputs[..., 0] - self.inputs[..., 1]
+        return np.nan_to_num(out, nan=0.0, posinf=1e4, neginf=-1e4)
 
-    @classmethod
-    def from_config(cls, log, obj):
-        return cls(log, obj["num"], obj["den"], obj["constraint"], generators_of(obj),
-                   obj.get("puncture"), termination_of(obj), obj.get("maxlog", False), obj.get("hard_llr", 2.94))
+def siso(trellis, x, table=None, *, metric="dot", scale=1.0, prior=None, start=None, end=None, circular=False, labels=False,
+         maxlog=False):
+    """Forward-backward (BCJR, MAP) over a trellis, for W independent words of T steps
 
-    def __init__(self, log, num, den, constraint, generator, puncture=None, termination="truncated", maxlog=False, hard_llr=2.94):
-        super().__init__(log, num, den, constraint, generator, puncture, termination)
-        self.maxlog, self.hard_llr = maxlog, hard_llr
-        self.trellis = Trellis(self.next_state[None], self.out_bits[None])
+    x: with `table` None, the branch metrics (W, T, C): the log-likelihood of each label at each step. With a table,
+        (W, T, m) received values (real or complex) and the table (C, m) of what each label sends:
+        metric "dot": the correlation sum_i x_i tab_i (Re x conj(tab) when complex): coded bits' LLRs against
+            `trellis.llr_table`, matched filter outputs against waveforms
+        metric "distance": -sum_i |x_i - tab_i|^2: amplitudes, points, a channel's outputs in Gaussian noise
+    scale: factor on the metrics (distance: 1 / (2 sigma^2), sigma^2 the noise of one real dimension)
+    prior: optional (W, T, M) log-probabilities of the input symbols (any offset), added to their branches
+    start / end: what is known of the state before the first / after the last step: None (nothing), a state, or state
+        log-metrics (S,) or (W, S), as another call's `alpha` / `beta`
+    circular: the block is tail-biting (it ends in the state it started in): the metrics at each end are first warmed up
+        on the other end of the block, over all of it (True) or that many steps. T must be a multiple of the period
+    labels: also give each label's posterior (`bit_llrs` of it with `trellis.bits`: the labelled bits')
+    maxlog: max-log-MAP (no log-sum-exp; the metrics' scale does not matter)
+    A NaN in x is an erasure (0). Memory: S floats per step for each word being decoded. Returns a `Posterior`"""
+    tr = trellis
+    x = np.asarray(x)
+    if x.ndim != 3:
+        raise ValueError(f"siso: x is (words, steps, values), not {x.shape}")
+    if metric not in ("dot", "distance"):
+        raise ValueError(f"siso: metric {metric!r}: \"dot\" or \"distance\"")
+    if table is None:
+        if x.shape[2] != tr.C or x.dtype.kind == "c":
+            raise ValueError(f"siso: branch metrics are (words, steps, {tr.C} labels) real values, not {x.shape}")
+        kind, tab = -1, np.zeros((tr.C, 0))
+    else:
+        tab = np.asarray(table)
+        tab = tab[:, None] if tab.ndim == 1 else tab
+        if tab.shape != (tr.C, x.shape[2]):
+            raise ValueError(f"siso: table {tab.shape} for {tr.C} labels of {x.shape[2]} values")
+        kind = 1 if metric == "dot" else 0
+        if x.dtype.kind == "c" or tab.dtype.kind == "c": # As real coordinates: the sums are the same
+            x, tab = (np.stack((a.real, a.imag), axis=-1).reshape(a.shape[:-1] + (2*a.shape[-1],)) for a in
+                      (x.astype(np.complex128), tab.astype(np.complex128)))
+        tab = np.ascontiguousarray(tab, dtype=np.float64)
+    x = _clip(np.ascontiguousarray(x, dtype=np.float64))
+    W, T = x.shape[:2]
+    if prior is None:
+        pri = np.zeros((0, 0, 0))
+    else:
+        pri = np.ascontiguousarray(prior, dtype=np.float64)
+        if pri.shape != (W, T, tr.M):
+            raise ValueError(f"siso: prior is {(W, T, tr.M)}, not {pri.shape}")
+        pri = _clip_prior(pri)
+    a0, bT = _state_metrics(start, W, tr.S, "start"), _state_metrics(end, W, tr.S, "end")
+    wrap = 0
+    if circular:
+        wrap = T if circular is True else int(circular)
+        if not 0 < wrap <= T and T:
+            raise ValueError(f"siso: circular over 1 .. {T} steps, not {wrap}")
+        if T % tr.P:
+            raise ValueError(f"siso: a circular block of {T} steps over a trellis of period {tr.P}")
+    if _accel.native is not None: # The words on several threads
+        ps, pu = tr._pred32
+        inputs, lab, alpha, beta = _accel.native.siso(x, tab, kind, float(scale), tr._next32, tr._label32, tr.C, ps, pu, pri,
+                                                      a0, bT, wrap, bool(maxlog), bool(labels))
+        return Posterior(inputs, lab if labels else None, alpha, beta)
+    return _siso(tr, x, tab, kind, scale, pri, a0, bT, wrap, maxlog, labels)
 
-    def app(self, bits, soft=None):
-        """A-posteriori LLR of each information bit (the tail of a terminated code is left out)"""
-        llr = as_llr(bits, soft, self.hard_llr)
-        llr = self.depuncture(llr)                                   # (T, n)
-        if self.termination == "tailbiting": # Three laps from and to any state, the middle one kept
-            T = len(llr)
-            return bcjr(self.trellis, np.tile(llr, (3, 1))[None], start=None, end=None, maxlog=_effort.choice("maxlog", self.maxlog))[0][T:2*T]
-        out = bcjr(self.trellis, llr[None], start=0, end=0 if self.terminated else None, maxlog=_effort.choice("maxlog", self.maxlog))[0]
-        return out[:len(out)-(self.con-1)] if self.terminated else out
+def _clip_prior(p):
+    """A prior's NaN says nothing (0); -inf (impossible) stays"""
+    if np.isfinite(p).all():
+        return p
+    return np.where(np.isneginf(p), -np.inf, np.nan_to_num(p, nan=0.0, posinf=LIMIT))
 
-    def _decode(self, bits, soft=None):
-        return self.app(bits, soft) < 0, None
+def _state_metrics(v, W, S, name):
+    """(W, S) log-metrics of "start" / "end": None, a state, or metrics"""
+    if v is None:
+        return np.zeros((W, S))
+    if np.ndim(v) == 0:
+        if not 0 <= int(v) < S:
+            raise ValueError(f"siso: {name} state {v} of {S}")
+        out = np.full((W, S), -np.inf)
+        out[:, int(v)] = 0.0
+        return out
+    out = np.asarray(v, dtype=np.float64)
+    if out.shape not in ((S,), (W, S)):
+        raise ValueError(f"siso: {name} metrics are ({S},) or ({W}, {S}), not {out.shape}")
+    return _clip_prior(np.ascontiguousarray(np.broadcast_to(out, (W, S))))
 
-@register("trellis")
-class trellis(_code):
-    """Maximum a-posteriori decoder for a linear block code, on its syndrome trellis
+def _normalised(a):
+    """Metrics (W, n) less each word's largest, where it has one"""
+    mx = a.max(axis=1, keepdims=True)
+    return a - np.where(np.isfinite(mx), mx, 0.0)
 
-    Corrects what the code can correct (a single error for Hamming) from hard bits, and uses LLRs when given.
-    The message is the first k bits of each word (systematic). Built from the code's own parity-check matrix.
-    """
-    soft = True
+def _siso(tr, x, tab, kind, scale, pri, a0, bT, wrap, maxlog, labels):
+    """`siso` in numpy: the reference the kernel (rpps._native.siso) is tested against"""
+    W, T = x.shape[:2]
+    S, M, C, P = tr.S, tr.M, tr.C, tr.P
+    comb = np.maximum if maxlog else np.logaddexp
+    ps, pu, valid = tr.pred_state, tr.pred_input, tr.pred_valid
 
-    @classmethod
-    def from_encoder(cls, log, enc, **kw):
-        return cls(log, np.asarray(enc.check).T, **kw)
+    def gamma(t):
+        """(W, S, M) metric of every branch of step t"""
+        if kind < 0:
+            cost = x[:, t]*scale
+        elif kind == 1:
+            cost = np.einsum("wm,cm->wc", x[:, t], tab)*scale
+        else:
+            cost = ((x[:, t, None, :] - tab[None])**2).sum(axis=2)*-scale
+        g = cost[:, tr.label[t % P]]
+        return g + pri[:, t, None, :] if pri.size else g
 
-    def __init__(self, log, H, maxlog=False, hard_llr=2.94):
-        H = np.asarray(H, dtype=np.uint8)
-        m, n = H.shape
-        super().__init__(log, None, n - m, n)
-        self.maxlog, self.hard_llr = maxlog, hard_llr
-        self.H = H
-        self.trellis = Trellis.syndrome(H)
+    def forward(a, t):
+        p = t % P
+        c = a[:, ps[p]] + gamma(t)[:, ps[p], pu[p]]                    # (W, S, D)
+        return _normalised(comb.reduce(np.where(valid[p], c, -np.inf), axis=2))
 
-    def app(self, bits, soft=None):
-        """A-posteriori LLRs of the coded bits, (words, n)"""
-        llr = as_llr(bits, soft, self.hard_llr)
-        llr = llr[:len(llr)//self.den*self.den].reshape(-1, self.den)
-        return bcjr(self.trellis, llr[:, :, None], start=0, end=0, maxlog=_effort.choice("maxlog", self.maxlog))
+    def backward(b, g, t):
+        return _normalised(comb.reduce(g + b[:, tr.next[t % P]], axis=2))
 
-    def _decode(self, bits, soft=None):
-        x = np.asarray(bits)
-        words = self.app(x, soft) < 0
-        hard = (x < 0) if (soft or (soft is None and x.dtype.kind == "f")) else x.astype(bool)
-        ok = ~((words.astype(np.int64) @ self.H.T.astype(np.int64)) % 2).any(axis=1) # MAP per bit need not be a codeword
-        return words[:, :self.num].reshape(-1), word_errors(hard[:words.size], words, ok)
+    a, b = a0.copy(), bT.copy()
+    if wrap and T:
+        for t in range(T - wrap, T):
+            a = forward(a, t)
+        for t in range(wrap - 1, -1, -1):
+            b = backward(b, gamma(t), t)
+    alpha = np.empty((T + 1, W, S))
+    alpha[0] = a
+    for t in range(T):
+        alpha[t+1] = forward(alpha[t], t)
+    inputs = np.empty((W, T, M))
+    lab = np.empty((W, T, C)) if labels else None
+    for t in range(T-1, -1, -1):
+        p = t % P
+        g = gamma(t)
+        m = alpha[t][:, :, None] + g + b[:, tr.next[p]]                # (W, S, M)
+        inputs[:, t] = _normalised(comb.reduce(m, axis=1))
+        if labels:
+            lab[:, t] = _normalised(np.stack([comb.reduce(m[:, tr.label[p] == c], axis=1, initial=-np.inf) for c in range(C)],
+                                             axis=1))
+        b = backward(b, g, t)
+    return Posterior(inputs, lab, alpha[T].copy(), b)

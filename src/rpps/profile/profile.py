@@ -264,13 +264,19 @@ class Profile:
         if unknown:
             raise ConfigError(f"profile {self.name}: no message kinds {sorted(unknown)} (gives {sorted(have)})")
         need = {have[k] for k in kinds}
+        br = self.steps[-1] if self.steps[-1].category == "branch" else None
         grew = True
         while grew:
-            grew = False
-            for e in self.controls.values():
-                if e.header not in need and any(sid in need for sid in e.drive):
+            before = len(need)
+            read = {name for name, chain in br.obj.items() if any(st.id in need for st in chain)} if br else set()
+            for e in self.controls.values(): # (a header that starts the branch step's frames drives the branches read)
+                if any(sid in need or (read and sid == br.id) for sid in e.drive):
                     need.add(e.header)
-                    grew = True
+            if read: # The steps whose fields choose the frames of a branch that is read
+                for name, rule in (br.spec.get("select") or {}).items():
+                    if name in read and isinstance(rule, dict) and "step" in rule:
+                        need.add(rule["step"])
+            grew = len(need) > before
         return need
 
     def _prune(self, steps, need):
@@ -411,8 +417,10 @@ class Profile:
         chains = {name: BranchChain(self._slots(chain), f"{self.name} rx {name}", self.controls, name, bus, profile=self.name)
                   for name, chain in nested.items()}
         spec = steps[-1].spec
+        every = set(spec.get("order", spec.get("branches", {})))
+        read = lambda d: {k: v for k, v in (d or {}).items() if k in nested or k not in every} # (not those left out: kinds)
         return BranchRunner(trunk, chains, f"{self.name} rx", bus, list(nested), spec.get("frame"), exit_op, owner,
-                            spec.get("take"), spec.get("select"), bid, framed)
+                            read(spec.get("take")), read(spec.get("select")), bid, framed)
 
     def tx(self):
         """Transmit runner: the transform steps inverted, in reverse order (most sync and signal steps have no transmit side).
