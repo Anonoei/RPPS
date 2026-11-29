@@ -26,6 +26,7 @@ class rs(_code):
     After a decode, `errors` is the number of corrected symbols per codeword (-1: uncorrectable).
     """
     soft = True
+    own_keys = ("puncture",) # In symbols
 
     @classmethod
     def from_config(cls, log, obj):

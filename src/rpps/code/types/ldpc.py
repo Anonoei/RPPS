@@ -3,6 +3,7 @@ import numpy as np
 from ... import _accel, _effort
 from ._code import _code, register, word_errors, as_llr
 from ...math.gf2 import systematic, to_checks
+from .sparse import Substitution
 
 def gallager(n, wc=3, wr=6, seed=0):
     """Regular (wc, wr) parity-check matrix by Gallager's construction. n must be a multiple of wr"""
@@ -16,21 +17,40 @@ def gallager(n, wc=3, wr=6, seed=0):
     return np.vstack([base] + [base[:, rng.permutation(n)] for _ in range(wc-1)])
 
 
+def _circulants(entry, z):
+    """The shifts of one block of a quasi-cyclic matrix: none (-1, None, []), one, or a list of them added mod 2 (a shift
+    listed an even number of times cancels)"""
+    if not isinstance(entry, (list, tuple)):
+        return [] if entry is None or int(entry) < 0 else [int(entry) % z]
+    out = []
+    for s in entry:
+        if s is None or int(s) < 0:
+            raise ValueError(f"shifts {list(entry)}: a block's list holds shifts of 0 and up ([] or -1 is a zero block)")
+        s = int(s) % z
+        if s in out:
+            out.remove(s)
+        else:
+            out.append(s)
+    return out
+
 def qc_checks(base, z):
     """The checks of a quasi-cyclic code: (n, checks) from a base matrix of shifts (an entry s >= 0 is the z x z identity
-    shifted right by s: row r of the block has its 1 at column (r + s) % z; -1 or None is a zero block)"""
+    shifted right by s: row r of the block has its 1 at column (r + s) % z; -1 or None is a zero block; a list [s1, s2, ...]
+    is the sum mod 2 of those shifted identities, several circulants in one block)"""
     z = int(z)
-    B = [[-1 if v is None else int(v) for v in row] for row in base]
+    B = [[_circulants(v, z) for v in row] for row in base]
     nb = len(B[0])
     checks = []
     for row in B:
         if len(row) != nb:
             raise ValueError("every row of the base matrix has the same number of blocks")
         for r in range(z):
-            checks.append(np.array([j*z + (r + s) % z for j, s in enumerate(row) if s >= 0], dtype=np.int64))
+            checks.append(np.array([j*z + (r + s) % z for j, block in enumerate(row) for s in block], dtype=np.int64))
     return nb*z, checks
 
 _LAYERS = {} # (N, M, edges) -> the code's check layers: one colouring per code per process
+
+DENSE = 1 << 19 # Largest (n - k) n encoded through a dense generator matrix; past it by sparse substitution (sparse.py)
 
 _PHI_SMALL, _PHI_TOP, _PHI_RES = 0.25, 16.0, 64.0
 _PHI_GRID = np.arange(int(_PHI_TOP*_PHI_RES) + 1)/_PHI_RES
@@ -51,7 +71,10 @@ class ldpc(_code):
     n: codeword length
     checks: for each parity check, the codeword positions it covers
     k/systematic: the message length, and where the message sits in the codeword: "head", "tail" or a list of
-        positions. When omitted both come from GF(2) elimination, which needs a dense H (small codes only)
+        positions. When omitted both come from GF(2) elimination, which needs a dense H (small codes only).
+        With them, a large code is encoded from its sparse checks (rpps.code.types.sparse): no generator matrix is built
+    A code that does not send all its bits (punctured, shortened) says so with the "puncture" / "shorten" keys any block
+    code takes (rpps.code.types.layout)
     iters/alpha: maximum iterations / min-sum normalisation
     schedule: "layered" (the default: a layer of checks at a time, each codeword stopping once every check holds) or
         "flooding" (every check from the same totals, `iters` iterations: what `flood` gives the blind tools)
@@ -163,6 +186,7 @@ class ldpc(_code):
         return self._G
 
     _ira = None # (address table, group) of a code built from a DVB-S2 style table: encoded by its accumulator
+    _sparse = None # The substitution encoder of a large code, built at its first encode
 
     def encode(self, bits):
         bits = np.asarray(bits).astype(np.uint8)
@@ -173,6 +197,13 @@ class ldpc(_code):
             from .ira import ira_encode
             return ira_encode(bits, self.n, self.num, *self._ira)
         u = bits.reshape(-1, self.num)
+        if self._G is None and (self.N - self.num)*self.N > DENSE:
+            sparse = self._sparse
+            if sparse is None:
+                if len(self.info) != self.num:
+                    raise ValueError("Message positions in the definition do not match k")
+                sparse = self._sparse = Substitution(self.N, self.checks, self.info)
+            return sparse.encode(u).reshape(-1)
         if self._G is None and not isinstance(self.info, str):
             G, info = systematic(self.dense())
             # Re-express so the message lands where the definition says it does
@@ -313,8 +344,14 @@ class ldpc(_code):
             done[act] = ~self.syndrome(t < 0).any(axis=1)
         return total < 0, done
 
-    def _decode(self, bits, soft=None):
+    def decode_words(self, bits, soft=None):
+        """The whole codewords chosen, not only their messages: (LLRs (B, N) as decoded, hard decisions (B, N),
+        converged (B,))"""
         llr = as_llr(bits, soft, 2.0)
         llr = llr[:len(llr)//self.N*self.N].reshape(-1, self.N)
         cw, converged = self.propagate(llr)
+        return llr, cw, converged
+
+    def _decode(self, bits, soft=None):
+        llr, cw, converged = self.decode_words(bits, soft)
         return cw[:, self.info].reshape(-1), word_errors(llr < 0, cw, converged)

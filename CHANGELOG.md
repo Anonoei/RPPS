@@ -7,9 +7,20 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- A block code given `puncture`, `shorten`, `layout`, `append`, `extend` or `xor` no longer exposes its inner code's
+  matrices and checks (`H`, `G`, `check`, `syndrome`, `dense`, ...): use `.inner`.
 - **pysdrlib 0.6.0 or newer is required** (was 0.5.1). A source or sink refuses an older one by name. Its own
   breaking changes reach code that uses a radio directly: see pysdrlib's changelog (what a server accepts from a client, a
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
+
+### Added
+- Block codes take `"puncture"` and `"shorten"`; arranged codes have batch methods and keep the LDPC device kernel.
+- Large LDPC codes encode from their sparse checks, without a dense generator.
+- Quasi-cyclic LDPC `shifts` allow several circulants a block.
+- Forney interleaver: `"delays"`, any delay a branch.
+- `rp.symbol.Differential(lag=n)`, and `lag` on the profile step.
+- Multiplexed turbo codes: a `"0b"` output and `"tail"`, for other tail arrangements.
+- CCSDS AR4JA LDPC codes: `fec/block/ldpc/ccsds_ar4ja_<k>_<rate>`.
 
 ### Fixed
 - `rp.source.DeviceSink.count` counts the samples the device queued: a `write` that another thread's `close` or

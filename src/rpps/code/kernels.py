@@ -9,6 +9,7 @@ from ..base.data import Digital, Mod
 from ..base.kernel import Form, Kernel, device_functions, has_device_kernels
 from ..base.types import dtype, Rep
 from ..errors import RPPSError
+from .types.layout import KNOWN
 
 
 class BlockDecode(Kernel):
@@ -142,19 +143,29 @@ extern "C" __global__ void ldpc_parity(const float *total, const int *var, const
 
 class LdpcDecode(BlockDecode):
     """`BlockDecode` of a layered min-sum LDPC code that decodes on the device it is given: the batch's codewords in one
-    run of launches, the graph uploaded once. On numpy (and on an array module without kernels of its own) it is
+    run of launches, the graph uploaded once. The code may send only part of its bits (rpps.code.types.layout: punctured,
+    shortened, placed, masked): they are gathered into codewords on the device. On numpy (and on an array module without kernels of its own) it is
     `BlockDecode`, the host decoder: the oracle. Sum-product (`check` at the effort level) decodes on the host"""
     THREADS = 256
 
     def __init__(self, coder, block, soft, category, rep, name="block"):
         super().__init__(coder, block, soft, category, rep, name)
         self.name = f"decode:{name}@device"
+        wrapped = hasattr(coder, "index")
+        self.graph = coder.dec if wrapped else coder # The LDPC code itself
+        self.arrangement = coder if wrapped else None
 
     where = "any"
 
     def consts(self):
-        c = self.coder
-        return {"var": c.var, "cstart": c.cstart, "deg": c.deg, "rows": np.concatenate(c.layers()), "info": c.info}
+        c = self.graph
+        out = {"var": c.var, "cstart": c.cstart, "deg": c.deg, "rows": np.concatenate(c.layers()), "info": c.info}
+        a = self.arrangement
+        if a is not None:
+            out.update(index=a.index, known=a.known, message=a.message, shortened=a.shortened)
+            if a.mask is not None:
+                out["mask"] = a.mask
+        return out
 
     def _host(self, xp, b):
         """The host decoder, with the batch moved explicitly (an array module without kernels of its own, sum-product)"""
@@ -168,12 +179,13 @@ class LdpcDecode(BlockDecode):
         from .. import _effort
         if xp is np:
             return super().run(np, b)
-        c = self.coder
+        c, a = self.graph, self.arrangement
         if not has_device_kernels(xp) or _effort.choice("check", c.check) == "sumproduct":
             return self._host(xp, b)
         R, L = b.x.shape
         n = c.N
-        used = L//n*n
+        sent = n if a is None else a.den
+        used = L//sent*sent
         for i in range(R):
             if used < L and not b.bad[i]:
                 b.notes.setdefault(i, []).append({"what": "cut short", "items": int(L - used), "at": int(b.pos[i] + b.n_in)})
@@ -187,7 +199,18 @@ class LdpcDecode(BlockDecode):
         else: # hard bits as +-2, as as_llr
             bits = (x < 0) if b.form.dt == dtype.LLR else x.astype(bool)
             llr = xp.float32(2.0)*(xp.float32(1.0) - xp.float32(2.0)*bits.astype(xp.float32))
-        total = xp.ascontiguousarray(llr.reshape(-1, n).T) # (N, codewords): the codewords fastest
+        llr = llr.reshape(-1, sent)
+        if a is not None: # The word as sent, gathered into the codeword: what is not sent erased, or known to be 0
+            if a.mask is not None:
+                mask = self.const(xp, "mask", lambda: np.asarray(a.mask))
+                llr = xp.where(mask, -llr, llr)
+            index = self.const(xp, "index", lambda: np.asarray(a.index, dtype=np.int64))
+            known = self.const(xp, "known", lambda: np.asarray(a.known, dtype=np.int64))
+            whole = xp.zeros((llr.shape[0], n), dtype=xp.float32)
+            whole[:, index] = llr
+            whole[:, known] = xp.float32(KNOWN)
+            llr = whole
+        total = xp.ascontiguousarray(llr.T) # (N, codewords): the codewords fastest
         Bw = total.shape[1]
         f = device_functions(xp, LDPC_SOURCE, ("ldpc_layer", "ldpc_parity"))
         layer, parity = f["ldpc_layer"], f["ldpc_parity"]
@@ -232,6 +255,10 @@ class LdpcDecode(BlockDecode):
         if len(cols) and tw is not total:
             total[:, xp.asarray(cols)] = tw
         y = (total[info] < 0).T
+        if a is not None and len(a.shortened):
+            short = self.const(xp, "shortened", lambda: np.asarray(a.shortened, dtype=np.int64))
+            conv &= ~y[:, short].any(axis=1).get() # (a known 0 decided 1: a failure)
+            y = y[:, self.const(xp, "message", lambda: np.asarray(a.message, dtype=np.int64))]
         b.x = y.reshape(R, -1)
         b.form = Form(Digital, self.category, dtype.BITS, self.rep, *b.form[4:])
         b.code_failed = (~conv).reshape(R, -1).any(axis=1)

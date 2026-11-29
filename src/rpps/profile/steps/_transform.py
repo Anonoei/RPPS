@@ -62,9 +62,9 @@ def _symbol(kind, spec, rep, ctx):
         pair = _pair(make(), make(), Rep.CHANNEL)
         ctx["objects"]["constellation"] = pair[0][0][1] # (the decoder's: a puncture sync turns its labels, rp.sync.Puncture)
         return pair
-    if kind == "differential":
-        d = symbol.Differential()
-        return [(DECODE, d)], [(ENCODE, symbol.Differential())], Rep.SYMBOLS
+    if kind == "differential": # {"symbol": "differential", "lag": 1}
+        make = lambda: symbol.Differential(**_given(spec, ("lag",)))
+        return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "spread":
         code = sequence.load(_need(spec, "sequence", "symbol spread"), **spec.get("args", {}))
         make = lambda: symbol.Spread(code, spec.get("pair", False))

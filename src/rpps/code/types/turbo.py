@@ -168,10 +168,16 @@ class turbo_mux(_code):
         constraint: taps of each polynomial
         interleave: an interleave definition giving the second encoder's input order ("block/ccsds_turbo"), with `args`
         outputs: what is sent at each bit time, a list of periods: [["0a", "1a"], ["0a", "1b"]] sends the systematic bit
-            and encoder a's parity 1 at even times, the systematic bit and encoder b's parity 1 at odd ones. "0a" is the
-            systematic stream (with encoder a's tail), "<p>a" / "<p>b" encoder a's / b's output of forward polynomial p
-    Both encoders start at zero and are terminated (constraint - 1 steps with the input from the feedback), so a word is
-    (k + constraint - 1) bit times. Decoded by iterative BCJR (max-log by default, extrinsic scaling `scale`).
+            and encoder a's parity 1 at even times, the systematic bit and encoder b's parity 1 at odd ones. "0a" and "0b"
+            are the systematic streams of encoder a (the message, then its tail) and b (the interleaved message, then
+            its tail), "<p>a" / "<p>b" encoder a's / b's output of forward polynomial p
+        tail: optional, what is sent after the k message bit times instead of `outputs` going on: the tail bits in the
+            order sent, each "<output>:<step>" with the tail step 0 .. constraint - 2 it is of. Any arrangement: one
+            encoder's tail after the other's with b's systematic bits (["0a:0", "1a:0", "0a:1", "1a:1", "0a:2", "1a:2",
+            "0b:0", "1b:0", ...]), repeats, bits left out. Entries may be grouped in lists
+    Both encoders start at zero and are terminated (constraint - 1 steps with the input from the feedback). Without
+    "tail" a word is (k + constraint - 1) bit times of `outputs`. Decoded by iterative BCJR (max-log by default,
+    extrinsic scaling `scale`); a bit sent more than once adds up.
     """
     soft = True
 
@@ -183,9 +189,9 @@ class turbo_mux(_code):
         name, args = (il, {}) if isinstance(il, str) else (il["name"], il.get("args", {}))
         perm = load(f"interleave/{name}", **args).encoder.src
         return cls(log, K, obj["g0"], obj["forward"], obj.get("constraint", 5), perm, obj["outputs"],
-                   obj.get("iters", 10), obj.get("scale", 0.75), obj.get("maxlog", True))
+                   obj.get("iters", 10), obj.get("scale", 0.75), obj.get("maxlog", True), obj.get("tail"))
 
-    def __init__(self, log, length, g0, forward, constraint, perm, outputs, iters=10, scale=0.75, maxlog=True):
+    def __init__(self, log, length, g0, forward, constraint, perm, outputs, iters=10, scale=0.75, maxlog=True, tail=None):
         self.Kb, self.K = int(length), int(constraint)
         self.perm = np.asarray(perm, dtype=np.int64)
         if len(self.perm) != self.Kb or not np.array_equal(np.sort(self.perm), np.arange(self.Kb)):
@@ -193,8 +199,9 @@ class turbo_mux(_code):
         self.inv = np.argsort(self.perm)
         self.polys = {str(p): g for p, g in forward.items()}
         self.outputs = [list(o) for o in outputs]
+        names = {p + e for p in ("0", *self.polys) for e in "ab"}
         for o in (x for period in self.outputs for x in period):
-            if o != "0a" and (o[-1] not in "ab" or o[:-1] not in self.polys):
+            if o not in names:
                 raise ValueError(f"turbo: output {o!r} names no forward polynomial")
         self.codes = {p: rsc(g0, g, self.K) for p, g in self.polys.items()}
         first = next(iter(self.codes.values()))
@@ -205,9 +212,15 @@ class turbo_mux(_code):
         label = np.stack([np.broadcast_to(np.arange(2), (first.S, 2))] + [self.codes[p].par for p in self.order], axis=-1)
         self.trellis = Trellis(first.next[None], label[None])
         self.slots = [] # (time, stream) of each sent bit, in order
-        for t in range(self.T):
+        for t in range(self.T if tail is None else self.Kb):
             for o in self.outputs[t % len(self.outputs)]:
                 self.slots.append((t, o))
+        for entry in (x for e in (tail or []) for x in (e if isinstance(e, (list, tuple)) else [e])):
+            o, _, step = str(entry).partition(":")
+            if o not in names or not step.isdigit() or int(step) >= self.m:
+                raise ValueError(f"turbo: tail {entry!r}: \"<output>:<step>\", an output of {sorted(names)} and a tail step "
+                                 f"0..{self.m - 1}")
+            self.slots.append((self.Kb + int(step), o))
         self.iters, self.scale, self.maxlog = iters, scale, maxlog
         super().__init__(log, None, self.Kb, len(self.slots))
 
@@ -224,14 +237,14 @@ class turbo_mux(_code):
         words = []
         for blk in c[:len(c)//self.Kb*self.Kb].reshape(-1, self.Kb):
             sa, pa = self._run(blk)
-            _, pb = self._run(blk[self.perm])
-            streams = {"0a": sa, **{p + "a": v for p, v in pa.items()}, **{p + "b": v for p, v in pb.items()}}
+            sb, pb = self._run(blk[self.perm])
+            streams = {"0a": sa, "0b": sb, **{p + "a": v for p, v in pa.items()}, **{p + "b": v for p, v in pb.items()}}
             words.append(np.array([streams[o][t] for t, o in self.slots], dtype=np.uint8))
         return np.concatenate(words).astype(bool) if words else np.zeros(0, bool)
 
     def _streams(self, w):
         """Channel LLRs of each stream (T,), 0 where a stream was not sent at that time"""
-        s = {o: np.zeros(self.T) for o in ["0a"] + [p + e for p in self.order for e in "ab"]}
+        s = {p + e: np.zeros(self.T) for p in ["0", *self.order] for e in "ab"}
         for (t, o), v in zip(self.slots, w):
             s[o][t] += v
         return s
@@ -255,7 +268,7 @@ class turbo_mux(_code):
         finals, hard = [], []
         for w in words:
             s = self._streams(w)
-            Ls = s["0a"][:K]
+            Ls = s["0a"][:K] + s["0b"][:K][self.inv] # The message bits, from either encoder's systematic stream
             pa = np.stack([s[p + "a"] for p in self.order], axis=-1)
             pb = np.stack([s[p + "b"] for p in self.order], axis=-1)
             La1 = np.zeros(K)
@@ -264,7 +277,7 @@ class turbo_mux(_code):
                 app = bcjr(self.trellis, np.concatenate((sys_a[:, None], pa), axis=1)[None], start=0, end=0, maxlog=maxlog)[0][:K]
                 Le1 = scale*(app - Ls - La1)
                 La2 = Le1[self.perm]
-                sys_b = np.concatenate((Ls[self.perm] + La2, np.zeros(m))) # (encoder b's tail systematic bits are not sent)
+                sys_b = np.concatenate((Ls[self.perm] + La2, s["0b"][K:])) # (0 where its tail is not sent)
                 app = bcjr(self.trellis, np.concatenate((sys_b[:, None], pb), axis=1)[None], start=0, end=0, maxlog=maxlog)[0][:K]
                 Le2 = scale*(app - Ls[self.perm] - La2)
                 La1 = Le2[self.inv]

@@ -26,7 +26,9 @@ the carrier phase or the IQ sense. Shapes and definitions are separate: DVB-S2's
 
 Explicit: `bits * rp.symbol.load("psk/bpsk") * rp.symbol.Differential()` is DBPSK; the constellation's points are then the
 phase *changes*. 802.11b DQPSK is `psk/qpsk_axes` + `Differential()`; pi/4-DQPSK the ordinary 45 degree `psk/qpsk` +
-`Differential()`. Bit-level differential coding (NRZ-M, NRZ-I) is `rp.code.Line`.
+`Differential()`. `Differential(lag=n)` takes the change from the symbol `n` before (n interleaved differential streams,
+as the same carrier of consecutive OFDM symbols sent in turn); a profile says `{"symbol": "differential", "lag": n}`.
+Bit-level differential coding (NRZ-M, NRZ-I) is `rp.code.Line`.
 
 ## Frame structure
 

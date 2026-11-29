@@ -5,9 +5,11 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
 
     block       {"base": "block", "type": ..., "decoder": optional type to decode with instead}
                   any block code also takes, as sent (rpps.code.types.layout): "append": check bits after the codeword,
-                  each the XOR of the codeword bits listed ([[14, 15]]); "extend": an overall parity bit; "layout": the
-                  sent position of each codeword bit, or {"message": [...], "parity": [...] | "rest"}; "xor": a pattern on
-                  the sent word (inverted parity, a coset)
+                  each the XOR of the codeword bits listed ([[14, 15]]); "extend": an overall parity bit; "shorten":
+                  message bits fixed to 0 and not sent (a count: the first ones, or a list; not rs: its "n", "k");
+                  "puncture": codeword positions not sent, erasures to the decoder (a list; rs: symbols, its own);
+                  "layout": the sent position of each bit left, or {"message": [...], "parity": [...] | "rest"}; "xor": a
+                  pattern on the sent word (inverted parity, a coset)
       linear      "n", "k" and "p": parity block rows (one per message bit)    or    "parity": one list per parity bit of the
                   message bits it XORs, as standards write P0 = I0 + I1 + I3    or    "g": generator rows, "h": check
                   rows; "extend" (decoded on its syndrome "trellis" when small)
@@ -22,7 +24,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   "symbols": {"bits", "levels"} to decode amplitudes (P25 trellis, ATSC 8VSB) or {"bits", "points"}: [re, im]
                   pairs to decode constellation symbols (trellis-coded modulation)
       turbo       LTE turbo code: "length", "g0", "g1", "constraint", "qpp" or "qpp_table", "iters", "scale"; or multiplexed
-                  bit time by bit time (CCSDS): "g0", "forward": {"1": g1, ...}, "interleave" (a definition), "outputs"
+                  bit time by bit time (CCSDS): "g0", "forward": {"1": g1, ...}, "interleave" (a definition), "outputs",
+                  "tail": the tail bits in the order sent, "<output>:<step>" (default: "outputs" go on over the tail)
       polar       "n", "k", "frozen": [...] or "order": "pw" | "bhattacharyya" (+ "design_db"), "list": paths (1: SC),
                   "crc": a CRC definition for CRC-aided list decoding
       rm          Reed-Muller RM("r", "m")
@@ -34,14 +37,16 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
     Every block decoder leaves `errors` per codeword after a decode: bits (RS: symbols) corrected, -1 for a failure.
       bch         "n", "k", "t", "m": 16, "poly": "0x1002D"
       ldpc        "n" and the checks as "checks" (positions per check), "h" (dense rows), "table" + "k" + "group" (DVB-S2 address
-                  table), "shifts" + "z" (quasi-cyclic: a matrix of shifts of the z x z identity, -1 a zero block: 802.11n, 802.16e)
+                  table), "shifts" + "z" (quasi-cyclic: a matrix of shifts of the z x z identity, -1 a zero block, a list
+                  [s1, s2] the sum mod 2 of several: 802.11n, 802.16e, CCSDS)
                   or "gallager": {...}; optional "k" + "systematic": "head" | "tail" | [positions], "iters": 50, "alpha": 0.8,
                   "schedule": "layered" | "flooding"
     conv        {"base": "conv", "constraint": K, "generator": den rows of K bits, "puncture": den rows, "decoder": "viterbi"}
                   one set of keys for the encoder and its decoder ("viterbi", or "bcjr": soft output; also "maxlog",
                   "hard_llr", "termination", "invert"). A mother code is a file (fec/conv/k7_171_133.json); its punctured
                   rates extend it with their "puncture" (fec/conv/k7_171_133/3_4.json)
-    interleave  {"base": "interleave", "type": "forney", "I": 12, "M": 17, "symbol": 8}
+    interleave  {"base": "interleave", "type": "forney", "I": 12, "M": 17, "symbol": 8}   or "delays": [d0, d1, ...]
+                  in place of "I" and "M": each branch's delay in its own symbols
                 {"base": "interleave", "type": "block", "perm": [...] or {"each": "<i>", "n": N}, "map": "from" | "to", "symbol": 1}
                 {"base": "interleave", "type": "block", "length": D, "cols": 32, "col_perm": [...], "fill": "front"}
     Any value can be a load-time parameter: "params": {"ncbps": null}, then {"param": "ncbps"} or {"expr": "..."}.

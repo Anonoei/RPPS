@@ -6,20 +6,39 @@ from ._code import _code, register
 class forney(_code):
     """Forney convolutional interleaver: I branches, branch j delays by j*M symbols (deinterleaver: (I-1-j)*M)
 
+    "delays": any delay per branch instead of "I" and "M": branch j (of len(delays)) delays by delays[j] of its own
+    symbols, and the deinterleaver by max(delays) - delays[j], so together every symbol is max(delays) * I symbols late.
+    A list, or {"each": "(11 - i)*17", "n": 12}
+
     Works on symbols of `symbol` bits (8: bytes). The first symbol must sit on branch 0 (a packet sync byte).
-    The deinterleaver has a start-up of (I-1)*I*M symbols before it carries data.
+    The deinterleaver has a start-up of `delay` symbols ((I-1)*I*M) before it carries data.
     LLRs go through as LLRs (each symbol's bits kept together; the start-up gives 0: unknown), so the Reed-Solomon decoder
     after it gets the soft values a soft-output inner decoder gives, for its erasures.
     """
     soft = True
     @classmethod
     def from_config(cls, log, obj):
+        if "delays" in obj:
+            if "I" in obj or "M" in obj:
+                raise ValueError("forney: \"delays\" (one per branch), or \"I\" and \"M\", not both")
+            return cls(log, symbol=obj.get("symbol", 8), delays=obj["delays"])
         return cls(log, obj["I"], obj["M"], obj.get("symbol", 8))
 
-    def __init__(self, log, I=12, M=17, symbol=8):
+    def __init__(self, log, I=12, M=17, symbol=8, delays=None):
         super().__init__(log, None, 1, 1)
-        self.I, self.M, self.symbol = I, M, symbol
-        self.delay = (I-1)*I*M # Symbols of start-up delay of interleaver + deinterleaver together
+        if delays is None:
+            self.M = M
+            delays = [j*M for j in range(I)]
+        else: # (any delays: no one increment, so no M)
+            delays = [int(d) for d in delays]
+            if not delays or min(delays) < 0:
+                raise ValueError(f"forney: delays of 0 or more, one per branch, not {delays}")
+            I = len(delays)
+        self.I, self.symbol = I, symbol
+        self.delays = delays
+        top = max(delays)
+        self._undo = [top - d for d in delays] # The deinterleaver's
+        self.delay = top*I # Symbols of start-up delay of interleaver + deinterleaver together
 
     def _to_symbols(self, bits):
         bits = np.asarray(bits).astype(np.uint8)
@@ -34,7 +53,7 @@ class forney(_code):
         out = np.zeros_like(sym)
         for j in range(self.I):
             x = sym[j::self.I]
-            d = ((self.I-1-j) if rev else j) * self.M
+            d = self._undo[j] if rev else self.delays[j]
             line = state.get((rev, j)) if state is not None else None
             if line is None:
                 line = np.zeros((d,) + sym.shape[1:], dtype=sym.dtype) # (rows of LLRs: a symbol's bits)

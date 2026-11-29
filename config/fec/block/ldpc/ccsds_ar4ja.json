@@ -1,0 +1,14 @@
+{
+  "abstract": true,
+  "type": "ldpc",
+  "comment": [
+    "CCSDS AR4JA LDPC codes (k = 1024, 4096, 16384; rates 1/2, 2/3, 4/5):",
+    "the parity check matrices of 131.0-B 7.4.2 as quasi-cyclic shifts of the M/4 identity (tables 7-2 to 7-4),",
+    "message first, the last M codeword bits not sent"
+  ],
+  "ref": "CCSDS 131.0-B-5 7.4",
+  "tags": ["ccsds"],
+  "systematic": "head",
+  "iters": 100,
+  "alpha": 0.8
+}

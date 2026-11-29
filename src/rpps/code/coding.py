@@ -272,9 +272,11 @@ def _block_kernel(self, params, how):
     if self.folder == "interleave": # (a permutation gathers on any array module)
         perm = permutation_of(self.decoder, self._block(False))
         return BlockDecode(*args) if perm is None else Permute(perm, *args)
-    # A plain layered LDPC code and a binary BCH code decode on a device when the plan runs on one (a subclass decodes in
-    # its own way)
-    if type(self.decoder) is ldpc and self.decoder.schedule == "layered":
+    # A plain layered LDPC code (all its bits sent or not) and a binary BCH code decode on a device when the plan runs on
+    # one (a subclass decodes in its own way)
+    from .types.layout import arranged
+    graph = self.decoder.dec if isinstance(self.decoder, arranged) and not self.decoder.eqs else self.decoder
+    if type(graph) is ldpc and graph.schedule == "layered":
         return LdpcDecode(*args)
     if type(self.decoder) is bchgf:
         return BchDecode(*args)
@@ -306,10 +308,11 @@ class Block(Coding):
         if isinstance(enc, arranged):
             dec = enc.with_decoder(dec)
         # Where the bits go as sent (rpps.code.types.layout), for any block code
-        layout, xor, append = obj.get("layout"), obj.get("xor"), obj.get("append")
-        extend = bool(obj.get("extend")) and not getattr(core, "extends", False) # (matrix codes build it in)
-        if layout is not None or xor is not None or extend or append:
-            keys = dict(layout=layout, xor=xor, extend=extend, append=append)
+        keys = {k: obj[k] for k in ("layout", "xor", "append", "puncture", "shorten")
+                if obj.get(k) is not None and k not in core.own_keys}
+        if obj.get("extend") and not getattr(core, "extends", False): # (matrix codes build it in)
+            keys["extend"] = True
+        if keys:
             enc, dec = arranged(log, enc, **keys), arranged(log, enc, dec=dec, **keys)
         out = _impl(Block, name)(enc, dec)
         out.folder = "block"

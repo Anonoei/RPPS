@@ -85,3 +85,46 @@ def test_soft_values_feed_a_decoder():
     y = (s*np.exp(0.4j) + np.sqrt(var/2)*(rng.standard_normal(len(s)) + 1j*rng.standard_normal(len(s)))).astype(np.complex64)
     out = v.decoder.decode(c.llr(np.asarray((symbols_like(y) / Differential()).data))).astype(bool)
     assert np.mean(out[100:39800] != m[100:39800]) < 3e-4
+
+# ---- lag
+
+@pytest.mark.parametrize("lag", [1, 3, 64])
+def test_lag_codes_from_the_symbol_that_far_back(lag):
+    rng = np.random.default_rng(6)
+    c, diff = rp.symbol.load("qpsk"), Differential(lag=lag)
+    bits = rng.integers(0, 2, 2*200).astype(bool)
+    points = np.asarray((rp.Data(bits) * c).data).astype(np.complex128)
+    ref = np.ones(len(points) + lag, complex)
+    for n, p in enumerate(points):
+        ref[n + lag] = ref[n]*p/abs(p)
+    sent = rp.Data(bits) * c * diff
+    assert np.allclose(sent.data, ref[lag:], atol=1e-5)
+    rx = symbols_like(0.5*np.exp(2.1j)*np.asarray(sent.data))
+    assert np.array_equal(hard(rx / diff / c)[2*lag:], bits[2*lag:]) # the first `lag` refer to the phase 0
+
+@pytest.mark.parametrize("lag", [1, 2, 7, 300])
+def test_lag_any_block_cut(lag):
+    rng = np.random.default_rng(7)
+    c, diff = rp.symbol.load("qpsk_axes"), Differential(lag=lag)
+    sym = np.asarray((rp.Data(rng.integers(0, 2, 2*257).astype(bool)) * c).data)
+    sent = np.asarray((symbols_like(sym) * diff).data)
+    decoded = np.asarray((symbols_like(sent) / diff).data)
+    assert np.allclose(decoded[lag:], sym[lag:], atol=1e-5)
+    for cuts in ([100, 100, 57], [1]*30 + [227], [0, 5, 252], [256, 1]):
+        for x, how, ref in ((sym, lambda d: d * diff, sent), (sent, lambda d: d / diff, decoded)):
+            ctx, outs, i = None, [], 0
+            for b in cuts:
+                r = how(symbols_like(x[i:i + b], ctx))
+                ctx = dict(r.ctx)
+                outs.append(r.data)
+                i += b
+            assert np.allclose(np.concatenate(outs), ref, atol=1e-5)
+
+def test_lag_as_a_profile_step():
+    rx, tx, _ = rp.profile.steps._transform._symbol("differential", {"symbol": "differential", "lag": 4}, rp.Rep.SYMBOLS, {})
+    assert rx[0][1].lag == tx[0][1].lag == 4
+
+@pytest.mark.parametrize("lag", [0, -1, 1.5])
+def test_lag_is_a_count_of_symbols(lag):
+    with pytest.raises(ValueError):
+        Differential(lag=lag)
