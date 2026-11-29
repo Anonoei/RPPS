@@ -83,7 +83,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] MF-TDMA by burst time plan (`rpps.plan`: DVB-RCS2's model, from a definition, the forward link's tables, or learned); `dvbrcs2/forward`
     - [X] Params with choices, variants, `when` on steps, children patching single steps
     - [X] Decoded messages (`Message`), only the kinds wanted, what each profile needs (`requires`), `profile.Decoder` from a selected band
-    - [ ] From definitions already shipped: CCSDS turbo, IEEE 802.11a/g, 802.11n, ATSC 8VSB, GPS C/A, DAB
+    - [ ] From definitions already shipped: CCSDS turbo (others need code: [Systems without a profile](#systems-without-a-profile))
 - [X] [Parallel](https://github.com/Anonoei/RPPS/tree/main/src/rpps/parallel): a profile's per-frame work on threads or processes, batch kernels
     - [X] GPU (CUDA or ROCm/HIP through CuPy): LDPC, BCH, demapping, the DVB-S2 region end to end
     - [ ] FPGA backend
@@ -102,8 +102,9 @@ What is in each part of RPPS, and what is not yet.
 Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liquid-dsp and gr-satellites.
 
 - **Codes:** NR polar parity-check bits (an uplink message of 12-19 bits), LDPC limited-buffer rate matching from a
-  transport block's TBS_LBRM, HARQ combining across redundancy versions; LDPC tables for CCSDS AR4JA / C2, DVB-S2X, DVB-T2,
-  ATSC 3.0; UMTS and DVB-RCS duo-binary turbo; 4B5B, 8b/10b; fountain codes.
+  transport block's TBS_LBRM, HARQ combining across redundancy versions; LDPC puncturing and shortening (CCSDS AR4JA,
+  DVB-S2X medium frames, 802.11n); LDPC tables for CCSDS C2, DVB-S2X normal and short, DVB-T2 and ATSC 3.0
+  (definitions: the loaders take them as they are); UMTS and DVB-RCS duo-binary turbo; 4B5B, 8b/10b; fountain codes.
 - **Waves and sync:** coherent CPM (GMSK, SOQPSK) in the data path (offline only: `analysis.modulation.cpm`); VSB / PAM, chirp
   spread spectrum, space-time codes; a burst step in a parallel region; DVB-RCS (first generation) tables over MPEG-TS sections, DVB-RCS2's duo-binary turbo code and reference waveforms; a preamble `offset`
   with known timing `anchor` (the grid lands off); the transmit side of branches (and of `grid`:
@@ -125,6 +126,77 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
   carriers of one site, time aligned, a narrow gap apart, are taken for one.
 - **Links, sources, profiles:** MPEG-TS, CCSDS TM / AOS frames and space packets, FX.25,
   block-coded headers; audio devices; transmitting packets that cross frames with a pointer inside the data (CCSDS space packets, MPE/ULE sections), DVB-S2 with null-packet deletion or ISSY; profiles for DMR voice, P25 phase 2 and voice, 802.11a/g/n, ATSC, GPS C/A,
-  DAB, UMTS, CCSDS turbo (and `projects/` using the BLE, ADS-B and 802.11b profiles that exist); `dvbs2/normal` dummy frames;
+  DAB, UMTS, CCSDS turbo (and `projects/` using the BLE, ADS-B and 802.11b profiles that exist); `dvbs2/normal` dummy frames (received, but reported as having no table row; none transmitted);
   positions and gaps in the parallel runner's output; MPower and Oerder & Meyr on a GPU a group of windows a launch (each window is a launch and a wait now: slower than the
   host); an FPGA backend.
+
+## Systems without a profile
+
+Reviewed 2026-11-28. Mostly from reading the code: a few chains were run on synthetic signals (AIS, G3RUH, ACARS,
+CCSDS turbo, DVB-S2 dummy frames, residual-carrier PM, the CCSDS telecommand BCH, root-raised-cosine O-QPSK), and the
+facts about each standard are not yet checked against its text.
+
+### Plan
+
+Generic operators and definitions only: no code named after a standard (code for a concept, such as a code family,
+MIMO or CPM, is fine). Correct first, then measured. In order:
+
+1. **Definitions and keys:** profiles from what ships, a checksum modulus; LDPC puncturing and shortening, several
+   circulants a block, any interleaver branch delays, differential at a lag, any turbo tails.
+2. **Control:** parameters restarted from header fields, scrambler offset and seed (from data too), branches selected by
+   a branch's fields, syncs inside a frame; reassembly by begin / end / sequence fields.
+3. **Equalization and turbo:** one layout of known symbols (pilots, training); one trellis with an M-ary soft-in
+   soft-out decoder; decision feedback and sequence estimation.
+4. **Search and sets:** a demapper over sets of complex waveforms (tones, chips, chirps); pattern search over delay and
+   frequency; alignment by validity; start-stop characters, text code tables, run lengths.
+5. **OFDM:** a pilot map definition, offset estimation, two-dimensional channel estimates, a weight per symbol into the
+   demapper; permutation generators and rotated constellations; multilevel coding.
+6. **Advanced:** general CPM with soft output, vestigial sideband, MIMO, weak-signal decoding (sequential,
+   ordered statistics, algebraic soft Reed-Solomon, decode and subtract).
+
+### Blocked: JSON alone cannot receive it
+
+| Missing | Systems |
+|---|---|
+| DFE or MLSE trained on known symbols | EDGE, GSM (also a block-diagonal interleaver), MIL-STD-188-110, STANAG 4285, HFDL, ALE 3G data |
+| OFDM steps: scattered pilots, integer carrier offset, pilot sequences, preamble channel estimate | DVB-T, DVB-T2, ISDB-T, DRM, 802.11a/g (also the scrambler seed from SERVICE), 802.11n |
+| Differential at a lag, time interleaver with any branch delays | DAB, ISDB-T |
+| Tone-bank M-FSK demodulator (LoRa also: dechirp) | LoRa, FT8, JT65, WSPR, Olivia |
+| Time-frequency sync search, sequential decoder (a K=32 trellis does not fit in memory) | FT8, JT65, WSPR |
+| Word alignment without a sync word, majority of three copies | ALE 2G |
+| LDPC puncturing and shortening | CCSDS AR4JA (so Proximity-1 and IRIG-106 LDPC), DVB-S2X medium frames, 802.11n |
+| Non-periodic or burst-distributed pilots | DVB-S2X VL-SNR, DVB-RCS2 return link |
+| Duo-binary turbo, 3GPP2 turbo tails | DVB-RCS turbo, DVB-RCS2 return link, DVB-SH |
+| Coherent CPM in the data path | IRIG-106 SOQPSK, MIL-STD-188-181 SOQPSK, DVB-RCS2 CPM |
+| DSSS acquisition and tracking step (GPS also: parity chained across words) | GPS C/A, Galileo E1, GLONASS L1 |
+| Complex chips | 802.11b CCK |
+| Code and interleaver parameters from a header, scrambler offset | VDL2, P25 phase 2 |
+| Start-stop characters, variable-length codes, shift states, run-length timing | RTTY, PSK31, CW (Morse) |
+| Block sync by syndrome and offset word | FM RDS |
+| VSB front end | ATSC 8VSB |
+| Mod-256 checksum (not confirmed that the standards use it) | Inmarsat C, possibly Orbcomm |
+
+MIL-STD-188-182 / 183 are not assessed. Second-generation Cospas-Sarsat is likely blocked on acquisition.
+
+### Partial
+
+- **TETRA:** signalling only; interleaving across blocks and multipath equalization are missing.
+- **P25 phase 1 voice:** a branch cannot be selected by a header another branch decodes, and no descrambler is seeded
+  from data.
+- **DMR voice:** one slot; the other slot's syncs fall inside the frame window (untested).
+
+### Definitions and a profile are enough, not yet written
+
+- AIS, G3RUH 9600, ACARS.
+- CCSDS turbo, AOS and short telecommand LDPC; GOES LRIT/HRIT; Meteor LRPT (QPSK 72k).
+- DVB-S2X LDPC codes for normal and short frames.
+
+### Writable with limits
+
+- **No reassembly across frames:** POCSAG, FLEX (doubtful: its symbol rate changes within a frame), NXDN, dPMR,
+  D-STAR, YSF, M17, MPT1327.
+- **No check over the whole message:** SITOR / NAVTEX, DSC.
+- **Narrower than the standard, or untried:** FX.25, UAT 978, DVB-S2X APSK modes, DVB-RCS (Reed-Solomon and
+  convolutional), CCSDS C2, telecommand, USLP and Proximity-1 (convolutional), residual-carrier TT&C, IESS-308/309,
+  IRIG-106 PCM/FM, MIL-STD-188-181 BPSK/FSK, Iridium, Inmarsat Aero, NOAA HRPT, Argos, first-generation
+  Cospas-Sarsat, Meteor LRPT (O-QPSK, 80k), Bluetooth LE 2M and Coded, Bluetooth BR, DECT (A-field).
