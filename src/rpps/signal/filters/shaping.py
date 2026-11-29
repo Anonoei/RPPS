@@ -105,6 +105,63 @@ class ShapingGaussian(ShapingFilter):
         g /= g.sum()
         self.pulse = gain*np.convolve(np.ones(sps), g)
 
+# ---- Frequency pulses: the pulse g(t) of a continuous-phase modulation (rpps.wave.cpm), t in symbols from its start
+
+FREQUENCY_TYPES = ("rect", "gaussian", "lrc", "wsrc") # The definition types `frequency_pulse` evaluates
+
+def pulse_span(obj):
+    """The symbols a frequency pulse definition covers, L (a rect's may be a fraction of one)"""
+    t = obj.get("type")
+    if t == "rect":
+        return float(obj.get("span", 1))
+    if t == "gaussian":
+        return float(obj.get("span", 4))
+    if t == "lrc":
+        return float(obj["span"])
+    if t == "wsrc":
+        return 4.0*(obj["t1"] + obj["t2"]) # (the window's t / 2T reaches t1 + t2 on both sides)
+    raise ValueError(f"pulse type {t!r} has no finite frequency pulse: one of {list(FREQUENCY_TYPES)}")
+
+def frequency_pulse(obj, t):
+    """g(t) of a frequency pulse definition (a dict: "type" and its keys) at times t in symbols, the pulse starting at 0 and
+    zero outside its span L. The amplitude is arbitrary: a modulator scales it to an area of 1/2
+
+        rect      1 over `span` symbols (1: plain FSK, MSK; less: a phase shaped over part of the symbol)
+        gaussian  a one-symbol rectangle through a Gaussian filter of bandwidth-time product `bt`, cut to `span` symbols
+        lrc       1 - cos(2 pi t / L): raised cosine over `span` = L symbols (3RC: L = 3)
+        wsrc      windowed spectral raised cosine (IRIG 106, SOQPSK-TG): `rho`, `b`, `t1`, `t2`, 4 (t1 + t2) symbols long
+    """
+    L, kind = pulse_span(obj), obj.get("type")
+    t = np.asarray(t, dtype=np.float64)
+    c = t - L/2 # centred
+    if kind == "rect":
+        g = np.ones_like(t)
+    elif kind == "gaussian":
+        from math import erf
+        s = np.sqrt(np.log(2))/(2*np.pi*obj.get("bt", 0.5))*np.sqrt(2)
+        e = np.vectorize(erf, otypes=[float])
+        g = 0.5*(e((c + 0.5)/s) - e((c - 0.5)/s))
+    elif kind == "lrc":
+        g = 1 - np.cos(2*np.pi*t/L)
+    else: # wsrc: u = t / 2 (the definition counts t / 2T, T the symbol)
+        rho, B, T1, T2 = obj["rho"], obj["b"], obj["t1"], obj["t2"]
+        u = c/2
+        x = rho*B*u
+        den = 1 - 4*x**2
+        sing = np.abs(den) < 1e-9
+        g = np.where(sing, np.pi/4, np.cos(np.pi*x)/np.where(sing, 1.0, den))*np.sinc(B*u)
+        au = np.abs(u)
+        g = g*np.where(au < T1, 1.0, np.where(au <= T1 + T2, 0.5 + 0.5*np.cos(np.pi/T2*(au - T1)), 0.0))
+    return np.where((t >= 0) & (t < L), g, 0.0)
+
+class ShapingFrequency(ShapingFilter):
+    def __init__(self, obj, sps, gain=1.0):
+        """A finite frequency pulse sampled at `sps`, scaled so that a held level comes out as it is (the taps sum to
+        `sps`), as `ShapingGaussian`: zero-stuff each level to `sps` samples, filter, then rp.wave.FM"""
+        n = int(round(pulse_span(obj)*sps))
+        g = frequency_pulse(obj, (np.arange(n) + 0.5)/sps)
+        self.pulse = gain*sps*g/g.sum()
+
 class ShapingMatRRC(ShapingFilter):
     __slots__ = ("N", "sps")
     def __init__(self, N, sps, poff=0, beta=0.35):

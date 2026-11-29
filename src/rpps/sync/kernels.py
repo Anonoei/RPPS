@@ -11,15 +11,18 @@ from ..base.types import Category, Rep, dtype
 
 
 class PilotLine(Kernel):
-    """The carrier phase of each frame from its pilot blocks, taken off: a least-squares line through the phase of every block (and
-    through `lead`, a position where it is known to be 0), per row. Symbols past the frame pass unchanged, a frame cut short
-    as it is. `starts`: where the blocks start in a frame, `total`: its length with the pilots; `left`: a frequency
-    (cycles a symbol) taken off from `lead` first (PilotPhase's)"""
-    def __init__(self, starts, total, length, value, lead, name="pilot_line", left=0.0):
-        self.starts, self.total, self.length, self.value, self.lead = np.asarray(starts, np.int64), int(total), int(length), complex(value), lead
+    """The carrier phase of each frame from its blocks of known symbols, taken off: a least-squares line through the phase of every
+    block (and through `lead`, a position where it is known to be 0), per row. Symbols past the frame pass unchanged, a frame cut
+    short as it is. `blocks`: ((start, values), ...) of a frame (rpps.symbol.layout), `total`: its length with them; `left`: a
+    frequency (cycles a symbol) taken off from `lead` first (PilotPhase's)"""
+    def __init__(self, blocks, total, lead, name="pilot_line", left=0.0):
+        self.starts = np.asarray([s for s, _ in blocks], np.int64)
+        self.lengths = tuple(len(v) for _, v in blocks)
+        self.blocks = tuple((int(s), np.asarray(v, np.complex128)) for s, v in blocks)
+        self.total, self.lead = int(total), lead
         self.left = float(left)
         self.name = f"line:{name}"
-        pos = [float(s) + self.length/2 for s in self.starts]
+        pos = [s + len(v)/2 for s, v in self.blocks]
         self.pos = np.array(([float(lead)] if lead is not None else []) + pos)
 
     def shape(self, n_in):
@@ -27,6 +30,17 @@ class PilotLine(Kernel):
 
     def consts(self):
         return {"starts": self.starts, "pos": self.pos}
+
+    def _measure(self, xp, Y):
+        """(N, blocks): each block's phase. Blocks of one length are measured together"""
+        out = xp.zeros((Y.shape[0], len(self.blocks)))
+        for n in sorted(set(self.lengths)):
+            which = [i for i, m in enumerate(self.lengths) if m == n]
+            idx = self.const(xp, f"idx{n}", lambda: self.starts[which][:, None] + np.arange(n)[None, :])
+            ref = self.const(xp, f"ref{n}", lambda: np.conj(np.stack([self.blocks[i][1] for i in which])))
+            col = self.const(xp, f"col{n}", lambda: np.asarray(which, np.int64))
+            out[:, col] = xp.angle((Y[:, idx]*ref[None, :, :]).mean(axis=2))          # Y[:, idx]: (N, blocks, n)
+        return out
 
     def run(self, xp, b):
         N, L = b.x.shape
@@ -41,9 +55,7 @@ class PilotLine(Kernel):
         ph = xp.zeros((N, len(self.pos)))
         k = 1 if self.lead is not None else 0
         if len(self.starts):
-            idx = self.const(xp, "idx", lambda: self.starts[:, None] + np.arange(self.length)[None, :])
-            blocks = Y[:, idx]                                                   # (N, blocks, length)
-            ph[:, k:] = xp.angle((blocks*np.conj(self.value)).mean(axis=2))
+            ph[:, k:] = self._measure(xp, Y)
         ph = xp.unwrap(ph, axis=1)
         if len(self.pos) > 1:
             d = self.pos - self.pos.mean()

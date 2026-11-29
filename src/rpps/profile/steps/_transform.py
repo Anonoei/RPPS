@@ -69,8 +69,12 @@ def _symbol(kind, spec, rep, ctx):
         return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "spread":
         code = sequence.load(_need(spec, "sequence", "symbol spread"), **spec.get("args", {}))
-        make = lambda: symbol.Spread(code, spec.get("pair", False))
-        return _pair(make(), make(), Rep.CHANNEL if code.count > 1 else Rep.SYMBOLS)
+        make = lambda: symbol.Spread(code)
+        return _pair(make(), make(), Rep.SYMBOLS)
+    if kind == "keying": # {"symbol": "keying", "name": a waveform set, "phase": a constellation, ...}: rpps.symbol.Keying
+        s = sequence.load(_need(spec, "name", "symbol keying"), **spec.get("args", {}))
+        make = lambda: symbol.Keying(s, **_given(spec, ("phase", "coherent", "noise", "pair", "method")))
+        return _pair(make(), make(), Rep.CHANNEL)
     if kind == "carriers":
         c = symbol.Carriers(**_given(spec, ("n_fft", "used"), pilots=tuple))
         ctx["objects"]["carriers"] = c
@@ -79,8 +83,8 @@ def _symbol(kind, spec, rep, ctx):
         name = _need(spec, "name", "symbol header")
         return _pair(symbol.load_header(name), symbol.load_header(name), Rep.SYMBOLS)
     if kind == "pilots":
-        make = lambda: symbol.Pilots(**_given(spec, ("slot", "every", "length", "slots", "pilots"), value=_complex),
-                                     name=spec.get("id", "pilots"))
+        layout = _need(spec, "layout", "symbol pilots")
+        make = lambda: symbol.Pilots(layout, **_given(spec, ("data", "pilots", "repeat")), name=spec.get("id", "pilots"))
         return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "puncture": # {"symbol": "puncture", "every": 36, "at": [35], "value": -1}: P25's status symbols
         make = lambda: symbol.Puncture(_need(spec, "every", "symbol puncture"), _need(spec, "at", "symbol puncture"),
@@ -140,6 +144,13 @@ def _code(kind, spec, rep, ctx):
                 op.control(**start)
             return op
         return _pair(make(), make(), Rep.DATA)
+    if kind == "words": # Check words, parity following the word before, offset words: rpps.code.words
+        make = lambda: code.load(f"words/{_need(spec, 'name', 'code words')}")
+        return _pair(make(), make(), Rep.DATA)
+    if kind == "diversity": # Copies sent apart combined: rpps.code.Diversity
+        _need(spec, "unit", "code diversity"), _need(spec, "step", "code diversity"), _need(spec, "copies", "code diversity")
+        make = lambda: code.Diversity(**_given(spec, ("unit", "step", "copies", "weight", "fill", "lead")))
+        return _pair(make(), make(), Rep.DATA)
     if kind == "uncoded":
         return _pair(code.Uncoded(), code.Uncoded(), Rep.DATA)
     if kind == "line":
@@ -159,6 +170,11 @@ def _link(kind, spec, rep, ctx):
     if kind == "packets": # Packets that cross frames: rpps.link.packets
         from ...link.packets import Packets
         make = lambda: Packets({k: v for k, v in spec.items() if k != "link"}, spec.get("id", "packets"))
+        return _pair(make(), make(), Rep.PACKETS)
+    if kind == "text": # Characters by an alphabet (config/alphabet): rpps.link.text
+        name = _need(spec, "name", "link text")
+        make = lambda: link.Text(name, **_given(spec, ("end", "max", "error", "unshift", "lead", "tail")),
+                                 name=spec.get("id", "text"))
         return _pair(make(), make(), Rep.PACKETS)
     if kind == "reassemble": # Messages split across frames: rpps.link.reassemble
         from ...link.reassemble import Reassemble
@@ -194,14 +210,15 @@ def _link_source(kind):
 
 _LOADING = {("symbol", "constellation"): ("params", lambda spec: _source("constellation", spec)),
             ("symbol", "spread"): ("args", lambda spec: _source("sequence", spec, "sequence")),
+            ("symbol", "keying"): ("args", lambda spec: _source("sequence", spec)),
             ("symbol", "scramble"): ("args", lambda spec: _source("sequence", spec, "sequence")),
             ("code", "scramble"): ("args", lambda spec: _source("scramble", spec)),
             **{("code", k): ("args", _code_source(k)) for k in ("block", "conv", "interleave")},
             **{("link", k): ("args", _link_source(k)) for k in ("crc", "frame", "header")}}
 
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
-                          ("symbol", _symbol, ("constellation", "differential", "spread", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
-                          ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker")),
-                          ("link", _link, ("crc", "frame", "header", "gse", "packets", "reassemble"))):
+                          ("symbol", _symbol, ("constellation", "differential", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
+                          ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity")),
+                          ("link", _link, ("crc", "frame", "header", "gse", "packets", "reassemble", "text"))):
     for _k in _kinds:
         register_step(_cat, _k, *_LOADING.get((_cat, _k), ()))(_fn)

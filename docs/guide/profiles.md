@@ -33,12 +33,12 @@ inverted, in reverse, on transmit; a sync step is skipped on transmit.
    {"wave": "stagger", "delay": 0.5},
    {"wave": "shape", "pulse": "halfsine/halfsine", "sps": {"param": "sps"}},
    {"sync": "timing"},
-   {"symbol": "spread", "sequence": "ieee802154_2450", "pair": true}
+   {"symbol": "keying", "name": "ieee802154_2450", "pair": true}
  ]}
 ```
 
-builds `rx = carrier + Stagger("i") + halfsine matched + timing + Spread decode` and
-`tx = Spread encode + Shape(4, halfsine) + Stagger("q")`. The carrier comes before `Stagger("i")`: a phase offset mixes
+builds `rx = carrier + Stagger("i") + halfsine matched + timing + Keying decode` and
+`tx = Keying encode + Shape(4, halfsine) + Stagger("q")`. The carrier comes before `Stagger("i")`: a phase offset mixes
 I into Q while Q is half a symbol late.
 
 - A step that loads a definition names its kind and reference as the loaders take them:
@@ -46,6 +46,10 @@ I into Q while Q is half a symbol late.
   `{"symbol": "constellation", "name": "psk/qpsk"}`.
 - Sync steps name **what** is estimated (`carrier`, `timing`, `equalize`, `frame`) and get the first-class method;
   another is chosen in `defaults`: `{"timing": {"method": "oerder_meyr", "min_symbols": 256, "gate": 0}}`.
+- Known symbols are one definition, a layout (`config/layout`, or written inline): `{"sync": "carrier", "method":
+  "pilots", "layout": ...}`, `{"symbol": "pilots", "layout": ...}`, and the equalizers that train on it: `equalize`
+  `"ls"` with `"layout"` (and `"feedback"`), `"dfe"` before the pilot step, `"mlse"` in place of the pilot and
+  constellation steps (it gives channel bits).
 - Your own operator is a step by module path, in the category it does: `{"signal": "class", "class": "mypkg.Gain",
   "args": {...}}`. A `signal` or `sync` class is a `Stage` run on receive only; a `wave` class a `Stage` on receive
   and `"tx_class"` the one on transmit; a `symbol`, `code` or `link` class a `Pipe`, decoding on receive and encoding on
@@ -287,6 +291,34 @@ join.control(frame=0)
 out = rp.Data(np.unpackbits(np.frombuffer(sent, np.uint8)).astype(bool), Fs=1e3, sps=1, flush=True) / join
 assert np.packbits(out.data).tobytes() == b"messages"
 ```
+
+## Characters, check words and keying
+
+Slow telegraphy and broadcast data need few steps of their own, each generic and set by definitions:
+
+| Step | Does | Used by |
+|---|---|---|
+| `{"sync": "startstop", "data": 5, "stop": 1.5, "mark": 1}` | asynchronous characters from a discriminator's levels, each on its own start edge (`rpps.sync.StartStop`) | `rtty/ita2` |
+| `{"sync": "runs", "unit": [0.025, 0.2]}` | on-off keying redrawn on its dot grid, the dot estimated from the run lengths (`rpps.sync.RunTiming`) | `morse/ook` |
+| `{"sync": "align", "check": {...}}` | block boundaries found by validity: a code's parity and offset words, a constant weight, a unit repeated further on, the majority of copies (`rpps.sync.checks`) | `rds/groups`, `gps/lnav`, `sitor/b` |
+| `{"code": "words", "name": "rds"}` | check words whose parity may follow the word before, offset words in a cycle (config/fec/words, `rpps.code.words`) | `rds/groups`, `gps/lnav` |
+| `{"code": "diversity", "unit": 7, "step": 2, "copies": [0, 5], "weight": 4}` | copies sent apart, combined (`rpps.code.Diversity`) | `sitor/b` |
+| `{"link": "text", "name": "ita2"}` | characters by an alphabet (config/alphabet), text in messages (`rpps.link.text`) | `rtty/ita2`, `psk31/bpsk`, `morse/ook`, `sitor/b` |
+
+```python
+import rpps as rp
+
+tx = rp.profile.load("rtty/ita2").tx()
+air = tx(rp.Data(b"CQ CQ DE TEST\r\n", Fs=45.45, sps=1, flush=True))
+rx = rp.profile.load("rtty/ita2").rx()
+rx(rp.Data(air.data, Fs=air.Fs, flush=True))
+assert [m.fields["text"] for m in rx.take_messages()] == ["CQ CQ DE TEST\r\n"]
+```
+
+A check that `align` takes may read past its period (`{"same": [35], "bits": 7}`: the character again five places on);
+with a cycle (RDS's offsets A, B, C, D) the phase of the cycle is found too, and `"start": "pattern"` keeps whole
+cycles, so a decoder after it counts words from its first bit. A sum of character values mod N, a message check of some
+of these systems, is a `crc` definition: `{"type": "checksum", "algorithm": "sum", "width": 8, "modulus": N}`.
 
 ## Decoded messages, and only some of them
 

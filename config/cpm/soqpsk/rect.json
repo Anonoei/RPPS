@@ -1,0 +1,12 @@
+{
+  "type": "cpm",
+  "comment": [
+    "Full-response SOQPSK, a rectangular frequency pulse one bit long (the literature's MIL-STD SOQPSK;",
+    "the standard's own shaping is milstd188181's), the ternary precoder alone (bits up to their complement)"
+  ],
+  "ref": "M. K. Simon, L. Li, JPL IPN Progress Report 42-154, 2003",
+  "alphabet": 2,
+  "h": "1/2",
+  "precoder": "soqpsk",
+  "pulse": "rect/frequency"
+}

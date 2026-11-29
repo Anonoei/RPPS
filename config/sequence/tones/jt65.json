@@ -1,0 +1,14 @@
+{
+  "type": "tones",
+  "comment": [
+    "JT65A data: 64 tones, 2..65 symbol rates above the sync tone; tone 2 + g carries the 6-bit value whose Gray code",
+    "is g"
+  ],
+  "ref": "WSJT-X lib/gen65.f90, lib/igray.c",
+  "tags": ["jt65"],
+  "params": {"sps": {"default": 256, "type": "int", "min": 140, "comment": "samples per symbol"}},
+  "count": 64,
+  "length": {"param": "sps"},
+  "first": 2,
+  "map": [0, 1, 3, 2, 7, 6, 4, 5, 15, 14, 12, 13, 8, 9, 11, 10, 31, 30, 28, 29, 24, 25, 27, 26, 16, 17, 19, 18, 23, 22, 20, 21, 63, 62, 60, 61, 56, 57, 59, 58, 48, 49, 51, 50, 55, 54, 52, 53, 32, 33, 35, 34, 39, 38, 36, 37, 47, 46, 44, 45, 40, 41, 43, 42]
+}

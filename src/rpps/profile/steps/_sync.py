@@ -63,9 +63,10 @@ def _fixed(m, rep, ctx):
 
 @register_sync_method("carrier", "pilots")
 def _pilot_phase(m, rep, ctx):
-    """Data-aided, per frame, from pilot blocks: their layout ("slot", "every", "length", "value"), else PilotPhase's own"""
+    """Data-aided, per frame, from the known symbols of a "layout" (a definition or inline: rpps.symbol.layout); "data",
+    "pilots", "lead", "repeat" (rpps.sync.PilotPhase)"""
     from ... import sync
-    return sync.PilotPhase(**_given(m, ("slot", "every", "length", "slots", "pilots", "lead", "name"), value=_complex))
+    return sync.PilotPhase(_need(m, "layout", "carrier pilots"), **_given(m, ("data", "pilots", "lead", "name", "repeat")))
 
 @register_sync_method("carrier", "mpower")
 def _mpower(m, rep, ctx):
@@ -107,17 +108,86 @@ register_sync_method("carrier", "none")(lambda m, rep, ctx: None) # The carrier 
 @register_sync_method("equalize", "ls")
 def _ls(m, rep, ctx):
     """Block least squares per window (rpps.sync.equalize.BlockLS): "constellation", "taps", "window", "blind" (constant
-    modulus until the eye opens)"""
+    modulus until the eye opens); known symbols to train on: "layout" (rpps.symbol.layout; "data", "repeat", "scramble");
+    "feedback" taps (decision feedback)"""
     from ... import sync, symbol
-    return sync.equalize.BlockLS(symbol.load(_need(m, "constellation", "equalize ls")), m.get("taps", 7), m.get("window", 1e-3),
-                                 m.get("min_symbols", 1024), m.get("iters", 3), m.get("blend", 0.5), m.get("gate", 0.5),
-                                 m.get("name", "equalizer"), m.get("blind", False), m.get("blind_iters", 8))
+    try:
+        return sync.equalize.BlockLS(symbol.load(_need(m, "constellation", "equalize ls")), m.get("taps", 7),
+                                     m.get("window", 1e-3), m.get("min_symbols", 1024), m.get("iters", 3), m.get("blend", 0.5),
+                                     m.get("gate", 0.5), m.get("name", "equalizer"), m.get("blind", False),
+                                     m.get("blind_iters", 8), scramble=_scramble(m),
+                                     **_given(m, ("layout", "feedback", "data", "repeat")))
+    except ValueError as e:
+        raise ConfigError(f"equalize ls: {e}") from None
+
+def _scramble(m):
+    """A step's "scramble": what an equalizer's data symbols are turned by, over a frame's positions: {"phases": [p, ...],
+    "order": M} (M-PSK turns, repeated), or a phase scrambler's {"sequence", "offsets", "step", "length", "args"}"""
+    s = m.get("scramble")
+    if s is None:
+        return None
+    if "phases" in s:
+        return np.exp(2j*np.pi*np.asarray(s["phases"], float)/_need(s, "order", "equalize scramble"))
+    from ... import sequence, symbol
+    seq = sequence.load(_need(s, "sequence", "equalize scramble"), **s.get("args", {}))
+    return symbol.PhaseScramble(seq, s.get("offsets", [0]), s.get("step", 90), s.get("length"))
+
+def _probes(m, method, make, extra):
+    from ... import symbol
+    where = f"equalize {method}"
+    c = symbol.load(_need(m, "constellation", where))
+    try:
+        return make(_need(m, "layout", where), c, scramble=_scramble(m),
+                    **_given(m, ("channel", "pre", "forward", "data", "repeat", "smooth", "noise", "ridge", "name", *extra)))
+    except ValueError as e:
+        raise ConfigError(f"{where}: {e}") from None
+
+@register_sync_method("equalize", "dfe")
+def _probe_dfe(m, rep, ctx):
+    """From known probes, symbols to soft symbols (rpps.sync.equalize.ProbeDFE): "layout", "constellation", "channel"
+    (taps), "pre", "forward", "smooth", "data", "repeat", "scramble", "noise", "ridge"; `symbol pilots` removes the probes
+    after it"""
+    from ... import sync
+    return _probes(m, "dfe", sync.equalize.ProbeDFE, ())
+
+@register_sync_method("equalize", "mlse")
+def _probe_mlse(m, rep, ctx):
+    """From known probes, symbols to channel bits (rpps.sync.equalize.ProbeDemap), instead of `symbol pilots` and the
+    constellation step: the settings of "dfe", "maxlog", and "detector": "mlse" (default) or "dfe". Transmitting it
+    frames the bits on the constellation with the probes"""
+    from ... import sync
+    def make(layout, c, **kw):
+        return sync.equalize.ProbeDemap(layout, c, method=m.get("detector", "mlse"), **kw)
+    return _probes(m, "mlse", make, ("maxlog",))
+
+def _training(m):
+    """An LMS's "training": the symbols its first outputs should be: a list (numbers or [re, im]), a sequence with symbols
+    (its name), or {"layout": <layout>, "data": n}: the known symbols the layout's first frame starts with"""
+    t = m.get("training")
+    if t is None:
+        return None
+    if isinstance(t, str):
+        from ... import sequence
+        s = sequence.load(t)
+        if not hasattr(s, "symbols"):
+            raise ConfigError(f"equalize lms: sequence {t!r} has no symbols to train on")
+        return np.asarray(s.symbols)
+    if isinstance(t, dict):
+        from ...symbol.layout import load_layout
+        f = load_layout(_need(t, "layout", "equalize lms training")).frame(0, t.get("data"))
+        if not f.blocks or f.blocks[0][0]:
+            raise ConfigError("equalize lms: the training layout's frame does not start with known symbols")
+        n = int(np.argmin(f.known)) if not f.known.all() else f.total
+        return f.values[:n]
+    return np.array([_complex(v) for v in t])
 
 @register_sync_method("equalize", "lms")
 def _lms(m, rep, ctx):
+    """The LMS, per symbol (second class, rpps.sync.loops.LMS): "taps", "mu", "constellation" (decisions after training),
+    "training" (what outputs 0.. should be; output k is the input taps//2 symbols before it, once the centre tap leads)"""
     from ... import sync, symbol
     pts = symbol.load(m["constellation"]).points if "constellation" in m else None
-    return sync.loops.LMS(m.get("taps", 11), m.get("mu", 0.01), points=pts)
+    return sync.loops.LMS(m.get("taps", 11), m.get("mu", 0.01), points=pts, training=_training(m))
 
 @register_sync_method("equalize", "cma")
 def _cma(m, rep, ctx):
@@ -201,7 +271,36 @@ def _align(m, ctx):
     from ... import sync
     return sync.Align(_need(m, "period", "align"), markers=m.get("markers"), pattern=m.get("pattern"), unit=m.get("unit", 8),
                       polarity=m.get("polarity", True), name=m.get("name", "align"), start=m.get("start", "any"),
-                      publish=m.get("publish", False))
+                      publish=m.get("publish", False), **_given(m, ("check", "ok", "acquire", "threshold", "misses")))
+
+@register_step("sync", "startstop")
+def _startstop(kind, spec, rep, ctx):
+    """Asynchronous start-stop characters from real levels (rpps.sync.StartStop): {"sync": "startstop", "data": 5,
+    "stop": 1.5, "mark": 1}; sps samples a bit (default the profile's). Transmits too (StartStopTx: "lead", "tail")"""
+    from ... import sync
+    m = _sync_method(kind, spec, ctx)
+    sps = _sps(m, ctx, "sync startstop")
+    common = _given(m, ("data", "parity", "stop", "mark"))
+    try:
+        rx = sync.StartStop(sps, name=m.get("name", "startstop"), **common)
+        tx = sync.StartStopTx(sps, **common, **_given(m, ("lead", "tail")))
+    except ValueError as e:
+        raise ConfigError(f"sync startstop: {e}") from None
+    return [(STAGE, rx)], [(STAGE, tx)], Rep.SYMBOLS
+
+@register_step("sync", "runs")
+def _runs(kind, spec, rep, ctx):
+    """Run-length timing of on-off keying (rpps.sync.RunTiming): {"sync": "runs", "unit": [shortest, longest] dot in
+    seconds, "on", "off", "smooth", "window", "gate", "group", "history"}. Transmits (RunTimingTx) with "sps", samples a
+    unit, and "ramp"."""
+    from ... import sync
+    m = _sync_method(kind, spec, ctx)
+    try:
+        rx = sync.RunTiming(**_given(m, ("unit", "on", "off", "smooth", "window", "gate", "group", "history", "name")))
+        tx = [(STAGE, sync.RunTimingTx(_sps(m, ctx, "sync runs"), **_given(m, ("ramp",))))]
+    except ValueError as e:
+        raise ConfigError(f"sync runs: {e}") from None
+    return [(STAGE, rx)], tx, Rep.SYMBOLS
 
 @_sync_one("puncture")
 def _puncture(m, ctx):

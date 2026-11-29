@@ -21,53 +21,81 @@ def mask_matrix(labels):
     labels = np.asarray(labels, dtype=bool)
     return np.concatenate((~labels, labels), axis=1).astype(np.float64)
 
-def distances(xp, y, points):
-    """Squared distances (rows, L, points) of the symbols (rows, L) from the points, and each symbol's nearest one"""
+def weights_of(xp, weights, shape, check=True):
+    """Per-symbol weights as (rows, L, 2), one per real dimension (I, Q): `weights` is (rows, L), one for both, or
+    (rows, L, 2). Each is 0 (erased: says nothing) or more, and finite"""
+    w = xp.asarray(weights, dtype=np.float64)
+    if w.shape == shape:
+        w = xp.broadcast_to(w[:, :, None], (*shape, 2))
+    if w.shape != (*shape, 2):
+        raise ValueError(f"weights: {shape} or {(*shape, 2)}, not {w.shape}")
+    if check and w.size and not bool(((w >= 0) & (w < np.inf)).all()):
+        raise ValueError("weights are finite and 0 or more")
+    return w
+
+def distances(xp, y, points, weights=None):
+    """Squared distances (rows, L, points) of the symbols (rows, L) from the points, and each symbol's nearest one.
+    weights (rows, L, 2): each dimension's squared difference counted by its weight"""
     pts = xp.asarray(points)
     y = y.astype(np.complex128)
     dr, di = y.real[:, :, None] - pts.real[None, None, :], y.imag[:, :, None] - pts.imag[None, None, :]
-    d2 = dr*dr + di*di
+    if weights is None:
+        d2 = dr*dr + di*di
+    else:
+        d2 = weights[:, :, 0, None]*(dr*dr) + weights[:, :, 1, None]*(di*di)
     return d2, d2.min(axis=2)
 
-def noise_variance(xp, d2, dmin, iters=8, floor=1e-12, tol=1e-10):
+def noise_variance(xp, d2, dmin, iters=8, floor=1e-12, tol=1e-10, dims=None):
     """Variance per real dimension of each row (rows,), by EM of one shared variance over equiprobable points: `iters`
     iterations, fewer when every row has stopped moving (a relative change under `tol`; EM converges geometrically, in
-    about four at the SNR a decoder works at)"""
+    about four at the SNR a decoder works at). dims: the real dimensions of each row that say something (rows,), 2 per
+    symbol unless some are erased; with weighted distances the variance is that of a dimension of weight 1"""
     shifted = d2 - dmin[:, :, None]
     L = d2.shape[1]
-    var = dmin.mean(axis=1)/2 + floor
+    dims = xp.full(len(d2), 2.0*L) if dims is None else xp.maximum(dims, 1)
+    var = dmin.sum(axis=1)/dims + floor
     for _ in range(iters):
         r = xp.exp(-shifted/(2*var[:, None, None]))
-        new = xp.maximum(((r*d2).sum(axis=2)/r.sum(axis=2)).sum(axis=1)/(2*L), floor)
+        new = xp.maximum(((r*d2).sum(axis=2)/r.sum(axis=2)).sum(axis=1)/dims, floor)
         done = bool((xp.abs(new - var) <= tol*var).all())
         var = new
         if done:
             break
     return var
 
-def llr_rows(xp, y, points, labels, masks, noise_var=None, maxlog=False, iters=8, floor=1e-6):
+def llr_rows(xp, y, points, labels, masks, noise_var=None, maxlog=False, iters=8, floor=1e-6, weights=None):
     """LLRs log(P(bit=0)/P(bit=1)), positive means 0, of symbols (rows, L): (rows, L*bits) float32, symbol after symbol.
 
     noise_var: complex noise variance E|n|^2, per row or one value; None: estimated from each row (from every `em_stride`-th
-    symbol, floored at `floor`, per real dimension). labels: (points, bits) bool; masks: `mask_matrix(labels)`"""
+    symbol, floored at `floor`, per real dimension). labels: (points, bits) bool; masks: `mask_matrix(labels)`.
+
+    weights: how reliable each symbol is, (rows, L), or each of its dimensions (I, Q), (rows, L, 2): the noise variance of
+    a dimension of weight w is the row's (noise_var, or its estimate) over w. A channel's |H|^2 after zero forcing
+    (y = r/H); 0 erases. None: all 1"""
     if xp is np and _accel.native is not None: # C++: a row at a time on several threads, only the exponentials that count
         nv = np.zeros(0) if noise_var is None else np.asarray(noise_var, dtype=np.float64).reshape(-1)
-        return _accel.native.demap_llr(np.ascontiguousarray(y, dtype=np.complex128), np.asarray(points, dtype=np.complex128),
-                                       np.asarray(labels, dtype=np.uint8), nv, bool(maxlog), int(iters), float(floor), 1e-10,
-                                       EM_SYMBOLS)
-    return _llr_rows(xp, y, points, labels, masks, noise_var, maxlog, iters, floor)
+        args = (np.ascontiguousarray(y, dtype=np.complex128), np.asarray(points, dtype=np.complex128),
+                np.asarray(labels, dtype=np.uint8), nv, bool(maxlog), int(iters), float(floor), 1e-10, EM_SYMBOLS)
+        if weights is None:
+            return _accel.native.demap_llr(*args)
+        w = weights_of(np, weights, np.shape(y), check=False) # (the kernel checks the values as it reads them)
+        return _accel.native.demap_llr(*args, weights=np.ascontiguousarray(w))
+    return _llr_rows(xp, y, points, labels, masks, noise_var, maxlog, iters, floor, weights)
 
-def _llr_rows(xp, y, points, labels, masks, noise_var=None, maxlog=False, iters=8, floor=1e-6):
+def _llr_rows(xp, y, points, labels, masks, noise_var=None, maxlog=False, iters=8, floor=1e-6, weights=None):
     """`llr_rows` in array operations (the reference for the C++ kernel, and what runs on another array module)"""
     n, L = y.shape
     bps = labels.shape[1]
     points, labels, masks = xp.asarray(points), xp.asarray(labels), xp.asarray(masks) # (no copy when they are there already)
+    if weights is not None:
+        weights = weights_of(xp, weights, y.shape)
     if L == 0:
         return xp.zeros((n, 0), dtype=np.float32)
-    d2, dmin = distances(xp, y, points)
+    d2, dmin = distances(xp, y, points, weights)
     if noise_var is None:
         s = em_stride(L)
-        nv = 2*noise_variance(xp, d2[:, ::s], dmin[:, ::s], iters, floor)
+        dims = None if weights is None else (weights[:, ::s] > 0).sum(axis=(1, 2)).astype(np.float64)
+        nv = 2*noise_variance(xp, d2[:, ::s], dmin[:, ::s], iters, floor, dims=dims)
     else:
         nv = xp.broadcast_to(xp.asarray(noise_var, dtype=np.float64), (n,))
     nv = xp.maximum(nv, 2*floor)

@@ -1,0 +1,26 @@
+{
+  "type": "pattern",
+  "comment": [
+    "GPS L1 C/A of one satellite (gold/gps_ca) as a search finds it:",
+    "`periods` code periods of 1 ms, each coherent, their powers added (a data bit may turn any of them), `sps`",
+    "samples a chip"
+  ],
+  "ref": "IS-GPS-200N 3.3.2.3",
+  "tags": ["gps"],
+  "params": {
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 32, "comment": "satellite PRN signal number"},
+    "sps": {"default": 2, "type": "int", "min": 1, "comment": "samples per chip"},
+    "periods": {"default": 10, "type": "int", "min": 1, "comment": "code periods added up"}
+  },
+  "rate": {"expr": "sps*1023000"},
+  "unit": {"expr": "sps*1023"},
+  "period": 1,
+  "segments": [
+    {
+      "at": {"count": {"param": "periods"}},
+      "sequence": "gps_ca",
+      "args": {"prn": {"param": "prn"}},
+      "sps": {"param": "sps"}
+    }
+  ]
+}

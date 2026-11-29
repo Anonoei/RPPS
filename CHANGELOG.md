@@ -7,6 +7,17 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- `rp.symbol.Spread` takes one sequence and no `pair`; a set (and `pair`) is `rp.symbol.Keying`, and a profile's
+  `spread` step with a set is `{"symbol": "keying", "name": ...}`. Your own `set` definition now sends the most
+  significant bit first unless it says `"bit_order": "lsb"`.
+- `ieee80211b/long`: `spread`, `differential` and `constellation` are one `keying` step (id `map`).
+- `symbol.Pilots` and `sync.PilotPhase` take a known-symbol `layout` and `data` (control `slots` is `data`);
+  `rp.symbol.pilot_layout` is gone; profile steps `symbol pilots` and `carrier pilots` require `layout`.
+- `rp.sync.acquire_code` is gone: `rp.sync.search` with `rp.sequence.Pattern.code`, `PatternSearch` or `PatternTrack`.
+- `crc/crc14_ft8` fails an all-zero frame.
+- `rp.analysis.modulation.cpm` scheme names are definition names (`msk` is `fsk/msk`, `gmsk_0.3` is `gmsk/bt0p3`,
+  `gmsk_diff_0.3` is `gmsk/gsm`, `soqpsk_mil` is `soqpsk/rect`, `soqpsk_tg` is `soqpsk/tg`); `modulate`, `alphas` and
+  `frequency_pulse` are gone (use `rp.wave.cpm.load(name)`).
 - `rp.code.types.bcjr` is removed: use `siso(trellis, llr, trellis.llr_table, ...).llr()`.
 - `Trellis(next_state, label)` takes a label index per branch (coded bits: `Trellis.from_words`); `Trellis.sign`,
   `.pred_bit`, `.L`, `fsm.pred_s` / `pred_u` and `viterbi.next_state` / `out_bits` / `out_pat` are gone (use `.trellis`).
@@ -18,6 +29,25 @@ what to use instead.
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
 ### Added
+- Coherent CPM in the data path (M-ary, multi-h, partial response, precoders; soft output): `rp.wave.CPM`,
+  `rp.sync.CPMSync`, `rp.wave.CPMDemod`, `config/cpm`, steps `sync cpm` / `wave cpm`, profiles `irig106/*` and
+  `milstd188181/soqpsk`; pulse types `lrc`, `wsrc`, `rect` with `span`.
+- Waveform sets (tones, chirps, cyclic shifts, Walsh, phase codes) and `rp.symbol.Keying`, their soft demapper;
+  `ieee80211b/long` carries 5.5 and 11 Mb/s CCK.
+- Known-symbol layouts (`config/layout`, `rp.symbol.Layout`) for pilots and training; `equalize.BlockLS` training and
+  decision feedback; `equalize.ProbeDFE` and `ProbeDemap` (MLSE or DFE) with steps `dfe` and `mlse`; `lms` takes
+  `training`; `signal.channel.Watterson`.
+- Pattern search over delay, frequency and drift (`rp.sync.PatternSearch`, step `sync search`) and tracking of
+  continuous codes (`PatternTrack`, step `sync follow`); `pattern` sequence definitions; profiles `ft8/standard`,
+  `jt65/a`, `wspr/wspr2`, `lora/implicit`, `gps/l1ca`.
+- Decoders for weak signals: `sequential` (long constraint lengths), ordered statistics (`osd`, also after LDPC),
+  soft-decision Reed-Solomon (`rs_soft`); `rp.sync.cancel` and `successive` (decode and subtract).
+- Alignment by a check (`sync.Align(check=...)`), check words with offsets or chained parity (`fec/words`), diversity
+  copies, start-stop characters, run-length timing, character codes (`config/alphabet`, `link.Text`); profiles
+  `rtty/ita2`, `sitor/b`, `psk31/bpsk`, `morse/ook`, `rds/groups`, `gps/lnav`.
+- Permutations by rule in interleaver definitions, `rp.symbol.Interleave` for cells, `rp.symbol.QDelay` for rotated
+  constellations, reliability weights to the demapper (`Data.weights`, `Stage.WEIGHTS`), multilevel coding
+  (`rp.symbol.Multilevel`) and the `uep` block code; DVB-T2 and DRM building-block definitions.
 - `{"link": "reassemble"}`: messages split across frames joined by first / last flags, segment number and count,
   address words or length, per channel, with loss accounting and a check over the whole message; profile `pocsag/paging`.
 - Profile controls set any load argument of a step that loads a definition (`args.<key>`, a constellation's

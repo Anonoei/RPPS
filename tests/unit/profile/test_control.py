@@ -160,13 +160,13 @@ def test_pl_scrambling_sequence():
     assert np.allclose(((s * ps) / rp.symbol.PhaseScramble(ps.sequence, [131072, 0])).data, x, atol=1e-5)
 
 def test_pilots_round_trip():
-    p = rp.symbol.Pilots(slots=40, pilots=True)
-    total, starts = p.layout()
-    assert starts == [16*90, 32*90 + 36] and total == 40*90 + 72
+    p = rp.symbol.Pilots("dvbs2/pilots", data=40*90)
+    f = p.frame()
+    assert [s for s, _ in f.blocks] == [16*90, 32*90 + 36] and f.total == 40*90 + 72
     x = np.exp(1j*np.arange(40*90)).astype(np.complex64)
     y = rp.Data(x, sps=1) * p
-    assert len(y) == total and np.allclose(y.data[16*90:16*90 + 36], (1 + 1j)/np.sqrt(2))
-    assert np.allclose((y / rp.symbol.Pilots(slots=40)).data, x)
+    assert len(y) == f.total and np.allclose(y.data[16*90:16*90 + 36], (1 + 1j)/np.sqrt(2))
+    assert np.allclose((y / rp.symbol.Pilots("dvbs2/pilots", data=40*90)).data, x)
 
 def test_link_header_round_trip():
     h = rp.link.load("header/ieee80211b_plcp")

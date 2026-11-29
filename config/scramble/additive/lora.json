@@ -1,0 +1,7 @@
+{
+  "type": "additive",
+  "comment": "LoRa payload whitening (sequence lora_whiten), from the payload's first bit",
+  "ref": "gr-lora_sdr lib/whitening_impl.cc",
+  "tags": ["lora"],
+  "sequence": "lora_whiten"
+}

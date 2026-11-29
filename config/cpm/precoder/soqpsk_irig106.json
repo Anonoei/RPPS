@@ -1,0 +1,13 @@
+{
+  "type": "precoder",
+  "comment": [
+    "IRIG 106's SOQPSK-TG: the differential encoder d_2i = b_2i ^ !d_(2i-1), d_(2i+1) = b_(2i+1) ^ d_2i, then the",
+    "ternary precoder. The same symbols for any rotation of the receiver's carrier by 90 degrees"
+  ],
+  "ref": "IRIG 106-23 Chapter 2, Equations 2-17 and 2-22",
+  "tags": ["irig106"],
+  "stages": [
+    {"differential": {"lag": 1, "invert": [1, 0]}},
+    {"map": {"memory": 2, "table": [[0, 1, 0, -1, -1, 0, 1, 0], [0, -1, 0, 1, 1, 0, -1, 0]]}}
+  ]
+}

@@ -32,7 +32,17 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
       polar       "n", "k", "frozen": [...] or "order": "pw" | "bhattacharyya" (+ "design_db"), "list": paths (1: SC),
                   "crc": a CRC definition for CRC-aided list decoding
       rm          Reed-Muller RM("r", "m")
+      sequential  a long convolutional code as a block: "constraint", "generator" (as conv), "length" message bits,
+                  "termination": "zero" | "truncated", "invert", "nodes" (search budget per message bit), "bias",
+                  "margin"; the same decoder serves a conv definition ("decoder": "sequential")
+      rs_soft     rs decoded soft ("decoder": "rs_soft" on an rs definition, or the type): "trials", "chase", "factor",
+                  "margin", "seed"
+      osd         ordered statistics decoding of any binary linear code ("decoder": "osd"), "osd": {"order": 1..3,
+                  "crc", "pad", "margin"}; ldpc's also "feed"
       ratematch   LTE rate matching: "mode": "conv" | "turbo", "length" (bits per stream), "out" (E), "rv", "ncb"
+      uep         one terminated convolutional codeword punctured part by part (unequal error protection): "constraint",
+                  "generator", "patterns": {name: puncture rows}, "parts": [{"coded": bits, "puncture": name}], "tail":
+                  rows the tail may be punctured with (rpps.code.types.uep)
       product     block product code: "rows", "cols" (block definitions), "reserved", "lead", "iters" (DMR BPTC);
                   "chase": p decodes it soft as a turbo product code (Chase-Pyndiah)
       rs          "n", "k", "m": 8, "poly": field polynomial, "fcr": 0, "prim": 1, "puncture": codeword positions not
@@ -43,7 +53,10 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   table), "shifts" + "z" (quasi-cyclic: a matrix of shifts of the z x z identity, -1 a zero block, a list
                   [s1, s2] the sum mod 2 of several: 802.11n, 802.16e, CCSDS)
                   or "gallager": {...}; optional "k" + "systematic": "head" | "tail" | [positions], "iters": 50, "alpha": 0.8,
-                  "schedule": "layered" | "flooding"
+                  "schedule": "layered" | "flooding", "osd" (an order or {...} as above): decode with ordered
+                  statistics what belief propagation does not
+    words       {"k": data bits of a word, "poly" | "parity", "invert", "offsets", "burst"}: a stream of check words whose
+                  parity may depend on the word before, offset words in a cycle (rpps.code.words)
     conv        {"base": "conv", "constraint": K, "generator": den rows of K bits, "puncture": den rows, "decoder": "viterbi"}
                   one set of keys for the encoder and its decoder ("viterbi", or "bcjr": soft output; also "maxlog",
                   "hard_llr", "termination", "invert"). A mother code is a file (fec/conv/k7_171_133.json); its punctured
@@ -52,6 +65,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   in place of "I" and "M": each branch's delay in its own symbols
                 {"base": "interleave", "type": "block", "perm": [...] or {"each": "<i>", "n": N}, "map": "from" | "to", "symbol": 1}
                 {"base": "interleave", "type": "block", "length": D, "cols": 32, "col_perm": [...], "fill": "front"}
+                a "perm" (or "shift", a cyclic shift added per block, with "period") may be a rule: {"kind": "lfsr" |
+                "congruential" | "bit_reversed" | "polynomial" | "twist" | "concat", ...} (rpps.code.types.permutation)
     Any value can be a load-time parameter: "params": {"ncbps": null}, then {"param": "ncbps"} or {"expr": "..."}.
 
 A reference is the path below config/fec or config/interleave with the kind first: "block/rs/204_188", "conv/k7_171_133/3_4",
@@ -66,11 +81,12 @@ from pathlib import Path
 from .. import _config
 from ..errors import ConfigError
 from . import coding
+from .words import Words
 from . import types as types
 
-KINDS = ("block", "conv", "interleave")
-_LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": coding.Interleaver}
-FEC = _config.register_domain("fec", {"block": coding.Block.load, "conv": coding.Convolutional.load})
+KINDS = ("block", "conv", "interleave", "words")
+_LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": coding.Interleaver, "words": Words}
+FEC = _config.register_domain("fec", {"block": coding.Block.load, "conv": coding.Convolutional.load, "words": Words.load})
 INTERLEAVE = _config.register_domain("interleave", {"interleave": coding.Interleaver.load})
 
 def _domain(kind):

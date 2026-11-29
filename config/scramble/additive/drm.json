@@ -1,0 +1,10 @@
+{
+  "type": "additive",
+  "comment": [
+    "DRM energy dispersal (ES 201 980 7.2.2), restarted every FAC block, SDC block and MSC multiplex frame (the",
+    "profile's \"length\")"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1 7.2.2",
+  "tags": ["drm"],
+  "sequence": "drm_energy"
+}

@@ -21,6 +21,9 @@ taps when a stream starts, from its `Fs` and `sps` (`stage.taps(Fs=..., sps=...)
              "type": "single_pole"  "alpha": y[n] = alpha x[n] + (1 - alpha) y[n-1]
     pulse    "type": "rrc" | "rc"    "beta": 0.35, "span": 25 (symbols) or "taps": n, "sps": override the stream's
              "type": "sinc" | "rect" "taps", "sps"           "type": "biphase"   Manchester matched filter
+             "type": "lrc"           "span": L symbols        "type": "wsrc"      "rho", "b", "t1", "t2" (IRIG 106)
+                                     the finite frequency pulses of a continuous-phase modulation (with gaussian and
+                                     rect, whose "span" may be a part of a symbol: `shaping.frequency_pulse`)
     window   "type": a built-in window name (`Window.s()`), "params": {its arguments}: kaiser/a8 is kaiser(N, a=8).
              Plain windows (hann, blackman...) are code, not files; `Window.get` and a design's "window" accept either.
 
@@ -43,7 +46,7 @@ from . import shaping as _shaping
 from . import iir as _iir
 
 FIR_TYPES = ("taps", "windowed", "remez")
-SHAPING_TYPES = ("rrc", "rc", "sinc", "rect", "biphase", "halfsine", "gaussian")
+SHAPING_TYPES = ("rrc", "rc", "sinc", "rect", "biphase", "halfsine", "gaussian", "lrc", "wsrc")
 
 class Designed(FIR):
     """A FIR defined by a config entry: the taps are made when the stream starts, from its sample rate and symbol rate"""
@@ -275,7 +278,10 @@ def _shaping_def(name, obj):
         raise ConfigError(f"{name}: unknown shaping type {t!r}, have {list(SHAPING_TYPES)}")
     obj.get("kind") # (whether it shapes symbols or a frequency: the profile's shape step reads it from the file)
     gain, beta = obj.get("gain", 1.0), obj.get("beta", 0.35)
-    obj = _take(obj, ("sps", "bt", "span", "taps"))
+    obj = {"type": t, **_take(obj, ("sps", "bt", "span", "taps", "rho", "b", "t1", "t2"))}
+    for k in {"lrc": ("span",), "wsrc": ("rho", "b", "t1", "t2")}.get(t, ()):
+        if k not in obj:
+            raise ConfigError(f"{name}: a {t} pulse needs `{k}`")
     if t == "biphase":
         return _shaping.ShapingBiphase(gain)
     def build(meta):
@@ -286,6 +292,8 @@ def _shaping_def(name, obj):
             return _shaping.ShapingHalfSine(sps, gain).pulse
         if t == "gaussian":
             return _shaping.ShapingGaussian(sps, obj.get("bt", 0.5), obj.get("span", 4), gain).pulse
+        if t in ("lrc", "wsrc") or (t == "rect" and "span" in obj):
+            return _shaping.ShapingFrequency(obj, sps, gain).pulse
         n = obj.get("taps") or (int(round(sps)) if t == "rect" else _shaping._default_taps(sps, obj.get("span", 25)))
         cls = {"rrc": lambda: _shaping.ShapingRRC(n, sps, beta, gain), "rc": lambda: _shaping.ShapingRC(n, sps, beta, gain),
                "sinc": lambda: _shaping.ShapingSinc(n, sps, gain), "rect": lambda: _shaping.ShapingRect(n, sps, gain)}[t]

@@ -3,16 +3,17 @@ import numpy as np
 import pytest
 
 from rpps.analysis.modulation import cpm
+from rpps.wave.cpm import load
 from rpps.analysis.code.block import ldpc
 from rpps.math import gf2
 from rpps import code as coding
 from support.native import both
 from support.native import kernels
 
-@pytest.mark.parametrize("name", ["msk", "gmsk_0.3", "soqpsk_tg"])
+@pytest.mark.parametrize("name", ["fsk/msk", "gmsk/bt0p3", "soqpsk/tg"])
 def test_cpm_detector(name):
     rng = np.random.default_rng(0)
-    y = cpm.modulate(rng.integers(0, 2, 800), name, 8)*np.exp(0.4j)
+    y = load(name).modulate(rng.integers(0, 2, 800), 8)*np.exp(0.4j)
     y = y + 0.5*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))
     (b0, m0), (b1, m1) = both(lambda: cpm.mlse(y, name, 8))
     assert np.array_equal(b0, b1) and abs(m0 - m1) < 1e-9

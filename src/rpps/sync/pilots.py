@@ -51,73 +51,80 @@ class PilotEqualizer(Stage):
         return (grid/np.where(np.abs(h) < 1e-9, 1e-9, h)).reshape(-1).astype(np.complex64)
 
 class PilotPhase(Stage):
-    """Carrier phase over each frame from its pilot blocks: a line through the phases they measure, taken off the frame
+    """Carrier phase over each frame from its known symbols: a line through the phases they measure, taken off the frame
 
-        payload = symbols + rp.sync.PilotPhase(slots=360)       # DVB-S2: blocks of 36 pilots after every 16 slots of 90
+        payload = symbols + rp.sync.PilotPhase("dvbs2/pilots", data=360*90)
 
-    Block estimation per frame, data-aided: the phase of each pilot block (the mean of the symbols times the conjugate pilot
-    value) at its centre, unwrapped in order, and a least-squares line through them (and through `lead`: a position before
-    the payload where the phase is known to be 0, the frame's preamble once a frame sync took its phase off). A frame is held
-    until it is whole. `left`: a frequency (cycles a symbol) known to be on the frame still, taken off from `lead` first
+    Block estimation per frame, data-aided: the phase of each of the layout's blocks of known symbols
+    (rpps.symbol.layout: the mean of the symbols times the conjugate values) at its centre, unwrapped in order, and a
+    least-squares line through them (and through `lead`: a position before the payload where the phase is known to be 0,
+    the frame's preamble once a frame sync took its phase off). A frame is held until it is whole. `left`: a frequency
+    (cycles a symbol) known to be on the frame still, taken off from `lead` first
     (a control: FrameSync's `cfo_left`, the part of a tracked frequency its preambles, far apart, could not place),
-    so the blocks' phases are unwrapped about it. Without pilots, or before a profile says how the frame is laid out
-    (`slots`, `pilots`), the symbols pass unchanged (`left` too: with nothing to check it by, it is not taken off). Frames start where a profile applies a change (rpps.profile.control), or at the start of the stream.
+    so the blocks' phases are unwrapped about it. Without pilots, or before a profile says how many data symbols a frame
+    has (`data`, unless the layout does), the symbols pass unchanged (`left` too: with nothing to check it by, it is not
+    taken off). Frames start where a profile applies a change (rpps.profile.control), or at the start of the stream;
+    repeat: they follow one another, the layout's in turn.
     Estimates in stream.est[name]: the last frame's phase line (phase at the start, per symbol).
     """
-    CONTROLS = {"slots": "live", "pilots": "live", "left": "live"}
+    CONTROLS = {"frame": "live", "data": "live", "pilots": "live", "left": "live", "number": "live"}
     SCOPE = FRAME
 
-    def __init__(self, slot=90, every=16, length=36, value=(1 + 1j)/np.sqrt(2), slots=None, pilots=True, lead=None,
-                 name="pilots", left=0.0):
-        self.slot, self.every, self.length, self.value = int(slot), int(every), int(length), complex(value)
-        self.slots, self.pilots, self.lead, self.name = slots, bool(pilots), lead, name
-        self.left = float(left)
+    def __init__(self, layout, data=None, pilots=True, lead=None, name="pilots", left=0.0, repeat=False):
+        from ..symbol.layout import load_layout
+        self.layout = load_layout(layout)
+        self.data = self.layout.data if data is None else int(data)
+        self.pilots, self.lead, self.name = bool(pilots), lead, name
+        self.left, self.repeat = float(left), bool(repeat)
+        self.number = None
         self._start = True
 
     def __str__(self):
         return f"PilotPhase({self.name})"
 
-    def control(self, slots=None, pilots=None, left=None):
-        if slots is not None:
-            self.slots = int(slots)
+    def control(self, frame=None, data=None, pilots=None, left=None, number=None):
+        if data is not None:
+            self.data = int(data)
         if pilots is not None:
             self.pilots = bool(pilots)
         if left is not None:
             self.left = float(left)
+        if number is not None:
+            self.number = int(number)
         self._start = True
 
     def pos_rate(self, decode):
         return 1.0
 
     def kernel(self, params, how):
-        """The batch carrier fit, for the frame layout `params` set (without one, or without pilots, the symbols pass)"""
+        """The batch carrier fit, for the frame `params` set (without one, or without pilots, the symbols pass). Not for
+        frames that repeat or differ in turn"""
         from .kernels import PilotLine
+        if self.repeat or (self.layout.cycle > 1 and self.pilots):
+            return None
         if params:
             self.control(**params)
-        if self.slots is None or not self.pilots:
-            return PilotLine([], 0, self.length, self.value, None, self.name) # the symbols pass
-        from ..symbol.frame import pilot_layout
-        total, starts = pilot_layout(self.slots, self.pilots, self.slot, self.every, self.length)
-        return PilotLine(starts, total, self.length, self.value, self.lead, self.name, self.left)
+        if self.data is None or not self.pilots:
+            return PilotLine((), 0, self.lead, self.name) # the symbols pass
+        f = self.layout.frame(0, self.data)
+        return PilotLine(f.blocks, f.total, self.lead, self.name, self.left)
 
     def new_state(self, meta):
-        return SimpleNamespace(held=np.zeros(0, np.complex128), i=0)
+        return SimpleNamespace(held=np.zeros(0, np.complex128), i=0, k=-1)
 
-    def _fit(self, y):
-        from ..symbol.frame import pilot_layout
-        _, starts = pilot_layout(self.slots, self.pilots, self.slot, self.every, self.length)
+    def _fit(self, y, blocks):
         w = 2*np.pi*self.left
-        if w and starts:
+        if w and blocks:
             y = y*np.exp(-1j*w*(np.arange(len(y)) - (self.lead or 0.0)))
-        pos = [s + self.length/2 for s in starts]
-        ph = [float(np.angle(np.mean(y[s:s + self.length]*np.conj(self.value)))) for s in starts]
+        pos = [s + len(v)/2 for s, v in blocks]
+        ph = [float(np.angle(np.mean(y[s:s + len(v)]*np.conj(v)))) for s, v in blocks]
         if self.lead is not None:
             pos, ph = [float(self.lead)] + pos, [0.0] + ph
         if not ph:
             return y, (0.0, 0.0)
         ph = np.unwrap(ph)
         line = np.polyfit(pos, ph, 1) if len(ph) > 1 else np.array([0.0, ph[0]])
-        if w and starts: # (reported as one line from the frame's start: `left` and the fit)
+        if w and blocks: # (reported as one line from the frame's start: `left` and the fit)
             y = y*np.exp(-1j*np.polyval(line, np.arange(len(y))))
             return y, (float(line[1] - w*(self.lead or 0.0)), float(line[0] + w))
         return y*np.exp(-1j*np.polyval(line, np.arange(len(y)))), (float(line[1]), float(line[0]))
@@ -130,25 +137,33 @@ class PilotPhase(Stage):
                 out.append(st.held)
             anchor(meta, self, meta.pos, len(st.held))
             st.held, st.i = np.zeros(0, np.complex128), 0
+            st.k = st.k + 1 if self.number is None else self.number
+            self.number = None
         x = np.asarray(x, dtype=np.complex128)
-        if self.slots is None or not self.pilots:
+        if self.data is None or not self.pilots:
             out.append(x)
         else:
-            from ..symbol.frame import pilot_layout
-            total, _ = pilot_layout(self.slots, self.pilots, self.slot, self.every, self.length)
-            need = total - st.i
-            if need > 0:
-                st.held = np.concatenate((st.held, x[:need]))
-                st.i += min(len(x), need)
-                if st.i >= total:
-                    y, line = self._fit(st.held)
-                    out.append(y)
-                    st.held = np.zeros(0, np.complex128)
-                    meta.stream.est[self.name] = {"phase": line[0], "rate": line[1]}
-                elif meta.flush:
-                    out.append(st.held)
-                    st.held = np.zeros(0, np.complex128)
-            if len(x) > max(need, 0): # Past the frame: out unchanged (the pilot remover drops it)
-                out.append(x[max(need, 0):])
-                st.i += len(x) - max(need, 0)
+            while True:
+                f = self.layout.frame(st.k, self.data)
+                need = f.total - st.i
+                if need > 0:
+                    st.held = np.concatenate((st.held, x[:need]))
+                    st.i += min(len(x), need)
+                    if st.i >= f.total:
+                        y, line = self._fit(st.held, f.blocks)
+                        out.append(y)
+                        st.held = np.zeros(0, np.complex128)
+                        meta.stream.est[self.name] = {"phase": line[0], "rate": line[1]}
+                    elif meta.flush:
+                        out.append(st.held)
+                        st.held = np.zeros(0, np.complex128)
+                x = x[max(need, 0):]
+                if not self.repeat or st.i < f.total:
+                    break
+                st.i, st.k = 0, st.k + 1
+                if not len(x):
+                    break
+            if len(x): # Past the frame: out unchanged (the pilot remover drops it)
+                out.append(x)
+                st.i += len(x)
         return np.concatenate(out).astype(np.complex64) if out else np.zeros(0, np.complex64)

@@ -255,15 +255,16 @@ def _code_of(obj):
 
 DEFAULT_DECODER = {"linear": "trellis", "cyclic": "syndrome"} # What decodes a code type when its definition doesn't say
 
-def _decoder_for(want, code, log, name):
-    """The decoder of type `want` built from `code` (a linear code's matrices, for "trellis" and "syndrome"), or a
-    ConfigError saying why it can't be"""
+def _decoder_for(want, code, log, name, obj):
+    """The decoder of type `want` built from `code` (a linear code's matrices, for "trellis" and "syndrome"), with the
+    keys of the definition `obj` it takes (`decoder_options`), or a ConfigError saying why it can't be"""
     cls = _code_of({"type": want})
     if not hasattr(cls, "from_encoder"):
         raise ConfigError(f"{name}: {want!r} is not a decoder another block code can use (it is a code type of its own); "
                           f"decoders built from a code: {sorted(k for k, c in types.REGISTRY.items() if hasattr(c, 'from_encoder'))}")
     try:
-        return cls.from_encoder(log, code)
+        options = cls.decoder_options(obj) if hasattr(cls, "decoder_options") else {}
+        return cls.from_encoder(log, code, **options)
     except AttributeError as e:
         what = "a linear code (one given by matrices or parity equations)"
         hint = " A non-linear expr code decodes from its codebook: leave out \"decoder\"." if type(code).__name__ == "expr" else ""
@@ -294,7 +295,7 @@ def _block_kernel(self, params, how):
     # one (a subclass decodes in its own way)
     from .types.layout import arranged
     graph = self.decoder.dec if isinstance(self.decoder, arranged) and not self.decoder.eqs else self.decoder
-    if type(graph) is ldpc and graph.schedule == "layered":
+    if type(graph) is ldpc and graph.schedule == "layered" and graph.osd is None: # (the fallback is the host's)
         return LdpcDecode(*args)
     if type(self.decoder) is bchgf:
         return BchDecode(*args)
@@ -322,7 +323,7 @@ class Block(Coding):
             except ValueError: # Too many trellis states: the encoder's own (hard) decoder it is
                 pass
         elif want is not None and want != obj["type"]:
-            dec = _decoder_for(want, core, log, name)
+            dec = _decoder_for(want, core, log, name, obj)
         if isinstance(enc, arranged):
             dec = enc.with_decoder(dec)
         # Where the bits go as sent (rpps.code.types.layout), for any block code
@@ -396,8 +397,9 @@ class Convolutional(Coding):
 class Interleaver(Coding):
     SCOPE = FRAME # A block interleaver; a Forney one carries delay lines (STREAM, set when loaded)
     kernel = _block_kernel
-    """Interleaver: Forney (convolutional: I branches, M symbols of delay increment, state carried along the stream)
-    or block (a permutation of each block)"""
+    """Interleaver: Forney (convolutional: I branches, M symbols of delay increment, state carried along the stream),
+    block (a permutation of each block), or a block permutation shifted from block to block (the count carried along
+    the stream)"""
 
     @staticmethod
     def load(name, obj, decoder=None):
@@ -406,7 +408,7 @@ class Interleaver(Coding):
         out = _impl(Interleaver, name)(code, code)
         out.folder = "interleave"
         if not hasattr(code, "block_bits"):
-            out.CONTROLS = {"name": "restart"} # Its delay lines hold data interleaved the old way
+            out.CONTROLS = {"name": "restart"} # What it carries (delay lines, a block count) is the old one's
             out.SCOPE = STREAM
         return out
 
@@ -416,7 +418,12 @@ class Interleaver(Coding):
     def _block(self, enc):
         if hasattr(self.encoder, "block_bits"):
             return self.encoder.block_bits
-        return self.encoder.I*self.encoder.symbol # Whole rows of I symbols: the first one is on branch 0
+        return self.encoder.width # A shifted block; a Forney's whole rows of I symbols (the first one on branch 0)
+
+    def _frame_start(self, data, ctx, enc):
+        if self._restart and getattr(self.encoder, "restarts", False): # The block count begins with the frame
+            ctx.pop((self, enc, "delay"), None)
+        super()._frame_start(data, ctx, enc)
 
     def _process(self, coder, x, ctx, enc):
         if not len(x):

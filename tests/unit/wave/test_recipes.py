@@ -81,7 +81,7 @@ def test_zigbee_2450_waveform_loopback(sigma2):
     rng = np.random.default_rng(3)
     sps = 4
     code = rp.sequence.load("ieee802154_2450")
-    spread = rp.symbol.Spread(code, pair=True)
+    spread = rp.symbol.Keying(code, pair=True)
     msg = rng.integers(0, 256, 80).astype(np.uint8)
     chips = rp.Data(msg, Fs=250e3, sps=1) * spread
     assert chips.Fs == pytest.approx(1e6) # 250 kb/s is 62.5k symbols of 16 I+Q chip pairs each: 1M pairs/s

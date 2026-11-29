@@ -1,0 +1,9 @@
+{
+  "comment": [
+    "DVB-S2 pilot blocks: 36 unmodulated pilots, (1 + j)/sqrt(2), after every 16 slots of 90 data symbols that data",
+    "follows. `data` is the frame's payload, 90 symbols a slot (the PLHEADER before it is not part of the frame here)"
+  ],
+  "ref": "EN 302 307-1 5.5.3",
+  "tags": ["dvb-s2"],
+  "runs": [{"at": 1440, "n": 36, "every": 1476, "value": [0.7071067811865475, 0.7071067811865475]}]
+}

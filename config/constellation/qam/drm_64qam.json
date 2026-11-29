@@ -1,0 +1,15 @@
+{
+  "extends": "qam/square_64qam",
+  "comment": [
+    "DRM 64-QAM, standard mapping (ES 201 980 7.4, figure 26): the label is i0 ..",
+    "then q0 .., level p on bits i_p and q_p (config/multilevel/drm)"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1 7.4",
+  "tags": ["drm"],
+  "maps": [
+    {
+      "map": [63, 59, 61, 57, 62, 58, 60, 56, 31, 27, 29, 25, 30, 26, 28, 24, 47, 43, 45, 41, 46, 42, 44, 40, 15, 11, 13, 9, 14, 10, 12, 8, 55, 51, 53, 49, 54, 50, 52, 48, 23, 19, 21, 17, 22, 18, 20, 16, 39, 35, 37, 33, 38, 34, 36, 32, 7, 3, 5, 1, 6, 2, 4, 0],
+      "comment": "DRM SM"
+    }
+  ]
+}

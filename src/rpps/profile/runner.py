@@ -24,7 +24,7 @@ import numpy as np
 
 from ..base import dtype
 from ..errors import ConfigError
-from ..base.rpps import FLUSH, failed_of
+from ..base.rpps import FLUSH, failed_of, join_weights
 from . import control as _ctl
 from ..base import control as _control
 from .steps import STAGE, DECODE
@@ -398,6 +398,7 @@ class Runner:
         out = type(data)(np.asarray(data.data)[a:b], data.CAT, data.DT, c, meta, data.REP)
         f = failed_of(data)
         out.failed = None if f is None else f[a:b]
+        out.weights = None if data.weights is None else data.weights[a:b]
         return out
 
     @staticmethod
@@ -421,6 +422,7 @@ class Runner:
         out = type(last)(arr, last.CAT, last.DT, dict(last.ctx), meta, last.REP)
         if any(failed_of(o) is not None for o in outs if len(o)):
             out.failed = np.concatenate([failed_of(o) if failed_of(o) is not None else np.zeros(len(o), bool) for o in outs if len(o)])
+        out.weights = join_weights([(o.weights, len(o)) for o in outs if len(o)])
         return out
 
     # ---- changes
@@ -809,8 +811,10 @@ class Runner:
             meta = out.meta.fork()
             meta.pos = out.meta.pos + min(cut, len(out))
             f = failed_of(out)
+            w = out.weights
             out = type(out)(np.asarray(out.data)[cut:], out.CAT, out.DT, out.ctx, meta, out.REP)
             out.failed = None if f is None else f[cut:]
+            out.weights = None if w is None else w[cut:]
         self.emitted = out.meta.pos + len(out)
         _control.of(self._stream).buffer = sum(len(d) for d in self.buf)
         return out
@@ -828,6 +832,9 @@ class Runner:
         masks = [(failed_of(d), max(a - d.meta.pos, 0), max(b - d.meta.pos, 0), d) for d in self.buf if d.meta.pos < b and d.meta.pos + len(d) > a]
         if any(m is not None for m, _, _, _ in masks):
             out.failed = np.concatenate([np.zeros(len(np.asarray(d.data)[i:j]), bool) if m is None else m[i:j] for m, i, j, d in masks])
+        cut = [(d.weights, max(a - d.meta.pos, 0), max(b - d.meta.pos, 0), len(d)) for d in self.buf
+               if d.meta.pos < b and d.meta.pos + len(d) > a]
+        out.weights = join_weights([(None if w is None else w[i:j], len(range(n)[i:j])) for w, i, j, n in cut])
         return out
 
     def _trim(self, keep):

@@ -68,7 +68,7 @@ def test_differential_and_spread_contracts():
     barker = rp.symbol.Spread(rp.sequence.load("barker11"))
     with pytest.raises(StreamError):
         data_bits() * barker # one sequence spreads symbols
-    zig = rp.symbol.Spread(rp.sequence.load("ieee802154_2450"))
+    zig = rp.symbol.Keying(rp.sequence.load("ieee802154_2450"))
     chips = data_bits(64) * zig
     assert chips.REP == Rep.SYMBOLS
     assert (chips / zig).REP == Rep.CHANNEL

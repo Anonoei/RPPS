@@ -1,0 +1,12 @@
+{
+  "type": "cpm",
+  "comment": [
+    "IRIG 106 ARTM CPM: quaternary (dibits 00 01 10 11 to -3 -1 +1 +3), h 4/16 and 5/16 on even and odd symbols, 3RC"
+  ],
+  "ref": "IRIG 106-23 Chapter 2, 2.3.3.4 (Equations 2-24 to 2-26, Table 2-5)",
+  "tags": ["irig106"],
+  "alphabet": 4,
+  "h": ["4/16", "5/16"],
+  "reduce": 2,
+  "pulse": "lrc/3rc"
+}

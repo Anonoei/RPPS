@@ -1,0 +1,22 @@
+{
+  "type": "link",
+  "comment": [
+    "An RDS / RBDS group's data, after its checkwords are taken off (fec/words/rds):",
+    "block 1 is the programme identification, block 2 begins with the group type, version, traffic programme flag and",
+    "programme type; the rest depends on the group type"
+  ],
+  "ref": "NRSC-4-A (U.S. RBDS Standard, 2005) 2.1, 2.2, 3.1",
+  "tags": ["rds"],
+  "order": "msb",
+  "fields": [
+    {"name": "pi", "bits": 16},
+    {"name": "group_type", "bits": 4},
+    {"name": "version_b", "bits": 1},
+    {"name": "tp", "bits": 1},
+    {"name": "pty", "bits": 5},
+    {"name": "block2", "bits": 5}
+  ],
+  "framed": true,
+  "length": 64,
+  "payload": "length - 32"
+}

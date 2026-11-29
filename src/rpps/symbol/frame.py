@@ -6,7 +6,7 @@ their own, a stream starts on a frame.
 
     Header         known symbols (a preamble), then a short block code carrying fields: decoded and published on
                    receive, built from the frame's fields on transmit (DVB-S2 PLHEADER: SOF + PLS)
-    Pilots         a block of known symbols after every few slots: removed on receive, inserted on transmit
+    Pilots         a frame's known symbols, as a layout says (rpps.symbol.layout): removed on receive, inserted on transmit
     PhaseScramble  every symbol turned by a multiple of a step, the multiple from a binary sequence, restarting each
                    frame (DVB-S2 PL scrambling)
 
@@ -33,6 +33,7 @@ from ..errors import ConfigError
 from ..base.rpps import FRAME
 from ..base.control import publish, anchor, emit
 from .modulation import Modulation
+from .layout import Frame, load_layout
 
 def _bits(value, n):
     """n bits of a value (an int or a "0x..." string, any width), most significant first"""
@@ -247,71 +248,79 @@ class Header(_Frame):
                       _bits(known["bits"], int(known["n"])), code["rows"], code["n"], code.get("scramble"),
                       obj["fields"], obj.get("max_errors"), obj.get("cycle"), obj.get("turn"))
 
-# ---- Pilot blocks
-
-def pilot_layout(slots, pilots, slot=90, every=16, length=36):
-    """(symbols in the frame, start of each pilot block): `slots` slots of `slot` symbols, a block of `length` pilots after
-    every `every` slots but the last"""
-    blocks = (slots - 1)//every if pilots else 0
-    starts = [every*slot*(b + 1) + length*b for b in range(blocks)]
-    return slots*slot + blocks*length, starts
+# ---- Pilots: a layout's known symbols
 
 class Pilots(_Frame):
-    """Blocks of known pilot symbols among a frame's data: removed on receive, inserted on transmit
+    """A frame's known symbols (a layout's, rpps.symbol.layout): removed on receive, inserted on transmit
 
-    The frame has `slots` slots of `slot` symbols; with `pilots` on, a block of `length` pilots (each `value`) follows
-    every `every` slots but the last (DVB-S2: 90, 16, 36, (1+j)/sqrt2). On receive, symbols past the end of a frame are
-    dropped (counted in `stream.est[name]["extra"]`): the next frame starts where a profile says."""
-    CONTROLS = {"slots": "live", "pilots": "live"}
+        data = frame / rp.symbol.Pilots(rp.symbol.load_layout("dvbs2/pilots"), data=360*90)
 
-    def __init__(self, slot=90, every=16, length=36, value=(1 + 1j)/np.sqrt(2), slots=None, pilots=True, name="pilots"):
+    layout: an `rp.symbol.Layout`, or what `load_layout` takes. data: data symbols a frame (None: the layout's; with
+    neither, and until a profile says, symbols pass unchanged). pilots: False: the frames hold no known symbols.
+    A frame starts at the start of the stream and where a profile applies a change (`frame` just says so); each is the
+    layout's next one (`number`, a control, says which). On receive, symbols past the end of a frame are dropped (counted in
+    `stream.est[name]["extra"]`): the next frame starts where a profile says. repeat: the frames follow one another
+    instead (a continuous signal framed once), the layout's in turn. Transmitting, frames of a layout that says its data
+    length follow one another either way; else symbols past a frame's data go out as they are."""
+    CONTROLS = {"frame": "live", "data": "live", "pilots": "live", "number": "live"}
+
+    def __init__(self, layout, data=None, pilots=True, repeat=False, name="pilots"):
         super().__init__()
-        self.slot, self.every, self.length, self.value = int(slot), int(every), int(length), complex(value)
-        self.slots, self.pilots, self.name = slots, bool(pilots), name
+        self.layout = load_layout(layout)
+        self.data = self.layout.data if data is None else int(data)
+        self.pilots, self.repeat, self.name = bool(pilots), bool(repeat), name
+        self.number = None # The frame a control said the next one is
 
     def __str__(self):
-        return f"Pilots({self.slot}/{self.every}/{self.length})"
+        return f"Pilots({self.name}: {self.layout.name})"
 
-    def control(self, slots=None, pilots=None):
-        if slots is not None:
-            self.slots = int(slots)
+    def control(self, frame=None, data=None, pilots=None, number=None):
+        if data is not None:
+            self.data = int(data)
         if pilots is not None:
             self.pilots = bool(pilots)
+        if number is not None:
+            self.number = int(number)
         self._start = True
 
-    def layout(self):
-        return pilot_layout(self.slots, self.pilots, self.slot, self.every, self.length)
+    def frame(self, k=0):
+        """The k-th frame as set (rpps.symbol.layout.Frame)"""
+        if not self.pilots:
+            return _plain(self.data)
+        return self.layout.frame(k, self.data)
 
     def pos_rate(self, decode):
-        if self.slots is None:
+        if self.data is None:
             return 1.0
-        total, _ = self.layout()
-        r = self.slots*self.slot/total
+        r = self.data/self.frame().total
         return r if decode else 1/r
 
-    def _is_pilot(self, i):
-        """Which frame positions i (array) are pilots, and which are past the frame"""
-        total, starts = self.layout()
-        pil = np.zeros(len(i), dtype=bool)
-        for s in starts:
-            pil |= (i >= s) & (i < s + self.length)
-        return pil, i >= total
+    def restart(self, st):
+        st.i = 0 # receive: symbols of the frame so far; transmit: data symbols of it so far
+        st.k = getattr(st, "k", -1) + 1 if self.number is None else self.number
+        self.number = None
+
+    def _state(self, ctx, enc):
+        st = super()._state(ctx, enc)
+        st.k = getattr(st, "k", 0) # (a stream that did not start the operator's first frame)
+        return st
 
     def kernel(self, params, how):
-        """The batch pilot remover (decoding), for the frame layout `params` set: pilots, and what is past the frame, dropped"""
-        if how != "/":
+        """The batch pilot remover (decoding), for the frame `params` set: known symbols, and what is past the frame,
+        dropped. Not for frames that repeat or differ in turn"""
+        if how != "/" or self.repeat or (self.layout.cycle > 1 and self.pilots):
             return None
         from .kernels import Gather
         if params:
             self.control(**params)
-        if self.slots is None:
+        if self.data is None:
             return Gather(lambda L: np.ones(L, dtype=bool), str(self))
-        total, starts = self.layout()
+        f = self.frame()
         def keep(L):
-            pil = np.zeros(L, dtype=bool)
-            for s in starts:
-                pil[s:s + self.length] = True
-            return ~pil[:L] & (np.arange(L) < total)
+            out = np.zeros(L, dtype=bool)
+            n = min(L, f.total)
+            out[:n] = ~f.known[:n]
+            return out
         return Gather(keep, str(self))
 
     def decode(self, data):
@@ -319,36 +328,51 @@ class Pilots(_Frame):
         st = self._state(ctx, False)
         self._anchor(data)
         x = np.asarray(data.data)
-        if self.slots is None:
+        if self.data is None:
             return self._out(data, x, ctx)
-        i = st.i + np.arange(len(x))
-        pil, past = self._is_pilot(i)
-        st.i += len(x)
-        if past.any():
-            est = data.meta.stream.est.setdefault(self.name, {"extra": 0})
-            est["extra"] = est.get("extra", 0) + int(past.sum())
-        return self._out(data, x[~pil & ~past], ctx)
+        out, j = [x[:0]], 0
+        while j < len(x):
+            f = self.frame(st.k)
+            if st.i >= f.total:
+                if self.repeat:
+                    st.i, st.k = 0, st.k + 1
+                    continue
+                est = data.meta.stream.est.setdefault(self.name, {"extra": 0})
+                est["extra"] = est.get("extra", 0) + len(x) - j
+                st.i += len(x) - j
+                break
+            n = min(len(x) - j, f.total - st.i)
+            out.append(x[j:j + n][~f.known[st.i:st.i + n]])
+            st.i += n
+            j += n
+        return self._out(data, np.concatenate(out), ctx)
 
     def encode(self, data):
         ctx = dict(data.ctx)
         st = self._state(ctx, True)
         self._anchor(data)
         x = np.asarray(data.data)
-        if self.slots is None or not self.pilots:
+        if self.data is None or not self.pilots:
             return self._out(data, x, ctx)
-        per = self.every*self.slot # Data symbols between blocks
-        blocks = (self.slots - 1)//self.every
         out, j = [], 0
         while j < len(x):
-            d = st.i # Data symbols of this frame so far
-            nxt = (d//per + 1)*per
-            take = min(len(x) - j, nxt - d)
-            out.append(x[j:j + take])
-            j += take
-            st.i += take
-            if st.i == nxt and st.i//per <= blocks and j <= len(x) and st.i < self.slots*self.slot:
-                out.append(np.full(self.length, self.value, dtype=np.complex64))
+            f = self.frame(st.k)
+            if st.i >= f.data:
+                if self.repeat or self.layout.data is not None: # A layout that says its frames' length: the next
+                    st.i, st.k = 0, st.k + 1
+                    continue
+                out.append(x[j:]) # Past the frame: as it came
+                st.i += len(x) - j
+                break
+            n = min(len(x) - j, f.data - st.i)
+            out.append(f.place(st.i, x[j:j + n])[1])
+            st.i += n
+            j += n
         return self._out(data, np.concatenate(out) if out else x, ctx)
+
+def _plain(data):
+    """A frame with no known symbols"""
+    return Frame(data, data, np.zeros(data, bool), np.zeros(data, np.complex128), ())
 
 # ---- Phase scrambling
 

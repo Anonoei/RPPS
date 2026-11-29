@@ -35,12 +35,27 @@ graph LR
 
 `fsm` holds such tables for any code (`output[s][u]`, `next[s][u]`); `Trellis.feedforward` makes them from a
 convolutional code's generators. `viterbi` takes the likeliest path through them, `bcjr` each bit's probability.
+
+## Weak signals
+
+Three decoders search for the likeliest word where the algebraic or iterative one gives up; each says how it knows a
+word is not an accident of the noise (`soft`: the information density, or the message's CRC).
+
+| Decoder | For | Search |
+|---|---|---|
+| `sequential` | convolutional codes of long constraint length (WSPR's K = 32) | the code tree, best path first |
+| `osd` | any short binary linear code; the `ldpc` "osd" key after belief propagation | error patterns on the most reliable basis |
+| `rs_soft` | Reed-Solomon (JT65) | errors-and-erasures trials picked by symbol reliabilities |
+
+Taking decoded signals out of the samples, to decode what they cover, is `rpps.sync.cancel`.
 """
 from ._code import REGISTRY, register
 from .bchgf import bchgf
 from .ira import ira_checks, ira_encode
 from .conv import conv
-from .interleave import forney, block_interleaver, rowcol
+from .interleave import forney, block_interleaver, block_shifted, rowcol
+from .permutation import permutation
+from .uep import uep
 from .fsm import fsm
 from .turbo import turbo, rsc, qpp
 from .duobinary import turbo_duo
@@ -56,8 +71,11 @@ from .cyclic import cyclic
 from .syndrome import syndrome
 from .repeat import repeat
 from .rs import rs
+from .rs_soft import rs_soft
 from .polar import polar
 from .rm import rm
 from .viterbi import viterbi
+from .sequential import sequential
+from .osd import osd
 from .trellis import Trellis, Posterior, siso, bit_llrs
 from .mapdec import bcjr_conv, trellis

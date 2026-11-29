@@ -1,0 +1,11 @@
+{
+  "type": "tones",
+  "comment": "WSPR's data bit once the sync tone is taken off (pattern/wspr): tone 0 or 2 symbol rates up",
+  "ref": "WSJT-X lib/wsprd/wsprsim_utils.c",
+  "tags": ["wspr"],
+  "params": {"sps": {"default": 64, "type": "int", "min": 8, "comment": "samples per symbol"}},
+  "count": 2,
+  "length": {"param": "sps"},
+  "spacing": 2,
+  "first": 0
+}

@@ -1,0 +1,24 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 pseudo random cell interleaver (EN 302 755 6.4): cell q of FEC block r goes to (L0(q) + P(r)) mod ncells.",
+    "L0: an LFSR with a toggling top bit; P: a bit reversed counter. ncells: cells a FEC block (table 17:",
+    "32400, 16200, 10800, 8100 normal; 8100, 4050, 2700, 2025 short). blocks:",
+    "FEC blocks in the TI-block, after which r starts again (1 without time interleaving); on cells:",
+    "rp.symbol.Interleave"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 6.4",
+  "tags": ["dvb-t2"],
+  "params": {
+    "ncells": {"default": 2025, "type": "int", "min": 1025, "max": 32768},
+    "blocks": {"default": 1, "type": "int", "min": 1, "max": 1023}
+  },
+  "map": "to",
+  "perm": {
+    "kind": "lfsr",
+    "n": {"param": "ncells"},
+    "taps": {"11": [0, 3], "12": [0, 2], "13": [0, 1, 4, 6], "14": [0, 1, 4, 5, 9, 11], "15": [0, 1, 2, 12]}
+  },
+  "shift": {"kind": "bit_reversed", "n": {"param": "ncells"}},
+  "period": {"param": "blocks"}
+}

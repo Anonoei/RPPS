@@ -72,7 +72,8 @@ deinterleaving, Reed-Solomon, energy dispersal (code).
   SNR, detection, frame start, polarity) go to `meta.stream`, never into the data. No inverse.
 - **wave**: transmit takes `SYMBOLS` and raises `sps` (shaping, FM/CPM, stagger, IFFT + CP); receive prepares samples for
   the sampler (matched filter, discriminator, rail realignment, CP removal + FFT) without choosing the instant. Comes in
-  pairs (`rpps.wave`).
+  pairs (`rpps.wave`). A continuous-phase modulation with memory is one transform from channel bits to samples and back to
+  their LLRs (`rpps.wave.CPM` / `CPMDemod`, after `sync.CPMSync`): its symbols cannot be decided apart from its trellis.
 - **symbol**: encode takes channel bits, gives symbols. Decode gives `SYMBOLS` (differential, despreading, removing
   pilots and headers, descrambling) or `LLR` (demapping); the last symbol step always gives soft output.
 - **code**: encode data bits → channel bits; decode channel bits (LLRs or hard) → data bits, LLRs when it can. FEC,
@@ -91,8 +92,10 @@ Each settled by the rule.
 | Timing recovery (`OerderMeyr`, `MatTrack`, `Mat`, `Known`) | sync | estimates the instant; the one sync step that changes representation |
 | Differential coding on symbols / on bits (NRZI) | symbol / code | symbols ↔ symbols / bits ↔ bits |
 | Manchester as a pulse / as 0 → 01, 1 → 10 | wave / code | symbols ↔ samples / bits ↔ bits |
-| Spreading at one sample per chip (`Spread`), `Despread` at `sps` with a known code phase | symbol | chips are symbols |
+| Spreading at one sample per chip (`Spread`), a waveform of a set per symbol (`Keying`), `Despread` at `sps` with a known code phase | symbol | chips are symbols |
 | Code-phase and Doppler search, preamble correlation, sync-marker and HDLC-flag search, phase ambiguity | sync | find a start or estimate an unknown |
+| Multilevel coding with multistage decoding (`symbol.Multilevel`): data bits <-> symbols | symbol | its levels' codes decide one another's points: code and mapping cannot be decoded apart |
+| Interleaving cells (`symbol.Interleave`) / bits and LLRs (`code.Interleaver`) | symbol / code | symbols ↔ symbols / bits ↔ bits |
 | Attaching a sync marker | code | known structure among channel bits |
 | Pilots, physical headers, padding, OFDM carrier allocation | symbol | known structure among symbols |
 | Reading a physical header's fields (DVB-S2 PLS) | symbol | `symbol.Header` decodes its short code into fields |
@@ -144,6 +147,16 @@ A `Stage` keeps its settings on the object and everything that carries between b
 stream; `step(samples, st, meta)` processes a block and sets `meta.op`. `SCOPE` is `STREAM` (state crosses frames) or
 `FRAME`. `Stream` holds states, estimates (`stream.est[name]`), detections (`det`), control (`stream.control`) and load
 statistics. `data + rp.Tee(a=..., b=...)` runs each branch in its own stream (FM stereo L+R and L-R).
+
+## Reliability weights
+
+A stage that knows how reliable each symbol is (an equalizer knows the channel: |H|^2) hands that to the soft demapper as
+`Data.weights`, beside the symbols, never in them: (n,) a symbol, or (n, 2) its I and Q apart, 0 for an erasure; the noise
+variance of weight w is the block's over w. A `Stage` with `WEIGHTS = True` reads the input's from `meta.weights` and leaves
+the output's there. Operators that keep or move whole symbols carry them (`symbol.Interleave`, `symbol.QDelay`, whose
+output has one per dimension, `symbol.Carriers`, a profile runner's cuts); the demappers (`symbol.Constellation`,
+`symbol.Multilevel`) use them. Every other operator gives data without weights: all alike again, which costs performance,
+never correctness. A parallel region does not carry them and refuses data that has them.
 
 ## Streaming rules
 

@@ -3,7 +3,7 @@ import numpy as np
 from .modulation import Modulation
 from ..base import Mod, dtype
 from ..base.types import Category, Rep
-from ..base.rpps import align
+from ..base.rpps import align, align_weighted
 
 class Carriers(Modulation):
     """OFDM carrier allocation, the symbol-transform part of OFDM: data symbols <-> the carrier values of each OFDM symbol
@@ -69,7 +69,12 @@ class Carriers(Modulation):
     def decode(self, data):
         """n_fft carrier values per OFDM symbol (equalized) -> the data symbols"""
         ctx = dict(data.ctx)
-        x = align(ctx, (self, False), np.asarray(data.data), self.n_fft, pad=False, log=self.log)
+        x, w = align_weighted(ctx, (self, False), data, self.n_fft, pad=False, log=self.log)
         grid = x.reshape(-1, self.n_fft)
         out = grid[:, self.bins(self.data)].reshape(-1)
-        return data.derive(out.astype(np.complex64), Category.SYMBOL, dtype.SYMBOLS, Mod, ctx)
+        res = data.derive(out.astype(np.complex64), Category.SYMBOL, dtype.SYMBOLS, Mod, ctx)
+        if w is not None: # The data carriers' reliabilities go with them
+            res.weights = w.reshape(len(grid), self.n_fft, *w.shape[1:])[:, self.bins(self.data)].reshape(-1, *w.shape[1:])
+        else:
+            res.weights = None
+        return res

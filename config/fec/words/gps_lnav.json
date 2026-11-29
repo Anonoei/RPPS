@@ -1,0 +1,18 @@
+{
+  "comment": [
+    "GPS L1 C/A legacy navigation message words: 24 data bits and 6 parity bits, the (32,26) Hamming code over each",
+    "word and the last two bits of the word before (p29, p30), the data sent XORed with p30. Bit 1 first"
+  ],
+  "ref": "IS-GPS-200N Table 20-XIV",
+  "tags": ["gps"],
+  "k": 24,
+  "invert": "p30",
+  "parity": [
+    ["p29", "d1", "d2", "d3", "d5", "d6", "d10", "d11", "d12", "d13", "d14", "d17", "d18", "d20", "d23"],
+    ["p30", "d2", "d3", "d4", "d6", "d7", "d11", "d12", "d13", "d14", "d15", "d18", "d19", "d21", "d24"],
+    ["p29", "d1", "d3", "d4", "d5", "d7", "d8", "d12", "d13", "d14", "d15", "d16", "d19", "d20", "d22"],
+    ["p30", "d2", "d4", "d5", "d6", "d8", "d9", "d13", "d14", "d15", "d16", "d17", "d20", "d21", "d23"],
+    ["p30", "d1", "d3", "d5", "d6", "d7", "d9", "d10", "d14", "d15", "d16", "d17", "d18", "d21", "d22", "d24"],
+    ["p29", "d3", "d5", "d6", "d8", "d9", "d10", "d11", "d13", "d15", "d19", "d22", "d23", "d24"]
+  ]
+}

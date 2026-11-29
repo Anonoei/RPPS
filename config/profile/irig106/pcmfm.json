@@ -1,0 +1,17 @@
+{
+  "comment": [
+    "IRIG 106 PCM/FM (binary, h 0.7), received coherently: the optimum detector of 2.3.3.2.",
+    "Made for the unfiltered NRZ frequency pulse (the premodulation filter of a legacy transmitter is not modelled);",
+    "baud is the bit rate. The carrier offset must be within 0.002 symbol rates (no estimate ahead of the trellis at h",
+    "0.7). The IRIG randomizer, when the link uses it, is not undone"
+  ],
+  "ref": "IRIG 106-23 Chapter 2, 2.3.3.2",
+  "tags": ["irig106"],
+  "params": {"sps": {"default": 8, "type": "int", "min": 2, "comment": "samples a symbol, in and out"}},
+  "requires": {"baud": null, "Fs": "baud*sps", "bw": "1.6*baud", "min_samples": "sps*8192"},
+  "steps": [
+    {"sync": "cpm", "name": "fsk/pcmfm", "sps": {"param": "sps"}},
+    {"wave": "cpm", "name": "fsk/pcmfm", "sps": {"param": "sps"}},
+    {"code": "uncoded"}
+  ]
+}

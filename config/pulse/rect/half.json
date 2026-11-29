@@ -1,0 +1,11 @@
+{
+  "type": "rect",
+  "comment": [
+    "Rectangular frequency pulse over the first half of a bit: the phase moves during half the bit and holds, the 50",
+    "percent shaping of MIL-STD-188-181's SOQPSK"
+  ],
+  "ref": "MIL-STD-188-181A 3.1.19",
+  "tags": ["milstd188181"],
+  "kind": "frequency",
+  "span": 0.5
+}

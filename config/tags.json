@@ -15,6 +15,7 @@
     "ccsds": {"comment": "CCSDS space data link and channel coding", "ref": "CCSDS 131.0-B"},
     "dab": {"comment": "Digital Audio Broadcasting", "ref": "ETSI EN 300 401"},
     "dmr": {"comment": "Digital Mobile Radio", "ref": "ETSI TS 102 361-1"},
+    "drm": {"comment": "Digital Radio Mondiale", "ref": "ETSI ES 201 980"},
     "dvb-rcs": {"comment": "DVB-RCS interactive satellite return link, first generation", "ref": "EN 301 790"},
     "dvb-rcs2": {
       "comment": "DVB-RCS2 interactive satellite: MF-TDMA return link, burst time plan in the forward link",
@@ -22,6 +23,7 @@
     },
     "dvb-s": {"comment": "DVB-S satellite television", "ref": "EN 300 421"},
     "dvb-s2": {"comment": "DVB-S2 satellite television and data", "ref": "EN 302 307-1"},
+    "dvb-t2": {"comment": "DVB-T2 terrestrial television", "ref": "ETSI EN 302 755"},
     "dvb-s2x": {"comment": "DVB-S2X, the extensions of DVB-S2", "ref": "EN 302 307-2"},
     "example": {
       "comment": [
@@ -29,6 +31,8 @@
         "loadable by name, never a candidate of the blind tools (identify, survey, solve, the catalogue)"
       ]
     },
+    "ft4": {"comment": "FT4 weak signal mode (WSJT-X)", "ref": "QEX July/August 2020"},
+    "ft8": {"comment": "FT8 weak signal mode (WSJT-X)", "ref": "QEX July/August 2020"},
     "gps": {"comment": "GPS L1 C/A", "ref": "IS-GPS-200"},
     "gsm": {"comment": "GSM", "ref": "3GPP TS 45.004, 45.003"},
     "hdlc": {"comment": "HDLC framing (ISO 13239) and the links built on it", "ref": "ISO/IEC 13239"},
@@ -37,13 +41,25 @@
     "ieee-802.11n": {"comment": "IEEE 802.11n HT Wi-Fi", "ref": "IEEE 802.11-2020 19"},
     "ieee-802.15.4": {"comment": "IEEE 802.15.4 (Zigbee) O-QPSK PHY", "ref": "IEEE 802.15.4-2020 12"},
     "iess-308": {"comment": "Intelsat IESS-308/309 SCPC satellite modems", "ref": "IESS-308, IESS-309"},
+    "irig106": {"comment": "IRIG 106 telemetry: PCM/FM, SOQPSK-TG, ARTM CPM", "ref": "IRIG 106-23 Chapter 2"},
     "imbe": {"comment": "IMBE vocoder frames (P25 phase 1 voice)", "ref": "TIA-102.BABA"},
+    "jt65": {"comment": "JT65 weak signal mode (WSJT-X)", "ref": "QEX May/June 2016"},
+    "lora": {"comment": "LoRa chirp spread spectrum", "ref": "gr-lora_sdr (J. Tapparel, EPFL)"},
     "lte": {"comment": "LTE", "ref": "3GPP TS 36.211, 36.212"},
+    "milstd188110": {"comment": "HF data modems, serial tone waveforms", "ref": "MIL-STD-188-110B"},
+    "milstd188181": {"comment": "UHF SATCOM 5 and 25 kHz channels", "ref": "MIL-STD-188-181A"},
+    "morse": {"comment": "International Morse code", "ref": "ITU-R M.1677-1"},
     "mpeg-ts": {"comment": "MPEG-2 transport stream", "ref": "ISO/IEC 13818-1"},
+    "navtex": {"comment": "NAVTEX maritime safety broadcasts", "ref": "ITU-R M.540"},
     "nr": {"comment": "5G NR", "ref": "3GPP TS 38.211, 38.212"},
     "p25": {"comment": "APCO Project 25 phase 1", "ref": "TIA-102.BAAA"},
     "p25-phase2": {"comment": "APCO Project 25 phase 2 TDMA", "ref": "TIA-102.BBAC"},
     "pocsag": {"comment": "POCSAG radio paging (ITU-R radio-paging code No. 1)", "ref": "ITU-R M.584-2"},
+    "wspr": {"comment": "WSPR weak signal propagation reporting (WSJT-X)", "ref": "WSJT-X lib/wsprd"},
+    "psk31": {"comment": "PSK31 amateur keyboard mode", "ref": "QEX July/August 1999"},
+    "rds": {"comment": "Radio Data System / RBDS on FM broadcast", "ref": "IEC 62106, NRSC-4"},
+    "rtty": {"comment": "Radioteletype (ITA2, start-stop FSK)", "ref": "ITU-T S.1"},
+    "sitor": {"comment": "Maritime narrow-band direct printing (SITOR)", "ref": "ITU-R M.476, M.625"},
     "v.35": {"comment": "ITU-T V.35 / V.38 scrambler family", "ref": "ITU-T V.35"}
   }
 }

@@ -334,7 +334,7 @@ class Profile:
             raise ConfigError(f"profile {self.name}: no step left to receive {sorted(kinds)} with")
         if steps[-1].category == "branch":
             run = self._branch_rx(steps, parallel)
-        elif (k := next((i for i, st in enumerate(steps) if st.category == "sync" and st.kind == "burst"), None)) is not None:
+        elif (k := next((i for i, st in enumerate(steps) if self._cuts(st)), None)) is not None:
             run = self._burst_rx(steps, k, lambda: prune([st for st in self._build() if keep(st)]), parallel)
         else:
             run = self._chain_rx(steps, parallel)
@@ -358,13 +358,18 @@ class Profile:
             slots += [Slot(how, op, st, len(slots) + i) for i, (how, op) in enumerate(st.rx)]
         return slots
 
+    @staticmethod
+    def _cuts(step):
+        """Whether a step cuts the stream into blocks the steps after it run on one by one"""
+        return step.category == "sync" and step.kind in ("burst", "search")
+
     def _burst_rx(self, steps, k, build, parallel):
         """The receive side of a profile with a burst step (rpps.profile.burst): the steps after it built anew per burst"""
         from .burst import BurstRunner
         where = f"profile {self.name}"
         if parallel is not None:
             raise ConfigError(f"{where}: a burst step and a parallel region together are not supported")
-        if sum(st.kind == "burst" and st.category == "sync" for st in steps) > 1:
+        if sum(map(self._cuts, steps)) > 1:
             raise ConfigError(f"{where}: one burst step")
         pre = Runner(self._slots(steps[:k]), f"{self.name} rx", self.controls, "rx", profile=self.name) if k else None
         made = []
@@ -384,7 +389,7 @@ class Profile:
         from .steps import Step, STAGE
         if parallel is not None:
             raise ConfigError(f"profile {self.name}: branches and a parallel region together are not supported")
-        if any(st.category == "sync" and st.kind == "burst" for st in self.flat(steps)):
+        if any(map(self._cuts, self.flat(steps))):
             raise ConfigError(f"profile {self.name}: a burst step and branches together are not supported")
         nested = steps[-1].obj
         owner = {st.id: name for name, chain in nested.items() for st in chain}
@@ -429,7 +434,7 @@ class Profile:
         built = self._build()
         if built[-1].category == "branch":
             raise ConfigError(f"profile {self.name}: transmitting through branches is not built (receive only)")
-        k = [i for i, st in enumerate(built) if st.category == "sync" and st.kind == "burst"]
+        k = [i for i, st in enumerate(built) if self._cuts(st)]
         if k:
             return self._burst_tx(built, k)
         return Runner(self._tx_slots(built), f"{self.name} tx", self.controls, "tx", profile=self.name)

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import BitStage
+from .checks import build as build_check
 
 class Align(BitStage):
     """Align a bit stream on a marker that repeats every `period` units, and resolve its polarity
@@ -26,6 +27,13 @@ class Align(BitStage):
     Tracking: each whole period goes out as it completes, and its start is checked. After `misses` periods in a row that
     don't start as expected, the lock is given up and acquisition starts again from there.
 
+      check: no fixed value: the blocks that pass a check (rpps.sync.checks, a dict): a code's parity, with its cycle of
+        offset words (`{"code": "rds"}`), a constant weight, a unit repeated further on, the majority of copies. The
+        check may read past the period (output then waits for those bits; at a flush the periods left go out as they
+        are). A period is good when its score reaches `ok`. With start "pattern" and a cycle, only whole cycles go out
+        (a decoder after it counts words from its first bit): losing lock drops the cycle it happens in, through the
+        period that missed.
+
     period: units per period. unit: bits per unit (8: bytes, most significant bit first). acquire: periods to score, at
     least one whole pattern. start: "any" period, or "pattern": the output starts on the pattern's first position (a frame
     of periods: DVB-S energy dispersal restarts every 8 packets). publish: each period out is a frame start, {"frame": k}
@@ -33,18 +41,25 @@ class Align(BitStage):
     Its estimates are in `stream.est[name]`.
     """
     def __init__(self, period, markers=None, pattern=None, unit=8, acquire=None, threshold=0.9, misses=3, polarity=True,
-                 name="align", start="any", publish=False):
+                 name="align", start="any", publish=False, check=None, ok=0.5):
         if start not in ("any", "pattern"):
             raise ValueError(f"start is 'any' or 'pattern', not {start!r}")
         self.start, self.publish = start, bool(publish)
-        if (markers is None) == (pattern is None):
-            raise ValueError("give markers (any of a set) or pattern (one per period), not both")
+        if sum(v is not None for v in (markers, pattern, check)) != 1:
+            raise ValueError("give one of markers (any of a set), pattern (one per period) or check")
         self.period, self.unit = int(period), int(unit)
-        rows = [markers] if pattern is None else list(pattern)
-        self._allowed = np.zeros((len(rows), 1 << self.unit), dtype=bool) # [pattern position, unit value]: expected?
-        for i, r in enumerate(rows):
-            self._allowed[i, np.atleast_1d(np.asarray(r, dtype=np.int64))] = True
-        self.length = len(rows)
+        self.check, self.ok = None if check is None else build_check(check), float(ok)
+        if self.check is None:
+            rows = [markers] if pattern is None else list(pattern)
+            self._allowed = np.zeros((len(rows), 1 << self.unit), dtype=bool) # [pattern position, unit value]: expected?
+            for i, r in enumerate(rows):
+                self._allowed[i, np.atleast_1d(np.asarray(r, dtype=np.int64))] = True
+            self.length = len(rows)
+            self._history = self._look = 0
+        else:
+            self.length = self.check.positions
+            self._history = self.check.history
+            self._look = max(0, self.check.reach - self.period*self.unit) # bits past a period its check reads
         acquire = max(8, 2*self.length) if acquire is None else int(acquire)
         self.acquire, self.threshold, self.misses = int(acquire), float(threshold), int(misses)
         self.polarity, self.name = bool(polarity), name
@@ -59,7 +74,7 @@ class Align(BitStage):
         return self.period*self.unit
 
     def new_state(self, meta):
-        return SimpleNamespace(pending=None, pend_pos=None, locked=False, flip=False, miss=0, index=0,
+        return SimpleNamespace(prev=np.zeros(self._history, bool), pending=None, pend_pos=None, locked=False, flip=False, miss=0, index=0,
                                dropped=0, periods=0, fraction=0.0, boundary=None, locks=0, frames=0)
 
     @staticmethod
@@ -76,6 +91,34 @@ class Align(BitStage):
         idx = (first + np.arange(len(heads))) % self.length
         return self._allowed[idx, heads]
 
+    def _estimate_check(self, bits, prev):
+        """`_estimate` by the check: `acquire` periods at every offset, scored for every polarity and cycle position"""
+        P, J, L = self.span, self.acquire, self.length
+        ks = np.arange(J*P)
+        best = (0.0, 0, False, 0)
+        for flip in (False, True) if self.polarity else (False,):
+            b = np.concatenate((prev, bits))
+            s = self.check.score(~b if flip else b, ks).reshape(L, J, P)
+            j = np.arange(J)
+            sc = np.stack([s[(first + j) % L, j].mean(axis=0) for first in range(L)], axis=1) # [offset, first position]
+            off, first = np.unravel_index(int(np.argmax(sc)), sc.shape)
+            if sc[off, first] > best[0] + 1e-12:
+                best = (float(sc[off, first]), int(off), flip, int(first))
+        return best
+
+    def _good_checks(self, st, count, final):
+        """Whether each of the first `count` pending periods passes at its cycle position (at a flush, one whose check
+        reaches past the stream's end counts as passing)"""
+        P = self.span
+        bits = np.concatenate((st.prev, self._hard(st.pending)))
+        reach = self.check.reach
+        whole = min(count, max(0, (len(st.pending) - reach)//P + 1)) if final else count
+        ok = np.ones(count, bool)
+        if whole:
+            s = self.check.score(~bits if st.flip else bits, np.arange(whole)*P)
+            ok[:whole] = s[(st.index + np.arange(whole)) % self.length, np.arange(whole)] >= self.ok
+        return ok
+
     def _estimate(self, bits):
         """Best (fraction, bit offset, polarity flipped, pattern position of the first period) over a window of hard bits"""
         from ..math.bits import periodic_scores
@@ -91,12 +134,17 @@ class Align(BitStage):
             st.pending, st.pend_pos = x[:0], meta.pos
         st.pending = np.concatenate((st.pending, x))
         P, out = self.span, []
+        final, look = bool(meta.flush), self._look
+        cycles = self.check is not None and self.start == "pattern" and self.length > 1
         while True:
             if not st.locked:
-                need = (self.acquire + 1)*P # One period more, so every offset sees `acquire` whole periods
+                need = (self.acquire + 1)*P + look # One period more, so every offset sees `acquire` whole periods
                 if len(st.pending) < need:
                     break
-                frac, off, flip, first = self._estimate(self._hard(st.pending[:need]))
+                if self.check is None:
+                    frac, off, flip, first = self._estimate(self._hard(st.pending[:need]))
+                else:
+                    frac, off, flip, first = self._estimate_check(self._hard(st.pending[:need]), st.prev)
                 if frac >= self.threshold:
                     st.locked, st.flip, st.miss, st.fraction, st.index = True, flip, 0, frac, first
                     st.locks += 1
@@ -109,20 +157,28 @@ class Align(BitStage):
                 else:
                     self._drop(st, P) # Not there yet: forget the oldest period and wait for more
                 continue
-            n = len(st.pending)//P*P
-            if not n:
+            count = max(0, len(st.pending) - (0 if final else look))//P
+            if cycles and not final:
+                count -= count % self.length
+            if not count:
                 break
-            chunk = st.pending[:n]
+            chunk = st.pending[:count*P]
             if st.flip:
                 chunk = -chunk if chunk.dtype.kind == "f" else ~chunk.astype(bool)
-            heads = self._units(self._hard(chunk).reshape(-1, P)[:, :self.unit].reshape(-1))
-            ok = self._expected(heads, st.index)
-            k = len(ok)
+            if self.check is None:
+                heads = self._units(self._hard(chunk).reshape(-1, P)[:, :self.unit].reshape(-1))
+                ok = self._expected(heads, st.index)
+            else:
+                ok = self._good_checks(st, count, final)
+            k, lost = len(ok), None
             for i, good in enumerate(ok): # Track: count misses in a row; give the lock up after `misses`
                 st.miss = 0 if good else st.miss + 1
                 if st.miss >= self.misses:
                     k = max(0, i + 1 - st.miss) # Keep the periods before the misses started
+                    lost = i + 1
                     break
+            if cycles and lost is not None:
+                k -= k % self.length
             if self.publish:
                 from ..base.control import publish, anchor
                 n_out = sum(len(c) for c in out)
@@ -134,17 +190,25 @@ class Align(BitStage):
             out.append(chunk[:k*P])
             st.periods += k
             st.index = (st.index + k) % self.length
-            st.pending, st.pend_pos = st.pending[k*P:], st.pend_pos + k*P
-            if k < len(ok):
+            self._consume(st, k*P)
+            if lost is not None:
+                if self.check is not None: # (the periods that missed are of no use, and would be tried again)
+                    self._drop(st, (lost - k)*P)
                 st.locked, st.miss = False, 0
                 continue
-            break
+            if final:
+                break
+            continue
         meta.stream.est[self.name] = dict(locked=st.locked, boundary=st.boundary, polarity=-1 if st.flip else 1,
                                           fraction=st.fraction, periods=st.periods, dropped=st.dropped, locks=st.locks,
                                           index=st.index)
         return np.concatenate(out) if out else x[:0]
 
-    @staticmethod
-    def _drop(st, n):
+    def _consume(self, st, n):
+        if self._history and n:
+            st.prev = np.concatenate((st.prev, self._hard(st.pending[:n])))[-self._history:]
         st.pending, st.pend_pos = st.pending[n:], st.pend_pos + n
+
+    def _drop(self, st, n):
+        self._consume(st, n)
         st.dropped += n

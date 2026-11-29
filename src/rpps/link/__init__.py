@@ -11,6 +11,9 @@ Messages split across frames (`rpps.link.reassemble`, `{"link": "reassemble"}`):
 belong (first and last flags, segment number and count, an address word that starts one) joined back, per channel, with
 a check over the whole message.
 
+Text (`rpps.link.text`, `{"link": "text", "name": "ita2"}`): a character code of config/alphabet (fixed width with shifts,
+constant-weight sets, variable-length prefix codes) reading bits as text, gathered into messages.
+
 Captures (`rpps.link.capture`): a profile's messages as packets of a link type (config/linktype), for Wireshark and
 interfaces (rpps.source.PcapSink, rpps.source.Tun), each rule with its inverse for transmitting.
 """
@@ -22,5 +25,6 @@ from .bytestuff import bytestuff
 from .encap import Encap, CRC, Frame
 from .header import Header
 from .serial import ls, load, root
+from .text import Alphabet, Text, alphabet
 from . import capture
 from .capture import LinkType, linktype, Capture, Captures, Packet

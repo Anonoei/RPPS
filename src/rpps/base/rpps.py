@@ -34,6 +34,23 @@ def align(ctx, key, x, block, pad, log=None):
                 log.warn(f"Dropped {len(rest)} trailing items short of a block of {block}")
     return x[:n]
 
+def align_weighted(ctx, key, data, block, pad, log=None):
+    """`align` of a block's symbols with their reliability weights (Data.weights): (symbols, weights or None). A leftover
+    waits with its weights; symbols that came without any, and padding, weigh 1"""
+    held = ctx.get(key)
+    n_held = 0 if held is None else len(held)
+    wheld = ctx.pop((*key, "weights"), None)
+    w = join_weights([(wheld, n_held), (data.weights, len(data))])
+    x = align(ctx, key, np.asarray(data.data), block, pad, log)
+    if w is None:
+        return x, None
+    rest = ctx.get(key)
+    if rest is not None and len(rest):
+        ctx[(*key, "weights")] = w[len(x):]
+    if len(x) > len(w): # Padding
+        w = join_weights([(w, len(w)), (None, len(x) - len(w))])
+    return x, w[:len(x)]
+
 STREAM, FRAME = "stream", "frame"
 # Scope of an operator's state (rpps.parallel). STREAM: it carries state from one frame to the next (trackers,
 # frame sync, convolutional decoders), so frames can't be processed apart. FRAME: it holds nothing across a frame start, so
@@ -46,6 +63,18 @@ def failed_of(data):
     m = getattr(data, "failed", None)
     return m if m is not None and len(m) == len(data) else None
 
+
+def join_weights(parts):
+    """The reliability weights (Data.weights) of blocks put together: parts is [(weights or None, items)]. None when no
+    part has any; a part without counts 1; one weight a symbol widens to two where another has them"""
+    if all(w is None for w, _ in parts):
+        return None
+    two = any(w is not None and np.ndim(w) == 2 for w, _ in parts)
+    out = []
+    for w, n in parts:
+        w = np.ones(n, dtype=np.float32) if w is None else np.asarray(w, dtype=np.float32)
+        out.append(np.repeat(w[:, None], 2, axis=1) if two and w.ndim == 1 else w)
+    return np.concatenate(out)
 
 class Pipe:
     """Parent class for RPPS implementations
@@ -166,6 +195,11 @@ class Stage(Pipe):
 
     A stage must accept any block length (including 0), and neither drop nor repeat samples across blocks.
     """
+    GIVES = None # The representation (Rep) of the output, for a stage whose output's values and rates do not tell it:
+    # one that turns bits to samples (rp.wave.CPM) or samples to LLRs (rp.wave.CPMDemod)
+    WEIGHTS = False # A stage that knows or keeps its symbols' reliability: `step` finds the input's in `meta.weights`
+    # (None: all alike) and leaves the output's there, one per item (Data.weights)
+
     def new_state(self, meta):
         """Create this stage's carried state"""
         return None

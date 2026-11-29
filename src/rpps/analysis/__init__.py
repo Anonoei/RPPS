@@ -7,7 +7,7 @@ analysed, the way config/ and the implementation packages do:
    which system, bursts, envelope), ofdm_pilots (an OFDM grid and its pilots), burst (TDMA bursts on a shared preamble),
    separate (two co-channel signals), hopping (frequency hopping)
  - modulation: what carries the symbols (rate, timing, modulation, offset and phase are rp.sync.detect). cumulants (the constellation's
-   family, blind to noise), fsk (FSK / MSK / GMSK), cpm (GMSK and SOQPSK by a per-survivor detector), pm (residual-carrier
+   family, blind to noise), fsk (FSK / MSK / GMSK), cpm (GMSK and SOQPSK offline, by a per-survivor detector; the stream receiver is rpps.wave.CPMDemod), pm (residual-carrier
    PM and its subcarriers), quality (a gate on hard decisions; Es/N0 is rp.sync.quality), impairments (compression, IQ imbalance,
    phase noise, neighbours), cancel (regenerate and subtract: what hides under a signal)
  - sequence: what was XOR'd in or spread with. recurrence (every recurrence to degree 24, LFSRs, keystreams), scrambler

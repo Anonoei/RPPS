@@ -143,7 +143,7 @@ def test_spread_sets_rates_and_sps():
 def test_zigbee_set_roundtrip(pair):
     rng = np.random.default_rng(6)
     msg = rng.integers(0, 256, 24).astype(np.uint8)
-    spread = rp.symbol.Spread(rp.sequence.load("ieee802154_2450"), pair=pair)
+    spread = rp.symbol.Keying(rp.sequence.load("ieee802154_2450"), pair=pair)
     chips = rp.Data(msg) * spread
     assert len(chips.data) == 24*2*(16 if pair else 32) # two 4-bit symbols per byte
     assert (chips.data.dtype.kind == "c")
@@ -151,7 +151,7 @@ def test_zigbee_set_roundtrip(pair):
 
 def test_zigbee_pair_puts_even_chips_on_i_and_odd_on_q():
     code = rp.sequence.load("ieee802154_2450")
-    chips = (rp.Data(np.array([0b0000_0101], dtype=np.uint8)) * rp.symbol.Spread(code, pair=True)).data
+    chips = (rp.Data(np.array([0b0000_0101], dtype=np.uint8)) * rp.symbol.Keying(code, pair=True)).data
     # bits come most significant first: 0 0 0 0, then 0 1 0 1; the first bit of a symbol is its least significant
     want = []
     for idx in (0, 0b1010): # the first bit is the least significant: bits 0,1,0,1 -> 0b1010
@@ -204,26 +204,30 @@ def gps_signal(rng, prn=7, sps=2, delay=357, dop=1300.0, snr_db=-10.0, periods=8
     sigma = 10**(-snr_db/20)/np.sqrt(2)
     return code, Fs, (sig + sigma*(rng.standard_normal(n) + 1j*rng.standard_normal(n))).astype(np.complex64)
 
-def test_acquire_gps_code_phase_and_doppler():
+def gps_search(x, code, Fs=1.0, periods=8, **kw):
+    return rp.sync.search(x, rp.sequence.Pattern.code(code, int(kw.pop("sps", 2)), periods=periods), Fs=Fs, **kw)
+
+def test_search_gps_code_phase_and_doppler():
     rng = np.random.default_rng(7)
     code, Fs, x = gps_signal(rng)
-    r = rp.sync.acquire_code(x, code, 2, Fs=Fs, doppler=np.arange(-5000, 5001, 500))
-    assert r.locked and r.offset == 357 and abs(r.doppler - 1300) <= 250
+    r = gps_search(x, code, Fs, periods=7, freq=5000)[0]
+    assert abs(r.start % 2046 - 357) <= 0.5 and abs(r.freq - 1300) <= 100
 
-def test_acquire_wrong_prn_is_not_locked():
+def test_search_wrong_prn_finds_nothing():
     rng = np.random.default_rng(8)
-    _, Fs, x = gps_signal(rng, prn=7)
+    _, Fs, x = gps_signal(rng, prn=7, snr_db=-20.0) # (a strong code shows through another's, 24 dB under it)
     other = rp.sequence.load("gps_ca", prn=12)
-    r = rp.sync.acquire_code(x, other, 2, Fs=Fs, doppler=np.arange(-5000, 5001, 500))
-    assert not r.locked
+    assert not gps_search(x, other, Fs, periods=7, freq=5000)
 
-def test_acquire_then_despread():
+def test_search_then_despread():
     rng = np.random.default_rng(9)
     code = rp.sequence.load("barker11")
     sym = np.exp(1j*np.pi*rng.integers(0, 2, 80))
     x = np.repeat(code.spread(sym), 4)
     x = np.concatenate((0.05*rng.standard_normal(19), x)) + 0.3*(rng.standard_normal(len(x) + 19) + 1j*rng.standard_normal(len(x) + 19))
-    r = rp.sync.acquire_code(x.astype(np.complex64), code, 4)
-    assert r.locked and r.offset == 19
-    out = (rp.Data(x.astype(np.complex64), Fs=44e6, sps=4) + rp.symbol.Despread(code, offset=r.offset)).data
+    x = x.astype(np.complex64)
+    r = gps_search(x, code, periods=40, sps=4)[0]
+    offset = int(round(r.start)) % 44
+    assert offset == 19
+    out = (rp.Data(x, Fs=44e6, sps=4) + rp.symbol.Despread(code, offset=offset)).data
     assert np.array_equal(np.sign(out.real), np.sign(sym.real[:len(out)]))

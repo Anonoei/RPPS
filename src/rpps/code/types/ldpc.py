@@ -4,6 +4,7 @@ from ... import _accel, _effort
 from ._code import _code, register, word_errors, as_llr
 from ...math.gf2 import systematic, to_checks
 from .sparse import Substitution
+from .osd import osd, options
 
 def gallager(n, wc=3, wr=6, seed=0):
     """Regular (wc, wr) parity-check matrix by Gallager's construction. n must be a multiple of wr"""
@@ -82,6 +83,14 @@ class ldpc(_code):
         "sumproduct" (exact: phi of the sum of the others' phi|q|, phi(x) = -log tanh(x/2); about 0.3 dB on DVB-S2 1/2
         in fewer iterations, each dearer). The effort level picks it (rpps._effort: max decodes sum-product);
         flooding is always min-sum
+    osd: ordered statistics decoding (rpps.code.types.osd) of the words belief propagation does not converge on, an
+        order (1..3) or {"order", "crc", "pad", "margin", "feed"}; with "crc", also of those whose codeword fails it,
+        and a word is good only if the CRC (and the margin) holds. Without either test every word it takes comes out as
+        decoded: its status then says nothing. "feed" (default 0): first rank the positions by the sum of belief
+        propagation's posteriors after 1, 2, .. "feed" flooding iterations, then (the words rejected) by the channel's
+        LLRs: needs a test. Short codes only (n at most 4096).
+        FT8's (174, 91) with its CRC, BPSK, one word in ten failing at Eb/N0 (77 bits): 3.0 dB by sum-product alone,
+        2.5 dB with order 2, 2.15 dB with order 2 and feed 3 (the definition's), 2.0 dB with order 3 and feed 3
     decode() takes hard bits or LLRs (log(P(0)/P(1)), positive means 0) for whole codewords, returns the message.
     decode(x, status=True) also gives each codeword's status: -1 where it did not satisfy every parity check.
     With rpps._native the codewords are decoded on several threads, each stopping as soon as it converges (the
@@ -93,6 +102,8 @@ class ldpc(_code):
     schedule = "layered"
     CHECKS = ("minsum", "sumproduct")
     check = "minsum"
+    osd = None # The fallback decoder (an `osd` of this code)
+    feed = 0   # Flooding iterations whose posteriors rank the fallback's first try
 
     @classmethod
     def from_config(cls, log, obj):
@@ -102,6 +113,14 @@ class ldpc(_code):
             raise ValueError(f"ldpc: schedule {schedule!r}, one of {cls.SCHEDULES}")
         code.schedule = schedule
         code.check = cls.check_of(obj)
+        if obj.get("osd") is not None:
+            keys = obj["osd"]
+            if isinstance(keys, dict):
+                keys = dict(keys)
+                code.feed = int(keys.pop("feed", 0))
+            code.osd = osd.from_encoder(log, code, **options(keys))
+            if code.feed and code.osd.check is None and code.osd.margin is None:
+                raise ValueError("ldpc: osd \"feed\" tries a word twice, which needs a \"crc\" or a \"margin\" to say when")
         return code
 
     @classmethod
@@ -350,7 +369,31 @@ class ldpc(_code):
         llr = as_llr(bits, soft, 2.0)
         llr = llr[:len(llr)//self.N*self.N].reshape(-1, self.N)
         cw, converged = self.propagate(llr)
+        if self.osd is not None and len(llr):
+            cw, converged = self._fallback(llr, cw, converged)
         return llr, cw, converged
+
+    def _fallback(self, llr, cw, converged):
+        """Ordered statistics decoding of the words belief propagation left unsolved (or solved against the CRC): those it
+        accepts replace belief propagation's"""
+        if self.osd.check is not None:
+            converged = converged & self.osd.check(cw[:, self.info])
+        left = np.nonzero(~converged)[0]
+        if not len(left):
+            return cw, converged
+        cw, converged = np.array(cw, dtype=bool), converged.copy()
+        rankings = [None]
+        if self.feed:
+            rankings.insert(0, sum(self.flood(llr[left], i) for i in range(1, self.feed + 1)))
+        at = np.arange(len(left))
+        for ranking in rankings:
+            words, ok = self.osd.decode_codewords(llr[left[at]], None if ranking is None else ranking[at])
+            cw[left[at][ok]] = words[ok]
+            converged[left[at][ok]] = True
+            at = at[~ok]
+            if not len(at):
+                break
+        return cw, converged
 
     def _decode(self, bits, soft=None):
         llr, cw, converged = self.decode_words(bits, soft)

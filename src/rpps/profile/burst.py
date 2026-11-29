@@ -1,5 +1,8 @@
 """A profile around a `{"sync": "burst"}` step: per-burst demodulation (BurstRunner), and burst transmission (BurstTxRunner)
 
+A `{"sync": "search"}` step (rpps.sync.PatternSearch) cuts the stream the same way, a block per detection (its fields in
+`ctx["detection"]` and the messages' "detection"); transmitting, rpps.sync.SearchTx frames each burst with the pattern.
+
 The steps before the burst step run on the stream, as any profile's do. The burst step cuts the stream into its bursts
 (rpps.sync.Burst), and every burst runs through the steps after it in a runner of its own, built for it: whatever a stage,
 a decoder, a marker or a header holds starts over on every burst (each burst is a stream of its own: a packet acquired
@@ -47,9 +50,10 @@ class BurstRunner:
         if self.pre is not None:
             data = self.pre(data)
         out = []
+        key = getattr(self.burst, "FIELDS", "burst") # A block's ctx and its messages' field: "burst", a search's "detection"
         for b in data + self.burst:
             run = self.make_post()
-            fields = b.ctx.get("burst")
+            fields = b.ctx.get(key)
             if fields and self.entry is not None and self.entry.on in ("both", "rx"):
                 run.inject(self.entry, fields, b.meta.pos, ("burst", b.meta.pos))
             out.append(run(b))
@@ -60,7 +64,7 @@ class BurstRunner:
             msgs = run.take_messages() # (a burst's positions are absolute in the burst step's input)
             if fields:
                 for m in msgs: # Where the burst was: its carrier, and its place in a plan
-                    m.fields.setdefault("burst", dict(fields))
+                    m.fields.setdefault(key, dict(fields))
             self._msgs += msgs
             self.last = run
             self.bursts += 1

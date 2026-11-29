@@ -4,7 +4,7 @@ A signal is built from explicit pieces, and a new kind of signal is a new config
 
 | Layer | Pieces | Operator | What flows |
 |---|---|---|---|
-| **Symbol** (`rp.symbol`; codes from `rp.sequence`) | `Constellation`, `Differential`, `Spread`, `Carriers` | `*` encodes, `/` decodes | bits, symbols, chips (a `Pipe` each; decoding ends in LLRs) |
+| **Symbol** (`rp.symbol`; codes and waveform sets from `rp.sequence`) | `Constellation`, `Differential`, `Spread`, `Keying`, `Carriers` | `*` encodes, `/` decodes | bits, symbols, chips (a `Pipe` each; decoding ends in LLRs) |
 | **Waveform** (`rp.wave`; pulses from `rp.signal.filters.load("pulse/...")`) | `Shape` / `Matched`, `Stagger`, `FM`, `FMDemod` | `+` | symbols and samples (a streaming `Stage` each; any block length) |
 
 ## Constellations
@@ -30,6 +30,17 @@ phase *changes*. 802.11b DQPSK is `psk/qpsk_axes` + `Differential()`; pi/4-DQPSK
 as the same carrier of consecutive OFDM symbols sent in turn); a profile says `{"symbol": "differential", "lag": n}`.
 Bit-level differential coding (NRZ-M, NRZ-I) is `rp.code.Line`.
 
+## Waveform sets
+
+`Keying` picks one waveform of a set (`rp.sequence`: M complex waveforms of N samples) per symbol, and demaps it to LLRs
+by the best correlation of each bit value, with or without the carrier phase; optionally more bits ride on the symbol's
+phase, as changes from the symbol before. M-ary FSK, chirp spread spectrum, Walsh and +-1 chip sets and complementary
+code keying are the one operator with different sets:
+
+    rp.symbol.Keying(rp.sequence.tones(16, 16))                                   # noncoherent 16-FSK
+    rp.symbol.Keying(rp.sequence.cyclic(rp.sequence.chirp(128), map="gray"))      # chirp spread spectrum, 7 bits a symbol
+    rp.symbol.Keying(rp.sequence.load("cck_64"), phase="qpsk_axes")               # 802.11b 11 Mb/s: 2 + 6 bits in 8 chips
+
 ## Frame structure
 
 Known structure among the symbols of a frame (`rpps.symbol.frame`), restarted at each frame start a profile gives it:
@@ -37,8 +48,28 @@ Known structure among the symbols of a frame (`rpps.symbol.frame`), restarted at
 - `Header`: known symbols then a short code carrying fields (`config/header/physical`,
   `rp.symbol.load_header("dvbs2_pl")`). Receiving it decodes the fields (every code word tried, soft) and publishes them
   for the profile; transmitting it builds them.
-- `Pilots`: a block of pilots after every few slots (DVB-S2: 36 after every 16 slots of 90).
+- `Layout`: which symbols of a frame are known, and their values: runs at positions, once or repeated, from constants,
+  lists, phases or sequences, different from frame to frame if the system says so (`config/layout`,
+  `rp.symbol.load_layout("dvbs2/pilots")`; `rpps.symbol.layout`). The one description pilot removal, the carrier phase
+  from pilots (`rp.sync.PilotPhase`) and equalizer training (`rpps.sync.equalize`) read.
+- `Pilots`: a layout's known symbols removed on receive, inserted on transmit (DVB-S2: 36 after every 16 slots of 90).
 - `PhaseScramble`: each symbol turned by a multiple of 90 degrees from a binary sequence (DVB-S2 PL scrambling).
+
+## Cells and coded modulation
+
+- `Interleave`: an interleaver definition on symbols (cell and time interleavers): block, shifted block by block, or
+  convolutional.
+- `QDelay`: the cyclic Q delay of a rotated constellation; decoding gives each dimension its own reliability.
+- `Multilevel` (config/multilevel, `rp.symbol.load_multilevel`): a constellation's bit levels coded by different codes,
+  decoded stage by stage with the decisions fed back (`rpps.symbol.multilevel`). Data bits <-> symbols.
+
+The demapper takes each symbol's reliability, `Data.weights` (a channel's |H|^2; rpps.base, Reliability weights):
+
+    c = rp.symbol.load("qam/dvbt2_16qam", rotated=True)
+    tx = bits * c * rp.symbol.QDelay(4050) * rp.symbol.Interleave("block/dvbt2_cell", ncells=4050, blocks=2)
+    y = rp.Data(((tx.data*h + noise)/h).astype(np.complex64), sps=1)    # a fading channel h (n,), zero forcing
+    y.weights = np.abs(h)**2
+    llr = y / rp.symbol.Interleave("block/dvbt2_cell", ncells=4050, blocks=2) / rp.symbol.QDelay(4050) / c
 
 ## Recipes
 
@@ -53,7 +84,7 @@ bits say theirs: `bits = rp.Data(b, Fs=1e6, sps=1)`.
     wave = bits * rp.symbol.load("psk/qpsk") + rp.wave.Shape(8, halfsine) + rp.wave.Stagger()
 
     # 802.15.4 2.4 GHz: 4 bits pick a 32-chip sequence, even chips on I, odd on Q
-    wave = bits * rp.symbol.Spread(rp.sequence.load("ieee802154_2450"), pair=True) + rp.wave.Shape(4, halfsine) + rp.wave.Stagger()
+    wave = bits * rp.symbol.Keying(rp.sequence.load("ieee802154_2450"), pair=True) + rp.wave.Shape(4, halfsine) + rp.wave.Stagger()
 
     # GFSK (Bluetooth LE: BT 0.5, h 0.5): levels from an ASK constellation, a pulse, a frequency modulator
     c = rp.symbol.ASK(2)
@@ -78,8 +109,12 @@ from .constellation import Constellation, PSK, QAM, APSK, ASK
 from .differential import Differential
 from .spread import Spread
 from .despread import Despread, correlate
+from .keying import Keying
 from .ofdm import Carriers
-from .frame import Header, Pilots, PhaseScramble, Marker, Puncture, pilot_layout, rotating
-from .serial import ls, load, load_header, init, generate, load_or_generate
+from .layout import Layout, Run, Frame, load_layout
+from .frame import Header, Pilots, PhaseScramble, Marker, Puncture, rotating
+from .cells import Interleave, QDelay
+from .multilevel import Multilevel
+from .serial import ls, load, load_header, load_multilevel, init, generate, load_or_generate
 
 from .modulation import Modulation

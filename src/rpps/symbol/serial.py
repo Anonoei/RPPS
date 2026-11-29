@@ -14,6 +14,9 @@ DVB-S2 16APSK (`load("apsk/dvbs2_16apsk", rate="2/3")`) is never confused with t
         its turns are not listed (the code makes them, below): a map in the file is a labelling of its own (a standard's).
         `rp.symbol.load(name, "R090")` picks another by index or a word of its comment, and every rotation and spectral inversion of
         the first map is added (see rpps.symbol.mapping).
+    multilevel      {"constellation": a name, "cells": symbols a frame, "levels": [{"bits": [label bits], "code": a block
+                    code, "args", "interleave": a block interleaver, "interleave_args"}], "iterations", "order"}:
+                    resource `multilevel`, one transform from data bits to symbols (rpps.symbol.multilevel)
     header          {"base": "header", "type": "physical" | "link"}: known symbols then a short code carrying fields
                     (rpps.symbol.frame.Header), or a link header (rpps.link.header.Header): one resource, `header`
 """
@@ -26,8 +29,15 @@ from .modulation import Modulation
 from .constellation import Constellation, PSK, QAM, APSK, ASK
 
 from .frame import Header
+from .multilevel import Multilevel
 
 DOMAIN = _config.register_domain("constellation", {"constellation": Constellation.load})
+MULTILEVEL = _config.register_domain("multilevel", {"multilevel": Multilevel.load})
+
+def load_multilevel(ref: str, **params) -> Multilevel:
+    """A multilevel coded modulation, config/multilevel/<group>/<name>.json: `load_multilevel("drm/4qam", n_b=65,
+    rates_b=["3/5"])`. params: values of the definition's "params" """
+    return _config.load("multilevel", ref, params=params)
 
 def load_header(name: str, **params) -> Header:
     """A physical header definition: `load_header("dvbs2_pl")` (config/header/physical)"""

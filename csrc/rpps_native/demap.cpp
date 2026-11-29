@@ -90,6 +90,22 @@ static void tile_distances(const cf64 *y, const cf64 *pts, long long T, long lon
     }
 }
 
+// The same with a weight a dimension: wt[2l] on I, wt[2l + 1] on Q (a channel's reliability; 0 erases)
+RPPS_CLONES
+static void tile_distances_w(const cf64 *y, const double *wt, const cf64 *pts, long long T, long long P, double *dp,
+                             double *dmin) {
+    for (long long l = 0; l < T; l++) dmin[l] = INFINITY;
+    for (long long p = 0; p < P; p++) {
+        double *d = dp + p*T;
+        const double pr = pts[p].real(), pi = pts[p].imag();
+        for (long long l = 0; l < T; l++) {
+            const double dr = y[l].real() - pr, di = y[l].imag() - pi;
+            d[l] = wt[2*l]*(dr*dr) + wt[2*l + 1]*(di*di);
+            dmin[l] = d[l] < dmin[l] ? d[l] : dmin[l];
+        }
+    }
+}
+
 // Each point's term exp(-(d - dmin)/nv), shared by every bit's sums (the shift cancels in the ratio): ep[p*T + l]
 RPPS_CLONES
 static void tile_terms(const double *dp, const double *dmin, long long T, long long P, double inv, double *ep) {
@@ -147,7 +163,7 @@ static void tile_llr(const double *dp, const double *dmin, const double *ep, con
 }
 
 py::array_t<float> demap_llr(carray<cf64> y_a, carray<cf64> pts_a, carray<uint8_t> lab_a, carray<double> nv_a, bool maxlog,
-                             int iters, double floor_var, double tol, int em_symbols, int threads) {
+                             int iters, double floor_var, double tol, int em_symbols, int threads, py::object weights) {
     check_shape(y_a, {-1, -1}, "y");
     check_shape(lab_a, {-1, -1}, "labels");
     const long long R = y_a.shape(0), L = y_a.shape(1), P = pts_a.size(), B = lab_a.shape(1);
@@ -157,6 +173,16 @@ py::array_t<float> demap_llr(carray<cf64> y_a, carray<cf64> pts_a, carray<uint8_
     const cf64 *y_all = y_a.data(), *pts = pts_a.data();
     const uint8_t *lab = lab_a.data();
     const double *nvg = nv_a.data();
+    carray<double> wt_a; // (R, L, 2), or none: every dimension weighs 1
+    const double *wt_all = nullptr;
+    if (!weights.is_none()) {
+        wt_a = weights.cast<carray<double>>();
+        check_shape(wt_a, {R, L, 2}, "weights");
+        wt_all = wt_a.data();
+        bool ok = true;
+        for (long long k = 0; k < 2*R*L; k++) ok &= (wt_all[k] >= 0.0) & (wt_all[k] < INFINITY);
+        if (!ok) throw std::invalid_argument("weights are finite and 0 or more");
+    }
     py::array_t<float> out({R, L*B});
     float *out_all = out.mutable_data();
     std::vector<double> nvs(static_cast<size_t>(R));
@@ -175,13 +201,26 @@ py::array_t<float> demap_llr(carray<cf64> y_a, carray<cf64> pts_a, carray<uint8_
                 for (long long k = 0; k < Ls; k++) ys[k] = y_all[r*L + k*stride];
                 std::vector<double> dp(static_cast<size_t>(Ls*P)), dmin(static_cast<size_t>(Ls)), s(static_cast<size_t>(Ls)),
                     t(static_cast<size_t>(Ls));
-                tile_distances(ys.data(), pts, Ls, P, dp.data(), dmin.data());
+                double dims = 2.0*Ls; // The real dimensions that say something
+                if (wt_all) {
+                    std::vector<double> ws(static_cast<size_t>(2*Ls));
+                    long long live = 0;
+                    for (long long k = 0; k < Ls; k++)
+                        for (int c = 0; c < 2; c++) {
+                            ws[2*k + c] = wt_all[2*(r*L + k*stride) + c];
+                            live += ws[2*k + c] > 0;
+                        }
+                    dims = static_cast<double>(std::max(live, 1LL));
+                    tile_distances_w(ys.data(), ws.data(), pts, Ls, P, dp.data(), dmin.data());
+                } else {
+                    tile_distances(ys.data(), pts, Ls, P, dp.data(), dmin.data());
+                }
                 double dsum = 0.0;
                 for (long long l = 0; l < Ls; l++) dsum += dmin[l];
-                double var = (Ls ? dsum/Ls : 0.0)/2 + floor_var;
+                double var = (Ls ? dsum/dims : 0.0) + floor_var;
                 for (int it = 0; it < iters && Ls; it++) {
                     const double acc = em_step(dp.data(), dmin.data(), Ls, P, 1.0/(2*var), s.data(), t.data());
-                    const double nu = std::max(acc/(2.0*Ls), floor_var);
+                    const double nu = std::max(acc/dims, floor_var);
                     const bool done = std::fabs(nu - var) <= tol*var;
                     var = nu;
                     if (done) break;
@@ -199,7 +238,8 @@ py::array_t<float> demap_llr(carray<cf64> y_a, carray<cf64> pts_a, carray<uint8_
             const double inv = 1.0/nvs[r];
             for (long long t0 = a; t0 < z; t0 += TILE) {
                 const long long T = std::min(TILE, z - t0);
-                tile_distances(y_all + r*L + t0, pts, T, P, dp.data(), dmin.data());
+                if (wt_all) tile_distances_w(y_all + r*L + t0, wt_all + 2*(r*L + t0), pts, T, P, dp.data(), dmin.data());
+                else tile_distances(y_all + r*L + t0, pts, T, P, dp.data(), dmin.data());
                 if (!maxlog) tile_terms(dp.data(), dmin.data(), T, P, inv, ep.data());
                 tile_llr(dp.data(), dmin.data(), ep.data(), lab, T, P, B, inv, maxlog, s0.data(), s1.data(), out_all + (r*L + t0)*B);
             }
@@ -212,9 +252,10 @@ py::array_t<float> demap_llr(carray<cf64> y_a, carray<cf64> pts_a, carray<uint8_
 
 void register_demap(py::module_ &m) {
     m.def("demap_llr", &demap_llr,
-          "demap_llr(y (R, L) complex128, points (P), labels (P, B) uint8, noise_var (R) or (1) or empty, maxlog, iters, floor, tol, em_symbols, threads) -> LLRs (R, L*B) float32",
+          "demap_llr(y (R, L) complex128, points (P), labels (P, B) uint8, noise_var (R) or (1) or empty, maxlog, iters, floor, tol, em_symbols, threads, weights (R, L, 2) or None) -> LLRs (R, L*B) float32",
           py::arg("y"), py::arg("points"), py::arg("labels"), py::arg("noise_var"), py::arg("maxlog"), py::arg("iters"),
-          py::arg("floor"), py::arg("tol"), py::arg("em_symbols") = 4096, py::arg("threads") = 0);
+          py::arg("floor"), py::arg("tol"), py::arg("em_symbols") = 4096, py::arg("threads") = 0,
+          py::arg("weights") = py::none());
 }
 
 } // namespace rpps

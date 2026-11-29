@@ -1,0 +1,10 @@
+{
+  "extends": "psk/qpsk",
+  "comment": [
+    "DRM 4-QAM, standard mapping (ES 201 980 7.4, figure 30): the label is i0 ..",
+    "then q0 .., level p on bits i_p and q_p (config/multilevel/drm)"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1 7.4",
+  "tags": ["drm"],
+  "maps": [{"map": [0, 2, 3, 1], "comment": "DRM SM"}]
+}

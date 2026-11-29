@@ -1,6 +1,7 @@
 import numpy as np
 
 from ._code import _code, register
+from .permutation import permutation
 
 @register("forney")
 class forney(_code):
@@ -35,6 +36,7 @@ class forney(_code):
                 raise ValueError(f"forney: delays of 0 or more, one per branch, not {delays}")
             I = len(delays)
         self.I, self.symbol = I, symbol
+        self.width = I*symbol                # Bits (items of a row) taken together: whole rows of I symbols
         self.delays = delays
         top = max(delays)
         self._undo = [top - d for d in delays] # The deinterleaver's
@@ -81,29 +83,36 @@ class forney(_code):
 
 @register("block")
 class block_interleaver(_code):
-    """Block interleaver: a fixed permutation of each block of `n` items of `symbol` bits (dibits: symbol=2)
+    """Block interleaver: a permutation of each block of `n` items of `symbol` bits (dibits: symbol=2)
 
-    perm: the permutation, as a list or {"each": "<expression of i>", "n": N} in the definition.
+    perm: the permutation, as a list or {"each": "<expression of i>", "n": N} in the definition, or by rule
+        {"kind": "lfsr" | "congruential" | "bit_reversed" | "polynomial" | "twist" | "concat", ...}
+        (rpps.code.types.permutation).
         map "from" (default): item i of the interleaved block is item perm[i] of the input
         map "to": item i of the input goes to position perm[i]
     Or the row-column form (LTE sub-block interleaver, 36.212 5.1.4.2.1):
         cols, col_perm (default: in order), length n (rows = ceil(n/cols)): written row by row with the filler
         (rows*cols - n dummies) at the front, columns permuted, read column by column; dummies are dropped
-    encode() interleaves, decode() undoes it, on bits or on soft values (any dtype), whole blocks at a time.
+    shift: a cyclic shift per block, added to the permutation modulo n: block r uses (perm[i] + shift[r % period]) % n.
+        A list, or a permutation by rule. "period" (default: all of them): blocks after which r starts again; a frame
+        start (`mark_frame`, a control) starts it again too (`block_shifted`).
+    encode() interleaves, decode() undoes it, on bits, symbols or soft values (any dtype), whole blocks at a time.
     """
     soft = True # LLRs go through as LLRs, for the decoder after it
     @classmethod
     def from_config(cls, log, obj):
         sym = obj.get("symbol", 1)
         if "perm" in obj:
-            return cls(log, obj["perm"], obj.get("map", "from"), sym)
-        return cls(log, rowcol(obj["length"], obj["cols"], obj.get("col_perm"), obj.get("fill", "front"), obj.get("row_perm")), "from", sym)
+            perm, mapping = obj["perm"], obj.get("map", "from")
+        else:
+            perm, mapping = rowcol(obj["length"], obj["cols"], obj.get("col_perm"), obj.get("fill", "front"), obj.get("row_perm")), "from"
+        if "shift" in obj:
+            return block_shifted(log, perm, obj["shift"], mapping, sym, obj.get("period"))
+        return cls(log, perm, mapping, sym)
 
     def __init__(self, log, perm, mapping="from", symbol=1):
-        perm = np.asarray(perm, dtype=np.int64)
+        perm = permutation(perm)
         n = len(perm)
-        if not np.array_equal(np.sort(perm), np.arange(n)):
-            raise ValueError(f"Not a permutation of 0..{n-1} (repeated or missing positions)")
         if mapping not in ("from", "to"):
             raise ValueError(f"map {mapping!r}: 'from' or 'to'")
         src = perm if mapping == "from" else np.argsort(perm)
@@ -124,6 +133,50 @@ class block_interleaver(_code):
 
     def _decode(self, bits):
         return self._apply(bits, self.dst), None
+
+class block_shifted(_code):
+    """A block interleaver whose permutation moves from block to block: block r uses (perm[i] + shift[r % period]) % n,
+    in the direction "map" says (a cell interleaver). The block count is the stream's: `state` (a dict) carries it
+    between calls; without one the first block given is block 0. A frame start begins it again (rpps.code.Interleaver)
+    """
+    soft = True
+    restarts = True # A frame start clears its state
+
+    def __init__(self, log, perm, shift, mapping="from", symbol=1, period=None):
+        perm, shift = permutation(perm), np.asarray(permutation(shift) if isinstance(shift, dict) else shift, dtype=np.int64)
+        n = len(perm)
+        if mapping not in ("from", "to"):
+            raise ValueError(f"map {mapping!r}: 'from' or 'to'")
+        period = len(shift) if period is None else int(period)
+        if not 0 < period <= len(shift):
+            raise ValueError(f"block interleaver: period {period} with {len(shift)} shifts")
+        super().__init__(log, None, n*symbol, n*symbol)
+        self.n, self.symbol, self.period = n, symbol, period
+        self.width = n*symbol
+        self.perm, self.mapping, self.shift = perm, mapping, shift[:period] % n
+
+    def _apply(self, x, state, rev):
+        x = np.asarray(x)
+        blocks = len(x)//self.width
+        x = x[:blocks*self.width].reshape(blocks, self.n, self.symbol)
+        first = 0 if state is None else state.get("block", 0)
+        r = (first + np.arange(blocks)) % self.period
+        p = (self.perm[None, :] + self.shift[r][:, None]) % self.n  # (blocks, n)
+        if state is not None:
+            state["block"] = int((first + blocks) % self.period)
+        row = np.arange(blocks)[:, None]
+        if (self.mapping == "to") != rev: # Item i goes to p[i]
+            out = np.empty_like(x)
+            out[row, p] = x
+        else:                             # Item i comes from p[i]
+            out = x[row, p]
+        return out.reshape(-1)
+
+    def encode(self, bits, state=None):
+        return self._apply(bits, state, False)
+
+    def _decode(self, bits, state=None):
+        return self._apply(bits, state, True), None
 
 def rowcol(length, cols, col_perm=None, fill="front", row_perm=None):
     """`from` permutation of a row-column interleaver: written by rows (dummies first, or last with fill="back"),

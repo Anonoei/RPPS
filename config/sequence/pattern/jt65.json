@@ -1,0 +1,55 @@
+{
+  "type": "pattern",
+  "comment": [
+    "JT65A's synchronization: tone 0 in the 63 of 126 symbols its pseudo-random vector marks;",
+    "the other 63 carry data tones 2..65 (sequence tones/jt65). Symbols of 4096/11025 s, tones 1 a symbol apart;",
+    "`sps` samples a symbol (256: 689.06 samples/s, +-344 Hz). The frequency found is the sync tone's"
+  ],
+  "ref": "WSJT-X lib/setup65.f90, lib/gen65.f90",
+  "tags": ["jt65"],
+  "params": {"sps": {"default": 256, "type": "int", "min": 140, "comment": "samples per symbol"}},
+  "rate": {"expr": "sps*11025/4096"},
+  "unit": {"param": "sps"},
+  "length": 126,
+  "segments": [
+    {
+      "at": [0, 3, 4, 8, 9, 10, 11, 12, 13, 15, 17, 21, 23, 24, 27, 31, 32, 33, 36, 37, 38, 39, 41, 42, 44, 45, 46, 47, 51, 52, 54, 56, 58, 59, 62, 63, 65, 67, 69, 72, 79, 80, 88, 89, 91, 94, 96, 97, 99, 101, 103, 106, 107, 110, 113, 118, 119, 120, 121, 122, 123, 124, 125],
+      "tones": [0]
+    }
+  ],
+  "data": [
+    {"at": {"from": 1, "count": 2}},
+    {"at": {"from": 5, "count": 3}},
+    {"at": {"from": 14, "count": 1}},
+    {"at": {"from": 16, "count": 1}},
+    {"at": {"from": 18, "count": 3}},
+    {"at": {"from": 22, "count": 1}},
+    {"at": {"from": 25, "count": 2}},
+    {"at": {"from": 28, "count": 3}},
+    {"at": {"from": 34, "count": 2}},
+    {"at": {"from": 40, "count": 1}},
+    {"at": {"from": 43, "count": 1}},
+    {"at": {"from": 48, "count": 3}},
+    {"at": {"from": 53, "count": 1}},
+    {"at": {"from": 55, "count": 1}},
+    {"at": {"from": 57, "count": 1}},
+    {"at": {"from": 60, "count": 2}},
+    {"at": {"from": 64, "count": 1}},
+    {"at": {"from": 66, "count": 1}},
+    {"at": {"from": 68, "count": 1}},
+    {"at": {"from": 70, "count": 2}},
+    {"at": {"from": 73, "count": 6}},
+    {"at": {"from": 81, "count": 7}},
+    {"at": {"from": 90, "count": 1}},
+    {"at": {"from": 92, "count": 2}},
+    {"at": {"from": 95, "count": 1}},
+    {"at": {"from": 98, "count": 1}},
+    {"at": {"from": 100, "count": 1}},
+    {"at": {"from": 102, "count": 1}},
+    {"at": {"from": 104, "count": 2}},
+    {"at": {"from": 108, "count": 2}},
+    {"at": {"from": 111, "count": 2}},
+    {"at": {"from": 114, "count": 4}}
+  ],
+  "guard": {"freq": 4}
+}

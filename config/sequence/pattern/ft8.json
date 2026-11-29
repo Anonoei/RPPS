@@ -1,0 +1,17 @@
+{
+  "type": "pattern",
+  "comment": [
+    "FT8's frame: 79 symbols of 0.16 s, Costas arrays 3 1 4 0 6 5 2 at symbols 0, 36 and 72, each searched coherently,",
+    "58 data symbols between them (sequence tones/ft8). Tones 6.25 Hz apart, `sps` samples a symbol (64:",
+    "400 samples/s). The frequency found is tone 0's"
+  ],
+  "ref": "S. Franke, B. Somerville, J. Taylor, QEX July/August 2020; WSJT-X lib/ft8/genft8.f90",
+  "tags": ["ft8"],
+  "params": {"sps": {"default": 64, "type": "int", "min": 20, "comment": "samples per symbol"}},
+  "rate": {"expr": "sps*6.25"},
+  "unit": {"param": "sps"},
+  "length": 79,
+  "segments": [{"at": [0, 36, 72], "tones": [3, 1, 4, 0, 6, 5, 2]}],
+  "data": [{"at": 7, "length": 29}, {"at": 43, "length": 29}],
+  "guard": {"freq": 8}
+}

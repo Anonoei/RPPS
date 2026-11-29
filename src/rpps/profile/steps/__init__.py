@@ -26,19 +26,24 @@ The kinds (`python -m rpps steps` lists them with the sync methods):
     sync     timing, carrier, equalize, agc (methods), frame (a physical header's preamble, a word or a complex
              sequence, or named alternatives / a Zadoff-Chu set; before, length, segments, scale, polarity, classify), delimit (a word among bits:
              word + bits, a word sequence, or a link header's preamble; length, keep, polarity, errors), align (a repeating
-             marker), puncture, pilots, squelch, quality (Es/N0 and EVM to est), ofdm, inversion (by a header's preamble
-             or a complex sequence)
+             marker; or a `check`: rpps.sync.checks), startstop (asynchronous characters), runs (on-off keying timed by
+             its run lengths), puncture, pilots, squelch, quality (Es/N0 and EVM to est), ofdm, inversion (by a header's preamble
+             or a complex sequence), cpm (name: config/cpm; timing and coarse frequency), search (a pattern definition
+             anywhere in time and frequency: the steps after it per detection), follow (a continuous spreading code tracked)
     wave     shape (a pulse definition; symbol pulses get a matched filter), stagger, fm (h + sps: FSK; deviation: analog),
-             am (the envelope; alpha null keeps its mean), ssb (bw, sideband), ofdm (n_fft, n_cp)
-    symbol   constellation (name, mapping), differential, spread (a chip sequence), carriers, header, pilots, scramble,
+             am (the envelope; alpha null keeps its mean), ssb (bw, sideband), ofdm (n_fft, n_cp),
+             cpm (name: config/cpm; sps on transmit; reduce, phase, offset...: rpps.wave.CPMDemod)
+    symbol   constellation (name, mapping), differential, spread (a chip sequence), keying (name: a waveform
+             set a symbol picks from; phase, coherent, noise, pair), carriers, header, pilots, scramble,
              marker (known symbols before each frame: a `sequence` with symbols, or `zc` {length, root, shift}; root,
              shift, sequence controlled per frame), puncture (symbols at `at` of every `every` from the frame start,
              dropped; `value` inserted on transmit: P25's status symbols)
     code     fec (type block / conv / interleave, name, args), scramble (name, args; length: frames of that many bits from
              the first), line (invert, nrzi, nrzm, manchester, thomas), marker (a word before each frame: length, or frames by
-             control), uncoded
+             control), words (config/fec/words: check words with offsets or chained parity), diversity
+             (unit, step, copies: copies sent apart combined), uncoded
     link     crc, frame (HDLC), header (fields, crc, fcs, payload; select: the frames with those field values), gse
-             (GSE packets of DVB-S2 data fields: protocols, each PDU a frame)
+             (GSE packets of DVB-S2 data fields: protocols, each PDU a frame), text (name: config/alphabet; end, max, unshift: characters as text)
     grid     resource grids (rpps.grid), receive only: lte_cell (offset, span, resolution, acquire, lose, gate, pci, duplex), lte_grid
              (n_rb), and the channels on its frames, lte_pbch, lte_pcfich, lte_pdcch (rntis), lte_pdsch; nr_cell (offset,
              span, resolution, period, acquire, lose, gate, fc, scs, pattern), nr_grid, nr_pbch, nr_pdcch (rntis,
@@ -46,6 +51,6 @@ The kinds (`python -m rpps steps` lists them with the sync methods):
 """
 from ._core import (STAGE, DECODE, ENCODE, Step, REGISTRY, METHODS, register_step, register_sync_method, kinds, methods,
                     context, build)
-from . import _signal, _sync, _grid, _transform # (each registers its kinds on import)
+from . import _signal, _sync, _grid, _transform, _cpm, _search # (each registers its kinds on import)
 from ._sync import frame_words
 from ._transform import constellation

@@ -1,0 +1,177 @@
+"""Checks that find block boundaries on bits: what `Align` matches when no marker value is fixed (rpps.sync.align)
+
+A check says, for every bit offset, how well a block starting there fits. A definition (a dict, a profile's
+`"check"`) is one of
+
+    {"word": "0x8B", "bits": 8}                 these bits ("order": "msb"), up to "errors" wrong
+    {"weight": 4, "bits": 7}                    a constant-weight character: exactly `weight` ones
+    {"same": [35], "bits": 7}                   the unit repeats at these offsets (a copy sent again later)
+    {"code": "rds"}                             a check word of a config/fec/words code (rpps.code.words): its parity
+                                                holds; a code with a cycle of offset words says which block it is, so
+                                                the cycle's phase is found too
+    {"all": [check, ...]}                       every part: their scores multiplied (a part that fails, 0)
+    {"any": [check, ...]}                       the best part
+    {"majority": [0, 49, 98], "check": check}   the check of the bit-by-bit majority of the copies at these offsets
+                                                (an odd number: a word sent three times over)
+
+`word`, `weight`, `same` and `code` take "at": [offsets] from the block's start (default [0]); the score is the
+fraction of them that fit. Offsets are in bits, and may reach past the period: `Align` waits for those bits.
+
+`build(spec)` gives the Check, whose `score(bits, ks)` is [cycle position, offset] -> 0..1.
+"""
+import numpy as np
+
+from ..errors import ConfigError
+
+class Check:
+    """positions: the length of its cycle (1: any block is alike); reach: bits from a block's start it reads; history:
+    bits before the start it reads"""
+    positions, reach, history = 1, 0, 0
+
+    def score(self, bits, ks):
+        """bits: bool, `history` bits of what came before the first block included at the front; ks: block starts, counted
+        after them, each with `reach` bits following. Returns floats [positions, len(ks)]"""
+        raise NotImplementedError()
+
+def _take(b, starts, n):
+    """[len(starts), n] bits from each start"""
+    return b[np.asarray(starts, np.int64)[:, None] + np.arange(n)]
+
+class _Unit(Check):
+    """A check of `bits` bits at each of `at`, scored by the fraction of them that fit"""
+    def __init__(self, bits, at, extra=0):
+        self.bits, self.at = int(bits), np.asarray([0] if at is None else at, np.int64)
+        if self.bits < 1 or not len(self.at) or self.at.min() < 0:
+            raise ConfigError("a check's bits are positive and its offsets (\"at\") 0 or more")
+        self.reach = int(self.at.max()) + self.bits + extra
+
+    def score(self, bits, ks):
+        starts = self.history + (np.asarray(ks, np.int64)[:, None] + self.at[None, :]).reshape(-1)
+        ok = self.fits(bits, starts).reshape(len(ks), len(self.at))
+        return ok.mean(axis=1)[None, :]
+
+class WordCheck(_Unit):
+    def __init__(self, word, bits, order="msb", errors=0, at=None):
+        super().__init__(bits, at)
+        from ..sequence.word import word_bits
+        self.word = np.asarray(word_bits(word, bits, order), bool)
+        self.errors = int(errors)
+
+    def fits(self, b, starts):
+        return np.count_nonzero(_take(b, starts, self.bits) != self.word, axis=1) <= self.errors
+
+class WeightCheck(_Unit):
+    def __init__(self, weight, bits, at=None):
+        super().__init__(bits, at)
+        self.weight = int(weight)
+
+    def fits(self, b, starts):
+        return np.count_nonzero(_take(b, starts, self.bits), axis=1) == self.weight
+
+class SameCheck(_Unit):
+    def __init__(self, same, bits, at=None):
+        self.same = [int(s) for s in np.atleast_1d(same)]
+        if not self.same or min(self.same) < 1:
+            raise ConfigError("\"same\" is the offsets (1 or more bits) the unit repeats at")
+        super().__init__(bits, at, max(self.same))
+
+    def fits(self, b, starts):
+        u = _take(b, starts, self.bits)
+        ok = np.ones(len(starts), bool)
+        for s in self.same:
+            ok &= (u == _take(b, starts + s, self.bits)).all(axis=1)
+        return ok
+
+class CodeCheck(Check):
+    def __init__(self, code, at=None):
+        from ..code.words import load_words
+        self.code = load_words(code) if isinstance(code, str) else code
+        c = self.code
+        self.at = np.asarray([0] if at is None else at, np.int64)
+        if not len(self.at) or self.at.min() < 0 or np.any(self.at % c.n):
+            raise ConfigError(f"a code check's offsets (\"at\") are whole words of {c.n} bits")
+        self.positions, self.history = c.cycle, c.history
+        self.reach = int(self.at.max()) + c.n
+
+    def score(self, bits, ks):
+        c = self.code
+        ks = np.asarray(ks, np.int64)
+        starts = (ks[:, None] + self.at[None, :]).reshape(-1)
+        syn = c.syndromes(bits, self.history + starts).reshape(len(ks), len(self.at))
+        out = np.zeros((self.positions, len(ks)))
+        for p in range(self.positions):
+            for j, a in enumerate(self.at):
+                out[p] += np.isin(syn[:, j], c.offsets[(p + a//c.n) % c.cycle])
+        return out/len(self.at)
+
+class _Parts(Check):
+    def __init__(self, parts):
+        if not parts:
+            raise ConfigError("a check of parts needs at least one")
+        self.parts = parts
+        many = {p.positions for p in parts} - {1}
+        if len(many) > 1:
+            raise ConfigError(f"the parts of a check have cycles of different lengths: {sorted(many)}")
+        self.positions = many.pop() if many else 1
+        self.history = max(p.history for p in parts)
+        self.reach = max(p.reach for p in parts)
+
+    def score(self, bits, ks):
+        out = [np.broadcast_to(p.score(bits[self.history - p.history:], ks), (self.positions, len(ks))) for p in self.parts]
+        return self.combine(np.stack(out))
+
+class AllChecks(_Parts):
+    combine = staticmethod(lambda s: s.prod(axis=0))
+
+class AnyCheck(_Parts):
+    combine = staticmethod(lambda s: s.max(axis=0))
+
+class MajorityCheck(Check):
+    def __init__(self, copies, inner):
+        self.copies = np.asarray(copies, np.int64)
+        if len(self.copies) % 2 == 0 or self.copies.min() < 0:
+            raise ConfigError("\"majority\" is an odd number of copies' offsets, 0 or more")
+        self.inner = inner
+        self.positions, self.history = inner.positions, inner.history
+        self.reach = inner.reach + int(self.copies.max())
+
+    def score(self, bits, ks):
+        n = len(bits) - int(self.copies.max())
+        if n <= 0:
+            return np.zeros((self.positions, len(ks)))
+        votes = np.zeros(n, np.int64)
+        for off in self.copies:
+            votes += bits[off:off + n]
+        return self.inner.score(votes > len(self.copies)//2, ks)
+
+_KEYS = {"word": ("word", "bits", "order", "errors", "at"), "weight": ("weight", "bits", "at"), "same": ("same", "bits", "at"),
+         "code": ("code", "at"), "all": ("all",), "any": ("any",), "majority": ("majority", "check")}
+
+def build(spec):
+    """The Check a definition describes (see module); a Check passes through"""
+    if isinstance(spec, Check):
+        return spec
+    kinds = [k for k in _KEYS if isinstance(spec, dict) and k in spec]
+    if "majority" in kinds:
+        kinds = ["majority"]
+    if len(kinds) != 1:
+        raise ConfigError(f"a check names one of {sorted(_KEYS)}, not {spec!r}")
+    kind = kinds[0]
+    args = {k: spec[k] for k in _KEYS[kind] if k in spec} # (each key read: a profile reports those nothing took)
+    bad = set(dict.keys(spec)) - set(_KEYS[kind]) - {"comment"}
+    if bad:
+        raise ConfigError(f"check {kind}: unknown keys {sorted(bad)}; it takes {list(_KEYS[kind])}")
+    try:
+        if kind == "word":
+            return WordCheck(**args)
+        if kind == "weight":
+            return WeightCheck(**args)
+        if kind == "same":
+            return SameCheck(**args)
+        if kind == "code":
+            return CodeCheck(**args)
+        if kind == "majority":
+            return MajorityCheck(args["majority"], build(args["check"]))
+        return (AllChecks if kind == "all" else AnyCheck)([build(s) for s in args[kind]])
+    except (TypeError, KeyError) as e:
+        raise ConfigError(f"check {kind}: {e}") from None

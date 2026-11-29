@@ -6,6 +6,8 @@
     FM        a shaped level signal to a phase-continuous frequency-modulated one (FSK, GFSK, GMSK, C4FM)
     FMDemod   its quadrature discriminator
     demod     FM, AM or SSB audio from one block, no state, with FM deviation, AM depth and SINAD
+    CPM       continuous-phase modulation from a definition (`cpm`, config/cpm), bits to samples
+    CPMDemod  its coherent receiver: a trellis (rp.code.types.siso) with block carrier tracking, samples to LLRs
     loops     second class: AMDemod with its mean as a per-sample loop (the same output; a C++ kernel)
 
 The pulses are definitions (config/pulse: `halfsine`, `gaussian`, `rrc`, `rect`), loaded by rp.signal.filters.load:
@@ -24,6 +26,7 @@ A profile's wave step runs as written on receive and inverted on transmit:
 | `stagger` | `Stagger("i", delay)` | `Stagger("q", delay)` |
 | `fm` | `FMDemod` + integrate over the symbol | `FM(h, step)` |
 | `ofdm` | remove CP + FFT | IFFT + CP |
+| `cpm` | `CPMDemod` (after `{"sync": "cpm"}`: `sync.CPMSync`), to LLRs | `CPM` |
 
 Whether a pulse is a symbol or a frequency pulse is the pulse definition's `kind`, not the profile's.
 """
@@ -32,6 +35,8 @@ from .stagger import Stagger
 from .fm import FM, FMDemod, fm_gain, discriminate
 from .analog import AMDemod, SSBDemod, demod, Measurements
 from .ofdm import OFDMTx, OFDMRx
+from . import cpm
+from .cpm import CPM, CPMDemod
 from . import loops
 
 from ..base.rpps import tag_stages as _tag_stages

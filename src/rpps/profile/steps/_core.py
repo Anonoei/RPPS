@@ -98,7 +98,8 @@ def context(params=None, defaults=None, overrides=None):
     return {"params": params or {}, "defaults": defaults or {}, "overrides": overrides or {}, "objects": {}}
 
 def _by_method(kind):
-    """A sync kind built by its method (rx only, one stage, same representation unless the method says)"""
+    """A sync kind built by its method: one stage (rx only, same representation unless the method says), or a Pipe that
+    detects bits on receive and makes the symbols on transmit"""
     def builder(_, spec, rep, ctx):
         m = _sync_method(kind, spec, ctx)
         method = m.get("method")
@@ -108,6 +109,9 @@ def _by_method(kind):
         st = table[method](m, rep, ctx)
         if st is None: # (the method needs nothing here: "none")
             return [], [], rep
+        from ...base import Stage
+        if not isinstance(st, Stage): # A transform (equalize mlse: probes detected to bits, framed transmitting)
+            return [(DECODE, st)], [(ENCODE, table[method](m, rep, ctx))], Rep.CHANNEL
         return [(STAGE, st)], [], getattr(st, "GIVES", None) or (Rep.SYMBOLS if kind == "timing" else rep)
     return builder
 
