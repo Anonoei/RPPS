@@ -200,6 +200,7 @@ class Mode:
     sub_slices: int = 1
     plp: int = 5
     start: int = 37
+    pi: int = 1 # T2 frames an Interleaving Frame is carried in (blocks then count Interleaving Frames)
 
 N = {"1k": 1024, "2k": 2048}
 KU = {"1k": 853, "2k": 1705}
@@ -249,9 +250,9 @@ def l1_signalling(m, frame_idx, n_blocks):
     conf = bits((m.sub_slices, 15), (1, 8), (0, 4), (0, 8), (0, 3), (578000000, 32),
                 (m.plp, 8), (2 if m.sub_slices > 1 else 1, 3), (3, 5), (0, 1), (0, 3), (0, 8), (0, 8), (cod, 3),
                 (["qpsk", "16qam", "64qam", "256qam"].index(m.modulation), 3), (m.rotated, 1), (0, 2), (max(m.blocks), 10),
-                (1, 8), (m.ti, 8), (0, 1), (0, 1), (0, 1), (0, 11), (2 if m.hem else 1, 2), (0, 1), (0, 1),
+                (1, 8), (m.pi if m.pi > 1 else m.ti, 8), (int(m.pi > 1), 1), (0, 1), (0, 1), (0, 11), (2 if m.hem else 1, 2), (0, 1), (0, 1),
                 (0, 2), (0, 30))
-    per = n_blocks*(16200//ETA[m.modulation])//m.sub_slices
+    per = n_blocks*(16200//ETA[m.modulation])//(m.sub_slices*m.pi)
     dyn = bits((frame_idx, 8), (per*1 if m.sub_slices > 1 else 0, 22), (0, 22), (0, 8), (0, 3), (0, 8),
                (m.plp, 8), (m.start, 22), (n_blocks, 10), (0, 8), (0, 8))
     info = np.r_[conf, dyn]
@@ -373,7 +374,8 @@ def transmit(m, rng):
     for i, n in enumerate(m.blocks):
         blocks = [fec_frame(f, m.rate, m.modulation, m.rotated) for f in frames[at:at + n]]
         at += n
-        out.append(t2_frame(m, i, cell_interleave(blocks, m.ti), n, rng))
+        for j, part in enumerate(np.split(cell_interleave(blocks, m.ti), m.pi)):
+            out.append(t2_frame(m, i*m.pi + j, part, n, rng))
     return np.concatenate(out), packets, count*(kbch - 80)
 
 def channel(x, rng, m, snr=30.0, cfo=2.3, lead=1717):
@@ -439,3 +441,18 @@ def test_a_pipe_of_rotated_64qam_in_time_interleaver_blocks():
 ], ids=["type 2, normal mode, tone reservation", "1k, qpsk, bpsk signalling"])
 def test_other_modes(mode):
     check(mode, cfo=-3.6, snr=28.0)
+
+def test_time_interleaving_over_two_t2_frames():
+    """Taken up from the second frame on: the pipe starts with the first Interleaving Frame that starts there"""
+    m = Mode(modulation="16qam", rate="1/2", blocks=(3, 2, 3), ti=1, pi=2, l1_mod="qpsk", start=0)
+    rng = np.random.default_rng(5)
+    x, packets, _ = transmit(m, rng)
+    one = (len(x))//(2*len(m.blocks)) # samples a T2 frame
+    y = channel(x[one:], rng, m, lead=900)
+    got, messages, _ = receive(m, y, [])
+    assert [v.fields["frame_idx"] for v in messages if v.kind == "l1post"] == [1, 2, 3, 4, 5]
+    assert [v.crc_ok for v in messages if v.kind == "bbheader"] == [True]*5
+    got = np.packbits(got.reshape(-1, 1504), axis=1)
+    first = int(np.flatnonzero((packets == got[0]).all(axis=1))[0])
+    assert first >= 3*(7032 - 80)//1496 and len(got) >= 5*(7032 - 80)//1496 - 2
+    np.testing.assert_array_equal(got, packets[first:first + len(got)])

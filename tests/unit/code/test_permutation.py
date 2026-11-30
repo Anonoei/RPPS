@@ -123,3 +123,11 @@ def test_block_interleaver_pad():
         got.append(np.asarray(out.bits()))
     assert np.array_equal(np.concatenate(got), bits)
     assert code.pos_rate(True) == 64806/64890
+
+def test_rotated_shifts_each_copy():
+    p = permutation({"kind": "rotated", "of": [2, 0, 1, 3], "shift": [0, 1], "count": 3})
+    assert p.tolist() == [2, 0, 1, 3, 7, 5, 6, 4, 10, 8, 9, 11]
+    assert permutation({"kind": "rotated", "of": [1, 0], "shift": [1, 0], "count": 2, "period": 1}).tolist() == [0, 1, 2, 3]
+    assert len(permutation({"kind": "rotated", "of": [1, 0], "shift": [0], "count": 0})) == 0
+    with pytest.raises(ValueError, match="period"):
+        permutation({"kind": "rotated", "of": [1, 0], "shift": [0], "count": 2, "period": 2})
