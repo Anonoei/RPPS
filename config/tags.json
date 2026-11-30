@@ -63,10 +63,12 @@
     "p25-phase2": {"comment": "APCO Project 25 phase 2 TDMA", "ref": "TIA-102.BBAC"},
     "pocsag": {"comment": "POCSAG radio paging (ITU-R radio-paging code No. 1)", "ref": "ITU-R M.584-2"},
     "wspr": {"comment": "WSPR weak signal propagation reporting (WSJT-X)", "ref": "WSJT-X lib/wsprd"},
+    "ppp": {"comment": "The Point-to-Point Protocol and the compression it negotiates", "ref": "RFC 1661, RFC 1962"},
     "psk31": {"comment": "PSK31 amateur keyboard mode", "ref": "QEX July/August 1999"},
     "rds": {"comment": "Radio Data System / RBDS on FM broadcast", "ref": "IEC 62106, NRSC-4"},
     "rtty": {"comment": "Radioteletype (ITA2, start-stop FSK)", "ref": "ITU-T S.1"},
     "sitor": {"comment": "Maritime narrow-band direct printing (SITOR)", "ref": "ITU-R M.476, M.625"},
+    "tcp-ip": {"comment": "TCP/IP over serial links", "ref": "RFC 791, RFC 793"},
     "v.35": {"comment": "ITU-T V.35 / V.38 scrambler family", "ref": "ITU-T V.35"}
   }
 }

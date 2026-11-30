@@ -1,0 +1,8 @@
+{
+  "type": "deflate",
+  "comment": "Each packet a DEFLATE stream of its own, no header: IP payload compression's (IPComp)",
+  "ref": "RFC 1951, RFC 2394",
+  "wrap": "raw",
+  "flush": "finish",
+  "tx": {"expand": false}
+}

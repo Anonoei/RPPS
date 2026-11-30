@@ -1,5 +1,5 @@
 """Link transform: data bits <-> packets: framing (HDLC, byte stuffing) and integrity checks (CRC, composite, checksum), defined in
-config/crc, config/frame and config/header/link. Decoding refuses channel bits: decode them first (or `rp.code.Uncoded()` for no FEC)
+config/crc, config/frame and config/header/link; packet compression in config/compression. Decoding refuses channel bits: decode them first (or `rp.code.Uncoded()` for no FEC)
 
 A link header decodes packets too: a header inside a frame's payload (`{"link": "frame"}` then `{"link": "header"}`, the
 frame step's `frame` and `frame_bits` driving the header's `frame` and `length`) strips a frame's own header and reads it.
@@ -14,6 +14,10 @@ a check over the whole message.
 Text (`rpps.link.text`, `{"link": "text", "name": "ita2"}`): a character code of config/alphabet (fixed width with shifts,
 constant-weight sets, variable-length prefix codes) reading bits as text, gathered into messages.
 
+Compression (`rpps.link.compression`, `{"link": "compression", "name": "vj_ppp"}`): headers rebuilt from stored
+contexts (`rpps.link.context`), payloads decompressed alone or with a history (`rpps.link.payload`; DEFLATE, LZS in
+`rpps.link.lzs`); decoding decompresses, encoding compresses, and a packet that can't be rebuilt is dropped and counted.
+
 Captures (`rpps.link.capture`): a profile's messages as packets of a link type (config/linktype), for Wireshark and
 interfaces (rpps.source.PcapSink, rpps.source.Tun), each rule with its inverse for transmitting.
 """
@@ -24,6 +28,10 @@ from .checksum import checksum
 from .bytestuff import bytestuff
 from .encap import Encap, CRC, Frame
 from .header import Header
+from . import lzs
+from .compression import Compression
+from .context import HeaderCompression
+from .payload import PayloadCompression
 from .serial import ls, load, root
 from .text import Alphabet, Text, alphabet
 from . import capture

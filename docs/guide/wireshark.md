@@ -52,6 +52,15 @@ captured as MPEG-TS, which Wireshark reads the tables of too.
 
 --8<-- "examples/dvb_si.py"
 
+## Compressed links
+
+A serial IP link compresses headers against stored contexts and payloads with a history: `{"link": "compression"}`
+steps, definitions of config/compression ([`rpps.link.context`](../api/link.md), `rpps.link.payload`), after the
+header that says each packet's protocol and length. A packet that can't be rebuilt (a lost one before it, a failed
+check) is dropped and counted until the sender refreshes its context or resets its history.
+
+--8<-- "examples/packet_compression.py"
+
 ## In Wireshark
 
 Each (profile, kind) is an interface of its own (`rpps:<profile>:<kind>`). Filters:

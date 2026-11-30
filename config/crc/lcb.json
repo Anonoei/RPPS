@@ -1,0 +1,11 @@
+{
+  "type": "checksum",
+  "comment": "Longitudinal check byte: 0xFF XORed with every byte (PPP's LZS compression)",
+  "ref": "RFC 1967 2.5.6, RFC 1974 2.5.3.1",
+  "tags": ["ppp"],
+  "algorithm": "xor",
+  "width": 8,
+  "word": 8,
+  "xorout": "0xFF",
+  "check": "0xCE"
+}

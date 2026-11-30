@@ -1,0 +1,8 @@
+{
+  "type": "deflate",
+  "comment": "Each packet a zlib stream of its own, its Adler-32 checked",
+  "ref": "RFC 1950",
+  "wrap": "zlib",
+  "flush": "finish",
+  "end": true
+}

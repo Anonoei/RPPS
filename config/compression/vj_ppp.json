@@ -1,0 +1,113 @@
+{
+  "type": "context",
+  "comment": [
+    "Van Jacobson TCP/IP header compression (RFC 1144) as PPP carries it (RFC 1332):",
+    "the PPP protocol says the packet, 0x002F uncompressed TCP (the IP protocol field holds the connection number),",
+    "0x002D compressed TCP; others pass. ppp: the PPP protocol number a header before gives. verify 0:",
+    "do not check the TCP checksum of rebuilt packets (RFC 1144 leaves that to TCP;",
+    "a link whose packets were captured before the checksum was made needs it off)"
+  ],
+  "ref": "RFC 1144, RFC 1332",
+  "tags": ["ppp", "tcp-ip"],
+  "params": {
+    "contexts": {"default": 16, "type": "int", "min": 1, "max": 256},
+    "verify": {"default": 1, "choices": [0, 1]}
+  },
+  "given": {"ppp": 33},
+  "contexts": {"param": "contexts"},
+  "header": [
+    {"name": "version", "at": 0, "bits": 4},
+    {"name": "ihl", "at": 4, "bits": 4},
+    {"name": "tos", "at": 8, "bits": 8},
+    {"name": "total_length", "at": 16, "bits": 16},
+    {"name": "ip_id", "at": 32, "bits": 16},
+    {"name": "fragment", "at": 50, "bits": 14},
+    {"name": "ttl", "at": 64, "bits": 8},
+    {"name": "protocol", "at": 72, "bits": 8},
+    {"name": "ip_checksum", "at": 80, "bits": 16},
+    {"name": "source", "at": 96, "bits": 32},
+    {"name": "destination", "at": 128, "bits": 32},
+    {"name": "source_port", "at": "32*ihl", "bits": 16},
+    {"name": "destination_port", "at": "32*ihl + 16", "bits": 16},
+    {"name": "seq", "at": "32*ihl + 32", "bits": 32},
+    {"name": "ack", "at": "32*ihl + 64", "bits": 32},
+    {"name": "data_offset", "at": "32*ihl + 96", "bits": 4},
+    {"name": "urg", "at": "32*ihl + 106", "bits": 1},
+    {"name": "ack_flag", "at": "32*ihl + 107", "bits": 1},
+    {"name": "psh", "at": "32*ihl + 108", "bits": 1},
+    {"name": "rst", "at": "32*ihl + 109", "bits": 1},
+    {"name": "syn", "at": "32*ihl + 110", "bits": 1},
+    {"name": "fin", "at": "32*ihl + 111", "bits": 1},
+    {"name": "window", "at": "32*ihl + 112", "bits": 16},
+    {"name": "tcp_checksum", "at": "32*ihl + 128", "bits": 16},
+    {"name": "urgent", "at": "32*ihl + 144", "bits": 16}
+  ],
+  "length": "4*(ihl + data_offset)",
+  "valid": "version == 4 and protocol == 6 and ihl >= 5 and data_offset >= 5",
+  "codes": {"number": [{"prefix": "00000000", "bits": 16}, {"bits": 8, "min": 1}]},
+  "types": {
+    "uncompressed": {"if": "ppp == 47", "full": {"cid": "protocol", "restore": {"protocol": 6}}, "gives": {"ppp": 33}},
+    "compressed": {
+      "if": "ppp == 45",
+      "flags": ["_r", "c", "i", "p", "s", "a", "w", "u"],
+      "cid": {"if": "c", "bits": 8},
+      "let": {"special": "s and w and u"},
+      "items": [
+        {"field": "tcp_checksum"},
+        {"field": "psh", "op": "set", "value": "p"},
+        {"field": "seq", "op": "add", "value": "old_data", "if": "special"},
+        {"field": "ack", "op": "add", "value": "old_data", "if": "special and not a"},
+        {"field": "urg", "value": "u", "if": "not special"},
+        {"field": "urgent", "code": "number", "if": "u and not special"},
+        {"field": "window", "op": "add", "code": "number", "if": "w and not special"},
+        {"field": "ack", "op": "add", "code": "number", "if": "a and not special"},
+        {"field": "seq", "op": "add", "code": "number", "if": "s and not special"},
+        {"field": "ip_id", "op": "add", "code": "number", "if": "i", "else": 1}
+      ],
+      "gives": {"ppp": 33}
+    }
+  },
+  "update": [
+    {"field": "total_length", "value": "size"},
+    {"field": "ip_checksum", "check": "internet16", "over": [[0, "4*ihl"]]}
+  ],
+  "verify": [
+    {
+      "when": "verify == 1",
+      "check": "internet16",
+      "parts": [
+        {"bytes": [12, 20]},
+        {"value": "protocol", "bits": 16},
+        {"value": "size - 4*ihl", "bits": 16},
+        {"bytes": ["4*ihl", "size"]}
+      ]
+    }
+  ],
+  "lost": "toss",
+  "tx": {
+    "if": "version == 4 and protocol == 6 and fragment == 0 and size >= 40 and ack_flag and not (syn or fin or rst)",
+    "other": {"ppp": 33},
+    "flow": ["source", "destination", "source_port", "destination_port"],
+    "full": "uncompressed",
+    "compressed": "compressed",
+    "sends": {"uncompressed": {"ppp": 47}, "compressed": {"ppp": 45}},
+    "set": {"protocol": "cid"},
+    "flags": {
+      "c": "cid != last",
+      "p": "psh",
+      "u": "urg",
+      "w": "d_window != 0",
+      "a": "d_ack != 0",
+      "s": "d_seq != 0",
+      "i": "d_ip_id != 1"
+    },
+    "full_when": "(s and w and u) or (not (s or a or w or u) and not (data != 0 and old_data == 0))",
+    "special": [
+      {
+        "if": "s and a and not w and not u and d_seq == old_data and d_ack == old_data",
+        "set": {"a": 0, "w": 1, "u": 1}
+      },
+      {"if": "s and not a and not w and not u and d_seq == old_data", "set": {"a": 1, "w": 1, "u": 1}}
+    ]
+  }
+}

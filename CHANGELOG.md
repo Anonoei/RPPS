@@ -32,6 +32,11 @@ what to use instead.
 
 ### Added
 - HDLC frame definitions take `"order": "msb"`: bytes (payload and FCS) sent most significant bit first.
+- Packet compression, both ways (`config/compression`, `{"link": "compression", "name": ...}`): context header
+  compression by definition (`rp.link.HeaderCompression`; `vj_ppp`, `vj_slip`: RFC 1144 TCP/IP) and payload
+  compression (`rp.link.PayloadCompression`: DEFLATE / zlib / gzip and LZS, per packet or with a history;
+  `deflate_raw`, `deflate_zlib`, `deflate_gzip`, `deflate_ppp`, `lzs_raw`, `lzs_ppp`, `lzs_ppp_dcp`);
+  `rp.link.lzs`; `crc/lcb`.
 - DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
   protection profiles of audio sub-channels (`-p audio=128_3`, `fec/block/uep/dab_audio_*`). Synthetic tests only.
 - Block codes: `"pad"`, zero bits sent after the word and dropped on decoding.
