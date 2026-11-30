@@ -24,11 +24,14 @@ def record(data):
     return np.concatenate((out, np.zeros(-len(out) % 16, bool)))
 
 def run(op, bits, cuts=None):
-    stream, at, out = None, 0, []
+    stream, at, out, ctx = None, 0, [], {}
     for n in cuts if cuts is not None else [len(bits)]:
         d = rp.Data(bits[at:at + n], stream=stream, flush=at + n >= len(bits))
         d, stream, at = d.derive(d.data, d.CAT, d.DT, rep=Rep.DATA), d.stream, at + n
-        out.append(np.asarray((d / op).bits()))
+        d.ctx.update(ctx)
+        y = d / op
+        ctx = dict(y.ctx)
+        out.append(np.asarray(y.bits()))
     got = [(m[3] if m[3] is None else np.packbits(m[3]).tobytes(), m[4], m[2]["index"])
            for m in rp.base.control.of(stream).messages]
     return np.concatenate(out), got, stream.est[op.name]
