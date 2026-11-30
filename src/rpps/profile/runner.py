@@ -185,7 +185,8 @@ class Runner:
         if self.ctx is not None:
             ctx = dict(self.ctx)
             ctx[FLUSH] = data.ctx.get(FLUSH, False)
-            data = data.derive(data.data, data.CAT, data.DT, ctx=ctx, rep=data.REP)
+            given, data = data, data.derive(data.data, data.CAT, data.DT, ctx=ctx, rep=data.REP)
+            data.weights, data.csi = given.weights, given.csi # (the same items: their reliability stays with them)
         if self.framer is not None:
             self._frames(data, fields)
         s0 = self.span if self.span is not None else self.stop

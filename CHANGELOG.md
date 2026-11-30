@@ -92,6 +92,8 @@ what to use instead.
 - Fixed: a definition short of a key its loader needs failed with the loader's own `KeyError`, `IndexError` or
   `ValueError`. It is a `ConfigError` naming the definition (a loader's `ValueError` stays a `ValueError` too). A BCH or
   Reed-Solomon field polynomial that is not of degree `m` is refused.
+- Fixed: a profile receiving in blocks dropped its symbols' reliability weights (`Data.weights`, an OFDM channel's)
+  from its second call on, so the demappers and decoders after it ran without them.
 - Fixed: the blind Reed-Solomon scan had slowed several times over as definitions were added. It deinterleaves each
   stream once for all codes, skips a trimmed copy of an interleaver it has, and tries one of more than 16 branches
   only with the codes a shipped profile has behind it or whose codewords they divide.

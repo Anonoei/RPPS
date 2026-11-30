@@ -180,6 +180,7 @@ class BurstTxRunner:
         if not isinstance(data, _Data):
             raise TypeError(f"{self.name}: a burst is a Data block (rp.Data(bits, Fs=..., sps=...)), not {type(data).__name__}")
         d = data.derive(data.data, data.CAT, data.DT, rep=data.REP) # A stream of its own, ended: the burst goes out whole
+        d.weights, d.csi = data.weights, data.csi
         from ..base.meta import Meta
         m = data.meta
         w = None
