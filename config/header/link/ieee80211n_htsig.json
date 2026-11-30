@@ -2,11 +2,11 @@
   "type": "link",
   "comment": [
     "IEEE 802.11n HT-SIG (HT-SIG1 then HT-SIG2) after its Viterbi decode, fields sent least significant bit first:",
-    "the CRC-8 is over the 34 bits before it; the six tail bits follow. length: PSDU octets. smoothing, not_sounding:",
-    "what the receiver may assume; stbc: space-time streams more than spatial ones; ldpc 1: LDPC, 0: convolutional;",
-    "ness: extension spatial streams"
+    "the CRC-8 is over the 34 bits before it; the six tail bits that follow are not read (the fields hold from there",
+    "on). length: PSDU octets. smoothing, not_sounding: what the receiver may assume; stbc:",
+    "space-time streams more than spatial ones; ldpc 1: LDPC, 0: convolutional; ness: extension spatial streams"
   ],
-  "ref": "IEEE 802.11n D11.0 20.3.9.4.3-4, table 20-10, figure 20-6",
+  "ref": "IEEE 802.11-05/1102r4 3.6.2-3.6.3, table 7",
   "tags": ["ieee-802.11n"],
   "order": "lsb",
   "fields": [
@@ -23,5 +23,5 @@
     {"name": "ness", "bits": 2}
   ],
   "crc": "crc8_ieee80211n",
-  "payload": "6"
+  "payload": "0"
 }

@@ -86,7 +86,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] LTE downlink to SIB1 (`lte/downlink`: FDD and TDD, MIB, CFI, DCI 1A / 1C, PDSCH, several cells on a carrier; branches driving one another)
     - [X] 5G NR downlink to SIB1 at 15 and 30 kHz, through LEO satellite Doppler (`nr/downlink`: SS/PBCH, MIB, CORESET 0, DCI 1_0, PDSCH)
     - [X] DVB-S2 multiple input streams (`dvbs2/mis`)
-    - [X] IEEE 802.11n HT mixed format, one stream, 20 MHz, convolutional coding (`ieee80211n/ht_mixed`; synthetic tests only)
+    - [X] IEEE 802.11n HT mixed format, 20 and 40 MHz, and 802.11a/g: BCC and LDPC, short guard interval, up to four streams, STBC of one, A-MPDUs (`ieee80211n/ht_mixed`, `ht40_mixed`; synthetic tests only)
     - [X] Bursts (`{"sync": "burst"}`, preambles) received and transmitted (placed, ramped, hopping); branches driving one another
     - [X] P25 phase 1 control channel (`p25/tsdu`), DMR bursts (`dmr/burst`)
     - [X] MF-TDMA by burst time plan (`rpps.plan`: DVB-RCS2's model, from a definition, the forward link's tables, or learned); `dvbrcs2/forward`
@@ -173,7 +173,7 @@ Not checked against the system's text; writing one may show something missing.
 | DVB-T2 | Bit interleavers, time interleaving across frames, L1 signalling (its frequency interleaver and L1 rate matching ship) |
 | DRM | Resource maps (their pilot phases can be written), logical channels, mode detection, hierarchical mapping, FAC |
 | ISDB-T | Layer maps and splitting, TMCC, transport stream remultiplexing |
-| IEEE 802.11n | Beyond `ieee80211n/ht_mixed`: LDPC rate matching across codewords (the matrices ship), more spatial streams (stream parser, HT-LTF mapping, multi-antenna sync), STBC, the short guard interval, 40 MHz, greenfield, A-MPDU deaggregation, one profile for HT and 802.11a/g bursts |
+| IEEE 802.11n | Beyond `ieee80211n/ht_mixed` and `ht40_mixed`: MCS 32, the convolutional code's two-encoder MCS (40 MHz above 300 Mb/s), 20 MHz PPDUs and 802.11a/g duplicates in a 40 MHz input, greenfield, STBC with two or more spatial streams, unequal modulation (MCS 33-76), extension training fields, MIMO detection better than zero forcing (its noise variance is not estimated), transmit; no real capture, and not checked against the published amendment |
 | DVB-S2X | VL-SNR reception (the codes, header and pilot layouts ship): acquisition at its SNRs, PL scrambling that differs between pi/2-BPSK data and pilots |
 | DVB-RCS2 return | Spread spectrum bursts (table A-2), CPM, custom 8PSK / 16QAM formats against a real network, layer 2 |
 | DVB-SH (`dvbsh/tdm`, `dvbsh/ofdm`) | TPS (the OFDM profile's input starts a SH frame) and SHIP, the signalling field driving the TDM receiver, several services a frame, the low latency extension, hierarchical modulation |

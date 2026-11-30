@@ -1,0 +1,89 @@
+{
+  "comment": [
+    "IEEE 802.11n HT, 20 MHz (20 MS/s), the HT part of a mixed-format PPDU as transmit port (space-time stream) `port`",
+    "of `ports` sends it: the HT short training field (symbol 0), the HT long training fields (1, 2 or 4 by `ports`),",
+    "each the training symbol times the port's row of the 4 x 4 cover, then data symbols on 52 data carriers of 56.",
+    "Pilots on -21 -7 7 21: the port's pattern for this number of streams, turned round the four carriers symbol by",
+    "symbol, times the polarity p_(n+3) of data symbol n. cp: the data symbols' prefix (8: the short guard interval;",
+    "the training fields' stays 16). The streams' cyclic shifts are not in the values:",
+    "they are part of the channel the training fields give"
+  ],
+  "ref": "IEEE 802.11-05/1102r4 3.6.4-3.6.5, 4.6 (tables 10, 11, 16), 4.7.5; the IEEE 802.11n joint proposal",
+  "tags": ["ieee-802.11n"],
+  "params": {
+    "ports": {"default": 1, "type": "int", "min": 1, "max": 4, "comment": "space-time streams"},
+    "port": {"default": 0, "type": "int", "min": 0, "max": 3},
+    "cp": {"default": 16, "choices": [8, 16]}
+  },
+  "derive": {
+    "nltf": "[0, 1, 2, 4, 4][ports]",
+    "cover": "[[1, -1, 1, 1], [1, 1, -1, 1], [1, 1, 1, -1], [-1, 1, 1, 1]][port]",
+    "psi": "[[[1, 1, 1, -1]], [[1, 1, -1, -1], [1, -1, -1, 1]], [[1, 1, -1, -1], [1, -1, 1, -1], [-1, 1, 1, -1]], [[1, 1, 1, -1], [1, 1, -1, 1], [1, -1, 1, 1], [-1, 1, 1, 1]]][ports - 1][port]"
+  },
+  "n_fft": 64,
+  "cp": {"param": "cp"},
+  "carriers": {"from": -28, "to": 28},
+  "null": [0],
+  "cps": {"expr": "[16]*(1 + nltf)"},
+  "head": {"expr": "1 + nltf"},
+  "period": 508,
+  "cells": [
+    {"role": "reserved", "symbols": 0},
+    {
+      "role": "training",
+      "symbols": 1,
+      "values": [1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, -1],
+      "times": [{"value": {"expr": "cover[0]"}}],
+      "when": "nltf > 0"
+    },
+    {
+      "role": "training",
+      "symbols": 2,
+      "values": [1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, -1],
+      "times": [{"value": {"expr": "cover[1]"}}],
+      "when": "nltf > 1"
+    },
+    {
+      "role": "training",
+      "symbols": 3,
+      "values": [1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, -1],
+      "times": [{"value": {"expr": "cover[2]"}}],
+      "when": "nltf > 2"
+    },
+    {
+      "role": "training",
+      "symbols": 4,
+      "values": [1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, -1],
+      "times": [{"value": {"expr": "cover[3]"}}],
+      "when": "nltf > 3"
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "1 + nltf + 0"}, "step": 4},
+      "carriers": [-21, -7, 7, 21],
+      "values": {"expr": "[psi[0], psi[1], psi[2], psi[3]]"},
+      "times": [{"sequence": "wifi_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "1 + nltf + 1"}, "step": 4},
+      "carriers": [-21, -7, 7, 21],
+      "values": {"expr": "[psi[1], psi[2], psi[3], psi[0]]"},
+      "times": [{"sequence": "wifi_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "1 + nltf + 2"}, "step": 4},
+      "carriers": [-21, -7, 7, 21],
+      "values": {"expr": "[psi[2], psi[3], psi[0], psi[1]]"},
+      "times": [{"sequence": "wifi_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "1 + nltf + 3"}, "step": 4},
+      "carriers": [-21, -7, 7, 21],
+      "values": {"expr": "[psi[3], psi[0], psi[1], psi[2]]"},
+      "times": [{"sequence": "wifi_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
+    }
+  ]
+}

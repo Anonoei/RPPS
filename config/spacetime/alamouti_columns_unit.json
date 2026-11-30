@@ -1,0 +1,9 @@
+{
+  "extends": "alamouti_columns",
+  "comment": [
+    "Alamouti's code as alamouti_columns, as sent (not scaled to unit power a slot):",
+    "where the channel estimate holds each port's share of the power, as IEEE 802.11n's training fields give it"
+  ],
+  "ref": "IEEE 802.11-05/1102r4 table 15 (two space-time streams, one spatial)",
+  "normalize": false
+}
