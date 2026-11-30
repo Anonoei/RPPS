@@ -1,0 +1,16 @@
+{
+  "type": "crc",
+  "comment": [
+    "DRM SDC CRC (G16, register of ones, inverted), which also covers 4 zero bits before the AFS index:",
+    "its register after those"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1 6.3.5, 6.4.2, annex D",
+  "tags": ["drm"],
+  "width": 16,
+  "poly": "0x1021",
+  "init": "0x0e1f",
+  "refin": false,
+  "refout": false,
+  "xorout": "0xffff",
+  "check": "0x593d"
+}

@@ -1,12 +1,12 @@
 {
   "type": "forney",
   "comment": [
-    "DRM MSC long cell interleaving, after interleave/block/drm_cell (ES 201 980 7.6):",
+    "DRM MSC long cell interleaving, after interleave/block/drm_cell (ES 201 980 7.6; depth 1: short, no delay):",
     "cell i of a multiplex frame of n comes i mod depth frames later. depth: 5 (robustness modes A to D), 6 (mode E)"
   ],
   "ref": "ETSI ES 201 980 V4.2.1 7.6",
   "tags": ["drm"],
-  "params": {"n": {"default": 1259, "type": "int", "min": 1}, "depth": {"default": 5, "choices": [5, 6]}},
+  "params": {"n": {"default": 1259, "type": "int", "min": 1}, "depth": {"default": 5, "choices": [1, 5, 6]}},
   "symbol": 1,
   "delays": {"n": {"param": "n"}, "each": "i % depth"}
 }

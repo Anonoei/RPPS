@@ -29,6 +29,7 @@ receive and transmit is in `rpps.wave`.
 | Preambles | `{"sync": "preamble"}` after a burst step: by repetition or a waveform the profile makes from a `sequence` word; `"attach": true` sends it on transmit | `rpps.sync.Preamble` |
 | Branches | a last `{"branch": ...}` step fans the chain out; a header in one branch drives the branches after it, `frame` makes them read whole frames, `take` only parts of each (a code split around a sync word, or the ranges a header signalled), `select` only the frames a trunk step's or an earlier branch's step's fields accept, and the branch step's own `controls` entry gives each frame's length | `rpps.profile.branch` |
 | Resource grids | `grid` steps take an OFDM system's samples to frames of its grid; its channels are branches (`lte/downlink`, `nr/downlink`) | `rpps.grid` |
+| Params found at acquisition | `"detect"`: candidate values of params (an FFT size and guard) tried on the first samples, the one that checks out taken, others learned from its signalling | `rpps.profile.detect` |
 | Parallel region | `"parallel": "<step id>"`: the per-frame rest of the chain on threads or processes | `rpps.parallel`, `rpps.profile.parallel` |
 | Messages | every frame is also a `Message` (kind, fields, payload, `crc_ok`, where it starts), from `runner.take_messages()` | `rpps.profile.message` |
 | Only some kinds | `profile.kinds()`, `profile.rx(kinds={"pbch"})`: hands out only those and builds only the steps they need (`profile.needed`) | `rpps.profile.profile` |
@@ -57,6 +58,7 @@ from .catalogue import ProfileInfo, info, catalogue, variants, fits, candidates,
 from .decoder import Decoder
 from .encoder import Encoder
 from .runner import Runner
+from .detect import DetectRunner
 from .parallel import Region
 from .steps import Step
 from .control import table, Table

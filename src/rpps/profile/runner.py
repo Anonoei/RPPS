@@ -568,6 +568,13 @@ class Runner:
         if not entry.on_change:
             return True
         now = {(entry.header, self.slots[i].step.id, p): v for i, ps in params.items() for p, v in ps.items()}
+        for i, ps in params.items(): # Before it has driven one: the value the step was built with, where the profile says it
+            st = self.slots[i].step
+            for p in ps:
+                head, dot, key = p.partition(".")
+                built = (st.spec.get(head) or {}).get(key, _MISSING) if dot else st.spec.get(p, _MISSING)
+                if built is not _MISSING:
+                    self._last.setdefault((entry.header, st.id, p), built)
         if all(k in self._last and bool(self._last[k] == v) for k, v in now.items()):
             return False
         self._last.update(now)

@@ -37,10 +37,12 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
     "controls": {
       "pls": {"table": "dvbs2/modcod", "key": "modcod",           a table resource: one row per key value
               "default": {"modcod": 4, "pilots": 1},              field values before any header, and after a span
+              "values": {"cells": {"expr": "mode.cells"}},        constants a "calc" may name too (the fields win)
               "schedule": [{"modcod": 4}, {"modcod": 12}],        transmit: the fields of each frame in turn
               "frame": {"calc": "kbch - 80"},                     transmit: items at the first step per frame
               "reach": 64,                                        how far back (header input items) a field can apply
               "on_change": true,                                  drive only when a value differs from the last driven
+                                                                  (at first: from the one the step is built with)
               "on": "tx",                                         this entry drives only when transmitting ("rx", "both": default)
               "drive": {"map": {"name": "constellation"},         step id -> {parameter: source}: a field, a column of
                         "ldpc": {"name": "ldpc"},                   the key's row, or {"calc": ...} over both (with
@@ -52,8 +54,8 @@ is worked out when it is loaded, from the profile's parameters (a schedule of `{
 
 Signalling sent over and over (a multiplex's configuration, repeated several times a second) applies its changes at
 every repeat: a code starts a frame there, a framed header too. Where the repeats don't land on the driven steps' frame
-starts, "on_change": true drives only when a value differs from the one this entry drove last (each repeat that says the
-same is ignored; a change drives all its values). Each branch of a profile compares what drives its own steps.
+starts, "on_change": true drives only when a value differs from the one this entry drove last, or, before it has driven
+one, from what the step was built with (each repeat that says the same is ignored; a change drives all its values). Each branch of a profile compares what drives its own steps.
 
 An expression that can't be worked out from a publication (a field it doesn't carry, an index past its list) leaves its
 parameter alone.
@@ -169,6 +171,7 @@ class Entry:
             raise ConfigError(f"{where}: controls[{header!r}] needs 'drive': {{step id: {{parameter: source}}}}")
         self.table = table(obj["table"]) if obj.get("table") else None
         self.defaults = dict(obj.get("default", {}))
+        self.constants = dict(obj.get("values", {}))
         self.schedule = [dict(f) for f in obj.get("schedule", [])]
         self.frame = obj.get("frame")
         self.reach = obj.get("reach")
@@ -183,9 +186,10 @@ class Entry:
         return f"<Entry {self.header} -> {sorted(self.drive)}>"
 
     def names(self, fields):
-        """Fields and the columns of their row, fields first; and the row (None without a table or a key)"""
+        """The entry's constants, fields and the columns of their row, fields first; and the row (None without a table or
+        a key)"""
         row = self.table.row(fields) if self.table is not None else None
-        return {**(row or {}), **fields}, row
+        return {**self.constants, **(row or {}), **fields}, row
 
     def values(self, fields, direction=None):
         """{step id: {parameter: value}} these fields set, and the row they picked (None: none). A parameter whose source

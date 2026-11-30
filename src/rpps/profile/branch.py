@@ -65,7 +65,11 @@ numbers or {"calc": expression} over "values", the table's row and the fields, t
 is worked out when the profile loads, a "calc" for each frame). "fields", "fresh" and "unit" are as above; the fields
 of a trunk step are those at the frame's start, of a branch's step those of the headers starting before its end.
 "delay": d reads frame k by the fields as they stood for frame k - d (signalling that describes the next frame: 1); the
-first d frames are not read. "delay" is `select`'s too.
+first d frames are not read. "delay" is `select`'s too. A calc may also name "read", the frames the branch has read
+before this one.
+
+A `select` with "latch": true reads every frame from the first one its expression holds for (signalling that says where a
+super frame begins, which the frames after it then follow by count: "read").
 
 A frame whose ranges can't be worked out (a field not published yet) or don't fit it (past its end, backwards,
 overlapping) is not read, and reported in the stream's control reports ({"what": "take", "step": branch, "at": the
@@ -192,14 +196,15 @@ class TakeRule:
                     raise ConfigError(f"{where}: a range's bounds and count are whole numbers or {{\"calc\": ...}}, not {v!r}")
             self.items.append((r[0], r[1], count))
 
-    def index(self, fields, length):
-        """(items of a frame of `length` the branch reads by these fields, None), or (None, why it can't be read)"""
+    def index(self, fields, length, read=0):
+        """(items of a frame of `length` the branch reads by these fields, None), or (None, why it can't be read).
+        read: the frames the branch has read before"""
         import numpy as np
         from .. import _config
         if not fields:
             return None, "no fields yet"
         row = self.table.row(fields) if self.table is not None else None
-        scope = {**self.values, **(row or {}), **fields}
+        scope = {"read": read, **self.values, **(row or {}), **fields}
         def value(v, i):
             if isinstance(v, dict):
                 v = _config.evaluate(v["calc"], scope if i is None else {**scope, "i": i}, "take")
@@ -252,6 +257,7 @@ class Taken:
         self.ranges, self.unit = ranges, unit
         self.anchors = [] # (branch position, trunk position of the frame's start, frame length, items read)
         self.count = 0    # branch items so far
+        self.read = 0     # frames read so far
         self.covered = None # trunk position up to which every frame has been looked at
 
     def index(self, length):
@@ -259,6 +265,7 @@ class Taken:
 
     def add(self, start, length, idx):
         """A frame looked at; idx: the items read (None: not read)"""
+        self.read += idx is not None
         if idx is not None and len(idx):
             self.anchors.append((self.count, int(start), int(length), idx))
             self.count += len(idx)
@@ -418,10 +425,11 @@ class BranchRunner:
                     raise ConfigError(f"{name}: take of {b!r}: ranges within a frame of {self.frame}")
             self.chains[b].taken = Taken(ranges, unit)
         for b, rule in self.select.items():
-            keys = {"step", "when", "fresh", "delay", "comment"}
+            keys = {"step", "when", "fresh", "delay", "latch", "comment"}
             if not isinstance(rule, dict) or not {"step", "when"} <= set(rule) <= keys:
                 raise ConfigError(f"{name}: select of {b!r} is {{\"step\": <step id>, \"when\": <expression of its fields>}}, "
-                                  f"with \"fresh\": true for a branch's step read in this frame only, and \"delay\": frames")
+                                  f"with \"fresh\": true for a branch's step read in this frame only, \"delay\": frames "
+                                  f"and \"latch\": true to read every frame from the first that holds")
             self._source(rule, b, "select", self.select_from)
         for b, rule in self.take_rules.items():
             self._source(rule.spec, b, "take", self.take_from)
@@ -555,6 +563,11 @@ class BranchRunner:
         if name in self.select:
             rule = self.select[name]
             read = [self._holds(name, f) for f in self._fields("select", name, rule, self.select_from, frames, data, subs)]
+            if rule.get("latch"):
+                held = data.meta.stream.states.setdefault((self, "latch", name), [False])
+                for k, r in enumerate(read):
+                    held[0] = held[0] or r
+                    read[k] = held[0]
         else:
             read = [True]*len(frames)
         rule = self.take_rules.get(name)
@@ -566,7 +579,7 @@ class BranchRunner:
             if r and rule is None:
                 idx = t.index(e - f)
             elif r:
-                idx, why = rule.index(fields[k], e - f)
+                idx, why = rule.index(fields[k], e - f, t.read)
                 if idx is None:
                     control.of(data.meta.stream).reports.append({"what": "take", "step": name, "at": int(f), "why": why})
             t.add(f, e - f, idx)

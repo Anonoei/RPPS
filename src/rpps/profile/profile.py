@@ -6,6 +6,7 @@
      "steps": [ {"<category>": "<kind>", "id": ..., ...}, ... ]}     in receive order (see rpps.profile.steps)
      "controls": {"<header step id>": {...}}              optional: header-driven control (see rpps.profile.control)
      "parallel": "<step id>"                              optional: the first step that runs frame by frame (see rpps.profile.parallel)
+     "detect": {...}                                      optional: params found at acquisition (see rpps.profile.detect)
 """
 import copy
 
@@ -15,6 +16,7 @@ from ..errors import ConfigError
 from . import steps as _steps
 from . import control as _control
 from . import parallel as _parallel
+from . import detect as _detect
 from .runner import Runner, Slot
 
 def _warn(msg):
@@ -64,6 +66,12 @@ class Profile:
                                   f"({sorted(self.params)})")
         self.region = _parallel.plan(obj.get("parallel"), self.steps, self.controls, f"profile {name}")
         self.capture = self._captures(obj.get("capture"))
+        self.detect = None
+        if obj.get("detect") is not None:
+            if self.region is not None:
+                raise ConfigError(f"profile {name}: \"detect\" and a parallel region together are not supported")
+            self.detect = _detect.Detect(obj["detect"], dict(obj.get("params") or {}), self.flat(self.steps), self.kinds(),
+                                         f"profile {name}")
         self._check_keys()
 
     def variant(self, params, entry):
@@ -91,7 +99,7 @@ class Profile:
         return Captures(spec, f"profile {self.name}: capture", self.params)
 
     # A profile's keys others read: what it needs to run (rpps.profile.info, the catalogue)
-    READ_ELSEWHERE = ("requires",)
+    READ_ELSEWHERE = ("requires", "detect")
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
     LATER_BRANCH = ("frame", "take", "select")
@@ -289,7 +297,12 @@ class Profile:
         unknown = kinds - set(have)
         if unknown:
             raise ConfigError(f"profile {self.name}: no message kinds {sorted(unknown)} (gives {sorted(have)})")
-        need = {have[k] for k in kinds}
+        return self._feeding({have[k] for k in kinds})
+
+    def _feeding(self, need):
+        """The step ids `need`, and every step whose fields they need (and so on): the headers whose controls drive a step
+        built for them, and those a branch's `select` or signalled `take` reads"""
+        need = set(need)
         br = self.steps[-1] if self.steps[-1].category == "branch" else None
         chains = [self.steps[:-1], *br.obj.values()] if br else [self.steps]
         grew = True
@@ -341,17 +354,30 @@ class Profile:
         must have one (`"parallel"` in its definition)
         kinds: the message kinds wanted (`kinds()`), None for all: only those come out of `take_messages()`, and only the
         steps they need run (`needed`): branches none of them needs are not built, a chain ends at its last needed step
-        (the runner's output is that step's). A parallel region runs whole or not at all: not when none of it is needed"""
+        (the runner's output is that step's). A parallel region runs whole or not at all: not when none of it is needed
+
+        A profile with "detect" gives a DetectRunner (rpps.profile.detect), unless `load` was given every param it finds"""
         if source is not None:
             start, applied = source.REP, source.APPLIED
+        if self.detect is not None and self.detect.searching(self.given):
+            if parallel is not None:
+                raise ConfigError(f"profile {self.name}: \"detect\" with a parallel region is not supported (give "
+                                  f"{self.detect.params} to run without it)")
+            if kinds is not None:
+                self.needed(kinds) # (a kind the profile doesn't give: said now)
+            return _detect.DetectRunner(self, {"start": start, "applied": applied}, None if kinds is None else frozenset(kinds))
+        return self._receiver(start, applied, parallel, kinds)
+
+    def _receiver(self, start=Rep.SAMPLES, applied=(), parallel=None, kinds=None, until=None):
+        """`rx` with the params as loaded. until: a step id: only what it needs runs"""
         if parallel is not None and self.region is None:
             raise ConfigError(f"profile {self.name}: has no parallel region (no \"parallel\" in its definition)")
         keep = lambda st: st.category == "branch" or not (st.takes.value < start.value or (st.category == "sync" and st.kind in applied))
-        if kinds is None:
+        if kinds is None and until is None:
             prune = lambda steps: steps
         else:
-            kinds = frozenset(kinds)
-            need = self.needed(kinds, parallel is not None)
+            kinds = None if kinds is None else frozenset(kinds)
+            need = self._feeding({until}) if until is not None else self.needed(kinds, parallel is not None)
             if parallel is not None:
                 if need & {st.id for st in self.region.steps}:
                     need |= {st.id for st in self.region.steps}
