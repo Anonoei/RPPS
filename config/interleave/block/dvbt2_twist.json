@@ -1,0 +1,33 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 column twist interleaver (6.1.3) of 16QAM, 64QAM and 256QAM:",
+    "the parity interleaved FEC frame written column by column, column c starting tc rows down (table 10), read row by",
+    "row (table 9)"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 6.1.3, tables 9, 10",
+  "tags": ["dvb-t2"],
+  "params": {
+    "modulation": {
+      "default": "16qam",
+      "choices": {
+        "16qam": {"cols": [8, 8], "twist": [[0, 0, 0, 1, 7, 20, 20, 21], [0, 0, 2, 4, 4, 5, 7, 7]]},
+        "64qam": {
+          "cols": [12, 12],
+          "twist": [[0, 0, 0, 2, 2, 2, 3, 3, 3, 6, 7, 7], [0, 0, 2, 2, 3, 4, 4, 5, 5, 7, 8, 9]]
+        },
+        "256qam": {
+          "cols": [8, 16],
+          "twist": [[0, 0, 0, 1, 7, 20, 20, 21], [0, 2, 2, 2, 2, 3, 7, 15, 16, 20, 22, 22, 27, 27, 28, 32]]
+        }
+      }
+    },
+    "normal": {"default": 1, "type": "int", "min": 0, "max": 1, "comment": "64800 bit frames (else 16200)"}
+  },
+  "perm": {
+    "kind": "twist",
+    "rows": {"expr": "(64800 if normal else 16200)//modulation.cols[normal]"},
+    "cols": {"expr": "modulation.cols[normal]"},
+    "twist": {"expr": "modulation.twist[normal]"}
+  }
+}

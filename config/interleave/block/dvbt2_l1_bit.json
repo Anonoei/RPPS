@@ -1,0 +1,15 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 L1-post bit interleaver (7.3.2.7), 16QAM and 64QAM: each shortened and punctured codeword of n bits",
+    "written column by column into 8 or 12 columns, read row by row (n a multiple of the columns)"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 7.3.2.7, table 44",
+  "tags": ["dvb-t2"],
+  "params": {
+    "n": {"default": 960, "type": "int", "min": 8},
+    "columns": {"default": 8, "type": "int", "choices": [8, 12]}
+  },
+  "length": {"param": "n"},
+  "cols": {"expr": "n//columns"}
+}

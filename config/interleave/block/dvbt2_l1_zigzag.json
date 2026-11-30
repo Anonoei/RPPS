@@ -1,0 +1,16 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 L1 signalling cells over the P2 symbols (8.3.5): cell i of a frame's L1-pre or L1-post cells goes to",
+    "symbol i mod n_p2, place i div n_p2; interleaved, the cells come symbol by symbol. n:",
+    "the cells (a multiple of n_p2). On cells: rp.symbol.Interleave"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 8.3.5",
+  "tags": ["dvb-t2"],
+  "params": {
+    "n": {"default": 1840, "type": "int", "min": 1},
+    "n_p2": {"default": 8, "type": "int", "min": 1, "max": 16}
+  },
+  "length": {"param": "n"},
+  "cols": {"param": "n_p2"}
+}
