@@ -1,0 +1,16 @@
+{
+  "comment": [
+    "DVB-S2X VL-SNR set 2 pilots, over the XFECFRAME that follows the VL-SNR header (14976 data symbols;",
+    "15696 with pilots): DVB-S2's 36-symbol blocks, the first after 540 symbols and then every 1476, and between them",
+    "32-symbol blocks in groups 1 to 9 and a 36-symbol block in group 10"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.5.2, figure 18",
+  "tags": ["dvb-s2x"],
+  "data": 14976,
+  "value": [0.7071067811865475, 0.7071067811865475],
+  "runs": [
+    {"at": 540, "n": 36, "every": 1476, "count": 11},
+    {"at": 1280, "n": 32, "every": 1476, "count": 9},
+    {"at": 14562, "n": 36}
+  ]
+}

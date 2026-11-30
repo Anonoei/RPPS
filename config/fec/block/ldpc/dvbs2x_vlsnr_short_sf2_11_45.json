@@ -1,0 +1,9 @@
+{
+  "extends": "dvbs2x_16200_11_45",
+  "comment": [
+    "DVB-S2X VL-SNR FECFRAME, pi/2-BPSK 11/45 with spreading factor 2, short frame:",
+    "every 15th parity bit from the first is not sent, 810 of them: 15390 bits sent"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.5.2.6, tables 19a-19d",
+  "puncture": {"each": "3960 + 15*i", "n": 810}
+}

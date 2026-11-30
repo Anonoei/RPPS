@@ -67,7 +67,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                 {"base": "interleave", "type": "block", "perm": [...] or {"each": "<i>", "n": N}, "map": "from" | "to", "symbol": 1}
                 {"base": "interleave", "type": "block", "length": D, "cols": 32, "col_perm": [...], "fill": "front"}
                 a "perm" (or "shift", a cyclic shift added per block, with "period") may be a rule: {"kind": "lfsr" |
-                "congruential" | "bit_reversed" | "polynomial" | "twist" | "concat", ...} (rpps.code.types.permutation)
+                "congruential" | "bit_reversed" | "polynomial" | "twist" | "concat", ...} (rpps.code.types.permutation);
+                a block "perm" or row-column form also takes "pad": [bits] after each interleaved block, dropped unread
     Any value can be a load-time parameter: "params": {"ncbps": null}, then {"param": "ncbps"} or {"expr": "..."}.
 
 A reference is the path below config/fec or config/interleave with the kind first: "block/rs/204_188", "conv/k7_171_133/3_4",

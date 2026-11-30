@@ -1,0 +1,9 @@
+{
+  "extends": "dvbs2x_64800_2_9",
+  "comment": [
+    "DVB-S2X VL-SNR FECFRAME, QPSK 2/9, normal frame: every 15th parity bit from the first is not sent, 3240 of them:",
+    "61560 bits sent"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.5.2.6, tables 19a-19d",
+  "puncture": {"each": "14400 + 15*i", "n": 3240}
+}

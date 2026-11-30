@@ -1,0 +1,24 @@
+{
+  "comment": [
+    "DVB-S2X VL-SNR frames by the VL-SNR header's `inverted` and `walsh` (header/physical/dvbs2x_vlsnr). index:",
+    "the standard's (table 18b); set 1 (PLS 129) or 2 (PLS 131); constellation (psk/bpsk: sent as pi/2-BPSK); spread:",
+    "the repetition code of spreading factor 2; data: XFECFRAME symbols, pilots not counted; layout: its pilots;",
+    "ldpc, bch, kbch (BBFRAME bits). No profile reads these frames yet. Not here:",
+    "the dummy frame (index 12) and the unassigned sequences"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.5.2, tables 18a, 18b, 19a-19d",
+  "tags": ["dvb-s2x"],
+  "key": ["inverted", "walsh"],
+  "columns": ["inverted", "walsh", "index", "set", "constellation", "spread", "data", "layout", "ldpc", "bch", "kbch"],
+  "rows": [
+    [0, 0, 0, 1, "psk/qpsk", null, 30780, "dvbs2x/vlsnr_set1", "ldpc/dvbs2x_vlsnr_qpsk_2_9", "bch/dvbs2x_2_9", 14208],
+    [0, 1, 1, 1, "psk/bpsk", null, 30780, "dvbs2x/vlsnr_set1", "ldpc/dvbs2x_vlsnr_medium_1_5", "bch/dvbs2x_medium_1_5", 5660],
+    [0, 2, 2, 1, "psk/bpsk", null, 30780, "dvbs2x/vlsnr_set1", "ldpc/dvbs2x_vlsnr_medium_11_45", "bch/dvbs2x_medium_11_45", 7740],
+    [0, 3, 3, 1, "psk/bpsk", null, 30780, "dvbs2x/vlsnr_set1", "ldpc/dvbs2x_vlsnr_medium_1_3", "bch/dvbs2x_medium_1_3", 10620],
+    [0, 4, 4, 1, "psk/bpsk", "repeat/2", 30780, "dvbs2x/vlsnr_set1", "ldpc/dvbs2x_vlsnr_short_sf2_1_5", "bch/dvbs2x_short_2680", 2512],
+    [0, 7, 5, 1, "psk/bpsk", "repeat/2", 30780, "dvbs2x/vlsnr_set1", "ldpc/dvbs2x_vlsnr_short_sf2_11_45", "bch/dvbs2x_short_11_45", 3792],
+    [0, 6, 9, 2, "psk/bpsk", null, 14976, "dvbs2x/vlsnr_set2", "ldpc/dvbs2x_vlsnr_short_1_5", "bch/dvbs2_short_1_4", 3072],
+    [0, 5, 10, 2, "psk/bpsk", null, 14976, "dvbs2x/vlsnr_set2", "ldpc/dvbs2x_vlsnr_short_4_15", "bch/dvbs2x_short_4_15", 4152],
+    [1, 8, 11, 2, "psk/bpsk", null, 14976, "dvbs2x/vlsnr_set2", "ldpc/dvbs2x_vlsnr_short_1_3", "bch/dvbs2_short_1_3", 5232]
+  ]
+}

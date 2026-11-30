@@ -31,6 +31,11 @@ what to use instead.
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
 ### Added
+- DVB-S2X 128APSK (`apsk/dvbs2x_128apsk`, its bit interleavers and padding), which `dvbs2x/normal` now reads (PLS
+  200, 202). The VL-SNR coding side, as definitions: medium frame LDPC and BCH codes, the shortened and punctured codes
+  (`ldpc/dvbs2x_vlsnr_*`), `repeat/2`, the 900-symbol header (`physical/dvbs2x_vlsnr`), pilot layouts
+  (`dvbs2x/vlsnr_set1`, `set2`) and table `dvbs2x/vlsnr`. No profile reads VL-SNR frames yet.
+- Block interleaver definitions take `pad`: bits sent after each block, dropped on receive.
 - DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
   protection profiles of audio sub-channels (`-p audio=128_3`, `fec/block/uep/dab_audio_*`). Synthetic tests only.
 - Block codes: `"pad"`, zero bits sent after the word and dropped on decoding.

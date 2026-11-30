@@ -3,7 +3,7 @@
   "comment": [
     "The parent of the point sets DVB-S2X adds, each listed in full by its child.",
     "They extend something so that they are not among rp.sync's default blind candidates, which take parameterless",
-    "generic sets only. 128APSK is not defined: its bit padding is not supported"
+    "generic sets only"
   ],
   "ref": "EN 302 307-2 V1.4.1 5.4",
   "tags": ["dvb-s2x"]

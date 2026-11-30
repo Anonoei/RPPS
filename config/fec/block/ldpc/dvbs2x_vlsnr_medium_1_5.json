@@ -1,0 +1,10 @@
+{
+  "extends": "dvbs2x_32400_1_5",
+  "comment": [
+    "DVB-S2X VL-SNR FECFRAME, pi/2-BPSK 1/5, medium frame: its first 640 message bits are 0 and not sent (shortening),",
+    "and every 25th parity bit from the first is not sent, 980 of them: 30780 bits sent"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.5.2.6, tables 19a-19d",
+  "shorten": 640,
+  "puncture": {"each": "6480 + 25*i", "n": 980}
+}

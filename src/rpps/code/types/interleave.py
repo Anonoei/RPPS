@@ -129,6 +129,9 @@ class block_interleaver(_code):
     shift: a cyclic shift per block, added to the permutation modulo n: block r uses (perm[i] + shift[r % period]) % n.
         A list, or a permutation by rule. "period" (default: all of them): blocks after which r starts again; a frame
         start (`mark_frame`, a control) starts it again too (`block_shifted`).
+    pad: bits sent after each interleaved block, which the decoder drops unread (a list of 0s and 1s, or {"each": "1",
+        "n": 84}: a word filled up to a size the frame wants), so a block is longer sent than interleaved (`block_padded`;
+        not with shift)
     encode() interleaves, decode() undoes it, on bits, symbols or soft values (any dtype), whole blocks at a time.
     """
     soft = True # LLRs go through as LLRs, for the decoder after it
@@ -140,7 +143,11 @@ class block_interleaver(_code):
         else:
             perm, mapping = rowcol(obj["length"], obj["cols"], obj.get("col_perm"), obj.get("fill", "front"), obj.get("row_perm")), "from"
         if "shift" in obj:
+            if "pad" in obj:
+                raise ValueError("block interleaver: \"pad\" or \"shift\", not both")
             return block_shifted(log, perm, obj["shift"], mapping, sym, obj.get("period"))
+        if "pad" in obj:
+            return block_padded(log, perm, obj["pad"], mapping, sym)
         return cls(log, perm, mapping, sym)
 
     def __init__(self, log, perm, mapping="from", symbol=1):
@@ -166,6 +173,28 @@ class block_interleaver(_code):
 
     def _decode(self, bits):
         return self._apply(bits, self.dst), None
+
+class block_padded(block_interleaver):
+    """A block interleaver with fixed bits after each block as sent: `block_bits` go in, `coded_bits` come out, and the
+    decoder drops the extra ones (rpps.code.Interleaver)"""
+    def __init__(self, log, perm, pad, mapping="from", symbol=1):
+        super().__init__(log, perm, mapping, symbol)
+        pad = np.asarray(pad)
+        if pad.ndim != 1 or not len(pad) or not np.isin(pad, (0, 1)).all():
+            raise ValueError("block interleaver: \"pad\" is a list of bits, 0s and 1s")
+        self.tail = pad.astype(bool)
+        self.coded_bits = self.block_bits + len(self.tail)
+        self.den = self.coded_bits
+
+    def encode(self, bits):
+        y = super().encode(bits).reshape(-1, self.block_bits)
+        tail = np.broadcast_to(self.tail, (len(y), len(self.tail))).astype(y.dtype)
+        return np.concatenate((y, tail), axis=1).reshape(-1)
+
+    def _decode(self, bits):
+        x = np.asarray(bits)
+        x = x[:len(x)//self.coded_bits*self.coded_bits].reshape(-1, self.coded_bits)[:, :self.block_bits]
+        return super()._decode(x.reshape(-1))
 
 class block_shifted(_code):
     """A block interleaver whose permutation moves from block to block: block r uses (perm[i] + shift[r % period]) % n,

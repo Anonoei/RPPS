@@ -49,8 +49,8 @@ What is in each part of RPPS, and what is not yet.
         - [X] Turbo product codes (Chase-Pyndiah)
         - [X] Reed-Muller
         - [X] Reed-Solomon dual basis (CCSDS)
-        - [X] LDPC: CCSDS AR4JA, DVB-S2X (normal and short frames); puncturing and shortening
-        - [ ] LDPC: DVB-S2X medium frames, IEEE 802.11n lengths 1296 and 1944, CCSDS C2
+        - [X] LDPC: CCSDS AR4JA, DVB-S2X (normal, short and medium frames, the VL-SNR codes); puncturing and shortening
+        - [ ] LDPC: IEEE 802.11n lengths 1296 and 1944, CCSDS C2
         - [X] Soft Reed-Solomon, ordered statistics, sequential decoding
         - [X] Turbo: CCSDS (rates 1/2 to 1/6), its permutation a definition
         - [X] Turbo: DVB-RCS and RCS2 duo-binary
@@ -163,7 +163,7 @@ Not checked against the system's text; writing one may show something missing.
 | DRM | Pilot phases as expressions in resource maps, logical channels, mode detection, hierarchical mapping, FAC |
 | ISDB-T | Layer maps and splitting, TMCC, transport stream remultiplexing |
 | IEEE 802.11n | LDPC matrices and rate matching, bit stream parser, HT maps, HT detection, multi-antenna sync |
-| DVB-S2X | 128APSK padding, medium and VL-SNR frames |
+| DVB-S2X | VL-SNR reception (the codes, header and pilot layouts ship): acquisition at its SNRs, PL scrambling that differs between pi/2-BPSK data and pilots |
 | DVB-RCS2 return, DVB-SH | Burst and waveform tables; verified 3GPP2 turbo definitions |
 | GSM, EDGE | Block-diagonal interleaving across bursts |
 | DAB | FIG parsing, the sub-channel selected from the FIC, DAB+ |
