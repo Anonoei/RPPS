@@ -25,8 +25,8 @@ def changed(i, **keys):
     return [({**s, **keys} if n == i else s) for n, s in enumerate(STEPS)]
 
 def test_bad_json_names_the_file_and_line(write):
-    f = write(None, '{"steps": [\n {"sync": "timing"},\n]}')
-    with pytest.raises(ConfigError, match=rf"{f.name}:3:1"):
+    f = write(None, '{"steps": [\n {"sync": "timing"}\n {}]}') # (a missing comma: every Python places it alike)
+    with pytest.raises(ConfigError, match=rf"{f.name}:3:2"):
         rp.profile.load("mine/p")
 
 def test_a_step_error_names_the_profile_and_step(write):

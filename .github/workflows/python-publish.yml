@@ -19,7 +19,7 @@ jobs:
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 120 # Each wheel job tests three Pythons in turn: about 25 minutes each on Windows
     strategy:
       fail-fast: false
       matrix:
