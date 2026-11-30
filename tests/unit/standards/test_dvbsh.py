@@ -184,16 +184,17 @@ def eframe(rng, k):
 
 # ---- 5.6: TDM
 
-def gold(n):
-    """5.6.4.3, code 0: R(i) = 2 z(i + 131072) + z(i)"""
+def gold(n, code=0):
+    """5.6.4.3: R(i) = 2 z(i + 131072) + z(i), z of the Gold code `code`"""
     need = n + 131072
-    x = np.zeros(need + 18, np.int8)
+    x = np.zeros(need + code + 18, np.int8)
     y = np.ones(need + 18, np.int8)
     x[0] = 1
-    for i in range(need):
+    for i in range(need + code):
         x[i + 18] = x[i + 7] ^ x[i]
+    for i in range(need):
         y[i + 18] = y[i + 10] ^ y[i + 7] ^ y[i + 5] ^ y[i]
-    z = x ^ y
+    z = x[code:code + len(y)] ^ y
     return 2*z[131072:131072 + n] + z[:n]
 
 SOF = bytes.fromhex("F3484536B855DF1B6FD32468F368BC5A6CD02627074CB0A41197970508F31EDDACCF9E4F")
@@ -393,6 +394,12 @@ def test_ofdm_frame_start_from_the_tps(rng):
     p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1, start="tps")
     sizes = [5000]*(len(y)//5000)
     np.testing.assert_array_equal(run(p, y, sizes + [len(y) - sum(sizes)], Fs=64e6/7/8)["data"], got)
+
+@pytest.mark.parametrize("code", [0, 1, 137])
+def test_the_scrambling_codes(code):
+    """5.6.4.3: R(i) of the Gold code n, a PL slot of it"""
+    s = rp.sequence.load("dvbs2_pl", n=code)
+    np.testing.assert_array_equal(2*s.bits(2176, 131072) + s.bits(2176), gold(2176, code))
 
 def test_the_16qam_demultiplexer():
     """5.7.1.2: x0, x1, x2, x3 to b0, b2, b1, b3"""

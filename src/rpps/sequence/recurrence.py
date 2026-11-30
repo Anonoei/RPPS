@@ -115,6 +115,9 @@ class Recurrence:
         self.name = name
         self.specs = [dict(c) for c in components]
         self.components = [_component(c) for c in self.specs]
+        self.advance = [int(c.get("advance", 0)) for c in self.specs] # outputs each component starts after (a Gold code's n)
+        if min(self.advance, default=0) < 0:
+            raise ValueError(f"{name}: a component's \"advance\" is 0 or more")
         if not self.components:
             raise ValueError(f"{name}: a sequence needs at least one component")
         self.skip = int(skip)
@@ -150,8 +153,8 @@ class Recurrence:
     def bits(self, n, start=0):
         """n bits from position `start`, as 0/1"""
         out = np.zeros(start + n, dtype=np.uint8)
-        for c in self.components:
-            out ^= c.first(self.skip + start + n)[self.skip:]
+        for c, a in zip(self.components, self.advance):
+            out ^= c.first(a + self.skip + start + n)[a + self.skip:]
         return out[start:]
 
     def __repr__(self):

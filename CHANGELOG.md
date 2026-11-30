@@ -98,6 +98,8 @@ what to use instead.
 - `dvbsh/ofdm` `start: "tps"`: an input that begins anywhere, the SH frame found from the TPS (maps `dvbt/tps_1k`,
   `tps_4k`); `{"sync": "ofdm", "method": "word"}` takes `where`, `span` and `values`, a condition on the bits of the
   frame it starts at.
+- `dvbsh/tdm` takes the physical layer scrambling code (`code`); `sequence/dvbs2_pl` takes the Gold code `n`;
+  recurrence sequence components take `"advance"`.
 - Block codes: `"send"`, the codeword positions sent, in order. Forney interleavers take symbols of any width.
 - ISDB-T (ARIB STD-B31): profile `isdbt/native` (modes 1-3, coherent and DQPSK segments, receive only): each frame's
   TMCC sets the three layers' segments, modulation, code rate and time interleaving; each layer's transport packets are
