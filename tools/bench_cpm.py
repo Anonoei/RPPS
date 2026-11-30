@@ -1,9 +1,9 @@
 """The CPM receiver (rpps.wave.CPM) measured: bit error rate against Eb/N0, and throughput
 
-    python tools/cpm_bench.py                         # BER curves of every modulation, then throughput
-    python tools/cpm_bench.py --mods soqpsk/irig106 --ebn0 4 6 8 10 --bits 2000000
-    python tools/cpm_bench.py --only speed
-    python tools/cpm_bench.py --update-baseline       # keep this machine's results in .benchmarks/ (--check compares)
+    python tools/bench_cpm.py                         # BER curves of every modulation, then throughput
+    python tools/bench_cpm.py --mods soqpsk/irig106 --ebn0 4 6 8 10 --bits 2000000
+    python tools/bench_cpm.py --only speed
+    python tools/bench_cpm.py --update-baseline       # keep this machine's results in .benchmarks/ (--check compares)
 
 BER receivers, all on one signal in white noise:
 
@@ -221,7 +221,7 @@ def main(argv=None):
     ap.add_argument("--only", choices=("ber", "speed"))
     _bench.add_args(ap)
     args = ap.parse_args(argv)
-    rec = _bench.Record("cpm_bench")
+    rec = _bench.Record("cpm")
     if args.only != "speed":
         ber(args, rec)
     if args.only != "ber":

@@ -1,8 +1,8 @@
 """Where a profile's receive time goes: each shipped profile on a synthetic signal, its steps' own time over air time
 
-    python tools/profile_bench.py                     # every profile below, about 0.2 s of signal each
-    python tools/profile_bench.py --only dvbs2/normal lte/downlink --seconds 0.5
-    python tools/profile_bench.py --update-baseline   # keep this machine's numbers in .benchmarks/ (--check compares)
+    python tools/bench_profile.py                     # every profile below, about 0.2 s of signal each
+    python tools/bench_profile.py --only dvbs2/normal lte/downlink --seconds 0.5
+    python tools/bench_profile.py --update-baseline   # keep this machine's numbers in .benchmarks/ (--check compares)
 
 Each profile transmits its own signal (`p.tx()`; LTE and NR from rpps.grid.<x>.tx), with the inputs its tests use (TS
 packets for DVB-S, AX.25 frames at 1200 baud, Mode S squitters...). The signal goes through a carrier offset, a timing

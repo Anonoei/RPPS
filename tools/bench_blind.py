@@ -1,8 +1,8 @@
 """Blind coding analysis measured: which codes and scramblers rpps.analysis.identify breaks, from how many symbols
 
-    python tools/blind_bench.py                                   # every case, the default budgets and Es/N0
-    python tools/blind_bench.py --cases conv_k7_34 cascade_idle --esn0 8 4 --symbols 8192 32768
-    python tools/blind_bench.py --jobs 4 --update-baseline        # keep it in .benchmarks/ (--check compares)
+    python tools/bench_blind.py                                   # every case, the default budgets and Es/N0
+    python tools/bench_blind.py --cases conv_k7_34 cascade_idle --esn0 8 4 --symbols 8192 32768
+    python tools/bench_blind.py --jobs 4 --update-baseline        # keep it in .benchmarks/ (--check compares)
 
 Each case is a synthetic QPSK stream (random data unless the case says otherwise), its symbols turned a quarter turn,
 cut at a random bit, with complex Gaussian noise at the given Es/N0 (unit symbol energy), given to
@@ -170,7 +170,7 @@ def main(argv=None):
     jobs = [(c, e, n, a.seed) for c in a.cases for e in a.esn0 for n in sorted(a.symbols)]
     with ProcessPoolExecutor(a.jobs) as ex:
         res = list(ex.map(trial, jobs))
-    rec = _bench.Record("blind_bench")
+    rec = _bench.Record("blind")
     print(f"{'case':12} " + " ".join(f"{e:>7.1f}dB" for e in a.esn0) + "   (fewest symbols broken at; - never)    s at max")
     for c in a.cases:
         row = []

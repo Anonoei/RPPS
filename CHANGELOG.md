@@ -7,6 +7,9 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- The benchmarks are `tools/bench_<name>.py`: `ident_bench.py` is `bench_ident.py`, and likewise `blind`, `cpm`, `device`,
+  `effort`, `finder`, `lte`, `modclass`, `parallel`, `profile` and `resample`; `tpc_ber.py` is `bench_fec.py`. Kept
+  results move with them: `.benchmarks/blind_bench` is `blind`, `cpm_bench` is `cpm`.
 - Definitions named after one standard's folder or a common name are flat, with the standard's number: `uep/gsm/*` is
   `uep/gsm_*`, `uep/m17/*` is `uep/m17_*`, `concat/gsm/tch_fs` is `concat/gsm_tch_fs`, `concat/dvbrcs2/burst` is
   `concat/dvbrcs2_burst`, `interleave/block/gsm/*` is `block/gsm_*`, `forney/gsm/tch_fs` is `forney/gsm_tch_fs`;
@@ -43,6 +46,8 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- `tools/bench_fec.py`: BER and FER of the main codes (convolutional, LDPC, turbo, TPC, polar, short block, algebraic),
+  a chart a family, and the Eb/N0 each needs compared with a baseline to catch decoder regressions.
 - `rp.profile.chart(name)` and `python -m rpps graph`: what a definition needs and does as a tree, a Mermaid flowchart,
   an HTML page or JSON: params, requirements, steps and branches with the definitions each reads, controls, messages,
   parents, children and who names it.

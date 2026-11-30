@@ -50,11 +50,16 @@ docs/                the guides (markdown; docs/api/ and the llms files are gene
 projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 ...), each with a README
 data/                captures (git-ignored)
 tools/               builder.py (the local build helper), gen_docs.py (API pages and llms files for the site),
-                     benchmarks run by hand (bench_stages.py, parallel_bench.py, resample_bench.py, effort_bench.py,
-                     modclass_bench.py, blind_bench.py, ident_bench.py, cpm_bench.py, tpc_ber.py); each takes --save, --update-baseline and --check (tools/_bench.py),
-                     keeping this machine's results in the git-ignored .benchmarks/<bench>/
+                     benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
+                     finder, effort, lte, parallel, device, resample); each takes --save, --update-baseline and --check
+                     (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
 setup.py             builds the native module and copies config/
 ```
+
+**Decoder regressions:** `python tools/bench_fec.py --check` measures the BER and FER of the main codes (convolutional,
+LDPC, turbo, TPC, polar, short block and algebraic) and compares the Eb/N0 each needs with this machine's baseline
+(`--update-baseline` on a good commit first); its charts, in `.benchmarks/fec/charts/`, draw the baseline behind
+the new curves. Run it after touching a decoder or its kernel.
 
 `python -m rpps` has `ls`, `show <ref>`, `steps`, `rx`, `tx`, `survey`, `profile`, `solve` and `fmt`. In code,
 `rp.load("<resource>/<name>", **params)` loads any definition.
@@ -115,7 +120,7 @@ Pitfalls found the hard way:
 - **Size `parallel_for` chunks by work** (about 128k multiply-adds), not items; the pool is persistent and reset after a fork.
 - **Keep BLAS products out of per-block paths:** OpenBLAS spins between calls and slows everything around it
   (`OPENBLAS_NUM_THREADS=1` shows it).
-- **Benchmark best-of-N in one process** (`tools/bench_stages.py`, `parallel_bench.py`, `resample_bench.py`).
+- **Benchmark best-of-N in one process** (`tools/bench_stages.py`, `bench_parallel.py`, `bench_resample.py`).
 
 ## Device kernels (GPU)
 
@@ -139,8 +144,8 @@ well as on the pretend device (`tests/support/fakedevice.py`, which CI uses); `R
   run the host decoder, which stays the reference.
 - They compute in float32 (consumer GPUs run float64 at a fraction of the rate): tests compare decisions where the host
   converges, and frame failures at the waterfall within a margin.
-- Measure with `python tools/device_bench.py` (per kernel, host against device, by batch size) and
-  `python tools/parallel_bench.py 64 4 --device --batch 16` (the DVB-S2 region end to end), on an idle machine: the host
+- Measure with `python tools/bench_device.py` (per kernel, host against device, by batch size) and
+  `python tools/bench_parallel.py 64 4 --device --batch 16` (the DVB-S2 region end to end), on an idle machine: the host
   side uses every core, so a busy one flatters the GPU.
 
 Pitfalls found the hard way:

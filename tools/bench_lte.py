@@ -1,8 +1,8 @@
 """Real-time factor of the LTE downlink profile: one thread against `pipelined` (the trunk and the branches a thread each)
 
-    python tools/lte_bench.py                    # 50 RB at 15.36 MS/s, 40 frames (0.4 s of signal)
-    python tools/lte_bench.py --n-rb 25 --frames 100
-    python tools/lte_bench.py --update-baseline  # keep this machine's numbers in .benchmarks/ (--check compares)
+    python tools/bench_lte.py                    # 50 RB at 15.36 MS/s, 40 frames (0.4 s of signal)
+    python tools/bench_lte.py --n-rb 25 --frames 100
+    python tools/bench_lte.py --update-baseline  # keep this machine's numbers in .benchmarks/ (--check compares)
 
 A synthetic downlink (rpps.grid.lte.tx: two ports, SIB1 every 20 ms, 15 dB SNR, a 3.1 kHz offset) received by
 `lte/downlink` in blocks of `--block` samples. Each way is run once to warm up and the next run is timed. The factor is
