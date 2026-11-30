@@ -124,7 +124,8 @@ class Header(Pipe):
     def pos_rate(self, decode):
         if decode or not self.framed or not self.length:
             return 1.0
-        return self.length/(self.length - self.header_bits - self.fcs_bits)
+        room = self.length - self.header_bits - self.fcs_bits # (none: a frame of its header alone, out of no payload)
+        return self.length/room if room else 1.0
 
     # ---- control
 
@@ -431,6 +432,9 @@ class Header(Pipe):
             v = self._tx_values(len(payload))
             pad = np.zeros(0, bool)
             if self.framed and self.length:
+                if len(payload) > self.length - self.header_bits - self.fcs_bits:
+                    raise ValueError(f"header {self.name}: a frame of {self.length} bits has no room for a payload of "
+                                     f"{len(payload)} (what a header holds itself is its fields)")
                 pad = np.zeros(self.length - self.header_bits - self.fcs_bits - len(payload), bool)
             hdr = self.build(v)
             head = np.concatenate((self.preamble, hdr))
@@ -442,7 +446,8 @@ class Header(Pipe):
             publish(data.meta, self, {"frame_bits": whole}, at=at, out=n_out + len(self.preamble), span=None, group=at) # (no end: the next frame start ends it)
             out.append(np.concatenate((head, payload, tail, pad)))
             n_out += len(head) + len(payload) + len(tail) + len(pad)
-        if not self.framed or not self.length: # One frame per call, from a frame start
+        # One frame per call, from a frame start: no frame length, or one that leaves a payload no room
+        if not self.framed or not self.length or self.length == self.header_bits + self.fcs_bits:
             if self._start or len(x):
                 self._start = False
                 frame(x, pos)

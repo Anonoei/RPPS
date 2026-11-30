@@ -4,7 +4,8 @@
     "descrambler), then a branch per input stream, each a BBHEADER that keeps the frames of its ISI (MATYPE-2, with",
     "SIS/MIS 0). Each frame's PLS sets the BBFRAME length of every branch's BBHEADER, ahead of it. Out comes {stream:",
     "its data fields}. Two streams, `isi_a` and `isi_b`; another is another branch with its own BBHEADER step and a",
-    "line in the PLS's drive. Transmit with dvbs2/normal, giving each frame's `sis` 0 and `isi`"
+    "line in the PLS's drive. Transmitting, a frame is one stream's data field ({\"a\":",
+    "bits}), its MODCOD the fields of `pls`"
   ],
   "ref": "EN 302 307-1 5.1.6",
   "tags": ["dvb-s2"],
@@ -42,6 +43,7 @@
     {
       "branch": "streams",
       "order": ["a", "b"],
+      "tx": {},
       "branches": {
         "a": [
           {"link": "header", "id": "bb_a", "name": "dvbs2_bb", "select": {"sis": 0, "matype2": {"param": "isi_a"}}}

@@ -57,8 +57,10 @@ class Change:
 
     params: {slot: {parameter: value}}. Ahead targets are applied as the tag (`hop`, `pos`: a position in slot hop's input)
     reaches them; late targets have their position in `back` ({slot: input position}); `s0` is the position at the start
-    of the re-run span"""
-    __slots__ = ("key", "fields", "origin", "at", "seq", "params", "hop", "pos", "fwd", "back", "s0", "step", "group", "btargets")
+    of the re-run span. lead: a transmitter's frame start (Runner.drive): carried forward to before what a step inserts
+    there (a sync word), not to the data after it"""
+    __slots__ = ("key", "fields", "origin", "at", "seq", "params", "hop", "pos", "fwd", "back", "s0", "step", "group", "btargets",
+                 "lead")
 
     def copy(self):
         c = Change.__new__(Change)
@@ -248,7 +250,7 @@ class Runner:
         # Changes waiting at this slot's input go on to its output once the slot has read past them
         for ch in self.changes:
             if ch.hop == i and i not in ch.fwd and ch.fwd and ch.pos < slot.in_end:
-                ch.pos, ch.hop = slot.map.fwd(ch.pos), i + 1
+                ch.pos, ch.hop = (slot.map.before if ch.lead else slot.map.fwd)(ch.pos), i + 1
         unplaced = {id(ch) for ch in self._fresh} # (published in this piece: their back targets are set once it is through)
         self.changes = [ch for ch in self.changes if ch.fwd or ch.back or id(ch) in unplaced]
         return out
@@ -385,7 +387,7 @@ class Runner:
             self._handed.pop(next(iter(self._handed)))
         return sorted((m for m in out if self.kinds is None or m.kind in self.kinds), key=lambda m: m.sample)
 
-    def inject(self, entry, fields, pos, key):
+    def inject(self, entry, fields, pos, key, lead=False):
         """Fields a step outside this runner published (another branch's header, a burst cutter's labels), driving this
         runner's steps from `pos` of its input, as its own header's would"""
         if key in self._keys:
@@ -400,7 +402,24 @@ class Runner:
         self._seq += 1
         ch.seq = self._seq
         ch.fwd, ch.hop, ch.pos = set(params), 0, pos
-        ch.group, ch.btargets, ch.back, ch.s0 = (-1, pos), [], {}, None
+        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, lead
+        self.changes.append(ch)
+
+    def drive(self, sid, params, pos, key):
+        """Parameters of step `sid` set from `pos` of this runner's input (a transmitter's frame: rpps.profile.branch_tx);
+        those of the runner's first operator at once, so a call with no items (a header with no payload) takes them"""
+        slots = {i: dict(params) for i in self._step_slots.get(sid, [])}
+        if 0 in slots:
+            self._apply(self.slots[0], slots.pop(0), pos)
+        if not slots or key in self._keys:
+            return
+        self._keys.add(key)
+        ch = Change()
+        ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(params), -1, pos, slots, sid
+        self._seq += 1
+        ch.seq = self._seq
+        ch.fwd, ch.hop, ch.pos = set(slots), 0, pos
+        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, False
         self.changes.append(ch)
 
     def to_input(self, pos):
@@ -605,7 +624,7 @@ class Runner:
             ch.fwd = set() # The publisher said none of its output is affected
         ch.group = group
         ch.btargets = sorted((i for i in params if i < origin), reverse=True)
-        ch.back, ch.s0 = {}, None
+        ch.back, ch.s0, ch.lead = {}, None, False
         if not ch.fwd and not ch.btargets:
             return None
         self.changes.append(ch)

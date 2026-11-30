@@ -338,6 +338,15 @@ class PosMap:
         a = self.a[k]
         return a[1] + (i - a[0])*a[2]
 
+    def before(self, i):
+        """Output position where what comes of input position i begins: past the output of the input before it, so ahead
+        of anything inserted at i"""
+        k = bisect.bisect_left(self.a, i, key=_IN) - 1
+        if k < 0:
+            return i*self.r0
+        a = self.a[k]
+        return a[1] + (i - a[0])*a[2]
+
     def back(self, o):
         """Input position of output position o"""
         if not self.a:

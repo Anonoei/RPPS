@@ -391,7 +391,7 @@ class BranchChain(Runner):
         self._seq += 1
         ch.seq = self._seq
         ch.fwd, ch.hop, ch.pos = set(slots), 0, pos
-        ch.group, ch.btargets, ch.back, ch.s0 = (-1, pos), [], {}, None
+        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, False
         self.changes.append(ch)
 
     def inject(self, entry, fields, pos, key):

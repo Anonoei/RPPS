@@ -46,6 +46,12 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- Profiles that end in branches transmit where their branch step has `"tx"` (`rp.profile.branch_tx`): frames of
+  {branch: bits} with {step id: fields}, placed by `take` and `select`, driven by the controls, `"fill"`ed where no
+  branch reads. `p25/tsdu`, `dmr/burst`, `dvbs2/mis`, `dvbsh/tdm` and `dvbsh/ofdm`; `rpps tx` (`--field STEP.NAME=VALUE`)
+  and `rp.profile.Encoder` send through them.
+- Fixed: a framed link header whose frame leaves a payload no room looped forever transmitting; a payload too long for
+  its frame now says so.
 - `tools/bench_fec.py`: BER and FER of the main codes (convolutional, LDPC, turbo, TPC, polar, short block, algebraic),
   a chart a family, and the Eb/N0 each needs compared with a baseline to catch decoder regressions.
 - `rp.profile.chart(name)` and `python -m rpps graph`: what a definition needs and does as a tree, a Mermaid flowchart,

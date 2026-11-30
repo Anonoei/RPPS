@@ -10,6 +10,10 @@ transforms in reverse), its included parts split back: a header part read into t
 own schema), an FCS part dropped (the transmitter makes it), the payload sent with those fields over the profile's
 defaults and the Encoder's. Each packet is one frame (a burst profile: one burst, placed by its burst step).
 `bits(...)` sends bits as they are (`rpps tx` does), `gap` seconds of silence after each.
+
+A profile that ends in branches (rpps.profile.branch_tx) sends each packet as a frame of the branch that gives its kind.
+Its fields are {step id: {field: value}}, a bare field being that kind's step's; a branch code that spans frames gives a
+frame's samples once the packets after it fill it, the rest with `flush()`.
 """
 import numpy as np
 
@@ -28,10 +32,14 @@ class Encoder:
     def __init__(self, profile, rate, kind=None, fields=None, gap=None, hop=None, rate_out=None, linktype=None, **params):
         from .profile import Profile, load
         from .burst import BurstTxRunner
+        from .branch_tx import BranchTxRunner
         self.profile = profile if isinstance(profile, Profile) else load(profile, **params)
         self.rate, self.fields, self.gap = float(rate), dict(fields or {}), gap
         self.tx = self.profile.tx()
         self.bursts = isinstance(self.tx, BurstTxRunner)
+        self.branches = isinstance(self.tx, BranchTxRunner)
+        if self.branches and gap is not None:
+            raise ConfigError(f"{self.profile.name} ends in branches, whose frames come out as they fill: no gap")
         if self.bursts:
             bt = self.tx.burst_tx
             if gap is not None:
@@ -50,12 +58,20 @@ class Encoder:
     # ---- bits
 
     def bits(self, bits, fields=None, last=False):
-        """The samples of these bits (bool, MSB first; or bytes) sent as one frame, or burst"""
+        """The samples of these bits (bool, MSB first; or bytes) sent as one frame, or burst (a profile that ends in
+        branches: those of the frames that are full by now)"""
         import rpps as rp
         if isinstance(bits, (bytes, bytearray)):
             bits = np.unpackbits(np.frombuffer(bytes(bits), np.uint8)).astype(bool)
         f = {**self.fields, **(fields or {})} or None
-        if self.bursts:
+        if self.branches:
+            branch, step = self._branch()
+            nested = {k: v for k, v in (f or {}).items() if isinstance(v, (dict, list))}
+            if flat := {k: v for k, v in (f or {}).items() if k not in nested}:
+                nested[step] = {**flat, **nested.get(step, {})}
+            o = self.tx({branch: np.asarray(bits, bool)}, fields=nested, rate=self.rate, flush=last)
+            x = np.asarray(o.data, dtype=np.complex64)
+        elif self.bursts:
             o = self.tx(rp.Data(np.asarray(bits, bool), Fs=self.rate, sps=1), fields=f, flush=last)
             x = np.asarray(o.data, dtype=np.complex64)
         else:
@@ -70,12 +86,21 @@ class Encoder:
         return rp.Data(x, Fs=o.Fs)
 
     def flush(self):
-        """A burst profile: the samples of the bursts not given yet (the stream ends); otherwise nothing"""
+        """A burst or branch profile: the samples not given yet (the stream ends); otherwise nothing"""
         import rpps as rp
-        if not self.bursts:
+        if not (self.bursts or self.branches):
             return rp.Data(np.zeros(0, np.complex64), Fs=self.Fs or 1.0)
         o = self.tx.flush()
         return rp.Data(np.asarray(o.data, dtype=np.complex64), Fs=o.Fs)
+
+    def _branch(self):
+        """(the branch that gives the packets' kind, the step that emits it)"""
+        self.rule()
+        sid = self.profile.kinds()[self.kind]
+        for name, c in self.tx.chains.items():
+            if any(st.id == sid for st in c.steps):
+                return name, sid
+        raise ConfigError(f"Encoder {self.profile.name}: kind {self.kind!r} is not a branch's: send with profile.tx()")
 
     # ---- packets
 

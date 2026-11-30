@@ -10,7 +10,7 @@
     "Out come the transport packets (less their sync byte, their CRC-16 checked) of EFRAMEs whose header checks.",
     "The modulation and the frame length (frame_cus, which the frame sync needs before it reads anything:",
     "a frame whose signalling says it holds more is not read, and reported) are parameters.",
-    "Nothing after the interleaver comes out until its longest delay has passed. Receive only. Not read:",
+    "Nothing after the interleaver comes out until its longest delay has passed. Not read:",
     "the low latency extension's second multiplex, other scrambling sequences, SHIP's physical services (every",
     "EFRAME's packets come out together). Synthetic tests only"
   ],
@@ -67,6 +67,17 @@
     {
       "branch": "frame",
       "id": "split",
+      "tx": {
+        "frame": {"expr": "frame_cus*2016"},
+        "fill": [
+          {
+            "range": [0, 288],
+            "word": "0xF3484536B855DF1B6FD32468F368BC5A6CD02627074CB0A41197970508F31EDDACCF9E4F",
+            "bits": 288
+          },
+          {"after": "data", "scramble": "additive/dvbs2_bb"}
+        ]
+      },
       "take": {
         "signalling": [[288, 6048]],
         "data": {

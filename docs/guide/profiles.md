@@ -270,6 +270,29 @@ table's row, and constants under `"values"`); `"delay": 1` is signalling that de
  "branches": {"fic": [...], "msc": [...]}}
 ```
 
+### Transmitting frames
+
+A branch step with `"tx"` also transmits. A call sends frames, each `{branch: bits}`; the fields, `{step id: {field:
+value}}`, are the headers' as sent and what the receiver's sync steps would say of the frame, which `select` reads to
+know the frame's branches. `take` places each branch's items, the controls drive the steps as they do on receive, and
+`"tx"` fills what no branch reads (DMR's sync word) and gives the frame's length where the receiver has none
+([`rpps.profile.branch_tx`](../api/profile.md)):
+
+```python
+import numpy as np
+import rpps as rp
+
+tx = rp.profile.load("dmr/burst").tx()
+info = bytes(range(12))
+wave = tx({"slot": b"", "data": b""},
+          fields={"fs": {"word": "bs_data"}, "slot_type": {"cc": 5, "dt": 3}, "info": {"info": info}}, rate=4800)
+end = tx.flush()
+assert wave.meta.Fs == 48000 and len(wave) + len(end) >= 132*10
+```
+
+`p25/tsdu`, `dmr/burst`, `dvbs2/mis`, `dvbsh/tdm` and `dvbsh/ofdm` transmit; `rpps tx` and `rp.profile.Encoder` send
+each packet as a frame of its kind's branch (`--field fs.word=bs_data`).
+
 A frame whose ranges are unknown or don't fit is not read, and reported (`stream.control.reports`, `"take"`). What else
 signalling needs ([`rpps.profile.branch`](../api/profile.md), `rpps.profile.control`, `rpps.link.header`):
 

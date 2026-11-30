@@ -56,6 +56,7 @@
     {
       "branch": "tsdu",
       "take": {"nid": [[0, 64]], "tsbk": {"ranges": [[64, null]], "unit": 196}},
+      "tx": {},
       "branches": {
         "nid": [
           {"code": "block", "id": "nid_bch", "name": "bch/p25_nid"},
