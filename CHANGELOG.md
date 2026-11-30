@@ -282,6 +282,8 @@ what to use instead.
 - Turbo decoders decode a call's words together (LTE turbo about 1.5x faster a thread, more for short blocks).
 
 ### Fixed
+- Burst analysis: the TDMA frame and plan frame are fitted to the bursts' starts. They kept the error of the time unit
+  they were found on (5000.52 samples reported for bursts exactly 5000 apart).
 - A branch that read ranges out of order (`take`) placed controls and messages at wrong positions.
 - A header with no payload no longer reverts its fields' controls at once; a change from a step after `link packets`
   reaches other branches within the frame it was read in.
