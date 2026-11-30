@@ -284,7 +284,7 @@ def _align(m, ctx):
     from ... import sync
     return sync.Align(_need(m, "period", "align"), markers=m.get("markers"), pattern=m.get("pattern"), unit=m.get("unit", 8),
                       polarity=m.get("polarity", True), name=m.get("name", "align"), start=m.get("start", "any"),
-                      publish=m.get("publish", False), **_given(m, ("check", "ok", "acquire", "threshold", "misses")))
+                      publish=m.get("publish", False), **_given(m, ("check", "ok", "acquire", "threshold", "misses", "grid")))
 
 @register_step("sync", "startstop")
 def _startstop(kind, spec, rep, ctx):

@@ -6,6 +6,11 @@ A check says, for every bit offset, how well a block starting there fits. A defi
     {"word": "0x8B", "bits": 8}                 these bits ("order": "msb"), up to "errors" wrong
     {"weight": 4, "bits": 7}                    a constant-weight character: exactly `weight` ones
     {"same": [35], "bits": 7}                   the unit repeats at these offsets (a copy sent again later)
+    {"crc": "crc16_fire", "over": [16, 88],     a CRC (config/crc) over bits [start, end) of the unit matches the field
+     "field": 0}                                at bit "field" (default: right after them, at `end`), as the CRC is sent
+                                                (a superframe found by the check word of its header: a Fire code). A unit
+                                                whose covered bits and field are all zeros fails: a CRC from zero passes
+                                                them, and they mark nothing
     {"code": "rds"}                             a check word of a config/fec/words code (rpps.code.words): its parity
                                                 holds; a code with a cycle of offset words says which block it is, so
                                                 the cycle's phase is found too
@@ -14,7 +19,7 @@ A check says, for every bit offset, how well a block starting there fits. A defi
     {"majority": [0, 49, 98], "check": check}   the check of the bit-by-bit majority of the copies at these offsets
                                                 (an odd number: a word sent three times over)
 
-`word`, `weight`, `same` and `code` take "at": [offsets] from the block's start (default [0]); the score is the
+`word`, `weight`, `same`, `crc` and `code` take "at": [offsets] from the block's start (default [0]); the score is the
 fraction of them that fit. Offsets are in bits, and may reach past the period: `Align` waits for those bits.
 
 `build(spec)` gives the Check, whose `score(bits, ks)` is [cycle position, offset] -> 0..1.
@@ -82,6 +87,39 @@ class SameCheck(_Unit):
             ok &= (u == _take(b, starts + s, self.bits)).all(axis=1)
         return ok
 
+class CrcCheck(_Unit):
+    def __init__(self, crc, over, field=None, at=None):
+        from ..link.serial import load
+        self.crc = load(f"crc/{crc}").encoder
+        first, end = (int(v) for v in over)
+        field = end if field is None else int(field)
+        if not 0 <= first < end or field < 0:
+            raise ConfigError("a crc check's \"over\" is [start, end) bits of the unit, \"field\" where its CRC is (0 or more)")
+        self.first, self.end, self.field = first, end, field
+        super().__init__(max(end, field + self.crc.width), at)
+
+    def fits(self, b, starts):
+        c, n = self.crc, len(starts)
+        starts = np.asarray(starts, np.int64)
+        width, mask, poly = c.width, np.uint64(c.mask), np.uint64(c.poly)
+        reg = np.full(n, c.init, np.uint64)
+        top, one = np.uint64(width - 1), np.uint64(1)
+        any_ = np.zeros(n, bool)
+        for k in range(self.first, self.end + c.pad): # (one bit of every unit at a time)
+            bit = b[starts + k] if k < self.end else np.zeros(n, bool)
+            any_ |= bit
+            fb = ((reg >> top) ^ bit.astype(np.uint64)) & one
+            reg = ((reg << one) & mask) ^ (poly*fb)
+        field = _take(b, starts + self.field, width)
+        shifts = np.arange(width) if c.refout else np.arange(width - 1, -1, -1)
+        got = (field.astype(np.uint64) << shifts.astype(np.uint64)).sum(axis=1, dtype=np.uint64)
+        if c.refout:
+            rev = np.zeros(n, np.uint64)
+            for i in range(width):
+                rev |= ((reg >> np.uint64(i)) & one) << np.uint64(width - 1 - i)
+            reg = rev
+        return (got == ((reg ^ np.uint64(c.xorout)) & mask)) & (any_ | field.any(axis=1))
+
 class CodeCheck(Check):
     def __init__(self, code, at=None):
         from ..code.words import load_words
@@ -145,6 +183,7 @@ class MajorityCheck(Check):
         return self.inner.score(votes > len(self.copies)//2, ks)
 
 _KEYS = {"word": ("word", "bits", "order", "errors", "at"), "weight": ("weight", "bits", "at"), "same": ("same", "bits", "at"),
+         "crc": ("crc", "over", "field", "at"),
          "code": ("code", "at"), "all": ("all",), "any": ("any",), "majority": ("majority", "check")}
 
 def build(spec):
@@ -168,10 +207,12 @@ def build(spec):
             return WeightCheck(**args)
         if kind == "same":
             return SameCheck(**args)
+        if kind == "crc":
+            return CrcCheck(**args)
         if kind == "code":
             return CodeCheck(**args)
         if kind == "majority":
             return MajorityCheck(args["majority"], build(args["check"]))
         return (AllChecks if kind == "all" else AnyCheck)([build(s) for s in args[kind]])
-    except (TypeError, KeyError) as e:
+    except (TypeError, KeyError, ValueError, FileNotFoundError) as e:
         raise ConfigError(f"check {kind}: {e}") from None

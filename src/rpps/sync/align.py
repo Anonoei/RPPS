@@ -34,14 +34,21 @@ class Align(BitStage):
         (a decoder after it counts words from its first bit): losing lock drops the cycle it happens in, through the
         period that missed.
 
+    grid: bits between the offsets a period may start at, counted from the first bit given (default 1: any bit), a
+    divisor of a period's bits: a superframe of whole frames, given frame-aligned bits, starts on a frame (and a short
+    check word is looked at no more than that)
+
+    `period` and `grid` can be controlled (a header names a sub-channel's size): a new value starts acquisition over,
+    what was held dropped; the value in use changes nothing.
+
     period: units per period. unit: bits per unit (8: bytes, most significant bit first). acquire: periods to score, at
     least one whole pattern. start: "any" period, or "pattern": the output starts on the pattern's first position (a frame
     of periods: DVB-S energy dispersal restarts every 8 packets). publish: each period out is a frame start, {"frame": k}
-    published from it (rpps.base.control), so a header after it reads one period at a time (DVB-S's transport packets).
+    published from it (rpps.base.control; "bits": the period's), so a header after it reads one period at a time (DVB-S's transport packets).
     Its estimates are in `stream.est[name]`.
     """
     def __init__(self, period, markers=None, pattern=None, unit=8, acquire=None, threshold=0.9, misses=3, polarity=True,
-                 name="align", start="any", publish=False, check=None, ok=0.5):
+                 name="align", start="any", publish=False, check=None, ok=0.5, grid=1):
         if start not in ("any", "pattern"):
             raise ValueError(f"start is 'any' or 'pattern', not {start!r}")
         self.start, self.publish = start, bool(publish)
@@ -63,10 +70,26 @@ class Align(BitStage):
         acquire = max(8, 2*self.length) if acquire is None else int(acquire)
         self.acquire, self.threshold, self.misses = int(acquire), float(threshold), int(misses)
         self.polarity, self.name = bool(polarity), name
+        self.grid = int(grid)
+        self._shape_ok(self.period, self.grid)
         self._w = 1 << np.arange(self.unit - 1, -1, -1) # Unit value from its bits, first bit most significant
 
     def __str__(self):
         return f"Align({self.name})"
+
+    CONTROLS = {"period": "live", "grid": "live"}
+
+    def _shape_ok(self, period, grid):
+        if period < 1 or grid < 1 or (period*self.unit) % grid:
+            raise ValueError(f"align: a grid of {grid} bits does not divide a period of {period} units of {self.unit}")
+
+    def control(self, period=None, grid=None):
+        period = self.period if period is None else int(period)
+        grid = self.grid if grid is None else int(grid)
+        self._shape_ok(period, grid)
+        self.period, self.grid = period, grid
+        if self.check is not None:
+            self._look = max(0, self.check.reach - period*self.unit)
 
     @property
     def span(self):
@@ -75,7 +98,8 @@ class Align(BitStage):
 
     def new_state(self, meta):
         return SimpleNamespace(prev=np.zeros(self._history, bool), pending=None, pend_pos=None, locked=False, flip=False, miss=0, index=0,
-                               dropped=0, periods=0, fraction=0.0, boundary=None, locks=0, frames=0)
+                               dropped=0, periods=0, fraction=0.0, boundary=None, locks=0, frames=0,
+                               shape=(self.period, self.grid))
 
     @staticmethod
     def _hard(x):
@@ -93,17 +117,17 @@ class Align(BitStage):
 
     def _estimate_check(self, bits, prev):
         """`_estimate` by the check: `acquire` periods at every offset, scored for every polarity and cycle position"""
-        P, J, L = self.span, self.acquire, self.length
-        ks = np.arange(J*P)
+        P, J, L, g = self.span, self.acquire, self.length, self.grid
+        ks = (np.arange(J)[:, None]*P + np.arange(0, P, g)[None, :]).reshape(-1)
         best = (0.0, 0, False, 0)
         for flip in (False, True) if self.polarity else (False,):
             b = np.concatenate((prev, bits))
-            s = self.check.score(~b if flip else b, ks).reshape(L, J, P)
+            s = self.check.score(~b if flip else b, ks).reshape(L, J, P//g)
             j = np.arange(J)
             sc = np.stack([s[(first + j) % L, j].mean(axis=0) for first in range(L)], axis=1) # [offset, first position]
             off, first = np.unravel_index(int(np.argmax(sc)), sc.shape)
             if sc[off, first] > best[0] + 1e-12:
-                best = (float(sc[off, first]), int(off), flip, int(first))
+                best = (float(sc[off, first]), int(off)*g, flip, int(first))
         return best
 
     def _good_checks(self, st, count, final):
@@ -123,6 +147,8 @@ class Align(BitStage):
         """Best (fraction, bit offset, polarity flipped, pattern position of the first period) over a window of hard bits"""
         from ..math.bits import periodic_scores
         sc = periodic_scores(bits, self.span, self.unit, self._allowed, polarity=self.polarity)
+        if self.grid > 1 and sc.size:
+            sc = np.where((np.arange(sc.shape[1]) % self.grid == 0)[None, :, None], sc, 0.0)
         if not sc.size or sc.max() <= 0:
             return (0.0, 0, False, 0)
         flip, off, first = np.unravel_index(int(np.argmax(sc)), sc.shape)
@@ -130,6 +156,9 @@ class Align(BitStage):
 
     def step(self, x, st, meta):
         x = np.asarray(x)
+        if st.shape != (self.period, self.grid): # (controlled: what was held belongs to the old periods)
+            st.__dict__.update(vars(self.new_state(meta)), dropped=st.dropped + (0 if st.pending is None else len(st.pending)),
+                               periods=st.periods, locks=st.locks, frames=st.frames)
         if st.pending is None:
             st.pending, st.pend_pos = x[:0], meta.pos
         st.pending = np.concatenate((st.pending, x))
@@ -185,7 +214,7 @@ class Align(BitStage):
                 for j in range(k):
                     at = st.pend_pos + j*P
                     anchor(meta, self, at, n_out + j*P)
-                    publish(meta, self, {"frame": st.frames}, at=at, out=n_out + j*P)
+                    publish(meta, self, {"frame": st.frames, "bits": P}, at=at, out=n_out + j*P)
                     st.frames += 1
             out.append(chunk[:k*P])
             st.periods += k
