@@ -135,13 +135,28 @@
   },
   "frame": {"expr": "fft.np2 + symbols"},
   "gap": {"preamble": "preamble/dvbt2_p1", "values": {"s1": {"param": "s1"}, "s2": {"param": "s2"}}},
+  "define": {
+    "normal_symbols": {
+      "from": {"expr": "fft.np2"},
+      "to": {
+        "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
+      }
+    },
+    "pilot_index": "(k + ((fft.ku + 2*fft.kext*extended) - 1)//2) + fft.kext*(1 - extended)",
+    "scattered_boost": {"expr": "[4/3, 4/3, 7/4, 7/4, 7/3, 7/3, 7/3, 7/3][pilots - 1]"},
+    "closing_symbol": {"from": {"expr": "fft.np2 + symbols - 1"}, "to": {"expr": "fft.np2 + symbols"}},
+    "p2_tone_carriers": {
+      "each": "p2tones[fft.ix][i] + fft.kext*extended - ((fft.ku + 2*fft.kext*extended) - 1)//2",
+      "n": {"expr": "len(p2tones[fft.ix])"}
+    }
+  },
   "cells": [
     {
       "role": "pilot",
       "symbols": {"from": 0, "to": {"expr": "fft.np2"}},
       "where": "((k + ((fft.ku + 2*fft.kext*extended) - 1)//2) % fft.p2step == 0) | ((k + ((fft.ku + 2*fft.kext*extended) - 1)//2) < fft.kext*extended) | ((k + ((fft.ku + 2*fft.kext*extended) - 1)//2) >= (fft.ku + 2*fft.kext*extended) - fft.kext*extended)",
       "sequence": "dvbt_pilot",
-      "index": "(k + ((fft.ku + 2*fft.kext*extended) - 1)//2) + fft.kext*(1 - extended)",
+      "index": {"$use": "pilot_index"},
       "times": [{"sequence": "word/dvbt2_pn", "index": "l"}],
       "boost": {"expr": "[(31**0.5)/5, (37**0.5)/5][fft.ix == 5]"}
     },
@@ -149,37 +164,24 @@
       "role": "reserved",
       "symbols": {"from": 0, "to": {"expr": "fft.np2"}},
       "comment": "the P2 symbols' reserved tones (table H.1)",
-      "carriers": {
-        "each": "p2tones[fft.ix][i] + fft.kext*extended - ((fft.ku + 2*fft.kext*extended) - 1)//2",
-        "n": {"expr": "len(p2tones[fft.ix])"}
-      }
+      "carriers": {"$use": "p2_tone_carriers"}
     },
     {
       "role": "pilot",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "comment": "continual pilots (tables G.1, 61)",
       "carriers": {
         "each": "continual[pilots - 1][i] % fft.kmod - ((fft.ku + 2*fft.kext*extended) - 1)//2",
         "n": {"expr": "groups[pilots - 1][fft.ix]"}
       },
       "sequence": "dvbt_pilot",
-      "index": "(k + ((fft.ku + 2*fft.kext*extended) - 1)//2) + fft.kext*(1 - extended)",
+      "index": {"$use": "pilot_index"},
       "times": [{"sequence": "word/dvbt2_pn", "index": "l"}],
       "boost": {"expr": "[4/3, 4/3, 4*2**0.5/3, 8/3, 8/3, 8/3][fft.ix]"}
     },
     {
       "role": "pilot",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "comment": "extended carrier mode's further continual pilots (table G.2)",
       "when": "extended",
       "carriers": {
@@ -187,48 +189,33 @@
         "n": {"expr": "len(further[max(fft.ix - 3, 0)][pilots - 1])"}
       },
       "sequence": "dvbt_pilot",
-      "index": "(k + ((fft.ku + 2*fft.kext*extended) - 1)//2) + fft.kext*(1 - extended)",
+      "index": {"$use": "pilot_index"},
       "times": [{"sequence": "word/dvbt2_pn", "index": "l"}],
       "boost": {"expr": "[4/3, 4/3, 4*2**0.5/3, 8/3, 8/3, 8/3][fft.ix]"}
     },
     {
       "role": "pilot",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "comment": "scattered pilots",
       "where": "((k + ((fft.ku + 2*fft.kext*extended) - 1)//2) - fft.kext*extended) % ([3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]*[4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]) == [3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]*(l % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1])",
       "sequence": "dvbt_pilot",
-      "index": "(k + ((fft.ku + 2*fft.kext*extended) - 1)//2) + fft.kext*(1 - extended)",
+      "index": {"$use": "pilot_index"},
       "times": [{"sequence": "word/dvbt2_pn", "index": "l"}],
-      "boost": {"expr": "[4/3, 4/3, 7/4, 7/4, 7/3, 7/3, 7/3, 7/3][pilots - 1]"}
+      "boost": {"$use": "scattered_boost"}
     },
     {
       "role": "pilot",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "comment": "edge pilots",
       "where": "((k + ((fft.ku + 2*fft.kext*extended) - 1)//2) == 0) | ((k + ((fft.ku + 2*fft.kext*extended) - 1)//2) == (fft.ku + 2*fft.kext*extended) - 1)",
       "sequence": "dvbt_pilot",
-      "index": "(k + ((fft.ku + 2*fft.kext*extended) - 1)//2) + fft.kext*(1 - extended)",
+      "index": {"$use": "pilot_index"},
       "times": [{"sequence": "word/dvbt2_pn", "index": "l"}],
-      "boost": {"expr": "[4/3, 4/3, 7/4, 7/4, 7/3, 7/3, 7/3, 7/3][pilots - 1]"}
+      "boost": {"$use": "scattered_boost"}
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 0 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 0",
       "carriers": {
@@ -238,12 +225,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 1 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 1",
       "carriers": {
@@ -253,12 +235,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 2 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 2",
       "carriers": {
@@ -268,12 +245,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 3 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 3",
       "carriers": {
@@ -283,12 +255,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 4 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 4",
       "carriers": {
@@ -298,12 +265,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 5 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 5",
       "carriers": {
@@ -313,12 +275,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 6 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 6",
       "carriers": {
@@ -328,12 +285,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 7 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 7",
       "carriers": {
@@ -343,12 +295,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 8 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 8",
       "carriers": {
@@ -358,12 +305,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 9 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 9",
       "carriers": {
@@ -373,12 +315,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 10 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 10",
       "carriers": {
@@ -388,12 +325,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 11 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 11",
       "carriers": {
@@ -403,12 +335,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 12 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 12",
       "carriers": {
@@ -418,12 +345,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 13 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 13",
       "carriers": {
@@ -433,12 +355,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 14 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 14",
       "carriers": {
@@ -448,12 +365,7 @@
     },
     {
       "role": "reserved",
-      "symbols": {
-        "from": {"expr": "fft.np2"},
-        "to": {
-          "expr": "fft.np2 + symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
-        }
-      },
+      "symbols": {"$use": "normal_symbols"},
       "when": "tones and 15 < [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1]",
       "where": "(l + extended*fft.kext//[3, 6, 6, 12, 12, 24, 24, 6][pilots - 1]) % [4, 2, 4, 2, 4, 2, 4, 16][pilots - 1] == 15",
       "carriers": {
@@ -463,23 +375,20 @@
     },
     {
       "role": "pilot",
-      "symbols": {"from": {"expr": "fft.np2 + symbols - 1"}, "to": {"expr": "fft.np2 + symbols"}},
+      "symbols": {"$use": "closing_symbol"},
       "when": "(pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)",
       "comment": "frame closing pilots and the closing symbol's edges",
       "where": "((k + ((fft.ku + 2*fft.kext*extended) - 1)//2) % [3, 6, 6, 12, 12, 24, 24, 6][pilots - 1] == 0) | ((k + ((fft.ku + 2*fft.kext*extended) - 1)//2) == 0) | ((k + ((fft.ku + 2*fft.kext*extended) - 1)//2) == (fft.ku + 2*fft.kext*extended) - 1) | (((k + ((fft.ku + 2*fft.kext*extended) - 1)//2) == (fft.ku + 2*fft.kext*extended) - 2) & ((fft.ix == 0 and pilots in [4, 5]) or (fft.ix == 1 and pilots == 7)))",
       "sequence": "dvbt_pilot",
-      "index": "(k + ((fft.ku + 2*fft.kext*extended) - 1)//2) + fft.kext*(1 - extended)",
+      "index": {"$use": "pilot_index"},
       "times": [{"sequence": "word/dvbt2_pn", "index": "l"}],
-      "boost": {"expr": "[4/3, 4/3, 7/4, 7/4, 7/3, 7/3, 7/3, 7/3][pilots - 1]"}
+      "boost": {"$use": "scattered_boost"}
     },
     {
       "role": "reserved",
-      "symbols": {"from": {"expr": "fft.np2 + symbols - 1"}, "to": {"expr": "fft.np2 + symbols"}},
+      "symbols": {"$use": "closing_symbol"},
       "when": "tones and (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)",
-      "carriers": {
-        "each": "p2tones[fft.ix][i] + fft.kext*extended - ((fft.ku + 2*fft.kext*extended) - 1)//2",
-        "n": {"expr": "len(p2tones[fft.ix])"}
-      }
+      "carriers": {"$use": "p2_tone_carriers"}
     }
   ]
 }

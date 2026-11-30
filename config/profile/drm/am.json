@@ -194,7 +194,7 @@
             "name": "drm/4qam",
             "args": {"n_b": 65, "rates_b": ["3/5"], "code": "block/uep/drm_fac"}
           },
-          {"code": "scramble", "id": "fac_energy", "name": "additive/drm", "length": 72},
+          {"code": "scramble", "id": "fac_energy", "name": "additive/drm_energy", "length": 72},
           {"link": "header", "id": "fac", "name": "drm_fac"}
         ],
         "sdc": [
@@ -217,7 +217,7 @@
           {
             "code": "scramble",
             "id": "sdc_energy",
-            "name": "additive/drm",
+            "name": "additive/drm_energy",
             "length": {
               "expr": "sdc_qam.x[0]*((2*mode.nsdc_cells[occupancy] - 12)//sdc_qam.y[0]) + sdc_qam.x[1]*((2*mode.nsdc_cells[occupancy] - 12)//sdc_qam.y[1])"
             }
@@ -278,7 +278,7 @@
           {
             "code": "scramble",
             "id": "msc",
-            "name": "additive/drm",
+            "name": "additive/drm_energy",
             "length": {
               "expr": "2*(((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a])*msc_qam.x[protection_a][0]//msc_qam.y[protection_a][0] + 2*(((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a])*msc_qam.x[protection_a][1]//msc_qam.y[protection_a][1] + 2*(((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a])*msc_qam.x[protection_a][2]//msc_qam.y[protection_a][2] + msc_qam.x[protection_b][0]*((2*(mode.nmux[occupancy] - ((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a]) - 12)//msc_qam.y[protection_b][0]) + msc_qam.x[protection_b][1]*((2*(mode.nmux[occupancy] - ((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a]) - 12)//msc_qam.y[protection_b][1]) + msc_qam.x[protection_b][2]*((2*(mode.nmux[occupancy] - ((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a]) - 12)//msc_qam.y[protection_b][2])"
             },

@@ -18,26 +18,27 @@
     "symbols": {"default": 456}
   },
   "data": {"param": "symbols"},
+  "define": {
+    "total": {
+      "expr": "((pre + post + (block if period > 0 else 0))*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4))"
+    },
+    "mapping": {
+      "expr": "('R000' if modulation == 'pi2bpsk' else 'DVB-S2' if modulation == 'qpsk' else 'DVB-RCS2' if modulation == '8psk' else 'DVB-RCS2 unique word')"
+    },
+    "constellation": {
+      "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
+    },
+    "pre_bits": {
+      "expr": "pre*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
+    }
+  },
   "runs": [
     {
       "at": 0,
       "sequence": "dvbrcs2_uw",
-      "args": {
-        "uw": {"param": "uw"},
-        "total": {
-          "expr": "((pre + post + (block if period > 0 else 0))*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4))"
-        },
-        "start": {"expr": "0"},
-        "n": {
-          "expr": "pre*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
-        }
-      },
-      "constellation": {
-        "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
-      },
-      "mapping": {
-        "expr": "('R000' if modulation == 'pi2bpsk' else 'DVB-S2' if modulation == 'qpsk' else 'DVB-RCS2' if modulation == '8psk' else 'DVB-RCS2 unique word')"
-      },
+      "args": {"uw": {"param": "uw"}, "total": {"$use": "total"}, "start": {"expr": "0"}, "n": {"$use": "pre_bits"}},
+      "constellation": {"$use": "constellation"},
+      "mapping": {"$use": "mapping"},
       "when": "pre > 0"
     },
     {
@@ -45,22 +46,14 @@
       "sequence": "dvbrcs2_uw",
       "args": {
         "uw": {"param": "uw"},
-        "total": {
-          "expr": "((pre + post + (block if period > 0 else 0))*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4))"
-        },
-        "start": {
-          "expr": "pre*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
-        },
+        "total": {"$use": "total"},
+        "start": {"$use": "pre_bits"},
         "n": {
           "expr": "block*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
         }
       },
-      "constellation": {
-        "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
-      },
-      "mapping": {
-        "expr": "('R000' if modulation == 'pi2bpsk' else 'DVB-S2' if modulation == 'qpsk' else 'DVB-RCS2' if modulation == '8psk' else 'DVB-RCS2 unique word')"
-      },
+      "constellation": {"$use": "constellation"},
+      "mapping": {"$use": "mapping"},
       "every": {"param": "period"},
       "count": {"expr": "(pilots//block if period > 0 else 0)"},
       "when": "period > 0 and pilots >= block"
@@ -70,9 +63,7 @@
       "sequence": "dvbrcs2_uw",
       "args": {
         "uw": {"param": "uw"},
-        "total": {
-          "expr": "((pre + post + (block if period > 0 else 0))*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4))"
-        },
+        "total": {"$use": "total"},
         "start": {
           "expr": "(pre + (block if period > 0 else 0))*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
         },
@@ -80,12 +71,8 @@
           "expr": "post*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
         }
       },
-      "constellation": {
-        "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
-      },
-      "mapping": {
-        "expr": "('R000' if modulation == 'pi2bpsk' else 'DVB-S2' if modulation == 'qpsk' else 'DVB-RCS2' if modulation == '8psk' else 'DVB-RCS2 unique word')"
-      },
+      "constellation": {"$use": "constellation"},
+      "mapping": {"$use": "mapping"},
       "when": "post > 0"
     }
   ]

@@ -8,7 +8,10 @@
     "Differential segments, by number: segment 0 if `partial` and `pd`, 1 to `nd` if `partial`, else 0 to `nd` - 1.",
     "`use`: data (pilots and data cells), carrier (no scattered pilots;",
     "the TMCC carriers pilots, their changes alike on all, which with the continual pilots give the whole-carrier",
-    "offset), tmcc (frames of 204 symbols, the data cells the TMCC carriers' changes of symbols 20 to 203)."
+    "offset), tmcc (frames of 204 symbols, the data cells the TMCC carriers' changes of symbols 20 to 203).",
+    "A segment's cells are written once (\"segment\"), with its first and last carriers, its second (a differential",
+    "one's data), the AC and TMCC carriers of a coherent segment (ac_tmcc;",
+    "tmcc the TMCC alone) and a differential one's (continual its pilot, d_ac_tmcc, d_tmcc)."
   ],
   "ref": "ARIB STD-B31 V2.2-E1 3.12-3.15, tables 3-14, 3-15, 3-17",
   "tags": ["isdb-t"],
@@ -32,756 +35,258 @@
   "frame": {"param": "use.frame"},
   "period": 4,
   "differential": {"param": "use.differential"},
+  "define": {
+    "segment": [
+      {
+        "role": "pilot",
+        "carriers": {"from": "{first}", "to": "{last}"},
+        "where": "(k + 1404) % 12 == 3*(l % 4)",
+        "when": "use == 'data' and not ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))",
+        "sequence": "dvbt_pilot",
+        "index": "k + 1404",
+        "boost": "4/3"
+      },
+      {
+        "role": "reserved",
+        "carriers": "{ac_tmcc}",
+        "when": "use != 'tmcc' and not ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "pilot",
+        "carriers": "{tmcc}",
+        "value": 1,
+        "when": "use == 'carrier' and not ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "data",
+        "symbols": {"from": 20, "to": 204},
+        "carriers": "{tmcc}",
+        "when": "use == 'tmcc' and not ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "pilot",
+        "carriers": "{continual}",
+        "when": "use != 'tmcc' and ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))",
+        "sequence": "dvbt_pilot",
+        "index": "k + 1404",
+        "boost": "4/3"
+      },
+      {
+        "role": "data",
+        "carriers": {"from": "{second}", "to": "{last}"},
+        "raw": true,
+        "when": "use == 'data' and ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "reserved",
+        "carriers": "{d_ac_tmcc}",
+        "when": "use != 'tmcc' and ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "pilot",
+        "carriers": "{d_tmcc}",
+        "value": 1,
+        "when": "use == 'carrier' and ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "data",
+        "symbols": {"from": 20, "to": 204},
+        "carriers": "{d_tmcc}",
+        "when": "use == 'tmcc' and ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      }
+    ]
+  },
   "cells": [
     {"role": "null", "when": "use == 'tmcc'"},
     {
       "role": "pilot",
       "carriers": [1404],
       "when": "use != 'tmcc'",
-      "sequence": "isdbt_pilot",
+      "sequence": "dvbt_pilot",
       "index": "k + 1404",
       "boost": "4/3"
     },
     {
-      "role": "pilot",
-      "carriers": {"from": -1404, "to": -1189},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 11 == 0) or (partial and 1 <= 11 <= nd) or (not partial and 11 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-1394, -1376, -1334, -1271, -1243, -1213],
-      "when": "use != 'tmcc' and not ((partial and pd and 11 == 0) or (partial and 1 <= 11 <= nd) or (not partial and 11 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-1334, -1271],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 11 == 0) or (partial and 1 <= 11 <= nd) or (not partial and 11 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-1334, -1271],
-      "when": "use == 'tmcc' and not ((partial and pd and 11 == 0) or (partial and 1 <= 11 <= nd) or (not partial and 11 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-1404],
-      "when": "use != 'tmcc' and ((partial and pd and 11 == 0) or (partial and 1 <= 11 <= nd) or (not partial and 11 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": -1403, "to": -1189},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 11 == 0) or (partial and 1 <= 11 <= nd) or (not partial and 11 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-1401, -1394, -1391, -1376, -1359, -1354, -1345, -1334, -1327, -1321, -1317, -1296, -1293, -1281, -1271, -1256, -1243, -1238, -1233, -1223, -1216, -1213, -1203],
-      "when": "use != 'tmcc' and ((partial and pd and 11 == 0) or (partial and 1 <= 11 <= nd) or (not partial and 11 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-1391, -1354, -1334, -1321, -1317, -1271, -1233, -1223, -1216, -1203],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 11 == 0) or (partial and 1 <= 11 <= nd) or (not partial and 11 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-1391, -1354, -1334, -1321, -1317, -1271, -1233, -1223, -1216, -1203],
-      "when": "use == 'tmcc' and ((partial and pd and 11 == 0) or (partial and 1 <= 11 <= nd) or (not partial and 11 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": -1188, "to": -973},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 9 == 0) or (partial and 1 <= 9 <= nd) or (not partial and 9 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-1171, -1127, -1088, -1069, -994, -979],
-      "when": "use != 'tmcc' and not ((partial and pd and 9 == 0) or (partial and 1 <= 9 <= nd) or (not partial and 9 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-1171, -994],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 9 == 0) or (partial and 1 <= 9 <= nd) or (not partial and 9 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-1171, -994],
-      "when": "use == 'tmcc' and not ((partial and pd and 9 == 0) or (partial and 1 <= 9 <= nd) or (not partial and 9 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-1188],
-      "when": "use != 'tmcc' and ((partial and pd and 9 == 0) or (partial and 1 <= 9 <= nd) or (not partial and 9 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": -1187, "to": -973},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 9 == 0) or (partial and 1 <= 9 <= nd) or (not partial and 9 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-1184, -1181, -1171, -1159, -1147, -1137, -1127, -1117, -1104, -1095, -1088, -1080, -1069, -1052, -1044, -1035, -1032, -1025, -1021, -999, -994, -989, -979],
-      "when": "use != 'tmcc' and ((partial and pd and 9 == 0) or (partial and 1 <= 9 <= nd) or (not partial and 9 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-1184, -1181, -1171, -1137, -1117, -1044, -1032, -1025, -1021, -994],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 9 == 0) or (partial and 1 <= 9 <= nd) or (not partial and 9 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-1184, -1181, -1171, -1137, -1117, -1044, -1032, -1025, -1021, -994],
-      "when": "use == 'tmcc' and ((partial and pd and 9 == 0) or (partial and 1 <= 9 <= nd) or (not partial and 9 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": -972, "to": -757},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 7 == 0) or (partial and 1 <= 7 <= nd) or (not partial and 7 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-952, -932, -928, -817, -790, -764],
-      "when": "use != 'tmcc' and not ((partial and pd and 7 == 0) or (partial and 1 <= 7 <= nd) or (not partial and 7 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-928, -817],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 7 == 0) or (partial and 1 <= 7 <= nd) or (not partial and 7 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-928, -817],
-      "when": "use == 'tmcc' and not ((partial and pd and 7 == 0) or (partial and 1 <= 7 <= nd) or (not partial and 7 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-972],
-      "when": "use != 'tmcc' and ((partial and pd and 7 == 0) or (partial and 1 <= 7 <= nd) or (not partial and 7 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": -971, "to": -757},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 7 == 0) or (partial and 1 <= 7 <= nd) or (not partial and 7 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-962, -952, -949, -944, -932, -928, -925, -918, -909, -887, -867, -864, -857, -839, -834, -817, -804, -790, -783, -777, -772, -764, -761],
-      "when": "use != 'tmcc' and ((partial and pd and 7 == 0) or (partial and 1 <= 7 <= nd) or (not partial and 7 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-962, -944, -928, -925, -918, -857, -839, -817, -804, -777],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 7 == 0) or (partial and 1 <= 7 <= nd) or (not partial and 7 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-962, -944, -928, -925, -918, -857, -839, -817, -804, -777],
-      "when": "use == 'tmcc' and ((partial and pd and 7 == 0) or (partial and 1 <= 7 <= nd) or (not partial and 7 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": -756, "to": -541},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 5 == 0) or (partial and 1 <= 5 <= nd) or (not partial and 5 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-721, -707, -677, -617, -572, -551],
-      "when": "use != 'tmcc' and not ((partial and pd and 5 == 0) or (partial and 1 <= 5 <= nd) or (not partial and 5 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-707, -617],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 5 == 0) or (partial and 1 <= 5 <= nd) or (not partial and 5 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-707, -617],
-      "when": "use == 'tmcc' and not ((partial and pd and 5 == 0) or (partial and 1 <= 5 <= nd) or (not partial and 5 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-756],
-      "when": "use != 'tmcc' and ((partial and pd and 5 == 0) or (partial and 1 <= 5 <= nd) or (not partial and 5 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": -755, "to": -541},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 5 == 0) or (partial and 1 <= 5 <= nd) or (not partial and 5 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-753, -721, -707, -695, -684, -677, -671, -667, -660, -657, -652, -648, -643, -630, -617, -609, -601, -591, -583, -576, -572, -556, -551],
-      "when": "use != 'tmcc' and ((partial and pd and 5 == 0) or (partial and 1 <= 5 <= nd) or (not partial and 5 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-707, -695, -660, -657, -652, -617, -609, -601, -583, -576],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 5 == 0) or (partial and 1 <= 5 <= nd) or (not partial and 5 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-707, -695, -660, -657, -652, -617, -609, -601, -583, -576],
-      "when": "use == 'tmcc' and ((partial and pd and 5 == 0) or (partial and 1 <= 5 <= nd) or (not partial and 5 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": -540, "to": -325},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 3 == 0) or (partial and 1 <= 3 <= nd) or (not partial and 3 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-536, -457, -451, -392, -371, -343],
-      "when": "use != 'tmcc' and not ((partial and pd and 3 == 0) or (partial and 1 <= 3 <= nd) or (not partial and 3 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-457, -371],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 3 == 0) or (partial and 1 <= 3 <= nd) or (not partial and 3 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-457, -371],
-      "when": "use == 'tmcc' and not ((partial and pd and 3 == 0) or (partial and 1 <= 3 <= nd) or (not partial and 3 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-540],
-      "when": "use != 'tmcc' and ((partial and pd and 3 == 0) or (partial and 1 <= 3 <= nd) or (not partial and 3 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": -539, "to": -325},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 3 == 0) or (partial and 1 <= 3 <= nd) or (not partial and 3 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-536, -527, -524, -510, -503, -466, -457, -451, -447, -442, -438, -432, -427, -422, -411, -392, -388, -371, -360, -343, -337, -332, -327],
-      "when": "use != 'tmcc' and ((partial and pd and 3 == 0) or (partial and 1 <= 3 <= nd) or (not partial and 3 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-524, -510, -503, -466, -457, -427, -422, -411, -388, -371],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 3 == 0) or (partial and 1 <= 3 <= nd) or (not partial and 3 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-524, -510, -503, -466, -457, -427, -422, -411, -388, -371],
-      "when": "use == 'tmcc' and ((partial and pd and 3 == 0) or (partial and 1 <= 3 <= nd) or (not partial and 3 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": -324, "to": -109},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 1 == 0) or (partial and 1 <= 1 <= nd) or (not partial and 1 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-316, -260, -239, -209, -127, -115],
-      "when": "use != 'tmcc' and not ((partial and pd and 1 == 0) or (partial and 1 <= 1 <= nd) or (not partial and 1 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-239, -115],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 1 == 0) or (partial and 1 <= 1 <= nd) or (not partial and 1 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-239, -115],
-      "when": "use == 'tmcc' and not ((partial and pd and 1 == 0) or (partial and 1 <= 1 <= nd) or (not partial and 1 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-324],
-      "when": "use != 'tmcc' and ((partial and pd and 1 == 0) or (partial and 1 <= 1 <= nd) or (not partial and 1 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": -323, "to": -109},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 1 == 0) or (partial and 1 <= 1 <= nd) or (not partial and 1 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-316, -288, -276, -272, -260, -250, -246, -242, -239, -226, -222, -216, -209, -191, -186, -182, -174, -168, -162, -146, -127, -115, -112],
-      "when": "use != 'tmcc' and ((partial and pd and 1 == 0) or (partial and 1 <= 1 <= nd) or (not partial and 1 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-246, -242, -239, -226, -222, -182, -168, -162, -146, -115],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 1 == 0) or (partial and 1 <= 1 <= nd) or (not partial and 1 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-246, -242, -239, -226, -222, -182, -168, -162, -146, -115],
-      "when": "use == 'tmcc' and ((partial and pd and 1 == 0) or (partial and 1 <= 1 <= nd) or (not partial and 1 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": -108, "to": 107},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 0 == 0) or (partial and 1 <= 0 <= nd) or (not partial and 0 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-85, -10, -7, 10, 28, 70],
-      "when": "use != 'tmcc' and not ((partial and pd and 0 == 0) or (partial and 1 <= 0 <= nd) or (not partial and 0 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-85, 70],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 0 == 0) or (partial and 1 <= 0 <= nd) or (not partial and 0 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-85, 70],
-      "when": "use == 'tmcc' and not ((partial and pd and 0 == 0) or (partial and 1 <= 0 <= nd) or (not partial and 0 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-108],
-      "when": "use != 'tmcc' and ((partial and pd and 0 == 0) or (partial and 1 <= 0 <= nd) or (not partial and 0 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": -107, "to": 107},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 0 == 0) or (partial and 1 <= 0 <= nd) or (not partial and 0 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [-98, -85, -78, -71, -57, -53, -40, -27, -10, -7, -3, 0, 3, 10, 13, 28, 45, 50, 59, 70, 77, 83, 87],
-      "when": "use != 'tmcc' and ((partial and pd and 0 == 0) or (partial and 1 <= 0 <= nd) or (not partial and 0 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [-85, -71, -57, -40, -3, 13, 50, 70, 83, 87],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 0 == 0) or (partial and 1 <= 0 <= nd) or (not partial and 0 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [-85, -71, -57, -40, -3, 13, 50, 70, 83, 87],
-      "when": "use == 'tmcc' and ((partial and pd and 0 == 0) or (partial and 1 <= 0 <= nd) or (not partial and 0 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": 108, "to": 323},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 2 == 0) or (partial and 1 <= 2 <= nd) or (not partial and 2 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [133, 161, 191, 233, 277, 316],
-      "when": "use != 'tmcc' and not ((partial and pd and 2 == 0) or (partial and 1 <= 2 <= nd) or (not partial and 2 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [133, 233],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 2 == 0) or (partial and 1 <= 2 <= nd) or (not partial and 2 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [133, 233],
-      "when": "use == 'tmcc' and not ((partial and pd and 2 == 0) or (partial and 1 <= 2 <= nd) or (not partial and 2 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [108],
-      "when": "use != 'tmcc' and ((partial and pd and 2 == 0) or (partial and 1 <= 2 <= nd) or (not partial and 2 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": 109, "to": 323},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 2 == 0) or (partial and 1 <= 2 <= nd) or (not partial and 2 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [111, 123, 133, 148, 161, 166, 171, 181, 188, 191, 201, 216, 220, 223, 233, 245, 257, 267, 277, 287, 300, 309, 316],
-      "when": "use != 'tmcc' and ((partial and pd and 2 == 0) or (partial and 1 <= 2 <= nd) or (not partial and 2 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [133, 171, 181, 188, 201, 220, 223, 233, 267, 287],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 2 == 0) or (partial and 1 <= 2 <= nd) or (not partial and 2 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [133, 171, 181, 188, 201, 220, 223, 233, 267, 287],
-      "when": "use == 'tmcc' and ((partial and pd and 2 == 0) or (partial and 1 <= 2 <= nd) or (not partial and 2 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": 324, "to": 539},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 4 == 0) or (partial and 1 <= 4 <= nd) or (not partial and 4 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [335, 410, 425, 452, 472, 476],
-      "when": "use != 'tmcc' and not ((partial and pd and 4 == 0) or (partial and 1 <= 4 <= nd) or (not partial and 4 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [410, 476],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 4 == 0) or (partial and 1 <= 4 <= nd) or (not partial and 4 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [410, 476],
-      "when": "use == 'tmcc' and not ((partial and pd and 4 == 0) or (partial and 1 <= 4 <= nd) or (not partial and 4 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [324],
-      "when": "use != 'tmcc' and ((partial and pd and 4 == 0) or (partial and 1 <= 4 <= nd) or (not partial and 4 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": 325, "to": 539},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 4 == 0) or (partial and 1 <= 4 <= nd) or (not partial and 4 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [335, 352, 360, 369, 372, 379, 383, 405, 410, 415, 425, 432, 442, 452, 455, 460, 472, 476, 479, 486, 495, 517, 537],
-      "when": "use != 'tmcc' and ((partial and pd and 4 == 0) or (partial and 1 <= 4 <= nd) or (not partial and 4 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [360, 372, 379, 383, 410, 442, 460, 476, 479, 486],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 4 == 0) or (partial and 1 <= 4 <= nd) or (not partial and 4 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [360, 372, 379, 383, 410, 442, 460, 476, 479, 486],
-      "when": "use == 'tmcc' and ((partial and pd and 4 == 0) or (partial and 1 <= 4 <= nd) or (not partial and 4 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": 540, "to": 755},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 6 == 0) or (partial and 1 <= 6 <= nd) or (not partial and 6 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [587, 614, 640, 683, 697, 727],
-      "when": "use != 'tmcc' and not ((partial and pd and 6 == 0) or (partial and 1 <= 6 <= nd) or (not partial and 6 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [587, 697],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 6 == 0) or (partial and 1 <= 6 <= nd) or (not partial and 6 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [587, 697],
-      "when": "use == 'tmcc' and not ((partial and pd and 6 == 0) or (partial and 1 <= 6 <= nd) or (not partial and 6 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [540],
-      "when": "use != 'tmcc' and ((partial and pd and 6 == 0) or (partial and 1 <= 6 <= nd) or (not partial and 6 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": 541, "to": 755},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 6 == 0) or (partial and 1 <= 6 <= nd) or (not partial and 6 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [547, 565, 570, 587, 600, 614, 621, 627, 632, 640, 643, 648, 651, 683, 697, 709, 720, 727, 733, 737, 744, 747, 752],
-      "when": "use != 'tmcc' and ((partial and pd and 6 == 0) or (partial and 1 <= 6 <= nd) or (not partial and 6 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [547, 565, 587, 600, 627, 697, 709, 744, 747, 752],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 6 == 0) or (partial and 1 <= 6 <= nd) or (not partial and 6 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [547, 565, 587, 600, 627, 697, 709, 744, 747, 752],
-      "when": "use == 'tmcc' and ((partial and pd and 6 == 0) or (partial and 1 <= 6 <= nd) or (not partial and 6 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": 756, "to": 971},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 8 == 0) or (partial and 1 <= 8 <= nd) or (not partial and 8 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [787, 832, 853, 868, 947, 953],
-      "when": "use != 'tmcc' and not ((partial and pd and 8 == 0) or (partial and 1 <= 8 <= nd) or (not partial and 8 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [787, 947],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 8 == 0) or (partial and 1 <= 8 <= nd) or (not partial and 8 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [787, 947],
-      "when": "use == 'tmcc' and not ((partial and pd and 8 == 0) or (partial and 1 <= 8 <= nd) or (not partial and 8 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [756],
-      "when": "use != 'tmcc' and ((partial and pd and 8 == 0) or (partial and 1 <= 8 <= nd) or (not partial and 8 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": 757, "to": 971},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 8 == 0) or (partial and 1 <= 8 <= nd) or (not partial and 8 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [761, 774, 787, 795, 803, 813, 821, 828, 832, 848, 853, 864, 868, 877, 880, 894, 901, 938, 947, 953, 957, 962, 966],
-      "when": "use != 'tmcc' and ((partial and pd and 8 == 0) or (partial and 1 <= 8 <= nd) or (not partial and 8 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [787, 795, 803, 821, 828, 880, 894, 901, 938, 947],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 8 == 0) or (partial and 1 <= 8 <= nd) or (not partial and 8 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [787, 795, 803, 821, 828, 880, 894, 901, 938, 947],
-      "when": "use == 'tmcc' and ((partial and pd and 8 == 0) or (partial and 1 <= 8 <= nd) or (not partial and 8 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": 972, "to": 1187},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 10 == 0) or (partial and 1 <= 10 <= nd) or (not partial and 10 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [1012, 1033, 1061, 1088, 1144, 1165],
-      "when": "use != 'tmcc' and not ((partial and pd and 10 == 0) or (partial and 1 <= 10 <= nd) or (not partial and 10 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [1033, 1165],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 10 == 0) or (partial and 1 <= 10 <= nd) or (not partial and 10 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [1033, 1165],
-      "when": "use == 'tmcc' and not ((partial and pd and 10 == 0) or (partial and 1 <= 10 <= nd) or (not partial and 10 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [972],
-      "when": "use != 'tmcc' and ((partial and pd and 10 == 0) or (partial and 1 <= 10 <= nd) or (not partial and 10 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": 973, "to": 1187},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 10 == 0) or (partial and 1 <= 10 <= nd) or (not partial and 10 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [977, 982, 993, 1012, 1016, 1033, 1044, 1061, 1067, 1072, 1077, 1080, 1088, 1116, 1128, 1132, 1144, 1154, 1158, 1162, 1165, 1178, 1182],
-      "when": "use != 'tmcc' and ((partial and pd and 10 == 0) or (partial and 1 <= 10 <= nd) or (not partial and 10 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [977, 982, 993, 1016, 1033, 1158, 1162, 1165, 1178, 1182],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 10 == 0) or (partial and 1 <= 10 <= nd) or (not partial and 10 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [977, 982, 993, 1016, 1033, 1158, 1162, 1165, 1178, 1182],
-      "when": "use == 'tmcc' and ((partial and pd and 10 == 0) or (partial and 1 <= 10 <= nd) or (not partial and 10 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": {"from": 1188, "to": 1403},
-      "where": "(k + 1404) % 12 == 3*(l % 4)",
-      "when": "use == 'data' and not ((partial and pd and 12 == 0) or (partial and 1 <= 12 <= nd) or (not partial and 12 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "reserved",
-      "carriers": [1195, 1277, 1289, 1319, 1394, 1397],
-      "when": "use != 'tmcc' and not ((partial and pd and 12 == 0) or (partial and 1 <= 12 <= nd) or (not partial and 12 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [1289, 1319],
-      "value": 1,
-      "when": "use == 'carrier' and not ((partial and pd and 12 == 0) or (partial and 1 <= 12 <= nd) or (not partial and 12 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [1289, 1319],
-      "when": "use == 'tmcc' and not ((partial and pd and 12 == 0) or (partial and 1 <= 12 <= nd) or (not partial and 12 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [1188],
-      "when": "use != 'tmcc' and ((partial and pd and 12 == 0) or (partial and 1 <= 12 <= nd) or (not partial and 12 < nd))",
-      "sequence": "isdbt_pilot",
-      "index": "k + 1404",
-      "boost": "4/3"
-    },
-    {
-      "role": "data",
-      "carriers": {"from": 1189, "to": 1403},
-      "raw": true,
-      "when": "use == 'data' and ((partial and pd and 12 == 0) or (partial and 1 <= 12 <= nd) or (not partial and 12 < nd))"
-    },
-    {
-      "role": "reserved",
-      "carriers": [1195, 1213, 1218, 1222, 1230, 1236, 1242, 1258, 1277, 1289, 1292, 1296, 1306, 1319, 1326, 1333, 1347, 1351, 1364, 1377, 1394, 1397, 1401],
-      "when": "use != 'tmcc' and ((partial and pd and 12 == 0) or (partial and 1 <= 12 <= nd) or (not partial and 12 < nd))"
-    },
-    {
-      "role": "pilot",
-      "carriers": [1222, 1236, 1242, 1258, 1289, 1319, 1333, 1347, 1364, 1401],
-      "value": 1,
-      "when": "use == 'carrier' and ((partial and pd and 12 == 0) or (partial and 1 <= 12 <= nd) or (not partial and 12 < nd))"
-    },
-    {
-      "role": "data",
-      "symbols": {"from": 20, "to": 204},
-      "carriers": [1222, 1236, 1242, 1258, 1289, 1319, 1333, 1347, 1364, 1401],
-      "when": "use == 'tmcc' and ((partial and pd and 12 == 0) or (partial and 1 <= 12 <= nd) or (not partial and 12 < nd))"
+      "$use": "segment",
+      "$with": {
+        "n": 11,
+        "first": -1404,
+        "last": -1189,
+        "ac_tmcc": [-1394, -1376, -1334, -1271, -1243, -1213],
+        "tmcc": [-1334, -1271],
+        "continual": [-1404],
+        "second": -1403,
+        "d_ac_tmcc": [-1401, -1394, -1391, -1376, -1359, -1354, -1345, -1334, -1327, -1321, -1317, -1296, -1293, -1281, -1271, -1256, -1243, -1238, -1233, -1223, -1216, -1213, -1203],
+        "d_tmcc": [-1391, -1354, -1334, -1321, -1317, -1271, -1233, -1223, -1216, -1203]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 9,
+        "first": -1188,
+        "last": -973,
+        "ac_tmcc": [-1171, -1127, -1088, -1069, -994, -979],
+        "tmcc": [-1171, -994],
+        "continual": [-1188],
+        "second": -1187,
+        "d_ac_tmcc": [-1184, -1181, -1171, -1159, -1147, -1137, -1127, -1117, -1104, -1095, -1088, -1080, -1069, -1052, -1044, -1035, -1032, -1025, -1021, -999, -994, -989, -979],
+        "d_tmcc": [-1184, -1181, -1171, -1137, -1117, -1044, -1032, -1025, -1021, -994]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 7,
+        "first": -972,
+        "last": -757,
+        "ac_tmcc": [-952, -932, -928, -817, -790, -764],
+        "tmcc": [-928, -817],
+        "continual": [-972],
+        "second": -971,
+        "d_ac_tmcc": [-962, -952, -949, -944, -932, -928, -925, -918, -909, -887, -867, -864, -857, -839, -834, -817, -804, -790, -783, -777, -772, -764, -761],
+        "d_tmcc": [-962, -944, -928, -925, -918, -857, -839, -817, -804, -777]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 5,
+        "first": -756,
+        "last": -541,
+        "ac_tmcc": [-721, -707, -677, -617, -572, -551],
+        "tmcc": [-707, -617],
+        "continual": [-756],
+        "second": -755,
+        "d_ac_tmcc": [-753, -721, -707, -695, -684, -677, -671, -667, -660, -657, -652, -648, -643, -630, -617, -609, -601, -591, -583, -576, -572, -556, -551],
+        "d_tmcc": [-707, -695, -660, -657, -652, -617, -609, -601, -583, -576]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 3,
+        "first": -540,
+        "last": -325,
+        "ac_tmcc": [-536, -457, -451, -392, -371, -343],
+        "tmcc": [-457, -371],
+        "continual": [-540],
+        "second": -539,
+        "d_ac_tmcc": [-536, -527, -524, -510, -503, -466, -457, -451, -447, -442, -438, -432, -427, -422, -411, -392, -388, -371, -360, -343, -337, -332, -327],
+        "d_tmcc": [-524, -510, -503, -466, -457, -427, -422, -411, -388, -371]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 1,
+        "first": -324,
+        "last": -109,
+        "ac_tmcc": [-316, -260, -239, -209, -127, -115],
+        "tmcc": [-239, -115],
+        "continual": [-324],
+        "second": -323,
+        "d_ac_tmcc": [-316, -288, -276, -272, -260, -250, -246, -242, -239, -226, -222, -216, -209, -191, -186, -182, -174, -168, -162, -146, -127, -115, -112],
+        "d_tmcc": [-246, -242, -239, -226, -222, -182, -168, -162, -146, -115]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 0,
+        "first": -108,
+        "last": 107,
+        "ac_tmcc": [-85, -10, -7, 10, 28, 70],
+        "tmcc": [-85, 70],
+        "continual": [-108],
+        "second": -107,
+        "d_ac_tmcc": [-98, -85, -78, -71, -57, -53, -40, -27, -10, -7, -3, 0, 3, 10, 13, 28, 45, 50, 59, 70, 77, 83, 87],
+        "d_tmcc": [-85, -71, -57, -40, -3, 13, 50, 70, 83, 87]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 2,
+        "first": 108,
+        "last": 323,
+        "ac_tmcc": [133, 161, 191, 233, 277, 316],
+        "tmcc": [133, 233],
+        "continual": [108],
+        "second": 109,
+        "d_ac_tmcc": [111, 123, 133, 148, 161, 166, 171, 181, 188, 191, 201, 216, 220, 223, 233, 245, 257, 267, 277, 287, 300, 309, 316],
+        "d_tmcc": [133, 171, 181, 188, 201, 220, 223, 233, 267, 287]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 4,
+        "first": 324,
+        "last": 539,
+        "ac_tmcc": [335, 410, 425, 452, 472, 476],
+        "tmcc": [410, 476],
+        "continual": [324],
+        "second": 325,
+        "d_ac_tmcc": [335, 352, 360, 369, 372, 379, 383, 405, 410, 415, 425, 432, 442, 452, 455, 460, 472, 476, 479, 486, 495, 517, 537],
+        "d_tmcc": [360, 372, 379, 383, 410, 442, 460, 476, 479, 486]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 6,
+        "first": 540,
+        "last": 755,
+        "ac_tmcc": [587, 614, 640, 683, 697, 727],
+        "tmcc": [587, 697],
+        "continual": [540],
+        "second": 541,
+        "d_ac_tmcc": [547, 565, 570, 587, 600, 614, 621, 627, 632, 640, 643, 648, 651, 683, 697, 709, 720, 727, 733, 737, 744, 747, 752],
+        "d_tmcc": [547, 565, 587, 600, 627, 697, 709, 744, 747, 752]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 8,
+        "first": 756,
+        "last": 971,
+        "ac_tmcc": [787, 832, 853, 868, 947, 953],
+        "tmcc": [787, 947],
+        "continual": [756],
+        "second": 757,
+        "d_ac_tmcc": [761, 774, 787, 795, 803, 813, 821, 828, 832, 848, 853, 864, 868, 877, 880, 894, 901, 938, 947, 953, 957, 962, 966],
+        "d_tmcc": [787, 795, 803, 821, 828, 880, 894, 901, 938, 947]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 10,
+        "first": 972,
+        "last": 1187,
+        "ac_tmcc": [1012, 1033, 1061, 1088, 1144, 1165],
+        "tmcc": [1033, 1165],
+        "continual": [972],
+        "second": 973,
+        "d_ac_tmcc": [977, 982, 993, 1012, 1016, 1033, 1044, 1061, 1067, 1072, 1077, 1080, 1088, 1116, 1128, 1132, 1144, 1154, 1158, 1162, 1165, 1178, 1182],
+        "d_tmcc": [977, 982, 993, 1016, 1033, 1158, 1162, 1165, 1178, 1182]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 12,
+        "first": 1188,
+        "last": 1403,
+        "ac_tmcc": [1195, 1277, 1289, 1319, 1394, 1397],
+        "tmcc": [1289, 1319],
+        "continual": [1188],
+        "second": 1189,
+        "d_ac_tmcc": [1195, 1213, 1218, 1222, 1230, 1236, 1242, 1258, 1277, 1289, 1292, 1296, 1306, 1319, 1326, 1333, 1347, 1351, 1364, 1377, 1394, 1397, 1401],
+        "d_tmcc": [1222, 1236, 1242, 1258, 1289, 1319, 1333, 1347, 1364, 1401]
+      }
     }
   ]
 }

@@ -232,7 +232,7 @@ def test_block_diagonal_interleaving_is_forney_and_block(rng):
         for k in range(456):
             j = 2*((49*k) % 57) + (k % 8)//4
             want[4*n + k % 8, j if j < 57 else j + 2] = blocks[n, k]
-    block, forney = rp.code.load("interleave/block/gsm/burst4"), rp.code.load("interleave/forney/gsm/tch_fs")
+    block, forney = rp.code.load("interleave/block/gsm_burst4"), rp.code.load("interleave/forney/gsm_tch_fs")
     coded = np.concatenate((blocks, np.zeros((6, 8), int)), axis=1).reshape(-1).astype(bool)
     state = {}
     sent = forney.encoder.encode(block.encoder.encode(coded), state=state).reshape(6, 4, 116).astype(int)
@@ -371,7 +371,7 @@ def test_egprs_mcs5_header_and_data(rng):
     assert n >= 8 and got_h[:n] == [h for h, _ in sent[first:]] and got_d[:n] == [d for _, d in sent[first:]]
 
 def test_uep_tail_biting(rng):
-    c = rp.code.load("block/uep/gsm/mcs5_header")
+    c = rp.code.load("block/uep/gsm_mcs5_header")
     u = rng.integers(0, 2, 5*33).astype(bool)
     w = c.encoder.encode(u)
     assert (c.encoder.num, c.encoder.den) == (33, 1392) and np.array_equal(c.decoder.decode(w), u)

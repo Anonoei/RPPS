@@ -115,7 +115,7 @@
       "branches": {
         "services": [
           {"code": "block", "id": "si_fic_code", "name": "uep/dab_fic", "args": {"blocks": {"param": "mode.blocks"}}},
-          {"code": "scramble", "id": "si_fic_energy", "name": "additive/dab_energy", "length": {"param": "mode.info"}},
+          {"code": "scramble", "id": "si_fic_energy", "name": "additive/drm_energy", "length": {"param": "mode.info"}},
           {"link": "header", "id": "si_fib", "name": "dab_fib"},
           {
             "link": "packets",
@@ -165,7 +165,7 @@
         ],
         "fic": [
           {"code": "block", "id": "fic_code", "name": "uep/dab_fic", "args": {"blocks": {"param": "mode.blocks"}}},
-          {"code": "scramble", "id": "fic_energy", "name": "additive/dab_energy", "length": {"param": "mode.info"}},
+          {"code": "scramble", "id": "fic_energy", "name": "additive/drm_energy", "length": {"param": "mode.info"}},
           {"link": "header", "id": "fib", "name": "dab_fib"},
           {
             "link": "packets",
@@ -204,7 +204,7 @@
           {
             "code": "scramble",
             "id": "msc",
-            "name": "additive/dab_energy",
+            "name": "additive/drm_energy",
             "length": 192,
             "message": {"kind": "msc", "bits": {"calc": "length"}}
           },

@@ -63,7 +63,7 @@
             "pre": 2,
             "alone": true
           },
-          {"code": "block", "id": "sch_code", "name": "uep/gsm/sch"},
+          {"code": "block", "id": "sch_code", "name": "uep/gsm_sch"},
           {"link": "header", "id": "sch", "name": "gsm_sch"}
         ],
         "tch": [
@@ -79,10 +79,10 @@
             "pre": 2,
             "alone": true
           },
-          {"code": "interleave", "id": "diagonal", "name": "forney/gsm/tch_fs"},
-          {"code": "interleave", "id": "deinterleave", "name": "block/gsm/burst4"},
-          {"code": "block", "id": "code", "name": "concat/gsm/tch_fs"},
-          {"code": "interleave", "id": "reorder", "name": "block/gsm/tch_fs_reorder"},
+          {"code": "interleave", "id": "diagonal", "name": "forney/gsm_tch_fs"},
+          {"code": "interleave", "id": "deinterleave", "name": "block/gsm_burst4"},
+          {"code": "block", "id": "code", "name": "concat/gsm_tch_fs"},
+          {"code": "interleave", "id": "reorder", "name": "block/gsm_tch_fs_reorder"},
           {"link": "header", "id": "speech", "name": "gsm_tch_fs"}
         ]
       }

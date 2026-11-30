@@ -1,7 +1,10 @@
 {
   "type": "recurrence",
-  "comment": "DVB-T reference sequence w_k, x^11 + x^2 + 1 from all ones: item k is carrier k's (counted from Kmin)",
-  "ref": "ETSI EN 300 744 V1.6.2 4.5.2",
-  "tags": ["dvb-t", "dvb-t2"],
+  "comment": [
+    "DVB-T reference sequence w_k, x^11 + x^2 + 1 from all ones, one bit a carrier from the lowest:",
+    "item k is carrier k's (DVB-T and DVB-T2: counted from Kmin; ISDB-T's pilot reference Wi is the same sequence)"
+  ],
+  "ref": "ETSI EN 300 744 V1.6.2 4.5.2, ARIB STD-B31 V2.2-E1 3.13.1",
+  "tags": ["dvb-t", "dvb-t2", "isdb-t"],
   "sequences": [{"length": 11, "taps": [0, 2], "init": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]}]
 }

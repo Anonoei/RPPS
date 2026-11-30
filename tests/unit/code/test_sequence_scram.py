@@ -11,7 +11,7 @@ def test_wifi_scrambler_known_sequence():
     """IEEE 802.11 17.3.5.5: the 127-bit sequence from the all-ones state"""
     ref = ("00001110 11110010 11001001 00000010 00100110 00101110 10110110 00001100 11010100 11100111 10110100 "
            "00101010 11111010 01010001 10111000 1111111").replace(" ", "")
-    assert "".join(map(str, rp.sequence.load("wifi_ofdm", seed=127).bits(127))) == ref
+    assert "".join(map(str, rp.sequence.load("ieee80211a_ofdm", seed=127).bits(127))) == ref
 
 def _lte_c(c_init, n):
     """36.211 7.2, written out"""

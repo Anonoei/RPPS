@@ -6,5 +6,5 @@
   ],
   "tags": ["ieee-802.11a"],
   "params": {"seed": {"default": 127}},
-  "sequence": {"name": "wifi_ofdm", "args": {"seed": {"param": "seed"}}}
+  "sequence": {"name": "ieee80211a_ofdm", "args": {"seed": {"param": "seed"}}}
 }

@@ -23,7 +23,7 @@ def test_per_channel_pipes_and_weights(rng):
     s = cn(rng, (49, 2)).astype(np.complex64)
     d = rp.Data(s, sps=1)
     d.weights = rng.random((49, 2)).astype(np.float32)
-    make = lambda: rp.symbol.Interleave("block/wifi_ofdm", ncbps=48, nbpsc=1)
+    make = lambda: rp.symbol.Interleave("block/ieee80211a_ofdm", ncbps=48, nbpsc=1)
     op = rp.PerChannel(make())
     out = d/op
     assert out.data.shape == (48, 2) and out.weights.shape == (48, 2)

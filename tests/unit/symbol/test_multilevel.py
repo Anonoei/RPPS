@@ -110,4 +110,4 @@ def test_contracts():
         rp.Data(np.zeros(84, np.complex64), sps=1) * m
     with pytest.raises(StreamError):
         rp.Data(np.zeros(84, bool)) / m
-    assert (rp.Data(np.zeros(m.data_bits, bool)) * rp.code.scram.load("drm") * m).REP == rp.base.types.Rep.SYMBOLS
+    assert (rp.Data(np.zeros(m.data_bits, bool)) * rp.code.scram.load("drm_energy") * m).REP == rp.base.types.Rep.SYMBOLS

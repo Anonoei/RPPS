@@ -349,9 +349,9 @@ def test_ieee80211n_interleaver(nbpsc, ncol, carriers, nrot, rng):
     ncbps = carriers*nbpsc
     for nss in (1, 2, 3, 4):
         bits = rng.integers(0, 2, 2*nss*ncbps).astype(np.uint8)
-        for name, extra in (("wifi_ht", {"ncol": ncol, "nrot": nrot}), ("wifi_ht_parser", {})):
+        for name, extra in (("ieee80211n_ht", {"ncol": ncol, "nrot": nrot}), ("ieee80211n_parser", {})):
             streams = parse_streams(bits, nss, nbpsc)
-            if name == "wifi_ht":
+            if name == "ieee80211n_ht":
                 streams = [interleave(s, ncbps, nbpsc, ncol, i, nrot) for i, s in enumerate(streams)]
             want = np.stack([s.reshape(-1, nbpsc) for s in streams], axis=1).reshape(-1)
             code = rp.code.load(f"interleave/block/{name}", ncbps=ncbps, nbpsc=nbpsc, nss=nss, **extra).encoder

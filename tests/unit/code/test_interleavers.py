@@ -9,7 +9,7 @@ from support.signals import bits
 
 @pytest.mark.parametrize("ncbps,nbpsc", [(48, 1), (96, 2), (192, 4), (288, 6)])
 def test_wifi_interleaver(ncbps, nbpsc, rng):
-    il = rp.code.load("interleave/wifi_ofdm", ncbps=ncbps, nbpsc=nbpsc).encoder
+    il = rp.code.load("interleave/ieee80211a_ofdm", ncbps=ncbps, nbpsc=nbpsc).encoder
     s = max(nbpsc//2, 1)
     k = np.arange(ncbps)
     i = (ncbps//16)*(k % 16) + k//16                   # 17-17
