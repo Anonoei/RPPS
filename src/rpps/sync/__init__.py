@@ -20,6 +20,7 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | fading channel from known probes (a `rp.symbol.Layout`) | `equalize.ProbeDFE` (soft symbols), `equalize.ProbeDemap` (LLRs: maximum-likelihood sequence estimation, or the DFE): the channel solved on each probe and interpolated between them (`rpps.sync.equalize`) | `equalize: dfe`, `mlse` |
 | OFDM timing and frequency | `CPSync`: from the cyclic prefix (`cp_modes`: which size and prefix) | `ofdm` |
 | OFDM offset in whole subcarriers, pilot pattern phase; frames | `PilotAlign`: a resource map's pilot cells; `OFDMFrameSync`: a symbol known whole, frame by frame | `ofdm: pilots`, `frame` |
+| Frames behind a preamble of shifted repetitions | `RepeatedPreambleSync`: found by the repetitions, its signalling read | `ofdm: preamble` |
 | OFDM channel, with each cell's reliability | `PilotEqualizer`: a map's preamble (training) and pilots, or scattered pilots interpolated in time and frequency; gives `Data.weights` | `pilots` |
 | multi-antenna channels, port by port | `PortEstimator` (a resource map per port, orthogonal in time, frequency or by a cover over training symbols), `PortTraining` (a layout per port): `Data.csi`; `SpatialEqualizer` (MRC, ZF, MMSE) takes it off, giving the layers with weights | `ports`, `port_training`, `spatial` |
 | CPM symbol timing and coarse frequency | `CPMSync`: the squared signal's lines (h a multiple of 1/2), else the cyclic mean of delayed products (timing only); its carrier phase is estimated in `wave.CPMDemod`, block by block over its decisions | `sync: cpm` |
@@ -103,6 +104,7 @@ from .frame import FrameSync, Delimiter, word_errors
 from . import inversion
 from .inversion import Inversion
 from .ofdm import CPSync, PilotAlign, OFDMFrameSync, cp_modes
+from .repeated import RepeatedPreambleSync
 from .burst import Burst, BurstTx
 from .tone import ToneLock
 from .preamble import Preamble, PreambleTx

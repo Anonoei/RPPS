@@ -17,6 +17,8 @@ A config/sequence/<group>/<name>.json is one of:
     {"type": "zc", "root": 25, "length": 63, "shift": 0}       a Zadoff-Chu sequence: `.symbols` (complex)
     {"type": "pattern", "segments": [...]}                       known waveforms on a time-frequency grid that a search
                                                                    looks for (rpps.sequence.pattern): a Pattern
+    {"type": "repeated", "n_fft": 1024, "copies": [...]}        a preamble of frequency-shifted repetitions that carries
+                                                                   signalling (rpps.sequence.repeated): a Repeated
 Complex sequences are computed: `rp.sequence.zadoff_chu(u, N, shift)` (rpps.sequence.zc), the CAZAC roots of LTE and NR
 (PSS, PRACH, SRS, uplink DM-RS); a "zc" definition names one, as a preamble a profile's `sync frame` step finds.
 Any value can be a load-time parameter ("params", then {"param": ...} / {"expr": ...}). Chip rates are in "rate" (chips/s).
@@ -30,6 +32,7 @@ from .waveforms import Waveforms, tones, chirp, cyclic, walsh, phased, LOADERS a
 from .word import Word
 from .zc import zadoff_chu, ZadoffChu
 from .pattern import Pattern
+from .repeated import Repeated
 
 def _load(name, obj):
     t = obj.get("type")
@@ -45,7 +48,9 @@ def _load(name, obj):
         return ZadoffChu.load(name, obj)
     if t == "pattern":
         return Pattern.load(name, obj)
-    raise ConfigError(f"sequence {name}: no type {t!r} (have recurrence, word, zc, pattern, {', '.join([*_CODES, *_SETS])})")
+    if t == "repeated":
+        return Repeated.load(name, obj)
+    raise ConfigError(f"sequence {name}: no type {t!r} (have recurrence, word, zc, pattern, repeated, {', '.join([*_CODES, *_SETS])})")
 
 DOMAIN = _config.register_domain("sequence", {"sequence": _load})
 

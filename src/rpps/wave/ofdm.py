@@ -6,11 +6,20 @@ from ..base import Stage
 
 class _Symbols(Stage):
     """The time structure of OFDM symbols: n_fft samples and a cyclic prefix of n_cp, the first symbols (of every frame, when
-    there are frames) with prefixes of their own"""
-    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None):
+    there are frames) with prefixes of their own, and before each frame's first a gap of samples that are no symbol"""
+    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, gap=0):
         self.n_fft, self.n_cp = int(n_fft), int(n_cp)
         self.cps = tuple(int(c) for c in cps)
         self.frame = None if frame is None else int(frame)
+        held = np.ndim(gap) > 0 # (samples to send there)
+        self.fill = np.asarray(gap, np.complex64) if held else None
+        self.gap = len(self.fill) if held else int(gap)
+        if self.gap < 0 or (self.gap and not self.frame):
+            raise ValueError("OFDM: a gap of 0 or more samples before each frame (`frame`)")
+
+    def gap_before(self, l):
+        """Samples between symbol l and the one before it"""
+        return self.gap if self.gap and l % self.frame == 0 else 0
 
     def cp_of(self, l):
         j = l % self.frame if self.frame else l
@@ -18,11 +27,11 @@ class _Symbols(Stage):
 
     def _regular(self, l):
         """Symbols from l on with the plain prefix (a number, or None: all of them)"""
-        if not self.cps:
+        if not self.cps and not self.gap:
             return None
         if self.frame:
             j = l % self.frame
-            return 0 if j < len(self.cps) else self.frame - j
+            return 0 if j < len(self.cps) or (self.gap and j == 0) else self.frame - j
         return 0 if l < len(self.cps) else None
 
 
@@ -32,7 +41,10 @@ class OFDMTx(_Symbols):
 
     cps: prefix lengths of the first symbols (of every frame, with `frame` symbols a frame), where they differ: a longer
     prefix, one longer than the symbol (its cyclic extension: a short training field), none. A resource map's `timing()`
-    gives all four (`rp.wave.OFDMTx(**carriers.map.timing())`). Symbol 0 is the stream's first"""
+    gives all four (`rp.wave.OFDMTx(**carriers.map.timing())`). Symbol 0 is the stream's first
+
+    gap: samples that are no OFDM symbol before each frame's first (a preamble of another structure): a number of zeros, or
+    the samples themselves; `OFDMRx` passes over them (a map's timing() gives it)"""
 
     def new_state(self, meta):
         return SimpleNamespace(held=None, l=0)
@@ -46,7 +58,9 @@ class OFDMTx(_Symbols):
         out, i = [], 0
         while i < n:
             run = self._regular(st.l)
-            if run == 0: # A symbol with its own prefix
+            if run == 0: # A symbol with its own prefix, or behind a gap
+                if self.gap_before(st.l):
+                    out.append(np.zeros(self.gap, np.complex64) if self.fill is None else self.fill)
                 cp = self.cp_of(st.l)
                 out.append(time[i][(np.arange(N + cp) - cp) % N])
                 k = 1
@@ -69,8 +83,8 @@ class OFDMRx(_Symbols):
 
     cps, frame: as `OFDMTx`'s. back: the FFT window starts this many samples early, inside the prefix, so a timing a few
     samples late takes nothing of the next symbol; the phase that gives each carrier is taken off"""
-    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, back=0):
-        super().__init__(n_fft, n_cp, cps, frame)
+    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, back=0, gap=0):
+        super().__init__(n_fft, n_cp, cps, frame, gap)
         self.back = int(back)
         if not 0 <= self.back <= self.n_cp:
             raise ValueError(f"OFDMRx: back is within the prefix, 0..{self.n_cp}")
@@ -90,6 +104,11 @@ class OFDMRx(_Symbols):
             run = self._regular(st.l)
             cp = self.cp_of(st.l)
             L = N + cp
+            skip = self.gap_before(st.l)
+            if skip: # (passed over once its symbol is whole, with it)
+                if len(x) - at < skip + L:
+                    break
+                at += skip
             fit = (len(x) - at)//L
             k = min(fit, 1 if run == 0 else fit if run is None else run)
             if k < 1:

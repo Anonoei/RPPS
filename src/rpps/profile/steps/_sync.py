@@ -421,6 +421,13 @@ def _ofdm_frame(m, rep, ctx):
     from ... import sync
     return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track", "bw", "misses", "name")))
 
+@register_sync_method("ofdm", "preamble")
+def _ofdm_preamble(m, rep, ctx):
+    """Frames found by the preamble a map's "gap" holds, its signalling published (sync.RepeatedPreambleSync), before a
+    wave ofdm step: "map", "args", "shifts", "gate", "match", "track", "misses", "select" """
+    from ... import sync
+    return sync.RepeatedPreambleSync(_map(m, "sync ofdm"), **_given(m, ("shifts", "gate", "match", "track", "misses", "select", "name")))
+
 _FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best")
 
 def frame_words(m, where="sync frame"):
