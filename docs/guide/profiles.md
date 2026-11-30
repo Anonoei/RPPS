@@ -19,6 +19,7 @@ sample rate and bandwidth it needs, its steps and branches in receive order with
 read), the frames a branch takes, which header drives which step, the messages it gives, and the definitions that extend
 it or name it. `--mermaid` gives a diagram for a Markdown page, `--html FILE` a page whose definitions open on a click,
 `--json` the data; `--param` charts a variant. Any definition charts by its path (`fec/block/rs/204_188`).
+Every shipped profile's chart is on the site: [Shipped profiles](../profiles/index.md).
 ```python
 import rpps as rp
 
