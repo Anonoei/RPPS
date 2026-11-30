@@ -222,6 +222,17 @@ def _params(pairs):
             out[k] = v
     return out
 
+def _fields(pairs):
+    """--field NAME=VALUE, a STEP.NAME one under its step (a profile that ends in branches)"""
+    out = {}
+    for k, v in _params(pairs).items():
+        step, dot, name = k.partition(".")
+        if dot:
+            out.setdefault(step, {})[name] = v
+        else:
+            out[k] = v
+    return out
+
 def cmd_tx(args):
     """Transmit with a profile: data (a file's bytes, or random) or packets (from a Linux TUN/TAP interface or a pcap, each
     undone by the profile's capture rule) through its transforms to samples, in a file or out of a radio (--device)
@@ -229,7 +240,10 @@ def cmd_tx(args):
     --packet N splits the data into packets of N bytes, each sent as a burst of its own (its pulses complete), --gap
     seconds apart; otherwise it is one stream. A profile with a burst step places the bursts itself (rpps.sync.BurstTx):
     --gap overrides its gap_s, --hop its carrier offsets, --rate-out its output rate (MF-TDMA, hopping). --field
-    NAME=VALUE sets the fields of every frame's header (the profile's schedule or defaults otherwise)."""
+    NAME=VALUE sets the fields of every frame's header (the profile's schedule or defaults otherwise).
+
+    A profile that ends in branches sends each packet, or --packet bytes, as a frame of --kind's branch; its other
+    fields are --field STEP.NAME=VALUE (what a sync step would find too: dmr/burst's fs.word=bs_data)."""
     import numpy as np
     import rpps as rp
     if (args.out is None) == (args.device is None):
@@ -237,7 +251,7 @@ def cmd_tx(args):
     p = rp.profile.load(args.profile, **_params(args.param))
     packets = args.from_tun or args.from_tap or args.from_pcap
     from_lt = (args.from_tun or "").partition(":")[2] or ("raw" if args.from_tun else "ethernet" if args.from_tap else None)
-    enc = rp.profile.Encoder(p, args.rate, kind=args.kind, fields=_params(args.field) or None, gap=args.gap,
+    enc = rp.profile.Encoder(p, args.rate, kind=args.kind, fields=_fields(args.field) or None, gap=args.gap,
                              hop=[float(f) for f in args.hop.split(",")] if args.hop else None, rate_out=args.rate_out,
                              linktype=from_lt)
     if not enc.bursts and not (args.packet or packets):
@@ -524,7 +538,7 @@ def main(argv=None):
     p_tx.add_argument("--hop", default="", metavar="F1,F2,...", help="a burst profile: carrier offsets [Hz] cycled burst by burst")
     p_tx.add_argument("--rate-out", type=float, default=None, help="a burst profile: output sample rate (the bursts' own otherwise)")
     p_tx.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
-    p_tx.add_argument("--field", action="append", default=[], metavar="NAME=VALUE", help="a header field of every frame (repeatable)")
+    p_tx.add_argument("--field", action="append", default=[], metavar="[STEP.]NAME=VALUE", help="a header field of every frame (repeatable)")
     p_tx.set_defaults(fn=cmd_tx)
 
     p_sv = sub.add_parser("survey", help="find and list the signals in a capture file")

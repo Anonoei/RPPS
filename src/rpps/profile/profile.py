@@ -102,7 +102,7 @@ class Profile:
     READ_ELSEWHERE = ("requires", "detect")
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
-    LATER_BRANCH = ("frame", "take", "select")
+    LATER_BRANCH = ("frame", "take", "select", "tx")
 
     def _check_keys(self):
         """A ConfigWarning for each key of the profile, its steps, its sync defaults and the load-time `sync` nothing read"""
@@ -500,14 +500,38 @@ class Profile:
     def tx(self):
         """Transmit runner: the transform steps inverted, in reverse order (most sync and signal steps have no transmit side).
         Call it as `runner(block, fields=...)` to set the fields of the frames that start in the block (see Runner).
-        A profile with a burst step gives a burst transmitter (rpps.profile.burst.BurstTxRunner): a call a burst"""
+        A profile with a burst step gives a burst transmitter (rpps.profile.burst.BurstTxRunner): a call a burst. One
+        that ends in branches, where its branch step has "tx", a branch transmitter
+        (rpps.profile.branch_tx.BranchTxRunner): frames of {branch: bits}"""
         built = self._build()
-        if built[-1].category == "branch":
-            raise ConfigError(f"profile {self.name}: transmitting through branches is not built (receive only)")
         k = [i for i, st in enumerate(built) if self._cuts(st)]
+        if built[-1].category == "branch" and (k or "tx" not in built[-1].spec):
+            raise ConfigError(f"profile {self.name}: no transmit side through its branches" + (
+                " after a burst step" if k else " (a branch step says it has one with \"tx\": rpps.profile.branch_tx)"))
         if k:
             return self._burst_tx(built, k)
+        if built[-1].category == "branch":
+            return self._branch_tx(built)
         return Runner(self._tx_slots(built), f"{self.name} tx", self.controls, "tx", profile=self.name)
+
+    def _branch_tx(self, steps):
+        """The transmit side of a profile that ends in branches (rpps.profile.branch_tx)"""
+        from .branch_tx import BranchTxRunner, _Chain
+        br, trunk_steps = steps[-1], steps[:-1]
+        for st in self.flat(steps):
+            if st.category == "grid":
+                raise ConfigError(f"profile {self.name}: transmitting resource grids is not built (receive only)")
+        # The runners take their changes from the branch transmitter, each frame's; a header's own publications still
+        # drive the steps after it in its chain
+        def runner(chain, what):
+            ids = {st.id for st in chain}
+            entries = {h: e for h, e in self.controls.items() if h in ids and set(e.drive) & ids}
+            run = Runner(self._tx_slots(chain), f"{self.name} tx {what}".rstrip(), entries, "tx", profile=self.name)
+            run.framer = None
+            return run
+        trunk = runner(trunk_steps, "") if any(st.tx for st in trunk_steps) else None
+        chains = {name: _Chain(runner(chain, name), chain) for name, chain in br.obj.items()}
+        return BranchTxRunner(trunk, chains, f"{self.name} tx", br.spec, br.id, dict(self.controls), trunk_steps)
 
     @staticmethod
     def _tx_slots(steps):

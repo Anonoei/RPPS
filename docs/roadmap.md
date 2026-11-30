@@ -116,7 +116,10 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
   transport block's TBS_LBRM, HARQ combining across redundancy versions; UMTS turbo; ATSC 3.0 LDPC tables; 4B5B,
   8b/10b; fountain codes.
 - **Waves and sync:** a burst step in a parallel region; a preamble `offset` with known timing `anchor` (the grid lands
-  off); the transmit side of branches (and of `grid`: `grid.lte.tx`, `grid.nr.tx` are test transmitters); NR in FR2,
+  off); transmitting
+  the branch profiles whose branch step has no `"tx"` (OFDM training, difference words and shared symbols, branches
+  after a burst step, GSM's bursts; `dmr/voice`'s link control parity row; the grid profiles, for which `grid.lte.tx`
+  and `grid.nr.tx` are test transmitters); NR in FR2,
   several code blocks a transport block, multiple antenna ports; LTE beyond SIB1 (unicast DCI formats, multiple code
   blocks, TDD special subframes, extended prefix), cells of one N_ID2 and frame timing on a carrier; `lte/downlink` in
   real time at 15.36 MS/s in short blocks (pipelined, it keeps up from blocks of about 17 ms; the trunk and branches

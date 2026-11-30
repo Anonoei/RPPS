@@ -57,10 +57,10 @@ def test_a_branch_cannot_drive_one_that_ran_before_it(framed):
     with pytest.raises(ConfigError, match="runs before it"):
         profile(order=("body", "head")).rx()
 
-def test_branch_step_is_last_and_receive_only():
+def test_branch_step_is_last_and_transmits_only_with_tx():
     with pytest.raises(ConfigError, match="the last"):
         Profile("t", {"steps": [{"branch": "b", "branches": {"a": [{"code": "uncoded"}]}}, {"code": "uncoded"}]})
-    with pytest.raises(ConfigError, match="receive only"):
+    with pytest.raises(ConfigError, match="no transmit side"):
         profile().tx()
     with pytest.raises(ConfigError, match="several branches"):
         Profile("t", {"steps": [{"branch": "b", "branches": {"a": [{"code": "uncoded", "id": "u"}],
