@@ -7,7 +7,9 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   any block code also takes, as sent (rpps.code.types.layout): "append": check bits after the codeword,
                   each the XOR of the codeword bits listed ([[14, 15]]); "extend": an overall parity bit; "shorten":
                   message bits fixed to 0 and not sent (a count: the first ones, or a list; not rs: its "n", "k");
-                  "puncture": codeword positions not sent, erasures to the decoder (a list; rs: symbols, its own);
+                  "puncture": codeword positions not sent, erasures to the decoder (a list; rs: symbols, its own); "repeat":
+                  codeword positions sent once more, combined by the decoder; "send": instead of these, the codeword position of each
+                  bit sent, in order (or a permutation of them, part of every block kept);
                   "layout": the sent position of each bit left, or {"message": [...], "parity": [...] | "rest"}; "xor": a
                   pattern on the sent word (inverted parity, a coset); "pad": 0 bits after the word, dropped unread
       linear      "n", "k" and "p": parity block rows (one per message bit)    or    "parity": one list per parity bit of the
@@ -20,6 +22,9 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   current input), "extend": overall parity bit, "shorten": leading
                   message bits dropped, "t": errors to correct (default from d_min); decoded by "syndrome" table
       repeat      "count": 3
+      segmented   one payload over several codewords of "code", each shortened, punctured and repeated to fit: "words",
+                  "length" (payload bits), "coded" (bits sent), and the orders "shorten", "puncture", "repeat"
+                  (rpps.code.types.segmented)
       fsm         trellis code as a state machine: "k", "n", "next", "output" tables, "start", "end", "tail",
                   "symbols": {"bits", "levels"} to decode amplitudes (P25 trellis, ATSC 8VSB) or {"bits", "points"}: [re, im]
                   pairs to decode constellation symbols (trellis-coded modulation)

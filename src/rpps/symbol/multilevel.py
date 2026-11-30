@@ -92,6 +92,7 @@ class Multilevel(Modulation):
     """
     name = "Multilevel"
     SCOPE = FRAME
+    CONTROLS = {"name": "restart"} # (a profile's header naming another definition)
     ENCODE_GIVES, DECODE_GIVES = Rep.SYMBOLS, Rep.DATA
     maxlog = False
     _restart = False

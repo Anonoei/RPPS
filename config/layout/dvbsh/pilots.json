@@ -1,0 +1,9 @@
+{
+  "comment": [
+    "DVB-SH TDM pilot fields: 80 pilots, (1 + j)/sqrt(2), before every sub-slot of 1008 symbols (a PL slot is two);",
+    "`data` is the SH frame's data symbols, 2016 a slot"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.6.4.2",
+  "tags": ["dvb-sh"],
+  "runs": [{"at": 0, "n": 80, "every": 1088, "value": [0.7071067811865475, 0.7071067811865475]}]
+}

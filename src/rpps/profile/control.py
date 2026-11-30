@@ -75,6 +75,9 @@ in use changes nothing (a header repeating itself every frame), except that a st
 block code) still starts a frame there. With load arguments in use, a new "name" builds the step again too. The key must
 be one the definition declares (checked on loading, unless "name" is driven too); a value the definition refuses is
 reported ("refused") on receive, the step staying as it was, and raised transmitting. Not in a parallel region.
+
+A `symbol carriers` step takes "args.<key>" of its resource map, and "map", another map's name (a RESTART, as a
+convolutional code's "name": the new map's symbol 0 from the position).
 """
 import bisect
 import functools

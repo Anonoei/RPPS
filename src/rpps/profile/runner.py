@@ -476,9 +476,9 @@ class Runner:
 
     @staticmethod
     def _given(st, params):
-        """A change without the load arguments, offsets and seeds it says nothing of (None: a field that stopped holding,
-        with no default to go back to)"""
-        return {p: v for p, v in params.items() if not (v is None and (st.is_load_arg(p) or p in ("offset", "seed")))}
+        """A change without the load arguments, maps, offsets and seeds it says nothing of (None: a field that stopped
+        holding, with no default to go back to)"""
+        return {p: v for p, v in params.items() if not (v is None and (st.is_load_arg(p) or p in ("map", "offset", "seed")))}
 
     def _rebuild(self, slot, build):
         """The step's operators in this direction, built again with `build` over what was built with before"""

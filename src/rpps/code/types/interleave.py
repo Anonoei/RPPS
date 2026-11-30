@@ -3,6 +3,7 @@ import numpy as np
 from ._code import _code, register
 from .permutation import permutation
 
+PACKED = 62 # Bits a symbol is packed into one integer up to; a wider one (an interleaving unit) moves as a row of bits
 GROUPED = 64 # Branches from which a Forney interleaver moves the branches of a delay together
 
 @register("forney")
@@ -15,7 +16,7 @@ class forney(_code):
 
     "trim": the deinterleaver drops its start-up (`delay` symbols, which carry no data), so what comes out begins with
     the first symbol the interleaver took: codewords after it need no further alignment.
-    Works on symbols of `symbol` bits (8: bytes). The first symbol must sit on branch 0 (a packet sync byte).
+    Works on symbols of `symbol` bits (8: bytes; any width: an interleaving unit of 126). The first symbol must sit on branch 0 (a packet sync byte).
     The deinterleaver has a start-up of `delay` symbols ((I-1)*I*M) before it carries data.
     LLRs go through as LLRs (each symbol's bits kept together; the start-up gives 0: unknown), so the Reed-Solomon decoder
     after it gets the soft values a soft-output inner decoder gives, for its erasures.
@@ -92,7 +93,7 @@ class forney(_code):
 
     def _apply(self, bits, symbols, state, rev):
         x = np.asarray(bits)
-        if not symbols and x.dtype.kind == "f": # LLRs: a symbol's bits as one row, moved together
+        if not symbols and (x.dtype.kind == "f" or self.symbol > PACKED): # A symbol's bits (LLRs) as one row, moved together
             rows = x[:len(x)//self.symbol*self.symbol].reshape(-1, self.symbol)
             return self._run(rows, rev=rev, state=state).reshape(-1)
         sym = x if symbols else self._to_symbols(x)

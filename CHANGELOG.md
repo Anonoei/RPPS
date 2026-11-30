@@ -34,6 +34,19 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- Resource maps (`config/ofdm`): `"phases"` may be an expression giving each cell's phase (DRM's gain references), and
+  `"boost"` one over the carriers.
+- Block codes: `"repeat"`, codeword bits sent once more, combined by the decoder.
+- Permutation rule `concat` takes `"count"` and `"first"` (parts in turn); DVB-T2 frequency interleavers
+  (`block/dvbt2_frequency`, `dvbt2_frequency_32k`), checked against the text's algorithm only.
+- Profile steps `symbol qdelay` and `symbol multilevel`; a header may set a `symbol carriers` step's `map` and
+  `args.<key>`.
+- Code type `segmented`: one payload over several codewords of a block code, each shortened, punctured and repeated
+  by orders the definition lists; DVB-T2 L1 signalling rate matching (`block/segmented/dvbt2_l1_*`).
+- DVB-SH (EN 302 583): profiles `dvbsh/tdm` and `dvbsh/ofdm` (OFDM input from a SH frame's first symbol), the 3GPP2
+  turbo code by puncturing pattern (`block/turbo/dvbsh`), its interleaver (permutation rule `row_multiply`), the time
+  interleaver (`forney/dvbsh`), 1K and 4K maps and symbol interleavers (`dvbt/1k`, `dvbt/4k`). Synthetic tests only.
+- Block codes: `"send"`, the codeword positions sent, in order. Forney interleavers take symbols of any width.
 - DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
   protection profiles of audio sub-channels (`fec/block/uep/dab_audio_*`); the FIC's FIG 0/1 and 0/2 read, the MSC
   sub-channel chosen from them, and DAB+ super frames to checked access units (`"au"` messages). Synthetic tests only.

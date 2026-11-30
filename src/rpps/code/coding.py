@@ -295,7 +295,9 @@ def _block_kernel(self, params, how):
     # A plain layered LDPC code (all its bits sent or not) and a binary BCH code decode on a device when the plan runs on
     # one (a subclass decodes in its own way)
     from .types.layout import arranged
-    graph = self.decoder.dec if isinstance(self.decoder, arranged) and not self.decoder.eqs else self.decoder
+    graph = self.decoder
+    if isinstance(graph, arranged) and not graph.eqs and not len(graph.repeated): # (copies are combined on the host)
+        graph = graph.dec
     if type(graph) is ldpc and graph.schedule == "layered" and graph.osd is None: # (the fallback is the host's)
         return LdpcDecode(*args)
     if type(self.decoder) is bchgf:
@@ -328,7 +330,7 @@ class Block(Coding):
         if isinstance(enc, arranged):
             dec = enc.with_decoder(dec)
         # Where the bits go as sent (rpps.code.types.layout), for any block code
-        keys = {k: obj[k] for k in ("layout", "xor", "append", "puncture", "shorten", "pad")
+        keys = {k: obj[k] for k in ("layout", "xor", "append", "puncture", "shorten", "repeat", "send", "pad")
                 if obj.get(k) is not None and k not in core.own_keys}
         if obj.get("extend") and not getattr(core, "extends", False): # (matrix codes build it in)
             keys["extend"] = True

@@ -22,9 +22,10 @@ A group says which cells, their role, and what the known ones hold:
      "carriers": [-21, -7, 7, 21] | {"from": -26, "to": 26, "step": 4},   which carriers (default all active)
      "where": "(k + 852 - 3*(l % 4)) % 12 == 0",                   and an expression over k, i, l, m, s (symbols too)
      "value": 1 | [re, im],   or "values": [...]  or "phases": [...], "order": 4    (one for each carrier selected)
+     or "phases": "an expression", "order": 1024,    each cell's phase by formula (below), in 1/order of a turn
      or "sequence": "name", "args": {...}, "index": "k + 852", "map": [1, -1],      a sequence's items (rpps.sequence)
      "times": [{value keys}, ...],                                 factors (a polarity from one sequence, symbol by symbol)
-     "boost": "4/3"}                                               amplitude factor
+     "boost": "4/3"}                                               amplitude factor (a number or an expression)
 
 Roles: **data** cells carry the data symbols; **pilot** cells are known and estimate the channel; **training** cells are a
 whole known reference (a preamble: the channel is taken from them, and frame timing is found by them); **reserved** cells
@@ -36,7 +37,14 @@ is there only where it holds for the parameters).
 
 In expressions k is the carrier (an array, one per active carrier: combine conditions with & and |, not "and"/"or"), i its
 index among the active ones, l the symbol of the frame (of the burst), m the frame of the "frames" cycle, s = l + m*frame, and
-the definition's parameters (lists as arrays).
+the definition's parameters (lists as arrays). "where", "index", "boost" and "phases" are such expressions, giving one
+value for all the carriers or one for each. A table of phases is a parameter indexed a dimension at a time: DRM's gain
+references (ES 201 980 8.4.4, mode B: n = l % 3, m = l // 3, p = (k - 1 - 2n) // 6, integers throughout, so `//`)
+
+    {"role": "pilot", "where": "(k - 1 - 2*(l % 3)) % 6 == 0", "order": 1024, "boost": "2**0.5",
+     "phases": "4*Z[l % 3][l // 3] + ((k - 1 - 2*(l % 3))//6)*W[l % 3][l // 3] + ((k - 1 - 2*(l % 3))//6)**2*(1 + l)*12"}
+
+with "Z" and "W" the standard's tables, each a parameter's default (a list of rows).
 """
 from typing import NamedTuple
 
@@ -224,6 +232,14 @@ class ResourceMap:
         except IndexError as e:
             raise ConfigError(f"{where}: {expr!r}: {e}") from None
 
+    def _each(self, expr, at, names, where):
+        """An expression's values on the carriers `at`: it gives one for every active carrier, or one for all of them"""
+        x = np.asarray(self._eval(expr, names, where))
+        try:
+            return np.broadcast_to(x, (len(self.active),))[at]
+        except ValueError:
+            raise ConfigError(f"{where}: {expr!r} gives {x.shape} values, not one for each carrier") from None
+
     def _values(self, g, at, names, where):
         n = len(at)
         src = [k for k in _VALUE_KEYS if k in g]
@@ -235,6 +251,11 @@ class ResourceMap:
             if src == "value":
                 x = g["value"]
                 v = v*(complex(*x) if isinstance(x, (list, tuple)) else complex(x))
+            elif src == "phases" and isinstance(g[src], str):
+                if "order" not in g:
+                    raise ConfigError(f"{where}: phases need their `order` (M of M-PSK)")
+                x = self._each(g[src], at, names, where)
+                v = np.exp(2j*np.pi*np.mod(x, g["order"]).astype(float)/g["order"])
             elif src in ("values", "phases"):
                 x = g[src]
                 if len(x) != n:
@@ -251,7 +272,7 @@ class ResourceMap:
             v = v*self._values(t, at, names, where)
         if "boost" in g:
             b = g["boost"]
-            v = v*(self._eval(b, names, where) if isinstance(b, str) else b)
+            v = v*(self._each(b, at, names, where) if isinstance(b, str) else b)
         return v
 
     def _sequence(self, g, at, names, where):
@@ -262,8 +283,7 @@ class ResourceMap:
             s = self._sequences[key] = sequence.load(g["sequence"], **g.get("args", {}))
         if "index" not in g:
             raise ConfigError(f"{where}: a sequence needs the `index` of each cell's item")
-        index = np.asarray(self._eval(g["index"], names, where), dtype=np.int64)
-        index = np.broadcast_to(index, (len(self.active),))[at]
+        index = np.asarray(self._each(g["index"], at, names, where), dtype=np.int64)
         if len(index) and index.min() < 0:
             raise ConfigError(f"{where}: index {g['index']!r} goes below 0")
         if hasattr(s, "symbols"):

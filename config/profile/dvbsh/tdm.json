@@ -1,0 +1,132 @@
+{
+  "comment": [
+    "DVB-SH TDM (the satellite's single carrier): SH frames of PL slots of 2176 symbols (two pilot fields of 80 before",
+    "sub-slots of 1008), each slot scrambled from the start (the sequence of DVB-S2, n = 0).",
+    "A frame is found by its start word, sent as the payload is.",
+    "Its first 3 capacity units are the start word and the signalling field (turbo coded at rate 1/5);",
+    "then whole turbo words through the time interleaver, then padding.",
+    "Out come the transport packets (less their sync byte, their CRC-16 checked) of EFRAMEs whose header checks.",
+    "The frame width, modulation, pattern and interleaver are parameters: the signalling field is read and given as a",
+    "message, but drives nothing. Nothing after the interleaver comes out until its longest delay has passed.",
+    "Receive only. Not read: the low latency extension's second multiplex, other scrambling sequences.",
+    "Synthetic tests only"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.1-5.6; ETSI TS 102 584 V1.3.1 7.2.3.3",
+  "tags": ["dvb-sh"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per symbol"},
+    "pulse": {"default": "rrc/0p35", "comment": "rrc/0p35, rrc/0p25 or rrc/0p15 (the roll-offs)"},
+    "modulation": {
+      "default": "qpsk",
+      "choices": {
+        "qpsk": {"constellation": "psk/qpsk", "mapping": "dvb-s2", "bits": 2, "order": 4},
+        "8psk": {"constellation": "psk/8psk", "mapping": "dvb-s2", "bits": 3, "order": 8},
+        "16apsk": {"constellation": "apsk/dvbsh_16apsk", "mapping": null, "bits": 4, "order": 8}
+      },
+      "blind": false
+    },
+    "frame_cus": {"default": 812, "type": "int", "min": 4, "comment": "capacity units of a SH frame (SHL, table 5.12)"},
+    "pattern": {
+      "default": 4,
+      "comment": "Punct_Pat_ID; codeword: its capacity units",
+      "choices": {
+        "0": {"codeword": 30},
+        "1": {"codeword": 27},
+        "2": {"codeword": 24},
+        "3": {"codeword": 21},
+        "4": {"codeword": 18},
+        "5": {"codeword": 18},
+        "6": {"codeword": 15},
+        "7": {"codeword": 15},
+        "8": {"codeword": 12},
+        "9": {"codeword": 12},
+        "10": {"codeword": 9},
+        "11": {"codeword": 9}
+      },
+      "blind": false
+    },
+    "common_multiplier": {"default": 5, "type": "int"},
+    "late_taps": {"default": 48, "type": "int"},
+    "slices": {"default": 1, "type": "int"},
+    "slice_distance": {"default": 0, "type": "int"},
+    "non_late_increment": {"default": 0, "type": "int"}
+  },
+  "requires": {
+    "baud": null,
+    "Fs": "baud*sps",
+    "bw": "1.35*baud",
+    "min_samples": "sps*2*(frame_cus*2016//modulation.bits//2016)*2176",
+    "comment": "any symbol rate: given, or measured"
+  },
+  "steps": [
+    {"wave": "shape", "pulse": {"param": "pulse"}, "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"sync": "carrier", "id": "carrier", "order": {"param": "modulation.order"}},
+    {
+      "sync": "frame",
+      "id": "frame",
+      "word": "0xF3484536B855DF1B6FD32468F368BC5A6CD02627074CB0A41197970508F31EDDACCF9E4F",
+      "bits": 288,
+      "length": {"expr": "frame_cus*2016//modulation.bits//2016*2176"},
+      "cfo": "track"
+    },
+    {"symbol": "scramble", "id": "plscram", "sequence": "dvbs2_pl", "offsets": [131072, 0], "step": 90, "length": 2176},
+    {
+      "sync": "carrier",
+      "id": "phase",
+      "method": "pilots",
+      "layout": "dvbsh/pilots",
+      "data": {"expr": "frame_cus*2016//modulation.bits"}
+    },
+    {"symbol": "pilots", "id": "pilots", "layout": "dvbsh/pilots", "data": {"expr": "frame_cus*2016//modulation.bits"}},
+    {
+      "symbol": "constellation",
+      "id": "map",
+      "name": {"param": "modulation.constellation"},
+      "mapping": {"param": "modulation.mapping"}
+    },
+    {
+      "branch": "frame",
+      "id": "split",
+      "take": {
+        "signalling": [[288, 6048]],
+        "data": [[6048, {"expr": "6048 + (frame_cus - 3)//pattern.codeword*pattern.codeword*2016"}]]
+      },
+      "branches": {
+        "signalling": [
+          {"code": "block", "id": "sfturbo", "name": "turbo/dvbsh_signalling"},
+          {"link": "header", "id": "signalling", "name": "dvbsh_signalling"}
+        ],
+        "data": [
+          {
+            "code": "interleave",
+            "id": "time",
+            "name": "forney/dvbsh",
+            "args": {
+              "common_multiplier": {"param": "common_multiplier"},
+              "late_taps": {"param": "late_taps"},
+              "slices": {"param": "slices"},
+              "slice_distance": {"param": "slice_distance"},
+              "non_late_increment": {"param": "non_late_increment"},
+              "data_cus": {"expr": "(frame_cus - 3)//pattern.codeword*pattern.codeword"}
+            }
+          },
+          {"code": "block", "id": "turbo", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern"}}},
+          {"code": "scramble", "id": "escram", "name": "additive/dvbs2_bb", "length": 12282},
+          {"link": "header", "id": "eframe", "name": "dvbsh_eframe"},
+          {"link": "header", "id": "packet", "name": "dvbsh_up"}
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "frame": {
+      "drive": {
+        "plscram": {"length": {"calc": "2176"}},
+        "phase": {"frame": "frame", "left": "cfo_left"},
+        "pilots": {"frame": "frame"},
+        "split": {"frame": "frame"}
+      }
+    }
+  }
+}

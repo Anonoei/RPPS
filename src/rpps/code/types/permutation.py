@@ -20,16 +20,45 @@ says the direction) or its per-block "shift" (`rpps.code.types.interleave`). Eve
     twist         rows x cols items written column by column, column c starting "twist"[c] rows down (a number t: column c
                   starts c*t down), read row by row: item i of the output is item p(i) of the input. Rows twisted and
                   read by columns is its inverse ("map": "to")
-    concat        "parts": permutations (or lists) one after another, each over its own stretch (a part of n = 0 is empty)
+    concat        "parts": permutations (or lists) one after another, each over its own stretch (a part of n = 0 is empty);
+                  "count": that many stretches, the parts taken in turn from part "first" (0) round and round (a frame's
+                  symbols alternating between two interleavers)
+    row_multiply  a counter whose low log2(T) bits, T = len("table"), pick a row j and whose upper "bits" bits m give the
+                  address bitrev(j) 2^bits + ((m + 1) table[j] mod 2^bits), values of n or more skipped (a table-driven,
+                  bit-reversed, pruned turbo interleaver). "table": T odd multipliers; "bits": default the fewest that
+                  reach n
     inverse       "of": a permutation, inverted: p(of(i)) = i (a symbol interleaver that writes where it reads on every
                   other block: concat of it and its inverse)
 
 `permutation(spec)` makes one from a spec or a list.
 """
+import functools
+
 import numpy as np
 
 def _bits_of(n):
     return max(1, int(n - 1).bit_length())
+
+@functools.lru_cache(maxsize=64)
+def _addresses(bits, width, taps, zeros, init, toggle, wires):
+    """Every address of an `lfsr` register, before any is skipped (a long one is asked for at several lengths)"""
+    out, r = np.zeros(1 << bits, dtype=np.int64), 0
+    for i in range(1 << bits):
+        if i < zeros:
+            r = 0
+        elif i == zeros:
+            r = init
+        else:
+            f = 0
+            for t in taps:
+                f ^= (r >> t) & 1
+            r = (r >> 1) | (f << (width - 1))
+        a = r if wires is None else sum(((r >> j) & 1) << w for j, w in enumerate(wires))
+        if toggle:
+            a |= (i & 1) << (bits - 1)
+        out[i] = a
+    out.flags.writeable = False
+    return out
 
 def lfsr(n, taps, bits=None, zeros=2, init=1, toggle=True, wires=None):
     bits = _bits_of(n) if bits is None else int(bits)
@@ -42,23 +71,9 @@ def lfsr(n, taps, bits=None, zeros=2, init=1, toggle=True, wires=None):
         raise ValueError(f"lfsr: taps {list(taps)} of a register of {width} bits")
     if wires is not None and sorted(wires) != list(range(width)):
         raise ValueError(f"lfsr: wires is a permutation of the register's {width} bits")
-    out, r = [], 0
-    for i in range(1 << bits):
-        if i < zeros:
-            r = 0
-        elif i == zeros:
-            r = int(init)
-        else:
-            f = 0
-            for t in taps:
-                f ^= (r >> int(t)) & 1
-            r = (r >> 1) | (f << (width - 1))
-        a = r if wires is None else sum(((r >> j) & 1) << int(w) for j, w in enumerate(wires))
-        if toggle:
-            a |= (i & 1) << (bits - 1)
-        if a < n:
-            out.append(a)
-    return np.array(out, dtype=np.int64)
+    a = _addresses(bits, width, tuple(int(t) for t in taps), int(zeros), int(init), bool(toggle),
+                   None if wires is None else tuple(int(w) for w in wires))
+    return a[a < n]
 
 def congruential(n, a, c=None, m=None, keep=None, holes=()):
     if keep is not None:
@@ -114,6 +129,23 @@ def bit_reversed(n, bits=None):
         r |= ((k >> j) & 1) << (bits - 1 - j)
     return r[r < n]
 
+def row_multiply(n, table, bits=None):
+    table = np.asarray(table, dtype=np.int64)
+    T = len(table)
+    if T < 1 or T & (T - 1):
+        raise ValueError(f"row_multiply: a table of a power of two entries, not {T}")
+    row = T.bit_length() - 1
+    bits = max(1, _bits_of(n) - row) if bits is None else int(bits)
+    if n > T << bits:
+        raise ValueError(f"row_multiply: {bits} bits a row reach {T << bits}, under n = {n}")
+    c = np.arange(T << bits, dtype=np.int64)
+    j, m = c & (T - 1), c >> row
+    back = np.zeros_like(j)
+    for i in range(row):
+        back |= ((j >> i) & 1) << (row - 1 - i)
+    a = (back << bits) | (((m + 1)*table[j]) & ((1 << bits) - 1))
+    return a[a < n]
+
 def polynomial(n, coeffs):
     i = np.arange(n, dtype=np.int64)
     p = np.zeros(n, dtype=np.int64)
@@ -132,16 +164,25 @@ def twist(rows, cols, twist=0, n=None):
     r, c = j//cols, j % cols
     return c*rows + (r - t[c]) % rows
 
-def concat(parts):
+def concat(parts, count=None, first=0, n=None):
+    made = [permutation(p) for p in parts]
+    if count is not None:
+        if count < 0 or (count and not made):
+            raise ValueError(f"concat: a count of 0 or more of the parts, not {count}")
+        made = [made[(int(first) + j) % len(made)] for j in range(int(count))]
+    elif first:
+        raise ValueError("concat: `first` is the part a `count` begins with")
     out, at = [], 0
-    for p in parts:
-        q = permutation(p)
+    for q in made:
         out.append(q + at)
         at += len(q)
+    if n is not None and int(n) != at:
+        raise ValueError(f"concat: n = {n} for parts of {at}")
     return np.concatenate(out) if out else np.zeros(0, dtype=np.int64)
 
 GENERATORS = {"lfsr": lfsr, "congruential": congruential, "bit_reversed": bit_reversed, "polynomial": polynomial,
-              "twist": twist, "concat": concat, "inverse": inverse}
+              "twist": twist, "concat": concat, "inverse": inverse,
+              "row_multiply": row_multiply}
 
 def permutation(spec):
     """The permutation (int64 array) a spec gives: a list as it is, or {"kind": ..., ...} (the module docstring);

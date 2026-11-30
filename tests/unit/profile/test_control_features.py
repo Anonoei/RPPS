@@ -396,3 +396,52 @@ def test_a_list_field_crosses_branches(defs):
     outs, _ = feed(p.rx(), sent, [len(sent)])
     want = np.concatenate((pn(511, 8), pn(511, 8, 5))) # the new offset from the header's end on
     assert np.array_equal(joined(outs, "data"), sent ^ want)
+
+# ---- the steps of cells and multilevel codes, and a resource map a header chooses
+
+def test_qdelay_and_multilevel_steps(rng):
+    spec = {"steps": [{"symbol": "qdelay", "length": 237, "delay": 1},
+                      {"symbol": "multilevel", "name": "drm/4qam", "args": {"n_b": 237}}]}
+    p = rp.profile.load_obj(spec) if hasattr(rp.profile, "load_obj") else rp.profile.Profile("t", spec)
+    mlc = rp.symbol.load_multilevel("drm/4qam", n_b=237)
+    bits = rng.integers(0, 2, 3*mlc.data_bits).astype(bool)
+    d = rp.Data(bits, flush=True)
+    syms = p.tx()(d)
+    np.testing.assert_allclose(syms.data, (rp.Data(bits, flush=True) * mlc * rp.symbol.QDelay(237)).data, atol=1e-6)
+    got = p.rx()(rp.Data(syms.data, sps=1, flush=True))
+    assert np.array_equal(got.data, bits)
+
+@pytest.mark.parametrize("drive", [{"args.width": "n"}, {"map": {"calc": "'test_ctl/wide' if n == 6 else 'test_ctl/narrow'"}}])
+def test_a_header_chooses_a_branchs_resource_map(tmp_path, config_layer, rng, drive):
+    """Frames of an 8-bit header (BPSK) and two OFDM symbols whose data cells the header names: by the map's argument, or
+    by its name"""
+    narrow = {"n_fft": 16, "cp": 4, "carriers": {"from": 1, "to": 7}, "frame": 2,
+              "params": {"width": {"default": 2, "type": "int", "min": 1}},
+              "cells": [{"role": "reserved", "where": "k > width"}]}
+    put(tmp_path, "ofdm/test_ctl/narrow", narrow)
+    put(tmp_path, "ofdm/test_ctl/wide", {**narrow, "params": {"width": {"default": 6, "type": "int"}}})
+    put(tmp_path, "header/link/test_ctl_width", {"type": "link", "fields": [{"name": "n", "bits": 8}],
+                                                 "payload": "32", "framed": True, "length": 40}) # (it holds to the frame's end)
+    config_layer(tmp_path)
+    p = rp.profile.Profile("test/map", {
+        "steps": [{"branch": "split", "frame": 40, "take": {"data": [[8, 40]]}, "branches": {
+            "sig": [{"symbol": "constellation", "name": "psk/bpsk"}, {"code": "uncoded", "id": "u"},
+                    {"link": "header", "id": "hdr", "name": "test_ctl_width"}],
+            "data": [{"symbol": "carriers", "map": "test_ctl/narrow"}]}}],
+        "controls": {"hdr": {"drive": {"carriers": drive}}}})
+    bpsk = rp.symbol.load("psk/bpsk")
+    sent, want = [], []
+    for n in (2, 6, 6, 2, 6):
+        grid = (rng.normal(size=(2, 16)) + 1j*rng.normal(size=(2, 16))).astype(np.complex64)
+        head = ((n >> np.arange(7, -1, -1)) & 1).astype(bool)
+        sent += [(rp.Data(head) * bpsk).data, grid.reshape(-1)]
+        want.append(grid[:, 1:1 + n].reshape(-1))
+    sent, want = np.concatenate(sent).astype(np.complex64), np.concatenate(want)
+    for blocks in ([len(sent)], [7]*(len(sent)//7) + [len(sent) % 7], [0, 41, 1, len(sent) - 42]):
+        rx, stream, out, at = p.rx(), None, [], 0
+        blocks = [b for b in blocks if b >= 0]
+        for k, b in enumerate(blocks):
+            d = rp.Data(sent[at:at + b], sps=1, stream=stream, flush=k == len(blocks) - 1)
+            stream, at = d.stream, at + b
+            out.append(np.asarray(rx(d)["data"].data))
+        np.testing.assert_allclose(np.concatenate(out), want, atol=1e-6)

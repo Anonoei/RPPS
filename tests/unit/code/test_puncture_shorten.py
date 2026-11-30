@@ -240,3 +240,83 @@ def test_pad_is_zeros_after_the_word_and_unread(rng, keys):
 def test_pad_must_be_a_count():
     with pytest.raises(Exception, match="pad"):
         serial.init("c", {**H15, "pad": -1})
+
+# ---- repeated bits
+
+def test_repeated_bits_follow_the_word_and_their_llrs_add(rng):
+    mother = serial.init("m", H15).encoder
+    code = serial.init("c", {**H15, "puncture": [5], "repeat": [0, -1, 0]})
+    assert (code.encoder.num, code.encoder.den) == (4, 9)
+    u = messages(rng, 4, 200)
+    c = np.asarray(mother.encode(u.reshape(-1).astype(bool))).reshape(200, 7)
+    sent = np.asarray(code.encoder.encode(u.reshape(-1).astype(bool))).reshape(200, 9)
+    assert np.array_equal(sent, c[:, [0, 1, 2, 3, 4, 6, 0, 6, 0]])
+    llr = 2.0*(1 - 2.0*sent) + 2.0*rng.normal(size=sent.shape)
+    whole = np.zeros((200, 7))
+    for j, at in enumerate([0, 1, 2, 3, 4, 6, 0, 6, 0]):
+        whole[:, at] += llr[:, j]
+    ref = serial.init("m", H15).decoder
+    got, errors = code.decoder.decode(llr.reshape(-1), status=True)
+    want = np.asarray(ref.decode(whole.reshape(-1) if ref.soft else whole.reshape(-1) < 0))
+    assert np.array_equal(got, want)
+    decided = np.asarray(mother.encode(want.astype(bool))).reshape(200, 7)
+    diff = np.count_nonzero((llr < 0) != decided[:, [0, 1, 2, 3, 4, 6, 0, 6, 0]], axis=1)
+    _, status = ref.decode(whole.reshape(-1) if ref.soft else whole.reshape(-1) < 0, status=True)
+    ok = np.asarray(status) >= 0 # (a word the decoder gives up on stays -1)
+    assert ok.mean() > 0.8 and np.array_equal(errors, np.where(ok, diff, -1))
+    assert len(code.decoder.decode(llr[:0].reshape(-1))) == 0
+
+def test_repeated_hard_bits_vote_and_a_layout_places_them(rng):
+    obj = {"base": "block", "type": "linear", "n": 7, "k": 4, "parity": H15["parity"], "repeat": [2, 2],
+           "layout": [8, 7, 6, 5, 4, 3, 2, 1, 0]}
+    code = serial.init("c", {**obj, "decoder": "linear"})
+    u = np.array([1, 0, 1, 1], bool)
+    w = np.asarray(code.encoder.encode(u))
+    c = np.asarray(serial.init("m", H15).encoder.encode(u))
+    assert np.array_equal(w, np.concatenate((c, c[[2, 2]]))[::-1])
+    bad = w.copy()
+    bad[0] ^= True # one of the three copies of bit 2: outvoted, one error of the bits sent
+    got, errors = code.decoder.decode(bad, status=True)
+    assert np.array_equal(got, u) and errors.tolist() == [1]
+
+def test_repeat_takes_sent_bits_only():
+    for bad in ({"puncture": [5], "repeat": [5]}, {"shorten": 1, "repeat": [0]}, {"repeat": [7]}):
+        with pytest.raises(ValueError, match="repeat"):
+            serial.init("c", {**H15, **bad})
+
+def test_repeated_ldpc_decodes_what_the_mother_code_does_with_the_copies_added(rng):
+    mother = serial.init("m", LDPC)
+    k, n = mother.encoder.num, mother.encoder.den
+    code = serial.init("c", {**LDPC, "repeat": list(range(n))})
+    u = messages(rng, k, 20)
+    sent = np.asarray(code.encoder.encode(u.reshape(-1).astype(bool))).reshape(20, 2*n)
+    llr = 1.0*(1 - 2.0*sent) + 1.0*rng.normal(size=sent.shape)
+    got, errors = code.decoder.decode(llr.reshape(-1), status=True)
+    assert np.array_equal(got, mother.decoder.decode((llr[:, :n] + llr[:, n:]).reshape(-1)))
+    assert (errors >= 0).mean() > 0.8 and errors.max() > 0
+
+# ---- the bits sent, in order
+
+def test_send_is_a_puncture_a_repeat_and_a_layout_in_one(rng):
+    mother = serial.init("m", H15).encoder
+    order = [6, 0, 3, 0, 1]
+    code = serial.init("c", {**H15, "send": order})
+    u = messages(rng, 4, 30)
+    c = np.asarray(mother.encode(u.reshape(-1).astype(bool))).reshape(30, 7)
+    assert (code.encoder.num, code.encoder.den) == (4, 5)
+    assert np.array_equal(np.asarray(code.encoder.encode(u.reshape(-1).astype(bool))).reshape(30, 5), c[:, order])
+    same = serial.init("c", {**H15, "send": [0, 1, 2, 3, 4, 6, 0]})
+    other = serial.init("c", {**H15, "puncture": [5], "repeat": [0]})
+    llr = rng.normal(size=7*40)
+    for a, b in zip(same.decoder.decode(llr, status=True), other.decoder.decode(llr, status=True)):
+        assert np.array_equal(a, b)
+    for bad in ({"send": [7]}, {"send": [0, 1], "puncture": [5]}, {"send": [0, 1], "shorten": 1}):
+        with pytest.raises(ValueError, match="send"):
+            serial.init("c", {**H15, **bad})
+
+def test_row_multiply_permutes_and_prunes():
+    from rpps.code.types import permutation
+    got = permutation({"kind": "row_multiply", "n": 7, "table": [1, 3], "bits": 2})
+    # counter (m, row): the row bit on top, (m + 1) table[row] mod 4 below; the address 7 skipped
+    want = [a for m in range(4) for a in (((m + 1)*1) % 4, 4 + ((m + 1)*3) % 4) if a < 7]
+    assert got.tolist() == want
