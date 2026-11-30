@@ -1,6 +1,7 @@
 {
   "type": "crc",
   "comment": "HDLC / X.25 / PPP FCS-16",
+  "ref": "ISO/IEC 13239, AX.25 v2.2",
   "tags": ["hdlc", "ax.25"],
   "width": 16,
   "poly": "0x1021",

@@ -245,3 +245,24 @@ def test_children_use_and_replace_a_parents_define(tmp_path, monkeypatch):
     (d / "more.json").write_text(json.dumps({"extends": "base", "steps": {"+end": [{"$use": "low", "id": "two", "cutoff": 2.0}]}}))
     got = _config.read(_config.find("profile", "mine/more"))["steps"]
     assert [(s["id"], s["cutoff"]) for s in got] == [("one", 1.0), ("two", 2.0)]
+
+def test_every_definition_says_what_it_is():
+    """A shipped definition has a comment (a system its title), and one a standard uses (its tags) a reference, its own
+    or a parent's; a row of a parent's "variants" is described by the parent, a made-up one ("example") by itself"""
+    silent, unreferenced = [], []
+    for d in sorted(p for p in _config.PATH_CONFIG.iterdir() if p.is_dir()):
+        for f in _config._files(d):
+            if _config._variant(f) is not None:
+                continue
+            chain = [_config.read_raw(f)]
+            at = f
+            while "extends" in chain[-1]:
+                at = _config._parent(at, chain[-1]["extends"])
+                chain.append(_config.read_raw(at))
+            name = f.relative_to(_config.PATH_CONFIG).as_posix()
+            if not (chain[0].get("comment") or chain[0].get("title")):
+                silent.append(name)
+            tags = _config.file_tags(f)
+            if tags and _config.EXAMPLE not in tags and not any(c.get("ref") for c in chain):
+                unreferenced.append(name)
+    assert not silent and not unreferenced, (silent, unreferenced)

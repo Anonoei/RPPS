@@ -1,6 +1,7 @@
 {
   "type": "crc",
   "comment": "CRC-24/LTE-A: gCRC24A of 3GPP TS 36.212 5.1.1 (transport blocks)",
+  "ref": "3GPP TS 36.212 5.1.1",
   "tags": ["lte"],
   "width": 24,
   "poly": "0x864cfb",

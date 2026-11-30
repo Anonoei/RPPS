@@ -5,6 +5,7 @@
     "on DF4/5/11/20/21 the syndrome is the address (or interrogator id) overlaid on it.",
     "Check value computed here, verified on a real DF17 frame in the tests"
   ],
+  "ref": "ICAO Annex 10 Vol IV 3.1.2.3.3",
   "tags": ["adsb"],
   "width": 24,
   "poly": "0xfff409",

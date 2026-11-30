@@ -1,6 +1,7 @@
 {
   "type": "linear",
   "comment": "DMR Hamming (16,11,4) (ETSI TS 102 361-1 V2.6.1 Table B.16): embedded signalling BPTC rows",
+  "ref": "ETSI TS 102 361-1 V2.6.1 Table B.16",
   "tags": ["dmr"],
   "n": 16,
   "k": 11,

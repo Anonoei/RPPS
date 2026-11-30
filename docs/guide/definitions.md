@@ -317,6 +317,8 @@ is read; `fmt` cuts a long one where a sentence or clause ends:
 ]
 ```
 
+Every shipped definition has a `comment` (a system its `title`), and one with tags a `ref`, its own or a parent's.
+
 ## Keys nothing reads
 A key that nothing reads is reported when the definition or profile loads, as an `rp.errors.ConfigWarning` naming it:
 a misspelling (`"cutof"`), or a setting the method it names does not take (a loop's `"alpha"` on a block estimator).

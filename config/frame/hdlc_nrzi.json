@@ -1,6 +1,7 @@
 {
   "type": "hdlc",
   "comment": "HDLC with NRZI (AX.25 / 1200 baud packet style)",
+  "ref": "ISO/IEC 13239",
   "tags": ["hdlc"],
   "flag": "0x7E",
   "stuff": 5,

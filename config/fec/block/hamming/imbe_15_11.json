@@ -1,6 +1,7 @@
 {
   "type": "linear",
   "comment": "IMBE Hamming (15,11,3) of vectors u4-u6 (TIA-102.BABA): 11 data bits then 4 parity",
+  "ref": "TIA-102.BABA",
   "tags": ["imbe", "p25"],
   "n": 15,
   "k": 11,
