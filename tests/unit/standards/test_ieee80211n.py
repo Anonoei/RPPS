@@ -54,7 +54,7 @@ def crc8(bits):
     return [((reg ^ 0xFF) >> i) & 1 for i in range(7, -1, -1)]
 
 def test_ieee80211n_htsig_crc():
-    """The published standard's worked example, and the definition's check"""
+    """A worked example kept from the earlier definition (the joint proposal prints none), and the definition's check"""
     m = [int(c) for c in "1111000100100110000000001110000000"]
     assert crc8(m) == [1, 0, 1, 0, 1, 0, 0, 0]
     assert list(rp.link.load("header/ieee80211n_htsig").crc.field(np.array(m, bool))) == crc8(m)
