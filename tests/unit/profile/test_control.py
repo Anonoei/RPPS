@@ -77,7 +77,7 @@ def test_none_is_refused(config_path):
     tmp_profile(config_path, {"steps": steps, "controls": {"map": {"drive": {"nosuch": {"name": "x"}}}}}, "t/nostep")
     with pytest.raises(ConfigError, match="no such step"):
         rp.profile.load("t/nostep")
-    tmp_profile(config_path, {"steps": steps + [{"symbol": "differential"}],
+    tmp_profile(config_path, {"steps": [{"symbol": "differential"}] + steps,
                               "controls": {"map": {"drive": {"differential": {"x": "y"}}}}}, "t/twice")
     with pytest.raises(ConfigError, match="several steps"):
         rp.profile.load("t/twice")

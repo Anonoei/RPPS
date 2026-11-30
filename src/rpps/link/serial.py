@@ -73,7 +73,8 @@ def load(ref: str, path=None, **params):
     if len(hits) > 1:
         raise ConfigError(f"{ref} is ambiguous: {[f'{k}/{rest}' for k, _, _ in hits]}")
     if not hits:
-        raise FileNotFoundError(f"{ref}: no link definition (give <kind>/<name>, kind one of {KINDS}), have {ls(path)}")
+        have = [f"{kind}/{n}" for kind, names in ls(path).items() for n in names]
+        raise FileNotFoundError(f"{ref}: no link definition (give <kind>/<name>, kind one of {KINDS}){_config.hint(ref.partition('/')[0], ref, have)}")
     k, file, parts = hits[0]
     obj = _config.resolve_file(file, params, f"{k}/{rest}")
     return _config.load_obj(k, parts[-1], obj)

@@ -195,8 +195,8 @@ def test_seed_needs_a_component_when_there_are_several(defs):
     with pytest.raises(ConfigError, match="seed"):
         op.control(seed=1 << 9)
     with pytest.raises(ConfigError, match="cannot take"):
-        rp.profile.Profile("t", {"steps": [{"code": "scramble", "id": "s", "name": "additive/test_ctl_gold"},
-                                           {"code": "uncoded", "id": "u"}],
+        rp.profile.Profile("t", {"steps": [{"code": "uncoded", "id": "u"},
+                                           {"code": "scramble", "id": "s", "name": "additive/test_ctl_gold"}],
                                  "controls": {"u": {"drive": {"s": {"seed": "x"}}}}})
 
 def test_scrambler_arguments_set_by_a_header(defs):

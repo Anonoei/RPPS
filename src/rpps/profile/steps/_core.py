@@ -105,7 +105,7 @@ def _by_method(kind):
         method = m.get("method")
         table = METHODS.get(kind, {})
         if method not in table:
-            raise ConfigError(f"{kind}: no method {method!r} (have {', '.join(sorted(table))})")
+            raise ConfigError(f"{kind}: no method {method!r}{_config.suggest(method, table)} (have {', '.join(sorted(table))})")
         st = table[method](m, rep, ctx)
         if st is None: # (the method needs nothing here: "none")
             return [], [], rep
@@ -210,11 +210,13 @@ def build(spec, rep, ctx):
     """Build one step that receives `rep`. ctx: params, defaults, overrides and objects built so far (see `context`)"""
     cats = [k for k in dict.keys(spec) if k in REGISTRY] # (the keys as written: not every key read, see rpps._config.Keys)
     if len(cats) != 1:
-        raise ConfigError(f"a profile step names one category of {sorted(REGISTRY)}, got {spec}")
+        near = "".join(_config.suggest(k, REGISTRY) for k in dict.keys(spec)) if not cats else ""
+        raise ConfigError(f"a profile step names one category of {sorted(REGISTRY)}, got {dict(dict.items(spec))}{near}")
     cat = cats[0]
     kind = spec[cat]
     if kind not in REGISTRY[cat]:
-        raise ConfigError(f"{cat} step: no kind {kind!r} (have {', '.join(sorted(REGISTRY[cat]))})")
+        raise ConfigError(f"{cat} step: no kind {kind!r}{_config.suggest(kind, REGISTRY[cat])} "
+                          f"(have {', '.join(sorted(REGISTRY[cat]))})")
     rx, tx, gives = REGISTRY[cat][kind](kind, spec, rep, ctx)
     obj = next((op for _, op in rx), None)
     if spec.get("per_channel"): # Single-channel operators, one on each channel of the block (receive antennas, ports)

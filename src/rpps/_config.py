@@ -1,6 +1,7 @@
 import ast
 import contextlib
 import contextvars
+import difflib
 import os
 import re
 import sys
@@ -246,6 +247,36 @@ def is_recording():
     """Inside a `recording`: a cache that would skip loading a definition's own definitions is passed over"""
     return _RECORDING.get() is not None
 
+# ---- Names that are not there
+
+def close(name, have):
+    """The names in `have` a misspelt `name` may have meant, closest first: whole, else by their last part"""
+    name, have = str(name).lower(), [str(h) for h in have]
+    lower = {h.lower(): h for h in have}
+    hits = difflib.get_close_matches(name, lower, 3, 0.75)
+    if not hits:
+        last = name.rsplit("/", 1)[-1]
+        tails: dict = {}
+        for h in lower:
+            tails.setdefault(h.rsplit("/", 1)[-1], []).append(h)
+        hits = [h for t in difflib.get_close_matches(last, tails, 3, 0.6) for h in tails[t]][:3]
+    return [lower[h] for h in hits]
+
+def suggest(name, have):
+    """"; did you mean 'x'?" for a name not among `have`, or "" when none is close"""
+    hits = close(name, have)
+    return f"; did you mean {' or '.join(repr(h) for h in hits)}?" if hits else ""
+
+LISTED = 20 # Names an error lists in full; past that it names the close ones and how to list them
+
+def hint(domain, ref, have):
+    """What an error says after "no definition `ref`": the close names, and all of them or how to list them.
+    have: `ls`'s answer ({folder: [names]}), or a list of references"""
+    if isinstance(have, dict):
+        have = [n if key == domain else f"{key}/{n}" for key, names in have.items() for n in names]
+    more = f"; have {have}" if len(have) <= LISTED else f" (python -m rpps ls {domain} lists them)"
+    return suggest(ref, have) + more
+
 def locate(domain, ref, category=None, path=None):
     """Find a definition by reference: (file, parts) or (None, None). `parts` is the file's path below the domain, without ".json",
     e.g. ("block", "rs", "204_188"): the category, the group folders, the name.
@@ -278,7 +309,14 @@ def read_raw(path):
     v = _variant(path)
     if v is not None:
         return json.loads(json.dumps(v[1]))
-    return json.loads(Path(path).read_text())
+    return _json(path)
+
+def _json(path):
+    """The JSON in a file; a mistake in it is a ConfigError naming the file, line and column"""
+    try:
+        return json.loads(Path(path).read_text())
+    except json.JSONDecodeError as e:
+        raise ConfigError(f"{path}:{e.lineno}:{e.colno}: {e.msg}") from None
 
 # ---- Variants: a parent's children written as rows of it, each a definition named as a file next to the parent would be
 
@@ -356,7 +394,7 @@ def _head(f):
     mt = f.stat().st_mtime_ns
     hit = _HEAD.get(key)
     if hit is None or hit[0] != mt:
-        raw = json.loads(f.read_text())
+        raw = _json(f)
         kids = variants(f, raw)
         for k in _KIDS.pop(key, ()):
             _VARIANTS.pop(k, None)
@@ -770,7 +808,10 @@ def load(domain, name, category=None, path=None, params=None, example=False):
     params: values for the definition's parameters (see `resolve`). example: fill the others with their examples"""
     file = find(domain, name, category, path)
     if file is None:
-        raise FileNotFoundError(f"{domain}/{name}: not found, have {ls(domain, path)}")
+        have = ls(domain, path)
+        if category and category != domain: # (references below the category, as `name` is)
+            have = {k.partition("/")[2] or domain: v for k, v in have.items() if k.partition("/")[0] == category}
+        raise FileNotFoundError(f"{domain}/{name}: not found{hint(domain, name, have)}")
     if example:
         params = {**examples(read(file)), **(params or {})}
     return load_obj(domain, name, resolve_file(file, params, f"{domain}/{name}"), None, resolved=True)
@@ -924,7 +965,8 @@ def resolve(obj, params=None, name="definition", strict=True):
     decl = declared(obj)
     unknown = [k for k in params if k not in decl]
     if unknown and strict:
-        raise ConfigError(f"{name}: unknown parameter(s) {unknown}; it takes {sorted(decl) or 'none'}")
+        near = "".join(suggest(k, decl) for k in unknown)
+        raise ConfigError(f"{name}: unknown parameter(s) {unknown}; it takes {sorted(decl) or 'none'}{near}")
     values = {k: params.get(k, v) for k, v in decl.items()}
     _from_table(obj, values, name)
     missing = [k for k, v in values.items() if v is None]

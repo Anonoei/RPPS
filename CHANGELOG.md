@@ -7,6 +7,8 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- A profile whose steps cannot follow each other (a step given a representation an earlier step does not produce) is
+  refused at load, not at the first block. Put the steps in receive order.
 - The benchmarks are `tools/bench_<name>.py`: `ident_bench.py` is `bench_ident.py`, and likewise `blind`, `cpm`, `device`,
   `effort`, `finder`, `lte`, `modclass`, `parallel`, `profile` and `resample`; `tpc_ber.py` is `bench_fec.py`. Kept
   results move with them: `.benchmarks/blind_bench` is `blind`, `cpm_bench` is `cpm`.
@@ -255,6 +257,10 @@ what to use instead.
 - CCSDS AR4JA LDPC codes: `fec/block/ldpc/ccsds_ar4ja_<k>_<rate>`.
 
 ### Changed
+- Errors in definitions and profiles say where they are: a broken JSON file names its file, line and column; a step that
+  fails to build names the profile, branch, step number, id and kind, and every failed step is listed at once (a wrong
+  value type is a `ConfigError` too). A misspelt definition, profile, step kind, sync method or param gets a "did you
+  mean"; long listings of definitions give way to it.
 - Definitions load several times faster (expressions are compiled once, resolved definitions and resource maps are
   kept until their files change): `isdbt/native` loads and builds in under a second, from about eight.
 - Blind profile naming (`rp.analysis.profile`) no longer tries a profile that needs a longer signal for one message
