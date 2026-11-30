@@ -212,6 +212,8 @@ what to use instead.
 - CCSDS AR4JA LDPC codes: `fec/block/ldpc/ccsds_ar4ja_<k>_<rate>`.
 
 ### Changed
+- Definitions load several times faster (expressions are compiled once, resolved definitions and resource maps are
+  kept until their files change): `isdbt/native` loads and builds in under a second, from about eight.
 - Blind profile naming (`rp.analysis.profile`) no longer tries a profile that needs a longer signal for one message
   than the recording holds.
 - Turbo decoders decode a call's words together (LTE turbo about 1.5x faster a thread, more for short blocks).

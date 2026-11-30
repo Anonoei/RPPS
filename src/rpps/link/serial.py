@@ -75,5 +75,5 @@ def load(ref: str, path=None, **params):
     if not hits:
         raise FileNotFoundError(f"{ref}: no link definition (give <kind>/<name>, kind one of {KINDS}), have {ls(path)}")
     k, file, parts = hits[0]
-    obj = _config.resolve(_config.read(file), params, f"{k}/{rest}")
+    obj = _config.resolve_file(file, params, f"{k}/{rest}")
     return _config.load_obj(k, parts[-1], obj)

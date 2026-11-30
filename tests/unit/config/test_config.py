@@ -1,4 +1,5 @@
 import json
+import os
 import pytest
 import rpps as rp
 from rpps import _config
@@ -198,3 +199,19 @@ def test_a_comment_list_loads_as_one_string(tmp_path, config_layer):
                                           "word": "0xF3A2", "bits": 16, "order": "msb"}))
     config_layer(tmp_path)
     assert _config.expand(d / "w.json")["comment"] == "The word, MSB first"
+
+def test_loading_again_sees_a_changed_file(tmp_path, monkeypatch):
+    """Loads are kept (resolved definitions, resource maps): a file changed or added is read again, and what one load
+    gives can be changed without changing the next"""
+    monkeypatch.setattr(_config, "_EXTRA", [tmp_path])
+    file = tmp_path / "ofdm" / "mine.json"
+    file.parent.mkdir()
+    file.write_text(json.dumps({"params": {"cp": 4}, "n_fft": 16, "cp": {"param": "cp"}, "carriers": [-2, -1, 1, 2]}))
+    first = rp.symbol.load_map("mine")
+    assert rp.symbol.load_map("mine") is first and rp.symbol.load_map("mine", cp=2).cp == 2
+    got = _config.resolve_file(file)
+    got["carriers"].append(3)
+    assert _config.resolve_file(file)["carriers"] == [-2, -1, 1, 2]
+    file.write_text(json.dumps({"n_fft": 32, "cp": 8, "carriers": [-2, -1, 1, 2]}))
+    os.utime(file, ns=(1, 1))
+    assert rp.symbol.load_map("mine").n_fft == 32 and _config.resolve_file(file)["n_fft"] == 32

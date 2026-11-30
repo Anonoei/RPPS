@@ -545,7 +545,7 @@ def load(name, sync=None, **params):
     file = _config.find("profile", name)
     if file is None:
         raise FileNotFoundError(f"profile/{name}: not found, have {_config.ls('profile')}")
-    resolved = _config.resolve(_config.read(file), params, f"profile/{name}")
+    resolved = _config.resolve_file(file, params, f"profile/{name}")
     out = Profile(name, resolved, sync=sync, params=_config.declared(resolved))
     out.given, out._loaded = dict(params), True
     return out

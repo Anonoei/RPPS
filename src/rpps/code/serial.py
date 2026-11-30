@@ -175,4 +175,4 @@ def load(ref: str, path=None, decoder=None, **params) -> coding.Coding:
     params: values of the definition's "params" (`load("interleave/block/wifi_ofdm", ncbps=96, nbpsc=2)`)
     """
     file, kind, name = locate(ref, path)
-    return init(name, _config.resolve(_config.read(file), params, f"{kind}/{name}"), decoder)
+    return init(name, _config.resolve_file(file, params, f"{kind}/{name}"), decoder)
