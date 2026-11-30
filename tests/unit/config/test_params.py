@@ -30,3 +30,12 @@ def test_expression_operators():
     assert _config.evaluate("w or 2**44 - 1", v) == 2**44 - 1
     assert _config.evaluate("[3, 4, 5][n % 3] if n > 2 else -1", v) == 5
     assert _config.evaluate("max(n, 7) // 2 + abs(-1) + (~n & 3)", v) == 6
+
+def test_derive():
+    """"derive": values worked out from the parameters in order, used as parameters are"""
+    obj = {"params": {"n": 5}, "derive": {"twice": "2*n", "more": "twice + 1"},
+           "a": {"param": "more"}, "b": {"each": "i*twice", "n": {"param": "n"}}}
+    out = _config.resolve(obj, {"n": 3})
+    assert (out["a"], out["b"]) == (7, [0, 6, 12])
+    with pytest.raises(ConfigError, match="parameter's name"):
+        _config.resolve({"params": {"n": 1}, "derive": {"n": "2"}})

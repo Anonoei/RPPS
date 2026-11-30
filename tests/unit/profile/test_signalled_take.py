@@ -284,3 +284,16 @@ def test_controls_from_the_frames_start(rng):
     controls = {"t": {"at": "frame", "drive": {"raw": {"length": 32}}}}
     with pytest.raises(ConfigError, match="a header's in a branch"):
         Profile("test/take", {"steps": [trunk, spec], "controls": controls}).rx()
+
+@pytest.mark.parametrize("cuts", [None, "random"])
+def test_select_missing_values_and_a_second_rule(rng, cuts):
+    """A rule's "and" must hold too, "values" are constants its expression names, "missing" reads the frames whose
+    header published nothing (here: a broken CRC)"""
+    bits, sent = frames(SIGNALS, rng, bad={1})
+    cuts = cuts and cuts_of(len(bits), rng)
+    fresh = {"step": "sig", "fresh": True}
+    kinds = {**fresh, "when": "kind >= low", "values": {"low": 2}}
+    for rule, which in (({**kinds}, [2, 3, 4]), ({**kinds, "missing": True}, [1, 2, 3, 4]),
+                        ({**kinds, "missing": True, "and": {**fresh, "when": "kind < 3", "missing": True}}, [1, 2, 4])):
+        got, _, _ = run(profile(take=[[32, 40]], select={"body": rule}), bits, cuts)
+        assert np.array_equal(got, np.concatenate([sent[k][32:40] for k in which]))

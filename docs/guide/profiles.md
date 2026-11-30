@@ -166,7 +166,8 @@ step).
 Several receive antennas are a block (n, antennas) ([`rpps.base`](../api/base.md), Several channels): `"per_channel":
 true` runs a step on each, `{"sync": "ports", "map", "ports"}` estimates every transmit port's channel from per-port
 maps, `{"symbol": "port_carriers"}` takes the data cells, and `{"sync": "spatial"}`, `{"symbol": "spacetime"}`,
-`{"symbol": "layers"}` and `{"symbol": "spatial_demap"}` detect.
+`{"symbol": "layers"}` and `{"symbol": "spatial_demap"}` detect. A burst's preamble is found over all antennas at once
+(`ieee80211n/ht_mixed` with `antennas` set reads up to four streams).
 
 The shipped `ieee80211a/ofdm`, `dvbt/native` and `dab/mode1` (DAB+, [its sub-channel found by the
 FIC](#signalling-that-places-what-follows)), transmitted and received:

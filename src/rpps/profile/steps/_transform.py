@@ -203,6 +203,10 @@ def _link(kind, spec, rep, ctx):
         from ...link.packets import Packets
         make = lambda: Packets({k: v for k, v in spec.items() if k != "link"}, spec.get("id", "packets"))
         return _pair(make(), make(), Rep.PACKETS)
+    if kind == "delimited": # Records behind checked delimiters: rpps.link.delimited
+        from ...link.delimited import Delimited
+        make = lambda: Delimited(spec, spec.get("id", "delimited"))
+        return _pair(make(), make(), Rep.PACKETS)
     if kind == "text": # Characters by an alphabet (config/alphabet): rpps.link.text
         name = _need(spec, "name", "link text")
         make = lambda: link.Text(name, **_given(spec, ("end", "max", "error", "unshift", "lead", "tail")),
@@ -245,7 +249,8 @@ def _link_source(kind):
     return lambda spec: (None if not isinstance(spec.get("name"), str)
                          else _config.find(kind, spec["name"], "link" if kind == "header" else None))
 
-_LOADING = {("symbol", "constellation"): ("params", lambda spec: _source("constellation", spec)),
+_LOADING = {("wave", "ofdm"): ("args", lambda spec: _source("ofdm", spec, "map")),
+            ("symbol", "constellation"): ("params", lambda spec: _source("constellation", spec)),
             ("symbol", "spread"): ("args", lambda spec: _source("sequence", spec, "sequence")),
             ("symbol", "keying"): ("args", lambda spec: _source("sequence", spec)),
             ("symbol", "scramble"): ("args", lambda spec: _source("sequence", spec, "sequence")),
@@ -259,6 +264,6 @@ _LOADING = {("symbol", "constellation"): ("params", lambda spec: _source("conste
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
                           ("symbol", _symbol, ("constellation", "take", "qdelay", "multilevel", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
                           ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity")),
-                          ("link", _link, ("crc", "frame", "header", "gse", "packets", "reassemble", "text", "compression"))):
+                          ("link", _link, ("crc", "frame", "header", "gse", "packets", "delimited", "reassemble", "text", "compression"))):
     for _k in _kinds:
         register_step(_cat, _k, *_LOADING.get((_cat, _k), ()))(_fn)

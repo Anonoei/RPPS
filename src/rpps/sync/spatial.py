@@ -6,7 +6,7 @@ import numpy as np
 
 from ..base import Stage
 from ..errors import ConfigError, StreamError
-from .pilots import PilotEqualizer, _Wiener
+from .pilots import PilotEqualizer, _Wiener, turn_of
 
 _RANK = 1e-6 # Smallest eigenvalue, of the largest, for ports to count as told apart
 
@@ -80,7 +80,7 @@ class PortEstimator(Stage):
             early = -min(m.cp/4, width/4)
             span = (early, early + width)
         self.span = (float(span[0]), float(span[1]))
-        self.wiener = _Wiener(m.n_fft, self.span, snr, neighbors)
+        self.wiener = _Wiener(m.n_fft, self.span, snr, neighbors, turn_of(m))
         self.block = int(block) if block else max(o.pattern_period() for o in self.maps)
 
     def __str__(self):

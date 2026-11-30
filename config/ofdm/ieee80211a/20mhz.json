@@ -8,6 +8,14 @@
   ],
   "ref": "IEEE Std 802.11a-1999 17.3 (clause 17 of IEEE 802.11)",
   "tags": ["ieee-802.11a"],
+  "params": {
+    "signal_data": {
+      "default": 1,
+      "choices": [0, 1],
+      "comment": "0: the SIGNAL symbol's data cells are not data (a receiver that read it apart)"
+    },
+    "port": {"default": 0, "choices": [0], "comment": "the one transmit port the legacy fields are received as"}
+  },
   "n_fft": 64,
   "cp": 16,
   "carriers": {"from": -26, "to": 26},
@@ -42,6 +50,7 @@
       "symbols": [1, 2],
       "values": [1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1]
     },
+    {"role": "reserved", "symbols": 3, "when": "not signal_data"},
     {
       "role": "pilot",
       "symbols": {"from": 3},

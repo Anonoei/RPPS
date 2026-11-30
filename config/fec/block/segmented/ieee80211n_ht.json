@@ -1,0 +1,61 @@
+{
+  "type": "segmented",
+  "comment": [
+    "IEEE 802.11n HT LDPC data field: the 16 service bits and a PSDU of `octets` over the codewords the PPDU encoding",
+    "process picks (how many and how long from the bits its OFDM symbols hold, ncbps a symbol over all streams; STBC:",
+    "symbols in pairs), shortened from the message's end, punctured from the codeword's end or repeated from its first",
+    "bit, each amount shared evenly with the first words taking one more"
+  ],
+  "ref": "IEEE 802.11-05/1102r4 4.3.3.4, table 13",
+  "tags": ["ieee-802.11n"],
+  "params": {
+    "octets": {"default": 100, "type": "int", "min": 1, "max": 65535, "comment": "PSDU octets (HT-SIG length)"},
+    "ncbps": {"default": 52, "type": "int", "min": 24, "comment": "coded bits per OFDM symbol, all streams"},
+    "rate": {
+      "default": "1_2",
+      "choices": {
+        "1_2": {
+          "p": 1,
+          "q": 2,
+          "codes": ["block/ldpc/ieee80211n_648_1_2", "block/ldpc/ieee80211n_1296_1_2", "block/ldpc/ieee80211n_1944_1_2"]
+        },
+        "2_3": {
+          "p": 2,
+          "q": 3,
+          "codes": ["block/ldpc/ieee80211n_648_2_3", "block/ldpc/ieee80211n_1296_2_3", "block/ldpc/ieee80211n_1944_2_3"]
+        },
+        "3_4": {
+          "p": 3,
+          "q": 4,
+          "codes": ["block/ldpc/ieee80211n_648_3_4", "block/ldpc/ieee80211n_1296_3_4", "block/ldpc/ieee80211n_1944_3_4"]
+        },
+        "5_6": {
+          "p": 5,
+          "q": 6,
+          "codes": ["block/ldpc/ieee80211n_648_5_6", "block/ldpc/ieee80211n_1296_5_6", "block/ldpc/ieee80211n_1944_5_6"]
+        }
+      }
+    },
+    "stbc": {"default": 0, "type": "int", "min": 0, "max": 3, "comment": "HT-SIG's STBC field"}
+  },
+  "derive": {
+    "npld": "8*octets + 16",
+    "sym": "ncbps*(2 if stbc else 1)",
+    "av0": "sym*((npld*rate.q + sym*rate.p - 1)//(sym*rate.p))",
+    "cw": "(1296 if av0*rate.q >= npld*rate.q + 912*(rate.q - rate.p) else 648) if av0 <= 648 else (1944 if av0*rate.q >= npld*rate.q + 1464*(rate.q - rate.p) else 1296) if av0 <= 1296 else 1944 if av0 <= 1944 else (1944 if av0*rate.q >= npld*rate.q + 2916*(rate.q - rate.p) else 1296) if av0 <= 2592 else 1944",
+    "ncw": "1 if av0 <= 1944 else 2 if av0 <= 2592 else (npld*rate.q + 1944*rate.p - 1)//(1944*rate.p)",
+    "k": "cw*rate.p//rate.q",
+    "parity": "ncw*(cw - k)",
+    "shrt": "max(0, ncw*k - npld)",
+    "punc": "max(0, ncw*cw - av0 - shrt)",
+    "more": "(10*punc > parity and 5*shrt*(rate.q - rate.p) < 6*punc*rate.p) or 10*punc > 3*parity",
+    "coded": "av0 + (sym if more else 0)"
+  },
+  "code": {"expr": "rate.codes[0 if cw == 648 else 1 if cw == 1296 else 2]"},
+  "words": {"param": "ncw"},
+  "length": {"param": "npld"},
+  "coded": {"param": "coded"},
+  "shorten": {"each": "k - 1 - i", "n": {"param": "k"}},
+  "puncture": {"each": "cw - 1 - i", "n": {"expr": "cw - k"}},
+  "repeat": {"each": "i", "n": {"param": "cw"}}
+}

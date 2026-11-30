@@ -72,10 +72,26 @@ what to use instead.
   on some carriers. `{"symbol": "take"}` (`rp.symbol.Take`): some cells of every block, controllable. `symbol
   differential` takes `on` (controllable). A resource map cell group's `"raw"`: carriers the pilot equalizer leaves as
   received. A Forney interleaver's `"trim"` may be a number of symbols.
-- IEEE 802.11n: profile `ieee80211n/ht_mixed` (receive only: mixed format, 20 MHz, one stream, convolutional coding,
-  MCS 0-7; HT-SIG sets the data symbols; an aggregated PPDU's A-MPDU comes out unsplit), with its resource map, HT
-  interleaver (`block/wifi_ht`), MCS table, HT-SIG header, `crc/crc8_ieee80211n` and `psk/bpsk_q`; LDPC codes of 1296
-  and 1944 bits. From IEEE P802.11n/D11.0; synthetic tests only.
+- IEEE 802.11n: profiles `ieee80211n/ht_mixed` (receive only: HT mixed format and 802.11a/g bursts, 20 MHz) and
+  `ht40_mixed` (HT at 40 MHz): MCS 0-31, BCC or LDPC, both guard intervals, one to four streams on that many receive
+  antennas (`antennas`), STBC of one stream, A-MPDUs split at their delimiters; with the HT resource maps, stream
+  parser and interleaver
+  (`block/wifi_ht`, `wifi_ht_parser`), LDPC PPDU encoding (`block/segmented/ieee80211n_ht`), MCS table, HT-SIG header,
+  `crc/crc8_ieee80211n` and `psk/bpsk_q`; LDPC codes of 1296 and 1944 bits. From the TGn joint proposal
+  (IEEE 802.11-05/1102r4, whose LDPC matrices the shipped ones match), not checked against the published amendment;
+  synthetic tests only.
+- Resource maps take `"turn"`: degrees each carrier is sent turned by (a channel's upper half), which the
+  channel estimators smooth without.
+- Link step `delimited` (`rpps.link.delimited`): a frame's records, each behind a delimiter with its length and check,
+  found again after a damaged one.
+- Definitions take `"derive"`: values worked out from the parameters, in order, for expressions to share.
+- A branch `select` takes `"missing"` (frames its step published nothing for), `"values"` (constants) and `"and"`
+  (another rule that must hold). Profile `wave ofdm`, `sync ports` and `symbol port_carriers` take their map's `args`
+  from a header (`"args.ports"` is the number of ports).
+- Several receive antennas: `rp.sync.Burst`, `rp.sync.Preamble` (one start and carrier offset for all) and
+  `rp.wave.OFDMRx` take blocks (n, antennas); a profile's branches keep the channel estimates (`Data.csi`).
+- `rp.wave.OFDMRx` and `rp.symbol.Carriers` report where symbols of other sizes begin, so a profile's header-driven
+  changes land exactly after prefixes and training symbols.
 - DVB-S2X 128APSK (`apsk/dvbs2x_128apsk`, its bit interleavers and padding), which `dvbs2x/normal` now reads (PLS
   200, 202).
 - DVB-S2X VL-SNR frames: profile `dvbs2x/vlsnr` (both ways), with medium frame LDPC and BCH codes, the shortened,

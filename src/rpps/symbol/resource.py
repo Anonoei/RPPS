@@ -14,6 +14,8 @@ definition, config/ofdm/<group>/<name>.json, `rp.symbol.load_map("<group>/<name>
      "gap": {"preamble": "preamble/..", "values": {...}},      before each frame's first symbol, samples that are no symbol:
                                                a count of them, or a preamble definition (rpps.sequence.repeated) with the
                                                values it is sent with (rpps.sync.RepeatedPreambleSync finds frames by it)
+     "turn": "90*(k >= 0)",                    degrees everything on a carrier is sent turned by, cells' values before it
+                                               (a channel's upper half): the estimators smooth the channel without it
      "differential": "time",                   data cells carry changes: from the same carrier one symbol before ("time"), or from
                                                 the active carrier before in the symbol ("frequency")
      "cells": [group, ...]}                    in order, a later group overriding an earlier; active cells no group names are data
@@ -99,7 +101,7 @@ class ResourceMap:
     KEPT = 4096 # symbol layouts remembered
 
     def __init__(self, n_fft, cp, carriers, cells=(), null=(), cps=(), frame=None, frames=1, head=None, period=1,
-                 differential=None, name="ofdm", params=None, gap=0):
+                 differential=None, name="ofdm", params=None, gap=0, turn=None):
         self.name = name
         self.n_fft, self.cp = int(n_fft), int(cp)
         if self.n_fft < 2 or self.cp < 0:
@@ -134,6 +136,8 @@ class ResourceMap:
         self.gap = int(gap)
         if self.gap < 0 or (self.gap and self.frame is None):
             raise ConfigError(f"{name}: a gap of 0 or more samples, before each frame (\"frame\")")
+        if turn is not None and differential:
+            raise ConfigError(f"{name}: a turn and differential cells together")
         self.groups = [dict(g) for g in cells]
         for j, g in enumerate(self.groups):
             unknown = sorted(set(g) - _GROUP_KEYS)
@@ -148,6 +152,11 @@ class ResourceMap:
                     raise ConfigError(f"{name} cells {j}: \"raw\" says which `carriers`")
                 self.raw |= np.isin(self.active, _span(g["carriers"], f"{name} cells {j}", True))
         self.params = {k: _table(v) for k, v in (params or {}).items()}
+        self.turn = None # The factor of each active carrier ("turn"), None: 1
+        if turn is not None:
+            names = {**self.params, "k": self.active, "i": np.arange(len(self.active))}
+            degrees = np.broadcast_to(self._eval(turn, names, f"{name} turn"), (len(self.active),))
+            self.turn = np.exp(1j*np.pi/180*degrees.astype(float))
         self._kept, self._sequences = {}, {}
         for l in range(min(self.cycle_end, 8)): # Mistakes show at load, not mid-stream
             self.symbol(l)
@@ -340,9 +349,9 @@ class ResourceMap:
         return values[bits[index]]
 
     def grid(self, l):
-        """The known values of symbol l on all n_fft bins (data and empty cells 0)"""
+        """The known values of symbol l on all n_fft bins, as sent ("turn"; data and empty cells 0)"""
         g = np.zeros(self.n_fft, np.complex128)
-        g[self.bins] = self.symbol(l).values
+        g[self.bins] = self.symbol(l).values if self.turn is None else self.symbol(l).values*self.turn
         return g
 
     def waveform(self, l):
@@ -382,7 +391,7 @@ class ResourceMap:
 
 DOMAIN = _config.register_domain("ofdm", {"ofdm": lambda name, obj: _load(name, obj)})
 
-_KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "frame", "frames", "head", "period", "differential", "gap")
+_KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "frame", "frames", "head", "period", "differential", "gap", "turn")
 
 def _load(name, obj):
     for k in ("n_fft", "cp", "carriers"):

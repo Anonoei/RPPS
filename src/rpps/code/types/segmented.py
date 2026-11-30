@@ -3,7 +3,7 @@ matching, where what is sent follows from the payload's length
 
     {"type": "segmented", "code": "block/ldpc/dvbs2_16200_1_2",     the mother code (or {"name": .., "args": {..}})
      "words": 3,                      codewords the payload takes
-     "length": 900,                   payload bits: shared in order, the first words taking one more where it does not divide
+     "length": 900,                   payload bits: shared in order, as the shortening below leaves them
      "coded": 12000,                  bits sent in all (default: neither punctured nor repeated)
      "shorten": [...],                message bits of the mother code in the order they are given up (fixed to 0, not sent)
      "puncture": [...],               codeword positions in the order they are left out
@@ -11,9 +11,9 @@ matching, where what is sent follows from the payload's length
 
 With k message and n codeword bits in the mother code, `words`*k - `length` bits are shortened, and the difference
 between `coded` and what is left (`words`*n less those) is punctured (fewer sent) or repeated (more). Each of the three
-amounts is spread evenly over the words, the first ones taking one more of what does not divide. A word shortens the
-first of "shorten" it needs, punctures the first of "puncture" (shortened bits passed over) and repeats along "repeat"
-(shortened and punctured bits passed over, again from the start when it runs out). The words are sent one after another,
+amounts is spread evenly over the words, the first ones taking one more of what does not divide (so those carry a
+payload bit less). A word shortens the first of "shorten" it needs, punctures the first of
+"puncture" (shortened bits passed over) and repeats along "repeat" (shortened and punctured bits passed over, again from the start when it runs out). The words are sent one after another,
 each as `rpps.code.types.layout` arranges it: what is left of the codeword in codeword order, then the repeated bits.
 
 The orders are the standard's, written as lists ({"each": .., "n": ..}), and `length`, `coded` and `words` are

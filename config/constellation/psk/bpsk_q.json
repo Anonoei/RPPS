@@ -5,7 +5,7 @@
     "802.11n's HT-SIG, 802.11a's BPSK turned 90 degrees (QBPSK). It extends bpsk so that it is not a blind candidate",
     "of its own"
   ],
-  "ref": "IEEE 802.11n D11.0 20.3.9.4.3, figure 20-7",
+  "ref": "IEEE 802.11-05/1102r4 3.6.2, figure 6 (the IEEE 802.11n joint proposal)",
   "tags": ["ieee-802.11n"],
   "rings": [{"n": 2, "pha": 270}]
 }
