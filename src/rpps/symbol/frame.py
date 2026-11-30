@@ -8,7 +8,7 @@ their own, a stream starts on a frame.
                    receive, built from the frame's fields on transmit (DVB-S2 PLHEADER: SOF + PLS)
     Pilots         a frame's known symbols, as a layout says (rpps.symbol.layout): removed on receive, inserted on transmit
     PhaseScramble  every symbol turned by a multiple of a step, the multiple from a binary sequence, restarting each
-                   frame (DVB-S2 PL scrambling)
+                   frame (DVB-S2 PL scrambling), or by listed phases in turn (pi/2 rotation)
 
 A header is a definition: config/header/physical/<name>.json, `rp.symbol.load_header("dvbs2_pl")`
 
@@ -23,6 +23,7 @@ A header is a definition: config/header/physical/<name>.json, `rp.symbol.load_he
                                                               code word sent turned this much more (DVB-S2X's MODCODs)
      "max_errors": 16}                                        receive: a header with more bit errors is refused
 """
+import copy
 from types import SimpleNamespace
 
 import numpy as np
@@ -101,7 +102,8 @@ class Header(_Frame):
 
         rx: frame -> payload. Each frame's header is decoded (soft, every message tried: the code is short) and its fields
             published from the payload's first symbol (rp.base.control.publish). A header with more than `max_errors` bit errors
-            is refused, and the frame dropped. Its estimates are in stream.est[name]: frames, refused, last errors. Each header
+            is refused, and the frame dropped. read False: the header is only taken off (one a longer known word already
+            identified, too weak to decode alone: nothing published, no message). Its estimates are in stream.est[name]: frames, refused, last errors. Each header
             is also emitted as a message (rpps.profile.message) from its first symbol, its fields and bit errors with it:
             crc_ok True when taken, False when refused.
         tx: payload -> frame, the header built from the fields as last controlled (`control(modcod=..., ...)`).
@@ -110,9 +112,9 @@ class Header(_Frame):
     EMITS = True # Every header, taken or refused, is a message (rpps.profile.message)
 
     def __init__(self, name, constellation, phase, rotate, known, rows, n, scramble, fields, max_errors=None, cycle=None,
-                 turn=None):
+                 turn=None, read=True):
         super().__init__()
-        self.name = name
+        self.name, self.read = name, bool(read)
         self.constellation, self.phase, self.rotate, self.cycle = constellation, float(phase), float(rotate), cycle
         self.known_bits = np.asarray(known, dtype=np.uint8)
         self.fields = [(f["name"], int(f["bits"])) for f in fields]
@@ -208,6 +210,10 @@ class Header(_Frame):
             i += take
             if len(st.held) < self.length:
                 break
+            if not self.read:
+                anchor(data.meta, self, st.pos + self.length, n_out)
+                st.mode = "payload"
+                continue
             fields, errors = self.decode_fields(st.held)
             est["errors"] = errors
             if errors > self.max_errors:
@@ -262,7 +268,7 @@ class Pilots(_Frame):
     `stream.est[name]["extra"]`): the next frame starts where a profile says. repeat: the frames follow one another
     instead (a continuous signal framed once), the layout's in turn. Transmitting, frames of a layout that says its data
     length follow one another either way; else symbols past a frame's data go out as they are."""
-    CONTROLS = {"frame": "live", "data": "live", "pilots": "live", "number": "live"}
+    CONTROLS = {"frame": "live", "data": "live", "pilots": "live", "number": "live", "layout": "live"}
 
     def __init__(self, layout, data=None, pilots=True, repeat=False, name="pilots"):
         super().__init__()
@@ -274,7 +280,9 @@ class Pilots(_Frame):
     def __str__(self):
         return f"Pilots({self.name}: {self.layout.name})"
 
-    def control(self, frame=None, data=None, pilots=None, number=None):
+    def control(self, frame=None, data=None, pilots=None, number=None, layout=None):
+        if layout is not None:
+            self.layout = load_layout(layout)
         if data is not None:
             self.data = int(data)
         if pilots is not None:
@@ -388,21 +396,64 @@ class PhaseScramble(_Frame):
     """Every symbol of a frame turned by step * R(i) degrees, R(i) = sum_j 2**(J-1-j) z(i + offsets[j]) for a binary
     sequence z (rpps.sequence), i counted from the frame start (and from 0 again every `length` symbols
     when that is set). DVB-S2 PL scrambling: z the Gold sequence, offsets (131072, 0), step 90 degrees.
-    Receiving turns them back."""
-    CONTROLS = {"length": "live"}
+    Receiving turns them back.
 
-    def __init__(self, sequence, offsets=(0,), step=90.0, length=None, name="scramble"):
+    layout (with `data`, its data symbols a frame) and known_step: the layout's known symbols are turned by
+    known_step * R(i), the others by step * R(i), one index counting both (DVB-S2X VL-SNR: pi/2-BPSK data by 180 degrees,
+    pilots by 90). phases (degrees), without a sequence: symbol i turned by phases[i mod len] (pi/2-BPSK: [45, 135]).
+    A chip sequence (rows of +1/-1) as `sequence`: symbol i multiplied by chip i mod len (a burst's covering code)."""
+    CONTROLS = {"length": "live", "step": "live", "phases": "live", "layout": "live", "data": "live"}
+
+    def __init__(self, sequence=None, offsets=(0,), step=90.0, length=None, name="scramble", phases=None, layout=None,
+                 known_step=None, data=None):
         super().__init__()
+        if hasattr(sequence, "chips"): # (a chip sequence multiplies: -1 is half a turn, repeating)
+            sequence, phases = None, np.where(np.asarray(sequence.chips)[0] > 0, 0.0, 180.0)
+        if (sequence is None) == (phases is None):
+            raise ValueError(f"PhaseScramble({name}): a sequence, or phases, one of the two")
+        if (layout is None) != (known_step is None):
+            raise ValueError(f"PhaseScramble({name}): a layout's known symbols take `known_step`; give both or neither")
         self.sequence, self.offsets, self.step = sequence, [int(o) for o in offsets], float(step)
         self.length, self.name = length, name
+        self.phases = None if phases is None else [float(p) for p in phases]
+        self.layout = None if layout is None else load_layout(layout)
+        self.known_step = None if known_step is None else float(known_step)
+        self.data = data if data is not None or self.layout is None else self.layout.data
         self._R = np.zeros(0, dtype=np.int64)
 
     def __str__(self):
         return f"PhaseScramble({self.name})"
 
-    def control(self, length=None):
+    def control(self, length=None, step=None, phases=None, layout=None, data=None):
         self.length = None if length is None else int(length)
+        if step is not None:
+            self.step = float(step)
+        if phases is not None:
+            if self.phases is None:
+                raise ValueError(f"PhaseScramble({self.name}): turns by a sequence, not by phases")
+            self.phases = [float(p) for p in phases]
+        if layout is not None:
+            if self.layout is None:
+                raise ValueError(f"PhaseScramble({self.name}): made without a layout")
+            self.layout = load_layout(layout)
+        if data is not None:
+            self.data = int(data)
         self._start = True
+
+    def _turns(self, i, number=0):
+        """Degrees symbols i (counted from the frame's start, restarts taken) are turned by when sent"""
+        if self.phases is not None:
+            return np.asarray(self.phases)[i % len(self.phases)]
+        if not len(i):
+            return np.zeros(0)
+        turn = self.step*self.R(int(i.max()) + 1)[i]
+        if self.layout is not None and self.data is not None:
+            f = self.layout.frame(number, self.data)
+            known = np.zeros(len(i), bool)
+            inside = i < f.total
+            known[inside] = f.known[i[inside]]
+            turn = np.where(known, self.known_step*self.R(int(i.max()) + 1)[i], turn)
+        return turn
 
     def R(self, n):
         """R(0..n-1)"""
@@ -420,8 +471,7 @@ class PhaseScramble(_Frame):
         if self.length:
             i = i % self.length
         st.i += len(x)
-        r = self.R(int(i.max()) + 1)[i] if len(x) else np.zeros(0, np.int64)
-        turn = np.exp((1j if enc else -1j)*np.deg2rad(self.step)*r)
+        turn = np.exp((1j if enc else -1j)*np.deg2rad(self._turns(i)))
         return self._out(data, x*turn, ctx)
 
     def kernel(self, params, how):
@@ -431,13 +481,13 @@ class PhaseScramble(_Frame):
         from .kernels import Rotate
         if params:
             self.control(**params)
-        enc, step, length = how == "*", self.step, self.length
+        enc, length = how == "*", self.length
+        op = copy.copy(self) # (the parameters as they are for this frame)
         def phasors(L):
             i = np.arange(L)
             if length:
                 i = i % length
-            r = self.R(int(i.max()) + 1)[i] if L else np.zeros(0, np.int64)
-            return np.exp((1j if enc else -1j)*np.deg2rad(step)*r)
+            return np.exp((1j if enc else -1j)*np.deg2rad(op._turns(i)))
         return Rotate(phasors, self.name)
 
     def encode(self, data):

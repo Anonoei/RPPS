@@ -247,9 +247,12 @@ def packets_in(bits, packets):
     return first, len(got)
 
 @pytest.mark.kernels
-def test_tdm_profile(rng):
+@pytest.mark.parametrize("pattern, cm", [(10, 1), (4, 1)])
+def test_tdm_profile(rng, pattern, cm):
+    """The pattern and the time interleaver come from the signalling field: the profile is given neither"""
     frames, sps = 13, 2
-    symbols, packets, signalling = tdm(rng, frames)
+    symbols, packets, signalling = tdm(rng, frames, pattern=pattern, cm=cm)
+    per_frame = (24 - 3)//{10: 9, 4: 18}[pattern]*8 # transport packets
     shaped = np.asarray((rp.Data(symbols.astype(np.complex64), sps=1, flush=True)
                          + rp.wave.Shape(sps, rp.signal.filters.load("pulse/rrc/0p35"))).data)
     x = np.concatenate((np.zeros(777), shaped, np.zeros(2000)))
@@ -257,11 +260,11 @@ def test_tdm_profile(rng):
     sd = np.sqrt(np.mean(np.abs(shaped)**2)*sps/10**(8/10)/2) # Es/N0 8 dB, rate 2/3
     x = (x + sd*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
     def profile():
-        return rp.profile.load("dvbsh/tdm", sps=sps, frame_cus=24, pattern=10, common_multiplier=1)
+        return rp.profile.load("dvbsh/tdm", sps=sps, frame_cus=24)
     whole = run(profile(), x, [len(x)], Fs=2.0, sps=sps)
     # The interleaver's delay is 47*48 units: 7.8 frames of 288
     first, count = packets_in(whole["data"], packets)
-    assert first <= 16 and first + count >= (frames - 9)*16 and count >= 48
+    assert first <= per_frame and first + count >= (frames - 9)*per_frame and count >= 3*per_frame
     # Every frame's signalling field reads, and what follows its checked bits comes out
     assert np.array_equal(whole["signalling"], np.tile(signalling[112:], len(whole["signalling"])//1034))
     assert len(whole["signalling"]) >= (frames - 1)*1034

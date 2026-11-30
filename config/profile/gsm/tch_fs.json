@@ -3,26 +3,17 @@
     "GSM full rate speech (TCH/FS) on one timeslot of a cell's broadcast carrier, as profile/gsm/downlink receives it:",
     "the synchronization bursts of timeslot 0 time the frames and give the BCC, the timeslot's training sequence code.",
     "The channel is frames 0-11 and 13-24 of each 26-multiframe (12 is the SACCH, 25 idle).",
-    "Where the multiframe stands is the reduced frame number (the SCH's) taken modulo 26 and counted on, which a",
-    "profile cannot yet work out from two steps' fields: give `phase26`, the frame number modulo 26 of the first",
-    "synchronization burst found (from profile/gsm/downlink's first sch message, FN as header/link/gsm_sch says);",
-    "reading starts at the next multiframe. Each block of 456 bits is deinterleaved across its eight bursts, its class",
-    "1 bits Viterbi decoded, the class 1a CRC checked: speech messages of 260 bits in TS 45.003's order d(0..259)",
-    "(class1a, then the payload), crc_ok false for a bad (or stolen: FACCH) frame. The speech codec is not decoded"
+    "The frame number comes from the SCH (its T2 is FN mod 26) and is counted on over the frames since it (a select's",
+    "`age`); reading starts at a block's first frame after the first SCH decoded.",
+    "Each block of 456 bits is deinterleaved across its eight bursts, its class 1 bits Viterbi decoded, the class 1a",
+    "CRC checked: speech messages of 260 bits in TS 45.003's order d(0..259) (class1a, then the payload), crc_ok false",
+    "for a bad (or stolen: FACCH) frame. The speech codec is not decoded"
   ],
   "ref": "3GPP TS 45.002, 45.003 3.1, 45.004",
   "tags": ["gsm"],
   "params": {
     "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
     "timeslot": {"default": 2, "type": "int", "min": 1, "max": 7, "comment": "the traffic channel's timeslot"},
-    "phase26": {
-      "default": 0,
-      "type": "int",
-      "min": 0,
-      "max": 25,
-      "blind": false,
-      "comment": "frame number modulo 26 of the first synchronization burst of the capture"
-    },
     "slots": {
       "default": "equal",
       "choices": ["equal", "integer"],
@@ -43,7 +34,6 @@
       "before": {"expr": "(79*sps)//2"},
       "period": {"expr": "1250*sps"},
       "slack": {"expr": "2*sps"},
-      "first": {"expr": "phase26 if phase26 else 26"},
       "threshold": 0.7,
       "cfo": true
     },
@@ -66,7 +56,7 @@
       },
       "select": {
         "sch": {"step": "fs", "when": "since == 0"},
-        "tch": {"step": "fs", "when": "frame >= 26 and frame % 26 != 12 and frame % 26 != 25"}
+        "tch": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"}
       },
       "branches": {
         "sch": [

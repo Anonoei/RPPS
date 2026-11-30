@@ -30,6 +30,7 @@ what to use instead.
   breaking changes reach code that uses a radio directly: see pysdrlib's changelog (what a server accepts from a client, a
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
+- `gsm/tch_fs` and `gsm/edge_mcs5` take no `phase26`: the frame number comes from the SCH.
 - `dab/mode*` take `subch` (a SubChId) or `service` (a SId) and read the sub-channel's place and protection from the
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
@@ -60,16 +61,31 @@ what to use instead.
   by orders the definition lists; DVB-T2 L1 signalling rate matching (`block/segmented/dvbt2_l1_*`).
 - DVB-SH (EN 302 583): profiles `dvbsh/tdm` and `dvbsh/ofdm` (OFDM input from a SH frame's first symbol), the 3GPP2
   turbo code by puncturing pattern (`block/turbo/dvbsh`), its interleaver (permutation rule `row_multiply`), the time
-  interleaver (`forney/dvbsh`), 1K and 4K maps and symbol interleavers (`dvbt/1k`, `dvbt/4k`). Synthetic tests only.
+  interleaver (`forney/dvbsh`), 1K and 4K maps and symbol interleavers (`dvbt/1k`, `dvbt/4k`). The TDM receiver takes
+  the puncturing pattern, the data part and the time interleaver from its signalling field (table `dvbsh/patterns`).
+  Synthetic tests only.
 - Block codes: `"send"`, the codeword positions sent, in order. Forney interleavers take symbols of any width.
 - IEEE 802.11n: profile `ieee80211n/ht_mixed` (receive only: mixed format, 20 MHz, one stream, convolutional coding,
   MCS 0-7; HT-SIG sets the data symbols; an aggregated PPDU's A-MPDU comes out unsplit), with its resource map, HT
   interleaver (`block/wifi_ht`), MCS table, HT-SIG header, `crc/crc8_ieee80211n` and `psk/bpsk_q`; LDPC codes of 1296
   and 1944 bits. From IEEE P802.11n/D11.0; synthetic tests only.
 - DVB-S2X 128APSK (`apsk/dvbs2x_128apsk`, its bit interleavers and padding), which `dvbs2x/normal` now reads (PLS
-  200, 202). The VL-SNR coding side, as definitions: medium frame LDPC and BCH codes, the shortened and punctured codes
-  (`ldpc/dvbs2x_vlsnr_*`), `repeat/2`, the 900-symbol header (`physical/dvbs2x_vlsnr`), pilot layouts
-  (`dvbs2x/vlsnr_set1`, `set2`) and table `dvbs2x/vlsnr`. No profile reads VL-SNR frames yet.
+  200, 202).
+- DVB-S2X VL-SNR frames: profile `dvbs2x/vlsnr` (both ways), with medium frame LDPC and BCH codes, the shortened,
+  punctured and spread codes (`ldpc/dvbs2x_vlsnr_*`), the 900-symbol header (`physical/dvbs2x_vlsnr`), pilot layouts
+  (`dvbs2x/vlsnr_set1`, `set2`) and table `dvbs2x/vlsnr`. Synthetic tests only (additive noise, a carrier and a clock
+  offset; no phase noise).
+- Long preambles far under the noise: `sync.FrameSync` `search` (the carrier offset searched, alternatives told apart
+  whole; `confirm`), `segments` as cut points; a frame step's alternative as `parts` (physical headers and sequences).
+- `symbol.PhaseScramble`: `phases` (turns listed, repeating), `layout` with `known_step` (known symbols turned
+  differently), controls `step`, `phases`, `layout`, `data`; `sync.PilotPhase` `search` (the line by maximum
+  likelihood); `layout` controlled on `PilotPhase` and `symbol.Pilots`; a symbol header step's `"read": false`.
+- DVB-RCS2 spread spectrum return bursts: profile `dvbrcs2/return_spread` (table `dvbrcs2/ss_waveforms`, table A-2;
+  sequences `chips/dvbrcs2_ss`, `chips/repetition`). A frame step's layout may be the preamble whole (`"template":
+  "frame"`, with `scramble`); `symbol scramble` takes a chip sequence; a `sync burst` step on carriers passes `pad`.
+  Synthetic tests only.
+- A branch `select` takes `"start"` (where reading begins); a step's fields in `select` and signalled `take` come with
+  their `age` in frames.
 - Block interleaver definitions take `pad`: bits sent after each block, dropped on receive.
 - HDLC frame definitions take `"order": "msb"`: bytes (payload and FCS) sent most significant bit first.
 - Packet compression, both ways (`config/compression`, `{"link": "compression", "name": ...}`): context header

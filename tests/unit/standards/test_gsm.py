@@ -192,14 +192,15 @@ def _speech(m):
     c = [(m.fields["class1a"] >> (49 - i)) & 1 for i in range(50)]
     return c + np.unpackbits(np.frombuffer(m.payload, np.uint8))[:210].tolist()
 
-@pytest.mark.parametrize("slots", ["equal", "integer"])
-def test_traffic_channel_on_its_timeslot(rng, slots):
-    fn0 = 26*51*7 + 51*3
+@pytest.mark.parametrize("slots, start", [("equal", 0), ("integer", 9), ("equal", 20)])
+def test_traffic_channel_on_its_timeslot(rng, slots, start):
+    """The frame number from the SCH (T2), counted on: reading starts at a block's first frame wherever the capture does"""
+    fn0 = 26*51*7 + 51*3 + start
     frames, _, speech = downlink(rng, 110, slots, fn0=fn0)
-    p = rp.profile.load("gsm/tch_fs", timeslot=2, phase26=(fn0 + 1) % 26, slots=slots)
+    p = rp.profile.load("gsm/tch_fs", timeslot=2, slots=slots)
     msgs = receive(p, capture(rng, frames, slots), 20011)
     got = [m for m in msgs if m.kind == "speech" and m.crc_ok]
-    first = speech.index(_speech(got[0])) # (reading starts at the multiframe after the first synchronization burst)
+    first = speech.index(_speech(got[0])) # (reading starts at the first block after the first SCH decoded)
     n = len(speech) - first
     assert n >= 12 and [_speech(m) for m in got[:n]] == speech[first:]
 
@@ -361,7 +362,7 @@ def test_egprs_mcs5_header_and_data(rng):
     x = x + modulate_8psk(frames, tn, blocks)
     x = np.concatenate((np.zeros(3000), x*np.exp(2j*np.pi*1000*np.arange(len(x))/FS + 0.4j), np.zeros(2000)))
     x = (x + (rng.normal(size=len(x)) + 1j*rng.normal(size=len(x)))*np.sqrt(0.5*SPS*10**(-22/10))).astype(np.complex64)
-    p = rp.profile.load("gsm/edge_mcs5", timeslot=tn, phase26=(fn0 + 1) % 26)
+    p = rp.profile.load("gsm/edge_mcs5", timeslot=tn)
     msgs = receive(p, x, 30011)
     got_h = [[(mm.fields["rlc_mac"] >> (24 - i)) & 1 for i in range(25)] for mm in msgs if mm.kind == "header" and mm.crc_ok]
     got_d = [np.unpackbits(np.frombuffer(mm.payload, np.uint8))[:450].tolist() for mm in msgs if mm.kind == "data" and mm.crc_ok]

@@ -3,8 +3,8 @@
     "EDGE (EGPRS) downlink radio blocks of coding scheme MCS-5 on one timeslot of a cell's broadcast carrier, as",
     "profile/gsm/downlink receives it: the synchronization bursts time the frames and give the BCC, the training",
     "sequence code. 8PSK bursts (turned 3 pi/8 a symbol, the linearised GMSK pulse), equalized by decision feedback on",
-    "each burst's midamble. Blocks are four frames, three in every 13 (frame 12 of each is idle or PTCCH), counted",
-    "from `phase26` as gsm/tch_fs counts them. The header and the data are decoded each from its own bits:",
+    "each burst's midamble. Blocks are four frames, three in every 13 (frame 12 of each is idle or PTCCH), counted by",
+    "the SCH's T2 as gsm/tch_fs counts them. The header and the data are decoded each from its own bits:",
     "messages header (the 25 RLC/MAC header bits, CRC) and data (450 bits, CRC). Not read:",
     "the USF, piggy-backed Ack/Nack, other coding schemes, incremental redundancy"
   ],
@@ -13,14 +13,6 @@
   "params": {
     "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
     "timeslot": {"default": 2, "type": "int", "min": 1, "max": 7, "comment": "the traffic channel's timeslot"},
-    "phase26": {
-      "default": 0,
-      "type": "int",
-      "min": 0,
-      "max": 25,
-      "blind": false,
-      "comment": "frame number modulo 26 of the first synchronization burst of the capture"
-    },
     "slots": {
       "default": "equal",
       "choices": ["equal", "integer"],
@@ -47,7 +39,6 @@
       "before": {"expr": "(79*sps)//2"},
       "period": {"expr": "1250*sps"},
       "slack": {"expr": "2*sps"},
-      "first": {"expr": "phase26 if phase26 else 26"},
       "threshold": 0.7,
       "cfo": true
     },
@@ -80,8 +71,8 @@
       },
       "select": {
         "sch": {"step": "fs", "when": "since == 0"},
-        "header": {"step": "fs", "when": "frame >= 26 and frame % 13 != 12"},
-        "data": {"step": "fs", "when": "frame >= 26 and frame % 13 != 12"}
+        "header": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"},
+        "data": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"}
       },
       "branches": {
         "sch": [

@@ -211,3 +211,28 @@ def test_control_values_are_named_by_its_calcs_and_a_first_change_to_what_is_bui
     raw = rx.chains["body"]
     applied = [ch for ch in raw.slots if ch.step.id == "raw"][0].params
     assert applied == {"length": 24} # (the first two frames' 16 is what the step was built with: nothing driven)
+
+# ---- `select`: the age of the fields, and where reading starts
+
+def test_select_counts_on_from_the_last_signalling_and_starts_at_a_block(rng):
+    """A frame number sent now and then (frames 1 and 6 read here, `start` holding it), counted on by `age`: frames
+    whose number is even are read, from the first whose number divides by 4"""
+    numbers = [3 + k for k in range(14)]
+    signals = [(numbers[k], 1) for k in range(14)]
+    bad = set(range(14)) - {1, 6}
+    bits, sent = frames(signals, rng, bad=bad)
+    select = {"body": {"step": "sig", "when": "(start + age) % 2 == 0", "start": "(start + age) % 4 == 0"}}
+    p = profile(take=[[40, 48]], select=select)
+    got, _, _ = run(p, bits)
+    first = next(k for k in range(1, 14) if numbers[k] % 4 == 0)
+    expect = np.concatenate([sent[k][40:48] for k in range(first, 14) if numbers[k] % 2 == 0])
+    assert np.array_equal(got, expect)
+    for _ in range(4):
+        assert np.array_equal(run(p, bits, cuts_of(len(bits), rng))[0], expect)
+
+def test_select_age_with_a_delay_counts_from_the_frame_read(rng):
+    numbers = [10 + k for k in range(8)]
+    bits, sent = frames([(n, 1) for n in numbers], rng, bad=set(range(1, 8)))
+    select = {"body": {"step": "sig", "delay": 2, "when": "(start + age) % 3 == 0"}}
+    got, _, _ = run(profile(take=[[40, 48]], select=select), bits, cuts_of(len(bits), rng))
+    assert np.array_equal(got, np.concatenate([sent[k][40:48] for k in range(2, 8) if numbers[k] % 3 == 0]))

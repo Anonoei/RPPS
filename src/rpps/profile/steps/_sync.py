@@ -72,9 +72,9 @@ def _fixed(m, rep, ctx):
 @register_sync_method("carrier", "pilots")
 def _pilot_phase(m, rep, ctx):
     """Data-aided, per frame, from the known symbols of a "layout" (a definition or inline: rpps.symbol.layout, "args"); "data",
-    "pilots", "lead", "repeat" (rpps.sync.PilotPhase)"""
+    "pilots", "lead", "repeat", "search" (rpps.sync.PilotPhase)"""
     from ... import sync
-    return sync.PilotPhase(_layout(m, "carrier pilots"), **_given(m, ("data", "pilots", "lead", "name", "repeat")))
+    return sync.PilotPhase(_layout(m, "carrier pilots"), **_given(m, ("data", "pilots", "lead", "name", "repeat", "search")))
 
 @register_sync_method("carrier", "mpower")
 def _mpower(m, rep, ctx):
@@ -246,7 +246,8 @@ _BURST_KEYS = ("factor", "win", "min_s", "max_s", "percentile", "history", "sett
 
 def _bursts(spec):
     """{"sync": "burst", "carriers": [{"freq", "width"}, ...] | "plan": "<plan>", "origin": ticks, "gate": "energy" |
-    "plan", "tol": s, "lock": bursts, "margin": s}: bursts on many carriers, placed in a plan (rpps.sync.Bursts);
+    "plan", "tol": s, "lock": bursts, "margin": s, "pad": s kept either side of a burst}: bursts on many carriers,
+    placed in a plan (rpps.sync.Bursts);
     transmitting, a plan places them (rpps.sync.PlanTx: "origin", "cf", "Fs", "ramp_s")"""
     from ... import sync, plan as _plan
     p = spec.get("plan")
@@ -255,7 +256,7 @@ def _bursts(spec):
     carriers = spec.get("carriers") or None # ([]: the plan's)
     try:
         op = sync.Bursts(carriers, p, spec.get("origin"), spec.get("gate", "energy"), spec.get("tol"), spec.get("lock", 8),
-                         spec.get("margin"), spec.get("oversample", 3.0), sps=spec.get("sps"),
+                         spec.get("margin"), spec.get("oversample", 3.0), sps=spec.get("sps"), pad=spec.get("pad"),
                          **{k: spec[k] for k in _BURST_KEYS if k in spec})
         if p is not None:
             tx = sync.PlanTx(p, spec.get("origin") or 0.0, spec.get("cf", 0.0), spec.get("Fs"), spec.get("ramp_s", 0.0))
@@ -421,7 +422,8 @@ def _ofdm_frame(m, rep, ctx):
     from ... import sync
     return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track", "bw", "misses", "name")))
 
-_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best")
+_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best",
+               "search", "confirm")
 
 def frame_words(m, where="sync frame"):
     """The preambles of a frame step: [(name, kind, value, fields)], kind "symbols" (a complex sequence: a Zadoff-Chu
@@ -432,6 +434,18 @@ def frame_words(m, where="sync frame"):
         if isinstance(spec, str):
             spec = {"sequence": spec}
         fields = dict(spec.get("fields", {}))
+        if "parts" in spec: # Symbols one after another: complex sequences, and physical headers with their field values
+            parts = []
+            for part in spec["parts"]:
+                if "header" in part:
+                    from ...symbol import load_header
+                    parts.append(load_header(part["header"]).encode_fields(part.get("values", {})))
+                else:
+                    _, kind, v, _ = one(name, part)
+                    if kind != "symbols":
+                        raise ConfigError(f"{where}: `parts` are headers and sequences of symbols, not words of bits")
+                    parts.append(v)
+            return (name, "symbols", np.concatenate(parts), fields)
         if "sequence" in spec:
             s = sequence.load(spec["sequence"])
             if hasattr(s, "symbols"):
@@ -482,7 +496,12 @@ def _frame(m, ctx):
     profile's own transmit side, from the steps after this one down to the symbol mapping
     (rpps.profile.Profile._template), so any rotation of the constellation is resolved by the word. Also `before`,
     `length`, `overlap`, `period`, `slack`, `first`, `best`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
-    `layout` (with "args"): the preamble is the known symbols the layout's first frame starts with (its `data` set).
+    An alternative may be `parts` one after another, each a physical header's symbols ({"header", "values"}) or a complex
+    sequence. `search`, `confirm`: a long preamble far under the noise, its carrier offset searched (rpps.sync.FrameSync).
+    `layout` (with "args"): the preamble is the known symbols the layout's first frame starts with (its `data` set), or,
+    "template": "frame", the layout's whole first frame, its data unknown (zero): pilots spread over a burst whose
+    preamble alone is too short; "scramble" (as an equalizer's) turns it as it is sent. With `search` and `segments`
+    for a carrier offset, and `best` or a `length`.
     `cpm` (a modulation, config/cpm, with `sps`): the step runs on oversampled samples, before any timing: its words (bits)
     are modulated and `trim` symbols (default 2) cut off each end, where the pulses of the unknown neighbours reach, so
     the template starts (trim - (L + 1)/2) symbols after the first word bit's own instant (L: the pulse's symbols);
@@ -493,12 +512,24 @@ def _frame(m, ctx):
             raise ConfigError("sync frame: a `layout` gives the preamble itself, not with a header, word or sequence")
         from ...symbol.layout import load_layout
         f = load_layout(_layout(m, "sync frame")).frame(0)
-        n = f.total if f.known.all() else int(f.known.argmin())
-        if not n:
+        template = m.get("template", "preamble")
+        if template not in ("preamble", "frame") or ("scramble" in m and template != "frame"):
+            raise ConfigError('sync frame: a layout\'s "template" is "preamble" or "frame" (which takes a "scramble")')
+        values = f.values
+        if template == "frame":
+            n = f.total
+            turn = _scramble(m)
+            if isinstance(turn, np.ndarray):
+                values = values*np.resize(turn, n)
+            elif turn is not None:
+                values = values*np.exp(1j*np.deg2rad(turn._turns(np.arange(n))))
+        else:
+            n = f.total if f.known.all() else int(f.known.argmin())
+        if not n or not np.any(values[:n]):
             raise ConfigError("sync frame: the layout's frame does not start with known symbols")
         kw = dict(threshold=m.get("threshold"), max_length=m.get("max_length"), name=m.get("name", "frame"),
                   **{k: m[k] for k in _FRAME_KEYS if k in m})
-        return sync.FrameSync(f.values[:n], **kw)
+        return sync.FrameSync(values[:n], **kw)
     words = frame_words(m)
     if bool(words) == ("header" in m):
         raise ConfigError("sync frame: a `header`, or a word / sequence (`sequence`, `word` and `bits`, `sequences`, `zc`), one of the two")

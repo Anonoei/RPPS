@@ -1,6 +1,6 @@
 """DVB-RCS2 return link bursts (ETSI EN 301 545-2 clauses 7.3 and annex A): profile/dvbrcs2/return against a transmitter
 written here from the text (its own energy dispersal, CRC, duo-binary turbo encoder by figure 7-11, bit to symbol tables,
-constellations, burst construction and pulse), with waveform rows typed from table A-1. Spread spectrum and CPM bursts are
+constellations, burst construction and pulse), with waveform rows typed from table A-1. Spread spectrum bursts: table A-2's rows typed here too. CPM bursts are
 not covered; no capture has been decoded"""
 import numpy as np
 import pytest
@@ -268,3 +268,110 @@ def test_a_plan_says_each_bursts_waveform(rng):
     msgs += rx.take_messages()
     assert [(m.crc_ok, m.payload) for m in msgs if m.kind == "frame"] == [(True, p) for p in payloads]
     assert [m.fields["burst"]["tx_type"] for m in msgs] == [1, 130, 12]*frames and rx.refused == 0
+
+# ---- spread spectrum: table A-2 and 7.3.7.1.5
+
+# Table A-2: spreading factor, bytes, P, (Q0..Q3), Y, W, preamble, pilot period, block, pilot sum (chips), payload symbols,
+# burst chips, unique word
+SS = {1: (2, 100, 23, (10, 8, 2, 1), "1", "0", 6, 56, 6, 378, 1600, 3584, "9A6"),
+      4: (2, 170, 33, (9, 15, 3, 1), "10", "0", 4, 56, 4, 312, 2040, 4396, "99"),
+      8: (4, 100, 23, (10, 8, 2, 1), "10", "0", 12, 112, 12, 564, 1200, 5376, "9AF9AF"),
+      13: (8, 100, 23, (10, 8, 2, 1), "1", "0", 24, 224, 24, 1512, 1600, 14336, "9AFF499AFF49"),
+      19: (16, 38, 59, (1, 1, 2, 1), "1", "0", 8, 14, 8, 12968, 608, 22704, "9A9A")}
+# Table 7-22
+COVER = ("++++-+----+++--+-+++++++-+++---+++-++-+---++++++--++-++-++--+---"
+         "++-+++++-+-+--+--+-+--++-+--++++-----+--+----+-+---+-+++-++++--+"
+         "--+++----++---++--+++-+--+-++-+++-+-++-+-+-++---+---+--++----+--"
+         "----+-++--++--+-+-+++--+++++---+-+-+-+-----++-+-++++-++--------+")
+
+def spread_burst(w, payload):
+    """The chips of one spread-spectrum burst of waveform w: each payload symbol repeated, pilot blocks among the chips,
+    the whole burst times the scrambling sequence from its start, then pi/2-BPSK"""
+    sf, nbytes, p, q, y, wp, pre, period, block, psum, nsym, total, uw = SS[w]
+    data = payload ^ prbs(len(payload))
+    sys, z = turbo([int(b) for b in np.concatenate((data, crc32(data)))], p, q, y, wp)
+    assert len(sys) + len(z) == nsym
+    pay = [b for b in sys + z for _ in range(sf)]
+    known = [int(b) for b in bin(int(uw, 16))[2:].zfill(4*len(uw))]
+    assert len(known) == pre + block
+    out, pilot, at = known[:pre], known[pre:], 0
+    for k in range(psum//block):
+        take = pre + period - block + k*period - len(out)
+        out += pay[at:at + take]
+        at += take
+        out += pilot
+    out += pay[at:]
+    assert len(out) == total
+    chips = (1 - 2.0*np.array(out))*np.array([1 if COVER[i % 256] == "+" else -1 for i in range(total)])
+    return chips*np.exp(1j*(np.pi/2*(np.arange(total) + 1) + np.pi/4))
+
+def spread_capture(rng, w, n, esn0, cfo):
+    """n spread bursts at Es/N0 `esn0` dB a symbol (all its chips together)"""
+    parts, payloads = [np.zeros(4000)], []
+    for _ in range(n):
+        payload = rng.integers(0, 2, SS[w][1]*8 - 32)
+        payloads.append(np.packbits(payload).tobytes())
+        parts += [shaped(spread_burst(w, payload))*np.exp(2j*np.pi*rng.random()), np.zeros(4000 + int(rng.integers(0, 7)))]
+    x = np.concatenate(parts)
+    x = x*np.exp(2j*np.pi*cfo*np.arange(len(x))/FS)
+    sigma = np.sqrt(10**(-(esn0 - 10*np.log10(SS[w][0]))/10)/2)
+    return (x + sigma*(rng.normal(size=len(x)) + 1j*rng.normal(size=len(x)))).astype(np.complex64), payloads
+
+# Es/N0 [dB] a symbol, found by the energy detector: it wants the chips near the noise (some +1 to +3 dB a chip), so the
+# long factors run well above what their codes need
+SPREAD_ESN0 = {1: 5.0, 4: 7.0, 8: 10.0, 13: 13.0, 19: 16.0}
+
+@pytest.mark.parametrize("w", sorted(SS))
+def test_spread_waveform(rng, w):
+    x, payloads = spread_capture(rng, w, 3, SPREAD_ESN0[w], 900.0)
+    msgs = receive(rp.profile.load("dvbrcs2/return_spread", waveform=w), x)
+    assert [(m.crc_ok, m.payload) for m in msgs if m.kind == "frame"] == [(True, p) for p in payloads]
+
+def test_spread_table_is_table_a2s_rows():
+    t = rp.profile.table("dvbrcs2/ss_waveforms")
+    assert [r["waveform"] for r in t.rows.values()] == list(range(1, 20))
+    for w, (sf, nbytes, p, q, y, wp, pre, period, block, psum, nsym, total, uw) in SS.items():
+        r = t.row({"waveform": w})
+        assert (r["sf"], r["bytes"], r["p"], (r["q0"], r["q1"], r["q2"], r["q3"])) == (sf, nbytes, p, q)
+        assert (format(r["y"], f"0{r['yp']}b"), format(r["w"], f"0{r['wp']}b")) == (y, wp)
+        assert (r["pre"], r["period"], r["block"], r["pilots"], r["payload"], r["uw"]) == (pre, period, block, psum, nsym, int(uw, 16))
+    chips = rp.sequence.load("dvbrcs2_ss").chips[0]
+    assert "".join("+" if c > 0 else "-" for c in chips) == COVER
+
+def test_spread_output_does_not_depend_on_the_blocks(rng):
+    x, payloads = spread_capture(rng, 8, 3, 8.0, -700.0)
+    cuts = [0, 0, 1, 2, 500, 501, 501] + sorted(rng.integers(502, len(x), 40).tolist()) + [len(x)]
+    rx, msgs, stream = rp.profile.load("dvbrcs2/return_spread", waveform=8).rx(), [], None
+    for i, (a, b) in enumerate(zip([0] + cuts, cuts)):
+        d = rp.Data(x[a:b], Fs=FS, stream=stream, flush=(i == len(cuts) - 1))
+        stream = d.stream
+        d + rx
+        msgs += rx.take_messages()
+    assert [(m.crc_ok, m.payload) for m in msgs] == [(True, p) for p in payloads]
+
+@pytest.mark.parametrize("w, esn0", [(1, 2.5), (13, 3.0), (19, 4.0)])
+def test_spread_bursts_far_under_the_noise_on_a_plan(rng, w, esn0):
+    """Gate "plan": the burst time plan says where bursts are, and the frame sync finds each by all its known chips
+    (chip Es/N0 -0.5, -6 and -8 dB)"""
+    slot = ((SS[w][11] + 400)//100*100)
+    ticks = slot*54 # 27 MHz ticks a chip at 500 kBd
+    plan = rp._config.load_obj("plan", "test/rcs2ss", {"base": "plan", "clock": 27e6,
+        "tx_types": {"1": {"fields": {"waveform": w, "content": 4}}},
+        "frame_types": {"1": {"duration": 3*ticks, "btu": {"duration": ticks, "bw": 700e3, "symbol_rate": 500e3},
+                              "time_units": 3, "grid": [0], "sections": [[1, 0]]*3}},
+        "sequences": {"0": {"start": 0, "duration": 3*ticks, "centre": 0, "count": 0,
+                            "frames": [{"type": 1, "start": 0, "offset": 0}]}}})
+    x, payloads = np.zeros(6*slot*SPS + 8000, complex), []
+    for k in range(6):
+        payload = rng.integers(0, 2, SS[w][1]*8 - 32)
+        payloads.append(np.packbits(payload).tobytes())
+        s = shaped(spread_burst(w, payload))*np.exp(2j*np.pi*rng.random())
+        at = k*slot*SPS + 400 - 12*SPS
+        x[at:at + len(s)] += s
+    x = x*np.exp(2j*np.pi*900*np.arange(len(x))/FS)
+    sigma = np.sqrt(10**(-(esn0 - 10*np.log10(SS[w][0]))/10)/2)
+    x = (x + sigma*(rng.normal(size=len(x)) + 1j*rng.normal(size=len(x)))).astype(np.complex64)
+    rx = rp.profile.load("dvbrcs2/return_spread", waveform=w, gate="plan").rx()
+    rx.burst.control(plan=plan, origin=-400/FS*27e6)
+    rp.Data(x, Fs=FS, flush=True) + rx
+    assert [(m.crc_ok, m.payload) for m in rx.take_messages()] == [(True, p) for p in payloads]

@@ -312,24 +312,33 @@ class PilotPhase(Stage):
     has (`data`, unless the layout does), the symbols pass unchanged (`left` too: with nothing to check it by, it is not
     taken off). Frames start where a profile applies a change (rpps.profile.control), or at the start of the stream;
     repeat: they follow one another, the layout's in turn.
+    search (cycles a symbol): the line by maximum likelihood instead, far under the noise, where one block's phase is too
+    weak to unwrap: the frequency within +-search whose correlation over all the known symbols together is largest, and
+    its phase (`lead` is not used).
     Estimates in stream.est[name]: the last frame's phase line (phase at the start, per symbol).
     """
-    CONTROLS = {"frame": "live", "data": "live", "pilots": "live", "left": "live", "number": "live"}
+    CONTROLS = {"frame": "live", "data": "live", "pilots": "live", "left": "live", "number": "live", "layout": "live"}
     SCOPE = FRAME
 
-    def __init__(self, layout, data=None, pilots=True, lead=None, name="pilots", left=0.0, repeat=False):
+    def __init__(self, layout, data=None, pilots=True, lead=None, name="pilots", left=0.0, repeat=False, search=None):
         from ..symbol.layout import load_layout
         self.layout = load_layout(layout)
         self.data = self.layout.data if data is None else int(data)
         self.pilots, self.lead, self.name = bool(pilots), lead, name
         self.left, self.repeat = float(left), bool(repeat)
+        self.search = None if search is None else float(search)
+        if self.search is not None and not 0 < self.search < 0.5:
+            raise ValueError(f"PilotPhase({name}): `search` in (0, 0.5) cycles a symbol")
         self.number = None
         self._start = True
 
     def __str__(self):
         return f"PilotPhase({self.name})"
 
-    def control(self, frame=None, data=None, pilots=None, left=None, number=None):
+    def control(self, frame=None, data=None, pilots=None, left=None, number=None, layout=None):
+        if layout is not None:
+            from ..symbol.layout import load_layout
+            self.layout = load_layout(layout)
         if data is not None:
             self.data = int(data)
         if pilots is not None:
@@ -347,7 +356,7 @@ class PilotPhase(Stage):
         """The batch carrier fit, for the frame `params` set (without one, or without pilots, the symbols pass). Not for
         frames that repeat or differ in turn"""
         from .kernels import PilotLine
-        if self.repeat or (self.layout.cycle > 1 and self.pilots):
+        if self.repeat or self.search is not None or (self.layout.cycle > 1 and self.pilots):
             return None
         if params:
             self.control(**params)
@@ -359,7 +368,25 @@ class PilotPhase(Stage):
     def new_state(self, meta):
         return SimpleNamespace(held=np.zeros(0, np.complex128), i=0, k=-1)
 
+    def _ml(self, y, blocks):
+        """`search`: (frequency, phase at the frame's start) in radians, by the largest coherent sum over the blocks"""
+        pos = np.array([s + (len(v) - 1)/2 for s, v in blocks])
+        z = np.array([np.sum(y[s:s + len(v)]*np.conj(v)) for s, v in blocks])
+        span = max(float(pos.max() - pos.min()), 1.0)
+        step = np.pi/(4*span) # (an eighth of the correlation's width)
+        m = int(np.ceil(2*np.pi*self.search/step))
+        w = step*np.arange(-m, m + 1)
+        F = np.abs(np.exp(-1j*np.outer(w, pos)) @ z)
+        j = int(np.clip(np.argmax(F), 1, len(F) - 2))
+        l, c, r = F[j - 1:j + 2]
+        den = l - 2*c + r
+        best = w[j] + (step*float(np.clip(0.5*(l - r)/den, -1, 1)) if den < 0 else 0.0)
+        return float(best), float(np.angle(np.exp(-1j*best*pos) @ z))
+
     def _fit(self, y, blocks):
+        if self.search is not None and blocks:
+            rate, phase = self._ml(y, blocks)
+            return y*np.exp(-1j*(phase + rate*np.arange(len(y)))), (phase, rate)
         w = 2*np.pi*self.left
         if w and blocks:
             y = y*np.exp(-1j*w*(np.arange(len(y)) - (self.lead or 0.0)))
