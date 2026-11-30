@@ -45,7 +45,7 @@
       },
       "branches": {
         "lsf": [
-          {"code": "block", "id": "lsf_code", "name": "uep/m17/lsf"},
+          {"code": "block", "id": "lsf_code", "name": "uep/m17_lsf"},
           {"link": "header", "id": "lsf", "name": "m17_lsf"}
         ],
         "lich": [
@@ -65,11 +65,11 @@
           {"link": "header", "id": "lsd", "name": "m17_lsd"}
         ],
         "stream": [
-          {"code": "block", "id": "stream_code", "name": "uep/m17/stream"},
+          {"code": "block", "id": "stream_code", "name": "uep/m17_stream"},
           {"link": "header", "id": "stream", "name": "m17_stream"}
         ],
         "packet": [
-          {"code": "block", "id": "packet_code", "name": "uep/m17/packet"},
+          {"code": "block", "id": "packet_code", "name": "uep/m17_packet"},
           {
             "link": "reassemble",
             "id": "packet",

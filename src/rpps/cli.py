@@ -116,6 +116,26 @@ def cmd_show(args):
     return 0
 
 
+def cmd_graph(args):
+    """A definition's flow chart (rp.profile.chart): a tree, or --mermaid, --html FILE, --json"""
+    import rpps as rp
+    try:
+        c = rp.profile.chart(args.ref, **_params(args.param))
+    except (FileNotFoundError, rp.errors.ConfigError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    if args.html:
+        Path(args.html).write_text(c.html())
+        print(args.html)
+    elif args.mermaid:
+        print(c.mermaid(), end="")
+    elif args.json:
+        print(c.json())
+    else:
+        print(c.text(min(shutil.get_terminal_size((110, 20)).columns, 130)), end="")
+    return 0
+
+
 def cmd_rx(args):
     """Receive a capture (or a radio, --device) with a profile: the data bits out, as bytes (most significant bit first)
     to --out; --messages: every frame decoded, one JSON line each (rp.profile.Message); --pcap: every frame as a packet of
@@ -443,6 +463,15 @@ def main(argv=None):
     p_show = sub.add_parser("show", help="print a definition, e.g. fec/block/rs/204_188")
     p_show.add_argument("ref", help="<resource>/<name>")
     p_show.set_defaults(fn=cmd_show)
+
+    p_gr = sub.add_parser("graph", help="what a definition does and needs, as a flow chart: gsm/downlink, crc/crc32_ieee")
+    p_gr.add_argument("ref", help="a profile's name, or <resource>/<name>")
+    p_gr.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    out = p_gr.add_mutually_exclusive_group()
+    out.add_argument("--mermaid", action="store_true", help="a Mermaid flowchart")
+    out.add_argument("--html", metavar="FILE", help="write a self-contained page")
+    out.add_argument("--json", action="store_true", help="the chart's data")
+    p_gr.set_defaults(fn=cmd_graph)
 
     p_rx = sub.add_parser("rx", help="receive a capture file with a profile")
     p_rx.add_argument("profile", help="profile, e.g. dvbs2/normal")

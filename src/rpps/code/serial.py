@@ -172,7 +172,7 @@ def load(ref: str, path=None, decoder=None, **params) -> coding.Coding:
     (config/fec/<kind>/..., config/interleave/...; or below `path` instead of the shipped config)
 
     decoder: decode with another type than the definition's: "bcjr" or "viterbi" for conv, "trellis" for linear block codes
-    params: values of the definition's "params" (`load("interleave/block/wifi_ofdm", ncbps=96, nbpsc=2)`)
+    params: values of the definition's "params" (`load("interleave/block/ieee80211a_ofdm", ncbps=96, nbpsc=2)`)
     """
     file, kind, name = locate(ref, path)
     return init(name, _config.resolve_file(file, params, f"{kind}/{name}"), decoder)

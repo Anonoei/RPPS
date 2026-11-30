@@ -27,33 +27,37 @@
   "cps": {"expr": "[16]*(1 + nltf)"},
   "head": {"expr": "1 + nltf"},
   "period": 508,
+  "define": {
+    "training": [1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, -1],
+    "polarity": [{"sequence": "ieee80211a_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
+  },
   "cells": [
     {"role": "reserved", "symbols": 0},
     {
       "role": "training",
       "symbols": 1,
-      "values": [1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, -1],
+      "values": {"$use": "training"},
       "times": [{"value": {"expr": "cover[0]"}}],
       "when": "nltf > 0"
     },
     {
       "role": "training",
       "symbols": 2,
-      "values": [1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, -1],
+      "values": {"$use": "training"},
       "times": [{"value": {"expr": "cover[1]"}}],
       "when": "nltf > 1"
     },
     {
       "role": "training",
       "symbols": 3,
-      "values": [1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, -1],
+      "values": {"$use": "training"},
       "times": [{"value": {"expr": "cover[2]"}}],
       "when": "nltf > 2"
     },
     {
       "role": "training",
       "symbols": 4,
-      "values": [1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, -1],
+      "values": {"$use": "training"},
       "times": [{"value": {"expr": "cover[3]"}}],
       "when": "nltf > 3"
     },
@@ -62,28 +66,28 @@
       "symbols": {"from": {"expr": "1 + nltf + 0"}, "step": 4},
       "carriers": [-21, -7, 7, 21],
       "values": {"expr": "[psi[0], psi[1], psi[2], psi[3]]"},
-      "times": [{"sequence": "wifi_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
+      "times": {"$use": "polarity"}
     },
     {
       "role": "pilot",
       "symbols": {"from": {"expr": "1 + nltf + 1"}, "step": 4},
       "carriers": [-21, -7, 7, 21],
       "values": {"expr": "[psi[1], psi[2], psi[3], psi[0]]"},
-      "times": [{"sequence": "wifi_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
+      "times": {"$use": "polarity"}
     },
     {
       "role": "pilot",
       "symbols": {"from": {"expr": "1 + nltf + 2"}, "step": 4},
       "carriers": [-21, -7, 7, 21],
       "values": {"expr": "[psi[2], psi[3], psi[0], psi[1]]"},
-      "times": [{"sequence": "wifi_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
+      "times": {"$use": "polarity"}
     },
     {
       "role": "pilot",
       "symbols": {"from": {"expr": "1 + nltf + 3"}, "step": 4},
       "carriers": [-21, -7, 7, 21],
       "values": {"expr": "[psi[3], psi[0], psi[1], psi[2]]"},
-      "times": [{"sequence": "wifi_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
+      "times": {"$use": "polarity"}
     }
   ]
 }

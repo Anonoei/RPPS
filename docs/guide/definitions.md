@@ -75,7 +75,7 @@ a preamble search and a phase scrambler alike.
 
 ## Names
 A definition is referenced by its path below the category, without `.json`, case-insensitive: `rs/204_188`, `k7_171_133/3_4`.
-- The folders say what it is, so the filename holds only the parameters. A group folder is the structure of the thing (`rs`, `ldpc`, `k7_171_133`); the standard goes in `ref` / `comment`, and in `profile/<family>/`.
+- The folders say what it is, so the filename holds only the parameters. A group folder is the structure of the thing (`rs`, `ldpc`, `k7_171_133`); the standard goes in `ref` / `comment`. A definition only one standard has is named with it (`uep/gsm_sch`, `block/dvbt2_demux`), flat in its structure's folder; `ofdm`, `layout`, `table`, `plan` and `profile`, whose definitions belong to a system, are grouped by it (`ofdm/dvbt/2k`, `profile/<family>/`).
 - A bare name (`204_188`) works while exactly one file has it; otherwise the error lists the choices.
 - Definitions that use others (profiles above all) write the path, so the reader sees what each is: `"additive/dvb_energy"`
   (a sequence XOR'd in: it must start on a frame boundary), `"feedthrough/ieee80211b"` (self-synchronizing: each channel
@@ -316,6 +316,8 @@ is read; `fmt` cuts a long one where a sentence or clause ends:
   "ACM): each PLHEADER's PLS sets the PL scrambling length, pilots, constellation, ..."
 ]
 ```
+
+Every shipped definition has a `comment` (a system its `title`), and one with tags a `ref`, its own or a parent's.
 
 ## Keys nothing reads
 A key that nothing reads is reported when the definition or profile loads, as an `rp.errors.ConfigWarning` naming it:

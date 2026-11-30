@@ -1,6 +1,7 @@
 {
   "type": "crc",
   "comment": "CRC-8 of DVB-S2 generic stream headers",
+  "ref": "EN 302 307-1",
   "tags": ["dvb-s2"],
   "width": 8,
   "poly": "0xd5",

@@ -15,7 +15,7 @@ python tools/builder.py -c      # build the C++ kernels in place (rpps._native)
 python -m pytest -n auto -m "not slow"                                     # what CI runs
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"    # the Python loops
 python tools/builder.py -d      # docs: API pages + llms files (tools/gen_docs.py), then zensical build --strict
-python -m rpps ls [resource]    # shipped definitions; also: show, steps, rx, tx, survey, profile, solve, fmt
+python -m rpps ls [resource]    # shipped definitions; also: show, graph, steps, rx, tx, survey, profile, solve, fmt
 ```
 
 A stale `rpps._native` warns at import: rebuild (`-c`) after touching `csrc/`.

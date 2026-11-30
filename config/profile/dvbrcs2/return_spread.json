@@ -128,7 +128,7 @@
     {
       "code": "block",
       "id": "fec",
-      "name": "concat/dvbrcs2/burst",
+      "name": "concat/dvbrcs2_burst",
       "args": {
         "modulation": "pi2bpsk",
         "bytes": {"param": "bytes"},

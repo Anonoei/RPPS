@@ -180,7 +180,7 @@ def test_on_change_drives_only_when_a_value_differs(rng):
 def test_a_message_cut_by_a_controlled_size(rng):
     signals = [(4, 2), (4, 2), (6, 3), (6, 3)]
     bits, sent = frames(signals, rng)
-    body = [{"code": "scramble", "id": "s", "name": "additive/dab_energy",
+    body = [{"code": "scramble", "id": "s", "name": "additive/drm_energy",
              "message": {"kind": "unit", "bits": {"calc": "length"}}}]
     controls = {"sig": {"on_change": True, "table": "test_take/counts", "drive": {"s": {"length": {"calc": "count*8"}}}}}
     got, _, messages = run(profile(body=body, controls=controls), bits, cuts_of(len(bits), rng))

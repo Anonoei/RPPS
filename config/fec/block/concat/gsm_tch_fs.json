@@ -6,6 +6,6 @@
   ],
   "ref": "3GPP TS 45.003 V19.0.0 3.1.2",
   "tags": ["gsm"],
-  "parts": [{"code": "block/uep/gsm/tch_fs"}, {"uncoded": 78}],
+  "parts": [{"code": "block/uep/gsm_tch_fs"}, {"uncoded": 78}],
   "pad": 8
 }

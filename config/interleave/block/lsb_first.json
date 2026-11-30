@@ -4,6 +4,7 @@
     "Each octet's bits reversed: bytes sent least significant bit first, between the bits as sent and bytes most",
     "significant bit first (RPPS's order). Its own inverse"
   ],
+  "ref": "IEEE 802.15.4-2020 12",
   "tags": ["ieee-802.15.4"],
   "perm": [7, 6, 5, 4, 3, 2, 1, 0]
 }

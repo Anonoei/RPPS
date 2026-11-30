@@ -7,7 +7,7 @@ import rpps as rp
 
 def test_energy_dispersal_is_the_tables_sequence():
     """Table 26: the first 16 bits of the PRBS"""
-    s = rp.code.scram.load("drm")
+    s = rp.code.scram.load("drm_energy")
     out = rp.Data(np.zeros(16, bool)) * s
     assert "".join(str(int(b)) for b in out.data) == "0000011110111110"
 
@@ -77,7 +77,7 @@ def test_bit_interleaver_keeps_the_two_parts_apart():
                                                  ("64qam", ["1/4", "1/2", "3/4"], 60, 0.05)])
 def test_encoded_frames_come_back_through_noise(qam, rates, n_a, sigma):
     m = rp.symbol.load_multilevel(f"drm/{qam}", n_a=n_a, n_b=200, rates_a=rates, rates_b=rates, iterations=1)
-    scr = rp.code.scram.load("drm")
+    scr = rp.code.scram.load("drm_energy")
     scr.control(length=m.data_bits)
     cell = rp.symbol.Interleave("block/drm_cell", n=m.cells)
     bits = np.random.default_rng(1).integers(0, 2, 3*m.data_bits).astype(bool)

@@ -8,6 +8,13 @@
 A profile is `config/profile/<family>/<mode>.json`: operators, order, parameters. Writing one needs no code; the guide
 "Profiles" walks through one, and `python -m rpps steps` lists every step kind and sync method.
 
+## What a definition does
+
+`rp.profile.chart("gsm/downlink")` (`python -m rpps graph`) builds a profile and shows what it needs and does: params,
+sample rate and bandwidth, the steps and branches in receive order with the definitions each reads (and theirs), which
+header drives which step, the messages it gives, and the definitions that extend it or name it; as a tree, a Mermaid
+flowchart or an HTML page. Any definition can be charted by its path (`fec/block/rs/204_188`).
+
 ## One list of steps, in receive order
 
 A transform step names a pair, runs as written on receive and inverted, in reverse, on transmit; a sync step is skipped on
@@ -53,6 +60,7 @@ the runner's output is that step's (DVB-S2's `pls` alone: no descrambling, LDPC 
 which needs the PCFICH, which needs the PBCH. A kind the profile doesn't give is a ConfigError.
 """
 from .profile import Profile, load, ls
+from ._chart import Chart, chart
 from .message import Message
 from .catalogue import ProfileInfo, info, catalogue, variants, fits, candidates, lineage
 from .decoder import Decoder

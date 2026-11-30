@@ -15,7 +15,7 @@ def scattered(**more):
                       {"role": "pilot", "carriers": [-50, -17, 23, 50], "value": 1.3333}], **more}
 
 BURST = {"n_fft": 64, "cp": 16, "carriers": {"from": -26, "to": 26}, "null": [0], "cps": [32, 0], "head": 2,
-         "cells": [{"role": "training", "symbols": [0, 1], "sequence": "wifi_ofdm", "index": "k + 26"},
+         "cells": [{"role": "training", "symbols": [0, 1], "sequence": "ieee80211a_ofdm", "index": "k + 26"},
                    {"role": "pilot", "symbols": {"from": 2}, "carriers": [-21, -7, 7, 21], "value": 1}]}
 
 def make(m, rng, symbols):
@@ -149,10 +149,10 @@ def test_cp_modes(rng):
 def test_scrambler_seed_read_from_data(rng):
     data = rng.integers(0, 2, 500).astype(bool)
     data[:7] = False
-    sent = (rp.Data(data)*rp.code.scram.load("additive/wifi_ofdm", seed=41)).bits()
+    sent = (rp.Data(data)*rp.code.scram.load("additive/ieee80211a_ofdm", seed=41)).bits()
     for soft in (False, True):
         x = np.where(sent, -3.0, 3.0) if soft else sent
-        d = rp.code.scram.load("additive/wifi_ofdm")
+        d = rp.code.scram.load("additive/ieee80211a_ofdm")
         d.recover_from(7)
         out, ctx, at = [], None, 0
         for n in (0, 3, 2, 1, 100, 394):
@@ -168,7 +168,7 @@ def test_scrambler_seed_read_from_data(rng):
 
 def test_scrambler_seed_recovery_refused():
     with pytest.raises(rp.errors.ConfigError):
-        rp.code.scram.load("additive/wifi_ofdm").recover_from(6)
+        rp.code.scram.load("additive/ieee80211a_ofdm").recover_from(6)
     with pytest.raises(rp.errors.ConfigError):
         rp.code.scram.load("additive/dvb_energy").recover_from(15)
 

@@ -26,9 +26,9 @@ PILOT_VAL = np.array([1, 1, 1, -1], float)
 DATA_K = np.array([k for k in USED if k not in PILOTS])
 
 def _scrambler_seq(n, init=None):
-    """x[n] = x[n-7] ^ x[n-4] from a seven-bit seed (x[-7..-1], default all ones): rpps sequence/recurrence/wifi_ofdm"""
+    """x[n] = x[n-7] ^ x[n-4] from a seven-bit seed (x[-7..-1], default all ones): rpps sequence/recurrence/ieee80211a_ofdm"""
     seed = 127 if init is None else sum(int(b) << (6 - i) for i, b in enumerate(init))
-    return rp.sequence.load("wifi_ofdm", seed=seed).bits(n)
+    return rp.sequence.load("ieee80211a_ofdm", seed=seed).bits(n)
 PILOT_POL = 1 - 2.0*_scrambler_seq(127)
 
 def bin_of(k):
@@ -68,8 +68,8 @@ def depuncture(llr, rate):
     return full[0::2], full[1::2]
 
 def interleave_perm(ncbps, nbpsc):
-    """For each coded bit index k of the transmitted symbol: its position j after the two permutations of 17.3.5.7 (rpps interleave/block/wifi_ofdm)"""
-    return np.argsort(rp.code.load("interleave/wifi_ofdm", ncbps=ncbps, nbpsc=nbpsc).encoder.src)
+    """For each coded bit index k of the transmitted symbol: its position j after the two permutations of 17.3.5.7 (rpps interleave/block/ieee80211a_ofdm)"""
+    return np.argsort(rp.code.load("interleave/ieee80211a_ofdm", ncbps=ncbps, nbpsc=nbpsc).encoder.src)
 
 _QAM = {4: rp.symbol.QAM(16), 6: rp.symbol.QAM(64)} # 802.11 Gray mapping (17.3.5.8): rpps QAM labels are the same
 

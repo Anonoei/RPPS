@@ -27,12 +27,12 @@ def wifi_burst(psdu, mbps, seed=93):
     signal += [sum(signal) & 1] + [0]*6
     def coded(bits, conv, ncbps, nbpsc):
         return (rp.Data(np.asarray(bits, bool), Fs=20e6, sps=1) * rp.code.load(f"conv/{conv}")
-                * rp.code.load("interleave/block/wifi_ofdm", ncbps=ncbps, nbpsc=nbpsc))
+                * rp.code.load("interleave/block/ieee80211a_ofdm", ncbps=ncbps, nbpsc=nbpsc))
     head = coded(signal, "k7_133_171/1_2", 48, 1) * rp.symbol.load("psk/bpsk", "R180")
     ndbps = mbps*4 # data bits an OFDM symbol
     bits = np.zeros(-(-(16 + 8*L + 6)//ndbps)*ndbps, bool) # SERVICE, PSDU (octets least significant bit first), tail, pad
     bits[16:16 + 8*L] = np.unpackbits(np.frombuffer(psdu, np.uint8), bitorder="little")
-    scrambled = np.array((rp.Data(bits) * rp.code.scram.load("additive/wifi_ofdm", seed=seed)).bits())
+    scrambled = np.array((rp.Data(bits) * rp.code.scram.load("additive/ieee80211a_ofdm", seed=seed)).bits())
     scrambled[16 + 8*L:16 + 8*L + 6] = False # the tail returns the encoder to zero
     body = coded(scrambled, row["conv"], row["ncbps"], row["nbpsc"]) * rp.symbol.load(row["constellation"], row["mapping"])
     symbols = np.concatenate((head.data, body.data))
@@ -107,7 +107,7 @@ def dab(rng, frames, mode=1, subch=5, sid=0xC221, start=0, size=48, n=8, level="
     K, cifs_a_frame, fibs_a_cif, TF = DAB_MODES[mode]
     m = rp.symbol.load_map(f"dab/mode{mode}")
     def disperse(bits, period): # restarted every `period` bits, as the profile's step with a "length"
-        scrambler = rp.code.scram.load("additive/dab_energy")
+        scrambler = rp.code.scram.load("additive/drm_energy")
         scrambler.control(length=period)
         return (rp.Data(bits) * scrambler).bits()
     fib_check = rp.link.load("header/dab_fib").fcs

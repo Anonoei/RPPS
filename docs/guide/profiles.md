@@ -7,9 +7,26 @@ use it instead of chaining operators by hand: the header-driven changes (lengths
 ```
 python -m rpps ls profile                 # the shipped profiles
 python -m rpps show profile/ble/adv       # one, with its parents applied
+python -m rpps graph ble/adv              # what it needs and does, as a flow chart
 python -m rpps steps                      # the step kinds and sync methods a profile can name
 python -m rpps rx ble/adv capture.cf32 --fs 4e6 --param channel=38
 python -m rpps tx ble/adv out.cf32 --rate 1e6 --random 20 --packet 20 --param channel=38 --field type=2
+```
+
+## What a profile does
+`python -m rpps graph <profile>` (`rp.profile.chart`) builds a profile and charts it: the params and their choices, the
+sample rate and bandwidth it needs, its steps and branches in receive order with the definitions each reads (and those
+read), the frames a branch takes, which header drives which step, the messages it gives, and the definitions that extend
+it or name it. `--mermaid` gives a diagram for a Markdown page, `--html FILE` a page whose definitions open on a click,
+`--json` the data; `--param` charts a variant. Any definition charts by its path (`fec/block/rs/204_188`).
+```python
+import rpps as rp
+
+c = rp.profile.chart("gsm/downlink")
+print(c.text())                                     # the tree the command prints
+assert c.data["requires"]["bw"] == 200e3
+assert [b["name"] for b in c.data["steps"][-1]["branches"]] == ["sch", "ccch"]
+diagram, page = c.mermaid(), c.html()
 ```
 
 ## Transmit and receive

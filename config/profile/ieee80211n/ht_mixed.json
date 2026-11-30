@@ -31,7 +31,7 @@
     "comment": "baud: the subcarrier spacing"
   },
   "define": {
-    "scrambler": {"code": "scramble", "name": "additive/wifi_ofdm", "recover": 7},
+    "scrambler": {"code": "scramble", "name": "additive/ieee80211a_ofdm", "recover": 7},
     "psdu": {
       "link": "delimited",
       "skip": 16,
@@ -178,7 +178,7 @@
           },
           {"sync": "spatial", "id": "lsig_eq", "method": "zf"},
           {"symbol": "constellation", "id": "lsig_map", "name": "psk/bpsk", "mapping": "R180"},
-          {"code": "interleave", "id": "lsig_il", "name": "block/wifi_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "interleave", "id": "lsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
           {"code": "conv", "id": "lsig_conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
         ],
@@ -201,7 +201,7 @@
           },
           {"sync": "spatial", "id": "htsig_eq", "method": "zf"},
           {"symbol": "constellation", "id": "htsig_map", "name": "psk/bpsk_q"},
-          {"code": "interleave", "id": "htsig_il", "name": "block/wifi_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "interleave", "id": "htsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
           {"code": "conv", "id": "htsig_conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "htsig", "name": "ieee80211n_htsig", "publish": ["failed"]}
         ],
@@ -210,7 +210,12 @@
           {"sync": "spatial", "id": "ht_eq", "method": "zf"},
           {"symbol": "layers", "id": "ht_layers", "name": "round_robin", "args": {"layers": 1}},
           {"symbol": "constellation", "id": "ht_map", "name": "psk/bpsk", "mapping": "R180"},
-          {"code": "interleave", "id": "ht_il", "name": "block/wifi_ht", "args": {"ncbps": 52, "nbpsc": 1, "nss": 1}},
+          {
+            "code": "interleave",
+            "id": "ht_il",
+            "name": "block/ieee80211n_ht",
+            "args": {"ncbps": 52, "nbpsc": 1, "nss": 1}
+          },
           {"code": "conv", "id": "ht_code", "name": "k7_133_171/1_2"},
           {"$use": "scrambler", "id": "ht_scr"},
           {"$use": "psdu", "id": "psdu"}
@@ -223,7 +228,7 @@
           {
             "code": "interleave",
             "id": "ht_ldpc_il",
-            "name": "block/wifi_ht_parser",
+            "name": "block/ieee80211n_parser",
             "args": {"ncbps": 52, "nbpsc": 1, "nss": 1}
           },
           {
@@ -239,7 +244,12 @@
           {"$use": "front", "$with": {"p": "stbc", "ports": 2}},
           {"symbol": "spacetime", "id": "stbc_combine", "name": "alamouti_columns_unit", "step": 52},
           {"symbol": "constellation", "id": "stbc_map", "name": "psk/bpsk", "mapping": "R180"},
-          {"code": "interleave", "id": "stbc_il", "name": "block/wifi_ht", "args": {"ncbps": 52, "nbpsc": 1, "nss": 1}},
+          {
+            "code": "interleave",
+            "id": "stbc_il",
+            "name": "block/ieee80211n_ht",
+            "args": {"ncbps": 52, "nbpsc": 1, "nss": 1}
+          },
           {"code": "conv", "id": "stbc_code", "name": "k7_133_171/1_2"},
           {"$use": "scrambler", "id": "stbc_scr"},
           {"$use": "psdu", "id": "psdu_stbc"}
@@ -251,7 +261,7 @@
           {
             "code": "interleave",
             "id": "stbc_ldpc_il",
-            "name": "block/wifi_ht_parser",
+            "name": "block/ieee80211n_parser",
             "args": {"ncbps": 52, "nbpsc": 1, "nss": 1}
           },
           {
@@ -282,9 +292,9 @@
           },
           {"sync": "spatial", "id": "a_eq", "method": "zf"},
           {"symbol": "constellation", "id": "a_map", "name": "psk/bpsk", "mapping": "R180"},
-          {"code": "interleave", "id": "a_il", "name": "block/wifi_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "interleave", "id": "a_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
           {"code": "conv", "id": "a_code", "name": "k7_133_171/1_2"},
-          {"code": "scramble", "id": "a_scr", "name": "additive/wifi_ofdm", "recover": 7},
+          {"code": "scramble", "id": "a_scr", "name": "additive/ieee80211a_ofdm", "recover": 7},
           {"link": "header", "id": "legacy_psdu", "name": "ieee80211a_psdu"}
         ]
       }

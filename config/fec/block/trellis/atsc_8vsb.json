@@ -6,6 +6,7 @@
     "s1' = X1 xor s2, s2' = s1). State = (last Z2, s1, s2); the symbol is level 2(4 Z2 + 2 Z1 + Z0) - 7.",
     "Decoded on the amplitudes"
   ],
+  "ref": "ATSC A/53",
   "tags": ["atsc"],
   "k": 2,
   "n": 3,

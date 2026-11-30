@@ -7,6 +7,7 @@
     "the constellation point of TIA-102.BAAA-A Table 7-2 (rate 1/2 state transitions) mapped by Table 7-3;",
     "checked on air (TSBK CRCs pass)"
   ],
+  "ref": "TIA-102.BAAA",
   "tags": ["p25"],
   "k": 2,
   "n": 4,

@@ -5,6 +5,7 @@
     "with WACN 2^24 + system ID 2^12 + colour code (all ones if that is 0), most significant bit sent first, restarted",
     "every superframe (12 slots of 360 bits; slot k uses bits 360k ..)"
   ],
+  "ref": "TIA-102.BBAC",
   "tags": ["p25-phase2"],
   "params": {
     "wacn": {"example": 781824},

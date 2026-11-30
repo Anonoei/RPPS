@@ -10,7 +10,7 @@ from rpps.errors import ConfigError
 FRAME, WINDOW = 96, 960
 
 PROFILE = """{"comment": "test",
- "params": {"scr": {"default": "drm", "choices": {"drm": {}, "dvbs2_bb": {}}},
+ "params": {"scr": {"default": "drm_energy", "choices": {"drm_energy": {}, "dvbs2_bb": {}}},
             "kind": {"default": 0, "choices": [0, 1, 2, 3]}},
  "detect": {"params": ["scr"], "window": 960, "accept": {"message": "sig", "count": 3}, %s
             "learn": {"message": "sig", "params": {"kind": {"calc": "kind"}}}},
@@ -74,7 +74,7 @@ def test_the_candidate_that_checks_out_is_taken_from_its_windows_start(rng):
 
 def test_a_given_param_pins_it(rng):
     bits = stream([("dvbs2_bb", 20, 1)], rng)
-    rx, got = run(rp.profile.load("test_det/once", scr="drm"), bits) # still learns, from the one candidate
+    rx, got = run(rp.profile.load("test_det/once", scr="drm_energy"), bits) # still learns, from the one candidate
     assert rx.found is None and not got
     rx, got = run(rp.profile.load("test_det/once", scr="dvbs2_bb"), bits)
     assert rx.found == {"scr": "dvbs2_bb", "kind": 1} and len(got) == 20
@@ -82,9 +82,9 @@ def test_a_given_param_pins_it(rng):
     assert not isinstance(plain, rp.profile.DetectRunner)
 
 def test_detects_again_only_with_lost(rng):
-    bits = stream([("drm", 30, 1), ("dvbs2_bb", 70, 3)], rng)
+    bits = stream([("drm_energy", 30, 1), ("dvbs2_bb", 70, 3)], rng)
     once, got = run(rp.profile.load("test_det/once"), bits)
-    assert once.found == {"scr": "drm", "kind": 1} and sum(m.crc_ok for m in got) == 30
+    assert once.found == {"scr": "drm_energy", "kind": 1} and sum(m.crc_ok for m in got) == 30
     p = rp.profile.load("test_det/again")
     rx, got = run(p, bits)
     assert rx.found == {"scr": "dvbs2_bb", "kind": 3}

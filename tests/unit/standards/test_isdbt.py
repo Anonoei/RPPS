@@ -416,7 +416,7 @@ def test_pilot_register_and_sequence():
         cn = 108 << (mode - 1)
         for position in range(13):
             assert states[position*cn] == start[position, mode - 1], (mode, position)
-    ours = rp.sequence.load("recurrence/isdbt_pilot").bits(len(w))
+    ours = rp.sequence.load("recurrence/dvbt_pilot").bits(len(w))
     assert np.array_equal(ours, w)
     # Table 3-19: the rightmost carrier is -4/3 in mode 1, +4/3 in modes 2 and 3
     assert [int(w[13*(108 << m)]) for m in range(3)] == [1, 0, 0]

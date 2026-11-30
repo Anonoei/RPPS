@@ -56,7 +56,7 @@
             "pre": 2,
             "alone": true
           },
-          {"code": "block", "id": "sch_code", "name": "uep/gsm/sch"},
+          {"code": "block", "id": "sch_code", "name": "uep/gsm_sch"},
           {"link": "header", "id": "sch", "name": "gsm_sch"}
         ],
         "ccch": [
@@ -72,8 +72,8 @@
             "pre": 2,
             "alone": true
           },
-          {"code": "interleave", "id": "deinterleave", "name": "block/gsm/burst4"},
-          {"code": "block", "id": "xcch", "name": "uep/gsm/xcch"},
+          {"code": "interleave", "id": "deinterleave", "name": "block/gsm_burst4"},
+          {"code": "block", "id": "xcch", "name": "uep/gsm_xcch"},
           {"link": "header", "id": "block", "name": "gsm_xcch"}
         ]
       }

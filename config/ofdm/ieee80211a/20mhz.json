@@ -56,7 +56,7 @@
       "symbols": {"from": 3},
       "carriers": [-21, -7, 7, 21],
       "values": [1, 1, 1, -1],
-      "times": [{"sequence": "wifi_ofdm", "index": "(l - 3) % 127", "map": [1, -1]}]
+      "times": [{"sequence": "ieee80211a_ofdm", "index": "(l - 3) % 127", "map": [1, -1]}]
     }
   ]
 }

@@ -56,15 +56,15 @@
       "branches": {
         "signal": [
           {"symbol": "constellation", "name": "psk/bpsk", "mapping": "R180"},
-          {"code": "interleave", "name": "block/wifi_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "interleave", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
           {"code": "conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
         ],
         "data": [
           {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R180"},
-          {"code": "interleave", "id": "deint", "name": "block/wifi_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "interleave", "id": "deint", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
           {"code": "conv", "id": "inner", "name": "k7_133_171/1_2"},
-          {"code": "scramble", "id": "scr", "name": "additive/wifi_ofdm", "recover": 7},
+          {"code": "scramble", "id": "scr", "name": "additive/ieee80211a_ofdm", "recover": 7},
           {"link": "header", "id": "psdu", "name": "ieee80211a_psdu"}
         ]
       }

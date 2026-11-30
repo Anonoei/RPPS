@@ -8,7 +8,7 @@ class concat(_code):
     """Codes side by side, as one block code: the message is the parts' messages in order, the word their codewords in
     the same order (unequal error protection of different codes: a speech frame's protected class and its uncoded one)
 
-        {"base": "block", "type": "concat", "parts": [{"code": "block/uep/gsm/tch_fs"}, {"uncoded": 78}]}
+        {"base": "block", "type": "concat", "parts": [{"code": "block/uep/gsm_tch_fs"}, {"uncoded": 78}]}
 
     parts: {"code": <block definition>} (one codeword of it, "args": its parameters), or {"uncoded": n}, n message bits
     sent unchanged (decided by sign on soft input). Soft when every coded part is; the status per word is the bits the

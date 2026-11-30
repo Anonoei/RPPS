@@ -29,8 +29,8 @@ def test_cells_and_time_structure():
 def test_values_from_sequences_and_factors():
     m = rp.symbol.load_map({"n_fft": 8, "cp": 0, "carriers": [-2, -1, 1, 2], "period": 127, "cells": [
         {"role": "pilot", "carriers": [-2, 2], "values": [1, -1],
-         "times": [{"sequence": "wifi_ofdm", "index": "l % 127", "map": [1, -1]}]}]})
-    p = 1 - 2*np.asarray(rp.sequence.load("wifi_ofdm").bits(127), int)
+         "times": [{"sequence": "ieee80211a_ofdm", "index": "l % 127", "map": [1, -1]}]}]})
+    p = 1 - 2*np.asarray(rp.sequence.load("ieee80211a_ofdm").bits(127), int)
     for l in (0, 5, 126, 130):
         c = m.symbol(l)
         assert np.array_equal(c.values[c.pilots], np.array([1, -1])*p[l % 127])

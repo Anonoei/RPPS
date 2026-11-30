@@ -132,7 +132,7 @@
     {
       "code": "block",
       "id": "fec",
-      "name": "concat/dvbrcs2/burst",
+      "name": "concat/dvbrcs2_burst",
       "args": {
         "bytes": {"param": "bytes"},
         "modulation": {"param": "modulation"},
