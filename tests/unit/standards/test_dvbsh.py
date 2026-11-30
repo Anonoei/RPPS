@@ -246,6 +246,7 @@ def packets_in(bits, packets):
     assert got == packets[first:first + len(got)]
     return first, len(got)
 
+@pytest.mark.kernels
 def test_tdm_profile(rng):
     frames, sps = 13, 2
     symbols, packets, signalling = tdm(rng, frames)
@@ -343,6 +344,7 @@ def ofdm(rng, frames, pattern=4):
         out.append(np.concatenate((t[-32:], t)))
     return np.concatenate(out), packets
 
+@pytest.mark.kernels
 def test_ofdm_profile(rng):
     x, packets = ofdm(rng, 2)
     echo = x.copy()
