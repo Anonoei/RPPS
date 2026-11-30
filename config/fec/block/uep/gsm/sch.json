@@ -1,0 +1,38 @@
+{
+  "type": "uep",
+  "comment": "GSM SCH: 25 information and 10 parity bits, 4 tail bits, rate 1/2, K = 5 (G0 = 1+D3+D4, G1 = 1+D+D3+D4)",
+  "ref": "3GPP TS 45.003 V19.0.0 4.7",
+  "tags": [
+    "gsm"
+  ],
+  "constraint": 5,
+  "generator": [
+    [
+      1,
+      0,
+      0,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      1,
+      1
+    ]
+  ],
+  "parts": [
+    {
+      "coded": 78,
+      "puncture": [
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ]
+    }
+  ]
+}

@@ -116,6 +116,13 @@ class FrameSync(Stage):
         symbol in each; positions stay each frame's own (its anchor), so the output can be longer than the input. Each
         publishes as any frame does, `word` and its fields saying which sync it started from. A preamble matched in the
         data of a frame now starts one too: mind the threshold. False: a preamble inside a frame is passed over.
+    period, slack: a grid of frames of `period` symbols that follows each match (a slot or frame structure whose known
+        word comes only every so often: a TDMA synchronization burst): the match's frame, then one every `period`
+        symbols whether or not a word is there, until the next match starts the grid again where it is. Each is
+        published with `since` (frames since the match, 0: the match's own), the match's measurements, and `frame`
+        counting them all; the output is the stream from the first match on, nothing left out. A match up to `slack`
+        symbols after a grid frame's end moves that end to it (a clock a little slow; a match before the end always
+        cuts the frame there). `length` and `overlap` do not go with it.
     count: frames to find in a stream, then no more searching (None: all; a burst's runner: 1, as data later in the burst
         can pass for the word).
     cfo: take the carrier frequency its preamble measured off each frame too (within +-1/L cycles a symbol: a larger
@@ -139,13 +146,13 @@ class FrameSync(Stage):
 
     Each frame start publishes {"frame": k, "metric", "phase", "scale", "esn0" (dB: the frame's power less the noise
     the residual after its preamble measured, over that noise), "cfo" (cycles a symbol, from the phase between the preamble's halves; complex input), "word" and its fields
-    (alternatives), "modulation" and "mapping" (classify)}. Estimates in stream.est[name]: the same of the last frame.
+    (alternatives), "modulation" and "mapping" (classify), "since" (period)}. Estimates in stream.est[name]: the same of the last frame.
     """
     CONTROLS = {"length": "live"}
 
     def __init__(self, preamble, words=None, threshold=None, max_length=None, name="frame", pending=False, device=False,
                  before=0, length=None, segments=1, scale=False, classify=None, margin=0.1, min_symbols=64, polarity=True,
-                 cfo=False, count=None, memory=32, overlap=False):
+                 cfo=False, count=None, memory=32, overlap=False, period=None, slack=0):
         if preamble is None and not pending:
             raise ValueError("FrameSync: a preamble, or pending=True (set_template gives it later)")
         if pending and words is not None:
@@ -169,6 +176,10 @@ class FrameSync(Stage):
         self.before = int(before)
         if self.before < 0:
             raise ValueError("FrameSync: before >= 0 (symbols of the frame ahead of its preamble)")
+        self.period = None if period is None else int(period)
+        self.slack = int(slack)
+        if self.period is not None and (self.period <= 0 or not 0 <= self.slack < self.period or length is not None or overlap):
+            raise ValueError("FrameSync: `period` > 0 with 0 <= `slack` < period, without `length` and `overlap`")
         self.length, self.overlap = None, bool(overlap)
         self.control(length=length)
         self.scale = bool(scale)
@@ -191,6 +202,8 @@ class FrameSync(Stage):
 
     def control(self, length=None):
         self.length = None if length is None else int(length)
+        if self.length is not None and self.period is not None:
+            raise ValueError("FrameSync: frames of a `period` take no `length`")
         if self.overlap and self.length is None:
             raise ValueError("FrameSync: frames overlap only with a fixed `length`")
         if self.length is not None and self.length <= self.before:
@@ -238,7 +251,7 @@ class FrameSync(Stage):
     def new_state(self, meta):
         return SimpleNamespace(buf=np.zeros(0, np.complex128), base=None, searched=None, start=None, phase=0.0, k=0,
                                metric=0.0, p=None, info=None, queue=[], floor=None, last=None, real=None, modulation=None,
-                               est={}, found=0, R=0j, w=None, n=0, sig=None)
+                               est={}, found=0, R=0j, w=None, n=0, sig=None, since=0)
 
     @property
     def _plain(self):
@@ -416,7 +429,10 @@ class FrameSync(Stage):
             info = self._measure(st.buf[i:i + L], alt, ph, m, st.real, st.w if self.cfo == "track" else None)
             if self.cfo == "track" and st.sig is not None:
                 info["_sig"] = st.sig
-            if self.length is None:
+            if self.period is not None:
+                st.queue.append((f, None, p, info))
+                st.floor = f
+            elif self.length is None:
                 if st.start is not None:
                     n_out += self._emit(st, f, info["phase"], out, meta, n_out)
                 st.start, st.p, st.info = f, p, info
@@ -424,7 +440,9 @@ class FrameSync(Stage):
             else:
                 st.queue.append((f, f + self.length, p, info))
                 st.floor = f if self.overlap else f + self.length
-        while st.queue and (st.queue[0][1] <= end or flush): # Frames of a fixed length that are all in (or all there is)
+        if self.period is not None:
+            n_out = self._grid(st, end, flush, out, meta, n_out)
+        while self.period is None and st.queue and (st.queue[0][1] <= end or flush): # Frames of a fixed length that are all in (or all there is)
             f, g, p, info = st.queue.pop(0)
             st.start, st.p, st.info = f, p, info
             n_out += self._emit(st, min(g, end), None, out, meta, n_out)
@@ -432,7 +450,7 @@ class FrameSync(Stage):
         if st.start is not None and self.max_length and end - st.start > self.max_length + L + before:
             n_out += self._emit(st, st.start + self.max_length, None, out, meta, n_out)
             st.start = None
-        if flush and st.start is not None:
+        if flush and st.start is not None and self.period is None:
             n_out += self._emit(st, end, None, out, meta, n_out)
             st.start = None
         # Keep what may still hold a frame or a preamble (and the symbols ahead of one)
@@ -445,6 +463,37 @@ class FrameSync(Stage):
         if not out:
             return np.zeros(0, np.float32 if st.real else np.complex64)
         return np.concatenate(out).astype(np.float32 if st.real else np.complex64)
+
+    def _grid(self, st, end, flush, out, meta, n_out):
+        """The frames of `period` that can go out: each ends a period after its start, or where the next match (queued)
+        starts a new one"""
+        known = st.searched - self.before # every match that starts before this is queued
+        while True:
+            if st.start is None:
+                if not st.queue:
+                    return n_out
+                st.start, _, st.p, st.info = st.queue.pop(0)
+                st.since = 0
+            g = st.start + self.period
+            found = bool(st.queue) and st.queue[0][0] <= g + self.slack
+            if found:
+                g = st.queue[0][0]
+            elif not flush and not (known > g + self.slack and g <= end):
+                return n_out
+            if not found and flush and g >= end: # The stream's last frame
+                if end > st.start:
+                    n_out += self._emit(st, end, None, out, meta, n_out)
+                st.start = None
+                if not st.queue:
+                    return n_out
+                continue
+            if g > end:
+                return n_out
+            n_out += self._emit(st, g, None, out, meta, n_out)
+            if found:
+                st.start = None
+            else:
+                st.start, st.since = g, st.since + 1
 
     def _track(self, st, y, i, alt, ph):
         """The tracked frequency (st.w, radians a symbol) with the known symbols at y[i:]: the preamble, and the word
@@ -546,6 +595,8 @@ class FrameSync(Stage):
         if self.scale:
             y = y/max(info["scale"], 1e-30)
         fields = {"frame": st.k, **info}
+        if self.period is not None:
+            fields["since"] = st.since
         if self.classify:
             mod = self._classify(y, st.p - st.start, info["esn0"], st, meta)
             if mod is not None:

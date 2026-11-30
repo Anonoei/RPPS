@@ -1,0 +1,22 @@
+{
+  "type": "link",
+  "comment": [
+    "A GSM full rate speech block as channel decoded: the 50 class 1a bits, their 3 parity bits (a bad",
+    "frame when it fails), then the 132 class 1b and 78 class 2 bits, in the order of TS 45.003's d(0..259)"
+  ],
+  "ref": "3GPP TS 45.003 3.1.2",
+  "tags": [
+    "gsm"
+  ],
+  "order": "msb",
+  "fields": [
+    {
+      "name": "class1a",
+      "bits": 50
+    }
+  ],
+  "crc": "crc3_gsm",
+  "payload": "210",
+  "framed": true,
+  "length": 263
+}

@@ -1,0 +1,24 @@
+{
+  "type": "link",
+  "comment": [
+    "A GSM control channel block: the 23 octets of a layer 2 frame, each sent least significant bit",
+    "first, and the 40-bit Fire code parity"
+  ],
+  "ref": "3GPP TS 45.003 4.1, TS 44.004 7.10",
+  "tags": [
+    "gsm"
+  ],
+  "order": "msb",
+  "fields": [
+    {
+      "name": "l2",
+      "type": "bytes",
+      "bytes": 23,
+      "order": "lsb"
+    }
+  ],
+  "crc": "crc40_gsm",
+  "payload": "0",
+  "framed": true,
+  "length": 224
+}

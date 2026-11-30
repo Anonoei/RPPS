@@ -1,0 +1,41 @@
+{
+  "type": "uep",
+  "comment": [
+    "GSM TCH/FS class 1: u(0..184) (182 speech bits reordered and 3 parity bits), 4 tail bits, rate 1/2, K = 5;",
+    "block/concat/gsm/tch_fs joins the 78 uncoded class 2 bits"
+  ],
+  "ref": "3GPP TS 45.003 V19.0.0 3.1.2",
+  "tags": [
+    "gsm"
+  ],
+  "constraint": 5,
+  "generator": [
+    [
+      1,
+      0,
+      0,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      1,
+      1
+    ]
+  ],
+  "parts": [
+    {
+      "coded": 378,
+      "puncture": [
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ]
+    }
+  ]
+}

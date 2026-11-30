@@ -6,8 +6,13 @@ from ...base.types import Rep
 from ...errors import ConfigError
 from ._core import STAGE, register_step, register_sync_method, _by_method, _sync_method, _need, _given, _complex, _word
 
+def _layout_source(spec):
+    """The layout file of an equalizer step (its load arguments' definition), None when the step names none"""
+    ref = dict.get(spec, "layout")
+    return _config.find("layout", ref) if isinstance(ref, str) else None
+
 for _kind in ("timing", "carrier", "equalize", "agc"):
-    register_step("sync", _kind)(_by_method(_kind))
+    register_step("sync", _kind, *(("args", _layout_source) if _kind == "equalize" else ()))(_by_method(_kind))
 
 def _sps(m, ctx, where):
     sps = m.get("sps", ctx["params"].get("sps"))
@@ -58,8 +63,11 @@ def _known(m, rep, ctx):
 
 @register_sync_method("timing", "fixed")
 def _fixed(m, rep, ctx):
+    """Every `sps`-th sample from sample `offset`, as symbols: instants that are known (a grid frames were cut on)"""
     from ... import signal
-    return signal.sample.down.Decimate(_sps(m, ctx, "fixed timing"), m["offset"])
+    st = signal.sample.down.Decimate(_sps(m, ctx, "fixed timing"), m.get("offset", 0))
+    st.GIVES = Rep.SYMBOLS
+    return st
 
 @register_sync_method("carrier", "pilots")
 def _pilot_phase(m, rep, ctx):
@@ -137,8 +145,12 @@ def _probes(m, method, make, extra):
     where = f"equalize {method}"
     c = symbol.load(_need(m, "constellation", where))
     try:
-        return make(_need(m, "layout", where), c, scramble=_scramble(m),
-                    **_given(m, ("channel", "pre", "forward", "data", "repeat", "smooth", "noise", "ridge", "name", *extra)))
+        layout = _need(m, "layout", where)
+        if m.get("args"):
+            from ...symbol.layout import load_layout
+            layout = load_layout(layout, **m["args"])
+        return make(layout, c, scramble=_scramble(m),
+                    **_given(m, ("channel", "pre", "forward", "data", "repeat", "alone", "smooth", "noise", "ridge", "name", *extra)))
     except ValueError as e:
         raise ConfigError(f"{where}: {e}") from None
 
@@ -403,7 +415,7 @@ def _ofdm_frame(m, rep, ctx):
     from ... import sync
     return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track", "bw", "misses", "name")))
 
-_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap")
+_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack")
 
 def frame_words(m, where="sync frame"):
     """The preambles of a frame step: [(name, kind, value, fields)], kind "symbols" (a complex sequence: a Zadoff-Chu
@@ -440,6 +452,21 @@ def frame_words(m, where="sync frame"):
         raise ConfigError(f"{where}: one preamble (`sequence` / `word`) or named alternatives (`sequences`, `zc`), not both")
     return out
 
+def _modulated(m, words):
+    """The words of a frame step as the samples of a continuous-phase modulation (`cpm`, `sps`, `trim`)"""
+    from ... import wave
+    mod = wave.cpm.load(m["cpm"])
+    sps, trim = int(_need(m, "sps", "sync frame with cpm")), int(m.get("trim", 2))
+    out = []
+    for name, kind, bits, fields in words:
+        if kind != "bits" or len(bits) <= 2*trim*mod.bits_per_symbol:
+            raise ConfigError(f"sync frame: `cpm` modulates words of bits longer than the {trim} symbols trimmed off each end")
+        y = mod.modulate(bits, sps)
+        out.append((name, "symbols", y[trim*sps:(len(bits)//mod.bits_per_symbol - trim)*sps], fields))
+    if not out:
+        raise ConfigError("sync frame: `cpm` modulates a word (`sequence`, `word` and `bits`, `sequences`)")
+    return out
+
 @_sync_one("frame")
 def _frame(m, ctx):
     """Frames by a known preamble among symbols: the one a physical header definition starts with ("header"); a
@@ -448,7 +475,11 @@ def _frame(m, ctx):
     length, shifts), the one found published as `word` with its fields. Words given as bits become symbols through the
     profile's own transmit side, from the steps after this one down to the symbol mapping
     (rpps.profile.Profile._template), so any rotation of the constellation is resolved by the word. Also `before`,
-    `length`, `overlap`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync)"""
+    `length`, `overlap`, `period`, `slack`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
+    `cpm` (a modulation, config/cpm, with `sps`): the step runs on oversampled samples, before any timing: its words (bits)
+    are modulated and `trim` symbols (default 2) cut off each end, where the pulses of the unknown neighbours reach, so
+    the template starts (trim - (L + 1)/2) symbols after the first word bit's own instant (L: the pulse's symbols);
+    `before`, `length` and `period` are then in samples"""
     from ... import sync, symbol
     words = frame_words(m)
     if bool(words) == ("header" in m):
@@ -457,6 +488,8 @@ def _frame(m, ctx):
               **{k: m[k] for k in _FRAME_KEYS if k in m})
     if words and "segments" not in m: # A word's length says how many parts it is correlated in (rpps.sync.FrameSync)
         kw["segments"] = "auto"
+    if "cpm" in m:
+        words = _modulated(m, words)
     if words:
         if any(kind == "bits" for _, kind, _, _ in words):
             return sync.FrameSync(None, None, pending=True, **kw) # (the profile makes the symbols)

@@ -1,0 +1,18 @@
+{
+  "type": "block",
+  "comment": [
+    "GSM's interleaving of a 456-bit coded block over four bursts' 116 encrypted bits (57 data, 2 stealing flags, 57 data):",
+    "bit k goes to position j = 2((49 k) mod 57) + ((k mod 8) div 4) of burst k mod 4 (control channels), which for the",
+    "block-diagonal TCH/FS is burst k mod 8 mod 4 before interleave/forney/gsm/tch_fs delays the odd positions a block.",
+    "Coded order: the 456 bits, then each burst's flags hl, hu"
+  ],
+  "ref": "3GPP TS 45.003 V19.0.0 3.1.3, 4.1.4, 4.1.5",
+  "tags": [
+    "gsm"
+  ],
+  "perm": {
+    "each": "456 + 2*(i//116) + i%116 - 57 if i%116 in [57, 58] else (7*((i%116 - (0 if i%116 < 57 else 2))//2)) % 57 + 57*((i//116 + 4*((i%116 - (0 if i%116 < 57 else 2))%2) - (7*((i%116 - (0 if i%116 < 57 else 2))//2)) % 57) % 8)",
+    "n": 464
+  },
+  "map": "from"
+}

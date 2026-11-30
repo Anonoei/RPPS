@@ -1,0 +1,11 @@
+{
+  "type": "word",
+  "comment": "GSM synchronization burst: the extended training sequence (BN42..105)",
+  "ref": "3GPP TS 45.002 V19.0.0 Table 5.2.5-3",
+  "tags": [
+    "gsm"
+  ],
+  "word": "0xb962040f2d45761b",
+  "bits": 64,
+  "order": "msb"
+}
