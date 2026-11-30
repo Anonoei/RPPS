@@ -48,7 +48,7 @@ what to use instead.
 ### Added
 - Profiles that end in branches transmit where their branch step has `"tx"` (`rp.profile.branch_tx`): frames of
   {branch: bits} with {step id: fields}, placed by `take` and `select`, driven by the controls, `"fill"`ed where no
-  branch reads. `p25/tsdu`, `dmr/burst`, `dvbs2/mis` and `dvbsh/tdm`; `rpps tx` (`--field STEP.NAME=VALUE`)
+  branch reads. `p25/tsdu`, `dmr/burst`, `dvbs2/mis`, `dvbsh/tdm` and `dvbsh/ofdm`; `rpps tx` (`--field STEP.NAME=VALUE`)
   and `rp.profile.Encoder` send through them.
 - Fixed: a framed link header whose frame leaves a payload no room looped forever transmitting; a payload too long for
   its frame now says so.

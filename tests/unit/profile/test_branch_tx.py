@@ -151,11 +151,35 @@ def test_dvbsh_tdm(rng):
                          + rp.wave.Shape(sps, rp.signal.filters.load("pulse/rrc/0p35"))).data)
     head = (80 + 1008 + 80 + 1008 + 80 + 800)*sps
     assert np.abs(x[:head] - shaped[:head]).max() < 1e-3
+    # The padding of every frame (after 3 + 18 capacity units): the pseudo-random sequence, from its start
+    slot = 2176*sps
+    for k in range(count):
+        a, b = k*12*slot + int(10.75*slot), (k + 1)*12*slot - 100
+        assert np.abs(x[a:b] - shaped[a:b]).max() < 1e-3
     x = np.concatenate((np.zeros(777), x, np.zeros(2000)))
     x += 0.03*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
     _, got = _receive("dvbsh/tdm", x.astype(np.complex64), len(x), 2.0, sps, sps=sps, frame_cus=24)
     assert packets_in(got["data"], packets)[1] >= 40
     assert np.array_equal(got["signalling"], np.tile(signalling[112:], len(got["signalling"])//1034))
+
+# ---- DVB-SH OFDM: carriers and pilots from the resource map, a time interleaver after the branch
+
+@pytest.mark.kernels
+def test_dvbsh_ofdm(rng):
+    from unit.standards.test_dvbsh import CONTINUAL_1K, packets_in, ofdm
+    reference, packets = ofdm(rng, 2)
+    payload = np.unpackbits(np.frombuffer(b"".join(packets), np.uint8))
+    frames = [{"data": part} for part in np.split(payload, 2)]
+    x = _send("dvbsh/ofdm", frames, [{}, {}], 1.0, mode="1k", common_multiplier=1)
+    assert len(x) == len(reference)
+    # The pilots of every symbol, against the transmitter written from the clauses
+    ours, theirs = (np.fft.fft(v.reshape(-1, 1056)[:, 32:], axis=1) for v in (x, reference))
+    for s in range(len(ours)):
+        pilots = (np.union1d(np.arange(3*(s % 68 % 4), 853, 12), CONTINUAL_1K) - 426) % 1024
+        assert np.abs(ours[s, pilots] - theirs[s, pilots]).max() < 1e-3
+    y = np.concatenate((x, np.zeros(3000, np.complex64)))
+    _, got = _receive("dvbsh/ofdm", y, len(y), 64e6/7/8, 1, mode="1k", common_multiplier=1)
+    assert packets_in(got["data"], packets) == (0, 45*8)
 
 # ---- the encoder, and what refuses
 

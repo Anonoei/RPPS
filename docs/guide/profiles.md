@@ -290,7 +290,7 @@ end = tx.flush()
 assert wave.meta.Fs == 48000 and len(wave) + len(end) >= 132*10
 ```
 
-`p25/tsdu`, `dmr/burst`, `dvbs2/mis` and `dvbsh/tdm` transmit; `rpps tx` and `rp.profile.Encoder` send
+`p25/tsdu`, `dmr/burst`, `dvbs2/mis`, `dvbsh/tdm` and `dvbsh/ofdm` transmit; `rpps tx` and `rp.profile.Encoder` send
 each packet as a frame of its kind's branch (`--field fs.word=bs_data`).
 
 A frame whose ranges are unknown or don't fit is not read, and reported (`stream.control.reports`, `"take"`). What else

@@ -23,7 +23,10 @@ What the receiver doesn't say, the branch step's `"tx"` does:
                     `frame` (without it a frame ends where its ranges do, an open one after the bits it was given)
            "fill": [{"range": [a, b], "sequence": name | "word": "0xF628", "bits": 16, "if": expression over the
                      fields}, ...]    items no branch reads: a sync word among them (zeros without an entry)
-           "combine": "sum"}  branches without `take` share the frame's items (each its own cells of OFDM symbols)
+                   or {"after": branch, "scramble": name, "args": {...}}: from the branch's last item to the frame's end
+                     (padding), the scrambler's sequence from its start (zeros, scrambled)
+           "combine": "overlay"}  branches without `take` share the frame's items, a later one's non-zero items over an
+                    earlier's (each its own cells of OFDM symbols, the pilots in both)
 """
 import numpy as np
 
@@ -34,7 +37,12 @@ from .runner import Runner
 from .branch import TakeRule, signalled, take_spec, take_index, select_rules
 
 _TX_KEYS = {"frame", "fill", "combine", "comment"}
-_FILL_KEYS = {"range", "sequence", "word", "bits", "order", "if", "comment"}
+_FILL_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "args", "if", "comment"}
+
+
+class _Fill:
+    """One entry of "tx" "fill": where (range, or after a branch), when, and items(n) it puts there"""
+    __slots__ = ("range", "after", "when", "items")
 
 
 class _Chain:
@@ -63,8 +71,8 @@ class BranchTxRunner:
         if set(tx) - _TX_KEYS:
             raise ConfigError(f"{name}: the branch step's \"tx\" takes {sorted(_TX_KEYS)}, not {sorted(set(tx) - _TX_KEYS)}")
         self.length, self.combine = tx.get("frame"), tx.get("combine")
-        if self.combine not in (None, "sum"):
-            raise ConfigError(f"{name}: \"tx\" \"combine\" is \"sum\", not {self.combine!r}")
+        if self.combine not in (None, "overlay"):
+            raise ConfigError(f"{name}: \"tx\" \"combine\" is \"overlay\", not {self.combine!r}")
         self.fill = [self._fill(f) for f in tx.get("fill", ())]
         self.take, self.rules = {}, {}
         for b, t in (spec.get("take") or {}).items():
@@ -312,7 +320,7 @@ class BranchTxRunner:
             return None
         if length is None:
             ends = [int(i.max()) + 1 for i in parts.values() if len(i)]
-            ends += [b for _, b, _, _ in self.fill]
+            ends += [f.range[1] for f in self.fill if f.range is not None]
             length = max(ends, default=0)
         like = next((self.chains[n].like for n in active if self.chains[n].like is not None),
                     next((c.like for c in self.chains.values() if c.like is not None), None))
@@ -321,18 +329,29 @@ class BranchTxRunner:
         whole = [n for n in active if n not in self.take]
         if len(whole) > 1 and self.combine is None:
             raise ConfigError(f"{self.name}: frame {k}: branches {whole} each give whole frames: \"tx\" \"combine\": "
-                              f"\"sum\" adds them")
+                              f"\"overlay\" lays one over another")
         frame = np.zeros((length,) + np.asarray(like.data).shape[1:], np.asarray(like.data).dtype)
-        for a, b, items, when in self.fill:
-            if when is None or self._fill_holds(when, fields):
-                frame[a:b] = self._filled(items, frame.dtype)[:max(length - a, 0)]
+        for f in self.fill:
+            if f.when is not None and not self._fill_holds(f.when, fields):
+                continue
+            if f.range is not None:
+                a, b = f.range
+            else: # padding: after what the branch placed, none of it when the frame doesn't have the branch
+                idx = parts.get(f.after)
+                if idx is None or not len(idx):
+                    continue
+                a, b = int(idx.max()) + 1, length
+            b = min(b, length)
+            if a < b:
+                frame[a:b] = self._filled(f.items(b - a), frame.dtype)
         for name, idx in parts.items():
             c = self.chains[name]
             n = len(idx)
             got = c.held[:n] if c.held is not None else frame[:0]
             if len(got):
-                if name in whole and self.combine == "sum":
-                    frame[idx[:len(got)]] += got
+                if name in whole and self.combine == "overlay":
+                    used = got != 0
+                    frame[idx[:len(got)][used]] = got[used]
                 else:
                     frame[idx[:len(got)]] = got
             c.held = None if c.held is None else c.held[len(got):]
@@ -357,21 +376,39 @@ class BranchTxRunner:
 
     def _fill(self, spec):
         where = f"{self.name}: \"tx\" \"fill\""
-        if not isinstance(spec, dict) or set(spec) - _FILL_KEYS or "range" not in spec or \
-                ("sequence" in spec) == ("word" in spec):
-            raise ConfigError(f"{where}: {{\"range\": [a, b], \"sequence\" or \"word\" and \"bits\", \"if\"}}, not {spec!r}")
-        a, b = (int(v) for v in spec["range"])
+        given = [k for k in ("sequence", "word", "scramble") if isinstance(spec, dict) and k in spec]
+        if not isinstance(spec, dict) or set(spec) - _FILL_KEYS or ("range" in spec) == ("after" in spec) or len(given) != 1:
+            raise ConfigError(f"{where}: {{\"range\": [a, b] or \"after\": branch, one of \"sequence\", \"word\" "
+                              f"(with \"bits\") and \"scramble\", \"if\"}}, not {spec!r}")
+        out = _Fill()
+        out.when, out.after = spec.get("if"), spec.get("after")
+        out.range = None if "range" not in spec else tuple(int(v) for v in spec["range"])
+        if out.after is not None and out.after not in self.chains:
+            raise ConfigError(f"{where}: \"after\" names a branch of {list(self.chains)}, not {out.after!r}")
+        if "scramble" in spec:
+            from .. import code
+            ref, args = spec["scramble"], spec.get("args") or {}
+            def items(n):
+                op = code.scram.load(ref, **args) # (from its start each time)
+                return np.asarray((Data(np.zeros(n, bool), flush=True) * op).data).astype(bool)
+            out.items = items
+            return out
         if "sequence" in spec:
             from .. import sequence
-            s = sequence.load(spec["sequence"])
-            items = s.bits if hasattr(s, "bits") else s.symbols
+            s = sequence.load(spec["sequence"], **(spec.get("args") or {}))
+            held = np.asarray(s.bits if hasattr(s, "bits") else s.symbols)
         else:
             from ..sequence.word import word_bits
-            items = word_bits(spec["word"], spec["bits"], spec.get("order", "msb"))
-        items = np.asarray(items)
-        if len(items) != b - a:
-            raise ConfigError(f"{where}: range [{a}, {b}] holds {b - a} items, its word {len(items)}")
-        return a, b, items, spec.get("if")
+            held = np.asarray(word_bits(spec["word"], spec["bits"], spec.get("order", "msb")))
+        if out.range is not None and len(held) != out.range[1] - out.range[0]:
+            raise ConfigError(f"{where}: range {list(out.range)} holds {out.range[1] - out.range[0]} items, its word "
+                              f"{len(held)}")
+        def items(n):
+            if n > len(held):
+                raise ConfigError(f"{where}: {n} items to fill from {len(held)}")
+            return held[:n]
+        out.items = items
+        return out
 
     def _fill_holds(self, when, fields):
         scope = {}

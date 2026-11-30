@@ -8,7 +8,7 @@
     "their CRC-16 checked). The input must begin with the first OFDM symbol of a SH frame (the pilots give the symbol",
     "only modulo 4, and the TPS carriers, which say the frame, are not read):",
     "the mode, guard, constellation, pattern and interleaver are parameters.",
-    "Out come whole SH frames' words, once the interleaver's longest delay has passed. Receive only; not read:",
+    "Out come whole SH frames' words, once the interleaver's longest delay has passed. Not read:",
     "hierarchical modulation, the low latency extension. Synthetic tests only"
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.5, 5.7; ETSI TS 102 584 V1.3.1 7.2.3.3",
@@ -95,6 +95,7 @@
       "branch": "frame",
       "id": "split",
       "frame": 1645056,
+      "tx": {"fill": [{"after": "data", "scramble": "additive/dvbs2_bb"}]},
       "take": {"data": [[0, {"expr": "pattern.data*2016"}]]},
       "branches": {
         "data": [
