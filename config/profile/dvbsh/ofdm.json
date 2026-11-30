@@ -7,9 +7,9 @@
     "turbo words, then padding), turbo words, descrambled, EFRAME headers, transport packets (less their sync byte,",
     "their CRC-16 checked). The input begins with the first OFDM symbol of a SH frame, or with start \"tps\" anywhere:",
     "the TPS says the frame (the pilots give the symbol only modulo 4), its synchronization words, frame and super",
-    "frame numbers (not its BCH parity): the mode, guard, constellation, pattern and interleaver are parameters.",
-    "Out come whole SH frames' words, once the interleaver's longest delay has passed. Not read:",
-    "hierarchical modulation, the low latency extension. Synthetic tests only"
+    "frame numbers (its parity unchecked). The mode, guard, constellation, pattern and interleaver are parameters;",
+    "transmitting, the TPS says them. Out come whole SH frames' words, once the interleaver's longest delay has",
+    "passed. Not read: hierarchical modulation, the low latency extension. Synthetic tests only"
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.5, 5.7; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
@@ -18,21 +18,29 @@
       "default": "2k",
       "comment": "frames: OFDM frames a SH frame holds in QPSK (table 5.10)",
       "choices": {
-        "1k": {"n": 1024, "frames": 16},
-        "2k": {"n": 2048, "frames": 8},
-        "4k": {"n": 4096, "frames": 4},
-        "8k": {"n": 8192, "frames": 2}
+        "1k": {"n": 1024, "frames": 16, "tps": 3},
+        "2k": {"n": 2048, "frames": 8, "tps": 0},
+        "4k": {"n": 4096, "frames": 4, "tps": 2},
+        "8k": {"n": 8192, "frames": 2, "tps": 1}
       },
       "blind": false
     },
     "guard": {
       "default": "1/32",
-      "choices": {"1/4": {"d": 4}, "1/8": {"d": 8}, "1/16": {"d": 16}, "1/32": {"d": 32}},
+      "choices": {
+        "1/4": {"d": 4, "tps": 3},
+        "1/8": {"d": 8, "tps": 2},
+        "1/16": {"d": 16, "tps": 1},
+        "1/32": {"d": 32, "tps": 0}
+      },
       "blind": false
     },
     "constellation": {
       "default": "qpsk",
-      "choices": {"qpsk": {"demux": [0, 1], "bits": 2}, "16qam": {"demux": [0, 2, 1, 3], "bits": 4}},
+      "choices": {
+        "qpsk": {"demux": [0, 1], "bits": 2, "tps": 0},
+        "16qam": {"demux": [0, 2, 1, 3], "bits": 4, "tps": 1}
+      },
       "blind": false
     },
     "pattern": {
@@ -66,6 +74,7 @@
     "slices": {"default": 1, "type": "int"},
     "slice_distance": {"default": 0, "type": "int"},
     "non_late_increment": {"default": 0, "type": "int"},
+    "cell_id": {"default": 0, "type": "int", "min": 0, "max": 65535, "comment": "sent in the TPS"},
     "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
   },
   "requires": {
@@ -100,7 +109,38 @@
       "values": {"m": {"expr": "mode.frames*2//constellation.bits"}}
     },
     {"sync": "pilots", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
-    {"symbol": "carriers", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
+    {
+      "symbol": "carriers",
+      "map": {"expr": "'dvbt/' + mode"},
+      "args": {
+        "cp": {"expr": "mode.n//guard.d"},
+        "frames": {"expr": "mode.frames*2//constellation.bits"},
+        "signalling": {
+          "header": "dvbsh_tps",
+          "values": {
+            "pattern": {"param": "pattern"},
+            "cell_id": {"param": "cell_id"},
+            "w": {
+              "expr": "(common_multiplier << 26) | (late_taps << 20) | (slices << 14) | (slice_distance << 6) | non_late_increment"
+            }
+          },
+          "fields": {
+            "sync": "0x35EE if m % 2 == 0 else 0xCA11",
+            "length": 37,
+            "frame_number": "m % 4",
+            "constellation": {"param": "constellation.tps"},
+            "code": "(pattern, (w >> 22) & 15, 0, (w >> 6) & 15)[m % 4]",
+            "interleaver": "(w >> (32 - [1, 11, 17, 27][m % 4])) & 1",
+            "superframe": "((m // 4) >> 1) & 1 if m % 2 == 0 else (m // 4) & 1",
+            "guard": {"param": "guard.tps"},
+            "mode": {"param": "mode.tps"},
+            "cell_id": "(cell_id >> 8) & 255 if m % 2 == 0 else cell_id & 255",
+            "interleaver2": "(w >> (32 - [6, 16, 22, 32][m % 4])) & 31",
+            "dvbsh": 1
+          }
+        }
+      }
+    },
     {"symbol": "interleave", "name": {"expr": "'block/dvbt_symbol_' + mode"}},
     {"symbol": "constellation", "name": {"expr": "'qam/dvbt2_' + constellation"}},
     {"code": "interleave", "id": "demux", "when": "constellation == '16qam'", "name": "block/dvbsh_demux_16qam"},

@@ -31,6 +31,12 @@ A group says which cells, their role, and what the known ones hold:
      or "sequence": "name", "args": {...}, "index": "k + 852", "map": [1, -1],      a sequence's items (rpps.sequence)
      "times": [{value keys}, ...],                                 factors (a polarity from one sequence, symbol by symbol)
      "boost": "4/3",                                               amplitude factor (a number or an expression)
+     "word": {"header": name, "fields": {field: expression},       a signalling word sent differentially along the
+              "values": {name: number}},                           symbols of a frame: the header definition's bits for
+                                                                   these fields (numbers, or expressions over m, the
+                                                                   params and "values"; its CRC made), one a symbol from
+                                                                   symbol 1, a 1 turning the cells' value over from there
+                                                                   on (0: no word)
      "raw": true}                  the group's "carriers" are left as received by the pilot equalizer: their data is read
                                    differentially, and no pilots near enough say their channel (`ResourceMap.raw`)
 
@@ -65,7 +71,7 @@ from ..errors import ConfigError
 DATA, PILOT, TRAINING, RESERVED, NULL = range(5)
 ROLES = ("data", "pilot", "training", "reserved", "null")
 _GROUP_KEYS = {"role", "symbols", "carriers", "where", "value", "values", "phases", "order", "sequence", "args", "index",
-               "map", "times", "boost", "raw", "comment"}
+               "map", "times", "boost", "raw", "word", "comment"}
 _VALUE_KEYS = ("value", "values", "phases", "sequence")
 
 class Cells(NamedTuple):
@@ -159,7 +165,7 @@ class ResourceMap:
             names = {**self.params, "k": self.active, "i": np.arange(len(self.active))}
             degrees = np.broadcast_to(self._eval(turn, names, f"{name} turn"), (len(self.active),))
             self.turn = np.exp(1j*np.pi/180*degrees.astype(float))
-        self._kept, self._sequences = {}, {}
+        self._kept, self._sequences, self._words = {}, {}, {}
         for l in range(min(self.cycle_end, 8)): # Mistakes show at load, not mid-stream
             self.symbol(l)
 
@@ -259,13 +265,15 @@ class ResourceMap:
                 keep = np.broadcast_to(self._eval(g["where"], names, where), (n,)).astype(bool)
                 at = at[keep[at]]
             role = ROLES.index(g["role"])
-            has = any(k in g for k in (*_VALUE_KEYS, "boost", "times"))
+            has = any(k in g for k in (*_VALUE_KEYS, "boost", "times")) or bool(g.get("word"))
             if role in (DATA, NULL) and has:
                 raise ConfigError(f"{where}: {g['role']} cells hold no known value")
             if role in (PILOT, TRAINING) and not any(k in g for k in _VALUE_KEYS):
                 raise ConfigError(f"{where}: {g['role']} cells need a value: one of {_VALUE_KEYS}")
             roles[at] = role
             values[at] = self._values(g, at, names, where) if has else 0
+            if g.get("word"):
+                values[at] *= self._word(j, g["word"], l, m, where)
         data = np.flatnonzero(roles == DATA)
         pilots = np.flatnonzero((roles == PILOT) | (roles == TRAINING))
         if np.any(values[pilots] == 0):
@@ -326,6 +334,25 @@ class ResourceMap:
             b = g["boost"]
             v = v*(self._each(b, at, names, where) if isinstance(b, str) else b)
         return v
+
+    def _word(self, j, spec, l, m, where):
+        """The sign of a "word" group's cells at symbol l of frame m: over from every 1 among the word's bits so far"""
+        if (j, m) not in self._words:
+            if not isinstance(spec, dict) or set(spec) - {"header", "fields", "values", "comment"} or "header" not in spec:
+                raise ConfigError(f"{where}: word is {{\"header\": name, \"fields\": {{...}}}}, not {spec!r}")
+            from .. import link
+            head = link.load(f"header/{spec['header']}")
+            names = {**self.params, **(spec.get("values") or {}), "m": m}
+            fields = {k: self._eval(v, names, f"{where} word {k}") if isinstance(v, str) else v
+                      for k, v in (spec.get("fields") or {}).items()}
+            if unknown := sorted(set(fields) - set(head.values)):
+                raise ConfigError(f"{where}: header {spec['header']!r} has no field {unknown}")
+            bits = np.asarray(head.build({**head.values, **fields}), dtype=np.int64)
+            if not self.frame or len(bits) >= self.frame:
+                raise ConfigError(f"{where}: a word of {len(bits)} bits needs a frame of {len(bits) + 1} symbols or more")
+            self._words[(j, m)] = 1.0 - 2.0*(np.concatenate(([0], np.cumsum(bits))) % 2)
+        w = self._words[(j, m)]
+        return w[min(l, len(w) - 1)]
 
     def _sequence(self, g, at, names, where):
         from .. import sequence

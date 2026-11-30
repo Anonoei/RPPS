@@ -338,21 +338,45 @@ def permutation_1k():
             out.append(h)
     return np.array(out)
 
-def tps_bits(symbol):
-    """5.7.4.3: the 68 bits of the TPS block symbol `symbol` is in, 1K QPSK (16 frames of 68 symbols a SH frame). Only
-    what places the frame is set: the synchronization word, the frame number and the super frame number"""
+def tps_bits(symbol, pattern=4, cell_id=0, cm=1):
+    """5.7.4.3: the 68 bits of the TPS block symbol `symbol` is in, 1K QPSK, guard 1/32 (16 frames of 68 symbols a SH
+    frame), the interleaver with the common multiplier `cm` and all 48 taps late. s0, the reference, is 0"""
     frame = symbol//68 % 16
     number, superframe = frame % 4, frame//4
-    s = [0]*68
-    s[1:17] = [int(c) for c in ("0011010111101110" if number % 2 == 0 else "1100101000010001")]
-    s[23:25] = [number >> 1, number & 1]
-    s[35] = superframe >> 1 if number % 2 == 0 else superframe & 1
-    s[53] = 1
-    return s
+    config = [int(c) for c in f"{cm:06b}{48:06b}{1:06b}{0:08b}{0:06b}"] # table 5.38, B1 to B32
+    B = [0] + config
+    # Figure 5.36: the configuration's bits each frame of the super frame carries
+    s34, s48 = [(1, 2), (11, 12), (17, 18), (27, 28)][number]
+    if number == 0:
+        code = f"{pattern:04b}"
+    elif number == 2:
+        code = "0000" # (no low priority stream)
+    else:
+        code = "".join(str(b) for b in B[7:11] ) if number == 1 else "".join(str(b) for b in B[23:27])
+    s = [0]
+    s += [int(c) for c in ("0011010111101110" if number % 2 == 0 else "1100101000010001")]
+    s += [int(c) for c in "100101"] # 37 bits in use
+    s += [number >> 1, number & 1]
+    s += [0, 0] + [0, 0, 0]         # QPSK, no hierarchy
+    s += [int(c) for c in code]
+    s += [B[s34]]
+    s += [superframe >> 1 if number % 2 == 0 else superframe & 1]
+    s += [0, 0] + [1, 1]            # guard 1/32, 1K
+    s += [int(c) for c in f"{(cell_id >> 8 if number % 2 == 0 else cell_id & 255) & 255:08b}"]
+    s += B[s48:s48 + 5]
+    s += [1]                        # DVB-SH
+    assert len(s) == 54
+    # BCH (67, 53): the remainder of s1..s53 x^14 by x^14 + x^9 + x^8 + x^6 + x^5 + x^4 + x^2 + x + 1
+    remainder = 0
+    for bit in s[1:] + [0]*14:
+        remainder = remainder << 1 | bit
+        if remainder >> 14:
+            remainder ^= 1 << 14 | 1 << 9 | 1 << 8 | 1 << 6 | 1 << 5 | 1 << 4 | 1 << 2 | 1 << 1 | 1
+    return s + [int(c) for c in f"{remainder:014b}"]
 
 def ofdm(rng, frames, pattern=4, signalled=False):
     """(samples of `frames` SH frames of 1K QPSK, guard 1/32; the transport packets). signalled: the TPS as the standard
-    sends it (without its parity), else random bits"""
+    sends it, else random bits"""
     n_words = {4: 45}[pattern]
     sent, packets = [], []
     for f in range(frames):
@@ -380,7 +404,7 @@ def ofdm(rng, frames, pattern=4, signalled=False):
         pilot[np.arange(3*(l % 4), 853, 12)] = True
         pilot[CONTINUAL_1K] = True
         c[pilot] = (4/3)*2*(0.5 - w[pilot])
-        flip = (1 - 2*tps_bits(s)[l]) if signalled else rng.choice((-1, 1))
+        flip = (1 - 2*tps_bits(s, pattern, cell_id=0x1234)[l]) if signalled else rng.choice((-1, 1))
         tps = 2*(0.5 - w) if l == 0 else tps*flip # (differential: the same bit on every TPS carrier)
         c[TPS_1K] = tps[TPS_1K]
         data = ~pilot

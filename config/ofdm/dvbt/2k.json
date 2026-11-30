@@ -9,6 +9,8 @@
   "ref": "ETSI EN 300 744 V1.6.2 4.4-4.6, tables 7, 8",
   "tags": ["dvb-t"],
   "params": {
+    "signalling": {"default": 0, "comment": "the TPS as a word cell group sends it: {header, fields over the frame m}"},
+    "frames": {"default": 1, "type": "int", "min": 1, "comment": "frames after which the signalling repeats"},
     "cp": {"default": 64, "type": "int", "min": 0, "max": 512},
     "tps": {
       "default": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -19,13 +21,15 @@
   "cp": {"param": "cp"},
   "carriers": {"from": -852, "to": 852},
   "frame": 68,
+  "frames": {"param": "frames"},
   "cells": [
     {
       "role": "reserved",
       "carriers": [-818, -802, -643, -506, -439, -283, -257, -164, -62, 49, 221, 367, 410, 434, 617, 742, 835],
       "sequence": "dvbt_pilot",
       "index": "k + 852",
-      "boost": "tps[l]"
+      "boost": "tps[l]",
+      "word": {"param": "signalling"}
     },
     {
       "role": "pilot",

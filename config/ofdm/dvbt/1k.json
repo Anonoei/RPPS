@@ -7,6 +7,8 @@
   "ref": "ETSI EN 302 583 V1.2.1 5.7.4, tables 5.27, 5.28",
   "tags": ["dvb-sh"],
   "params": {
+    "signalling": {"default": 0, "comment": "the TPS as a word cell group sends it: {header, fields over the frame m}"},
+    "frames": {"default": 1, "type": "int", "min": 1, "comment": "frames after which the signalling repeats"},
     "cp": {"default": 32, "type": "int", "min": 0, "max": 256},
     "tps": {
       "default": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -17,13 +19,15 @@
   "cp": {"param": "cp"},
   "carriers": {"from": -426, "to": 426},
   "frame": 68,
+  "frames": {"param": "frames"},
   "cells": [
     {
       "role": "reserved",
       "carriers": [-392, -217, -80, -13, 143, 262, 364],
       "sequence": "dvbt_pilot",
       "index": "k + 426",
-      "boost": "tps[l]"
+      "boost": "tps[l]",
+      "word": {"param": "signalling"}
     },
     {
       "role": "pilot",
