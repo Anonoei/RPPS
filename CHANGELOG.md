@@ -34,6 +34,13 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- Profile key `"detect"` (`rp.profile.DetectRunner`): params found at acquisition by probing every combination of
+  their choices on the first samples (ranked by the cyclic prefix), accepted by messages that check out or an estimate,
+  further params learned from the signalling, detected again only when asked to. A `"controls"` entry with
+  `"on_change"` now drives its first change only when it differs from what the step was built with.
+- Profile `dvbt/auto`: DVB-T mode and guard found, constellation and code rate selected by the TPS, which a branch
+  reads and drives the data branch by (maps `dvbt/tps_2k`, `tps_8k`, header `dvbt_tps`, `crc/crc14_dvbt_tps`,
+  sequence `chips/ones`). Synthetic tests only.
 - Resource maps (`config/ofdm`): `"phases"` may be an expression giving each cell's phase (DRM's gain references), and
   `"boost"` one over the carriers.
 - Block codes: `"repeat"`, codeword bits sent once more, combined by the decoder.

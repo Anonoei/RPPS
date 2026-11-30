@@ -41,6 +41,7 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
               "frame": {"calc": "kbch - 80"},                     transmit: items at the first step per frame
               "reach": 64,                                        how far back (header input items) a field can apply
               "on_change": true,                                  drive only when a value differs from the last driven
+                                                                  (at first: from the one the step is built with)
               "on": "tx",                                         this entry drives only when transmitting ("rx", "both": default)
               "drive": {"map": {"name": "constellation"},         step id -> {parameter: source}: a field, a column of
                         "ldpc": {"name": "ldpc"},                   the key's row, or {"calc": ...} over both (with
@@ -52,8 +53,8 @@ is worked out when it is loaded, from the profile's parameters (a schedule of `{
 
 Signalling sent over and over (a multiplex's configuration, repeated several times a second) applies its changes at
 every repeat: a code starts a frame there, a framed header too. Where the repeats don't land on the driven steps' frame
-starts, "on_change": true drives only when a value differs from the one this entry drove last (each repeat that says the
-same is ignored; a change drives all its values). Each branch of a profile compares what drives its own steps.
+starts, "on_change": true drives only when a value differs from the one this entry drove last, or, before it has driven
+one, from what the step was built with (each repeat that says the same is ignored; a change drives all its values). Each branch of a profile compares what drives its own steps.
 
 An expression that can't be worked out from a publication (a field it doesn't carry, an index past its list) leaves its
 parameter alone.

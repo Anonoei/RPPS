@@ -1,0 +1,26 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-T Transmission Parameter Signalling, bits s1 to s67 of an OFDM frame:",
+    "from the synchronization word (s0, the differential reference, is not in it) to the BCH parity.",
+    "The parameters of s25 to s39 apply from the next super-frame (four frames)"
+  ],
+  "ref": "ETSI EN 300 744 V1.6.2 4.6.2, tables 9 to 15",
+  "tags": ["dvb-t"],
+  "order": "msb",
+  "fields": [
+    {"name": "sync", "bits": 16},
+    {"name": "length", "bits": 6},
+    {"name": "frame_number", "bits": 2},
+    {"name": "constellation", "bits": 2},
+    {"name": "hierarchy", "bits": 3},
+    {"name": "rate_hp", "bits": 3},
+    {"name": "rate_lp", "bits": 3},
+    {"name": "guard", "bits": 2},
+    {"name": "mode", "bits": 2},
+    {"name": "cell_id", "bits": 8},
+    {"name": "reserved", "bits": 6}
+  ],
+  "crc": "crc14_dvbt_tps",
+  "payload": "0"
+}

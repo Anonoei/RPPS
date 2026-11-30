@@ -1,0 +1,14 @@
+{
+  "comment": [
+    "The parity of DVB-T's TPS BCH (67,53) shortened code as a CRC over the information bits:",
+    "the remainder of m(x) x^14 by h(x) = x^14 + x^9 + x^8 + x^6 + x^5 + x^4 + x^2 + x + 1 (detection only)"
+  ],
+  "ref": "ETSI EN 300 744 V1.6.2 4.6.2.11",
+  "tags": ["dvb-t"],
+  "width": 14,
+  "poly": "0x0377",
+  "init": 0,
+  "xorout": 0,
+  "refin": false,
+  "refout": false
+}

@@ -1,0 +1,320 @@
+"""Parameters found at acquisition: a profile's "detect" (DetectRunner, given by `Profile.rx()`)
+
+What the whole chain depends on (an OFDM system's FFT size and guard, which resource map) cannot follow a header mid-stream:
+the receiver tries the candidates on the first samples, takes the one that checks out, and builds its chain once.
+
+    "detect": {
+      "params": ["mode", "guard"],        the params searched, each with "choices": every combination is a candidate
+      "window": 1500000,                  samples judged at once: a number, or {"calc": expression of the params} (the
+                                          largest over the candidates, so all are judged on the same samples)
+      "rank": {"n_fft": {"calc": "mode.n"}, "n_cp": {"calc": "mode.n//guard.d"}, "keep": 2, "symbols": 32},
+                                          optional: candidates ordered by their cyclic prefix (rpps.sync.cp_modes), those
+                                          of the "keep" best (FFT size, prefix) pairs tried (default 2)
+      "accept": {"message": "fac", "count": 2},     a candidate is taken when its probe gives so many messages of that kind
+                                          that check out; or, or also, an estimate: {"est": "pattern.metric", "min": 0.4}
+      "until": "tps",                     optional: the probe runs the steps this one needs, not the whole chain
+      "learn": {"message": "tps", "params": {"rate": {"calc": "['1/2', '2/3'][code_rate]"}}},
+                                          optional (one rule, or a list): params from the fields of the probe's first
+                                          message of a kind (a field's name, or {"calc"} over the fields)
+      "lost": {"windows": 4, "message": "tps"}      optional: after this many windows in a row without a message that checks
+                                          out (of that kind, else of any), detect again
+    }
+
+The rules, which make the result independent of how the stream is cut:
+
+  * Windows are counted from the stream's first sample. Each is judged once it is whole (the last at a flush): a probe, a
+    receiver of the candidate's own, runs it as a stream that ends with it. The accepted candidate with the best metric
+    wins (the estimate when "accept" names one, else the number of good messages; a tie: the first ranked).
+  * The chosen chain starts at the window's first sample, so nothing of the window is lost; the probes' messages and output
+    are dropped.
+  * A param given to `load` is pinned: it is not searched and not learned. With every searched and learned param given, the
+    receiver is the plain one.
+  * Only with "lost" is the search made again, from a window's boundary (the chain before it is flushed first).
+  * `tx()` ignores "detect" (it sends the params given, or their defaults). Not with a parallel region.
+
+A call gives a list: the chain's outputs for the pieces it ran ([] while searching). `found` holds the params in use (None
+while searching), also in `stream.est["detect"]`; `take_messages()` gives the chosen chain's messages. The profile must be
+loaded by name (rp.profile.load).
+"""
+import numpy as np
+
+from .. import _config
+from ..base.control import of
+from ..base.meta import Stream
+from ..base.rpps import FLUSH
+from ..errors import ConfigError
+
+_KEYS = {"params", "window", "rank", "accept", "until", "learn", "lost", "comment"}
+_BAD = (ConfigError, TypeError, ValueError, ArithmeticError, IndexError, KeyError)
+
+
+def _only(obj, keys, need, where):
+    if not isinstance(obj, dict) or set(obj) - set(keys) - {"comment"} or set(need) - set(obj):
+        raise ConfigError(f"{where}: takes {sorted(keys)}" + (f" and needs {sorted(need)}" if need else "") + f", not {obj!r}")
+    return obj
+
+
+class Detect:
+    """A profile's "detect", checked (see module)"""
+    def __init__(self, obj, decl, steps, kinds, where):
+        where = f"{where}: detect"
+        _only(obj, _KEYS, ("params", "window", "accept"), where)
+        self.params = list(obj["params"])
+        for p in self.params:
+            if p not in decl or not isinstance(decl[p], dict) or not decl[p].get("choices"):
+                raise ConfigError(f"{where}: {p!r} is not a param with \"choices\"")
+        self.window = obj["window"]
+        self.rank = obj.get("rank")
+        if self.rank is not None:
+            _only(self.rank, ("n_fft", "n_cp", "keep", "symbols"), ("n_fft", "n_cp"), f"{where} rank")
+        self.accept = _only(obj["accept"], ("message", "count", "est", "min"), (), f"{where} accept")
+        if "message" not in self.accept and "est" not in self.accept:
+            raise ConfigError(f"{where} accept: a \"message\" kind, an estimate (\"est\"), or both")
+        if "est" in self.accept and ("." not in self.accept["est"] or "min" not in self.accept):
+            raise ConfigError(f"{where} accept: \"est\" is \"<name>.<key>\" of stream.est, with its \"min\"")
+        learn = obj.get("learn") or []
+        self.learn = [dict(r) for r in ([learn] if isinstance(learn, dict) else learn)]
+        for r in self.learn:
+            _only(r, ("message", "params"), ("message", "params"), f"{where} learn")
+            if bad := sorted(set(r["params"]) - set(decl)):
+                raise ConfigError(f"{where} learn: {bad} are not params of the profile")
+        self.lost = obj.get("lost")
+        if self.lost is not None:
+            _only(self.lost, ("windows", "message"), ("windows",), f"{where} lost")
+        self.until = obj.get("until")
+        if self.until is not None and self.until not in {st.id for st in steps}:
+            raise ConfigError(f"{where}: until {self.until!r}: no such step")
+        named = [self.accept.get("message"), (self.lost or {}).get("message")] + [r["message"] for r in self.learn]
+        if bad := sorted({k for k in named if k is not None} - set(kinds)):
+            raise ConfigError(f"{where}: no message kinds {bad} (the profile gives {sorted(kinds)})")
+
+    def searching(self, given):
+        """Whether a profile loaded with the params `given` has anything to find"""
+        learned = {p for r in self.learn for p in r["params"]}
+        return bool((set(self.params) | learned) - set(given))
+
+
+class DetectRunner:
+    """The receive side of a profile with "detect" (see module). profile: the Profile; how: keyword arguments of
+    `Profile._receiver` for its candidates' runners"""
+    def __init__(self, profile, how, kinds=None):
+        self.profile, self.spec, self.how = profile, profile.detect, dict(how)
+        self.kinds = kinds
+        self.name = f"{profile.name} rx (detect)"
+        if not profile._loaded:
+            raise ConfigError(f"profile {profile.name}: \"detect\" needs a profile loaded by name (rp.profile.load)")
+        self.candidates, self.window = self._candidates()
+        self._profiles = {}
+        self.found = None       # The params in use, None while searching
+        self.chain = None       # The chosen receiver
+        self._held = None       # Samples from `_at` not yet run
+        self._at = None         # Position of the first held sample
+        self._meta = None       # The latest block's Meta
+        self._type = None
+        self._sub = None        # The chain's stream
+        self._start = 0         # Position the chain started at
+        self._good = self._misses = 0
+        self._msgs = []
+
+    def __repr__(self):
+        return f"<DetectRunner {self.name}: " + (f"{self.found}, {self.chain!r}>" if self.chain else
+                                                 f"{len(self.candidates)} candidates>")
+
+    @property
+    def ops(self):
+        return list((self.chain or self._load(self.candidates[0])._receiver(**self.how)).ops)
+
+    def __iter__(self):
+        return iter(self.ops)
+
+    # ---- candidates
+
+    def _candidates(self):
+        """([params], window): every combination of the searched params' choices, the given ones pinned"""
+        from .catalogue import combinations
+        p, spec = self.profile, self.spec
+        raw = _config.read(_config.find("profile", p.name))
+        decl = raw.get("params") or {}
+        free = [k for k in spec.params if k not in p.given]
+        out = combinations(decl, free, 4096)
+        self._values, windows = [], []
+        for c in out:
+            values = {**_config.declared(raw), **p.given, **c}
+            _config.typed(raw, values, f"profile/{p.name}")
+            values = _config.chosen(raw, values, f"profile/{p.name}")
+            self._values.append(values)
+            windows.append(int(self._calc(spec.window, values, "window")))
+        if min(windows) < 1:
+            raise ConfigError(f"{self.name}: a window of at least one sample")
+        return out, max(windows)
+
+    def _calc(self, v, values, what):
+        if isinstance(v, dict):
+            return _config.evaluate(v["calc"], values, f"{self.name} {what}")
+        return v
+
+    def _load(self, params):
+        from .profile import load
+        key = tuple(sorted((k, str(v)) for k, v in params.items()))
+        if key not in self._profiles:
+            sync = {k: dict(dict.items(v)) for k, v in self.profile._sync.items()}
+            self._profiles[key] = load(self.profile.name, sync, **{**self.profile.given, **params})
+        return self._profiles[key]
+
+    def _ranked(self, x):
+        """The candidates in the order to try, those a cyclic prefix rules out left out"""
+        rank = self.spec.rank
+        order = list(range(len(self.candidates)))
+        from ..base.types import Rep
+        if rank is None or self.how.get("start", Rep.SAMPLES) != Rep.SAMPLES:
+            return [self.candidates[i] for i in order]
+        from ..sync import cp_modes
+        modes = [(int(self._calc(rank["n_fft"], v, "rank")), int(self._calc(rank["n_cp"], v, "rank"))) for v in self._values]
+        _, scores = cp_modes(x, list(dict.fromkeys(modes)), int(rank.get("symbols", 32)))
+        keep = sorted(scores, key=lambda m: -scores[m])[:int(rank.get("keep", 2))]
+        order = sorted((i for i in order if modes[i] in keep), key=lambda i: -scores[modes[i]])
+        return [self.candidates[i] for i in order]
+
+    # ---- probing
+
+    def _data(self, x, pos, stream, flush):
+        meta = self._meta.fork()
+        meta.pos, meta.stream, meta.gen, meta.flush = pos, stream, stream.gen, bool(flush)
+        meta.state, meta.op = self._meta.state.copy(), self._meta.op.copy()
+        cls, cat, dt, ctx, rep = self._type
+        return cls(x, cat, dt, {**ctx, FLUSH: bool(flush)}, meta, rep)
+
+    def _stream(self):
+        s = Stream(self._meta.stream.src_Fs)
+        s.t0 = self._meta.stream.t0
+        return s
+
+    def _probe(self, params, x, pos):
+        """(metric, params to build with) of a candidate on a window, None when it is not accepted"""
+        spec = self.spec
+        try:
+            p = self._load(params)
+            run = p._receiver(until=spec.until, **self.how)
+            stream = self._stream()
+            run(self._data(x, pos, stream, True))
+            msgs = run.take_messages()
+        except (ConfigError, ValueError) as e:
+            of(self._meta.stream).reports.append({"what": "detect", "params": dict(params), "at": pos, "error": str(e)})
+            return None
+        metric = None
+        acc = spec.accept
+        if "message" in acc:
+            metric = sum(m.kind == acc["message"] and m.crc_ok is True for m in msgs)
+            if metric < int(acc.get("count", 1)):
+                return None
+        if "est" in acc:
+            name, _, key = acc["est"].partition(".")
+            v = stream.est.get(name, {}).get(key)
+            if v is None or not v >= acc["min"]:
+                return None
+            metric = float(v)
+        out = dict(params)
+        for rule in spec.learn:
+            want = {k: src for k, src in rule["params"].items() if k not in self.profile.given}
+            if not want:
+                continue
+            m = next((m for m in msgs if m.kind == rule["message"] and m.crc_ok is not False), None)
+            if m is None:
+                return None
+            try:
+                for k, src in want.items():
+                    out[k] = m.fields[src] if isinstance(src, str) else _config.evaluate(src["calc"], m.fields, "detect learn")
+                self._load(out)
+            except (*_BAD, FileNotFoundError) as e:
+                of(self._meta.stream).reports.append({"what": "detect", "params": out, "at": pos, "error": str(e)})
+                return None
+        return metric, out
+
+    def _search(self, x, pos):
+        """The best candidate of a window: its params, or None"""
+        best = None
+        for params in self._ranked(x):
+            hit = self._probe(params, x, pos)
+            if hit is not None and (best is None or hit[0] > best[0]):
+                best = hit
+        return None if best is None else best[1]
+
+    # ---- the stream
+
+    def __call__(self, data, fields=None):
+        if fields is not None:
+            raise ConfigError(f"{self.name}: fields are for transmitting")
+        x = np.asarray(data.data)
+        self._meta = data.meta
+        self._type = (type(data), data.CAT, data.DT, data.ctx, data.REP)
+        if self._held is None:
+            self._held, self._at = x, data.meta.pos
+        else:
+            self._held = np.concatenate((self._held, x))
+        flush, W, out = data.flush, self.window, []
+        while True:
+            if self.chain is None:
+                n = len(self._held)
+                if n < W and not (flush and n):
+                    break
+                window = self._held[:W]
+                params = self._search(window, self._at)
+                if params is None:
+                    self._advance(len(window))
+                    continue
+                self._begin(params)
+            # The chosen chain, window by window
+            edge = self._start + ((self._at - self._start)//W + 1)*W
+            n = min(len(self._held), edge - self._at)
+            last = flush and n == len(self._held)
+            if n or last:
+                out.append(self._run(self._held[:n], last))
+                self._advance(n)
+            if last or self._at < edge:
+                break
+            if self.spec.lost is not None:
+                self._misses = 0 if self._good else self._misses + 1
+                self._good = 0
+                if self._misses >= int(self.spec.lost["windows"]):
+                    out.append(self._run(self._held[:0], True))
+                    of(self._meta.stream).reports.append({"what": "detect", "params": None, "at": self._at})
+                    self.chain = self.found = None
+        data.meta.stream.est["detect"] = {"found": self.found is not None, **(self.found or {})}
+        return out
+
+    def __radd__(self, data):
+        return self(data)
+
+    def _advance(self, n):
+        self._held, self._at = self._held[n:], self._at + n
+
+    def _begin(self, params):
+        self.found = {k: params[k] for k in params}
+        for k in (*self.spec.params, *(k for r in self.spec.learn for k in r["params"])):
+            if k in self.profile.given:
+                self.found[k] = self.profile.given[k]
+        kinds = None
+        if self.kinds is not None:
+            kinds = set(self.kinds)
+            if self.spec.lost is not None and self.spec.lost.get("message"):
+                kinds.add(self.spec.lost["message"])
+        self.chain = self._load(params)._receiver(kinds=kinds, **self.how)
+        self._sub, self._start = self._stream(), self._at
+        self._good = self._misses = 0
+        of(self._meta.stream).reports.append({"what": "detect", "params": dict(self.found), "at": self._at})
+
+    def _run(self, x, flush):
+        out = self.chain(self._data(x, self._at, self._sub, flush))
+        want = (self.spec.lost or {}).get("message")
+        for m in self.chain.take_messages():
+            if m.crc_ok is True and (want is None or m.kind == want):
+                self._good += 1
+            if self.kinds is None or m.kind in self.kinds:
+                self._msgs.append(m)
+        self._meta.stream.est.update(self._sub.est)
+        return out
+
+    def take_messages(self):
+        """The frames the chosen chain decoded since the last call, by position"""
+        out, self._msgs = self._msgs, []
+        return sorted(out, key=lambda m: m.sample)

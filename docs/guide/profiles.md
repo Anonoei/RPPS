@@ -216,6 +216,26 @@ says voice or data). With `"fresh"`, only a frame whose own header read is taken
 
 A header that is all its branch takes of a frame still drives the later branches for the rest of that frame.
 
+## Parameters found at acquisition
+
+An FFT size, a guard interval or a resource map shapes the whole chain, so no header can change it mid-stream.
+`"detect"` finds such params once: every combination of their choices is tried on the first window of samples, the one
+whose messages check out is taken, and its receiver starts at that window's first sample ([the
+rules](../api/profile.md)). `"learn"` also takes params from the signalling the probe read. A param given to `load` is
+not searched:
+
+```python
+import rpps as rp
+
+rx = rp.profile.load("dvbt/auto").rx()              # mode and guard found, constellation and rate from the TPS
+assert isinstance(rx, rp.profile.DetectRunner) and rx.found is None
+known = rp.profile.load("dvbt/auto", mode="8k", guard="1/4", constellation="64qam", rate="2/3").rx()
+assert not isinstance(known, rp.profile.DetectRunner)
+```
+
+A call of such a receiver gives a list (the outputs of the chosen chain, empty while it searches); `found` holds the
+params in use.
+
 ## Signalling that places what follows
 
 Where a header says which items are whose (a multiplex's sub-channel, a physical layer pipe), a branch's `take` names
