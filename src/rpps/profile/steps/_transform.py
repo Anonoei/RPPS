@@ -17,7 +17,7 @@ def _pulse(name):
 
 def _wave(kind, spec, rep, ctx):
     from ... import wave, signal
-    sps = spec.get("sps", ctx["params"].get("sps"))
+    sps = spec.get("sps", ctx["params"].get("sps")) if kind in ("shape", "fm") else None
     if kind == "shape":
         make, pulse_kind = _pulse(_need(spec, "pulse", "wave shape"))
         tx = [(STAGE, wave.Shape(int(_need({"sps": sps}, "sps", "wave shape")), make()))]

@@ -215,7 +215,10 @@ def _cma(m, rep, ctx):
 def _sync_one(kind):
     """A sync kind with a single way to do it: make(m, ctx) -> the stage"""
     def deco(make):
-        register_step("sync", kind)(lambda _, spec, rep, ctx: ([(STAGE, make(_sync_method(kind, spec, ctx), ctx))], [], rep))
+        def builder(_, spec, rep, ctx):
+            return [(STAGE, make(_sync_method(kind, spec, ctx), ctx))], [], rep
+        builder.__doc__ = make.__doc__
+        register_step("sync", kind)(builder)
         return make
     return deco
 

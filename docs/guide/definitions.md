@@ -328,6 +328,8 @@ were for the method it named, and are not reported. A loader that designs someth
 rate is known) takes the keys it will use when it loads, so they count. The tests turn the warning into an error.
 
 ## Adding
+`python -m rpps check <ref or file>` says everything wrong with one ([Profiles: Checking one](profiles.md#checking-one)).
+
 - **A definition**: drop a JSON in the right folder. A variant of one that exists: a child that `extends` it. A tag it needs: add it to [tags.json](https://github.com/Anonoei/RPPS/blob/main/config/tags.json).
 - **Your own**: keep a folder laid out like this one and call `rp.add_config_path(dir)` or set `$RPPS_CONFIG`. It is searched first, so it can also override shipped definitions.
 - **A category**: add the folder (named as the category: the folder says the loader) and `_config.register_domain("<domain>").register("<category>", loader)`, where `loader(name, obj)` builds the object (reading, through `obj`, every key it uses: what it never reads is reported).

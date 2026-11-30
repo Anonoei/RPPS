@@ -833,29 +833,36 @@ class Keys(dict):
     """A dict that records which keys were asked for (`read`), so the keys nothing used can be reported. Going over it
     (iterating, items(), copying) counts as using every key: whatever took the whole dict decides. `read` can be one set
     shared by several Keys (a sync step and the settings merged into its method)"""
+    allowed = None # The keys that may be asked for (a step's declared ones, while the tests build it), None: any
+
     def __init__(self, *args, read=None, **kw):
         super().__init__(*args, **kw)
         self.read = set() if read is None else read
         self.whole = False
 
-    def __getitem__(self, k):
+    def _note(self, k):
+        if self.allowed is not None and k not in self.allowed:
+            raise AssertionError(f"a step builder reads the key {k!r}, which its declaration lacks (rpps.profile.steps)")
         self.read.add(k)
+
+    def __getitem__(self, k):
+        self._note(k)
         return super().__getitem__(k)
 
     def get(self, k, default=None):
-        self.read.add(k)
+        self._note(k)
         return super().get(k, default)
 
     def __contains__(self, k):
-        self.read.add(k)
+        self._note(k)
         return super().__contains__(k)
 
     def pop(self, k, *default):
-        self.read.add(k)
+        self._note(k)
         return super().pop(k, *default)
 
     def setdefault(self, k, default=None):
-        self.read.add(k)
+        self._note(k)
         return super().setdefault(k, default)
 
     def _all(self):
@@ -887,12 +894,13 @@ def unused(obj, exempt=()):
         return []
     return sorted(k for k in dict.keys(obj) if k not in obj.read and k not in exempt)
 
-def warn_unused(obj, where, exempt=(), stacklevel=3):
-    """A ConfigWarning naming the keys of `obj` nothing read"""
+def warn_unused(obj, where, exempt=(), stacklevel=3, known=()):
+    """A ConfigWarning naming the keys of `obj` nothing read. known: the keys it could have said, to suggest from"""
     import warnings
     keys = unused(obj, exempt)
     if keys:
-        warnings.warn(f"{where}: {', '.join(repr(k) for k in keys)} not used (misspelt, or not a setting of what it names)",
+        near = "".join(suggest(k, known) for k in keys if k not in known)
+        warnings.warn(f"{where}: {', '.join(repr(k) for k in keys)} not used (misspelt, or not a setting of what it names){near}",
                       ConfigWarning, stacklevel=stacklevel)
     return keys
 

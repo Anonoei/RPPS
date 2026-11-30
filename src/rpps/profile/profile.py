@@ -155,7 +155,8 @@ class Profile:
             if cat == "sync" and "method" in dict.keys(self._sync.get(dict.get(sp, "sync"), {})):
                 continue # (its method replaced at load: the step's own settings were for the one it names)
             exempt = (cat, "id", "comment") + self.LATER + (self.LATER_BRANCH + ("branches", "order") if cat == "branch" else ())
-            _config.warn_unused(sp, f"{where}: step {sid!r}", exempt, stacklevel=4)
+            known = _steps.step_keys(cat, dict.get(sp, cat)) if cat in _steps.REGISTRY else None
+            _config.warn_unused(sp, f"{where}: step {sid!r}", exempt, stacklevel=4, known=known or ())
         reads = getattr(self, "_ctx", {}).get("method_reads", {})
         for label, given in (("defaults", dict.get(self.obj, "defaults", None) or {}), ("sync", self._sync)):
             for kind, settings in given.items():

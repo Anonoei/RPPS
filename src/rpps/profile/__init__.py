@@ -74,6 +74,7 @@ from .encoder import Encoder
 from .runner import Runner
 from .detect import DetectRunner
 from ._check import Check, check
+from ._schema import schema
 from .parallel import Region
 from .steps import Step
 from .control import table, Table

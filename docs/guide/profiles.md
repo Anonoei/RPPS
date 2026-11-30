@@ -9,6 +9,7 @@ python -m rpps ls profile                 # the shipped profiles
 python -m rpps show profile/ble/adv       # one, with its parents applied
 python -m rpps graph ble/adv              # what it needs and does, as a flow chart
 python -m rpps steps                      # the step kinds and sync methods a profile can name
+python -m rpps steps sync timing          # the keys a kind and its methods take
 python -m rpps rx ble/adv capture.cf32 --fs 4e6 --param channel=38
 python -m rpps tx ble/adv out.cf32 --rate 1e6 --random 20 --packet 20 --param channel=38 --field type=2
 ```
@@ -59,6 +60,16 @@ assert r.ok and r.loopback["recovered"][0] == r.loopback["recovered"][1]
 ```
 
 ## Writing one
+
+[Profile steps](../api/steps.md) lists every kind and method with the keys it takes; a missing key or a value of the
+wrong type is an error naming the step when the profile loads. An editor can complete and check them from a JSON Schema:
+`python -m rpps schema -o .vscode/rpps-profile.schema.json` and, in VS Code's settings,
+
+```json
+"json.schemas": [{"fileMatch": ["**/config/profile/**/*.json"], "url": "./.vscode/rpps-profile.schema.json"}]
+```
+
+(`tools/builder.py -s` writes it in a checkout, whose settings name it.)
 
 A profile lives in `config/profile/<family>/<mode>.json` (or your own config directory: [Definitions](definitions.md)).
 One list of steps, in receive order: a transform step (wave, symbol, code, link) runs as written on receive and

@@ -71,7 +71,7 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 | What package X holds, and its rules | `src/rpps/X/__init__.py` docstring (`help(rpps.X)`) |
 | Sync methods, feedforward rules | `rpps.sync` |
 | Profile features (bursts, branches, grids, messages, kinds, requires) | `rpps.profile`; header-driven control: `rpps.profile.control` |
-| Step kinds a profile can name | `rpps.profile.steps`, `python -m rpps steps` |
+| Step kinds a profile can name, and their keys | `rpps.profile.steps`, `python -m rpps steps [category kind method]` |
 | Definition format, names, `extends`, tags | `docs/guide/definitions.md` |
 | Which blind tool answers which question | `rpps.analysis` |
 | Parallel region, batch kernels | `rpps.parallel` |
@@ -86,6 +86,7 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 - **No aliases:** a rename or move drops the old name and fixes the callers; one name per definition. The one exception
   is the stable API (`docs/guide/integrating.md`): its old name stays one release, warning, then goes.
 - **Be explicit:** fix a caller rather than loosen a contract check.
+- **A step key is declared** (`rpps/profile/steps/_keys.py`) in the change that makes a builder read it.
 - **Python first, then C++:** write the stage in Python with a block-cut test; move hot loops to `csrc/` behind
   `rpps._accel.native`, keeping the Python loop as the reference the tests compare against. A primitive's kernel goes
   behind a `rpps.math`/`rpps.signal` wrapper that stages share; one stage's loop stays in that stage until a second caller.

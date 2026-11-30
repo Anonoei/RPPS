@@ -8,6 +8,9 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps.profile.steps import _core as step_registry
+
+step_registry.STRICT = True # A step builder reading a key its declaration lacks fails the test
 from rpps import _accel, _config
 
 def pytest_xdist_auto_num_workers(config):

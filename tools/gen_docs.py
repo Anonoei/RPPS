@@ -98,6 +98,11 @@ def api_pages(docs=DOCS):
         pkg = tops[name]
         (out / f"{name}.md").write_text("\n\n".join(block(pkg)) + "\n")
         rows.append(f"| [rpps.{name}]({name}.md) | {first_line(docstring(pkg / '__init__.py'))} |")
+    with shipped(): # (importing rpps registers the step kinds)
+        from rpps.profile import steps
+        (out / "steps.md").write_text(steps.reference() + "\n")
+    rows.insert(rows.index(next(r for r in rows if r.startswith("| [rpps.profile]"))) + 1,
+                "| [Profile steps](steps.md) | Every step kind and sync method, and the keys it takes |")
     (out / "index.md").write_text("# API reference\n\nEvery public package, rendered from its docstrings. The design "
                                   "(model, categories, contracts, streaming rules) is [rpps.base](base.md).\n\n"
                                   + "\n".join(rows) + "\n")
@@ -211,6 +216,12 @@ def profile_pages(docs=DOCS, only=None):
 
 # ---- nav
 
+def api_order():
+    """The API pages in the nav's order: the packages, the profile steps after their package"""
+    i = ORDER.index("profile") + 1
+    return ORDER[:i] + ["steps"] + ORDER[i:]
+
+
 def nav(section):
     """The pages zensical.toml's nav lists in a section"""
     cfg = tomllib.loads((ROOT / "zensical.toml").read_text())
@@ -223,7 +234,7 @@ def nav(section):
 def check_nav():
     ok = True
     for section, want in (("Profiles", ["profiles/index.md"] + [f"profiles/{n}.md" for n in families()]),
-                          ("API", ["api/index.md", "api/rpps.md"] + [f"api/{n}.md" for n in ORDER])):
+                          ("API", ["api/index.md", "api/rpps.md"] + [f"api/{n}.md" for n in api_order()])):
         if nav(section) != want:
             print(f"zensical.toml nav {section} should be:\n" + "\n".join(f'    "{p}",' for p in want))
             ok = False

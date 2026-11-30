@@ -84,6 +84,7 @@ nav = [
     "api/link.md",
     "api/grid.md",
     "api/profile.md",
+    "api/steps.md",
     "api/parallel.md",
     "api/sequence.md",
     "api/plan.md",

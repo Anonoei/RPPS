@@ -7,6 +7,8 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- Profile steps are checked against the keys they declare when a profile loads: a missing key, or a value of the wrong
+  type (a number written as a string, a word out of the ones a key takes), is a `ConfigError`.
 - A profile whose steps cannot follow each other (a step given a representation an earlier step does not produce) is
   refused at load, not at the first block. Put the steps in receive order.
 - `save` of a blind find (`Guess.save`, `identify`'s result) takes `(name, dest, overwrite)`: `dest` is a config
@@ -51,6 +53,9 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- Every step kind and sync method declares its keys. `rpps steps <category> [kind [method]]` prints them, the
+  documentation has a Profile steps reference, `rpps schema` (`rp.profile.schema()`) writes a JSON Schema of profile
+  files for an editor, and your own `register_step` / `register_sync_method` may declare theirs (`keys=`).
 - `rpps check` (`rp.profile.check`): every error and unused key of a definition at once, a profile in every variant its
   choices make, its steps and their representations, and with `--loopback` what a transmission of random data gives back
   step by step. `rpps show --param NAME=VALUE` shows a definition with its params filled in.

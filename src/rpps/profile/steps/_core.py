@@ -45,13 +45,106 @@ def _need(spec, key, where):
         raise ConfigError(f"{where}: needs '{key}'")
     return spec[key]
 
+# ---- the keys a step takes
+
+TYPES = {"int": "a whole number", "float": "a number", "str": "a string", "bool": "true or false", "list": "a list",
+         "dict": "an object", "any": "any value"}
+
+@dataclass(frozen=True)
+class Key:
+    """A key a step kind or sync method takes. type: of `TYPES`, alternatives joined by "|" ("float|list"); null is
+    always accepted (the operator's default). choices: the values it takes, when only some"""
+    type: str = "any"
+    help: str = ""
+    required: bool = False
+    choices: tuple = ()
+
+    @classmethod
+    def of(cls, v):
+        """A Key, or its short form: "<type>[!][{a,b}] help", "!" for a required one ("int! decimation ratio")"""
+        if isinstance(v, Key):
+            return v
+        head, _, text = str(v).partition(" ")
+        head, brace, choices = head.partition("{")
+        out = cls(head.rstrip("!"), text.strip(), head.endswith("!"), tuple(choices.rstrip("}").split(",")) if brace else ())
+        if bad := [t for t in out.type.split("|") if t not in TYPES]:
+            raise ValueError(f"key {v!r}: no type {bad[0]!r} (have {sorted(TYPES)})")
+        return out
+
+    def wrong(self, value):
+        """What is wrong with a value ("takes a number, not 'four'"), None when it will do"""
+        if value is None:
+            return None
+        if not any(_is(value, t) for t in self.type.split("|")):
+            return f"takes {' or '.join(TYPES[t] for t in self.type.split('|'))}, not {value!r}"
+        if self.choices and str(value) not in self.choices:
+            return f"is one of {', '.join(self.choices)}, not {value!r}"
+        return None
+
+def _is(v, t):
+    if getattr(v, "ndim", None) == 0: # (a numpy scalar: a spec made in code)
+        v = v.item()
+    if t == "any":
+        return True
+    if t == "bool":
+        return isinstance(v, bool) or (isinstance(v, int) and v in (0, 1))
+    if t in ("int", "float"):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and (t == "float" or float(v).is_integer())
+    if t == "str":
+        return isinstance(v, str)
+    if t == "dict":
+        return isinstance(v, dict)
+    return isinstance(v, (list, tuple)) or getattr(v, "ndim", 0) > 0
+
+KEYS = {}         # (category, kind) -> {key: Key}; a kind not here is not checked
+METHOD_KEYS = {}  # (sync kind, method) -> {key: Key}
+MERGED = set()    # Sync kinds whose settings are merged from defaults and load-time overrides (`_sync_method`)
+COMMON = ("id", "comment", "per_channel", "message") # What any step may say, read around its builder
+STRICT = False    # The tests' switch: a builder reading a key its declaration lacks is an error
+
+def declare(category, kind, keys, method=None):
+    """The keys of a step kind, or of a method of a sync kind: {name: Key or "<type>[!] help"} (see `Key.of`). Checked
+    when a profile loads: a missing required key or a value of the wrong type is a ConfigError"""
+    table, at = (KEYS, (category, kind)) if method is None else (METHOD_KEYS, (kind, method))
+    table[at] = {k: Key.of(v) for k, v in keys.items()}
+
+def step_keys(category, kind, method=None):
+    """{key: Key} a step takes, None when the kind is not declared. method: a sync kind's, whose keys are added; None
+    for a kind with methods gives every method's keys together (none of them required)"""
+    own = KEYS.get((category, kind))
+    methods_ = {m: k for (s, m), k in METHOD_KEYS.items() if category == "sync" and s == kind}
+    if method is not None:
+        return None if method not in methods_ and own is None else {**(own or {}), **methods_.get(method, {})}
+    if not methods_:
+        return own
+    out = dict(own or {})
+    for keys in methods_.values():
+        for k, v in keys.items():
+            out.setdefault(k, Key(v.type, v.help, False, v.choices))
+    return out
+
+def _validate(values, keys, where):
+    """The missing required keys and wrong values of a step, all in one ConfigError (values read without being recorded
+    as used: rpps._config.Keys)"""
+    missing = [k for k, key in keys.items() if key.required and not dict.__contains__(values, k)]
+    wrong = [f"{k!r} {why}" for k, key in keys.items()
+             if dict.__contains__(values, k) and (why := key.wrong(dict.__getitem__(values, k)))]
+    if missing:
+        near = "".join(_config.suggest(k, missing) for k in dict.keys(values) if k not in keys and k not in COMMON)
+        wrong.insert(0, f"needs {', '.join(repr(k) for k in missing)}{near}")
+    if wrong:
+        raise ConfigError(f"{where}: {'; '.join(wrong)}")
+
+def _allowed(keys):
+    return frozenset((*keys, *COMMON, *REGISTRY, "method"))
+
 # ---- the registry: what each category's kinds build, and the methods of the sync kinds that have them
 
 REGISTRY = {c: {} for c in ("signal", "sync", "grid", "wave", "symbol", "code", "link")}
 METHODS = {} # sync kind -> {method: builder(m, rep, ctx) -> operator}
 LOADS = {} # (category, kind) -> (the spec key of its load arguments, source(spec) -> the definition's file or None)
 
-def register_step(category, kind, loads=None, source=None):
+def register_step(category, kind, loads=None, source=None, keys=None):
     """Register a builder for `{"<category>": "<kind>", ...}`: builder(kind, spec, rep, ctx) -> (rx, tx, gives), where rx and
     tx are [(how, operator)] (how: STAGE, DECODE or ENCODE) and gives the representation it gives on receive
 
@@ -61,6 +154,7 @@ def register_step(category, kind, loads=None, source=None):
 
     loads: the spec key whose entries the builder passes to what it loads ("args"): a profile's controls may then set them
     ("args.k"), which builds the step again. source(spec): the definition's file, to check such a key against its params
+    keys: the keys the step takes ({"k": "float! the gain"}: `declare`), checked when a profile loads
     """
     if category not in REGISTRY:
         raise ValueError(f"no step category {category!r} (have {sorted(REGISTRY)})")
@@ -70,17 +164,21 @@ def register_step(category, kind, loads=None, source=None):
         REGISTRY[category][kind] = builder
         if loads:
             LOADS[(category, kind)] = (loads, source)
+        if keys is not None:
+            declare(category, kind, keys)
         return builder
     return deco
 
-def register_sync_method(kind, method):
+def register_sync_method(kind, method, keys=None):
     """Register a method of a sync kind ("timing", "carrier", "equalize"): builder(m, rep, ctx) -> the stage, where m is the
-    step merged with the profile's defaults and the load-time overrides (rpps.sync)"""
+    step merged with the profile's defaults and the load-time overrides (rpps.sync). keys: what it takes (`declare`)"""
     def deco(builder):
         table = METHODS.setdefault(kind, {})
         if method in table:
             raise ValueError(f"{kind} method {method!r} is registered already")
         table[method] = builder
+        if keys is not None:
+            declare("sync", kind, keys, method)
         return builder
     return deco
 
@@ -117,7 +215,10 @@ def _by_method(kind):
 
 def _one(make):
     """A receive-only step of one stage made by make(spec, ctx)"""
-    return lambda kind, spec, rep, ctx: ([(STAGE, make(spec, ctx))], [], rep)
+    def builder(kind, spec, rep, ctx):
+        return [(STAGE, make(spec, ctx))], [], rep
+    builder.__doc__ = make.__doc__
+    return builder
 
 def _class(path, base, cat):
     """The class a "class" step names by module path ("rpps.signal.DCBlock", "mypkg.dsp.Gain"): a subclass of `base`
@@ -171,6 +272,13 @@ def _sync_method(kind, spec, ctx):
     for src in (_SYNC_DEFAULTS.get(kind, {}), ctx["defaults"].get(kind, {}), ctx["overrides"].get(kind, {})):
         dict.update(chosen, dict(dict.items(src)))
     dict.update(chosen, {k: v for k, v in dict.items(spec) if k != "sync"})
+    method = dict.get(chosen, "method")
+    keys = step_keys("sync", kind, method if method in METHODS.get(kind, {}) else None)
+    if keys is not None and (method in METHODS.get(kind, {}) or kind not in METHODS):
+        if not ctx.get("cache"): # (a header's changes are the operators' to check)
+            _validate(chosen, keys, f"sync {kind}" + (f" {method}" if kind in METHODS else ""))
+        if STRICT and (kind not in METHODS or (kind, method) in METHOD_KEYS):
+            chosen.allowed = _allowed(keys)
     ctx.setdefault("method_reads", {}).setdefault(kind, []).append(chosen.read)
     return chosen
 
@@ -217,7 +325,18 @@ def build(spec, rep, ctx):
     if kind not in REGISTRY[cat]:
         raise ConfigError(f"{cat} step: no kind {kind!r}{_config.suggest(kind, REGISTRY[cat])} "
                           f"(have {', '.join(sorted(REGISTRY[cat]))})")
-    rx, tx, gives = REGISTRY[cat][kind](kind, spec, rep, ctx)
+    keys, given = KEYS.get((cat, kind)), spec
+    if keys is not None and not (cat == "sync" and kind in MERGED): # (those are checked merged: `_sync_method`)
+        if not ctx.get("cache"):
+            _validate(spec, keys, f"{cat} {kind}")
+        if STRICT:
+            given = spec if isinstance(spec, _config.Keys) else _config.Keys(spec)
+            given.allowed = _allowed(keys)
+    try:
+        rx, tx, gives = REGISTRY[cat][kind](kind, given, rep, ctx)
+    finally:
+        if isinstance(given, _config.Keys):
+            given.allowed = None
     obj = next((op for _, op in rx), None)
     if spec.get("per_channel"): # Single-channel operators, one on each channel of the block (receive antennas, ports)
         from ...base.rpps import PerChannel

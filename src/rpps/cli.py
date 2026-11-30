@@ -86,13 +86,34 @@ def cmd_ls(args):
 
 
 def cmd_steps(args):
-    """The step kinds a profile's "steps" can name, by category, and the methods of the sync kinds that have them"""
+    """The step kinds a profile's "steps" can name, by category, and the methods of the sync kinds that have them; with a
+    category (a kind, a method), what each takes"""
     from rpps.profile import steps
     width = min(shutil.get_terminal_size((100, 20)).columns, 120)
+    if args.category:
+        from rpps.errors import ConfigError
+        try:
+            print(steps.describe(args.category, args.kind, args.method, width), end="")
+        except ConfigError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     print("A profile step is {\"<category>\": \"<kind>\", ...}, in receive order (python -m rpps show profile/<family>/<mode> for examples):")
     _show("Step kinds", steps.kinds(), width)
     _show("Sync methods  (\"method\" on the step, or \"defaults\": {\"timing\": {\"method\": ...}})",
           {k: steps.methods(k) for k in sorted(steps.METHODS)}, width)
+    return 0
+
+
+def cmd_schema(args):
+    """A JSON Schema of profile definitions, from the step kinds and the keys they declare (rpps.profile.schema)"""
+    import rpps as rp
+    text = json.dumps(rp.profile.schema(), indent=1)
+    if args.out:
+        Path(args.out).write_text(text + "\n")
+        print(args.out)
+    else:
+        print(text)
     return 0
 
 
@@ -514,7 +535,14 @@ def main(argv=None):
     p_ls.set_defaults(fn=cmd_ls)
 
     p_steps = sub.add_parser("steps", help="list the step kinds and sync methods a profile can use")
+    p_steps.add_argument("category", nargs="?", help="show the keys of this category's kinds (signal, sync, wave...)")
+    p_steps.add_argument("kind", nargs="?", help="of this kind")
+    p_steps.add_argument("method", nargs="?", help="of this method of a sync kind")
     p_steps.set_defaults(fn=cmd_steps)
+
+    p_sc = sub.add_parser("schema", help="a JSON Schema of profile files, for an editor's completion and hover help")
+    p_sc.add_argument("-o", "--out", help="write it here (default: stdout)")
+    p_sc.set_defaults(fn=cmd_schema)
 
     p_show = sub.add_parser("show", help="print a definition, e.g. fec/block/rs/204_188")
     p_show.add_argument("ref", help="<resource>/<name>")

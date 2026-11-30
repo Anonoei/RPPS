@@ -22,4 +22,7 @@
     },
     "python-envs.defaultEnvManager": "ms-python.python:pyenv",
     "python-envs.pythonProjects": [],
+    "json.schemas": [
+        {"fileMatch": ["**/config/profile/**/*.json"], "url": "./.vscode/rpps-profile.schema.json"}
+    ]
 }

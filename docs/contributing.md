@@ -63,7 +63,8 @@ LDPC, turbo, TPC, polar, short block and algebraic) and compares the Eb/N0 each 
 (`--update-baseline` on a good commit first); its charts, in `.benchmarks/fec/charts/`, draw the baseline behind
 the new curves. Run it after touching a decoder or its kernel.
 
-`python -m rpps` has `ls`, `show <ref>`, `steps`, `rx`, `tx`, `survey`, `profile`, `solve` and `fmt`. In code,
+`python -m rpps` has `ls`, `show <ref>`, `check <ref>`, `steps`, `schema`, `rx`, `tx`, `survey`, `profile`, `solve` and
+`fmt`. In code,
 `rp.load("<resource>/<name>", **params)` loads any definition.
 
 
@@ -78,6 +79,9 @@ the new curves. Run it after touching a decoder or its kernel.
   (`{"signal": "class", "class": "mypkg.Gain", "args": {...}}`). A code type subclasses `code.types._code._code` and defines
   `_decode(x, ...) -> (output, errors per codeword or None)`, keeping nothing of the call on itself. Write Python first
   with a block-cut test; move hot loops to C++ after.
+- **A step key** (a new setting a builder reads): declare it (`rpps/profile/steps/_keys.py`: `"<type>[!] help"`, "!" when
+  a step needs it; your own registrations take `keys=`). The tests run strict: a builder reading a key its kind or method
+  does not declare fails them.
 - **A sync estimator:** block operations over windows at absolute positions, tracked by `sync.track`. A per-sample loop is
   second class, chosen by name in `defaults`.
 - **A signal:** a profile, which should need no new operator code ([Profiles](guide/profiles.md)).
