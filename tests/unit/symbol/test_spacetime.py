@@ -20,7 +20,8 @@ def test_codes_invert_over_any_channel(rng, name, R):
     s = cn(rng, 40*c.K).astype(np.complex64)
     x = (rp.Data(s, sps=1, flush=True)*st).data
     assert x.shape == (40*c.T, c.P)
-    assert np.isclose(np.mean(np.sum(np.abs(x)**2, axis=1)), np.mean(np.abs(s)**2), rtol=0.1) # one slot's power: a symbol's
+    power = c.P if name.endswith("_unit") else 1 # (as sent: every port a symbol's power)
+    assert np.isclose(np.mean(np.sum(np.abs(x)**2, axis=1)), power*np.mean(np.abs(s)**2), rtol=0.1) # else a slot's: one
     h = block_fading(rng, c, 40, R)
     out = received(x, h, rng, 0.0)/st
     assert np.allclose(out.data, s, atol=1e-5)
