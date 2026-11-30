@@ -11,7 +11,7 @@
     "deinterleaving, Viterbi, byte deinterleaving, energy dispersal, RS(204,188):",
     "its transport packets (\"ts_a\", \"ts_b\", \"ts_c\"; the first frames out are the interleavers' start-up and fail",
     "their check). The transport stream is not remultiplexed. Mode, guard and which segments are differential are",
-    "parameters, not detected. Receive only"
+    "parameters (isdbt/auto finds them). Receive only"
   ],
   "ref": "ARIB STD-B31 V2.2-E1",
   "tags": ["isdb-t"],

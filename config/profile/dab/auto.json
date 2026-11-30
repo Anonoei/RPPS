@@ -1,0 +1,16 @@
+{
+  "extends": "dab/transmission",
+  "comment": [
+    "DAB whose transmission mode is found at acquisition (dab/transmission's chain):",
+    "the four modes ranked by their cyclic prefix, taken when the FIC's FIBs check out.",
+    "dab/mode1 to mode4 are the same chain with the mode given"
+  ],
+  "ref": "ETSI EN 300 401 V1.4.1",
+  "detect": {
+    "params": ["mode"],
+    "window": 600000,
+    "rank": {"n_fft": {"calc": "mode.m"}, "n_cp": {"calc": "mode.m*63//256"}, "symbols": 2000},
+    "until": "fib",
+    "accept": {"message": "fib", "count": 3}
+  }
+}

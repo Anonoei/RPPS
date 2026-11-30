@@ -86,7 +86,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] LTE downlink to SIB1 (`lte/downlink`: FDD and TDD, MIB, CFI, DCI 1A / 1C, PDSCH, several cells on a carrier; branches driving one another)
     - [X] 5G NR downlink to SIB1 at 15 and 30 kHz, through LEO satellite Doppler (`nr/downlink`: SS/PBCH, MIB, CORESET 0, DCI 1_0, PDSCH)
     - [X] DVB-S2 multiple input streams (`dvbs2/mis`)
-    - [X] Params found at acquisition (`"detect"`); DVB-T by its TPS (`dvbt/auto`); DRM and DRM+ to FAC, SDC and MSC multiplex frames (`drm/am`, `drm/plus`; synthetic tests only)
+    - [X] Params found at acquisition (`"detect"`); DVB-T by its TPS (`dvbt/auto`); DRM and DRM+ to FAC, SDC and MSC multiplex frames (`drm/am`, `drm/plus`; synthetic tests only); ISDB-T's mode, guard and differential segments (`isdbt/auto`), DVB-T2's frame parameters (`dvbt2/auto`), DAB's mode (`dab/auto`)
     - [X] IEEE 802.11n HT mixed format, 20 and 40 MHz, and 802.11a/g: BCC and LDPC, short guard interval, up to four streams, STBC of one, A-MPDUs (`ieee80211n/ht_mixed`, `ht40_mixed`; synthetic tests only)
     - [X] Bursts (`{"sync": "burst"}`, preambles) received and transmitted (placed, ramped, hopping); branches driving one another
     - [X] P25 phase 1 control channel (`p25/tsdu`), DMR bursts (`dmr/burst`)
@@ -171,9 +171,9 @@ Not checked against the system's text; writing one may show something missing.
 
 | System | Missing |
 |---|---|
-| DVB-T2 (`dvbt2/base`) | FFT size, guard interval, pilot pattern and frame length found from the signal (P1 and L1-pre say them), MISO, T2-Lite, time-frequency slicing, future extension frames between T2 frames, a common PLP joined to its data PLP, in-band signalling, GSE, auxiliary streams; channel estimates that follow a moving channel on the carriers only P2 pilots; tested synthetically only |
+| DVB-T2 (`dvbt2/base`, `dvbt2/auto`) | The bandwidth, PLP_ID and BBFRAME mode found from the signal, MISO, T2-Lite, time-frequency slicing, future extension frames between T2 frames, a common PLP joined to its data PLP, in-band signalling, GSE, auxiliary streams; channel estimates that follow a moving channel on the carriers only P2 pilots; tested synthetically only |
 | DRM (`drm/am`, `drm/plus`) | Splitting a multiplex frame into its streams, audio decoding, packet mode, SDC entities beyond the multiplex description, reconfiguration and a change of occupancy, MSC mode or interleaver depth without acquiring again, mode E's AFS references; tested synthetically only |
-| ISDB-T (`isdbt/native`) | Transport stream remultiplexing, detecting the mode, guard and which segments are differential, switching at the announced frame (new parameters are followed a frame late), AC and emergency information, transmit; tested synthetically only |
+| ISDB-T (`isdbt/native`, `isdbt/auto`) | Transport stream remultiplexing, switching at the announced frame (new parameters are followed a frame late), AC and emergency information, transmit; tested synthetically only |
 | IEEE 802.11n | Beyond `ieee80211n/ht_mixed` and `ht40_mixed`: MCS 32, the convolutional code's two-encoder MCS (40 MHz above 300 Mb/s), 20 MHz PPDUs and 802.11a/g duplicates in a 40 MHz input, greenfield, STBC with two or more spatial streams, unequal modulation (MCS 33-76), extension training fields, MIMO detection better than zero forcing (its noise variance is not estimated), transmit; no real capture, and not checked against the published amendment |
 | DVB-S2X (`dvbs2x/vlsnr`) | One profile for VL-SNR and other frames in a carrier, carrier offsets past 0.004 of the symbol rate, phase noise (one phase line a frame), timing after a long lead of noise; tested synthetically only |
 | DVB-RCS2 return | CPM, other spreading sequences, custom 8PSK / 16QAM formats against a real network, layer 2 |

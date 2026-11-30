@@ -7,7 +7,7 @@
     "PLP_ID) as L1-post signals it frame by frame: its slice or sub-slices, time and cell deinterleaving, rotation,",
     "demapping, bit deinterleaving, LDPC and BCH, descrambling, BBHEADER and the transport packets.",
     "The FFT size, guard interval, pilot pattern, data symbols a frame, carrier mode and tone reservation are",
-    "parameters (read them off L1-pre: guard, pilot_pattern, symbols, bwt_ext, papr);",
+    "parameters (dvbt2/auto finds them: FFT size and guard at acquisition, the others from L1-pre);",
     "`bbmode` the BBFRAMEs' mode (L1-post's plp_mode). Time interleaving over several T2 frames (TIME_IL_TYPE 1) is",
     "followed from the first interleaving frame's start. Not read:",
     "MISO, time-frequency slicing, auxiliary streams, in-band signalling, repeated L1-post of the next frame, common",

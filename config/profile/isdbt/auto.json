@@ -1,0 +1,29 @@
+{
+  "extends": "native",
+  "comment": [
+    "ISDB-T that finds what it receives: mode and guard interval at acquisition (ranked by the cyclic prefix, taken",
+    "when a frame's TMCC reads), then partial reception and which segments are differential from that TMCC.",
+    "The probe reads each segment's TMCC carriers once as if all segments were coherent and once as if the",
+    "partial-reception segment alone were: signals of either kind and mixtures leaning to one of them read.",
+    "isdbt/native is the same chain with every parameter given. Receive only"
+  ],
+  "params": {"partial": {"blind": false}, "differential": {"blind": false}, "partial_differential": {"blind": false}},
+  "detect": {
+    "params": ["mode", "guard"],
+    "try": {"differential": [0, 12]},
+    "window": {"calc": "(mode.n + mode.n//guard.d)*470"},
+    "rank": {"n_fft": {"calc": "mode.n"}, "n_cp": {"calc": "mode.n//guard.d"}, "symbols": 256},
+    "until": "tmcc",
+    "accept": {"message": "tmcc", "unchecked": true},
+    "learn": {
+      "message": "tmcc",
+      "params": {
+        "partial": {"calc": "partial == 1"},
+        "partial_differential": {"calc": "partial == 1 and a_mod == 0"},
+        "differential": {
+          "calc": "(a_segs if a_mod == 0 and a_segs <= 13 else 0) + (b_segs if b_mod == 0 and b_segs <= 13 else 0) + (c_segs if c_mod == 0 and c_segs <= 13 else 0) - (1 if partial == 1 and a_mod == 0 else 0)"
+        }
+      }
+    }
+  }
+}

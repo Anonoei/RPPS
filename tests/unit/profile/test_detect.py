@@ -108,3 +108,6 @@ def test_kinds_and_what_is_refused():
     base = {"steps": [{"code": "uncoded", "id": "u"}], "params": {"a": {"default": 1}}}
     with pytest.raises(ConfigError, match="choices"):
         rp.profile.profile.Profile("t", {**base, "detect": {"params": ["a"], "window": 1, "accept": {"message": "u"}}})
+    with pytest.raises(ConfigError, match="try"):
+        rp.profile.profile.Profile("t", {**base, "detect": {"params": [], "try": {"b": [1]}, "window": 1,
+                                                            "accept": {"message": "u"}}})
