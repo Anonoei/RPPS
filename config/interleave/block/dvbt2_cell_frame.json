@@ -1,0 +1,56 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 cell interleaver (6.4) of one Interleaving Frame: `blocks` FEC blocks of ncells cells in `ti` TI-blocks",
+    "(the smaller ones first, 6.5.2). Cell q of FEC block r of a TI-block goes to (L0(q) + P(r)) mod ncells, r",
+    "counting from the TI-block's start; without time interleaving (ti 0) every block is shifted by P(0). On cells:",
+    "rp.symbol.Interleave"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 6.4, 6.5.2",
+  "tags": ["dvb-t2"],
+  "params": {
+    "ncells": {"default": 2025, "type": "int", "min": 1025, "max": 32768},
+    "blocks": {"default": 1, "type": "int", "min": 1, "max": 1023},
+    "ti": {"default": 1, "type": "int", "min": 0, "max": 255, "comment": "N_TI (0: no time interleaving)"}
+  },
+  "map": "to",
+  "perm": {
+    "kind": "concat",
+    "parts": [
+      {
+        "kind": "concat",
+        "count": {"expr": "ti - blocks%ti if ti else 1"},
+        "parts": [
+          {
+            "kind": "rotated",
+            "of": {
+              "kind": "lfsr",
+              "n": {"param": "ncells"},
+              "taps": {"11": [0, 3], "12": [0, 2], "13": [0, 1, 4, 6], "14": [0, 1, 4, 5, 9, 11], "15": [0, 1, 2, 12]}
+            },
+            "shift": {"kind": "bit_reversed", "n": {"param": "ncells"}},
+            "count": {"expr": "blocks//ti if ti else blocks"},
+            "period": {"expr": "max(blocks//ti, 1) if ti else 1"}
+          }
+        ]
+      },
+      {
+        "kind": "concat",
+        "count": {"expr": "blocks%ti if ti else 0"},
+        "parts": [
+          {
+            "kind": "rotated",
+            "of": {
+              "kind": "lfsr",
+              "n": {"param": "ncells"},
+              "taps": {"11": [0, 3], "12": [0, 2], "13": [0, 1, 4, 6], "14": [0, 1, 4, 5, 9, 11], "15": [0, 1, 2, 12]}
+            },
+            "shift": {"kind": "bit_reversed", "n": {"param": "ncells"}},
+            "count": {"expr": "blocks//ti + 1 if ti else 0"},
+            "period": {"expr": "blocks//ti + 1 if ti else 1"}
+          }
+        ]
+      }
+    ]
+  }
+}

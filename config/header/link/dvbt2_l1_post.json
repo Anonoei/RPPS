@@ -1,0 +1,84 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-T2 L1-post signalling (7.2.3): the configurable part, the current frame's dynamic part, then whatever follows",
+    "(the next frame's dynamic part, an extension) up to the CRC-32 at `info` bits (L1_POST_INFO_SIZE).",
+    "The pipe whose PLP_ID is `plp` is also given field by field:",
+    "plp_*, from the configurable part, dyn_*, from the dynamic one. rf: the frequencies (NUM_RF), fef:",
+    "1 with future extension frames (S2's last bit). Auxiliary streams are not read"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 7.2.3, figures 27, 28",
+  "tags": ["dvb-t2"],
+  "order": "msb",
+  "params": {
+    "rf": {"default": 1, "type": "int", "min": 0, "max": 7},
+    "fef": {"default": 0, "type": "int", "min": 0, "max": 1},
+    "info": {"default": 357, "type": "int", "min": 1},
+    "plp": {"default": 0, "type": "int", "min": 0, "max": 255}
+  },
+  "fields": [
+    {"name": "sub_slices", "bits": 15},
+    {"name": "num_plp", "bits": 8},
+    {"name": "num_aux", "bits": 4},
+    {"name": "aux_config_rfu", "bits": 8},
+    {
+      "name": "rf_list",
+      "repeat": {"param": "rf"},
+      "fields": [{"name": "rf_idx", "bits": 3}, {"name": "frequency", "bits": 32}]
+    },
+    {"name": "fef_type", "bits": 4, "if": {"param": "fef"}},
+    {"name": "fef_length", "bits": 22, "if": {"param": "fef"}},
+    {"name": "fef_interval", "bits": 8, "if": {"param": "fef"}},
+    {
+      "name": "plps",
+      "repeat": "num_plp",
+      "pick": {"match": {"id": {"param": "plp"}}, "prefix": "plp_"},
+      "fields": [
+        {"name": "id", "bits": 8},
+        {"name": "type", "bits": 3},
+        {"name": "payload", "bits": 5},
+        {"name": "ff", "bits": 1},
+        {"name": "first_rf", "bits": 3},
+        {"name": "first_frame", "bits": 8},
+        {"name": "group", "bits": 8},
+        {"name": "cod", "bits": 3},
+        {"name": "mod", "bits": 3},
+        {"name": "rotation", "bits": 1},
+        {"name": "fec_type", "bits": 2},
+        {"name": "blocks_max", "bits": 10},
+        {"name": "frame_interval", "bits": 8},
+        {"name": "il_length", "bits": 8},
+        {"name": "il_type", "bits": 1},
+        {"name": "inband_a", "bits": 1},
+        {"name": "inband_b", "bits": 1},
+        {"name": "reserved1", "bits": 11},
+        {"name": "mode", "bits": 2},
+        {"name": "static", "bits": 1},
+        {"name": "static_padding", "bits": 1}
+      ]
+    },
+    {"name": "fef_length_msb", "bits": 2},
+    {"name": "reserved2", "bits": 30},
+    {"name": "aux", "repeat": "num_aux", "fields": [{"name": "type", "bits": 4}, {"name": "conf", "bits": 28}]},
+    {"name": "frame_idx", "bits": 8},
+    {"name": "sub_slice_interval", "bits": 22},
+    {"name": "type_2_start", "bits": 22},
+    {"name": "change_counter", "bits": 8},
+    {"name": "start_rf_idx", "bits": 3},
+    {"name": "reserved1", "bits": 8},
+    {
+      "name": "dynamic",
+      "repeat": "num_plp",
+      "pick": {"match": {"id": {"param": "plp"}}, "prefix": "dyn_"},
+      "fields": [
+        {"name": "id", "bits": 8},
+        {"name": "start", "bits": 22},
+        {"name": "blocks", "bits": 10},
+        {"name": "reserved2", "bits": 8}
+      ]
+    },
+    {"name": "end", "from": {"param": "info"}, "bits": 0}
+  ],
+  "crc": "crc32_mpeg2",
+  "payload": "0"
+}

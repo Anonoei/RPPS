@@ -27,6 +27,9 @@ says the direction) or its per-block "shift" (`rpps.code.types.interleave`). Eve
                   address bitrev(j) 2^bits + ((m + 1) table[j] mod 2^bits), values of n or more skipped (a table-driven,
                   bit-reversed, pruned turbo interleaver). "table": T odd multipliers; "bits": default the fewest that
                   reach n
+    rotated       "of": a permutation of n, taken `count` times, each over its own stretch, copy j shifted cyclically by
+                  s = "shift"[j % period]: (of[i] + s) mod n ("shift": a list or a permutation; "period": default its
+                  length). A cell interleaver that shifts one permutation from block to block
     inverse       "of": a permutation, inverted: p(of(i)) = i (a symbol interleaver that writes where it reads on every
                   other block: concat of it and its inverse)
 
@@ -121,6 +124,18 @@ def inverse(of, n=None):
         raise ValueError(f"inverse: n = {n} for a permutation of {len(p)}")
     return np.argsort(p)
 
+def rotated(of, shift, count, period=None, n=None):
+    p, shift = permutation(of), permutation(shift) if isinstance(shift, dict) else np.asarray(shift, dtype=np.int64)
+    count = int(count)
+    period = len(shift) if period is None else int(period)
+    if count < 0 or not 1 <= period <= len(shift):
+        raise ValueError(f"rotated: a count of 0 or more and a period within the {len(shift)} shifts, not {count}, {period}")
+    s = shift[np.arange(count) % period]
+    out = ((p[None, :] + s[:, None]) % max(len(p), 1) + np.arange(count)[:, None]*len(p)).reshape(-1)
+    if n is not None and int(n) != len(out):
+        raise ValueError(f"rotated: n = {n} for {len(out)}")
+    return out
+
 def bit_reversed(n, bits=None):
     bits = _bits_of(n) if bits is None else int(bits)
     k = np.arange(1 << bits, dtype=np.int64)
@@ -182,7 +197,7 @@ def concat(parts, count=None, first=0, n=None):
 
 GENERATORS = {"lfsr": lfsr, "congruential": congruential, "bit_reversed": bit_reversed, "polynomial": polynomial,
               "twist": twist, "concat": concat, "inverse": inverse,
-              "row_multiply": row_multiply}
+              "rotated": rotated, "row_multiply": row_multiply}
 
 def permutation(spec):
     """The permutation (int64 array) a spec gives: a list as it is, or {"kind": ..., ...} (the module docstring);

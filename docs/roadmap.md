@@ -171,7 +171,7 @@ Not checked against the system's text; writing one may show something missing.
 
 | System | Missing |
 |---|---|
-| DVB-T2 | Bit interleavers, time interleaving across frames, L1 signalling (its frequency interleaver and L1 rate matching ship) |
+| DVB-T2 (`dvbt2/base`) | FFT size, guard interval, pilot pattern and frame length found from the signal (P1 and L1-pre say them), MISO, T2-Lite, time-frequency slicing, future extension frames between T2 frames, a common PLP joined to its data PLP, in-band signalling, GSE, auxiliary streams; channel estimates that follow a moving channel on the carriers only P2 pilots; tested synthetically only |
 | DRM (`drm/am`, `drm/plus`) | Splitting a multiplex frame into its streams, audio decoding, packet mode, SDC entities beyond the multiplex description, reconfiguration and a change of occupancy, MSC mode or interleaver depth without acquiring again, mode E's AFS references; tested synthetically only |
 | ISDB-T (`isdbt/native`) | Transport stream remultiplexing, detecting the mode, guard and which segments are differential, switching at the announced frame (new parameters are followed a frame late), AC and emergency information, transmit; tested synthetically only |
 | IEEE 802.11n | Beyond `ieee80211n/ht_mixed`: LDPC rate matching across codewords (the matrices ship), more spatial streams (stream parser, HT-LTF mapping, multi-antenna sync), STBC, the short guard interval, 40 MHz, greenfield, A-MPDU deaggregation, one profile for HT and 802.11a/g bursts |

@@ -15,6 +15,8 @@
      "end": "table_id == 255",                       filler: the rest of the frame is not packets
      "carried_check": {"crc": "crc8_dvbs2", "bits": 8, "restore": "0x47"},
      "keep": "8*188",                                the packet's first bits given; the rest of it is its trailer
+     "prefix": "0x47",                               bytes put back before each packet given (a sync byte not sent;
+                                                     the packet's fields are read without them)
      "trailer": [...],                               fields read there and taken off (DVB-S2's ISSY and DNP)
      "insert": {"count": "dnp", "bits": 1504,         packets put back before it: `count` of them, each `head` then
                 "head": "0x471FFF10", "fill": 255},   `fill` bytes to `bits` (the null packets DVB-S2 deleted)
@@ -95,7 +97,7 @@ from .fields import Schema, Short
 
 KEYS = {"link", "id", "comment", "params", "frame_fields", "active", "starts", "pointer", "idle_frame", "channel", "count",
         "modulo", "fields", "length", "idle", "end", "max", "carried_check", "keep", "trailer", "insert", "defaults", "tx",
-        "cuts", "check", "standing"}
+        "cuts", "check", "standing", "prefix"}
 CUT_KEYS = {"link", "id", "comment", "params", "frame_fields", "active", "channel", "idle", "defaults", "cuts", "check",
             "standing"}
 
@@ -197,6 +199,11 @@ class Packets(Framed):
             from .serial import load
             self.piece_crc, self.check_name = load(f"crc/{spec['check']}").encoder, spec["check"]
         self.keep = spec.get("keep")
+        prefix = str(spec.get("prefix", "0x"))
+        nb = 4*(len(prefix) - 2)
+        if not prefix.lower().startswith("0x") or nb % 8:
+            raise ConfigError(f"link packets {name}: prefix is whole bytes in hexadecimal (\"0x47\"), not {prefix!r}")
+        self.prefix = np.array([(int(prefix, 16) >> i) & 1 for i in range(nb - 1, -1, -1)] if nb else [], dtype=bool)
         self.trailer = Schema(spec["trailer"], "msb", f"packets {name} trailer") if spec.get("trailer") else None
         ins = spec.get("insert")
         self.insert = None
@@ -533,6 +540,8 @@ class Packets(Framed):
                 fields.update(got)
                 values.update({k: v for k, v in got.items() if not isinstance(v, (list, dict))})
         hb = self.header_bits
+        if len(self.prefix):
+            pkt, hb = np.concatenate((self.prefix, pkt)), hb + len(self.prefix)
         f = {**fields, **({"channel": ch["key"]} if self.channel is not None else {})}
         emit(meta, self, None, f, pkt, ok, at, frame=pkt, parts={"header": (0, hb), "payload": (hb, len(pkt) - hb)} if hb
              else {"payload": (0, len(pkt))})

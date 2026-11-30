@@ -236,3 +236,51 @@ def test_select_age_with_a_delay_counts_from_the_frame_read(rng):
     select = {"body": {"step": "sig", "delay": 2, "when": "(start + age) % 3 == 0"}}
     got, _, _ = run(profile(take=[[40, 48]], select=select), bits, cuts_of(len(bits), rng))
     assert np.array_equal(got, np.concatenate([sent[k][40:48] for k in range(2, 8) if numbers[k] % 3 == 0]))
+
+def test_an_address_space_and_two_headers_fields(rng, tmp_path):
+    """"within": the ranges count in an address space cut from the frame; "step": a list, the fields taken together (here
+    the start from one header, the count of bytes from another branch's)"""
+    (tmp_path / "header/link/test_take/size.json").write_text('{"type": "link", "comment": "test", "framed": true,'
+        ' "length": 24, "fields": [{"name": "size", "bits": 8}], "crc": "crc16_genibus"}')
+    more = rp.link.load("header/test_take/size")
+    signals = [(0, 2), (1, 3), (3, 4), (2, 1)]
+    bits, sent = frames([(start, 1) for start, _ in signals], rng, bad={2})
+    for k, (_, size) in enumerate(signals):
+        bits[k*FRAME + 32:k*FRAME + 56] = more.build({"size": size})
+        sent[k] = bits[k*FRAME:(k + 1)*FRAME]
+    take = {"step": ["sig", "size"], "fresh": True, "within": [[88, 96], [56, 80]],
+            "ranges": [[{"calc": "start*8"}, {"calc": "min((start + size)*8, 32)"}]]}
+    spec = {"branch": "split", "frame": FRAME, "order": ["head", "sizes", "body"],
+            "take": {"head": [[0, 32]], "sizes": [[32, 56]], "body": take},
+            "branches": {"head": [{"code": "uncoded", "id": "u"}, {"link": "header", "id": "sig", "name": "test_take/sig"}],
+                         "sizes": [{"code": "uncoded", "id": "w"}, {"link": "header", "id": "size", "name": "test_take/size"}],
+                         "body": [{"code": "uncoded", "id": "v"}]}}
+    space = [np.r_[f[88:96], f[56:80]] for f in sent]
+    right = np.concatenate([s[a*8:min(a + n, 4)*8] for k, (s, (a, n)) in enumerate(zip(space, signals)) if k != 2])
+    for cuts in (None, cuts_of(len(bits), rng)):
+        got, reports, _ = run(Profile("test/take", {"steps": [spec]}), bits, cuts)
+        assert [r["at"] for r in reports] == [2*FRAME] and np.array_equal(got, right)
+
+def test_controls_from_the_frames_start(rng):
+    """A header at its frame's end drives a later branch's step from the frame's start with "at": "frame", from behind
+    itself without"""
+    head = rp.link.load("header/test_take/sig")
+    counts = [1, 2, 2, 1]
+    bits = rng.integers(0, 2, FRAME*len(counts)).astype(bool)
+    for k, n in enumerate(counts):
+        bits[k*FRAME + 64:(k + 1)*FRAME] = head.build({"start": n, "kind": 0})
+    spec = {"branch": "split", "frame": FRAME, "order": ["head", "body"], "take": {"head": [[64, 96]], "body": [[0, 32]]},
+            "branches": {"head": [{"code": "uncoded", "id": "u"}, {"link": "header", "id": "sig", "name": "test_take/sig"}],
+                         "body": [{"code": "uncoded", "id": "v"}, {"link": "header", "id": "raw", "name": "test_take/raw"}]}}
+    def sizes(at):
+        drive = {"frame": 0, "length": {"calc": "start*8"}}
+        controls = {"sig": {**at, "drive": {"raw": drive}}}
+        _, _, messages = run(Profile("test/take", {"steps": [spec], "controls": controls}), bits, cuts_of(len(bits), rng))
+        return [(m.bits, m.sample//32) for m in messages if m.kind == "raw"]
+    got = sizes({"at": "frame"})
+    assert [b for b, _ in got] == [8*n for n in counts for _ in range(4//n)] # each body frame cut as its own header says
+    assert [b for b, _ in sizes({})] != [b for b, _ in got]
+    trunk = {"link": "header", "id": "t", "name": "test_take/sig", "length": FRAME}
+    controls = {"t": {"at": "frame", "drive": {"raw": {"length": 32}}}}
+    with pytest.raises(ConfigError, match="a header's in a branch"):
+        Profile("test/take", {"steps": [trunk, spec], "controls": controls}).rx()

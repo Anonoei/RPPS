@@ -82,6 +82,16 @@ overlapping) is not read, and reported in the stream's control reports ({"what":
 frame's start, "why": ...}). A branch counts the items it read, so a code in it goes on from frame to frame as if the
 frames not read had not been there.
 
+**Address spaces.** Where signalling counts in addresses that skip parts of the frame (a multiplex whose pipes are numbered
+from behind the signalling cells), "within" lists the frame's ranges that make the address space, in address order
+(written as "ranges" are), and "ranges" then count in it (null: to the space's end). "step" may also be a list of steps,
+their fields taken together (a later one's winning): a size an outer header gave, a start an inner one did. A frame is
+read once each of them has said something.
+
+**From the frame's start.** A header drives the branches after it from just after what it was read from, which is mid-frame
+where its items are interleaved over the frame ahead of some of theirs. A controls entry of such a header with "at":
+"frame" drives them from the start of the frame the header started in: they read that frame with what it said.
+
 A header's repeated fields would apply their changes again at every frame: for steps whose frames don't start where the
 signalling lands (a superframe), its controls entry says "on_change" (rpps.profile.control).
 
@@ -165,7 +175,7 @@ def take_spec(spec, where):
         raise ConfigError(f"{where}: unit {unit}: whole groups of at least one item")
     return ranges, unit
 
-_TAKE_KEYS = {"step", "ranges", "values", "table", "unit", "fresh", "delay", "comment"}
+_TAKE_KEYS = {"step", "ranges", "within", "values", "table", "unit", "fresh", "delay", "comment"}
 _EVAL_ERRORS = (ConfigError, TypeError, ValueError, ArithmeticError, IndexError, KeyError)
 
 def signalled(spec):
@@ -185,10 +195,20 @@ class TakeRule:
         self.table = table(spec["table"]) if spec.get("table") else None
         if self.unit < 1:
             raise ConfigError(f"{where}: unit {self.unit}: whole groups of at least one item")
-        if not isinstance(spec["ranges"], (list, tuple)) or not spec["ranges"]:
-            raise ConfigError(f"{where}: ranges is a list of [start, end] or {{\"range\": [start, end], \"count\": n}}")
-        self.items = []
-        for r in spec["ranges"]:
+        self.items = self._parse(spec["ranges"], "ranges", where)
+        self.within = None if spec.get("within") is None else self._parse(spec["within"], "within", where)
+        steps = spec["step"]
+        self.steps = [steps] if isinstance(steps, str) else list(steps)
+        if not self.steps:
+            raise ConfigError(f"{where}: a signalled take needs a step")
+
+    @staticmethod
+    def _parse(ranges, key, where):
+        """[(start, end, count)] of a list of ranges"""
+        if not isinstance(ranges, (list, tuple)) or not ranges:
+            raise ConfigError(f"{where}: {key} is a list of [start, end] or {{\"range\": [start, end], \"count\": n}}")
+        items = []
+        for r in ranges:
             count = 1
             if isinstance(r, dict):
                 if set(r) - {"range", "count"} or "range" not in r:
@@ -200,7 +220,8 @@ class TakeRule:
                 if not (v is None or (isinstance(v, int) and not isinstance(v, bool))
                         or (isinstance(v, dict) and set(v) == {"calc"})):
                     raise ConfigError(f"{where}: a range's bounds and count are whole numbers or {{\"calc\": ...}}, not {v!r}")
-            self.items.append((r[0], r[1], count))
+            items.append((r[0], r[1], count))
+        return items
 
     def index(self, fields, length, read=0):
         """(items of a frame of `length` the branch reads by these fields, None), or (None, why it can't be read).
@@ -217,25 +238,30 @@ class TakeRule:
             if v is not None and (isinstance(v, bool) or v != int(v)):
                 raise ValueError(f"{v!r} is not a whole number")
             return None if v is None else int(v)
-        parts = []
-        try:
-            for a, e, count in self.items:
+        def expand(items, size, what):
+            parts = []
+            for a, e, count in items:
                 n = value(count, None)
-                if not 0 <= n <= length:
-                    return None, f"{n} ranges in a frame of {length}"
+                if not 0 <= n <= size:
+                    raise ValueError(f"{n} ranges in {what} of {size}")
                 for i in range(n):
                     first, end = value(a, i), value(e, i)
-                    end = length if end is None else end
-                    if not 0 <= first <= end <= length:
-                        return None, f"range [{first}, {end}] of a frame of {length}"
+                    end = size if end is None else end
+                    if not 0 <= first <= end <= size:
+                        raise ValueError(f"range [{first}, {end}] of {what} of {size}")
                     parts.append(np.arange(first, end))
+            return np.concatenate(parts).astype(np.int64) if parts else np.zeros(0, np.int64)
+        try:
+            space = None if self.within is None else expand(self.within, length, "a frame")
+            idx = expand(self.items, length if space is None else len(space), "a frame" if space is None else "a space")
         except _EVAL_ERRORS as err:
             return None, str(err)
-        idx = np.concatenate(parts) if parts else np.zeros(0, np.int64)
+        if space is not None:
+            idx = space[idx]
         idx = idx[:len(idx)//self.unit*self.unit]
         if len(np.unique(idx)) != len(idx):
             return None, "ranges overlap"
-        return idx.astype(np.int64), None
+        return idx, None
 
 def take_index(ranges, unit, length):
     """Items of a frame of `length` a branch reads: its ranges in order (an open end: to the frame's end), as many as
@@ -319,6 +345,10 @@ class BranchChain(Runner):
         if origin >= 0 and step in self.bus.entries:
             entry = self.bus.entries[step]
             start = at if group is None else group
+            if entry.from_frame:
+                first = self.trunk_pos(int(round(self._back(start, origin, 0)))) # the header's first item
+                self.bus.post(self.branch, entry, fields, self.bus.frame_start(first))
+                return
             self.bus.post(self.branch, entry, fields, self._after(at, start, origin))
             if span: # Fields that hold for a span go back to the defaults after it, in the driven branches too
                 self.bus.post(self.branch, entry, entry.revert(fields), self._after(at + span, start, origin))
@@ -361,6 +391,11 @@ class _Bus:
     def __init__(self, entries, owner):
         self.entries, self.owner = entries, owner # owner: step id -> branch name
         self.queue = []
+        self.frames = [] # The frames [(start, end)] being read, at trunk positions
+
+    def frame_start(self, pos):
+        """The start of the frame trunk position pos is in"""
+        return next((a for a, e in reversed(self.frames) if a <= pos), pos)
 
     def post(self, branch, entry, fields, pos):
         targets = {self.owner[sid] for sid in entry.drive if sid in self.owner} - {branch}
@@ -439,10 +474,11 @@ class BranchRunner:
                                   f"every frame from the first that holds")
             self._source(rule, b, "select", self.select_from)
         for b, rule in self.take_rules.items():
-            self._source(rule.spec, b, "take", self.take_from)
+            for sid in rule.steps:
+                self._source({**rule.spec, "step": sid}, b, "take", self.take_from.setdefault(b, {}), sid)
 
-    def _source(self, rule, b, what, found):
-        """Check the step a `select` or signalled `take` of branch b reads; a branch's is put in `found`"""
+    def _source(self, rule, b, what, found, key=None):
+        """Check the step a `select` or signalled `take` of branch b reads; a branch's is put in `found`, under `key`"""
         sid, delay = rule["step"], rule.get("delay", 0)
         if isinstance(delay, bool) or not isinstance(delay, int) or delay < 0:
             raise ConfigError(f"{self.name}: {what} of {b!r}: \"delay\" is a number of frames, 0 or more, not {delay!r}")
@@ -456,7 +492,7 @@ class BranchRunner:
         if src is None or names.index(src) >= names.index(b):
             why = "no such step" if src is None else f"in branch {src!r}, which does not run before it (order {names})"
             raise ConfigError(f"{self.name}: {what} of {b!r}: {sid!r}: {why}: a step of the trunk, or of a branch before {b!r}")
-        found[b] = src
+        found[b if key is None else key] = src
 
     def __repr__(self):
         return f"<BranchRunner {self.name}: {self.trunk!r} | " + ", ".join(f"{k}: {v!r}" for k, v in self.chains.items()) + ">"
@@ -506,6 +542,7 @@ class BranchRunner:
         frames = []
         if self.frame is not None or self.framed:
             data, frames = self._frames(data)
+        self.bus.frames = frames
         parent = data.meta.stream
         subs = parent.states.get(self)
         if subs is None: # The branches' streams, made when the runner first runs in this stream (as rp.Tee's)
@@ -585,7 +622,7 @@ class BranchRunner:
             read = [True]*len(frames)
         rule = self.take_rules.get(name)
         if rule is not None:
-            fields = self._fields("take", name, rule.spec, self.take_from, frames, data, subs)
+            fields = self._fields("take", name, rule.spec, self.take_from[name], frames, data, subs)
         first, pieces, taken = t.count, [], []
         for k, ((f, e), r) in enumerate(zip(frames, read)):
             idx = None
@@ -625,14 +662,24 @@ class BranchRunner:
 
     def _fields(self, what, name, rule, found, frames, data, subs):
         """The fields that decide each of `frames` for branch `name`'s `select` or `take` (what): those of the rule's step
-        as they stood for the frame, or, "delay": d, for the frame d before it ({}: none), with their `age`"""
-        st = data.meta.stream.states.setdefault((self, what, name), {"i": 0, "fields": {}, "late": [], "frame": 0, "at": 0})
-        # (a cursor into the log, the frames counted, and the frame of the last publication)
-        if name in found:
-            out = self._branch_fields(rule, self.chains[found[name]], frames, subs[found[name]], st)
-        else:
-            with self._tlock: # (the trunk's maps and log, as far as it has come: past every frame here)
-                out = self._trunk_fields(rule, frames, data, st)
+        as they stood for the frame, or, "delay": d, for the frame d before it ({}: none), with their `age`. A take's
+        "step" may list several, whose fields are taken together (their age: the stalest's)"""
+        sids = rule["step"] if what == "take" and not isinstance(rule["step"], str) else [rule["step"]]
+        each = []
+        for sid in sids:
+            key = sid if what == "take" else name # (where its source branch is found)
+            # A cursor into the log, the frames counted, and the frame of the last publication
+            at = data.meta.stream.states.setdefault((self, what, name, sid), {"i": 0, "fields": {}, "frame": 0, "at": 0})
+            one = {**rule, "step": sid}
+            if key in found:
+                each.append(self._branch_fields(one, self.chains[found[key]], frames, subs[found[key]], at))
+            else:
+                with self._tlock: # (the trunk's maps and log, as far as it has come: past every frame here)
+                    each.append(self._trunk_fields(one, frames, data, at))
+            at["frame"] += len(frames)
+        out = [({k: v for f, _ in row for k, v in f.items()}, min(a for _, a in row)) if all(f for f, _ in row) else ({}, 0)
+               for row in zip(*each)]
+        st = data.meta.stream.states.setdefault((self, what, name), {"late": [], "frame": 0})
         delay = rule.get("delay", 0)
         if delay:
             q = st["late"] + out

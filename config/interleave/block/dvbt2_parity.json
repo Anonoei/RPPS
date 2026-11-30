@@ -1,0 +1,14 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 parity interleaver (6.1.3) of the LDPC codeword: the information bits as they are, parity bit K + 360t + s",
+    "of the output is parity bit K + qs + t of the codeword (0 <= s < 360, 0 <= t < q = (n - K)/360)"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 6.1.3, tables 8",
+  "tags": ["dvb-t2"],
+  "params": {
+    "n": {"default": 16200, "type": "int", "choices": [16200, 64800]},
+    "k": {"default": 7200, "type": "int", "min": 360, "max": 64800, "comment": "K_ldpc"}
+  },
+  "perm": {"each": "i if i < k else k + (n - k)//360*((i - k)%360) + (i - k)//360", "n": {"param": "n"}}
+}

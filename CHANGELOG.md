@@ -110,6 +110,18 @@ what to use instead.
   publishes each period's `bits`; `link packets` takes `"standing"` params, which start no frame; a
   message's `"bits"` can be a `{"calc"}` over the step's controlled parameters.
 - Block codes: `"pad"`, zero bits sent after the word and dropped on decoding.
+- DVB-T2: profile `dvbt2/base` (receive only: SISO, one PLP to transport stream, L1-pre and L1-post decoded and
+  driving the PLP's slices, interleaving and codes frame by frame; FFT size, guard and pilot pattern given), its
+  T2-frame resource map (`dvbt2/frame`), P1 preamble (`preamble/dvbt2_p1`), L1 and HEM headers, bit, parity, column
+  twist, demultiplexing and frame-wide cell and time interleavers, and the two LDPC codes that differ from DVB-S2's
+  (`ldpc/dvbt2_16200_3_5`, `dvbt2_64800_2_3`). Synthetic tests only.
+- Preambles of frequency-shifted repetitions that carry signalling (sequence type `"repeated"`), found with
+  `rp.sync.RepeatedPreambleSync` (`sync ofdm`, method `preamble`); resource maps take `"gap"`, samples of another
+  structure before each frame, which `rp.wave.OFDMTx` / `OFDMRx` send and pass over.
+- A branch's signalled `take` takes `"within"` (an address space the ranges count in) and a list of steps; a controls
+  entry takes `"at": "frame"` (later branches read the whole frame with it); link header fields take `"pick"` (one
+  element of a repeated group by name); `link packets` `"prefix"`; permutation rule `rotated`; `symbol interleave` and
+  `qdelay` steps take a controlled `frame`, `qdelay` a controlled `length` and `delay`.
 - GSM downlink: `gsm/downlink` (SCH, and the BCCH/CCCH blocks with the training sequence the SCH gives), `gsm/tch_fs`
   (a full rate speech channel on its timeslot) and `gsm/edge_mcs5` (EGPRS MCS-5 header and data). Synthetic tests only.
   Block type `uep` takes `"termination": "tailbiting"`; constellation maps "GSM" (8PSK) and "DVB-RCS2" (8PSK, 16QAM).

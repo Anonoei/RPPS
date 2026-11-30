@@ -1,0 +1,8 @@
+{
+  "type": "recurrence",
+  "comment": "DVB-T2 P1 scrambling: the baseband scrambler's register 1+x^14+x^15 from 100111001000110",
+  "ref": "ETSI EN 302 755 V1.4.1 9.8.2.2",
+  "tags": ["dvb-t2"],
+  "sequences": [{"length": 15, "taps": [0, 1], "init": [0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1]}],
+  "skip": 15
+}

@@ -11,6 +11,9 @@ definition, config/ofdm/<group>/<name>.json, `rp.symbol.load_map("<group>/<name>
      "cps": [96, 32, 0],                       the first symbols' own prefixes (of a frame, or of a burst); the rest: "cp"
      "frame": 76,                              symbols a frame: the layout repeats ("frames": after how many frames)
      "head": 3, "period": 127,                 no "frame" (a burst): "head" symbols once, then the layout repeats every "period"
+     "gap": {"preamble": "preamble/..", "values": {...}},      before each frame's first symbol, samples that are no symbol:
+                                               a count of them, or a preamble definition (rpps.sequence.repeated) with the
+                                               values it is sent with (rpps.sync.RepeatedPreambleSync finds frames by it)
      "differential": "time",                   data cells carry changes: from the same carrier one symbol before ("time"), or from
                                                 the active carrier before in the symbol ("frequency")
      "cells": [group, ...]}                    in order, a later group overriding an earlier; active cells no group names are data
@@ -70,6 +73,16 @@ class Cells(NamedTuple):
     pilots: np.ndarray
     training: np.ndarray
 
+def _table(v):
+    """A parameter in expressions: a list as an array, one whose rows differ in length as it is (indexed a dimension at a
+    time)"""
+    if not isinstance(v, list):
+        return v
+    try:
+        return np.asarray(v)
+    except ValueError:
+        return v
+
 def _span(spec, where, inclusive):
     """The integers of a list, a number or {"from", "to", "step"}"""
     if isinstance(spec, (int, np.integer)):
@@ -86,7 +99,7 @@ class ResourceMap:
     KEPT = 4096 # symbol layouts remembered
 
     def __init__(self, n_fft, cp, carriers, cells=(), null=(), cps=(), frame=None, frames=1, head=None, period=1,
-                 differential=None, name="ofdm", params=None):
+                 differential=None, name="ofdm", params=None, gap=0):
         self.name = name
         self.n_fft, self.cp = int(n_fft), int(cp)
         if self.n_fft < 2 or self.cp < 0:
@@ -110,6 +123,17 @@ class ResourceMap:
         if differential not in (None, "time", "frequency"):
             raise ConfigError(f"{name}: differential is \"time\" or \"frequency\", not {differential!r}")
         self.differential = differential
+        self.preamble, self._values_sent = None, {}
+        if isinstance(gap, dict):
+            from .. import sequence
+            if set(gap) - {"preamble", "values", "comment"} or "preamble" not in gap:
+                raise ConfigError(f"{name}: gap is a number of samples or {{\"preamble\": name, \"values\": {{...}}}}")
+            self.preamble = sequence.load(gap["preamble"])
+            self._values_sent = dict(gap.get("values", {}))
+            gap = self.preamble.length
+        self.gap = int(gap)
+        if self.gap < 0 or (self.gap and self.frame is None):
+            raise ConfigError(f"{name}: a gap of 0 or more samples, before each frame (\"frame\")")
         self.groups = [dict(g) for g in cells]
         for j, g in enumerate(self.groups):
             unknown = sorted(set(g) - _GROUP_KEYS)
@@ -123,7 +147,7 @@ class ResourceMap:
                 if "carriers" not in g:
                     raise ConfigError(f"{name} cells {j}: \"raw\" says which `carriers`")
                 self.raw |= np.isin(self.active, _span(g["carriers"], f"{name} cells {j}", True))
-        self.params = {k: np.asarray(v) if isinstance(v, list) else v for k, v in (params or {}).items()}
+        self.params = {k: _table(v) for k, v in (params or {}).items()}
         self._kept, self._sequences = {}, {}
         for l in range(min(self.cycle_end, 8)): # Mistakes show at load, not mid-stream
             self.symbol(l)
@@ -162,18 +186,27 @@ class ResourceMap:
         return self.n_fft + self.cp_of(l)
 
     def offset(self, l):
-        """Samples before symbol l, from the stream's (frame's) first"""
-        return sum(self.length(j) for j in range(l))
+        """Samples before symbol l (of a frame), from the stream's (frame's) first, its gap included"""
+        return self.gap + sum(self.length(j) for j in range(l))
 
     @property
     def frame_samples(self):
         if not self.frame:
             raise ConfigError(f"{self.name}: no frames (a burst's layout)")
-        return self.offset(self.frame)
+        return self.offset(self.frame) # (the gap, then the symbols)
 
     def timing(self):
         """The arguments rp.wave.OFDMTx and OFDMRx take"""
-        return {"n_fft": self.n_fft, "n_cp": self.cp, "cps": self.cps, "frame": self.frame}
+        out = {"n_fft": self.n_fft, "n_cp": self.cp, "cps": self.cps, "frame": self.frame}
+        if self.gap:
+            out["gap"] = self.gap if self.preamble is None else self.preamble_waveform()
+        return out
+
+    def preamble_waveform(self):
+        """The gap's preamble as transmitted: at the mean power of the frame's first symbols, data cells of unit power"""
+        power = np.mean([(np.sum(np.abs(c.values)**2) + len(c.data))/self.n_fft
+                         for c in (self.symbol(l) for l in range(min(self.frame, 16)))])
+        return (self.preamble.waveform(self._values_sent)*np.sqrt(power)).astype(np.complex64)
 
     # ---- cells
 
@@ -349,7 +382,7 @@ class ResourceMap:
 
 DOMAIN = _config.register_domain("ofdm", {"ofdm": lambda name, obj: _load(name, obj)})
 
-_KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "frame", "frames", "head", "period", "differential")
+_KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "frame", "frames", "head", "period", "differential", "gap")
 
 def _load(name, obj):
     for k in ("n_fft", "cp", "carriers"):

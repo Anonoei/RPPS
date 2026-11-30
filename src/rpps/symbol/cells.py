@@ -18,6 +18,12 @@ class _Cells(Modulation):
     ENCODE_GIVES, DECODE_GIVES = Rep.SYMBOLS, Rep.SYMBOLS
     _restart = False
     restarts = True # What it carries begins again at a frame start
+    CONTROLS = {"frame": "live"}
+
+    def control(self, frame=None):
+        """A profile's change: a frame starts here (`mark_frame`)"""
+        if frame is not None:
+            self.mark_frame()
 
     def takes(self, encode):
         return {Rep.SYMBOLS}
@@ -193,6 +199,7 @@ class QDelay(_Cells):
     (`rp.symbol.load("qam/dvbt2_16qam", rotated=True)`).
     """
     name = "QDelay"
+    CONTROLS = {"frame": "live", "length": "restart", "delay": "restart"}
 
     def __init__(self, length, delay=1):
         super().__init__()

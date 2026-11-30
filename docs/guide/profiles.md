@@ -264,8 +264,12 @@ signalling needs ([`rpps.profile.branch`](../api/profile.md), `rpps.profile.cont
 | records among many (the wanted sub-channel's) | `{"link": "packets"}` to cut them, `idle` on a param or a header's `select` |
 | a frame cut where its header lists, each piece checked | `{"link": "packets", "cuts": [...], "check": ...}` |
 | a superframe found by its header's check word | `{"sync": "align", "check": {"crc", "over", "field"}, "stride"}` |
+| addresses that skip the signalling cells | `"within"` in the `take`: the address space the ranges count in |
+| a size from one header, a place from another | `"step"`: a list |
+| the whole frame read with what its first symbols said | `"at": "frame"` in the controls entry |
 
-`dab/mode1` is made this way: `service` or `subch` picks the sub-channel from the FIC, and DAB+ audio super frames are
+`dvbt2/base` is a longer one: L1-pre places and sizes L1-post, which places the pipe and picks its interleavers,
+constellation and codes. `dab/mode1` is made this way: `service` or `subch` picks the sub-channel from the FIC, and DAB+ audio super frames are
 cut into access units:
 
 ```python
