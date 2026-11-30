@@ -275,6 +275,37 @@ def test_tdm_profile(rng, pattern, cm):
     for name in whole:
         np.testing.assert_array_equal(cut[name], whole[name])
 
+@pytest.mark.kernels
+def test_tdm_found(rng):
+    """The modulation found at acquisition, the frame's length learned from the signalling field"""
+    sps = 2
+    symbols, packets, _ = tdm(rng, 14, pattern=10, cm=1)
+    x = (rp.Data(symbols.astype(np.complex64), sps=1, flush=True) + rp.wave.Shape(sps, rp.signal.filters.load("pulse/rrc/0p35")))
+    x = np.concatenate((np.zeros(777), np.asarray(x.data), np.zeros(2000)))
+    x = (x + 0.1*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    rx = rp.profile.load("dvbsh/tdm_auto", sps=sps).rx()
+    out = rx(rp.Data(x, Fs=2.0, sps=sps, flush=True))
+    assert rx.found == {"modulation": "qpsk", "frame_cus": 24}
+    data = np.concatenate([np.asarray(o["data"].data) for o in out if "data" in o])
+    assert packets_in(data, packets) [1] >= 90
+
+@pytest.mark.kernels
+def test_tdm_found_8psk(rng):
+    """8PSK, sent by the profile: found from its signalling field"""
+    tx, packets = rp.profile.load("dvbsh/tdm", modulation="8psk", frame_cus=24, sps=2).tx(), 16*14
+    fields = {"signalling": {"frame_width_cus": 24, "punct_pat_id": 10, "common_multiplier": 1, "late_taps": 48, "slices": 1}}
+    payload = rng.integers(0, 2, packets*1496).astype(bool)
+    frames = [{"signalling": b"", "data": part} for part in np.split(payload, 14)]
+    for f in frames:
+        f["signalling"] = np.zeros(1034, bool)
+    x = np.concatenate([np.asarray(o.data) for o in (tx(frames, fields=[fields]*14, rate=1.0), tx.flush())])
+    x = np.concatenate((np.zeros(500), x, np.zeros(2000)))
+    x = (x + 0.03*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    rx = rp.profile.load("dvbsh/tdm_auto", sps=2).rx()
+    out = rx(rp.Data(x, Fs=2.0, sps=2, flush=True))
+    assert rx.found == {"modulation": "8psk", "frame_cus": 24}
+    assert len(np.concatenate([np.asarray(o["data"].data) for o in out if "data" in o])) >= 40*1496
+
 # ---- 5.7: OFDM, 1K
 
 CONTINUAL_1K = [0, 48, 54, 87, 141, 156, 192, 201, 255, 279, 282, 333, 432, 450, 483, 525, 531, 618, 636, 714, 759, 765,

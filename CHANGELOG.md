@@ -100,6 +100,7 @@ what to use instead.
   frame it starts at.
 - `dvbsh/tdm` takes the physical layer scrambling code (`code`); `sequence/dvbs2_pl` takes the Gold code `n`;
   recurrence sequence components take `"advance"`.
+- Profile `dvbsh/tdm_auto`: DVB-SH TDM's modulation found at acquisition, the SH frame length from its signalling.
 - Block codes: `"send"`, the codeword positions sent, in order. Forney interleavers take symbols of any width.
 - ISDB-T (ARIB STD-B31): profile `isdbt/native` (modes 1-3, coherent and DQPSK segments, receive only): each frame's
   TMCC sets the three layers' segments, modulation, code rate and time interleaving; each layer's transport packets are
