@@ -122,11 +122,11 @@ def _code(kind, spec, rep, ctx):
     if kind in ("block", "conv", "interleave"): # {"code": "conv", "name": "k7_171_133/3_4"}; a null name: a header names it
         folder, name = kind, _need(spec, "name", f"code {kind}")
         def make():
+            args = dict(spec.get("args") or {})
             if name is None: # Nothing (yet): a header names the code
                 op = {"block": code.Block, "interleave": code.Interleaver, "conv": code.Convolutional}[folder](None, None)
-                op.folder, op.name = folder, "none"
+                op.folder, op.name, op.load_args = folder, "none", args
                 return op
-            args = dict(spec.get("args") or {})
             if ctx.get("cache"): # A restart: the definition as loaded before, in an operator of its own
                 op = copy.copy(code.cached(f"{folder}/{name}", **args))
                 op._restart = False

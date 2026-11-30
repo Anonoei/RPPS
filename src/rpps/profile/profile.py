@@ -265,12 +265,14 @@ class Profile:
             raise ConfigError(f"profile {self.name}: no message kinds {sorted(unknown)} (gives {sorted(have)})")
         need = {have[k] for k in kinds}
         br = self.steps[-1] if self.steps[-1].category == "branch" else None
+        chains = [self.steps[:-1], *br.obj.values()] if br else [self.steps]
         grew = True
         while grew:
             before = len(need)
+            built = {st.id for chain in chains for st in self._cut(chain, need)} # (those before a needed one feed it)
             read = {name for name, chain in br.obj.items() if any(st.id in need for st in chain)} if br else set()
             for e in self.controls.values(): # (a header that starts the branch step's frames drives the branches read)
-                if any(sid in need or (read and sid == br.id) for sid in e.drive):
+                if any(sid in built or (read and sid == br.id) for sid in e.drive):
                     need.add(e.header)
             if read: # The steps whose fields choose the frames of a branch that is read
                 for how in ("select", "take"):

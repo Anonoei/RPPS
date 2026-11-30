@@ -307,7 +307,7 @@ class BranchChain(Runner):
             entry = self.bus.entries[step]
             start = at if group is None else group
             self.bus.post(self.branch, entry, fields, self._after(at, start, origin))
-            if span is not None: # Fields that hold for a span go back to the defaults after it, in the driven branches too
+            if span: # Fields that hold for a span go back to the defaults after it, in the driven branches too
                 self.bus.post(self.branch, entry, entry.revert(fields), self._after(at + span, start, origin))
 
     def _after(self, at, start, origin):
@@ -316,8 +316,9 @@ class BranchChain(Runner):
         `at`) hold from just after the last item read for it, not from this branch's next item (the next frame's)"""
         b = self._back(at, origin, 0)
         t = self.trunk_pos(b)
-        if self.taken is not None and start < at:
-            t = min(t, self.trunk_pos(b - 1) + 1)
+        if self.taken is not None and start < at: # (the last item read for it, found from the header's own last item:
+            t = min(t, self.trunk_pos(int(self._back(at - 1, origin, 0))) + 1) # a step that drops items may put the
+            # next one far on)
         return t
 
     def inject_params(self, sid, params, pos, key):

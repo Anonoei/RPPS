@@ -367,10 +367,12 @@ def test_a_wrong_cut_definition_is_refused(bad):
     with pytest.raises(ConfigError):
         Packets(bad)
 
-def test_params_alone_start_no_frame():
-    op = Packets({"pointer": "0", "length": "8", "params": ["want"]})
+def test_standing_params_start_no_frame():
+    op = Packets({"pointer": "0", "length": "8", "params": ["want", "pid"], "standing": ["want"]})
     op.control(want=3)
-    assert not op._start
-    op.control(length=16)
+    assert not op._start and op.values["want"] == 3
+    op.control(want=4, pid=1)
     assert op._start
+    with pytest.raises(ConfigError, match="standing"):
+        Packets({"pointer": "0", "length": "8", "standing": ["want"]})
 

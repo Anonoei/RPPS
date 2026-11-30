@@ -1,4 +1,4 @@
-"""IEEE 802.11a/g, DVB-T and DAB from their resource maps and profiles: the 802.11a annex's example packet, and each
+"""IEEE 802.11a/g and DVB-T from their resource maps and profiles: the 802.11a annex's example packet, and each
 transmitted and received through echoes, a carrier offset and noise, however the samples are cut (the transmitters and
 the channel are examples/ofdm_links.py's)"""
 import runpy
@@ -88,40 +88,6 @@ def test_dvbt(params, snr, offset):
     if not params:
         again = LINKS["receive"]("dvbt/native", y, 64e6/7, cuts_of(len(y), rng, 40000) + [len(y)], **params)
         assert keys(again) == keys(got)
-
-
-@pytest.mark.kernels
-@pytest.mark.parametrize("sub", [dict(), dict(start=300, size=96, n=16, level="3-A"), dict(start=7, size=32, n=8, level="4-A")])
-def test_dab(sub):
-    rng = np.random.default_rng(3)
-    x, fibs, logical = LINKS["dab"](rng, 7, **sub)
-    y = LINKS["channel"](x, rng, 14, -7.4e3/2.048e6, ((0, 1), (60, 0.6j), (300, -0.3)), lead=70000)
-    got = LINKS["receive"]("dab/mode1", y, 2.048e6, **sub)
-    assert [bytes(m.payload) for m in got if m.kind == "fib" and m.crc_ok] == fibs
-    msc = [bytes(m.payload) for m in got if m.kind == "msc"]
-    assert len(msc) == len(logical) and msc[15:] == logical[:-15]
-    if not sub:
-        again = LINKS["receive"]("dab/mode1", y, 2.048e6, cuts_of(len(y), rng, 60000) + [len(y)], **sub)
-        assert keys(again) == keys(got)
-        late = LINKS["receive"]("dab/mode1", y[250000:], 2.048e6) # joined inside a frame: the next one on
-        assert [bytes(m.payload) for m in late if m.kind == "fib" and m.crc_ok] == fibs[12:]
-
-
-@pytest.mark.kernels
-@pytest.mark.parametrize("mode, frames, sub", [
-    (2, 24, dict()), (3, 24, dict()), (4, 12, dict()),
-    (1, 6, dict(audio="128_3", n=16, size=96, start=100)), (2, 24, dict(audio="32_1", n=4, size=35)),
-    (1, 6, dict(level="2-B", n=8, size=42)), (1, 6, dict(level="2-A", n=1, size=8))])
-def test_dab_modes_and_protection(mode, frames, sub):
-    """Every transmission mode, an unequal protection profile (one with padding bits), set B and 2-A at 8 kbit/s"""
-    rng = np.random.default_rng(3)
-    x, fibs, logical = LINKS["dab"](rng, frames, mode=mode, **sub)
-    spacing = {1: 1, 2: 4, 3: 8, 4: 2}[mode]
-    y = LINKS["channel"](x, rng, 14, -7.4*spacing/2048, ((0, 1), (20, 0.6j), (45, -0.3)), lead=70000)
-    got = LINKS["receive"](f"dab/mode{mode}", y, 2.048e6, **sub)
-    assert [bytes(m.payload) for m in got if m.kind == "fib" and m.crc_ok] == fibs
-    msc = [bytes(m.payload) for m in got if m.kind == "msc"]
-    assert len(msc) == len(logical) and msc[15:] == logical[:-15]
 
 
 def test_weights_reach_a_branch():

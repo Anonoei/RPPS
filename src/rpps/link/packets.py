@@ -30,8 +30,9 @@ left open for the next frame. A frame lost (its channel's count skips: `modulo`)
 the pointer, drops only the packets that crossed it (`est[id]`: "lost", "misaligned"); the stream picks up again at
 the next pointer. A pointer the open packet does end at is counted `est[id]["aligned"]`: the packets' own lengths
 meeting the frames' pointers is the layer's check (random data's lengths run past them), which blind identification
-reads to tell a packet layer that is there from one that isn't (rpps.analysis.signal_profile). A frame starts at a control that gives `frame` or `length`; one that only sets params (another step's header
-choosing what is `idle`) starts none. Bits left before a pointer that are fewer than a header are filler (no packet fits there). A
+reads to tell a packet layer that is there from one that isn't (rpps.analysis.signal_profile). A control starts a frame, but for one that sets only "standing" params (`"standing": ["want"]`): values that hold
+whenever they come, from a step that has nothing to do with the frames (the record another table asks for, which `idle`
+compares with). Bits left before a pointer that are fewer than a header are filler (no packet fits there). A
 packet's length of zero or over `max` bits (default 65536*8) is taken as lost sync.
 
 Every packet is a message (kind: the step's id) with its header's fields and the `channel`, its frame the whole
@@ -94,8 +95,9 @@ from .fields import Schema, Short
 
 KEYS = {"link", "id", "comment", "params", "frame_fields", "active", "starts", "pointer", "idle_frame", "channel", "count",
         "modulo", "fields", "length", "idle", "end", "max", "carried_check", "keep", "trailer", "insert", "defaults", "tx",
-        "cuts", "check"}
-CUT_KEYS = {"link", "id", "comment", "params", "frame_fields", "active", "channel", "idle", "defaults", "cuts", "check"}
+        "cuts", "check", "standing"}
+CUT_KEYS = {"link", "id", "comment", "params", "frame_fields", "active", "channel", "idle", "defaults", "cuts", "check",
+            "standing"}
 
 class Framed(Pipe):
     """A link step over frames that controls start: `frame` (one starts here), `length` (its bits) and the `params` a
@@ -112,6 +114,10 @@ class Framed(Pipe):
         self.CONTROLS = {"frame": "live", "length": "live", **{p: "live" for p in self.params}}
         self.channel, self.count = spec.get("channel"), spec.get("count")
         self.modulo = int(spec.get("modulo", 0)) or None
+        self.standing = set(spec.get("standing", ()))
+        if self.standing - set(self.params):
+            raise ConfigError(f"link {self.KIND} {name}: standing {sorted(self.standing - set(self.params))} are not params "
+                              f"({self.params})")
         defaults = dict(spec.get("defaults", {}))
         if set(defaults) - set(self.params):
             raise ConfigError(f"link {self.KIND} {name}: defaults {sorted(set(defaults) - set(self.params))} are not params "
@@ -132,7 +138,7 @@ class Framed(Pipe):
         if length is not None:
             self.frame_len = int(length)
         self.values = {**self.values, **{k: v for k, v in params.items() if v is not None}}
-        if frame is not None or length is not None: # (params alone say nothing of where frames start)
+        if frame is not None or length is not None or not params or set(params) - self.standing:
             self._start = True
 
     def _ev(self, expr, values):
@@ -340,8 +346,9 @@ class Packets(Framed):
         n_out, ys = 0, []
         for at, bits, own in out:
             publish(data.meta, self, {"frame": st["k"], "packet_bits": len(bits)}, at=at, out=n_out)
-            if own: # (an inserted packet has no place of its own in the input)
-                anchor(data.meta, self, at, n_out)
+            if own: # (an inserted packet has no place of its own in the input) Within a packet positions go one for
+                anchor(data.meta, self, at, n_out, 1.0) # one; after it, up to the next, nothing comes out: so a position
+                anchor(data.meta, self, at + len(bits), n_out + len(bits), 0.0) # carries back into the packet it left
             st["k"] += 1
             ys.append(bits)
             n_out += len(bits)

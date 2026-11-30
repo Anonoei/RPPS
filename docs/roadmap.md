@@ -166,7 +166,7 @@ Not checked against the system's text; writing one may show something missing.
 | DVB-S2X | 128APSK padding, medium and VL-SNR frames |
 | DVB-RCS2 return, DVB-SH | Burst and waveform tables; verified 3GPP2 turbo definitions |
 | GSM, EDGE | Block-diagonal interleaving across bursts |
-| DAB | FIG parsing, the sub-channel selected from the FIC, DAB+ |
+| DAB | Packet mode (data sub-channels with their FEC), data services by 32-bit SId, reconfiguration at its announced instant, labels, audio decoding; tested synthetically only |
 
 MIL-STD-188-182 / 183 are not assessed.
 

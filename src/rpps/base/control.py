@@ -10,7 +10,7 @@ Both directions:
             group=None)
         at: absolute position in the op's input from which the fields apply. out: where that is in what the op gives in
         this call (None: nothing it gives is affected). span: input items the fields hold for, after which they go back
-        to the controls' defaults (a PLCP rate holds for its payload only). group: publications made from one header
+        to the controls' defaults (a PLCP rate holds for its payload only; 0, as None, never goes back). group: publications made from one header
         share it (default: `at`), so a runner that re-runs keeps them together
     anchor(meta, op, at, out, rate=None)
         a step that drops or inserts items says which output item an input position became, so positions translate

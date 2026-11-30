@@ -551,7 +551,7 @@ class Runner:
             return
         group = (origin, at if group is None else group)
         made = [self._make(entry, origin, fields, at, out, key, group)]
-        if span is not None:
+        if span: # (a span of nothing holds nothing to go back from: a header with no payload)
             r = self.slots[origin].map.rate_at(at) if origin >= 0 else 1.0
             made.append(self._make(entry, origin, entry.revert(fields), at + span,
                                    None if out is None else out + span*r, key + ("until",), group))

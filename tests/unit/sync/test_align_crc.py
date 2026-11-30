@@ -1,4 +1,4 @@
-"""Blocks found by a CRC in them (a header's check word), looked for on a grid of offsets, the period controlled
+"""Blocks found by a CRC in them (a header's check word), looked for on a stride of offsets, the period controlled
 (rpps.sync.Align, rpps.sync.checks)"""
 import numpy as np
 import pytest
@@ -68,12 +68,12 @@ def cuts_of(n, rng):
         sizes.append(int(rng.integers(0, 700)))
     return sizes
 
-def test_superframes_on_a_grid_however_cut(rng):
+def test_superframes_on_a_stride_however_cut(rng):
     """Five frames of 192 bits to a superframe, the first block three frames in"""
     sent = blocks(rng, 8, 120)
     lead = rng.integers(0, 2, 3*192).astype(bool)
     x = np.concatenate((lead, sent))
-    make = lambda: rp.sync.Align(period=120, grid=192, check=CHECK, acquire=2, threshold=1.0, polarity=False)
+    make = lambda: rp.sync.Align(period=120, stride=192, check=CHECK, acquire=2, threshold=1.0, polarity=False)
     got, stream = run(make(), x, [len(x)])
     assert np.array_equal(got, sent) and stream.est["align"]["boundary"] == len(lead)
     for _ in range(3):
@@ -81,18 +81,18 @@ def test_superframes_on_a_grid_however_cut(rng):
 
 def test_a_controlled_period_starts_over(rng):
     sent = blocks(rng, 8, 240)
-    align = rp.sync.Align(period=120, grid=192, check=CHECK, acquire=2, threshold=1.0, polarity=False)
-    align.control(period=240, grid=384)
+    align = rp.sync.Align(period=120, stride=192, check=CHECK, acquire=2, threshold=1.0, polarity=False)
+    align.control(period=240, stride=384)
     assert np.array_equal(run(align, sent, cuts_of(len(sent), rng))[0], sent)
-    align.control(period=240, grid=384) # (the same again: nothing)
-    with pytest.raises(ValueError, match="grid"):
-        align.control(grid=7)
-    with pytest.raises(ValueError, match="grid"):
-        rp.sync.Align(period=120, grid=7, check=CHECK)
+    align.control(period=240, stride=384) # (the same again: nothing)
+    with pytest.raises(ValueError, match="stride"):
+        align.control(stride=7)
+    with pytest.raises(ValueError, match="stride"):
+        rp.sync.Align(period=120, stride=7, check=CHECK)
 
-def test_a_marker_on_a_grid(rng):
+def test_a_marker_on_a_stride(rng):
     x = rng.integers(0, 2, 64*20).astype(bool)
     for k in range(20):
         x[16 + 64*k:24 + 64*k] = np.unpackbits(np.array([0x47], np.uint8)).astype(bool)
-    got, stream = run(rp.sync.Align(period=8, grid=16, markers=[0x47], acquire=4, polarity=False), x, [len(x)])
+    got, stream = run(rp.sync.Align(period=8, stride=16, markers=[0x47], acquire=4, polarity=False), x, [len(x)])
     assert stream.est["align"]["boundary"] == 16 and np.array_equal(got, x[16:16 + len(got)])

@@ -1,0 +1,21 @@
+{
+  "type": "link",
+  "comment": [
+    "One sub-channel of a DAB FIG 0/1 (sub-channel organization):",
+    "identifier, start address in capacity units, and the short form (a table and its index, config/table/dab/uep) or",
+    "the long one (option, protection level, size)"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 6.2.1, figure 19",
+  "tags": ["dab"],
+  "fields": [
+    {"name": "subchid", "bits": 6},
+    {"name": "start", "bits": 10},
+    {"name": "long", "bits": 1},
+    {"name": "switch", "bits": 1, "if": "long == 0"},
+    {"name": "index", "bits": 6, "if": "long == 0"},
+    {"name": "option", "bits": 3, "if": "long == 1"},
+    {"name": "level", "bits": 2, "if": "long == 1"},
+    {"name": "size", "bits": 10, "if": "long == 1"}
+  ],
+  "payload": "0"
+}
