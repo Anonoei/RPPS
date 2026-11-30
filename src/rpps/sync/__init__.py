@@ -26,7 +26,7 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | carrier phase per frame | `PilotPhase` (a layout's known symbols), `phase.FFCarrier` (Viterbi & Viterbi) | `carrier: pilots`, `carrier: ff` |
 | spectral inversion | `Inversion`, `inversion.sense` (known symbols turning backwards) | `inversion` |
 | frame starts | `FrameSync` (a preamble and the best word of a header code; or named alternatives, Zadoff-Chu sets, a word mid-burst, real levels, what the match says: word, scale, cfo, esn0, modulation), `Delimiter` (a word among bits) | `frame`, `delimit` |
-| alignment on bits | `Align` (markers, patterns, polarity; or a check, `checks`: a code's parity and offset words, a constant weight, repeated copies), `Puncture` (puncture phase) | `align`, `puncture` |
+| alignment on bits | `Align` (markers, patterns, polarity; or a check, `checks`: a code's parity and offset words, a CRC, a constant weight, repeated copies; `stride`: only at whole frames), `Puncture` (puncture phase) | `align`, `puncture` |
 | asynchronous characters; on-off keying by run lengths | `StartStop` (`StartStopTx`), `RunTiming` (`RunTimingTx`) | `startstop`, `runs` |
 | modulation (PSK, QAM, APSK), rate, roll-off, offset | `Acquire` (`detect` once; roll-off: `rate.find_rolloff`), `Lock` (a snapshot: `Lock.find`, `lock.update`; contiguous blocks joined: `lock.follow`) | |
 | channel code, bit map, alignment | `AcquireFEC` | |

@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
+from rpps.profile.branch import Taken, take_index
 from rpps.profile.profile import Profile
 from support.signals import hard as bits_of
 
@@ -77,3 +78,17 @@ def test_the_block_cut_does_not_matter(framed, cut):
     a = rx(channel_bits(framed[:cut], flush=False))
     b = rx(channel_bits(framed[cut:], stream=a["body"].stream)) # (any stream: the runner keeps its branches' own)
     assert np.array_equal(np.concatenate((bits_of(a["body"]), bits_of(b["body"]))), bits_of(whole["body"]))
+
+@pytest.mark.parametrize("ranges", [[(0, 4), (6, 9)], [(6, 9), (0, 4)], [(7, None), (0, 2), (3, 5)]])
+def test_taken_positions_whatever_the_order_of_the_ranges(ranges):
+    """A trunk position's branch position: of the first item, in the order the branch reads them, at or after it"""
+    t = Taken(ranges, 1)
+    for k in range(3):
+        t.add(100 + 10*k, 10, take_index(ranges, 1, 10))
+    read = [100 + 10*k + int(i) for k in range(3) for i in take_index(ranges, 1, 10)] # trunk positions, in branch order
+    n = len(read)//3
+    for pos in range(95, 130):
+        frame = max((pos - 100)//10, 0)
+        want = next((b for b in range(frame*n, len(read)) if read[b] >= pos), len(read))
+        assert t.to_branch(pos) == want, pos
+    assert [t.to_trunk(b) for b in range(len(read))] == read

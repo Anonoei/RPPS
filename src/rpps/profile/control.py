@@ -40,6 +40,7 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
               "schedule": [{"modcod": 4}, {"modcod": 12}],        transmit: the fields of each frame in turn
               "frame": {"calc": "kbch - 80"},                     transmit: items at the first step per frame
               "reach": 64,                                        how far back (header input items) a field can apply
+              "on_change": true,                                  drive only when a value differs from the last driven
               "on": "tx",                                         this entry drives only when transmitting ("rx", "both": default)
               "drive": {"map": {"name": "constellation"},         step id -> {parameter: source}: a field, a column of
                         "ldpc": {"name": "ldpc"},                   the key's row, or {"calc": ...} over both (with
@@ -48,6 +49,14 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
 
 A "calc" is an expression (as `{"expr": ...}` takes) worked out when the fields arrive; an "expr" or a "param" in a profile
 is worked out when it is loaded, from the profile's parameters (a schedule of `{"modcod": {"param": "modcod"}}`).
+
+Signalling sent over and over (a multiplex's configuration, repeated several times a second) applies its changes at
+every repeat: a code starts a frame there, a framed header too. Where the repeats don't land on the driven steps' frame
+starts, "on_change": true drives only when a value differs from the one this entry drove last (each repeat that says the
+same is ignored; a change drives all its values). Each branch of a profile compares what drives its own steps.
+
+An expression that can't be worked out from a publication (a field it doesn't carry, an index past its list) leaves its
+parameter alone.
 
 A step's parameters are fixed unless controlled. Each step declares how it takes a change, per parameter (`Step.controls`):
 LIVE (in place, keeping its state) or RESTART (rebuilt from the position: what was in flight is discarded and reported).
@@ -158,6 +167,7 @@ class Entry:
         self.frame = obj.get("frame")
         self.reach = obj.get("reach")
         self.on = obj.get("on", "both")
+        self.on_change = bool(obj.get("on_change", False))
         if self.on not in ("rx", "tx", "both"):
             raise ConfigError(f"{where}: controls[{header!r}] 'on' is rx, tx or both, not {self.on!r}")
         self.drive = {sid: dict(ps) for sid, ps in obj["drive"].items()}
@@ -192,8 +202,8 @@ class Entry:
         if isinstance(src, dict) and "calc" in src:
             try:
                 return _config.evaluate(src["calc"], names, "controls")
-            except (ConfigError, TypeError):
-                return _NA # A name it needs is not among these fields
+            except (ConfigError, TypeError, IndexError, KeyError, ValueError, ArithmeticError):
+                return _NA # A name it needs is not among these fields, or a value no row or list has
         return src # A constant
 
     def frame_items(self, fields):

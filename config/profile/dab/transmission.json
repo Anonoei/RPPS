@@ -1,16 +1,22 @@
 {
   "abstract": true,
   "comment": [
-    "DAB at 2.048 MS/s, a child per transmission mode: frames found by the phase reference symbol (carrier offset up",
-    "to `shifts` carriers), the carriers' pi/4-DQPSK changes taken symbol to symbol (no channel estimate), the",
-    "frequency interleaving undone. The FIC: its words Viterbi decoded, dispersal removed, FIBs of 32 octets with",
-    "their CRC. One MSC sub-channel (`start`, `size` in capacity units, `n` x 8 kbit/s, an equal protection `level`,",
-    "or `audio` for an unequal one, \"128_3\": kbit/s and level):",
+    "DAB and DAB+ at 2.048 MS/s, a child per transmission mode:",
+    "frames found by the phase reference symbol (carrier offset up to `shifts` carriers), the carriers' pi/4-DQPSK",
+    "changes taken symbol to symbol (no channel estimate), the frequency interleaving undone. The FIC:",
+    "its words Viterbi decoded, dispersal removed, FIBs of 32 octets with their CRC (\"fib\"), cut into FIGs.",
+    "One MSC sub-channel: `subch` (its SubChId), or that of the primary stream component of the programme service",
+    "`service` (its 16-bit SId). FIG 0/2 names the service's (branch \"services\":",
+    "\"services\", \"service\", \"component\"); FIG 0/1 says where it is and how it is protected (\"entries\",",
+    "\"subchannel\"); each transmission frame then reads its capacity units:",
     "time deinterleaved over 16 logical frames (the first 15 out are the start-up's and decode to noise), Viterbi",
-    "decoded, dispersal removed, a message per 24 ms logical frame.",
-    "The sub-channel's place and protection are parameters: the FIC's FIGs are not read. Receive only"
+    "decoded (equal or unequal protection, as signalled), dispersal removed, a message per 24 ms logical frame",
+    "(\"msc\"). DAB+: audio super frames are found by their Fire code among the logical frames, Reed-Solomon decoded",
+    "over the virtual interleaving and cut into access units with their CRC (\"au\";",
+    "none for a sub-channel without them). A new configuration is followed where FIG 0/1 first says it, not at the",
+    "announced instant of a reconfiguration. Receive only"
   ],
-  "ref": "ETSI EN 300 401 V1.4.1",
+  "ref": "ETSI EN 300 401 V2.1.1, TS 102 563 V2.1.1",
   "tags": ["dab"],
   "params": {
     "mode": {
@@ -60,14 +66,13 @@
         }
       }
     },
-    "start": {"default": 0, "type": "int", "min": 0, "max": 863, "comment": "the sub-channel's first capacity unit"},
-    "size": {"default": 48, "type": "int", "min": 1, "max": 864, "comment": "its capacity units (64 bits each)"},
-    "n": {"default": 8, "type": "int", "min": 1, "comment": "its bit rate / 8 kbit/s"},
-    "level": {"default": "3-A", "choices": ["1-A", "2-A", "3-A", "4-A", "1-B", "2-B", "3-B", "4-B"]},
-    "audio": {
-      "default": "",
-      "type": "str",
-      "comment": "an unequal protection profile of fec/block/uep/dab_audio_*, for level"
+    "subch": {"default": 0, "type": "int", "min": 0, "max": 63, "comment": "the sub-channel's SubChId"},
+    "service": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 65535,
+      "comment": "a programme service's SId, for subch (0: subch)"
     },
     "shifts": {"default": 16, "comment": "carriers of frequency offset searched either way"}
   },
@@ -87,39 +92,217 @@
     {"code": "interleave", "name": "block/dab_qpsk", "args": {"n": {"expr": "3*mode.m//2"}}},
     {
       "branch": "channels",
+      "order": ["services", "fic", "msc"],
       "frame": {"param": "mode.items"},
       "take": {
+        "services": [[0, {"param": "mode.fic"}]],
         "fic": [[0, {"param": "mode.fic"}]],
         "msc": {
-          "n": {"param": "mode.cifs"},
-          "each": "[mode.fic + i*55296 + start*64, mode.fic + i*55296 + (start + size)*64]"
+          "step": "subchannel",
+          "table": "dab/uep",
+          "values": {"fic": {"param": "mode.fic"}},
+          "ranges": [
+            {
+              "count": {"param": "mode.cifs"},
+              "range": [
+                {"calc": "fic + i*55296 + start*64"},
+                {"calc": "fic + i*55296 + (start + (size if long else cus))*64"}
+              ]
+            }
+          ]
         }
       },
       "branches": {
+        "services": [
+          {"code": "block", "id": "si_fic_code", "name": "uep/dab_fic", "args": {"blocks": {"param": "mode.blocks"}}},
+          {"code": "scramble", "id": "si_fic_energy", "name": "additive/dab_energy", "length": {"param": "mode.info"}},
+          {"link": "header", "id": "si_fib", "name": "dab_fib"},
+          {
+            "link": "packets",
+            "id": "si_figs",
+            "pointer": "0",
+            "fields": [{"name": "type", "bits": 3}, {"name": "len", "bits": 5}],
+            "length": "8*(len + 1)",
+            "end": "type == 7 and len == 31"
+          },
+          {
+            "link": "packets",
+            "id": "services",
+            "frame_fields": [
+              {"name": "type", "bits": 3},
+              {"name": "len", "bits": 5},
+              {"name": "cn", "bits": 1},
+              {"name": "oe", "bits": 1},
+              {"name": "pd", "bits": 1},
+              {"name": "ext", "bits": 5}
+            ],
+            "active": "type == 0 and ext == 2 and cn == 0 and oe == 0 and pd == 0",
+            "pointer": "0",
+            "fields": [
+              {"name": "sid", "bits": 16},
+              {"name": "rfa", "bits": 1},
+              {"name": "caid", "bits": 3},
+              {"name": "components", "bits": 4}
+            ],
+            "length": "24 + 16*components"
+          },
+          {"link": "header", "id": "service", "name": "dab_fig02_service", "select": {"sid": {"param": "service"}}},
+          {
+            "link": "packets",
+            "id": "components",
+            "pointer": "0",
+            "fields": [
+              {"name": "tmid", "bits": 2},
+              {"name": "scty", "bits": 6},
+              {"name": "subchid", "bits": 6},
+              {"name": "primary", "bits": 1},
+              {"name": "ca", "bits": 1}
+            ],
+            "length": "16",
+            "idle": "primary == 0 or tmid > 1"
+          },
+          {"link": "header", "id": "component", "name": "dab_fig02_component"}
+        ],
         "fic": [
           {"code": "block", "id": "fic_code", "name": "uep/dab_fic", "args": {"blocks": {"param": "mode.blocks"}}},
-          {"code": "scramble", "name": "additive/dab_energy", "length": {"param": "mode.info"}},
-          {"link": "header", "id": "fib", "name": "dab_fib"}
+          {"code": "scramble", "id": "fic_energy", "name": "additive/dab_energy", "length": {"param": "mode.info"}},
+          {"link": "header", "id": "fib", "name": "dab_fib"},
+          {
+            "link": "packets",
+            "id": "figs",
+            "pointer": "0",
+            "fields": [{"name": "type", "bits": 3}, {"name": "len", "bits": 5}],
+            "length": "8*(len + 1)",
+            "end": "type == 7 and len == 31"
+          },
+          {
+            "link": "packets",
+            "id": "entries",
+            "frame_fields": [
+              {"name": "type", "bits": 3},
+              {"name": "len", "bits": 5},
+              {"name": "cn", "bits": 1},
+              {"name": "oe", "bits": 1},
+              {"name": "pd", "bits": 1},
+              {"name": "ext", "bits": 5}
+            ],
+            "active": "type == 0 and ext == 1 and cn == 0",
+            "params": ["want"],
+            "standing": ["want"],
+            "defaults": {"want": {"expr": "subch if service == 0 else -1"}},
+            "pointer": "0",
+            "fields": [{"name": "subchid", "bits": 6}, {"name": "start", "bits": 10}, {"name": "long", "bits": 1}],
+            "length": "8*(3 + long)",
+            "idle": "subchid != want"
+          },
+          {"link": "header", "id": "subchannel", "name": "dab_fig01_subchannel"}
         ],
         "msc": [
-          {"code": "interleave", "id": "time", "name": "forney/dab_time", "args": {"n": {"expr": "size*64"}}},
-          {
-            "code": "block",
-            "id": "msc_code",
-            "name": "uep/dab_eep",
-            "args": {"n": {"param": "n"}, "level": {"param": "level"}},
-            "when": "audio == ''"
-          },
-          {"code": "block", "id": "msc_audio", "name": {"expr": "'uep/dab_audio_' + audio"}, "when": "audio != ''"},
+          {"code": "interleave", "id": "time", "name": "forney/dab_time", "args": {"n": 3072}},
+          {"code": "block", "id": "msc_code", "name": null, "args": {"n": 8, "level": "3-A"}},
+          {"code": "block", "id": "msc_audio", "name": null},
           {
             "code": "scramble",
             "id": "msc",
             "name": "additive/dab_energy",
-            "length": {"expr": "192*n"},
-            "message": {"kind": "msc", "bits": {"expr": "192*n"}}
+            "length": 192,
+            "message": {"kind": "msc", "bits": {"calc": "length"}}
+          },
+          {
+            "sync": "align",
+            "id": "superframe",
+            "name": "superframe",
+            "period": 120,
+            "stride": 192,
+            "check": {"crc": "crc16_fire", "over": [16, 88], "field": 0},
+            "acquire": 2,
+            "threshold": 1.0,
+            "misses": 5,
+            "polarity": false,
+            "publish": true
+          },
+          {
+            "code": "interleave",
+            "id": "deinterleave",
+            "name": "block/dab_superframe",
+            "args": {"rows": 1, "cols": 120}
+          },
+          {"code": "block", "id": "rs", "name": "rs/dab_superframe"},
+          {"code": "interleave", "id": "reorder", "name": "block/dab_superframe", "args": {"rows": 110, "cols": 1}},
+          {
+            "link": "packets",
+            "id": "au",
+            "frame_fields": [
+              {"name": "firecode", "bits": 16},
+              {"name": "rfa", "bits": 1},
+              {"name": "dac_rate", "bits": 1},
+              {"name": "sbr", "bits": 1},
+              {"name": "channel_mode", "bits": 1},
+              {"name": "ps", "bits": 1},
+              {"name": "surround", "bits": 3},
+              {
+                "name": "units",
+                "repeat": "(1 if dac_rate == 0 else 2) if sbr else (3 if dac_rate == 0 else 5)",
+                "fields": [{"name": "start", "bits": 12}]
+              }
+            ],
+            "cuts": [
+              "8*((5 if dac_rate == 0 else 6) if sbr else (8 if dac_rate == 0 else 11))",
+              {"list": "units", "at": "8*start"},
+              "bits"
+            ],
+            "check": "crc16_genibus"
           }
         ]
       }
     }
-  ]
+  ],
+  "controls": {
+    "si_fib": {"drive": {"si_figs": {"frame": "bits", "length": "bits"}}},
+    "si_figs": {"drive": {"services": {"frame": "frame", "length": "packet_bits"}}},
+    "services": {"drive": {"service": {"frame": "frame"}}},
+    "service": {"drive": {"components": {"frame": "bits", "length": "bits"}}},
+    "components": {"drive": {"component": {"frame": "frame"}}},
+    "component": {"drive": {"entries": {"want": "subchid"}}},
+    "fib": {"drive": {"figs": {"frame": "bits", "length": "bits"}}},
+    "figs": {"drive": {"entries": {"frame": "frame", "length": "packet_bits"}}},
+    "entries": {"drive": {"subchannel": {"frame": "frame"}}},
+    "subchannel": {
+      "table": "dab/uep",
+      "on_change": true,
+      "drive": {
+        "time": {"args.n": {"calc": "(size if long else cus)*64"}},
+        "msc_code": {
+          "name": {"calc": "('uep/dab_eep' if option < 2 else None) if long else None"},
+          "args.n": {"calc": "size*[1, 4][option]//[12, 8, 6, 4, 27, 21, 18, 15][4*option + level]"},
+          "args.level": {"calc": "['1-A', '2-A', '3-A', '4-A', '1-B', '2-B', '3-B', '4-B'][4*option + level]"}
+        },
+        "msc_audio": {"name": {"calc": "None if long else uep"}},
+        "msc": {
+          "length": {
+            "calc": "192*(size*[1, 4][option]//[12, 8, 6, 4, 27, 21, 18, 15][4*option + level] if long else rate//8)"
+          }
+        },
+        "superframe": {
+          "period": {
+            "calc": "120*(size*[1, 4][option]//[12, 8, 6, 4, 27, 21, 18, 15][4*option + level] if long else rate//8)"
+          },
+          "stride": {
+            "calc": "192*(size*[1, 4][option]//[12, 8, 6, 4, 27, 21, 18, 15][4*option + level] if long else rate//8)"
+          }
+        },
+        "deinterleave": {
+          "args.rows": {
+            "calc": "(size*[1, 4][option]//[12, 8, 6, 4, 27, 21, 18, 15][4*option + level] if long else rate//8)"
+          }
+        },
+        "reorder": {
+          "args.cols": {
+            "calc": "(size*[1, 4][option]//[12, 8, 6, 4, 27, 21, 18, 15][4*option + level] if long else rate//8)"
+          }
+        }
+      }
+    },
+    "superframe": {"drive": {"au": {"frame": "frame", "length": {"calc": "bits//12*11"}}}}
+  }
 }

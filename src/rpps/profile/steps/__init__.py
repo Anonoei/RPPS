@@ -26,7 +26,7 @@ The kinds (`python -m rpps steps` lists them with the sync methods):
     sync     timing, carrier, equalize, agc (methods), frame (a physical header's preamble, a word or a complex
              sequence, or named alternatives / a Zadoff-Chu set; before, length, segments, scale, polarity, classify), delimit (a word among bits:
              word + bits, a word sequence, or a link header's preamble; length, keep, polarity, errors), align (a repeating
-             marker; or a `check`: rpps.sync.checks), startstop (asynchronous characters), runs (on-off keying timed by
+             marker; or a `check`: rpps.sync.checks; stride; period and stride controlled), startstop (asynchronous characters), runs (on-off keying timed by
              its run lengths), puncture, pilots, squelch, quality (Es/N0 and EVM to est), ofdm, inversion (by a header's preamble
              or a complex sequence), cpm (name: config/cpm; timing and coarse frequency), search (a pattern definition
              anywhere in time and frequency: the steps after it per detection), follow (a continuous spreading code tracked),
@@ -46,7 +46,8 @@ The kinds (`python -m rpps steps` lists them with the sync methods):
              control), words (config/fec/words: check words with offsets or chained parity), diversity
              (unit, step, copies: copies sent apart combined), commutator (name, ways, period, advance, unit: trellis encoders
              taking the symbols in turn; marker's "restore": the word the channel does not carry, put back), uncoded
-    link     crc, frame (HDLC), header (fields, crc, fcs, payload; select: the frames with those field values), gse
+    link     crc, frame (HDLC), header (fields, crc, fcs, payload; select: the frames with those field values; publish:
+             "failed", "payload": rpps.link.header), packets (rpps.link.packets), reassemble (rpps.link.reassemble), gse
              (GSE packets of DVB-S2 data fields: protocols, each PDU a frame), text (name: config/alphabet; end, max, unshift: characters as text)
     antennas sync ports (map, ports), port_training (layouts), spatial (method mrc/zf/mmse, noise); symbol spacetime
              (name, step), layers (name, args), spatial_demap (constellation, layers, noise), port_carriers (map, ports);

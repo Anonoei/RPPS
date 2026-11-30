@@ -867,7 +867,7 @@ def evaluate(expr, values, name="expression"):
     def ev(n):
         if isinstance(n, ast.Expression):
             return ev(n.body)
-        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float, bool, str)):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float, bool, str, type(None))):
             return n.value
         if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name): # A choice's field
             k = f"{n.value.id}.{n.attr}"

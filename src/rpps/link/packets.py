@@ -3,7 +3,8 @@
 
     {"link": "packets", "id": "space", "params": ["fhp", "vcid", "vc_count"],          what a header before it gives
      "frame_fields": [...],                         read at the start of each frame's data (in band: a pointer byte)
-     "active": "1",                                  frames that carry packets at all (others are passed over)
+     "active": "1",                                  frames that carry packets at all (others are passed over; over the
+                                                    params and the frame_fields)
      "starts": "fhp != 2047",                        a packet starts in this frame (else it only continues one)
      "pointer": "8*fhp",                             where, in bits from the data's start (after the frame_fields)
      "idle_frame": "fhp == 2046",                    a frame of idle data only
@@ -29,7 +30,9 @@ left open for the next frame. A frame lost (its channel's count skips: `modulo`)
 the pointer, drops only the packets that crossed it (`est[id]`: "lost", "misaligned"); the stream picks up again at
 the next pointer. A pointer the open packet does end at is counted `est[id]["aligned"]`: the packets' own lengths
 meeting the frames' pointers is the layer's check (random data's lengths run past them), which blind identification
-reads to tell a packet layer that is there from one that isn't (rpps.analysis.signal_profile). Bits left before a pointer that are fewer than a header are filler (no packet fits there). A
+reads to tell a packet layer that is there from one that isn't (rpps.analysis.signal_profile). A control starts a frame, but for one that sets only "standing" params (`"standing": ["want"]`): values that hold
+whenever they come, from a step that has nothing to do with the frames (the record another table asks for, which `idle`
+compares with). Bits left before a pointer that are fewer than a header are filler (no packet fits there). A
 packet's length of zero or over `max` bits (default 65536*8) is taken as lost sync.
 
 Every packet is a message (kind: the step's id) with its header's fields and the `channel`, its frame the whole
@@ -55,6 +58,26 @@ The packets' lengths come from their own header (`fields`, `length`); a frame st
 packet starting at or after it is seen, so the output from a frame start may wait up to a packet. Not transmitted: `frame_fields` (a pointer
 in the data field), a trailer of any bits (ISSY, null-packet deletion), channels of their own; the step refuses them.
 
+**Cut at offsets.** Where the frame's header lists where its packets start (an audio superframe's access units),
+`cuts` takes the place of `pointer` and `length`: the packets are the pieces between consecutive offsets, within one
+frame, each checked on its own:
+
+    {"link": "packets", "id": "au",
+     "frame_fields": [{"name": "n", "bits": 4},                             the frame's header (or `params` from a header
+                      {"name": "au", "repeat": "n - 1",                      step before this one)
+                       "fields": [{"name": "start", "bits": 12}]}],
+     "cuts": ["48",                                       offsets in bits from the frame's first bit, in order: an
+              {"list": "au", "at": "8*start"},            expression (one offset); {"list": name, "at": e}: one per
+              "bits"],                                    element of a list field or param, e over the element's fields
+     "check": "crc16_genibus"}                            (a plain value: "item") and the frame's values; "if": an item
+                                                          only when the expression holds. "bits": the frame's length
+
+N + 1 offsets give N pieces. With "check" (a config/crc definition), a piece's last bits are the CRC of the rest: it is
+given without them, and one that fails is a message (crc_ok False) but not given (counted "failed"). A piece whose
+offsets run backwards, past the frame, or leave no room for the CRC is passed over (counted "misaligned"), as is a frame
+whose offsets can't be worked out. Each message's fields are the frame's scalar fields, "index" (the piece's place) and
+the channel; `active`, `idle` (over a piece's values) and `params` are as above. Receive only.
+
 Shipped: `ccsds/tm_packets` (space packets out of TM transfer frames by their first header pointer), `dvbs2/ts`
 (transport stream packets out of BBFRAMEs in TS mode by SYNCD and UPL, null packets deleted put back; transmitted too),
 `dvbs2/mpe` and `dvbs2/ule` (sections and SNDUs out of the transport packets of one PID, by the pointer field). A
@@ -71,7 +94,10 @@ from ..errors import ConfigError
 from .fields import Schema, Short
 
 KEYS = {"link", "id", "comment", "params", "frame_fields", "active", "starts", "pointer", "idle_frame", "channel", "count",
-        "modulo", "fields", "length", "idle", "end", "max", "carried_check", "keep", "trailer", "insert", "defaults", "tx"}
+        "modulo", "fields", "length", "idle", "end", "max", "carried_check", "keep", "trailer", "insert", "defaults", "tx",
+        "cuts", "check", "standing"}
+CUT_KEYS = {"link", "id", "comment", "params", "frame_fields", "active", "channel", "idle", "defaults", "cuts", "check",
+            "standing"}
 
 class Framed(Pipe):
     """A link step over frames that controls start: `frame` (one starts here), `length` (its bits) and the `params` a
@@ -88,6 +114,10 @@ class Framed(Pipe):
         self.CONTROLS = {"frame": "live", "length": "live", **{p: "live" for p in self.params}}
         self.channel, self.count = spec.get("channel"), spec.get("count")
         self.modulo = int(spec.get("modulo", 0)) or None
+        self.standing = set(spec.get("standing", ()))
+        if self.standing - set(self.params):
+            raise ConfigError(f"link {self.KIND} {name}: standing {sorted(self.standing - set(self.params))} are not params "
+                              f"({self.params})")
         defaults = dict(spec.get("defaults", {}))
         if set(defaults) - set(self.params):
             raise ConfigError(f"link {self.KIND} {name}: defaults {sorted(set(defaults) - set(self.params))} are not params "
@@ -108,7 +138,8 @@ class Framed(Pipe):
         if length is not None:
             self.frame_len = int(length)
         self.values = {**self.values, **{k: v for k, v in params.items() if v is not None}}
-        self._start = True
+        if frame is not None or length is not None or not params or set(params) - self.standing:
+            self._start = True
 
     def _ev(self, expr, values):
         return _config.evaluate(str(expr), values, f"{self.KIND} {self.name}")
@@ -129,9 +160,23 @@ class Packets(Framed):
         self._framed(spec, name)
         self.frame_fields = Schema(spec["frame_fields"], "msb", f"packets {name} frame_fields") if spec.get("frame_fields") else None
         self.active, self.starts = spec.get("active"), spec.get("starts", "1")
-        if "pointer" not in spec or "length" not in spec:
-            raise ConfigError(f"link packets {name}: needs \"pointer\" and \"length\"")
-        self.pointer, self.length = spec["pointer"], spec["length"]
+        self.cuts, self.piece_crc = spec.get("cuts"), None
+        if self.cuts is None:
+            if "pointer" not in spec or "length" not in spec:
+                raise ConfigError(f"link packets {name}: needs \"pointer\" and \"length\", or \"cuts\"")
+            if "check" in spec:
+                raise ConfigError(f"link packets {name}: \"check\" is of the pieces \"cuts\" makes (a packet that crosses "
+                                  f"frames has a \"carried_check\")")
+        else:
+            if bad := sorted(set(spec) - CUT_KEYS):
+                raise ConfigError(f"link packets {name}: with \"cuts\" it takes no {bad}")
+            if not isinstance(self.cuts, list) or not self.cuts:
+                raise ConfigError(f"link packets {name}: cuts is a list of offsets")
+            for c in self.cuts:
+                if isinstance(c, dict) and (set(c) - {"list", "at", "if"} or "at" not in c):
+                    raise ConfigError(f"link packets {name}: a cut is an expression, or {{\"list\": name, \"at\": e, \"if\": e}}, "
+                                      f"not {c}")
+        self.pointer, self.length = spec.get("pointer"), spec.get("length")
         self.idle_frame = spec.get("idle_frame")
         self.fields = Schema(spec.get("fields", []), "msb", f"packets {name} fields")
         self.header_bits = self.fields.fixed_bits
@@ -148,6 +193,9 @@ class Packets(Framed):
             self.check_name = cc["crc"]
         else:
             self.check_name = None
+        if spec.get("check"):
+            from .serial import load
+            self.piece_crc, self.check_name = load(f"crc/{spec['check']}").encoder, spec["check"]
         self.keep = spec.get("keep")
         self.trailer = Schema(spec["trailer"], "msb", f"packets {name} trailer") if spec.get("trailer") else None
         ins = spec.get("insert")
@@ -174,6 +222,8 @@ class Packets(Framed):
     # ---- transmit
 
     def encode(self, data):
+        if self.cuts is not None:
+            raise ConfigError(f"link packets {self.name}: transmitting packets cut at offsets is not built")
         if self.frame_fields is not None or self.channel is not None:
             raise ConfigError(f"link packets {self.name}: transmitting frame_fields or channels is not built")
         ctx = dict(data.ctx)
@@ -296,8 +346,9 @@ class Packets(Framed):
         n_out, ys = 0, []
         for at, bits, own in out:
             publish(data.meta, self, {"frame": st["k"], "packet_bits": len(bits)}, at=at, out=n_out)
-            if own: # (an inserted packet has no place of its own in the input)
-                anchor(data.meta, self, at, n_out)
+            if own: # (an inserted packet has no place of its own in the input) Within a packet positions go one for
+                anchor(data.meta, self, at, n_out, 1.0) # one; after it, up to the next, nothing comes out: so a position
+                anchor(data.meta, self, at + len(bits), n_out + len(bits), 0.0) # carries back into the packet it left
             st["k"] += 1
             ys.append(bits)
             n_out += len(bits)
@@ -309,16 +360,19 @@ class Packets(Framed):
         values, _ = st["frame"]
         bits, at = st["fbuf"], st["fpos"]
         values = dict(values)
-        if self.active is not None and not self._ev(self.active, values):
-            return
-        est["frames"] += 1
-        used = 0
+        used, got = 0, {}
         if self.frame_fields is not None:
             try:
                 got, used = self.frame_fields.parse(bits, {k: v for k, v in values.items() if not isinstance(v, (list, dict))})
             except (Short, ValueError, ConfigError):
                 return
             values.update({k: v for k, v in got.items() if not isinstance(v, (list, dict))})
+        if self.active is not None and not self._ev(self.active, values):
+            return
+        est["frames"] += 1
+        if self.cuts is not None:
+            self._pieces(bits, at, values, got, est, meta, out)
+            return
         bits, at = bits[used:], at + used
         key = self._ev(self.channel, values) if self.channel is not None else 0
         ch = st["chans"].get(key)
@@ -353,6 +407,55 @@ class Packets(Framed):
             # (fewer bits than a header: no packet, filler: the 0xFF byte at the end of a transport packet's payload)
         ch["buf"], ch["at"], ch["synced"] = bits[p:], at + p, True
         self._cut(ch, est, meta, out)
+
+    def _offsets(self, values, lists):
+        """The offsets `cuts` gives of a frame (values: its scalars; lists: its list fields and params)"""
+        out = []
+        for c in self.cuts:
+            if not isinstance(c, dict):
+                out.append(int(self._ev(c, values)))
+                continue
+            if "if" in c and not self._ev(c["if"], values):
+                continue
+            if "list" not in c:
+                out.append(int(self._ev(c["at"], values)))
+                continue
+            for item in lists[c["list"]]:
+                scope = {k: v for k, v in item.items() if not isinstance(v, (list, dict))} if isinstance(item, dict) else {"item": item}
+                out.append(int(self._ev(c["at"], {**values, **scope})))
+        return out
+
+    def _pieces(self, bits, at, values, got, est, meta, out):
+        """One frame cut at its offsets, each piece checked"""
+        lists = {k: v for k, v in {**self.values, **got}.items() if isinstance(v, (list, tuple))}
+        scalars = {k: v for k, v in got.items() if not isinstance(v, (list, dict))}
+        try:
+            offsets = self._offsets({**values, "bits": len(bits)}, lists)
+        except (ConfigError, KeyError, TypeError, ValueError, ArithmeticError, IndexError):
+            est["misaligned"] += 1
+            return
+        channel = self._ev(self.channel, values) if self.channel is not None else None
+        width = 0 if self.piece_crc is None else self.piece_crc.width
+        for index, (a, e) in enumerate(zip(offsets, offsets[1:])):
+            if not (0 <= a and a + width < e <= len(bits)):
+                est["misaligned"] += 1
+                continue
+            piece = bits[a:e]
+            f = {**scalars, "index": index, **({} if channel is None else {"channel": channel})}
+            if self.idle is not None and self._ev(self.idle, {**values, **f}):
+                est["idle"] += 1
+                continue
+            ok = None
+            if width:
+                ok = bool(np.array_equal(self.piece_crc.field(piece[:-width]), piece[-width:]))
+                piece = piece[:-width]
+            emit(meta, self, None, f, piece, ok, at + a, frame=bits[a:e],
+                 parts={"payload": (0, len(piece)), **({"fcs": (len(piece), width)} if width else {})})
+            if ok is False:
+                est["failed"] += 1
+                continue
+            est["packets"] += 1
+            out.append((at + a, piece, True))
 
     def _append(self, ch, bits, at):
         if not len(ch["buf"]):

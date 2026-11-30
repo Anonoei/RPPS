@@ -71,7 +71,7 @@ class Change:
         return f"<Change {self.step} {self.fields} at {self.at}: fwd {sorted(self.fwd)} @{self.hop}:{self.pos} back {self.back}>"
 
 class _Ckpt:
-    __slots__ = ("pos", "ctx", "slots", "states", "out_pos", "changes", "keys", "call", "outs", "est", "log", "mseq")
+    __slots__ = ("pos", "ctx", "slots", "states", "out_pos", "changes", "keys", "call", "outs", "est", "log", "mseq", "last")
 
 def _attrs(op):
     """An operator's attributes, to put back after a re-run (its parameters: what `control` changes)"""
@@ -114,6 +114,7 @@ class Runner:
             self._step_slots.setdefault(s.step.id, []).append(s.index)
         self.entries = {h: e for h, e in self.entries.items() if h in self._step_slots and e.on in ("both", direction)}
         self.changes, self._keys, self._logent, self._seq, self._call = [], set(), {}, 0, 0
+        self._last = {} # {(header, step, parameter): value} an "on_change" entry drove last
         self._fresh = []
         self._retired = [] # Operators a restart replaced, whose state is still to be dropped
         self.emitted = None
@@ -322,15 +323,18 @@ class Runner:
         """A message step's output, cut into its frames: each one emitted from where it starts (a frame cut by a block
         waits for the rest; a gap in the positions starts over)"""
         spec, u = self._units[slot.index]
-        n = int(spec["bits"])
+        n = self._unit_bits(slot, spec)
+        if n is None:
+            self._units[slot.index][1] = None
+            return
         y = np.asarray(out.data)
         y = (y < 0) if y.dtype.kind == "f" else y.astype(bool)
         f = failed_of(out)
         f = np.zeros(len(y), bool) if f is None else np.asarray(f, bool)
         known = failed_of(out) is not None
-        if u is None or u[0] + len(u[1]) != out.meta.pos:
-            u = [out.meta.pos, y[:0], f[:0], known]
-        u = [u[0], np.concatenate((u[1], y)), np.concatenate((u[2], f)), u[3] or known]
+        if u is None or u[0] + len(u[1]) != out.meta.pos or u[4] != n: # (a new size: what the old one held is cut short)
+            u = [out.meta.pos, y[:0], f[:0], known, n]
+        u = [u[0], np.concatenate((u[1], y)), np.concatenate((u[2], f)), u[3] or known, n]
         while len(u[1]) >= n:
             bits, bad = u[1][:n], u[2][:n]
             fields = self._unit_fields(slot, spec, bits)
@@ -339,8 +343,23 @@ class Runner:
             chk = spec.get("check")
             self._message(slot, spec.get("kind"), fields, bits, (not bad.any()) if u[3] or chk else None, at,
                           chk if isinstance(chk, str) else None)
-            u = [u[0] + n, u[1][n:], u[2][n:], u[3]]
+            u = [u[0] + n, u[1][n:], u[2][n:], u[3], n]
         self._units[slot.index][1] = u
+
+    @staticmethod
+    def _unit_bits(slot, spec):
+        """A message step's frame size: "bits", a number, or {"calc": ...} over the step's own settings and the
+        parameters controls set on it; None while they don't say"""
+        n = spec["bits"]
+        if isinstance(n, dict):
+            from .. import _config
+            known = {**{k: v for k, v in dict.items(slot.step.spec) if isinstance(v, (int, float))}, **slot.params}
+            try:
+                n = _config.evaluate(n["calc"], known, f"{slot.step.id} message")
+            except (ConfigError, TypeError, ValueError, ArithmeticError):
+                return None
+        n = int(n)
+        return n if n > 0 else None
 
     def _unit_fields(self, slot, spec, bits):
         """What a message step's "fields" (a schema: rpps.link.fields) read of one frame; {} where they don't fit"""
@@ -374,7 +393,7 @@ class Runner:
         self._keys.add(key)
         values, _ = entry.values(fields, self.direction)
         params = {i: dict(ps) for sid, ps in values.items() for i in self._step_slots.get(sid, [])}
-        if not params:
+        if not params or not self._news(entry, params):
             return
         ch = Change()
         ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(fields), -1, pos, params, entry.header
@@ -532,7 +551,7 @@ class Runner:
             return
         group = (origin, at if group is None else group)
         made = [self._make(entry, origin, fields, at, out, key, group)]
-        if span is not None:
+        if span: # (a span of nothing holds nothing to go back from: a header with no payload)
             r = self.slots[origin].map.rate_at(at) if origin >= 0 else 1.0
             made.append(self._make(entry, origin, entry.revert(fields), at + span,
                                    None if out is None else out + span*r, key + ("until",), group))
@@ -542,6 +561,17 @@ class Runner:
         else:
             for ch in made:
                 self._place(ch)
+
+    def _news(self, entry, params):
+        """Whether a change {slot: {parameter: value}} is to be made: always, but for an "on_change" entry only when a
+        value differs from the last it drove (kept here)"""
+        if not entry.on_change:
+            return True
+        now = {(entry.header, self.slots[i].step.id, p): v for i, ps in params.items() for p, v in ps.items()}
+        if all(k in self._last and bool(self._last[k] == v) for k, v in now.items()):
+            return False
+        self._last.update(now)
+        return True
 
     def _make(self, entry, origin, fields, at, out, key, group):
         values, row = entry.values(fields, self.direction)
@@ -556,7 +586,7 @@ class Runner:
                 if self.direction == "tx" and ((origin < 0 and i > h) or (origin >= 0 and i < origin)):
                     continue # Transmitting, the runner drives up to the header, the header what follows
                 params[i] = dict(ps)
-        if not params:
+        if not params or not self._news(entry, params):
             return None
         ch = Change()
         ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(fields), origin, at, params, entry.header
@@ -712,6 +742,7 @@ class Runner:
         c.est = copy.deepcopy(st.est)
         c.log = len(_control.of(st).log)
         c.mseq = self._mseq
+        c.last = dict(self._last)
         self.ckpts.append(c)
 
     def _restore(self, c):
@@ -730,6 +761,7 @@ class Runner:
                 st.out_pos[op] = pos
         self.changes = [ch.copy() for ch in c.changes]
         self._keys = set(c.keys)
+        self._last = dict(c.last)
         st.est.clear()
         st.est.update(copy.deepcopy(c.est))
         # What the span published after the checkpoint is published again by the re-run (or was wrong)
@@ -766,6 +798,9 @@ class Runner:
                 ch.s0 = max(ch.s0, c.pos)
             self.changes.append(ch)
             self._keys.add(ch.key)
+            entry = self.entries.get(ch.step)
+            if entry is not None:
+                self._news(entry, ch.params)
         ctl.rerun += 1
         return c
 

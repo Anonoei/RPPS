@@ -168,7 +168,8 @@ true` runs a step on each, `{"sync": "ports", "map", "ports"}` estimates every t
 maps, `{"symbol": "port_carriers"}` takes the data cells, and `{"sync": "spatial"}`, `{"symbol": "spacetime"}`,
 `{"symbol": "layers"}` and `{"symbol": "spatial_demap"}` detect.
 
-The shipped `ieee80211a/ofdm`, `dvbt/native` and `dab/mode1`, transmitted and received:
+The shipped `ieee80211a/ofdm`, `dvbt/native` and `dab/mode1` (DAB+, [its sub-channel found by the
+FIC](#signalling-that-places-what-follows)), transmitted and received:
 
 ```python
 --8<-- "examples/ofdm_links.py"
@@ -214,6 +215,50 @@ says voice or data). With `"fresh"`, only a frame whose own header read is taken
 ```
 
 A header that is all its branch takes of a frame still drives the later branches for the rest of that frame.
+
+## Signalling that places what follows
+
+Where a header says which items are whose (a multiplex's sub-channel, a physical layer pipe), a branch's `take` names
+the step that read it and works its ranges out frame by frame, `{"calc"}` expressions over that step's fields (and a
+table's row, and constants under `"values"`); `"delay": 1` is signalling that describes the next frame:
+
+```json
+{"branch": "channels", "frame": {"param": "mode.items"},
+ "take": {"fic": [[0, 9216]],
+          "msc": {"step": "subchannel", "table": "dab/uep",
+                  "ranges": [{"count": 4,
+                              "range": [{"calc": "9216 + i*55296 + start*64"},
+                                        {"calc": "9216 + i*55296 + (start + (size if long else cus))*64"}]}]}},
+ "branches": {"fic": [...], "msc": [...]}}
+```
+
+A frame whose ranges are unknown or don't fit is not read, and reported (`stream.control.reports`, `"take"`). What else
+signalling needs ([`rpps.profile.branch`](../api/profile.md), `rpps.profile.control`, `rpps.link.header`):
+
+| Need | Write |
+|---|---|
+| signalling repeated every frame drives codes only when it changes | `"on_change": true` in the controls entry |
+| each frame's length in the branch's own steps | a controls entry keyed by the branch step's id: `"items"`, `"frame"` |
+| "else": the frames whose header did not read | `"publish": ["failed"]` on the header, `select` `"not ok"`, `"fresh"` |
+| fields carried in the payload, once its check has passed | `"publish": ["payload"]` on the header |
+| records among many (the wanted sub-channel's) | `{"link": "packets"}` to cut them, `idle` on a param or a header's `select` |
+| a frame cut where its header lists, each piece checked | `{"link": "packets", "cuts": [...], "check": ...}` |
+| a superframe found by its header's check word | `{"sync": "align", "check": {"crc", "over", "field"}, "stride"}` |
+
+`dab/mode1` is made this way: `service` or `subch` picks the sub-channel from the FIC, and DAB+ audio super frames are
+cut into access units:
+
+```python
+# docs: skip
+import rpps as rp
+
+rx = rp.profile.load("dab/mode1", service=0xC221).rx()
+for block in source(65536):
+    rx(block)
+    for m in rx.take_messages():
+        if m.kind == "au" and m.crc_ok:
+            decoder.feed(m.payload)
+```
 
 ## Time slots that share a stream
 

@@ -30,9 +30,19 @@ what to use instead.
   breaking changes reach code that uses a radio directly: see pysdrlib's changelog (what a server accepts from a client, a
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
+- `dab/mode*` take `subch` (a SubChId) or `service` (a SId) and read the sub-channel's place and protection from the
+  FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
+
 ### Added
 - DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
-  protection profiles of audio sub-channels (`-p audio=128_3`, `fec/block/uep/dab_audio_*`). Synthetic tests only.
+  protection profiles of audio sub-channels (`fec/block/uep/dab_audio_*`); the FIC's FIG 0/1 and 0/2 read, the MSC
+  sub-channel chosen from them, and DAB+ super frames to checked access units (`"au"` messages). Synthetic tests only.
+- Signalling that shapes the receiver: a branch's `take` can name a step and work its ranges out frame by frame
+  (`delay`, `fresh`, `table`); a controls entry keyed by the branch step gives frame lengths to its branches;
+  `"on_change"` controls; a link header step's `"publish": ["failed", "payload"]`; `link packets` `"cuts"` and
+  `"check"`; `sync align` checks a CRC (`{"crc", "over", "field"}`), takes `stride` and controlled `period`, and
+  publishes each period's `bits`; `link packets` takes `"standing"` params, which start no frame; a
+  message's `"bits"` can be a `{"calc"}` over the step's controlled parameters.
 - Block codes: `"pad"`, zero bits sent after the word and dropped on decoding.
 - OFDM from resource maps (`config/ofdm`, `rp.symbol.load_map`): scattered and continual pilots, preambles,
   differential cells; `sync.PilotAlign`, `OFDMFrameSync`, `cp_modes`; channel estimates over time and frequency giving
@@ -91,6 +101,9 @@ what to use instead.
 - Turbo decoders decode a call's words together (LTE turbo about 1.5x faster a thread, more for short blocks).
 
 ### Fixed
+- A branch that read ranges out of order (`take`) placed controls and messages at wrong positions.
+- A header with no payload no longer reverts its fields' controls at once; a change from a step after `link packets`
+  reaches other branches within the frame it was read in.
 - A trellis code on amplitudes without `length` blocked its decoder input wrongly.
 - `projects/atsc`: bytes crossing segment boundaries were taken from another encoder.
 - Profile branches keep symbol weights; large branch frames are no longer slow.
