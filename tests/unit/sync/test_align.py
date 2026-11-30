@@ -157,3 +157,28 @@ def test_publishes_each_period_as_a_frame_start_however_cut():
     assert got[0] == got[1]
     _, s = run(x, [len(x)], rp.sync.Align(204, pattern=DVBS))
     assert not of(s).published # (only when asked)
+
+def test_what_is_dropped_after_output_started_is_anchored():
+    """For placing messages (rpps.base.control.anchor, back): the first lock's drop is not, a lock found again is"""
+    rng = np.random.default_rng(5)
+    bits = ts_bits(rng, 60)
+    x = np.concatenate((rng.integers(0, 2, 37).astype(bool), bits[:20*P], bits[20*P + 100:])) # 100 bits lost
+    seen = []
+    for cuts in ([len(x)], cuts_of(len(x), rng) + [0]):
+        stage = rp.sync.Align(204, pattern=DVBS)
+        s, i, got, n = None, 0, [], 0
+        for b in cuts:
+            d = rp.Data(x[i:i + b])
+            meta = d.meta if s is None else rp.base.Meta(stream=s)
+            meta.pos, s = i, meta.stream
+            out = d.derive(d.data, d.CAT, d.DT, ctx={}, meta=meta, rep=Rep.CHANNEL) + stage
+            ctl = s.control
+            if ctl is not None:
+                got += [(at, n + o, back) for _, at, o, _, back in ctl.anchors]
+                ctl.anchors = []
+            n += len(out)
+            i += b
+        seen.append((got, n))
+    assert seen[0] == seen[1]
+    (at, o, back), = seen[0][0]
+    assert back and o % P == 0 and (at - 37 + 100) % P == 0 and at - o > 37

@@ -12,9 +12,10 @@ Both directions:
         this call (None: nothing it gives is affected). span: input items the fields hold for, after which they go back
         to the controls' defaults (a PLCP rate holds for its payload only; 0, as None, never goes back). group: publications made from one header
         share it (default: `at`), so a runner that re-runs keeps them together
-    anchor(meta, op, at, out, rate=None)
+    anchor(meta, op, at, out, rate=None, back=False)
         a step that drops or inserts items says which output item an input position became, so positions translate
-        exactly through it
+        exactly through it. back: used only to take output positions back to the input (where a message started), not to
+        carry changes forward: for what a step learns only as it reads on (a sync that lost its lock and found it again)
     emit(meta, op, kind, fields, bits=None, ok=None, at=<input position>, frame=None, parts=None)
         a decoded frame, for whoever reads the profile's messages (rpps.profile.message): its fields, its payload bits,
         whether its check passed, from absolute position `at` in the op's input (where the frame starts). frame: the
@@ -53,9 +54,9 @@ def publish(meta, op, fields, at, out=None, span=None, group=None):
     of(meta.stream).published.append((op, dict(fields), int(at), None if out is None else int(out),
                                       None if span is None else int(span), int(at) if group is None else group))
 
-def anchor(meta, op, at, out, rate=None):
+def anchor(meta, op, at, out, rate=None, back=False):
     """Absolute input position `at` became item `out` of this call's output (a step that drops or inserts items)"""
-    of(meta.stream).anchors.append((op, int(at), int(out), rate))
+    of(meta.stream).anchors.append((op, int(at), int(out), rate, bool(back)))
 
 def emit(meta, op, kind, fields, bits=None, ok=None, at=0, frame=None, parts=None):
     """A decoded frame (see module): kind None takes the profile step's id"""

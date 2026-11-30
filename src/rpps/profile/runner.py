@@ -291,8 +291,8 @@ class Runner:
         if ctl is not None and (ctl.anchors or ctl.published):
             mine = [a for a in ctl.anchors if a[0] is op]
             ctl.anchors = [a for a in ctl.anchors if a[0] is not op]
-            for _, at, o, r in mine:
-                slot.map.add(at, out.meta.pos + o, r if r is not None else (rate or slot.map.rate_at(at)))
+            for _, at, o, r, back in mine:
+                slot.map.add(at, out.meta.pos + o, r if r is not None else (rate or slot.map.rate_at(at)), back)
             pubs = [p for p in ctl.published if p[0] is op]
             ctl.published = [p for p in ctl.published if p[0] is not op]
             for _, fields, at, o, span, group in pubs:

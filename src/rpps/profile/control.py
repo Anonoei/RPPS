@@ -292,15 +292,16 @@ _IN, _OUT = (lambda x: x[0]), (lambda x: x[1])
 class PosMap:
     """How a step's input positions become its output positions: anchors (input, output, rate), from which the output
     advances `rate` items per input item. A step gets one when it first runs, one at every change applied to it (its rate
-    may change), and one wherever it reports that it dropped or inserted items"""
-    __slots__ = ("a", "r0")
-    def __init__(self, anchors=None, r0=1.0):
+    may change), and one wherever it reports that it dropped or inserted items. `gaps`: those used backward only"""
+    __slots__ = ("a", "gaps", "r0")
+    def __init__(self, anchors=None, r0=1.0, gaps=None):
         self.a = list(anchors or [])
+        self.gaps = list(gaps or [])
         self.r0 = float(r0) if r0 else 1.0 # Before any anchor: positions scale by the step's rate from 0, as its first
         # output is placed (a stream that does not start at 0: a burst at its place in a capture)
 
     def copy(self):
-        return PosMap([list(x) for x in self.a], self.r0)
+        return PosMap([list(x) for x in self.a], self.r0, [list(x) for x in self.gaps])
 
     def __bool__(self):
         return bool(self.a)
@@ -308,11 +309,15 @@ class PosMap:
     def cut(self, i):
         """Forget the anchors after input position i (they came from a pass that is being re-run)"""
         self.a = [x for x in self.a if x[0] <= i]
+        self.gaps = [x for x in self.gaps if x[0] <= i]
 
-    def add(self, i, o, rate):
+    def add(self, i, o, rate, back=False):
         """An anchor; one at the same input position is replaced (what a step reports wins over what was worked out). One
         on the line already there (a change that kept the rate: every header's) changes nothing and is not kept, so a long
-        stream's map stays as short as its rate changes"""
+        stream's map stays as short as its rate changes. back: an anchor `back` alone uses"""
+        if back:
+            self.gaps.insert(bisect.bisect_left(self.gaps, i, key=_IN), [i, o, rate])
+            return
         k = bisect.bisect_left(self.a, i, key=_IN)
         if k < len(self.a) and self.a[k][0] == i:
             self.a[k] = [i, o, rate]
@@ -339,6 +344,9 @@ class PosMap:
             return o/self.r0
         k = max(bisect.bisect_right(self.a, o, key=_OUT) - 1, 0)
         a = self.a[k]
+        g = bisect.bisect_right(self.gaps, o, key=_OUT) - 1
+        if g >= 0 and self.gaps[g][1] >= a[1]: # (a later anchor of both ways supersedes it)
+            a = self.gaps[g]
         return a[0] + (o - a[1])/a[2] if a[2] else a[0]
 
 def rate_of(op, how):

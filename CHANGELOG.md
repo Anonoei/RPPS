@@ -228,6 +228,12 @@ what to use instead.
   over files was read from the wrong sample.
 - `rp.source.SigMFSink` declares the `pysdrlib` SigMF extension at the version of the pysdrlib that wrote it (was always
   1.0.0).
+- Message positions after a punctured convolutional code (`conv/...` at rates other than the mother code's) were
+  placed by the mother code's rate.
+- A message after `sync align` had lost its lock and found it again was placed early by what was dropped
+  (`rp.base.control.anchor` takes `back=True`, an anchor for placing only).
+- `sync align`'s output depended on the block cut where it lost its lock: a period that does not start as expected now
+  waits for the next that does.
 
 ## 0.7.0 (2026-11-27)
 
