@@ -173,7 +173,7 @@ Not checked against the system's text; writing one may show something missing.
 |---|---|
 | DVB-T2 | Bit interleavers, time interleaving across frames, L1 signalling (its frequency interleaver and L1 rate matching ship) |
 | DRM (`drm/am`, `drm/plus`) | Splitting a multiplex frame into its streams, audio decoding, packet mode, SDC entities beyond the multiplex description, reconfiguration and a change of occupancy, MSC mode or interleaver depth without acquiring again, mode E's AFS references; tested synthetically only |
-| ISDB-T | Layer maps and splitting, TMCC, transport stream remultiplexing |
+| ISDB-T (`isdbt/native`) | Transport stream remultiplexing, detecting the mode, guard and which segments are differential, switching at the announced frame (new parameters are followed a frame late), AC and emergency information, transmit; tested synthetically only |
 | IEEE 802.11n | Beyond `ieee80211n/ht_mixed`: LDPC rate matching across codewords (the matrices ship), more spatial streams (stream parser, HT-LTF mapping, multi-antenna sync), STBC, the short guard interval, 40 MHz, greenfield, A-MPDU deaggregation, one profile for HT and 802.11a/g bursts |
 | DVB-S2X (`dvbs2x/vlsnr`) | One profile for VL-SNR and other frames in a carrier, carrier offsets past 0.004 of the symbol rate, phase noise (one phase line a frame), timing after a long lead of noise; tested synthetically only |
 | DVB-RCS2 return | CPM, other spreading sequences, custom 8PSK / 16QAM formats against a real network, layer 2 |
@@ -186,5 +186,5 @@ MIL-STD-188-182 / 183 are not assessed.
 ### Speed
 
 Measured below real time, none with new kernels yet: `ieee80211a/ofdm` (0.02-0.07x), `dvbt/native` (0.1-0.3x),
-`atsc/8vsb` (0.25x), `lora/implicit` at SF9 (0.3x), IRIG 106 at its higher bit rates and ARTM CPM, per-antenna channel
+`atsc/8vsb` (0.25x), `isdbt/native` (0.06x in mode 1), `lora/implicit` at SF9 (0.3x), IRIG 106 at its higher bit rates and ARTM CPM, per-antenna channel
 estimation (about 2 MS/s an antenna). 802.11b CCK at 11 Mb/s is marginal.

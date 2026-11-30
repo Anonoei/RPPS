@@ -128,3 +128,10 @@ def test_lag_as_a_profile_step():
 def test_lag_is_a_count_of_symbols(lag):
     with pytest.raises(ValueError):
         Differential(lag=lag)
+
+def test_switched_off_it_passes_the_symbols():
+    x = np.exp(1j*np.arange(20)).astype(np.complex64)
+    op = rp.symbol.Differential(lag=4, on=False)
+    assert np.array_equal((rp.Data(x, sps=1) / op).data, x)
+    op.control(on=True)
+    assert np.allclose((rp.Data(x, sps=1) / op).data[4:], x[4:]*np.conj(x[:-4]))

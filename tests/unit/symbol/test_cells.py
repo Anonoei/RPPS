@@ -28,7 +28,7 @@ def through(op, x, w, sizes, encode):
 
 OPS = [lambda: rp.symbol.QDelay(40), lambda: rp.symbol.QDelay(25, 3),
        lambda: rp.symbol.Interleave("block/dvbt2_time", ncells=100, blocks=2),
-       lambda: rp.symbol.Interleave("forney/drm_cell_long", n=20),
+       lambda: rp.symbol.Interleave("forney/drm_cell_long", n=20), lambda: rp.symbol.Take(10, 3, 4, 5),
        lambda: rp.symbol.Interleave(rp.code.init("s", {"base": "interleave", "type": "block", "perm": [2, 0, 3, 1, 4],
                                                        "shift": [0, 3, 1]}))]
 
@@ -169,3 +169,19 @@ def test_a_parallel_region_refuses_weights():
     d.weights = np.ones(8, np.float32)
     with pytest.raises(StreamError):
         ParallelRunner._finish(None, d)
+
+def test_take_keeps_some_units_of_every_block_and_puts_them_back():
+    x = cells(60)
+    d = rp.Data(x, sps=1, flush=True)
+    d.weights = np.arange(60, dtype=np.float32)
+    got = d / rp.symbol.Take(5, first=1, count=2, unit=6)
+    at = np.r_[6:18, 36:48]
+    assert np.array_equal(got.data, x[at]) and np.array_equal(got.weights, at.astype(np.float32))
+    back = (rp.Data(got.data, sps=1, flush=True) * rp.symbol.Take(5, first=1, count=2, unit=6)).data
+    assert np.array_equal(back[at], x[at]) and not np.delete(back, at).any()
+    op = rp.symbol.Take(5, first=1, count=2, unit=6)
+    op.control(first=3, count=1)
+    assert np.array_equal((rp.Data(x, sps=1, flush=True) / op).data, x[np.r_[18:24, 48:54]])
+    for first, count in ((4, 2), (-1, 1), (0, 0)):
+        with pytest.raises(rp.errors.ConfigError):
+            rp.symbol.Take(5, first=first, count=count)

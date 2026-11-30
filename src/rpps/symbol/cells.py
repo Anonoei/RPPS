@@ -124,6 +124,63 @@ class Interleave(_Cells):
             ctx[key] = st
         return y, out
 
+class Take(_Cells):
+    """Some cells of every block: of each `every` units of `unit` cells, units `first` to `first + count - 1` (a layer's
+    segments of every OFDM symbol)
+
+        layer = cells / rp.symbol.Take(13, first=1, count=12, unit=96)
+
+    With their weights. Encoding puts them back in their place, the other cells zeros. `first` and `count` can be
+    controlled (a header says where a layer is): a frame start."""
+    name = "Take"
+    CONTROLS = {"first": "live", "count": "live"}
+
+    def __init__(self, every, first=0, count=None, unit=1):
+        super().__init__()
+        self.every, self.unit = int(every), int(unit)
+        self.first, self.count = int(first), int(self.every - first if count is None else count)
+        self._check(self.first, self.count)
+        self.width = self.every*self.unit
+
+    def __str__(self):
+        return f"Take:{self.first}+{self.count}/{self.every}"
+
+    def _check(self, first, count):
+        if self.unit < 1 or first < 0 or count < 1 or first + count > self.every:
+            raise ConfigError(f"Take: units {first} to {first + count - 1} of {self.every}, of {self.unit} cells")
+
+    def control(self, first=None, count=None):
+        first = self.first if first is None else int(first)
+        count = self.count if count is None else int(count)
+        self._check(first, count)
+        self.first, self.count = first, count
+        self.mark_frame()
+
+    def pos_rate(self, decode):
+        return self.count/self.every if decode else self.every/self.count
+
+    def encode(self, data):
+        self.width = self.count*self.unit
+        return super().encode(data)
+
+    def decode(self, data):
+        self.width = self.every*self.unit
+        return super().decode(data)
+
+    def _move(self, x, w, ctx, enc):
+        a, n = self.first*self.unit, self.count*self.unit
+        total = self.every*self.unit
+        if enc:
+            y = np.zeros((len(x)//n, total), np.complex64)
+            y[:, a:a + n] = x.reshape(-1, n)
+            if w is not None:
+                full = np.zeros((len(y), total, *w.shape[1:]), np.float32)
+                full[:, a:a + n] = w.reshape(-1, n, *w.shape[1:])
+                w = full.reshape(-1, *w.shape[1:])
+            return y.reshape(-1), w
+        at = (np.arange(len(x)//total)[:, None]*total + np.arange(a, a + n)).reshape(-1)
+        return x[at], None if w is None else w[at]
+
 class QDelay(_Cells):
     """The cyclic Q delay of a rotated constellation: in each block of `length` symbols, Q goes `delay` symbols later
 
