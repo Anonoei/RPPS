@@ -36,6 +36,28 @@ diagram, page = c.mermaid(), c.html()
 --8<-- "examples/profile_loopback.py"
 ```
 
+## Checking one
+
+```
+python -m rpps check my_config/profile/mine/mode.json --loopback --bytes 200
+python -m rpps show profile/mine/mode --param mod=16qam        # one variant, its params filled in
+```
+
+`rpps check` (`rp.profile.check`) takes a profile's name, any `<resource>/<name>` or a file in a config directory, and
+says everything wrong at once: each failed step, each key nothing reads, in every variant the params' choices make. It
+lists the steps with the representation each takes and gives, and whether the profile transmits. `--loopback`
+transmits random bytes and receives them: how many items each step read (the first that read none is where it stops),
+the messages and how many passed their checks, and how much of what was sent came out. It is a smoke test on a clean
+signal, so give the params that make a transmission a valid input (AX.25's audio `centre` is 0 for its own transmit
+output) and an amount of data its frames take.
+
+```python
+import rpps as rp
+
+r = rp.profile.check("ax25/afsk1200", loopback=True, data_bytes=200, centre=0)
+assert r.ok and r.loopback["recovered"][0] == r.loopback["recovered"][1]
+```
+
 ## Writing one
 
 A profile lives in `config/profile/<family>/<mode>.json` (or your own config directory: [Definitions](definitions.md)).

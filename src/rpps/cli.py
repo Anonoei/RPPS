@@ -105,15 +105,34 @@ def cmd_show(args):
         return 1
     file = _config.find(domain, rest)
     if file is None:
-        print(f"{args.ref}: not found", file=sys.stderr)
+        print(f"{args.ref}: not found{_config.hint(domain, rest, _config.ls(domain))}", file=sys.stderr)
         return 1
     v = _config._variant(file)
     where = f"a variant in {v[0]}" if v is not None else str(file)
     print(f"# {where}" + ("  (extends applied)" if "extends" in _config.read_raw(file) else ""))
     obj = _config.expand(file)
+    if args.param:
+        try:
+            obj = _config.resolve_file(file, _params(args.param), args.ref)
+        except _config.ConfigError as e:
+            print(e, file=sys.stderr)
+            return 1
     obj.pop("define", None) # (its values are put where they are used)
     print(_config.format_json(obj))
     return 0
+
+
+def cmd_check(args):
+    """Whether a definition is right: every variant's errors and unused keys, the steps, and with --loopback what a
+    transmission of random bytes gives back (rpps.profile.check)"""
+    import rpps as rp
+    try:
+        r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, **_params(args.param))
+    except (FileNotFoundError, rp.errors.ConfigError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(r.text())
+    return 0 if r.ok else 1
 
 
 def cmd_graph(args):
@@ -499,7 +518,16 @@ def main(argv=None):
 
     p_show = sub.add_parser("show", help="print a definition, e.g. fec/block/rs/204_188")
     p_show.add_argument("ref", help="<resource>/<name>")
+    p_show.add_argument("--param", action="append", default=[], metavar="NAME=VALUE",
+                        help="fill the params in, this one so (repeatable; the others their defaults)")
     p_show.set_defaults(fn=cmd_show)
+
+    p_ck = sub.add_parser("check", help="whether a definition or profile is right: every error at once, a loopback")
+    p_ck.add_argument("ref", help="a profile's name, <resource>/<name>, or a .json file")
+    p_ck.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    p_ck.add_argument("--loopback", action="store_true", help="transmit random bytes through the profile and receive them")
+    p_ck.add_argument("--bytes", type=int, default=4096, help="--loopback: how many (default: 4096)")
+    p_ck.set_defaults(fn=cmd_check)
 
     p_gr = sub.add_parser("graph", help="what a definition does and needs, as a flow chart: gsm/downlink, crc/crc32_ieee")
     p_gr.add_argument("ref", help="a profile's name, or <resource>/<name>")

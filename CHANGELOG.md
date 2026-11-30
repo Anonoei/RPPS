@@ -51,6 +51,9 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- `rpps check` (`rp.profile.check`): every error and unused key of a definition at once, a profile in every variant its
+  choices make, its steps and their representations, and with `--loopback` what a transmission of random data gives back
+  step by step. `rpps show --param NAME=VALUE` shows a definition with its params filled in.
 - `rpps solve --save NAME [--dest DIR]`: what was found as definitions `guess/NAME` and, where every layer runs as
   found, a profile `guess/NAME` (`rp.analysis.identify.save`); `rpps profile --save NAME` saves the profile of each
   signal decoded with no shipped one.

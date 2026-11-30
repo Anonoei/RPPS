@@ -16,6 +16,7 @@ python -m pytest -n auto -m "not slow"                                     # wha
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"    # the Python loops
 python tools/builder.py -d      # docs: API, profile pages + llms files (tools/gen_docs.py), zensical --strict
 python -m rpps ls [resource]    # shipped definitions; also: show, graph, steps, rx, tx, survey, profile, solve, fmt
+python -m rpps check <profile or file.json> [--loopback]    # every mistake of a definition at once
 ```
 
 A stale `rpps._native` warns at import: rebuild (`-c`) after touching `csrc/`.
