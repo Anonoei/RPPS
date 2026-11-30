@@ -1,0 +1,23 @@
+"""A known alignment on bits: the first ones left out"""
+from types import SimpleNamespace
+
+from ..base.rpps import BitStage
+
+class Skip(BitStage):
+    """The first `count` bits of the stream left out: where a code's words start, when that is known (a blind find, a
+    capture cut mid-word). `bits + rp.sync.Skip(37)`; to find a start, rpps.sync.Align"""
+    def __init__(self, count):
+        if int(count) < 0:
+            raise ValueError(f"skip: {count} bits is not a count")
+        self.count = int(count)
+
+    def __str__(self):
+        return f"Skip({self.count})"
+
+    def new_state(self, meta):
+        return SimpleNamespace(left=self.count)
+
+    def step(self, x, st, meta):
+        n = min(st.left, len(x))
+        st.left -= n
+        return x[n:]

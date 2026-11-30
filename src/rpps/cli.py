@@ -466,10 +466,12 @@ def cmd_solve(args):
     for h, g in found:
         print(f"  {h.kind}: {h.name}  (z {h.z:.1f})" + (f"\n      save to decode with it: {g!r}" if g is not None else ""))
     if args.save:
-        framed = np.iscomplexobj(x) and fr is not None # (the layers are of the frames' payload bits: no step cuts those)
+        frames, mod = None, args.mod if np.iscomplexobj(x) else None
+        if np.iscomplexobj(x) and fr is not None: # (the layers are of the frames' payload bits)
+            cut = A.framing.frames.cut(x, fr, grid=A.framing.frames.grid_of(args.mod))
+            frames = (cut[:, :fr.uw_length].mean(axis=0), fr.period)
         try:
-            files, why = A.identify.save(found, args.save, args.dest, args.mod if np.iscomplexobj(x) and not framed else None,
-                                         missing=["the frames found among the symbols need a frame sync step"] if framed else ())
+            files, why = A.identify.save(found, args.save, args.dest, mod, frames=frames)
         except (FileExistsError, rp.errors.ConfigError) as e:
             print(f"solve --save: {e}", file=sys.stderr)
             return 1

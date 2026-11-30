@@ -45,5 +45,6 @@ python -m rpps solve bits.bin --save mine --dest my_config      # definitions gu
 python -m rpps profile capture.cf32 --fs 2e6 --save mine --dest my_config   # profiles of the signals no shipped one decodes
 ```
 
-`solve` writes the profile only when every layer it found runs as found (from the first bit, upright); else it says what
-is missing, an alignment step mostly, which you add to a profile of your own.
+The profile starts where each layer's words do (`{"sync": "skip", "count": n}`, an inversion, a byte's bits turned
+round, a deinterleaver), and for framed symbols finds the frames by their unique word. Where a layer cannot be run (an
+additive scrambler, whose seed and restarts are not known), `solve` writes no profile and says which.

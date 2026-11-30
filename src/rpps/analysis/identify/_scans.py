@@ -252,6 +252,7 @@ def scan_rs(bits, names=None, interleavers=True):
     and codewords start on its branch 0 (as the interleaver's definition has them).
     Returns (hypotheses, trials, short): short is True when some combination had too few bits to be tried.
     params: polarity, bit_offset, byte_phase (where a codeword starts in the bytes as given, before deinterleaving),
+        branch (the byte the deinterleaver is started at), phase (the codeword's start in what it gives),
         interleaver (its config name or None), words_ok, decoded (scored on decodes, not zero syndromes)
     """
     from ..framing.marked import chance
@@ -308,7 +309,7 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
                             z = float(deviance_z(ok, RS_WORDS, p0))
                             # seg[ph] was sent at B[c + ph]
                             hyps.append(Hypothesis("rs", name, z, {"polarity": pol, "bit_offset": off,
-                                "byte_phase": (c + ph) % n, "interleaver": iname, "words_ok": ok/RS_WORDS,
+                                "byte_phase": (c + ph) % n, "branch": c, "phase": ph, "interleaver": iname, "words_ok": ok/RS_WORDS,
                                 "decoded": decoded}, ("block", name)))
     return hyps, trials, short
 
