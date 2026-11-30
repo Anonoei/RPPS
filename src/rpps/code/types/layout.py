@@ -19,9 +19,11 @@ block definition
               {"message": [...], "parity": [...]} with "rest" for one of them (the positions the other leaves, in order)
     "xor":    a fixed pattern on the sent word (a coset: inverted or masked parity), a number of n bits (first sent bit
               most significant) or a list of bits
+    "pad":    a count of 0 bits sent after the word (and its pattern), which the decoder drops unread: a word filled up to
+              a size the frame wants
 
-On encode: the shortened zeros put in, the code, the appended bits, the bits not sent taken out, the layout, the pattern;
-on decode the same undone in reverse, on bits or LLRs alike. A code type that gives a key a meaning of its own keeps it
+On encode: the shortened zeros put in, the code, the appended bits, the bits not sent taken out, the layout, the pattern,
+the padding; on decode the same undone in reverse, on bits or LLRs alike. A code type that gives a key a meaning of its own keeps it
 (`own_keys`): "puncture" of rs counts symbols, "shorten" of cyclic is a count taken by the code itself. rs is shortened
 by its "n" and "k". Every other key counts bits, of a Reed-Solomon codeword too (symbols first sent first, each most
 significant bit first), and the arranged code's `num` and `den` are bits.
@@ -102,11 +104,11 @@ def message_positions(code):
 
 class arranged(_code):
     """A block code with check bits appended (`append`, `extend`), bits not sent (`shorten`, `puncture`), the rest placed
-    (`layout`) and masked (`xor`) as sent. `inner`: the code (its encoder), `dec`: what decodes it (default: the code
+    (`layout`), masked (`xor`) and padded (`pad`) as sent. `inner`: the code (its encoder), `dec`: what decodes it (default: the code
     itself). `num` and `den` are the message bits and the bits sent (whatever the inner code counts). Decode status is
     the decoder's, plus each appended bit that disagrees with the decision; a punctured code counts the sent bits that
     differ from the codeword decided"""
-    def __init__(self, log, inner, layout=None, xor=None, extend=False, dec=None, append=None, puncture=None, shorten=None):
+    def __init__(self, log, inner, layout=None, xor=None, extend=False, dec=None, append=None, puncture=None, shorten=None, pad=0):
         eqs = [np.asarray(e, dtype=np.int64) for e in (append or [])]
         n0, k0 = inner.den*inner.unit, inner.num*inner.unit # In bits
         for j, e in enumerate(eqs):
@@ -124,7 +126,10 @@ class arranged(_code):
         n = len(kept)
         if not n:
             raise ValueError("puncture: nothing is sent")
-        super().__init__(log, getattr(inner, "name", None), k0 - len(short), n)
+        if int(pad) < 0:
+            raise ValueError(f"pad: a count of bits, not {pad}")
+        super().__init__(log, getattr(inner, "name", None), k0 - len(short), n + int(pad))
+        self.pad = int(pad)
         self.inner, self.eqs = inner, eqs
         self.dec = inner if dec is None else dec
         self.soft = getattr(self.dec, "soft", False)
@@ -178,6 +183,8 @@ class arranged(_code):
         out = self._codewords(bits)[:, self.index]
         if self.mask is not None:
             out = out ^ self.mask
+        if self.pad:
+            out = np.concatenate((out, np.zeros((len(out), self.pad), dtype=bool)), axis=1)
         return out.reshape(-1)
 
     def encode_batch(self, bits):
@@ -198,6 +205,7 @@ class arranged(_code):
         w = x[:len(x)//self.den*self.den].reshape(-1, self.den)
         if not len(w):
             return np.zeros(0, dtype=bool), np.zeros(0, dtype=int)
+        w = w[:, :len(self.index)] # (without the padding)
         if self.mask is not None:
             w = np.where(self.mask, -w, w) if soft else w.astype(bool) ^ self.mask
         sent = w

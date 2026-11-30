@@ -1,0 +1,125 @@
+{
+  "abstract": true,
+  "comment": [
+    "DAB at 2.048 MS/s, a child per transmission mode: frames found by the phase reference symbol (carrier offset up",
+    "to `shifts` carriers), the carriers' pi/4-DQPSK changes taken symbol to symbol (no channel estimate), the",
+    "frequency interleaving undone. The FIC: its words Viterbi decoded, dispersal removed, FIBs of 32 octets with",
+    "their CRC. One MSC sub-channel (`start`, `size` in capacity units, `n` x 8 kbit/s, an equal protection `level`,",
+    "or `audio` for an unequal one, \"128_3\": kbit/s and level):",
+    "time deinterleaved over 16 logical frames (the first 15 out are the start-up's and decode to noise), Viterbi",
+    "decoded, dispersal removed, a message per 24 ms logical frame.",
+    "The sub-channel's place and protection are parameters: the FIC's FIGs are not read. Receive only"
+  ],
+  "ref": "ETSI EN 300 401 V1.4.1",
+  "tags": ["dab"],
+  "params": {
+    "mode": {
+      "default": 1,
+      "blind": false,
+      "comment": "set by the child",
+      "choices": {
+        "1": {
+          "map": "dab/mode1",
+          "m": 2048,
+          "fic": 9216,
+          "cifs": 4,
+          "items": 230400,
+          "info": 768,
+          "blocks": 21,
+          "baud": 1000.0
+        },
+        "2": {
+          "map": "dab/mode2",
+          "m": 512,
+          "fic": 2304,
+          "cifs": 1,
+          "items": 57600,
+          "info": 768,
+          "blocks": 21,
+          "baud": 4000.0
+        },
+        "3": {
+          "map": "dab/mode3",
+          "m": 256,
+          "fic": 3072,
+          "cifs": 1,
+          "items": 58368,
+          "info": 1024,
+          "blocks": 29,
+          "baud": 8000.0
+        },
+        "4": {
+          "map": "dab/mode4",
+          "m": 1024,
+          "fic": 4608,
+          "cifs": 2,
+          "items": 115200,
+          "info": 768,
+          "blocks": 21,
+          "baud": 2000.0
+        }
+      }
+    },
+    "start": {"default": 0, "type": "int", "min": 0, "max": 863, "comment": "the sub-channel's first capacity unit"},
+    "size": {"default": 48, "type": "int", "min": 1, "max": 864, "comment": "its capacity units (64 bits each)"},
+    "n": {"default": 8, "type": "int", "min": 1, "comment": "its bit rate / 8 kbit/s"},
+    "level": {"default": "3-A", "choices": ["1-A", "2-A", "3-A", "4-A", "1-B", "2-B", "3-B", "4-B"]},
+    "audio": {
+      "default": "",
+      "type": "str",
+      "comment": "an unequal protection profile of fec/block/uep/dab_audio_*, for level"
+    },
+    "shifts": {"default": 16, "comment": "carriers of frequency offset searched either way"}
+  },
+  "requires": {
+    "baud": "mode.baud",
+    "Fs": "2.048e6",
+    "bw": "1.537e6",
+    "min_samples": "Fs*0.5",
+    "comment": "baud: the subcarrier spacing"
+  },
+  "steps": [
+    {"sync": "ofdm", "id": "frame", "method": "frame", "map": {"param": "mode.map"}, "shifts": {"param": "shifts"}},
+    {"wave": "ofdm", "map": {"param": "mode.map"}, "back": {"expr": "mode.m//64"}},
+    {"symbol": "carriers", "map": {"param": "mode.map"}},
+    {"symbol": "interleave", "name": "block/dab_frequency", "args": {"m": {"param": "mode.m"}}},
+    {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
+    {"code": "interleave", "name": "block/dab_qpsk", "args": {"n": {"expr": "3*mode.m//2"}}},
+    {
+      "branch": "channels",
+      "frame": {"param": "mode.items"},
+      "take": {
+        "fic": [[0, {"param": "mode.fic"}]],
+        "msc": {
+          "n": {"param": "mode.cifs"},
+          "each": "[mode.fic + i*55296 + start*64, mode.fic + i*55296 + (start + size)*64]"
+        }
+      },
+      "branches": {
+        "fic": [
+          {"code": "block", "id": "fic_code", "name": "uep/dab_fic", "args": {"blocks": {"param": "mode.blocks"}}},
+          {"code": "scramble", "name": "additive/dab_energy", "length": {"param": "mode.info"}},
+          {"link": "header", "id": "fib", "name": "dab_fib"}
+        ],
+        "msc": [
+          {"code": "interleave", "id": "time", "name": "forney/dab_time", "args": {"n": {"expr": "size*64"}}},
+          {
+            "code": "block",
+            "id": "msc_code",
+            "name": "uep/dab_eep",
+            "args": {"n": {"param": "n"}, "level": {"param": "level"}},
+            "when": "audio == ''"
+          },
+          {"code": "block", "id": "msc_audio", "name": {"expr": "'uep/dab_audio_' + audio"}, "when": "audio != ''"},
+          {
+            "code": "scramble",
+            "id": "msc",
+            "name": "additive/dab_energy",
+            "length": {"expr": "192*n"},
+            "message": {"kind": "msc", "bits": {"expr": "192*n"}}
+          }
+        ]
+      }
+    }
+  ]
+}

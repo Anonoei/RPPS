@@ -220,6 +220,8 @@ is still a definition. Any block code (`fec/block`) takes, after its own keys:
   gives one of these a meaning of its own keeps it (`rs` punctures symbols, `cyclic` shortens in its matrices).
 - `"layout"`: where each bit left is sent, a list of positions or `{"message": [...], "parity": "rest"}`.
 - `"xor"`: a pattern on the word sent (a number of n bits, or a list), for inverted or masked parity.
+- `"pad"`: a count of 0 bits sent after the word, which decoding drops unread: a codeword filled up to the size its frame
+  wants.
 
 Decoding undoes them in reverse; an appended bit the decision disagrees with counts as one more error, and a word past
 what the code corrects is a failure. A `linear` code can give its parity bits as the message bits each one XORs, the way

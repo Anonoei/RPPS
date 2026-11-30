@@ -107,6 +107,23 @@ def test_dab(sub):
         assert [bytes(m.payload) for m in late if m.kind == "fib" and m.crc_ok] == fibs[12:]
 
 
+@pytest.mark.kernels
+@pytest.mark.parametrize("mode, frames, sub", [
+    (2, 24, dict()), (3, 24, dict()), (4, 12, dict()),
+    (1, 6, dict(audio="128_3", n=16, size=96, start=100)), (2, 24, dict(audio="32_1", n=4, size=35)),
+    (1, 6, dict(level="2-B", n=8, size=42)), (1, 6, dict(level="2-A", n=1, size=8))])
+def test_dab_modes_and_protection(mode, frames, sub):
+    """Every transmission mode, an unequal protection profile (one with padding bits), set B and 2-A at 8 kbit/s"""
+    rng = np.random.default_rng(3)
+    x, fibs, logical = LINKS["dab"](rng, frames, mode=mode, **sub)
+    spacing = {1: 1, 2: 4, 3: 8, 4: 2}[mode]
+    y = LINKS["channel"](x, rng, 14, -7.4*spacing/2048, ((0, 1), (20, 0.6j), (45, -0.3)), lead=70000)
+    got = LINKS["receive"](f"dab/mode{mode}", y, 2.048e6, **sub)
+    assert [bytes(m.payload) for m in got if m.kind == "fib" and m.crc_ok] == fibs
+    msc = [bytes(m.payload) for m in got if m.kind == "msc"]
+    assert len(msc) == len(logical) and msc[15:] == logical[:-15]
+
+
 def test_weights_reach_a_branch():
     """The equalizer's weights go with the cells into a profile's branches"""
     seen = {}

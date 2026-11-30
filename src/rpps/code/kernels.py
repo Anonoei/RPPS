@@ -201,6 +201,7 @@ class LdpcDecode(BlockDecode):
             llr = xp.float32(2.0)*(xp.float32(1.0) - xp.float32(2.0)*bits.astype(xp.float32))
         llr = llr.reshape(-1, sent)
         if a is not None: # The word as sent, gathered into the codeword: what is not sent erased, or known to be 0
+            llr = llr[:, :len(a.index)] # (without the padding)
             if a.mask is not None:
                 mask = self.const(xp, "mask", lambda: np.asarray(a.mask))
                 llr = xp.where(mask, -llr, llr)

@@ -9,7 +9,7 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   message bits fixed to 0 and not sent (a count: the first ones, or a list; not rs: its "n", "k");
                   "puncture": codeword positions not sent, erasures to the decoder (a list; rs: symbols, its own);
                   "layout": the sent position of each bit left, or {"message": [...], "parity": [...] | "rest"}; "xor": a
-                  pattern on the sent word (inverted parity, a coset)
+                  pattern on the sent word (inverted parity, a coset); "pad": 0 bits after the word, dropped unread
       linear      "n", "k" and "p": parity block rows (one per message bit)    or    "parity": one list per parity bit of the
                   message bits it XORs, as standards write P0 = I0 + I1 + I3    or    "g": generator rows, "h": check
                   rows; "extend" (decoded on its syndrome "trellis" when small)

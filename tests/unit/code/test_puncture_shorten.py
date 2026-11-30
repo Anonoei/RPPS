@@ -220,3 +220,23 @@ def test_a_large_code_encodes_without_a_generator(rng, monkeypatch):
     sparse = ldpc(dense.log, 96, dense.checks, dense.num, dense.info)
     monkeypatch.setattr(sys.modules[ldpc.__module__], "DENSE", 0)
     assert np.array_equal(sparse.encode(u), ref) and sparse._G is None
+
+# ---- padding
+
+@pytest.mark.parametrize("keys", [{"pad": 3}, {"pad": 5, "puncture": [6], "xor": 0x2A}])
+def test_pad_is_zeros_after_the_word_and_unread(rng, keys):
+    code = serial.init("c", {**H15, **keys})
+    plain = serial.init("p", {**H15, **{k: v for k, v in keys.items() if k != "pad"}})
+    n, pad = plain.encoder.den, keys["pad"]
+    assert (code.encoder.num, code.encoder.den) == (4, n + pad)
+    u = messages(rng, 4, 20)
+    sent = np.asarray(code.encoder.encode(u.reshape(-1))).reshape(20, n + pad)
+    assert np.array_equal(sent[:, :n], np.asarray(plain.encoder.encode(u.reshape(-1))).reshape(20, n))
+    assert not sent[:, n:].any()
+    sent[:, n:] = rng.integers(0, 2, (20, pad)).astype(bool) # whatever arrives there is not read
+    got, errs = code.decoder.decode(sent.reshape(-1), status=True)
+    assert np.array_equal(np.asarray(got).reshape(20, 4), u.astype(bool)) and not np.any(errs)
+
+def test_pad_must_be_a_count():
+    with pytest.raises(Exception, match="pad"):
+        serial.init("c", {**H15, "pad": -1})

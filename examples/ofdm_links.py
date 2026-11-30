@@ -54,33 +54,44 @@ def dvbt(packets, **params):
 def ts_packets(rng, n):
     return [bytes([0x47, 0x01, 0x00, 0x10 | (k & 15)]) + rng.bytes(184) for k in range(n)]
 
-# ---- DAB mode I, 2.048 MS/s
+# ---- DAB, 2.048 MS/s
 
-def dab(rng, frames, start=0, size=48, n=8, level="3-A"):
-    """`frames` transmission frames with random FIBs and one sub-channel (`size` capacity units from `start`, n x 8 kbit/s,
-    an equal protection level), the rest of the CIFs random. Gives (samples, FIBs, the sub-channel's logical frames)"""
-    m = rp.symbol.load_map("dab/mode1")
+# Per transmission mode: carriers, CIFs a transmission frame, FIBs a CIF, the frame's samples
+DAB_MODES = {1: (1536, 4, 3, 196608), 2: (384, 1, 3, 49152), 3: (192, 1, 4, 49152), 4: (768, 2, 3, 98304)}
+
+def dab(rng, frames, start=0, size=48, n=8, level="3-A", mode=1, audio=""):
+    """`frames` transmission frames of a mode with random FIBs and one sub-channel (`size` capacity units from `start`,
+    n x 8 kbit/s, an equal protection level, or `audio` an unequal one), the rest of the CIFs random. Gives (samples,
+    FIBs, the sub-channel's logical frames)"""
+    K, cifs_a_frame, fibs_a_cif, TF = DAB_MODES[mode]
+    m = rp.symbol.load_map(f"dab/mode{mode}")
     def disperse(bits, period): # restarted every `period` bits, as the profile's step with a "length"
         scrambler = rp.code.scram.load("additive/dab_energy")
         scrambler.control(length=period)
         return (rp.Data(bits) * scrambler).bits()
     fib_check = rp.link.load("header/dab_fib").fcs
-    fibs = [rng.bytes(30) for _ in range(12*frames)]
-    logical = [rng.bytes(24*n) for _ in range(4*frames)]
+    count = cifs_a_frame*frames
+    fibs = [rng.bytes(30) for _ in range(fibs_a_cif*count)]
+    logical = [rng.bytes(24*n) for _ in range(count)]
     bits_of = lambda b: np.unpackbits(np.frombuffer(b, np.uint8)).astype(bool)
+    fic_code = rp.code.load("block/uep/dab_fic", blocks=29 if mode == 3 else 21)
     words = []
-    for c in range(4*frames): # FIC: three FIBs a group, each with its CRC, dispersed, coded to 2304 bits
-        group = np.concatenate([np.concatenate((bits_of(f), fib_check.field(bits_of(f)))) for f in fibs[3*c:3*c + 3]])
-        words.append((rp.Data(disperse(group, 768)) * rp.code.load("block/uep/dab_fic")).bits())
-    code = rp.code.load("block/uep/dab_eep", n=n, level=level)
+    for c in range(count): # FIC: a CIF's FIBs, each with its CRC, dispersed and coded together
+        group = fibs[fibs_a_cif*c:fibs_a_cif*(c + 1)]
+        group = np.concatenate([np.concatenate((bits_of(f), fib_check.field(bits_of(f)))) for f in group])
+        words.append((rp.Data(disperse(group, 256*fibs_a_cif)) * fic_code).bits())
+    code = (rp.code.load(f"block/uep/dab_audio_{audio}") if audio
+            else rp.code.load("block/uep/dab_eep", n=n, level=level))
     msc = [(rp.Data(disperse(bits_of(f), 192*n)) * code).bits() for f in logical]
     interleaved = (rp.Data(np.concatenate(msc)) * rp.code.load("interleave/forney/dab_time", n=64*size)).bits()
-    cifs = rng.integers(0, 2, (4*frames, 55296)).astype(bool)
-    cifs[:, 64*start:64*(start + size)] = np.asarray(interleaved).reshape(4*frames, 64*size)
-    bits = np.concatenate([np.concatenate((np.concatenate(words[4*f:4*f + 4]), cifs[4*f:4*f + 4].reshape(-1)))
-                           for f in range(frames)])
-    grid = (rp.Data(bits, Fs=1.536e6*75/76, sps=1, flush=True) * rp.code.load("interleave/block/dab_qpsk")
-            * rp.symbol.load("psk/qpsk", "dvb-s2") * rp.symbol.Interleave("block/dab_frequency") * rp.symbol.Carriers(m))
+    cifs = rng.integers(0, 2, (count, 55296)).astype(bool)
+    cifs[:, 64*start:64*(start + size)] = np.asarray(interleaved).reshape(count, 64*size)
+    bits = np.concatenate([np.concatenate((np.concatenate(words[c:c + cifs_a_frame]),
+                                           cifs[c:c + cifs_a_frame].reshape(-1))) for c in range(0, count, cifs_a_frame)])
+    cells = len(bits)//2/frames # QPSK symbols a frame
+    grid = (rp.Data(bits, Fs=2.048e6*cells/TF, sps=1, flush=True) * rp.code.load("interleave/block/dab_qpsk", n=2*K)
+            * rp.symbol.load("psk/qpsk", "dvb-s2")
+            * rp.symbol.Interleave("block/dab_frequency", m=K*4//3) * rp.symbol.Carriers(m))
     return np.asarray((grid + rp.wave.OFDMTx(**m.timing())).data), fibs, logical
 
 # ---- a channel and the receivers

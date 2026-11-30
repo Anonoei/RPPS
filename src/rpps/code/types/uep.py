@@ -10,7 +10,7 @@ class uep(_code):
     """A mother convolutional code, terminated, whose output is punctured with another pattern over each part of the
     codeword: unequal error protection, as a block code of `num` message bits and `den` coded bits
 
-    parts: [{"coded": bits sent for the part, "puncture": a pattern's name or its rows (den, P)}], in order; a pattern
+    parts: [{"coded": bits sent for the part, "puncture": a pattern's name (or its number) or its rows (den, P)}], in order; a pattern
         starts again at each part, which holds whole periods of it. A part of 0 coded bits is left out
     tail: puncture rows the K-1 tail steps may be punctured with, each over exactly K-1 steps. With it the last part's
         "coded" includes the tail: as many whole periods as leave at least the shortest tail, and the tail pattern that
@@ -28,7 +28,8 @@ class uep(_code):
         generator = np.asarray(generator, dtype=bool)
         n, K = len(generator), int(constraint)
         def rows(p):
-            if isinstance(p, str):
+            if isinstance(p, (str, int)): # (a name; one that is a number may be written as one)
+                p = str(p)
                 if not patterns or p not in patterns:
                     raise ValueError(f"uep: no puncture pattern {p!r} (have {sorted(patterns or {})})")
                 p = patterns[p]
