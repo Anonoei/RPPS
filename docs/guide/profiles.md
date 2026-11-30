@@ -71,13 +71,13 @@ assert r.ok and r.loopback["recovered"][0] == r.loopback["recovered"][1]
 
 [Profile steps](../api/steps.md) lists every kind and method with the keys it takes; a missing key or a value of the
 wrong type is an error naming the step when the profile loads. An editor can complete and check them from a JSON Schema:
-`python -m rpps schema -o .vscode/rpps-profile.schema.json` and, in VS Code's settings,
+`python -m rpps schema -o .vscode/schemas/profile.schema.json` and, in VS Code's settings,
 
 ```json
-"json.schemas": [{"fileMatch": ["**/config/profile/**/*.json"], "url": "./.vscode/rpps-profile.schema.json"}]
+"json.schemas": [{"fileMatch": ["**/config/profile/**/*.json"], "url": "./.vscode/schemas/profile.schema.json"}]
 ```
 
-(`tools/builder.py -s` writes it in a checkout, whose settings name it.)
+(`tools/builder.py -s` writes every resource's schema in a checkout, whose settings name them.)
 
 A profile lives in `config/profile/<family>/<mode>.json` (or your own config directory: [Definitions](definitions.md)).
 One list of steps, in receive order: a transform step (wave, symbol, code, link) runs as written on receive and

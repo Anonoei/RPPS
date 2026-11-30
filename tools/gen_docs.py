@@ -101,8 +101,11 @@ def api_pages(docs=DOCS):
     with shipped(): # (importing rpps registers the step kinds)
         from rpps.profile import steps
         (out / "steps.md").write_text(steps.reference() + "\n")
+        from rpps import _definitions_doc
+        (out / "keys.md").write_text(_definitions_doc.markdown() + "\n")
     rows.insert(rows.index(next(r for r in rows if r.startswith("| [rpps.profile]"))) + 1,
                 "| [Profile steps](steps.md) | Every step kind and sync method, and the keys it takes |")
+    rows.insert(2, "| [Definition keys](keys.md) | What each resource's definitions take, type by type |")
     (out / "index.md").write_text("# API reference\n\nEvery public package, rendered from its docstrings. The design "
                                   "(model, categories, contracts, streaming rules) is [rpps.base](base.md).\n\n"
                                   + "\n".join(rows) + "\n")
@@ -217,9 +220,9 @@ def profile_pages(docs=DOCS, only=None):
 # ---- nav
 
 def api_order():
-    """The API pages in the nav's order: the packages, the profile steps after their package"""
+    """The API pages in the nav's order: the packages, the profile steps' and definitions' keys after profile"""
     i = ORDER.index("profile") + 1
-    return ORDER[:i] + ["steps"] + ORDER[i:]
+    return ORDER[:i] + ["steps", "keys"] + ORDER[i:]
 
 
 def nav(section):

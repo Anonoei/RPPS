@@ -8,10 +8,9 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.profile.steps import _core as step_registry
-
-step_registry.STRICT = True # A step builder reading a key its declaration lacks fails the test
 from rpps import _accel, _config
+
+_config.STRICT = True # A loader or step builder reading a key its declaration lacks fails the test
 
 def pytest_xdist_auto_num_workers(config):
     """`-n auto`: half the cores, so the machine stays usable while the suite runs; every core on CI (where `CI` is set,

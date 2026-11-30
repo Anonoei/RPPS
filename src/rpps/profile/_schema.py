@@ -1,35 +1,18 @@
 """A JSON Schema of profile files, from the step registry: completion, hover help and misspelt keys in an editor
 (`python -m rpps schema -o profile.schema.json`)"""
+from .._definitions_doc import value_schema
 from . import steps as _steps
 from .steps import _core
 
 _FILLED = ("param", "expr", "each", "$use") # An object that stands for a value, filled in when the definition loads
-_TYPES = {"int": {"type": "integer"}, "float": {"type": "number"}, "str": {"type": "string"},
-          "bool": {"enum": [True, False, 0, 1]}, "list": {"type": "array"}, "dict": {"type": "object"}}
 _ANY = ("id", "comment", "when", "per_channel", "message", "$use", "$with", "method")
-
-def _value(key):
-    """The schema of a key's value: its types, null, or something filled in at load"""
-    if "any" in key.type.split("|"):
-        out = {}
-    else:
-        alts = [dict(_TYPES[t]) for t in key.type.split("|")]
-        if key.choices:
-            alts = [{"enum": list(key.choices)} if a == {"type": "string"} else a for a in alts]
-        alts += [{"type": "null"}, {"$ref": "#/$defs/filled"}]
-        if "str" in key.type.split("|") and key.choices:
-            alts.append({"type": "string", "pattern": "\\{.+\\}"}) # (a "$with" placeholder)
-        out = {"anyOf": alts}
-    if key.help:
-        out["description"] = key.help
-    return out
 
 def _kind(category, kind):
     """What a step of this kind may hold, applied where the step says it"""
     keys = _core.step_keys(category, kind)
     then = {}
     if keys is not None:
-        props = {category: {}, **{k: {} for k in _ANY}, **{k: _value(v) for k, v in keys.items()}}
+        props = {category: {}, **{k: {} for k in _ANY}, **{k: value_schema(v) for k, v in keys.items()}}
         then = {"properties": props, "additionalProperties": False}
     rule = {"if": {"required": [category], "properties": {category: {"const": kind}}}, "then": then}
     required = [k for k, v in (keys or {}).items() if v.required]
@@ -58,7 +41,8 @@ def schema():
     top = {"comment": text, "ref": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}},
            "extends": {"type": "string"}, "abstract": {"type": "boolean"}, "params": obj, "derive": obj, "define": obj,
            "defaults": obj, "controls": {"anyOf": [obj, {"type": "null"}]}, "requires": obj, "capture": obj, "detect": {},
-           "parallel": {}, "loopback": obj, "variants": obj, "examples": {}, "guess": {},
+           "parallel": {}, "loopback": {"anyOf": [obj, {"type": "null"}]},
+           "variants": obj, "examples": {}, "guess": {},
            "steps": {"anyOf": [{"$ref": "#/$defs/chain"}, {"type": "object", "description":
                      "a child's changes to its parent's steps, by step id: {\"<id>\": {...} or null, \"+end\": [...]}"}]}}
     return {"$schema": "http://json-schema.org/draft-07/schema#", "title": "RPPS profile", "type": "object",

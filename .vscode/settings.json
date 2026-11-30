@@ -23,6 +23,32 @@
     "python-envs.defaultEnvManager": "ms-python.python:pyenv",
     "python-envs.pythonProjects": [],
     "json.schemas": [
-        {"fileMatch": ["**/config/profile/**/*.json"], "url": "./.vscode/rpps-profile.schema.json"}
+        {"fileMatch": ["**/config/profile/**/*.json"], "url": "./.vscode/schemas/profile.schema.json"},
+        {"fileMatch": ["**/config/alphabet/**/*.json"], "url": "./.vscode/schemas/alphabet.schema.json"},
+        {"fileMatch": ["**/config/compression/**/*.json"], "url": "./.vscode/schemas/compression.schema.json"},
+        {"fileMatch": ["**/config/constellation/**/*.json"], "url": "./.vscode/schemas/constellation.schema.json"},
+        {"fileMatch": ["**/config/cpm/precoder/**/*.json"], "url": "./.vscode/schemas/cpm-precoder.schema.json"},
+        {"fileMatch": ["**/config/crc/**/*.json"], "url": "./.vscode/schemas/crc.schema.json"},
+        {"fileMatch": ["**/config/fec/block/**/*.json"], "url": "./.vscode/schemas/fec-block.schema.json"},
+        {"fileMatch": ["**/config/fec/conv/**/*.json"], "url": "./.vscode/schemas/fec-conv.schema.json"},
+        {"fileMatch": ["**/config/fec/words/**/*.json"], "url": "./.vscode/schemas/fec-words.schema.json"},
+        {"fileMatch": ["**/config/filter/fir/**/*.json"], "url": "./.vscode/schemas/filter-fir.schema.json"},
+        {"fileMatch": ["**/config/filter/iir/**/*.json"], "url": "./.vscode/schemas/filter-iir.schema.json"},
+        {"fileMatch": ["**/config/filter/window/**/*.json"], "url": "./.vscode/schemas/filter-window.schema.json"},
+        {"fileMatch": ["**/config/frame/**/*.json"], "url": "./.vscode/schemas/frame.schema.json"},
+        {"fileMatch": ["**/config/header/**/*.json"], "url": "./.vscode/schemas/header.schema.json"},
+        {"fileMatch": ["**/config/interleave/**/*.json"], "url": "./.vscode/schemas/interleave.schema.json"},
+        {"fileMatch": ["**/config/layers/**/*.json"], "url": "./.vscode/schemas/layers.schema.json"},
+        {"fileMatch": ["**/config/layout/**/*.json"], "url": "./.vscode/schemas/layout.schema.json"},
+        {"fileMatch": ["**/config/linktype/**/*.json"], "url": "./.vscode/schemas/linktype.schema.json"},
+        {"fileMatch": ["**/config/multilevel/**/*.json"], "url": "./.vscode/schemas/multilevel.schema.json"},
+        {"fileMatch": ["**/config/ofdm/**/*.json"], "url": "./.vscode/schemas/ofdm.schema.json"},
+        {"fileMatch": ["**/config/plan/builder/**/*.json"], "url": "./.vscode/schemas/plan-builder.schema.json"},
+        {"fileMatch": ["**/config/pulse/**/*.json"], "url": "./.vscode/schemas/pulse.schema.json"},
+        {"fileMatch": ["**/config/scramble/**/*.json"], "url": "./.vscode/schemas/scramble.schema.json"},
+        {"fileMatch": ["**/config/sequence/**/*.json"], "url": "./.vscode/schemas/sequence.schema.json"},
+        {"fileMatch": ["**/config/spacetime/**/*.json"], "url": "./.vscode/schemas/spacetime.schema.json"},
+        {"fileMatch": ["**/config/system/**/*.json"], "url": "./.vscode/schemas/system.schema.json"},
+        {"fileMatch": ["**/config/table/**/*.json"], "url": "./.vscode/schemas/table.schema.json"}
     ]
 }

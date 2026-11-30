@@ -118,10 +118,41 @@ def cmd_steps(args):
     return 0
 
 
-def cmd_schema(args):
-    """A JSON Schema of profile definitions, from the step kinds and the keys they declare (rpps.profile.schema)"""
+def cmd_keys(args):
+    """The keys a resource's definitions take, by type (rpps._config.declare_definition)"""
     import rpps as rp
-    text = json.dumps(rp.profile.schema(), indent=1)
+    from rpps import _definitions_doc as D
+    if args.resource is None:
+        print("Resources (rpps keys <resource> [<type>]):  " + ", ".join(D._title(*k) for k in D.kinds()))
+        return 0
+    try:
+        print(D.text(args.resource, args.type, min(shutil.get_terminal_size((100, 20)).columns, 120)), end="")
+    except rp.errors.ConfigError as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_schema(args):
+    """A JSON Schema of profile definitions (the step kinds and the keys they declare: rpps.profile.schema), or of a
+    resource's ("fec/block": its declared keys). --all DIR writes every one"""
+    import rpps as rp
+    from rpps import _definitions_doc as D
+    if args.all:
+        out = Path(args.all)
+        out.mkdir(parents=True, exist_ok=True)
+        for domain, base in D.kinds():
+            name = D._title(domain, base)
+            (out / f"{name.replace('/', '-')}.schema.json").write_text(json.dumps(D.schema(name), indent=1) + "\n")
+        (out / "profile.schema.json").write_text(json.dumps(rp.profile.schema(), indent=1) + "\n")
+        print(out)
+        return 0
+    try:
+        schema = rp.profile.schema() if args.resource in (None, "profile") else D.schema(args.resource)
+    except rp.errors.ConfigError as e:
+        print(e, file=sys.stderr)
+        return 1
+    text = json.dumps(schema, indent=1)
     if args.out:
         Path(args.out).write_text(text + "\n")
         print(args.out)
@@ -559,8 +590,15 @@ def main(argv=None):
     p_steps.add_argument("method", nargs="?", help="of this method of a sync kind")
     p_steps.set_defaults(fn=cmd_steps)
 
-    p_sc = sub.add_parser("schema", help="a JSON Schema of profile files, for an editor's completion and hover help")
+    p_k = sub.add_parser("keys", help="the keys a resource's definitions take: fec/block rs, crc, sequence word")
+    p_k.add_argument("resource", nargs="?", help="a resource, or resource/folder (default: list them)")
+    p_k.add_argument("type", nargs="?", help="one type of it")
+    p_k.set_defaults(fn=cmd_keys)
+
+    p_sc = sub.add_parser("schema", help="JSON Schemas of definition files, for an editor's completion and hover help")
+    p_sc.add_argument("resource", nargs="?", help="profile (default), or a resource: crc, fec/block...")
     p_sc.add_argument("-o", "--out", help="write it here (default: stdout)")
+    p_sc.add_argument("--all", metavar="DIR", help="write every resource's schema into this directory")
     p_sc.set_defaults(fn=cmd_schema)
 
     p_show = sub.add_parser("show", help="print a definition, e.g. fec/block/rs/204_188")

@@ -8,6 +8,7 @@ import sys
 import functools
 import json
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 
 from .errors import ConfigError, ConfigWarning
@@ -1126,9 +1127,105 @@ def load_obj(domain, name, obj, params=None, resolved=False):
     if domain == "profile": # (a profile checks its own keys and its steps': rpps.profile.Profile)
         return d.loaders[base](name, obj)
     obj = Keys(obj)
-    out = d.loaders[base](name, obj)
-    warn_unused(obj, f"{domain}/{name}", DEFINITION_KEYS)
+    kind = dict.get(obj, "type", dict.get(obj, "kind"))
+    keys = definition_keys(domain, base, kind if kind is None or isinstance(kind, str) else None)
+    if keys is not None:
+        validate_keys(obj, keys, f"{domain}/{name}", (*DEFINITION_KEYS, "type", "kind"))
+        if STRICT:
+            obj.allowed = frozenset((*keys, *DEFINITION_KEYS, "type", "kind"))
+    try:
+        out = d.loaders[base](name, obj)
+    finally:
+        obj.allowed = None
+    warn_unused(obj, f"{domain}/{name}", DEFINITION_KEYS, known=keys or ())
     return out
+
+# ---- Declared keys: what a definition or a profile step takes
+
+TYPES = {"int": "a whole number", "float": "a number", "str": "a string", "bool": "true or false", "list": "a list",
+         "dict": "an object", "any": "any value"}
+
+@dataclass(frozen=True)
+class Key:
+    """A key a step kind or sync method takes. type: of `TYPES`, alternatives joined by "|" ("float|list"); null is
+    always accepted (the operator's default). choices: the values it takes, when only some"""
+    type: str = "any"
+    help: str = ""
+    required: bool = False
+    choices: tuple = ()
+
+    @classmethod
+    def of(cls, v):
+        """A Key, or its short form: "<type>[!][{a,b}] help", "!" for a required one ("int! decimation ratio")"""
+        if isinstance(v, Key):
+            return v
+        head, _, text = str(v).partition(" ")
+        head, brace, choices = head.partition("{")
+        out = cls(head.rstrip("!"), text.strip(), head.endswith("!"), tuple(choices.rstrip("}").split(",")) if brace else ())
+        if bad := [t for t in out.type.split("|") if t not in TYPES]:
+            raise ValueError(f"key {v!r}: no type {bad[0]!r} (have {sorted(TYPES)})")
+        return out
+
+    def wrong(self, value):
+        """What is wrong with a value ("takes a number, not 'four'"), None when it will do"""
+        if value is None:
+            return None
+        if not any(_is(value, t) for t in self.type.split("|")):
+            return f"takes {' or '.join(TYPES[t] for t in self.type.split('|'))}, not {value!r}"
+        if self.choices and str(value) not in self.choices:
+            return f"is one of {', '.join(self.choices)}, not {value!r}"
+        return None
+
+def _is(v, t):
+    if getattr(v, "ndim", None) == 0: # (a numpy scalar: a spec made in code)
+        v = v.item()
+    if t == "any":
+        return True
+    if t == "bool":
+        return isinstance(v, bool) or (isinstance(v, int) and v in (0, 1))
+    if t in ("int", "float"):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and (t == "float" or float(v).is_integer())
+    if t == "str":
+        return isinstance(v, str)
+    if t == "dict":
+        return isinstance(v, dict)
+    return isinstance(v, (list, tuple)) or getattr(v, "ndim", 0) > 0
+
+DEFINITION_TYPES = {} # (resource, base, type) -> {key: Key}; type "*": every type of that base
+STRICT = False        # The tests' switch: a loader or step builder reading a key its declaration lacks is an error
+_DECLARED = False     # rpps._definition_keys read
+
+def declare_definition(domain, keys, type=None, base=None):
+    """The keys of a kind of definition: {name: Key or "<type>[!] help"} (see `Key.of`) for `domain`'s definitions of
+    `type` (its "type", a pulse's "kind"; None: those that say none; "*": any) in the folder `base` (default: the
+    resource's own). Checked when one loads: a missing required key or a value of the wrong type is a ConfigError, and
+    an unused key's warning suggests from them"""
+    _shipped_keys() # (so a declaration made now goes over a shipped one, not under it)
+    DEFINITION_TYPES[(domain, base or domain, type)] = {k: Key.of(v) for k, v in keys.items()}
+
+def definition_keys(domain, base=None, type=None):
+    """{key: Key} a definition of that resource, folder and type takes, None when that kind is not declared"""
+    _shipped_keys()
+    base = base or domain
+    return DEFINITION_TYPES.get((domain, base, type), DEFINITION_TYPES.get((domain, base, "*")))
+
+def _shipped_keys():
+    global _DECLARED
+    if not _DECLARED:
+        _DECLARED = True
+        from . import _definition_keys # noqa: F401 (declares the shipped kinds)
+
+def validate_keys(values, keys, where, common=()):
+    """The missing required keys and wrong values of a definition or step, all in one ConfigError (values read without
+    being recorded as used: `Keys`). common: keys that are not its own, left out of the suggestions"""
+    missing = [k for k, key in keys.items() if key.required and not dict.__contains__(values, k)]
+    wrong = [f"{k!r} {why}" for k, key in keys.items()
+             if dict.__contains__(values, k) and (why := key.wrong(dict.__getitem__(values, k)))]
+    if missing:
+        near = "".join(suggest(k, missing) for k in dict.keys(values) if k not in keys and k not in common)
+        wrong.insert(0, f"needs {', '.join(repr(k) for k in missing)}{near}")
+    if wrong:
+        raise ConfigError(f"{where}: {'; '.join(wrong)}")
 
 # ---- Parameters given when a definition is loaded
 

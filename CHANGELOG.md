@@ -7,6 +7,8 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- Definitions are checked against the keys their kind declares when they load: a value of the wrong type, or a missing
+  required key, is a `ConfigError` naming the definition.
 - Profile steps are checked against the keys they declare when a profile loads: a missing key, or a value of the wrong
   type (a number written as a string, a word out of the ones a key takes), is a `ConfigError`.
 - A profile whose steps cannot follow each other (a step given a representation an earlier step does not produce) is
@@ -53,6 +55,8 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- Every kind of definition declares its keys. `rpps keys <resource> [<type>]` prints them, the documentation has a
+  Definition keys reference, and `rpps schema <resource>` (`--all DIR`) writes JSON Schemas for an editor.
 - Named config paths: `rp.add_config_path(dir, name=)` and `$RPPS_CONFIG="my-hf=/cfg/hf"` (the shipped one is
   `builtin`); `rp.select_paths` / `$RPPS_CONFIG_BLIND` narrows the blind tools to some directories and what their
   definitions use; `rp.config_paths()`, `rpps ls --path`; `save` and `--dest` take a path's name. One program can

@@ -82,6 +82,7 @@ the new curves. Run it after touching a decoder or its kernel.
 - **A step key** (a new setting a builder reads): declare it (`rpps/profile/steps/_keys.py`: `"<type>[!] help"`, "!" when
   a step needs it; your own registrations take `keys=`). The tests run strict: a builder reading a key its kind or method
   does not declare fails them.
+- **A definition key** likewise: `rpps/_definition_keys.py`, with `"!"` only where the loader cannot do without it.
 - **A sync estimator:** block operations over windows at absolute positions, tracked by `sync.track`. A per-sample loop is
   second class, chosen by name in `defaults`.
 - **A signal:** a profile, which should need no new operator code ([Profiles](guide/profiles.md)).

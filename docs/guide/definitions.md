@@ -354,6 +354,24 @@ is read; `fmt` cuts a long one where a sentence or clause ends:
 
 Every shipped definition has a `comment` (a system its `title`), and one with tags a `ref`, its own or a parent's.
 
+## What a definition takes
+Each kind of definition declares its keys, by resource, folder and `type`: a missing required one or a value of the wrong
+type is an error naming the definition when it loads.
+
+```
+python -m rpps keys fec/block rs        # a Reed-Solomon code's keys; `rpps keys` lists the resources
+python -m rpps schema crc -o crc.schema.json     # a JSON Schema, for an editor
+python -m rpps schema --all .vscode/schemas      # every resource's, and the profiles' (tools/builder.py -s does)
+```
+
+[Definition keys](../api/keys.md) lists them all. A definition of your own kind declares its keys where you register
+its loader:
+
+```python
+# docs: skip
+rp._config.declare_definition("gain", {"k": "float! the gain"})
+```
+
 ## Keys nothing reads
 A key that nothing reads is reported when the definition or profile loads, as an `rp.errors.ConfigWarning` naming it:
 a misspelling (`"cutof"`), or a setting the method it names does not take (a loop's `"alpha"` on a block estimator).
