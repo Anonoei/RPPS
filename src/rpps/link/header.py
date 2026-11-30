@@ -35,7 +35,9 @@ frame dropped; so is a frame whose FCS fails (`fcs_failed`). Out come the payloa
 message (rpps.profile.message) from its first bit: its fields, its payload, and crc_ok (the FCS's verdict, else the
 header CRC's, else None); a failed one too (crc_ok False, the fields as far as they were read). `select` ({field: value}) keeps only
 the frames whose fields have those values: the others are used up, counted (`skipped`), and neither given nor published
-(one of a DVB-S2 multistream's input streams by its ISI).
+(one of a DVB-S2 multistream's input streams by its ISI). `where`, an expression over the fields and `values`, keeps
+those it holds for, the same way (a service's frames by the position counters they carry:
+{"where": "(cb_fb - first) % period < count", "values": {...}}).
 
 A profile step may ask for more of what a receiving header knows ("publish", a list):
 
@@ -110,6 +112,7 @@ class Header(Pipe):
         self.values = {f["name"]: f.get("default", 0) for f in self.fields}
         self.length = None
         self.select = None # {field: value}: the frames kept (see the module)
+        self.where = None  # (expression, values): the frames it holds for are kept
         self.publishes = frozenset() # What more it publishes receiving: "failed", "payload" (see the module)
         self._start = True
         self.CONTROLS = {"frame": "live", "length": "live", **{f["name"]: "live" for f in self.fields}}
@@ -146,7 +149,7 @@ class Header(Pipe):
             return None
         if params:
             self.control(**params)
-        if not (self.framed and self.length and self.header_bits is not None and self.fcs is None and not self.select
+        if not (self.framed and self.length and self.header_bits is not None and self.fcs is None and not self.select and self.where is None
                 and not self.payload_lsb and not self.publishes):
             return None
         from .kernels import HeaderDecode
@@ -207,6 +210,10 @@ class Header(Pipe):
             if len(t):
                 parts["fcs"] = (len(h) + len(body), len(t))
         emit(meta, self, None, fields if vals is None else {**fields, "payload": vals}, body, ok, at, frame=frame, parts=parts)
+
+    def _kept(self, fields):
+        expr, values = self.where
+        return bool(_config.evaluate(expr, {**values, **fields}, f"header {self.name} where"))
 
     @staticmethod
     def _wire(bits, lsb):
@@ -335,7 +342,8 @@ class Header(Pipe):
                     self._failed_header(data.meta, st, hb, n_out)
                     st.mode, st.left = "drop", (n or 0) + fb
                     continue
-                if self.select and any(fields.get(k) != v for k, v in self.select.items()):
+                if (self.select and any(fields.get(k) != v for k, v in self.select.items())) \
+                        or (self.where is not None and not self._kept(fields)):
                     est["skipped"] += 1 # Not one of the frames kept
                     st.mode, st.left = "drop", (n or 0) + fb
                     continue

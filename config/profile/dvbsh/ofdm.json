@@ -1,15 +1,15 @@
 {
   "comment": [
-    "DVB-SH OFDM (the terrestrial multicarrier, DVB-T's physical layer), 1K to 8K, QPSK or non-hierarchical 16-QAM, at",
-    "the elementary rate. Symbol timing from the cyclic prefix, the channel from scattered and continual pilots;",
+    "DVB-SH OFDM (the terrestrial multicarrier, DVB-T's physical layer), 1K to 8K, QPSK or 16-QAM, hierarchical too,",
+    "at the elementary rate. Symbol timing from the cyclic prefix, the channel from scattered and continual pilots;",
     "cells through the symbol interleaver and, 16-QAM, the bit demultiplexer;",
     "then the time interleaver over every capacity unit of the SH frames (816:",
     "turbo words, then padding), turbo words, descrambled, EFRAME headers, transport packets (less their sync byte,",
     "their CRC-16 checked). The input begins with the first OFDM symbol of a SH frame, or with start \"tps\" anywhere:",
     "the TPS says the frame (the pilots give the symbol only modulo 4), its synchronization words, frame and super",
     "frame numbers (its parity unchecked). The mode, guard, constellation, pattern and interleaver are parameters;",
-    "transmitting, the TPS says them. Out come whole SH frames' words, once the interleaver's longest delay has",
-    "passed. Not read: hierarchical modulation, the low latency extension. Synthetic tests only"
+    "transmitting, the TPS says them. Out come whole SH frames' words, once the interleaver's longest delay has passed",
+    "(hierarchical: branches `hp` and `lp`). Not read: the low latency extension. Synthetic tests only"
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.5, 5.7; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
@@ -47,18 +47,46 @@
       "default": 4,
       "comment": "Punct_Pat_ID; data: capacity units of turbo words in a SH frame of 816 (table 5.11)",
       "choices": {
-        "0": {"data": 810},
-        "1": {"data": 810},
-        "2": {"data": 816},
-        "3": {"data": 798},
-        "4": {"data": 810},
-        "5": {"data": 810},
-        "6": {"data": 810},
-        "7": {"data": 810},
-        "8": {"data": 816},
-        "9": {"data": 816},
-        "10": {"data": 810},
-        "11": {"data": 810}
+        "0": {"data": 810, "words": 27},
+        "1": {"data": 810, "words": 30},
+        "2": {"data": 816, "words": 34},
+        "3": {"data": 798, "words": 38},
+        "4": {"data": 810, "words": 45},
+        "5": {"data": 810, "words": 45},
+        "6": {"data": 810, "words": 54},
+        "7": {"data": 810, "words": 54},
+        "8": {"data": 816, "words": 68},
+        "9": {"data": 816, "words": 68},
+        "10": {"data": 810, "words": 90},
+        "11": {"data": 810, "words": 90}
+      },
+      "blind": false
+    },
+    "hierarchy": {
+      "default": "none",
+      "comment": [
+        "hierarchical transmission (16QAM, alpha 1, 2 or 4): a high and a low priority stream, each interleaved and",
+        "coded on its own (pattern and pattern_lp); constellation is then 16QAM whatever `constellation` says"
+      ],
+      "choices": {"none": {"tps": 0}, "1": {"tps": 1}, "2": {"tps": 2}, "4": {"tps": 3}},
+      "blind": false
+    },
+    "pattern_lp": {
+      "default": 4,
+      "comment": "the low priority stream's Punct_Pat_ID",
+      "choices": {
+        "0": {"data": 810, "words": 27},
+        "1": {"data": 810, "words": 30},
+        "2": {"data": 816, "words": 34},
+        "3": {"data": 798, "words": 38},
+        "4": {"data": 810, "words": 45},
+        "5": {"data": 810, "words": 45},
+        "6": {"data": 810, "words": 54},
+        "7": {"data": 810, "words": 54},
+        "8": {"data": 816, "words": 68},
+        "9": {"data": 816, "words": 68},
+        "10": {"data": 810, "words": 90},
+        "11": {"data": 810, "words": 90}
       },
       "blind": false
     },
@@ -74,6 +102,22 @@
     "slices": {"default": 1, "type": "int"},
     "slice_distance": {"default": 0, "type": "int"},
     "non_late_increment": {"default": 0, "type": "int"},
+    "service_count": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "comment": [
+        "one physical service alone: its EFRAMEs in each multiplexing frame (0:",
+        "every EFRAME), from service_first, as the SHIP's service synchronization function lists the services"
+      ]
+    },
+    "service_first": {"default": 0, "type": "int", "min": 0, "comment": "EFRAMEs of the services before it"},
+    "multiplex": {"default": 1, "type": "int", "min": 1, "comment": "EFRAMEs a multiplexing frame"},
+    "multiplex_start": {
+      "default": 0,
+      "type": "int",
+      "comment": "where service 0 starts, EFRAMEs from the first of a SH frame whose CBCOUNTER_SH is 0"
+    },
     "cell_id": {"default": 0, "type": "int", "min": 0, "max": 65535, "comment": "sent in the TPS"},
     "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
   },
@@ -106,7 +150,7 @@
       "start": "first",
       "where": "(2*b[23] + b[24]) % min(m, 4) == 0 and (m < 4 or b[35] == 0 and b[103] == 0)",
       "span": 2,
-      "values": {"m": {"expr": "mode.frames*2//constellation.bits"}}
+      "values": {"m": {"expr": "mode.frames*2//(2 if hierarchy.tps else constellation.bits)"}}
     },
     {"sync": "pilots", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
     {
@@ -114,11 +158,12 @@
       "map": {"expr": "'dvbt/' + mode"},
       "args": {
         "cp": {"expr": "mode.n//guard.d"},
-        "frames": {"expr": "mode.frames*2//constellation.bits"},
+        "frames": {"expr": "mode.frames*2//(2 if hierarchy.tps else constellation.bits)"},
         "signalling": {
           "header": "dvbsh_tps",
           "values": {
             "pattern": {"param": "pattern"},
+            "lp": {"expr": "pattern_lp if hierarchy.tps else 0"},
             "cell_id": {"param": "cell_id"},
             "w": {
               "expr": "(common_multiplier << 26) | (late_taps << 20) | (slices << 14) | (slice_distance << 6) | non_late_increment"
@@ -128,8 +173,9 @@
             "sync": "0x35EE if m % 2 == 0 else 0xCA11",
             "length": 37,
             "frame_number": "m % 4",
-            "constellation": {"param": "constellation.tps"},
-            "code": "(pattern, (w >> 22) & 15, 0, (w >> 6) & 15)[m % 4]",
+            "constellation": {"expr": "1 if hierarchy.tps else constellation.tps"},
+            "hierarchy": {"param": "hierarchy.tps"},
+            "code": "(pattern, (w >> 22) & 15, lp, (w >> 6) & 15)[m % 4]",
             "interleaver": "(w >> (32 - [1, 11, 17, 27][m % 4])) & 1",
             "superframe": "((m // 4) >> 1) & 1 if m % 2 == 0 else (m // 4) & 1",
             "guard": {"param": "guard.tps"},
@@ -142,11 +188,18 @@
       }
     },
     {"symbol": "interleave", "name": {"expr": "'block/dvbt_symbol_' + mode"}},
-    {"symbol": "constellation", "name": {"expr": "'qam/dvbt2_' + constellation"}},
-    {"code": "interleave", "id": "demux", "when": "constellation == '16qam'", "name": "block/dvbsh_demux_16qam"},
+    {"symbol": "constellation", "when": "hierarchy == 'none'", "name": {"expr": "'qam/dvbt2_' + constellation"}},
+    {"symbol": "constellation", "when": "hierarchy != 'none'", "name": {"expr": "'qam/dvbt_16qam_alpha' + hierarchy"}},
+    {
+      "code": "interleave",
+      "id": "demux",
+      "when": "hierarchy == 'none' and constellation == '16qam'",
+      "name": "block/dvbsh_demux_16qam"
+    },
     {
       "code": "interleave",
       "id": "time",
+      "when": "hierarchy == 'none'",
       "name": "forney/dvbsh",
       "args": {
         "common_multiplier": {"param": "common_multiplier"},
@@ -160,6 +213,7 @@
     {
       "branch": "frame",
       "id": "split",
+      "when": "hierarchy == 'none'",
       "frame": 1645056,
       "tx": {"fill": [{"after": "data", "scramble": "additive/dvbs2_bb"}]},
       "take": {"data": [[0, {"expr": "pattern.data*2016"}]]},
@@ -167,8 +221,106 @@
         "data": [
           {"code": "block", "id": "turbo", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern"}}},
           {"code": "scramble", "id": "escram", "name": "additive/dvbs2_bb", "length": 12282},
-          {"link": "header", "id": "eframe", "name": "dvbsh_eframe"},
+          {
+            "link": "header",
+            "id": "eframe",
+            "name": "dvbsh_eframe",
+            "where": "count == 0 or (cb_sh*per + cb_fb - start - first) % period < count",
+            "values": {
+              "count": {"param": "service_count"},
+              "first": {"param": "service_first"},
+              "period": {"param": "multiplex"},
+              "start": {"param": "multiplex_start"},
+              "per": {"param": "pattern.words"}
+            }
+          },
           {"link": "header", "id": "packet", "name": "dvbsh_up"}
+        ]
+      }
+    },
+    {
+      "branch": "streams",
+      "id": "priorities",
+      "when": "hierarchy != 'none'",
+      "frame": 3290112,
+      "tx": {},
+      "take": {"hp": {"ranges": [[0, 2]], "every": 4}, "lp": {"ranges": [[2, 4]], "every": 4}},
+      "branches": {
+        "hp": [
+          {
+            "code": "interleave",
+            "id": "time_hp",
+            "name": "forney/dvbsh",
+            "args": {
+              "common_multiplier": {"param": "common_multiplier"},
+              "late_taps": {"param": "late_taps"},
+              "slices": {"param": "slices"},
+              "slice_distance": {"param": "slice_distance"},
+              "non_late_increment": {"param": "non_late_increment"},
+              "data_cus": 816
+            }
+          },
+          {
+            "code": "take",
+            "id": "data_hp",
+            "every": 1645056,
+            "count": {"expr": "pattern.data*2016"},
+            "fill": "additive/dvbs2_bb"
+          },
+          {"code": "block", "id": "turbo_hp", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern"}}},
+          {"code": "scramble", "id": "escram_hp", "name": "additive/dvbs2_bb", "length": 12282},
+          {
+            "link": "header",
+            "id": "eframe_hp",
+            "name": "dvbsh_eframe",
+            "where": "count == 0 or (cb_sh*per + cb_fb - start - first) % period < count",
+            "values": {
+              "count": {"param": "service_count"},
+              "first": {"param": "service_first"},
+              "period": {"param": "multiplex"},
+              "start": {"param": "multiplex_start"},
+              "per": {"param": "pattern.words"}
+            }
+          },
+          {"link": "header", "id": "packet_hp", "name": "dvbsh_up"}
+        ],
+        "lp": [
+          {
+            "code": "interleave",
+            "id": "time_lp",
+            "name": "forney/dvbsh",
+            "args": {
+              "common_multiplier": {"param": "common_multiplier"},
+              "late_taps": {"param": "late_taps"},
+              "slices": {"param": "slices"},
+              "slice_distance": {"param": "slice_distance"},
+              "non_late_increment": {"param": "non_late_increment"},
+              "data_cus": 816
+            }
+          },
+          {
+            "code": "take",
+            "id": "data_lp",
+            "every": 1645056,
+            "count": {"expr": "pattern_lp.data*2016"},
+            "fill": "additive/dvbs2_bb"
+          },
+          {"code": "block", "id": "turbo_lp", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern_lp"}}},
+          {"code": "scramble", "id": "escram_lp", "name": "additive/dvbs2_bb", "length": 12282},
+          {
+            "link": "header",
+            "id": "eframe_lp",
+            "name": "dvbsh_eframe",
+            "where": "count == 0 or (cb_sh*per + cb_fb - start - first) % period < count",
+            "values": {
+              "count": {"param": "service_count"},
+              "first": {"param": "service_first"},
+              "period": {"param": "multiplex"},
+              "start": {"param": "multiplex_start"},
+              "per": {"param": "pattern_lp.words"}
+            }
+          },
+          {"link": "header", "id": "packet_lp", "name": "dvbsh_up"}
         ]
       }
     }

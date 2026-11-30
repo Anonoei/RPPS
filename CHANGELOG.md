@@ -104,6 +104,12 @@ what to use instead.
 - Resource maps take a `"word"` cell group: a signalling word sent differentially along a frame's symbols, its bits a
   header definition's (the CRC made). `dvbsh/ofdm` transmits its TPS with it (header `dvbsh_tps`, param `cell_id`);
   maps `dvbt/1k` to `8k` take `signalling` and `frames`.
+- DVB-SH hierarchical modulation (`dvbsh/ofdm` `hierarchy`, `pattern_lp`: branches `hp` and `lp`; constellations
+  `qam/dvbt_16qam_alpha1`, `2`, `4`), receive and transmit. `rp.code.Take` / `{"code": "take"}`: some items of every
+  block, its padding put back on transmit; a branch `take` may repeat its ranges (`"every"`).
+- DVB-SH physical services: `service_first`, `service_count`, `multiplex` and `multiplex_start` keep one service's
+  EFRAMEs (link header steps take `where` and `values`), and the `packet` messages of PID 21 give the SHIP (`ship`),
+  its service synchronization function parsed.
 - Block codes: `"send"`, the codeword positions sent, in order. Forney interleavers take symbols of any width.
 - ISDB-T (ARIB STD-B31): profile `isdbt/native` (modes 1-3, coherent and DQPSK segments, receive only): each frame's
   TMCC sets the three layers' segments, modulation, code rate and time interleaving; each layer's transport packets are

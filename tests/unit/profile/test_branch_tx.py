@@ -187,6 +187,23 @@ def test_dvbsh_ofdm(rng):
     _, got = _receive("dvbsh/ofdm", y, len(y), 64e6/7/8, 1, mode="1k", common_multiplier=1, start="tps")
     assert packets_in(got["data"], packets + packets)[1] >= 45*8
 
+@pytest.mark.kernels
+def test_dvbsh_hierarchical(rng):
+    """Two branches taking each cell's high and low priority bits, a take step's padding in each"""
+    from unit.standards.test_dvbsh import packets_in, ofdm
+    reference, (high, low) = ofdm(rng, 2, alpha=2)
+    bits = {k: np.split(np.unpackbits(np.frombuffer(b"".join(v), np.uint8)), 2) for k, v in (("hp", high), ("lp", low))}
+    params = {"mode": "1k", "common_multiplier": 1, "hierarchy": "2"}
+    x = _send("dvbsh/ofdm", [{"hp": bits["hp"][k], "lp": bits["lp"][k]} for k in range(2)], [{}, {}], 1.0, **params)
+    assert len(x) == len(reference)
+    # The scattered pilots as the reference's, and the signal's power as its
+    assert abs(np.mean(np.abs(x)**2)/np.mean(np.abs(reference)**2) - 1) < 0.01
+    y = np.concatenate((x, np.zeros(3000, np.complex64)))
+    _, got = _receive("dvbsh/ofdm", y, len(y), 64e6/7/8, 1, **params)
+    # (the streams come out as their interleavers give them: past the first frame's words)
+    assert all(first == 0 and count >= 45*8 for first, count in
+               (packets_in(got["hp"], high), packets_in(got["lp"], low)))
+
 # ---- the encoder, and what refuses
 
 def test_encoder(rng):

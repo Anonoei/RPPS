@@ -374,9 +374,9 @@ def tps_bits(symbol, pattern=4, cell_id=0, cm=1):
             remainder ^= 1 << 14 | 1 << 9 | 1 << 8 | 1 << 6 | 1 << 5 | 1 << 4 | 1 << 2 | 1 << 1 | 1
     return s + [int(c) for c in f"{remainder:014b}"]
 
-def ofdm(rng, frames, pattern=4, signalled=False):
-    """(samples of `frames` SH frames of 1K QPSK, guard 1/32; the transport packets). signalled: the TPS as the standard
-    sends it, else random bits"""
+def stream(rng, frames, pattern):
+    """(a stream's channel bits: `frames` SH frames of 45 turbo words and padding through the time interleaver, its
+    transport packets)"""
     n_words = {4: 45}[pattern]
     sent, packets = [], []
     for f in range(frames):
@@ -385,8 +385,20 @@ def ofdm(rng, frames, pattern=4, signalled=False):
             sent.append(channel_word(e, pattern))
             packets += p
         sent.append(prbs((816 - 810)*2016))
-    bits = interleave(np.concatenate(sent), tap_delays(1, 48, 1, 0, 0, 816))
-    cells = ((1 - 2.0*bits[0::2]) + 1j*(1 - 2.0*bits[1::2]))/np.sqrt(2)
+    return interleave(np.concatenate(sent), tap_delays(1, 48, 1, 0, 0, 816)), packets
+
+def ofdm(rng, frames, pattern=4, signalled=False, alpha=None):
+    """(samples of `frames` SH frames of 1K QPSK, guard 1/32; the transport packets). signalled: the TPS as the standard
+    sends it, else random bits"""
+    bits, packets = stream(rng, frames, pattern)
+    if alpha is None: # QPSK
+        cells = ((1 - 2.0*bits[0::2]) + 1j*(1 - 2.0*bits[1::2]))/np.sqrt(2)
+    else: # 5.7.1.2, 5.7.3: y0 y1 the high priority stream's (the quadrant), y2 y3 the low priority's (figures 5.31-5.33)
+        low, packets_lp = stream(rng, frames, pattern)
+        packets = (packets, packets_lp)
+        level = lambda q, inner: (1 - 2.0*q)*np.where(inner, alpha, alpha + 2)
+        cells = level(bits[0::2], low[0::2].astype(bool)) + 1j*level(bits[1::2], low[1::2].astype(bool))
+        cells /= np.sqrt(2*(alpha**2 + (alpha + 2)**2)/2)
     H = permutation_1k()
     w = pilot_prbs(853)
     tps = np.zeros(853)
@@ -455,6 +467,50 @@ def test_the_scrambling_codes(code):
     """5.6.4.3: R(i) of the Gold code n, a PL slot of it"""
     s = rp.sequence.load("dvbs2_pl", n=code)
     np.testing.assert_array_equal(2*s.bits(2176, 131072) + s.bits(2176), gold(2176, code))
+
+@pytest.mark.kernels
+@pytest.mark.parametrize("alpha", [1, 4])
+def test_ofdm_hierarchical(rng, alpha):
+    """A high and a low priority stream in one 16QAM signal, each with its own interleaver, padding and code"""
+    x, (high, low) = ofdm(rng, 2, alpha=alpha)
+    sd = np.sqrt(np.mean(np.abs(x)**2)/10**(22/10)/2)
+    y = (x + sd*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1, hierarchy=str(alpha))
+    got = run(p, y, [len(y)], Fs=64e6/7/8)
+    # (the streams come out as their interleavers give them: past the first frame's words)
+    assert all(first == 0 and count >= 45*8 for first, count in
+               (packets_in(got["hp"], high), packets_in(got["lp"], low)))
+
+@pytest.mark.kernels
+def test_one_physical_service(rng):
+    """EFRAMEs 10 to 14 of every SH frame, picked by their position counters"""
+    x, packets = ofdm(rng, 2)
+    y = (x + 0.05*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1, service_first=10, service_count=5, multiplex=45)
+    got = np.packbits(run(p, y, [len(y)], Fs=64e6/7/8)["data"].astype(np.uint8)).tobytes()
+    assert got == b"".join(packets[8*10:8*15]) # (only the first SH frame's words are out of the interleaver)
+
+def test_the_ship():
+    """Annex A: a SH frame Initialization Packet with a service synchronization function of three services"""
+    def field(v, n):
+        return [(v >> (n - 1 - i)) & 1 for i in range(n)]
+    services = [17, 8, 20]
+    body = field(1, 1) + field(0, 8) + field(3, 10) + sum((field(v, 16) for v in services), []) + field(0, 1) + field(0, 4)
+    function = field(8, 8) + field(2 + len(body)//8, 8) + body
+    loop = field(0, 16) + field(len(function)//8, 8) + function
+    packet = (field(0, 1) + field(1, 1) + field(1, 1) + field(0x15, 13) + field(0, 2) + field(1, 2) + field(7, 4)
+              + field(0, 8) + field(0, 8) + field(321, 16) + field(1, 1) + field(0, 14) + field(1, 1) + field(5000, 24)
+              + field(9000, 24) + field(0x12345678, 32) + field(len(loop)//8, 8) + loop + field(0xDEADBEEF, 32))
+    packet = np.array(packet + [1]*(1496 - len(packet)), bool)
+    fcs = rp.link.load("crc/crc16_ccitt_false").encoder.field(packet)
+    link = rp.link.load("header/dvbsh_up")
+    d = rp.Data(np.concatenate((packet, fcs)), flush=True)
+    d/link
+    (m,) = rp.base.control.of(d.stream).messages
+    ship = m[2]["payload"]["ship"] # (the message's fields)
+    assert ship["pointer"] == 321 and ship["crc_32"] == 0xDEADBEEF
+    sync = ship["transmitters"][0]["functions"][0]["service_sync"]
+    assert (sync["start_flag"], sync["position_index"], [s["eframes"] for s in sync["services"]]) == (1, 3, services)
 
 def test_the_16qam_demultiplexer():
     """5.7.1.2: x0, x1, x2, x3 to b0, b2, b1, b3"""

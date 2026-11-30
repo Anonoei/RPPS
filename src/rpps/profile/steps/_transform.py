@@ -183,6 +183,10 @@ def _code(kind, spec, rep, ctx):
         _need(spec, "unit", "code diversity"), _need(spec, "step", "code diversity"), _need(spec, "copies", "code diversity")
         make = lambda: code.Diversity(**_given(spec, ("unit", "step", "copies", "weight", "fill", "lead")))
         return _pair(make(), make(), Rep.DATA)
+    if kind == "take": # {"code": "take", "every": n, "count": m, "first": 0, "fill": a scrambler}: rpps.code.Take
+        _need(spec, "every", "code take"), _need(spec, "count", "code take")
+        make = lambda: code.Take(spec["every"], spec["count"], **_given(spec, ("first", "fill")))
+        return _pair(make(), make(), Rep.DATA)
     if kind == "uncoded":
         return _pair(code.Uncoded(), code.Uncoded(), Rep.DATA)
     if kind == "line":
@@ -225,6 +229,8 @@ def _link(kind, spec, rep, ctx):
                 op.scramble = code.scram.load(spec["scramble"])
             if kind == "header" and spec.get("select"): # {"select": {"isi": 1}}: only the frames with those field values
                 op.select = dict(spec["select"])
+            if kind == "header" and spec.get("where") is not None: # {"where": expression over the fields, "values": {...}}
+                op.where = (str(spec["where"]), dict(spec.get("values") or {}))
             if kind == "header" and spec.get("length") is not None: # A framed header's frame length, from the profile
                 if not op.framed:
                     raise ConfigError(f"link header {name}: `length` is a framed header's frame length")
@@ -263,7 +269,7 @@ _LOADING = {("wave", "ofdm"): ("args", lambda spec: _source("ofdm", spec, "map")
 
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
                           ("symbol", _symbol, ("constellation", "take", "qdelay", "multilevel", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
-                          ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity")),
+                          ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity", "take")),
                           ("link", _link, ("crc", "frame", "header", "gse", "packets", "delimited", "reassemble", "text", "compression"))):
     for _k in _kinds:
         register_step(_cat, _k, *_LOADING.get((_cat, _k), ()))(_fn)

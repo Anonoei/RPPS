@@ -18,6 +18,7 @@ from .coding import Coding, Block, Convolutional, Interleaver, puncture_period, 
 from .uncoded import Uncoded
 from .line import Line
 from .marker import Marker
+from .take import Take
 from .words import Words
 from .diversity import Diversity
 from .commutator import Commutator

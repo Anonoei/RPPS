@@ -29,6 +29,28 @@
       "blind": false
     },
     "code": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the physical layer scrambling code n"},
+    "service_count": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "comment": [
+        "one physical service alone: its EFRAMEs in each multiplexing frame (0:",
+        "every EFRAME), from service_first, as the SHIP's service synchronization function lists the services"
+      ]
+    },
+    "service_first": {"default": 0, "type": "int", "min": 0, "comment": "EFRAMEs of the services before it"},
+    "multiplex": {"default": 1, "type": "int", "min": 1, "comment": "EFRAMEs a multiplexing frame"},
+    "multiplex_start": {
+      "default": 0,
+      "type": "int",
+      "comment": "where service 0 starts, EFRAMEs from the first of a SH frame whose CBCOUNTER_SH is 0"
+    },
+    "frame_eframes": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "comment": "EFRAMEs a SH frame holds (with service_count)"
+    },
     "frame_cus": {"default": 812, "type": "int", "min": 4, "comment": "capacity units of a SH frame (SHL, table 5.12)"}
   },
   "requires": {
@@ -104,7 +126,19 @@
           {"code": "interleave", "id": "time", "name": "forney/dvbsh"},
           {"code": "block", "id": "turbo", "name": "turbo/dvbsh"},
           {"code": "scramble", "id": "escram", "name": "additive/dvbs2_bb", "length": 12282},
-          {"link": "header", "id": "eframe", "name": "dvbsh_eframe"},
+          {
+            "link": "header",
+            "id": "eframe",
+            "name": "dvbsh_eframe",
+            "where": "count == 0 or (cb_sh*per + cb_fb - start - first) % period < count",
+            "values": {
+              "count": {"param": "service_count"},
+              "first": {"param": "service_first"},
+              "period": {"param": "multiplex"},
+              "start": {"param": "multiplex_start"},
+              "per": {"param": "frame_eframes"}
+            }
+          },
           {"link": "header", "id": "packet", "name": "dvbsh_up"}
         ]
       }

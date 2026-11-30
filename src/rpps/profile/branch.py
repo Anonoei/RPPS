@@ -31,8 +31,9 @@ With a `frame`, a branch can read only part of each frame, and only some frames:
 
 Frames are `frame` items each, or start wherever a trunk control drives the branch step's own `frame` (a frame sync's
 `{"<branch step id>": {"frame": "frame"}}`): then each runs to the next, of any length. A range's end may be null (to
-the frame's end), and `{"ranges": [...], "unit": 196}` keeps only whole groups of that many items (P25's TSBKs, one to
-three a frame).
+the frame's end), `{"ranges": [...], "unit": 196}` keeps only whole groups of that many items (P25's TSBKs, one to
+three a frame), and `{"ranges": [[0, 2]], "every": 4}` the ranges of every 4 items (the high priority bits of each cell
+of hierarchical 16-QAM).
 
 `take` gives a branch the item ranges of each frame, joined in the order given (a code split around a sync word); `select` the frames
 for which an expression over the fields a step published for that frame holds (the sync word that says voice or
@@ -161,12 +162,14 @@ class Exit(Stage):
 
 
 def take_spec(spec, where):
-    """(ranges [(start, end or None)], unit) of a branch's `take`: a list of ranges, or {"ranges": [...], "unit": u}"""
-    unit = 1
+    """(ranges [(start, end or None)], unit, every) of a branch's `take`: a list of ranges, or {"ranges": [...],
+    "unit": u, "every": n} (the ranges within each n items of the frame; None: within the frame)"""
+    unit, every = 1, None
     if isinstance(spec, dict):
-        if set(spec) - {"ranges", "unit"} or "ranges" not in spec:
-            raise ConfigError(f"{where}: take is a list of [start, end] ranges, or {{\"ranges\": [...], \"unit\": items}}")
-        unit, spec = int(spec.get("unit", 1)), spec["ranges"]
+        if set(spec) - {"ranges", "unit", "every"} or "ranges" not in spec:
+            raise ConfigError(f"{where}: take is a list of [start, end] ranges, or {{\"ranges\": [...], \"unit\": items, "
+                              f"\"every\": items}}")
+        unit, every, spec = int(spec.get("unit", 1)), spec.get("every"), spec["ranges"]
     ranges = []
     for r in spec:
         if not isinstance(r, (list, tuple)) or len(r) != 2:
@@ -177,7 +180,11 @@ def take_spec(spec, where):
         ranges.append((a, e))
     if unit < 1:
         raise ConfigError(f"{where}: unit {unit}: whole groups of at least one item")
-    return ranges, unit
+    if every is not None:
+        every = int(every)
+        if any(e is None or e > every for _, e in ranges):
+            raise ConfigError(f"{where}: ranges within every {every} items end there, not {ranges}")
+    return ranges, unit, every
 
 _TAKE_KEYS = {"step", "ranges", "within", "values", "table", "unit", "fresh", "delay", "comment"}
 _EVAL_ERRORS = (ConfigError, TypeError, ValueError, ArithmeticError, IndexError, KeyError)
@@ -274,10 +281,15 @@ class TakeRule:
             return None, "ranges overlap"
         return idx, None
 
-def take_index(ranges, unit, length):
+def take_index(ranges, unit, length, every=None):
     """Items of a frame of `length` a branch reads: its ranges in order (an open end: to the frame's end), as many as
-    make whole units; None when a range with an end is past the frame (the frame is not read)"""
+    make whole units; None when a range with an end is past the frame (the frame is not read). every: the ranges within
+    each `every` items, of the whole ones the frame holds"""
     import numpy as np
+    if every is not None:
+        inner = take_index(ranges, 1, every)
+        idx = (np.arange(length//every)[:, None]*every + inner[None, :]).reshape(-1)
+        return idx[:len(idx)//unit*unit].astype(np.int64)
     parts = []
     for a, e in ranges:
         if e is None:
@@ -296,15 +308,15 @@ class Taken:
     """Positions of a branch that reads some items of each frame (`take`) of some frames (`select`): it counts the items
     it read. Each frame read is an anchor: its first position in the branch, its start in the trunk's output, its
     length and the items read"""
-    def __init__(self, ranges, unit):
-        self.ranges, self.unit = ranges, unit
+    def __init__(self, ranges, unit, every=None):
+        self.ranges, self.unit, self.every = ranges, unit, every
         self.anchors = [] # (branch position, trunk position of the frame's start, frame length, items read)
         self.count = 0    # branch items so far
         self.read = 0     # frames read so far
         self.covered = None # trunk position up to which every frame has been looked at
 
     def index(self, length):
-        return take_index(self.ranges, self.unit, length)
+        return take_index(self.ranges, self.unit, length, self.every)
 
     def add(self, start, length, idx):
         """A frame looked at; idx: the items read (None: not read)"""
@@ -472,12 +484,12 @@ class BranchRunner:
                 rule = self.take_rules[b] = TakeRule(spec, f"{name}: take of {b!r}")
                 self.chains[b].taken = Taken(None, rule.unit)
                 continue
-            ranges, unit = take_spec(spec, f"{name}: take of {b!r}")
+            ranges, unit, every = take_spec(spec, f"{name}: take of {b!r}")
             if self.frame is not None:
-                idx = take_index(ranges, unit, self.frame)
+                idx = take_index(ranges, unit, self.frame, every)
                 if idx is None or not len(idx):
                     raise ConfigError(f"{name}: take of {b!r}: ranges within a frame of {self.frame}")
-            self.chains[b].taken = Taken(ranges, unit)
+            self.chains[b].taken = Taken(ranges, unit, every)
         for b, first in list(self.select.items()):
             rules = self.select[b] = select_rules(first)
             keys = {"step", "when", "start", "fresh", "delay", "latch", "missing", "values", "and", "comment"}
