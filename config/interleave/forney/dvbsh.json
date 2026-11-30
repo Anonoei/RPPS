@@ -1,0 +1,26 @@
+{
+  "type": "forney",
+  "comment": [
+    "DVB-SH channel time interleaver: 48 branches of 126-bit interleaving units.",
+    "Deinterleaving, tap j waits L(j) of its branch's units:",
+    "the late taps j*common_multiplier, then slices of the others, slice_distance SH frames apart (data_cus/3 units of",
+    "a branch each), common_multiplier*non_late_increment a tap. data_cus: the capacity units a SH frame sends through",
+    "it (OFDM: all 816; TDM: the data part). late_taps 1-48 or 0; 48 - late_taps divides into the other slices"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.4.3, table 5.9; ETSI TS 102 584 V1.3.1 7.2.3.3",
+  "tags": ["dvb-sh"],
+  "params": {
+    "common_multiplier": {"default": 5, "type": "int", "min": 1, "max": 63},
+    "late_taps": {"default": 48, "type": "int", "min": 0, "max": 48},
+    "slices": {"default": 1, "type": "int", "min": 1, "max": 63},
+    "slice_distance": {"default": 0, "type": "int", "min": 0, "max": 255},
+    "non_late_increment": {"default": 0, "type": "int", "min": 0, "max": 63},
+    "data_cus": {"default": 816, "type": "int", "min": 0}
+  },
+  "symbol": 126,
+  "trim": true,
+  "delays": {
+    "each": "max((late_taps - 1)*common_multiplier, (slices - 1)*(data_cus//3)*slice_distance + (((48 - late_taps)//max(1, slices - (1 if late_taps else 0))) - 1)*common_multiplier*non_late_increment if late_taps < 48 else 0) - (i*common_multiplier if i < late_taps else ((1 if late_taps else 0) + (i - late_taps)//((48 - late_taps)//max(1, slices - (1 if late_taps else 0))))*(data_cus//3)*slice_distance + ((i - late_taps) % ((48 - late_taps)//max(1, slices - (1 if late_taps else 0))))*common_multiplier*non_late_increment)",
+    "n": 48
+  }
+}

@@ -54,7 +54,8 @@ What is in each part of RPPS, and what is not yet.
         - [X] Soft Reed-Solomon, ordered statistics, sequential decoding
         - [X] Turbo: CCSDS (rates 1/2 to 1/6), its permutation a definition
         - [X] Turbo: DVB-RCS and RCS2 duo-binary
-        - [ ] Turbo: UMTS, 3GPP2 (DVB-SH) definitions
+        - [X] Turbo: 3GPP2 at DVB-SH's block sizes and puncturing patterns
+        - [ ] Turbo: UMTS definitions
     - [X] Convolutional
         - [X] Viterbi (hard and soft)
         - [X] BCJR / trellis (log-MAP, max-log-MAP)
@@ -159,12 +160,13 @@ Not checked against the system's text; writing one may show something missing.
 
 | System | Missing |
 |---|---|
-| DVB-T2 | Bit and frequency interleavers, time interleaving across frames, L1 signalling |
-| DRM | Pilot phases as expressions in resource maps, logical channels, mode detection, hierarchical mapping, FAC |
+| DVB-T2 | Bit interleavers, time interleaving across frames, L1 signalling (its frequency interleaver and L1 rate matching ship) |
+| DRM | Resource maps (their pilot phases can be written), logical channels, mode detection, hierarchical mapping, FAC |
 | ISDB-T | Layer maps and splitting, TMCC, transport stream remultiplexing |
 | IEEE 802.11n | LDPC matrices and rate matching, bit stream parser, HT maps, HT detection, multi-antenna sync |
 | DVB-S2X | 128APSK padding, medium and VL-SNR frames |
-| DVB-RCS2 return, DVB-SH | Burst and waveform tables; verified 3GPP2 turbo definitions |
+| DVB-RCS2 return | Burst and waveform tables |
+| DVB-SH (`dvbsh/tdm`, `dvbsh/ofdm`) | TPS (the OFDM profile's input starts a SH frame) and SHIP, the signalling field driving the TDM receiver, several services a frame, the low latency extension, hierarchical modulation |
 | GSM, EDGE | Block-diagonal interleaving across bursts |
 | DAB | FIG parsing, the sub-channel selected from the FIC, DAB+ |
 

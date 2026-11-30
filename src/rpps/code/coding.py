@@ -330,7 +330,7 @@ class Block(Coding):
         if isinstance(enc, arranged):
             dec = enc.with_decoder(dec)
         # Where the bits go as sent (rpps.code.types.layout), for any block code
-        keys = {k: obj[k] for k in ("layout", "xor", "append", "puncture", "shorten", "repeat", "pad")
+        keys = {k: obj[k] for k in ("layout", "xor", "append", "puncture", "shorten", "repeat", "send", "pad")
                 if obj.get(k) is not None and k not in core.own_keys}
         if obj.get("extend") and not getattr(core, "extends", False): # (matrix codes build it in)
             keys["extend"] = True

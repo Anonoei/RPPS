@@ -294,3 +294,29 @@ def test_repeated_ldpc_decodes_what_the_mother_code_does_with_the_copies_added(r
     got, errors = code.decoder.decode(llr.reshape(-1), status=True)
     assert np.array_equal(got, mother.decoder.decode((llr[:, :n] + llr[:, n:]).reshape(-1)))
     assert (errors >= 0).mean() > 0.8 and errors.max() > 0
+
+# ---- the bits sent, in order
+
+def test_send_is_a_puncture_a_repeat_and_a_layout_in_one(rng):
+    mother = serial.init("m", H15).encoder
+    order = [6, 0, 3, 0, 1]
+    code = serial.init("c", {**H15, "send": order})
+    u = messages(rng, 4, 30)
+    c = np.asarray(mother.encode(u.reshape(-1).astype(bool))).reshape(30, 7)
+    assert (code.encoder.num, code.encoder.den) == (4, 5)
+    assert np.array_equal(np.asarray(code.encoder.encode(u.reshape(-1).astype(bool))).reshape(30, 5), c[:, order])
+    same = serial.init("c", {**H15, "send": [0, 1, 2, 3, 4, 6, 0]})
+    other = serial.init("c", {**H15, "puncture": [5], "repeat": [0]})
+    llr = rng.normal(size=7*40)
+    for a, b in zip(same.decoder.decode(llr, status=True), other.decoder.decode(llr, status=True)):
+        assert np.array_equal(a, b)
+    for bad in ({"send": [7]}, {"send": [0, 1], "puncture": [5]}, {"send": [0, 1], "shorten": 1}):
+        with pytest.raises(ValueError, match="send"):
+            serial.init("c", {**H15, **bad})
+
+def test_row_multiply_permutes_and_prunes():
+    from rpps.code.types import permutation
+    got = permutation({"kind": "row_multiply", "n": 7, "table": [1, 3], "bits": 2})
+    # counter (m, row): the row bit on top, (m + 1) table[row] mod 4 below; the address 7 skipped
+    want = [a for m in range(4) for a in (((m + 1)*1) % 4, 4 + ((m + 1)*3) % 4) if a < 7]
+    assert got.tolist() == want

@@ -22,6 +22,11 @@ block definition
               shortened and punctured ones taken out, the repeated ones after) goes in the word sent, as a list (or
               {"each": ..., "n": N}), or {"message": [...], "parity": [...]} with "rest" for one of them (the positions
               the other leaves, in order)
+    "send":   instead of "puncture", "repeat" and "layout": the codeword position of each bit sent, in the order sent (a
+              list or {"each": ..., "n": N}). A position it does not list is punctured, one listed again is repeated: a
+              rate matching a standard writes as the word's order. Or {"of": a permutation by rule
+              (rpps.code.types.permutation), "keep": a, "every": b}: its order, of which only the first a of every b are
+              sent (a bit interleaver, then the end of every block dropped)
     "xor":    a fixed pattern on the sent word (a coset: inverted or masked parity), a number of n bits (first sent bit
               most significant) or a list of bits
     "pad":    a count of 0 bits sent after the word (and its pattern), which the decoder drops unread: a word filled up to
@@ -37,6 +42,7 @@ import numpy as np
 
 from ._code import _code
 from .ldpc import ldpc
+from .permutation import permutation
 from .rs import rs
 
 KNOWN = 1e3 # The LLR of a bit the receiver knows (a shortened 0)
@@ -86,6 +92,20 @@ def repeated_positions(spec, n):
         raise ValueError(f"repeat: positions of the {n}-bit codeword ({-n}..{n - 1})")
     return np.array([v % n for v in p], dtype=np.int64)
 
+def sent_order(spec):
+    """The codeword positions a "send" key lists, in the order sent"""
+    if not isinstance(spec, dict):
+        return np.array([int(v) for v in spec], dtype=np.int64)
+    if set(spec) - {"of", "keep", "every", "comment"} or "of" not in spec or ("keep" in spec) != ("every" in spec):
+        raise ValueError(f"send {sorted(spec)}: a list, or {{\"of\": a permutation, \"keep\": a, \"every\": b}}")
+    order = permutation(spec["of"])
+    if "every" in spec:
+        keep, every = int(spec["keep"]), int(spec["every"])
+        if not 0 < keep <= every:
+            raise ValueError(f"send: keep {keep} of every {every}")
+        order = order[np.arange(len(order)) % every < keep]
+    return order
+
 def shortened_bits(spec, k):
     """The sorted message bit indices of a "shorten" key (a count: the first that many) for a k-bit message"""
     if spec is None:
@@ -121,7 +141,7 @@ class arranged(_code):
     the decoder's, plus each appended bit that disagrees with the decision; a code punctured or repeated counts the sent
     bits that differ from the codeword decided"""
     def __init__(self, log, inner, layout=None, xor=None, extend=False, dec=None, append=None, puncture=None, shorten=None, pad=0,
-                 repeat=None):
+                 repeat=None, send=None):
         eqs = [np.asarray(e, dtype=np.int64) for e in (append or [])]
         n0, k0 = inner.den*inner.unit, inner.num*inner.unit # In bits
         for j, e in enumerate(eqs):
@@ -135,11 +155,22 @@ class arranged(_code):
         known = np.sort(message_positions(inner)[short]) if len(short) else short
         if len(np.intersect1d(punct, known)):
             raise ValueError("puncture: a shortened bit is not sent already")
-        kept = np.setdiff1d(np.arange(full), np.concatenate((punct, known)))
-        again = repeated_positions(repeat, full)
-        if not np.isin(again, kept).all():
-            raise ValueError("repeat: only bits that are sent (not punctured or shortened ones)")
-        word = np.concatenate((kept, again)) # Codeword bit of each bit sent, in codeword order
+        if send is None:
+            kept = np.setdiff1d(np.arange(full), np.concatenate((punct, known)))
+            again = repeated_positions(repeat, full)
+            if not np.isin(again, kept).all():
+                raise ValueError("repeat: only bits that are sent (not punctured or shortened ones)")
+            word = np.concatenate((kept, again)) # Codeword bit of each bit sent, in codeword order
+        else:
+            if puncture is not None or repeat is not None or layout is not None:
+                raise ValueError("send: it says which bits are sent and where, so no \"puncture\", \"repeat\" or \"layout\"")
+            word = sent_order(send)
+            if len(word) and (word.min() < 0 or word.max() >= full):
+                raise ValueError(f"send: positions of the {full}-bit codeword (0..{full - 1})")
+            if np.isin(word, known).any():
+                raise ValueError("send: a shortened bit is not sent")
+            punct = np.setdiff1d(np.arange(full), np.concatenate((word, known)))
+            again = np.delete(word, np.unique(word, return_index=True)[1])
         n = len(word)
         if not n:
             raise ValueError("puncture: nothing is sent")

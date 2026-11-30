@@ -70,3 +70,13 @@ def test_delays_or_increments(extra):
         rp.code.init("f", {"base": "interleave", "type": "forney", "delays": DELAYS, **extra})
     with pytest.raises(ValueError, match="0 or more"):
         make([1, -1])
+
+@pytest.mark.parametrize("symbol", [63, 126])
+def test_symbols_wider_than_an_integer_move_whole(rng, symbol):
+    il = make(symbol=symbol)
+    bits = rng.integers(0, 2, 5*30*symbol).astype(bool)
+    sent = np.asarray(il.encoder.encode(bits))
+    want = np.stack([by_hand(column, DELAYS) for column in bits.reshape(-1, symbol).T], axis=1)
+    assert sent.dtype == bool and np.array_equal(sent.reshape(-1, symbol), want)
+    back = np.asarray(il.decoder.decode(sent))
+    assert np.array_equal(back[il.encoder.delay*symbol:], bits[:-il.encoder.delay*symbol])

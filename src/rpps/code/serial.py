@@ -8,7 +8,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   each the XOR of the codeword bits listed ([[14, 15]]); "extend": an overall parity bit; "shorten":
                   message bits fixed to 0 and not sent (a count: the first ones, or a list; not rs: its "n", "k");
                   "puncture": codeword positions not sent, erasures to the decoder (a list; rs: symbols, its own); "repeat":
-                  codeword positions sent once more, combined by the decoder;
+                  codeword positions sent once more, combined by the decoder; "send": instead of these, the codeword position of each
+                  bit sent, in order (or a permutation of them, part of every block kept);
                   "layout": the sent position of each bit left, or {"message": [...], "parity": [...] | "rest"}; "xor": a
                   pattern on the sent word (inverted parity, a coset); "pad": 0 bits after the word, dropped unread
       linear      "n", "k" and "p": parity block rows (one per message bit)    or    "parity": one list per parity bit of the

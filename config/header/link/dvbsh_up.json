@@ -1,0 +1,23 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-SH user packet in the data field: an MPEG transport packet less its sync byte (187 bytes), then the CRC-16",
+    "over them. Out come the 187 bytes"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.1.1",
+  "tags": ["dvb-sh", "mpeg-ts"],
+  "order": "msb",
+  "fields": [],
+  "payload_fields": [
+    {"name": "tei", "bits": 1},
+    {"name": "pusi", "bits": 1},
+    {"name": "priority", "bits": 1},
+    {"name": "pid", "bits": 13},
+    {"name": "scrambling", "bits": 2},
+    {"name": "afc", "bits": 2},
+    {"name": "cc", "bits": 4}
+  ],
+  "fcs": "crc16_ccitt_false",
+  "framed": true,
+  "length": 1512
+}
