@@ -1,0 +1,20 @@
+{
+  "comment": [
+    "IEEE 802.11n HT MCS 0-7, 20 MHz, one spatial stream (800 ns guard interval; mbps):",
+    "ncbps coded bits per OFDM symbol on 52 data carriers, nbpsc per carrier"
+  ],
+  "ref": "IEEE 802.11n D11.0 table 20-29",
+  "tags": ["ieee-802.11n"],
+  "key": "mcs",
+  "columns": ["mcs", "constellation", "mapping", "ncbps", "nbpsc", "conv", "mbps"],
+  "rows": [
+    [0, "psk/bpsk", "R180", 52, 1, "k7_133_171/1_2", 6.5],
+    [1, "psk/qpsk", "R270 Grey Inverted", 104, 2, "k7_133_171/1_2", 13.0],
+    [2, "psk/qpsk", "R270 Grey Inverted", 104, 2, "k7_133_171/3_4", 19.5],
+    [3, "qam/16qam", null, 208, 4, "k7_133_171/1_2", 26.0],
+    [4, "qam/16qam", null, 208, 4, "k7_133_171/3_4", 39.0],
+    [5, "qam/ieee80211a_64qam", null, 312, 6, "k7_133_171/2_3", 52.0],
+    [6, "qam/ieee80211a_64qam", null, 312, 6, "k7_133_171/3_4", 58.5],
+    [7, "qam/ieee80211a_64qam", null, 312, 6, "k7_133_171/5_6", 65.0]
+  ]
+}

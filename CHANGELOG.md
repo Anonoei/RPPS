@@ -31,6 +31,10 @@ what to use instead.
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
 ### Added
+- IEEE 802.11n: profile `ieee80211n/ht_mixed` (receive only: mixed format, 20 MHz, one stream, convolutional coding,
+  MCS 0-7; HT-SIG sets the data symbols; an aggregated PPDU's A-MPDU comes out unsplit), with its resource map, HT
+  interleaver (`block/wifi_ht`), MCS table, HT-SIG header, `crc/crc8_ieee80211n` and `psk/bpsk_q`; LDPC codes of 1296
+  and 1944 bits. From IEEE P802.11n/D11.0; synthetic tests only.
 - DVB-S2X 128APSK (`apsk/dvbs2x_128apsk`, its bit interleavers and padding), which `dvbs2x/normal` now reads (PLS
   200, 202). The VL-SNR coding side, as definitions: medium frame LDPC and BCH codes, the shortened and punctured codes
   (`ldpc/dvbs2x_vlsnr_*`), `repeat/2`, the 900-symbol header (`physical/dvbs2x_vlsnr`), pilot layouts

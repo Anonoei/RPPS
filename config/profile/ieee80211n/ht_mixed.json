@@ -1,0 +1,115 @@
+{
+  "comment": [
+    "IEEE 802.11n HT mixed format, 20 MHz at 20 MS/s, one spatial stream, convolutional coding, 800 ns guard interval",
+    "(MCS 0-7). Each burst: found and synchronised by the 802.11a/g training fields, the channel from the long one,",
+    "then again from the HT long training field. HT-SIG (two BPSK symbols turned 90 degrees, BPSK 1/2 code, CRC-8)",
+    "sets the constellation, interleaver, puncturing and length of the data symbols.",
+    "Out come the L-SIG and HT-SIG fields and each PSDU, its CRC-32 checked (`psdu`), or an aggregated PPDU's A-MPDU",
+    "as sent (`ampdu`: its delimiters and FCSs are not read). Not read, their HT-SIG decoded but no data:",
+    "LDPC, short guard interval, STBC, more streams or extension streams, 40 MHz, MCS 32.",
+    "Packets without HT-SIG (802.11a/g) are ieee80211a/ofdm's. Receive only"
+  ],
+  "ref": "IEEE 802.11n D11.0 clause 20",
+  "tags": ["ieee-802.11n"],
+  "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
+  "requires": {
+    "baud": "312.5e3",
+    "Fs": "20e6",
+    "bw": "17.8e6",
+    "min_samples": "Fs*100e-6",
+    "comment": "baud: the subcarrier spacing"
+  },
+  "steps": [
+    {"sync": "burst", "factor": {"param": "factor"}, "win": 80, "tail": 80, "min_s": 2e-05, "settle": 64},
+    {
+      "sync": "preamble",
+      "id": "stf",
+      "name": "stf",
+      "repeat": 16,
+      "window": 96,
+      "search": 600,
+      "gate": 0.5,
+      "offset": -64,
+      "correct": true
+    },
+    {
+      "sync": "preamble",
+      "id": "ltf",
+      "name": "ltf",
+      "map": "ieee80211n/20mhz",
+      "symbols": [1, 2],
+      "repeat": 64,
+      "window": 64,
+      "search": 600,
+      "gate": 0.4,
+      "correct": true
+    },
+    {"wave": "ofdm", "map": "ieee80211n/20mhz", "back": 4},
+    {"sync": "pilots", "map": "ieee80211n/20mhz", "span": [-4, 14]},
+    {"symbol": "carriers", "map": "ieee80211n/20mhz"},
+    {
+      "branch": "fields",
+      "frame": 131072,
+      "take": {"signal": [[0, 48]], "htsig": [[48, 144]], "data": [[144, null]], "aggregate": [[144, null]]},
+      "select": {
+        "data": {
+          "step": "htsig",
+          "when": "length > 0 and mcs < 8 and cbw == 0 and stbc == 0 and ldpc == 0 and short_gi == 0 and ness == 0 and aggregation == 0",
+          "fresh": true
+        },
+        "aggregate": {
+          "step": "htsig",
+          "when": "length > 0 and mcs < 8 and cbw == 0 and stbc == 0 and ldpc == 0 and short_gi == 0 and ness == 0 and aggregation == 1",
+          "fresh": true
+        }
+      },
+      "order": ["signal", "htsig", "data", "aggregate"],
+      "branches": {
+        "signal": [
+          {"symbol": "constellation", "id": "sig_map", "name": "psk/bpsk", "mapping": "R180"},
+          {"code": "interleave", "id": "sig_il", "name": "block/wifi_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "conv", "id": "sig_conv", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
+        ],
+        "htsig": [
+          {"symbol": "constellation", "id": "ht_map", "name": "psk/bpsk_q"},
+          {"code": "interleave", "id": "ht_il", "name": "block/wifi_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "conv", "id": "ht_conv", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "htsig", "name": "ieee80211n_htsig"}
+        ],
+        "data": [
+          {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R180"},
+          {"code": "interleave", "id": "deint", "name": "block/wifi_ht", "args": {"ncbps": 52, "nbpsc": 1}},
+          {"code": "conv", "id": "inner", "name": "k7_133_171/1_2"},
+          {"code": "scramble", "id": "scr", "name": "additive/wifi_ofdm", "recover": 7},
+          {"link": "header", "id": "psdu", "name": "ieee80211a_psdu"}
+        ],
+        "aggregate": [
+          {"symbol": "constellation", "id": "map_a", "name": "psk/bpsk", "mapping": "R180"},
+          {"code": "interleave", "id": "deint_a", "name": "block/wifi_ht", "args": {"ncbps": 52, "nbpsc": 1}},
+          {"code": "conv", "id": "inner_a", "name": "k7_133_171/1_2"},
+          {"code": "scramble", "id": "scr_a", "name": "additive/wifi_ofdm", "recover": 7},
+          {"link": "header", "id": "ampdu", "name": "ieee80211n_ampdu"}
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "htsig": {
+      "table": "ieee80211n/mcs",
+      "key": "mcs",
+      "reach": 96,
+      "drive": {
+        "map": {"name": "constellation", "mapping": "mapping"},
+        "deint": {"args.ncbps": "ncbps", "args.nbpsc": "nbpsc"},
+        "inner": {"name": "conv"},
+        "psdu": {"length": {"calc": "8*length - 32"}},
+        "map_a": {"name": "constellation", "mapping": "mapping"},
+        "deint_a": {"args.ncbps": "ncbps", "args.nbpsc": "nbpsc"},
+        "inner_a": {"name": "conv"},
+        "ampdu": {"length": {"calc": "8*length"}}
+      }
+    }
+  },
+  "capture": {"psdu": {"linktype": "ieee802_11", "include": ["payload", "fcs"]}}
+}
