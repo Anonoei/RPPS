@@ -207,6 +207,7 @@ class Mode:
     sub_slices: int = 1
     plp: int = 5
     start: int = 37
+    others: int = 0 # further pipes signalled ahead of the one read (PLP_IDs from 100, none mapped)
     pi: int = 1 # T2 frames an Interleaving Frame is carried in (blocks then count Interleaving Frames)
 
 N = {"1k": 1024, "2k": 2048}
@@ -254,14 +255,18 @@ def l1_signalling(m, frame_idx, n_blocks):
     np2 = NP2[m.fft]
     eta = ETA[m.l1_mod]
     cod = ["1/2", "3/5", "2/3", "3/4", "4/5", "5/6"].index(m.rate)
-    conf = bits((m.sub_slices, 15), (1, 8), (0, 4), (0, 8), (0, 3), (578000000, 32),
+    other = [bits((100 + j, 8), (1, 3), (3, 5), (0, 1), (0, 3), (0, 8), (0, 8), (0, 3), (0, 3), (0, 1), (0, 2), (1, 10), (1, 8),
+                  (1, 8), (0, 1), (0, 2), (0, 11), (1, 2), (0, 2)) for j in range(m.others)]
+    conf = bits((m.sub_slices, 15), (1 + m.others, 8), (0, 4), (0, 8), (0, 3), (578000000, 32))
+    conf = np.r_[conf, np.concatenate([np.zeros(0, bool), *other]), bits(
                 (m.plp, 8), (2 if m.sub_slices > 1 else 1, 3), (3, 5), (0, 1), (0, 3), (0, 8), (0, 8), (cod, 3),
                 (["qpsk", "16qam", "64qam", "256qam"].index(m.modulation), 3), (m.rotated, 1), (0, 2), (max(m.blocks), 10),
                 (1, 8), (m.pi if m.pi > 1 else m.ti, 8), (int(m.pi > 1), 1), (0, 1), (0, 1), (0, 11), (2 if m.hem else 1, 2), (0, 1), (0, 1),
-                (0, 2), (0, 30))
+                (0, 2), (0, 30))]
     per = n_blocks*(16200//ETA[m.modulation])//(m.sub_slices*m.pi)
-    dyn = bits((frame_idx, 8), (per*1 if m.sub_slices > 1 else 0, 22), (0, 22), (0, 8), (0, 3), (0, 8),
-               (m.plp, 8), (m.start, 22), (n_blocks, 10), (0, 8), (0, 8))
+    dyn = np.r_[bits((frame_idx, 8), (per*1 if m.sub_slices > 1 else 0, 22), (0, 22), (0, 8), (0, 3), (0, 8)),
+                np.concatenate([np.zeros(0, bool), *[bits((100 + j, 8), (0, 22), (0, 10), (0, 8)) for j in range(m.others)]]),
+                bits((m.plp, 8), (m.start, 22), (n_blocks, 10), (0, 8), (0, 8))]
     info = np.r_[conf, dyn]
     k_sig = len(info) + 32 # one block
     post = signal_crc(info)
@@ -441,7 +446,7 @@ def test_a_pipe_of_rotated_64qam_in_time_interleaver_blocks():
     assert sorted(messages, key=lambda v: (v[1], v[0])) == sorted(messages2, key=lambda v: (v[1], v[0]))
 
 @pytest.mark.parametrize("mode", [
-    Mode(modulation="16qam", rate="3/4", rotated=0, blocks=(3, 3), ti=1, l1_mod="64qam", scrambled=0, hem=0, sub_slices=3,
+    Mode(modulation="16qam", rate="3/4", rotated=0, blocks=(3, 3), ti=1, l1_mod="64qam", scrambled=0, hem=0, sub_slices=3, others=2,
          guard="1/16", pp=4, symbols=9, tones=1),
     Mode(fft="1k", modulation="qpsk", rate="1/2", blocks=(1, 2), ti=1, l1_mod="bpsk", hem=1, guard="1/4", pp=1, symbols=16,
          start=0),
