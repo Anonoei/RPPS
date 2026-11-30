@@ -1,0 +1,67 @@
+{
+  "type": "turbo",
+  "comment": [
+    "DVB-RCS duo-binary turbo code: two circular recursive systematic encoders of 8 states fed couples (A, B),",
+    "feedback 15 (octal), parities Y 13 and W 11; A enters the first stage, B the adders of all three.",
+    "The second encoder takes the couples in the two-level permutation of Table 9, i = (P0 j + P + 1) mod N, (A, B)",
+    "swapped at even j. Parities punctured as Table 11, sent after the couples:",
+    "Y1 Y2 couple by couple, then W1 W2 (\"reverse\": parities first)"
+  ],
+  "ref": "ETSI EN 301 790 V1.5.1 6.4.4",
+  "tags": ["dvb-rcs"],
+  "params": {
+    "couples": {
+      "comment": "block size N in couples (k = 2 N message bits)",
+      "default": 48,
+      "choices": {
+        "48": {"p": [11, 24, 0, 24]},
+        "64": {"p": [7, 34, 32, 2]},
+        "212": {"p": [13, 106, 108, 2]},
+        "220": {"p": [23, 112, 4, 116]},
+        "228": {"p": [17, 116, 72, 188]},
+        "424": {"p": [11, 6, 8, 2]},
+        "432": {"p": [13, 0, 4, 8]},
+        "440": {"p": [13, 10, 4, 2]},
+        "752": {"p": [19, 376, 224, 600]},
+        "848": {"p": [19, 2, 16, 6]},
+        "856": {"p": [19, 428, 224, 652]},
+        "864": {"p": [19, 2, 16, 6]}
+      }
+    },
+    "rate": {
+      "comment": "code rate",
+      "default": "1/3",
+      "choices": {
+        "1/3": {"y": [1], "w": [1]},
+        "2/5": {"y": [1, 1], "w": [1, 0]},
+        "1/2": {"y": [1], "w": [0]},
+        "2/3": {"y": [1, 0], "w": [0, 0]},
+        "3/4": {"y": [1, 0, 0], "w": [0, 0, 0]},
+        "4/5": {"y": [1, 0, 0, 0], "w": [0, 0, 0, 0]},
+        "6/7": {"y": [1, 0, 0, 0, 0, 0], "w": [0, 0, 0, 0, 0, 0]}
+      }
+    },
+    "order": {
+      "comment": "order of transmission",
+      "default": "natural",
+      "choices": {
+        "natural": {"outputs": [["A", "B"], ["Ya", "Yb"], ["Wa", "Wb"]]},
+        "reverse": {"outputs": [["Ya", "Yb"], ["Wa", "Wb"], ["A", "B"]]}
+      }
+    }
+  },
+  "length": {"expr": "2*couples"},
+  "constraint": 4,
+  "g0": "0o15",
+  "inputs": [[1, 0, 0], [1, 1, 1]],
+  "forward": {"Y": "0o13", "W": "0o11"},
+  "interleave": {
+    "n": {"param": "couples"},
+    "each": "(couples.p[0]*i + [1, couples//2 + couples.p[1] + 1, couples.p[2] + 1, couples//2 + couples.p[3] + 1][i % 4]) % couples"
+  },
+  "swap": {"n": {"param": "couples"}, "each": "i % 2 == 0"},
+  "puncture": {"Y": {"param": "rate.y"}, "W": {"param": "rate.w"}},
+  "outputs": {"param": "order.outputs"},
+  "iters": 8,
+  "scale": 0.75
+}

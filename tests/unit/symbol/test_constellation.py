@@ -132,7 +132,7 @@ def test_constellation_normalised(name):
 def test_mod_demod_round_trip(name, rng):
     m = load(name)
     m.set_mapping(m.maps[0])
-    msg = rp.Data(bytes(rng.integers(0, 256, 24).astype(np.uint8))).as_bits() # 192 bits: whole symbols for 1, 2, 3 bits/symbol
+    msg = rp.Data(bytes(rng.integers(0, 256, 105).astype(np.uint8))).as_bits() # 840 bits: whole symbols of 1 to 8 bits
     out = (msg * m) / m
     assert out.as_bytes().hex == msg.as_bytes().hex
 
@@ -248,7 +248,8 @@ def test_the_map_counts_and_names():
     q = rp.symbol.load_or_generate("QPSK")
     names = [m.comment for m in q.maps]
     assert len(names) == 8 and names[0] == "R000 Grey Normal" and "R270 Grey Inverted" in names
-    assert len(rp.symbol.load_or_generate("8PSK").maps) == 16 and len(rp.symbol.load_or_generate("16QAM").maps) == 9 # 8 turns + 3GPP's
+    # 8 turns each way, and the labellings standards add to the points: 8PSK DVB-RCS2's and GSM's; 16QAM 3GPP's and DVB-RCS2's two
+    assert len(rp.symbol.load_or_generate("8PSK").maps) == 18 and len(rp.symbol.load_or_generate("16QAM").maps) == 11
     assert rp.symbol.load_or_generate("QPSK", "R090 Inverted").mapping.inverted
     assert not rp.symbol.load_or_generate("QPSK", "R090").mapping.inverted # Normal unless it says inverted
 

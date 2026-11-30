@@ -37,7 +37,8 @@ belongs in, and what each category may take and give) is in [`rpps.base`](../api
   bits until a code (or `Uncoded`) says so.
 - **LLRs are log(P0/P1)**: positive means 0, a hard decision is `llr < 0`.
 - **Bit order is most significant first** (bytes, constellation labels, RS symbols, markers), except HDLC bytes on the
-  wire (least significant first), recurrence `init` integers (`lsb` unless `"order": "msb"`) and headers that say `"lsb"`.
+  wire (least significant first unless the frame says `"order": "msb"`), recurrence `init` integers (`lsb` unless
+  `"order": "msb"`) and headers that say `"lsb"`.
 - **Shapes and definitions are separate.** `rp.symbol.load("psk/qpsk")` reads a definition; `rp.symbol.generate("16QAM")`
   makes a shape; DVB-S2's 16APSK is `rp.symbol.load("apsk/dvbs2_16apsk", rate="3/4")`, not `generate("16APSK")`.
 - **Shaping needs a symbol rate.** `rp.Data(bits, Fs=1e6, sps=1)` before a pulse: a pulse is designed from the stream's

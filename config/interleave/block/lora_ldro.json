@@ -1,0 +1,13 @@
+{
+  "type": "block",
+  "comment": [
+    "LoRa diagonal interleaver of a reduced-rate block, coding rate 4/8:",
+    "sf-2 codewords of 8 bits over 8 symbols of sf-2 bits; bit j of symbol i (first first) is bit i of codeword (i - j",
+    "- 1) mod (sf-2)"
+  ],
+  "ref": "gr-lora_sdr lib/interleaver_impl.cc",
+  "tags": ["lora"],
+  "params": {"sf": {"default": 7, "type": "int", "min": 7, "max": 12, "comment": "spreading factor"}},
+  "map": "from",
+  "perm": {"n": {"expr": "8*(sf - 2)"}, "each": "((i//(sf-2) - i%(sf-2) - 1) % (sf-2))*8 + i//(sf-2)"}
+}

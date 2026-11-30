@@ -13,6 +13,8 @@ class GF:
         self.m = m
         self.poly = poly
         self.size = 2**m
+        if poly >> m != 1:
+            raise ValueError(f"GF(2^{m}): the field polynomial {poly:#x} is not of degree {m}")
         if (m, poly) not in GF._TABLES:
             exp = np.zeros(2*self.size, dtype=np.int64)
             log = np.zeros(self.size, dtype=np.int64)

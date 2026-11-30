@@ -21,6 +21,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..base.rpps import FLUSH
+from ..errors import StreamError
 from ..profile.runner import Runner
 from .frame import Frame, DROPPED
 from .scheduler import Scheduler
@@ -64,6 +65,8 @@ class ParallelRunner(Runner):
                 self._cur.setdefault(self.slots[i].step.id, {}).update(ps)
 
     def _finish(self, D):
+        if D.weights is not None:
+            raise StreamError("a parallel region does not carry per-symbol weights (Data.weights): run it without parallel")
         b, start = self.stop, D.meta.pos
         end = start + len(D)
         self._tags = (type(D), D.CAT, D.DT, D.REP, D.meta.state.Fs, D.meta.state.sps, D.meta.state.cf, D.meta.delay)

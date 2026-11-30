@@ -1,0 +1,8 @@
+{
+  "type": "biphase",
+  "comment": [
+    "Rectangular biphase symbol pulse, one symbol long: +1 over the first half, -1 over the second (Manchester as a",
+    "pulse, rpps.signal.filters.ShapingBiphase). Transmitting needs an even number of samples a symbol"
+  ],
+  "kind": "symbol"
+}

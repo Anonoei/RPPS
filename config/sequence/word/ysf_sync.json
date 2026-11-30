@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "YSF frame synchronization, 40 bits (20 symbols) at the start of every 100 ms frame",
+  "ref": "g4klx MMDVMHost YSFDefines.h, YSFFICH.cpp, YSFPayload.cpp, YSFConvolution.cpp (Yaesu System Fusion C4FM)",
+  "tags": ["ysf"],
+  "word": "0xD471C9634D",
+  "bits": 40,
+  "order": "msb"
+}

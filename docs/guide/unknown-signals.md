@@ -31,5 +31,23 @@ How it works (the floor, the detector, the levels it reads signals at) is in
 
 Each blind tool states its statistic and chance level, so "nothing found" is an answer. Which tool answers which question
 (symbol rate, constellation, FSK index, OFDM pilots, convolutional and block codes, scramblers, interleavers, frame
-markers) is tabled in [`rpps.analysis`](../api/analysis.md). What they find can be saved as a definition
-(`Guess.save`), and `rp.sync.AcquireFEC` finds a configured code on a live stream.
+markers) is tabled in [`rpps.analysis`](../api/analysis.md), and `rp.sync.AcquireFEC` finds a configured code on a live
+stream.
+
+## Keeping what was found
+
+What they find can be saved as a definition (`Guess.save`, and `save` on what `identify` found: a profile), in a config
+directory of yours (the first added with `rp.add_config_path` or `$RPPS_CONFIG`, or the one given), never over a file
+unless asked. From the shell:
+
+```
+python -m rpps solve bits.bin --save mine --dest my_config      # definitions guess/mine, and a profile guess/mine
+python -m rpps profile capture.cf32 --fs 2e6 --save mine --dest my_config   # profiles of the signals no shipped one decodes
+```
+
+The profile starts where each layer's words do (`{"sync": "skip", "count": n}`, an inversion, a byte's bits turned
+round, a deinterleaver), and for framed symbols finds the frames by their unique word. A unique word places the frames,
+not the payload's turn on the constellation, so `solve` tries each turn (`rp.analysis.identify.solve_framed`) and the
+saved word is turned to match. An additive scrambler is saved with its sequence, and gets a profile when its start is
+known: the sequence runs on through the constant stretches it shows in, or restarts with each frame of framed symbols.
+Where a layer cannot be run, `solve` writes no profile and says why.

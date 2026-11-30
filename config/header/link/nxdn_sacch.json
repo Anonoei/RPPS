@@ -1,0 +1,15 @@
+{
+  "type": "link",
+  "comment": [
+    "NXDN SACCH after its decode, 32 bits: structure (3, 2, 1, 0:",
+    "first to last of four), radio access number, 18 bits of layer 3 (the payload), CRC-6 over them all"
+  ],
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "order": "msb",
+  "fields": [{"name": "structure", "bits": 2}, {"name": "ran", "bits": 6}],
+  "payload": "length - 14",
+  "framed": true,
+  "length": 32,
+  "fcs": "crc6_nxdn"
+}

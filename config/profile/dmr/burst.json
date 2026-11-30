@@ -30,6 +30,12 @@
       "gate": 0
     }
   },
+  "loopback": {
+    "branches": {"slot": 0, "data": 0},
+    "frames": 6,
+    "rate": 4800,
+    "fields": {"fs": {"word": "bs_data"}, "slot_type": {"cc": 5, "dt": 3}}
+  },
   "steps": [
     {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "h": 0.27, "sps": {"param": "sps"}},
@@ -58,6 +64,18 @@
     {
       "branch": "burst",
       "frame": 264,
+      "tx": {
+        "fill": [
+          {"range": [108, 156], "sequence": "dmr_bs_voice", "if": "word == 'bs_voice'"},
+          {"range": [108, 156], "sequence": "dmr_bs_data", "if": "word == 'bs_data'"},
+          {"range": [108, 156], "sequence": "dmr_ms_voice", "if": "word == 'ms_voice'"},
+          {"range": [108, 156], "sequence": "dmr_ms_data", "if": "word == 'ms_data'"},
+          {"range": [108, 156], "sequence": "dmr_ts1_voice", "if": "word == 'ts1_voice'"},
+          {"range": [108, 156], "sequence": "dmr_ts1_data", "if": "word == 'ts1_data'"},
+          {"range": [108, 156], "sequence": "dmr_ts2_voice", "if": "word == 'ts2_voice'"},
+          {"range": [108, 156], "sequence": "dmr_ts2_data", "if": "word == 'ts2_data'"}
+        ]
+      },
       "take": {"slot": [[98, 108], [156, 166]], "data": [[0, 98], [166, 264]]},
       "select": {
         "data": {

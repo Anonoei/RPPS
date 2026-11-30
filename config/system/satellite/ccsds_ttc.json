@@ -6,6 +6,7 @@
   "ref": "CCSDS 401.0-B",
   "tags": ["ccsds"],
   "title": "CCSDS TT&C (PM, subcarrier)",
+  "profile": "ccsds/tc_pm",
   "features": {
     "modulation": ["pm"],
     "frequency": [[2025000000.0, 2300000000.0], [7145000000.0, 8500000000.0]],

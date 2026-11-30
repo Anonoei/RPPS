@@ -1,0 +1,16 @@
+{
+  "type": "cyclic",
+  "comment": [
+    "CCSDS telecommand modified BCH (63,56), g(x) = x^7+x^6+x^2+1, sent as a 64-bit codeword:",
+    "the 56 information bits, the 7 parity bits complemented, and a filler 0.",
+    "Corrects one error and detects two (SEC); a 1 in the filler counts as an error"
+  ],
+  "ref": "CCSDS 231.0-B-4 3",
+  "tags": ["ccsds"],
+  "n": 63,
+  "k": 56,
+  "poly": "0xc5",
+  "t": 1,
+  "append": [[0, 0]],
+  "xor": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0]
+}

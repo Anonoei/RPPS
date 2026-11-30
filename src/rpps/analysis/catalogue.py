@@ -81,8 +81,8 @@ def systems(fresh=False):
 
 _configured = systems # `match` takes a `systems` argument
 
-ALIASES = {"tone": "cw", "carrier": "cw", "unmodulated": "cw", "gmsk_0.25": "gmsk", "gmsk_0.3": "gmsk", "gmsk_0.5": "gmsk", "gmsk_diff_0.3": "gmsk", "soqpsk_mil": "soqpsk",
-           "soqpsk_tg": "soqpsk", "2-fsk": "2fsk", "4-fsk": "4fsk", "8-fsk": "8fsk", "2-gfsk": "gfsk", "4-gfsk": "4fsk",
+ALIASES = {"tone": "cw", "carrier": "cw", "unmodulated": "cw", "fsk/msk": "msk", "gmsk/bt0p25": "gmsk", "gmsk/bt0p3": "gmsk",
+           "gmsk/bt0p5": "gmsk", "gmsk/gsm": "gmsk", "soqpsk/rect": "soqpsk", "soqpsk/tg": "soqpsk", "2-fsk": "2fsk", "4-fsk": "4fsk", "8-fsk": "8fsk", "2-gfsk": "gfsk", "4-gfsk": "4fsk",
            "pi/4-dqpsk": "pi4dqpsk", "16qam": "16qam", "o-qpsk": "oqpsk"}
 
 def family(name):
@@ -186,9 +186,11 @@ def features(det=None, fsk=None, cpm=None, ofdm=None, pilots=None, bursts=None, 
         f["modulation"] = family(name)
         if not isinstance(cpm, str):
             f["baud"] = cpm.baud
-        if "gmsk" in name:
-            f["bt"] = float(name.rsplit("_", 1)[1])
-        f["h"] = 0.5
+        from ..wave.cpm import load as load_cpm
+        mod = load_cpm(name)
+        if "bt" in mod.pulse:
+            f["bt"] = mod.pulse["bt"]
+        f["h"] = float(mod.h[0])
     if ofdm is not None:
         f["modulation"] = "ofdm"
         if ofdm.comb:

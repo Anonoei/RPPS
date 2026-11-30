@@ -1,0 +1,14 @@
+{
+  "type": "crc",
+  "comment": "DRM mode E FAC CRC: also over the 4 zero bits that are not sent",
+  "ref": "ETSI ES 201 980 V4.2.1 6.3.5, 6.4.2, annex D",
+  "tags": ["drm"],
+  "pad": 4,
+  "width": 8,
+  "poly": "0x1d",
+  "init": "0xff",
+  "refin": false,
+  "refout": false,
+  "xorout": "0xff",
+  "check": "0x4b"
+}

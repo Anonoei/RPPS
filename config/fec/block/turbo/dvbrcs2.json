@@ -1,0 +1,35 @@
+{
+  "type": "turbo",
+  "comment": [
+    "DVB-RCS2 turbo code of linear modulation bursts: two circular recursive systematic encoders of 16 states fed",
+    "couples (A, B), feedback 23 (octal), parities Y 35 and W 27;",
+    "A enters the first stage, B the adders in front of stages 1, 2 and 4.",
+    "Permutation i = (P j + Q(j) + 3) mod N, (A, B) swapped at even j.",
+    "A waveform (Annex A) gives N, P, Q0..Q3 and the puncturing patterns:",
+    "the defaults are reference waveform 3 (38 bytes, rate 1/3). Codeword order:",
+    "the couples, then Y1 Y2 couple by couple, then W1 W2, as pi/2-BPSK and QPSK map it (8PSK and 16QAM order the bits",
+    "their own way)"
+  ],
+  "ref": "ETSI EN 301 545-2 V1.3.1 7.3.5.1",
+  "tags": ["dvb-rcs2"],
+  "params": {
+    "couples": {"comment": "block size N in couples (the waveform's payload bytes x 4)", "default": 152},
+    "p": {"comment": "permutation parameter P", "default": 17},
+    "q": {"comment": "permutation parameters [Q0, Q1, Q2, Q3]", "default": [9, 5, 14, 1]},
+    "y": {"comment": "Y puncturing pattern over the couple times, 1 = sent", "default": [1]},
+    "w": {"comment": "W puncturing pattern", "default": [1]}
+  },
+  "length": {"expr": "2*couples"},
+  "constraint": 5,
+  "g0": "0o23",
+  "inputs": [[1, 0, 0, 0], [1, 1, 0, 1]],
+  "forward": {"Y": "0o35", "W": "0o27"},
+  "interleave": {
+    "n": {"param": "couples"},
+    "each": "(p*i + [0, 4*q[1], 4*q[0]*p + 4*q[2], 4*q[0]*p + 4*q[3]][i % 4] + 3) % couples"
+  },
+  "swap": {"n": {"param": "couples"}, "each": "i % 2 == 0"},
+  "puncture": {"Y": {"param": "y"}, "W": {"param": "w"}},
+  "iters": 8,
+  "scale": 0.75
+}

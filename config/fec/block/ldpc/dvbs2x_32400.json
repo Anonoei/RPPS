@@ -1,0 +1,16 @@
+{
+  "abstract": true,
+  "type": "ldpc",
+  "comment": [
+    "DVB-S2X medium frame LDPC codes (32400 bits), those of the VL-SNR frames:",
+    "each one's parity address table from annex C.",
+    "VL-SNR frames send them shortened and punctured (ldpc/dvbs2x_vlsnr_*)"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.3.2, annex C",
+  "tags": ["dvb-s2x"],
+  "n": 32400,
+  "group": 360,
+  "systematic": "head",
+  "iters": 50,
+  "alpha": 0.8
+}

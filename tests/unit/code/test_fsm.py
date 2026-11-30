@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps.base import Mod
 from support.signals import bits
 
 # --- fsm ------------------------------------------------------------------------------------------------------
@@ -54,3 +55,27 @@ def test_fsm_rejects_bad_tables():
         rp.code.types.fsm(rp.logger.Logger(), 1, 2, [[0, 0], [0, 0]], [[0, 3], [1, 2]]) # state 1 unreachable
     with pytest.raises(ValueError):
         rp.code.types.fsm(rp.logger.Logger(), 1, 2, [[0, 1], [0, 1]], [[0, 4], [1, 2]]) # word wider than n
+
+# --- amplitudes: what a step takes ----------------------------------------------------------------------------
+
+def test_a_code_on_levels_counts_amplitudes(rng):
+    atsc = rp.code.load("block/trellis/atsc_8vsb").decoder
+    assert (atsc.num, atsc.den, atsc.taken) == (2, 3, 1) # 2 bits in, 3 sent, as one level of 8
+
+def test_a_code_on_levels_blocks_by_its_amplitudes(rng):
+    """A step of two amplitudes (one state, so a cut changes nothing else): however the amplitudes are cut, the operator
+    decodes every whole step, the last one of an odd count included"""
+    code = rp.code.init("pairs", {"base": "block", "type": "fsm", "k": 2, "n": 4, "next": [0, 0, 0, 0], "start": None,
+                                  "output": [0, 5, 10, 15], "symbols": {"bits": 2, "levels": [-3, -1, 1, 3]}})
+    assert (code.decoder.num, code.decoder.den, code.decoder.taken) == (2, 4, 2)
+    msg = bits(rng, 2*101)
+    levels = code.decoder.modulate(code.encoder.encode(msg)).astype(np.float32) + rng.normal(0, 0.2, 202).astype(np.float32)
+    for cuts in ([202], [1, 2, 3, 5, 0, 7, 184], [201, 1]):
+        ctx, out, at = {}, [], 0
+        for i, n in enumerate(cuts):
+            soft = Mod(levels[at:at + n], dt=rp.dtype.LLR, ctx=dict(ctx, flush=i == len(cuts) - 1), rep=rp.Rep.CHANNEL)
+            d = soft / code
+            ctx = d.ctx
+            out.append(d.data)
+            at += n
+        assert np.array_equal(np.concatenate(out), msg), cuts

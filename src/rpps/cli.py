@@ -6,11 +6,13 @@ RPPS command line interface
     python -m rpps survey <file> --fs <Hz> [--fmt <format>] [--cf <Hz>] [--plot]
     python -m rpps profile <file> --fs <Hz> [--fmt <format>] [--signals 0,3] [--no-blind] [--json out.jsonl]
     python -m rpps solve <bits or symbols file> [--format bits|bytes|npy] [--mod qpsk]
+    python -m rpps wireshark [--install [dir]]
     python -m rpps fmt [--check] [dir]
     python -m rpps gen-ldpc <dvb_s2_tables.hh> [table ids ...] [--out dir]
 """
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
@@ -23,13 +25,21 @@ CATEGORIES = {
     "constellation": ('Constellations  (rp.symbol.load("<group>/<name>"[, "<mapping>"]); shapes: rp.symbol.generate("16QAM"))', lambda rp: rp.symbol.ls()),
     "pulse": ('Pulses  (rp.signal.filters.load("pulse/<family>/<name>"))', lambda rp: rp._config.ls("pulse")),
     "filter": ('Filters  (rp.signal.filters.load("<kind>/<family>/<name>"))', lambda rp: rp._config.ls("filter")),
+    "cpm": ('Continuous-phase modulations and precoders  (rp.wave.cpm.load("<group>/<name>"))', lambda rp: rp._config.ls("cpm")),
     "sequence": ('Sequences  (rp.sequence.load("<name>"))', lambda rp: rp.sequence.ls()),
     "scramble": ('Scramblers  (rp.code.scram.load("<name>"))', lambda rp: rp.code.scram.ls()),
     "fec": ('FEC  (rp.code.load("<kind>/<family>/<name>"))', lambda rp: rp._config.ls("fec")),
+    "multilevel": ('Multilevel coded modulations  (rp.symbol.load_multilevel("<group>/<name>", ...))', lambda rp: rp._config.ls("multilevel")),
     "interleave": ('Interleavers  (rp.code.load("interleave/<type>/<name>"))', lambda rp: rp._config.ls("interleave")),
     "crc": ('CRCs  (rp.link.load("crc/<name>"))', lambda rp: rp._config.ls("crc")),
     "frame": ('Frames  (rp.link.load("frame/<name>"))', lambda rp: rp._config.ls("frame")),
+    "compression": ('Packet compression  (rp.link.load("compression/<name>"), {"link": "compression"})', lambda rp: rp._config.ls("compression")),
+    "ofdm": ('OFDM resource maps  (rp.symbol.load_map("<group>/<name>"))', lambda rp: rp._config.ls("ofdm")),
+    "layout": ('Known-symbol layouts  (rp.symbol.load_layout("<group>/<name>"))', lambda rp: rp._config.ls("layout")),
+    "spacetime": ('Space-time block codes  (rp.symbol.load_spacetime("<name>"))', lambda rp: rp._config.ls("spacetime")),
+    "layers": ('Layer maps  (rp.symbol.load_layers("<name>"))', lambda rp: rp._config.ls("layers")),
     "header": ('Headers  (rp.symbol.load_header("<name>"), rp.link.load("header/<name>"))', lambda rp: rp._config.ls("header")),
+    "alphabet": ('Alphabets  (rp.link.alphabet("<name>"): character codes, {"link": "text"})', lambda rp: rp._config.ls("alphabet")),
     "table": ('Tables  (rp.profile.table("<family>/<name>"))', lambda rp: rp._config.ls("table")),
     "profile": ('Profiles  (rp.profile.load("<family>/<mode>"))', lambda rp: rp.profile.ls()),
     "plan": ('Burst time plans  (rp.plan.load("<family>/<name>"); builders, "base": "builder": rp.plan.builder("<family>/<name>"))', lambda rp: rp.plan.ls()),
@@ -57,6 +67,19 @@ def cmd_ls(args):
     width = min(shutil.get_terminal_size((100, 20)).columns, 120)
     if not rp._config._SHIPPED:
         print(f"Only the user's definitions ($RPPS_CONFIG_SHIPPED=0): {', '.join(str(r) for r in rp._config.roots()) or 'none'}")
+    if len(rp.config_paths()) > rp._config._SHIPPED: # (the user's own: their names)
+        print("Config paths: " + ", ".join(f"{n} ({r})" for n, r in rp.config_paths()))
+    if rp.selected_paths():
+        print(f"The blind tools try only the paths {', '.join(rp.selected_paths())} and what their definitions use "
+              "($RPPS_CONFIG_BLIND)")
+    if args.path:
+        try:
+            found = rp._config.in_path(args.path, all=args.all)
+        except rp.errors.ConfigError as e:
+            print(e, file=sys.stderr)
+            return 1
+        _show(f"In {args.path}", found, width)
+        return 0
     if rp._config.selected_tags():
         print(f"The blind tools try only tags {', '.join(rp._config.selected_tags())} and untagged definitions ($RPPS_CONFIG_TAGS)")
     if args.tags:
@@ -78,13 +101,65 @@ def cmd_ls(args):
 
 
 def cmd_steps(args):
-    """The step kinds a profile's "steps" can name, by category, and the methods of the sync kinds that have them"""
+    """The step kinds a profile's "steps" can name, by category, and the methods of the sync kinds that have them; with a
+    category (a kind, a method), what each takes"""
     from rpps.profile import steps
     width = min(shutil.get_terminal_size((100, 20)).columns, 120)
+    if args.category:
+        from rpps.errors import ConfigError
+        try:
+            print(steps.describe(args.category, args.kind, args.method, width), end="")
+        except ConfigError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     print("A profile step is {\"<category>\": \"<kind>\", ...}, in receive order (python -m rpps show profile/<family>/<mode> for examples):")
     _show("Step kinds", steps.kinds(), width)
     _show("Sync methods  (\"method\" on the step, or \"defaults\": {\"timing\": {\"method\": ...}})",
           {k: steps.methods(k) for k in sorted(steps.METHODS)}, width)
+    return 0
+
+
+def cmd_keys(args):
+    """The keys a resource's definitions take, by type (rpps._config.declare_definition)"""
+    import rpps as rp
+    from rpps import _definitions_doc as D
+    if args.resource is None:
+        print("Resources (rpps keys <resource> [<type>]):  " + ", ".join(D._title(*k) for k in D.kinds()))
+        return 0
+    try:
+        print(D.text(args.resource, args.type, min(shutil.get_terminal_size((100, 20)).columns, 120)), end="")
+    except rp.errors.ConfigError as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_schema(args):
+    """A JSON Schema of profile definitions (the step kinds and the keys they declare: rpps.profile.schema), or of a
+    resource's ("fec/block": its declared keys). --all DIR writes every one"""
+    import rpps as rp
+    from rpps import _definitions_doc as D
+    if args.all:
+        out = Path(args.all)
+        out.mkdir(parents=True, exist_ok=True)
+        for domain, base in D.kinds():
+            name = D._title(domain, base)
+            (out / f"{name.replace('/', '-')}.schema.json").write_text(json.dumps(D.schema(name), indent=1) + "\n")
+        (out / "profile.schema.json").write_text(json.dumps(rp.profile.schema(), indent=1) + "\n")
+        print(out)
+        return 0
+    try:
+        schema = rp.profile.schema() if args.resource in (None, "profile") else D.schema(args.resource)
+    except rp.errors.ConfigError as e:
+        print(e, file=sys.stderr)
+        return 1
+    text = json.dumps(schema, indent=1)
+    if args.out:
+        Path(args.out).write_text(text + "\n")
+        print(args.out)
+    else:
+        print(text)
     return 0
 
 
@@ -97,12 +172,56 @@ def cmd_show(args):
         return 1
     file = _config.find(domain, rest)
     if file is None:
-        print(f"{args.ref}: not found", file=sys.stderr)
+        print(f"{args.ref}: not found{_config.hint(domain, rest, _config.ls(domain))}", file=sys.stderr)
         return 1
     v = _config._variant(file)
     where = f"a variant in {v[0]}" if v is not None else str(file)
-    print(f"# {where}" + ("  (extends applied)" if "extends" in _config.read_raw(file) else ""))
-    print(_config.format_json(_config.expand(file)))
+    extended = "  (extends applied)" if "extends" in _config.read_raw(file) else ""
+    obj = _config.expand(file)
+    base = obj.get("base")
+    if args.param:
+        try:
+            obj = _config.resolve_file(file, _params(args.param), args.ref)
+        except _config.ConfigError as e:
+            print(e, file=sys.stderr)
+            return 1
+    obj.pop("define", None) # (its values are put where they are used)
+    obj.pop("base", None) # (the folder says it: what is printed can be saved as a file)
+    print(f"# {where}{extended}  (loader: {base})")
+    print(_config.format_json(obj))
+    return 0
+
+
+def cmd_check(args):
+    """Whether a definition is right: every variant's errors and unused keys, the steps, and with --loopback what a
+    transmission of random bytes gives back (rpps.profile.check)"""
+    import rpps as rp
+    try:
+        r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, **_params(args.param))
+    except (FileNotFoundError, rp.errors.ConfigError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(r.text())
+    return 0 if r.ok else 1
+
+
+def cmd_graph(args):
+    """A definition's flow chart (rp.profile.chart): a tree, or --mermaid, --html FILE, --json"""
+    import rpps as rp
+    try:
+        c = rp.profile.chart(args.ref, **_params(args.param))
+    except (FileNotFoundError, rp.errors.ConfigError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    if args.html:
+        Path(args.html).write_text(c.html())
+        print(args.html)
+    elif args.mermaid:
+        print(c.mermaid(), end="")
+    elif args.json:
+        print(c.json())
+    else:
+        print(c.text(min(shutil.get_terminal_size((110, 20)).columns, 130)), end="")
     return 0
 
 
@@ -192,6 +311,17 @@ def _params(pairs):
             out[k] = v
     return out
 
+def _fields(pairs):
+    """--field NAME=VALUE, a STEP.NAME one under its step (a profile that ends in branches)"""
+    out = {}
+    for k, v in _params(pairs).items():
+        step, dot, name = k.partition(".")
+        if dot:
+            out.setdefault(step, {})[name] = v
+        else:
+            out[k] = v
+    return out
+
 def cmd_tx(args):
     """Transmit with a profile: data (a file's bytes, or random) or packets (from a Linux TUN/TAP interface or a pcap, each
     undone by the profile's capture rule) through its transforms to samples, in a file or out of a radio (--device)
@@ -199,7 +329,10 @@ def cmd_tx(args):
     --packet N splits the data into packets of N bytes, each sent as a burst of its own (its pulses complete), --gap
     seconds apart; otherwise it is one stream. A profile with a burst step places the bursts itself (rpps.sync.BurstTx):
     --gap overrides its gap_s, --hop its carrier offsets, --rate-out its output rate (MF-TDMA, hopping). --field
-    NAME=VALUE sets the fields of every frame's header (the profile's schedule or defaults otherwise)."""
+    NAME=VALUE sets the fields of every frame's header (the profile's schedule or defaults otherwise).
+
+    A profile that ends in branches sends each packet, or --packet bytes, as a frame of --kind's branch; its other
+    fields are --field STEP.NAME=VALUE (what a sync step would find too: dmr/burst's fs.word=bs_data)."""
     import numpy as np
     import rpps as rp
     if (args.out is None) == (args.device is None):
@@ -207,7 +340,7 @@ def cmd_tx(args):
     p = rp.profile.load(args.profile, **_params(args.param))
     packets = args.from_tun or args.from_tap or args.from_pcap
     from_lt = (args.from_tun or "").partition(":")[2] or ("raw" if args.from_tun else "ethernet" if args.from_tap else None)
-    enc = rp.profile.Encoder(p, args.rate, kind=args.kind, fields=_params(args.field) or None, gap=args.gap,
+    enc = rp.profile.Encoder(p, args.rate, kind=args.kind, fields=_fields(args.field) or None, gap=args.gap,
                              hop=[float(f) for f in args.hop.split(",")] if args.hop else None, rate_out=args.rate_out,
                              linktype=from_lt)
     if not enc.bursts and not (args.packet or packets):
@@ -250,6 +383,24 @@ def cmd_tx(args):
     print(f"{args.out or args.device}: {n_out} samples at {enc.Fs:g} Hz ({n_in} bytes"
           + (f" in {enc.count} packets" if packets else "") + f" through {args.profile})")
     return 0
+
+def _wireshark_plugins():
+    """Wireshark's personal Lua plugins folder"""
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Wireshark" / "plugins"
+    return Path.home() / ".local" / "lib" / "wireshark" / "plugins"
+
+
+def cmd_wireshark(args):
+    from rpps.source.pcap import DISSECTOR
+    if args.install is None:
+        print(DISSECTOR) # (alone on its line: wireshark -X lua_script:"$(rpps wireshark)")
+        return 0
+    folder = Path(args.install) if args.install else _wireshark_plugins()
+    folder.mkdir(parents=True, exist_ok=True)
+    print(f"wrote {shutil.copy(DISSECTOR, folder / DISSECTOR.name)}")
+    return 0
+
 
 def cmd_fmt(args):
     """Rewrite config/**/*.json in the house style; with --check only list the files that would change. A "base" the
@@ -309,8 +460,14 @@ def cmd_profile(args):
     for i, s in enumerate(sv):
         print(f"  {i:>2}  {s.describe()}")
     out = open(args.json, "a") if args.json else None
-    for p in rp.analysis.profile(src, signals=idx, survey=sv, blocks=args.blocks, blind=not args.no_blind):
+    for k, p in enumerate(rp.analysis.profile(src, signals=idx, survey=sv, blocks=args.blocks, blind=not args.no_blind)):
         print(f"\n{p}")
+        if args.save and p.fec is not None and p.fec.found and not p.fec.profile_name:
+            at = re.match(r"signal (\d+)", p.name) # (its survey index)
+            try:
+                print(f"wrote {p.fec.save(f'{args.save}_{at[1] if at else k}', args.dest)}")
+            except (FileExistsError, rp.errors.ConfigError) as e:
+                print(f"profile --save: {e}", file=sys.stderr)
         if out:
             out.write(json.dumps({"file": str(args.file), "mid": p.signal.mid, "profile": p.to_dict()}, default=str) + "\n")
     if out:
@@ -335,6 +492,7 @@ def cmd_solve(args):
     import rpps as rp
     A = rp.analysis
     x = _read_bits(args.file, args.format)
+    framed = None
     if np.iscomplexobj(x):
         fr = A.framing.frames.find(x, args.mod)
         print(f"{len(x)} symbols: " + (str(fr) if fr else "no frame structure (no unique word repeats)"))
@@ -344,21 +502,41 @@ def cmd_solve(args):
             lab = np.asarray(c.mapping.arr)[np.argmin(np.abs(x[:, None]/np.sqrt(np.mean(np.abs(x)**2)) - pts[None]), axis=1)]
             bits = ((lab[:, None] >> np.arange(c.bits_per_symbol - 1, -1, -1)) & 1).ravel().astype(np.uint8)
         else:
-            fb = A.framing.frames.payload_bits(A.framing.frames.cut(x, fr, grid=A.framing.frames.grid_of(args.mod)), fr, args.mod)
+            framed = A.identify.solve_framed(x, fr, args.mod)
+            fb = framed.bits.reshape(len(framed.frames), -1)
             rep, same = A.framing.frames.repeats(fb, agree=0.95)
             print(f"  payload {fb.shape[1]} bits a frame, {len(fb)} frames" + (f"; frames repeat every {rep}" if rep else ""))
-            if len(fb) >= fb.shape[1] + 48:
-                for h, g in A.code.block.linear.solve_block(fb.ravel(), n=fb.shape[1], offset=0):
-                    print(f"  frame-aligned block code: {h.name}  (z {h.z:.1f})")
-            bits = fb.ravel()
+            if framed.turn:
+                print(f"  payload turned {np.degrees(framed.turn):.0f} degrees onto the constellation")
+            for h, g in framed.aligned:
+                print(f"  frame-aligned block code: {h.name}  (z {h.z:.1f})")
+            bits = framed.bits
     else:
         bits = np.asarray(x, dtype=np.uint8).ravel()
     print(f"{len(bits)} bits, {bits.mean()*100:.1f}% ones")
-    found = A.identify.solve(bits)
+    found = framed.layers if framed is not None else A.identify.solve(bits)
     if not found:
         print("  nothing found: no code, RS, scrambler or PRBS (white under every test: encrypted, compressed, or too short)")
     for h, g in found:
         print(f"  {h.kind}: {h.name}  (z {h.z:.1f})" + (f"\n      save to decode with it: {g!r}" if g is not None else ""))
+    if args.save:
+        frames, mod = None, args.mod if np.iscomplexobj(x) else None
+        if framed is not None: # (the layers are of the frames' payload bits, turned as they were found)
+            frames = (framed.frames[:, :fr.uw_length].mean(axis=0), fr.period)
+        try:
+            files, why = A.identify.save(found, args.save, args.dest, mod, frames=frames)
+        except (FileExistsError, rp.errors.ConfigError) as e:
+            print(f"solve --save: {e}", file=sys.stderr)
+            return 1
+        for f in files:
+            print(f"wrote {f}")
+        if why:
+            print(f"no profile: {why}")
+        else:
+            root = files[-1].parents[2]
+            rp.add_config_path(root)
+            rp.profile.load(f"guess/{args.save.lower()}")
+            print(f"profile guess/{args.save.lower()} loads (RPPS_CONFIG={root})")
     return 0
 
 
@@ -421,6 +599,7 @@ def main(argv=None):
     p_ls = sub.add_parser("ls", help="list the definitions there are, by resource")
     p_ls.add_argument("category", nargs="*", choices=list(CATEGORIES), help="limit output to these categories (default: all)")
     p_ls.add_argument("--tag", help="only the definitions with this tag (a standard or system: dvb-s2, ccsds, ...), across every resource")
+    p_ls.add_argument("--path", help="only the definitions of this config path (its name; builtin: the shipped ones)")
     p_ls.add_argument("--tags", action="store_true", help="list the tags and how many definitions carry each")
     p_ls.add_argument("--all", action="store_true", help="also the abstract parents other definitions extend")
     p_ls.add_argument("--blind", action="store_true",
@@ -428,11 +607,44 @@ def main(argv=None):
     p_ls.set_defaults(fn=cmd_ls)
 
     p_steps = sub.add_parser("steps", help="list the step kinds and sync methods a profile can use")
+    p_steps.add_argument("category", nargs="?", help="show the keys of this category's kinds (signal, sync, wave...)")
+    p_steps.add_argument("kind", nargs="?", help="of this kind")
+    p_steps.add_argument("method", nargs="?", help="of this method of a sync kind")
     p_steps.set_defaults(fn=cmd_steps)
+
+    p_k = sub.add_parser("keys", help="the keys a resource's definitions take: fec/block rs, crc, sequence word")
+    p_k.add_argument("resource", nargs="?", help="a resource, or resource/folder (default: list them)")
+    p_k.add_argument("type", nargs="?", help="one type of it")
+    p_k.set_defaults(fn=cmd_keys)
+
+    p_sc = sub.add_parser("schema", help="JSON Schemas of definition files, for an editor's completion and hover help")
+    p_sc.add_argument("resource", nargs="?", help="profile (default), or a resource: crc, fec/block...")
+    p_sc.add_argument("-o", "--out", help="write it here (default: stdout)")
+    p_sc.add_argument("--all", metavar="DIR", help="write every resource's schema into this directory")
+    p_sc.set_defaults(fn=cmd_schema)
 
     p_show = sub.add_parser("show", help="print a definition, e.g. fec/block/rs/204_188")
     p_show.add_argument("ref", help="<resource>/<name>")
+    p_show.add_argument("--param", action="append", default=[], metavar="NAME=VALUE",
+                        help="fill the params in, this one so (repeatable; the others their defaults)")
     p_show.set_defaults(fn=cmd_show)
+
+    p_ck = sub.add_parser("check", help="whether a definition or profile is right: every error at once, a loopback")
+    p_ck.add_argument("ref", help="a profile's name, <resource>/<name>, or a .json file")
+    p_ck.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    p_ck.add_argument("--loopback", action="store_true", help="transmit random bytes through the profile and receive them")
+    p_ck.add_argument("--bytes", type=int, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
+                      "else 4096)")
+    p_ck.set_defaults(fn=cmd_check)
+
+    p_gr = sub.add_parser("graph", help="what a definition does and needs, as a flow chart: gsm/downlink, crc/crc32_ieee")
+    p_gr.add_argument("ref", help="a profile's name, or <resource>/<name>")
+    p_gr.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    out = p_gr.add_mutually_exclusive_group()
+    out.add_argument("--mermaid", action="store_true", help="a Mermaid flowchart")
+    out.add_argument("--html", metavar="FILE", help="write a self-contained page")
+    out.add_argument("--json", action="store_true", help="the chart's data")
+    p_gr.set_defaults(fn=cmd_graph)
 
     p_rx = sub.add_parser("rx", help="receive a capture file with a profile")
     p_rx.add_argument("profile", help="profile, e.g. dvbs2/normal")
@@ -455,7 +667,7 @@ def main(argv=None):
                       "(default: all; rp.profile.info(name).kinds lists them)")
     p_rx.add_argument("--pcap", metavar="TARGET", help="every frame as a packet (the profile's capture rules), pcapng to a "
                       "file, a FIFO, - (stdout: | wireshark -k -i -) or pipe:NAME (Windows: wireshark -k -i \\\\.\\pipe\\NAME)")
-    p_rx.add_argument("--pcap-rpps", action="store_true", help="--pcap: every packet in RPPS's header for tools/wireshark/rpps.lua")
+    p_rx.add_argument("--pcap-rpps", action="store_true", help="--pcap: every packet in RPPS's header for the dissector `rpps wireshark` names")
     p_rx.add_argument("--pcap-clock", default="message", choices=("message", "wall"),
                       help="--pcap: stamp packets with their message's time (default) or the time they are written")
     p_rx.add_argument("--tun", action="append", default=[], metavar="NAME[:LINKTYPE]",
@@ -485,7 +697,7 @@ def main(argv=None):
     p_tx.add_argument("--hop", default="", metavar="F1,F2,...", help="a burst profile: carrier offsets [Hz] cycled burst by burst")
     p_tx.add_argument("--rate-out", type=float, default=None, help="a burst profile: output sample rate (the bursts' own otherwise)")
     p_tx.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
-    p_tx.add_argument("--field", action="append", default=[], metavar="NAME=VALUE", help="a header field of every frame (repeatable)")
+    p_tx.add_argument("--field", action="append", default=[], metavar="[STEP.]NAME=VALUE", help="a header field of every frame (repeatable)")
     p_tx.set_defaults(fn=cmd_tx)
 
     p_sv = sub.add_parser("survey", help="find and list the signals in a capture file")
@@ -507,13 +719,24 @@ def main(argv=None):
     p_pr.add_argument("--blocks", type=int, default=450, help="blocks of 16384 samples each chain runs over (default: 450)")
     p_pr.add_argument("--no-blind", action="store_true", help="skip the blind tools where no definition fits (faster)")
     p_pr.add_argument("--json", help="also append each profile as a JSON line here")
+    p_pr.add_argument("--save", metavar="NAME", help="save the profile of each signal decoded with no shipped profile as "
+                      "guess/NAME_<index>")
+    p_pr.add_argument("--dest", help="--save: the config directory, or a config path's name (default: the first of $RPPS_CONFIG)")
     p_pr.set_defaults(fn=cmd_profile)
 
     p_so = sub.add_parser("solve", help="what a demodulated bit or symbol stream carries: codes, RS, scramblers, frames")
     p_so.add_argument("file", help="bits (one a byte, or packed with --format bytes), or a .npy of bits or complex symbols")
     p_so.add_argument("--format", choices=["bits", "bytes", "npy"], default="bits", help="how the file holds the bits")
     p_so.add_argument("--mod", default="qpsk", help="constellation of a symbol file (default: qpsk)")
+    p_so.add_argument("--save", metavar="NAME", help="save what was found as definitions guess/NAME and, where every layer "
+                      "runs as found, a profile guess/NAME")
+    p_so.add_argument("--dest", help="--save: the config directory, or a config path's name (default: the first of $RPPS_CONFIG)")
     p_so.set_defaults(fn=cmd_solve)
+
+    p_ws = sub.add_parser("wireshark", help="where RPPS's Wireshark dissector is (rpps rx --pcap-rpps), or install it")
+    p_ws.add_argument("--install", nargs="?", const="", metavar="DIR", help="copy it into Wireshark's personal Lua "
+                      "plugins folder (or DIR)")
+    p_ws.set_defaults(fn=cmd_wireshark)
 
     p_fmt = sub.add_parser("fmt", help="rewrite config json files in one style")
     p_fmt.add_argument("dir", nargs="?", help="config directory (default: the shipped config)")

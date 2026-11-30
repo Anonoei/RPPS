@@ -1,0 +1,83 @@
+{
+  "comment": [
+    "GSM's downlink on a cell's broadcast carrier (C0), the non-combined or combined control channels of timeslot 0:",
+    "GMSK (BT 0.3) at 1625/6 kBd received on its linear (Laurent) approximation. The channel is low-passed;",
+    "each synchronization burst's 64-bit training sequence, modulated, times the TDMA frames at the samples (every 10",
+    "or 11 frames one), which then run on at 1250 symbols each (`sps` samples a symbol:",
+    "a timeslot of 156.25 symbols is a whole number of samples) with `since` counting them from it;",
+    "a shift of a quarter of the symbol rate takes the GMSK rotation off, and each burst's 148 symbols are read at its",
+    "timeslot, equalized by maximum-likelihood sequence estimation on the channel its own training sequence measures.",
+    "Frames of since 0 carry the SCH (the cell's BSIC and the reduced frame number);",
+    "the frames 1 to 4 and 5 to 8 after one carry the 4-burst blocks of the BCCH and CCCH (and, in a combined",
+    "configuration, SDCCH and SACCH), whose training sequence is the BCC the SCH gives. Out come both as messages:",
+    "sch (bsic, t1, t2, t3') and block (the 23 octets of layer 2, the Fire code checked).",
+    "The capture is the carrier at `sps` samples a symbol, within about 3 kHz of it (the synchronization bursts",
+    "measure what is left)"
+  ],
+  "ref": "3GPP TS 45.001, 45.002, 45.003, 45.004; TS 44.018 9.1.30a",
+  "tags": ["gsm"],
+  "params": {"sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"}},
+  "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_samples": "Fs*0.2"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
+    {
+      "sync": "frame",
+      "id": "fs",
+      "sequence": "gsm_sch",
+      "cpm": "gmsk/gsm",
+      "sps": {"param": "sps"},
+      "trim": 2,
+      "before": {"expr": "(79*sps)//2"},
+      "period": {"expr": "1250*sps"},
+      "slack": {"expr": "2*sps"},
+      "threshold": 0.7,
+      "polarity": true,
+      "cfo": true
+    },
+    {"signal": "shift", "freq": -67708.33333333333},
+    {
+      "branch": "slots",
+      "id": "slots",
+      "take": {"sch": [[0, {"expr": "148*sps"}]], "ccch": [[0, {"expr": "148*sps"}]]},
+      "select": {
+        "sch": {"step": "fs", "when": "since == 0"},
+        "ccch": {"step": "fs", "when": "since >= 1 and since <= 8"}
+      },
+      "branches": {
+        "sch": [
+          {"sync": "timing", "id": "sch_pick", "method": "fixed", "sps": {"param": "sps"}, "offset": 0},
+          {
+            "sync": "equalize",
+            "id": "sch_eq",
+            "method": "mlse",
+            "layout": "gsm/sync_burst",
+            "constellation": "bpsk",
+            "channel": 5,
+            "pre": 2,
+            "alone": true
+          },
+          {"code": "block", "id": "sch_code", "name": "uep/gsm_sch"},
+          {"link": "header", "id": "sch", "name": "gsm_sch"}
+        ],
+        "ccch": [
+          {"sync": "timing", "id": "ccch_pick", "method": "fixed", "sps": {"param": "sps"}, "offset": 0},
+          {
+            "sync": "equalize",
+            "id": "ccch_eq",
+            "method": "mlse",
+            "layout": "gsm/normal_burst",
+            "args": {"tsc": 0},
+            "constellation": "bpsk",
+            "channel": 5,
+            "pre": 2,
+            "alone": true
+          },
+          {"code": "interleave", "id": "deinterleave", "name": "block/gsm_burst4"},
+          {"code": "block", "id": "xcch", "name": "uep/gsm_xcch"},
+          {"link": "header", "id": "block", "name": "gsm_xcch"}
+        ]
+      }
+    }
+  ],
+  "controls": {"fs": {"drive": {"slots": {"frame": "frame"}}}, "sch": {"drive": {"ccch_eq": {"args.tsc": "bcc"}}}}
+}

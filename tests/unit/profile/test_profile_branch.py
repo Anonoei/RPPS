@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
+from rpps.profile.branch import Taken, take_index
 from rpps.profile.profile import Profile
 from support.signals import hard as bits_of
 
@@ -56,10 +57,10 @@ def test_a_branch_cannot_drive_one_that_ran_before_it(framed):
     with pytest.raises(ConfigError, match="runs before it"):
         profile(order=("body", "head")).rx()
 
-def test_branch_step_is_last_and_receive_only():
+def test_branch_step_is_last_and_transmits_only_with_tx():
     with pytest.raises(ConfigError, match="the last"):
         Profile("t", {"steps": [{"branch": "b", "branches": {"a": [{"code": "uncoded"}]}}, {"code": "uncoded"}]})
-    with pytest.raises(ConfigError, match="receive only"):
+    with pytest.raises(ConfigError, match="no transmit side"):
         profile().tx()
     with pytest.raises(ConfigError, match="several branches"):
         Profile("t", {"steps": [{"branch": "b", "branches": {"a": [{"code": "uncoded", "id": "u"}],
@@ -77,3 +78,24 @@ def test_the_block_cut_does_not_matter(framed, cut):
     a = rx(channel_bits(framed[:cut], flush=False))
     b = rx(channel_bits(framed[cut:], stream=a["body"].stream)) # (any stream: the runner keeps its branches' own)
     assert np.array_equal(np.concatenate((bits_of(a["body"]), bits_of(b["body"]))), bits_of(whole["body"]))
+
+@pytest.mark.parametrize("ranges", [[(0, 4), (6, 9)], [(6, 9), (0, 4)], [(7, None), (0, 2), (3, 5)]])
+def test_taken_positions_whatever_the_order_of_the_ranges(ranges):
+    """A trunk position's branch position: of the first item, in the order the branch reads them, at or after it"""
+    t = Taken(ranges, 1)
+    for k in range(3):
+        t.add(100 + 10*k, 10, take_index(ranges, 1, 10))
+    read = [100 + 10*k + int(i) for k in range(3) for i in take_index(ranges, 1, 10)] # trunk positions, in branch order
+    n = len(read)//3
+    for pos in range(95, 130):
+        frame = max((pos - 100)//10, 0)
+        want = next((b for b in range(frame*n, len(read)) if read[b] >= pos), len(read))
+        assert t.to_branch(pos) == want, pos
+    assert [t.to_trunk(b) for b in range(len(read))] == read
+
+def test_a_position_a_hair_past_a_frames_start_is_its_first_item():
+    """Positions carried through rates are floats: a change at a frame's start must not skip the frame's first item"""
+    from rpps.profile.branch import Taken
+    taken = Taken([[0, None]], 1)
+    taken.add(1000, 100, taken.index(100))
+    assert taken.to_branch(1000 + 1e-9) == 0 and taken.to_branch(1000 - 1e-9) == 0 and taken.to_branch(1000.5) == 1

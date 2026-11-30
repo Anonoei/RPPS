@@ -1,0 +1,40 @@
+{
+  "comment": [
+    "AX.25 packet radio at 9600 bit/s, the G3RUH modem: HDLC frames with the FCS-16, NRZI, then the self-synchronizing",
+    "scrambler 1 + x^12 + x^17, shaped and sent as direct FM (+-3 kHz).",
+    "The channel is low-passed, an FM discriminator gives the baseband (a DC block takes off the carrier offset:",
+    "scrambled data has no mean to lose), a low-pass cleans it, block timing (Oerder & Meyr) places the bits, then the",
+    "descrambler, NRZI and HDLC. Transmitting makes complex baseband"
+  ],
+  "ref": "AX.25 v2.2 3; J. Miller G3RUH, 9600 Baud Packet Radio Modem Design (AMSAT); Dire Wolf gen_tone.c for the order of NRZI and scrambler",
+  "tags": ["ax.25", "hdlc"],
+  "params": {
+    "sps": {"default": 5, "type": "int", "min": 3, "comment": "samples per bit (48 kS/s: 5)"},
+    "deviation": {"default": 3000.0, "type": "float", "comment": "peak FM deviation [Hz]"}
+  },
+  "requires": {"baud": "9600", "Fs": "baud*sps", "bw": "20e3", "min_samples": "Fs*0.1"},
+  "defaults": {
+    "timing": {
+      "method": "oerder_meyr",
+      "comment": "short packets: 256-symbol windows, no gate, the phase alone, tracked",
+      "min_symbols": 256,
+      "window": 0,
+      "clock": false,
+      "gate": 0
+    }
+  },
+  "loopback": {"bytes": 60, "frames": 6, "comment": "the first frame may pass before the timing settles"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 9000.0, "transition": 5000.0, "atten_db": 40},
+    {"wave": "fm", "deviation": {"param": "deviation"}},
+    {"signal": "dc_block", "r": 0.999},
+    {"signal": "lowpass", "cutoff": 6000.0, "transition": 3000.0, "atten_db": 40},
+    {"wave": "shape", "pulse": "rc/0p50_frequency", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {"code": "scramble", "name": "feedthrough/g3ruh"},
+    {"code": "line", "name": "nrzi"},
+    {"link": "frame", "name": "ax25"}
+  ],
+  "capture": {"frame": {"linktype": "ax25", "include": ["payload"], "fields": true}}
+}

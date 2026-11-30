@@ -1,0 +1,7 @@
+{
+  "extends": "ccsds_aos",
+  "comment": "CCSDS AOS transfer frame with its frame error control field (CRC-16 over the whole frame before it)",
+  "ref": "CCSDS 732.0-B-4 4.1.2, 4.1.6",
+  "payload": "length - 64",
+  "fcs": "crc16_ccitt_false"
+}

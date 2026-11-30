@@ -5,7 +5,7 @@ import rpps as rp
 
 def test_definitions_ship_with_the_package():
     root = rp._config.PATH_CONFIG
-    for kind in ("constellation", "pulse", "filter", "sequence", "scramble", "fec", "interleave", "crc", "frame", "header", "table", "profile"):
+    for kind in ("constellation", "pulse", "filter", "sequence", "scramble", "fec", "interleave", "crc", "frame", "header", "layout", "ofdm", "table", "profile"):
         assert any(root.joinpath(kind).rglob("*.json")), kind
 
 def test_extra_config_path_adds_to_the_packaged_definitions(tmp_path, config_layer):

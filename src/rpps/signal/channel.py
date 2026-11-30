@@ -3,6 +3,7 @@
 Every stage carries its state (noise generator, oscillator phase, fading) in the stream, so the result doesn't
 depend on how the signal is cut into blocks. Seeds make a run repeatable.
 """
+from statistics import NormalDist
 from types import SimpleNamespace
 
 import numpy as np
@@ -128,3 +129,56 @@ class Fading(Stage):
 
     def step(self, samples, st, meta):
         return (samples * self.gain(st, len(samples))).astype(np.result_type(samples.dtype, np.complex64), copy=False)
+
+class Watterson(Stage):
+    """Watterson's HF channel: a tapped delay line whose paths fade independently, each tap a complex gaussian process
+    with a gaussian Doppler spectrum (CCIR 520 / ITU-R F.1487's conditions: two equal paths, e.g. 1 ms apart at 0.5 Hz)
+
+        y = x + rp.signal.channel.Watterson([0, 2], spread_hz=0.5, seed=1)
+
+    delays: each path's, in whole samples. spread_hz: the Doppler spread, twice the spectrum's standard deviation (one
+    for every path, or one each). gains_db: each path's mean power (default equal); `normalize` scales their sum to 1, so
+    the average level is unchanged. Each path is a sum of `paths` sinusoids whose frequencies are drawn one from each of
+    `paths` equal parts of the gaussian spectrum: the sum of many is close to gaussian (Rayleigh fading)."""
+    __slots__ = ("delays", "spread", "gains", "paths", "seed")
+    def __init__(self, delays, spread_hz, gains_db=None, paths=64, normalize=True, seed=None):
+        self.delays = np.asarray(delays, dtype=np.int64)
+        n = len(self.delays)
+        if not n or self.delays.min() < 0:
+            raise ValueError("Watterson: delays are whole samples, 0 or more")
+        self.spread = np.broadcast_to(np.asarray(spread_hz, dtype=float), (n,))
+        p = 10**(np.broadcast_to(np.asarray(0.0 if gains_db is None else gains_db, dtype=float), (n,))/10)
+        self.gains = np.sqrt(p/p.sum() if normalize else p)
+        self.paths, self.seed = int(paths), seed
+
+    def new_state(self, meta):
+        rng = np.random.default_rng(self.seed)
+        n, N = len(self.delays), self.paths
+        inv = NormalDist().inv_cdf
+        q = (np.arange(N) + rng.random((n, N)))/N
+        z = np.array([[inv(min(max(v, 1e-12), 1 - 1e-12)) for v in row] for row in q])
+        return SimpleNamespace(
+            n=0, w=2*np.pi*z*(self.spread[:, None]/2)/meta.Fs,  # (delays, paths) rad per sample
+            ph=2*np.pi*rng.random((n, N)), tail=np.zeros(int(self.delays.max()), np.complex128))
+
+    def gain(self, st, start, count):
+        """(count, delays): each path's complex gain from sample `start` of the stream"""
+        idx = np.arange(start, start + count)
+        out = np.empty((count, len(self.delays)), np.complex128)
+        for i in range(len(self.delays)):
+            out[:, i] = np.exp(1j*(np.outer(idx, st.w[i]) + st.ph[i])).sum(axis=1)
+        return out*(self.gains/np.sqrt(self.paths))
+
+    def step(self, samples, st, meta):
+        n = len(samples)
+        D = len(st.tail)
+        buf = np.concatenate((st.tail, samples))
+        y = np.zeros(n, np.complex128)
+        for a in range(0, n, 1 << 14): # (bounded memory)
+            m = min(n - a, 1 << 14)
+            g = self.gain(st, st.n + a, m)
+            for i, d in enumerate(self.delays):
+                y[a:a + m] += g[:, i]*buf[D + a - d:D + a - d + m]
+        st.n += n
+        st.tail = buf[len(buf) - D:]
+        return y.astype(np.result_type(samples.dtype, np.complex64), copy=False)

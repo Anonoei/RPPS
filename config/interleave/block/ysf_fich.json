@@ -1,0 +1,12 @@
+{
+  "type": "block",
+  "comment": [
+    "YSF frame information channel (200 bits) interleaver, on dibits: coded dibit i is sent as dibit i//5 + 20 (i mod",
+    "5)"
+  ],
+  "ref": "g4klx MMDVMHost YSFFICH.cpp, YSFPayload.cpp, YSFConvolution.cpp (Yaesu System Fusion C4FM)",
+  "tags": ["ysf"],
+  "symbol": 2,
+  "map": "to",
+  "perm": {"n": 100, "each": "i//5 + 20*(i % 5)"}
+}

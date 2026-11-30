@@ -18,5 +18,6 @@ from ._scans import (SCREEN_WORDS, FIRST_CHECKS, RS_WORDS, repeat_check, scan_bl
                      decode_tail, scan_rs, guess_block)
 from ._profiles import match_profile
 from ._detection import CodeDetection, _named
-from ._blind import solve, _distinct
+from ._blind import solve, solve_framed, Framed, _distinct
+from ._save import save
 from ._core import identify

@@ -1,5 +1,5 @@
 """pcapng out and back (rpps.source.PcapSink, Pcap), as Wireshark reads it (when tshark is installed), with RPPS's own
-header for tools/wireshark/rpps.lua, and through the command line (rpps rx --pcap, rpps tx --from-pcap)"""
+header for rpps.lua, and through the command line (rpps rx --pcap, rpps tx --from-pcap)"""
 import io
 import shutil
 import struct
@@ -10,11 +10,11 @@ import pytest
 import rpps as rp
 from rpps import cli
 from rpps.link.capture import Packet, linktype, exported_pdu
+from rpps.source.pcap import DISSECTOR
 from support.paths import ROOT
 
 TSHARK = shutil.which("tshark")
 needs_tshark = pytest.mark.skipif(TSHARK is None, reason="tshark is not installed")
-LUA = ROOT/"tools"/"wireshark"/"rpps.lua"
 
 ETH = bytes.fromhex("ffffffffffff020000000001") + b"\x08\x06" + bytes(28) # (an ARP-sized frame)
 
@@ -76,14 +76,13 @@ def test_wireshark_reads_it(tmp_path):
     assert "FAILED (crc16_x25)" in rows[1][5]
 
 @needs_tshark
-@pytest.mark.skipif(not LUA.is_file(), reason="no tools/ (the wheel tests copy only what an install needs)")
 def test_the_lua_dissector(tmp_path):
     p = [Packet(linktype("ethernet"), ETH, "ble/adv", "pdu", "crc24_ble", ok, 4160 + i, 0.004, 2.402e9, 12.5,
                 {"type.name": name}) for i, (ok, name) in enumerate([(True, "ADV_IND"), (False, "ADV_NONCONN_IND")])]
     with rp.source.PcapSink(tmp_path/"l.pcapng", rpps=True) as s:
         p >> s
     assert {r.dlt for r in rp.source.Pcap(tmp_path/"l.pcapng")} == {147}
-    run = lambda *a: subprocess.run([TSHARK, "-X", f"lua_script:{LUA}", "-r", str(tmp_path/"l.pcapng"), *a],
+    run = lambda *a: subprocess.run([TSHARK, "-X", f"lua_script:{DISSECTOR}", "-r", str(tmp_path/"l.pcapng"), *a],
                                     capture_output=True, text=True, check=True).stdout
     rows = [line.split("\t") for line in run("-T", "fields", "-e", "frame.protocols", "-e", "rpps.profile", "-e",
                                              "rpps.crc_ok", "-e", "rpps.field", "-e", "rpps.sample", "-e", "_ws.col.Info").splitlines()]
@@ -114,3 +113,10 @@ def test_cli_refuses_what_it_cant_do(tmp_path):
         cli.main(["rx", "ax25/afsk1200", "x.cf32", "--fs", "48000", "--messages", "--pcap", "-"])
     with pytest.raises(SystemExit, match="one of them"):
         cli.main(["tx", "ax25/afsk1200", "--rate", "1200", "--random", "10"])
+
+
+def test_the_cli_names_and_installs_the_dissector(tmp_path, capsys):
+    assert cli.main(["wireshark"]) == 0
+    assert capsys.readouterr().out.strip() == str(DISSECTOR) and DISSECTOR.is_file()
+    assert cli.main(["wireshark", "--install", str(tmp_path / "plugins")]) == 0
+    assert (tmp_path / "plugins" / "rpps.lua").read_bytes() == DISSECTOR.read_bytes()

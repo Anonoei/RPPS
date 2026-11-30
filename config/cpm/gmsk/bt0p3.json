@@ -1,0 +1,9 @@
+{
+  "type": "cpm",
+  "comment": "GMSK, BT 0.3 (GSM's pulse, without its differential precoding)",
+  "ref": "3GPP TS 45.004",
+  "alphabet": 2,
+  "h": "1/2",
+  "reduce": 2,
+  "pulse": "gaussian/bt0p3"
+}

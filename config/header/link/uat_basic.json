@@ -1,0 +1,19 @@
+{
+  "type": "link",
+  "comment": [
+    "UAT basic ADS-B message after its Reed-Solomon decode, 144 bits:",
+    "payload type code (0), address qualifier, address, then the rest of the state vector"
+  ],
+  "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
+  "tags": ["uat"],
+  "order": "msb",
+  "fields": [
+    {"name": "mdb_type", "bits": 5},
+    {"name": "address_qualifier", "bits": 3},
+    {"name": "address", "bits": 24},
+    {"name": "data", "type": "bytes", "bytes": 14}
+  ],
+  "payload": "0",
+  "framed": true,
+  "length": 144
+}

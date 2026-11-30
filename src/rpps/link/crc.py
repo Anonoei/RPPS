@@ -24,11 +24,13 @@ class crc(_code):
     antenna port mask or RNTI, the Mode S address). syndrome(bits) is the received CRC field XOR the computed one: 0 for
     a good frame, the overlay (or an error pattern) otherwise.
     """
-    def __init__(self, log, width=16, poly=0x1021, init=0, refin=False, refout=False, xorout=0, check=None):
+    def __init__(self, log, width=16, poly=0x1021, init=0, refin=False, refout=False, xorout=0, check=None, pad=0, reject_zero=False):
         super().__init__(log, None, 1, 1)
         if not 1 <= width <= 64:
             raise ValueError(f"CRC width {width}: need 1 to 64 bits")
         self.width, self.poly, self.init = width, poly, init
+        self.pad = int(pad) # Zeros the CRC is computed over after the message (FT8: 77 bits as 82), not sent
+        self.reject_zero = bool(reject_zero) # A frame of all zeros fails, though its CRC of 0 agrees (FT8)
         self.refin, self.refout, self.xorout = refin, refout, xorout
         self.mask = (1 << width) - 1
         self.check = check
@@ -108,9 +110,15 @@ class crc(_code):
             raise ValueError(f"{len(bits)} bits: shorter than the {self.width}-bit CRC")
         return bits[:-self.width], bits[-self.width:]
 
+    def _of_message(self, bits):
+        """The CRC of a message as its field holds it: over `pad` zeros after it too"""
+        if self.pad:
+            bits = np.concatenate((np.asarray(bits, dtype=np.uint8).reshape(-1), np.zeros(self.pad, np.uint8)))
+        return self.compute_bits(bits)
+
     def field(self, bits, mask=0):
         """The CRC field of message bits, as it is sent after them (bools, `width` of them)"""
-        return self.to_bits(self.compute_bits(bits) ^ mask)
+        return self.to_bits(self._of_message(bits) ^ mask)
 
     def encode(self, bits, mask=0):
         """Message bits followed by their CRC field"""
@@ -120,7 +128,10 @@ class crc(_code):
     def syndrome(self, bits, mask=0):
         """Received CRC field XOR the CRC of the message (and `mask`): 0 when the frame checks out"""
         msg, field = self._split(bits)
-        return self.from_bits(field) ^ self.compute_bits(msg) ^ mask
+        s = self.from_bits(field) ^ self._of_message(msg) ^ mask
+        if self.reject_zero and not msg.any() and not field.any():
+            return 1
+        return s
 
     def _decode(self, bits, mask=0):
         """The message without its CRC field, and [0] if it checked out, [-1] if not"""

@@ -1,0 +1,8 @@
+{
+  "type": "lrc",
+  "comment": "Raised-cosine frequency pulse three symbols long, 3RC (ARTM CPM)",
+  "ref": "IRIG 106-23 Chapter 2, 2.3.3.4 (Equation 2-26)",
+  "tags": ["irig106"],
+  "kind": "frequency",
+  "span": 3
+}

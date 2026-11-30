@@ -37,6 +37,7 @@
       "gate": 0
     }
   },
+  "loopback": {"params": {"centre": 0}, "bytes": 20, "frames": 3},
   "steps": [
     {"signal": "shift", "freq": {"expr": "-centre"}},
     {"signal": "lowpass", "cutoff": 1500, "transition": 1000, "atten_db": 40},

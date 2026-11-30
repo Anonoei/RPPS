@@ -1,0 +1,217 @@
+{
+  "comment": [
+    "ISDB-T (13 segments), modes 1 to 3, any guard interval, at 512/63 MS/s (6 MHz channels).",
+    "Symbol timing and the fraction of a subcarrier from the cyclic prefix, whole subcarriers from the TMCC and",
+    "continual carriers' changes, the scattered pilots' phase from them, frames from the TMCC synchronizing word, the",
+    "channel from scattered and continual pilots. Each frame's TMCC (\"tmcc\") sets the layers:",
+    "their segments, modulation, inner code rate and time interleaving (the branches \"a\", \"b\", \"c\";",
+    "the next-parameters and the switching countdown are only reported:",
+    "new current parameters are followed from the frame that says them). A layer:",
+    "frequency deinterleaving, its segments, time deinterleaving, demapping (DQPSK from each carrier's change), bit",
+    "deinterleaving, Viterbi, byte deinterleaving, energy dispersal, RS(204,188):",
+    "its transport packets (\"ts_a\", \"ts_b\", \"ts_c\"; the first frames out are the interleavers' start-up and fail",
+    "their check). The transport stream is not remultiplexed. Mode, guard and which segments are differential are",
+    "parameters (isdbt/auto finds them). Receive only"
+  ],
+  "ref": "ARIB STD-B31 V2.2-E1",
+  "tags": ["isdb-t"],
+  "params": {
+    "mode": {
+      "default": "3",
+      "choices": {
+        "1": {"num": 1, "n": 2048, "nc": 96, "q": 1, "map": "isdbt/mode1"},
+        "2": {"num": 2, "n": 4096, "nc": 192, "q": 2, "map": "isdbt/mode2"},
+        "3": {"num": 3, "n": 8192, "nc": 384, "q": 4, "map": "isdbt/mode3"}
+      }
+    },
+    "guard": {"default": "1/8", "choices": {"1/4": {"d": 4}, "1/8": {"d": 8}, "1/16": {"d": 16}, "1/32": {"d": 32}}},
+    "partial": {
+      "default": true,
+      "type": "bool",
+      "comment": "segment 0 is the partial-reception portion (its cells interleaved on their own)"
+    },
+    "differential": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 13,
+      "comment": "DQPSK segments besides the partial-reception one: those numbered next"
+    },
+    "partial_differential": {"default": false, "type": "bool", "comment": "the partial-reception segment is DQPSK"},
+    "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
+  },
+  "requires": {"baud": "512e6/63/mode.n", "Fs": "512e6/63", "bw": "5.575e6", "min_samples": "Fs*0.7"},
+  "define": {
+    "grid_args": {
+      "cp": {"expr": "mode.n//guard.d"},
+      "partial": {"param": "partial"},
+      "nd": {"param": "differential"},
+      "pd": {"param": "partial_differential"}
+    },
+    "grid": {
+      "map": {"param": "mode.map"},
+      "args": {
+        "cp": {"expr": "mode.n//guard.d"},
+        "partial": {"param": "partial"},
+        "nd": {"param": "differential"},
+        "pd": {"param": "partial_differential"}
+      }
+    },
+    "layer": [
+      {"symbol": "carriers", "id": "cells_{x}", "$use": "grid"},
+      {"symbol": "differential", "id": "dqpsk_{x}", "lag": {"expr": "13*mode.nc"}, "on": false},
+      {
+        "symbol": "interleave",
+        "id": "frequency_{x}",
+        "name": "block/isdbt_frequency",
+        "args": {"mode": {"param": "mode.num"}, "partial": {"param": "partial"}, "nd": {"param": "differential"}}
+      },
+      {"symbol": "take", "id": "segments_{x}", "every": 13, "unit": {"param": "mode.nc"}},
+      {
+        "symbol": "interleave",
+        "id": "time_{x}",
+        "name": "forney/isdbt_time",
+        "args": {"nc": {"param": "mode.nc"}, "mode": {"param": "mode.num"}}
+      },
+      {"symbol": "constellation", "id": "demap_{x}", "name": "qam/dvbt2_qpsk"},
+      {"code": "interleave", "id": "bit_{x}", "name": "forney/isdbt_bit", "args": {"nc": {"param": "mode.nc"}}},
+      {"code": "conv", "id": "viterbi_{x}", "name": "k7_171_133/1_2"},
+      {"code": "interleave", "id": "byte_{x}", "name": "forney/isdbt_byte", "args": {"nc": {"param": "mode.nc"}}},
+      {"code": "scramble", "id": "energy_{x}", "name": "additive/isdbt_energy", "args": {"nc": {"param": "mode.nc"}}},
+      {
+        "code": "block",
+        "id": "rs_{x}",
+        "name": "rs/204_188",
+        "message": {
+          "kind": "ts_{x}",
+          "bits": 1504,
+          "check": true,
+          "fields": [{"name": "pid", "from": 11, "bits": 13}, {"name": "cc", "from": 28, "bits": 4}]
+        }
+      }
+    ],
+    "layer_drive": {
+      "dqpsk_{x}": {"on": {"calc": "{x}_mod == 0"}},
+      "segments_{x}": {
+        "first": {"calc": "min({before}, 12)"},
+        "count": {"calc": "max(1, min({x}_segs, 13 - min({before}, 12))) if {x}_segs <= 13 else 1"}
+      },
+      "time_{x}": {
+        "args.segments": {"calc": "{x}_segs if 1 <= {x}_segs <= 13 else 1"},
+        "args.length": {"calc": "{x}_i % 4"}
+      },
+      "demap_{x}": {
+        "name": {"calc": "['qam/dvbt2_qpsk', 'qam/dvbt2_qpsk', 'qam/dvbt2_16qam', 'qam/dvbt2_64qam'][{x}_mod % 4]"}
+      },
+      "bit_{x}": {
+        "args.segments": {"calc": "{x}_segs if 1 <= {x}_segs <= 13 else 1"},
+        "args.v": {"calc": "[2, 2, 4, 6][{x}_mod % 4]"}
+      },
+      "viterbi_{x}": {
+        "name": {
+          "calc": "['k7_171_133/1_2', 'k7_171_133/2_3', 'k7_171_133/3_4', 'k7_171_133/5_6', 'k7_171_133/7_8'][{x}_rate % 5]"
+        }
+      },
+      "byte_{x}": {
+        "args.segments": {"calc": "{x}_segs if 1 <= {x}_segs <= 13 else 1"},
+        "args.v": {"calc": "[2, 2, 4, 6][{x}_mod % 4]"},
+        "args.rate": {"calc": "{x}_rate % 5"}
+      },
+      "energy_{x}": {
+        "args.segments": {"calc": "{x}_segs if 1 <= {x}_segs <= 13 else 1"},
+        "args.v": {"calc": "[2, 2, 4, 6][{x}_mod % 4]"},
+        "args.rate": {"calc": "{x}_rate % 5"}
+      }
+    }
+  },
+  "steps": [
+    {
+      "sync": "ofdm",
+      "id": "symbols",
+      "n_fft": {"param": "mode.n"},
+      "n_cp": {"expr": "mode.n//guard.d"},
+      "window": 0.008
+    },
+    {"wave": "ofdm", "back": {"expr": "mode.q*4"}, "$use": "grid"},
+    {
+      "sync": "ofdm",
+      "id": "carrier",
+      "method": "pilots",
+      "shifts": {"param": "shifts"},
+      "window": 24,
+      "name": "carrier_offset",
+      "map": {"param": "mode.map"},
+      "args": {"$use": "grid_args", "use": "carrier"}
+    },
+    {"sync": "ofdm", "id": "pattern", "method": "pilots", "shifts": 0, "$use": "grid"},
+    {
+      "sync": "ofdm",
+      "id": "frame",
+      "method": "word",
+      "words": ["0011010111101110", "1100101000010001"],
+      "map": {"param": "mode.map"},
+      "args": {"$use": "grid_args", "use": "tmcc"}
+    },
+    {"sync": "pilots", "$use": "grid"},
+    {
+      "branch": "layers",
+      "order": ["tmcc", "a", "b", "c"],
+      "frame": {"expr": "204*mode.n"},
+      "select": {
+        "a": {
+          "step": "tmcc",
+          "delay": 1,
+          "when": "sys == 0 and 1 <= a_segs <= 13 - 0 and a_mod <= 3 and a_rate <= 4 and a_i <= 3"
+        },
+        "b": {
+          "step": "tmcc",
+          "delay": 1,
+          "when": "sys == 0 and 1 <= b_segs <= 13 - a_segs and b_mod <= 3 and b_rate <= 4 and b_i <= 3"
+        },
+        "c": {
+          "step": "tmcc",
+          "delay": 1,
+          "when": "sys == 0 and 1 <= c_segs <= 13 - a_segs + b_segs and c_mod <= 3 and c_rate <= 4 and c_i <= 3"
+        }
+      },
+      "branches": {
+        "tmcc": [
+          {
+            "symbol": "carriers",
+            "id": "tmcc_cells",
+            "map": {"param": "mode.map"},
+            "args": {"$use": "grid_args", "use": "tmcc"}
+          },
+          {"symbol": "constellation", "id": "tmcc_demap", "name": "psk/bpsk"},
+          {
+            "code": "block",
+            "id": "tmcc_code",
+            "name": "ldpc/isdbt_tmcc",
+            "args": {"m": {"expr": "mode.q*(13 + 4*(differential + (1 if partial and partial_differential else 0)))"}}
+          },
+          {"link": "header", "id": "tmcc", "name": "isdbt_tmcc"}
+        ],
+        "a": {"$use": "layer", "$with": {"x": "a"}},
+        "b": {"$use": "layer", "$with": {"x": "b"}},
+        "c": {"$use": "layer", "$with": {"x": "c"}}
+      }
+    }
+  ],
+  "controls": {
+    "tmcc": {
+      "on_change": true,
+      "drive": {
+        "$use": [
+          {"$use": "layer_drive", "$with": {"x": "a", "before": "0"}},
+          {"$use": "layer_drive", "$with": {"x": "b", "before": "a_segs"}},
+          {"$use": "layer_drive", "$with": {"x": "c", "before": "a_segs + b_segs"}}
+        ]
+      }
+    }
+  },
+  "capture": {
+    "ts_a": {"linktype": "mpeg2_ts", "include": ["payload"], "fields": ["pid"]},
+    "ts_b": {"linktype": "mpeg2_ts", "include": ["payload"], "fields": ["pid"]},
+    "ts_c": {"linktype": "mpeg2_ts", "include": ["payload"], "fields": ["pid"]}
+  }
+}

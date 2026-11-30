@@ -1,0 +1,7 @@
+{
+  "type": "additive",
+  "comment": "CCSDS telecommand randomizer, from all ones at the start of each CLTU's transfer frames",
+  "ref": "CCSDS 231.0-B-4 6",
+  "tags": ["ccsds"],
+  "sequence": "ccsds_tc"
+}

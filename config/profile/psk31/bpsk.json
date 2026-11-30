@@ -1,0 +1,26 @@
+{
+  "comment": [
+    "PSK31 (BPSK): 31.25 baud differential BPSK, a 0 a phase reversal and a 1 none, reversals shaped by a raised",
+    "cosine two symbols long, carrying Varicode (characters apart by two or more zeros, idle continuous zeros).",
+    "The carrier centred at 0 Hz, within a few Hz. Matched filter, block timing (Oerder & Meyr), carrier (the squared",
+    "signal), differential detection, text as messages, one a line"
+  ],
+  "ref": "P. Martinez G3PLX, PSK31: A New Radio-Teletype Mode (QEX July/August 1999, ARRL)",
+  "tags": ["psk31"],
+  "params": {"sps": {"default": 32, "type": "int", "min": 4, "comment": "samples per symbol (1000 S/s: 32)"}},
+  "requires": {"baud": "31.25", "Fs": "baud*sps", "bw": "62.5", "min_samples": "Fs*4"},
+  "defaults": {
+    "timing": {"method": "oerder_meyr", "min_symbols": 64, "window": 0, "clock": false},
+    "carrier": {"method": "mpower", "order": 2, "min_symbols": 64, "window": 0}
+  },
+  "loopback": {"data": "text", "bytes": 40},
+  "steps": [
+    {"wave": "shape", "pulse": "lrc/hann2", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"sync": "carrier"},
+    {"symbol": "differential"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {"code": "line", "name": "invert"},
+    {"link": "text", "name": "varicode", "lead": 64, "tail": 32}
+  ]
+}

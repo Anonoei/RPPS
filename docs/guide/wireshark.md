@@ -52,15 +52,24 @@ captured as MPEG-TS, which Wireshark reads the tables of too.
 
 --8<-- "examples/dvb_si.py"
 
+## Compressed links
+
+A serial IP link compresses headers against stored contexts and payloads with a history: `{"link": "compression"}`
+steps, definitions of config/compression ([`rpps.link.context`](../api/link.md), `rpps.link.payload`), after the
+header that says each packet's protocol and length. A packet that can't be rebuilt (a lost one before it, a failed
+check) is dropped and counted until the sender refreshes its context or resets its history.
+
+--8<-- "examples/packet_compression.py"
+
 ## In Wireshark
 
 Each (profile, kind) is an interface of its own (`rpps:<profile>:<kind>`). Filters:
 
 - `frame.comment contains "FAILED"`: frames whose check failed (also `frame.packet_flags_crc_error == 1`).
 - `frame.interface_name == "rpps:ble/adv:pdu"`.
-- With `--pcap-rpps` (or `PcapSink(..., rpps=True)`) and `tools/wireshark/rpps.lua`
-  (`wireshark -X lua_script:tools/wireshark/rpps.lua`, or copy it to Wireshark's plugins folder), each packet carries an
-  RPPS header shown as fields: `rpps.crc_ok == 0`, `rpps.profile == "ble/adv"`, `rpps.field == "type.name=ADV_IND"`,
+- With `--pcap-rpps` (or `PcapSink(..., rpps=True)`) and RPPS's dissector, installed with the package
+  (`rpps wireshark --install` copies it to Wireshark's plugins folder; or
+  `wireshark -X lua_script:"$(rpps wireshark)"`), each packet carries an RPPS header shown as fields: `rpps.crc_ok == 0`, `rpps.profile == "ble/adv"`, `rpps.field == "type.name=ADV_IND"`,
   before its own dissector.
 - `--pcap-clock wall` stamps packets with the time they are written instead of the stream's own.
 

@@ -1,0 +1,47 @@
+{
+  "comment": [
+    "DVB-SH / DVB-T 1K mode: 853 carriers of 1024, 68 symbols a frame;",
+    "scattered pilots every 12th carrier, moving 3 a symbol, continual pilots (both boosted 4/3, from the reference",
+    "sequence) and TPS carriers (reserved, as in dvbt/2k). 756 data cells a symbol. cp: the guard interval in samples"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.7.4, tables 5.27, 5.28",
+  "tags": ["dvb-sh"],
+  "params": {
+    "signalling": {"default": 0, "comment": "the TPS as a word cell group sends it: {header, fields over the frame m}"},
+    "frames": {"default": 1, "type": "int", "min": 1, "comment": "frames after which the signalling repeats"},
+    "cp": {"default": 32, "type": "int", "min": 0, "max": 256},
+    "tps": {
+      "default": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      "comment": "the sign of the TPS carriers in each symbol of a frame"
+    }
+  },
+  "n_fft": 1024,
+  "cp": {"param": "cp"},
+  "carriers": {"from": -426, "to": 426},
+  "frame": 68,
+  "frames": {"param": "frames"},
+  "cells": [
+    {
+      "role": "reserved",
+      "carriers": [-392, -217, -80, -13, 143, 262, 364],
+      "sequence": "dvbt_pilot",
+      "index": "k + 426",
+      "boost": "tps[l]",
+      "word": {"param": "signalling"}
+    },
+    {
+      "role": "pilot",
+      "where": "(k + 426 - 3*(l % 4)) % 12 == 0",
+      "sequence": "dvbt_pilot",
+      "index": "k + 426",
+      "boost": "4/3"
+    },
+    {
+      "role": "pilot",
+      "carriers": [-426, -378, -372, -339, -285, -270, -234, -225, -171, -147, -144, -93, 6, 24, 57, 99, 105, 192, 210, 288, 333, 339, 360, 387, 426],
+      "sequence": "dvbt_pilot",
+      "index": "k + 426",
+      "boost": "4/3"
+    }
+  ]
+}

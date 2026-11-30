@@ -1,0 +1,346 @@
+{
+  "comment": [
+    "DRM below 30 MHz (robustness modes A to D, spectrum occupancy 0 to 5) at 48 kHz sampling, the reference frequency",
+    "at 0 Hz. Found at acquisition: the mode (cyclic prefix), occupancy, QAM modes and interleaver depth from the FAC,",
+    "protection levels and part lengths from the SDC. The FAC goes on driving the SDC, the SDC the MSC. Out:",
+    "FAC and SDC blocks, SDC data entities, the multiplex description, and MSC multiplex frames (the first depth - 1",
+    "of a long interleaver are its filling). Audio decoding and splitting the multiplex into streams are not done;",
+    "a change of occupancy, MSC mode or interleaver depth needs acquisition again. Receive only"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1",
+  "tags": ["drm"],
+  "params": {
+    "mode": {
+      "default": "b",
+      "choices": {
+        "a": {
+          "n": 1152,
+          "cp": 128,
+          "ns": 15,
+          "spf": 3,
+          "nsdc": 2,
+          "nsdc_cells": [167, 190, 359, 405, 754, 846],
+          "nmux": [1259, 1422, 2632, 2959, 5464, 6118]
+        },
+        "b": {
+          "n": 1024,
+          "cp": 256,
+          "ns": 15,
+          "spf": 3,
+          "nsdc": 2,
+          "nsdc_cells": [130, 150, 282, 322, 588, 662],
+          "nmux": [966, 1110, 2051, 2337, 4249, 4774]
+        },
+        "c": {
+          "n": 704,
+          "cp": 256,
+          "ns": 20,
+          "spf": 3,
+          "nsdc": 3,
+          "nsdc_cells": [0, 0, 0, 288, 0, 607],
+          "nmux": [0, 0, 0, 1844, 0, 3867]
+        },
+        "d": {
+          "n": 448,
+          "cp": 352,
+          "ns": 24,
+          "spf": 3,
+          "nsdc": 3,
+          "nsdc_cells": [0, 0, 0, 152, 0, 332],
+          "nmux": [0, 0, 0, 1226, 0, 2606]
+        }
+      },
+      "comment": "robustness mode, found by its cyclic prefix"
+    },
+    "occupancy": {
+      "default": 3,
+      "choices": [0, 1, 2, 3, 4, 5],
+      "blind": false,
+      "comment": "spectrum occupancy (table 48), learned from the FAC; the probe's must hold the FAC's cells"
+    },
+    "msc_qam": {
+      "default": "64qam",
+      "choices": {
+        "64qam": {
+          "lcm": [4, 15, 8, 45],
+          "den": [12, 54, 34, 212],
+          "x": [[1, 1, 3], [1, 2, 4], [1, 3, 7], [2, 4, 8]],
+          "y": [[4, 2, 4], [3, 3, 5], [2, 4, 8], [3, 5, 9]],
+          "rates": [["1/4", "1/2", "3/4"], ["1/3", "2/3", "4/5"], ["1/2", "3/4", "7/8"], ["2/3", "4/5", "8/9"]]
+        },
+        "16qam": {
+          "lcm": [3, 4],
+          "den": [6, 10],
+          "x": [[1, 2, 0], [1, 3, 0]],
+          "y": [[3, 3, 1], [2, 4, 1]],
+          "rates": [["1/3", "2/3"], ["1/2", "3/4"]]
+        }
+      },
+      "blind": false,
+      "comment": "learned from the FAC (MSC mode)"
+    },
+    "sdc_qam": {
+      "default": "16qam",
+      "choices": {
+        "16qam": {"mlc": "drm/16qam", "rates": ["1/3", "2/3"], "x": [1, 2], "y": [3, 3]},
+        "4qam": {"mlc": "drm/4qam", "rates": ["1/2"], "x": [1, 0], "y": [2, 1]}
+      },
+      "blind": false,
+      "comment": "learned from the FAC (SDC mode), which drives it"
+    },
+    "depth": {
+      "default": 5,
+      "choices": [5, 1],
+      "blind": false,
+      "comment": "cell interleaver depth in multiplex frames (1: short), learned from the FAC"
+    },
+    "protection_a": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 3,
+      "comment": "learned from the SDC, which drives it"
+    },
+    "protection_b": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 3,
+      "comment": "learned from the SDC, which drives it"
+    },
+    "bytes_a": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "comment": "bytes of part A (all streams), learned from the SDC, which drives it"
+    },
+    "shifts": {"default": 12, "comment": "whole carriers of offset searched either way"}
+  },
+  "requires": {
+    "baud": "48000/mode.n",
+    "Fs": "48000",
+    "bw": "20e3",
+    "min_samples": "Fs*2",
+    "comment": "baud: the carrier spacing"
+  },
+  "detect": {
+    "params": ["mode"],
+    "window": {"calc": "(mode.n + mode.cp)*mode.ns*9"},
+    "rank": {"n_fft": {"calc": "mode.n"}, "n_cp": {"calc": "mode.cp"}},
+    "until": "multiplex",
+    "accept": {"message": "fac", "count": 2},
+    "learn": [
+      {
+        "message": "fac",
+        "params": {
+          "occupancy": "occupancy",
+          "msc_qam": {"calc": "['64qam', None, None, '16qam'][msc_mode]"},
+          "sdc_qam": {"calc": "['16qam', '4qam'][sdc_mode]"},
+          "depth": {"calc": "[5, 1][interleaver]"}
+        }
+      },
+      {
+        "message": "multiplex",
+        "params": {
+          "protection_a": "protection_a",
+          "protection_b": "protection_b",
+          "bytes_a": {
+            "calc": "(a0 + (a1 if length >= 6 else 0) + (a2 if length >= 9 else 0) + (a3 if length >= 12 else 0))"
+          }
+        }
+      }
+    ],
+    "lost": {"windows": 2, "message": "fac"}
+  },
+  "steps": [
+    {"sync": "ofdm", "id": "symbols", "n_fft": {"param": "mode.n"}, "n_cp": {"param": "mode.cp"}, "window": 0.2},
+    {"wave": "ofdm", "map": {"expr": "'drm/' + mode"}, "args": {"occupancy": {"param": "occupancy"}}, "back": 8},
+    {
+      "sync": "ofdm",
+      "id": "pattern",
+      "method": "pilots",
+      "map": {"expr": "'drm/' + mode"},
+      "args": {"occupancy": {"param": "occupancy"}},
+      "shifts": {"param": "shifts"}
+    },
+    {"sync": "pilots", "map": {"expr": "'drm/' + mode"}, "args": {"occupancy": {"param": "occupancy"}}},
+    {
+      "branch": "channels",
+      "frame": {"expr": "mode.ns*mode.n"},
+      "order": ["fac", "sdc", "msc"],
+      "take": {
+        "sdc": [[0, {"expr": "mode.nsdc*mode.n"}]],
+        "msc": {
+          "step": "fac",
+          "values": {"skip": {"expr": "mode.nsdc*mode.n"}, "frames": {"param": "mode.spf"}},
+          "ranges": [[{"calc": "skip if read % frames == 0 else 0"}, null]]
+        }
+      },
+      "select": {
+        "sdc": {"step": "fac", "when": "identity == 0 or identity == 3", "fresh": true},
+        "msc": {"step": "fac", "when": "identity == 0 or identity == 3", "fresh": true, "latch": true}
+      },
+      "branches": {
+        "fac": [
+          {
+            "symbol": "carriers",
+            "id": "fac_cells",
+            "map": {"expr": "'drm/' + mode"},
+            "args": {"occupancy": {"param": "occupancy"}, "part": "fac"}
+          },
+          {
+            "symbol": "multilevel",
+            "id": "fac_mlc",
+            "name": "drm/4qam",
+            "args": {"n_b": 65, "rates_b": ["3/5"], "code": "block/uep/drm_fac"}
+          },
+          {"code": "scramble", "id": "fac_energy", "name": "additive/drm_energy", "length": 72},
+          {"link": "header", "id": "fac", "name": "drm_fac"}
+        ],
+        "sdc": [
+          {
+            "symbol": "carriers",
+            "id": "sdc_cells",
+            "map": {"expr": "'drm/' + mode"},
+            "args": {"occupancy": {"param": "occupancy"}, "part": "sdc"}
+          },
+          {
+            "symbol": "multilevel",
+            "id": "sdc_mlc",
+            "name": {"expr": "sdc_qam.mlc"},
+            "args": {
+              "n_b": {"expr": "mode.nsdc_cells[occupancy]"},
+              "rates_b": {"param": "sdc_qam.rates"},
+              "code": "block/uep/drm"
+            }
+          },
+          {
+            "code": "scramble",
+            "id": "sdc_energy",
+            "name": "additive/drm_energy",
+            "length": {
+              "expr": "sdc_qam.x[0]*((2*mode.nsdc_cells[occupancy] - 12)//sdc_qam.y[0]) + sdc_qam.x[1]*((2*mode.nsdc_cells[occupancy] - 12)//sdc_qam.y[1])"
+            }
+          },
+          {
+            "link": "header",
+            "id": "sdc",
+            "name": "drm_sdc",
+            "length": {
+              "expr": "sdc_qam.x[0]*((2*mode.nsdc_cells[occupancy] - 12)//sdc_qam.y[0]) + sdc_qam.x[1]*((2*mode.nsdc_cells[occupancy] - 12)//sdc_qam.y[1])"
+            }
+          },
+          {
+            "link": "packets",
+            "id": "entity",
+            "fields": [{"name": "length", "bits": 7}, {"name": "version", "bits": 1}, {"name": "type", "bits": 4}],
+            "pointer": "0",
+            "length": "8*(length + 2)",
+            "end": "length == 0 and type == 0 and version == 0"
+          },
+          {"link": "header", "id": "multiplex", "name": "drm_sdc_multiplex", "select": {"type": 0, "version": 0}}
+        ],
+        "msc": [
+          {
+            "symbol": "carriers",
+            "id": "msc_cells",
+            "map": {"expr": "'drm/' + mode"},
+            "args": {"occupancy": {"param": "occupancy"}, "part": "msc"}
+          },
+          {
+            "symbol": "interleave",
+            "id": "long",
+            "name": "forney/drm_cell_long",
+            "args": {"n": {"expr": "mode.nmux[occupancy]"}, "depth": {"param": "depth"}}
+          },
+          {
+            "symbol": "interleave",
+            "id": "cell",
+            "name": "block/drm_cell",
+            "args": {"n": {"expr": "mode.nmux[occupancy]"}}
+          },
+          {
+            "symbol": "multilevel",
+            "id": "msc_mlc",
+            "name": {"expr": "'drm/' + msc_qam"},
+            "args": {
+              "n_a": {
+                "expr": "((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a]"
+              },
+              "n_b": {
+                "expr": "(mode.nmux[occupancy] - ((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a])"
+              },
+              "rates_a": {"expr": "msc_qam.rates[protection_a]"},
+              "rates_b": {"expr": "msc_qam.rates[protection_b]"},
+              "code": "block/uep/drm"
+            }
+          },
+          {
+            "code": "scramble",
+            "id": "msc",
+            "name": "additive/drm_energy",
+            "length": {
+              "expr": "2*(((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a])*msc_qam.x[protection_a][0]//msc_qam.y[protection_a][0] + 2*(((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a])*msc_qam.x[protection_a][1]//msc_qam.y[protection_a][1] + 2*(((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a])*msc_qam.x[protection_a][2]//msc_qam.y[protection_a][2] + msc_qam.x[protection_b][0]*((2*(mode.nmux[occupancy] - ((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a]) - 12)//msc_qam.y[protection_b][0]) + msc_qam.x[protection_b][1]*((2*(mode.nmux[occupancy] - ((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a]) - 12)//msc_qam.y[protection_b][1]) + msc_qam.x[protection_b][2]*((2*(mode.nmux[occupancy] - ((8*bytes_a + msc_qam.den[protection_a] - 1)//msc_qam.den[protection_a])*msc_qam.lcm[protection_a]) - 12)//msc_qam.y[protection_b][2])"
+            },
+            "message": {"kind": "msc", "bits": {"calc": "length"}}
+          }
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "fac": {
+      "on_change": true,
+      "values": {
+        "mlc": ["drm/16qam", "drm/4qam"],
+        "rates": [["1/3", "2/3"], ["1/2"]],
+        "x": [[1, 2], [1, 0]],
+        "y": [[3, 3], [2, 1]],
+        "n": {"expr": "mode.nsdc_cells[occupancy]"}
+      },
+      "drive": {
+        "sdc_mlc": {"name": {"calc": "mlc[sdc_mode]"}, "args.rates_b": {"calc": "rates[sdc_mode]"}},
+        "sdc_energy": {
+          "length": {
+            "calc": "x[sdc_mode][0]*((2*n - 12)//y[sdc_mode][0]) + x[sdc_mode][1]*((2*n - 12)//y[sdc_mode][1])"
+          }
+        },
+        "sdc": {
+          "length": {
+            "calc": "x[sdc_mode][0]*((2*n - 12)//y[sdc_mode][0]) + x[sdc_mode][1]*((2*n - 12)//y[sdc_mode][1])"
+          }
+        }
+      }
+    },
+    "sdc": {"drive": {"entity": {"frame": "bits", "length": "bits"}}},
+    "entity": {"drive": {"multiplex": {"frame": "frame"}}},
+    "multiplex": {
+      "on_change": true,
+      "values": {
+        "nmux": {"expr": "mode.nmux[occupancy]"},
+        "lcm": {"param": "msc_qam.lcm"},
+        "den": {"param": "msc_qam.den"},
+        "x": {"param": "msc_qam.x"},
+        "y": {"param": "msc_qam.y"},
+        "names": {"param": "msc_qam.rates"}
+      },
+      "drive": {
+        "msc_mlc": {
+          "args.n_a": {
+            "calc": "(((8*(a0 + (a1 if length >= 6 else 0) + (a2 if length >= 9 else 0) + (a3 if length >= 12 else 0)) + den[protection_a] - 1)//den[protection_a])*lcm[protection_a])"
+          },
+          "args.n_b": {
+            "calc": "(nmux - (((8*(a0 + (a1 if length >= 6 else 0) + (a2 if length >= 9 else 0) + (a3 if length >= 12 else 0)) + den[protection_a] - 1)//den[protection_a])*lcm[protection_a]))"
+          },
+          "args.rates_a": {"calc": "names[protection_a]"},
+          "args.rates_b": {"calc": "names[protection_b]"}
+        },
+        "msc": {
+          "length": {
+            "calc": "2*(((8*(a0 + (a1 if length >= 6 else 0) + (a2 if length >= 9 else 0) + (a3 if length >= 12 else 0)) + den[protection_a] - 1)//den[protection_a])*lcm[protection_a])*x[protection_a][0]//y[protection_a][0] + 2*(((8*(a0 + (a1 if length >= 6 else 0) + (a2 if length >= 9 else 0) + (a3 if length >= 12 else 0)) + den[protection_a] - 1)//den[protection_a])*lcm[protection_a])*x[protection_a][1]//y[protection_a][1] + 2*(((8*(a0 + (a1 if length >= 6 else 0) + (a2 if length >= 9 else 0) + (a3 if length >= 12 else 0)) + den[protection_a] - 1)//den[protection_a])*lcm[protection_a])*x[protection_a][2]//y[protection_a][2] + x[protection_b][0]*((2*(nmux - (((8*(a0 + (a1 if length >= 6 else 0) + (a2 if length >= 9 else 0) + (a3 if length >= 12 else 0)) + den[protection_a] - 1)//den[protection_a])*lcm[protection_a])) - 12)//y[protection_b][0]) + x[protection_b][1]*((2*(nmux - (((8*(a0 + (a1 if length >= 6 else 0) + (a2 if length >= 9 else 0) + (a3 if length >= 12 else 0)) + den[protection_a] - 1)//den[protection_a])*lcm[protection_a])) - 12)//y[protection_b][1]) + x[protection_b][2]*((2*(nmux - (((8*(a0 + (a1 if length >= 6 else 0) + (a2 if length >= 9 else 0) + (a3 if length >= 12 else 0)) + den[protection_a] - 1)//den[protection_a])*lcm[protection_a])) - 12)//y[protection_b][2])"
+          }
+        }
+      }
+    }
+  }
+}

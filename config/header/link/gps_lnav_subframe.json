@@ -1,0 +1,25 @@
+{
+  "type": "link",
+  "comment": [
+    "A GPS legacy navigation subframe's data bits, the parity taken off (fec/words/gps_lnav): ten words of 24 bits.",
+    "The telemetry word (preamble 10001011) and the handover word's time of week count and subframe ID;",
+    "words 3 to 10 are the payload"
+  ],
+  "ref": "IS-GPS-200N 20.3.3",
+  "tags": ["gps"],
+  "order": "msb",
+  "fields": [
+    {"name": "preamble", "bits": 8, "default": 139},
+    {"name": "tlm_message", "bits": 14},
+    {"name": "integrity", "bits": 1},
+    {"name": "reserved", "bits": 1},
+    {"name": "tow", "bits": 17},
+    {"name": "alert", "bits": 1},
+    {"name": "anti_spoof", "bits": 1},
+    {"name": "subframe", "bits": 3},
+    {"name": "solved", "bits": 2}
+  ],
+  "framed": true,
+  "length": 240,
+  "payload": "length - 48"
+}

@@ -1,0 +1,188 @@
+{
+  "comment": [
+    "DVB-RCS2 return link, linear modulation bursts (TC-LM): the carriers cut into bursts (rpps.sync.Bursts, on the",
+    "burst time plan when there is one, which plan/builder/dvbrcs2/forward makes from the forward link), each matched",
+    "filtered and timed on its own, pi/2-BPSK's rotation taken off (without pilots, the carrier offset measured by the",
+    "M-th power over the burst), found by its preamble, its phase fitted over the known symbols, pilots removed, turbo",
+    "decoded (16 states, duo-binary), its CRC checked and the energy dispersal taken off.",
+    "Out come the payloads, a `frame` message a burst. Every burst is of the `waveform` given (or the params spelled",
+    "out), unless the plan's tx types say each burst's: the profile is then loaded for it (controls \"params\").",
+    "Spread spectrum bursts: dvbrcs2/return_spread. Not read: CPM, and the payload's layer 2 structure"
+  ],
+  "ref": "ETSI EN 301 545-2 V1.5.1 7.3, 10 and annex A",
+  "tags": ["dvb-rcs2"],
+  "params": {
+    "waveform": {
+      "default": 3,
+      "table": "dvbrcs2/waveforms",
+      "type": "int",
+      "comment": "a reference waveform of table A-1 (1-22, 32-49); 0: the params below say it all"
+    },
+    "bytes": {"default": null, "comment": "from the waveform's row unless given"},
+    "modulation": {"default": null, "comment": "from the waveform's row unless given"},
+    "p": {"default": null, "comment": "from the waveform's row unless given"},
+    "q0": {"default": null, "comment": "from the waveform's row unless given"},
+    "q1": {"default": null, "comment": "from the waveform's row unless given"},
+    "q2": {"default": null, "comment": "from the waveform's row unless given"},
+    "q3": {"default": null, "comment": "from the waveform's row unless given"},
+    "y": {"default": null, "comment": "from the waveform's row unless given"},
+    "yp": {"default": null, "comment": "from the waveform's row unless given"},
+    "w": {"default": null, "comment": "from the waveform's row unless given"},
+    "wp": {"default": null, "comment": "from the waveform's row unless given"},
+    "pre": {"default": null, "comment": "from the waveform's row unless given"},
+    "post": {"default": null, "comment": "from the waveform's row unless given"},
+    "period": {"default": null, "comment": "from the waveform's row unless given"},
+    "block": {"default": null, "comment": "from the waveform's row unless given"},
+    "pilots": {"default": null, "comment": "from the waveform's row unless given"},
+    "uw": {"default": null, "comment": "the unique word's bits, from the waveform's row unless given"},
+    "crc": {
+      "default": "crc32_mpeg2",
+      "choices": ["crc32_mpeg2", "crc16_umts"],
+      "blind": false,
+      "comment": "CRC-32 (traffic bursts), CRC-16 (logon and control bursts)"
+    },
+    "sps": {"default": 4, "comment": "samples a symbol of every carrier's bursts"},
+    "rolloff": {
+      "default": "0p20",
+      "choices": {"0p20": {"pulse": "rrc/0p20"}, "0p10": {"pulse": "rrc/0p10"}, "0p05": {"pulse": "rrc/0p05"}},
+      "blind": false,
+      "comment": "the transmission format class's roll-off"
+    },
+    "plan": {
+      "default": "",
+      "comment": "the burst time plan (\"\": none, the carriers' bursts detected, all of `waveform`)"
+    },
+    "carriers": {
+      "default": [{"freq": 0, "width": 700000.0, "rate": 500000.0}],
+      "blind": false,
+      "comment": "the carriers [{freq, width, rate}] when there is no plan"
+    },
+    "Fs": {"default": 2000000.0, "comment": "the capture's sample rate"}
+  },
+  "requires": {"baud": "500e3", "Fs": "Fs", "bw": "700e3", "min_samples": "Fs*0.02", "comment": "bursts of 500 kBd"},
+  "derive": {
+    "order_bits": "1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4",
+    "parity": "2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))",
+    "coded": "parity - (1 if order_bits == 4 and 3*(parity - 1) >= bytes*8 else 0)",
+    "symbols": "(coded if order_bits > 2 and (order_bits - 1)*coded >= (bytes*8) else ((bytes*8) + coded + order_bits - 1)//order_bits)"
+  },
+  "define": {
+    "burst_args": {
+      "modulation": {"param": "modulation"},
+      "pre": {"param": "pre"},
+      "post": {"param": "post"},
+      "period": {"param": "period"},
+      "block": {"param": "block"},
+      "pilots": {"param": "pilots"},
+      "uw": {"param": "uw"},
+      "symbols": {"param": "symbols"}
+    },
+    "constellation": {
+      "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
+    }
+  },
+  "loopback": {"bytes": 20},
+  "steps": [
+    {
+      "sync": "burst",
+      "id": "burst",
+      "plan": {"param": "plan"},
+      "sps": {"param": "sps"},
+      "factor": 4,
+      "win": 16,
+      "min_s": 0.0002,
+      "lock": 6,
+      "Fs": {"param": "Fs"},
+      "carriers": {"param": "carriers"}
+    },
+    {"wave": "shape", "pulse": {"param": "rolloff.pulse"}, "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "oerder_meyr", "window": 0.05, "min_symbols": 96, "gate": 0, "clock": false},
+    {"signal": "shift", "id": "derotate", "cycles": {"expr": "-0.25 if modulation == 'pi2bpsk' else 0"}},
+    {
+      "sync": "carrier",
+      "id": "coarse",
+      "method": "mpower",
+      "constellation": {"$use": "constellation"},
+      "order": {"expr": "2 if modulation == 'pi2bpsk' else 8 if modulation == '8psk' else 4"},
+      "window": 0,
+      "min_symbols": 4096,
+      "gate": 0,
+      "when": "period == 0"
+    },
+    {
+      "sync": "frame",
+      "id": "fs",
+      "layout": "dvbrcs2/burst",
+      "args": {"$use": "burst_args"},
+      "cfo": {"expr": "period > 0"},
+      "scale": true,
+      "best": true,
+      "threshold": 0.6,
+      "length": {"expr": "pre + symbols + post + (pilots//block if period > 0 else 0)*block"}
+    },
+    {"sync": "carrier", "id": "phase", "method": "pilots", "layout": "dvbrcs2/burst", "args": {"$use": "burst_args"}},
+    {"symbol": "pilots", "id": "known", "layout": "dvbrcs2/burst", "args": {"$use": "burst_args"}},
+    {
+      "symbol": "constellation",
+      "id": "map",
+      "name": {"$use": "constellation"},
+      "mapping": {
+        "expr": "('R000' if modulation == 'pi2bpsk' else 'DVB-S2' if modulation == 'qpsk' else 'DVB-RCS2' if modulation == '8psk' else 'DVB-RCS2 payload')"
+      }
+    },
+    {
+      "code": "block",
+      "id": "fec",
+      "name": "concat/dvbrcs2_burst",
+      "args": {
+        "bytes": {"param": "bytes"},
+        "modulation": {"param": "modulation"},
+        "p": {"param": "p"},
+        "q0": {"param": "q0"},
+        "q1": {"param": "q1"},
+        "q2": {"param": "q2"},
+        "q3": {"param": "q3"},
+        "y": {"param": "y"},
+        "yp": {"param": "yp"},
+        "w": {"param": "w"},
+        "wp": {"param": "wp"}
+      }
+    },
+    {
+      "link": "crc",
+      "id": "check",
+      "name": {"param": "crc"},
+      "scramble": "additive/dvbs2_bb",
+      "message": {
+        "bits": {"expr": "bytes*8 - (32 if crc == 'crc32_mpeg2' else 16)"},
+        "kind": "frame",
+        "check": {"param": "crc"}
+      }
+    }
+  ],
+  "controls": {
+    "burst": {
+      "params": {
+        "waveform": "waveform",
+        "bytes": "bytes",
+        "modulation": "modulation",
+        "p": "p",
+        "q0": "q0",
+        "q1": "q1",
+        "q2": "q2",
+        "q3": "q3",
+        "y": "y",
+        "yp": "yp",
+        "w": "w",
+        "wp": "wp",
+        "pre": "pre",
+        "post": "post",
+        "period": "period",
+        "block": "block",
+        "pilots": "pilots",
+        "uw": "uw",
+        "crc": {"calc": "'crc16_umts' if content in [1, 2] else 'crc32_mpeg2'"}
+      }
+    }
+  }
+}

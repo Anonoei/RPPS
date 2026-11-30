@@ -1,6 +1,7 @@
 {
   "type": "forney",
   "comment": "DVB-S / ITU-T J.83 convolutional interleaver",
+  "ref": "ITU-T J.83",
   "tags": ["dvb-s"],
   "I": 12,
   "M": 17,

@@ -1,0 +1,32 @@
+{
+  "comment": [
+    "JT65A: each transmission found by its synchronizing tone (pattern/jt65) over time and frequency, its 63 data",
+    "symbols demodulated as 64-FSK (Gray coded), deinterleaved and decoded by the soft Reed-Solomon (63,12).",
+    "A message is the 72 bits: JT65's twelve 6-bit message symbols in reverse order (the code definition's), not",
+    "unpacked into text. The capture is complex samples at sps x 11025/4096 samples/s (689.06 by default), the sync",
+    "tone within `freq` of 0, the highest data tone 65 symbol rates (175 Hz) above it.",
+    "Submodes B and C (tones 2, 4 apart) are not covered"
+  ],
+  "ref": "WSJT-X lib/gen65.f90, lib/setup65.f90, lib/wrapkarn.c; S. Franke, J. Taylor, QEX May/June 2016",
+  "tags": ["jt65"],
+  "params": {
+    "sps": {"default": 256, "type": "int", "min": 140, "comment": "samples per symbol"},
+    "freq": {"default": 20.0, "type": "float", "min": 0, "comment": "sync tone searched within +-freq Hz"},
+    "pfa": {"default": 0.001, "type": "float", "min": 0, "blind": false, "comment": "false alarms per search window"}
+  },
+  "requires": {"baud": "11025/4096", "Fs": "baud*sps", "bw": "180", "min_samples": "Fs*46.8"},
+  "loopback": {"bits": 72},
+  "steps": [
+    {
+      "sync": "search",
+      "sequence": "pattern/jt65",
+      "args": {"sps": {"param": "sps"}},
+      "freq": {"param": "freq"},
+      "pfa": {"param": "pfa"},
+      "rep": "symbols"
+    },
+    {"symbol": "keying", "name": "tones/jt65", "args": {"sps": {"param": "sps"}}, "noise": "estimate"},
+    {"code": "interleave", "name": "block/jt65"},
+    {"code": "block", "name": "rs/jt65", "message": {"bits": 72, "kind": "jt65", "check": "rs/jt65"}}
+  ]
+}

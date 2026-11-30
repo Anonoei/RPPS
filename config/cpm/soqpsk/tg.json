@@ -1,0 +1,13 @@
+{
+  "type": "cpm",
+  "comment": [
+    "SOQPSK-TG's pulse after the ternary precoder alone (no differential encoder: bits up to their complement)"
+  ],
+  "ref": "IRIG 106-23 Chapter 2, 2.3.3.3",
+  "tags": ["irig106"],
+  "alphabet": 2,
+  "h": "1/2",
+  "precoder": "soqpsk",
+  "reduce": 2,
+  "pulse": "wsrc/soqpsk_tg"
+}

@@ -1,0 +1,15 @@
+{
+  "type": "link",
+  "comment": [
+    "dPMR control channel (as dpmr_cch) with its identity half as the payload, the other fields after it left in place",
+    "by the CRC over all 41 bits"
+  ],
+  "ref": "ETSI TS 102 658 V2.6.1 5",
+  "tags": ["dpmr"],
+  "order": "msb",
+  "fields": [{"name": "fn", "bits": 2}],
+  "fcs": "crc7_dpmr",
+  "payload": "length - 9",
+  "framed": true,
+  "length": 48
+}

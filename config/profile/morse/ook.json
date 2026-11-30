@@ -1,0 +1,34 @@
+{
+  "comment": [
+    "Morse code by on-off keying: the carrier within `bw` of 0 Hz, its envelope thresholded and the dot length",
+    "estimated from the lengths it is on and off (rpps.sync.RunTiming:",
+    "dots from `dot_min` to `dot_max` seconds, hand or machine sent), each run classified in dot units and read as",
+    "International Morse. Text comes out in messages of up to `max` characters and at a flush.",
+    "It runs a window and a group of runs behind. Transmit keys at `dot` seconds a dot, `sps` samples a dot"
+  ],
+  "ref": "ITU-R M.1677-1 Annex 1",
+  "tags": ["morse"],
+  "params": {
+    "dot": {
+      "default": 0.06,
+      "type": "float",
+      "min": 0.005,
+      "comment": "transmit: seconds a dot (and the sample rate: sps/dot)"
+    },
+    "sps": {"default": 60, "type": "int", "min": 8, "comment": "samples per dot at `dot` (1000 S/s at 60 ms: 60)"},
+    "dot_min": {"default": 0.025, "type": "float", "min": 0.005, "comment": "shortest dot looked for, s"},
+    "dot_max": {"default": 0.2, "type": "float", "min": 0.01, "comment": "longest, s"},
+    "bw": {"default": 200.0, "type": "float", "min": 20.0, "comment": "channel width, Hz"},
+    "max": {"default": 80, "type": "int", "min": 1, "blind": false, "comment": "characters a message"}
+  },
+  "requires": {"baud": "1/dot", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*4"},
+  "loopback": {"data": "text", "bytes": 20},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/2"}, "atten_db": 40},
+    {"wave": "am", "alpha": null},
+    {"sync": "runs", "unit": [{"param": "dot_min"}, {"param": "dot_max"}], "sps": {"param": "sps"}},
+    {"symbol": "constellation", "shape": "OOK"},
+    {"code": "uncoded"},
+    {"link": "text", "name": "morse", "end": null, "max": {"param": "max"}}
+  ]
+}

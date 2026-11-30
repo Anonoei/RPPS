@@ -5,9 +5,13 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
 
     block       {"base": "block", "type": ..., "decoder": optional type to decode with instead}
                   any block code also takes, as sent (rpps.code.types.layout): "append": check bits after the codeword,
-                  each the XOR of the codeword bits listed ([[14, 15]]); "extend": an overall parity bit; "layout": the
-                  sent position of each codeword bit, or {"message": [...], "parity": [...] | "rest"}; "xor": a pattern on
-                  the sent word (inverted parity, a coset)
+                  each the XOR of the codeword bits listed ([[14, 15]]); "extend": an overall parity bit; "shorten":
+                  message bits fixed to 0 and not sent (a count: the first ones, or a list; not rs: its "n", "k");
+                  "puncture": codeword positions not sent, erasures to the decoder (a list; rs: symbols, its own); "repeat":
+                  codeword positions sent once more, combined by the decoder; "send": instead of these, the codeword position of each
+                  bit sent, in order (or a permutation of them, part of every block kept);
+                  "layout": the sent position of each bit left, or {"message": [...], "parity": [...] | "rest"}; "xor": a
+                  pattern on the sent word (inverted parity, a coset); "pad": 0 bits after the word, dropped unread
       linear      "n", "k" and "p": parity block rows (one per message bit)    or    "parity": one list per parity bit of the
                   message bits it XORs, as standards write P0 = I0 + I1 + I3    or    "g": generator rows, "h": check
                   rows; "extend" (decoded on its syndrome "trellis" when small)
@@ -18,15 +22,32 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   current input), "extend": overall parity bit, "shorten": leading
                   message bits dropped, "t": errors to correct (default from d_min); decoded by "syndrome" table
       repeat      "count": 3
+      segmented   one payload over several codewords of "code", each shortened, punctured and repeated to fit: "words",
+                  "length" (payload bits), "coded" (bits sent), and the orders "shorten", "puncture", "repeat"
+                  (rpps.code.types.segmented)
       fsm         trellis code as a state machine: "k", "n", "next", "output" tables, "start", "end", "tail",
                   "symbols": {"bits", "levels"} to decode amplitudes (P25 trellis, ATSC 8VSB) or {"bits", "points"}: [re, im]
                   pairs to decode constellation symbols (trellis-coded modulation)
       turbo       LTE turbo code: "length", "g0", "g1", "constraint", "qpp" or "qpp_table", "iters", "scale"; or multiplexed
-                  bit time by bit time (CCSDS): "g0", "forward": {"1": g1, ...}, "interleave" (a definition), "outputs"
+                  bit time by bit time (CCSDS): "g0", "forward": {"1": g1, ...}, "interleave" (a definition), "outputs",
+                  "tail": the tail bits in the order sent, "<output>:<step>" (default: "outputs" go on over the tail); or
+                  duo-binary and circular (DVB-RCS, RCS2): "g0", "forward": {"Y": g, "W": g}, "inputs": the adders A and B
+                  enter, "interleave" (the second encoder's couple order), "swap", "puncture": {"Y": pattern, ...},
+                  "outputs": groups of "A", "B", "Ya", "Yb", ... in the order sent
       polar       "n", "k", "frozen": [...] or "order": "pw" | "bhattacharyya" (+ "design_db"), "list": paths (1: SC),
                   "crc": a CRC definition for CRC-aided list decoding
       rm          Reed-Muller RM("r", "m")
+      sequential  a long convolutional code as a block: "constraint", "generator" (as conv), "length" message bits,
+                  "termination": "zero" | "truncated", "invert", "nodes" (search budget per message bit), "bias",
+                  "margin"; the same decoder serves a conv definition ("decoder": "sequential")
+      rs_soft     rs decoded soft ("decoder": "rs_soft" on an rs definition, or the type): "trials", "chase", "factor",
+                  "margin", "seed"
+      osd         ordered statistics decoding of any binary linear code ("decoder": "osd"), "osd": {"order": 1..3,
+                  "crc", "pad", "margin"}; ldpc's also "feed"
       ratematch   LTE rate matching: "mode": "conv" | "turbo", "length" (bits per stream), "out" (E), "rv", "ncb"
+      uep         one terminated convolutional codeword punctured part by part (unequal error protection): "constraint",
+                  "generator", "patterns": {name: puncture rows}, "parts": [{"coded": bits, "puncture": name}], "tail":
+                  rows the tail may be punctured with (rpps.code.types.uep)
       product     block product code: "rows", "cols" (block definitions), "reserved", "lead", "iters" (DMR BPTC);
                   "chase": p decodes it soft as a turbo product code (Chase-Pyndiah)
       rs          "n", "k", "m": 8, "poly": field polynomial, "fcr": 0, "prim": 1, "puncture": codeword positions not
@@ -34,16 +55,25 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
     Every block decoder leaves `errors` per codeword after a decode: bits (RS: symbols) corrected, -1 for a failure.
       bch         "n", "k", "t", "m": 16, "poly": "0x1002D"
       ldpc        "n" and the checks as "checks" (positions per check), "h" (dense rows), "table" + "k" + "group" (DVB-S2 address
-                  table), "shifts" + "z" (quasi-cyclic: a matrix of shifts of the z x z identity, -1 a zero block: 802.11n, 802.16e)
+                  table), "shifts" + "z" (quasi-cyclic: a matrix of shifts of the z x z identity, -1 a zero block, a list
+                  [s1, s2] the sum mod 2 of several: 802.11n, 802.16e, CCSDS)
                   or "gallager": {...}; optional "k" + "systematic": "head" | "tail" | [positions], "iters": 50, "alpha": 0.8,
-                  "schedule": "layered" | "flooding"
+                  "schedule": "layered" | "flooding", "osd" (an order or {...} as above): decode with ordered
+                  statistics what belief propagation does not
+    words       {"k": data bits of a word, "poly" | "parity", "invert", "offsets", "burst"}: a stream of check words whose
+                  parity may depend on the word before, offset words in a cycle (rpps.code.words)
     conv        {"base": "conv", "constraint": K, "generator": den rows of K bits, "puncture": den rows, "decoder": "viterbi"}
                   one set of keys for the encoder and its decoder ("viterbi", or "bcjr": soft output; also "maxlog",
                   "hard_llr", "termination", "invert"). A mother code is a file (fec/conv/k7_171_133.json); its punctured
                   rates extend it with their "puncture" (fec/conv/k7_171_133/3_4.json)
-    interleave  {"base": "interleave", "type": "forney", "I": 12, "M": 17, "symbol": 8}
+    interleave  {"base": "interleave", "type": "forney", "I": 12, "M": 17, "symbol": 8}   or "delays": [d0, d1, ...]
+                  in place of "I" and "M": each branch's delay in its own symbols
+                  "trim": true: the deinterleaver drops its start-up; a number: that many symbols
                 {"base": "interleave", "type": "block", "perm": [...] or {"each": "<i>", "n": N}, "map": "from" | "to", "symbol": 1}
                 {"base": "interleave", "type": "block", "length": D, "cols": 32, "col_perm": [...], "fill": "front"}
+                a "perm" (or "shift", a cyclic shift added per block, with "period") may be a rule: {"kind": "lfsr" |
+                "congruential" | "bit_reversed" | "polynomial" | "twist" | "concat", ...} (rpps.code.types.permutation);
+                a block "perm" or row-column form also takes "pad": [bits] after each interleaved block, dropped unread
     Any value can be a load-time parameter: "params": {"ncbps": null}, then {"param": "ncbps"} or {"expr": "..."}.
 
 A reference is the path below config/fec or config/interleave with the kind first: "block/rs/204_188", "conv/k7_171_133/3_4",
@@ -58,11 +88,12 @@ from pathlib import Path
 from .. import _config
 from ..errors import ConfigError
 from . import coding
+from .words import Words
 from . import types as types
 
-KINDS = ("block", "conv", "interleave")
-_LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": coding.Interleaver}
-FEC = _config.register_domain("fec", {"block": coding.Block.load, "conv": coding.Convolutional.load})
+KINDS = ("block", "conv", "interleave", "words")
+_LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": coding.Interleaver, "words": Words}
+FEC = _config.register_domain("fec", {"block": coding.Block.load, "conv": coding.Convolutional.load, "words": Words.load})
 INTERLEAVE = _config.register_domain("interleave", {"interleave": coding.Interleaver.load})
 
 def _domain(kind):
@@ -117,7 +148,9 @@ def locate(ref: str, path=None):
     if len(hits) > 1:
         raise ConfigError(f"{ref} is ambiguous: {[f'{k}/{n}' for _, k, n in hits]}")
     if not hits:
-        raise FileNotFoundError(f"{ref}: no code definition (give <kind>/<name>, kind one of {KINDS}), see rp.code.ls()")
+        have = [f"{k}/{n}" for k, names in ls(path).items() for n in names]
+        raise FileNotFoundError(f"{ref}: no code definition (give <kind>/<name>, kind one of {KINDS}){_config.suggest(ref, have)}"
+                                ", see rp.code.ls()")
     return hits[0]
 
 def mother(generator, constraint=None):
@@ -141,7 +174,7 @@ def load(ref: str, path=None, decoder=None, **params) -> coding.Coding:
     (config/fec/<kind>/..., config/interleave/...; or below `path` instead of the shipped config)
 
     decoder: decode with another type than the definition's: "bcjr" or "viterbi" for conv, "trellis" for linear block codes
-    params: values of the definition's "params" (`load("interleave/block/wifi_ofdm", ncbps=96, nbpsc=2)`)
+    params: values of the definition's "params" (`load("interleave/block/ieee80211a_ofdm", ncbps=96, nbpsc=2)`)
     """
     file, kind, name = locate(ref, path)
-    return init(name, _config.resolve(_config.read(file), params, f"{kind}/{name}"), decoder)
+    return init(name, _config.resolve_file(file, params, f"{kind}/{name}"), decoder)

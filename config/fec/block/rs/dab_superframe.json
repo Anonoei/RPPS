@@ -1,0 +1,15 @@
+{
+  "type": "rs",
+  "comment": [
+    "DAB+ audio super frame: RS(120,110) shortened from RS(255,245) over GF(256), field polynomial x^8 + x^4 + x^3 +",
+    "x^2 + 1, roots alpha^0 to alpha^9"
+  ],
+  "ref": "ETSI TS 102 563 V2.1.1 6.1",
+  "tags": ["dab"],
+  "n": 120,
+  "k": 110,
+  "m": 8,
+  "poly": 285,
+  "fcr": 0,
+  "prim": 1
+}

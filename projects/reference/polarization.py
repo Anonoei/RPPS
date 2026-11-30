@@ -250,14 +250,9 @@ def record(prefix, freq, Fs, seconds, gain=0.4, names=None):
 
 def _set_feeds(sdr, names):
     """Each channel gets a chain naming its feed (`Chain(channel=)`: a B210's two channels both call their port RX2),
-    the radio's own chain for that port kept with its polarization set. A pysdrlib without Chain.polarization: the
-    files' contexts don't name the feeds, so pass `names` when reading them"""
+    the radio's own chain for that port kept with its polarization set"""
     import dataclasses
     from pysdrlib.base import caps
-    fields = {f.name for f in dataclasses.fields(caps.Chain)}
-    if not {"polarization", "channel"} <= fields:
-        print("pysdrlib's Chain has no polarization yet: the recordings won't name their feeds (read them with --names)")
-        return
     chains = list(sdr.get_chains() or [])
     out = [c for c in chains if c.direction != "rx" or c.channel not in (0, 1)]
     for ch, pol in enumerate(names):

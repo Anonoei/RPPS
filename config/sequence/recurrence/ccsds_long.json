@@ -1,0 +1,10 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "CCSDS telemetry's 131071-bit pseudo-randomizer 1+x^14+x^17: its output bits, the first 17 as the standard prints",
+    "them (the register's initial state 11000111000111000 read from its far end)"
+  ],
+  "ref": "CCSDS 131.0-B-5 10.4.1",
+  "tags": ["ccsds"],
+  "sequences": [{"length": 17, "taps": [0, 14], "init": [0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1]}]
+}

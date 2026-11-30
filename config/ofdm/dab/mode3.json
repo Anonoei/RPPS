@@ -1,0 +1,14 @@
+{
+  "extends": "dab/mode1",
+  "comment": [
+    "DAB transmission mode III at 2.048 MS/s: a frame of 24 ms, the null symbol (345 samples), the phase reference",
+    "symbol and 152 symbols of pi/4-DQPSK on 192 carriers"
+  ],
+  "ref": "ETSI EN 300 401 V1.4.1 14.2, 14.3, tables 38, 41, 43",
+  "params": {"row": [0, 1, 2, 3, 2, 1], "add": [2, 3, 0, 2, 2, 2]},
+  "n_fft": 256,
+  "cp": 63,
+  "cps": [89],
+  "carriers": {"from": -96, "to": 96},
+  "frame": 154
+}

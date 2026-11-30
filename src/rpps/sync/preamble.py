@@ -31,6 +31,8 @@ class Preamble(Stage):
         (default: the template's length). correct: take that offset off the output
     search: candidate starts examined (None: the whole stream, which then waits for its end). offset: the output starts
         this many samples after the preamble's start (negative: before it; 802.11 STF before the LTF)
+    A block of several channels (n, C) (receive antennas, one oscillator and clock) gives one start and carrier offset: the
+    template's correlation powers and the energies summed over the channels, the repetition's sums too.
     A real stream (an FSK discriminator's output) is matched by the correlation coefficient: the template and the stream's
     window with their means taken off (a carrier offset there is a constant), positive only. The offset, the level b of
     the fit x = a template + b over the match, is est["level"]; `correct` takes it off the output.
@@ -95,13 +97,16 @@ class Preamble(Stage):
             L = len(t)
             if len(x) < L:
                 return None
-            e = np.cumsum(np.r_[0.0, np.abs(x)**2])
+            power = np.abs(x)**2 if x.ndim == 1 else np.sum(np.abs(x)**2, axis=1)
+            e = np.cumsum(np.r_[0.0, power])
             ex = e[L:] - e[:-L]
             if real: # Correlation coefficient: the means off (a carrier offset in a discriminator's output is one)
                 t = t - t.mean()
                 c = np.correlate(x, t, mode="valid")
                 s1 = np.cumsum(np.r_[0.0, x])
                 ex = ex - (s1[L:] - s1[:-L])**2/L
+            elif x.ndim == 2:
+                c = np.sqrt(sum(np.abs(np.correlate(col, t, mode="valid"))**2 for col in x.T))
             else:
                 c = np.abs(np.correlate(x, t, mode="valid")) # sum x[n+i] t*[i]
             m = c/np.sqrt(np.maximum(ex, 1e-30)*np.sum(np.abs(t)**2))
@@ -113,8 +118,11 @@ class Preamble(Stage):
         if len(x) < W + lag:
             return None
         prod = x[:-lag]*np.conj(x[lag:])
+        later = np.abs(x[lag:])**2
+        if x.ndim == 2:
+            prod, later = prod.sum(axis=1), later.sum(axis=1)
         cs = np.cumsum(np.r_[0, prod])
-        cp = np.cumsum(np.r_[0.0, np.abs(x[lag:])**2])
+        cp = np.cumsum(np.r_[0.0, later])
         C, P = cs[W:] - cs[:-W], cp[W:] - cp[:-W]
         m = np.abs(C)/np.maximum(P, 1e-30)
         if self.search is not None:
@@ -179,7 +187,8 @@ class Preamble(Stage):
         if not st.w or not len(x):
             return x
         n = pos - st.start + np.arange(len(x)) # Samples since the output's start: the correction's phase is continuous
-        return x*np.exp(-1j*st.w*n)
+        turn = np.exp(-1j*st.w*n)
+        return x*(turn if x.ndim == 1 else turn[:, None])
 
 
 class PreambleTx(Stage):

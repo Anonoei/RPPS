@@ -1,4 +1,6 @@
 """Scans of hard bits for block / LDPC codes, whiteness and Reed-Solomon (rpps.analysis.identify)"""
+import functools
+
 import numpy as np
 
 from ...math.gf2 import systematic
@@ -240,6 +242,27 @@ def decode_tail(bits, code, fraction=0.5, probe=4000, settle=16384):
     return code.decoder.decode(tail[:len(tail)//nb*nb]).astype(np.uint8)
 
 
+SCAN_BRANCHES = 16 # An interleaver of more branches is tried with the codes a shipped profile decodes behind it
+
+@functools.lru_cache(maxsize=1)
+def _behind(state):
+    """{(interleaver, block code)} the shipped profiles decode together (definition names), for config state `state`"""
+    from ._profiles import _profiles
+    out = set()
+    def steps(node, found):
+        if isinstance(node, dict):
+            if node.get("code") in found and isinstance(node.get("name"), str):
+                found[node["code"]].add(node["name"])
+            node = node.values()
+        if not isinstance(node, str) and hasattr(node, "__iter__"):
+            for v in node:
+                steps(v, found)
+    for _, obj, _ in _profiles():
+        found = {"interleave": set(), "block": set()}
+        steps(obj.get("steps", []), found)
+        out |= {(i, b) for i in found["interleave"] for b in found["block"]}
+    return frozenset(out)
+
 def scan_rs(bits, names=None, interleavers=True):
     """Find a Reed-Solomon code (config/fec/block type rs), optionally behind a Forney interleaver (config/interleave/forney)
 
@@ -247,11 +270,13 @@ def scan_rs(bits, names=None, interleavers=True):
     codewords are scored on RS_WORDS words: first by zero syndromes (cheap, and enough for clean bits), then, when no
     phase stands out that way, by words that decode within t errors (a code behind a Viterbi at a few errors a word),
     against a random word's chance to decode (rpps.analysis.framing.marked.chance; not at effort "fast": seconds a stream
-    with no RS in it). Both are the last words of the stream
+    with no RS in it). An interleaver of more than SCAN_BRANCHES branches (each a stream to try) goes with the codes a
+    shipped profile has behind it, and with codewords its branches divide. Both are the last words of the stream
     (its start is where the sync was settling). Behind an interleaver the deinterleaver runs once per commutator phase,
     and codewords start on its branch 0 (as the interleaver's definition has them).
     Returns (hypotheses, trials, short): short is True when some combination had too few bits to be tried.
     params: polarity, bit_offset, byte_phase (where a codeword starts in the bytes as given, before deinterleaving),
+        branch (the byte the deinterleaver is started at), phase (the codeword's start in what it gives),
         interleaver (its config name or None), words_ok, decoded (scored on decodes, not zero syndromes)
     """
     from ..framing.marked import chance
@@ -271,33 +296,44 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
     names = names or coding.names("block", "rs")
     inters = [(None, None)]
     if interleavers:
+        found = {} # (I, M) -> one of the byte interleavers with them, an untrimmed one first (a trimmed copy is the same)
         for nm in coding.names("interleave"):
             enc = cached(f"interleave/{nm}").encoder # (loaded once a process: scan_rs runs on every decoded stream)
             if hasattr(enc, "I") and hasattr(enc, "M") and getattr(enc, "symbol", 8) == 8:
-                inters.append((nm, enc))
-    hyps, trials, short = [], 0, False
+                if (enc.I, enc.M) not in found or (found[enc.I, enc.M][1].trim and not enc.trim):
+                    found[enc.I, enc.M] = (nm, enc)
+        inters += list(found.values())
+    trials, short = 0, False
     bits = np.asarray(bits, dtype=np.uint8)
-    for name in names:
-        code = cached(f"block/{name}").encoder
-        if getattr(code, "m", 8) != 8: # The search runs on bytes: codes over other fields (P25's GF(64)) don't apply
-            continue
-        n = code.den
-        p0 = chance_of(code)
-        for pol in (0, 1):
-            b = bits ^ pol
-            for off in range(8):
-                B = np.packbits(b[off:][:(len(b)-off)//8*8]).astype(np.int64)
-                if getattr(code, "_from_dual", None) is not None: # Bytes in the dual basis (CCSDS): to the field's elements
-                    B = code._from_dual[B]
-                for iname, inter in inters:
-                    if inter is None:
-                        groups = [(0, B, range(n))]
-                    else: # Output byte t of a deinterleaver started at B[c] was sent (branch 0, no delay) at B[c + t - delay]
-                        start = inter.delay
-                        step = inter.I if n % inter.I == 0 else 1
-                        groups = [(c, inter.decode(B[c:], symbols=True)[start:], range(0, n, step)) for c in range(inter.I)]
-                    for c, seg, phases in groups:
-                        phases = list(phases)
+    codes = [(name, cached(f"block/{name}").encoder) for name in names]
+    # The search runs on bytes: codes over other fields (P25's GF(64)) don't apply
+    codes = [(name, code) for name, code in codes if getattr(code, "m", 8) == 8]
+    hyps = {name: [] for name, _ in codes}
+    from ... import _config
+    pairs = _behind(_config.state()) if any(e is not None and e.I > SCAN_BRANCHES for _, e in inters) else frozenset()
+    for pol in (0, 1):
+        b = bits ^ pol
+        for off in range(8):
+            raw = np.packbits(b[off:][:(len(b)-off)//8*8]).astype(np.int64)
+            streams = {} # By byte basis: the bytes and, behind each interleaver, from each branch: the same for every code
+            for name, code in codes:
+                dual = getattr(code, "_from_dual", None) # Bytes in the dual basis (CCSDS): to the field's elements
+                key = None if dual is None else dual.tobytes()
+                if key not in streams:
+                    B = raw if dual is None else dual[raw]
+                    # Output byte t of a deinterleaver started at B[c] was sent (branch 0, no delay) at B[c + t - delay]
+                    streams[key] = [(iname, inter, [(0, B)] if inter is None else
+                                     [(c, inter.decode(B[c:], symbols=True)[inter.delay:]) for c in range(inter.I)])
+                                    for iname, inter in inters]
+                n = code.den
+                p0 = chance_of(code)
+                for iname, inter, groups in streams[key]:
+                    step = 1 if inter is None or n % inter.I else inter.I
+                    if inter is not None and inter.I > SCAN_BRANCHES and n % inter.I \
+                            and (iname, name) not in pairs:
+                        continue
+                    for c, seg in groups:
+                        phases = list(range(0, n, step))
                         if len(seg) < (RS_WORDS + 1)*n:
                             short = True
                             continue
@@ -307,10 +343,10 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
                             ok = int(count(code, seg, n, [ph], RS_WORDS)[0])
                             z = float(deviance_z(ok, RS_WORDS, p0))
                             # seg[ph] was sent at B[c + ph]
-                            hyps.append(Hypothesis("rs", name, z, {"polarity": pol, "bit_offset": off,
-                                "byte_phase": (c + ph) % n, "interleaver": iname, "words_ok": ok/RS_WORDS,
-                                "decoded": decoded}, ("block", name)))
-    return hyps, trials, short
+                            hyps[name].append(Hypothesis("rs", name, z, {"polarity": pol, "bit_offset": off,
+                                "byte_phase": (c + ph) % n, "branch": c, "phase": ph, "interleaver": iname,
+                                "words_ok": ok/RS_WORDS, "decoded": decoded}, ("block", name)))
+    return [h for found in hyps.values() for h in found], trials, short
 
 
 def guess_block(bits, n=None, offsets=None, hints=()):

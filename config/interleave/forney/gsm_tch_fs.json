@@ -1,0 +1,13 @@
+{
+  "type": "forney",
+  "comment": [
+    "GSM TCH/FS and FACCH/F block-diagonal interleaving across bursts, over interleave/block/gsm_burst4:",
+    "the odd positions j of every burst carry the block before's bits, one block (464 items:",
+    "four bursts with their flags) later. Deinterleaving drops the first block, which has half its bits"
+  ],
+  "ref": "3GPP TS 45.003 V19.0.0 3.1.3",
+  "tags": ["gsm"],
+  "symbol": 1,
+  "delays": {"each": "0 if i%116 in [57, 58] else (i%116 - (0 if i%116 < 57 else 2))%2", "n": 464},
+  "trim": true
+}

@@ -1,0 +1,88 @@
+{
+  "comment": [
+    "D-STAR digital voice mode: GMSK at 4800 bit/s (BT 0.5, h 0.5), every byte least significant bit first.",
+    "The discriminator's levels are timed and each part found by its sync:",
+    "the radio header after the frame synchronization, or a superframe of 21 data frames (72 voice bits, 24 slow data",
+    "bits) from the data synchronization in its first; either polarity.",
+    "The header is descrambled, deinterleaved, Viterbi decoded and its CRC-16 checked (`header`).",
+    "The slow data of frames 1 to 20 is descrambled and the four 'text' blocks of two frames each joined to the",
+    "20-character message (`text`). Voice (AMBE) bits, the header repeated in slow data and a superframe cut short by",
+    "the end of the transmission are not read. The capture is the channel at `sps` samples a bit, its carrier taken",
+    "off"
+  ],
+  "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
+  "tags": ["dstar"],
+  "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a bit (48 kS/s: 10)"}},
+  "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "6.25e3", "min_samples": "Fs*0.2"},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 3600.0, "transition": 2400.0, "atten_db": 40},
+    {"wave": "fm", "h": 0.5, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {
+      "sync": "frame",
+      "id": "fs",
+      "sequences": {"header": "dstar_header", "data": "dstar_data"},
+      "max_length": 2016,
+      "scale": true,
+      "threshold": 0.88
+    },
+    {"symbol": "constellation", "name": "bpsk"},
+    {
+      "branch": "frames",
+      "take": {
+        "header": [[24, 684]],
+        "slow": [
+          [96, 120],
+          [192, 216],
+          [288, 312],
+          [384, 408],
+          [480, 504],
+          [576, 600],
+          [672, 696],
+          [768, 792],
+          [864, 888],
+          [960, 984],
+          [1056, 1080],
+          [1152, 1176],
+          [1248, 1272],
+          [1344, 1368],
+          [1440, 1464],
+          [1536, 1560],
+          [1632, 1656],
+          [1728, 1752],
+          [1824, 1848],
+          [1920, 1944]
+        ]
+      },
+      "select": {
+        "header": {"step": "fs", "when": "word == 'header'"},
+        "slow": {"step": "fs", "when": "word == 'data'"}
+      },
+      "branches": {
+        "header": [
+          {"code": "scramble", "id": "header_white", "name": "additive/dstar"},
+          {"code": "interleave", "id": "deinterleave", "name": "block/dstar_header"},
+          {"code": "block", "id": "conv", "name": "uep/dstar_header"},
+          {"link": "header", "id": "header", "name": "dstar_header"}
+        ],
+        "slow": [
+          {"code": "scramble", "id": "slow_white", "name": "additive/dstar", "args": {"period": 24}},
+          {"code": "interleave", "id": "octets", "name": "block/lsb_first"},
+          {
+            "link": "reassemble",
+            "id": "text",
+            "unit": 48,
+            "fields": [{"name": "type", "bits": 4}, {"name": "n", "bits": 4}],
+            "active": "type == 4",
+            "data": {"from": "8", "bits": "40"},
+            "index": "n",
+            "segments": "4"
+          }
+        ]
+      }
+    }
+  ],
+  "controls": {"fs": {"drive": {"frames": {"frame": "frame"}, "text": {"frame": "frame"}}}}
+}

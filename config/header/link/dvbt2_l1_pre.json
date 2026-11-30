@@ -1,0 +1,47 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-T2 L1-pre signalling (7.2.2): 168 bits and a CRC-32. post_size: L1-post's OFDM cells a frame; post_info:",
+    "its information bits, without the CRC; symbols: data symbols a frame (without P2)"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 7.2.2, tables 21-28",
+  "tags": ["dvb-t2"],
+  "order": "msb",
+  "fields": [
+    {"name": "type", "bits": 8},
+    {"name": "bwt_ext", "bits": 1},
+    {"name": "s1", "bits": 3},
+    {"name": "s2", "bits": 4},
+    {"name": "repetition", "bits": 1},
+    {
+      "name": "guard",
+      "bits": 3,
+      "enum": {"0": "1/32", "1": "1/16", "2": "1/8", "3": "1/4", "4": "1/128", "5": "19/128", "6": "19/256"}
+    },
+    {"name": "papr", "bits": 4},
+    {"name": "l1_mod", "bits": 4, "enum": {"0": "bpsk", "1": "qpsk", "2": "16qam", "3": "64qam"}},
+    {"name": "l1_cod", "bits": 2},
+    {"name": "l1_fec_type", "bits": 2},
+    {"name": "post_size", "bits": 18},
+    {"name": "post_info", "bits": 18},
+    {"name": "pilot_pattern", "bits": 4},
+    {"name": "tx_id_availability", "bits": 8},
+    {"name": "cell_id", "bits": 16},
+    {"name": "network_id", "bits": 16},
+    {"name": "t2_system_id", "bits": 16},
+    {"name": "frames", "bits": 8},
+    {"name": "symbols", "bits": 12},
+    {"name": "regen", "bits": 3},
+    {"name": "post_extension", "bits": 1},
+    {"name": "num_rf", "bits": 3},
+    {"name": "current_rf", "bits": 3},
+    {"name": "version", "bits": 4},
+    {"name": "post_scrambled", "bits": 1},
+    {"name": "base_lite", "bits": 1},
+    {"name": "reserved", "bits": 4}
+  ],
+  "crc": "crc32_mpeg2",
+  "payload": "0",
+  "framed": true,
+  "length": 200
+}

@@ -1,4 +1,5 @@
 import json
+import os
 import pytest
 import rpps as rp
 from rpps import _config
@@ -159,12 +160,12 @@ def test_expression_functions():
         _config.evaluate("open('x')", v)
 
 def test_every_variant_of_every_profile_loads():
-    """Each combination of a shipped profile's choices loads and builds its receiver"""
+    """Each combination of a shipped profile's choices loads and builds its receiver, with no key nothing reads
+    (rp.profile.check)"""
     for fam, modes in rp.profile.ls().items():
         for mode in modes:
-            name = f"{fam}/{mode}"
-            for params in rp.profile.variants(name):
-                assert rp.profile.load(name, **params).rx() is not None, (name, params)
+            r = rp.profile.check(f"{fam}/{mode}")
+            assert r.ok and not r.warnings, r.text()
 
 def test_format_is_stable_and_fits():
     for f in _config.PATH_CONFIG.rglob("*.json"):
@@ -198,3 +199,70 @@ def test_a_comment_list_loads_as_one_string(tmp_path, config_layer):
                                           "word": "0xF3A2", "bits": 16, "order": "msb"}))
     config_layer(tmp_path)
     assert _config.expand(d / "w.json")["comment"] == "The word, MSB first"
+
+def test_loading_again_sees_a_changed_file(tmp_path, monkeypatch):
+    """Loads are kept (resolved definitions, resource maps): a file changed or added is read again, and what one load
+    gives can be changed without changing the next"""
+    monkeypatch.setattr(_config, "_EXTRA", [tmp_path])
+    file = tmp_path / "ofdm" / "mine.json"
+    file.parent.mkdir()
+    file.write_text(json.dumps({"params": {"cp": 4}, "n_fft": 16, "cp": {"param": "cp"}, "carriers": [-2, -1, 1, 2]}))
+    first = rp.symbol.load_map("mine")
+    assert rp.symbol.load_map("mine") is first and rp.symbol.load_map("mine", cp=2).cp == 2
+    got = _config.resolve_file(file)
+    got["carriers"].append(3)
+    assert _config.resolve_file(file)["carriers"] == [-2, -1, 1, 2]
+    file.write_text(json.dumps({"n_fft": 32, "cp": 8, "carriers": [-2, -1, 1, 2]}))
+    os.utime(file, ns=(1, 1))
+    assert rp.symbol.load_map("mine").n_fft == 32 and _config.resolve_file(file)["n_fft"] == 32
+
+def test_define_and_use():
+    """"define": values written once, put where "$use" says: merged into objects, spliced into lists, "{x}" filled"""
+    obj = {"define": {"grid": {"map": "m", "args": {"$use": "args"}}, "args": {"cp": {"param": "cp"}},
+                      "layer": [{"symbol": "carriers", "id": "cells_{x}", "$use": "grid"}, {"code": "conv", "id": "conv_{x}", "from": "{n}"}],
+                      "drive{x}": {"unused": 0}, "drive": {"conv_{x}": {"on": {"calc": "{x}_mod == 0"}}}},
+           "params": {"cp": 4},
+           "steps": [{"$use": "grid", "wave": "ofdm", "args": None},
+                     {"$use": "layer", "$with": {"x": "a", "n": 3}},
+                     {"$use": "layer", "$with": {"x": "b", "n": [1]}, "when": "cp > 2"}],
+           "controls": {"$use": [{"$use": "drive", "$with": {"x": "a"}}, {"$use": "drive", "$with": {"x": "b"}}]}}
+    out = _config.resolve(obj)
+    assert "define" not in out and out["steps"][0] == {"map": "m", "wave": "ofdm"}
+    assert out["steps"][1] == {"symbol": "carriers", "id": "cells_a", "map": "m", "args": {"cp": 4}}
+    assert [s.get("from") for s in out["steps"]] == [None, None, 3, None, [1]]
+    assert list(out["controls"]) == ["conv_a", "conv_b"] and out["controls"]["conv_b"]["on"] == {"calc": "b_mod == 0"}
+    assert [s["id"] for s in _config.resolve(obj, {"cp": 1})["steps"][1:]] == ["cells_a", "conv_a"]
+    for bad, msg in (({"steps": [{"$use": "none"}]}, "not under"), ({"define": {"a": [{"$use": "a"}]}, "x": [{"$use": "a"}]}, "itself"),
+                     ({"define": {"a": 1}, "x": {"$use": "a", "k": 2}}, "only objects")):
+        with pytest.raises(ConfigError, match=msg):
+            _config.resolve({"define": {}, **bad})
+
+def test_children_use_and_replace_a_parents_define(tmp_path, monkeypatch):
+    monkeypatch.setattr(_config, "_EXTRA", [tmp_path])
+    d = tmp_path / "profile" / "mine"
+    d.mkdir(parents=True)
+    (d / "base.json").write_text(json.dumps({"define": {"low": {"signal": "lowpass", "cutoff": 1.0}}, "steps": [{"$use": "low", "id": "one"}]}))
+    (d / "more.json").write_text(json.dumps({"extends": "base", "steps": {"+end": [{"$use": "low", "id": "two", "cutoff": 2.0}]}}))
+    got = _config.read(_config.find("profile", "mine/more"))["steps"]
+    assert [(s["id"], s["cutoff"]) for s in got] == [("one", 1.0), ("two", 2.0)]
+
+def test_every_definition_says_what_it_is():
+    """A shipped definition has a comment (a system its title), and one a standard uses (its tags) a reference, its own
+    or a parent's; a row of a parent's "variants" is described by the parent, a made-up one ("example") by itself"""
+    silent, unreferenced = [], []
+    for d in sorted(p for p in _config.PATH_CONFIG.iterdir() if p.is_dir()):
+        for f in _config._files(d):
+            if _config._variant(f) is not None:
+                continue
+            chain = [_config.read_raw(f)]
+            at = f
+            while "extends" in chain[-1]:
+                at = _config._parent(at, chain[-1]["extends"])
+                chain.append(_config.read_raw(at))
+            name = f.relative_to(_config.PATH_CONFIG).as_posix()
+            if not (chain[0].get("comment") or chain[0].get("title")):
+                silent.append(name)
+            tags = _config.file_tags(f)
+            if tags and _config.EXAMPLE not in tags and not any(c.get("ref") for c in chain):
+                unreferenced.append(name)
+    assert not silent and not unreferenced, (silent, unreferenced)

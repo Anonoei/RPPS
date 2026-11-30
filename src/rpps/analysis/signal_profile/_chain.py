@@ -454,7 +454,7 @@ class _Chain:
             return
         if fr is None:
             return
-        cut = frames.cut(y, fr, grid=frames.grid_of(det.mod))
+        cut = frames.cut(y, fr, grid=det.mod)
         bits = frames.payload_bits(cut, fr, det.mod)
         rep, same = frames.repeats(bits, agree=0.95)
         p.add("frame", str(fr), GUESS, detail={"period": fr.period, "uw_start": fr.uw_start, "uw_length": fr.uw_length,
@@ -540,7 +540,7 @@ class _Chain:
         if len(f) < min_frames:
             return None
         at0 = type(fr)(**{**{k: getattr(fr, k) for k in fr.__slots__}, "uw_start": 0}) # (each row starts at its word)
-        relocked = frames.cut(np.asarray(f).ravel(), at0, grid=frames.grid_of(det.mod))
+        relocked = frames.cut(np.asarray(f).ravel(), at0, grid=det.mod)
         return relocked
 
     def _deeper(self, p, fec, det):

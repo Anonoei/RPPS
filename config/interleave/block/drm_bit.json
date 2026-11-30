@@ -1,0 +1,23 @@
+{
+  "type": "block",
+  "comment": [
+    "DRM bit interleaver of one level (ES 201 980 7.3.3):",
+    "the congruential permutation of each protection part on its own, y[i] = v[p(i)] over 2 n_a bits, then over 2 n_b.",
+    "n_a, n_b: QAM cells of the higher and lower protected part (FAC, SDC: n_b alone). t:",
+    "21 (4-QAM level 0, 16-QAM level 1, 64-QAM level 2) or 13 (16-QAM level 0, 64-QAM level 1)"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1 7.3.3",
+  "tags": ["drm"],
+  "params": {
+    "n_a": {"default": 0, "type": "int", "min": 0},
+    "n_b": {"default": 65, "type": "int", "min": 1},
+    "t": {"default": 21, "choices": [13, 21]}
+  },
+  "perm": {
+    "kind": "concat",
+    "parts": [
+      {"kind": "congruential", "n": {"expr": "2*n_a"}, "a": {"param": "t"}},
+      {"kind": "congruential", "n": {"expr": "2*n_b"}, "a": {"param": "t"}}
+    ]
+  }
+}

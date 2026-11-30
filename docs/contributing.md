@@ -15,6 +15,8 @@ categories' contracts, the streaming rules) is [`rpps.base`](api/base.md); read 
 
 Python blocks in README.md and `docs/` run in `tests/unit/policy/test_docs.py` unless they hold `# docs: skip`. `python tools/builder.py
 -d` builds the site with `--strict`, so a broken snippet path or docstring cross-reference fails the build.
+It charts every shipped profile (`docs/profiles/`), so one that no longer builds fails too; a new profile family needs
+its page in `zensical.toml`'s nav (the build prints the list).
 
 ## Setup and workflow
 
@@ -25,7 +27,7 @@ python tools/builder.py -c        # build the C++ kernels in place (C++17 compil
 python tools/builder.py -t        # pytest
 ```
 
-`tools/builder.py -h` lists the rest: `-d` docs (API pages, llms.txt, then `zensical build` into `site/`; `zensical serve` to preview), `-b` sdist and wheel (then `twine check`), `-l` local install, `-v M|m|p` version
+`tools/builder.py -h` lists the rest: `-d` docs (API and profile pages, llms.txt, then `zensical build` into `site/`; `zensical serve` to preview), `-b` sdist and wheel (then `twine check`), `-l` local install, `-v M|m|p` version
 bump and `-u` upload (both dry runs without `-r`; upload goes to TestPyPI without it).
 
 `pyproject.toml` is the only place that names a dependency, CI included: `[build-system]` (setuptools, numpy, pybind11),
@@ -46,17 +48,23 @@ tests/unit/          the test suite, a folder per package
 tests/support/       helpers the tests share; tests/vectors/ reference vectors
 tests/run_wheel_tests.py  the unit tests against an installed wheel (cibuildwheel)
 examples/            one script per recommended way of doing a thing, each checking itself
-docs/                the guides (markdown; docs/api/ and the llms files are generated)
+docs/                the guides (markdown; docs/api/, docs/profiles/ and the llms files are generated)
 projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 ...), each with a README
 data/                captures (git-ignored)
-tools/               builder.py (the local build helper), gen_docs.py (API pages and llms files for the site),
-                     benchmarks run by hand (bench_stages.py, parallel_bench.py, resample_bench.py, effort_bench.py,
-                     modclass_bench.py, blind_bench.py, ident_bench.py, tpc_ber.py); each takes --save, --update-baseline and --check (tools/_bench.py),
-                     keeping this machine's results in the git-ignored .benchmarks/<bench>/
+tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
+                     benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
+                     finder, effort, lte, parallel, device, resample); each takes --save, --update-baseline and --check
+                     (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
 setup.py             builds the native module and copies config/
 ```
 
-`python -m rpps` has `ls`, `show <ref>`, `steps`, `rx`, `tx`, `survey`, `profile`, `solve` and `fmt`. In code,
+**Decoder regressions:** `python tools/bench_fec.py --check` measures the BER and FER of the main codes (convolutional,
+LDPC, turbo, TPC, polar, short block and algebraic) and compares the Eb/N0 each needs with this machine's baseline
+(`--update-baseline` on a good commit first); its charts, in `.benchmarks/fec/charts/`, draw the baseline behind
+the new curves. Run it after touching a decoder or its kernel.
+
+`python -m rpps` has `ls`, `show <ref>`, `check <ref>`, `steps`, `schema`, `rx`, `tx`, `survey`, `profile`, `solve` and
+`fmt`. In code,
 `rp.load("<resource>/<name>", **params)` loads any definition.
 
 
@@ -71,6 +79,10 @@ setup.py             builds the native module and copies config/
   (`{"signal": "class", "class": "mypkg.Gain", "args": {...}}`). A code type subclasses `code.types._code._code` and defines
   `_decode(x, ...) -> (output, errors per codeword or None)`, keeping nothing of the call on itself. Write Python first
   with a block-cut test; move hot loops to C++ after.
+- **A step key** (a new setting a builder reads): declare it (`rpps/profile/steps/_keys.py`: `"<type>[!] help"`, "!" when
+  a step needs it; your own registrations take `keys=`). The tests run strict: a builder reading a key its kind or method
+  does not declare fails them.
+- **A definition key** likewise: `rpps/_definition_keys.py`, with `"!"` only where the loader cannot do without it.
 - **A sync estimator:** block operations over windows at absolute positions, tracked by `sync.track`. A per-sample loop is
   second class, chosen by name in `defaults`.
 - **A signal:** a profile, which should need no new operator code ([Profiles](guide/profiles.md)).
@@ -115,7 +127,7 @@ Pitfalls found the hard way:
 - **Size `parallel_for` chunks by work** (about 128k multiply-adds), not items; the pool is persistent and reset after a fork.
 - **Keep BLAS products out of per-block paths:** OpenBLAS spins between calls and slows everything around it
   (`OPENBLAS_NUM_THREADS=1` shows it).
-- **Benchmark best-of-N in one process** (`tools/bench_stages.py`, `parallel_bench.py`, `resample_bench.py`).
+- **Benchmark best-of-N in one process** (`tools/bench_stages.py`, `bench_parallel.py`, `bench_resample.py`).
 
 ## Device kernels (GPU)
 
@@ -139,8 +151,8 @@ well as on the pretend device (`tests/support/fakedevice.py`, which CI uses); `R
   run the host decoder, which stays the reference.
 - They compute in float32 (consumer GPUs run float64 at a fraction of the rate): tests compare decisions where the host
   converges, and frame failures at the waterfall within a margin.
-- Measure with `python tools/device_bench.py` (per kernel, host against device, by batch size) and
-  `python tools/parallel_bench.py 64 4 --device --batch 16` (the DVB-S2 region end to end), on an idle machine: the host
+- Measure with `python tools/bench_device.py` (per kernel, host against device, by batch size) and
+  `python tools/bench_parallel.py 64 4 --device --batch 16` (the DVB-S2 region end to end), on an idle machine: the host
   side uses every core, so a busy one flatters the GPU.
 
 Pitfalls found the hard way:
@@ -216,7 +228,7 @@ time.
 
 | Workflow | When | Does |
 |---|---|---|
-| `tests.yml` | push to `main` / `dev`, pull requests | fast tests on Python 3.12-3.14, Ubuntu and Windows (`-n auto`; Windows 30 min, Ubuntu 20); the oracle tests on 3.12; a no-kernel job; sdist → wheel and the examples in a clean venv; the docs build |
+| `tests.yml` | push to `main` / `dev`, pull requests | fast tests on Python 3.12-3.14, Ubuntu and Windows (`-n auto`; Windows 45 min, Ubuntu 30); the oracle tests on 3.12; a no-kernel job; sdist → wheel and the examples in a clean venv; the docs build |
 | `deploy-docs.yml` | push to `main` | `python tools/builder.py -d` (Zensical) to GitHub Pages |
 | `python-publish.yml` | a GitHub release | cibuildwheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native`), checks the tag against the version, publishes by trusted publishing |
 

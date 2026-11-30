@@ -148,9 +148,11 @@ def layout(soft, fs, fields=5, **_):
     hypothesis with correctable codewords is right, and the share says how right:
       A  bytes per encoder:           B = 12*j + encoder
       B  identity:                    4 consecutive symbols in time are a byte
-      C  block layout by position:    in 12-segment blocks, 4 consecutive steps at one POSITION t%12 are byte 12*row + position   <- ATSC
+      C  block layout by position:    in 12-segment blocks, 4 consecutive steps at one POSITION t%12 are byte 12*row + position
+      D  a byte per encoder in the order of first symbols (rp.code.Commutator, atsc_decode.decode_fields)                       <- ATSC
       E  word-wise round robin over encoders (12 offsets)
-    This is what found C: A and B and E gave 0 of 1508; C gave 1507 of 1508."""
+    C gets most codewords through (it was taken for the layout once: it mixes two encoders in the bytes that cross a segment
+    boundary, ~8 wrong bytes a codeword, which Reed-Solomon mostly corrects); D is the standard's and leaves almost none."""
     n = FIELD - 1
     nsym = n*828
     T = nsym//12
@@ -174,6 +176,8 @@ def layout(soft, fs, fields=5, **_):
         d = d.reshape(n//12, 207, 4, 12)
         return ((d[:, :, 0, :] << 6) | (d[:, :, 1, :] << 4) | (d[:, :, 2, :] << 2) | d[:, :, 3, :]).reshape(-1)
     judge("C  block layout by position: B = 12*row + t%12", [block_c(dib_time[f]) for f in range(fields)])
+    decoded = ad.decode_fields(soft, fs)[:fields]
+    judge("D  bytes with their encoders, in order of first symbols (A/53)", [b for _, b in decoded])
     for e0 in range(0, 12, 4):
         k = np.arange(T)[:, None]; L = np.arange(12)[None, :]
         W = (12*k + ((L - e0) % 12)).reshape(-1)

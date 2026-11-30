@@ -1,0 +1,10 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "CCSDS telecommand pseudo-randomizer h(x) = x^8+x^6+x^4+x^3+x^2+x+1 from the all-ones state:",
+    "output FF 39 9E 5A 68 ..."
+  ],
+  "ref": "CCSDS 231.0-B-4 6.2",
+  "tags": ["ccsds"],
+  "sequences": [{"length": 8, "taps": [0, 1, 2, 3, 4, 6], "init": [1, 1, 1, 1, 1, 1, 1, 1]}]
+}

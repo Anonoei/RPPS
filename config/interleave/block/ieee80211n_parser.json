@@ -1,0 +1,20 @@
+{
+  "type": "block",
+  "comment": [
+    "IEEE 802.11n HT stream parser alone (LDPC: no interleaver): coded bit i goes to its stream in groups of",
+    "max(nbpsc/2, 1) round robin, to bit b of data carrier c of stream s at ((c*nss + s)*nbpsc + b). ncbps:",
+    "coded bits per symbol and stream"
+  ],
+  "ref": "IEEE 802.11-05/1102r4 4.3.3.5, 4.4.1",
+  "tags": ["ieee-802.11n"],
+  "params": {
+    "ncbps": {"default": 52},
+    "nbpsc": {"default": 1},
+    "nss": {"default": 1, "type": "int", "min": 1, "max": 4}
+  },
+  "map": "to",
+  "perm": {
+    "n": {"expr": "nss*ncbps"},
+    "each": "(((max(nbpsc//2, 1)*(i//(nss*max(nbpsc//2, 1))) + i % max(nbpsc//2, 1))//nbpsc)*nss + ((i % (nss*max(nbpsc//2, 1)))//max(nbpsc//2, 1)))*nbpsc + (max(nbpsc//2, 1)*(i//(nss*max(nbpsc//2, 1))) + i % max(nbpsc//2, 1)) % nbpsc"
+  }
+}

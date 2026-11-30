@@ -9,10 +9,11 @@
 
 Datatypes: complex or real, float (f32, f64) or integer (i8, i16, i32, u8, u16, u32), little or big endian
 ("cf32_le", "ci16_be", "ri8"). Integers are scaled to [-1, 1) as File's are. Blocks start at the recording's
-`core:sample_start` of its first capture; a capture's `core:frequency` sets cf (the first; later captures are listed in
-`captures`). numpy and json only: no sigmf package needed. How the radio received (pysdrlib's `pysdrlib:rx`: the chain
-and its LO, whether it inverts, the reference) is the source's `context` (see rp.source.Source: an inverting chain is
-undone as the samples are read).
+`core:sample_start` of its first capture (sample numbers in `captures` and `annotations` count from the data file's
+first: `core:offset` is taken off, as pysdrlib does); a capture's `core:frequency` sets cf (the first; later captures
+are listed in `captures`). numpy and json only: no sigmf package needed. How the radio received (pysdrlib's
+`pysdrlib:rx`: the chain and its LO, whether it inverts, the reference) is the source's `context` (see
+rp.source.Source: an inverting chain is undone as the samples are read).
 """
 import json
 from pathlib import Path
@@ -41,6 +42,25 @@ def _paths(path):
     stem = p.with_suffix("") if p.suffix in (".sigmf-meta", ".sigmf-data", ".sigmf") else p
     return Path(str(stem) + ".sigmf-meta"), Path(str(stem) + ".sigmf-data")
 
+def _captures(captures, offset):
+    """The captures with their samples counted from the data file's first (`core:offset` taken off); one that another
+    has replaced by then is left out"""
+    starts = [int(c.get("core:sample_start", 0)) - offset for c in captures]
+    return [{**c, "core:sample_start": max(0, start)} for k, (start, c) in enumerate(zip(starts, captures))
+            if not (start < 0 and k + 1 < len(starts) and starts[k + 1] <= 0)]
+
+def _annotations(annotations, offset):
+    """The annotations counted likewise, cut to what is in the file; those wholly before it are left out"""
+    out = []
+    for a in annotations:
+        start, count = int(a.get("core:sample_start", 0)) - offset, a.get("core:sample_count")
+        if start < 0:
+            if count is None or start + count <= 0:
+                continue
+            a = {**a, "core:sample_count": start + count}
+        out.append({**a, "core:sample_start": max(0, start)})
+    return out
+
 def _context(glob):
     """The recording's pysdrlib RxContext (`pysdrlib:rx`), None when it has none (or pysdrlib can't read it)"""
     obj = glob.get("pysdrlib:rx")
@@ -61,8 +81,9 @@ class SigMF(Source):
         self.meta_path, self.data_path = _paths(path)
         self.meta = json.loads(self.meta_path.read_text())
         g = self.meta.get("global", {})
-        self.captures = self.meta.get("captures", [])
-        self.annotations = self.meta.get("annotations", [])
+        offset = int(g.get("core:offset", 0))
+        self.captures = _captures(self.meta.get("captures", []), offset)
+        self.annotations = _annotations(self.meta.get("annotations", []), offset)
         first = self.captures[0] if self.captures else {}
         super().__init__(float(g.get("core:sample_rate", 1.0)), float(first.get("core:frequency", 0.0)), sps,
                          context=_context(g), correct=correct)
@@ -170,7 +191,8 @@ class SigMFSink:
         if self.description:
             g["core:description"] = self.description
         if self.context is not None:
-            g["core:extensions"] = [{"name": "pysdrlib", "version": "1.0.0", "optional": True}]
+            from pysdrlib.file.sigmf import EXTENSION_VERSION
+            g["core:extensions"] = [{"name": "pysdrlib", "version": EXTENSION_VERSION, "optional": True}]
             g["pysdrlib:rx"] = self.context.json()
         meta = {"global": g, "captures": [{"core:sample_start": 0, "core:frequency": float(self.cf or 0.0)}],
                 "annotations": self.annotations}

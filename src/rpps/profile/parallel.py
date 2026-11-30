@@ -59,6 +59,11 @@ def plan(marker, steps, controls, where):
         if header in in_region:
             raise ConfigError(f"{where}: parallel from {marker!r}, but {header!r} publishes fields and is inside it: a "
                               f"header sits in the serial front, the region takes the fields it resolved")
+        for sid, params in entry.drive.items():
+            loads = [p for p in params for s in region if s.id == sid and s.is_load_arg(p)]
+            if loads:
+                raise ConfigError(f"{where}: {header!r} drives {sid}.{loads[0]}, which builds the step again: not allowed "
+                                  f"in a parallel region")
         for sid in entry.drive:
             if sid in ids and ids.index(sid) < ids.index(header) and ids.index(sid) >= first:
                 raise ConfigError(f"{where}: {header!r} drives {sid!r} after the fact (a late change, which the serial "

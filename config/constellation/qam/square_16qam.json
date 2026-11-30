@@ -1,0 +1,25 @@
+{
+  "abstract": true,
+  "comment": [
+    "The 16 points of square 16-QAM, I by I and each I's Q ascending:",
+    "the parent of the labellings standards give (DVB-T2, DRM), which are maps over this order"
+  ],
+  "points": [
+    [-3, -3],
+    [-3, -1],
+    [-3, 1],
+    [-3, 3],
+    [-1, -3],
+    [-1, -1],
+    [-1, 1],
+    [-1, 3],
+    [1, -3],
+    [1, -1],
+    [1, 1],
+    [1, 3],
+    [3, -3],
+    [3, -1],
+    [3, 1],
+    [3, 3]
+  ]
+}

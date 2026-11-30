@@ -85,5 +85,8 @@ void register_resample(py::module_ &m);
 void register_analysis(py::module_ &m);
 void register_polar(py::module_ &m);
 void register_bits(py::module_ &m);
+void register_cpm(py::module_ &m);
+void register_sequential(py::module_ &m);
+void register_osd(py::module_ &m);
 
 } // namespace rpps

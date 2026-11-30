@@ -1,0 +1,6 @@
+{
+  "type": "lzs",
+  "comment": "Each packet LZS data of its own: IP payload compression's (IPComp)",
+  "ref": "RFC 2395",
+  "tx": {"expand": false}
+}

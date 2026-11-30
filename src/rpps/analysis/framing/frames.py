@@ -197,9 +197,12 @@ def cut(y, fr, M=None, grid=4):
     The reference is the word averaged over all frames (one frame's own word is as noisy as any symbol), found in two
     passes: frames turned onto the first frame's word by multiples of 90 degrees, averaged, then every frame onto that
     average. M=None: by the angle measured (also takes off a carrier phase drifting frame to frame); M: by the nearest
-    multiple of 360/M degrees only (the ambiguity alone). Then the whole set is turned so the payload sits on a
-    `grid`-fold symmetric constellation (QPSK points at 45 + 90k degrees, as rpps.symbol's), by its grid-th power: the
-    constellation's own symmetry (`grid_of`; 4 on BPSK turns it 45 degrees off its points)."""
+    multiple of 360/M degrees only (the ambiguity alone). Then the whole set is turned so the payload sits on the
+    constellation `grid` names (or a Constellation), by the power its points are symmetric under (`grid_of`). grid as a
+    number: that symmetry, the points as rpps.symbol's PSK and square QAM sit (QPSK at 45 + 90k degrees, BPSK on the
+    real axis; 4 on BPSK turns it 45 degrees off its points); 0: not turned. That leaves the payload's
+    turn known modulo 360/grid degrees only: which of the grid turns it is, the bits tell
+    (rpps.analysis.identify.solve_framed)."""
     y = _normalized(y)
     F = (len(y) - fr.uw_start)//fr.period
     f = y[fr.uw_start:fr.uw_start + F*fr.period].reshape(F, fr.period)
@@ -212,10 +215,21 @@ def cut(y, fr, M=None, grid=4):
         a = 2*np.pi/M*np.round(a/(2*np.pi/M))
     f = f*np.exp(-1j*a)[:, None]
     if grid:
-        pay = f[:, U:].ravel()
-        g = (np.angle(-np.mean(pay**grid)) if grid == 4 else np.angle(np.mean(pay**grid)))/grid # QPSK: (e^{j pi/4})^4 = -1
-        f = f*np.exp(-1j*g)
+        order, ref = _symmetry(grid)
+        if order > 1:
+            pay = f[:, U:].ravel()
+            f = f*np.exp(-1j*np.angle(np.mean(pay**order)*np.conj(ref))/order)
     return f
+
+def _symmetry(grid):
+    """(M, the M-th power's mean over the points' direction) of `cut`'s grid"""
+    if isinstance(grid, (int, np.integer)):
+        return int(grid), -1.0 if grid >= 4 else 1.0 # (e^{j pi/4})^4 = -1, (e^{j pi/8})^8 = -1
+    from ... import symbol
+    c = symbol.load_or_generate(grid) if isinstance(grid, str) else grid
+    M = grid_of(c)
+    m = np.mean(np.asarray(c.points, np.complex128)**M)
+    return M, m/abs(m) if abs(m) > 1e-9 else 1.0
 
 def payload_bits(frames, fr, constellation):
     """Frames x bits of the symbols after each unique word, hard-decided on `constellation` (a name or a Constellation)"""

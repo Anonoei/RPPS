@@ -1,0 +1,48 @@
+{
+  "comment": [
+    "SITOR-B, maritime direct printing in the collective B mode (NAVTEX, on 518 and 490 kHz):",
+    "100 baud 2-FSK, 170 Hz shift, seven-bit constant-ratio characters, each sent twice, the second time (RX) five",
+    "character places after the first (DX): 280 ms apart. The bits are timed (Oerder & Meyr), the character and DX/RX",
+    "phase found where DX characters hold four B elements and come again five places on (which also sets the",
+    "polarity), the two copies combined (the first of: their sum, DX, RX with the right weight;",
+    "else an error), and read as text. Messages end at NNNN (`end`). The signal centred at 0 Hz (as USB audio:",
+    "1700 Hz below it). The text before the first lock is lost: lock takes `acquire` pairs of traffic characters.",
+    "Transmit sends phasing pairs before the text"
+  ],
+  "ref": "ITU-R M.476-5 Annex 1 1.2, 1.4, 2, 3.2; ITU-R M.540-2 Annex II",
+  "tags": ["sitor", "navtex"],
+  "params": {
+    "sps": {"default": 16, "type": "int", "min": 8, "comment": "samples per bit (1600 S/s: 16)"},
+    "end": {"default": "NNNN", "type": "str", "blind": false, "comment": "what ends a message"}
+  },
+  "requires": {"baud": "100", "Fs": "baud*sps", "bw": "400", "min_samples": "Fs*3"},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false}},
+  "loopback": {"data": "text", "bytes": 40},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 150.0, "transition": 100.0, "atten_db": 40},
+    {"wave": "fm", "h": 1.7, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rect/frequency", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {"code": "line", "name": "invert"},
+    {
+      "sync": "align",
+      "period": 14,
+      "unit": 1,
+      "acquire": 8,
+      "threshold": 0.7,
+      "misses": 24,
+      "check": {"all": [{"weight": 4, "bits": 7, "at": [0, 7]}, {"same": [35], "bits": 7}]}
+    },
+    {
+      "code": "diversity",
+      "unit": 7,
+      "step": 2,
+      "copies": [0, 5],
+      "weight": 4,
+      "fill": {"0": "0110011", "1": "1111000"},
+      "lead": 8
+    },
+    {"link": "text", "name": "ccir476", "end": {"param": "end"}}
+  ]
+}

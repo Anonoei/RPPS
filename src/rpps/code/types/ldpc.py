@@ -1,8 +1,11 @@
 import numpy as np
 
 from ... import _accel, _effort
+from ...errors import ConfigError
 from ._code import _code, register, word_errors, as_llr
 from ...math.gf2 import systematic, to_checks
+from .sparse import Substitution
+from .osd import osd, options
 
 def gallager(n, wc=3, wr=6, seed=0):
     """Regular (wc, wr) parity-check matrix by Gallager's construction. n must be a multiple of wr"""
@@ -16,21 +19,40 @@ def gallager(n, wc=3, wr=6, seed=0):
     return np.vstack([base] + [base[:, rng.permutation(n)] for _ in range(wc-1)])
 
 
+def _circulants(entry, z):
+    """The shifts of one block of a quasi-cyclic matrix: none (-1, None, []), one, or a list of them added mod 2 (a shift
+    listed an even number of times cancels)"""
+    if not isinstance(entry, (list, tuple)):
+        return [] if entry is None or int(entry) < 0 else [int(entry) % z]
+    out = []
+    for s in entry:
+        if s is None or int(s) < 0:
+            raise ValueError(f"shifts {list(entry)}: a block's list holds shifts of 0 and up ([] or -1 is a zero block)")
+        s = int(s) % z
+        if s in out:
+            out.remove(s)
+        else:
+            out.append(s)
+    return out
+
 def qc_checks(base, z):
     """The checks of a quasi-cyclic code: (n, checks) from a base matrix of shifts (an entry s >= 0 is the z x z identity
-    shifted right by s: row r of the block has its 1 at column (r + s) % z; -1 or None is a zero block)"""
+    shifted right by s: row r of the block has its 1 at column (r + s) % z; -1 or None is a zero block; a list [s1, s2, ...]
+    is the sum mod 2 of those shifted identities, several circulants in one block)"""
     z = int(z)
-    B = [[-1 if v is None else int(v) for v in row] for row in base]
+    B = [[_circulants(v, z) for v in row] for row in base]
     nb = len(B[0])
     checks = []
     for row in B:
         if len(row) != nb:
             raise ValueError("every row of the base matrix has the same number of blocks")
         for r in range(z):
-            checks.append(np.array([j*z + (r + s) % z for j, s in enumerate(row) if s >= 0], dtype=np.int64))
+            checks.append(np.array([j*z + (r + s) % z for j, block in enumerate(row) for s in block], dtype=np.int64))
     return nb*z, checks
 
 _LAYERS = {} # (N, M, edges) -> the code's check layers: one colouring per code per process
+
+DENSE = 1 << 19 # Largest (n - k) n encoded through a dense generator matrix; past it by sparse substitution (sparse.py)
 
 _PHI_SMALL, _PHI_TOP, _PHI_RES = 0.25, 16.0, 64.0
 _PHI_GRID = np.arange(int(_PHI_TOP*_PHI_RES) + 1)/_PHI_RES
@@ -51,7 +73,10 @@ class ldpc(_code):
     n: codeword length
     checks: for each parity check, the codeword positions it covers
     k/systematic: the message length, and where the message sits in the codeword: "head", "tail" or a list of
-        positions. When omitted both come from GF(2) elimination, which needs a dense H (small codes only)
+        positions. When omitted both come from GF(2) elimination, which needs a dense H (small codes only).
+        With them, a large code is encoded from its sparse checks (rpps.code.types.sparse): no generator matrix is built
+    A code that does not send all its bits (punctured, shortened) says so with the "puncture" / "shorten" keys any block
+    code takes (rpps.code.types.layout)
     iters/alpha: maximum iterations / min-sum normalisation
     schedule: "layered" (the default: a layer of checks at a time, each codeword stopping once every check holds) or
         "flooding" (every check from the same totals, `iters` iterations: what `flood` gives the blind tools)
@@ -59,6 +84,14 @@ class ldpc(_code):
         "sumproduct" (exact: phi of the sum of the others' phi|q|, phi(x) = -log tanh(x/2); about 0.3 dB on DVB-S2 1/2
         in fewer iterations, each dearer). The effort level picks it (rpps._effort: max decodes sum-product);
         flooding is always min-sum
+    osd: ordered statistics decoding (rpps.code.types.osd) of the words belief propagation does not converge on, an
+        order (1..3) or {"order", "crc", "pad", "margin", "feed"}; with "crc", also of those whose codeword fails it,
+        and a word is good only if the CRC (and the margin) holds. Without either test every word it takes comes out as
+        decoded: its status then says nothing. "feed" (default 0): first rank the positions by the sum of belief
+        propagation's posteriors after 1, 2, .. "feed" flooding iterations, then (the words rejected) by the channel's
+        LLRs: needs a test. Short codes only (n at most 4096).
+        FT8's (174, 91) with its CRC, BPSK, one word in ten failing at Eb/N0 (77 bits): 3.0 dB by sum-product alone,
+        2.5 dB with order 2, 2.15 dB with order 2 and feed 3 (the definition's), 2.0 dB with order 3 and feed 3
     decode() takes hard bits or LLRs (log(P(0)/P(1)), positive means 0) for whole codewords, returns the message.
     decode(x, status=True) also gives each codeword's status: -1 where it did not satisfy every parity check.
     With rpps._native the codewords are decoded on several threads, each stopping as soon as it converges (the
@@ -70,6 +103,8 @@ class ldpc(_code):
     schedule = "layered"
     CHECKS = ("minsum", "sumproduct")
     check = "minsum"
+    osd = None # The fallback decoder (an `osd` of this code)
+    feed = 0   # Flooding iterations whose posteriors rank the fallback's first try
 
     @classmethod
     def from_config(cls, log, obj):
@@ -79,6 +114,14 @@ class ldpc(_code):
             raise ValueError(f"ldpc: schedule {schedule!r}, one of {cls.SCHEDULES}")
         code.schedule = schedule
         code.check = cls.check_of(obj)
+        if obj.get("osd") is not None:
+            keys = obj["osd"]
+            if isinstance(keys, dict):
+                keys = dict(keys)
+                code.feed = int(keys.pop("feed", 0))
+            code.osd = osd.from_encoder(log, code, **options(keys))
+            if code.feed and code.osd.check is None and code.osd.margin is None:
+                raise ValueError("ldpc: osd \"feed\" tries a word twice, which needs a \"crc\" or a \"margin\" to say when")
         return code
 
     @classmethod
@@ -95,6 +138,13 @@ class ldpc(_code):
         matrix of "shifts" lifted by "z" (IEEE 802.11n/ac, 802.16e, 5G NR style: each entry a right shift of the z x z identity,
         -1 or null a zero block), or a "gallager" construction"""
         from .ira import ira_checks
+        forms = ("shifts", "table", "checks", "h", "gallager")
+        if not any(f in obj for f in forms):
+            raise ConfigError(f"ldpc: needs its parity checks, one of {', '.join(map(repr, forms))}")
+        if ("table" in obj or "checks" in obj) and "shifts" not in obj and "n" not in obj:
+            raise ConfigError("ldpc: needs 'n', the codeword bits of its 'table' or 'checks'")
+        if "table" in obj and "shifts" not in obj and "k" not in obj:
+            raise ConfigError("ldpc: needs 'k', the message bits of its 'table'")
         if "shifts" in obj:
             n, checks = qc_checks(obj["shifts"], obj["z"])
             k = obj.get("k", n - len(checks))
@@ -163,6 +213,7 @@ class ldpc(_code):
         return self._G
 
     _ira = None # (address table, group) of a code built from a DVB-S2 style table: encoded by its accumulator
+    _sparse = None # The substitution encoder of a large code, built at its first encode
 
     def encode(self, bits):
         bits = np.asarray(bits).astype(np.uint8)
@@ -173,6 +224,13 @@ class ldpc(_code):
             from .ira import ira_encode
             return ira_encode(bits, self.n, self.num, *self._ira)
         u = bits.reshape(-1, self.num)
+        if self._G is None and (self.N - self.num)*self.N > DENSE:
+            sparse = self._sparse
+            if sparse is None:
+                if len(self.info) != self.num:
+                    raise ValueError("Message positions in the definition do not match k")
+                sparse = self._sparse = Substitution(self.N, self.checks, self.info)
+            return sparse.encode(u).reshape(-1)
         if self._G is None and not isinstance(self.info, str):
             G, info = systematic(self.dense())
             # Re-express so the message lands where the definition says it does
@@ -313,8 +371,38 @@ class ldpc(_code):
             done[act] = ~self.syndrome(t < 0).any(axis=1)
         return total < 0, done
 
-    def _decode(self, bits, soft=None):
+    def decode_words(self, bits, soft=None):
+        """The whole codewords chosen, not only their messages: (LLRs (B, N) as decoded, hard decisions (B, N),
+        converged (B,))"""
         llr = as_llr(bits, soft, 2.0)
         llr = llr[:len(llr)//self.N*self.N].reshape(-1, self.N)
         cw, converged = self.propagate(llr)
+        if self.osd is not None and len(llr):
+            cw, converged = self._fallback(llr, cw, converged)
+        return llr, cw, converged
+
+    def _fallback(self, llr, cw, converged):
+        """Ordered statistics decoding of the words belief propagation left unsolved (or solved against the CRC): those it
+        accepts replace belief propagation's"""
+        if self.osd.check is not None:
+            converged = converged & self.osd.check(cw[:, self.info])
+        left = np.nonzero(~converged)[0]
+        if not len(left):
+            return cw, converged
+        cw, converged = np.array(cw, dtype=bool), converged.copy()
+        rankings = [None]
+        if self.feed:
+            rankings.insert(0, sum(self.flood(llr[left], i) for i in range(1, self.feed + 1)))
+        at = np.arange(len(left))
+        for ranking in rankings:
+            words, ok = self.osd.decode_codewords(llr[left[at]], None if ranking is None else ranking[at])
+            cw[left[at][ok]] = words[ok]
+            converged[left[at][ok]] = True
+            at = at[~ok]
+            if not len(at):
+                break
+        return cw, converged
+
+    def _decode(self, bits, soft=None):
+        llr, cw, converged = self.decode_words(bits, soft)
         return cw[:, self.info].reshape(-1), word_errors(llr < 0, cw, converged)

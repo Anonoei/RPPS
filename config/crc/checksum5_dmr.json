@@ -1,0 +1,10 @@
+{
+  "type": "checksum",
+  "comment": "DMR 5-bit checksum of the embedded link control: the sum of its octets mod 31",
+  "ref": "ETSI TS 102 361-1 V2.6.1 B.3.11",
+  "tags": ["dmr"],
+  "algorithm": "sum",
+  "width": 5,
+  "modulus": 31,
+  "check": "0xc"
+}

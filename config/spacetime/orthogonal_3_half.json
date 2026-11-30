@@ -1,0 +1,14 @@
+{
+  "comment": "The rate 1/2 orthogonal design G3: four symbols over eight slots on three ports",
+  "ref": "V. Tarokh, H. Jafarkhani, A. R. Calderbank, IEEE Trans. Inform. Theory 45(5), 1999",
+  "matrix": [
+    ["s0", "s1", "s2"],
+    ["-s1", "s0", "-s3"],
+    ["-s2", "s3", "s0"],
+    ["-s3", "-s2", "s1"],
+    ["s0*", "s1*", "s2*"],
+    ["-s1*", "s0*", "-s3*"],
+    ["-s2*", "s3*", "s0*"],
+    ["-s3*", "-s2*", "s1*"]
+  ]
+}

@@ -1,6 +1,7 @@
 {
   "type": "hdlc",
   "comment": "HDLC, FCS-16, no line coding",
+  "ref": "ISO/IEC 13239",
   "tags": ["hdlc"],
   "flag": "0x7E",
   "stuff": 5,

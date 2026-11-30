@@ -1,17 +1,23 @@
-"""Generate the parts of the documentation that come from the code: API pages and the llms files
+"""Generate the parts of the documentation that come from the code: API pages, profile pages and the llms files
 
-    python tools/gen_docs.py             # writes docs/api/*.md, docs/llms.txt, docs/llms-full.txt
-    python tools/gen_docs.py --check     # exits 1 if zensical.toml's API nav and the packages disagree
+    python tools/gen_docs.py             # writes docs/api/, docs/profiles/, docs/llms.txt, docs/llms-full.txt
+    python tools/gen_docs.py --check     # exits 1 if zensical.toml's nav disagrees with the packages or the profiles
 
 `python tools/builder.py -d` runs this, then `zensical build`. Zensical runs no MkDocs plugins (gen-files), so the pages that
 render each package (`::: rpps.<pkg>`, mkdocstrings) are written here, one per top-level package; a nested package gets
 its own block on its parent's page, so nothing renders twice.
+
+A profile page per family holds each shipped profile's flow chart (rp.profile.chart): it imports rpps and builds every
+profile with its default params, so a profile that no longer builds fails here. The user's own definitions
+($RPPS_CONFIG) are never read.
 
 llms.txt (llmstxt.org) lists the pages; llms-full.txt is AGENTS.md, every public package's docstring and a one-line
 signature and summary of every public class and function, so an agent can read the whole library in one file.
 """
 import argparse
 import ast
+import contextlib
+import html
 import pathlib
 import re
 import sys
@@ -92,27 +98,150 @@ def api_pages(docs=DOCS):
         pkg = tops[name]
         (out / f"{name}.md").write_text("\n\n".join(block(pkg)) + "\n")
         rows.append(f"| [rpps.{name}]({name}.md) | {first_line(docstring(pkg / '__init__.py'))} |")
+    with shipped(): # (importing rpps registers the step kinds)
+        from rpps.profile import steps
+        (out / "steps.md").write_text(steps.reference() + "\n")
+        from rpps import _definitions_doc
+        (out / "keys.md").write_text(_definitions_doc.markdown() + "\n")
+    rows.insert(rows.index(next(r for r in rows if r.startswith("| [rpps.profile]"))) + 1,
+                "| [Profile steps](steps.md) | Every step kind and sync method, and the keys it takes |")
+    rows.insert(2, "| [Definition keys](keys.md) | What each resource's definitions take, type by type |")
     (out / "index.md").write_text("# API reference\n\nEvery public package, rendered from its docstrings. The design "
                                   "(model, categories, contracts, streaming rules) is [rpps.base](base.md).\n\n"
                                   + "\n".join(rows) + "\n")
 
 
-def nav_api():
-    """The API pages zensical.toml's nav lists"""
+# ---- profile pages
+
+@contextlib.contextmanager
+def shipped():
+    """rpps searching only the definitions it ships: the pages are published"""
+    from rpps import _config
+    saved = _config.state()
+    _config.restore(_config.SHIPPED_ONLY)
+    try:
+        yield _config
+    finally:
+        _config.restore(saved)
+
+
+def families():
+    """{family: [profile names]} of the shipped profiles"""
+    out = {}
+    with shipped() as config:
+        for group, names in config.ls("profile", all=True).items():
+            for n in names:
+                name = n if group == "profile" else f"{group}/{n}"
+                out.setdefault(name.split("/")[0], []).append(name)
+    return {k: sorted(out[k]) for k in sorted(out)}
+
+
+def escape(text):
+    """A definition's text as Markdown: plain, but for the `code spans` it writes"""
+    parts = re.split(r"(`[^`|]+`)", " ".join(str(text).split()))
+    return "".join(x if i % 2 else re.sub(r"([\\`*_\[\]|#])", r"\\\1", html.escape(x, quote=False))
+                   for i, x in enumerate(parts))
+
+
+def anchor(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def profile_link(ref):
+    """A link from a family's page to a profile's section"""
+    name = ref.removeprefix("profile/")
+    return f"[{name}]({name.split('/')[0]}.md#{anchor(name)})"
+
+
+def table(head, rows):
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    return "\n".join(lines + ["| " + " | ".join(r) + " |" for r in rows])
+
+
+def profile_section(name, chart):
+    from rpps.profile._chart_render import needs
+    d = chart.data
+    out = [f"## {name} {{ #{anchor(name)} }}"]
+    if d["comment"]:
+        out.append(escape(d["comment"]))
+    if d["standard"]:
+        out.append(f"Reference: {escape(d['standard'])}")
+    for key, label in (("parents", "Extends"), ("children", "Extended by")):
+        if d[key]:
+            out.append(f"{label}: " + ", ".join(profile_link(r) for r in d[key]))
+    if d["abstract"]:
+        return "\n\n".join(out + ["Abstract"])
+    if needs(d):
+        out.append(table(("Needs", ""), [(escape(k), escape(v)) for k, v in needs(d)]))
+    if d["params"]:
+        rows = []
+        for p in d["params"]:
+            note = [p["comment"]] if p["comment"] else []
+            if "choices" in p:
+                note.append("one of " + ", ".join(str(c) for c in p["choices"]))
+            rows.append((f"`{p['name']}`", escape("" if p["value"] is None else p["value"]), escape("; ".join(note))))
+        out.append(table(("Param", "Value", ""), rows))
+    flow = type(chart)({**d, "requires": {}}).mermaid() # (the needs are the table above)
+    out.append(f"```mermaid\n{flow}```")
+    out.append(f"[Full-size chart](html/{anchor(name)}.html)")
+    if d["kinds"]:
+        out.append("Messages: " + ", ".join(f"`{k}` (step {escape(s)})" for k, s in d["kinds"].items()))
+    if d["uses"]:
+        defs = [f"    - `{r}` {escape(d['definitions'].get(r, {}).get('about', ''))}".rstrip() for r in d["uses"]]
+        out.append('??? note "Definitions used"\n\n' + "\n".join(defs))
+    return "\n\n".join(out)
+
+
+def profile_pages(docs=DOCS, only=None):
+    """docs/profiles/: an index and a page per family (only: these families)"""
+    out = docs / "profiles"
+    (out / "html").mkdir(parents=True, exist_ok=True)
+    for old in [*out.glob("*.md"), *out.glob("html/*.html")]:
+        old.unlink()
+    todo = {k: v for k, v in families().items() if only is None or k in only}
+    rows = []
+    with shipped():
+        import rpps as rp
+        for family, names in todo.items():
+            sections = []
+            for name in names:
+                chart = rp.profile.chart(name)
+                if "error" in chart.data:
+                    sys.exit(f"gen_docs: profile {name} does not build: {chart.data['error']}")
+                sections.append(profile_section(name, chart))
+                if not chart.data["abstract"]:
+                    (out / "html" / f"{anchor(name)}.html").write_text(chart.html())
+                about = first_sentence(chart.data["comment"])
+                rows.append((f"[{name}]({family}.md#{anchor(name)})", escape(about)))
+            (out / f"{family}.md").write_text("\n\n".join([f"# {family}"] + sections) + "\n")
+    (out / "index.md").write_text("# Shipped profiles\n\n" + table(("Profile", ""), rows) + "\n")
+
+
+# ---- nav
+
+def api_order():
+    """The API pages in the nav's order: the packages, the profile steps' and definitions' keys after profile"""
+    i = ORDER.index("profile") + 1
+    return ORDER[:i] + ["steps", "keys"] + ORDER[i:]
+
+
+def nav(section):
+    """The pages zensical.toml's nav lists in a section"""
     cfg = tomllib.loads((ROOT / "zensical.toml").read_text())
     for entry in cfg["project"]["nav"]:
-        if "API" in entry:
-            return [p if isinstance(p, str) else next(iter(p.values())) for p in entry["API"]]
+        if section in entry:
+            return [p if isinstance(p, str) else next(iter(p.values())) for p in entry[section]]
     return []
 
 
 def check_nav():
-    want = ["api/index.md", "api/rpps.md"] + [f"api/{n}.md" for n in ORDER]
-    have = nav_api()
-    if have != want:
-        print("zensical.toml nav API should be:\n" + "\n".join(f'    "{p}",' for p in want))
-        return False
-    return True
+    ok = True
+    for section, want in (("Profiles", ["profiles/index.md"] + [f"profiles/{n}.md" for n in families()]),
+                          ("API", ["api/index.md", "api/rpps.md"] + [f"api/{n}.md" for n in api_order()])):
+        if nav(section) != want:
+            print(f"zensical.toml nav {section} should be:\n" + "\n".join(f'    "{p}",' for p in want))
+            ok = False
+    return ok
 
 
 # ---- llms files
@@ -180,12 +309,13 @@ def llms(docs=DOCS):
              "- [AGENTS.md](https://github.com/Anonoei/RPPS/blob/main/AGENTS.md): orientation for agents working on the code", ""]
     groups = {}
     for sec, title, page in pages():
-        if page.startswith("api/"):
+        if page.startswith(("api/", "profiles/")): # generated: listed below
             continue
         url = f"{SITE}/" + re.sub(r"(index)?\.md$", "", page) + ("/" if page not in ("index.md",) and not page.endswith("index.md") else "")
         groups.setdefault(sec or "Docs", []).append(f"- [{title or h1(DOCS / page)}]({url.replace('//', '/').replace(':/', '://')})")
     for sec, items in groups.items():
         lines += ["", f"## {sec}", ""] + items
+    lines += ["", "## Profiles", "", f"- [Shipped profiles]({SITE}/profiles/)"]
     lines += ["", "## API", "", f"- [API reference]({SITE}/api/): every package, rendered from its docstrings"]
     for name in ["rpps"] + [f"rpps.{n}" for n in ORDER]:
         path = SRC / "__init__.py" if name == "rpps" else SRC / name.split(".")[1] / "__init__.py"
@@ -220,10 +350,11 @@ def main(argv=None):
     if a.check:
         sys.exit(0 if check_nav() else 1)
     api_pages()
+    profile_pages()
     llms()
     if not check_nav():
         sys.exit(1)
-    print(f"wrote {DOCS / 'api'}, {DOCS / 'llms.txt'}, {DOCS / 'llms-full.txt'}")
+    print(f"wrote {DOCS / 'api'}, {DOCS / 'profiles'}, {DOCS / 'llms.txt'}, {DOCS / 'llms-full.txt'}")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,8 @@
     "descrambler), then a branch per input stream, each a BBHEADER that keeps the frames of its ISI (MATYPE-2, with",
     "SIS/MIS 0). Each frame's PLS sets the BBFRAME length of every branch's BBHEADER, ahead of it. Out comes {stream:",
     "its data fields}. Two streams, `isi_a` and `isi_b`; another is another branch with its own BBHEADER step and a",
-    "line in the PLS's drive. Transmit with dvbs2/normal, giving each frame's `sis` 0 and `isi`"
+    "line in the PLS's drive. Transmitting, a frame is one stream's data field ({\"a\":",
+    "bits}), its MODCOD the fields of `pls`"
   ],
   "ref": "EN 302 307-1 5.1.6",
   "tags": ["dvb-s2"],
@@ -24,6 +25,7 @@
     "min_samples": "2*sps*33282",
     "comment": "any symbol rate: given, or measured; bw for the widest roll-off"
   },
+  "loopback": {"branches": {"a": 32128}, "frames": 3, "rate": 1000000, "fields": {"pls": {"modcod": 4, "pilots": 1}}},
   "steps": [
     {"wave": "shape", "pulse": {"param": "pulse"}, "sps": {"param": "sps"}},
     {"sync": "timing"},
@@ -32,8 +34,8 @@
     {"sync": "frame", "header": "dvbs2_pl", "max_length": 33282, "cfo": "track"},
     {"symbol": "header", "id": "pls", "name": "dvbs2_pl"},
     {"symbol": "scramble", "id": "plscram", "sequence": "dvbs2_pl", "offsets": [131072, 0], "step": 90},
-    {"sync": "carrier", "id": "phase", "method": "pilots", "lead": -77.5},
-    {"symbol": "pilots", "id": "pilots"},
+    {"sync": "carrier", "id": "phase", "method": "pilots", "layout": "dvbs2/pilots", "lead": -77.5},
+    {"symbol": "pilots", "id": "pilots", "layout": "dvbs2/pilots"},
     {"symbol": "constellation", "id": "map", "name": "psk/qpsk", "mapping": "dvb-s2"},
     {"code": "interleave", "id": "bitil", "name": null},
     {"code": "block", "id": "ldpc", "name": "ldpc/dvbs2_64800_1_2"},
@@ -42,6 +44,7 @@
     {
       "branch": "streams",
       "order": ["a", "b"],
+      "tx": {},
       "branches": {
         "a": [
           {"link": "header", "id": "bb_a", "name": "dvbs2_bb", "select": {"sis": 0, "matype2": {"param": "isi_a"}}}
@@ -61,8 +64,8 @@
       "drive": {
         "pls": {"modcod": "modcod", "short": "short", "pilots": "pilots"},
         "plscram": {"length": {"calc": "slots*90 + pilots*((slots - 1)//16)*36"}},
-        "phase": {"slots": "slots", "pilots": "pilots"},
-        "pilots": {"slots": "slots", "pilots": "pilots"},
+        "phase": {"data": {"calc": "slots*90"}, "pilots": "pilots"},
+        "pilots": {"data": {"calc": "slots*90"}, "pilots": "pilots"},
         "map": {"name": "constellation", "mapping": "mapping", "params": "params"},
         "bitil": {"name": "interleaver"},
         "ldpc": {"name": "ldpc"},

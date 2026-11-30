@@ -1,0 +1,7 @@
+{
+  "ref": "AX.25 v2.2; J. Miller G3RUH, 9600 Baud Packet Radio Modem Design",
+  "tags": ["ax.25"],
+  "title": "AX.25 packet radio, 9600 bit/s G3RUH",
+  "profile": "ax25/g3ruh9600",
+  "features": {"modulation": ["2fsk", "gfsk"], "baud": 9600, "h": {"range": [0.5, 0.75]}, "bandwidth": 20000.0}
+}

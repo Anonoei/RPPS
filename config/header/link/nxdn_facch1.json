@@ -1,0 +1,35 @@
+{
+  "type": "link",
+  "comment": [
+    "NXDN FACCH1 after its decode: a layer 3 message of 80 bits (its type in the low six bits of the first byte),",
+    "CRC-12"
+  ],
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "order": "msb",
+  "fields": [
+    {"name": "flags", "bits": 2},
+    {
+      "name": "message",
+      "bits": 6,
+      "enum": {
+        "1": "VCALL",
+        "3": "VCALL_IV",
+        "8": "TX_REL",
+        "9": "DCALL_HDR",
+        "11": "DCALL_DATA",
+        "12": "DCALL_ACK",
+        "15": "HEAD_DLY",
+        "16": "IDLE",
+        "56": "SDCALL_REQ_HDR",
+        "57": "SDCALL_REQ_DATA",
+        "59": "SDCALL_RESP"
+      }
+    },
+    {"name": "data", "type": "bytes", "bytes": 9}
+  ],
+  "crc": "crc12_nxdn",
+  "payload": "0",
+  "framed": true,
+  "length": 92
+}

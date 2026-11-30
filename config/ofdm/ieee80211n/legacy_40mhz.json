@@ -1,0 +1,39 @@
+{
+  "comment": [
+    "IEEE 802.11n 40 MHz mixed format, the legacy fields and HT-SIG at 40 MS/s:",
+    "the 802.11a/g symbols about -32 and again about +32, the upper turned 90 degrees.",
+    "Symbols as ieee80211a/20mhz's (0: short training, 1 and 2: long training, 3: L-SIG, 4 on: HT-SIG);",
+    "data is read from the lower half alone, the upper half's data cells reserved"
+  ],
+  "ref": "IEEE 802.11-05/1102r4 3.5, 3.6.2",
+  "tags": ["ieee-802.11n"],
+  "params": {
+    "signal_data": {"default": 1, "choices": [0, 1], "comment": "0: the L-SIG symbol's cells are not data"},
+    "port": {"default": 0, "choices": [0], "comment": "the one transmit port the legacy fields are received as"}
+  },
+  "n_fft": 128,
+  "cp": 32,
+  "carriers": {"from": -58, "to": 58},
+  "null": [-32, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 32],
+  "cps": [192, 64, 0],
+  "head": 3,
+  "period": 127,
+  "turn": "90*(k >= 0)",
+  "cells": [
+    {"role": "reserved", "symbols": 0},
+    {
+      "role": "training",
+      "symbols": [1, 2],
+      "values": [1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1]
+    },
+    {"role": "reserved", "symbols": {"from": 3}, "where": "k > 0"},
+    {"role": "reserved", "symbols": 3, "when": "not signal_data"},
+    {
+      "role": "pilot",
+      "symbols": {"from": 3},
+      "carriers": [-53, -39, -25, -11, 11, 25, 39, 53],
+      "values": [1, 1, 1, -1, 1, 1, 1, -1],
+      "times": [{"sequence": "ieee80211a_ofdm", "index": "(l - 3) % 127", "map": [1, -1]}]
+    }
+  ]
+}

@@ -10,11 +10,15 @@ In a profile: {"sync": "delimit", "word": "0x1ACFFC1D", "bits": 32, "length": 81
 Without `length` the frames are whatever a profile's control delimits (`frame`, from a header on transmit, a delimiter on
 receive): the word goes before each, and is stripped from the start of each (Mode S: a preamble before frames of 56 or 112
 bits). Soft values pass through; the decoded data's `errors` holds the word's mismatched bits per frame stripped.
+
+restore: the word is known structure the channel does not carry (an MPEG sync byte a segment sync takes the place of), so
+the sides turn round: receive puts the word before each `length` bits, transmit takes it off each frame of word + length
+bits (and counts what differs in nothing). It needs `length`.
 """
 import numpy as np
 
 from ..base import Mod, Digital, dtype
-from ..base.rpps import Pipe, align
+from ..base.rpps import Pipe, align, failed_of
 from ..base.types import Category, Rep
 from ..sequence.word import word_bits
 from ..base.control import anchor
@@ -25,12 +29,15 @@ class Marker(Pipe):
     # or is stripped; sequence: another word (a word sequence definition) from here on, as a burst's type says
     _start = True
 
-    def __init__(self, word, bits=None, length=None, order="msb"):
+    def __init__(self, word, bits=None, length=None, order="msb", restore=False):
         self.word = word_bits(word, bits, order)
         self.n = len(self.word)
         self.length = None if length is None else int(length)
         if self.length is not None and self.length <= 0:
             raise ValueError("Marker: the frame length in bits after the word is positive (or None: frames by control)")
+        self.restore = bool(restore)
+        if self.restore and self.length is None:
+            raise ValueError("Marker: `restore` puts the word before each `length` bits: give the length")
 
     def __str__(self):
         return f"Marker({self.n}+{self.length if self.length else 'frame'})"
@@ -52,11 +59,15 @@ class Marker(Pipe):
         if self.length is None:
             return 1.0 # Frames by control: one for one between the words, which are anchored
         L, n = self.length, self.n
-        return L/(L + n) if decode else (L + n)/L
+        return L/(L + n) if decode != self.restore else (L + n)/L
 
     def encode(self, data):
         ctx = dict(data.ctx)
         x = np.asarray(data.bits()).astype(bool)
+        if self.restore: # The frame without its word
+            x = align(ctx, (self, "tx"), x, self.n + self.length, pad=True)
+            y = x.reshape(-1, self.n + self.length)[:, self.n:].reshape(-1)
+            return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
         if self.length is None: # One frame per call (from a frame start): the word, then the bits (none yet: the word waits)
             if len(x) and self._start:
                 self._start = False
@@ -73,7 +84,17 @@ class Marker(Pipe):
         soft = isinstance(data, Mod) and data.is_soft
         x = np.asarray(data.data, dtype=np.float64) if soft else np.asarray(data.bits()).astype(bool)
         errors = None
-        if self.length is None: # The word at each frame start is stripped (held while it is not all in yet)
+        if self.restore: # The word goes back before each frame
+            x = align(ctx, (self, "rx"), x, self.length, pad=False)
+            frames = x.reshape(-1, self.length)
+            word = np.where(self.word, -50.0, 50.0) if soft else self.word
+            y = np.concatenate((np.broadcast_to(word, (len(frames), self.n)), frames), axis=1).reshape(-1)
+            failed = failed_of(data)
+            if failed is not None and len(failed) == len(frames)*self.length and failed.any():
+                failed = np.repeat(failed.reshape(-1, self.length).any(axis=1), self.n + self.length)
+            else:
+                failed = None
+        elif self.length is None: # The word at each frame start is stripped (held while it is not all in yet)
             key = (self, "strip")
             if self._start:
                 self._start = False
@@ -103,4 +124,6 @@ class Marker(Pipe):
         else:
             out = data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.DATA)
         out.errors = errors
+        if self.restore:
+            out.failed = failed
         return out

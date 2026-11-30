@@ -1,0 +1,47 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 bit to cell word demultiplexer (6.2.1): of each group of N substreams bits, input bit di goes to place e",
+    "of the cell words (tables 13(a) for code rates 1/2, 3/4, 4/5, 5/6 and the L1-post signalling, 13(b) for 3/5,",
+    "13(c) for 2/3). QPSK needs none. normal: 64800 bit FEC frames (256QAM: 16 substreams, else 8)"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 6.2.1, tables 12, 13",
+  "tags": ["dvb-t2"],
+  "params": {
+    "modulation": {"default": "16qam", "choices": ["16qam", "64qam", "256qam"]},
+    "rate": {"default": "1/2", "choices": ["1/2", "3/5", "2/3", "3/4", "4/5", "5/6"]},
+    "normal": {"default": 1, "type": "int", "min": 0, "max": 1},
+    "rows": {
+      "default": {
+        "16qam": [
+          [7, 1, 4, 2, 5, 3, 6, 0],
+          [7, 1, 4, 2, 5, 3, 6, 0],
+          [7, 1, 4, 2, 5, 3, 6, 0],
+          [0, 5, 1, 2, 4, 7, 3, 6],
+          [7, 1, 4, 2, 5, 3, 6, 0],
+          [7, 1, 4, 2, 5, 3, 6, 0]
+        ],
+        "64qam": [
+          [11, 7, 3, 10, 6, 2, 9, 5, 1, 8, 4, 0],
+          [11, 7, 3, 10, 6, 2, 9, 5, 1, 8, 4, 0],
+          [11, 7, 3, 10, 6, 2, 9, 5, 1, 8, 4, 0],
+          [2, 7, 6, 9, 0, 3, 1, 8, 4, 11, 5, 10],
+          [11, 7, 3, 10, 6, 2, 9, 5, 1, 8, 4, 0],
+          [11, 7, 3, 10, 6, 2, 9, 5, 1, 8, 4, 0]
+        ],
+        "256qam": [
+          [7, 3, 1, 5, 2, 6, 4, 0],
+          [15, 1, 13, 3, 8, 11, 9, 5, 10, 6, 4, 7, 12, 2, 14, 0],
+          [7, 3, 1, 5, 2, 6, 4, 0],
+          [2, 11, 3, 4, 0, 9, 1, 8, 10, 13, 7, 14, 6, 15, 5, 12],
+          [7, 3, 1, 5, 2, 6, 4, 0],
+          [7, 2, 9, 0, 4, 6, 13, 3, 14, 10, 15, 5, 8, 12, 11, 1]
+        ]
+      },
+      "blind": false,
+      "comment": "each modulation's rows: short and normal frames of tables 13(a), (b), (c)"
+    }
+  },
+  "map": "to",
+  "perm": {"expr": "rows[modulation][2*(1 if rate == '3/5' else 2 if rate == '2/3' else 0) + normal]"}
+}

@@ -1,0 +1,11 @@
+{
+  "type": "cpm",
+  "comment": "GSM's GMSK: BT 0.3 after differential precoding",
+  "ref": "3GPP TS 45.004",
+  "tags": ["gsm"],
+  "alphabet": 2,
+  "h": "1/2",
+  "precoder": "gsm",
+  "reduce": 2,
+  "pulse": "gaussian/bt0p3"
+}

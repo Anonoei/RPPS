@@ -5,6 +5,7 @@
     "DMR CRC-CCITT (ETSI TS 102 361-1 B.3.8), with the data type mask of Table B.21 given as mask= (CSBK 0xA5A5, data",
     "header 0xCCCC ...)"
   ],
+  "ref": "ETSI TS 102 361-1 B.3.8, TIA-102.BAAA",
   "tags": ["p25", "dmr"],
   "width": 16,
   "poly": "0x1021",

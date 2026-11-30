@@ -1,0 +1,15 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T bit interleaving, non-hierarchical: the coded bits demultiplexed into v streams (x_di to stream [di mod v]",
+    "div (v/2) + 2 [di mod (v/2)]), each interleaved over 126 bits by its own rotation H_e(w);",
+    "cell w takes bit w of every stream, stream 0 its first. v: bits a cell (2, 4, 6)"
+  ],
+  "ref": "ETSI EN 300 744 V1.6.2 4.3.4.1",
+  "tags": ["dvb-t"],
+  "params": {"v": {"default": 2, "choices": [2, 4, 6]}},
+  "perm": {
+    "n": {"expr": "126*v"},
+    "each": "v*((i//v + [0, 63, 105, 42, 21, 84][i % v]) % 126) + (i % v % 2)*(v//2) + (i % v)//2"
+  }
+}

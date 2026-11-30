@@ -1,0 +1,52 @@
+{
+  "type": "lzs",
+  "comment": [
+    "PPP LZS-DCP with one history, sequence numbers and a check byte (check mode 3), process mode None (the defaults).",
+    "A packet is the PPP packet from its protocol field 0x00FD: a DCP header, a sequence number, the data (compressed:",
+    "LZS, its last byte maybe left off when it is 0, then the XOR check of the data) or the packet as it was"
+  ],
+  "ref": "RFC 1967",
+  "tags": ["ppp"],
+  "history": true,
+  "tail": "0x00",
+  "fields": [
+    {"name": "protocol", "bits": 16},
+    {"name": "extension", "bits": 1},
+    {"name": "cu", "bits": 1},
+    {"name": "ra", "bits": 1},
+    {"name": "rr", "bits": 1},
+    {"name": "reserved", "bits": 3},
+    {"name": "control", "bits": 1},
+    {"name": "seq", "bits": 8}
+  ],
+  "compressed": "protocol == 253 and cu == 1",
+  "raw": {"if": "protocol == 253 and cu == 0", "history": false},
+  "check": {"crc": "lcb", "at": "end"},
+  "count": "seq",
+  "modulo": 256,
+  "first": 1,
+  "reset": "ra == 1",
+  "tx": {
+    "fields": {
+      "protocol": 253,
+      "extension": 1,
+      "cu": 1,
+      "ra": "reset",
+      "rr": 0,
+      "reserved": 0,
+      "control": 0,
+      "seq": "n % 256"
+    },
+    "raw_fields": {
+      "protocol": 253,
+      "extension": 1,
+      "cu": 0,
+      "ra": "reset",
+      "rr": 0,
+      "reserved": 0,
+      "control": 0,
+      "seq": "n % 256"
+    },
+    "expand": false
+  }
+}

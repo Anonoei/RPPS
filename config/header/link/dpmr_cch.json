@@ -1,0 +1,25 @@
+{
+  "type": "link",
+  "comment": [
+    "dPMR control channel of a payload frame after its Hamming decode, 48 bits:",
+    "frame number (0 to 3), half an identity (0, 1: called; 2, 3:",
+    "own), communication mode, version, comms format, emergency priority, slow data, CRC-7"
+  ],
+  "ref": "ETSI TS 102 658 V2.6.1 5",
+  "tags": ["dpmr"],
+  "order": "msb",
+  "fields": [
+    {"name": "fn", "bits": 2},
+    {"name": "id", "bits": 12},
+    {"name": "mode", "bits": 3},
+    {"name": "version", "bits": 2},
+    {"name": "format", "bits": 2},
+    {"name": "emergency", "bits": 1},
+    {"name": "reserved", "bits": 1},
+    {"name": "slow_data", "bits": 18}
+  ],
+  "crc": "crc7_dpmr",
+  "payload": "0",
+  "framed": true,
+  "length": 48
+}

@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "DMR embedded signalling (EMB) after its QR (16,7) decode:",
+    "colour code, pre-emption and power control indicator, LC start/stop"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 9.1.2",
+  "tags": ["dmr"],
+  "order": "msb",
+  "fields": [{"name": "cc", "bits": 4}, {"name": "pi", "bits": 1}, {"name": "lcss", "bits": 2}],
+  "payload": "0",
+  "framed": true,
+  "length": 7
+}

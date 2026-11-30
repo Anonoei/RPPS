@@ -1,0 +1,96 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 frequency interleaver, 1K to 16K, over the data cells of a whole T2-frame:",
+    "its P2 symbols, its normal symbols and a frame closing symbol, in that order.",
+    "A symbol of even index in the frame reads cell H0(p) to carrier p, an odd one H1(p). On cells:",
+    "rp.symbol.Interleave"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 8.5, tables 52, 53(a)-(e)",
+  "tags": ["dvb-t2"],
+  "params": {
+    "fft": {
+      "default": "2k",
+      "choices": {
+        "1k": {"bits": 10, "taps": [0, 4], "h0": [8, 7, 6, 5, 0, 1, 2, 3, 4], "h1": [6, 8, 7, 4, 1, 0, 5, 2, 3]},
+        "2k": {"bits": 11, "taps": [0, 3], "h0": [4, 3, 9, 6, 2, 8, 1, 5, 7, 0], "h1": [6, 9, 4, 8, 5, 1, 0, 7, 2, 3]},
+        "4k": {
+          "bits": 12,
+          "taps": [0, 2],
+          "h0": [6, 3, 0, 9, 4, 2, 1, 8, 5, 10, 7],
+          "h1": [5, 9, 1, 4, 3, 0, 8, 10, 7, 2, 6]
+        },
+        "8k": {
+          "bits": 13,
+          "taps": [0, 1, 4, 6],
+          "h0": [7, 1, 4, 2, 9, 6, 8, 10, 0, 3, 11, 5],
+          "h1": [11, 4, 9, 3, 1, 2, 5, 0, 6, 7, 10, 8]
+        },
+        "16k": {
+          "bits": 14,
+          "taps": [0, 1, 4, 5, 9, 11],
+          "h0": [9, 7, 6, 10, 12, 5, 1, 11, 0, 2, 3, 4, 8],
+          "h1": [6, 8, 10, 12, 2, 0, 4, 1, 11, 3, 5, 9, 7]
+        }
+      }
+    },
+    "n_p2": {"default": 8, "type": "int", "min": 0, "comment": "P2 symbols (table 51)"},
+    "c_p2": {"default": 1118, "type": "int", "min": 0, "comment": "data cells of a P2 symbol (table 47)"},
+    "symbols": {"default": 7, "type": "int", "min": 0, "comment": "normal symbols, without P2 and frame closing"},
+    "c_data": {"default": 1522, "type": "int", "min": 0, "comment": "table 48"},
+    "c_fc": {"default": 0, "type": "int", "min": 0, "comment": "cells of the frame closing symbol (0: none)"}
+  },
+  "perm": {
+    "kind": "concat",
+    "parts": [
+      {
+        "kind": "concat",
+        "count": {"param": "n_p2"},
+        "parts": [
+          {
+            "kind": "lfsr",
+            "n": {"param": "c_p2"},
+            "bits": {"param": "fft.bits"},
+            "taps": {"param": "fft.taps"},
+            "wires": {"param": "fft.h0"}
+          },
+          {
+            "kind": "lfsr",
+            "n": {"param": "c_p2"},
+            "bits": {"param": "fft.bits"},
+            "taps": {"param": "fft.taps"},
+            "wires": {"param": "fft.h1"}
+          }
+        ]
+      },
+      {
+        "kind": "concat",
+        "count": {"param": "symbols"},
+        "first": {"expr": "n_p2 % 2"},
+        "parts": [
+          {
+            "kind": "lfsr",
+            "n": {"param": "c_data"},
+            "bits": {"param": "fft.bits"},
+            "taps": {"param": "fft.taps"},
+            "wires": {"param": "fft.h0"}
+          },
+          {
+            "kind": "lfsr",
+            "n": {"param": "c_data"},
+            "bits": {"param": "fft.bits"},
+            "taps": {"param": "fft.taps"},
+            "wires": {"param": "fft.h1"}
+          }
+        ]
+      },
+      {
+        "kind": "lfsr",
+        "n": {"param": "c_fc"},
+        "bits": {"param": "fft.bits"},
+        "taps": {"param": "fft.taps"},
+        "wires": {"expr": "fft.h1 if (n_p2 + symbols) % 2 else fft.h0"}
+      }
+    ]
+  }
+}

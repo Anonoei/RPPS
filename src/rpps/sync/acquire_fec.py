@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _config
 from ..base import Stage
 from ..symbol.mapping import hard_bits
 from ..code.coding import mismatch, cached
@@ -40,14 +41,17 @@ class AcquireFEC(Stage):
     stops looking.
     names: only these convolutional definitions. blind: also look for unknown codes (a `Guess`, never decoded), unless the
     rate came from a symbol-rate line weaker than `min_line` over its floor (Acquire took it anyway: a guess; None: always)
+    paths, tags: the codes tried are narrowed to these config paths / tags (rp.selecting), this stage's own; None: as the
+    program selects where the stage runs
     """
-    __slots__ = ("window", "skip", "max_wait", "names", "blind", "check", "relock", "name", "min_line")
+    __slots__ = ("window", "skip", "max_wait", "names", "blind", "check", "relock", "name", "min_line", "paths", "tags")
 
     def __init__(self, window=2**14, skip=2048, max_wait=2**18, names=None, blind=False, check=4096, relock=4.0, name="fec",
-                 min_line=5.0):
+                 min_line=5.0, paths=None, tags=None):
         self.window, self.skip, self.max_wait = int(window), int(skip), int(max_wait)
         self.names, self.blind, self.min_line = names, blind, min_line
         self.check, self.relock, self.name = int(check), float(relock), name
+        self.paths, self.tags = paths, tags
 
     def __str__(self):
         return "AcquireFEC()"
@@ -57,6 +61,13 @@ class AcquireFEC(Stage):
                                drop=0, buf=[], buffered=0, shift=0, prior=None, at=None)
 
     def step(self, y, st, meta):
+        if self.paths is None and self.tags is None:
+            return self._step(y, st, meta)
+        with _config.selecting(_config.KEEP if self.paths is None else self.paths,
+                               _config.KEEP if self.tags is None else self.tags):
+            return self._step(y, st, meta)
+
+    def _step(self, y, st, meta):
         det = meta.det
         if det is None:
             return y

@@ -1,0 +1,14 @@
+{
+  "type": "block",
+  "comment": [
+    "DAB+ virtual interleaving of an audio super frame, octets: a rows x cols array filled row by row and sent column",
+    "by column (encode). Receiving, rows s (the sub-channel's kbit/s / 8) and cols 120 puts the sent octets into the s",
+    "RS(120,110) words; rows 110 and cols s then puts their message octets back into the super frame's order"
+  ],
+  "ref": "ETSI TS 102 563 V2.1.1 6",
+  "tags": ["dab"],
+  "params": {"rows": {"default": 1, "type": "int", "min": 1}, "cols": {"default": 120, "type": "int", "min": 1}},
+  "symbol": 8,
+  "map": "from",
+  "perm": {"n": {"expr": "rows*cols"}, "each": "(i % rows)*cols + i//rows"}
+}

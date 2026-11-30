@@ -1,0 +1,11 @@
+{
+  "type": "additive",
+  "comment": [
+    "DVB-T2 L1-post scrambling (7.3.2.1): the baseband scrambler's sequence from each L1-post block's first bit, where",
+    "L1_POST_SCRAMBLED says so (scrambled 0: nothing)"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 7.3.2.1",
+  "tags": ["dvb-t2"],
+  "params": {"scrambled": {"default": 1, "choices": {"0": {"sequence": "zeros"}, "1": {"sequence": "dvb_energy"}}}},
+  "sequence": {"param": "scrambled.sequence"}
+}

@@ -1,0 +1,8 @@
+{
+  "type": "gaussian",
+  "comment": "Gaussian frequency pulse, BT 0.25, 4 symbols (GMSK of CCSDS and other low-spectrum links)",
+  "ref": "K. Murota, K. Hirade, IEEE Trans. Comm. 29(7), 1981",
+  "kind": "frequency",
+  "bt": 0.25,
+  "span": 4
+}

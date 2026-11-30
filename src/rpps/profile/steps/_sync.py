@@ -4,10 +4,15 @@ import numpy as np
 from ... import _config
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, register_step, register_sync_method, _by_method, _sync_method, _need, _given, _complex, _word
+from ._core import STAGE, register_step, register_sync_method, _by_method, _sync_method, _need, _given, _complex, _word, _one
+
+def _layout_source(spec):
+    """The layout file of an equalizer step (its load arguments' definition), None when the step names none"""
+    ref = dict.get(spec, "layout")
+    return _config.find("layout", ref) if isinstance(ref, str) else None
 
 for _kind in ("timing", "carrier", "equalize", "agc"):
-    register_step("sync", _kind)(_by_method(_kind))
+    register_step("sync", _kind, *(("args", _layout_source) if _kind == "equalize" else ()))(_by_method(_kind))
 
 def _sps(m, ctx, where):
     sps = m.get("sps", ctx["params"].get("sps"))
@@ -58,14 +63,18 @@ def _known(m, rep, ctx):
 
 @register_sync_method("timing", "fixed")
 def _fixed(m, rep, ctx):
+    """Every `sps`-th sample from sample `offset`, as symbols: instants that are known (a grid frames were cut on)"""
     from ... import signal
-    return signal.sample.down.Decimate(_sps(m, ctx, "fixed timing"), m["offset"])
+    st = signal.sample.down.Decimate(_sps(m, ctx, "fixed timing"), m.get("offset", 0))
+    st.GIVES = Rep.SYMBOLS
+    return st
 
 @register_sync_method("carrier", "pilots")
 def _pilot_phase(m, rep, ctx):
-    """Data-aided, per frame, from pilot blocks: their layout ("slot", "every", "length", "value"), else PilotPhase's own"""
+    """Data-aided, per frame, from the known symbols of a "layout" (a definition or inline: rpps.symbol.layout, "args"); "data",
+    "pilots", "lead", "repeat", "search" (rpps.sync.PilotPhase)"""
     from ... import sync
-    return sync.PilotPhase(**_given(m, ("slot", "every", "length", "slots", "pilots", "lead", "name"), value=_complex))
+    return sync.PilotPhase(_layout(m, "carrier pilots"), **_given(m, ("data", "pilots", "lead", "name", "repeat", "search")))
 
 @register_sync_method("carrier", "mpower")
 def _mpower(m, rep, ctx):
@@ -107,17 +116,96 @@ register_sync_method("carrier", "none")(lambda m, rep, ctx: None) # The carrier 
 @register_sync_method("equalize", "ls")
 def _ls(m, rep, ctx):
     """Block least squares per window (rpps.sync.equalize.BlockLS): "constellation", "taps", "window", "blind" (constant
-    modulus until the eye opens)"""
+    modulus until the eye opens); known symbols to train on: "layout" (rpps.symbol.layout; "data", "repeat", "scramble");
+    "feedback" taps (decision feedback)"""
     from ... import sync, symbol
-    return sync.equalize.BlockLS(symbol.load(_need(m, "constellation", "equalize ls")), m.get("taps", 7), m.get("window", 1e-3),
-                                 m.get("min_symbols", 1024), m.get("iters", 3), m.get("blend", 0.5), m.get("gate", 0.5),
-                                 m.get("name", "equalizer"), m.get("blind", False), m.get("blind_iters", 8))
+    try:
+        return sync.equalize.BlockLS(symbol.load(_need(m, "constellation", "equalize ls")), m.get("taps", 7),
+                                     m.get("window", 1e-3), m.get("min_symbols", 1024), m.get("iters", 3), m.get("blend", 0.5),
+                                     m.get("gate", 0.5), m.get("name", "equalizer"), m.get("blind", False),
+                                     m.get("blind_iters", 8), scramble=_scramble(m),
+                                     **_given(m, ("layout", "feedback", "data", "repeat")))
+    except ValueError as e:
+        raise ConfigError(f"equalize ls: {e}") from None
+
+def _layout(m, where):
+    """A step's "layout" (a definition's name, or inline), loaded with its "args" when it has any"""
+    ref = _need(m, "layout", where)
+    if not m.get("args"):
+        return ref
+    from ...symbol.layout import load_layout
+    return load_layout(ref, **m["args"])
+
+def _scramble(m):
+    """A step's "scramble": what an equalizer's data symbols are turned by, over a frame's positions: {"phases": [p, ...],
+    "order": M} (M-PSK turns, repeated), or a phase scrambler's {"sequence", "offsets", "step", "length", "args"}"""
+    s = m.get("scramble")
+    if s is None:
+        return None
+    if "phases" in s:
+        return np.exp(2j*np.pi*np.asarray(s["phases"], float)/_need(s, "order", "equalize scramble"))
+    from ... import sequence, symbol
+    seq = sequence.load(_need(s, "sequence", "equalize scramble"), **s.get("args", {}))
+    return symbol.PhaseScramble(seq, s.get("offsets", [0]), s.get("step", 90), s.get("length"))
+
+def _probes(m, method, make, extra):
+    from ... import symbol
+    where = f"equalize {method}"
+    c = symbol.load(_need(m, "constellation", where), m.get("mapping"))
+    try:
+        layout = _layout(m, where)
+        return make(layout, c, scramble=_scramble(m),
+                    **_given(m, ("channel", "pre", "forward", "data", "repeat", "alone", "smooth", "noise", "ridge", "name", *extra)))
+    except ValueError as e:
+        raise ConfigError(f"{where}: {e}") from None
+
+@register_sync_method("equalize", "dfe")
+def _probe_dfe(m, rep, ctx):
+    """From known probes, symbols to soft symbols (rpps.sync.equalize.ProbeDFE): "layout" ("args"), "constellation"
+    ("mapping"), "channel"
+    (taps), "pre", "forward", "smooth", "data", "repeat", "scramble", "noise", "ridge"; `symbol pilots` removes the probes
+    after it"""
+    from ... import sync
+    return _probes(m, "dfe", sync.equalize.ProbeDFE, ())
+
+@register_sync_method("equalize", "mlse")
+def _probe_mlse(m, rep, ctx):
+    """From known probes, symbols to channel bits (rpps.sync.equalize.ProbeDemap), instead of `symbol pilots` and the
+    constellation step: the settings of "dfe", "maxlog", and "detector": "mlse" (default) or "dfe". Transmitting it
+    frames the bits on the constellation with the probes"""
+    from ... import sync
+    def make(layout, c, **kw):
+        return sync.equalize.ProbeDemap(layout, c, method=m.get("detector", "mlse"), **kw)
+    return _probes(m, "mlse", make, ("maxlog",))
+
+def _training(m):
+    """An LMS's "training": the symbols its first outputs should be: a list (numbers or [re, im]), a sequence with symbols
+    (its name), or {"layout": <layout>, "data": n}: the known symbols the layout's first frame starts with"""
+    t = m.get("training")
+    if t is None:
+        return None
+    if isinstance(t, str):
+        from ... import sequence
+        s = sequence.load(t)
+        if not hasattr(s, "symbols"):
+            raise ConfigError(f"equalize lms: sequence {t!r} has no symbols to train on")
+        return np.asarray(s.symbols)
+    if isinstance(t, dict):
+        from ...symbol.layout import load_layout
+        f = load_layout(_need(t, "layout", "equalize lms training")).frame(0, t.get("data"))
+        if not f.blocks or f.blocks[0][0]:
+            raise ConfigError("equalize lms: the training layout's frame does not start with known symbols")
+        n = int(np.argmin(f.known)) if not f.known.all() else f.total
+        return f.values[:n]
+    return np.array([_complex(v) for v in t])
 
 @register_sync_method("equalize", "lms")
 def _lms(m, rep, ctx):
+    """The LMS, per symbol (second class, rpps.sync.loops.LMS): "taps", "mu", "constellation" (decisions after training),
+    "training" (what outputs 0.. should be; output k is the input taps//2 symbols before it, once the centre tap leads)"""
     from ... import sync, symbol
     pts = symbol.load(m["constellation"]).points if "constellation" in m else None
-    return sync.loops.LMS(m.get("taps", 11), m.get("mu", 0.01), points=pts)
+    return sync.loops.LMS(m.get("taps", 11), m.get("mu", 0.01), points=pts, training=_training(m))
 
 @register_sync_method("equalize", "cma")
 def _cma(m, rep, ctx):
@@ -127,14 +215,17 @@ def _cma(m, rep, ctx):
 def _sync_one(kind):
     """A sync kind with a single way to do it: make(m, ctx) -> the stage"""
     def deco(make):
-        register_step("sync", kind)(lambda _, spec, rep, ctx: ([(STAGE, make(_sync_method(kind, spec, ctx), ctx))], [], rep))
+        def builder(_, spec, rep, ctx):
+            return [(STAGE, make(_sync_method(kind, spec, ctx), ctx))], [], rep
+        builder.__doc__ = make.__doc__
+        register_step("sync", kind)(builder)
         return make
     return deco
 
 @register_step("sync", "burst")
 def _burst(kind, spec, rep, ctx):
     """Per-burst demodulation (rpps.profile.burst): the stream cut into its bursts, the steps after this one built anew for
-    each. {"sync": "burst", "factor": 6, "win": 8, "min_s": 60e-6, "max_s": 3e-3} (rpps.sync.Burst's settings).
+    each. {"sync": "burst", "factor": 6, "win": 8, "min_s": 60e-6, "max_s": 3e-3, "tail": 0} (rpps.sync.Burst's settings).
     Transmitting (rpps.profile.burst.BurstTxRunner, rpps.sync.BurstTx): "gap_s" between bursts, "ramp_s" power ramps,
     "Fs" the output rate (null: the bursts' own), "hop" carrier offsets [Hz] cycled burst by burst"""
     from ... import sync
@@ -143,7 +234,8 @@ def _burst(kind, spec, rep, ctx):
     if any(k in spec for k in ("carriers", "plan", "gate", "origin")): # Many carriers, a burst time plan (rpps.sync.plan)
         return _bursts(spec)
     op = sync.Burst(spec.get("factor", 6.0), spec.get("win", 100), spec.get("min_s", 0.0), spec.get("max_s"),
-                    spec.get("percentile", 20), spec.get("history", 1 << 17), spec.get("settle", 512), spec.get("quiet", 3.0))
+                    spec.get("percentile", 20), spec.get("history", 1 << 17), spec.get("settle", 512), spec.get("quiet", 3.0),
+                    spec.get("tail", 0))
     hop = spec.get("hop")
     if hop is not None and (not isinstance(hop, list) or not hop):
         raise ConfigError("sync burst: hop is a list of carrier offsets [Hz]")
@@ -153,11 +245,12 @@ def _burst(kind, spec, rep, ctx):
         raise ConfigError(f"sync burst: {e}") from None
     return [(STAGE, op)], [(STAGE, tx)], Rep.SAMPLES
 
-_BURST_KEYS = ("factor", "win", "min_s", "max_s", "percentile", "history", "settle", "quiet")
+_BURST_KEYS = ("factor", "win", "min_s", "max_s", "percentile", "history", "settle", "quiet", "tail")
 
 def _bursts(spec):
     """{"sync": "burst", "carriers": [{"freq", "width"}, ...] | "plan": "<plan>", "origin": ticks, "gate": "energy" |
-    "plan", "tol": s, "lock": bursts, "margin": s}: bursts on many carriers, placed in a plan (rpps.sync.Bursts);
+    "plan", "tol": s, "lock": bursts, "margin": s, "pad": s kept either side of a burst}: bursts on many carriers,
+    placed in a plan (rpps.sync.Bursts);
     transmitting, a plan places them (rpps.sync.PlanTx: "origin", "cf", "Fs", "ramp_s")"""
     from ... import sync, plan as _plan
     p = spec.get("plan")
@@ -166,7 +259,7 @@ def _bursts(spec):
     carriers = spec.get("carriers") or None # ([]: the plan's)
     try:
         op = sync.Bursts(carriers, p, spec.get("origin"), spec.get("gate", "energy"), spec.get("tol"), spec.get("lock", 8),
-                         spec.get("margin"), spec.get("oversample", 3.0), sps=spec.get("sps"),
+                         spec.get("margin"), spec.get("oversample", 3.0), sps=spec.get("sps"), pad=spec.get("pad"),
                          **{k: spec[k] for k in _BURST_KEYS if k in spec})
         if p is not None:
             tx = sync.PlanTx(p, spec.get("origin") or 0.0, spec.get("cf", 0.0), spec.get("Fs"), spec.get("ramp_s", 0.0))
@@ -188,8 +281,20 @@ def _preamble(kind, spec, rep, ctx):
     from ... import sync
     m = spec
     named = "sequence" in m or "word" in m
+    if "map" in m: # The known symbols of a resource map: their samples after the first's prefix
+        if named:
+            raise ConfigError("sync preamble: a `map`'s symbols or a word, one of the two")
+        r = _map(m, "sync preamble")
+        l = _need(m, "symbols", "sync preamble")
+        l = [l] if isinstance(l, int) else list(l)
+        parts = [r.waveform(j) for j in l]
+        parts[0] = parts[0][r.cp_of(l[0]):]
+        offset = m.get("offset", -(r.offset(l[0]) + r.cp_of(l[0]))) # (from the stream's first symbol, symbol 0)
+        op = sync.Preamble(np.concatenate(parts), m.get("repeat"), m.get("window"), m.get("search"), m.get("gate", 0.5),
+                           offset, m.get("correct", False), m.get("name", "preamble"))
+        return [(STAGE, op)], [], rep # (the map's own transmit side sends them: symbol carriers)
     if not named and "repeat" not in m:
-        raise ConfigError("sync preamble: needs a `sequence` (or `word` and `bits`) or a `repeat`")
+        raise ConfigError("sync preamble: needs a `sequence` (or `word` and `bits`), a `map`, or a `repeat`")
     if m.get("attach") and not named:
         raise ConfigError("sync preamble: attach sends its waveform, made from a `sequence` or `word` (a repeat alone has none)")
     op = sync.Preamble(None, m.get("repeat"), m.get("window"), m.get("search"), m.get("gate", 0.5),
@@ -201,7 +306,43 @@ def _align(m, ctx):
     from ... import sync
     return sync.Align(_need(m, "period", "align"), markers=m.get("markers"), pattern=m.get("pattern"), unit=m.get("unit", 8),
                       polarity=m.get("polarity", True), name=m.get("name", "align"), start=m.get("start", "any"),
-                      publish=m.get("publish", False))
+                      publish=m.get("publish", False), **_given(m, ("check", "ok", "acquire", "threshold", "misses", "stride")))
+
+@register_step("sync", "skip")
+@_one
+def _skip(spec, ctx):
+    """The first "count" bits left out: where a code's words start, when known (rpps.sync.Skip)"""
+    from ... import sync
+    return sync.Skip(_need(spec, "count", "sync skip"))
+
+@register_step("sync", "startstop")
+def _startstop(kind, spec, rep, ctx):
+    """Asynchronous start-stop characters from real levels (rpps.sync.StartStop): {"sync": "startstop", "data": 5,
+    "stop": 1.5, "mark": 1}; sps samples a bit (default the profile's). Transmits too (StartStopTx: "lead", "tail")"""
+    from ... import sync
+    m = _sync_method(kind, spec, ctx)
+    sps = _sps(m, ctx, "sync startstop")
+    common = _given(m, ("data", "parity", "stop", "mark"))
+    try:
+        rx = sync.StartStop(sps, name=m.get("name", "startstop"), **common)
+        tx = sync.StartStopTx(sps, **common, **_given(m, ("lead", "tail")))
+    except ValueError as e:
+        raise ConfigError(f"sync startstop: {e}") from None
+    return [(STAGE, rx)], [(STAGE, tx)], Rep.SYMBOLS
+
+@register_step("sync", "runs")
+def _runs(kind, spec, rep, ctx):
+    """Run-length timing of on-off keying (rpps.sync.RunTiming): {"sync": "runs", "unit": [shortest, longest] dot in
+    seconds, "on", "off", "smooth", "window", "gate", "group", "history"}. Transmits (RunTimingTx) with "sps", samples a
+    unit, and "ramp"."""
+    from ... import sync
+    m = _sync_method(kind, spec, ctx)
+    try:
+        rx = sync.RunTiming(**_given(m, ("unit", "on", "off", "smooth", "window", "gate", "group", "history", "name")))
+        tx = [(STAGE, sync.RunTimingTx(_sps(m, ctx, "sync runs"), **_given(m, ("ramp",))))]
+    except ValueError as e:
+        raise ConfigError(f"sync runs: {e}") from None
+    return [(STAGE, rx)], tx, Rep.SYMBOLS
 
 @_sync_one("puncture")
 def _puncture(m, ctx):
@@ -216,13 +357,17 @@ def _puncture(m, ctx):
             rot = None
     return sync.Puncture(code.load(f'conv/{_need(m, "conv", "puncture")}'), m.get("window", 4000), rotations=rot) # {"sync": "puncture", "conv": "k7_171_133/3_4"}
 
+def _map(m, where):
+    """The resource map a step names ("map", with "args"; rpps.symbol.resource)"""
+    from ... import symbol
+    return symbol.load_map(_need(m, "map", where), **(m.get("args") or {}))
+
 @_sync_one("pilots")
 def _pilot_eq(m, ctx):
+    """The channel from a resource map's pilot and training cells, taken off, with weights (rpps.sync.PilotEqualizer):
+    {"sync": "pilots", "map": "dvbt/2k", "args": {...}, "span": [early, late], "snr": dB, "neighbors": n}"""
     from ... import sync
-    carriers = ctx["objects"].get("carriers")
-    if carriers is None:
-        raise ConfigError("pilots: needs a symbol carriers step after it")
-    return sync.PilotEqualizer(carriers, m.get("taps"))
+    return sync.PilotEqualizer(_map(m, "sync pilots"), **_given(m, ("span", "snr", "neighbors", "name")))
 
 @register_sync_method("agc", "agc")
 def _agc(m, rep, ctx):
@@ -259,13 +404,51 @@ def _quality(m, ctx):
     pts = None if pts is None else symbol.load(pts).points
     return sync.quality.Monitor(pts, **_given(m, ("bits", "rate", "history", "minimum", "name")))
 
-@_sync_one("ofdm")
-def _ofdm(m, ctx):
-    """OFDM symbol timing and fractional frequency from the cyclic prefix (sync.CPSync): before a wave ofdm step"""
-    from ... import sync
-    return sync.CPSync(m.get("n_fft", 64), m.get("n_cp", 16), **_given(m, ("window", "min_symbols", "snr", "bw", "gate", "name")))
+register_step("sync", "ofdm")(_by_method("ofdm"))
 
-_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count")
+@register_sync_method("ofdm", "cp")
+def _ofdm_cp(m, rep, ctx):
+    """OFDM symbol timing and fractional frequency from the cyclic prefix (sync.CPSync): before a wave ofdm step.
+    "n_fft", "n_cp", or a resource "map" that says them"""
+    from ... import sync
+    if "map" in m:
+        r = _map(m, "sync ofdm")
+        n_fft, n_cp = r.n_fft, r.cp
+    else:
+        n_fft, n_cp = m.get("n_fft", 64), m.get("n_cp", 16)
+    return sync.CPSync(n_fft, n_cp, **_given(m, ("window", "min_symbols", "snr", "bw", "gate", "name")))
+
+@register_sync_method("ofdm", "pilots")
+def _ofdm_pilots(m, rep, ctx):
+    """The offset in whole subcarriers and the pilot pattern's phase from a map's pilot cells (sync.PilotAlign), after a
+    wave ofdm step: "map", "args", "shifts", "window", "gate" """
+    from ... import sync
+    return sync.PilotAlign(_map(m, "sync ofdm"), **_given(m, ("shifts", "window", "gate", "name")))
+
+@register_sync_method("ofdm", "frame")
+def _ofdm_frame(m, rep, ctx):
+    """Frames found by a map's reference symbol, the carrier offset taken off (sync.OFDMFrameSync), before a wave ofdm
+    step: "map", "args", "symbol", "shifts", "gate", "track", "bw", "misses" """
+    from ... import sync
+    return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track", "bw", "misses", "name")))
+
+@register_sync_method("ofdm", "word")
+def _ofdm_word(m, rep, ctx):
+    """Frames found by words sent differentially in time on a map's data cells (sync.OFDMWordSync), after the whole
+    carrier offset: "map", "args", "words" (each frame's, in turn), "at", "frame", "gate", "start", "where", "span", "values" """
+    from ... import sync
+    return sync.OFDMWordSync(_map(m, "sync ofdm"), _need(m, "words", "sync ofdm word"),
+                             **_given(m, ("at", "frame", "gate", "start", "name", "where", "span", "values")))
+
+@register_sync_method("ofdm", "preamble")
+def _ofdm_preamble(m, rep, ctx):
+    """Frames found by the preamble a map's "gap" holds, its signalling published (sync.RepeatedPreambleSync), before a
+    wave ofdm step: "map", "args", "shifts", "gate", "match", "track", "misses", "select" """
+    from ... import sync
+    return sync.RepeatedPreambleSync(_map(m, "sync ofdm"), **_given(m, ("shifts", "gate", "match", "track", "misses", "select", "name")))
+
+_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best",
+               "search", "confirm")
 
 def frame_words(m, where="sync frame"):
     """The preambles of a frame step: [(name, kind, value, fields)], kind "symbols" (a complex sequence: a Zadoff-Chu
@@ -276,6 +459,18 @@ def frame_words(m, where="sync frame"):
         if isinstance(spec, str):
             spec = {"sequence": spec}
         fields = dict(spec.get("fields", {}))
+        if "parts" in spec: # Symbols one after another: complex sequences, and physical headers with their field values
+            parts = []
+            for part in spec["parts"]:
+                if "header" in part:
+                    from ...symbol import load_header
+                    parts.append(load_header(part["header"]).encode_fields(part.get("values", {})))
+                else:
+                    _, kind, v, _ = one(name, part)
+                    if kind != "symbols":
+                        raise ConfigError(f"{where}: `parts` are headers and sequences of symbols, not words of bits")
+                    parts.append(v)
+            return (name, "symbols", np.concatenate(parts), fields)
         if "sequence" in spec:
             s = sequence.load(spec["sequence"])
             if hasattr(s, "symbols"):
@@ -302,6 +497,21 @@ def frame_words(m, where="sync frame"):
         raise ConfigError(f"{where}: one preamble (`sequence` / `word`) or named alternatives (`sequences`, `zc`), not both")
     return out
 
+def _modulated(m, words):
+    """The words of a frame step as the samples of a continuous-phase modulation (`cpm`, `sps`, `trim`)"""
+    from ... import wave
+    mod = wave.cpm.load(m["cpm"])
+    sps, trim = int(_need(m, "sps", "sync frame with cpm")), int(m.get("trim", 2))
+    out = []
+    for name, kind, bits, fields in words:
+        if kind != "bits" or len(bits) <= 2*trim*mod.bits_per_symbol:
+            raise ConfigError(f"sync frame: `cpm` modulates words of bits longer than the {trim} symbols trimmed off each end")
+        y = mod.modulate(bits, sps)
+        out.append((name, "symbols", y[trim*sps:(len(bits)//mod.bits_per_symbol - trim)*sps], fields))
+    if not out:
+        raise ConfigError("sync frame: `cpm` modulates a word (`sequence`, `word` and `bits`, `sequences`)")
+    return out
+
 @_sync_one("frame")
 def _frame(m, ctx):
     """Frames by a known preamble among symbols: the one a physical header definition starts with ("header"); a
@@ -310,8 +520,41 @@ def _frame(m, ctx):
     length, shifts), the one found published as `word` with its fields. Words given as bits become symbols through the
     profile's own transmit side, from the steps after this one down to the symbol mapping
     (rpps.profile.Profile._template), so any rotation of the constellation is resolved by the word. Also `before`,
-    `length`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync)"""
+    `length`, `overlap`, `period`, `slack`, `first`, `best`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
+    An alternative may be `parts` one after another, each a physical header's symbols ({"header", "values"}) or a complex
+    sequence. `search`, `confirm`: a long preamble far under the noise, its carrier offset searched (rpps.sync.FrameSync).
+    `layout` (with "args"): the preamble is the known symbols the layout's first frame starts with (its `data` set), or,
+    "template": "frame", the layout's whole first frame, its data unknown (zero): pilots spread over a burst whose
+    preamble alone is too short; "scramble" (as an equalizer's) turns it as it is sent. With `search` and `segments`
+    for a carrier offset, and `best` or a `length`.
+    `cpm` (a modulation, config/cpm, with `sps`): the step runs on oversampled samples, before any timing: its words (bits)
+    are modulated and `trim` symbols (default 2) cut off each end, where the pulses of the unknown neighbours reach, so
+    the template starts (trim - (L + 1)/2) symbols after the first word bit's own instant (L: the pulse's symbols);
+    `before`, `length` and `period` are then in samples"""
     from ... import sync, symbol
+    if "layout" in m:
+        if {"header", "sequence", "word", "sequences", "zc", "cpm"} & set(m):
+            raise ConfigError("sync frame: a `layout` gives the preamble itself, not with a header, word or sequence")
+        from ...symbol.layout import load_layout
+        f = load_layout(_layout(m, "sync frame")).frame(0)
+        template = m.get("template", "preamble")
+        if template not in ("preamble", "frame") or ("scramble" in m and template != "frame"):
+            raise ConfigError('sync frame: a layout\'s "template" is "preamble" or "frame" (which takes a "scramble")')
+        values = f.values
+        if template == "frame":
+            n = f.total
+            turn = _scramble(m)
+            if isinstance(turn, np.ndarray):
+                values = values*np.resize(turn, n)
+            elif turn is not None:
+                values = values*np.exp(1j*np.deg2rad(turn._turns(np.arange(n))))
+        else:
+            n = f.total if f.known.all() else int(f.known.argmin())
+        if not n or not np.any(values[:n]):
+            raise ConfigError("sync frame: the layout's frame does not start with known symbols")
+        kw = dict(threshold=m.get("threshold"), max_length=m.get("max_length"), name=m.get("name", "frame"),
+                  **{k: m[k] for k in _FRAME_KEYS if k in m})
+        return sync.FrameSync(values[:n], **kw)
     words = frame_words(m)
     if bool(words) == ("header" in m):
         raise ConfigError("sync frame: a `header`, or a word / sequence (`sequence`, `word` and `bits`, `sequences`, `zc`), one of the two")
@@ -319,6 +562,8 @@ def _frame(m, ctx):
               **{k: m[k] for k in _FRAME_KEYS if k in m})
     if words and "segments" not in m: # A word's length says how many parts it is correlated in (rpps.sync.FrameSync)
         kw["segments"] = "auto"
+    if "cpm" in m:
+        words = _modulated(m, words)
     if words:
         if any(kind == "bits" for _, kind, _, _ in words):
             return sync.FrameSync(None, None, pending=True, **kw) # (the profile makes the symbols)

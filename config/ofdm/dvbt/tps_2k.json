@@ -1,0 +1,12 @@
+{
+  "comment": [
+    "The 17 TPS carriers of DVB-T's 2K mode alone, as data:",
+    "for a branch that reads the transmission parameter signalling (the same differentially coded bit on each, a bit a",
+    "symbol)"
+  ],
+  "ref": "ETSI EN 300 744 V1.6.2 4.6, table 8",
+  "tags": ["dvb-t"],
+  "n_fft": 2048,
+  "cp": 0,
+  "carriers": [-818, -802, -643, -506, -439, -283, -257, -164, -62, 49, 221, 367, 410, 434, 617, 742, 835]
+}

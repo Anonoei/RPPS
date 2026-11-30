@@ -1,0 +1,21 @@
+{
+  "comment": [
+    "GSM 8PSK normal burst, 148 symbols: 3 tail symbols (111), 58 encrypted, 26 training, 58 encrypted, 3 tail",
+    "symbols; after the 3 pi/8 rotation is taken off"
+  ],
+  "ref": "3GPP TS 45.002 V19.0.0 5.2.3.3",
+  "tags": ["gsm"],
+  "params": {"set": {"default": 1, "choices": [1, 2]}, "tsc": {"default": 0, "type": "int", "min": 0, "max": 7}},
+  "data": 116,
+  "runs": [
+    {"at": 0, "n": 3, "value": 1},
+    {
+      "at": 61,
+      "sequence": "gsm_tsc_8psk",
+      "args": {"set": {"param": "set"}, "tsc": {"param": "tsc"}},
+      "constellation": "psk/8psk",
+      "mapping": "GSM"
+    },
+    {"at": 145, "n": 3, "value": 1}
+  ]
+}

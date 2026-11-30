@@ -1,0 +1,166 @@
+{
+  "comment": [
+    "DVB-T that finds what it receives: the FFT mode and guard interval at acquisition (ranked by the cyclic prefix,",
+    "taken when the TPS reads), the constellation and inner code rate from the TPS, which a branch of its own goes on",
+    "reading and drives the data branch by, from the super-frame it announces.",
+    "Non-hierarchical, 2K and 8K, at 64/7 MS/s (8 MHz channels). Receive only;",
+    "dvbt/native is the same chain with every parameter given, and transmits"
+  ],
+  "ref": "ETSI EN 300 744 V1.6.2",
+  "tags": ["dvb-t"],
+  "params": {
+    "mode": {"default": "2k", "choices": {"2k": {"n": 2048, "tps": 17}, "8k": {"n": 8192, "tps": 68}}},
+    "guard": {"default": "1/32", "choices": {"1/4": {"d": 4}, "1/8": {"d": 8}, "1/16": {"d": 16}, "1/32": {"d": 32}}},
+    "constellation": {
+      "default": "qpsk",
+      "choices": {"qpsk": {"v": 2}, "16qam": {"v": 4}, "64qam": {"v": 6}},
+      "blind": false,
+      "comment": "learned from the TPS at acquisition, which drives it from then on"
+    },
+    "rate": {
+      "default": "1/2",
+      "choices": {
+        "1/2": {"conv": "k7_171_133/1_2"},
+        "2/3": {"conv": "k7_171_133/2_3"},
+        "3/4": {"conv": "k7_171_133/3_4"},
+        "5/6": {"conv": "k7_171_133/5_6"},
+        "7/8": {"conv": "k7_171_133/7_8"}
+      },
+      "blind": false,
+      "comment": "learned from the TPS at acquisition, which drives it from then on"
+    },
+    "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
+  },
+  "requires": {
+    "baud": "64e6/7/mode.n",
+    "Fs": "64e6/7",
+    "bw": "7.61e6",
+    "min_samples": "Fs*0.1",
+    "comment": "baud: the subcarrier spacing (8 MHz channels)"
+  },
+  "detect": {
+    "params": ["mode", "guard"],
+    "window": {"calc": "(mode.n + mode.n//guard.d)*170"},
+    "rank": {"n_fft": {"calc": "mode.n"}, "n_cp": {"calc": "mode.n//guard.d"}},
+    "until": "tps",
+    "accept": {"message": "tps"},
+    "learn": {
+      "message": "tps",
+      "params": {
+        "constellation": {"calc": "['qpsk', '16qam', '64qam'][constellation]"},
+        "rate": {"calc": "['1/2', '2/3', '3/4', '5/6', '7/8'][rate_hp]"}
+      }
+    },
+    "lost": {"windows": 3, "message": "tps"}
+  },
+  "steps": [
+    {
+      "sync": "ofdm",
+      "id": "symbols",
+      "n_fft": {"param": "mode.n"},
+      "n_cp": {"expr": "mode.n//guard.d"},
+      "window": 0.004
+    },
+    {"wave": "ofdm", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}, "back": 8},
+    {
+      "sync": "ofdm",
+      "id": "pattern",
+      "method": "pilots",
+      "map": {"expr": "'dvbt/' + mode"},
+      "args": {"cp": {"expr": "mode.n//guard.d"}},
+      "shifts": {"param": "shifts"}
+    },
+    {"sync": "pilots", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
+    {
+      "branch": "channels",
+      "frame": {"expr": "68*mode.n"},
+      "order": ["tps", "data"],
+      "branches": {
+        "tps": [
+          {"symbol": "carriers", "id": "tps_cells", "map": {"expr": "'dvbt/tps_' + mode"}},
+          {"symbol": "differential", "lag": {"param": "mode.tps"}},
+          {"symbol": "spread", "id": "combine", "sequence": "chips/ones", "args": {"n": {"param": "mode.tps"}}},
+          {
+            "sync": "frame",
+            "id": "tps_frame",
+            "sequences": {"odd": {"word": "0x35EE", "bits": 16}, "even": {"word": "0xCA11", "bits": 16}},
+            "length": 67,
+            "polarity": false,
+            "threshold": 0.75,
+            "name": "tps_frame"
+          },
+          {"symbol": "constellation", "id": "tps_bits", "name": "psk/bpsk"},
+          {"code": "uncoded", "id": "tps_data"},
+          {"link": "header", "id": "tps", "name": "dvbt_tps"}
+        ],
+        "data": [
+          {
+            "symbol": "carriers",
+            "map": {"expr": "'dvbt/' + mode"},
+            "args": {"cp": {"expr": "mode.n//guard.d"}},
+            "id": "cells"
+          },
+          {"symbol": "interleave", "name": {"expr": "'block/dvbt_symbol_' + mode"}, "id": "symbol_deinterleave"},
+          {"symbol": "constellation", "name": {"expr": "'qam/dvbt2_' + constellation"}, "id": "demap"},
+          {
+            "code": "interleave",
+            "name": "block/dvbt_bit",
+            "args": {"v": {"expr": "constellation.v"}},
+            "id": "bit_deinterleave"
+          },
+          {"code": "conv", "name": {"param": "rate.conv"}, "id": "inner"},
+          {
+            "sync": "align",
+            "id": "packets",
+            "period": 204,
+            "pattern": [184, 71, 71, 71, 71, 71, 71, 71],
+            "name": "packets"
+          },
+          {"code": "interleave", "name": "forney/12_17"},
+          {"code": "block", "name": "rs/204_188"},
+          {
+            "sync": "align",
+            "id": "frames",
+            "period": 188,
+            "pattern": [184, 71, 71, 71, 71, 71, 71, 71],
+            "name": "frames",
+            "start": "pattern"
+          },
+          {
+            "code": "scramble",
+            "name": "additive/dvb_energy",
+            "message": {
+              "kind": "packet",
+              "bits": 1504,
+              "check": true,
+              "comment": "MPEG transport stream packets, sync byte first",
+              "fields": [{"name": "pid", "from": 11, "bits": 13}, {"name": "cc", "from": 28, "bits": 4}]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "tps_frame": {"drive": {"tps": {"frame": "frame"}}},
+    "tps": {
+      "on_change": true,
+      "drive": {
+        "demap": {
+          "name": {
+            "calc": "['qam/dvbt2_qpsk', 'qam/dvbt2_16qam', 'qam/dvbt2_64qam'][constellation if frame_number == 3 and hierarchy == 0 else 9]"
+          }
+        },
+        "bit_deinterleave": {
+          "args.v": {"calc": "[2, 4, 6][constellation if frame_number == 3 and hierarchy == 0 else 9]"}
+        },
+        "inner": {
+          "name": {
+            "calc": "['k7_171_133/1_2', 'k7_171_133/2_3', 'k7_171_133/3_4', 'k7_171_133/5_6', 'k7_171_133/7_8'][rate_hp if frame_number == 3 and hierarchy == 0 else 9]"
+          }
+        }
+      }
+    }
+  },
+  "capture": {"packet": {"linktype": "mpeg2_ts", "include": ["payload"], "fields": ["pid"]}}
+}

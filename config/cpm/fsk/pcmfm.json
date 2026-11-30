@@ -1,0 +1,12 @@
+{
+  "type": "cpm",
+  "comment": [
+    "IRIG 106 PCM/FM, h 0.7, as unfiltered NRZ (Equations 2-6 to 2-8).",
+    "Filtered PCM/FM adds a premodulation Bessel filter at 0.7 of the bit rate, which this leaves out"
+  ],
+  "ref": "IRIG 106-23 Chapter 2, 2.3.3.2",
+  "tags": ["irig106"],
+  "alphabet": 2,
+  "h": "7/10",
+  "pulse": "rect/frequency"
+}

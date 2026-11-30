@@ -1,10 +1,14 @@
-import copy
+import ast
+import contextlib
+import contextvars
+import difflib
 import os
 import re
 import sys
 import functools
 import json
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 
 from .errors import ConfigError, ConfigWarning
@@ -16,16 +20,114 @@ BYTE_ORDER = ">" if sys.byteorder == "big" else "<"
 # In a checkout that's config/ next to src/; an installed package carries a copy next to its modules (setup.py puts it there)
 # $RPPS_CONFIG_SHIPPED=0 (`use_shipped(False)`) leaves the shipped ones out: only the user's directories are searched.
 # $RPPS_CONFIG_TAGS=dvb-s2,lte (`select_tags`) narrows what the blind tools try (`ls(..., blind=True)`) to those tags.
+# Each directory has a name ($RPPS_CONFIG="my-hf=/cfg/hf", else its folder's; the shipped one "builtin"):
+# $RPPS_CONFIG_BLIND=my-hf (`select_paths`) narrows the blind tools to those directories and what their definitions use.
 _HERE = Path(__file__).resolve().parent
 PATH_CONFIG = _HERE.parents[1] / "config" if (_HERE.parents[1] / "config").is_dir() else _HERE / "config"
-_EXTRA: list = [Path(p) for p in os.environ.get("RPPS_CONFIG", "").split(os.pathsep) if p]
+BUILTIN = "builtin" # The shipped directory's name
+_NAME = re.compile(r"[A-Za-z0-9_.\-]+")
+_NAMES: dict = {} # str(directory) -> the name it was given (else its folder's)
+
+def _env_paths(text):
+    """The directories of $RPPS_CONFIG, each "path" or "name=path" """
+    out = []
+    for entry in filter(None, text.split(os.pathsep)):
+        name, eq, rest = entry.partition("=")
+        if eq and rest and _NAME.fullmatch(name):
+            _NAMES[str(Path(rest))] = _check_name(name)
+            entry = rest
+        out.append(Path(entry))
+    return out
+
+def _check_name(name):
+    if not _NAME.fullmatch(str(name)) or str(name) == BUILTIN:
+        raise ConfigError(f"{name!r} is not a config path's name (letters, digits, _ - .; {BUILTIN!r} is the shipped one's)")
+    return str(name)
+
+_EXTRA: list = _env_paths(os.environ.get("RPPS_CONFIG", ""))
 _SHIPPED = os.environ.get("RPPS_CONFIG_SHIPPED", "1").strip().lower() not in ("0", "false", "no", "off")
 _SELECTED = tuple(t.strip().lower() for t in os.environ.get("RPPS_CONFIG_TAGS", "").split(",") if t.strip()) or None
 _CHECKED = False # The selected tags checked against tags() (an environment variable's are checked at first use)
+_BLIND = tuple(n.strip() for n in os.environ.get("RPPS_CONFIG_BLIND", "").split(",") if n.strip()) or None
+SHIPPED_ONLY = ((), True, None, None, ()) # The `state` (for `restore`) that searches the shipped definitions alone
 
-def add_config_path(path):
-    """Search `path` (laid out like the shipped config/) before the packaged definitions"""
+def add_config_path(path, name=None):
+    """Search `path` (laid out like the shipped config/) before the packaged definitions. name: what `select_paths` and a
+    `save`'s dest call it (default: the folder's name; several directories may share one)"""
+    if name is not None:
+        _NAMES[str(Path(path))] = _check_name(name)
     _EXTRA.insert(0, Path(path))
+
+def path_name(root):
+    """The name of a config directory (see `add_config_path`)"""
+    root = Path(root)
+    return BUILTIN if root == PATH_CONFIG else _NAMES.get(str(root), root.resolve().name)
+
+def config_paths():
+    """[(name, directory)] of the config directories searched, highest priority first"""
+    return [(path_name(r), r) for r in roots()]
+
+def select_paths(names=None):
+    """Narrow what the blind tools try (identify, survey, solve, the catalogue: `ls(..., blind=True)`) to the definitions
+    of the named config directories, plus whatever those definitions use from any other (a profile's codes, tables,
+    headers and pulses, and what those use): `select_paths(["my-hf"])`. "builtin" is the shipped directory. None: every
+    one again. With `select_tags` too, a definition must pass both ($RPPS_CONFIG_BLIND, comma separated, at start).
+    Loading by name searches every directory whichever are selected"""
+    global _BLIND
+    sel = None if names is None else tuple(dict.fromkeys([names] if isinstance(names, str) else names))
+    if sel is not None:
+        _check_paths(sel)
+    _BLIND = sel or None
+
+def selected_paths():
+    """The names the blind tools are narrowed to (a tuple: `selecting`'s here, else `select_paths`'), or None for every
+    directory"""
+    sel = _effective()[1]
+    if sel is not None:
+        _check_paths(sel)
+    return sel
+
+KEEP = object() # `selecting`: leave this selection as it is
+_LOCAL = contextvars.ContextVar("rpps_selection", default=(KEEP, KEEP)) # (tags, paths) of the innermost `selecting`
+
+@contextlib.contextmanager
+def selecting(paths=KEEP, tags=KEEP):
+    """What the blind tools try, for the code within alone (this thread or task): `select_paths` and `select_tags` for
+    one finder beside another with its own
+
+        with rp.selecting(paths=["my-hf"]):
+            hf = rp.analysis.profile(source)
+
+    None: every directory (or tag) within, whatever is selected outside; left out: as outside. Nested, the inner one
+    holds. Threads started within start from the program's own selection"""
+    old_tags, old_paths = _LOCAL.get()
+    if tags is not KEEP:
+        old_tags = None if tags is None else _tag_tuple(tags) or None
+        if old_tags is not None:
+            _check_tags(old_tags)
+    if paths is not KEEP:
+        old_paths = None if paths is None else tuple(dict.fromkeys([paths] if isinstance(paths, str) else paths)) or None
+        if old_paths is not None:
+            _check_paths(old_paths)
+    token = _LOCAL.set((old_tags, old_paths))
+    try:
+        yield
+    finally:
+        _LOCAL.reset(token)
+
+def _effective():
+    """(tags, paths) as selected here"""
+    tags_, paths = _LOCAL.get()
+    return (_SELECTED if tags_ is KEEP else tags_), (_BLIND if paths is KEEP else paths)
+
+def _tag_tuple(tags):
+    return tuple(dict.fromkeys(str(t).strip().lower() for t in ([tags] if isinstance(tags, str) else tags)))
+
+def _check_paths(sel):
+    have = [n for n, _ in config_paths()]
+    if unknown := [n for n in sel if n not in have]:
+        raise ConfigError(f"select_paths: no config path {unknown} ($RPPS_CONFIG_BLIND or rp.select_paths){suggest(unknown[0], have)}; "
+                          f"have {list(dict.fromkeys(have))}")
 
 def use_shipped(on: bool = True):
     """Search the definitions shipped with RPPS (on, the default), or only the directories added with `add_config_path` /
@@ -40,16 +142,16 @@ def select_tags(tags=None):
     carrying one of `tags` (["dvb-s2", "lte"]), plus the untagged generic ones (a CRC-32, a K=7 code). None: every one
     ($RPPS_CONFIG_TAGS, comma separated, at start). A definition loads by name whichever tags are selected"""
     global _SELECTED, _CHECKED
-    sel = None if tags is None else tuple(dict.fromkeys(str(t).strip().lower() for t in ([tags] if isinstance(tags, str) else tags)))
+    sel = None if tags is None else _tag_tuple(tags)
     if sel is not None:
         _check_tags(sel)
     _SELECTED, _CHECKED = sel or None, True
 
 def selected_tags():
-    """The tags `select_tags` chose (a tuple), or None for every one"""
-    if _SELECTED is not None and not _CHECKED:
+    """The tags the blind tools are narrowed to (a tuple: `selecting`'s here, else `select_tags`'), or None for every one"""
+    if _LOCAL.get()[0] is KEEP and _SELECTED is not None and not _CHECKED:
         select_tags(_SELECTED)
-    return _SELECTED
+    return _effective()[0]
 
 def _check_tags(sel):
     unknown = sorted(set(sel) - set(tags()))
@@ -58,9 +160,10 @@ def _check_tags(sel):
 
 def restore(saved):
     """Search as a `state()` taken in another process does (a spawned worker starts from the environment alone)"""
-    global _SHIPPED, _SELECTED, _CHECKED
-    extra, _SHIPPED, _SELECTED = saved
+    global _SHIPPED, _SELECTED, _CHECKED, _BLIND
+    extra, _SHIPPED, _SELECTED, _BLIND, names = saved
     _EXTRA[:] = extra
+    _NAMES.update(names)
     _CHECKED = False
 
 def roots():
@@ -68,8 +171,10 @@ def roots():
     return [*_EXTRA, *([PATH_CONFIG] if _SHIPPED else [])]
 
 def state():
-    """What the definitions found and tried depend on: the directories, the shipped switch, the selected tags (a cache key)"""
-    return (tuple(_EXTRA), _SHIPPED, _SELECTED)
+    """What the definitions found and tried depend on: the directories, the shipped switch, the selected tags and paths,
+    the directories' names (a cache key)"""
+    return (tuple(_EXTRA), _SHIPPED, *_effective(),
+            tuple((str(p), _NAMES[str(p)]) for p in _EXTRA if str(p) in _NAMES))
 
 def layers(kind):
     """Directories holding definitions of a kind ("constellation", "fec", ...), highest priority first"""
@@ -125,15 +230,18 @@ def ls(domain, path=None, all=False, blind=False):
     """Definitions of a domain: {"<category>[/<group>]": [names]}, merged across layers (files straight in the domain are under the domain's name).
     all: also the abstract parents (definitions only children load).
     blind: only what the blind tools (identify, survey, solve, the catalogue) try: not the definitions tagged "example"
-    (made up to show a feature, no system uses them), and under `select_tags` only the tagged ones carrying a selected
-    tag (untagged generic ones stay: QPSK, whose DVB-S2 map is tagged, is still a generic set)"""
+    (made up to show a feature, no system uses them), under `select_tags` only the tagged ones carrying a selected
+    tag (untagged generic ones stay: QPSK, whose DVB-S2 map is tagged, is still a generic set), and under `select_paths`
+    only those of the selected directories and what they use"""
+    # (what the selected paths use depends on files of every resource, not this one's alone: part of the answer's key)
+    used = _in_selected_paths() if blind and selected_paths() else None
     roots_ = _roots(domain, path)
-    key = (domain, str(path) if path else None, all, blind, state(), selected_tags() if blind else None,
+    key = (domain, str(path) if path else None, all, blind, state(), selected_tags() if blind else None, used,
            tuple(_fingerprint(r) for r in roots_))
     hit = _LS.get(key)
     if hit is not None:
         return {k: list(v) for k, v in hit.items()}
-    out = _ls(domain, roots_, all, blind)
+    out = _ls(domain, roots_, all, blind, used)
     if len(_LS) > 256:
         _LS.clear()
     _LS[key] = out
@@ -162,7 +270,7 @@ def _fingerprint(root):
                         pass
     return tuple(sorted(out))
 
-def _ls(domain, roots_, all, blind):
+def _ls(domain, roots_, all, blind, used=None):
     out: dict = {}
     seen = set() # (a name a higher layer has decides, as `locate` does)
     sel = set(selected_tags() or ()) if blind else set()
@@ -176,12 +284,113 @@ def _ls(domain, roots_, all, blind):
             if not all and _head(f).get("abstract"):
                 continue
             if blind:
+                if used is not None and str(f) not in used:
+                    continue
                 t = file_tags(f)
                 if EXAMPLE in t or (sel and t and not sel & {*t, *(x for _, ts in map_tags(f) for x in ts)}):
                     continue
             out.setdefault(key, set()).add(f.stem)
     return {k: sorted(v) for k, v in sorted(out.items())}
 
+
+# ---- Selected paths: their definitions, and what those use
+
+_PATHS_USED: dict = {} # (state, the files' fingerprints) -> the files `select_paths` leaves the blind tools
+# Keys whose strings name no definition: prose, and words that say what a thing is ("link": "frame", "type": "rect")
+_NOT_REFS = ("comment", "ref", "title", "tags", "examples", "guess", "signal", "sync", "wave", "symbol", "code", "link",
+             "grid", "branch", "type", "kind", "method", "id", "unit", "base", "extends", "order", "mode", "when", "if",
+             "calc", "expr", "each", "message", "columns")
+
+def _in_selected_paths():
+    """str(file) of every definition of a selected directory (the one a lookup finds), and of every definition one of
+    those names, and so on: through each variant its params' choices make, so a name put together from them counts"""
+    key = (state(), tuple(_fingerprint(r) for r in roots()))
+    if (hit := _PATHS_USED.get(key)) is not None:
+        return hit
+    files: dict = {} # (domain, path below it) -> file, the first directory's
+    for root in roots():
+        for d in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else ():
+            for f in _files(d):
+                files.setdefault((d.name, f.relative_to(d).with_suffix("").as_posix().lower()), (f, root))
+    names: dict = {} # how a definition may be named -> files
+    profiles: dict = {} # a profile's reference ("<family>/<mode>") -> its file: named under a "profile" key alone
+    bare: dict = {}
+    for (domain, rel), (f, _) in files.items():
+        if domain in ("profile", "system"): # (their names are everyday words: "ofdm", "burst")
+            if domain == "profile":
+                profiles[rel] = f
+            continue
+        for n in (rel, f"{domain}/{rel}", rel.partition("/")[2]): # (below the resource, the whole path, below the category)
+            if n:
+                names.setdefault(n, []).append(f)
+        bare.setdefault((domain, rel.rsplit("/", 1)[-1]), []).append(f)
+    for (_, n), hits in bare.items(): # (a bare name stands for the one file of its resource that has it)
+        if len(hits) == 1:
+            names.setdefault(n, []).append(hits[0])
+    queue = [f for f, root in files.values() if path_name(root) in selected_paths()]
+    used = {str(f) for f in queue}
+    while queue:
+        said, said_profiles = _named(queue.pop())
+        for f in [f for s in said for f in names.get(s.lower(), ())] + [profiles[s] for s in said_profiles if s in profiles]:
+            if str(f) not in used:
+                used.add(str(f))
+                queue.append(f)
+    used = frozenset(used)
+    if len(_PATHS_USED) > 32:
+        _PATHS_USED.clear()
+    _PATHS_USED[key] = used
+    return used
+
+def _named(file):
+    """(the strings of a definition that may name another, those that name a profile): as written (parents applied), and
+    as each choice fills it in. A bare word the definition also uses for a step of its own (its kind or id: a control's
+    {"step": "frame"}) or a field names nothing"""
+    out, said_profiles, own = set(), set(), set()
+    def walk(v, key=None):
+        if isinstance(v, str):
+            out.add(v)
+            if key == "profile":
+                said_profiles.add(v.lower())
+        elif isinstance(v, dict):
+            own.update(str(v[k]).lower() for k in (*STEP_KINDS, "id") if isinstance(v.get(k), str))
+            if "bits" in v and isinstance(v.get("name"), str):
+                own.add(v["name"].lower())
+            for k, x in v.items():
+                if k not in _NOT_REFS:
+                    walk(x, k)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x, key)
+    try:
+        obj = expand(file)
+    except (ConfigError, OSError, ValueError):
+        return out, said_profiles # (a broken file names nothing; loading it says why)
+    walk(obj)
+    base = {k: v for k, v in examples(obj).items() if v is not None}
+    choices = [(k, c) for k, spec in (obj.get("params") or {}).items() if isinstance(spec, dict)
+               for c in spec.get("choices") or ()]
+    for given in (base, *({**base, k: c} for k, c in choices[:256])): # (a choice at a time)
+        try:
+            walk(resolve(obj, given, str(file), strict=False))
+        except Exception: # (params the file needs and gives no example of)
+            pass
+    return {s for s in out if "/" in s or s.lower() not in own}, said_profiles
+
+def in_path(name, all=False):
+    """{resource: [references]} of the definitions a lookup finds in the config directories called `name`"""
+    _check_paths((name,))
+    out: dict = {}
+    seen = set()
+    for root in roots():
+        for d in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else ():
+            for f in _files(d):
+                rel = f.relative_to(d).with_suffix("").as_posix()
+                if (d.name, rel) in seen:
+                    continue
+                seen.add((d.name, rel))
+                if path_name(root) == name and (all or not _head(f).get("abstract")):
+                    out.setdefault(d.name, []).append(rel)
+    return dict(sorted((k, sorted(v)) for k, v in out.items()))
 
 def _files(base):
     """The definitions below `base`: its files, and the variants their parents hold, each as the file it would be
@@ -203,15 +412,18 @@ def _real(path) -> Path:
 _LOCATED: dict = {} # str(resolved file) -> (domain, parts): where `locate` found it, for files below a `path` given to it
 
 def _index(base, fresh=False):
-    """The definitions below `base`, scanned once and again when `fresh` (a miss: a file may have been written since)"""
+    """The definitions below `base`, scanned once and again when `fresh` (a miss: a file may have been written since)
+    finds one added, removed or changed"""
     key = str(base)
-    if fresh or key not in _INDEX:
+    stamp = _fingerprint(base) if fresh or key not in _INDEX else None
+    if stamp is not None and (key not in _INDEX or _INDEX[key]["stamp"] != stamp):
         files = _files(base)
         names = {}
         for f in files:
             names.setdefault(f.stem.lower(), []).append(f)
-        _INDEX[key] = {"files": files, "names": names,
-                       "rel": {f.relative_to(base).with_suffix("").as_posix().lower(): f for f in files}}
+        cut = len(base.as_posix()) + 1 # (the names below `base`; relative_to is slow over hundreds of files)
+        _INDEX[key] = {"stamp": stamp, "files": files, "names": names,
+                       "rel": {f.as_posix()[cut:-len(".json")].lower(): f for f in files}}
     return _INDEX[key]
 
 def _lookup(domain, ref, ref_l, base, fresh):
@@ -223,6 +435,53 @@ def _lookup(domain, ref, ref_l, base, fresh):
             raise ConfigError(f"{domain}/{ref} is ambiguous, use one of {sorted(f.relative_to(base).with_suffix('').as_posix() for f in same)}")
         hit = same[0] if same else None
     return hit
+
+_RECORDING = contextvars.ContextVar("rpps_definitions_looked_up", default=None)
+
+@contextlib.contextmanager
+def recording():
+    """The definitions looked up within, as a list of (domain, parts) in the order `locate` finds them: what building
+    something reads (rp.profile.chart)"""
+    found: list = []
+    token = _RECORDING.set(found)
+    try:
+        yield found
+    finally:
+        _RECORDING.reset(token)
+
+def is_recording():
+    """Inside a `recording`: a cache that would skip loading a definition's own definitions is passed over"""
+    return _RECORDING.get() is not None
+
+# ---- Names that are not there
+
+def close(name, have):
+    """The names in `have` a misspelt `name` may have meant, closest first: whole, else by their last part"""
+    name, have = str(name).lower(), [str(h) for h in have]
+    lower = {h.lower(): h for h in have}
+    hits = difflib.get_close_matches(name, lower, 3, 0.75)
+    if not hits:
+        last = name.rsplit("/", 1)[-1]
+        tails: dict = {}
+        for h in lower:
+            tails.setdefault(h.rsplit("/", 1)[-1], []).append(h)
+        hits = [h for t in difflib.get_close_matches(last, tails, 3, 0.6) for h in tails[t]][:3]
+    return [lower[h] for h in hits]
+
+def suggest(name, have):
+    """"; did you mean 'x'?" for a name not among `have`, or "" when none is close"""
+    hits = close(name, have)
+    return f"; did you mean {' or '.join(repr(h) for h in hits)}?" if hits else ""
+
+LISTED = 20 # Names an error lists in full; past that it names the close ones and how to list them
+
+def hint(domain, ref, have):
+    """What an error says after "no definition `ref`": the close names, and all of them or how to list them.
+    have: `ls`'s answer ({folder: [names]}), or a list of references"""
+    if isinstance(have, dict):
+        have = [n if key == domain else f"{key}/{n}" for key, names in have.items() for n in names]
+    more = f"; have {have}" if len(have) <= LISTED else f" (python -m rpps ls {domain} lists them)"
+    return suggest(ref, have) + more
 
 def locate(domain, ref, category=None, path=None):
     """Find a definition by reference: (file, parts) or (None, None). `parts` is the file's path below the domain, without ".json",
@@ -241,6 +500,8 @@ def locate(domain, ref, category=None, path=None):
         if hit is not None:
             parts = hit.relative_to(root).with_suffix("").parts
             _LOCATED[str(_real(str(hit)))] = (domain, parts)
+            if (found := _RECORDING.get()) is not None:
+                found.append((domain, parts))
             return hit, parts
     return None, None
 
@@ -254,7 +515,14 @@ def read_raw(path):
     v = _variant(path)
     if v is not None:
         return json.loads(json.dumps(v[1]))
-    return json.loads(Path(path).read_text())
+    return _json(path)
+
+def _json(path):
+    """The JSON in a file; a mistake in it is a ConfigError naming the file, line and column"""
+    try:
+        return json.loads(Path(path).read_text())
+    except json.JSONDecodeError as e:
+        raise ConfigError(f"{path}:{e.lineno}:{e.colno}: {e.msg}") from None
 
 # ---- Variants: a parent's children written as rows of it, each a definition named as a file next to the parent would be
 
@@ -332,7 +600,7 @@ def _head(f):
     mt = f.stat().st_mtime_ns
     hit = _HEAD.get(key)
     if hit is None or hit[0] != mt:
-        raw = json.loads(f.read_text())
+        raw = _json(f)
         kids = variants(f, raw)
         for k in _KIDS.pop(key, ()):
             _VARIANTS.pop(k, None)
@@ -523,12 +791,31 @@ def expand(path, _chain=()):
     directories change (a step built per burst or per frame reads its definitions again): each call gets its own copy"""
     key = str(path)
     hit = _EXPANDED.get(key)
-    if hit is not None and hit[0][0] == state() and all(_stamp(f) == t for f, t in hit[0][1]):
-        return copy.deepcopy(hit[1])
+    if hit is not None and _current(hit[0]):
+        return _copy(hit[1])
     files = []
     obj = _expand(Path(path), _chain, files)
     _EXPANDED[key] = ((state(), tuple(files)), obj)
-    return copy.deepcopy(obj)
+    return _copy(obj)
+
+def _copy(v):
+    """A definition's own copy: its dicts and lists new, the numbers and strings in them shared (what JSON holds, many
+    times faster than copy.deepcopy)"""
+    if v.__class__ is dict:
+        return {k: _copy(x) for k, x in v.items()}
+    if v.__class__ is list:
+        return [_copy(x) if x.__class__ is dict or x.__class__ is list else x for x in v]
+    return v
+
+def _current(seen):
+    """Whether what an `expand` was worked out from (the config state, its files' times) still holds"""
+    return seen[0] == state() and all(_stamp(f) == t for f, t in seen[1])
+
+def stamp(file):
+    """What the definition `read(file)` gives was worked out from: compare it to tell whether an object built from it
+    still holds (the config state, each file of its "extends" chain and its time)"""
+    read(file)
+    return _EXPANDED[str(file)][0]
 
 def _expand(path, _chain, files):
     files.append((str(path), _stamp(path)))
@@ -539,17 +826,104 @@ def _expand(path, _chain, files):
     obj = {"base": base, **join_comments(raw, str(path))}
     ref = obj.get("extends")
     if ref is None:
-        return obj
+        return spliced(obj, str(path))
     parent = _parent(path, ref)
     chain = (*_chain, _real(str(path)))
     if _real(str(parent)) in chain:
         raise ConfigError(f"extends loops: {' -> '.join(str(p) for p in (*chain, _real(str(parent))))}")
+    above = _expand(Path(parent), chain, files)
+    obj = spliced(obj, str(path), above.get("define")) # (a child may use its parents' values in what it writes)
     try:
-        return {**merge(_expand(Path(parent), chain, files), obj), "base": base}
+        return {**merge(above, obj), "base": base}
     except ConfigError as e:
         if str(path) in str(e):
             raise
         raise ConfigError(f"{path}: {e}") from None
+
+# ---- Values written once and used in several places: "define" and "$use"
+
+def spliced(obj, where="definition", inherited=None):
+    """`obj` with every {"$use": name} replaced by that name's value under "define" (or `inherited`'s, a parent's)
+
+        "define": {"cells": {"map": "x/1k", "args": {"cp": {"param": "cp"}}}, "chain{n}": [...]},
+        "steps": [{"$use": "cells", "symbol": "carriers"},                 an object: the other keys put over it
+                  {"$use": "chain", "$with": {"n": "_a"}}]                 a list in a list: its items spliced in
+
+    In an object, the value must be an object: the object's other keys go over its keys (one given null takes a key
+    out). "$use" may be a list of names, or of {"$use": name, "$with": {...}}, merged in order. In a list, a value
+    that is a list puts its items there. "$with" gives text for each "{x}" in the value's strings and keys (a string that
+    is "{x}" alone takes the value as it is, whatever it is). A value may use others"""
+    defs = {**(inherited or {}), **(obj.get("define") or {})}
+    out = {k: (v if k == "define" else _splice(v, defs, where, ())) for k, v in obj.items()}
+    if defs:
+        out["define"] = defs
+    return out
+
+def _splice(v, defs, where, using):
+    if v.__class__ is list:
+        out = []
+        for x in v:
+            if x.__class__ is dict and "$use" in x:
+                y = _use(x, defs, where, using)
+                out.extend(y) if y.__class__ is list else out.append(y)
+            else:
+                out.append(_splice(x, defs, where, using))
+        return out
+    if v.__class__ is dict:
+        if "$use" in v:
+            return _use(v, defs, where, using)
+        return {k: _splice(x, defs, where, using) for k, x in v.items()}
+    return v
+
+def _use(v, defs, where, using):
+    """What {"$use": ..., "$with": ..., other keys} stands for"""
+    own = {k: _splice(x, defs, where, using) for k, x in v.items() if k not in ("$use", "$with", "when")}
+    names = v["$use"] if isinstance(v["$use"], list) else [v["$use"]]
+    got = []
+    for n in names:
+        given = v.get("$with") or {}
+        if isinstance(n, dict):
+            if set(n) - {"$use", "$with"}:
+                raise ConfigError(f"{where}: \"$use\" takes names, or {{\"$use\": name, \"$with\": {{...}}}}, not {n!r}")
+            given, n = {**given, **(n.get("$with") or {})}, n.get("$use")
+        if not isinstance(n, str) or n not in defs:
+            raise ConfigError(f"{where}: \"$use\" {n!r} is not under \"define\" ({sorted(defs)})")
+        if n in using:
+            raise ConfigError(f"{where}: \"define\" uses itself: {' -> '.join((*using, n))}")
+        got.append(_splice(_filled(defs[n], given), defs, where, (*using, n)))
+    if len(got) == 1 and not own and got[0].__class__ is not dict:
+        out = got[0]
+    else:
+        if any(g.__class__ is not dict for g in got):
+            raise ConfigError(f"{where}: \"$use\" {v['$use']!r}: only objects merge, with each other or with other keys")
+        out = {}
+        for g in got:
+            out.update(g)
+        for k, x in own.items():
+            if x is None:
+                out.pop(k, None)
+            else:
+                out[k] = x
+    if "when" in v: # (the item's own condition: on an object, or on each item it splices into a list)
+        both = lambda x: {**x, "when": v["when"] if "when" not in x else f"({v['when']}) and ({x['when']})"}
+        out = [both(x) for x in out] if out.__class__ is list else both(out)
+    return out
+
+def _filled(v, given):
+    """A defined value with "{x}" replaced in its strings by `given`'s x"""
+    if not given:
+        return _copy(v)
+    if v.__class__ is str:
+        if v[:1] == "{" and v[-1:] == "}" and v[1:-1] in given:
+            return _copy(given[v[1:-1]])
+        for k, x in given.items():
+            v = v.replace("{" + k + "}", str(x))
+        return v
+    if v.__class__ is dict:
+        return {_filled(k, given): _filled(x, given) for k, x in v.items()}
+    if v.__class__ is list:
+        return [_filled(x, given) for x in v]
+    return v
 
 # ---- Tags: who uses a definition (a standard, a system), from the list in config/tags.json
 
@@ -614,16 +988,39 @@ def tagged(tag=None, all=False):
         raise ConfigError(f"No tag {tag!r}, have {sorted(tags())}")
     return found.get(t, {})
 
+_RESOLVED: dict = {} # (file, its params) -> (what it was worked out from, the definition resolved)
+_RESOLVED_KEPT = 256
+
+def resolve_file(file, params=None, name="definition", strict=True):
+    """`resolve(read(file), params, name, strict)`, kept until a file of its "extends" chain or the config directories
+    change (a profile loads the same long interleaver for each of its branches): each call gets its own copy.
+    Params JSON can't say, and a definition filled from a table, are worked out each time"""
+    try:
+        key = (str(file), json.dumps(params or {}, sort_keys=True), strict)
+    except (TypeError, ValueError):
+        return resolve(read(file), params, name, strict)
+    obj = read(file) if (hit := _RESOLVED.get(key)) is None or not _current(hit[0]) else None
+    if obj is None:
+        return _copy(hit[1])
+    out = resolve(obj, params, name, strict)
+    if not any(isinstance(v, dict) and "table" in v for v in (obj.get("params") or {}).values()):
+        if len(_RESOLVED) >= _RESOLVED_KEPT:
+            _RESOLVED.clear()
+        _RESOLVED[key] = (_EXPANDED[str(file)][0], out)
+    return _copy(out)
+
 def load(domain, name, category=None, path=None, params=None, example=False):
     """Load `name` of a domain: find the file, then hand its object to the loader of its "base" category.
     params: values for the definition's parameters (see `resolve`). example: fill the others with their examples"""
     file = find(domain, name, category, path)
     if file is None:
-        raise FileNotFoundError(f"{domain}/{name}: not found, have {ls(domain, path)}")
-    obj = read(file)
+        have = ls(domain, path)
+        if category and category != domain: # (references below the category, as `name` is)
+            have = {k.partition("/")[2] or domain: v for k, v in have.items() if k.partition("/")[0] == category}
+        raise FileNotFoundError(f"{domain}/{name}: not found{hint(domain, name, have)}")
     if example:
-        params = {**examples(obj), **(params or {})}
-    return load_obj(domain, name, obj, params)
+        params = {**examples(read(file)), **(params or {})}
+    return load_obj(domain, name, resolve_file(file, params, f"{domain}/{name}"), None, resolved=True)
 
 def load_ref(ref, **params):
     """Any definition by its path below config/: `rp.load("fec/block/rs/204_188")`, `rp.load("crc/crc32_mpeg2")`,
@@ -642,29 +1039,36 @@ class Keys(dict):
     """A dict that records which keys were asked for (`read`), so the keys nothing used can be reported. Going over it
     (iterating, items(), copying) counts as using every key: whatever took the whole dict decides. `read` can be one set
     shared by several Keys (a sync step and the settings merged into its method)"""
+    allowed = None # The keys that may be asked for (a step's declared ones, while the tests build it), None: any
+
     def __init__(self, *args, read=None, **kw):
         super().__init__(*args, **kw)
         self.read = set() if read is None else read
         self.whole = False
 
-    def __getitem__(self, k):
+    def _note(self, k):
+        if self.allowed is not None and k not in self.allowed:
+            raise AssertionError(f"a step builder reads the key {k!r}, which its declaration lacks (rpps.profile.steps)")
         self.read.add(k)
+
+    def __getitem__(self, k):
+        self._note(k)
         return super().__getitem__(k)
 
     def get(self, k, default=None):
-        self.read.add(k)
+        self._note(k)
         return super().get(k, default)
 
     def __contains__(self, k):
-        self.read.add(k)
+        self._note(k)
         return super().__contains__(k)
 
     def pop(self, k, *default):
-        self.read.add(k)
+        self._note(k)
         return super().pop(k, *default)
 
     def setdefault(self, k, default=None):
-        self.read.add(k)
+        self._note(k)
         return super().setdefault(k, default)
 
     def _all(self):
@@ -696,22 +1100,26 @@ def unused(obj, exempt=()):
         return []
     return sorted(k for k in dict.keys(obj) if k not in obj.read and k not in exempt)
 
-def warn_unused(obj, where, exempt=(), stacklevel=3):
-    """A ConfigWarning naming the keys of `obj` nothing read"""
+def warn_unused(obj, where, exempt=(), stacklevel=3, known=()):
+    """A ConfigWarning naming the keys of `obj` nothing read. known: the keys it could have said, to suggest from"""
     import warnings
     keys = unused(obj, exempt)
     if keys:
-        warnings.warn(f"{where}: {', '.join(repr(k) for k in keys)} not used (misspelt, or not a setting of what it names)",
+        near = "".join(suggest(k, known) for k in keys if k not in known)
+        warnings.warn(f"{where}: {', '.join(repr(k) for k in keys)} not used (misspelt, or not a setting of what it names){near}",
                       ConfigWarning, stacklevel=stacklevel)
     return keys
 
 # What a definition carries for the loaders around it, never read by its own loader ("guess": what a blind tool that
 # found it measured)
-DEFINITION_KEYS = ("base", "comment", "ref", "extends", "abstract", "tags", "params", "examples", "guess", "variants")
+DEFINITION_KEYS = ("base", "comment", "ref", "extends", "abstract", "tags", "params", "derive", "examples", "guess",
+                   "variants", "define")
 
-def load_obj(domain, name, obj, params=None):
-    """Build a definition already read from JSON (or made in code) with the loader of its "base" """
-    obj = resolve(join_comments(obj, f"{domain}/{name}"), params, f"{domain}/{name}")
+def load_obj(domain, name, obj, params=None, resolved=False):
+    """Build a definition already read from JSON (or made in code) with the loader of its "base" (resolved: its
+    parameters are filled in already, `resolve_file`)"""
+    if not resolved:
+        obj = resolve(join_comments(obj, f"{domain}/{name}"), params, f"{domain}/{name}")
     d = _DOMAINS.get(domain)
     base = str(obj.get("base", "")).lower()
     if d is None or base not in d.loaders:
@@ -719,9 +1127,124 @@ def load_obj(domain, name, obj, params=None):
     if domain == "profile": # (a profile checks its own keys and its steps': rpps.profile.Profile)
         return d.loaders[base](name, obj)
     obj = Keys(obj)
-    out = d.loaders[base](name, obj)
-    warn_unused(obj, f"{domain}/{name}", DEFINITION_KEYS)
+    kind = dict.get(obj, "type", dict.get(obj, "kind"))
+    keys = definition_keys(domain, base, kind if kind is None or isinstance(kind, str) else None)
+    if keys is not None:
+        validate_keys(obj, keys, f"{domain}/{name}", (*DEFINITION_KEYS, "type", "kind"))
+        if STRICT:
+            obj.allowed = frozenset((*keys, *DEFINITION_KEYS, "type", "kind"))
+    try:
+        out = d.loaders[base](name, obj)
+    except ConfigError:
+        raise
+    except (KeyError, IndexError, TypeError, ValueError) as e:
+        raise _bad_definition(f"{domain}/{name}", obj, keys or (), e) from e
+    finally:
+        obj.allowed = None
+    warn_unused(obj, f"{domain}/{name}", DEFINITION_KEYS, known=keys or ())
     return out
+
+class _BadValue(ConfigError, ValueError):
+    """A loader's ValueError, of a definition"""
+
+def _bad_definition(where, obj, declared, e):
+    """What a loader raised, as the ConfigError that names the definition: a key it takes and the definition lacks, else
+    the loader's own words"""
+    if isinstance(e, KeyError) and e.args and isinstance(e.args[0], str):
+        k = e.args[0]
+        if k in declared and not dict.__contains__(obj, k):
+            return ConfigError(f"{where}: needs {k!r}")
+        return ConfigError(f"{where}: no {k!r}")
+    if isinstance(e, ValueError):
+        return _BadValue(f"{where}: {e}")
+    return ConfigError(f"{where}: {type(e).__name__}: {e}")
+
+# ---- Declared keys: what a definition or a profile step takes
+
+TYPES = {"int": "a whole number", "float": "a number", "str": "a string", "bool": "true or false", "list": "a list",
+         "dict": "an object", "any": "any value"}
+
+@dataclass(frozen=True)
+class Key:
+    """A key a step kind or sync method takes. type: of `TYPES`, alternatives joined by "|" ("float|list"); null is
+    always accepted (the operator's default). choices: the values it takes, when only some"""
+    type: str = "any"
+    help: str = ""
+    required: bool = False
+    choices: tuple = ()
+
+    @classmethod
+    def of(cls, v):
+        """A Key, or its short form: "<type>[!][{a,b}] help", "!" for a required one ("int! decimation ratio")"""
+        if isinstance(v, Key):
+            return v
+        head, _, text = str(v).partition(" ")
+        head, brace, choices = head.partition("{")
+        out = cls(head.rstrip("!"), text.strip(), head.endswith("!"), tuple(choices.rstrip("}").split(",")) if brace else ())
+        if bad := [t for t in out.type.split("|") if t not in TYPES]:
+            raise ValueError(f"key {v!r}: no type {bad[0]!r} (have {sorted(TYPES)})")
+        return out
+
+    def wrong(self, value):
+        """What is wrong with a value ("takes a number, not 'four'"), None when it will do"""
+        if value is None:
+            return None
+        if not any(_is(value, t) for t in self.type.split("|")):
+            return f"takes {' or '.join(TYPES[t] for t in self.type.split('|'))}, not {value!r}"
+        if self.choices and str(value) not in self.choices:
+            return f"is one of {', '.join(self.choices)}, not {value!r}"
+        return None
+
+def _is(v, t):
+    if getattr(v, "ndim", None) == 0: # (a numpy scalar: a spec made in code)
+        v = v.item()
+    if t == "any":
+        return True
+    if t == "bool":
+        return isinstance(v, bool) or (isinstance(v, int) and v in (0, 1))
+    if t in ("int", "float"):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and (t == "float" or float(v).is_integer())
+    if t == "str":
+        return isinstance(v, str)
+    if t == "dict":
+        return isinstance(v, dict)
+    return isinstance(v, (list, tuple)) or getattr(v, "ndim", 0) > 0
+
+DEFINITION_TYPES = {} # (resource, base, type) -> {key: Key}; type "*": every type of that base
+STRICT = False        # The tests' switch: a loader or step builder reading a key its declaration lacks is an error
+_DECLARED = False     # rpps._definition_keys read
+
+def declare_definition(domain, keys, type=None, base=None):
+    """The keys of a kind of definition: {name: Key or "<type>[!] help"} (see `Key.of`) for `domain`'s definitions of
+    `type` (its "type", a pulse's "kind"; None: those that say none; "*": any) in the folder `base` (default: the
+    resource's own). Checked when one loads: a missing required key or a value of the wrong type is a ConfigError, and
+    an unused key's warning suggests from them"""
+    _shipped_keys() # (so a declaration made now goes over a shipped one, not under it)
+    DEFINITION_TYPES[(domain, base or domain, type)] = {k: Key.of(v) for k, v in keys.items()}
+
+def definition_keys(domain, base=None, type=None):
+    """{key: Key} a definition of that resource, folder and type takes, None when that kind is not declared"""
+    _shipped_keys()
+    base = base or domain
+    return DEFINITION_TYPES.get((domain, base, type), DEFINITION_TYPES.get((domain, base, "*")))
+
+def _shipped_keys():
+    global _DECLARED
+    if not _DECLARED:
+        _DECLARED = True
+        from . import _definition_keys # noqa: F401 (declares the shipped kinds)
+
+def validate_keys(values, keys, where, common=()):
+    """The missing required keys and wrong values of a definition or step, all in one ConfigError (values read without
+    being recorded as used: `Keys`). common: keys that are not its own, left out of the suggestions"""
+    missing = [k for k, key in keys.items() if key.required and not dict.__contains__(values, k)]
+    wrong = [f"{k!r} {why}" for k, key in keys.items()
+             if dict.__contains__(values, k) and (why := key.wrong(dict.__getitem__(values, k)))]
+    if missing:
+        near = "".join(suggest(k, missing) for k in dict.keys(values) if k not in keys and k not in common)
+        wrong.insert(0, f"needs {', '.join(repr(k) for k in missing)}{near}")
+    if wrong:
+        raise ConfigError(f"{where}: {'; '.join(wrong)}")
 
 # ---- Parameters given when a definition is loaded
 
@@ -746,10 +1269,16 @@ def resolve(obj, params=None, name="definition", strict=True):
         {..., "when": "modulation == '16qam'"}                  in a list: the item only where the expression holds
     ("each" lists and "when" are applied even in a definition without parameters.)
     An expression may use + - * // % ** << >> & | ^ ~, comparisons, `a if c else b`, and/or, number, string and list
-    literals, indexing, min / max / abs / len / ceil / floor / round / log2: no calls beyond those, no attributes but a
+    literals, indexing, min / max / abs / len / ceil / floor / round / log2 / popcount (ones of an integer): no calls beyond those, no attributes but a
     choice's fields.
 
+    "derive": {name: expression, ...} names values worked out from the parameters, in order (each may use those before
+    it), for a definition whose values share long expressions; they are used as parameters are, and are not given.
+
     A param may say its "type" (int, float, str, bool), "min" and "max": a value outside them is an error at load.
+
+    A parameter may name a "table" (config/table, one key column): its value picks a row, whose columns are the values
+    of the other parameters that were not given and default to null (a reference waveform's id filling in its numbers).
 
     A parameter may list its "choices": the values it takes, each with a bundle of fields one choice sets together
         "modulation": {"default": "qpsk", "choices": {"qpsk": {"constellation": "qpsk", "bits": 2},
@@ -759,24 +1288,53 @@ def resolve(obj, params=None, name="definition", strict=True):
     strict: a parameter the definition does not declare is an error (a typo); a chain passes its parameters on
     with strict=False, so each stage takes the ones it knows.
     """
+    if "define" in obj: # (a definition made in code: one read from a file is spliced already)
+        obj = {k: v for k, v in spliced(obj, name).items() if k != "define"}
     params = dict(params or {})
     decl = declared(obj)
     unknown = [k for k in params if k not in decl]
     if unknown and strict:
-        raise ConfigError(f"{name}: unknown parameter(s) {unknown}; it takes {sorted(decl) or 'none'}")
+        near = "".join(suggest(k, decl) for k in unknown)
+        raise ConfigError(f"{name}: unknown parameter(s) {unknown}; it takes {sorted(decl) or 'none'}{near}")
     values = {k: params.get(k, v) for k, v in decl.items()}
+    _from_table(obj, values, name)
     missing = [k for k, v in values.items() if v is None]
     if missing and _uses_params(obj):
         raise ConfigError(f"{name}: parameter(s) {missing} needed, e.g. load(..., {missing[0]}=...)")
-    if not (decl or _uses_params(obj)):
+    derive = obj.get("derive") or {}
+    if not (decl or derive or _uses_params(obj)):
         return obj
     typed(obj, values, name)
     values = chosen(obj, values, name)
+    for k, e in derive.items():
+        if k in decl:
+            raise ConfigError(f"{name}: derive {k!r} is a parameter's name")
+        values[k] = evaluate(e, values, f"{name}: derive {k}")
     out = _subst(obj, values, name)
     if decl: # The filled-in definition says what it was given: `declared` of it gives the values used, not the defaults
         out = dict(out)
         out["params"] = {k: ({**v, "default": values[k]} if isinstance(v, dict) else values[k]) for k, v in obj["params"].items()}
     return out
+
+def _from_table(obj, values, name):
+    """A param with "table": its value picks a row of that table (config/table, one key column), whose columns fill the
+    other params that have no value (not given, default null)"""
+    for k, spec in (obj.get("params") or {}).items():
+        if not isinstance(spec, dict) or "table" not in spec or values.get(k) is None:
+            continue
+        file = find("table", spec["table"])
+        if file is None:
+            raise ConfigError(f"{name}: param {k}: no table {spec['table']!r}")
+        t = read(file)
+        key, columns = t.get("key"), t.get("columns", [])
+        key = key[0] if isinstance(key, list) and len(key) == 1 else key
+        if key not in columns:
+            raise ConfigError(f"{name}: param {k}: table {spec['table']!r} needs one key column")
+        at = columns.index(key)
+        for row in t.get("rows", []):
+            if row[at] == values[k]:
+                values.update({c: v for c, v in zip(columns, row) if c != k and c in values and values[c] is None})
+                break
 
 def _choice(choices, value):
     """The key of `choices` (a list, or a dict of bundles) that is `value`: equal, or its text (JSON keys are strings)"""
@@ -824,7 +1382,7 @@ def chosen(obj, values, name="definition"):
 
 def _uses_params(v):
     if isinstance(v, dict):
-        return "param" in v or "expr" in v or "each" in v or "when" in v or any(_uses_params(x) for k, x in v.items() if k != "params")
+        return "param" in v or "expr" in v or "each" in v or "when" in v or any(_uses_params(x) for k, x in v.items() if k not in ("params", "derive"))
     if isinstance(v, list):
         return any(_uses_params(x) for x in v)
     return False
@@ -839,8 +1397,12 @@ def _subst(v, values, name):
             return evaluate(v["expr"], values, name)
         if set(v) <= {"each", "n", "comment"} and "each" in v: # A list: the expression at i = 0 .. n-1
             n = _subst(v["n"], values, name)
-            return [evaluate(v["each"], {**values, "i": i}, name) for i in range(int(n))]
-        return {k: (x if k == "params" else _subst(x, values, name)) for k, x in v.items()}
+            at = dict(values) # (one copy, `i` set in it: a list can be thousands long)
+            out = []
+            for at["i"] in range(int(n)):
+                out.append(evaluate(v["each"], at, name))
+            return out
+        return {k: (x if k in ("params", "derive") else _subst(x, values, name)) for k, x in v.items()}
     if isinstance(v, list):
         out = []
         for x in v:
@@ -854,70 +1416,81 @@ def _subst(v, values, name):
 
 import math as _math
 _FUNCS = {"min": min, "max": max, "abs": abs, "len": len, "ceil": _math.ceil, "floor": _math.floor, "round": round,
-          "log2": _math.log2}
+          "log2": _math.log2, "popcount": lambda v: bin(v).count("1")}
 
 def evaluate(expr, values, name="expression"):
-    """Value of a small integer expression over `values` (see `resolve`): parsed, never handed to eval()"""
-    import ast
-    import operator as op
-    bins = {ast.Add: op.add, ast.Sub: op.sub, ast.Mult: op.mul, ast.FloorDiv: op.floordiv, ast.Mod: op.mod, ast.Pow: op.pow,
-            ast.LShift: op.lshift, ast.RShift: op.rshift, ast.BitAnd: op.and_, ast.BitOr: op.or_, ast.BitXor: op.xor, ast.Div: op.truediv}
-    cmps = {ast.Eq: op.eq, ast.NotEq: op.ne, ast.Lt: op.lt, ast.LtE: op.le, ast.Gt: op.gt, ast.GtE: op.ge,
-            ast.In: lambda a, b: a in b, ast.NotIn: lambda a, b: a not in b}
-    def ev(n):
-        if isinstance(n, ast.Expression):
-            return ev(n.body)
-        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float, bool, str)):
-            return n.value
-        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name): # A choice's field
-            k = f"{n.value.id}.{n.attr}"
-            if k in values:
-                return values[k]
-            raise ConfigError(f"{name}: {expr!r} uses {k!r}, which is not a choice's field ({sorted(values)})")
-        if isinstance(n, ast.Name):
-            if n.id in values:
-                return values[n.id]
-            raise ConfigError(f"{name}: {expr!r} uses {n.id!r}, which is not a parameter ({sorted(values)})")
-        if isinstance(n, ast.BinOp) and type(n.op) in bins:
-            return bins[type(n.op)](ev(n.left), ev(n.right))
-        if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd, ast.Invert, ast.Not)):
-            x = ev(n.operand)
-            return {ast.USub: lambda: -x, ast.UAdd: lambda: +x, ast.Invert: lambda: ~x, ast.Not: lambda: not x}[type(n.op)]()
-        if isinstance(n, ast.Compare) and all(type(o) in cmps for o in n.ops):
-            left = ev(n.left)
-            for o, c in zip(n.ops, n.comparators):
-                right = ev(c)
-                if not cmps[type(o)](left, right):
-                    return False
-                left = right
-            return True
-        if isinstance(n, ast.BoolOp): # Short-circuit, as Python does: `length > 0 and flags & 16` with no flags field
-            v = None
-            for x in n.values:
-                v = ev(x)
-                if (not v) if isinstance(n.op, ast.And) else v:
-                    return v
-            return v
-        if isinstance(n, ast.IfExp):
-            return ev(n.body) if ev(n.test) else ev(n.orelse)
-        if isinstance(n, (ast.List, ast.Tuple)):
-            return [ev(x) for x in n.elts]
-        if isinstance(n, ast.Subscript):
-            return ev(n.value)[ev(n.slice)]
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _FUNCS and not n.keywords:
-            return _FUNCS[n.func.id](*[ev(a) for a in n.args])
-        raise ConfigError(f"{name}: {expr!r}: {type(n).__name__} is not allowed in a definition expression")
+    """Value of a small integer expression over `values` (see `resolve`): parsed and checked node by node, then compiled
+    (never handed to eval() as written)"""
     try:
-        tree = _parse(str(expr))
+        fn, used = _compile(str(expr))
     except SyntaxError as e:
         raise ConfigError(f"{name}: can't parse {expr!r}: {e.msg}") from None
-    return ev(tree)
+    try:
+        r = fn(values)
+        if getattr(r, "ndim", None) == 0 and r.dtype.kind == "b": # (a numpy scalar's comparison)
+            return bool(r)
+        return r
+    except _Refused as e:
+        raise ConfigError(f"{name}: {expr!r}: {e} is not allowed in a definition expression") from None
+    except KeyError as e:
+        # A name the values don't have, told only when it is reached (`flags and flags & 16` with no flags field)
+        k = e.args[0] if e.args else None
+        if k in used and k not in values:
+            what = "a choice's field" if used[k] else "a parameter"
+            raise ConfigError(f"{name}: {expr!r} uses {k!r}, which is not {what} ({sorted(values)})") from None
+        raise
 
-@functools.lru_cache(maxsize=1024)
-def _parse(expr):
-    """The parsed expression, once per text (an "each" list evaluates the same one at every i); the tree is only read"""
-    import ast
-    return ast.parse(expr, mode="eval")
+class _Refused(Exception):
+    """A node an expression may not have, reached"""
+
+def _refuse(what):
+    raise _Refused(what)
+
+_BINS = (ast.Add, ast.Sub, ast.Mult, ast.FloorDiv, ast.Mod, ast.Pow, ast.LShift, ast.RShift, ast.BitAnd, ast.BitOr, ast.BitXor, ast.Div)
+_UNARY = (ast.USub, ast.UAdd, ast.Invert, ast.Not)
+_CMPS = (ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn)
+_GLOBALS = {"__builtins__": {}, "_refuse": _refuse, **{f"_{k}": v for k, v in _FUNCS.items()}}
+
+@functools.lru_cache(maxsize=4096)
+def _compile(expr):
+    """(function of the values, {name it may look up: is a choice's field}), once per text
+
+    The tree is rebuilt from the allowed nodes alone: every name becomes a look-up in the values, every call one of
+    `_FUNCS`, and anything else a refusal raised if it is reached."""
+    used = {}
+    call = lambda f, *args: ast.Call(ast.Name(f, ast.Load()), list(args), [])
+    def look(key, attribute):
+        used[key] = attribute
+        return ast.Subscript(ast.Name("_v", ast.Load()), ast.Constant(key), ast.Load())
+    def walk(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float, bool, str, type(None))):
+            return ast.Constant(n.value)
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name): # A choice's field
+            return look(f"{n.value.id}.{n.attr}", True)
+        if isinstance(n, ast.Name):
+            return look(n.id, False)
+        if isinstance(n, ast.BinOp) and isinstance(n.op, _BINS):
+            return ast.BinOp(walk(n.left), n.op, walk(n.right))
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, _UNARY):
+            return ast.UnaryOp(n.op, walk(n.operand))
+        if isinstance(n, ast.Compare) and all(isinstance(o, _CMPS) for o in n.ops):
+            return ast.Compare(walk(n.left), n.ops, [walk(x) for x in n.comparators])
+        if isinstance(n, ast.BoolOp):
+            return ast.BoolOp(n.op, [walk(x) for x in n.values])
+        if isinstance(n, ast.IfExp):
+            return ast.IfExp(walk(n.test), walk(n.body), walk(n.orelse))
+        if isinstance(n, (ast.List, ast.Tuple)):
+            return ast.List([walk(x) for x in n.elts], ast.Load())
+        if isinstance(n, ast.Subscript) and not isinstance(n.slice, ast.Slice):
+            return ast.Subscript(walk(n.value), walk(n.slice), ast.Load())
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _FUNCS and not n.keywords:
+            return call(f"_{n.func.id}", *[walk(a) for a in n.args])
+        what = n.slice if isinstance(n, ast.Subscript) else n
+        return call("_refuse", ast.Constant(type(what).__name__))
+    body = walk(ast.parse(expr, mode="eval").body)
+    args = ast.arguments(posonlyargs=[], args=[ast.arg("_v")], kwonlyargs=[], kw_defaults=[], defaults=[])
+    tree = ast.fix_missing_locations(ast.Expression(ast.Lambda(args, body)))
+    return eval(compile(tree, "<definition>", "eval"), _GLOBALS), used
 
 # ---- Writing definitions
 
@@ -978,22 +1551,38 @@ def save(domain, category, ref, obj, dest=None, overwrite=False):
     folder says it, and must say the same (`base_of`)
 
     ref: the name, with any group folders ("taps/my_filter"): lowercase letters, digits, "_", "-" and "." in each part, never absolute or "..".
-    dest: a config directory laid out like config/; default the first one added with `add_config_path`. Never the shipped
+    dest: a config directory laid out like config/, or the name of one searched (`add_config_path`); default the first one
+    added with `add_config_path`. Never the shipped
     config/ by default: pass dest=_config.PATH_CONFIG to write there on purpose. Refuses to replace an existing file unless `overwrite`"""
     ref = str(ref).lower()
     if not ref or not all(re.fullmatch(r"[a-z0-9_.\-]+", part) and not part.startswith(".") for part in ref.split("/")):
         raise ValueError(f"{ref!r} is not a definition name: use lowercase letters, digits, _ - . in folders and name")
     if not dest and not _EXTRA:
         raise ConfigError("save: no destination; pass dest=<config dir> or add one with rp.add_config_path(dir)")
-    root = Path(dest) if dest else _EXTRA[0]
+    root = _destination(dest) if dest else _EXTRA[0]
     parts = (*([category] if category and category != domain else []), *ref.split("/"))
-    out = file_obj(domain, parts, obj)
+    out = file_obj(domain, parts, _plain(obj))
     file = root.joinpath(domain, *parts[:-1], f"{parts[-1]}.json")
     if file.exists() and not overwrite:
         raise FileExistsError(f"{file} exists (overwrite=True replaces it)")
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(format_json(out) + "\n")
     return file
+
+def _plain(v):
+    """A definition made in code as JSON holds it: numpy's arrays and numbers as lists and numbers, tuples and sets as lists"""
+    if isinstance(v, dict):
+        return {_plain(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, set)):
+        return [_plain(x) for x in v]
+    return v.tolist() if hasattr(v, "tolist") else v
+
+def _destination(dest):
+    """The directory a `save`'s dest means: the config directory of that name, else the path itself"""
+    hits = [r for n, r in config_paths() if n == str(dest)]
+    if len(hits) > 1:
+        raise ConfigError(f"save: {dest!r} names several config directories ({', '.join(map(str, hits))}): give the path")
+    return hits[0] if hits else Path(dest)
 
 def file_obj(domain, parts, obj):
     """A definition made in code as its file at `parts` below `domain` holds it: without "base", which the folder says,

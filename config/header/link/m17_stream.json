@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "M17 stream frame contents after their decode: end-of-stream bit, 15-bit frame number, 128 stream bits (Codec 2",
+    "voice or data), 144 bits"
+  ],
+  "ref": "M17 Protocol Specification, Stream Frames",
+  "tags": ["m17"],
+  "order": "msb",
+  "fields": [{"name": "eos", "bits": 1}, {"name": "fn", "bits": 15}, {"name": "stream", "type": "bytes", "bytes": 16}],
+  "payload": "0",
+  "framed": true,
+  "length": 144
+}

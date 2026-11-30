@@ -1,0 +1,47 @@
+{
+  "comment": [
+    "WSPR (the 2 minute mode): each transmission found by the sync bits its 162 symbols carry (pattern/wspr) over",
+    "time, frequency and drift, the sync tone taken off, the data bit demodulated as 2-FSK, the K=32 rate 1/2",
+    "convolutional code decoded sequentially. A message is the 50 bits, with the packed callsign, grid and power of a",
+    "type 1 message as numbers (not unpacked into text); crc_ok False where the decoder gave up (WSPR carries no CRC).",
+    "The capture is complex samples at sps x 12000/8192 samples/s (93.75 by default) with the signals' centre within",
+    "`freq` of 0"
+  ],
+  "ref": "WSJT-X lib/wsprd: wsprd.c, wsprsim_utils.c, fano.c",
+  "tags": ["wspr"],
+  "params": {
+    "sps": {"default": 64, "type": "int", "min": 8, "comment": "samples per symbol"},
+    "freq": {"default": 15.0, "type": "float", "min": 0, "comment": "centre searched within +-freq Hz"},
+    "drift": {
+      "default": 0.0,
+      "type": "float",
+      "min": 0,
+      "comment": "frequency drift searched, Hz/s (wsprd: 4 Hz over 111 s)"
+    },
+    "pfa": {"default": 0.001, "type": "float", "min": 0, "blind": false, "comment": "false alarms per search window"}
+  },
+  "requires": {"baud": "12000/8192", "Fs": "baud*sps", "bw": "6", "min_samples": "Fs*110.6"},
+  "loopback": {"bits": 50},
+  "steps": [
+    {
+      "sync": "search",
+      "sequence": "pattern/wspr",
+      "args": {"sps": {"param": "sps"}},
+      "freq": {"param": "freq"},
+      "drift": {"param": "drift"},
+      "pfa": {"param": "pfa"},
+      "rep": "symbols"
+    },
+    {"symbol": "keying", "name": "tones/wspr", "args": {"sps": {"param": "sps"}}, "noise": "estimate"},
+    {
+      "code": "block",
+      "name": "sequential/wspr",
+      "message": {
+        "bits": 50,
+        "kind": "wspr",
+        "check": "fano",
+        "fields": [{"name": "callsign", "bits": 28}, {"name": "grid", "bits": 15}, {"name": "power", "bits": 7}]
+      }
+    }
+  ]
+}

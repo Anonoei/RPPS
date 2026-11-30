@@ -1,0 +1,10 @@
+{
+  "extends": "uep/dab",
+  "comment": [
+    "DAB FIC: 3 FIBs (768 bits) to 2304 in modes I, II and IV, 4 FIBs (1024) to 3072 in mode III (blocks 29):",
+    "`blocks` blocks of puncturing index 16, 3 of 15, the tail"
+  ],
+  "ref": "ETSI EN 300 401 V1.4.1 11.2",
+  "params": {"blocks": {"default": 21, "choices": [21, 29], "comment": "29: mode III"}},
+  "parts": [{"coded": {"expr": "blocks*96"}, "puncture": "16"}, {"coded": 288, "puncture": "15"}]
+}

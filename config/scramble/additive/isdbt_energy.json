@@ -1,0 +1,21 @@
+{
+  "type": "additive",
+  "comment": [
+    "ISDB-T energy dispersal 1+x^14+x^15, restarted every OFDM frame of a layer's packets at the byte after a sync",
+    "byte; sync bytes are skipped over (the stream starts on the one before a frame)"
+  ],
+  "ref": "ARIB STD-B31 V2.2-E1 3.5",
+  "tags": ["isdb-t"],
+  "params": {
+    "segments": {"default": 13, "type": "int", "min": 1, "max": 13},
+    "nc": {"default": 96, "type": "int", "choices": [96, 192, 384]},
+    "v": {"default": 2, "type": "int", "choices": [2, 4, 6]},
+    "rate": {"default": 0, "type": "int", "min": 0, "max": 4, "comment": "1/2, 2/3, 3/4, 5/6, 7/8"}
+  },
+  "sequence": "dvb_energy",
+  "frame": {
+    "bytes": {"expr": "204*(segments*(nc//8)*v*[1, 2, 3, 5, 7][rate]//[2, 3, 4, 6, 8][rate])"},
+    "sync_period": 204,
+    "sync_bytes": 1
+  }
+}

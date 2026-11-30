@@ -1,0 +1,15 @@
+{
+  "type": "precoder",
+  "comment": [
+    "MIL-STD-188-181's differential coding for QPSK / SOQPSK, each rail on its own:",
+    "C(k) = C(k-2) ^ m(k), the first bit on I; then the ternary precoder that makes the offset-QPSK equivalent.",
+    "The standard asks for OQPSK interoperability and does not write that precoder out:",
+    "it is IRIG 106's (Equation 2-17)"
+  ],
+  "ref": "MIL-STD-188-181A 5.1.8; IRIG 106-23 Chapter 2, Equation 2-17",
+  "tags": ["milstd188181"],
+  "stages": [
+    {"differential": {"lag": 2}},
+    {"map": {"memory": 2, "table": [[0, 1, 0, -1, -1, 0, 1, 0], [0, -1, 0, 1, 1, 0, -1, 0]]}}
+  ]
+}

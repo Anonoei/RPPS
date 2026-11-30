@@ -1,0 +1,46 @@
+{
+  "comment": [
+    "A LoRa-like chirp frame in one configuration: implicit header (the length given), low data rate optimization",
+    "(every block at sf-2 bits a symbol: mandatory at 125 kHz for SF11 and SF12), coding rate 4/8.",
+    "Frames found by their preamble over time and frequency (pattern/lora:",
+    "the up and down chirps tell them apart), the symbols demodulated by dechirping (cyclic keying), deinterleaved,",
+    "Hamming (8,4) decoded and dewhitened; out come `length` payload bytes.",
+    "The capture is at one sample per chip (the sample rate the bandwidth). Not covered:",
+    "the explicit header, coding rates 4/5 to 4/7, blocks at the full sf bits a symbol, the payload CRC (a frame is",
+    "passed unchecked)"
+  ],
+  "ref": "gr-lora_sdr (J. Tapparel, EPFL): modulate, interleaver, gray_demap, hamming_enc, whitening",
+  "tags": ["lora"],
+  "params": {
+    "sf": {"default": 7, "type": "int", "min": 7, "max": 12, "comment": "spreading factor"},
+    "bw": {"default": 125000.0, "type": "float", "min": 1, "comment": "bandwidth, Hz"},
+    "length": {"default": 16, "type": "int", "min": 1, "max": 255, "comment": "payload bytes"},
+    "sync1": {"default": 8, "type": "int", "min": 0, "comment": "first sync symbol (sync word 0x12: 8; 0x34: 24)"},
+    "sync2": {"default": 16, "type": "int", "min": 0, "comment": "second sync symbol (sync word 0x12: 16; 0x34: 32)"},
+    "freq": {"default": 10000.0, "type": "float", "min": 0, "comment": "carrier offset searched, +-Hz"},
+    "pfa": {"default": 0.001, "type": "float", "min": 0, "blind": false, "comment": "false alarms per search window"}
+  },
+  "requires": {"baud": "bw/2**sf", "Fs": "bw", "bw": "bw", "min_samples": "20*2**sf"},
+  "loopback": {"bytes": 16},
+  "steps": [
+    {
+      "sync": "search",
+      "sequence": "pattern/lora",
+      "args": {
+        "sf": {"param": "sf"},
+        "sync1": {"param": "sync1"},
+        "sync2": {"param": "sync2"},
+        "symbols": {"expr": "8*((2*length + sf - 3)//(sf - 2))"},
+        "bw": {"param": "bw"}
+      },
+      "freq": {"param": "freq"},
+      "pfa": {"param": "pfa"},
+      "rep": "symbols"
+    },
+    {"symbol": "keying", "name": "cyclic/lora_ldro", "args": {"sf": {"param": "sf"}}, "noise": "estimate"},
+    {"code": "interleave", "name": "block/lora_ldro", "args": {"sf": {"param": "sf"}}},
+    {"code": "block", "name": "hamming/lora_8_4"},
+    {"code": "scramble", "id": "whiten", "name": "additive/lora"},
+    {"code": "interleave", "name": "block/lsb_first", "message": {"bits": {"expr": "8*length"}, "kind": "payload"}}
+  ]
+}

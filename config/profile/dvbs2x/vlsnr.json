@@ -1,0 +1,190 @@
+{
+  "comment": [
+    "DVB-S2X VL-SNR frames (EN 302 307-2 5.5.2.5-5.5.4): QPSK 2/9 and pi/2-BPSK, some with spreading factor 2, normal,",
+    "medium and short FECFRAMEs, shortened and punctured. After the PLHEADER (PLS 129 or 131) comes the 900-symbol",
+    "VL-SNR header; the frame sync correlates both, 990 known symbols, in parts and then whole with the carrier offset",
+    "searched (rpps.sync.FrameSync `search`: +-0.004 cycles a symbol), and the header says each frame's code, pilot",
+    "layout and scrambling (table dvbs2x/vlsnr). The PL scrambling restarts after the PLHEADER, counts over the",
+    "unscrambled VL-SNR header, and turns pi/2-BPSK data by 180 degrees, pilots by 90.",
+    "Carrier phase and what offset is left: one line a frame by maximum likelihood over its pilots (no phase noise",
+    "followed within a frame). Timing: Oerder and Meyr over long windows, no gate (the clock rate it takes from noise",
+    "ahead of a carrier can stay wrong: begin a capture within a few frames of the signal).",
+    "A dummy frame only ends the frame before it. Not read:",
+    "DVB-S2 and S2X frames between them (dvbs2x/normal reads those), a carrier offset past the search.",
+    "Out come the BBFRAME data fields. Transmitting, the caller's fields per frame (inverted, walsh), else the",
+    "parameters"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.5.2-5.5.4",
+  "tags": ["dvb-s2x"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per symbol"},
+    "walsh": {
+      "default": 1,
+      "comment": "transmit: the VL-SNR header's sequence of a frame the caller gives none for (1: 1/5 medium)"
+    },
+    "inverted": {"default": 0, "comment": "transmit: and whether it is sent inverted"},
+    "pulse": {"default": "rrc/0p35", "comment": "the transmit pulse, and so the matched filter (DVB-S2X's roll-offs)"}
+  },
+  "requires": {
+    "baud": null,
+    "Fs": "baud*sps",
+    "bw": "1.35*baud",
+    "min_samples": "2*sps*33282",
+    "comment": "any symbol rate; the carrier within 0.004 of the symbol rate"
+  },
+  "loopback": {"bytes": 20},
+  "steps": [
+    {"wave": "shape", "pulse": {"param": "pulse"}, "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "oerder_meyr", "window": 0, "min_symbols": 16384, "gate": 0},
+    {
+      "sync": "frame",
+      "sequences": {
+        "index0": {
+          "parts": [
+            {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 0, "pilots": 1}},
+            {"header": "dvbs2x_vlsnr", "values": {"inverted": 0, "walsh": 0}}
+          ],
+          "fields": {"inverted": 0, "walsh": 0}
+        },
+        "index1": {
+          "parts": [
+            {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 0, "pilots": 1}},
+            {"header": "dvbs2x_vlsnr", "values": {"inverted": 0, "walsh": 1}}
+          ],
+          "fields": {"inverted": 0, "walsh": 1}
+        },
+        "index2": {
+          "parts": [
+            {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 0, "pilots": 1}},
+            {"header": "dvbs2x_vlsnr", "values": {"inverted": 0, "walsh": 2}}
+          ],
+          "fields": {"inverted": 0, "walsh": 2}
+        },
+        "index3": {
+          "parts": [
+            {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 0, "pilots": 1}},
+            {"header": "dvbs2x_vlsnr", "values": {"inverted": 0, "walsh": 3}}
+          ],
+          "fields": {"inverted": 0, "walsh": 3}
+        },
+        "index4": {
+          "parts": [
+            {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 0, "pilots": 1}},
+            {"header": "dvbs2x_vlsnr", "values": {"inverted": 0, "walsh": 4}}
+          ],
+          "fields": {"inverted": 0, "walsh": 4}
+        },
+        "index5": {
+          "parts": [
+            {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 0, "pilots": 1}},
+            {"header": "dvbs2x_vlsnr", "values": {"inverted": 0, "walsh": 7}}
+          ],
+          "fields": {"inverted": 0, "walsh": 7}
+        },
+        "index9": {
+          "parts": [
+            {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 1, "pilots": 1}},
+            {"header": "dvbs2x_vlsnr", "values": {"inverted": 0, "walsh": 6}}
+          ],
+          "fields": {"inverted": 0, "walsh": 6}
+        },
+        "index10": {
+          "parts": [
+            {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 1, "pilots": 1}},
+            {"header": "dvbs2x_vlsnr", "values": {"inverted": 0, "walsh": 5}}
+          ],
+          "fields": {"inverted": 0, "walsh": 5}
+        },
+        "index11": {
+          "parts": [
+            {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 1, "pilots": 1}},
+            {"header": "dvbs2x_vlsnr", "values": {"inverted": 1, "walsh": 8}}
+          ],
+          "fields": {"inverted": 1, "walsh": 8}
+        },
+        "dummy": {
+          "parts": [
+            {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 1, "pilots": 1}},
+            {"header": "dvbs2x_vlsnr", "values": {"inverted": 0, "walsh": 9}}
+          ],
+          "fields": {"inverted": 0, "walsh": 9}
+        }
+      },
+      "segments": [92, 148, 204, 260, 316, 372, 428, 484, 540, 596, 652, 708, 764, 820, 876, 932],
+      "search": 0.004,
+      "max_length": 33282
+    },
+    {"symbol": "header", "id": "pls", "name": "dvbs2_pl", "read": false},
+    {"symbol": "header", "id": "vlh", "name": "dvbs2x_vlsnr"},
+    {
+      "symbol": "scramble",
+      "id": "plscram",
+      "sequence": "dvbs2_pl",
+      "offsets": [131972, 900],
+      "step": 180,
+      "layout": "dvbs2x/vlsnr_set1",
+      "known_step": 90
+    },
+    {"sync": "carrier", "id": "phase", "method": "pilots", "layout": "dvbs2x/vlsnr_set1", "search": 0.0005},
+    {"symbol": "pilots", "id": "pilots", "layout": "dvbs2x/vlsnr_set1"},
+    {"symbol": "scramble", "id": "pi2", "phases": [45, 135]},
+    {"symbol": "constellation", "id": "map", "name": "psk/bpsk"},
+    {"code": "block", "id": "ldpc", "name": "ldpc/dvbs2x_vlsnr_medium_1_5"},
+    {"code": "block", "id": "bch", "name": "bch/dvbs2x_medium_1_5"},
+    {"code": "scramble", "id": "bbscram", "name": "additive/dvbs2_bb"},
+    {"link": "header", "id": "bbheader", "name": "dvbs2_bb"}
+  ],
+  "controls": {
+    "frame": {"drive": {"pls": {"frame": "frame"}, "vlh": {"frame": "frame"}}},
+    "pls": {
+      "on": "tx",
+      "table": "dvbs2x/vlsnr",
+      "key": ["inverted", "walsh"],
+      "default": {"inverted": {"param": "inverted"}, "walsh": {"param": "walsh"}},
+      "frame": {"calc": "kbch - 80"},
+      "drive": {
+        "pls": {
+          "frame": {"calc": "1"},
+          "s2x": {"calc": "1"},
+          "modcod": {"calc": "0"},
+          "short": {"calc": "set - 1"},
+          "pilots": {"calc": "1"}
+        },
+        "vlh": {"frame": {"calc": "1"}, "inverted": "inverted", "walsh": "walsh"},
+        "plscram": {"layout": "layout", "data": "data", "step": "step"},
+        "phase": {"layout": "layout", "data": "data"},
+        "pilots": {"layout": "layout", "data": "data"},
+        "pi2": {"phases": "turns"},
+        "map": {"name": "constellation", "mapping": "mapping"},
+        "ldpc": {"name": "ldpc"},
+        "bch": {"name": "bch"},
+        "bbscram": {"length": "kbch"},
+        "bbheader": {"length": "kbch"}
+      }
+    },
+    "vlh": {
+      "on": "rx",
+      "table": "dvbs2x/vlsnr",
+      "key": ["inverted", "walsh"],
+      "drive": {
+        "plscram": {"layout": "layout", "data": "data", "step": "step"},
+        "phase": {"layout": "layout", "data": "data"},
+        "pilots": {"layout": "layout", "data": "data"},
+        "pi2": {"phases": "turns"},
+        "map": {"name": "constellation", "mapping": "mapping"},
+        "ldpc": {"name": "ldpc"},
+        "bch": {"name": "bch"},
+        "bbscram": {"length": "kbch"},
+        "bbheader": {"length": "kbch"}
+      }
+    }
+  },
+  "capture": {
+    "bbheader": {
+      "linktype": "upper_pdu",
+      "dissector": "dvb-s2_modeadapt",
+      "include": ["header", "payload"],
+      "fields": ["ts_gs", "sis", "ccm", "dfl", "syncd"]
+    }
+  }
+}

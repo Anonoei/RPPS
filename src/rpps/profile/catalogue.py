@@ -104,7 +104,7 @@ def info(name, baud=None, **params):
     """A profile described (ProfileInfo), its requires evaluated with these params (the defaults otherwise) and `baud`"""
     file = _config.find("profile", name)
     if file is None:
-        raise FileNotFoundError(f"profile/{name}: not found, have {_config.ls('profile')}")
+        raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
     obj = _config.read(file)
     decl = obj.get("params") or {}
     unknown = set(params) - set(decl)
@@ -172,20 +172,23 @@ def variants(name, limit=64):
     import itertools
     file = _config.find("profile", name)
     if file is None:
-        raise FileNotFoundError(f"profile/{name}: not found, have {_config.ls('profile')}")
+        raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
     decl = _config.read(file).get("params") or {}
+    axes = [k for k, spec in decl.items() if isinstance(spec, dict) and spec.get("choices") and spec.get("blind", True)]
+    return combinations(decl, axes, limit)
+
+def combinations(decl, params, limit=64):
+    """Every combination of the "choices" of `params` (of a definition's declared params, `decl`), each param's default
+    first, at most `limit` of them; [{}] for no params"""
+    import itertools
     axes = []
-    for k, spec in decl.items():
-        if isinstance(spec, dict) and spec.get("choices") and spec.get("blind", True):
-            keys = list(spec["choices"])
-            default = spec.get("default")
-            first = next((c for c in keys if c == default or (isinstance(c, str) and c == str(default))), None)
-            vals = [default] if first is not None else []
-            vals += [c for c in keys if c is not first]
-            axes.append((k, vals))
-    if not axes:
-        return [{}]
-    return [dict(zip([k for k, _ in axes], combo)) for combo in itertools.islice(itertools.product(*[v for _, v in axes]), limit)]
+    for k in params:
+        keys = list(decl[k]["choices"])
+        default = decl[k].get("default")
+        first = next((c for c in keys if c == default or (isinstance(c, str) and c == str(default))), None)
+        vals = [default] if first is not None else []
+        axes.append(vals + [c for c in keys if c is not first])
+    return [dict(zip(params, combo)) for combo in itertools.islice(itertools.product(*axes), limit)]
 
 def catalogue():
     """Every profile there is, described (with its defaults), by name"""

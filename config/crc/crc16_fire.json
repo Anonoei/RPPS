@@ -1,0 +1,16 @@
+{
+  "type": "crc",
+  "comment": [
+    "The Fire code (x^11 + 1)(x^5 + x^3 + x^2 + x + 1) as a 16-bit check word from zero, as DAB+ checks its audio",
+    "super frame header (the word first, over the nine bytes after it)"
+  ],
+  "ref": "ETSI TS 102 563 V2.1.1 5.2",
+  "tags": ["dab"],
+  "width": 16,
+  "poly": "0x782f",
+  "init": 0,
+  "refin": false,
+  "refout": false,
+  "xorout": 0,
+  "check": "0xf8fa"
+}

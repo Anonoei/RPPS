@@ -1,0 +1,24 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-SH EFRAME: the encapsulation header (input stream type, user packet and data field lengths, sync byte,",
+    "reserved, the FEC block's counter) and a CRC-16 over it, then DFL bits of data field, padded to the 12282 of a",
+    "turbo word"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.1.2, 5.2",
+  "tags": ["dvb-sh"],
+  "order": "msb",
+  "fields": [
+    {"name": "tis", "bits": 2, "default": 3},
+    {"name": "upl", "bits": 16, "default": 1504},
+    {"name": "dfl", "bits": 16, "tx": "bits"},
+    {"name": "sync", "bits": 8, "default": 71},
+    {"name": "rfu", "bits": 32},
+    {"name": "cb_sh", "bits": 14},
+    {"name": "cb_fb", "bits": 10}
+  ],
+  "crc": "crc16_ccitt_false",
+  "payload": "dfl",
+  "framed": true,
+  "length": 12282
+}

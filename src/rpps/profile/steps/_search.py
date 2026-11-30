@@ -1,0 +1,61 @@
+"""The pattern search steps: `{"sync": "search"}` (a block per detection) and `{"sync": "follow"}` (a spreading code)"""
+from ...base.types import Rep
+from ...errors import ConfigError
+from ._core import STAGE, register_step, _need, _given
+
+def _patterns(spec, where):
+    """The pattern a step names: "sequence" (a pattern definition) with "args"; "indices": {parameter: [values]}, the
+    patterns of those values searched together, each detection's fields saying which"""
+    from ... import sequence
+    name, args = _need(spec, "sequence", where), dict(spec.get("args") or {})
+    indices = spec.get("indices")
+    def load(**more):
+        p = sequence.load(name, **args, **more)
+        if not isinstance(p, sequence.Pattern):
+            raise ConfigError(f"{where}: sequence {name!r} is not a pattern")
+        return p
+    if not indices:
+        return load(), load()
+    if not isinstance(indices, dict) or len(indices) != 1 or not next(iter(indices.values())):
+        raise ConfigError(f"{where}: indices is {{parameter: [values]}}")
+    (key, values), = indices.items()
+    return {f"{key}{v}": (load(**{key: v}), {key: v}) for v in values}, load(**{key: values[0]})
+
+@register_step("sync", "search")
+def _search(kind, spec, rep, ctx):
+    """A pattern anywhere in time and frequency (rpps.sync.PatternSearch): {"sync": "search", "sequence": a pattern,
+    "args", "indices", "freq": Hz or [low, high], "step", "drift", "drift_step", "pfa", "window", "limit", "data",
+    "length", "guard", "derotate", "normalize", "rep": "samples" | "symbols" (chips, for symbol keying)}. The steps after
+    it are built anew for every detection (rpps.profile.burst); its fields drive controls. Transmitting
+    (rpps.sync.SearchTx): each burst's data in the first pattern's frame; "gap_s", "ramp_s", "Fs" """
+    from ... import sync
+    where = "sync search"
+    if rep is not None and rep != Rep.SAMPLES:
+        raise ConfigError(f"{where}: searches samples, not {rep}")
+    patterns, first = _patterns(spec, where)
+    try:
+        op = sync.PatternSearch(patterns, **_given(spec, ("freq", "step", "drift", "drift_step", "pfa", "window", "limit",
+                                                          "data", "length", "guard", "derotate", "normalize", "rep")),
+                                name=spec.get("id", "search"))
+        tx = sync.SearchTx(first, spec.get("Fs"), spec.get("gap_s", 0.0), spec.get("ramp_s", 0.0))
+    except ValueError as e:
+        raise ConfigError(f"{where}: {e}") from None
+    return [(STAGE, op)], [(STAGE, tx)], Rep.SYMBOLS if op.rep == "symbols" else Rep.SAMPLES
+
+@register_step("sync", "follow")
+def _follow(kind, spec, rep, ctx):
+    """A continuous spreading code found and followed (rpps.sync.PatternTrack): {"sync": "follow", "sequence", "args",
+    "indices", "freq", "step", "pfa", "window", "spacing", "bw", "misses", "output": "prompt" | "samples", "samples",
+    "sps", "carrier"}. Receive only"""
+    from ... import sync
+    where = "sync follow"
+    if rep is not None and rep != Rep.SAMPLES:
+        raise ConfigError(f"{where}: follows samples, not {rep}")
+    patterns, _ = _patterns(spec, where)
+    try:
+        op = sync.PatternTrack(patterns, **_given(spec, ("freq", "step", "pfa", "window", "spacing", "bw", "misses",
+                                                         "output", "samples", "sps", "carrier")),
+                               name=spec.get("id", "follow"))
+    except ValueError as e:
+        raise ConfigError(f"{where}: {e}") from None
+    return [(STAGE, op)], [], Rep.SAMPLES

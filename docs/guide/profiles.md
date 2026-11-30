@@ -7,9 +7,28 @@ use it instead of chaining operators by hand: the header-driven changes (lengths
 ```
 python -m rpps ls profile                 # the shipped profiles
 python -m rpps show profile/ble/adv       # one, with its parents applied
+python -m rpps graph ble/adv              # what it needs and does, as a flow chart
 python -m rpps steps                      # the step kinds and sync methods a profile can name
+python -m rpps steps sync timing          # the keys a kind and its methods take
 python -m rpps rx ble/adv capture.cf32 --fs 4e6 --param channel=38
 python -m rpps tx ble/adv out.cf32 --rate 1e6 --random 20 --packet 20 --param channel=38 --field type=2
+```
+
+## What a profile does
+`python -m rpps graph <profile>` (`rp.profile.chart`) builds a profile and charts it: the params and their choices, the
+sample rate and bandwidth it needs, its steps and branches in receive order with the definitions each reads (and those
+read), the frames a branch takes, which header drives which step, the messages it gives, and the definitions that extend
+it or name it. `--mermaid` gives a diagram for a Markdown page, `--html FILE` a page whose definitions open on a click,
+`--json` the data; `--param` charts a variant. Any definition charts by its path (`fec/block/rs/204_188`).
+Every shipped profile's chart is on the site: [Shipped profiles](../profiles/index.md).
+```python
+import rpps as rp
+
+c = rp.profile.chart("gsm/downlink")
+print(c.text())                                     # the tree the command prints
+assert c.data["requires"]["bw"] == 200e3
+assert [b["name"] for b in c.data["steps"][-1]["branches"]] == ["sch", "ccch"]
+diagram, page = c.mermaid(), c.html()
 ```
 
 ## Transmit and receive
@@ -18,7 +37,47 @@ python -m rpps tx ble/adv out.cf32 --rate 1e6 --random 20 --packet 20 --param ch
 --8<-- "examples/profile_loopback.py"
 ```
 
+## Checking one
+
+```
+python -m rpps check my_config/profile/mine/mode.json --loopback --bytes 200
+python -m rpps show profile/mine/mode --param mod=16qam        # one variant, its params filled in
+```
+
+`rpps check` (`rp.profile.check`) takes a profile's name, any `<resource>/<name>` or a file in a config directory, and
+says everything wrong at once: each failed step, each key nothing reads, in every variant the params' choices make. It
+lists the steps with the representation each takes and gives, and whether the profile transmits. `--loopback`
+transmits random bytes and receives them: how many items each step read (the first that read none is where it stops),
+the messages and how many passed their checks, and how much of what was sent came out. It is a smoke test on a clean
+signal. A profile says in `"loopback"` what a transmission of its own takes, which `check` then uses; yours should too:
+
+```json
+"loopback": {"params": {"centre": 0}, "bytes": 20, "frames": 3}
+```
+
+`params` are those its own output is received with (AX.25's audio `centre` is 0 for complex baseband), `bytes` (or
+`bits`) and `frames` how much a send and how many, `data` what it is (`"ts"`: transport packets; `"text"`), `fields`
+the header fields sent, and for frames of branches `branches` (each one's bits) and `rate`
+([`rp.profile.check`](../api/profile.md)).
+
+```python
+import rpps as rp
+
+r = rp.profile.check("ax25/afsk1200", loopback=True)
+assert r.ok and r.loopback["recovered"][0] == r.loopback["recovered"][1]
+```
+
 ## Writing one
+
+[Profile steps](../api/steps.md) lists every kind and method with the keys it takes; a missing key or a value of the
+wrong type is an error naming the step when the profile loads. An editor can complete and check them from a JSON Schema:
+`python -m rpps schema -o .vscode/schemas/profile.schema.json` and, in VS Code's settings,
+
+```json
+"json.schemas": [{"fileMatch": ["**/config/profile/**/*.json"], "url": "./.vscode/schemas/profile.schema.json"}]
+```
+
+(`tools/builder.py -s` writes every resource's schema in a checkout, whose settings name them.)
 
 A profile lives in `config/profile/<family>/<mode>.json` (or your own config directory: [Definitions](definitions.md)).
 One list of steps, in receive order: a transform step (wave, symbol, code, link) runs as written on receive and
@@ -33,12 +92,12 @@ inverted, in reverse, on transmit; a sync step is skipped on transmit.
    {"wave": "stagger", "delay": 0.5},
    {"wave": "shape", "pulse": "halfsine/halfsine", "sps": {"param": "sps"}},
    {"sync": "timing"},
-   {"symbol": "spread", "sequence": "ieee802154_2450", "pair": true}
+   {"symbol": "keying", "name": "ieee802154_2450", "pair": true}
  ]}
 ```
 
-builds `rx = carrier + Stagger("i") + halfsine matched + timing + Spread decode` and
-`tx = Spread encode + Shape(4, halfsine) + Stagger("q")`. The carrier comes before `Stagger("i")`: a phase offset mixes
+builds `rx = carrier + Stagger("i") + halfsine matched + timing + Keying decode` and
+`tx = Keying encode + Shape(4, halfsine) + Stagger("q")`. The carrier comes before `Stagger("i")`: a phase offset mixes
 I into Q while Q is half a symbol late.
 
 - A step that loads a definition names its kind and reference as the loaders take them:
@@ -46,6 +105,10 @@ I into Q while Q is half a symbol late.
   `{"symbol": "constellation", "name": "psk/qpsk"}`.
 - Sync steps name **what** is estimated (`carrier`, `timing`, `equalize`, `frame`) and get the first-class method;
   another is chosen in `defaults`: `{"timing": {"method": "oerder_meyr", "min_symbols": 256, "gate": 0}}`.
+- Known symbols are one definition, a layout (`config/layout`, or written inline): `{"sync": "carrier", "method":
+  "pilots", "layout": ...}`, `{"symbol": "pilots", "layout": ...}`, and the equalizers that train on it: `equalize`
+  `"ls"` with `"layout"` (and `"feedback"`), `"dfe"` before the pilot step, `"mlse"` in place of the pilot and
+  constellation steps (it gives channel bits).
 - Your own operator is a step by module path, in the category it does: `{"signal": "class", "class": "mypkg.Gain",
   "args": {...}}`. A `signal` or `sync` class is a `Stage` run on receive only; a `wave` class a `Stage` on receive
   and `"tx_class"` the one on transmit; a `symbol`, `code` or `link` class a `Pipe`, decoding on receive and encoding on
@@ -139,6 +202,190 @@ data bursts' BPTC payload:
  "branches": {"slot": [...], "data": [...]}}
 ```
 
+## OFDM systems
+
+An OFDM signal is a resource map (config/ofdm, `rp.symbol.load_map`; the format is in the `rpps.symbol.resource`
+docstring): FFT size and prefixes, the active carriers, and which cell of which symbol is data, a pilot, a preamble,
+reserved or empty, with the known cells' values. A profile names it in each step that reads it:
+
+| Step | Does |
+| --- | --- |
+| `{"sync": "ofdm", "n_fft", "n_cp"}` | symbol timing and the fraction of a subcarrier of carrier offset, from the cyclic prefix |
+| `{"wave": "ofdm", "map"}` | the prefix off and the FFT (`back`: the window that many samples early); transmitting, the IFFT and prefix |
+| `{"sync": "ofdm", "method": "pilots", "map"}` | whole subcarriers of offset and the pilot pattern's phase |
+| `{"sync": "ofdm", "method": "frame", "map"}` | before the FFT: frames found by a known symbol (a phase reference), the offset taken off |
+| `{"sync": "preamble", "map", "symbols"}` | in a burst: timing (and with `repeat`, offset) from the map's preamble symbols |
+| `{"sync": "pilots", "map"}` | the channel from pilots or a preamble taken off, each cell weighted by \|H\|^2 for the demapper |
+| `{"symbol": "carriers", "map"}` | carrier values <-> data symbols, in time or frequency differential where the map says |
+
+Rates a header sets are driven as any (`controls`); a burst's steps may end in branches (a header branch driving a data
+branch); a scrambler whose seed is not told reads it from the zeros that open each frame (`"recover"` on a `code scramble`
+step).
+
+Several receive antennas are a block (n, antennas) ([`rpps.base`](../api/base.md), Several channels): `"per_channel":
+true` runs a step on each, `{"sync": "ports", "map", "ports"}` estimates every transmit port's channel from per-port
+maps, `{"symbol": "port_carriers"}` takes the data cells, and `{"sync": "spatial"}`, `{"symbol": "spacetime"}`,
+`{"symbol": "layers"}` and `{"symbol": "spatial_demap"}` detect. A burst's preamble is found over all antennas at once
+(`ieee80211n/ht_mixed` with `antennas` set reads up to four streams).
+
+The shipped `ieee80211a/ofdm`, `dvbt/native` and `dab/mode1` (DAB+, [its sub-channel found by the
+FIC](#signalling-that-places-what-follows)), transmitted and received:
+
+```python
+--8<-- "examples/ofdm_links.py"
+```
+
+## What a header can set
+
+`"controls"` maps a header's fields to parameters of other steps, each from the position they apply to. A step lists
+the parameters it takes (`name`, `length`, an additive scrambler's `offset` and `seed`...); a step that loads a
+definition also takes any argument of that load as `args.<key>` (`params.<key>` for a constellation), a `"calc"`
+included. A new value builds the step again from there; the same value again changes nothing.
+
+- **Load arguments:** `{"scr": {"args.channel": "channel"}}`. The step's own `"args"` hold until a header says
+  otherwise. A value the definition refuses is reported as `"refused"` and the step stays as it was.
+- **A scrambler's offset:** where in its sequence a frame starts, `{"scr": {"offset": {"calc": "slot*360"}}}`.
+- **A scrambler's seed:** the register's start, `{"scr": {"seed": {"calc": "(system << 12) + colour"}}}`, from any
+  header before it, also one in an earlier branch. Given alone to a scrambler with frames of its own (`length`,
+  `period`), it holds from the next frame; with an offset or a frame start, from there. A sequence of several
+  components names the one the seed starts: `"seed_component": 1`.
+
+```python
+import numpy as np
+import rpps as rp
+
+profile = rp.profile.Profile("demo/whitened", {
+    "steps": [{"code": "uncoded", "id": "frame"},
+              {"code": "scramble", "id": "white", "name": "additive/ble_whiten", "args": {"channel": 37}}],
+    "controls": {"frame": {"schedule": [{"channel": 38}], "drive": {"white": {"args.channel": "channel"}}}}})
+bits = np.zeros(64, bool)
+sent = profile.tx()(rp.Data(bits))
+channel38 = rp.code.scram.load("additive/ble_whiten", channel=38)
+assert np.array_equal(np.asarray(sent.data).astype(bool), channel38.encode(bits))
+```
+
+A branch can take its frames by what a header in an earlier branch read (a slot type, a link information channel that
+says voice or data). With `"fresh"`, only a frame whose own header read is taken:
+
+```json
+{"branch": "slots", "frame": 180,
+ "take": {"info": [[0, 30]], "voice": [[30, 180]]},
+ "select": {"voice": {"step": "lich", "when": "usage == 1", "fresh": true}},
+ "branches": {"info": [...], "voice": [...]}}
+```
+
+A header that is all its branch takes of a frame still drives the later branches for the rest of that frame.
+
+## Parameters found at acquisition
+
+An FFT size, a guard interval or a resource map shapes the whole chain, so no header can change it mid-stream.
+`"detect"` finds such params once: every combination of their choices is tried on the first window of samples, the one
+whose messages check out is taken, and its receiver starts at that window's first sample ([the
+rules](../api/profile.md)). `"learn"` also takes params from the signalling the probe read. A param given to `load` is
+not searched. `dvbt/auto`, `dvbt2/auto`, `isdbt/auto`, `dab/auto` and `drm/am` find themselves this way:
+
+```python
+import rpps as rp
+
+rx = rp.profile.load("dvbt/auto").rx()              # mode and guard found, constellation and rate from the TPS
+assert isinstance(rx, rp.profile.DetectRunner) and rx.found is None
+known = rp.profile.load("dvbt/auto", mode="8k", guard="1/4", constellation="64qam", rate="2/3").rx()
+assert not isinstance(known, rp.profile.DetectRunner)
+```
+
+A call of such a receiver gives a list (the outputs of the chosen chain, empty while it searches); `found` holds the
+params in use.
+
+## Signalling that places what follows
+
+Where a header says which items are whose (a multiplex's sub-channel, a physical layer pipe), a branch's `take` names
+the step that read it and works its ranges out frame by frame, `{"calc"}` expressions over that step's fields (and a
+table's row, and constants under `"values"`); `"delay": 1` is signalling that describes the next frame:
+
+```json
+{"branch": "channels", "frame": {"param": "mode.items"},
+ "take": {"fic": [[0, 9216]],
+          "msc": {"step": "subchannel", "table": "dab/uep",
+                  "ranges": [{"count": 4,
+                              "range": [{"calc": "9216 + i*55296 + start*64"},
+                                        {"calc": "9216 + i*55296 + (start + (size if long else cus))*64"}]}]}},
+ "branches": {"fic": [...], "msc": [...]}}
+```
+
+### Transmitting frames
+
+A branch step with `"tx"` also transmits. A call sends frames, each `{branch: bits}`; the fields, `{step id: {field:
+value}}`, are the headers' as sent and what the receiver's sync steps would say of the frame, which `select` reads to
+know the frame's branches. `take` places each branch's items, the controls drive the steps as they do on receive, and
+`"tx"` fills what no branch reads (DMR's sync word) and gives the frame's length where the receiver has none
+([`rpps.profile.branch_tx`](../api/profile.md)):
+
+```python
+import numpy as np
+import rpps as rp
+
+tx = rp.profile.load("dmr/burst").tx()
+info = bytes(range(12))
+wave = tx({"slot": b"", "data": b""},
+          fields={"fs": {"word": "bs_data"}, "slot_type": {"cc": 5, "dt": 3}, "info": {"info": info}}, rate=4800)
+end = tx.flush()
+assert wave.meta.Fs == 48000 and len(wave) + len(end) >= 132*10
+```
+
+`p25/tsdu`, `dmr/burst`, `dvbs2/mis`, `dvbsh/tdm` and `dvbsh/ofdm` transmit; `rpps tx` and `rp.profile.Encoder` send
+each packet as a frame of its kind's branch (`--field fs.word=bs_data`).
+
+A frame whose ranges are unknown or don't fit is not read, and reported (`stream.control.reports`, `"take"`). What else
+signalling needs ([`rpps.profile.branch`](../api/profile.md), `rpps.profile.control`, `rpps.link.header`):
+
+| Need | Write |
+|---|---|
+| signalling repeated every frame drives codes only when it changes | `"on_change": true` in the controls entry |
+| each frame's length in the branch's own steps | a controls entry keyed by the branch step's id: `"items"`, `"frame"` |
+| "else": the frames whose header did not read | `"publish": ["failed"]` on the header, `select` `"not ok"`, `"fresh"` |
+| fields carried in the payload, once its check has passed | `"publish": ["payload"]` on the header |
+| records among many (the wanted sub-channel's) | `{"link": "packets"}` to cut them, `idle` on a param or a header's `select` |
+| a frame cut where its header lists, each piece checked | `{"link": "packets", "cuts": [...], "check": ...}` |
+| a superframe found by its header's check word | `{"sync": "align", "check": {"crc", "over", "field"}, "stride"}` |
+| addresses that skip the signalling cells | `"within"` in the `take`: the address space the ranges count in |
+| a size from one header, a place from another | `"step"`: a list |
+| the whole frame read with what its first symbols said | `"at": "frame"` in the controls entry |
+
+`dvbt2/base` is a longer one: L1-pre places and sizes L1-post, which places the pipe and picks its interleavers,
+constellation and codes. `dab/mode1` is made this way: `service` or `subch` picks the sub-channel from the FIC, and DAB+ audio super frames are
+cut into access units:
+
+```python
+# docs: skip
+import rpps as rp
+
+rx = rp.profile.load("dab/mode1", service=0xC221).rx()
+for block in source(65536):
+    rx(block)
+    for m in rx.take_messages():
+        if m.kind == "au" and m.crc_ok:
+            decoder.feed(m.payload)
+```
+
+## Time slots that share a stream
+
+A frame sync with a fixed `length` passes over a sync word inside a frame. With `"overlap": true` each sync word
+starts a frame of its own, so in a two-slot TDMA a frame that runs over several bursts of its slot (and the other
+slot's between them) leaves the other slot's sync words to start theirs. The frames come out whole, one after another,
+and `word` (with `select`) says which slot each is:
+
+```python
+import numpy as np
+import rpps as rp
+
+rng = np.random.default_rng(0)
+words = {slot: np.exp(2j*np.pi*rng.integers(0, 4, 24)/4) for slot in ("one", "two")}
+bursts = [np.concatenate((words[("one", "two")[i % 2]], np.exp(2j*np.pi*rng.integers(0, 4, 40)/4))) for i in range(6)]
+x = rp.Data(np.concatenate(bursts).astype(np.complex64), flush=True)
+frames = x + rp.sync.FrameSync(words, length=192, overlap=True, threshold=0.8)
+assert len(frames) == 192*4 + 128 + 64   # a frame at every burst; the last two cut off by the end
+```
+
 ## Burst time plans
 
 A TDMA or MF-TDMA network's terminals send bursts in timeslots of a repeating plan: superframes of frames, each frame a
@@ -154,6 +401,9 @@ carriers cuts each burst on its own carrier, and with a plan names its place:
   (its origin) is given, or found: the bursts vote for it, and their unique words keep it there (the clock is tracked).
   `"gate": "plan"` cuts every slot the plan gives, whether its energy shows or not.
 - Transmitting, the plan places each burst: `tx(data, fields={"superframe", "frame", "slot"})`.
+- When a burst's type changes more than a few parameters (its layout, unique word, code and lengths together), the
+  burst step's controls entry loads the steps after it for each burst: `"controls": {"burst": {"params": {"waveform":
+  "waveform"}}}` (`dvbrcs2/return`).
 
 A plan (`rpps.plan`) comes from where the network keeps it:
 
@@ -165,7 +415,7 @@ A plan (`rpps.plan`) comes from where the network keeps it:
   sequence's `hop` moves its frames from channel to channel (an expression, or an algorithm by name: `ble_csa1`); a
   frame's `repeat` and `every` make a train of bursts.
 - **Learned from the bursts**, when the forward link is not heard: `rp.analysis.burst.learn_plan(bursts)` finds
-  the BTU, the frame and the slots, and saves a definition (`.save(name)`).
+  the BTU, the frame and the slots, and saves a definition (`.save(name, dir)`).
 
 Whether a plan, from anywhere, explains the bursts: `rp.analysis.burst.check_plan(plan, bursts)` fits its origin
 and clock to them and puts each in a slot of its carrier (in a slot of its kind, another kind's, overrunning it, or
@@ -177,6 +427,84 @@ BTU and frame on (or, from the `NoPlan` it raises, why every period was passed o
 ```python
 --8<-- "examples/mftdma.py"
 ```
+
+## Messages across frames
+
+Some messages are sent in pieces, each in a frame (or a codeword) of its own. A `{"link": "reassemble"}` step joins
+them: it reads each fragment's header (`fields`, or `params` a header step before it drives) and the definition says
+how messages are told apart:
+
+| A fragment says | Keys | Such as |
+|---|---|---|
+| first and last | `first`, `last` | begin and end flags; `end` for a fragment that closes a message without being part of it |
+| that it starts one | `first`, `end`, `unit` | paging: from an address word to the next address or idle word |
+| its number and how many | `index`, `segments`, `order` | numbered fragments, counting up or down; `"order": "any"` for a message sent round and round |
+| the message's length | `length` | a size in the first fragment |
+
+`channel` and `count` keep streams apart and notice losses (as `{"link": "packets"}` does), `check` is a CRC over the
+joined message, `decoder` and `failed` say what a codeword the FEC could not decode does. A message comes out of
+`take_messages()` at the place of its first fragment, goes into a capture as any other, and is published for a header
+step after it ({"frame", "message_bits"}). A lost, repeated or misplaced fragment drops only its own message, counted in
+`stream.est[<id>]`. The step needs frames from a control (`"frame"`, `"length"`) and is receive only; every key is in
+[`rpps.link`](../api/link.md) (`rpps.link.reassemble`).
+
+`pocsag/paging` is made this way: each batch a frame, its codewords the fragments.
+
+```json
+{"link": "reassemble", "id": "page", "unit": 21,
+ "fields": [{"name": "flag", "bits": 1}, {"name": "code", "bits": 20}],
+ "data": {"from": "1", "bits": "20*flag"},
+ "first": "flag == 0", "end": "flag == 0 and code == 1003832",
+ "set": {"address": "8*(code >> 2) + slot//2", "function": "code & 3"},
+ "decoder": "bch/pocsag", "failed": "keep"}
+```
+
+```
+python -m rpps rx pocsag/paging channel.cf32 --fs 38400 --param bit_rate=1200
+```
+
+The step on bits of your own: two numbered fragments of 40 bits in one frame, the second sent first.
+
+```python
+import numpy as np
+import rpps as rp
+from rpps.link.reassemble import Reassemble
+
+join = Reassemble({"unit": 40, "fields": [{"name": "i", "bits": 4}, {"name": "n", "bits": 4}],
+                   "index": "i", "segments": "n", "order": "any"})
+sent = bytes([0x12]) + b"ages" + bytes([0x02]) + b"mess"
+join.control(frame=0)
+out = rp.Data(np.unpackbits(np.frombuffer(sent, np.uint8)).astype(bool), Fs=1e3, sps=1, flush=True) / join
+assert np.packbits(out.data).tobytes() == b"messages"
+```
+
+## Characters, check words and keying
+
+Slow telegraphy and broadcast data need few steps of their own, each generic and set by definitions:
+
+| Step | Does | Used by |
+|---|---|---|
+| `{"sync": "startstop", "data": 5, "stop": 1.5, "mark": 1}` | asynchronous characters from a discriminator's levels, each on its own start edge (`rpps.sync.StartStop`) | `rtty/ita2` |
+| `{"sync": "runs", "unit": [0.025, 0.2]}` | on-off keying redrawn on its dot grid, the dot estimated from the run lengths (`rpps.sync.RunTiming`) | `morse/ook` |
+| `{"sync": "align", "check": {...}}` | block boundaries found by validity: a code's parity and offset words, a constant weight, a unit repeated further on, the majority of copies (`rpps.sync.checks`) | `rds/groups`, `gps/lnav`, `sitor/b` |
+| `{"code": "words", "name": "rds"}` | check words whose parity may follow the word before, offset words in a cycle (config/fec/words, `rpps.code.words`) | `rds/groups`, `gps/lnav` |
+| `{"code": "diversity", "unit": 7, "step": 2, "copies": [0, 5], "weight": 4}` | copies sent apart, combined (`rpps.code.Diversity`) | `sitor/b` |
+| `{"link": "text", "name": "ita2"}` | characters by an alphabet (config/alphabet), text in messages (`rpps.link.text`) | `rtty/ita2`, `psk31/bpsk`, `morse/ook`, `sitor/b` |
+
+```python
+import rpps as rp
+
+tx = rp.profile.load("rtty/ita2").tx()
+air = tx(rp.Data(b"CQ CQ DE TEST\r\n", Fs=45.45, sps=1, flush=True))
+rx = rp.profile.load("rtty/ita2").rx()
+rx(rp.Data(air.data, Fs=air.Fs, flush=True))
+assert [m.fields["text"] for m in rx.take_messages()] == ["CQ CQ DE TEST\r\n"]
+```
+
+A check that `align` takes may read past its period (`{"same": [35], "bits": 7}`: the character again five places on);
+with a cycle (RDS's offsets A, B, C, D) the phase of the cycle is found too, and `"start": "pattern"` keeps whole
+cycles, so a decoder after it counts words from its first bit. A sum of character values mod N, a message check of some
+of these systems, is a `crc` definition: `{"type": "checksum", "algorithm": "sum", "width": 8, "modulus": N}`.
 
 ## Decoded messages, and only some of them
 

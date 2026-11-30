@@ -1,0 +1,7 @@
+{
+  "type": "chips",
+  "comment": "n ones: symbol spread / despread by it repeats a symbol n times and combines the copies",
+  "params": {"n": {"default": 2, "type": "int", "min": 1}},
+  "rate": 1.0,
+  "chips": {"expr": "[1]*n"}
+}

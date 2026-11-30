@@ -1,0 +1,49 @@
+{
+  "comment": [
+    "DVB-T 2K mode: 1705 carriers of 2048, 68 symbols a frame;",
+    "scattered pilots every 12th carrier, moving 3 a symbol, continual pilots (both boosted 4/3, from the reference",
+    "sequence) and TPS carriers (reserved: sent with the signs `tps` gives each symbol of the frame, the differential",
+    "TPS bits' running product; none read). The rest are data cells. cp:",
+    "the guard interval in samples at the elementary rate (64/7 MHz for 8 MHz channels)"
+  ],
+  "ref": "ETSI EN 300 744 V1.6.2 4.4-4.6, tables 7, 8",
+  "tags": ["dvb-t"],
+  "params": {
+    "signalling": {"default": 0, "comment": "the TPS as a word cell group sends it: {header, fields over the frame m}"},
+    "frames": {"default": 1, "type": "int", "min": 1, "comment": "frames after which the signalling repeats"},
+    "cp": {"default": 64, "type": "int", "min": 0, "max": 512},
+    "tps": {
+      "default": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      "comment": "the sign of the TPS carriers in each symbol of a frame"
+    }
+  },
+  "n_fft": 2048,
+  "cp": {"param": "cp"},
+  "carriers": {"from": -852, "to": 852},
+  "frame": 68,
+  "frames": {"param": "frames"},
+  "cells": [
+    {
+      "role": "reserved",
+      "carriers": [-818, -802, -643, -506, -439, -283, -257, -164, -62, 49, 221, 367, 410, 434, 617, 742, 835],
+      "sequence": "dvbt_pilot",
+      "index": "k + 852",
+      "boost": "tps[l]",
+      "word": {"param": "signalling"}
+    },
+    {
+      "role": "pilot",
+      "where": "(k + 852 - 3*(l % 4)) % 12 == 0",
+      "sequence": "dvbt_pilot",
+      "index": "k + 852",
+      "boost": "4/3"
+    },
+    {
+      "role": "pilot",
+      "carriers": [-852, -804, -798, -765, -711, -696, -660, -651, -597, -573, -570, -519, -420, -402, -369, -327, -321, -234, -216, -138, -93, -87, -72, -48, 21, 36, 66, 87, 90, 117, 132, 198, 249, 255, 258, 285, 288, 294, 354, 417, 471, 525, 639, 831, 852],
+      "sequence": "dvbt_pilot",
+      "index": "k + 852",
+      "boost": "4/3"
+    }
+  ]
+}

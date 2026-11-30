@@ -1,0 +1,11 @@
+{
+  "type": "link",
+  "comment": "A DMR voice burst's 216 vocoder bits (three 72-bit AMBE+2 frames), as sent",
+  "ref": "ETSI TS 102 361-1 V2.6.1 6.1",
+  "tags": ["dmr"],
+  "order": "msb",
+  "fields": [{"name": "voice", "type": "bytes", "bytes": 27}],
+  "payload": "0",
+  "framed": true,
+  "length": 216
+}

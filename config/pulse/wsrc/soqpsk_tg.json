@@ -1,0 +1,14 @@
+{
+  "type": "wsrc",
+  "comment": [
+    "SOQPSK-TG's frequency pulse: a spectral raised cosine (rho, B) under a raised-cosine window (T1, T2, in t / 2Tb),",
+    "8 bits long"
+  ],
+  "ref": "IRIG 106-23 Chapter 2, 2.3.3.3 (Equations 2-19 to 2-21, Table 2-4)",
+  "tags": ["irig106"],
+  "kind": "frequency",
+  "rho": 0.7,
+  "b": 1.25,
+  "t1": 1.5,
+  "t2": 0.5
+}

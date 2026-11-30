@@ -18,7 +18,8 @@ class DeviceSink:
     device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "radiohost/hackrf-0": opened here, closed
     by `close()`), or a device you made (left open). cf, Fs: the transmit frequency and rate (None: the device's own).
     tx_gain: the transmit gain as a fraction 0-1 of the device's range. channel: the transmit channel. scale: multiplies
-    the samples (headroom: clipping at +-1 is the radio's). count: samples queued"""
+    the samples (headroom: clipping at +-1 is the radio's). count: samples queued (fewer than were written when another
+    thread closed the device or stopped its transmit stream during a `write`)"""
     def __init__(self, device, cf=None, Fs=None, tx_gain=None, channel=0, scale=1.0, **open_args):
         self._opened = False
         if isinstance(device, str):
@@ -57,8 +58,7 @@ class DeviceSink:
         if self.scale != 1.0:
             x = x*np.float32(self.scale)
         if len(x):
-            self.sdr.write(x, channel=self.channel)
-            self.count += len(x)
+            self.count += self.sdr.write(x, channel=self.channel)
         return self
 
     def __rrshift__(self, blocks):

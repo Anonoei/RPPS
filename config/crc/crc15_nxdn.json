@@ -1,0 +1,13 @@
+{
+  "type": "crc",
+  "comment": "NXDN CRC-15: polynomial 0x4cc5, register preset to all ones, nothing reflected or inverted",
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "width": 15,
+  "poly": "0x4cc5",
+  "init": "0x7fff",
+  "refin": false,
+  "refout": false,
+  "xorout": "0x0",
+  "check": "0x53b1"
+}

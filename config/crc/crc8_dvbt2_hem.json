@@ -1,0 +1,13 @@
+{
+  "type": "crc",
+  "comment": "The CRC-8 of a DVB-T2 baseband header in high efficiency mode: CRC-8 XOR the mode byte, 1",
+  "ref": "ETSI EN 302 755 V1.4.1 5.1.7, annex F",
+  "tags": ["dvb-t2"],
+  "width": 8,
+  "poly": "0xd5",
+  "init": "0x0",
+  "refin": false,
+  "refout": false,
+  "xorout": "0x1",
+  "check": "0xbd"
+}

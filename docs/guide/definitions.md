@@ -7,7 +7,8 @@ loader within the resource (its "base", below) and its `type` the implementation
 docstring of the module linked.
 
 - **Search order:** `rp.add_config_path(dir)` and `$RPPS_CONFIG`, then the shipped `config/` (`rpps/config` in a wheel).
-  Your directory is searched first, so it can also override shipped definitions.
+  Your directory is searched first, so it can also override shipped definitions. Each directory has a name
+  ([below](#named-config-paths)).
 - **Loading:** `rp.load("<resource>/<name>", **params)` loads any definition; each package has its own loader too
   (table below). `params` with `{"param": ...}` and `{"expr": ...}` values are evaluated at load.
 - **Listing:** `python -m rpps ls [<resource> ...]`, `python -m rpps show <resource>/<ref>`, `rp.tagged("dvb-s2")`.
@@ -24,9 +25,43 @@ python -m rpps ls sequence scramble   # some resources
 --8<-- "examples/own_definitions.py"
 ```
 
+## Named config paths
+Keep what belongs together in a directory of its own (the signals of an HF station, of a VHF one) and give it a name.
+A directory's name is the one given, else its folder's; the shipped one is `builtin`.
+
+```
+export RPPS_CONFIG="my-hf=/cfg/hf:my-vhf=/cfg/vhf"     # ";" between them on Windows
+python -m rpps ls --path my-hf                         # what a lookup finds in it
+RPPS_CONFIG_BLIND=my-hf python -m rpps profile capture.cf32 --fs 2e6
+```
+```python
+# docs: skip
+rp.add_config_path("/cfg/hf", name="my-hf")
+rp.select_paths(["my-hf"])                             # None: every directory again
+rp.config_paths()                                      # [(name, directory)], highest priority first
+```
+
+One program can run finders side by side, each with its own selection:
+
+```python
+# docs: skip
+with rp.selecting(paths=["my-hf"]):                       # this thread or task, for the code within
+    hf = rp.analysis.profile(hf_capture)
+vhf = rp.analysis.profile(vhf_capture, paths=["my-vhf"])  # or for one call
+rx = front + rp.sync.AcquireFEC(paths=["my-vhf"])         # or a stage's own, as long as it runs
+```
+
+`select_paths` narrows only the blind tools: they try the definitions of the selected directories **and whatever those
+use** from any other, so a profile of yours that names a shipped K=7 code, a header's table and a pulse brings them, and
+what they use in turn, along. Everything still loads by name. Select `builtin` too for the broad searches (any CRC, any
+convolutional code, every constellation): a selection that uses none leaves a blind search nothing of that kind to try.
+With `select_tags`, a definition must pass both. A file that overrides a shipped name belongs to the directory a lookup
+finds it in. `save` (and `--dest`) takes a path's name for its directory.
+
 ## Only your definitions, or only some standards
 The shipped definitions are many, and the blind tools (survey, identify, solve, the catalogue) try every one that fits.
-Where most of those signals never appear, that time buys nothing. Two switches narrow it:
+Where most of those signals never appear, that time buys nothing. Besides [selected paths](#named-config-paths), two
+switches narrow it:
 
 - **Only your directories**: `RPPS_CONFIG=/my/config RPPS_CONFIG_SHIPPED=0`, or in code
   `rp.add_config_path("/my/config"); rp.use_shipped(False)`. Nothing shipped is found or tried. Copy in what you use
@@ -44,15 +79,23 @@ Where most of those signals never appear, that time buys nothing. Two switches n
 | Resource | Holds | Example | Load | Keys |
 |---|---|---|---|---|
 | `constellation` | point sets (or PSK/APSK rings) and their bit maps; shapes by name (16QAM) come from `rp.symbol.generate` | `psk/qpsk` | `rp.symbol.load("psk/qpsk")` | [symbol/constellation.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/symbol/constellation.py) |
-| `pulse` | symbol and frequency pulses (`"kind"`): `rrc`, `rc`, `halfsine`, `gaussian`, `rect/symbol`, `rect/frequency` | `rrc/0p35` | `rp.signal.filters.load("pulse/rrc/0p35")` | [signal/filters/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/signal/filters/serial.py) |
+| `pulse` | symbol and frequency pulses (`"kind"`): `rrc`, `rc`, `halfsine`, `gaussian`, `rect/symbol`, `rect/frequency`, `lrc`, `wsrc` | `rrc/0p35` | `rp.signal.filters.load("pulse/rrc/0p35")` | [signal/filters/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/signal/filters/serial.py) |
+| `cpm` | continuous-phase modulations (alphabet, h or several in turn, a frequency pulse, a precoder) and in `precoder/` the precoders (differential coding and maps of recent symbols) | `soqpsk/irig106`, `precoder/gsm` | `rp.wave.cpm.load("soqpsk/irig106")` | [wave/cpm/modulation.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/wave/cpm/modulation.py) |
 | `filter` | FIR, IIR, windows | `fir/windowed/lowpass_0p1_60db` | `rp.signal.filters.load("fir/windowed/lowpass_0p1_60db")` | [signal/filters/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/signal/filters/serial.py) |
-| `sequence` | bit sequences (recurrences, Gold), chip codes (Barker, PN sets, GPS C/A) fixed words (sync markers, access addresses: `word/ccsds_asm`) and Zadoff-Chu sequences (`zc`: root, length, shift) | `recurrence/lte_gold` | `rp.sequence.load("lte_gold", c_init=77)` | [sequence/\_\_init\_\_.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/sequence/__init__.py) |
+| `sequence` | bit sequences (recurrences, Gold), chip codes (Barker, PN sets, GPS C/A), waveform sets a symbol picks from (`phased`, `tones`, `cyclic`, `walsh`, written out), fixed words (sync markers, access addresses: `word/ccsds_asm`), Zadoff-Chu sequences (`zc`: root, length, shift) and preambles of shifted repetitions (`repeated`) | `recurrence/lte_gold` | `rp.sequence.load("lte_gold", c_init=77)` | [sequence/\_\_init\_\_.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/sequence/__init__.py) |
 | `scramble` | how a sequence is applied: `additive` (names a sequence), `feedthrough` (self-synchronizing) | `additive/dvb_energy` | `rp.code.scram.load("dvb_energy")` | [code/scram/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/code/scram/serial.py) |
-| `fec` | block and convolutional codes (LDPC from DVB-S2 tables, dense or sparse checks, or a quasi-cyclic matrix of shifts: `ldpc/ieee80211n_648_1_2`) | `block/rs/204_188` | `rp.code.load("block/rs/204_188")` | [code/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/code/serial.py) |
-| `interleave` | block and Forney interleavers | `forney/12_17` | `rp.code.load("interleave/forney/12_17")` | [code/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/code/serial.py) |
+| `fec` | block and convolutional codes (LDPC from DVB-S2 tables, dense or sparse checks, or a quasi-cyclic matrix of shifts: `ldpc/ieee80211n_648_1_2`); `words/`: check words with offset words or parity over the word before (`words/rds`, `words/gps_lnav`) | `block/rs/204_188` | `rp.code.load("block/rs/204_188")` | [code/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/code/serial.py) |
+| `alphabet` | character codes: fixed width with shifts, constant-weight sets, variable-length prefix codes (`ita2`, `ccir476`, `varicode`, `morse`) | `ita2` | `rp.link.alphabet("ita2")` | [link/text.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/link/text.py) |
+| `interleave` | block and Forney interleavers; permutations by rule (`lfsr`, `congruential`, `bit_reversed`, `polynomial`, `twist`, `concat`, `inverse`), shifted from block to block (`"shift"`); on cells through `rp.symbol.Interleave` | `forney/12_17`, `block/dvbt2_cell` | `rp.code.load("interleave/forney/12_17")` | [code/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/code/serial.py), [permutation.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/code/types/permutation.py) |
+| `multilevel` | multilevel coded modulations: a constellation's bit levels coded by different block codes, decoded level by level | `drm/64qam` | `rp.symbol.load_multilevel("drm/4qam", n_b=65, rates_b=["3/5"], code="block/uep/drm_fac")` | [symbol/multilevel.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/symbol/multilevel.py) |
 | `crc` | CRCs (reveng's fields) | `crc32_mpeg2` | `rp.link.load("crc/crc32_mpeg2")` | [link/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/link/serial.py) |
 | `frame` | frame formats (HDLC) | `hdlc` | `rp.link.load("frame/hdlc")` | [link/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/link/serial.py) |
+| `compression` | packet compression: `"context"`, headers against stored contexts (`vj_ppp`, Van Jacobson TCP/IP); `"deflate"` and `"lzs"` payloads, alone or with a history | `vj_ppp`, `deflate_ppp` | `rp.link.load("compression/vj_ppp")` | [link/context.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/link/context.py), [payload.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/link/payload.py) |
 | `header` | `physical` (known symbols, a short code carrying fields) and `link` (fields, CRC, payload length) | `physical/dvbs2_pl` | `rp.symbol.load_header("dvbs2_pl")`, `rp.link.load("header/ieee80211b_plcp")` | [symbol/frame.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/symbol/frame.py), [link/header.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/link/header.py) |
+| `layout` | known symbols among a frame's data: runs at positions (once, counted, or while data follows), values as constants, lists, M-PSK phases or sequences, frames that differ in turn, the turns data symbols are sent with; read by pilot removal, the carrier phase from pilots and the equalizers | `dvbs2/pilots` | `rp.symbol.load_layout("dvbs2/pilots")` | [symbol/layout.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/symbol/layout.py) |
+| `ofdm` | OFDM resource maps: FFT size, prefixes, carriers, and which cell (carrier, symbol) is data, a pilot, a preamble (training), reserved or empty, by lists or expressions over `k` and `l`, values from numbers, phases or sequences; differential cells; a gap before each frame for a preamble of another structure; read by `Carriers`, the OFDM synchronizers, the pilot equalizer and the prefix transform | `dvbt/2k` | `rp.symbol.load_map("dvbt/2k")` | [symbol/resource.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/symbol/resource.py) |
+| `spacetime` | space-time and space-frequency block codes: an orthogonal design matrix (slots by transmit ports) of the symbols and their conjugates | `alamouti` | `rp.symbol.load_spacetime("alamouti")` | [symbol/spacetime.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/symbol/spacetime.py) |
+| `layers` | layer mapping: how many spatial layers, and which takes each group of symbols | `round_robin` | `rp.symbol.load_layers("round_robin", layers=2)` | [symbol/layers.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/symbol/layers.py) |
 | `table` | rows of parameters looked up by header fields | `dvbs2/modcod` | `rp.profile.table("dvbs2/modcod")` | [profile/control.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/profile/control.py) |
 | `plan` | burst time plans: superframes, frames, timeslots, burst types, assignments, hopping (DVB-RCS2's model); in `builder/`, what makes one from a forward link's tables | `demo/mftdma`, `builder/dvbrcs2/forward` | `rp.plan.load("demo/mftdma")`, `rp.plan.builder("dvbrcs2/forward")` | [plan/\_\_init\_\_.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/plan/__init__.py) |
 | `profile` | whole signals | `dvbs2/normal` | `rp.profile.load("dvbs2/normal")` | [profile/steps/](https://github.com/Anonoei/RPPS/tree/main/src/rpps/profile/steps), `controls`: [profile/control.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/profile/control.py) |
@@ -67,7 +110,7 @@ a preamble search and a phase scrambler alike.
 
 ## Names
 A definition is referenced by its path below the category, without `.json`, case-insensitive: `rs/204_188`, `k7_171_133/3_4`.
-- The folders say what it is, so the filename holds only the parameters. A group folder is the structure of the thing (`rs`, `ldpc`, `k7_171_133`); the standard goes in `ref` / `comment`, and in `profile/<family>/`.
+- The folders say what it is, so the filename holds only the parameters. A group folder is the structure of the thing (`rs`, `ldpc`, `k7_171_133`); the standard goes in `ref` / `comment`. A definition only one standard has is named with it (`uep/gsm_sch`, `block/dvbt2_demux`), flat in its structure's folder; `ofdm`, `layout`, `table`, `plan` and `profile`, whose definitions belong to a system, are grouped by it (`ofdm/dvbt/2k`, `profile/<family>/`).
 - A bare name (`204_188`) works while exactly one file has it; otherwise the error lists the choices.
 - Definitions that use others (profiles above all) write the path, so the reader sees what each is: `"additive/dvb_energy"`
   (a sequence XOR'd in: it must start on a frame boundary), `"feedthrough/ieee80211b"` (self-synchronizing: each channel
@@ -145,6 +188,29 @@ A shape whose sizes follow another setting takes that setting as a choice param:
 `{"symbol": "constellation", "name": "apsk/dvbs2_16apsk", "params": {"rate": "3/4"}}`, and a header drives
 `{"name": ..., "mapping": ..., "params": ...}` (`config/table/dvbs2/modcod.json`).
 
+## Written once: "define" and "$use"
+Where one definition says the same thing several times (three layers with the same steps, a resource map's arguments at
+every OFDM step), `"define"` names the value and `{"$use": name}` puts it where it is needed:
+```json
+{"define": {"grid": {"map": "dvbt/2k", "args": {"cp": 64}},
+            "layer": [{"symbol": "carriers", "id": "cells_{x}", "$use": "grid"},
+                      {"code": "conv", "id": "viterbi_{x}", "name": "k7_171_133/1_2"}]},
+ "steps": [{"wave": "ofdm", "$use": "grid"},
+           {"$use": "layer", "$with": {"x": "a"}},
+           {"$use": "layer", "$with": {"x": "b"}}]}
+```
+- In an object, the value must be an object: the object's other keys go over its keys (`null` takes one out).
+- In a list, a value that is a list puts its items there.
+- `"$with"` fills each `{x}` in the value's strings and keys (a string that is `{x}` alone takes the value whatever its
+  type), so step ids stay distinct: controls name steps by id.
+- `"$use"` may be a list of names, or of `{"$use": name, "$with": {...}}`, merged in order (a profile's `"controls"`
+  built from one entry a branch). A defined value may use others, and `"when"` beside `"$use"` applies to what it gives.
+- A child may use its parent's values and define its own; redefining one changes what the child writes, not what the
+  parent already has.
+- `python -m rpps show` prints a definition with the values put in place.
+
+A number or expression worked out from the parameters and said several times is a `"derive"` instead (below).
+
 ## Variants: choices and "when"
 A param can list its `"choices"`, each a bundle of fields that one choice sets together; a step names a field as
 `{"param": "modulation.shape"}` (or `modulation.shape` in an expression), and a list item with `"when"` is kept only
@@ -165,7 +231,9 @@ where its expression holds:
   make (`rp.profile.variants(name)`, the defaults first) and names the one that fits with its params
   (`demo/variants (modulation=16qam, rolloff=0.2)`); `"blind": false` on a param (a payload size) keeps it at its default.
 - Expressions join strings with `+` (`{"expr": "'k7_171_133/' + rate"}`) and take `min`, `max`, `abs`, `len`, `ceil`,
-  `floor`, `round` and `log2`.
+  `floor`, `round`, `log2` and `popcount`.
+- A param with a `"table"` (`{"default": 3, "table": "dvbrcs2/waveforms"}`) picks a row of it: its columns fill the
+  other params that were not given and default to `null`.
 - A param may say its `"type"` (`int`, `float`, `str`, `bool`), `"min"` and `"max"`: `rpps rx -p sps=fast` is then an
   error when the profile loads, not a failure in a step.
 - `rp.profile.info(name, **params)` evaluates `requires` with the chosen bundle (`"bw": "(1 + rolloff)*baud"`) and lists
@@ -208,8 +276,13 @@ is still a definition. Any block code (`fec/block`) takes, after its own keys:
 
 - `"append": [[14, 15]]`: check bits after the codeword, each the XOR of the codeword bits listed (P25's NID: BCH (63,16)
   and a 64th bit that is S1 xor S0 of the DUID, `bch/p25_nid`). `"extend": true` is the overall parity bit.
-- `"layout"`: where each codeword bit is sent, a list of positions or `{"message": [...], "parity": "rest"}`.
+- `"shorten"`: message bits fixed to 0 and not sent (a count: the first ones, or a list); `"puncture"`: codeword
+  positions not sent, which the decoder takes as erasures (`ldpc/ccsds_ar4ja_1024_1_2` drops its last 512). A code that
+  gives one of these a meaning of its own keeps it (`rs` punctures symbols, `cyclic` shortens in its matrices).
+- `"layout"`: where each bit left is sent, a list of positions or `{"message": [...], "parity": "rest"}`.
 - `"xor"`: a pattern on the word sent (a number of n bits, or a list), for inverted or masked parity.
+- `"pad"`: a count of 0 bits sent after the word, which decoding drops unread: a codeword filled up to the size its frame
+  wants.
 
 Decoding undoes them in reverse; an appended bit the decision disagrees with counts as one more error, and a word past
 what the code corrects is a failure. A `linear` code can give its parity bits as the message bits each one XORs, the way
@@ -231,6 +304,12 @@ linear code in its own layout and decodes on its syndrome trellis, soft; any oth
 
 A trellis code (`fsm`) with a `length` (message bits a codeword) is one codeword per block, each started and flushed on
 its own: `trellis/p25_1_2` takes 96 bits to 196.
+
+A `turbo` definition's keys say its layout: three streams (LTE), `"outputs"` multiplexed bit time by bit time (CCSDS),
+or `"inputs"` for a duo-binary circular code, whose trellis takes the message a couple of bits at a time: the
+constituent's polynomials, the second encoder's couple order (`"interleave"`, and `"swap"` where it takes a couple as
+(B, A)), puncturing patterns of each parity and the order sent. `turbo/dvbrcs` (`couples`, `rate`, `order`) and
+`turbo/dvbrcs2` (a waveform's `couples`, `p`, `q`, `y`, `w`) are written this way.
 
 ## Tags
 `"tags": ["dvb-s2"]` says which standards or systems use a definition. The folders say what a thing is; tags say who uses
@@ -273,6 +352,26 @@ is read; `fmt` cuts a long one where a sentence or clause ends:
 ]
 ```
 
+Every shipped definition has a `comment` (a system its `title`), and one with tags a `ref`, its own or a parent's.
+
+## What a definition takes
+Each kind of definition declares its keys, by resource, folder and `type`: a missing required one or a value of the wrong
+type is an error naming the definition when it loads.
+
+```
+python -m rpps keys fec/block rs        # a Reed-Solomon code's keys; `rpps keys` lists the resources
+python -m rpps schema crc -o crc.schema.json     # a JSON Schema, for an editor
+python -m rpps schema --all .vscode/schemas      # every resource's, and the profiles' (tools/builder.py -s does)
+```
+
+[Definition keys](../api/keys.md) lists them all. A definition of your own kind declares its keys where you register
+its loader:
+
+```python
+# docs: skip
+rp._config.declare_definition("gain", {"k": "float! the gain"})
+```
+
 ## Keys nothing reads
 A key that nothing reads is reported when the definition or profile loads, as an `rp.errors.ConfigWarning` naming it:
 a misspelling (`"cutof"`), or a setting the method it names does not take (a loop's `"alpha"` on a block estimator).
@@ -282,6 +381,8 @@ were for the method it named, and are not reported. A loader that designs someth
 rate is known) takes the keys it will use when it loads, so they count. The tests turn the warning into an error.
 
 ## Adding
+`python -m rpps check <ref or file>` says everything wrong with one ([Profiles: Checking one](profiles.md#checking-one)).
+
 - **A definition**: drop a JSON in the right folder. A variant of one that exists: a child that `extends` it. A tag it needs: add it to [tags.json](https://github.com/Anonoei/RPPS/blob/main/config/tags.json).
 - **Your own**: keep a folder laid out like this one and call `rp.add_config_path(dir)` or set `$RPPS_CONFIG`. It is searched first, so it can also override shipped definitions.
 - **A category**: add the folder (named as the category: the folder says the loader) and `_config.register_domain("<domain>").register("<category>", loader)`, where `loader(name, obj)` builds the object (reading, through `obj`, every key it uses: what it never reads is reported).

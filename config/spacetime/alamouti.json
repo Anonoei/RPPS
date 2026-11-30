@@ -1,0 +1,7 @@
+{
+  "comment": [
+    "Alamouti's code: two symbols over two slots (rows) on two ports (columns), full rate, full transmit diversity"
+  ],
+  "ref": "S. M. Alamouti, IEEE JSAC 16(8), 1998",
+  "matrix": [["s0", "s1"], ["-s1*", "s0*"]]
+}

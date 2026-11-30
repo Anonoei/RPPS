@@ -13,6 +13,7 @@ class cyclic(linear):
     t: errors the decoder should correct (default: from the minimum distance).
     A codeword is the message followed by the remainder of m(x) x^(n-k) mod g(x), highest power first.
     """
+    own_keys = ("shorten",) # The code's own: a count, built into its matrices
     @classmethod
     def from_config(cls, log, obj):
         poly = obj["poly"]

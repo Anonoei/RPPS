@@ -4,6 +4,348 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## 0.8.0 (2026-11-30)
+
+### Breaking
+- Wireshark's dissector is part of the package: `tools/wireshark/rpps.lua` is `rpps/source/rpps.lua`, found with
+  `rpps wireshark` (`--install` copies it to Wireshark's plugins folder; `rp.source.pcap.DISSECTOR` its path).
+- Definitions are checked against the keys their kind declares when they load: a value of the wrong type, or a missing
+  required key, is a `ConfigError` naming the definition.
+- Profile steps are checked against the keys they declare when a profile loads: a missing key, or a value of the wrong
+  type (a number written as a string, a word out of the ones a key takes), is a `ConfigError`.
+- A profile whose steps cannot follow each other (a step given a representation an earlier step does not produce) is
+  refused at load, not at the first block. Put the steps in receive order.
+- `save` of a blind find (`Guess.save`, `identify`'s result) takes `(name, dest, overwrite)`: `dest` is a config
+  directory laid out like `config/` (it was the resource's folder, `path`). With none and no directory added it is an
+  error (it wrote into the shipped `config/`), and an existing file is replaced only with `overwrite=True`.
+- The benchmarks are `tools/bench_<name>.py`: `ident_bench.py` is `bench_ident.py`, and likewise `blind`, `cpm`, `device`,
+  `effort`, `finder`, `lte`, `modclass`, `parallel`, `profile` and `resample`; `tpc_ber.py` is `bench_fec.py`. Kept
+  results move with them: `.benchmarks/blind_bench` is `blind`, `cpm_bench` is `cpm`.
+- Definitions named after one standard's folder or a common name are flat, with the standard's number: `uep/gsm/*` is
+  `uep/gsm_*`, `uep/m17/*` is `uep/m17_*`, `concat/gsm/tch_fs` is `concat/gsm_tch_fs`, `concat/dvbrcs2/burst` is
+  `concat/dvbrcs2_burst`, `interleave/block/gsm/*` is `block/gsm_*`, `forney/gsm/tch_fs` is `forney/gsm_tch_fs`;
+  `block/wifi_ofdm`, `additive/wifi_ofdm` and `sequence/wifi_ofdm` are `ieee80211a_ofdm`, `block/wifi_ht` and
+  `wifi_ht_parser` are `ieee80211n_ht` and `ieee80211n_parser`. (`ofdm`, `layout`, `table`, `plan` and `profile` stay
+  grouped by family.)
+- Duplicate definitions merged: `sequence/isdbt_pilot` is `dvbt_pilot`; `scramble/additive/drm` and `dab_energy` are
+  `additive/drm_energy`.
+- `rp.symbol.Carriers(map)` and `rp.sync.PilotEqualizer(map, ...)` take an OFDM resource map (`config/ofdm`), with no
+  default layout; profile steps `symbol carriers` and `sync pilots` take `map`.
+- `rp.symbol.Spread` takes one sequence and no `pair`; a set (and `pair`) is `rp.symbol.Keying`, and a profile's
+  `spread` step with a set is `{"symbol": "keying", "name": ...}`. Your own `set` definition now sends the most
+  significant bit first unless it says `"bit_order": "lsb"`.
+- `ieee80211b/long`: `spread`, `differential` and `constellation` are one `keying` step (id `map`).
+- `symbol.Pilots` and `sync.PilotPhase` take a known-symbol `layout` and `data` (control `slots` is `data`);
+  `rp.symbol.pilot_layout` is gone; profile steps `symbol pilots` and `carrier pilots` require `layout`.
+- `rp.sync.acquire_code` is gone: `rp.sync.search` with `rp.sequence.Pattern.code`, `PatternSearch` or `PatternTrack`.
+- `crc/crc14_ft8` fails an all-zero frame.
+- `rp.analysis.modulation.cpm` scheme names are definition names (`msk` is `fsk/msk`, `gmsk_0.3` is `gmsk/bt0p3`,
+  `gmsk_diff_0.3` is `gmsk/gsm`, `soqpsk_mil` is `soqpsk/rect`, `soqpsk_tg` is `soqpsk/tg`); `modulate`, `alphas` and
+  `frequency_pulse` are gone (use `rp.wave.cpm.load(name)`).
+- `rp.code.types.bcjr` is removed: use `siso(trellis, llr, trellis.llr_table, ...).llr()`.
+- `Trellis(next_state, label)` takes a label index per branch (coded bits: `Trellis.from_words`); `Trellis.sign`,
+  `.pred_bit`, `.L`, `fsm.pred_s` / `pred_u` and `viterbi.next_state` / `out_bits` / `out_pat` are gone (use `.trellis`).
+- A Reed-Solomon code arranged with `layout`, `xor`, `append` or `extend` counts `num` / `den` in bits.
+- A block code given `puncture`, `shorten`, `layout`, `append`, `extend` or `xor` no longer exposes its inner code's
+  matrices and checks (`H`, `G`, `check`, `syndrome`, `dense`, ...): use `.inner`.
+- **pysdrlib 0.6.0 or newer is required** (was 0.5.1). A source or sink refuses an older one by name. Its own
+  breaking changes reach code that uses a radio directly: see pysdrlib's changelog (what a server accepts from a client, a
+  remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
+
+- `gsm/tch_fs` and `gsm/edge_mcs5` take no `phase26`: the frame number comes from the SCH.
+- `dab/mode*` take `subch` (a SubChId) or `service` (a SId) and read the sub-channel's place and protection from the
+  FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
+
+### Added
+- Every kind of definition declares its keys. `rpps keys <resource> [<type>]` prints them, the documentation has a
+  Definition keys reference, and `rpps schema <resource>` (`--all DIR`) writes JSON Schemas for an editor.
+- Named config paths: `rp.add_config_path(dir, name=)` and `$RPPS_CONFIG="my-hf=/cfg/hf"` (the shipped one is
+  `builtin`); `rp.select_paths` / `$RPPS_CONFIG_BLIND` narrows the blind tools to some directories and what their
+  definitions use; `rp.config_paths()`, `rpps ls --path`; `save` and `--dest` take a path's name. One program can
+  narrow finders apart: `with rp.selecting(paths=..., tags=...)`, `rp.analysis.profile(paths=)`,
+  `rp.sync.AcquireFEC(paths=)`.
+- Every step kind and sync method declares its keys. `rpps steps <category> [kind [method]]` prints them, the
+  documentation has a Profile steps reference, `rpps schema` (`rp.profile.schema()`) writes a JSON Schema of profile
+  files for an editor, and your own `register_step` / `register_sync_method` may declare theirs (`keys=`).
+- `rpps check` (`rp.profile.check`): every error and unused key of a definition at once, a profile in every variant its
+  choices make, its steps and their representations, and with `--loopback` what a transmission gives back step by step,
+  sent as the profile's own `"loopback"` says (params, data, frames, fields, branches). `rpps show --param NAME=VALUE` shows a definition with its params filled in.
+- `rpps solve --save NAME [--dest DIR]`: what was found as definitions `guess/NAME` and, where every layer can be
+  run, a profile `guess/NAME` that starts where each layer's words do and finds framed symbols' unique word
+  (`rp.analysis.identify.save`); `rp.sync.Skip` (`{"sync": "skip", "count": n}`) leaves out a stream's first bits.
+  `rpps profile --save NAME` saves the profile of each signal decoded with no shipped one.
+- The documentation site has a page per profile family with each shipped profile's needs, params and flow chart
+  (and a full-size HTML one), generated by `tools/gen_docs.py`.
+- Profiles that end in branches transmit where their branch step has `"tx"` (`rp.profile.branch_tx`): frames of
+  {branch: bits} with {step id: fields}, placed by `take` and `select`, driven by the controls, `"fill"`ed where no
+  branch reads. `p25/tsdu`, `dmr/burst`, `dvbs2/mis`, `dvbsh/tdm` and `dvbsh/ofdm`; `rpps tx` (`--field STEP.NAME=VALUE`)
+  and `rp.profile.Encoder` send through them.
+- `rp.analysis.identify.solve_framed(symbols, frame, constellation)`: `solve` on framed symbols' payload, turned onto
+  the constellation the way that decodes. `solve(bits, frame=)` takes the bits a frame.
+- A scrambler definition's `sequence` may be the sequence's definition itself.
+- Fixed: `solve` found nothing on framed symbols whose payload came out of the unique word turned.
+- Fixed: `rp.analysis.framing.frames.cut` turned 8PSK payloads 22.5 degrees off their points. Its `grid` may name the
+  constellation.
+- Fixed: a guessed additive scrambler was saved as a feedthrough definition that did not load. It is saved as
+  `scramble/additive/guess/<name>`, with a profile where its start is known.
+- Fixed: a profile `solve` saved for HDLC found in inverted bits did not invert them.
+- Fixed: a definition short of a key its loader needs failed with the loader's own `KeyError`, `IndexError` or
+  `ValueError`. It is a `ConfigError` naming the definition (a loader's `ValueError` stays a `ValueError` too). A BCH or
+  Reed-Solomon field polynomial that is not of degree `m` is refused.
+- Fixed: a profile receiving in blocks dropped its symbols' reliability weights (`Data.weights`, an OFDM channel's)
+  from its second call on, so the demappers and decoders after it ran without them.
+- Fixed: the blind Reed-Solomon scan had slowed several times over as definitions were added. It deinterleaves each
+  stream once for all codes, skips a trimmed copy of an interleaver it has, and tries one of more than 16 branches
+  only with the codes a shipped profile has behind it or whose codewords they divide.
+- Fixed: a framed link header whose frame leaves a payload no room looped forever transmitting; a payload too long for
+  its frame now says so.
+- `tools/bench_fec.py`: BER and FER of the main codes (convolutional, LDPC, turbo, TPC, polar, short block, algebraic),
+  a chart a family, and the Eb/N0 each needs compared with a baseline to catch decoder regressions.
+- `rp.profile.chart(name)` and `python -m rpps graph`: what a definition needs and does as a tree, a Mermaid flowchart,
+  an HTML page or JSON: params, requirements, steps and branches with the definitions each reads, controls, messages,
+  parents, children and who names it.
+- Every shipped definition that a standard uses names its reference (`ref`), and a test requires it.
+- Definitions: `"define"` and `{"$use": name, "$with": {...}}` write a value once and use it in several places
+  (merged into objects, spliced into lists). The ISDB-T, 802.11n, DVB-T2, GSM and DVB-RCS2 profiles use it; what
+  they load as is unchanged.
+- Profile key `"detect"` (`rp.profile.DetectRunner`): params found at acquisition by probing every combination of
+  their choices on the first samples (ranked by the cyclic prefix), accepted by messages that check out or an estimate,
+  further params learned from the signalling, detected again only when asked to. A `"controls"` entry with
+  `"on_change"` now drives its first change only when it differs from what the step was built with.
+- DRM (ETSI ES 201 980): profiles `drm/am` (robustness modes A to D, every spectrum occupancy, 48 kHz) and
+  `drm/plus` (mode E, 192 kHz), receive only: mode, occupancy, QAM modes and interleaver depth found, the FAC driving
+  the SDC and the SDC's multiplex description the MSC; FAC and SDC blocks, SDC data entities and MSC multiplex frames
+  out. Resource maps `drm/a` to `drm/e`, FAC and SDC headers and CRCs; `forney/drm_cell_long` takes depth 1. Synthetic
+  tests only.
+- Profiles `isdbt/auto` (ISDB-T mode and guard found, partial reception and the differential segments learned from
+  the TMCC), `dvbt2/auto` (DVB-T2 FFT size and guard found; guard, pilot pattern, frame length, extended carrier mode
+  and tone reservation learned from L1-pre) and `dab/auto` (the DAB transmission mode found). Synthetic tests only.
+- `"detect"` takes `"try"` (further params searched with the values given) and `"unchecked"` under `"accept"`
+  (messages without a check count).
+- A branch `select` takes `"latch"` (every frame from the first that holds), a signalled `take`'s calcs the frames
+  `read` so far, and a `"controls"` entry `"values"`: constants its calcs may name.
+- Fixed: a link header's `"crc"` ignored its definition's `"pad"` on receive.
+- Profile `dvbt/auto`: DVB-T mode and guard found, constellation and code rate selected by the TPS, which a branch
+  reads and drives the data branch by (maps `dvbt/tps_2k`, `tps_8k`, header `dvbt_tps`, `crc/crc14_dvbt_tps`,
+  sequence `chips/ones`). Synthetic tests only.
+- Resource maps (`config/ofdm`): `"phases"` may be an expression giving each cell's phase (DRM's gain references), and
+  `"boost"` one over the carriers.
+- Block codes: `"repeat"`, codeword bits sent once more, combined by the decoder.
+- Permutation rule `concat` takes `"count"` and `"first"` (parts in turn); DVB-T2 frequency interleavers
+  (`block/dvbt2_frequency`, `dvbt2_frequency_32k`), checked against the text's algorithm only.
+- Profile steps `symbol qdelay` and `symbol multilevel`; a header may set a `symbol carriers` step's `map` and
+  `args.<key>`.
+- Code type `segmented`: one payload over several codewords of a block code, each shortened, punctured and repeated
+  by orders the definition lists; DVB-T2 L1 signalling rate matching (`block/segmented/dvbt2_l1_*`).
+- DVB-SH (EN 302 583): profiles `dvbsh/tdm` and `dvbsh/ofdm` (OFDM input from a SH frame's first symbol), the 3GPP2
+  turbo code by puncturing pattern (`block/turbo/dvbsh`), its interleaver (permutation rule `row_multiply`), the time
+  interleaver (`forney/dvbsh`), 1K and 4K maps and symbol interleavers (`dvbt/1k`, `dvbt/4k`). The TDM receiver takes
+  the puncturing pattern, the data part and the time interleaver from its signalling field (table `dvbsh/patterns`).
+  Synthetic tests only.
+- `dvbsh/ofdm` `start: "tps"`: an input that begins anywhere, the SH frame found from the TPS (maps `dvbt/tps_1k`,
+  `tps_4k`); `{"sync": "ofdm", "method": "word"}` takes `where`, `span` and `values`, a condition on the bits of the
+  frame it starts at.
+- `dvbsh/tdm` takes the physical layer scrambling code (`code`); `sequence/dvbs2_pl` takes the Gold code `n`;
+  recurrence sequence components take `"advance"`.
+- Profile `dvbsh/tdm_auto`: DVB-SH TDM's modulation found at acquisition, the SH frame length from its signalling.
+- Resource maps take a `"word"` cell group: a signalling word sent differentially along a frame's symbols, its bits a
+  header definition's (the CRC made). `dvbsh/ofdm` transmits its TPS with it (header `dvbsh_tps`, param `cell_id`);
+  maps `dvbt/1k` to `8k` take `signalling` and `frames`.
+- DVB-SH hierarchical modulation (`dvbsh/ofdm` `hierarchy`, `pattern_lp`: branches `hp` and `lp`; constellations
+  `qam/dvbt_16qam_alpha1`, `2`, `4`), receive and transmit. `rp.code.Take` / `{"code": "take"}`: some items of every
+  block, its padding put back on transmit; a branch `take` may repeat its ranges (`"every"`).
+- DVB-SH physical services: `service_first`, `service_count`, `multiplex` and `multiplex_start` keep one service's
+  EFRAMEs (link header steps take `where` and `values`), and the `packet` messages of PID 21 give the SHIP (`ship`),
+  its service synchronization function parsed.
+- Block codes: `"send"`, the codeword positions sent, in order. Forney interleavers take symbols of any width.
+- ISDB-T (ARIB STD-B31): profile `isdbt/native` (modes 1-3, coherent and DQPSK segments, receive only): each frame's
+  TMCC sets the three layers' segments, modulation, code rate and time interleaving; each layer's transport packets are
+  messages (no TS remultiplexing). Synthetic tests only.
+- `{"sync": "ofdm", "method": "word"}` (`rp.sync.OFDMWordSync`): OFDM frames found by words sent differentially in time
+  on some carriers. `{"symbol": "take"}` (`rp.symbol.Take`): some cells of every block, controllable. `symbol
+  differential` takes `on` (controllable). A resource map cell group's `"raw"`: carriers the pilot equalizer leaves as
+  received. A Forney interleaver's `"trim"` may be a number of symbols.
+- IEEE 802.11n: profiles `ieee80211n/ht_mixed` (receive only: HT mixed format and 802.11a/g bursts, 20 MHz) and
+  `ht40_mixed` (HT at 40 MHz): MCS 0-31, BCC or LDPC, both guard intervals, one to four streams on that many receive
+  antennas (`antennas`), STBC of one stream, A-MPDUs split at their delimiters; with the HT resource maps, stream
+  parser and interleaver
+  (`block/ieee80211n_ht`, `block/ieee80211n_parser`), LDPC PPDU encoding (`block/segmented/ieee80211n_ht`), MCS table, HT-SIG header,
+  `crc/crc8_ieee80211n` and `psk/bpsk_q`; LDPC codes of 1296 and 1944 bits. From the TGn joint proposal
+  (IEEE 802.11-05/1102r4, whose LDPC matrices the shipped ones match), not checked against the published amendment;
+  synthetic tests only.
+- Resource maps take `"turn"`: degrees each carrier is sent turned by (a channel's upper half), which the
+  channel estimators smooth without.
+- Link step `delimited` (`rpps.link.delimited`): a frame's records, each behind a delimiter with its length and check,
+  found again after a damaged one.
+- Definitions take `"derive"`: values worked out from the parameters, in order, for expressions to share.
+- A branch `select` takes `"missing"` (frames its step published nothing for), `"values"` (constants) and `"and"`
+  (another rule that must hold). Profile `wave ofdm`, `sync ports` and `symbol port_carriers` take their map's `args`
+  from a header (`"args.ports"` is the number of ports).
+- Several receive antennas: `rp.sync.Burst`, `rp.sync.Preamble` (one start and carrier offset for all) and
+  `rp.wave.OFDMRx` take blocks (n, antennas); a profile's branches keep the channel estimates (`Data.csi`).
+- `rp.wave.OFDMRx` and `rp.symbol.Carriers` report where symbols of other sizes begin, so a profile's header-driven
+  changes land exactly after prefixes and training symbols.
+- DVB-S2X 128APSK (`apsk/dvbs2x_128apsk`, its bit interleavers and padding), which `dvbs2x/normal` now reads (PLS
+  200, 202).
+- DVB-S2X VL-SNR frames: profile `dvbs2x/vlsnr` (both ways), with medium frame LDPC and BCH codes, the shortened,
+  punctured and spread codes (`ldpc/dvbs2x_vlsnr_*`), the 900-symbol header (`physical/dvbs2x_vlsnr`), pilot layouts
+  (`dvbs2x/vlsnr_set1`, `set2`) and table `dvbs2x/vlsnr`. Synthetic tests only (additive noise, a carrier and a clock
+  offset; no phase noise).
+- Long preambles far under the noise: `sync.FrameSync` `search` (the carrier offset searched, alternatives told apart
+  whole; `confirm`), `segments` as cut points; a frame step's alternative as `parts` (physical headers and sequences).
+- `symbol.PhaseScramble`: `phases` (turns listed, repeating), `layout` with `known_step` (known symbols turned
+  differently), controls `step`, `phases`, `layout`, `data`; `sync.PilotPhase` `search` (the line by maximum
+  likelihood); `layout` controlled on `PilotPhase` and `symbol.Pilots`; a symbol header step's `"read": false`.
+- DVB-RCS2 spread spectrum return bursts: profile `dvbrcs2/return_spread` (table `dvbrcs2/ss_waveforms`, table A-2;
+  sequences `chips/dvbrcs2_ss`, `chips/repetition`). A frame step's layout may be the preamble whole (`"template":
+  "frame"`, with `scramble`); `symbol scramble` takes a chip sequence; a `sync burst` step on carriers passes `pad`.
+  Synthetic tests only.
+- A branch `select` takes `"start"` (where reading begins); a step's fields in `select` and signalled `take` come with
+  their `age` in frames.
+- Block interleaver definitions take `pad`: bits sent after each block, dropped on receive.
+- HDLC frame definitions take `"order": "msb"`: bytes (payload and FCS) sent most significant bit first.
+- Packet compression, both ways (`config/compression`, `{"link": "compression", "name": ...}`): context header
+  compression by definition (`rp.link.HeaderCompression`; `vj_ppp`, `vj_slip`: RFC 1144 TCP/IP) and payload
+  compression (`rp.link.PayloadCompression`: DEFLATE / zlib / gzip and LZS, per packet or with a history;
+  `deflate_raw`, `deflate_zlib`, `deflate_gzip`, `deflate_ppp`, `lzs_raw`, `lzs_ppp`, `lzs_ppp_dcp`);
+  `rp.link.lzs`; `crc/lcb`.
+- DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
+  protection profiles of audio sub-channels (`fec/block/uep/dab_audio_*`); the FIC's FIG 0/1 and 0/2 read, the MSC
+  sub-channel chosen from them, and DAB+ super frames to checked access units (`"au"` messages). Synthetic tests only.
+- Signalling that shapes the receiver: a branch's `take` can name a step and work its ranges out frame by frame
+  (`delay`, `fresh`, `table`); a controls entry keyed by the branch step gives frame lengths to its branches;
+  `"on_change"` controls; a link header step's `"publish": ["failed", "payload"]`; `link packets` `"cuts"` and
+  `"check"`; `sync align` checks a CRC (`{"crc", "over", "field"}`), takes `stride` and controlled `period`, and
+  publishes each period's `bits`; `link packets` takes `"standing"` params, which start no frame; a
+  message's `"bits"` can be a `{"calc"}` over the step's controlled parameters.
+- Block codes: `"pad"`, zero bits sent after the word and dropped on decoding.
+- DVB-T2: profile `dvbt2/base` (receive only: SISO, one PLP to transport stream, L1-pre and L1-post decoded and
+  driving the PLP's slices, interleaving and codes frame by frame; FFT size, guard and pilot pattern given), its
+  T2-frame resource map (`dvbt2/frame`), P1 preamble (`preamble/dvbt2_p1`), L1 and HEM headers, bit, parity, column
+  twist, demultiplexing and frame-wide cell and time interleavers, and the two LDPC codes that differ from DVB-S2's
+  (`ldpc/dvbt2_16200_3_5`, `dvbt2_64800_2_3`). Synthetic tests only.
+- Preambles of frequency-shifted repetitions that carry signalling (sequence type `"repeated"`), found with
+  `rp.sync.RepeatedPreambleSync` (`sync ofdm`, method `preamble`); resource maps take `"gap"`, samples of another
+  structure before each frame, which `rp.wave.OFDMTx` / `OFDMRx` send and pass over.
+- A branch's signalled `take` takes `"within"` (an address space the ranges count in) and a list of steps; a controls
+  entry takes `"at": "frame"` (later branches read the whole frame with it); link header fields take `"pick"` (one
+  element of a repeated group by name); `link packets` `"prefix"`; permutation rule `rotated`; `symbol interleave` and
+  `qdelay` steps take a controlled `frame`, `qdelay` a controlled `length` and `delay`.
+- GSM downlink: `gsm/downlink` (SCH, and the BCCH/CCCH blocks with the training sequence the SCH gives), `gsm/tch_fs`
+  (a full rate speech channel on its timeslot) and `gsm/edge_mcs5` (EGPRS MCS-5 header and data). Synthetic tests only.
+  Block type `uep` takes `"termination": "tailbiting"`; constellation maps "GSM" (8PSK) and "DVB-RCS2" (8PSK, 16QAM).
+- `sync.FrameSync` `period`, `slack`, `first` (a grid of frames running on from each match, published with `since`);
+  a profile's frame step on a modulated word among samples (`cpm`, `sps`, `trim`); `equalize` `alone` (each burst from
+  its own probes) and load arguments of its layout (`args`, controllable); block type `concat` (codes side by side).
+- DVB-RCS2 return link: `dvbrcs2/return`, the linear modulation bursts of the reference waveforms of table A-1 (pi/2-BPSK
+  to 16QAM; `table/dvbrcs2/waveforms`), one waveform given or each burst's from a plan; `plan/builder/dvbrcs2/forward`
+  carries reference tx types (waveform ids) and spelled-out burst formats (every field the profile needs, content type
+  included). Synthetic tests only; spread spectrum and CPM bursts are not read.
+- Profile controls: a burst step's entry may load each burst's steps (`"params"`). A definition param with `"table"` fills
+  the others from that table's row; expressions have `popcount`. `sync.FrameSync` `best` (a stream's strongest match);
+  profile steps take a layout's `args` (equalize, carrier pilots, symbol pilots) and a frame step a `layout` as its
+  preamble; `signal shift` takes `cycles` (per sample); a link crc step `scramble` (scrambled before the check); plan
+  builder sections take `optional`.
+- OFDM from resource maps (`config/ofdm`, `rp.symbol.load_map`): scattered and continual pilots, preambles,
+  differential cells; `sync.PilotAlign`, `OFDMFrameSync`, `cp_modes`; channel estimates over time and frequency giving
+  each cell's weight; additive scramblers read a seed from known zeros (`recover`); profiles `ieee80211a/ofdm`,
+  `dvbt/native`, `dab/mode1`.
+- Vestigial sideband (`rp.wave.VSB`, `VSBMatched`), `sync.time.WordTiming`, `equalize.FrameLS`, `rp.code.Commutator`
+  (interleaved trellis codes), Forney `trim`; profile `atsc/8vsb`.
+- Several channels (blocks of items by channels, `rp.PerChannel`, `Data.csi`), space-time block codes
+  (`config/spacetime`), layer mapping (`config/layers`), `sync.PortEstimator`, `SpatialEqualizer`,
+  `symbol.SpatialDemap`.
+- Profiles `m17/rf`, `dstar/dv`, `ysf/dn`, `nxdn/traffic`, `dpmr/fdma`, `dmr/voice`, `uat/adsb`, `uat/uplink`,
+  `ble/adv_2m`; `ble/adv` takes `rate`; reassembly conditions read `held`; fields take `"order": "lsb"` a field.
+- Coherent CPM in the data path (M-ary, multi-h, partial response, precoders; soft output): `rp.wave.CPM`,
+  `rp.sync.CPMSync`, `rp.wave.CPMDemod`, `config/cpm`, steps `sync cpm` / `wave cpm`, profiles `irig106/*` and
+  `milstd188181/soqpsk`; pulse types `lrc`, `wsrc`, `rect` with `span`.
+- Waveform sets (tones, chirps, cyclic shifts, Walsh, phase codes) and `rp.symbol.Keying`, their soft demapper;
+  `ieee80211b/long` carries 5.5 and 11 Mb/s CCK.
+- Known-symbol layouts (`config/layout`, `rp.symbol.Layout`) for pilots and training; `equalize.BlockLS` training and
+  decision feedback; `equalize.ProbeDFE` and `ProbeDemap` (MLSE or DFE) with steps `dfe` and `mlse`; `lms` takes
+  `training`; `signal.channel.Watterson`.
+- Pattern search over delay, frequency and drift (`rp.sync.PatternSearch`, step `sync search`) and tracking of
+  continuous codes (`PatternTrack`, step `sync follow`); `pattern` sequence definitions; profiles `ft8/standard`,
+  `jt65/a`, `wspr/wspr2`, `lora/implicit`, `gps/l1ca`.
+- Decoders for weak signals: `sequential` (long constraint lengths), ordered statistics (`osd`, also after LDPC),
+  soft-decision Reed-Solomon (`rs_soft`); `rp.sync.cancel` and `successive` (decode and subtract).
+- Alignment by a check (`sync.Align(check=...)`), check words with offsets or chained parity (`fec/words`), diversity
+  copies, start-stop characters, run-length timing, character codes (`config/alphabet`, `link.Text`); profiles
+  `rtty/ita2`, `sitor/b`, `psk31/bpsk`, `morse/ook`, `rds/groups`, `gps/lnav`.
+- Permutations by rule in interleaver definitions, `rp.symbol.Interleave` for cells, `rp.symbol.QDelay` for rotated
+  constellations, reliability weights to the demapper (`Data.weights`, `Stage.WEIGHTS`), multilevel coding
+  (`rp.symbol.Multilevel`) and the `uep` block code; DVB-T2 and DRM building-block definitions.
+- `{"link": "reassemble"}`: messages split across frames joined by first / last flags, segment number and count,
+  address words or length, per channel, with loss accounting and a check over the whole message; profile `pocsag/paging`.
+- Profile controls set any load argument of a step that loads a definition (`args.<key>`, a constellation's
+  `params.<key>`); the step is rebuilt only when a value changes. Link steps take `args`.
+- Additive scramblers take `offset` and `seed` controls (`seed_component` for multi-component sequences).
+- A branch `select` may read a step of an earlier branch (`fresh`: this frame only).
+- Frame sync `overlap`: sync words inside a frame start frames of their own.
+- `rp.code.types.siso`: M-ary soft-in soft-out decoding (max-log, log-MAP) over a `Trellis`, with priors, state metrics
+  in and out, circular blocks and labelled-bit posteriors.
+- Duo-binary circular turbo codes: `block/turbo/dvbrcs`, `block/turbo/dvbrcs2`.
+- Profiles from definitions: `ais/vhf`, `ax25/g3ruh9600`, `acars/vhf`; `ccsds/tm_turbo`, `ccsds/aos`,
+  `ccsds/aos_packets`, telecommand (`ccsds/tc`, `tc_clear`, `tc_pm`); `goes/hrit`, `goes/lrit`; `meteor/lrpt`,
+  `meteor/lrpt_oqpsk`; `dvbs2x/normal` (DVB-S2X normal and short frames; not 128APSK, medium or VL-SNR frames).
+- Checksums: `modulus` for `sum` and `fletcher`, `negate` on `fletcher` (check bytes bringing both sums to 0);
+  `crc/fletcher16_mod256` (Orbcomm, Inmarsat-C).
+- Block codes take `"puncture"` and `"shorten"`; arranged codes have batch methods and keep the LDPC device kernel.
+- Large LDPC codes encode from their sparse checks, without a dense generator.
+- Quasi-cyclic LDPC `shifts` allow several circulants a block.
+- Forney interleaver: `"delays"`, any delay a branch.
+- `rp.symbol.Differential(lag=n)`, and `lag` on the profile step.
+- Multiplexed turbo codes: a `"0b"` output and `"tail"`, for other tail arrangements.
+- CCSDS AR4JA LDPC codes: `fec/block/ldpc/ccsds_ar4ja_<k>_<rate>`.
+
+### Changed
+- Errors in definitions and profiles say where they are: a broken JSON file names its file, line and column; a step that
+  fails to build names the profile, branch, step number, id and kind, and every failed step is listed at once (a wrong
+  value type is a `ConfigError` too). A misspelt definition, profile, step kind, sync method or param gets a "did you
+  mean"; long listings of definitions give way to it.
+- Definitions load several times faster (expressions are compiled once, resolved definitions and resource maps are
+  kept until their files change): `isdbt/native` loads and builds in under a second, from about eight.
+- Blind profile naming (`rp.analysis.profile`) no longer tries a profile that needs a longer signal for one message
+  than the recording holds.
+- Turbo decoders decode a call's words together (LTE turbo about 1.5x faster a thread, more for short blocks).
+
+### Fixed
+- `rpps show` names the loader in its `#` line instead of printing a `base` key, which made the printed definition
+  invalid as a file.
+- Blind detection with no constellation to try (a narrow tag or path selection) says so, instead of failing on an empty
+  list.
+- Burst analysis: the TDMA frame and plan frame are fitted to the bursts' starts. They kept the error of the time unit
+  they were found on (5000.52 samples reported for bursts exactly 5000 apart).
+- A branch that read ranges out of order (`take`) placed controls and messages at wrong positions.
+- A header with no payload no longer reverts its fields' controls at once; a change from a step after `link packets`
+  reaches other branches within the frame it was read in.
+- A trellis code on amplitudes without `length` blocked its decoder input wrongly.
+- `projects/atsc`: bytes crossing segment boundaries were taken from another encoder.
+- Profile branches keep symbol weights; large branch frames are no longer slow.
+- Blind identification no longer names a profile whose codes the stream has not shown (words, start-stop, branch codes).
+- A header's change for an earlier step could be lost with small blocks, so output depended on the block cut.
+- Headers with list or group fields work as profile steps; controls from a `take` branch reach the rest of the frame;
+  `kinds=` with `take` / `select` branches no longer raises.
+- The `rs` operator took blocks in symbols while given bits: a stream cut short of whole codewords lost data.
+- The `bcjr` decoder ignored a convolutional code's `invert`.
+- `rp.source.DeviceSink.count` counts the samples the device queued: a `write` that another thread's `close` or
+  `stop_tx` ends early queues fewer than it was given.
+- `rp.source.SigMF` takes `core:offset` off the sample numbers of captures and annotations: a part of a recording split
+  over files was read from the wrong sample.
+- `rp.source.SigMFSink` declares the `pysdrlib` SigMF extension at the version of the pysdrlib that wrote it (was always
+  1.0.0).
+- A header's change for a branch that reads some frames could skip a frame's first item where one block held several
+  frames (ISDB-T with many differential segments decoded nothing from a large block).
+- A profile received only up to a step (`rx(kinds=...)`, a `"detect"` probe) was refused where a pruned branch's
+  header had `"at": "frame"` controls.
+- Message positions after a punctured convolutional code (`conv/...` at rates other than the mother code's) were
+  placed by the mother code's rate.
+- A message after `sync align` had lost its lock and found it again was placed early by what was dropped
+  (`rp.base.control.anchor` takes `back=True`, an anchor for placing only).
+- `sync align`'s output depended on the block cut where it lost its lock: a period that does not start as expected now
+  waits for the next that does.
+
 ## 0.7.0 (2026-11-27)
 
 ### Breaking

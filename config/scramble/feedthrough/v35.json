@@ -1,6 +1,7 @@
 {
   "type": "feedthrough",
   "comment": "V.35 feedthrough scrambler",
+  "ref": "ITU-T V.35",
   "tags": ["v.35"],
   "register": "galois_left",
   "poly": [20, 3],

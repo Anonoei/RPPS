@@ -1,0 +1,22 @@
+{
+  "type": "segmented",
+  "comment": [
+    "DVB-T2 L1-pre signalling, the BCH code: its 200 bits in one shortened 16K codeword (rate 1/4). Received:",
+    "dvbt2_l1_pre_ldpc, then dvbt2_l1_pre_bch"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 7.3, tables 39-43",
+  "tags": ["dvb-t2"],
+  "params": {
+    "info": {"default": [7, 3, 6, 5, 2, 4, 1, 8, 0]},
+    "parity": {
+      "default": [27, 13, 29, 32, 5, 0, 11, 21, 33, 20, 25, 28, 18, 35, 8, 3, 9, 31, 22, 24, 7, 14, 17, 4, 2, 26, 16, 34, 19, 10, 12, 23, 1, 6, 30, 15]
+    }
+  },
+  "code": "block/bch/dvbs2_short_1_4",
+  "words": 1,
+  "length": 200,
+  "shorten": {
+    "each": "info[i//360]*360 + 359 - i%360 if i < 2520 else (3071 - (i - 2520) if i < 2712 else info[8]*360 + 359 - (i - 2712))",
+    "n": 3072
+  }
+}

@@ -222,7 +222,8 @@ def shipped(x, Fs, mid, width, budget=2**22):
     from ...base import Data
     x = np.asarray(x)
     out = []
-    for name, params in profile.candidates(bw=width):
+    # (a recording shorter than what a profile needs for a message can verify nothing: not tried)
+    for name, params in profile.candidates(bw=width, seconds=len(x)/Fs):
         try:
             r = profile.info(name, **params).requires
         except Exception:

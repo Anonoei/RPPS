@@ -1,0 +1,7 @@
+{
+  "type": "precoder",
+  "comment": "GSM's differential precoding: alpha_i = 1 - 2 (d_i ^ d_(i-1)). The table is by d_i + 2 d_(i-1)",
+  "ref": "3GPP TS 45.004 2.3",
+  "tags": ["gsm"],
+  "stages": [{"map": {"memory": 1, "table": [[1, -1, -1, 1]]}}]
+}

@@ -23,13 +23,16 @@ import copy
 import numpy as np
 
 from ..base import dtype
-from ..base.rpps import FLUSH, failed_of
+from ..errors import ConfigError
+from ..base.rpps import FLUSH, failed_of, join_weights
 from . import control as _ctl
 from ..base import control as _control
 from .steps import STAGE, DECODE
 
 MIN_SEGMENT = 1024 # Items at the re-run span's first step per piece, at least
 MAX_REWINDS = 256  # Re-runs in one call before late changes are only reported
+DEFINITION = ("name", "mapping", "params") # With load arguments in use, these build the step again too
+_MISSING = object()
 
 class Slot:
     """One operator of a runner and its stream positions"""
@@ -54,8 +57,10 @@ class Change:
 
     params: {slot: {parameter: value}}. Ahead targets are applied as the tag (`hop`, `pos`: a position in slot hop's input)
     reaches them; late targets have their position in `back` ({slot: input position}); `s0` is the position at the start
-    of the re-run span"""
-    __slots__ = ("key", "fields", "origin", "at", "seq", "params", "hop", "pos", "fwd", "back", "s0", "step", "group", "btargets")
+    of the re-run span. lead: a transmitter's frame start (Runner.drive): carried forward to before what a step inserts
+    there (a sync word), not to the data after it"""
+    __slots__ = ("key", "fields", "origin", "at", "seq", "params", "hop", "pos", "fwd", "back", "s0", "step", "group", "btargets",
+                 "lead")
 
     def copy(self):
         c = Change.__new__(Change)
@@ -68,7 +73,7 @@ class Change:
         return f"<Change {self.step} {self.fields} at {self.at}: fwd {sorted(self.fwd)} @{self.hop}:{self.pos} back {self.back}>"
 
 class _Ckpt:
-    __slots__ = ("pos", "ctx", "slots", "states", "out_pos", "changes", "keys", "call", "outs", "est", "log", "mseq")
+    __slots__ = ("pos", "ctx", "slots", "states", "out_pos", "changes", "keys", "call", "outs", "est", "log", "mseq", "last")
 
 def _attrs(op):
     """An operator's attributes, to put back after a re-run (its parameters: what `control` changes)"""
@@ -111,7 +116,9 @@ class Runner:
             self._step_slots.setdefault(s.step.id, []).append(s.index)
         self.entries = {h: e for h, e in self.entries.items() if h in self._step_slots and e.on in ("both", direction)}
         self.changes, self._keys, self._logent, self._seq, self._call = [], set(), {}, 0, 0
+        self._last = {} # {(header, step, parameter): value} an "on_change" entry drove last
         self._fresh = []
+        self._retired = [] # Operators a restart replaced, whose state is still to be dropped
         self.emitted = None
         self._stream = None
         # Transmit: the entry whose fields the runner publishes, frame by frame
@@ -178,7 +185,8 @@ class Runner:
         if self.ctx is not None:
             ctx = dict(self.ctx)
             ctx[FLUSH] = data.ctx.get(FLUSH, False)
-            data = data.derive(data.data, data.CAT, data.DT, ctx=ctx, rep=data.REP)
+            given, data = data, data.derive(data.data, data.CAT, data.DT, ctx=ctx, rep=data.REP)
+            data.weights, data.csi = given.weights, given.csi # (the same items: their reliability stays with them)
         if self.framer is not None:
             self._frames(data, fields)
         s0 = self.span if self.span is not None else self.stop
@@ -218,6 +226,7 @@ class Runner:
         outs = []
         k = 0
         for a, b in segments:
+            self._retired, restarted = [], False
             while k < len(todo) and todo[k][0] <= a:
                 p, _, ch = todo[k]
                 if p < a and p < slot.in_end:
@@ -228,8 +237,13 @@ class Runner:
                 else:
                     ch.fwd.discard(i)
                 k += 1
-            piece = data if len(segments) == 1 else self._slice(data, a - start, b - start, ctx, flush and b == end)
-            out = self._run_op(slot, piece)
+            if self._retired: # What the replaced operators held goes with them
+                restarted = slot.op not in self._retired
+                ctx = {key: v for key, v in ctx.items()
+                       if not (isinstance(key, tuple) and key and any(key[0] is o for o in self._retired))}
+                self._drop_states(slot)
+            piece = data if len(segments) == 1 and not self._retired else self._slice(data, a - start, b - start, ctx, flush and b == end)
+            out = self._run_op(slot, piece, restarted)
             ctx = dict(out.ctx)
             outs.append(out)
         out = self._join(outs)
@@ -237,11 +251,21 @@ class Runner:
         # Changes waiting at this slot's input go on to its output once the slot has read past them
         for ch in self.changes:
             if ch.hop == i and i not in ch.fwd and ch.fwd and ch.pos < slot.in_end:
-                ch.pos, ch.hop = slot.map.fwd(ch.pos), i + 1
-        self.changes = [ch for ch in self.changes if ch.fwd or ch.back]
+                ch.pos, ch.hop = (slot.map.before if ch.lead else slot.map.fwd)(ch.pos), i + 1
+        unplaced = {id(ch) for ch in self._fresh} # (published in this piece: their back targets are set once it is through)
+        self.changes = [ch for ch in self.changes if ch.fwd or ch.back or id(ch) in unplaced]
         return out
 
-    def _run_op(self, slot, piece):
+    def _drop_states(self, slot):
+        """The stream state of retired stages goes; the new one's output goes on at the old one's position"""
+        st = self._stream
+        for old in self._retired:
+            st.states.pop(old, None)
+            pos = st.out_pos.pop(old, None)
+            if pos is not None and slot.how == STAGE:
+                st.out_pos[slot.op] = pos
+
+    def _run_op(self, slot, piece, restarted=False):
         how, op = slot.how, slot.op
         out = piece + op if how == STAGE else piece / op if how == DECODE else piece * op
         rate = _ctl.rate_of(op, how)
@@ -259,7 +283,7 @@ class Runner:
             m.pos = slot.out_next
             slot.out_next += len(out)
             out.meta = m
-        if not slot.map:
+        if not slot.map or (restarted and how != STAGE): # (a rebuilt pipe: what the old one held gave no output)
             slot.map.add(piece.meta.pos, out.meta.pos, rate or 1.0)
         ctl = self._stream.control
         if ctl is not None and ctl.messages:
@@ -270,8 +294,8 @@ class Runner:
         if ctl is not None and (ctl.anchors or ctl.published):
             mine = [a for a in ctl.anchors if a[0] is op]
             ctl.anchors = [a for a in ctl.anchors if a[0] is not op]
-            for _, at, o, r in mine:
-                slot.map.add(at, out.meta.pos + o, r if r is not None else (rate or slot.map.rate_at(at)))
+            for _, at, o, r, back in mine:
+                slot.map.add(at, out.meta.pos + o, r if r is not None else (rate or slot.map.rate_at(at)), back)
             pubs = [p for p in ctl.published if p[0] is op]
             ctl.published = [p for p in ctl.published if p[0] is not op]
             for _, fields, at, o, span, group in pubs:
@@ -302,15 +326,18 @@ class Runner:
         """A message step's output, cut into its frames: each one emitted from where it starts (a frame cut by a block
         waits for the rest; a gap in the positions starts over)"""
         spec, u = self._units[slot.index]
-        n = int(spec["bits"])
+        n = self._unit_bits(slot, spec)
+        if n is None:
+            self._units[slot.index][1] = None
+            return
         y = np.asarray(out.data)
         y = (y < 0) if y.dtype.kind == "f" else y.astype(bool)
         f = failed_of(out)
         f = np.zeros(len(y), bool) if f is None else np.asarray(f, bool)
         known = failed_of(out) is not None
-        if u is None or u[0] + len(u[1]) != out.meta.pos:
-            u = [out.meta.pos, y[:0], f[:0], known]
-        u = [u[0], np.concatenate((u[1], y)), np.concatenate((u[2], f)), u[3] or known]
+        if u is None or u[0] + len(u[1]) != out.meta.pos or u[4] != n: # (a new size: what the old one held is cut short)
+            u = [out.meta.pos, y[:0], f[:0], known, n]
+        u = [u[0], np.concatenate((u[1], y)), np.concatenate((u[2], f)), u[3] or known, n]
         while len(u[1]) >= n:
             bits, bad = u[1][:n], u[2][:n]
             fields = self._unit_fields(slot, spec, bits)
@@ -319,8 +346,23 @@ class Runner:
             chk = spec.get("check")
             self._message(slot, spec.get("kind"), fields, bits, (not bad.any()) if u[3] or chk else None, at,
                           chk if isinstance(chk, str) else None)
-            u = [u[0] + n, u[1][n:], u[2][n:], u[3]]
+            u = [u[0] + n, u[1][n:], u[2][n:], u[3], n]
         self._units[slot.index][1] = u
+
+    @staticmethod
+    def _unit_bits(slot, spec):
+        """A message step's frame size: "bits", a number, or {"calc": ...} over the step's own settings and the
+        parameters controls set on it; None while they don't say"""
+        n = spec["bits"]
+        if isinstance(n, dict):
+            from .. import _config
+            known = {**{k: v for k, v in dict.items(slot.step.spec) if isinstance(v, (int, float))}, **slot.params}
+            try:
+                n = _config.evaluate(n["calc"], known, f"{slot.step.id} message")
+            except (ConfigError, TypeError, ValueError, ArithmeticError):
+                return None
+        n = int(n)
+        return n if n > 0 else None
 
     def _unit_fields(self, slot, spec, bits):
         """What a message step's "fields" (a schema: rpps.link.fields) read of one frame; {} where they don't fit"""
@@ -346,7 +388,7 @@ class Runner:
             self._handed.pop(next(iter(self._handed)))
         return sorted((m for m in out if self.kinds is None or m.kind in self.kinds), key=lambda m: m.sample)
 
-    def inject(self, entry, fields, pos, key):
+    def inject(self, entry, fields, pos, key, lead=False):
         """Fields a step outside this runner published (another branch's header, a burst cutter's labels), driving this
         runner's steps from `pos` of its input, as its own header's would"""
         if key in self._keys:
@@ -354,14 +396,31 @@ class Runner:
         self._keys.add(key)
         values, _ = entry.values(fields, self.direction)
         params = {i: dict(ps) for sid, ps in values.items() for i in self._step_slots.get(sid, [])}
-        if not params:
+        if not params or not self._news(entry, params):
             return
         ch = Change()
         ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(fields), -1, pos, params, entry.header
         self._seq += 1
         ch.seq = self._seq
         ch.fwd, ch.hop, ch.pos = set(params), 0, pos
-        ch.group, ch.btargets, ch.back, ch.s0 = (-1, pos), [], {}, None
+        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, lead
+        self.changes.append(ch)
+
+    def drive(self, sid, params, pos, key):
+        """Parameters of step `sid` set from `pos` of this runner's input (a transmitter's frame: rpps.profile.branch_tx);
+        those of the runner's first operator at once, so a call with no items (a header with no payload) takes them"""
+        slots = {i: dict(params) for i in self._step_slots.get(sid, [])}
+        if 0 in slots:
+            self._apply(self.slots[0], slots.pop(0), pos)
+        if not slots or key in self._keys:
+            return
+        self._keys.add(key)
+        ch = Change()
+        ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(params), -1, pos, slots, sid
+        self._seq += 1
+        ch.seq = self._seq
+        ch.fwd, ch.hop, ch.pos = set(slots), 0, pos
+        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, False
         self.changes.append(ch)
 
     def to_input(self, pos):
@@ -378,6 +437,8 @@ class Runner:
         out = type(data)(np.asarray(data.data)[a:b], data.CAT, data.DT, c, meta, data.REP)
         f = failed_of(data)
         out.failed = None if f is None else f[a:b]
+        out.weights = None if data.weights is None else data.weights[a:b]
+        out.csi = None if data.csi is None else data.csi[a:b]
         return out
 
     @staticmethod
@@ -401,27 +462,93 @@ class Runner:
         out = type(last)(arr, last.CAT, last.DT, dict(last.ctx), meta, last.REP)
         if any(failed_of(o) is not None for o in outs if len(o)):
             out.failed = np.concatenate([failed_of(o) if failed_of(o) is not None else np.zeros(len(o), bool) for o in outs if len(o)])
+        out.weights = join_weights([(o.weights, len(o)) for o in outs if len(o)])
+        known = [o.csi for o in outs if len(o)]
+        if known and all(c is not None for c in known):
+            out.csi = np.concatenate(known)
         return out
 
     # ---- changes
 
+    def _split(self, slot, params):
+        """How a change of a slot's parameters is taken: (what goes into building the step again, whether it must be built
+        again, the live parameters to set on the operator it then has)"""
+        st = slot.step
+        params = self._given(st, params)
+        loaded = any(st.is_load_arg(p) for p in (*slot.params, *params))
+        def builds(p):
+            how = st.takes_change(p)
+            return how == _ctl.RESTART or (loaded and p in DEFINITION and how == _ctl.LIVE)
+        build = {p: v for p, v in params.items() if builds(p)}
+        def changed(p, v):
+            if st.controls.get(p) == _ctl.RESTART and not st.is_load_arg(p):
+                return True # (a restart a step declares is a frame start, the same value or not)
+            if p in slot.params:
+                now = slot.params[p]
+            else: # as the profile says it
+                head, dot, key = p.partition(".")
+                now = (st.spec.get(head) or {}).get(key, _MISSING) if dot else st.spec.get(p, _MISSING)
+            return now is _MISSING or bool(now != v)
+        again = any([changed(p, v) for p, v in build.items()])
+        before = slot.params if again else {} # (a new operator takes what was set on the old one)
+        live = {p: v for p, v in {**before, **params}.items() if st.controls.get(p) == _ctl.LIVE and not builds(p)}
+        return build, again, live
+
+    @staticmethod
+    def _given(st, params):
+        """A change without the load arguments, maps, offsets and seeds it says nothing of (None: a field that stopped
+        holding, with no default to go back to)"""
+        return {p: v for p, v in params.items() if not (v is None and (st.is_load_arg(p) or p in ("map", "offset", "seed")))}
+
+    def _rebuild(self, slot, build):
+        """The step's operators in this direction, built again with `build` over what was built with before"""
+        st = slot.step
+        kept = {p: v for p, v in slot.params.items() if st.is_load_arg(p) or st.controls.get(p) == _ctl.RESTART
+                or (p in DEFINITION and any(st.is_load_arg(q) for q in (*slot.params, *build)))}
+        new = st.rebuild({**kept, **build})
+        return [op for _, op in (new.rx if self.direction == "rx" else new.tx)]
+
+    @staticmethod
+    def _control(op, live):
+        if live and hasattr(op, "control"):
+            op.control(**live)
+
     def _apply(self, slot, params, pos):
         """Apply controlled parameters to a slot from input position `pos`: in place (live) or by rebuilding (restart)"""
         st = slot.step
-        live = {p: v for p, v in params.items() if st.controls.get(p) == _ctl.LIVE}
-        restart = {p: v for p, v in params.items() if st.controls.get(p) == _ctl.RESTART}
-        if restart:
-            new = st.rebuild({**slot.params, **restart})
-            ops = [op for _, op in (new.rx if self.direction == "rx" else new.tx)]
+        params = self._given(st, params)
+        build, again, live = self._split(slot, params)
+        if again:
+            try:
+                ops = self._rebuild(slot, build)
+            except (ConfigError, ValueError, TypeError, ArithmeticError, FileNotFoundError) as e:
+                if self.direction != "rx" or not any(st.is_load_arg(p) for p in build):
+                    raise
+                # (arguments a header gave that its definition refuses: a header read wrong, most likely)
+                self._report("refused", step=st.id, params=build, at=pos, error=str(e))
+                params = {p: v for p, v in params.items() if p not in build}
+                build, again, live = self._split(slot, params)
+        if again:
             mine = [s for s in self.slots if s.step is st]
             ops_old = [s.op for s in mine]
             if len(ops) != len(mine):
                 raise RuntimeError(f"{st.id}: a restart rebuilt {len(ops)} operators for {len(mine)}")
             for s, op in zip(mine, ops):
-                s.op = op
-            self._report("restart", step=st.id, params=restart, at=pos, discarded=[str(o) for o in ops_old])
-        if live and hasattr(slot.op, "control"):
-            slot.op.control(**live)
+                s.op, s.rate = op, None
+                s.params.update(build)
+            self._retired += ops_old
+            self._report("restart", step=st.id, params=build, at=pos, discarded=[str(o) for o in ops_old])
+        elif build and st.controls.get("name") == _ctl.LIVE:
+            getattr(slot.op, "mark_frame", lambda: None)() # Nothing changed: a frame starts here all the same
+        try:
+            self._control(slot.op, live)
+        except (ConfigError, ValueError) as e:
+            bad = [p for p in ("offset", "seed") if p in live]
+            if self.direction != "rx" or not bad:
+                raise
+            self._report("refused", step=st.id, params={p: live[p] for p in bad}, at=pos, error=str(e))
+            params = {p: v for p, v in params.items() if p not in bad}
+            self._control(slot.op, {p: v for p, v in live.items() if p not in bad})
         slot.params.update(params)
         rate = _ctl.rate_of(slot.op, slot.how)
         if rate is None:
@@ -430,11 +557,13 @@ class Runner:
 
     def _accept(self, origin, fields, at, out, span, step, group=None):
         """A publication: log it, and make the changes it drives (and their end, after `span` input items)"""
-        key = (origin, int(at), tuple(sorted(fields.items(), key=lambda kv: kv[0])))
+        key = (origin, int(at), _ctl.field_key(fields))
         if key in self._keys:
             return
         self._keys.add(key)
         entry_log = {"step": step, "fields": dict(fields), "at": int(at)}
+        if group is not None and int(group) != int(at):
+            entry_log["group"] = int(group) # Where the header these fields were read from starts
         self._logent[key] = (origin, entry_log)
         _control.of(self._stream).log.append(entry_log)
         entry = self.entries.get(step) if origin >= 0 else self.framer
@@ -442,7 +571,7 @@ class Runner:
             return
         group = (origin, at if group is None else group)
         made = [self._make(entry, origin, fields, at, out, key, group)]
-        if span is not None:
+        if span: # (a span of nothing holds nothing to go back from: a header with no payload)
             r = self.slots[origin].map.rate_at(at) if origin >= 0 else 1.0
             made.append(self._make(entry, origin, entry.revert(fields), at + span,
                                    None if out is None else out + span*r, key + ("until",), group))
@@ -452,6 +581,24 @@ class Runner:
         else:
             for ch in made:
                 self._place(ch)
+
+    def _news(self, entry, params):
+        """Whether a change {slot: {parameter: value}} is to be made: always, but for an "on_change" entry only when a
+        value differs from the last it drove (kept here)"""
+        if not entry.on_change:
+            return True
+        now = {(entry.header, self.slots[i].step.id, p): v for i, ps in params.items() for p, v in ps.items()}
+        for i, ps in params.items(): # Before it has driven one: the value the step was built with, where the profile says it
+            st = self.slots[i].step
+            for p in ps:
+                head, dot, key = p.partition(".")
+                built = (st.spec.get(head) or {}).get(key, _MISSING) if dot else st.spec.get(p, _MISSING)
+                if built is not _MISSING:
+                    self._last.setdefault((entry.header, st.id, p), built)
+        if all(k in self._last and bool(self._last[k] == v) for k, v in now.items()):
+            return False
+        self._last.update(now)
+        return True
 
     def _make(self, entry, origin, fields, at, out, key, group):
         values, row = entry.values(fields, self.direction)
@@ -466,7 +613,7 @@ class Runner:
                 if self.direction == "tx" and ((origin < 0 and i > h) or (origin >= 0 and i < origin)):
                     continue # Transmitting, the runner drives up to the header, the header what follows
                 params[i] = dict(ps)
-        if not params:
+        if not params or not self._news(entry, params):
             return None
         ch = Change()
         ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(fields), origin, at, params, entry.header
@@ -478,7 +625,7 @@ class Runner:
             ch.fwd = set() # The publisher said none of its output is affected
         ch.group = group
         ch.btargets = sorted((i for i in params if i < origin), reverse=True)
-        ch.back, ch.s0 = {}, None
+        ch.back, ch.s0, ch.lead = {}, None, False
         if not ch.fwd and not ch.btargets:
             return None
         self.changes.append(ch)
@@ -533,11 +680,18 @@ class Runner:
 
     def _provisional(self, slot, params, pos):
         """A late change's rate, put in the slot's map now, so later positions carry back through it right"""
-        live = {p: v for p, v in params.items() if slot.step.controls.get(p) == _ctl.LIVE}
-        if not live or not hasattr(slot.op, "control"):
+        build, _, live = self._split(slot, params)
+        if not build and (not live or not hasattr(slot.op, "control")):
             return
-        tmp = copy.copy(slot.op)
-        tmp.control(**live)
+        try:
+            if build: # (whether or not it differs from now: changes before this one may still be on their way)
+                mine = [s for s in self.slots if s.step is slot.step]
+                tmp = self._rebuild(slot, build)[mine.index(slot)]
+            else:
+                tmp = copy.copy(slot.op)
+            self._control(tmp, live)
+        except (ConfigError, ValueError, TypeError, ArithmeticError, FileNotFoundError):
+            return # (refused: _apply says so)
         r = _ctl.rate_of(tmp, slot.how)
         if r is not None and r != slot.map.rate_at(pos):
             slot.map.add(int(round(pos)), slot.map.fwd(pos), r)
@@ -615,6 +769,7 @@ class Runner:
         c.est = copy.deepcopy(st.est)
         c.log = len(_control.of(st).log)
         c.mseq = self._mseq
+        c.last = dict(self._last)
         self.ckpts.append(c)
 
     def _restore(self, c):
@@ -633,6 +788,7 @@ class Runner:
                 st.out_pos[op] = pos
         self.changes = [ch.copy() for ch in c.changes]
         self._keys = set(c.keys)
+        self._last = dict(c.last)
         st.est.clear()
         st.est.update(copy.deepcopy(c.est))
         # What the span published after the checkpoint is published again by the re-run (or was wrong)
@@ -669,6 +825,9 @@ class Runner:
                 ch.s0 = max(ch.s0, c.pos)
             self.changes.append(ch)
             self._keys.add(ch.key)
+            entry = self.entries.get(ch.step)
+            if entry is not None:
+                self._news(entry, ch.params)
         ctl.rerun += 1
         return c
 
@@ -718,8 +877,10 @@ class Runner:
             meta = out.meta.fork()
             meta.pos = out.meta.pos + min(cut, len(out))
             f = failed_of(out)
+            w = out.weights
             out = type(out)(np.asarray(out.data)[cut:], out.CAT, out.DT, out.ctx, meta, out.REP)
             out.failed = None if f is None else f[cut:]
+            out.weights = None if w is None else w[cut:]
         self.emitted = out.meta.pos + len(out)
         _control.of(self._stream).buffer = sum(len(d) for d in self.buf)
         return out
@@ -737,6 +898,9 @@ class Runner:
         masks = [(failed_of(d), max(a - d.meta.pos, 0), max(b - d.meta.pos, 0), d) for d in self.buf if d.meta.pos < b and d.meta.pos + len(d) > a]
         if any(m is not None for m, _, _, _ in masks):
             out.failed = np.concatenate([np.zeros(len(np.asarray(d.data)[i:j]), bool) if m is None else m[i:j] for m, i, j, d in masks])
+        cut = [(d.weights, max(a - d.meta.pos, 0), max(b - d.meta.pos, 0), len(d)) for d in self.buf
+               if d.meta.pos < b and d.meta.pos + len(d) > a]
+        out.weights = join_weights([(None if w is None else w[i:j], len(range(n)[i:j])) for w, i, j, n in cut])
         return out
 
     def _trim(self, keep):

@@ -1,0 +1,26 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-SH TDM signalling field: the frame's width, puncturing pattern and time interleaver, and a CRC-16 over these",
+    "96 bits. The low latency and burst description fields after it (and their own CRC-16) are passed on unread"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.5.2.2, table 5.9",
+  "tags": ["dvb-sh"],
+  "order": "msb",
+  "fields": [
+    {"name": "version", "bits": 8},
+    {"name": "rfu", "bits": 8},
+    {"name": "frame_width_cus", "bits": 12},
+    {"name": "punct_pat_id", "bits": 4},
+    {"name": "common_multiplier", "bits": 6},
+    {"name": "late_taps", "bits": 6},
+    {"name": "slices", "bits": 6},
+    {"name": "slice_distance", "bits": 8},
+    {"name": "non_late_increment", "bits": 6},
+    {"name": "rfu2", "bits": 32}
+  ],
+  "crc": "crc16_ccitt_false",
+  "payload": "length - 112",
+  "framed": true,
+  "length": 1146
+}

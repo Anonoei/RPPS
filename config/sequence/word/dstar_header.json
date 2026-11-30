@@ -1,0 +1,12 @@
+{
+  "type": "word",
+  "comment": [
+    "D-STAR header sync as sent: the end of the bit synchronization (1010...), the 15-bit frame synchronization",
+    "111011001010000 and, in its last bits, four zeros before the header"
+  ],
+  "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
+  "tags": ["dstar"],
+  "word": "0x557650",
+  "bits": 24,
+  "order": "msb"
+}

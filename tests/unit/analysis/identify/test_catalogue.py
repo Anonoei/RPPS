@@ -2,7 +2,7 @@
 from rpps.analysis import catalogue as C
 
 def test_gsm_from_a_cpm_result_and_tdma_frame():
-    f = C.features(cpm="gmsk_0.3", baud=270830, frame=4.6153e-3, slots=8, frequency=947e6)
+    f = C.features(cpm="gmsk/bt0p3", baud=270830, frame=4.6153e-3, slots=8, frequency=947e6)
     m = C.match(f)
     assert m[0].name == "GSM" and not m[0].contradict
 
@@ -19,7 +19,7 @@ def test_contradictions_are_reported():
     assert m["AIS"].score > 0.5 and any(f == "baud" for f, _ in m["GSM"].contradict)
 
 def test_tool_names_fold_to_families():
-    assert C.family("soqpsk_tg") == "soqpsk" and C.family("4-GFSK") == "4fsk"
+    assert C.family("soqpsk/tg") == "soqpsk" and C.family("4-GFSK") == "4fsk"
 
 # ---- Satellite and cellular cases: ties reported, weak evidence no match, features that break ties
 

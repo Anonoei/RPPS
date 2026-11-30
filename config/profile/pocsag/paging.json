@@ -1,0 +1,46 @@
+{
+  "comment": [
+    "POCSAG paging (ITU-R radio-paging code No. 1): direct 2-FSK, +-4.5 kHz (a 0 the higher frequency:",
+    "the sense and deviation M.584 leaves to the system, as widely deployed), 512, 1200 or 2400 bit/s.",
+    "The channel is low-passed and read by its discriminator (integrated over each bit), the bits timed (Oerder & Meyr",
+    "over 512-bit windows, the phase alone: a clock rate taken from the noise between transmissions slips bits) and",
+    "each batch found by its synchronization codeword (2 bit errors allowed) and its 16 codewords decoded:",
+    "BCH (31,21) and parity, two errors corrected. A page is an address codeword and the message codewords after it,",
+    "to the next address or idle codeword, across batches (rpps.link.reassemble). Each is a message:",
+    "`address` (21 bits, its low three the frame the address was sent in), `function`, its payload the message",
+    "codewords' 20 bits each (numeric: 4-bit digits, alphanumeric:",
+    "7-bit characters, each least significant bit first); none: tone only.",
+    "A codeword the BCH fails keeps its 20 bits and marks the page failed. Receive only.",
+    "Narrow-band systems of another deviation: `deviation`"
+  ],
+  "ref": "ITU-R M.584-2 Annex 1",
+  "tags": ["pocsag"],
+  "params": {
+    "bit_rate": {"default": 1200, "choices": [512, 1200, 2400], "comment": "bit/s"},
+    "sps": {"default": 32, "type": "int", "min": 8, "comment": "samples per bit (1200 bit/s at 38.4 kS/s: 32)"},
+    "deviation": {"default": 4500.0, "type": "float", "min": 1000.0, "comment": "Hz either side"}
+  },
+  "requires": {"baud": "bit_rate", "Fs": "baud*sps", "bw": "2*deviation + 2*baud", "min_samples": "Fs*1088/baud"},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 512, "window": 0, "clock": false}},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "deviation + 1500"}, "transition": 3000.0, "atten_db": 40},
+    {"wave": "fm", "h": {"expr": "2*deviation/bit_rate"}, "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {"sync": "delimit", "id": "batch", "sequence": "pocsag_sync", "errors": 2, "length": 512},
+    {"code": "block", "id": "bch", "name": "bch/pocsag"},
+    {
+      "link": "reassemble",
+      "id": "page",
+      "unit": 21,
+      "fields": [{"name": "flag", "bits": 1}, {"name": "code", "bits": 20}],
+      "data": {"from": "1", "bits": "20*flag"},
+      "end": "flag == 0 and code == 1003832",
+      "first": "flag == 0",
+      "set": {"address": "8*(code >> 2) + slot//2", "function": "code & 3"},
+      "decoder": "bch/pocsag",
+      "failed": "keep"
+    }
+  ],
+  "controls": {"batch": {"drive": {"page": {"frame": "frame", "length": 336}}}}
+}

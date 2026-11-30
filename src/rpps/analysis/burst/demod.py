@@ -353,13 +353,40 @@ def _multiple(starts, T0, tol, kmax=16, excess=0.2):
             return k*T0
     return T0
 
+def _refit(starts, frame, tol):
+    """`frame` fitted to the starts by least squares, a phase of its own for each slot: a period found on a grid (a time
+    unit, a periodogram bin) is a sample or more off, which the starts of a few frames already tell. The frame as it was
+    where no slot recurs, or where the fit leaves it by more than tol"""
+    if len(starts) < 2:
+        return frame
+    slot = _slots_of(starts, frame, tol)
+    T = frame
+    for _ in range(2): # (again with the starts far off the fit left out)
+        num = den = 0.0
+        for sl in np.unique(slot):
+            s = np.sort(starts[slot == sl])
+            n = np.concatenate(([0], np.cumsum(np.round(np.diff(s)/T)))) # (a step at a time: an error in T doesn't add up)
+            r = s - n*T
+            keep = np.abs(r - np.median(r)) <= tol
+            n, s = n[keep], s[keep]
+            if len(s) > 1:
+                num += np.sum((n - n.mean())*(s - s.mean()))
+                den += np.sum((n - n.mean())**2)
+        if not den:
+            return frame
+        T = num/den
+        if not abs(T - frame) <= tol:
+            return frame
+    return float(T)
+
 def _frame(ok, x, Fs, baud, slot_tol):
     """(frame, plan_frame) in seconds, each or both None. frame: the period the bursts' pattern repeats at (every slot
     used in the same frames of it); plan_frame: learn_plan's (the burst time plan's frame: every slot holds one kind),
     which is shorter where terminals are given slots in alternate frames of it. A base period: learn_plan's (the BTU grid of the starts, then the shortest
     period at which every slot holds one kind), else the on/off pattern's (rpps.analysis.spectrum.waveform.on_off),
     reduced to its shortest divisor the starts cluster at as well (`_clustered`); then `_multiple`: k times it where
-    its slots are used in only some residues of the frame index mod k (the base was a divisor of the frame)"""
+    its slots are used in only some residues of the frame index mod k (the base was a divisor of the frame). Both are
+    then fitted to the starts (`_refit`)"""
     from ..spectrum.waveform import on_off
     starts = np.array([b.start/Fs for b in ok])
     tol = slot_tol/baud
@@ -373,8 +400,8 @@ def _frame(ok, x, Fs, baud, slot_tol):
         T = float(per.period) if per is not None and per.period else None
     if T is None:
         return None, None
-    if plan is not None and _clustered(starts, plan, tol) < 0.5:
-        plan = None
+    if plan is not None:
+        plan = None if _clustered(starts, plan, tol) < 0.5 else _refit(starts, plan, tol)
     # the shortest divisor the starts cluster at as well as at the best of them (learn_plan wants bursts at two places
     # of a frame: one burst a period reads as two periods, which the starts fit worse), then up again where the slots show which part of a longer frame they belong to
     for base in (T, float(np.median(np.diff(np.sort(starts))))): # (else the starts' own spacing: one burst a period)
@@ -390,7 +417,7 @@ def _frame(ok, x, Fs, baud, slot_tol):
         if T1 == T0:
             break
         T0 = T1
-    return T0, plan
+    return _refit(starts, T0, tol), plan
 
 def _structure(out, x, Fs, baud, frame, slot_tol):
     """The TDMA frame (given, or `_frame`'s) and its slots; each burst's frame and slot set"""

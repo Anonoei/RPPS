@@ -3,7 +3,7 @@
     fit = rp.analysis.framing.crc.search(frames)     # frames: bit arrays as sent (bool), any lengths
     print(fit)        # "CRC-16 poly 0x1021 init 0xffff xorout 0x0 (crc16_ccitt_false) over bits 0..95, field at 96..111, ..."
     fit.check(frame)  # True when a frame passes
-    fit.guess.save("mine")   # config/crc/guess/mine.json when no shipped definition matched
+    fit.guess.save("mine", "my_config")   # my_config/crc/guess/mine.json when no shipped definition matched
 
 The method (RevEng's, on bit streams). On bits fed in the order sent, a CRC's register is linear in the message:
 r(m) = I x^n + m(x) x^w mod P, and the field sent is r XOR a constant, most significant bit first (a reflected CRC sent

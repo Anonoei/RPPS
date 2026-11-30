@@ -1,0 +1,62 @@
+{
+  "comment": [
+    "IEEE 802.11a/g OFDM, 20 MHz (20 MS/s): 64 carriers, 48 data and pilots on -21 -7 7 21 (their polarity the 127-bit",
+    "scrambler sequence of the all-ones seed, symbol by symbol, the SIGNAL symbol first).",
+    "A burst begins with the short training field (symbol 0:",
+    "160 samples, 12 carriers, nothing estimates from it) and the long one (symbols 1 and 2:",
+    "a prefix of 32 samples, then the training symbol twice), then SIGNAL and the data symbols"
+  ],
+  "ref": "IEEE Std 802.11a-1999 17.3 (clause 17 of IEEE 802.11)",
+  "tags": ["ieee-802.11a"],
+  "params": {
+    "signal_data": {
+      "default": 1,
+      "choices": [0, 1],
+      "comment": "0: the SIGNAL symbol's data cells are not data (a receiver that read it apart)"
+    },
+    "port": {"default": 0, "choices": [0], "comment": "the one transmit port the legacy fields are received as"}
+  },
+  "n_fft": 64,
+  "cp": 16,
+  "carriers": {"from": -26, "to": 26},
+  "null": [0],
+  "cps": [96, 32, 0],
+  "head": 3,
+  "period": 127,
+  "cells": [
+    {"role": "null", "symbols": 0},
+    {
+      "role": "reserved",
+      "symbols": 0,
+      "carriers": [-24, -20, -16, -12, -8, -4, 4, 8, 12, 16, 20, 24],
+      "values": [
+        [1, 1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1]
+      ],
+      "boost": 1.4719601443879744
+    },
+    {
+      "role": "training",
+      "symbols": [1, 2],
+      "values": [1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1]
+    },
+    {"role": "reserved", "symbols": 3, "when": "not signal_data"},
+    {
+      "role": "pilot",
+      "symbols": {"from": 3},
+      "carriers": [-21, -7, 7, 21],
+      "values": [1, 1, 1, -1],
+      "times": [{"sequence": "ieee80211a_ofdm", "index": "(l - 3) % 127", "map": [1, -1]}]
+    }
+  ]
+}

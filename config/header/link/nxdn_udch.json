@@ -1,0 +1,16 @@
+{
+  "type": "link",
+  "comment": "NXDN UDCH (and FACCH2) after its decode: structure, radio access number, 22 bytes of data, CRC-15",
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "order": "msb",
+  "fields": [
+    {"name": "structure", "bits": 2},
+    {"name": "ran", "bits": 6},
+    {"name": "data", "type": "bytes", "bytes": 22}
+  ],
+  "crc": "crc15_nxdn",
+  "payload": "0",
+  "framed": true,
+  "length": 199
+}

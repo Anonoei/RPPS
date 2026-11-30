@@ -1,0 +1,292 @@
+{
+  "comment": [
+    "ISDB-T mode 1: 1405 carriers of 2048, 13 segments of 108, in frequency order segments 11, 9, .., 1, 0, 2, .., 12,",
+    "and the continual pilot at the top. A coherent segment has scattered pilots (every 12th carrier, moving 3 a",
+    "symbol), AC1 and TMCC carriers; a differential (DQPSK) one a continual pilot on its first carrier, AC1, AC2 and",
+    "TMCC. A differential segment's carriers but its pilot are left as received by the equalizer.",
+    "Pilots are the reference sequence, boosted 4/3; 96 x 1 data cells a segment and symbol.",
+    "Differential segments, by number: segment 0 if `partial` and `pd`, 1 to `nd` if `partial`, else 0 to `nd` - 1.",
+    "`use`: data (pilots and data cells), carrier (no scattered pilots;",
+    "the TMCC carriers pilots, their changes alike on all, which with the continual pilots give the whole-carrier",
+    "offset), tmcc (frames of 204 symbols, the data cells the TMCC carriers' changes of symbols 20 to 203).",
+    "A segment's cells are written once (\"segment\"), with its first and last carriers, its second (a differential",
+    "one's data), the AC and TMCC carriers of a coherent segment (ac_tmcc;",
+    "tmcc the TMCC alone) and a differential one's (continual its pilot, d_ac_tmcc, d_tmcc)."
+  ],
+  "ref": "ARIB STD-B31 V2.2-E1 3.12-3.15, tables 3-14, 3-15, 3-17",
+  "tags": ["isdb-t"],
+  "params": {
+    "cp": {"default": 64, "type": "int", "min": 0, "max": 512},
+    "use": {
+      "default": "data",
+      "choices": {
+        "data": {"frame": null, "differential": null},
+        "carrier": {"frame": null, "differential": null},
+        "tmcc": {"frame": 204, "differential": "time"}
+      }
+    },
+    "partial": {"default": true, "type": "bool"},
+    "nd": {"default": 0, "type": "int", "min": 0, "max": 13},
+    "pd": {"default": false, "type": "bool"}
+  },
+  "n_fft": 2048,
+  "cp": {"param": "cp"},
+  "carriers": {"from": -702, "to": 702},
+  "frame": {"param": "use.frame"},
+  "period": 4,
+  "differential": {"param": "use.differential"},
+  "define": {
+    "segment": [
+      {
+        "role": "pilot",
+        "carriers": {"from": "{first}", "to": "{last}"},
+        "where": "(k + 702) % 12 == 3*(l % 4)",
+        "when": "use == 'data' and not ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))",
+        "sequence": "dvbt_pilot",
+        "index": "k + 702",
+        "boost": "4/3"
+      },
+      {
+        "role": "reserved",
+        "carriers": "{ac_tmcc}",
+        "when": "use != 'tmcc' and not ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "pilot",
+        "carriers": "{tmcc}",
+        "value": 1,
+        "when": "use == 'carrier' and not ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "data",
+        "symbols": {"from": 20, "to": 204},
+        "carriers": "{tmcc}",
+        "when": "use == 'tmcc' and not ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "pilot",
+        "carriers": "{continual}",
+        "when": "use != 'tmcc' and ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))",
+        "sequence": "dvbt_pilot",
+        "index": "k + 702",
+        "boost": "4/3"
+      },
+      {
+        "role": "data",
+        "carriers": {"from": "{second}", "to": "{last}"},
+        "raw": true,
+        "when": "use == 'data' and ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "reserved",
+        "carriers": "{d_ac_tmcc}",
+        "when": "use != 'tmcc' and ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "pilot",
+        "carriers": "{d_tmcc}",
+        "value": 1,
+        "when": "use == 'carrier' and ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      },
+      {
+        "role": "data",
+        "symbols": {"from": 20, "to": 204},
+        "carriers": "{d_tmcc}",
+        "when": "use == 'tmcc' and ((partial and pd and {n} == 0) or (partial and 1 <= {n} <= nd) or (not partial and {n} < nd))"
+      }
+    ]
+  },
+  "cells": [
+    {"role": "null", "when": "use == 'tmcc'"},
+    {
+      "role": "pilot",
+      "carriers": [702],
+      "when": "use != 'tmcc'",
+      "sequence": "dvbt_pilot",
+      "index": "k + 702",
+      "boost": "4/3"
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 11,
+        "first": -702,
+        "last": -595,
+        "ac_tmcc": [-692, -674, -632],
+        "tmcc": [-632],
+        "continual": [-702],
+        "second": -701,
+        "d_ac_tmcc": [-699, -692, -689, -674, -657, -652, -643, -632, -625, -619, -615],
+        "d_tmcc": [-689, -652, -632, -619, -615]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 9,
+        "first": -594,
+        "last": -487,
+        "ac_tmcc": [-569, -541, -511],
+        "tmcc": [-569],
+        "continual": [-594],
+        "second": -593,
+        "d_ac_tmcc": [-591, -579, -569, -554, -541, -536, -531, -521, -514, -511, -501],
+        "d_tmcc": [-569, -531, -521, -514, -501]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 7,
+        "first": -486,
+        "last": -379,
+        "ac_tmcc": [-469, -425, -386],
+        "tmcc": [-469],
+        "continual": [-486],
+        "second": -485,
+        "d_ac_tmcc": [-482, -479, -469, -457, -445, -435, -425, -415, -402, -393, -386],
+        "d_tmcc": [-482, -479, -469, -435, -415]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 5,
+        "first": -378,
+        "last": -271,
+        "ac_tmcc": [-367, -292, -277],
+        "tmcc": [-292],
+        "continual": [-378],
+        "second": -377,
+        "d_ac_tmcc": [-367, -350, -342, -333, -330, -323, -319, -297, -292, -287, -277],
+        "d_tmcc": [-342, -330, -323, -319, -292]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 3,
+        "first": -270,
+        "last": -163,
+        "ac_tmcc": [-250, -230, -226],
+        "tmcc": [-226],
+        "continual": [-270],
+        "second": -269,
+        "d_ac_tmcc": [-260, -250, -247, -242, -230, -226, -223, -216, -207, -185, -165],
+        "d_tmcc": [-260, -242, -226, -223, -216]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 1,
+        "first": -162,
+        "last": -55,
+        "ac_tmcc": [-115, -88, -62],
+        "tmcc": [-115],
+        "continual": [-162],
+        "second": -161,
+        "d_ac_tmcc": [-155, -137, -132, -115, -102, -88, -81, -75, -70, -62, -59],
+        "d_tmcc": [-155, -137, -115, -102, -75]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 0,
+        "first": -54,
+        "last": 53,
+        "ac_tmcc": [-19, -5, 25],
+        "tmcc": [-5],
+        "continual": [-54],
+        "second": -53,
+        "d_ac_tmcc": [-51, -19, -5, 7, 18, 25, 31, 35, 42, 45, 50],
+        "d_tmcc": [-5, 7, 42, 45, 50]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 2,
+        "first": 54,
+        "last": 161,
+        "ac_tmcc": [85, 130, 151],
+        "tmcc": [85],
+        "continual": [54],
+        "second": 55,
+        "d_ac_tmcc": [59, 72, 85, 93, 101, 111, 119, 126, 130, 146, 151],
+        "d_tmcc": [85, 93, 101, 119, 126]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 4,
+        "first": 162,
+        "last": 269,
+        "ac_tmcc": [166, 245, 251],
+        "tmcc": [245],
+        "continual": [162],
+        "second": 163,
+        "d_ac_tmcc": [166, 175, 178, 192, 199, 236, 245, 251, 255, 260, 264],
+        "d_tmcc": [178, 192, 199, 236, 245]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 6,
+        "first": 270,
+        "last": 377,
+        "ac_tmcc": [310, 331, 359],
+        "tmcc": [331],
+        "continual": [270],
+        "second": 271,
+        "d_ac_tmcc": [275, 280, 291, 310, 314, 331, 342, 359, 365, 370, 375],
+        "d_tmcc": [275, 280, 291, 314, 331]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 8,
+        "first": 378,
+        "last": 485,
+        "ac_tmcc": [386, 442, 463],
+        "tmcc": [463],
+        "continual": [378],
+        "second": 379,
+        "d_ac_tmcc": [386, 414, 426, 430, 442, 452, 456, 460, 463, 476, 480],
+        "d_tmcc": [456, 460, 463, 476, 480]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 10,
+        "first": 486,
+        "last": 593,
+        "ac_tmcc": [493, 575, 587],
+        "tmcc": [587],
+        "continual": [486],
+        "second": 487,
+        "d_ac_tmcc": [493, 511, 516, 520, 528, 534, 540, 556, 575, 587, 590],
+        "d_tmcc": [520, 534, 540, 556, 587]
+      }
+    },
+    {
+      "$use": "segment",
+      "$with": {
+        "n": 12,
+        "first": 594,
+        "last": 701,
+        "ac_tmcc": [617, 692, 695],
+        "tmcc": [617],
+        "continual": [594],
+        "second": 595,
+        "d_ac_tmcc": [604, 617, 624, 631, 645, 649, 662, 675, 692, 695, 699],
+        "d_tmcc": [617, 631, 645, 662, 699]
+      }
+    }
+  ]
+}

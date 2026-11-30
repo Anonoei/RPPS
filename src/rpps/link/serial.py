@@ -1,4 +1,5 @@
-"""Link definitions, one resource each: config/crc, config/frame, config/header/link; `rp.link.load("crc/crc32_mpeg2")`
+"""Link definitions, one resource each: config/crc, config/frame, config/header/link and config/compression;
+`rp.link.load("crc/crc32_mpeg2")`
 
     crc    {"base": "crc", "type": "crc", "width": 16, "poly": "0x1021", "init": "0x0", "xorout": "0x0",
             "refin": false, "refout": false,       the reveng catalogue fields (numbers or hex strings)
@@ -11,23 +12,28 @@
             "algorithm": "internet", ...}           (see `rpps.link.checksum`); goes wherever a crc does
     frame  {"base": "frame", "type": "hdlc", "flag": "0x7E", "stuff": 5, "nrzi": false,
             "fcs": "crc16_x25",                     the name of a crc definition
-            "min_bytes": 4}
+            "min_bytes": 4,
+            "order": "lsb"}                         how each byte is sent: "lsb" (default) or "msb" first, the FCS's too
            {"base": "frame", "type": "bytes",       byte stuffing (SLIP, KISS, asynchronous PPP; see `bytestuff`)
             "flag": "0xC0", "escape": "0xDB",
             "escapes": {"0xC0": "0xDC", "0xDB": "0xDD"},   what follows the escape for each byte, or "xor": "0x20" for
             "fcs": null, "refin": false}                   the bytes in "escaped"; an optional fcs; refin: LSB first
     header {"base": "header", "type": "link", "fields": [...], "crc": ..., "payload": "..."}   fields, CRC and payload length of a
             frame's header, driven and published through a profile (see rpps.link.header)
+    compression {"type": "context", ...}            header compression against stored contexts (see `rpps.link.context`),
+            {"type": "deflate" | "lzs", ...}        or payload compression (see `rpps.link.payload`)
 """
 from pathlib import Path
 
 from .. import _config
 from ..errors import ConfigError
 from .encap import CRC, Frame
+from .compression import Compression
 
-KINDS = ("crc", "frame", "header")
+KINDS = ("crc", "frame", "header", "compression")
 
-DOMAINS = {"crc": _config.register_domain("crc", {"crc": CRC.load}), "frame": _config.register_domain("frame", {"frame": Frame.load})}
+DOMAINS = {"crc": _config.register_domain("crc", {"crc": CRC.load}), "frame": _config.register_domain("frame", {"frame": Frame.load}),
+           "compression": _config.register_domain("compression", {"compression": Compression.load})}
 
 def _header(name, obj):
     """A header definition: "physical" (known symbols and a short code: rp.symbol.Header) or "link" (fields, CRC, payload length)"""
@@ -55,8 +61,9 @@ def ls(path=None, blind=False):
 
 def load(ref: str, path=None, **params):
     """Load a link definition by "<kind>/<name>": `load("crc/crc32_mpeg2")`, `load("frame/hdlc")`, `load("header/ble_adv")`
-    (config/<kind>/<name>.json; a link header is config/header/link/<name>.json), or below `path`. kind: crc | frame | header.
-    A bare name works while one definition of the three kinds has it"""
+    (config/<kind>/<name>.json; a link header is config/header/link/<name>.json), or below `path`. kind: crc | frame | header |
+    compression.
+    A bare name works while one definition of those kinds has it"""
     ref = str(ref).strip("/")
     kind, _, rest = ref.partition("/")
     kinds = [kind] if kind in KINDS and rest else list(KINDS)
@@ -66,7 +73,8 @@ def load(ref: str, path=None, **params):
     if len(hits) > 1:
         raise ConfigError(f"{ref} is ambiguous: {[f'{k}/{rest}' for k, _, _ in hits]}")
     if not hits:
-        raise FileNotFoundError(f"{ref}: no link definition (give <kind>/<name>, kind one of {KINDS}), have {ls(path)}")
+        have = [f"{kind}/{n}" for kind, names in ls(path).items() for n in names]
+        raise FileNotFoundError(f"{ref}: no link definition (give <kind>/<name>, kind one of {KINDS}){_config.hint(ref.partition('/')[0], ref, have)}")
     k, file, parts = hits[0]
-    obj = _config.resolve(_config.read(file), params, f"{k}/{rest}")
+    obj = _config.resolve_file(file, params, f"{k}/{rest}")
     return _config.load_obj(k, parts[-1], obj)

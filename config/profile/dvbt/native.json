@@ -1,0 +1,83 @@
+{
+  "comment": [
+    "DVB-T, non-hierarchical, 2K and 8K modes, any guard interval, QPSK / 16-QAM / 64-QAM, inner rates 1/2 to 7/8, at",
+    "the elementary rate (64/7 MS/s for 8 MHz channels). Symbol timing and the fraction of a subcarrier from the",
+    "cyclic prefix, whole subcarriers and the scattered pilots' phase from the pilot pattern, the channel from",
+    "scattered and continual pilots. Each OFDM symbol's coded bits start a puncturing period.",
+    "Then DVB-S's outer chain: packets of 204 bytes aligned, Forney deinterleaver, RS(204,188), energy dispersal,",
+    "MPEG-TS out. The mode, guard, constellation and rate are parameters: the TPS carriers are not read"
+  ],
+  "ref": "ETSI EN 300 744 V1.6.2",
+  "tags": ["dvb-t"],
+  "params": {
+    "mode": {"default": "2k", "choices": {"2k": {"n": 2048}, "8k": {"n": 8192}}},
+    "guard": {"default": "1/32", "choices": {"1/4": {"d": 4}, "1/8": {"d": 8}, "1/16": {"d": 16}, "1/32": {"d": 32}}},
+    "constellation": {"default": "qpsk", "choices": {"qpsk": {"v": 2}, "16qam": {"v": 4}, "64qam": {"v": 6}}},
+    "rate": {
+      "default": "1/2",
+      "choices": {
+        "1/2": {"conv": "k7_171_133/1_2"},
+        "2/3": {"conv": "k7_171_133/2_3"},
+        "3/4": {"conv": "k7_171_133/3_4"},
+        "5/6": {"conv": "k7_171_133/5_6"},
+        "7/8": {"conv": "k7_171_133/7_8"}
+      }
+    },
+    "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
+  },
+  "requires": {
+    "baud": "64e6/7/mode.n",
+    "Fs": "64e6/7",
+    "bw": "7.61e6",
+    "min_samples": "Fs*0.1",
+    "comment": "baud: the subcarrier spacing (8 MHz channels)"
+  },
+  "loopback": {"data": "ts", "bytes": 37600},
+  "steps": [
+    {
+      "sync": "ofdm",
+      "id": "symbols",
+      "n_fft": {"param": "mode.n"},
+      "n_cp": {"expr": "mode.n//guard.d"},
+      "window": 0.004
+    },
+    {"wave": "ofdm", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}, "back": 8},
+    {
+      "sync": "ofdm",
+      "id": "pattern",
+      "method": "pilots",
+      "map": {"expr": "'dvbt/' + mode"},
+      "args": {"cp": {"expr": "mode.n//guard.d"}},
+      "shifts": {"param": "shifts"}
+    },
+    {"sync": "pilots", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
+    {"symbol": "carriers", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
+    {"symbol": "interleave", "name": {"expr": "'block/dvbt_symbol_' + mode"}},
+    {"symbol": "constellation", "name": {"expr": "'qam/dvbt2_' + constellation"}},
+    {"code": "interleave", "name": "block/dvbt_bit", "args": {"v": {"expr": "constellation.v"}}},
+    {"code": "conv", "name": {"param": "rate.conv"}},
+    {"sync": "align", "id": "packets", "period": 204, "pattern": [184, 71, 71, 71, 71, 71, 71, 71], "name": "packets"},
+    {"code": "interleave", "name": "forney/12_17"},
+    {"code": "block", "name": "rs/204_188"},
+    {
+      "sync": "align",
+      "id": "frames",
+      "period": 188,
+      "pattern": [184, 71, 71, 71, 71, 71, 71, 71],
+      "name": "frames",
+      "start": "pattern"
+    },
+    {
+      "code": "scramble",
+      "name": "additive/dvb_energy",
+      "message": {
+        "kind": "packet",
+        "bits": 1504,
+        "check": true,
+        "comment": "MPEG transport stream packets, sync byte first",
+        "fields": [{"name": "pid", "from": 11, "bits": 13}, {"name": "cc", "from": 28, "bits": 4}]
+      }
+    }
+  ],
+  "capture": {"packet": {"linktype": "mpeg2_ts", "include": ["payload"], "fields": ["pid"]}}
+}

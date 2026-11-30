@@ -1,0 +1,117 @@
+{
+  "comment": [
+    "EDGE (EGPRS) downlink radio blocks of coding scheme MCS-5 on one timeslot of a cell's broadcast carrier, as",
+    "profile/gsm/downlink receives it: the synchronization bursts time the frames and give the BCC, the training",
+    "sequence code. 8PSK bursts (turned 3 pi/8 a symbol, the linearised GMSK pulse), equalized by decision feedback on",
+    "each burst's midamble. Blocks are four frames, three in every 13 (frame 12 of each is idle or PTCCH), counted by",
+    "the SCH's T2 as gsm/tch_fs counts them. The header and the data are decoded each from its own bits:",
+    "messages header (the 25 RLC/MAC header bits, CRC) and data (450 bits, CRC). Not read:",
+    "the USF, piggy-backed Ack/Nack, other coding schemes, incremental redundancy"
+  ],
+  "ref": "3GPP TS 45.002, 45.003 5.1.9.1, 45.004 3",
+  "tags": ["gsm"],
+  "params": {
+    "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
+    "timeslot": {"default": 2, "type": "int", "min": 1, "max": 7, "comment": "the traffic channel's timeslot"},
+    "slots": {
+      "default": "equal",
+      "choices": ["equal", "integer"],
+      "blind": false,
+      "comment": "timeslots of 156.25 symbols each, or the whole-symbol option (157 for timeslots 0 and 4, else 156)"
+    },
+    "puncturing": {
+      "default": "p1",
+      "choices": ["p1", "p2"],
+      "blind": false,
+      "comment": "the data's puncturing scheme, which the header's CPS field says (TS 44.060, not read here)"
+    }
+  },
+  "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_samples": "Fs*0.5"},
+  "derive": {
+    "slot_start": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4"
+  },
+  "define": {
+    "timeslot_burst": [[{"param": "slot_start"}, {"expr": "slot_start + 148*sps"}]],
+    "psk_burst": [
+      {"sync": "timing", "id": "{p}_pick", "method": "fixed", "sps": {"param": "sps"}},
+      {"signal": "shift", "id": "{p}_turn", "cycles": 0.0625},
+      {
+        "sync": "equalize",
+        "id": "{p}_eq",
+        "method": "mlse",
+        "detector": "dfe",
+        "layout": "gsm/normal_burst_8psk",
+        "args": {"tsc": 0},
+        "constellation": "psk/8psk",
+        "mapping": "GSM",
+        "channel": 7,
+        "pre": 3,
+        "alone": true
+      }
+    ]
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
+    {
+      "sync": "frame",
+      "id": "fs",
+      "sequence": "gsm_sch",
+      "cpm": "gmsk/gsm",
+      "sps": {"param": "sps"},
+      "trim": 2,
+      "before": {"expr": "(79*sps)//2"},
+      "period": {"expr": "1250*sps"},
+      "slack": {"expr": "2*sps"},
+      "threshold": 0.7,
+      "cfo": true
+    },
+    {"signal": "shift", "freq": -67708.33333333333},
+    {
+      "branch": "slots",
+      "id": "slots",
+      "take": {
+        "sch": [[0, {"expr": "148*sps"}]],
+        "header": {"$use": "timeslot_burst"},
+        "data": {"$use": "timeslot_burst"}
+      },
+      "select": {
+        "sch": {"step": "fs", "when": "since == 0"},
+        "header": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"},
+        "data": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"}
+      },
+      "branches": {
+        "sch": [
+          {"sync": "timing", "id": "sch_pick", "method": "fixed", "sps": {"param": "sps"}},
+          {
+            "sync": "equalize",
+            "id": "sch_eq",
+            "method": "mlse",
+            "layout": "gsm/sync_burst",
+            "constellation": "bpsk",
+            "channel": 5,
+            "pre": 2,
+            "alone": true
+          },
+          {"code": "block", "id": "sch_code", "name": "uep/gsm_sch"},
+          {"link": "header", "id": "sch", "name": "gsm_sch"}
+        ],
+        "header": [
+          {"$use": "psk_burst", "$with": {"p": "header"}},
+          {"code": "interleave", "id": "header_deinterleave", "name": "block/gsm_mcs5_header"},
+          {"code": "block", "id": "header_code", "name": "uep/gsm_mcs5_header"},
+          {"link": "header", "id": "header", "name": "gsm_mcs5"}
+        ],
+        "data": [
+          {"$use": "psk_burst", "$with": {"p": "data"}},
+          {"code": "interleave", "id": "data_deinterleave", "name": "block/gsm_mcs5_data"},
+          {"code": "block", "id": "data_code", "name": {"expr": "'uep/gsm_mcs5_' + puncturing"}},
+          {"link": "header", "id": "data", "name": "gsm_mcs5_data"}
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "fs": {"drive": {"slots": {"frame": "frame"}}},
+    "sch": {"drive": {"header_eq": {"args.tsc": "bcc"}, "data_eq": {"args.tsc": "bcc"}}}
+  }
+}

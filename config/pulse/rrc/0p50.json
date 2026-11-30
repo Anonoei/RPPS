@@ -1,0 +1,8 @@
+{
+  "type": "rrc",
+  "comment": "Root-raised-cosine, roll-off 0.5 (GOES LRIT, and Meteor-M LRPT as receivers set it)",
+  "ref": "GOES LRIT transmitter specification 9.5",
+  "tags": ["ccsds"],
+  "kind": "symbol",
+  "beta": 0.5
+}

@@ -12,7 +12,7 @@ its own Es/N0 from the symbols' moments (rpps.sync.quality.m2m4: what that candi
 noise are; the quasi-hybrid likelihood test), unless the fit's own winner reads over FIT_MIN dB: there the fit is
 right and M2M4 fades (for QAM), so the fit; at the caller's Es/N0 when it gives one (`esn0=`, from a known sequence: rpps.sync.quality.from_sequence
 on a Zadoff-Chu). It needs nothing but the symbols. With the rate given, BPSK is named 7 dB lower, QPSK from 1.75 dB
-(it was 4.75), 32QAM and the APSKs 1.75 dB lower; 64QAM's 10 dB is honest now (tools/modclass_bench.py).
+(it was 4.75), 32QAM and the APSKs 1.75 dB lower; 64QAM's 10 dB is honest now (tools/bench_modclass.py).
 
 `min_evidence` makes detect say it doesn't know (mod None, the leader in `best`) rather than name a guess: when the
 leader doesn't beat Gaussian noise of the same power by NULL_MARGIN nats in all (`Detection.over_noise`: is there a
@@ -24,7 +24,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import Stage
-from ..errors import NoLock
+from ..errors import ConfigError, NoLock
 from ..math.interp import peak
 from ..math.prob import mixture_variance
 from .rate import find_baud, find_rolloff, nearest_rolloff
@@ -97,6 +97,7 @@ def candidates(names=None):
     from .. import symbol  # Late: symbol imports after sync
     from .. import _config
     where = _config.state()
+    chosen = names is None
     if names is None: # The PSK, QAM and APSK families' own point sets: a child (a labelling, rotation or radii of a parent)
         names = _CANDIDATES.get((where, None))                             # is not another modulation
         if names is None:
@@ -113,6 +114,9 @@ def candidates(names=None):
             pts.flags.writeable = False
             _CANDIDATES[(where, name)] = pts
         out[name] = pts
+    if chosen and not out:
+        raise ConfigError("no constellation to look for: the selected tags or config paths leave the blind tools none (add "
+                          "\"builtin\" to rp.select_paths, or give `names`)")
     return out
 
 def turned_candidates(names):

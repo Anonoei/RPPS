@@ -1,0 +1,6 @@
+{
+  "type": "chips",
+  "comment": "Repetition spreading: every chip 1, `n` of them (a symbol sent n times over)",
+  "params": {"n": {"default": 2}},
+  "chips": {"each": "1", "n": {"param": "n"}}
+}

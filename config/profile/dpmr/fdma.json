@@ -1,0 +1,93 @@
+{
+  "comment": [
+    "dPMR (6.25 kHz FDMA): 4FSK at 2400 symbols a second (+-350, +-1050 Hz), root-raised-cosine 0.2.",
+    "The discriminator's levels are matched and timed, each frame found by its frame sync (matched in phase:",
+    "FS4 is FS1 inverted), the dibits read, each coded field descrambled, deinterleaved and Hamming (12,8) decoded:",
+    "a header's two copies of its information (`header`, its CRC-8 not checked), a superframe half's two control",
+    "channels, CRC-7 checked (`cch`), the identity halves of a superframe's four joined (`ids`:",
+    "called and own), the end frame's two copies (`end`). Voice and data payloads, the channel code and packet data",
+    "blocks are not read. The capture is the channel at `sps` samples a symbol, its carrier taken off"
+  ],
+  "ref": "ETSI TS 102 658 V2.6.1 4 to 7, 14",
+  "tags": ["dpmr"],
+  "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (24 kS/s: 10)"}},
+  "requires": {"baud": "2400", "Fs": "baud*sps", "bw": "6.25e3", "min_samples": "Fs*0.5"},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 2900.0, "transition": 1500.0, "atten_db": 40},
+    {"wave": "fm", "deviation": 782.623792},
+    {"wave": "shape", "pulse": "rrc/0p20", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {
+      "sync": "frame",
+      "id": "fs",
+      "sequences": {
+        "header": "dpmr_fs1_head",
+        "packet_header": "dpmr_fs4_head",
+        "superframe": "dpmr_fs2",
+        "end": "dpmr_fs3"
+      },
+      "length": 384,
+      "overlap": true,
+      "scale": true,
+      "polarity": false,
+      "threshold": 0.93
+    },
+    {"symbol": "constellation", "name": "ask/4level"},
+    {
+      "branch": "frames",
+      "frame": 768,
+      "take": {
+        "header": [[48, 168], [192, 312]],
+        "cch": [[24, 96], [408, 480]],
+        "ids": [[24, 96], [408, 480]],
+        "end": [[24, 96]]
+      },
+      "select": {
+        "header": {"step": "fs", "when": "word == 'header' or word == 'packet_header'"},
+        "cch": {"step": "fs", "when": "word == 'superframe'"},
+        "ids": {"step": "fs", "when": "word == 'superframe'"},
+        "end": {"step": "fs", "when": "word == 'end'"}
+      },
+      "branches": {
+        "header": [
+          {"code": "scramble", "id": "header_white", "name": "additive/dpmr", "args": {"period": 120}},
+          {"code": "interleave", "id": "header_il", "name": "block/dpmr_hi"},
+          {"code": "block", "id": "header_hamming", "name": "hamming/dpmr_12_8"},
+          {"link": "header", "id": "header", "name": "dpmr_header"}
+        ],
+        "cch": [
+          {"code": "scramble", "id": "cch_white", "name": "additive/dpmr", "args": {"period": 72}},
+          {"code": "interleave", "id": "cch_il", "name": "block/dpmr_cch"},
+          {"code": "block", "id": "cch_hamming", "name": "hamming/dpmr_12_8"},
+          {"link": "header", "id": "cch", "name": "dpmr_cch"}
+        ],
+        "ids": [
+          {"code": "scramble", "id": "ids_white", "name": "additive/dpmr", "args": {"period": 72}},
+          {"code": "interleave", "id": "ids_il", "name": "block/dpmr_cch"},
+          {"code": "block", "id": "ids_hamming", "name": "hamming/dpmr_12_8"},
+          {"link": "header", "id": "id_half", "name": "dpmr_cch_id"},
+          {
+            "link": "reassemble",
+            "id": "joined",
+            "params": ["fn"],
+            "unit": 39,
+            "data": {"from": "0", "bits": "12"},
+            "index": "fn",
+            "segments": "4"
+          },
+          {"link": "header", "id": "ids", "name": "dpmr_ids"}
+        ],
+        "end": [
+          {"code": "scramble", "id": "end_white", "name": "additive/dpmr", "args": {"period": 72}},
+          {"code": "block", "id": "end_hamming", "name": "hamming/dpmr_12_8"},
+          {"link": "header", "id": "end", "name": "dpmr_end"}
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "id_half": {"drive": {"joined": {"frame": "frame_bits", "fn": "fn"}}},
+    "joined": {"drive": {"ids": {"frame": "frame"}}}
+  }
+}

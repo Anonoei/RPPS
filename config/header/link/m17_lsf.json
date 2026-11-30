@@ -1,0 +1,20 @@
+{
+  "type": "link",
+  "comment": [
+    "M17 link setup frame after its decode: destination and source (base-40 callsigns as numbers), TYPE, META and the",
+    "CRC-16 over them, 240 bits"
+  ],
+  "ref": "M17 Protocol Specification, Link Setup",
+  "tags": ["m17"],
+  "order": "msb",
+  "fields": [
+    {"name": "dst", "bits": 48},
+    {"name": "src", "bits": 48},
+    {"name": "type", "bits": 16},
+    {"name": "meta", "type": "bytes", "bytes": 14}
+  ],
+  "crc": "crc16_m17",
+  "payload": "0",
+  "framed": true,
+  "length": 240
+}

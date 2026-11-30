@@ -29,6 +29,7 @@
       "gate": 0
     }
   },
+  "loopback": {"branches": {"nid": 0, "tsbk": 0}, "frames": 4, "rate": 4800},
   "steps": [
     {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "h": 0.25, "sps": {"param": "sps"}},
@@ -56,6 +57,7 @@
     {
       "branch": "tsdu",
       "take": {"nid": [[0, 64]], "tsbk": {"ranges": [[64, null]], "unit": 196}},
+      "tx": {},
       "branches": {
         "nid": [
           {"code": "block", "id": "nid_bch", "name": "bch/p25_nid"},

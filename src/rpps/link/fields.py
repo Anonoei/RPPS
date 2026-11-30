@@ -11,7 +11,9 @@ A schema is a list of fields, read in order from the bits (most significant bit 
                                                                "*": the group's whole bytes left; on build, the value's);
                                                                "reverse": true for an address sent low octet first
     {"name": "call", "type": "text", "bytes": 6, "shift": 1}   ASCII, each byte shifted right `shift` bits (AX.25), stripped;
-                                                               "encoding": "dvb": EN 300 468 annex A (a table byte first)
+                                                               "encoding": "dvb": EN 300 468 annex A (a table byte first);
+                                                               "order": "lsb" on a bytes or text field: each byte sent
+                                                               least significant bit first (the field's own key only)
     {"name": "freq", "type": "bcd", "bits": 32, "scale": 10}   BCD digits, then scale/offset; "mjd": a date ("2026-11-26"),
                                                                "time": BCD pairs ("12:34:56", 16 bits "12:34")
     {"name": "pid", "bits": 8, "if": "(control & 1) == 0"}     only if the expression holds over the fields before (per
@@ -23,6 +25,10 @@ A schema is a list of fields, read in order from the bits (most significant bit 
     {"name": "fmt", "fields": [...], "bytes": "fmt_length"}     a sized group: exactly that many bytes (the rest skipped;
                                                                padded with zeros on build); with "repeat": "*" a list
                                                                filling them (its bytes are there for len() on build)
+    {"name": "pipes", "fields": [...], "repeat": "n",          the first element of a repeated group whose fields have these
+     "pick": {"match": {"id": 3}, "prefix": "pipe_"}}          values is also given field by field, under the prefix
+                                                               ("pipe_start"), for what can't search a list (none: no
+                                                               such names; a definition's param gives the value)
     {"name": "descs", "group": "descriptor", ...}              the definition's "groups": {"descriptor": [...]} as fields
     {"name": "stuff", "align": 8}                              stuffing bits to a multiple of 8 from the group's start
     {"name": "count", "bits": 8, "tx": "len(items) - 1"}       on build, when not given: from the group's values (its lists
@@ -44,7 +50,7 @@ class Short(Exception):
     """The bits ended before the schema did"""
 
 KEYS = {"name", "bits", "from", "order", "signed", "scale", "offset", "enum", "type", "bytes", "reverse", "shift",
-        "if", "fields", "repeat", "until", "default", "tx", "align", "comment", "group", "encoding"}
+        "if", "fields", "repeat", "until", "default", "tx", "align", "comment", "group", "encoding", "pick"}
 BITS_KINDS = ("uint", "bcd", "mjd", "time") # Sized in bits (the others in bytes)
 
 class Schema:
@@ -61,6 +67,11 @@ class Schema:
                 if set(f) - {"name", "align", "if", "comment"} or not isinstance(f["align"], int) or f["align"] < 1:
                     raise ConfigError(f"{name}: field {f['name']}: an align field takes a whole number of bits (and if)")
                 continue
+            pick = f.get("pick")
+            if pick is not None and ("fields" not in f or "repeat" not in f and "until" not in f or "bytes" in f
+                                     or set(pick) != {"match", "prefix"} or not isinstance(pick["match"], dict)):
+                raise ConfigError(f"{name}: field {f['name']}: \"pick\" is a repeated group's, {{\"match\": {{field: value}}, "
+                                  f"\"prefix\": text}}")
             if "fields" in f and "bytes" in f and ("until" in f or f.get("repeat", "*") != "*"):
                 raise ConfigError(f"{name}: field {f['name']}: a sized group (bytes) repeats only as \"*\" (to fill them)")
             kind = f.get("type", "uint")
@@ -164,6 +175,10 @@ class Schema:
                     if len(items) > len(b) + 1:
                         raise ConfigError(f"{self.name}: {name} repeats without reading any bits")
                 vals[name] = items
+                pick = f.get("pick")
+                if pick:
+                    hit = next((x for x in items if all(x.get(k) == v for k, v in pick["match"].items())), None)
+                    vals.update({pick["prefix"] + k: v for k, v in (hit or {}).items()})
                 continue
             kind = f.get("type", "uint")
             if kind in BITS_KINDS:
@@ -197,7 +212,7 @@ class Schema:
                 if "enum" in f:
                     vals[f"{name}.name"] = f["enum"].get(str(raw))
             else:
-                data = np.packbits(seg.astype(np.uint8)).tobytes()
+                data = np.packbits(seg.astype(np.uint8), bitorder="little" if f.get("order") == "lsb" else "big").tobytes()
                 if kind == "bytes":
                     vals[name] = data[::-1] if f.get("reverse") else data
                 elif f.get("encoding") == "dvb":
@@ -288,7 +303,8 @@ class Schema:
                 if f["bytes"] != "*":
                     nb = f["bytes"] if isinstance(f["bytes"], int) else int(_config.evaluate(f["bytes"], {**scope, "left": 0}, self.name))
                     data = data[:nb].ljust(nb, pad)
-                out.append(np.unpackbits(np.frombuffer(data, np.uint8)).astype(bool))
+                out.append(np.unpackbits(np.frombuffer(data, np.uint8),
+                                         bitorder="little" if f.get("order") == "lsb" else "big").astype(bool))
                 scope[name] = v
 
     def _sized(self, f, values, scope):

@@ -1,0 +1,105 @@
+{
+  "comment": [
+    "IEEE 802.11n HT, 40 MHz (40 MS/s), the HT part of a mixed-format PPDU as transmit port `port` of `ports` sends",
+    "it, as ht_20mhz: 108 data carriers of 114 (-58..-2 and 2..58), pilots on -53 -25 -11 11 25 53, their pattern",
+    "turning round the six symbol by symbol. Everything on the upper half is sent turned 90 degrees.",
+    "The training sequence is the 802.11a one about -32 and +32, the carriers between them and at +-32 filled"
+  ],
+  "ref": "IEEE 802.11-05/1102r4 3.6.5, 4.6 (table 17), 4.7.3; the IEEE 802.11n joint proposal",
+  "tags": ["ieee-802.11n"],
+  "params": {
+    "ports": {"default": 1, "type": "int", "min": 1, "max": 4, "comment": "space-time streams"},
+    "port": {"default": 0, "type": "int", "min": 0, "max": 3},
+    "cp": {"default": 32, "choices": [16, 32]}
+  },
+  "derive": {
+    "nltf": "[0, 1, 2, 4, 4][ports]",
+    "cover": "[[1, -1, 1, 1], [1, 1, -1, 1], [1, 1, 1, -1], [-1, 1, 1, 1]][port]",
+    "psi": "[[[1, 1, 1, -1, -1, 1]], [[1, 1, -1, -1, -1, -1], [1, 1, 1, -1, 1, 1]], [[1, 1, -1, -1, -1, -1], [1, 1, 1, -1, 1, 1], [1, -1, 1, -1, -1, 1]], [[1, 1, -1, -1, -1, -1], [1, 1, 1, -1, 1, 1], [1, -1, 1, -1, -1, 1], [-1, 1, 1, 1, -1, 1]]][ports - 1][port]"
+  },
+  "n_fft": 128,
+  "cp": {"param": "cp"},
+  "carriers": {"from": -58, "to": 58},
+  "null": [-1, 0, 1],
+  "cps": {"expr": "[32]*(1 + nltf)"},
+  "head": {"expr": "1 + nltf"},
+  "period": 762,
+  "turn": "90*(k >= 0)",
+  "define": {
+    "training": [1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, -1, -1, 1, -1, 1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1],
+    "polarity": [{"sequence": "ieee80211a_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
+  },
+  "cells": [
+    {"role": "reserved", "symbols": 0},
+    {
+      "role": "training",
+      "symbols": 1,
+      "values": {"$use": "training"},
+      "times": [{"value": {"expr": "cover[0]"}}],
+      "when": "nltf > 0"
+    },
+    {
+      "role": "training",
+      "symbols": 2,
+      "values": {"$use": "training"},
+      "times": [{"value": {"expr": "cover[1]"}}],
+      "when": "nltf > 1"
+    },
+    {
+      "role": "training",
+      "symbols": 3,
+      "values": {"$use": "training"},
+      "times": [{"value": {"expr": "cover[2]"}}],
+      "when": "nltf > 2"
+    },
+    {
+      "role": "training",
+      "symbols": 4,
+      "values": {"$use": "training"},
+      "times": [{"value": {"expr": "cover[3]"}}],
+      "when": "nltf > 3"
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "1 + nltf + 0"}, "step": 6},
+      "carriers": [-53, -25, -11, 11, 25, 53],
+      "values": {"expr": "[psi[0], psi[1], psi[2], psi[3], psi[4], psi[5]]"},
+      "times": {"$use": "polarity"}
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "1 + nltf + 1"}, "step": 6},
+      "carriers": [-53, -25, -11, 11, 25, 53],
+      "values": {"expr": "[psi[1], psi[2], psi[3], psi[4], psi[5], psi[0]]"},
+      "times": {"$use": "polarity"}
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "1 + nltf + 2"}, "step": 6},
+      "carriers": [-53, -25, -11, 11, 25, 53],
+      "values": {"expr": "[psi[2], psi[3], psi[4], psi[5], psi[0], psi[1]]"},
+      "times": {"$use": "polarity"}
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "1 + nltf + 3"}, "step": 6},
+      "carriers": [-53, -25, -11, 11, 25, 53],
+      "values": {"expr": "[psi[3], psi[4], psi[5], psi[0], psi[1], psi[2]]"},
+      "times": {"$use": "polarity"}
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "1 + nltf + 4"}, "step": 6},
+      "carriers": [-53, -25, -11, 11, 25, 53],
+      "values": {"expr": "[psi[4], psi[5], psi[0], psi[1], psi[2], psi[3]]"},
+      "times": {"$use": "polarity"}
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "1 + nltf + 5"}, "step": 6},
+      "carriers": [-53, -25, -11, 11, 25, 53],
+      "values": {"expr": "[psi[5], psi[0], psi[1], psi[2], psi[3], psi[4]]"},
+      "times": {"$use": "polarity"}
+    }
+  ]
+}

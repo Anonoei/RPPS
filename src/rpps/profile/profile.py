@@ -6,6 +6,7 @@
      "steps": [ {"<category>": "<kind>", "id": ..., ...}, ... ]}     in receive order (see rpps.profile.steps)
      "controls": {"<header step id>": {...}}              optional: header-driven control (see rpps.profile.control)
      "parallel": "<step id>"                              optional: the first step that runs frame by frame (see rpps.profile.parallel)
+     "detect": {...}                                      optional: params found at acquisition (see rpps.profile.detect)
 """
 import copy
 
@@ -15,12 +16,43 @@ from ..errors import ConfigError
 from . import steps as _steps
 from . import control as _control
 from . import parallel as _parallel
+from . import detect as _detect
 from .runner import Runner, Slot
 
 def _warn(msg):
     import warnings
     from ..errors import ConfigWarning
     warnings.warn(msg, ConfigWarning, stacklevel=4)
+
+def _label(where, i, spec):
+    """How an error names a step: "step 3 'viterbi' (code conv)", numbered from 1 as the definition lists them"""
+    cat = next((k for k in dict.keys(spec) if k in _steps.REGISTRY), None)
+    if cat is None:
+        return f"{where}step {i + 1}"
+    kind, sid = dict.get(spec, cat), dict.get(spec, "id")
+    return f"{where}step {i + 1}{f' {sid!r}' if sid else ''} ({cat} {kind})"
+
+def _refused(step, rep):
+    """What a step's first operator takes ("SYMBOLS or CHANNEL") when `rep` is not among it, else None"""
+    for how, op in step.rx[:1]: # (the later ones take what it gives)
+        takes = op.takes(how != _steps.DECODE)
+        if takes is not None and rep not in takes:
+            return " or ".join(r.name for r in sorted(takes, key=lambda r: r.value))
+
+class _StepErrors(ConfigError):
+    """The steps of a profile that failed to build. errors: [(step's label, exception)]"""
+    def __init__(self, name, errors):
+        self.errors = errors
+        lines = [f"{label}: {e}" for label, e in errors]
+        super().__init__(f"profile {name}: {lines[0]}" if len(lines) == 1 else
+                         f"profile {name}: {len(lines)} steps failed\n  " + "\n  ".join(lines))
+
+def _raise_steps(e):
+    """The error to give for failed steps: a ConfigError, or a FileNotFoundError for one missing definition (which callers
+    catch)"""
+    first = e.errors[0][1]
+    kind = FileNotFoundError if len(e.errors) == 1 and isinstance(first, FileNotFoundError) else ConfigError
+    raise kind(str(e)) from first
 
 def _tracked(obj):
     """The profile and each of its steps (a branch's too) as rpps._config.Keys, which record what building reads"""
@@ -41,18 +73,53 @@ class Profile:
         self.name, self.obj = name, obj
         self.comment, self.ref = obj.get("comment", ""), obj.get("ref", "")
         self.params = dict(params or {})
+        self.given = {} # The params it was loaded with (`load`), which a burst's own are put over
+        self._loaded, self._variants = False, {}
         self._sync = {k: _config.Keys(dict(v)) for k, v in (sync or {}).items()} # (what reads them is recorded: _check_keys)
         if "steps" not in obj or not obj["steps"]:
             raise ConfigError(f"profile {name}: no steps")
         self.obj = obj = _tracked(obj)
-        self.steps = self._build()
+        try:
+            self.steps = self._build()
+        except _StepErrors as e:
+            _raise_steps(e)
         branch = [self.steps[-1]] if self.steps and self.steps[-1].category == "branch" else [] # (its `frame` can be driven)
         self.controls = _control.parse(obj.get("controls"), self.flat(self.steps) + branch, f"profile {name}")
         if self.steps[-1].category == "branch" and obj.get("parallel"):
             raise ConfigError(f"profile {name}: a parallel region and branches together are not supported")
+        for header, e in self.controls.items():
+            if not e.params:
+                continue
+            hits = [st for st in self.steps if st.id == header]
+            if not hits or not self._cuts(hits[0]):
+                raise ConfigError(f"profile {name}: controls[{header!r}] \"params\" load a burst's own steps: only a burst "
+                                  f"or search step's entry has them")
+            if bad := sorted(set(e.params) - set(self.params)):
+                raise ConfigError(f"profile {name}: controls[{header!r}] gives {bad}, which are not params of the profile "
+                                  f"({sorted(self.params)})")
         self.region = _parallel.plan(obj.get("parallel"), self.steps, self.controls, f"profile {name}")
         self.capture = self._captures(obj.get("capture"))
+        self.detect = None
+        if obj.get("detect") is not None:
+            if self.region is not None:
+                raise ConfigError(f"profile {name}: \"detect\" and a parallel region together are not supported")
+            self.detect = _detect.Detect(obj["detect"], dict(obj.get("params") or {}), self.flat(self.steps), self.kinds(),
+                                         f"profile {name}")
         self._check_keys()
+
+    def variant(self, params, entry):
+        """This profile loaded with `params` over what it was loaded with, the other params `entry` gives (a burst's:
+        controls "params") left to their defaults or a "table" param's row; itself when `params` is empty. Cached"""
+        if not params:
+            return self
+        if not self._loaded:
+            raise ConfigError(f"profile {self.name}: controls \"params\" need a profile loaded by name (rp.profile.load)")
+        key = _control.field_key(params)
+        if key not in self._variants:
+            base = {k: v for k, v in self.given.items() if k not in entry.params}
+            sync = {k: dict(dict.items(v)) for k, v in self._sync.items()}
+            self._variants[key] = load(self.name, sync, **{**base, **params})
+        return self._variants[key]
 
     def _captures(self, spec):
         """The capture rules ("capture": rpps.link.capture): one per message kind the profile gives"""
@@ -65,10 +132,10 @@ class Profile:
         return Captures(spec, f"profile {self.name}: capture", self.params)
 
     # A profile's keys others read: what it needs to run (rpps.profile.info, the catalogue)
-    READ_ELSEWHERE = ("requires",)
+    READ_ELSEWHERE = ("requires", "detect", "loopback")
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
-    LATER_BRANCH = ("frame", "take", "select")
+    LATER_BRANCH = ("frame", "take", "select", "tx")
 
     def _check_keys(self):
         """A ConfigWarning for each key of the profile, its steps, its sync defaults and the load-time `sync` nothing read"""
@@ -88,7 +155,8 @@ class Profile:
             if cat == "sync" and "method" in dict.keys(self._sync.get(dict.get(sp, "sync"), {})):
                 continue # (its method replaced at load: the step's own settings were for the one it names)
             exempt = (cat, "id", "comment") + self.LATER + (self.LATER_BRANCH + ("branches", "order") if cat == "branch" else ())
-            _config.warn_unused(sp, f"{where}: step {sid!r}", exempt, stacklevel=4)
+            known = _steps.step_keys(cat, dict.get(sp, cat)) if cat in _steps.REGISTRY else None
+            _config.warn_unused(sp, f"{where}: step {sid!r}", exempt, stacklevel=4, known=known or ())
         reads = getattr(self, "_ctx", {}).get("method_reads", {})
         for label, given in (("defaults", dict.get(self.obj, "defaults", None) or {}), ("sync", self._sync)):
             for kind, settings in given.items():
@@ -116,12 +184,12 @@ class Profile:
         at = [i for i, s in enumerate(specs) if "branch" in s]
         if at and (len(at) > 1 or at[0] != len(specs) - 1):
             raise ConfigError(f"profile {self.name}: one branch step, the last (it ends the chain)")
-        built = self._chain(specs[:-1] if at else specs, Rep.SAMPLES, ctx)
+        built, known = self._chain(specs[:-1] if at else specs, Rep.SAMPLES, ctx)
         if at:
-            built.append(self._branch(specs[-1], built[-1].gives if built else Rep.SAMPLES, ctx))
+            built.append(self._branch(specs[-1], built[-1].gives if built else Rep.SAMPLES, ctx, known))
         return built
 
-    def _branch(self, spec, rep, ctx):
+    def _branch(self, spec, rep, ctx, known=None):
         """The branch step: each branch's steps built as a chain from the trunk's output (rpps.profile.branch)"""
         from .steps import Step
         where = f"profile {self.name}: branch {spec['branch']!r}"
@@ -131,7 +199,14 @@ class Profile:
         order = list(spec.get("order", branches))
         if sorted(order) != sorted(branches):
             raise ConfigError(f"{where}: order {order} is not the branches {sorted(branches)}")
-        nested = {name: self._chain(list(branches[name]), rep, ctx) for name in order}
+        nested, failed = {}, []
+        for name in order:
+            try:
+                nested[name] = self._chain(list(branches[name]), rep, ctx, f"branch {name!r} ", known)[0]
+            except _StepErrors as e:
+                failed += e.errors
+        if failed:
+            raise _StepErrors(self.name, failed)
         ids = [st.id for chain in nested.values() for st in chain]
         dup = sorted({i for i in ids if ids.count(i) > 1})
         if dup:
@@ -139,16 +214,35 @@ class Profile:
         return Step("branch", str(spec["branch"]), [], [], rep, rep, spec, nested, str(spec.get("id", spec["branch"])),
                     {"frame": "live"} if "frame" not in spec else {}) # (frames a control starts, when it has no fixed length)
 
-    def _chain(self, specs, rep, ctx):
-        """A list of step specs built in order from `rep`"""
+    def _chain(self, specs, rep, ctx, where="", known=None):
+        """(the steps, built in order from `rep`; the representation the last gives, where a step says it). Every step that
+        fails to build, or can't take what the steps before it give, is reported together. where: what the steps are in
+        ("branch 'x' "). known: the representation of the input where a step before made it, None: the source's, which may
+        be any (a demodulator's symbols), until a step changes it"""
+        failed = []
+        def build(i, spec, rep):
+            try:
+                return _steps.build(spec, rep, ctx)
+            except (ConfigError, FileNotFoundError, ValueError, TypeError, KeyError) as e:
+                failed.append((_label(where, i, spec), e))
         # A step can refer to one after it (a pilot equalizer to its carriers): build those first
-        early = {i: _steps.build(s, None, ctx) for i, s in enumerate(specs) if s.get("symbol") == "carriers"}
+        early = {i: build(i, s, None) for i, s in enumerate(specs) if s.get("symbol") == "carriers"}
         built = []
         for i, spec in enumerate(specs):
-            st = early.get(i) or _steps.build(spec, rep, ctx)
+            st = early[i] if i in early else build(i, spec, rep)
+            if st is None:
+                rep = known = None # (what it would give is unknown: the next step is built, its input unchecked)
+                continue
+            if known is not None and (wrong := _refused(st, known)):
+                prev = f"step {built[-1].id!r}" if built else "the step before the branches"
+                failed.append((_label(where, i, spec), ConfigError(f"takes {wrong}, but {prev} gives {known.name}")))
             st.takes = rep
+            if known is not None or st.gives != rep:
+                known = st.gives
             rep = st.gives
             built.append(st)
+        if failed:
+            raise _StepErrors(self.name, failed)
         if self._sync.get("timing", {}).get("fuse", True):
             self._fuse(built)
         for i, st in enumerate(built):
@@ -156,7 +250,7 @@ class Profile:
                 self._template(i, specs, built)
             elif st.category == "sync" and st.kind == "frame" and getattr(st.obj, "preamble", 0) is None:
                 self._frame_template(i, specs, built)
-        return built
+        return built, known
 
     def _frame_template(self, i, specs, built):
         """A frame sync's preambles: words given as bits through the transmit side (`_symbols`), complex ones as they are"""
@@ -263,14 +357,31 @@ class Profile:
         unknown = kinds - set(have)
         if unknown:
             raise ConfigError(f"profile {self.name}: no message kinds {sorted(unknown)} (gives {sorted(have)})")
-        need = {have[k] for k in kinds}
+        return self._feeding({have[k] for k in kinds})
+
+    def _feeding(self, need):
+        """The step ids `need`, and every step whose fields they need (and so on): the headers whose controls drive a step
+        built for them, and those a branch's `select` or signalled `take` reads"""
+        from .branch import select_rules
+        need = set(need)
+        br = self.steps[-1] if self.steps[-1].category == "branch" else None
+        chains = [self.steps[:-1], *br.obj.values()] if br else [self.steps]
         grew = True
         while grew:
-            grew = False
-            for e in self.controls.values():
-                if e.header not in need and any(sid in need for sid in e.drive):
+            before = len(need)
+            built = {st.id for chain in chains for st in self._cut(chain, need)} # (those before a needed one feed it)
+            read = {name for name, chain in br.obj.items() if any(st.id in need for st in chain)} if br else set()
+            for e in self.controls.values(): # (a header that starts the branch step's frames drives the branches read)
+                if any(sid in built or (read and sid == br.id) for sid in e.drive):
                     need.add(e.header)
-                    grew = True
+            if read: # The steps whose fields choose the frames of a branch that is read
+                for how in ("select", "take"):
+                    for name, rules in (br.spec.get(how) or {}).items():
+                        for rule in select_rules(rules):
+                            if name in read and isinstance(rule, dict) and "step" in rule:
+                                sid = rule["step"]
+                                need.update([sid] if isinstance(sid, str) else sid)
+            grew = len(need) > before
         return need
 
     def _prune(self, steps, need):
@@ -306,17 +417,30 @@ class Profile:
         must have one (`"parallel"` in its definition)
         kinds: the message kinds wanted (`kinds()`), None for all: only those come out of `take_messages()`, and only the
         steps they need run (`needed`): branches none of them needs are not built, a chain ends at its last needed step
-        (the runner's output is that step's). A parallel region runs whole or not at all: not when none of it is needed"""
+        (the runner's output is that step's). A parallel region runs whole or not at all: not when none of it is needed
+
+        A profile with "detect" gives a DetectRunner (rpps.profile.detect), unless `load` was given every param it finds"""
         if source is not None:
             start, applied = source.REP, source.APPLIED
+        if self.detect is not None and self.detect.searching(self.given):
+            if parallel is not None:
+                raise ConfigError(f"profile {self.name}: \"detect\" with a parallel region is not supported (give "
+                                  f"{self.detect.params} to run without it)")
+            if kinds is not None:
+                self.needed(kinds) # (a kind the profile doesn't give: said now)
+            return _detect.DetectRunner(self, {"start": start, "applied": applied}, None if kinds is None else frozenset(kinds))
+        return self._receiver(start, applied, parallel, kinds)
+
+    def _receiver(self, start=Rep.SAMPLES, applied=(), parallel=None, kinds=None, until=None):
+        """`rx` with the params as loaded. until: a step id: only what it needs runs"""
         if parallel is not None and self.region is None:
             raise ConfigError(f"profile {self.name}: has no parallel region (no \"parallel\" in its definition)")
         keep = lambda st: st.category == "branch" or not (st.takes.value < start.value or (st.category == "sync" and st.kind in applied))
-        if kinds is None:
+        if kinds is None and until is None:
             prune = lambda steps: steps
         else:
-            kinds = frozenset(kinds)
-            need = self.needed(kinds, parallel is not None)
+            kinds = None if kinds is None else frozenset(kinds)
+            need = self._feeding({until}) if until is not None else self.needed(kinds, parallel is not None)
             if parallel is not None:
                 if need & {st.id for st in self.region.steps}:
                     need |= {st.id for st in self.region.steps}
@@ -326,10 +450,10 @@ class Profile:
         steps = prune([st for st in self._build() if keep(st)])
         if not steps:
             raise ConfigError(f"profile {self.name}: no step left to receive {sorted(kinds)} with")
-        if steps[-1].category == "branch":
+        if (k := next((i for i, st in enumerate(steps) if self._cuts(st)), None)) is not None:
+            run = self._burst_rx(steps, k, lambda p: prune([st for st in p._build() if keep(st)]), parallel)
+        elif steps[-1].category == "branch":
             run = self._branch_rx(steps, parallel)
-        elif (k := next((i for i, st in enumerate(steps) if st.category == "sync" and st.kind == "burst"), None)) is not None:
-            run = self._burst_rx(steps, k, lambda: prune([st for st in self._build() if keep(st)]), parallel)
         else:
             run = self._chain_rx(steps, parallel)
         run.kinds = kinds
@@ -352,24 +476,34 @@ class Profile:
             slots += [Slot(how, op, st, len(slots) + i) for i, (how, op) in enumerate(st.rx)]
         return slots
 
+    @staticmethod
+    def _cuts(step):
+        """Whether a step cuts the stream into blocks the steps after it run on one by one"""
+        return step.category == "sync" and step.kind in ("burst", "search")
+
     def _burst_rx(self, steps, k, build, parallel):
         """The receive side of a profile with a burst step (rpps.profile.burst): the steps after it built anew per burst"""
         from .burst import BurstRunner
         where = f"profile {self.name}"
         if parallel is not None:
             raise ConfigError(f"{where}: a burst step and a parallel region together are not supported")
-        if sum(st.kind == "burst" and st.category == "sync" for st in steps) > 1:
+        if sum(map(self._cuts, steps)) > 1:
             raise ConfigError(f"{where}: one burst step")
         pre = Runner(self._slots(steps[:k]), f"{self.name} rx", self.controls, "rx", profile=self.name) if k else None
-        made = []
-        def make_post():
-            """The steps after the burst step, a copy of them built once: a burst's controls change its own operators,
-            and copying is many times cheaper than building from the definitions (a burst can be a millisecond)"""
-            if not made:
-                made.append(build()[k + 1:])
-            post = copy.deepcopy(made[0])
-            return Runner(self._slots(post), f"{self.name} rx (burst)", self.controls, "rx", profile=self.name)
-        return BurstRunner(pre, steps[k].obj, make_post, f"{self.name} rx", self.controls.get(steps[k].id))
+        entry = self.controls.get(steps[k].id)
+        made = {}
+        def make_post(params=None):
+            """The steps after the burst step, a copy of them built once (once per set of the burst's own `params`): a
+            burst's controls change its own operators, and copying is many times cheaper than building from the
+            definitions (a burst can be a millisecond)"""
+            p = self.variant(params, entry)
+            if p not in made:
+                made[p] = build(p)[k + 1:]
+            post = copy.deepcopy(made[p])
+            if post and post[-1].category == "branch": # Every burst's own trunk and branches
+                return p._branch_rx(post, None)
+            return Runner(p._slots(post), f"{self.name} rx (burst)", p.controls, "rx", profile=self.name)
+        return BurstRunner(pre, steps[k].obj, make_post, f"{self.name} rx", entry)
 
     def _branch_rx(self, steps, parallel):
         """The receive side of a profile that ends in branches (rpps.profile.branch)"""
@@ -378,8 +512,8 @@ class Profile:
         from .steps import Step, STAGE
         if parallel is not None:
             raise ConfigError(f"profile {self.name}: branches and a parallel region together are not supported")
-        if any(st.category == "sync" and st.kind == "burst" for st in self.flat(steps)):
-            raise ConfigError(f"profile {self.name}: a burst step and branches together are not supported")
+        if any(map(self._cuts, self.flat(steps))):
+            raise ConfigError(f"profile {self.name}: a burst step inside a branch is not supported")
         nested = steps[-1].obj
         owner = {st.id: name for name, chain in nested.items() for st in chain}
         for e in self.controls.values():
@@ -394,6 +528,13 @@ class Profile:
         entries, exit_params = dict(self.controls), []
         bid = steps[-1].id
         framed = any(bid in e.drive for e in self.controls.values())
+        in_frames = framed or steps[-1].spec.get("frame") is not None
+        here = trunk_ids | set(owner) # (a header pruned away, kinds or until, has nothing to say)
+        if early := sorted(h for h, e in self.controls.items() if e.from_frame and h in here and not (h in owner and in_frames)):
+            raise ConfigError(f"profile {self.name}: controls {early}: \"at\": \"frame\" is a header's in a branch, of a "
+                              f"branch step with `frame` or frames a control starts")
+        if bid in self.controls and (beyond := sorted(set(self.controls[bid].drive) - set(owner))):
+            raise ConfigError(f"profile {self.name}: the branch step's controls drive steps inside its branches, not {beyond}")
         for h, e in self.controls.items(): # A trunk header driving branch steps drives the trunk's exit in their place
             outside = {sid: ps for sid, ps in e.drive.items() if sid in owner or sid == bid} # (the branch step: frame starts)
             if h in trunk_ids and outside:
@@ -411,20 +552,46 @@ class Profile:
         chains = {name: BranchChain(self._slots(chain), f"{self.name} rx {name}", self.controls, name, bus, profile=self.name)
                   for name, chain in nested.items()}
         spec = steps[-1].spec
+        every = set(spec.get("order", spec.get("branches", {})))
+        read = lambda d: {k: v for k, v in (d or {}).items() if k in nested or k not in every} # (not those left out: kinds)
         return BranchRunner(trunk, chains, f"{self.name} rx", bus, list(nested), spec.get("frame"), exit_op, owner,
-                            spec.get("take"), spec.get("select"), bid, framed)
+                            read(spec.get("take")), read(spec.get("select")), bid, framed)
 
     def tx(self):
         """Transmit runner: the transform steps inverted, in reverse order (most sync and signal steps have no transmit side).
         Call it as `runner(block, fields=...)` to set the fields of the frames that start in the block (see Runner).
-        A profile with a burst step gives a burst transmitter (rpps.profile.burst.BurstTxRunner): a call a burst"""
+        A profile with a burst step gives a burst transmitter (rpps.profile.burst.BurstTxRunner): a call a burst. One
+        that ends in branches, where its branch step has "tx", a branch transmitter
+        (rpps.profile.branch_tx.BranchTxRunner): frames of {branch: bits}"""
         built = self._build()
-        if built[-1].category == "branch":
-            raise ConfigError(f"profile {self.name}: transmitting through branches is not built (receive only)")
-        k = [i for i, st in enumerate(built) if st.category == "sync" and st.kind == "burst"]
+        k = [i for i, st in enumerate(built) if self._cuts(st)]
+        if built[-1].category == "branch" and (k or "tx" not in built[-1].spec):
+            raise ConfigError(f"profile {self.name}: no transmit side through its branches" + (
+                " after a burst step" if k else " (a branch step says it has one with \"tx\": rpps.profile.branch_tx)"))
         if k:
             return self._burst_tx(built, k)
+        if built[-1].category == "branch":
+            return self._branch_tx(built)
         return Runner(self._tx_slots(built), f"{self.name} tx", self.controls, "tx", profile=self.name)
+
+    def _branch_tx(self, steps):
+        """The transmit side of a profile that ends in branches (rpps.profile.branch_tx)"""
+        from .branch_tx import BranchTxRunner, _Chain
+        br, trunk_steps = steps[-1], steps[:-1]
+        for st in self.flat(steps):
+            if st.category == "grid":
+                raise ConfigError(f"profile {self.name}: transmitting resource grids is not built (receive only)")
+        # The runners take their changes from the branch transmitter, each frame's; a header's own publications still
+        # drive the steps after it in its chain
+        def runner(chain, what):
+            ids = {st.id for st in chain}
+            entries = {h: e for h, e in self.controls.items() if h in ids and set(e.drive) & ids}
+            run = Runner(self._tx_slots(chain), f"{self.name} tx {what}".rstrip(), entries, "tx", profile=self.name)
+            run.framer = None
+            return run
+        trunk = runner(trunk_steps, "") if any(st.tx for st in trunk_steps) else None
+        chains = {name: _Chain(runner(chain, name), chain) for name, chain in br.obj.items()}
+        return BranchTxRunner(trunk, chains, f"{self.name} tx", br.spec, br.id, dict(self.controls), trunk_steps)
 
     @staticmethod
     def _tx_slots(steps):
@@ -441,10 +608,12 @@ class Profile:
             raise ConfigError(f"profile {self.name}: one burst step")
         k = k[0]
         pre = Runner(self._tx_slots(built[:k]), f"{self.name} tx", self.controls, "tx", profile=self.name) if k else None
-        def make_post():
-            post = self._build()[k + 1:]
-            return Runner(self._tx_slots(post), f"{self.name} tx (burst)", self.controls, "tx", profile=self.name)
-        return BurstTxRunner(make_post, built[k].tx[0][1], pre, f"{self.name} tx", self.controls.get(built[k].id))
+        entry = self.controls.get(built[k].id)
+        def make_post(params=None):
+            p = self.variant(params, entry)
+            post = p._build()[k + 1:]
+            return Runner(p._tx_slots(post), f"{self.name} tx (burst)", p.controls, "tx", profile=self.name)
+        return BurstTxRunner(make_post, built[k].tx[0][1], pre, f"{self.name} tx", entry)
 
     def __repr__(self):
         return f"<Profile {self.name}: " + ", ".join(f"{s.category}:{s.kind}" for s in self.steps) + ">"
@@ -459,9 +628,11 @@ def load(name, sync=None, **params):
     sync: per sync kind, the method and its settings, over the profile's defaults: `sync={"timing": {"method": "known"}}`"""
     file = _config.find("profile", name)
     if file is None:
-        raise FileNotFoundError(f"profile/{name}: not found, have {_config.ls('profile')}")
-    resolved = _config.resolve(_config.read(file), params, f"profile/{name}")
-    return Profile(name, resolved, sync=sync, params=_config.declared(resolved))
+        raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
+    resolved = _config.resolve_file(file, params, f"profile/{name}")
+    out = Profile(name, resolved, sync=sync, params=_config.declared(resolved))
+    out.given, out._loaded = dict(params), True
+    return out
 
 def ls(blind=False):
     """The profiles there are: {family: [modes]}

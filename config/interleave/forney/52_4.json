@@ -1,0 +1,14 @@
+{
+  "type": "forney",
+  "comment": [
+    "ATSC's convolutional byte interleaver, 52 branches 4 bytes apart (ITU-T J.83 family). trim:",
+    "the deinterleaver drops its 10608 bytes of start-up, so that the first segment's codeword comes out first"
+  ],
+  "ref": "ATSC A/53 (interleaving)",
+  "tags": ["atsc"],
+  "params": {"trim": {"default": false, "comment": "drop the deinterleaver's start-up"}},
+  "I": 52,
+  "M": 4,
+  "symbol": 8,
+  "trim": {"param": "trim"}
+}

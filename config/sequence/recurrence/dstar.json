@@ -1,0 +1,7 @@
+{
+  "type": "recurrence",
+  "comment": "D-STAR scrambling sequence, x^7 + x^4 + 1 from all ones: 00001110 11110010 11001001 ...",
+  "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
+  "tags": ["dstar"],
+  "sequences": [{"length": 7, "taps": [0, 3], "init": [0, 0, 0, 0, 1, 1, 1]}]
+}

@@ -1,0 +1,11 @@
+{
+  "comment": [
+    "The 7 TPS carriers of DVB-SH's and DVB-T's 1K mode alone, as data:",
+    "for reading the transmission parameter signalling (the same differentially coded bit on each, a bit a symbol)"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.7.4.3, table 5.28",
+  "tags": ["dvb-sh"],
+  "n_fft": 1024,
+  "cp": 0,
+  "carriers": [-392, -217, -80, -13, 143, 262, 364]
+}

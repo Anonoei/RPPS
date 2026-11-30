@@ -1,0 +1,11 @@
+{
+  "type": "block",
+  "comment": [
+    "DRM MSC cell interleaver, short (ES 201 980 7.6): y[i] = z[p(i)] over a multiplex frame of n cells, t = 5.",
+    "Long interleaving follows it with interleave/forney/drm_cell_long. On cells: rp.symbol.Interleave"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1 7.6",
+  "tags": ["drm"],
+  "params": {"n": {"default": 1259, "type": "int", "min": 1}},
+  "perm": {"kind": "congruential", "n": {"param": "n"}, "a": 5}
+}

@@ -1,0 +1,23 @@
+{
+  "type": "link",
+  "comment": [
+    "CCSDS TC transfer frame primary header: version (00), bypass and control command flags, spare, spacecraft and",
+    "virtual channel ids, the frame length (its octets less one) and the frame sequence number.",
+    "The payload is the data field the length gives; what follows in the CLTU (fill, the tail sequence) is passed",
+    "over. No frame error control field (header/link/ccsds_tc_fecf has it)"
+  ],
+  "ref": "CCSDS 232.0-B-4 4.1.2",
+  "tags": ["ccsds"],
+  "order": "msb",
+  "fields": [
+    {"name": "version", "bits": 2},
+    {"name": "bypass", "bits": 1},
+    {"name": "control", "bits": 1},
+    {"name": "spare", "bits": 2},
+    {"name": "scid", "bits": 10},
+    {"name": "vcid", "bits": 6},
+    {"name": "length", "bits": 10, "tx": "bits//8 + 4"},
+    {"name": "seq", "bits": 8}
+  ],
+  "payload": "8*(length + 1) - 40"
+}

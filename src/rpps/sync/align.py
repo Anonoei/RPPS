@@ -3,6 +3,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import BitStage
+from ..base.control import publish, anchor
+from .checks import build as build_check
 
 class Align(BitStage):
     """Align a bit stream on a marker that repeats every `period` units, and resolve its polarity
@@ -23,35 +25,77 @@ class Align(BitStage):
     Acquisition: once enough periods are in, every bit offset, pattern phase and polarity is scored by the fraction of
     periods that start as expected, and the best one locks if it reaches `threshold`. Otherwise the oldest period is
     dropped and it tries again as more arrives. What comes before lock is dropped (counted).
-    Tracking: each whole period goes out as it completes, and its start is checked. After `misses` periods in a row that
-    don't start as expected, the lock is given up and acquisition starts again from there.
+    Tracking: each whole period's start is checked, and it goes out as it completes; one that doesn't start as expected
+    waits for the next that does. After `misses` of those in a row the lock is given up, they are not sent, and acquisition
+    starts again from the first of them.
+
+      check: no fixed value: the blocks that pass a check (rpps.sync.checks, a dict): a code's parity, with its cycle of
+        offset words (`{"code": "rds"}`), a constant weight, a unit repeated further on, the majority of copies. The
+        check may read past the period (output then waits for those bits; at a flush the periods left go out as they
+        are). A period is good when its score reaches `ok`. With start "pattern" and a cycle, only whole cycles go out
+        (a decoder after it counts words from its first bit): losing lock drops the cycle it happens in, through the
+        period that missed.
+
+    stride: bits between the offsets a period may start at, counted from the first bit given (default 1: any bit), a
+    divisor of a period's bits: a superframe of whole frames, given frame-aligned bits, starts on a frame (and a short
+    check word is looked at no more than that)
+
+    `period` and `stride` can be controlled (a header names a sub-channel's size): a new value starts acquisition over,
+    what was held dropped; the value in use changes nothing.
+
+    Positions: what the first lock drops is not anchored (a deinterleaver's start-up, dropped there, then cancels its
+    delay). What is dropped after output has started (a lock lost and found again) is, for placing what comes after in the
+    input; changes carried forward do not use it (when it becomes known depends on the blocks).
 
     period: units per period. unit: bits per unit (8: bytes, most significant bit first). acquire: periods to score, at
     least one whole pattern. start: "any" period, or "pattern": the output starts on the pattern's first position (a frame
     of periods: DVB-S energy dispersal restarts every 8 packets). publish: each period out is a frame start, {"frame": k}
-    published from it (rpps.base.control), so a header after it reads one period at a time (DVB-S's transport packets).
+    published from it (rpps.base.control; "bits": the period's), so a header after it reads one period at a time (DVB-S's transport packets).
     Its estimates are in `stream.est[name]`.
     """
     def __init__(self, period, markers=None, pattern=None, unit=8, acquire=None, threshold=0.9, misses=3, polarity=True,
-                 name="align", start="any", publish=False):
+                 name="align", start="any", publish=False, check=None, ok=0.5, stride=1):
         if start not in ("any", "pattern"):
             raise ValueError(f"start is 'any' or 'pattern', not {start!r}")
         self.start, self.publish = start, bool(publish)
-        if (markers is None) == (pattern is None):
-            raise ValueError("give markers (any of a set) or pattern (one per period), not both")
+        if sum(v is not None for v in (markers, pattern, check)) != 1:
+            raise ValueError("give one of markers (any of a set), pattern (one per period) or check")
         self.period, self.unit = int(period), int(unit)
-        rows = [markers] if pattern is None else list(pattern)
-        self._allowed = np.zeros((len(rows), 1 << self.unit), dtype=bool) # [pattern position, unit value]: expected?
-        for i, r in enumerate(rows):
-            self._allowed[i, np.atleast_1d(np.asarray(r, dtype=np.int64))] = True
-        self.length = len(rows)
+        self.check, self.ok = None if check is None else build_check(check), float(ok)
+        if self.check is None:
+            rows = [markers] if pattern is None else list(pattern)
+            self._allowed = np.zeros((len(rows), 1 << self.unit), dtype=bool) # [pattern position, unit value]: expected?
+            for i, r in enumerate(rows):
+                self._allowed[i, np.atleast_1d(np.asarray(r, dtype=np.int64))] = True
+            self.length = len(rows)
+            self._history = self._look = 0
+        else:
+            self.length = self.check.positions
+            self._history = self.check.history
+            self._look = max(0, self.check.reach - self.period*self.unit) # bits past a period its check reads
         acquire = max(8, 2*self.length) if acquire is None else int(acquire)
         self.acquire, self.threshold, self.misses = int(acquire), float(threshold), int(misses)
         self.polarity, self.name = bool(polarity), name
+        self.stride = int(stride)
+        self._shape_ok(self.period, self.stride)
         self._w = 1 << np.arange(self.unit - 1, -1, -1) # Unit value from its bits, first bit most significant
 
     def __str__(self):
         return f"Align({self.name})"
+
+    CONTROLS = {"period": "live", "stride": "live"}
+
+    def _shape_ok(self, period, stride):
+        if period < 1 or stride < 1 or (period*self.unit) % stride:
+            raise ValueError(f"align: a stride of {stride} bits does not divide a period of {period} units of {self.unit}")
+
+    def control(self, period=None, stride=None):
+        period = self.period if period is None else int(period)
+        stride = self.stride if stride is None else int(stride)
+        self._shape_ok(period, stride)
+        self.period, self.stride = period, stride
+        if self.check is not None:
+            self._look = max(0, self.check.reach - period*self.unit)
 
     @property
     def span(self):
@@ -59,8 +103,9 @@ class Align(BitStage):
         return self.period*self.unit
 
     def new_state(self, meta):
-        return SimpleNamespace(pending=None, pend_pos=None, locked=False, flip=False, miss=0, index=0,
-                               dropped=0, periods=0, fraction=0.0, boundary=None, locks=0, frames=0)
+        return SimpleNamespace(prev=np.zeros(self._history, bool), pending=None, pend_pos=None, locked=False, flip=False, miss=0, index=0,
+                               dropped=0, periods=0, fraction=0.0, boundary=None, locks=0, frames=0,
+                               shape=(self.period, self.stride), gap=False)
 
     @staticmethod
     def _hard(x):
@@ -76,10 +121,40 @@ class Align(BitStage):
         idx = (first + np.arange(len(heads))) % self.length
         return self._allowed[idx, heads]
 
+    def _estimate_check(self, bits, prev):
+        """`_estimate` by the check: `acquire` periods at every offset, scored for every polarity and cycle position"""
+        P, J, L, g = self.span, self.acquire, self.length, self.stride
+        ks = (np.arange(J)[:, None]*P + np.arange(0, P, g)[None, :]).reshape(-1)
+        best = (0.0, 0, False, 0)
+        for flip in (False, True) if self.polarity else (False,):
+            b = np.concatenate((prev, bits))
+            s = self.check.score(~b if flip else b, ks).reshape(L, J, P//g)
+            j = np.arange(J)
+            sc = np.stack([s[(first + j) % L, j].mean(axis=0) for first in range(L)], axis=1) # [offset, first position]
+            off, first = np.unravel_index(int(np.argmax(sc)), sc.shape)
+            if sc[off, first] > best[0] + 1e-12:
+                best = (float(sc[off, first]), int(off)*g, flip, int(first))
+        return best
+
+    def _good_checks(self, st, count, final):
+        """Whether each of the first `count` pending periods passes at its cycle position (at a flush, one whose check
+        reaches past the stream's end counts as passing)"""
+        P = self.span
+        bits = np.concatenate((st.prev, self._hard(st.pending)))
+        reach = self.check.reach
+        whole = min(count, max(0, (len(st.pending) - reach)//P + 1)) if final else count
+        ok = np.ones(count, bool)
+        if whole:
+            s = self.check.score(~bits if st.flip else bits, np.arange(whole)*P)
+            ok[:whole] = s[(st.index + np.arange(whole)) % self.length, np.arange(whole)] >= self.ok
+        return ok
+
     def _estimate(self, bits):
         """Best (fraction, bit offset, polarity flipped, pattern position of the first period) over a window of hard bits"""
         from ..math.bits import periodic_scores
         sc = periodic_scores(bits, self.span, self.unit, self._allowed, polarity=self.polarity)
+        if self.stride > 1 and sc.size:
+            sc = np.where((np.arange(sc.shape[1]) % self.stride == 0)[None, :, None], sc, 0.0)
         if not sc.size or sc.max() <= 0:
             return (0.0, 0, False, 0)
         flip, off, first = np.unravel_index(int(np.argmax(sc)), sc.shape)
@@ -87,16 +162,24 @@ class Align(BitStage):
 
     def step(self, x, st, meta):
         x = np.asarray(x)
+        if st.shape != (self.period, self.stride): # (controlled: what was held belongs to the old periods)
+            st.__dict__.update(vars(self.new_state(meta)), dropped=st.dropped + (0 if st.pending is None else len(st.pending)),
+                               periods=st.periods, locks=st.locks, frames=st.frames, gap=st.periods > 0)
         if st.pending is None:
             st.pending, st.pend_pos = x[:0], meta.pos
         st.pending = np.concatenate((st.pending, x))
         P, out = self.span, []
+        final, look = bool(meta.flush), self._look
+        cycles = self.check is not None and self.start == "pattern" and self.length > 1
         while True:
             if not st.locked:
-                need = (self.acquire + 1)*P # One period more, so every offset sees `acquire` whole periods
+                need = (self.acquire + 1)*P + look # One period more, so every offset sees `acquire` whole periods
                 if len(st.pending) < need:
                     break
-                frac, off, flip, first = self._estimate(self._hard(st.pending[:need]))
+                if self.check is None:
+                    frac, off, flip, first = self._estimate(self._hard(st.pending[:need]))
+                else:
+                    frac, off, flip, first = self._estimate_check(self._hard(st.pending[:need]), st.prev)
                 if frac >= self.threshold:
                     st.locked, st.flip, st.miss, st.fraction, st.index = True, flip, 0, frac, first
                     st.locks += 1
@@ -109,42 +192,65 @@ class Align(BitStage):
                 else:
                     self._drop(st, P) # Not there yet: forget the oldest period and wait for more
                 continue
-            n = len(st.pending)//P*P
-            if not n:
+            count = max(0, len(st.pending) - (0 if final else look))//P
+            if cycles and not final:
+                count -= count % self.length
+            if not count:
                 break
-            chunk = st.pending[:n]
+            chunk = st.pending[:count*P]
             if st.flip:
                 chunk = -chunk if chunk.dtype.kind == "f" else ~chunk.astype(bool)
-            heads = self._units(self._hard(chunk).reshape(-1, P)[:, :self.unit].reshape(-1))
-            ok = self._expected(heads, st.index)
-            k = len(ok)
+            if self.check is None:
+                heads = self._units(self._hard(chunk).reshape(-1, P)[:, :self.unit].reshape(-1))
+                ok = self._expected(heads, st.index)
+            else:
+                ok = self._good_checks(st, count, final)
+            k, lost = len(ok), None
             for i, good in enumerate(ok): # Track: count misses in a row; give the lock up after `misses`
                 st.miss = 0 if good else st.miss + 1
                 if st.miss >= self.misses:
                     k = max(0, i + 1 - st.miss) # Keep the periods before the misses started
+                    lost = i + 1
                     break
+            held = lost is None and not final and st.miss > 0
+            if held: # Periods that missed wait for one that doesn't (or the lock's end), however the blocks are cut
+                k -= st.miss
+                st.miss = 0 # (they are looked at again)
+            if cycles and (held or lost is not None):
+                k -= k % self.length
+            n_out = sum(len(c) for c in out)
+            if k and st.gap: # The first periods after a drop
+                anchor(meta, self, st.pend_pos, n_out, back=True)
+                st.gap = False
             if self.publish:
-                from ..base.control import publish, anchor
-                n_out = sum(len(c) for c in out)
                 for j in range(k):
                     at = st.pend_pos + j*P
                     anchor(meta, self, at, n_out + j*P)
-                    publish(meta, self, {"frame": st.frames}, at=at, out=n_out + j*P)
+                    publish(meta, self, {"frame": st.frames, "bits": P}, at=at, out=n_out + j*P)
                     st.frames += 1
             out.append(chunk[:k*P])
             st.periods += k
             st.index = (st.index + k) % self.length
-            st.pending, st.pend_pos = st.pending[k*P:], st.pend_pos + k*P
-            if k < len(ok):
+            self._consume(st, k*P)
+            if lost is not None:
+                if self.check is not None: # (the periods that missed are of no use, and would be tried again)
+                    self._drop(st, (lost - k)*P)
                 st.locked, st.miss = False, 0
                 continue
-            break
+            if final or held:
+                break
+            continue
         meta.stream.est[self.name] = dict(locked=st.locked, boundary=st.boundary, polarity=-1 if st.flip else 1,
                                           fraction=st.fraction, periods=st.periods, dropped=st.dropped, locks=st.locks,
                                           index=st.index)
         return np.concatenate(out) if out else x[:0]
 
-    @staticmethod
-    def _drop(st, n):
+    def _consume(self, st, n):
+        if self._history and n:
+            st.prev = np.concatenate((st.prev, self._hard(st.pending[:n])))[-self._history:]
         st.pending, st.pend_pos = st.pending[n:], st.pend_pos + n
+
+    def _drop(self, st, n):
+        self._consume(st, n)
         st.dropped += n
+        st.gap = st.gap or (n > 0 and st.periods > 0)

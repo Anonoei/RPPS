@@ -5,6 +5,7 @@
     "from c_init (LSB = x2(0)), Nc = 1600. The c_init of each channel is its own definition (lte_pbch, lte_pcfich,",
     "...)"
   ],
+  "ref": "3GPP TS 36.211 7.2",
   "tags": ["lte"],
   "params": {"c_init": {"comment": "seed of x2", "example": 77}},
   "sequences": [

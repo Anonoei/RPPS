@@ -10,6 +10,8 @@ import pytest
 import rpps as rp
 from rpps import _accel, _config
 
+_config.STRICT = True # A loader or step builder reading a key its declaration lacks fails the test
+
 def pytest_xdist_auto_num_workers(config):
     """`-n auto`: half the cores, so the machine stays usable while the suite runs; every core on CI (where `CI` is set,
     as GitHub does). RPPS_TEST_WORKERS chooses"""
@@ -24,11 +26,11 @@ def rng():
 @pytest.fixture(autouse=True)
 def _process_state():
     """A test leaves the config layers and the kernel switch as it found them (restored here, and the test fails)"""
-    extra, native = list(_config._EXTRA), _accel.native
+    extra, native, blind = list(_config._EXTRA), _accel.native, _config._BLIND
     yield
-    left = [name for name, same in (("rpps._config._EXTRA", _config._EXTRA == extra), ("rpps._accel.native", _accel.native is native))
-            if not same]
-    _config._EXTRA[:], _accel.native = extra, native
+    left = [name for name, same in (("rpps._config._EXTRA", _config._EXTRA == extra), ("rpps._accel.native", _accel.native is native),
+                                    ("rpps._config._BLIND", _config._BLIND == blind)) if not same]
+    _config._EXTRA[:], _accel.native, _config._BLIND = extra, native, blind
     assert not left, f"the test left {' and '.join(left)} changed"
 
 @pytest.fixture

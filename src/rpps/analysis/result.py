@@ -56,7 +56,8 @@ class Report:
 
 class Guess:
     """A guessed definition (a code, a scrambler, a CRC). Decoding only happens from a saved config: `save` it, then load
-    it (rp.code.load("block/guess/<name>"), rp.code.scram.load("feedthrough/guess/<name>"), rp.link.load("crc/guess/<name>"))"""
+    it (rp.code.load("block/guess/<name>"), rp.code.scram.load("feedthrough/guess/<name>"), rp.link.load("crc/guess/<name>")),
+    from a config directory on the path (rp.add_config_path)"""
     __slots__ = ("kind", "definition", "evidence", "plan", "scores")
     FOLDER = {"block": ("fec", "block"), "rs": ("fec", "block"), "conv": ("fec", "conv"),
               "scramble": ("scramble", "feedthrough"), "crc": ("crc", ""),
@@ -86,6 +87,11 @@ class Guess:
             return f"<Guess CRC-{d['width']} poly {d['poly']} init {d['init']} xorout {d['xorout']} {self.evidence}>"
         if self.kind == "plan":
             return f"<Guess burst time plan {self.evidence}>"
+        if self.kind == "scramble" and d.get("type") == "additive":
+            s = d["sequence"]["sequences"][0]
+            taps = sorted(s["length"] - t for t in s["taps"])
+            every = f" restarting every {d['period']}" if d.get("period") else ""
+            return f"<Guess additive scrambler recurrence {taps}{every} {self.evidence}>"
         if self.kind == "scramble":
             return f"<Guess feedthrough scrambler taps {d['poly']} {self.evidence}>"
         # A convolutional guess: a mother code it extends (its puncture its own), or the generators themselves
@@ -96,19 +102,21 @@ class Guess:
             what += f" punctured {pat.tolist()} (rate {pat.shape[1]}/{int(pat.sum())})"
         return f"<Guess conv {what} {self.evidence}>"
 
-    def save(self, name, path=None):
-        """Write config/<domain>/<folder>/guess/<name>.json (or <path>/<folder>/guess/<name>.json). Returns the file"""
-        import json
-        from pathlib import Path
+    @property
+    def folder(self):
+        """(config domain, folder in it) it is saved to"""
+        if self.kind == "scramble" and self.definition.get("type") == "additive":
+            return ("scramble", "additive")
+        return self.FOLDER[self.kind]
+
+    def save(self, name, dest=None, overwrite=False):
+        """Write <dest>/<domain>/<folder>/guess/<name>.json and return the file (rp.save). dest: a config directory laid out
+        like config/; default the first one added with `rp.add_config_path`, never the shipped one. Refuses to replace a
+        file unless `overwrite`"""
         from .. import _config
-        domain, sub = self.FOLDER[self.kind]
-        base = Path(path) if path else _config.find_config(domain)
-        folder = base / sub / "guess"
-        folder.mkdir(parents=True, exist_ok=True)
-        f = folder / f"{name.lower()}.json"
-        obj = _config.file_obj(domain, (*([sub] if sub else []), "guess", f.stem), self.definition) # (no "base": the folder says it)
-        f.write_text(json.dumps({**obj, "guess": self.evidence}, indent=1, default=lambda o: o.item() if hasattr(o, "item") else list(o)))
-        return f
+        domain, sub = self.folder
+        return _config.save(domain, sub or domain, f"guess/{name.lower()}", {**self.definition, "guess": self.evidence}, dest,
+                            overwrite)
 
 def pick(hyps, z_crit, key, fits):
     """The best hypothesis that stands out, if the code fits these bits at its alignment only

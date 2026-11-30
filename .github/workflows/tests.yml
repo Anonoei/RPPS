@@ -21,8 +21,8 @@ jobs:
   test:
     name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    # Windows runners take 12-16 minutes for one pass of the fast tests
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 30 || 20 }}
+    # One pass of the fast tests takes Windows runners 18-26 minutes, Ubuntu ones 11-17
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +60,7 @@ jobs:
     # Tests marked `kernels` (over a minute each without them, 73 minutes in all) are left out here and run in the matrix above
     name: Python 3.12 without the kernels
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6

@@ -1,0 +1,28 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-SH's Transmission Parameter Signalling, bits s1 to s67 of an OFDM frame:",
+    "DVB-T's format with the code rates, time interleaver configuration and super frame number of DVB-SH in s30 to s35",
+    "and s48 to s52, multiplexed over the four frames of a super frame; then the BCH parity"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.7.4.3",
+  "tags": ["dvb-sh"],
+  "order": "msb",
+  "fields": [
+    {"name": "sync", "bits": 16},
+    {"name": "length", "bits": 6},
+    {"name": "frame_number", "bits": 2},
+    {"name": "constellation", "bits": 2},
+    {"name": "hierarchy", "bits": 3},
+    {"name": "code", "bits": 4},
+    {"name": "interleaver", "bits": 1},
+    {"name": "superframe", "bits": 1},
+    {"name": "guard", "bits": 2},
+    {"name": "mode", "bits": 2},
+    {"name": "cell_id", "bits": 8},
+    {"name": "interleaver2", "bits": 5},
+    {"name": "dvbsh", "bits": 1}
+  ],
+  "crc": "crc14_dvbt_tps",
+  "payload": "0"
+}

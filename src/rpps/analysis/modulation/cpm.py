@@ -1,17 +1,16 @@
-"""GMSK and SOQPSK: binary continuous-phase modulation demodulated by a sequence detector, blind to timing and carrier
+"""GMSK and SOQPSK: binary continuous-phase modulation demodulated offline by a per-survivor detector, blind to timing and
+carrier
 
-    r = rp.analysis.modulation.cpm.demodulate(x, Fs, "gmsk_0.3")          # or "soqpsk_tg", "soqpsk_mil", "msk", "gmsk_0.5" ...
+    r = rp.analysis.modulation.cpm.demodulate(x, Fs, "gmsk/bt0p3")          # or "soqpsk/tg", "soqpsk/rect", "fsk/msk" ...
     r.bits, r.baud, r.cfo, r.match                              # bits, symbol rate, carrier offset (Hz), fit 0..1
     best = rp.analysis.modulation.cpm.identify(x, Fs)                      # [(match, scheme)], best first: which pulse it is
-    y = rp.analysis.modulation.cpm.modulate(bits, "soqpsk_tg", sps=8)     # the reference transmitter (tests, regeneration)
 
-A CPM signal is exp(j theta(t)), theta(t) = 2 pi h sum_k alpha_k q(t - kT), with q the integral of the frequency pulse g
-(q(LT) = 1/2). Here h = 1/2 throughout (MSK, GMSK, SOQPSK), and the symbols alpha_k come from the bits:
-  msk / gmsk   alpha_k = 2 b_k - 1; g rectangular over 1 symbol (MSK) or Gaussian (BT 0.25 / 0.3 / 0.5, L 4 / 4 / 3)
-  gmsk_diff    GSM's differential precoding first: alpha_k = 1 - 2 (b_k xor b_{k-1}) (3GPP TS 45.004)
-  soqpsk_mil   ternary alpha_k = (-1)^(k+1) a_{k-1} (a_k - a_{k-2}) / 2, a = 2b - 1 (MIL-STD-188-181), g rectangular
-  soqpsk_tg    the same precoder; g the windowed spectral raised cosine of IRIG 106 (rho 0.7, B 1.25, T1 1.5, T2 0.5:
-               8 symbols long)
+The modulations are the data path's definitions (config/cpm: rpps.wave.cpm, whose transmitter makes test signals:
+`rp.wave.cpm.load("soqpsk/tg").modulate(bits, 8)`). This detector takes those with h = 1/2, a binary alphabet and at
+most a precoder that is one map of two symbols' memory; `SCHEMES` lists the ones `identify` tries. For a receiver in
+a stream, soft output, M-ary or multi-h, use `rp.sync.CPMSync` and `rp.wave.CPMDemod`: it needs no blind search and is
+many times faster; this one finds the symbol rate itself and its carrier loops, one a survivor, run symbol by symbol.
+
 SOQPSK's precoder gives the same symbols for the bits, their complement, and (with the other parity) the bits with every
 other one inverted: the signal can't tell these four apart, so SOQPSK bits come out up to that (a frame word settles it).
 
@@ -36,90 +35,39 @@ the bits of a spectrally inverted signal come out inverted.
 import numpy as np
 
 from ...math.interp import interpolate
+from ...wave.cpm import Modulation, load
 
 from ... import _accel
 
-# name: (pulse, parameter, L, precoder)
-SCHEMES = {
-    "msk": ("rect", None, 1, "none"),
-    "gmsk_0.25": ("gaussian", 0.25, 4, "none"),
-    "gmsk_0.3": ("gaussian", 0.3, 4, "none"),
-    "gmsk_0.5": ("gaussian", 0.5, 3, "none"),
-    "gmsk_diff_0.3": ("gaussian", 0.3, 4, "diff"),
-    "soqpsk_mil": ("rect", None, 1, "soqpsk"),
-    "soqpsk_tg": ("tg", None, 8, "soqpsk"),
-}
-H = 0.5
+SCHEMES = ("fsk/msk", "gmsk/bt0p25", "gmsk/bt0p3", "gmsk/bt0p5", "gmsk/gsm", "soqpsk/rect", "soqpsk/tg")
+_LOADED = {}
+H = 0.5 # the detector's modulation index
 
-def frequency_pulse(name, sps):
-    """The frequency pulse g of a scheme at sps samples a symbol, L*sps samples, sum(g)/sps = 1/2 (q(LT) = 1/2)"""
-    kind, p, L, _ = SCHEMES[name]
-    n = L*sps
-    t = (np.arange(n) + 0.5)/sps - L/2 # symbol times, centred on the pulse
-    if kind == "rect":
-        g = np.ones(n)
-    elif kind == "gaussian":
-        # A rectangle of one symbol through a Gaussian filter of bandwidth-time BT
-        s = np.sqrt(np.log(2))/(2*np.pi*p)
-        from math import erf
-        e = np.vectorize(erf)
-        g = 0.5*(e((t + 0.5)/(np.sqrt(2)*s)) - e((t - 0.5)/(np.sqrt(2)*s)))
-    elif kind == "tg":
-        rho, B, T1, T2 = 0.7, 1.25, 1.5, 0.5
-        u = t/2 # t / 2Ts
-        x = rho*B*u
-        den = 1 - 4*x**2
-        with np.errstate(divide="ignore", invalid="ignore"):
-            a = np.where(np.abs(den) < 1e-9, np.pi/4, np.cos(np.pi*x)/np.where(den == 0, 1, den))
-            b = np.where(u == 0, 1.0, np.sin(np.pi*B*u)/(np.pi*B*np.where(u == 0, 1, u)))
-        au = np.abs(u)
-        w = np.where(au < T1, 1.0, np.where(au <= T1 + T2, 0.5 + 0.5*np.cos(np.pi/T2*(au - T1)), 0.0))
-        g = a*b*w
-    else:
-        raise ValueError(kind)
-    return g/g.sum()*sps/2
+def _scheme(name):
+    """The modulation `name` (or one given), checked to be one this detector takes"""
+    mod = name if isinstance(name, Modulation) else _LOADED.get(name)
+    if mod is None:
+        mod = _LOADED[name] = load(name)
+    pre = mod.precoder
+    if mod.M != 2 or [str(h) for h in mod.h] != ["1/2"] or (pre is not None and (
+            len(pre.stages) != 1 or pre.stages[0][0] != "map" or pre.stages[0][1] > 2 or pre.period > 2)):
+        raise ValueError(f"cpm: {mod.name} is not binary h = 1/2 with at most a map precoder of memory 2 "
+                         "(rp.wave.CPMDemod takes it)")
+    return mod
 
 def phase_table(name, ns):
-    """Q (L, ns): 2 pi h q((j + n/ns) T) at sample n of a symbol for the symbol j symbols back (q from g at ns samples:
-    q at the sample's end)"""
-    g = frequency_pulse(name, ns)
-    q = np.cumsum(g)/ns # q at the end of each sample, q[-1] = 1/2
-    L = SCHEMES[name][2]
-    return (2*np.pi*H*q).reshape(L, ns)
+    """Q (L, ns): 2 pi h q((j + n/ns) T) at sample n of a symbol for the symbol j symbols back"""
+    mod = _scheme(name)
+    return np.pi*mod.q(np.arange(ns)[None, :]/ns + np.arange(mod.L)[:, None])
 
 def alpha_table(name):
     """atab (2, 8) int8: alpha_k for (k's parity, b_k + 2 b_{k-1} + 4 b_{k-2})"""
-    pre = SCHEMES[name][3]
-    t = np.zeros((2, 8), np.int8)
-    for par in range(2):
-        for i in range(8):
-            b0, b1, b2 = i & 1, i >> 1 & 1, i >> 2 & 1
-            if pre == "none":
-                a = 2*b0 - 1
-            elif pre == "diff":
-                a = 1 - 2*(b0 ^ b1)
-            else: # soqpsk: (-1)^(k+1) a_{k-1} (a_k - a_{k-2}) / 2
-                a0, a1, a2 = 2*b0 - 1, 2*b1 - 1, 2*b2 - 1
-                a = (-1)**(par + 1)*a1*(a0 - a2)//2
-            t[par, i] = a
-    return t
-
-def alphas(bits, name, parity=0):
-    """The CPM symbols of bits (the bits before the first are 0)"""
-    b = np.concatenate(([0, 0], np.asarray(bits, dtype=np.int64) & 1))
-    idx = b[2:] + 2*b[1:-1] + 4*b[:-2]
-    par = (np.arange(len(idx)) + parity) & 1
-    return alpha_table(name)[par, idx].astype(np.float64)
-
-def modulate(bits, name, sps=8, parity=0):
-    """Complex baseband of bits at sps samples a symbol (unit amplitude, phase 0 at the start)"""
-    a = alphas(bits, name, parity)
-    g = frequency_pulse(name, sps)
-    f = np.zeros(len(a)*sps + len(g))
-    f[:len(a)*sps:sps] = a
-    f = np.convolve(f, g)[:len(a)*sps] # frequency, in symbols' units (each symbol integrates to alpha/2)
-    theta = 2*np.pi*H*np.cumsum(f)/sps
-    return np.exp(1j*theta)
+    mod = _scheme(name)
+    i = np.arange(8)
+    if mod.precoder is None:
+        return np.tile(2*(i & 1) - 1, (2, 1)).astype(np.int8)
+    _, mem, tab = mod.precoder.stages[0]
+    return np.stack([tab[p % len(tab), i % (1 << (mem + 1))] for p in range(2)]).astype(np.int8)
 
 def _mlse_python(r, Q, atab, S, parity, loop):
     """Reference per-survivor Viterbi (see the module); the C++ kernel `cpm_psp` is the same loop"""
@@ -184,7 +132,7 @@ def mlse(r, name, ns, parity=0, S=None, loop=(0.08, 0.002)):
     r = np.ascontiguousarray(r, dtype=np.complex128)
     Q = np.ascontiguousarray(phase_table(name, ns))
     atab = np.ascontiguousarray(alpha_table(name))
-    S = (3 if SCHEMES[name][2] <= 4 else 5) if S is None else max(2, int(S))
+    S = (3 if _scheme(name).L <= 4 else 5) if S is None else max(2, int(S))
     n = len(r)//ns
     if n < 1:
         raise ValueError("fewer samples than a symbol")
@@ -283,12 +231,11 @@ def front(x, Fs, baud=None):
     ph = np.angle(x[1:]*np.conj(x[:-1]))
     return float(baud), float(np.median(ph)*Fs/(2*np.pi)), 0.0
 
-def demodulate(x, Fs, scheme="gmsk_0.3", baud=None, ns=8, S=None, loop=(0.08, 0.002), train=1500, clock=True):
+def demodulate(x, Fs, scheme="gmsk/bt0p3", baud=None, ns=8, S=None, loop=(0.08, 0.002), train=1500, clock=True):
     """Bits of a GMSK / SOQPSK signal x (complex baseband at Fs, a channel around it; see the module). baud: the symbol
     rate when known. train: symbols the timing search runs on. clock: correct the symbol clock from stretches across a
     long record. Returns CPM"""
-    if scheme not in SCHEMES:
-        raise ValueError(f"scheme: one of {list(SCHEMES)}")
+    _scheme(scheme)
     x = np.asarray(x, dtype=np.complex128)
     baud, cfo, lines = front(x, Fs, baud)
     x = x*np.exp(-2j*np.pi*cfo*np.arange(len(x))/Fs)

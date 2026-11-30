@@ -5,8 +5,12 @@ How a sequence is applied to bits; the sequences are their own resource (rpps.se
     additive     data XOR a sequence that ignores the data
          {"base": "scramble", "type": "additive",
           "sequence": "dvb_energy" | {"name": "lte_gold", "args": {"c_init": {"expr": "..."}}},   with its parameters
+                      | {"type": "recurrence", "sequences": [...]},     or the sequence's own definition (rpps.sequence)
           "period": 1920,                    optional: restart every `period` bits
-          "frame": {"bytes": 1504, "sync_period": 188, "sync_bytes": 1, "marker": 184}}  optional: packet structure (see Additive)
+          "frame": {"bytes": 1504, "sync_period": 188, "sync_bytes": 1, "marker": 184},  optional: packet structure (see Additive)
+          "seed_component": 1,               optional: which component of the sequence a `seed` control starts
+          "recover": 7}                      optional: a receiver reads the sequence from each frame's first bits, zeros
+                                             before scrambling (see Additive)
     feedthrough  self-synchronizing: the output feeds the register, so the register is the scrambler's own
          {"base": "scramble", "type": "feedthrough", "register": "fibonacci" | "galois_left" | "galois_right",
           "poly": [16, 14, 13, 11],          the polynomial's exponents, as standards write it (1 + x^14 + x^17: [14, 17]):

@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "D-STAR data sync as sent: the data synchronization in every 21st data frame's slow data bits, as sent",
+  "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
+  "tags": ["dstar"],
+  "word": "0xaab468",
+  "bits": 24,
+  "order": "msb"
+}

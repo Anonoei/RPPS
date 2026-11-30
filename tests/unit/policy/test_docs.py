@@ -12,7 +12,7 @@ import pytest
 from support.paths import ROOT
 
 DOCS = ROOT / "docs"
-GENERATED = {DOCS / "api", DOCS / "llms.txt", DOCS / "llms-full.txt"}
+GENERATED = {DOCS / "api", DOCS / "profiles", DOCS / "llms.txt", DOCS / "llms-full.txt"}
 
 needs_source = pytest.mark.skipif(not (ROOT / "src" / "rpps").is_dir() or not (ROOT / "tools").is_dir(),
                                   reason="the source tree (a wheel test has only tests, examples and docs)")
@@ -69,13 +69,17 @@ def test_every_package_documents_itself():
 
 @needs_source
 def test_gen_docs(tmp_path):
-    """The API nav in zensical.toml matches the packages, and the llms files build and stay readable in one go"""
+    """The nav in zensical.toml matches the packages and profiles, the profile pages chart, and the llms files build and stay readable in one go"""
     spec = importlib.util.spec_from_file_location("gen_docs", ROOT / "tools" / "gen_docs.py")
     gen = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gen)
     assert gen.check_nav()
     gen.api_pages(tmp_path)
-    assert {p.stem for p in (tmp_path / "api").glob("*.md")} == {"index", "rpps", *gen.ORDER}
+    assert {p.stem for p in (tmp_path / "api").glob("*.md")} == {"index", "rpps", *gen.api_order()}
+    gen.profile_pages(tmp_path, only=["ble", "dab"]) # (the docs build charts them all; dab has an abstract one)
+    assert {p.stem for p in (tmp_path / "profiles").glob("*.md")} == {"index", "ble", "dab"}
+    assert "```mermaid" in (tmp_path / "profiles" / "ble.md").read_text()
+    assert (tmp_path / "profiles" / "html" / "ble-adv.html").is_file()
     gen.llms(tmp_path)
     full = (tmp_path / "llms-full.txt").read_text()
     assert full.startswith((ROOT / "AGENTS.md").read_text().rstrip()[:200])

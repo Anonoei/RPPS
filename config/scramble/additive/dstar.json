@@ -1,0 +1,12 @@
+{
+  "type": "additive",
+  "comment": [
+    "D-STAR scrambler (sequence dstar), restarted every `period` bits: the 660 coded header bits, or each data frame's",
+    "24 slow data bits"
+  ],
+  "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
+  "tags": ["dstar"],
+  "params": {"period": {"default": 660, "type": "int", "min": 1}},
+  "sequence": "dstar",
+  "period": {"param": "period"}
+}

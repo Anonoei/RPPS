@@ -1,0 +1,18 @@
+{
+  "type": "forney",
+  "comment": [
+    "ISDB-T bit interleaving of a layer, v bits a cell: bit i comes 120 i/(v - 1) cells late.",
+    "With the transmitter's adjustment the bits are 2 OFDM symbols (2 segments nc cells) late, which the deinterleaver",
+    "drops"
+  ],
+  "ref": "ARIB STD-B31 V2.2-E1 3.9.2, 3.9.3, table 3-9",
+  "tags": ["isdb-t"],
+  "params": {
+    "segments": {"default": 13, "type": "int", "min": 1, "max": 13},
+    "nc": {"default": 96, "type": "int", "choices": [96, 192, 384]},
+    "v": {"default": 2, "type": "int", "choices": [2, 4, 6]}
+  },
+  "symbol": 1,
+  "delays": {"n": {"param": "v"}, "each": "i*120//(v - 1)"},
+  "trim": {"expr": "2*segments*nc*v"}
+}

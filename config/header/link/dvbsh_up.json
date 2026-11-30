@@ -1,0 +1,75 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-SH user packet in the data field: an MPEG transport packet less its sync byte (187 bytes), then the CRC-16",
+    "over them. Out come the 187 bytes. A SH frame Initialization Packet (PID 21) is read too (`ship`, annex A):",
+    "its mandatory parameters and the functions of each transmitter, the service synchronization one parsed (the",
+    "physical services' lengths in EFRAMEs); a function's length is taken to count its tag and length bytes, as in",
+    "DVB-T's MIP"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.1.1",
+  "tags": ["dvb-sh", "mpeg-ts"],
+  "order": "msb",
+  "fields": [],
+  "payload_fields": [
+    {"name": "tei", "bits": 1},
+    {"name": "pusi", "bits": 1},
+    {"name": "priority", "bits": 1},
+    {"name": "pid", "bits": 13},
+    {"name": "scrambling", "bits": 2},
+    {"name": "afc", "bits": 2},
+    {"name": "cc", "bits": 4},
+    {
+      "name": "ship",
+      "if": "pid == 21",
+      "fields": [
+        {"name": "synchronization_id", "bits": 8},
+        {"name": "section_length", "bits": 8},
+        {"name": "pointer", "bits": 16},
+        {"name": "periodic", "bits": 1},
+        {"name": "future_use", "bits": 14},
+        {"name": "sh_use", "bits": 1},
+        {"name": "synchronization_time_stamp", "bits": 24},
+        {"name": "maximum_delay", "bits": 24},
+        {"name": "tps_ship", "bits": 32},
+        {"name": "addressing_length", "bits": 8},
+        {
+          "name": "transmitters",
+          "bytes": "addressing_length",
+          "repeat": "*",
+          "fields": [
+            {"name": "tx_identifier", "bits": 16},
+            {"name": "loop_length", "bits": 8},
+            {
+              "name": "functions",
+              "bytes": "loop_length",
+              "repeat": "*",
+              "fields": [
+                {"name": "tag", "bits": 8},
+                {"name": "length", "bits": 8},
+                {
+                  "name": "service_sync",
+                  "if": "tag == 8",
+                  "bytes": "length - 2",
+                  "fields": [
+                    {"name": "start_flag", "bits": 1},
+                    {"name": "service_index", "bits": 8},
+                    {"name": "position_index", "bits": 10},
+                    {"name": "services", "fields": [{"name": "eframes", "bits": 16}], "repeat": "(length - 5)//2"},
+                    {"name": "wait_for_enable", "bits": 1},
+                    {"name": "reserved", "bits": 4}
+                  ]
+                },
+                {"name": "body", "type": "bytes", "bytes": "length - 2", "if": "tag != 8"}
+              ]
+            }
+          ]
+        },
+        {"name": "crc_32", "bits": 32}
+      ]
+    }
+  ],
+  "fcs": "crc16_ccitt_false",
+  "framed": true,
+  "length": 1512
+}

@@ -1,0 +1,8 @@
+{
+  "comment": [
+    "Alamouti's code with the second port carrying the conjugated pair: slot 0 sends s0 and -s1*, slot 1 sends s1 and",
+    "s0* (the space-frequency form of cellular downlinks, over neighbouring carriers)"
+  ],
+  "ref": "3GPP TS 36.211 6.3.4.3",
+  "matrix": [["s0", "-s1*"], ["s1", "s0*"]]
+}

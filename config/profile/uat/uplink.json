@@ -1,0 +1,31 @@
+{
+  "comment": [
+    "UAT (978 MHz) ground uplink: binary FSK at 1.041667 Mbit/s.",
+    "Each burst is timed on its synchronization word (the ADS-B word's complement), its 552 bytes deinterleaved into",
+    "six RS(92,72) blocks and decoded: 432 bytes (`uplink`). The capture is cut into its bursts"
+  ],
+  "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
+  "tags": ["uat"],
+  "params": {"sps": {"default": 4, "type": "int", "min": 2, "comment": "samples per bit (4.166668 MS/s: 4)"}},
+  "requires": {"baud": "1041667", "Fs": "baud*sps", "bw": "1.3e6", "min_samples": "Fs*5e-3"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 700000.0, "transition": 400000.0, "atten_db": 40},
+    {"sync": "burst", "factor": 6.0, "win": 8, "gap_s": 0.001, "min_s": 0.002, "max_s": 0.006},
+    {"wave": "fm", "h": 0.6, "sps": {"param": "sps"}},
+    {
+      "sync": "preamble",
+      "id": "word_wave",
+      "name": "word_wave",
+      "sequence": "uat_uplink",
+      "gate": 0.6,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "rect/frequency", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "word_wave"},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"sync": "delimit", "id": "found", "sequence": "uat_uplink", "errors": 4, "length": 4416},
+    {"code": "interleave", "id": "deinterleave", "name": "block/uat_uplink"},
+    {"code": "block", "id": "rs", "name": "rs/uat_uplink"},
+    {"link": "header", "id": "uplink", "name": "uat_uplink"}
+  ]
+}
