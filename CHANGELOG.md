@@ -53,6 +53,9 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- Named config paths: `rp.add_config_path(dir, name=)` and `$RPPS_CONFIG="my-hf=/cfg/hf"` (the shipped one is
+  `builtin`); `rp.select_paths` / `$RPPS_CONFIG_BLIND` narrows the blind tools to some directories and what their
+  definitions use; `rp.config_paths()`, `rpps ls --path`; `save` and `--dest` take a path's name.
 - Every step kind and sync method declares its keys. `rpps steps <category> [kind [method]]` prints them, the
   documentation has a Profile steps reference, `rpps schema` (`rp.profile.schema()`) writes a JSON Schema of profile
   files for an editor, and your own `register_step` / `register_sync_method` may declare theirs (`keys=`).
@@ -282,6 +285,10 @@ what to use instead.
 - Turbo decoders decode a call's words together (LTE turbo about 1.5x faster a thread, more for short blocks).
 
 ### Fixed
+- `rpps show` names the loader in its `#` line instead of printing a `base` key, which made the printed definition
+  invalid as a file.
+- Blind detection with no constellation to try (a narrow tag or path selection) says so, instead of failing on an empty
+  list.
 - Burst analysis: the TDMA frame and plan frame are fitted to the bursts' starts. They kept the error of the time unit
   they were found on (5000.52 samples reported for bursts exactly 5000 apart).
 - A branch that read ranges out of order (`take`) placed controls and messages at wrong positions.

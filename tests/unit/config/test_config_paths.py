@@ -1,0 +1,119 @@
+"""Named config paths: the directories searched have names, and the blind tools can be narrowed to some of them"""
+import json
+import os
+
+import numpy as np
+import pytest
+
+import rpps as rp
+from rpps import _config
+from rpps.cli import main
+from rpps.errors import ConfigError
+
+
+def write(root, ref, obj):
+    f = root / f"{ref}.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(obj))
+    return f
+
+
+@pytest.fixture
+def hf(tmp_path, monkeypatch):
+    """A user directory "my-hf" with a child of the DVB-S profile, searched for one test"""
+    monkeypatch.setattr(_config, "_EXTRA", list(_config._EXTRA))
+    monkeypatch.setattr(_config, "_NAMES", dict(_config._NAMES))
+    monkeypatch.setattr(_config, "_BLIND", None)
+    root = tmp_path / "hf"
+    write(root, "profile/mine/tv", {"extends": "dvbs/qpsk", "comment": "x"})
+    rp.add_config_path(root, "my-hf")
+    return root
+
+
+def blind(domain):
+    return _config.ls(domain, blind=True)
+
+def test_directories_have_names(hf, tmp_path):
+    rp.add_config_path(tmp_path / "vhf")
+    assert [n for n, _ in rp.config_paths()] == ["vhf", "my-hf", "builtin"]
+    for bad in ("builtin", "a/b", ""):
+        with pytest.raises(ConfigError, match="config path's name"):
+            rp.add_config_path(tmp_path, bad)
+
+def test_the_environment_names_them(monkeypatch):
+    monkeypatch.setattr(_config, "_NAMES", {})
+    got = _config._env_paths(os.pathsep.join(["my-hf=/cfg/hf", "/cfg/other", "", "/cfg/a=b"]))
+    assert [str(p).replace(os.sep, "/") for p in got] == ["/cfg/hf", "/cfg/other", "/cfg/a=b"]
+    assert [_config.path_name(p) for p in got] == ["my-hf", "other", "a=b"]
+
+def test_the_blind_tools_try_a_paths_definitions_and_what_they_use(hf):
+    everything = blind("fec")
+    rp.select_paths("my-hf")
+    assert rp.selected_paths() == ("my-hf",)
+    assert blind("profile") == {"mine": ["tv"]} # (its parent is only extended)
+    assert blind("fec") == {"block/rs": ["204_188"], "conv/k7_171_133": ["1_2"]}
+    assert blind("interleave") == {"forney": ["12_17"]} and blind("constellation") == {"psk": ["qpsk"]}
+    assert blind("sequence") == {"recurrence": ["dvb_energy"]} # (what a used scrambler uses)
+    assert blind("ofdm") == {}
+    assert rp.load("fec/block/rs/ccsds_255_223") is not None # (by name, every directory)
+    rp.select_paths(None)
+    assert blind("fec") == everything
+
+def test_a_param_choice_and_a_table_bring_their_definitions(hf):
+    write(hf, "profile/mine/s2", {"extends": "dvbs2/normal", "comment": "x"})
+    rp.select_paths("my-hf")
+    constellations = blind("constellation")
+    assert "dvbs2_32apsk" in constellations["apsk"] and "8psk" in constellations["psk"] # (a header's table names them)
+    assert "k7_171_133" in {k.split("/")[-1] for k in blind("fec")} # (the other profile's)
+
+def test_a_definition_written_later_counts(hf):
+    rp.select_paths("my-hf")
+    assert blind("crc") == {}
+    write(hf, "profile/mine/packet", {"extends": "ax25/afsk1200", "comment": "x"})
+    assert "crc16_x25" in blind("crc")["crc"]
+
+def test_builtin_and_tags_combine(hf, monkeypatch):
+    monkeypatch.setattr(_config, "_SELECTED", None)
+    rp.select_paths(["builtin"])
+    assert "tv" not in blind("profile").get("mine", []) and blind("profile")["dvbs"]
+    rp.select_paths("my-hf")
+    rp.select_tags(["ax.25"])
+    assert blind("fec") == {} # (used, but tagged for other systems)
+
+def test_an_unknown_name(hf):
+    with pytest.raises(ConfigError, match="did you mean 'my-hf'"):
+        rp.select_paths("my-hff")
+
+def test_another_process_searches_alike(hf, monkeypatch):
+    rp.select_paths("my-hf")
+    state = _config.state()
+    monkeypatch.setattr(_config, "_NAMES", {})
+    monkeypatch.setattr(_config, "_EXTRA", [])
+    _config._BLIND = None
+    _config.restore(state)
+    assert rp.selected_paths() == ("my-hf",) and rp.config_paths()[0] == ("my-hf", hf)
+
+def test_save_to_a_path_by_name(hf, tmp_path):
+    obj = {"base": "constellation", "comment": "two points", "points": [[1, 0], [-1, 0]]}
+    assert _config.save("constellation", "constellation", "mine/two", obj, dest="my-hf").is_relative_to(hf)
+    rp.add_config_path(tmp_path / "other" / "my", "dup")
+    rp.add_config_path(tmp_path / "more" / "my", "dup")
+    with pytest.raises(ConfigError, match="names several"):
+        _config.save("constellation", "constellation", "mine/two", obj, dest="dup")
+
+def test_ls_and_show(hf, capsys):
+    assert main(["ls", "--path", "my-hf"]) == 0
+    out = capsys.readouterr().out
+    assert f"my-hf ({hf})" in out and "mine/tv" in out
+    assert main(["ls", "--path", "nope"]) == 1
+    capsys.readouterr()
+    assert main(["show", "crc/crc32_mpeg2"]) == 0
+    shown = capsys.readouterr().out.split("\n", 1)[1]
+    write(hf, "crc/copy", json.loads(shown)) # (what is printed saves as a file)
+    assert rp.link.load("crc/copy") is not None
+
+def test_no_constellation_to_detect_says_why(hf, tmp_path):
+    rp.add_config_path(tmp_path / "empty", "empty")
+    rp.select_paths("empty")
+    with pytest.raises(ConfigError, match="no constellation to look for"):
+        rp.sync.detect(np.random.default_rng(0).standard_normal(4096) + 0j, 1e6)

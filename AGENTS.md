@@ -72,7 +72,7 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 | Sync methods, feedforward rules | `rpps.sync` |
 | Profile features (bursts, branches, grids, messages, kinds, requires) | `rpps.profile`; header-driven control: `rpps.profile.control` |
 | Step kinds a profile can name, and their keys | `rpps.profile.steps`, `python -m rpps steps [category kind method]` |
-| Definition format, names, `extends`, tags | `docs/guide/definitions.md` |
+| Definition format, names, `extends`, tags, named config paths | `docs/guide/definitions.md` |
 | Which blind tool answers which question | `rpps.analysis` |
 | Parallel region, batch kernels | `rpps.parallel` |
 | Effort levels and measured gains | `rpps._effort` |

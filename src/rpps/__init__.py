@@ -43,7 +43,8 @@ __author__ = "Anonoei <to+dev@an0.us>"
 from . import logger
 from . import errors
 from . import _config
-from ._config import add_config_path, use_shipped, select_tags, domains, tags, tagged
+from ._config import (add_config_path, use_shipped, select_tags, select_paths, selected_paths, config_paths, domains, tags,
+                      tagged)
 from ._config import load_ref as load
 from ._effort import set_effort, effort
 

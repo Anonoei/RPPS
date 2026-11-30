@@ -7,7 +7,8 @@ loader within the resource (its "base", below) and its `type` the implementation
 docstring of the module linked.
 
 - **Search order:** `rp.add_config_path(dir)` and `$RPPS_CONFIG`, then the shipped `config/` (`rpps/config` in a wheel).
-  Your directory is searched first, so it can also override shipped definitions.
+  Your directory is searched first, so it can also override shipped definitions. Each directory has a name
+  ([below](#named-config-paths)).
 - **Loading:** `rp.load("<resource>/<name>", **params)` loads any definition; each package has its own loader too
   (table below). `params` with `{"param": ...}` and `{"expr": ...}` values are evaluated at load.
 - **Listing:** `python -m rpps ls [<resource> ...]`, `python -m rpps show <resource>/<ref>`, `rp.tagged("dvb-s2")`.
@@ -24,9 +25,33 @@ python -m rpps ls sequence scramble   # some resources
 --8<-- "examples/own_definitions.py"
 ```
 
+## Named config paths
+Keep what belongs together in a directory of its own (the signals of an HF station, of a VHF one) and give it a name.
+A directory's name is the one given, else its folder's; the shipped one is `builtin`.
+
+```
+export RPPS_CONFIG="my-hf=/cfg/hf:my-vhf=/cfg/vhf"     # ";" between them on Windows
+python -m rpps ls --path my-hf                         # what a lookup finds in it
+RPPS_CONFIG_BLIND=my-hf python -m rpps profile capture.cf32 --fs 2e6
+```
+```python
+# docs: skip
+rp.add_config_path("/cfg/hf", name="my-hf")
+rp.select_paths(["my-hf"])                             # None: every directory again
+rp.config_paths()                                      # [(name, directory)], highest priority first
+```
+
+`select_paths` narrows only the blind tools: they try the definitions of the selected directories **and whatever those
+use** from any other, so a profile of yours that names a shipped K=7 code, a header's table and a pulse brings them, and
+what they use in turn, along. Everything still loads by name. Select `builtin` too for the broad searches (any CRC, any
+convolutional code, every constellation): a selection that uses none leaves a blind search nothing of that kind to try.
+With `select_tags`, a definition must pass both. A file that overrides a shipped name belongs to the directory a lookup
+finds it in. `save` (and `--dest`) takes a path's name for its directory.
+
 ## Only your definitions, or only some standards
 The shipped definitions are many, and the blind tools (survey, identify, solve, the catalogue) try every one that fits.
-Where most of those signals never appear, that time buys nothing. Two switches narrow it:
+Where most of those signals never appear, that time buys nothing. Besides [selected paths](#named-config-paths), two
+switches narrow it:
 
 - **Only your directories**: `RPPS_CONFIG=/my/config RPPS_CONFIG_SHIPPED=0`, or in code
   `rp.add_config_path("/my/config"); rp.use_shipped(False)`. Nothing shipped is found or tried. Copy in what you use

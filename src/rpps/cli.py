@@ -65,6 +65,19 @@ def cmd_ls(args):
     width = min(shutil.get_terminal_size((100, 20)).columns, 120)
     if not rp._config._SHIPPED:
         print(f"Only the user's definitions ($RPPS_CONFIG_SHIPPED=0): {', '.join(str(r) for r in rp._config.roots()) or 'none'}")
+    if len(rp.config_paths()) > rp._config._SHIPPED: # (the user's own: their names)
+        print("Config paths: " + ", ".join(f"{n} ({r})" for n, r in rp.config_paths()))
+    if rp.selected_paths():
+        print(f"The blind tools try only the paths {', '.join(rp.selected_paths())} and what their definitions use "
+              "($RPPS_CONFIG_BLIND)")
+    if args.path:
+        try:
+            found = rp._config.in_path(args.path, all=args.all)
+        except rp.errors.ConfigError as e:
+            print(e, file=sys.stderr)
+            return 1
+        _show(f"In {args.path}", found, width)
+        return 0
     if rp._config.selected_tags():
         print(f"The blind tools try only tags {', '.join(rp._config.selected_tags())} and untagged definitions ($RPPS_CONFIG_TAGS)")
     if args.tags:
@@ -130,8 +143,9 @@ def cmd_show(args):
         return 1
     v = _config._variant(file)
     where = f"a variant in {v[0]}" if v is not None else str(file)
-    print(f"# {where}" + ("  (extends applied)" if "extends" in _config.read_raw(file) else ""))
+    extended = "  (extends applied)" if "extends" in _config.read_raw(file) else ""
     obj = _config.expand(file)
+    base = obj.get("base")
     if args.param:
         try:
             obj = _config.resolve_file(file, _params(args.param), args.ref)
@@ -139,6 +153,8 @@ def cmd_show(args):
             print(e, file=sys.stderr)
             return 1
     obj.pop("define", None) # (its values are put where they are used)
+    obj.pop("base", None) # (the folder says it: what is printed can be saved as a file)
+    print(f"# {where}{extended}  (loader: {base})")
     print(_config.format_json(obj))
     return 0
 
@@ -528,6 +544,7 @@ def main(argv=None):
     p_ls = sub.add_parser("ls", help="list the definitions there are, by resource")
     p_ls.add_argument("category", nargs="*", choices=list(CATEGORIES), help="limit output to these categories (default: all)")
     p_ls.add_argument("--tag", help="only the definitions with this tag (a standard or system: dvb-s2, ccsds, ...), across every resource")
+    p_ls.add_argument("--path", help="only the definitions of this config path (its name; builtin: the shipped ones)")
     p_ls.add_argument("--tags", action="store_true", help="list the tags and how many definitions carry each")
     p_ls.add_argument("--all", action="store_true", help="also the abstract parents other definitions extend")
     p_ls.add_argument("--blind", action="store_true",
@@ -641,7 +658,7 @@ def main(argv=None):
     p_pr.add_argument("--json", help="also append each profile as a JSON line here")
     p_pr.add_argument("--save", metavar="NAME", help="save the profile of each signal decoded with no shipped profile as "
                       "guess/NAME_<index>")
-    p_pr.add_argument("--dest", help="--save: the config directory (default: the first of $RPPS_CONFIG)")
+    p_pr.add_argument("--dest", help="--save: the config directory, or a config path's name (default: the first of $RPPS_CONFIG)")
     p_pr.set_defaults(fn=cmd_profile)
 
     p_so = sub.add_parser("solve", help="what a demodulated bit or symbol stream carries: codes, RS, scramblers, frames")
@@ -650,7 +667,7 @@ def main(argv=None):
     p_so.add_argument("--mod", default="qpsk", help="constellation of a symbol file (default: qpsk)")
     p_so.add_argument("--save", metavar="NAME", help="save what was found as definitions guess/NAME and, where every layer "
                       "runs as found, a profile guess/NAME")
-    p_so.add_argument("--dest", help="--save: the config directory (default: the first of $RPPS_CONFIG)")
+    p_so.add_argument("--dest", help="--save: the config directory, or a config path's name (default: the first of $RPPS_CONFIG)")
     p_so.set_defaults(fn=cmd_solve)
 
     p_fmt = sub.add_parser("fmt", help="rewrite config json files in one style")

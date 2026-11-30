@@ -115,7 +115,7 @@ def shipped():
     """rpps searching only the definitions it ships: the pages are published"""
     from rpps import _config
     saved = _config.state()
-    _config.restore(((), True, None))
+    _config.restore(_config.SHIPPED_ONLY)
     try:
         yield _config
     finally:

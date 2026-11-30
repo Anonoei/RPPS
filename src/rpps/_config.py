@@ -19,16 +19,76 @@ BYTE_ORDER = ">" if sys.byteorder == "big" else "<"
 # In a checkout that's config/ next to src/; an installed package carries a copy next to its modules (setup.py puts it there)
 # $RPPS_CONFIG_SHIPPED=0 (`use_shipped(False)`) leaves the shipped ones out: only the user's directories are searched.
 # $RPPS_CONFIG_TAGS=dvb-s2,lte (`select_tags`) narrows what the blind tools try (`ls(..., blind=True)`) to those tags.
+# Each directory has a name ($RPPS_CONFIG="my-hf=/cfg/hf", else its folder's; the shipped one "builtin"):
+# $RPPS_CONFIG_BLIND=my-hf (`select_paths`) narrows the blind tools to those directories and what their definitions use.
 _HERE = Path(__file__).resolve().parent
 PATH_CONFIG = _HERE.parents[1] / "config" if (_HERE.parents[1] / "config").is_dir() else _HERE / "config"
-_EXTRA: list = [Path(p) for p in os.environ.get("RPPS_CONFIG", "").split(os.pathsep) if p]
+BUILTIN = "builtin" # The shipped directory's name
+_NAME = re.compile(r"[A-Za-z0-9_.\-]+")
+_NAMES: dict = {} # str(directory) -> the name it was given (else its folder's)
+
+def _env_paths(text):
+    """The directories of $RPPS_CONFIG, each "path" or "name=path" """
+    out = []
+    for entry in filter(None, text.split(os.pathsep)):
+        name, eq, rest = entry.partition("=")
+        if eq and rest and _NAME.fullmatch(name):
+            _NAMES[str(Path(rest))] = _check_name(name)
+            entry = rest
+        out.append(Path(entry))
+    return out
+
+def _check_name(name):
+    if not _NAME.fullmatch(str(name)) or str(name) == BUILTIN:
+        raise ConfigError(f"{name!r} is not a config path's name (letters, digits, _ - .; {BUILTIN!r} is the shipped one's)")
+    return str(name)
+
+_EXTRA: list = _env_paths(os.environ.get("RPPS_CONFIG", ""))
 _SHIPPED = os.environ.get("RPPS_CONFIG_SHIPPED", "1").strip().lower() not in ("0", "false", "no", "off")
 _SELECTED = tuple(t.strip().lower() for t in os.environ.get("RPPS_CONFIG_TAGS", "").split(",") if t.strip()) or None
 _CHECKED = False # The selected tags checked against tags() (an environment variable's are checked at first use)
+_BLIND = tuple(n.strip() for n in os.environ.get("RPPS_CONFIG_BLIND", "").split(",") if n.strip()) or None
+SHIPPED_ONLY = ((), True, None, None, ()) # The `state` (for `restore`) that searches the shipped definitions alone
 
-def add_config_path(path):
-    """Search `path` (laid out like the shipped config/) before the packaged definitions"""
+def add_config_path(path, name=None):
+    """Search `path` (laid out like the shipped config/) before the packaged definitions. name: what `select_paths` and a
+    `save`'s dest call it (default: the folder's name; several directories may share one)"""
+    if name is not None:
+        _NAMES[str(Path(path))] = _check_name(name)
     _EXTRA.insert(0, Path(path))
+
+def path_name(root):
+    """The name of a config directory (see `add_config_path`)"""
+    root = Path(root)
+    return BUILTIN if root == PATH_CONFIG else _NAMES.get(str(root), root.resolve().name)
+
+def config_paths():
+    """[(name, directory)] of the config directories searched, highest priority first"""
+    return [(path_name(r), r) for r in roots()]
+
+def select_paths(names=None):
+    """Narrow what the blind tools try (identify, survey, solve, the catalogue: `ls(..., blind=True)`) to the definitions
+    of the named config directories, plus whatever those definitions use from any other (a profile's codes, tables,
+    headers and pulses, and what those use): `select_paths(["my-hf"])`. "builtin" is the shipped directory. None: every
+    one again. With `select_tags` too, a definition must pass both ($RPPS_CONFIG_BLIND, comma separated, at start).
+    Loading by name searches every directory whichever are selected"""
+    global _BLIND
+    sel = None if names is None else tuple(dict.fromkeys([names] if isinstance(names, str) else names))
+    if sel is not None:
+        _check_paths(sel)
+    _BLIND = sel or None
+
+def selected_paths():
+    """The names `select_paths` chose (a tuple), or None for every directory"""
+    if _BLIND is not None:
+        _check_paths(_BLIND)
+    return _BLIND
+
+def _check_paths(sel):
+    have = [n for n, _ in config_paths()]
+    if unknown := [n for n in sel if n not in have]:
+        raise ConfigError(f"select_paths: no config path {unknown} ($RPPS_CONFIG_BLIND or rp.select_paths){suggest(unknown[0], have)}; "
+                          f"have {list(dict.fromkeys(have))}")
 
 def use_shipped(on: bool = True):
     """Search the definitions shipped with RPPS (on, the default), or only the directories added with `add_config_path` /
@@ -61,9 +121,10 @@ def _check_tags(sel):
 
 def restore(saved):
     """Search as a `state()` taken in another process does (a spawned worker starts from the environment alone)"""
-    global _SHIPPED, _SELECTED, _CHECKED
-    extra, _SHIPPED, _SELECTED = saved
+    global _SHIPPED, _SELECTED, _CHECKED, _BLIND
+    extra, _SHIPPED, _SELECTED, _BLIND, names = saved
     _EXTRA[:] = extra
+    _NAMES.update(names)
     _CHECKED = False
 
 def roots():
@@ -71,8 +132,10 @@ def roots():
     return [*_EXTRA, *([PATH_CONFIG] if _SHIPPED else [])]
 
 def state():
-    """What the definitions found and tried depend on: the directories, the shipped switch, the selected tags (a cache key)"""
-    return (tuple(_EXTRA), _SHIPPED, _SELECTED)
+    """What the definitions found and tried depend on: the directories, the shipped switch, the selected tags and paths,
+    the directories' names (a cache key)"""
+    return (tuple(_EXTRA), _SHIPPED, _SELECTED, _BLIND,
+            tuple((str(p), _NAMES[str(p)]) for p in _EXTRA if str(p) in _NAMES))
 
 def layers(kind):
     """Directories holding definitions of a kind ("constellation", "fec", ...), highest priority first"""
@@ -128,15 +191,18 @@ def ls(domain, path=None, all=False, blind=False):
     """Definitions of a domain: {"<category>[/<group>]": [names]}, merged across layers (files straight in the domain are under the domain's name).
     all: also the abstract parents (definitions only children load).
     blind: only what the blind tools (identify, survey, solve, the catalogue) try: not the definitions tagged "example"
-    (made up to show a feature, no system uses them), and under `select_tags` only the tagged ones carrying a selected
-    tag (untagged generic ones stay: QPSK, whose DVB-S2 map is tagged, is still a generic set)"""
+    (made up to show a feature, no system uses them), under `select_tags` only the tagged ones carrying a selected
+    tag (untagged generic ones stay: QPSK, whose DVB-S2 map is tagged, is still a generic set), and under `select_paths`
+    only those of the selected directories and what they use"""
+    # (what the selected paths use depends on files of every resource, not this one's alone: part of the answer's key)
+    used = _in_selected_paths() if blind and selected_paths() else None
     roots_ = _roots(domain, path)
-    key = (domain, str(path) if path else None, all, blind, state(), selected_tags() if blind else None,
+    key = (domain, str(path) if path else None, all, blind, state(), selected_tags() if blind else None, used,
            tuple(_fingerprint(r) for r in roots_))
     hit = _LS.get(key)
     if hit is not None:
         return {k: list(v) for k, v in hit.items()}
-    out = _ls(domain, roots_, all, blind)
+    out = _ls(domain, roots_, all, blind, used)
     if len(_LS) > 256:
         _LS.clear()
     _LS[key] = out
@@ -165,7 +231,7 @@ def _fingerprint(root):
                         pass
     return tuple(sorted(out))
 
-def _ls(domain, roots_, all, blind):
+def _ls(domain, roots_, all, blind, used=None):
     out: dict = {}
     seen = set() # (a name a higher layer has decides, as `locate` does)
     sel = set(selected_tags() or ()) if blind else set()
@@ -179,12 +245,113 @@ def _ls(domain, roots_, all, blind):
             if not all and _head(f).get("abstract"):
                 continue
             if blind:
+                if used is not None and str(f) not in used:
+                    continue
                 t = file_tags(f)
                 if EXAMPLE in t or (sel and t and not sel & {*t, *(x for _, ts in map_tags(f) for x in ts)}):
                     continue
             out.setdefault(key, set()).add(f.stem)
     return {k: sorted(v) for k, v in sorted(out.items())}
 
+
+# ---- Selected paths: their definitions, and what those use
+
+_PATHS_USED: dict = {} # (state, the files' fingerprints) -> the files `select_paths` leaves the blind tools
+# Keys whose strings name no definition: prose, and words that say what a thing is ("link": "frame", "type": "rect")
+_NOT_REFS = ("comment", "ref", "title", "tags", "examples", "guess", "signal", "sync", "wave", "symbol", "code", "link",
+             "grid", "branch", "type", "kind", "method", "id", "unit", "base", "extends", "order", "mode", "when", "if",
+             "calc", "expr", "each", "message", "columns")
+
+def _in_selected_paths():
+    """str(file) of every definition of a selected directory (the one a lookup finds), and of every definition one of
+    those names, and so on: through each variant its params' choices make, so a name put together from them counts"""
+    key = (state(), tuple(_fingerprint(r) for r in roots()))
+    if (hit := _PATHS_USED.get(key)) is not None:
+        return hit
+    files: dict = {} # (domain, path below it) -> file, the first directory's
+    for root in roots():
+        for d in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else ():
+            for f in _files(d):
+                files.setdefault((d.name, f.relative_to(d).with_suffix("").as_posix().lower()), (f, root))
+    names: dict = {} # how a definition may be named -> files
+    profiles: dict = {} # a profile's reference ("<family>/<mode>") -> its file: named under a "profile" key alone
+    bare: dict = {}
+    for (domain, rel), (f, _) in files.items():
+        if domain in ("profile", "system"): # (their names are everyday words: "ofdm", "burst")
+            if domain == "profile":
+                profiles[rel] = f
+            continue
+        for n in (rel, f"{domain}/{rel}", rel.partition("/")[2]): # (below the resource, the whole path, below the category)
+            if n:
+                names.setdefault(n, []).append(f)
+        bare.setdefault((domain, rel.rsplit("/", 1)[-1]), []).append(f)
+    for (_, n), hits in bare.items(): # (a bare name stands for the one file of its resource that has it)
+        if len(hits) == 1:
+            names.setdefault(n, []).append(hits[0])
+    queue = [f for f, root in files.values() if path_name(root) in _BLIND]
+    used = {str(f) for f in queue}
+    while queue:
+        said, said_profiles = _named(queue.pop())
+        for f in [f for s in said for f in names.get(s.lower(), ())] + [profiles[s] for s in said_profiles if s in profiles]:
+            if str(f) not in used:
+                used.add(str(f))
+                queue.append(f)
+    used = frozenset(used)
+    if len(_PATHS_USED) > 32:
+        _PATHS_USED.clear()
+    _PATHS_USED[key] = used
+    return used
+
+def _named(file):
+    """(the strings of a definition that may name another, those that name a profile): as written (parents applied), and
+    as each choice fills it in. A bare word the definition also uses for a step of its own (its kind or id: a control's
+    {"step": "frame"}) or a field names nothing"""
+    out, said_profiles, own = set(), set(), set()
+    def walk(v, key=None):
+        if isinstance(v, str):
+            out.add(v)
+            if key == "profile":
+                said_profiles.add(v.lower())
+        elif isinstance(v, dict):
+            own.update(str(v[k]).lower() for k in (*STEP_KINDS, "id") if isinstance(v.get(k), str))
+            if "bits" in v and isinstance(v.get("name"), str):
+                own.add(v["name"].lower())
+            for k, x in v.items():
+                if k not in _NOT_REFS:
+                    walk(x, k)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x, key)
+    try:
+        obj = expand(file)
+    except (ConfigError, OSError, ValueError):
+        return out, said_profiles # (a broken file names nothing; loading it says why)
+    walk(obj)
+    base = {k: v for k, v in examples(obj).items() if v is not None}
+    choices = [(k, c) for k, spec in (obj.get("params") or {}).items() if isinstance(spec, dict)
+               for c in spec.get("choices") or ()]
+    for given in (base, *({**base, k: c} for k, c in choices[:256])): # (a choice at a time)
+        try:
+            walk(resolve(obj, given, str(file), strict=False))
+        except Exception: # (params the file needs and gives no example of)
+            pass
+    return {s for s in out if "/" in s or s.lower() not in own}, said_profiles
+
+def in_path(name, all=False):
+    """{resource: [references]} of the definitions a lookup finds in the config directories called `name`"""
+    _check_paths((name,))
+    out: dict = {}
+    seen = set()
+    for root in roots():
+        for d in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else ():
+            for f in _files(d):
+                rel = f.relative_to(d).with_suffix("").as_posix()
+                if (d.name, rel) in seen:
+                    continue
+                seen.add((d.name, rel))
+                if path_name(root) == name and (all or not _head(f).get("abstract")):
+                    out.setdefault(d.name, []).append(rel)
+    return dict(sorted((k, sorted(v)) for k, v in out.items()))
 
 def _files(base):
     """The definitions below `base`: its files, and the variants their parents hold, each as the file it would be
@@ -1230,14 +1397,15 @@ def save(domain, category, ref, obj, dest=None, overwrite=False):
     folder says it, and must say the same (`base_of`)
 
     ref: the name, with any group folders ("taps/my_filter"): lowercase letters, digits, "_", "-" and "." in each part, never absolute or "..".
-    dest: a config directory laid out like config/; default the first one added with `add_config_path`. Never the shipped
+    dest: a config directory laid out like config/, or the name of one searched (`add_config_path`); default the first one
+    added with `add_config_path`. Never the shipped
     config/ by default: pass dest=_config.PATH_CONFIG to write there on purpose. Refuses to replace an existing file unless `overwrite`"""
     ref = str(ref).lower()
     if not ref or not all(re.fullmatch(r"[a-z0-9_.\-]+", part) and not part.startswith(".") for part in ref.split("/")):
         raise ValueError(f"{ref!r} is not a definition name: use lowercase letters, digits, _ - . in folders and name")
     if not dest and not _EXTRA:
         raise ConfigError("save: no destination; pass dest=<config dir> or add one with rp.add_config_path(dir)")
-    root = Path(dest) if dest else _EXTRA[0]
+    root = _destination(dest) if dest else _EXTRA[0]
     parts = (*([category] if category and category != domain else []), *ref.split("/"))
     out = file_obj(domain, parts, _plain(obj))
     file = root.joinpath(domain, *parts[:-1], f"{parts[-1]}.json")
@@ -1254,6 +1422,13 @@ def _plain(v):
     if isinstance(v, (list, tuple, set)):
         return [_plain(x) for x in v]
     return v.tolist() if hasattr(v, "tolist") else v
+
+def _destination(dest):
+    """The directory a `save`'s dest means: the config directory of that name, else the path itself"""
+    hits = [r for n, r in config_paths() if n == str(dest)]
+    if len(hits) > 1:
+        raise ConfigError(f"save: {dest!r} names several config directories ({', '.join(map(str, hits))}): give the path")
+    return hits[0] if hits else Path(dest)
 
 def file_obj(domain, parts, obj):
     """A definition made in code as its file at `parts` below `domain` holds it: without "base", which the folder says,
