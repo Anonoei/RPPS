@@ -60,6 +60,27 @@
     "Fs": {"default": 2000000.0, "comment": "the capture's sample rate"}
   },
   "requires": {"baud": "500e3", "Fs": "Fs", "bw": "700e3", "min_samples": "Fs*0.02", "comment": "bursts of 500 kBd"},
+  "derive": {
+    "order_bits": "1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4",
+    "parity": "2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))",
+    "coded": "parity - (1 if order_bits == 4 and 3*(parity - 1) >= bytes*8 else 0)",
+    "symbols": "(coded if order_bits > 2 and (order_bits - 1)*coded >= (bytes*8) else ((bytes*8) + coded + order_bits - 1)//order_bits)"
+  },
+  "define": {
+    "burst_args": {
+      "modulation": {"param": "modulation"},
+      "pre": {"param": "pre"},
+      "post": {"param": "post"},
+      "period": {"param": "period"},
+      "block": {"param": "block"},
+      "pilots": {"param": "pilots"},
+      "uw": {"param": "uw"},
+      "symbols": {"param": "symbols"}
+    },
+    "constellation": {
+      "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
+    }
+  },
   "steps": [
     {
       "sync": "burst",
@@ -80,9 +101,7 @@
       "sync": "carrier",
       "id": "coarse",
       "method": "mpower",
-      "constellation": {
-        "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
-      },
+      "constellation": {"$use": "constellation"},
       "order": {"expr": "2 if modulation == 'pi2bpsk' else 8 if modulation == '8psk' else 4"},
       "window": 0,
       "min_symbols": 4096,
@@ -93,67 +112,19 @@
       "sync": "frame",
       "id": "fs",
       "layout": "dvbrcs2/burst",
-      "args": {
-        "modulation": {"param": "modulation"},
-        "pre": {"param": "pre"},
-        "post": {"param": "post"},
-        "period": {"param": "period"},
-        "block": {"param": "block"},
-        "pilots": {"param": "pilots"},
-        "uw": {"param": "uw"},
-        "symbols": {
-          "expr": "(((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) if (1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) > 2 and ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) - 1)*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) >= (bytes*8) else ((bytes*8) + ((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) + (1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) - 1)//(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4))"
-        }
-      },
+      "args": {"$use": "burst_args"},
       "cfo": {"expr": "period > 0"},
       "scale": true,
       "best": true,
       "threshold": 0.6,
-      "length": {
-        "expr": "pre + (((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) if (1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) > 2 and ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) - 1)*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) >= (bytes*8) else ((bytes*8) + ((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) + (1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) - 1)//(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)) + post + (pilots//block if period > 0 else 0)*block"
-      }
+      "length": {"expr": "pre + symbols + post + (pilots//block if period > 0 else 0)*block"}
     },
-    {
-      "sync": "carrier",
-      "id": "phase",
-      "method": "pilots",
-      "layout": "dvbrcs2/burst",
-      "args": {
-        "modulation": {"param": "modulation"},
-        "pre": {"param": "pre"},
-        "post": {"param": "post"},
-        "period": {"param": "period"},
-        "block": {"param": "block"},
-        "pilots": {"param": "pilots"},
-        "uw": {"param": "uw"},
-        "symbols": {
-          "expr": "(((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) if (1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) > 2 and ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) - 1)*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) >= (bytes*8) else ((bytes*8) + ((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) + (1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) - 1)//(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4))"
-        }
-      }
-    },
-    {
-      "symbol": "pilots",
-      "id": "known",
-      "layout": "dvbrcs2/burst",
-      "args": {
-        "modulation": {"param": "modulation"},
-        "pre": {"param": "pre"},
-        "post": {"param": "post"},
-        "period": {"param": "period"},
-        "block": {"param": "block"},
-        "pilots": {"param": "pilots"},
-        "uw": {"param": "uw"},
-        "symbols": {
-          "expr": "(((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) if (1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) > 2 and ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) - 1)*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) >= (bytes*8) else ((bytes*8) + ((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - (1 if ((1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) == 4 and 3*((2*((popcount(y)*((bytes*4)//yp) + popcount(y >> (yp - (bytes*4) % yp))) + (popcount(w)*((bytes*4)//wp) + popcount(w >> (wp - (bytes*4) % wp))))) - 1) >= (bytes*8)) else 0)) + (1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4) - 1)//(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4))"
-        }
-      }
-    },
+    {"sync": "carrier", "id": "phase", "method": "pilots", "layout": "dvbrcs2/burst", "args": {"$use": "burst_args"}},
+    {"symbol": "pilots", "id": "known", "layout": "dvbrcs2/burst", "args": {"$use": "burst_args"}},
     {
       "symbol": "constellation",
       "id": "map",
-      "name": {
-        "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
-      },
+      "name": {"$use": "constellation"},
       "mapping": {
         "expr": "('R000' if modulation == 'pi2bpsk' else 'DVB-S2' if modulation == 'qpsk' else 'DVB-RCS2' if modulation == '8psk' else 'DVB-RCS2 payload')"
       }

@@ -27,6 +27,29 @@
     }
   },
   "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_samples": "Fs*0.5"},
+  "derive": {
+    "slot_start": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4"
+  },
+  "define": {
+    "timeslot_burst": [[{"param": "slot_start"}, {"expr": "slot_start + 148*sps"}]],
+    "psk_burst": [
+      {"sync": "timing", "id": "{p}_pick", "method": "fixed", "sps": {"param": "sps"}},
+      {"signal": "shift", "id": "{p}_turn", "cycles": 0.0625},
+      {
+        "sync": "equalize",
+        "id": "{p}_eq",
+        "method": "mlse",
+        "detector": "dfe",
+        "layout": "gsm/normal_burst_8psk",
+        "args": {"tsc": 0},
+        "constellation": "psk/8psk",
+        "mapping": "GSM",
+        "channel": 7,
+        "pre": 3,
+        "alone": true
+      }
+    ]
+  },
   "steps": [
     {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
     {
@@ -48,26 +71,8 @@
       "id": "slots",
       "take": {
         "sch": [[0, {"expr": "148*sps"}]],
-        "header": [
-          [
-            {
-              "expr": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4"
-            },
-            {
-              "expr": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4 + 148*sps"
-            }
-          ]
-        ],
-        "data": [
-          [
-            {
-              "expr": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4"
-            },
-            {
-              "expr": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4 + 148*sps"
-            }
-          ]
-        ]
+        "header": {"$use": "timeslot_burst"},
+        "data": {"$use": "timeslot_burst"}
       },
       "select": {
         "sch": {"step": "fs", "when": "since == 0"},
@@ -91,41 +96,13 @@
           {"link": "header", "id": "sch", "name": "gsm_sch"}
         ],
         "header": [
-          {"sync": "timing", "id": "header_pick", "method": "fixed", "sps": {"param": "sps"}},
-          {"signal": "shift", "id": "header_turn", "cycles": 0.0625},
-          {
-            "sync": "equalize",
-            "id": "header_eq",
-            "method": "mlse",
-            "detector": "dfe",
-            "layout": "gsm/normal_burst_8psk",
-            "args": {"tsc": 0},
-            "constellation": "psk/8psk",
-            "mapping": "GSM",
-            "channel": 7,
-            "pre": 3,
-            "alone": true
-          },
+          {"$use": "psk_burst", "$with": {"p": "header"}},
           {"code": "interleave", "id": "header_deinterleave", "name": "block/gsm/mcs5_header"},
           {"code": "block", "id": "header_code", "name": "uep/gsm/mcs5_header"},
           {"link": "header", "id": "header", "name": "gsm_mcs5"}
         ],
         "data": [
-          {"sync": "timing", "id": "data_pick", "method": "fixed", "sps": {"param": "sps"}},
-          {"signal": "shift", "id": "data_turn", "cycles": 0.0625},
-          {
-            "sync": "equalize",
-            "id": "data_eq",
-            "method": "mlse",
-            "detector": "dfe",
-            "layout": "gsm/normal_burst_8psk",
-            "args": {"tsc": 0},
-            "constellation": "psk/8psk",
-            "mapping": "GSM",
-            "channel": 7,
-            "pre": 3,
-            "alone": true
-          },
+          {"$use": "psk_burst", "$with": {"p": "data"}},
           {"code": "interleave", "id": "data_deinterleave", "name": "block/gsm/mcs5_data"},
           {"code": "block", "id": "data_code", "name": {"expr": "'uep/gsm/mcs5_' + puncturing"}},
           {"link": "header", "id": "data", "name": "gsm_mcs5_data"}

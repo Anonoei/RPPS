@@ -153,6 +153,29 @@ A shape whose sizes follow another setting takes that setting as a choice param:
 `{"symbol": "constellation", "name": "apsk/dvbs2_16apsk", "params": {"rate": "3/4"}}`, and a header drives
 `{"name": ..., "mapping": ..., "params": ...}` (`config/table/dvbs2/modcod.json`).
 
+## Written once: "define" and "$use"
+Where one definition says the same thing several times (three layers with the same steps, a resource map's arguments at
+every OFDM step), `"define"` names the value and `{"$use": name}` puts it where it is needed:
+```json
+{"define": {"grid": {"map": "dvbt/2k", "args": {"cp": 64}},
+            "layer": [{"symbol": "carriers", "id": "cells_{x}", "$use": "grid"},
+                      {"code": "conv", "id": "viterbi_{x}", "name": "k7_171_133/1_2"}]},
+ "steps": [{"wave": "ofdm", "$use": "grid"},
+           {"$use": "layer", "$with": {"x": "a"}},
+           {"$use": "layer", "$with": {"x": "b"}}]}
+```
+- In an object, the value must be an object: the object's other keys go over its keys (`null` takes one out).
+- In a list, a value that is a list puts its items there.
+- `"$with"` fills each `{x}` in the value's strings and keys (a string that is `{x}` alone takes the value whatever its
+  type), so step ids stay distinct: controls name steps by id.
+- `"$use"` may be a list of names, or of `{"$use": name, "$with": {...}}`, merged in order (a profile's `"controls"`
+  built from one entry a branch). A defined value may use others, and `"when"` beside `"$use"` applies to what it gives.
+- A child may use its parent's values and define its own; redefining one changes what the child writes, not what the
+  parent already has.
+- `python -m rpps show` prints a definition with the values put in place.
+
+A number or expression worked out from the parameters and said several times is a `"derive"` instead (below).
+
 ## Variants: choices and "when"
 A param can list its `"choices"`, each a bundle of fields that one choice sets together; a step names a field as
 `{"param": "modulation.shape"}` (or `modulation.shape` in an expression), and a list item with `"when"` is kept only

@@ -69,6 +69,18 @@
     "span": {"default": 0.004, "comment": "the carrier offset searched, cycles a chip"}
   },
   "requires": {"baud": "500e3", "Fs": "Fs", "bw": "700e3", "min_samples": "Fs*0.02", "comment": "bursts of 500 kBd"},
+  "define": {
+    "burst_args": {
+      "modulation": "pi2bpsk",
+      "pre": {"param": "pre"},
+      "post": {"param": "post"},
+      "period": {"param": "period"},
+      "block": {"param": "block"},
+      "pilots": {"param": "pilots"},
+      "uw": {"param": "uw"},
+      "symbols": {"expr": "payload*sf"}
+    }
+  },
   "steps": [
     {
       "sync": "burst",
@@ -91,16 +103,7 @@
       "sync": "frame",
       "id": "fs",
       "layout": "dvbrcs2/burst",
-      "args": {
-        "modulation": "pi2bpsk",
-        "pre": {"param": "pre"},
-        "post": {"param": "post"},
-        "period": {"param": "period"},
-        "block": {"param": "block"},
-        "pilots": {"param": "pilots"},
-        "uw": {"param": "uw"},
-        "symbols": {"expr": "payload*sf"}
-      },
+      "args": {"$use": "burst_args"},
       "template": "frame",
       "scramble": {"sequence": "dvbrcs2_ss"},
       "segments": {"expr": "1 + (pre + payload*sf + pilots + post)//128"},
@@ -116,33 +119,10 @@
       "id": "phase",
       "method": "pilots",
       "layout": "dvbrcs2/burst",
-      "args": {
-        "modulation": "pi2bpsk",
-        "pre": {"param": "pre"},
-        "post": {"param": "post"},
-        "period": {"param": "period"},
-        "block": {"param": "block"},
-        "pilots": {"param": "pilots"},
-        "uw": {"param": "uw"},
-        "symbols": {"expr": "payload*sf"}
-      },
+      "args": {"$use": "burst_args"},
       "search": 0.0005
     },
-    {
-      "symbol": "pilots",
-      "id": "known",
-      "layout": "dvbrcs2/burst",
-      "args": {
-        "modulation": "pi2bpsk",
-        "pre": {"param": "pre"},
-        "post": {"param": "post"},
-        "period": {"param": "period"},
-        "block": {"param": "block"},
-        "pilots": {"param": "pilots"},
-        "uw": {"param": "uw"},
-        "symbols": {"expr": "payload*sf"}
-      }
-    },
+    {"symbol": "pilots", "id": "known", "layout": "dvbrcs2/burst", "args": {"$use": "burst_args"}},
     {"symbol": "spread", "id": "despread", "sequence": "repetition", "args": {"n": {"param": "sf"}}},
     {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R000"},
     {

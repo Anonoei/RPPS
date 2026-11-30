@@ -35,6 +35,9 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- Definitions: `"define"` and `{"$use": name, "$with": {...}}` write a value once and use it in several places
+  (merged into objects, spliced into lists). The ISDB-T, 802.11n, DVB-T2, GSM and DVB-RCS2 profiles use it; what
+  they load as is unchanged.
 - Profile key `"detect"` (`rp.profile.DetectRunner`): params found at acquisition by probing every combination of
   their choices on the first samples (ranked by the cyclic prefix), accepted by messages that check out or an estimate,
   further params learned from the signalling, detected again only when asked to. A `"controls"` entry with

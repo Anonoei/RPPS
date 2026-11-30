@@ -110,7 +110,9 @@ def cmd_show(args):
     v = _config._variant(file)
     where = f"a variant in {v[0]}" if v is not None else str(file)
     print(f"# {where}" + ("  (extends applied)" if "extends" in _config.read_raw(file) else ""))
-    print(_config.format_json(_config.expand(file)))
+    obj = _config.expand(file)
+    obj.pop("define", None) # (its values are put where they are used)
+    print(_config.format_json(obj))
     return 0
 
 

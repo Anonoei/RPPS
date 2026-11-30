@@ -561,17 +561,104 @@ def _expand(path, _chain, files):
     obj = {"base": base, **join_comments(raw, str(path))}
     ref = obj.get("extends")
     if ref is None:
-        return obj
+        return spliced(obj, str(path))
     parent = _parent(path, ref)
     chain = (*_chain, _real(str(path)))
     if _real(str(parent)) in chain:
         raise ConfigError(f"extends loops: {' -> '.join(str(p) for p in (*chain, _real(str(parent))))}")
+    above = _expand(Path(parent), chain, files)
+    obj = spliced(obj, str(path), above.get("define")) # (a child may use its parents' values in what it writes)
     try:
-        return {**merge(_expand(Path(parent), chain, files), obj), "base": base}
+        return {**merge(above, obj), "base": base}
     except ConfigError as e:
         if str(path) in str(e):
             raise
         raise ConfigError(f"{path}: {e}") from None
+
+# ---- Values written once and used in several places: "define" and "$use"
+
+def spliced(obj, where="definition", inherited=None):
+    """`obj` with every {"$use": name} replaced by that name's value under "define" (or `inherited`'s, a parent's)
+
+        "define": {"cells": {"map": "x/1k", "args": {"cp": {"param": "cp"}}}, "chain{n}": [...]},
+        "steps": [{"$use": "cells", "symbol": "carriers"},                 an object: the other keys put over it
+                  {"$use": "chain", "$with": {"n": "_a"}}]                 a list in a list: its items spliced in
+
+    In an object, the value must be an object: the object's other keys go over its keys (one given null takes a key
+    out). "$use" may be a list of names, or of {"$use": name, "$with": {...}}, merged in order. In a list, a value
+    that is a list puts its items there. "$with" gives text for each "{x}" in the value's strings and keys (a string that
+    is "{x}" alone takes the value as it is, whatever it is). A value may use others"""
+    defs = {**(inherited or {}), **(obj.get("define") or {})}
+    out = {k: (v if k == "define" else _splice(v, defs, where, ())) for k, v in obj.items()}
+    if defs:
+        out["define"] = defs
+    return out
+
+def _splice(v, defs, where, using):
+    if v.__class__ is list:
+        out = []
+        for x in v:
+            if x.__class__ is dict and "$use" in x:
+                y = _use(x, defs, where, using)
+                out.extend(y) if y.__class__ is list else out.append(y)
+            else:
+                out.append(_splice(x, defs, where, using))
+        return out
+    if v.__class__ is dict:
+        if "$use" in v:
+            return _use(v, defs, where, using)
+        return {k: _splice(x, defs, where, using) for k, x in v.items()}
+    return v
+
+def _use(v, defs, where, using):
+    """What {"$use": ..., "$with": ..., other keys} stands for"""
+    own = {k: _splice(x, defs, where, using) for k, x in v.items() if k not in ("$use", "$with", "when")}
+    names = v["$use"] if isinstance(v["$use"], list) else [v["$use"]]
+    got = []
+    for n in names:
+        given = v.get("$with") or {}
+        if isinstance(n, dict):
+            if set(n) - {"$use", "$with"}:
+                raise ConfigError(f"{where}: \"$use\" takes names, or {{\"$use\": name, \"$with\": {{...}}}}, not {n!r}")
+            given, n = {**given, **(n.get("$with") or {})}, n.get("$use")
+        if not isinstance(n, str) or n not in defs:
+            raise ConfigError(f"{where}: \"$use\" {n!r} is not under \"define\" ({sorted(defs)})")
+        if n in using:
+            raise ConfigError(f"{where}: \"define\" uses itself: {' -> '.join((*using, n))}")
+        got.append(_splice(_filled(defs[n], given), defs, where, (*using, n)))
+    if len(got) == 1 and not own and got[0].__class__ is not dict:
+        out = got[0]
+    else:
+        if any(g.__class__ is not dict for g in got):
+            raise ConfigError(f"{where}: \"$use\" {v['$use']!r}: only objects merge, with each other or with other keys")
+        out = {}
+        for g in got:
+            out.update(g)
+        for k, x in own.items():
+            if x is None:
+                out.pop(k, None)
+            else:
+                out[k] = x
+    if "when" in v: # (the item's own condition: on an object, or on each item it splices into a list)
+        both = lambda x: {**x, "when": v["when"] if "when" not in x else f"({v['when']}) and ({x['when']})"}
+        out = [both(x) for x in out] if out.__class__ is list else both(out)
+    return out
+
+def _filled(v, given):
+    """A defined value with "{x}" replaced in its strings by `given`'s x"""
+    if not given:
+        return _copy(v)
+    if v.__class__ is str:
+        if v[:1] == "{" and v[-1:] == "}" and v[1:-1] in given:
+            return _copy(given[v[1:-1]])
+        for k, x in given.items():
+            v = v.replace("{" + k + "}", str(x))
+        return v
+    if v.__class__ is dict:
+        return {_filled(k, given): _filled(x, given) for k, x in v.items()}
+    if v.__class__ is list:
+        return [_filled(x, given) for x in v]
+    return v
 
 # ---- Tags: who uses a definition (a standard, a system), from the list in config/tags.json
 
@@ -750,7 +837,7 @@ def warn_unused(obj, where, exempt=(), stacklevel=3):
 # What a definition carries for the loaders around it, never read by its own loader ("guess": what a blind tool that
 # found it measured)
 DEFINITION_KEYS = ("base", "comment", "ref", "extends", "abstract", "tags", "params", "derive", "examples", "guess",
-                   "variants")
+                   "variants", "define")
 
 def load_obj(domain, name, obj, params=None, resolved=False):
     """Build a definition already read from JSON (or made in code) with the loader of its "base" (resolved: its
@@ -810,6 +897,8 @@ def resolve(obj, params=None, name="definition", strict=True):
     strict: a parameter the definition does not declare is an error (a typo); a chain passes its parameters on
     with strict=False, so each stage takes the ones it knows.
     """
+    if "define" in obj: # (a definition made in code: one read from a file is spliced already)
+        obj = {k: v for k, v in spliced(obj, name).items() if k != "define"}
     params = dict(params or {})
     decl = declared(obj)
     unknown = [k for k in params if k not in decl]
