@@ -439,6 +439,10 @@ class Profile:
         entries, exit_params = dict(self.controls), []
         bid = steps[-1].id
         framed = any(bid in e.drive for e in self.controls.values())
+        in_frames = framed or steps[-1].spec.get("frame") is not None
+        if early := sorted(h for h, e in self.controls.items() if e.from_frame and not (h in owner and in_frames)):
+            raise ConfigError(f"profile {self.name}: controls {early}: \"at\": \"frame\" is a header's in a branch, of a "
+                              f"branch step with `frame` or frames a control starts")
         if bid in self.controls and (beyond := sorted(set(self.controls[bid].drive) - set(owner))):
             raise ConfigError(f"profile {self.name}: the branch step's controls drive steps inside its branches, not {beyond}")
         for h, e in self.controls.items(): # A trunk header driving branch steps drives the trunk's exit in their place

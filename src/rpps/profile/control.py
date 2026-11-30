@@ -41,6 +41,7 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
               "frame": {"calc": "kbch - 80"},                     transmit: items at the first step per frame
               "reach": 64,                                        how far back (header input items) a field can apply
               "on_change": true,                                  drive only when a value differs from the last driven
+              "at": "frame",                                      later branches take it from their frame's start
               "on": "tx",                                         this entry drives only when transmitting ("rx", "both": default)
               "drive": {"map": {"name": "constellation"},         step id -> {parameter: source}: a field, a column of
                         "ldpc": {"name": "ldpc"},                   the key's row, or {"calc": ...} over both (with
@@ -178,6 +179,9 @@ class Entry:
             raise ConfigError(f"{where}: controls[{header!r}] 'on' is rx, tx or both, not {self.on!r}")
         self.drive = {sid: dict(ps) for sid, ps in obj.get("drive", {}).items()}
         self.params = dict(obj.get("params", {})) # {profile parameter: source}: a burst step's (rpps.profile.burst)
+        if obj.get("at") not in (None, "frame"):
+            raise ConfigError(f"{where}: controls[{header!r}] 'at' is \"frame\", not {obj['at']!r}")
+        self.from_frame = obj.get("at") == "frame" # Drives later branches from the frame's start (rpps.profile.branch)
 
     def __repr__(self):
         return f"<Entry {self.header} -> {sorted(self.drive)}>"
