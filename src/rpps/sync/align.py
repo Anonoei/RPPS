@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import BitStage
+from ..base.control import publish, anchor
 from .checks import build as build_check
 
 class Align(BitStage):
@@ -24,8 +25,9 @@ class Align(BitStage):
     Acquisition: once enough periods are in, every bit offset, pattern phase and polarity is scored by the fraction of
     periods that start as expected, and the best one locks if it reaches `threshold`. Otherwise the oldest period is
     dropped and it tries again as more arrives. What comes before lock is dropped (counted).
-    Tracking: each whole period goes out as it completes, and its start is checked. After `misses` periods in a row that
-    don't start as expected, the lock is given up and acquisition starts again from there.
+    Tracking: each whole period's start is checked, and it goes out as it completes; one that doesn't start as expected
+    waits for the next that does. After `misses` of those in a row the lock is given up, they are not sent, and acquisition
+    starts again from the first of them.
 
       check: no fixed value: the blocks that pass a check (rpps.sync.checks, a dict): a code's parity, with its cycle of
         offset words (`{"code": "rds"}`), a constant weight, a unit repeated further on, the majority of copies. The
@@ -40,6 +42,10 @@ class Align(BitStage):
 
     `period` and `stride` can be controlled (a header names a sub-channel's size): a new value starts acquisition over,
     what was held dropped; the value in use changes nothing.
+
+    Positions: what the first lock drops is not anchored (a deinterleaver's start-up, dropped there, then cancels its
+    delay). What is dropped after output has started (a lock lost and found again) is, for placing what comes after in the
+    input; changes carried forward do not use it (when it becomes known depends on the blocks).
 
     period: units per period. unit: bits per unit (8: bytes, most significant bit first). acquire: periods to score, at
     least one whole pattern. start: "any" period, or "pattern": the output starts on the pattern's first position (a frame
@@ -99,7 +105,7 @@ class Align(BitStage):
     def new_state(self, meta):
         return SimpleNamespace(prev=np.zeros(self._history, bool), pending=None, pend_pos=None, locked=False, flip=False, miss=0, index=0,
                                dropped=0, periods=0, fraction=0.0, boundary=None, locks=0, frames=0,
-                               shape=(self.period, self.stride))
+                               shape=(self.period, self.stride), gap=False)
 
     @staticmethod
     def _hard(x):
@@ -158,7 +164,7 @@ class Align(BitStage):
         x = np.asarray(x)
         if st.shape != (self.period, self.stride): # (controlled: what was held belongs to the old periods)
             st.__dict__.update(vars(self.new_state(meta)), dropped=st.dropped + (0 if st.pending is None else len(st.pending)),
-                               periods=st.periods, locks=st.locks, frames=st.frames)
+                               periods=st.periods, locks=st.locks, frames=st.frames, gap=st.periods > 0)
         if st.pending is None:
             st.pending, st.pend_pos = x[:0], meta.pos
         st.pending = np.concatenate((st.pending, x))
@@ -206,11 +212,17 @@ class Align(BitStage):
                     k = max(0, i + 1 - st.miss) # Keep the periods before the misses started
                     lost = i + 1
                     break
-            if cycles and lost is not None:
+            held = lost is None and not final and st.miss > 0
+            if held: # Periods that missed wait for one that doesn't (or the lock's end), however the blocks are cut
+                k -= st.miss
+                st.miss = 0 # (they are looked at again)
+            if cycles and (held or lost is not None):
                 k -= k % self.length
+            n_out = sum(len(c) for c in out)
+            if k and st.gap: # The first periods after a drop
+                anchor(meta, self, st.pend_pos, n_out, back=True)
+                st.gap = False
             if self.publish:
-                from ..base.control import publish, anchor
-                n_out = sum(len(c) for c in out)
                 for j in range(k):
                     at = st.pend_pos + j*P
                     anchor(meta, self, at, n_out + j*P)
@@ -225,7 +237,7 @@ class Align(BitStage):
                     self._drop(st, (lost - k)*P)
                 st.locked, st.miss = False, 0
                 continue
-            if final:
+            if final or held:
                 break
             continue
         meta.stream.est[self.name] = dict(locked=st.locked, boundary=st.boundary, polarity=-1 if st.flip else 1,
@@ -241,3 +253,4 @@ class Align(BitStage):
     def _drop(self, st, n):
         self._consume(st, n)
         st.dropped += n
+        st.gap = st.gap or (n > 0 and st.periods > 0)

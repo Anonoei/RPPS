@@ -97,7 +97,8 @@ def test_a_new_super_frame_configuration_drives_the_data():
     x = np.concatenate((LINKS["dvbt"](before, guard="1/8", constellation="16qam", rate="2/3")[:2*super_frame],
                         LINKS["dvbt"](after, guard="1/8", constellation="qpsk", rate="1/2")[:super_frame]))
     x = with_tps(x, 2048, 256, "2k", lambda f: (1, 1, 2) if f < 4 else (0, 0, 2))
-    rx, got = receive(LINKS["channel"](x, rng, 22, 3.3/2048))
+    y = LINKS["channel"](x, rng, 22, 3.3/2048)
+    rx, got = receive(y)
     assert rx.found["constellation"] == "16qam"
     good = [m.payload for m in got if m.kind == "packet" and m.crc_ok]
     at = {p: i for i, p in enumerate(before)}
@@ -107,3 +108,14 @@ def test_a_new_super_frame_configuration_drives_the_data():
     # all but those the change itself breaks (the outer interleaver holds 11 packets, each transmission starts afresh)
     assert old == list(range(len(old))) and len(old) >= 1320
     assert new[0] <= 2 and new == list(range(new[0], new[0] + len(new))) and len(new) >= 220
+    # each packet is placed where it was sent (packets are evenly spread over their super-frames; the receiver places them
+    # all a symbol late), the new configuration's too, though the decoder lost bits there and the packet sync locked again
+    symbol = 2048 + 256
+    packets = [m for m in got if m.kind == "packet" and m.crc_ok]
+    for sent, start, per in ((before, 0, 672), (after, 2*super_frame, 252)):
+        where = {p: i for i, p in enumerate(sent)}
+        off = [m.sample - (start + where[m.payload]*super_frame/per) for m in packets if m.payload in where]
+        assert max(abs(v - symbol) for v in off) < symbol/2
+    assert np.all(np.diff([m.sample for m in packets]) > 0)
+    _, again = receive(y, cuts_of(len(y), rng, 60000) + [0])
+    assert keys(again) == keys(got)

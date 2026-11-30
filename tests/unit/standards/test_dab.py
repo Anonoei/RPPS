@@ -90,6 +90,22 @@ def test_a_sub_channel_by_its_service(mode, frames):
 
 
 @pytest.mark.kernels
+@pytest.mark.parametrize("mode, frames", [(1, 7), (2, 24), (3, 24), (4, 12)])
+def test_the_transmission_mode_is_found(mode, frames):
+    """dab/auto: the mode at acquisition, from the stream's first sample on"""
+    rng = np.random.default_rng(3)
+    y, fibs, logical = signal(rng, frames, mode=mode)
+    run = rp.profile.load("dab/auto", subch=5).rx()
+    run(rp.Data(y, Fs=2.048e6, flush=True))
+    got = run.take_messages()
+    assert {k: str(v) for k, v in run.found.items()} == {"mode": str(mode)}
+    check(got, fibs, logical)
+    if mode in (1, 2):
+        again = LINKS["receive"]("dab/auto", y, 2.048e6, cuts_of(len(y), rng, 90000) + [len(y)], subch=5)
+        assert keys(again) == keys(got)
+
+
+@pytest.mark.kernels
 @pytest.mark.parametrize("params", [dict(subch=63), dict(service=0x1111)])
 def test_nothing_without_the_fics_word(params):
     """A sub-channel or service the FIC does not name: no MSC, and the frames reported"""

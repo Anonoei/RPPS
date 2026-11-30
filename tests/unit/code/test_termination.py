@@ -51,3 +51,11 @@ def test_termination_names_and_octal_generators(rng):
     assert np.array_equal(a.decoder.decode(a.encoder.encode(msg)), msg)
     with pytest.raises(ValueError):
         rp.code.Conv([0o133, 0o171], 7, termination="circular")
+
+# --- puncturing
+
+@pytest.mark.parametrize("name, rate", [("1_2", 1/2), ("2_3", 2/3), ("3_4", 3/4), ("5_6", 5/6), ("7_8", 7/8)])
+def test_a_punctured_codes_position_rate(name, rate):
+    """Message bits per coded bit, as a profile places what comes after the decoder"""
+    code = rp.code.load(f"conv/k7_171_133/{name}")
+    assert code.pos_rate(True) == pytest.approx(rate) and code.pos_rate(False) == pytest.approx(1/rate)

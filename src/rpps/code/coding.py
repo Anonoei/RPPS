@@ -362,6 +362,13 @@ class Convolutional(Coding):
         d = {**keys, "type": decoder or obj.get("decoder", "viterbi")}
         return _impl(Convolutional, name)(_code_of(e).from_config(log, e), _code_of(d).from_config(log, d))
 
+    def pos_rate(self, decode):
+        p = getattr(self.encoder, "puncture", None)
+        if p is None:
+            return super().pos_rate(decode)
+        sent = int(p.sum())/(self.encoder.num*p.shape[1]) # coded bits per message bit
+        return 1/sent if decode else sent
+
     def _block(self, enc):
         # A punctured code works on whole puncture periods
         coder = self.encoder if enc else self.decoder

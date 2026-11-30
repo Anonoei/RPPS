@@ -1,4 +1,4 @@
-"""profile dvbt2/base against a DVB-T2 transmitter written here from EN 302 755: input processing, bit-interleaved coding
+"""profiles dvbt2/base and dvbt2/auto against a DVB-T2 transmitter written here from EN 302 755: input processing, bit-interleaved coding
 and modulation, L1 signalling, frame builder, pilots, OFDM and the P1 symbol. Shared with the receiver: the LDPC and BCH
 encoders (their tables checked in test_dvbt2), the continual pilot, reserved tone and P1 tables (checked against the
 text's cell counts and its P1 example)"""
@@ -290,7 +290,7 @@ def l1_signalling(m, frame_idx, n_blocks):
     size = len(post_cells)
     guard = ["1/32", "1/16", "1/8", "1/4", "1/128", "19/128", "19/256"].index(m.guard)
     s2 = {"1k": 3, "2k": 0}[m.fft] << 1
-    pre = bits((0, 8), (m.extended, 1), (0, 3), (s2, 4), (0, 1), (guard, 3), (0, 4),
+    pre = bits((0, 8), (m.extended, 1), (0, 3), (s2, 4), (0, 1), (guard, 3), (2 if m.tones else 0, 4), # (PAPR: tone reservation)
                (["bpsk", "qpsk", "16qam", "64qam"].index(m.l1_mod), 4), (0, 2), (0, 2), (size, 18), (len(info), 18),
                (m.pp - 1, 4), (0, 8), (1, 16), (2, 16), (3, 16), (2, 8), (m.symbols, 12), (0, 3), (0, 1), (1, 3), (0, 3),
                (2, 4), (m.scrambled, 1), (0, 1), (0, 4))
@@ -399,19 +399,23 @@ def channel(x, rng, m, snr=30.0, cfo=2.3, lead=1717):
     s = np.sqrt(np.mean(np.abs(x[lead:-4000])**2)/10**(snr/10)/2)
     return (y + s*(rng.normal(size=len(y)) + 1j*rng.normal(size=len(y)))).astype(np.complex64)
 
-def receive(m, x, cuts):
-    p = rp.profile.load("dvbt2/base", fft=m.fft, guard=m.guard, pilots=m.pp, symbols=m.symbols, extended=m.extended,
-                        tones=m.tones, plp=m.plp, bbmode="high efficiency" if m.hem else "normal")
-    rx = p.rx()
+def given(m):
+    """The profile's parameters for what mode m sends"""
+    return dict(fft=m.fft, guard=m.guard, pilots=m.pp, symbols=m.symbols, extended=m.extended, tones=m.tones)
+
+def receive(m, x, cuts, profile="dvbt2/base"):
+    own = {"plp": m.plp, "bbmode": "high efficiency" if m.hem else "normal"}
+    rx = rp.profile.load(profile, **own, **(given(m) if profile == "dvbt2/base" else {})).rx()
     got, messages, stream = [], [], None
     edges = [0, *cuts, len(x)]
     for a, b in zip(edges, edges[1:]):
         block = rp.Data(x[a:b], Fs=64e6/7, stream=stream, flush=b == len(x))
         stream = block.stream
         out = rx(block)
-        got.append(np.asarray(out["plp"].bits()))
+        for piece in out if isinstance(out, list) else [out]: # (detection: the outputs of what it ran)
+            got.append(np.asarray(piece["plp"].bits()))
         messages += rx.take_messages()
-    return np.concatenate(got), messages, rx
+    return np.concatenate(got) if got else np.zeros(0, bool), messages, rx
 
 def check(m, cuts_seed=None, **kw):
     rng = np.random.default_rng(3)
@@ -469,3 +473,39 @@ def test_time_interleaving_over_two_t2_frames():
     first = int(np.flatnonzero((packets == got[0]).all(axis=1))[0])
     assert first >= 3*(7032 - 80)//1496 and len(got) >= 5*(7032 - 80)//1496 - 2
     np.testing.assert_array_equal(got, packets[first:first + len(got)])
+
+# ---- dvbt2/auto
+
+@pytest.mark.parametrize("mode", [
+    Mode(modulation="16qam", rate="3/4", rotated=0, blocks=(3, 3), ti=1, l1_mod="64qam", scrambled=0, hem=0, sub_slices=3, others=2,
+         guard="1/16", pp=4, symbols=9, tones=1),
+    Mode(fft="1k", modulation="qpsk", rate="1/2", blocks=(1, 2), ti=1, l1_mod="bpsk", hem=1, guard="1/4", pp=1, symbols=16,
+         start=0),
+], ids=["2k, 1/16, PP4, tone reservation", "1k, 1/4, PP1"])
+def test_auto_finds_the_frames_parameters(mode):
+    """FFT size and guard at acquisition, the rest from the first L1-pre: then dvbt2/base with them, from the first
+    sample"""
+    x, packets, sent = transmit(mode, np.random.default_rng(3))
+    y = channel(x, np.random.default_rng(4), mode, cfo=-3.6, snr=28.0)
+    got, messages, rx = receive(mode, y, [], "dvbt2/auto")
+    assert rx.found == given(mode)
+    base, same, _ = receive(mode, y, [])
+    key = lambda ms: sorted((v.sample, v.kind, str(v.crc_ok), bytes(v.payload or b"")) for v in ms)
+    assert key(messages) == key(same)
+    np.testing.assert_array_equal(got, base)
+    whole = sent//1496 - (0 if mode.hem else 1)
+    assert len(got) >= whole*1504
+    np.testing.assert_array_equal(np.packbits(got[:whole*1504].reshape(-1, 1504), axis=1), packets[:whole])
+
+def test_auto_block_cuts():
+    m = Mode(modulation="16qam", rate="1/2", blocks=(2, 2), ti=1, l1_mod="qpsk")
+    x, _, _ = transmit(m, np.random.default_rng(3))
+    y = channel(x, np.random.default_rng(4), m)
+    got, messages, rx = receive(m, y, [], "dvbt2/auto")
+    cuts = sorted(np.random.default_rng(1).integers(0, len(y), 20).tolist())
+    cuts = sorted(cuts + [cuts[3]]) # (an empty block)
+    again, messages2, rx2 = receive(m, y, cuts, "dvbt2/auto")
+    assert rx.found == rx2.found == given(m) and len(got)
+    np.testing.assert_array_equal(got, again)
+    key = lambda ms: sorted((v.sample, v.kind, str(v.crc_ok), bytes(v.payload or b"")) for v in ms)
+    assert key(messages) == key(messages2)

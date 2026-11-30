@@ -223,7 +223,7 @@ An FFT size, a guard interval or a resource map shapes the whole chain, so no he
 `"detect"` finds such params once: every combination of their choices is tried on the first window of samples, the one
 whose messages check out is taken, and its receiver starts at that window's first sample ([the
 rules](../api/profile.md)). `"learn"` also takes params from the signalling the probe read. A param given to `load` is
-not searched:
+not searched. `dvbt/auto`, `dvbt2/auto`, `isdbt/auto`, `dab/auto` and `drm/am` find themselves this way:
 
 ```python
 import rpps as rp

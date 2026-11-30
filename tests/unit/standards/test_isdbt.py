@@ -1,4 +1,4 @@
-"""ISDB-T (ARIB STD-B31 V2.2-E1): the profile isdbt/native against a transmitter written here from the clauses (the
+"""ISDB-T (ARIB STD-B31 V2.2-E1): the profiles isdbt/native and isdbt/auto against a transmitter written here from the clauses (the
 tables copied from the standard's text again, not read from the definitions), the tables' own arithmetic, the TMCC code
 and the block cut
 
@@ -380,9 +380,9 @@ def channel(x, cut, cfo, snr, mode, echo=0.0, seed=2):
     y += np.sqrt(power/2)*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))
     return y.astype(np.complex64)
 
-def receive(y, sizes=(1 << 18,), **params):
-    """The messages of isdbt/native on the samples, in blocks of the sizes in turn"""
-    run = rp.profile.load("isdbt/native", **params).rx()
+def receive(y, sizes=(1 << 18,), profile="isdbt/native", **params):
+    """The messages of the profile on the samples, in blocks of the sizes in turn"""
+    run = rp.profile.load(profile, **params).rx()
     stream, at, k, messages = None, 0, 0, []
     while at < len(y):
         n = sizes[k % len(sizes)]
@@ -507,11 +507,10 @@ def test_two_layers():
 def test_block_cuts():
     x, _ = signal(1, 32, TWO, 8)
     y = channel(x, 123456, -2.4, 30, 1)[:frame_cut(1, 32, 5.5)]
-    key = lambda m: sorted((t.sample, t.kind, str(t.crc_ok), bytes(t.payload)) for t in m) # (a call sorts its own)
-    whole = key(receive(y, sizes=(len(y),), mode="1", guard="1/32"))
+    whole = keys(receive(y, sizes=(len(y),), mode="1", guard="1/32")) # (sorted: a call sorts its own)
     assert any(k[1] == "ts_b" and k[2] == "True" for k in whole)
     for sizes in ((100003, 0, 7, 40000), (1 << 20, 4096)):
-        assert key(receive(y, sizes=sizes, mode="1", guard="1/32")) == whole
+        assert keys(receive(y, sizes=sizes, mode="1", guard="1/32")) == whole
 
 @pytest.mark.kernels
 def test_differential_partial_reception():
@@ -532,6 +531,45 @@ def test_differential_segments_without_partial_reception():
     m = receive(y, mode="1", guard="1/8", partial=False, differential=4)
     for k, name in enumerate(("ts_a", "ts_b")):
         check_layer(m, name, packets[k], packets[k].shape[1])
+
+def keys(messages):
+    return sorted((t.sample, t.kind, str(t.crc_ok), bytes(t.payload)) for t in messages)
+
+# ---- isdbt/auto
+
+@pytest.mark.kernels
+@pytest.mark.parametrize("guard, layers, config", [
+    (16, ((1, 0, 0, 0), (3, 2, 3, 1), (9, 1, 4, 0)), (True, 0, True)),   # a DQPSK partial-reception segment alone
+    (8, ((4, 0, 1, 0), (9, 2, 0, 0)), (False, 4, False)),                # a few differential segments
+    (8, ((7, 0, 1, 0), (6, 2, 0, 0)), (False, 7, False))])               # mostly differential: the other reading
+def test_auto_finds_mode_guard_and_the_differential_segments(guard, layers, config):
+    """Found at acquisition, then the very receiver isdbt/native is with the parameters given, from the first sample"""
+    partial, nd, pd = config
+    x, packets = signal(1, guard, layers, 5, partial, nd, pd)
+    y = channel(x, 54321, -3.7, 28, 1)
+    run = rp.profile.load("isdbt/auto").rx()
+    run(rp.Data(y, Fs=FS, flush=True))
+    got = run.take_messages()
+    found = {"mode": "1", "guard": f"1/{guard}", "partial": partial, "differential": nd, "partial_differential": pd}
+    assert run.found == found
+    assert keys(got) == keys(receive(y, sizes=(len(y),), **found)) # (the stream is within one window)
+    check_layer(got, "ts_a", packets[0], 20)
+
+@pytest.mark.kernels
+def test_auto_block_cuts():
+    x, _ = signal(1, 32, TWO, 5)
+    y = channel(x, 123456, -2.4, 28, 1)
+    run = lambda sizes: keys(receive(y, sizes=sizes, profile="isdbt/auto"))
+    whole = run((len(y),))
+    assert any(k[1] == "ts_b" and k[2] == "True" for k in whole)
+    assert run((100003, 0, 7, 400000)) == whole
+
+@pytest.mark.slow
+@pytest.mark.kernels
+def test_auto_mode_3():
+    x, packets = signal(3, 8, ((1, 1, 1, 2), (12, 3, 3, 1)), 5)
+    got = receive(channel(x, 200000, 4.4, 28, 3, echo=0.2), profile="isdbt/auto")
+    check_layer(got, "ts_a", packets[0], packets[0].shape[1])
 
 @pytest.mark.slow
 @pytest.mark.kernels

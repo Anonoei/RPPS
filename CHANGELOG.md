@@ -44,6 +44,11 @@ what to use instead.
   the SDC and the SDC's multiplex description the MSC; FAC and SDC blocks, SDC data entities and MSC multiplex frames
   out. Resource maps `drm/a` to `drm/e`, FAC and SDC headers and CRCs; `forney/drm_cell_long` takes depth 1. Synthetic
   tests only.
+- Profiles `isdbt/auto` (ISDB-T mode and guard found, partial reception and the differential segments learned from
+  the TMCC), `dvbt2/auto` (DVB-T2 FFT size and guard found; guard, pilot pattern, frame length, extended carrier mode
+  and tone reservation learned from L1-pre) and `dab/auto` (the DAB transmission mode found). Synthetic tests only.
+- `"detect"` takes `"try"` (further params searched with the values given) and `"unchecked"` under `"accept"`
+  (messages without a check count).
 - A branch `select` takes `"latch"` (every frame from the first that holds), a signalled `take`'s calcs the frames
   `read` so far, and a `"controls"` entry `"values"`: constants its calcs may name.
 - Fixed: a link header's `"crc"` ignored its definition's `"pad"` on receive.
@@ -230,6 +235,16 @@ what to use instead.
   over files was read from the wrong sample.
 - `rp.source.SigMFSink` declares the `pysdrlib` SigMF extension at the version of the pysdrlib that wrote it (was always
   1.0.0).
+- A header's change for a branch that reads some frames could skip a frame's first item where one block held several
+  frames (ISDB-T with many differential segments decoded nothing from a large block).
+- A profile received only up to a step (`rx(kinds=...)`, a `"detect"` probe) was refused where a pruned branch's
+  header had `"at": "frame"` controls.
+- Message positions after a punctured convolutional code (`conv/...` at rates other than the mother code's) were
+  placed by the mother code's rate.
+- A message after `sync align` had lost its lock and found it again was placed early by what was dropped
+  (`rp.base.control.anchor` takes `back=True`, an anchor for placing only).
+- `sync align`'s output depended on the block cut where it lost its lock: a period that does not start as expected now
+  waits for the next that does.
 
 ## 0.7.0 (2026-11-27)
 

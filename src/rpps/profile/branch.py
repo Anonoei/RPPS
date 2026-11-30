@@ -328,6 +328,8 @@ class Taken:
     def to_branch(self, t):
         """The branch position of trunk position t: the first item read at or after it"""
         import bisect
+        if abs(t - round(t)) < 1e-6: # (a position carried through rates: an item, not a hair past it)
+            t = round(t)
         k = bisect.bisect_right([a[1] for a in self.anchors], t) - 1
         if k < 0:
             return self.anchors[0][0] if self.anchors else self.count

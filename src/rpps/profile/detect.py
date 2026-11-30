@@ -5,13 +5,18 @@ the receiver tries the candidates on the first samples, takes the one that check
 
     "detect": {
       "params": ["mode", "guard"],        the params searched, each with "choices": every combination is a candidate
+      "try": {"differential": [0, 12]},   optional: further params searched, with the values given here (one whose
+                                          value the signalling then says, and whose "choices", if any, are more)
       "window": 1500000,                  samples judged at once: a number, or {"calc": expression of the params} (the
                                           largest over the candidates, so all are judged on the same samples)
       "rank": {"n_fft": {"calc": "mode.n"}, "n_cp": {"calc": "mode.n//guard.d"}, "keep": 2, "symbols": 32},
                                           optional: candidates ordered by their cyclic prefix (rpps.sync.cp_modes), those
-                                          of the "keep" best (FFT size, prefix) pairs tried (default 2)
+                                          of the "keep" best (FFT size, prefix) pairs tried (default 2). Judged on the
+                                          window's first "symbols" of each: enough to pass a silent start
       "accept": {"message": "fac", "count": 2},     a candidate is taken when its probe gives so many messages of that kind
-                                          that check out; or, or also, an estimate: {"est": "pattern.metric", "min": 0.4}
+                                          that check out; or, or also, an estimate: {"est": "pattern.metric", "min": 0.4}. "unchecked":
+                                          true counts messages with no check too (a signalling block with a code but no
+                                          CRC: one whose code failed still does not count)
       "until": "tps",                     optional: the probe runs the steps this one needs, not the whole chain
       "learn": {"message": "tps", "params": {"rate": {"calc": "['1/2', '2/3'][code_rate]"}}},
                                           optional (one rule, or a list): params from the fields of the probe's first
@@ -45,7 +50,7 @@ from ..base.meta import Stream
 from ..base.rpps import FLUSH
 from ..errors import ConfigError
 
-_KEYS = {"params", "window", "rank", "accept", "until", "learn", "lost", "comment"}
+_KEYS = {"params", "try", "window", "rank", "accept", "until", "learn", "lost", "comment"}
 _BAD = (ConfigError, TypeError, ValueError, ArithmeticError, IndexError, KeyError)
 _UNSET = object()
 
@@ -65,11 +70,17 @@ class Detect:
         for p in self.params:
             if p not in decl or not isinstance(decl[p], dict) or not decl[p].get("choices"):
                 raise ConfigError(f"{where}: {p!r} is not a param with \"choices\"")
+        tries = obj.get("try") or {}
+        if not isinstance(tries, dict) or not all(k in decl and isinstance(v, list) and v and k not in self.params
+                                                  for k, v in tries.items()):
+            raise ConfigError(f"{where}: \"try\" is {{param: [values]}} of params not among \"params\", not {tries!r}")
+        self.tries = dict(tries)
+        self.params += list(tries)
         self.window = obj["window"]
         self.rank = obj.get("rank")
         if self.rank is not None:
             _only(self.rank, ("n_fft", "n_cp", "keep", "symbols"), ("n_fft", "n_cp"), f"{where} rank")
-        self.accept = _only(obj["accept"], ("message", "count", "est", "min"), (), f"{where} accept")
+        self.accept = _only(obj["accept"], ("message", "count", "est", "min", "unchecked"), (), f"{where} accept")
         if "message" not in self.accept and "est" not in self.accept:
             raise ConfigError(f"{where} accept: a \"message\" kind, an estimate (\"est\"), or both")
         if "est" in self.accept and ("." not in self.accept["est"] or "min" not in self.accept):
@@ -138,7 +149,9 @@ class DetectRunner:
         raw = _config.read(_config.find("profile", p.name))
         decl = raw.get("params") or {}
         free = [k for k in spec.params if k not in p.given]
-        out = combinations(decl, free, 4096)
+        tried = {k: {**(decl[k] if isinstance(decl[k], dict) else {"default": decl[k]}), "choices": v}
+                 for k, v in spec.tries.items()}
+        out = combinations({**decl, **tried}, free, 4096)
         self._values, windows = [], []
         for c in out:
             values = {**_config.declared(raw), **p.given, **c}
@@ -206,7 +219,8 @@ class DetectRunner:
             metric = None
             acc = spec.accept
             if "message" in acc:
-                metric = sum(m.kind == acc["message"] and m.crc_ok is True for m in msgs)
+                good = (True, None) if acc.get("unchecked") else (True,)
+                metric = sum(m.kind == acc["message"] and m.crc_ok in good for m in msgs)
                 if metric < int(acc.get("count", 1)):
                     return None
             if "est" in acc:

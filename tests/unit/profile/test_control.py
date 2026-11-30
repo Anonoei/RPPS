@@ -56,6 +56,17 @@ def test_posmap():
     m.cut(120)
     assert m.fwd(160) == 220
 
+def test_posmap_anchors_for_placing_only():
+    """A step that lost 30 items after output 100: what came out after is placed in its input; changes go on as before"""
+    m = control.PosMap()
+    m.add(0, 0, 1.0)
+    m.add(130, 100, 1.0, back=True)
+    assert m.back(99) == 99 and m.back(100) == 130 and m.copy().back(110) == 140 and m.fwd(140) == 140
+    m.add(200, 170, 2.0) # a later change of both ways
+    assert m.back(180) == 205
+    m.cut(120)
+    assert m.back(110) == 110
+
 # ---- the controls section, checked by the loader
 
 def test_none_is_refused(config_path):
