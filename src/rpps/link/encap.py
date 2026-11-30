@@ -163,7 +163,7 @@ class Frame(Encap):
         else:
             fcs = serial.load(f"crc/{obj['fcs']}").encoder
             i_code = _hdlc_code(log, fcs, _int(obj, "flag", 0x7E), obj.get("stuff", 5), obj.get("nrzi", False),
-                                obj.get("min_bytes", 4))
+                                obj.get("min_bytes", 4), obj.get("order", "lsb"))
         impl = type(name, (Frame,), dict())
         impl.name = name
         impl.check_name = obj.get("fcs")

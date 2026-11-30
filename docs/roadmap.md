@@ -72,12 +72,13 @@ What is in each part of RPPS, and what is not yet.
     - [ ] Line codes: 4B5B, 8b/10b
 - [ ] [Link](https://github.com/Anonoei/RPPS/tree/main/src/rpps/link)
     - [X] CRC, checksums, composite checks
-    - [X] HDLC (streaming, any block cut)
+    - [X] HDLC (streaming, any block cut; either bit order)
     - [X] Headers: fields, a CRC over them or a frame check sequence over header and payload, header-driven lengths
     - [X] Byte-stuffed framing: SLIP, KISS, asynchronous PPP; checksums (sum, Internet, Fletcher, Adler, XOR); composite checks
     - [X] Fields as definitions: conditional, repeated, expression-sized, signed, scaled, enums, text (AX.25 addresses, BLE AD structures, TS adaptation fields)
     - [X] GSE (PDUs in DVB-S2 data fields)
     - [X] Packets that cross frames: MPEG-TS in DVB-S2 (null-packet deletion), MPE and ULE sections, CCSDS space packets
+    - [X] Header compression by definition (Van Jacobson TCP/IP), payload compression (DEFLATE, LZS)
     - [ ] FX.25
 - [ ] [Profiles](https://github.com/Anonoei/RPPS/tree/main/config/profile)
     - [X] DVB-S, DVB-S2 (normal and short frames, APSK), IEEE 802.11b, IEEE 802.15.4, Bluetooth LE advertising, Mode S / ADS-B, AX.25 AFSK, CCSDS telemetry (Reed-Solomon)
@@ -131,7 +132,14 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
   carry no check a blind run can verify on random data (DMR's bursts give none even clean); an unknown FSK or pulse
   signal no shipped profile decodes gets no bits or framing (fsk.analyze, a line code and HDLC, per burst); OFDM
   carriers of one site, time aligned, a narrow gap apart, are taken for one.
-- **Links, sources, profiles:** MPEG-TS, CCSDS TM / AOS frames and space packets as sources, block-coded headers;
+- **Compression:** ROHC (RFC 5795, 3095: bit-packed formats chosen by leading bits, W-LSB encoded fields, several
+  profiles' state machines and CRCs over header subsets); definitions for IPHC and compressed UDP/RTP (RFC 2507, 2508:
+  the context operator has number codes and link sequence checks, but no walk of header chains of several kinds, and
+  neither is written); the
+  control protocols that negotiate and reset compression (a reset is a control); PPP's MPPC, BSD compress and Predictor;
+  LZS checked against another implementation.
+- **Links, sources, profiles:** HDLC frames that are not whole bytes (aborted now); MPEG-TS, CCSDS TM / AOS frames and
+  space packets as sources, block-coded headers;
   audio devices; transmitting packets that cross frames with a pointer inside the data (CCSDS space packets, MPE/ULE
   sections), DVB-S2 with null-packet deletion or ISSY; `projects/` using the library's profiles; `dvbs2/normal` dummy
   frames (received, but reported as having no table row; none transmitted); positions and gaps in the parallel runner's

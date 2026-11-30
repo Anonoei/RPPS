@@ -51,7 +51,9 @@ The kinds (`python -m rpps steps` lists them with the sync methods):
              taking the symbols in turn; marker's "restore": the word the channel does not carry, put back), uncoded
     link     crc, frame (HDLC), header (fields, crc, fcs, payload; select: the frames with those field values; publish:
              "failed", "payload": rpps.link.header), packets (rpps.link.packets), reassemble (rpps.link.reassemble), gse
-             (GSE packets of DVB-S2 data fields: protocols, each PDU a frame), text (name: config/alphabet; end, max, unshift: characters as text)
+             (GSE packets of DVB-S2 data fields: protocols, each PDU a frame), compression (name: config/compression;
+             packets decompressed: headers against contexts, payloads), text (name: config/alphabet; end, max, unshift:
+             characters as text)
     antennas sync ports (map, ports), port_training (layouts), spatial (method mrc/zf/mmse, noise); symbol spacetime
              (name, step), layers (name, args), spatial_demap (constellation, layers, noise), port_carriers (map, ports);
              "per_channel": true on any step runs its single-channel operators on each channel (receive antennas, ports)

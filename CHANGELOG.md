@@ -56,6 +56,12 @@ what to use instead.
   (`ldpc/dvbs2x_vlsnr_*`), `repeat/2`, the 900-symbol header (`physical/dvbs2x_vlsnr`), pilot layouts
   (`dvbs2x/vlsnr_set1`, `set2`) and table `dvbs2x/vlsnr`. No profile reads VL-SNR frames yet.
 - Block interleaver definitions take `pad`: bits sent after each block, dropped on receive.
+- HDLC frame definitions take `"order": "msb"`: bytes (payload and FCS) sent most significant bit first.
+- Packet compression, both ways (`config/compression`, `{"link": "compression", "name": ...}`): context header
+  compression by definition (`rp.link.HeaderCompression`; `vj_ppp`, `vj_slip`: RFC 1144 TCP/IP) and payload
+  compression (`rp.link.PayloadCompression`: DEFLATE / zlib / gzip and LZS, per packet or with a history;
+  `deflate_raw`, `deflate_zlib`, `deflate_gzip`, `deflate_ppp`, `lzs_raw`, `lzs_ppp`, `lzs_ppp_dcp`);
+  `rp.link.lzs`; `crc/lcb`.
 - DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
   protection profiles of audio sub-channels (`fec/block/uep/dab_audio_*`); the FIC's FIG 0/1 and 0/2 read, the MSC
   sub-channel chosen from them, and DAB+ super frames to checked access units (`"au"` messages). Synthetic tests only.

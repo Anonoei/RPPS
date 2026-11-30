@@ -1,0 +1,18 @@
+{
+  "extends": "vj_ppp",
+  "comment": [
+    "Van Jacobson TCP/IP header compression (RFC 1144) over SLIP, the packet's type in its first byte (appendix A.1):",
+    "a top bit of 1 compressed TCP, a version of 7 uncompressed TCP, else IP as it is"
+  ],
+  "tags": ["tcp-ip"],
+  "given": null,
+  "types": {
+    "uncompressed": {
+      "if": "first >> 4 == 7",
+      "full": {"cid": "protocol", "restore": {"protocol": 6, "version": 4}},
+      "gives": null
+    },
+    "compressed": {"if": "first >= 128", "flags": ["top", "c", "i", "p", "s", "a", "w", "u"], "gives": null}
+  },
+  "tx": {"other": null, "sends": null, "set": {"protocol": "cid", "version": 7}, "flags": {"top": 1}}
+}

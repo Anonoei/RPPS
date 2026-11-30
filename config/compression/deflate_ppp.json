@@ -1,0 +1,37 @@
+{
+  "type": "deflate",
+  "comment": [
+    "PPP Deflate. A packet is the PPP packet from its protocol field:",
+    "0x00FD (or 0xFD) compressed, a sequence number then DEFLATE of the packet's own protocol field (one byte under",
+    "0x100) and data, the history kept; other network packets (protocol under 0x4000) pass as they are and go into the",
+    "history too. control(reset=1): a CCP Reset-Ack came. window: the negotiated window, bits"
+  ],
+  "ref": "RFC 1979",
+  "tags": ["ppp"],
+  "params": {"window": {"default": 15, "type": "int", "min": 9, "max": 15}},
+  "wrap": "raw",
+  "window": {"param": "window"},
+  "tail": "0x0000ffff",
+  "history": true,
+  "fields": [
+    {"name": "p0", "bits": 8},
+    {"name": "p1", "bits": 8, "if": "p0 == 0"},
+    {"name": "seq", "bits": 16, "if": "(p0 == 0 and p1 == 253) or p0 == 253"}
+  ],
+  "compressed": "(p0 == 0 and p1 == 253) or p0 == 253",
+  "raw": {
+    "if": "p0 < 64 and not (p0 == 0 and (p1 == 253 or p1 == 251))",
+    "start": 0,
+    "history_from": "1 if p0 == 0 else 0"
+  },
+  "count": "seq",
+  "modulo": 65536,
+  "first": 0,
+  "tx": {
+    "if": "b0 < 64 and not (b0 == 0 and (b1 == 253 or b1 == 251))",
+    "history_from": "1 if b0 == 0 else 0",
+    "fields": {"p0": 0, "p1": 253, "seq": "n"},
+    "expand": false,
+    "restart": true
+  }
+}

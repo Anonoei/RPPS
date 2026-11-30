@@ -200,7 +200,7 @@ def _link(kind, spec, rep, ctx):
         from ...link.reassemble import Reassemble
         make = lambda: Reassemble({k: v for k, v in spec.items() if k != "link"}, spec.get("id", "reassemble"))
         return _pair(make(), make(), Rep.PACKETS)
-    if kind in ("crc", "frame", "header"):
+    if kind in ("crc", "frame", "header", "compression"): # {"link": "compression", "name": "vj_ppp"}
         name = _need(spec, "name", f"link {kind}")
         def make():
             op = link.load(f"{kind}/{name}", **spec.get("args", {}))
@@ -239,11 +239,11 @@ _LOADING = {("symbol", "constellation"): ("params", lambda spec: _source("conste
             ("symbol", "multilevel"): ("args", lambda spec: _source("multilevel", spec)),
             ("code", "scramble"): ("args", lambda spec: _source("scramble", spec)),
             **{("code", k): ("args", _code_source(k)) for k in ("block", "conv", "interleave")},
-            **{("link", k): ("args", _link_source(k)) for k in ("crc", "frame", "header")}}
+            **{("link", k): ("args", _link_source(k)) for k in ("crc", "frame", "header", "compression")}}
 
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
                           ("symbol", _symbol, ("constellation", "qdelay", "multilevel", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
                           ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity")),
-                          ("link", _link, ("crc", "frame", "header", "gse", "packets", "reassemble", "text"))):
+                          ("link", _link, ("crc", "frame", "header", "gse", "packets", "reassemble", "text", "compression"))):
     for _k in _kinds:
         register_step(_cat, _k, *_LOADING.get((_cat, _k), ()))(_fn)

@@ -1,0 +1,8 @@
+{
+  "type": "deflate",
+  "comment": "Each packet a gzip member of its own, its CRC-32 checked",
+  "ref": "RFC 1952",
+  "wrap": "gzip",
+  "flush": "finish",
+  "end": true
+}
