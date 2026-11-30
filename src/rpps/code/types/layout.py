@@ -14,16 +14,21 @@ block definition
               list, or {"each": "i + 2048", "n": 512}. The decoder is given them as erasures (LLR 0), hard input
               included, so it should be a soft one (a hard decoder takes them as 0s, which count against its t). The
               errors of a punctured code's word are the sent bits that differ from the codeword decoded
-    "layout": where each bit left (codeword order: the code's own, message first for linear, cyclic, bch, rs..., the
-              shortened and punctured ones taken out) goes in the word sent, as a list (or {"each": ..., "n": N}), or
-              {"message": [...], "parity": [...]} with "rest" for one of them (the positions the other leaves, in order)
+    "repeat": codeword positions sent once more (a list, or {"each": ...}; a position listed twice is sent twice more;
+              negative counts from the end), after the others, in the order listed. The decoder adds the copies' LLRs
+              (hard bits: a majority, the first copy deciding a tie); the errors of such a word are the sent bits that
+              differ from the codeword decided
+    "layout": where each bit sent (codeword order: the code's own, message first for linear, cyclic, bch, rs..., the
+              shortened and punctured ones taken out, the repeated ones after) goes in the word sent, as a list (or
+              {"each": ..., "n": N}), or {"message": [...], "parity": [...]} with "rest" for one of them (the positions
+              the other leaves, in order)
     "xor":    a fixed pattern on the sent word (a coset: inverted or masked parity), a number of n bits (first sent bit
               most significant) or a list of bits
     "pad":    a count of 0 bits sent after the word (and its pattern), which the decoder drops unread: a word filled up to
               a size the frame wants
 
-On encode: the shortened zeros put in, the code, the appended bits, the bits not sent taken out, the layout, the pattern,
-the padding; on decode the same undone in reverse, on bits or LLRs alike. A code type that gives a key a meaning of its own keeps it
+On encode: the shortened zeros put in, the code, the appended bits, the bits not sent taken out, the repeated ones added,
+the layout, the pattern, the padding; on decode the same undone in reverse, on bits or LLRs alike. A code type that gives a key a meaning of its own keeps it
 (`own_keys`): "puncture" of rs counts symbols, "shorten" of cyclic is a count taken by the code itself. rs is shortened
 by its "n" and "k". Every other key counts bits, of a Reed-Solomon codeword too (symbols first sent first, each most
 significant bit first), and the arranged code's `num` and `den` are bits.
@@ -74,6 +79,13 @@ def punctured_positions(spec, n):
         raise ValueError("puncture: a position is listed twice")
     return out
 
+def repeated_positions(spec, n):
+    """The codeword positions of a "repeat" list for an n-bit word, in the order listed (negative from the end)"""
+    p = [int(v) for v in ([] if spec is None else spec)]
+    if any(not -n <= v < n for v in p):
+        raise ValueError(f"repeat: positions of the {n}-bit codeword ({-n}..{n - 1})")
+    return np.array([v % n for v in p], dtype=np.int64)
+
 def shortened_bits(spec, k):
     """The sorted message bit indices of a "shorten" key (a count: the first that many) for a k-bit message"""
     if spec is None:
@@ -103,12 +115,13 @@ def message_positions(code):
     return np.arange(k, dtype=np.int64)
 
 class arranged(_code):
-    """A block code with check bits appended (`append`, `extend`), bits not sent (`shorten`, `puncture`), the rest placed
-    (`layout`), masked (`xor`) and padded (`pad`) as sent. `inner`: the code (its encoder), `dec`: what decodes it (default: the code
+    """A block code with check bits appended (`append`, `extend`), bits not sent (`shorten`, `puncture`), bits sent again
+    (`repeat`), all placed (`layout`), masked (`xor`) and padded (`pad`) as sent. `inner`: the code (its encoder), `dec`: what decodes it (default: the code
     itself). `num` and `den` are the message bits and the bits sent (whatever the inner code counts). Decode status is
-    the decoder's, plus each appended bit that disagrees with the decision; a punctured code counts the sent bits that
-    differ from the codeword decided"""
-    def __init__(self, log, inner, layout=None, xor=None, extend=False, dec=None, append=None, puncture=None, shorten=None, pad=0):
+    the decoder's, plus each appended bit that disagrees with the decision; a code punctured or repeated counts the sent
+    bits that differ from the codeword decided"""
+    def __init__(self, log, inner, layout=None, xor=None, extend=False, dec=None, append=None, puncture=None, shorten=None, pad=0,
+                 repeat=None):
         eqs = [np.asarray(e, dtype=np.int64) for e in (append or [])]
         n0, k0 = inner.den*inner.unit, inner.num*inner.unit # In bits
         for j, e in enumerate(eqs):
@@ -123,7 +136,11 @@ class arranged(_code):
         if len(np.intersect1d(punct, known)):
             raise ValueError("puncture: a shortened bit is not sent already")
         kept = np.setdiff1d(np.arange(full), np.concatenate((punct, known)))
-        n = len(kept)
+        again = repeated_positions(repeat, full)
+        if not np.isin(again, kept).all():
+            raise ValueError("repeat: only bits that are sent (not punctured or shortened ones)")
+        word = np.concatenate((kept, again)) # Codeword bit of each bit sent, in codeword order
+        n = len(word)
         if not n:
             raise ValueError("puncture: nothing is sent")
         if int(pad) < 0:
@@ -138,13 +155,14 @@ class arranged(_code):
             self.t = getattr(inner, "t", None)
         self.full = full                       # Bits of the codeword with the appended ones
         self.punctured, self.known = punct, known # Codeword positions not sent: erased, and known to be 0
+        self.repeated = again                  # Codeword positions sent once more
         self.shortened = short                 # Message bits fixed to 0
         self.message = np.setdiff1d(np.arange(k0), short) # The inner message bits that carry the message
         if layout is None:
-            self.index = kept                  # Codeword bit of each bit sent
+            self.index = word                  # Codeword bit of each bit sent
         else:
             self.index = np.empty(n, dtype=np.int64)
-            self.index[layout_perm(layout, n)] = kept
+            self.index[layout_perm(layout, n)] = word
         self.mask = None if xor is None else xor_mask(xor, n)
 
     def with_decoder(self, dec):
@@ -210,10 +228,19 @@ class arranged(_code):
             w = np.where(self.mask, -w, w) if soft else w.astype(bool) ^ self.mask
         sent = w
         # Hard bits become LLRs for a soft decoder where only those can say what is missing
-        if not soft and self.soft and (len(self.punctured) or len(self.known)):
+        if not soft and self.soft and (len(self.punctured) or len(self.known) or len(self.repeated)):
             w, soft = 2.0*(1.0 - 2.0*w.astype(np.float64)), True
         whole = np.zeros((len(w), self.full), dtype=np.float64 if soft else w.dtype)
-        whole[:, self.index] = w
+        if not len(self.repeated):
+            whole[:, self.index] = w
+        elif soft:
+            np.add.at(whole, (slice(None), self.index), w)
+        else: # A hard decoder: each bit's majority, the first copy sent deciding a tie
+            votes = np.zeros((len(w), self.full))
+            np.add.at(votes, (slice(None), self.index), 1.0 - 2.0*w.astype(np.float64))
+            at, first = np.unique(self.index, return_index=True)
+            votes[:, at] += 0.5*(1.0 - 2.0*w[:, first].astype(np.float64))
+            whole = (votes < 0).astype(w.dtype)
         if soft:
             whole[:, self.known] = KNOWN
         n0 = self.inner.den*self.inner.unit
@@ -232,10 +259,11 @@ class arranged(_code):
             return out, None
         errs = np.asarray(errs).copy()
         ok = errs >= 0
-        if len(self.punctured) or self.eqs:
+        differing = len(self.punctured) or len(self.repeated) # (the decoder's own count is not of the bits sent)
+        if differing or self.eqs:
             if decided is None:
                 decided = self._codewords(u.astype(bool).reshape(-1))
-            if len(self.punctured): # Of the bits sent, those the codeword decided differs from
+            if differing: # Of the bits sent, those the codeword decided differs from
                 got = sent < 0 if sent.dtype.kind == "f" else sent.astype(bool)
                 errs[ok] = np.count_nonzero(got != decided[:, self.index], axis=1)[ok]
             else:

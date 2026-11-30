@@ -31,6 +31,13 @@ what to use instead.
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
 ### Added
+- Resource maps (`config/ofdm`): `"phases"` may be an expression giving each cell's phase (DRM's gain references), and
+  `"boost"` one over the carriers.
+- Block codes: `"repeat"`, codeword bits sent once more, combined by the decoder.
+- Permutation rule `concat` takes `"count"` and `"first"` (parts in turn); DVB-T2 frequency interleavers
+  (`block/dvbt2_frequency`, `dvbt2_frequency_32k`), checked against the text's algorithm only.
+- Profile steps `symbol qdelay` and `symbol multilevel`; a header may set a `symbol carriers` step's `map` and
+  `args.<key>`.
 - DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
   protection profiles of audio sub-channels (`-p audio=128_3`, `fec/block/uep/dab_audio_*`). Synthetic tests only.
 - Block codes: `"pad"`, zero bits sent after the word and dropped on decoding.

@@ -7,7 +7,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   any block code also takes, as sent (rpps.code.types.layout): "append": check bits after the codeword,
                   each the XOR of the codeword bits listed ([[14, 15]]); "extend": an overall parity bit; "shorten":
                   message bits fixed to 0 and not sent (a count: the first ones, or a list; not rs: its "n", "k");
-                  "puncture": codeword positions not sent, erasures to the decoder (a list; rs: symbols, its own);
+                  "puncture": codeword positions not sent, erasures to the decoder (a list; rs: symbols, its own); "repeat":
+                  codeword positions sent once more, combined by the decoder;
                   "layout": the sent position of each bit left, or {"message": [...], "parity": [...] | "rest"}; "xor": a
                   pattern on the sent word (inverted parity, a coset); "pad": 0 bits after the word, dropped unread
       linear      "n", "k" and "p": parity block rows (one per message bit)    or    "parity": one list per parity bit of the

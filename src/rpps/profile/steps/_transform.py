@@ -72,6 +72,14 @@ def _symbol(kind, spec, rep, ctx):
         ref = _need(spec, "name", "symbol interleave")
         make = lambda: symbol.Interleave(ref, **(spec.get("args") or {}))
         return _pair(make(), make(), Rep.SYMBOLS)
+    if kind == "qdelay": # {"symbol": "qdelay", "length": 8100, "delay": 1}: a rotated constellation's cyclic Q delay
+        length = _need(spec, "length", "symbol qdelay")
+        make = lambda: symbol.QDelay(length, **_given(spec, ("delay",)))
+        return _pair(make(), make(), Rep.SYMBOLS)
+    if kind == "multilevel": # {"symbol": "multilevel", "name": "drm/16qam", "args": {...}}: rpps.symbol.Multilevel
+        ref, args = _need(spec, "name", "symbol multilevel"), spec.get("args") or {}
+        make = lambda: symbol.load_multilevel(ref, **args)
+        return _pair(make(), make(), Rep.DATA)
     if kind == "differential": # {"symbol": "differential", "lag": 1}
         make = lambda: symbol.Differential(**_given(spec, ("lag",)))
         return _pair(make(), make(), Rep.SYMBOLS)
@@ -225,12 +233,14 @@ _LOADING = {("symbol", "constellation"): ("params", lambda spec: _source("conste
             ("symbol", "keying"): ("args", lambda spec: _source("sequence", spec)),
             ("symbol", "scramble"): ("args", lambda spec: _source("sequence", spec, "sequence")),
             ("symbol", "interleave"): ("args", lambda spec: _source("interleave", spec)),
+            ("symbol", "carriers"): ("args", lambda spec: _source("ofdm", spec, "map")),
+            ("symbol", "multilevel"): ("args", lambda spec: _source("multilevel", spec)),
             ("code", "scramble"): ("args", lambda spec: _source("scramble", spec)),
             **{("code", k): ("args", _code_source(k)) for k in ("block", "conv", "interleave")},
             **{("link", k): ("args", _link_source(k)) for k in ("crc", "frame", "header")}}
 
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
-                          ("symbol", _symbol, ("constellation", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
+                          ("symbol", _symbol, ("constellation", "qdelay", "multilevel", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
                           ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity")),
                           ("link", _link, ("crc", "frame", "header", "gse", "packets", "reassemble", "text"))):
     for _k in _kinds:

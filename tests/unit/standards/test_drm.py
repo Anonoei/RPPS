@@ -86,3 +86,43 @@ def test_encoded_frames_come_back_through_noise(qam, rates, n_a, sigma):
     y = (tx.data + sigma*(rng.normal(size=len(tx)) + 1j*rng.normal(size=len(tx)))).astype(np.complex64)
     back = rp.Data(y, sps=1) / cell / m / scr
     assert np.array_equal(back.bits(), bits)
+
+# ---- gain references (ES 201 980 8.4.4): cell phases by formula in a resource map
+
+Z256_B = [[0, 57, 164, 64, 12], [168, 255, 161, 106, 118], [25, 232, 132, 233, 38]]
+W1024_B = [[512, 0, 512, 0, 512], [0, 512, 0, 512, 0], [512, 0, 512, 0, 512]]
+EDGES_B = [-103, -101, 101, 103] # table 59, spectrum occupancy 3
+
+def test_gain_references_as_expression_phases():
+    """Mode B, 10 kHz: the map's pilots against the procedure of 8.4.4.3.1 worked cell by cell"""
+    n, p = "(l % 3)", "((k - 1 - 2*(l % 3))//6)"
+    gain = {"role": "pilot", "where": "(k - 1 - 2*(l % 3)) % 6 == 0", "order": 1024,
+            "phases": f"4*Z[{n}][l//3] + {p}*W[{n}][l//3] + {p}**2*(1 + l)*Q", "boost": "2**0.5"}
+    m = rp.symbol.load_map({
+        "n_fft": 256, "cp": 64, "carriers": {"from": -103, "to": 103}, "null": [0], "frame": 15,
+        "params": {"Z": {"default": Z256_B}, "W": {"default": W1024_B}, "Q": {"default": 12}, "edge": {"default": EDGES_B}},
+        "cells": [gain, {**gain, "where": f"({gain['where']}) & ((k == edge[0]) | (k == edge[1]) | (k == edge[2]) | "
+                                          "(k == edge[3]))", "boost": "2"}]})
+    seen = 0
+    for s in range(15):
+        c, ns, ms = m.symbol(s), s % 3, s//3
+        want = {}
+        for q in range(-40, 40):
+            k = 1 + 2*(s % 3) + 6*q # table 58
+            if -103 <= k <= 103 and k:
+                theta = (4*Z256_B[ns][ms] + q*W1024_B[ns][ms] + q*q*(1 + s)*12) % 1024
+                want[k] = (2.0 if k in EDGES_B else np.sqrt(2))*np.exp(2j*np.pi*theta/1024)
+        assert m.active[c.pilots].tolist() == sorted(want)
+        np.testing.assert_allclose(c.values[c.pilots], [want[k] for k in sorted(want)], atol=1e-12)
+        seen += len(want)
+    assert seen > 15*30
+
+def test_expression_phases_are_checked():
+    group = {"role": "pilot", "carriers": [1, 2], "phases": "k", "order": 8}
+    base = {"n_fft": 16, "cp": 4, "carriers": [1, 2, 3], "frame": 1}
+    np.testing.assert_allclose(rp.symbol.load_map({**base, "cells": [group]}).symbol(0).values,
+                               [np.exp(1j*np.pi/4), 1j, 0], atol=1e-12)
+    with pytest.raises(rp.errors.ConfigError, match="order"):
+        rp.symbol.load_map({**base, "cells": [{k: v for k, v in group.items() if k != "order"}]})
+    with pytest.raises(rp.errors.ConfigError, match="not one for each carrier"):
+        rp.symbol.load_map({**base, "cells": [{**group, "phases": "[1, 2]"}]})

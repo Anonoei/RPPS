@@ -37,7 +37,10 @@ The kinds (`python -m rpps steps` lists them with the sync methods):
              am (the envelope; alpha null keeps its mean), ssb (bw, sideband), ofdm (n_fft, n_cp),
              cpm (name: config/cpm; sps on transmit; reduce, phase, offset...: rpps.wave.CPMDemod)
     symbol   constellation (name, mapping), differential, spread (a chip sequence), keying (name: a waveform
-             set a symbol picks from; phase, coherent, noise, pair), carriers, header, pilots, scramble,
+             set a symbol picks from; phase, coherent, noise, pair), header, pilots, scramble,
+             qdelay (length, delay: a rotated constellation's cyclic Q delay), multilevel (name: config/multilevel,
+             args: data bits a frame of symbols; "name" controlled restarts it); carriers (map, args: a header may set
+             "map" and "args.<key>"),
              marker (known symbols before each frame: a `sequence` with symbols, or `zc` {length, root, shift}; root,
              shift, sequence controlled per frame), puncture (symbols at `at` of every `every` from the frame start,
              dropped; `value` inserted on transmit: P25's status symbols)

@@ -1,0 +1,94 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 frequency interleaver, 32K (one sequence H), over the data cells of a whole T2-frame:",
+    "its P2 symbols, its normal symbols and a frame closing symbol, in that order.",
+    "A symbol of even index in the frame writes cell p to carrier H(p), an odd one reads cell H(p) to carrier p.",
+    "On cells: rp.symbol.Interleave"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 8.5, table 53(f)",
+  "tags": ["dvb-t2"],
+  "params": {
+    "n_p2": {"default": 1, "type": "int", "min": 0, "comment": "P2 symbols (table 51)"},
+    "c_p2": {"default": 22432, "type": "int", "min": 0, "comment": "data cells of a P2 symbol (table 47)"},
+    "symbols": {"default": 7, "type": "int", "min": 0, "comment": "normal symbols, without P2 and frame closing"},
+    "c_data": {"default": 27404, "type": "int", "min": 0, "comment": "table 48"},
+    "c_fc": {"default": 0, "type": "int", "min": 0, "comment": "cells of the frame closing symbol (0: none)"}
+  },
+  "perm": {
+    "kind": "concat",
+    "parts": [
+      {
+        "kind": "concat",
+        "count": {"param": "n_p2"},
+        "parts": [
+          {
+            "kind": "inverse",
+            "of": {
+              "kind": "lfsr",
+              "n": {"param": "c_p2"},
+              "bits": 15,
+              "taps": [0, 1, 2, 12],
+              "wires": [7, 13, 3, 4, 9, 2, 12, 11, 1, 8, 10, 0, 5, 6]
+            }
+          },
+          {
+            "kind": "lfsr",
+            "n": {"param": "c_p2"},
+            "bits": 15,
+            "taps": [0, 1, 2, 12],
+            "wires": [7, 13, 3, 4, 9, 2, 12, 11, 1, 8, 10, 0, 5, 6]
+          }
+        ]
+      },
+      {
+        "kind": "concat",
+        "count": {"param": "symbols"},
+        "first": {"expr": "n_p2 % 2"},
+        "parts": [
+          {
+            "kind": "inverse",
+            "of": {
+              "kind": "lfsr",
+              "n": {"param": "c_data"},
+              "bits": 15,
+              "taps": [0, 1, 2, 12],
+              "wires": [7, 13, 3, 4, 9, 2, 12, 11, 1, 8, 10, 0, 5, 6]
+            }
+          },
+          {
+            "kind": "lfsr",
+            "n": {"param": "c_data"},
+            "bits": 15,
+            "taps": [0, 1, 2, 12],
+            "wires": [7, 13, 3, 4, 9, 2, 12, 11, 1, 8, 10, 0, 5, 6]
+          }
+        ]
+      },
+      {
+        "kind": "concat",
+        "count": 1,
+        "first": {"expr": "(n_p2 + symbols) % 2"},
+        "parts": [
+          {
+            "kind": "inverse",
+            "of": {
+              "kind": "lfsr",
+              "n": {"param": "c_fc"},
+              "bits": 15,
+              "taps": [0, 1, 2, 12],
+              "wires": [7, 13, 3, 4, 9, 2, 12, 11, 1, 8, 10, 0, 5, 6]
+            }
+          },
+          {
+            "kind": "lfsr",
+            "n": {"param": "c_fc"},
+            "bits": 15,
+            "taps": [0, 1, 2, 12],
+            "wires": [7, 13, 3, 4, 9, 2, 12, 11, 1, 8, 10, 0, 5, 6]
+          }
+        ]
+      }
+    ]
+  }
+}

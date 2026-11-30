@@ -98,3 +98,11 @@ def test_a_frame_start_begins_the_block_count_again():
     assert np.array_equal(first.data, again.data)
     x.ctx = again.ctx
     assert not np.array_equal((x * code).data, again.data) # 7 blocks of a period of 4: goes on at 3
+
+def test_concat_takes_its_parts_in_turn():
+    a, b = [1, 0], [2, 0, 1]
+    got = permutation({"kind": "concat", "parts": [a, b], "count": 3, "first": 1})
+    assert got.tolist() == [2, 0, 1, 4, 3, 7, 5, 6]
+    assert len(permutation({"kind": "concat", "parts": [a], "count": 0})) == 0
+    with pytest.raises(ValueError, match="first"):
+        permutation({"kind": "concat", "parts": [a], "first": 1})

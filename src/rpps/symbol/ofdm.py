@@ -30,6 +30,7 @@ class Carriers(Modulation):
 
     Symbol 0 is the first the stream gives (frame sync starts a stream, or a burst, on a frame's first symbol)."""
     name = "Carriers"
+    CONTROLS = {"map": "restart"} # A header naming another map: built again, the new map's symbol 0 from there
 
     def __init__(self, map, **params):
         super().__init__()

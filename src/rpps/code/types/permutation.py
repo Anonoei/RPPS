@@ -20,7 +20,9 @@ says the direction) or its per-block "shift" (`rpps.code.types.interleave`). Eve
     twist         rows x cols items written column by column, column c starting "twist"[c] rows down (a number t: column c
                   starts c*t down), read row by row: item i of the output is item p(i) of the input. Rows twisted and
                   read by columns is its inverse ("map": "to")
-    concat        "parts": permutations (or lists) one after another, each over its own stretch (a part of n = 0 is empty)
+    concat        "parts": permutations (or lists) one after another, each over its own stretch (a part of n = 0 is empty);
+                  "count": that many stretches, the parts taken in turn from part "first" (0) round and round (a frame's
+                  symbols alternating between two interleavers)
     inverse       "of": a permutation, inverted: p(of(i)) = i (a symbol interleaver that writes where it reads on every
                   other block: concat of it and its inverse)
 
@@ -132,12 +134,20 @@ def twist(rows, cols, twist=0, n=None):
     r, c = j//cols, j % cols
     return c*rows + (r - t[c]) % rows
 
-def concat(parts):
+def concat(parts, count=None, first=0, n=None):
+    made = [permutation(p) for p in parts]
+    if count is not None:
+        if count < 0 or (count and not made):
+            raise ValueError(f"concat: a count of 0 or more of the parts, not {count}")
+        made = [made[(int(first) + j) % len(made)] for j in range(int(count))]
+    elif first:
+        raise ValueError("concat: `first` is the part a `count` begins with")
     out, at = [], 0
-    for p in parts:
-        q = permutation(p)
+    for q in made:
         out.append(q + at)
         at += len(q)
+    if n is not None and int(n) != at:
+        raise ValueError(f"concat: n = {n} for parts of {at}")
     return np.concatenate(out) if out else np.zeros(0, dtype=np.int64)
 
 GENERATORS = {"lfsr": lfsr, "congruential": congruential, "bit_reversed": bit_reversed, "polynomial": polynomial,
