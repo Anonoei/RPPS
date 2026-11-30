@@ -22,6 +22,10 @@
     }
   },
   "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_samples": "Fs*0.5"},
+  "derive": {
+    "slot_start": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4"
+  },
+  "define": {"timeslot_burst": [[{"param": "slot_start"}, {"expr": "slot_start + 148*sps"}]]},
   "steps": [
     {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
     {
@@ -41,19 +45,7 @@
     {
       "branch": "slots",
       "id": "slots",
-      "take": {
-        "sch": [[0, {"expr": "148*sps"}]],
-        "tch": [
-          [
-            {
-              "expr": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4"
-            },
-            {
-              "expr": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4 + 148*sps"
-            }
-          ]
-        ]
-      },
+      "take": {"sch": [[0, {"expr": "148*sps"}]], "tch": {"$use": "timeslot_burst"}},
       "select": {
         "sch": {"step": "fs", "when": "since == 0"},
         "tch": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"}

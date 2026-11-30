@@ -35,6 +35,9 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- Definitions: `"define"` and `{"$use": name, "$with": {...}}` write a value once and use it in several places
+  (merged into objects, spliced into lists). The ISDB-T, 802.11n, DVB-T2, GSM and DVB-RCS2 profiles use it; what
+  they load as is unchanged.
 - Profile key `"detect"` (`rp.profile.DetectRunner`): params found at acquisition by probing every combination of
   their choices on the first samples (ranked by the cyclic prefix), accepted by messages that check out or an estimate,
   further params learned from the signalling, detected again only when asked to. A `"controls"` entry with
@@ -212,6 +215,8 @@ what to use instead.
 - CCSDS AR4JA LDPC codes: `fec/block/ldpc/ccsds_ar4ja_<k>_<rate>`.
 
 ### Changed
+- Definitions load several times faster (expressions are compiled once, resolved definitions and resource maps are
+  kept until their files change): `isdbt/native` loads and builds in under a second, from about eight.
 - Blind profile naming (`rp.analysis.profile`) no longer tries a profile that needs a longer signal for one message
   than the recording holds.
 - Turbo decoders decode a call's words together (LTE turbo about 1.5x faster a thread, more for short blocks).

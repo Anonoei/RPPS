@@ -130,60 +130,32 @@
     "min_samples": "Fs*0.5",
     "comment": "baud: the subcarrier spacing"
   },
+  "define": {
+    "frame_args": {
+      "fft": {"param": "fft"},
+      "guard": {"param": "guard"},
+      "pilots": {"param": "pilots"},
+      "symbols": {"param": "symbols"},
+      "extended": {"param": "extended"},
+      "tones": {"param": "tones"}
+    },
+    "post_blocks": {"calc": "((post_info + 32 + 7031)//7032)"},
+    "post_k_sig": {"calc": "((post_info + 32 + ((post_info + 32 + 7031)//7032) - 1)//((post_info + 32 + 7031)//7032))"},
+    "plp_cells": {"calc": "((64800 if plp_fec_type else 16200)//[2, 4, 6, 8][plp_mod])"}
+  },
   "steps": [
     {
       "sync": "ofdm",
       "id": "p1",
       "method": "preamble",
       "map": "dvbt2/frame",
-      "args": {
-        "fft": {"param": "fft"},
-        "guard": {"param": "guard"},
-        "pilots": {"param": "pilots"},
-        "symbols": {"param": "symbols"},
-        "extended": {"param": "extended"},
-        "tones": {"param": "tones"}
-      },
+      "args": {"$use": "frame_args"},
       "shifts": {"param": "shifts"},
       "select": {"s1": {"param": "s1"}}
     },
-    {
-      "wave": "ofdm",
-      "map": "dvbt2/frame",
-      "args": {
-        "fft": {"param": "fft"},
-        "guard": {"param": "guard"},
-        "pilots": {"param": "pilots"},
-        "symbols": {"param": "symbols"},
-        "extended": {"param": "extended"},
-        "tones": {"param": "tones"}
-      },
-      "back": {"expr": "fft.n//512"}
-    },
-    {
-      "sync": "pilots",
-      "map": "dvbt2/frame",
-      "args": {
-        "fft": {"param": "fft"},
-        "guard": {"param": "guard"},
-        "pilots": {"param": "pilots"},
-        "symbols": {"param": "symbols"},
-        "extended": {"param": "extended"},
-        "tones": {"param": "tones"}
-      }
-    },
-    {
-      "symbol": "carriers",
-      "map": "dvbt2/frame",
-      "args": {
-        "fft": {"param": "fft"},
-        "guard": {"param": "guard"},
-        "pilots": {"param": "pilots"},
-        "symbols": {"param": "symbols"},
-        "extended": {"param": "extended"},
-        "tones": {"param": "tones"}
-      }
-    },
+    {"wave": "ofdm", "map": "dvbt2/frame", "args": {"$use": "frame_args"}, "back": {"expr": "fft.n//512"}},
+    {"sync": "pilots", "map": "dvbt2/frame", "args": {"$use": "frame_args"}},
+    {"symbol": "carriers", "map": "dvbt2/frame", "args": {"$use": "frame_args"}},
     {
       "symbol": "interleave",
       "id": "frequency",
@@ -362,26 +334,17 @@
         },
         "post_ldpc": {
           "name": {"calc": "'segmented/dvbt2_l1_post_ldpc'"},
-          "args.k_sig": {
-            "calc": "((post_info + 32 + ((post_info + 32 + 7031)//7032) - 1)//((post_info + 32 + 7031)//7032))"
-          },
-          "args.blocks": {"calc": "((post_info + 32 + 7031)//7032)"},
+          "args.k_sig": {"$use": "post_k_sig"},
+          "args.blocks": {"$use": "post_blocks"},
           "args.modulation": {"calc": "['bpsk', 'qpsk', '16qam', '64qam'][l1_mod]"}
         },
         "post_bch": {
           "name": {"calc": "'segmented/dvbt2_l1_post_bch'"},
-          "args.k_sig": {
-            "calc": "((post_info + 32 + ((post_info + 32 + 7031)//7032) - 1)//((post_info + 32 + 7031)//7032))"
-          },
-          "args.blocks": {"calc": "((post_info + 32 + 7031)//7032)"},
+          "args.k_sig": {"$use": "post_k_sig"},
+          "args.blocks": {"$use": "post_blocks"},
           "args.modulation": {"calc": "['bpsk', 'qpsk', '16qam', '64qam'][l1_mod]"}
         },
-        "post_scramble": {
-          "args.scrambled": "post_scrambled",
-          "length": {
-            "calc": "((post_info + 32 + ((post_info + 32 + 7031)//7032) - 1)//((post_info + 32 + 7031)//7032))"
-          }
-        },
+        "post_scramble": {"args.scrambled": "post_scrambled", "length": {"$use": "post_k_sig"}},
         "l1post": {"args.rf": "num_rf", "args.fef": {"calc": "s2 & 1"}, "args.info": "post_info", "frame": 0}
       }
     },
@@ -391,7 +354,7 @@
       "table": "dvbt2/plp",
       "drive": {
         "time": {
-          "args.ncells": {"calc": "((64800 if plp_fec_type else 16200)//[2, 4, 6, 8][plp_mod])"},
+          "args.ncells": {"$use": "plp_cells"},
           "args.blocks": {"calc": "(dyn_blocks if dyn_blocks else [][0])"},
           "args.ti": {"calc": "(1 if plp_il_type else plp_il_length)"},
           "frame": {
@@ -399,14 +362,11 @@
           }
         },
         "cell": {
-          "args.ncells": {"calc": "((64800 if plp_fec_type else 16200)//[2, 4, 6, 8][plp_mod])"},
+          "args.ncells": {"$use": "plp_cells"},
           "args.blocks": {"calc": "(dyn_blocks if dyn_blocks else [][0])"},
           "args.ti": {"calc": "(1 if plp_il_type else plp_il_length)"}
         },
-        "qdelay": {
-          "length": {"calc": "((64800 if plp_fec_type else 16200)//[2, 4, 6, 8][plp_mod])"},
-          "delay": "plp_rotation"
-        },
+        "qdelay": {"length": {"$use": "plp_cells"}, "delay": "plp_rotation"},
         "map": {
           "name": {"calc": "'qam/dvbt2_' + ['qpsk', '16qam', '64qam', '256qam'][plp_mod]"},
           "params.rotated": {"calc": "plp_rotation == 1"}

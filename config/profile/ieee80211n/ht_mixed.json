@@ -30,6 +30,64 @@
     "min_samples": "Fs*100e-6",
     "comment": "baud: the subcarrier spacing"
   },
+  "define": {
+    "scrambler": {"code": "scramble", "name": "additive/wifi_ofdm", "recover": 7},
+    "psdu": {
+      "link": "delimited",
+      "skip": 16,
+      "order": "lsb",
+      "delimiter": {
+        "fields": [{"name": "reserved", "bits": 4}, {"name": "length", "bits": 12}],
+        "crc": "crc8_ieee80211n",
+        "after": [{"name": "signature", "bits": 8}],
+        "match": "signature == 78"
+      },
+      "length": "length",
+      "align": 4,
+      "check": "crc32_ieee"
+    },
+    "front": [
+      {
+        "wave": "ofdm",
+        "id": "{p}_ofdm",
+        "map": "ieee80211n/ht_20mhz",
+        "args": {"ports": "{ports}", "cp": 16},
+        "back": 4
+      },
+      {"sync": "ports", "id": "{p}_ch", "map": "ieee80211n/ht_20mhz", "args": {"ports": "{ports}"}, "span": [-16, 14]},
+      {"symbol": "port_carriers", "id": "{p}_cells", "map": "ieee80211n/ht_20mhz", "args": {"ports": "{ports}"}}
+    ],
+    "front_drive": {
+      "{p}_ofdm": {"args.cp": {"calc": "16 - 8*short_gi"}, "args.ports": "nss"},
+      "{p}_ch": {"args.ports": "nss"},
+      "{p}_cells": {"args.ports": "nss"},
+      "{p}_layers": {"args.layers": "nss"},
+      "{p}_map": {"name": "constellation", "mapping": "mapping"}
+    },
+    "stbc_drive": {
+      "{p}_ofdm": {"args.cp": {"calc": "16 - 8*short_gi"}},
+      "{p}_map": {"name": "constellation", "mapping": "mapping"}
+    },
+    "psdu_drive": {"{s}": {"bits": {"calc": "8*length"}, "delimited": "aggregation"}},
+    "ldpc_drive": {
+      "{p}_code": {
+        "args.octets": "length",
+        "args.ncbps": {"calc": "52*nbpsc*nss"},
+        "args.rate": "rate",
+        "args.stbc": "stbc"
+      }
+    },
+    "drive_ht": {
+      "ht_il": {"args.ncbps": {"calc": "52*nbpsc"}, "args.nbpsc": "nbpsc", "args.nss": "nss"},
+      "ht_code": {"name": "conv"}
+    },
+    "drive_ht_ldpc": {"ht_ldpc_il": {"args.ncbps": {"calc": "52*nbpsc"}, "args.nbpsc": "nbpsc", "args.nss": "nss"}},
+    "drive_stbc": {
+      "stbc_il": {"args.ncbps": {"calc": "52*nbpsc"}, "args.nbpsc": "nbpsc"},
+      "stbc_code": {"name": "conv"}
+    },
+    "drive_stbc_ldpc": {"stbc_ldpc_il": {"args.ncbps": {"calc": "52*nbpsc"}, "args.nbpsc": "nbpsc"}}
+  },
   "steps": [
     {"sync": "burst", "factor": {"param": "factor"}, "win": 80, "tail": 80, "min_s": 2e-05, "settle": 64},
     {
@@ -148,41 +206,17 @@
           {"link": "header", "id": "htsig", "name": "ieee80211n_htsig", "publish": ["failed"]}
         ],
         "ht": [
-          {"wave": "ofdm", "id": "ht_ofdm", "map": "ieee80211n/ht_20mhz", "args": {"ports": 1, "cp": 16}, "back": 4},
-          {"sync": "ports", "id": "ht_ch", "map": "ieee80211n/ht_20mhz", "args": {"ports": 1}, "span": [-16, 14]},
-          {"symbol": "port_carriers", "id": "ht_cells", "map": "ieee80211n/ht_20mhz", "args": {"ports": 1}},
+          {"$use": "front", "$with": {"p": "ht", "ports": 1}},
           {"sync": "spatial", "id": "ht_eq", "method": "zf"},
           {"symbol": "layers", "id": "ht_layers", "name": "round_robin", "args": {"layers": 1}},
           {"symbol": "constellation", "id": "ht_map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "ht_il", "name": "block/wifi_ht", "args": {"ncbps": 52, "nbpsc": 1, "nss": 1}},
           {"code": "conv", "id": "ht_code", "name": "k7_133_171/1_2"},
-          {"code": "scramble", "id": "ht_scr", "name": "additive/wifi_ofdm", "recover": 7},
-          {
-            "link": "delimited",
-            "id": "psdu",
-            "skip": 16,
-            "order": "lsb",
-            "delimiter": {
-              "fields": [{"name": "reserved", "bits": 4}, {"name": "length", "bits": 12}],
-              "crc": "crc8_ieee80211n",
-              "after": [{"name": "signature", "bits": 8}],
-              "match": "signature == 78"
-            },
-            "length": "length",
-            "align": 4,
-            "check": "crc32_ieee"
-          }
+          {"$use": "scrambler", "id": "ht_scr"},
+          {"$use": "psdu", "id": "psdu"}
         ],
         "ht_ldpc": [
-          {
-            "wave": "ofdm",
-            "id": "ht_ldpc_ofdm",
-            "map": "ieee80211n/ht_20mhz",
-            "args": {"ports": 1, "cp": 16},
-            "back": 4
-          },
-          {"sync": "ports", "id": "ht_ldpc_ch", "map": "ieee80211n/ht_20mhz", "args": {"ports": 1}, "span": [-16, 14]},
-          {"symbol": "port_carriers", "id": "ht_ldpc_cells", "map": "ieee80211n/ht_20mhz", "args": {"ports": 1}},
+          {"$use": "front", "$with": {"p": "ht_ldpc", "ports": 1}},
           {"sync": "spatial", "id": "ht_ldpc_eq", "method": "zf"},
           {"symbol": "layers", "id": "ht_ldpc_layers", "name": "round_robin", "args": {"layers": 1}},
           {"symbol": "constellation", "id": "ht_ldpc_map", "name": "psk/bpsk", "mapping": "R180"},
@@ -198,64 +232,20 @@
             "name": "segmented/ieee80211n_ht",
             "args": {"octets": 100, "ncbps": 52, "rate": "1_2", "stbc": 0}
           },
-          {"code": "scramble", "id": "ht_ldpc_scr", "name": "additive/wifi_ofdm", "recover": 7},
-          {
-            "link": "delimited",
-            "id": "psdu_ldpc",
-            "skip": 16,
-            "order": "lsb",
-            "delimiter": {
-              "fields": [{"name": "reserved", "bits": 4}, {"name": "length", "bits": 12}],
-              "crc": "crc8_ieee80211n",
-              "after": [{"name": "signature", "bits": 8}],
-              "match": "signature == 78"
-            },
-            "length": "length",
-            "align": 4,
-            "check": "crc32_ieee"
-          }
+          {"$use": "scrambler", "id": "ht_ldpc_scr"},
+          {"$use": "psdu", "id": "psdu_ldpc"}
         ],
         "stbc": [
-          {"wave": "ofdm", "id": "stbc_ofdm", "map": "ieee80211n/ht_20mhz", "args": {"ports": 2, "cp": 16}, "back": 4},
-          {"sync": "ports", "id": "stbc_ch", "map": "ieee80211n/ht_20mhz", "args": {"ports": 2}, "span": [-16, 14]},
-          {"symbol": "port_carriers", "id": "stbc_cells", "map": "ieee80211n/ht_20mhz", "args": {"ports": 2}},
+          {"$use": "front", "$with": {"p": "stbc", "ports": 2}},
           {"symbol": "spacetime", "id": "stbc_combine", "name": "alamouti_columns_unit", "step": 52},
           {"symbol": "constellation", "id": "stbc_map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "stbc_il", "name": "block/wifi_ht", "args": {"ncbps": 52, "nbpsc": 1, "nss": 1}},
           {"code": "conv", "id": "stbc_code", "name": "k7_133_171/1_2"},
-          {"code": "scramble", "id": "stbc_scr", "name": "additive/wifi_ofdm", "recover": 7},
-          {
-            "link": "delimited",
-            "id": "psdu_stbc",
-            "skip": 16,
-            "order": "lsb",
-            "delimiter": {
-              "fields": [{"name": "reserved", "bits": 4}, {"name": "length", "bits": 12}],
-              "crc": "crc8_ieee80211n",
-              "after": [{"name": "signature", "bits": 8}],
-              "match": "signature == 78"
-            },
-            "length": "length",
-            "align": 4,
-            "check": "crc32_ieee"
-          }
+          {"$use": "scrambler", "id": "stbc_scr"},
+          {"$use": "psdu", "id": "psdu_stbc"}
         ],
         "stbc_ldpc": [
-          {
-            "wave": "ofdm",
-            "id": "stbc_ldpc_ofdm",
-            "map": "ieee80211n/ht_20mhz",
-            "args": {"ports": 2, "cp": 16},
-            "back": 4
-          },
-          {
-            "sync": "ports",
-            "id": "stbc_ldpc_ch",
-            "map": "ieee80211n/ht_20mhz",
-            "args": {"ports": 2},
-            "span": [-16, 14]
-          },
-          {"symbol": "port_carriers", "id": "stbc_ldpc_cells", "map": "ieee80211n/ht_20mhz", "args": {"ports": 2}},
+          {"$use": "front", "$with": {"p": "stbc_ldpc", "ports": 2}},
           {"symbol": "spacetime", "id": "stbc_ldpc_combine", "name": "alamouti_columns_unit", "step": 52},
           {"symbol": "constellation", "id": "stbc_ldpc_map", "name": "psk/bpsk", "mapping": "R180"},
           {
@@ -270,22 +260,8 @@
             "name": "segmented/ieee80211n_ht",
             "args": {"octets": 100, "ncbps": 52, "rate": "1_2", "stbc": 1}
           },
-          {"code": "scramble", "id": "stbc_ldpc_scr", "name": "additive/wifi_ofdm", "recover": 7},
-          {
-            "link": "delimited",
-            "id": "psdu_stbc_ldpc",
-            "skip": 16,
-            "order": "lsb",
-            "delimiter": {
-              "fields": [{"name": "reserved", "bits": 4}, {"name": "length", "bits": 12}],
-              "crc": "crc8_ieee80211n",
-              "after": [{"name": "signature", "bits": 8}],
-              "match": "signature == 78"
-            },
-            "length": "length",
-            "align": 4,
-            "check": "crc32_ieee"
-          }
+          {"$use": "scrambler", "id": "stbc_ldpc_scr"},
+          {"$use": "psdu", "id": "psdu_stbc_ldpc"}
         ],
         "legacy": [
           {"wave": "ofdm", "id": "a_ofdm", "map": "ieee80211a/20mhz", "args": {"signal_data": 0}, "back": 4},
@@ -331,42 +307,22 @@
       "key": "mcs",
       "reach": 96,
       "drive": {
-        "ht_ofdm": {"args.cp": {"calc": "16 - 8*short_gi"}, "args.ports": "nss"},
-        "ht_ch": {"args.ports": "nss"},
-        "ht_cells": {"args.ports": "nss"},
-        "ht_layers": {"args.layers": "nss"},
-        "ht_map": {"name": "constellation", "mapping": "mapping"},
-        "ht_il": {"args.ncbps": {"calc": "52*nbpsc"}, "args.nbpsc": "nbpsc", "args.nss": "nss"},
-        "ht_code": {"name": "conv"},
-        "psdu": {"bits": {"calc": "8*length"}, "delimited": "aggregation"},
-        "ht_ldpc_ofdm": {"args.cp": {"calc": "16 - 8*short_gi"}, "args.ports": "nss"},
-        "ht_ldpc_ch": {"args.ports": "nss"},
-        "ht_ldpc_cells": {"args.ports": "nss"},
-        "ht_ldpc_layers": {"args.layers": "nss"},
-        "ht_ldpc_map": {"name": "constellation", "mapping": "mapping"},
-        "ht_ldpc_il": {"args.ncbps": {"calc": "52*nbpsc"}, "args.nbpsc": "nbpsc", "args.nss": "nss"},
-        "ht_ldpc_code": {
-          "args.octets": "length",
-          "args.ncbps": {"calc": "52*nbpsc*nss"},
-          "args.rate": "rate",
-          "args.stbc": "stbc"
-        },
-        "psdu_ldpc": {"bits": {"calc": "8*length"}, "delimited": "aggregation"},
-        "stbc_ofdm": {"args.cp": {"calc": "16 - 8*short_gi"}},
-        "stbc_map": {"name": "constellation", "mapping": "mapping"},
-        "stbc_il": {"args.ncbps": {"calc": "52*nbpsc"}, "args.nbpsc": "nbpsc"},
-        "stbc_code": {"name": "conv"},
-        "psdu_stbc": {"bits": {"calc": "8*length"}, "delimited": "aggregation"},
-        "stbc_ldpc_ofdm": {"args.cp": {"calc": "16 - 8*short_gi"}},
-        "stbc_ldpc_map": {"name": "constellation", "mapping": "mapping"},
-        "stbc_ldpc_il": {"args.ncbps": {"calc": "52*nbpsc"}, "args.nbpsc": "nbpsc"},
-        "stbc_ldpc_code": {
-          "args.octets": "length",
-          "args.ncbps": {"calc": "52*nbpsc*nss"},
-          "args.rate": "rate",
-          "args.stbc": "stbc"
-        },
-        "psdu_stbc_ldpc": {"bits": {"calc": "8*length"}, "delimited": "aggregation"}
+        "$use": [
+          {"$use": "front_drive", "$with": {"p": "ht"}},
+          {"$use": "drive_ht"},
+          {"$use": "psdu_drive", "$with": {"s": "psdu"}},
+          {"$use": "front_drive", "$with": {"p": "ht_ldpc"}},
+          {"$use": "drive_ht_ldpc"},
+          {"$use": "ldpc_drive", "$with": {"p": "ht_ldpc"}},
+          {"$use": "psdu_drive", "$with": {"s": "psdu_ldpc"}},
+          {"$use": "stbc_drive", "$with": {"p": "stbc"}},
+          {"$use": "drive_stbc"},
+          {"$use": "psdu_drive", "$with": {"s": "psdu_stbc"}},
+          {"$use": "stbc_drive", "$with": {"p": "stbc_ldpc"}},
+          {"$use": "drive_stbc_ldpc"},
+          {"$use": "ldpc_drive", "$with": {"p": "stbc_ldpc"}},
+          {"$use": "psdu_drive", "$with": {"s": "psdu_stbc_ldpc"}}
+        ]
       }
     }
   },

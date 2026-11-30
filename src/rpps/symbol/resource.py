@@ -55,6 +55,8 @@ with "Z" and "W" the standard's tables, each a parameter's default (a list of ro
 """
 from typing import NamedTuple
 
+import json
+
 import numpy as np
 
 from .. import _config
@@ -401,6 +403,9 @@ def _load(name, obj):
     params = _config.chosen(obj, declared, f"ofdm {name}") if declared else {}
     return ResourceMap(name=name, params=params, **{k: obj[k] for k in _KEYS if k in obj})
 
+_MAPS: dict = {} # (file, params) -> (the files it came from, the map): a map is its definition, so steps share one
+_MAPS_KEPT = 128
+
 def load_map(ref, **params):
     """A resource map: a definition's name (`load_map("dvbt/2k", cp=64)`, config/ofdm), a definition as a dict, or a
     `ResourceMap` (given back)"""
@@ -408,4 +413,17 @@ def load_map(ref, **params):
         return ref
     if isinstance(ref, dict):
         return _config.load_obj("ofdm", "inline", {"base": "ofdm", **ref}, params or None)
-    return _config.load("ofdm", ref, params=params)
+    file = _config.find("ofdm", ref)
+    if file is None:
+        return _config.load("ofdm", ref, params=params) # (says what there is)
+    try:
+        key = (str(file), json.dumps(params, sort_keys=True))
+    except (TypeError, ValueError):
+        return _config.load("ofdm", ref, params=params)
+    stamp = _config.stamp(file)
+    hit = _MAPS.get(key)
+    if hit is None or hit[0] != stamp:
+        if len(_MAPS) >= _MAPS_KEPT:
+            _MAPS.clear()
+        hit = _MAPS[key] = (stamp, _config.load("ofdm", ref, params=params))
+    return hit[1]

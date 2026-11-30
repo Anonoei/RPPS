@@ -1,4 +1,4 @@
-import copy
+import ast
 import os
 import re
 import sys
@@ -203,15 +203,18 @@ def _real(path) -> Path:
 _LOCATED: dict = {} # str(resolved file) -> (domain, parts): where `locate` found it, for files below a `path` given to it
 
 def _index(base, fresh=False):
-    """The definitions below `base`, scanned once and again when `fresh` (a miss: a file may have been written since)"""
+    """The definitions below `base`, scanned once and again when `fresh` (a miss: a file may have been written since)
+    finds one added, removed or changed"""
     key = str(base)
-    if fresh or key not in _INDEX:
+    stamp = _fingerprint(base) if fresh or key not in _INDEX else None
+    if stamp is not None and (key not in _INDEX or _INDEX[key]["stamp"] != stamp):
         files = _files(base)
         names = {}
         for f in files:
             names.setdefault(f.stem.lower(), []).append(f)
-        _INDEX[key] = {"files": files, "names": names,
-                       "rel": {f.relative_to(base).with_suffix("").as_posix().lower(): f for f in files}}
+        cut = len(base.as_posix()) + 1 # (the names below `base`; relative_to is slow over hundreds of files)
+        _INDEX[key] = {"stamp": stamp, "files": files, "names": names,
+                       "rel": {f.as_posix()[cut:-len(".json")].lower(): f for f in files}}
     return _INDEX[key]
 
 def _lookup(domain, ref, ref_l, base, fresh):
@@ -523,12 +526,31 @@ def expand(path, _chain=()):
     directories change (a step built per burst or per frame reads its definitions again): each call gets its own copy"""
     key = str(path)
     hit = _EXPANDED.get(key)
-    if hit is not None and hit[0][0] == state() and all(_stamp(f) == t for f, t in hit[0][1]):
-        return copy.deepcopy(hit[1])
+    if hit is not None and _current(hit[0]):
+        return _copy(hit[1])
     files = []
     obj = _expand(Path(path), _chain, files)
     _EXPANDED[key] = ((state(), tuple(files)), obj)
-    return copy.deepcopy(obj)
+    return _copy(obj)
+
+def _copy(v):
+    """A definition's own copy: its dicts and lists new, the numbers and strings in them shared (what JSON holds, many
+    times faster than copy.deepcopy)"""
+    if v.__class__ is dict:
+        return {k: _copy(x) for k, x in v.items()}
+    if v.__class__ is list:
+        return [_copy(x) if x.__class__ is dict or x.__class__ is list else x for x in v]
+    return v
+
+def _current(seen):
+    """Whether what an `expand` was worked out from (the config state, its files' times) still holds"""
+    return seen[0] == state() and all(_stamp(f) == t for f, t in seen[1])
+
+def stamp(file):
+    """What the definition `read(file)` gives was worked out from: compare it to tell whether an object built from it
+    still holds (the config state, each file of its "extends" chain and its time)"""
+    read(file)
+    return _EXPANDED[str(file)][0]
 
 def _expand(path, _chain, files):
     files.append((str(path), _stamp(path)))
@@ -539,17 +561,104 @@ def _expand(path, _chain, files):
     obj = {"base": base, **join_comments(raw, str(path))}
     ref = obj.get("extends")
     if ref is None:
-        return obj
+        return spliced(obj, str(path))
     parent = _parent(path, ref)
     chain = (*_chain, _real(str(path)))
     if _real(str(parent)) in chain:
         raise ConfigError(f"extends loops: {' -> '.join(str(p) for p in (*chain, _real(str(parent))))}")
+    above = _expand(Path(parent), chain, files)
+    obj = spliced(obj, str(path), above.get("define")) # (a child may use its parents' values in what it writes)
     try:
-        return {**merge(_expand(Path(parent), chain, files), obj), "base": base}
+        return {**merge(above, obj), "base": base}
     except ConfigError as e:
         if str(path) in str(e):
             raise
         raise ConfigError(f"{path}: {e}") from None
+
+# ---- Values written once and used in several places: "define" and "$use"
+
+def spliced(obj, where="definition", inherited=None):
+    """`obj` with every {"$use": name} replaced by that name's value under "define" (or `inherited`'s, a parent's)
+
+        "define": {"cells": {"map": "x/1k", "args": {"cp": {"param": "cp"}}}, "chain{n}": [...]},
+        "steps": [{"$use": "cells", "symbol": "carriers"},                 an object: the other keys put over it
+                  {"$use": "chain", "$with": {"n": "_a"}}]                 a list in a list: its items spliced in
+
+    In an object, the value must be an object: the object's other keys go over its keys (one given null takes a key
+    out). "$use" may be a list of names, or of {"$use": name, "$with": {...}}, merged in order. In a list, a value
+    that is a list puts its items there. "$with" gives text for each "{x}" in the value's strings and keys (a string that
+    is "{x}" alone takes the value as it is, whatever it is). A value may use others"""
+    defs = {**(inherited or {}), **(obj.get("define") or {})}
+    out = {k: (v if k == "define" else _splice(v, defs, where, ())) for k, v in obj.items()}
+    if defs:
+        out["define"] = defs
+    return out
+
+def _splice(v, defs, where, using):
+    if v.__class__ is list:
+        out = []
+        for x in v:
+            if x.__class__ is dict and "$use" in x:
+                y = _use(x, defs, where, using)
+                out.extend(y) if y.__class__ is list else out.append(y)
+            else:
+                out.append(_splice(x, defs, where, using))
+        return out
+    if v.__class__ is dict:
+        if "$use" in v:
+            return _use(v, defs, where, using)
+        return {k: _splice(x, defs, where, using) for k, x in v.items()}
+    return v
+
+def _use(v, defs, where, using):
+    """What {"$use": ..., "$with": ..., other keys} stands for"""
+    own = {k: _splice(x, defs, where, using) for k, x in v.items() if k not in ("$use", "$with", "when")}
+    names = v["$use"] if isinstance(v["$use"], list) else [v["$use"]]
+    got = []
+    for n in names:
+        given = v.get("$with") or {}
+        if isinstance(n, dict):
+            if set(n) - {"$use", "$with"}:
+                raise ConfigError(f"{where}: \"$use\" takes names, or {{\"$use\": name, \"$with\": {{...}}}}, not {n!r}")
+            given, n = {**given, **(n.get("$with") or {})}, n.get("$use")
+        if not isinstance(n, str) or n not in defs:
+            raise ConfigError(f"{where}: \"$use\" {n!r} is not under \"define\" ({sorted(defs)})")
+        if n in using:
+            raise ConfigError(f"{where}: \"define\" uses itself: {' -> '.join((*using, n))}")
+        got.append(_splice(_filled(defs[n], given), defs, where, (*using, n)))
+    if len(got) == 1 and not own and got[0].__class__ is not dict:
+        out = got[0]
+    else:
+        if any(g.__class__ is not dict for g in got):
+            raise ConfigError(f"{where}: \"$use\" {v['$use']!r}: only objects merge, with each other or with other keys")
+        out = {}
+        for g in got:
+            out.update(g)
+        for k, x in own.items():
+            if x is None:
+                out.pop(k, None)
+            else:
+                out[k] = x
+    if "when" in v: # (the item's own condition: on an object, or on each item it splices into a list)
+        both = lambda x: {**x, "when": v["when"] if "when" not in x else f"({v['when']}) and ({x['when']})"}
+        out = [both(x) for x in out] if out.__class__ is list else both(out)
+    return out
+
+def _filled(v, given):
+    """A defined value with "{x}" replaced in its strings by `given`'s x"""
+    if not given:
+        return _copy(v)
+    if v.__class__ is str:
+        if v[:1] == "{" and v[-1:] == "}" and v[1:-1] in given:
+            return _copy(given[v[1:-1]])
+        for k, x in given.items():
+            v = v.replace("{" + k + "}", str(x))
+        return v
+    if v.__class__ is dict:
+        return {_filled(k, given): _filled(x, given) for k, x in v.items()}
+    if v.__class__ is list:
+        return [_filled(x, given) for x in v]
+    return v
 
 # ---- Tags: who uses a definition (a standard, a system), from the list in config/tags.json
 
@@ -614,16 +723,36 @@ def tagged(tag=None, all=False):
         raise ConfigError(f"No tag {tag!r}, have {sorted(tags())}")
     return found.get(t, {})
 
+_RESOLVED: dict = {} # (file, its params) -> (what it was worked out from, the definition resolved)
+_RESOLVED_KEPT = 256
+
+def resolve_file(file, params=None, name="definition", strict=True):
+    """`resolve(read(file), params, name, strict)`, kept until a file of its "extends" chain or the config directories
+    change (a profile loads the same long interleaver for each of its branches): each call gets its own copy.
+    Params JSON can't say, and a definition filled from a table, are worked out each time"""
+    try:
+        key = (str(file), json.dumps(params or {}, sort_keys=True), strict)
+    except (TypeError, ValueError):
+        return resolve(read(file), params, name, strict)
+    obj = read(file) if (hit := _RESOLVED.get(key)) is None or not _current(hit[0]) else None
+    if obj is None:
+        return _copy(hit[1])
+    out = resolve(obj, params, name, strict)
+    if not any(isinstance(v, dict) and "table" in v for v in (obj.get("params") or {}).values()):
+        if len(_RESOLVED) >= _RESOLVED_KEPT:
+            _RESOLVED.clear()
+        _RESOLVED[key] = (_EXPANDED[str(file)][0], out)
+    return _copy(out)
+
 def load(domain, name, category=None, path=None, params=None, example=False):
     """Load `name` of a domain: find the file, then hand its object to the loader of its "base" category.
     params: values for the definition's parameters (see `resolve`). example: fill the others with their examples"""
     file = find(domain, name, category, path)
     if file is None:
         raise FileNotFoundError(f"{domain}/{name}: not found, have {ls(domain, path)}")
-    obj = read(file)
     if example:
-        params = {**examples(obj), **(params or {})}
-    return load_obj(domain, name, obj, params)
+        params = {**examples(read(file)), **(params or {})}
+    return load_obj(domain, name, resolve_file(file, params, f"{domain}/{name}"), None, resolved=True)
 
 def load_ref(ref, **params):
     """Any definition by its path below config/: `rp.load("fec/block/rs/204_188")`, `rp.load("crc/crc32_mpeg2")`,
@@ -708,11 +837,13 @@ def warn_unused(obj, where, exempt=(), stacklevel=3):
 # What a definition carries for the loaders around it, never read by its own loader ("guess": what a blind tool that
 # found it measured)
 DEFINITION_KEYS = ("base", "comment", "ref", "extends", "abstract", "tags", "params", "derive", "examples", "guess",
-                   "variants")
+                   "variants", "define")
 
-def load_obj(domain, name, obj, params=None):
-    """Build a definition already read from JSON (or made in code) with the loader of its "base" """
-    obj = resolve(join_comments(obj, f"{domain}/{name}"), params, f"{domain}/{name}")
+def load_obj(domain, name, obj, params=None, resolved=False):
+    """Build a definition already read from JSON (or made in code) with the loader of its "base" (resolved: its
+    parameters are filled in already, `resolve_file`)"""
+    if not resolved:
+        obj = resolve(join_comments(obj, f"{domain}/{name}"), params, f"{domain}/{name}")
     d = _DOMAINS.get(domain)
     base = str(obj.get("base", "")).lower()
     if d is None or base not in d.loaders:
@@ -766,6 +897,8 @@ def resolve(obj, params=None, name="definition", strict=True):
     strict: a parameter the definition does not declare is an error (a typo); a chain passes its parameters on
     with strict=False, so each stage takes the ones it knows.
     """
+    if "define" in obj: # (a definition made in code: one read from a file is spliced already)
+        obj = {k: v for k, v in spliced(obj, name).items() if k != "define"}
     params = dict(params or {})
     decl = declared(obj)
     unknown = [k for k in params if k not in decl]
@@ -872,7 +1005,11 @@ def _subst(v, values, name):
             return evaluate(v["expr"], values, name)
         if set(v) <= {"each", "n", "comment"} and "each" in v: # A list: the expression at i = 0 .. n-1
             n = _subst(v["n"], values, name)
-            return [evaluate(v["each"], {**values, "i": i}, name) for i in range(int(n))]
+            at = dict(values) # (one copy, `i` set in it: a list can be thousands long)
+            out = []
+            for at["i"] in range(int(n)):
+                out.append(evaluate(v["each"], at, name))
+            return out
         return {k: (x if k in ("params", "derive") else _subst(x, values, name)) for k, x in v.items()}
     if isinstance(v, list):
         out = []
@@ -890,70 +1027,78 @@ _FUNCS = {"min": min, "max": max, "abs": abs, "len": len, "ceil": _math.ceil, "f
           "log2": _math.log2, "popcount": lambda v: bin(v).count("1")}
 
 def evaluate(expr, values, name="expression"):
-    """Value of a small integer expression over `values` (see `resolve`): parsed, never handed to eval()"""
-    import ast
-    import operator as op
-    bins = {ast.Add: op.add, ast.Sub: op.sub, ast.Mult: op.mul, ast.FloorDiv: op.floordiv, ast.Mod: op.mod, ast.Pow: op.pow,
-            ast.LShift: op.lshift, ast.RShift: op.rshift, ast.BitAnd: op.and_, ast.BitOr: op.or_, ast.BitXor: op.xor, ast.Div: op.truediv}
-    cmps = {ast.Eq: op.eq, ast.NotEq: op.ne, ast.Lt: op.lt, ast.LtE: op.le, ast.Gt: op.gt, ast.GtE: op.ge,
-            ast.In: lambda a, b: a in b, ast.NotIn: lambda a, b: a not in b}
-    def ev(n):
-        if isinstance(n, ast.Expression):
-            return ev(n.body)
-        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float, bool, str, type(None))):
-            return n.value
-        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name): # A choice's field
-            k = f"{n.value.id}.{n.attr}"
-            if k in values:
-                return values[k]
-            raise ConfigError(f"{name}: {expr!r} uses {k!r}, which is not a choice's field ({sorted(values)})")
-        if isinstance(n, ast.Name):
-            if n.id in values:
-                return values[n.id]
-            raise ConfigError(f"{name}: {expr!r} uses {n.id!r}, which is not a parameter ({sorted(values)})")
-        if isinstance(n, ast.BinOp) and type(n.op) in bins:
-            return bins[type(n.op)](ev(n.left), ev(n.right))
-        if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd, ast.Invert, ast.Not)):
-            x = ev(n.operand)
-            return {ast.USub: lambda: -x, ast.UAdd: lambda: +x, ast.Invert: lambda: ~x, ast.Not: lambda: not x}[type(n.op)]()
-        if isinstance(n, ast.Compare) and all(type(o) in cmps for o in n.ops):
-            left = ev(n.left)
-            if len(n.ops) == 1: # (element by element over an array: a resource map's cells)
-                r = cmps[type(n.ops[0])](left, ev(n.comparators[0]))
-                return r if getattr(r, "ndim", 0) else bool(r)
-            for o, c in zip(n.ops, n.comparators):
-                right = ev(c)
-                if not cmps[type(o)](left, right):
-                    return False
-                left = right
-            return True
-        if isinstance(n, ast.BoolOp): # Short-circuit, as Python does: `length > 0 and flags & 16` with no flags field
-            v = None
-            for x in n.values:
-                v = ev(x)
-                if (not v) if isinstance(n.op, ast.And) else v:
-                    return v
-            return v
-        if isinstance(n, ast.IfExp):
-            return ev(n.body) if ev(n.test) else ev(n.orelse)
-        if isinstance(n, (ast.List, ast.Tuple)):
-            return [ev(x) for x in n.elts]
-        if isinstance(n, ast.Subscript):
-            return ev(n.value)[ev(n.slice)]
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _FUNCS and not n.keywords:
-            return _FUNCS[n.func.id](*[ev(a) for a in n.args])
-        raise ConfigError(f"{name}: {expr!r}: {type(n).__name__} is not allowed in a definition expression")
+    """Value of a small integer expression over `values` (see `resolve`): parsed and checked node by node, then compiled
+    (never handed to eval() as written)"""
     try:
-        tree = _parse(str(expr))
+        fn, used = _compile(str(expr))
     except SyntaxError as e:
         raise ConfigError(f"{name}: can't parse {expr!r}: {e.msg}") from None
-    return ev(tree)
+    try:
+        r = fn(values)
+        if getattr(r, "ndim", None) == 0 and r.dtype.kind == "b": # (a numpy scalar's comparison)
+            return bool(r)
+        return r
+    except _Refused as e:
+        raise ConfigError(f"{name}: {expr!r}: {e} is not allowed in a definition expression") from None
+    except KeyError as e:
+        # A name the values don't have, told only when it is reached (`flags and flags & 16` with no flags field)
+        k = e.args[0] if e.args else None
+        if k in used and k not in values:
+            what = "a choice's field" if used[k] else "a parameter"
+            raise ConfigError(f"{name}: {expr!r} uses {k!r}, which is not {what} ({sorted(values)})") from None
+        raise
 
-@functools.lru_cache(maxsize=1024)
-def _parse(expr):
-    """The parsed expression, once per text (an "each" list evaluates the same one at every i); the tree is only read"""
-    import ast
-    return ast.parse(expr, mode="eval")
+class _Refused(Exception):
+    """A node an expression may not have, reached"""
+
+def _refuse(what):
+    raise _Refused(what)
+
+_BINS = (ast.Add, ast.Sub, ast.Mult, ast.FloorDiv, ast.Mod, ast.Pow, ast.LShift, ast.RShift, ast.BitAnd, ast.BitOr, ast.BitXor, ast.Div)
+_UNARY = (ast.USub, ast.UAdd, ast.Invert, ast.Not)
+_CMPS = (ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn)
+_GLOBALS = {"__builtins__": {}, "_refuse": _refuse, **{f"_{k}": v for k, v in _FUNCS.items()}}
+
+@functools.lru_cache(maxsize=4096)
+def _compile(expr):
+    """(function of the values, {name it may look up: is a choice's field}), once per text
+
+    The tree is rebuilt from the allowed nodes alone: every name becomes a look-up in the values, every call one of
+    `_FUNCS`, and anything else a refusal raised if it is reached."""
+    used = {}
+    call = lambda f, *args: ast.Call(ast.Name(f, ast.Load()), list(args), [])
+    def look(key, attribute):
+        used[key] = attribute
+        return ast.Subscript(ast.Name("_v", ast.Load()), ast.Constant(key), ast.Load())
+    def walk(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float, bool, str, type(None))):
+            return ast.Constant(n.value)
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name): # A choice's field
+            return look(f"{n.value.id}.{n.attr}", True)
+        if isinstance(n, ast.Name):
+            return look(n.id, False)
+        if isinstance(n, ast.BinOp) and isinstance(n.op, _BINS):
+            return ast.BinOp(walk(n.left), n.op, walk(n.right))
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, _UNARY):
+            return ast.UnaryOp(n.op, walk(n.operand))
+        if isinstance(n, ast.Compare) and all(isinstance(o, _CMPS) for o in n.ops):
+            return ast.Compare(walk(n.left), n.ops, [walk(x) for x in n.comparators])
+        if isinstance(n, ast.BoolOp):
+            return ast.BoolOp(n.op, [walk(x) for x in n.values])
+        if isinstance(n, ast.IfExp):
+            return ast.IfExp(walk(n.test), walk(n.body), walk(n.orelse))
+        if isinstance(n, (ast.List, ast.Tuple)):
+            return ast.List([walk(x) for x in n.elts], ast.Load())
+        if isinstance(n, ast.Subscript) and not isinstance(n.slice, ast.Slice):
+            return ast.Subscript(walk(n.value), walk(n.slice), ast.Load())
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _FUNCS and not n.keywords:
+            return call(f"_{n.func.id}", *[walk(a) for a in n.args])
+        what = n.slice if isinstance(n, ast.Subscript) else n
+        return call("_refuse", ast.Constant(type(what).__name__))
+    body = walk(ast.parse(expr, mode="eval").body)
+    args = ast.arguments(posonlyargs=[], args=[ast.arg("_v")], kwonlyargs=[], kw_defaults=[], defaults=[])
+    tree = ast.fix_missing_locations(ast.Expression(ast.Lambda(args, body)))
+    return eval(compile(tree, "<definition>", "eval"), _GLOBALS), used
 
 # ---- Writing definitions
 
