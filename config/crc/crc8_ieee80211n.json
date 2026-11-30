@@ -11,5 +11,6 @@
   "init": "0xFF",
   "refin": false,
   "refout": false,
-  "xorout": "0xFF"
+  "xorout": "0xFF",
+  "check": "0x04"
 }
