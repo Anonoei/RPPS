@@ -5,7 +5,7 @@
 -- then the packet. This shows the TLVs and hands the packet to the dissector of its pcap link type (the ones RPPS's
 -- config/linktype has: a new one there is a line in ENCAP below).
 --
---   wireshark -X lua_script:tools/wireshark/rpps.lua -k -i -      (or copy it to Wireshark's personal plugins folder)
+--   rpps wireshark --install      (or: wireshark -X lua_script:"$(rpps wireshark)" -k -i -)
 --
 -- Filters: rpps.crc_ok == 0 (failed checks), rpps.profile == "ble/adv", rpps.kind == "pdu", rpps.check,
 -- rpps.freq, rpps.quality, rpps.field == "type.name=ADV_IND" (each field the capture rule names, as name=value).

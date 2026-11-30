@@ -16,7 +16,7 @@ and frequency), so Wireshark's interface column and filters tell them apart. Eac
 (`frame.comment contains "FAILED"`): profile and kind, the check and its verdict, frequency, quality, sample, fields; a
 failed check also sets the packet's CRC-error flag (`frame.packet_flags_crc_error == 1`).
 
-rpps: every packet wrapped in RPPS's own header on LINKTYPE_USER0, which tools/wireshark/rpps.lua shows as fields to
+rpps: every packet wrapped in RPPS's own header on LINKTYPE_USER0, which rpps.lua (`DISSECTOR`) shows as fields to
 filter on (`rpps.crc_ok == 0`, `rpps.profile == "ble/adv"`, `rpps.field.type`) before handing the packet to its link
 type's dissector. clock: "message" stamps a packet with its message's time (the source's, else seconds from the start
 of the stream), "wall" with the time it is written.
@@ -36,6 +36,7 @@ SHB_USERAPPL = 4
 EPB_FLAGS = 2
 FLAG_INBOUND, FLAG_CRC_ERROR = 0x1, 1 << 24
 USER0 = 147
+DISSECTOR = Path(__file__).resolve().parent / "rpps.lua" # Wireshark's dissector of RPPS's header (`rpps wireshark`)
 
 def _opt(code, value):
     value = value.encode() if isinstance(value, str) else bytes(value)
@@ -59,7 +60,7 @@ def epb(interface, t, data, comment=None, flags=FLAG_INBOUND):
     body += (_opt(OPT_COMMENT, comment) if comment else b"") + _opt(EPB_FLAGS, struct.pack("<I", flags)) + _opt(OPT_END, b"")
     return _block(EPB, body)
 
-# RPPS's header on LINKTYPE_USER0 (tools/wireshark/rpps.lua): "RPPS", a version, the header's length, TLVs, the packet
+# RPPS's header on LINKTYPE_USER0 (rpps.lua): "RPPS", a version, the header's length, TLVs, the packet
 RPPS_MAGIC, RPPS_VERSION = b"RPPS", 1
 T_PROFILE, T_KIND, T_CHECK, T_CRC_OK, T_SAMPLE, T_TIME, T_FREQ, T_QUALITY, T_DLT, T_DISSECTOR, T_FIELDS = range(1, 12)
 
@@ -91,7 +92,7 @@ class PcapSink:
     """Write packets (rpps.link.capture.Packet) as pcapng: `packets >> sink`, `packet >> sink`, `sink.write(...)`
 
     target: a path or FIFO, "-" (stdout), a file object, or "pipe:<name>" (a Windows named pipe; see module).
-    rpps: wrap every packet in RPPS's header (LINKTYPE_USER0, for tools/wireshark/rpps.lua). clock: "message" or "wall".
+    rpps: wrap every packet in RPPS's header (LINKTYPE_USER0, for DISSECTOR). clock: "message" or "wall".
     count: packets written; per: {interface name: packets}"""
     def __init__(self, target, rpps=False, clock="message"):
         if clock not in ("message", "wall"):

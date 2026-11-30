@@ -6,11 +6,13 @@ RPPS command line interface
     python -m rpps survey <file> --fs <Hz> [--fmt <format>] [--cf <Hz>] [--plot]
     python -m rpps profile <file> --fs <Hz> [--fmt <format>] [--signals 0,3] [--no-blind] [--json out.jsonl]
     python -m rpps solve <bits or symbols file> [--format bits|bytes|npy] [--mod qpsk]
+    python -m rpps wireshark [--install [dir]]
     python -m rpps fmt [--check] [dir]
     python -m rpps gen-ldpc <dvb_s2_tables.hh> [table ids ...] [--out dir]
 """
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
@@ -382,6 +384,24 @@ def cmd_tx(args):
           + (f" in {enc.count} packets" if packets else "") + f" through {args.profile})")
     return 0
 
+def _wireshark_plugins():
+    """Wireshark's personal Lua plugins folder"""
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Wireshark" / "plugins"
+    return Path.home() / ".local" / "lib" / "wireshark" / "plugins"
+
+
+def cmd_wireshark(args):
+    from rpps.source.pcap import DISSECTOR
+    if args.install is None:
+        print(DISSECTOR) # (alone on its line: wireshark -X lua_script:"$(rpps wireshark)")
+        return 0
+    folder = Path(args.install) if args.install else _wireshark_plugins()
+    folder.mkdir(parents=True, exist_ok=True)
+    print(f"wrote {shutil.copy(DISSECTOR, folder / DISSECTOR.name)}")
+    return 0
+
+
 def cmd_fmt(args):
     """Rewrite config/**/*.json in the house style; with --check only list the files that would change. A "base" the
     folder says too is taken out (one the folder contradicts is an error: move the file)"""
@@ -647,7 +667,7 @@ def main(argv=None):
                       "(default: all; rp.profile.info(name).kinds lists them)")
     p_rx.add_argument("--pcap", metavar="TARGET", help="every frame as a packet (the profile's capture rules), pcapng to a "
                       "file, a FIFO, - (stdout: | wireshark -k -i -) or pipe:NAME (Windows: wireshark -k -i \\\\.\\pipe\\NAME)")
-    p_rx.add_argument("--pcap-rpps", action="store_true", help="--pcap: every packet in RPPS's header for tools/wireshark/rpps.lua")
+    p_rx.add_argument("--pcap-rpps", action="store_true", help="--pcap: every packet in RPPS's header for the dissector `rpps wireshark` names")
     p_rx.add_argument("--pcap-clock", default="message", choices=("message", "wall"),
                       help="--pcap: stamp packets with their message's time (default) or the time they are written")
     p_rx.add_argument("--tun", action="append", default=[], metavar="NAME[:LINKTYPE]",
@@ -712,6 +732,11 @@ def main(argv=None):
                       "runs as found, a profile guess/NAME")
     p_so.add_argument("--dest", help="--save: the config directory, or a config path's name (default: the first of $RPPS_CONFIG)")
     p_so.set_defaults(fn=cmd_solve)
+
+    p_ws = sub.add_parser("wireshark", help="where RPPS's Wireshark dissector is (rpps rx --pcap-rpps), or install it")
+    p_ws.add_argument("--install", nargs="?", const="", metavar="DIR", help="copy it into Wireshark's personal Lua "
+                      "plugins folder (or DIR)")
+    p_ws.set_defaults(fn=cmd_wireshark)
 
     p_fmt = sub.add_parser("fmt", help="rewrite config json files in one style")
     p_fmt.add_argument("dir", nargs="?", help="config directory (default: the shipped config)")

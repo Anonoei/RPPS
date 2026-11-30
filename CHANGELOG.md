@@ -7,6 +7,8 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- Wireshark's dissector is part of the package: `tools/wireshark/rpps.lua` is `rpps/source/rpps.lua`, found with
+  `rpps wireshark` (`--install` copies it to Wireshark's plugins folder; `rp.source.pcap.DISSECTOR` its path).
 - Definitions are checked against the keys their kind declares when they load: a value of the wrong type, or a missing
   required key, is a `ConfigError` naming the definition.
 - Profile steps are checked against the keys they declare when a profile loads: a missing key, or a value of the wrong
@@ -90,6 +92,9 @@ what to use instead.
 - Fixed: a definition short of a key its loader needs failed with the loader's own `KeyError`, `IndexError` or
   `ValueError`. It is a `ConfigError` naming the definition (a loader's `ValueError` stays a `ValueError` too). A BCH or
   Reed-Solomon field polynomial that is not of degree `m` is refused.
+- Fixed: the blind Reed-Solomon scan had slowed several times over as definitions were added. It deinterleaves each
+  stream once for all codes, skips a trimmed copy of an interleaver it has, and tries one of more than 16 branches
+  only with the codes a shipped profile has behind it or whose codewords they divide.
 - Fixed: a framed link header whose frame leaves a payload no room looped forever transmitting; a payload too long for
   its frame now says so.
 - `tools/bench_fec.py`: BER and FER of the main codes (convolutional, LDPC, turbo, TPC, polar, short block, algebraic),

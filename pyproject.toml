@@ -52,6 +52,9 @@ Source = "https://github.com/anonoei/RPPS"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"rpps.source" = ["*.lua"]
+
 
 [tool.bumpver]
 current_version = "0.7.0"

@@ -192,3 +192,14 @@ def test_solve_saves_what_it_finds(tmp_path, config_layer, capsys, hdlc):
     assert "profile guess/found loads" in out
     got = np.asarray((rp.Data(bits.astype(bool), flush=True) / rp.code.scram.load("feedthrough/guess/found")).data)
     assert np.array_equal(got[20:].astype(np.uint8), hdlc[20:len(bits)])
+
+
+def test_a_long_interleaver_is_scanned_with_the_code_a_profile_has_behind_it():
+    """ATSC's 52 branches over RS(207,187), whose codewords they don't divide"""
+    code = rp.code.load("block/rs/207_187").encoder
+    msg = np.random.default_rng(5).integers(0, 256, 187*120)
+    sent = np.asarray(code.encode(msg, symbols=True)).astype(np.int64)
+    sent = rp.code.load("interleave/forney/52_4", trim=False).encoder.encode(sent, symbols=True)
+    hyps, _, _ = F.scan_rs(np.unpackbits(np.asarray(sent).astype(np.uint8)), names=["rs/207_187"])
+    best = max(hyps, key=lambda h: h.z)
+    assert best.params["interleaver"] == "forney/52_4"
