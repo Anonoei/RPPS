@@ -31,5 +31,20 @@ How it works (the floor, the detector, the levels it reads signals at) is in
 
 Each blind tool states its statistic and chance level, so "nothing found" is an answer. Which tool answers which question
 (symbol rate, constellation, FSK index, OFDM pilots, convolutional and block codes, scramblers, interleavers, frame
-markers) is tabled in [`rpps.analysis`](../api/analysis.md). What they find can be saved as a definition
-(`Guess.save`), and `rp.sync.AcquireFEC` finds a configured code on a live stream.
+markers) is tabled in [`rpps.analysis`](../api/analysis.md), and `rp.sync.AcquireFEC` finds a configured code on a live
+stream.
+
+## Keeping what was found
+
+What they find can be saved as a definition (`Guess.save`, and `save` on what `identify` found: a profile), in a config
+directory of yours (the first added with `rp.add_config_path` or `$RPPS_CONFIG`, or the one given), never over a file
+unless asked. From the shell:
+
+```
+python -m rpps solve bits.bin --save mine --dest my_config      # definitions guess/mine, and a profile guess/mine
+python -m rpps profile capture.cf32 --fs 2e6 --save mine --dest my_config   # profiles of the signals no shipped one decodes
+```
+
+The profile starts where each layer's words do (`{"sync": "skip", "count": n}`, an inversion, a byte's bits turned
+round, a deinterleaver), and for framed symbols finds the frames by their unique word. Where a layer cannot be run (an
+additive scrambler, whose seed and restarts are not known), `solve` writes no profile and says which.

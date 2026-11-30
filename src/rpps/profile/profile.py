@@ -24,6 +24,36 @@ def _warn(msg):
     from ..errors import ConfigWarning
     warnings.warn(msg, ConfigWarning, stacklevel=4)
 
+def _label(where, i, spec):
+    """How an error names a step: "step 3 'viterbi' (code conv)", numbered from 1 as the definition lists them"""
+    cat = next((k for k in dict.keys(spec) if k in _steps.REGISTRY), None)
+    if cat is None:
+        return f"{where}step {i + 1}"
+    kind, sid = dict.get(spec, cat), dict.get(spec, "id")
+    return f"{where}step {i + 1}{f' {sid!r}' if sid else ''} ({cat} {kind})"
+
+def _refused(step, rep):
+    """What a step's first operator takes ("SYMBOLS or CHANNEL") when `rep` is not among it, else None"""
+    for how, op in step.rx[:1]: # (the later ones take what it gives)
+        takes = op.takes(how != _steps.DECODE)
+        if takes is not None and rep not in takes:
+            return " or ".join(r.name for r in sorted(takes, key=lambda r: r.value))
+
+class _StepErrors(ConfigError):
+    """The steps of a profile that failed to build. errors: [(step's label, exception)]"""
+    def __init__(self, name, errors):
+        self.errors = errors
+        lines = [f"{label}: {e}" for label, e in errors]
+        super().__init__(f"profile {name}: {lines[0]}" if len(lines) == 1 else
+                         f"profile {name}: {len(lines)} steps failed\n  " + "\n  ".join(lines))
+
+def _raise_steps(e):
+    """The error to give for failed steps: a ConfigError, or a FileNotFoundError for one missing definition (which callers
+    catch)"""
+    first = e.errors[0][1]
+    kind = FileNotFoundError if len(e.errors) == 1 and isinstance(first, FileNotFoundError) else ConfigError
+    raise kind(str(e)) from first
+
 def _tracked(obj):
     """The profile and each of its steps (a branch's too) as rpps._config.Keys, which record what building reads"""
     def step(sp):
@@ -49,7 +79,10 @@ class Profile:
         if "steps" not in obj or not obj["steps"]:
             raise ConfigError(f"profile {name}: no steps")
         self.obj = obj = _tracked(obj)
-        self.steps = self._build()
+        try:
+            self.steps = self._build()
+        except _StepErrors as e:
+            _raise_steps(e)
         branch = [self.steps[-1]] if self.steps and self.steps[-1].category == "branch" else [] # (its `frame` can be driven)
         self.controls = _control.parse(obj.get("controls"), self.flat(self.steps) + branch, f"profile {name}")
         if self.steps[-1].category == "branch" and obj.get("parallel"):
@@ -99,7 +132,7 @@ class Profile:
         return Captures(spec, f"profile {self.name}: capture", self.params)
 
     # A profile's keys others read: what it needs to run (rpps.profile.info, the catalogue)
-    READ_ELSEWHERE = ("requires", "detect")
+    READ_ELSEWHERE = ("requires", "detect", "loopback")
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
     LATER_BRANCH = ("frame", "take", "select", "tx")
@@ -122,7 +155,8 @@ class Profile:
             if cat == "sync" and "method" in dict.keys(self._sync.get(dict.get(sp, "sync"), {})):
                 continue # (its method replaced at load: the step's own settings were for the one it names)
             exempt = (cat, "id", "comment") + self.LATER + (self.LATER_BRANCH + ("branches", "order") if cat == "branch" else ())
-            _config.warn_unused(sp, f"{where}: step {sid!r}", exempt, stacklevel=4)
+            known = _steps.step_keys(cat, dict.get(sp, cat)) if cat in _steps.REGISTRY else None
+            _config.warn_unused(sp, f"{where}: step {sid!r}", exempt, stacklevel=4, known=known or ())
         reads = getattr(self, "_ctx", {}).get("method_reads", {})
         for label, given in (("defaults", dict.get(self.obj, "defaults", None) or {}), ("sync", self._sync)):
             for kind, settings in given.items():
@@ -150,12 +184,12 @@ class Profile:
         at = [i for i, s in enumerate(specs) if "branch" in s]
         if at and (len(at) > 1 or at[0] != len(specs) - 1):
             raise ConfigError(f"profile {self.name}: one branch step, the last (it ends the chain)")
-        built = self._chain(specs[:-1] if at else specs, Rep.SAMPLES, ctx)
+        built, known = self._chain(specs[:-1] if at else specs, Rep.SAMPLES, ctx)
         if at:
-            built.append(self._branch(specs[-1], built[-1].gives if built else Rep.SAMPLES, ctx))
+            built.append(self._branch(specs[-1], built[-1].gives if built else Rep.SAMPLES, ctx, known))
         return built
 
-    def _branch(self, spec, rep, ctx):
+    def _branch(self, spec, rep, ctx, known=None):
         """The branch step: each branch's steps built as a chain from the trunk's output (rpps.profile.branch)"""
         from .steps import Step
         where = f"profile {self.name}: branch {spec['branch']!r}"
@@ -165,7 +199,14 @@ class Profile:
         order = list(spec.get("order", branches))
         if sorted(order) != sorted(branches):
             raise ConfigError(f"{where}: order {order} is not the branches {sorted(branches)}")
-        nested = {name: self._chain(list(branches[name]), rep, ctx) for name in order}
+        nested, failed = {}, []
+        for name in order:
+            try:
+                nested[name] = self._chain(list(branches[name]), rep, ctx, f"branch {name!r} ", known)[0]
+            except _StepErrors as e:
+                failed += e.errors
+        if failed:
+            raise _StepErrors(self.name, failed)
         ids = [st.id for chain in nested.values() for st in chain]
         dup = sorted({i for i in ids if ids.count(i) > 1})
         if dup:
@@ -173,16 +214,35 @@ class Profile:
         return Step("branch", str(spec["branch"]), [], [], rep, rep, spec, nested, str(spec.get("id", spec["branch"])),
                     {"frame": "live"} if "frame" not in spec else {}) # (frames a control starts, when it has no fixed length)
 
-    def _chain(self, specs, rep, ctx):
-        """A list of step specs built in order from `rep`"""
+    def _chain(self, specs, rep, ctx, where="", known=None):
+        """(the steps, built in order from `rep`; the representation the last gives, where a step says it). Every step that
+        fails to build, or can't take what the steps before it give, is reported together. where: what the steps are in
+        ("branch 'x' "). known: the representation of the input where a step before made it, None: the source's, which may
+        be any (a demodulator's symbols), until a step changes it"""
+        failed = []
+        def build(i, spec, rep):
+            try:
+                return _steps.build(spec, rep, ctx)
+            except (ConfigError, FileNotFoundError, ValueError, TypeError, KeyError) as e:
+                failed.append((_label(where, i, spec), e))
         # A step can refer to one after it (a pilot equalizer to its carriers): build those first
-        early = {i: _steps.build(s, None, ctx) for i, s in enumerate(specs) if s.get("symbol") == "carriers"}
+        early = {i: build(i, s, None) for i, s in enumerate(specs) if s.get("symbol") == "carriers"}
         built = []
         for i, spec in enumerate(specs):
-            st = early.get(i) or _steps.build(spec, rep, ctx)
+            st = early[i] if i in early else build(i, spec, rep)
+            if st is None:
+                rep = known = None # (what it would give is unknown: the next step is built, its input unchecked)
+                continue
+            if known is not None and (wrong := _refused(st, known)):
+                prev = f"step {built[-1].id!r}" if built else "the step before the branches"
+                failed.append((_label(where, i, spec), ConfigError(f"takes {wrong}, but {prev} gives {known.name}")))
             st.takes = rep
+            if known is not None or st.gives != rep:
+                known = st.gives
             rep = st.gives
             built.append(st)
+        if failed:
+            raise _StepErrors(self.name, failed)
         if self._sync.get("timing", {}).get("fuse", True):
             self._fuse(built)
         for i, st in enumerate(built):
@@ -190,7 +250,7 @@ class Profile:
                 self._template(i, specs, built)
             elif st.category == "sync" and st.kind == "frame" and getattr(st.obj, "preamble", 0) is None:
                 self._frame_template(i, specs, built)
-        return built
+        return built, known
 
     def _frame_template(self, i, specs, built):
         """A frame sync's preambles: words given as bits through the transmit side (`_symbols`), complex ones as they are"""
@@ -568,7 +628,7 @@ def load(name, sync=None, **params):
     sync: per sync kind, the method and its settings, over the profile's defaults: `sync={"timing": {"method": "known"}}`"""
     file = _config.find("profile", name)
     if file is None:
-        raise FileNotFoundError(f"profile/{name}: not found, have {_config.ls('profile')}")
+        raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
     resolved = _config.resolve_file(file, params, f"profile/{name}")
     out = Profile(name, resolved, sync=sync, params=_config.declared(resolved))
     out.given, out._loaded = dict(params), True

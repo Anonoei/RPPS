@@ -33,5 +33,6 @@
       "default": {"s2x": {"param": "s2x"}},
       "drive": {"pls": {"s2x": "s2x"}}
     }
-  }
+  },
+  "loopback": {"bytes": 2000}
 }

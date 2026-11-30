@@ -65,6 +65,19 @@ def cmd_ls(args):
     width = min(shutil.get_terminal_size((100, 20)).columns, 120)
     if not rp._config._SHIPPED:
         print(f"Only the user's definitions ($RPPS_CONFIG_SHIPPED=0): {', '.join(str(r) for r in rp._config.roots()) or 'none'}")
+    if len(rp.config_paths()) > rp._config._SHIPPED: # (the user's own: their names)
+        print("Config paths: " + ", ".join(f"{n} ({r})" for n, r in rp.config_paths()))
+    if rp.selected_paths():
+        print(f"The blind tools try only the paths {', '.join(rp.selected_paths())} and what their definitions use "
+              "($RPPS_CONFIG_BLIND)")
+    if args.path:
+        try:
+            found = rp._config.in_path(args.path, all=args.all)
+        except rp.errors.ConfigError as e:
+            print(e, file=sys.stderr)
+            return 1
+        _show(f"In {args.path}", found, width)
+        return 0
     if rp._config.selected_tags():
         print(f"The blind tools try only tags {', '.join(rp._config.selected_tags())} and untagged definitions ($RPPS_CONFIG_TAGS)")
     if args.tags:
@@ -86,13 +99,65 @@ def cmd_ls(args):
 
 
 def cmd_steps(args):
-    """The step kinds a profile's "steps" can name, by category, and the methods of the sync kinds that have them"""
+    """The step kinds a profile's "steps" can name, by category, and the methods of the sync kinds that have them; with a
+    category (a kind, a method), what each takes"""
     from rpps.profile import steps
     width = min(shutil.get_terminal_size((100, 20)).columns, 120)
+    if args.category:
+        from rpps.errors import ConfigError
+        try:
+            print(steps.describe(args.category, args.kind, args.method, width), end="")
+        except ConfigError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     print("A profile step is {\"<category>\": \"<kind>\", ...}, in receive order (python -m rpps show profile/<family>/<mode> for examples):")
     _show("Step kinds", steps.kinds(), width)
     _show("Sync methods  (\"method\" on the step, or \"defaults\": {\"timing\": {\"method\": ...}})",
           {k: steps.methods(k) for k in sorted(steps.METHODS)}, width)
+    return 0
+
+
+def cmd_keys(args):
+    """The keys a resource's definitions take, by type (rpps._config.declare_definition)"""
+    import rpps as rp
+    from rpps import _definitions_doc as D
+    if args.resource is None:
+        print("Resources (rpps keys <resource> [<type>]):  " + ", ".join(D._title(*k) for k in D.kinds()))
+        return 0
+    try:
+        print(D.text(args.resource, args.type, min(shutil.get_terminal_size((100, 20)).columns, 120)), end="")
+    except rp.errors.ConfigError as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_schema(args):
+    """A JSON Schema of profile definitions (the step kinds and the keys they declare: rpps.profile.schema), or of a
+    resource's ("fec/block": its declared keys). --all DIR writes every one"""
+    import rpps as rp
+    from rpps import _definitions_doc as D
+    if args.all:
+        out = Path(args.all)
+        out.mkdir(parents=True, exist_ok=True)
+        for domain, base in D.kinds():
+            name = D._title(domain, base)
+            (out / f"{name.replace('/', '-')}.schema.json").write_text(json.dumps(D.schema(name), indent=1) + "\n")
+        (out / "profile.schema.json").write_text(json.dumps(rp.profile.schema(), indent=1) + "\n")
+        print(out)
+        return 0
+    try:
+        schema = rp.profile.schema() if args.resource in (None, "profile") else D.schema(args.resource)
+    except rp.errors.ConfigError as e:
+        print(e, file=sys.stderr)
+        return 1
+    text = json.dumps(schema, indent=1)
+    if args.out:
+        Path(args.out).write_text(text + "\n")
+        print(args.out)
+    else:
+        print(text)
     return 0
 
 
@@ -105,15 +170,37 @@ def cmd_show(args):
         return 1
     file = _config.find(domain, rest)
     if file is None:
-        print(f"{args.ref}: not found", file=sys.stderr)
+        print(f"{args.ref}: not found{_config.hint(domain, rest, _config.ls(domain))}", file=sys.stderr)
         return 1
     v = _config._variant(file)
     where = f"a variant in {v[0]}" if v is not None else str(file)
-    print(f"# {where}" + ("  (extends applied)" if "extends" in _config.read_raw(file) else ""))
+    extended = "  (extends applied)" if "extends" in _config.read_raw(file) else ""
     obj = _config.expand(file)
+    base = obj.get("base")
+    if args.param:
+        try:
+            obj = _config.resolve_file(file, _params(args.param), args.ref)
+        except _config.ConfigError as e:
+            print(e, file=sys.stderr)
+            return 1
     obj.pop("define", None) # (its values are put where they are used)
+    obj.pop("base", None) # (the folder says it: what is printed can be saved as a file)
+    print(f"# {where}{extended}  (loader: {base})")
     print(_config.format_json(obj))
     return 0
+
+
+def cmd_check(args):
+    """Whether a definition is right: every variant's errors and unused keys, the steps, and with --loopback what a
+    transmission of random bytes gives back (rpps.profile.check)"""
+    import rpps as rp
+    try:
+        r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, **_params(args.param))
+    except (FileNotFoundError, rp.errors.ConfigError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(r.text())
+    return 0 if r.ok else 1
 
 
 def cmd_graph(args):
@@ -353,8 +440,14 @@ def cmd_profile(args):
     for i, s in enumerate(sv):
         print(f"  {i:>2}  {s.describe()}")
     out = open(args.json, "a") if args.json else None
-    for p in rp.analysis.profile(src, signals=idx, survey=sv, blocks=args.blocks, blind=not args.no_blind):
+    for k, p in enumerate(rp.analysis.profile(src, signals=idx, survey=sv, blocks=args.blocks, blind=not args.no_blind)):
         print(f"\n{p}")
+        if args.save and p.fec is not None and p.fec.found and not p.fec.profile_name:
+            at = re.match(r"signal (\d+)", p.name) # (its survey index)
+            try:
+                print(f"wrote {p.fec.save(f'{args.save}_{at[1] if at else k}', args.dest)}")
+            except (FileExistsError, rp.errors.ConfigError) as e:
+                print(f"profile --save: {e}", file=sys.stderr)
         if out:
             out.write(json.dumps({"file": str(args.file), "mid": p.signal.mid, "profile": p.to_dict()}, default=str) + "\n")
     if out:
@@ -403,6 +496,25 @@ def cmd_solve(args):
         print("  nothing found: no code, RS, scrambler or PRBS (white under every test: encrypted, compressed, or too short)")
     for h, g in found:
         print(f"  {h.kind}: {h.name}  (z {h.z:.1f})" + (f"\n      save to decode with it: {g!r}" if g is not None else ""))
+    if args.save:
+        frames, mod = None, args.mod if np.iscomplexobj(x) else None
+        if np.iscomplexobj(x) and fr is not None: # (the layers are of the frames' payload bits)
+            cut = A.framing.frames.cut(x, fr, grid=A.framing.frames.grid_of(args.mod))
+            frames = (cut[:, :fr.uw_length].mean(axis=0), fr.period)
+        try:
+            files, why = A.identify.save(found, args.save, args.dest, mod, frames=frames)
+        except (FileExistsError, rp.errors.ConfigError) as e:
+            print(f"solve --save: {e}", file=sys.stderr)
+            return 1
+        for f in files:
+            print(f"wrote {f}")
+        if why:
+            print(f"no profile: {why}")
+        else:
+            root = files[-1].parents[2]
+            rp.add_config_path(root)
+            rp.profile.load(f"guess/{args.save.lower()}")
+            print(f"profile guess/{args.save.lower()} loads (RPPS_CONFIG={root})")
     return 0
 
 
@@ -465,6 +577,7 @@ def main(argv=None):
     p_ls = sub.add_parser("ls", help="list the definitions there are, by resource")
     p_ls.add_argument("category", nargs="*", choices=list(CATEGORIES), help="limit output to these categories (default: all)")
     p_ls.add_argument("--tag", help="only the definitions with this tag (a standard or system: dvb-s2, ccsds, ...), across every resource")
+    p_ls.add_argument("--path", help="only the definitions of this config path (its name; builtin: the shipped ones)")
     p_ls.add_argument("--tags", action="store_true", help="list the tags and how many definitions carry each")
     p_ls.add_argument("--all", action="store_true", help="also the abstract parents other definitions extend")
     p_ls.add_argument("--blind", action="store_true",
@@ -472,11 +585,35 @@ def main(argv=None):
     p_ls.set_defaults(fn=cmd_ls)
 
     p_steps = sub.add_parser("steps", help="list the step kinds and sync methods a profile can use")
+    p_steps.add_argument("category", nargs="?", help="show the keys of this category's kinds (signal, sync, wave...)")
+    p_steps.add_argument("kind", nargs="?", help="of this kind")
+    p_steps.add_argument("method", nargs="?", help="of this method of a sync kind")
     p_steps.set_defaults(fn=cmd_steps)
+
+    p_k = sub.add_parser("keys", help="the keys a resource's definitions take: fec/block rs, crc, sequence word")
+    p_k.add_argument("resource", nargs="?", help="a resource, or resource/folder (default: list them)")
+    p_k.add_argument("type", nargs="?", help="one type of it")
+    p_k.set_defaults(fn=cmd_keys)
+
+    p_sc = sub.add_parser("schema", help="JSON Schemas of definition files, for an editor's completion and hover help")
+    p_sc.add_argument("resource", nargs="?", help="profile (default), or a resource: crc, fec/block...")
+    p_sc.add_argument("-o", "--out", help="write it here (default: stdout)")
+    p_sc.add_argument("--all", metavar="DIR", help="write every resource's schema into this directory")
+    p_sc.set_defaults(fn=cmd_schema)
 
     p_show = sub.add_parser("show", help="print a definition, e.g. fec/block/rs/204_188")
     p_show.add_argument("ref", help="<resource>/<name>")
+    p_show.add_argument("--param", action="append", default=[], metavar="NAME=VALUE",
+                        help="fill the params in, this one so (repeatable; the others their defaults)")
     p_show.set_defaults(fn=cmd_show)
+
+    p_ck = sub.add_parser("check", help="whether a definition or profile is right: every error at once, a loopback")
+    p_ck.add_argument("ref", help="a profile's name, <resource>/<name>, or a .json file")
+    p_ck.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    p_ck.add_argument("--loopback", action="store_true", help="transmit random bytes through the profile and receive them")
+    p_ck.add_argument("--bytes", type=int, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
+                      "else 4096)")
+    p_ck.set_defaults(fn=cmd_check)
 
     p_gr = sub.add_parser("graph", help="what a definition does and needs, as a flow chart: gsm/downlink, crc/crc32_ieee")
     p_gr.add_argument("ref", help="a profile's name, or <resource>/<name>")
@@ -560,12 +697,18 @@ def main(argv=None):
     p_pr.add_argument("--blocks", type=int, default=450, help="blocks of 16384 samples each chain runs over (default: 450)")
     p_pr.add_argument("--no-blind", action="store_true", help="skip the blind tools where no definition fits (faster)")
     p_pr.add_argument("--json", help="also append each profile as a JSON line here")
+    p_pr.add_argument("--save", metavar="NAME", help="save the profile of each signal decoded with no shipped profile as "
+                      "guess/NAME_<index>")
+    p_pr.add_argument("--dest", help="--save: the config directory, or a config path's name (default: the first of $RPPS_CONFIG)")
     p_pr.set_defaults(fn=cmd_profile)
 
     p_so = sub.add_parser("solve", help="what a demodulated bit or symbol stream carries: codes, RS, scramblers, frames")
     p_so.add_argument("file", help="bits (one a byte, or packed with --format bytes), or a .npy of bits or complex symbols")
     p_so.add_argument("--format", choices=["bits", "bytes", "npy"], default="bits", help="how the file holds the bits")
     p_so.add_argument("--mod", default="qpsk", help="constellation of a symbol file (default: qpsk)")
+    p_so.add_argument("--save", metavar="NAME", help="save what was found as definitions guess/NAME and, where every layer "
+                      "runs as found, a profile guess/NAME")
+    p_so.add_argument("--dest", help="--save: the config directory, or a config path's name (default: the first of $RPPS_CONFIG)")
     p_so.set_defaults(fn=cmd_solve)
 
     p_fmt = sub.add_parser("fmt", help="rewrite config json files in one style")

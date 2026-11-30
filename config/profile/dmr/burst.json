@@ -30,6 +30,12 @@
       "gate": 0
     }
   },
+  "loopback": {
+    "branches": {"slot": 0, "data": 0},
+    "frames": 6,
+    "rate": 4800,
+    "fields": {"fs": {"word": "bs_data"}, "slot_type": {"cc": 5, "dt": 3}}
+  },
   "steps": [
     {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "h": 0.27, "sps": {"param": "sps"}},

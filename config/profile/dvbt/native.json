@@ -32,6 +32,7 @@
     "min_samples": "Fs*0.1",
     "comment": "baud: the subcarrier spacing (8 MHz channels)"
   },
+  "loopback": {"data": "ts", "bytes": 37600},
   "steps": [
     {
       "sync": "ofdm",

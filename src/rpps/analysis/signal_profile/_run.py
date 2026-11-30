@@ -6,7 +6,7 @@ from ._chain import _Chain
 from ._result import FOUND, GUESS, SignalProfile, Step, UNSOLVED
 
 def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18,
-            max_blocks=None, progress=None, jobs=1, hint=None):
+            max_blocks=None, progress=None, jobs=1, hint=None, paths=None, tags=None):
     """Profiles of signals in a capture: [SignalProfile], in the order chosen
 
     source: an rp.source Source (File, Memory: a live device is best captured into Memory first, as the chains run slower
@@ -29,7 +29,12 @@ def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True
         selected tags and effort level go along)
     hint: hint(signal) -> None or {"baud": the symbol rate, "codes": the convolutional definitions to try (names in
         config/fec/conv), "blind": False to skip the blind tools}: what an earlier look at the same signal (another
-        capture of it) found, so it is not searched for again"""
+        capture of it) found, so it is not searched for again
+    paths, tags: narrow what is tried to these config paths / tags, for this call (rp.selecting); None: as selected"""
+    if paths is not None or tags is not None:
+        from ... import _config
+        with _config.selecting(_config.KEEP if paths is None else paths, _config.KEEP if tags is None else tags):
+            return profile(source, signals, freq, blocks, block, blind, survey, symbols, max_blocks, progress, jobs, hint)
     from ..spectrum.signal import survey as _survey
     tell = progress or (lambda *a: None)
     sv = survey if survey is not None else None

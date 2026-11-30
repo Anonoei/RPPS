@@ -7,7 +7,8 @@ loader within the resource (its "base", below) and its `type` the implementation
 docstring of the module linked.
 
 - **Search order:** `rp.add_config_path(dir)` and `$RPPS_CONFIG`, then the shipped `config/` (`rpps/config` in a wheel).
-  Your directory is searched first, so it can also override shipped definitions.
+  Your directory is searched first, so it can also override shipped definitions. Each directory has a name
+  ([below](#named-config-paths)).
 - **Loading:** `rp.load("<resource>/<name>", **params)` loads any definition; each package has its own loader too
   (table below). `params` with `{"param": ...}` and `{"expr": ...}` values are evaluated at load.
 - **Listing:** `python -m rpps ls [<resource> ...]`, `python -m rpps show <resource>/<ref>`, `rp.tagged("dvb-s2")`.
@@ -24,9 +25,43 @@ python -m rpps ls sequence scramble   # some resources
 --8<-- "examples/own_definitions.py"
 ```
 
+## Named config paths
+Keep what belongs together in a directory of its own (the signals of an HF station, of a VHF one) and give it a name.
+A directory's name is the one given, else its folder's; the shipped one is `builtin`.
+
+```
+export RPPS_CONFIG="my-hf=/cfg/hf:my-vhf=/cfg/vhf"     # ";" between them on Windows
+python -m rpps ls --path my-hf                         # what a lookup finds in it
+RPPS_CONFIG_BLIND=my-hf python -m rpps profile capture.cf32 --fs 2e6
+```
+```python
+# docs: skip
+rp.add_config_path("/cfg/hf", name="my-hf")
+rp.select_paths(["my-hf"])                             # None: every directory again
+rp.config_paths()                                      # [(name, directory)], highest priority first
+```
+
+One program can run finders side by side, each with its own selection:
+
+```python
+# docs: skip
+with rp.selecting(paths=["my-hf"]):                       # this thread or task, for the code within
+    hf = rp.analysis.profile(hf_capture)
+vhf = rp.analysis.profile(vhf_capture, paths=["my-vhf"])  # or for one call
+rx = front + rp.sync.AcquireFEC(paths=["my-vhf"])         # or a stage's own, as long as it runs
+```
+
+`select_paths` narrows only the blind tools: they try the definitions of the selected directories **and whatever those
+use** from any other, so a profile of yours that names a shipped K=7 code, a header's table and a pulse brings them, and
+what they use in turn, along. Everything still loads by name. Select `builtin` too for the broad searches (any CRC, any
+convolutional code, every constellation): a selection that uses none leaves a blind search nothing of that kind to try.
+With `select_tags`, a definition must pass both. A file that overrides a shipped name belongs to the directory a lookup
+finds it in. `save` (and `--dest`) takes a path's name for its directory.
+
 ## Only your definitions, or only some standards
 The shipped definitions are many, and the blind tools (survey, identify, solve, the catalogue) try every one that fits.
-Where most of those signals never appear, that time buys nothing. Two switches narrow it:
+Where most of those signals never appear, that time buys nothing. Besides [selected paths](#named-config-paths), two
+switches narrow it:
 
 - **Only your directories**: `RPPS_CONFIG=/my/config RPPS_CONFIG_SHIPPED=0`, or in code
   `rp.add_config_path("/my/config"); rp.use_shipped(False)`. Nothing shipped is found or tried. Copy in what you use
@@ -319,6 +354,24 @@ is read; `fmt` cuts a long one where a sentence or clause ends:
 
 Every shipped definition has a `comment` (a system its `title`), and one with tags a `ref`, its own or a parent's.
 
+## What a definition takes
+Each kind of definition declares its keys, by resource, folder and `type`: a missing required one or a value of the wrong
+type is an error naming the definition when it loads.
+
+```
+python -m rpps keys fec/block rs        # a Reed-Solomon code's keys; `rpps keys` lists the resources
+python -m rpps schema crc -o crc.schema.json     # a JSON Schema, for an editor
+python -m rpps schema --all .vscode/schemas      # every resource's, and the profiles' (tools/builder.py -s does)
+```
+
+[Definition keys](../api/keys.md) lists them all. A definition of your own kind declares its keys where you register
+its loader:
+
+```python
+# docs: skip
+rp._config.declare_definition("gain", {"k": "float! the gain"})
+```
+
 ## Keys nothing reads
 A key that nothing reads is reported when the definition or profile loads, as an `rp.errors.ConfigWarning` naming it:
 a misspelling (`"cutof"`), or a setting the method it names does not take (a loop's `"alpha"` on a block estimator).
@@ -328,6 +381,8 @@ were for the method it named, and are not reported. A loader that designs someth
 rate is known) takes the keys it will use when it loads, so they count. The tests turn the warning into an error.
 
 ## Adding
+`python -m rpps check <ref or file>` says everything wrong with one ([Profiles: Checking one](profiles.md#checking-one)).
+
 - **A definition**: drop a JSON in the right folder. A variant of one that exists: a child that `extends` it. A tag it needs: add it to [tags.json](https://github.com/Anonoei/RPPS/blob/main/config/tags.json).
 - **Your own**: keep a folder laid out like this one and call `rp.add_config_path(dir)` or set `$RPPS_CONFIG`. It is searched first, so it can also override shipped definitions.
 - **A category**: add the folder (named as the category: the folder says the loader) and `_config.register_domain("<domain>").register("<category>", loader)`, where `loader(name, obj)` builds the object (reading, through `obj`, every key it uses: what it never reads is reported).

@@ -148,7 +148,9 @@ def locate(ref: str, path=None):
     if len(hits) > 1:
         raise ConfigError(f"{ref} is ambiguous: {[f'{k}/{n}' for _, k, n in hits]}")
     if not hits:
-        raise FileNotFoundError(f"{ref}: no code definition (give <kind>/<name>, kind one of {KINDS}), see rp.code.ls()")
+        have = [f"{k}/{n}" for k, names in ls(path).items() for n in names]
+        raise FileNotFoundError(f"{ref}: no code definition (give <kind>/<name>, kind one of {KINDS}){_config.suggest(ref, have)}"
+                                ", see rp.code.ls()")
     return hits[0]
 
 def mother(generator, constraint=None):

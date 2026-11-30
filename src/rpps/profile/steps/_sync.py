@@ -4,7 +4,7 @@ import numpy as np
 from ... import _config
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, register_step, register_sync_method, _by_method, _sync_method, _need, _given, _complex, _word
+from ._core import STAGE, register_step, register_sync_method, _by_method, _sync_method, _need, _given, _complex, _word, _one
 
 def _layout_source(spec):
     """The layout file of an equalizer step (its load arguments' definition), None when the step names none"""
@@ -215,7 +215,10 @@ def _cma(m, rep, ctx):
 def _sync_one(kind):
     """A sync kind with a single way to do it: make(m, ctx) -> the stage"""
     def deco(make):
-        register_step("sync", kind)(lambda _, spec, rep, ctx: ([(STAGE, make(_sync_method(kind, spec, ctx), ctx))], [], rep))
+        def builder(_, spec, rep, ctx):
+            return [(STAGE, make(_sync_method(kind, spec, ctx), ctx))], [], rep
+        builder.__doc__ = make.__doc__
+        register_step("sync", kind)(builder)
         return make
     return deco
 
@@ -304,6 +307,13 @@ def _align(m, ctx):
     return sync.Align(_need(m, "period", "align"), markers=m.get("markers"), pattern=m.get("pattern"), unit=m.get("unit", 8),
                       polarity=m.get("polarity", True), name=m.get("name", "align"), start=m.get("start", "any"),
                       publish=m.get("publish", False), **_given(m, ("check", "ok", "acquire", "threshold", "misses", "stride")))
+
+@register_step("sync", "skip")
+@_one
+def _skip(spec, ctx):
+    """The first "count" bits left out: where a code's words start, when known (rpps.sync.Skip)"""
+    from ... import sync
+    return sync.Skip(_need(spec, "count", "sync skip"))
 
 @register_step("sync", "startstop")
 def _startstop(kind, spec, rep, ctx):

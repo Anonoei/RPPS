@@ -24,7 +24,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import Stage
-from ..errors import NoLock
+from ..errors import ConfigError, NoLock
 from ..math.interp import peak
 from ..math.prob import mixture_variance
 from .rate import find_baud, find_rolloff, nearest_rolloff
@@ -97,6 +97,7 @@ def candidates(names=None):
     from .. import symbol  # Late: symbol imports after sync
     from .. import _config
     where = _config.state()
+    chosen = names is None
     if names is None: # The PSK, QAM and APSK families' own point sets: a child (a labelling, rotation or radii of a parent)
         names = _CANDIDATES.get((where, None))                             # is not another modulation
         if names is None:
@@ -113,6 +114,9 @@ def candidates(names=None):
             pts.flags.writeable = False
             _CANDIDATES[(where, name)] = pts
         out[name] = pts
+    if chosen and not out:
+        raise ConfigError("no constellation to look for: the selected tags or config paths leave the blind tools none (add "
+                          "\"builtin\" to rp.select_paths, or give `names`)")
     return out
 
 def turned_candidates(names):

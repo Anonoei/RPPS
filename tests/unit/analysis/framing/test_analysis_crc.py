@@ -55,8 +55,8 @@ def test_guess_saves_and_loads(tmp_path):
     F = frames(rng, code, [70, 90], 12)
     f = C.search(F)
     assert f is not None and (f.width, f.poly) == (10, 0x233)
-    f.guess.save("found", path=tmp_path)
-    loaded = rp.link.load("crc/guess/found", path=tmp_path).encoder
+    f.guess.save("found", tmp_path)
+    loaded = rp.link.load("crc/guess/found", path=tmp_path/"crc").encoder
     assert all(loaded.syndrome(x) == 0 for x in F)
 
 def test_header_fill_and_trailer():

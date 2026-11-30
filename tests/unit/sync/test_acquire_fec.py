@@ -76,17 +76,18 @@ def test_stage_gives_the_same_output_whatever_the_cut(dvbs):
 
 @pytest.mark.kernels
 def test_a_stream_that_ends_early_is_decided_on_what_it_holds(dvbs):
-    """30000 symbols: past the first window (2048 + 2^14), short of the doubled one. Without an end the stage keeps
+    """14000 symbols: past the first window (2048 + 2^13), short of the doubled one. Without an end the stage keeps
     waiting; flushed, it decides on every symbol past `skip`, blind pass included (what identify(blind=True) gives on
     them), whatever the cut"""
-    x = slipped(dvbs[0])[:30000]
-    _, stream = run_stage(x, 4096, rp.sync.AcquireFEC(blind=True))
+    x = slipped(dvbs[0])[:14000]
+    stage = lambda: rp.sync.AcquireFEC(window=2**13, blind=True)
+    _, stream = run_stage(x, 4096, stage())
     assert not stream.est["fec"].complete
     ref = F.identify(x[2048:], "qpsk", blind=True)
-    for blocks in (777, 30000):
-        _, stream = run_stage(x, blocks, rp.sync.AcquireFEC(blind=True), flush=True)
+    for blocks in (777, len(x)):
+        _, stream = run_stage(x, blocks, stage(), flush=True)
         f = stream.est["fec"]
-        assert f.complete and f.found and f.name == "k7_171_133/3_4" and f.n == 30000 - 2048
+        assert f.complete and f.found and f.name == "k7_171_133/3_4" and f.n == len(x) - 2048
         assert [h.name for h in f.inner] == [h.name for h in ref.inner]
 
 @pytest.mark.kernels

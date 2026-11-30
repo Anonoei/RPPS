@@ -39,6 +39,7 @@ def project_name() -> str:
 
 def cmd_setup(args) -> None:
     py("pip", "install", "-e", ".[dev]")
+    py("rpps", "schema", "--all", str(ROOT / ".vscode" / "schemas")) # (the editor's: .vscode/settings.json)
 
 
 def cmd_compile(args) -> None:

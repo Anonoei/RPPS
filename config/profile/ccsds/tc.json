@@ -34,6 +34,7 @@
     "min_samples": "sps*200",
     "comment": "any symbol rate"
   },
+  "loopback": {"bytes": 20},
   "steps": [
     {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
     {"sync": "timing", "method": "oerder_meyr", "min_symbols": 128, "gate": 0, "clock": false},

@@ -25,6 +25,7 @@
     "min_samples": "2*sps*33282",
     "comment": "any symbol rate: given, or measured; bw for the widest roll-off"
   },
+  "loopback": {"branches": {"a": 32128}, "frames": 3, "rate": 1000000, "fields": {"pls": {"modcod": 4, "pilots": 1}}},
   "steps": [
     {"wave": "shape", "pulse": {"param": "pulse"}, "sps": {"param": "sps"}},
     {"sync": "timing"},

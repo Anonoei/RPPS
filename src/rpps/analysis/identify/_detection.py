@@ -66,17 +66,14 @@ class CodeDetection:
     def definition(self):
         return {"base": "profile", "comment": f"detected by rp.analysis.identify.identify: {self}", "steps": self.steps}
 
-    def save(self, name, path=None):
-        """Write config/profile/guess/<name>.json (or <path>/guess/<name>.json). Returns the file"""
-        import json
-        from pathlib import Path
+    def save(self, name, dest=None, overwrite=False):
+        """Write <dest>/profile/guess/<name>.json, a profile "guess/<name>" that decodes from the timed symbols, and return
+        the file (rp.save). dest: a config directory laid out like config/; default the first one added with
+        `rp.add_config_path`, never the shipped one. Refuses to replace a file unless `overwrite`"""
         from ... import _config
-        base = Path(path) if path else _config.find_config("profile")
-        folder = base / "guess"
-        folder.mkdir(parents=True, exist_ok=True)
-        f = folder / f"{name.lower()}.json"
-        f.write_text(json.dumps(_config.file_obj("profile", ("guess", f.stem), self.definition()), indent=1)) # (no "base")
-        return f
+        if not self.found:
+            raise ValueError(f"no code found: {self}")
+        return _config.save("profile", "profile", f"guess/{name.lower()}", self.definition(), dest, overwrite)
 
     def __str__(self):
         if not self.found:

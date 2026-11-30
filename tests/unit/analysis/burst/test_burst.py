@@ -1,8 +1,10 @@
 """TDMA bursts demodulated on their shared preamble (rpps.analysis.burst)"""
 import numpy as np
+import pytest
 
 import rpps as rp
 from rpps.analysis import burst
+from rpps.analysis.burst import demod as D
 from rpps.analysis.framing import frames as FR
 
 def tdma(rng, frames=3, slots=(0, 2, 3, 5), fs=2e6, baud=250e3, frame=4.8e-3, slot=0.6e-3, noise=0.08):
@@ -20,6 +22,18 @@ def tdma(rng, frames=3, slots=(0, 2, 3, 5), fs=2e6, baud=250e3, frame=4.8e-3, sl
             sent.append(syms)
     x += noise*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
     return x, fs, baud, sent, q
+
+@pytest.mark.parametrize("slots, within", [((0,), 1.0), ((0, 2, 3, 5), 0.4)])
+def test_the_frame_is_fitted_to_the_starts(slots, within):
+    """The period from the starts of every slot, not the grid a time unit was found on (once 1 sample in 9600 off). The
+    starts here are drawn 0..5 samples late; measured over 20 seeds: 0.59 samples off at most (one slot), 0.20 (four)"""
+    x, fs, baud, _, _ = tdma(np.random.default_rng(11), frames=10, slots=slots)
+    assert abs(burst.demodulate(x, fs).frame*fs - 9600) < within
+
+def test_refit_leaves_a_frame_no_slot_recurs_in():
+    starts = np.array([0.0, 1.3, 2.9])
+    assert D._refit(starts, 10.0, 0.01) == 10.0
+    assert D._refit(np.arange(8)*5.0 + 0.4, 5.001, 0.05) == pytest.approx(5.0, abs=1e-9)
 
 def test_every_burst_on_its_own_carrier_and_phase():
     x, fs, baud, sent, q = tdma(np.random.default_rng(7))

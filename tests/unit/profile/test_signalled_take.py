@@ -132,9 +132,8 @@ def test_a_trunk_step_signals_the_ranges(rng):
     """A framed header in the trunk reading every frame whole: its fields hold from where its payload starts (bit 32), for
     the frames that start at or after it"""
     bits, sent = frames(SIGNALS, rng)
-    trunk = ({"link": "header", "id": "t", "name": "test_take/sig", "length": FRAME},)
-    with pytest.raises(ConfigError, match="fresh"):
-        profile(take={"step": "t", "fresh": True, "ranges": [[0, 8]]}, trunk=({"code": "uncoded", "id": "t"},)).rx()
+    with pytest.raises(ConfigError, match="fresh"): # (a step that publishes no fields to be fresh)
+        profile(take={"step": "t", "fresh": True, "ranges": [[0, 8]]}, trunk=({"signal": "conjugate", "id": "t"},)).rx()
 
 @pytest.mark.parametrize("take", [
     {"step": "nope", "ranges": [[0, 8]]},
@@ -160,7 +159,7 @@ def test_frame_lengths_drive_the_branchs_own_steps(rng):
         assert [bytes(m.payload) for m in raw] == [np.packbits(want([f], [s])).tobytes() for f, s in zip(sent, SIGNALS)]
         assert np.array_equal(got, want(sent, SIGNALS))
     with pytest.raises(ConfigError, match="inside its branches"):
-        trunk = ({"link": "header", "id": "t", "name": "test_take/sig"},)
+        trunk = ({"sync": "delimit", "id": "t", "word": 126, "bits": 8},)
         profile(trunk=trunk, controls={"split": {"drive": {"t": {"length": "items"}}}}).rx()
 
 def test_on_change_drives_only_when_a_value_differs(rng):
@@ -280,7 +279,7 @@ def test_controls_from_the_frames_start(rng):
     got = sizes({"at": "frame"})
     assert [b for b, _ in got] == [8*n for n in counts for _ in range(4//n)] # each body frame cut as its own header says
     assert [b for b, _ in sizes({})] != [b for b, _ in got]
-    trunk = {"link": "header", "id": "t", "name": "test_take/sig", "length": FRAME}
+    trunk = {"sync": "delimit", "id": "t", "word": 126, "bits": 8}
     controls = {"t": {"at": "frame", "drive": {"raw": {"length": 32}}}}
     with pytest.raises(ConfigError, match="a header's in a branch"):
         Profile("test/take", {"steps": [trunk, spec], "controls": controls}).rx()

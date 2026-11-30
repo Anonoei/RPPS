@@ -23,6 +23,7 @@
       "gate": 0
     }
   },
+  "loopback": {"bytes": 60, "frames": 6, "comment": "the first frame may pass before the timing settles"},
   "steps": [
     {"signal": "lowpass", "cutoff": 9000.0, "transition": 5000.0, "atten_db": 40},
     {"wave": "fm", "deviation": {"param": "deviation"}},

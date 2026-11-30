@@ -15,6 +15,11 @@ sample rate and bandwidth, the steps and branches in receive order with the defi
 header drives which step, the messages it gives, and the definitions that extend it or name it; as a tree, a Mermaid
 flowchart or an HTML page. Any definition can be charted by its path (`fec/block/rs/204_188`).
 
+## Whether it is right
+
+`rp.profile.check("mine/mode", loopback=True)` (`python -m rpps check`) loads every variant, lists every failed step and
+unused key at once, and can transmit random data and receive it, saying how far it got.
+
 ## One list of steps, in receive order
 
 A transform step names a pair, runs as written on receive and inverted, in reverse, on transmit; a sync step is skipped on
@@ -68,6 +73,8 @@ from .decoder import Decoder
 from .encoder import Encoder
 from .runner import Runner
 from .detect import DetectRunner
+from ._check import Check, check
+from ._schema import schema
 from .parallel import Region
 from .steps import Step
 from .control import table, Table

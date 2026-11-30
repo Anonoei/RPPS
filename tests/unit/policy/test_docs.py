@@ -75,7 +75,7 @@ def test_gen_docs(tmp_path):
     spec.loader.exec_module(gen)
     assert gen.check_nav()
     gen.api_pages(tmp_path)
-    assert {p.stem for p in (tmp_path / "api").glob("*.md")} == {"index", "rpps", *gen.ORDER}
+    assert {p.stem for p in (tmp_path / "api").glob("*.md")} == {"index", "rpps", *gen.api_order()}
     gen.profile_pages(tmp_path, only=["ble", "dab"]) # (the docs build charts them all; dab has an abstract one)
     assert {p.stem for p in (tmp_path / "profiles").glob("*.md")} == {"index", "ble", "dab"}
     assert "```mermaid" in (tmp_path / "profiles" / "ble.md").read_text()

@@ -21,6 +21,7 @@
     "comment": "chips (half-microseconds) at 2 MS/s; a reply is 120 us"
   },
   "defaults": {"timing": {"method": "known"}, "agc": {"method": "peak", "target": 1.4142, "decay": 0.9995}},
+  "loopback": {"bits": 83, "frames": 4, "fields": {"df": 17}},
   "steps": [
     {"wave": "am", "alpha": null},
     {"sync": "agc"},

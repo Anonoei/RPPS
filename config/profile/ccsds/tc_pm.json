@@ -20,6 +20,7 @@
     "min_samples": "sps*200",
     "comment": "the subcarrier below half the sample rate"
   },
+  "loopback": null,
   "steps": {
     "+before:shape": [
       {"sync": "carrier", "id": "residual", "order": 1, "min_symbols": 4096, "gate": 0},

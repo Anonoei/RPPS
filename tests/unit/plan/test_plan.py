@@ -215,7 +215,7 @@ def test_a_plan_learned_from_detected_bursts(rng, tmp_path, config_layer):
     bursts = rp.Data(y, Fs=8e6, flush=True) + rp.sync.Bursts(carriers=C, sps=4, factor=4, win=16, min_s=0.5e-3)
     g = rp.analysis.burst.learn_plan(bursts, carriers=C)
     assert g.evidence["btu"] == pytest.approx(BTU/NCR, rel=1e-3) and g.evidence["frame"] == pytest.approx(25*BTU/NCR, rel=1e-3)
-    g.save("learned_test", tmp_path/"plan")
+    g.save("learned_test", tmp_path)
     config_layer(tmp_path)
     plan = rp.plan.load("guess/learned_test")
     rx = rp.profile.load("demo/mftdma").rx()

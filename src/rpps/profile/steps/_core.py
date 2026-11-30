@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 
 from ... import _config
+from ..._config import Key, TYPES
 from ...base.types import Rep
 from ...errors import ConfigError
 
@@ -45,13 +46,44 @@ def _need(spec, key, where):
         raise ConfigError(f"{where}: needs '{key}'")
     return spec[key]
 
+# ---- the keys a step takes (rpps._config.Key)
+
+KEYS = {}         # (category, kind) -> {key: Key}; a kind not here is not checked
+METHOD_KEYS = {}  # (sync kind, method) -> {key: Key}
+MERGED = set()    # Sync kinds whose settings are merged from defaults and load-time overrides (`_sync_method`)
+COMMON = ("id", "comment", "per_channel", "message") # What any step may say, read around its builder
+
+def declare(category, kind, keys, method=None):
+    """The keys of a step kind, or of a method of a sync kind: {name: Key or "<type>[!] help"} (see `Key.of`). Checked
+    when a profile loads: a missing required key or a value of the wrong type is a ConfigError"""
+    table, at = (KEYS, (category, kind)) if method is None else (METHOD_KEYS, (kind, method))
+    table[at] = {k: Key.of(v) for k, v in keys.items()}
+
+def step_keys(category, kind, method=None):
+    """{key: Key} a step takes, None when the kind is not declared. method: a sync kind's, whose keys are added; None
+    for a kind with methods gives every method's keys together (none of them required)"""
+    own = KEYS.get((category, kind))
+    methods_ = {m: k for (s, m), k in METHOD_KEYS.items() if category == "sync" and s == kind}
+    if method is not None:
+        return None if method not in methods_ and own is None else {**(own or {}), **methods_.get(method, {})}
+    if not methods_:
+        return own
+    out = dict(own or {})
+    for keys in methods_.values():
+        for k, v in keys.items():
+            out.setdefault(k, Key(v.type, v.help, False, v.choices))
+    return out
+
+def _allowed(keys):
+    return frozenset((*keys, *COMMON, *REGISTRY, "method"))
+
 # ---- the registry: what each category's kinds build, and the methods of the sync kinds that have them
 
 REGISTRY = {c: {} for c in ("signal", "sync", "grid", "wave", "symbol", "code", "link")}
 METHODS = {} # sync kind -> {method: builder(m, rep, ctx) -> operator}
 LOADS = {} # (category, kind) -> (the spec key of its load arguments, source(spec) -> the definition's file or None)
 
-def register_step(category, kind, loads=None, source=None):
+def register_step(category, kind, loads=None, source=None, keys=None):
     """Register a builder for `{"<category>": "<kind>", ...}`: builder(kind, spec, rep, ctx) -> (rx, tx, gives), where rx and
     tx are [(how, operator)] (how: STAGE, DECODE or ENCODE) and gives the representation it gives on receive
 
@@ -61,6 +93,7 @@ def register_step(category, kind, loads=None, source=None):
 
     loads: the spec key whose entries the builder passes to what it loads ("args"): a profile's controls may then set them
     ("args.k"), which builds the step again. source(spec): the definition's file, to check such a key against its params
+    keys: the keys the step takes ({"k": "float! the gain"}: `declare`), checked when a profile loads
     """
     if category not in REGISTRY:
         raise ValueError(f"no step category {category!r} (have {sorted(REGISTRY)})")
@@ -70,17 +103,21 @@ def register_step(category, kind, loads=None, source=None):
         REGISTRY[category][kind] = builder
         if loads:
             LOADS[(category, kind)] = (loads, source)
+        if keys is not None:
+            declare(category, kind, keys)
         return builder
     return deco
 
-def register_sync_method(kind, method):
+def register_sync_method(kind, method, keys=None):
     """Register a method of a sync kind ("timing", "carrier", "equalize"): builder(m, rep, ctx) -> the stage, where m is the
-    step merged with the profile's defaults and the load-time overrides (rpps.sync)"""
+    step merged with the profile's defaults and the load-time overrides (rpps.sync). keys: what it takes (`declare`)"""
     def deco(builder):
         table = METHODS.setdefault(kind, {})
         if method in table:
             raise ValueError(f"{kind} method {method!r} is registered already")
         table[method] = builder
+        if keys is not None:
+            declare("sync", kind, keys, method)
         return builder
     return deco
 
@@ -105,7 +142,7 @@ def _by_method(kind):
         method = m.get("method")
         table = METHODS.get(kind, {})
         if method not in table:
-            raise ConfigError(f"{kind}: no method {method!r} (have {', '.join(sorted(table))})")
+            raise ConfigError(f"{kind}: no method {method!r}{_config.suggest(method, table)} (have {', '.join(sorted(table))})")
         st = table[method](m, rep, ctx)
         if st is None: # (the method needs nothing here: "none")
             return [], [], rep
@@ -117,7 +154,10 @@ def _by_method(kind):
 
 def _one(make):
     """A receive-only step of one stage made by make(spec, ctx)"""
-    return lambda kind, spec, rep, ctx: ([(STAGE, make(spec, ctx))], [], rep)
+    def builder(kind, spec, rep, ctx):
+        return [(STAGE, make(spec, ctx))], [], rep
+    builder.__doc__ = make.__doc__
+    return builder
 
 def _class(path, base, cat):
     """The class a "class" step names by module path ("rpps.signal.DCBlock", "mypkg.dsp.Gain"): a subclass of `base`
@@ -171,6 +211,13 @@ def _sync_method(kind, spec, ctx):
     for src in (_SYNC_DEFAULTS.get(kind, {}), ctx["defaults"].get(kind, {}), ctx["overrides"].get(kind, {})):
         dict.update(chosen, dict(dict.items(src)))
     dict.update(chosen, {k: v for k, v in dict.items(spec) if k != "sync"})
+    method = dict.get(chosen, "method")
+    keys = step_keys("sync", kind, method if method in METHODS.get(kind, {}) else None)
+    if keys is not None and (method in METHODS.get(kind, {}) or kind not in METHODS):
+        if not ctx.get("cache"): # (a header's changes are the operators' to check)
+            _config.validate_keys(chosen, keys, f"sync {kind}" + (f" {method}" if kind in METHODS else ""), COMMON)
+        if _config.STRICT and (kind not in METHODS or (kind, method) in METHOD_KEYS):
+            chosen.allowed = _allowed(keys)
     ctx.setdefault("method_reads", {}).setdefault(kind, []).append(chosen.read)
     return chosen
 
@@ -210,12 +257,25 @@ def build(spec, rep, ctx):
     """Build one step that receives `rep`. ctx: params, defaults, overrides and objects built so far (see `context`)"""
     cats = [k for k in dict.keys(spec) if k in REGISTRY] # (the keys as written: not every key read, see rpps._config.Keys)
     if len(cats) != 1:
-        raise ConfigError(f"a profile step names one category of {sorted(REGISTRY)}, got {spec}")
+        near = "".join(_config.suggest(k, REGISTRY) for k in dict.keys(spec)) if not cats else ""
+        raise ConfigError(f"a profile step names one category of {sorted(REGISTRY)}, got {dict(dict.items(spec))}{near}")
     cat = cats[0]
     kind = spec[cat]
     if kind not in REGISTRY[cat]:
-        raise ConfigError(f"{cat} step: no kind {kind!r} (have {', '.join(sorted(REGISTRY[cat]))})")
-    rx, tx, gives = REGISTRY[cat][kind](kind, spec, rep, ctx)
+        raise ConfigError(f"{cat} step: no kind {kind!r}{_config.suggest(kind, REGISTRY[cat])} "
+                          f"(have {', '.join(sorted(REGISTRY[cat]))})")
+    keys, given = KEYS.get((cat, kind)), spec
+    if keys is not None and not (cat == "sync" and kind in MERGED): # (those are checked merged: `_sync_method`)
+        if not ctx.get("cache"):
+            _config.validate_keys(spec, keys, f"{cat} {kind}", COMMON)
+        if _config.STRICT:
+            given = spec if isinstance(spec, _config.Keys) else _config.Keys(spec)
+            given.allowed = _allowed(keys)
+    try:
+        rx, tx, gives = REGISTRY[cat][kind](kind, given, rep, ctx)
+    finally:
+        if isinstance(given, _config.Keys):
+            given.allowed = None
     obj = next((op for _, op in rx), None)
     if spec.get("per_channel"): # Single-channel operators, one on each channel of the block (receive antennas, ports)
         from ...base.rpps import PerChannel

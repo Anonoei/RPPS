@@ -17,7 +17,12 @@ Every step has an id ("id", else its kind), by which a profile's `controls` name
 header may change and how (`controls`: {parameter: "live" | "restart"}, from its operators' CONTROLS). A parameter it
 does not list cannot be controlled (see rpps.profile.control).
 
-The kinds (`python -m rpps steps` lists them with the sync methods):
+Each kind and method declares the keys it takes (`declare`: type, whether a step needs it, what it is), checked when a
+profile loads, so a missing key or a value of the wrong type is an error naming the step. `python -m rpps steps` lists the
+kinds and methods, `python -m rpps steps sync timing` what one takes, the reference page lists them all, and
+`python -m rpps schema` writes a JSON Schema of profiles from them.
+
+The kinds:
 
     signal   filter (a definition), lowpass / highpass / bandpass / bandstop (designed in Hz: cutoff + taps, or transition +
              atten_db), decimate, resample (up/down), channelize (freq, width), shift (freq), conjugate (spectral inversion),
@@ -27,7 +32,7 @@ The kinds (`python -m rpps steps` lists them with the sync methods):
              sequence, or named alternatives / a Zadoff-Chu set; before, length, segments, scale, polarity, classify), delimit (a word among bits:
              word + bits, a word sequence, or a link header's preamble; length, keep, polarity, errors), align (a repeating
              marker; or a `check`: rpps.sync.checks; stride; period and stride controlled), startstop (asynchronous characters), runs (on-off keying timed by
-             its run lengths), puncture, pilots, squelch, quality (Es/N0 and EVM to est), ofdm, inversion (by a header's preamble
+             its run lengths), skip (count: the first bits left out), puncture, pilots, squelch, quality (Es/N0 and EVM to est), ofdm, inversion (by a header's preamble
              or a complex sequence), cpm (name: config/cpm; timing and coarse frequency), search (a pattern definition
              anywhere in time and frequency: the steps after it per detection), follow (a continuous spreading code tracked),
              tone (a pilot locked and moved to 0 Hz: freq, unit, search); timing "word" (a word every segment), equalize
@@ -66,7 +71,9 @@ The kinds (`python -m rpps steps` lists them with the sync methods):
              min_bw), nr_pdsch (fc, min_bw)
 """
 from ._core import (STAGE, DECODE, ENCODE, Step, REGISTRY, METHODS, register_step, register_sync_method, kinds, methods,
-                    context, build)
+                    context, build, Key, declare, step_keys)
 from . import _signal, _sync, _grid, _transform, _cpm, _search, _vestigial, _spatial # (each registers its kinds on import)
+from . import _keys # (what each shipped kind and method takes)
+from ._describe import text as describe, markdown as reference
 from ._sync import frame_words
 from ._transform import constellation
