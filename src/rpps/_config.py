@@ -1,4 +1,6 @@
 import ast
+import contextlib
+import contextvars
 import os
 import re
 import sys
@@ -227,6 +229,23 @@ def _lookup(domain, ref, ref_l, base, fresh):
         hit = same[0] if same else None
     return hit
 
+_RECORDING = contextvars.ContextVar("rpps_definitions_looked_up", default=None)
+
+@contextlib.contextmanager
+def recording():
+    """The definitions looked up within, as a list of (domain, parts) in the order `locate` finds them: what building
+    something reads (rp.profile.chart)"""
+    found: list = []
+    token = _RECORDING.set(found)
+    try:
+        yield found
+    finally:
+        _RECORDING.reset(token)
+
+def is_recording():
+    """Inside a `recording`: a cache that would skip loading a definition's own definitions is passed over"""
+    return _RECORDING.get() is not None
+
 def locate(domain, ref, category=None, path=None):
     """Find a definition by reference: (file, parts) or (None, None). `parts` is the file's path below the domain, without ".json",
     e.g. ("block", "rs", "204_188"): the category, the group folders, the name.
@@ -244,6 +263,8 @@ def locate(domain, ref, category=None, path=None):
         if hit is not None:
             parts = hit.relative_to(root).with_suffix("").parts
             _LOCATED[str(_real(str(hit)))] = (domain, parts)
+            if (found := _RECORDING.get()) is not None:
+                found.append((domain, parts))
             return hit, parts
     return None, None
 

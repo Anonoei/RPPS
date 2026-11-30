@@ -51,7 +51,8 @@ gap = tx(rp.Data(bytes(31), Fs=1e6, sps=1), fields={"type": 2})   # giving the s
 wave = tx.flush()                                                 # and flush the rest
 ```
 
-From the shell: `python -m rpps ls` (definitions), `python -m rpps steps` (what a profile can name),
+From the shell: `python -m rpps ls` (definitions), `python -m rpps graph ble/adv` (what a profile needs and does),
+`python -m rpps steps` (what a profile can name),
 `python -m rpps rx ble/adv capture.cf32 --fs 4e6 --param channel=38`.
 
 ## Learn more

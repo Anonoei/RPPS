@@ -422,7 +422,7 @@ def load_map(ref, **params):
         return _config.load("ofdm", ref, params=params)
     stamp = _config.stamp(file)
     hit = _MAPS.get(key)
-    if hit is None or hit[0] != stamp:
+    if hit is None or hit[0] != stamp or _config.is_recording():
         if len(_MAPS) >= _MAPS_KEPT:
             _MAPS.clear()
         hit = _MAPS[key] = (stamp, _config.load("ofdm", ref, params=params))

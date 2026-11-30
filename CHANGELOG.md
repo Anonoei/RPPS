@@ -43,6 +43,9 @@ what to use instead.
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
 ### Added
+- `rp.profile.chart(name)` and `python -m rpps graph`: what a definition needs and does as a tree, a Mermaid flowchart,
+  an HTML page or JSON: params, requirements, steps and branches with the definitions each reads, controls, messages,
+  parents, children and who names it.
 - Every shipped definition that a standard uses names its reference (`ref`), and a test requires it.
 - Definitions: `"define"` and `{"$use": name, "$with": {...}}` write a value once and use it in several places
   (merged into objects, spliced into lists). The ISDB-T, 802.11n, DVB-T2, GSM and DVB-RCS2 profiles use it; what
