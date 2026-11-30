@@ -3,8 +3,8 @@
   "comment": [
     "DVB-S2X: dvbs2/normal's steps with the MODCOD table that holds DVB-S2X's MODCODs beside DVB-S2's, so a carrier",
     "that mixes them (VCM, ACM) is read frame by frame: each PLHEADER's s2x bit picks the standard, normal and short",
-    "FECFRAMEs, pi/2-BPSK header, QPSK to 256APSK. Not read: the VL-SNR frames (their codes:",
-    "table dvbs2x/vlsnr) and the reserved PLS values (no row: such a frame is not decoded).",
+    "FECFRAMEs, pi/2-BPSK header, QPSK to 256APSK. Not read: the VL-SNR frames (profile dvbs2x/vlsnr reads a carrier's",
+    "VL-SNR frames) and the reserved PLS values (no row: such a frame is not decoded).",
     "Transmitting, the caller's fields per frame (s2x, modcod, short, pilots), else the `s2x`, `modcod` and `pilots`",
     "parameters. DVB-S2X's smaller roll-offs are other `pulse` values"
   ],

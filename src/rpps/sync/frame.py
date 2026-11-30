@@ -109,7 +109,15 @@ class FrameSync(Stage):
     segments: the preamble correlated in that many parts, added without their phases: a carrier offset turns a long
         word (a Zadoff-Chu sequence moves its peak with it) and a coherent sum over the whole word loses it (a burst's
         own offset, 3 kHz at 512 kBd, turns a 64-symbol word by 145 degrees). "auto": one part a 16 symbols, at most 4
-        (1 with header words): what a profile's frame step on a word takes unless it says.
+        (1 with header words): what a profile's frame step on a word takes unless it says. Or the cut points between the
+        parts ([92, 148, ...]): parts that alternatives share up to a sign (a header whose rows are sent upright or
+        inverted) are then correlated once.
+    search: a long preamble far under the noise (a 900-symbol header at -10 dB Es/N0), with a carrier offset of up to
+        `search` cycles a symbol: the parts' magnitudes (short enough that the offset leaves them whole: `segments`)
+        find the places, over `threshold`; at each, every alternative is correlated whole at the offsets within `search`
+        (an FFT), and the best names the frame, its offset and phase (the maximum likelihood estimate; taken off, as
+        with `cfo`) if its coherent metric is over `confirm` (default 5/sqrt(L); noise stays near 3/sqrt(L)). The
+        default `threshold` is the noise's mean magnitude metric and 3.5 of its standard deviations. Complex symbols.
     overlap: with a fixed `length`, keep finding preambles inside a frame: each starts a frame of its own, `length`
         long, so frames may share symbols (a two-slot TDMA whose frame, from one slot's sync, spans the other slot's: its
         sync gives that slot's frame). The frames come out whole, one after another in order of their starts, a shared
@@ -158,7 +166,8 @@ class FrameSync(Stage):
 
     def __init__(self, preamble, words=None, threshold=None, max_length=None, name="frame", pending=False, device=False,
                  before=0, length=None, segments=1, scale=False, classify=None, margin=0.1, min_symbols=64, polarity=True,
-                 cfo=False, count=None, memory=32, overlap=False, period=None, slack=0, first=0, best=False):
+                 cfo=False, count=None, memory=32, overlap=False, period=None, slack=0, first=0, best=False, search=None,
+                 confirm=None):
         if preamble is None and not pending:
             raise ValueError("FrameSync: a preamble, or pending=True (set_template gives it later)")
         if pending and words is not None:
@@ -166,16 +175,28 @@ class FrameSync(Stage):
         self.preamble, self.L, self._ep = None, 0, 0.0
         self.pres, self.names, self.fields = None, None, None
         self._auto = segments == "auto" # (resolved when the preamble is known: its length says)
+        self._cuts = None
+        if isinstance(segments, (list, tuple)):
+            self._cuts = [int(c) for c in segments]
+            if self._cuts != sorted(set(self._cuts)) or (self._cuts and self._cuts[0] <= 0):
+                raise ValueError(f"FrameSync: segment cuts rise from over 0, not {segments}")
+            segments = len(self._cuts) + 1
         self.segments = 1 if self._auto else int(segments)
         if self.segments < 1:
             raise ValueError("FrameSync: segments >= 1")
+        self.search = None if search is None else float(search)
+        self.confirm = None if confirm is None else float(confirm)
+        if self.search is not None and (not 0 < self.search < 0.5 or words is not None or cfo == "track" or device):
+            raise ValueError("FrameSync: `search` in (0, 0.5) cycles a symbol, without header words, cfo \"track\" or device")
         if preamble is not None:
             self.set_template(preamble)
         self.words = None if words is None else np.conj(np.asarray(words, dtype=np.complex128)) # (M, n), conjugated
         self.n = 0 if words is None else self.words.shape[1]
         self._words_ri = None if words is None else np.stack((self.words.real.T, -self.words.imag.T), axis=1).reshape(2*self.n, -1).astype(np.float32) # (re, -im) pairs
         self._words_t = None if words is None else np.ascontiguousarray(self._words_ri.T) # (words, 2n) for the C++ kernel
+        self._threshold = None if threshold is None else float(threshold)
         self.threshold = float(threshold if threshold is not None else (0.6 if words is None else 0.5))
+        self._search_threshold()
         self.name = name
         self.max_length = None if max_length is None else int(max_length)
         self.device, self._xp = bool(device), None # device: the metric on the GPU of rpps._accel.device() (numpy without one)
@@ -197,7 +218,7 @@ class FrameSync(Stage):
         self.polarity = bool(polarity)
         if cfo not in (True, False, "track"):
             raise ValueError(f"FrameSync: cfo True, False or 'track', not {cfo!r}")
-        self.cfo = cfo if cfo == "track" else bool(cfo)
+        self.cfo = cfo if cfo == "track" else bool(cfo) or self.search is not None
         self.memory = float(memory)
         self.count = None if count is None else int(count)
         self._check()
@@ -206,7 +227,7 @@ class FrameSync(Stage):
         plain = self.pres is None or self._plain
         if self.words is not None and not plain:
             raise ValueError("FrameSync: header words follow one preamble correlated whole (no alternatives, no segments)")
-        if self.pres is not None and self.segments > self.L:
+        if self.pres is not None and (self.segments > self.L or (self._cuts and self._cuts[-1] >= self.L)):
             raise ValueError(f"FrameSync: {self.segments} segments of a {self.L}-symbol preamble")
 
     def control(self, length=None):
@@ -246,10 +267,35 @@ class FrameSync(Stage):
         self.L = len(self.preamble)
         self._eps = np.sum(np.abs(self.pres)**2, axis=1)
         self._ep = float(self._eps[0])
-        bounds = np.linspace(0, self.L, min(self.segments, self.L) + 1).round().astype(int)
+        if getattr(self, "_cuts", None) is not None:
+            bounds = np.array([0, *self._cuts, self.L])
+        else:
+            bounds = np.linspace(0, self.L, min(self.segments, self.L) + 1).round().astype(int)
         self._segs = [(int(a), int(b)) for a, b in zip(bounds[:-1], bounds[1:])]
         if hasattr(self, "words"):
             self._check()
+        # Per segment, the distinct patterns among the alternatives (up to a sign), and which each alternative takes
+        self._parts = []
+        for s0, s1 in self._segs:
+            kinds, take = [], []
+            for p in self.pres:
+                v = p[max(s0, 0):max(s1, 0)]
+                for u, k in enumerate(kinds):
+                    sign = next((g for g in (1.0, -1.0) if np.allclose(v, g*k, rtol=0, atol=1e-9)), None)
+                    if sign is not None:
+                        take.append((u, sign))
+                        break
+                else:
+                    kinds.append(v)
+                    take.append((len(kinds) - 1, 1.0))
+            self._parts.append((kinds, take))
+        self._search_threshold()
+
+    def _search_threshold(self):
+        """`search`'s default threshold: the noise's magnitude metric over `segments` parts, mean and 3.5 deviations"""
+        if self.search is not None and self.L and getattr(self, "_threshold", False) is None:
+            n = len(self._segs)
+            self.threshold = float(np.sqrt(np.pi*n/(4*self.L))*(1 + 3.5*0.523/np.sqrt(n)))
 
     def __str__(self):
         return f"FrameSync({self.name})"
@@ -264,7 +310,7 @@ class FrameSync(Stage):
 
     @property
     def _plain(self):
-        return len(self.pres) == 1 and self.segments == 1 and self.polarity
+        return len(self.pres) == 1 and self.segments == 1 and self.polarity and self.search is None
 
     def _peaks(self, y, lo, hi):
         """Preamble starts in y[lo:hi) (indices into y): above threshold and the largest within L, as (index, phase,
@@ -313,27 +359,52 @@ class FrameSync(Stage):
         seg = y[a:b + L - 1]
         cs = np.concatenate(([0.0], np.cumsum(seg.real**2 + seg.imag**2)))
         e = np.maximum(cs[L:L + npos] - cs[:npos], 1e-30)
-        best_m = np.full(npos, -1.0)
-        best_c = np.zeros(npos, np.complex128)
-        best_a = np.zeros(npos, np.int64)
-        for k, p in enumerate(self.pres):
-            mag = np.zeros(npos)
-            tot = np.zeros(npos, np.complex128)
-            for s0, s1 in self._segs:
-                cseg = correlate(seg[s0:s0 + npos + (s1 - s0) - 1], p[s0:s1])[:npos]
-                mag += np.abs(cseg) if self.polarity else np.maximum(cseg.real, 0.0) # (the phase known: in phase only)
-                tot += cseg
-            m = mag/np.sqrt(e*self._eps[k])
-            better = m > best_m
-            best_m[better], best_c[better], best_a[better] = m[better], tot[better], k
+        mags = np.zeros((len(self.pres), npos))
+        tots = np.zeros((len(self.pres), npos), np.complex128)
+        for (s0, s1), (kinds, take) in zip(self._segs, self._parts):
+            part = seg[s0:s0 + npos + (s1 - s0) - 1]
+            cseg = [correlate(part, v)[:npos] for v in kinds]
+            for k, (u, sign) in enumerate(take):
+                c = cseg[u] if sign > 0 else -cseg[u]
+                mags[k] += np.abs(c) if self.polarity else np.maximum(c.real, 0.0) # (the phase known: in phase only)
+                tots[k] += c
+        mags /= np.sqrt(e*self._eps[:len(self.pres), None])
+        best_a = np.argmax(mags, axis=0)
+        best_m = mags[best_a, np.arange(npos)]
+        best_c = tots[best_a, np.arange(npos)]
         out = []
         for j in np.nonzero(best_m > self.threshold)[0]:
             i = a + j
             if not lo <= i < hi:
                 continue
             if best_m[j] >= best_m[max(j - L + 1, 0):j + L].max():
-                out.append((i, float(np.angle(best_c[j])), float(best_m[j]), int(best_a[j])))
+                if self.search is None:
+                    out.append((i, float(np.angle(best_c[j])), float(best_m[j]), int(best_a[j])))
+                else:
+                    found = self._whole(y[i:i + L])
+                    if found is not None:
+                        out.append((i, *found))
         return out
+
+    def _whole(self, y):
+        """`search`: (phase, metric, alternative, frequency in radians a symbol) of the preamble that starts y: the
+        alternative and offset whose coherent correlation is largest; None under `confirm`"""
+        L = self.L
+        n = 1 << int(np.ceil(np.log2(4*L)))
+        z = y[None, :]*np.conj(self.pres)
+        Z = np.abs(np.fft.fft(z, n, axis=1))/np.sqrt(self._eps[:, None])
+        m = int(np.ceil(self.search*n))
+        bins = np.arange(-m, m + 1) % n
+        k, j = np.unravel_index(int(np.argmax(Z[:, bins])), (len(self.pres), len(bins)))
+        at = j - m
+        l, c, r = (Z[k, (at + d) % n] for d in (-1, 0, 1))
+        den = l - 2*c + r
+        f = (at + (0.5*(l - r)/den if den < 0 else 0.0))/n
+        g = np.sum(z[k]*np.exp(-2j*np.pi*f*(np.arange(L) - (L - 1)/2)))
+        metric = float(abs(g)/np.sqrt(max(float(np.sum(np.abs(y)**2)), 1e-30)*self._eps[k]))
+        if metric <= (5/np.sqrt(L) if self.confirm is None else self.confirm):
+            return None
+        return float(np.angle(g)), metric, int(k), float(2*np.pi*f)
 
     def _peaks_device(self, xp, y, a, b, lo, hi):
         """`_peaks` with the metric on a device, in single precision: the correlation and window energy of every position
@@ -408,6 +479,8 @@ class FrameSync(Stage):
         if self.preamble is None:
             raise ValueError(f"{self}: no preamble yet (a profile makes it from its word: set_template)")
         x = np.asarray(x)
+        if self.search is not None and x.dtype.kind != "c":
+            raise ValueError(f"{self}: `search` takes complex symbols")
         if st.real is None:
             st.real = x.dtype.kind != "c" # Levels (a discriminator's): frames stay real, their phase a polarity
         if st.base is None:
@@ -422,13 +495,14 @@ class FrameSync(Stage):
         peaks, _ = self._peaks(st.buf, lo, hi)
         st.searched = max(st.searched, st.base + max(hi, lo))
         out, n_out = [], 0
-        for i, ph, m, alt in peaks:
+        for i, ph, m, alt, *w in peaks:
             p = st.base + i
+            w = w[0] if w else None # (`search`'s frequency, radians a symbol)
             if st.last is not None and p - st.last < L:
                 continue
             if self.best: # Held until the stream ends: the strongest so far
                 if p - before >= st.floor:
-                    info = self._measure(st.buf[i:i + L], alt, ph, m, st.real)
+                    info = self._measure(st.buf[i:i + L], alt, ph, m, st.real, w)
                     score = m*info["scale"] # (a match in the noise or a pulse's tail beside the burst is weak in both)
                     st.top = st.top + [(p - before, score, p, info)]
                 continue
@@ -441,7 +515,7 @@ class FrameSync(Stage):
             st.last = p
             if self.cfo == "track" and not st.real:
                 self._track(st, st.buf, i, alt, ph)
-            info = self._measure(st.buf[i:i + L], alt, ph, m, st.real, st.w if self.cfo == "track" else None)
+            info = self._measure(st.buf[i:i + L], alt, ph, m, st.real, st.w if self.cfo == "track" else w)
             if self.cfo == "track" and st.sig is not None:
                 info["_sig"] = st.sig
             if self.period is not None:

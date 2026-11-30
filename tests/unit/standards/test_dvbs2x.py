@@ -115,7 +115,7 @@ def test_dvbs2x_128apsk_padding(rng):
     assert np.allclose(c.points[64:], np.conj(c.points[:64])) and np.allclose(c.points[32:64], -np.conj(c.points[:32]))
     assert len(np.unique(np.round(np.abs(c.points)/r1, 3))) == 6
 
-# ---- VL-SNR: the coding side (no profile reads these frames)
+# ---- VL-SNR: the coding side (the frames: test_dvbs2x_vlsnr.py)
 
 # Table 19a: Xs, P, Xp of each code, and table 19b-d's mother code
 VLSNR = {"qpsk_2_9": ("dvbs2x_64800_2_9", 0, 15, 3240), "medium_1_5": ("dvbs2x_32400_1_5", 640, 25, 980),
@@ -135,7 +135,7 @@ def punctured(name, u):
     keep = np.ones(len(w), bool)
     keep[:xs] = False
     keep[mother.num + p*np.arange(xp)] = False
-    return w[keep]
+    return np.repeat(w[keep], 2 if "sf2" in name else 1) # (spreading factor 2: each bit twice)
 
 @pytest.mark.parametrize("name", sorted(VLSNR))
 def test_dvbs2x_vlsnr_ldpc(name, rng):
@@ -149,9 +149,8 @@ def test_dvbs2x_vlsnr_table_fits():
     for r in rows:
         ldpc, bch = (rp.code.load("block/" + r[k]).encoder for k in ("ldpc", "bch"))
         c = rp.symbol.load(r["constellation"])
-        factor = rp.code.load("block/" + r["spread"]).encoder.den if r["spread"] else 1
         assert (bch.num, bch.den) == (r["kbch"], ldpc.num)
-        assert ldpc.den*factor == r["data"]*c.bits_per_symbol
+        assert ldpc.den == r["data"]*c.bits_per_symbol
         layout = rp.symbol.load_layout(r["layout"])
         assert layout.data == r["data"]
         # The PLFRAME is as long as the DVB-S2 frame whose PLS length a legacy receiver takes it for (figures 17, 18)
@@ -213,16 +212,13 @@ def test_dvbs2x_vlsnr_code_chain_in_noise(index):
     row = next(r for r in vlsnr_rows() if r["index"] == index)
     bch, ldpc = (rp.code.load("block/" + row[k]).encoder for k in ("bch", "ldpc"))
     c = rp.symbol.load(row["constellation"])
-    spread = rp.code.load("block/" + row["spread"]).encoder if row["spread"] else None
     rng = np.random.default_rng(index)
     u = rng.integers(0, 2, bch.num).astype(bool)
     w = ldpc.encode(bch.encode(u))
-    y = c.modulate(spread.encode(w) if spread else w)
+    y = c.modulate(w)
     var = 10**(-VLSNR_NOISE[index]/10)
     y = y + np.sqrt(var/2)*(rng.normal(size=len(y)) + 1j*rng.normal(size=len(y)))
     llr = c.llr(y, noise_var=var)
-    if spread:
-        llr = llr.reshape(-1, spread.den).sum(axis=1) # Soft combining (the repeat code adds them before deciding)
     assert np.array_equal(np.asarray(bch.decode(ldpc.decode(llr))).astype(bool), u)
 
 # ---- the profile

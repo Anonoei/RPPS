@@ -72,9 +72,9 @@ def _fixed(m, rep, ctx):
 @register_sync_method("carrier", "pilots")
 def _pilot_phase(m, rep, ctx):
     """Data-aided, per frame, from the known symbols of a "layout" (a definition or inline: rpps.symbol.layout, "args"); "data",
-    "pilots", "lead", "repeat" (rpps.sync.PilotPhase)"""
+    "pilots", "lead", "repeat", "search" (rpps.sync.PilotPhase)"""
     from ... import sync
-    return sync.PilotPhase(_layout(m, "carrier pilots"), **_given(m, ("data", "pilots", "lead", "name", "repeat")))
+    return sync.PilotPhase(_layout(m, "carrier pilots"), **_given(m, ("data", "pilots", "lead", "name", "repeat", "search")))
 
 @register_sync_method("carrier", "mpower")
 def _mpower(m, rep, ctx):
@@ -421,7 +421,8 @@ def _ofdm_frame(m, rep, ctx):
     from ... import sync
     return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track", "bw", "misses", "name")))
 
-_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best")
+_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best",
+               "search", "confirm")
 
 def frame_words(m, where="sync frame"):
     """The preambles of a frame step: [(name, kind, value, fields)], kind "symbols" (a complex sequence: a Zadoff-Chu
@@ -432,6 +433,18 @@ def frame_words(m, where="sync frame"):
         if isinstance(spec, str):
             spec = {"sequence": spec}
         fields = dict(spec.get("fields", {}))
+        if "parts" in spec: # Symbols one after another: complex sequences, and physical headers with their field values
+            parts = []
+            for part in spec["parts"]:
+                if "header" in part:
+                    from ...symbol import load_header
+                    parts.append(load_header(part["header"]).encode_fields(part.get("values", {})))
+                else:
+                    _, kind, v, _ = one(name, part)
+                    if kind != "symbols":
+                        raise ConfigError(f"{where}: `parts` are headers and sequences of symbols, not words of bits")
+                    parts.append(v)
+            return (name, "symbols", np.concatenate(parts), fields)
         if "sequence" in spec:
             s = sequence.load(spec["sequence"])
             if hasattr(s, "symbols"):
@@ -482,6 +495,8 @@ def _frame(m, ctx):
     profile's own transmit side, from the steps after this one down to the symbol mapping
     (rpps.profile.Profile._template), so any rotation of the constellation is resolved by the word. Also `before`,
     `length`, `overlap`, `period`, `slack`, `first`, `best`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
+    An alternative may be `parts` one after another, each a physical header's symbols ({"header", "values"}) or a complex
+    sequence. `search`, `confirm`: a long preamble far under the noise, its carrier offset searched (rpps.sync.FrameSync).
     `layout` (with "args"): the preamble is the known symbols the layout's first frame starts with (its `data` set).
     `cpm` (a modulation, config/cpm, with `sps`): the step runs on oversampled samples, before any timing: its words (bits)
     are modulated and `trim` symbols (default 2) cut off each end, where the pulses of the unknown neighbours reach, so

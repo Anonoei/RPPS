@@ -97,7 +97,9 @@ def _symbol(kind, spec, rep, ctx):
         return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "header":
         name = _need(spec, "name", "symbol header")
-        return _pair(symbol.load_header(name), symbol.load_header(name), Rep.SYMBOLS)
+        rx = symbol.load_header(name)
+        rx.read = bool(spec.get("read", True)) # (false: only taken off)
+        return _pair(rx, symbol.load_header(name), Rep.SYMBOLS)
     if kind == "pilots":
         layout = _need(spec, "layout", "symbol pilots")
         if spec.get("args"):
@@ -123,9 +125,12 @@ def _symbol(kind, spec, rep, ctx):
         return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "scramble":
         from ... import sequence
-        ref = _need(spec, "sequence", "symbol scramble")
-        make = lambda: symbol.PhaseScramble(sequence.load(ref, **spec.get("args", {})), spec.get("offsets", [0]), spec.get("step", 90),
-                                            spec.get("length"), spec.get("id", "scramble"))
+        ref = spec.get("sequence") if "phases" in spec else _need(spec, "sequence", "symbol scramble")
+        def make():
+            seq = None if ref is None else sequence.load(ref, **spec.get("args", {}))
+            return symbol.PhaseScramble(seq, spec.get("offsets", [0]), spec.get("step", 90), spec.get("length"),
+                                        spec.get("id", "scramble"),
+                                        **_given(spec, ("phases", "layout", "known_step", "data")))
         return _pair(make(), make(), Rep.SYMBOLS)
 
 def _code(kind, spec, rep, ctx):

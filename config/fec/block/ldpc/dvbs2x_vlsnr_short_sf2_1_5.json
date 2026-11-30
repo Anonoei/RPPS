@@ -3,9 +3,13 @@
   "comment": [
     "DVB-S2X VL-SNR FECFRAME, pi/2-BPSK 1/5 with spreading factor 2, short frame (the code DVB-S2 calls 1/4):",
     "its first 560 message bits are 0 and not sent (shortening), and every 30th parity bit from the first is not sent,",
-    "250 of them: 15390 bits sent"
+    "250 of them; each of the 15390 bits left is sent twice in a row (30780 bits:",
+    "a \"send\" list, so the two soft values are combined before decoding)"
   ],
   "ref": "EN 302 307-2 V1.4.1 5.5.2.6, tables 19a-19d",
   "shorten": 560,
-  "puncture": {"each": "3240 + 30*i", "n": 250}
+  "send": {
+    "each": "560 + i//2 if i//2 < 2680 else 3240 + ((i//2 - 2680) + (i//2 - 2680)//29 + 1 if (i//2 - 2680) < 7250 else (i//2 - 2680) + 250)",
+    "n": 30780
+  }
 }

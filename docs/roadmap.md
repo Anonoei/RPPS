@@ -174,7 +174,7 @@ Not checked against the system's text; writing one may show something missing.
 | DRM | Resource maps (their pilot phases can be written), logical channels, mode detection, hierarchical mapping, FAC |
 | ISDB-T | Layer maps and splitting, TMCC, transport stream remultiplexing |
 | IEEE 802.11n | Beyond `ieee80211n/ht_mixed`: LDPC rate matching across codewords (the matrices ship), more spatial streams (stream parser, HT-LTF mapping, multi-antenna sync), STBC, the short guard interval, 40 MHz, greenfield, A-MPDU deaggregation, one profile for HT and 802.11a/g bursts |
-| DVB-S2X | VL-SNR reception (the codes, header and pilot layouts ship): acquisition at its SNRs, PL scrambling that differs between pi/2-BPSK data and pilots |
+| DVB-S2X (`dvbs2x/vlsnr`) | One profile for VL-SNR and other frames in a carrier, carrier offsets past 0.004 of the symbol rate, phase noise (one phase line a frame), timing after a long lead of noise; tested synthetically only |
 | DVB-RCS2 return | Spread spectrum bursts (table A-2), CPM, custom 8PSK / 16QAM formats against a real network, layer 2 |
 | DVB-SH (`dvbsh/tdm`, `dvbsh/ofdm`) | TPS (the OFDM profile's input starts a SH frame) and SHIP, the signalling field driving the TDM receiver, several services a frame, the low latency extension, hierarchical modulation |
 | GSM, EDGE | `gsm/tch_fs` and `gsm/edge_mcs5` need their multiframe phase given (a branch `select` over fields of two steps); other traffic and control channels, uplink bursts, other coding schemes, the USF, TS 44.060's header fields, incremental redundancy |

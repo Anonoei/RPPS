@@ -52,9 +52,16 @@ what to use instead.
   interleaver (`block/wifi_ht`), MCS table, HT-SIG header, `crc/crc8_ieee80211n` and `psk/bpsk_q`; LDPC codes of 1296
   and 1944 bits. From IEEE P802.11n/D11.0; synthetic tests only.
 - DVB-S2X 128APSK (`apsk/dvbs2x_128apsk`, its bit interleavers and padding), which `dvbs2x/normal` now reads (PLS
-  200, 202). The VL-SNR coding side, as definitions: medium frame LDPC and BCH codes, the shortened and punctured codes
-  (`ldpc/dvbs2x_vlsnr_*`), `repeat/2`, the 900-symbol header (`physical/dvbs2x_vlsnr`), pilot layouts
-  (`dvbs2x/vlsnr_set1`, `set2`) and table `dvbs2x/vlsnr`. No profile reads VL-SNR frames yet.
+  200, 202).
+- DVB-S2X VL-SNR frames: profile `dvbs2x/vlsnr` (both ways), with medium frame LDPC and BCH codes, the shortened,
+  punctured and spread codes (`ldpc/dvbs2x_vlsnr_*`), the 900-symbol header (`physical/dvbs2x_vlsnr`), pilot layouts
+  (`dvbs2x/vlsnr_set1`, `set2`) and table `dvbs2x/vlsnr`. Synthetic tests only (additive noise, a carrier and a clock
+  offset; no phase noise).
+- Long preambles far under the noise: `sync.FrameSync` `search` (the carrier offset searched, alternatives told apart
+  whole; `confirm`), `segments` as cut points; a frame step's alternative as `parts` (physical headers and sequences).
+- `symbol.PhaseScramble`: `phases` (turns listed, repeating), `layout` with `known_step` (known symbols turned
+  differently), controls `step`, `phases`, `layout`, `data`; `sync.PilotPhase` `search` (the line by maximum
+  likelihood); `layout` controlled on `PilotPhase` and `symbol.Pilots`; a symbol header step's `"read": false`.
 - Block interleaver definitions take `pad`: bits sent after each block, dropped on receive.
 - HDLC frame definitions take `"order": "msb"`: bytes (payload and FCS) sent most significant bit first.
 - Packet compression, both ways (`config/compression`, `{"link": "compression", "name": ...}`): context header
