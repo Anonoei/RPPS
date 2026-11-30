@@ -37,6 +37,7 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
     "controls": {
       "pls": {"table": "dvbs2/modcod", "key": "modcod",           a table resource: one row per key value
               "default": {"modcod": 4, "pilots": 1},              field values before any header, and after a span
+              "values": {"cells": {"expr": "mode.cells"}},        constants a "calc" may name too (the fields win)
               "schedule": [{"modcod": 4}, {"modcod": 12}],        transmit: the fields of each frame in turn
               "frame": {"calc": "kbch - 80"},                     transmit: items at the first step per frame
               "reach": 64,                                        how far back (header input items) a field can apply
@@ -170,6 +171,7 @@ class Entry:
             raise ConfigError(f"{where}: controls[{header!r}] needs 'drive': {{step id: {{parameter: source}}}}")
         self.table = table(obj["table"]) if obj.get("table") else None
         self.defaults = dict(obj.get("default", {}))
+        self.constants = dict(obj.get("values", {}))
         self.schedule = [dict(f) for f in obj.get("schedule", [])]
         self.frame = obj.get("frame")
         self.reach = obj.get("reach")
@@ -184,9 +186,10 @@ class Entry:
         return f"<Entry {self.header} -> {sorted(self.drive)}>"
 
     def names(self, fields):
-        """Fields and the columns of their row, fields first; and the row (None without a table or a key)"""
+        """The entry's constants, fields and the columns of their row, fields first; and the row (None without a table or
+        a key)"""
         row = self.table.row(fields) if self.table is not None else None
-        return {**(row or {}), **fields}, row
+        return {**self.constants, **(row or {}), **fields}, row
 
     def values(self, fields, direction=None):
         """{step id: {parameter: value}} these fields set, and the row they picked (None: none). A parameter whose source

@@ -297,7 +297,12 @@ class Profile:
         unknown = kinds - set(have)
         if unknown:
             raise ConfigError(f"profile {self.name}: no message kinds {sorted(unknown)} (gives {sorted(have)})")
-        need = {have[k] for k in kinds}
+        return self._feeding({have[k] for k in kinds})
+
+    def _feeding(self, need):
+        """The step ids `need`, and every step whose fields they need (and so on): the headers whose controls drive a step
+        built for them, and those a branch's `select` or signalled `take` reads"""
+        need = set(need)
         br = self.steps[-1] if self.steps[-1].category == "branch" else None
         chains = [self.steps[:-1], *br.obj.values()] if br else [self.steps]
         grew = True
@@ -315,20 +320,6 @@ class Profile:
                             need.add(rule["step"])
             grew = len(need) > before
         return need
-
-    def _feeding(self, need):
-        """need, and every header whose fields drive a step that runs before a needed one (and so on)"""
-        br = self.steps[-1] if self.steps[-1].category == "branch" else None
-        chains = [self.steps[:-1], *br.obj.values()] if br else [self.steps]
-        need = set(need)
-        while True:
-            built = {st.id for chain in chains for st in self._cut(chain, need)}
-            if br and any(st.id in need for chain in br.obj.values() for st in chain):
-                built |= {st.id for st in self.steps[:-1]}
-            more = {e.header for e in self.controls.values() if any(sid in built for sid in e.drive)} - need
-            if not more:
-                return need
-            need |= more
 
     def _prune(self, steps, need):
         """steps, without what the needed steps don't need: a chain ends at its last needed step (those before it feed it),

@@ -187,3 +187,27 @@ def test_a_message_cut_by_a_controlled_size(rng):
     units = [m for m in messages if m.kind == "unit"]
     assert [m.bits for m in units] == [16, 16, 24, 24]
     assert b"".join(bytes(m.payload) for m in units) == np.packbits(got).tobytes()
+
+def test_select_latch_and_a_count_of_frames_read(rng):
+    """Every frame from the first whose signalling holds, the first of each three of them without its first 8 items"""
+    signals = [(0, 1), (0, 2), (0, 9), (0, 1), (0, 1), (0, 2), (0, 1)]
+    bits, sent = frames(signals, rng, bad=(4,))
+    take = {"step": "sig", "values": {"skip": 8}, "ranges": [[{"calc": "32 + (skip if read % 3 == 0 else 0)"}, None]]}
+    p = profile(take, select={"body": {"step": "sig", "when": "kind == 9", "fresh": True, "latch": True}})
+    got, reports, _ = run(p, bits)
+    expect = np.concatenate([f[32 + (8 if n % 3 == 0 else 0):] for n, f in enumerate(sent[2:])])
+    assert np.array_equal(got, expect) and not reports
+    for _ in range(3):
+        assert np.array_equal(run(p, bits, cuts_of(len(bits), rng))[0], expect)
+
+def test_control_values_are_named_by_its_calcs_and_a_first_change_to_what_is_built_does_nothing(rng):
+    bits, sent = frames([(0, 2), (0, 2), (0, 3)], rng)
+    controls = {"sig": {"on_change": True, "values": {"unit": 8}, "drive": {"raw": {"length": {"calc": "kind*unit"}}}}}
+    p = profile(body=[{"code": "uncoded", "id": "v"}, {"link": "header", "id": "raw", "name": "test_take/raw",
+                                                     "length": 16}], controls=controls, take=[[32, None]])
+    rx = p.rx()
+    d = rp.Data(bits, flush=True)
+    rx(d.derive(d.data, d.CAT, d.DT, rep=Rep.CHANNEL))
+    raw = rx.chains["body"]
+    applied = [ch for ch in raw.slots if ch.step.id == "raw"][0].params
+    assert applied == {"length": 24} # (the first two frames' 16 is what the step was built with: nothing driven)

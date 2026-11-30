@@ -179,7 +179,7 @@ class Header(Pipe):
         out, i = self.schema.parse(bits)
         ok = True
         if self.crc is not None:
-            ok = self.crc.from_bits(bits[i:i + self.crc.width]) == self.crc.compute_bits(bits[:i])
+            ok = bool(np.array_equal(self.crc.field(bits[:i]), bits[i:i + self.crc.width])) # (a definition's "pad" too)
         return out, ok
 
     def payload_values(self, payload, fields=None):

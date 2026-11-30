@@ -1,0 +1,182 @@
+{
+  "comment": [
+    "DRM robustness mode B at 48 kHz, the cells of one part of the transmission (param \"part\"): pilots:",
+    "a transmission frame with its frequency, time and gain references, the rest data (synchronizers, equalizer); fac:",
+    "a transmission frame, its FAC cells data; sdc: the 2 SDC symbols that open a super frame; msc:",
+    "a super frame from its symbol 2 on (the SDC symbols left out), its MSC cells data.",
+    "Reference phases by the integer arithmetic of 8.4.4.3"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1 clause 8",
+  "tags": ["drm"],
+  "params": {
+    "occupancy": {"default": 3, "choices": [0, 1, 2, 3, 4, 5], "comment": "spectrum occupancy (table 48)"},
+    "part": {"default": "pilots", "choices": ["pilots", "fac", "sdc", "msc"]},
+    "kmin": {"default": [1, 1, -91, -103, -87, -99]},
+    "kmax": {"default": [91, 103, 91, 103, 279, 311]},
+    "dummy1": {"default": [90, 9999, 9999, 102, 9999, 310]},
+    "dummy2": {"default": [91, 9999, 9999, 103, 9999, 9999]},
+    "Z": {"default": [[0, 57, 164, 64, 12], [168, 255, 161, 106, 118], [25, 232, 132, 233, 38]]},
+    "W": {"default": [[512, 0, 512, 0, 512], [0, 512, 0, 512, 0], [512, 0, 512, 0, 512]]}
+  },
+  "n_fft": 1024,
+  "cp": 256,
+  "carriers": {"from": {"expr": "kmin[occupancy]"}, "to": {"expr": "kmax[occupancy]"}},
+  "null": [0],
+  "frame": {"expr": "2 if part == 'sdc' else (43 if part == 'msc' else 15)"},
+  "cells": [
+    {"role": "reserved", "when": "part == 'fac'"},
+    {
+      "role": "pilot",
+      "when": "part == 'pilots'",
+      "where": "((k - 1 - 2*(l % 3)) % 6 == 0)",
+      "order": 1024,
+      "phases": "(4*Z[(l % 3)][(l//3)] + ((k - 1 - 2*(l % 3))//6)*W[(l % 3)][(l//3)] + ((k - 1 - 2*(l % 3))//6)**2*(1 + l)*12) % 1024",
+      "boost": "2**0.5"
+    },
+    {
+      "role": "pilot",
+      "when": "part == 'pilots'",
+      "where": "((k - 1 - 2*(l % 3)) % 6 == 0) & ((k == kmin[occupancy]) | (k == kmin[occupancy] + 2) | (k == kmax[occupancy] - 2) | (k == kmax[occupancy]))",
+      "order": 1024,
+      "phases": "(4*Z[(l % 3)][(l//3)] + ((k - 1 - 2*(l % 3))//6)*W[(l % 3)][(l//3)] + ((k - 1 - 2*(l % 3))//6)**2*(1 + l)*12) % 1024",
+      "boost": "2",
+      "comment": "the edge carriers, over-boosted (table 59)"
+    },
+    {
+      "role": "pilot",
+      "when": "part == 'pilots'",
+      "comment": "frequency references",
+      "carriers": [16, 48, 64],
+      "phases": [331, 651, 555],
+      "order": 1024,
+      "boost": "2**0.5"
+    },
+    {
+      "role": "pilot",
+      "when": "part == 'pilots'",
+      "comment": "time references",
+      "symbols": 0,
+      "carriers": [14, 16, 18, 20, 24, 26, 32, 36, 42, 44, 48, 49, 50, 54, 56, 62, 64, 66, 68],
+      "phases": [304, 331, 108, 620, 192, 704, 44, 432, 588, 844, 651, 651, 651, 460, 460, 944, 555, 940, 428],
+      "order": 1024,
+      "boost": "2**0.5"
+    },
+    {
+      "role": "reserved",
+      "when": "part in ['sdc', 'msc']",
+      "comment": "gain references",
+      "where": "((k - 1 - 2*(((l + (part == 'msc')*2) % 15) % 3)) % 6 == 0)"
+    },
+    {"role": "reserved", "when": "part in ['sdc', 'msc']", "comment": "frequency references", "carriers": [16, 48, 64]},
+    {
+      "role": "reserved",
+      "when": "part in ['sdc', 'msc']",
+      "comment": "time references",
+      "where": "((l + (part == 'msc')*2) % 15) == 0",
+      "carriers": [14, 16, 18, 20, 24, 26, 32, 36, 42, 44, 48, 49, 50, 54, 56, 62, 64, 66, 68]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 2, "carriers": [13, 25, 43, 55, 67]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 2",
+      "where": "((l + (part == 'msc')*2) % 15) == 2",
+      "carriers": [13, 25, 43, 55, 67]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 3, "carriers": [15, 27, 45, 57, 69]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 3",
+      "where": "((l + (part == 'msc')*2) % 15) == 3",
+      "carriers": [15, 27, 45, 57, 69]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 4, "carriers": [17, 29, 47, 59, 71]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 4",
+      "where": "((l + (part == 'msc')*2) % 15) == 4",
+      "carriers": [17, 29, 47, 59, 71]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 5, "carriers": [19, 31, 49, 61, 73]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 5",
+      "where": "((l + (part == 'msc')*2) % 15) == 5",
+      "carriers": [19, 31, 49, 61, 73]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 6, "carriers": [9, 21, 33, 51, 63, 75]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 6",
+      "where": "((l + (part == 'msc')*2) % 15) == 6",
+      "carriers": [9, 21, 33, 51, 63, 75]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 7, "carriers": [11, 23, 35, 53, 65, 77]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 7",
+      "where": "((l + (part == 'msc')*2) % 15) == 7",
+      "carriers": [11, 23, 35, 53, 65, 77]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 8, "carriers": [13, 25, 37, 55, 67, 79]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 8",
+      "where": "((l + (part == 'msc')*2) % 15) == 8",
+      "carriers": [13, 25, 37, 55, 67, 79]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 9, "carriers": [15, 27, 39, 57, 69, 81]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 9",
+      "where": "((l + (part == 'msc')*2) % 15) == 9",
+      "carriers": [15, 27, 39, 57, 69, 81]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 10, "carriers": [17, 29, 41, 59, 71, 83]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 10",
+      "where": "((l + (part == 'msc')*2) % 15) == 10",
+      "carriers": [17, 29, 41, 59, 71, 83]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 11, "carriers": [19, 31, 43, 61, 73]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 11",
+      "where": "((l + (part == 'msc')*2) % 15) == 11",
+      "carriers": [19, 31, 43, 61, 73]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 12, "carriers": [21, 33, 45, 63, 75]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 12",
+      "where": "((l + (part == 'msc')*2) % 15) == 12",
+      "carriers": [21, 33, 45, 63, 75]
+    },
+    {"role": "data", "when": "part == 'fac'", "symbols": 13, "carriers": [23, 35, 47, 65, 77]},
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "FAC, symbol 13",
+      "where": "((l + (part == 'msc')*2) % 15) == 13",
+      "carriers": [23, 35, 47, 65, 77]
+    },
+    {
+      "role": "reserved",
+      "when": "part == 'msc'",
+      "comment": "the super frame's dummy cells (7.7)",
+      "symbols": 42,
+      "where": "(k == dummy1[occupancy]) | (k == dummy2[occupancy])"
+    }
+  ]
+}

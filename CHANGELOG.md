@@ -38,6 +38,14 @@ what to use instead.
   their choices on the first samples (ranked by the cyclic prefix), accepted by messages that check out or an estimate,
   further params learned from the signalling, detected again only when asked to. A `"controls"` entry with
   `"on_change"` now drives its first change only when it differs from what the step was built with.
+- DRM (ETSI ES 201 980): profiles `drm/am` (robustness modes A to D, every spectrum occupancy, 48 kHz) and
+  `drm/plus` (mode E, 192 kHz), receive only: mode, occupancy, QAM modes and interleaver depth found, the FAC driving
+  the SDC and the SDC's multiplex description the MSC; FAC and SDC blocks, SDC data entities and MSC multiplex frames
+  out. Resource maps `drm/a` to `drm/e`, FAC and SDC headers and CRCs; `forney/drm_cell_long` takes depth 1. Synthetic
+  tests only.
+- A branch `select` takes `"latch"` (every frame from the first that holds), a signalled `take`'s calcs the frames
+  `read` so far, and a `"controls"` entry `"values"`: constants its calcs may name.
+- Fixed: a link header's `"crc"` ignored its definition's `"pad"` on receive.
 - Profile `dvbt/auto`: DVB-T mode and guard found, constellation and code rate selected by the TPS, which a branch
   reads and drives the data branch by (maps `dvbt/tps_2k`, `tps_8k`, header `dvbt_tps`, `crc/crc14_dvbt_tps`,
   sequence `chips/ones`). Synthetic tests only.

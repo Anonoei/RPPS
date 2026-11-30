@@ -1,0 +1,15 @@
+{
+  "type": "link",
+  "comment": [
+    "DRM Service Description Channel block: the AFS index, the data field (whole bytes, out as the payload) and the",
+    "CRC; padding bits follow to the end of the frame (\"length\": the block's bits)"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1 6.4.2",
+  "tags": ["drm"],
+  "order": "msb",
+  "fields": [{"name": "afs", "bits": 4}],
+  "payload": "8*((length - 20)//8)",
+  "fcs": "crc16_drm_sdc",
+  "framed": true,
+  "length": 321
+}

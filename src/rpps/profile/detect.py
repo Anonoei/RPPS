@@ -15,7 +15,8 @@ the receiver tries the candidates on the first samples, takes the one that check
       "until": "tps",                     optional: the probe runs the steps this one needs, not the whole chain
       "learn": {"message": "tps", "params": {"rate": {"calc": "['1/2', '2/3'][code_rate]"}}},
                                           optional (one rule, or a list): params from the fields of the probe's first
-                                          message of a kind (a field's name, or {"calc"} over the fields)
+                                          message of a kind (a field's name, or {"calc"} over the fields). A rule after
+                                          one that changed a param reads a probe made again with it
       "lost": {"windows": 4, "message": "tps"}      optional: after this many windows in a row without a message that checks
                                           out (of that kind, else of any), detect again
     }
@@ -46,6 +47,7 @@ from ..errors import ConfigError
 
 _KEYS = {"params", "window", "rank", "accept", "until", "learn", "lost", "comment"}
 _BAD = (ConfigError, TypeError, ValueError, ArithmeticError, IndexError, KeyError)
+_UNSET = object()
 
 
 def _only(obj, keys, need, where):
@@ -189,45 +191,49 @@ class DetectRunner:
         s.t0 = self._meta.stream.t0
         return s
 
+    def _listen(self, params, x, pos):
+        """(messages, stream) of a candidate's probe over a window, run as a stream that ends with it"""
+        run = self._load(params)._receiver(until=self.spec.until, **self.how)
+        stream = self._stream()
+        run(self._data(x, pos, stream, True))
+        return run.take_messages(), stream
+
     def _probe(self, params, x, pos):
         """(metric, params to build with) of a candidate on a window, None when it is not accepted"""
-        spec = self.spec
+        spec, out = self.spec, dict(params)
         try:
-            p = self._load(params)
-            run = p._receiver(until=spec.until, **self.how)
-            stream = self._stream()
-            run(self._data(x, pos, stream, True))
-            msgs = run.take_messages()
-        except (ConfigError, ValueError) as e:
-            of(self._meta.stream).reports.append({"what": "detect", "params": dict(params), "at": pos, "error": str(e)})
-            return None
-        metric = None
-        acc = spec.accept
-        if "message" in acc:
-            metric = sum(m.kind == acc["message"] and m.crc_ok is True for m in msgs)
-            if metric < int(acc.get("count", 1)):
-                return None
-        if "est" in acc:
-            name, _, key = acc["est"].partition(".")
-            v = stream.est.get(name, {}).get(key)
-            if v is None or not v >= acc["min"]:
-                return None
-            metric = float(v)
-        out = dict(params)
-        for rule in spec.learn:
-            want = {k: src for k, src in rule["params"].items() if k not in self.profile.given}
-            if not want:
-                continue
-            m = next((m for m in msgs if m.kind == rule["message"] and m.crc_ok is not False), None)
-            if m is None:
-                return None
-            try:
+            msgs, stream = self._listen(out, x, pos)
+            metric = None
+            acc = spec.accept
+            if "message" in acc:
+                metric = sum(m.kind == acc["message"] and m.crc_ok is True for m in msgs)
+                if metric < int(acc.get("count", 1)):
+                    return None
+            if "est" in acc:
+                name, _, key = acc["est"].partition(".")
+                v = stream.est.get(name, {}).get(key)
+                if v is None or not v >= acc["min"]:
+                    return None
+                metric = float(v)
+            stale = False # (a rule learned params the probe was not made with: the rules after it read a new one's)
+            for rule in spec.learn:
+                want = {k: src for k, src in rule["params"].items() if k not in self.profile.given}
+                if not want:
+                    continue
+                if stale:
+                    msgs, stream = self._listen(out, x, pos)
+                    stale = False
+                m = next((m for m in msgs if m.kind == rule["message"] and m.crc_ok is not False), None)
+                if m is None:
+                    return None
                 for k, src in want.items():
-                    out[k] = m.fields[src] if isinstance(src, str) else _config.evaluate(src["calc"], m.fields, "detect learn")
-                self._load(out)
-            except (*_BAD, FileNotFoundError) as e:
-                of(self._meta.stream).reports.append({"what": "detect", "params": out, "at": pos, "error": str(e)})
-                return None
+                    v = m.fields[src] if isinstance(src, str) else _config.evaluate(src["calc"], m.fields, "detect learn")
+                    if out.get(k, _UNSET) != v:
+                        out[k], stale = v, True
+            self._load(out) # (params the signalling gives that the profile refuses: no candidate)
+        except (*_BAD, FileNotFoundError) as e:
+            of(self._meta.stream).reports.append({"what": "detect", "params": out, "at": pos, "error": str(e)})
+            return None
         return metric, out
 
     def _search(self, x, pos):
