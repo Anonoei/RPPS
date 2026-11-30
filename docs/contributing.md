@@ -15,6 +15,8 @@ categories' contracts, the streaming rules) is [`rpps.base`](api/base.md); read 
 
 Python blocks in README.md and `docs/` run in `tests/unit/policy/test_docs.py` unless they hold `# docs: skip`. `python tools/builder.py
 -d` builds the site with `--strict`, so a broken snippet path or docstring cross-reference fails the build.
+It charts every shipped profile (`docs/profiles/`), so one that no longer builds fails too; a new profile family needs
+its page in `zensical.toml`'s nav (the build prints the list).
 
 ## Setup and workflow
 
@@ -25,7 +27,7 @@ python tools/builder.py -c        # build the C++ kernels in place (C++17 compil
 python tools/builder.py -t        # pytest
 ```
 
-`tools/builder.py -h` lists the rest: `-d` docs (API pages, llms.txt, then `zensical build` into `site/`; `zensical serve` to preview), `-b` sdist and wheel (then `twine check`), `-l` local install, `-v M|m|p` version
+`tools/builder.py -h` lists the rest: `-d` docs (API and profile pages, llms.txt, then `zensical build` into `site/`; `zensical serve` to preview), `-b` sdist and wheel (then `twine check`), `-l` local install, `-v M|m|p` version
 bump and `-u` upload (both dry runs without `-r`; upload goes to TestPyPI without it).
 
 `pyproject.toml` is the only place that names a dependency, CI included: `[build-system]` (setuptools, numpy, pybind11),
@@ -46,10 +48,10 @@ tests/unit/          the test suite, a folder per package
 tests/support/       helpers the tests share; tests/vectors/ reference vectors
 tests/run_wheel_tests.py  the unit tests against an installed wheel (cibuildwheel)
 examples/            one script per recommended way of doing a thing, each checking itself
-docs/                the guides (markdown; docs/api/ and the llms files are generated)
+docs/                the guides (markdown; docs/api/, docs/profiles/ and the llms files are generated)
 projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 ...), each with a README
 data/                captures (git-ignored)
-tools/               builder.py (the local build helper), gen_docs.py (API pages and llms files for the site),
+tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
                      benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
                      finder, effort, lte, parallel, device, resample); each takes --save, --update-baseline and --check
                      (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
