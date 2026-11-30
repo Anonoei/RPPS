@@ -160,12 +160,12 @@ def test_expression_functions():
         _config.evaluate("open('x')", v)
 
 def test_every_variant_of_every_profile_loads():
-    """Each combination of a shipped profile's choices loads and builds its receiver"""
+    """Each combination of a shipped profile's choices loads and builds its receiver, with no key nothing reads
+    (rp.profile.check)"""
     for fam, modes in rp.profile.ls().items():
         for mode in modes:
-            name = f"{fam}/{mode}"
-            for params in rp.profile.variants(name):
-                assert rp.profile.load(name, **params).rx() is not None, (name, params)
+            r = rp.profile.check(f"{fam}/{mode}")
+            assert r.ok and not r.warnings, r.text()
 
 def test_format_is_stable_and_fits():
     for f in _config.PATH_CONFIG.rglob("*.json"):

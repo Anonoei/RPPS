@@ -18,12 +18,6 @@ def write(root, steps, name="p", **more):
     return f
 
 
-def test_every_shipped_profile_checks_clean():
-    for family, modes in rp.profile.ls().items():
-        for mode in modes:
-            r = rp.profile.check(f"{family}/{mode}")
-            assert r.ok and not r.warnings, r.text()
-
 
 def test_a_file_is_checked_where_it_lies(tmp_path):
     roots = rp._config.roots()

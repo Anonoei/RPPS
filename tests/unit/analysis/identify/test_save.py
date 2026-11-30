@@ -55,10 +55,11 @@ def test_a_layer_out_of_step_gives_no_profile(tmp_path):
 
 @pytest.mark.kernels
 def test_solve_saves_what_it_finds(tmp_path, config_layer, capsys, hdlc):
-    scramble(hdlc, (20, 3)).astype(np.uint8).tofile(tmp_path / "bits")
+    bits = scramble(hdlc[:16000], (20, 3)) # (enough for the scrambler and its frames; the whole stream is minutes of scans)
+    bits.astype(np.uint8).tofile(tmp_path / "bits")
     config_layer(tmp_path / "conf")
     assert main(["solve", str(tmp_path / "bits"), "--save", "found", "--dest", str(tmp_path / "conf")]) == 0
     out = capsys.readouterr().out
     assert "profile guess/found loads" in out
-    got = np.asarray((rp.Data(scramble(hdlc, (20, 3)).astype(bool), flush=True) / rp.code.scram.load("feedthrough/guess/found")).data)
-    assert np.array_equal(got[20:].astype(np.uint8), hdlc[20:])
+    got = np.asarray((rp.Data(bits.astype(bool), flush=True) / rp.code.scram.load("feedthrough/guess/found")).data)
+    assert np.array_equal(got[20:].astype(np.uint8), hdlc[20:len(bits)])
