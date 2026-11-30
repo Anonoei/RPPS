@@ -172,7 +172,7 @@ Not checked against the system's text; writing one may show something missing.
 |---|---|
 | DVB-T2 | Bit interleavers, time interleaving across frames, L1 signalling (its frequency interleaver and L1 rate matching ship) |
 | DRM | Resource maps (their pilot phases can be written), logical channels, mode detection, hierarchical mapping, FAC |
-| ISDB-T | Layer maps and splitting, TMCC, transport stream remultiplexing |
+| ISDB-T (`isdbt/native`) | Transport stream remultiplexing, detecting the mode, guard and which segments are differential, switching at the announced frame (new parameters are followed a frame late), AC and emergency information, transmit; tested synthetically only |
 | IEEE 802.11n | Beyond `ieee80211n/ht_mixed`: LDPC rate matching across codewords (the matrices ship), more spatial streams (stream parser, HT-LTF mapping, multi-antenna sync), STBC, the short guard interval, 40 MHz, greenfield, A-MPDU deaggregation, one profile for HT and 802.11a/g bursts |
 | DVB-S2X | VL-SNR reception (the codes, header and pilot layouts ship): acquisition at its SNRs, PL scrambling that differs between pi/2-BPSK data and pilots |
 | DVB-RCS2 return | Spread spectrum bursts (table A-2), CPM, custom 8PSK / 16QAM formats against a real network, layer 2 |
@@ -185,5 +185,5 @@ MIL-STD-188-182 / 183 are not assessed.
 ### Speed
 
 Measured below real time, none with new kernels yet: `ieee80211a/ofdm` (0.02-0.07x), `dvbt/native` (0.1-0.3x),
-`atsc/8vsb` (0.25x), `lora/implicit` at SF9 (0.3x), IRIG 106 at its higher bit rates and ARTM CPM, per-antenna channel
+`atsc/8vsb` (0.25x), `isdbt/native` (0.06x in mode 1), `lora/implicit` at SF9 (0.3x), IRIG 106 at its higher bit rates and ARTM CPM, per-antenna channel
 estimation (about 2 MS/s an antenna). 802.11b CCK at 11 Mb/s is marginal.

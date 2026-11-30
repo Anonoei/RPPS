@@ -47,6 +47,13 @@ what to use instead.
   turbo code by puncturing pattern (`block/turbo/dvbsh`), its interleaver (permutation rule `row_multiply`), the time
   interleaver (`forney/dvbsh`), 1K and 4K maps and symbol interleavers (`dvbt/1k`, `dvbt/4k`). Synthetic tests only.
 - Block codes: `"send"`, the codeword positions sent, in order. Forney interleavers take symbols of any width.
+- ISDB-T (ARIB STD-B31): profile `isdbt/native` (modes 1-3, coherent and DQPSK segments, receive only): each frame's
+  TMCC sets the three layers' segments, modulation, code rate and time interleaving; each layer's transport packets are
+  messages (no TS remultiplexing). Synthetic tests only.
+- `{"sync": "ofdm", "method": "word"}` (`rp.sync.OFDMWordSync`): OFDM frames found by words sent differentially in time
+  on some carriers. `{"symbol": "take"}` (`rp.symbol.Take`): some cells of every block, controllable. `symbol
+  differential` takes `on` (controllable). A resource map cell group's `"raw"`: carriers the pilot equalizer leaves as
+  received. A Forney interleaver's `"trim"` may be a number of symbols.
 - IEEE 802.11n: profile `ieee80211n/ht_mixed` (receive only: mixed format, 20 MHz, one stream, convolutional coding,
   MCS 0-7; HT-SIG sets the data symbols; an aggregated PPDU's A-MPDU comes out unsplit), with its resource map, HT
   interleaver (`block/wifi_ht`), MCS table, HT-SIG header, `crc/crc8_ieee80211n` and `psk/bpsk_q`; LDPC codes of 1296

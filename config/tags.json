@@ -51,6 +51,7 @@
     "iess-308": {"comment": "Intelsat IESS-308/309 SCPC satellite modems", "ref": "IESS-308, IESS-309"},
     "irig106": {"comment": "IRIG 106 telemetry: PCM/FM, SOQPSK-TG, ARTM CPM", "ref": "IRIG 106-23 Chapter 2"},
     "imbe": {"comment": "IMBE vocoder frames (P25 phase 1 voice)", "ref": "TIA-102.BABA"},
+    "isdb-t": {"comment": "ISDB-T terrestrial television (13 segments)", "ref": "ARIB STD-B31"},
     "jt65": {"comment": "JT65 weak signal mode (WSJT-X)", "ref": "QEX May/June 2016"},
     "lora": {"comment": "LoRa chirp spread spectrum", "ref": "gr-lora_sdr (J. Tapparel, EPFL)"},
     "lte": {"comment": "LTE", "ref": "3GPP TS 36.211, 36.212"},

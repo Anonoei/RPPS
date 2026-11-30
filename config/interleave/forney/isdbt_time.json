@@ -1,0 +1,19 @@
+{
+  "type": "forney",
+  "comment": [
+    "ISDB-T time interleaving of a hierarchical layer's data cells (`segments` x `nc` a symbol):",
+    "carrier i of a segment comes I m(i) symbols late, m(i) = 5 i mod 96.",
+    "I from the TMCC's code `length` (table 3-30) and the mode: 0, 4, 8, 16 halved for each mode after 1.",
+    "The transmitter's delay adjustment makes the total whole frames (table 3-12)"
+  ],
+  "ref": "ARIB STD-B31 V2.2-E1 3.11.1, tables 3-12, 3-30",
+  "tags": ["isdb-t"],
+  "params": {
+    "segments": {"default": 13, "type": "int", "min": 1, "max": 13},
+    "nc": {"default": 96, "type": "int", "choices": [96, 192, 384]},
+    "mode": {"default": 1, "type": "int", "min": 1, "max": 3},
+    "length": {"default": 0, "type": "int", "min": 0, "max": 3}
+  },
+  "symbol": 1,
+  "delays": {"n": {"expr": "segments*nc"}, "each": "([0, 4, 8, 16][length] >> (mode - 1))*(((i % nc)*5) % 96)"}
+}

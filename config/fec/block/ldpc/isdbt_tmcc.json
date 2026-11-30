@@ -1,0 +1,17 @@
+{
+  "type": "ldpc",
+  "comment": [
+    "ISDB-T TMCC: the (184,102) shortening of the difference-set cyclic code (273,191) of g(x) in 3.15.6.9, decoded by",
+    "belief propagation on the 273 cyclic shifts of one weight-17 check (derived from g(x): a perfect difference set).",
+    "Each bit is sent on `m` carriers, whose soft values add"
+  ],
+  "ref": "ARIB STD-B31 V2.2-E1 3.15.6.9",
+  "tags": ["isdb-t"],
+  "params": {"m": {"default": 1, "type": "int", "min": 1, "max": 260}},
+  "shifts": [[[67, 85, 91, 113, 117, 134, 170, 179, 182, 193, 195, 226, 233, 234, 253, 263, 268]]],
+  "z": 273,
+  "k": 191,
+  "systematic": "head",
+  "shorten": 89,
+  "send": {"n": {"expr": "184*m"}, "each": "89 + i//m"}
+}
