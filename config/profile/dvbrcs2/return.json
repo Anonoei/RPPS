@@ -7,7 +7,7 @@
     "decoded (16 states, duo-binary), its CRC checked and the energy dispersal taken off.",
     "Out come the payloads, a `frame` message a burst. Every burst is of the `waveform` given (or the params spelled",
     "out), unless the plan's tx types say each burst's: the profile is then loaded for it (controls \"params\").",
-    "Not read: spread spectrum bursts (table A-2), CPM, and the payload's layer 2 structure"
+    "Spread spectrum bursts: dvbrcs2/return_spread. Not read: CPM, and the payload's layer 2 structure"
   ],
   "ref": "ETSI EN 301 545-2 V1.5.1 7.3, 10 and annex A",
   "tags": ["dvb-rcs2"],

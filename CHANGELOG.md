@@ -65,6 +65,10 @@ what to use instead.
 - `symbol.PhaseScramble`: `phases` (turns listed, repeating), `layout` with `known_step` (known symbols turned
   differently), controls `step`, `phases`, `layout`, `data`; `sync.PilotPhase` `search` (the line by maximum
   likelihood); `layout` controlled on `PilotPhase` and `symbol.Pilots`; a symbol header step's `"read": false`.
+- DVB-RCS2 spread spectrum return bursts: profile `dvbrcs2/return_spread` (table `dvbrcs2/ss_waveforms`, table A-2;
+  sequences `chips/dvbrcs2_ss`, `chips/repetition`). A frame step's layout may be the preamble whole (`"template":
+  "frame"`, with `scramble`); `symbol scramble` takes a chip sequence; a `sync burst` step on carriers passes `pad`.
+  Synthetic tests only.
 - A branch `select` takes `"start"` (where reading begins); a step's fields in `select` and signalled `take` come with
   their `age` in frames.
 - Block interleaver definitions take `pad`: bits sent after each block, dropped on receive.

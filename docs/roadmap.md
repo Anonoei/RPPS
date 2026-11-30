@@ -175,7 +175,7 @@ Not checked against the system's text; writing one may show something missing.
 | ISDB-T | Layer maps and splitting, TMCC, transport stream remultiplexing |
 | IEEE 802.11n | Beyond `ieee80211n/ht_mixed`: LDPC rate matching across codewords (the matrices ship), more spatial streams (stream parser, HT-LTF mapping, multi-antenna sync), STBC, the short guard interval, 40 MHz, greenfield, A-MPDU deaggregation, one profile for HT and 802.11a/g bursts |
 | DVB-S2X (`dvbs2x/vlsnr`) | One profile for VL-SNR and other frames in a carrier, carrier offsets past 0.004 of the symbol rate, phase noise (one phase line a frame), timing after a long lead of noise; tested synthetically only |
-| DVB-RCS2 return | Spread spectrum bursts (table A-2), CPM, custom 8PSK / 16QAM formats against a real network, layer 2 |
+| DVB-RCS2 return | CPM, other spreading sequences, custom 8PSK / 16QAM formats against a real network, layer 2 |
 | DVB-SH (`dvbsh/tdm`, `dvbsh/ofdm`) | TPS (the OFDM profile's input starts a SH frame), SHIP and with it the physical services of a frame (every EFRAME comes out together), the TDM frame length and modulation from the signal, the low latency extension, hierarchical modulation |
 | GSM, EDGE | Other traffic and control channels, uplink bursts, other coding schemes, the USF, TS 44.060's header fields, incremental redundancy |
 | DAB | Packet mode (data sub-channels with their FEC), data services by 32-bit SId, reconfiguration at its announced instant, labels, audio decoding; tested synthetically only |

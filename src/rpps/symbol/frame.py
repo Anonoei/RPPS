@@ -400,12 +400,15 @@ class PhaseScramble(_Frame):
 
     layout (with `data`, its data symbols a frame) and known_step: the layout's known symbols are turned by
     known_step * R(i), the others by step * R(i), one index counting both (DVB-S2X VL-SNR: pi/2-BPSK data by 180 degrees,
-    pilots by 90). phases (degrees), without a sequence: symbol i turned by phases[i mod len] (pi/2-BPSK: [45, 135])."""
+    pilots by 90). phases (degrees), without a sequence: symbol i turned by phases[i mod len] (pi/2-BPSK: [45, 135]).
+    A chip sequence (rows of +1/-1) as `sequence`: symbol i multiplied by chip i mod len (a burst's covering code)."""
     CONTROLS = {"length": "live", "step": "live", "phases": "live", "layout": "live", "data": "live"}
 
     def __init__(self, sequence=None, offsets=(0,), step=90.0, length=None, name="scramble", phases=None, layout=None,
                  known_step=None, data=None):
         super().__init__()
+        if hasattr(sequence, "chips"): # (a chip sequence multiplies: -1 is half a turn, repeating)
+            sequence, phases = None, np.where(np.asarray(sequence.chips)[0] > 0, 0.0, 180.0)
         if (sequence is None) == (phases is None):
             raise ValueError(f"PhaseScramble({name}): a sequence, or phases, one of the two")
         if (layout is None) != (known_step is None):
