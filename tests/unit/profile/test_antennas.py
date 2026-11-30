@@ -36,3 +36,30 @@ def test_transmit_and_receive(rng, detect, per_cell):
         stream, at = d.stream, at + k
         out.append(np.asarray(run(d).bits()))
     assert np.array_equal(np.concatenate(out), whole.bits())
+
+def test_burst_preamble_and_fft_over_antennas(rng):
+    """A block of antennas: one burst, one preamble start and carrier offset, the FFT channel by channel, however cut"""
+    short = np.tile(cn(rng, 16), 10)
+    clean = np.concatenate((np.zeros(300), short, cn(rng, 400), np.zeros(300)))
+    y = np.stack((clean, 0.4j*np.roll(clean, 2)), axis=1)*np.exp(2j*np.pi*0.004*np.arange(len(clean)))[:, None]
+    y = (y + cn(rng, y.shape, 1e-6)).astype(np.complex64)
+    def stages():
+        return (rp.sync.Burst(factor=10, win=20, settle=8),
+                rp.sync.Preamble(repeat=16, window=96, gate=0.7, correct=True, name="stf"), rp.wave.OFDMRx(64, 16, back=4))
+    def receive(sizes):
+        burst, pre, fft = stages()
+        stream, at, out = None, 0, []
+        for n in sizes:
+            d = rp.Data(y[at:at + n], Fs=1e6, stream=stream, flush=at + n >= len(y))
+            stream, at = d.stream, at + n
+            for b in d + burst:
+                a = b + pre
+                out.append((np.asarray(a.data), np.asarray((a + fft).data), a.stream.est["stf"]))
+        return out
+    (samples, grid, est), = receive([len(y)])
+    assert samples.ndim == 2 and grid.shape[1] == 2 and len(grid) == (len(samples) // 80)*64
+    assert abs(est["cfo"] - 4000) < 20
+    single = np.asarray((rp.Data(samples[:, 1], flush=True) + rp.wave.OFDMRx(64, 16, back=4)).data)
+    assert np.allclose(grid[:, 1], single)
+    (again, same, _), = receive([0, 7, 0] + [111]*(len(y)//111 + 1))
+    assert np.allclose(again, samples) and np.allclose(same, grid)

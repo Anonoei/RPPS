@@ -8,9 +8,11 @@ from ..base.control import anchor
 
 class _Wiener:
     """The channel on target carriers from its observations on others: each from the `neighbors` nearest, by the
-    minimum mean square error weights for echoes spread evenly over `span` samples and observations `snr` above noise"""
-    def __init__(self, n_fft, span, snr, neighbors):
+    minimum mean square error weights for echoes spread evenly over `span` samples and observations `snr` above noise.
+    turn: (active carriers, their factors): what carriers are sent turned by (a map's "turn"), off while smoothing"""
+    def __init__(self, n_fft, span, snr, neighbors, turn=None):
         self.N, self.neighbors = n_fft, int(neighbors)
+        self.turn = turn
         self.mid, self.wide = (span[0] + span[1])/2, max(span[1] - span[0], 1e-3)
         self.noise = 10**(-snr/10)
         self._solved, self._kept = {}, {}
@@ -51,11 +53,20 @@ class _Wiener:
         """values (..., observed) -> (..., targets)"""
         idx, w = self.filter(observed, targets)
         v = np.asarray(values).astype(np.complex64, copy=False)
+        if self.turn is not None:
+            at, factors = self.turn
+            v = v*np.conj(factors[np.searchsorted(at, observed)])
         out = v.take(idx[:, 0], axis=-1)*w[:, 0]
         for j in range(1, idx.shape[1]): # (a neighbour at a time: no (rows, targets, neighbours) array)
             out += v.take(idx[:, j], axis=-1)*w[:, j]
+        if self.turn is not None:
+            out *= factors[np.searchsorted(at, targets)]
         return out
 
+
+def turn_of(m):
+    """What `_Wiener` takes of a resource map's "turn" """
+    return None if m.turn is None else (m.active, m.turn.astype(np.complex64))
 
 class PilotEqualizer(Stage):
     """Equalize OFDM carriers from the known cells of a resource map: n_fft carrier values per OFDM symbol in, the same
@@ -107,7 +118,7 @@ class PilotEqualizer(Stage):
             early = -min(m.cp/4, width/4)
             span = (early, early + width)
         self.span = (float(span[0]), float(span[1]))
-        self.wiener = _Wiener(m.n_fft, self.span, snr, neighbors)
+        self.wiener = _Wiener(m.n_fft, self.span, snr, neighbors, turn_of(m))
         self.delay = 0
         if not self.training:
             start = 0 if m.frame else m.head

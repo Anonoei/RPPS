@@ -172,8 +172,8 @@ which share the Meta (one Fs, sps, cf, and one position: they are sampled togeth
   (n, R, P): from transmit port p to receive channel r, at each item (`rp.sync.PortEstimator`, `PortTraining`; a `Stage`
   with `CSI = True` reads and leaves `meta.csi`). The detectors consume it (`rp.sync.SpatialEqualizer`,
   `rp.symbol.SpaceTime`, `rp.symbol.SpatialDemap`). Like the weights, only operators that keep or move whole items carry
-  it (`symbol.Carriers`, `symbol.Pilots` receiving, a profile runner's cuts); a parallel region and a profile's branches
-  do not.
+  it (`symbol.Carriers`, `symbol.Pilots` receiving, a profile runner's cuts and branches); a parallel region does
+  not.
 
 ## Streaming rules
 

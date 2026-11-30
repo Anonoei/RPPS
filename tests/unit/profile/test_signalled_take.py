@@ -187,3 +187,16 @@ def test_a_message_cut_by_a_controlled_size(rng):
     units = [m for m in messages if m.kind == "unit"]
     assert [m.bits for m in units] == [16, 16, 24, 24]
     assert b"".join(bytes(m.payload) for m in units) == np.packbits(got).tobytes()
+
+@pytest.mark.parametrize("cuts", [None, "random"])
+def test_select_missing_values_and_a_second_rule(rng, cuts):
+    """A rule's "and" must hold too, "values" are constants its expression names, "missing" reads the frames whose
+    header published nothing (here: a broken CRC)"""
+    bits, sent = frames(SIGNALS, rng, bad={1})
+    cuts = cuts and cuts_of(len(bits), rng)
+    fresh = {"step": "sig", "fresh": True}
+    kinds = {**fresh, "when": "kind >= low", "values": {"low": 2}}
+    for rule, which in (({**kinds}, [2, 3, 4]), ({**kinds, "missing": True}, [1, 2, 3, 4]),
+                        ({**kinds, "missing": True, "and": {**fresh, "when": "kind < 3", "missing": True}}, [1, 2, 4])):
+        got, _, _ = run(profile(take=[[32, 40]], select={"body": rule}), bits, cuts)
+        assert np.array_equal(got, np.concatenate([sent[k][32:40] for k in which]))

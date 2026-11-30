@@ -289,6 +289,7 @@ class Profile:
         unknown = kinds - set(have)
         if unknown:
             raise ConfigError(f"profile {self.name}: no message kinds {sorted(unknown)} (gives {sorted(have)})")
+        from .branch import select_rules
         need = {have[k] for k in kinds}
         br = self.steps[-1] if self.steps[-1].category == "branch" else None
         chains = [self.steps[:-1], *br.obj.values()] if br else [self.steps]
@@ -302,9 +303,10 @@ class Profile:
                     need.add(e.header)
             if read: # The steps whose fields choose the frames of a branch that is read
                 for how in ("select", "take"):
-                    for name, rule in (br.spec.get(how) or {}).items():
-                        if name in read and isinstance(rule, dict) and "step" in rule:
-                            need.add(rule["step"])
+                    for name, rules in (br.spec.get(how) or {}).items():
+                        for rule in select_rules(rules):
+                            if name in read and isinstance(rule, dict) and "step" in rule:
+                                need.add(rule["step"])
             grew = len(need) > before
         return need
 

@@ -8,8 +8,8 @@ start over on every burst: loops, timing and frame sync acquire each packet fres
 the source (`meta.pos`, and `meta.time_of` when the source has a time). `Blocks` and `Pipeline` run what follows on every
 burst. A burst still open at the end of a block waits for the blocks that end it; the stream's end closes it.
 
-The detector: the mean power of windows of `win` samples, at absolute positions (independent of the block cut), against
-`factor` times the noise floor. The floor is taken from the noise windows alone, of those seen so far (the last `history`):
+The detector: the mean power of windows of `win` samples, at absolute positions (independent of the block cut), over all
+channels of a block (n, C) of receive antennas (one burst, cut from all alike), against `factor` times the noise floor. The floor is taken from the noise windows alone, of those seen so far (the last `history`):
 their mean m is the fixed point of m = mean(windows below `quiet`*m), climbed to from the quietest window, so it stops at the
 lowest cluster of window powers (the noise) however many windows the bursts fill; the floor is the `percentile` of the
 windows below `quiet`*m. Bursts may follow one another as closely as the air allows: the floor needs some quiet windows,
@@ -94,7 +94,7 @@ class Burst(Pipe):
         st.pos = pos0 + used
         out = []
         if nw:
-            e = (np.abs(buf[:used].astype(np.complex128))**2).reshape(nw, win).mean(axis=1)
+            e = (np.abs(buf[:used].astype(np.complex128))**2).reshape(nw, -1).mean(axis=1) # (all channels' together)
             st.hist = np.concatenate((st.hist, e))[-self.history:]
             st.new += nw
             if st.floor is None or st.new*16 >= len(st.hist):

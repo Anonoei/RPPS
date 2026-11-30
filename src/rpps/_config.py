@@ -707,7 +707,8 @@ def warn_unused(obj, where, exempt=(), stacklevel=3):
 
 # What a definition carries for the loaders around it, never read by its own loader ("guess": what a blind tool that
 # found it measured)
-DEFINITION_KEYS = ("base", "comment", "ref", "extends", "abstract", "tags", "params", "examples", "guess", "variants")
+DEFINITION_KEYS = ("base", "comment", "ref", "extends", "abstract", "tags", "params", "derive", "examples", "guess",
+                   "variants")
 
 def load_obj(domain, name, obj, params=None):
     """Build a definition already read from JSON (or made in code) with the loader of its "base" """
@@ -749,6 +750,9 @@ def resolve(obj, params=None, name="definition", strict=True):
     literals, indexing, min / max / abs / len / ceil / floor / round / log2 / popcount (ones of an integer): no calls beyond those, no attributes but a
     choice's fields.
 
+    "derive": {name: expression, ...} names values worked out from the parameters, in order (each may use those before
+    it), for a definition whose values share long expressions; they are used as parameters are, and are not given.
+
     A param may say its "type" (int, float, str, bool), "min" and "max": a value outside them is an error at load.
 
     A parameter may name a "table" (config/table, one key column): its value picks a row, whose columns are the values
@@ -772,10 +776,15 @@ def resolve(obj, params=None, name="definition", strict=True):
     missing = [k for k, v in values.items() if v is None]
     if missing and _uses_params(obj):
         raise ConfigError(f"{name}: parameter(s) {missing} needed, e.g. load(..., {missing[0]}=...)")
-    if not (decl or _uses_params(obj)):
+    derive = obj.get("derive") or {}
+    if not (decl or derive or _uses_params(obj)):
         return obj
     typed(obj, values, name)
     values = chosen(obj, values, name)
+    for k, e in derive.items():
+        if k in decl:
+            raise ConfigError(f"{name}: derive {k!r} is a parameter's name")
+        values[k] = evaluate(e, values, f"{name}: derive {k}")
     out = _subst(obj, values, name)
     if decl: # The filled-in definition says what it was given: `declared` of it gives the values used, not the defaults
         out = dict(out)
@@ -848,7 +857,7 @@ def chosen(obj, values, name="definition"):
 
 def _uses_params(v):
     if isinstance(v, dict):
-        return "param" in v or "expr" in v or "each" in v or "when" in v or any(_uses_params(x) for k, x in v.items() if k != "params")
+        return "param" in v or "expr" in v or "each" in v or "when" in v or any(_uses_params(x) for k, x in v.items() if k not in ("params", "derive"))
     if isinstance(v, list):
         return any(_uses_params(x) for x in v)
     return False
@@ -864,7 +873,7 @@ def _subst(v, values, name):
         if set(v) <= {"each", "n", "comment"} and "each" in v: # A list: the expression at i = 0 .. n-1
             n = _subst(v["n"], values, name)
             return [evaluate(v["each"], {**values, "i": i}, name) for i in range(int(n))]
-        return {k: (x if k == "params" else _subst(x, values, name)) for k, x in v.items()}
+        return {k: (x if k in ("params", "derive") else _subst(x, values, name)) for k, x in v.items()}
     if isinstance(v, list):
         out = []
         for x in v:

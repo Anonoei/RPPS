@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import Stage
+from ..base.control import anchor
 
 class _Symbols(Stage):
     """The time structure of OFDM symbols: n_fft samples and a cyclic prefix of n_cp, the first symbols (of every frame, when
@@ -68,7 +69,8 @@ class OFDMRx(_Symbols):
     out (one value per carrier: symbols). Finding where the OFDM symbols start is sync's job
 
     cps, frame: as `OFDMTx`'s. back: the FFT window starts this many samples early, inside the prefix, so a timing a few
-    samples late takes nothing of the next symbol; the phase that gives each carrier is taken off"""
+    samples late takes nothing of the next symbol; the phase that gives each carrier is taken off. A block of several
+    channels (n, C) (receive antennas, one timing) is transformed channel by channel: (m, C) out"""
     def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, back=0):
         super().__init__(n_fft, n_cp, cps, frame)
         self.back = int(back)
@@ -82,10 +84,13 @@ class OFDMRx(_Symbols):
 
     def step(self, samples, st, meta):
         N, b = self.n_fft, self.back
+        samples = np.asarray(samples)
+        ch = samples.shape[1:] # () or (channels,)
         if st.held is None: # `b` samples before the first symbol: zeros
-            st.held = np.zeros(b, np.asarray(samples).dtype)
+            st.held = np.zeros((b, *ch), samples.dtype)
+        base = meta.pos - len(st.held) # x[0]'s position in the stage's input
         x = np.concatenate((st.held, samples))
-        out, at = [], b # at: the next symbol's first sample in x
+        out, at, made = [], b, 0 # at: the next symbol's first sample in x
         while True:
             run = self._regular(st.l)
             cp = self.cp_of(st.l)
@@ -95,13 +100,16 @@ class OFDMRx(_Symbols):
             if k < 1:
                 break
             blocks = x[at - b + cp:at - b + cp + (k - 1)*L + N]
-            blocks = np.lib.stride_tricks.sliding_window_view(blocks, N)[::L]
-            y = np.fft.fft(blocks, axis=1)/np.sqrt(N)
-            out.append((y if self._turn is None else y*self._turn).reshape(-1))
+            blocks = np.lib.stride_tricks.sliding_window_view(blocks, N, axis=0)[::L] # (k, [C,] N)
+            y = np.fft.fft(blocks, axis=-1)/np.sqrt(N)
+            y = y if self._turn is None else y*self._turn
+            out.append((np.moveaxis(y, -1, 1) if ch else y).reshape((-1, *ch)))
+            anchor(meta, self, base + at, made, N/L) # where these symbols are, whatever prefixes came before
+            made += k*N
             at += k*L
             st.l += k
         st.held = x[at - b:]
         meta.op.Fs = meta.Fs*N/(N + self.n_cp)
         meta.op.sps = 1
-        y = np.concatenate(out) if out else np.zeros(0, np.complex64)
+        y = np.concatenate(out) if out else np.zeros((0, *ch), np.complex64)
         return y.astype(np.complex64)

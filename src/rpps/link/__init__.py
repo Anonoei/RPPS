@@ -8,6 +8,9 @@ Packets that cross frames (`rpps.link.packets`, `{"link": "packets"}`): a stream
 cut back out by a pointer (CCSDS first header pointer, DVB-S2 SYNCD) and each packet's length, per channel; or one
 frame cut at the offsets its header lists (`cuts`), each piece checked.
 
+Records behind checked delimiters (`rpps.link.delimited`, `{"link": "delimited"}`): an aggregate frame's records, each
+after a short header with its length and check; a damaged one costs its record alone.
+
 Messages split across frames (`rpps.link.reassemble`, `{"link": "reassemble"}`): fragments that each say where they
 belong (first and last flags, segment number and count, an address word that starts one) joined back, per channel, with
 a check over the whole message.

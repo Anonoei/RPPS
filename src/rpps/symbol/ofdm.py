@@ -6,6 +6,7 @@ from ..errors import StreamError
 from ..base import Mod, dtype
 from ..base.types import Category, Rep
 from ..base.rpps import align, align_csi, align_weighted, FLUSH
+from ..base.control import anchor
 
 class Carriers(Modulation):
     """OFDM carrier allocation, the symbol-transform part of OFDM: data symbols <-> the carrier values of each OFDM symbol
@@ -78,7 +79,7 @@ class Carriers(Modulation):
         else:
             y[c.data] = syms
         g = np.zeros(m.n_fft, np.complex64)
-        g[m.bins] = y
+        g[m.bins] = y if m.turn is None else y*m.turn
         return g
 
     def encode(self, data):
@@ -149,11 +150,15 @@ class Carriers(Modulation):
             csi = csi.reshape(len(grid), m.n_fft, *csi.shape[1:])
         if w is not None:
             w = w.reshape(len(grid), m.n_fft, *w.shape[1:])
-        l, prev = ctx.get((self, "rx"), (0, None))
-        out, weights, known = [], [], []
+        l, prev, base, count = ctx.get((self, "rx"), (0, None, data.meta.pos, None))
+        out, weights, known, made = [], [], [], 0
         for j, row in enumerate(grid):
             c = m.symbol(l + j)
             b = m.bins[c.data]
+            if len(b) != count: # Where symbols of another size begin: positions carry through exactly (training symbols
+                count = len(b)  # give nothing, then data symbols so many)
+                anchor(data.meta, self, base + (l + j)*m.n_fft, made, count/m.n_fft)
+            made += len(b)
             if m.differential == "time":
                 ref = np.zeros(len(b), complex) if prev is None else prev[b]
                 out.append(row[b]*np.conj(ref))
@@ -168,7 +173,7 @@ class Carriers(Modulation):
                 known.append(csi[j][b])
             if w is not None:
                 weights.append(w[j][b])
-        ctx[(self, "rx")] = (l + len(grid), None if prev is None else np.array(prev))
+        ctx[(self, "rx")] = (l + len(grid), None if prev is None else np.array(prev), base, count)
         y = np.concatenate(out).astype(np.complex64) if out else np.zeros((0, *x.shape[1:]), np.complex64)
         res = data.derive(y, Category.SYMBOL, dtype.SYMBOLS, Mod, ctx)
         if csi is not None:
