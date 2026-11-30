@@ -4,7 +4,7 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
-## Unreleased
+## 0.8.0 (2026-11-30)
 
 ### Breaking
 - Wireshark's dissector is part of the package: `tools/wireshark/rpps.lua` is `rpps/source/rpps.lua`, found with
