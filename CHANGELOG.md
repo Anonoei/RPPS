@@ -30,6 +30,7 @@ what to use instead.
   breaking changes reach code that uses a radio directly: see pysdrlib's changelog (what a server accepts from a client, a
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
+- `gsm/tch_fs` and `gsm/edge_mcs5` take no `phase26`: the frame number comes from the SCH.
 - `dab/mode*` take `subch` (a SubChId) or `service` (a SId) and read the sub-channel's place and protection from the
   FIC: their parameters `start`, `size`, `n`, `level` and `audio` are gone.
 
@@ -62,6 +63,8 @@ what to use instead.
 - `symbol.PhaseScramble`: `phases` (turns listed, repeating), `layout` with `known_step` (known symbols turned
   differently), controls `step`, `phases`, `layout`, `data`; `sync.PilotPhase` `search` (the line by maximum
   likelihood); `layout` controlled on `PilotPhase` and `symbol.Pilots`; a symbol header step's `"read": false`.
+- A branch `select` takes `"start"` (where reading begins); a step's fields in `select` and signalled `take` come with
+  their `age` in frames.
 - Block interleaver definitions take `pad`: bits sent after each block, dropped on receive.
 - HDLC frame definitions take `"order": "msb"`: bytes (payload and FCS) sent most significant bit first.
 - Packet compression, both ways (`config/compression`, `{"link": "compression", "name": ...}`): context header

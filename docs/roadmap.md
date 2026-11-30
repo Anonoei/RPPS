@@ -177,7 +177,7 @@ Not checked against the system's text; writing one may show something missing.
 | DVB-S2X (`dvbs2x/vlsnr`) | One profile for VL-SNR and other frames in a carrier, carrier offsets past 0.004 of the symbol rate, phase noise (one phase line a frame), timing after a long lead of noise; tested synthetically only |
 | DVB-RCS2 return | Spread spectrum bursts (table A-2), CPM, custom 8PSK / 16QAM formats against a real network, layer 2 |
 | DVB-SH (`dvbsh/tdm`, `dvbsh/ofdm`) | TPS (the OFDM profile's input starts a SH frame) and SHIP, the signalling field driving the TDM receiver, several services a frame, the low latency extension, hierarchical modulation |
-| GSM, EDGE | `gsm/tch_fs` and `gsm/edge_mcs5` need their multiframe phase given (a branch `select` over fields of two steps); other traffic and control channels, uplink bursts, other coding schemes, the USF, TS 44.060's header fields, incremental redundancy |
+| GSM, EDGE | Other traffic and control channels, uplink bursts, other coding schemes, the USF, TS 44.060's header fields, incremental redundancy |
 | DAB | Packet mode (data sub-channels with their FEC), data services by 32-bit SId, reconfiguration at its announced instant, labels, audio decoding; tested synthetically only |
 
 MIL-STD-188-182 / 183 are not assessed.

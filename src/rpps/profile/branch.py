@@ -49,6 +49,12 @@ earlier one said. With "fresh" (a branch's step only), only this frame's: a fram
 read. The header must be read within its own frame (a branch step with `frame`, and no decoder before it that holds
 bits back past the frame), or what the branch reads would depend on how the input is cut.
 
+Beside a step's fields, `age` (unless the step publishes a field of that name) is the frames since it last published: 0
+the frame it did in. So a number read now and then is counted on (a TDMA frame number from the synchronization burst's
+header, read every tenth frame): "(t2 + age) % 13 != 12". A select's "start", a second expression, holds the branch
+back until the first frame where both hold, from which "when" alone decides: so a code whose blocks span frames starts
+at a block's first (an interleaver over four bursts: "start": "(t2 + age) % 13 % 4 == 0").
+
 **Signalled ranges.** A `take` that names a step reads the ranges that step's fields say, frame by frame (a multiplex's
 sub-channel, a physical layer pipe):
 
@@ -418,10 +424,11 @@ class BranchRunner:
                     raise ConfigError(f"{name}: take of {b!r}: ranges within a frame of {self.frame}")
             self.chains[b].taken = Taken(ranges, unit)
         for b, rule in self.select.items():
-            keys = {"step", "when", "fresh", "delay", "comment"}
+            keys = {"step", "when", "start", "fresh", "delay", "comment"}
             if not isinstance(rule, dict) or not {"step", "when"} <= set(rule) <= keys:
                 raise ConfigError(f"{name}: select of {b!r} is {{\"step\": <step id>, \"when\": <expression of its fields>}}, "
-                                  f"with \"fresh\": true for a branch's step read in this frame only, and \"delay\": frames")
+                                  f"with \"start\": an expression the first frame read must satisfy, \"fresh\": true for a "
+                                  f"branch's step read in this frame only, and \"delay\": frames")
             self._source(rule, b, "select", self.select_from)
         for b, rule in self.take_rules.items():
             self._source(rule.spec, b, "take", self.take_from)
@@ -554,7 +561,13 @@ class BranchRunner:
         x = np.asarray(data.data)
         if name in self.select:
             rule = self.select[name]
-            read = [self._holds(name, f) for f in self._fields("select", name, rule, self.select_from, frames, data, subs)]
+            fields = self._fields("select", name, rule, self.select_from, frames, data, subs)
+            read = [self._holds(name, f) for f in fields]
+            if "start" in rule: # Nothing until the first frame where it holds too
+                state = data.meta.stream.states.setdefault((self, "start", name), [False])
+                for k, f in enumerate(fields):
+                    if not state[0]:
+                        state[0] = read[k] = read[k] and self._holds(name, f, "start")
         else:
             read = [True]*len(frames)
         rule = self.take_rules.get(name)
@@ -589,18 +602,19 @@ class BranchRunner:
             chain.inject(self.lengths, fields, start, (self.lengths.header, chain.branch, int(start)))
             count[0] += 1
 
-    def _holds(self, name, fields):
-        """Whether branch `name`'s select expression holds for these fields"""
+    def _holds(self, name, fields, key="when"):
+        """Whether branch `name`'s select expression (`key`) holds for these fields"""
         from .. import _config
         try:
-            return bool(fields) and bool(_config.evaluate(self.select[name]["when"], fields, f"{self.name} select {name}"))
+            return bool(fields) and bool(_config.evaluate(self.select[name][key], fields, f"{self.name} select {name}"))
         except ConfigError: # a field the expression needs was not published for this frame
             return False
 
     def _fields(self, what, name, rule, found, frames, data, subs):
         """The fields that decide each of `frames` for branch `name`'s `select` or `take` (what): those of the rule's step
-        as they stood for the frame, or, "delay": d, for the frame d before it ({}: none)"""
-        st = data.meta.stream.states.setdefault((self, what, name), {"i": 0, "fields": {}, "late": []}) # a cursor into the log
+        as they stood for the frame, or, "delay": d, for the frame d before it ({}: none), with their `age`"""
+        st = data.meta.stream.states.setdefault((self, what, name), {"i": 0, "fields": {}, "late": [], "frame": 0, "at": 0})
+        # (a cursor into the log, the frames counted, and the frame of the last publication)
         if name in found:
             out = self._branch_fields(rule, self.chains[found[name]], frames, subs[found[name]], st)
         else:
@@ -609,9 +623,13 @@ class BranchRunner:
         delay = rule.get("delay", 0)
         if delay:
             q = st["late"] + out
-            out = ([{}]*max(delay - len(st["late"]), 0) + q[:max(len(q) - delay, 0)])[:len(frames)]
+            out = ([None]*max(delay - len(st["late"]), 0) + q[:max(len(q) - delay, 0)])[:len(frames)]
             st["late"] = q[-delay:]
-        return out
+        first, st["frame"] = st["frame"], st["frame"] + len(out)
+        aged = []
+        for k, (f, at) in enumerate((f if f else ({}, 0) for f in out), first):
+            aged.append({"age": k - at, **f} if f else {}) # (a published field of the name wins)
+        return aged
 
     def _branch_fields(self, rule, chain, frames, stream, st):
         """What a step of an earlier branch published (stream: that branch's) for each frame: the fields of the headers that
@@ -621,7 +639,7 @@ class BranchRunner:
         log = stream.control.log if stream.control is not None else []
         st["i"] = min(st["i"], len(log)) # (a re-run in that branch rewrites the log's end)
         out = []
-        for start, end in frames:
+        for k, (start, end) in enumerate(frames, st["frame"]):
             now = {}
             while st["i"] < len(log):
                 e = log[st["i"]]
@@ -630,10 +648,11 @@ class BranchRunner:
                     if q >= end:
                         break
                     st["fields"].update(e["fields"])
+                    st["at"] = k
                     if q >= start:
                         now.update(e["fields"])
                 st["i"] += 1
-            out.append(now if rule.get("fresh") else dict(st["fields"]))
+            out.append((dict(now if rule.get("fresh") else st["fields"]), st["at"]))
         return out
 
     def _trunk_fields(self, rule, frames, data, st):
@@ -643,7 +662,7 @@ class BranchRunner:
         ctl = data.meta.stream.control
         log = ctl.log if ctl is not None else []
         out = []
-        for start, _ in frames:
+        for k, (start, _) in enumerate(frames, st["frame"]):
             p = self.trunk._back(start, len(self.trunk.slots), slot) # the frame's start at the publisher's input
             while st["i"] < len(log): # the step's fields published at or before it, the last of each winning
                 e = log[st["i"]]
@@ -651,8 +670,9 @@ class BranchRunner:
                     if e["at"] > p + 1e-6:
                         break
                     st["fields"].update(e["fields"])
+                    st["at"] = k
                 st["i"] += 1
-            out.append(dict(st["fields"]))
+            out.append((dict(st["fields"]), st["at"]))
         return out
 
     def _frames(self, data):
