@@ -17,13 +17,13 @@ def test_guesses_save_as_definitions_that_load(tmp_path, monkeypatch, hdlc):
     monkeypatch.setattr(_config, "_EXTRA", [tmp_path])
     y = scramble(hdlc, (20, 3))
     g = SC.search(y)[2]
-    g.save("found", tmp_path/"scramble")
+    g.save("found", tmp_path)
     sc = rp.code.scram.load("feedthrough/guess/found")
     d = np.asarray((rp.Data(y.astype(bool), flush=True) / sc).data).astype(np.uint8)
     assert np.array_equal(d[20:], hdlc[20:])
     bits = rs_bits(219, 201, 0x187, 120, 1, phase=0, offset=0)
     g = B.search(bits, lengths=(219,))[2]
-    g.save("found", tmp_path/"fec")
+    g.save("found", tmp_path)
     code = rp.code.load("block/guess/found").encoder
     words = np.packbits(bits[:len(bits)//(8*219)*8*219]).reshape(-1, 219).astype(np.int64)
     assert not code.syndromes(words).any()

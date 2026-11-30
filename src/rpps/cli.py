@@ -353,8 +353,14 @@ def cmd_profile(args):
     for i, s in enumerate(sv):
         print(f"  {i:>2}  {s.describe()}")
     out = open(args.json, "a") if args.json else None
-    for p in rp.analysis.profile(src, signals=idx, survey=sv, blocks=args.blocks, blind=not args.no_blind):
+    for k, p in enumerate(rp.analysis.profile(src, signals=idx, survey=sv, blocks=args.blocks, blind=not args.no_blind)):
         print(f"\n{p}")
+        if args.save and p.fec is not None and p.fec.found and not p.fec.profile_name:
+            at = re.match(r"signal (\d+)", p.name) # (its survey index)
+            try:
+                print(f"wrote {p.fec.save(f'{args.save}_{at[1] if at else k}', args.dest)}")
+            except (FileExistsError, rp.errors.ConfigError) as e:
+                print(f"profile --save: {e}", file=sys.stderr)
         if out:
             out.write(json.dumps({"file": str(args.file), "mid": p.signal.mid, "profile": p.to_dict()}, default=str) + "\n")
     if out:
@@ -403,6 +409,23 @@ def cmd_solve(args):
         print("  nothing found: no code, RS, scrambler or PRBS (white under every test: encrypted, compressed, or too short)")
     for h, g in found:
         print(f"  {h.kind}: {h.name}  (z {h.z:.1f})" + (f"\n      save to decode with it: {g!r}" if g is not None else ""))
+    if args.save:
+        framed = np.iscomplexobj(x) and fr is not None # (the layers are of the frames' payload bits: no step cuts those)
+        try:
+            files, why = A.identify.save(found, args.save, args.dest, args.mod if np.iscomplexobj(x) and not framed else None,
+                                         missing=["the frames found among the symbols need a frame sync step"] if framed else ())
+        except (FileExistsError, rp.errors.ConfigError) as e:
+            print(f"solve --save: {e}", file=sys.stderr)
+            return 1
+        for f in files:
+            print(f"wrote {f}")
+        if why:
+            print(f"no profile: {why}")
+        else:
+            root = files[-1].parents[2]
+            rp.add_config_path(root)
+            rp.profile.load(f"guess/{args.save.lower()}")
+            print(f"profile guess/{args.save.lower()} loads (RPPS_CONFIG={root})")
     return 0
 
 
@@ -560,12 +583,18 @@ def main(argv=None):
     p_pr.add_argument("--blocks", type=int, default=450, help="blocks of 16384 samples each chain runs over (default: 450)")
     p_pr.add_argument("--no-blind", action="store_true", help="skip the blind tools where no definition fits (faster)")
     p_pr.add_argument("--json", help="also append each profile as a JSON line here")
+    p_pr.add_argument("--save", metavar="NAME", help="save the profile of each signal decoded with no shipped profile as "
+                      "guess/NAME_<index>")
+    p_pr.add_argument("--dest", help="--save: the config directory (default: the first of $RPPS_CONFIG)")
     p_pr.set_defaults(fn=cmd_profile)
 
     p_so = sub.add_parser("solve", help="what a demodulated bit or symbol stream carries: codes, RS, scramblers, frames")
     p_so.add_argument("file", help="bits (one a byte, or packed with --format bytes), or a .npy of bits or complex symbols")
     p_so.add_argument("--format", choices=["bits", "bytes", "npy"], default="bits", help="how the file holds the bits")
     p_so.add_argument("--mod", default="qpsk", help="constellation of a symbol file (default: qpsk)")
+    p_so.add_argument("--save", metavar="NAME", help="save what was found as definitions guess/NAME and, where every layer "
+                      "runs as found, a profile guess/NAME")
+    p_so.add_argument("--dest", help="--save: the config directory (default: the first of $RPPS_CONFIG)")
     p_so.set_defaults(fn=cmd_solve)
 
     p_fmt = sub.add_parser("fmt", help="rewrite config json files in one style")

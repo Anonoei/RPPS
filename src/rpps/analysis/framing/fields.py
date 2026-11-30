@@ -2,7 +2,7 @@
 
     m = rp.analysis.framing.fields.map(frames, groups=terminal)   # frames: bit rows as sent, aligned at their start
     print(m)          # one line a field: "bits 0..15 constant 0x1acf", "bits 32..43 counter +1 a frame (msb)", ...
-    m.guess.save("mine")   # config/header/link/guess/mine.json: the fields, named by kind and place
+    m.guess.save("mine", "my_config")   # my_config/header/link/guess/mine.json: the fields, named by kind and place
 
 Frames are read up to the shortest (or `length`). Each field is a run of columns, found in this order, each test against
 what chance gives over that many frames:

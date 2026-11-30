@@ -374,7 +374,7 @@ A plan (`rpps.plan`) comes from where the network keeps it:
   sequence's `hop` moves its frames from channel to channel (an expression, or an algorithm by name: `ble_csa1`); a
   frame's `repeat` and `every` make a train of bursts.
 - **Learned from the bursts**, when the forward link is not heard: `rp.analysis.burst.learn_plan(bursts)` finds
-  the BTU, the frame and the slots, and saves a definition (`.save(name)`).
+  the BTU, the frame and the slots, and saves a definition (`.save(name, dir)`).
 
 Whether a plan, from anywhere, explains the bursts: `rp.analysis.burst.check_plan(plan, bursts)` fits its origin
 and clock to them and puts each in a slot of its carrier (in a slot of its kind, another kind's, overrunning it, or

@@ -1231,13 +1231,21 @@ def save(domain, category, ref, obj, dest=None, overwrite=False):
         raise ConfigError("save: no destination; pass dest=<config dir> or add one with rp.add_config_path(dir)")
     root = Path(dest) if dest else _EXTRA[0]
     parts = (*([category] if category and category != domain else []), *ref.split("/"))
-    out = file_obj(domain, parts, obj)
+    out = file_obj(domain, parts, _plain(obj))
     file = root.joinpath(domain, *parts[:-1], f"{parts[-1]}.json")
     if file.exists() and not overwrite:
         raise FileExistsError(f"{file} exists (overwrite=True replaces it)")
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(format_json(out) + "\n")
     return file
+
+def _plain(v):
+    """A definition made in code as JSON holds it: numpy's arrays and numbers as lists and numbers, tuples and sets as lists"""
+    if isinstance(v, dict):
+        return {_plain(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, set)):
+        return [_plain(x) for x in v]
+    return v.tolist() if hasattr(v, "tolist") else v
 
 def file_obj(domain, parts, obj):
     """A definition made in code as its file at `parts` below `domain` holds it: without "base", which the folder says,

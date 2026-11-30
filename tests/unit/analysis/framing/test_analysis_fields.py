@@ -60,8 +60,8 @@ def test_random_frames_are_random():
 def test_the_map_saves_as_a_header(tmp_path):
     frames, terms, lens = headers(np.random.default_rng(2))
     m = FM.map(frames, groups=terms, lengths=lens)
-    m.guess.save("found", path=tmp_path)
-    h = rp.link.load("header/guess/found", path=tmp_path)
+    m.guess.save("found", tmp_path)
+    h = rp.link.load("header/guess/found", path=tmp_path/"header")
     assert h is not None
 
 def test_units_of_burst_lengths():
