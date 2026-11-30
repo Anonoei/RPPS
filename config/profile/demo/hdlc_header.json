@@ -6,6 +6,7 @@
     "the frame step publishes each good frame's start and length, which drive the header"
   ],
   "tags": ["example"],
+  "loopback": {"params": {"centre": 0}, "bytes": 20},
   "steps": {
     "frame": null,
     "+end": [{"link": "frame", "id": "frame", "name": "hdlc"}, {"link": "header", "id": "hdr", "name": "demo_hdlc"}]

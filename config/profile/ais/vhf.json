@@ -32,6 +32,7 @@
       "gate": 0
     }
   },
+  "loopback": {"params": {"training": false}, "bytes": 21, "frames": 4},
   "steps": [
     {"signal": "lowpass", "cutoff": 7500.0, "transition": 5000.0, "atten_db": 40},
     {"sync": "burst", "factor": 5.0, "win": 4, "min_s": 0.008, "max_s": 0.2, "gap_s": 0.003},

@@ -17,6 +17,7 @@
   },
   "requires": {"baud": "100", "Fs": "baud*sps", "bw": "400", "min_samples": "Fs*3"},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false}},
+  "loopback": {"data": "text", "bytes": 40},
   "steps": [
     {"signal": "lowpass", "cutoff": 150.0, "transition": 100.0, "atten_db": 40},
     {"wave": "fm", "h": 1.7, "sps": {"param": "sps"}},

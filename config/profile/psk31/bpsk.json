@@ -13,6 +13,7 @@
     "timing": {"method": "oerder_meyr", "min_symbols": 64, "window": 0, "clock": false},
     "carrier": {"method": "mpower", "order": 2, "min_symbols": 64, "window": 0}
   },
+  "loopback": {"data": "text", "bytes": 40},
   "steps": [
     {"wave": "shape", "pulse": "lrc/hann2", "sps": {"param": "sps"}},
     {"sync": "timing"},

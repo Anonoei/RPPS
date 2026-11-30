@@ -62,8 +62,8 @@ what to use instead.
   documentation has a Profile steps reference, `rpps schema` (`rp.profile.schema()`) writes a JSON Schema of profile
   files for an editor, and your own `register_step` / `register_sync_method` may declare theirs (`keys=`).
 - `rpps check` (`rp.profile.check`): every error and unused key of a definition at once, a profile in every variant its
-  choices make, its steps and their representations, and with `--loopback` what a transmission of random data gives back
-  step by step. `rpps show --param NAME=VALUE` shows a definition with its params filled in.
+  choices make, its steps and their representations, and with `--loopback` what a transmission gives back step by step,
+  sent as the profile's own `"loopback"` says (params, data, frames, fields, branches). `rpps show --param NAME=VALUE` shows a definition with its params filled in.
 - `rpps solve --save NAME [--dest DIR]`: what was found as definitions `guess/NAME` and, where every layer runs as
   found, a profile `guess/NAME` (`rp.analysis.identify.save`); `rpps profile --save NAME` saves the profile of each
   signal decoded with no shipped one.

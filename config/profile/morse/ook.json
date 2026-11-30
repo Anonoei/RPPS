@@ -22,6 +22,7 @@
     "max": {"default": 80, "type": "int", "min": 1, "blind": false, "comment": "characters a message"}
   },
   "requires": {"baud": "1/dot", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*4"},
+  "loopback": {"data": "text", "bytes": 20},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/2"}, "atten_db": 40},
     {"wave": "am", "alpha": null},

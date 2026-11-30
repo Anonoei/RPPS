@@ -49,13 +49,21 @@ says everything wrong at once: each failed step, each key nothing reads, in ever
 lists the steps with the representation each takes and gives, and whether the profile transmits. `--loopback`
 transmits random bytes and receives them: how many items each step read (the first that read none is where it stops),
 the messages and how many passed their checks, and how much of what was sent came out. It is a smoke test on a clean
-signal, so give the params that make a transmission a valid input (AX.25's audio `centre` is 0 for its own transmit
-output) and an amount of data its frames take.
+signal. A profile says in `"loopback"` what a transmission of its own takes, which `check` then uses; yours should too:
+
+```json
+"loopback": {"params": {"centre": 0}, "bytes": 20, "frames": 3}
+```
+
+`params` are those its own output is received with (AX.25's audio `centre` is 0 for complex baseband), `bytes` (or
+`bits`) and `frames` how much a send and how many, `data` what it is (`"ts"`: transport packets; `"text"`), `fields`
+the header fields sent, and for frames of branches `branches` (each one's bits) and `rate`
+([`rp.profile.check`](../api/profile.md)).
 
 ```python
 import rpps as rp
 
-r = rp.profile.check("ax25/afsk1200", loopback=True, data_bytes=200, centre=0)
+r = rp.profile.check("ax25/afsk1200", loopback=True)
 assert r.ok and r.loopback["recovered"][0] == r.loopback["recovered"][1]
 ```
 

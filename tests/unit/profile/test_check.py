@@ -59,6 +59,19 @@ def test_a_loopback_gets_the_data_back(name, params, n):
     assert all(ok == count for count, ok in r.loopback["messages"].values())
 
 
+def _looped():
+    return [f"{fam}/{m}" for fam, modes in rp.profile.ls().items() for m in modes
+            if "loopback" in rp._config.read(rp._config.find("profile", f"{fam}/{m}"))]
+
+@pytest.mark.parametrize("name", _looped())
+def test_every_profiles_own_loopback_works(name):
+    """What a profile's "loopback" says is a transmission it receives: messages that pass, or most of the data back"""
+    r = rp.profile.check(name, loopback=True)
+    b = r.loopback
+    assert r.ok and b["error"] is None, r.text()
+    got, of = b["recovered"] or (0, 0)
+    assert any(ok for _, ok in b["messages"].values()) or got > of//2, r.text()
+
 def test_a_loopback_that_cannot_run_says_why():
     r = rp.profile.check("lte/downlink", loopback=True)
     assert r.ok and "does not transmit" in r.loopback["error"] and "does not transmit" in r.text()

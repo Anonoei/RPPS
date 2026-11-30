@@ -17,6 +17,7 @@
     "sps": {"default": 32, "type": "int", "min": 8, "comment": "samples per bit"}
   },
   "requires": {"baud": "baud", "Fs": "baud*sps", "bw": "shift + 2*baud", "min_samples": "Fs*100/baud"},
+  "loopback": {"data": "text", "bytes": 40},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "shift/2 + 0.8*baud"}, "transition": {"expr": "baud"}, "atten_db": 40},
     {"wave": "fm", "deviation": {"expr": "shift/2"}},

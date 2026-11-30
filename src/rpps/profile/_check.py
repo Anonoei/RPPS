@@ -8,9 +8,19 @@ A profile is loaded in every variant its params' choices make (rp.profile.varian
 so mistakes only one choice reaches show too; every failed step of a variant is listed. A file is checked where it lies:
 the config directory it is in (the folder holding its resource's folder) is searched first for the call.
 
-`loopback` transmits random bytes through the profile and receives them: how many items each step read (the first that
-read none is where it stops), the messages, and how much of what was sent came out. It is a smoke test on a clean
-signal: a profile that needs header fields, a kind or more data than given says so rather than failing the check.
+`loopback` transmits data through the profile and receives it: how many items each step read (the first that read none
+is where it stops), the messages, and how much of what was sent came out. It is a smoke test on a clean signal. A
+profile says what a transmission of its own takes in "loopback" (random bytes, 4096 of them, otherwise):
+
+    "loopback": {"params": {"centre": 0},    the params a transmission is received with (its own output, not the audio)
+                 "bytes": 20,                 how much data a send (or "bits": n)
+                 "frames": 8,                 how many sends
+                 "data": "ts",                random (default), "ts" (188-byte packets behind 0x47) or "text" (letters)
+                 "fields": {"df": 17},        every send's header fields
+                 "branches": {"data": 1496},  a profile that transmits frames of branches: each branch's bits a send
+                 "rate": 4800}                with it: the data's rate
+
+What `check` is given (params, `data_bytes`) goes over what the profile says.
 """
 import contextlib
 import warnings
@@ -20,18 +30,20 @@ import numpy as np
 
 from .. import _config
 from ..base.data import Data
+from ..base.types import Rep
 from ..errors import ConfigError, ConfigWarning
 from .catalogue import info, variants
 from .profile import load
 
-BYTES = 4096   # A loopback's data, unless more is asked for
+BYTES = 4096   # A loopback's data, unless the profile or the caller says
 CHUNK = 64     # Bits of the sent data looked for in what comes out, piece by piece
 
 class Check:
     """What `check` found. errors / warnings: strings (each with the params that give it, where not the defaults);
     steps: [{"id", "category", "kind", "takes", "gives"}] of the defaults' build (a branch's step has "branch");
     transmits: None (not a profile), True, or why not; variants: how many were loaded; loopback: what it gave (a dict:
-    "samples", "bits", "recovered", "steps" [(id, items read)], "messages" {kind: (count, passed)}, "error") or None"""
+    "samples", "bits", "recovered" (pieces found, of), "steps" [(id, items read)], "messages" {kind: (count, passed)},
+    "params" (the profile's loopback ones used), "error") or None"""
     def __init__(self, ref, file=None):
         self.ref, self.file = ref, file
         self.errors, self.warnings, self.steps = [], [], []
@@ -65,9 +77,10 @@ class Check:
     def __repr__(self):
         return f"<Check {self.ref}: {'ok' if self.ok else 'failed'}, {len(self.errors)} errors, {len(self.warnings)} warnings>"
 
-def check(ref, loopback=False, data_bytes=BYTES, **params):
+def check(ref, loopback=False, data_bytes=None, **params):
     """Check a definition (see module). ref: a profile's name, "<resource>/<name>", or the path of a .json file;
-    params: values of its "params" (a profile's other choices are still tried); loopback: transmit `data_bytes` random bytes
+    params: values of its "params" (a profile's other choices are still tried); loopback: transmit data (`data_bytes` bytes a
+    send, else what the profile's "loopback" says)
     through a profile and receive them. Returns a Check"""
     import rpps  # noqa: F401 (every domain registered)
     ref = str(ref)
@@ -161,7 +174,16 @@ def _check(full, domain, name, file, loopback, n_bytes, params):
             except Exception as e:
                 found.transmits = str(e)
     if loopback and found.ok:
-        found.loopback = _loopback(name, base, n_bytes) if found.transmits is True else {"error": "it does not transmit"}
+        if found.transmits is not True:
+            found.loopback = {"error": "it does not transmit"}
+        else:
+            spec = _config.read(file).get("loopback") or {}
+            if bad := sorted(set(spec) - LOOPBACK):
+                found.errors.append(f"{full}: loopback takes {sorted(LOOPBACK)}, not {bad}")
+            else:
+                if n_bytes is not None:
+                    spec = {**{k: v for k, v in spec.items() if k != "bits"}, "bytes": n_bytes}
+                found.loopback = _loopback(name, {**base, **spec.get("params", {}), **params}, spec)
     return found
 
 def _steps_of(p):
@@ -178,33 +200,72 @@ def _steps_of(p):
 
 # ---- loopback
 
-def _loopback(name, params, n_bytes):
-    out = {"samples": 0, "bits": 0, "recovered": None, "steps": [], "messages": {}, "error": None}
-    sent = np.random.default_rng(1).integers(0, 256, int(n_bytes)).astype(np.uint8)
+LOOPBACK = {"params", "bytes", "bits", "frames", "data", "fields", "branches", "rate", "comment"}
+
+def _data(kind, n, rng):
+    """n bits to send: random, MPEG transport packets, or text"""
+    if kind == "random":
+        return rng.integers(0, 2, n).astype(bool)
+    size = (n + 7)//8
+    if kind == "ts":
+        x = rng.integers(0, 256, size).astype(np.uint8)
+        x[::188] = 0x47
+    elif kind == "text":
+        x = np.frombuffer(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ ", np.uint8)[rng.integers(0, 27, size)]
+    else:
+        raise ConfigError(f"loopback data is random, ts or text, not {kind!r}")
+    return np.unpackbits(x)[:n].astype(bool)
+
+def _send(name, params, spec, baud):
+    """(the transmitted blocks, the bits sent, in the runs a receiver gives back)"""
+    rng = np.random.default_rng(1)
+    tx = load(name, **params).tx()
+    kind, frames = spec.get("data", "random"), int(spec.get("frames", 1))
+    fields = {"fields": spec["fields"]} if "fields" in spec else {}
+    branches = spec.get("branches")
+    bits = int(spec["bits"]) if "bits" in spec else 8*int(spec.get("bytes", BYTES))
+    parts, sent = [], []
+    for k in range(frames):
+        if branches:
+            data = {b: _data(kind, int(n), rng) for b, n in branches.items()}
+            sent += data.values()
+            parts.append(tx(data, rate=spec.get("rate", baud or 1.0), **fields))
+        else:
+            x = _data(kind, bits, rng)
+            sent.append(x)
+            data = Data(np.packbits(x).tobytes() if bits % 8 == 0 else x, Fs=spec.get("rate", baud or 1e6), sps=1,
+                        flush=k == frames - 1, **({"stream": data.stream} if k else {}))
+            parts.append(tx(data, **fields))
+    if hasattr(tx, "flush"): # (a burst or branch transmitter keeps what comes before the next start)
+        parts.append(tx.flush())
+    return [p for p in parts if p is not None and len(p)], sent
+
+def _loopback(name, params, spec):
+    out = {"samples": 0, "bits": 0, "recovered": None, "steps": [], "messages": {}, "params": spec.get("params", {}),
+           "error": None}
     stage = "transmit"
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ConfigWarning)
             baud = info(name, **params).requires.get("baud")
-            tx = load(name, **params).tx()
-            parts = [tx(Data(sent.tobytes(), Fs=baud or 1e6, sps=1, flush=True))]
-            if hasattr(tx, "flush"): # (a burst transmitter keeps what comes before the next burst's start)
-                parts.append(tx.flush())
-            parts = [p for p in parts if p is not None and len(p)]
+            parts, sent = _send(name, params, spec, baud)
             if not parts:
-                out["error"] = f"nothing was transmitted from {n_bytes} bytes (give more)"
+                out["error"] = "nothing was transmitted (give more data)"
                 return out
             x = np.concatenate([np.asarray(p.data).reshape(-1) for p in parts])
             out["samples"] = len(x)
             stage = "receive"
             quiet = np.zeros(2048, x.dtype)
             air = np.concatenate((quiet, x, quiet))
-            if np.iscomplexobj(air) or air.dtype.kind == "f": # (a little noise: detectors measure the floor)
+            if air.dtype.kind in "fc": # (a little noise: detectors measure the floor)
                 rng = np.random.default_rng(2)
                 noise = rng.standard_normal(len(air)) + (1j*rng.standard_normal(len(air)) if np.iscomplexobj(air) else 0)
                 air = (air + 1e-3*np.sqrt(np.mean(np.abs(x)**2))*noise).astype(x.dtype)
             rx = load(name, **params).rx()
-            got = rx(Data(air, Fs=parts[0].Fs, sps=parts[0].sps, flush=True))
+            d = Data(air, Fs=parts[0].Fs, sps=parts[0].sps, flush=True)
+            takes = rx.ops[0][1].takes(False) if rx.ops else None
+            rep = Rep.SAMPLES if takes is None or Rep.SAMPLES in takes else parts[0].REP # (samples at 1 a symbol too)
+            got = rx(d.derive(d.data, d.CAT, d.DT, rep=rep))
             out["steps"] = _read(rx)
             messages = rx.take_messages()
     except Exception as e:
@@ -219,8 +280,10 @@ def _loopback(name, params, n_bytes):
     have = b"\x02".join([bits.astype(np.uint8).tobytes(),
                         *(np.unpackbits(np.frombuffer(bytes(m.payload), np.uint8)).tobytes() for m in messages
                           if m.payload is not None and len(m.payload))])
-    want = np.unpackbits(sent).tobytes()
-    chunks = [want[i:i + CHUNK] for i in range(0, len(want) - CHUNK + 1, CHUNK)]
+    chunks = []
+    for x in sent: # (a short frame's own length a piece)
+        want, n = x.astype(np.uint8).tobytes(), min(CHUNK, len(x))
+        chunks += [want[i:i + n] for i in range(0, len(want) - n + 1, n)] if n >= 8 else []
     if chunks:
         out["recovered"] = (sum(c in have for c in chunks), len(chunks))
     return out
@@ -257,7 +320,8 @@ def _read(rx):
 def _loop_text(b):
     if b.get("error"):
         return [f"loopback: {b['error']}"]
-    out = [f"loopback: {b['samples']} samples, {b['bits']} items out"]
+    given = "".join(f", {k}={v}" for k, v in b["params"].items())
+    out = [f"loopback: {b['samples']} samples{given}, {b['bits']} items out"]
     out.append("  read by step: " + ", ".join(f"{i} {n}" for i, n in b["steps"]))
     idle = [i for i, n in b["steps"] if not n]
     if idle:
@@ -266,5 +330,5 @@ def _loop_text(b):
         out.append("  messages: " + ", ".join(f"{k} {n} ({ok} passed)" for k, (n, ok) in b["messages"].items()))
     if b["recovered"]:
         got, of = b["recovered"]
-        out.append(f"  sent data found in the output: {got} of {of} pieces of {CHUNK} bits")
+        out.append(f"  sent data found in the output: {got} of {of} pieces")
     return out

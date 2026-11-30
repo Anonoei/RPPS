@@ -21,6 +21,7 @@
     "pfa": {"default": 0.001, "type": "float", "min": 0, "blind": false, "comment": "false alarms per search window"}
   },
   "requires": {"baud": "bw/2**sf", "Fs": "bw", "bw": "bw", "min_samples": "20*2**sf"},
+  "loopback": {"bytes": 16},
   "steps": [
     {
       "sync": "search",

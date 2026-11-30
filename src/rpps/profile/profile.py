@@ -132,7 +132,7 @@ class Profile:
         return Captures(spec, f"profile {self.name}: capture", self.params)
 
     # A profile's keys others read: what it needs to run (rpps.profile.info, the catalogue)
-    READ_ELSEWHERE = ("requires", "detect")
+    READ_ELSEWHERE = ("requires", "detect", "loopback")
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
     LATER_BRANCH = ("frame", "take", "select", "tx")

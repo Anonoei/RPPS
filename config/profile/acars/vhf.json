@@ -39,6 +39,7 @@
     },
     "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window": 0, "gate": 0}
   },
+  "loopback": {"params": {"demod": "none"}, "data": "text", "bytes": 40, "frames": 3},
   "steps": [
     {"signal": "lowpass", "cutoff": 6000.0, "transition": 2000.0, "atten_db": 40, "when": "demod == 'am'"},
     {"wave": "am", "alpha": 0.01, "when": "demod == 'am'"},

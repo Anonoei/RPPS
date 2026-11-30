@@ -81,6 +81,7 @@
       "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
     }
   },
+  "loopback": {"bytes": 20},
   "steps": [
     {
       "sync": "burst",

@@ -32,6 +32,7 @@
     "min_samples": "2*sps*33282",
     "comment": "any symbol rate; the carrier within 0.004 of the symbol rate"
   },
+  "loopback": {"bytes": 20},
   "steps": [
     {"wave": "shape", "pulse": {"param": "pulse"}, "sps": {"param": "sps"}},
     {"sync": "timing", "method": "oerder_meyr", "window": 0, "min_symbols": 16384, "gate": 0},

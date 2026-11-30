@@ -20,6 +20,7 @@
     "min_samples": "sps*40000",
     "comment": "any symbol rate: given, or measured"
   },
+  "loopback": {"data": "ts", "bytes": 18800},
   "steps": [
     {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
     {"sync": "timing"},

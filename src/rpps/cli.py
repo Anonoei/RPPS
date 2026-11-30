@@ -571,7 +571,8 @@ def main(argv=None):
     p_ck.add_argument("ref", help="a profile's name, <resource>/<name>, or a .json file")
     p_ck.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
     p_ck.add_argument("--loopback", action="store_true", help="transmit random bytes through the profile and receive them")
-    p_ck.add_argument("--bytes", type=int, default=4096, help="--loopback: how many (default: 4096)")
+    p_ck.add_argument("--bytes", type=int, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
+                      "else 4096)")
     p_ck.set_defaults(fn=cmd_check)
 
     p_gr = sub.add_parser("graph", help="what a definition does and needs, as a flow chart: gsm/downlink, crc/crc32_ieee")

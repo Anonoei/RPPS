@@ -58,7 +58,7 @@ def schema():
     top = {"comment": text, "ref": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}},
            "extends": {"type": "string"}, "abstract": {"type": "boolean"}, "params": obj, "derive": obj, "define": obj,
            "defaults": obj, "controls": {"anyOf": [obj, {"type": "null"}]}, "requires": obj, "capture": obj, "detect": {},
-           "parallel": {}, "variants": obj, "examples": {}, "guess": {},
+           "parallel": {}, "loopback": obj, "variants": obj, "examples": {}, "guess": {},
            "steps": {"anyOf": [{"$ref": "#/$defs/chain"}, {"type": "object", "description":
                      "a child's changes to its parent's steps, by step id: {\"<id>\": {...} or null, \"+end\": [...]}"}]}}
     return {"$schema": "http://json-schema.org/draft-07/schema#", "title": "RPPS profile", "type": "object",
