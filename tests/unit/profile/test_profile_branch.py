@@ -92,3 +92,10 @@ def test_taken_positions_whatever_the_order_of_the_ranges(ranges):
         want = next((b for b in range(frame*n, len(read)) if read[b] >= pos), len(read))
         assert t.to_branch(pos) == want, pos
     assert [t.to_trunk(b) for b in range(len(read))] == read
+
+def test_a_position_a_hair_past_a_frames_start_is_its_first_item():
+    """Positions carried through rates are floats: a change at a frame's start must not skip the frame's first item"""
+    from rpps.profile.branch import Taken
+    taken = Taken([[0, None]], 1)
+    taken.add(1000, 100, taken.index(100))
+    assert taken.to_branch(1000 + 1e-9) == 0 and taken.to_branch(1000 - 1e-9) == 0 and taken.to_branch(1000.5) == 1
