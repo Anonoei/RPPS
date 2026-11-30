@@ -36,6 +36,21 @@ message (rpps.profile.message) from its first bit: its fields, its payload, and 
 header CRC's, else None); a failed one too (crc_ok False, the fields as far as they were read). `select` ({field: value}) keeps only
 the frames whose fields have those values: the others are used up, counted (`skipped`), and neither given nor published
 (one of a DVB-S2 multistream's input streams by its ISI).
+
+A profile step may ask for more of what a receiving header knows ("publish", a list):
+
+    {"link": "header", "id": "l1", "name": "...", "publish": ["failed", "payload"]}
+
+    "failed"   a header that does not read publishes {"ok": false} (its CRC failed, or the code under it did), from where
+               its payload would start; the fields of one that does carry "ok": true. A `select` or a control can then
+               say "else": {"step": "sig", "when": "not ok", "fresh": true} reads the frames whose header failed
+    "payload"  at the frame's end, once the check has ruled, a second publication: what `payload_fields` read of the
+               payload, and "ok" (the verdict, as the message's crc_ok, true without a check). A failed frame publishes
+               {"ok": false} alone. The fields apply from the first bit after the frame; for a `select` or a signalled
+               `take` (rpps.profile.branch) they belong to the frame the header started in. A header field of the same
+               name is replaced
+
+A failed header's other fields are never published, and a frame not among `select`'s publishes nothing.
 Transmitting, a frame starts at each change a profile applies: its fields are the controlled values; framed, its payload
 is `length` minus the header, else everything until the next frame start (one frame per call). The fields are published
 from the payload's first bit, and {"frame_bits": the frame's bits} from the frame's first bit after the preamble, so the
@@ -95,6 +110,7 @@ class Header(Pipe):
         self.values = {f["name"]: f.get("default", 0) for f in self.fields}
         self.length = None
         self.select = None # {field: value}: the frames kept (see the module)
+        self.publishes = frozenset() # What more it publishes receiving: "failed", "payload" (see the module)
         self._start = True
         self.CONTROLS = {"frame": "live", "length": "live", **{f["name"]: "live" for f in self.fields}}
 
@@ -130,7 +146,7 @@ class Header(Pipe):
         if params:
             self.control(**params)
         if not (self.framed and self.length and self.header_bits is not None and self.fcs is None and not self.select
-                and not self.payload_lsb):
+                and not self.payload_lsb and not self.publishes):
             return None
         from .kernels import HeaderDecode
         return HeaderDecode(self, self.length)
@@ -239,6 +255,28 @@ class Header(Pipe):
 
     # ---- receive
 
+    def publish_also(self, what):
+        """Publish more while receiving (a profile step's "publish": see the module)"""
+        what = frozenset([what] if isinstance(what, str) else what)
+        if what - {"failed", "payload"}:
+            raise ConfigError(f"link header {self.name}: publish is \"failed\" and \"payload\", not {sorted(what)}")
+        if "payload" in what and self.payload_schema is None and self.fcs is None:
+            raise ConfigError(f"link header {self.name}: publish \"payload\" is for a header with payload_fields or an fcs")
+        names = self.schema.top + (self.payload_schema.top if self.payload_schema is not None else [])
+        if what and "ok" in names:
+            raise ConfigError(f"link header {self.name}: publish uses the name \"ok\", which is one of its fields")
+        self.publishes = what
+
+    def _failed_header(self, meta, st, hb, n_out):
+        if "failed" in self.publishes:
+            publish(meta, self, {"ok": False}, at=st.start + hb, out=n_out, group=st.start)
+
+    def _after(self, meta, st, body, ok, at, n_out):
+        """The second publication of a frame: its payload's fields, once its check has ruled (at: its end)"""
+        if "payload" in self.publishes:
+            vals = self.payload_values(body, st.fields) if ok else None
+            publish(meta, self, {**(vals or {}), "ok": bool(ok)}, at=at, out=n_out, group=st.start)
+
     def _state(self, ctx, enc):
         key = (self, "tx" if enc else "rx")
         st = ctx.get(key)
@@ -283,6 +321,7 @@ class Header(Pipe):
                 if not ok:
                     est["crc_failed"] += 1
                     emit(data.meta, self, None, fields, None, False, st.start)
+                    self._failed_header(data.meta, st, hb, n_out)
                     st.mode = "skip"
                     continue
                 n = self.payload_bits(fields)
@@ -292,6 +331,7 @@ class Header(Pipe):
                 if failed is not None and failed[max(0, i - hb):i + (n or 0) + fb].any():
                     est["fec_failed"] += 1 # The code under it failed: its header passing its CRC proves nothing about the data
                     emit(data.meta, self, None, fields, None, False, st.start)
+                    self._failed_header(data.meta, st, hb, n_out)
                     st.mode, st.left = "drop", (n or 0) + fb
                     continue
                 if self.select and any(fields.get(k) != v for k, v in self.select.items()):
@@ -303,7 +343,8 @@ class Header(Pipe):
                 est["last"] = fields
                 at = st.start + hb
                 whole = hb + n + fb
-                publish(data.meta, self, {**fields, "bits": n}, at=at, out=n_out, span=n, group=st.start)
+                said = {**fields, "bits": n, **({"ok": True} if "failed" in self.publishes else {})}
+                publish(data.meta, self, said, at=at, out=n_out, span=n, group=st.start)
                 publish(data.meta, self, {"frame_bits": whole}, at=st.start, out=None, span=whole, group=st.start)
                 anchor(data.meta, self, at, n_out)
                 st.mode, st.left, st.body, st.fields, st.part = "payload", n, np.zeros(0, bool), fields, np.zeros(0, bool)
@@ -311,6 +352,7 @@ class Header(Pipe):
                     st.mode = "skip"
                     self._emit(data.meta, st.fields, self._bytes_order(st.body), True if self.crc is not None else None, st.start,
                                st.held)
+                    self._after(data.meta, st, self._bytes_order(st.body), True, pos0 + i, n_out)
             elif st.mode == "payload":
                 take = min(st.left, len(x) - i)
                 if not st.fb: # (with an FCS: held until it says the frame is good)
@@ -329,6 +371,7 @@ class Header(Pipe):
                     if not st.fb:
                         body = self._bytes_order(st.body)
                         self._emit(data.meta, st.fields, body, True if self.crc is not None else None, st.start, st.held)
+                        self._after(data.meta, st, body, True, pos0 + i, n_out)
             elif st.mode == "fcs": # The frame check sequence over header and payload
                 take = min(st.fb - len(st.tail), len(x) - i)
                 st.tail = np.concatenate((st.tail, x[i:i + take]))
@@ -346,6 +389,7 @@ class Header(Pipe):
                 else:
                     est["fcs_failed"] += 1
                 self._emit(data.meta, st.fields, body, bool(good), st.start, st.held, st.tail)
+                self._after(data.meta, st, body, bool(good), pos0 + i, n_out)
                 st.mode = "skip"
             elif st.mode == "drop": # A failed frame's payload: used up, not given out
                 take = min(st.left, len(x) - i)

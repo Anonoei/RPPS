@@ -202,6 +202,8 @@ def _link(kind, spec, rep, ctx):
                 if not op.framed:
                     raise ConfigError(f"link header {name}: `length` is a framed header's frame length")
                 op.length = int(spec["length"])
+            if kind == "header" and spec.get("publish"): # (what more it publishes: rpps.link.header)
+                op.publish_also(spec["publish"])
             return op
         return _pair(make(), make(), Rep.PACKETS)
 
