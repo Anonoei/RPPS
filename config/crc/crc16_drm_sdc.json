@@ -11,5 +11,6 @@
   "init": "0x0e1f",
   "refin": false,
   "refout": false,
-  "xorout": "0xffff"
+  "xorout": "0xffff",
+  "check": "0x593d"
 }

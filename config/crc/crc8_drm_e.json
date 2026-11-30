@@ -9,5 +9,6 @@
   "init": "0xff",
   "refin": false,
   "refout": false,
-  "xorout": "0xff"
+  "xorout": "0xff",
+  "check": "0x4b"
 }

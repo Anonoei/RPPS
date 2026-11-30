@@ -10,5 +10,6 @@
   "init": 0,
   "xorout": 0,
   "refin": false,
-  "refout": false
+  "refout": false,
+  "check": "0x02cf"
 }
