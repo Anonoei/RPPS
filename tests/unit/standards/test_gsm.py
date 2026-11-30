@@ -238,3 +238,146 @@ def test_block_diagonal_interleaving_is_forney_and_block(rng):
     assert np.array_equal(sent.reshape(24, 116), want[:24])
     back = forney.decoder.decode(sent.reshape(-1).astype(bool), state={})
     assert np.array_equal(block.decoder.decode(back).reshape(5, 464)[:, :456], blocks[:5])
+
+# ---- EGPRS MCS-5 downlink (TS 45.003 5.1.9.1, 45.004 3)
+
+EDGE_TSC5 = None # (set below: table 5.2.3f, TSC 5)
+L8 = {"111": 0, "011": 1, "010": 2, "000": 3, "001": 4, "101": 5, "100": 6, "110": 7} # TS 45.004 table 1
+
+def crc_inverted(bits, taps, width):
+    return parity(bits, taps, width)
+
+def conv3(u, state):
+    """Rate 1/3, K = 7: G4, G7, G5; state: the six bits before u (newest last)"""
+    s = list(state) + list(u)
+    out = []
+    for k in range(6, len(s)):
+        d = lambda i: s[k - i]
+        out += [d(0) ^ d(2) ^ d(3) ^ d(5) ^ d(6), d(0) ^ d(1) ^ d(2) ^ d(3) ^ d(6), d(0) ^ d(1) ^ d(4) ^ d(6)]
+    return out
+
+def mcs5_block(header, data):
+    """25 header bits and 450 data bits (puncturing P1) to the four bursts' 348 encrypted bits"""
+    u2 = list(header) + parity(header, [6, 3, 0], 8)
+    hc = conv3(u2, u2[-6:])
+    hc.append(hc[98])
+    dc = conv3(list(data) + parity(data, [11, 10, 8, 5, 4, 0], 12) + [0]*6, [0]*6)
+    cut = ({2 + 9*j for j in range(154)} | {1388 + 3*j for j in range(6)}) - {47, 371, 695, 1019}
+    dc = [b for k, b in enumerate(dc) if k not in cut]
+    assert len(dc) == 1248
+    # the data's interleaver: a 1392-bit block's, the header's positions removed and the rest renumbered
+    where = []
+    for k in range(1392):
+        B, d = k % 4, k % 464
+        j = 3*((2*((25*d) % 58)) + (d % 8)//4 + 2*(-1)**B*(d//232)) + k % 3
+        where.append((B, j))
+    kept = [(B, j) for B, j in where if not 156 <= j <= 191]
+    rank = {p: r for r, p in enumerate(sorted(kept))}
+    di = [0]*1248
+    for k, p in enumerate(kept):
+        di[rank[p]] = dc[k]
+    hi = [0]*100
+    for k in range(100):
+        hi[25*(k % 4) + (17*k) % 25] = hc[k]
+    usf, q = [0, 1]*18, [0]*8
+    bursts = []
+    for B in range(4):
+        e = [None]*348
+        for j in range(348):
+            if j < 156: e[j] = di[312*B + j]
+            elif j < 168: e[j] = hi[25*B + j - 156]
+            elif j < 174: e[j] = usf[9*B + j - 168]
+            elif j < 176: e[j] = q[2*B + j - 174]
+            elif j < 179: e[j] = usf[9*B + j - 170]
+            elif j < 192: e[j] = hi[25*B + j - 167]
+            else: e[j] = di[312*B + j - 36]
+        for a, b in [(142, 155), (144, 158), (145, 161), (147, 164), (148, 167), (150, 170), (151, 173), (176, 195),
+                     (179, 196), (182, 198), (185, 199), (188, 201), (191, 202), (194, 204)]:
+            e[a], e[b] = e[b], e[a]
+        bursts.append(e)
+    return bursts
+
+def c0(sps):
+    """The linearised GMSK pulse of TS 45.004 3.5, sampled sps a symbol over 0..5T, from its formulas"""
+    from math import erfc, sqrt, pi, log
+    fine = 64
+    t = np.arange(0, 4*sps*fine + 1)/(sps*fine)
+    Q = lambda v: 0.5*np.array([erfc(a/sqrt(2)) for a in v])
+    g = (Q(2*pi*0.3*(t - 2.5)/sqrt(log(2))) - Q(2*pi*0.3*(t - 1.5)/sqrt(log(2))))/2
+    G = np.concatenate(([0], np.cumsum((g[1:] + g[:-1])/2)))/(sps*fine)
+    n = sps*fine
+    def S(i): # i: fine samples from 0
+        if 0 <= i <= 4*n: return np.sin(pi*G[i])
+        if 4*n < i <= 8*n: return np.sin(pi/2 - pi*G[i - 4*n])
+        return 0.0
+    return np.array([np.prod([S(s*fine + k*n) for k in range(4)]) for s in range(5*sps + 1)])
+
+def modulate_8psk(frames, tn, bursts_by_frame, sps=4):
+    """The 8PSK bursts of timeslot tn alone, {frame: encrypted bits and training}: y(t') = sum s_i c0(t' - iT + 2T), in
+    this transmitter's time (symbol i's period centred where `modulate` centres bit i)"""
+    h = c0(sps)
+    x = np.zeros(1250*len(frames)*sps + 8*sps, complex)
+    for F, bits in bursts_by_frame.items():
+        s = np.array([np.exp(2j*np.pi*L8["".join(map(str, bits[3*i:3*i + 3]))]/8) for i in range(148)])
+        s = s*np.exp(1j*3*np.pi/8*np.arange(148))
+        imp = np.zeros(148*sps, complex)
+        imp[::sps] = s
+        y = np.convolve(imp, h)
+        start = (1250*F*4 + 625*tn)*sps//4 - len(h)//2 # the pulse's middle on the symbol
+        a = max(start, 0)
+        x[a:start + len(y)] += y[a - start:]
+    return x[:1250*len(frames)*sps].astype(np.complex64)
+
+# TS 45.002 Table 5.2.3f, 8PSK training sequence code 5, by symbol
+TSC8_5 = ("111 001 111 111 001 001 001 111 001 111 001 001 111 111 111 111 111 001 111 111 001 001 001 111 001 111")
+
+def test_egprs_mcs5_header_and_data(rng):
+    """Radio blocks on timeslot 3 among GMSK bursts: header and data of every block, each with its check"""
+    frames_n, tn, fn0 = 110, 3, 26*51*7 + 51*3
+    frames, _, _ = downlink(rng, frames_n, fn0=fn0, traffic=tn)
+    tsc = [int(c) for c in TSC8_5.replace(" ", "")]
+    blocks, sent, cur, m = {}, [], None, 0
+    started = False
+    for F in range(frames_n):
+        fn = fn0 + F
+        frames[F][tn] = None
+        if fn % 13 == 12:
+            continue
+        started |= fn % 13 == 0
+        if not started:
+            continue
+        if m % 4 == 0:
+            header, data = rng.integers(0, 2, 25).tolist(), rng.integers(0, 2, 450).tolist()
+            cur = mcs5_block(header, data)
+            if F + 4 < frames_n:
+                sent.append((header, data))
+        e = cur[m % 4]
+        blocks[F] = [1]*9 + e[:174] + tsc + e[174:] + [1]*9
+        m += 1
+    x = modulate(frames) # (timeslot 3 silent: the 8PSK bursts go in its place)
+    for F in range(frames_n): # the carrier off where an 8PSK burst or nothing is
+        a = (1250*F*4 + 625*tn)
+        x[a:a + 625] = 0
+    x = x + modulate_8psk(frames, tn, blocks)
+    x = np.concatenate((np.zeros(3000), x*np.exp(2j*np.pi*1000*np.arange(len(x))/FS + 0.4j), np.zeros(2000)))
+    x = (x + (rng.normal(size=len(x)) + 1j*rng.normal(size=len(x)))*np.sqrt(0.5*SPS*10**(-22/10))).astype(np.complex64)
+    p = rp.profile.load("gsm/edge_mcs5", timeslot=tn, phase26=(fn0 + 1) % 26)
+    msgs = receive(p, x, 30011)
+    got_h = [[(mm.fields["rlc_mac"] >> (24 - i)) & 1 for i in range(25)] for mm in msgs if mm.kind == "header" and mm.crc_ok]
+    got_d = [np.unpackbits(np.frombuffer(mm.payload, np.uint8))[:450].tolist() for mm in msgs if mm.kind == "data" and mm.crc_ok]
+    first = [h for h, _ in sent].index(got_h[0])
+    n = len(sent) - first
+    assert n >= 8 and got_h[:n] == [h for h, _ in sent[first:]] and got_d[:n] == [d for _, d in sent[first:]]
+
+def test_uep_tail_biting(rng):
+    c = rp.code.load("block/uep/gsm/mcs5_header")
+    u = rng.integers(0, 2, 5*33).astype(bool)
+    w = c.encoder.encode(u)
+    assert (c.encoder.num, c.encoder.den) == (33, 1392) and np.array_equal(c.decoder.decode(w), u)
+    assert w[:99].astype(int).tolist() == conv3(u[:33].astype(int).tolist(), u[27:33].astype(int).tolist())
+
+@pytest.mark.parametrize("name, taps, width", [("crc8_gsm_edge", [6, 3, 0], 8), ("crc12_gsm_edge", [11, 10, 8, 5, 4, 0], 12)])
+def test_egprs_checks_are_the_polynomials(name, taps, width):
+    """The definitions' check values are not published ones: against this file's long division"""
+    msg = [int(b) for b in np.unpackbits(np.frombuffer(b"123456789", np.uint8))]
+    assert rp.link.load(f"crc/{name}").encoder.compute(b"123456789") == int("".join(map(str, parity(msg, taps, width))), 2)

@@ -1,0 +1,15 @@
+{
+  "type": "link",
+  "comment": [
+    "EGPRS MCS-5 downlink data as channel decoded: 450 bits (an octet-aligned RLC data block as TS 44.060 maps it) and",
+    "the 12 parity bits"
+  ],
+  "ref": "3GPP TS 45.003 V19.0.0 5.1.9.1.4",
+  "tags": ["gsm"],
+  "order": "msb",
+  "fields": [],
+  "payload": "450",
+  "fcs": "crc12_gsm_edge",
+  "framed": true,
+  "length": 462
+}

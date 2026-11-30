@@ -7,7 +7,7 @@ from .viterbi import viterbi
 
 @register("uep")
 class uep(_code):
-    """A mother convolutional code, terminated, whose output is punctured with another pattern over each part of the
+    """A mother convolutional code, terminated (or, "termination": "tailbiting", circular, with no tail), whose output is punctured with another pattern over each part of the
     codeword: unequal error protection, as a block code of `num` message bits and `den` coded bits
 
     parts: [{"coded": bits sent for the part, "puncture": a pattern's name (or its number) or its rows (den, P)}], in order; a pattern
@@ -22,9 +22,13 @@ class uep(_code):
 
     @classmethod
     def from_config(cls, log, obj):
-        return cls(log, generators_of(obj), obj["constraint"], obj["parts"], obj.get("patterns"), obj.get("tail"))
+        return cls(log, generators_of(obj), obj["constraint"], obj["parts"], obj.get("patterns"), obj.get("tail"),
+                   obj.get("termination", "zero"))
 
-    def __init__(self, log, generator, constraint, parts, patterns=None, tail=None):
+    def __init__(self, log, generator, constraint, parts, patterns=None, tail=None, termination="zero"):
+        if termination not in ("zero", "tailbiting"):
+            raise ValueError(f"uep: termination \"zero\" or \"tailbiting\", not {termination!r}")
+        closed = termination == "tailbiting" # (no tail steps: the register starts where the message ends)
         generator = np.asarray(generator, dtype=bool)
         n, K = len(generator), int(constraint)
         def rows(p):
@@ -41,6 +45,8 @@ class uep(_code):
         if not use:
             raise ValueError("uep: no part with coded bits")
         tails = [rows(p) for p in tail or []]
+        if closed and tails:
+            raise ValueError("uep: a tail-biting code has no tail")
         if any(p.shape[1] != K - 1 for p in tails):
             raise ValueError(f"uep: a tail pattern covers the {K - 1} tail steps")
         masks, steps = [], []
@@ -58,7 +64,7 @@ class uep(_code):
                 if coded % ones:
                     raise ValueError(f"uep: a part of {coded} bits is not whole periods of {ones}")
                 m = np.tile(p, (1, coded//ones))
-                k = m.shape[1] - (K - 1 if last else 0)
+                k = m.shape[1] - (K - 1 if last and not closed else 0)
                 if k <= 0:
                     raise ValueError(f"uep: a last part of {coded} bits holds no more than the tail")
                 masks.append(m)
@@ -67,10 +73,11 @@ class uep(_code):
         self.parts_bits = [int(s) for s in steps]
         k = sum(self.parts_bits)
         super().__init__(log, None, k, int(self.mask.sum()))
-        if len(self.mask) != k + K - 1:
+        if len(self.mask) != k + (0 if closed else K - 1):
             raise ValueError("uep: the parts and the tail do not add up")
-        self._enc = conv(log, 1, n, generator, K, termination="zero")
-        self._dec = viterbi(log, 1, n, K, generator, termination="zero")
+        self.closed = closed
+        self._enc = conv(log, 1, n, generator, K, termination=termination)
+        self._dec = viterbi(log, 1, n, K, generator, termination=termination)
 
     def encode(self, bits):
         """Whole messages of `num` bits to codewords of `den`"""
@@ -78,7 +85,11 @@ class uep(_code):
         W = len(b)//self.num
         if not W:
             return np.zeros(0, dtype=bool)
-        coded = self._enc.encode_batch(b[:W*self.num].reshape(W, self.num)).reshape(W, *self.mask.shape)
+        words = b[:W*self.num].reshape(W, self.num)
+        if self.closed: # (a codeword at a time: each its own circle)
+            coded = np.stack([self._enc.encode(w) for w in words]).reshape(W, *self.mask.shape)
+        else:
+            coded = self._enc.encode_batch(words).reshape(W, *self.mask.shape)
         return coded[:, self.mask].reshape(-1)
 
     def _decode(self, bits):
