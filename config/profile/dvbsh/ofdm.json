@@ -5,9 +5,9 @@
     "cells through the symbol interleaver and, 16-QAM, the bit demultiplexer;",
     "then the time interleaver over every capacity unit of the SH frames (816:",
     "turbo words, then padding), turbo words, descrambled, EFRAME headers, transport packets (less their sync byte,",
-    "their CRC-16 checked). The input must begin with the first OFDM symbol of a SH frame (the pilots give the symbol",
-    "only modulo 4, and the TPS carriers, which say the frame, are not read):",
-    "the mode, guard, constellation, pattern and interleaver are parameters.",
+    "their CRC-16 checked). The input begins with the first OFDM symbol of a SH frame, or with start \"tps\" anywhere:",
+    "the TPS says the frame (the pilots give the symbol only modulo 4), its synchronization words, frame and super",
+    "frame numbers (not its BCH parity): the mode, guard, constellation, pattern and interleaver are parameters.",
     "Out come whole SH frames' words, once the interleaver's longest delay has passed. Not read:",
     "hierarchical modulation, the low latency extension. Synthetic tests only"
   ],
@@ -16,7 +16,13 @@
   "params": {
     "mode": {
       "default": "2k",
-      "choices": {"1k": {"n": 1024}, "2k": {"n": 2048}, "4k": {"n": 4096}, "8k": {"n": 8192}},
+      "comment": "frames: OFDM frames a SH frame holds in QPSK (table 5.10)",
+      "choices": {
+        "1k": {"n": 1024, "frames": 16},
+        "2k": {"n": 2048, "frames": 8},
+        "4k": {"n": 4096, "frames": 4},
+        "8k": {"n": 8192, "frames": 2}
+      },
       "blind": false
     },
     "guard": {
@@ -26,7 +32,7 @@
     },
     "constellation": {
       "default": "qpsk",
-      "choices": {"qpsk": {"demux": [0, 1]}, "16qam": {"demux": [0, 2, 1, 3]}},
+      "choices": {"qpsk": {"demux": [0, 1], "bits": 2}, "16qam": {"demux": [0, 2, 1, 3], "bits": 4}},
       "blind": false
     },
     "pattern": {
@@ -47,6 +53,13 @@
         "11": {"data": 810}
       },
       "blind": false
+    },
+    "start": {
+      "default": "input",
+      "choices": {"input": {}, "tps": {}},
+      "comment": [
+        "where a SH frame starts: the input's first symbol, or found from the TPS (frame and super frame numbers)"
+      ]
     },
     "common_multiplier": {"default": 5, "type": "int"},
     "late_taps": {"default": 48, "type": "int"},
@@ -72,6 +85,19 @@
       "map": {"expr": "'dvbt/' + mode"},
       "args": {"cp": {"expr": "mode.n//guard.d"}},
       "shifts": {"param": "shifts"}
+    },
+    {
+      "sync": "ofdm",
+      "id": "sh_frame",
+      "when": "start == 'tps'",
+      "method": "word",
+      "map": {"expr": "'dvbt/tps_' + mode"},
+      "words": ["0011010111101110", "1100101000010001"],
+      "frame": 68,
+      "start": "first",
+      "where": "(2*b[23] + b[24]) % min(m, 4) == 0 and (m < 4 or b[35] == 0 and b[103] == 0)",
+      "span": 2,
+      "values": {"m": {"expr": "mode.frames*2//constellation.bits"}}
     },
     {"sync": "pilots", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
     {"symbol": "carriers", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},

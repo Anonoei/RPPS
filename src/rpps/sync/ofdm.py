@@ -238,15 +238,22 @@ class OFDMWordSync(Stage):
     symbols of the stream in turn: the start whose frames, as many as there are words, best correlate with the words
     in order (from any of them), accepted from `gate` (1: clean; about 0 on noise). Output starts there (`start`
     "any"), or at the first frame of words[0] at or after it ("first": a superframe), and the lock is held for the
-    stream. Block cuts do not change the output.
+    stream. `where`: an expression the first frame read must also satisfy, over `b`, the bits (0 / 1, b[i] the change into
+    symbol i) of `span` frames from it, and `values` (the frame number a signalling word carries, to start a longer
+    frame): from the start found, the next ones that begin with the same word are tried until it holds. Block cuts do not
+    change the output.
     Estimates in stream.est[name]: found, start (symbols into the stream), metric."""
     CONTROLS = {}
 
-    def __init__(self, map, words, at=1, frame=None, gate=0.6, start="any", name="ofdm_word", **params):
+    def __init__(self, map, words, at=1, frame=None, gate=0.6, start="any", name="ofdm_word", where=None, span=1,
+                 values=None, **params):
         from ..symbol.resource import load_map
         if start not in ("any", "first"):
             raise ValueError(f"OFDMWordSync: start is \"any\" or \"first\", not {start!r}")
+        if where is not None and start != "first":
+            raise ValueError("OFDMWordSync: `where` is tried on frames of words[0]: start \"first\"")
         self.start = start
+        self.where, self.span, self.values = where, int(span), dict(values or {})
         m = self.map = load_map(map, **params)
         self.frame = int(frame or m.frame or 0)
         self.words = [1.0 - 2.0*np.array([int(b) for b in w]) for w in words]
@@ -262,7 +269,7 @@ class OFDMWordSync(Stage):
 
     def new_state(self, meta):
         return SimpleNamespace(buf=np.zeros(0, np.complex64), bits=np.zeros(0), last=None, pos=None, first=0, wait=None,
-                               found=False, est={"found": False})
+                               checked=False, found=False, est={"found": False})
 
     def _bits(self, grid, st):
         """Each symbol's change from the one before, -1 .. 1 (the stream's first: 0)"""
@@ -280,6 +287,10 @@ class OFDMWordSync(Stage):
         score = np.stack([sum(c[(j + k) % n, k*F:k*F + F] for k in range(n))/n for j in range(n)]) # [first word, start]
         j, s = np.unravel_index(int(np.argmax(score)), score.shape)
         return int(s + (((-j) % n)*F if self.start == "first" else 0)), float(score[j, s])
+
+    def _holds(self, soft):
+        from .. import _config
+        return bool(_config.evaluate(self.where, {**self.values, "b": [int(v < 0) for v in soft]}, f"{self.name} where"))
 
     def step(self, x, st, meta):
         N = self.map.n_fft
@@ -302,7 +313,13 @@ class OFDMWordSync(Stage):
                     st.est = {"found": True, "start": st.first + start, "metric": metric}
                 else:
                     st.bits, st.buf, st.first = st.bits[F:], st.buf[F*N:], st.first + F
-            if st.wait is not None and len(st.buf) >= st.wait*N:
+            while st.wait is not None and self.where is not None and not st.checked and len(st.bits) >= st.wait + self.span*F:
+                if self._holds(st.bits[st.wait:st.wait + self.span*F]):
+                    st.checked = True
+                    st.est["start"] = st.first + st.wait
+                else:
+                    st.wait += len(self.words)*F
+            if st.wait is not None and (self.where is None or st.checked) and len(st.buf) >= st.wait*N:
                 st.buf, st.found = st.buf[st.wait*N:], True
                 anchor(meta, self, st.pos + (st.first + st.wait)*N, 0)
         meta.stream.est[self.name] = dict(st.est)

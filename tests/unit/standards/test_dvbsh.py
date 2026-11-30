@@ -306,8 +306,21 @@ def permutation_1k():
             out.append(h)
     return np.array(out)
 
-def ofdm(rng, frames, pattern=4):
-    """(samples of `frames` SH frames of 1K QPSK, guard 1/32; the transport packets)"""
+def tps_bits(symbol):
+    """5.7.4.3: the 68 bits of the TPS block symbol `symbol` is in, 1K QPSK (16 frames of 68 symbols a SH frame). Only
+    what places the frame is set: the synchronization word, the frame number and the super frame number"""
+    frame = symbol//68 % 16
+    number, superframe = frame % 4, frame//4
+    s = [0]*68
+    s[1:17] = [int(c) for c in ("0011010111101110" if number % 2 == 0 else "1100101000010001")]
+    s[23:25] = [number >> 1, number & 1]
+    s[35] = superframe >> 1 if number % 2 == 0 else superframe & 1
+    s[53] = 1
+    return s
+
+def ofdm(rng, frames, pattern=4, signalled=False):
+    """(samples of `frames` SH frames of 1K QPSK, guard 1/32; the transport packets). signalled: the TPS as the standard
+    sends it (without its parity), else random bits"""
     n_words = {4: 45}[pattern]
     sent, packets = [], []
     for f in range(frames):
@@ -335,7 +348,8 @@ def ofdm(rng, frames, pattern=4):
         pilot[np.arange(3*(l % 4), 853, 12)] = True
         pilot[CONTINUAL_1K] = True
         c[pilot] = (4/3)*2*(0.5 - w[pilot])
-        tps = 2*(0.5 - w) if l == 0 else tps*rng.choice((-1, 1)) # (differential: the same bit on every TPS carrier)
+        flip = (1 - 2*tps_bits(s)[l]) if signalled else rng.choice((-1, 1))
+        tps = 2*(0.5 - w) if l == 0 else tps*flip # (differential: the same bit on every TPS carrier)
         c[TPS_1K] = tps[TPS_1K]
         data = ~pilot
         data[TPS_1K] = False
@@ -364,6 +378,21 @@ def test_ofdm_profile(rng):
     sizes.append(len(y) - sum(sizes) if sum(sizes) < len(y) else 0)
     p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1)
     np.testing.assert_array_equal(run(p, y, sizes, Fs=64e6/7/8)["data"], got["data"])
+
+@pytest.mark.kernels
+def test_ofdm_frame_start_from_the_tps(rng):
+    """An input that begins inside a SH frame: the next one is found, where its first super frame says"""
+    x, packets = ofdm(rng, 3, signalled=True)
+    y = x[100*1056 + 321:]
+    sd = np.sqrt(np.mean(np.abs(y)**2)/10**(12/10)/2)
+    y = (y + sd*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))).astype(np.complex64)
+    p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1, start="tps")
+    got = run(p, y, [len(y)], Fs=64e6/7/8)["data"]
+    # From the second SH frame: the interleaver starts there, so only its first frame of 45 words is whole
+    assert packets_in(got, packets) == (45*8, 45*8)
+    p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1, start="tps")
+    sizes = [5000]*(len(y)//5000)
+    np.testing.assert_array_equal(run(p, y, sizes + [len(y) - sum(sizes)], Fs=64e6/7/8)["data"], got)
 
 def test_the_16qam_demultiplexer():
     """5.7.1.2: x0, x1, x2, x3 to b0, b2, b1, b3"""
