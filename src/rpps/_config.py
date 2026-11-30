@@ -746,10 +746,13 @@ def resolve(obj, params=None, name="definition", strict=True):
         {..., "when": "modulation == '16qam'"}                  in a list: the item only where the expression holds
     ("each" lists and "when" are applied even in a definition without parameters.)
     An expression may use + - * // % ** << >> & | ^ ~, comparisons, `a if c else b`, and/or, number, string and list
-    literals, indexing, min / max / abs / len / ceil / floor / round / log2: no calls beyond those, no attributes but a
+    literals, indexing, min / max / abs / len / ceil / floor / round / log2 / popcount (ones of an integer): no calls beyond those, no attributes but a
     choice's fields.
 
     A param may say its "type" (int, float, str, bool), "min" and "max": a value outside them is an error at load.
+
+    A parameter may name a "table" (config/table, one key column): its value picks a row, whose columns are the values
+    of the other parameters that were not given and default to null (a reference waveform's id filling in its numbers).
 
     A parameter may list its "choices": the values it takes, each with a bundle of fields one choice sets together
         "modulation": {"default": "qpsk", "choices": {"qpsk": {"constellation": "qpsk", "bits": 2},
@@ -765,6 +768,7 @@ def resolve(obj, params=None, name="definition", strict=True):
     if unknown and strict:
         raise ConfigError(f"{name}: unknown parameter(s) {unknown}; it takes {sorted(decl) or 'none'}")
     values = {k: params.get(k, v) for k, v in decl.items()}
+    _from_table(obj, values, name)
     missing = [k for k, v in values.items() if v is None]
     if missing and _uses_params(obj):
         raise ConfigError(f"{name}: parameter(s) {missing} needed, e.g. load(..., {missing[0]}=...)")
@@ -777,6 +781,26 @@ def resolve(obj, params=None, name="definition", strict=True):
         out = dict(out)
         out["params"] = {k: ({**v, "default": values[k]} if isinstance(v, dict) else values[k]) for k, v in obj["params"].items()}
     return out
+
+def _from_table(obj, values, name):
+    """A param with "table": its value picks a row of that table (config/table, one key column), whose columns fill the
+    other params that have no value (not given, default null)"""
+    for k, spec in (obj.get("params") or {}).items():
+        if not isinstance(spec, dict) or "table" not in spec or values.get(k) is None:
+            continue
+        file = find("table", spec["table"])
+        if file is None:
+            raise ConfigError(f"{name}: param {k}: no table {spec['table']!r}")
+        t = read(file)
+        key, columns = t.get("key"), t.get("columns", [])
+        key = key[0] if isinstance(key, list) and len(key) == 1 else key
+        if key not in columns:
+            raise ConfigError(f"{name}: param {k}: table {spec['table']!r} needs one key column")
+        at = columns.index(key)
+        for row in t.get("rows", []):
+            if row[at] == values[k]:
+                values.update({c: v for c, v in zip(columns, row) if c != k and c in values and values[c] is None})
+                break
 
 def _choice(choices, value):
     """The key of `choices` (a list, or a dict of bundles) that is `value`: equal, or its text (JSON keys are strings)"""
@@ -854,7 +878,7 @@ def _subst(v, values, name):
 
 import math as _math
 _FUNCS = {"min": min, "max": max, "abs": abs, "len": len, "ceil": _math.ceil, "floor": _math.floor, "round": round,
-          "log2": _math.log2}
+          "log2": _math.log2, "popcount": lambda v: bin(v).count("1")}
 
 def evaluate(expr, values, name="expression"):
     """Value of a small integer expression over `values` (see `resolve`): parsed, never handed to eval()"""

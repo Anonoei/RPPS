@@ -1,0 +1,14 @@
+{
+  "type": "uep",
+  "comment": [
+    "EGPRS MCS-5/6 downlink header: 25 bits and 8 parity bits, tail-biting, rate 1/3, K = 7 (G4, G7, G5), then the",
+    "spare bit and the radio block's other 1292 bits, dropped"
+  ],
+  "ref": "3GPP TS 45.003 V19.0.0 5.1.9.1.3",
+  "tags": ["gsm"],
+  "constraint": 7,
+  "generator": [[1, 0, 1, 1, 0, 1, 1], [1, 1, 1, 1, 0, 0, 1], [1, 1, 0, 0, 1, 0, 1]],
+  "termination": "tailbiting",
+  "parts": [{"coded": 99, "puncture": [[1], [1], [1]]}],
+  "pad": 1293
+}

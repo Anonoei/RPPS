@@ -1,0 +1,13 @@
+{
+  "type": "crc",
+  "comment": "CRC-16/UMTS (BUYPASS): x16 + x15 + x2 + 1, a zero register (DVB-RCS2 logon and control bursts)",
+  "ref": "ETSI EN 301 545-2 V1.5.1 7.3.4",
+  "tags": ["dvb-rcs2"],
+  "width": 16,
+  "poly": "0x8005",
+  "init": "0x0",
+  "refin": false,
+  "refout": false,
+  "xorout": "0x0",
+  "check": "0xfee8"
+}

@@ -32,6 +32,8 @@ Frames: the layout's frames start at the start of the stream and where a profile
 repeating (`repeat=False`), a frame ends after its symbols (a burst): it is finished at once, and what follows it, up to
 the next frame start, passes (`ProbeDFE`) or is dropped (`ProbeDemap`). repeat=True, frames follow one another and
 probes serve the data on both sides of a frame boundary; a frame start applied where a frame was due changes nothing.
+alone=True (instead of repeat): frames follow one another, each equalized from its own probes alone (the bursts of a
+TDMA slot, concatenated: each has its own channel and carrier phase).
 """
 from types import SimpleNamespace
 
@@ -381,7 +383,7 @@ class _Probes:
     PAST = 8 # probes before a segment's whose residuals still count toward the noise
     CONTROLS = {"frame": "live", "data": "live", "number": "live"}
 
-    def _setup(self, layout, constellation, channel, pre, data, repeat, smooth, noise, ridge, scramble, name):
+    def _setup(self, layout, constellation, channel, pre, data, repeat, smooth, noise, ridge, scramble, name, alone=False):
         if channel < 1 or not 0 <= pre < channel:
             raise ValueError("equalize: `channel` taps (1 or more), `pre` of them (0 .. channel - 1) before the symbol's own")
         self.constellation = constellation
@@ -392,6 +394,9 @@ class _Probes:
         self.power = float(np.mean(np.abs(self.alphabet)**2))
         self.L, self.pre = int(channel), int(pre)
         self.smooth, self.noise, self.ridge, self.name = int(smooth), noise, float(ridge), name
+        self.alone = bool(alone)
+        if self.alone and (repeat or self.smooth):
+            raise ValueError("equalize: frames `alone` (each from its own probes) neither `repeat` nor `smooth`")
         self.frames = _Frames(layout, data, repeat, scramble)
         self.need = 2*self.L - 1 # known symbols a probe holds, at least
         self.number = None
@@ -464,6 +469,8 @@ class _Probes:
             if over: # The frame is whole: finished now
                 out += self._advance(st, True)
                 st.closed = True
+                if self.alone: # The next one follows, on its own
+                    st.__dict__.update(vars(self._fresh(st.k + 1)))
         if not st.closed:
             out += self._advance(st, flush)
         return out
@@ -643,11 +650,11 @@ class ProbeDFE(_Probes, Stage):
     `latency`.
     """
     def __init__(self, layout, constellation, channel=5, pre=0, forward=None, data=None, repeat=False, smooth=0, noise=None,
-                 ridge=0.0, scramble=None, name="equalizer"):
+                 ridge=0.0, scramble=None, name="equalizer", alone=False):
         self.forward = 2*int(channel) - 1 if forward is None else int(forward)
         if not 1 <= self.forward <= 2*int(channel):
             raise ValueError("ProbeDFE: 1 to 2*channel forward taps")
-        self._setup(layout, constellation, channel, pre, data, repeat, smooth, noise, ridge, scramble, name)
+        self._setup(layout, constellation, channel, pre, data, repeat, smooth, noise, ridge, scramble, name, alone)
 
     def __str__(self):
         return f"ProbeDFE({self.L}, {self.forward})"
@@ -713,14 +720,14 @@ class ProbeDemap(_Probes, Pipe):
     MAX_LABELS = 1 << 18
 
     def __init__(self, layout, constellation, channel=3, pre=0, method="mlse", forward=None, data=None, repeat=False,
-                 smooth=0, noise=None, ridge=0.0, scramble=None, maxlog=False, name="equalizer"):
+                 smooth=0, noise=None, ridge=0.0, scramble=None, maxlog=False, name="equalizer", alone=False):
         if method not in ("mlse", "dfe"):
             raise ValueError(f"ProbeDemap: method \"mlse\" or \"dfe\", not {method!r}")
         self.method, self.maxlog = method, bool(maxlog)
         self.forward = 2*int(channel) - 1 if forward is None else int(forward)
         if not 1 <= self.forward <= 2*int(channel):
             raise ValueError("ProbeDemap: 1 to 2*channel forward taps")
-        self._setup(layout, constellation, channel, pre, data, repeat, smooth, noise, ridge, scramble, name)
+        self._setup(layout, constellation, channel, pre, data, repeat, smooth, noise, ridge, scramble, name, alone)
         M = len(self.alphabet)
         if method == "mlse":
             if M**self.L > self.MAX_LABELS:

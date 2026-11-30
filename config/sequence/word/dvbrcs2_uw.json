@@ -1,0 +1,14 @@
+{
+  "type": "word",
+  "comment": "Part of a DVB-RCS2 burst's unique word `uw` of `total` bits: the `n` bits from bit `start`",
+  "ref": "ETSI EN 301 545-2 V1.5.1 7.3.7.1.2",
+  "tags": ["dvb-rcs2"],
+  "params": {
+    "uw": {"default": 4871656520545162598046600990097392, "type": "int"},
+    "total": {"default": 110},
+    "start": {"default": 0},
+    "n": {"default": 54}
+  },
+  "word": {"expr": "(uw >> (total - start - n)) & ((1 << n) - 1)"},
+  "bits": {"param": "n"}
+}

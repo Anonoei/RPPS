@@ -294,6 +294,9 @@ carriers cuts each burst on its own carrier, and with a plan names its place:
   (its origin) is given, or found: the bursts vote for it, and their unique words keep it there (the clock is tracked).
   `"gate": "plan"` cuts every slot the plan gives, whether its energy shows or not.
 - Transmitting, the plan places each burst: `tx(data, fields={"superframe", "frame", "slot"})`.
+- When a burst's type changes more than a few parameters (its layout, unique word, code and lengths together), the
+  burst step's controls entry loads the steps after it for each burst: `"controls": {"burst": {"params": {"waveform":
+  "waveform"}}}` (`dvbrcs2/return`).
 
 A plan (`rpps.plan`) comes from where the network keeps it:
 

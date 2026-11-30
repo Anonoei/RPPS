@@ -6,8 +6,13 @@ from ...base.types import Rep
 from ...errors import ConfigError
 from ._core import STAGE, register_step, register_sync_method, _by_method, _sync_method, _need, _given, _complex, _word
 
+def _layout_source(spec):
+    """The layout file of an equalizer step (its load arguments' definition), None when the step names none"""
+    ref = dict.get(spec, "layout")
+    return _config.find("layout", ref) if isinstance(ref, str) else None
+
 for _kind in ("timing", "carrier", "equalize", "agc"):
-    register_step("sync", _kind)(_by_method(_kind))
+    register_step("sync", _kind, *(("args", _layout_source) if _kind == "equalize" else ()))(_by_method(_kind))
 
 def _sps(m, ctx, where):
     sps = m.get("sps", ctx["params"].get("sps"))
@@ -58,15 +63,18 @@ def _known(m, rep, ctx):
 
 @register_sync_method("timing", "fixed")
 def _fixed(m, rep, ctx):
+    """Every `sps`-th sample from sample `offset`, as symbols: instants that are known (a grid frames were cut on)"""
     from ... import signal
-    return signal.sample.down.Decimate(_sps(m, ctx, "fixed timing"), m["offset"])
+    st = signal.sample.down.Decimate(_sps(m, ctx, "fixed timing"), m.get("offset", 0))
+    st.GIVES = Rep.SYMBOLS
+    return st
 
 @register_sync_method("carrier", "pilots")
 def _pilot_phase(m, rep, ctx):
-    """Data-aided, per frame, from the known symbols of a "layout" (a definition or inline: rpps.symbol.layout); "data",
+    """Data-aided, per frame, from the known symbols of a "layout" (a definition or inline: rpps.symbol.layout, "args"); "data",
     "pilots", "lead", "repeat" (rpps.sync.PilotPhase)"""
     from ... import sync
-    return sync.PilotPhase(_need(m, "layout", "carrier pilots"), **_given(m, ("data", "pilots", "lead", "name", "repeat")))
+    return sync.PilotPhase(_layout(m, "carrier pilots"), **_given(m, ("data", "pilots", "lead", "name", "repeat")))
 
 @register_sync_method("carrier", "mpower")
 def _mpower(m, rep, ctx):
@@ -120,6 +128,14 @@ def _ls(m, rep, ctx):
     except ValueError as e:
         raise ConfigError(f"equalize ls: {e}") from None
 
+def _layout(m, where):
+    """A step's "layout" (a definition's name, or inline), loaded with its "args" when it has any"""
+    ref = _need(m, "layout", where)
+    if not m.get("args"):
+        return ref
+    from ...symbol.layout import load_layout
+    return load_layout(ref, **m["args"])
+
 def _scramble(m):
     """A step's "scramble": what an equalizer's data symbols are turned by, over a frame's positions: {"phases": [p, ...],
     "order": M} (M-PSK turns, repeated), or a phase scrambler's {"sequence", "offsets", "step", "length", "args"}"""
@@ -135,16 +151,18 @@ def _scramble(m):
 def _probes(m, method, make, extra):
     from ... import symbol
     where = f"equalize {method}"
-    c = symbol.load(_need(m, "constellation", where))
+    c = symbol.load(_need(m, "constellation", where), m.get("mapping"))
     try:
-        return make(_need(m, "layout", where), c, scramble=_scramble(m),
-                    **_given(m, ("channel", "pre", "forward", "data", "repeat", "smooth", "noise", "ridge", "name", *extra)))
+        layout = _layout(m, where)
+        return make(layout, c, scramble=_scramble(m),
+                    **_given(m, ("channel", "pre", "forward", "data", "repeat", "alone", "smooth", "noise", "ridge", "name", *extra)))
     except ValueError as e:
         raise ConfigError(f"{where}: {e}") from None
 
 @register_sync_method("equalize", "dfe")
 def _probe_dfe(m, rep, ctx):
-    """From known probes, symbols to soft symbols (rpps.sync.equalize.ProbeDFE): "layout", "constellation", "channel"
+    """From known probes, symbols to soft symbols (rpps.sync.equalize.ProbeDFE): "layout" ("args"), "constellation"
+    ("mapping"), "channel"
     (taps), "pre", "forward", "smooth", "data", "repeat", "scramble", "noise", "ridge"; `symbol pilots` removes the probes
     after it"""
     from ... import sync
@@ -403,7 +421,7 @@ def _ofdm_frame(m, rep, ctx):
     from ... import sync
     return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track", "bw", "misses", "name")))
 
-_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap")
+_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best")
 
 def frame_words(m, where="sync frame"):
     """The preambles of a frame step: [(name, kind, value, fields)], kind "symbols" (a complex sequence: a Zadoff-Chu
@@ -440,6 +458,21 @@ def frame_words(m, where="sync frame"):
         raise ConfigError(f"{where}: one preamble (`sequence` / `word`) or named alternatives (`sequences`, `zc`), not both")
     return out
 
+def _modulated(m, words):
+    """The words of a frame step as the samples of a continuous-phase modulation (`cpm`, `sps`, `trim`)"""
+    from ... import wave
+    mod = wave.cpm.load(m["cpm"])
+    sps, trim = int(_need(m, "sps", "sync frame with cpm")), int(m.get("trim", 2))
+    out = []
+    for name, kind, bits, fields in words:
+        if kind != "bits" or len(bits) <= 2*trim*mod.bits_per_symbol:
+            raise ConfigError(f"sync frame: `cpm` modulates words of bits longer than the {trim} symbols trimmed off each end")
+        y = mod.modulate(bits, sps)
+        out.append((name, "symbols", y[trim*sps:(len(bits)//mod.bits_per_symbol - trim)*sps], fields))
+    if not out:
+        raise ConfigError("sync frame: `cpm` modulates a word (`sequence`, `word` and `bits`, `sequences`)")
+    return out
+
 @_sync_one("frame")
 def _frame(m, ctx):
     """Frames by a known preamble among symbols: the one a physical header definition starts with ("header"); a
@@ -448,8 +481,24 @@ def _frame(m, ctx):
     length, shifts), the one found published as `word` with its fields. Words given as bits become symbols through the
     profile's own transmit side, from the steps after this one down to the symbol mapping
     (rpps.profile.Profile._template), so any rotation of the constellation is resolved by the word. Also `before`,
-    `length`, `overlap`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync)"""
+    `length`, `overlap`, `period`, `slack`, `first`, `best`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
+    `layout` (with "args"): the preamble is the known symbols the layout's first frame starts with (its `data` set).
+    `cpm` (a modulation, config/cpm, with `sps`): the step runs on oversampled samples, before any timing: its words (bits)
+    are modulated and `trim` symbols (default 2) cut off each end, where the pulses of the unknown neighbours reach, so
+    the template starts (trim - (L + 1)/2) symbols after the first word bit's own instant (L: the pulse's symbols);
+    `before`, `length` and `period` are then in samples"""
     from ... import sync, symbol
+    if "layout" in m:
+        if {"header", "sequence", "word", "sequences", "zc", "cpm"} & set(m):
+            raise ConfigError("sync frame: a `layout` gives the preamble itself, not with a header, word or sequence")
+        from ...symbol.layout import load_layout
+        f = load_layout(_layout(m, "sync frame")).frame(0)
+        n = f.total if f.known.all() else int(f.known.argmin())
+        if not n:
+            raise ConfigError("sync frame: the layout's frame does not start with known symbols")
+        kw = dict(threshold=m.get("threshold"), max_length=m.get("max_length"), name=m.get("name", "frame"),
+                  **{k: m[k] for k in _FRAME_KEYS if k in m})
+        return sync.FrameSync(f.values[:n], **kw)
     words = frame_words(m)
     if bool(words) == ("header" in m):
         raise ConfigError("sync frame: a `header`, or a word / sequence (`sequence`, `word` and `bits`, `sequences`, `zc`), one of the two")
@@ -457,6 +506,8 @@ def _frame(m, ctx):
               **{k: m[k] for k in _FRAME_KEYS if k in m})
     if words and "segments" not in m: # A word's length says how many parts it is correlated in (rpps.sync.FrameSync)
         kw["segments"] = "auto"
+    if "cpm" in m:
+        words = _modulated(m, words)
     if words:
         if any(kind == "bits" for _, kind, _, _ in words):
             return sync.FrameSync(None, None, pending=True, **kw) # (the profile makes the symbols)

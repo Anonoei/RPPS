@@ -56,6 +56,7 @@ from .conv import conv
 from .interleave import forney, block_interleaver, block_shifted, rowcol
 from .permutation import permutation
 from .uep import uep
+from .concat import concat
 from .fsm import fsm
 from .turbo import turbo, rsc, qpp
 from .duobinary import turbo_duo

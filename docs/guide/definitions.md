@@ -173,7 +173,9 @@ where its expression holds:
   make (`rp.profile.variants(name)`, the defaults first) and names the one that fits with its params
   (`demo/variants (modulation=16qam, rolloff=0.2)`); `"blind": false` on a param (a payload size) keeps it at its default.
 - Expressions join strings with `+` (`{"expr": "'k7_171_133/' + rate"}`) and take `min`, `max`, `abs`, `len`, `ceil`,
-  `floor`, `round` and `log2`.
+  `floor`, `round`, `log2` and `popcount`.
+- A param with a `"table"` (`{"default": 3, "table": "dvbrcs2/waveforms"}`) picks a row of it: its columns fill the
+  other params that were not given and default to `null`.
 - A param may say its `"type"` (`int`, `float`, `str`, `bool`), `"min"` and `"max"`: `rpps rx -p sps=fast` is then an
   error when the profile loads, not a failure in a step.
 - `rp.profile.info(name, **params)` evaluates `requires` with the chosen bundle (`"bw": "(1 + rolloff)*baud"`) and lists

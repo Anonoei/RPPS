@@ -1,0 +1,13 @@
+{
+  "type": "crc",
+  "comment": "EGPRS header check: D8+D6+D3+1, inverted",
+  "ref": "3GPP TS 45.003 V19.0.0 5.1.9.1.3",
+  "tags": ["gsm"],
+  "width": 8,
+  "poly": "0x49",
+  "init": "0x0",
+  "refin": false,
+  "refout": false,
+  "xorout": "0xff",
+  "check": "0x94"
+}

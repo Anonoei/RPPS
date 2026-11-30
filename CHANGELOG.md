@@ -72,6 +72,21 @@ what to use instead.
   publishes each period's `bits`; `link packets` takes `"standing"` params, which start no frame; a
   message's `"bits"` can be a `{"calc"}` over the step's controlled parameters.
 - Block codes: `"pad"`, zero bits sent after the word and dropped on decoding.
+- GSM downlink: `gsm/downlink` (SCH, and the BCCH/CCCH blocks with the training sequence the SCH gives), `gsm/tch_fs`
+  (a full rate speech channel on its timeslot) and `gsm/edge_mcs5` (EGPRS MCS-5 header and data). Synthetic tests only.
+  Block type `uep` takes `"termination": "tailbiting"`; constellation maps "GSM" (8PSK) and "DVB-RCS2" (8PSK, 16QAM).
+- `sync.FrameSync` `period`, `slack`, `first` (a grid of frames running on from each match, published with `since`);
+  a profile's frame step on a modulated word among samples (`cpm`, `sps`, `trim`); `equalize` `alone` (each burst from
+  its own probes) and load arguments of its layout (`args`, controllable); block type `concat` (codes side by side).
+- DVB-RCS2 return link: `dvbrcs2/return`, the linear modulation bursts of the reference waveforms of table A-1 (pi/2-BPSK
+  to 16QAM; `table/dvbrcs2/waveforms`), one waveform given or each burst's from a plan; `plan/builder/dvbrcs2/forward`
+  carries reference tx types (waveform ids) and spelled-out burst formats (every field the profile needs, content type
+  included). Synthetic tests only; spread spectrum and CPM bursts are not read.
+- Profile controls: a burst step's entry may load each burst's steps (`"params"`). A definition param with `"table"` fills
+  the others from that table's row; expressions have `popcount`. `sync.FrameSync` `best` (a stream's strongest match);
+  profile steps take a layout's `args` (equalize, carrier pilots, symbol pilots) and a frame step a `layout` as its
+  preamble; `signal shift` takes `cycles` (per sample); a link crc step `scramble` (scrambled before the check); plan
+  builder sections take `optional`.
 - OFDM from resource maps (`config/ofdm`, `rp.symbol.load_map`): scattered and continual pilots, preambles,
   differential cells; `sync.PilotAlign`, `OFDMFrameSync`, `cp_modes`; channel estimates over time and frequency giving
   each cell's weight; additive scramblers read a seed from known zeros (`recover`); profiles `ieee80211a/ofdm`,
