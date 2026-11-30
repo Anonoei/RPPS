@@ -415,7 +415,7 @@ def _ofdm_frame(m, rep, ctx):
     from ... import sync
     return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track", "bw", "misses", "name")))
 
-_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack")
+_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first")
 
 def frame_words(m, where="sync frame"):
     """The preambles of a frame step: [(name, kind, value, fields)], kind "symbols" (a complex sequence: a Zadoff-Chu
@@ -475,7 +475,7 @@ def _frame(m, ctx):
     length, shifts), the one found published as `word` with its fields. Words given as bits become symbols through the
     profile's own transmit side, from the steps after this one down to the symbol mapping
     (rpps.profile.Profile._template), so any rotation of the constellation is resolved by the word. Also `before`,
-    `length`, `overlap`, `period`, `slack`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
+    `length`, `overlap`, `period`, `slack`, `first`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
     `cpm` (a modulation, config/cpm, with `sps`): the step runs on oversampled samples, before any timing: its words (bits)
     are modulated and `trim` symbols (default 2) cut off each end, where the pulses of the unknown neighbours reach, so
     the template starts (trim - (L + 1)/2) symbols after the first word bit's own instant (L: the pulse's symbols);

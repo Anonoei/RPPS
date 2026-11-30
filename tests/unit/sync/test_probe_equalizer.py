@@ -232,3 +232,28 @@ def test_settings_are_checked():
     x = (rp.Data(probe(3000, 3).astype(np.complex64), sps=1, flush=True) * rp.symbol.Pilots("dvbs2/pilots", data=3000)).data
     out = rp.Data(x, sps=1, Fs=FS, flush=True) + op
     assert len(out) == len(x)
+
+@pytest.mark.parametrize("cut", [10**6, 1, 173])
+def test_frames_alone_take_each_bursts_own_channel(rng, cut):
+    """`alone`: bursts back to back, each with a channel and phase of its own"""
+    qpsk = rp.symbol.load("bpsk")
+    layout = rp.symbol.Layout([rp.symbol.Run(30, np.where(rng.integers(0, 2, 20), -1.0, 1.0))], data=60)
+    bits = rng.integers(0, 2, (6, 60))
+    x = []
+    for b in bits:
+        f = layout.frame(0)
+        s = f.values.copy()
+        s[~f.known] = 1 - 2*b
+        h = np.array([0.1j, 1.0, -0.25])*np.exp(2j*np.pi*rng.random())
+        x.append(np.convolve(s, h)[1:81])
+    x = (np.concatenate(x) + 0.02*(rng.normal(size=480) + 1j*rng.normal(size=480))).astype(np.complex64)
+    eq = rp.sync.equalize.ProbeDemap(layout, qpsk, channel=3, pre=1, alone=True)
+    stream, ctx, out = None, None, []
+    pieces = [x[:0]] + [x[i:i + cut] for i in range(0, len(x), cut)]
+    for i, p in enumerate(pieces):
+        d = rp.Data(p, ctx=ctx, stream=stream, flush=(i == len(pieces) - 1), sps=1)
+        stream = d.stream
+        o = d / eq
+        ctx = o.ctx
+        out.append(np.asarray(o.data))
+    assert np.array_equal(np.concatenate(out) < 0, bits.reshape(-1).astype(bool))

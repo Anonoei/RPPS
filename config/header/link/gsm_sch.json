@@ -1,57 +1,23 @@
 {
   "type": "link",
   "comment": [
-    "GSM synchronization channel information: the cell's BSIC (NCC and BCC) and the reduced frame number,",
-    "T1 (11 bits, here in three pieces), T2 (5) and T3' (3), 25 bits, octets sent least significant bit first, then the",
-    "10 parity bits. T1 = t1h*512 + t1m*2 + t1l, T3' = t3h*2 + t3l, T3 = 10 T3' + 1, and the frame number",
-    "FN = 51 ((T3 - T2) mod 26) + T3 + 51*26*T1"
+    "GSM synchronization channel information: the cell's BSIC (NCC and BCC) and the reduced frame number, T1 (11 bits,",
+    "here in three pieces), T2 (5) and T3' (3), 25 bits, octets sent least significant bit first, then the 10 parity",
+    "bits. T1 = t1h*512 + t1m*2 + t1l, T3' = t3h*2 + t3l, T3 = 10 T3' + 1, and the frame number FN = 51 ((T3 - T2) mod",
+    "26) + T3 + 51*26*T1"
   ],
   "ref": "3GPP TS 44.018 9.1.30a, TS 44.004 7.10, TS 45.002 4.3.3",
-  "tags": [
-    "gsm"
-  ],
+  "tags": ["gsm"],
   "order": "msb",
   "fields": [
-    {
-      "name": "t1h",
-      "bits": 2,
-      "order": "lsb"
-    },
-    {
-      "name": "bcc",
-      "bits": 3,
-      "order": "lsb"
-    },
-    {
-      "name": "ncc",
-      "bits": 3,
-      "order": "lsb"
-    },
-    {
-      "name": "t1m",
-      "bits": 8,
-      "order": "lsb"
-    },
-    {
-      "name": "t3h",
-      "bits": 2,
-      "order": "lsb"
-    },
-    {
-      "name": "t2",
-      "bits": 5,
-      "order": "lsb"
-    },
-    {
-      "name": "t1l",
-      "bits": 1,
-      "order": "lsb"
-    },
-    {
-      "name": "t3l",
-      "bits": 1,
-      "order": "lsb"
-    }
+    {"name": "t1h", "bits": 2, "order": "lsb"},
+    {"name": "bcc", "bits": 3, "order": "lsb"},
+    {"name": "ncc", "bits": 3, "order": "lsb"},
+    {"name": "t1m", "bits": 8, "order": "lsb"},
+    {"name": "t3h", "bits": 2, "order": "lsb"},
+    {"name": "t2", "bits": 5, "order": "lsb"},
+    {"name": "t1l", "bits": 1, "order": "lsb"},
+    {"name": "t3l", "bits": 1, "order": "lsb"}
   ],
   "crc": "crc10_gsm",
   "payload": "0",

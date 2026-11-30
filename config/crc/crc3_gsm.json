@@ -2,9 +2,7 @@
   "type": "crc",
   "comment": "CRC-3/GSM: D3+D+1 over the 50 class 1a bits of a TCH/FS speech frame, inverted",
   "ref": "3GPP TS 45.003 V19.0.0 3.1.2.1",
-  "tags": [
-    "gsm"
-  ],
+  "tags": ["gsm"],
   "width": 3,
   "poly": "0x3",
   "init": "0x0",

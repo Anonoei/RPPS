@@ -123,6 +123,8 @@ class FrameSync(Stage):
         counting them all; the output is the stream from the first match on, nothing left out. A match up to `slack`
         symbols after a grid frame's end moves that end to it (a clock a little slow; a match before the end always
         cuts the frame there). `length` and `overlap` do not go with it.
+    first: the number the first frame is published with (`frame`), for a numbering known to start elsewhere (where in a
+        multiframe a recording begins).
     count: frames to find in a stream, then no more searching (None: all; a burst's runner: 1, as data later in the burst
         can pass for the word).
     cfo: take the carrier frequency its preamble measured off each frame too (within +-1/L cycles a symbol: a larger
@@ -152,7 +154,7 @@ class FrameSync(Stage):
 
     def __init__(self, preamble, words=None, threshold=None, max_length=None, name="frame", pending=False, device=False,
                  before=0, length=None, segments=1, scale=False, classify=None, margin=0.1, min_symbols=64, polarity=True,
-                 cfo=False, count=None, memory=32, overlap=False, period=None, slack=0):
+                 cfo=False, count=None, memory=32, overlap=False, period=None, slack=0, first=0):
         if preamble is None and not pending:
             raise ValueError("FrameSync: a preamble, or pending=True (set_template gives it later)")
         if pending and words is not None:
@@ -180,6 +182,7 @@ class FrameSync(Stage):
         self.slack = int(slack)
         if self.period is not None and (self.period <= 0 or not 0 <= self.slack < self.period or length is not None or overlap):
             raise ValueError("FrameSync: `period` > 0 with 0 <= `slack` < period, without `length` and `overlap`")
+        self.first = int(first)
         self.length, self.overlap = None, bool(overlap)
         self.control(length=length)
         self.scale = bool(scale)
@@ -594,7 +597,7 @@ class FrameSync(Stage):
             y = y*turn
         if self.scale:
             y = y/max(info["scale"], 1e-30)
-        fields = {"frame": st.k, **info}
+        fields = {"frame": self.first + st.k, **info}
         if self.period is not None:
             fields["since"] = st.since
         if self.classify:

@@ -1,13 +1,11 @@
 {
   "type": "block",
   "comment": [
-    "GSM TCH/FS: class 1 as coded, u(k) = d(2k), u(184-k) = d(2k+1), u(91+k) = p(k), then class 2; decoded order: d(0..49)",
-    "(class 1a), p(0..2), d(50..181), d(182..259)"
+    "GSM TCH/FS: class 1 as coded, u(k) = d(2k), u(184-k) = d(2k+1), u(91+k) = p(k), then class 2; decoded order:",
+    "d(0..49) (class 1a), p(0..2), d(50..181), d(182..259)"
   ],
   "ref": "3GPP TS 45.003 V19.0.0 3.1.2.1",
-  "tags": [
-    "gsm"
-  ],
+  "tags": ["gsm"],
   "perm": {
     "each": "(2*i + (3 if 2*i >= 50 else 0)) if i <= 90 else (i - 41 if i <= 93 else ((2*(184 - i) + 1 + (3 if 2*(184 - i) + 1 >= 50 else 0)) if i <= 184 else i))",
     "n": 263

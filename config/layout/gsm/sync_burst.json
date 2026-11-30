@@ -1,27 +1,10 @@
 {
   "comment": [
-    "GSM synchronization burst (SCH), 148 symbols: 3 tail bits, 39 encrypted, the 64-bit extended",
-    "training sequence, 39 encrypted, 3 tail bits"
+    "GSM synchronization burst (SCH), 148 symbols: 3 tail bits, 39 encrypted, the 64-bit extended training sequence,",
+    "39 encrypted, 3 tail bits"
   ],
   "ref": "3GPP TS 45.002 V19.0.0 5.2.5",
-  "tags": [
-    "gsm"
-  ],
+  "tags": ["gsm"],
   "data": 78,
-  "runs": [
-    {
-      "at": 0,
-      "n": 3,
-      "value": 1
-    },
-    {
-      "at": 42,
-      "sequence": "gsm_sch"
-    },
-    {
-      "at": 145,
-      "n": 3,
-      "value": 1
-    }
-  ]
+  "runs": [{"at": 0, "n": 3, "value": 1}, {"at": 42, "sequence": "gsm_sch"}, {"at": 145, "n": 3, "value": 1}]
 }

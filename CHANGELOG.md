@@ -34,6 +34,11 @@ what to use instead.
 - DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
   protection profiles of audio sub-channels (`-p audio=128_3`, `fec/block/uep/dab_audio_*`). Synthetic tests only.
 - Block codes: `"pad"`, zero bits sent after the word and dropped on decoding.
+- GSM downlink: `gsm/downlink` (SCH, and the BCCH/CCCH blocks with the training sequence the SCH gives) and
+  `gsm/tch_fs` (a full rate speech channel on its timeslot). Synthetic tests only.
+- `sync.FrameSync` `period`, `slack`, `first` (a grid of frames running on from each match, published with `since`);
+  a profile's frame step on a modulated word among samples (`cpm`, `sps`, `trim`); `equalize` `alone` (each burst from
+  its own probes) and load arguments of its layout (`args`, controllable); block type `concat` (codes side by side).
 - OFDM from resource maps (`config/ofdm`, `rp.symbol.load_map`): scattered and continual pilots, preambles,
   differential cells; `sync.PilotAlign`, `OFDMFrameSync`, `cp_modes`; channel estimates over time and frequency giving
   each cell's weight; additive scramblers read a seed from known zeros (`recover`); profiles `ieee80211a/ofdm`,

@@ -165,7 +165,7 @@ Not checked against the system's text; writing one may show something missing.
 | IEEE 802.11n | LDPC matrices and rate matching, bit stream parser, HT maps, HT detection, multi-antenna sync |
 | DVB-S2X | 128APSK padding, medium and VL-SNR frames |
 | DVB-RCS2 return, DVB-SH | Burst and waveform tables; verified 3GPP2 turbo definitions |
-| GSM, EDGE | Block-diagonal interleaving across bursts |
+| GSM, EDGE | `gsm/tch_fs` needs its multiframe phase given (a branch `select` over fields of two steps); other traffic and control channels, uplink bursts, EDGE |
 | DAB | FIG parsing, the sub-channel selected from the FIC, DAB+ |
 
 MIL-STD-188-182 / 183 are not assessed.

@@ -1,20 +1,11 @@
 {
   "type": "concat",
   "comment": [
-    "GSM TCH/FS speech block: class 1 convolutionally coded (378 bits), class 2",
-    "(78 bits) uncoded, then the 8 stealing flags of its bursts' halves, dropped on decode"
+    "GSM TCH/FS speech block: class 1 convolutionally coded (378 bits), class 2 (78 bits) uncoded, then the 8 stealing",
+    "flags of its bursts' halves, dropped on decode"
   ],
   "ref": "3GPP TS 45.003 V19.0.0 3.1.2",
-  "tags": [
-    "gsm"
-  ],
-  "parts": [
-    {
-      "code": "block/uep/gsm/tch_fs"
-    },
-    {
-      "uncoded": 78
-    }
-  ],
+  "tags": ["gsm"],
+  "parts": [{"code": "block/uep/gsm/tch_fs"}, {"uncoded": 78}],
   "pad": 8
 }

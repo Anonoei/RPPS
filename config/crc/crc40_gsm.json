@@ -2,9 +2,7 @@
   "type": "crc",
   "comment": "CRC-40/GSM: the Fire code (D23 + 1)(D17 + D3 + 1) of GSM's control channels, parity inverted",
   "ref": "3GPP TS 45.003 V19.0.0 4.1.2",
-  "tags": [
-    "gsm"
-  ],
+  "tags": ["gsm"],
   "width": 40,
   "poly": "0x0004820009",
   "init": "0x0",

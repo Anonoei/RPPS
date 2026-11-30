@@ -1,43 +1,14 @@
 {
   "type": "uep",
   "comment": [
-    "GSM control channels (BCCH, PCH, AGCH, SDCCH, SACCH): 184 information and 40",
-    "Fire code parity bits, 4 tail bits, rate 1/2, K = 5, 456 bits; then the 8 stealing flags of the block's four bursts",
-    "(interleave/block/gsm/burst4 puts them last), which the decoder drops"
+    "GSM control channels (BCCH, PCH, AGCH, SDCCH, SACCH): 184 information and 40 Fire code parity bits, 4 tail bits,",
+    "rate 1/2, K = 5, 456 bits; then the 8 stealing flags of the block's four bursts (interleave/block/gsm/burst4 puts",
+    "them last), which the decoder drops"
   ],
   "ref": "3GPP TS 45.003 V19.0.0 4.1",
-  "tags": [
-    "gsm"
-  ],
+  "tags": ["gsm"],
   "constraint": 5,
-  "generator": [
-    [
-      1,
-      0,
-      0,
-      1,
-      1
-    ],
-    [
-      1,
-      1,
-      0,
-      1,
-      1
-    ]
-  ],
-  "parts": [
-    {
-      "coded": 456,
-      "puncture": [
-        [
-          1
-        ],
-        [
-          1
-        ]
-      ]
-    }
-  ],
+  "generator": [[1, 0, 0, 1, 1], [1, 1, 0, 1, 1]],
+  "parts": [{"coded": 456, "puncture": [[1], [1]]}],
   "pad": 8
 }
