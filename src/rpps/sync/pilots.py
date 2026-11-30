@@ -86,6 +86,9 @@ class PilotEqualizer(Stage):
     Estimates in stream.est[name]: symbols done, the last symbol's phase (rad) and slope (rad a carrier), power (mean
     |H|^2).
 
+    Carriers the map marks "raw" go out as received (their phase and slope taken off), weight 1: differentially
+    modulated carriers without pilots near enough to say their channel.
+
     map: a resource map (`rp.symbol.load_map`), its name or dict, or an `rp.symbol.Carriers` (its map)"""
     WEIGHTS = True
     CHUNK = 64 # Symbols interpolated at a time
@@ -195,7 +198,7 @@ class PilotEqualizer(Stage):
             a, b = self._fit(r, k)
             st.phase, st.slope = float(np.angle(np.exp(1j*(st.phase + a)))), st.slope + b
         turn = 0.0 if training else st.phase + st.slope*m.active
-        H = np.where(np.abs(H) < 1e-9, 1e-9, H)
+        H = np.where(m.raw, 1.0, np.where(np.abs(H) < 1e-9, 1e-9, H))
         out.append(y*np.exp(-1j*turn)/H)
         weights.append(np.abs(H)**2)
 
@@ -254,6 +257,7 @@ class PilotEqualizer(Stage):
             if mask.any():
                 full[rows] = self.wiener(self.carriers[mask], H[np.ix_(rows, np.flatnonzero(mask))], m.active)
         full = np.where(np.abs(full) < 1e-9, 1e-9, full)
+        full[:, m.raw] = 1.0
         for i, l in enumerate(ls):
             out.append(st.rows.pop(l)/full[i])
             weights.append(np.abs(full[i])**2)

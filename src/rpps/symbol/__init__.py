@@ -88,6 +88,7 @@ the antennas:
 
 - `Interleave`: an interleaver definition on symbols (cell and time interleavers): block, shifted block by block, or
   convolutional.
+- `Take`: some cells of every block (a hierarchical layer's segments of each OFDM symbol).
 - `QDelay`: the cyclic Q delay of a rotated constellation; decoding gives each dimension its own reliability.
 - `Multilevel` (config/multilevel, `rp.symbol.load_multilevel`): a constellation's bit levels coded by different codes,
   decoded stage by stage with the decisions fed back (`rpps.symbol.multilevel`). Data bits <-> symbols.
@@ -143,7 +144,7 @@ from .resource import ResourceMap, load_map
 from .ofdm import Carriers
 from .layout import Layout, Run, Frame, load_layout
 from .frame import Header, Pilots, PhaseScramble, Marker, Puncture, rotating
-from .cells import Interleave, QDelay
+from .cells import Interleave, QDelay, Take
 from .multilevel import Multilevel
 from .spacetime import SpaceTime, SpaceTimeCode, load_spacetime
 from .layers import Layers, LayerMap, load_layers

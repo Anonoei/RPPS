@@ -27,13 +27,21 @@ class Differential(Modulation):
     decisions, but a weak `prev` blows the noise up: measured DQPSK into a K=7 Viterbi decoder, BER 5e-3 dividing against
     1.6e-5 at Eb/N0 7 dB (over 2 dB). The phase cancels; the signal comes out at the input's amplitude squared, so the input
     is at unit amplitude as for any demapper (the hard decisions don't depend on it).
+
+    `on`: False passes the symbols as they are (a header may say a layer is coherent); it can be controlled.
     """
     name = "Differential"
+    CONTROLS = {"on": "live"}
 
-    def __init__(self, lag=1):
+    def __init__(self, lag=1, on=True):
+        self.on = bool(on)
         if not isinstance(lag, (int, np.integer)) or lag < 1:
             raise ValueError(f"Differential: lag is a number of symbols, 1 or more, not {lag!r}")
         self.lag = int(lag)
+
+    def control(self, on=None):
+        if on is not None:
+            self.on = bool(on)
 
     def takes(self, encode):
         return {Rep.SYMBOLS}
@@ -42,6 +50,8 @@ class Differential(Modulation):
         return 1.0
 
     def encode(self, data):
+        if not self.on:
+            return data
         ctx = dict(data.ctx)
         x = np.asarray(data.data)
         if not len(x):
@@ -56,6 +66,8 @@ class Differential(Modulation):
         return data.derive(np.exp(1j*ph).astype(np.complex64), Category.SYMBOL, dtype.SYMBOLS, Mod, ctx)
 
     def decode(self, data):
+        if not self.on:
+            return data
         ctx = dict(data.ctx)
         y = np.asarray(data.data).astype(np.complex128)
         if not len(y):

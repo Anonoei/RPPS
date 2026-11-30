@@ -25,7 +25,9 @@ A group says which cells, their role, and what the known ones hold:
      or "phases": "an expression", "order": 1024,    each cell's phase by formula (below), in 1/order of a turn
      or "sequence": "name", "args": {...}, "index": "k + 852", "map": [1, -1],      a sequence's items (rpps.sequence)
      "times": [{value keys}, ...],                                 factors (a polarity from one sequence, symbol by symbol)
-     "boost": "4/3"}                                               amplitude factor (a number or an expression)
+     "boost": "4/3",                                               amplitude factor (a number or an expression)
+     "raw": true}                  the group's "carriers" are left as received by the pilot equalizer: their data is read
+                                   differentially, and no pilots near enough say their channel (`ResourceMap.raw`)
 
 Roles: **data** cells carry the data symbols; **pilot** cells are known and estimate the channel; **training** cells are a
 whole known reference (a preamble: the channel is taken from them, and frame timing is found by them); **reserved** cells
@@ -56,7 +58,7 @@ from ..errors import ConfigError
 DATA, PILOT, TRAINING, RESERVED, NULL = range(5)
 ROLES = ("data", "pilot", "training", "reserved", "null")
 _GROUP_KEYS = {"role", "symbols", "carriers", "where", "value", "values", "phases", "order", "sequence", "args", "index",
-               "map", "times", "boost", "comment"}
+               "map", "times", "boost", "raw", "comment"}
 _VALUE_KEYS = ("value", "values", "phases", "sequence")
 
 class Cells(NamedTuple):
@@ -115,6 +117,12 @@ class ResourceMap:
                 raise ConfigError(f"{name} cells {j}: no key {unknown} (have {sorted(_GROUP_KEYS)})")
             if g.get("role") not in ROLES:
                 raise ConfigError(f"{name} cells {j}: role is one of {ROLES}, not {g.get('role')!r}")
+        self.raw = np.zeros(len(self.active), bool) # The active carriers a pilot equalizer leaves as received
+        for j, g in enumerate(self.groups):
+            if g.get("raw"):
+                if "carriers" not in g:
+                    raise ConfigError(f"{name} cells {j}: \"raw\" says which `carriers`")
+                self.raw |= np.isin(self.active, _span(g["carriers"], f"{name} cells {j}", True))
         self.params = {k: np.asarray(v) if isinstance(v, list) else v for k, v in (params or {}).items()}
         self._kept, self._sequences = {}, {}
         for l in range(min(self.cycle_end, 8)): # Mistakes show at load, not mid-stream

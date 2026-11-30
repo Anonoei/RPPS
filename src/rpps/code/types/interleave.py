@@ -15,7 +15,8 @@ class forney(_code):
     A list, or {"each": "(11 - i)*17", "n": 12}
 
     "trim": the deinterleaver drops its start-up (`delay` symbols, which carry no data), so what comes out begins with
-    the first symbol the interleaver took: codewords after it need no further alignment.
+    the first symbol the interleaver took: codewords after it need no further alignment. Or a number of symbols to drop
+    (a transmitter's delay adjustment, or the start-up with what a frame boundary is short of).
     Works on symbols of `symbol` bits (8: bytes; any width: an interleaving unit of 126). The first symbol must sit on branch 0 (a packet sync byte).
     The deinterleaver has a start-up of `delay` symbols ((I-1)*I*M) before it carries data.
     LLRs go through as LLRs (each symbol's bits kept together; the start-up gives 0: unknown), so the Reed-Solomon decoder
@@ -46,7 +47,9 @@ class forney(_code):
         top = max(delays)
         self._undo = [top - d for d in delays] # The deinterleaver's
         self.delay = top*I # Symbols of start-up delay of interleaver + deinterleaver together
-        self.trim = bool(trim)
+        self.trim = self.delay if trim is True else int(trim) # Symbols the deinterleaver drops at its start
+        if self.trim < 0:
+            raise ValueError(f"forney: trim is true or a number of symbols, 0 or more, not {trim!r}")
 
     def _to_symbols(self, bits):
         bits = np.asarray(bits).astype(np.uint8)
@@ -106,7 +109,7 @@ class forney(_code):
     def _decode(self, bits, symbols=False, state=None):
         out = self._apply(bits, symbols, state, True)
         if self.trim: # The start-up, over as many calls as it takes
-            left = self.delay if state is None else state.get("trim", self.delay)
+            left = self.trim if state is None else state.get("trim", self.trim)
             per = 1 if symbols else self.symbol
             cut = min(left, len(out)//per)
             if state is not None:

@@ -72,6 +72,10 @@ def _symbol(kind, spec, rep, ctx):
         ref = _need(spec, "name", "symbol interleave")
         make = lambda: symbol.Interleave(ref, **(spec.get("args") or {}))
         return _pair(make(), make(), Rep.SYMBOLS)
+    if kind == "take": # {"symbol": "take", "every": 13, "first": 1, "count": 12, "unit": 96}: rpps.symbol.Take
+        every = _need(spec, "every", "symbol take")
+        make = lambda: symbol.Take(every, **_given(spec, ("first", "count", "unit")))
+        return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "qdelay": # {"symbol": "qdelay", "length": 8100, "delay": 1}: a rotated constellation's cyclic Q delay
         length = _need(spec, "length", "symbol qdelay")
         make = lambda: symbol.QDelay(length, **_given(spec, ("delay",)))
@@ -80,8 +84,8 @@ def _symbol(kind, spec, rep, ctx):
         ref, args = _need(spec, "name", "symbol multilevel"), spec.get("args") or {}
         make = lambda: symbol.load_multilevel(ref, **args)
         return _pair(make(), make(), Rep.DATA)
-    if kind == "differential": # {"symbol": "differential", "lag": 1}
-        make = lambda: symbol.Differential(**_given(spec, ("lag",)))
+    if kind == "differential": # {"symbol": "differential", "lag": 1, "on": true}
+        make = lambda: symbol.Differential(**_given(spec, ("lag", "on")))
         return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "spread":
         code = sequence.load(_need(spec, "sequence", "symbol spread"), **spec.get("args", {}))
@@ -248,7 +252,7 @@ _LOADING = {("symbol", "constellation"): ("params", lambda spec: _source("conste
             **{("link", k): ("args", _link_source(k)) for k in ("crc", "frame", "header", "compression")}}
 
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
-                          ("symbol", _symbol, ("constellation", "qdelay", "multilevel", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
+                          ("symbol", _symbol, ("constellation", "take", "qdelay", "multilevel", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
                           ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity")),
                           ("link", _link, ("crc", "frame", "header", "gse", "packets", "reassemble", "text", "compression"))):
     for _k in _kinds:

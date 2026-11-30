@@ -1,6 +1,7 @@
 """OFDM synchronization: symbol timing and fractional carrier frequency from the cyclic prefix (van de Beek, Sandell &
 Borjesson 1997; `CPSync`), the whole-carrier offset and the pilot pattern's phase from a resource map's known cells
-(`PilotAlign`), and frames found by a known symbol (`OFDMFrameSync`)"""
+(`PilotAlign`), frames found by a known symbol (`OFDMFrameSync`) or by a word sent on some carriers
+(`OFDMWordSync`)"""
 from types import SimpleNamespace
 
 import numpy as np
@@ -222,6 +223,94 @@ class PilotAlign(Stage):
         turn = np.exp(-2j*np.pi*s*m.cp*((st.n + np.arange(len(grid))) % N)/N)
         st.n += len(grid)
         return (np.roll(grid, -s, axis=1)*turn[:, None]).reshape(-1).astype(np.complex64)
+
+
+class OFDMWordSync(Stage):
+    """OFDM frames found by a word sent differentially in time on some carriers (a signalling channel's synchronizing
+    word): carrier values, n_fft per OFDM symbol, in; the same out from the first symbol of a frame
+
+        frames = grid + rp.sync.OFDMWordSync("isdbt/mode1", ["0011010111101110", "1100101000010001"], args=...)
+
+    The carriers are the map's data cells (all of them say the same bit). A symbol's bit is the sign of the sum of each
+    carrier's value times its value the symbol before conjugated (a bit 1 turns the phase by 180 degrees), normalized to
+    -1 .. 1, so the channel cancels; no equalizer is needed. `words`: the word of each frame in turn (a repeating
+    superframe), its first bit the change into symbol `at` of the frame. A frame start is looked for in each `frame`
+    symbols of the stream in turn: the start whose frames, as many as there are words, best correlate with the words
+    in order (from any of them), accepted from `gate` (1: clean; about 0 on noise). Output starts there (`start`
+    "any"), or at the first frame of words[0] at or after it ("first": a superframe), and the lock is held for the
+    stream. Block cuts do not change the output.
+    Estimates in stream.est[name]: found, start (symbols into the stream), metric."""
+    CONTROLS = {}
+
+    def __init__(self, map, words, at=1, frame=None, gate=0.6, start="any", name="ofdm_word", **params):
+        from ..symbol.resource import load_map
+        if start not in ("any", "first"):
+            raise ValueError(f"OFDMWordSync: start is \"any\" or \"first\", not {start!r}")
+        self.start = start
+        m = self.map = load_map(map, **params)
+        self.frame = int(frame or m.frame or 0)
+        self.words = [1.0 - 2.0*np.array([int(b) for b in w]) for w in words]
+        self.at, self.gate, self.name = int(at), float(gate), name
+        used = [m.symbol(l).data for l in range(m.cycle_end)]
+        self.bins = m.bins[np.unique(np.concatenate(used))]
+        L = len(self.words[0]) if self.words else 0
+        if not L or any(len(w) != L for w in self.words) or not len(self.bins) or self.at < 1 or self.frame < self.at + L:
+            raise ValueError("OFDMWordSync: words of one length, in a frame from symbol 1 on, and data cells to carry them")
+
+    def __str__(self):
+        return f"OFDMWordSync({self.map.name})"
+
+    def new_state(self, meta):
+        return SimpleNamespace(buf=np.zeros(0, np.complex64), bits=np.zeros(0), last=None, pos=None, first=0, wait=None,
+                               found=False, est={"found": False})
+
+    def _bits(self, grid, st):
+        """Each symbol's change from the one before, -1 .. 1 (the stream's first: 0)"""
+        y = grid[:, self.bins]
+        before = np.concatenate((y[:1]*0 if st.last is None else st.last[None], y[:-1]))
+        st.last = y[-1].copy()
+        z = y*np.conj(before)
+        return np.real(z.sum(axis=1))/np.maximum(np.abs(z).sum(axis=1), 1e-30)
+
+    def _search(self, bits):
+        """(start, metric) of the best of the first `frame` starts"""
+        L, F, n = len(self.words[0]), self.frame, len(self.words)
+        views = np.lib.stride_tricks.sliding_window_view(bits[self.at:], L)
+        c = np.stack([views @ w/L for w in self.words]) # [word, start]
+        score = np.stack([sum(c[(j + k) % n, k*F:k*F + F] for k in range(n))/n for j in range(n)]) # [first word, start]
+        j, s = np.unravel_index(int(np.argmax(score)), score.shape)
+        return int(s + (((-j) % n)*F if self.start == "first" else 0)), float(score[j, s])
+
+    def step(self, x, st, meta):
+        N = self.map.n_fft
+        if st.pos is None:
+            st.pos = meta.pos
+        new = np.asarray(x, np.complex64)
+        st.buf = np.concatenate((st.buf, new))
+        if not st.found:
+            have = len(st.buf)//N
+            if have > len(st.bits):
+                grid = st.buf[len(st.bits)*N:have*N].reshape(-1, N)
+                st.bits = np.concatenate((st.bits, self._bits(grid, st)))
+            F = self.frame
+            need = len(self.words)*F + self.at + len(self.words[0]) - 1 # symbols the first F starts read
+            while st.wait is None and len(st.bits) >= need:
+                start, metric = self._search(st.bits[:need])
+                st.est = {"found": False, "metric": metric}
+                if metric >= self.gate:
+                    st.wait = start
+                    st.est = {"found": True, "start": st.first + start, "metric": metric}
+                else:
+                    st.bits, st.buf, st.first = st.bits[F:], st.buf[F*N:], st.first + F
+            if st.wait is not None and len(st.buf) >= st.wait*N:
+                st.buf, st.found = st.buf[st.wait*N:], True
+                anchor(meta, self, st.pos + (st.first + st.wait)*N, 0)
+        meta.stream.est[self.name] = dict(st.est)
+        if not st.found:
+            return np.zeros(0, np.complex64)
+        n = len(st.buf)//N*N
+        out, st.buf = st.buf[:n], st.buf[n:]
+        return out
 
 
 class OFDMFrameSync(Stage):
