@@ -31,6 +31,7 @@ what to use instead.
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
 ### Added
+- HDLC frame definitions take `"order": "msb"`: bytes (payload and FCS) sent most significant bit first.
 - DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
   protection profiles of audio sub-channels (`-p audio=128_3`, `fec/block/uep/dab_audio_*`). Synthetic tests only.
 - Block codes: `"pad"`, zero bits sent after the word and dropped on decoding.

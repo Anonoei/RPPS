@@ -3,24 +3,30 @@ import numpy as np
 from ..code.types._code import _code
 from ..math import bits as bitops
 
+_REVERSED = bytes(bitops.reflect(i, 8) for i in range(256)) # Each byte with its bits reversed
+
 class hdlc(_code):
     """HDLC framing: flags, bit stuffing and an FCS, defined by config (see config/frame)
 
     fcs: a `crc` instance. flag: the flag byte (0x7E). stuff: ones before a zero is inserted (5)
-    nrzi: line coding (a 0 is a transition, a 1 is no change). Bytes go out least significant bit first.
+    nrzi: line coding (a 0 is a transition, a 1 is no change). order: how each byte (flag, payload, FCS) is sent, "lsb"
+    (least significant bit first, the HDLC standard's) or "msb". The FCS is its `crc`'s over the bytes either way. Frames
+    are whole bytes: one that isn't counts as an abort.
     min_bytes: shortest frame (including the FCS) accepted.
 
     encode(frames) takes a list of bytes. decode(bits) returns the frames whose FCS checks out (status=True: also 0 or -1
     per frame found, by its FCS); deframe(bits) gives every frame with its FCS verdict, and the aborts.
     """
-    def __init__(self, log, fcs, flag=0x7E, stuff=5, nrzi=False, min_bytes=4):
+    def __init__(self, log, fcs, flag=0x7E, stuff=5, nrzi=False, min_bytes=4, order="lsb"):
         super().__init__(log, None, 1, 1)
-        self.fcs, self.flag, self.stuff, self.nrzi, self.min_bytes = fcs, flag, stuff, nrzi, min_bytes
-        self.flag_bits = self._lsb(bytes([flag]))
+        if order not in ("lsb", "msb"):
+            raise ValueError(f"HDLC: order is lsb or msb, not {order!r}")
+        self.fcs, self.flag, self.stuff, self.nrzi, self.min_bytes, self.order = fcs, flag, stuff, nrzi, min_bytes, order
+        self.flag_bits = self._bits(bytes([flag]))
 
-    @staticmethod
-    def _lsb(data):
-        return np.unpackbits(np.frombuffer(bytes(data), np.uint8), bitorder="little")
+    def _bits(self, data):
+        """Bytes as bits in the order they are sent"""
+        return np.unpackbits(np.frombuffer(bytes(data), np.uint8), bitorder="little" if self.order == "lsb" else "big")
 
     def _stuffed(self, bits):
         out, ones = [], 0
@@ -36,7 +42,7 @@ class hdlc(_code):
         """Bits of one frame: flag, stuffed payload + FCS, flag"""
         body = bytes(payload)
         body += self.fcs.to_bytes(self.fcs.compute(body))
-        return np.concatenate((self.flag_bits, self._stuffed(self._lsb(body)), self.flag_bits))
+        return np.concatenate((self.flag_bits, self._stuffed(self._bits(body)), self.flag_bits))
 
     def encode(self, frames, idle=2):
         bits = np.concatenate([np.tile(self.flag_bits, idle)] + [self.frame(f) for f in frames] + [np.tile(self.flag_bits, idle)])
@@ -55,11 +61,13 @@ class hdlc(_code):
         b = np.asarray(bits, dtype=np.uint8)
         if self.nrzi:
             b = np.concatenate(([0], (b[1:] == b[:-1]).astype(np.uint8)))
-        # Flags: 01111110 patterns (LSB first: the flag byte's bits in transmission order)
+        # Flags: the flag byte's bits as sent
         n = len(self.flag_bits)
         starts = bitops.find(b, self.flag_bits)
         spans = [(int(s), int(e)) for s, e in zip(starts[:-1], starts[1:]) if e - s > n] # (adjacent flags: idle)
         status, raws = bitops.unstuff(b, [s + n for s, _ in spans], [e for _, e in spans], self.stuff)
+        if self.order == "msb": # (unstuff packs least significant bit first)
+            raws = [r.translate(_REVERSED) for r in raws]
         frames, aborts = [], 0
         n_fcs = self.fcs.width // 8
         for (s, _), st, raw in zip(spans, status, raws):

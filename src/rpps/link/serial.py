@@ -11,7 +11,8 @@
             "algorithm": "internet", ...}           (see `rpps.link.checksum`); goes wherever a crc does
     frame  {"base": "frame", "type": "hdlc", "flag": "0x7E", "stuff": 5, "nrzi": false,
             "fcs": "crc16_x25",                     the name of a crc definition
-            "min_bytes": 4}
+            "min_bytes": 4,
+            "order": "lsb"}                         how each byte is sent: "lsb" (default) or "msb" first, the FCS's too
            {"base": "frame", "type": "bytes",       byte stuffing (SLIP, KISS, asynchronous PPP; see `bytestuff`)
             "flag": "0xC0", "escape": "0xDB",
             "escapes": {"0xC0": "0xDC", "0xDB": "0xDD"},   what follows the escape for each byte, or "xor": "0x20" for
