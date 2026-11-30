@@ -52,8 +52,9 @@ what to use instead.
   antennas (`antennas`), STBC of one stream, A-MPDUs split at their delimiters; with the HT resource maps, stream
   parser and interleaver
   (`block/wifi_ht`, `wifi_ht_parser`), LDPC PPDU encoding (`block/segmented/ieee80211n_ht`), MCS table, HT-SIG header,
-  `crc/crc8_ieee80211n` and `psk/bpsk_q`; LDPC codes of 1296 and 1944 bits. From a draft and the TGn joint proposal
-  (IEEE 802.11-05/1102r4), not checked against the published amendment; synthetic tests only.
+  `crc/crc8_ieee80211n` and `psk/bpsk_q`; LDPC codes of 1296 and 1944 bits. From the TGn joint proposal
+  (IEEE 802.11-05/1102r4, whose LDPC matrices the shipped ones match), not checked against the published amendment;
+  synthetic tests only.
 - Resource maps take `"turn"`: degrees each carrier is sent turned by (a channel's upper half), which the
   channel estimators smooth without.
 - Link step `delimited` (`rpps.link.delimited`): a frame's records, each behind a delimiter with its length and check,

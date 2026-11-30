@@ -4,7 +4,7 @@
     "IEEE 802.11n HT-SIG CRC: x^8+x^2+x+1 over the field bits as sent, register started at all ones, sent inverted, C7",
     "first"
   ],
-  "ref": "IEEE 802.11n 20.3.9.4.4 (D11.0)",
+  "ref": "IEEE 802.11-05/1102r4 3.6.3 (the IEEE 802.11n joint proposal)",
   "tags": ["ieee-802.11n"],
   "width": 8,
   "poly": "0x07",
