@@ -38,6 +38,8 @@ what to use instead.
   (`block/dvbt2_frequency`, `dvbt2_frequency_32k`), checked against the text's algorithm only.
 - Profile steps `symbol qdelay` and `symbol multilevel`; a header may set a `symbol carriers` step's `map` and
   `args.<key>`.
+- Code type `segmented`: one payload over several codewords of a block code, each shortened, punctured and repeated
+  by orders the definition lists; DVB-T2 L1 signalling rate matching (`block/segmented/dvbt2_l1_*`).
 - DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
   protection profiles of audio sub-channels (`-p audio=128_3`, `fec/block/uep/dab_audio_*`). Synthetic tests only.
 - Block codes: `"pad"`, zero bits sent after the word and dropped on decoding.

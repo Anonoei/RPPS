@@ -21,6 +21,9 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   current input), "extend": overall parity bit, "shorten": leading
                   message bits dropped, "t": errors to correct (default from d_min); decoded by "syndrome" table
       repeat      "count": 3
+      segmented   one payload over several codewords of "code", each shortened, punctured and repeated to fit: "words",
+                  "length" (payload bits), "coded" (bits sent), and the orders "shorten", "puncture", "repeat"
+                  (rpps.code.types.segmented)
       fsm         trellis code as a state machine: "k", "n", "next", "output" tables, "start", "end", "tail",
                   "symbols": {"bits", "levels"} to decode amplitudes (P25 trellis, ATSC 8VSB) or {"bits", "points"}: [re, im]
                   pairs to decode constellation symbols (trellis-coded modulation)

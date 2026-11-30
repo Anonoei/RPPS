@@ -67,6 +67,7 @@ from .ldpc import ldpc, gallager
 from .linear import linear
 from .expr import expr
 from .layout import arranged
+from .segmented import segmented
 from .cyclic import cyclic
 from .syndrome import syndrome
 from .repeat import repeat
