@@ -26,6 +26,7 @@
         "8": {"fs": 9142857.142857144, "bw": 7770000.0},
         "10": {"fs": 11428571.42857143, "bw": 9510000.0}
       },
+      "blind": false,
       "comment": "channel [MHz]"
     },
     "fft": {
@@ -99,7 +100,11 @@
         }
       }
     },
-    "guard": {"default": "1/32", "choices": ["1/128", "1/32", "1/16", "19/256", "1/8", "19/128", "1/4"]},
+    "guard": {
+      "default": "1/32",
+      "choices": ["1/128", "1/32", "1/16", "19/256", "1/8", "19/128", "1/4"],
+      "blind": false
+    },
     "pilots": {"default": 4, "type": "int", "min": 1, "max": 8, "comment": "scattered pilot pattern PP1..PP8"},
     "symbols": {
       "default": 59,
@@ -111,7 +116,7 @@
     "extended": {"default": 0, "type": "int", "min": 0, "max": 1, "comment": "extended carrier mode"},
     "tones": {"default": 0, "type": "int", "min": 0, "max": 1, "comment": "reserved tones in the data symbols (PAPR)"},
     "plp": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the pipe's PLP_ID"},
-    "bbmode": {"default": "high efficiency", "choices": ["normal", "high efficiency"]},
+    "bbmode": {"default": "high efficiency", "choices": ["normal", "high efficiency"], "blind": false},
     "s1": {"default": 0, "type": "int", "comment": "the preambles taken: 0 T2 SISO"},
     "shifts": {
       "default": 40,
