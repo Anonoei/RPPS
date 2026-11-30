@@ -9,6 +9,7 @@
   "ref": "ETSI EN 302 755 V1.4.1 8.5, table 53(f)",
   "tags": ["dvb-t2"],
   "params": {
+    "fft": {"default": "32k", "choices": ["32k"], "comment": "so that a profile gives every size the same arguments"},
     "n_p2": {"default": 1, "type": "int", "min": 0, "comment": "P2 symbols (table 51)"},
     "c_p2": {"default": 22432, "type": "int", "min": 0, "comment": "data cells of a P2 symbol (table 47)"},
     "symbols": {"default": 7, "type": "int", "min": 0, "comment": "normal symbols, without P2 and frame closing"},

@@ -385,6 +385,7 @@
     },
     "l1post": {
       "at": "frame",
+      "on_change": true,
       "table": "dvbt2/plp",
       "drive": {
         "time": {
@@ -392,7 +393,7 @@
           "args.blocks": {"calc": "(dyn_blocks if dyn_blocks else [][0])"},
           "args.ti": {"calc": "(1 if plp_il_type else plp_il_length)"},
           "frame": {
-            "calc": "[0][(frame_idx - plp_first_frame)//plp_frame_interval % (plp_il_length if plp_il_type else 1)]"
+            "calc": "[frame_idx][(frame_idx - plp_first_frame)//plp_frame_interval % (plp_il_length if plp_il_type else 1)]"
           }
         },
         "cell": {

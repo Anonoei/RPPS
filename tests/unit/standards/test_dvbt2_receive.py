@@ -165,6 +165,13 @@ def cell_interleave(blocks, ti):
         k += 1
         if p < n:
             shifts.append(p)
+    if ti == 0: # no time interleaving: every block shifted by P(0), none interleaved in time
+        out = []
+        for block in blocks:
+            d = np.zeros(n, complex)
+            d[(l0 + shifts[0]) % n] = block
+            out.append(d)
+        return np.concatenate(out)
     small = len(blocks)//ti
     sizes = [small]*(ti - len(blocks) % ti) + [small + 1]*(len(blocks) % ti)
     out, at = [], 0
@@ -438,7 +445,8 @@ def test_a_pipe_of_rotated_64qam_in_time_interleaver_blocks():
          guard="1/16", pp=4, symbols=9, tones=1),
     Mode(fft="1k", modulation="qpsk", rate="1/2", blocks=(1, 2), ti=1, l1_mod="bpsk", hem=1, guard="1/4", pp=1, symbols=16,
          start=0),
-], ids=["type 2, normal mode, tone reservation", "1k, qpsk, bpsk signalling"])
+    Mode(modulation="16qam", rate="3/5", blocks=(2, 3), ti=0, l1_mod="qpsk"),
+], ids=["type 2, normal mode, tone reservation", "1k, qpsk, bpsk signalling", "no time interleaving, 3/5"])
 def test_other_modes(mode):
     check(mode, cfo=-3.6, snr=28.0)
 
