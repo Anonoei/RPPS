@@ -1,0 +1,21 @@
+{
+  "comment": "DVB-SH puncturing patterns by Punct_Pat_ID: the capacity units (2016 bits) of one punctured turbo word",
+  "ref": "ETSI EN 302 583 V1.2.1 table 5.8",
+  "tags": ["dvb-sh"],
+  "key": "punct_pat_id",
+  "columns": ["punct_pat_id", "codeword"],
+  "rows": [
+    [0, 30],
+    [1, 27],
+    [2, 24],
+    [3, 21],
+    [4, 18],
+    [5, 18],
+    [6, 15],
+    [7, 15],
+    [8, 12],
+    [9, 12],
+    [10, 9],
+    [11, 9]
+  ]
+}

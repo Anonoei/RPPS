@@ -4,12 +4,15 @@
     "sub-slots of 1008), each slot scrambled from the start (the sequence of DVB-S2, n = 0).",
     "A frame is found by its start word, sent as the payload is.",
     "Its first 3 capacity units are the start word and the signalling field (turbo coded at rate 1/5);",
-    "then whole turbo words through the time interleaver, then padding.",
+    "then whole turbo words through the time interleaver, then padding. The signalling field (given as a message;",
+    "its version 0) says the puncturing pattern, the frame width and the time interleaver, and drives them:",
+    "each frame's words are the ones it says, and a change starts the interleaver again.",
     "Out come the transport packets (less their sync byte, their CRC-16 checked) of EFRAMEs whose header checks.",
-    "The frame width, modulation, pattern and interleaver are parameters: the signalling field is read and given as a",
-    "message, but drives nothing. Nothing after the interleaver comes out until its longest delay has passed.",
-    "Receive only. Not read: the low latency extension's second multiplex, other scrambling sequences.",
-    "Synthetic tests only"
+    "The modulation and the frame length (frame_cus, which the frame sync needs before it reads anything:",
+    "a frame whose signalling says it holds more is not read, and reported) are parameters.",
+    "Nothing after the interleaver comes out until its longest delay has passed. Receive only. Not read:",
+    "the low latency extension's second multiplex, other scrambling sequences, SHIP's physical services (every",
+    "EFRAME's packets come out together). Synthetic tests only"
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.6; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
@@ -25,31 +28,7 @@
       },
       "blind": false
     },
-    "frame_cus": {"default": 812, "type": "int", "min": 4, "comment": "capacity units of a SH frame (SHL, table 5.12)"},
-    "pattern": {
-      "default": 4,
-      "comment": "Punct_Pat_ID; codeword: its capacity units",
-      "choices": {
-        "0": {"codeword": 30},
-        "1": {"codeword": 27},
-        "2": {"codeword": 24},
-        "3": {"codeword": 21},
-        "4": {"codeword": 18},
-        "5": {"codeword": 18},
-        "6": {"codeword": 15},
-        "7": {"codeword": 15},
-        "8": {"codeword": 12},
-        "9": {"codeword": 12},
-        "10": {"codeword": 9},
-        "11": {"codeword": 9}
-      },
-      "blind": false
-    },
-    "common_multiplier": {"default": 5, "type": "int"},
-    "late_taps": {"default": 48, "type": "int"},
-    "slices": {"default": 1, "type": "int"},
-    "slice_distance": {"default": 0, "type": "int"},
-    "non_late_increment": {"default": 0, "type": "int"}
+    "frame_cus": {"default": 812, "type": "int", "min": 4, "comment": "capacity units of a SH frame (SHL, table 5.12)"}
   },
   "requires": {
     "baud": null,
@@ -90,28 +69,20 @@
       "id": "split",
       "take": {
         "signalling": [[288, 6048]],
-        "data": [[6048, {"expr": "6048 + (frame_cus - 3)//pattern.codeword*pattern.codeword*2016"}]]
+        "data": {
+          "step": "signalling",
+          "table": "dvbsh/patterns",
+          "ranges": [[6048, {"calc": "6048 + (frame_width_cus - 3)//codeword*codeword*2016"}]]
+        }
       },
       "branches": {
         "signalling": [
           {"code": "block", "id": "sfturbo", "name": "turbo/dvbsh_signalling"},
-          {"link": "header", "id": "signalling", "name": "dvbsh_signalling"}
+          {"link": "header", "id": "signalling", "name": "dvbsh_signalling", "select": {"version": 0}}
         ],
         "data": [
-          {
-            "code": "interleave",
-            "id": "time",
-            "name": "forney/dvbsh",
-            "args": {
-              "common_multiplier": {"param": "common_multiplier"},
-              "late_taps": {"param": "late_taps"},
-              "slices": {"param": "slices"},
-              "slice_distance": {"param": "slice_distance"},
-              "non_late_increment": {"param": "non_late_increment"},
-              "data_cus": {"expr": "(frame_cus - 3)//pattern.codeword*pattern.codeword"}
-            }
-          },
-          {"code": "block", "id": "turbo", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern"}}},
+          {"code": "interleave", "id": "time", "name": "forney/dvbsh"},
+          {"code": "block", "id": "turbo", "name": "turbo/dvbsh"},
           {"code": "scramble", "id": "escram", "name": "additive/dvbs2_bb", "length": 12282},
           {"link": "header", "id": "eframe", "name": "dvbsh_eframe"},
           {"link": "header", "id": "packet", "name": "dvbsh_up"}
@@ -126,6 +97,22 @@
         "phase": {"frame": "frame", "left": "cfo_left"},
         "pilots": {"frame": "frame"},
         "split": {"frame": "frame"}
+      }
+    },
+    "signalling": {
+      "table": "dvbsh/patterns",
+      "key": "punct_pat_id",
+      "on_change": true,
+      "drive": {
+        "time": {
+          "args.common_multiplier": "common_multiplier",
+          "args.late_taps": "late_taps",
+          "args.slices": "slices",
+          "args.slice_distance": "slice_distance",
+          "args.non_late_increment": "non_late_increment",
+          "args.data_cus": {"calc": "(frame_width_cus - 3)//codeword*codeword"}
+        },
+        "turbo": {"args.pattern": "punct_pat_id"}
       }
     }
   }

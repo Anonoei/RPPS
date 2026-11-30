@@ -46,7 +46,9 @@ what to use instead.
   by orders the definition lists; DVB-T2 L1 signalling rate matching (`block/segmented/dvbt2_l1_*`).
 - DVB-SH (EN 302 583): profiles `dvbsh/tdm` and `dvbsh/ofdm` (OFDM input from a SH frame's first symbol), the 3GPP2
   turbo code by puncturing pattern (`block/turbo/dvbsh`), its interleaver (permutation rule `row_multiply`), the time
-  interleaver (`forney/dvbsh`), 1K and 4K maps and symbol interleavers (`dvbt/1k`, `dvbt/4k`). Synthetic tests only.
+  interleaver (`forney/dvbsh`), 1K and 4K maps and symbol interleavers (`dvbt/1k`, `dvbt/4k`). The TDM receiver takes
+  the puncturing pattern, the data part and the time interleaver from its signalling field (table `dvbsh/patterns`).
+  Synthetic tests only.
 - Block codes: `"send"`, the codeword positions sent, in order. Forney interleavers take symbols of any width.
 - IEEE 802.11n: profile `ieee80211n/ht_mixed` (receive only: mixed format, 20 MHz, one stream, convolutional coding,
   MCS 0-7; HT-SIG sets the data symbols; an aggregated PPDU's A-MPDU comes out unsplit), with its resource map, HT
