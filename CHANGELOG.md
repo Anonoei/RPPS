@@ -55,7 +55,9 @@ what to use instead.
 ### Added
 - Named config paths: `rp.add_config_path(dir, name=)` and `$RPPS_CONFIG="my-hf=/cfg/hf"` (the shipped one is
   `builtin`); `rp.select_paths` / `$RPPS_CONFIG_BLIND` narrows the blind tools to some directories and what their
-  definitions use; `rp.config_paths()`, `rpps ls --path`; `save` and `--dest` take a path's name.
+  definitions use; `rp.config_paths()`, `rpps ls --path`; `save` and `--dest` take a path's name. One program can
+  narrow finders apart: `with rp.selecting(paths=..., tags=...)`, `rp.analysis.profile(paths=)`,
+  `rp.sync.AcquireFEC(paths=)`.
 - Every step kind and sync method declares its keys. `rpps steps <category> [kind [method]]` prints them, the
   documentation has a Profile steps reference, `rpps schema` (`rp.profile.schema()`) writes a JSON Schema of profile
   files for an editor, and your own `register_step` / `register_sync_method` may declare theirs (`keys=`).

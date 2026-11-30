@@ -79,10 +79,48 @@ def select_paths(names=None):
     _BLIND = sel or None
 
 def selected_paths():
-    """The names `select_paths` chose (a tuple), or None for every directory"""
-    if _BLIND is not None:
-        _check_paths(_BLIND)
-    return _BLIND
+    """The names the blind tools are narrowed to (a tuple: `selecting`'s here, else `select_paths`'), or None for every
+    directory"""
+    sel = _effective()[1]
+    if sel is not None:
+        _check_paths(sel)
+    return sel
+
+KEEP = object() # `selecting`: leave this selection as it is
+_LOCAL = contextvars.ContextVar("rpps_selection", default=(KEEP, KEEP)) # (tags, paths) of the innermost `selecting`
+
+@contextlib.contextmanager
+def selecting(paths=KEEP, tags=KEEP):
+    """What the blind tools try, for the code within alone (this thread or task): `select_paths` and `select_tags` for
+    one finder beside another with its own
+
+        with rp.selecting(paths=["my-hf"]):
+            hf = rp.analysis.profile(source)
+
+    None: every directory (or tag) within, whatever is selected outside; left out: as outside. Nested, the inner one
+    holds. Threads started within start from the program's own selection"""
+    old_tags, old_paths = _LOCAL.get()
+    if tags is not KEEP:
+        old_tags = None if tags is None else _tag_tuple(tags) or None
+        if old_tags is not None:
+            _check_tags(old_tags)
+    if paths is not KEEP:
+        old_paths = None if paths is None else tuple(dict.fromkeys([paths] if isinstance(paths, str) else paths)) or None
+        if old_paths is not None:
+            _check_paths(old_paths)
+    token = _LOCAL.set((old_tags, old_paths))
+    try:
+        yield
+    finally:
+        _LOCAL.reset(token)
+
+def _effective():
+    """(tags, paths) as selected here"""
+    tags_, paths = _LOCAL.get()
+    return (_SELECTED if tags_ is KEEP else tags_), (_BLIND if paths is KEEP else paths)
+
+def _tag_tuple(tags):
+    return tuple(dict.fromkeys(str(t).strip().lower() for t in ([tags] if isinstance(tags, str) else tags)))
 
 def _check_paths(sel):
     have = [n for n, _ in config_paths()]
@@ -103,16 +141,16 @@ def select_tags(tags=None):
     carrying one of `tags` (["dvb-s2", "lte"]), plus the untagged generic ones (a CRC-32, a K=7 code). None: every one
     ($RPPS_CONFIG_TAGS, comma separated, at start). A definition loads by name whichever tags are selected"""
     global _SELECTED, _CHECKED
-    sel = None if tags is None else tuple(dict.fromkeys(str(t).strip().lower() for t in ([tags] if isinstance(tags, str) else tags)))
+    sel = None if tags is None else _tag_tuple(tags)
     if sel is not None:
         _check_tags(sel)
     _SELECTED, _CHECKED = sel or None, True
 
 def selected_tags():
-    """The tags `select_tags` chose (a tuple), or None for every one"""
-    if _SELECTED is not None and not _CHECKED:
+    """The tags the blind tools are narrowed to (a tuple: `selecting`'s here, else `select_tags`'), or None for every one"""
+    if _LOCAL.get()[0] is KEEP and _SELECTED is not None and not _CHECKED:
         select_tags(_SELECTED)
-    return _SELECTED
+    return _effective()[0]
 
 def _check_tags(sel):
     unknown = sorted(set(sel) - set(tags()))
@@ -134,7 +172,7 @@ def roots():
 def state():
     """What the definitions found and tried depend on: the directories, the shipped switch, the selected tags and paths,
     the directories' names (a cache key)"""
-    return (tuple(_EXTRA), _SHIPPED, _SELECTED, _BLIND,
+    return (tuple(_EXTRA), _SHIPPED, *_effective(),
             tuple((str(p), _NAMES[str(p)]) for p in _EXTRA if str(p) in _NAMES))
 
 def layers(kind):
@@ -288,7 +326,7 @@ def _in_selected_paths():
     for (_, n), hits in bare.items(): # (a bare name stands for the one file of its resource that has it)
         if len(hits) == 1:
             names.setdefault(n, []).append(hits[0])
-    queue = [f for f, root in files.values() if path_name(root) in _BLIND]
+    queue = [f for f, root in files.values() if path_name(root) in selected_paths()]
     used = {str(f) for f in queue}
     while queue:
         said, said_profiles = _named(queue.pop())

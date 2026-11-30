@@ -41,6 +41,16 @@ rp.select_paths(["my-hf"])                             # None: every directory a
 rp.config_paths()                                      # [(name, directory)], highest priority first
 ```
 
+One program can run finders side by side, each with its own selection:
+
+```python
+# docs: skip
+with rp.selecting(paths=["my-hf"]):                       # this thread or task, for the code within
+    hf = rp.analysis.profile(hf_capture)
+vhf = rp.analysis.profile(vhf_capture, paths=["my-vhf"])  # or for one call
+rx = front + rp.sync.AcquireFEC(paths=["my-vhf"])         # or a stage's own, as long as it runs
+```
+
 `select_paths` narrows only the blind tools: they try the definitions of the selected directories **and whatever those
 use** from any other, so a profile of yours that names a shipped K=7 code, a header's table and a pulse brings them, and
 what they use in turn, along. Everything still loads by name. Select `builtin` too for the broad searches (any CRC, any

@@ -117,3 +117,52 @@ def test_no_constellation_to_detect_says_why(hf, tmp_path):
     rp.select_paths("empty")
     with pytest.raises(ConfigError, match="no constellation to look for"):
         rp.sync.detect(np.random.default_rng(0).standard_normal(4096) + 0j, 1e6)
+
+def test_one_selection_beside_another(hf, tmp_path):
+    rp.add_config_path(tmp_path / "vhf", "vhf")
+    write(tmp_path / "vhf", "profile/mine/packet", {"extends": "ax25/afsk1200", "comment": "x"})
+    everything = blind("profile")
+    with rp.selecting(paths=["my-hf"]):
+        assert blind("profile") == {"mine": ["tv"]} and rp.selected_paths() == ("my-hf",)
+        inside = _config.state()
+        with rp.selecting(paths="vhf"):
+            assert blind("profile") == {"mine": ["packet"]}
+        with rp.selecting(paths=None):
+            assert blind("profile") == everything
+        assert blind("profile") == {"mine": ["tv"]}
+    assert blind("profile") == everything and rp.selected_paths() is None and _config.state() != inside
+    rp.select_paths("vhf")
+    with rp.selecting(tags=["ax.25"]): # (left out: the program's)
+        assert rp.selected_paths() == ("vhf",) and rp.selected_tags() == ("ax.25",)
+    with pytest.raises(ConfigError, match="no config path"):
+        with rp.selecting(paths="nope"):
+            pass
+
+def test_threads_select_apart(hf):
+    import threading
+    seen = {}
+    def run():
+        seen["thread"] = rp.selected_paths()
+        with rp.selecting(paths="builtin"):
+            seen["own"] = rp.selected_paths()
+    with rp.selecting(paths="my-hf"):
+        t = threading.Thread(target=run)
+        t.start()
+        t.join()
+        assert rp.selected_paths() == ("my-hf",)
+    assert seen == {"thread": None, "own": ("builtin",)}
+
+def test_a_stage_has_its_own_paths(hf, monkeypatch):
+    """Two AcquireFEC stages in one program, each trying its own definitions"""
+    from rpps.analysis import identify as F
+    from rpps.sync import Detection
+    seen = []
+    def identify(*a, **kw):
+        seen.append(rp.selected_paths())
+        return F.CodeDetection(mod="qpsk", complete=True)
+    monkeypatch.setattr(F, "identify", identify)
+    for paths in ("my-hf", "builtin", None):
+        d = rp.Data(np.ones(64, np.complex64), Fs=1e6, sps=1, flush=True)
+        d.meta.stream.det = Detection(mod="qpsk", baud=1e6, sps=1.0)
+        d + rp.sync.AcquireFEC(skip=0, paths=paths)
+    assert seen == [("my-hf",), ("builtin",), None]
