@@ -26,7 +26,7 @@ def _fec_steps(steps):
     is HDLC behind NRZI, not the HDLC a find names), with their args (an interleaver's depth: a variant of the profile).
     Scramblers and alignment are not compared: a find leaves those to the profile"""
     return [(s["code"], s.get("name"), json.dumps(s.get("args") or {}, sort_keys=True, default=str))
-            for s in steps if s.get("code") in ("block", "conv", "interleave", "line", "marker")]
+            for s in steps if s.get("code") in ("block", "conv", "interleave", "line", "marker", "words", "diversity")]
 
 
 def _symbol_steps(steps):
@@ -106,6 +106,8 @@ def match_profile(steps, baud=None):
             got = (_fec_steps(obj["steps"]), _symbol_steps(obj["steps"])[:2])
         except Exception: # A profile whose steps a header names (no fixed code) can't match
             continue
+        if any(s.get("sync") in ("startstop", "runs") for s in obj["steps"]):
+            continue # Framed by its own characters or run lengths: no stream a find reads is its
         if got != want and got[1] == want[1] and [g[:2] for g in got[0]] == [w[:2] for w in want[0]]:
             # The same codes, other args: a param of the profile's (an interleaver's depth) may set them as found
             bound = _bind(name, params, steps)
