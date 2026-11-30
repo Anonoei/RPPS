@@ -273,9 +273,10 @@ class Profile:
                 if any(sid in need or (read and sid == br.id) for sid in e.drive):
                     need.add(e.header)
             if read: # The steps whose fields choose the frames of a branch that is read
-                for name, rule in (br.spec.get("select") or {}).items():
-                    if name in read and isinstance(rule, dict) and "step" in rule:
-                        need.add(rule["step"])
+                for how in ("select", "take"):
+                    for name, rule in (br.spec.get(how) or {}).items():
+                        if name in read and isinstance(rule, dict) and "step" in rule:
+                            need.add(rule["step"])
             grew = len(need) > before
         return need
 
@@ -407,6 +408,8 @@ class Profile:
         entries, exit_params = dict(self.controls), []
         bid = steps[-1].id
         framed = any(bid in e.drive for e in self.controls.values())
+        if bid in self.controls and (beyond := sorted(set(self.controls[bid].drive) - set(owner))):
+            raise ConfigError(f"profile {self.name}: the branch step's controls drive steps inside its branches, not {beyond}")
         for h, e in self.controls.items(): # A trunk header driving branch steps drives the trunk's exit in their place
             outside = {sid: ps for sid, ps in e.drive.items() if sid in owner or sid == bid} # (the branch step: frame starts)
             if h in trunk_ids and outside:

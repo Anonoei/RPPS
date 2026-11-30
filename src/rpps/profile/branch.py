@@ -34,7 +34,7 @@ Frames are `frame` items each, or start wherever a trunk control drives the bran
 the frame's end), and `{"ranges": [...], "unit": 196}` keeps only whole groups of that many items (P25's TSBKs, one to
 three a frame).
 
-`take` gives a branch the item ranges of each frame, joined (a code split around a sync word); `select` the frames
+`take` gives a branch the item ranges of each frame, joined in the order given (a code split around a sync word); `select` the frames
 for which an expression over the fields a step published for that frame holds (the sync word that says voice or
 data, `frame % 2` for one TDMA slot of two). Such a branch counts its own positions (the items it read); changes and
 messages cross over at the trunk positions they stand for.
@@ -49,6 +49,38 @@ earlier one said. With "fresh" (a branch's step only), only this frame's: a fram
 read. The header must be read within its own frame (a branch step with `frame`, and no decoder before it that holds
 bits back past the frame), or what the branch reads would depend on how the input is cut.
 
+**Signalled ranges.** A `take` that names a step reads the ranges that step's fields say, frame by frame (a multiplex's
+sub-channel, a physical layer pipe):
+
+    "take": {"msc": {"step": "subchannel",                       a trunk step, or a step of a branch before this one
+                     "ranges": [{"count": {"param": "mode.cifs"},   `count` ranges, `i` = 0, 1, ... in their expressions
+                                 "range": [{"calc": "fic + i*55296 + start*64"},
+                                           {"calc": "fic + i*55296 + (start + (size if long else cus))*64"}]}],
+                     "values": {"fic": {"param": "mode.fic"}},    constants the expressions may name too
+                     "table": "dab/uep",                          a table whose row the fields pick: its columns too
+                     "unit": 64, "fresh": false, "delay": 0}}
+
+A range is [start, end] or {"range": [start, end], "count": n}; start, end (null: to the frame's end) and count are
+numbers or {"calc": expression} over "values", the table's row and the fields, the fields winning (an "expr" or "param"
+is worked out when the profile loads, a "calc" for each frame). "fields", "fresh" and "unit" are as above; the fields
+of a trunk step are those at the frame's start, of a branch's step those of the headers starting before its end.
+"delay": d reads frame k by the fields as they stood for frame k - d (signalling that describes the next frame: 1); the
+first d frames are not read. "delay" is `select`'s too.
+
+A frame whose ranges can't be worked out (a field not published yet) or don't fit it (past its end, backwards,
+overlapping) is not read, and reported in the stream's control reports ({"what": "take", "step": branch, "at": the
+frame's start, "why": ...}). A branch counts the items it read, so a code in it goes on from frame to frame as if the
+frames not read had not been there.
+
+A header's repeated fields would apply their changes again at every frame: for steps whose frames don't start where the
+signalling lands (a superframe), its controls entry says "on_change" (rpps.profile.control).
+
+**Frame lengths.** A `controls` entry keyed by the branch step's own id drives steps inside the branches with each
+frame's {"items": the items the branch reads of it, "frame": its count of frames read}, from the frame's first item in
+that branch:
+
+    "controls": {"split": {"drive": {"deint": {"args.n": {"calc": "items//4"}}}}}
+
 A header in the trunk drives steps in the branches too (a DVB-S2 PLS sets the BBFRAME length of every input stream's
 BBHEADER). The profile ends the trunk on an exit step, `EXIT`, that the controls drive in their place: the runner carries
 the change forward through the trunk with the data as it does any, and applies it to the exit at the trunk's output
@@ -61,6 +93,7 @@ from ..base import Stage
 from ..base.meta import Stream
 from ..base.rpps import join_weights
 from .control import field_key
+from ..base import control
 from .runner import Runner, Change
 
 EXIT = "@branches" # The trunk's exit step: what the trunk's controls drive in the branches' place
@@ -122,6 +155,77 @@ def take_spec(spec, where):
         raise ConfigError(f"{where}: unit {unit}: whole groups of at least one item")
     return ranges, unit
 
+_TAKE_KEYS = {"step", "ranges", "values", "table", "unit", "fresh", "delay", "comment"}
+_EVAL_ERRORS = (ConfigError, TypeError, ValueError, ArithmeticError, IndexError, KeyError)
+
+def signalled(spec):
+    """Whether a branch's `take` reads the ranges a step's fields say"""
+    return isinstance(spec, dict) and "step" in spec
+
+class TakeRule:
+    """A signalled `take` (see module): the ranges of each frame, worked out from the fields published for it"""
+    def __init__(self, spec, where):
+        from .control import table
+        bad = set(spec) - _TAKE_KEYS
+        if bad or "ranges" not in spec:
+            raise ConfigError(f"{where}: a signalled take is {{\"step\": <step id>, \"ranges\": [...]}} and takes "
+                              f"{sorted(_TAKE_KEYS)}; got {sorted(spec)}")
+        self.spec = spec
+        self.unit, self.values = int(spec.get("unit", 1)), dict(spec.get("values") or {})
+        self.table = table(spec["table"]) if spec.get("table") else None
+        if self.unit < 1:
+            raise ConfigError(f"{where}: unit {self.unit}: whole groups of at least one item")
+        if not isinstance(spec["ranges"], (list, tuple)) or not spec["ranges"]:
+            raise ConfigError(f"{where}: ranges is a list of [start, end] or {{\"range\": [start, end], \"count\": n}}")
+        self.items = []
+        for r in spec["ranges"]:
+            count = 1
+            if isinstance(r, dict):
+                if set(r) - {"range", "count"} or "range" not in r:
+                    raise ConfigError(f"{where}: a repeated range is {{\"range\": [start, end], \"count\": n}}, not {r!r}")
+                r, count = r["range"], r.get("count", 1)
+            if not isinstance(r, (list, tuple)) or len(r) != 2 or r[0] is None:
+                raise ConfigError(f"{where}: a range is [start, end] (end null: to the frame's end), not {r!r}")
+            for v in (*r, count):
+                if not (v is None or (isinstance(v, int) and not isinstance(v, bool))
+                        or (isinstance(v, dict) and set(v) == {"calc"})):
+                    raise ConfigError(f"{where}: a range's bounds and count are whole numbers or {{\"calc\": ...}}, not {v!r}")
+            self.items.append((r[0], r[1], count))
+
+    def index(self, fields, length):
+        """(items of a frame of `length` the branch reads by these fields, None), or (None, why it can't be read)"""
+        import numpy as np
+        from .. import _config
+        if not fields:
+            return None, "no fields yet"
+        row = self.table.row(fields) if self.table is not None else None
+        scope = {**self.values, **(row or {}), **fields}
+        def value(v, i):
+            if isinstance(v, dict):
+                v = _config.evaluate(v["calc"], scope if i is None else {**scope, "i": i}, "take")
+            if v is not None and (isinstance(v, bool) or v != int(v)):
+                raise ValueError(f"{v!r} is not a whole number")
+            return None if v is None else int(v)
+        parts = []
+        try:
+            for a, e, count in self.items:
+                n = value(count, None)
+                if not 0 <= n <= length:
+                    return None, f"{n} ranges in a frame of {length}"
+                for i in range(n):
+                    first, end = value(a, i), value(e, i)
+                    end = length if end is None else end
+                    if not 0 <= first <= end <= length:
+                        return None, f"range [{first}, {end}] of a frame of {length}"
+                    parts.append(np.arange(first, end))
+        except _EVAL_ERRORS as err:
+            return None, str(err)
+        idx = np.concatenate(parts) if parts else np.zeros(0, np.int64)
+        idx = idx[:len(idx)//self.unit*self.unit]
+        if len(np.unique(idx)) != len(idx):
+            return None, "ranges overlap"
+        return idx.astype(np.int64), None
+
 def take_index(ranges, unit, length):
     """Items of a frame of `length` a branch reads: its ranges in order (an open end: to the frame's end), as many as
     make whole units; None when a range with an end is past the frame (the frame is not read)"""
@@ -178,9 +282,10 @@ class Taken:
         if k < 0:
             return self.anchors[0][0] if self.anchors else self.count
         bp, tp, n, idx = self.anchors[k]
-        off = int(idx.searchsorted(t - tp))
-        if off < len(idx) and t - tp < n:
-            return bp + off
+        if t - tp < n:
+            after = (idx >= t - tp).nonzero()[0] # (ranges may be out of order: the first read, in the branch's order)
+            if len(after):
+                return bp + int(after[0])
         return self.anchors[k + 1][0] if k + 1 < len(self.anchors) else bp + len(idx)
 
 class BranchChain(Runner):
@@ -284,6 +389,11 @@ class BranchRunner:
         self._starts = [] # Frame starts a control gave (trunk output positions), not yet used
         self._input = (1.0, 0.0, None)
         self.take, self.select = dict(take or {}), dict(select or {})
+        self.take_rules = {} # branch -> TakeRule (a signalled `take`)
+        self.lengths = bus.entries.get(step_id) # A controls entry of the branch step: each frame's length to the branches
+        if self.lengths is not None and self.frame is None and not self.framed:
+            raise ConfigError(f"{name}: frame lengths are published by a branch step with `frame`, or frames a control starts")
+        self.take_from = {} # branch -> the branch whose step its signalled `take` reads (none: the trunk's)
         self.select_from = {} # branch -> the branch whose step its `select` reads (none: the trunk's)
         self._pending = [] # Trunk changes for branches that read part of the frames, until their frame has been looked at
         if (self.take or self.select) and self.frame is None and not self.framed:
@@ -293,29 +403,44 @@ class BranchRunner:
             if b not in self.chains:
                 raise ConfigError(f"{name}: take / select name branch {b!r}, not one of {list(self.chains)}")
         for b in self.chains:
-            if b in self.take or b in self.select:
-                ranges, unit = take_spec(self.take.get(b, [[0, None]]), f"{name}: take of {b!r}")
-                if self.frame is not None:
-                    idx = take_index(ranges, unit, self.frame)
-                    if idx is None or not len(idx):
-                        raise ConfigError(f"{name}: take of {b!r}: ranges within a frame of {self.frame}")
-                self.chains[b].taken = Taken(ranges, unit)
-        for b, rule in self.select.items():
-            if not isinstance(rule, dict) or not {"step", "when"} <= set(rule) <= {"step", "when", "fresh", "comment"}:
-                raise ConfigError(f"{name}: select of {b!r} is {{\"step\": <step id>, \"when\": <expression of its fields>}}, "
-                                  f"with \"fresh\": true for a branch's step read in this frame only")
-            sid = rule["step"]
-            if trunk is not None and sid in trunk._step_slots:
-                if rule.get("fresh"):
-                    raise ConfigError(f"{name}: select of {b!r}: \"fresh\" is for a branch's step ({sid!r} is the trunk's, "
-                                      f"whose fields hold from where they are published)")
+            if b not in self.take and b not in self.select:
                 continue
-            names = list(self.chains)
-            src = next((n for n in names if sid in self.chains[n]._step_slots), None)
-            if src is None or names.index(src) >= names.index(b):
-                why = "no such step" if src is None else f"in branch {src!r}, which does not run before it (order {names})"
-                raise ConfigError(f"{name}: select of {b!r}: {sid!r}: {why}: a step of the trunk, or of a branch before {b!r}")
-            self.select_from[b] = src
+            spec = self.take.get(b, [[0, None]])
+            if signalled(spec):
+                rule = self.take_rules[b] = TakeRule(spec, f"{name}: take of {b!r}")
+                self.chains[b].taken = Taken(None, rule.unit)
+                continue
+            ranges, unit = take_spec(spec, f"{name}: take of {b!r}")
+            if self.frame is not None:
+                idx = take_index(ranges, unit, self.frame)
+                if idx is None or not len(idx):
+                    raise ConfigError(f"{name}: take of {b!r}: ranges within a frame of {self.frame}")
+            self.chains[b].taken = Taken(ranges, unit)
+        for b, rule in self.select.items():
+            keys = {"step", "when", "fresh", "delay", "comment"}
+            if not isinstance(rule, dict) or not {"step", "when"} <= set(rule) <= keys:
+                raise ConfigError(f"{name}: select of {b!r} is {{\"step\": <step id>, \"when\": <expression of its fields>}}, "
+                                  f"with \"fresh\": true for a branch's step read in this frame only, and \"delay\": frames")
+            self._source(rule, b, "select", self.select_from)
+        for b, rule in self.take_rules.items():
+            self._source(rule.spec, b, "take", self.take_from)
+
+    def _source(self, rule, b, what, found):
+        """Check the step a `select` or signalled `take` of branch b reads; a branch's is put in `found`"""
+        sid, delay = rule["step"], rule.get("delay", 0)
+        if isinstance(delay, bool) or not isinstance(delay, int) or delay < 0:
+            raise ConfigError(f"{self.name}: {what} of {b!r}: \"delay\" is a number of frames, 0 or more, not {delay!r}")
+        if self.trunk is not None and sid in self.trunk._step_slots:
+            if rule.get("fresh"):
+                raise ConfigError(f"{self.name}: {what} of {b!r}: \"fresh\" is for a branch's step ({sid!r} is the trunk's, "
+                                  f"whose fields hold from where they are published)")
+            return
+        names = list(self.chains)
+        src = next((n for n in names if sid in self.chains[n]._step_slots), None)
+        if src is None or names.index(src) >= names.index(b):
+            why = "no such step" if src is None else f"in branch {src!r}, which does not run before it (order {names})"
+            raise ConfigError(f"{self.name}: {what} of {b!r}: {sid!r}: {why}: a step of the trunk, or of a branch before {b!r}")
+        found[b] = src
 
     def __repr__(self):
         return f"<BranchRunner {self.name}: {self.trunk!r} | " + ", ".join(f"{k}: {v!r}" for k, v in self.chains.items()) + ">"
@@ -352,8 +477,9 @@ class BranchRunner:
         self._input, data = item.input, item.data
         for pos, by_step in item.exits:
             for sid, params in by_step.items():
-                if sid == self.step_id: # The branch step's own `frame`: a frame starts here
-                    self._starts.append(int(round(pos)))
+                if sid == self.step_id: # The branch step's own controls
+                    if "frame" in params: # a frame starts here
+                        self._starts.append(int(round(pos)))
                     continue
                 key = (EXIT, sid, int(round(pos)), field_key(params))
                 chain = self.chains[self.owner[sid]]
@@ -374,9 +500,13 @@ class BranchRunner:
         for name in self.order:
             chain = self.chains[name]
             src = data
-            if chain.taken is not None: # (once the branches its `select` reads have run)
-                src = self._part(name, data, frames, subs)
+            if chain.taken is not None: # (once the branches its `select` and `take` read have run)
+                src, read = self._part(name, data, frames, subs)
                 self._release(chain)
+            else:
+                read = [(a, e - a) for a, e in frames]
+            if self.lengths is not None:
+                self._lengths(chain, read, data.meta.stream.states.setdefault((self, "frames", name), [0]))
             for targets, entry, fields, pos, key, frm in self.bus.queue:
                 if name in targets: # (a branch drives only those after it: the profile checks)
                     self.chains[name].inject(entry, fields, pos, key)
@@ -415,22 +545,29 @@ class BranchRunner:
         self._pending = still
 
     def _part(self, name, data, frames, subs):
-        """Branch `name`'s items of the frames [(start, end)] in data, at its own positions (`take`, `select`); every
-        frame is looked at once"""
+        """Branch `name`'s items of the frames [(start, end)] in data, at its own positions (`take`, `select`), and the
+        frames read [(start, items)]; every frame is looked at once"""
         import numpy as np
         chain = self.chains[name]
         t = chain.taken
         x = np.asarray(data.data)
-        starts = np.array([f for f, _ in frames], dtype=np.int64)
-        if name not in self.select:
-            read = np.ones(len(frames), bool)
-        elif name in self.select_from:
-            read = self._selected_branch(name, frames, data, subs[self.select_from[name]])
+        if name in self.select:
+            rule = self.select[name]
+            read = [self._holds(name, f) for f in self._fields("select", name, rule, self.select_from, frames, data, subs)]
         else:
-            read = self._selected(name, starts, data)
+            read = [True]*len(frames)
+        rule = self.take_rules.get(name)
+        if rule is not None:
+            fields = self._fields("take", name, rule.spec, self.take_from, frames, data, subs)
         first, pieces, taken = t.count, [], []
-        for (f, e), r in zip(frames, read):
-            idx = t.index(e - f) if r else None
+        for k, ((f, e), r) in enumerate(zip(frames, read)):
+            idx = None
+            if r and rule is None:
+                idx = t.index(e - f)
+            elif r:
+                idx, why = rule.index(fields[k], e - f)
+                if idx is None:
+                    control.of(data.meta.stream).reports.append({"what": "take", "step": name, "at": int(f), "why": why})
             t.add(f, e - f, idx)
             if idx is not None and len(idx):
                 pieces.append(x[f - data.meta.pos + idx])
@@ -442,7 +579,14 @@ class BranchRunner:
         if data.weights is not None:
             w = [data.weights[a - data.meta.pos + i] for a, i in taken]
             out.weights = np.concatenate(w) if w else data.weights[:0]
-        return out
+        return out, [(a, len(i)) for a, i in taken]
+
+    def _lengths(self, chain, read, count):
+        """The frames a branch reads [(start, items)] to the steps the branch step's controls entry drives in it"""
+        for start, items in read:
+            fields = {"items": int(items), "frame": count[0]}
+            chain.inject(self.lengths, fields, start, (self.lengths.header, chain.branch, int(start)))
+            count[0] += 1
 
     def _holds(self, name, fields):
         """Whether branch `name`'s select expression holds for these fields"""
@@ -452,18 +596,31 @@ class BranchRunner:
         except ConfigError: # a field the expression needs was not published for this frame
             return False
 
-    def _selected_branch(self, name, frames, data, stream):
-        """Which frames branch `name` reads, by what a step of an earlier branch published (stream: that branch's): the
-        fields of the headers that start before a frame's end (carried to trunk positions), or "fresh": within it"""
-        import numpy as np
-        rule, chain = self.select[name], self.chains[self.select_from[name]]
+    def _fields(self, what, name, rule, found, frames, data, subs):
+        """The fields that decide each of `frames` for branch `name`'s `select` or `take` (what): those of the rule's step
+        as they stood for the frame, or, "delay": d, for the frame d before it ({}: none)"""
+        st = data.meta.stream.states.setdefault((self, what, name), {"i": 0, "fields": {}, "late": []}) # a cursor into the log
+        if name in found:
+            out = self._branch_fields(rule, self.chains[found[name]], frames, subs[found[name]], st)
+        else:
+            with self._tlock: # (the trunk's maps and log, as far as it has come: past every frame here)
+                out = self._trunk_fields(rule, frames, data, st)
+        delay = rule.get("delay", 0)
+        if delay:
+            q = st["late"] + out
+            out = ([{}]*max(delay - len(st["late"]), 0) + q[:max(len(q) - delay, 0)])[:len(frames)]
+            st["late"] = q[-delay:]
+        return out
+
+    def _branch_fields(self, rule, chain, frames, stream, st):
+        """What a step of an earlier branch published (stream: that branch's) for each frame: the fields of the headers that
+        start before a frame's end (carried to trunk positions), or "fresh": within it"""
         sid = rule["step"]
         slot = chain._step_slots[sid][0]
         log = stream.control.log if stream.control is not None else []
-        st = data.meta.stream.states.setdefault((self, "select", name), {"i": 0, "fields": {}})
         st["i"] = min(st["i"], len(log)) # (a re-run in that branch rewrites the log's end)
-        out = np.zeros(len(frames), bool)
-        for i, (start, end) in enumerate(frames):
+        out = []
+        for start, end in frames:
             now = {}
             while st["i"] < len(log):
                 e = log[st["i"]]
@@ -475,34 +632,26 @@ class BranchRunner:
                     if q >= start:
                         now.update(e["fields"])
                 st["i"] += 1
-            out[i] = self._holds(name, now if rule.get("fresh") else st["fields"])
+            out.append(now if rule.get("fresh") else dict(st["fields"]))
         return out
 
-    def _selected(self, name, starts, data):
-        """Which frames (trunk output starts) branch `name` reads: its select expression over the fields the named trunk
-        step published last at or before each frame's start, carried back to that step's input"""
-        sid = self.select[name]["step"]
+    def _trunk_fields(self, rule, frames, data, st):
+        """What a trunk step published for each frame: last at or before its start, carried back to that step's input"""
+        sid = rule["step"]
         slot = self.trunk._step_slots[sid][0]
-        with self._tlock: # (the trunk's maps and log, as far as it has come: past every frame here)
-            return self._select(name, sid, slot, starts, data)
-
-    def _select(self, name, sid, slot, starts, data):
-        import numpy as np
         ctl = data.meta.stream.control
         log = ctl.log if ctl is not None else []
-        st = data.meta.stream.states.setdefault((self, "select", name), {"i": 0, "fields": {}}) # a cursor into the log
-        fields = st["fields"]
-        out = np.zeros(len(starts), bool)
-        for i, o in enumerate(starts):
-            p = self.trunk._back(o, len(self.trunk.slots), slot) # the frame's start at the publisher's input
+        out = []
+        for start, _ in frames:
+            p = self.trunk._back(start, len(self.trunk.slots), slot) # the frame's start at the publisher's input
             while st["i"] < len(log): # the step's fields published at or before it, the last of each winning
                 e = log[st["i"]]
                 if e["step"] == sid:
                     if e["at"] > p + 1e-6:
                         break
-                    fields.update(e["fields"])
+                    st["fields"].update(e["fields"])
                 st["i"] += 1
-            out[i] = self._holds(name, fields)
+            out.append(dict(st["fields"]))
         return out
 
     def _frames(self, data):
