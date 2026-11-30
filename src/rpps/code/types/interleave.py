@@ -2,6 +2,7 @@ import numpy as np
 
 from ._code import _code, register
 from .permutation import permutation
+from ...errors import ConfigError
 
 PACKED = 62 # Bits a symbol is packed into one integer up to; a wider one (an interleaving unit) moves as a row of bits
 GROUPED = 64 # Branches from which a Forney interleaver moves the branches of a delay together
@@ -29,6 +30,8 @@ class forney(_code):
             if "I" in obj or "M" in obj:
                 raise ValueError("forney: \"delays\" (one per branch), or \"I\" and \"M\", not both")
             return cls(log, symbol=obj.get("symbol", 8), delays=obj["delays"], trim=obj.get("trim", False))
+        if not ("I" in obj and "M" in obj):
+            raise ConfigError("forney: needs 'delays' (one per branch), or 'I' and 'M'")
         return cls(log, obj["I"], obj["M"], obj.get("symbol", 8), trim=obj.get("trim", False))
 
     def __init__(self, log, I=12, M=17, symbol=8, delays=None, trim=False):
@@ -142,6 +145,8 @@ class block_interleaver(_code):
     @classmethod
     def from_config(cls, log, obj):
         sym = obj.get("symbol", 1)
+        if "perm" not in obj and not ("length" in obj and "cols" in obj):
+            raise ConfigError("block interleaver: needs 'perm', or 'length' and 'cols'")
         if "perm" in obj:
             perm, mapping = obj["perm"], obj.get("map", "from")
         else:

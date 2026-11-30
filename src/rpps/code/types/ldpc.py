@@ -1,6 +1,7 @@
 import numpy as np
 
 from ... import _accel, _effort
+from ...errors import ConfigError
 from ._code import _code, register, word_errors, as_llr
 from ...math.gf2 import systematic, to_checks
 from .sparse import Substitution
@@ -137,6 +138,13 @@ class ldpc(_code):
         matrix of "shifts" lifted by "z" (IEEE 802.11n/ac, 802.16e, 5G NR style: each entry a right shift of the z x z identity,
         -1 or null a zero block), or a "gallager" construction"""
         from .ira import ira_checks
+        forms = ("shifts", "table", "checks", "h", "gallager")
+        if not any(f in obj for f in forms):
+            raise ConfigError(f"ldpc: needs its parity checks, one of {', '.join(map(repr, forms))}")
+        if ("table" in obj or "checks" in obj) and "shifts" not in obj and "n" not in obj:
+            raise ConfigError("ldpc: needs 'n', the codeword bits of its 'table' or 'checks'")
+        if "table" in obj and "shifts" not in obj and "k" not in obj:
+            raise ConfigError("ldpc: needs 'k', the message bits of its 'table'")
         if "shifts" in obj:
             n, checks = qc_checks(obj["shifts"], obj["z"])
             k = obj.get("k", n - len(checks))

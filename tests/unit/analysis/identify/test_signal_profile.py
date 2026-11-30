@@ -505,7 +505,7 @@ def test_cut_keeps_each_constellation_on_its_points():
     uw = 1 - 2.0*rng.integers(0, 2, U)
     y = np.concatenate([np.concatenate((uw, 1 - 2.0*rng.integers(0, 2, P - U))) for _ in range(30)])*np.exp(0.4j)
     fr = frames.Frame(period=P, uw_start=0, uw_length=U, coherence=1.0, floor=0.0, uw=None, frames=30)
-    pay = frames.cut(y, fr, grid=frames.grid_of("bpsk"))[:, U:]
+    pay = frames.cut(y, fr, grid="bpsk")[:, U:]
     assert np.max(np.abs(pay.imag)) < 1e-6
 
 def _tm_symbols(rng, frames):

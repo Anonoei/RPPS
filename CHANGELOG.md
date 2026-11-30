@@ -78,6 +78,18 @@ what to use instead.
   {branch: bits} with {step id: fields}, placed by `take` and `select`, driven by the controls, `"fill"`ed where no
   branch reads. `p25/tsdu`, `dmr/burst`, `dvbs2/mis`, `dvbsh/tdm` and `dvbsh/ofdm`; `rpps tx` (`--field STEP.NAME=VALUE`)
   and `rp.profile.Encoder` send through them.
+- `rp.analysis.identify.solve_framed(symbols, frame, constellation)`: `solve` on framed symbols' payload, turned onto
+  the constellation the way that decodes. `solve(bits, frame=)` takes the bits a frame.
+- A scrambler definition's `sequence` may be the sequence's definition itself.
+- Fixed: `solve` found nothing on framed symbols whose payload came out of the unique word turned.
+- Fixed: `rp.analysis.framing.frames.cut` turned 8PSK payloads 22.5 degrees off their points. Its `grid` may name the
+  constellation.
+- Fixed: a guessed additive scrambler was saved as a feedthrough definition that did not load. It is saved as
+  `scramble/additive/guess/<name>`, with a profile where its start is known.
+- Fixed: a profile `solve` saved for HDLC found in inverted bits did not invert them.
+- Fixed: a definition short of a key its loader needs failed with the loader's own `KeyError`, `IndexError` or
+  `ValueError`. It is a `ConfigError` naming the definition (a loader's `ValueError` stays a `ValueError` too). A BCH or
+  Reed-Solomon field polynomial that is not of degree `m` is refused.
 - Fixed: a framed link header whose frame leaves a payload no room looped forever transmitting; a payload too long for
   its frame now says so.
 - `tools/bench_fec.py`: BER and FER of the main codes (convolutional, LDPC, turbo, TPC, polar, short block, algebraic),

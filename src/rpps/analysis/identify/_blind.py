@@ -5,6 +5,7 @@ from ...code.coding import puncture_period
 from ..result import Hypothesis, Report
 from ..code.conv.mother import guess_conv
 from ..framing.bits import scan_hdlc
+from ..framing import frames
 from ..sequence.scrambler import cached_scrambler
 from ..sequence import scrambler
 from ..code.conv import puncture
@@ -13,7 +14,7 @@ from ...code.scram.scrambler import Feedthrough
 
 from ._scans import detect_fec, scan_rs
 
-def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True):
+def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=None):
     """Peel unknown layers off bits (a decoder's output): [(hypothesis, Guess or None)], outermost first
 
     1. Reed-Solomon on the bits as they are: a configured one (scan_rs, a Forney interleaver too), else a blind one
@@ -23,6 +24,8 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True):
        what it gives, then HDLC framing. A scrambler hypothesis with no taps means the bits already had structure.
     4. none found (descrambled data that is random itself, compressed or encrypted, stays white): Reed-Solomon behind each
        configured feedthrough scrambler (its structure is algebraic: a scrambler search can't see it)
+    frame: bits a frame, when the bits are frames' payloads end to end: what an additive scrambler that restarts with
+    each frame needs to be placed (rpps.analysis.sequence.scrambler.additive_search)
     Nothing here decodes: a Guess is a definition once it is saved. Empty: nothing found (the bits stay white: another
     layer, or random payload such as encrypted data)."""
 
@@ -42,7 +45,7 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True):
         return found
     # The whole stream an LFSR sequence (a PRBS, or scramblers over repeating data): that explains every bit, and a
     # feedthrough search would only find a part of it
-    ha, ta, ga = scrambler.additive_search(bits)
+    ha, ta, ga = scrambler.additive_search(bits, frame=frame)
     if ha and ha[0].params["holds"] > 0.95:
         return [(ha[0], ga)]
     h, t, g = scrambler.search(bits, max_taps=max_taps)
@@ -68,6 +71,47 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True):
     if hd is not None:
         out.append((hd, None))
     return out
+
+
+_DECODES = ("rs", "rs-blind", "block-blind", "hdlc") # Layers whose own checks say the bits are the right ones
+
+class Framed:
+    """`solve_framed`: turn (radians the payload was turned from `frames.cut`'s), frames (frames x period symbols so
+    turned, unique word first), bits (their payloads end to end), aligned [(hypothesis, Guess)] block codes one frame
+    long, layers: `solve`'s"""
+    __slots__ = ("turn", "frames", "bits", "aligned", "layers")
+    def __init__(self, turn, frames, bits, aligned, layers):
+        self.turn, self.frames, self.bits, self.aligned, self.layers = turn, frames, bits, aligned, layers
+
+    def _rank(self):
+        """What the turn found: decoded layers (not inverted ones first), then how many layers, then their z"""
+        decoded = [h for h, _ in self.layers + self.aligned if h.kind in _DECODES]
+        real = [h for h, _ in self.layers if h.kind != "scrambler" or h.params.get("taps")]
+        return (bool(decoded), bool(decoded) and not any(h.params.get("polarity") for h in decoded), len(real),
+                max((h.z for h, _ in self.layers + self.aligned), default=0.0))
+
+def solve_framed(symbols, frame, constellation, **solve_args):
+    """`solve` on the payload of framed symbols (frame: rpps.analysis.framing.frames.find's). A Framed
+
+    The unique word says how the frames sit on one another, not how the payload sits on the constellation: that is
+    known modulo the constellation's symmetry only (`frames.grid_of`), and a payload turned wrong is another map's bits,
+    in which a code or a scrambler does not show. So each turn is tried, the one `frames.cut` gives first, until layers
+    that check themselves decode as they are; else the turn that found most. solve_args: `solve`'s"""
+    M = frames.grid_of(constellation)
+    cut = frames.cut(symbols, frame, grid=constellation)
+    best = None
+    for k in range(M):
+        turn = 2*np.pi*k/M
+        f = cut*np.exp(1j*turn) if k else cut
+        fb = frames.payload_bits(f, frame, constellation)
+        n = fb.shape[1]
+        aligned = blind_block.solve_block(fb.ravel(), n=n, offset=0) if len(fb) >= n + 48 else []
+        got = Framed(turn, f, fb.ravel(), aligned, solve(fb.ravel(), frame=n, **solve_args))
+        if best is None or got._rank() > best._rank():
+            best = got
+        if got._rank()[:2] == (True, True):
+            break
+    return best
 
 
 def _llrs(y, c, head):

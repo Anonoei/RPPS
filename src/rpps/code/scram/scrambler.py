@@ -408,7 +408,12 @@ class Additive(Scram):
         ref = obj.get("sequence")
         if ref is None:
             raise ConfigError(f"scramble {name}: an additive scrambler names its 'sequence'")
-        seq = _sequence.load(ref) if isinstance(ref, str) else _sequence.load(ref["name"], **ref.get("args", {}))
+        if isinstance(ref, str):
+            seq = _sequence.load(ref)
+        elif "name" in ref:
+            seq = _sequence.load(ref["name"], **ref.get("args", {}))
+        else: # The sequence's definition itself (a scrambler `solve` guessed)
+            seq = _sequence.init(f"{name}/sequence", {"base": "sequence", **ref})
         return type(name, (Additive,), dict(name=name))(seq, obj.get("frame"), obj.get("period"), obj.get("seed_component"),
                                                         obj.get("recover"))
 

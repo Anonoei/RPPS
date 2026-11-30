@@ -6,6 +6,8 @@ import rpps as rp
 from rpps import _config
 from rpps.analysis import identify as F
 from rpps.analysis.code.block import rs as blind_rs
+from rpps.analysis.framing import frames
+from rpps.analysis.sequence.scrambler import additive_search
 from rpps.analysis.result import Guess, Hypothesis
 from rpps.cli import main
 from rpps.errors import ConfigError
@@ -52,7 +54,7 @@ def test_a_layer_no_step_runs_gives_no_profile(tmp_path):
     files, why = F.save(layers, "mine", tmp_path)
     assert files == [] and "no definition" in why
     layers = [(Hypothesis("scrambler-additive", "1 + x^14 + x^15", 9.0, {"taps": [14, 15]}), None)]
-    assert "no profile step" in F.save(layers, "mine", tmp_path)[1]
+    assert "starts is not known" in F.save(layers, "mine", tmp_path)[1]
     assert F.save([], "mine", tmp_path) == ([], "nothing was found")
 
 
@@ -104,6 +106,48 @@ def test_a_blind_codes_alignment_and_bit_order(tmp_path, config_layer, lsb):
     assert len(got) > 20*8*201 and got[:4000].tobytes() in msg.tobytes()
 
 
+@pytest.mark.parametrize("frame", [None, 1000])
+@pytest.mark.parametrize("told", [False, True])
+def test_an_additive_guess_loads_and_runs_where_it_can_be_placed(tmp_path, config_layer, frame, told):
+    """The CCSDS randomizer over data with constant stretches, running on or restarting with each frame of 1000 bits"""
+    if told and not frame:
+        pytest.skip("no frames to tell")
+    rng = np.random.default_rng(2)
+    data = rng.integers(0, 2, 20000).astype(np.uint8)
+    seq = rp.sequence.load("ccsds")
+    if frame:
+        for i in range(0, 20000, frame):
+            a = int(rng.integers(0, 300))
+            data[i + a:i + a + int(rng.integers(560, 690))] = 0
+        tx = data ^ np.tile(seq.bits(frame), 20000//frame)
+    else:
+        for a in (100, 3000, 9000, 15000):
+            data[a:a + 800] = 0
+        tx = data ^ seq.bits(20000)
+    hyps, _, g = additive_search(tx, frame=frame if told else None)
+    files, why = F.save([(hyps[0], g)], "mine", tmp_path)
+    assert files[0] == tmp_path / "scramble" / "additive" / "guess" / "mine.json"
+    config_layer(tmp_path)
+    assert rp.code.scram.load("additive/guess/mine") is not None
+    if frame and not told: # (where each frame starts is not in the bits)
+        assert "starts is not known" in why and len(files) == 1
+        return
+    assert why is None, why
+    assert np.array_equal(run(files, tx), data)
+
+
+@pytest.mark.parametrize("mod", ["bpsk", "qpsk", "8psk", "16qam"])
+def test_cut_frames_sit_on_the_constellation(mod):
+    c = rp.symbol.load_or_generate(mod)
+    rng = np.random.default_rng(4)
+    word = c.points[rng.integers(0, len(c.points), 32)]
+    y = np.concatenate([np.concatenate((word, c.points[rng.integers(0, len(c.points), 300)])) for _ in range(20)])
+    fr = frames.Frame(period=332, uw_start=0, uw_length=32)
+    pay = frames.cut(y*np.exp(0.1j), fr, grid=mod)[:, 32:].ravel()
+    pts = c.points/np.sqrt(np.mean(np.abs(c.points)**2))
+    assert np.max(np.min(np.abs(pay[:, None] - pts[None]), axis=1)) < 0.15
+
+
 @pytest.mark.kernels
 def test_framed_symbols_save_a_profile_that_finds_the_frames(tmp_path, config_layer, capsys):
     rng = np.random.default_rng(1)
@@ -114,10 +158,12 @@ def test_framed_symbols_save_a_profile_that_finds_the_frames(tmp_path, config_la
     word = q.points[rng.integers(0, 4, 40)]
     y = np.concatenate([q.points[rng.integers(0, 4, 123)]] + [np.concatenate((word, q.modulate(b))) for b in bits.reshape(40, 800)])
     y = (y + 0.05*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))).astype(np.complex64)
+    y = (y*np.exp(1.5j*np.pi)).astype(np.complex64) # (the payload comes out of the unique word turned)
     np.save(tmp_path / "y.npy", y)
     config_layer(tmp_path / "conf")
     assert main(["solve", str(tmp_path / "y.npy"), "--save", "framed", "--dest", str(tmp_path / "conf")]) == 0
-    assert "profile guess/framed loads" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "profile guess/framed loads" in out and "payload turned" in out
     rx = rp.profile.load("guess/framed").rx()
     rx(rp.Data(y, sps=1, Fs=1e6, flush=True))
     got = [m for m in rx.take_messages() if m.crc_ok is not False]

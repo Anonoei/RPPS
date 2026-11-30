@@ -87,6 +87,11 @@ class Guess:
             return f"<Guess CRC-{d['width']} poly {d['poly']} init {d['init']} xorout {d['xorout']} {self.evidence}>"
         if self.kind == "plan":
             return f"<Guess burst time plan {self.evidence}>"
+        if self.kind == "scramble" and d.get("type") == "additive":
+            s = d["sequence"]["sequences"][0]
+            taps = sorted(s["length"] - t for t in s["taps"])
+            every = f" restarting every {d['period']}" if d.get("period") else ""
+            return f"<Guess additive scrambler recurrence {taps}{every} {self.evidence}>"
         if self.kind == "scramble":
             return f"<Guess feedthrough scrambler taps {d['poly']} {self.evidence}>"
         # A convolutional guess: a mother code it extends (its puncture its own), or the generators themselves
@@ -97,12 +102,19 @@ class Guess:
             what += f" punctured {pat.tolist()} (rate {pat.shape[1]}/{int(pat.sum())})"
         return f"<Guess conv {what} {self.evidence}>"
 
+    @property
+    def folder(self):
+        """(config domain, folder in it) it is saved to"""
+        if self.kind == "scramble" and self.definition.get("type") == "additive":
+            return ("scramble", "additive")
+        return self.FOLDER[self.kind]
+
     def save(self, name, dest=None, overwrite=False):
         """Write <dest>/<domain>/<folder>/guess/<name>.json and return the file (rp.save). dest: a config directory laid out
         like config/; default the first one added with `rp.add_config_path`, never the shipped one. Refuses to replace a
         file unless `overwrite`"""
         from .. import _config
-        domain, sub = self.FOLDER[self.kind]
+        domain, sub = self.folder
         return _config.save(domain, sub or domain, f"guess/{name.lower()}", {**self.definition, "guess": self.evidence}, dest,
                             overwrite)
 

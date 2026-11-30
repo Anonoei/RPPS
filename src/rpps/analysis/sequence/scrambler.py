@@ -27,6 +27,7 @@ from ...math.prob import z_critical
 from ...math.gf2 import pdivmod, berlekamp_massey, lfsr_taps
 from ..result import Hypothesis, Guess
 from ...code.scram.scrambler import Feedthrough
+from ...sequence import Recurrence
 
 def structure(bits, lags=4096):
     """How far bits are from white, as z-scores: {"bias", "bytes", "autocorr", "score" (the largest)}
@@ -188,14 +189,58 @@ def recurrence_holds(bits, taps):
         acc ^= s[L - t:len(s) - t]
     return (acc == 0).astype(np.uint8)
 
-def additive_search(bits, window=512, max_len=None, step=None):
+def _backward(state, taps, n):
+    """The first max(taps) bits of the LFSR sequence that has `state` at position n"""
+    L = max(taps)
+    if n == 0:
+        return np.asarray(state[:L], np.uint8)
+    # Read backwards it recurs too: r[m] = r[m-L] ^ XOR r[m-(L-t)] over the other taps
+    back = {"length": L, "taps": [0] + [t for t in taps if t != L], "init": [int(v) for v in state[:L][::-1]]}
+    return Recurrence("backward", [back]).bits(L, n)[::-1].copy()
+
+def _forward(seed, taps):
+    L = max(taps)
+    return {"length": L, "taps": sorted(L - t for t in taps), "init": [int(v) for v in seed]}
+
+def _place(b, taps, starts, window, holds, frame):
+    """Where the sequence of `taps`, seen in the windows at `starts`, runs from: (seed at bit 0, period) with period
+    None for one that runs on through the stream, `frame` for one that starts again with each frame; (None, period or
+    None) when the stretches don't say: seed unknown, period the one they come again with"""
+    L = max(taps)
+    def seeds(period):
+        return [_backward(b[p:p + L], taps, p % period if period else p) for p in starts]
+    def agree(s):
+        return all(np.array_equal(s[0], v) for v in s[1:])
+    # (one stretch alone runs on through itself whatever happens around it)
+    if holds > 0.95 or max(starts) - min(starts) >= window:
+        s = seeds(None)
+        if agree(s):
+            return s[0], None
+    if frame and max(starts)//frame > min(starts)//frame:
+        s = seeds(int(frame))
+        if agree(s):
+            return s[0], int(frame)
+    # How often the first stretch comes again
+    head = b[starts[0]:starts[0] + max(2*L, 64)].tobytes()
+    data, at, i = b.tobytes(), [], 0
+    while (i := data.find(head, i)) >= 0 and len(at) < 1000:
+        at.append(i)
+        i += 1
+    period = int(np.gcd.reduce(np.diff(at))) if len(at) > 2 else None
+    return None, period if period and period >= len(head) else None
+
+def additive_search(bits, window=512, max_len=None, step=None, frame=None):
     """Find an LFSR sequence in hard bits: a bare PRBS, or an additive scrambler showing through constant data. Returns
     (hypotheses best first, windows tried, Guess or None)
 
     Every `step` bits a window of `window` bits is put through Berlekamp-Massey; one whose linear complexity is at most
     `max_len` (random bits: window/2, within a few) is a stretch of some LFSR's output. The polynomial most windows agree
     on is the scrambler's; how much of the stream its recurrence predicts tells a PRBS (all of it) from a scrambler over
-    data (the constant stretches) and gives where those stretches are (a frame period, when they repeat)."""
+    data (the constant stretches) and gives where those stretches are (a frame period, when they repeat).
+
+    The Guess is an additive scrambler with that sequence. Its params "aligned" says it descrambles these bits from the
+    first one: the sequence runs on through every stretch found, or restarts with each frame of `frame` bits. Otherwise
+    its seed is the one at the first stretch ("restart": how often that comes again, when it does)."""
     b = np.asarray(bits, dtype=np.uint8)
     step = step or window//2
     max_len = window//2 - 32 if max_len is None else max_len # Random windows come in within a few bits of window/2
@@ -242,9 +287,23 @@ def additive_search(bits, window=512, max_len=None, step=None):
             kind += f": {best.params['pattern']} ({best.params['pattern_holds']*100:.1f}% of words)"
     best.params["what"] = kind
     best.name = f"{best.name}: {kind}"
-    guess = Guess("scramble", {"base": "scramble", "type": "additive", "comment": f"found by rpps.analysis.sequence.scrambler.additive_search: "
-                               f"{best.name}, {kind}; the seed and where it restarts are not known yet",
-                               "poly": best.params["taps"]}, {"windows": best.params["windows"], "holds": best.params["holds"]})
+    taps = best.params["taps"]
+    # Windows the recurrence holds all through: one that only ends in a stretch has the taps too, not the seed
+    found = [p for p in hits[tuple(taps)] if recurrence_holds(b[p:p + window], taps).all()]
+    if not found:
+        return hyps, tried, None
+    seed, period = _place(b, taps, found, window, best.params["holds"], frame)
+    aligned = seed is not None
+    if not aligned: # As if it started at the first stretch
+        seed = b[found[0]:found[0] + max(taps)]
+    best.params.update(aligned=aligned, restart=period)
+    comment = f"found by rpps.analysis.sequence.scrambler.additive_search: {best.name}, {kind}"
+    comment += ("" if aligned else f"; where it starts is not known: this seed is the one at bit {found[0]} of the bits "
+                "searched" + (f", and the stretches come again every {period}" if period else ""))
+    definition = {"base": "scramble", "type": "additive", "comment": comment,
+                  "sequence": {"type": "recurrence", "sequences": [_forward(seed, taps)]},
+                  **({"period": period} if aligned and period else {})}
+    guess = Guess("scramble", definition, {"windows": best.params["windows"], "holds": best.params["holds"]})
     return hyps, tried, guess
 
 def descramblers():

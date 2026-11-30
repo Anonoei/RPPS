@@ -47,7 +47,7 @@ _of("sequence", {**_SET, "count": "int! waveforms", "first": "int the first", "s
                  "length": "int chips"}, "tones")
 _of("sequence", {**_SET, "first": "int the first", "length": "int chips", "shifted": "str|list shifted copies",
                  "step": "int|float a shift", "count": "int how many"}, "cyclic")
-_of("sequence", {**_SET, "sequences": "list! the codes", "select": "dict the code of each value", "length": "int chips"}, "gold")
+_of("sequence", {**_SET, "sequences": "list! the codes", "select": "dict the code of each value", "length": "int! chips"}, "gold")
 _of("sequence", {"segments": "list! the pattern's parts", "unit": "int|float samples or chips a unit", "rate": "float units a second",
                  "data": "list where data goes", "guard": "dict guard bands", "length": "float units a frame",
                  "period": "int it repeats", "present": "float share present"}, "pattern")
@@ -56,8 +56,8 @@ _of("sequence", {"carriers": "list! the carriers", "copies": "list! the shifted 
     "repeated")
 _of("scramble", {"sequence": "str|dict! the sequence XOR'd in", "frame": "dict restarts by frame", "period": "int bits it repeats",
                  "recover": "any recover the seed", "seed_component": "int which sequence a seed seeds"}, "additive")
-_of("scramble", {"poly": "list! the polynomial's exponents", "register": "str{fibonacci,galois_left,galois_right} the register",
-                 "seed": "list|int|str its start"}, "feedthrough")
+_of("scramble", {"poly": "list! the polynomial's exponents", "register": "str!{fibonacci,galois_left,galois_right} the register",
+                 "seed": "list|int|str! its start"}, "feedthrough")
 
 # ---- filters
 
@@ -107,7 +107,7 @@ _fec("ldpc", {"n": "int codeword bits", "k": "int message bits", "table": "list 
               "osd": "dict ordered statistics", "check": "str a CRC", "schedule": "str{layered,flooding}",
               "systematic": "str where the message is"})
 _fec("nr_ldpc", {"bg": "int! base graph", "z": "int lifting size", "e": "int! bits sent", "graph": "list! the graph",
-                 "kp": "int message and CRC bits", "kb": "int", "ncb": "int circular buffer", "qm": "int bits a symbol",
+                 "kp": "int! message and CRC bits", "kb": "int", "ncb": "int circular buffer", "qm": "int bits a symbol",
                  "rv": "int redundancy version", "iters": "int", "alpha": "float", "check": "str a CRC", "schedule": "str"})
 _fec("nr_polar", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc": "str the CRC", "nmax": "int largest N as 2^nmax",
                   "list": "int list size", "interleave": "bool", "bil": "bool", "mask": "int CRC mask", "ones": "int ones before"})
@@ -143,14 +143,14 @@ _of("interleave", {"I": "int branches", "M": "int a branch's delay step", "delay
 
 _CRC = {"width": "int bits", "poly": "int|str polynomial", "init": "int|str", "xorout": "int|str", "check": "int|str the check value",
         "refin": "bool", "refout": "bool", "pad": "int", "reject_zero": "bool fail an all zero frame"}
-_of("crc", _CRC, None, "crc")
+_of("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"}, None, "crc")
 _of("crc", {"width": "int bits", "algorithm": "str the checksum", "check": "int|str", "endian": "str", "modulus": "int",
             "negate": "bool", "word": "int bits a word", "xorout": "int|str", "refin": "bool", "order": "str"}, "checksum")
 _of("crc", {"parts": "list! checks over views of the message", "combine": "str concatenated or XORed", "width": "int",
             "check": "int|str", "xorout": "int|str"}, "composite")
 _FRAME = {"flag": "str|int the flag", "min_bytes": "int the shortest frame", "fcs": "str|dict its check",
           "payload_fields": "list fields read of the payload"}
-_of("frame", {**_FRAME, "stuff": "int ones before a stuffed 0", "nrzi": "bool", "order": "str{msb,lsb}"}, "hdlc")
+_of("frame", {**_FRAME, "fcs": "str|dict! its check", "stuff": "int ones before a stuffed 0", "nrzi": "bool", "order": "str{msb,lsb}"}, "hdlc")
 _of("frame", {**_FRAME, "escape": "str|int the escape byte", "escaped": "list", "escapes": "dict", "xor": "str|int", "refin": "bool"},
     "bytes")
 _of("header", {"fields": "list! the header's fields", "crc": "str|dict its CRC", "fcs": "str|dict a check over the frame",

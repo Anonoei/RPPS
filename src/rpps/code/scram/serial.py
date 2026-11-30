@@ -5,6 +5,7 @@ How a sequence is applied to bits; the sequences are their own resource (rpps.se
     additive     data XOR a sequence that ignores the data
          {"base": "scramble", "type": "additive",
           "sequence": "dvb_energy" | {"name": "lte_gold", "args": {"c_init": {"expr": "..."}}},   with its parameters
+                      | {"type": "recurrence", "sequences": [...]},     or the sequence's own definition (rpps.sequence)
           "period": 1920,                    optional: restart every `period` bits
           "frame": {"bytes": 1504, "sync_period": 188, "sync_bytes": 1, "marker": 184},  optional: packet structure (see Additive)
           "seed_component": 1,               optional: which component of the sequence a `seed` control starts

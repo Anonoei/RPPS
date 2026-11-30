@@ -34,8 +34,8 @@ def save(layers, name, dest=None, mod=None, overwrite=False, frames=None):
     front = len(steps)
     for h, g in layers:
         ref = None
-        if g is not None and g.definition.get("type") != "additive": # (its sequence and restarts are not known)
-            folder = g.FOLDER[g.kind]
+        if g is not None:
+            folder = g.folder
             used[folder] = used.get(folder, 0) + 1
             ref = key if used[folder] == 1 else f"{key}_{used[folder]}"
             files.append(g.save(ref, dest, overwrite))
@@ -72,6 +72,13 @@ def _invert(p):
 def _steps(h, ref):
     """(the profile steps of a layer, None) or (None, why it has none); [] for a layer that needs no step"""
     p = h.params
+    if h.kind == "scrambler-additive":
+        if p.get("scramblers"):
+            return None, "known feedthrough scramblers over repeating data explain it: add their steps"
+        if not p.get("aligned"):
+            every = f" (its stretches come again every {p['restart']} bits)" if p.get("restart") else ""
+            return None, f"where its sequence starts is not known{every}: set the saved scrambler's seed and period"
+        return ([{"code": "scramble", "name": f"additive/guess/{ref}"}], None) if ref else (None, "no definition guessed")
     if h.kind == "scrambler":
         if p.get("config"):
             return [{"code": "scramble", "name": f"feedthrough/{p['config']}"}], None
@@ -79,7 +86,7 @@ def _steps(h, ref):
             return [], None # (the bits have structure of their own: no scrambler to take off)
         return ([{"code": "scramble", "name": f"feedthrough/guess/{ref}"}], None) if ref else (None, "no definition guessed")
     if h.kind == "hdlc":
-        return [{"link": "frame", "name": "hdlc"}], None
+        return _invert(p) + [{"link": "frame", "name": "hdlc"}], None
     if h.kind not in ("rs", "rs-blind", "block-blind"):
         return None, "no profile step does it as found"
     block = [{"code": h.coding[0], "name": h.coding[1]}] if h.coding else (

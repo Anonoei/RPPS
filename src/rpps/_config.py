@@ -1135,10 +1135,29 @@ def load_obj(domain, name, obj, params=None, resolved=False):
             obj.allowed = frozenset((*keys, *DEFINITION_KEYS, "type", "kind"))
     try:
         out = d.loaders[base](name, obj)
+    except ConfigError:
+        raise
+    except (KeyError, IndexError, TypeError, ValueError) as e:
+        raise _bad_definition(f"{domain}/{name}", obj, keys or (), e) from e
     finally:
         obj.allowed = None
     warn_unused(obj, f"{domain}/{name}", DEFINITION_KEYS, known=keys or ())
     return out
+
+class _BadValue(ConfigError, ValueError):
+    """A loader's ValueError, of a definition"""
+
+def _bad_definition(where, obj, declared, e):
+    """What a loader raised, as the ConfigError that names the definition: a key it takes and the definition lacks, else
+    the loader's own words"""
+    if isinstance(e, KeyError) and e.args and isinstance(e.args[0], str):
+        k = e.args[0]
+        if k in declared and not dict.__contains__(obj, k):
+            return ConfigError(f"{where}: needs {k!r}")
+        return ConfigError(f"{where}: no {k!r}")
+    if isinstance(e, ValueError):
+        return _BadValue(f"{where}: {e}")
+    return ConfigError(f"{where}: {type(e).__name__}: {e}")
 
 # ---- Declared keys: what a definition or a profile step takes
 

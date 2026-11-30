@@ -472,6 +472,7 @@ def cmd_solve(args):
     import rpps as rp
     A = rp.analysis
     x = _read_bits(args.file, args.format)
+    framed = None
     if np.iscomplexobj(x):
         fr = A.framing.frames.find(x, args.mod)
         print(f"{len(x)} symbols: " + (str(fr) if fr else "no frame structure (no unique word repeats)"))
@@ -481,26 +482,27 @@ def cmd_solve(args):
             lab = np.asarray(c.mapping.arr)[np.argmin(np.abs(x[:, None]/np.sqrt(np.mean(np.abs(x)**2)) - pts[None]), axis=1)]
             bits = ((lab[:, None] >> np.arange(c.bits_per_symbol - 1, -1, -1)) & 1).ravel().astype(np.uint8)
         else:
-            fb = A.framing.frames.payload_bits(A.framing.frames.cut(x, fr, grid=A.framing.frames.grid_of(args.mod)), fr, args.mod)
+            framed = A.identify.solve_framed(x, fr, args.mod)
+            fb = framed.bits.reshape(len(framed.frames), -1)
             rep, same = A.framing.frames.repeats(fb, agree=0.95)
             print(f"  payload {fb.shape[1]} bits a frame, {len(fb)} frames" + (f"; frames repeat every {rep}" if rep else ""))
-            if len(fb) >= fb.shape[1] + 48:
-                for h, g in A.code.block.linear.solve_block(fb.ravel(), n=fb.shape[1], offset=0):
-                    print(f"  frame-aligned block code: {h.name}  (z {h.z:.1f})")
-            bits = fb.ravel()
+            if framed.turn:
+                print(f"  payload turned {np.degrees(framed.turn):.0f} degrees onto the constellation")
+            for h, g in framed.aligned:
+                print(f"  frame-aligned block code: {h.name}  (z {h.z:.1f})")
+            bits = framed.bits
     else:
         bits = np.asarray(x, dtype=np.uint8).ravel()
     print(f"{len(bits)} bits, {bits.mean()*100:.1f}% ones")
-    found = A.identify.solve(bits)
+    found = framed.layers if framed is not None else A.identify.solve(bits)
     if not found:
         print("  nothing found: no code, RS, scrambler or PRBS (white under every test: encrypted, compressed, or too short)")
     for h, g in found:
         print(f"  {h.kind}: {h.name}  (z {h.z:.1f})" + (f"\n      save to decode with it: {g!r}" if g is not None else ""))
     if args.save:
         frames, mod = None, args.mod if np.iscomplexobj(x) else None
-        if np.iscomplexobj(x) and fr is not None: # (the layers are of the frames' payload bits)
-            cut = A.framing.frames.cut(x, fr, grid=A.framing.frames.grid_of(args.mod))
-            frames = (cut[:, :fr.uw_length].mean(axis=0), fr.period)
+        if framed is not None: # (the layers are of the frames' payload bits, turned as they were found)
+            frames = (framed.frames[:, :fr.uw_length].mean(axis=0), fr.period)
         try:
             files, why = A.identify.save(found, args.save, args.dest, mod, frames=frames)
         except (FileExistsError, rp.errors.ConfigError) as e:

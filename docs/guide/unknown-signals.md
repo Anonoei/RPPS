@@ -46,5 +46,8 @@ python -m rpps profile capture.cf32 --fs 2e6 --save mine --dest my_config   # pr
 ```
 
 The profile starts where each layer's words do (`{"sync": "skip", "count": n}`, an inversion, a byte's bits turned
-round, a deinterleaver), and for framed symbols finds the frames by their unique word. Where a layer cannot be run (an
-additive scrambler, whose seed and restarts are not known), `solve` writes no profile and says which.
+round, a deinterleaver), and for framed symbols finds the frames by their unique word. A unique word places the frames,
+not the payload's turn on the constellation, so `solve` tries each turn (`rp.analysis.identify.solve_framed`) and the
+saved word is turned to match. An additive scrambler is saved with its sequence, and gets a profile when its start is
+known: the sequence runs on through the constant stretches it shows in, or restarts with each frame of framed symbols.
+Where a layer cannot be run, `solve` writes no profile and says why.
