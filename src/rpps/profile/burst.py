@@ -3,6 +3,12 @@
 A `{"sync": "search"}` step (rpps.sync.PatternSearch) cuts the stream the same way, a block per detection (its fields in
 `ctx["detection"]` and the messages' "detection"); transmitting, rpps.sync.SearchTx frames each burst with the pattern.
 
+A burst's fields (a plan's tx type's: what it is) drive its own steps as any header's do (`"drive"`), and may load
+them too: the entry's `"params"` ({profile parameter: source}) give parameters the profile is loaded with for that
+burst's chain (a waveform's id choosing its layout, code and lengths together), over those it was loaded with; those
+the fields do not give take their defaults, or a "table" parameter's row. A burst whose fields load nothing is passed
+over (`runner.refused`).
+
 The steps before the burst step run on the stream, as any profile's do. The burst step cuts the stream into its bursts
 (rpps.sync.Burst), and every burst runs through the steps after it in a runner of its own, built for it: whatever a stage,
 a decoder, a marker or a header holds starts over on every burst (each burst is a stream of its own: a packet acquired
@@ -16,12 +22,17 @@ on one stream (rpps.sync.BurstTx: gaps, start times, ramps, a carrier each), the
 The rest of the burst code: rpps.sync.burst, rpps.sync.plan (the stages), rpps.analysis.burst (bursts demodulated blind;
 plans learned and checked: its docstring maps it all).
 """
+import logging
+
 from ..errors import ConfigError
+
+_log = logging.getLogger("rpps.profile")
 
 
 class BurstRunner:
     """pre: the runner of the steps before the burst step (None when there are none), burst: the rpps.sync.Burst,
-    make_post(): a new runner of the steps after it. `last` is the runner of the last burst (its controls, reports)"""
+    make_post(params=None): a new runner of the steps after it (of the profile loaded with a burst's own `params`).
+    `last` is the runner of the last burst (its controls, reports)"""
     kinds = None # The message kinds handed out (Profile.rx(kinds=...)), None: all
 
     def __init__(self, pre, burst, make_post, name, entry=None):
@@ -29,6 +40,7 @@ class BurstRunner:
         self.entry = entry # The controls entry of the burst step: its fields per burst (rpps.sync.Bursts) drive the burst's steps
         self.last = None
         self.bursts = 0
+        self.refused = 0 # Bursts passed over: no chain could be loaded with their fields (controls "params")
         self._msgs, self._input = [], (1.0, 0.0, None)
 
     @property
@@ -52,9 +64,16 @@ class BurstRunner:
         out = []
         key = getattr(self.burst, "FIELDS", "burst") # A block's ctx and its messages' field: "burst", a search's "detection"
         for b in data + self.burst:
-            run = self.make_post()
             fields = b.ctx.get(key)
-            if fields and self.entry is not None and self.entry.on in ("both", "rx"):
+            driven = fields and self.entry is not None and self.entry.on in ("both", "rx")
+            try:
+                run = self.make_post(self.entry.load_values(fields) if driven and self.entry.params else None)
+            except (ConfigError, ValueError) as e: # (fields the profile cannot be loaded with: the burst passed over)
+                if not self.refused:
+                    _log.warning("%s: a burst passed over: %s", self.name, e)
+                self.refused += 1
+                continue
+            if driven:
                 run.inject(self.entry, fields, b.meta.pos, ("burst", b.meta.pos))
             out.append(run(b))
             if fields and hasattr(self.burst, "feedback"):
@@ -168,7 +187,12 @@ class BurstTxRunner:
             at, freq, w = self.burst_tx.where(fields)
         d.meta = Meta(m.Fs if w is None else w.symbol_rate, m.sps, m.cf, m.delay)
         d.flush = True
-        run = self.make_post()
+        driven = self.entry is not None and self.entry.on in ("both", "tx")
+        if driven and self.entry.params:
+            given = {**(w.fields(self.burst_tx.plan) if w is not None else {}), **(fields or {})}
+            run = self.make_post(self.entry.load_values(given))
+        else:
+            run = self.make_post()
         if w is not None and self.entry is not None and self.entry.on in ("both", "tx"): # its window's fields drive its steps
             run.inject(self.entry, {**w.fields(self.burst_tx.plan), **(fields or {})}, d.meta.pos, ("burst", self.bursts))
         out = run(d, fields=fields)

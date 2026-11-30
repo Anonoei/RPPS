@@ -32,7 +32,7 @@ A run's values, one of ("n": its length, which listed values already say):
     "phases": [p, ...], "order": M            M-PSK symbols exp(2j pi p / M)
     "sequence": name           a sequence's (rpps.sequence), from its item "offset" (0), repeated if shorter; "args": its
                                parameters. Complex symbols (Zadoff-Chu) as they are; bits mapped by "constellation"
-                               (a definition; none: 0 -> +1, 1 -> -1)
+                               (a definition; none: 0 -> +1, 1 -> -1; "mapping": one of its maps, by name)
 
 "scale": multiplies a run's values (a binary sequence sent as +-5); "rotate": degrees turns a run's values; "step": degrees turns symbol i of the run by i*step more (pi/2-BPSK: 90).
 Phases and positions count symbols, so a layout does not depend on a rate.
@@ -207,7 +207,7 @@ class Layout:
             raise ConfigError(str(e)) from None
 
 _RUN_KEYS = {"at", "n", "every", "count", "value", "values", "phases", "order", "sequence", "offset", "args",
-             "constellation", "rotate", "step", "scale", "comment"}
+             "constellation", "mapping", "rotate", "step", "scale", "comment"}
 _SOURCES = ("value", "values", "phases", "sequence")
 
 def _number(v, where):
@@ -256,7 +256,7 @@ def _sequence(spec, n, where):
     c = None
     if "constellation" in spec:
         from .serial import load
-        c = load(spec["constellation"])
+        c = load(spec["constellation"], spec.get("mapping"))
     if hasattr(s, "symbols"):
         seq = np.asarray(s.symbols, np.complex128)
         if c is not None:

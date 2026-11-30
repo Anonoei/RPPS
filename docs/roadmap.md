@@ -164,8 +164,9 @@ Not checked against the system's text; writing one may show something missing.
 | ISDB-T | Layer maps and splitting, TMCC, transport stream remultiplexing |
 | IEEE 802.11n | LDPC matrices and rate matching, bit stream parser, HT maps, HT detection, multi-antenna sync |
 | DVB-S2X | 128APSK padding, medium and VL-SNR frames |
-| DVB-RCS2 return, DVB-SH | Burst and waveform tables; verified 3GPP2 turbo definitions |
-| GSM, EDGE | `gsm/tch_fs` needs its multiframe phase given (a branch `select` over fields of two steps); other traffic and control channels, uplink bursts, EDGE |
+| DVB-RCS2 return | Spread spectrum bursts (table A-2), CPM, custom 8PSK / 16QAM formats against a real network, layer 2 |
+| DVB-SH | Burst and waveform tables; verified 3GPP2 turbo definitions |
+| GSM, EDGE | `gsm/tch_fs` and `gsm/edge_mcs5` need their multiframe phase given (a branch `select` over fields of two steps); other traffic and control channels, uplink bursts, other coding schemes, the USF, TS 44.060's header fields, incremental redundancy |
 | DAB | FIG parsing, the sub-channel selected from the FIC, DAB+ |
 
 MIL-STD-188-182 / 183 are not assessed.

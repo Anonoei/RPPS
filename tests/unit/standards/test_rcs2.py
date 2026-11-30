@@ -66,7 +66,10 @@ def test_tables_round_trip_to_the_same_plan(rng):
     assert [key(w) for w in q.windows(s.start, s.start + 3*s.duration)] == [key(w) for w in plan.windows(s.start, s.start + 3*s.duration)]
     assert [(w.slot, w.assignment) for w in q.windows(s.start + s.duration, s.start + 2*s.duration) if w.frame == 0] == \
         [(3, 11), (4, 0), (5, 12)]
-    assert q.tx_types[128].fields == {"bits": 320, "constellation": "psk/qpsk", "threshold": 0, "uw": 0xcf07d68afc0bd6f3}
+    f = q.tx_types[128].fields # (spelled out in the BCT: what profile/dvbrcs2/return is loaded with for its bursts)
+    assert {k: f[k] for k in ("bits", "constellation", "threshold", "uw", "bytes", "modulation", "pre", "period", "content")} == \
+        {"bits": 320, "constellation": "psk/qpsk", "threshold": 0, "uw": 0xcf07d68afc0bd6f3, "bytes": 40, "modulation": "qpsk",
+         "pre": 32, "period": 0, "content": 4} and "waveform" not in f
     assert q.tx_types[129].btus == 5 and q.frame_types[1].btu_bw == 337500.0 and q.sequences[0].frames[0].offset == -1750000.0
 
 def test_ncr_packets_pair_with_the_sof_two_frames_before():
@@ -152,3 +155,32 @@ def test_the_forward_link_tells_the_return_link_its_plan(rng):
     for w, f, _ in items:
         bb = got[(f["terminal"], f["seq"])]
         assert (bb["superframe"], bb["frame"], bb["slot"], bb["tx_type"], bb["assignment"]) == (w.superframe, w.frame, w.slot, w.tx_type, f["terminal"])
+
+def test_reference_tx_types_travel_as_waveform_ids():
+    """A tx type of 1 to 127 is a reference waveform: the BCT carries its id (Table 6-18), which the plan gives back"""
+    plan = _network_plan()
+    plan.tx_types = {3: rp.plan.TxType(3, 3, 0, {"waveform": 3, "content": 2})}
+    for ft in plan.frame_types.values():
+        ft.sections = [(3, 2)]
+    b = rp.plan.builder("dvbrcs2/forward")
+    for proto, tb in b.tables(plan, network_id=9):
+        b.feed(_table_message(tb))
+    assert b.plan.tx_types[3].fields == {"threshold": 0, "content": 2, "waveform": 3}
+    entry = rp.profile.load("dvbrcs2/return").controls["burst"]
+    assert entry.load_values(b.plan.tx_types[3].fields) == {"waveform": 3, "crc": "crc16_umts"}
+
+def test_a_crc_over_scrambled_bits_round_trips(rng):
+    """A profile's crc step with "scramble": scrambled, then checked, as sent; taken off after the check, as received"""
+    p = rp._config.load_obj("profile", "test/scrambled", {"base": "profile", "steps": [
+        {"link": "crc", "name": "crc32_mpeg2", "scramble": "additive/dvbs2_bb"}]})
+    bits = rng.integers(0, 2, 200).astype(bool)
+    sent = p.tx()(rp.Data(bits, flush=True)).data
+    scrambled = rp.code.scram.load("additive/dvbs2_bb")
+    assert np.array_equal(sent[:200], (rp.Data(bits) * scrambled).data) and len(sent) == 232
+    got = p.rx()(rp.Data(np.asarray(sent), flush=True))
+    assert np.array_equal(got.data, bits)
+
+def test_burst_params_are_checked_when_loading():
+    base = {"base": "profile", "params": {"a": {"default": 1}}, "steps": [{"sync": "burst", "id": "burst"}]}
+    with pytest.raises(rp.errors.ConfigError, match="not params"):
+        rp._config.load_obj("profile", "test/p", {**base, "controls": {"burst": {"params": {"b": "x"}}}})

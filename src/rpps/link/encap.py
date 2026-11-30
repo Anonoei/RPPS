@@ -49,7 +49,27 @@ def _flat(v):
 
 class CRC(Encap):
     """CRC defined by config: width, poly, init, refin, refout, xorout (hex strings or ints), check value; or a composite
-    check (type "composite": CRC parts over transformed views of the message, rpps.link.check)"""
+    check (type "composite": CRC parts over transformed views of the message, rpps.link.check)
+
+    scramble: an additive scrambler (`rp.code.scram.load(...)`) for payloads that were scrambled before their check
+    was computed (the check is over the scrambled bits): taken off the payload after checking, put on before it
+    transmitting, from its start in each call's data (a frame a call). A profile's crc step names it ("scramble")
+    """
+    scramble = None
+
+    def _scrambled(self, bits):
+        return self.scramble._stream({}, "payload", np.asarray(bits, bool), False)
+
+    def encode(self, data):
+        if self.scramble is not None:
+            data = data.derive(self._scrambled(data.bits()), data.CAT, data.DT, ctx=data.ctx, rep=data.REP)
+        return super().encode(data)
+
+    def decode(self, data):
+        out = super().decode(data)
+        if self.scramble is not None and len(out):
+            out._data = self._scrambled(np.asarray(out.data))
+        return out
 
     @staticmethod
     def load(name, obj):

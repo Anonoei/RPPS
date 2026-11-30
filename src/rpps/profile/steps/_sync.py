@@ -71,10 +71,10 @@ def _fixed(m, rep, ctx):
 
 @register_sync_method("carrier", "pilots")
 def _pilot_phase(m, rep, ctx):
-    """Data-aided, per frame, from the known symbols of a "layout" (a definition or inline: rpps.symbol.layout); "data",
+    """Data-aided, per frame, from the known symbols of a "layout" (a definition or inline: rpps.symbol.layout, "args"); "data",
     "pilots", "lead", "repeat" (rpps.sync.PilotPhase)"""
     from ... import sync
-    return sync.PilotPhase(_need(m, "layout", "carrier pilots"), **_given(m, ("data", "pilots", "lead", "name", "repeat")))
+    return sync.PilotPhase(_layout(m, "carrier pilots"), **_given(m, ("data", "pilots", "lead", "name", "repeat")))
 
 @register_sync_method("carrier", "mpower")
 def _mpower(m, rep, ctx):
@@ -128,6 +128,14 @@ def _ls(m, rep, ctx):
     except ValueError as e:
         raise ConfigError(f"equalize ls: {e}") from None
 
+def _layout(m, where):
+    """A step's "layout" (a definition's name, or inline), loaded with its "args" when it has any"""
+    ref = _need(m, "layout", where)
+    if not m.get("args"):
+        return ref
+    from ...symbol.layout import load_layout
+    return load_layout(ref, **m["args"])
+
 def _scramble(m):
     """A step's "scramble": what an equalizer's data symbols are turned by, over a frame's positions: {"phases": [p, ...],
     "order": M} (M-PSK turns, repeated), or a phase scrambler's {"sequence", "offsets", "step", "length", "args"}"""
@@ -143,12 +151,9 @@ def _scramble(m):
 def _probes(m, method, make, extra):
     from ... import symbol
     where = f"equalize {method}"
-    c = symbol.load(_need(m, "constellation", where))
+    c = symbol.load(_need(m, "constellation", where), m.get("mapping"))
     try:
-        layout = _need(m, "layout", where)
-        if m.get("args"):
-            from ...symbol.layout import load_layout
-            layout = load_layout(layout, **m["args"])
+        layout = _layout(m, where)
         return make(layout, c, scramble=_scramble(m),
                     **_given(m, ("channel", "pre", "forward", "data", "repeat", "alone", "smooth", "noise", "ridge", "name", *extra)))
     except ValueError as e:
@@ -156,7 +161,8 @@ def _probes(m, method, make, extra):
 
 @register_sync_method("equalize", "dfe")
 def _probe_dfe(m, rep, ctx):
-    """From known probes, symbols to soft symbols (rpps.sync.equalize.ProbeDFE): "layout", "constellation", "channel"
+    """From known probes, symbols to soft symbols (rpps.sync.equalize.ProbeDFE): "layout" ("args"), "constellation"
+    ("mapping"), "channel"
     (taps), "pre", "forward", "smooth", "data", "repeat", "scramble", "noise", "ridge"; `symbol pilots` removes the probes
     after it"""
     from ... import sync
@@ -415,7 +421,7 @@ def _ofdm_frame(m, rep, ctx):
     from ... import sync
     return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track", "bw", "misses", "name")))
 
-_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first")
+_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best")
 
 def frame_words(m, where="sync frame"):
     """The preambles of a frame step: [(name, kind, value, fields)], kind "symbols" (a complex sequence: a Zadoff-Chu
@@ -475,12 +481,24 @@ def _frame(m, ctx):
     length, shifts), the one found published as `word` with its fields. Words given as bits become symbols through the
     profile's own transmit side, from the steps after this one down to the symbol mapping
     (rpps.profile.Profile._template), so any rotation of the constellation is resolved by the word. Also `before`,
-    `length`, `overlap`, `period`, `slack`, `first`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
+    `length`, `overlap`, `period`, `slack`, `first`, `best`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
+    `layout` (with "args"): the preamble is the known symbols the layout's first frame starts with (its `data` set).
     `cpm` (a modulation, config/cpm, with `sps`): the step runs on oversampled samples, before any timing: its words (bits)
     are modulated and `trim` symbols (default 2) cut off each end, where the pulses of the unknown neighbours reach, so
     the template starts (trim - (L + 1)/2) symbols after the first word bit's own instant (L: the pulse's symbols);
     `before`, `length` and `period` are then in samples"""
     from ... import sync, symbol
+    if "layout" in m:
+        if {"header", "sequence", "word", "sequences", "zc", "cpm"} & set(m):
+            raise ConfigError("sync frame: a `layout` gives the preamble itself, not with a header, word or sequence")
+        from ...symbol.layout import load_layout
+        f = load_layout(_layout(m, "sync frame")).frame(0)
+        n = f.total if f.known.all() else int(f.known.argmin())
+        if not n:
+            raise ConfigError("sync frame: the layout's frame does not start with known symbols")
+        kw = dict(threshold=m.get("threshold"), max_length=m.get("max_length"), name=m.get("name", "frame"),
+                  **{k: m[k] for k in _FRAME_KEYS if k in m})
+        return sync.FrameSync(f.values[:n], **kw)
     words = frame_words(m)
     if bool(words) == ("header" in m):
         raise ConfigError("sync frame: a `header`, or a word / sequence (`sequence`, `word` and `bits`, `sequences`, `zc`), one of the two")

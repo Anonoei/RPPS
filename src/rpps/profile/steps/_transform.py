@@ -92,6 +92,9 @@ def _symbol(kind, spec, rep, ctx):
         return _pair(symbol.load_header(name), symbol.load_header(name), Rep.SYMBOLS)
     if kind == "pilots":
         layout = _need(spec, "layout", "symbol pilots")
+        if spec.get("args"):
+            from ...symbol.layout import load_layout
+            layout = load_layout(layout, **spec["args"])
         make = lambda: symbol.Pilots(layout, **_given(spec, ("data", "pilots", "repeat")), name=spec.get("id", "pilots"))
         return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "puncture": # {"symbol": "puncture", "every": 36, "at": [35], "value": -1}: P25's status symbols
@@ -196,6 +199,9 @@ def _link(kind, spec, rep, ctx):
         name = _need(spec, "name", f"link {kind}")
         def make():
             op = link.load(f"{kind}/{name}", **spec.get("args", {}))
+            if kind == "crc" and spec.get("scramble"): # Scrambled before the check: taken off after it
+                from ... import code
+                op.scramble = code.scram.load(spec["scramble"])
             if kind == "header" and spec.get("select"): # {"select": {"isi": 1}}: only the frames with those field values
                 op.select = dict(spec["select"])
             if kind == "header" and spec.get("length") is not None: # A framed header's frame length, from the profile

@@ -30,7 +30,11 @@ def _deemphasis(spec, ctx):
 @_one
 def _shift(spec, ctx):
     from ... import signal
-    return signal.filters.ShiftFreq(_need(spec, "freq", "signal shift"))
+    if ("freq" in spec) == ("cycles" in spec):
+        raise ConfigError("signal shift: `freq` [Hz] or `cycles` (turns a sample), one of the two")
+    if "cycles" in spec: # (whatever the rate: a rotation per symbol taken off)
+        return signal.filters.ShiftFreqIdx(spec["cycles"])
+    return signal.filters.ShiftFreq(spec["freq"])
 
 @register_step("signal", "conjugate")
 @_one

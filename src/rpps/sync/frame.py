@@ -125,6 +125,10 @@ class FrameSync(Stage):
         cuts the frame there). `length` and `overlap` do not go with it.
     first: the number the first frame is published with (`frame`), for a numbering known to start elsewhere (where in a
         multiframe a recording begins).
+    best: one frame, the strongest match of the whole stream (its metric times the gain it measures; with a `length`,
+        of those whose frame is all there), given when the stream ends: a burst cut out as a stream of
+        its own with a word too short for a threshold to tell its first match in the noise ahead of the burst from the one
+        in it. The stream is held until then. Not with `period`, `count`, `overlap` or cfo "track".
     count: frames to find in a stream, then no more searching (None: all; a burst's runner: 1, as data later in the burst
         can pass for the word).
     cfo: take the carrier frequency its preamble measured off each frame too (within +-1/L cycles a symbol: a larger
@@ -154,7 +158,7 @@ class FrameSync(Stage):
 
     def __init__(self, preamble, words=None, threshold=None, max_length=None, name="frame", pending=False, device=False,
                  before=0, length=None, segments=1, scale=False, classify=None, margin=0.1, min_symbols=64, polarity=True,
-                 cfo=False, count=None, memory=32, overlap=False, period=None, slack=0, first=0):
+                 cfo=False, count=None, memory=32, overlap=False, period=None, slack=0, first=0, best=False):
         if preamble is None and not pending:
             raise ValueError("FrameSync: a preamble, or pending=True (set_template gives it later)")
         if pending and words is not None:
@@ -182,7 +186,9 @@ class FrameSync(Stage):
         self.slack = int(slack)
         if self.period is not None and (self.period <= 0 or not 0 <= self.slack < self.period or length is not None or overlap):
             raise ValueError("FrameSync: `period` > 0 with 0 <= `slack` < period, without `length` and `overlap`")
-        self.first = int(first)
+        self.first, self.best = int(first), bool(best)
+        if self.best and (period is not None or count is not None or overlap or cfo == "track"):
+            raise ValueError("FrameSync: `best` takes no `period`, `count`, `overlap` or cfo \"track\"")
         self.length, self.overlap = None, bool(overlap)
         self.control(length=length)
         self.scale = bool(scale)
@@ -254,7 +260,7 @@ class FrameSync(Stage):
     def new_state(self, meta):
         return SimpleNamespace(buf=np.zeros(0, np.complex128), base=None, searched=None, start=None, phase=0.0, k=0,
                                metric=0.0, p=None, info=None, queue=[], floor=None, last=None, real=None, modulation=None,
-                               est={}, found=0, R=0j, w=None, n=0, sig=None, since=0)
+                               est={}, found=0, R=0j, w=None, n=0, sig=None, since=0, top=[])
 
     @property
     def _plain(self):
@@ -420,6 +426,12 @@ class FrameSync(Stage):
             p = st.base + i
             if st.last is not None and p - st.last < L:
                 continue
+            if self.best: # Held until the stream ends: the strongest so far
+                if p - before >= st.floor:
+                    info = self._measure(st.buf[i:i + L], alt, ph, m, st.real)
+                    score = m*info["scale"] # (a match in the noise or a pulse's tail beside the burst is weak in both)
+                    st.top = st.top + [(p - before, score, p, info)]
+                continue
             if self.count is not None and st.found >= self.count: # (a burst's one frame: no more searching in it)
                 break
             st.found += 1
@@ -443,6 +455,15 @@ class FrameSync(Stage):
             else:
                 st.queue.append((f, f + self.length, p, info))
                 st.floor = f if self.overlap else f + self.length
+        if self.best and flush and st.top:
+            # (of a fixed length: only matches whose frame is all there, so a postamble equal to the preamble is not taken)
+            whole = [c for c in st.top if self.length is None or c[0] + self.length <= end + L//2]
+            f, _, p, info = max(whole or st.top, key=lambda c: c[1])
+            st.top = []
+            if self.length is None:
+                st.start, st.p, st.info = f, p, info
+            else:
+                st.queue.append((f, f + self.length, p, info))
         if self.period is not None:
             n_out = self._grid(st, end, flush, out, meta, n_out)
         while self.period is None and st.queue and (st.queue[0][1] <= end or flush): # Frames of a fixed length that are all in (or all there is)
@@ -459,6 +480,7 @@ class FrameSync(Stage):
         # Keep what may still hold a frame or a preamble (and the symbols ahead of one)
         held = [st.start] if st.start is not None else []
         held += [q[0] for q in st.queue]
+        held += [c[0] for c in st.top]
         keep_from = max(min(held + [st.searched - L - before]), st.base)
         cut = keep_from - st.base
         st.buf, st.base = st.buf[cut:], st.base + cut

@@ -41,6 +41,8 @@ class Profile:
         self.name, self.obj = name, obj
         self.comment, self.ref = obj.get("comment", ""), obj.get("ref", "")
         self.params = dict(params or {})
+        self.given = {} # The params it was loaded with (`load`), which a burst's own are put over
+        self._loaded, self._variants = False, {}
         self._sync = {k: _config.Keys(dict(v)) for k, v in (sync or {}).items()} # (what reads them is recorded: _check_keys)
         if "steps" not in obj or not obj["steps"]:
             raise ConfigError(f"profile {name}: no steps")
@@ -50,9 +52,33 @@ class Profile:
         self.controls = _control.parse(obj.get("controls"), self.flat(self.steps) + branch, f"profile {name}")
         if self.steps[-1].category == "branch" and obj.get("parallel"):
             raise ConfigError(f"profile {name}: a parallel region and branches together are not supported")
+        for header, e in self.controls.items():
+            if not e.params:
+                continue
+            hits = [st for st in self.steps if st.id == header]
+            if not hits or not self._cuts(hits[0]):
+                raise ConfigError(f"profile {name}: controls[{header!r}] \"params\" load a burst's own steps: only a burst "
+                                  f"or search step's entry has them")
+            if bad := sorted(set(e.params) - set(self.params)):
+                raise ConfigError(f"profile {name}: controls[{header!r}] gives {bad}, which are not params of the profile "
+                                  f"({sorted(self.params)})")
         self.region = _parallel.plan(obj.get("parallel"), self.steps, self.controls, f"profile {name}")
         self.capture = self._captures(obj.get("capture"))
         self._check_keys()
+
+    def variant(self, params, entry):
+        """This profile loaded with `params` over what it was loaded with, the other params `entry` gives (a burst's:
+        controls "params") left to their defaults or a "table" param's row; itself when `params` is empty. Cached"""
+        if not params:
+            return self
+        if not self._loaded:
+            raise ConfigError(f"profile {self.name}: controls \"params\" need a profile loaded by name (rp.profile.load)")
+        key = _control.field_key(params)
+        if key not in self._variants:
+            base = {k: v for k, v in self.given.items() if k not in entry.params}
+            sync = {k: dict(dict.items(v)) for k, v in self._sync.items()}
+            self._variants[key] = load(self.name, sync, **{**base, **params})
+        return self._variants[key]
 
     def _captures(self, spec):
         """The capture rules ("capture": rpps.link.capture): one per message kind the profile gives"""
@@ -333,7 +359,7 @@ class Profile:
         if not steps:
             raise ConfigError(f"profile {self.name}: no step left to receive {sorted(kinds)} with")
         if (k := next((i for i, st in enumerate(steps) if self._cuts(st)), None)) is not None:
-            run = self._burst_rx(steps, k, lambda: prune([st for st in self._build() if keep(st)]), parallel)
+            run = self._burst_rx(steps, k, lambda p: prune([st for st in p._build() if keep(st)]), parallel)
         elif steps[-1].category == "branch":
             run = self._branch_rx(steps, parallel)
         else:
@@ -372,17 +398,20 @@ class Profile:
         if sum(map(self._cuts, steps)) > 1:
             raise ConfigError(f"{where}: one burst step")
         pre = Runner(self._slots(steps[:k]), f"{self.name} rx", self.controls, "rx", profile=self.name) if k else None
-        made = []
-        def make_post():
-            """The steps after the burst step, a copy of them built once: a burst's controls change its own operators,
-            and copying is many times cheaper than building from the definitions (a burst can be a millisecond)"""
-            if not made:
-                made.append(build()[k + 1:])
-            post = copy.deepcopy(made[0])
+        entry = self.controls.get(steps[k].id)
+        made = {}
+        def make_post(params=None):
+            """The steps after the burst step, a copy of them built once (once per set of the burst's own `params`): a
+            burst's controls change its own operators, and copying is many times cheaper than building from the
+            definitions (a burst can be a millisecond)"""
+            p = self.variant(params, entry)
+            if p not in made:
+                made[p] = build(p)[k + 1:]
+            post = copy.deepcopy(made[p])
             if post and post[-1].category == "branch": # Every burst's own trunk and branches
-                return self._branch_rx(post, None)
-            return Runner(self._slots(post), f"{self.name} rx (burst)", self.controls, "rx", profile=self.name)
-        return BurstRunner(pre, steps[k].obj, make_post, f"{self.name} rx", self.controls.get(steps[k].id))
+                return p._branch_rx(post, None)
+            return Runner(p._slots(post), f"{self.name} rx (burst)", p.controls, "rx", profile=self.name)
+        return BurstRunner(pre, steps[k].obj, make_post, f"{self.name} rx", entry)
 
     def _branch_rx(self, steps, parallel):
         """The receive side of a profile that ends in branches (rpps.profile.branch)"""
@@ -456,10 +485,12 @@ class Profile:
             raise ConfigError(f"profile {self.name}: one burst step")
         k = k[0]
         pre = Runner(self._tx_slots(built[:k]), f"{self.name} tx", self.controls, "tx", profile=self.name) if k else None
-        def make_post():
-            post = self._build()[k + 1:]
-            return Runner(self._tx_slots(post), f"{self.name} tx (burst)", self.controls, "tx", profile=self.name)
-        return BurstTxRunner(make_post, built[k].tx[0][1], pre, f"{self.name} tx", self.controls.get(built[k].id))
+        entry = self.controls.get(built[k].id)
+        def make_post(params=None):
+            p = self.variant(params, entry)
+            post = p._build()[k + 1:]
+            return Runner(p._tx_slots(post), f"{self.name} tx (burst)", p.controls, "tx", profile=self.name)
+        return BurstTxRunner(make_post, built[k].tx[0][1], pre, f"{self.name} tx", entry)
 
     def __repr__(self):
         return f"<Profile {self.name}: " + ", ".join(f"{s.category}:{s.kind}" for s in self.steps) + ">"
@@ -476,7 +507,9 @@ def load(name, sync=None, **params):
     if file is None:
         raise FileNotFoundError(f"profile/{name}: not found, have {_config.ls('profile')}")
     resolved = _config.resolve(_config.read(file), params, f"profile/{name}")
-    return Profile(name, resolved, sync=sync, params=_config.declared(resolved))
+    out = Profile(name, resolved, sync=sync, params=_config.declared(resolved))
+    out.given, out._loaded = dict(params), True
+    return out
 
 def ls(blind=False):
     """The profiles there are: {family: [modes]}

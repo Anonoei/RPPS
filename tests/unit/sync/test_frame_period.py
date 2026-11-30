@@ -59,3 +59,25 @@ def test_a_frame_step_modulates_its_word(rng):
     rx = p.rx()
     out = rx(rp.Data(x, sps=sps, flush=True))
     assert abs((len(x) - len(out.data)) - (60 + 2)*sps) <= 1 # The output starts at the template: the word's 2nd symbol on
+
+@pytest.mark.parametrize("cut", [10**6, 1, 97])
+def test_best_takes_the_streams_strongest_whole_frame(rng, cut):
+    """A weak copy ahead of the burst and a postamble equal to the preamble are passed over"""
+    word, x = _stream(rng, [300, 440], 500)
+    x[40:40 + L] = 0.01*word # (a pulse's tail: a perfect match of no strength)
+    x[20:40] = x[72:90] = 0
+    fs = rp.sync.FrameSync(word, threshold=0.7, length=190, best=True)
+    cuts = [0] + [cut]*(len(x)//cut) + [len(x) % cut] if cut < len(x) else [0, len(x)]
+    y, log = _run_at(fs, x, cuts)
+    assert log == [300] and len(y) == 190
+    with pytest.raises(ValueError, match="best"):
+        rp.sync.FrameSync(word, best=True, count=1)
+
+def _run_at(fs, x, cuts):
+    stream, out, at = None, [], 0
+    for i, c in enumerate(cuts):
+        d = rp.Data(x[at:at + c], stream=stream, flush=(i == len(cuts) - 1), sps=1)
+        stream = d.stream
+        out.append(np.asarray((d + fs).data))
+        at += c
+    return np.concatenate(out), [a for op, f, a, *_ in of(stream).published if op is fs]

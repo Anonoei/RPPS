@@ -54,6 +54,9 @@ LIVE (in place, keeping its state) or RESTART (rebuilt from the position: what w
 A parameter it does not declare cannot be controlled, and the loader refuses a profile that tries. A change applied to a
 step marks a frame start for it, so frame-scoped steps (a header remover, a pilot remover) restart their frame there.
 
+**A burst's own chain:** the entry of a burst or search step may also load the steps after it per burst, `"params":
+{profile parameter: source}` (rpps.profile.burst).
+
 **Load arguments:** a step that loads a definition (a code, scrambler, sequence, link definition; a "class" step's class)
 also takes any argument of that load, as "args.<key>" ("params.<key>" for a constellation):
 
@@ -150,7 +153,7 @@ class Entry:
     """One entry of a profile's `controls`: the fields of one header step and the parameters they drive (see module)"""
     def __init__(self, header, obj, where):
         self.header = header
-        if not isinstance(obj, dict) or "drive" not in obj:
+        if not isinstance(obj, dict) or ("drive" not in obj and "params" not in obj):
             raise ConfigError(f"{where}: controls[{header!r}] needs 'drive': {{step id: {{parameter: source}}}}")
         self.table = table(obj["table"]) if obj.get("table") else None
         self.defaults = dict(obj.get("default", {}))
@@ -160,7 +163,8 @@ class Entry:
         self.on = obj.get("on", "both")
         if self.on not in ("rx", "tx", "both"):
             raise ConfigError(f"{where}: controls[{header!r}] 'on' is rx, tx or both, not {self.on!r}")
-        self.drive = {sid: dict(ps) for sid, ps in obj["drive"].items()}
+        self.drive = {sid: dict(ps) for sid, ps in obj.get("drive", {}).items()}
+        self.params = dict(obj.get("params", {})) # {profile parameter: source}: a burst step's (rpps.profile.burst)
 
     def __repr__(self):
         return f"<Entry {self.header} -> {sorted(self.drive)}>"
@@ -184,6 +188,12 @@ class Entry:
                 if v is not _NA:
                     out.setdefault(sid, {})[p] = v
         return out, row
+
+    def load_values(self, fields):
+        """{profile parameter: value} these fields give ("params"): what a burst's own chain is loaded with"""
+        names, _ = self.names(fields)
+        out = {p: self._value(src, names, fields) for p, src in self.params.items()}
+        return {p: v for p, v in out.items() if v is not _NA and v is not None}
 
     @staticmethod
     def _value(src, names, fields):
