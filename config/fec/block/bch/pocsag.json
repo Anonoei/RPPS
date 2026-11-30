@@ -1,0 +1,15 @@
+{
+  "type": "cyclic",
+  "comment": [
+    "POCSAG codeword: the (31,21) BCH code, g(x) = x^10+x^9+x^8+x^6+x^5+x^3+1, and an even parity bit over the 31 (32",
+    "bits, the 21 information bits first). Corrects two errors and detects three"
+  ],
+  "ref": "ITU-R M.584-2 Annex 1 1.4",
+  "tags": ["pocsag"],
+  "n": 31,
+  "k": 21,
+  "poly": "0x769",
+  "extend": true,
+  "t": 2,
+  "decoder": "syndrome"
+}

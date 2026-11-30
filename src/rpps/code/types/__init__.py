@@ -4,6 +4,8 @@ A code type subclasses `rpps.code.types._code._code` and defines `_decode(x, ...
 None)`, keeping nothing of the call on itself, so one loaded (cached) code decodes on several threads at once. Soft or
 path outputs are methods that return them too (`app` of BCJR and turbo, `paths` of fsm), never attributes.
 
+Trellis decoders share one description (`Trellis`) and one soft-in soft-out algorithm (`siso`, see `trellis`).
+
 ## A trellis, worked
 
 The rate 1/2, constraint length 3 code with generators 101 and 111 (state = the last two input bits):
@@ -31,15 +33,33 @@ graph LR
     S11 -- 1/01 --> T11
 ```
 
-`fsm` holds such tables for any code (`output[s][u]`, `next[s][u]`); `viterbi` and `bcjr` decode on them.
+`fsm` holds such tables for any code (`output[s][u]`, `next[s][u]`); `Trellis.feedforward` makes them from a
+convolutional code's generators. `viterbi` takes the likeliest path through them, `bcjr` each bit's probability.
+
+## Weak signals
+
+Three decoders search for the likeliest word where the algebraic or iterative one gives up; each says how it knows a
+word is not an accident of the noise (`soft`: the information density, or the message's CRC).
+
+| Decoder | For | Search |
+|---|---|---|
+| `sequential` | convolutional codes of long constraint length (WSPR's K = 32) | the code tree, best path first |
+| `osd` | any short binary linear code; the `ldpc` "osd" key after belief propagation | error patterns on the most reliable basis |
+| `rs_soft` | Reed-Solomon (JT65) | errors-and-erasures trials picked by symbol reliabilities |
+
+Taking decoded signals out of the samples, to decode what they cover, is `rpps.sync.cancel`.
 """
 from ._code import REGISTRY, register
 from .bchgf import bchgf
 from .ira import ira_checks, ira_encode
 from .conv import conv
-from .interleave import forney, block_interleaver, rowcol
+from .interleave import forney, block_interleaver, block_shifted, rowcol
+from .permutation import permutation
+from .uep import uep
+from .concat import concat
 from .fsm import fsm
 from .turbo import turbo, rsc, qpp
+from .duobinary import turbo_duo
 from .ratematch import ratematch
 from .nr_polar import nr_polar
 from .nr_ldpc import nr_ldpc
@@ -48,11 +68,16 @@ from .ldpc import ldpc, gallager
 from .linear import linear
 from .expr import expr
 from .layout import arranged
+from .segmented import segmented
 from .cyclic import cyclic
 from .syndrome import syndrome
 from .repeat import repeat
 from .rs import rs
+from .rs_soft import rs_soft
 from .polar import polar
 from .rm import rm
 from .viterbi import viterbi
-from .trellis import Trellis, bcjr, bcjr_conv, trellis
+from .sequential import sequential
+from .osd import osd
+from .trellis import Trellis, Posterior, siso, bit_llrs
+from .mapdec import bcjr_conv, trellis

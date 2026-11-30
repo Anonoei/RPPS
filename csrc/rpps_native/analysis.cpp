@@ -22,7 +22,7 @@ inline double wrap(double a) {
     return a < 0 ? a + TWO_PI : a;
 }
 
-// rpps.analysis.cpm._mlse_python: per-survivor Viterbi over binary CPM with h = 1/2. r: n*ns samples; Q (L, ns): the
+// rpps.analysis.modulation.cpm._mlse_python: per-survivor Viterbi over binary CPM with h = 1/2. r: n*ns samples; Q (L, ns): the
 // phase a symbol j back adds at sample n; atab (2, 8): alpha for (parity, b_k + 2 b_{k-1} + 4 b_{k-2}); S state bits.
 // Returns (bits (n,), the best path's metric).
 py::tuple cpm_psp(carray<std::complex<double>> r, carray<double> Q, carray<int8_t> atab, int S, int parity, double k1, double k2) {

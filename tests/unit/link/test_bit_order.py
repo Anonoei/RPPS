@@ -58,7 +58,7 @@ def test_802154_low_nibble_first():
     p = rp.profile.load("ieee802154/2450")
     chips = rp.sequence.load("ieee802154_2450").chips
     tx = p.tx()
-    spread = next(op for how, op in tx if type(op).__name__ == "Spread")
+    spread = next(op for how, op in tx if type(op).__name__ == "Keying")
     lsb = next(op for how, op in tx if "lsb_first" in type(op).__name__)
     sym = np.asarray((rp.Data(bytes([0xA7]), flush=True) * lsb * spread).data)
     sym = np.stack((sym.real, sym.imag), axis=1).reshape(-1) # (pairs: even chips on I, odd on Q)

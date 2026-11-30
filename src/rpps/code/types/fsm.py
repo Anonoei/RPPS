@@ -2,6 +2,7 @@ import numpy as np
 
 from ... import _accel
 from ._code import _code, register
+from .trellis import Trellis
 
 @register("fsm")
 class fsm(_code):
@@ -15,11 +16,12 @@ class fsm(_code):
         length: message bits of a codeword (P25 TSBK: 96): each codeword a trellis of its own, from `start`, with its
               tail; encode / decode then take any number of whole codewords. Without it a call is one sequence
         symbols: {"bits": b, "levels": [...]} to decode received amplitudes instead of bits: each b-bit group of a
-              word is sent as levels[group] (ATSC: 3 bits -> -7..7). decode() then takes the amplitudes, n/b per step,
-              and the branch metric is the squared distance. {"bits": b, "points": [[re, im], ...]}: the same with points
+              word is sent as levels[group] (ATSC: 3 bits -> -7..7). decode() then takes the amplitudes, n/b per step (`taken`
+              counts them; `num` and `den` stay the code's k and n bits), and the branch metric is the squared distance. {"bits": b, "points": [[re, im], ...]}: the same with points
               of a constellation (trellis-coded modulation: Ungerboeck, pragmatic), in label order, decoding complex symbols
     Bit decoding takes hard bits or LLRs (positive = 0). decode() takes one sequence, decode_batch() a (W, ...) array
-    of independent ones (all the same length) and returns the input bits of each.
+    of independent ones (all the same length) and returns the input bits of each (several such encoders interleaved
+    symbol by symbol: `rp.code.Commutator`).
     With status=True, each sequence's errors are the received bits (hard decided) that differ from its decoded path's words.
     """
     soft = True
@@ -59,26 +61,21 @@ class fsm(_code):
         self.length = None if length is None else int(length)
         if self.length is not None and (self.length <= 0 or self.length % k):
             raise ValueError(f"length {self.length}: a positive number of {k}-bit input words")
+        # What a step takes in decoding: n bits, or n/bits amplitudes (points) of them
+        self.per = n if symbols is None else n // self.sym_bits
         if self.length is None:
             super().__init__(log, None, k, n)
+            self.taken = self.per # (`num` and `den` are the code's bits; decoding takes a step's amplitudes)
         else: # Whole codewords: the message bits in, its steps and tail's words out (as amplitudes: n/bits of them a step)
-            per = n // int(symbols["bits"]) if symbols is not None else n
-            super().__init__(log, None, self.length, (self.length//k + self.tail)*per)
-        # Predecessors of each state: every (state, input) pair that leads there
-        pred = [[] for _ in range(S)]
-        for s in range(S):
-            for u in range(U):
-                pred[nxt[s, u]].append((s, u))
-        P = max(len(p) for p in pred)
-        if min(len(p) for p in pred) == 0:
-            raise ValueError("Some state can't be reached")
-        self.pred_s = np.array([[p[i % len(p)][0] for i in range(P)] for p in pred]) # (S, P), padded by repeating
-        self.pred_u = np.array([[p[i % len(p)][1] for i in range(P)] for p in pred])
-        self.out_bits = ((out[..., None] >> np.arange(n - 1, -1, -1)) & 1).astype(np.uint8) # (S, U, n)
-        # For rpps._native: branch j into s sends word _pat[s, j]; _tab holds each word's bits (or its amplitudes)
-        self._pred = np.ascontiguousarray(self.pred_s, dtype=np.int32)
-        self._pat = np.ascontiguousarray(out[self.pred_s, self.pred_u], dtype=np.int32)
+            super().__init__(log, None, self.length, (self.length//k + self.tail)*self.per)
         word_bits = ((np.arange(1 << n)[:, None] >> np.arange(n - 1, -1, -1)) & 1)
+        tr = self.trellis = Trellis(nxt, out, word_bits) # A branch's label is its output word
+        if not tr.pred_valid[:, :, 0].all():
+            raise ValueError("Some state can't be reached")
+        self.out_bits = tr.words[0] # (S, U, n)
+        # For rpps._native: branch j into s sends word _pat[s, j]; _tab holds each word's bits (or its amplitudes)
+        self._pred = np.ascontiguousarray(tr.pred_state[0], dtype=np.int32)
+        self._pat = np.ascontiguousarray(out[tr.pred_state[0], tr.pred_input[0]], dtype=np.int32)
         if self.levels is None:
             self._tab = word_bits.astype(np.float64)
         else:
@@ -109,6 +106,45 @@ class fsm(_code):
             out[t] = self.out_bits[s, u]
             s = self.next[s, u]
         return out.reshape(-1).astype(bool)
+
+    def encode_ways(self, bits, states):
+        """Independent encoders side by side, each from where it left off: bits (W, T*k) and their states (W,) -> (what
+        they send, (W, T*n) bits, or with `symbols` (W, T*n/bits) amplitudes; the states after). No tail"""
+        bits = np.asarray(bits).astype(np.int64)
+        W, T = bits.shape[0], bits.shape[1]//self.k
+        u = bits[:, :T*self.k].reshape(W, T, self.k) @ (1 << np.arange(self.k - 1, -1, -1))
+        s = np.array(states, np.int64)
+        words = np.empty((W, T), np.int64)
+        g = max(1, 8//self.k) # Steps taken at once, by a table of their inputs
+        whole = T//g*g
+        if whole:
+            table_s, table_w = self._steps(g)
+            packed = u[:, :whole].reshape(W, -1, g) @ (self.U**np.arange(g - 1, -1, -1))
+            for i in range(whole//g):
+                words[:, i*g:(i + 1)*g] = table_w[s, packed[:, i]]
+                s = table_s[s, packed[:, i]]
+        for t in range(whole, T):
+            words[:, t] = self.out[s, u[:, t]]
+            s = self.next[s, u[:, t]]
+        out = (words[..., None] >> np.arange(self.n - 1, -1, -1)) & 1
+        if self.levels is None:
+            return out.reshape(W, -1).astype(bool), s
+        groups = out.reshape(W, T, self.per, self.sym_bits) @ (1 << np.arange(self.sym_bits - 1, -1, -1))
+        return self.levels[groups].reshape(W, -1), s
+
+    def _steps(self, g):
+        """(the state after, the words sent) for g steps from each state with each of their inputs (most significant first)"""
+        cached = getattr(self, "_table", None)
+        if cached is None or cached[0] != g:
+            s = np.repeat(np.arange(self.S)[:, None], self.U**g, axis=1)
+            w = np.empty((self.S, self.U**g, g), np.int64)
+            inputs = np.arange(self.U**g)
+            for i in range(g):
+                u = (inputs//self.U**(g - 1 - i)) % self.U
+                w[:, :, i] = self.out[s, u[None, :]]
+                s = self.next[s, u[None, :]]
+            cached = self._table = (g, s, w)
+        return cached[1], cached[2]
 
     def modulate(self, bits):
         """Encoded bits -> the amplitudes the `symbols` mapping sends"""
@@ -154,7 +190,7 @@ class fsm(_code):
         if self.start is not None:
             pm[:, self.start] = 0.0
         dec = np.empty((T, W, self.S), dtype=np.int64)
-        ps, pu = self.pred_s, self.pred_u
+        ps, pu = self.trellis.pred_state[0], self.trellis.pred_input[0]
         rows = np.arange(W)[:, None, None]
         for t in range(T):
             cand = pm[:, ps] + cost_of(steps[:, t])[rows, ps, pu] # (W, S, P)
@@ -183,8 +219,8 @@ class fsm(_code):
         metric = 0 if self.levels is not None else 1
         states, branch, _ = _accel.native.viterbi_batch(np.ascontiguousarray(steps, dtype=np.float64), self._tab, metric,
                                                         self._pred, self._pat, pm0, end)
-        words = self.pred_u[states, branch]
-        prev = self.pred_s[states, branch]
+        words = self.trellis.pred_input[0][states, branch]
+        prev = self.trellis.pred_state[0][states, branch]
         return words, self.out[prev, words]
 
     def _finish(self, x, soft, words, path_out):
@@ -207,7 +243,6 @@ class fsm(_code):
                 return np.zeros(0, bool), np.zeros(0, int)
             bits, errors, _ = self._batch(x, soft)
             return bits.reshape(-1), errors
-        per = self.n // self.sym_bits if self.levels is not None else self.n
-        x = x[:len(x)//per*per]
+        x = x[:len(x)//self.per*self.per]
         bits, errors, _ = self._batch(x[None], soft)
         return bits[0], errors

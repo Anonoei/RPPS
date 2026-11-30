@@ -1,0 +1,9 @@
+{
+  "type": "block",
+  "comment": "YSF data channel of 360 bits interleaver, on dibits: coded dibit i is sent as dibit i//9 + 20 (i mod 9)",
+  "ref": "g4klx MMDVMHost YSFFICH.cpp, YSFPayload.cpp, YSFConvolution.cpp (Yaesu System Fusion C4FM)",
+  "tags": ["ysf"],
+  "symbol": 2,
+  "map": "to",
+  "perm": {"n": 180, "each": "i//9 + 20*(i % 9)"}
+}

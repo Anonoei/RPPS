@@ -1,0 +1,6 @@
+{
+  "extends": "dab/transmission",
+  "comment": "DAB, transmission mode II (dab/transmission)",
+  "ref": "ETSI EN 300 401 V1.4.1",
+  "params": {"mode": 2}
+}

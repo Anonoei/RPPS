@@ -1,0 +1,11 @@
+{
+  "type": "uep",
+  "comment": [
+    "D-STAR radio header code: rate 1/2, K = 3, outputs 1 + D + D^2 then 1 + D^2, 328 bits and 2 flush bits to 660"
+  ],
+  "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
+  "tags": ["dstar"],
+  "constraint": 3,
+  "generator": [[1, 1, 1], [1, 0, 1]],
+  "parts": [{"coded": 660, "puncture": [[1], [1]]}]
+}

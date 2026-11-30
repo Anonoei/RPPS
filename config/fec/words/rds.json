@@ -1,0 +1,13 @@
+{
+  "comment": [
+    "RDS / RBDS baseband blocks: 16 information bits and a 10-bit checkword (generator x^10+x^8+x^7+x^5+x^4+x^3+1,",
+    "most significant bit first), an offset word added in turn: A, B, C (C' in version B groups, as bit B0 of block 2",
+    "says), D. Bursts of up to 5 bits are correctable"
+  ],
+  "ref": "NRSC-4-A (U.S. RBDS Standard, 2005) 2.3, annexes A and B",
+  "tags": ["rds"],
+  "k": 16,
+  "poly": "0x5B9",
+  "offsets": ["0x0FC", "0x198", {"values": ["0x168", "0x350"], "by": [1, 4]}, "0x1B4"],
+  "burst": 5
+}

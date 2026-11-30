@@ -1,0 +1,40 @@
+{
+  "comment": [
+    "GPS L1 C/A legacy navigation message from its despread prompt correlations (code and Doppler tracked before:",
+    "rpps.sync.PatternTrack, as profile gps/l1ca does), at `sps` samples a 20 ms bit (1 ms correlations: 20).",
+    "Matched filter, block timing and carrier, subframes of ten 30-bit words found by the preamble and every word's",
+    "parity (which also set the polarity), the parity checked and the data recovered word by word.",
+    "Each subframe with all ten words good is a message: the telemetry and handover words' fields, words 3 to 10 the",
+    "payload. Lock takes `acquire` subframes (6 s each)"
+  ],
+  "ref": "IS-GPS-200N 20.3",
+  "tags": ["gps"],
+  "params": {
+    "sps": {"default": 20, "type": "int", "min": 4, "comment": "samples per bit"},
+    "acquire": {"default": 2, "type": "int", "min": 1, "blind": false, "comment": "subframes scored to lock"}
+  },
+  "requires": {"baud": "50", "Fs": "baud*sps", "bw": "100", "min_samples": "Fs*24"},
+  "defaults": {
+    "timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false},
+    "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window": 0}
+  },
+  "steps": [
+    {"wave": "shape", "pulse": "rect/symbol", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"sync": "carrier"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {
+      "sync": "align",
+      "period": 300,
+      "unit": 1,
+      "acquire": {"param": "acquire"},
+      "threshold": 0.7,
+      "misses": 4,
+      "check": {
+        "all": [{"word": "0x8B", "bits": 8}, {"code": "gps_lnav", "at": [0, 30, 60, 90, 120, 150, 180, 210, 240, 270]}]
+      }
+    },
+    {"code": "words", "name": "gps_lnav"},
+    {"link": "header", "name": "gps_lnav_subframe"}
+  ]
+}

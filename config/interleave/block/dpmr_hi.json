@@ -1,0 +1,11 @@
+{
+  "type": "block",
+  "comment": [
+    "dPMR message / header information (120 bits) interleaver, 12 x 10:",
+    "Hamming words written down the columns, sent along the rows"
+  ],
+  "ref": "ETSI TS 102 658 V2.6.1 7.4",
+  "tags": ["dpmr"],
+  "map": "from",
+  "perm": {"n": 120, "each": "12*(i % 10) + i//10"}
+}

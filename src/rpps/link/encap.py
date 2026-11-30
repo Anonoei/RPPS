@@ -49,7 +49,27 @@ def _flat(v):
 
 class CRC(Encap):
     """CRC defined by config: width, poly, init, refin, refout, xorout (hex strings or ints), check value; or a composite
-    check (type "composite": CRC parts over transformed views of the message, rpps.link.check)"""
+    check (type "composite": CRC parts over transformed views of the message, rpps.link.check)
+
+    scramble: an additive scrambler (`rp.code.scram.load(...)`) for payloads that were scrambled before their check
+    was computed (the check is over the scrambled bits): taken off the payload after checking, put on before it
+    transmitting, from its start in each call's data (a frame a call). A profile's crc step names it ("scramble")
+    """
+    scramble = None
+
+    def _scrambled(self, bits):
+        return self.scramble._stream({}, "payload", np.asarray(bits, bool), False)
+
+    def encode(self, data):
+        if self.scramble is not None:
+            data = data.derive(self._scrambled(data.bits()), data.CAT, data.DT, ctx=data.ctx, rep=data.REP)
+        return super().encode(data)
+
+    def decode(self, data):
+        out = super().decode(data)
+        if self.scramble is not None and len(out):
+            out._data = self._scrambled(np.asarray(out.data))
+        return out
 
     @staticmethod
     def load(name, obj):
@@ -60,10 +80,12 @@ class CRC(Encap):
             from .checksum import checksum
             i_code = checksum(log, obj.get("algorithm", "sum"), obj.get("width", 8), obj.get("word", 8), obj.get("endian", "big"),
                               obj.get("negate", False), _int(obj, "xorout"), obj.get("refin", False), obj.get("order", "big"),
-                              _int(obj, "check") if "check" in obj else None, f"crc {name}")
+                              _int(obj, "check") if "check" in obj else None, f"crc {name}",
+                              _int(obj, "modulus") if "modulus" in obj else None)
         else:
             i_code = _crc_code(log, obj["width"], _int(obj, "poly"), _int(obj, "init"), obj.get("refin", False),
-                               obj.get("refout", False), _int(obj, "xorout"), _int(obj, "check") if "check" in obj else None)
+                               obj.get("refout", False), _int(obj, "xorout"), _int(obj, "check") if "check" in obj else None,
+                               obj.get("pad", 0), obj.get("reject_zero", False))
         impl = type(name, (CRC,), dict())
         impl.name = name
         return impl(i_code, i_code)
@@ -161,7 +183,7 @@ class Frame(Encap):
         else:
             fcs = serial.load(f"crc/{obj['fcs']}").encoder
             i_code = _hdlc_code(log, fcs, _int(obj, "flag", 0x7E), obj.get("stuff", 5), obj.get("nrzi", False),
-                                obj.get("min_bytes", 4))
+                                obj.get("min_bytes", 4), obj.get("order", "lsb"))
         impl = type(name, (Frame,), dict())
         impl.name = name
         impl.check_name = obj.get("fcs")

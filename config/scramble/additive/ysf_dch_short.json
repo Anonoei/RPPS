@@ -1,0 +1,8 @@
+{
+  "type": "additive",
+  "comment": "YSF data channel whitening, restarted every block (sequence ysf_dch_short)",
+  "ref": "g4klx MMDVMHost YSFFICH.cpp, YSFPayload.cpp, YSFConvolution.cpp (Yaesu System Fusion C4FM)",
+  "tags": ["ysf"],
+  "sequence": "ysf_dch_short",
+  "period": 96
+}

@@ -16,7 +16,8 @@
   "tags": ["ble"],
   "params": {
     "sps": {"default": 4, "comment": "samples per bit (4 MS/s: 4)"},
-    "channel": {"default": 37, "comment": "advertising channel index (37, 38, 39): seeds the whitening"}
+    "channel": {"default": 37, "comment": "advertising channel index (37, 38, 39): seeds the whitening"},
+    "rate": {"default": 1000000.0, "type": "float", "choices": [1000000.0], "comment": "bit/s: ble/adv_2m is LE 2M's"}
   },
   "requires": {
     "baud": "1e6",
@@ -29,7 +30,7 @@
     "comment": "the advertising channel follows from the carrier: 2402, 2426, 2480 MHz"
   },
   "steps": [
-    {"signal": "lowpass", "cutoff": 700000.0, "transition": 400000.0, "atten_db": 40},
+    {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
     {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.003, "gap_s": 0.001},
     {"wave": "fm", "h": 0.5, "sps": {"param": "sps"}},
     {"sync": "preamble", "id": "aa_wave", "name": "aa_wave", "sequence": "ble_adv_aa", "gate": 0.6, "correct": true},

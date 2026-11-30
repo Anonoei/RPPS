@@ -1,0 +1,11 @@
+{
+  "type": "cpm",
+  "comment": "IRIG 106 SOQPSK-TG: differential encoder, ternary precoder and the TG pulse",
+  "ref": "IRIG 106-23 Chapter 2, 2.3.3.3",
+  "tags": ["irig106"],
+  "alphabet": 2,
+  "h": "1/2",
+  "precoder": "soqpsk_irig106",
+  "reduce": 2,
+  "pulse": "wsrc/soqpsk_tg"
+}

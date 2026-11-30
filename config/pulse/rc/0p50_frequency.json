@@ -1,0 +1,11 @@
+{
+  "type": "rc",
+  "comment": [
+    "Raised-cosine frequency pulse, roll-off 0.5: 6 dB down at half the symbol rate, nothing past 0.75 of it, the",
+    "spectrum Miller's G3RUH transmit filter describes (its receive-filter compensation left out)"
+  ],
+  "ref": "J. Miller G3RUH, 9600 Baud Packet Radio Modem Design",
+  "tags": ["ax.25"],
+  "kind": "frequency",
+  "beta": 0.5
+}

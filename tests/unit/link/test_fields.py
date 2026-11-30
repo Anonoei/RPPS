@@ -206,3 +206,24 @@ def test_lists_filling_bytes_groups_and_the_rest():
         Schema([{"name": "x", "group": "nope"}])
     with pytest.raises(ConfigError):
         Schema([{"name": "x", "bytes": 2, "repeat": 3, "fields": [{"name": "y", "bits": 8}]}])
+
+def test_bytes_sent_least_significant_bit_first():
+    """"order": "lsb" on a bytes or text field: each byte sent low bit first, both ways; the schema's own order leaves
+    bytes as they are"""
+    s = Schema([{"name": "call", "type": "text", "bytes": 2, "order": "lsb"}, {"name": "raw", "type": "bytes", "bytes": 1,
+                "order": "lsb"}, {"name": "plain", "type": "bytes", "bytes": 1}], order="lsb")
+    b = s.build({"call": "AB", "raw": b"\x01", "plain": b"\x01"})
+    assert np.array_equal(b[:24], np.unpackbits(np.frombuffer(b"AB\x01", np.uint8), bitorder="little").astype(bool))
+    assert np.packbits(b[24:]).tobytes() == b"\x01"
+    assert s.parse(b)[0] == {"call": "AB", "raw": b"\x01", "plain": b"\x01"}
+
+def test_pick_gives_one_element_of_a_repeated_group_by_name():
+    spec = [{"name": "n", "bits": 4}, {"name": "list", "repeat": "n", "pick": {"match": {"id": 7}, "prefix": "mine_"},
+             "fields": [{"name": "id", "bits": 4}, {"name": "at", "bits": 4}]},
+            {"name": "next", "bits": 4, "if": "mine_at == 2"}]
+    v, used = Schema(spec).parse(bits_of((2, 4), (3, 4), (9, 4), (7, 4), (2, 4), (5, 4)))
+    assert (v["mine_id"], v["mine_at"], v["next"], used) == (7, 2, 5, 24) and len(v["list"]) == 2
+    v, _ = Schema(spec[:2]).parse(bits_of((1, 4), (3, 4), (9, 4)))
+    assert "mine_at" not in v
+    with pytest.raises(ConfigError, match="pick"):
+        Schema([{"name": "x", "bits": 4, "pick": {"match": {}, "prefix": "x_"}}])

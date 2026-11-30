@@ -1,0 +1,38 @@
+{
+  "comment": [
+    "RDS / RBDS data on an FM broadcast's 57 kHz subcarrier, given at complex baseband:",
+    "the multiplex (an FM demodulator at 75 kHz deviation) shifted down by 57 kHz and resampled to `sps` samples a bit",
+    "(1187.5 bit/s). Biphase symbols (a rectangular matched filter), block timing and carrier, differential decoding;",
+    "groups of four 26-bit blocks found by their checkwords and offset words (A, B, C or C', D), bursts of up to 5",
+    "bits corrected; each whole good group is a message: PI, group type, version, TP, PTY, and blocks 3 and 4 with",
+    "block 2's last five bits"
+  ],
+  "ref": "NRSC-4-A (U.S. RBDS Standard, 2005) 1.5-1.7, 2, annexes A and B",
+  "tags": ["rds"],
+  "params": {"sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per bit, even (9500 S/s: 8)"}},
+  "requires": {"baud": "1187.5", "Fs": "baud*sps", "bw": "4750", "min_samples": "Fs*1"},
+  "defaults": {
+    "timing": {"method": "oerder_meyr", "min_symbols": 512, "window": 0},
+    "carrier": {"method": "mpower", "order": 2, "min_symbols": 256, "window": 0}
+  },
+  "steps": [
+    {"wave": "shape", "pulse": "biphase/rect", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"sync": "carrier"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {"code": "line", "name": "nrzm"},
+    {
+      "sync": "align",
+      "period": 26,
+      "unit": 1,
+      "acquire": 8,
+      "threshold": 0.6,
+      "misses": 12,
+      "polarity": false,
+      "start": "pattern",
+      "check": {"code": "rds"}
+    },
+    {"code": "words", "name": "rds"},
+    {"link": "header", "name": "rds_group"}
+  ]
+}

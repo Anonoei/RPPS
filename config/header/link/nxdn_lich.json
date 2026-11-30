@@ -1,0 +1,21 @@
+{
+  "type": "link",
+  "comment": [
+    "NXDN link information channel, 8 bits (the first bit of eight dibits):",
+    "RF channel type, functional channel type (0 SACCH single, 1 UDCH, 2 SACCH superframe, 3 SACCH idle), steal option",
+    "(3 none, 1 first half FACCH1, 2 second, 0 both), direction, parity"
+  ],
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "order": "msb",
+  "fields": [
+    {"name": "rfct", "bits": 2, "enum": {"0": "RCCH", "1": "RTCH", "2": "RDCH", "3": "composite"}},
+    {"name": "usc", "bits": 2},
+    {"name": "option", "bits": 2},
+    {"name": "direction", "bits": 1},
+    {"name": "parity", "bits": 1}
+  ],
+  "payload": "0",
+  "framed": true,
+  "length": 8
+}

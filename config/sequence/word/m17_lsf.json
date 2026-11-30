@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "M17 lsf sync burst, 8 outer symbols (+3 +3 +3 +3 -3 -3 +3 -3) before each frame's 368 payload bits",
+  "ref": "M17 Protocol Specification, Data Link Layer, Synchronization Burst",
+  "tags": ["m17"],
+  "word": "0x55F7",
+  "bits": 16,
+  "order": "msb"
+}

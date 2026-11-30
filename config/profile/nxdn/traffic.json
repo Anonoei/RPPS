@@ -1,0 +1,94 @@
+{
+  "comment": [
+    "NXDN conventional and trunked traffic channels: 4FSK at 2400 (6.25 kHz) or 4800 symbols a second (12.5 kHz,",
+    "`symbol_rate`), root-raised-cosine 0.2, the sinc part of the receive filter the discriminator's integration over",
+    "a symbol. Each 384-bit frame is found by its frame sync word (either polarity) and descrambled;",
+    "its link information channel (`lich`) says what the rest is:",
+    "the SACCH (`sacch`, and the four of a superframe joined to a layer 3 message, `layer3`), FACCH1 in either half",
+    "(`facch1`, `facch1_2`), or UDCH / FACCH2 (`udch`). Voice (AMBE) bits and the control channel (RCCH) are not read.",
+    "The capture is the channel at `sps` samples a symbol, its carrier taken off"
+  ],
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "params": {
+    "sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (24 kS/s at 2400: 10)"},
+    "symbol_rate": {"default": 2400, "choices": [2400, 4800], "comment": "symbols a second"}
+  },
+  "requires": {"baud": "symbol_rate", "Fs": "baud*sps", "bw": "2.6*symbol_rate", "min_samples": "Fs*0.4"},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "steps": [
+    {
+      "signal": "lowpass",
+      "cutoff": {"expr": "1.35*symbol_rate"},
+      "transition": {"expr": "0.6*symbol_rate"},
+      "atten_db": 40
+    },
+    {"wave": "fm", "h": {"expr": "700/symbol_rate"}, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p20", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"sync": "frame", "id": "fs", "sequence": "nxdn_fsw", "length": 192, "scale": true, "threshold": 0.9},
+    {"symbol": "constellation", "name": "ask/4level"},
+    {"code": "scramble", "id": "descramble", "name": "additive/nxdn"},
+    {
+      "branch": "frames",
+      "frame": 384,
+      "order": ["lich", "sacch", "superframe", "facch1", "facch1_2", "udch"],
+      "take": {
+        "lich": [[20, 21], [22, 23], [24, 25], [26, 27], [28, 29], [30, 31], [32, 33], [34, 35]],
+        "sacch": [[36, 96]],
+        "superframe": [[36, 96]],
+        "facch1": [[96, 240]],
+        "facch1_2": [[240, 384]],
+        "udch": [[36, 384]]
+      },
+      "select": {
+        "sacch": {"step": "lich", "fresh": true, "when": "rfct != 0 and usc != 1"},
+        "superframe": {"step": "lich", "fresh": true, "when": "rfct != 0 and usc == 2"},
+        "facch1": {"step": "lich", "fresh": true, "when": "rfct != 0 and usc != 1 and (option == 0 or option == 1)"},
+        "facch1_2": {"step": "lich", "fresh": true, "when": "rfct != 0 and usc != 1 and (option == 0 or option == 2)"},
+        "udch": {"step": "lich", "fresh": true, "when": "rfct != 0 and usc == 1"}
+      },
+      "branches": {
+        "lich": [{"link": "header", "id": "lich", "name": "nxdn_lich"}],
+        "sacch": [
+          {"code": "interleave", "id": "sacch_il", "name": "block/nxdn_sacch"},
+          {"code": "block", "id": "sacch_conv", "name": "uep/nxdn_sacch"},
+          {"link": "header", "id": "sacch", "name": "nxdn_sacch"}
+        ],
+        "superframe": [
+          {"code": "interleave", "id": "sf_il", "name": "block/nxdn_sacch"},
+          {"code": "block", "id": "sf_conv", "name": "uep/nxdn_sacch"},
+          {"link": "header", "id": "sf_sacch", "name": "nxdn_sacch"},
+          {
+            "link": "reassemble",
+            "id": "joined",
+            "params": ["structure"],
+            "unit": 18,
+            "index": "3 - structure",
+            "segments": "4"
+          },
+          {"link": "header", "id": "layer3", "name": "nxdn_l3"}
+        ],
+        "facch1": [
+          {"code": "interleave", "id": "facch1_il", "name": "block/nxdn_facch1"},
+          {"code": "block", "id": "facch1_conv", "name": "uep/nxdn_facch1"},
+          {"link": "header", "id": "facch1", "name": "nxdn_facch1"}
+        ],
+        "facch1_2": [
+          {"code": "interleave", "id": "facch1_2_il", "name": "block/nxdn_facch1"},
+          {"code": "block", "id": "facch1_2_conv", "name": "uep/nxdn_facch1"},
+          {"link": "header", "id": "facch1_2", "name": "nxdn_facch1"}
+        ],
+        "udch": [
+          {"code": "interleave", "id": "udch_il", "name": "block/nxdn_udch"},
+          {"code": "block", "id": "udch_conv", "name": "uep/nxdn_udch"},
+          {"link": "header", "id": "udch", "name": "nxdn_udch"}
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "sf_sacch": {"drive": {"joined": {"frame": "frame_bits", "structure": "structure"}}},
+    "joined": {"drive": {"layer3": {"frame": "frame"}}}
+  }
+}

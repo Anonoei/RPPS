@@ -21,7 +21,7 @@ def test_every_profile_says_what_it_needs():
             assert r["Fs"] is None and r["bw"] is None
         else:
             assert r["Fs"] >= r["bw"] > 0
-        assert i.kinds or i.name.startswith(("ieee80211b/1m", "ieee80211b/2m", "ieee802154/")) # (no frame step of their own)
+        assert i.kinds or i.name.startswith(("ieee80211b/1m", "ieee80211b/2m", "ieee802154/", "irig106/", "milstd188181/")) # (no frame step of their own)
         json.dumps(i.to_dict())
 
 def test_requires_follow_the_params_and_baud():

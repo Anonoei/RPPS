@@ -35,6 +35,17 @@ slow loop carries the estimate from window to window; [`rpps.sync`](../api/sync.
 --8<-- "examples/channel_and_sync.py"
 ```
 
+## Continuous-phase modulation
+
+`rp.wave.CPM` sends MSK, GMSK, PCM/FM, SOQPSK (IRIG 106 and MIL-STD-188-181) and ARTM CPM from definitions
+(`config/cpm`: alphabet, modulation indices, frequency pulse, precoder; your own signal is a new file).
+`rp.sync.CPMSync` and `rp.wave.CPMDemod` receive them coherently and give LLRs; their docstrings
+([`rpps.wave`](../api/wave.md)) say what each estimates and where it stops.
+
+```python
+--8<-- "examples/cpm.py"
+```
+
 ## Sources, sinks and carried state
 
 Iterating a source carries `stream` and `ctx` for you; calling stages by hand, pass them on yourself.

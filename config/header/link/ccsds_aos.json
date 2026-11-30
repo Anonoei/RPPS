@@ -1,0 +1,24 @@
+{
+  "type": "link",
+  "comment": [
+    "CCSDS AOS transfer frame primary header, without frame header error control:",
+    "version (01), spacecraft id, virtual channel id (63: idle data), the virtual channel frame count, replay and",
+    "frame count cycle flags and the cycle. Framed: the frame's length is the profile's;",
+    "the payload is everything after the header (insert zone, data field, operational control field)"
+  ],
+  "ref": "CCSDS 732.0-B-4 4.1.2",
+  "tags": ["ccsds"],
+  "order": "msb",
+  "fields": [
+    {"name": "version", "bits": 2, "default": 1},
+    {"name": "scid", "bits": 8},
+    {"name": "vcid", "bits": 6},
+    {"name": "vc_count", "bits": 24},
+    {"name": "replay", "bits": 1},
+    {"name": "cycle_use", "bits": 1},
+    {"name": "spare", "bits": 2},
+    {"name": "cycle", "bits": 4}
+  ],
+  "payload": "length - 48",
+  "framed": true
+}

@@ -1,0 +1,388 @@
+{
+  "comment": [
+    "ISDB-T (13 segments), modes 1 to 3, any guard interval, at 512/63 MS/s (6 MHz channels).",
+    "Symbol timing and the fraction of a subcarrier from the cyclic prefix, whole subcarriers from the TMCC and",
+    "continual carriers' changes, the scattered pilots' phase from them, frames from the TMCC synchronizing word, the",
+    "channel from scattered and continual pilots. Each frame's TMCC (\"tmcc\") sets the layers:",
+    "their segments, modulation, inner code rate and time interleaving (the branches \"a\", \"b\", \"c\";",
+    "the next-parameters and the switching countdown are only reported:",
+    "new current parameters are followed from the frame that says them). A layer:",
+    "frequency deinterleaving, its segments, time deinterleaving, demapping (DQPSK from each carrier's change), bit",
+    "deinterleaving, Viterbi, byte deinterleaving, energy dispersal, RS(204,188):",
+    "its transport packets (\"ts_a\", \"ts_b\", \"ts_c\"; the first frames out are the interleavers' start-up and fail",
+    "their check). The transport stream is not remultiplexed. Mode, guard and which segments are differential are",
+    "parameters (isdbt/auto finds them). Receive only"
+  ],
+  "ref": "ARIB STD-B31 V2.2-E1",
+  "tags": ["isdb-t"],
+  "params": {
+    "mode": {
+      "default": "3",
+      "choices": {
+        "1": {"num": 1, "n": 2048, "nc": 96, "q": 1, "map": "isdbt/mode1"},
+        "2": {"num": 2, "n": 4096, "nc": 192, "q": 2, "map": "isdbt/mode2"},
+        "3": {"num": 3, "n": 8192, "nc": 384, "q": 4, "map": "isdbt/mode3"}
+      }
+    },
+    "guard": {"default": "1/8", "choices": {"1/4": {"d": 4}, "1/8": {"d": 8}, "1/16": {"d": 16}, "1/32": {"d": 32}}},
+    "partial": {
+      "default": true,
+      "type": "bool",
+      "comment": "segment 0 is the partial-reception portion (its cells interleaved on their own)"
+    },
+    "differential": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 13,
+      "comment": "DQPSK segments besides the partial-reception one: those numbered next"
+    },
+    "partial_differential": {"default": false, "type": "bool", "comment": "the partial-reception segment is DQPSK"},
+    "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
+  },
+  "requires": {"baud": "512e6/63/mode.n", "Fs": "512e6/63", "bw": "5.575e6", "min_samples": "Fs*0.7"},
+  "steps": [
+    {
+      "sync": "ofdm",
+      "id": "symbols",
+      "n_fft": {"param": "mode.n"},
+      "n_cp": {"expr": "mode.n//guard.d"},
+      "window": 0.008
+    },
+    {
+      "wave": "ofdm",
+      "map": {"param": "mode.map"},
+      "args": {
+        "cp": {"expr": "mode.n//guard.d"},
+        "partial": {"param": "partial"},
+        "nd": {"param": "differential"},
+        "pd": {"param": "partial_differential"}
+      },
+      "back": {"expr": "mode.q*4"}
+    },
+    {
+      "sync": "ofdm",
+      "id": "carrier",
+      "method": "pilots",
+      "map": {"param": "mode.map"},
+      "args": {
+        "cp": {"expr": "mode.n//guard.d"},
+        "partial": {"param": "partial"},
+        "nd": {"param": "differential"},
+        "pd": {"param": "partial_differential"},
+        "use": "carrier"
+      },
+      "shifts": {"param": "shifts"},
+      "window": 24,
+      "name": "carrier_offset"
+    },
+    {
+      "sync": "ofdm",
+      "id": "pattern",
+      "method": "pilots",
+      "map": {"param": "mode.map"},
+      "args": {
+        "cp": {"expr": "mode.n//guard.d"},
+        "partial": {"param": "partial"},
+        "nd": {"param": "differential"},
+        "pd": {"param": "partial_differential"}
+      },
+      "shifts": 0
+    },
+    {
+      "sync": "ofdm",
+      "id": "frame",
+      "method": "word",
+      "map": {"param": "mode.map"},
+      "args": {
+        "cp": {"expr": "mode.n//guard.d"},
+        "partial": {"param": "partial"},
+        "nd": {"param": "differential"},
+        "pd": {"param": "partial_differential"},
+        "use": "tmcc"
+      },
+      "words": ["0011010111101110", "1100101000010001"]
+    },
+    {
+      "sync": "pilots",
+      "map": {"param": "mode.map"},
+      "args": {
+        "cp": {"expr": "mode.n//guard.d"},
+        "partial": {"param": "partial"},
+        "nd": {"param": "differential"},
+        "pd": {"param": "partial_differential"}
+      }
+    },
+    {
+      "branch": "layers",
+      "order": ["tmcc", "a", "b", "c"],
+      "frame": {"expr": "204*mode.n"},
+      "select": {
+        "a": {
+          "step": "tmcc",
+          "delay": 1,
+          "when": "sys == 0 and 1 <= a_segs <= 13 - 0 and a_mod <= 3 and a_rate <= 4 and a_i <= 3"
+        },
+        "b": {
+          "step": "tmcc",
+          "delay": 1,
+          "when": "sys == 0 and 1 <= b_segs <= 13 - a_segs and b_mod <= 3 and b_rate <= 4 and b_i <= 3"
+        },
+        "c": {
+          "step": "tmcc",
+          "delay": 1,
+          "when": "sys == 0 and 1 <= c_segs <= 13 - a_segs + b_segs and c_mod <= 3 and c_rate <= 4 and c_i <= 3"
+        }
+      },
+      "branches": {
+        "tmcc": [
+          {
+            "symbol": "carriers",
+            "id": "tmcc_cells",
+            "map": {"param": "mode.map"},
+            "args": {
+              "cp": {"expr": "mode.n//guard.d"},
+              "partial": {"param": "partial"},
+              "nd": {"param": "differential"},
+              "pd": {"param": "partial_differential"},
+              "use": "tmcc"
+            }
+          },
+          {"symbol": "constellation", "id": "tmcc_demap", "name": "psk/bpsk"},
+          {
+            "code": "block",
+            "id": "tmcc_code",
+            "name": "ldpc/isdbt_tmcc",
+            "args": {"m": {"expr": "mode.q*(13 + 4*(differential + (1 if partial and partial_differential else 0)))"}}
+          },
+          {"link": "header", "id": "tmcc", "name": "isdbt_tmcc"}
+        ],
+        "a": [
+          {
+            "symbol": "carriers",
+            "id": "cells_a",
+            "map": {"param": "mode.map"},
+            "args": {
+              "cp": {"expr": "mode.n//guard.d"},
+              "partial": {"param": "partial"},
+              "nd": {"param": "differential"},
+              "pd": {"param": "partial_differential"}
+            }
+          },
+          {"symbol": "differential", "id": "dqpsk_a", "lag": {"expr": "13*mode.nc"}, "on": false},
+          {
+            "symbol": "interleave",
+            "id": "frequency_a",
+            "name": "block/isdbt_frequency",
+            "args": {"mode": {"param": "mode.num"}, "partial": {"param": "partial"}, "nd": {"param": "differential"}}
+          },
+          {"symbol": "take", "id": "segments_a", "every": 13, "unit": {"param": "mode.nc"}},
+          {
+            "symbol": "interleave",
+            "id": "time_a",
+            "name": "forney/isdbt_time",
+            "args": {"nc": {"param": "mode.nc"}, "mode": {"param": "mode.num"}}
+          },
+          {"symbol": "constellation", "id": "demap_a", "name": "qam/dvbt2_qpsk"},
+          {"code": "interleave", "id": "bit_a", "name": "forney/isdbt_bit", "args": {"nc": {"param": "mode.nc"}}},
+          {"code": "conv", "id": "viterbi_a", "name": "k7_171_133/1_2"},
+          {"code": "interleave", "id": "byte_a", "name": "forney/isdbt_byte", "args": {"nc": {"param": "mode.nc"}}},
+          {"code": "scramble", "id": "energy_a", "name": "additive/isdbt_energy", "args": {"nc": {"param": "mode.nc"}}},
+          {
+            "code": "block",
+            "id": "rs_a",
+            "name": "rs/204_188",
+            "message": {
+              "kind": "ts_a",
+              "bits": 1504,
+              "check": true,
+              "fields": [{"name": "pid", "from": 11, "bits": 13}, {"name": "cc", "from": 28, "bits": 4}]
+            }
+          }
+        ],
+        "b": [
+          {
+            "symbol": "carriers",
+            "id": "cells_b",
+            "map": {"param": "mode.map"},
+            "args": {
+              "cp": {"expr": "mode.n//guard.d"},
+              "partial": {"param": "partial"},
+              "nd": {"param": "differential"},
+              "pd": {"param": "partial_differential"}
+            }
+          },
+          {"symbol": "differential", "id": "dqpsk_b", "lag": {"expr": "13*mode.nc"}, "on": false},
+          {
+            "symbol": "interleave",
+            "id": "frequency_b",
+            "name": "block/isdbt_frequency",
+            "args": {"mode": {"param": "mode.num"}, "partial": {"param": "partial"}, "nd": {"param": "differential"}}
+          },
+          {"symbol": "take", "id": "segments_b", "every": 13, "unit": {"param": "mode.nc"}},
+          {
+            "symbol": "interleave",
+            "id": "time_b",
+            "name": "forney/isdbt_time",
+            "args": {"nc": {"param": "mode.nc"}, "mode": {"param": "mode.num"}}
+          },
+          {"symbol": "constellation", "id": "demap_b", "name": "qam/dvbt2_qpsk"},
+          {"code": "interleave", "id": "bit_b", "name": "forney/isdbt_bit", "args": {"nc": {"param": "mode.nc"}}},
+          {"code": "conv", "id": "viterbi_b", "name": "k7_171_133/1_2"},
+          {"code": "interleave", "id": "byte_b", "name": "forney/isdbt_byte", "args": {"nc": {"param": "mode.nc"}}},
+          {"code": "scramble", "id": "energy_b", "name": "additive/isdbt_energy", "args": {"nc": {"param": "mode.nc"}}},
+          {
+            "code": "block",
+            "id": "rs_b",
+            "name": "rs/204_188",
+            "message": {
+              "kind": "ts_b",
+              "bits": 1504,
+              "check": true,
+              "fields": [{"name": "pid", "from": 11, "bits": 13}, {"name": "cc", "from": 28, "bits": 4}]
+            }
+          }
+        ],
+        "c": [
+          {
+            "symbol": "carriers",
+            "id": "cells_c",
+            "map": {"param": "mode.map"},
+            "args": {
+              "cp": {"expr": "mode.n//guard.d"},
+              "partial": {"param": "partial"},
+              "nd": {"param": "differential"},
+              "pd": {"param": "partial_differential"}
+            }
+          },
+          {"symbol": "differential", "id": "dqpsk_c", "lag": {"expr": "13*mode.nc"}, "on": false},
+          {
+            "symbol": "interleave",
+            "id": "frequency_c",
+            "name": "block/isdbt_frequency",
+            "args": {"mode": {"param": "mode.num"}, "partial": {"param": "partial"}, "nd": {"param": "differential"}}
+          },
+          {"symbol": "take", "id": "segments_c", "every": 13, "unit": {"param": "mode.nc"}},
+          {
+            "symbol": "interleave",
+            "id": "time_c",
+            "name": "forney/isdbt_time",
+            "args": {"nc": {"param": "mode.nc"}, "mode": {"param": "mode.num"}}
+          },
+          {"symbol": "constellation", "id": "demap_c", "name": "qam/dvbt2_qpsk"},
+          {"code": "interleave", "id": "bit_c", "name": "forney/isdbt_bit", "args": {"nc": {"param": "mode.nc"}}},
+          {"code": "conv", "id": "viterbi_c", "name": "k7_171_133/1_2"},
+          {"code": "interleave", "id": "byte_c", "name": "forney/isdbt_byte", "args": {"nc": {"param": "mode.nc"}}},
+          {"code": "scramble", "id": "energy_c", "name": "additive/isdbt_energy", "args": {"nc": {"param": "mode.nc"}}},
+          {
+            "code": "block",
+            "id": "rs_c",
+            "name": "rs/204_188",
+            "message": {
+              "kind": "ts_c",
+              "bits": 1504,
+              "check": true,
+              "fields": [{"name": "pid", "from": 11, "bits": 13}, {"name": "cc", "from": 28, "bits": 4}]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "tmcc": {
+      "on_change": true,
+      "drive": {
+        "dqpsk_a": {"on": {"calc": "a_mod == 0"}},
+        "segments_a": {
+          "first": {"calc": "min(0, 12)"},
+          "count": {"calc": "max(1, min(a_segs, 13 - min(0, 12))) if a_segs <= 13 else 1"}
+        },
+        "time_a": {"args.segments": {"calc": "a_segs if 1 <= a_segs <= 13 else 1"}, "args.length": {"calc": "a_i % 4"}},
+        "demap_a": {
+          "name": {"calc": "['qam/dvbt2_qpsk', 'qam/dvbt2_qpsk', 'qam/dvbt2_16qam', 'qam/dvbt2_64qam'][a_mod % 4]"}
+        },
+        "bit_a": {
+          "args.segments": {"calc": "a_segs if 1 <= a_segs <= 13 else 1"},
+          "args.v": {"calc": "[2, 2, 4, 6][a_mod % 4]"}
+        },
+        "viterbi_a": {
+          "name": {
+            "calc": "['k7_171_133/1_2', 'k7_171_133/2_3', 'k7_171_133/3_4', 'k7_171_133/5_6', 'k7_171_133/7_8'][a_rate % 5]"
+          }
+        },
+        "byte_a": {
+          "args.segments": {"calc": "a_segs if 1 <= a_segs <= 13 else 1"},
+          "args.v": {"calc": "[2, 2, 4, 6][a_mod % 4]"},
+          "args.rate": {"calc": "a_rate % 5"}
+        },
+        "energy_a": {
+          "args.segments": {"calc": "a_segs if 1 <= a_segs <= 13 else 1"},
+          "args.v": {"calc": "[2, 2, 4, 6][a_mod % 4]"},
+          "args.rate": {"calc": "a_rate % 5"}
+        },
+        "dqpsk_b": {"on": {"calc": "b_mod == 0"}},
+        "segments_b": {
+          "first": {"calc": "min(a_segs, 12)"},
+          "count": {"calc": "max(1, min(b_segs, 13 - min(a_segs, 12))) if b_segs <= 13 else 1"}
+        },
+        "time_b": {"args.segments": {"calc": "b_segs if 1 <= b_segs <= 13 else 1"}, "args.length": {"calc": "b_i % 4"}},
+        "demap_b": {
+          "name": {"calc": "['qam/dvbt2_qpsk', 'qam/dvbt2_qpsk', 'qam/dvbt2_16qam', 'qam/dvbt2_64qam'][b_mod % 4]"}
+        },
+        "bit_b": {
+          "args.segments": {"calc": "b_segs if 1 <= b_segs <= 13 else 1"},
+          "args.v": {"calc": "[2, 2, 4, 6][b_mod % 4]"}
+        },
+        "viterbi_b": {
+          "name": {
+            "calc": "['k7_171_133/1_2', 'k7_171_133/2_3', 'k7_171_133/3_4', 'k7_171_133/5_6', 'k7_171_133/7_8'][b_rate % 5]"
+          }
+        },
+        "byte_b": {
+          "args.segments": {"calc": "b_segs if 1 <= b_segs <= 13 else 1"},
+          "args.v": {"calc": "[2, 2, 4, 6][b_mod % 4]"},
+          "args.rate": {"calc": "b_rate % 5"}
+        },
+        "energy_b": {
+          "args.segments": {"calc": "b_segs if 1 <= b_segs <= 13 else 1"},
+          "args.v": {"calc": "[2, 2, 4, 6][b_mod % 4]"},
+          "args.rate": {"calc": "b_rate % 5"}
+        },
+        "dqpsk_c": {"on": {"calc": "c_mod == 0"}},
+        "segments_c": {
+          "first": {"calc": "min(a_segs + b_segs, 12)"},
+          "count": {"calc": "max(1, min(c_segs, 13 - min(a_segs + b_segs, 12))) if c_segs <= 13 else 1"}
+        },
+        "time_c": {"args.segments": {"calc": "c_segs if 1 <= c_segs <= 13 else 1"}, "args.length": {"calc": "c_i % 4"}},
+        "demap_c": {
+          "name": {"calc": "['qam/dvbt2_qpsk', 'qam/dvbt2_qpsk', 'qam/dvbt2_16qam', 'qam/dvbt2_64qam'][c_mod % 4]"}
+        },
+        "bit_c": {
+          "args.segments": {"calc": "c_segs if 1 <= c_segs <= 13 else 1"},
+          "args.v": {"calc": "[2, 2, 4, 6][c_mod % 4]"}
+        },
+        "viterbi_c": {
+          "name": {
+            "calc": "['k7_171_133/1_2', 'k7_171_133/2_3', 'k7_171_133/3_4', 'k7_171_133/5_6', 'k7_171_133/7_8'][c_rate % 5]"
+          }
+        },
+        "byte_c": {
+          "args.segments": {"calc": "c_segs if 1 <= c_segs <= 13 else 1"},
+          "args.v": {"calc": "[2, 2, 4, 6][c_mod % 4]"},
+          "args.rate": {"calc": "c_rate % 5"}
+        },
+        "energy_c": {
+          "args.segments": {"calc": "c_segs if 1 <= c_segs <= 13 else 1"},
+          "args.v": {"calc": "[2, 2, 4, 6][c_mod % 4]"},
+          "args.rate": {"calc": "c_rate % 5"}
+        }
+      }
+    }
+  },
+  "capture": {
+    "ts_a": {"linktype": "mpeg2_ts", "include": ["payload"], "fields": ["pid"]},
+    "ts_b": {"linktype": "mpeg2_ts", "include": ["payload"], "fields": ["pid"]},
+    "ts_c": {"linktype": "mpeg2_ts", "include": ["payload"], "fields": ["pid"]}
+  }
+}

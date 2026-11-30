@@ -1,0 +1,82 @@
+{
+  "comment": [
+    "Yaesu System Fusion (C4FM): 4FSK at 4800 symbols a second (+-900, +-2700 Hz), root-raised-cosine 0.2 at both",
+    "ends. The discriminator's levels are matched and timed, each 100 ms frame found by its 20-symbol sync (either",
+    "polarity), the dibits read. Every frame's information channel (FICH) is deinterleaved, Viterbi and Golay (24,12)",
+    "decoded and CRC checked (`fich`); by its frame and data type the payload's data channels are then deinterleaved,",
+    "decoded, dewhitened and checked: a header or terminator's two (`csd1`: destination and source; `csd2`:",
+    "downlink and uplink), V/D mode 1's (`data`), data FR's two (`data`, `data2`), V/D mode 2's (`short`).",
+    "Voice (AMBE) bits are not read. The capture is the channel at `sps` samples a symbol, its carrier taken off"
+  ],
+  "ref": "g4klx MMDVMHost (YSFDefines.h, YSFFICH.cpp, YSFPayload.cpp) and MMDVM (YSFTX.cpp)",
+  "tags": ["ysf"],
+  "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (48 kS/s: 10)"}},
+  "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.2"},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 7000.0, "transition": 3000.0, "atten_db": 40},
+    {"wave": "fm", "deviation": 2012.46118},
+    {"wave": "shape", "pulse": "rrc/0p20", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"sync": "frame", "id": "fs", "sequence": "ysf_sync", "length": 480, "scale": true, "threshold": 0.85},
+    {"symbol": "constellation", "name": "ask/4level"},
+    {
+      "branch": "frames",
+      "frame": 960,
+      "order": ["fich", "csd1", "csd2", "data", "data2", "short"],
+      "take": {
+        "fich": [[40, 240]],
+        "csd1": [[240, 312], [384, 456], [528, 600], [672, 744], [816, 888]],
+        "csd2": [[312, 384], [456, 528], [600, 672], [744, 816], [888, 960]],
+        "data": [[240, 312], [384, 456], [528, 600], [672, 744], [816, 888]],
+        "data2": [[312, 384], [456, 528], [600, 672], [744, 816], [888, 960]],
+        "short": [[240, 280], [384, 424], [528, 568], [672, 712], [816, 856]]
+      },
+      "select": {
+        "csd1": {"step": "fich", "fresh": true, "when": "fi != 1"},
+        "csd2": {"step": "fich", "fresh": true, "when": "fi != 1"},
+        "data": {"step": "fich", "fresh": true, "when": "fi == 1 and (dt == 0 or dt == 1)"},
+        "data2": {"step": "fich", "fresh": true, "when": "fi == 1 and dt == 1"},
+        "short": {"step": "fich", "fresh": true, "when": "fi == 1 and dt == 2"}
+      },
+      "branches": {
+        "fich": [
+          {"code": "interleave", "id": "fich_il", "name": "block/ysf_fich"},
+          {"code": "block", "id": "fich_conv", "name": "uep/ysf_fich"},
+          {"code": "block", "id": "golay", "name": "golay/24_12"},
+          {"link": "header", "id": "fich", "name": "ysf_fich"}
+        ],
+        "csd1": [
+          {"code": "interleave", "id": "csd1_il", "name": "block/ysf_dch"},
+          {"code": "block", "id": "csd1_conv", "name": "uep/ysf_dch"},
+          {"code": "scramble", "id": "csd1_white", "name": "additive/ysf_dch"},
+          {"link": "header", "id": "csd1", "name": "ysf_csd1"}
+        ],
+        "csd2": [
+          {"code": "interleave", "id": "csd2_il", "name": "block/ysf_dch"},
+          {"code": "block", "id": "csd2_conv", "name": "uep/ysf_dch"},
+          {"code": "scramble", "id": "csd2_white", "name": "additive/ysf_dch"},
+          {"link": "header", "id": "csd2", "name": "ysf_csd2"}
+        ],
+        "data": [
+          {"code": "interleave", "id": "data_il", "name": "block/ysf_dch"},
+          {"code": "block", "id": "data_conv", "name": "uep/ysf_dch"},
+          {"code": "scramble", "id": "data_white", "name": "additive/ysf_dch"},
+          {"link": "header", "id": "data", "name": "ysf_data"}
+        ],
+        "data2": [
+          {"code": "interleave", "id": "data2_il", "name": "block/ysf_dch"},
+          {"code": "block", "id": "data2_conv", "name": "uep/ysf_dch"},
+          {"code": "scramble", "id": "data2_white", "name": "additive/ysf_dch"},
+          {"link": "header", "id": "data2", "name": "ysf_data"}
+        ],
+        "short": [
+          {"code": "interleave", "id": "short_il", "name": "block/ysf_fich"},
+          {"code": "block", "id": "short_conv", "name": "uep/ysf_fich"},
+          {"code": "scramble", "id": "short_white", "name": "additive/ysf_dch_short"},
+          {"link": "header", "id": "short", "name": "ysf_data_short"}
+        ]
+      }
+    }
+  ]
+}

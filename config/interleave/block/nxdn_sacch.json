@@ -1,0 +1,8 @@
+{
+  "type": "block",
+  "comment": "NXDN SACCH interleaver: coded bit i is sent at 5 (i mod 12) + i//12",
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "map": "to",
+  "perm": {"n": 60, "each": "5*(i % 12) + i//12"}
+}

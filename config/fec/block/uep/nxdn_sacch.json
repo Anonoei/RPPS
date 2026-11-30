@@ -1,0 +1,12 @@
+{
+  "type": "uep",
+  "comment": [
+    "NXDN SACCH code: K = 5, outputs 1 + D^3 + D^4 then 1 + D + D^2 + D^4, the message and its CRC-6 (26 bits) with 4",
+    "flush bits, punctured to 60 bits"
+  ],
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "constraint": 5,
+  "generator": [[1, 0, 0, 1, 1], [1, 1, 1, 0, 1]],
+  "parts": [{"coded": 60, "puncture": [[1, 1, 1], [1, 1, 0]]}]
+}

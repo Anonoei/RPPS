@@ -1,0 +1,8 @@
+{
+  "type": "rrc",
+  "comment": "Root-raised-cosine, roll-off 0.3 (GOES-R HRIT/EMWIN)",
+  "ref": "NOAASIS HRIT/EMWIN reception",
+  "tags": ["ccsds"],
+  "kind": "symbol",
+  "beta": 0.3
+}

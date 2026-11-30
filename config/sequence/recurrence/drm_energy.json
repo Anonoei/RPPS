@@ -1,0 +1,10 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "DRM energy dispersal PRBS x^9 + x^5 + 1 (ES 201 980 7.2.2), x[n] = x[n-9] ^ x[n-5], from the register all ones"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1 7.2.2",
+  "tags": ["drm"],
+  "sequences": [{"length": 9, "taps": [0, 4], "init": [1, 1, 1, 1, 1, 1, 1, 1, 1]}],
+  "skip": 9
+}

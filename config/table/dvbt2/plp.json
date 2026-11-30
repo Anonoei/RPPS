@@ -1,0 +1,24 @@
+{
+  "comment": [
+    "DVB-T2 pipes' codes by PLP_FEC_TYPE (0: 16200 bits, 1: 64800) and PLP_COD, T2-base profile (tables 6, 32, 34):",
+    "the LDPC and BCH codes, K_bch (the BBFRAME's bits), K_ldpc and the codeword's bits n"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 6.1, tables 6, 32, 34",
+  "tags": ["dvb-t2"],
+  "key": ["plp_fec_type", "plp_cod"],
+  "columns": ["plp_fec_type", "plp_cod", "rate", "ldpc", "bch", "kbch", "kldpc", "n"],
+  "rows": [
+    [0, 0, "1/2", "ldpc/dvbs2_16200_1_2", "bch/dvbs2_short_1_2", 7032, 7200, 16200],
+    [0, 1, "3/5", "ldpc/dvbt2_16200_3_5", "bch/dvbs2_short_3_5", 9552, 9720, 16200],
+    [0, 2, "2/3", "ldpc/dvbs2_16200_2_3", "bch/dvbs2_short_2_3", 10632, 10800, 16200],
+    [0, 3, "3/4", "ldpc/dvbs2_16200_3_4", "bch/dvbs2_short_3_4", 11712, 11880, 16200],
+    [0, 4, "4/5", "ldpc/dvbs2_16200_4_5", "bch/dvbs2_short_4_5", 12432, 12600, 16200],
+    [0, 5, "5/6", "ldpc/dvbs2_16200_5_6", "bch/dvbs2_short_5_6", 13152, 13320, 16200],
+    [1, 0, "1/2", "ldpc/dvbs2_64800_1_2", "bch/dvbs2_1_2", 32208, 32400, 64800],
+    [1, 1, "3/5", "ldpc/dvbs2_64800_3_5", "bch/dvbs2_3_5", 38688, 38880, 64800],
+    [1, 2, "2/3", "ldpc/dvbt2_64800_2_3", "bch/dvbs2_2_3", 43040, 43200, 64800],
+    [1, 3, "3/4", "ldpc/dvbs2_64800_3_4", "bch/dvbs2_3_4", 48408, 48600, 64800],
+    [1, 4, "4/5", "ldpc/dvbs2_64800_4_5", "bch/dvbs2_4_5", 51648, 51840, 64800],
+    [1, 5, "5/6", "ldpc/dvbs2_64800_5_6", "bch/dvbs2_5_6", 53840, 54000, 64800]
+  ]
+}

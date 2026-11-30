@@ -2,8 +2,9 @@
   "type": "link",
   "comment": [
     "IEEE 802.11b long PLCP: SYNC (128 ones) and SFD 0xF3A0 before the header, then SIGNAL (the PSDU's rate in 100",
-    "kb/s: 10, 20), SERVICE, LENGTH (the PSDU's duration in microseconds) and a CRC-16 over those 32 bits, every field",
-    "least significant bit first. Rates of 1 and 2 Mb/s"
+    "kb/s: 10, 20, 55, 110), SERVICE, LENGTH (the PSDU's duration in microseconds) and a CRC-16 over those 32 bits,",
+    "every field least significant bit first. At 11 Mb/s a number of microseconds can stand for two octet counts:",
+    "SERVICE bit 7 (the length extension) then says the smaller. Rates of 1, 2, 5.5 and 11 Mb/s (CCK)"
   ],
   "ref": "IEEE 802.11-2020 16.2.2",
   "tags": ["ieee-802.11b"],
@@ -11,10 +12,14 @@
   "payload_order": "lsb",
   "fields": [
     {"name": "signal", "bits": 8, "default": 10},
-    {"name": "service", "bits": 8},
+    {
+      "name": "service",
+      "bits": 8,
+      "tx": "service % 128 + (128 if signal == 110 and (bits*10 + 109)//110*110 - bits*10 >= 80 else 0)"
+    },
     {"name": "length", "bits": 16, "tx": "(bits*10 + signal - 1)//signal"}
   ],
   "crc": "crc16_genibus",
-  "payload": "length*signal//10",
+  "payload": "(length*signal//80 - (service//128 if signal == 110 else 0))*8 if signal > 20 else length*signal//10",
   "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16}
 }

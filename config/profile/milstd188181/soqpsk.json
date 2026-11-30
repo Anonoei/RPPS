@@ -1,0 +1,16 @@
+{
+  "comment": [
+    "MIL-STD-188-181 SOQPSK (UHF SATCOM): 50 percent shaping, each rail differentially coded, received to channel bits",
+    "in order (the first on I). baud is the channel bit rate, twice the OQPSK symbol rate (4800 or 6400 bit/s on a 5",
+    "kHz channel). The preamble, start-of-message word and error correction are not handled"
+  ],
+  "ref": "MIL-STD-188-181A 5.1.3, 5.1.8",
+  "tags": ["milstd188181"],
+  "params": {"sps": {"default": 8, "type": "int", "min": 2, "comment": "samples a symbol, in and out"}},
+  "requires": {"baud": null, "Fs": "baud*sps", "bw": "1.5*baud", "min_samples": "sps*8192"},
+  "steps": [
+    {"sync": "cpm", "name": "soqpsk/milstd188181", "sps": {"param": "sps"}},
+    {"wave": "cpm", "name": "soqpsk/milstd188181", "sps": {"param": "sps"}},
+    {"code": "uncoded"}
+  ]
+}

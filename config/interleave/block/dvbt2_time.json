@@ -1,0 +1,16 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 time interleaver of one TI-block (EN 302 755 6.5.3):",
+    "its FEC blocks of ncells cells written column by column into ncells/5 rows (5 columns a block), read row by row.",
+    "blocks: FEC blocks in the TI-block"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 6.5.3, table 17",
+  "tags": ["dvb-t2"],
+  "params": {
+    "ncells": {"default": 2025, "type": "int", "min": 5},
+    "blocks": {"default": 3, "type": "int", "min": 1, "max": 1023}
+  },
+  "length": {"expr": "ncells*blocks"},
+  "cols": {"expr": "ncells//5"}
+}

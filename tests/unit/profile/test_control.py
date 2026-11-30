@@ -56,6 +56,17 @@ def test_posmap():
     m.cut(120)
     assert m.fwd(160) == 220
 
+def test_posmap_anchors_for_placing_only():
+    """A step that lost 30 items after output 100: what came out after is placed in its input; changes go on as before"""
+    m = control.PosMap()
+    m.add(0, 0, 1.0)
+    m.add(130, 100, 1.0, back=True)
+    assert m.back(99) == 99 and m.back(100) == 130 and m.copy().back(110) == 140 and m.fwd(140) == 140
+    m.add(200, 170, 2.0) # a later change of both ways
+    assert m.back(180) == 205
+    m.cut(120)
+    assert m.back(110) == 110
+
 # ---- the controls section, checked by the loader
 
 def test_none_is_refused(config_path):
@@ -160,13 +171,13 @@ def test_pl_scrambling_sequence():
     assert np.allclose(((s * ps) / rp.symbol.PhaseScramble(ps.sequence, [131072, 0])).data, x, atol=1e-5)
 
 def test_pilots_round_trip():
-    p = rp.symbol.Pilots(slots=40, pilots=True)
-    total, starts = p.layout()
-    assert starts == [16*90, 32*90 + 36] and total == 40*90 + 72
+    p = rp.symbol.Pilots("dvbs2/pilots", data=40*90)
+    f = p.frame()
+    assert [s for s, _ in f.blocks] == [16*90, 32*90 + 36] and f.total == 40*90 + 72
     x = np.exp(1j*np.arange(40*90)).astype(np.complex64)
     y = rp.Data(x, sps=1) * p
-    assert len(y) == total and np.allclose(y.data[16*90:16*90 + 36], (1 + 1j)/np.sqrt(2))
-    assert np.allclose((y / rp.symbol.Pilots(slots=40)).data, x)
+    assert len(y) == f.total and np.allclose(y.data[16*90:16*90 + 36], (1 + 1j)/np.sqrt(2))
+    assert np.allclose((y / rp.symbol.Pilots("dvbs2/pilots", data=40*90)).data, x)
 
 def test_link_header_round_trip():
     h = rp.link.load("header/ieee80211b_plcp")

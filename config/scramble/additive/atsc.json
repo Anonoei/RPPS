@@ -1,0 +1,7 @@
+{
+  "type": "additive",
+  "comment": "ATSC data randomizer: the 187 data bytes of each of a field's 312 segments, restarting at each field",
+  "tags": ["atsc"],
+  "sequence": "atsc_randomizer",
+  "period": 466752
+}

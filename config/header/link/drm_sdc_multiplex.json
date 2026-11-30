@@ -1,0 +1,26 @@
+{
+  "type": "link",
+  "comment": [
+    "DRM SDC data entity type 0, multiplex description: protection levels of parts A and B, and each stream's bytes in",
+    "them (a0, b0 for stream 0, up to stream 3). Read from the start of a data entity; \"select\" type 0, version 0"
+  ],
+  "ref": "ETSI ES 201 980 V4.2.1 6.4.3.1",
+  "tags": ["drm"],
+  "order": "msb",
+  "fields": [
+    {"name": "length", "bits": 7},
+    {"name": "version", "bits": 1},
+    {"name": "type", "bits": 4},
+    {"name": "protection_a", "bits": 2, "if": "type == 0"},
+    {"name": "protection_b", "bits": 2, "if": "type == 0"},
+    {"name": "a0", "bits": 12, "if": "type == 0 and length >= 3"},
+    {"name": "b0", "bits": 12, "if": "type == 0 and length >= 3"},
+    {"name": "a1", "bits": 12, "if": "type == 0 and length >= 6"},
+    {"name": "b1", "bits": 12, "if": "type == 0 and length >= 6"},
+    {"name": "a2", "bits": 12, "if": "type == 0 and length >= 9"},
+    {"name": "b2", "bits": 12, "if": "type == 0 and length >= 9"},
+    {"name": "a3", "bits": 12, "if": "type == 0 and length >= 12"},
+    {"name": "b3", "bits": 12, "if": "type == 0 and length >= 12"}
+  ],
+  "payload": "0"
+}

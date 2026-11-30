@@ -1,0 +1,7 @@
+{
+  "ref": "M17 Protocol Specification",
+  "tags": ["m17"],
+  "title": "M17",
+  "profile": "m17/rf",
+  "features": {"modulation": ["4fsk"], "baud": 4800, "h": {"range": [0.3, 0.37]}, "bandwidth": 9000.0}
+}

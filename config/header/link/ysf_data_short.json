@@ -1,0 +1,15 @@
+{
+  "type": "link",
+  "comment": [
+    "YSF V/D mode 2 data channel of 10 bytes, dewhitened, CRC-16;",
+    "what the bytes are follows from the frame number (0 destination, 1 source, 2 downlink, 3 uplink)"
+  ],
+  "ref": "g4klx MMDVMHost YSFFICH.cpp, YSFPayload.cpp, YSFConvolution.cpp (Yaesu System Fusion C4FM)",
+  "tags": ["ysf"],
+  "order": "msb",
+  "fields": [{"name": "data", "type": "bytes", "bytes": 10}],
+  "crc": "crc16_gsm",
+  "payload": "0",
+  "framed": true,
+  "length": 96
+}

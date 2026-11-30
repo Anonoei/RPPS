@@ -1,0 +1,13 @@
+{
+  "type": "link",
+  "comment": [
+    "IEEE 802.11a/g SIGNAL field after its Viterbi decode: RATE, a reserved bit, LENGTH (octets of the PSDU) and even",
+    "parity over the three; the six tail bits follow"
+  ],
+  "ref": "IEEE Std 802.11a-1999 17.3.4",
+  "tags": ["ieee-802.11a"],
+  "order": "lsb",
+  "fields": [{"name": "rate", "bits": 4}, {"name": "reserved", "bits": 1}, {"name": "length", "bits": 12}],
+  "crc": "parity_even",
+  "payload": "6"
+}

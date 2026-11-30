@@ -1,0 +1,10 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "ATSC data field sync's PN63, x^6 + x + 1 from the preload 100111: its output as the standard prints it.",
+    "Sent three times, the middle one inverted in every other field"
+  ],
+  "ref": "ATSC A/53 (VSB data field sync, PN63)",
+  "tags": ["atsc"],
+  "sequences": [{"length": 6, "taps": [0, 1], "init": [1, 1, 1, 0, 0, 1]}]
+}

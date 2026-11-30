@@ -1,0 +1,19 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-SH symbol interleaver, 4K: even symbols write cell q to carrier H(q), odd symbols read carrier H(q) to cell",
+    "q: one block of two symbols. On cells: rp.symbol.Interleave"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.7.2, table 5.18",
+  "tags": ["dvb-sh"],
+  "perm": {
+    "kind": "concat",
+    "parts": [
+      {
+        "kind": "inverse",
+        "of": {"kind": "lfsr", "n": 3024, "bits": 12, "taps": [0, 2], "wires": [6, 3, 0, 9, 4, 2, 1, 8, 5, 10, 7]}
+      },
+      {"kind": "lfsr", "n": 3024, "bits": 12, "taps": [0, 2], "wires": [6, 3, 0, 9, 4, 2, 1, 8, 5, 10, 7]}
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "type": "link",
+  "comment": [
+    "dPMR header or message frame's information after its Hamming decode, 80 bits:",
+    "message type, called and own identity, communication mode, version, comms format, emergency priority, message",
+    "information, and the CRC-8, not checked here (its register's initial value is not in the recommendation's text)"
+  ],
+  "ref": "ETSI TS 102 658 V2.6.1 5",
+  "tags": ["dpmr"],
+  "order": "msb",
+  "fields": [
+    {"name": "type", "bits": 4},
+    {"name": "called", "bits": 24},
+    {"name": "own", "bits": 24},
+    {"name": "mode", "bits": 3},
+    {"name": "version", "bits": 2},
+    {"name": "format", "bits": 2},
+    {"name": "emergency", "bits": 1},
+    {"name": "pm", "bits": 1},
+    {"name": "mi", "bits": 11},
+    {"name": "crc8", "bits": 8}
+  ],
+  "payload": "0",
+  "framed": true,
+  "length": 80
+}

@@ -1,0 +1,8 @@
+{
+  "type": "additive",
+  "comment": "M17 randomizer, restarted every 384-bit frame (sequence m17_randomizer)",
+  "ref": "M17 Protocol Specification, Physical Layer, Randomizer",
+  "tags": ["m17"],
+  "sequence": "m17_randomizer",
+  "period": 384
+}

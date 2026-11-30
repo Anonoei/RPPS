@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base.rpps import Stage
+from ..math.interp import parabolic_offset
+from .track import line_phasor
 
 
 class ToneLock(Stage):
@@ -16,36 +18,107 @@ class ToneLock(Stage):
         complex input: x exp(-j h phase), the tone (h = 1) moved to DC (ATSC: the pilot locks the carrier)
         real input:    2 x cos(h phase), a product detector at the harmonic (FM stereo: h = 2, the L-R subcarrier at 38 kHz)
 
+    unit "baud": f0 (and `search`) are in cycles per symbol, scaled by the stream's symbol rate (Fs / sps): a pilot at
+    -1/4 is a vestigial sideband carrier below the channel's centre (rpps.wave.VSB).
+    search: how far either side of f0 the tone may be at the start (None: the loop pulls in by itself, within about
+    Fs / (2 win)). Stretches of `acquire` samples (from the stream's start) are held and searched: the strongest line
+    within the span (a zero-padded FFT), `found` times the median power there or more, sets the oscillator's frequency
+    and phase (measured again on the stretch after, if it shows the line too: the signal may have begun part way
+    through the first), and the loop takes over from the first stretch's first sample. A stretch with no such line (nothing on the air
+    yet) goes out as the loop has it, and the next is searched.
+
     min_level: below this tone level the loop holds (a station with no pilot leaves noise there); lock_level and lock_err
     [rad] decide `locked`. min_part: at the stream's end, a last window this full still corrects. The state: `level` (the
     tone's amplitude: 2|z| for a real input, |z| for complex), `err` [rad], `locked`, and the last `history` windows'
     `errs` and `levels`.
     """
     def __init__(self, f0, win=16384, kp=0.4, ki=0.05, harmonic=1, min_level=0.0, lock_level=0.0, lock_err=0.5,
-                 min_part=0.25, history=4096):
+                 min_part=0.25, history=4096, unit="Hz", search=None, acquire=65536, found=30.0):
         if win < 1:
             raise ValueError("ToneLock: win is at least one sample")
+        if unit not in ("Hz", "baud"):
+            raise ValueError(f"ToneLock: unit is \"Hz\" or \"baud\" (cycles a symbol), not {unit!r}")
+        if search is not None and (search <= 0 or acquire < 16):
+            raise ValueError("ToneLock: search is a span above 0, acquire at least 16 samples")
+        self.unit, self.search, self.acquire = unit, None if search is None else float(search), int(acquire)
+        self.found = float(found)
         self.f0, self.win, self.kp, self.ki, self.harmonic = float(f0), int(win), kp, ki, harmonic
         self.min_level, self.lock_level, self.lock_err, self.min_part, self.history = min_level, lock_level, lock_err, min_part, history
 
     def __str__(self):
-        return f"ToneLock({self.f0:g} Hz x{self.harmonic})"
+        return f"ToneLock({self.f0:g} {'Hz' if self.unit == 'Hz' else 'cycles/symbol'} x{self.harmonic})"
 
     def new_state(self, meta):
-        return SimpleNamespace(phase=0.0, freq=2*np.pi*self.f0/meta.Fs, k=0, acc=0j, level=0.0, err=0.0, locked=False,
-                               errs=deque(maxlen=self.history), levels=deque(maxlen=self.history))
+        scale = 1.0 if self.unit == "Hz" else meta.Fs/meta.sps
+        nominal = 2*np.pi*self.f0*scale/meta.Fs
+        return SimpleNamespace(phase=0.0, freq=nominal, nominal=nominal, k=0, acc=0j, level=0.0, err=0.0, locked=False,
+                               errs=deque(maxlen=self.history), levels=deque(maxlen=self.history),
+                               held=None if self.search is None else np.zeros(0, np.complex64),
+                               span=None if self.search is None else 2*np.pi*self.search*scale/meta.Fs)
+
+    def _find(self, x, st):
+        """The strongest line within the search span in x, if it stands out: the oscillator's frequency and phase set to
+        it, True"""
+        n = len(x)
+        size = 4 << int(np.ceil(np.log2(max(n, 2))))
+        X = np.fft.fft(x*np.hanning(n), size)
+        f = 2*np.pi*np.fft.fftfreq(size)
+        nominal = st.nominal
+        near = np.flatnonzero(np.abs((f - nominal + np.pi) % (2*np.pi) - np.pi) <= st.span)
+        if not len(near):
+            return False
+        power = np.abs(X[near])**2
+        if not power.max() > self.found*np.median(power):
+            return False
+        k = int(near[np.argmax(power)])
+        a, b, c = np.log(np.abs(X[[(k - 1) % size, k, (k + 1) % size]]) + 1e-30)
+        st.freq = float(f[k] + 2*np.pi*parabolic_offset(a, b, c)/size)
+        head = x[:self.win]
+        st.phase = float(np.angle(np.sum(head*np.exp(-1j*st.freq*np.arange(len(head))))))
+        st.k, st.acc = 0, 0j
+        return True
 
     def step(self, x, st, meta):
         x = np.asarray(x)
+        if st.held is None:
+            return self._run(x, st, meta.flush)
+        # Searching: whole stretches from the stream's start, until one holds the tone
+        buf = x if not len(st.held) else np.concatenate((st.held, x))
+        out = []
+        while len(buf) >= self.acquire or (meta.flush and len(buf) >= 16):
+            part = buf[:self.acquire]
+            if self._find(part, st):
+                if len(buf) < 2*self.acquire and not meta.flush:
+                    st.held = buf
+                    break
+                # The signal may have begun part way through this stretch: the next one, whole, says better where
+                if len(buf) >= 2*self.acquire and self._find(buf[self.acquire:2*self.acquire], st):
+                    st.phase -= st.freq*self.acquire
+                st.held = None
+                out.append(self._run(buf, st, meta.flush))
+                break
+            out.append(self._run(part, st, meta.flush and len(buf) <= self.acquire))
+            buf = buf[len(part):]
+        else:
+            st.held = buf
+            if meta.flush: # Too little to search
+                out.append(self._run(buf, st, True))
+                st.held = buf[:0]
+        if not out:
+            return self._run(x[:0], st, False)
+        return np.concatenate(out)
+
+    def _run(self, x, st, flush):
         real = x.dtype.kind != "c"
         out = np.empty(len(x), np.float32 if real else np.complex64)
         i, win = 0, self.win
         while i < len(x):
             n = min(len(x) - i, win - st.k)
             c = x[i:i + n]
-            ph = st.phase + st.freq*(np.arange(n) if st.k == 0 else st.k + np.arange(n)) # st.phase: at the window's start
-            rot = np.exp(-1j*ph)
+            at = st.phase + st.freq*st.k # st.phase: at the window's start
+            rot = line_phasor(at, st.freq, n)
             if real:
+                ph = at + st.freq*np.arange(n)
                 st.acc += np.sum(c*rot)
                 out[i:i + n] = 2*c*np.cos(self.harmonic*ph)
             elif self.harmonic == 1:
@@ -54,12 +127,12 @@ class ToneLock(Stage):
                 out[i:i + n] = d
             else:
                 st.acc += np.sum(c*rot)
-                out[i:i + n] = c*np.exp(-1j*self.harmonic*ph)
+                out[i:i + n] = c*line_phasor(self.harmonic*at, self.harmonic*st.freq, n)
             st.k += n
             i += n
             if st.k == win:
                 self._correct(st, real)
-        if meta.flush and st.k and st.k >= self.min_part*win:
+        if flush and st.k and st.k >= self.min_part*win:
             self._correct(st, real)
         return out
 

@@ -1,0 +1,10 @@
+{
+  "type": "block",
+  "comment": [
+    "M17 interleaver over one 384-bit frame: the 16 sync bits stay, the 368 payload bits are permuted by the quadratic",
+    "polynomial (45 x + 92 x^2) mod 368 (its own inverse)"
+  ],
+  "ref": "M17 Protocol Specification, appendix Interleaving",
+  "tags": ["m17"],
+  "perm": {"n": 384, "each": "i if i < 16 else 16 + (45*(i - 16) + 92*(i - 16)*(i - 16)) % 368"}
+}

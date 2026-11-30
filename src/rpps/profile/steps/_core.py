@@ -12,7 +12,9 @@ class Step:
     """One built step. rx / tx: [(how, operator)] in the order they run; takes / gives: receive-side representations
 
     id: what controls call it. controls: {parameter: "live" | "restart"} it can take from a header. rebuild(params): the
-    step built again with those parameters (how a restart is done)"""
+    step built again with those parameters (how a restart is done); "args.k" sets one key of the spec's "args"
+    loads: the spec key holding the load arguments of the definition the step loads ("args", a constellation's "params";
+    "": it loads none): a control sets one as "<loads>.<key>". source(spec): that definition's file, None when unknown"""
     category: str
     kind: str
     rx: list
@@ -24,6 +26,16 @@ class Step:
     id: str = ""
     controls: dict = field(default_factory=dict)
     rebuild: object = None
+    loads: str = ""
+    source: object = None
+
+    def is_load_arg(self, p):
+        """Whether parameter p is a load argument of the step's definition ("args.k")"""
+        return bool(self.loads) and p.startswith(self.loads + ".") and len(p) > len(self.loads) + 1
+
+    def takes_change(self, p):
+        """How a header's change of parameter p is taken: "live", "restart", or None (it can't be)"""
+        return "restart" if self.is_load_arg(p) else self.controls.get(p)
 
     def __repr__(self):
         return f"<Step {self.id}={self.category}:{self.kind} {self.takes}->{self.gives}>"
@@ -37,14 +49,18 @@ def _need(spec, key, where):
 
 REGISTRY = {c: {} for c in ("signal", "sync", "grid", "wave", "symbol", "code", "link")}
 METHODS = {} # sync kind -> {method: builder(m, rep, ctx) -> operator}
+LOADS = {} # (category, kind) -> (the spec key of its load arguments, source(spec) -> the definition's file or None)
 
-def register_step(category, kind):
+def register_step(category, kind, loads=None, source=None):
     """Register a builder for `{"<category>": "<kind>", ...}`: builder(kind, spec, rep, ctx) -> (rx, tx, gives), where rx and
     tx are [(how, operator)] (how: STAGE, DECODE or ENCODE) and gives the representation it gives on receive
 
         @rp.profile.steps.register_step("signal", "gain")
         def gain(kind, spec, rep, ctx):
             return [(STAGE, MyGain(spec["k"]))], [], rep
+
+    loads: the spec key whose entries the builder passes to what it loads ("args"): a profile's controls may then set them
+    ("args.k"), which builds the step again. source(spec): the definition's file, to check such a key against its params
     """
     if category not in REGISTRY:
         raise ValueError(f"no step category {category!r} (have {sorted(REGISTRY)})")
@@ -52,6 +68,8 @@ def register_step(category, kind):
         if kind in REGISTRY[category]:
             raise ValueError(f"{category} step {kind!r} is registered already")
         REGISTRY[category][kind] = builder
+        if loads:
+            LOADS[(category, kind)] = (loads, source)
         return builder
     return deco
 
@@ -80,7 +98,8 @@ def context(params=None, defaults=None, overrides=None):
     return {"params": params or {}, "defaults": defaults or {}, "overrides": overrides or {}, "objects": {}}
 
 def _by_method(kind):
-    """A sync kind built by its method (rx only, one stage, same representation unless the method says)"""
+    """A sync kind built by its method: one stage (rx only, same representation unless the method says), or a Pipe that
+    detects bits on receive and makes the symbols on transmit"""
     def builder(_, spec, rep, ctx):
         m = _sync_method(kind, spec, ctx)
         method = m.get("method")
@@ -90,6 +109,9 @@ def _by_method(kind):
         st = table[method](m, rep, ctx)
         if st is None: # (the method needs nothing here: "none")
             return [], [], rep
+        from ...base import Stage
+        if not isinstance(st, Stage): # A transform (equalize mlse: probes detected to bits, framed transmitting)
+            return [(DECODE, st)], [(ENCODE, table[method](m, rep, ctx))], Rep.CHANNEL
         return [(STAGE, st)], [], getattr(st, "GIVES", None) or (Rep.SYMBOLS if kind == "timing" else rep)
     return builder
 
@@ -138,7 +160,7 @@ def _class_step(kind, spec, rep, ctx):
     return [(DECODE, rx)], [(ENCODE, cls(**args))], getattr(rx, "DECODE_GIVES", None) or _GIVES[cat]
 
 for _cat in ("signal", "sync", "wave", "symbol", "code", "link"):
-    register_step(_cat, "class")(_class_step)
+    register_step(_cat, "class", loads="args")(_class_step)
 
 def _sync_method(kind, spec, ctx):
     """The method for a sync step: the step's own, else the load-time override, else the profile's defaults, else ours.
@@ -162,6 +184,7 @@ _SYNC_DEFAULTS = {
     "frame": {"method": "preamble"},
     "equalize": {"method": "ls"},        # first class: block least squares per window
     "delimit": {"method": "word"},
+    "ofdm": {"method": "cp"},            # symbol timing; "pilots" and "frame" from a resource map
 }
 
 def _word(m, where):
@@ -194,9 +217,24 @@ def build(spec, rep, ctx):
         raise ConfigError(f"{cat} step: no kind {kind!r} (have {', '.join(sorted(REGISTRY[cat]))})")
     rx, tx, gives = REGISTRY[cat][kind](kind, spec, rep, ctx)
     obj = next((op for _, op in rx), None)
+    if spec.get("per_channel"): # Single-channel operators, one on each channel of the block (receive antennas, ports)
+        from ...base.rpps import PerChannel
+        rx, tx = [(how, PerChannel(op)) for how, op in rx], [(how, PerChannel(op)) for how, op in tx]
     controls = {}
     for _, op in rx + tx:
         controls.update(getattr(op, "CONTROLS", None) or {})
     st = Step(cat, kind, rx, tx, rep, gives, spec, obj, str(spec.get("id", kind)), controls)
-    st.rebuild = lambda params: build({**spec, **params}, rep, ctx)
+    st.loads, st.source = LOADS.get((cat, kind), ("", None))
+    st.rebuild = lambda params: build(_nested(spec, params), rep, {**ctx, "cache": True}) # (loads cached: a header restarts often)
     return st
+
+def _nested(spec, params):
+    """A step's spec with parameters set over it; "args.k" sets key k of the dict at "args" """
+    out = {**spec}
+    for k, v in params.items():
+        head, dot, key = k.partition(".")
+        if dot:
+            out[head] = {**(out.get(head) or {}), key: v}
+        else:
+            out[k] = v
+    return out

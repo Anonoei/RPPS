@@ -3,6 +3,7 @@ import numpy as np
 from ... import _accel
 from ._code import _code, register, as_llr
 from .conv import termination_of, generators_of
+from .trellis import Trellis
 
 @register("viterbi")
 class viterbi(_code):
@@ -44,25 +45,13 @@ class viterbi(_code):
         K, n = self.con, self.den
         S = 2**(K-1)
         self.n_states = S
-
-        # Register for (state, input): [input, newest past bit, ..., oldest]. State bit K-2 is the newest past bit
-        state = np.arange(S)
-        reg = np.zeros((S, 2, K), dtype=np.uint8)
-        reg[:, :, 0] = np.arange(2)[None, :]
-        for i in range(1, K):
-            reg[:, :, i] = ((state >> (K-1-i)) & 1)[:, None]
-        self.out_bits = (np.einsum("sik,nk->sin", reg, self.gen) & 1).astype(np.uint8) # (S, 2, n)
-        pow2 = 2**np.arange(n-1, -1, -1)
-        self.out_pat = (self.out_bits.astype(int) * pow2).sum(axis=2) # Code word as an integer (S, 2)
-        self.patterns = ((np.arange(2**n)[:, None] >> np.arange(n-1, -1, -1)) & 1).astype(np.float64) # (2^n, n)
-
-        self.next_state = (np.arange(2)[None, :] << (K-2)) | (state[:, None] >> 1) # (S, 2)
-        ns = np.arange(S)
-        self.prev = np.stack([((ns << 1) & (S-1)) | b for b in (0, 1)], axis=1) # (S, 2) predecessors
-        self.prev_in = ns >> (K-2) # Input bit that leads into each state
-        # The same trellis for rpps._native: branch j into state s comes from prev[s, j] and sends pattern _pat[s, j]
+        tr = self.trellis = Trellis.feedforward(self.gen)
+        self.patterns = tr.bits.astype(np.float64) # (2^n, n)
+        self.prev = tr.pred_state[0]              # (S, 2): the states before each state
+        self.prev_in = tr.pred_input[0][:, 0]     # Input bit that leads into each state
+        # For rpps._native: branch j into state s comes from prev[s, j] and sends pattern _pat[s, j]
         self._pred = np.ascontiguousarray(self.prev, dtype=np.int32)
-        self._pat = np.ascontiguousarray(np.stack([self.out_pat[self.prev[:, j], self.prev_in] for j in (0, 1)], axis=1), dtype=np.int32)
+        self._pat = np.ascontiguousarray(tr.label[0][tr.pred_state[0], tr.pred_input[0]], dtype=np.int32)
 
     def depuncture(self, values):
         """Insert zeros (erasures) for the punctured positions. Returns (T, n) array"""

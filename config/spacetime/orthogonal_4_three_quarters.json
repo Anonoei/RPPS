@@ -1,0 +1,10 @@
+{
+  "comment": "A rate 3/4 orthogonal design: three symbols over four slots on four ports",
+  "ref": "G. Ganesan, P. Stoica, IEEE Trans. Inform. Theory 47(4), 2001",
+  "matrix": [
+    ["s0", "0", "s1", "-s2"],
+    ["0", "s0", "s2*", "s1*"],
+    ["-s1*", "-s2", "s0*", "0"],
+    ["s2*", "-s1", "0", "s0*"]
+  ]
+}

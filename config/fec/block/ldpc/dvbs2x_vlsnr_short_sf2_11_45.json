@@ -1,0 +1,14 @@
+{
+  "extends": "dvbs2x_16200_11_45",
+  "comment": [
+    "DVB-S2X VL-SNR FECFRAME, pi/2-BPSK 11/45 with spreading factor 2, short frame:",
+    "every 15th parity bit from the first is not sent, 810 of them;",
+    "each of the 15390 bits left is sent twice in a row (30780 bits:",
+    "a \"send\" list, so the two soft values are combined before decoding)"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.5.2.6, tables 19a-19d",
+  "send": {
+    "each": "0 + i//2 if i//2 < 3960 else 3960 + ((i//2 - 3960) + (i//2 - 3960)//14 + 1 if (i//2 - 3960) < 11340 else (i//2 - 3960) + 810)",
+    "n": 30780
+  }
+}

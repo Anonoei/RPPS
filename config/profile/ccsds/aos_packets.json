@@ -1,0 +1,74 @@
+{
+  "extends": "ccsds/aos",
+  "comment": [
+    "CCSDS AOS space packets: each frame's data field is an M_PDU (an optional insert zone before it, then 5 spare",
+    "bits and the 11-bit first header pointer), and the space packets of each virtual channel are cut out of the",
+    "packet zones (rpps.link.packets). Idle frames (virtual channel 63), frames of idle data only (pointer 2046) and",
+    "idle packets are passed over; a frame lost (the virtual channel frame count skips) drops only the packets that",
+    "crossed it. Each space packet is a message, captured for Wireshark as exported PDU to its CCSDS dissector.",
+    "Receive only"
+  ],
+  "ref": "CCSDS 732.0-B-4 4.1.4.2, CCSDS 133.0-B-2 4.1",
+  "params": {
+    "insert": {"default": 0, "type": "int", "min": 0, "max": 64, "comment": "insert zone [bits] ahead of the M_PDU"},
+    "ocf": {
+      "default": 0,
+      "choices": {"0": {"bits": "bits"}, "1": {"bits": "bits - 32"}},
+      "blind": false,
+      "comment": "1: a 4-octet operational control field ends the data field (its presence is managed, not signalled)"
+    }
+  },
+  "steps": {
+    "+end": [
+      {
+        "link": "packets",
+        "id": "space",
+        "params": ["vcid", "vc_count"],
+        "frame_fields": [
+          {"name": "insert_zone", "bits": {"param": "insert"}, "when": "insert > 0"},
+          {"name": "spare", "bits": 5},
+          {"name": "fhp", "bits": 11}
+        ],
+        "active": "vcid != 63",
+        "starts": "fhp != 2047",
+        "idle_frame": "fhp == 2046",
+        "pointer": "8*fhp",
+        "channel": "vcid",
+        "count": "vc_count",
+        "modulo": 16777216,
+        "fields": [
+          {"name": "version", "bits": 3},
+          {"name": "type", "bits": 1},
+          {"name": "sec_hdr", "bits": 1},
+          {"name": "apid", "bits": 11},
+          {"name": "seq_flags", "bits": 2},
+          {"name": "seq_count", "bits": 14},
+          {"name": "length", "bits": 16}
+        ],
+        "length": "8*(length + 7)",
+        "idle": "apid == 2047"
+      }
+    ]
+  },
+  "controls": {
+    "aos": {
+      "on": "rx",
+      "drive": {
+        "space": {
+          "frame": "vc_count",
+          "length": {"calc": {"param": "ocf.bits"}},
+          "vcid": "vcid",
+          "vc_count": "vc_count"
+        }
+      }
+    }
+  },
+  "capture": {
+    "space": {
+      "linktype": "upper_pdu",
+      "dissector": "ccsds",
+      "include": ["header", "payload"],
+      "fields": ["channel", "apid", "seq_count"]
+    }
+  }
+}

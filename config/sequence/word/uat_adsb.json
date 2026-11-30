@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "UAT adsb synchronization, 36 bits",
+  "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
+  "tags": ["uat"],
+  "word": "0xEACDDA4E2",
+  "bits": 36,
+  "order": "msb"
+}

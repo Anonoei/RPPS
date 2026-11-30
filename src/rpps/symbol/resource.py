@@ -1,0 +1,411 @@
+"""Resource maps: what each cell (carrier, OFDM symbol) of an OFDM signal holds
+
+One description for every operator that needs it: `rp.symbol.Carriers` (data symbols <-> carrier values),
+`rp.sync.PilotEqualizer` (the channel from the known cells), `rp.sync.PilotAlign` and `rp.sync.OFDMFrameSync` (integer
+carrier offset and frame phase from them), `rp.wave.OFDMTx` / `OFDMRx` (the time structure). A new OFDM signal is a
+definition, config/ofdm/<group>/<name>.json, `rp.symbol.load_map("<group>/<name>")`:
+
+    {"n_fft": 64, "cp": 16,                    FFT size and cyclic prefix (samples)
+     "carriers": {"from": -26, "to": 26},      the active carriers, signed (0: DC): a range (both ends included, "step"), a list
+     "null": [0],                              carriers left out of it
+     "cps": [96, 32, 0],                       the first symbols' own prefixes (of a frame, or of a burst); the rest: "cp"
+     "frame": 76,                              symbols a frame: the layout repeats ("frames": after how many frames)
+     "head": 3, "period": 127,                 no "frame" (a burst): "head" symbols once, then the layout repeats every "period"
+     "gap": {"preamble": "preamble/..", "values": {...}},      before each frame's first symbol, samples that are no symbol:
+                                               a count of them, or a preamble definition (rpps.sequence.repeated) with the
+                                               values it is sent with (rpps.sync.RepeatedPreambleSync finds frames by it)
+     "turn": "90*(k >= 0)",                    degrees everything on a carrier is sent turned by, cells' values before it
+                                               (a channel's upper half): the estimators smooth the channel without it
+     "differential": "time",                   data cells carry changes: from the same carrier one symbol before ("time"), or from
+                                                the active carrier before in the symbol ("frequency")
+     "cells": [group, ...]}                    in order, a later group overriding an earlier; active cells no group names are data
+
+A group says which cells, their role, and what the known ones hold:
+
+    {"role": "data" | "pilot" | "training" | "reserved" | "null",
+     "symbols": 0 | [0, 1] | {"from": 3, "to": 9, "step": 2},      which symbols (default all; "to" excluded)
+     "carriers": [-21, -7, 7, 21] | {"from": -26, "to": 26, "step": 4},   which carriers (default all active)
+     "where": "(k + 852 - 3*(l % 4)) % 12 == 0",                   and an expression over k, i, l, m, s (symbols too)
+     "value": 1 | [re, im],   or "values": [...]  or "phases": [...], "order": 4    (one for each carrier selected)
+     or "phases": "an expression", "order": 1024,    each cell's phase by formula (below), in 1/order of a turn
+     or "sequence": "name", "args": {...}, "index": "k + 852", "map": [1, -1],      a sequence's items (rpps.sequence)
+     "times": [{value keys}, ...],                                 factors (a polarity from one sequence, symbol by symbol)
+     "boost": "4/3",                                               amplitude factor (a number or an expression)
+     "raw": true}                  the group's "carriers" are left as received by the pilot equalizer: their data is read
+                                   differentially, and no pilots near enough say their channel (`ResourceMap.raw`)
+
+Roles: **data** cells carry the data symbols; **pilot** cells are known and estimate the channel; **training** cells are a
+whole known reference (a preamble: the channel is taken from them, and frame timing is found by them); **reserved** cells
+are sent with their values (or nothing) and used by neither (signalling carriers, a preamble nothing estimates from);
+**null** cells are empty.
+
+A definition's "params" work anywhere ({"param": ...}, {"expr": ...}; a group's "when" is the definition format's: the group
+is there only where it holds for the parameters).
+
+In expressions k is the carrier (an array, one per active carrier: combine conditions with & and |, not "and"/"or"), i its
+index among the active ones, l the symbol of the frame (of the burst), m the frame of the "frames" cycle, s = l + m*frame, and
+the definition's parameters (lists as arrays). "where", "index", "boost" and "phases" are such expressions, giving one
+value for all the carriers or one for each. A table of phases is a parameter indexed a dimension at a time: DRM's gain
+references (ES 201 980 8.4.4, mode B: n = l % 3, m = l // 3, p = (k - 1 - 2n) // 6, integers throughout, so `//`)
+
+    {"role": "pilot", "where": "(k - 1 - 2*(l % 3)) % 6 == 0", "order": 1024, "boost": "2**0.5",
+     "phases": "4*Z[l % 3][l // 3] + ((k - 1 - 2*(l % 3))//6)*W[l % 3][l // 3] + ((k - 1 - 2*(l % 3))//6)**2*(1 + l)*12"}
+
+with "Z" and "W" the standard's tables, each a parameter's default (a list of rows).
+"""
+from typing import NamedTuple
+
+import numpy as np
+
+from .. import _config
+from ..errors import ConfigError
+
+DATA, PILOT, TRAINING, RESERVED, NULL = range(5)
+ROLES = ("data", "pilot", "training", "reserved", "null")
+_GROUP_KEYS = {"role", "symbols", "carriers", "where", "value", "values", "phases", "order", "sequence", "args", "index",
+               "map", "times", "boost", "raw", "comment"}
+_VALUE_KEYS = ("value", "values", "phases", "sequence")
+
+class Cells(NamedTuple):
+    """One OFDM symbol's layout over the active carriers: roles (ROLES' index), values (the known cells'; 0 elsewhere),
+    and index arrays into the active carriers: data, pilots (pilot and training), training"""
+    roles: np.ndarray
+    values: np.ndarray
+    data: np.ndarray
+    pilots: np.ndarray
+    training: np.ndarray
+
+def _table(v):
+    """A parameter in expressions: a list as an array, one whose rows differ in length as it is (indexed a dimension at a
+    time)"""
+    if not isinstance(v, list):
+        return v
+    try:
+        return np.asarray(v)
+    except ValueError:
+        return v
+
+def _span(spec, where, inclusive):
+    """The integers of a list, a number or {"from", "to", "step"}"""
+    if isinstance(spec, (int, np.integer)):
+        return [int(spec)]
+    if isinstance(spec, (list, tuple, np.ndarray)):
+        return [int(x) for x in spec]
+    if isinstance(spec, dict) and set(spec) <= {"from", "to", "step", "comment"} and "from" in spec and "to" in spec:
+        return list(range(int(spec["from"]), int(spec["to"]) + bool(inclusive), int(spec.get("step", 1))))
+    raise ConfigError(f"{where}: a number, a list or {{\"from\": a, \"to\": b, \"step\": s}}, not {spec!r}")
+
+class ResourceMap:
+    """An OFDM signal's cells (see the module). Build one from a definition (`load_map`), or from the same keys:
+    `ResourceMap(64, 16, {"from": -26, "to": 26}, null=[0], cells=[...])`"""
+    KEPT = 4096 # symbol layouts remembered
+
+    def __init__(self, n_fft, cp, carriers, cells=(), null=(), cps=(), frame=None, frames=1, head=None, period=1,
+                 differential=None, name="ofdm", params=None, gap=0, turn=None):
+        self.name = name
+        self.n_fft, self.cp = int(n_fft), int(cp)
+        if self.n_fft < 2 or self.cp < 0:
+            raise ConfigError(f"{name}: an FFT size and a prefix of 0 or more")
+        out = set(_span(list(null), name, True))
+        active = sorted(set(_span(carriers, f"{name} carriers", True)) - out)
+        half = self.n_fft//2
+        if not active or active[0] < -half or active[-1] > half or (active[0] == -half and active[-1] == half):
+            raise ConfigError(f"{name}: the carriers don't fit an FFT of {self.n_fft}")
+        self.active = np.array(active, dtype=np.int64)
+        self.bins = self.active % self.n_fft
+        self.cps = tuple(int(c) for c in cps)
+        self.frame = None if frame is None else int(frame)
+        self.frames = int(frames)
+        self.head = len(self.cps) if head is None else int(head)
+        self.period = int(period)
+        if (self.frame is not None and self.frame < 1) or self.frames < 1 or self.period < 1 or self.head < 0:
+            raise ConfigError(f"{name}: frame, frames and period are at least 1")
+        if self.frame is not None and len(self.cps) > self.frame:
+            raise ConfigError(f"{name}: more prefixes than the frame has symbols")
+        if differential not in (None, "time", "frequency"):
+            raise ConfigError(f"{name}: differential is \"time\" or \"frequency\", not {differential!r}")
+        self.differential = differential
+        self.preamble, self._values_sent = None, {}
+        if isinstance(gap, dict):
+            from .. import sequence
+            if set(gap) - {"preamble", "values", "comment"} or "preamble" not in gap:
+                raise ConfigError(f"{name}: gap is a number of samples or {{\"preamble\": name, \"values\": {{...}}}}")
+            self.preamble = sequence.load(gap["preamble"])
+            self._values_sent = dict(gap.get("values", {}))
+            gap = self.preamble.length
+        self.gap = int(gap)
+        if self.gap < 0 or (self.gap and self.frame is None):
+            raise ConfigError(f"{name}: a gap of 0 or more samples, before each frame (\"frame\")")
+        if turn is not None and differential:
+            raise ConfigError(f"{name}: a turn and differential cells together")
+        self.groups = [dict(g) for g in cells]
+        for j, g in enumerate(self.groups):
+            unknown = sorted(set(g) - _GROUP_KEYS)
+            if unknown:
+                raise ConfigError(f"{name} cells {j}: no key {unknown} (have {sorted(_GROUP_KEYS)})")
+            if g.get("role") not in ROLES:
+                raise ConfigError(f"{name} cells {j}: role is one of {ROLES}, not {g.get('role')!r}")
+        self.raw = np.zeros(len(self.active), bool) # The active carriers a pilot equalizer leaves as received
+        for j, g in enumerate(self.groups):
+            if g.get("raw"):
+                if "carriers" not in g:
+                    raise ConfigError(f"{name} cells {j}: \"raw\" says which `carriers`")
+                self.raw |= np.isin(self.active, _span(g["carriers"], f"{name} cells {j}", True))
+        self.params = {k: _table(v) for k, v in (params or {}).items()}
+        self.turn = None # The factor of each active carrier ("turn"), None: 1
+        if turn is not None:
+            names = {**self.params, "k": self.active, "i": np.arange(len(self.active))}
+            degrees = np.broadcast_to(self._eval(turn, names, f"{name} turn"), (len(self.active),))
+            self.turn = np.exp(1j*np.pi/180*degrees.astype(float))
+        self._kept, self._sequences = {}, {}
+        for l in range(min(self.cycle_end, 8)): # Mistakes show at load, not mid-stream
+            self.symbol(l)
+
+    # A map is its definition: what it remembers is only what that says, so copies of an operator (a burst's) share it
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def __repr__(self):
+        shape = f"frame {self.frame}" if self.frame else f"head {self.head}, period {self.period}"
+        return f"<ResourceMap {self.name}: {self.n_fft} carriers ({len(self.active)} active), cp {self.cp}, {shape}>"
+
+    # ---- time structure
+
+    @property
+    def cycle_end(self):
+        """Symbols from the first after which the layout only repeats what came before"""
+        return self.frame*self.frames if self.frame else self.head + self.period
+
+    def key(self, l):
+        """The symbol of the cycle that symbol l of a stream (a burst) is laid out as"""
+        if self.frame:
+            return l % (self.frame*self.frames)
+        return l if l < self.head else self.head + (l - self.head) % self.period
+
+    def cp_of(self, l):
+        """Cyclic prefix [samples] of symbol l"""
+        j = l % self.frame if self.frame else l
+        return self.cps[j] if j < len(self.cps) else self.cp
+
+    def length(self, l):
+        """Samples of symbol l, its prefix included"""
+        return self.n_fft + self.cp_of(l)
+
+    def offset(self, l):
+        """Samples before symbol l (of a frame), from the stream's (frame's) first, its gap included"""
+        return self.gap + sum(self.length(j) for j in range(l))
+
+    @property
+    def frame_samples(self):
+        if not self.frame:
+            raise ConfigError(f"{self.name}: no frames (a burst's layout)")
+        return self.offset(self.frame) # (the gap, then the symbols)
+
+    def timing(self):
+        """The arguments rp.wave.OFDMTx and OFDMRx take"""
+        out = {"n_fft": self.n_fft, "n_cp": self.cp, "cps": self.cps, "frame": self.frame}
+        if self.gap:
+            out["gap"] = self.gap if self.preamble is None else self.preamble_waveform()
+        return out
+
+    def preamble_waveform(self):
+        """The gap's preamble as transmitted: at the mean power of the frame's first symbols, data cells of unit power"""
+        power = np.mean([(np.sum(np.abs(c.values)**2) + len(c.data))/self.n_fft
+                         for c in (self.symbol(l) for l in range(min(self.frame, 16)))])
+        return (self.preamble.waveform(self._values_sent)*np.sqrt(power)).astype(np.complex64)
+
+    # ---- cells
+
+    def symbol(self, l):
+        """The Cells of symbol l"""
+        key = self.key(l)
+        c = self._kept.get(key)
+        if c is None:
+            if len(self._kept) >= self.KEPT:
+                self._kept.clear()
+            c = self._kept[key] = self._make(key)
+        return c
+
+    def _make(self, key):
+        l, m = (key % self.frame, key//self.frame) if self.frame else (key, 0)
+        n = len(self.active)
+        roles = np.zeros(n, np.int8)
+        values = np.zeros(n, np.complex128)
+        names = {**self.params, "l": l, "m": m, "s": key, "k": self.active, "i": np.arange(n)}
+        for j, g in enumerate(self.groups):
+            where = f"{self.name} cells {j}"
+            sym = g.get("symbols")
+            if sym is not None:
+                inside = l in (range(int(sym["from"]), int(sym.get("to", 1 << 62)), int(sym.get("step", 1)))
+                               if isinstance(sym, dict) else _span(sym, where, False))
+                if not inside:
+                    continue
+            if "carriers" in g:
+                k = np.array(_span(g["carriers"], where, True), dtype=np.int64)
+                at = np.minimum(np.searchsorted(self.active, k), n - 1)
+                found = self.active[at] == k
+                if not found.all():
+                    if isinstance(g["carriers"], list):
+                        raise ConfigError(f"{where}: carriers {k[~found][:8].tolist()} are not active")
+                    at = at[found] # (a range may step over carriers left out)
+            else:
+                at = np.arange(n)
+            if "where" in g:
+                keep = np.broadcast_to(self._eval(g["where"], names, where), (n,)).astype(bool)
+                at = at[keep[at]]
+            role = ROLES.index(g["role"])
+            has = any(k in g for k in (*_VALUE_KEYS, "boost", "times"))
+            if role in (DATA, NULL) and has:
+                raise ConfigError(f"{where}: {g['role']} cells hold no known value")
+            if role in (PILOT, TRAINING) and not any(k in g for k in _VALUE_KEYS):
+                raise ConfigError(f"{where}: {g['role']} cells need a value: one of {_VALUE_KEYS}")
+            roles[at] = role
+            values[at] = self._values(g, at, names, where) if has else 0
+        data = np.flatnonzero(roles == DATA)
+        pilots = np.flatnonzero((roles == PILOT) | (roles == TRAINING))
+        if np.any(values[pilots] == 0):
+            raise ConfigError(f"{self.name} symbol {l}: a pilot cell with the value 0")
+        out = Cells(roles, values, data, pilots, np.flatnonzero(roles == TRAINING))
+        for a in out:
+            a.flags.writeable = False
+        return out
+
+    @staticmethod
+    def _eval(expr, names, where):
+        try:
+            return _config.evaluate(expr, names, where)
+        except ValueError as e: # numpy: an array in `and`, `or`, a chained comparison
+            raise ConfigError(f"{where}: {expr!r}: combine conditions over carriers with & and | ({e})") from None
+        except IndexError as e:
+            raise ConfigError(f"{where}: {expr!r}: {e}") from None
+
+    def _each(self, expr, at, names, where):
+        """An expression's values on the carriers `at`: it gives one for every active carrier, or one for all of them"""
+        x = np.asarray(self._eval(expr, names, where))
+        try:
+            return np.broadcast_to(x, (len(self.active),))[at]
+        except ValueError:
+            raise ConfigError(f"{where}: {expr!r} gives {x.shape} values, not one for each carrier") from None
+
+    def _values(self, g, at, names, where):
+        n = len(at)
+        src = [k for k in _VALUE_KEYS if k in g]
+        v = np.ones(n, np.complex128)
+        if len(src) > 1:
+            raise ConfigError(f"{where}: one of {_VALUE_KEYS}, not {src}")
+        if src:
+            src = src[0]
+            if src == "value":
+                x = g["value"]
+                v = v*(complex(*x) if isinstance(x, (list, tuple)) else complex(x))
+            elif src == "phases" and isinstance(g[src], str):
+                if "order" not in g:
+                    raise ConfigError(f"{where}: phases need their `order` (M of M-PSK)")
+                x = self._each(g[src], at, names, where)
+                v = np.exp(2j*np.pi*np.mod(x, g["order"]).astype(float)/g["order"])
+            elif src in ("values", "phases"):
+                x = g[src]
+                if len(x) != n:
+                    raise ConfigError(f"{where}: {len(x)} {src} for {n} carriers")
+                if src == "values":
+                    v = np.array([complex(*a) if isinstance(a, (list, tuple)) else complex(a) for a in x])
+                else:
+                    if "order" not in g:
+                        raise ConfigError(f"{where}: phases need their `order` (M of M-PSK)")
+                    v = np.exp(2j*np.pi*np.asarray(x, float)/g["order"])
+            else:
+                v = self._sequence(g, at, names, where)
+        for t in g.get("times", ()):
+            v = v*self._values(t, at, names, where)
+        if "boost" in g:
+            b = g["boost"]
+            v = v*(self._each(b, at, names, where) if isinstance(b, str) else b)
+        return v
+
+    def _sequence(self, g, at, names, where):
+        from .. import sequence
+        key = (g["sequence"], repr(g.get("args", {})))
+        s = self._sequences.get(key)
+        if s is None:
+            s = self._sequences[key] = sequence.load(g["sequence"], **g.get("args", {}))
+        if "index" not in g:
+            raise ConfigError(f"{where}: a sequence needs the `index` of each cell's item")
+        index = np.asarray(self._each(g["index"], at, names, where), dtype=np.int64)
+        if len(index) and index.min() < 0:
+            raise ConfigError(f"{where}: index {g['index']!r} goes below 0")
+        if hasattr(s, "symbols"):
+            seq = np.asarray(s.symbols, np.complex128)
+            return seq[index % len(seq)]
+        if hasattr(s, "value"): # A word
+            bits = np.asarray(s.bits, np.int64)
+            index = index % len(bits)
+        else:
+            bits = np.asarray(s.bits(int(index.max(initial=0)) + 1), np.int64)
+        values = g.get("map", [1, -1])
+        values = np.array([complex(*a) if isinstance(a, (list, tuple)) else complex(a) for a in values])
+        return values[bits[index]]
+
+    def grid(self, l):
+        """The known values of symbol l on all n_fft bins, as sent ("turn"; data and empty cells 0)"""
+        g = np.zeros(self.n_fft, np.complex128)
+        g[self.bins] = self.symbol(l).values if self.turn is None else self.symbol(l).values*self.turn
+        return g
+
+    def waveform(self, l):
+        """Symbol l's samples (prefix included) from its known values alone, as rp.wave.OFDMTx sends them"""
+        t = np.fft.ifft(self.grid(l))*np.sqrt(self.n_fft)
+        return t[(np.arange(self.length(l)) - self.cp_of(l)) % self.n_fft].astype(np.complex64)
+
+    @property
+    def data_per_symbol(self):
+        """Data cells of a data symbol; the layout's symbols that carry data all carry as many, else an error"""
+        counts = {len(self.symbol(l).data) for l in range(self.cycle_end)} - {0}
+        if len(counts) != 1:
+            raise ConfigError(f"{self.name}: its symbols carry {sorted(counts)} data cells each, not one number")
+        return counts.pop()
+
+    def data_cells(self, first=0, count=None):
+        """Data cells of `count` symbols from `first` (default: a cycle's)"""
+        count = self.cycle_end if count is None else count
+        return sum(len(self.symbol(l).data) for l in range(first, first + count))
+
+    def has_training(self):
+        return any(len(self.symbol(l).training) for l in range(self.cycle_end))
+
+    def pattern_period(self):
+        """Symbols after which the pilots and training cells (their places and values) come round again"""
+        T = self.frame*self.frames if self.frame else self.period
+        base = 0 if self.frame else self.head
+        known = []
+        for l in range(base, base + T):
+            c = self.symbol(l)
+            known.append((c.pilots.tobytes(), c.values[c.pilots].tobytes()))
+        for q in range(1, T):
+            if T % q == 0 and all(known[i] == known[i % q] for i in range(q, T)):
+                return q
+        return T
+
+
+DOMAIN = _config.register_domain("ofdm", {"ofdm": lambda name, obj: _load(name, obj)})
+
+_KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "frame", "frames", "head", "period", "differential", "gap", "turn")
+
+def _load(name, obj):
+    for k in ("n_fft", "cp", "carriers"):
+        if k not in obj:
+            raise ConfigError(f"ofdm {name}: needs '{k}'")
+    declared = _config.declared(obj)
+    params = _config.chosen(obj, declared, f"ofdm {name}") if declared else {}
+    return ResourceMap(name=name, params=params, **{k: obj[k] for k in _KEYS if k in obj})
+
+def load_map(ref, **params):
+    """A resource map: a definition's name (`load_map("dvbt/2k", cp=64)`, config/ofdm), a definition as a dict, or a
+    `ResourceMap` (given back)"""
+    if isinstance(ref, ResourceMap):
+        return ref
+    if isinstance(ref, dict):
+        return _config.load_obj("ofdm", "inline", {"base": "ofdm", **ref}, params or None)
+    return _config.load("ofdm", ref, params=params)

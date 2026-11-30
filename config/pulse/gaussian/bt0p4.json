@@ -1,0 +1,9 @@
+{
+  "type": "gaussian",
+  "comment": "Gaussian frequency pulse, BT 0.4, 4 symbols (AIS GMSK, h 0.5: the transmitter's largest BT)",
+  "ref": "ITU-R M.1371-5 Annex 2 2.3.1",
+  "tags": ["ais"],
+  "kind": "frequency",
+  "bt": 0.4,
+  "span": 4
+}

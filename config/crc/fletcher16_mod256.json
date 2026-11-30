@@ -1,0 +1,14 @@
+{
+  "type": "checksum",
+  "comment": [
+    "The packet checksum of Orbcomm and Inmarsat-C: Fletcher's two sums of bytes mod 256, sent as the two check bytes",
+    "that bring both sums over the whole packet to 0 (c0 - c1 then c1 - 2 c0 of the sums over the packet with zeros in",
+    "their place)"
+  ],
+  "ref": "ORBCOMM Serial Interface Specification E80050015 rev F, appendix F",
+  "algorithm": "fletcher",
+  "width": 16,
+  "modulus": 256,
+  "negate": true,
+  "check": "0x0E15"
+}

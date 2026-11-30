@@ -1,0 +1,38 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-T2 time interleaver of one Interleaving Frame: its `blocks` FEC blocks of ncells cells split into `ti`",
+    "TI-blocks, the smaller ones first (6.5.2), each written column by column into ncells/5 rows (5 columns a FEC",
+    "block) and read row by row (6.5.3). ti 0: no time interleaving. On cells: rp.symbol.Interleave"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 6.5, table 17",
+  "tags": ["dvb-t2"],
+  "params": {
+    "ncells": {"default": 2025, "type": "int", "min": 5},
+    "blocks": {"default": 3, "type": "int", "min": 1, "max": 1023},
+    "ti": {"default": 1, "type": "int", "min": 0, "max": 255, "comment": "N_TI (0: no time interleaving)"}
+  },
+  "perm": {
+    "kind": "concat",
+    "parts": [
+      {
+        "kind": "concat",
+        "count": {"expr": "ti - blocks%ti if ti else 1"},
+        "parts": [
+          {
+            "kind": "twist",
+            "rows": {"expr": "ncells//5 if ti else ncells*blocks"},
+            "cols": {"expr": "5*(blocks//ti) if ti else 1"}
+          }
+        ]
+      },
+      {
+        "kind": "concat",
+        "count": {"expr": "blocks%ti if ti else 0"},
+        "parts": [
+          {"kind": "twist", "rows": {"expr": "ncells//5"}, "cols": {"expr": "5*(blocks//ti + 1) if ti else 0"}}
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "extends": "apsk/dvbs2x",
+  "comment": [
+    "DVB-S2X 4+8+4+16APSK (32APSK): rings of 4, 8, 4 and 16 points. The points are listed by label (point i carries i)"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.4.4, tables 12d, 12e",
+  "tags": ["dvb-s2x"],
+  "params": {
+    "rate": {
+      "default": null,
+      "example": "128/180",
+      "comment": "the LDPC code identifier, which sets the ring radii over ring 1's (EN 302 307-2 table 12e)",
+      "choices": {
+        "128/180": {"gamma1": 2.6, "gamma2": 2.99, "gamma3": 5.6},
+        "132/180": {"gamma1": 2.6, "gamma2": 2.86, "gamma3": 5.6},
+        "140/180": {"gamma1": 2.8, "gamma2": 3.08, "gamma3": 5.6}
+      }
+    }
+  },
+  "points": [
+    {"mag": 1, "pha": 45},
+    {"mag": {"param": "rate.gamma3"}, "pha": 78.75},
+    {"mag": 1, "pha": 315},
+    {"mag": {"param": "rate.gamma3"}, "pha": 281.25},
+    {"mag": 1, "pha": 135},
+    {"mag": {"param": "rate.gamma3"}, "pha": 101.25},
+    {"mag": 1, "pha": 225},
+    {"mag": {"param": "rate.gamma3"}, "pha": 258.75},
+    {"mag": {"param": "rate.gamma1"}, "pha": 15},
+    {"mag": {"param": "rate.gamma3"}, "pha": 11.25},
+    {"mag": {"param": "rate.gamma1"}, "pha": 345},
+    {"mag": {"param": "rate.gamma3"}, "pha": 348.75},
+    {"mag": {"param": "rate.gamma1"}, "pha": 165},
+    {"mag": {"param": "rate.gamma3"}, "pha": 168.75},
+    {"mag": {"param": "rate.gamma1"}, "pha": 195},
+    {"mag": {"param": "rate.gamma3"}, "pha": 191.25},
+    {"mag": {"param": "rate.gamma1"}, "pha": 75},
+    {"mag": {"param": "rate.gamma3"}, "pha": 56.25},
+    {"mag": {"param": "rate.gamma1"}, "pha": 285},
+    {"mag": {"param": "rate.gamma3"}, "pha": 303.75},
+    {"mag": {"param": "rate.gamma1"}, "pha": 105},
+    {"mag": {"param": "rate.gamma3"}, "pha": 123.75},
+    {"mag": {"param": "rate.gamma1"}, "pha": 255},
+    {"mag": {"param": "rate.gamma3"}, "pha": 236.25},
+    {"mag": {"param": "rate.gamma2"}, "pha": 45},
+    {"mag": {"param": "rate.gamma3"}, "pha": 33.75},
+    {"mag": {"param": "rate.gamma2"}, "pha": 315},
+    {"mag": {"param": "rate.gamma3"}, "pha": 326.25},
+    {"mag": {"param": "rate.gamma2"}, "pha": 135},
+    {"mag": {"param": "rate.gamma3"}, "pha": 146.25},
+    {"mag": {"param": "rate.gamma2"}, "pha": 225},
+    {"mag": {"param": "rate.gamma3"}, "pha": 213.75}
+  ],
+  "maps": [
+    {
+      "map": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+      "comment": "DVB-S2X",
+      "tags": ["dvb-s2x"]
+    }
+  ]
+}

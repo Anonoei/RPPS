@@ -66,3 +66,58 @@ def test_ccsds_turbo_terminates_both_encoders(rng):
     c = rp.code.load("block/turbo/ccsds_1_3", k=1784).encoder
     sa, _ = c._run(rng.integers(0, 2, 1784).astype(np.uint8))
     assert len(sa) == 1788
+
+# --- turbo_mux: other tail arrangements ------------------------------------------------------------------------
+
+CCSDS_HALF = [["0a", "1a"], ["0a", "1b"]]
+# One encoder's tail after the other's, each with its own systematic tail bits
+ONE_THEN_OTHER = [f"{s}{e}:{t}" for e in "ab" for t in range(3) for s in ("0", "1")]
+
+def _code(tail, outputs=CCSDS_HALF, K=200, **kw):
+    from rpps.code.types.turbo import turbo_mux
+    from rpps.logger import Logger
+    perm = np.random.default_rng(5).permutation(K)
+    return turbo_mux(Logger(), K, "0b1011", {"1": "0b1101"}, 4, perm, outputs, tail=tail, **kw), perm
+
+def test_turbo_tail_written_out_is_the_default(rng):
+    """The periodic outputs going on over the tail, listed bit by bit: the same code"""
+    K = 200
+    listed = [[f"{o}:{t}" for o in CCSDS_HALF[(K + t) % 2]] for t in range(3)]
+    a, _ = _code(None)
+    b, _ = _code(listed)
+    u = bits(rng, 3*K)
+    assert a.den == b.den and np.array_equal(a.encode(u), b.encode(u))
+    y = (1.0 - 2.0*a.encode(u)) + 0.7*rng.standard_normal(3*a.den)
+    assert np.allclose(a.app(4*y), b.app(4*y))
+
+def test_turbo_tail_one_encoder_after_the_other(rng):
+    K = 200
+    c, perm = _code(ONE_THEN_OTHER, K=K)
+    assert c.den == 2*K + 12
+    u = bits(rng, K)
+    x = c.encode(u)
+    r = rp.code.types.rsc("0b1011", "0b1101", 4)
+    za, xa, ta = r.encode(u.astype(np.uint8))
+    zb, xb, tb = r.encode(u.astype(np.uint8)[perm])
+    assert np.array_equal(x[2*K:], np.array([v for s, p in ((xa, ta), (xb, tb)) for t in range(3) for v in (s[t], p[t])]))
+    assert np.array_equal(x[:2*K:2], u) and np.array_equal(x[1:2*K:4], za[::2]) and np.array_equal(x[3:2*K:4], zb[1::2])
+    y = (1.0 - 2.0*x) + 0.65*rng.standard_normal(len(x))
+    assert np.array_equal(c.decode(2*y/0.65**2), u)
+
+def test_turbo_systematic_of_the_second_encoder_adds_up(rng):
+    """Encoder b's systematic stream sent in place of a's: it is the message interleaved, and decodes it"""
+    K = 200
+    c, perm = _code(ONE_THEN_OTHER, outputs=[["0b", "1a", "1b"]], K=K)
+    u = bits(rng, K)
+    x = c.encode(u)
+    assert np.array_equal(x[:3*K:3], u[perm])
+    y = (1.0 - 2.0*x) + 0.6*rng.standard_normal(len(x))
+    assert np.array_equal(c.decode(2*y/0.36), u)
+    llr = np.zeros(c.den)
+    llr[:3*K:3] = 1.0 - 2.0*x[:3*K:3] # only 0b: still every message bit
+    assert np.array_equal(c.decode(llr), u)
+
+@pytest.mark.parametrize("entry", ["0a", "0a:3", "2a:0", "0c:1", "1a:x"])
+def test_turbo_tail_refuses_what_it_cannot_send(entry):
+    with pytest.raises(ValueError, match="tail"):
+        _code([entry])

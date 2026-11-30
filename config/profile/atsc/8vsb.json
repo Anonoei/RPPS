@@ -1,0 +1,57 @@
+{
+  "comment": [
+    "ATSC 8VSB terrestrial television: 10.762 MBd of 8 levels on a vestigial sideband in 6 MHz, a pilot at the carrier",
+    "a quarter of the symbol rate below the channel's centre.",
+    "The pilot locks the carrier, matched filter, symbol timing and segment alignment from the segment syncs, field",
+    "syncs found and equalized on, 12 interleaved trellis decoders, the byte deinterleaver, RS(207,187), the",
+    "randomizer, and the sync byte back on: MPEG transport stream packets.",
+    "The capture is centred on the channel (its lower edge + 3 MHz), sps samples a symbol"
+  ],
+  "ref": "ATSC A/53 Part 2",
+  "tags": ["atsc"],
+  "params": {
+    "sps": {"default": 2, "comment": "samples per symbol (21.524 MS/s at 2)"},
+    "taps": {"default": 64, "comment": "equalizer taps, a symbol apart: 24 reach back, the rest ahead (echoes)"},
+    "search": {"default": 0.005, "comment": "carrier search either side, as a fraction of the symbol rate (54 kHz)"}
+  },
+  "requires": {"baud": 10762237.762237761, "Fs": "baud*sps", "bw": 6000000.0, "min_samples": "sps*1000000"},
+  "steps": [
+    {"sync": "tone", "freq": -0.25, "unit": "baud", "search": {"param": "search"}},
+    {"wave": "vsb", "rolloff": 0.1152, "pilot": 1.25, "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "word", "word": [5, -5, -5, 5], "period": 832},
+    {
+      "sync": "equalize",
+      "method": "frame",
+      "layout": "atsc/field",
+      "levels": [-7, -5, -3, -1, 1, 3, 5, 7],
+      "ignore": [[704, 128]],
+      "taps": {"param": "taps"}
+    },
+    {"symbol": "pilots", "layout": "atsc/field", "repeat": true},
+    {"code": "commutator", "name": "block/trellis/atsc_8vsb", "ways": 12, "period": 828, "advance": 4, "unit": 4},
+    {"code": "interleave", "name": "forney/52_4", "args": {"trim": true}},
+    {"code": "block", "name": "rs/207_187"},
+    {"code": "scramble", "name": "additive/atsc"},
+    {
+      "code": "marker",
+      "word": "0x47",
+      "bits": 8,
+      "length": 1496,
+      "restore": true,
+      "message": {
+        "kind": "packet",
+        "bits": 1504,
+        "check": true,
+        "comment": "MPEG transport stream packets, sync byte first",
+        "fields": [
+          {"name": "tei", "from": 8, "bits": 1},
+          {"name": "pusi", "from": 9, "bits": 1},
+          {"name": "pid", "from": 11, "bits": 13},
+          {"name": "afc", "from": 26, "bits": 2},
+          {"name": "cc", "from": 28, "bits": 4}
+        ]
+      }
+    }
+  ],
+  "capture": {"packet": {"linktype": "mpeg2_ts", "include": ["payload"], "fields": ["pid", "tei"]}}
+}

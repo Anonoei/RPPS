@@ -1,0 +1,8 @@
+{
+  "type": "cpm",
+  "comment": "GMSK, BT 0.5",
+  "alphabet": 2,
+  "h": "1/2",
+  "reduce": 2,
+  "pulse": "gaussian/bt0p5"
+}

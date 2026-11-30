@@ -1,0 +1,447 @@
+{
+  "comment": [
+    "DVB-T2, SISO, one physical layer pipe to its transport stream, at the elementary rate (64/7 MS/s for 8 MHz",
+    "channels). T2 frames are found by the P1 preamble (its S1 and S2 read, the carrier offset taken off;",
+    "`s1` frames only), the channel from the pilots, the cells of a frame frequency deinterleaved. Then, by branches:",
+    "L1-pre from the P2 cells, L1-post as L1-pre signals it (size, modulation, scrambling), and the pipe `plp` (its",
+    "PLP_ID) as L1-post signals it frame by frame: its slice or sub-slices, time and cell deinterleaving, rotation,",
+    "demapping, bit deinterleaving, LDPC and BCH, descrambling, BBHEADER and the transport packets.",
+    "The FFT size, guard interval, pilot pattern, data symbols a frame, carrier mode and tone reservation are",
+    "parameters (dvbt2/auto finds them: FFT size and guard at acquisition, the others from L1-pre);",
+    "`bbmode` the BBFRAMEs' mode (L1-post's plp_mode). Time interleaving over several T2 frames (TIME_IL_TYPE 1) is",
+    "followed from the first interleaving frame's start. Not read:",
+    "MISO, time-frequency slicing, auxiliary streams, in-band signalling, repeated L1-post of the next frame, common",
+    "PLPs beside a data PLP (a second profile instance reads one), GSE. Receive only"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1",
+  "tags": ["dvb-t2"],
+  "params": {
+    "bandwidth": {
+      "default": "8",
+      "choices": {
+        "1.7": {"fs": 1845070.4225352113, "bw": 1540000.0},
+        "5": {"fs": 5714285.714285715, "bw": 4760000.0},
+        "6": {"fs": 6857142.857142857, "bw": 5710000.0},
+        "7": {"fs": 8000000.0, "bw": 6660000.0},
+        "8": {"fs": 9142857.142857144, "bw": 7770000.0},
+        "10": {"fs": 11428571.42857143, "bw": 9510000.0}
+      },
+      "blind": false,
+      "comment": "channel [MHz]"
+    },
+    "fft": {
+      "default": "2k",
+      "choices": {
+        "1k": {
+          "n": 1024,
+          "ix": 0,
+          "np2": 16,
+          "cp2": 558,
+          "ntr": 10,
+          "cdata": [[764, 768, 798, 804, 818, 0, 0, 0], [764, 768, 798, 804, 818, 0, 0, 0]],
+          "nfc": [[568, 710, 710, 780, 780, 0, 0, 0], [568, 710, 710, 780, 780, 0, 0, 0]],
+          "interleaver": "block/dvbt2_frequency"
+        },
+        "2k": {
+          "n": 2048,
+          "ix": 1,
+          "np2": 8,
+          "cp2": 1118,
+          "ntr": 18,
+          "cdata": [[1522, 1532, 1596, 1602, 1632, 0, 1646, 0], [1522, 1532, 1596, 1602, 1632, 0, 1646, 0]],
+          "nfc": [[1136, 1420, 1420, 1562, 1562, 0, 1632, 0], [1136, 1420, 1420, 1562, 1562, 0, 1632, 0]],
+          "interleaver": "block/dvbt2_frequency"
+        },
+        "4k": {
+          "n": 4096,
+          "ix": 2,
+          "np2": 4,
+          "cp2": 2236,
+          "ntr": 36,
+          "cdata": [[3084, 3092, 3228, 3234, 3298, 0, 3328, 0], [3084, 3092, 3228, 3234, 3298, 0, 3328, 0]],
+          "nfc": [[2272, 2840, 2840, 3124, 3124, 0, 3266, 0], [2272, 2840, 2840, 3124, 3124, 0, 3266, 0]],
+          "interleaver": "block/dvbt2_frequency"
+        },
+        "8k": {
+          "n": 8192,
+          "ix": 3,
+          "np2": 2,
+          "cp2": 4472,
+          "ntr": 72,
+          "cdata": [[6208, 6214, 6494, 6498, 6634, 0, 6698, 6698], [6296, 6298, 6584, 6588, 6728, 0, 6788, 6788]],
+          "nfc": [[4544, 5680, 5680, 6248, 6248, 0, 6532, 0], [4608, 5760, 5760, 6336, 6336, 0, 6624, 0]],
+          "interleaver": "block/dvbt2_frequency"
+        },
+        "16k": {
+          "n": 16384,
+          "ix": 4,
+          "np2": 1,
+          "cp2": 8944,
+          "ntr": 144,
+          "cdata": [
+            [12418, 12436, 12988, 13002, 13272, 13288, 13416, 13406],
+            [12678, 12698, 13262, 13276, 13552, 13568, 13698, 13688]
+          ],
+          "nfc": [
+            [9088, 11360, 11360, 12496, 12496, 13064, 13064, 0],
+            [9280, 11600, 11600, 12760, 12760, 13340, 13340, 0]
+          ],
+          "interleaver": "block/dvbt2_frequency"
+        },
+        "32k": {
+          "n": 32768,
+          "ix": 5,
+          "np2": 1,
+          "cp2": 22432,
+          "ntr": 288,
+          "cdata": [[0, 24886, 0, 26022, 0, 26592, 26836, 26812], [0, 25412, 0, 26572, 0, 27152, 27404, 27376]],
+          "nfc": [[0, 22720, 0, 24992, 0, 26128, 0, 0], [0, 23200, 0, 25520, 0, 26680, 0, 0]],
+          "interleaver": "block/dvbt2_frequency_32k"
+        }
+      }
+    },
+    "guard": {
+      "default": "1/32",
+      "choices": ["1/128", "1/32", "1/16", "19/256", "1/8", "19/128", "1/4"],
+      "blind": false
+    },
+    "pilots": {"default": 4, "type": "int", "min": 1, "max": 8, "comment": "scattered pilot pattern PP1..PP8"},
+    "symbols": {
+      "default": 59,
+      "type": "int",
+      "min": 3,
+      "max": 2623,
+      "comment": "data symbols a frame (NUM_DATA_SYMBOLS)"
+    },
+    "extended": {"default": 0, "type": "int", "min": 0, "max": 1, "comment": "extended carrier mode"},
+    "tones": {"default": 0, "type": "int", "min": 0, "max": 1, "comment": "reserved tones in the data symbols (PAPR)"},
+    "plp": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the pipe's PLP_ID"},
+    "bbmode": {"default": "high efficiency", "choices": ["normal", "high efficiency"], "blind": false},
+    "s1": {"default": 0, "type": "int", "comment": "the preambles taken: 0 T2 SISO"},
+    "shifts": {
+      "default": 40,
+      "comment": "carriers of the P1 symbol (about 8.9 kHz at 8 MHz) of offset searched either way"
+    }
+  },
+  "requires": {
+    "baud": "bandwidth.fs/fft.n",
+    "Fs": "bandwidth.fs",
+    "bw": "bandwidth.bw",
+    "min_samples": "Fs*0.5",
+    "comment": "baud: the subcarrier spacing"
+  },
+  "steps": [
+    {
+      "sync": "ofdm",
+      "id": "p1",
+      "method": "preamble",
+      "map": "dvbt2/frame",
+      "args": {
+        "fft": {"param": "fft"},
+        "guard": {"param": "guard"},
+        "pilots": {"param": "pilots"},
+        "symbols": {"param": "symbols"},
+        "extended": {"param": "extended"},
+        "tones": {"param": "tones"}
+      },
+      "shifts": {"param": "shifts"},
+      "select": {"s1": {"param": "s1"}}
+    },
+    {
+      "wave": "ofdm",
+      "map": "dvbt2/frame",
+      "args": {
+        "fft": {"param": "fft"},
+        "guard": {"param": "guard"},
+        "pilots": {"param": "pilots"},
+        "symbols": {"param": "symbols"},
+        "extended": {"param": "extended"},
+        "tones": {"param": "tones"}
+      },
+      "back": {"expr": "fft.n//512"}
+    },
+    {
+      "sync": "pilots",
+      "map": "dvbt2/frame",
+      "args": {
+        "fft": {"param": "fft"},
+        "guard": {"param": "guard"},
+        "pilots": {"param": "pilots"},
+        "symbols": {"param": "symbols"},
+        "extended": {"param": "extended"},
+        "tones": {"param": "tones"}
+      }
+    },
+    {
+      "symbol": "carriers",
+      "map": "dvbt2/frame",
+      "args": {
+        "fft": {"param": "fft"},
+        "guard": {"param": "guard"},
+        "pilots": {"param": "pilots"},
+        "symbols": {"param": "symbols"},
+        "extended": {"param": "extended"},
+        "tones": {"param": "tones"}
+      }
+    },
+    {
+      "symbol": "interleave",
+      "id": "frequency",
+      "name": {"param": "fft.interleaver"},
+      "args": {
+        "fft": {"expr": "['1k', '2k', '4k', '8k', '16k', '32k'][fft.ix]"},
+        "n_p2": {"expr": "fft.np2"},
+        "c_p2": {"expr": "fft.cp2"},
+        "symbols": {
+          "expr": "symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False)"
+        },
+        "c_data": {"expr": "(fft.cdata[extended][pilots - 1] - tones*fft.ntr)"},
+        "c_fc": {
+          "expr": "((fft.nfc[extended][pilots - 1] - tones*fft.ntr) if (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False) else 0)"
+        }
+      }
+    },
+    {
+      "branch": "frame",
+      "frame": {
+        "expr": "fft.np2*fft.cp2 + (symbols - (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False))*(fft.cdata[extended][pilots - 1] - tones*fft.ntr) + ((fft.nfc[extended][pilots - 1] - tones*fft.ntr) if (pilots in ([6] if fft.ix == 5 else [6, 7] if fft.ix == 4 else [7]) if guard == '1/32' else pilots == 1 if guard == '1/4' else pilots in [2, 3] if guard in ['1/8', '19/128'] else pilots in [4, 5] if guard in ['1/16', '19/256'] else False) else 0)"
+      },
+      "order": ["l1pre", "l1post", "plp"],
+      "take": {
+        "l1pre": {"each": "[i*fft.cp2, i*fft.cp2 + 1840//fft.np2]", "n": {"expr": "fft.np2"}},
+        "l1post": {
+          "step": "l1pre",
+          "fresh": true,
+          "values": {"cp2": {"expr": "fft.cp2"}, "np2": {"expr": "fft.np2"}},
+          "ranges": [
+            {
+              "count": {"expr": "fft.np2"},
+              "range": [{"calc": "i*cp2 + 1840//np2"}, {"calc": "i*cp2 + (1840 + post_size)//np2"}]
+            }
+          ]
+        },
+        "plp": {
+          "step": ["l1pre", "l1post"],
+          "fresh": true,
+          "values": {"cp2": {"expr": "fft.cp2"}, "np2": {"expr": "fft.np2"}},
+          "within": [
+            {
+              "count": {"expr": "fft.np2"},
+              "range": [{"calc": "i*cp2 + (1840 + post_size)//np2"}, {"calc": "(i + 1)*cp2"}]
+            },
+            [{"expr": "fft.np2*fft.cp2"}, null]
+          ],
+          "ranges": [
+            {
+              "count": {"calc": "(sub_slices if plp_type == 2 else 1) if dyn_blocks else 0"},
+              "range": [
+                {"calc": "dyn_start + i*sub_slice_interval"},
+                {
+                  "calc": "dyn_start + i*sub_slice_interval + dyn_blocks*((64800 if plp_fec_type else 16200)//[2, 4, 6, 8][plp_mod])//((sub_slices if plp_type == 2 else 1)*(plp_il_length if plp_il_type else 1))"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "branches": {
+        "l1pre": [
+          {
+            "symbol": "interleave",
+            "id": "pre_zigzag",
+            "name": "block/dvbt2_l1_zigzag",
+            "args": {"n": 1840, "n_p2": {"expr": "fft.np2"}}
+          },
+          {"symbol": "constellation", "id": "pre_map", "name": "psk/bpsk"},
+          {"code": "block", "id": "pre_ldpc", "name": "segmented/dvbt2_l1_pre_ldpc"},
+          {"code": "block", "id": "pre_bch", "name": "segmented/dvbt2_l1_pre_bch"},
+          {"link": "header", "id": "l1pre", "name": "dvbt2_l1_pre"}
+        ],
+        "l1post": [
+          {
+            "symbol": "interleave",
+            "id": "post_zigzag",
+            "name": "block/dvbt2_l1_zigzag",
+            "args": {"n_p2": {"expr": "fft.np2"}}
+          },
+          {"symbol": "constellation", "id": "post_map", "name": "psk/bpsk"},
+          {"code": "interleave", "id": "post_demux", "name": null, "args": {"rate": "1/2", "normal": 0}},
+          {"code": "interleave", "id": "post_bits", "name": null},
+          {"code": "block", "id": "post_ldpc", "name": null, "args": {"n_p2": {"expr": "fft.np2"}}},
+          {"code": "block", "id": "post_bch", "name": null},
+          {"code": "scramble", "id": "post_scramble", "name": "additive/dvbt2_l1", "length": 389},
+          {"link": "header", "id": "l1post", "name": "dvbt2_l1_post", "args": {"plp": {"param": "plp"}}}
+        ],
+        "plp": [
+          {"symbol": "interleave", "id": "time", "name": "block/dvbt2_time_frame"},
+          {"symbol": "interleave", "id": "cell", "name": "block/dvbt2_cell_frame"},
+          {"symbol": "qdelay", "id": "qdelay", "length": 8100, "delay": 0},
+          {"symbol": "constellation", "id": "map", "name": "qam/dvbt2_qpsk"},
+          {"code": "interleave", "id": "demux", "name": null},
+          {"code": "interleave", "id": "twist", "name": null},
+          {"code": "interleave", "id": "parity", "name": null},
+          {"code": "block", "id": "ldpc", "name": "ldpc/dvbs2_16200_1_2"},
+          {"code": "block", "id": "bch", "name": "bch/dvbs2_short_1_2"},
+          {"code": "scramble", "id": "bbscramble", "name": "additive/dvbs2_bb", "length": 7032},
+          {
+            "link": "header",
+            "id": "bbheader",
+            "name": {"expr": "'dvbt2_bb_hem' if bbmode == 'high efficiency' else 'dvbs2_bb'"},
+            "length": 7032
+          },
+          {
+            "link": "packets",
+            "id": "ts",
+            "params": ["ts_gs", "npd", "issyi", "upl", "syncd"],
+            "active": "ts_gs == 3",
+            "starts": "syncd != 65535",
+            "pointer": "syncd",
+            "length": "upl",
+            "insert": {"count": "dnp if npd else 0", "bits": 1504, "head": "0x471FFF10", "fill": 255},
+            "defaults": {"ts_gs": 3, "upl": 1504},
+            "fields": [
+              {"name": "crc", "bits": 8},
+              {"name": "tei", "bits": 1},
+              {"name": "pusi", "bits": 1},
+              {"name": "priority", "bits": 1},
+              {"name": "pid", "bits": 13},
+              {"name": "scrambling", "bits": 2},
+              {"name": "afc", "bits": 2},
+              {"name": "cc", "bits": 4}
+            ],
+            "carried_check": {"crc": "crc8_dvbs2", "bits": 8, "restore": "0x47"},
+            "keep": "1504",
+            "trailer": [
+              {"name": "issy", "bits": "upl - 1504 - 8*npd", "if": "issyi"},
+              {"name": "dnp", "bits": 8, "if": "npd"}
+            ],
+            "when": "bbmode == 'normal'"
+          },
+          {
+            "link": "packets",
+            "id": "ts",
+            "params": ["ts_gs", "npd", "issyi", "upl", "syncd"],
+            "active": "ts_gs == 3",
+            "starts": "syncd != 65535",
+            "pointer": "syncd",
+            "length": "upl",
+            "insert": {"count": "dnp if npd else 0", "bits": 1504, "head": "0x471FFF10", "fill": 255},
+            "defaults": {"ts_gs": 3, "upl": 1496},
+            "fields": [
+              {"name": "tei", "bits": 1},
+              {"name": "pusi", "bits": 1},
+              {"name": "priority", "bits": 1},
+              {"name": "pid", "bits": 13},
+              {"name": "scrambling", "bits": 2},
+              {"name": "afc", "bits": 2},
+              {"name": "cc", "bits": 4}
+            ],
+            "keep": "1496",
+            "prefix": "0x47",
+            "trailer": [{"name": "dnp", "bits": 8, "if": "npd"}],
+            "when": "bbmode == 'high efficiency'"
+          }
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "l1pre": {
+      "at": "frame",
+      "drive": {
+        "post_zigzag": {"args.n": "post_size"},
+        "post_map": {"name": {"calc": "['psk/bpsk', 'qam/dvbt2_qpsk', 'qam/dvbt2_16qam', 'qam/dvbt2_64qam'][l1_mod]"}},
+        "post_demux": {
+          "name": {"calc": "['', '', 'block/dvbt2_demux', 'block/dvbt2_demux'][l1_mod] or None"},
+          "args.modulation": {"calc": "['16qam', '16qam', '16qam', '64qam'][l1_mod]"}
+        },
+        "post_bits": {
+          "name": {"calc": "['', '', 'block/dvbt2_l1_bit', 'block/dvbt2_l1_bit'][l1_mod] or None"},
+          "args.n": {"calc": "(post_size*[1, 2, 4, 6][l1_mod]//((post_info + 32 + 7031)//7032))"},
+          "args.columns": {"calc": "[8, 8, 8, 12][l1_mod]"}
+        },
+        "post_ldpc": {
+          "name": {"calc": "'segmented/dvbt2_l1_post_ldpc'"},
+          "args.k_sig": {
+            "calc": "((post_info + 32 + ((post_info + 32 + 7031)//7032) - 1)//((post_info + 32 + 7031)//7032))"
+          },
+          "args.blocks": {"calc": "((post_info + 32 + 7031)//7032)"},
+          "args.modulation": {"calc": "['bpsk', 'qpsk', '16qam', '64qam'][l1_mod]"}
+        },
+        "post_bch": {
+          "name": {"calc": "'segmented/dvbt2_l1_post_bch'"},
+          "args.k_sig": {
+            "calc": "((post_info + 32 + ((post_info + 32 + 7031)//7032) - 1)//((post_info + 32 + 7031)//7032))"
+          },
+          "args.blocks": {"calc": "((post_info + 32 + 7031)//7032)"},
+          "args.modulation": {"calc": "['bpsk', 'qpsk', '16qam', '64qam'][l1_mod]"}
+        },
+        "post_scramble": {
+          "args.scrambled": "post_scrambled",
+          "length": {
+            "calc": "((post_info + 32 + ((post_info + 32 + 7031)//7032) - 1)//((post_info + 32 + 7031)//7032))"
+          }
+        },
+        "l1post": {"args.rf": "num_rf", "args.fef": {"calc": "s2 & 1"}, "args.info": "post_info", "frame": 0}
+      }
+    },
+    "l1post": {
+      "at": "frame",
+      "on_change": true,
+      "table": "dvbt2/plp",
+      "drive": {
+        "time": {
+          "args.ncells": {"calc": "((64800 if plp_fec_type else 16200)//[2, 4, 6, 8][plp_mod])"},
+          "args.blocks": {"calc": "(dyn_blocks if dyn_blocks else [][0])"},
+          "args.ti": {"calc": "(1 if plp_il_type else plp_il_length)"},
+          "frame": {
+            "calc": "[frame_idx][(frame_idx - plp_first_frame)//plp_frame_interval % (plp_il_length if plp_il_type else 1)]"
+          }
+        },
+        "cell": {
+          "args.ncells": {"calc": "((64800 if plp_fec_type else 16200)//[2, 4, 6, 8][plp_mod])"},
+          "args.blocks": {"calc": "(dyn_blocks if dyn_blocks else [][0])"},
+          "args.ti": {"calc": "(1 if plp_il_type else plp_il_length)"}
+        },
+        "qdelay": {
+          "length": {"calc": "((64800 if plp_fec_type else 16200)//[2, 4, 6, 8][plp_mod])"},
+          "delay": "plp_rotation"
+        },
+        "map": {
+          "name": {"calc": "'qam/dvbt2_' + ['qpsk', '16qam', '64qam', '256qam'][plp_mod]"},
+          "params.rotated": {"calc": "plp_rotation == 1"}
+        },
+        "demux": {
+          "name": {"calc": "'block/dvbt2_demux' if plp_mod else None"},
+          "args.modulation": {"calc": "['qpsk', '16qam', '64qam', '256qam'][plp_mod or 1]"},
+          "args.rate": "rate",
+          "args.normal": "plp_fec_type"
+        },
+        "twist": {
+          "name": {"calc": "'block/dvbt2_twist' if plp_mod else None"},
+          "args.modulation": {"calc": "['qpsk', '16qam', '64qam', '256qam'][plp_mod or 1]"},
+          "args.normal": "plp_fec_type"
+        },
+        "parity": {"name": {"calc": "'block/dvbt2_parity' if plp_mod else None"}, "args.n": "n", "args.k": "kldpc"},
+        "ldpc": {"name": "ldpc"},
+        "bch": {"name": "bch"},
+        "bbscramble": {"length": "kbch"},
+        "bbheader": {"length": "kbch"}
+      }
+    },
+    "bbheader": {
+      "drive": {
+        "ts": {
+          "frame": "dfl",
+          "length": "bits",
+          "ts_gs": "ts_gs",
+          "npd": "npd",
+          "issyi": "issyi",
+          "upl": {"calc": "upl"},
+          "syncd": "syncd"
+        }
+      }
+    }
+  },
+  "capture": {"ts": {"linktype": "mpeg2_ts", "include": ["payload"], "fields": ["pid", "pusi", "cc"]}}
+}

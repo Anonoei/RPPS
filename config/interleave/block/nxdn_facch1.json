@@ -1,0 +1,8 @@
+{
+  "type": "block",
+  "comment": "NXDN FACCH1 interleaver: coded bit i is sent at 9 (i mod 16) + i//16",
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "map": "to",
+  "perm": {"n": 144, "each": "9*(i % 16) + i//16"}
+}

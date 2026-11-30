@@ -12,6 +12,7 @@ import rpps as rp
 from rpps import _config
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
+from rpps.link.packets import Packets
 from support.ts import ts_stream, receive_ts, ts_packets, mux, through_dvbs2
 
 TSHARK = shutil.which("tshark")
@@ -290,3 +291,88 @@ def test_ip_over_transport_streams(kind, tmp_path):
         rows = subprocess.run([TSHARK, "-r", str(tmp_path/"ip.pcapng"), "-T", "fields", "-e", "ip.len", "-e",
                                "ip.checksum.status"], capture_output=True, text=True, check=True).stdout.split("\n")
         assert [r.split("\t")[0] for r in rows if r] == [str(len(ip)) for ip in ips]
+
+# ---- packets cut at offsets
+
+CUTS = {"link": "packets", "id": "au", "cuts": ["24", {"list": "unit", "at": "8*start"}, "bits"], "check": "crc16_genibus",
+        "frame_fields": [{"name": "kind", "bits": 4}, {"name": "n", "bits": 4},
+                         {"name": "unit", "repeat": "n - 1", "fields": [{"name": "start", "bits": 8}]},
+                         {"name": "pad", "bits": 8, "if": "n < 3"}, {"name": "more", "bits": 8, "if": "n < 2"}]}
+
+def cut_frame(rng, sizes, kind=1, spoil=()):
+    """A frame of len(sizes) pieces of `sizes` data bytes each, with their CRC, after a header of 3 bytes: (frame bytes,
+    pieces)"""
+    crc = rp.link.load("crc/crc16_genibus").encoder
+    pieces = [rng.bytes(s) for s in sizes]
+    body, starts = b"", []
+    for k, p in enumerate(pieces):
+        starts.append(3 + len(body))
+        field = np.packbits(crc.field(np.unpackbits(np.frombuffer(p, np.uint8)).astype(bool))).tobytes()
+        body += p + (bytes([field[0] ^ 1]) + field[1:] if k in spoil else field)
+    head = bytes([kind << 4 | len(sizes)] + starts[1:])
+    return head.ljust(3, b"\0") + body, pieces
+
+def cut(spec, frames, cuts_rng=None, controls=None):
+    """(messages, output bytes, est) of packets cut from frames, each started by a control, however the bits are cut"""
+    op = Packets(spec, "au")
+    st, out, msgs, stream, pos, ctx = None, [], [], None, 0, {}
+    for k, f in enumerate(frames):
+        op.control(frame=k, length=8*len(f), **(controls[k] if controls else {}))
+        bits = np.unpackbits(np.frombuffer(f, np.uint8)).astype(bool)
+        i = 0
+        while i < len(bits):
+            n = len(bits) if cuts_rng is None else int(cuts_rng.integers(0, 100))
+            d = rp.Data(bits[i:i + n], stream=stream)
+            d.ctx.update(ctx)
+            d.meta.pos = pos
+            y = d / op
+            stream, ctx, i, pos = d.stream, dict(y.ctx), i + n, pos + len(bits[i:i + n])
+            out.append(np.asarray(y.data, bool))
+            if stream.control is not None:
+                msgs += stream.control.messages
+                stream.control.messages.clear()
+    y = np.concatenate(out)
+    return msgs, np.packbits(y).tobytes(), stream.est["au"]
+
+def test_a_frame_cut_at_the_offsets_its_header_lists(rng):
+    sent = [cut_frame(rng, (5, 9, 4)), cut_frame(rng, (20, 1, 7), spoil={1}), cut_frame(rng, (3, 3, 3))]
+    for cuts_rng in (None, np.random.default_rng(4)):
+        msgs, out, est = cut(CUTS, [f for f, _ in sent], cuts_rng)
+        got = [(m[2]["index"], m[4], np.packbits(m[3]).tobytes()) for m in msgs]
+        want = [(i, not (k == 1 and i == 1), p) for k, (_, ps) in enumerate(sent) for i, p in enumerate(ps)]
+        assert got == want
+        assert out == b"".join(p for _, ok, p in want if ok)
+        assert est == {**est, "packets": 8, "failed": 1, "misaligned": 0, "frames": 3}
+
+def test_offsets_that_do_not_fit_drop_only_their_piece(rng):
+    good, pieces = cut_frame(rng, (5, 9, 4))
+    bad = bytes([good[0], 200]) + good[2:] # (the second piece's start past the frame, the first's end with it)
+    msgs, out, est = cut(CUTS, [bad, good])
+    assert est["misaligned"] == 2 and out == pieces[2] + b"".join(pieces)
+
+def test_offsets_from_params_and_idle_pieces(rng):
+    spec = {"link": "packets", "params": ["marks"], "cuts": [{"list": "marks", "at": "8*item"}], "idle": "index == 1",
+            "defaults": {"marks": [0, 2]}}
+    data = rng.bytes(10)
+    msgs, out, est = cut(spec, [data, data], controls=[{}, {"marks": [1, 3, 6, 10]}])
+    assert out == data[:2] + data[1:3] + data[6:10] and est["idle"] == 1 and [m[4] for m in msgs] == [None]*3
+
+def test_active_reads_the_frame_fields(rng):
+    frames = [cut_frame(rng, (5, 9, 4), kind=k)[0] for k in (1, 2)]
+    assert cut({**CUTS, "active": "kind == 2"}, frames)[2]["frames"] == 1
+
+@pytest.mark.parametrize("bad", [{"cuts": ["0", "8"], "pointer": "0"}, {"cuts": []}, {"cuts": [{"list": "a"}]},
+                                 {"pointer": "0", "length": "8", "check": "crc16_genibus"}])
+def test_a_wrong_cut_definition_is_refused(bad):
+    with pytest.raises(ConfigError):
+        Packets(bad)
+
+def test_standing_params_start_no_frame():
+    op = Packets({"pointer": "0", "length": "8", "params": ["want", "pid"], "standing": ["want"]})
+    op.control(want=3)
+    assert not op._start and op.values["want"] == 3
+    op.control(want=4, pid=1)
+    assert op._start
+    with pytest.raises(ConfigError, match="standing"):
+        Packets({"pointer": "0", "length": "8", "standing": ["want"]})
+

@@ -1,0 +1,42 @@
+{
+  "extends": "base",
+  "comment": [
+    "DVB-T2 that finds what it receives, dvbt2/base's chain: the FFT size and guard interval at acquisition (ranked by",
+    "the cyclic prefix, taken when a T2 frame's L1-pre checks out, in normal or extended carrier mode), then from that",
+    "L1-pre the guard interval, pilot pattern, data symbols a frame, carrier mode (BWT_EXT) and tone reservation",
+    "(PAPR: TR). The channel's bandwidth (it sets the sample rate), the PLP_ID and the BBFRAMEs' mode (`bbmode`) stay",
+    "parameters. `symbols` before it is learned: a short frame, so that the probe reads the first preamble it finds.",
+    "dvbt2/base is the same chain with every parameter given. Receive only"
+  ],
+  "params": {
+    "pilots": {"blind": false},
+    "symbols": {"default": 3, "blind": false},
+    "extended": {"blind": false},
+    "tones": {"blind": false}
+  },
+  "detect": {
+    "params": ["fft", "guard"],
+    "try": {"extended": [0, 1]},
+    "window": {"calc": "bandwidth.fs//4 + 2048 + (fft.np2 + symbols + 1)*(fft.n + fft.n//4)"},
+    "rank": {
+      "n_fft": {"calc": "fft.n"},
+      "n_cp": {
+        "calc": "fft.n*(2 if guard == '1/128' else 8 if guard == '1/32' else 16 if guard == '1/16' else 19 if guard == '19/256' else 32 if guard == '1/8' else 38 if guard == '19/128' else 64)//256"
+      },
+      "keep": 3,
+      "symbols": 256
+    },
+    "until": "l1pre",
+    "accept": {"message": "l1pre"},
+    "learn": {
+      "message": "l1pre",
+      "params": {
+        "guard": {"calc": "['1/32', '1/16', '1/8', '1/4', '1/128', '19/128', '19/256'][guard]"},
+        "pilots": {"calc": "pilot_pattern + 1"},
+        "symbols": "symbols",
+        "extended": "bwt_ext",
+        "tones": {"calc": "1 if papr in [2, 3] else 0"}
+      }
+    }
+  }
+}

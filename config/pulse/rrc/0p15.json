@@ -1,0 +1,8 @@
+{
+  "type": "rrc",
+  "comment": "Root-raised-cosine, roll-off 0.15 (DVB-S2X)",
+  "ref": "EN 302 307-2 5.6",
+  "tags": ["dvb-s2x"],
+  "kind": "symbol",
+  "beta": 0.15
+}

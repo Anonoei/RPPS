@@ -1,0 +1,13 @@
+{
+  "ref": "RTCA DO-282",
+  "tags": ["uat"],
+  "title": "UAT 978",
+  "profile": "uat/adsb",
+  "features": {
+    "modulation": ["2fsk", "gfsk"],
+    "baud": 1041667.0,
+    "h": {"range": [0.5, 0.7]},
+    "bandwidth": 1300000.0,
+    "frequency": [[977000000.0, 979000000.0]]
+  }
+}

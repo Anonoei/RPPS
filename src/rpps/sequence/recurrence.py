@@ -12,6 +12,8 @@ or a register as drawn (Galois form, as Bluetooth draws its whitening LFSR):
     {"register": "galois", "length": 7, "taps": [4], "state": [1, 0, 1, 0, 0, 1, 1]}
         positions 0..L-1; each step outputs position L-1, shifts toward it, feeds the output into position 0
         and XORs it into each tap position
+    "read": [positions]: each step outputs these positions instead, in this order (a randomizer that takes a byte from
+        stages of the register, most significant bit first, and shifts once a byte: ATSC)
 
 Taps here are positions, from 0. A feedthrough scrambler's "poly" (rpps.code.scram) is the polynomial's exponents instead,
 from 1, the way the standards write it (1 + x^14 + x^17 is [14, 17]): two things, two keys.
@@ -38,12 +40,12 @@ def _bits(v, L, order="lsb"):
     idx = np.arange(L) if order == "lsb" else np.arange(L - 1, -1, -1)
     return ((v >> idx) & 1).astype(np.uint8)
 
-def _galois_outputs(L, taps, state, n):
+def _galois_outputs(L, taps, state, n, read=None):
     s = list(int(b) for b in state)
     out = []
-    for _ in range(n):
+    while len(out) < n:
         o = s[L - 1]
-        out.append(o)
+        out += [o] if read is None else [s[p] for p in read]
         s = [o] + s[:L - 1]
         for t in taps:
             s[t] ^= o
@@ -55,7 +57,11 @@ class _Component:
         L = int(obj["length"])
         taps = [int(t) for t in obj["taps"]]
         if obj.get("register") == "galois":
-            first = _galois_outputs(L, taps, _bits(obj["state"], L, "msb"), 2*L)
+            read = obj.get("read")
+            if read is not None and (not read or min(read) < 0 or max(read) >= L):
+                raise ValueError(f"read: positions in 0..{L-1}, not {read}")
+            span = L*(1 if read is None else len(read)) # The recurrence of the outputs interleaved is this long at most
+            first = _galois_outputs(L, taps, _bits(obj["state"], L, "msb"), 2*span, read)[:2*span]
             C2, L2 = berlekamp_massey(first)
             rtaps = [L2 - j for j in range(1, L2 + 1) if C2 >> j & 1] # s[t+L] = XOR s[t+L-j]
             self.L, self.taps, self.s = L2, rtaps, first[:max(L2, 1)].copy()
@@ -88,6 +94,7 @@ class _Component:
 
 _COMPONENTS = {}
 _COMPONENTS_LOCK = threading.Lock()
+MAX_COMPONENTS = 1024 # Kept shared, the oldest forgotten first (seeds and arguments a header gives make new ones)
 
 def _component(obj):
     """The component of this definition: made once per process and shared, since its bits are the same wherever they are used
@@ -97,6 +104,8 @@ def _component(obj):
         c = _COMPONENTS.get(key)
         if c is None:
             c = _COMPONENTS[key] = _Component(obj)
+            while len(_COMPONENTS) > MAX_COMPONENTS:
+                _COMPONENTS.pop(next(iter(_COMPONENTS)))
     return c
 
 class Recurrence:
@@ -104,10 +113,39 @@ class Recurrence:
     `start` (0 = the first after `skip`); the sequence runs on as far as it is asked"""
     def __init__(self, name, components, skip=0):
         self.name = name
-        self.components = [_component(c) for c in components]
+        self.specs = [dict(c) for c in components]
+        self.components = [_component(c) for c in self.specs]
         if not self.components:
             raise ValueError(f"{name}: a sequence needs at least one component")
         self.skip = int(skip)
+
+    def seeded(self, seed, component=0):
+        """This sequence with one component started from `seed`: its "init" (a Galois register's "state") replaced, an
+        integer in the component's bit order or a list of bits. ValueError for one wider than the register"""
+        specs = list(self.specs)
+        obj = dict(specs[component])
+        key = "state" if obj.get("register") == "galois" else "init"
+        obj[key] = [int(b) for b in seed] if np.ndim(seed) else int(seed)
+        if not np.ndim(seed) and int(seed) < 0:
+            raise ValueError(f"{self.name}: a seed is not negative")
+        specs[component] = obj
+        return Recurrence(self.name, specs, self.skip)
+
+    def starting_with(self, bits):
+        """This recursion from the outputs `bits` on (the first `register` of them set it: what a receiver reads where it
+        knows what was scrambled). ValueError for a sequence of several components, or too few bits"""
+        if len(self.components) != 1:
+            raise ValueError(f"{self.name}: outputs set one component's register, not {len(self.components)} XOR'd")
+        c = self.components[0]
+        if len(bits) < c.L:
+            raise ValueError(f"{self.name}: {len(bits)} bits for a register of {c.L}")
+        spec = {"length": int(c.L), "taps": [int(t) for t in c.taps], "init": [int(b) for b in bits[:c.L]]}
+        return Recurrence(self.name, [spec], 0)
+
+    @property
+    def register(self):
+        """Bits of the longest component's register"""
+        return max(c.L for c in self.components)
 
     def bits(self, n, start=0):
         """n bits from position `start`, as 0/1"""

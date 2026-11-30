@@ -1,0 +1,19 @@
+{
+  "extends": "ccsds/aos_packets",
+  "comment": [
+    "GOES LRIT as broadcast before GOES-R (1691 MHz, 293883 Bd BPSK, roll-off 0.5):",
+    "as goes/hrit with the data bits not differential (NRZ-L): the delimiter puts the 180 degree ambiguity right by",
+    "the marker's sense. The rate is goestools'; the transmitter specification gives 292.7 to 293 kBd.",
+    "Receive only (its packet step)"
+  ],
+  "ref": "GOES LRIT transmitter and receiver specifications 9.4, 9.5; goestools",
+  "params": {"depth": {"default": 4, "comment": "Reed-Solomon interleaving depth"}},
+  "requires": {"baud": "293883", "Fs": "baud*sps", "bw": "1.5*baud", "min_samples": "3*sps*2*(32 + 8*255*depth)"},
+  "steps": {
+    "shape": {"pulse": "rrc/0p50"},
+    "+after:constellation": [
+      {"sync": "puncture", "conv": "k7_171_133/1_2"},
+      {"code": "conv", "name": "k7_171_133/1_2"}
+    ]
+  }
+}

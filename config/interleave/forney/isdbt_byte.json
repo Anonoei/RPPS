@@ -1,0 +1,20 @@
+{
+  "type": "forney",
+  "comment": [
+    "ISDB-T byte interleaving (DVB's 12 x 17) of a layer, whose frame of TSPs the transmitter's adjustment makes one",
+    "frame late. The deinterleaver drops all but the last byte of that frame:",
+    "out from the sync byte before a frame's first packet"
+  ],
+  "ref": "ARIB STD-B31 V2.2-E1 3.6, 3.7, tables 3-7, 3-16",
+  "tags": ["isdb-t"],
+  "params": {
+    "segments": {"default": 13, "type": "int", "min": 1, "max": 13},
+    "nc": {"default": 96, "type": "int", "choices": [96, 192, 384]},
+    "v": {"default": 2, "type": "int", "choices": [2, 4, 6]},
+    "rate": {"default": 0, "type": "int", "min": 0, "max": 4, "comment": "1/2, 2/3, 3/4, 5/6, 7/8"}
+  },
+  "I": 12,
+  "M": 17,
+  "symbol": 8,
+  "trim": {"expr": "204*(segments*(nc//8)*v*[1, 2, 3, 5, 7][rate]//[2, 3, 4, 6, 8][rate]) - 1"}
+}

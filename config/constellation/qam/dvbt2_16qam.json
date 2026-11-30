@@ -1,0 +1,13 @@
+{
+  "extends": "qam/square_16qam",
+  "comment": [
+    "DVB-T2 16QAM (EN 302 755 6.2.2, table 14): the even bits of a cell word on I, the odd ones on Q, Gray. rotated:",
+    "turned by 16.8 degrees (table 16) as sent with constellation rotation, whose cyclic Q delay is rp.symbol.QDelay",
+    "(6.3)"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 6.2.2, 6.3",
+  "tags": ["dvb-t2"],
+  "params": {"rotated": {"default": false, "type": "bool"}},
+  "rotate": {"expr": "16.8 if rotated else 0"},
+  "maps": [{"map": [12, 13, 9, 8, 14, 15, 11, 10, 6, 7, 3, 2, 4, 5, 1, 0], "comment": "DVB-T2"}]
+}

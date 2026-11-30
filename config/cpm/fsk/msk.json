@@ -1,0 +1,7 @@
+{
+  "type": "cpm",
+  "comment": "Minimum shift keying: binary, h 1/2, a rectangular frequency pulse",
+  "alphabet": 2,
+  "h": "1/2",
+  "pulse": "rect/frequency"
+}

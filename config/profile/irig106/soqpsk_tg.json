@@ -1,0 +1,16 @@
+{
+  "comment": [
+    "IRIG 106 SOQPSK-TG: symbol timing and carrier from blocks, a coherent trellis receiver with soft output (the",
+    "differential encoder and precoder undone). baud is the over-the-air bit rate.",
+    "The IRIG randomizer, when the link uses it, is not undone"
+  ],
+  "ref": "IRIG 106-23 Chapter 2, 2.3.3.3",
+  "tags": ["irig106"],
+  "params": {"sps": {"default": 8, "type": "int", "min": 2, "comment": "samples a symbol, in and out"}},
+  "requires": {"baud": null, "Fs": "baud*sps", "bw": "1.3*baud", "min_samples": "sps*8192"},
+  "steps": [
+    {"sync": "cpm", "name": "soqpsk/irig106", "sps": {"param": "sps"}},
+    {"wave": "cpm", "name": "soqpsk/irig106", "sps": {"param": "sps"}},
+    {"code": "uncoded"}
+  ]
+}

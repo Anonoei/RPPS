@@ -1,0 +1,21 @@
+{
+  "extends": "ccsds_aos",
+  "comment": [
+    "CCSDS AOS transfer frame whose header has the frame header error control, 16 bits of RS (10,6) check symbols",
+    "(fec/block/rs/ccsds_aos_fhec). The field is read and passed over:",
+    "the header is not corrected, and transmitting sends the value given (0 by default)"
+  ],
+  "ref": "CCSDS 732.0-B-4 4.1.2.6",
+  "fields": [
+    {"name": "version", "bits": 2, "default": 1},
+    {"name": "scid", "bits": 8},
+    {"name": "vcid", "bits": 6},
+    {"name": "vc_count", "bits": 24},
+    {"name": "replay", "bits": 1},
+    {"name": "cycle_use", "bits": 1},
+    {"name": "spare", "bits": 2},
+    {"name": "cycle", "bits": 4},
+    {"name": "fhec", "bits": 16}
+  ],
+  "payload": "length - 64"
+}

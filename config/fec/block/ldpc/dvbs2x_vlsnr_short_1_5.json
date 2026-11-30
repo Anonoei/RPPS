@@ -1,0 +1,9 @@
+{
+  "extends": "dvbs2_16200_1_4",
+  "comment": [
+    "DVB-S2X VL-SNR FECFRAME, pi/2-BPSK 1/5, short frame (the code DVB-S2 calls 1/4):",
+    "every 10th parity bit from the first is not sent, 1224 of them: 14976 bits sent"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.5.2.6, tables 19a-19d",
+  "puncture": {"each": "3240 + 10*i", "n": 1224}
+}

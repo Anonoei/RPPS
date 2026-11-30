@@ -1,0 +1,24 @@
+{
+  "type": "turbo",
+  "comment": [
+    "DVB-SH TDM signalling field FEC: the 3GPP2 turbo code on 1146 bits at rate 1/5 (Punct_Pat_ID 0), its 5760 bits",
+    "through the bit-wise channel interleaver"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.3, 5.4.2, 5.5.2.2, table 5.6",
+  "tags": ["dvb-sh"],
+  "constraint": 4,
+  "g0": "0o13",
+  "forward": {"1": "0o15", "2": "0o17"},
+  "length": 1146,
+  "interleave": {"name": "block/3gpp2_turbo", "args": {"length": 1146}},
+  "outputs": [["0a", "1a", "2a", "1b", "2b"]],
+  "tail": [
+    ["0a:0", "0a:0", "0a:0", "1a:0", "2a:0"],
+    ["0a:1", "0a:1", "0a:1", "1a:1", "2a:1"],
+    ["0a:2", "0a:2", "0a:2", "1a:2", "2a:2"],
+    ["0b:0", "0b:0", "0b:0", "1b:0", "2b:0"],
+    ["0b:1", "0b:1", "0b:1", "1b:1", "2b:1"],
+    ["0b:2", "0b:2", "0b:2", "1b:2", "2b:2"]
+  ],
+  "send": {"of": {"kind": "polynomial", "n": 5760, "coeffs": [0, 73]}}
+}

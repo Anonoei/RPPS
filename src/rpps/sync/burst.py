@@ -8,8 +8,8 @@ start over on every burst: loops, timing and frame sync acquire each packet fres
 the source (`meta.pos`, and `meta.time_of` when the source has a time). `Blocks` and `Pipeline` run what follows on every
 burst. A burst still open at the end of a block waits for the blocks that end it; the stream's end closes it.
 
-The detector: the mean power of windows of `win` samples, at absolute positions (independent of the block cut), against
-`factor` times the noise floor. The floor is taken from the noise windows alone, of those seen so far (the last `history`):
+The detector: the mean power of windows of `win` samples, at absolute positions (independent of the block cut), over all
+channels of a block (n, C) of receive antennas (one burst, cut from all alike), against `factor` times the noise floor. The floor is taken from the noise windows alone, of those seen so far (the last `history`):
 their mean m is the fixed point of m = mean(windows below `quiet`*m), climbed to from the quietest window, so it stops at the
 lowest cluster of window powers (the noise) however many windows the bursts fill; the floor is the `percentile` of the
 windows below `quiet`*m. Bursts may follow one another as closely as the air allows: the floor needs some quiet windows,
@@ -38,6 +38,8 @@ class Burst(Pipe):
 
     factor: how far above the noise floor a window's power is to be part of a burst
     win: samples per window (the time resolution of the burst edges)
+    tail: samples kept after a burst's last window above the threshold (at most win): a window the signal fills only in
+        part may fall below it, and what a burst's last symbol needs is in it
     min_s, max_s: shortest and longest burst kept [s] (max_s None: any length); a longer one is dropped, and its samples
         are not held past max_s
     percentile: of the noise windows' powers, the noise floor; quiet: how far above their mean a window may be and still
@@ -47,11 +49,15 @@ class Burst(Pipe):
     Estimates go in the stream's `est["burst"]`: the floor, bursts emitted, too short, too long."""
     CATEGORY = Category.SYNC
 
-    def __init__(self, factor=6.0, win=100, min_s=0.0, max_s=None, percentile=20, history=1 << 17, settle=512, quiet=3.0):
+    def __init__(self, factor=6.0, win=100, min_s=0.0, max_s=None, percentile=20, history=1 << 17, settle=512, quiet=3.0,
+                 tail=0):
         if win < 1 or factor <= 0 or quiet <= 2:
             raise ValueError("Burst: win is at least 1 sample, factor positive, quiet above 2 (below it the floor sinks to 0)")
         self.factor, self.win, self.min_s, self.max_s = float(factor), int(win), float(min_s), max_s
         self.percentile, self.history, self.settle, self.quiet = percentile, int(history), int(settle), float(quiet)
+        if not 0 <= int(tail) <= self.win:
+            raise ValueError("Burst: tail is within a window, 0..win")
+        self.tail = int(tail)
 
     def __str__(self):
         return f"Burst(x{self.factor:g}, {self.win})"
@@ -88,7 +94,7 @@ class Burst(Pipe):
         st.pos = pos0 + used
         out = []
         if nw:
-            e = (np.abs(buf[:used].astype(np.complex128))**2).reshape(nw, win).mean(axis=1)
+            e = (np.abs(buf[:used].astype(np.complex128))**2).reshape(nw, -1).mean(axis=1) # (all channels' together)
             st.hist = np.concatenate((st.hist, e))[-self.history:]
             st.new += nw
             if st.floor is None or st.new*16 >= len(st.hist):
@@ -103,8 +109,9 @@ class Burst(Pipe):
                     st.start, st.held, st.n_held, st.long = pos0 + at, [], 0, False
                     st.on = True
                 else:
-                    self._take(st, buf, pos0, at, meta.Fs)
-                    out += self._close(st, data, pos0 + at)
+                    end = min(at + self.tail, len(buf))
+                    self._take(st, buf, pos0, end, meta.Fs)
+                    out += self._close(st, data, pos0 + end)
             if st.on: # Still open at the end of the block: hold what it has so far
                 self._take(st, buf, pos0, used, meta.Fs)
         if data.flush and st.on: # The end of the stream ends the burst

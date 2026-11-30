@@ -1,0 +1,7 @@
+{
+  "ref": "SatDump pipelines/Meteor-M",
+  "tags": ["ccsds"],
+  "title": "Meteor-M N2-3 / N2-4 LRPT",
+  "profile": "meteor/lrpt_oqpsk",
+  "features": {"modulation": ["oqpsk"], "baud": 72000.0, "frequency": [[137000000.0, 138000000.0]], "burst": false}
+}

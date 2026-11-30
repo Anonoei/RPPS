@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "dPMR FS1, its first 24 bits (the whole word, 57FF5F75D577, starts a header frame)",
+  "ref": "ETSI TS 102 658 V2.6.1 6.1",
+  "tags": ["dpmr"],
+  "word": "0x57FF5F",
+  "bits": 24,
+  "order": "msb"
+}

@@ -1,0 +1,12 @@
+{
+  "type": "forney",
+  "comment": [
+    "DAB time interleaving of a sub-channel: bit i of each logical frame (24 ms) comes D(i mod 16) frames late. n:",
+    "the sub-channel's bits a frame (64 a capacity unit)"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 12, table 21",
+  "tags": ["dab"],
+  "params": {"n": {"default": 3072, "type": "int", "min": 16}},
+  "symbol": 1,
+  "delays": {"n": {"param": "n"}, "each": "[0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15][i % 16]"}
+}

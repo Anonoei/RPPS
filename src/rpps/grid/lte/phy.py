@@ -172,27 +172,24 @@ def _channel_plan(pci, n_rb, sf, ports):
 
 def undo_diversity(G, H, k, l, ports):
     """The symbols sent on resource elements (k, l), in that order, for 1, 2 or 4 transmit ports. Each is scaled by the
-    channel's power (soft bits keep their reliability)"""
+    channel's power (soft bits keep their reliability): the block code's matched filter (rpps.symbol.spacetime), a pair
+    sharing one channel. Elements short of a block give 0"""
+    code = _diversity(ports)
     r = G[l, k]
-    h = H[:, l, k]
-    z = np.zeros(len(k), complex)
-    if ports == 1:
-        return np.conj(h[0])*r
-    n = len(k)//2*2
-    if ports == 2:
-        a, b = r[0:n:2], r[1:n:2]
-        ha, hb = (h[0, 0:n:2] + h[0, 1:n:2])/2, (h[1, 0:n:2] + h[1, 1:n:2])/2 # A pair shares one channel
-        z[0:n:2] = np.conj(ha)*a + hb*np.conj(b)
-        z[1:n:2] = np.conj(ha)*b - hb*np.conj(a)
+    z = code.combine(r[:, None], H[:code.P, l, k].T[:, None, :], gain=False)[0].reshape(-1)
+    if code.T == 1:
         return z
-    n = len(k)//4*4
-    for q, (p1, p2) in ((0, (0, 2)), (2, (1, 3))): # Quartets: the first pair on ports 0 and 2, the second on 1 and 3
-        a, b = r[q:n:4], r[q + 1:n:4]
-        ha = (h[p1, q:n:4] + h[p1, q + 1:n:4])/2
-        hb = (h[p2, q:n:4] + h[p2, q + 1:n:4])/2
-        z[q:n:4] = np.conj(ha)*a + hb*np.conj(b)
-        z[q + 1:n:4] = np.conj(ha)*b - hb*np.conj(a)
-    return z
+    out = np.zeros(len(k), complex)
+    out[:len(z)] = z
+    return out
+
+@functools.lru_cache(maxsize=4)
+def _diversity(ports):
+    """The block code of this many transmit ports"""
+    from ...symbol import spacetime
+    if ports == 1:
+        return spacetime.SpaceTimeCode([["s0"]], normalize=False, name="one port")
+    return spacetime.load_spacetime({2: "alamouti_columns", 4: "alamouti_switched"}[ports])
 
 def soft_bits(z):
     """QPSK (b(2i) on the real part, b(2i+1) on the imaginary, a 0 positive): soft bits, positive = 0"""

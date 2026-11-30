@@ -32,7 +32,8 @@ A section maps a table onto the plan definition's key of the same name (rpps.pla
 `rx` is the entry as a template: a string is an expression over the item's fields (its groups' fields too, by name: a
 sized group's, a nested group's; the enclosing items' as well), a number itself, a list each of its own, and
 {"each": "<a list of the item>", "rx": template} a list of that list's items. tx_types, frame_types and sequences are
-keyed by the entry's "id"; an assignments entry is {sequence, superframe, frame, offset, slots: [[id, tx type]]}, and
+keyed by the entry's "id"; "optional" lists names of the table that an item may lack (a field present only in one
+variant of it): a value whose expression uses a name the item does not have is left out of the entry. An assignments entry is {sequence, superframe, frame, offset, slots: [[id, tx type]]}, and
 "count_bits" says how many of the superframe count's bits the table carries (counted on from the sequence's count).
 `tx` is the reverse: table fields from expressions over the entry (nested keys dotted: `btu.duration`; a list's
 element `it` when not an object), with {"each": "<a list of the entry>", "tx": {...}} making a list. An enum field is
@@ -51,6 +52,8 @@ The builder pairs each packet (a message of `kind` the `if` holds for; its paylo
 with the event (messages of kind `events`) `lag` before the last one at or before it, and fits clock = a + b * sample by
 least squares, the `wrap` undone.
 """
+import ast
+
 import numpy as np
 
 from .. import _config
@@ -58,6 +61,7 @@ from ..errors import ConfigError
 from . import Plan, COUNT_MOD
 
 SECTIONS = ("tx_types", "frame_types", "sequences", "assignments")
+_ABSENT = object()
 
 
 def _bytes(bits):
@@ -249,29 +253,33 @@ class Builder:
 
     def _rx(self, s, content):
         """A section's entries of one table's content"""
-        top = {**s.get("defaults", {}), **_scope(content)}
+        top = _scope(content) # (defaults only for what neither the item nor its groups say)
         items = [(content, {})] if "each" not in s else [(it, top) for it in content.get(s["each"], [])]
         out = []
         for it, outer in items:
             sc = _scope(it, outer) if outer else top
+            absent = set(s.get("optional", ())) - set(sc)
             sc = {**s.get("defaults", {}), **sc}
             if "if" in s and not self._eval(s["if"], sc, f"{s['table']} if"):
                 continue
-            e = self._template(s["rx"], it, sc, s)
+            e = self._template(s["rx"], it, sc, s, absent)
             out.extend(e if isinstance(e, list) else [e])
         return out
 
-    def _template(self, t, item, sc, s):
+    def _template(self, t, item, sc, s, absent=frozenset()):
         if isinstance(t, dict) and "each" in t:
             lst = _lists(item).get(t["each"])
             if lst is None:
                 raise ConfigError(f"plan builder {self.name}: {s['table']} has no list {t['each']!r}")
             return [self._template(t["rx"], x, {**s.get("defaults", {}), **_scope(x, sc)}, s) for x in lst]
         if isinstance(t, dict):
-            return {k: self._template(v, item, sc, s) for k, v in t.items()}
+            out = {k: self._template(v, item, sc, s, absent) for k, v in t.items()}
+            return {k: v for k, v in out.items() if v is not _ABSENT}
         if isinstance(t, list):
-            return [self._template(v, item, sc, s) for v in t]
+            return [self._template(v, item, sc, s, absent) for v in t]
         if isinstance(t, str):
+            if absent and absent & {n.id for n in ast.walk(ast.parse(t, mode="eval")) if isinstance(n, ast.Name)}:
+                return _ABSENT # (a name this item may lack: the entry goes without the value)
             return self._eval(t, sc, f"{s['table']} rx")
         return t
 

@@ -1,0 +1,36 @@
+{
+  "comment": [
+    "FT8: every transmission in a passband found by its three Costas arrays over time and frequency (pattern/ft8),",
+    "each demodulated on its own: 8-FSK to likelihoods, the LDPC (174,91) with ordered statistics behind it, the",
+    "CRC-14. A message is the 77 bits (their packing into callsigns and reports is not unpacked here);",
+    "crc_ok False where the CRC fails. The capture is complex samples at 6.25 sps samples/s (400 by default) with the",
+    "signals' tone 0 within `freq` of 0: tones reach 7 x 6.25 Hz above it.",
+    "Two signals closer than about 50 Hz and 6 s need one taken out first (rp.sync.successive)"
+  ],
+  "ref": "S. Franke, B. Somerville, J. Taylor, QEX July/August 2020; WSJT-X lib/ft8",
+  "tags": ["ft8"],
+  "params": {
+    "sps": {"default": 64, "type": "int", "min": 20, "comment": "samples per symbol"},
+    "freq": {"default": 100.0, "type": "float", "min": 0, "comment": "tone 0 searched within +-freq Hz"},
+    "pfa": {"default": 0.001, "type": "float", "min": 0, "blind": false, "comment": "false alarms per search window"}
+  },
+  "requires": {"baud": "6.25", "Fs": "baud*sps", "bw": "50", "min_samples": "Fs*12.7"},
+  "steps": [
+    {
+      "sync": "search",
+      "sequence": "pattern/ft8",
+      "args": {"sps": {"param": "sps"}},
+      "freq": {"param": "freq"},
+      "pfa": {"param": "pfa"},
+      "rep": "symbols"
+    },
+    {"symbol": "keying", "name": "tones/ft8", "args": {"sps": {"param": "sps"}}, "noise": "estimate"},
+    {"code": "block", "name": "ldpc/ft8_174_91"},
+    {
+      "link": "crc",
+      "name": "crc14_ft8",
+      "args": {"pad": 5},
+      "message": {"bits": 77, "kind": "ft8", "check": "crc14_ft8"}
+    }
+  ]
+}

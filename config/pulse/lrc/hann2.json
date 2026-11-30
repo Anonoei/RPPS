@@ -1,0 +1,10 @@
+{
+  "type": "lrc",
+  "comment": [
+    "Raised-cosine (Hann) symbol pulse two symbols long: reversals shaped to a sinusoidal envelope, PSK31's keying"
+  ],
+  "ref": "P. Martinez G3PLX, PSK31: A New Radio-Teletype Mode (QEX July/August 1999, ARRL)",
+  "tags": ["psk31"],
+  "kind": "symbol",
+  "span": 2
+}

@@ -37,9 +37,13 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
     "controls": {
       "pls": {"table": "dvbs2/modcod", "key": "modcod",           a table resource: one row per key value
               "default": {"modcod": 4, "pilots": 1},              field values before any header, and after a span
+              "values": {"cells": {"expr": "mode.cells"}},        constants a "calc" may name too (the fields win)
               "schedule": [{"modcod": 4}, {"modcod": 12}],        transmit: the fields of each frame in turn
               "frame": {"calc": "kbch - 80"},                     transmit: items at the first step per frame
               "reach": 64,                                        how far back (header input items) a field can apply
+              "on_change": true,                                  drive only when a value differs from the last driven
+                                                                  (at first: from the one the step is built with)
+              "at": "frame",                                      later branches take it from their frame's start
               "on": "tx",                                         this entry drives only when transmitting ("rx", "both": default)
               "drive": {"map": {"name": "constellation"},         step id -> {parameter: source}: a field, a column of
                         "ldpc": {"name": "ldpc"},                   the key's row, or {"calc": ...} over both (with
@@ -49,10 +53,37 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
 A "calc" is an expression (as `{"expr": ...}` takes) worked out when the fields arrive; an "expr" or a "param" in a profile
 is worked out when it is loaded, from the profile's parameters (a schedule of `{"modcod": {"param": "modcod"}}`).
 
+Signalling sent over and over (a multiplex's configuration, repeated several times a second) applies its changes at
+every repeat: a code starts a frame there, a framed header too. Where the repeats don't land on the driven steps' frame
+starts, "on_change": true drives only when a value differs from the one this entry drove last, or, before it has driven
+one, from what the step was built with (each repeat that says the same is ignored; a change drives all its values). Each branch of a profile compares what drives its own steps.
+
+An expression that can't be worked out from a publication (a field it doesn't carry, an index past its list) leaves its
+parameter alone.
+
 A step's parameters are fixed unless controlled. Each step declares how it takes a change, per parameter (`Step.controls`):
 LIVE (in place, keeping its state) or RESTART (rebuilt from the position: what was in flight is discarded and reported).
 A parameter it does not declare cannot be controlled, and the loader refuses a profile that tries. A change applied to a
 step marks a frame start for it, so frame-scoped steps (a header remover, a pilot remover) restart their frame there.
+
+**A burst's own chain:** the entry of a burst or search step may also load the steps after it per burst, `"params":
+{profile parameter: source}` (rpps.profile.burst).
+
+**Load arguments:** a step that loads a definition (a code, scrambler, sequence, link definition; a "class" step's class)
+also takes any argument of that load, as "args.<key>" ("params.<key>" for a constellation):
+
+    "drive": {"scr": {"args.channel": "channel"},
+              "deint": {"args.depth": {"calc": "blocks*8"}}}
+
+The step's own "args" hold until a header says otherwise. A new value builds the step again from the position (a
+RESTART: the definition's loads are cached, positions go on through the new operator's rate); a value that is the one
+in use changes nothing (a header repeating itself every frame), except that a step whose "name" is a live parameter (a
+block code) still starts a frame there. With load arguments in use, a new "name" builds the step again too. The key must
+be one the definition declares (checked on loading, unless "name" is driven too); a value the definition refuses is
+reported ("refused") on receive, the step staying as it was, and raised transmitting. Not in a parallel region.
+
+A `symbol carriers` step takes "args.<key>" of its resource map, and "map", another map's name (a RESTART, as a
+convolutional code's "name": the new map's symbol 0 from the position).
 """
 import bisect
 import functools
@@ -110,6 +141,18 @@ class Table:
 def _norm(v):
     return int(v) if isinstance(v, bool) else v
 
+def field_key(fields):
+    """Field values as a hashable key (what has been published once): a repeated or nested group's lists and dicts too"""
+    def freeze(v):
+        if isinstance(v, dict):
+            return tuple((k, freeze(v[k])) for k in sorted(v, key=str))
+        if hasattr(v, "tolist"):
+            v = v.tolist()
+        if isinstance(v, (list, tuple)):
+            return tuple(freeze(x) for x in v)
+        return frozenset(v) if isinstance(v, set) else bytes(v) if isinstance(v, bytearray) else v
+    return freeze(fields)
+
 DOMAIN = _config.register_domain("table", {"table": Table.load})
 
 @functools.lru_cache(maxsize=None)
@@ -125,25 +168,32 @@ class Entry:
     """One entry of a profile's `controls`: the fields of one header step and the parameters they drive (see module)"""
     def __init__(self, header, obj, where):
         self.header = header
-        if not isinstance(obj, dict) or "drive" not in obj:
+        if not isinstance(obj, dict) or ("drive" not in obj and "params" not in obj):
             raise ConfigError(f"{where}: controls[{header!r}] needs 'drive': {{step id: {{parameter: source}}}}")
         self.table = table(obj["table"]) if obj.get("table") else None
         self.defaults = dict(obj.get("default", {}))
+        self.constants = dict(obj.get("values", {}))
         self.schedule = [dict(f) for f in obj.get("schedule", [])]
         self.frame = obj.get("frame")
         self.reach = obj.get("reach")
         self.on = obj.get("on", "both")
+        self.on_change = bool(obj.get("on_change", False))
         if self.on not in ("rx", "tx", "both"):
             raise ConfigError(f"{where}: controls[{header!r}] 'on' is rx, tx or both, not {self.on!r}")
-        self.drive = {sid: dict(ps) for sid, ps in obj["drive"].items()}
+        self.drive = {sid: dict(ps) for sid, ps in obj.get("drive", {}).items()}
+        self.params = dict(obj.get("params", {})) # {profile parameter: source}: a burst step's (rpps.profile.burst)
+        if obj.get("at") not in (None, "frame"):
+            raise ConfigError(f"{where}: controls[{header!r}] 'at' is \"frame\", not {obj['at']!r}")
+        self.from_frame = obj.get("at") == "frame" # Drives later branches from the frame's start (rpps.profile.branch)
 
     def __repr__(self):
         return f"<Entry {self.header} -> {sorted(self.drive)}>"
 
     def names(self, fields):
-        """Fields and the columns of their row, fields first; and the row (None without a table or a key)"""
+        """The entry's constants, fields and the columns of their row, fields first; and the row (None without a table or
+        a key)"""
         row = self.table.row(fields) if self.table is not None else None
-        return {**(row or {}), **fields}, row
+        return {**self.constants, **(row or {}), **fields}, row
 
     def values(self, fields, direction=None):
         """{step id: {parameter: value}} these fields set, and the row they picked (None: none). A parameter whose source
@@ -160,6 +210,12 @@ class Entry:
                     out.setdefault(sid, {})[p] = v
         return out, row
 
+    def load_values(self, fields):
+        """{profile parameter: value} these fields give ("params"): what a burst's own chain is loaded with"""
+        names, _ = self.names(fields)
+        out = {p: self._value(src, names, fields) for p, src in self.params.items()}
+        return {p: v for p, v in out.items() if v is not _NA and v is not None}
+
     @staticmethod
     def _value(src, names, fields):
         if isinstance(src, str):
@@ -167,8 +223,8 @@ class Entry:
         if isinstance(src, dict) and "calc" in src:
             try:
                 return _config.evaluate(src["calc"], names, "controls")
-            except (ConfigError, TypeError):
-                return _NA # A name it needs is not among these fields
+            except (ConfigError, TypeError, IndexError, KeyError, ValueError, ArithmeticError):
+                return _NA # A name it needs is not among these fields, or a value no row or list has
         return src # A constant
 
     def frame_items(self, fields):
@@ -206,12 +262,28 @@ def parse(obj, steps, where):
         for sid, ps in entry.drive.items():
             st = one(sid, "drives")
             for p in ps:
-                how = st.controls.get(p)
+                how = st.takes_change(p)
                 if how not in (LIVE, RESTART):
+                    also = f", and {st.loads}.<key>" if st.loads else ""
                     raise ConfigError(f"{where}: controls[{header!r}] drives {sid}.{p}, which {st.category}:{st.kind} cannot "
-                                      f"take (it takes {sorted(st.controls) or 'no controlled parameters'})")
+                                      f"take (it takes {sorted(st.controls) or 'no controlled parameters'}{also})")
         out[header] = entry
+    _check_args(out, by_id, where)
     return out
+
+def _check_args(entries, by_id, where):
+    """A load argument driven must be one the definition declares, where the definition is known: its name not driven too"""
+    driven = {(sid, p) for e in entries.values() for sid, ps in e.drive.items() for p in ps}
+    for sid, p in sorted(driven):
+        st = by_id[sid][0]
+        if not st.is_load_arg(p) or st.source is None or (sid, "name") in driven:
+            continue
+        file = st.source(st.spec)
+        if file is None:
+            continue
+        have = _config.declared(_config.read(file))
+        if p.partition(".")[2] not in have:
+            raise ConfigError(f"{where}: controls drive {sid}.{p}, but its definition takes {sorted(have) or 'no parameters'}")
 
 # ---- Positions through a step
 
@@ -220,15 +292,16 @@ _IN, _OUT = (lambda x: x[0]), (lambda x: x[1])
 class PosMap:
     """How a step's input positions become its output positions: anchors (input, output, rate), from which the output
     advances `rate` items per input item. A step gets one when it first runs, one at every change applied to it (its rate
-    may change), and one wherever it reports that it dropped or inserted items"""
-    __slots__ = ("a", "r0")
-    def __init__(self, anchors=None, r0=1.0):
+    may change), and one wherever it reports that it dropped or inserted items. `gaps`: those used backward only"""
+    __slots__ = ("a", "gaps", "r0")
+    def __init__(self, anchors=None, r0=1.0, gaps=None):
         self.a = list(anchors or [])
+        self.gaps = list(gaps or [])
         self.r0 = float(r0) if r0 else 1.0 # Before any anchor: positions scale by the step's rate from 0, as its first
         # output is placed (a stream that does not start at 0: a burst at its place in a capture)
 
     def copy(self):
-        return PosMap([list(x) for x in self.a], self.r0)
+        return PosMap([list(x) for x in self.a], self.r0, [list(x) for x in self.gaps])
 
     def __bool__(self):
         return bool(self.a)
@@ -236,11 +309,15 @@ class PosMap:
     def cut(self, i):
         """Forget the anchors after input position i (they came from a pass that is being re-run)"""
         self.a = [x for x in self.a if x[0] <= i]
+        self.gaps = [x for x in self.gaps if x[0] <= i]
 
-    def add(self, i, o, rate):
+    def add(self, i, o, rate, back=False):
         """An anchor; one at the same input position is replaced (what a step reports wins over what was worked out). One
         on the line already there (a change that kept the rate: every header's) changes nothing and is not kept, so a long
-        stream's map stays as short as its rate changes"""
+        stream's map stays as short as its rate changes. back: an anchor `back` alone uses"""
+        if back:
+            self.gaps.insert(bisect.bisect_left(self.gaps, i, key=_IN), [i, o, rate])
+            return
         k = bisect.bisect_left(self.a, i, key=_IN)
         if k < len(self.a) and self.a[k][0] == i:
             self.a[k] = [i, o, rate]
@@ -267,6 +344,9 @@ class PosMap:
             return o/self.r0
         k = max(bisect.bisect_right(self.a, o, key=_OUT) - 1, 0)
         a = self.a[k]
+        g = bisect.bisect_right(self.gaps, o, key=_OUT) - 1
+        if g >= 0 and self.gaps[g][1] >= a[1]: # (a later anchor of both ways supersedes it)
+            a = self.gaps[g]
         return a[0] + (o - a[1])/a[2] if a[2] else a[0]
 
 def rate_of(op, how):

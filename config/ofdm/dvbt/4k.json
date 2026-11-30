@@ -1,0 +1,43 @@
+{
+  "comment": [
+    "DVB-SH / DVB-T 4K mode: 3409 carriers of 4096, 68 symbols a frame;",
+    "scattered pilots every 12th carrier, moving 3 a symbol, continual pilots (both boosted 4/3, from the reference",
+    "sequence) and TPS carriers (reserved, as in dvbt/2k). 3024 data cells a symbol. cp: the guard interval in samples"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.7.4, tables 5.27, 5.28",
+  "tags": ["dvb-sh"],
+  "params": {
+    "cp": {"default": 128, "type": "int", "min": 0, "max": 1024},
+    "tps": {
+      "default": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      "comment": "the sign of the TPS carriers in each symbol of a frame"
+    }
+  },
+  "n_fft": 4096,
+  "cp": {"param": "cp"},
+  "carriers": {"from": -1704, "to": 1704},
+  "frame": 68,
+  "cells": [
+    {
+      "role": "reserved",
+      "carriers": [-1670, -1654, -1495, -1358, -1291, -1135, -1109, -1016, -914, -803, -631, -485, -442, -418, -235, -110, -17, 34, 50, 209, 346, 413, 569, 595, 688, 790, 901, 1073, 1219, 1262, 1286, 1469, 1594, 1687],
+      "sequence": "dvbt_pilot",
+      "index": "k + 1704",
+      "boost": "tps[l]"
+    },
+    {
+      "role": "pilot",
+      "where": "(k + 1704 - 3*(l % 4)) % 12 == 0",
+      "sequence": "dvbt_pilot",
+      "index": "k + 1704",
+      "boost": "4/3"
+    },
+    {
+      "role": "pilot",
+      "carriers": [-1704, -1656, -1650, -1617, -1563, -1548, -1512, -1503, -1449, -1425, -1422, -1371, -1272, -1254, -1221, -1179, -1173, -1086, -1068, -990, -945, -939, -924, -900, -831, -816, -786, -765, -762, -735, -720, -654, -603, -597, -594, -567, -564, -558, -498, -435, -381, -327, -213, -21, 0, 48, 54, 87, 141, 156, 192, 201, 255, 279, 282, 333, 432, 450, 483, 525, 531, 618, 636, 714, 759, 765, 780, 804, 873, 888, 918, 939, 942, 969, 984, 1050, 1101, 1107, 1110, 1137, 1140, 1146, 1206, 1269, 1323, 1377, 1491, 1683, 1704],
+      "sequence": "dvbt_pilot",
+      "index": "k + 1704",
+      "boost": "4/3"
+    }
+  ]
+}

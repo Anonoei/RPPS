@@ -1,0 +1,10 @@
+{
+  "type": "block",
+  "comment": [
+    "DVB-SH 16-QAM bit demultiplexer (non-hierarchical): bits x0..x3 to streams b0, b2, b1, b3, so the cell word (b0",
+    "b1 b2 b3) reads x0 x2 x1 x3"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.7.1.2",
+  "tags": ["dvb-sh"],
+  "perm": [0, 2, 1, 3]
+}

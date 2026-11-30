@@ -1,0 +1,31 @@
+{
+  "extends": "dvbs2_normal",
+  "abstract": true,
+  "comment": "DVB-S2X normal frame outer BCH codes (t = 12, DVB-S2's polynomials) of the lengths DVB-S2 does not have",
+  "ref": "EN 302 307-2 V1.4.1 5.3.1, table 4",
+  "tags": ["dvb-s2x"],
+  "t": 12,
+  "variants": {
+    "columns": ["name", "n", "k", "comment"],
+    "rows": [
+      ["dvbs2x_2_9", 14400, 14208, "DVB-S2X normal frame outer BCH, LDPC code 2/9 (kldpc=14400)"],
+      ["dvbs2x_13_45", 18720, 18528, "DVB-S2X normal frame outer BCH, LDPC code 13/45 (kldpc=18720)"],
+      ["dvbs2x_9_20", 29160, 28968, "DVB-S2X normal frame outer BCH, LDPC code 9/20 (kldpc=29160)"],
+      ["dvbs2x_11_20", 35640, 35448, "DVB-S2X normal frame outer BCH, LDPC code 11/20 (kldpc=35640)"],
+      ["dvbs2x_26_45", 37440, 37248, "DVB-S2X normal frame outer BCH, LDPC code 26/45 and 104/180 (kldpc=37440)"],
+      ["dvbs2x_28_45", 40320, 40128, "DVB-S2X normal frame outer BCH, LDPC code 28/45 (kldpc=40320)"],
+      ["dvbs2x_23_36", 41400, 41208, "DVB-S2X normal frame outer BCH, LDPC code 23/36 (kldpc=41400)"],
+      ["dvbs2x_25_36", 45000, 44808, "DVB-S2X normal frame outer BCH, LDPC code 25/36 (kldpc=45000)"],
+      ["dvbs2x_13_18", 46800, 46608, "DVB-S2X normal frame outer BCH, LDPC code 13/18 (kldpc=46800)"],
+      ["dvbs2x_7_9", 50400, 50208, "DVB-S2X normal frame outer BCH, LDPC code 7/9 and 140/180 (kldpc=50400)"],
+      ["dvbs2x_96_180", 34560, 34368, "DVB-S2X normal frame outer BCH, LDPC code 96/180 (kldpc=34560)"],
+      ["dvbs2x_100_180", 36000, 35808, "DVB-S2X normal frame outer BCH, LDPC code 100/180 (kldpc=36000)"],
+      ["dvbs2x_116_180", 41760, 41568, "DVB-S2X normal frame outer BCH, LDPC code 116/180 (kldpc=41760)"],
+      ["dvbs2x_124_180", 44640, 44448, "DVB-S2X normal frame outer BCH, LDPC code 124/180 (kldpc=44640)"],
+      ["dvbs2x_128_180", 46080, 45888, "DVB-S2X normal frame outer BCH, LDPC code 128/180 (kldpc=46080)"],
+      ["dvbs2x_132_180", 47520, 47328, "DVB-S2X normal frame outer BCH, LDPC code 132/180 and 22/30 (kldpc=47520)"],
+      ["dvbs2x_154_180", 55440, 55248, "DVB-S2X normal frame outer BCH, LDPC code 154/180 (kldpc=55440)"],
+      ["dvbs2x_20_30", 43200, 43008, "DVB-S2X normal frame outer BCH, LDPC code 20/30 (kldpc=43200)"]
+    ]
+  }
+}

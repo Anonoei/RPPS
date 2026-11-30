@@ -1,0 +1,19 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "ATSC data randomizer, x^16 + x^13 + x^12 + x^11 + x^7 + x^6 + x^3 + x + 1 as drawn (Galois, positions 0..15 are",
+    "stages X1..X16), preloaded to 0xF180: each byte is read from stages 14, 13, 12, 11, 7, 4, 3, 1 (D7..D0, D7 on the",
+    "data's most significant bit) and the register shifts once a byte"
+  ],
+  "ref": "ATSC A/53 (data randomizer, figure of the randomizer polynomial)",
+  "tags": ["atsc"],
+  "sequences": [
+    {
+      "register": "galois",
+      "length": 16,
+      "taps": [1, 3, 6, 7, 11, 12, 13],
+      "state": [0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 1],
+      "read": [13, 12, 11, 10, 6, 3, 2, 0]
+    }
+  ]
+}

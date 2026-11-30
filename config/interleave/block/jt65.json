@@ -1,0 +1,9 @@
+{
+  "type": "block",
+  "comment": "JT65's symbol interleaver: the 63 Reed-Solomon symbols (7 columns) sent transposed (9 columns)",
+  "ref": "WSJT-X lib/interleave63.f90",
+  "tags": ["jt65"],
+  "symbol": 6,
+  "map": "from",
+  "perm": {"n": 63, "each": "i//9 + 7*(i%9)"}
+}

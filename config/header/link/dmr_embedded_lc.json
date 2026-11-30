@@ -1,0 +1,22 @@
+{
+  "type": "link",
+  "comment": [
+    "DMR full link control as embedded in a voice superframe, after its BPTC decode and reordering:",
+    "protect flag, full link control opcode, feature set ID, 56 bits of data, and the 5-bit checksum (the nine octets'",
+    "sum mod 31)"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 9.1.6, B.2.1, B.3.11",
+  "tags": ["dmr"],
+  "order": "msb",
+  "fields": [
+    {"name": "pf", "bits": 1},
+    {"name": "reserved", "bits": 1},
+    {"name": "flco", "bits": 6},
+    {"name": "fid", "bits": 8},
+    {"name": "data", "type": "bytes", "bytes": 7}
+  ],
+  "crc": "checksum5_dmr",
+  "payload": "0",
+  "framed": true,
+  "length": 88
+}

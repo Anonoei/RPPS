@@ -1,0 +1,37 @@
+{
+  "extends": "dvbs2/normal",
+  "comment": [
+    "DVB-S2X: dvbs2/normal's steps with the MODCOD table that holds DVB-S2X's MODCODs beside DVB-S2's, so a carrier",
+    "that mixes them (VCM, ACM) is read frame by frame: each PLHEADER's s2x bit picks the standard, normal and short",
+    "FECFRAMEs, pi/2-BPSK header, QPSK to 256APSK. Not read: the VL-SNR frames (profile dvbs2x/vlsnr reads a carrier's",
+    "VL-SNR frames) and the reserved PLS values (no row: such a frame is not decoded).",
+    "Transmitting, the caller's fields per frame (s2x, modcod, short, pilots), else the `s2x`, `modcod` and `pilots`",
+    "parameters. DVB-S2X's smaller roll-offs are other `pulse` values"
+  ],
+  "ref": "EN 302 307-2",
+  "tags": ["dvb-s2x"],
+  "params": {
+    "s2x": {
+      "default": 1,
+      "comment": "transmit: 1 for a DVB-S2X MODCOD, 0 for a DVB-S2 one, of frames the caller gives none for"
+    },
+    "modcod": {
+      "default": 1,
+      "comment": "transmit: the MODCOD of a frame the caller gives none for (s2x 1, modcod 1: QPSK 13/45)"
+    },
+    "pulse": {
+      "default": "rrc/0p35",
+      "comment": [
+        "the transmit pulse, and so the matched filter: an rrc of roll-off 0.35, 0.25, 0.20, 0.15, 0.10 or 0.05"
+      ]
+    }
+  },
+  "controls": {
+    "pls": {
+      "table": "dvbs2x/modcod",
+      "key": ["s2x", "modcod", "short"],
+      "default": {"s2x": {"param": "s2x"}},
+      "drive": {"pls": {"s2x": "s2x"}}
+    }
+  }
+}

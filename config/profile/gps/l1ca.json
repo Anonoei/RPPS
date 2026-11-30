@@ -1,0 +1,51 @@
+{
+  "comment": [
+    "GPS L1 C/A navigation messages of one satellite from complex samples:",
+    "its code found over delay and Doppler (pattern/gps_l1ca), delay and frequency tracked and each 1 ms period",
+    "despread (rpps.sync.PatternTrack), then the 50 bit/s message as profile gps/lnav receives it:",
+    "subframes found by preamble and parity, each a message. The capture is at sps x 1.023 MHz (2.046 MS/s), the",
+    "carrier within `doppler` of 0. One satellite a runner"
+  ],
+  "ref": "IS-GPS-200N 3.3.2.3, 20.3",
+  "tags": ["gps"],
+  "params": {
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 32, "comment": "satellite PRN signal number"},
+    "sps": {"default": 2, "type": "int", "min": 1, "comment": "samples per chip"},
+    "doppler": {"default": 6000.0, "type": "float", "min": 0, "comment": "carrier searched within +-doppler Hz"},
+    "carrier": {"default": 1575420000.0, "type": "float", "min": 1, "blind": false, "comment": "L1, for the code rate"},
+    "periods": {"default": 10, "type": "int", "min": 1, "blind": false, "comment": "code periods the search adds up"},
+    "acquire": {"default": 2, "type": "int", "min": 1, "blind": false, "comment": "subframes scored to lock"}
+  },
+  "requires": {"baud": "1023000", "Fs": "baud*sps", "bw": "2046000", "min_samples": "Fs*24"},
+  "defaults": {
+    "timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false},
+    "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window": 0}
+  },
+  "steps": [
+    {
+      "sync": "follow",
+      "sequence": "pattern/gps_l1ca",
+      "args": {"prn": {"param": "prn"}, "sps": {"param": "sps"}, "periods": {"param": "periods"}},
+      "freq": {"param": "doppler"},
+      "carrier": {"param": "carrier"},
+      "sps": 20
+    },
+    {"wave": "shape", "pulse": "rect/symbol", "sps": 20},
+    {"sync": "timing"},
+    {"sync": "carrier"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {
+      "sync": "align",
+      "period": 300,
+      "unit": 1,
+      "acquire": {"param": "acquire"},
+      "threshold": 0.7,
+      "misses": 4,
+      "check": {
+        "all": [{"word": "0x8B", "bits": 8}, {"code": "gps_lnav", "at": [0, 30, 60, 90, 120, 150, 180, 210, 240, 270]}]
+      }
+    },
+    {"code": "words", "name": "gps_lnav"},
+    {"link": "header", "name": "gps_lnav_subframe"}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "YSF data channel whitening over a block of 10 data bytes and its CRC-16 (96 bits, a recurrence of that period):",
+    "the 10 whitening bytes, 93 D7 51 ... , then the CRC-16 register of those bytes alone:",
+    "the CRC is sent over the whitened bytes, and being linear it checks over the clear ones once its 16 bits are",
+    "XORed with that"
+  ],
+  "ref": "g4klx MMDVMHost YSFFICH.cpp, YSFPayload.cpp, YSFConvolution.cpp (Yaesu System Fusion C4FM)",
+  "tags": ["ysf"],
+  "sequences": [
+    {
+      "length": 96,
+      "taps": [0],
+      "init": [1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0]
+    }
+  ]
+}

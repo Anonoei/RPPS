@@ -1,0 +1,17 @@
+{
+  "type": "link",
+  "comment": [
+    "One programme service of a DAB FIG 0/2 (service organization), 16-bit SId:",
+    "its SId, conditional access identifier and number of service components;",
+    "the payload is the components, 16 bits each (header/dab_fig02_component)"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 6.3.1, figure 21",
+  "tags": ["dab"],
+  "fields": [
+    {"name": "sid", "bits": 16},
+    {"name": "rfa", "bits": 1},
+    {"name": "caid", "bits": 3},
+    {"name": "components", "bits": 4}
+  ],
+  "payload": "16*components"
+}

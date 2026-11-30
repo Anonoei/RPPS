@@ -1,0 +1,9 @@
+{
+  "extends": "m17",
+  "comment": [
+    "Stream frame contents: frame number and 128 stream bits (144) to 272, puncture P2 (every twelfth coded bit);",
+    "the flush bits' 8 coded bits are all sent, as P2 has it there"
+  ],
+  "parts": [{"coded": 272, "puncture": [[1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 0]]}],
+  "tail": [[[1, 1, 1, 1], [1, 1, 1, 1]]]
+}

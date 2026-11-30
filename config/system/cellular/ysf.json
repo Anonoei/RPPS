@@ -1,0 +1,7 @@
+{
+  "ref": "Yaesu System Fusion",
+  "tags": ["ysf"],
+  "title": "Yaesu System Fusion (C4FM)",
+  "profile": "ysf/dn",
+  "features": {"modulation": ["4fsk"], "baud": 4800, "h": {"range": [0.34, 0.42]}, "bandwidth": 12500.0}
+}

@@ -1,0 +1,13 @@
+{
+  "type": "crc",
+  "comment": "dPMR CRC-7, x^7 + x^3 + 1, register preset to zero: control channel and end information",
+  "ref": "ETSI TS 102 658 V2.6.1 7.1; initial value as dsd-fme dpmr_voice.c CRC7BitdPMR",
+  "tags": ["dpmr"],
+  "width": 7,
+  "poly": "0x09",
+  "init": "0x0",
+  "refin": false,
+  "refout": false,
+  "xorout": "0x0",
+  "check": "0x75"
+}

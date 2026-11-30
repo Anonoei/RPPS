@@ -1,0 +1,84 @@
+{
+  "comment": [
+    "DMR (ETSI TS 102 361-1) voice: 4FSK at 4800 symbols a second (+-648, +-1944 Hz), one time slot's voice",
+    "superframes. Each superframe is found by the voice sync of its burst A (base station, mobile, direct mode slot 1",
+    "or 2; matched in phase) and read as the six bursts A to F of that slot, 288 symbols apart;",
+    "the other slot's syncs start superframes of their own (the frames overlap).",
+    "Every burst's vocoder bits come out (`voice`, A to F), the embedded signalling of bursts B to F is QR (16,7)",
+    "decoded (`emb`), and the link control embedded in B to E is deinterleaved, Hamming (16,11) decoded and checked by",
+    "its 5-bit checksum (`lc`). A superframe cut short by the end of the capture is not read.",
+    "Reverse channel and the CACH are not read. The capture is the channel at `sps` samples a symbol, its carrier",
+    "taken off"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 5.1.2, 6.1, 7.1, 9.1, B.2.1, B.3",
+  "tags": ["dmr"],
+  "params": {"sps": {"default": 10, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 10)"}},
+  "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.4"},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
+    {"wave": "fm", "h": 0.27, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rc/0p20_frequency", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {
+      "sync": "frame",
+      "id": "fs",
+      "sequences": {
+        "bs_voice": "dmr_bs_voice",
+        "ms_voice": "dmr_ms_voice",
+        "ts1_voice": "dmr_ts1_voice",
+        "ts2_voice": "dmr_ts2_voice"
+      },
+      "before": 54,
+      "length": 1572,
+      "overlap": true,
+      "scale": true,
+      "polarity": false,
+      "threshold": 0.85
+    },
+    {"symbol": "constellation", "id": "map", "name": "ask/4level"},
+    {
+      "branch": "superframe",
+      "frame": 3144,
+      "take": {
+        "voice": [
+          [0, 108],
+          [156, 264],
+          [576, 684],
+          [732, 840],
+          [1152, 1260],
+          [1308, 1416],
+          [1728, 1836],
+          [1884, 1992],
+          [2304, 2412],
+          [2460, 2568],
+          [2880, 2988],
+          [3036, 3144]
+        ],
+        "emb": [
+          [684, 692],
+          [724, 732],
+          [1260, 1268],
+          [1300, 1308],
+          [1836, 1844],
+          [1876, 1884],
+          [2412, 2420],
+          [2452, 2460],
+          [2988, 2996],
+          [3028, 3036]
+        ],
+        "lc": [[692, 724], [1268, 1300], [1844, 1876], [2420, 2452]]
+      },
+      "branches": {
+        "voice": [{"code": "uncoded", "id": "raw"}, {"link": "header", "id": "voice", "name": "dmr_voice"}],
+        "emb": [{"code": "block", "id": "qr", "name": "qr/16_7"}, {"link": "header", "id": "emb", "name": "dmr_emb"}],
+        "lc": [
+          {"code": "interleave", "id": "deinterleave", "name": "block/dmr_emb_lc"},
+          {"code": "block", "id": "rows", "name": "hamming/dmr_16_11"},
+          {"code": "interleave", "id": "order", "name": "block/dmr_emb_lc_order"},
+          {"link": "header", "id": "lc", "name": "dmr_embedded_lc"}
+        ]
+      }
+    }
+  ]
+}

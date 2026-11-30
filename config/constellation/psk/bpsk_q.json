@@ -1,0 +1,11 @@
+{
+  "extends": "psk/bpsk",
+  "comment": [
+    "BPSK on the quadrature axis, bit 0 on -j and bit 1 on +j:",
+    "802.11n's HT-SIG, 802.11a's BPSK turned 90 degrees (QBPSK). It extends bpsk so that it is not a blind candidate",
+    "of its own"
+  ],
+  "ref": "IEEE 802.11-05/1102r4 3.6.2, figure 6 (the IEEE 802.11n joint proposal)",
+  "tags": ["ieee-802.11n"],
+  "rings": [{"n": 2, "pha": 270}]
+}

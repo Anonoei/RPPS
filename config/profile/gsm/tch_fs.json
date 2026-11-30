@@ -1,0 +1,100 @@
+{
+  "comment": [
+    "GSM full rate speech (TCH/FS) on one timeslot of a cell's broadcast carrier, as profile/gsm/downlink receives it:",
+    "the synchronization bursts of timeslot 0 time the frames and give the BCC, the timeslot's training sequence code.",
+    "The channel is frames 0-11 and 13-24 of each 26-multiframe (12 is the SACCH, 25 idle).",
+    "The frame number comes from the SCH (its T2 is FN mod 26) and is counted on over the frames since it (a select's",
+    "`age`); reading starts at a block's first frame after the first SCH decoded.",
+    "Each block of 456 bits is deinterleaved across its eight bursts, its class 1 bits Viterbi decoded, the class 1a",
+    "CRC checked: speech messages of 260 bits in TS 45.003's order d(0..259) (class1a, then the payload), crc_ok false",
+    "for a bad (or stolen: FACCH) frame. The speech codec is not decoded"
+  ],
+  "ref": "3GPP TS 45.002, 45.003 3.1, 45.004",
+  "tags": ["gsm"],
+  "params": {
+    "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
+    "timeslot": {"default": 2, "type": "int", "min": 1, "max": 7, "comment": "the traffic channel's timeslot"},
+    "slots": {
+      "default": "equal",
+      "choices": ["equal", "integer"],
+      "blind": false,
+      "comment": "timeslots of 156.25 symbols each, or the whole-symbol option (157 for timeslots 0 and 4, else 156)"
+    }
+  },
+  "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_samples": "Fs*0.5"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
+    {
+      "sync": "frame",
+      "id": "fs",
+      "sequence": "gsm_sch",
+      "cpm": "gmsk/gsm",
+      "sps": {"param": "sps"},
+      "trim": 2,
+      "before": {"expr": "(79*sps)//2"},
+      "period": {"expr": "1250*sps"},
+      "slack": {"expr": "2*sps"},
+      "threshold": 0.7,
+      "cfo": true
+    },
+    {"signal": "shift", "freq": -67708.33333333333},
+    {
+      "branch": "slots",
+      "id": "slots",
+      "take": {
+        "sch": [[0, {"expr": "148*sps"}]],
+        "tch": [
+          [
+            {
+              "expr": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4"
+            },
+            {
+              "expr": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4 + 148*sps"
+            }
+          ]
+        ]
+      },
+      "select": {
+        "sch": {"step": "fs", "when": "since == 0"},
+        "tch": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"}
+      },
+      "branches": {
+        "sch": [
+          {"sync": "timing", "id": "sch_pick", "method": "fixed", "sps": {"param": "sps"}},
+          {
+            "sync": "equalize",
+            "id": "sch_eq",
+            "method": "mlse",
+            "layout": "gsm/sync_burst",
+            "constellation": "bpsk",
+            "channel": 5,
+            "pre": 2,
+            "alone": true
+          },
+          {"code": "block", "id": "sch_code", "name": "uep/gsm/sch"},
+          {"link": "header", "id": "sch", "name": "gsm_sch"}
+        ],
+        "tch": [
+          {"sync": "timing", "id": "tch_pick", "method": "fixed", "sps": {"param": "sps"}},
+          {
+            "sync": "equalize",
+            "id": "tch_eq",
+            "method": "mlse",
+            "layout": "gsm/normal_burst",
+            "args": {"tsc": 0},
+            "constellation": "bpsk",
+            "channel": 5,
+            "pre": 2,
+            "alone": true
+          },
+          {"code": "interleave", "id": "diagonal", "name": "forney/gsm/tch_fs"},
+          {"code": "interleave", "id": "deinterleave", "name": "block/gsm/burst4"},
+          {"code": "block", "id": "code", "name": "concat/gsm/tch_fs"},
+          {"code": "interleave", "id": "reorder", "name": "block/gsm/tch_fs_reorder"},
+          {"link": "header", "id": "speech", "name": "gsm_tch_fs"}
+        ]
+      }
+    }
+  ],
+  "controls": {"fs": {"drive": {"slots": {"frame": "frame"}}}, "sch": {"drive": {"tch_eq": {"args.tsc": "bcc"}}}}
+}

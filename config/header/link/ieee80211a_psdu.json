@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "IEEE 802.11a/g DATA field, descrambled: the SERVICE field, then the PSDU (`length` bits less its FCS, a",
+    "controlled length), whose last 4 octets are the CRC-32 over the others; tail and pad bits follow"
+  ],
+  "ref": "IEEE Std 802.11a-1999 17.3.5",
+  "tags": ["ieee-802.11a"],
+  "order": "lsb",
+  "payload_order": "lsb",
+  "fields": [{"name": "service", "bits": 16}],
+  "fcs": {"crc": "crc32_ieee", "over": "payload"},
+  "payload": "length"
+}

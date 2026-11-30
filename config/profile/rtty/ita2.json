@@ -1,0 +1,28 @@
+{
+  "comment": [
+    "Radioteletype: 2-FSK, five-bit ITA2 characters sent start-stop (a start bit of space, five data bits, a stop of",
+    "mark at least `stop` bits), the line resting at mark. The amateur defaults:",
+    "45.45 baud, 170 Hz shift, 1.5 stop bits, mark the higher frequency (mark -1: reversed).",
+    "The signal centred at 0 Hz. The channel is low-passed, read by its discriminator, and each character timed from",
+    "its own start edge (rpps.sync.StartStop); the text comes out as messages, one a line.",
+    "Transmit sends the characters back to back"
+  ],
+  "ref": "ITA2: ITU-R M.476-5 Table 1; rate, shift, stop bits, mark: W1HKJ fldigi mode notes, https://www.w1hkj.org/modes/rtty.htm",
+  "tags": ["rtty"],
+  "params": {
+    "baud": {"default": 45.45, "type": "float", "min": 10.0, "comment": "bit/s"},
+    "shift": {"default": 170.0, "type": "float", "min": 20.0, "comment": "Hz between space and mark"},
+    "stop": {"default": 1.5, "choices": [1.0, 1.5, 2.0], "comment": "stop bits"},
+    "mark": {"default": 1, "choices": [1, -1], "comment": "1: mark is the higher frequency"},
+    "sps": {"default": 32, "type": "int", "min": 8, "comment": "samples per bit"}
+  },
+  "requires": {"baud": "baud", "Fs": "baud*sps", "bw": "shift + 2*baud", "min_samples": "Fs*100/baud"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "shift/2 + 0.8*baud"}, "transition": {"expr": "baud"}, "atten_db": 40},
+    {"wave": "fm", "deviation": {"expr": "shift/2"}},
+    {"sync": "startstop", "data": 5, "stop": {"param": "stop"}, "mark": {"param": "mark"}, "sps": {"param": "sps"}},
+    {"symbol": "constellation", "name": "bpsk"},
+    {"code": "uncoded"},
+    {"link": "text", "name": "ita2"}
+  ]
+}

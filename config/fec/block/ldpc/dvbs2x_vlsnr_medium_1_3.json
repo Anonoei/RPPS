@@ -1,0 +1,9 @@
+{
+  "extends": "dvbs2x_32400_1_3",
+  "comment": [
+    "DVB-S2X VL-SNR FECFRAME, pi/2-BPSK 1/3, medium frame: every 13th parity bit from the first is not sent, 1620 of",
+    "them: 30780 bits sent"
+  ],
+  "ref": "EN 302 307-2 V1.4.1 5.5.2.6, tables 19a-19d",
+  "puncture": {"each": "10800 + 13*i", "n": 1620}
+}

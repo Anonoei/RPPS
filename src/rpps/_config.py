@@ -707,7 +707,8 @@ def warn_unused(obj, where, exempt=(), stacklevel=3):
 
 # What a definition carries for the loaders around it, never read by its own loader ("guess": what a blind tool that
 # found it measured)
-DEFINITION_KEYS = ("base", "comment", "ref", "extends", "abstract", "tags", "params", "examples", "guess", "variants")
+DEFINITION_KEYS = ("base", "comment", "ref", "extends", "abstract", "tags", "params", "derive", "examples", "guess",
+                   "variants")
 
 def load_obj(domain, name, obj, params=None):
     """Build a definition already read from JSON (or made in code) with the loader of its "base" """
@@ -746,10 +747,16 @@ def resolve(obj, params=None, name="definition", strict=True):
         {..., "when": "modulation == '16qam'"}                  in a list: the item only where the expression holds
     ("each" lists and "when" are applied even in a definition without parameters.)
     An expression may use + - * // % ** << >> & | ^ ~, comparisons, `a if c else b`, and/or, number, string and list
-    literals, indexing, min / max / abs / len / ceil / floor / round / log2: no calls beyond those, no attributes but a
+    literals, indexing, min / max / abs / len / ceil / floor / round / log2 / popcount (ones of an integer): no calls beyond those, no attributes but a
     choice's fields.
 
+    "derive": {name: expression, ...} names values worked out from the parameters, in order (each may use those before
+    it), for a definition whose values share long expressions; they are used as parameters are, and are not given.
+
     A param may say its "type" (int, float, str, bool), "min" and "max": a value outside them is an error at load.
+
+    A parameter may name a "table" (config/table, one key column): its value picks a row, whose columns are the values
+    of the other parameters that were not given and default to null (a reference waveform's id filling in its numbers).
 
     A parameter may list its "choices": the values it takes, each with a bundle of fields one choice sets together
         "modulation": {"default": "qpsk", "choices": {"qpsk": {"constellation": "qpsk", "bits": 2},
@@ -765,18 +772,44 @@ def resolve(obj, params=None, name="definition", strict=True):
     if unknown and strict:
         raise ConfigError(f"{name}: unknown parameter(s) {unknown}; it takes {sorted(decl) or 'none'}")
     values = {k: params.get(k, v) for k, v in decl.items()}
+    _from_table(obj, values, name)
     missing = [k for k, v in values.items() if v is None]
     if missing and _uses_params(obj):
         raise ConfigError(f"{name}: parameter(s) {missing} needed, e.g. load(..., {missing[0]}=...)")
-    if not (decl or _uses_params(obj)):
+    derive = obj.get("derive") or {}
+    if not (decl or derive or _uses_params(obj)):
         return obj
     typed(obj, values, name)
     values = chosen(obj, values, name)
+    for k, e in derive.items():
+        if k in decl:
+            raise ConfigError(f"{name}: derive {k!r} is a parameter's name")
+        values[k] = evaluate(e, values, f"{name}: derive {k}")
     out = _subst(obj, values, name)
     if decl: # The filled-in definition says what it was given: `declared` of it gives the values used, not the defaults
         out = dict(out)
         out["params"] = {k: ({**v, "default": values[k]} if isinstance(v, dict) else values[k]) for k, v in obj["params"].items()}
     return out
+
+def _from_table(obj, values, name):
+    """A param with "table": its value picks a row of that table (config/table, one key column), whose columns fill the
+    other params that have no value (not given, default null)"""
+    for k, spec in (obj.get("params") or {}).items():
+        if not isinstance(spec, dict) or "table" not in spec or values.get(k) is None:
+            continue
+        file = find("table", spec["table"])
+        if file is None:
+            raise ConfigError(f"{name}: param {k}: no table {spec['table']!r}")
+        t = read(file)
+        key, columns = t.get("key"), t.get("columns", [])
+        key = key[0] if isinstance(key, list) and len(key) == 1 else key
+        if key not in columns:
+            raise ConfigError(f"{name}: param {k}: table {spec['table']!r} needs one key column")
+        at = columns.index(key)
+        for row in t.get("rows", []):
+            if row[at] == values[k]:
+                values.update({c: v for c, v in zip(columns, row) if c != k and c in values and values[c] is None})
+                break
 
 def _choice(choices, value):
     """The key of `choices` (a list, or a dict of bundles) that is `value`: equal, or its text (JSON keys are strings)"""
@@ -824,7 +857,7 @@ def chosen(obj, values, name="definition"):
 
 def _uses_params(v):
     if isinstance(v, dict):
-        return "param" in v or "expr" in v or "each" in v or "when" in v or any(_uses_params(x) for k, x in v.items() if k != "params")
+        return "param" in v or "expr" in v or "each" in v or "when" in v or any(_uses_params(x) for k, x in v.items() if k not in ("params", "derive"))
     if isinstance(v, list):
         return any(_uses_params(x) for x in v)
     return False
@@ -840,7 +873,7 @@ def _subst(v, values, name):
         if set(v) <= {"each", "n", "comment"} and "each" in v: # A list: the expression at i = 0 .. n-1
             n = _subst(v["n"], values, name)
             return [evaluate(v["each"], {**values, "i": i}, name) for i in range(int(n))]
-        return {k: (x if k == "params" else _subst(x, values, name)) for k, x in v.items()}
+        return {k: (x if k in ("params", "derive") else _subst(x, values, name)) for k, x in v.items()}
     if isinstance(v, list):
         out = []
         for x in v:
@@ -854,7 +887,7 @@ def _subst(v, values, name):
 
 import math as _math
 _FUNCS = {"min": min, "max": max, "abs": abs, "len": len, "ceil": _math.ceil, "floor": _math.floor, "round": round,
-          "log2": _math.log2}
+          "log2": _math.log2, "popcount": lambda v: bin(v).count("1")}
 
 def evaluate(expr, values, name="expression"):
     """Value of a small integer expression over `values` (see `resolve`): parsed, never handed to eval()"""
@@ -867,7 +900,7 @@ def evaluate(expr, values, name="expression"):
     def ev(n):
         if isinstance(n, ast.Expression):
             return ev(n.body)
-        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float, bool, str)):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float, bool, str, type(None))):
             return n.value
         if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name): # A choice's field
             k = f"{n.value.id}.{n.attr}"
@@ -885,6 +918,9 @@ def evaluate(expr, values, name="expression"):
             return {ast.USub: lambda: -x, ast.UAdd: lambda: +x, ast.Invert: lambda: ~x, ast.Not: lambda: not x}[type(n.op)]()
         if isinstance(n, ast.Compare) and all(type(o) in cmps for o in n.ops):
             left = ev(n.left)
+            if len(n.ops) == 1: # (element by element over an array: a resource map's cells)
+                r = cmps[type(n.ops[0])](left, ev(n.comparators[0]))
+                return r if getattr(r, "ndim", 0) else bool(r)
             for o, c in zip(n.ops, n.comparators):
                 right = ev(c)
                 if not cmps[type(o)](left, right):

@@ -1,0 +1,26 @@
+{
+  "type": "lzs",
+  "comment": [
+    "PPP Stac LZS with sequence numbers and one history (the defaults).",
+    "A packet is the PPP packet from its protocol field: 0x00FD (or 0xFD) compressed, a sequence number then LZS of",
+    "the packet's own protocol field and data; other packets pass as they are, outside the history. control(reset=1):",
+    "a CCP Reset-Ack came"
+  ],
+  "ref": "RFC 1974",
+  "tags": ["ppp"],
+  "history": true,
+  "fields": [
+    {"name": "p0", "bits": 8},
+    {"name": "p1", "bits": 8, "if": "p0 == 0"},
+    {"name": "seq", "bits": 8, "if": "(p0 == 0 and p1 == 253) or p0 == 253"}
+  ],
+  "compressed": "(p0 == 0 and p1 == 253) or p0 == 253",
+  "count": "seq",
+  "modulo": 256,
+  "first": 1,
+  "tx": {
+    "if": "b0 < 64 and not (b0 == 0 and (b1 == 253 or b1 == 251))",
+    "fields": {"p0": 0, "p1": 253, "seq": "n % 256"},
+    "expand": false
+  }
+}

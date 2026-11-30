@@ -1,0 +1,11 @@
+{
+  "type": "block",
+  "comment": [
+    "D-STAR radio header interleaver: coded bit i of 660 is sent in 24 rows, the first twelve of 28 bits and the",
+    "others of 27"
+  ],
+  "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
+  "tags": ["dstar"],
+  "map": "to",
+  "perm": {"n": 660, "each": "i//24 + (28*(i % 24) if i % 24 <= 12 else 336 + 27*(i % 24 - 12))"}
+}

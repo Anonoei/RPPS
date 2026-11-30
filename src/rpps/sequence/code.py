@@ -1,4 +1,5 @@
-"""Chip codes: a set of M chip sequences of N chips each, as +/-1 floats (spreading codes)
+"""Chip codes: a set of M chip sequences of N chips each, as +/-1 floats (spreading codes): the real waveform sets
+(rpps.sequence.waveforms)
 
     chips   {"base": "sequence", "type": "chips", "chips": [1, -1, ...]}      one sequence, written out (Barker)
             {..., "bits": "10110111000", "one": -1}      or as bits; `one` is the chip a 1 bit becomes (default -1: 0 -> +1)
@@ -10,39 +11,28 @@
             every code of the family: {"component": 1, "stages": {"param": "prn"}, "table": {"1": [2, 6], ...}}
             XORs the register stages the table lists for that value (stage k, 1 = first, is the output k-1 chips ahead of
             the last stage, which is the output itself).
-    Any of them may carry "rate": the chip rate in chips/s, and "period": chips per code period (default the length).
+    Any of them may carry "rate": the chip rate in chips/s, and "period": chips per code period (default the length), and
+    a waveform set's "map", "bit_order" and "rotate".
 """
 import numpy as np
 
 from ..errors import ConfigError
 from .recurrence import _Component
+from .waveforms import Waveforms, options
 
-class Code:
-    """A set of spreading sequences. `chips` is (count, length) of +/-1; `rate` the chip rate in chips/s if the definition gives one"""
-    def __init__(self, name, chips, rate=None):
+class Code(Waveforms):
+    """A set of spreading sequences, a Waveforms of +/-1. `chips` is (count, length); `rate` the chip rate in chips/s if the
+    definition gives one"""
+    def __init__(self, name, chips, rate=None, **kw):
         chips = np.atleast_2d(np.asarray(chips, dtype=np.float64))
         if chips.ndim != 2 or chips.shape[1] == 0 or not np.all(np.abs(chips) == 1):
             raise ValueError("chips must be rows of +1/-1")
-        self.name = name
-        self.chips = chips
-        self.rate = None if rate is None else float(rate)
+        super().__init__(name, chips, rate, **kw)
 
     @property
-    def count(self):
-        """Sequences in the set (1 for a single code)"""
-        return self.chips.shape[0]
-
-    @property
-    def length(self):
-        """Chips per sequence"""
-        return self.chips.shape[1]
-
-    def __len__(self):
-        return self.length
-
-    def __getitem__(self, i):
-        """Sequence i (a 1-D array)"""
-        return self.chips[i]
+    def chips(self):
+        """The set as (count, length) of +/-1 (`waveforms`)"""
+        return self.waveforms
 
     def bits(self, one=-1):
         """The chips as 0/1 (`one`: the chip value that is a 1)"""
@@ -70,9 +60,6 @@ class Code:
         fa, fb = np.fft.fft(self.chips[a]), np.fft.fft(self.chips[b])
         return np.rint(np.fft.ifft(fa * np.conj(fb)).real).astype(int)
 
-    def __repr__(self):
-        return f"<Code {self.name}: {self.count} x {self.length} chips>"
-
 def _to_chips(bits, one):
     return np.where(np.asarray(bits) == 1, float(one), -float(one))
 
@@ -90,14 +77,14 @@ def _fixed(name, obj):
         chips = _chip_str(obj["bits"], one)
     else:
         raise ConfigError(f"{name}: a chips code needs 'chips' or 'bits'")
-    return Code(name, chips, obj.get("rate"))
+    return Code(name, chips, **options(obj))
 
 def _pnset(name, obj):
     one = int(obj.get("one", -1))
     rows = [_chip_str(s, one) for s in obj["sequences"]]
     if len({len(r) for r in rows}) != 1:
         raise ConfigError(f"{name}: sequences of different lengths")
-    return Code(name, np.array(rows), obj.get("rate"))
+    return Code(name, np.array(rows), **options(obj))
 
 def _gold(name, obj):
     n = int(obj["length"])
@@ -117,6 +104,6 @@ def _gold(name, obj):
             if not 0 <= o < c.L:
                 raise ConfigError(f"{name}: stage out of range for a {c.L}-stage register")
             bits ^= c.first(n + o)[o:o + n]
-    return Code(name, _to_chips(bits, one), obj.get("rate"))
+    return Code(name, _to_chips(bits, one), **options(obj))
 
 LOADERS = {"chips": _fixed, "set": _pnset, "gold": _gold}

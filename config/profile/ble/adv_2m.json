@@ -1,0 +1,15 @@
+{
+  "extends": "adv",
+  "comment": [
+    "Bluetooth LE 2M (the LE 2M uncoded PHY): the packets of ble/adv at 2 Msym/s, as extended advertising's auxiliary",
+    "packets send them on the data channels (never the primary advertising channels), with the advertising access",
+    "address; `channel` seeds the whitening. The two-octet preamble is not used:",
+    "bit timing and carrier come from the access address"
+  ],
+  "ref": "Bluetooth Core 5.4 Vol 6 Part B 2.1, 2.1.1",
+  "params": {
+    "rate": {"default": 2000000.0, "type": "float", "choices": [2000000.0]},
+    "channel": {"default": 0, "comment": "channel index of the packet (0 to 36 for auxiliary packets)"}
+  },
+  "requires": {"baud": "2e6", "Fs": "baud*sps", "bw": "4e6", "min_samples": "Fs*500e-6", "from_cf": {}}
+}

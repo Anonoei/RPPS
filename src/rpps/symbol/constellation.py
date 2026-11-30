@@ -203,7 +203,8 @@ class Constellation(Modulation):
 
     def decode(self, data):
         syms = data.data
-        llr = self.llr(syms, maxlog=_effort.choice("maxlog", self.maxlog)) if len(syms) else np.zeros(0, dtype=dtype.LLR.dtype)
+        llr = (self.llr(syms, maxlog=_effort.choice("maxlog", self.maxlog), weights=data.weights) if len(syms)
+               else np.zeros(0, dtype=dtype.LLR.dtype))
         return data.derive(llr, Category.SYMBOL, dtype.LLR, Mod, rep=Rep.CHANNEL)
 
     def estimate_noise(self, syms, iters=8):
@@ -215,20 +216,26 @@ class Constellation(Modulation):
         d2, dmin = demap.distances(np, y, self.points)
         return float(2*demap.noise_variance(np, d2, dmin, iters, _MIN_VAR)[0]) # E|n|^2 is twice the variance per real dimension
 
-    def llr(self, syms, noise_var=None, maxlog=False):
+    def llr(self, syms, noise_var=None, maxlog=False, weights=None):
         """Per-bit log-likelihood ratios of received symbols, log(P(bit=0)/P(bit=1)), positive means 0
 
         noise_var: complex noise variance E|n|^2 of the symbols, estimated from them when None (the demodulator
             always does; passing it is for tests). LLRs are only calibrated when this is right: decoders that are scale-invariant (Viterbi, min-sum LDPC) don't care,
             log-MAP decoders do
         maxlog: use the nearest point of each bit value rather than summing over all of them
+        weights: each symbol's reliability, (n,), or (n, 2) for I and Q apart: a dimension of weight w has the noise
+            variance over w (a channel's |H|^2 after zero forcing), 0 is erased (rpps.math.demap.llr_rows). Decoding
+            passes the data's (`data.weights`)
 
         Returns a flat array, symbol after symbol, bits in the order `modulate` takes them. One implementation with the
         batch demapper (rpps.math.demap): a frame in a batch comes out as it does alone
         """
         y = np.asarray(syms, dtype=np.complex128).reshape(1, -1)
         lab = self.labels().astype(bool)
-        return demap.llr_rows(np, y, self.points, lab, demap.mask_matrix(lab), noise_var, maxlog, floor=_MIN_VAR)[0]
+        if weights is not None:
+            weights = np.asarray(weights)[None]
+        return demap.llr_rows(np, y, self.points, lab, demap.mask_matrix(lab), noise_var, maxlog, floor=_MIN_VAR,
+                              weights=weights)[0]
 
     def draw_refs(self, points: bool = True, ref: bool = True, ax=None):
         """Draw the points with their labels (and the unit circle)"""

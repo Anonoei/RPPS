@@ -1,0 +1,92 @@
+{
+  "comment": [
+    "A DVB-RCS2 linear modulation burst: the preamble, the payload with its pilot blocks (the first ending a pilot",
+    "period after the preamble, then one each period, as many as the pilot sum holds), the postamble;",
+    "the known symbols from the unique word (preamble, one pilot block, postamble), on the waveform's constellation.",
+    "pi/2-BPSK: after the rotation is taken off. `symbols`: the payload's; the defaults are reference waveform 3"
+  ],
+  "ref": "ETSI EN 301 545-2 V1.5.1 7.3.6.1, 7.3.7.1",
+  "tags": ["dvb-rcs2"],
+  "params": {
+    "modulation": {"default": "qpsk"},
+    "pre": {"default": 27},
+    "post": {"default": 27},
+    "period": {"default": 18},
+    "block": {"default": 1},
+    "pilots": {"default": 26},
+    "uw": {"default": 1217914130136286341901589721382848},
+    "symbols": {"default": 456}
+  },
+  "data": {"param": "symbols"},
+  "runs": [
+    {
+      "at": 0,
+      "sequence": "dvbrcs2_uw",
+      "args": {
+        "uw": {"param": "uw"},
+        "total": {
+          "expr": "((pre + post + (block if period > 0 else 0))*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4))"
+        },
+        "start": {"expr": "0"},
+        "n": {
+          "expr": "pre*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
+        }
+      },
+      "constellation": {
+        "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
+      },
+      "mapping": {
+        "expr": "('R000' if modulation == 'pi2bpsk' else 'DVB-S2' if modulation == 'qpsk' else 'DVB-RCS2' if modulation == '8psk' else 'DVB-RCS2 unique word')"
+      },
+      "when": "pre > 0"
+    },
+    {
+      "at": {"expr": "pre + period - block"},
+      "sequence": "dvbrcs2_uw",
+      "args": {
+        "uw": {"param": "uw"},
+        "total": {
+          "expr": "((pre + post + (block if period > 0 else 0))*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4))"
+        },
+        "start": {
+          "expr": "pre*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
+        },
+        "n": {
+          "expr": "block*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
+        }
+      },
+      "constellation": {
+        "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
+      },
+      "mapping": {
+        "expr": "('R000' if modulation == 'pi2bpsk' else 'DVB-S2' if modulation == 'qpsk' else 'DVB-RCS2' if modulation == '8psk' else 'DVB-RCS2 unique word')"
+      },
+      "every": {"param": "period"},
+      "count": {"expr": "(pilots//block if period > 0 else 0)"},
+      "when": "period > 0 and pilots >= block"
+    },
+    {
+      "at": {"expr": "pre + symbols + (pilots//block if period > 0 else 0)*block"},
+      "sequence": "dvbrcs2_uw",
+      "args": {
+        "uw": {"param": "uw"},
+        "total": {
+          "expr": "((pre + post + (block if period > 0 else 0))*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4))"
+        },
+        "start": {
+          "expr": "(pre + (block if period > 0 else 0))*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
+        },
+        "n": {
+          "expr": "post*(1 if modulation == 'pi2bpsk' else 2 if modulation == 'qpsk' else 3 if modulation == '8psk' else 4)"
+        }
+      },
+      "constellation": {
+        "expr": "('psk/bpsk' if modulation == 'pi2bpsk' else 'psk/qpsk' if modulation == 'qpsk' else 'psk/8psk' if modulation == '8psk' else 'qam/16qam')"
+      },
+      "mapping": {
+        "expr": "('R000' if modulation == 'pi2bpsk' else 'DVB-S2' if modulation == 'qpsk' else 'DVB-RCS2' if modulation == '8psk' else 'DVB-RCS2 unique word')"
+      },
+      "when": "post > 0"
+    }
+  ]
+}

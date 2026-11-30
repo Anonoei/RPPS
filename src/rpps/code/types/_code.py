@@ -37,6 +37,8 @@ class _code:
 
     Implementations define `_decode(x, ...) -> (output, errors)`; `decode` passes every other argument on."""
     soft = False # Does decode() make use of LLR input (otherwise it takes hard decisions)
+    unit = 1     # Bits in one of the items `num` and `den` count (Reed-Solomon counts symbols), in the bits it is given
+    own_keys = () # Keys of rpps.code.types.layout this type gives its own meaning ("puncture", "shorten")
     def __init__(self, log, name, num, den):
         if name is None:
             name = f"{num}_{den}"

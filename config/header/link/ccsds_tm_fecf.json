@@ -1,0 +1,11 @@
+{
+  "extends": "ccsds_tm",
+  "comment": [
+    "CCSDS TM transfer frame with its frame error control field (CRC-16 over the whole frame before it), as turbo",
+    "coded frames carry. The payload is the data field and the operational control field when its flag is set (4",
+    "octets at its end: a packets step takes them off)"
+  ],
+  "ref": "CCSDS 132.0-B-3 4.1, 4.1.6",
+  "payload": "length - 64",
+  "fcs": "crc16_ccitt_false"
+}

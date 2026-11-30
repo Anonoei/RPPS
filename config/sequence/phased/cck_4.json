@@ -1,0 +1,14 @@
+{
+  "type": "phased",
+  "comment": [
+    "IEEE 802.11b CCK 5.5 Mb/s: 8 complex chips, phi2 = d2 pi + pi/2, phi3 = 0, phi4 = d3 pi (the entry);",
+    "phi1 is the symbol's phase, DQPSK of d0 d1 (psk/qpsk_axes), odd symbols of a PSDU turned a further 180 degrees"
+  ],
+  "ref": "IEEE 802.11b-1999 18.4.6.5, Tables 108, 109 (IEEE 802.11-2020 16)",
+  "tags": ["ieee-802.11b"],
+  "rate": 11000000.0,
+  "rotate": [0, 180],
+  "chips": [[1, 1, 1], [0, 1, 1], [1, 0, 1], [0, 0, 1], [1, 1, 0], [0, 1, 0], [1, 0, 0], [0, 0, 0]],
+  "offsets": [0, 0, 0, 180, 0, 0, 180, 0],
+  "phases": [[90, 270], [0], [0, 180]]
+}

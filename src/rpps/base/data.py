@@ -21,7 +21,7 @@ from ..errors import StreamError
 class _Data:
     __slots__ = (
         "_data",
-        "CAT", "REP", "DT", "ctx", "meta", "failed", "errors"
+        "CAT", "REP", "DT", "ctx", "meta", "failed", "errors", "weights", "csi"
     )
 
     def __init__(self, data=None, cat=Category.UNK, dt=None, ctx=None, meta=None, rep=None):
@@ -37,6 +37,14 @@ class _Data:
         # The decode that made this block, per codeword: bits (Reed-Solomon: symbols) corrected, -1 where it failed. None
         # unless a code with codewords decoded it (a marker: its word's bit errors per frame). Not carried to later blocks
         self.errors = None
+        # How reliable each symbol is, for the soft demapper: float (n,), or (n, 2) for its I and Q apart; 0 erased; None:
+        # all alike. The noise variance of a dimension of weight w is the block's over w (a channel's |H|^2 after zero
+        # forcing). Whoever knows it sets it (a Stage with WEIGHTS); only operators that keep or move whole symbols carry it
+        # on (rpps.base, Reliability weights)
+        self.weights = None
+        # The channel each item went through, as an estimator found it, for the multi-antenna detectors: complex
+        # (n, receive channels, transmit ports); None: not known (rpps.base, Several channels)
+        self.csi = None
 
     @property
     def flush(self):
@@ -85,6 +93,12 @@ class _Data:
         meta.flush = self.flush
         st = meta.state_of(stage)
         stream = meta.stream
+        weighs = getattr(stage, "WEIGHTS", False)
+        if weighs:
+            meta.weights = self.weights # In: the block's; out: the output's, as the step leaves it
+        knows = getattr(stage, "CSI", False)
+        if knows:
+            meta.csi = self.csi # (likewise)
         out = timed(stream, stage, stage.step, self._data, st, meta)
         out = np.asarray(out)
         if out.dtype in (np.complex128, np.float64): # Samples are single precision throughout
@@ -96,7 +110,8 @@ class _Data:
             if seen is not None and self.meta.pos > seen:
                 gap = self.meta.pos - seen
             stream.in_pos[stage] = self.meta.pos + len(self)
-        if self.REP in (Rep.CHANNEL, Rep.DATA): # A stage on bits: same class, representation and form
+        gives = getattr(stage, "GIVES", None) # the Rep of a stage that turns the representation (rp.wave.CPM)
+        if gives is None and self.REP in (Rep.CHANNEL, Rep.DATA): # A stage on bits: same class, representation and form
             out_meta = meta.fork()
             start = stream.out_pos.get(stage)
             out_meta.pos = meta.pos if start is None else start + gap
@@ -122,7 +137,19 @@ class _Data:
         out_meta.pos = start # Then it counts its own outputs: independent of how the blocks were cut
         out_meta.timed = True
         stream.out_pos[stage] = start + len(out)
-        return Analog(out, cat, dt, dict(self.ctx), out_meta, rep)
+        if gives in (Rep.CHANNEL, Rep.DATA): # Bits from samples or symbols: LLRs when real, else hard
+            dt = dtype.LLR if out.dtype.kind == "f" else dtype.MAPPED_HARD
+            return Mod(out, cat, dt, dict(self.ctx), out_meta, gives)
+        res = Analog(out, cat, dt, dict(self.ctx), out_meta, gives or rep)
+        if weighs and meta.weights is not None:
+            if len(meta.weights) != len(out):
+                raise StreamError(f"{stage} gave {len(meta.weights)} weights for {len(out)} items")
+            res.weights = meta.weights
+        if knows and meta.csi is not None:
+            if len(meta.csi) != len(out):
+                raise StreamError(f"{stage} gave {len(meta.csi)} channel estimates for {len(out)} items")
+            res.csi = meta.csi
+        return res
 
     def __rshift__(self, sink):
         """data >> sink: write this block to a sink"""
@@ -168,7 +195,7 @@ class _Data:
     def copy(self):
         """Create a copy of data (the stream state is copied too)"""
         out = type(self)(self._data, self.CAT, self.DT, dict(self.ctx), self.meta, self.REP)
-        out.failed, out.errors = self.failed, self.errors
+        out.failed, out.errors, out.weights, out.csi = self.failed, self.errors, self.weights, self.csi
         return out
 
 class Analog(_Data):

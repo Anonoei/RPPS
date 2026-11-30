@@ -1,0 +1,17 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "LoRa payload whitening as the bits are sent (each byte least significant bit first):",
+    "byte i is XORed with the state of the register s' = (s << 1) | parity(s & 0xB8) after i steps from 0xFF, which in",
+    "bits is one recurrence of length 64 (taps 0, 16, 24, 32)"
+  ],
+  "ref": "gr-lora_sdr lib/tables.h (whitening_seq)",
+  "tags": ["lora"],
+  "sequences": [
+    {
+      "length": 64,
+      "taps": [0, 16, 24, 32],
+      "init": [1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 1]
+    }
+  ]
+}

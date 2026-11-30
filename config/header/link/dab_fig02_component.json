@@ -1,0 +1,17 @@
+{
+  "type": "link",
+  "comment": [
+    "A DAB service component in a stream sub-channel (FIG 0/2, TMId 0 audio or 1 data):",
+    "transport mechanism, audio or data component type, sub-channel identifier, primary flag, conditional access flag"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 6.3.1, figure 21",
+  "tags": ["dab"],
+  "fields": [
+    {"name": "tmid", "bits": 2},
+    {"name": "scty", "bits": 6},
+    {"name": "subchid", "bits": 6},
+    {"name": "primary", "bits": 1},
+    {"name": "ca", "bits": 1}
+  ],
+  "payload": "0"
+}

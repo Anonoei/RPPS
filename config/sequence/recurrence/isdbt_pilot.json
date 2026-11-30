@@ -1,0 +1,10 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "ISDB-T pilot reference Wi, x^11 + x^9 + 1 from all ones, one bit a carrier from the lowest of the band (3.13.1,",
+    "table 3-16: each segment's start is this sequence there)"
+  ],
+  "ref": "ARIB STD-B31 V2.2-E1 3.13.1",
+  "tags": ["isdb-t"],
+  "sequences": [{"length": 11, "taps": [0, 2], "init": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]}]
+}

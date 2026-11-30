@@ -1,0 +1,9 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "dPMR scrambling sequence x^9 + x^5 + 1 from all ones, the register's oldest stage out: s[t+9] = s[t+4] + s[t]"
+  ],
+  "ref": "ETSI TS 102 658 V2.6.1 7.3; dsd-fme dpmr_voice.c ScrambledPMRBit",
+  "tags": ["dpmr"],
+  "sequences": [{"length": 9, "taps": [0, 4], "init": [1, 1, 1, 1, 1, 1, 1, 1, 1]}]
+}

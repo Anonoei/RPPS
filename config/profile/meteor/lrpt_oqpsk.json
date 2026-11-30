@@ -1,0 +1,29 @@
+{
+  "extends": "meteor/lrpt",
+  "comment": [
+    "Meteor-M N2-3 and N2-4 LRPT at 72 kBd: offset QPSK (Q half a symbol late) and differential (NRZ-M) data bits",
+    "undone after the convolutional code; otherwise meteor/lrpt. The carrier comes off the staggered samples (4th",
+    "power, to a quarter turn) before the rails are realigned.",
+    "Half the quarter turns decode with `quadrature` 0, the other half (the rails exchanged) only with 1:",
+    "nothing here finds which by itself, so try the other when no frame comes.",
+    "As SatDump's M2-x pipeline decodes it, unchecked on air. The 80 kBd interleaved mode is not covered.",
+    "Receive only (its packet step)"
+  ],
+  "ref": "SatDump pipelines/Meteor-M",
+  "params": {
+    "quadrature": {
+      "default": 0,
+      "choices": {"0": {"mapping": "R090 inverted"}, "1": {"mapping": "R270 Grey"}},
+      "comment": "which quarter turns the carrier was left at: even (0) or odd (1)"
+    }
+  },
+  "steps": {
+    "+before:shape": [
+      {"sync": "carrier", "id": "staggered", "order": 4, "constellation": "qpsk", "min_symbols": 4096, "gate": 0},
+      {"wave": "stagger", "delay": 0.5}
+    ],
+    "carrier": null,
+    "constellation": {"mapping": {"param": "quadrature.mapping"}},
+    "+after:conv": [{"code": "line", "name": "nrzm"}]
+  }
+}

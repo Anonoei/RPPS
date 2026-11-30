@@ -1,0 +1,27 @@
+{
+  "extends": "ccsds/aos_packets",
+  "comment": [
+    "Meteor-M LRPT, 72 kBd QPSK as Meteor-M N2 sent it (137.1 / 137.9 MHz):",
+    "the convolutional code K=7 171/133 without inversion of G2 over I then Q, data bits not differential, 1024-byte",
+    "CADUs (marker, a randomized block of four interleaved RS(255,223) codewords in the conventional basis) holding",
+    "AOS frames with a 2-byte insert zone and M_PDU space packets (the imager on virtual channel 5).",
+    "The carrier's quarter turns are put right by the puncture sync (the code's pairs) and the marker's sense.",
+    "As SatDump decodes it; there is no public specification here. Receive only (its packet step)"
+  ],
+  "ref": "SatDump pipelines/Meteor-M, meteor_lrpt_decoder; CCSDS 131.0-B-5, 732.0-B-4",
+  "params": {
+    "depth": {"default": 4, "comment": "Reed-Solomon interleaving depth"},
+    "rs": {"default": "rs/ccsds_255_223", "comment": "the conventional basis, as Meteor sends it"},
+    "insert": {"default": 16, "type": "int", "min": 0, "max": 64, "comment": "insert zone [bits]"}
+  },
+  "requires": {"baud": "72e3", "Fs": "baud*sps", "bw": "1.5*baud", "min_samples": "3*sps*(32 + 8*255*depth)"},
+  "steps": {
+    "shape": {"pulse": "rrc/0p50"},
+    "carrier": {"order": 4, "constellation": "qpsk"},
+    "constellation": {"name": "qpsk", "mapping": "R090 inverted"},
+    "+after:constellation": [
+      {"sync": "puncture", "conv": "k7_171_133/1_2"},
+      {"code": "conv", "name": "k7_171_133/1_2"}
+    ]
+  }
+}

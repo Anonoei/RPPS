@@ -1,0 +1,11 @@
+{
+  "type": "link",
+  "comment": "dPMR called and own identity (24 bits each) joined from a superframe's four control channels",
+  "ref": "ETSI TS 102 658 V2.6.1 5",
+  "tags": ["dpmr"],
+  "order": "msb",
+  "fields": [{"name": "called", "bits": 24}, {"name": "own", "bits": 24}],
+  "payload": "0",
+  "framed": true,
+  "length": 48
+}

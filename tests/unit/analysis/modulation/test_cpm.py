@@ -5,12 +5,13 @@ from rpps.math.interp import interpolate
 import pytest
 
 from rpps.analysis.modulation import cpm
+from rpps.wave.cpm import load
 
 def channel(rng, name, n, baud, Fs, ebn0, cfo=0.0, tau=0.0, ppm=0.0):
     """bits, and their signal at Fs: delayed tau symbols, carrier cfo (Hz), the clock ppm off, noise at Eb/N0 (dB)"""
     b = rng.integers(0, 2, n)
     up = 16
-    y = cpm.modulate(b, name, up)
+    y = load(name).modulate(b, up)
     t = np.arange(int(n/baud*Fs) - 40)/Fs*baud*(1 + ppm*1e-6)*up + tau*up
     t = t[t < len(y) - 10]
     z = interpolate(y, t, 32)*np.exp(1j*(1.1 + 2*np.pi*cfo*np.arange(len(t))/Fs))
@@ -28,16 +29,16 @@ def errors(got, sent, soqpsk=False):
         best = min(best, min(np.mean(a[:n] != v) for v in vs))
     return best
 
-@pytest.mark.parametrize("name", ["msk", "gmsk_0.3", "gmsk_0.5", "soqpsk_mil", "soqpsk_tg"])
+@pytest.mark.parametrize("name", ["fsk/msk", "gmsk/bt0p3", "gmsk/bt0p5", "gmsk/gsm", "soqpsk/rect", "soqpsk/tg"])
 def test_sequence_detector_on_aligned_symbols(name):
     rng = np.random.default_rng(0)
     b = rng.integers(0, 2, 1500)
-    y = cpm.modulate(b, name, 8)*np.exp(0.7j)
+    y = load(name).modulate(b, 8)[:len(b)*8]*np.exp(0.7j)
     y = y + 0.4*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))
     bits, match = cpm.mlse(y, name, 8)
-    assert errors(bits[:-8], b[:-8], name.startswith("soqpsk")) < 0.003 and match > 0.6
+    assert errors(bits[16:-8], b[16:-8], name.startswith("soqpsk")) < 0.003 and match > 0.6 # (the loops pull in first)
 
-@pytest.mark.parametrize("name", ["gmsk_0.3", "soqpsk_tg"])
+@pytest.mark.parametrize("name", ["gmsk/bt0p3", "soqpsk/tg"])
 def test_blind_with_carrier_timing_and_clock_off(name):
     """Rate from the x^2 lines, carrier, timing and a 40 ppm clock, all blind, at 4.565 samples a symbol"""
     rng = np.random.default_rng(1)
@@ -50,15 +51,9 @@ def test_blind_with_carrier_timing_and_clock_off(name):
 def test_identify_ranks_the_pulse():
     rng = np.random.default_rng(2)
     Fs = 48000*0.913
-    _, y = channel(rng, "soqpsk_tg", 3000, 9600, Fs, 10, cfo=300.0, tau=0.2)
-    assert cpm.identify(y, Fs, schemes=["gmsk_0.3", "soqpsk_mil", "soqpsk_tg", "msk"])[0][1] == "soqpsk_tg"
+    _, y = channel(rng, "soqpsk/tg", 3000, 9600, Fs, 10, cfo=300.0, tau=0.2)
+    assert cpm.identify(y, Fs, schemes=["gmsk/bt0p3", "soqpsk/rect", "soqpsk/tg", "fsk/msk"])[0][1] == "soqpsk/tg"
 
-def test_soqpsk_complement_is_the_same_signal():
-    """Why SOQPSK bits are only known up to the complement: the precoder gives the same symbols"""
-    b = np.random.default_rng(3).integers(0, 2, 200)
-    assert np.allclose(cpm.alphas(b, "soqpsk_tg")[2:], cpm.alphas(1 - b, "soqpsk_tg")[2:])
-
-def test_pulses_integrate_to_a_half():
-    for name in cpm.SCHEMES:
-        g = cpm.frequency_pulse(name, 8)
-        assert abs(g.sum()/8 - 0.5) < 1e-9
+def test_the_detector_says_which_modulations_it_takes():
+    with pytest.raises(ValueError, match="CPMDemod"):
+        cpm.mlse(np.ones(80, complex), "multih/artm", 8)

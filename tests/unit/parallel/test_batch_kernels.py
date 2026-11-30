@@ -314,9 +314,9 @@ def test_phase_scramble(how, n, length):
 @pytest.mark.parametrize("pilots", [1, 0])
 @pytest.mark.parametrize("delta", [0, 40, -50])
 def test_pilot_removal(pilots, delta):
-    pl = rp.symbol.Pilots(slots=20, pilots=bool(pilots))
-    total, _ = rp.symbol.frame.pilot_layout(20, pilots)
-    both(pl, DECODE, rand_symbols(3, total + delta, 2), SYM, live={"slots": 20, "pilots": pilots})
+    pl = rp.symbol.Pilots("dvbs2/pilots", data=1800, pilots=bool(pilots))
+    total = pl.frame().total
+    both(pl, DECODE, rand_symbols(3, total + delta, 2), SYM, live={"data": 1800, "pilots": pilots})
 
 @pytest.mark.parametrize("pilots", [1, 0])
 @pytest.mark.parametrize("delta", [0, 40, -50])
@@ -325,12 +325,12 @@ def test_pilot_removal(pilots, delta):
 def test_pilot_line(pilots, delta, lead, left):
     """A frame whose carrier turns along it: the line through its pilot blocks (and the lead) is taken off, row by row;
     `left` (a frequency known to be on it: 0.89 turns between blocks, which alone alias) first"""
-    total, _ = rp.symbol.frame.pilot_layout(20, pilots)
+    total = rp.symbol.Pilots("dvbs2/pilots", data=1800, pilots=bool(pilots)).frame().total
     n = total + delta
     ramp = 0.3 + (0.002 + 2*np.pi*left)*np.arange(n)
     X = (rand_symbols(3, n, 3)*np.exp(1j*ramp)[None, :]).astype(np.complex64)
-    pp = rp.sync.PilotPhase(slots=20, pilots=bool(pilots), lead=lead)
-    both(pp, STAGE, X, SYM, live={"slots": 20, "pilots": pilots, "left": left})
+    pp = rp.sync.PilotPhase("dvbs2/pilots", data=1800, pilots=bool(pilots), lead=lead)
+    both(pp, STAGE, X, SYM, live={"data": 1800, "pilots": pilots, "left": left})
 
 @pytest.mark.parametrize("how", [DECODE, ENCODE])
 @pytest.mark.parametrize("n,length", [(800, 800), (2000, 800)])
@@ -348,3 +348,30 @@ def test_scramblers_without_a_frame_length_or_with_memory_have_no_kernel():
         sc = rp.code.scram.load(name, **kw)
         step = SimpleNamespace(id="t", rx=[(DECODE, sc)], tx=[])
         assert isinstance(kernel_of(step, {}), LoopKernel), name
+
+def partly_sent():
+    """A small LDPC code shortened, punctured and masked as sent"""
+    base = {"base": "block", "type": "ldpc", "gallager": {"n": 600, "seed": 3}}
+    known = set(rp.code.init("m", base).encoder.info[:30].tolist())
+    punct = [p for p in range(40, 600, 9) if p not in known]
+    n = 600 - 30 - len(punct)
+    return rp.code.init("a", {**base, "shorten": 30, "puncture": punct, "xor": [(i % 3) == 0 for i in range(n)]})
+
+def test_an_ldpc_code_sending_part_of_its_bits_has_the_device_kernel():
+    from rpps.code.kernels import LdpcDecode
+    for code in (rp.code.load("block/ldpc/ccsds_ar4ja_1024_1_2"), partly_sent()):
+        X = coded_frames(code, 2, 3, 31, noise=1.2) # (above threshold: float32 and float64 agree)
+        k, got, _ = both(code, DECODE, X, SOFT)
+        assert type(k) is LdpcDecode and not got.code_failed.any()
+        both(code, DECODE, X < 0, HARD)
+
+@pytest.mark.skipif(not GPUS, reason="no GPU (rpps._accel.device())")
+def test_device_ldpc_sending_part_of_its_bits():
+    for code in (rp.code.load("block/ldpc/ccsds_ar4ja_1024_1_2"), partly_sent()):
+        X = coded_frames(code, 2, 6, 32, noise=1.2)
+        k = kernel_of(SimpleNamespace(id="t", rx=[(DECODE, code)], tx=[]), {})
+        ref = k.run(np, Batch(np.array(X), SOFT, [0]*6, X.shape[1]))
+        dev = on_device(k, Batch(np.array(X), SOFT, [0]*6, X.shape[1]), GPUS[0])
+        assert not ref.code_failed.any()
+        np.testing.assert_array_equal(dev.x, ref.x)
+        np.testing.assert_array_equal(dev.code_failed, ref.code_failed)

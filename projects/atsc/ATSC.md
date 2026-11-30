@@ -46,6 +46,12 @@ Use `atsc_diag.py <check> --soft <cache>` (write the cache with `atsc_decode.py 
    1507 of 1508. Note it differs from the path pairing above: paths follow the slot rotation, bytes follow position. (An earlier
    384-way search over bit order / precoder / byte phase / offset found nothing, because every variant sat on top of the wrong
    per-encoder layout. A search over secondary choices is worthless if the primary structure is wrong: change the structure first.)
+   **Correction (layout C was only nearly right).** The standard's table (A/53, "Byte to Symbol Conversion, Multiplexing of
+   Trellis Encoders") keeps a byte with its encoder when its four symbols cross a segment boundary; C takes the same position
+   in the next segment, another encoder's. That is ~8 wrong bytes a codeword, which Reed-Solomon mostly hid ("mean 8.1 bytes
+   corrected, limit 10", below). `decode_fields` now uses `rp.code.Commutator`: on channel 35 (0.6 s, the same soft
+   symbols) 0.37 bytes corrected a codeword in place of 8.31, 99.8% correctable in place of 97.5%. Lesson: a high but not
+   near-zero correction count is a structure error, not noise. `atsc_diag.py layout` judges both (C and D).
 8. **`randomizer`**: keystream xor observed byte must be one constant at every packet start. The standard's randomizer passes
    (100%); the same register shifted 8 times per byte gives 1.6% (chance).
 9. **`viterbi-selftest`**: encodes random data with the assumed trellis, adds noise, decodes. Validates the Viterbi code on its own
@@ -89,7 +95,9 @@ alpha^0..alpha^19; convolutional byte interleaver B = 52, M = 4 (delay 10608 byt
 
 ## What should become part of RPPS
 
-Not done; for later. In rough order of reuse:
+Items 1 to 4 are in RPPS now (profile `atsc/8vsb`: `rp.wave.VSB` / `VSBMatched`, `rp.sync.ToneLock`,
+`rp.sync.time.WordTiming`, `rp.sync.equalize.FrameLS`, `rp.code.Commutator`, `interleave/forney/52_4`, `block/rs/207_187`);
+this project's streaming receiver is still its own. The list as written, in rough order of reuse:
 
 1. **`rp.symbol.VSB` / `rp.sync.ToneLock`**: an 8VSB demodulator stage (pilot lock, matched filter, symbol clock from segment sync) and
    a generic pilot-lock stage (`ToneLock` in `atsc_probe.py`, and `PilotPLL` in `fm_rx.py`, are the same idea).

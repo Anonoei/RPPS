@@ -2,6 +2,7 @@
 from abc import abstractmethod
 from enum import Enum
 import functools
+import json
 import numpy as np
 
 from ..logger import Logger
@@ -69,7 +70,9 @@ class Coding(base.rpps.Pipe):
 
     def _block(self, enc):
         """Items taken at a time on the way in: message bits to encode, or received bits to decode"""
-        return self.encoder.num if enc else self.decoder.den
+        coder = self.encoder if enc else self.decoder
+        # (a decoder that does not take its `den` coded bits as `den` items says how many: a code on amplitudes)
+        return (coder.num if enc else getattr(coder, "taken", coder.den))*getattr(coder, "unit", 1)
 
     # ---- header-driven control (rpps.profile.control): which definition this is, changed at a frame boundary
 
@@ -83,12 +86,17 @@ class Coding(base.rpps.Pipe):
         if name is None:
             self.encoder = self.decoder = None
         else:
-            new = cached(f"{self.folder or type(self).__name__.lower()}/{name}")
+            new = cached(f"{self.folder or type(self).__name__.lower()}/{name}", **self.load_args)
             self.encoder, self.decoder = new.encoder, new.decoder
         self.name = name or "none"
         self._restart = True # A frame starts here: a codeword never spans two
 
     _restart = False
+    load_args = {} # The arguments its definitions are loaded with (a profile step's "args")
+
+    def mark_frame(self):
+        """A frame starts here: a codeword never spans two"""
+        self._restart = True
 
     def _frame_start(self, data, ctx, enc):
         """At a frame start, drop the part of a codeword the last frame left (a frame cut short), and report it"""
@@ -106,7 +114,7 @@ class Coding(base.rpps.Pipe):
         if self.encoder is None:
             return 1.0
         coder = self.decoder if decode else self.encoder
-        return coder.num/coder.den if decode else coder.den/coder.num
+        return coder.num/getattr(coder, "taken", coder.den) if decode else coder.den/coder.num
 
     def _process(self, coder, x, ctx, enc):
         """Run whole blocks through the coder (ctx is this call's stream state, for coders that carry some): (output, the
@@ -216,12 +224,23 @@ def mismatch_batch(code, hard):
     n = min(e.shape[1], hard.shape[1])
     return np.count_nonzero(e[:, :n] != hard[:, :n].astype(bool), axis=1).astype(np.int64), n
 
-@functools.lru_cache(maxsize=None)
-def cached(ref):
+def cached(ref, **args):
     """A definition loaded once per process and shared (a DVB-S2 LDPC code takes a moment to build): what `control`
-    swaps in, and what the blind tools try: `rp.code.cached("conv/k7_171_133/3_4")`"""
+    swaps in, and what the blind tools try: `rp.code.cached("conv/k7_171_133/3_4")`. args: the definition's parameters"""
+    if not args:
+        return _cached(ref)
+    key = json.dumps(args, sort_keys=True, default=lambda v: v.tolist() if hasattr(v, "tolist") else repr(v))
+    return _cached_args(ref, key, _config.state())
+
+@functools.lru_cache(maxsize=None)
+def _cached(ref):
     from .serial import load
     return load(ref)
+
+@functools.lru_cache(maxsize=256) # (bounded: a header's values choose the arguments)
+def _cached_args(ref, key, _searched):
+    from .serial import load
+    return load(ref, **json.loads(key))
 
 def _impl(parent, name):
     """Named subclass of `parent`, so each loaded code reports its own name"""
@@ -237,15 +256,16 @@ def _code_of(obj):
 
 DEFAULT_DECODER = {"linear": "trellis", "cyclic": "syndrome"} # What decodes a code type when its definition doesn't say
 
-def _decoder_for(want, code, log, name):
-    """The decoder of type `want` built from `code` (a linear code's matrices, for "trellis" and "syndrome"), or a
-    ConfigError saying why it can't be"""
+def _decoder_for(want, code, log, name, obj):
+    """The decoder of type `want` built from `code` (a linear code's matrices, for "trellis" and "syndrome"), with the
+    keys of the definition `obj` it takes (`decoder_options`), or a ConfigError saying why it can't be"""
     cls = _code_of({"type": want})
     if not hasattr(cls, "from_encoder"):
         raise ConfigError(f"{name}: {want!r} is not a decoder another block code can use (it is a code type of its own); "
                           f"decoders built from a code: {sorted(k for k, c in types.REGISTRY.items() if hasattr(c, 'from_encoder'))}")
     try:
-        return cls.from_encoder(log, code)
+        options = cls.decoder_options(obj) if hasattr(cls, "decoder_options") else {}
+        return cls.from_encoder(log, code, **options)
     except AttributeError as e:
         what = "a linear code (one given by matrices or parity equations)"
         hint = " A non-linear expr code decodes from its codebook: leave out \"decoder\"." if type(code).__name__ == "expr" else ""
@@ -272,9 +292,13 @@ def _block_kernel(self, params, how):
     if self.folder == "interleave": # (a permutation gathers on any array module)
         perm = permutation_of(self.decoder, self._block(False))
         return BlockDecode(*args) if perm is None else Permute(perm, *args)
-    # A plain layered LDPC code and a binary BCH code decode on a device when the plan runs on one (a subclass decodes in
-    # its own way)
-    if type(self.decoder) is ldpc and self.decoder.schedule == "layered":
+    # A plain layered LDPC code (all its bits sent or not) and a binary BCH code decode on a device when the plan runs on
+    # one (a subclass decodes in its own way)
+    from .types.layout import arranged
+    graph = self.decoder
+    if isinstance(graph, arranged) and not graph.eqs and not len(graph.repeated): # (copies are combined on the host)
+        graph = graph.dec
+    if type(graph) is ldpc and graph.schedule == "layered" and graph.osd is None: # (the fallback is the host's)
         return LdpcDecode(*args)
     if type(self.decoder) is bchgf:
         return BchDecode(*args)
@@ -302,14 +326,15 @@ class Block(Coding):
             except ValueError: # Too many trellis states: the encoder's own (hard) decoder it is
                 pass
         elif want is not None and want != obj["type"]:
-            dec = _decoder_for(want, core, log, name)
+            dec = _decoder_for(want, core, log, name, obj)
         if isinstance(enc, arranged):
             dec = enc.with_decoder(dec)
         # Where the bits go as sent (rpps.code.types.layout), for any block code
-        layout, xor, append = obj.get("layout"), obj.get("xor"), obj.get("append")
-        extend = bool(obj.get("extend")) and not getattr(core, "extends", False) # (matrix codes build it in)
-        if layout is not None or xor is not None or extend or append:
-            keys = dict(layout=layout, xor=xor, extend=extend, append=append)
+        keys = {k: obj[k] for k in ("layout", "xor", "append", "puncture", "shorten", "repeat", "send", "pad")
+                if obj.get(k) is not None and k not in core.own_keys}
+        if obj.get("extend") and not getattr(core, "extends", False): # (matrix codes build it in)
+            keys["extend"] = True
+        if keys:
             enc, dec = arranged(log, enc, **keys), arranged(log, enc, dec=dec, **keys)
         out = _impl(Block, name)(enc, dec)
         out.folder = "block"
@@ -336,6 +361,13 @@ class Convolutional(Coding):
         e = {**keys, "type": "conv"}
         d = {**keys, "type": decoder or obj.get("decoder", "viterbi")}
         return _impl(Convolutional, name)(_code_of(e).from_config(log, e), _code_of(d).from_config(log, d))
+
+    def pos_rate(self, decode):
+        p = getattr(self.encoder, "puncture", None)
+        if p is None:
+            return super().pos_rate(decode)
+        sent = int(p.sum())/(self.encoder.num*p.shape[1]) # coded bits per message bit
+        return 1/sent if decode else sent
 
     def _block(self, enc):
         # A punctured code works on whole puncture periods
@@ -375,8 +407,9 @@ class Convolutional(Coding):
 class Interleaver(Coding):
     SCOPE = FRAME # A block interleaver; a Forney one carries delay lines (STREAM, set when loaded)
     kernel = _block_kernel
-    """Interleaver: Forney (convolutional: I branches, M symbols of delay increment, state carried along the stream)
-    or block (a permutation of each block)"""
+    """Interleaver: Forney (convolutional: I branches, M symbols of delay increment, state carried along the stream),
+    block (a permutation of each block), or a block permutation shifted from block to block (the count carried along
+    the stream)"""
 
     @staticmethod
     def load(name, obj, decoder=None):
@@ -385,17 +418,27 @@ class Interleaver(Coding):
         out = _impl(Interleaver, name)(code, code)
         out.folder = "interleave"
         if not hasattr(code, "block_bits"):
-            out.CONTROLS = {"name": "restart"} # Its delay lines hold data interleaved the old way
+            out.CONTROLS = {"name": "restart"} # What it carries (delay lines, a block count) is the old one's
             out.SCOPE = STREAM
         return out
 
     def pos_rate(self, decode):
-        return 1.0
+        sent = getattr(self.encoder, "coded_bits", None) # (a padded block: longer sent than interleaved)
+        if sent is None:
+            return 1.0
+        return self.encoder.block_bits/sent if decode else sent/self.encoder.block_bits
 
     def _block(self, enc):
+        if not enc and hasattr(self.encoder, "coded_bits"):
+            return self.encoder.coded_bits
         if hasattr(self.encoder, "block_bits"):
             return self.encoder.block_bits
-        return self.encoder.I*self.encoder.symbol # Whole rows of I symbols: the first one is on branch 0
+        return self.encoder.width # A shifted block; a Forney's whole rows of I symbols (the first one on branch 0)
+
+    def _frame_start(self, data, ctx, enc):
+        if self._restart and getattr(self.encoder, "restarts", False): # The block count begins with the frame
+            ctx.pop((self, enc, "delay"), None)
+        super()._frame_start(data, ctx, enc)
 
     def _process(self, coder, x, ctx, enc):
         if not len(x):
