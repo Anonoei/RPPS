@@ -1,4 +1,4 @@
-"""rp.analysis.spectrum.find: boxes on signals at a false-alarm rate (tools/finder_bench.py scores it on many more scenes)"""
+"""rp.analysis.spectrum.find: boxes on signals at a false-alarm rate (tools/bench_finder.py scores it on many more scenes)"""
 import numpy as np
 import pytest
 

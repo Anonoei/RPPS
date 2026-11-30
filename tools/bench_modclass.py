@@ -1,10 +1,10 @@
 """Modulation detection measured: the lowest Es/N0 each detector names each constellation at
 
-    python tools/modclass_bench.py                                 # every modulation and detector, 100 trials a point
-    python tools/modclass_bench.py --mods QPSK 8PSK --detectors cumulants-blind --trials 30
-    python tools/modclass_bench.py --sweep -4:20:2 --mods 16QAM    # Pc at each Es/N0 instead of the threshold
-    python tools/modclass_bench.py --jobs 8 --markdown --out thresholds.json
-    python tools/modclass_bench.py --jobs 8 --update-baseline       # keep them in .benchmarks/ (--check compares)
+    python tools/bench_modclass.py                                 # every modulation and detector, 100 trials a point
+    python tools/bench_modclass.py --mods QPSK 8PSK --detectors cumulants-blind --trials 30
+    python tools/bench_modclass.py --sweep -4:20:2 --mods 16QAM    # Pc at each Es/N0 instead of the threshold
+    python tools/bench_modclass.py --jobs 8 --markdown --out thresholds.json
+    python tools/bench_modclass.py --jobs 8 --update-baseline       # keep them in .benchmarks/ (--check compares)
 
 Detectors:
     cumulants-blind   rpps.analysis.modulation.cumulants.classify(symbols): timed symbols, any carrier phase, the

@@ -1,4 +1,4 @@
-"""Modulation detection thresholds: each detector names each constellation above the Es/N0 tools/modclass_bench.py
+"""Modulation detection thresholds: each detector names each constellation above the Es/N0 tools/bench_modclass.py
 measured (Pc >= 0.85 at 2 dB above it), and not far below it (Pc < 0.9 at 4 dB below: the number is a threshold)"""
 import numpy as np
 import pytest
@@ -9,7 +9,7 @@ from rpps.analysis.modulation import cumulants as C
 
 from support.signals import shaped
 
-# tools/modclass_bench.py (2026-11-23, detect scoring at the in-band Es/N0), 100 trials, Pc >= 0.9 up to 20 dB
+# tools/bench_modclass.py (2026-11-23, detect scoring at the in-band Es/N0), 100 trials, Pc >= 0.9 up to 20 dB
 # (cumulants: 4096 symbols; detect: 2048 at 4 sps, rate searched). BLIND QAM and ASK: the family. Left out, as their Pc
 # hovers about 0.9 rather than crossing it: BLIND 4ASK (read as BPSK now and then at any SNR), BLIND 64QAM (dips under
 # 0.9 at 2-4 dB, read as 32APSK); AIDED 64QAM and 256QAM never reach 0.9 at 4096 symbols (test_cumulants gives them

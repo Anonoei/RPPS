@@ -1,9 +1,9 @@
 """Signal finders scored against synthetic scenes with known signals: detection, false boxes, box placement, SNR, time
 
-    python tools/finder_bench.py                       # every effort level, every scene kind, 8 seeds
-    python tools/finder_bench.py --seeds 32 --kinds dense pedestal
-    python tools/finder_bench.py --finders balanced    # one effort level of rp.analysis.find_signals
-    python tools/finder_bench.py --show dense 3        # plot one scene with its truth and each level's boxes
+    python tools/bench_finder.py                       # every effort level, every scene kind, 8 seeds
+    python tools/bench_finder.py --seeds 32 --kinds dense pedestal
+    python tools/bench_finder.py --finders balanced    # one effort level of rp.analysis.find_signals
+    python tools/bench_finder.py --show dense 3        # plot one scene with its truth and each level's boxes
 
 A scene is complex noise whose spectrum is the sum of its signals' spectra over the noise floor (one inverse FFT: a
 signal's samples are Gaussian with its pulse's power spectrum, which is all an energy detector sees of it), times the

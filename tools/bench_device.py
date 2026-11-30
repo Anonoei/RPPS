@@ -1,8 +1,8 @@
 """A parallel region's kernels on the host and on the GPU: milliseconds a frame, by batch size
 
-    python tools/device_bench.py                    # DVB-S2 normal frames, batches of 1, 4, 16, 64
-    python tools/device_bench.py --batches 16 64 --repeat 5
-    python tools/device_bench.py --update-baseline  # keep this machine's numbers in .benchmarks/ (--check compares)
+    python tools/bench_device.py                    # DVB-S2 normal frames, batches of 1, 4, 16, 64
+    python tools/bench_device.py --batches 16 64 --repeat 5
+    python tools/bench_device.py --update-baseline  # keep this machine's numbers in .benchmarks/ (--check compares)
 
 Host: the kernel on numpy (the C++ kernels when built, on all cores). Device: the same kernel on `rpps._accel.device()`
 (CuPy on CUDA or ROCm/HIP), with the batch uploaded before and downloaded after, as a plan does; each time is the best of

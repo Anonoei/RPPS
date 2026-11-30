@@ -24,7 +24,7 @@ The unit is the **batch**, not the thread: N frames through one program pays on 
 - Processes use `fork` where available, else `spawn` (scripts need a `__main__` guard); each builds its region from a
   picklable `RegionSteps`.
 - On `dvbs2/normal` the output equals the serial runner's bit for bit, for any block cut, worker count and batch size.
-  Measure with `python tools/parallel_bench.py 64 4`.
+  Measure with `python tools/bench_parallel.py 64 4`.
 - A parallel region's kernels decode inside: each frame result is its message (`"frame"`, `crc_ok` False when dropped),
   without the header fields a serial runner gives.
 
@@ -54,7 +54,7 @@ fork).
 - **Checked without a GPU.** `tests/support/fakedevice.py` is numpy behind an array type that refuses what CuPy refuses
   (no implicit conversion, no numpy array mixed in); every kernel and the DVB-S2 region run on it in the suite.
 - **Batches pay on a device.** A layer launch needs thousands of (check, codeword) threads to fill a GPU, so a device
-  wins from about 16 frames a batch (`Parallel(max_batch=)`) and is even at one; measure with `tools/device_bench.py`.
+  wins from about 16 frames a batch (`Parallel(max_batch=)`) and is even at one; measure with `tools/bench_device.py`.
   On an AMD Radeon 860M (an integrated GPU) against 16 CPU threads with the C++ kernels, 16-64 frames a batch, the
   machine otherwise idle: LDPC 1.9-2.4x, BCH 2.0-3.6x (clean words; 1.0-1.5x with five errors a word), demap 4.2-8.6x;
   the DVB-S2 region 2.1x, and the receiver end to end (four workers) 1.1x, the serial front now most of its time.

@@ -1,9 +1,9 @@
 """Frames per second of the DVB-S2 profile: the serial runner against the parallel runner, and where a frame's time goes
 
-    python tools/parallel_bench.py [frames] [max_workers] [block]
-    python tools/parallel_bench.py 16 8 --update-baseline   # keep this machine's rates in .benchmarks/ (--check compares)
-    python tools/parallel_bench.py 64 4 --device             # the region on the GPU (rpps._accel.device(): CuPy, CUDA or HIP)
-    python tools/parallel_bench.py 64 4 --device --front-device --timing mat   # the front's timing and carrier too
+    python tools/bench_parallel.py [frames] [max_workers] [block]
+    python tools/bench_parallel.py 16 8 --update-baseline   # keep this machine's rates in .benchmarks/ (--check compares)
+    python tools/bench_parallel.py 64 4 --device             # the region on the GPU (rpps._accel.device(): CuPy, CUDA or HIP)
+    python tools/bench_parallel.py 64 4 --device --front-device --timing mat   # the front's timing and carrier too
 
 block: samples per block fed to the receiver (default: the whole stream as one block). In blocks the serial front of one
 block overlaps the region of the one before, as it does on a live source.

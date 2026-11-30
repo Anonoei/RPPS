@@ -1,11 +1,11 @@
 """Blind identification measured end to end: how far rpps.analysis.profile gets on each shipped profile's signal
 
-    python tools/ident_bench.py                                    # every profile, Es/N0 15 and 8 dB, 3 seeds
-    python tools/ident_bench.py --only dvbs/qpsk_3_4 ccsds/tm_rs --esn0 15 10 6 --seeds 1
-    python tools/ident_bench.py --variants plain inverted pad neighbour drift
-    python tools/ident_bench.py --jobs 6 --update-baseline          # keep it in .benchmarks/ (--check compares)
+    python tools/bench_ident.py                                    # every profile, Es/N0 15 and 8 dB, 3 seeds
+    python tools/bench_ident.py --only dvbs/qpsk_3_4 ccsds/tm_rs --esn0 15 10 6 --seeds 1
+    python tools/bench_ident.py --variants plain inverted pad neighbour drift
+    python tools/bench_ident.py --jobs 6 --update-baseline          # keep it in .benchmarks/ (--check compares)
 
-Each profile transmits its own signal, as tools/profile_bench.py makes it (`p.tx()`; LTE and NR from rpps.grid.<x>.tx;
+Each profile transmits its own signal, as tools/bench_profile.py makes it (`p.tx()`; LTE and NR from rpps.grid.<x>.tx;
 P25 and DMR from tests/support/lmr.py, as their tests build them), with a carrier offset, a phase and a timing offset.
 The signal is then placed in a capture `--wide` times its sample rate, `--place` of that capture off its centre, with
 white noise over the whole capture at `--esn0` dB a symbol (the SNR a sample at the signal's own rate for the profiles
@@ -50,7 +50,7 @@ import rpps as rp
 from rpps.signal import channel as ch
 
 import _bench
-import profile_bench as pb
+import bench_profile as pb
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests")) # (support.lmr: the P25 and DMR builders)
 
@@ -58,7 +58,7 @@ PAD = 4000 # the `pad` variant's samples of noise alone either side, at the sign
 STAGES = ("box", "rate", "code", "named", "family")
 VARIANTS = ("plain", "inverted", "pad", "neighbour", "drift")
 
-# ---- the signals profile_bench.py doesn't make
+# ---- the signals bench_profile.py doesn't make
 
 def sig_mis(name, rng, seconds):
     """Two input streams (ISI 0 and 1) of a DVB-S2 multistream, sent by dvbs2/normal"""
