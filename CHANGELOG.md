@@ -47,6 +47,15 @@ what to use instead.
   turbo code by puncturing pattern (`block/turbo/dvbsh`), its interleaver (permutation rule `row_multiply`), the time
   interleaver (`forney/dvbsh`), 1K and 4K maps and symbol interleavers (`dvbt/1k`, `dvbt/4k`). Synthetic tests only.
 - Block codes: `"send"`, the codeword positions sent, in order. Forney interleavers take symbols of any width.
+- IEEE 802.11n: profile `ieee80211n/ht_mixed` (receive only: mixed format, 20 MHz, one stream, convolutional coding,
+  MCS 0-7; HT-SIG sets the data symbols; an aggregated PPDU's A-MPDU comes out unsplit), with its resource map, HT
+  interleaver (`block/wifi_ht`), MCS table, HT-SIG header, `crc/crc8_ieee80211n` and `psk/bpsk_q`; LDPC codes of 1296
+  and 1944 bits. From IEEE P802.11n/D11.0; synthetic tests only.
+- DVB-S2X 128APSK (`apsk/dvbs2x_128apsk`, its bit interleavers and padding), which `dvbs2x/normal` now reads (PLS
+  200, 202). The VL-SNR coding side, as definitions: medium frame LDPC and BCH codes, the shortened and punctured codes
+  (`ldpc/dvbs2x_vlsnr_*`), `repeat/2`, the 900-symbol header (`physical/dvbs2x_vlsnr`), pilot layouts
+  (`dvbs2x/vlsnr_set1`, `set2`) and table `dvbs2x/vlsnr`. No profile reads VL-SNR frames yet.
+- Block interleaver definitions take `pad`: bits sent after each block, dropped on receive.
 - DAB transmission modes II-IV (`dab/mode2` to `mode4`), equal protection set B and 8 kbit/s 2-A, and the unequal
   protection profiles of audio sub-channels (`fec/block/uep/dab_audio_*`); the FIC's FIG 0/1 and 0/2 read, the MSC
   sub-channel chosen from them, and DAB+ super frames to checked access units (`"au"` messages). Synthetic tests only.

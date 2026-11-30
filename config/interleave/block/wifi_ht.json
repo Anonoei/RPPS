@@ -1,0 +1,16 @@
+{
+  "type": "block",
+  "comment": [
+    "IEEE 802.11n HT BCC interleaver of one spatial stream (20.3.11.7.3, equations 20-46 to 20-48;",
+    "the rotation of further streams is not here): coded bit k of a symbol goes to position j after both permutations.",
+    "ncbps: coded bits per symbol and stream, nbpsc: bits per subcarrier, ncol: columns (13 at 20 MHz, 18 at 40 MHz)"
+  ],
+  "ref": "IEEE 802.11n D11.0 20.3.11.7.3, table 20-16",
+  "tags": ["ieee-802.11n"],
+  "params": {"ncbps": {"default": 52}, "nbpsc": {"default": 1}, "ncol": {"default": 13}},
+  "map": "to",
+  "perm": {
+    "n": {"param": "ncbps"},
+    "each": "max(nbpsc//2, 1)*(((ncbps//ncol)*(i % ncol) + i//ncol)//max(nbpsc//2, 1)) + (((ncbps//ncol)*(i % ncol) + i//ncol) + ncbps - (ncol*((ncbps//ncol)*(i % ncol) + i//ncol))//ncbps) % max(nbpsc//2, 1)"
+  }
+}

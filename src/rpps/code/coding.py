@@ -416,9 +416,14 @@ class Interleaver(Coding):
         return out
 
     def pos_rate(self, decode):
-        return 1.0
+        sent = getattr(self.encoder, "coded_bits", None) # (a padded block: longer sent than interleaved)
+        if sent is None:
+            return 1.0
+        return self.encoder.block_bits/sent if decode else sent/self.encoder.block_bits
 
     def _block(self, enc):
+        if not enc and hasattr(self.encoder, "coded_bits"):
+            return self.encoder.coded_bits
         if hasattr(self.encoder, "block_bits"):
             return self.encoder.block_bits
         return self.encoder.width # A shifted block; a Forney's whole rows of I symbols (the first one on branch 0)

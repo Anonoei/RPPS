@@ -1,0 +1,10 @@
+{
+  "abstract": true,
+  "type": "ldpc",
+  "comment": "IEEE 802.11n LDPC codes of 1944 bits (z = 81): each rate's matrix of shifts",
+  "ref": "IEEE 802.11n D11.0 annex R (table R.3), 20.3.11.6",
+  "tags": ["ieee-802.11n"],
+  "z": 81,
+  "iters": 50,
+  "alpha": 0.8
+}

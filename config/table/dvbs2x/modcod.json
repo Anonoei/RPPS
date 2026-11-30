@@ -3,8 +3,8 @@
     "DVB-S2 and DVB-S2X MODCODs, normal and short frames, by the PLS's fields. s2x 0:",
     "DVB-S2's rows, as dvbs2/modcod has them (short 0: normal frames, 1: short). s2x 1:",
     "DVB-S2X's, whose PLS value is 128 + 4 modcod + 2 short (+ 1 with pilots), so there modcod and short together name",
-    "the MODCOD and `short` is not the frame size (PLS 216 on are the short frames). Not here: 128APSK (PLS 200, 202:",
-    "its padding), the VL-SNR frames (129, 131) and the reserved values"
+    "the MODCOD and `short` is not the frame size (PLS 216 on are the short frames). Not here:",
+    "the VL-SNR frames (129, 131: table dvbs2x/vlsnr) and the reserved values"
   ],
   "ref": "EN 302 307-1 5.5.2.2; EN 302 307-2 V1.4.1 5.5.2.2 table 17a, table 16, 5.3-5.4",
   "tags": ["dvb-s2", "dvb-s2x"],
@@ -93,6 +93,8 @@
     [1, 15, 1, "apsk/dvbs2x_8_16_20_20apsk", null, {"rate": "7/9"}, 120, "dvbs2x_64apsk_201543", "ldpc/dvbs2x_64800_7_9", "bch/dvbs2x_7_9", 50208],
     [1, 16, 1, "apsk/dvbs2x_8_16_20_20apsk", null, {"rate": "4/5"}, 120, "dvbs2x_64apsk_124053", "ldpc/dvbs2_64800_4_5", "bch/dvbs2_4_5", 51648],
     [1, 17, 1, "apsk/dvbs2x_8_16_20_20apsk", null, {"rate": "5/6"}, 120, "dvbs2x_64apsk_421053", "ldpc/dvbs2_64800_5_6", "bch/dvbs2_5_6", 53840],
+    [1, 18, 0, "apsk/dvbs2x_128apsk", null, {"rate": "135/180"}, 103, "dvbs2x_128apsk_4250316", "ldpc/dvbs2x_64800_135_180_128apsk", "bch/dvbs2_3_4", 48408],
+    [1, 18, 1, "apsk/dvbs2x_128apsk", null, {"rate": "140/180"}, 103, "dvbs2x_128apsk_4130256", "ldpc/dvbs2x_64800_140_180_128apsk", "bch/dvbs2x_7_9", 50208],
     [1, 19, 0, "apsk/dvbs2x_256apsk", null, {"rate": "116/180"}, 90, "dvbs2x_256apsk_40372156", "ldpc/dvbs2x_64800_116_180", "bch/dvbs2x_116_180", 41568],
     [1, 19, 1, "apsk/dvbs2x_256apsk_20_30", null, null, 90, "dvbs2x_256apsk_01234567", "ldpc/dvbs2x_64800_20_30", "bch/dvbs2x_20_30", 43008],
     [1, 20, 0, "apsk/dvbs2x_256apsk", null, {"rate": "124/180"}, 90, "dvbs2x_256apsk_46320571", "ldpc/dvbs2x_64800_124_180", "bch/dvbs2x_124_180", 44448],

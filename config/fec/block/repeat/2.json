@@ -1,0 +1,5 @@
+{
+  "type": "repeat",
+  "comment": "Each bit sent twice, the two soft values added on receive (DVB-S2X spreading factor 2)",
+  "count": 2
+}

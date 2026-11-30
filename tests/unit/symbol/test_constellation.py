@@ -132,7 +132,7 @@ def test_constellation_normalised(name):
 def test_mod_demod_round_trip(name, rng):
     m = load(name)
     m.set_mapping(m.maps[0])
-    msg = rp.Data(bytes(rng.integers(0, 256, 24).astype(np.uint8))).as_bits() # 192 bits: whole symbols for 1, 2, 3 bits/symbol
+    msg = rp.Data(bytes(rng.integers(0, 256, 105).astype(np.uint8))).as_bits() # 840 bits: whole symbols of 1 to 8 bits
     out = (msg * m) / m
     assert out.as_bytes().hex == msg.as_bytes().hex
 

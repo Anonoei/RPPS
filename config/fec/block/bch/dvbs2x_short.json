@@ -14,7 +14,8 @@
       ["dvbs2x_short_7_15", 7560, 7392, "DVB-S2X short frame outer BCH, LDPC code 7/15 (kldpc=7560)"],
       ["dvbs2x_short_8_15", 8640, 8472, "DVB-S2X short frame outer BCH, LDPC code 8/15 (kldpc=8640)"],
       ["dvbs2x_short_26_45", 9360, 9192, "DVB-S2X short frame outer BCH, LDPC code 26/45 (kldpc=9360)"],
-      ["dvbs2x_short_32_45", 11520, 11352, "DVB-S2X short frame outer BCH, LDPC code 32/45 (kldpc=11520)"]
+      ["dvbs2x_short_32_45", 11520, 11352, "DVB-S2X short frame outer BCH, LDPC code 32/45 (kldpc=11520)"],
+      ["dvbs2x_short_2680", 2680, 2512, "DVB-S2X short frame outer BCH of the VL-SNR 1/5 frames with spreading factor 2 (table 19d)"]
     ]
   }
 }

@@ -106,3 +106,20 @@ def test_concat_takes_its_parts_in_turn():
     assert len(permutation({"kind": "concat", "parts": [a], "count": 0})) == 0
     with pytest.raises(ValueError, match="first"):
         permutation({"kind": "concat", "parts": [a], "first": 1})
+
+
+def test_block_interleaver_pad():
+    """"pad": fixed bits after each interleaved block, dropped on the way back, however the stream is cut"""
+    code = rp.code.load("interleave/block/dvbs2x_128apsk_4250316")
+    bits = np.random.default_rng(0).integers(0, 2, 2*64806).astype(bool)
+    sent = np.asarray((rp.Data(bits) * code).bits())
+    assert len(sent) == 2*64890 and sent[64806:64890].all()
+    ctx, got = {}, []
+    for a, b in ((0, 0), (0, 5), (5, 5), (5, 70000), (70000, 129780)):
+        d = rp.Data(sent[a:b])
+        d.ctx = ctx
+        out = d / code
+        ctx = out.ctx
+        got.append(np.asarray(out.bits()))
+    assert np.array_equal(np.concatenate(got), bits)
+    assert code.pos_rate(True) == 64806/64890

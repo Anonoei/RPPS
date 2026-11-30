@@ -49,8 +49,9 @@ What is in each part of RPPS, and what is not yet.
         - [X] Turbo product codes (Chase-Pyndiah)
         - [X] Reed-Muller
         - [X] Reed-Solomon dual basis (CCSDS)
-        - [X] LDPC: CCSDS AR4JA, DVB-S2X (normal and short frames); puncturing and shortening
-        - [ ] LDPC: DVB-S2X medium frames, IEEE 802.11n lengths 1296 and 1944, CCSDS C2
+        - [X] LDPC: CCSDS AR4JA, DVB-S2X (normal, short and medium frames, the VL-SNR codes); puncturing and shortening
+        - [X] LDPC: IEEE 802.11n (648, 1296 and 1944 bits)
+        - [ ] LDPC: CCSDS C2
         - [X] Soft Reed-Solomon, ordered statistics, sequential decoding
         - [X] Turbo: CCSDS (rates 1/2 to 1/6), its permutation a definition
         - [X] Turbo: DVB-RCS and RCS2 duo-binary
@@ -84,6 +85,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] LTE downlink to SIB1 (`lte/downlink`: FDD and TDD, MIB, CFI, DCI 1A / 1C, PDSCH, several cells on a carrier; branches driving one another)
     - [X] 5G NR downlink to SIB1 at 15 and 30 kHz, through LEO satellite Doppler (`nr/downlink`: SS/PBCH, MIB, CORESET 0, DCI 1_0, PDSCH)
     - [X] DVB-S2 multiple input streams (`dvbs2/mis`)
+    - [X] IEEE 802.11n HT mixed format, one stream, 20 MHz, convolutional coding (`ieee80211n/ht_mixed`; synthetic tests only)
     - [X] Bursts (`{"sync": "burst"}`, preambles) received and transmitted (placed, ramped, hopping); branches driving one another
     - [X] P25 phase 1 control channel (`p25/tsdu`), DMR bursts (`dmr/burst`)
     - [X] MF-TDMA by burst time plan (`rpps.plan`: DVB-RCS2's model, from a definition, the forward link's tables, or learned); `dvbrcs2/forward`
@@ -163,8 +165,8 @@ Not checked against the system's text; writing one may show something missing.
 | DVB-T2 | Bit interleavers, time interleaving across frames, L1 signalling (its frequency interleaver and L1 rate matching ship) |
 | DRM | Resource maps (their pilot phases can be written), logical channels, mode detection, hierarchical mapping, FAC |
 | ISDB-T | Layer maps and splitting, TMCC, transport stream remultiplexing |
-| IEEE 802.11n | LDPC matrices and rate matching, bit stream parser, HT maps, HT detection, multi-antenna sync |
-| DVB-S2X | 128APSK padding, medium and VL-SNR frames |
+| IEEE 802.11n | Beyond `ieee80211n/ht_mixed`: LDPC rate matching across codewords (the matrices ship), more spatial streams (stream parser, HT-LTF mapping, multi-antenna sync), STBC, the short guard interval, 40 MHz, greenfield, A-MPDU deaggregation, one profile for HT and 802.11a/g bursts |
+| DVB-S2X | VL-SNR reception (the codes, header and pilot layouts ship): acquisition at its SNRs, PL scrambling that differs between pi/2-BPSK data and pilots |
 | DVB-RCS2 return | Burst and waveform tables |
 | DVB-SH (`dvbsh/tdm`, `dvbsh/ofdm`) | TPS (the OFDM profile's input starts a SH frame) and SHIP, the signalling field driving the TDM receiver, several services a frame, the low latency extension, hierarchical modulation |
 | GSM, EDGE | Block-diagonal interleaving across bursts |
