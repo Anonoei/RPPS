@@ -1,7 +1,9 @@
 """Checksums that are not CRCs: sums, ones' complement (Internet), Fletcher, Adler, XOR (LRC)
 
     {"base": "crc", "type": "checksum", "algorithm": "internet",   sum | internet | fletcher | adler | xor
-     "width": 16,                                                   bits of the value (sum, xor: 8, 16 or 32)
+     "width": 16,                                                   bits of the value (sum, xor: 8, 16 or 32; a sum
+                                                                    with a `modulus` also any narrower, its field
+                                                                    sent in that many bits: DMR's 5, mod 31)
      "word": 16, "endian": "big",                                   sum, xor: the message read as words of this many bits
      "modulus": 256,                                                sum, fletcher: the sums are taken mod this (default:
                                                                     sum 2**width; fletcher 2**(width/2) - 1)
@@ -44,7 +46,8 @@ class checksum(_code):
             width = 32
         elif algorithm == "fletcher" and width not in (16, 32):
             raise ConfigError(f"{name}: Fletcher is 16 or 32 bits wide, not {width}")
-        if algorithm in ("sum", "xor") and (width not in (8, 16, 32) or word not in (8, 16, 32)):
+        narrow = algorithm == "sum" and modulus is not None and 1 <= width <= 32 # (a field of any width)
+        if algorithm in ("sum", "xor") and (width not in (8, 16, 32) and not narrow or word not in (8, 16, 32)):
             raise ConfigError(f"{name}: width and word are 8, 16 or 32 bits")
         if endian not in ("big", "little") or order not in ("big", "little"):
             raise ConfigError(f"{name}: endian and order are big or little")
@@ -110,12 +113,18 @@ class checksum(_code):
         return self.compute(np.packbits(bits, bitorder="little" if self.refin else "big").tobytes())
 
     def to_bytes(self, value):
-        return int(value).to_bytes(self.width//8, self.order)
+        return int(value).to_bytes(-(-self.width//8), self.order)
 
     def to_bits(self, value):
+        if self.width % 8: # A narrow sum: its bits, most significant first (least with `refin`)
+            at = np.arange(self.width) if self.refin else np.arange(self.width - 1, -1, -1)
+            return ((int(value) >> at) & 1).astype(bool)
         return np.unpackbits(np.frombuffer(self.to_bytes(value), np.uint8), bitorder="little" if self.refin else "big").astype(bool)
 
     def from_bits(self, bits):
+        if self.width % 8:
+            at = range(self.width) if self.refin else range(self.width - 1, -1, -1)
+            return sum(int(b) << i for b, i in zip(np.asarray(bits, dtype=np.uint8), at))
         b = np.packbits(np.asarray(bits, dtype=np.uint8), bitorder="little" if self.refin else "big").tobytes()
         return int.from_bytes(b, self.order)
 

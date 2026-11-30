@@ -206,3 +206,13 @@ def test_lists_filling_bytes_groups_and_the_rest():
         Schema([{"name": "x", "group": "nope"}])
     with pytest.raises(ConfigError):
         Schema([{"name": "x", "bytes": 2, "repeat": 3, "fields": [{"name": "y", "bits": 8}]}])
+
+def test_bytes_sent_least_significant_bit_first():
+    """"order": "lsb" on a bytes or text field: each byte sent low bit first, both ways; the schema's own order leaves
+    bytes as they are"""
+    s = Schema([{"name": "call", "type": "text", "bytes": 2, "order": "lsb"}, {"name": "raw", "type": "bytes", "bytes": 1,
+                "order": "lsb"}, {"name": "plain", "type": "bytes", "bytes": 1}], order="lsb")
+    b = s.build({"call": "AB", "raw": b"\x01", "plain": b"\x01"})
+    assert np.array_equal(b[:24], np.unpackbits(np.frombuffer(b"AB\x01", np.uint8), bitorder="little").astype(bool))
+    assert np.packbits(b[24:]).tobytes() == b"\x01"
+    assert s.parse(b)[0] == {"call": "AB", "raw": b"\x01", "plain": b"\x01"}

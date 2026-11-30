@@ -329,8 +329,10 @@ class Pilots(_Frame):
         self._anchor(data)
         x = np.asarray(data.data)
         if self.data is None:
-            return self._out(data, x, ctx)
-        out, j = [x[:0]], 0
+            res = self._out(data, x, ctx)
+            res.csi = data.csi
+            return res
+        out, j, kept = [x[:0]], 0, []
         while j < len(x):
             f = self.frame(st.k)
             if st.i >= f.total:
@@ -342,10 +344,16 @@ class Pilots(_Frame):
                 st.i += len(x) - j
                 break
             n = min(len(x) - j, f.total - st.i)
-            out.append(x[j:j + n][~f.known[st.i:st.i + n]])
+            keep = ~f.known[st.i:st.i + n]
+            out.append(x[j:j + n][keep])
+            if data.csi is not None: # (the channel goes with the symbols kept)
+                kept.append(data.csi[j:j + n][keep])
             st.i += n
             j += n
-        return self._out(data, np.concatenate(out), ctx)
+        res = self._out(data, np.concatenate(out), ctx)
+        if data.csi is not None:
+            res.csi = np.concatenate([data.csi[:0], *kept])
+        return res
 
     def encode(self, data):
         ctx = dict(data.ctx)

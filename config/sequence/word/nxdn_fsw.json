@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "NXDN frame sync word, 20 bits (-3 +1 -3 +3 -3 -3 +3 +3 -1 +3), at the start of every 384-bit frame",
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "word": "0xCDF59",
+  "bits": 20,
+  "order": "msb"
+}

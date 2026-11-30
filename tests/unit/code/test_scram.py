@@ -20,6 +20,8 @@ def test_scram_round_trip(folder, name, rng):
 
 @pytest.mark.parametrize("folder,name", ALL)
 def test_scram_whitens_constant_input(folder, name):
+    if name == "nxdn":
+        pytest.skip("turns symbols' signs only: at most one bit of a dibit, so a quarter of zeros come out ones")
     s = _load(folder, name)
     scr = np.asarray(s.encode(np.zeros(8*204*8, dtype=bool)))
     assert 0.4 < scr.mean() < 0.6

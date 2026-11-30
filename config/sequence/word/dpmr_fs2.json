@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "dPMR FS2: every second payload frame of a superframe",
+  "ref": "ETSI TS 102 658 V2.6.1 6.1",
+  "tags": ["dpmr"],
+  "word": "0x5FF77D",
+  "bits": 24,
+  "order": "msb"
+}

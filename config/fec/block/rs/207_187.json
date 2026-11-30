@@ -1,0 +1,14 @@
+{
+  "type": "rs",
+  "comment": [
+    "ATSC shortened RS(255,235), t=10: 187 data bytes (a transport packet without its sync byte) and 20 check bytes"
+  ],
+  "ref": "ATSC A/53 (Reed-Solomon encoder)",
+  "tags": ["atsc"],
+  "n": 207,
+  "k": 187,
+  "m": 8,
+  "poly": 285,
+  "fcr": 0,
+  "prim": 1
+}

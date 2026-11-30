@@ -1,0 +1,11 @@
+{
+  "type": "block",
+  "comment": [
+    "DMR embedded LC interleaver: the 8 x 16 BPTC matrix read down its columns into the 32-bit embedded fields of",
+    "bursts B to E: coded bit i (row by row) is sent at 8 (i mod 16) + i//16"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 B.2.1, figures B.2, B.3",
+  "tags": ["dmr"],
+  "map": "to",
+  "perm": {"n": 128, "each": "8*(i % 16) + i//16"}
+}

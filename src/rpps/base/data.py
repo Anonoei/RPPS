@@ -21,7 +21,7 @@ from ..errors import StreamError
 class _Data:
     __slots__ = (
         "_data",
-        "CAT", "REP", "DT", "ctx", "meta", "failed", "errors", "weights"
+        "CAT", "REP", "DT", "ctx", "meta", "failed", "errors", "weights", "csi"
     )
 
     def __init__(self, data=None, cat=Category.UNK, dt=None, ctx=None, meta=None, rep=None):
@@ -42,6 +42,9 @@ class _Data:
         # forcing). Whoever knows it sets it (a Stage with WEIGHTS); only operators that keep or move whole symbols carry it
         # on (rpps.base, Reliability weights)
         self.weights = None
+        # The channel each item went through, as an estimator found it, for the multi-antenna detectors: complex
+        # (n, receive channels, transmit ports); None: not known (rpps.base, Several channels)
+        self.csi = None
 
     @property
     def flush(self):
@@ -93,6 +96,9 @@ class _Data:
         weighs = getattr(stage, "WEIGHTS", False)
         if weighs:
             meta.weights = self.weights # In: the block's; out: the output's, as the step leaves it
+        knows = getattr(stage, "CSI", False)
+        if knows:
+            meta.csi = self.csi # (likewise)
         out = timed(stream, stage, stage.step, self._data, st, meta)
         out = np.asarray(out)
         if out.dtype in (np.complex128, np.float64): # Samples are single precision throughout
@@ -139,6 +145,10 @@ class _Data:
             if len(meta.weights) != len(out):
                 raise StreamError(f"{stage} gave {len(meta.weights)} weights for {len(out)} items")
             res.weights = meta.weights
+        if knows and meta.csi is not None:
+            if len(meta.csi) != len(out):
+                raise StreamError(f"{stage} gave {len(meta.csi)} channel estimates for {len(out)} items")
+            res.csi = meta.csi
         return res
 
     def __rshift__(self, sink):
@@ -185,7 +195,7 @@ class _Data:
     def copy(self):
         """Create a copy of data (the stream state is copied too)"""
         out = type(self)(self._data, self.CAT, self.DT, dict(self.ctx), self.meta, self.REP)
-        out.failed, out.errors, out.weights = self.failed, self.errors, self.weights
+        out.failed, out.errors, out.weights, out.csi = self.failed, self.errors, self.weights, self.csi
         return out
 
 class Analog(_Data):

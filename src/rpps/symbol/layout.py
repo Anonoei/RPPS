@@ -34,7 +34,7 @@ A run's values, one of ("n": its length, which listed values already say):
                                parameters. Complex symbols (Zadoff-Chu) as they are; bits mapped by "constellation"
                                (a definition; none: 0 -> +1, 1 -> -1)
 
-"rotate": degrees turns a run's values; "step": degrees turns symbol i of the run by i*step more (pi/2-BPSK: 90).
+"scale": multiplies a run's values (a binary sequence sent as +-5); "rotate": degrees turns a run's values; "step": degrees turns symbol i of the run by i*step more (pi/2-BPSK: 90).
 Phases and positions count symbols, so a layout does not depend on a rate.
 """
 from typing import NamedTuple
@@ -207,7 +207,7 @@ class Layout:
             raise ConfigError(str(e)) from None
 
 _RUN_KEYS = {"at", "n", "every", "count", "value", "values", "phases", "order", "sequence", "offset", "args",
-             "constellation", "rotate", "step", "comment"}
+             "constellation", "rotate", "step", "scale", "comment"}
 _SOURCES = ("value", "values", "phases", "sequence")
 
 def _number(v, where):
@@ -245,6 +245,8 @@ def _run(spec, default, where):
         raise ConfigError(f"{where}: {len(v)} values for a run of {n}")
     if "rotate" in spec or "step" in spec:
         v = v*np.exp(1j*np.deg2rad(spec.get("rotate", 0) + spec.get("step", 0)*np.arange(len(v))))
+    if "scale" in spec:
+        v = v*float(spec["scale"])
     return Run(spec["at"], v, every=spec.get("every"), count=spec.get("count"))
 
 def _sequence(spec, n, where):

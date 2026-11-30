@@ -1,0 +1,10 @@
+{
+  "type": "link",
+  "comment": "DAB Fast Information Block: 30 octets of FIGs and their CRC-16",
+  "ref": "ETSI EN 300 401 V2.1.1 5.2.1",
+  "tags": ["dab"],
+  "fields": [],
+  "fcs": "crc16_genibus",
+  "framed": true,
+  "length": 256
+}

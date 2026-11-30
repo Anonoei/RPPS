@@ -1,0 +1,13 @@
+{
+  "ref": "JARL D-STAR standard",
+  "tags": ["dstar"],
+  "title": "D-STAR DV",
+  "profile": "dstar/dv",
+  "features": {
+    "modulation": ["gmsk", "gfsk", "2fsk"],
+    "baud": 4800,
+    "h": {"range": [0.4, 0.6]},
+    "bt": 0.5,
+    "bandwidth": 6250.0
+  }
+}

@@ -184,6 +184,7 @@ _SYNC_DEFAULTS = {
     "frame": {"method": "preamble"},
     "equalize": {"method": "ls"},        # first class: block least squares per window
     "delimit": {"method": "word"},
+    "ofdm": {"method": "cp"},            # symbol timing; "pilots" and "frame" from a resource map
 }
 
 def _word(m, where):
@@ -216,6 +217,9 @@ def build(spec, rep, ctx):
         raise ConfigError(f"{cat} step: no kind {kind!r} (have {', '.join(sorted(REGISTRY[cat]))})")
     rx, tx, gives = REGISTRY[cat][kind](kind, spec, rep, ctx)
     obj = next((op for _, op in rx), None)
+    if spec.get("per_channel"): # Single-channel operators, one on each channel of the block (receive antennas, ports)
+        from ...base.rpps import PerChannel
+        rx, tx = [(how, PerChannel(op)) for how, op in rx], [(how, PerChannel(op)) for how, op in tx]
     controls = {}
     for _, op in rx + tx:
         controls.update(getattr(op, "CONTROLS", None) or {})

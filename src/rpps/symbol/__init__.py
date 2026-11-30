@@ -55,6 +55,35 @@ Known structure among the symbols of a frame (`rpps.symbol.frame`), restarted at
 - `Pilots`: a layout's known symbols removed on receive, inserted on transmit (DVB-S2: 36 after every 16 slots of 90).
 - `PhaseScramble`: each symbol turned by a multiple of 90 degrees from a binary sequence (DVB-S2 PL scrambling).
 
+## OFDM resource maps
+
+`Carriers` is the OFDM symbol transform: data symbols <-> carrier values. Which cell (carrier, OFDM symbol) is data, a
+pilot, a preamble or empty, and what the known ones hold, is a definition, a resource map (config/ofdm,
+`rp.symbol.load_map("dvbt/2k")`; `rpps.symbol.resource`): carrier sets, cells by lists or expressions, values from
+sequences, boosts, differential cells. The same map drives the channel estimator, the pilot and preamble synchronizers
+and the prefix transform.
+
+## Several antennas
+
+A block of several channels is (n, C), and what a channel estimator knows travels beside it as `Data.csi`
+(rpps.base, Several channels).
+
+- `SpaceTime`: space-time and space-frequency block codes, orthogonal designs as definitions (config/spacetime,
+  `rp.symbol.load_spacetime("alamouti")`): symbols <-> the ports' symbols; receiving combines any number of antennas.
+- `Layers`: layer mapping (config/layers, `rp.symbol.load_layers`): symbols <-> spatial layers.
+- `SpatialDemap`: max-log maximum likelihood detection of spatially multiplexed layers, to LLRs. The linear detectors
+  (MRC, ZF, MMSE) are `rp.sync.SpatialEqualizer`.
+
+2 x 2 spatial multiplexing over OFDM, `maps` one resource map per transmit port and `h` the channel from the ports to
+the antennas:
+
+    layers = bits * qam * rp.symbol.Layers("round_robin", layers=2)                       # (n, 2)
+    wave = layers * rp.PerChannel(*[rp.symbol.Carriers(m) for m in maps]) + rp.PerChannel(rp.wave.OFDMTx(**maps[0].timing()))
+    rx = rp.Data(wave.data @ h.T, Fs=Fs)                                                  # (samples, 2 antennas)
+    grid = rx + rp.PerChannel(rp.wave.OFDMRx(**maps[0].timing())) + rp.sync.PortEstimator(maps)
+    layers = grid / rp.symbol.Carriers(maps[0]) + rp.sync.SpatialEqualizer("mmse", noise=n0)
+    llr = layers / rp.symbol.Layers("round_robin") / qam
+
 ## Cells and coded modulation
 
 - `Interleave`: an interleaver definition on symbols (cell and time interleavers): block, shifted block by block, or
@@ -110,11 +139,15 @@ from .differential import Differential
 from .spread import Spread
 from .despread import Despread, correlate
 from .keying import Keying
+from .resource import ResourceMap, load_map
 from .ofdm import Carriers
 from .layout import Layout, Run, Frame, load_layout
 from .frame import Header, Pilots, PhaseScramble, Marker, Puncture, rotating
 from .cells import Interleave, QDelay
 from .multilevel import Multilevel
+from .spacetime import SpaceTime, SpaceTimeCode, load_spacetime
+from .layers import Layers, LayerMap, load_layers
+from .spatial import SpatialDemap
 from .serial import ls, load, load_header, load_multilevel, init, generate, load_or_generate
 
 from .modulation import Modulation

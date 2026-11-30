@@ -1,0 +1,12 @@
+{
+  "abstract": true,
+  "type": "uep",
+  "comment": [
+    "M17 convolutional code, K = 5, G1 = 1 + D^3 + D^4, G2 = 1 + D + D^2 + D^4, G1 first, 4 flush bits, one codeword a",
+    "frame, punctured to the frame's size: its frames are in uep/m17/"
+  ],
+  "ref": "M17 Protocol Specification, appendices Convolutional Encoder and Code Puncturing",
+  "tags": ["m17"],
+  "constraint": 5,
+  "generator": [[1, 0, 0, 1, 1], [1, 1, 1, 0, 1]]
+}

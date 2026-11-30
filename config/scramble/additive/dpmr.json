@@ -1,0 +1,12 @@
+{
+  "type": "additive",
+  "comment": [
+    "dPMR scrambler (sequence dpmr), restarted at each coded field:",
+    "`period` bits (CCH and end 72, header information 120)"
+  ],
+  "ref": "ETSI TS 102 658 V2.6.1 7.3 to 7.7",
+  "tags": ["dpmr"],
+  "params": {"period": {"default": 72, "type": "int", "min": 1}},
+  "sequence": "dpmr",
+  "period": {"param": "period"}
+}

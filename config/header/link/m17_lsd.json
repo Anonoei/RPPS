@@ -1,0 +1,16 @@
+{
+  "type": "link",
+  "comment": "M17 link setup data as joined from six LICH chunks, its CRC checked by the joining: 224 bits",
+  "ref": "M17 Protocol Specification, Link Setup Data",
+  "tags": ["m17"],
+  "order": "msb",
+  "fields": [
+    {"name": "dst", "bits": 48},
+    {"name": "src", "bits": 48},
+    {"name": "type", "bits": 16},
+    {"name": "meta", "type": "bytes", "bytes": 14}
+  ],
+  "payload": "0",
+  "framed": true,
+  "length": 224
+}

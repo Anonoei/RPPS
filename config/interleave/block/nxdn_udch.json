@@ -1,0 +1,8 @@
+{
+  "type": "block",
+  "comment": "NXDN UDCH interleaver: coded bit i is sent at 29 (i mod 12) + i//12",
+  "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
+  "tags": ["nxdn"],
+  "map": "to",
+  "perm": {"n": 348, "each": "29*(i % 12) + i//12"}
+}

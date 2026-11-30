@@ -399,6 +399,7 @@ class Runner:
         f = failed_of(data)
         out.failed = None if f is None else f[a:b]
         out.weights = None if data.weights is None else data.weights[a:b]
+        out.csi = None if data.csi is None else data.csi[a:b]
         return out
 
     @staticmethod
@@ -423,6 +424,9 @@ class Runner:
         if any(failed_of(o) is not None for o in outs if len(o)):
             out.failed = np.concatenate([failed_of(o) if failed_of(o) is not None else np.zeros(len(o), bool) for o in outs if len(o)])
         out.weights = join_weights([(o.weights, len(o)) for o in outs if len(o)])
+        known = [o.csi for o in outs if len(o)]
+        if known and all(c is not None for c in known):
+            out.csi = np.concatenate(known)
         return out
 
     # ---- changes

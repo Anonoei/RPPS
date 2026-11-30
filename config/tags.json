@@ -15,6 +15,11 @@
     "ccsds": {"comment": "CCSDS space data link and channel coding", "ref": "CCSDS 131.0-B"},
     "dab": {"comment": "Digital Audio Broadcasting", "ref": "ETSI EN 300 401"},
     "dmr": {"comment": "Digital Mobile Radio", "ref": "ETSI TS 102 361-1"},
+    "ysf": {"comment": "Yaesu System Fusion C4FM digital voice", "ref": "g4klx MMDVMHost"},
+    "nxdn": {"comment": "NXDN narrowband digital land mobile radio", "ref": "NXDN TS 1-A"},
+    "dpmr": {"comment": "Digital private mobile radio (6.25 kHz FDMA)", "ref": "ETSI TS 102 658"},
+    "uat": {"comment": "Universal Access Transceiver, 978 MHz", "ref": "RTCA DO-282"},
+    "dstar": {"comment": "D-STAR digital voice and data (JARL)", "ref": "JARL STD 7.0"},
     "drm": {"comment": "Digital Radio Mondiale", "ref": "ETSI ES 201 980"},
     "dvb-rcs": {"comment": "DVB-RCS interactive satellite return link, first generation", "ref": "EN 301 790"},
     "dvb-rcs2": {
@@ -23,6 +28,7 @@
     },
     "dvb-s": {"comment": "DVB-S satellite television", "ref": "EN 300 421"},
     "dvb-s2": {"comment": "DVB-S2 satellite television and data", "ref": "EN 302 307-1"},
+    "dvb-t": {"comment": "DVB-T terrestrial television", "ref": "ETSI EN 300 744"},
     "dvb-t2": {"comment": "DVB-T2 terrestrial television", "ref": "ETSI EN 302 755"},
     "dvb-s2x": {"comment": "DVB-S2X, the extensions of DVB-S2", "ref": "EN 302 307-2"},
     "example": {
@@ -48,6 +54,7 @@
     "lte": {"comment": "LTE", "ref": "3GPP TS 36.211, 36.212"},
     "milstd188110": {"comment": "HF data modems, serial tone waveforms", "ref": "MIL-STD-188-110B"},
     "milstd188181": {"comment": "UHF SATCOM 5 and 25 kHz channels", "ref": "MIL-STD-188-181A"},
+    "m17": {"comment": "M17 digital voice and data", "ref": "M17 Protocol Specification"},
     "morse": {"comment": "International Morse code", "ref": "ITU-R M.1677-1"},
     "mpeg-ts": {"comment": "MPEG-2 transport stream", "ref": "ISO/IEC 13818-1"},
     "navtex": {"comment": "NAVTEX maritime safety broadcasts", "ref": "ITU-R M.540"},

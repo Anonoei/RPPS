@@ -29,6 +29,12 @@ def _fec_steps(steps):
             for s in steps if s.get("code") in ("block", "conv", "interleave", "line", "marker", "words", "diversity")]
 
 
+def _codes_in_branches(steps):
+    """Whether a branch of a profile decodes a code"""
+    return any(_fec_steps(chain) or _codes_in_branches(chain)
+               for s in steps if "branch" in s for chain in s.get("branches", {}).values())
+
+
 def _symbol_steps(steps):
     """(differential?, constellation name) of a profile's symbol steps"""
     diff = any(s.get("symbol") == "differential" for s in steps)
@@ -108,6 +114,8 @@ def match_profile(steps, baud=None):
             continue
         if any(s.get("sync") in ("startstop", "runs") for s in obj["steps"]):
             continue # Framed by its own characters or run lengths: no stream a find reads is its
+        if not got[0] and _codes_in_branches(obj["steps"]):
+            continue # Its codes are its branches': a stream read without any is not shown to be its
         if got != want and got[1] == want[1] and [g[:2] for g in got[0]] == [w[:2] for w in want[0]]:
             # The same codes, other args: a param of the profile's (an interleaver's depth) may set them as found
             bound = _bind(name, params, steps)

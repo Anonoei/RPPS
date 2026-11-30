@@ -1,0 +1,12 @@
+{
+  "type": "rs",
+  "comment": "UAT ground uplink block: shortened RS(92,72) over GF(256), field polynomial 0x187, roots alpha^120 up",
+  "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
+  "tags": ["uat"],
+  "n": 92,
+  "k": 72,
+  "m": 8,
+  "poly": 391,
+  "fcr": 120,
+  "prim": 1
+}

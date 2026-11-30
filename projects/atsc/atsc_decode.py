@@ -29,6 +29,7 @@ DELAY = BRANCHES*BRANCH_MULT*(BRANCHES - 1) # 10608 bytes: every byte is delayed
 # ------------------------------------------------------------------------------------------------ trellis
 
 _TCM = rp.code.load("block/trellis/atsc_8vsb").decoder # 8 states: the precoder's last Z2 and the 4-state code
+_COMMUTATOR = rp.code.Commutator(rp.code.load("block/trellis/atsc_8vsb"), ways=12, period=828, advance=4, unit=4)
 _RS = rp.code.RS(207, 187).decoder # t = 10; rpps._native decodes the codewords in C++ on several threads (RPPS_NO_NATIVE=1: Python loops)
 
 
@@ -63,45 +64,23 @@ def meta_path(soft_path):
     return base + "_meta.npy"
 
 def decode_fields(soft, fs_seg):
-    """Trellis-decode every field in `soft` (segments x 832 levels) to bytes. Returns a list of (first segment, bytes) per field.
+    """Trellis-decode every field in `soft` (segments x 832 levels) to bytes. Returns a list of (first segment, bytes) per field:
+    its whole groups of 12 segments (a field with fewer than 24 data segments is left out).
 
-    Two different things have to be right, and they are not the same rotation:
-    * The trellis PATHS. Which of the 12 encoders makes a symbol is decided by the slot it is sent in, and the slots count all 832
-      symbols of a segment, the 4 uncoded sync symbols included (832 = 4 mod 12). Slot S of the field (S = 0 at the first symbol of
-      the field sync segment) is encoder S % 12, so data symbol t of data segment s (s = 0 for the first after the field sync)
-      is encoder (4*s + 8 + t) % 12. Each encoder's symbols, in time order, are one trellis path, decoded by `viterbi`.
-    * The BYTE layout, which follows the position in the segment instead: in a block of 12 segments, step m = 69*s + t//12
-      at position e = t % 12 is a 2-bit word, and four consecutive steps at one position (MSB pair first) are byte 12*(m//4) + e
-      of the block (2484 bytes = 12 segments of 207). Found by trying the alternatives against Reed-Solomon (atsc_diag.py layout)."""
+    The 12 encoders and the byte layout are `rp.code.Commutator` (A/53, "Byte to Symbol Conversion, Multiplexing of Trellis
+    Encoders"): data symbol t of data segment s (s = 0 for the first after the field sync) is sent by encoder (t + 4 s) % 12,
+    each encoder takes the input a byte (4 symbols) at a time, and the bytes are numbered in the order their first symbols are
+    sent. A byte stays with its encoder when its symbols cross a segment boundary."""
     nseg = soft.shape[0]
-    jobs = []
+    out = []
     for k0 in [k + 1 for k in range(nseg) if k % FIELD == fs_seg]: # First data segment of each field
         n = min(k0 + FIELD - 1, nseg) - k0 # Segments k0 .. k0+n-1 are data (the next field sync is at k0 + 312)
-        if n >= 24:
-            jobs.append((k0, n))
-    out = {}
-    def go(group):
-        n = group[0][1]
-        nsym = n*828
-        T = nsym//12
-        s = np.arange(nsym)//828; t = np.arange(nsym) % 828
-        order = np.argsort((4*s + 8 + t) % 12, kind="stable") # Each encoder's symbols, in time order
-        R = np.stack([soft[k0:k0 + n, 4:].reshape(-1)[order].reshape(12, T).T for k0, _ in group]).astype(np.float32)
-        z1, x2 = viterbi(R)
-        for i, (k0, _) in enumerate(group):
-            per_encoder = (2*x2[i] + z1[i]).astype(np.uint8).T.reshape(-1) # (12, T) flattened: encoder streams in label order
-            dib = np.empty(nsym, dtype=np.uint8)
-            dib[order] = per_encoder # Back to the order the symbols were sent
-            nb = n//12*12 # Whole blocks of 12 segments
-            d = dib[:nb*828].reshape(nb//12, 12*69, 12).reshape(nb//12, 207, 4, 12) # (block, byte row, word, position)
-            out[k0] = ((d[:, :, 0, :] << 6) | (d[:, :, 1, :] << 4) | (d[:, :, 2, :] << 2) | d[:, :, 3, :]).reshape(-1)
-    full = [j for j in jobs if j[1] == FIELD - 1]
-    if full:
-        go(full)
-    for j in jobs:
-        if j[1] != FIELD - 1:
-            go([j])
-    return [(k0, out[k0]) for k0, _ in jobs]
+        if n < 24:
+            continue
+        levels = np.ascontiguousarray(soft[k0:k0 + n, 4:].reshape(-1), np.float32).astype(np.complex64)
+        bits = (rp.Data(levels, sps=1, flush=True)/_COMMUTATOR).data
+        out.append((k0, np.packbits(bits)))
+    return out
 
 def deinterleave(y):
     """Convolutional byte deinterleaver: branch j (of 52) has a delay of 4*(51-j) of its own bytes, i.e. 208*(51-j) in the stream.

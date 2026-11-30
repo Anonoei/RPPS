@@ -2,6 +2,7 @@
 import numpy as np
 
 from .meta import timed
+from ..errors import StreamError
 
 def _stream_of(data):
     """The Stream a block belongs to (its time goes there), None for what is not a block"""
@@ -26,13 +27,30 @@ def align(ctx, key, x, block, pad, log=None):
         if not ctx.get(FLUSH):
             ctx[key] = rest
         elif pad:
-            x = np.concatenate((x[:n], rest, np.zeros(block - len(rest), dtype=x.dtype)))
+            x = np.concatenate((x[:n], rest, np.zeros((block - len(rest), *x.shape[1:]), dtype=x.dtype)))
             n = len(x)
         else:
             ctx.setdefault(DROPPED, []).append(len(rest)) # (a parallel region's worker reports it: a frame cut short)
             if log is not None:
                 log.warn(f"Dropped {len(rest)} trailing items short of a block of {block}")
     return x[:n]
+
+def align_csi(ctx, key, data, block, pad, log=None):
+    """`align` of a block of one or several channels with its channel estimates (Data.csi): (x, csi). A leftover waits
+    with its estimates; padding items have an estimate of 0 (nothing known)"""
+    if data.csi is None and len(data):
+        raise StreamError(f"{key[0]}: needs the channel of each item, Data.csi (rp.sync.PortEstimator, PortTraining)")
+    held = ctx.pop((*key, "csi"), None)
+    csi = data.csi if held is None else held if data.csi is None else np.concatenate((held, data.csi))
+    x = align(ctx, key, np.asarray(data.data), block, pad, log)
+    if csi is None:
+        return x, None
+    rest = ctx.get(key)
+    if rest is not None and len(rest):
+        ctx[(*key, "csi")] = csi[len(x):]
+    if len(x) > len(csi): # Padding
+        csi = np.concatenate((csi, np.zeros((len(x) - len(csi), *csi.shape[1:]), csi.dtype)))
+    return x, csi[:len(x)]
 
 def align_weighted(ctx, key, data, block, pad, log=None):
     """`align` of a block's symbols with their reliability weights (Data.weights): (symbols, weights or None). A leftover
@@ -66,14 +84,15 @@ def failed_of(data):
 
 def join_weights(parts):
     """The reliability weights (Data.weights) of blocks put together: parts is [(weights or None, items)]. None when no
-    part has any; a part without counts 1; one weight a symbol widens to two where another has them"""
+    part has any; a part without counts 1; one weight a symbol widens to one per column where another has them (I and Q
+    apart, or a block's channels)"""
     if all(w is None for w, _ in parts):
         return None
-    two = any(w is not None and np.ndim(w) == 2 for w, _ in parts)
+    wide = max((np.shape(w)[1] for w, _ in parts if w is not None and np.ndim(w) == 2), default=0)
     out = []
     for w, n in parts:
         w = np.ones(n, dtype=np.float32) if w is None else np.asarray(w, dtype=np.float32)
-        out.append(np.repeat(w[:, None], 2, axis=1) if two and w.ndim == 1 else w)
+        out.append(np.repeat(w[:, None], wide, axis=1) if wide and w.ndim == 1 else w)
     return np.concatenate(out)
 
 class Pipe:
@@ -197,6 +216,7 @@ class Stage(Pipe):
     """
     GIVES = None # The representation (Rep) of the output, for a stage whose output's values and rates do not tell it:
     # one that turns bits to samples (rp.wave.CPM) or samples to LLRs (rp.wave.CPMDemod)
+    CSI = False # A stage that estimates or uses the channel: `meta.csi` in and out, as the weights (Data.csi)
     WEIGHTS = False # A stage that knows or keeps its symbols' reliability: `step` finds the input's in `meta.weights`
     # (None: all alike) and leaves the output's there, one per item (Data.weights)
 
@@ -279,4 +299,87 @@ class Tee(Pipe):
             meta.op = data.meta.state.copy()
             meta.stream, meta.gen, meta.flush = subs[name], subs[name].gen, data.meta.flush
             out[name] = type(data)(data.data, data.CAT, data.DT, dict(data.ctx), meta, data.REP) + branch
+        return out
+
+class PerChannel(Pipe):
+    """Single-channel operators on a block of several channels (n, C): channel c goes through the operator on its own, with
+    its own state, and the outputs are the columns of the result (rpps.base, Several channels)
+
+        grid = rx + rp.PerChannel(rp.wave.OFDMRx(64, 16))                         # one operator, every receive antenna
+        grids = layers * rp.PerChannel(rp.symbol.Carriers(m0), rp.symbol.Carriers(m1))     # one per transmit port
+
+    ops: one operator for every channel, or one per channel. Used as its operators are: `+` (stages), `*` and `/` (pipes).
+    Every channel gives the same number of items. A channel's state is in a stream of its own (`streams(data)`: its
+    estimates), its reliability weights go with it. Operators that estimate (sync) estimate each channel apart: a common
+    carrier or timing offset is not shared between them."""
+    def __init__(self, *ops):
+        if not ops:
+            raise ValueError("PerChannel needs an operator")
+        self.ops = ops
+        self.CATEGORY = getattr(ops[0], "CATEGORY", None)
+
+    def __str__(self):
+        return f"PerChannel({', '.join(str(o) for o in self.ops)})"
+
+    def takes(self, encode):
+        return self.ops[0].takes(encode)
+
+    def pos_rate(self, decode):
+        f = getattr(self.ops[0], "pos_rate", None)
+        return None if f is None else f(decode)
+
+    def streams(self, data):
+        """The channels' streams in data's stream, None before it ran there"""
+        return data.meta.stream.states.get((self, "streams"))
+
+    def __radd__(self, data):
+        return self._each(data, lambda d, op: d + op)
+
+    def encode(self, data):
+        return self._each(data, lambda d, op: d * op)
+
+    def decode(self, data):
+        return self._each(data, lambda d, op: d / op)
+
+    def _each(self, data, apply):
+        from .data import _Data
+        from .meta import Stream
+        if not isinstance(data, _Data):
+            return NotImplemented
+        x = np.asarray(data.data)
+        if x.ndim != 2 or (len(self.ops) > 1 and x.shape[1] != len(self.ops)):
+            want = "C" if len(self.ops) == 1 else len(self.ops)
+            raise StreamError(f"{self} takes a block of (n, {want}) items and channels, not {x.shape}")
+        C = x.shape[1]
+        parent = data.meta.stream
+        subs = parent.states.get((self, "streams"))
+        if subs is None:
+            subs = parent.states[(self, "streams")] = [Stream(parent.src_Fs) for _ in range(C)]
+            for s in subs:
+                s.t0 = parent.t0
+        if len(subs) != C:
+            raise StreamError(f"{self}: {C} channels after {len(subs)} in the same stream")
+        saved = data.ctx.get((self, "channels")) or [{} for _ in range(C)]
+        outs = []
+        for c in range(C):
+            meta = data.meta.fork()
+            meta.state, meta.op = data.meta.state.copy(), data.meta.state.copy()
+            meta.stream, meta.gen, meta.timed, meta.flush = subs[c], subs[c].gen, data.meta.timed, data.meta.flush
+            ctx = dict(saved[c])
+            ctx[FLUSH] = data.ctx.get(FLUSH, False)
+            d = type(data)(x[:, c], data.CAT, data.DT, ctx, meta, data.REP)
+            w = data.weights
+            d.weights = None if w is None else w[:, c] if np.ndim(w) == 2 else w
+            outs.append(apply(d, self.ops[c % len(self.ops)]))
+        if any(isinstance(o, list) or len(o) != len(outs[0]) for o in outs):
+            raise StreamError(f"{self}: the channels gave different numbers of items")
+        first = outs[0]
+        ctx = dict(data.ctx)
+        ctx[(self, "channels")] = [o.ctx for o in outs]
+        meta = first.meta.fork()
+        meta.stream, meta.gen, meta.pos, meta.timed = parent, parent.gen, first.meta.pos, True
+        out = type(first)(np.stack([o.data for o in outs], axis=1), first.CAT, first.DT, ctx, meta, first.REP)
+        if any(o.weights is not None for o in outs):
+            out.weights = np.stack([join_weights([(o.weights, len(o))]) if o.weights is not None
+                                    else np.ones(len(o), np.float32) for o in outs], axis=1)
         return out

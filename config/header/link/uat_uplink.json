@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "UAT ground uplink message after its six Reed-Solomon blocks:",
+    "432 bytes (station position and time first, then application data)"
+  ],
+  "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
+  "tags": ["uat"],
+  "order": "msb",
+  "fields": [{"name": "data", "type": "bytes", "bytes": 432}],
+  "payload": "0",
+  "framed": true,
+  "length": 3456
+}

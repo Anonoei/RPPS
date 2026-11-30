@@ -3,6 +3,8 @@
     Shape     symbols to samples, each symbol carrying a pulse (rp.signal.filters.load("pulse/..."): the definitions)
     Matched   the pulse's matched filter
     Stagger   offset one rail by part of a symbol (O-QPSK)
+    VSB       real symbols on a vestigial sideband, a pilot at its carrier; VSBMatched its matched filter (after
+              rp.sync.ToneLock on the pilot)
     FM        a shaped level signal to a phase-continuous frequency-modulated one (FSK, GFSK, GMSK, C4FM)
     FMDemod   its quadrature discriminator
     demod     FM, AM or SSB audio from one block, no state, with FM deviation, AM depth and SINAD
@@ -24,14 +26,16 @@ A profile's wave step runs as written on receive and inverted on transmit:
 | `shape`, symbol pulse (rrc, rc, halfsine, rect) | `wave.Matched(pulse)`, unit gain at the instants | `wave.Shape(sps, pulse)`, polyphase |
 | `shape`, frequency pulse (gaussian, FSK rect) | none (the `fm` discriminator) | `wave.Shape(sps, pulse)` |
 | `stagger` | `Stagger("i", delay)` | `Stagger("q", delay)` |
+| `vsb` (rolloff, pilot; sps on transmit) | `VSBMatched` (after `{"sync": "tone"}` on the pilot) | `VSB` |
 | `fm` | `FMDemod` + integrate over the symbol | `FM(h, step)` |
-| `ofdm` | remove CP + FFT | IFFT + CP |
+| `ofdm` | remove CP + FFT | IFFT + CP; `"map"`: a resource map's symbol prefixes (rpps.symbol.resource) |
 | `cpm` | `CPMDemod` (after `{"sync": "cpm"}`: `sync.CPMSync`), to LLRs | `CPM` |
 
 Whether a pulse is a symbol or a frequency pulse is the pulse definition's `kind`, not the profile's.
 """
 from .shape import Shape, Matched
 from .stagger import Stagger
+from .vestigial import VSB, VSBMatched
 from .fm import FM, FMDemod, fm_gain, discriminate
 from .analog import AMDemod, SSBDemod, demod, Measurements
 from .ofdm import OFDMTx, OFDMRx

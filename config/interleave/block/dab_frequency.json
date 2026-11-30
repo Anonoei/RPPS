@@ -1,0 +1,11 @@
+{
+  "type": "block",
+  "comment": [
+    "DAB mode I frequency interleaver: QPSK symbol n of an OFDM symbol on carrier d(n) - 1024, d the values of Pi(i) =",
+    "13 Pi(i-1) + 511 mod 2048 within 256..1792 less 1024, in the order they come. On cells (carrier order)"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 14.6",
+  "tags": ["dab"],
+  "map": "to",
+  "perm": {"kind": "congruential", "n": 1536, "a": 13, "c": 511, "m": 2048, "keep": [256, 1792], "holes": [1024]}
+}

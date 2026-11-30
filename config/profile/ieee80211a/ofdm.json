@@ -1,0 +1,87 @@
+{
+  "comment": [
+    "IEEE 802.11a/g OFDM, 20 MHz at 20 MS/s, every rate (6 to 54 Mb/s). Each burst:",
+    "the carrier offset from the short training field's 0.8 us period, the timing and the rest of the offset from the",
+    "long training field, the channel from it (its phase and slope followed by the four pilots).",
+    "The SIGNAL symbol (BPSK 1/2: rate, length, parity) sets the constellation, interleaver, puncturing and length of",
+    "the DATA symbols; the descrambler's state is read from the seven zero bits that open the SERVICE field.",
+    "Out come the SIGNAL fields and each PSDU, its CRC-32 checked. Receive only:",
+    "a profile's branches have no transmit side (examples/ofdm_links.py builds the transmitter from the same",
+    "operators)"
+  ],
+  "ref": "IEEE Std 802.11a-1999 clause 17",
+  "tags": ["ieee-802.11a"],
+  "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
+  "requires": {
+    "baud": "312.5e3",
+    "Fs": "20e6",
+    "bw": "16.6e6",
+    "min_samples": "Fs*100e-6",
+    "comment": "baud: the subcarrier spacing"
+  },
+  "steps": [
+    {"sync": "burst", "factor": {"param": "factor"}, "win": 80, "tail": 80, "min_s": 2e-05, "settle": 64},
+    {
+      "sync": "preamble",
+      "id": "stf",
+      "name": "stf",
+      "repeat": 16,
+      "window": 96,
+      "search": 600,
+      "gate": 0.5,
+      "offset": -64,
+      "correct": true
+    },
+    {
+      "sync": "preamble",
+      "id": "ltf",
+      "name": "ltf",
+      "map": "ieee80211a/20mhz",
+      "symbols": [1, 2],
+      "repeat": 64,
+      "window": 64,
+      "search": 600,
+      "gate": 0.4,
+      "correct": true
+    },
+    {"wave": "ofdm", "map": "ieee80211a/20mhz", "back": 4},
+    {"sync": "pilots", "map": "ieee80211a/20mhz", "span": [-4, 14]},
+    {"symbol": "carriers", "map": "ieee80211a/20mhz"},
+    {
+      "branch": "fields",
+      "frame": 131072,
+      "take": {"signal": [[0, 48]], "data": [[48, null]]},
+      "select": {"data": {"step": "signal", "when": "length > 0", "fresh": true}},
+      "order": ["signal", "data"],
+      "branches": {
+        "signal": [
+          {"symbol": "constellation", "name": "psk/bpsk", "mapping": "R180"},
+          {"code": "interleave", "name": "block/wifi_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "conv", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
+        ],
+        "data": [
+          {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R180"},
+          {"code": "interleave", "id": "deint", "name": "block/wifi_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "conv", "id": "inner", "name": "k7_133_171/1_2"},
+          {"code": "scramble", "id": "scr", "name": "additive/wifi_ofdm", "recover": 7},
+          {"link": "header", "id": "psdu", "name": "ieee80211a_psdu"}
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "signal": {
+      "table": "ieee80211a/rate",
+      "key": "rate",
+      "reach": 48,
+      "drive": {
+        "map": {"name": "constellation", "mapping": "mapping"},
+        "deint": {"args.ncbps": "ncbps", "args.nbpsc": "nbpsc"},
+        "inner": {"name": "conv"},
+        "psdu": {"length": {"calc": "8*length - 32"}}
+      }
+    }
+  },
+  "capture": {"psdu": {"linktype": "ieee802_11", "include": ["payload", "fcs"]}}
+}

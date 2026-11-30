@@ -277,3 +277,12 @@ def test_in_a_profile(tmp_path, config_layer):
         cuts = [size]*(len(stream)//size) + [len(stream) % size]
         _, cut = receive(cuts)
         assert [(m.kind, m.sample, m.payload) for m in cut] == [(m.kind, m.sample, m.payload) for m in whole], size
+
+def test_a_first_that_sees_what_is_held():
+    """A numbering the last fragment leaves (its number says the bytes in it): it starts a message only when none is open"""
+    spec = {"fields": [{"name": "eof", "bits": 1}, {"name": "n", "bits": 7}],
+            "first": "eof == 0 and n == 0 or eof == 1 and held == 0", "last": "eof"}
+    f = lambda eof, n, d: frag([(eof, 1), (n, 7)], d)
+    stray = f(0, 5, b"zz") # (not a start: passed over)
+    msgs, _, est = run(spec, [stray, f(0, 0, b"ab"), f(0, 1, b"cd"), f(1, 2, b"ef"), f(1, 2, b"gh")])
+    assert datas(msgs) == [b"abcdef", b"gh"] and est["orphan"] == 1 and est["lost"] == 0

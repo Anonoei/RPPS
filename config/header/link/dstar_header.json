@@ -1,0 +1,25 @@
+{
+  "type": "link",
+  "comment": [
+    "D-STAR radio header after its decode: three flag bytes, the destination and source repeater callsigns, the",
+    "companion and own callsigns and the own suffix (ASCII), and CRC-16/X-25 over the 39 bytes, every byte least",
+    "significant bit first, 328 bits"
+  ],
+  "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
+  "tags": ["dstar"],
+  "order": "lsb",
+  "fields": [
+    {"name": "flag1", "bits": 8},
+    {"name": "flag2", "bits": 8},
+    {"name": "flag3", "bits": 8},
+    {"name": "rpt2", "type": "text", "bytes": 8, "order": "lsb"},
+    {"name": "rpt1", "type": "text", "bytes": 8, "order": "lsb"},
+    {"name": "ur", "type": "text", "bytes": 8, "order": "lsb"},
+    {"name": "my", "type": "text", "bytes": 8, "order": "lsb"},
+    {"name": "my2", "type": "text", "bytes": 4, "order": "lsb"}
+  ],
+  "crc": "crc16_x25",
+  "payload": "0",
+  "framed": true,
+  "length": 328
+}

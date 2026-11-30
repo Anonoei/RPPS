@@ -1,0 +1,7 @@
+{
+  "ref": "ETSI TS 102 658 V2.6.1",
+  "tags": ["dpmr"],
+  "title": "dPMR",
+  "profile": "dpmr/fdma",
+  "features": {"modulation": ["4fsk"], "baud": 2400, "h": {"range": [0.25, 0.33]}, "bandwidth": 6250.0}
+}

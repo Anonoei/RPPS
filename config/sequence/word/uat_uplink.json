@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "UAT uplink synchronization, 36 bits (the ADS-B word's complement)",
+  "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
+  "tags": ["uat"],
+  "word": "0x153225B1D",
+  "bits": 36,
+  "order": "msb"
+}

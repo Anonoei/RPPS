@@ -3,6 +3,8 @@ import numpy as np
 from ._code import _code, register
 from .permutation import permutation
 
+GROUPED = 64 # Branches from which a Forney interleaver moves the branches of a delay together
+
 @register("forney")
 class forney(_code):
     """Forney convolutional interleaver: I branches, branch j delays by j*M symbols (deinterleaver: (I-1-j)*M)
@@ -11,6 +13,8 @@ class forney(_code):
     symbols, and the deinterleaver by max(delays) - delays[j], so together every symbol is max(delays) * I symbols late.
     A list, or {"each": "(11 - i)*17", "n": 12}
 
+    "trim": the deinterleaver drops its start-up (`delay` symbols, which carry no data), so what comes out begins with
+    the first symbol the interleaver took: codewords after it need no further alignment.
     Works on symbols of `symbol` bits (8: bytes). The first symbol must sit on branch 0 (a packet sync byte).
     The deinterleaver has a start-up of `delay` symbols ((I-1)*I*M) before it carries data.
     LLRs go through as LLRs (each symbol's bits kept together; the start-up gives 0: unknown), so the Reed-Solomon decoder
@@ -22,10 +26,10 @@ class forney(_code):
         if "delays" in obj:
             if "I" in obj or "M" in obj:
                 raise ValueError("forney: \"delays\" (one per branch), or \"I\" and \"M\", not both")
-            return cls(log, symbol=obj.get("symbol", 8), delays=obj["delays"])
-        return cls(log, obj["I"], obj["M"], obj.get("symbol", 8))
+            return cls(log, symbol=obj.get("symbol", 8), delays=obj["delays"], trim=obj.get("trim", False))
+        return cls(log, obj["I"], obj["M"], obj.get("symbol", 8), trim=obj.get("trim", False))
 
-    def __init__(self, log, I=12, M=17, symbol=8, delays=None):
+    def __init__(self, log, I=12, M=17, symbol=8, delays=None, trim=False):
         super().__init__(log, None, 1, 1)
         if delays is None:
             self.M = M
@@ -41,6 +45,7 @@ class forney(_code):
         top = max(delays)
         self._undo = [top - d for d in delays] # The deinterleaver's
         self.delay = top*I # Symbols of start-up delay of interleaver + deinterleaver together
+        self.trim = bool(trim)
 
     def _to_symbols(self, bits):
         bits = np.asarray(bits).astype(np.uint8)
@@ -53,6 +58,8 @@ class forney(_code):
     def _run(self, sym, rev, state=None):
         """state: a dict holding each branch's delay line between calls (sym must then start on branch 0, hold whole rows of I)"""
         out = np.zeros_like(sym)
+        if self.I >= GROUPED and len(sym) % self.I == 0:
+            return self._run_grouped(sym, out, rev, state)
         for j in range(self.I):
             x = sym[j::self.I]
             d = self._undo[j] if rev else self.delays[j]
@@ -63,6 +70,24 @@ class forney(_code):
             out[j::self.I] = both[:len(x)]
             if state is not None:
                 state[(rev, j)] = both[len(x):]
+        return out
+
+    def _run_grouped(self, sym, out, rev, state):
+        """Many branches with few delays (a time interleaver of a whole frame): the branches of one delay moved together,
+        row by row of I symbols"""
+        rows = sym.reshape((-1, self.I) + sym.shape[1:])
+        done = out.reshape(rows.shape)
+        delays = np.asarray(self._undo if rev else self.delays)
+        for d in np.unique(delays):
+            cols = np.flatnonzero(delays == d)
+            x = rows[:, cols]
+            line = state.get((rev, "rows", int(d))) if state is not None else None
+            if line is None:
+                line = np.zeros((d,) + x.shape[1:], dtype=sym.dtype)
+            both = np.concatenate((line, x))
+            done[:, cols] = both[:len(x)]
+            if state is not None:
+                state[(rev, "rows", int(d))] = both[len(x):]
         return out
 
     def _apply(self, bits, symbols, state, rev):
@@ -78,7 +103,15 @@ class forney(_code):
         return self._apply(bits, symbols, state, False)
 
     def _decode(self, bits, symbols=False, state=None):
-        return self._apply(bits, symbols, state, True), None
+        out = self._apply(bits, symbols, state, True)
+        if self.trim: # The start-up, over as many calls as it takes
+            left = self.delay if state is None else state.get("trim", self.delay)
+            per = 1 if symbols else self.symbol
+            cut = min(left, len(out)//per)
+            if state is not None:
+                state["trim"] = left - cut
+            out = out[cut*per:]
+        return out, None
 
 
 @register("block")

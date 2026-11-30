@@ -112,11 +112,13 @@ def test_contracts():
             rp.Data(np.zeros(100, np.complex64)) / make() # samples
 
 def test_carriers_take_their_data_carriers_weights():
-    c = rp.symbol.Carriers()
+    c = rp.symbol.Carriers({"n_fft": 64, "cp": 16, "carriers": {"from": -26, "to": 26},
+                            "cells": [{"role": "pilot", "carriers": [-21, -7, 7, 21], "value": 1}]})
     grid = rp.Data(cells(64*3), sps=1)
     grid.weights = np.arange(192, dtype=np.float32)
     out = grid / c
-    assert np.array_equal(out.weights, np.arange(192, dtype=np.float32).reshape(3, 64)[:, c.bins(c.data)].reshape(-1))
+    bins = c.map.bins[c.map.symbol(0).data]
+    assert np.array_equal(out.weights, np.arange(192, dtype=np.float32).reshape(3, 64)[:, bins].reshape(-1))
 
 def test_a_stage_hands_weights_on_only_when_it_says_so():
     class Known(rp.Stage):

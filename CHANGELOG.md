@@ -7,6 +7,8 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- `rp.symbol.Carriers(map)` and `rp.sync.PilotEqualizer(map, ...)` take an OFDM resource map (`config/ofdm`), with no
+  default layout; profile steps `symbol carriers` and `sync pilots` take `map`.
 - `rp.symbol.Spread` takes one sequence and no `pair`; a set (and `pair`) is `rp.symbol.Keying`, and a profile's
   `spread` step with a set is `{"symbol": "keying", "name": ...}`. Your own `set` definition now sends the most
   significant bit first unless it says `"bit_order": "lsb"`.
@@ -29,6 +31,17 @@ what to use instead.
   remote client that lost control, a bladeRF's one sample rate, a B210's transmit rate while receiving).
 
 ### Added
+- OFDM from resource maps (`config/ofdm`, `rp.symbol.load_map`): scattered and continual pilots, preambles,
+  differential cells; `sync.PilotAlign`, `OFDMFrameSync`, `cp_modes`; channel estimates over time and frequency giving
+  each cell's weight; additive scramblers read a seed from known zeros (`recover`); profiles `ieee80211a/ofdm`,
+  `dvbt/native`, `dab/mode1`.
+- Vestigial sideband (`rp.wave.VSB`, `VSBMatched`), `sync.time.WordTiming`, `equalize.FrameLS`, `rp.code.Commutator`
+  (interleaved trellis codes), Forney `trim`; profile `atsc/8vsb`.
+- Several channels (blocks of items by channels, `rp.PerChannel`, `Data.csi`), space-time block codes
+  (`config/spacetime`), layer mapping (`config/layers`), `sync.PortEstimator`, `SpatialEqualizer`,
+  `symbol.SpatialDemap`.
+- Profiles `m17/rf`, `dstar/dv`, `ysf/dn`, `nxdn/traffic`, `dpmr/fdma`, `dmr/voice`, `uat/adsb`, `uat/uplink`,
+  `ble/adv_2m`; `ble/adv` takes `rate`; reassembly conditions read `held`; fields take `"order": "lsb"` a field.
 - Coherent CPM in the data path (M-ary, multi-h, partial response, precoders; soft output): `rp.wave.CPM`,
   `rp.sync.CPMSync`, `rp.wave.CPMDemod`, `config/cpm`, steps `sync cpm` / `wave cpm`, profiles `irig106/*` and
   `milstd188181/soqpsk`; pulse types `lrc`, `wsrc`, `rect` with `span`.
@@ -75,6 +88,10 @@ what to use instead.
 - Turbo decoders decode a call's words together (LTE turbo about 1.5x faster a thread, more for short blocks).
 
 ### Fixed
+- A trellis code on amplitudes without `length` blocked its decoder input wrongly.
+- `projects/atsc`: bytes crossing segment boundaries were taken from another encoder.
+- Profile branches keep symbol weights; large branch frames are no longer slow.
+- Blind identification no longer names a profile whose codes the stream has not shown (words, start-stop, branch codes).
 - A header's change for an earlier step could be lost with small blocks, so output depended on the block cut.
 - Headers with list or group fields work as profile steps; controls from a `take` branch reach the rest of the frame;
   `kinds=` with `take` / `select` branches no longer raises.

@@ -885,6 +885,9 @@ def evaluate(expr, values, name="expression"):
             return {ast.USub: lambda: -x, ast.UAdd: lambda: +x, ast.Invert: lambda: ~x, ast.Not: lambda: not x}[type(n.op)]()
         if isinstance(n, ast.Compare) and all(type(o) in cmps for o in n.ops):
             left = ev(n.left)
+            if len(n.ops) == 1: # (element by element over an array: a resource map's cells)
+                r = cmps[type(n.ops[0])](left, ev(n.comparators[0]))
+                return r if getattr(r, "ndim", 0) else bool(r)
             for o, c in zip(n.ops, n.comparators):
                 right = ev(c)
                 if not cmps[type(o)](left, right):

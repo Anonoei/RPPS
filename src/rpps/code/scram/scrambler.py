@@ -9,7 +9,7 @@ from . import _config
 from ...base import Digital, Mod, dtype
 from ...base.types import Category, Rep
 from ...base.data import expect
-from ...base.rpps import FRAME
+from ...base.rpps import FRAME, FLUSH
 from ...errors import ConfigError
 from ...sequence import lfsr
 from ...math import gf2
@@ -199,11 +199,17 @@ class Additive(Scram):
             (the definition's key, or `seed_from`), needed when the sequence has several (an LTE Gold sequence: 1). Given
             alone to a scrambler with frames of its own (`length`, `period`, `frame`), it holds from the next frame start;
             else, or with a frame start (`frame`, `length`, `offset`), from here, where the sequence restarts
+
+    recover: the receiver is not told the seed: each frame (the stream, a frame start, every `length` bits) begins with
+        this many bits that were zeros before scrambling (802.11's SERVICE field), which give the sequence from there on
+        (a recurrence of one component, at least its register's bits; soft input is decided to read them). Those first bits
+        wait until all of them are in. Transmitting is unchanged: the definition's seed
     """
     SOFT = True
     offset = 0
+    recover = None
 
-    def __init__(self, sequence, frame=None, period=None, seed_component=None):
+    def __init__(self, sequence, frame=None, period=None, seed_component=None, recover=None):
         super().__init__()
         self.seq = self._unseeded = sequence
         self.frame = frame
@@ -212,6 +218,52 @@ class Additive(Scram):
         self._mask = None
         self._seeded = None # A sequence with a new seed, waiting for a frame start
         self.seed_from(seed_component)
+        if recover is not None:
+            self.recover_from(recover)
+
+    def recover_from(self, bits):
+        """Read the sequence from the first `bits` bits of every frame, zeros before scrambling (see the class)"""
+        if self.frame is not None or self.period is not None:
+            raise ConfigError(f"scramble {self.seq.name}: recover is for a sequence restarted by frame starts, not `frame` or `period`")
+        parts = getattr(self.seq, "components", ())
+        if len(parts) != 1 or int(bits) < self.seq.register:
+            raise ConfigError(f"scramble {self.seq.name}: recover reads a recurrence of one component from at least its "
+                              f"register's bits, not {bits}")
+        self.recover = int(bits)
+
+    def _recovering(self, ctx, key, bits):
+        """Descrambling with the sequence read from each frame's first bits"""
+        st = ctx.get((key, "recover"))
+        if self._restart:
+            self._restart, st = False, None
+        seq, held, pos = st if st is not None else (None, bits[:0], 0)
+        out, i = [], 0
+        while i < len(bits):
+            n = len(bits) - i if not self.length else min(len(bits) - i, self.length - pos - len(held))
+            x, i = bits[i:i + n], i + n
+            if seq is None:
+                x = np.concatenate((held, x))
+                if len(x) < self.recover and not (self.length and len(x) >= self.length):
+                    held = x
+                    continue
+                known = x[:self.recover]
+                known = (known < 0) if x.dtype.kind == "f" else known.astype(bool)
+                held = x[:0]
+                if len(known) >= self.seq.register:
+                    seq = self.seq.starting_with(known.astype(np.uint8))
+            if seq is not None:
+                mask = seq.bits(len(x), pos)
+                x = x*(1.0 - 2.0*mask) if x.dtype.kind == "f" else x.astype(bool) ^ mask.astype(bool)
+            out.append(x)
+            pos += len(x)
+            if self.length and pos >= self.length:
+                seq, pos = None, 0
+        if ctx.get(FLUSH) and len(held): # Too few bits to read a sequence from: as they came
+            out.append(held)
+            held, pos = held[:0], pos + len(held)
+        ctx[(key, "recover")] = (seq, held, pos)
+        empty = bits[:0] if bits.dtype.kind == "f" else bits[:0].astype(bool)
+        return np.concatenate(out) if out else empty
 
     def seed_from(self, component=None):
         """Which component of the sequence `control(seed=...)` starts (None: its only one)"""
@@ -312,7 +364,7 @@ class Additive(Scram):
     def kernel(self, params, how):
         """The batch scrambler of a frame restarted every `length` bits (what a profile's control gives); the periodic and
         packet-structured forms have none"""
-        if how not in ("/", "*"):
+        if how not in ("/", "*") or (self.recover and how == "/"):
             return None
         if params:
             self.control(**params)
@@ -324,6 +376,8 @@ class Additive(Scram):
                        self.seq.name)
 
     def _stream(self, ctx, key, bits, enc):
+        if self.recover and not enc:
+            return self._recovering(ctx, key, np.asarray(bits))
         self._frame_start(ctx, key)
         if self._seeded is not None: # A new seed, from the next frame start
             n, pos = self._frames_of(), ctx.get(key, 0)
@@ -355,7 +409,8 @@ class Additive(Scram):
         if ref is None:
             raise ConfigError(f"scramble {name}: an additive scrambler names its 'sequence'")
         seq = _sequence.load(ref) if isinstance(ref, str) else _sequence.load(ref["name"], **ref.get("args", {}))
-        return type(name, (Additive,), dict(name=name))(seq, obj.get("frame"), obj.get("period"), obj.get("seed_component"))
+        return type(name, (Additive,), dict(name=name))(seq, obj.get("frame"), obj.get("period"), obj.get("seed_component"),
+                                                        obj.get("recover"))
 
 
 def _framed(scr, ctx, key, bits):

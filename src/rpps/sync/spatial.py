@@ -1,0 +1,369 @@
+"""Multi-antenna synchronization: each transmit port's channel from orthogonal known symbols, and the linear detectors
+that take it off (rpps.base, Several channels)"""
+from types import SimpleNamespace
+
+import numpy as np
+
+from ..base import Stage
+from ..errors import ConfigError, StreamError
+from .pilots import PilotEqualizer, _Wiener
+
+_RANK = 1e-6 # Smallest eigenvalue, of the largest, for ports to count as told apart
+
+def _two(samples):
+    """A block as (n, channels), and whether it came 1-D"""
+    x = np.asarray(samples, np.complex64)
+    return (x[:, None], True) if x.ndim == 1 else (x, False)
+
+def _inverse(G):
+    """Inverses of Hermitian positive definite (n, L, L): the 2 x 2 written out, several times faster"""
+    if G.shape[1] != 2:
+        return np.linalg.inv(G)
+    a, b, c, d = G[:, 0, 0].real, G[:, 0, 1], G[:, 1, 0], G[:, 1, 1].real
+    det = a*d - (b.real**2 + b.imag**2)
+    A = np.empty_like(G)
+    A[:, 0, 0], A[:, 0, 1], A[:, 1, 0], A[:, 1, 1] = d, -b, -c, a
+    return A/np.maximum(det, 1e-300)[:, None, None]
+
+class PortEstimator(Stage):
+    """The channel from every transmit port to every receive antenna, from the known cells of one resource map per port:
+    OFDM carrier values (n, R) in (n_fft per symbol; 1-D: one antenna), the same values out with the channel beside
+    them, Data.csi (n, R, P). Nothing is equalized: `rp.sync.SpatialEqualizer` or a detector of rpps.symbol follows,
+    after `rp.symbol.Carriers` has picked the data cells
+
+        grid = rx + rp.PerChannel(rp.wave.OFDMRx(**m.timing())) + rp.sync.PortEstimator(maps)      # maps: one per port
+        layers = grid / rp.symbol.Carriers(maps[0]) + rp.sync.SpatialEqualizer("mmse", noise=n0)
+        syms = layers / rp.symbol.Layers("round_robin")
+
+    The maps (`rp.symbol.load_map(name, port=p)`, one definition with a "port" parameter, or a list) share the time
+    structure and the data cells; a port's known cells are the other ports' null cells (time or frequency orthogonal), or
+    shared cells whose values are orthogonal over the training symbols (a cover code). On every carrier the observations
+    are solved by least squares for the ports that send there; ports that the observations cannot tell apart there are
+    left to their neighbours. Across carriers each port's channel is the minimum mean square error estimate for echoes
+    over `span` samples at `snr` dB (as `rp.sync.PilotEqualizer`).
+
+    Block estimation, by what the maps hold:
+
+    **Training** (training cells): the training symbols in a row give the channel, held until training comes again;
+    symbols ahead of the first wait for it (before any: the channel is 0, which a detector erases). In the symbols after,
+    the pilot cells give the common phase and its slope across the carriers (one oscillator and clock for all antennas),
+    which turn the channel.
+
+    **Pilots only:** windows of `block` symbols (default: the pilots' period), each solved by itself and placed at its
+    centre; a symbol's channel is interpolated between the windows around it, so a window is given once the next is in.
+    No phase is followed: a carrier offset must be small over a window.
+
+    Symbol 0 is the first the stage sees. Estimates in stream.est[name]: symbols, phase, slope."""
+    CSI = True
+
+    def __init__(self, maps, span=None, snr=25.0, neighbors=16, block=None, name="ports", **params):
+        from ..symbol.resource import load_map
+        if isinstance(maps, (str, dict)):
+            raise ConfigError("PortEstimator: a list of resource maps, one per transmit port")
+        self.maps = tuple(load_map(m, **params) for m in maps)
+        m = self.map = self.maps[0]
+        self.P, self.name = len(self.maps), name
+        T = m.cycle_end
+        for o in self.maps[1:]:
+            if (o.n_fft, o.cycle_end) != (m.n_fft, T) or not np.array_equal(o.active, m.active) or any(
+                    not np.array_equal(o.symbol(l).data, m.symbol(l).data) for l in range(T)):
+                raise ConfigError("PortEstimator: the ports' maps share the carriers, the time structure and the data cells")
+        for p, o in enumerate(self.maps):
+            if not any(len(o.symbol(l).pilots) for l in range(T)):
+                raise ConfigError(f"PortEstimator: port {p}'s map holds no pilot or training cells")
+        self.training = any(o.has_training() for o in self.maps)
+        if span is None:
+            known = [m.active[o.symbol(l).training if self.training else o.symbol(l).pilots] for o in self.maps[:1] for l in range(T)]
+            union = np.unique(np.concatenate(known))
+            gap = float(np.median(np.diff(union))) if len(union) > 1 else float(m.n_fft)
+            width = min(1.25*m.cp, 0.65*m.n_fft/gap)
+            early = -min(m.cp/4, width/4)
+            span = (early, early + width)
+        self.span = (float(span[0]), float(span[1]))
+        self.wiener = _Wiener(m.n_fft, self.span, snr, neighbors)
+        self.block = int(block) if block else max(o.pattern_period() for o in self.maps)
+
+    def __str__(self):
+        return f"PortEstimator({self.map.name}, {self.P} ports)"
+
+    def new_state(self, meta):
+        return SimpleNamespace(rest=None, l=0, held=[], sums=None, H=None, phase=0.0, slope=0.0, win=[], prev=None, w=0)
+
+    # ---- one symbol's known cells, and least squares
+
+    def _sent(self, l):
+        """(P, active carriers): what each port is known to send in symbol l (0 where it sends nothing known)"""
+        return np.stack([o.symbol(l).values for o in self.maps])
+
+    def _training(self, l):
+        return any(len(o.symbol(l).training) for o in self.maps)
+
+    def _add(self, sums, y, l):
+        """Symbol l (active carriers, R) into the normal equations of every carrier"""
+        x = self._sent(l).T # (K, P)
+        if sums is None:
+            K, R = len(x), y.shape[1]
+            sums = (np.zeros((K, self.P, self.P), np.complex128), np.zeros((K, self.P, R), np.complex128))
+        sums[0][...] += np.conj(x)[:, :, None]*x[:, None, :]
+        sums[1][...] += np.conj(x)[:, :, None]*y[:, None, :]
+        return sums
+
+    def _solve(self, sums, old=None):
+        """The channel (active carriers, R, P) from the normal equations; old: for a port nothing says anything of"""
+        G, b = sums
+        K, P, R = b.shape
+        sends = np.real(np.einsum("kpp->kp", G)) > 0
+        raw = np.zeros((K, P, R), np.complex128)
+        solved = np.zeros((K, P), bool)
+        for pattern in np.unique(sends, axis=0):
+            ports = np.flatnonzero(pattern)
+            if not len(ports):
+                continue
+            at = np.flatnonzero((sends == pattern).all(axis=1))
+            A = G[np.ix_(at, ports, ports)]
+            ev = np.linalg.eigvalsh(A)
+            at, A = at[ev[:, 0] > _RANK*ev[:, -1]], A[ev[:, 0] > _RANK*ev[:, -1]]
+            if len(at):
+                raw[np.ix_(at, ports)] = np.linalg.solve(A, b[np.ix_(at, ports)])
+                solved[np.ix_(at, ports)] = True
+        H = np.zeros((K, R, P), np.complex128) if old is None else old.copy()
+        active = self.map.active
+        for p in range(P):
+            have = solved[:, p]
+            if have.any():
+                H[:, :, p] = self.wiener(active[have], raw[have, p].T, active).T
+        return H
+
+    # ---- training
+
+    def _train(self, st, y, l, out):
+        if self._training(l):
+            st.sums = self._add(st.sums, y[self.map.bins], l)
+            st.held.append((l, y, True))
+            return
+        if st.sums is not None:
+            self._channel(st, out)
+        if st.H is None:
+            st.held.append((l, y, False))
+        else:
+            self._follow(st, y, l, out)
+
+    def _channel(self, st, out):
+        st.H = self._solve(st.sums, st.H)
+        st.sums = None
+        st.phase = st.slope = 0.0
+        held, st.held = st.held, []
+        for l, y, training in held:
+            if training:
+                out.append((y, st.H))
+            else:
+                self._follow(st, y, l, out)
+
+    def _follow(self, st, y, l, out):
+        if st.H is None:
+            out.append((y, None))
+            return
+        m = self.map
+        x = self._sent(l)
+        p = np.flatnonzero((x != 0).any(axis=0))
+        if len(p):
+            k = m.active[p]
+            expect = np.einsum("krp,pk->kr", st.H[p], x[:, p])
+            r = np.sum(y[m.bins[p]]*np.conj(expect), axis=1)*np.exp(-1j*(st.phase + st.slope*k))
+            a, b = PilotEqualizer._fit(r, k)
+            st.phase, st.slope = float(np.angle(np.exp(1j*(st.phase + a)))), st.slope + b
+        turn = np.exp(1j*(st.phase + st.slope*m.active))
+        out.append((y, st.H*turn[:, None, None]))
+
+    # ---- pilots only
+
+    def _window(self, st, last, out):
+        """The window in hand solved: the one before it, whose neighbours are both known now, goes out"""
+        sums = None
+        for l, y in st.win:
+            sums = self._add(sums, y[self.map.bins], l)
+        new = (st.win, self._solve(sums, None if st.prev is None else st.prev[1])) if st.win else None
+        st.win = []
+        if st.prev is not None:
+            symbols, H = st.prev
+            before = H if st.H is None else st.H
+            after = H if new is None else new[1]
+            n = self.block
+            for j, (l, y) in enumerate(symbols):
+                t = (j - (n - 1)/2)/n
+                out.append((y, H + t*(H - before) if t < 0 else H + t*(after - H)))
+            st.H = H
+        st.prev = new
+        if last and st.prev is not None:
+            self._window(st, True, out)
+
+    def step(self, samples, st, meta):
+        n = self.map.n_fft
+        x, flat = _two(samples)
+        if st.rest is not None:
+            x = np.concatenate((st.rest, x))
+        count = len(x)//n
+        st.rest = x[count*n:]
+        R = x.shape[1]
+        out = []
+        for y in x[:count*n].reshape(count, n, R):
+            if self.training:
+                self._train(st, y, st.l, out)
+            else:
+                st.win.append((st.l, y))
+                if len(st.win) == self.block:
+                    self._window(st, False, out)
+            st.l += 1
+        if meta.flush:
+            if self.training:
+                if st.sums is not None:
+                    self._channel(st, out)
+                held, st.held = st.held, []
+                for l, y, _ in held:
+                    out.append((y, None))
+            else:
+                self._window(st, True, out)
+        y = np.zeros((len(out)*n, R), np.complex64)
+        H = np.zeros((len(out)*n, R, self.P), np.complex64)
+        for i, (row, h) in enumerate(out):
+            y[i*n:(i + 1)*n] = row
+            if h is not None:
+                H[i*n + self.map.bins] = h
+        if out:
+            meta.stream.est[self.name] = {"symbols": st.l, "phase": st.phase, "slope": st.slope}
+        meta.csi = H
+        return y[:, 0] if flat else y
+
+class PortTraining(Stage):
+    """The channel from each transmit port to each receive antenna over frames of single-carrier symbols, from one
+    known-symbol layout per port (rpps.symbol.layout): symbols (n, R) in (1-D: one antenna), the same out with the
+    channel beside them, Data.csi (n, R, P). For a channel flat over the signal's band and still over a frame
+
+        L = [rp.symbol.Layout([rp.symbol.Run(0, a)], data=480), rp.symbol.Layout([rp.symbol.Run(0, b)], data=480)]
+        data = (rx + rp.sync.PortTraining(L)) / rp.symbol.Pilots(L[0], repeat=True)
+        layers = data + rp.sync.SpatialEqualizer("zf")
+
+    The ports' layouts mark the same positions as known, and what they hold there is independent between ports: one
+    silent while another trains (value 0), or orthogonal sequences. Per frame, least squares over all its known symbols;
+    the whole frame is held until it is in. Frames follow one another from the stream's first symbol (a frame sync starts
+    the stream there). A flushed partial frame uses the known symbols it has, if they tell the ports apart, else a channel
+    of 0. data: data symbols a frame, if the layouts don't say. Estimates in stream.est[name]: frames."""
+    CSI = True
+
+    def __init__(self, layouts, data=None, name="port_training"):
+        from ..symbol.layout import load_layout
+        self.layouts = tuple(load_layout(l) for l in layouts)
+        self.data, self.name, self.P = data, name, len(self.layouts)
+        self.frame(0)
+
+    def __str__(self):
+        return f"PortTraining({self.P} ports)"
+
+    def frame(self, k):
+        """(known positions, the ports' values there (known, P)) of frame k"""
+        frames = [l.frame(k, self.data) for l in self.layouts]
+        if any(f.total != frames[0].total or not np.array_equal(f.known, frames[0].known) for f in frames):
+            raise ConfigError("PortTraining: the ports' layouts mark the same positions as known")
+        at = np.flatnonzero(frames[0].known)
+        X = np.stack([f.values[at] for f in frames], axis=1)
+        if np.linalg.matrix_rank(X) < self.P:
+            raise ConfigError("PortTraining: the ports' known symbols don't tell them apart")
+        return frames[0].total, at, X
+
+    def new_state(self, meta):
+        return SimpleNamespace(held=None, k=0)
+
+    def step(self, samples, st, meta):
+        x, flat = _two(samples)
+        if st.held is not None:
+            x = np.concatenate((st.held, x))
+        R = x.shape[1]
+        out, H, i = [x[:0]], [np.zeros((0, R, self.P), np.complex64)], 0
+        while i < len(x):
+            total, at, X = self.frame(st.k)
+            if len(x) - i < total and not meta.flush:
+                break
+            y = x[i:i + total]
+            have = at < len(y)
+            h = np.zeros((R, self.P), np.complex64)
+            if np.linalg.matrix_rank(X[have]) == self.P:
+                h = np.linalg.lstsq(X[have], y[at[have]], rcond=None)[0].T.astype(np.complex64)
+            out.append(y)
+            H.append(np.broadcast_to(h, (len(y), R, self.P)))
+            i += len(y)
+            st.k += 1
+        st.held = x[i:]
+        meta.stream.est[self.name] = {"frames": st.k}
+        meta.csi = np.concatenate(H)
+        y = np.concatenate(out)
+        return y[:, 0] if flat else y
+
+class SpatialEqualizer(Stage):
+    """Linear detection with the channel known (Data.csi, (n, R, L)): received (n, R) -> the L layers (n, L), 1-D for
+    one, each symbol with its reliability (Data.weights: the receive noise variance over the weight is its noise)
+
+        layers = rx + rp.sync.SpatialEqualizer("mmse", noise=n0)
+
+    method:
+        "mrc"   maximum ratio combining, one layer: h^H y / |h|^2, weight |h|^2
+        "zf"    zero forcing (H^H H)^-1 H^H y; weight 1 / [(H^H H)^-1]_ll. Needs R >= L; diversity order R - L + 1
+        "mmse"  (H^H H + noise I)^-1 H^H y, each layer scaled to be unbiased; its weight counts the other layers' leakage
+                in the noise
+
+    noise: E|n|^2 on one receive antenna, for unit-power layers (mmse needs it). An item whose channel can't be inverted
+    gets a weight near 0: erased. Symbols come out the transmitted ones plus noise, for `rp.symbol.Layers` and the
+    constellation's demapper."""
+    CSI = True
+    WEIGHTS = True
+    METHODS = ("mrc", "zf", "mmse")
+
+    def __init__(self, method="mmse", noise=None):
+        if method not in self.METHODS:
+            raise ValueError(f"SpatialEqualizer: method is one of {self.METHODS}, not {method!r}")
+        if method == "mmse" and (noise is None or noise <= 0):
+            raise ValueError("SpatialEqualizer: mmse needs the noise variance (noise > 0)")
+        self.method, self.noise = method, None if noise is None else float(noise)
+
+    def __str__(self):
+        return f"SpatialEqualizer({self.method})"
+
+    def step(self, samples, st, meta):
+        x, _ = _two(samples)
+        H = meta.csi
+        meta.csi = None # (taken off)
+        if H is None:
+            if len(x):
+                raise StreamError(f"{self}: needs the channel of each item, Data.csi (rp.sync.PortEstimator, PortTraining)")
+            meta.weights = None
+            return x[:0, 0]
+        if H.ndim != 3 or H.shape[:2] != x.shape:
+            raise StreamError(f"{self}: the channel is (n, {x.shape[1]} receive, layers), not {H.shape} for {x.shape}")
+        L = H.shape[2]
+        if self.method == "mrc" and L != 1:
+            raise StreamError(f"{self}: one layer, the channel has {L} (use zf or mmse)")
+        if self.method != "mmse" and L > x.shape[1]:
+            raise StreamError(f"{self}: {L} layers need as many receive channels, not {x.shape[1]}")
+        H = H.astype(np.complex128)
+        Hh = np.conj(H).swapaxes(1, 2)
+        z = (Hh @ x[:, :, None])[:, :, 0]
+        G = Hh @ H
+        load = self.noise if self.method == "mmse" else 0.0
+        G[:, np.arange(L), np.arange(L)] += load
+        if L == 1:
+            A = 1/np.maximum(G.real, 1e-30)
+        else:
+            trace = np.einsum("nll->n", G).real
+            G[:, np.arange(L), np.arange(L)] += (1e-10*trace + 1e-30)[:, None] # (a singular channel: weights near 0)
+            A = _inverse(G)
+        s = (A @ z[:, :, None])[:, :, 0] if L > 1 else A[:, :, 0]*z
+        diag = np.maximum(np.einsum("nll->nl", A).real, 1e-30)
+        if self.method == "mmse":
+            bias = np.clip(1 - load*diag, 0.0, 1.0)
+            s = s/np.maximum(bias, 1e-12)
+            w = bias/diag
+        else:
+            w = 1/diag
+        if L == 1:
+            s, w = s[:, 0], w[:, 0]
+        meta.weights = w.astype(np.float32)
+        return s.astype(np.complex64)

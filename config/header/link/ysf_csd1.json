@@ -1,0 +1,12 @@
+{
+  "type": "link",
+  "comment": "YSF header or terminator data channel 1, dewhitened: destination and source callsigns, CRC-16",
+  "ref": "g4klx MMDVMHost YSFFICH.cpp, YSFPayload.cpp, YSFConvolution.cpp (Yaesu System Fusion C4FM)",
+  "tags": ["ysf"],
+  "order": "msb",
+  "fields": [{"name": "dest", "type": "text", "bytes": 10}, {"name": "source", "type": "text", "bytes": 10}],
+  "crc": "crc16_gsm",
+  "payload": "0",
+  "framed": true,
+  "length": 176
+}

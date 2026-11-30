@@ -1,0 +1,31 @@
+{
+  "type": "link",
+  "comment": [
+    "YSF frame information channel after its decodes, 48 bits: frame (FI) and data type (DT), call mode, block and",
+    "frame numbers and totals, repeater path flags, squelch, CRC-16"
+  ],
+  "ref": "g4klx MMDVMHost YSFFICH.cpp, YSFPayload.cpp, YSFConvolution.cpp (Yaesu System Fusion C4FM)",
+  "tags": ["ysf"],
+  "order": "msb",
+  "fields": [
+    {"name": "fi", "bits": 2, "enum": {"0": "header", "1": "communication", "2": "terminator", "3": "test"}},
+    {"name": "cs", "bits": 2},
+    {"name": "cm", "bits": 2},
+    {"name": "bn", "bits": 2},
+    {"name": "bt", "bits": 2},
+    {"name": "fn", "bits": 3},
+    {"name": "ft", "bits": 3},
+    {"name": "rsv1", "bits": 1},
+    {"name": "dev", "bits": 1},
+    {"name": "rsv2", "bits": 1},
+    {"name": "mr", "bits": 2},
+    {"name": "voip", "bits": 1},
+    {"name": "dt", "bits": 2, "enum": {"0": "V/D mode 1", "1": "data FR", "2": "V/D mode 2", "3": "voice FR"}},
+    {"name": "sql", "bits": 1},
+    {"name": "dgid", "bits": 7}
+  ],
+  "crc": "crc16_gsm",
+  "payload": "0",
+  "framed": true,
+  "length": 48
+}

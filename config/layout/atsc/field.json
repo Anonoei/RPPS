@@ -1,0 +1,68 @@
+{
+  "comment": [
+    "ATSC 8VSB data field: the field sync segment and 312 data segments of 828 symbols, each behind the 4-symbol",
+    "segment sync; fields alternate the sense of the middle PN63. Levels as transmitted before the pilot.",
+    "Symbols 704..831 (mode, reserved, precode) are not to be trained on (rp.sync.equalize.FrameLS ignore)"
+  ],
+  "ref": "ATSC A/53 (data segment sync, data field sync)",
+  "tags": ["atsc"],
+  "data": 258336,
+  "frames": [
+    {
+      "runs": [
+        {"at": 0, "values": [5, -5, -5, 5], "comment": "the field sync segment's own segment sync"},
+        {"at": 4, "n": 511, "sequence": "atsc_pn511", "scale": 5, "rotate": 180},
+        {"at": 515, "n": 63, "sequence": "atsc_pn63", "scale": 5, "rotate": 180},
+        {"at": 578, "n": 63, "sequence": "atsc_pn63", "scale": 5, "rotate": 180},
+        {"at": 641, "n": 63, "sequence": "atsc_pn63", "scale": 5, "rotate": 180},
+        {
+          "at": 704,
+          "values": [-5, -5, -5, -5, 5, 5, 5, 5, -5, -5, -5, -5, 5, 5, 5, 5, -5, 5, -5, 5, -5, 5, -5, 5],
+          "comment": "VSB mode (8VSB)"
+        },
+        {
+          "at": 728,
+          "n": 92,
+          "sequence": "atsc_pn63",
+          "scale": 5,
+          "rotate": 180,
+          "comment": "reserved (suggested: PN63 going on)"
+        },
+        {
+          "at": 820,
+          "values": [5, -5, 5, -5, 5, -5, 5, -5, 5, -5, 5, -5],
+          "comment": "8VSB sends the previous segment's last 12 symbols here: not predictable"
+        },
+        {"at": 832, "values": [5, -5, -5, 5], "every": 832, "count": 312, "comment": "segment syncs"}
+      ]
+    },
+    {
+      "runs": [
+        {"at": 0, "values": [5, -5, -5, 5], "comment": "the field sync segment's own segment sync"},
+        {"at": 4, "n": 511, "sequence": "atsc_pn511", "scale": 5, "rotate": 180},
+        {"at": 515, "n": 63, "sequence": "atsc_pn63", "scale": 5, "rotate": 180},
+        {"at": 578, "n": 63, "sequence": "atsc_pn63", "scale": 5},
+        {"at": 641, "n": 63, "sequence": "atsc_pn63", "scale": 5, "rotate": 180},
+        {
+          "at": 704,
+          "values": [-5, -5, -5, -5, 5, 5, 5, 5, -5, -5, -5, -5, 5, 5, 5, 5, -5, 5, -5, 5, -5, 5, -5, 5],
+          "comment": "VSB mode (8VSB)"
+        },
+        {
+          "at": 728,
+          "n": 92,
+          "sequence": "atsc_pn63",
+          "scale": 5,
+          "rotate": 180,
+          "comment": "reserved (suggested: PN63 going on)"
+        },
+        {
+          "at": 820,
+          "values": [5, -5, 5, -5, 5, -5, 5, -5, 5, -5, 5, -5],
+          "comment": "8VSB sends the previous segment's last 12 symbols here: not predictable"
+        },
+        {"at": 832, "values": [5, -5, -5, 5], "every": 832, "count": 312, "comment": "segment syncs"}
+      ]
+    }
+  ]
+}

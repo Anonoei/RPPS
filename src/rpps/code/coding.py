@@ -71,7 +71,8 @@ class Coding(base.rpps.Pipe):
     def _block(self, enc):
         """Items taken at a time on the way in: message bits to encode, or received bits to decode"""
         coder = self.encoder if enc else self.decoder
-        return (coder.num if enc else coder.den)*getattr(coder, "unit", 1)
+        # (a decoder that does not take its `den` coded bits as `den` items says how many: a code on amplitudes)
+        return (coder.num if enc else getattr(coder, "taken", coder.den))*getattr(coder, "unit", 1)
 
     # ---- header-driven control (rpps.profile.control): which definition this is, changed at a frame boundary
 
@@ -113,7 +114,7 @@ class Coding(base.rpps.Pipe):
         if self.encoder is None:
             return 1.0
         coder = self.decoder if decode else self.encoder
-        return coder.num/coder.den if decode else coder.den/coder.num
+        return coder.num/getattr(coder, "taken", coder.den) if decode else coder.den/coder.num
 
     def _process(self, coder, x, ctx, enc):
         """Run whole blocks through the coder (ctx is this call's stream state, for coders that carry some): (output, the

@@ -1,0 +1,10 @@
+{
+  "extends": "m17",
+  "comment": [
+    "Packet frame contents (206 bits) to 368, puncture P3 (every eighth coded bit). P3 does not end on a whole period:",
+    "51 periods, then steps 204 and 205 (nothing left out), then the flush steps, which fall on P3's third, fourth,",
+    "first and second columns"
+  ],
+  "parts": [{"coded": 357, "puncture": [[1, 1, 1, 1], [1, 1, 1, 0]]}, {"coded": 11, "puncture": [[1, 1], [1, 1]]}],
+  "tail": [[[1, 1, 1, 1], [1, 0, 1, 1]]]
+}

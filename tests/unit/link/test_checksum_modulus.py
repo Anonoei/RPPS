@@ -67,3 +67,16 @@ def test_sum_modulus():
 def test_modulus_errors(o, what):
     with pytest.raises(ConfigError, match=what):
         checksum(**o)
+
+def test_a_sum_narrower_than_a_byte(rng):
+    """A sum mod N in a field of its own width (DMR's 5-bit checksum, mod 31), as sent after the message"""
+    c = checksum(algorithm="sum", width=5, modulus=31)
+    msg = bytes(rng.integers(0, 256, 9).astype(np.uint8))
+    bits = np.unpackbits(np.frombuffer(msg, np.uint8)).astype(bool)
+    sent = c.encode(bits)
+    assert len(sent) == 77 and int("".join("01"[int(b)] for b in sent[72:]), 2) == sum(msg) % 31
+    assert c.decode(sent, status=True)[1][0] == 0
+    sent[3] ^= True
+    assert c.decode(sent, status=True)[1][0] == -1
+    with pytest.raises(ConfigError):
+        checksum(algorithm="sum", width=5) # (a narrow field only with a modulus)

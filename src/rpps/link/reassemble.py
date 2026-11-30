@@ -18,7 +18,9 @@
      "failed": "keep",                            a fragment that decoder failed: "skip" (default) or "keep"
      "max": 524288}                               bits a message may grow to
 
-Expressions see the params, `slot`, and the fragment's fields (a group's own are not seen).
+Expressions see the params, `slot`, and the fragment's fields (a group's own are not seen); `first`, `last` and `end`
+also see `held`, the fragments the open message holds (0: none is open), for a numbering that its last fragment leaves
+(M17 packets: `"first": "eof == 0 and n == 0 or eof == 1 and held == 0"`).
 
 **Flags** (`first`, `last`, `end`, and `length`; at least one of them):
 
@@ -269,6 +271,7 @@ class Reassemble(Framed):
 
     def _flagged(self, ch, values, fields, part, bad, at, est, meta, out):
         m = ch["open"]
+        values = {"held": 0 if m is None else m["count"], **values} # (a field or param of that name wins)
         if bad: # Its flags can't be trusted: its data joins what is open
             if m is None:
                 est["orphan"] += 1

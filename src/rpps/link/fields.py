@@ -11,7 +11,9 @@ A schema is a list of fields, read in order from the bits (most significant bit 
                                                                "*": the group's whole bytes left; on build, the value's);
                                                                "reverse": true for an address sent low octet first
     {"name": "call", "type": "text", "bytes": 6, "shift": 1}   ASCII, each byte shifted right `shift` bits (AX.25), stripped;
-                                                               "encoding": "dvb": EN 300 468 annex A (a table byte first)
+                                                               "encoding": "dvb": EN 300 468 annex A (a table byte first);
+                                                               "order": "lsb" on a bytes or text field: each byte sent
+                                                               least significant bit first (the field's own key only)
     {"name": "freq", "type": "bcd", "bits": 32, "scale": 10}   BCD digits, then scale/offset; "mjd": a date ("2026-11-26"),
                                                                "time": BCD pairs ("12:34:56", 16 bits "12:34")
     {"name": "pid", "bits": 8, "if": "(control & 1) == 0"}     only if the expression holds over the fields before (per
@@ -197,7 +199,7 @@ class Schema:
                 if "enum" in f:
                     vals[f"{name}.name"] = f["enum"].get(str(raw))
             else:
-                data = np.packbits(seg.astype(np.uint8)).tobytes()
+                data = np.packbits(seg.astype(np.uint8), bitorder="little" if f.get("order") == "lsb" else "big").tobytes()
                 if kind == "bytes":
                     vals[name] = data[::-1] if f.get("reverse") else data
                 elif f.get("encoding") == "dvb":
@@ -288,7 +290,8 @@ class Schema:
                 if f["bytes"] != "*":
                     nb = f["bytes"] if isinstance(f["bytes"], int) else int(_config.evaluate(f["bytes"], {**scope, "left": 0}, self.name))
                     data = data[:nb].ljust(nb, pad)
-                out.append(np.unpackbits(np.frombuffer(data, np.uint8)).astype(bool))
+                out.append(np.unpackbits(np.frombuffer(data, np.uint8),
+                                         bitorder="little" if f.get("order") == "lsb" else "big").astype(bool))
                 scope[name] = v
 
     def _sized(self, f, values, scope):

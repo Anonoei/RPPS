@@ -1,0 +1,9 @@
+{
+  "comment": "The layers take groups of symbols in turn",
+  "params": {
+    "layers": {"default": 2, "type": "int", "min": 1, "max": 16},
+    "group": {"default": 1, "type": "int", "min": 1}
+  },
+  "layers": {"param": "layers"},
+  "group": {"param": "group"}
+}

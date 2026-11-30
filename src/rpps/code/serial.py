@@ -63,6 +63,7 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   rates extend it with their "puncture" (fec/conv/k7_171_133/3_4.json)
     interleave  {"base": "interleave", "type": "forney", "I": 12, "M": 17, "symbol": 8}   or "delays": [d0, d1, ...]
                   in place of "I" and "M": each branch's delay in its own symbols
+                  "trim": true: the deinterleaver drops its start-up
                 {"base": "interleave", "type": "block", "perm": [...] or {"each": "<i>", "n": N}, "map": "from" | "to", "symbol": 1}
                 {"base": "interleave", "type": "block", "length": D, "cols": 32, "col_perm": [...], "fill": "front"}
                 a "perm" (or "shift", a cyclic shift added per block, with "period") may be a rule: {"kind": "lfsr" |

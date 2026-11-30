@@ -1,0 +1,9 @@
+{
+  "type": "block",
+  "comment": "UAT ground uplink interleaver, on bytes: byte i of block b (six blocks of 92) is sent as byte 6 i + b",
+  "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
+  "tags": ["uat"],
+  "symbol": 8,
+  "map": "to",
+  "perm": {"n": 552, "each": "6*(i % 92) + i//92"}
+}

@@ -1,0 +1,7 @@
+{
+  "type": "recurrence",
+  "comment": "DVB-T reference sequence w_k, x^11 + x^2 + 1 from all ones: item k is carrier k's (counted from Kmin)",
+  "ref": "ETSI EN 300 744 V1.6.2 4.5.2",
+  "tags": ["dvb-t"],
+  "sequences": [{"length": 11, "taps": [0, 2], "init": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]}]
+}

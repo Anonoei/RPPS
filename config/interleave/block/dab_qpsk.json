@@ -1,0 +1,10 @@
+{
+  "type": "block",
+  "comment": [
+    "DAB mode I QPSK mapper's bit order: symbol n carries bit n of the OFDM symbol's 3072 on I and bit n + 1536 on Q:",
+    "the bits as pairs"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 14.5",
+  "tags": ["dab"],
+  "perm": {"n": 3072, "each": "i//2 + (i % 2)*1536"}
+}

@@ -204,7 +204,7 @@ def _sync_one(kind):
 @register_step("sync", "burst")
 def _burst(kind, spec, rep, ctx):
     """Per-burst demodulation (rpps.profile.burst): the stream cut into its bursts, the steps after this one built anew for
-    each. {"sync": "burst", "factor": 6, "win": 8, "min_s": 60e-6, "max_s": 3e-3} (rpps.sync.Burst's settings).
+    each. {"sync": "burst", "factor": 6, "win": 8, "min_s": 60e-6, "max_s": 3e-3, "tail": 0} (rpps.sync.Burst's settings).
     Transmitting (rpps.profile.burst.BurstTxRunner, rpps.sync.BurstTx): "gap_s" between bursts, "ramp_s" power ramps,
     "Fs" the output rate (null: the bursts' own), "hop" carrier offsets [Hz] cycled burst by burst"""
     from ... import sync
@@ -213,7 +213,8 @@ def _burst(kind, spec, rep, ctx):
     if any(k in spec for k in ("carriers", "plan", "gate", "origin")): # Many carriers, a burst time plan (rpps.sync.plan)
         return _bursts(spec)
     op = sync.Burst(spec.get("factor", 6.0), spec.get("win", 100), spec.get("min_s", 0.0), spec.get("max_s"),
-                    spec.get("percentile", 20), spec.get("history", 1 << 17), spec.get("settle", 512), spec.get("quiet", 3.0))
+                    spec.get("percentile", 20), spec.get("history", 1 << 17), spec.get("settle", 512), spec.get("quiet", 3.0),
+                    spec.get("tail", 0))
     hop = spec.get("hop")
     if hop is not None and (not isinstance(hop, list) or not hop):
         raise ConfigError("sync burst: hop is a list of carrier offsets [Hz]")
@@ -223,7 +224,7 @@ def _burst(kind, spec, rep, ctx):
         raise ConfigError(f"sync burst: {e}") from None
     return [(STAGE, op)], [(STAGE, tx)], Rep.SAMPLES
 
-_BURST_KEYS = ("factor", "win", "min_s", "max_s", "percentile", "history", "settle", "quiet")
+_BURST_KEYS = ("factor", "win", "min_s", "max_s", "percentile", "history", "settle", "quiet", "tail")
 
 def _bursts(spec):
     """{"sync": "burst", "carriers": [{"freq", "width"}, ...] | "plan": "<plan>", "origin": ticks, "gate": "energy" |
@@ -258,8 +259,20 @@ def _preamble(kind, spec, rep, ctx):
     from ... import sync
     m = spec
     named = "sequence" in m or "word" in m
+    if "map" in m: # The known symbols of a resource map: their samples after the first's prefix
+        if named:
+            raise ConfigError("sync preamble: a `map`'s symbols or a word, one of the two")
+        r = _map(m, "sync preamble")
+        l = _need(m, "symbols", "sync preamble")
+        l = [l] if isinstance(l, int) else list(l)
+        parts = [r.waveform(j) for j in l]
+        parts[0] = parts[0][r.cp_of(l[0]):]
+        offset = m.get("offset", -(r.offset(l[0]) + r.cp_of(l[0]))) # (from the stream's first symbol, symbol 0)
+        op = sync.Preamble(np.concatenate(parts), m.get("repeat"), m.get("window"), m.get("search"), m.get("gate", 0.5),
+                           offset, m.get("correct", False), m.get("name", "preamble"))
+        return [(STAGE, op)], [], rep # (the map's own transmit side sends them: symbol carriers)
     if not named and "repeat" not in m:
-        raise ConfigError("sync preamble: needs a `sequence` (or `word` and `bits`) or a `repeat`")
+        raise ConfigError("sync preamble: needs a `sequence` (or `word` and `bits`), a `map`, or a `repeat`")
     if m.get("attach") and not named:
         raise ConfigError("sync preamble: attach sends its waveform, made from a `sequence` or `word` (a repeat alone has none)")
     op = sync.Preamble(None, m.get("repeat"), m.get("window"), m.get("search"), m.get("gate", 0.5),
@@ -315,13 +328,17 @@ def _puncture(m, ctx):
             rot = None
     return sync.Puncture(code.load(f'conv/{_need(m, "conv", "puncture")}'), m.get("window", 4000), rotations=rot) # {"sync": "puncture", "conv": "k7_171_133/3_4"}
 
+def _map(m, where):
+    """The resource map a step names ("map", with "args"; rpps.symbol.resource)"""
+    from ... import symbol
+    return symbol.load_map(_need(m, "map", where), **(m.get("args") or {}))
+
 @_sync_one("pilots")
 def _pilot_eq(m, ctx):
+    """The channel from a resource map's pilot and training cells, taken off, with weights (rpps.sync.PilotEqualizer):
+    {"sync": "pilots", "map": "dvbt/2k", "args": {...}, "span": [early, late], "snr": dB, "neighbors": n}"""
     from ... import sync
-    carriers = ctx["objects"].get("carriers")
-    if carriers is None:
-        raise ConfigError("pilots: needs a symbol carriers step after it")
-    return sync.PilotEqualizer(carriers, m.get("taps"))
+    return sync.PilotEqualizer(_map(m, "sync pilots"), **_given(m, ("span", "snr", "neighbors", "name")))
 
 @register_sync_method("agc", "agc")
 def _agc(m, rep, ctx):
@@ -358,11 +375,33 @@ def _quality(m, ctx):
     pts = None if pts is None else symbol.load(pts).points
     return sync.quality.Monitor(pts, **_given(m, ("bits", "rate", "history", "minimum", "name")))
 
-@_sync_one("ofdm")
-def _ofdm(m, ctx):
-    """OFDM symbol timing and fractional frequency from the cyclic prefix (sync.CPSync): before a wave ofdm step"""
+register_step("sync", "ofdm")(_by_method("ofdm"))
+
+@register_sync_method("ofdm", "cp")
+def _ofdm_cp(m, rep, ctx):
+    """OFDM symbol timing and fractional frequency from the cyclic prefix (sync.CPSync): before a wave ofdm step.
+    "n_fft", "n_cp", or a resource "map" that says them"""
     from ... import sync
-    return sync.CPSync(m.get("n_fft", 64), m.get("n_cp", 16), **_given(m, ("window", "min_symbols", "snr", "bw", "gate", "name")))
+    if "map" in m:
+        r = _map(m, "sync ofdm")
+        n_fft, n_cp = r.n_fft, r.cp
+    else:
+        n_fft, n_cp = m.get("n_fft", 64), m.get("n_cp", 16)
+    return sync.CPSync(n_fft, n_cp, **_given(m, ("window", "min_symbols", "snr", "bw", "gate", "name")))
+
+@register_sync_method("ofdm", "pilots")
+def _ofdm_pilots(m, rep, ctx):
+    """The offset in whole subcarriers and the pilot pattern's phase from a map's pilot cells (sync.PilotAlign), after a
+    wave ofdm step: "map", "args", "shifts", "window", "gate" """
+    from ... import sync
+    return sync.PilotAlign(_map(m, "sync ofdm"), **_given(m, ("shifts", "window", "gate", "name")))
+
+@register_sync_method("ofdm", "frame")
+def _ofdm_frame(m, rep, ctx):
+    """Frames found by a map's reference symbol, the carrier offset taken off (sync.OFDMFrameSync), before a wave ofdm
+    step: "map", "args", "symbol", "shifts", "gate", "track", "bw", "misses" """
+    from ... import sync
+    return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track", "bw", "misses", "name")))
 
 _FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap")
 

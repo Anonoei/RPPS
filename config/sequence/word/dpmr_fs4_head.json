@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "dPMR FS4 (FS1 symbol for symbol inverted), its first 24 bits: a packet data header frame",
+  "ref": "ETSI TS 102 658 V2.6.1 6.1",
+  "tags": ["dpmr"],
+  "word": "0xFD55F5",
+  "bits": 24,
+  "order": "msb"
+}

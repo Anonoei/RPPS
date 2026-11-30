@@ -39,9 +39,13 @@ def _wave(kind, spec, rep, ctx):
         return [(STAGE, wave.AMDemod(spec.get("alpha", 1e-3)))], [], Rep.SAMPLES
     if kind == "ssb":
         return [(STAGE, wave.SSBDemod(spec.get("bw", 2800.0), spec.get("sideband", "usb"), spec.get("taps", 201)))], [], Rep.SAMPLES
-    if kind == "ofdm":
-        n, cp = spec.get("n_fft", 64), spec.get("n_cp", 16)
-        return [(STAGE, wave.OFDMRx(n, cp))], [(STAGE, wave.OFDMTx(n, cp))], Rep.SYMBOLS
+    if kind == "ofdm": # {"wave": "ofdm", "n_fft", "n_cp"}, or a resource map's time structure: {"map", "args"}
+        if "map" in spec:
+            from ... import symbol
+            t = symbol.load_map(spec["map"], **(spec.get("args") or {})).timing()
+        else:
+            t = {"n_fft": spec.get("n_fft", 64), "n_cp": spec.get("n_cp", 16), **_given(spec, ("cps", "frame"))}
+        return [(STAGE, wave.OFDMRx(**t, **_given(spec, ("back",))))], [(STAGE, wave.OFDMTx(**t))], Rep.SYMBOLS
 
 # ---- symbol, code, link (operators that encode and decode)
 
@@ -64,6 +68,10 @@ def _symbol(kind, spec, rep, ctx):
         pair = _pair(make(), make(), Rep.CHANNEL)
         ctx["objects"]["constellation"] = pair[0][0][1] # (the decoder's: a puncture sync turns its labels, rp.sync.Puncture)
         return pair
+    if kind == "interleave": # Cells moved: {"symbol": "interleave", "name": "block/dvbt_symbol", "args": {...}}
+        ref = _need(spec, "name", "symbol interleave")
+        make = lambda: symbol.Interleave(ref, **(spec.get("args") or {}))
+        return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "differential": # {"symbol": "differential", "lag": 1}
         make = lambda: symbol.Differential(**_given(spec, ("lag",)))
         return _pair(make(), make(), Rep.SYMBOLS)
@@ -76,9 +84,9 @@ def _symbol(kind, spec, rep, ctx):
         make = lambda: symbol.Keying(s, **_given(spec, ("phase", "coherent", "noise", "pair", "method")))
         return _pair(make(), make(), Rep.CHANNEL)
     if kind == "carriers":
-        c = symbol.Carriers(**_given(spec, ("n_fft", "used"), pilots=tuple))
-        ctx["objects"]["carriers"] = c
-        return [(DECODE, c)], [(ENCODE, c)], Rep.SYMBOLS
+        ref, args = _need(spec, "map", "symbol carriers"), spec.get("args") or {}
+        make = lambda: symbol.Carriers(ref, **args)
+        return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "header":
         name = _need(spec, "name", "symbol header")
         return _pair(symbol.load_header(name), symbol.load_header(name), Rep.SYMBOLS)
@@ -135,6 +143,10 @@ def _code(kind, spec, rep, ctx):
                 if not hasattr(op, "seed_from"):
                     raise ConfigError(f"code scramble {ref}: `seed_component` is an additive scrambler's")
                 op.seed_from(spec["seed_component"])
+            if "recover" in spec:
+                if not hasattr(op, "recover_from"):
+                    raise ConfigError(f"code scramble {ref}: `recover` is an additive scrambler's")
+                op.recover_from(spec["recover"])
             # length: frames of a fixed length from the first bit, the sequence restarting at each (a CCSDS frame)
             start = {k: spec[k] for k in ("length", "offset", "seed") if k in spec}
             if start:
@@ -158,7 +170,7 @@ def _code(kind, spec, rep, ctx):
         return _pair(make(), make(), Rep.DATA)
     if kind == "marker":
         word, bits, order = _word(spec, "code marker")
-        make = lambda: code.Marker(word, bits, spec.get("length"), order)
+        make = lambda: code.Marker(word, bits, spec.get("length"), order, spec.get("restore", False))
         return _pair(make(), make(), Rep.DATA)
 
 def _link(kind, spec, rep, ctx):
@@ -212,12 +224,13 @@ _LOADING = {("symbol", "constellation"): ("params", lambda spec: _source("conste
             ("symbol", "spread"): ("args", lambda spec: _source("sequence", spec, "sequence")),
             ("symbol", "keying"): ("args", lambda spec: _source("sequence", spec)),
             ("symbol", "scramble"): ("args", lambda spec: _source("sequence", spec, "sequence")),
+            ("symbol", "interleave"): ("args", lambda spec: _source("interleave", spec)),
             ("code", "scramble"): ("args", lambda spec: _source("scramble", spec)),
             **{("code", k): ("args", _code_source(k)) for k in ("block", "conv", "interleave")},
             **{("link", k): ("args", _link_source(k)) for k in ("crc", "frame", "header")}}
 
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
-                          ("symbol", _symbol, ("constellation", "differential", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
+                          ("symbol", _symbol, ("constellation", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
                           ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity")),
                           ("link", _link, ("crc", "frame", "header", "gse", "packets", "reassemble", "text"))):
     for _k in _kinds:

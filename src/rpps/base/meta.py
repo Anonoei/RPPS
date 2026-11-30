@@ -146,7 +146,7 @@ class Meta:
         flush: this block ends the stream: a stage gives out what it was holding back
         det: the detection this block went through Acquire with (the stream's, `stream.det`, until an Acquire stamps one)
     """
-    __slots__ = ("state", "op", "delay", "stream", "gen", "pos", "timed", "flush", "_det", "weights")
+    __slots__ = ("state", "op", "delay", "stream", "gen", "pos", "timed", "flush", "_det", "weights", "csi")
     def __init__(self, Fs=1.0, sps=0.0, cf=0.0, delay=0.0, stream=None, pos=0):
         self.stream = Stream(Fs) if stream is None else stream
         if self.stream.src_Fs is None:
@@ -162,6 +162,7 @@ class Meta:
         self.flush = False
         self._det = None
         self.weights = None # Per-item reliability of the block a step with WEIGHTS takes and gives (Data.weights)
+        self.csi = None # Likewise the channel estimates of a step with CSI (Data.csi)
 
     @property
     def det(self):
@@ -195,6 +196,7 @@ class Meta:
         m.flush = False
         m._det = self._det
         m.weights = None
+        m.csi = None
         return m
 
     def refresh(self):

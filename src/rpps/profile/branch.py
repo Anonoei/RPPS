@@ -59,6 +59,7 @@ import threading
 from ..errors import ConfigError
 from ..base import Stage
 from ..base.meta import Stream
+from ..base.rpps import join_weights
 from .control import field_key
 from .runner import Runner, Change
 
@@ -71,6 +72,8 @@ class Exit(Stage):
     def __init__(self, params):
         self.CONTROLS = {p: "live" for p in params}
         self.records, self.cursor, self._pending = [], None, []
+
+    WEIGHTS = True # (what it passes keeps its weights)
 
     def __str__(self):
         return "Exit"
@@ -132,7 +135,8 @@ def take_index(ranges, unit, length):
         parts.append(np.arange(a, max(a, e)))
     idx = np.concatenate(parts) if parts else np.zeros(0, np.int64)
     idx = idx[:len(idx)//unit*unit]
-    if len(np.unique(idx)) != len(idx):
+    spans = sorted((a, length if e is None else e) for a, e in ranges) # (a range is itself without repeats)
+    if any(b < e for (_, e), (b, f) in zip(spans, spans[1:]) if b < f) and len(np.unique(idx)) != len(idx):
         raise ConfigError(f"take ranges {ranges} overlap")
     return idx.astype(np.int64)
 
@@ -174,7 +178,7 @@ class Taken:
         if k < 0:
             return self.anchors[0][0] if self.anchors else self.count
         bp, tp, n, idx = self.anchors[k]
-        off = int(bisect.bisect_left(idx.tolist(), t - tp))
+        off = int(idx.searchsorted(t - tp))
         if off < len(idx) and t - tp < n:
             return bp + off
         return self.anchors[k + 1][0] if k + 1 < len(self.anchors) else bp + len(idx)
@@ -381,6 +385,7 @@ class BranchRunner:
             meta.op = data.meta.state.copy()
             meta.stream, meta.gen, meta.flush = subs[name], subs[name].gen, data.meta.flush
             piece = type(data)(src.data, data.CAT, data.DT, dict(data.ctx), meta, data.REP)
+            piece.weights = src.weights
             out[name] = self.chains[name](piece)
         self.bus.queue = [q for q in self.bus.queue if q[3] >= data.meta.pos + len(data)] # (kept: positions ahead)
         return out
@@ -423,16 +428,21 @@ class BranchRunner:
             read = self._selected_branch(name, frames, data, subs[self.select_from[name]])
         else:
             read = self._selected(name, starts, data)
-        first, pieces = t.count, []
+        first, pieces, taken = t.count, [], []
         for (f, e), r in zip(frames, read):
             idx = t.index(e - f) if r else None
             t.add(f, e - f, idx)
             if idx is not None and len(idx):
                 pieces.append(x[f - data.meta.pos + idx])
+                taken.append((f, idx))
         meta = data.meta.fork()
         meta.pos = first
         sub = np.concatenate(pieces) if pieces else x[:0]
-        return type(data)(sub, data.CAT, data.DT, dict(data.ctx), meta, data.REP)
+        out = type(data)(sub, data.CAT, data.DT, dict(data.ctx), meta, data.REP)
+        if data.weights is not None:
+            w = [data.weights[a - data.meta.pos + i] for a, i in taken]
+            out.weights = np.concatenate(w) if w else data.weights[:0]
+        return out
 
     def _holds(self, name, fields):
         """Whether branch `name`'s select expression holds for these fields"""
@@ -502,7 +512,9 @@ class BranchRunner:
         if self.held is not None and len(self.held):
             meta = self.held.meta.fork()
             x = np.concatenate((np.asarray(self.held.data), np.asarray(data.data)))
+            w = join_weights([(self.held.weights, len(self.held)), (data.weights, len(data))])
             data = type(data)(x, data.CAT, data.DT, dict(data.ctx), meta, data.REP)
+            data.weights = w
         x = np.asarray(data.data)
         pos0, end = data.meta.pos, data.meta.pos + len(x)
         if self.frame is not None:
@@ -522,7 +534,10 @@ class BranchRunner:
         meta = data.meta.fork()
         meta.pos = cut
         self.held = type(data)(x[n:], data.CAT, data.DT, dict(data.ctx), meta, data.REP)
-        return type(data)(x[:n], data.CAT, data.DT, dict(data.ctx), data.meta, data.REP), frames
+        out = type(data)(x[:n], data.CAT, data.DT, dict(data.ctx), data.meta, data.REP)
+        if data.weights is not None:
+            self.held.weights, out.weights = data.weights[n:], data.weights[:n]
+        return out, frames
 
     def __radd__(self, data):
         return self(data)

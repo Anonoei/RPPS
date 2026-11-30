@@ -143,6 +143,37 @@ data bursts' BPTC payload:
  "branches": {"slot": [...], "data": [...]}}
 ```
 
+## OFDM systems
+
+An OFDM signal is a resource map (config/ofdm, `rp.symbol.load_map`; the format is in the `rpps.symbol.resource`
+docstring): FFT size and prefixes, the active carriers, and which cell of which symbol is data, a pilot, a preamble,
+reserved or empty, with the known cells' values. A profile names it in each step that reads it:
+
+| Step | Does |
+| --- | --- |
+| `{"sync": "ofdm", "n_fft", "n_cp"}` | symbol timing and the fraction of a subcarrier of carrier offset, from the cyclic prefix |
+| `{"wave": "ofdm", "map"}` | the prefix off and the FFT (`back`: the window that many samples early); transmitting, the IFFT and prefix |
+| `{"sync": "ofdm", "method": "pilots", "map"}` | whole subcarriers of offset and the pilot pattern's phase |
+| `{"sync": "ofdm", "method": "frame", "map"}` | before the FFT: frames found by a known symbol (a phase reference), the offset taken off |
+| `{"sync": "preamble", "map", "symbols"}` | in a burst: timing (and with `repeat`, offset) from the map's preamble symbols |
+| `{"sync": "pilots", "map"}` | the channel from pilots or a preamble taken off, each cell weighted by \|H\|^2 for the demapper |
+| `{"symbol": "carriers", "map"}` | carrier values <-> data symbols, in time or frequency differential where the map says |
+
+Rates a header sets are driven as any (`controls`); a burst's steps may end in branches (a header branch driving a data
+branch); a scrambler whose seed is not told reads it from the zeros that open each frame (`"recover"` on a `code scramble`
+step).
+
+Several receive antennas are a block (n, antennas) ([`rpps.base`](../api/base.md), Several channels): `"per_channel":
+true` runs a step on each, `{"sync": "ports", "map", "ports"}` estimates every transmit port's channel from per-port
+maps, `{"symbol": "port_carriers"}` takes the data cells, and `{"sync": "spatial"}`, `{"symbol": "spacetime"}`,
+`{"symbol": "layers"}` and `{"symbol": "spatial_demap"}` detect.
+
+The shipped `ieee80211a/ofdm`, `dvbt/native` and `dab/mode1`, transmitted and received:
+
+```python
+--8<-- "examples/ofdm_links.py"
+```
+
 ## What a header can set
 
 `"controls"` maps a header's fields to parameters of other steps, each from the position they apply to. A step lists

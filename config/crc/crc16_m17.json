@@ -1,0 +1,13 @@
+{
+  "type": "crc",
+  "comment": "M17 CRC-16: polynomial 0x5935, register preset to all ones, nothing reflected or inverted",
+  "ref": "M17 Protocol Specification, Data Link Layer, CRC",
+  "tags": ["m17"],
+  "width": 16,
+  "poly": "0x5935",
+  "init": "0xffff",
+  "refin": false,
+  "refout": false,
+  "xorout": "0x0",
+  "check": "0x772b"
+}

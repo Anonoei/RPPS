@@ -2,8 +2,8 @@
 
 FEC encoders and decoders, interleaving, rate matching, scrambling (`code.scram`), line codes (`Line`: NRZI, Manchester,
 inversion), sync markers among channel bits (`Marker`), check words whose parity follows the word before or takes offset
-words (`Words`, definitions config/fec/words), copies sent apart combined (`Diversity`), and `Uncoded` for links with no
-FEC.
+words (`Words`, definitions config/fec/words), copies sent apart combined (`Diversity`), trellis encoders that take the
+symbols in turn (`Commutator`), and `Uncoded` for links with no FEC.
 Each step takes either channel or data bits, because a code transform is often several steps.
 """
 # Import helpers/globals
@@ -20,6 +20,7 @@ from .line import Line
 from .marker import Marker
 from .words import Words
 from .diversity import Diversity
+from .commutator import Commutator
 
 from .factory import Hamming, Repetition, RS, Conv, Cyclic, Golay
 from .alist import import_alist, read_alist

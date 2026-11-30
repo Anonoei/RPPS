@@ -5,6 +5,7 @@ frame layout, `ProbeDFE` and `ProbeDemap` estimate the channel from the probes a
 |---|---|---|
 | continuous symbols, no known ones (or `blind=True`) | `BlockLS` | static or slow against a window |
 | a layout's known symbols as training, optionally decision feedback | `BlockLS(layout=, feedback=)` | static or slow against a window |
+| real levels read from complex symbols (vestigial sideband), frames found by their known symbols | `FrameLS` | static or slow against a block |
 | probes between short data blocks: a decision-feedback equalizer computed from the channel | `ProbeDFE` (symbols -> soft symbols) | fading, if it changes little from probe to probe |
 | the same probes: maximum-likelihood sequence detection (or the DFE) to LLRs | `ProbeDemap` (symbols <-> channel bits) | fading; short channels and small constellations for MLSE |
 
@@ -41,6 +42,7 @@ from ..base.control import anchor
 from ..base.data import Mod
 from ..base.rpps import FRAME, align
 from ..base.types import Category, Rep
+from ..signal.filters.convolve import convolve, correlate
 
 # ---- frames: which symbols are known
 
@@ -852,6 +854,222 @@ class ProbeDemap(_Probes, Pipe):
         ctx[key] = st
         y = np.concatenate(out).astype(np.complex64)
         return data.derive(y, Category.SYNC, dtype.SYMBOLS, Mod, ctx, rep=Rep.SYMBOLS)
+
+# ---- real symbols from complex ones, a frame at a time
+
+class FrameLS(Stage):
+    """Find the frames of a layout among symbols and equalize each by least squares, to **real** levels
+
+        levels = symbols + rp.sync.equalize.FrameLS("my/field", range(-7, 8, 2), taps=64, pre=24, repeat...)
+        data = levels / rp.symbol.Pilots("my/field", repeat=True)       # the known symbols out
+
+    For one-dimensional symbols read from a complex signal: a vestigial sideband (rpps.wave.VSB), whose real part carries
+    the symbols and whose imaginary part their neighbours. The equalizer is **widely linear**: output n is
+    Re(sum_m g[m] z[n + m - pre]) + b, so it takes both parts of the input, and the bias takes a pilot's constant off.
+
+    **Frames** (rpps.symbol.layout; the frames of its cycle in turn) are found by their first stretch of known symbols
+    (a field sync): its normalised correlation, largest over a whole frame's offsets and above `threshold`. Frames come
+    out whole, the layout's first first, one after another (so `rp.symbol.Pilots(layout, repeat=True)` after it stays in
+    step). Each frame's start is checked two symbols either way; after `misses` frames in a row whose start is not there,
+    they are searched for again (what lies between is dropped).
+
+    **Equalizing**: a frame is cut into `blocks`; for each, the taps solve least squares over its usable known symbols and
+    `train` others against the nearest of `levels`, `iters` times, with `forget` of the last block's normal equations kept.
+    The first frame found is solved on its known symbols first, so it needs no open eye. Each block's output is scaled
+    by a straight line fitted to its decisions (a least-squares equalizer's gain falls short by the noise's share).
+    ignore: [[at, count], ...] stretches of known symbols (frame positions) whose values are not to be trained on (reserved
+    ones a transmitter may fill as it likes).
+
+    Out: as many symbols as the frames hold, real (their known ones too). Latency: a frame. stream.est[name]: `snr` (dB:
+    the levels' power over the decisions' squared error), `frames`, `lost`, `metric`, `taps`, `bias`, `latency`. Taps
+    reach `pre` symbols before a symbol and `taps - pre - 1` after: echoes further out are not removed.
+    """
+    KNOWN = 4.0 # The weight of a known symbol against a decided one
+    LEAK = 1e-5 # Diagonal loading of the normal equations (a part of their mean diagonal), toward the taps before
+
+    def __init__(self, layout, levels, taps=64, pre=24, blocks=4, train=3000, iters=2, forget=0.2, threshold=0.35,
+                 misses=3, ignore=(), data=None, name="equalizer"):
+        if taps < 1 or not 0 <= pre < taps or blocks < 1 or train < taps*2 or iters < 1:
+            raise ValueError("FrameLS: taps 1 or more, pre in 0 .. taps - 1, blocks and iters 1 or more, train at least "
+                             "twice the taps")
+        self.frames = _Frames(layout, data, True, None)
+        self.levels = np.sort(np.real(np.asarray(levels, np.complex128))).astype(np.float64)
+        if len(self.levels) < 2:
+            raise ValueError("FrameLS: two or more levels")
+        self.edges = (self.levels[1:] + self.levels[:-1])/2
+        self.taps, self.pre, self.blocks, self.train = int(taps), int(pre), int(blocks), int(train)
+        self.iters, self.forget, self.threshold, self.misses = int(iters), float(forget), float(threshold), int(misses)
+        self.name = name
+        L = self.frames.layout
+        if self.frames.data is None:
+            raise ValueError("FrameLS: how many data symbols a frame holds is not known (`data`)")
+        self.cycle = L.cycle
+        self.shapes = [] # per frame of the cycle: (total, usable known (bool), values, the preamble's start and symbols)
+        for k in range(self.cycle):
+            f = L.frame(k, self.frames.data)
+            usable = f.known.copy()
+            for at, n in ignore:
+                usable[int(at):int(at) + int(n)] = False
+            value = np.real(f.values).astype(np.float64)
+            where = np.flatnonzero(usable)
+            if not len(where):
+                raise ValueError(f"FrameLS: layout {L.name} has no known symbols to find its frames by")
+            a = int(where[0])
+            off = np.flatnonzero(~usable[a:])
+            b = a + int(off[0]) if len(off) else f.total
+            word = value[a:b] - value[a:b].mean()
+            if b - a < 8 or not np.any(word):
+                raise ValueError(f"FrameLS: layout {L.name}'s first known stretch ({b - a} symbols) is too short to find")
+            self.shapes.append((f.total, usable, value, a, word))
+        if len({s[0] for s in self.shapes}) != 1:
+            raise ValueError("FrameLS: the layout's frames must be of one length")
+        self.total = self.shapes[0][0]
+
+    def __str__(self):
+        return f"FrameLS({self.frames.layout.name}, {self.taps})"
+
+    def pos_rate(self, decode):
+        return 1.0
+
+    def new_state(self, meta):
+        return SimpleNamespace(buf=np.zeros(0, np.complex64), locked=False, k=0, miss=0, w=None, A=None, b=None, lost=0,
+                               metric=0.0, snr=None)
+
+    def _metric(self, z, word):
+        """|correlation| of z with the word, normalised, at every offset it fits"""
+        c = np.abs(correlate(z, word))
+        e = np.concatenate(([0.0], np.cumsum(np.abs(z).astype(np.float64)**2)))
+        energy = e[len(word):] - e[:-len(word)]
+        return c/np.sqrt(np.maximum(energy*np.sum(word*word), 1e-30))
+
+    def _acquire(self, st, final):
+        F = self.total
+        need = F + max(s[3] + len(s[4]) for s in self.shapes)
+        # (held far enough to start at whichever frame of the cycle is next)
+        if len(st.buf) < need + (self.cycle - 1)*F and not (final and len(st.buf) >= F):
+            return False
+        best = (0.0, 0, 0)
+        for v, (_, _, _, a, word) in enumerate(self.shapes):
+            m = self._metric(st.buf[a:min(len(st.buf), need)], word)[:F]
+            o = int(np.argmax(m))
+            if m[o] > best[0]:
+                best = (float(m[o]), o, v)
+        metric, o, v = best
+        st.metric = metric
+        if metric < self.threshold:
+            st.buf = st.buf[min(F, len(st.buf)):]
+            return len(st.buf) >= need
+        st.buf = st.buf[o + ((st.k - v) % self.cycle)*F:] # The frame whose turn it is
+        st.locked, st.miss = True, 0
+        return True
+
+    def _rows(self, ext, rows):
+        X = np.lib.stride_tricks.sliding_window_view(ext, self.taps)[rows]
+        return np.concatenate((X.real, -X.imag, np.ones((len(rows), 1), np.float32)), axis=1)
+
+    def _solve(self, st, A, b):
+        """The taps from the normal equations. A signal on part of the band (a vestigial sideband's complex symbols fill
+        little more than half) leaves directions the equations hardly fix: the loading keeps those where they were"""
+        n = len(b)
+        load = self.LEAK*np.trace(A)/n
+        st.w = np.linalg.solve(A + load*np.eye(n), b + load*st.w)
+
+    def _filter(self, st, ext, a, b):
+        L = self.taps
+        g = (st.w[:L] + 1j*st.w[L:2*L]).astype(np.complex64)
+        return convolve(ext[a:b + L - 1], g[::-1], "valid").real.astype(np.float64) + st.w[2*L]
+
+    def _decide(self, y):
+        return self.levels[np.searchsorted(self.edges, y)]
+
+    def _equalize(self, st, ext, shape):
+        F, usable, value = shape[:3]
+        if st.w is None: # On the known symbols alone first
+            rows = np.flatnonzero(usable)
+            X = self._rows(ext, rows).astype(np.float64)
+            st.w = np.linalg.lstsq(X, value[rows], rcond=1e-4)[0]
+        out = np.empty(F)
+        edges = np.linspace(0, F, self.blocks + 1).astype(int)
+        err, count = 0.0, 0
+        for a, b in zip(edges[:-1], edges[1:]):
+            known = a + np.flatnonzero(usable[a:b])
+            other = a + np.flatnonzero(~usable[a:b])
+            if len(other) > self.train:
+                other = other[np.linspace(0, len(other) - 1, self.train).astype(int)]
+            rows = np.concatenate((known, other))
+            X = self._rows(ext, rows)                     # float32: a Gram matrix in half the time
+            weight = np.concatenate((np.full(len(known), self.KNOWN), np.ones(len(other)))).astype(np.float32)
+            XW = (X*weight[:, None]).T
+            A = (XW @ X).astype(np.float64)               # (the rows stay: only the decisions change between iterations)
+            for _ in range(self.iters):
+                y = X @ st.w.astype(np.float32)
+                target = np.concatenate((value[known], self._decide(y[len(known):]))).astype(np.float32)
+                c = (XW @ target).astype(np.float64)
+                if st.A is None:
+                    self._solve(st, A, c)
+                else:
+                    self._solve(st, A + self.forget*st.A, c + self.forget*st.b)
+            st.A, st.b = A, c
+            y = self._filter(st, ext, a, b)
+            pick = y[other - a]
+            d = self._decide(pick)
+            if len(pick):
+                dm = d - d.mean()
+                gain = float(np.dot(dm, pick - pick.mean())/max(np.dot(dm, dm), 1e-30))
+                if 0.5 < gain < 1.5:
+                    offset = pick.mean() - gain*d.mean()
+                    y = (y - offset)/gain
+                e = y[other - a] - self._decide(y[other - a])
+                err, count = err + float(np.dot(e, e)), count + len(e)
+            out[a:b] = y
+        if count and err > 0:
+            st.snr = float(10*np.log10(np.mean(self.levels**2)/(err/count)))
+        return out
+
+    def step(self, x, st, meta):
+        st.buf = np.concatenate((st.buf, np.asarray(x, np.complex64)))
+        F, L, pre = self.total, self.taps, self.pre
+        out = []
+        while True:
+            if not st.locked:
+                if not self._acquire(st, meta.flush):
+                    break
+                if not st.locked:
+                    continue
+                st.lead = np.zeros(0, np.complex64) # The symbols before the frame, as far as held
+            tail = L - pre + 2
+            if len(st.buf) < F + tail and not (meta.flush and len(st.buf) >= F):
+                break
+            shape = self.shapes[st.k % self.cycle]
+            a, word = shape[3], shape[4]
+            lo = max(a - 2, -len(st.lead))
+            around = np.concatenate((st.lead, st.buf))[len(st.lead) + lo:len(st.lead) + a + 2 + len(word)]
+            m = self._metric(around, word)
+            o = int(np.argmax(m))
+            st.metric = float(m[o])
+            shift = 0
+            if m[o] >= 0.6*self.threshold:
+                st.miss, shift = 0, o + lo - a
+            else:
+                st.miss += 1
+                if st.miss >= self.misses:
+                    st.locked, st.w, st.A = False, None, None
+                    st.lost += 1
+                    continue
+            held = np.concatenate((st.lead, st.buf))
+            s = len(st.lead) + shift
+            ext = np.zeros(F + L - 1, np.complex64)
+            i0, i1 = max(s - pre, 0), min(s - pre + len(ext), len(held))
+            ext[i0 - (s - pre):i1 - (s - pre)] = held[i0:i1]
+            out.append(self._equalize(st, ext, shape))
+            st.k += 1
+            end = s + F
+            st.lead = held[max(end - pre - 2, 0):end]
+            st.buf = held[end:]
+        meta.stream.est[self.name] = dict(
+            snr=st.snr, frames=st.k, lost=st.lost, metric=st.metric, locked=st.locked, latency=F/meta.Fs,
+            taps=None if st.w is None else st.w[:L] + 1j*st.w[L:2*L], bias=None if st.w is None else float(st.w[2*L]))
+        return np.concatenate(out).astype(np.float32) if out else np.zeros(0, np.float32)
 
 def symmetry(points, most=12):
     """(M, E[a^M]) for the smallest M whose moment E[a^M] is not zero: the constellation's rotational symmetry (2 BPSK,

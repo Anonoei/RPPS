@@ -17,7 +17,9 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
                                                               else the controlled value, its "default", or 0
      "crc": "crc16_genibus",                              a crc definition over the field bits, sent after them
      "fcs": "crc24_ble",                                  a crc definition over header and payload, sent after the payload;
-                                                          {"crc": ..., "if": "ssi == 1"}: only on frames whose fields say so
+                                                          {"crc": ..., "if": "ssi == 1"}: only on frames whose fields say so;
+                                                          "over": "payload": over the payload alone (an 802.11 SERVICE
+                                                          field before the checked frame)
      "payload": "length*signal//10",                      receive: payload bits after the header, from the fields (and
                                                           `length`, a framed header's frame length: "length - 48 - 32*ocf")
      "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16},   transmit: sent before the header (in `order`)
@@ -68,10 +70,13 @@ class Header(Pipe):
         self.order = order
         self.crc = None if crc is None else _crc(crc)
         self.fcs_if = None # An expression over the fields: the frames that carry the FCS (None: all)
+        self.fcs_header = True # The FCS covers the header too
         if isinstance(fcs, dict):
-            if set(fcs) - {"crc", "if"} or "crc" not in fcs:
-                raise ConfigError(f"header {name}: fcs is a crc name or {{\"crc\": ..., \"if\": ...}}, not {fcs}")
-            if framed:
+            if set(fcs) - {"crc", "if", "over"} or "crc" not in fcs or fcs.get("over", "frame") not in ("frame", "payload"):
+                raise ConfigError(f"header {name}: fcs is a crc name or {{\"crc\": ..., \"if\": ..., "
+                                  f"\"over\": \"frame\" | \"payload\"}}, not {fcs}")
+            self.fcs_header = fcs.get("over", "frame") == "frame"
+            if framed and fcs.get("if") is not None:
                 raise ConfigError(f"header {name}: a framed header's FCS is on every frame")
             fcs, self.fcs_if = fcs["crc"], fcs.get("if")
         self.fcs = None if fcs is None else _crc(fcs)
@@ -331,7 +336,8 @@ class Header(Pipe):
                 self._used(st, take)
                 if len(st.tail) < st.fb:
                     break
-                good = np.array_equal(self.fcs.field(np.concatenate((st.held, st.body))), st.tail)
+                covered = np.concatenate((st.held, st.body)) if self.fcs_header else st.body
+                good = np.array_equal(self.fcs.field(covered), st.tail)
                 body = self._bytes_order(st.body) # (the FCS is over the bits as sent)
                 if good:
                     out.append(body)
@@ -384,7 +390,8 @@ class Header(Pipe):
                 pad = np.zeros(self.length - self.header_bits - self.fcs_bits - len(payload), bool)
             hdr = self.build(v)
             head = np.concatenate((self.preamble, hdr))
-            tail = np.zeros(0, bool) if not self.frame_fcs(v) else self.fcs.field(np.concatenate((hdr, payload)))
+            covered = np.concatenate((hdr, payload)) if self.fcs_header else payload
+            tail = np.zeros(0, bool) if not self.frame_fcs(v) else self.fcs.field(covered)
             anchor(data.meta, self, at, n_out)
             publish(data.meta, self, {**v, "bits": len(payload)}, at=at, out=n_out + len(head), span=len(payload))
             whole = len(hdr) + len(payload) + len(tail) + len(pad)

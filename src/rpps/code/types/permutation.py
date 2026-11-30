@@ -11,13 +11,18 @@ says the direction) or its per-block "shift" (`rpps.code.types.interleave`). Eve
                   "init": the register after them (1); "toggle": the toggling top bit (true; false: the register has `bits`
                   cells); "wires": register bit j goes to address bit wires[j] (a bit permutation after the register)
     congruential  p(0) = 0, p(i) = (a p(i-1) + c) mod m, applied again while the value is n or more. "m": the modulus
-                  (default: the smallest power of two that holds n); "c": default m/4 - 1
+                  (default: the smallest power of two that holds n); "c": default m/4 - 1. "keep": [low, high]: instead, the
+                  values of the sequence over 0..m-1 within low..high (both included), less those in "holes", in the order
+                  they come, each as its place among the n values kept (a frequency interleaver over a carrier set with a
+                  gap in it)
     bit_reversed  a counter of "bits" bits (default: the smallest that holds n) read backwards, values of n or more skipped
     polynomial    p(i) = (c0 + c1 i + c2 i^2 + ...) mod n, "coeffs": [c0, c1, ...] (a QPP is [0, f1, f2])
     twist         rows x cols items written column by column, column c starting "twist"[c] rows down (a number t: column c
                   starts c*t down), read row by row: item i of the output is item p(i) of the input. Rows twisted and
                   read by columns is its inverse ("map": "to")
     concat        "parts": permutations (or lists) one after another, each over its own stretch (a part of n = 0 is empty)
+    inverse       "of": a permutation, inverted: p(of(i)) = i (a symbol interleaver that writes where it reads on every
+                  other block: concat of it and its inverse)
 
 `permutation(spec)` makes one from a spec or a list.
 """
@@ -55,7 +60,11 @@ def lfsr(n, taps, bits=None, zeros=2, init=1, toggle=True, wires=None):
             out.append(a)
     return np.array(out, dtype=np.int64)
 
-def congruential(n, a, c=None, m=None):
+def congruential(n, a, c=None, m=None, keep=None, holes=()):
+    if keep is not None:
+        return _congruential_kept(n, a, c, m, keep, holes)
+    if holes:
+        raise ValueError("congruential: `holes` are left out of `keep`'s range")
     if n == 0:
         return np.zeros(0, dtype=np.int64)
     m = 1 << _bits_of(n) if m is None else int(m)
@@ -73,6 +82,29 @@ def congruential(n, a, c=None, m=None):
             raise ValueError(f"congruential: a = {a}, c = {c}, m = {m} never come back under {n}")
         out[i] = x
     return out
+
+def _congruential_kept(n, a, c, m, keep, holes):
+    low, high = int(keep[0]), int(keep[1])
+    values = np.setdiff1d(np.arange(low, high + 1), np.asarray(holes, dtype=np.int64))
+    if len(values) != n:
+        raise ValueError(f"congruential: {len(values)} values in {low}..{high} less the holes, not n = {n}")
+    m = 1 << _bits_of(high + 1) if m is None else int(m)
+    c = m//4 - 1 if c is None else int(c)
+    x, seq = 0, []
+    for _ in range(m):
+        seq.append(x)
+        x = (a*x + c) % m
+    seq = np.array(seq, dtype=np.int64)
+    got = seq[np.isin(seq, values)]
+    if len(got) != n:
+        raise ValueError(f"congruential: a = {a}, c = {c}, m = {m} give {len(got)} of the {n} values kept")
+    return np.searchsorted(values, got)
+
+def inverse(of, n=None):
+    p = permutation(of)
+    if n is not None and int(n) != len(p):
+        raise ValueError(f"inverse: n = {n} for a permutation of {len(p)}")
+    return np.argsort(p)
 
 def bit_reversed(n, bits=None):
     bits = _bits_of(n) if bits is None else int(bits)
@@ -109,7 +141,7 @@ def concat(parts):
     return np.concatenate(out) if out else np.zeros(0, dtype=np.int64)
 
 GENERATORS = {"lfsr": lfsr, "congruential": congruential, "bit_reversed": bit_reversed, "polynomial": polynomial,
-              "twist": twist, "concat": concat}
+              "twist": twist, "concat": concat, "inverse": inverse}
 
 def permutation(spec):
     """The permutation (int64 array) a spec gives: a list as it is, or {"kind": ..., ...} (the module docstring);

@@ -1,0 +1,12 @@
+{
+  "type": "rs",
+  "comment": "UAT basic ADS-B message: shortened RS(30,18) over GF(256), field polynomial 0x187, roots alpha^120 up",
+  "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
+  "tags": ["uat"],
+  "n": 30,
+  "k": 18,
+  "m": 8,
+  "poly": 391,
+  "fcr": 120,
+  "prim": 1
+}
