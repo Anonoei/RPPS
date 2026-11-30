@@ -1,0 +1,27 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-T2 BBHEADER, high efficiency mode: MATYPE (TS/GS, SIS/MIS, CCM/ACM, ISSYI, NPD, two bits more;",
+    "second byte), the ISSY field's first two bytes, DFL, its third byte, SYNCD and the CRC-8 XOR the mode, then DFL",
+    "data bits, padded to fill the BBFRAME (Kbch bits)"
+  ],
+  "ref": "ETSI EN 302 755 V1.4.1 5.1.7, 5.1.8",
+  "tags": ["dvb-t2"],
+  "order": "msb",
+  "fields": [
+    {"name": "ts_gs", "bits": 2, "default": 3},
+    {"name": "sis", "bits": 1, "default": 1},
+    {"name": "ccm", "bits": 1, "default": 1},
+    {"name": "issyi", "bits": 1},
+    {"name": "npd", "bits": 1},
+    {"name": "ext", "bits": 2},
+    {"name": "matype2", "bits": 8},
+    {"name": "issy_msb", "bits": 16},
+    {"name": "dfl", "bits": 16, "tx": "bits"},
+    {"name": "issy_lsb", "bits": 8},
+    {"name": "syncd", "bits": 16}
+  ],
+  "crc": "crc8_dvbt2_hem",
+  "payload": "dfl",
+  "framed": true
+}
