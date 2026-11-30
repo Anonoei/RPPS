@@ -35,7 +35,7 @@ def test_params_choose_the_variant():
     assert any(s["id"] == "demux" for s in steps(c.data["steps"]))
     plain = rp.profile.chart("dvbsh/ofdm")
     assert not any(s["id"] == "demux" for s in steps(plain.data["steps"]))
-    assert plain.data["left_out"] == [{"step": "code interleave", "id": "demux", "when": "constellation == '16qam'"}]
+    assert {"step": "code interleave", "id": "demux", "when": "hierarchy == 'none' and constellation == '16qam'"} in plain.data["left_out"]
     with pytest.raises(ConfigError, match="no params"):
         rp.profile.chart("dvbsh/ofdm", constelation="16qam")
 

@@ -9,6 +9,8 @@
   "ref": "ETSI EN 300 744 V1.6.2 4.4-4.6, tables 7, 8",
   "tags": ["dvb-t"],
   "params": {
+    "signalling": {"default": 0, "comment": "the TPS as a word cell group sends it: {header, fields over the frame m}"},
+    "frames": {"default": 1, "type": "int", "min": 1, "comment": "frames after which the signalling repeats"},
     "cp": {"default": 256, "type": "int", "min": 0, "max": 2048},
     "tps": {
       "default": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -19,13 +21,15 @@
   "cp": {"param": "cp"},
   "carriers": {"from": -3408, "to": 3408},
   "frame": 68,
+  "frames": {"param": "frames"},
   "cells": [
     {
       "role": "reserved",
       "carriers": [-3374, -3358, -3199, -3062, -2995, -2839, -2813, -2720, -2618, -2507, -2335, -2189, -2146, -2122, -1939, -1814, -1721, -1670, -1654, -1495, -1358, -1291, -1135, -1109, -1016, -914, -803, -631, -485, -442, -418, -235, -110, -17, 34, 50, 209, 346, 413, 569, 595, 688, 790, 901, 1073, 1219, 1262, 1286, 1469, 1594, 1687, 1738, 1754, 1913, 2050, 2117, 2273, 2299, 2392, 2494, 2605, 2777, 2923, 2966, 2990, 3173, 3298, 3391],
       "sequence": "dvbt_pilot",
       "index": "k + 3408",
-      "boost": "tps[l]"
+      "boost": "tps[l]",
+      "word": {"param": "signalling"}
     },
     {
       "role": "pilot",

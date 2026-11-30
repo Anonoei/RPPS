@@ -1,0 +1,17 @@
+{
+  "extends": "dvbsh/tdm",
+  "comment": [
+    "DVB-SH TDM that finds what it receives: the modulation at acquisition (the candidate whose signalling field",
+    "checks), the SH frame's length from that field. Any frame length up to the longest of table 5.12 (952 capacity",
+    "units in QPSK). Receive only; dvbsh/tdm is the same chain with both given, and transmits. Synthetic tests only"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.1-5.6, table 5.12",
+  "detect": {
+    "params": ["modulation"],
+    "window": {"calc": "sps*1100000"},
+    "until": "signalling",
+    "accept": {"message": "signalling"},
+    "learn": {"message": "signalling", "params": {"frame_cus": "frame_width_cus"}},
+    "lost": {"windows": 3, "message": "signalling"}
+  }
+}

@@ -299,9 +299,11 @@ class BranchTxRunner:
                 if idx is None:
                     raise ValueError(f"{self.name}: frame {k}: branch {name!r}: {why}")
             else:
-                ranges, unit = t
+                ranges, unit, every = t
+                if every is not None and length is None:
+                    raise ConfigError(f"{self.name}: branch {name!r}: a take with \"every\" needs the frame's length")
                 if length is not None:
-                    idx = take_index(ranges, unit, length)
+                    idx = take_index(ranges, unit, length, every)
                     if idx is None:
                         raise ValueError(f"{self.name}: frame {k} of {length} items is short of branch {name!r}'s ranges")
                 else: # An open frame: its open range takes what the branch was given

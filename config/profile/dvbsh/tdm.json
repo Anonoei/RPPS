@@ -11,8 +11,8 @@
     "The modulation and the frame length (frame_cus, which the frame sync needs before it reads anything:",
     "a frame whose signalling says it holds more is not read, and reported) are parameters.",
     "Nothing after the interleaver comes out until its longest delay has passed. Not read:",
-    "the low latency extension's second multiplex, other scrambling sequences, SHIP's physical services (every",
-    "EFRAME's packets come out together). Synthetic tests only"
+    "the low latency extension's second multiplex, SHIP's physical services (every EFRAME's packets come out",
+    "together). Synthetic tests only"
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.6; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
@@ -27,6 +27,29 @@
         "16apsk": {"constellation": "apsk/dvbsh_16apsk", "mapping": null, "bits": 4, "order": 8}
       },
       "blind": false
+    },
+    "code": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the physical layer scrambling code n"},
+    "service_count": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "comment": [
+        "one physical service alone: its EFRAMEs in each multiplexing frame (0:",
+        "every EFRAME), from service_first, as the SHIP's service synchronization function lists the services"
+      ]
+    },
+    "service_first": {"default": 0, "type": "int", "min": 0, "comment": "EFRAMEs of the services before it"},
+    "multiplex": {"default": 1, "type": "int", "min": 1, "comment": "EFRAMEs a multiplexing frame"},
+    "multiplex_start": {
+      "default": 0,
+      "type": "int",
+      "comment": "where service 0 starts, EFRAMEs from the first of a SH frame whose CBCOUNTER_SH is 0"
+    },
+    "frame_eframes": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "comment": "EFRAMEs a SH frame holds (with service_count)"
     },
     "frame_cus": {"default": 812, "type": "int", "min": 4, "comment": "capacity units of a SH frame (SHL, table 5.12)"}
   },
@@ -49,7 +72,15 @@
       "length": {"expr": "frame_cus*2016//modulation.bits//2016*2176"},
       "cfo": "track"
     },
-    {"symbol": "scramble", "id": "plscram", "sequence": "dvbs2_pl", "offsets": [131072, 0], "step": 90, "length": 2176},
+    {
+      "symbol": "scramble",
+      "id": "plscram",
+      "sequence": "dvbs2_pl",
+      "args": {"n": {"param": "code"}},
+      "offsets": [131072, 0],
+      "step": 90,
+      "length": 2176
+    },
     {
       "sync": "carrier",
       "id": "phase",
@@ -95,7 +126,19 @@
           {"code": "interleave", "id": "time", "name": "forney/dvbsh"},
           {"code": "block", "id": "turbo", "name": "turbo/dvbsh"},
           {"code": "scramble", "id": "escram", "name": "additive/dvbs2_bb", "length": 12282},
-          {"link": "header", "id": "eframe", "name": "dvbsh_eframe"},
+          {
+            "link": "header",
+            "id": "eframe",
+            "name": "dvbsh_eframe",
+            "where": "count == 0 or (cb_sh*per + cb_fb - start - first) % period < count",
+            "values": {
+              "count": {"param": "service_count"},
+              "first": {"param": "service_first"},
+              "period": {"param": "multiplex"},
+              "start": {"param": "multiplex_start"},
+              "per": {"param": "frame_eframes"}
+            }
+          },
           {"link": "header", "id": "packet", "name": "dvbsh_up"}
         ]
       }

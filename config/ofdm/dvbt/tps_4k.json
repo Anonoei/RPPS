@@ -1,0 +1,11 @@
+{
+  "comment": [
+    "The 34 TPS carriers of DVB-SH's and DVB-T's 4K mode alone, as data:",
+    "for reading the transmission parameter signalling (the same differentially coded bit on each, a bit a symbol)"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.7.4.3, table 5.28",
+  "tags": ["dvb-sh"],
+  "n_fft": 4096,
+  "cp": 0,
+  "carriers": [-1670, -1654, -1495, -1358, -1291, -1135, -1109, -1016, -914, -803, -631, -485, -442, -418, -235, -110, -17, 34, 50, 209, 346, 413, 569, 595, 688, 790, 901, 1073, 1219, 1262, 1286, 1469, 1594, 1687]
+}

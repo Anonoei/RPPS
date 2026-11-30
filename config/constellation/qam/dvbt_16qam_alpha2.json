@@ -1,0 +1,27 @@
+{
+  "extends": "qam/dvbt2_16qam",
+  "comment": [
+    "DVB-T and DVB-SH hierarchical 16QAM, alpha 2: non-uniform, the quadrants' points further from the axes than they",
+    "are apart: the first two bits of a cell word, the high priority stream's, say the quadrant"
+  ],
+  "ref": "ETSI EN 302 583 V1.2.1 5.7.3, figures 5.31 to 5.33",
+  "tags": ["dvb-t", "dvb-sh"],
+  "points": [
+    [-4, -4],
+    [-4, -2],
+    [-4, 2],
+    [-4, 4],
+    [-2, -4],
+    [-2, -2],
+    [-2, 2],
+    [-2, 4],
+    [2, -4],
+    [2, -2],
+    [2, 2],
+    [2, 4],
+    [4, -4],
+    [4, -2],
+    [4, 2],
+    [4, 4]
+  ]
+}

@@ -425,10 +425,10 @@ def _ofdm_frame(m, rep, ctx):
 @register_sync_method("ofdm", "word")
 def _ofdm_word(m, rep, ctx):
     """Frames found by words sent differentially in time on a map's data cells (sync.OFDMWordSync), after the whole
-    carrier offset: "map", "args", "words" (each frame's, in turn), "at", "frame", "gate", "start" """
+    carrier offset: "map", "args", "words" (each frame's, in turn), "at", "frame", "gate", "start", "where", "span", "values" """
     from ... import sync
     return sync.OFDMWordSync(_map(m, "sync ofdm"), _need(m, "words", "sync ofdm word"),
-                             **_given(m, ("at", "frame", "gate", "start", "name")))
+                             **_given(m, ("at", "frame", "gate", "start", "name", "where", "span", "values")))
 
 @register_sync_method("ofdm", "preamble")
 def _ofdm_preamble(m, rep, ctx):

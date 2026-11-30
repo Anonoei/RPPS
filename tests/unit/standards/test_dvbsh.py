@@ -184,16 +184,17 @@ def eframe(rng, k):
 
 # ---- 5.6: TDM
 
-def gold(n):
-    """5.6.4.3, code 0: R(i) = 2 z(i + 131072) + z(i)"""
+def gold(n, code=0):
+    """5.6.4.3: R(i) = 2 z(i + 131072) + z(i), z of the Gold code `code`"""
     need = n + 131072
-    x = np.zeros(need + 18, np.int8)
+    x = np.zeros(need + code + 18, np.int8)
     y = np.ones(need + 18, np.int8)
     x[0] = 1
-    for i in range(need):
+    for i in range(need + code):
         x[i + 18] = x[i + 7] ^ x[i]
+    for i in range(need):
         y[i + 18] = y[i + 10] ^ y[i + 7] ^ y[i + 5] ^ y[i]
-    z = x ^ y
+    z = x[code:code + len(y)] ^ y
     return 2*z[131072:131072 + n] + z[:n]
 
 SOF = bytes.fromhex("F3484536B855DF1B6FD32468F368BC5A6CD02627074CB0A41197970508F31EDDACCF9E4F")
@@ -274,6 +275,37 @@ def test_tdm_profile(rng, pattern, cm):
     for name in whole:
         np.testing.assert_array_equal(cut[name], whole[name])
 
+@pytest.mark.kernels
+def test_tdm_found(rng):
+    """The modulation found at acquisition, the frame's length learned from the signalling field"""
+    sps = 2
+    symbols, packets, _ = tdm(rng, 14, pattern=10, cm=1)
+    x = (rp.Data(symbols.astype(np.complex64), sps=1, flush=True) + rp.wave.Shape(sps, rp.signal.filters.load("pulse/rrc/0p35")))
+    x = np.concatenate((np.zeros(777), np.asarray(x.data), np.zeros(2000)))
+    x = (x + 0.1*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    rx = rp.profile.load("dvbsh/tdm_auto", sps=sps).rx()
+    out = rx(rp.Data(x, Fs=2.0, sps=sps, flush=True))
+    assert rx.found == {"modulation": "qpsk", "frame_cus": 24}
+    data = np.concatenate([np.asarray(o["data"].data) for o in out if "data" in o])
+    assert packets_in(data, packets) [1] >= 90
+
+@pytest.mark.kernels
+def test_tdm_found_8psk(rng):
+    """8PSK, sent by the profile: found from its signalling field"""
+    tx, packets = rp.profile.load("dvbsh/tdm", modulation="8psk", frame_cus=24, sps=2).tx(), 16*14
+    fields = {"signalling": {"frame_width_cus": 24, "punct_pat_id": 10, "common_multiplier": 1, "late_taps": 48, "slices": 1}}
+    payload = rng.integers(0, 2, packets*1496).astype(bool)
+    frames = [{"signalling": b"", "data": part} for part in np.split(payload, 14)]
+    for f in frames:
+        f["signalling"] = np.zeros(1034, bool)
+    x = np.concatenate([np.asarray(o.data) for o in (tx(frames, fields=[fields]*14, rate=1.0), tx.flush())])
+    x = np.concatenate((np.zeros(500), x, np.zeros(2000)))
+    x = (x + 0.03*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    rx = rp.profile.load("dvbsh/tdm_auto", sps=2).rx()
+    out = rx(rp.Data(x, Fs=2.0, sps=2, flush=True))
+    assert rx.found == {"modulation": "8psk", "frame_cus": 24}
+    assert len(np.concatenate([np.asarray(o["data"].data) for o in out if "data" in o])) >= 40*1496
+
 # ---- 5.7: OFDM, 1K
 
 CONTINUAL_1K = [0, 48, 54, 87, 141, 156, 192, 201, 255, 279, 282, 333, 432, 450, 483, 525, 531, 618, 636, 714, 759, 765,
@@ -306,8 +338,45 @@ def permutation_1k():
             out.append(h)
     return np.array(out)
 
-def ofdm(rng, frames, pattern=4):
-    """(samples of `frames` SH frames of 1K QPSK, guard 1/32; the transport packets)"""
+def tps_bits(symbol, pattern=4, cell_id=0, cm=1):
+    """5.7.4.3: the 68 bits of the TPS block symbol `symbol` is in, 1K QPSK, guard 1/32 (16 frames of 68 symbols a SH
+    frame), the interleaver with the common multiplier `cm` and all 48 taps late. s0, the reference, is 0"""
+    frame = symbol//68 % 16
+    number, superframe = frame % 4, frame//4
+    config = [int(c) for c in f"{cm:06b}{48:06b}{1:06b}{0:08b}{0:06b}"] # table 5.38, B1 to B32
+    B = [0] + config
+    # Figure 5.36: the configuration's bits each frame of the super frame carries
+    s34, s48 = [(1, 2), (11, 12), (17, 18), (27, 28)][number]
+    if number == 0:
+        code = f"{pattern:04b}"
+    elif number == 2:
+        code = "0000" # (no low priority stream)
+    else:
+        code = "".join(str(b) for b in B[7:11] ) if number == 1 else "".join(str(b) for b in B[23:27])
+    s = [0]
+    s += [int(c) for c in ("0011010111101110" if number % 2 == 0 else "1100101000010001")]
+    s += [int(c) for c in "100101"] # 37 bits in use
+    s += [number >> 1, number & 1]
+    s += [0, 0] + [0, 0, 0]         # QPSK, no hierarchy
+    s += [int(c) for c in code]
+    s += [B[s34]]
+    s += [superframe >> 1 if number % 2 == 0 else superframe & 1]
+    s += [0, 0] + [1, 1]            # guard 1/32, 1K
+    s += [int(c) for c in f"{(cell_id >> 8 if number % 2 == 0 else cell_id & 255) & 255:08b}"]
+    s += B[s48:s48 + 5]
+    s += [1]                        # DVB-SH
+    assert len(s) == 54
+    # BCH (67, 53): the remainder of s1..s53 x^14 by x^14 + x^9 + x^8 + x^6 + x^5 + x^4 + x^2 + x + 1
+    remainder = 0
+    for bit in s[1:] + [0]*14:
+        remainder = remainder << 1 | bit
+        if remainder >> 14:
+            remainder ^= 1 << 14 | 1 << 9 | 1 << 8 | 1 << 6 | 1 << 5 | 1 << 4 | 1 << 2 | 1 << 1 | 1
+    return s + [int(c) for c in f"{remainder:014b}"]
+
+def stream(rng, frames, pattern):
+    """(a stream's channel bits: `frames` SH frames of 45 turbo words and padding through the time interleaver, its
+    transport packets)"""
     n_words = {4: 45}[pattern]
     sent, packets = [], []
     for f in range(frames):
@@ -316,8 +385,20 @@ def ofdm(rng, frames, pattern=4):
             sent.append(channel_word(e, pattern))
             packets += p
         sent.append(prbs((816 - 810)*2016))
-    bits = interleave(np.concatenate(sent), tap_delays(1, 48, 1, 0, 0, 816))
-    cells = ((1 - 2.0*bits[0::2]) + 1j*(1 - 2.0*bits[1::2]))/np.sqrt(2)
+    return interleave(np.concatenate(sent), tap_delays(1, 48, 1, 0, 0, 816)), packets
+
+def ofdm(rng, frames, pattern=4, signalled=False, alpha=None):
+    """(samples of `frames` SH frames of 1K QPSK, guard 1/32; the transport packets). signalled: the TPS as the standard
+    sends it, else random bits"""
+    bits, packets = stream(rng, frames, pattern)
+    if alpha is None: # QPSK
+        cells = ((1 - 2.0*bits[0::2]) + 1j*(1 - 2.0*bits[1::2]))/np.sqrt(2)
+    else: # 5.7.1.2, 5.7.3: y0 y1 the high priority stream's (the quadrant), y2 y3 the low priority's (figures 5.31-5.33)
+        low, packets_lp = stream(rng, frames, pattern)
+        packets = (packets, packets_lp)
+        level = lambda q, inner: (1 - 2.0*q)*np.where(inner, alpha, alpha + 2)
+        cells = level(bits[0::2], low[0::2].astype(bool)) + 1j*level(bits[1::2], low[1::2].astype(bool))
+        cells /= np.sqrt(2*(alpha**2 + (alpha + 2)**2)/2)
     H = permutation_1k()
     w = pilot_prbs(853)
     tps = np.zeros(853)
@@ -335,7 +416,8 @@ def ofdm(rng, frames, pattern=4):
         pilot[np.arange(3*(l % 4), 853, 12)] = True
         pilot[CONTINUAL_1K] = True
         c[pilot] = (4/3)*2*(0.5 - w[pilot])
-        tps = 2*(0.5 - w) if l == 0 else tps*rng.choice((-1, 1)) # (differential: the same bit on every TPS carrier)
+        flip = (1 - 2*tps_bits(s, pattern, cell_id=0x1234)[l]) if signalled else rng.choice((-1, 1))
+        tps = 2*(0.5 - w) if l == 0 else tps*flip # (differential: the same bit on every TPS carrier)
         c[TPS_1K] = tps[TPS_1K]
         data = ~pilot
         data[TPS_1K] = False
@@ -364,6 +446,71 @@ def test_ofdm_profile(rng):
     sizes.append(len(y) - sum(sizes) if sum(sizes) < len(y) else 0)
     p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1)
     np.testing.assert_array_equal(run(p, y, sizes, Fs=64e6/7/8)["data"], got["data"])
+
+@pytest.mark.kernels
+def test_ofdm_frame_start_from_the_tps(rng):
+    """An input that begins inside a SH frame: the next one is found, where its first super frame says"""
+    x, packets = ofdm(rng, 3, signalled=True)
+    y = x[100*1056 + 321:]
+    sd = np.sqrt(np.mean(np.abs(y)**2)/10**(12/10)/2)
+    y = (y + sd*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))).astype(np.complex64)
+    p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1, start="tps")
+    got = run(p, y, [len(y)], Fs=64e6/7/8)["data"]
+    # From the second SH frame: the interleaver starts there, so only its first frame of 45 words is whole
+    assert packets_in(got, packets) == (45*8, 45*8)
+    p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1, start="tps")
+    sizes = [5000]*(len(y)//5000)
+    np.testing.assert_array_equal(run(p, y, sizes + [len(y) - sum(sizes)], Fs=64e6/7/8)["data"], got)
+
+@pytest.mark.parametrize("code", [0, 1, 137])
+def test_the_scrambling_codes(code):
+    """5.6.4.3: R(i) of the Gold code n, a PL slot of it"""
+    s = rp.sequence.load("dvbs2_pl", n=code)
+    np.testing.assert_array_equal(2*s.bits(2176, 131072) + s.bits(2176), gold(2176, code))
+
+@pytest.mark.kernels
+@pytest.mark.parametrize("alpha", [1, 4])
+def test_ofdm_hierarchical(rng, alpha):
+    """A high and a low priority stream in one 16QAM signal, each with its own interleaver, padding and code"""
+    x, (high, low) = ofdm(rng, 2, alpha=alpha)
+    sd = np.sqrt(np.mean(np.abs(x)**2)/10**(22/10)/2)
+    y = (x + sd*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1, hierarchy=str(alpha))
+    got = run(p, y, [len(y)], Fs=64e6/7/8)
+    # (the streams come out as their interleavers give them: past the first frame's words)
+    assert all(first == 0 and count >= 45*8 for first, count in
+               (packets_in(got["hp"], high), packets_in(got["lp"], low)))
+
+@pytest.mark.kernels
+def test_one_physical_service(rng):
+    """EFRAMEs 10 to 14 of every SH frame, picked by their position counters"""
+    x, packets = ofdm(rng, 2)
+    y = (x + 0.05*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    p = rp.profile.load("dvbsh/ofdm", mode="1k", common_multiplier=1, service_first=10, service_count=5, multiplex=45)
+    got = np.packbits(run(p, y, [len(y)], Fs=64e6/7/8)["data"].astype(np.uint8)).tobytes()
+    assert got == b"".join(packets[8*10:8*15]) # (only the first SH frame's words are out of the interleaver)
+
+def test_the_ship():
+    """Annex A: a SH frame Initialization Packet with a service synchronization function of three services"""
+    def field(v, n):
+        return [(v >> (n - 1 - i)) & 1 for i in range(n)]
+    services = [17, 8, 20]
+    body = field(1, 1) + field(0, 8) + field(3, 10) + sum((field(v, 16) for v in services), []) + field(0, 1) + field(0, 4)
+    function = field(8, 8) + field(2 + len(body)//8, 8) + body
+    loop = field(0, 16) + field(len(function)//8, 8) + function
+    packet = (field(0, 1) + field(1, 1) + field(1, 1) + field(0x15, 13) + field(0, 2) + field(1, 2) + field(7, 4)
+              + field(0, 8) + field(0, 8) + field(321, 16) + field(1, 1) + field(0, 14) + field(1, 1) + field(5000, 24)
+              + field(9000, 24) + field(0x12345678, 32) + field(len(loop)//8, 8) + loop + field(0xDEADBEEF, 32))
+    packet = np.array(packet + [1]*(1496 - len(packet)), bool)
+    fcs = rp.link.load("crc/crc16_ccitt_false").encoder.field(packet)
+    link = rp.link.load("header/dvbsh_up")
+    d = rp.Data(np.concatenate((packet, fcs)), flush=True)
+    d/link
+    (m,) = rp.base.control.of(d.stream).messages
+    ship = m[2]["payload"]["ship"] # (the message's fields)
+    assert ship["pointer"] == 321 and ship["crc_32"] == 0xDEADBEEF
+    sync = ship["transmitters"][0]["functions"][0]["service_sync"]
+    assert (sync["start_flag"], sync["position_index"], [s["eframes"] for s in sync["services"]]) == (1, 3, services)
 
 def test_the_16qam_demultiplexer():
     """5.7.1.2: x0, x1, x2, x3 to b0, b2, b1, b3"""

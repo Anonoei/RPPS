@@ -166,20 +166,43 @@ def test_dvbsh_tdm(rng):
 
 @pytest.mark.kernels
 def test_dvbsh_ofdm(rng):
-    from unit.standards.test_dvbsh import CONTINUAL_1K, packets_in, ofdm
-    reference, packets = ofdm(rng, 2)
+    from unit.standards.test_dvbsh import CONTINUAL_1K, TPS_1K, packets_in, ofdm
+    reference, packets = ofdm(rng, 2, signalled=True)
     payload = np.unpackbits(np.frombuffer(b"".join(packets), np.uint8))
     frames = [{"data": part} for part in np.split(payload, 2)]
-    x = _send("dvbsh/ofdm", frames, [{}, {}], 1.0, mode="1k", common_multiplier=1)
+    x = _send("dvbsh/ofdm", frames, [{}, {}], 1.0, mode="1k", common_multiplier=1, cell_id=0x1234)
     assert len(x) == len(reference)
-    # The pilots of every symbol, against the transmitter written from the clauses
+    # The pilots and the signalling carriers (TPS, its parity) of every symbol, against the transmitter written from the clauses
     ours, theirs = (np.fft.fft(v.reshape(-1, 1056)[:, 32:], axis=1) for v in (x, reference))
     for s in range(len(ours)):
         pilots = (np.union1d(np.arange(3*(s % 68 % 4), 853, 12), CONTINUAL_1K) - 426) % 1024
-        assert np.abs(ours[s, pilots] - theirs[s, pilots]).max() < 1e-3
+        known = np.concatenate((pilots, (np.array(TPS_1K) - 426) % 1024))
+        assert np.abs(ours[s, known] - theirs[s, known]).max() < 1e-3
     y = np.concatenate((x, np.zeros(3000, np.complex64)))
     _, got = _receive("dvbsh/ofdm", y, len(y), 64e6/7/8, 1, mode="1k", common_multiplier=1)
     assert packets_in(got["data"], packets) == (0, 45*8)
+    # And from inside a SH frame, found by the TPS it sent
+    x = _send("dvbsh/ofdm", frames + frames, [{}]*4, 1.0, mode="1k", common_multiplier=1)
+    y = np.concatenate((x[100*1056 + 321:], np.zeros(3000, np.complex64)))
+    _, got = _receive("dvbsh/ofdm", y, len(y), 64e6/7/8, 1, mode="1k", common_multiplier=1, start="tps")
+    assert packets_in(got["data"], packets + packets)[1] >= 45*8
+
+@pytest.mark.kernels
+def test_dvbsh_hierarchical(rng):
+    """Two branches taking each cell's high and low priority bits, a take step's padding in each"""
+    from unit.standards.test_dvbsh import packets_in, ofdm
+    reference, (high, low) = ofdm(rng, 2, alpha=2)
+    bits = {k: np.split(np.unpackbits(np.frombuffer(b"".join(v), np.uint8)), 2) for k, v in (("hp", high), ("lp", low))}
+    params = {"mode": "1k", "common_multiplier": 1, "hierarchy": "2"}
+    x = _send("dvbsh/ofdm", [{"hp": bits["hp"][k], "lp": bits["lp"][k]} for k in range(2)], [{}, {}], 1.0, **params)
+    assert len(x) == len(reference)
+    # The scattered pilots as the reference's, and the signal's power as its
+    assert abs(np.mean(np.abs(x)**2)/np.mean(np.abs(reference)**2) - 1) < 0.01
+    y = np.concatenate((x, np.zeros(3000, np.complex64)))
+    _, got = _receive("dvbsh/ofdm", y, len(y), 64e6/7/8, 1, **params)
+    # (the streams come out as their interleavers give them: past the first frame's words)
+    assert all(first == 0 and count >= 45*8 for first, count in
+               (packets_in(got["hp"], high), packets_in(got["lp"], low)))
 
 # ---- the encoder, and what refuses
 
