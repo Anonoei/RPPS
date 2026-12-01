@@ -239,8 +239,7 @@ where its expression holds:
   same constellation, a roll-off the nearest choice. A blind search then tries that one choice
   (`rp.profile.matched(name, {"mod": "8psk", "rolloff": 0.23})` says which), and `rp.profile.Decoder` measures before it
   builds the receiver (a roll-off on the spectrum of 65536 symbols). A value you give wins; where nothing matches, a
-  search tries every choice and the Decoder takes the default. `load(...).rx()` and transmitting use the defaults. Name
-  constellations as a find does (`"8psk"`, not `"psk/8psk"`), or the search won't name the profile.
+  search tries every choice and the Decoder takes the default. `load(...).rx()` and transmitting use the defaults.
 - Expressions join strings with `+` (`{"expr": "'k7_171_133/' + rate"}`) and take `min`, `max`, `abs`, `len`, `ceil`,
   `floor`, `round`, `log2` and `popcount`.
 - A param with a `"table"` (`{"default": 3, "table": "dvbrcs2/waveforms"}`) picks a row of it: its columns fill the

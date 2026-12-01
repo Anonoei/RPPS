@@ -97,6 +97,17 @@ def test_match_profile_takes_the_measured_roll_off(layer):
     assert got[0]["pulse"] == "rrc/0p20"
     assert match_profile(steps)[2]["rolloff"] == "0p35" # (not measured: the default first, as before)
 
+def test_match_profile_reads_a_constellation_in_a_folder_as_a_find_names_it(layer):
+    """"psk/8psk" in a profile is the "8psk" a find says: the same definition"""
+    obj = json.loads(json.dumps(MEASURED))
+    obj["params"]["modulation"]["choices"] = {"qpsk": {"name": "psk/qpsk"}, "8psk": {"name": "psk/8psk"}}
+    obj["steps"][-1] = {"code": "conv", "name": "k7_171_133/5_6"}
+    put(layer, "folders", obj)
+    steps = rp.profile.load("test/folders", modulation="8psk").obj["steps"]
+    found = [dict(st, name="8psk") if st.get("symbol") == "constellation" else st for st in steps]
+    name, _, params = match_profile(found, measured={"mod": "8psk", "rolloff": 0.21})
+    assert name == "test/folders" and params == {"modulation": "8psk", "rolloff": "0p20"}
+
 def test_identify_names_the_profile_at_the_measured_roll_off(layer, rng):
     p = eight(layer)
     d = rp.Data(rng.integers(0, 2, 30000).astype(bool))

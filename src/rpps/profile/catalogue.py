@@ -227,9 +227,11 @@ def _number(v):
     except ValueError:
         return None
 
-def _same_constellation(a, b):
-    fa, fb = (_config.find("constellation", str(x).lower()) for x in (a, b))
-    return fa == fb if fa is not None and fb is not None else str(a).casefold() == str(b).casefold()
+def definition(constellation):
+    """What a constellation's name stands for, to compare two by: its definition's file ("8psk" and "psk/8psk" are one),
+    else the name in lower case (a generated one with no file)"""
+    name = str(constellation).lower()
+    return _config.find("constellation", name) or name
 
 def _matched(decl, measured):
     out = {}
@@ -238,7 +240,7 @@ def _matched(decl, measured):
             continue
         pairs = _compared(spec)
         if spec["from"] == "mod":
-            hit = next((c for c, v in pairs if _same_constellation(v, x)), None)
+            hit = next((c for c, v in pairs if definition(v) == definition(x)), None)
         else:
             hit = min(pairs, key=lambda cv: abs(_number(cv[1]) - x))[0]
         if hit is not None:

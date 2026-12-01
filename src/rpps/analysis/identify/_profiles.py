@@ -36,11 +36,12 @@ def _codes_in_branches(steps):
 
 
 def _symbol_steps(steps):
-    """(differential?, constellation name) of a profile's symbol steps"""
+    """(differential?, constellation definitions, steps) of a profile's symbol steps"""
     diff = any(s.get("symbol") == "differential" for s in steps)
     cons = [s for s in steps if s.get("symbol") == "constellation"]
+    from ...profile.catalogue import definition
     from ...profile.steps import constellation
-    return diff, [constellation(s).name for s in cons], cons
+    return diff, [definition(constellation(s).name) for s in cons], cons
 
 
 def _profile_codes():

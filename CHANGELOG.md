@@ -34,6 +34,8 @@ what to use instead.
   spectrum once.
 
 ### Fixed
+- A blind search names a profile that writes its constellation with its folder (`"psk/8psk"`): it compared the names as
+  text, and a find says `"8psk"`.
 - `analysis.framing.marked.layer` looks behind every sync marker that repeats, not only the commonest: a short one
   matching by chance (the ADS-B preamble) hid CCSDS frames, so `ccsds/tm_concat` often went unnamed after a slow
   Reed-Solomon search.
