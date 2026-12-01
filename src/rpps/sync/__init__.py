@@ -29,7 +29,7 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | frame starts | `FrameSync` (a preamble and the best word of a header code; or named alternatives, Zadoff-Chu sets, a word mid-burst, real levels, what the match says: word, scale, cfo, esn0, modulation; `period`: a grid of frames running on from each match, for a word that comes only every so many frames; a profile's `cpm`: the word modulated, found among oversampled samples), `Delimiter` (a word among bits) | `frame`, `delimit` |
 | alignment on bits | `Align` (markers, patterns, polarity; or a check, `checks`: a code's parity and offset words, a CRC, a constant weight, repeated copies; `stride`: only at whole frames), `Puncture` (puncture phase), `Skip` (a known start) | `align`, `puncture`, `skip` |
 | asynchronous characters; on-off keying by run lengths | `StartStop` (`StartStopTx`), `RunTiming` (`RunTimingTx`) | `startstop`, `runs` |
-| modulation (PSK, QAM, APSK), rate, roll-off, offset | `Acquire` (`detect` once; roll-off: `rate.find_rolloff`, `rolloff.fit_rolloff`), `Lock` (a snapshot: `Lock.find`, `lock.update`; contiguous blocks joined: `lock.follow`) | |
+| modulation (PSK, QAM, APSK), rate, roll-off, offset | `Acquire` (`detect` once; roll-off: `rate.find_rolloff`, `rolloff.fit_rolloff`), `Lock` (a snapshot: `Lock.find`, `lock.update`; contiguous blocks joined: `lock.follow`); `cumulants.classify` | |
 | channel code, bit map, alignment | `AcquireFEC` | |
 | known patterns anywhere in time and frequency (tone arrays, chirps, spreading codes, preambles) | `PatternSearch` (`search`: the detections alone): FFT correlation of a pattern definition's segments over delay, frequency and drift at a false-alarm-controlled threshold, one block per detection, moved to 0 Hz (rpps.sync.pattern_search) | `search` |
 | a continuous spreading code | `PatternTrack`: found by the search, then delay and frequency tracked, so that despreading follows | `follow` |
@@ -84,7 +84,7 @@ from .. import _config
 
 from .acquire import Acquire, Detection, Lock, detect, track_timing
 from .time.mat import best_tau, matrix_mf, centres_in
-from . import rate, quality
+from . import rate, quality, cumulants
 from .rate import find_baud, find_rate
 from .acquire_fec import AcquireFEC
 from .align import Align

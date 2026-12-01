@@ -7,7 +7,7 @@
     python tools/bench_modclass.py --jobs 8 --update-baseline       # keep them in .benchmarks/ (--check compares)
 
 Detectors:
-    cumulants-blind   rpps.analysis.modulation.cumulants.classify(symbols): timed symbols, any carrier phase, the
+    cumulants-blind   rpps.sync.cumulants.classify(symbols): timed symbols, any carrier phase, the
                       noise share fitted. QAM and ASK orders do not separate blind (see classify), so for those a
                       family match counts and the threshold is marked *
     cumulants-aided   the same with esn0_db given (the true Es/N0): QAM and ASK orders separate
@@ -73,7 +73,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import rpps as rp  # noqa: E402
 from rpps import symbol  # noqa: E402
-from rpps.analysis.modulation import cumulants  # noqa: E402
+from rpps.sync import cumulants  # noqa: E402
 from rpps.signal.filters.shaping import rrc_pulse  # noqa: E402
 
 import _bench  # noqa: E402

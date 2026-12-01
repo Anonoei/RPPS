@@ -20,6 +20,7 @@ baseband signal holding everything else:
 """
 import numpy as np
 
+from ...math import spectral
 from ..spectrum import cyclic
 from ..spectrum.cyclic import comb_rate
 
@@ -90,7 +91,7 @@ def analyze(x, Fs, pfa=1e-6, loop=200.0, lo=None, candidates=4, max_samples=2**2
     # it, it would spread over many fine bins under a steady spur), each judged by the share it holds when tracked
     span = int(min(len(x), max(4096, 2**int(np.log2(4*Fs/loop)))))
     xs = x[:span]
-    ls = [l for l in cyclic.lines(xs/np.sqrt(np.mean(np.abs(xs)**2)), Fs, -Fs/2, Fs/2, pfa, top=candidates) if l.significant]
+    ls = [l for l in spectral.lines(xs/np.sqrt(np.mean(np.abs(xs)**2)), Fs, -Fs/2, Fs/2, pfa, top=candidates) if l.significant]
     if not ls:
         return PM(why="no carrier line")
     best = None
@@ -103,8 +104,8 @@ def analyze(x, Fs, pfa=1e-6, loop=200.0, lo=None, candidates=4, max_samples=2**2
     if share < MIN_SHARE:
         return PM(why=f"the line at {fc:.1f} Hz holds {100*share:.1f}% of the power: a pilot or a leak")
     lo = 2*loop if lo is None else lo
-    lp = [l for l in cyclic.lines(phi, Fs, lo, Fs/2, pfa, top=12) if l.significant]
-    l2 = [l for l in cyclic.lines(phi**2, Fs, lo, Fs/2, pfa, top=12) if l.significant]
+    lp = [l for l in spectral.lines(phi, Fs, lo, Fs/2, pfa, top=12) if l.significant]
+    l2 = [l for l in spectral.lines(phi**2, Fs, lo, Fs/2, pfa, top=12) if l.significant]
     tol = lambda f: 2e-3*f + 2*Fs/len(phi)
     # phi's spectrum in coarse bins, against its floor: where a band (a subcarrier with data on it) is
     nb = 256

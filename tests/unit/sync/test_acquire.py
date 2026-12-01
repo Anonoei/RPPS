@@ -158,5 +158,6 @@ def test_candidates_of_one_symmetry_share_the_carriers_estimate(rng, monkeypatch
     assert sorted(carriers) == sorted({A.symmetry(p) for p in cands.values()})
     estimated, real = [], A.drift
     monkeypatch.setattr(A, "drift", lambda y, M, **k: (estimated.append(M) if k.get("offset") else None) or real(y, M, **k))
+    monkeypatch.setattr(A, "first_line", lambda y: None) # (every candidate scored)
     A.detect(np.repeat(y, 4).astype(np.complex64), 4.0, baud=1.0, betas=[0.25, 0.35])
     assert sorted(estimated) == sorted(2*sorted(carriers))

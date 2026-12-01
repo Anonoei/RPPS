@@ -21,6 +21,7 @@ the code.
 """
 import numpy as np
 
+from ...math import spectral
 from ..spectrum import cyclic
 
 class Period:
@@ -163,7 +164,7 @@ def chip_rate(x, Fs, lag, min_sps=2.0, pfa=1e-3, fluct=None, fine=None):
     multiple, at most Fs / min_sps; without one (far under the noise), from the width of the fluctuation peak (`fluct`,
     Period.fluct, and `fine`, Period.fine, for the narrow search): a chip. Returns (chip rate Hz, chips a period, the period refined: chips / chip rate, s)"""
     x = np.asarray(x, dtype=np.complex128)
-    ls = [l for l in cyclic.lines(np.abs(x)**2, Fs, 2*Fs/lag, Fs/min_sps, pfa, top=16) if l.significant]
+    ls = [l for l in spectral.lines(np.abs(x)**2, Fs, 2*Fs/lag, Fs/min_sps, pfa, top=16) if l.significant]
     best = None
     for l in sorted(ls, key=lambda l: -l.strength):
         k = round(l.freq*lag/Fs)

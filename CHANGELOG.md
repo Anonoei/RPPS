@@ -7,6 +7,9 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- `analysis.spectrum.cyclic.lines` and `Line` moved to `rpps.math.spectral`.
+- `analysis.modulation.cumulants` moved to `rpps.sync.cumulants`; only `classify` (stable API) stays under the old name,
+  with a `DeprecationWarning`, until the next release.
 - An unknown key in a composite check's part is a `ConfigError` (it was ignored).
 
 ### Added
@@ -41,6 +44,11 @@ what to use instead.
   spectrum once. A preamble several profiles read is searched once.
   `sync.detect` and `Lock` estimate a carrier once a roll-off and symmetry, for every candidate that shares it (the same
   results).
+- `sync.detect` scores only the constellations the symbols' powers leave possible: the first of the 2nd, 4th, 8th, 12th
+  and 16th with a spectral line (`sync.acquire.first_line`, `worth_scoring`). With no such line, or one in the symbols
+  themselves (a spur, DC, a repeating pattern), all are scored. `Detection.scores` holds those scored.
+- `Lock.update` rechecks the one modulation the block's cumulants look most like, where that isn't the kept one, instead
+  of the search's two runners-up: it notices more changes and usually scores nothing.
 
 ### Fixed
 - A blind search names a profile that writes its constellation with its folder (`"psk/8psk"`): it compared the names as

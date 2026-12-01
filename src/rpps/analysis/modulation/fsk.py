@@ -7,7 +7,7 @@
 
 A constant-envelope signal carries its data in its frequency: the discriminator output f(t) = d/dt arg x / (2 pi) is a
 pulse-amplitude signal whose levels are the tones. So:
-  rate    the symbol rate is a line of f^2 / (df)^2 (rpps.analysis.spectrum.cyclic.lines: significant or not, with a P_fa)
+  rate    the symbol rate is a line of f^2 / (df)^2 (rpps.math.spectral.lines: significant or not, with a P_fa)
   timing  transitions (df)^2 pulse once a symbol at the symbol boundaries; the centres are half a symbol later
   tones   f at the centres clusters at M equally spaced levels: M (2, 4, 8) is the largest whose clusters are well apart
           (spacing over 4 rms widths); spacing / rate is the modulation index h (0.5 MSK, 1 Sunde's FSK)
@@ -16,9 +16,9 @@ pulse-amplitude signal whose levels are the tones. So:
 """
 import numpy as np
 
+from ...math import spectral
 from ..spectrum.cyclic import spectrum_floor
 
-from ..spectrum import cyclic
 from ..spectrum.cyclic import comb_rate
 from ...wave.fm import discriminate
 
@@ -28,7 +28,7 @@ SPLIT = 2.5 # Width a cluster must shrink by when split for its halves to be two
 ISI_GAUSSIAN = 0.06 # Neighbours pulling a symbol this far (tone spacings) off its tone: a pulse longer than a symbol
 
 class FSK:
-    """Result of `analyze`. M: tones (None: not FSK). baud (Hz), baud_line (cyclic.Line), spacing (Hz between adjacent
+    """Result of `analyze`. M: tones (None: not FSK). baud (Hz), baud_line (rpps.math.spectral.Line), spacing (Hz between adjacent
     tones), h (spacing / baud), deviation (Hz, of the outer tones from the centre), centre (Hz: the carrier offset),
     levels (Hz, the tones), separation (spacing over the clusters' rms width), isi (how far neighbours pull a symbol off its tone, in spacings:
     ~0 rectangular, 0.1 and more Gaussian / partial response),
@@ -197,7 +197,7 @@ def analyze(x, Fs, lo=None, hi=None, pfa=1e-3, mask=True, force=False, max_sampl
             hi_k = hi
         fk = _smooth(f, k)
         for z, kind in ((fk**2, f"f^2/{k}"), (np.diff(fk)**2, f"(df)^2/{k}")):
-            for l in cyclic.lines(z, Fs, lo, hi_k, pfa, top=4):
+            for l in spectral.lines(z, Fs, lo, hi_k, pfa, top=4):
                 if l.significant:
                     l.kind = kind
                     lines.append(l)

@@ -17,11 +17,8 @@ spectral lines a stationary signal (noise, OFDM without its prefix, a carrier wi
   |d|^2    d = the instantaneous frequency (x[n] conj(x[n-1])): a line at the symbol rate for a constant-envelope signal
            (FSK, MSK, CPM) whose |x|^2 is flat
 
-Each line is tested against the spectrum around it. Without a line, the power of a periodogram bin is exponential about its
-local mean, so a bin `r` times over the floor happens with probability exp(-r); over K bins searched, the chance noise
-alone gives one that high is P_fa = 1 - (1 - exp(-r))^K; the floor is itself estimated from about m bins, which makes the
-tail (1 + r/m)^-m instead. A line is significant when P_fa is under `pfa`. The floor is the
-local median over ln 2 (robust to the lines themselves).
+Each line is tested against the spectrum around it, and significant when the chance noise gives one so high is under
+`pfa` (rpps.math.spectral.lines).
 
 The band the signal occupies is estimated first (Welch PSD over its floor) and everything else is filtered off (a Wiener
 mask), so the noise outside the signal does not dilute the lines.
@@ -30,30 +27,13 @@ mask), so the noise outside the signal does not dilute the lines.
 """
 import numpy as np
 
-from ...math.interp import parabolic_offset
+from ...math import spectral
 
 HARMONICS = 12 # The highest harmonic of a rate a line is taken to be (lines weaken; any R has a high one near any f)
 CONSTANT_ENVELOPE = 1.2 # E|x|^4/(E|x|^2)^2 under this: FM, FSK, MSK, CPM (filtered PSK is 1.3 and more)
 KINDS = ("|x|^2", "x", "x^2", "x^4", "x^8", "|d|^2")
 ORDER_NAMES = {1: "a residual carrier / pilot", 2: "BPSK / ASK (2-fold)", 4: "QPSK / QAM / APSK (4-fold)",
                8: "8PSK (8-fold)", 12: "12-fold (an APSK outer ring)", 16: "16PSK (16-fold)"}
-
-class Line:
-    """A spectral line of a nonlinearity of the signal. kind: one of KINDS. freq: where it is (Hz; for x^M, M times the
-    carrier offset). strength: its power over the local floor (linear). pfa: chance noise gives one that strong in the
-    band searched. significant: pfa under the threshold asked for"""
-    __slots__ = ("kind", "freq", "strength", "pfa", "significant")
-    def __init__(self, kind, freq, strength, pfa, significant):
-        self.kind, self.freq, self.strength, self.pfa, self.significant = kind, freq, strength, pfa, significant
-
-    @property
-    def db(self):
-        return 10*np.log10(max(self.strength, 1e-30))
-
-    def __str__(self):
-        return f"{self.kind} line at {self.freq:.1f} Hz, {self.db:.1f} dB over the floor (P_fa {self.pfa:.1e})"
-
-    __repr__ = __str__
 
 class Features:
     """Result of `features`.
@@ -92,60 +72,6 @@ class Features:
         return "; ".join(out)
 
     __repr__ = __str__
-
-def _floor(p, width):
-    """Local mean of exponential bins: running median over `width` bins / ln 2"""
-    width = max(5, int(width) | 1)
-    if len(p) <= width:
-        return np.full_like(p, np.median(p)/np.log(2))
-    h = width//2
-    pad = np.concatenate((p[h:0:-1], p, p[-2:-h-2:-1]))
-    from numpy.lib.stride_tricks import sliding_window_view
-    # Medians over a strided set of windows, interpolated: a full running median is slow for long spectra
-    step = max(1, width//8)
-    centers = np.arange(0, len(p), step)
-    med = np.median(sliding_window_view(pad, width)[centers], axis=1)
-    return np.interp(np.arange(len(p)), centers, med)/np.log(2)
-
-def lines(z, Fs, lo, hi, pfa=1e-3, top=4, pad=2, width=None, exclude=None):
-    """Significant spectral lines of the sequence `z` (sampled at Fs) between lo and hi Hz (negative frequencies allowed for
-    a complex z): up to `top` Lines, strongest first, each at least `exclude` Hz from a stronger one (default 4 bins)"""
-    z = np.asarray(z)
-    n = len(z)
-    if n < 64:
-        return []
-    w = np.hanning(n)
-    z = (z - np.mean(z))*w if np.isrealobj(z) else z*w
-    N = pad*n
-    P = np.abs(np.fft.fft(z, N))**2/np.sum(w**2)
-    f = np.fft.fftfreq(N, 1/Fs)
-    order = np.argsort(f)
-    P, f = P[order], f[order]
-    width = width or 128*pad + 1
-    fl = _floor(P, width)
-    m = max(4.0, 0.43*width/pad) # Effective exponential samples behind a median floor (Hann: ~1.5 bins each)
-    r = P/np.maximum(fl, 1e-300)
-    band = (f >= lo) & (f <= hi)
-    if not band.any():
-        return []
-    K = max(1, int(band.sum()//pad)) # independent bins searched
-    idx = np.flatnonzero(band)
-    exclude = 4*Fs/n if exclude is None else exclude
-    out = []
-    rb = r[idx].copy()
-    for _ in range(top):
-        j = int(np.argmax(rb))
-        if rb[j] <= 0:
-            break
-        k = idx[j]
-        d = parabolic_offset(*np.log(P[k-1:k+2] + 1e-300)) if 0 < k < N - 1 else 0.0
-        fk = f[k] + d*Fs/N
-        s = float(r[k])
-        q = np.exp(-m*np.log1p(s/m)) # One bin over s: (1 + s/m)^-m, the floor itself being an estimate
-        p = float(-np.expm1(K*np.log1p(-min(q, 1 - 1e-16)))) # Any of K bins: 1 - (1 - q)^K
-        out.append(Line(None, float(fk), s, p, p < pfa))
-        rb[np.abs(f[idx] - f[k]) < exclude] = 0
-    return out
 
 def spectrum_floor(S, q=10, stop_db=50.0):
     """The noise floor of a power spectrum: its q-th percentile, the bins more than `stop_db` under the median left out
@@ -224,7 +150,7 @@ def _tag(ls, kind):
     return ls
 
 def comb_rate(lines, Fs, lo=0.0, explain=0.85):
-    """The symbol rate behind a set of significant lines (cyclic.Line) of a nonlinearity of the signal: every line is a
+    """The symbol rate behind a set of significant lines (rpps.math.spectral.Line) of a nonlinearity of the signal: every line is a
     harmonic k R, or one folded about the sample rate, Fs - k R. The rate is the largest R whose harmonics explain
     explaining the most of the lines' strength (dB over the floor, summed), within (1 - `explain`)/3 of the best: a
     submultiple of R explains them as well but is smaller, a multiple leaves R's own line unexplained. Returns (R, the strongest line on R's comb)"""
@@ -288,7 +214,7 @@ def _at_symbols(x, Fs, baud, orders, pfa):
     n = np.arange(len(x))
     out = {}
     for M in orders:
-        ls = lines(s**M, baud, -baud/2, baud/2, pfa, top=1)
+        ls = spectral.lines(s**M, baud, -baud/2, baud/2, pfa, top=1)
         if not ls:
             continue
         l = ls[0]
@@ -330,10 +256,10 @@ def _features(x, Fs, lo, hi, pfa, orders, mask):
     # A sequence that varies only by rounding (a constant, a pure carrier) has no lines, though its residue, scored against a
     # floor of the same residue, would show some
     e = np.abs(x)**2
-    sq = _tag(lines(e, Fs, lo, hi, pfa), "|x|^2") if np.ptp(e) > 1e-9*np.max(e) else []
+    sq = _tag(spectral.lines(e, Fs, lo, hi, pfa), "|x|^2") if np.ptp(e) > 1e-9*np.max(e) else []
     d = x[1:]*np.conj(x[:-1])
     d = np.angle(d)
-    dd = _tag(lines(d**2, Fs, lo, hi, pfa), "|d|^2") if np.ptp(d) > 1e-9 else []
+    dd = _tag(spectral.lines(d**2, Fs, lo, hi, pfa), "|d|^2") if np.ptp(d) > 1e-9 else []
     out["lines"] += sq + dd
     sig_sq = [l for l in sq if l.significant]
     base = None
@@ -341,14 +267,14 @@ def _features(x, Fs, lo, hi, pfa, orders, mask):
         R, _ = comb_rate(sig_sq, Fs, lo)
         base = min(sig_sq, key=lambda l: abs(l.freq - R)) if any(abs(l.freq - R) < 2e-3*R for l in sig_sq) else None
         if base is None:
-            base = Line("|x|^2", R, max(l.strength for l in sig_sq), min(l.pfa for l in sig_sq), True)
+            base = spectral.Line("|x|^2", R, max(l.strength for l in sig_sq), min(l.pfa for l in sig_sq), True)
     sig_dd = [l for l in dd if l.significant]
     disc = None
     if sig_dd:
         R, _ = comb_rate(sig_dd, Fs, lo)
         disc = min(sig_dd, key=lambda l: abs(l.freq - R))
         if abs(disc.freq - R) >= 2e-3*R:
-            disc = Line("|d|^2", R, max(l.strength for l in sig_dd), min(l.pfa for l in sig_dd), True)
+            disc = spectral.Line("|d|^2", R, max(l.strength for l in sig_dd), min(l.pfa for l in sig_dd), True)
     if disc is not None and env < CONSTANT_ENVELOPE:
         # FSK / MSK / CPM: |x|^2 is flat on air, and the band filter's ripple puts lines (at twice the rate) in it
         out.update(baud=disc.freq, baud_line=disc, baud_from="|d|^2")
@@ -357,7 +283,7 @@ def _features(x, Fs, lo, hi, pfa, orders, mask):
     xs = x/np.sqrt(max(p2, 1e-300))
     found = {}
     for M in orders:
-        ls = _tag(lines(xs**M, Fs, -Fs/2, Fs/2, pfa, top=3), "x" if M == 1 else f"x^{M}")
+        ls = _tag(spectral.lines(xs**M, Fs, -Fs/2, Fs/2, pfa, top=3), "x" if M == 1 else f"x^{M}")
         out["lines"] += ls
         if ls and ls[0].significant:
             found[M] = ls[0]

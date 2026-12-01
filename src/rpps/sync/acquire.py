@@ -26,7 +26,9 @@ import numpy as np
 from ..base import Stage
 from ..errors import ConfigError, NoLock
 from ..math.interp import peak
+from ..math import spectral
 from ..math.prob import mixture_variance
+from . import cumulants
 from .rate import find_baud, find_rolloff, nearest_rolloff
 from .time.mat import matrix_mf, centres_in, best_tau
 from .quality import measure, decide, errors, summary, m2m4
@@ -51,7 +53,7 @@ class Detection:
         "mod", "baud", "sps", "beta", "tau",
         "cfo", "phase", "M", "gain",
         "scores", "n", "esn0", "ebn0", "line",
-        "best", "how", "given", "null", "rolloff", "drift", "pulse"
+        "best", "how", "given", "null", "rolloff", "drift", "pulse", "tried"
     )
     def __init__(self, **kw):
         for k in self.__slots__:
@@ -178,6 +180,46 @@ def _carrier(y, M, pad=4):
             cfo += w/(2*np.pi)
         turned = np.angle(np.sum(y1**M))
     return y1, cfo, turned
+
+LADDER = (2, 4, 8, 12, 16) # The powers stepped through: a PSK's point count, an APSK's outer ring's
+LINE_PFA = 1e-4 # The chance noise gives a line that counts (rpps.math.spectral.lines)
+SEEN = 0.1 # |E s^M| a constellation needs to make the line at M
+SURE = 0.8 # |E s^M| that would have shown at a lower power (32QAM's 0.73 at 8 falls short of a line at times)
+HELD = 0.5 # What a line holds of unit symbols' power M to count: less may be a part of them (a BPSK preamble)
+LINE_MIN = 256 # Symbols under which no line is looked for
+
+def first_line(y):
+    """The first power M of LADDER at which symbols y**M show a carrier line, None for none
+
+    y: unit rms. A line counts when it holds HELD. None too where y itself has one (DC, a spur, a repeating pattern:
+    every power would show its own) and under LINE_MIN symbols"""
+    if len(y) < LINE_MIN:
+        return None
+    w = np.hanning(len(y))
+    def shows(z, held=0.0):
+        found = spectral.lines(z, 1.0, -0.5, 0.5, LINE_PFA, top=1)
+        return bool(found) and found[0].significant and (
+            not held or abs(np.sum(z*w*np.exp(-2j*np.pi*found[0].freq*np.arange(len(z))))) >= held*np.sum(w))
+    if shows(y):
+        return None
+    return next((M for M in LADDER if shows(y**M, HELD)), None)
+
+def worth_scoring(cands, M):
+    """The candidates {name: points} a first line at power M (`first_line`) leaves possible
+
+    Those that make a line there (SEEN) and none surely lower (SURE); at least two, so that the winner has something to
+    lead (alone, the one nearest it in points joins it: what it is most often taken for). All of them with no line, or
+    none that could make it"""
+    if M is None or len(cands) <= 2:
+        return cands
+    moment = lambda pts, L: abs(np.mean(pts**L))
+    keep = [n for n, p in cands.items() if moment(p, M) >= SEEN and all(moment(p, L) < SURE for L in LADDER if L < M)]
+    if not keep:
+        return cands
+    if len(keep) < 2:
+        size = len(cands[keep[0]])
+        keep.append(min((n for n in cands if n not in keep), key=lambda n: abs(len(cands[n]) - size)))
+    return {n: p for n, p in cands.items() if n in keep}
 
 def drift(y, M, blocks=32, min_block=64, sigmas=4.0, segments=8, min_segment=256, offset=False):
     """The phase curvature c (radians a symbol^2) a drifting carrier leaves on symbols y.
@@ -312,7 +354,7 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
         gain = np.sqrt(np.mean(np.abs(y)**2))
         y = y / gain
         ycs, fits, carriers = {}, {}, {}
-        for name, pts in cands.items():
+        for name, pts in worth_scoring(cands, first_line(y)).items():
             M = symmetry(pts)
             yc, cfo, phase = correct(y, pts, M, carriers=carriers)
             ycs[name] = (yc, pts)
@@ -327,7 +369,7 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
             best = (scores[top], Detection(
                 mod=top, baud=baud, sps=sps, beta=beta, tau=tau,
                 cfo=cfo*baud, phase=phase, M=M, gain=gain,
-                scores=scores, n=len(y), esn0=q.esn0_db, ebn0=q.ebn0_db, line=line,
+                scores=scores, tried=tuple(cands), n=len(y), esn0=q.esn0_db, ebn0=q.ebn0_db, line=line,
                 best=top, how=how, given=esn0, null=null_score(y), rolloff=rolloff,
                 drift=float(2*c/(2*np.pi)*baud**2) # (cycles a symbol^2 at baud^2: Hz/s)
             ))
@@ -352,7 +394,7 @@ class Lock:
     symbols: matched-filtered, frequency and phase corrected, unit rms, at `centres` (sample positions in the block)
     points: the constellation (unit rms). quality: rpps.sync.quality.Quality of the symbols
     stale: why the lock no longer fits (Es/N0 fell `drop_db` below the search's, the rate moved more than `drift` from
-        it, or one of the search's RECHECK runners-up now fits better), None while it does
+        it, or another of the search's candidates now fits better), None while it does
     x: the block the lock is of (after `follow`, with the end of the one before that the filter needs)
     end: the stream position just past x, when `at` gave where x starts (None otherwise)
 
@@ -365,7 +407,6 @@ class Lock:
     MIN_SYMBOLS = 16 # Fewer symbols in a block are no measurement
     RECHECK_MARGIN = 0.05 # nats/symbol another modulation must lead by to call the lock stale (a QPSK lock on 8PSK at
     # 6 dB Es/N0: 8PSK leads by about 0.1; the right one leads the next by 0.13 there, more above)
-    RECHECK = 2 # The search's runners-up rescored every block (all seven candidates would cost an update 2.4 times as much)
 
     @classmethod
     def find(cls, x, Fs, names=None, betas=None, span=8, baud=None, lock=5.0, min_samples=1024,
@@ -404,8 +445,9 @@ class Lock:
         this lock's (`track_timing`, `rounds` times), cfo and phase measured afresh, no search. Returns a new Lock;
         raises NoLock when x holds too few symbols
 
-        recheck: score the other modulations the search tried on these symbols (the same matched filter output), and
-        call the lock stale when one fits better by RECHECK_MARGIN: at low SNR a change of modulation can cost less Es/N0
+        recheck: where the cumulants of these symbols look most like another modulation the search tried
+        (rpps.sync.cumulants), score it beside the kept one (the same matched filter output), and call the lock stale
+        when it fits better by RECHECK_MARGIN: at low SNR a change of modulation can cost less Es/N0
         than `drop_db`. at: the stream position of x[0], when known (for `follow`)"""
         x = self._samples(x)
         d = self.det
@@ -466,7 +508,7 @@ class Lock:
         x = self._samples(x)
         with self._numbers():
             det = detect(x, self.Fs, [self.det.mod], (self.det.beta,), self.span, baud=baud)
-            det.scores = self.found.scores # (only the kept modulation was scored)
+            det.scores, det.tried = self.found.scores, self.found.tried # (only the kept modulation was scored)
             lk = self._make(x, self.Fs, det, self.points, self.span, det, self.drop_db, self.drift)
         return self._made(lk, x, det)
 
@@ -530,17 +572,17 @@ class Lock:
                 lk.stale = f"Es/N0 {q.esn0_db:.1f} dB, {found.esn0 - q.esn0_db:.1f} dB under the search's"
             elif abs(det.sps/found.sps - 1) > drift:
                 lk.stale = f"rate {det.baud:.6g} Bd, {abs(det.sps/found.sps - 1)*1e6:.0f} ppm from the search's"
-            elif recheck and found.scores and len(found.scores) > 1:
-                # scored as the search scores (score_all), on this block's symbols
-                ycs = {det.mod: (syms, points)}
-                rivals = sorted((n for n in found.scores if n != det.mod), key=found.scores.get, reverse=True)[:cls.RECHECK]
-                for name, pts in candidates(rivals).items():
-                    ycs[name] = (correct(z, pts, symmetry(pts), carriers=carriers)[0], pts)
-                others, _ = score_all(ycs, found.given)
-                own = others.pop(det.mod)
-                best = max(others, key=others.get)
-                if others[best] > own + cls.RECHECK_MARGIN:
-                    lk.stale = f"looks like {best} now ({others[best] - own:.2f} nats/symbol over {det.mod})"
+            elif recheck and len(found.tried or ()) > 1:
+                # The cumulants name what the block looks most like; the likelihood judges it, scored as the search scores
+                seen = candidates(found.tried)
+                best = cumulants.classify(syms, points=seen)[0].name
+                if best != det.mod:
+                    pts = seen[best]
+                    rival = correct(z, pts, symmetry(pts), carriers=carriers)[0]
+                    scores, _ = score_all({det.mod: (syms, points), best: (rival, pts)}, found.given)
+                    lead = scores[best] - scores[det.mod]
+                    if lead > cls.RECHECK_MARGIN:
+                        lk.stale = f"looks like {best} now ({lead:.2f} nats/symbol over {det.mod})"
         return lk
 
     # ---- what an analyser shows of the block
