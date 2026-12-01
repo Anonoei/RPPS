@@ -1,5 +1,7 @@
 """Scans of hard bits for block / LDPC codes, whiteness and Reed-Solomon (rpps.analysis.identify)"""
+import copy
 import functools
+import hashlib
 
 import numpy as np
 
@@ -279,6 +281,21 @@ def scan_rs(bits, names=None, interleavers=True):
         branch (the byte the deinterleaver is started at), phase (the codeword's start in what it gives),
         interleaver (its config name or None), words_ok, decoded (scored on decodes, not zero syndromes)
     """
+    from ... import _config, _effort
+    from ...code.coding import search_memo
+    memo = search_memo() # A search scans the same bits again (the blind pass over a window, solve on what it decodes)
+    if memo is not None:
+        bits = np.asarray(bits, dtype=np.uint8)
+        key = ("scan_rs", hashlib.sha1(bits.tobytes()).digest(), len(bits), None if names is None else tuple(names),
+               interleavers, _effort.choice("rs_decode_scan", True), _config.state())
+        if key not in memo:
+            memo[key] = _scan(bits, names, interleavers)
+        return copy.deepcopy(memo[key]) # (a caller adds to its hypotheses' params)
+    return _scan(bits, names, interleavers)
+
+
+def _scan(bits, names, interleavers):
+    """`scan_rs` itself"""
     from ..framing.marked import chance
     from ...math.prob import z_critical
     hyps, trials, short = _scan_rs(bits, names, interleavers, _rs_zero, lambda code: 256.0**-code.nroots, False, _RS_PROBE)

@@ -23,3 +23,21 @@ def test_an_interleaver_is_run_only_for_a_code_tried_behind_it(monkeypatch, rng)
     _scans._scan_rs(rng.integers(0, 2, 8*204*20).astype(np.uint8), [name], True, _scans._rs_zero,
                     lambda code: 256.0**-code.nroots, False, 8)
     assert not ran & skipped
+
+def test_a_search_scans_the_same_bits_once(monkeypatch, rng):
+    bits = rng.integers(0, 2, 8*204*40).astype(np.uint8)
+    runs, real = [], _scans._scan_rs
+    monkeypatch.setattr(_scans, "_scan_rs", lambda *a: runs.append(a[0].tobytes()) or real(*a))
+    with rp.code.sharing():
+        first = _scans.scan_rs(bits, ["rs/204_188"])
+        n = len(runs)
+        for h in first[0]:
+            h.params["pattern"] = "mine" # (what a caller adds to its hypotheses is its own)
+        again = _scans.scan_rs(bits.copy(), ["rs/204_188"])
+        assert len(runs) == n and again[1:] == first[1:]
+        assert all("pattern" not in h.params for h in again[0])
+        _scans.scan_rs(bits ^ 1, ["rs/204_188"])
+        assert len(runs) > n
+    _scans.scan_rs(bits, ["rs/204_188"])
+    _scans.scan_rs(bits, ["rs/204_188"])
+    assert len(runs) >= 4*n # (outside a search nothing is kept)

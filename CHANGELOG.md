@@ -22,8 +22,8 @@ what to use instead.
 - `analysis.profile` runs the blind tools on a signal only where no shipped profile (framed, or of a fixed rate) has
   verified itself by its own checks. Such a signal's `fec` carries no blind guesses.
 - `analysis.profile` is faster: codes and shipped definitions are built once a search, the Reed-Solomon scan
-  deinterleaves only for codes it tries, a frame-sync profile is built only where its preamble is found, and
-  candidates on one channel share its samples.
+  deinterleaves only for codes it tries and scans the same bits once, a frame-sync profile is built only where its
+  preamble is found, and candidates on one channel share its samples.
 
 ## 0.8.0 (2026-11-30)
 
