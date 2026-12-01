@@ -1,6 +1,7 @@
 """Params picked by what was measured (a param's "from": "mod" or "rolloff"): rp.profile.matched, the variants a blind
 search tries, and rp.profile.Decoder"""
 import json
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -382,6 +383,17 @@ def test_acquire_fits_the_pulse_only_when_asked(layer, rng):
         d = rp.Data(z.astype(np.complex64), Fs=Fs, flush=True)
         out = d + rp.sync.Acquire(pulses=pulses)
         assert out.stream.det.pulse == want
+
+def test_a_search_works_out_the_roll_offs_asked_for_once(layer, monkeypatch):
+    catalogue = sys.modules["rpps.profile.catalogue"] # (the name in rp.profile is the function)
+    real, read = catalogue._definition, []
+    monkeypatch.setattr(catalogue, "_definition", lambda name: read.append(name) or real(name))
+    with rp.code.sharing():
+        first = rp.profile.rolloffs()
+        n = len(read)
+        assert rp.profile.rolloffs() == first and len(read) == n > 0
+    rp.profile.rolloffs()
+    assert len(read) == 2*n # (outside a search: as the files say now)
 
 def test_a_chain_asks_for_what_the_profiles_pick_by(layer):
     from rpps.analysis.signal_profile._chain import _Chain

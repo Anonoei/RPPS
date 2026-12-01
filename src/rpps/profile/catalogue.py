@@ -174,6 +174,11 @@ def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None
 def rolloffs(names=None):
     """The roll-offs the params "from": "rolloff" choose among, sorted, of profiles `names` (default: those a search
     tries): what to fit a pulse by (rpps.sync.rolloff)"""
+    from ..code.coding import search_memo
+    memo = search_memo() if names is None else None # (a search asks for every signal: worked out once)
+    key = ("rolloffs", _config.state())
+    if memo is not None and key in memo:
+        return list(memo[key])
     out = set()
     for n in _names() if names is None else names:
         try:
@@ -185,6 +190,8 @@ def rolloffs(names=None):
         for spec in decl.values():
             if isinstance(spec, dict) and spec.get("from") == "rolloff" and spec.get("choices"):
                 out |= {x for _, v in _compared(spec) if (x := _number(v)) is not None}
+    if memo is not None:
+        memo[key] = sorted(out)
     return sorted(out)
 
 def _names():
