@@ -64,3 +64,62 @@ def test_candidates_on_one_channel_share_its_samples(monkeypatch, rng):
     x = (rng.standard_normal(60000) + 1j*rng.standard_normal(60000)).astype(np.complex64)
     F.shipped(x, 10e6, 0.0, 1e6)
     assert len(made) == 1
+
+def _two_channels(monkeypatch):
+    """Candidates of two channel widths (BLE 1M and UAT's), their receivers not run: what each was given, by name"""
+    names = ("ble/adv", "uat/adsb")
+    monkeypatch.setattr(rp.profile, "candidates", lambda *a, **kw: [(n, rp.profile.variants(n)[0]) for n in names])
+    given = {}
+    monkeypatch.setattr(F, "_run", lambda prof, v, Fs, sps: given.setdefault(prof.name, (v, Fs)) and None)
+    return given
+
+def test_every_channel_comes_from_one_filter_bank(monkeypatch, rng):
+    from rpps import signal
+    banks = []
+    class Counted(signal.FFTBank):
+        def __init__(self, *a, **kw):
+            banks.append(a[1])
+            super().__init__(*a, **kw)
+    monkeypatch.setattr(signal, "FFTBank", Counted)
+    given = _two_channels(monkeypatch)
+    x = (rng.standard_normal(2**18) + 1j*rng.standard_normal(2**18)).astype(np.complex64)
+    F.shipped(x, 10e6, 0.0, 500e3)
+    assert len(given) == 2 and len(banks) == 1 and len(banks[0]) == 2
+
+def test_a_candidates_channel_holds_its_signal_at_the_profiles_rate(monkeypatch):
+    """A tone 100 kHz above the box's centre, in a capture at 10 MS/s: each receiver gets it at 100 kHz, its level kept"""
+    given = _two_channels(monkeypatch)
+    n = np.arange(2**18)
+    x = np.exp(2j*np.pi*(1.5e6 + 100e3)/10e6*n).astype(np.complex64)
+    F.shipped(x, 10e6, 1.5e6, 500e3)
+    assert len(given) == 2
+    for name, (v, Fs) in given.items():
+        assert Fs == rp.profile.info(name).requires["Fs"] and abs(len(v) - len(x)*Fs/10e6) < 64
+        k = np.arange(len(v))
+        mid = v[64:-64]
+        f = np.angle(np.vdot(mid[:-1], mid[1:]))*Fs/(2*np.pi)
+        centred = F._centre(x, 10e6, 1.5e6, rp.profile.info(name).requires["bw"])[0]
+        assert abs(f - (100e3 - centred)) < 200 and abs(np.mean(np.abs(mid)) - 1) < 0.02
+
+def test_boxes_of_one_capture_share_its_spectrum(monkeypatch, rng):
+    _two_channels(monkeypatch)
+    x = (rng.standard_normal(2**18) + 1j*rng.standard_normal(2**18)).astype(np.complex64)
+    spectra = {}
+    F.shipped(x, 10e6, 0.0, 500e3, spectra=spectra)
+    first = dict(spectra)
+    F.shipped(x, 10e6, 2e6, 500e3, spectra=spectra)
+    assert first and spectra.keys() == first.keys() and all(spectra[k] is first[k] for k in first)
+
+def test_the_centre_from_a_shared_spectrum_is_the_centre():
+    rng = np.random.default_rng(2)
+    Fs, n = 16e6, 2**18
+    X = np.zeros(n, complex)
+    f = np.fft.fftfreq(n, 1/Fs)
+    band = (f > 0.5e6) & (f < 4.5e6)
+    X[band] = rng.normal(size=band.sum()) + 1j*rng.normal(size=band.sum())
+    x = np.fft.ifft(X) + 1e-4*(rng.normal(size=n) + 1j*rng.normal(size=n))
+    spectra = {}
+    for mid in (1e6, 3e6):
+        c, w = F._centre(x, Fs, mid, 9e6, spectra=spectra)
+        assert abs(mid + c - 2.5e6) < 0.15e6 and abs(w - 4e6) < 0.2e6
+    assert len(spectra) == 1

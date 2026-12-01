@@ -57,7 +57,7 @@ def test_a_try_that_fails_proves_nothing(looked):
 def test_a_signals_fixed_rate_profiles_are_run_once(monkeypatch):
     from rpps.analysis.signal_profile import _framed
     calls = []
-    monkeypatch.setattr(_framed, "shipped", lambda x, Fs, mid, width, budget: calls.append(mid) or [])
+    monkeypatch.setattr(_framed, "shipped", lambda x, Fs, mid, width, **kw: calls.append(mid) or [])
     look = R._Shipped(SimpleNamespace(Fs=1e6, peek=lambda n: np.zeros(8, np.complex64)))
     a, b = SimpleNamespace(mid=1.0, width=2.0), SimpleNamespace(mid=3.0, width=2.0)
     assert look(a) == look(a) == look(b) == [] and calls == [1.0, 3.0]

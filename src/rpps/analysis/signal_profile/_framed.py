@@ -6,6 +6,7 @@ from ...profile.catalogue import lineage
 
 import numpy as np
 
+EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)
 VERIFIED = 2 # Frames a step's check must pass (and pass a tenth of the time or more) for the step to count as verified
 REFUTED = 3 # Frames a step's check must fail, passing under a tenth as often, for the step to count against the profile
 
@@ -205,25 +206,26 @@ def _inherited(name):
         out |= set(_config.read(_config.find("profile", parent)).get("params") or {})
     return out
 
-def shipped(x, Fs, mid, width, budget=2**22):
+def shipped(x, Fs, mid, width, budget=2**22, spectra=None):
     """The shipped profiles of a fixed rate a signal may be (rp.profile.candidates: its box `width` no wider than their
-    channel), each run from its first step on its own channel: the capture's samples x (at Fs) shifted by -`mid`,
-    filtered to the profile's bandwidth and resampled to its rate (an audio input, FM's, ax25/afsk1200, on the channel's
-    real part and on its FM discriminator's output); at most `budget` capture samples, or what the profile's
-    min_samples needs. [(name, params, evidence as in framed, with "at" and "width": the band decoded, Hz)] of those
+    channel), each run from its first step on its own channel: the capture's samples x (at Fs) about `mid`, as wide as
+    the profile's bandwidth, from one rp.signal.FFTBank for all of them, resampled to its rate (an audio input, FM's,
+    ax25/afsk1200, on the channel's real part and on its FM discriminator's output); at most `budget` capture samples, or
+    what the profile's min_samples needs. spectra: a dict the same x's spectra are kept in from one call to the next
+    (`_centre`). [(name, params, evidence as in framed, with "at" and "width": the band decoded, Hz)] of those
     whose own checks verify, none refuted, the most
     verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
     are named (FSK and GFSK bursts, pulse position, spread spectrum, OFDM: each profile's own receiver, a cell search,
     a burst's preamble), with nothing kept here per standard; a box may be far narrower than its signal (the survey
     takes a pulse train's centre line for it)"""
     from fractions import Fraction
-    from ... import profile
+    from ... import profile, signal
     from ...signal.sample import resample_poly
     from ...wave import FMDemod
     from ...base import Data
     x = np.asarray(x)
-    out = []
-    channel, inputs = None, None # The latest channel made: candidates of one family, side by side, take the same one
+    spectra = {} if spectra is None else spectra
+    tried = [] # (name, params, requires, the channel it takes: (bandwidth, samples of the capture))
     # (a recording shorter than what a profile needs for a message can verify nothing: not tried)
     for name, params in profile.candidates(bw=width, seconds=len(x)/Fs):
         try:
@@ -233,22 +235,40 @@ def shipped(x, Fs, mid, width, budget=2**22):
         if r["baud"] is None or r["Fs"] is None or r["bw"] is None or abs(mid) + r["bw"]/2 > Fs/2:
             continue # (an open rate is the linear chain's; a channel the capture doesn't hold can't be tried)
         need = int(min(len(x), max(budget, 2*(r["min_samples"] or 0)*Fs/r["Fs"])))
-        if channel != (r["bw"], r["Fs"], r["input"], need):
-            channel, inputs = (r["bw"], r["Fs"], r["input"], need), None
-            c, w = _centre(x[:need], Fs, mid, r["bw"])
-            at = mid + c
-            f = Fraction(float(r["Fs"])/Fs).limit_denominator(1000)
-            if abs(at) + r["bw"]/2 <= Fs/2 and f.numerator >= 1 and abs(float(f)*Fs/r["Fs"] - 1) <= 1e-3:
-                y = x[:need]*np.exp(-2j*np.pi*at/Fs*np.arange(need))
-                Y = np.fft.fft(y)
-                Y[np.abs(np.fft.fftfreq(need, 1/Fs)) > r["bw"]/2] = 0
-                y = np.fft.ifft(Y).astype(np.complex64)
+        tried.append((name, params, r, (r["bw"], need)))
+    where = {} # channel -> (its centre [Hz], the width of the band found there or None)
+    for _, _, _, key in tried:
+        if key not in where:
+            c, w = _centre(x[:key[1]], Fs, mid, key[0], spectra=spectra)
+            if abs(mid + c) + key[0]/2 <= Fs/2:
+                where[key] = (mid + c, w)
+    if not where:
+        return []
+    keys = list(where)
+    # Cut at the bandwidth's edges: a receiver with no filter of its own (pulse position) loses frames to a gentle skirt,
+    # which lets in noise that folds back when it is resampled
+    bank = signal.FFTBank(Fs, [(where[k][0], k[0]) for k in keys], guard=1.0, transition=EDGE)
+    n = max(need for _, need in keys)
+    channels = [np.concatenate((a, b)) for a, b in zip(bank.step(x[:n]), bank.flush())]
+    out = []
+    made, inputs = None, None # The latest inputs made: candidates of one family, side by side, take the same ones
+    for name, params, r, key in tried:
+        if key not in where:
+            continue
+        at, w = where[key]
+        if made != (key, r["Fs"], r["input"]):
+            made, inputs = (key, r["Fs"], r["input"]), None
+            k = keys.index(key)
+            D, Fsc = bank.D[k], bank.Fs_out[k]
+            f = Fraction(float(r["Fs"])/Fsc).limit_denominator(1000)
+            if f.numerator >= 1 and abs(float(f)*Fsc/r["Fs"] - 1) <= 1e-3:
+                y = channels[k][:-(-key[1]//D)]
                 inputs = [y]
-                if r["input"] == "audio":
-                    fm = np.asarray((Data(y, Fs=Fs, flush=True) + FMDemod(gain=1.0)).data, np.float32)
+                if r["input"] == "audio": # (gain 1/D: radians a sample of the capture, as before the channel's rate)
+                    fm = np.asarray((Data(y, Fs=Fsc, flush=True) + FMDemod(gain=1.0/D)).data, np.float32)
                     inputs = [y.real.astype(np.float32), fm]
                 inputs = [resample_poly(v, f.numerator, f.denominator) if f != 1 else v for v in inputs]
-        if inputs is None: # (a channel the capture doesn't hold, or no rate to resample to)
+        if inputs is None: # (no rate to resample to)
             continue
         try:
             prof = profile.load(name, **params)
@@ -268,18 +288,21 @@ def shipped(x, Fs, mid, width, budget=2**22):
         return (-len(t[2]["verified"]), -n, len(lineage(t[0])))
     return sorted(out, key=key)
 
-def _centre(x, Fs, mid, bw, bins=256, over=6.0):
+def _centre(x, Fs, mid, bw, bins=256, over=6.0, spectra=None):
     """(where the band holding `mid` is centred, from mid [Hz], within +-bw/2; its width [Hz]): the run of a spectrum's
     bins (`bins` across 2 bw about mid) over the floor by `over` dB that holds mid, or the strongest bin near it; (0.0,
     None) with none. A box the survey made of a line inside a wide signal (an LTE carrier's) is off its centre by up to
-    half the signal"""
+    half the signal. spectra: a dict x's spectra are kept in, for the signals of one capture to share"""
     n = 1 << int(np.ceil(np.log2(max(64, bins*Fs/(2*bw)))))
     m = len(x)//n
     if m < 4:
         return 0.0, None
-    seg = np.asarray(x[:m*n]).reshape(m, n)*np.exp(-2j*np.pi*mid/Fs*np.arange(m*n)).reshape(m, n)*np.hanning(n)
-    P = np.fft.fftshift(np.mean(np.abs(np.fft.fft(seg, axis=1))**2, axis=0))
-    f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs))
+    spectra = {} if spectra is None else spectra
+    if (n, m) not in spectra:
+        seg = np.asarray(x[:m*n]).reshape(m, n)*np.hanning(n)
+        spectra[n, m] = np.fft.fftshift(np.mean(np.abs(np.fft.fft(seg, axis=1))**2, axis=0))
+    P = spectra[n, m]
+    f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs)) - mid
     near = np.abs(f) <= bw
     if near.sum() < 8:
         return 0.0, None

@@ -227,7 +227,7 @@ class _Shipped:
     out once: the chains ask before their blind tools, `_named` at the end"""
     def __init__(self, source, samples=2**22):
         self.source, self.samples = source, samples
-        self._x, self._found = None, {}
+        self._x, self._found, self._spectra = None, {}, {} # (the spectra: shared by the signals, rpps _framed._centre)
 
     def __call__(self, sig):
         """[] too where the signal has no band of its own, or the source can't be looked at from its start"""
@@ -241,7 +241,8 @@ class _Shipped:
                 except Exception:
                     return []
             from ._framed import shipped
-            self._found[key] = shipped(self._x, float(self.source.Fs), sig.mid, sig.width, budget=self.samples)
+            self._found[key] = shipped(self._x, float(self.source.Fs), sig.mid, sig.width, budget=self.samples,
+                                       spectra=self._spectra)
         return self._found[key]
 
 def _named(look, profs):
