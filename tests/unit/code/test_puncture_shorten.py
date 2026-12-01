@@ -1,6 +1,5 @@
 """Block codes that send part of their codeword ("puncture", "shorten"), against explicit matrices, and the encoder of
 large LDPC codes from their sparse checks"""
-import sys
 
 import numpy as np
 import pytest
@@ -218,7 +217,7 @@ def test_a_large_code_encodes_without_a_generator(rng, monkeypatch):
     u = messages(rng, dense.num, 20).reshape(-1)
     ref = dense.encode(u)
     sparse = ldpc(dense.log, 96, dense.checks, dense.num, dense.info)
-    monkeypatch.setattr(sys.modules[ldpc.__module__], "DENSE", 0)
+    monkeypatch.setattr(rp.code.settings.ldpc, "DENSE", 0)
     assert np.array_equal(sparse.encode(u), ref) and sparse._G is None
 
 # ---- padding

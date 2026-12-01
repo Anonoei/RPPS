@@ -19,9 +19,7 @@ from ..math import bits as bitops
 from ..signal.filters.convolve import convolve, correlate
 from ..base.control import publish, anchor
 from . import track
-
-NATIVE_CORRELATION = 256 # Longest preamble (symbols) correlated directly in C++; longer ones go through the FFT
-LONG_WORD = 64 # Delimiter: a longer word is matched by FFT correlation rather than window by window
+from . import settings
 
 # FrameSync's metric on a device: a thread a position, the correlation with the (conjugated) preamble and the energy of its
 # window, |c| / sqrt(E_window E_preamble). Portable CUDA C
@@ -328,7 +326,7 @@ class FrameSync(Stage):
                 return [(i, ph, m, 0) for i, ph, m in self._peaks_device(self._xp, y, a, b, lo, hi)], None
         seg = y[a:b + L - 1]
         rest = y[a:]
-        if _accel.native is not None and L <= NATIVE_CORRELATION: # C++: the direct correlation and its normalisation, on several threads
+        if _accel.native is not None and L <= settings.frame.NATIVE_CORRELATION: # C++: direct, normalised, threaded
             c, m = _accel.native.preamble_metric(np.ascontiguousarray(seg, dtype=np.complex128), self.preamble, self._ep)
             cs = None
         else:
@@ -830,7 +828,7 @@ class Delimiter(BitStage):
         n = self.n
         if len(hard) < n:
             return []
-        if n > LONG_WORD: # Mismatches from the +-1 correlation, by FFT blocks: no window x word matrix
+        if n > settings.frame.LONG_WORD: # Mismatches from the +-1 correlation, by FFT blocks: no window x word matrix
             pm = lambda b: 1.0 - 2.0*b
             bad = np.rint((n - convolve(pm(hard), pm(self.word)[::-1], "valid"))/2).astype(np.int64)
         else: # (a shift register and a popcount a bit, in C++)

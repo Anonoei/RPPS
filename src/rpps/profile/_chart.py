@@ -18,8 +18,7 @@ from pathlib import Path
 from .. import _config
 from ..errors import ConfigError
 from ._chart_render import text, mermaid, html
-
-DEPTH = 6 # Definitions used by definitions, followed this far
+from . import settings
 
 class Chart:
     """A definition charted (see module). data: {"ref", "file", "comment", "standard", "tags", "parents", "children",
@@ -88,7 +87,7 @@ def chart(ref, **params):
                 data["error"] = f"{type(e).__name__}: {e}"
         data["uses"] = _others(found, full)
         for u in data["uses"]:
-            _follow(u, definitions, DEPTH)
+            _follow(u, definitions, settings.chart.DEPTH)
     return Chart(data)
 
 def _ref(domain, name):
@@ -229,7 +228,7 @@ def _profile(data, name, obj, values):
     data["steps"] = build(list(p.obj["steps"]), p.steps[0].takes if p.steps else None)
     data["uses"] = list(dict.fromkeys(used))
     for u in data["uses"]:
-        _follow(u, data["definitions"], DEPTH)
+        _follow(u, data["definitions"], settings.chart.DEPTH)
     _describe(data["steps"], data["definitions"])
     data["left_out"] = _left_out(obj.get("steps"), values, obj)
     data["controls"] = _controls(p, data["definitions"])
@@ -250,10 +249,10 @@ def _recorded(_steps, spec, rep, ctx):
 def _node(st, found):
     obj = st.obj if st.obj is not None else next((op for _, op in st.tx), None)
     doc = (type(obj).__doc__ or "") if obj is not None else ""
-    settings = {k: v for k, v in dict.items(st.spec)
+    shown = {k: v for k, v in dict.items(st.spec)
                 if k not in (st.category, "id", "comment", "args", "message", "name", "method") and _short(v)}
     return {"category": st.category, "kind": st.kind, "id": st.id, "method": st.spec.get("method", ""),
-            "does": _first(doc.strip().split("\n\n")[0], 120), "uses": list(found), "settings": settings,
+            "does": _first(doc.strip().split("\n\n")[0], 120), "uses": list(found), "settings": shown,
             "receive": bool(st.rx), "transmit": bool(st.tx),
             "message": (st.spec.get("message") or {}).get("kind", "")}
 

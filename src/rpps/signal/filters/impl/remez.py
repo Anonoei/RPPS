@@ -13,8 +13,8 @@ weighted approximation of D by P. Each pass of the exchange fits P through r poi
 the error alternating in sign, then moves the extremals to the extrema of the weighted error on a dense grid. The error equioscillates at the optimum.
 """
 import numpy as np
-
-_DENSITY = 16
+from ... import settings
+from ...._sentinel import SENTINEL
 
 def _check(taps, bands, desired, weight, kind):
     if kind not in ("bandpass", "hilbert", "differentiator"):
@@ -126,7 +126,7 @@ def _reduce(idx, E, count):
             idx.pop()
     return idx
 
-def remez(taps, bands, desired, weight=None, fs=1.0, type="bandpass", maxiter=100, density=_DENSITY):
+def remez(taps, bands, desired, weight=None, fs=1.0, type="bandpass", maxiter=100, density=SENTINEL):
     """Equiripple FIR of `taps` coefficients, optimal in the weighted Chebyshev sense: the maximum error is the smallest possible
 
     bands    edges of the bands that count, in Hz of sample rate `fs`, rising: [0, 1000, 1500, 5000] is two bands. The gaps are don't-care
@@ -136,6 +136,8 @@ def remez(taps, bands, desired, weight=None, fs=1.0, type="bandpass", maxiter=10
 
     Returns the float64 coefficients. Raises ValueError for an impossible specification and RuntimeError when the exchange does not converge
     """
+    if density is SENTINEL:
+        density = settings.remez.DENSITY
     taps, bands, desired, weight = _check(taps, np.asarray(bands, np.float64)/fs, desired, weight, type)
     sym = type == "bandpass"
     even = taps % 2 == 0

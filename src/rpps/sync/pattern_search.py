@@ -74,13 +74,7 @@ from ..base.meta import Stream
 from ..math.prob import igamc
 from ..sequence.pattern import Pattern
 from .burst import BurstTx
-
-ENERGY = 0.98     # Of a waveform's energy, the band it is correlated over
-PADDING = 32      # Samples either side of a cut moved by a fraction of a sample
-CHUNK = 1 << 21   # Transform points at a time
-LOCAL = 4         # A frequency's own noise level counts up to this many times the level of all frequencies
-REACH = 5         # Samples either side a wide pattern's peak is looked for along a delay-frequency ridge
-MEDIAN = 256      # Delays a level's median is taken over, at most (evenly spaced among them)
+from . import settings
 
 
 class PatternHit(SimpleNamespace):
@@ -109,11 +103,12 @@ def _pow2(n):
     return 1 << int(np.ceil(np.log2(max(n, 2))))
 
 def _band(spectrum):
-    """(first bin, bins) of the shortest circular run of bins with ENERGY of the spectrum's energy"""
+    """(first bin, bins) of the shortest circular run of bins with settings.pattern_search.ENERGY of the spectrum's
+    energy"""
     p = np.abs(spectrum)**2
     N = len(p)
     c = np.concatenate(([0.0], np.cumsum(np.concatenate((p, p)))))
-    ends = np.searchsorted(c, c[:N] + ENERGY*c[N])
+    ends = np.searchsorted(c, c[:N] + settings.pattern_search.ENERGY*c[N])
     width = np.minimum(ends - np.arange(N), N)
     lo = int(np.argmin(width))
     return lo, int(width[lo])
@@ -156,7 +151,8 @@ class _Searcher:
             occupied += [b for _, b in r.bands]
         self.M = min(guess, _pow2(2*max(occupied)))
         self.stride = guess//self.M # Delay grid, samples
-        self.margin = self.stride*((self.stride + PADDING)//self.stride + 1)
+        self.pad = settings.pattern_search.PADDING
+        self.margin = self.stride*((self.stride + self.pad)//self.stride + 1)
         self.N = _pow2(want + self.span + 2*self.margin + self.stride)
         grow = self.N//guess
         self.M *= grow # (the same grid on the longer transform)
@@ -218,7 +214,7 @@ class _Searcher:
         S = (np.conj(r.S[u][k])*(M/N)).astype(np.complex64)
         # The samples' spectrum from every start, as views of it written twice (X[(k + m) % N] for each row m)
         moved = np.lib.stride_tricks.sliding_window_view(np.concatenate((X, X)), width)
-        chunk = max(1, CHUNK//M)
+        chunk = max(1, settings.pattern_search.CHUNK//M)
         for i in range(0, len(rows), chunk):
             m = rows[i:i + chunk]
             part = moved[(lo + m) % N]*S
@@ -230,7 +226,7 @@ class _Searcher:
             c = np.fft.ifft(Q, axis=1)
             out[i:i + len(m)] = c.real**2 + c.imag**2
         at = np.flatnonzero(valid)
-        return out, np.median(out[:, at[::max(1, len(at)//MEDIAN)]], axis=1)/np.log(2)
+        return out, np.median(out[:, at[::max(1, len(at)//settings.pattern_search.MEDIAN)]], axis=1)/np.log(2)
 
     def _levels(self, r, raw):
         """T = |c|^2 over the noise, the noise of each waveform's rows, and of each waveform over all frequencies: one
@@ -240,7 +236,7 @@ class _Searcher:
         T, noise = [], []
         spread = int(np.clip(2*int(np.ceil(2*r.width*self.N/self.mstep)) + 1, 9, 301))
         for (power, medians), E in zip(raw, r.E):
-            level = np.clip(_running_level(medians, spread), 1e-3*quiet*E, LOCAL*quiet*E)
+            level = np.clip(_running_level(medians, spread), 1e-3*quiet*E, settings.pattern_search.LOCAL*quiet*E)
             power /= level[:, None].astype(np.float32)
             T.append(power)
             noise.append(level)
@@ -305,7 +301,7 @@ class _Searcher:
         """Each frequency judged against its own level over the delays (see the module)"""
         if M.shape[1] < 16:
             return M
-        centre = np.median(M[:, ::max(1, M.shape[1]//MEDIAN)], axis=1, keepdims=True)
+        centre = np.median(M[:, ::max(1, M.shape[1]//settings.pattern_search.MEDIAN)], axis=1, keepdims=True)
         wide = np.sqrt(1 + 2*np.maximum(centre - r.median, 0))
         return r.median + (M - centre)/wide
 
@@ -392,7 +388,8 @@ class _Searcher:
             d, f = int(round(h["start"])), h["freq"]
             if wide: # And a delay may trade against a frequency (a chirp): every pair around the peak, then up from it
                 longest = max(len(w) for w in r.pattern.waves)
-                ds, fs = d + np.arange(-REACH, REACH + 1), f + np.arange(-3*REACH, 3*REACH + 1)/(3*longest)
+                reach = settings.pattern_search.REACH
+                ds, fs = d + np.arange(-reach, reach + 1), f + np.arange(-3*reach, 3*reach + 1)/(3*longest)
                 J = self._objective(self._segments(at(x), r, ds, fs, h["drift"], noise), r, noise)
                 i, k = np.unravel_index(np.argmax(J), J.shape)
                 d, f = int(ds[i]), float(fs[k])
@@ -562,7 +559,7 @@ class PatternSearch(Pipe):
             out += self._emit(st, s, data, st.k*s.window, False)
         if data.flush:
             out += self._emit(st, s, data, None, True)
-        lowest = min([st.k*s.window] + [int(h["start"]) for h in st.pending]) - s.margin - PADDING
+        lowest = min([st.k*s.window] + [int(h["start"]) for h in st.pending]) - s.margin - s.pad
         drop = min(max(lowest - st.base, 0), len(st.buf))
         st.buf, st.base = st.buf[drop:], st.base + drop
         meta.stream.est[self.name] = dict(st.est)
@@ -623,18 +620,18 @@ class PatternSearch(Pipe):
         while st.pending:
             h = st.pending[0]
             pieces = self._output(h)
-            stop = int(h["start"]) + max(a + n for a, n, _ in pieces) + PADDING + 1
+            stop = int(h["start"]) + max(a + n for a, n, _ in pieces) + s.pad + 1
             if not flush and (next_window < h["start"] + h["ref"].guard_t or end < stop):
                 break
             st.pending.pop(0)
             st.done.append(h)
-            block = self._block(st, data, h, pieces, end)
+            block = self._block(st, s, data, h, pieces, end)
             if block is not None:
                 st.est["detections"] += 1
                 out.append(block)
         return out
 
-    def _block(self, st, data, h, pieces, end):
+    def _block(self, st, s, data, h, pieces, end):
         m = data.meta
         Fs = m.Fs or 1.0
         whole = int(np.floor(h["start"]))
@@ -643,7 +640,7 @@ class PatternSearch(Pipe):
         top = min(top, end - whole)
         if top <= pieces[0][0]:
             return None
-        x = self._cut(st, whole - PADDING, whole + top + PADDING)
+        x = self._cut(st, whole - s.pad, whole + top + s.pad)
         if abs(frac) > 1e-3:
             x = np.fft.ifft(np.fft.fft(x)*np.exp(2j*np.pi*np.fft.fftfreq(len(x))*frac))
         parts = []
@@ -653,7 +650,7 @@ class PatternSearch(Pipe):
                 break
             t = a + np.arange(n)
             ph = h["freq"]*t + 0.5*h["drift"]*t*t + shift*np.arange(n)
-            parts.append(x[PADDING + a:PADDING + a + n]*np.exp(-2j*np.pi*ph))
+            parts.append(x[s.pad + a:s.pad + a + n]*np.exp(-2j*np.pi*ph))
         y = np.concatenate(parts)
         if self.derotate:
             y = y*np.exp(-1j*h["phase"])

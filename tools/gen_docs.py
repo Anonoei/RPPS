@@ -278,7 +278,7 @@ def walk(pkg):
     """Every public module of a package, the package first"""
     yield pkg / "__init__.py"
     for f in sorted(pkg.glob("*.py")):
-        if public(f.stem):
+        if public(f.stem) and f.stem != "settings": # tuning values: in the API pages, one line in AGENTS.md
             yield f
     for sub in packages(pkg):
         yield from walk(sub)
@@ -340,7 +340,8 @@ def llms(docs=DOCS):
         if items:
             full += [""] + items
         full.append("")
-    (docs / "llms-full.txt").write_text("\n".join(full).rstrip() + "\n")
+    text = re.sub(r"\bsettings\.\w+\.(?=[A-Z])", "", "\n".join(full)) # a tuning value by its name: the budget is tight
+    (docs / "llms-full.txt").write_text(text.rstrip() + "\n")
 
 
 def main(argv=None):

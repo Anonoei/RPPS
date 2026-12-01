@@ -35,7 +35,8 @@ What was measured also picks choices: a param that says "from" has the one choic
 
     mod       the modulation: the same constellation definition
     rolloff   the pulse's roll-off: the nearest choice
-    baud      the symbol rate, bw: the signal's width, cf: its carrier [Hz]: the nearest choice, within `TOL` of it
+    baud      the symbol rate, bw: the signal's width, cf: its carrier [Hz]: the nearest choice, within
+              `settings.catalogue.TOL` of it
 A choice is compared by its field of that name (else "constellation" for a mod, "pulse" for a rolloff), else by itself:
 "8psk", 9600, "0p20", "rrc/0p20".
 
@@ -50,11 +51,12 @@ import re
 from .. import _config
 from ..errors import ConfigError
 from .profile import ls
+from . import settings
+from .._sentinel import SENTINEL
 
 KEYS = ("baud", "Fs", "bw", "min_samples") # Every profile's requires has these, in this order (each may use those before)
 OTHER = ("input", "from_cf", "comment")
 INPUTS = ("baseband", "audio")
-TOL = 0.05 # A measured rate or width this close (relative) to a profile's agrees: blind estimates are good to a percent or so
 FIELDS = {"mod": ("mod", "constellation"), "rolloff": ("rolloff", "pulse"), # What a param can be picked by ("from"),
           "baud": ("baud",), "bw": ("bw",), "cf": ("cf",)}                  # and the fields a choice says it in
 
@@ -144,8 +146,10 @@ def info(name, baud=None, **params):
     return ProfileInfo(name, obj.get("comment", ""), obj.get("ref"), list(obj.get("tags") or []), ps,
                        requirements(req, values, baud, f"profile/{name}"), params)
 
-def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=TOL, **params):
+def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTINEL, **params):
     """Why a signal measured so can't be profile `name` (with these params): a str, or None when it may be (see module)"""
+    if tol is SENTINEL:
+        tol = settings.catalogue.TOL
     r = info(name, **params).requires
     if input is not None and input != r["input"]:
         return f"it takes {r['input']}, not {input}"
@@ -163,10 +167,12 @@ def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=TOL, *
         return f"a message takes {r['min_samples']/r['Fs']:g} s, there are {float(seconds):g}"
     return None
 
-def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=TOL, limit=64, measured=None):
+def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTINEL, limit=64, measured=None):
     """[(name, params)]: each variant (rp.profile.variants) of each profile (`names`, or every blind one but those
     marked "blind": false) a signal measured so may be (`fits`), in name order, the defaults of each first. `baud` and
     `bw` also pick the params that say so, beside what `measured` gives (`matched`)"""
+    if tol is SENTINEL:
+        tol = settings.catalogue.TOL
     measured = {"baud": baud, "bw": bw, **(measured or {})}
     return [(n, v) for n in (_names() if names is None else names) for v in variants(n, limit, measured=measured)
             if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, **v) is None]
@@ -282,7 +288,7 @@ def _matched(decl, measured):
             hit = next((c for c, v in pairs if definition(v) == definition(x)), None)
         else:
             hit, value = min(((c, _number(v)) for c, v in pairs), key=lambda cv: abs(cv[1] - x))
-            if spec["from"] != "rolloff" and abs(value - x) > TOL*abs(value):
+            if spec["from"] != "rolloff" and abs(value - x) > settings.catalogue.TOL*abs(value):
                 hit = None
         if hit is not None:
             out[k] = hit

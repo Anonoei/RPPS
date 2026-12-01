@@ -6,6 +6,7 @@ from ._code import _code, register, word_errors, as_llr
 from ...math.gf2 import systematic, to_checks
 from .sparse import Substitution
 from .osd import osd, options
+from .. import settings
 
 def gallager(n, wc=3, wr=6, seed=0):
     """Regular (wc, wr) parity-check matrix by Gallager's construction. n must be a multiple of wr"""
@@ -51,8 +52,6 @@ def qc_checks(base, z):
     return nb*z, checks
 
 _LAYERS = {} # (N, M, edges) -> the code's check layers: one colouring per code per process
-
-DENSE = 1 << 19 # Largest (n - k) n encoded through a dense generator matrix; past it by sparse substitution (sparse.py)
 
 _PHI_SMALL, _PHI_TOP, _PHI_RES = 0.25, 16.0, 64.0
 _PHI_GRID = np.arange(int(_PHI_TOP*_PHI_RES) + 1)/_PHI_RES
@@ -224,7 +223,7 @@ class ldpc(_code):
             from .ira import ira_encode
             return ira_encode(bits, self.n, self.num, *self._ira)
         u = bits.reshape(-1, self.num)
-        if self._G is None and (self.N - self.num)*self.N > DENSE:
+        if self._G is None and (self.N - self.num)*self.N > settings.ldpc.DENSE:
             sparse = self._sparse
             if sparse is None:
                 if len(self.info) != self.num:

@@ -11,14 +11,14 @@ L = N (Sicot, Houcke & Barbier 2009) as it would at a code's length: rpps.analys
 the order written (each factorization N = rows x columns, either way), the code's own length shows again, short.
 
 Then the matrix rules of rpps.code.types.permutation are tried too: a rail fence (up to settings.interleave.RAILS
-rails), and every rows x cols = N read along diagonals or stepped. A word lies within a block, so its length divides
-N: each rule is screened at the largest such lengths up to settings.interleave.SCREEN bits (rows of a multiple of the code's length are short of rank
-too), and only one that shows there is looked at length by length. Matrix rules therefore find codes of up to
-settings.interleave.SCREEN bits. A rule replaces the row-column shape only with a shorter code; `rule` is then the
-definition's "perm" (None: row-column). The algebraic rules are not searched. The search grows with the square of N
-(about 10 s of it at 1000 bits when nothing fits). Shapes that differ only in the order of bits within each word give
-codes with the same checks moved about, which nothing tells apart: the simplest is reported (row-column, rail fence,
-diagonal, stepped).
+rails), and every rows x cols = N read along diagonals or stepped. A word lies within a block, so its length divides N:
+each rule is screened at the largest such lengths up to settings.interleave.SCREEN bits (rows of a multiple of the
+code's length are short of rank too), and only one that shows there is looked at length by length. Matrix rules
+therefore find codes of up to settings.interleave.SCREEN bits. A rule replaces the row-column shape only with a shorter
+code; `rule` is then the definition's "perm" (None: row-column). The algebraic rules are not searched. The search grows
+with the square of N (about 10 s of it at 1000 bits when nothing fits). Shapes that differ only in the order of bits
+within each word give codes with the same checks moved about, which nothing tells apart: the simplest is reported
+(row-column, rail fence, diagonal, stepped).
 
 A convolutional (Forney) interleaver has no block: its branches delay by multiples of M symbols. Each candidate (from the
 standards, or a grid) is undone, and the stream is scored by the code structure that comes back: by default the strongest

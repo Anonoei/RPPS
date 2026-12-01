@@ -9,8 +9,7 @@ import numpy as np
 from ._code import _code, register, word_errors, as_llr
 from .trellis import Trellis, siso
 from ... import _effort
-
-BATCH_STEPS = 1 << 19 # Trellis steps a call decodes together (bounds the memory of a long batch)
+from .. import settings
 
 def qpp(K, f1, f2):
     """Quadratic permutation polynomial interleaver: pi(i) = (f1 i + f2 i^2) mod K"""
@@ -53,9 +52,9 @@ def iterate(default, state, step):
     return out
 
 def in_batches(words, steps, decode):
-    """decode(a slice of the words) -> tuple of arrays, over the words a batch of at most BATCH_STEPS steps at a time,
-    joined"""
-    per = max(1, BATCH_STEPS//max(1, steps))
+    """decode(a slice of the words) -> tuple of arrays, over the words a batch of at most settings.turbo.BATCH_STEPS
+    steps at a time, joined"""
+    per = max(1, settings.turbo.BATCH_STEPS//max(1, steps))
     parts = [decode(words[i:i + per]) for i in range(0, max(1, len(words)), per)]
     return parts[0] if len(parts) == 1 else tuple(np.concatenate(p) for p in zip(*parts))
 

@@ -1,0 +1,43 @@
+"""Tuning values of rpps.code, one class a module: change them here, or while running
+
+    rp.code.settings.expr.MAX_K
+
+Each is read where it is used, so a change takes effect at the next call. It holds for this process only: spawned
+workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
+"""
+
+class expr: # rpps.code.types.expr
+    MAX_K = 16 # Message bits of a code decoded from its whole codebook (2^k words)
+
+class interleave: # rpps.code.types.interleave
+    GROUPED = 64 # Branches from which a Forney interleaver moves the branches of a delay together
+
+class ldpc: # rpps.code.types.ldpc
+    DENSE = 1 << 19 # Largest (n - k) n encoded through a dense generator matrix; past it by sparse substitution (sparse.py)
+
+class osd: # rpps.code.types.osd
+    MAX_N = 4096          # Longest code: an elimination of k x n bits per word
+    MAX_PATTERNS = 1 << 26 # Error patterns per word
+    BATCH = 64            # Words eliminated before they are searched together
+
+class rs_soft: # rpps.code.types.rs_soft
+    CHUNK = 64      # Trials decoded together at first, doubled up to LARGEST; the search stops after a chunk with a word it accepts
+    LARGEST = 1024
+    MAX_CHASE = 12  # 2^p patterns
+    CEILING = 0.98  # The most likely a trial is to erase a symbol: even the worst one is sometimes kept
+
+class sequential: # rpps.code.types.sequential
+    MAX_OUTPUTS = 12 # Outputs per step: a table of 2^n branch metrics per step
+    BIAS = 0.9       # The default bias over the code rate (rate 1/2, K = 32: a fifth fewer frames fail at 2 dB than at 1.0)
+
+class sparse: # rpps.code.types.sparse
+    CHUNK = 64 # Codewords encoded at a time: bounds the memory of a long batch
+
+class syndrome: # rpps.code.types.syndrome
+    MAX_CHECK_BITS = 24 # Table of 2^(n-k) syndromes
+
+class trellis: # rpps.code.types.trellis
+    MAX_STATE_BITS = 16 # of a syndrome trellis
+
+class turbo: # rpps.code.types.turbo
+    BATCH_STEPS = 1 << 19 # Trellis steps a call decodes together (bounds the memory of a long batch)

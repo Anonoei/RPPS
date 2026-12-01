@@ -17,17 +17,16 @@ import numpy as np
 
 from ...base import Stage
 from .. import track
-
-CHUNK = 1 << 16 # Symbols decided at a time (the distance matrix is symbols x points)
+from .. import settings
 
 def decide(y, points):
     """The nearest of `points` to each of y"""
     pts = np.asarray(points, dtype=np.complex128).ravel()
     flat = np.asarray(y).reshape(-1)
     out = np.empty(len(flat), np.complex128)
-    for a in range(0, len(flat), CHUNK):
-        u = flat[a:a + CHUNK]
-        out[a:a + CHUNK] = pts[np.argmin(np.abs(u[:, None] - pts[None, :]), axis=1)]
+    for a in range(0, len(flat), settings.decided.CHUNK):
+        u = flat[a:a + settings.decided.CHUNK]
+        out[a:a + settings.decided.CHUNK] = pts[np.argmin(np.abs(u[:, None] - pts[None, :]), axis=1)]
     return out.reshape(np.shape(y))
 
 def residual(y, points, iters=2):

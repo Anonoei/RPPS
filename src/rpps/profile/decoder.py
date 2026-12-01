@@ -32,8 +32,8 @@ import numpy as np
 from ..errors import NoLock
 from .catalogue import info as _info, matched as _matched, picked as _picked, rolloffs as _rolloffs
 from .message import _plain
-
-EVIDENCE = 10.0 # nats the modulation must lead by before it picks a param (rpps.sync.detect: 10 never named noise)
+from ..sync import settings as sync_settings
+from . import settings
 
 class Decoder:
     """A profile's receiver behind a front end that brings a selected signal to it (see module)
@@ -245,7 +245,7 @@ class Decoder:
         here, so what is held is measured as it is; where that locks on nothing, a rate that is known is read with the
         params' defaults (the next stream is measured again)"""
         from .. import signal, sync
-        from ..sync.rolloff import FIT_SYMBOLS, fit_rolloff
+        from ..sync.rolloff import fit_rolloff
         if self._held_at is None:
             self._held_at = start
             self._meas, self._Fs_meas, _ = signal.channelize(self.offset, self.bw, self.Fs, oversample=4.0)
@@ -268,7 +268,7 @@ class Decoder:
                 # (a rate given needs no search, and then only the modulation's evidence tells a signal from noise)
                 rate = None if "baud" in self._pending.values() else self.req["baud"]
                 self._lock = sync.Lock.find(z[:need], self._Fs_meas, baud=rate, min_samples=1024,
-                                            min_evidence=EVIDENCE if self._pending else None)
+                                            min_evidence=settings.decoder.EVIDENCE if self._pending else None)
                 self._meas_x = [z]
             except NoLock as e:
                 self._why = self._failed = e.reason
@@ -283,7 +283,7 @@ class Decoder:
         lk = self._lock
         measured = {"mod": lk.det.mod, "baud": self._baud or lk.det.baud}
         if "rolloff" in self._pending.values():
-            long = int(np.ceil((FIT_SYMBOLS + 32)*self._Fs_meas/lk.det.baud)) # (and the pulse's reach)
+            long = int(np.ceil((sync_settings.rolloff.FIT_SYMBOLS + 32)*self._Fs_meas/lk.det.baud)) # (and the pulse's reach)
             if have < long and not end:
                 self._why = f"measuring the roll-off: {have} of {long} samples"
                 return x[:0]

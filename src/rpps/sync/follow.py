@@ -32,8 +32,7 @@ from ..base.rpps import Stage
 from ..math.prob import igamc
 from . import track
 from .pattern_search import PatternSearch, gamma_threshold
-
-PULL_IN = 30 # Windows whose period-to-period turns give the frequency before it is measured from window to window
+from . import settings
 
 
 def _cubic(x, at):
@@ -179,11 +178,11 @@ class PatternTrack(Stage):
             width = 2*st.half
             err = float((width - delta)*(late - early)/max(late + early, 1e-30))
             track.update(st.delay, track.at(st.delay, mid) + float(np.clip(err, -delta, delta)), mid, bw=self.bw)
-            if st.pull < PULL_IN: # Pulling in: the turn from period to period, summed over the first windows
+            if st.pull < settings.follow.PULL_IN: # Pulling in: the turn from period to period, summed over the first windows
                 if count > 1:
                     st.turns += np.sum((c[1:, 1]*np.conj(c[:-1, 1]))**2)
                     st.pull += 1
-                    if st.pull == PULL_IN:
+                    if st.pull == settings.follow.PULL_IN:
                         track.update(st.freq, f + float(np.angle(st.turns))/(4*np.pi*P), mid, bw=0.5)
                         st.freq.rate = 0.0
             elif st.prev is not None and count == self.window:
@@ -204,7 +203,7 @@ class PatternTrack(Stage):
         if good or not st.amp:
             st.amp = amp if not st.amp else st.amp + 0.25*(amp - st.amp)
         prompts = self._correlate(st, starts, (0.0,), f)[:, 0]
-        st.prev = (np.sum(prompts**2), f) if good and st.pull >= PULL_IN else None
+        st.prev = (np.sum(prompts**2), f) if good and st.pull >= settings.follow.PULL_IN else None
         if self.output == "prompt":
             y = prompts
         else:

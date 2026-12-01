@@ -14,13 +14,9 @@ from ..math.interp import fractional
 from ..signal.filters import rrc_pulse
 from .acquire import candidates, correct, symmetry, track_timing
 from .time.mat import centres_in, matrix_mf
+from . import settings
 
-FIT_SYMBOLS = 2048 # Symbols fitted, at most: with the rate 2e-4 off, 11 of 540 wrong at 5 to 14 dB (4096: 28),
-                   # none at 8 to 16 dB with it 1e-4 off
-MIN_SYMBOLS = 256
 PER = 4 # Samples a symbol the signal is fitted at: the filter bank's (`_bank`)
-BLOCK = 128 # Symbols a complex gain is fitted over: a carrier left a little off moves little in one
-DECIDE = 1024 # Symbols decided on one estimate of the carrier
 
 def measured_rolloff(det):
     """A detection's roll-off: the pulse's fit (`det.pulse`) where there is one, else the spectrum's, else None"""
@@ -28,7 +24,8 @@ def measured_rolloff(det):
     return pulse if pulse is not None else getattr(det, "rolloff", None)
 
 def fit_rolloff(x, Fs, baud, mod, betas, span=12):
-    """The one of `betas` whose RRC pulse x is nearest, None with no modulation, rate or MIN_SYMBOLS symbols, or silence
+    """The one of `betas` whose RRC pulse x is nearest, None with no modulation, rate or settings.rolloff.MIN_SYMBOLS
+    symbols, or silence
 
     x: complex baseband at Fs with the signal centred and filtered; baud: its symbol rate, as measured; mod: its
     constellation's name (rpps.sync.detect's); span: the pulse's reach either side, symbols"""
@@ -36,15 +33,15 @@ def fit_rolloff(x, Fs, baud, mod, betas, span=12):
     if not (mod and baud and baud > 0 and betas):
         return None
     sps = Fs/baud
-    x = np.asarray(x, np.complex128)[:int(np.ceil(FIT_SYMBOLS*sps))]
-    if len(x) < (MIN_SYMBOLS + 2*span)*sps or not np.any(x):
+    x = np.asarray(x, np.complex128)[:int(np.ceil(settings.rolloff.FIT_SYMBOLS*sps))]
+    if len(x) < (settings.rolloff.MIN_SYMBOLS + 2*span)*sps or not np.any(x):
         return None
     if len(betas) == 1:
         return betas[0]
     pts = candidates([mod])[mod]
     beta0 = sorted(betas)[len(betas)//2] # (what times and decides: any near one does)
     refined = sps
-    for symbols in (1024, FIT_SYMBOLS): # The rate from a short look, then all of it (a rate a little off over all of
+    for symbols in (1024, settings.rolloff.FIT_SYMBOLS): # The rate from a short look, then all of it (a rate a little off over all of
         refined = track_timing(x[:int(np.ceil(symbols*refined))], refined, beta0, span)[0] # them walks past a symbol)
     # At the rate given and at that one, whichever leaves less: a small roll-off's timing line is too weak to refine by
     left = np.min([_left(x, r, pts, betas, beta0, span) for r in (sps, refined)], axis=0)
@@ -61,18 +58,18 @@ def _left(x, sps, pts, betas, beta0, span):
             cfo = correct(y, pts, symmetry(pts))[1]
             x = x*np.exp(-2j*np.pi*cfo/sps*np.arange(len(x)))
     sent = np.empty(len(y), np.complex128) # Each symbol as decided, on the carrier it was received on
-    for k in np.array_split(np.arange(len(y)), max(1, len(y)//DECIDE)): # (short enough that what the offset's estimate
+    for k in np.array_split(np.arange(len(y)), max(1, len(y)//settings.rolloff.DECIDE)): # (short enough that what the offset's estimate
         yc, _, _ = correct(y[k], pts, symmetry(pts))                    # leaves doesn't turn the symbols past their decisions)
         decided = pts[np.argmin(np.abs(yc[:, None] - pts[None, :]), axis=1)]
         sent[k] = decided*np.exp(1j*np.angle(y[k]*np.conj(yc)))
     # x at PER samples a symbol, in step with the symbols: one filter a roll-off then serves every symbol
     k = np.arange(span, len(c) - span)
-    k = k[:len(k)//BLOCK*BLOCK]
+    k = k[:len(k)//settings.rolloff.BLOCK*settings.rolloff.BLOCK]
     at = (c[k, None] + sps*np.arange(PER)[None, :]/PER).ravel()
-    X = fractional(x.astype(np.complex64), at, 12).reshape(-1, BLOCK*PER)
+    X = fractional(x.astype(np.complex64), at, 12).reshape(-1, settings.rolloff.BLOCK*PER)
     near = np.lib.stride_tricks.sliding_window_view(sent, 2*span - 1)[k - span + 1] # each symbol's neighbours
     def residual(beta):
-        Z = (near @ _bank(beta, span)).reshape(-1, BLOCK*PER)
+        Z = (near @ _bank(beta, span)).reshape(-1, settings.rolloff.BLOCK*PER)
         g = np.sum(np.conj(Z)*X, axis=1)/np.sum(np.abs(Z)**2, axis=1)
         return float(np.sum(np.abs(X - g[:, None]*Z)**2))
     return [residual(b) for b in betas]

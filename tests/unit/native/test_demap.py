@@ -31,7 +31,7 @@ def test_native_demap_equals_numpy(numpy_demap, name, noise, kw):
 
 @pytest.mark.parametrize("name", ["psk/qpsk dvb-s2", "8PSK", "32APSK"])
 def test_native_demap_of_long_rows_equals_numpy(numpy_demap, name):
-    """Rows longer than EM_SYMBOLS (the noise from every em_stride-th symbol) and than a C++ task (split over threads)"""
+    """Rows longer than settings.demap.EM_SYMBOLS (noise from every em_stride-th) and than a C++ task (split over threads)"""
     c = named(name)
     a, b = numpy_demap(noisy_symbols(c, 10007, 2, 0.08, 12).astype(np.complex128), c)
     np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-4)

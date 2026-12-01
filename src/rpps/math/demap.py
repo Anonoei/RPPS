@@ -8,13 +8,11 @@ exponentials, so they stay in range.
 import numpy as np
 
 from .. import _accel
-
-EM_SYMBOLS = 4096 # A row's noise is estimated from at most this many of its symbols, evenly strided (`em_stride`): the
-                  # variance of thousands of symbols is known to a few percent, and it only scales the LLRs
+from . import settings
 
 def em_stride(L):
     """Noise stride"""
-    return max(1, -(-int(L)//EM_SYMBOLS))
+    return max(1, -(-int(L)//settings.demap.EM_SYMBOLS))
 
 def mask_matrix(labels):
     """(points, 2*bits) float matrix of the bit values of each point: the zeros first, then the ones. `labels`: (points, bits) bool"""
@@ -75,7 +73,7 @@ def llr_rows(xp, y, points, labels, masks, noise_var=None, maxlog=False, iters=8
     if xp is np and _accel.native is not None: # C++: a row at a time on several threads, only the exponentials that count
         nv = np.zeros(0) if noise_var is None else np.asarray(noise_var, dtype=np.float64).reshape(-1)
         args = (np.ascontiguousarray(y, dtype=np.complex128), np.asarray(points, dtype=np.complex128),
-                np.asarray(labels, dtype=np.uint8), nv, bool(maxlog), int(iters), float(floor), 1e-10, EM_SYMBOLS)
+                np.asarray(labels, dtype=np.uint8), nv, bool(maxlog), int(iters), float(floor), 1e-10, settings.demap.EM_SYMBOLS)
         if weights is None:
             return _accel.native.demap_llr(*args)
         w = weights_of(np, weights, np.shape(y), check=False) # (the kernel checks the values as it reads them)

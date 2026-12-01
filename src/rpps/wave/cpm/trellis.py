@@ -19,8 +19,7 @@ import numpy as np
 
 from ... import _accel
 from ...code.types import Trellis
-
-MAX_STATES = 1 << 14
+from .. import settings
 
 class Receiver:
     """Of `mod` at `ns` samples a symbol, spanning Lr symbols
@@ -78,8 +77,8 @@ class Receiver:
                     reach[q].add(n)
                     todo.append((q, n))
                     total += 1
-                    if total > MAX_STATES*T:
-                        raise ValueError(f"CPM receiver of {mod.name}: more than {MAX_STATES} states: reduce")
+                    if total > settings.trellis.MAX_STATES*T:
+                        raise ValueError(f"CPM receiver of {mod.name}: more than {settings.trellis.MAX_STATES} states: reduce")
         states = [sorted(r) for r in reach]
         index = [{s: i for i, s in enumerate(l)} for l in states]
         labels = {}

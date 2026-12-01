@@ -1,7 +1,6 @@
 """Rolling statistics of a 1-D array"""
 import numpy as np
-
-_CHUNK = 1 << 23 # Elements of the window matrix built at a time
+from . import settings
 
 def percentile_filter(x, percentile, size, mode="nearest"):
     """The `percentile` (0-100) of every window of `size` samples centred on each sample of `x` (a rolling median at 50)
@@ -28,7 +27,7 @@ def percentile_filter(x, percentile, size, mode="nearest"):
     xp = np.pad(x, (lo, hi), mode=pad_mode)
     win = np.lib.stride_tricks.sliding_window_view(xp, size)
     out = np.empty(len(x), dtype=x.dtype)
-    step = max(_CHUNK//size, 1)
+    step = max(settings.rolling.CHUNK//size, 1)
     for a in range(0, len(x), step):
         out[a:a + step] = np.partition(win[a:a + step], rank, axis=1)[:, rank]
     return out

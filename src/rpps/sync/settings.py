@@ -1,0 +1,73 @@
+"""Tuning values of rpps.sync, one class a module: change them here, or while running
+
+    rp.sync.settings.acquire.FIT_MIN
+
+Each is read where it is used, so a change takes effect at the next call. It holds for this process only: spawned
+workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
+"""
+
+class acquire: # rpps.sync.acquire
+    FIT_MIN = 12.5     # dB: the fit's winner reading over this is scored by the fit, else by M2M4 (measured: 12 dips at
+                       # 8 dB, where the leaning fit over-reads, 14 at 14-16 dB, where M2M4 fades)
+    NULL_MARGIN = 10.0 # nats: what the leader must beat Gaussian noise by for min_evidence (noise alone: 1 block in 60)
+    LADDER = (2, 4, 8, 12, 16) # The powers stepped through: a PSK's point count, an APSK's outer ring's
+    LINE_PFA = 1e-4 # The chance noise gives a line that counts (rpps.math.spectral.lines)
+    SEEN = 0.1 # |E s^M| a constellation needs to make the line at M
+    SURE = 0.8 # |E s^M| that would have shown at a lower power (32QAM's 0.73 at 8 falls short of a line at times)
+    HELD = 0.5 # What a line holds of unit symbols' power M to count: less may be a part of them (a BPSK preamble)
+    LINE_MIN = 256 # Symbols under which no line is looked for
+    BETAS = (0.2, 0.25, 0.35) # The roll-offs always tried; the spectrum's nearest standard one (rate.ROLLOFFS) joins them
+    ONSET_BLOCK = 256 # Samples a block of `onset`'s power profile
+    ONSET_LEVEL = 0.25 # A block under this share of the median block's power is before the signal comes on
+
+class acquire_fec: # rpps.sync.acquire_fec
+    REDECIDED = 0.01 # A rate this far (a fraction) from the one the held symbols were taken at is another lock
+
+class follow: # rpps.sync.follow
+    PULL_IN = 30 # Windows whose period-to-period turns give the frequency before it is measured from window to window
+
+class frame: # rpps.sync.frame
+    NATIVE_CORRELATION = 256 # Longest preamble (symbols) correlated directly in C++; longer ones go through the FFT
+    LONG_WORD = 64 # Delimiter: a longer word is matched by FFT correlation rather than window by window
+
+class pattern_search: # rpps.sync.pattern_search
+    ENERGY = 0.98     # Of a waveform's energy, the band it is correlated over
+    PADDING = 32      # Samples either side of a cut moved by a fraction of a sample
+    CHUNK = 1 << 21   # Transform points at a time
+    LOCAL = 4         # A frequency's own noise level counts up to this many times the level of all frequencies
+    REACH = 5         # Samples either side a wide pattern's peak is looked for along a delay-frequency ridge
+    MEDIAN = 256      # Delays a level's median is taken over, at most (evenly spaced among them)
+
+class decided: # rpps.sync.phase.decided
+    CHUNK = 1 << 16 # Symbols decided at a time (the distance matrix is symbols x points)
+
+class quality: # rpps.sync.quality
+    FLAT = 0.9 # blind: noise eigenvalues flatter than this (geometric / arithmetic mean) are white noise
+
+class rate: # rpps.sync.rate
+    CLEAR_LINE = 5.0 # A symbol-rate line this many times its floor is not noise (noise peaks reach 3-4)
+    ROLLOFFS = (0.05, 0.1, 0.15, 0.2, 0.25, 0.35) # The roll-offs standards use (DVB-S2X's smallest three, DVB-S2's, 0.25)
+
+class rolloff: # rpps.sync.rolloff
+    FIT_SYMBOLS = 2048 # Symbols fitted, at most: with the rate 2e-4 off, 11 of 540 wrong at 5 to 14 dB (4096: 28),
+                       # none at 8 to 16 dB with it 1e-4 off
+    MIN_SYMBOLS = 256
+    BLOCK = 128 # Symbols a complex gain is fitted over: a carrier left a little off moves little in one
+    DECIDE = 1024 # Symbols decided on one estimate of the carrier
+
+class spatial: # rpps.sync.spatial
+    RANK = 1e-6 # Smallest eigenvalue, of the largest, for ports to count as told apart
+
+class subtract: # rpps.sync.subtract
+    PAD = 32          # Zeros around the reference where it is delayed by a fraction of a sample (in the frequency domain)
+    ITERATIONS = 8    # Newton steps of delay and frequency
+    MIN_OVERLAP = 0.1 # The least part of the reference's energy that lies inside the samples
+
+class mat: # rpps.sync.time.mat
+    TAU_CHUNK = 1 << 16 # Symbol instants interpolated at a time by best_tau
+
+class word: # rpps.sync.time.word
+    SUB = 16    # Periods folded together while acquiring
+    FOUND = 8.0 # The acquisition's peak over the spread of all its hypotheses' values, at least (noise alone reaches 5)
+    SHOWN = 3.0 # and each group's value there over its own spread, in all but an eighth of the groups
+    TAPS = 8    # The interpolator's (rpps.math.interp.fractional)
