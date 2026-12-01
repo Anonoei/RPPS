@@ -11,8 +11,8 @@ phase turns C_pq by (p - 2q) times it: C42 and C63 (as many conjugated as not) d
 magnitude. Normalized by the signal power to the p/2, each constellation has its own values (Swami & Sadler 2000): BPSK
 C42 -2, QPSK -1, 8PSK -1 with C40 0, 16QAM -0.68, 64QAM -0.62, OFDM and noise 0.
 
-`theory` computes them for any point set, so every constellation rpps knows is a candidate. `classify` fits, for each, the
-signal's share of the measured power (what the noise does not have) and compares; the share is an Es/N0.
+`theory` computes them for any point set. `classify` fits, for each of `candidates()`, the signal's share of the measured
+power (what the noise does not have) and compares; the share is an Es/N0.
 """
 import math
 from functools import lru_cache
@@ -110,18 +110,28 @@ class Match:
     __repr__ = __str__
 
 def candidates():
-    """{name: points} of the constellations to compare with"""
+    """{name: points} of the constellations to compare with.
+
+    rpps.sync.acquire.candidates' (config's PSK, QAM and APSK, as `rp.select_paths` and tags leave them), names
+    upper-cased, and with the shipped definitions selected the EXTRAS"""
     return {name: pts.copy() for name, pts in _candidates().items()}
 
-@lru_cache(maxsize=1)
+EXTRAS = (("16PSK", "PSK", 16), ("64QAM", "QAM", 64), ("256QAM", "QAM", 256), ("4ASK", "ASK", 4), ("8ASK", "ASK", 8))
+_CANDIDATES = {} # config search state -> candidates()
+
 def _candidates():
     from .. import symbol
-    out = {}
-    for name, c in (("BPSK", symbol.PSK(2)), ("QPSK", symbol.PSK(4)), ("8PSK", symbol.PSK(8)), ("16PSK", symbol.PSK(16)),
-                    ("16QAM", symbol.QAM(16)), ("32QAM", symbol.QAM(32)), ("64QAM", symbol.QAM(64)),
-                    ("256QAM", symbol.QAM(256)), ("16APSK", symbol.APSK(16)), ("32APSK", symbol.APSK(32)),
-                    ("4ASK", symbol.ASK(4)), ("8ASK", symbol.ASK(8))):
-        out[name] = np.asarray(c.points)
+    from .. import _config
+    from .acquire import candidates as configured # Late: acquire imports this module
+    where = _config.state()
+    out = _CANDIDATES.get(where)
+    if out is None:
+        out = {name.upper(): pts for name, pts in configured().items()}
+        paths = _config.selected_paths()
+        if any(n == _config.BUILTIN for n, _ in _config.config_paths()) and (paths is None or _config.BUILTIN in paths):
+            for name, family, M in EXTRAS: # (generated: config has no definition of them for `detect`)
+                out.setdefault(name, np.asarray(getattr(symbol, family)(M).points))
+        _CANDIDATES[where] = out
     return out
 
 def classify(x, points=None, esn0_db=None, shares=np.linspace(0.05, 1.0, 96)):

@@ -66,6 +66,20 @@ class Quality:
 
     __repr__ = __str__
 
+def fit_scale(y, points):
+    """y and points scaled to fit.
+
+    The rms of y includes the noise, so the signal is a little smaller than a point: y's amplitude is fitted to its
+    decisions. points come back at unit rms"""
+    pts = np.asarray(points, dtype=np.complex128)
+    pts = pts/np.sqrt(np.mean(np.abs(pts)**2))
+    y = np.asarray(y)
+    y = y/np.sqrt(np.mean(np.abs(y)**2))
+    for _ in range(3):
+        dec = decide(y, pts)
+        y = y/(np.sum((y*np.conj(dec)).real)/np.sum(np.abs(dec)**2))
+    return y, pts
+
 def measure(y, points, bits=None, rate=1.0, sps=None):
     """Es/N0, Eb/N0 and EVM of locked symbols `y` around the constellation `points`
 
@@ -73,14 +87,9 @@ def measure(y, points, bits=None, rate=1.0, sps=None):
     of a code (Eb/N0 is per information bit). sps: samples per symbol of the data they were taken from, for snr_db.
     """
     y = np.asarray(y)
-    pts = np.asarray(points, dtype=np.complex128)
-    pts = pts/np.sqrt(np.mean(np.abs(pts)**2))
     if len(y) < 8:
         raise ValueError("Need at least 8 symbols")
-    y = y/np.sqrt(np.mean(np.abs(y)**2))
-    for _ in range(3): # The rms includes the noise, so the signal is a little smaller than a point: fit its amplitude
-        dec = pts[np.argmin(np.abs(y[:, None] - pts[None, :]), axis=1)]
-        y = y/(np.sum((y*np.conj(dec)).real)/np.sum(np.abs(dec)**2))
+    y, pts = fit_scale(y, points)
     d2 = np.abs(y[:, None] - pts[None, :])**2
     var = mixture_variance(d2) # Per real axis
     esn0 = 10*np.log10(1/(2*var))

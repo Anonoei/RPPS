@@ -14,6 +14,7 @@ from ..math.interp import fractional
 from ..signal.filters import rrc_pulse
 from .acquire import candidates, correct, symmetry, track_timing
 from .time.mat import centres_in, matrix_mf
+from .quality import decide
 from . import settings
 
 PER = 4 # Samples a symbol the signal is fitted at: the filter bank's (`_bank`)
@@ -60,7 +61,7 @@ def _left(x, sps, pts, betas, beta0, span):
     sent = np.empty(len(y), np.complex128) # Each symbol as decided, on the carrier it was received on
     for k in np.array_split(np.arange(len(y)), max(1, len(y)//settings.rolloff.DECIDE)): # (short enough that what the offset's estimate
         yc, _, _ = correct(y[k], pts, symmetry(pts))                    # leaves doesn't turn the symbols past their decisions)
-        decided = pts[np.argmin(np.abs(yc[:, None] - pts[None, :]), axis=1)]
+        decided = decide(yc, pts)
         sent[k] = decided*np.exp(1j*np.angle(y[k]*np.conj(yc)))
     # x at PER samples a symbol, in step with the symbols: one filter a roll-off then serves every symbol
     k = np.arange(span, len(c) - span)

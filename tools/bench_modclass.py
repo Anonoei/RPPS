@@ -25,26 +25,26 @@ point stops as soon as the target is met or missed). The threshold is the lowest
 floor. Es/N0 is per symbol at unit symbol energy.
 detect scores against --names (the generated constellations, unit rms); a modulation outside them is n/a there.
 
-Findings (2026-11-23, native kernels, 100 trials a point, Pc >= 0.9, 0.25 dB; cumulants 4096 symbols, detect 2048
-at 4 sps; detect scoring each candidate at its own M2M4 Es/N0, the fit above 12.5 dB; the confusion is what the misses
+Findings (2026-11-23, cumulant columns 2026-12-01; native kernels, 100 trials a point, Pc >= 0.9, 0.25 dB; cumulants
+4096 symbols, detect 2048 at 4 sps; detect scoring each candidate at its own M2M4 Es/N0, the fit above 12.5 dB; the confusion is what the misses
 were named just below the threshold):
 
     Es/N0 dB   blind    aided    est      detect   detect-baud   (detect-baud fitting each its own noise)   confused
     BPSK        6.50    -2.50    -6.25    -6.75    -7.50         (-0.50)                                    4ASK / 64QAM
     QPSK        6.75    -0.25     0.75     4.50     1.75         ( 4.75: 64QAM)                             16QAM
-    8PSK        7.00     1.25     1.25     9.00     9.00         ( 9.25)                                    16PSK
-    16PSK       7.50     7.50     7.75     8.25     8.25         ( 8.00)                                    8PSK
-    16QAM       -0.50*   6.75     5.75    10.00    10.00         ( 9.75)                                    64QAM
-    32QAM       6.50*    3.50     3.75     5.50     3.50         ( 5.25)                                    64QAM / 256QAM
-    64QAM       2.25*    >40      >40     10.00    10.00         ( 4.50: the lean, not detection)           16QAM
-    256QAM      0.00*    >40      >40      n/a      n/a                                                     32APSK
-    16APSK      9.25     6.25     5.75     7.25     7.25         ( 9.00)                                    32QAM
-    32APSK      8.75     4.50     5.00     8.00     8.00         ( 9.75, named right from -4 dB: the lean)  32QAM
+    8PSK        7.25     1.25     1.25     9.00     9.00         ( 9.25)                                    16PSK
+    16PSK       8.00     7.50     7.75     8.25     8.25         ( 8.00)                                    8PSK
+    16QAM       -2.25*   6.75     5.75    10.00    10.00         ( 9.75)                                    64QAM
+    32QAM       -2.00*   3.25     4.00     5.50     3.50         ( 5.25)                                    64QAM / 256QAM
+    64QAM       -1.50*   >40      >40      10.00    10.00         ( 4.50: the lean, not detection)           16QAM
+    256QAM      -1.50*   >40      >40      n/a      n/a                                                     32APSK
+    16APSK      9.75     5.25     4.75     7.25     7.25         ( 9.00)                                    32QAM
+    32APSK      8.25     6.00     6.50     8.00     8.00         ( 9.75, named right from -4 dB: the lean)  32QAM
     4ASK       22.00*    3.75     3.50     n/a      n/a                                                     BPSK / 8ASK
     8ASK        6.25*    4.50     8.00     n/a      n/a                                                     4ASK
 
-- Blind cumulants need about 6.5-9 dB for any family; given the Es/N0, PSK and ASK go well below, and QAM orders
-  separate, but 64QAM and 256QAM never reach 0.9 at 4096 symbols (64QAM levels at 0.64, read as 256QAM: their C42
+- Blind cumulants need about 6.5-10 dB for PSK, BPSK and APSK (QAM's family from -1.5); given the Es/N0, PSK and ASK go
+  well below, and QAM orders separate, but 64QAM and 256QAM never reach 0.9 at 4096 symbols (64QAM levels at 0.64, read as 256QAM: their C42
   differ by 0.014, the scatter of a few thousand symbols' estimate). With the Es/N0 estimated from the samples (est,
   rp.sync.quality.cyclic), close to given.
 - * the family only. Blind 4ASK hovers about 0.9 at every SNR above 8 dB (read as BPSK now and then): 22 is where

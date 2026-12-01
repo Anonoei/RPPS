@@ -21,21 +21,8 @@ these say why:
 import numpy as np
 
 from ..spectrum.cyclic import spectrum_floor
+from ...sync.quality import fit_scale, decide
 
-
-def _decide(y, pts):
-    return pts[np.argmin(np.abs(y[:, None] - pts[None, :]), axis=1)]
-
-def _normalize(y, pts):
-    """y scaled so its decisions' points fit it (the gain measure fits)"""
-    y = np.asarray(y, dtype=np.complex128)
-    pts = np.asarray(pts, dtype=np.complex128)
-    pts = pts/np.sqrt(np.mean(np.abs(pts)**2))
-    y = y/np.sqrt(np.mean(np.abs(y)**2))
-    for _ in range(3):
-        d = _decide(y, pts)
-        y = y/(np.sum((y*np.conj(d)).real)/np.sum(np.abs(d)**2))
-    return y, pts
 
 class Amplifier:
     """Result of `amplifier`: rings (radius of each ring's points), gain_db and phase_deg (each ring's mean symbol against
@@ -54,13 +41,13 @@ class Amplifier:
 
 def amplifier(y, points, tol=0.05):
     """AM/AM and AM/PM from locked symbols y and the constellation's points (rings: points within tol of a radius)"""
-    y, pts = _normalize(y, points)
+    y, pts = fit_scale(np.asarray(y, dtype=np.complex128), points)
     r = np.abs(pts)
     rings = []
     for v in np.sort(r):
         if not rings or v - rings[-1] > tol:
             rings.append(v)
-    d = _decide(y, pts)
+    d = decide(y, pts)
     g, ph = [], []
     for R in rings:
         sel = np.abs(np.abs(d) - R) <= tol
@@ -120,8 +107,8 @@ class PhaseNoise:
 
 def phase_noise(y, points, nfft=1024):
     """The phase of each symbol against its decision, against what white noise at the measured Es/N0 gives"""
-    y, pts = _normalize(y, points)
-    d = _decide(y, pts)
+    y, pts = fit_scale(np.asarray(y, dtype=np.complex128), points)
+    d = decide(y, pts)
     th = np.angle(y*np.conj(d))
     # White noise turns each symbol independently; slow phase noise turns neighbours alike, so a difference of
     # neighbours has twice the white variance and little of the rest
