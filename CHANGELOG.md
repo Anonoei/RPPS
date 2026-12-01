@@ -34,6 +34,9 @@ what to use instead.
   spectrum once.
 
 ### Fixed
+- `analysis.framing.marked.layer` looks behind every sync marker that repeats, not only the commonest: a short one
+  matching by chance (the ADS-B preamble) hid CCSDS frames, so `ccsds/tm_concat` often went unnamed after a slow
+  Reed-Solomon search.
 - `rp.profile.Decoder` measuring a symbol rate gives the same result however the stream is cut (it locks on the oldest
   window that locks), and `close()` measures a stream that ended too soon instead of giving nothing.
 

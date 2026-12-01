@@ -39,6 +39,25 @@ def test_layer_finds_the_frames_scrambler_and_code(depth, ber, rng):
         assert f.scrambler == "additive/ccsds"
     assert MK.layer(x ^ 1).inverted
 
+def test_layer_looks_behind_every_marker_not_only_the_commonest(rng):
+    """A short marker repeating more often than the real one (the ADS-B preamble's 16 bits match random bits within 2
+    errors about once in 480) with no code behind it doesn't hide the frames of one that has"""
+    x = channel_bits("ccsds/tm_rs", rng.integers(0, 2, 8*223*5*5).astype(bool), 5)
+    short = MK.markers()["mode_s_preamble"]
+    tail = rng.integers(0, 2, 20*600).astype(np.uint8)
+    for k in range(20):
+        tail[k*600:k*600 + len(short)] = short
+    f = MK.layer(np.concatenate((x, tail)))
+    assert (f.marker, f.code, f.depth) == ("ccsds_asm", "rs/ccsds_255_223_dual", 5)
+
+def test_layer_with_no_code_behind_any_marker_is_the_commonest(rng):
+    short = MK.markers()["mode_s_preamble"]
+    x = rng.integers(0, 2, 20*600).astype(np.uint8)
+    for k in range(20):
+        x[k*600:k*600 + len(short)] = short
+    f = MK.layer(x)
+    assert (f.marker, f.period, f.code) == ("mode_s_preamble", 600, None)
+
 def test_layer_on_random_bits_is_nothing(rng):
     f = MK.layer(rng.integers(0, 2, 200000).astype(np.uint8))
     assert f is None or f.code is None

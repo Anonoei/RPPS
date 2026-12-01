@@ -201,19 +201,28 @@ def _structure(body, head=64):
     return int(np.count_nonzero((h == h[:1]).all(axis=0))) if len(h) > 1 else 0
 
 def layer(bits, min_frames=4, z=None):
-    """The frame layer in `bits`: a Frames, or None. None when no marker repeats. Without a code that
-    decodes inside, the Frames has the marker, period and scrambler as far as they go (code None). z: the z a code
+    """The frame layer in `bits`: a Frames, or None. None when no marker repeats. The markers that repeat are looked
+    behind from the one with the most hits on, and the first with a code that decodes inside is the answer (a short one
+    repeats often by chance). With none, the Frames is the commonest's marker and period (code None). z: the z a code
     hypothesis must pass (default: rpps.math.prob.z_critical over the hypotheses tried)"""
-    from ...math.prob import z_critical
     bits = np.asarray(bits, dtype=np.uint8).reshape(-1)
     found = []
     for ref, m in markers().items():
         f = _find(bits, m, min_frames=min_frames)
         if f is not None:
             found.append((f[2], ref, f))
-    if not found:
-        return None
-    _, ref, (period, first, count, inverted) = max(found, key=lambda t: t[0])
+    bare = None
+    for _, ref, at in sorted(found, key=lambda t: -t[0]): # (stable: equal counts in the markers' order)
+        out = _behind(bits, ref, at, z)
+        if out.code is not None:
+            return out
+        bare = bare or out
+    return bare
+
+def _behind(bits, ref, at, z):
+    """The Frames of marker `ref` repeating as `at` (`_find`) says, with the scrambler and code inside, if one decodes"""
+    from ...math.prob import z_critical
+    period, first, count, inverted = at
     L = len(markers()[ref])
     body = _bodies(bits, period, first, L, inverted)
     out = Frames(marker=ref, inverted=inverted, period=period, first=first, frames=count, scrambler=None,
