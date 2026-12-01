@@ -55,4 +55,4 @@ def test_align_finds_the_symbols(qpsk):
 
 def test_decide():
     pts = rp.symbol.PSK(4).points
-    assert np.allclose(cancel.decide(np.asarray(pts)*1.1, pts), pts)
+    assert np.allclose(rp.sync.quality.decide(np.asarray(pts)*1.1, pts), pts)

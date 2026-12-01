@@ -7,7 +7,7 @@
 
 A constant-envelope signal carries its data in its frequency: the discriminator output f(t) = d/dt arg x / (2 pi) is a
 pulse-amplitude signal whose levels are the tones. So:
-  rate    the symbol rate is a line of f^2 / (df)^2 (rpps.analysis.spectrum.cyclic.lines: significant or not, with a P_fa)
+  rate    the symbol rate is a line of f^2 / (df)^2 (rpps.math.spectral.lines: significant or not, with a P_fa)
   timing  transitions (df)^2 pulse once a symbol at the symbol boundaries; the centres are half a symbol later
   tones   f at the centres clusters at M equally spaced levels: M (2, 4, 8) is the largest whose clusters are well apart
           (spacing over 4 rms widths); spacing / rate is the modulation index h (0.5 MSK, 1 Sunde's FSK)
@@ -16,19 +16,16 @@ pulse-amplitude signal whose levels are the tones. So:
 """
 import numpy as np
 
+from ...math import spectral
 from ..spectrum.cyclic import spectrum_floor
 
-from ..spectrum import cyclic
 from ..spectrum.cyclic import comb_rate
+from ..spectrum.waveform import envelope
 from ...wave.fm import discriminate
-
-ENVELOPE = 1.25 # E|x|^4/(E|x|^2)^2 in band over this: not constant envelope (8PSK RRC 0.35 is ~1.3-1.6)
-REPEAT = 0.2 # A tone the same as the one before this much more often than 1/M: sampled at twice the rate
-SPLIT = 2.5 # Width a cluster must shrink by when split for its halves to be two tones
-ISI_GAUSSIAN = 0.06 # Neighbours pulling a symbol this far (tone spacings) off its tone: a pulse longer than a symbol
+from .. import settings
 
 class FSK:
-    """Result of `analyze`. M: tones (None: not FSK). baud (Hz), baud_line (cyclic.Line), spacing (Hz between adjacent
+    """Result of `analyze`. M: tones (None: not FSK). baud (Hz), baud_line (rpps.math.spectral.Line), spacing (Hz between adjacent
     tones), h (spacing / baud), deviation (Hz, of the outer tones from the centre), centre (Hz: the carrier offset),
     levels (Hz, the tones), separation (spacing over the clusters' rms width), isi (how far neighbours pull a symbol off its tone, in spacings:
     ~0 rectangular, 0.1 and more Gaussian / partial response),
@@ -50,7 +47,7 @@ class FSK:
     @property
     def gaussian(self):
         """The frequency pulse is longer than a symbol (Gaussian, raised cosine): neighbours pull a symbol off its tone"""
-        return self.isi is not None and self.isi > ISI_GAUSSIAN
+        return self.isi is not None and self.isi > settings.fsk.ISI_GAUSSIAN
 
     def __str__(self):
         if self.M is None:
@@ -156,7 +153,7 @@ def _levels(v, Ms=(2, 4, 8), min_separation=3.0):
         # Every tone is used about as often (scrambled data): clusters a timing error makes between the tones are thin
         full = np.min(np.bincount(lab, minlength=M)) >= 0.3*len(v)/M
         wall = np.sqrt(np.mean((v - c[lab])**2))
-        split = prev is None or wall < prev/SPLIT
+        split = prev is None or wall < prev/settings.fsk.SPLIT
         if even and full and split and sep >= min_separation:
             best, prev = (M, c, sep), wall
         elif best[0] is None:
@@ -171,17 +168,14 @@ def analyze(x, Fs, lo=None, hi=None, pfa=1e-3, mask=True, force=False, max_sampl
     """FSK / CPM parameters of baseband samples x (see the module); lo/hi: symbol rates searched (Hz). A signal whose
     envelope (in its band) is not nearly constant is not analysed unless `force`"""
     x = np.asarray(x, dtype=np.complex128)[:max_samples]
-    p2 = np.mean(np.abs(x)**2) if len(x) else 0.0
-    env = float(np.mean(np.abs(x)**4)/max(p2**2, 1e-300)) if len(x) else 0.0
-    out = dict(envelope=env)
+    out = dict(envelope=envelope(x))
     if len(x) < 512:
         return FSK(why="too few samples", **out)
     if len(x) >= 1024 and mask:
         # Out-of-band noise only, with a wide margin: an FSK spectrum's skirts carry its transitions and its deviation
         x = _band(x, Fs)
-    p2b = np.mean(np.abs(x)**2)
-    out["envelope"] = float(np.mean(np.abs(x)**4)/max(p2b**2, 1e-300)) # in band: less of the noise
-    if out["envelope"] > ENVELOPE and not force:
+    out["envelope"] = envelope(x) # in band: less of the noise
+    if out["envelope"] > settings.fsk.ENVELOPE and not force:
         return FSK(why=f"the envelope is not constant ({out['envelope']:.2f}): a linear modulation, OFDM or noise", **out)
     lo = Fs/256 if lo is None else lo
     hi = Fs/2 if hi is None else hi
@@ -197,7 +191,7 @@ def analyze(x, Fs, lo=None, hi=None, pfa=1e-3, mask=True, force=False, max_sampl
             hi_k = hi
         fk = _smooth(f, k)
         for z, kind in ((fk**2, f"f^2/{k}"), (np.diff(fk)**2, f"(df)^2/{k}")):
-            for l in cyclic.lines(z, Fs, lo, hi_k, pfa, top=4):
+            for l in spectral.lines(z, Fs, lo, hi_k, pfa, top=4):
                 if l.significant:
                     l.kind = kind
                     lines.append(l)
@@ -207,12 +201,12 @@ def analyze(x, Fs, lo=None, hi=None, pfa=1e-3, mask=True, force=False, max_sampl
     tau = _timing(f, Fs/baud)
     centres, v = _centre_freqs(x, Fs, Fs/baud, tau)
     M, lev, sep = _levels(v)
-    if M is not None and _repeats(v, lev) > 1/M + REPEAT and baud/2 >= lo:
+    if M is not None and _repeats(v, lev) > 1/M + settings.fsk.REPEAT and baud/2 >= lo:
         # Every tone comes twice: a Gaussian pulse can leave the rate's own line weaker than its second harmonic's
         t2 = _timing(f, 2*Fs/baud)
         c2, v2 = _centre_freqs(x, Fs, 2*Fs/baud, t2)
         M2, lev2, sep2 = _levels(v2)
-        if M2 is not None and _repeats(v2, lev2) <= 1/M2 + REPEAT:
+        if M2 is not None and _repeats(v2, lev2) <= 1/M2 + settings.fsk.REPEAT:
             baud, tau, centres, v, M, lev, sep = baud/2, t2, c2, v2, M2, lev2, sep2
     best = (None, baud, line, tau, centres, v, M, lev, sep)
     _, baud, line, tau, centres, v, M, lev, sep = best

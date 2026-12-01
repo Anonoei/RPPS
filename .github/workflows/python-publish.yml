@@ -17,9 +17,9 @@ concurrency:
 jobs:
   # Wheel targets, the wheel smoke test and the skipped platforms live in [tool.cibuildwheel] in pyproject.toml
   build_wheels:
-    name: Build wheels on ${{ matrix.os }}
+    name: Build the ${{ matrix.python }} wheel on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120 # Each wheel job tests three Pythons in turn: about 25 minutes each on Windows
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -27,6 +27,8 @@ jobs:
           ubuntu-latest, ubuntu-24.04-arm, windows-latest,
           #windows-11-arm, macos-15-intel, macos-latest
         ]
+        # One job a wheel, side by side: every CPython in requires-python (and [tool.cibuildwheel]'s build)
+        python: [cp312, cp313, cp314]
 
     steps:
       - name: Checkout repo
@@ -34,12 +36,14 @@ jobs:
 
       - name: Build wheels
         uses: pypa/cibuildwheel@v3.3.1
+        env:
+          CIBW_BUILD: ${{ matrix.python }}-*
         with:
           output-dir: wheelhouse
 
       - uses: actions/upload-artifact@v4
         with:
-          name: cibw-wheels-${{ matrix.os }}
+          name: cibw-wheels-${{ matrix.os }}-${{ matrix.python }}
           path: ./wheelhouse/*.whl
           if-no-files-found: error
 

@@ -1,10 +1,10 @@
 """Frames behind a sync marker, the scrambler restarted at each, the block code inside (rpps.analysis.framing.marked)
 
-`layer(bits)` on any bit stream: a shipped profile's marker (`markers`) repeating at one period, within MAX_ERRORS
-bits, either polarity; then none or each additive scrambler restarted per frame; then each byte RS code dividing the
-frame, behind each block interleaver with a `depth`, scored by the words that decode within t against a random word's
-chance (`chance`). Returns `Frames`, whose `steps` are the profile steps that read it (CCSDS TM: ASM, randomizer, RS
-interleaved to depth I)."""
+`layer(bits)` on any bit stream: a shipped profile's marker (`markers`) repeating at one period, within
+settings.marked.MAX_ERRORS bits, either polarity; then none or each additive scrambler restarted per frame; then each
+byte RS code dividing the frame, behind each block interleaver with a `depth`, scored by the words that decode within t
+against a random word's chance (`chance`). Returns `Frames`, whose `steps` are the profile steps that read it (CCSDS
+TM: ASM, randomizer, RS interleaved to depth I)."""
 import functools
 import math
 from collections import Counter
@@ -12,10 +12,8 @@ from collections import Counter
 import numpy as np
 
 from ...math.prob import deviance_z
-
-MAX_ERRORS = 2 # Bit errors a marker may have and still be one
-MIN_MARKER = 16 # Markers shorter than this match random bits too often to frame anything
-WORDS = 16 # Codewords a code hypothesis is scored on (at most)
+from .. import settings
+from ..._sentinel import SENTINEL
 
 @functools.lru_cache(maxsize=None)
 def _markers(state):
@@ -31,12 +29,12 @@ def _markers(state):
                 bits = np.asarray(sequence.load(ref).bits, dtype=np.uint8).reshape(-1)
             except Exception:
                 continue
-            if len(bits) >= MIN_MARKER:
+            if len(bits) >= settings.marked.MIN_MARKER:
                 out[ref] = bits
     return out
 
 def markers():
-    """{name: bits} of the profiles' sync markers. MIN_MARKER bits or longer"""
+    """{name: bits} of the profiles' sync markers. settings.marked.MIN_MARKER bits or longer"""
     from ... import _config
     return dict(_markers(_config.state()))
 
@@ -61,7 +59,7 @@ class Frames:
     def steps(self):
         L = self.period - len(markers().get(self.marker, ()))
         out = [{"sync": "delimit", "id": "asm", "sequence": self.marker, "length": L, "keep": True, "polarity": True,
-                "errors": MAX_ERRORS},
+                "errors": settings.marked.MAX_ERRORS},
                {"code": "marker", "sequence": self.marker, "length": L}]
         if self.scrambler:
             out.append({"code": "scramble", "name": self.scrambler, "length": L})
@@ -77,9 +75,11 @@ class Frames:
         return (f"<Frames {self.marker}{' inverted' if self.inverted else ''} every {self.period} bits from {self.first}"
                 f" ({self.frames} frames), scrambler {self.scrambler or 'none'}{inside}>")
 
-def _find(bits, marker, max_errors=MAX_ERRORS, min_frames=4):
+def _find(bits, marker, max_errors=SENTINEL, min_frames=4):
     """Where `marker` repeats in bits: (period, first, frames, inverted) of the residue class at the commonest spacing
     holding the most hits (at least `min_frames`), or None"""
+    if max_errors is SENTINEL:
+        max_errors = settings.marked.MAX_ERRORS
     b = 2.0*np.asarray(bits, dtype=np.float64) - 1.0
     m = 2.0*np.asarray(marker, dtype=np.float64) - 1.0
     L = len(m)
@@ -182,10 +182,10 @@ def _codes_in(body, z_need):
         opts = [(None, nbytes//n, None)] + _interleavers(nbytes, n)
         for iname, I, enc in opts:
             rows = []
-            for f in body[:max(1, -(-WORDS//I))]:
+            for f in body[:max(1, -(-settings.marked.WORDS//I))]:
                 x = enc.decode(f.astype(bool)) if enc is not None else f
                 rows.append(np.asarray(x, dtype=np.uint8)[:B].reshape(-1, 8*n))
-            words = np.concatenate(rows)[:WORDS]
+            words = np.concatenate(rows)[:settings.marked.WORDS]
             ok, W = _decodes(code, words)
             trials += 1
             z = float(deviance_z(ok, W, p0)) if W else 0.0
@@ -201,19 +201,28 @@ def _structure(body, head=64):
     return int(np.count_nonzero((h == h[:1]).all(axis=0))) if len(h) > 1 else 0
 
 def layer(bits, min_frames=4, z=None):
-    """The frame layer in `bits`: a Frames, or None. None when no marker repeats. Without a code that
-    decodes inside, the Frames has the marker, period and scrambler as far as they go (code None). z: the z a code
+    """The frame layer in `bits`: a Frames, or None. None when no marker repeats. The markers that repeat are looked
+    behind from the one with the most hits on, and the first with a code that decodes inside is the answer (a short one
+    repeats often by chance). With none, the Frames is the commonest's marker and period (code None). z: the z a code
     hypothesis must pass (default: rpps.math.prob.z_critical over the hypotheses tried)"""
-    from ...math.prob import z_critical
     bits = np.asarray(bits, dtype=np.uint8).reshape(-1)
     found = []
     for ref, m in markers().items():
         f = _find(bits, m, min_frames=min_frames)
         if f is not None:
             found.append((f[2], ref, f))
-    if not found:
-        return None
-    _, ref, (period, first, count, inverted) = max(found, key=lambda t: t[0])
+    bare = None
+    for _, ref, at in sorted(found, key=lambda t: -t[0]): # (stable: equal counts in the markers' order)
+        out = _behind(bits, ref, at, z)
+        if out.code is not None:
+            return out
+        bare = bare or out
+    return bare
+
+def _behind(bits, ref, at, z):
+    """The Frames of marker `ref` repeating as `at` (`_find`) says, with the scrambler and code inside, if one decodes"""
+    from ...math.prob import z_critical
+    period, first, count, inverted = at
     L = len(markers()[ref])
     body = _bodies(bits, period, first, L, inverted)
     out = Frames(marker=ref, inverted=inverted, period=period, first=first, frames=count, scrambler=None,

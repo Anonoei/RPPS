@@ -1,6 +1,5 @@
 """The trellis and the soft-in soft-out algorithm on it (rpps.code.types.Trellis, siso)"""
 import itertools
-import sys
 
 import numpy as np
 import pytest
@@ -129,11 +128,10 @@ def test_turbo_words_together_are_each_word_alone(ref, params, ebn0, effort, rng
     assert np.array_equal(errors, np.concatenate([d[1] for _, d in alone]))
 
 def test_turbo_long_batch_is_split(rng, monkeypatch):
-    module = sys.modules["rpps.code.types.turbo"] # (the package's `turbo` is the class)
     code = rp.code.load("block/turbo/lte", K=40).decoder
     llr = rng.normal(0, 2, 5*code.den)
     whole = code.app(llr)
-    monkeypatch.setattr(module, "BATCH_STEPS", 100) # one word a call
+    monkeypatch.setattr(rp.code.settings.turbo, "BATCH_STEPS", 100) # one word a call
     assert np.allclose(code.app(llr), whole, atol=1e-9)
     assert len(code.app(llr[:0])) == 0
 

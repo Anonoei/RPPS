@@ -25,8 +25,8 @@ from typing import NamedTuple
 import numpy as np
 
 from ... import _accel
+from .. import settings
 
-MAX_STATE_BITS = 16 # of a syndrome trellis
 LIMIT = 1e30        # Metrics beyond this (infinities included) are clipped to it
 
 def _word_labels(words):
@@ -127,8 +127,8 @@ class Trellis:
         syndrome, the input symbol and the word the coded bit. 2^m states: short codes only"""
         H = np.asarray(H, dtype=np.uint8)
         m, n = H.shape
-        if m > MAX_STATE_BITS:
-            raise ValueError(f"Syndrome trellis needs 2^{m} states: too many (limit 2^{MAX_STATE_BITS})")
+        if m > settings.trellis.MAX_STATE_BITS:
+            raise ValueError(f"Syndrome trellis needs 2^{m} states: too many (limit 2^{settings.trellis.MAX_STATE_BITS})")
         cols = (H.astype(np.int64) * (1 << np.arange(m - 1, -1, -1))[:, None]).sum(axis=0) # Each column as an integer
         states = np.arange(1 << m)
         nxt = np.stack([np.stack((states, states ^ cols[t]), axis=1) for t in range(n)])

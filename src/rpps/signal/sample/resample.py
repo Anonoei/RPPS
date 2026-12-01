@@ -4,8 +4,7 @@ from math import gcd
 import numpy as np
 
 from ..filters.impl.designer import designer
-
-_CHUNK = 1 << 22 # Elements of the window matrix built at a time
+from .. import settings
 
 def design(up, down, window=("kaiser", 5.0)):
     """The filter `resample_poly` uses: (taps at the up-sampled rate, gain `up` included, centre index)"""
@@ -61,7 +60,7 @@ def resample_poly(x, up, down, window=("kaiser", 5.0)):
         i0 = (u*down)//up
         nt = -(-(nout - u)//up)
         rows = win[i0:i0 + nt*down:down][:nt]
-        step = max(_CHUNK//K, 1)
+        step = max(settings.resample.CHUNK//K, 1)
         for a in range(0, nt, step):
             blk = rows[a:a + step]
             if cplx:

@@ -16,6 +16,7 @@ Coded data under the unique word is random-looking; data that repeats (idle fram
 import numpy as np
 
 from ...math.mask import runs
+from .. import settings
 
 class Frame:
     """`find`: period (symbols), uw_start (position in the period), uw_length (symbols), coherence (of the unique word,
@@ -38,7 +39,6 @@ def _normalized(y):
 
 RAYLEIGH_MEAN, RAYLEIGH_VAR = np.sqrt(np.pi)/2, 1 - np.pi/4 # |z| of a unit complex Gaussian
 HALF_NORMAL_MEAN, HALF_NORMAL_VAR = np.sqrt(2/np.pi), 1 - 2/np.pi # |z| of a unit real Gaussian
-PLAIN_TOP = 8 # Lags `comb_lags` also takes by their own correlation alone
 
 def comb_lags(za, min_lag, max_lag, top=32, mean=RAYLEIGH_MEAN, var=RAYLEIGH_VAR):
     """[(lag, z)] the lags in [min_lag, max_lag] a frame structure may repeat at, most significant first
@@ -50,7 +50,8 @@ def comb_lags(za, min_lag, max_lag, top=32, mean=RAYLEIGH_MEAN, var=RAYLEIGH_VAR
     to half the stream, each weighted by the signal it can hold (sqrt(n - kL)). That is what a fold of the stream at
     that lag measures, so a short word is a candidate about sqrt(frames) times sooner; magnitudes are summed, so a
     carrier left turning slowly (a residual offset, phase noise) or a polarity that changes costs only the coherence
-    across the multiples. The `top` lags by that sum, and the PLAIN_TOP lags by their own correlation alone (a
+    across the multiples. The `top` lags by that sum, and the settings.frames.PLAIN_TOP lags by their own correlation
+    alone (a
     structure seen once a frame at one lag only, which the sum spreads out)."""
     n = len(za)
     max_lag = min(max_lag, n//4)
@@ -76,7 +77,7 @@ def comb_lags(za, min_lag, max_lag, top=32, mean=RAYLEIGH_MEAN, var=RAYLEIGH_VAR
         den[m] += w[idx]**2
     z = num/np.sqrt(var*np.maximum(den, 1e-30))
     out = []
-    for score, n_top in ((z, top), (zl[L], PLAIN_TOP)):
+    for score, n_top in ((z, top), (zl[L], settings.frames.PLAIN_TOP)):
         got = 0
         for i in np.argsort(-score)[:8*n_top]: # One per peak: a lag next to a stronger one is its shoulder
             lag = int(L[i])
@@ -179,17 +180,15 @@ def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e
     return best
 
 def grid_of(constellation):
-    """The turns a constellation is symmetric under. The largest M of 2, 4, 8, 16 that turns its points onto
-    themselves by 360/M degrees (BPSK 2, QPSK and square QAM 4, 8PSK 8), 1 for none. `cut`'s grid"""
+    """The turns a constellation is symmetric under.
+
+    The largest M whose turns by 360/M degrees map its points onto themselves (BPSK 2, QPSK and square QAM 4, 8PSK 8),
+    1 for none. `cut`'s grid"""
     from ... import symbol
+    from ...sync.acquire import symmetry
     c = symbol.load_or_generate(constellation) if isinstance(constellation, str) else constellation
     pts = np.asarray(c.points, dtype=np.complex128)
-    best = 1
-    for M in (2, 4, 8, 16):
-        turned = pts*np.exp(2j*np.pi/M)
-        if np.all(np.min(np.abs(turned[:, None] - pts[None, :]), axis=1) < 1e-6*np.max(np.abs(pts))):
-            best = M
-    return best
+    return symmetry(pts, tol=1e-6*np.max(np.abs(pts))) # (exact: DVB-S2X 128APSK is 4-fold to 1e-3 only, so 2)
 
 def cut(y, fr, M=None, grid=4):
     """Frames x period symbols starting at the unique word, each turned onto the others by its unique word
@@ -608,10 +607,11 @@ def preamble(burst_list, max_len=512, agree=0.8, search=8):
     if len(S) < 3:
         return 0, None, None
     D = [s[1:]*np.conj(s[:-1])/(np.abs(s[1:]*s[:-1]) + 1e-12) for s in S]
-    ref = D[0][search:search + 64]
+    w = min(64, min(len(d) for d in D) - 2*search) # (the alignment window: shorter where a burst is)
+    ref = D[0][search:search + w]
     offs = []
     for d in D: # Burst i's symbol k + offs[i] is the first burst's symbol k
-        sc = [np.abs(np.vdot(ref, d[k:k + 64])) for k in range(2*search + 1)]
+        sc = [np.abs(np.vdot(ref, d[k:k + w])) for k in range(2*search + 1)]
         offs.append(int(np.argmax(sc)) - search)
     c = max(0, -min(offs)) # From the first symbol every burst has
     L = min(max_len, min(len(d) - o - c for d, o in zip(D, offs)))
@@ -644,13 +644,9 @@ def _refine(x, at, uw, sps, beta, span=8, step=0.05):
 
 def coarse_cfo(x, Fs, M=4, pad=4):
     """Carrier offset [Hz] from the line of x^M (the modulation's M-fold symmetry taken off)"""
-    from ...math.interp import peak
+    from ...sync.acquire import carrier_line
     n = 1 << int(np.ceil(np.log2(min(len(x), 2**21))))
-    z = np.asarray(x[:n], dtype=np.complex128)**M
-    S = np.abs(np.fft.fft(z*np.hanning(len(z)), pad*n))
-    k, d = peak(S, circular=True)
-    f = (k + d)/(pad*n)
-    return (f - (1 if f > 0.5 else 0))*Fs/M
+    return carrier_line(np.asarray(x[:n], dtype=np.complex128)**M, pad*n)*Fs/M
 
 def pilot_frames(x, Fs, uw, baud, period, beta=0.35, span=8, threshold=0.45, M=4, dropout=0.6, track=64, smooth=8):
     """Frames of symbols synchronized on their unique word as pilots: (frames x period symbols from each word on, the words'

@@ -90,8 +90,8 @@ def test_symbols_far_noisier_than_the_band_make_the_fit_doubtful():
     lost = Detection(baud=1e6, esn0=2.0) # A 20 dB band whose symbols measure 2 dB: not on this constellation
     want, gap = SP.esn0_gap(sig, locked)
     assert abs(want - (20 + 10*np.log10(1.2))) < 1e-9 # The band's SNR at this rate
-    assert abs(gap - (want - 20.5)) < 1e-9 and gap < SP.ESN0_GAP
-    assert SP.esn0_gap(sig, lost)[1] > SP.ESN0_GAP
+    assert abs(gap - (want - 20.5)) < 1e-9 and gap < rp.analysis.settings.measures.ESN0_GAP
+    assert SP.esn0_gap(sig, lost)[1] > rp.analysis.settings.measures.ESN0_GAP
     assert SP.esn0_gap(rp.analysis.Signal(0.0, 1.2e6, 0.0, 1.0), lost) == (None, None) # No band SNR: nothing to compare
 
 def test_detection_keeps_the_rate_line_it_came_from():
@@ -580,3 +580,9 @@ def test_a_chain_that_never_ran_has_no_retries():
     ch = _Chain.__new__(_Chain)
     ch.dead, ch.sig = True, N(width=1e3)
     assert ch.retries(SignalProfile("s", ch.sig), 4) == []
+
+def test_framed_builds_no_profile_whose_preamble_is_not_there(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(rp.profile, "load", lambda *a, **kw: pytest.fail(f"built {a}"))
+    z = np.ones(2**15, np.complex128) # (a carrier alone: no preamble turns in it)
+    assert SP.framed(z, SimpleNamespace(cfo=0.0, baud=1e6), skip=0) == []

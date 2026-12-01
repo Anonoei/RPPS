@@ -20,8 +20,10 @@ baseband signal holding everything else:
 """
 import numpy as np
 
+from ...math import spectral
 from ..spectrum import cyclic
 from ..spectrum.cyclic import comb_rate
+from .. import settings
 
 class PM:
     """Result of `analyze`. carrier: offset (Hz) of the residual carrier, None if there is none; share: the carrier's part
@@ -49,10 +51,6 @@ class PM:
         return "; ".join(out)
 
     __repr__ = __str__
-
-BIMODAL = 2.5 # mean |soft symbol| over its scatter for data on the carrier (Es/N0 ~8 dB and up)
-PATTERN = 0.8 # sign agreement at some lag up to 64 symbols over this: a pattern of tones, not data
-MIN_SHARE = 0.05 # A carrier line holding less of the power than this is a pilot or a leak, not a PM carrier
 
 def _smooth(z, L):
     """z through a triangular window of about L samples (two running means: O(n), where a convolution is O(n L))"""
@@ -90,7 +88,7 @@ def analyze(x, Fs, pfa=1e-6, loop=200.0, lo=None, candidates=4, max_samples=2**2
     # it, it would spread over many fine bins under a steady spur), each judged by the share it holds when tracked
     span = int(min(len(x), max(4096, 2**int(np.log2(4*Fs/loop)))))
     xs = x[:span]
-    ls = [l for l in cyclic.lines(xs/np.sqrt(np.mean(np.abs(xs)**2)), Fs, -Fs/2, Fs/2, pfa, top=candidates) if l.significant]
+    ls = [l for l in spectral.lines(xs/np.sqrt(np.mean(np.abs(xs)**2)), Fs, -Fs/2, Fs/2, pfa, top=candidates) if l.significant]
     if not ls:
         return PM(why="no carrier line")
     best = None
@@ -100,11 +98,11 @@ def analyze(x, Fs, pfa=1e-6, loop=200.0, lo=None, candidates=4, max_samples=2**2
         if best is None or sh > best[0]:
             best = (sh, l.freq, phi_, z_)
     share, fc, phi, z = best
-    if share < MIN_SHARE:
+    if share < settings.pm.MIN_SHARE:
         return PM(why=f"the line at {fc:.1f} Hz holds {100*share:.1f}% of the power: a pilot or a leak")
     lo = 2*loop if lo is None else lo
-    lp = [l for l in cyclic.lines(phi, Fs, lo, Fs/2, pfa, top=12) if l.significant]
-    l2 = [l for l in cyclic.lines(phi**2, Fs, lo, Fs/2, pfa, top=12) if l.significant]
+    lp = [l for l in spectral.lines(phi, Fs, lo, Fs/2, pfa, top=12) if l.significant]
+    l2 = [l for l in spectral.lines(phi**2, Fs, lo, Fs/2, pfa, top=12) if l.significant]
     tol = lambda f: 2e-3*f + 2*Fs/len(phi)
     # phi's spectrum in coarse bins, against its floor: where a band (a subcarrier with data on it) is
     nb = 256
@@ -129,8 +127,8 @@ def analyze(x, Fs, pfa=1e-6, loop=200.0, lo=None, candidates=4, max_samples=2**2
         a = np.abs(y)
         sg = np.sign(y)
         # ... and data (scrambled or not) changes from symbol to symbol unpredictably, where tones repeat a pattern
-        periodic = len(sg) >= 256 and max(abs(np.mean(sg[k:]*sg[:-k])) for k in range(1, 65)) > PATTERN
-        if len(a) < 16 or np.mean(a) < BIMODAL*np.std(a) or periodic:
+        periodic = len(sg) >= 256 and max(abs(np.mean(sg[k:]*sg[:-k])) for k in range(1, 65)) > settings.pm.PATTERN
+        if len(a) < 16 or np.mean(a) < settings.pm.BIMODAL*np.std(a) or periodic:
             rate, biphase, tau = None, False, None
     harmonic = lambda f: rate is not None and abs(f/rate - round(f/rate)) < tol(f)/rate and round(f/rate) >= 1
     l2 = [l for l in l2 if not harmonic(l.freq)]

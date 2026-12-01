@@ -1,0 +1,84 @@
+"""Spectral lines against their floor (`lines`)
+
+Without a line, the power of a periodogram bin is exponential about its local mean, so a bin `r` times over the floor
+happens with probability exp(-r); over K bins searched, the chance noise alone gives one that high is
+P_fa = 1 - (1 - exp(-r))^K; the floor is itself estimated from about m bins, which makes the tail (1 + r/m)^-m instead.
+A line is significant when P_fa is under `pfa`. The floor is the local median over ln 2 (robust to the lines).
+"""
+import numpy as np
+
+from .interp import parabolic_offset
+
+class Line:
+    """A spectral line of a nonlinearity of the signal. kind: one of KINDS. freq: where it is (Hz; for x^M, M times the
+    carrier offset). strength: its power over the local floor (linear). pfa: chance noise gives one that strong in the
+    band searched. significant: pfa under the threshold asked for"""
+    __slots__ = ("kind", "freq", "strength", "pfa", "significant")
+    def __init__(self, kind, freq, strength, pfa, significant):
+        self.kind, self.freq, self.strength, self.pfa, self.significant = kind, freq, strength, pfa, significant
+
+    @property
+    def db(self):
+        return 10*np.log10(max(self.strength, 1e-30))
+
+    def __str__(self):
+        return f"{self.kind} line at {self.freq:.1f} Hz, {self.db:.1f} dB over the floor (P_fa {self.pfa:.1e})"
+
+    __repr__ = __str__
+
+def _floor(p, width):
+    """Local mean of exponential bins: running median over `width` bins / ln 2"""
+    width = max(5, int(width) | 1)
+    if len(p) <= width:
+        return np.full_like(p, np.median(p)/np.log(2))
+    h = width//2
+    pad = np.concatenate((p[h:0:-1], p, p[-2:-h-2:-1]))
+    from numpy.lib.stride_tricks import sliding_window_view
+    # Medians over a strided set of windows, interpolated: a full running median is slow for long spectra
+    step = max(1, width//8)
+    centers = np.arange(0, len(p), step)
+    med = np.median(sliding_window_view(pad, width)[centers], axis=1)
+    return np.interp(np.arange(len(p)), centers, med)/np.log(2)
+
+def lines(z, Fs, lo, hi, pfa=1e-3, top=4, pad=2, width=None, exclude=None):
+    """The strongest spectral lines of z (sampled at Fs) between lo and hi Hz
+
+    Up to `top` Lines (negative frequencies allowed for a complex z), strongest first, each significant or not at `pfa`,
+    and at least `exclude` Hz from a stronger one (default 4 bins)"""
+    z = np.asarray(z)
+    n = len(z)
+    if n < 64:
+        return []
+    w = np.hanning(n)
+    z = (z - np.mean(z))*w if np.isrealobj(z) else z*w
+    N = pad*n
+    P = np.abs(np.fft.fft(z, N))**2/np.sum(w**2)
+    f = np.fft.fftfreq(N, 1/Fs)
+    order = np.argsort(f)
+    P, f = P[order], f[order]
+    width = width or 128*pad + 1
+    fl = _floor(P, width)
+    m = max(4.0, 0.43*width/pad) # Effective exponential samples behind a median floor (Hann: ~1.5 bins each)
+    r = P/np.maximum(fl, 1e-300)
+    band = (f >= lo) & (f <= hi)
+    if not band.any():
+        return []
+    K = max(1, int(band.sum()//pad)) # independent bins searched
+    idx = np.flatnonzero(band)
+    exclude = 4*Fs/n if exclude is None else exclude
+    out = []
+    rb = r[idx].copy()
+    for _ in range(top):
+        j = int(np.argmax(rb))
+        if rb[j] <= 0:
+            break
+        k = idx[j]
+        d = parabolic_offset(*np.log(P[k-1:k+2] + 1e-300)) if 0 < k < N - 1 else 0.0
+        fk = f[k] + min(max(d, -0.5), 0.5)*Fs/N # (a bin at the band's edge need be no peak: no vertex within it)
+        s = float(r[k])
+        q = np.exp(-m*np.log1p(s/m)) # One bin over s: (1 + s/m)^-m, the floor itself being an estimate
+        p = float(-np.expm1(K*np.log1p(-min(q, 1 - 1e-16)))) # Any of K bins: 1 - (1 - q)^K
+        out.append(Line(None, float(fk), s, p, p < pfa))
+        rb[np.abs(f[idx] - f[k]) < exclude] = 0
+    return out
+

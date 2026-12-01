@@ -15,6 +15,7 @@
   ],
   "ref": "ARIB STD-B31 V2.2-E1",
   "tags": ["isdb-t"],
+  "blind": false,
   "params": {
     "mode": {
       "default": "3",
@@ -24,7 +25,15 @@
         "3": {"num": 3, "n": 8192, "nc": 384, "q": 4, "map": "isdbt/mode3"}
       }
     },
-    "guard": {"default": "1/8", "choices": {"1/4": {"d": 4}, "1/8": {"d": 8}, "1/16": {"d": 16}, "1/32": {"d": 32}}},
+    "guard": {
+      "default": "1/8",
+      "choices": {
+        "1/4": {"d": 4},
+        "1/8": {"d": 8},
+        "1/16": {"d": 16},
+        "1/32": {"d": 32}
+      }
+    },
     "partial": {
       "default": true,
       "type": "bool",

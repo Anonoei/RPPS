@@ -2,7 +2,7 @@
 rpps.sync.quality.measure"""
 import numpy as np
 
-from ...sync.quality import measure
+from ...sync.quality import measure, fit_scale
 
 class Gate:
     """Result of `gate`: whether hard decisions from these symbols can be trusted for blind tests (rank, LFSR, code
@@ -37,13 +37,8 @@ def gate(y, points, blocks=16, margin=0.1, max_turn=0.15, seed=0):
     reference error, a carrier that slips through a block, a gain or constellation mismatch: each shows as a rotation,
     a drift, or decisions crowding the boundaries, which noise at the measured Es/N0 does not explain"""
     y = np.asarray(y, dtype=np.complex128)
-    pts = np.asarray(points, dtype=np.complex128)
-    pts = pts/np.sqrt(np.mean(np.abs(pts)**2))
-    q = measure(y, pts)
-    y = y/np.sqrt(np.mean(np.abs(y)**2))
-    for _ in range(3): # The same amplitude fit as measure
-        dec = pts[np.argmin(np.abs(y[:, None] - pts[None, :]), axis=1)]
-        y = y/(np.sum((y*np.conj(dec)).real)/np.sum(np.abs(dec)**2))
+    q = measure(y, points)
+    y, pts = fit_scale(y, points)
     d2 = np.abs(y[:, None] - pts[None, :])**2
     dec = pts[np.argmin(d2, axis=1)]
     rot = float(np.degrees(np.angle(np.sum(y*np.conj(dec)))))

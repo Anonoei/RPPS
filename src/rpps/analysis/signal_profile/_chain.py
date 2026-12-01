@@ -3,22 +3,31 @@ import traceback
 
 import numpy as np
 
+from ...sync.rolloff import measured_rolloff
 from ._framed import deeper, framed, ties
-from ._measures import CARRIER_SHARE, ESN0_GAP, NEAR, PM_OFFSET, RATE_WIDTH, SYMS, _strong, _waveform_detail, carrier_share, esn0_gap
-from ._result import FOUND, GUESS, MIN_PAYLOAD, SignalProfile, Step, UNSOLVED, _code_steps, _guess_steps, weights
+from ._measures import _strong, _waveform_detail, carrier_share, esn0_gap
+from ._result import FOUND, GUESS, SignalProfile, Step, UNSOLVED, _code_steps, _guess_steps, weights
+from .. import settings
 
 class _Chain:
     """A signal's chain over the blocks of its capture, and what it keeps for the profile"""
-    def __init__(self, sig, Fs, blind, baud=None, ch=None, codes=None, mods=None):
+    def __init__(self, sig, Fs, blind, baud=None, ch=None, codes=None, mods=None, named=None, cf=None):
         """ch: the channel an rp.signal.FFTBank brings this signal to baseband in (its samples are given to `step` at
         ch.Fs); None: the chain channelizes the capture's samples itself (sig.channel()). mods: the constellations
-        Acquire tries (None: all it does)"""
-        from ... import sync
+        Acquire tries (None: all it does); named: gives the shipped profiles of a fixed rate that verify on this signal
+        (_framed.shipped), which `look` asks. cf: the capture's centre frequency [Hz], when known"""
+        from ... import profile, sync
         from ...base import Stream
         self.sig, self.Fs, self.baud, self.banked, self.mods = sig, Fs, baud, ch is not None, mods
         self.errors = []
-        self.acq, self.mat, self.ff = sync.Acquire(baud=baud, names=mods), sync.time.Mat(), sync.phase.FFCarrier()
-        self.fec = sync.AcquireFEC(blind=blind, names=codes)
+        self.named, self.waiting = named, None # (waiting: the symbols the blind tools have yet to look at)
+        # What is known of the signal beside what Acquire measures: it picks profiles' params that say "from"
+        self.measured = {} if not getattr(sig, "width", None) else {"bw": sig.width}
+        if cf is not None:
+            self.measured["cf"] = cf + sig.mid
+        self.acq = sync.Acquire(baud=baud, names=mods, pulses=profile.rolloffs()) # (none asks: nothing more fitted)
+        self.mat, self.ff = sync.time.Mat(), sync.phase.FFCarrier()
+        self.fec = sync.AcquireFEC(blind=self.hold if blind else False, names=codes, measured=self.measured)
         self.raw, self.nsym, self.dead = [], 0, False
         self.near, self.nnear = [], 0 # The channel's first NEAR samples, for rpps.analysis.spectrum.waveform
         self.syms, self.nsyms = [], 0 # The first SYMS carrier-tracked symbols, for rpps.analysis.framing.frames
@@ -32,6 +41,34 @@ class _Chain:
             self.errors.append(("channel", e, traceback.format_exc(limit=4)))
             self.dead = True
 
+    def hold(self, found, window):
+        """AcquireFEC asks, its configured codes having given `found` on `window`: whether the blind tools look now. A
+        configured code has its inner layers searched at once; else the window waits for `look`, when every symbol has
+        been tried by what can prove itself"""
+        if found.found:
+            return True
+        self.waiting = np.array(window)
+        return False
+
+    def look(self, fec):
+        """The blind tools on the window that waited, no framed profile having verified: not where a profile of a fixed
+        rate verifies either (its name is the signal's profile, and what the blind tools would guess is not kept). Gives
+        the detection to report: the new one, else `fec`"""
+        if self.waiting is None:
+            return fec
+        try:
+            if self.named is not None and self.named():
+                return fec
+        except Exception: # A try that fails proves nothing
+            pass
+        from ..identify import identify
+        det = self.stream.det
+        measured = {**self.measured, "rolloff": measured_rolloff(det)}
+        new = identify(self.waiting, det.mod, self.fec.names, blind=True, baud=det.baud, prior=fec, measured=measured)
+        new.complete, new.n, new.latency = True, len(self.waiting), fec.latency
+        self.stream.est["fec"], self.waiting = new, None
+        return new
+
     def carriers(self, depth=4.0, q=95, bins=400, min_frac=1/40, ripple=4.0, edge=15.0):
         """The carriers in this chain's box that a fine spectrum of its own channel samples shows apart: the box's
         `q`th-percentile spectrum over time (bursts and TDD carriers at their full level, not averaged down) at `bins`
@@ -41,8 +78,8 @@ class _Chain:
         halfway from its top to the valleys bounding it, pieces under `min_frac` of the box dropped. Signals of the
         capture, two or more, else [] (the survey's own spectrum is too coarse and too short to see notches between
         carriers a few tens of kHz apart). Under 8 rows over the percentile (a short capture, bursts): [] (a spectrum
-        that rough has notches on its noise). On a hand-reviewed pool: 65 of 73 boxes reviewers said held several signals
-        split, 6 of 325 they said held one"""
+        that rough has notches on its noise). Checked by hand on recorded signals: it splits most boxes that hold several
+        signals, and seldom one that holds one"""
         import copy
         if not self.near or not self.sig.width:
             return []
@@ -152,8 +189,8 @@ class _Chain:
                 near = Data(samps, Fs=self.ch.Fs, stream=self.stream, flush=last)
             else:
                 near = Data(samps, Fs=self.Fs, stream=self.stream, flush=last) + self.ch.front
-            if self.nnear < NEAR and len(near):
-                self.near.append(near.data[:NEAR - self.nnear].copy())
+            if self.nnear < settings.measures.NEAR and len(near):
+                self.near.append(near.data[:settings.measures.NEAR - self.nnear].copy())
                 self.nnear += len(self.near[-1])
             stage = "acquire / timing"
             mat = near + self.acq + self.mat
@@ -162,8 +199,8 @@ class _Chain:
             stage = "carrier"
             syms = mat + self.ff
             self.nsym += len(syms)
-            if self.nsyms < SYMS and len(syms):
-                self.syms.append(np.asarray(syms.data)[:SYMS - self.nsyms].copy())
+            if self.nsyms < settings.measures.SYMS and len(syms):
+                self.syms.append(np.asarray(syms.data)[:settings.measures.SYMS - self.nsyms].copy())
                 self.nsyms += len(self.syms[-1])
             stage = "fec"
             syms + self.fec
@@ -229,7 +266,7 @@ class _Chain:
         None (no carrier line, or the analysis failed: the chain's profile stands)"""
         from ..framing import telemetry
         x = np.concatenate(self.near)
-        if carrier_share(x) < CARRIER_SHARE:
+        if carrier_share(x) < settings.measures.CARRIER_SHARE:
             return None
         try:
             t = telemetry.analyze(x, self.ch.Fs)
@@ -241,8 +278,8 @@ class _Chain:
         m = t.pm
         width = getattr(self.sig, "width", None) or self.ch.Fs
         sym, side = telemetry.symmetry(x, self.ch.Fs, m.carrier, band=width, snr_db=getattr(self.sig, "snr", None))
-        if not any(s.ok for s in t.subcarriers) and (sym < telemetry.SYMMETRIC or side < telemetry.SIDEBANDS
-                                                     or abs(m.carrier) > PM_OFFSET*width):
+        if not any(s.ok for s in t.subcarriers) and (sym < settings.telemetry.SYMMETRIC or side < settings.telemetry.SIDEBANDS
+                                                     or abs(m.carrier) > settings.measures.PM_OFFSET*width):
             return None # Nothing demodulated, and the spectrum isn't phase modulation's about that line: a tone in noise or
                         # beside another signal (the waveform step names tones)
         q = SignalProfile(p.name, p.signal)
@@ -470,7 +507,8 @@ class _Chain:
         if not whole and len(bits) < 8:
             return
         pay = cut[:400, fr.uw_length:].ravel()
-        if len(pay) < MIN_PAYLOAD: # A unique word with next to nothing after it (a short period the comb found): no code
+        # A unique word with next to nothing after it (a short period the comb found): no code
+        if len(pay) < settings.result.MIN_PAYLOAD:
             p.add("fec", "block code on the frame-aligned payload: not tried", UNSOLVED,
                   note=f"{len(pay)} payload symbols in the frames found: too few to judge the decisions by, or a code in")
             return
@@ -630,12 +668,12 @@ class _Chain:
         if det.line is not None and det.line < self.acq.lock:
             rate_doubt.append(f"no symbol-rate line stood out (the strongest {det.line:.1f}x its floor, {self.acq.lock:g}x "
                               "needed): the rate was taken anyway")
-        if sig.width < RATE_WIDTH*det.baud:
+        if sig.width < settings.measures.RATE_WIDTH*det.baud:
             rate_doubt.append(f"the signal is {sig.width/1e3:.0f} kHz wide, narrower than this rate")
         # The fit: symbols far noisier than the band is strong weren't locked onto this constellation at this rate
         want, gap = esn0_gap(sig, det)
         fit_doubt = []
-        if gap is not None and gap > ESN0_GAP:
+        if gap is not None and gap > settings.measures.ESN0_GAP:
             fit_doubt.append(f"Es/N0 {det.esn0:.1f} dB is {gap:.1f} dB under the {want:.1f} dB the band's SNR gives at this "
                              "rate: the symbols don't sit on this constellation (not linear, a wrong rate, one not tried "
                              "such as 64APSK or 64QAM, carriers on top of each other, bursts, or OFDM)")
@@ -688,7 +726,7 @@ class _Chain:
             p.add("fec", "still acquiring", UNSOLVED, note=f"{fec.n if fec else self.nsym} symbols: fewer than it needs")
             return p
         try:
-            fr = framed(np.concatenate(self.raw), det) if self.raw else []
+            fr = framed(np.concatenate(self.raw), det, measured=self.measured) if self.raw else []
         except Exception as e:
             fr = []
             p.add("frame", "framed profiles", UNSOLVED, note=f"{type(e).__name__}: {e}")
@@ -717,6 +755,11 @@ class _Chain:
                 p.add("payload", f"{name}: no {' or '.join(ids[-1])} decoded", UNSOLVED,
                       note=f"the frames' {', '.join(h for g in ids for h in g if h in heads)} headers read, but not one frame's payload "
                            "decoded: a mode the profile doesn't cover (the headers say which), or symbols too poor for its code")
+            return p
+        try:
+            p.fec = fec = self.look(fec)
+        except Exception as e:
+            p.add("fec", "the blind tools", UNSOLVED, note=f"{type(e).__name__}: {e}")
             return p
         if weak:
             # At a wrong rate (or off the constellation) the symbols repeat or smear, and a weak code (short constraint,

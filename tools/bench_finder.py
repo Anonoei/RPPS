@@ -8,7 +8,7 @@
 A scene is complex noise whose spectrum is the sum of its signals' spectra over the noise floor (one inverse FFT: a
 signal's samples are Gaussian with its pulse's power spectrum, which is all an energy detector sees of it), times the
 receiver's passband (roll-off at the band edges, tilt, ripple), plus what is gated in time (bursts) and lines (tones, a
-DC spike). The kinds follow what reviewers marked wrong on real satellite captures (rpps-06's 518 reviewed boxes):
+DC spike). The kinds follow what goes wrong on real satellite spectra:
 
     sparse     1-10 RRC carriers (beta 0.05-0.5), 30 kHz-8 MHz wide at 50 MS/s, apart, in-band SNR -6..25 dB
     dense      3-7 carriers 1.0-1.5 widths apart, levels 3-6 dB apart (the "two signals in one" boxes)
@@ -25,8 +25,8 @@ Scores (per finder, per kind):
         frequency IoU >= 0.5 (a tone: the box holds it and is under 10 bins + 2% of the band)
     false: boxes matching no truth (boxes over an `ignore` truth, a pedestal or the DC spike, count neither way)
     merged: boxes holding the centres of two or more truths
-    centre: |box centre - truth| / truth baud, width: box width / baud (reviewers' -10 dB width of an RRC carrier is
-        1.15-1.19 baud), esn0: box snr + 10 log10(width / baud) - true Es/N0 [dB]
+    centre: |box centre - truth| / truth baud, width: box width / baud (the -10 dB width of an RRC carrier is about
+        1.2 baud), esn0: box snr + 10 log10(width / baud) - true Es/N0 [dB]
     time IoU: for bursts, when the finder gives t0/t1
     ms: the finder's time for the scene
 """

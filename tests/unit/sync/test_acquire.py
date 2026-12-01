@@ -142,3 +142,34 @@ def test_a_drifting_carrier_is_measured_and_taken_off(rate):
         d = rp.sync.acquire.detect(x, 4e6)
         assert (d.drift == 0.0) if rate == 0 else abs(d.drift/rate - 1) < 0.01
         assert abs(d.esn0 - 15) < 0.3
+
+def test_candidates_of_one_symmetry_share_the_carriers_estimate(rng, monkeypatch):
+    """Frequency and drift depend on the symbols and the symmetry alone: worked out once a roll-off and symmetry, and the
+    same to the bit as each candidate's own"""
+    from rpps.sync import acquire as A
+    cands = A.candidates(None)
+    y = (cands["16qam"][rng.integers(0, 16, 3000)]*np.exp(1j*(2*np.pi*0.01*np.arange(3000) + 0.4))
+         + 0.1*(rng.standard_normal(3000) + 1j*rng.standard_normal(3000)))
+    carriers = {}
+    for pts in cands.values():
+        M = A.symmetry(pts)
+        shared, alone = A.correct(y, pts, M, carriers=carriers), A.correct(y, pts, M)
+        assert np.array_equal(shared[0], alone[0]) and shared[1:] == alone[1:]
+    assert sorted(carriers) == sorted({A.symmetry(p) for p in cands.values()})
+    estimated, real = [], A.drift
+    monkeypatch.setattr(A, "drift", lambda y, M, **k: (estimated.append(M) if k.get("offset") else None) or real(y, M, **k))
+    monkeypatch.setattr(A, "first_line", lambda y: None) # (every candidate scored)
+    A.detect(np.repeat(y, 4).astype(np.complex64), 4.0, baud=1.0, betas=[0.25, 0.35])
+    assert sorted(estimated) == sorted(2*sorted(carriers))
+
+@pytest.mark.parametrize("x, why", [(np.full(4096, np.nan + 0j), "finite"), (np.r_[np.ones(4095), np.inf] + 0j, "finite"),
+                                    (np.zeros(4096, complex), "zero"), (np.zeros(0, complex), "no samples"),
+                                    (np.exp(1j*np.arange(26.0)), "symbol rate"), (np.exp(1j*np.arange(16.0)), "symbol rate")])
+def test_detect_says_why_it_has_nothing_to_lock_to(x, why):
+    with pytest.raises(rp.errors.NoLock, match=why):
+        rp.sync.detect(x, 1e6)
+
+def test_detect_with_no_symbol_in_the_samples():
+    """A rate given, the samples shorter than the matched filter"""
+    with pytest.raises(rp.errors.NoLock, match="symbols"):
+        rp.sync.detect(np.exp(1j*np.arange(40.0)), 1e6, baud=250e3)

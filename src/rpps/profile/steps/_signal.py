@@ -1,5 +1,6 @@
 """signal steps (receive only)"""
 from ... import _config
+from ...errors import ConfigError
 from ._core import STAGE, register_step, _one, _need, _given
 
 

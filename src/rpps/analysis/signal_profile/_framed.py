@@ -3,11 +3,10 @@ import json
 from collections import Counter
 
 from ...profile.catalogue import lineage
+from ...sync.rolloff import measured_rolloff
 
 import numpy as np
-
-VERIFIED = 2 # Frames a step's check must pass (and pass a tenth of the time or more) for the step to count as verified
-REFUTED = 3 # Frames a step's check must fail, passing under a tenth as often, for the step to count against the profile
+from .. import settings
 
 def checks(messages, est=None):
     """{step id: (passed, failed)} of messages. Those with crc_ok True or False (None: no check); est: a stream's
@@ -26,12 +25,14 @@ def checks(messages, est=None):
     return out
 
 def evidence(chk):
-    """(verified, refuted) step ids of `checks`. Verified: its check passed VERIFIED times and in a tenth of the frames
+    """(verified, refuted) step ids of `checks`. Verified: its check passed settings.framed.VERIFIED times and in a
+    tenth of the frames
     or more (a check passing by chance is rare: a CRC-8 1 in 256, so weak symbols that fail most frames still verify
-    on the ones they pass); refuted when it failed REFUTED times and passed in under a tenth of them (frames this profile
+    on the ones they pass); refuted when it failed settings.framed.REFUTED times and passed in under a tenth of them
+    (frames this profile
     reads that aren't this profile's)"""
-    ver = sorted(k for k, (p, f) in chk.items() if p >= VERIFIED and 10*p >= p + f)
-    ref = sorted(k for k, (p, f) in chk.items() if f >= REFUTED and 10*p < p + f)
+    ver = sorted(k for k, (p, f) in chk.items() if p >= settings.framed.VERIFIED and 10*p >= p + f)
+    ref = sorted(k for k, (p, f) in chk.items() if f >= settings.framed.REFUTED and 10*p < p + f)
     return ver, ref
 
 def rank(found):
@@ -55,7 +56,7 @@ def ties(found):
     k0 = key(found[0])
     return [t for t in found if key(t) == k0]
 
-def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
+def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None):
     """Shipped profiles with a frame sync step, run on timed symbols (the frequency offset taken off), conjugated first
     when the preamble turns the wrong way (rpps.sync.inversion.sense: a spectrum inverted on the way down, in which the coherent frame
     sync finds nothing): [(name,
@@ -64,33 +65,35 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
     together): one of the last decoded says the frames' payload decoded too; evidence: {"verified": step ids whose own
     check (CRC, FCS, a header code) passed, "refuted": step ids whose check kept failing, "checks": {step id: (passed,
     failed)}} (see `evidence`), ranked by `rank`. Each variant a profile's choices make (rp.profile.variants) is tried,
-    `params` the one that decoded, of the profiles whose "requires" admits the symbol rate (rp.profile.candidates)"""
-    from ... import profile, symbol
+    `params` the one that decoded, of the profiles whose "requires" admits the symbol rate (rp.profile.candidates); a
+    param picked ("from") by det's modulation or roll-off, its rate, or what `measured` adds ({"bw", "cf"}) has that
+    one choice"""
+    from ... import _config, profile, symbol
     from ...sync.inversion import sense
     out = []
     z = _symbols(raw, det, skip, max_symbols)
     if z is None:
         return out
+    searched = {} # preamble -> (inverted, the symbols put right for it): searched once, however many profiles read it
     # Only the profiles a signal at this rate can be ("requires"): one whose rate is set elsewhere is never built. Not by
     # length: min_samples is the longest frame's, and short frames show their headers in less
-    for name, params in profile.candidates(baud=det.baud, input="baseband"):
-        try:
+    measured = {"mod": getattr(det, "mod", None), "rolloff": measured_rolloff(det), **(measured or {})}
+    for name, params in profile.candidates(baud=det.baud, input="baseband", measured=measured):
+        try: # (the definition alone says the preamble: a profile is built only where its own is found)
+            obj = _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}")
+            header = next((s.get("header") for s in obj["steps"] if s.get("sync") == "frame"), None)
+            if header is None: # No frame sync, or one by a word (no header to read)
+                continue
+            pre = symbol.load_header(header).preamble
+            key = np.asarray(pre, np.complex128).tobytes()
+            if key not in searched:
+                searched[key] = _put_right(z, pre, sense(z, pre))
+            inverted, zz = searched[key]
+            if inverted is None: # The preamble isn't there either way round
+                continue
             prof = profile.load(name, **params)
         except Exception: # One candidate that doesn't build isn't a reason to lose the others' frames
             continue
-        header = next((s.get("header") for s in prof.obj["steps"] if s.get("sync") == "frame"), None)
-        if header is None: # No frame sync, or one by a word (no header to read)
-            continue
-        pre = symbol.load_header(header).preamble
-        inverted = sense(z, pre)
-        if inverted is None: # The preamble isn't there either way round
-            continue
-        zz = np.conj(z) if inverted else z
-        # The chain's carrier offset is an M-th power's, which a constellation not M-fold symmetric (APSK) leaves off by
-        # a good part of the rate: the rest from the preamble's own phase steps
-        w = preamble_offset(zz, pre)
-        if w:
-            zz = (zz*np.exp(-1j*w*np.arange(len(zz)))).astype(np.complex64)
         got = _run(prof, zz)
         if got is None: # A profile that can't run on these symbols isn't this signal
             continue
@@ -103,6 +106,18 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
                         {"verified": ver, "refuted": ref, "checks": chk}))
     # Verified steps first: DVB-S2 normal, ts, ule and mis share the PL header, and the layers past it tell them apart
     return rank(out)
+
+def _put_right(z, pre, inverted):
+    """(inverted, symbols z for a profile whose preamble is `pre`, found that way round); (None, None) where it isn't"""
+    if inverted is None:
+        return None, None
+    zz = np.conj(z) if inverted else z
+    # The chain's carrier offset is an M-th power's, which a constellation not M-fold symmetric (APSK) leaves off by
+    # a good part of the rate: the rest from the preamble's own phase steps
+    w = preamble_offset(zz, pre)
+    if w:
+        zz = (zz*np.exp(-1j*w*np.arange(len(zz)))).astype(np.complex64)
+    return inverted, zz
 
 def _symbols(raw, det, skip=6000, max_symbols=400000, least=20000):
     """Timed symbols from `skip` on, the carrier offset (and a drift: det.drift) taken off and scaled to unit power; None
@@ -117,9 +132,10 @@ def _symbols(raw, det, skip=6000, max_symbols=400000, least=20000):
         z = z*np.exp(-1j*np.pi*det.drift/det.baud**2*t**2)
     return (z/np.sqrt(np.mean(np.abs(z)**2))).astype(np.complex64)
 
-def _run(prof, z, Fs=None, sps=None):
+def _run(prof, z, Fs=None, sps=None, found=None):
     """A profile's receive on symbols z (or, with `Fs`, on samples z at that rate, `sps` a symbol: from its first
-    step): ({header step id: [its fields as JSON]}, checks(...), produced(...)), None when it fails"""
+    step): ({header step id: [its fields as JSON]}, checks(...), produced(...)), None when it fails. found: a dict that
+    takes the params a profile's "detect" found"""
     from ...base import Data
     from ...base.types import Rep
     data = Data(z, sps=1, flush=True) if Fs is None else Data(z, Fs=Fs, sps=sps or 1, flush=True)
@@ -127,6 +143,8 @@ def _run(prof, z, Fs=None, sps=None):
         rx = prof.rx(start=Rep.SYMBOLS) if Fs is None else prof.rx()
         res = rx(data)
         msgs = rx.take_messages() if hasattr(rx, "take_messages") else []
+        if found is not None:
+            found.update(getattr(rx, "found", None) or {})
     except Exception:
         return None
     # A profile ending in branches gives {branch: output}: its trunk publishes in the input's stream, each branch in
@@ -204,26 +222,29 @@ def _inherited(name):
         out |= set(_config.read(_config.find("profile", parent)).get("params") or {})
     return out
 
-def shipped(x, Fs, mid, width, budget=2**22):
+def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None):
     """The shipped profiles of a fixed rate a signal may be (rp.profile.candidates: its box `width` no wider than their
-    channel), each run from its first step on its own channel: the capture's samples x (at Fs) shifted by -`mid`,
-    filtered to the profile's bandwidth and resampled to its rate (an audio input, FM's, ax25/afsk1200, on the channel's
-    real part and on its FM discriminator's output); at most `budget` capture samples, or what the profile's
-    min_samples needs. [(name, params, evidence as in framed, with "at" and "width": the band decoded, Hz)] of those
-    whose own checks verify, none refuted, the most
-    verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
+    channel), each run from its first step on its own channel: the capture's samples x (at Fs) about `mid`, as wide as
+    the profile's bandwidth, from one rp.signal.FFTBank for all of them, resampled to its rate (an audio input, FM's,
+    ax25/afsk1200, on the channel's real part and on its FM discriminator's output); at most `budget` capture samples, or
+    what the profile's min_samples needs. spectra: a dict the same x's spectra are kept in from one call to the next
+    (`_centre`). cf: the capture's centre frequency [Hz], when known: with the box's it picks params that say
+    "from": "cf" (rp.profile.matched), as the width does those of "bw". [(name, params, evidence as in framed, with "at"
+    and "width": the band decoded, Hz)] of those whose own checks verify, none refuted, the most verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
     are named (FSK and GFSK bursts, pulse position, spread spectrum, OFDM: each profile's own receiver, a cell search,
     a burst's preamble), with nothing kept here per standard; a box may be far narrower than its signal (the survey
     takes a pulse train's centre line for it)"""
     from fractions import Fraction
-    from ... import profile
+    from ... import profile, signal
     from ...signal.sample import resample_poly
     from ...wave import FMDemod
     from ...base import Data
     x = np.asarray(x)
-    out = []
+    spectra = {} if spectra is None else spectra
+    tried = [] # (name, params, requires, the channel it takes: (bandwidth, samples of the capture))
     # (a recording shorter than what a profile needs for a message can verify nothing: not tried)
-    for name, params in profile.candidates(bw=width, seconds=len(x)/Fs):
+    carrier = {} if cf is None else {"cf": cf + mid}
+    for name, params in profile.candidates(bw=width, seconds=len(x)/Fs, measured=carrier):
         try:
             r = profile.info(name, **params).requires
         except Exception:
@@ -231,32 +252,54 @@ def shipped(x, Fs, mid, width, budget=2**22):
         if r["baud"] is None or r["Fs"] is None or r["bw"] is None or abs(mid) + r["bw"]/2 > Fs/2:
             continue # (an open rate is the linear chain's; a channel the capture doesn't hold can't be tried)
         need = int(min(len(x), max(budget, 2*(r["min_samples"] or 0)*Fs/r["Fs"])))
-        c, w = _centre(x[:need], Fs, mid, r["bw"])
-        at = mid + c
-        if abs(at) + r["bw"]/2 > Fs/2:
+        tried.append((name, params, r, (r["bw"], need)))
+    where = {} # channel -> (its centre [Hz], the width of the band found there or None)
+    for _, _, _, key in tried:
+        if key not in where:
+            c, w = _centre(x[:key[1]], Fs, mid, key[0], spectra=spectra)
+            if abs(mid + c) + key[0]/2 <= Fs/2:
+                where[key] = (mid + c, w)
+    if not where:
+        return []
+    keys = list(where)
+    # Cut at the bandwidth's edges: a receiver with no filter of its own (pulse position) loses frames to a gentle skirt,
+    # which lets in noise that folds back when it is resampled
+    bank = signal.FFTBank(Fs, [(where[k][0], k[0]) for k in keys], guard=1.0, transition=settings.framed.EDGE)
+    n = max(need for _, need in keys)
+    channels = [np.concatenate((a, b)) for a, b in zip(bank.step(x[:n]), bank.flush())]
+    out = []
+    made, inputs = None, None # The latest inputs made: candidates of one family, side by side, take the same ones
+    for name, params, r, key in tried:
+        if key not in where:
             continue
-        y = x[:need]*np.exp(-2j*np.pi*at/Fs*np.arange(need))
-        Y = np.fft.fft(y)
-        Y[np.abs(np.fft.fftfreq(need, 1/Fs)) > r["bw"]/2] = 0
-        y = np.fft.ifft(Y).astype(np.complex64)
-        f = Fraction(float(r["Fs"])/Fs).limit_denominator(1000)
-        if f.numerator < 1 or abs(float(f)*Fs/r["Fs"] - 1) > 1e-3:
+        at, w = where[key]
+        if made != (key, r["Fs"], r["input"]):
+            made, inputs = (key, r["Fs"], r["input"]), None
+            k = keys.index(key)
+            D, Fsc = bank.D[k], bank.Fs_out[k]
+            f = Fraction(float(r["Fs"])/Fsc).limit_denominator(1000)
+            if f.numerator >= 1 and abs(float(f)*Fsc/r["Fs"] - 1) <= 1e-3:
+                y = channels[k][:-(-key[1]//D)]
+                inputs = [y]
+                if r["input"] == "audio": # (gain 1/D: radians a sample of the capture, as before the channel's rate)
+                    fm = np.asarray((Data(y, Fs=Fsc, flush=True) + FMDemod(gain=1.0/D)).data, np.float32)
+                    inputs = [y.real.astype(np.float32), fm]
+                inputs = [resample_poly(v, f.numerator, f.denominator) if f != 1 else v for v in inputs]
+        if inputs is None: # (no rate to resample to)
             continue
         try:
             prof = profile.load(name, **params)
         except Exception:
             continue
-        inputs = [y]
-        if r["input"] == "audio":
-            fm = np.asarray((Data(y, Fs=Fs, flush=True) + FMDemod(gain=1.0)).data, np.float32)
-            inputs = [y.real.astype(np.float32), fm]
         for v in inputs:
-            v = resample_poly(v, f.numerator, f.denominator) if f != 1 else v
-            got = _run(prof, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]))
+            found = {}
+            got = _run(prof, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]), found=found)
             if got is None:
                 continue
             ver, ref = evidence(got[1])
             if ver and not ref:
+                if prof.detect is not None: # With what it searched for and found (left unset: rp.profile.variants)
+                    params = {**params, **{k: v for k, v in found.items() if k in prof.detect.params}}
                 out.append((name, params, {"verified": ver, "refuted": ref, "checks": got[1], "at": at,
                                            "width": w or width}))
                 break
@@ -265,18 +308,21 @@ def shipped(x, Fs, mid, width, budget=2**22):
         return (-len(t[2]["verified"]), -n, len(lineage(t[0])))
     return sorted(out, key=key)
 
-def _centre(x, Fs, mid, bw, bins=256, over=6.0):
+def _centre(x, Fs, mid, bw, bins=256, over=6.0, spectra=None):
     """(where the band holding `mid` is centred, from mid [Hz], within +-bw/2; its width [Hz]): the run of a spectrum's
     bins (`bins` across 2 bw about mid) over the floor by `over` dB that holds mid, or the strongest bin near it; (0.0,
     None) with none. A box the survey made of a line inside a wide signal (an LTE carrier's) is off its centre by up to
-    half the signal"""
+    half the signal. spectra: a dict x's spectra are kept in, for the signals of one capture to share"""
     n = 1 << int(np.ceil(np.log2(max(64, bins*Fs/(2*bw)))))
     m = len(x)//n
     if m < 4:
         return 0.0, None
-    seg = np.asarray(x[:m*n]).reshape(m, n)*np.exp(-2j*np.pi*mid/Fs*np.arange(m*n)).reshape(m, n)*np.hanning(n)
-    P = np.fft.fftshift(np.mean(np.abs(np.fft.fft(seg, axis=1))**2, axis=0))
-    f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs))
+    spectra = {} if spectra is None else spectra
+    if (n, m) not in spectra:
+        seg = np.asarray(x[:m*n]).reshape(m, n)*np.hanning(n)
+        spectra[n, m] = np.fft.fftshift(np.mean(np.abs(np.fft.fft(seg, axis=1))**2, axis=0))
+    P = spectra[n, m]
+    f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs)) - mid
     near = np.abs(f) <= bw
     if near.sum() < 8:
         return 0.0, None

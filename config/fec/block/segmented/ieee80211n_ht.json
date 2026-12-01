@@ -14,26 +14,10 @@
     "rate": {
       "default": "1_2",
       "choices": {
-        "1_2": {
-          "p": 1,
-          "q": 2,
-          "codes": ["block/ldpc/ieee80211n_648_1_2", "block/ldpc/ieee80211n_1296_1_2", "block/ldpc/ieee80211n_1944_1_2"]
-        },
-        "2_3": {
-          "p": 2,
-          "q": 3,
-          "codes": ["block/ldpc/ieee80211n_648_2_3", "block/ldpc/ieee80211n_1296_2_3", "block/ldpc/ieee80211n_1944_2_3"]
-        },
-        "3_4": {
-          "p": 3,
-          "q": 4,
-          "codes": ["block/ldpc/ieee80211n_648_3_4", "block/ldpc/ieee80211n_1296_3_4", "block/ldpc/ieee80211n_1944_3_4"]
-        },
-        "5_6": {
-          "p": 5,
-          "q": 6,
-          "codes": ["block/ldpc/ieee80211n_648_5_6", "block/ldpc/ieee80211n_1296_5_6", "block/ldpc/ieee80211n_1944_5_6"]
-        }
+        "1_2": {"p": 1, "q": 2, "codes": ["block/ldpc/ieee80211n_648_1_2", "block/ldpc/ieee80211n_1296_1_2", "block/ldpc/ieee80211n_1944_1_2"]},
+        "2_3": {"p": 2, "q": 3, "codes": ["block/ldpc/ieee80211n_648_2_3", "block/ldpc/ieee80211n_1296_2_3", "block/ldpc/ieee80211n_1944_2_3"]},
+        "3_4": {"p": 3, "q": 4, "codes": ["block/ldpc/ieee80211n_648_3_4", "block/ldpc/ieee80211n_1296_3_4", "block/ldpc/ieee80211n_1944_3_4"]},
+        "5_6": {"p": 5, "q": 6, "codes": ["block/ldpc/ieee80211n_648_5_6", "block/ldpc/ieee80211n_1296_5_6", "block/ldpc/ieee80211n_1944_5_6"]}
       }
     },
     "stbc": {"default": 0, "type": "int", "min": 0, "max": 3, "comment": "HT-SIG's STBC field"}

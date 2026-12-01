@@ -34,9 +34,7 @@ from ..base.types import Rep
 from ..errors import ConfigError, ConfigWarning
 from .catalogue import info, variants
 from .profile import load
-
-BYTES = 4096   # A loopback's data, unless the profile or the caller says
-CHUNK = 64     # Bits of the sent data looked for in what comes out, piece by piece
+from . import settings
 
 class Check:
     """What `check` found. errors / warnings: strings (each with the params that give it, where not the defaults);
@@ -151,7 +149,7 @@ def _check(full, domain, name, file, loopback, n_bytes, params):
     with _noting(found):
         obj = _config.read(file)
         base = {**{k: v for k, v in _config.examples(obj).items() if v is not None}, **params}
-        tries = [{k: v for k, v in t.items() if k not in params} for t in variants(name)]
+        tries = [{k: v for k, v in t.items() if k not in params} for t in variants(name, detected=True)]
     if base is None:
         return found
     for i, t in enumerate(tries):
@@ -223,7 +221,7 @@ def _send(name, params, spec, baud):
     kind, frames = spec.get("data", "random"), int(spec.get("frames", 1))
     fields = {"fields": spec["fields"]} if "fields" in spec else {}
     branches = spec.get("branches")
-    bits = int(spec["bits"]) if "bits" in spec else 8*int(spec.get("bytes", BYTES))
+    bits = int(spec["bits"]) if "bits" in spec else 8*int(spec.get("bytes", settings.check.BYTES))
     parts, sent = [], []
     for k in range(frames):
         if branches:
@@ -282,7 +280,7 @@ def _loopback(name, params, spec):
                           if m.payload is not None and len(m.payload))])
     chunks = []
     for x in sent: # (a short frame's own length a piece)
-        want, n = x.astype(np.uint8).tobytes(), min(CHUNK, len(x))
+        want, n = x.astype(np.uint8).tobytes(), min(settings.check.CHUNK, len(x))
         chunks += [want[i:i + n] for i in range(0, len(want) - n + 1, n)] if n >= 8 else []
     if chunks:
         out["recovered"] = (sum(c in have for c in chunks), len(chunks))

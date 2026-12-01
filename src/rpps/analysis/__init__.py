@@ -6,8 +6,7 @@ analysed, the way config/ and the implementation packages do:
    false alarm, the SCF), scf (every cycle frequency, FRESH), pencil (matrix-pencil lines), waveform (tones, OFDM and
    which system, bursts, envelope), ofdm_pilots (an OFDM grid and its pilots), burst (TDMA bursts on a shared preamble),
    separate (two co-channel signals), hopping (frequency hopping)
- - modulation: what carries the symbols (rate, timing, modulation, offset and phase are rp.sync.detect). cumulants (the constellation's
-   family, blind to noise), fsk (FSK / MSK / GMSK), cpm (GMSK and SOQPSK offline, by a per-survivor detector; the stream receiver is rpps.wave.CPMDemod), pm (residual-carrier
+ - modulation: what carries the symbols (rate, timing, modulation, offset and phase are rp.sync.detect). fsk (FSK / MSK / GMSK), cpm (GMSK and SOQPSK offline, by a per-survivor detector; the stream receiver is rpps.wave.CPMDemod), pm (residual-carrier
    PM and its subcarriers), quality (a gate on hard decisions; Es/N0 is rp.sync.quality), impairments (compression, IQ imbalance,
    phase noise, neighbours), cancel (regenerate and subtract: what hides under a signal)
  - sequence: what was XOR'd in or spread with. recurrence (every recurrence to degree 24, LFSRs, keystreams), scrambler
@@ -41,7 +40,7 @@ bits; strong codes at low SNR are beyond them on channel bits.
 |---|---|---|
 | symbol rate, carrier order and offset | `spectrum.cyclic.features` | lines of `\|x\|^2`, `x^M` and the discriminator against a median floor, calibrated false alarms; rate by harmonic comb |
 | every cycle frequency (signals sharing a band) | `spectrum.scf.cycle_frequencies`, `coherence` | FFT-accumulation spectral coherence, conjugate too |
-| which constellation | `modulation.cumulants.classify` | C40 ... C84 against each constellation's; orders within QAM / ASK need the SNR |
+| which constellation | `rpps.sync.cumulants.classify` | C40 ... C84 against each constellation's; orders within QAM / ASK need the SNR |
 | FSK / MSK / GMSK, CPM index | `modulation.fsk.analyze`, `cpm_index` | instantaneous frequency; h from the phase lattice |
 | GMSK / SOQPSK bits, which pulse | `modulation.cpm.demodulate`, `identify` | per-survivor Viterbi, each survivor its own carrier loop |
 | OFDM pilot pattern | `spectrum.ofdm_pilots.discover`, `grid` | grid from CP peaks; period from coherent repetition; pilot lattice, boost, empty cells |
@@ -80,7 +79,7 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | LDPC (IRA, QC, large) | `code.block.ldpc.staircase`, `qc_staircase`, `qc_dual`, `qc_size`, `progressive` | one GF(2) solve per structure (a DVB-S2 table from k/360 + 12 clean frames) |
 | cyclic / BCH roots | `code.block.ldpc.roots` | zero counts at every beta^j against chance |
 | polar frozen bits | `code.block.polar.frozen`, `recognize`, `search` | per-position likelihood over frames (rate 1/2 at -2 dB from 200 frames) |
-| interleaver | `code.interleave.block_search`, `forney_search`, `column_delays` | rank deficiency for the size; candidates scored by the code coming back |
+| interleaver | `code.interleave.block_search`, `forney_search`, `column_delays` | rank deficiency for the size; candidates (row x column, rail fence, diagonal, stepped) scored by the code coming back |
 
 **What the bits are**
 

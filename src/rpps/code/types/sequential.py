@@ -8,10 +8,9 @@ from ._code import _code, register, as_llr
 from .conv import conv, generators_of, termination_of
 from .viterbi import viterbi
 from .soft import HARD_LLR, information
+from .. import settings
 
 SCALE = 1024     # Metric units per bit: the search adds integers, so the C++ kernel takes the same path
-MAX_OUTPUTS = 12 # Outputs per step: a table of 2^n branch metrics per step
-BIAS = 0.9       # The default bias over the code rate (rate 1/2, K = 32: a fifth fewer frames fail at 2 dB than at 1.0)
 
 @register("sequential")
 class sequential(_code):
@@ -62,8 +61,8 @@ class sequential(_code):
             raise ValueError("sequential: a tail-biting code has no known start, termination \"zero\" or \"truncated\"")
         if not 2 <= K <= 64:
             raise ValueError(f"sequential: constraint length {K}, 2..64")
-        if n > MAX_OUTPUTS:
-            raise ValueError(f"sequential: rate 1/{n}, at most 1/{MAX_OUTPUTS}")
+        if n > settings.sequential.MAX_OUTPUTS:
+            raise ValueError(f"sequential: rate 1/{n}, at most 1/{settings.sequential.MAX_OUTPUTS}")
         if length is not None and puncture is not None:
             raise ValueError("sequential: a block of a punctured code says which positions it does not send (layout)")
         self.con, self.outputs, self.gen = K, n, gen.astype(np.uint8)
@@ -107,7 +106,7 @@ class sequential(_code):
     def _metrics(self, frames, sent):
         """Branch metrics (frames, steps, 2^n) of every output pattern (output 0 its most significant bit)"""
         n = self.outputs
-        bias = self.bias if self.bias is not None else BIAS*len(sent)/max(1, np.count_nonzero(sent))
+        bias = self.bias if self.bias is not None else settings.sequential.BIAS*len(sent)/max(1, np.count_nonzero(sent))
         v = frames if self.invert is None else frames*self.invert
         bit = lambda s: np.where(sent[None], 1.0 - np.logaddexp(0.0, -s)/np.log(2.0) - bias, 0.0)
         zero = np.rint(SCALE*bit(v)).astype(np.int64)

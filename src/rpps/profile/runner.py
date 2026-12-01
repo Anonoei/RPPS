@@ -28,9 +28,8 @@ from ..base.rpps import FLUSH, failed_of, join_weights
 from . import control as _ctl
 from ..base import control as _control
 from .steps import STAGE, DECODE
+from . import settings
 
-MIN_SEGMENT = 1024 # Items at the re-run span's first step per piece, at least
-MAX_REWINDS = 256  # Re-runs in one call before late changes are only reported
 DEFINITION = ("name", "mapping", "params") # With load arguments in use, these build the step again too
 _MISSING = object()
 
@@ -751,7 +750,7 @@ class Runner:
             for j in range(h - 1, self.span - 1, -1):
                 r /= self.slots[j].map.rate_at(self.slots[j].in_end or 0) or 1.0
             reach = max(reach, r)
-        seg = max(MIN_SEGMENT, int(reach) + 1)
+        seg = max(settings.runner.MIN_SEGMENT, int(reach) + 1)
         return seg, reach + seg
 
     def _checkpoint(self, pos, ctx, outs):
@@ -854,7 +853,7 @@ class Runner:
             outs.append(x)
             ctx = dict(x.ctx)
             late = self._settle()
-            if late and rewinds < MAX_REWINDS:
+            if late and rewinds < settings.runner.MAX_REWINDS:
                 rewinds += 1
                 c = self._rewind(late)
                 outs = outs[:c.outs] if c.call == self._call else []

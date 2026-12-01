@@ -7,8 +7,7 @@ import numpy as np
 from ... import _config
 from ...errors import ConfigError
 from ...signal.filters import shaping
-
-GRID = 4096 # Points a symbol the phase pulse is integrated on
+from .. import settings
 
 def _lcm(a, b):
     return a*b//gcd(a, b)
@@ -150,8 +149,9 @@ class Modulation:
         except KeyError as exc:
             raise ConfigError(f"{name}: pulse {self.pulse_name} lacks {exc}") from exc
         self.L = max(1, int(np.ceil(self.span - 1e-9)))
-        n = self.L*GRID
-        g = shaping.frequency_pulse(self.pulse, (np.arange(n) + 0.5)/GRID)
+        self._grid = settings.modulation.GRID # as the table below was built
+        n = self.L*self._grid
+        g = shaping.frequency_pulse(self.pulse, (np.arange(n) + 0.5)/self._grid)
         q = np.concatenate(([0.0], np.cumsum(g)))
         self._q = 0.5*q/q[-1]
         if isinstance(precoder, str):
@@ -192,13 +192,13 @@ class Modulation:
     def q(self, t):
         """The phase pulse at times t (symbols from the pulse's start): 0 before it, 1/2 from its end"""
         t = np.asarray(t, dtype=np.float64)
-        return np.interp(t*GRID, np.arange(len(self._q)), self._q, left=0.0, right=0.5)
+        return np.interp(t*self._grid, np.arange(len(self._q)), self._q, left=0.0, right=0.5)
 
     def frequency(self, t):
         """The frequency pulse g(t) (per symbol, area 1/2) at times t"""
         g = shaping.frequency_pulse(self.pulse, t)
-        n = self.L*GRID
-        area = shaping.frequency_pulse(self.pulse, (np.arange(n) + 0.5)/GRID).sum()/GRID
+        n = self.L*self._grid
+        area = shaping.frequency_pulse(self.pulse, (np.arange(n) + 0.5)/self._grid).sum()/self._grid
         return 0.5*g/area
 
     def inputs(self, bits):

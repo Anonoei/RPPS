@@ -1,6 +1,8 @@
 """Coding parent classes"""
 from abc import abstractmethod
 from enum import Enum
+import contextlib
+import contextvars
 import functools
 import json
 import numpy as np
@@ -241,6 +243,37 @@ def _cached(ref):
 def _cached_args(ref, key, _searched):
     from .serial import load
     return load(ref, **json.loads(key))
+
+_SHARING = contextvars.ContextVar("rpps_code_sharing", default=None) # The search's memo within `sharing`, else None
+_SHARED: dict = {} # (file, arguments) -> (what its definition was worked out from, the code)
+
+@contextlib.contextmanager
+def sharing():
+    """Profiles loaded within build each of their block codes, interleavers and convolutional codes once (`shared`) and
+    share it, each step with an operator of its own: for a search that loads many profiles (rpps.analysis.profile).
+    Gives the search's memo, a dict dropped at the end (nested: the outer one's), for what else holds while it runs"""
+    memo = _SHARING.get()
+    token = _SHARING.set({} if memo is None else memo)
+    try:
+        yield _SHARING.get()
+    finally:
+        _SHARING.reset(token)
+
+def search_memo():
+    """The memo of the `sharing` this runs within, or None"""
+    return _SHARING.get()
+
+def shared(ref, **args):
+    """`cached`, but built again when a file of its definition or the config directories change (`rpps._config.stamp`)"""
+    from .serial import find
+    file = find(ref)
+    key = (str(file), json.dumps(args, sort_keys=True, default=lambda v: v.tolist() if hasattr(v, "tolist") else repr(v)))
+    stamp = _config.stamp(file)
+    hit = _SHARED.get(key)
+    if hit is None or hit[0] != stamp:
+        from .serial import load
+        hit = _SHARED[key] = (stamp, load(ref, **args))
+    return hit[1]
 
 def _impl(parent, name):
     """Named subclass of `parent`, so each loaded code reports its own name"""

@@ -30,6 +30,7 @@ from ...base.types import Category, Rep
 from ...signal.filters import convolve, correlate, low_pass
 from . import phy
 from ...sequence import zadoff_chu
+from .. import settings
 
 ROOTS = (25, 29, 34) # N_ID2 = 0, 1, 2
 
@@ -112,10 +113,6 @@ def _cp_offset(y, start, nfft, fs, n=70):
         pos += c + nfft
     return float(-np.angle(acc)/(2*np.pi*nfft/fs)) if acc else 0.0
 
-CANDIDATES = 16 # PSS peaks tried for a cell
-SSS_MIN = 0.45 # the SSS correlation of a cell (noise, and a PSS peak at a wrong offset: about 0.3)
-SSS_SURE = 0.7 # one no other candidate needs trying against
-SAME_CARRIER = 5e3 # [Hz] cells sharing a carrier differ by less (base stations are within 0.05 ppm; Doppler)
 CP_SYMBOLS = {"fdd": 70, "tdd": 14} # the symbols from a half-frame's start whose prefixes give the offset (TDD: downlink for sure)
 
 def _sss(y, p, nfft, n_id2, duplex):
@@ -253,20 +250,21 @@ def _cells(x, fs, nfft, offset, span, resolution, duplex, gate, max_cells):
     """The locks on the cells of the samples, strongest first, each taken out before the next is looked for"""
     x = np.asarray(x, complex)
     seen = set()
-    carrier = None # the first cell's offset: the others on the carrier are within SAME_CARRIER of it
+    carrier = None # the first cell's offset: the others on the carrier are within settings.cell.SAME_CARRIER of it
     while len(seen) < max_cells:
         # The strongest cell must stand out of the whole band at `gate`; one under it, once it is out, by less
-        around, wide = (offset, span) if carrier is None else (carrier, SAME_CARRIER)
-        candidates = _candidates(x, fs, nfft, around, wide, resolution if carrier is None else SAME_CARRIER/2, (0, 1, 2))
+        around, wide = (offset, span) if carrier is None else (carrier, settings.cell.SAME_CARRIER)
+        step = resolution if carrier is None else settings.cell.SAME_CARRIER/2
+        candidates = _candidates(x, fs, nfft, around, wide, step, (0, 1, 2))
         best = None
-        for c in candidates[:CANDIDATES]:
+        for c in candidates[:settings.cell.CANDIDATES]:
             if c[3] < 0.2*candidates[0][3]:
                 break
             lk = _lock(x, fs, nfft, c, duplex, gate if carrier is None else min(gate, 0.05))
-            if (lk is not None and lk.pci not in seen and lk.sss >= SSS_MIN and (best is None or lk.sss > best.sss)
-                    and (carrier is None or abs(lk.f - carrier) <= SAME_CARRIER)):
+            if (lk is not None and lk.pci not in seen and lk.sss >= settings.cell.SSS_MIN and (best is None or lk.sss > best.sss)
+                    and (carrier is None or abs(lk.f - carrier) <= settings.cell.SAME_CARRIER)):
                 best = lk
-                if lk.sss >= SSS_SURE:
+                if lk.sss >= settings.cell.SSS_SURE:
                     break
         if best is None:
             return

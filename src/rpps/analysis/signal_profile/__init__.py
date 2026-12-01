@@ -11,11 +11,12 @@ capture a hop for all of them), Acquire (rate, modulation, offset), the
 matrix matched filter and feed-forward carrier, then AcquireFEC (the code, its bit map and alignment, with the blind tools
 when `blind`). When no code is found, shipped profiles that find their own frames (a preamble and a header: DVB-S2) are run
 on the timed symbols, and named by what their own checks verify (`rank`: a step whose CRC or header code passes;
-the most general profile when nothing past a shared header tells them apart). A step is "found" (a definition covers it), "guess" (a blind find: a definition once saved, see
+the most general profile when nothing past a shared header tells them apart). Readings that prove themselves come first:
+the configured codes, then framed profiles and those of a fixed rate, and the blind tools only where none verified. A step is "found" (a definition covers it), "guess" (a blind find: a definition once saved, see
 rpps.analysis.result.Guess) or "unsolved", which ends the profile with what it might be: hypotheses and their weight, a
 softmax over their z-scores (a clear leader near 100%, close calls shared).
 """
-from ._result import FOUND, GUESS, UNSOLVED, MIN_PAYLOAD, Step, SignalProfile, weights, _guess_steps
+from ._result import FOUND, GUESS, UNSOLVED, Step, SignalProfile, weights, _guess_steps
 from ._framed import framed, preamble_offset, _header_ids
-from ._measures import RATE_WIDTH, STRONG, ESN0_GAP, NEAR, PM_OFFSET, CARRIER_SHARE, SYMS, esn0_gap, carrier_share, _strong
+from ._measures import esn0_gap, carrier_share, _strong
 from ._run import profile, _refit

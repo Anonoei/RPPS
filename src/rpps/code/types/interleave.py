@@ -3,9 +3,9 @@ import numpy as np
 from ._code import _code, register
 from .permutation import permutation
 from ...errors import ConfigError
+from .. import settings
 
 PACKED = 62 # Bits a symbol is packed into one integer up to; a wider one (an interleaving unit) moves as a row of bits
-GROUPED = 64 # Branches from which a Forney interleaver moves the branches of a delay together
 
 @register("forney")
 class forney(_code):
@@ -65,7 +65,7 @@ class forney(_code):
     def _run(self, sym, rev, state=None):
         """state: a dict holding each branch's delay line between calls (sym must then start on branch 0, hold whole rows of I)"""
         out = np.zeros_like(sym)
-        if self.I >= GROUPED and len(sym) % self.I == 0:
+        if self.I >= settings.interleave.GROUPED and len(sym) % self.I == 0:
             return self._run_grouped(sym, out, rev, state)
         for j in range(self.I):
             x = sym[j::self.I]

@@ -15,6 +15,7 @@ Each test is cheap and says why it holds:
       or OFDM
 """
 import numpy as np
+from .. import settings
 
 # (name, useful symbol us, cyclic prefix us): one row per prefix length of a system
 SYSTEMS = []
@@ -53,9 +54,12 @@ _add("DOCSIS 3.1 (50 kHz)", 20, [(f", CP {n}/4096", 20*n/4096) for n in (192, 25
 _add("DOCSIS 3.1 (25 kHz)", 40, [(f", CP {n}/8192", 40*n/8192) for n in (192, 256, 512, 768, 1024)])
 
 def envelope(x):
-    """E|x|^4/E|x|^2^2: 1 constant envelope, about 1.3-1.7 filtered PSK, 2 Gaussian (noise, OFDM, many carriers)"""
+    """E|x|^4/E|x|^2^2, the envelope's kurtosis.
+
+    1 constant envelope, about 1.3-1.7 filtered PSK, 2 Gaussian (noise, OFDM, many carriers); 0.0 for no samples or
+    silence"""
     a2 = np.abs(np.asarray(x))**2
-    return float(np.mean(a2**2)/np.mean(a2)**2)
+    return float(np.mean(a2**2)/max(np.mean(a2)**2, 1e-300)) if a2.size else 0.0
 
 def autocorr(x):
     """|sum x(n+L) x*(n)| / sum |x|^2 for every lag L >= 0 (by FFT)"""
@@ -132,8 +136,6 @@ class OFDM:
 def _nth(m):
     return f"{m}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(m, 'th')}"
 
-COMB = 0.3 # The correlation at twice the lag, over the peak's, of a comb
-
 def ofdm(x, Fs, tu_min=2e-6, tu_max=5e-3, min_ratio=8.0, min_envelope=1.8, max_samples=2**21, max_rate_line=8.0):
     """OFDM in baseband samples x at Fs: OFDM, or None (no lag stands out, no symbol period, or not Gaussian)
 
@@ -188,7 +190,7 @@ def ofdm(x, Fs, tu_min=2e-6, tu_max=5e-3, min_ratio=8.0, min_envelope=1.8, max_s
     # A cyclic prefix correlates at Tu only; a comb (every m-th subcarrier used) repeats m times within its symbol, and
     # correlates at 2x and 3x the lag too. Its symbol is m x the lag, and the prefix found is no prefix
     comb = None
-    if 2*Li + 2 < n and r[2*Li - 2:2*Li + 3].max() > COMB*peak:
+    if 2*Li + 2 < n and r[2*Li - 2:2*Li + 3].max() > settings.waveform.COMB*peak:
         for m in range(2, 9):
             if any(abs(stu*1e-6 - m*tu)/(m*tu) < 0.01 for _, stu, _ in SYSTEMS):
                 comb = m

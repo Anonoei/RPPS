@@ -21,16 +21,8 @@ apart from the others. Per subcarrier:
 import numpy as np
 
 from ..modulation import pm as _pm
-
-SMOOTH = 0.02    # s: the squared reference's smoothing
-SPLIT = 2.5      # |mean|/std of |soft symbol| for symbols that split into two levels (noise alone gives about 1.3)
-MANCHESTER = 0.9 # Fraction of chip pairs opposite for Manchester
-FRAME_R = 0.1    # Autocorrelation peak for a frame period
-MIN_FIXED = 0.05 # Fraction of a frame's bits fixed (beyond chance) for a frame
-MIN_FRAME = 64
-ABOVE = 4.0      # symmetry(): bins this many times the median count as signal
-SYMMETRIC = 0.4  # symmetry(): sidebands that mirror about the carrier, as phase modulation's do
-SIDEBANDS = 0.1  # symmetry(): their power to the carrier's: data in the phase, not a tone in noise
+from .. import settings
+from ..._sentinel import SENTINEL
 
 class TelemetryFrame:
     """period (bits), fixed (bits constant over the frames), frames (how many folded), counters [(bit, width, step)]"""
@@ -86,7 +78,7 @@ class Telemetry:
 def bpsk(z, fs, baud):
     """(soft symbols, quality, Es/N0 dB) of BPSK at complex baseband z: phase from z^2, integrate and dump at the boundary
     whose symbols split cleanest"""
-    L = max(3, int(SMOOTH*fs)) | 1
+    L = max(3, int(settings.telemetry.SMOOTH*fs)) | 1
     ref = np.convolve(z**2, np.hanning(L), mode="same")
     y = (z*np.exp(-0.5j*np.unwrap(np.angle(ref)))).real # Unwrapped: half a wrapped angle jumps by pi
     c = np.concatenate(([0.0], np.cumsum(y)))
@@ -143,11 +135,14 @@ def _fixed(bits, L, frames=None):
         return 0.0
     return float(np.mean(np.abs(F.mean(axis=0) - 0.5) >= 0.49))
 
-def period(bits, min_lag=MIN_FRAME, top=12):
+def period(bits, min_lag=SENTINEL, top=12):
     """(lag, |r|, fixed fraction) of the frame period: of the autocorrelation peaks past min_lag standing out of the noise
-    (and above FRAME_R) and their divisors, the smallest whose fold leaves nearly the most bits fixed beyond chance (byte
+    (and above settings.telemetry.FRAME_R) and their divisors, the smallest whose fold leaves nearly the most bits
+    fixed beyond chance (byte
     or word structure correlates at short lags but fixes nothing; a frame's sync and header do). (None, 0, 0) when none
-    fixes MIN_FIXED of its bits"""
+    fixes settings.telemetry.MIN_FIXED of its bits"""
+    if min_lag is SENTINEL:
+        min_lag = settings.telemetry.MIN_FRAME
     s = np.asarray(bits, dtype=np.float64)*2 - 1
     s = s - s.mean()
     n = len(s)
@@ -161,7 +156,7 @@ def period(bits, min_lag=MIN_FRAME, top=12):
         return None, 0.0, 0.0
     cands = []
     for L in lags[np.argsort(np.abs(r[lags]))[::-1][:top]]:
-        if abs(r[L]) < max(FRAME_R, 6/np.sqrt(n - L)):
+        if abs(r[L]) < max(settings.telemetry.FRAME_R, 6/np.sqrt(n - L)):
             break
         cands.append(int(L))
     # Divisors of the peaks too: the frame itself may correlate less than its multiples
@@ -179,7 +174,7 @@ def period(bits, min_lag=MIN_FRAME, top=12):
         c = p1**F + (1 - p1)**F
         ex[L] = (_fixed(bits, L) - c)/(1 - c) if c < 1 else 0.0
     top_x = max(ex.values(), default=0.0)
-    if top_x < MIN_FIXED:
+    if top_x < settings.telemetry.MIN_FIXED:
         return None, 0.0, 0.0
     L = min(L for L in cands if ex[L] >= 0.9*top_x)
     return L, float(abs(r[L])), _fixed(bits, L)
@@ -216,7 +211,7 @@ def line_code(chips):
     """(manchester, differential, data bits) of hard chips: Manchester when nearly every pair is opposite; differential
     when the XOR of neighbours frames with more bits fixed than the bits themselves"""
     frac, _, data = manchester(chips)
-    man = frac >= MANCHESTER
+    man = frac >= settings.telemetry.MANCHESTER
     bits = data if man else chips
     diff = bits[1:] ^ bits[:-1]
     _, _, f0 = period(bits)
@@ -250,7 +245,7 @@ def subcarrier(phi, Fs, fsc, half=None, rates=None):
             continue
         if best is None or q > best[1]:
             best = (baud, q, esn0, v)
-    if best is None or best[1] < SPLIT:
+    if best is None or best[1] < settings.telemetry.SPLIT:
         return Subcarrier(freq=fsc, baud=best[0] if best else None, quality=best[1] if best else 0.0,
                           why="no rate whose BPSK symbols split into two levels" +
                               (f" (best {best[0]:.6g} Bd, {best[1]:.2f})" if best else ""))
@@ -268,7 +263,8 @@ def subcarrier(phi, Fs, fsc, half=None, rates=None):
 
 def symmetry(x, Fs, carrier, nfft=4096, band=None, snr_db=None):
     """(symmetry, sidebands): how well the spectrum mirrors about the carrier, 0..1 (sum(min)/sum(max) of the power
-    standing clear of the noise, ABOVE times its level per bin, at carrier +-f), and that power's ratio to the carrier's.
+    standing clear of the noise, settings.telemetry.ABOVE times its level per bin, at carrier +-f), and that power's
+    ratio to the carrier's.
     Phase modulation by a real phase whose sign flips as often as not (data) has a real autocorrelation, so a spectrum
     symmetric about its carrier, with sidebands that hold power; a tone beside another signal mirrors badly, a tone in
     noise has no sidebands. A Hann window keeps a strong carrier's own leakage out of them.
@@ -286,7 +282,8 @@ def symmetry(x, Fs, carrier, nfft=4096, band=None, snr_db=None):
         nf = float(np.mean(P[np.abs(f) < band/2]))/(1 + 10**(snr_db/10))
     else:
         nf = np.median(P)
-    P = np.where(P > ABOVE*nf, P - nf, 0.0) # Only what stands clear of the noise: noise bins alone mirror at random
+    # Only what stands clear of the noise: noise bins alone mirror at random
+    P = np.where(P > settings.telemetry.ABOVE*nf, P - nf, 0.0)
     c = nfft//2 + int(round(carrier*nfft/Fs))
     m = min(c, nfft - 1 - c)
     if m < 8:
@@ -310,7 +307,7 @@ def analyze(x, Fs, **kw):
         v = _pm.nrz(phi, Fs, p.rate, tau)
         a = np.abs(v)
         q = float(a.mean()/(a.std() + 1e-12))
-        if q >= SPLIT:
+        if q >= settings.telemetry.SPLIT:
             chips = (v > 0).astype(np.uint8)
             man, diff, bits = line_code(chips)
             idl = idle(bits)

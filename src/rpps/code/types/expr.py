@@ -3,15 +3,14 @@ import numpy as np
 from ._code import _code, register, as_llr
 from .linear import linear
 from ...math.gf2 import rank
-
-MAX_K = 16 # Message bits of a code decoded from its whole codebook (2^k words)
+from .. import settings
 
 def codebook(bits, k):
     """Every codeword (2^k, n) of codeword-bit expressions over m0..m{k-1} (and the bits before, c0..), message i's bits
     MSB first"""
     from ... import _config
-    if not 0 < k <= MAX_K:
-        raise ValueError(f"expr code: k={k}, need 1..{MAX_K} (its codebook has 2^k words)")
+    if not 0 < k <= settings.expr.MAX_K:
+        raise ValueError(f"expr code: k={k}, need 1..{settings.expr.MAX_K} (its codebook has 2^k words)")
     msgs = ((np.arange(1 << k)[:, None] >> np.arange(k - 1, -1, -1)) & 1).astype(np.int64)
     values = {f"m{i}": msgs[:, i] for i in range(k)}
     out = np.zeros((1 << k, len(bits)), dtype=np.uint8)

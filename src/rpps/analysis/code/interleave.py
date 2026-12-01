@@ -10,6 +10,16 @@ A block interleaver keeps whole codewords inside each block of N bits, so the st
 L = N (Sicot, Houcke & Barbier 2009) as it would at a code's length: rpps.analysis.code.block.linear.find_length finds N. Read back in
 the order written (each factorization N = rows x columns, either way), the code's own length shows again, short.
 
+Then the matrix rules of rpps.code.types.permutation are tried too: a rail fence (up to settings.interleave.RAILS
+rails), and every rows x cols = N read along diagonals or stepped. A word lies within a block, so its length divides N:
+each rule is screened at the largest such lengths up to settings.interleave.SCREEN bits (rows of a multiple of the
+code's length are short of rank too), and only one that shows there is looked at length by length. Matrix rules
+therefore find codes of up to settings.interleave.SCREEN bits. A rule replaces the row-column shape only with a shorter
+code; `rule` is then the definition's "perm" (None: row-column). The algebraic rules are not searched. The search grows
+with the square of N (about 10 s of it at 1000 bits when nothing fits). Shapes that differ only in the order of bits
+within each word give codes with the same checks moved about, which nothing tells apart: the simplest is reported
+(row-column, rail fence, diagonal, stepped).
+
 A convolutional (Forney) interleaver has no block: its branches delay by multiples of M symbols. Each candidate (from the
 standards, or a grid) is undone, and the stream is scored by the code structure that comes back: by default the strongest
 linear recurrence (rpps.analysis.sequence.recurrence), which a convolutional code's parity check is.
@@ -20,9 +30,11 @@ checks are found from all the columns (most are right), then each column's shift
 """
 import numpy as np
 
-from .block.linear import find_length, sparse_checks
+from .block.linear import find_length, sparse_checks, deficiency
 from ..sequence import recurrence
 from ...code.types.interleave import rowcol
+from ...code.types.permutation import permutation
+from .. import settings
 
 def recurrence_z(bits, max_degree=14, n=200000):
     """How much linear code structure bits have: the z of their strongest recurrence of degree up to max_degree (0: none)"""
@@ -31,13 +43,17 @@ def recurrence_z(bits, max_degree=14, n=200000):
 
 class Shape:
     """A block interleaver found: size (bits), offset (first block), rows, cols (written by rows, read by columns: the
-    order the bits came in was cols x rows), code (the code length seen once read back), deficiency"""
-    __slots__ = ("size", "offset", "rows", "cols", "code", "deficiency")
+    order the bits came in was cols x rows), code (the code length seen once read back), deficiency, rule (a matrix rule
+    instead of rows x cols: a block interleaver's "perm", None for row-column)"""
+    __slots__ = ("size", "offset", "rows", "cols", "code", "deficiency", "rule")
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
 
     def __str__(self):
+        if self.rule is not None:
+            return (f"blocks of {self.size} bits from bit {self.offset}: interleaved by {self.rule}; read back, a code of "
+                    f"length {self.code} (deficiency {self.deficiency})")
         if self.rows is None:
             return f"blocks of {self.size} bits from bit {self.offset} (no row x column shape found)"
         return (f"blocks of {self.size} bits from bit {self.offset}: written as {self.rows} rows of {self.cols}, read by "
@@ -46,7 +62,8 @@ class Shape:
     __repr__ = __str__
 
 def block_search(bits, max_size=None, max_code=None):
-    """A block interleaver's size from the rank deficiency, then the row x column shape whose undoing shows a short code"""
+    """A block interleaver's size from the rank deficiency, then the shape whose undoing shows a short code: row x column,
+    or a matrix rule (see the module)"""
     b = np.asarray(bits, dtype=np.uint8)
     N, off, _ = find_length(b, max_len=max_size)
     if N is None:
@@ -64,7 +81,43 @@ def block_search(bits, max_size=None, max_code=None):
         n, o, defs = find_length(back, max_len=max_code or min(N - 1, 512))
         if n is not None and n < N and (best is None or n < best.code):
             best = Shape(size=N, offset=off, rows=rows, cols=cols, code=n, deficiency=defs.get(n))
-    return best or Shape(size=N, offset=off)
+    return _rule_search(blocks, N, off, max_code or min(N - 1, 512), best) or Shape(size=N, offset=off)
+
+def _rules(N):
+    """The matrix rules of blocks of N bits, simplest first (those that give no permutation among them)"""
+    for rails in range(2, min(settings.interleave.RAILS, N - 1) + 1):
+        yield {"kind": "zigzag", "n": N, "rails": rails}
+    shapes = [(rows, N//rows) for rows in range(2, N//2 + 1) if N % rows == 0]
+    for rows, cols in shapes:
+        for step in range(1, rows):
+            yield {"kind": "diagonal", "rows": rows, "cols": cols, "step": step}
+    for rows, cols in shapes:
+        for load in range(1, rows):
+            if np.gcd(load, rows) == 1:
+                for fetch in range(cols):
+                    yield {"kind": "stepped", "rows": rows, "cols": cols, "load_step": load, "fetch_step": fetch}
+
+def _rule_search(blocks, N, off, max_code, best):
+    """`best` (a Shape or None), or the matrix rule that shows a shorter code (of those, the most deficient)"""
+    def short(d, n): # (a code of n bits, d short of rank, beats the best so far)
+        return best is None or n < best.code or (n == best.code and best.rule is not None and d > best.deficiency)
+
+    lengths = [n for n in range(4, min(max_code, settings.interleave.SCREEN, N - 1) + 1) if N % n == 0]
+    if not lengths or (best is not None and best.rule is None and best.code <= lengths[0]):
+        return best
+    screen = [n for n in lengths if not any(m > n and m % n == 0 for m in lengths)]
+    for rule in _rules(N):
+        back = blocks[:, np.argsort(permutation(rule))].reshape(-1)
+        hits = [m for m in screen if (deficiency(back, m, segments=2) or 0) > 0]
+        if not hits:
+            continue
+        for n in [n for n in lengths if any(m % n == 0 for m in hits)]:
+            d = deficiency(back, n, segments=2)
+            if d is not None and d > 0:
+                if short(d, n):
+                    best = Shape(size=N, offset=off, code=n, deficiency=d, rule=rule)
+                break
+    return best
 
 # (I, M, symbol bits) of standard convolutional interleavers
 FORNEY = {"DVB-S/C/T (EN 300 421)": (12, 17, 8), "ATSC A/53": (52, 4, 8), "ITU J.83 B (128, 1)": (128, 1, 7),

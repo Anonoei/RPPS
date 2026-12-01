@@ -1,5 +1,7 @@
 """Scans of hard bits for block / LDPC codes, whiteness and Reed-Solomon (rpps.analysis.identify)"""
+import copy
 import functools
+import hashlib
 
 import numpy as np
 
@@ -11,6 +13,7 @@ from ..code.conv.mother import scan_conv
 from ..code.block.linear import recover_dual
 from ..framing.bits import frame_length
 from ..sequence.scrambler import descramblers
+from .. import settings
 
 # --- Block / LDPC ---------------------------------------------------------------------------------
 
@@ -22,13 +25,12 @@ def repeat_check(count):
     return H
 
 
-SCREEN_WORDS = 24 # Words an alignment is screened on before all of them are checked
-
 def scan_block(bits, fails, r, n, name, tag=None, max_offsets=None):
     """Fraction of words satisfying every parity check, at each word alignment. Returns (hypotheses, trials)
 
     fails: words (W, n) -> (W,) bool, the words that fail some check (`config_blocks` builds these); r: number of checks
-    An alignment is screened on its first SCREEN_WORDS words: under 15% of them passing, the rest are not checked (a
+    An alignment is screened on its first settings.scans.SCREEN_WORDS words: under 15% of them passing, the rest are
+    not checked (a
     wrong alignment passes 2^-r of the time; a code just at the cut below, two fifths, falls under 15% of 24 words
     0.2% of the time)
     """
@@ -40,7 +42,7 @@ def scan_block(bits, fails, r, n, name, tag=None, max_offsets=None):
         if w < 50:
             break
         words = bits[off:off+w*n].reshape(w, n)
-        if w > SCREEN_WORDS + 8 and (~fails(words[:SCREEN_WORDS])).mean() < max(0.15, 4*p0):
+        if w > settings.scans.SCREEN_WORDS + 8 and (~fails(words[:settings.scans.SCREEN_WORDS])).mean() < max(0.15, 4*p0):
             trials += 1
             continue
         zero = int((~fails(words)).sum())
@@ -55,16 +57,14 @@ def scan_block(bits, fails, r, n, name, tag=None, max_offsets=None):
 _BLOCKS = None
 
 
-FIRST_CHECKS = 8 # Checks tried on every word before the rest: a word not of the code fails one of them but for 2^-8
-
-
 def _fails(partial, full, r):
     """words -> which fail some check, from partial(words, m) (the first m checks) and full(words): the first
-    FIRST_CHECKS on every word, all of them only on the words that pass those (on bits not of the code, about 2^-8 of them)"""
+    settings.scans.FIRST_CHECKS on every word, all of them only on the words that pass those (on bits not of the code,
+    about 2^-8 of them)"""
     def fails(words):
-        if r <= 2*FIRST_CHECKS:
+        if r <= 2*settings.scans.FIRST_CHECKS:
             return full(words).any(axis=1)
-        out = partial(words, FIRST_CHECKS).any(axis=1)
+        out = partial(words, settings.scans.FIRST_CHECKS).any(axis=1)
         rest = np.flatnonzero(~out)
         if len(rest):
             out[rest] = full(words[rest]).any(axis=1)
@@ -86,7 +86,7 @@ def _load_blocks():
     for folder in ("block",):
         for name in coding.names(folder):
             try:
-                enc = coding.load(f"{folder}/{name}").encoder
+                enc = coding.shared(f"{folder}/{name}").encoder
             except Exception: # A config that doesn't load can't be a hypothesis
                 continue
             if hasattr(enc, "syndrome"): # LDPC: sparse checks
@@ -172,13 +172,6 @@ def _label_configs(hyps):
                     h.coding = ("conv", name)
 
 
-RS_WORDS = 12 # Words a Reed-Solomon hypothesis is scored on
-
-
-_RS_PROBE = 8 # Words tried first at every phase (zero syndromes)
-_RS_DECODE_PROBE = 3 # (decodes: a decode costs ~6 us; two of three decoding by chance ~3e-10 for RS(204,188))
-
-
 def _rs_zero(code, seg, n, phases, words):
     """Zero-syndrome words among the last `words` whole codewords at each phase of seg: (len(phases),) counts. A random
     word has zero syndromes 256^-nroots of the time"""
@@ -242,8 +235,6 @@ def decode_tail(bits, code, fraction=0.5, probe=4000, settle=16384):
     return code.decoder.decode(tail[:len(tail)//nb*nb]).astype(np.uint8)
 
 
-SCAN_BRANCHES = 16 # An interleaver of more branches is tried with the codes a shipped profile decodes behind it
-
 @functools.lru_cache(maxsize=1)
 def _behind(state):
     """{(interleaver, block code)} the shipped profiles decode together (definition names), for config state `state`"""
@@ -267,10 +258,12 @@ def scan_rs(bits, names=None, interleavers=True):
     """Find a Reed-Solomon code (config/fec/block type rs), optionally behind a Forney interleaver (config/interleave/forney)
 
     Every polarity, bit offset and codeword phase is probed on a few words, and the phases where two of them are
-    codewords are scored on RS_WORDS words: first by zero syndromes (cheap, and enough for clean bits), then, when no
+    codewords are scored on settings.scans.RS_WORDS words: first by zero syndromes (cheap, and enough for clean bits),
+    then, when no
     phase stands out that way, by words that decode within t errors (a code behind a Viterbi at a few errors a word),
     against a random word's chance to decode (rpps.analysis.framing.marked.chance; not at effort "fast": seconds a stream
-    with no RS in it). An interleaver of more than SCAN_BRANCHES branches (each a stream to try) goes with the codes a
+    with no RS in it). An interleaver of more than settings.scans.SCAN_BRANCHES branches (each a stream to try) goes
+    with the codes a
     shipped profile has behind it, and with codewords its branches divide. Both are the last words of the stream
     (its start is where the sync was settling). Behind an interleaver the deinterleaver runs once per commutator phase,
     and codewords start on its branch 0 (as the interleaver's definition has them).
@@ -279,12 +272,28 @@ def scan_rs(bits, names=None, interleavers=True):
         branch (the byte the deinterleaver is started at), phase (the codeword's start in what it gives),
         interleaver (its config name or None), words_ok, decoded (scored on decodes, not zero syndromes)
     """
+    from ... import _config, _effort
+    from ...code.coding import search_memo
+    memo = search_memo() # A search scans the same bits again (the blind pass over a window, solve on what it decodes)
+    if memo is not None:
+        bits = np.asarray(bits, dtype=np.uint8)
+        key = ("scan_rs", hashlib.sha1(bits.tobytes()).digest(), len(bits), None if names is None else tuple(names),
+               interleavers, _effort.choice("rs_decode_scan", True), _config.state())
+        if key not in memo:
+            memo[key] = _scan(bits, names, interleavers)
+        return copy.deepcopy(memo[key]) # (a caller adds to its hypotheses' params)
+    return _scan(bits, names, interleavers)
+
+
+def _scan(bits, names, interleavers):
+    """`scan_rs` itself"""
     from ..framing.marked import chance
     from ...math.prob import z_critical
-    hyps, trials, short = _scan_rs(bits, names, interleavers, _rs_zero, lambda code: 256.0**-code.nroots, False, _RS_PROBE)
+    hyps, trials, short = _scan_rs(bits, names, interleavers, _rs_zero, lambda code: 256.0**-code.nroots, False,
+                                  settings.scans.RS_PROBE)
     from ... import _effort
     if _effort.choice("rs_decode_scan", True) and not any(h.z > z_critical(max(trials, 1)) for h in hyps):
-        more, _, _ = _scan_rs(bits, names, interleavers, _rs_ok, chance, True, _RS_DECODE_PROBE)
+        more, _, _ = _scan_rs(bits, names, interleavers, _rs_ok, chance, True, settings.scans.RS_DECODE_PROBE)
         hyps += more
     return hyps, trials, short
 
@@ -310,42 +319,43 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
     codes = [(name, code) for name, code in codes if getattr(code, "m", 8) == 8]
     hyps = {name: [] for name, _ in codes}
     from ... import _config
-    pairs = _behind(_config.state()) if any(e is not None and e.I > SCAN_BRANCHES for _, e in inters) else frozenset()
+    wide = any(e is not None and e.I > settings.scans.SCAN_BRANCHES for _, e in inters)
+    pairs = _behind(_config.state()) if wide else frozenset()
     for pol in (0, 1):
         b = bits ^ pol
         for off in range(8):
             raw = np.packbits(b[off:][:(len(b)-off)//8*8]).astype(np.int64)
-            streams = {} # By byte basis: the bytes and, behind each interleaver, from each branch: the same for every code
+            streams = {} # By (byte basis, interleaver): the bytes from each branch, for the codes tried behind it
             for name, code in codes:
                 dual = getattr(code, "_from_dual", None) # Bytes in the dual basis (CCSDS): to the field's elements
                 key = None if dual is None else dual.tobytes()
-                if key not in streams:
-                    B = raw if dual is None else dual[raw]
-                    # Output byte t of a deinterleaver started at B[c] was sent (branch 0, no delay) at B[c + t - delay]
-                    streams[key] = [(iname, inter, [(0, B)] if inter is None else
-                                     [(c, inter.decode(B[c:], symbols=True)[inter.delay:]) for c in range(inter.I)])
-                                    for iname, inter in inters]
                 n = code.den
                 p0 = chance_of(code)
-                for iname, inter, groups in streams[key]:
+                for iname, inter in inters:
                     step = 1 if inter is None or n % inter.I else inter.I
-                    if inter is not None and inter.I > SCAN_BRANCHES and n % inter.I \
+                    if inter is not None and inter.I > settings.scans.SCAN_BRANCHES and n % inter.I \
                             and (iname, name) not in pairs:
                         continue
+                    groups = streams.get((key, iname))
+                    if groups is None:
+                        B = raw if dual is None else dual[raw]
+                        # Output byte t of a deinterleaver started at B[c] was sent (branch 0, no delay) at B[c + t - delay]
+                        groups = streams[key, iname] = [(0, B)] if inter is None else \
+                            [(c, inter.decode(B[c:], symbols=True)[inter.delay:]) for c in range(inter.I)]
                     for c, seg in groups:
                         phases = list(range(0, n, step))
-                        if len(seg) < (RS_WORDS + 1)*n:
+                        if len(seg) < (settings.scans.RS_WORDS + 1)*n:
                             short = True
                             continue
                         trials += len(phases)
                         probe = count(code, seg, n, phases, probe_words)
                         for ph in [p for p, k in zip(phases, probe) if k >= 2]:
-                            ok = int(count(code, seg, n, [ph], RS_WORDS)[0])
-                            z = float(deviance_z(ok, RS_WORDS, p0))
+                            ok = int(count(code, seg, n, [ph], settings.scans.RS_WORDS)[0])
+                            z = float(deviance_z(ok, settings.scans.RS_WORDS, p0))
                             # seg[ph] was sent at B[c + ph]
                             hyps[name].append(Hypothesis("rs", name, z, {"polarity": pol, "bit_offset": off,
                                 "byte_phase": (c + ph) % n, "branch": c, "phase": ph, "interleaver": iname,
-                                "words_ok": ok/RS_WORDS, "decoded": decoded}, ("block", name)))
+                                "words_ok": ok/settings.scans.RS_WORDS, "decoded": decoded}, ("block", name)))
     return [h for found in hyps.values() for h in found], trials, short
 
 

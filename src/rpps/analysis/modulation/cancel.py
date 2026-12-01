@@ -110,11 +110,6 @@ def _psd(x, nfft):
     w = np.hanning(nfft)
     return np.fft.fftshift(np.mean(np.abs(np.fft.fft(x[:seg*nfft].reshape(seg, nfft)*w, axis=1))**2, axis=0))/np.sum(w**2)
 
-def decide(y, points):
-    """Nearest constellation point of each symbol"""
-    pts = np.asarray(points, dtype=np.complex128)
-    return pts[np.argmin(np.abs(np.asarray(y)[:, None] - pts[None, :]), axis=1)]
-
 def cancel(x, Fs, symbols, sps, tau=0.0, span=6, block=256, widely=False, cfo=None, nfft=1024):
     """Regenerate the signal from its symbols and take it off x (see the module). symbols: complex symbol values, symbol k
     at sample tau + k sps (sps may be fractional; a slow clock drift is followed by the block fits). block: symbols per

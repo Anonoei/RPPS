@@ -5,11 +5,11 @@ import pytest
 
 import rpps as rp
 from rpps import symbol
-from rpps.analysis.modulation import cumulants as C
+from rpps.sync import cumulants as C
 
 from support.signals import shaped
 
-# tools/bench_modclass.py (2026-11-23, detect scoring at the in-band Es/N0), 100 trials, Pc >= 0.9 up to 20 dB
+# tools/bench_modclass.py (2026-11-23, cumulants 2026-12-01, detect scoring at the in-band Es/N0), 100 trials, Pc >= 0.9 up to 20 dB
 # (cumulants: 4096 symbols; detect: 2048 at 4 sps, rate searched). BLIND QAM and ASK: the family. Left out, as their Pc
 # hovers about 0.9 rather than crossing it: BLIND 4ASK (read as BPSK now and then at any SNR), BLIND 64QAM (dips under
 # 0.9 at 2-4 dB, read as 32APSK); AIDED 64QAM and 256QAM never reach 0.9 at 4096 symbols (test_cumulants gives them
@@ -17,12 +17,12 @@ from support.signals import shaped
 # where the estimate works, about -3 dB). DETECT: each candidate at its own M2M4 Es/N0 (the fit above 12.5 dB).
 # HOVERS: Pc at or about 0.9 well under the bench's threshold, no crossing to check below it (aided BPSK, at -10 dB
 # still; detect 8PSK, 16PSK its rival)
-BLIND = {"BPSK": 6.5, "QPSK": 6.75, "8PSK": 7.0, "16PSK": 7.5, "16QAM": -0.5, "32QAM": 6.5, "256QAM": 0.0,
-         "16APSK": 9.25, "32APSK": 8.75, "8ASK": 6.25}
-AIDED = {"BPSK": -2.5, "QPSK": -0.25, "8PSK": 1.25, "16PSK": 7.5, "16QAM": 6.75, "32QAM": 3.5, "16APSK": 6.25,
-         "32APSK": 4.5, "4ASK": 5.0, "8ASK": 4.5} # 4ASK: two bench draws said 5.0 and 3.75 (other seed sets 0.85 at 5.75)
-ESTIMATED = {"QPSK": 0.75, "8PSK": 1.25, "16PSK": 7.75, "16QAM": 5.75, "32QAM": 3.75, "16APSK": 5.75,
-             "32APSK": 5.0, "4ASK": 3.5, "8ASK": 8.0}
+BLIND = {"BPSK": 6.5, "QPSK": 6.75, "8PSK": 7.25, "16PSK": 8.0, "16QAM": -2.25, "32QAM": -2.0, "256QAM": -1.5,
+         "16APSK": 9.75, "32APSK": 8.25, "8ASK": 6.25}
+AIDED = {"BPSK": -2.5, "QPSK": -0.25, "8PSK": 1.25, "16PSK": 7.5, "16QAM": 6.75, "32QAM": 3.25, "16APSK": 5.25,
+         "32APSK": 6.0, "4ASK": 5.0, "8ASK": 4.5} # 4ASK: two bench draws said 5.0 and 3.75 (other seed sets 0.85 at 5.75)
+ESTIMATED = {"QPSK": 0.75, "8PSK": 1.25, "16PSK": 7.75, "16QAM": 5.75, "32QAM": 4.0, "16APSK": 4.75,
+             "32APSK": 6.5, "4ASK": 3.5, "8ASK": 8.0}
 DETECT = {"BPSK": -6.75, "QPSK": 4.5, "8PSK": 9.0, "16PSK": 8.25, "16QAM": 10.0, "32QAM": 5.5, "64QAM": 10.0,
           "16APSK": 7.25, "32APSK": 8.0}
 NAMES = ("BPSK", "QPSK", "8PSK", "16PSK", "16QAM", "32QAM", "64QAM", "16APSK", "32APSK")

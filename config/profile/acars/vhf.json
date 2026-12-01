@@ -16,7 +16,10 @@
   "params": {
     "demod": {
       "default": "am",
-      "choices": {"am": {"centre": 1800.0}, "none": {"centre": 0.0}},
+      "choices": {
+        "am": {"centre": 1800.0},
+        "none": {"centre": 0.0}
+      },
       "comment": "am: the capture is the AM channel; none: complex MSK baseband"
     },
     "block_errors": {

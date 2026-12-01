@@ -4,7 +4,6 @@ import pytest
 
 import rpps as rp
 from rpps.base.types import Rep
-from rpps.profile import runner as runner_mod
 from rpps.signal import channel as ch
 from support.signals import hard
 from support.dvbs2 import KNOWN, seeded_bits as bits
@@ -83,7 +82,7 @@ def test_too_late_is_dropped_and_reported(b_signal, monkeypatch):
     """A buffer too short for the header's reach: the change is applied from the oldest position still held, and the drop
     reported (which change, from where, how much was lost)"""
     p, x, o, packets, rates = b_signal
-    monkeypatch.setattr(runner_mod, "MIN_SEGMENT", 4)
+    monkeypatch.setattr(rp.profile.settings.runner, "MIN_SEGMENT", 4)
     p = rp.profile.load("ieee80211b/long", sync=KNOWN)
     p.controls["plcp"].reach = 1
     got, st = b_receive(p, x[:len(x)//3], o)

@@ -7,7 +7,15 @@
      "check": "0x...."}                                                 optional: compute(b"123456789"), verified on load
 
 A part is a crc definition (`crc`, a config/crc name) with optional `input` transforms, applied in order to the message
-bytes before its register runs, and `output` transforms on its value. A transform is a name or {"op": name, ...args}:
+bytes before its register runs, and `output` transforms on its value. With "previous" a part also covers the earlier
+parts' fields:
+
+               {"crc": "crc32_mpeg2", "previous": true}             CRC-32 of the message and the fields before this one
+
+Its view is then the message followed by those fields as sent (`to_bytes`), and its `input` transforms apply to the
+whole. The earlier fields are whole bytes, the parts are concatenated, and the first part has none before it.
+
+A transform is a name or {"op": name, ...args}:
 
     nibble_swap                 each byte's two nibbles swapped
     reverse_bits                each byte's bits reversed
@@ -84,9 +92,9 @@ def _op(spec, name):
 
 
 class Part:
-    """One CRC over a transformed view of the message"""
-    def __init__(self, crc, inputs=(), outputs=(), name="composite"):
-        self.crc = crc
+    """One CRC over a transformed view of the message (`previous`: of the message and the earlier parts' fields)"""
+    def __init__(self, crc, inputs=(), outputs=(), name="composite", previous=False):
+        self.crc, self.previous = crc, previous
         self.inputs = [_op(s, name) for s in inputs]
         for o in outputs:
             if o not in OUTPUTS:
@@ -99,23 +107,26 @@ class Part:
             v = reflect(v, self.width) if o == "reflect" else v ^ ((1 << self.width) - 1)
         return v
 
-    def _view(self, data):
+    def _view(self, data, earlier):
+        if self.previous:
+            data = np.concatenate((data, np.frombuffer(earlier, np.uint8)))
         for op, args in self.inputs:
             data = np.asarray(TRANSFORMS[op](data, **args), dtype=np.uint8)
         return data
 
-    def compute(self, data):
-        return self._out(self.crc.compute(self._view(np.frombuffer(bytes(data), np.uint8)).tobytes()))
+    def compute(self, data, earlier=b""):
+        """The value over message bytes; `earlier`: the earlier parts' fields as sent, covered with `previous`"""
+        return self._out(self.crc.compute(self._view(np.frombuffer(bytes(data), np.uint8), earlier).tobytes()))
 
-    def compute_bits(self, bits):
-        if not self.inputs:
+    def compute_bits(self, bits, earlier=b""):
+        if not (self.inputs or self.previous):
             return self._out(self.crc.compute_bits(bits))
         bits = np.asarray(bits, dtype=np.uint8).reshape(-1)
         if len(bits) % 8:
-            raise ValueError(f"{len(bits)} bits: a part with byte transforms needs whole bytes")
+            raise ValueError(f"{len(bits)} bits: a part with byte transforms or \"previous\" needs whole bytes")
         # The bytes as the CRC reads them: compute(data) == compute_bits(unpackbits(data, little if refin else big))
         data = np.packbits(bits, bitorder="little" if self.crc.refin else "big")
-        return self.compute(data.tobytes())
+        return self.compute(data.tobytes(), earlier)
 
 
 class composite(_code):
@@ -128,6 +139,14 @@ class composite(_code):
             raise ConfigError(f"{name}: combine is concat or xor, not {combine!r}")
         if combine == "xor" and len({p.width for p in parts}) > 1:
             raise ConfigError(f"{name}: xor combines parts of one width, have {[p.width for p in parts]}")
+        if parts[0].previous:
+            raise ConfigError(f"{name}: \"previous\" covers earlier fields: the first part has none")
+        for i, p in enumerate(parts):
+            if p.previous and combine != "concat":
+                raise ConfigError(f"{name}: \"previous\" covers fields as sent, which only concat has, not {combine}")
+            if p.previous and any(q.width % 8 for q in parts[:i]):
+                raise ConfigError(f"{name}: \"previous\" covers earlier fields in whole bytes, not widths "
+                                  f"{[q.width for q in parts[:i]]}")
         self.parts, self.combine = parts, combine
         self.width = sum(p.width for p in parts) if combine == "concat" else parts[0].width
         self.mask = (1 << self.width) - 1
@@ -159,13 +178,21 @@ class composite(_code):
     def _senders(self):
         return [p.crc for p in self.parts] if self.combine == "concat" else [self.parts[0].crc]
 
+    def _run(self, part_value):
+        """The parts in order, each given the fields before it as sent: their values, combined"""
+        values, earlier = [], b""
+        for p in self.parts:
+            values.append(part_value(p, earlier))
+            earlier += p.crc.to_bytes(values[-1])
+        return self._join(values)
+
     def compute(self, data):
         """The check of bytes: each part's CRC of its view, combined"""
-        return self._join([p.compute(data) for p in self.parts])
+        return self._run(lambda p, earlier: p.compute(data, earlier))
 
     def compute_bits(self, bits):
         """The check of a bit stream, in the order sent"""
-        return self._join([p.compute_bits(bits) for p in self.parts])
+        return self._run(lambda p, earlier: p.compute_bits(bits, earlier))
 
     def to_bytes(self, value):
         return b"".join(c.to_bytes(v) for c, v in zip(self._senders(), self._split(value)))

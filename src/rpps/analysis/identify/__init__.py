@@ -13,9 +13,8 @@ sits from 50% (a deviance z-score), then corrected for how many hypotheses were 
 The tests are about structure, not about being right: a noisy channel weakens them, and the verdict
 is None when nothing stands out.
 """
-from ._streams import CONV_SYMBOLS, REPEAT_AGREE, diff_alphabets, bit_streams, repeat_period
-from ._scans import (SCREEN_WORDS, FIRST_CHECKS, RS_WORDS, repeat_check, scan_block, config_blocks, whiteness, detect_fec,
-                     decode_tail, scan_rs, guess_block)
+from ._streams import diff_alphabets, bit_streams, repeat_period
+from ._scans import repeat_check, scan_block, config_blocks, whiteness, detect_fec, decode_tail, scan_rs, guess_block
 from ._profiles import match_profile
 from ._detection import CodeDetection, _named
 from ._blind import solve, solve_framed, Framed, _distinct

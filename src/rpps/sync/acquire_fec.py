@@ -7,8 +7,8 @@ from .. import _config
 from ..base import Stage
 from ..symbol.mapping import hard_bits
 from ..code.coding import mismatch, cached
-
-REDECIDED = 0.01 # A rate this far (a fraction) from the one the held symbols were taken at is another lock
+from .rolloff import measured_rolloff
+from . import settings
 
 class AcquireFEC(Stage):
     """Identify the code the symbols carry, then turn them to the map its decoder uses
@@ -27,8 +27,9 @@ class AcquireFEC(Stage):
     (a window shorter than the scans use, or Reed-Solomon behind a Viterbi, which needs ~100 codewords) the window doubles,
     up to `max_wait` symbols. A stream that ends first (meta.flush) is decided on every symbol held past `skip`, blind
     tools included, so a short capture gets the same look a long one does. Acquire can decide again before it settles
-    (another modulation, or a rate more than REDECIDED off): what was held, taken at the old one, is dropped and the
-    acquisition starts over from that block, `skip` again. Then what was held is released from the window on (from a codeword start for a block code;
+    (another modulation, or a rate more than settings.acquire_fec.REDECIDED off): what was held, taken at the old one,
+    is dropped and the acquisition starts over from that block, `skip` again. Then what was held is released from the
+    window on (from a codeword start for a block code;
     the `skip` symbols before it, where the sync before this was settling, are dropped).
     Tracking (convolutional codes): every `check` symbols the output is re-encoded through the code on the decoder's map.
     A mismatch above `relock` times the one at acquisition means a slip: the carrier by a turn, or the symbol timing by a
@@ -41,20 +42,28 @@ class AcquireFEC(Stage):
     stops looking.
     names: only these convolutional definitions. blind: also look for unknown codes (a `Guess`, never decoded), unless the
     rate came from a symbol-rate line weaker than `min_line` over its floor (Acquire took it anyway: a guess; None: always)
+    blind may be a function of (the CodeDetection of the configured codes, the final window's symbols), asked once whether
+    to look further now (rpps.analysis.profile keeps the window and looks later, where nothing has proven itself)
+    measured: what else is known of the signal ({"bw", "cf"}: rpps.profile.matched), which with the detection's roll-off
+        picks the params of the profile named that say "from"
     paths, tags: the codes tried are narrowed to these config paths / tags (rp.selecting), this stage's own; None: as the
     program selects where the stage runs
     """
-    __slots__ = ("window", "skip", "max_wait", "names", "blind", "check", "relock", "name", "min_line", "paths", "tags")
+    __slots__ = ("window", "skip", "max_wait", "names", "blind", "check", "relock", "name", "min_line", "paths", "tags",
+                 "measured")
 
     def __init__(self, window=2**14, skip=2048, max_wait=2**18, names=None, blind=False, check=4096, relock=4.0, name="fec",
-                 min_line=5.0, paths=None, tags=None):
+                 min_line=5.0, paths=None, tags=None, measured=None):
         self.window, self.skip, self.max_wait = int(window), int(skip), int(max_wait)
         self.names, self.blind, self.min_line = names, blind, min_line
         self.check, self.relock, self.name = int(check), float(relock), name
-        self.paths, self.tags = paths, tags
+        self.paths, self.tags, self.measured = paths, tags, measured
 
     def __str__(self):
         return "AcquireFEC()"
+
+    def _measured(self, det):
+        return {**(self.measured or {}), "rolloff": measured_rolloff(det)}
 
     def new_state(self, meta):
         return SimpleNamespace(held=[], count=0, length=self.window, done=False, fec=None, c=None, code=None, out=0,
@@ -74,7 +83,7 @@ class AcquireFEC(Stage):
         if st.done:
             return self._emit(y, st) if len(y) else y
         at = (det.mod, det.baud)
-        if st.at is not None and (at[0] != st.at[0] or abs(at[1] - st.at[1]) > REDECIDED*abs(at[1])):
+        if st.at is not None and (at[0] != st.at[0] or abs(at[1] - st.at[1]) > settings.acquire_fec.REDECIDED*abs(at[1])):
             # (Acquire decided again: the symbols held are another lock's, junk at this one)
             st.held, st.count, st.length, st.prior = [], 0, self.window, None
             if self.name in meta.stream.est:
@@ -97,7 +106,7 @@ class AcquireFEC(Stage):
         win = x[self.skip:] if end else x[self.skip:self.skip + st.length] # (at the end: every symbol past `skip`)
         from ..analysis.identify import identify # (blind analysis, loaded when first needed)
         prior = st.prior # The previous window's answer: the configured scans saw the same start (identify(prior=))
-        fec = identify(win, det.mod, self.names, blind=False, baud=det.baud, prior=prior)
+        fec = identify(win, det.mod, self.names, blind=False, baud=det.baud, prior=prior, measured=self._measured(det))
         st.prior = fec
         last = end or 2*st.length > self.max_wait - self.skip
         if not last and not fec.complete:
@@ -107,8 +116,8 @@ class AcquireFEC(Stage):
         # The blind tools take most of the time and don't decide completeness: once, on the final window; and not on a
         # rate Acquire only guessed (no symbol-rate line of min_line over its floor: symbols at a wrong rate fit no code)
         guessed = self.min_line is not None and getattr(det, "line", None) is not None and det.line < self.min_line
-        if self.blind and not guessed:
-            fec = identify(win, det.mod, self.names, blind=True, baud=det.baud, prior=fec)
+        if self.blind and not guessed and (not callable(self.blind) or self.blind(fec, win)):
+            fec = identify(win, det.mod, self.names, blind=True, baud=det.baud, prior=fec, measured=self._measured(det))
         st.done, st.held, st.fec = True, None, fec
         fec.complete = True # Final: this stage looks no further (even if more symbols could have shown more)
         fec.n = len(win)

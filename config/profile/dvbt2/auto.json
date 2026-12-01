@@ -8,6 +8,7 @@
     "parameters. `symbols` before it is learned: a short frame, so that the probe reads the first preamble it finds.",
     "dvbt2/base is the same chain with every parameter given. Receive only"
   ],
+  "blind": true,
   "params": {
     "pilots": {"blind": false},
     "symbols": {"default": 3, "blind": false},

@@ -9,15 +9,17 @@ The likelihood needs the noise. Fitted per candidate (each its own variance, the
 included), a denser constellation explains noise better, so at low SNR the densest candidate won (noise alone was named
 32APSK, QPSK at 4 dB 64QAM): the generalised likelihood's known bias to higher orders. So each candidate is scored at
 its own Es/N0 from the symbols' moments (rpps.sync.quality.m2m4: what that candidate's kurtosis says the signal and
-noise are; the quasi-hybrid likelihood test), unless the fit's own winner reads over FIT_MIN dB: there the fit is
-right and M2M4 fades (for QAM), so the fit; at the caller's Es/N0 when it gives one (`esn0=`, from a known sequence: rpps.sync.quality.from_sequence
-on a Zadoff-Chu). It needs nothing but the symbols. With the rate given, BPSK is named 7 dB lower, QPSK from 1.75 dB
-(it was 4.75), 32QAM and the APSKs 1.75 dB lower; 64QAM's 10 dB is honest now (tools/bench_modclass.py).
+noise are; the quasi-hybrid likelihood test), unless the fit's own winner reads over settings.acquire.FIT_MIN dB: there
+the fit is right and M2M4 fades (for QAM), so the fit; at the caller's Es/N0 when it gives one (`esn0=`, from a known
+sequence: rpps.sync.quality.from_sequence on a Zadoff-Chu). It needs nothing but the symbols. With the rate given, BPSK
+is named 7 dB lower, QPSK from 1.75 dB (it was 4.75), 32QAM and the APSKs 1.75 dB lower; 64QAM's 10 dB is honest now
+(tools/bench_modclass.py).
 
 `min_evidence` makes detect say it doesn't know (mod None, the leader in `best`) rather than name a guess: when the
-leader doesn't beat Gaussian noise of the same power by NULL_MARGIN nats in all (`Detection.over_noise`: is there a
-constellation at all), or doesn't lead the runner-up by min_evidence nats (`Detection.evidence`: which one). 10 nats
-never named noise; it named 8PSK as 16PSK and 16QAM as 64QAM now and then at 8 dB, and at 0-4 dB names 9-22%.
+leader doesn't beat Gaussian noise of the same power by settings.acquire.NULL_MARGIN nats in all
+(`Detection.over_noise`: is there a constellation at all), or doesn't lead the runner-up by min_evidence nats
+(`Detection.evidence`: which one). 10 nats never named noise; it named 8PSK as 16PSK and 16QAM as 64QAM now and then at
+8 dB, and at 0-4 dB names 9-22%.
 """
 from types import SimpleNamespace
 
@@ -26,21 +28,22 @@ import numpy as np
 from ..base import Stage
 from ..errors import ConfigError, NoLock
 from ..math.interp import peak
+from ..math import spectral
 from ..math.prob import mixture_variance
+from . import cumulants
 from .rate import find_baud, find_rolloff, nearest_rolloff
 from .time.mat import matrix_mf, centres_in, best_tau
 from .quality import measure, decide, errors, summary, m2m4
-
-FIT_MIN = 12.5     # dB: the fit's winner reading over this is scored by the fit, else by M2M4 (measured: 12 dips at
-                   # 8 dB, where the leaning fit over-reads, 14 at 14-16 dB, where M2M4 fades)
-NULL_MARGIN = 10.0 # nats: what the leader must beat Gaussian noise by for min_evidence (noise alone: 1 block in 60)
+from . import settings
+from .._sentinel import SENTINEL
 
 class Detection:
     """Result of `detect`. Acquire stamps it on its blocks: meta.det
 
     line: strength of the symbol-rate line the rate came from, over its local floor (noise peaks at about 3-4; a rate
         taken from a weaker line is a guess)
-    beta: the roll-off of the matched filter that scored best; rolloff: the spectrum's (rate.find_rolloff), when measured
+    beta: the roll-off of the matched filter that scored best; rolloff: the spectrum's (rate.find_rolloff), when measured;
+    pulse: the pulse's fit among the roll-offs `Acquire(pulses=)` was given (rpps.sync.rolloff.fit_rolloff)
     mod: the modulation, None when detect was asked for `min_evidence` and the evidence is short (`best` the leader)
     how: how the candidates were scored: "given" (at the caller's esn0, `given`), "moments" (each at its M2M4 Es/N0) or
         "fit" (each its own variance). null: the score of Gaussian noise of the symbols' power (see over_noise)
@@ -50,7 +53,7 @@ class Detection:
         "mod", "baud", "sps", "beta", "tau",
         "cfo", "phase", "M", "gain",
         "scores", "n", "esn0", "ebn0", "line",
-        "best", "how", "given", "null", "rolloff", "drift"
+        "best", "how", "given", "null", "rolloff", "drift", "pulse", "tried"
     )
     def __init__(self, **kw):
         for k in self.__slots__:
@@ -92,8 +95,10 @@ GROUPS = ("psk", "qam", "apsk") # The constellation folders `detect` names from 
 _CANDIDATES = {} # (config search path, name) -> unit-rms points (read-only), None -> the default names
 
 def candidates(names=None):
-    """Load candidate constellations from config/constellation: {name: unit-rms points}. Each is read once per config
-    search path (a Lock rechecks them every block: finding the files would cost more than scoring them)"""
+    """Load candidate constellations from config/constellation: {name: unit-rms points}.
+
+    Each is read once per config search path (a Lock rechecks them every block: finding the files would cost more than
+    scoring them)"""
     from .. import symbol  # Late: symbol imports after sync
     from .. import _config
     where = _config.state()
@@ -142,26 +147,81 @@ def turned_candidates(names):
         out.update(hit)
     return out
 
-def correct(y, pts, M, pad=4):
+def correct(y, pts, M, pad=4, carriers=None):
     """Feed-forward frequency + phase correction for a candidate. Returns (symbols, cfo cycles/symbol, phase); a carrier
-    drifting over y (a Doppler rate: the frequency moving along) is taken off too (`drift`)"""
+    drifting over y (a Doppler rate: the frequency moving along) is taken off too (`drift`)
+
+    carriers: a dict kept for these symbols `y`, from one candidate to the next: candidates of one symmetry M share its
+    frequency, drift and M-th power phase, and differ only in where their points lie"""
+    kept = None if carriers is None else carriers.get(M)
+    if kept is None:
+        kept = _carrier(y, M, pad)
+        if carriers is not None:
+            carriers[M] = kept
+    y1, cfo, turned = kept
+    phase = (turned - np.angle(np.mean(pts**M)))/M if M > 1 else 0.0
+    return y1 * np.exp(-1j*phase), cfo, phase
+
+def carrier_line(z, nfft):
+    """The strongest line of z, cycles a sample.
+
+    z: an M-th power (the modulation taken off). -0.5 .. 0.5, from a Hann-windowed FFT of nfft points"""
+    k, d = peak(np.abs(np.fft.fft(z*np.hanning(len(z)), nfft)), circular=True)
+    f = (k + d)/nfft
+    return f - (1 if f > 0.5 else 0)
+
+def _carrier(y, M, pad=4):
+    """What symmetry M alone says of y's carrier: (y with its frequency and drift taken off, cfo cycles/symbol, the angle
+    of the M-th power's sum)"""
     n = len(y)
     cfo = 0.0
     if M > 1:
-        spec = np.abs(np.fft.fft(y**M * np.hanning(n), pad*n))
-        k, d = peak(spec, circular=True)
-        f = (k + d)/(pad*n)
-        cfo = (f - (1 if f > 0.5 else 0))/M
+        cfo = carrier_line(y**M, pad*n)/M
     y1 = y * np.exp(-2j*np.pi*cfo*np.arange(n))
-    phase = 0.0
+    turned = 0.0
     if M > 1:
         c, w = drift(y1, M, offset=True)
         if c:
             t = np.arange(n) - (n - 1)/2
             y1 = y1*np.exp(-1j*(c*t**2 + w*t))
             cfo += w/(2*np.pi)
-        phase = (np.angle(np.sum(y1**M)) - np.angle(np.mean(pts**M)))/M
-    return y1 * np.exp(-1j*phase), cfo, phase
+        turned = np.angle(np.sum(y1**M))
+    return y1, cfo, turned
+
+def first_line(y):
+    """The first power M of settings.acquire.LADDER at which symbols y**M show a carrier line, None for none
+
+    y: unit rms. A line counts when it holds settings.acquire.HELD. None too where y itself has one (DC, a spur, a
+    repeating pattern: every power would show its own) and under settings.acquire.LINE_MIN symbols"""
+    if len(y) < settings.acquire.LINE_MIN:
+        return None
+    w = np.hanning(len(y))
+    def shows(z, held=0.0):
+        found = spectral.lines(z, 1.0, -0.5, 0.5, settings.acquire.LINE_PFA, top=1)
+        return bool(found) and found[0].significant and (
+            not held or abs(np.sum(z*w*np.exp(-2j*np.pi*found[0].freq*np.arange(len(z))))) >= held*np.sum(w))
+    if shows(y):
+        return None
+    return next((M for M in settings.acquire.LADDER if shows(y**M, settings.acquire.HELD)), None)
+
+def worth_scoring(cands, M):
+    """The candidates {name: points} a first line at power M (`first_line`) leaves possible
+
+    Those that make a line there (settings.acquire.SEEN) and none surely lower (settings.acquire.SURE); at least two, so
+    that the winner has something to lead (alone, the one nearest it in points joins it: what it is most often taken
+    for). All of them with no line, or none that could make it"""
+    if M is None or len(cands) <= 2:
+        return cands
+    moment = lambda pts, L: abs(np.mean(pts**L))
+    lower = [L for L in settings.acquire.LADDER if L < M]
+    keep = [n for n, p in cands.items()
+            if moment(p, M) >= settings.acquire.SEEN and all(moment(p, L) < settings.acquire.SURE for L in lower)]
+    if not keep:
+        return cands
+    if len(keep) < 2:
+        size = len(cands[keep[0]])
+        keep.append(min((n for n in cands if n not in keep), key=lambda n: abs(len(cands[n]) - size)))
+    return {n: p for n, p in cands.items() if n in keep}
 
 def drift(y, M, blocks=32, min_block=64, sigmas=4.0, segments=8, min_segment=256, offset=False):
     """The phase curvature c (radians a symbol^2) a drifting carrier leaves on symbols y.
@@ -182,11 +242,7 @@ def drift(y, M, blocks=32, min_block=64, sigmas=4.0, segments=8, min_segment=256
     if L >= min_segment:
         f, t = [], []
         for k in range(segments):
-            z = u[k*L:(k + 1)*L]**M
-            spec = np.abs(np.fft.fft(z*np.hanning(L), 4*L))
-            i, d = peak(spec, circular=True)
-            v = (i + d)/(4*L)
-            f.append(((v + 0.5) % 1.0 - 0.5)/M) # cycles a symbol
+            f.append(carrier_line(u[k*L:(k + 1)*L]**M, 4*L)/M) # cycles a symbol
             t.append((k + 0.5)*L - centre)
         f, t = np.asarray(f), np.asarray(t)
         f = np.unwrap(f*2*np.pi*M)/(2*np.pi*M) # (a frequency moving across 1/(2M) wraps: unwrapped)
@@ -234,14 +290,15 @@ def _score(y, pts, iters=8, esn0=None):
 
 def score_all(ycs, esn0=None):
     """Scores of {name: (corrected unit-rms symbols, points)} and how they were made: at the caller's esn0 ("given"); each
-    fitting its own variance when the fit's winner reads over FIT_MIN dB ("fit"); else each at its own M2M4 Es/N0
+    fitting its own variance when the fit's winner reads over settings.acquire.FIT_MIN dB ("fit"); else each at its own
+    M2M4 Es/N0
     ("moments")"""
     if esn0 is not None:
         return {n: score(y, p, esn0=esn0) for n, (y, p) in ycs.items()}, "given"
     fits = {n: _score(y, p) for n, (y, p) in ycs.items()}
     fit = {n: f[0] for n, f in fits.items()}
     var = fits[max(fit, key=fit.get)][1] # per axis, unit-rms y: signal 1 - 2 var
-    if 10*np.log10(max(1 - 2*var, 1e-12)/(2*var)) > FIT_MIN:
+    if 10*np.log10(max(1 - 2*var, 1e-12)/(2*var)) > settings.acquire.FIT_MIN:
         return fit, "fit"
     return {n: score(y, p, esn0=m2m4(y, p)) for n, (y, p) in ycs.items()}, "moments"
 
@@ -267,56 +324,61 @@ def track_timing(x, sps, beta, span=8, rounds=2):
     tau, _e = best_tau(x, sps, beta, span)
     return sps, tau
 
-BETAS = (0.2, 0.25, 0.35) # The roll-offs always tried; the spectrum's nearest standard one (rate.ROLLOFFS) joins them
-
 def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evidence=None):
     """Find symbol rate, timing, modulation, frequency offset and phase from baseband samples
 
     x: complex baseband at Fs, with the signal of interest centred and filtered
     names: candidate modulations, default `candidates()`'s (the PSK, QAM and APSK definitions)
-    betas: RRC roll-offs to try; None: BETAS and the standard roll-off nearest the spectrum's (rate.find_rolloff: the
-        likelihood can't tell 0.05 from 0.15, the edges can), which `rolloff` records
+    betas: RRC roll-offs to try; None: settings.acquire.BETAS and the standard roll-off nearest the spectrum's
+    (rate.find_rolloff: the likelihood can't tell 0.05 from 0.15, the edges can), which `rolloff` records
     baud: the symbol rate when already known (a channel plan, rpps.analysis.spectrum.cyclic): timing refines it, no search
     esn0: the Es/N0 when known (rpps.sync.quality.from_sequence on a known sequence): every candidate is scored at it
-    min_evidence: nats the winner must lead the runner-up by in all (Detection.evidence), with it NULL_MARGIN over
-        Gaussian noise (Detection.over_noise), or mod is None and `best` holds the leader (see the module)
-    Returns a Detection; its tau is relative to x[0].
+    min_evidence: nats the winner must lead the runner-up by in all (Detection.evidence), with it
+    settings.acquire.NULL_MARGIN over Gaussian noise (Detection.over_noise), or mod is None and `best` holds the leader
+    (see the module)
+    Returns a Detection; its tau is relative to x[0]. Raises NoLock (reason, line) when x is empty, not finite or all
+    zero, or holds no symbol rate or symbols.
     """
+    x = Lock._samples(x)
     cands = candidates(names)
     baud0, line = (float(baud), None) if baud else find_baud(x, Fs)
+    if not baud0 > 0:
+        raise NoLock(f"no symbol rate in {len(x)} samples", line)
     rolloff = None
     if betas is None:
         rolloff = find_rolloff(x, Fs, baud0)[0] if baud0 > 0 else None
-        betas = tuple(sorted(set(BETAS) | ({nearest_rolloff(rolloff)} if rolloff is not None else set())))
+        betas = tuple(sorted(set(settings.acquire.BETAS) | ({nearest_rolloff(rolloff)} if rolloff is not None else set())))
     best = None
     for beta in betas:
         sps, tau = track_timing(x, Fs/baud0, beta, span)
         c = centres_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps, sps, span)
+        if len(c) < 2:
+            raise NoLock(f"{len(x)} samples hold fewer than 2 symbols at {Fs/sps:.6g} Bd", line)
         y = matrix_mf(x, c, sps, beta, span)
         gain = np.sqrt(np.mean(np.abs(y)**2))
         y = y / gain
-        ycs, fits = {}, {}
-        for name, pts in cands.items():
+        ycs, fits, carriers = {}, {}, {}
+        for name, pts in worth_scoring(cands, first_line(y)).items():
             M = symmetry(pts)
-            yc, cfo, phase = correct(y, pts, M)
+            yc, cfo, phase = correct(y, pts, M, carriers=carriers)
             ycs[name] = (yc, pts)
             fits[name] = (M, cfo, phase)
         scores, how = score_all(ycs, esn0)
         top = max(scores, key=scores.get)
         if best is None or scores[top] > best[0]:
             M, cfo, phase = fits[top]
-            q = measure(correct(y, cands[top], M)[0], cands[top])
+            q = measure(ycs[top][0], cands[top])
             baud = Fs/sps
             c = drift(y*np.exp(-2j*np.pi*cfo*np.arange(len(y))), M) if M > 1 else 0.0
             best = (scores[top], Detection(
                 mod=top, baud=baud, sps=sps, beta=beta, tau=tau,
                 cfo=cfo*baud, phase=phase, M=M, gain=gain,
-                scores=scores, n=len(y), esn0=q.esn0_db, ebn0=q.ebn0_db, line=line,
+                scores=scores, tried=tuple(cands), n=len(y), esn0=q.esn0_db, ebn0=q.ebn0_db, line=line,
                 best=top, how=how, given=esn0, null=null_score(y), rolloff=rolloff,
                 drift=float(2*c/(2*np.pi)*baud**2) # (cycles a symbol^2 at baud^2: Hz/s)
             ))
     det = best[1]
-    if min_evidence is not None and (det.over_noise < NULL_MARGIN or det.evidence < min_evidence):
+    if min_evidence is not None and (det.over_noise < settings.acquire.NULL_MARGIN or det.evidence < min_evidence):
         det.mod = None
     return det
 
@@ -336,7 +398,7 @@ class Lock:
     symbols: matched-filtered, frequency and phase corrected, unit rms, at `centres` (sample positions in the block)
     points: the constellation (unit rms). quality: rpps.sync.quality.Quality of the symbols
     stale: why the lock no longer fits (Es/N0 fell `drop_db` below the search's, the rate moved more than `drift` from
-        it, or one of the search's RECHECK runners-up now fits better), None while it does
+        it, or another of the search's candidates now fits better), None while it does
     x: the block the lock is of (after `follow`, with the end of the one before that the filter needs)
     end: the stream position just past x, when `at` gave where x starts (None otherwise)
 
@@ -349,7 +411,6 @@ class Lock:
     MIN_SYMBOLS = 16 # Fewer symbols in a block are no measurement
     RECHECK_MARGIN = 0.05 # nats/symbol another modulation must lead by to call the lock stale (a QPSK lock on 8PSK at
     # 6 dB Es/N0: 8PSK leads by about 0.1; the right one leads the next by 0.13 there, more above)
-    RECHECK = 2 # The search's runners-up rescored every block (all seven candidates would cost an update 2.4 times as much)
 
     @classmethod
     def find(cls, x, Fs, names=None, betas=None, span=8, baud=None, lock=5.0, min_samples=1024,
@@ -378,7 +439,7 @@ class Lock:
             det.line = line
             if det.mod is None:
                 raise NoLock(f"modulation unclear: {det.best} leads by {det.evidence:.0f} nats (needs {min_evidence:g})"
-                             if det.over_noise >= NULL_MARGIN else
+                             if det.over_noise >= settings.acquire.NULL_MARGIN else
                              f"nothing like a constellation: {det.over_noise:.0f} nats over Gaussian noise", line)
             lk = cls._make(x, Fs, det, candidates([det.mod])[det.mod], span, det, drop_db, drift)
         return cls._made(lk, x, det, at)
@@ -388,15 +449,17 @@ class Lock:
         this lock's (`track_timing`, `rounds` times), cfo and phase measured afresh, no search. Returns a new Lock;
         raises NoLock when x holds too few symbols
 
-        recheck: score the other modulations the search tried on these symbols (the same matched filter output), and
-        call the lock stale when one fits better by RECHECK_MARGIN: at low SNR a change of modulation can cost less Es/N0
+        recheck: where the cumulants of these symbols look most like another modulation the search tried
+        (rpps.sync.cumulants), score it beside the kept one (the same matched filter output), and call the lock stale
+        when it fits better by RECHECK_MARGIN: at low SNR a change of modulation can cost less Es/N0
         than `drop_db`. at: the stream position of x[0], when known (for `follow`)"""
         x = self._samples(x)
         d = self.det
         with self._numbers():
             sps, tau = track_timing(x, d.sps, d.beta, self.span, rounds)
             det = Detection(mod=d.mod, baud=self.Fs/sps, sps=sps, beta=d.beta, tau=tau, M=d.M, scores=self.found.scores,
-                            line=self.found.line, rolloff=self.found.rolloff)
+                            line=self.found.line, rolloff=self.found.rolloff,
+                            pulse=self.found.pulse)
             lk = self._make(x, self.Fs, det, self.points, self.span, self.found, self.drop_db, self.drift, recheck)
         return self._made(lk, x, det, at)
 
@@ -428,7 +491,8 @@ class Lock:
             sps2, tau = track_timing(j, sps, d.beta, self.span, rounds)
             step = (tau - c0 + sps2/2) % sps2 - sps2/2 # the measured lattice nearest the predicted instant
             det = Detection(mod=d.mod, baud=self.Fs/sps2, sps=sps2, beta=d.beta, tau=c0 + step, M=d.M,
-                            scores=self.found.scores, line=self.found.line, rolloff=self.found.rolloff)
+                            scores=self.found.scores, line=self.found.line, rolloff=self.found.rolloff,
+                            pulse=self.found.pulse)
             # The carrier phase predicted at the first new symbol, len(centres) symbols after this lock's first
             phase = d.phase + 2*np.pi*d.cfo/d.baud*len(self.centres)
             lk = self._make(j, self.Fs, det, self.points, self.span, self.found, self.drop_db, self.drift, recheck,
@@ -448,7 +512,7 @@ class Lock:
         x = self._samples(x)
         with self._numbers():
             det = detect(x, self.Fs, [self.det.mod], (self.det.beta,), self.span, baud=baud)
-            det.scores = self.found.scores # (only the kept modulation was scored)
+            det.scores, det.tried = self.found.scores, self.found.tried # (only the kept modulation was scored)
             lk = self._make(x, self.Fs, det, self.points, self.span, det, self.drop_db, self.drift)
         return self._made(lk, x, det)
 
@@ -494,7 +558,8 @@ class Lock:
             return None
         y = matrix_mf(x, c, sps, det.beta, span)
         gain = float(np.sqrt(np.mean(np.abs(y)**2))) or 1.0
-        syms, cfo, ph = correct(y/gain, points, det.M)
+        z, carriers = y/gain, {}
+        syms, cfo, ph = correct(z, points, det.M, carriers=carriers)
         if phase is not None and det.M > 1: # the branch nearest the prediction
             turn = 2*np.pi/det.M*np.round((phase - ph)/(2*np.pi/det.M))
             syms, ph = syms*np.exp(-1j*turn), ph + turn
@@ -511,17 +576,17 @@ class Lock:
                 lk.stale = f"Es/N0 {q.esn0_db:.1f} dB, {found.esn0 - q.esn0_db:.1f} dB under the search's"
             elif abs(det.sps/found.sps - 1) > drift:
                 lk.stale = f"rate {det.baud:.6g} Bd, {abs(det.sps/found.sps - 1)*1e6:.0f} ppm from the search's"
-            elif recheck and found.scores and len(found.scores) > 1:
-                # scored as the search scores (score_all), on this block's symbols
-                ycs = {det.mod: (syms, points)}
-                rivals = sorted((n for n in found.scores if n != det.mod), key=found.scores.get, reverse=True)[:cls.RECHECK]
-                for name, pts in candidates(rivals).items():
-                    ycs[name] = (correct(y/gain, pts, symmetry(pts))[0], pts)
-                others, _ = score_all(ycs, found.given)
-                own = others.pop(det.mod)
-                best = max(others, key=others.get)
-                if others[best] > own + cls.RECHECK_MARGIN:
-                    lk.stale = f"looks like {best} now ({others[best] - own:.2f} nats/symbol over {det.mod})"
+            elif recheck and len(found.tried or ()) > 1:
+                # The cumulants name what the block looks most like; the likelihood judges it, scored as the search scores
+                seen = candidates(found.tried)
+                best = cumulants.classify(syms, points=seen)[0].name
+                if best != det.mod:
+                    pts = seen[best]
+                    rival = correct(z, pts, symmetry(pts), carriers=carriers)[0]
+                    scores, _ = score_all({det.mod: (syms, points), best: (rival, pts)}, found.given)
+                    lead = scores[best] - scores[det.mod]
+                    if lead > cls.RECHECK_MARGIN:
+                        lk.stale = f"looks like {best} now ({lead:.2f} nats/symbol over {det.mod})"
         return lk
 
     # ---- what an analyser shows of the block
@@ -572,17 +637,13 @@ class Lock:
                 z[a:a + step] = matrix_mf(self.x, p, d.sps, d.beta, self.span)*self._turn(p)
             return (pos - c[0])/d.sps, z
         from ..signal.filters import rrc_pulse
+        from ..signal.filters.convolve import convolve
         from ..math.interp import fractional_edge
         L = int(np.ceil(self.span*d.sps))
         h = rrc_pulse(np.arange(-L, L + 1)/d.sps, d.beta)
         h /= np.sqrt(np.sum(h**2))
         x = np.asarray(self.x, dtype=np.complex128)
-        n = len(x) + len(h) - 1
-        if len(h) > 64: # by FFT
-            N = 1 << int(np.ceil(np.log2(n)))
-            y = np.fft.ifft(np.fft.fft(x, N)*np.fft.fft(h, N))[:n]
-        else:
-            y = np.convolve(x, h)
+        y = convolve(x, h)
         # y[i]: the filter's output at sample i - L of x (zeros beyond x); read at pos
         z = fractional_edge(y.astype(np.complex64), pos + L, 12).astype(np.complex128)*self._turn(pos)
         z[::up] = self.symbols
@@ -612,15 +673,16 @@ class Lock:
     def __repr__(self):
         return f"<Lock {self.det}{', stale: ' + self.stale if self.stale else ''}>"
 
-ONSET_BLOCK = 256 # Samples a block of `onset`'s power profile
-ONSET_LEVEL = 0.25 # A block under this share of the median block's power is before the signal comes on
-
-def onset(x, block=ONSET_BLOCK, level=ONSET_LEVEL):
+def onset(x, block=SENTINEL, level=SENTINEL):
     """Where a signal comes on in x. The first block whose power reaches `level` of the median block's (0 when the
     first does, or when x is short). A stretch of nothing or of noise well under the signal at x's start is left out of
     an estimate made on x (a burst, a carrier switched on after the recording started); at low SNR the noise before the
     signal is not that far under it, and x is taken whole. A signal on for under half of x is not found this way (the
     median is the noise's): a later, longer x finds it"""
+    if block is SENTINEL:
+        block = settings.acquire.ONSET_BLOCK
+    if level is SENTINEL:
+        level = settings.acquire.ONSET_LEVEL
     x = np.asarray(x)
     k = len(x)//block
     if k < 4:
@@ -652,11 +714,13 @@ class Acquire(Stage):
         least 64 symbols (a narrow signal decimated far, a carrier, gives a few samples a block, and a line in a few hundred
         samples is no rate)
     baud: the symbol rate when known (a channel plan, rpps.analysis.spectrum.cyclic): no waiting for a line, no rate search
+    pulses: roll-offs the signal may have, when something picks by it: each decision also fits the pulse among them
+        (det.pulse: rpps.sync.rolloff.fit_rolloff)
     """
-    __slots__ = ("lock", "max_wait", "history", "names", "betas", "min_samples", "baud")
+    __slots__ = ("lock", "max_wait", "history", "names", "betas", "min_samples", "baud", "pulses")
     def __init__(self, lock=5.0, max_wait=2**17, history=2**16, names=None, betas=None, min_samples=1024,
-                 baud=None):
-        self.baud = baud
+                 baud=None, pulses=()):
+        self.baud, self.pulses = baud, tuple(pulses)
         self.min_samples = min_samples
         self.lock = lock
         self.max_wait = max_wait
@@ -712,6 +776,9 @@ class Acquire(Stage):
                 st.settled = (lk.det.mod, lk.det.beta) == (st.lock.det.mod, st.lock.det.beta)
             else: # Same modulation and roll-off, the rate searched again
                 lk = st.lock.refine(y, baud=self.baud and st.lock.det.baud)
+            if self.pulses:
+                from .rolloff import fit_rolloff # (it builds on this module)
+                lk.det.pulse = fit_rolloff(y, meta.Fs, lk.det.baud, lk.det.mod, self.pulses)
             lk.det.tau += s
             st.lock = lk
         except NoLock:

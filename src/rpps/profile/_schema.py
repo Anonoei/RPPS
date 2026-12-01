@@ -33,7 +33,8 @@ def schema():
     branch = {"type": "object", "required": ["branch", "branches"], "additionalProperties": False,
               "properties": {"branch": {"type": "string"}, "branches": {"type": "object", "additionalProperties": {
                   "anyOf": [{"$ref": "#/$defs/chain"}, {"$ref": "#/$defs/filled"}]}},
-                  **{k: {} for k in ("order", "frame", "take", "select", "tx", "id", "comment", "when", "$use", "$with")}}}
+                  **{k: {} for k in ("order", "frame", "take", "select", "tx", "id", "comment", "when", "$use", "$with",
+                                         "from", "default", "blind")}}}
     step["not"] = {"required": ["branch"]}
     step["anyOf"] = [*({"required": [c]} for c in kinds), {"required": ["$use"]}]
     text = {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
@@ -41,7 +42,7 @@ def schema():
     top = {"comment": text, "ref": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}},
            "extends": {"type": "string"}, "abstract": {"type": "boolean"}, "params": obj, "derive": obj, "define": obj,
            "defaults": obj, "controls": {"anyOf": [obj, {"type": "null"}]}, "requires": obj, "capture": obj, "detect": {},
-           "parallel": {}, "loopback": {"anyOf": [obj, {"type": "null"}]},
+           "parallel": {}, "blind": {"type": "boolean"}, "loopback": {"anyOf": [obj, {"type": "null"}]},
            "variants": obj, "examples": {}, "guess": {},
            "steps": {"anyOf": [{"$ref": "#/$defs/chain"}, {"type": "object", "description":
                      "a child's changes to its parent's steps, by step id: {\"<id>\": {...} or null, \"+end\": [...]}"}]}}

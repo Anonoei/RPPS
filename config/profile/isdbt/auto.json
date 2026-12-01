@@ -7,6 +7,7 @@
     "partial-reception segment alone were: signals of either kind and mixtures leaning to one of them read.",
     "isdbt/native is the same chain with every parameter given. Receive only"
   ],
+  "blind": true,
   "params": {"partial": {"blind": false}, "differential": {"blind": false}, "partial_differential": {"blind": false}},
   "detect": {
     "params": ["mode", "guard"],

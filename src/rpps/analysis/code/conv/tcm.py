@@ -20,6 +20,7 @@ own). Every combination is tried; the label permutation does the rotation, so de
 import numpy as np
 
 from ....math.gf2 import fwht, rank_ints
+from ... import settings
 
 # Ungerboeck's 8PSK rate 2/3 codes (1987, Part II, table III): states -> (h0, h1, h2) octal
 UNGERBOECK_8PSK = {4: (0o5, 0o2, 0o0), 8: (0o11, 0o2, 0o4), 16: (0o23, 0o4, 0o16), 32: (0o45, 0o16, 0o34),
@@ -34,7 +35,8 @@ class Check:
     (memory), labels ('natural', 'gray' or 'own'), rotation (points the decisions were turned by), conj, z (its bias
     over chance), holds (fraction of windows it holds on), match (the known code it is, or None), expected (how often a
     code's check of these taps would hold, given the label bit errors the symbols' noise makes), code (holds at least
-    CODE of the way from chance to expected: a code; else the labels are only correlated, by ISI, oversampling or the
+    settings.tcm.CODE of the way from chance to expected: a code; else the labels are only correlated, by ISI,
+    oversampling or the
     wrong modulation)"""
     __slots__ = ("h", "nu", "labels", "rotation", "conj", "z", "holds", "match", "expected", "code")
     def __init__(self, **kw):
@@ -55,10 +57,14 @@ class Check:
 
     __repr__ = __str__
 
+def _psk_offset(y, M):
+    """The angle M-PSK symbols y sit at (point 0), from their M-th power; 0 for M = 1"""
+    return np.angle(np.sum(y**M))/M if M > 1 else 0.0
+
 def decisions(y, M):
     """Nearest of M PSK points at angles 2 pi k / M + offset (the offset taken from the M-th power): k, 0..M-1"""
     y = np.asarray(y, dtype=np.complex128)
-    off = np.angle(np.sum(y**M))/M if M > 1 else 0.0
+    off = _psk_offset(y, M)
     # Points at off + 2 pi k/M; for the usual offsets (0 or pi/M) this is the nearest point
     return np.round((np.angle(y) - off)/(2*np.pi/M)).astype(np.int64) % M
 
@@ -106,13 +112,11 @@ def _match(h, m):
             return f"Ungerboeck {states} states"
     return None
 
-CODE = 0.6 # A check's bias over the bias a code would have at this noise: more is a code
-
 def label_errors(y, M, labs, k, seed=0):
     """Per label bit, the probability a hard decision gets it wrong at the noise of these symbols: {labelling: array(m)}"""
     from ....sync import quality
     m = int(round(np.log2(M)))
-    off = np.angle(np.sum(np.asarray(y, dtype=np.complex128)**M))/M if M > 1 else 0.0
+    off = _psk_offset(np.asarray(y, dtype=np.complex128), M)
     pts = np.exp(1j*(2*np.pi*np.arange(M)/M + off))
     sigma = quality.measure(y, pts).sigma
     rng = np.random.default_rng(seed)
@@ -139,7 +143,7 @@ def _label_tanh(y, M, lab, r, c):
     from ....sync import quality
     m = int(round(np.log2(M)))
     y = np.asarray(y, dtype=np.complex128)
-    off = np.angle(np.sum(y**M))/M if M > 1 else 0.0
+    off = _psk_offset(y, M)
     pts = np.exp(1j*(2*np.pi*np.arange(M)/M + off))
     q = quality.measure(y, pts)
     yn = y/np.sqrt(np.mean(np.abs(y)**2))
@@ -218,7 +222,7 @@ def search(y, M, max_nu=5, own=None, conj=True, labelling=None, pfa=1e-6, top=4,
         hv = holds if holds >= 0.5 else 1 - holds
         exp = _expected(h, perr[name])
         out.append(Check(h=h, nu=nu, labels=name, rotation=r, conj=c, z=zv, holds=hv, match=_match(h, m), expected=exp,
-                         code=(hv - 0.5) >= CODE*(exp - 0.5)))
+                         code=(hv - 0.5) >= settings.tcm.CODE*(exp - 0.5)))
         for s in range(W):
             u = _vector(h, m, W, s)
             if u is not None:

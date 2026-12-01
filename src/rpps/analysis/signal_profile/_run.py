@@ -1,10 +1,14 @@
 """Profiling a capture: every signal through the chain, in parallel (rpps.analysis.signal_profile)"""
+import functools
+
 import numpy as np
 
+from ...code import sharing
 from ._receive import receive_steps
 from ._chain import _Chain
 from ._result import FOUND, GUESS, SignalProfile, Step, UNSOLVED
 
+@sharing() # (the profiles a search loads share their codes)
 def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18,
             max_blocks=None, progress=None, jobs=1, hint=None, paths=None, tags=None):
     """Profiles of signals in a capture: [SignalProfile], in the order chosen
@@ -66,6 +70,7 @@ def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True
     picked = refit
 
     cap = max(blocks, max_blocks if max_blocks is not None else 8*blocks)
+    look = _Shipped(source)
 
     def chains_for(sigs, bauds, mods=None):
         """Chains for these signals, their channels from one rp.signal.FFTBank (one FFT of the capture a hop for all
@@ -82,7 +87,7 @@ def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True
                 ch = Channel(None, bank.Fs_out[j], bank.D[j], 0.0, 0)
             h = (hint(s) if hint is not None else None) or {}
             c = _Chain(s, source.Fs, blind and h.get("blind", True), baud=b or h.get("baud"), ch=ch, codes=h.get("codes"),
-                       mods=m)
+                       mods=m, named=functools.partial(look, s), cf=getattr(source, "cf", None) or None)
             if ch is not None:
                 slot[id(c)] = j
             out.append(c)
@@ -214,26 +219,41 @@ def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True
                 q.steps.insert(1, Step("retry", what, GUESS, note="the first reading locked but no code fit: " +
                                        (out[k].unsolved.what if out[k].unsolved is not None else "")))
                 out[k] = q
-    out = _named(source, out + extra)
+    out = _named(look, out + extra)
     return out
 
-def _named(source, profs, samples=2**22):
-    """Each profile no definition named, tried against the shipped profiles of a fixed rate its box may be
-    (_framed.shipped: each on its own channel, named when its own checks verify): a new profile from its channel step
-    on, the one whose checks verified named (the linear chain's reading as a note)"""
-    from ._framed import shipped
-    todo = [k for k, p in enumerate(profs) if not p.profile_name and p.signal is not None
-            and not getattr(p.signal, "holds", 0) and getattr(p.signal, "width", None)]
-    if not todo or not hasattr(source, "peek"):
-        return profs
-    try:
-        x = np.asarray(source.peek(samples))
-    except Exception:
-        return profs
+class _Shipped:
+    """The shipped profiles of a fixed rate that verify on a signal of `source` (_framed.shipped), each signal's worked
+    out once: the chains ask before their blind tools, `_named` at the end"""
+    def __init__(self, source, samples=2**22):
+        self.source, self.samples = source, samples
+        self._x, self._found, self._spectra = None, {}, {} # (the spectra: shared by the signals, rpps _framed._centre)
+
+    def __call__(self, sig):
+        """[] too where the signal has no band of its own, or the source can't be looked at from its start"""
+        if sig is None or getattr(sig, "holds", 0) or not getattr(sig, "width", None) or not hasattr(self.source, "peek"):
+            return []
+        key = (sig.mid, sig.width)
+        if key not in self._found:
+            if self._x is None:
+                try:
+                    self._x = np.asarray(self.source.peek(self.samples))
+                except Exception:
+                    return []
+            from ._framed import shipped
+            self._found[key] = shipped(self._x, float(self.source.Fs), sig.mid, sig.width, budget=self.samples,
+                                       spectra=self._spectra, cf=getattr(self.source, "cf", None) or None)
+        return self._found[key]
+
+def _named(look, profs):
+    """Each profile no definition named, tried against the shipped profiles of a fixed rate its box may be (`look`, a
+    _Shipped: each on its own channel, named when its own checks verify): a new profile from its channel step on, the
+    one whose checks verified named (the linear chain's reading as a note)"""
+    todo = [k for k, p in enumerate(profs) if not p.profile_name]
     for k in todo:
         p = profs[k]
         try:
-            got = shipped(x, float(source.Fs), p.signal.mid, p.signal.width, budget=samples)
+            got = look(p.signal)
         except Exception as e:
             p.add("profile", "the shipped profiles of a fixed rate", UNSOLVED, note=f"{type(e).__name__}: {e}")
             continue
@@ -429,9 +449,9 @@ def _refit(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0.08, 
     span looked at (1.5 box widths each side: the signal is part of something wider) or changes the width more than 3x
     keeps the survey's box; so does one that moves the centre under `move` of the width with the width within `widths`
     times (the two measure a carrier differently: occupied power, edges). Returns the boxes, refitted ones as copies
-    (`refit` set). On a hand-reviewed pool: 17 of 24 boxes reviewers placed off their one signal moved the way they said
-    (2 the other way), 3 of 325 they said were right moved far, and box width over symbol rate went from 0.98-1.35
-    (10-90%) to 1.15-1.19: a carrier's -10 dB width, whatever share of its power the survey's box held"""
+    (`refit` set). Checked by hand on recorded signals: boxes off their one signal mostly move onto it, well placed ones
+    seldom move far, and a box's width comes to the carrier's -10 dB width, whatever share of its power the survey's box
+    held"""
     import copy
     if not sigs or not hasattr(source, "peek"):
         return list(sigs)

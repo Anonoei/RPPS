@@ -114,7 +114,8 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
 
 - **Codes:** NR polar parity-check bits (an uplink message of 12-19 bits), LDPC limited-buffer rate matching from a
   transport block's TBS_LBRM, HARQ combining across redundancy versions; UMTS turbo; ATSC 3.0 LDPC tables; 4B5B,
-  8b/10b; fountain codes.
+  8b/10b; fountain codes;
+  triangular, UMTS prime and random (S-random) interleaver rules.
 - **Waves and sync:** a burst step in a parallel region; a preamble `offset` with known timing `anchor` (the grid lands
   off); transmitting
   the branch profiles whose branch step has no `"tx"` (OFDM training, difference words and shared symbols, branches

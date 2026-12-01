@@ -4,8 +4,7 @@ from math import comb
 import numpy as np
 
 from ._code import _code, register
-
-MAX_CHECK_BITS = 24 # Table of 2^(n-k) syndromes
+from .. import settings
 
 @register("syndrome")
 class syndrome(_code):
@@ -24,8 +23,8 @@ class syndrome(_code):
         G, H = np.asarray(G, dtype=np.uint8), np.asarray(H, dtype=np.uint8)
         k, n = G.shape
         r = H.shape[0]
-        if r > MAX_CHECK_BITS:
-            raise ValueError(f"Syndrome table needs 2^{r} entries: too many (limit 2^{MAX_CHECK_BITS})")
+        if r > settings.syndrome.MAX_CHECK_BITS:
+            raise ValueError(f"Syndrome table needs 2^{r} entries: too many (limit 2^{settings.syndrome.MAX_CHECK_BITS})")
         super().__init__(log, None, k, n)
         self.H = H
         self.t = min_distance_t(G) if t is None else int(t)

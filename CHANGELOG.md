@@ -4,6 +4,80 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## Unreleased
+
+## 0.8.1 (2026-12-01)
+
+### Breaking
+- Module-level tuning constants moved to a `settings.py` in each package (`analysis`, `code`, `grid`, `math`,
+  `profile`, `sequence`, `signal`, `symbol`, `sync`, `wave`), one class a module: `rpps.analysis.modulation.fsk.ENVELOPE`
+  is `rpps.analysis.settings.fsk.ENVELOPE`. A leading underscore is dropped, and `_measures`, `_scans` and the like
+  are `measures`, `scans`. A value changed while running holds at the next call, in that process.
+- `analysis.spectrum.cyclic.lines` and `Line` moved to `rpps.math.spectral`.
+- `analysis.modulation.cumulants` moved to `rpps.sync.cumulants`; only `classify` (stable API) stays under the old name,
+  with a `DeprecationWarning`, until the next release.
+- An unknown key in a composite check's part is a `ConfigError` (it was ignored).
+- `sync.cumulants.classify` compares by default with config's constellations (as `sync.detect`, following
+  `rp.select_paths` and tags) plus 16PSK, 64QAM, 256QAM, 4ASK and 8ASK. 16APSK and 32APSK have config's ring radii;
+  results and thresholds differ (`tools/bench_modclass.py`).
+- `analysis.modulation.cancel.decide` removed: `rpps.sync.quality.decide`.
+
+### Added
+- A composite check's part may cover the earlier parts' fields (`"previous": true`).
+- Permutation rules for block interleavers: `zigzag` (rail fence), `diagonal` (helical scan), `stepped`, `compose`,
+  `arp`, `welch_costas` and `takeshita_costello`.
+- `analysis.code.interleave.block_search` also finds rail fence, diagonal and stepped block interleavers; the `Shape`'s
+  `rule` is the definition's "perm".
+- `rp.code.sharing()` (the profiles loaded within build each code once and share it) and `rp.code.shared`;
+  `AcquireFEC(blind=)` also takes a function, asked whether to look further than the configured codes.
+- A profile param's `"from"` (`mod`, `rolloff`, `baud`, `bw`, `cf`) picks its choice from the measured signal: a blind
+  search tries that one, and `rp.profile.Decoder` takes what it is told and measures the rest before it builds the
+  receiver. A choice may say its value as profiles do (`"constellation"`, `"pulse"`). `rp.profile.matched` and
+  `rp.profile.rolloffs`; `variants` and `candidates` take `measured=`, `analysis.identify.identify` and
+  `sync.AcquireFEC` `measured=`.
+- A profile branch step with `"from"` is a param of its name: the chosen branch's steps stand in its place.
+- `sync.rolloff.fit_rolloff`: the roll-off among those a signal may have, by the pulse's shape (2048 symbols, through
+  echoes and a filter at the signal's edge). `sync.Acquire(pulses=)` fits it with each detection (`det.pulse`).
+
+### Changed
+- `rpps fmt` writes a param's `"choices"` bundles one a line; the shipped definitions are reformatted (their content is
+  unchanged).
+- A blind search tries a profile that detects its own parameters once: `rp.profile.variants` leaves out the params its
+  "detect" searches or learns (`detected=True` gives them too), and `rp.profile.candidates` leaves out profiles marked
+  `"blind": false`, those another covers (`dvbt/native`, `isdbt/native`, `dvbt2/base`, `dvbsh/tdm`, `dab/mode1` to
+  `mode4`). A child of such a profile that is to be searched says `"blind": true`.
+- `analysis.profile` runs the blind tools on a signal only where no shipped profile (framed, or of a fixed rate) has
+  verified itself by its own checks. Such a signal's `fec` carries no blind guesses.
+- `analysis.profile` is faster: codes and shipped definitions are built once a search, the Reed-Solomon scan
+  deinterleaves only for codes it tries and scans the same bits once, a frame-sync profile is built only where its
+  preamble is found, and fixed-rate profiles take their channels from one `rp.signal.FFTBank` and the capture's
+  spectrum once. A preamble several profiles read is searched once.
+  `sync.detect` and `Lock` estimate a carrier once a roll-off and symmetry, for every candidate that shares it (the same
+  results).
+- `sync.detect` scores only the constellations the symbols' powers leave possible: the first of the 2nd, 4th, 8th, 12th
+  and 16th with a spectral line (`sync.acquire.first_line`, `worth_scoring`). With no such line, or one in the symbols
+  themselves (a spur, DC, a repeating pattern), all are scored. `Detection.scores` holds those scored.
+- `Lock.update` rechecks the one modulation the block's cumulants look most like, where that isn't the kept one, instead
+  of the search's two runners-up: it notices more changes and usually scores nothing.
+
+### Fixed
+- `analysis.burst.demodulate` no longer raises `IndexError` (losing every burst) when a burst's clock, read over a
+  stretch with no signal, put its end past the samples.
+- `sync.detect` raises `NoLock` for samples with nothing to lock to (empty, silent, not finite, too short), not
+  `ValueError` or `ZeroDivisionError`.
+- `analysis.find_signals` refuses samples that are not finite with a `ValueError` saying so (it raised a `TypeError`).
+- The burst preamble search (`analysis.framing.frames.preamble`) takes bursts under 80 symbols (it raised on them).
+- `math.spectral.lines` no longer places a line at the edge of the band searched far outside it, which made
+  `spectrum.cyclic.features` raise.
+- `analysis.find_signals` no longer raises when a very short capture leaves two blocks to fit the noise floor in.
+- A blind search names a profile that writes its constellation with its folder (`"psk/8psk"`): it compared the names as
+  text, and a find says `"8psk"`.
+- `analysis.framing.marked.layer` looks behind every sync marker that repeats, not only the commonest: a short one
+  matching by chance (the ADS-B preamble) hid CCSDS frames, so `ccsds/tm_concat` often went unnamed after a slow
+  Reed-Solomon search.
+- `rp.profile.Decoder` measuring a symbol rate gives the same result however the stream is cut (it locks on the oldest
+  window that locks), and `close()` measures a stream that ended too soon instead of giving nothing.
+
 ## 0.8.0 (2026-11-30)
 
 ### Breaking
@@ -1034,7 +1108,7 @@ what to use instead.
   - NR and LTE cell derotation from a two-table ramp, not an `exp` per sample.
   - LTE CRS channel estimation for every port and symbol in a few array operations; control-region maps cached.
   - Results unchanged: LTE outputs bit-identical on the band 13 capture.
-  - NR: 3 s of a LEO pass in 2.3 s at 7.68 MS/s (was 22 s); live 2 s captures at 15.36 MS/s in about 2 s (was 15).
+  - NR: several times faster, about real time or better.
   - LTE: about real time at 15.36 MS/s (was 5x).
   - Cell search: the samples filtered and decimated once, each offset a turn (LTE) or a roll of their spectrum with
     half-size inverse FFTs (NR): LTE 470 ms -> 90 ms, NR +-60 kHz 520 ms -> 250 ms.

@@ -45,8 +45,8 @@ import numpy as np
 
 from ..math.prob import mixture_variance
 from ..base import Stage
-
-FLAT = 0.9 # blind: noise eigenvalues flatter than this (geometric / arithmetic mean) are white noise
+from . import settings
+from .._sentinel import SENTINEL
 
 class Quality:
     """Es/N0, Eb/N0 and friends of a set of symbols (see `measure`)
@@ -66,6 +66,20 @@ class Quality:
 
     __repr__ = __str__
 
+def fit_scale(y, points):
+    """y and points scaled to fit.
+
+    The rms of y includes the noise, so the signal is a little smaller than a point: y's amplitude is fitted to its
+    decisions. points come back at unit rms"""
+    pts = np.asarray(points, dtype=np.complex128)
+    pts = pts/np.sqrt(np.mean(np.abs(pts)**2))
+    y = np.asarray(y)
+    y = y/np.sqrt(np.mean(np.abs(y)**2))
+    for _ in range(3):
+        dec = decide(y, pts)
+        y = y/(np.sum((y*np.conj(dec)).real)/np.sum(np.abs(dec)**2))
+    return y, pts
+
 def measure(y, points, bits=None, rate=1.0, sps=None):
     """Es/N0, Eb/N0 and EVM of locked symbols `y` around the constellation `points`
 
@@ -73,14 +87,9 @@ def measure(y, points, bits=None, rate=1.0, sps=None):
     of a code (Eb/N0 is per information bit). sps: samples per symbol of the data they were taken from, for snr_db.
     """
     y = np.asarray(y)
-    pts = np.asarray(points, dtype=np.complex128)
-    pts = pts/np.sqrt(np.mean(np.abs(pts)**2))
     if len(y) < 8:
         raise ValueError("Need at least 8 symbols")
-    y = y/np.sqrt(np.mean(np.abs(y)**2))
-    for _ in range(3): # The rms includes the noise, so the signal is a little smaller than a point: fit its amplitude
-        dec = pts[np.argmin(np.abs(y[:, None] - pts[None, :]), axis=1)]
-        y = y/(np.sum((y*np.conj(dec)).real)/np.sum(np.abs(dec)**2))
+    y, pts = fit_scale(y, points)
     d2 = np.abs(y[:, None] - pts[None, :])**2
     var = mixture_variance(d2) # Per real axis
     esn0 = 10*np.log10(1/(2*var))
@@ -241,11 +250,13 @@ def cyclic(x, sps, nseg=None, search=0.02, step=0.005):
     esn0 = float(10*np.log10(Es/N)) if N > 0 and Es > 0 else np.inf if Es > 0 else -np.inf
     return SNR(snr_db=esn0 - 10*np.log10(sps), esn0_db=esn0, beta=beta, sps=float(sps), n=len(x))
 
-def blind(x, sps, L=32, max_samples=16384, flat=FLAT):
+def blind(x, sps, L=32, max_samples=16384, flat=SENTINEL):
     """SNR of oversampled samples of one signal, from the band it leaves empty (see the module). None when it can't tell
 
     x: complex samples, the signal centred; sps: samples a symbol (at least 1.3). L: the window, eigenvalues of its
     covariance; max_samples: the most used. flat: how flat the noise eigenvalues must be (geometric over arithmetic mean)"""
+    if flat is SENTINEL:
+        flat = settings.quality.FLAT
     x = np.asarray(x, dtype=np.complex128)[:max_samples]
     n = len(x) - L + 1
     if sps < 1.3 or n < 8*L:

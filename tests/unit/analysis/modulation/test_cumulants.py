@@ -1,8 +1,12 @@
-"""Higher-order cumulants: theory values, blind classification (rpps.analysis.modulation.cumulants)"""
+"""Higher-order cumulants: theory values, blind classification (rpps.sync.cumulants)"""
+import json
+
 import numpy as np
 import pytest
 
-from rpps.analysis.modulation import cumulants as C
+import rpps as rp
+from rpps import _config
+from rpps.sync import cumulants as C
 
 def noisy(rng, pts, esn0, n=20000, phase=0.7):
     pts = np.asarray(pts)/np.sqrt(np.mean(np.abs(pts)**2))
@@ -56,3 +60,27 @@ def test_merged_terms_are_the_partition_sum():
             full += term
         assert C.cumulant(M, p, q) == pytest.approx(full, rel=1e-12, abs=1e-12)
     assert len(C._terms(8, 4)) < 120 # from 4140 partitions
+
+EXTRAS = {"16PSK", "64QAM", "256QAM", "4ASK", "8ASK"}
+
+def test_defaults_are_detects_and_the_extras():
+    """The names `detect` and `classify` share are the same points: config's definitions"""
+    ours, theirs = C.candidates(), rp.sync.acquire.candidates()
+    assert set(ours) == {n.upper() for n in theirs} | EXTRAS
+    for name, pts in theirs.items():
+        assert np.array_equal(ours[name.upper()], pts)
+
+def test_the_config_selection_picks_them(tmp_path, monkeypatch):
+    for attr in ("_EXTRA", "_NAMES"):
+        monkeypatch.setattr(_config, attr, type(getattr(_config, attr))(getattr(_config, attr)))
+    monkeypatch.setattr(_config, "_BLIND", None)
+    d = tmp_path / "constellation" / "psk"
+    d.mkdir(parents=True)
+    (d / "tilted.json").write_text(json.dumps({"comment": "two points", "points": [[0, 1], [0, -1]]}))
+    rp.add_config_path(tmp_path, "mine")
+    assert "TILTED" in C.candidates() and EXTRAS <= set(C.candidates()) # (a user's own join the shipped ones)
+    rp.select_paths("mine")
+    assert set(C.candidates()) == {"TILTED"} # (no extras: they are the shipped ones')
+    assert C.classify(noisy(np.random.default_rng(3), [1j, -1j], 12.0))[0].name == "TILTED"
+    rp.select_paths(None)
+    assert EXTRAS <= set(C.candidates())

@@ -22,9 +22,9 @@ from ...result import Hypothesis, Guess
 from ...framing.bits import frame_length
 from ....math.prob import deviance_z
 from ....math.gf import GF
+from ... import settings
 
 PRIMITIVE = (0x11D, 0x12B, 0x12D, 0x14D, 0x15F, 0x163, 0x165, 0x169, 0x171, 0x187, 0x18D, 0x1A9, 0x1C3, 0x1CF, 0x1E7, 0x1F5)
-COMMON = (255, 204, 208, 207, 219, 225, 146, 126, 194, 160, 120) # DVB, ATSC, IESS-308/309/310, DSS, CCSDS (255), ...
 _REV = np.array([int(f"{i:08b}"[::-1], 2) for i in range(256)], dtype=np.uint8)
 
 def _tables(polys):
@@ -115,12 +115,12 @@ def _verify(stream, n, k, poly, fcr, prim, phase, invert, words=64):
     return int(ok.sum()), int(W)
 
 def lengths_of(bits, hints=()):
-    """Lengths to try: the hints, then the byte frame periods of the bits, then COMMON"""
+    """Lengths to try: the hints, then the byte frame periods of the bits, then settings.rs.COMMON"""
     out = list(hints)
     for nb, _ in frame_length(np.asarray(bits)[:2**17]):
         if nb % 8 == 0:
             out.append(nb//8)
-    return list(dict.fromkeys(n for n in out + list(COMMON) if 8 <= n <= 255))
+    return list(dict.fromkeys(n for n in out + list(settings.rs.COMMON) if 8 <= n <= 255))
 
 def search(bits, lengths=None, hints=(), words=8, depths=(1,), polys=PRIMITIVE, exhaustive=False):
     """Find an RS code over GF(256) in hard bits. Returns (hypotheses best first, trials, Guess or None)

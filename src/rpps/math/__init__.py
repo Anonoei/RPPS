@@ -8,6 +8,7 @@ from . import gf2
 from . import cyclic
 from . import interp
 from . import prob
+from . import spectral
 from . import rolling
 from . import mask
 from . import optimize

@@ -230,6 +230,7 @@ where its expression holds:
 - Blind analysis (`rp.analysis.identify`, `rpps solve`, the survey's framed profiles) tries every variant the choices
   make (`rp.profile.variants(name)`, the defaults first) and names the one that fits with its params
   (`demo/variants (modulation=16qam, rolloff=0.2)`); `"blind": false` on a param (a payload size) keeps it at its default.
+- A profile's param can say what measurement picks it, with `"from"` (see [Measured choices](#measured-choices)).
 - Expressions join strings with `+` (`{"expr": "'k7_171_133/' + rate"}`) and take `min`, `max`, `abs`, `len`, `ceil`,
   `floor`, `round`, `log2` and `popcount`.
 - A param with a `"table"` (`{"default": 3, "table": "dvbrcs2/waveforms"}`) picks a row of it: its columns fill the
@@ -241,12 +242,75 @@ where its expression holds:
 
 A check that is not one CRC is a `"composite"` crc definition: CRC parts over transformed views of the message
 (`nibble_swap`, `reverse_bits`, `reverse_bytes`, `invert`, `xor`, `skip`, `take`, and your own through
-`rp.link.check.register`), concatenated or XORed. It goes wherever a CRC does: an HDLC frame's `fcs`, a link header's `crc` or
+`rp.link.check.register`), concatenated or XORed. A part with `"previous": true` also covers the earlier parts' fields as
+sent, its transforms applied to message and fields together. It goes wherever a CRC does: an HDLC frame's `fcs`, a link header's `crc` or
 `fcs` ([`rpps.link`](../api/link.md)).
 
 ```python
 --8<-- "examples/profile_variants.py"
 ```
+
+## Measured choices
+In a profile, a param that says `"from"` takes the choice the signal measures as, and a branch step that says it takes
+one branch:
+```json
+"params": {
+  "modulation": {
+    "default": "qpsk",
+    "from": "mod",
+    "choices": {
+      "qpsk": {"constellation": "psk/qpsk"},
+      "8psk": {"constellation": "psk/8psk"}
+    }
+  },
+  "rolloff": {
+    "default": "0p35",
+    "from": "rolloff",
+    "choices": {
+      "0p35": {"pulse": "rrc/0p35"},
+      "0p20": {"pulse": "rrc/0p20"}
+    }
+  }
+},
+"steps": [
+  {"wave": "shape", "pulse": {"param": "rolloff.pulse"}, "sps": 4},
+  {"sync": "timing"},
+  {"symbol": "constellation", "name": {"param": "modulation.constellation"}},
+  {
+    "branch": "coding",
+    "from": "baud",
+    "default": "1000000",
+    "branches": {
+      "1000000": [{"code": "conv", "name": "k7_171_133/1_2"}],
+      "2000000": [{"code": "conv", "name": "k7_171_133/3_4"}]
+    }
+  }
+]
+```
+
+| `"from"` | Measured | A choice is compared by | Picks |
+|---|---|---|---|
+| `mod` | the modulation | `mod`, else `constellation` | the same constellation (`"8psk"` is `"psk/8psk"`) |
+| `rolloff` | the pulse's roll-off | `rolloff`, else `pulse` (`"rrc/0p20"` is 0.20) | the nearest |
+| `baud` | the symbol rate | `baud` | the nearest, within 5% |
+| `bw` | the signal's width [Hz] | `bw` | the nearest, within 5% |
+| `cf` | its carrier [Hz] | `cf` | the nearest, within 5% |
+
+A choice with none of those fields is compared by its name (`"9600"`, `"0p20"`).
+
+**A branch with `"from"`** is a param of the branch's name whose choices are its branches: `load(name, coding="2000000")`
+sets it, and a search tries it like any other. The chosen branch's steps stand where the branch step is, so steps may
+follow it and a branch may be empty. It takes `"default"` (the first branch where not said), `"blind"`, `"comment"`
+and `"when"`. A [branch step without `"from"`](profiles.md) is another thing: it runs every branch and ends the chain.
+
+**Who picks.** A blind search tries the one choice picked; where nothing matches, or that was not measured, it tries
+them all. `rp.profile.Decoder` takes `bw`, `cf` and `baud` as it is given them, and measures the modulation, the roll-off
+and a rate not given before it builds the receiver; where nothing matches it takes the default, as it does for a width
+or carrier it is not told. A value you give always wins. `load(...).rx()` and transmitting use the defaults.
+`rp.profile.matched(name, {"mod": "8psk", "rolloff": 0.23})` says what a measurement would pick.
+
+The roll-off is read off the pulse's shape (`rp.sync.rolloff.fit_rolloff`), among the ones the profile lists. A filter
+that cuts into the signal's edges removes what tells roll-offs apart: a high one then reads as a lower one.
 
 ## Fields
 What a frame's bits say is a list of fields ([`rpps.link.fields`](../api/link.md)), in link headers (`"fields"`), in
