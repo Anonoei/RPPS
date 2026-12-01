@@ -44,6 +44,13 @@ def test_a_carrier_offset_and_a_rate_a_little_off(rng):
         x = signal(rng, beta, cfo=0.08/SPS)
         assert fit_rolloff(x, SPS, 1.0002, "qpsk", BETAS) == beta
 
+def test_each_roll_off_has_one_filter_however_the_signal_is_sampled(rng):
+    from rpps.sync import rolloff
+    rolloff._bank.cache_clear()
+    for symbols in (3000, 4000):
+        assert fit_rolloff(signal(rng, 0.2, symbols=symbols), SPS, 1.0, "qpsk", BETAS) == 0.2
+    assert rolloff._bank.cache_info().misses == len(BETAS)
+
 def test_it_picks_among_the_ones_given(rng):
     x = signal(rng, 0.35)
     assert fit_rolloff(x, SPS, 1.0, "qpsk", [0.2, 0.35]) == 0.35
