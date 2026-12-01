@@ -244,6 +244,11 @@ def _matched(decl, measured):
 
 FROM = ("mod", "rolloff") # What a param can be picked by
 
+def picked(name):
+    """{param: measurement}: the params of profile `name` a measurement picks (those that say "from")"""
+    obj = _config.read(_config.find("profile", name))
+    return {k: v["from"] for k, v in (obj.get("params") or {}).items() if isinstance(v, dict) and "from" in v}
+
 def check_from(obj, where):
     """A ConfigError for a param's "from" that could never pick: an unknown measurement, no "choices", or a roll-off
     choice with no number"""

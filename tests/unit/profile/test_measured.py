@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps import _config
 from rpps.analysis import signal_profile as SP
 from rpps.analysis.identify import identify, match_profile
 
@@ -126,3 +127,152 @@ def test_framed_builds_the_measured_choice(layer, rng, monkeypatch):
     det = SimpleNamespace(cfo=0.0, baud=1e6, mod="qpsk", rolloff=0.19)
     got = {t[0]: t[4] for t in SP.framed(z, det, skip=0)}
     assert tried == ["0p20"] and got["test/pl"]["edge"] == "0p20"
+
+# ---- reception: rp.profile.Decoder
+
+OFFSET = 1.2e6
+
+def link(layer, name="rx", baud=None, default="0p35"):
+    """A CCSDS TM Reed-Solomon chain whose constellation and roll-off are measured; baud: a fixed symbol rate"""
+    obj = _config.read(_config.find("profile", "ccsds/tm_rs"))
+    obj = {k: v for k, v in obj.items() if k != "base"}
+    obj["params"] = {**obj["params"], "depth": {"default": 1},
+                     "modulation": {"default": "bpsk", "from": "mod", "choices": {"bpsk": {"name": "bpsk"}, "qpsk": {"name": "qpsk"}}},
+                     "rolloff": {"default": default, "from": "rolloff",
+                                 "choices": {"0p35": {"pulse": "rrc/0p35"}, "0p20": {"pulse": "rrc/0p20"}}}}
+    obj["steps"][0]["pulse"] = {"param": "rolloff.pulse"}
+    obj["steps"][3]["name"] = {"param": "modulation.name"}
+    if baud is not None:
+        obj["requires"] = {"baud": str(baud), "Fs": "baud*sps", "bw": "1.35*baud", "min_samples": "2*sps*(32 + 8*255)"}
+    put(layer, name, obj)
+    return f"test/{name}"
+
+def capture(name, rng, esn0=20.0, frames=40, **params):
+    """(samples, their rate, symbol rate): `name`'s own transmission at 8 samples a symbol, OFFSET off centre. A frame is
+    2072 bits: 40 hold the 65536 BPSK symbols a roll-off is measured on"""
+    p = rp.profile.load(name, sps=8, **params)
+    bits = rng.integers(0, 2, 8*223*frames).astype(bool)
+    o = p.tx()(rp.Data(bits, Fs=1e6, sps=1, flush=True))
+    x, Fs = np.asarray(o.data, np.complex128), float(o.Fs)
+    x = x*np.exp(2j*np.pi*OFFSET/Fs*np.arange(len(x)))
+    var = np.mean(np.abs(x)**2)*8/10**(esn0/10)
+    x = x + np.sqrt(var/2)*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
+    return x.astype(np.complex64), Fs, Fs/8
+
+def fed(dec, x, block=None):
+    out = []
+    if block is None:
+        out = dec.feed(x)
+    else:
+        for i in range(0, len(x), block):
+            out += dec.feed(x[i:i + block]) + dec.feed(x[:0])
+    return out + dec.close()
+
+@pytest.mark.parametrize("fixed", [True, False])
+@pytest.mark.parametrize("rolloff", ["0p35", "0p20"])
+def test_decoder_picks_the_roll_off_and_reads_the_frames(layer, rng, fixed, rolloff):
+    link(layer)
+    x, Fs, baud = capture("test/rx", rng, rolloff=rolloff)
+    name = link(layer, "fixed", baud=baud, default="0p20" if rolloff == "0p35" else "0p35") if fixed else "test/rx"
+    dec = rp.profile.Decoder(name, Fs=Fs, offset=OFFSET, bw=1.5*baud)
+    got = fed(dec, x)
+    assert dec.params == {"modulation": "bpsk", "rolloff": rolloff}
+    assert sum(m.crc_ok for m in got) >= 6
+
+def test_decoder_picks_the_modulation(layer, rng):
+    name = link(layer)
+    x, Fs, baud = capture(name, rng, frames=80, modulation="qpsk")
+    dec = rp.profile.Decoder(name, Fs=Fs, offset=OFFSET, bw=1.5*baud)
+    dec.feed(x)
+    assert dec.params["modulation"] == "qpsk"
+
+def test_decoder_keeps_what_the_caller_gives(layer, rng):
+    name = link(layer)
+    x, Fs, baud = capture(name, rng, rolloff="0p20")
+    dec = rp.profile.Decoder(name, Fs=Fs, offset=OFFSET, bw=1.5*baud, rolloff="0p35", modulation="qpsk")
+    fed(dec, x)
+    assert dec.params == {"modulation": "qpsk", "rolloff": "0p35"}
+
+def test_decoder_uses_the_default_for_an_unlisted_modulation(layer, rng):
+    name = link(layer)
+    obj = {k: v for k, v in _config.read(_config.find("profile", name)).items() if k != "base"}
+    obj["params"]["modulation"]["choices"] = {"bpsk": {"name": "bpsk"}, "16qam": {"name": "16qam"}}
+    put(layer, "short", obj)
+    x, Fs, baud = capture(name, rng, frames=80, modulation="qpsk")
+    dec = rp.profile.Decoder("test/short", Fs=Fs, offset=OFFSET, bw=1.5*baud)
+    dec.feed(x)
+    assert "modulation" not in dec.params and dec.status["state"] != "measuring"
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_decoder_on_noise_goes_on_measuring(layer, rng, fixed):
+    name = link(layer, baud=1e6 if fixed else None)
+    x = (rng.standard_normal(200000) + 1j*rng.standard_normal(200000)).astype(np.complex64)
+    dec = rp.profile.Decoder(name, Fs=8e6, bw=1.5e6)
+    for i in range(0, len(x), 20000):
+        assert dec.feed(x[i:i + 20000]) == []
+    assert dec.status["state"] == "measuring" and dec.params == {}
+    assert dec.close() == [] and dec.params == {} # (at the end a rate that is known is read with the defaults: nothing here)
+
+def test_decoder_picks_alike_however_the_stream_is_cut_and_keeps_it(layer, rng):
+    name = link(layer)
+    x, Fs, baud = capture(name, rng, rolloff="0p20")
+    a, b = (rp.profile.Decoder(name, Fs=Fs, offset=OFFSET, bw=1.5*baud) for _ in range(2))
+    ga, gb = fed(a, x), fed(b, x, 1000)
+    assert a.params == b.params == {"modulation": "bpsk", "rolloff": "0p20"}
+    assert [m.payload for m in ga] == [m.payload for m in gb] and ga
+    b.reset()
+    assert b.params == a.params and b.status["state"] != "measuring"
+
+@pytest.mark.parametrize("rolloff", ["0p35", "0p20"])
+def test_decoder_roll_off_over_seeds(layer, rolloff):
+    """Through the Decoder's own channel filter, at 8 dB: the spectrum's edges still say which"""
+    name = link(layer, baud=None)
+    wrong = 0
+    for seed in range(10):
+        x, Fs, baud = capture(name, np.random.default_rng(seed), esn0=8.0, rolloff=rolloff)
+        dec = rp.profile.Decoder(name, Fs=Fs, offset=OFFSET, bw=1.35*baud)
+        dec.feed(x)
+        wrong += dec.params.get("rolloff") != rolloff
+    assert wrong == 0
+
+def test_a_roll_off_takes_a_longer_look_than_a_modulation(layer, rng):
+    """65536 symbols before a roll-off picks (an eighth of that reads 0.20 as 0.35 a few times in a hundred)"""
+    name = link(layer)
+    x, Fs, baud = capture(name, rng)
+    obj = {k: v for k, v in _config.read(_config.find("profile", name)).items() if k != "base"}
+    obj["params"]["rolloff"] = {"default": "0p35", "choices": obj["params"]["rolloff"]["choices"]}
+    put(layer, "modonly", obj)
+    part = x[:8*49152]
+    for profile, state in (("test/rx", "measuring"), ("test/modonly", "searching")):
+        dec = rp.profile.Decoder(profile, Fs=Fs, offset=OFFSET, bw=1.5*baud)
+        dec.feed(part)
+        assert (dec.status["state"] == "measuring") == (state == "measuring"), profile
+
+@pytest.mark.parametrize("fixed", [True, False])
+@pytest.mark.parametrize("flush", [True, False])
+def test_a_stream_that_ends_short_is_measured_on_what_there_is(layer, rng, fixed, flush):
+    link(layer)
+    x, Fs, baud = capture("test/rx", rng, frames=10, rolloff="0p20")
+    name = link(layer, "fixed", baud=baud) if fixed else "test/rx"
+    dec = rp.profile.Decoder(name, Fs=Fs, offset=OFFSET, bw=1.5*baud)
+    got = dec.feed(x, flush=flush)
+    if not flush:
+        assert got == [] and dec.status["state"] == "measuring"
+        got = dec.close()
+    assert dec.params == {"modulation": "bpsk", "rolloff": "0p20"}
+    assert sum(m.crc_ok for m in got) >= 5
+
+def test_a_stream_too_short_to_measure_is_read_with_the_defaults(layer, rng):
+    name = link(layer, baud=1e6)
+    x = (rng.standard_normal(500) + 1j*rng.standard_normal(500)).astype(np.complex64)
+    dec = rp.profile.Decoder(name, Fs=8e6, bw=1.5e6)
+    assert dec.feed(x, flush=True) == [] and dec.close() == []
+    assert rp.profile.Decoder(name, Fs=8e6, bw=1.5e6).close() == [] # (nothing fed)
+
+def test_after_a_short_end_the_next_stream_is_measured_again(layer, rng):
+    name = link(layer, baud=1e6)
+    noise = (rng.standard_normal(20000) + 1j*rng.standard_normal(20000)).astype(np.complex64)
+    dec = rp.profile.Decoder(name, Fs=8e6, bw=1.5e6)
+    dec.feed(noise, flush=True)
+    dec.reset()
+    assert dec.status["state"] == "measuring"
