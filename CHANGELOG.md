@@ -19,6 +19,10 @@ what to use instead.
   `AcquireFEC(blind=)` also takes a function, asked whether to look further than the configured codes.
 
 ### Changed
+- A blind search tries a profile that detects its own parameters once: `rp.profile.variants` leaves out the params its
+  "detect" searches or learns (`detected=True` gives them too), and `rp.profile.candidates` leaves out profiles marked
+  `"blind": false`, those another covers (`dvbt/native`, `isdbt/native`, `dvbt2/base`, `dvbsh/tdm`, `dab/mode1` to
+  `mode4`). A child of such a profile that is to be searched says `"blind": true`.
 - `analysis.profile` runs the blind tools on a signal only where no shipped profile (framed, or of a fixed rate) has
   verified itself by its own checks. Such a signal's `fec` carries no blind guesses.
 - `analysis.profile` is faster: codes and shipped definitions are built once a search, the Reed-Solomon scan

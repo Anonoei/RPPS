@@ -15,6 +15,7 @@
   ],
   "ref": "ETSI EN 302 755 V1.4.1",
   "tags": ["dvb-t2"],
+  "blind": false,
   "params": {
     "bandwidth": {
       "default": "8",

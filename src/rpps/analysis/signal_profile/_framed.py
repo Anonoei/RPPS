@@ -119,9 +119,10 @@ def _symbols(raw, det, skip=6000, max_symbols=400000, least=20000):
         z = z*np.exp(-1j*np.pi*det.drift/det.baud**2*t**2)
     return (z/np.sqrt(np.mean(np.abs(z)**2))).astype(np.complex64)
 
-def _run(prof, z, Fs=None, sps=None):
+def _run(prof, z, Fs=None, sps=None, found=None):
     """A profile's receive on symbols z (or, with `Fs`, on samples z at that rate, `sps` a symbol: from its first
-    step): ({header step id: [its fields as JSON]}, checks(...), produced(...)), None when it fails"""
+    step): ({header step id: [its fields as JSON]}, checks(...), produced(...)), None when it fails. found: a dict that
+    takes the params a profile's "detect" found"""
     from ...base import Data
     from ...base.types import Rep
     data = Data(z, sps=1, flush=True) if Fs is None else Data(z, Fs=Fs, sps=sps or 1, flush=True)
@@ -129,6 +130,8 @@ def _run(prof, z, Fs=None, sps=None):
         rx = prof.rx(start=Rep.SYMBOLS) if Fs is None else prof.rx()
         res = rx(data)
         msgs = rx.take_messages() if hasattr(rx, "take_messages") else []
+        if found is not None:
+            found.update(getattr(rx, "found", None) or {})
     except Exception:
         return None
     # A profile ending in branches gives {branch: output}: its trunk publishes in the input's stream, each branch in
@@ -275,11 +278,14 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None):
         except Exception:
             continue
         for v in inputs:
-            got = _run(prof, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]))
+            found = {}
+            got = _run(prof, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]), found=found)
             if got is None:
                 continue
             ver, ref = evidence(got[1])
             if ver and not ref:
+                if prof.detect is not None: # With what it searched for and found (left unset: rp.profile.variants)
+                    params = {**params, **{k: v for k, v in found.items() if k in prof.detect.params}}
                 out.append((name, params, {"verified": ver, "refuted": ref, "checks": got[1], "at": at,
                                            "width": w or width}))
                 break

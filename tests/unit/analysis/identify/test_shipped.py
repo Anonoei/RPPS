@@ -1,6 +1,10 @@
 """Signals the linear chain doesn't take, named by the shipped profile whose own receive verifies on their samples
 (rpps.analysis.signal_profile._framed.shipped): each fixed-rate profile on its own channel of the capture"""
+import runpy
+
 import numpy as np
+import pytest
+from support.paths import ROOT
 
 import rpps as rp
 from rpps.analysis.signal_profile import _framed as F
@@ -70,7 +74,7 @@ def _two_channels(monkeypatch):
     names = ("ble/adv", "uat/adsb")
     monkeypatch.setattr(rp.profile, "candidates", lambda *a, **kw: [(n, rp.profile.variants(n)[0]) for n in names])
     given = {}
-    monkeypatch.setattr(F, "_run", lambda prof, v, Fs, sps: given.setdefault(prof.name, (v, Fs)) and None)
+    monkeypatch.setattr(F, "_run", lambda prof, v, Fs, sps, **kw: given.setdefault(prof.name, (v, Fs)) and None)
     return given
 
 def test_every_channel_comes_from_one_filter_bank(monkeypatch, rng):
@@ -123,3 +127,12 @@ def test_the_centre_from_a_shared_spectrum_is_the_centre():
         c, w = F._centre(x, Fs, mid, 9e6, spectra=spectra)
         assert abs(mid + c - 2.5e6) < 0.15e6 and abs(w - 4e6) < 0.2e6
     assert len(spectra) == 1
+
+@pytest.mark.kernels
+def test_a_profile_that_finds_its_parameters_is_reported_with_them():
+    """A DRM transmission (mode B) named by drm/am, the mode it found given with it"""
+    m = runpy.run_path(str(ROOT/"tests"/"unit"/"standards"/"test_drm_receiver.py"), run_name="drm")
+    rng = np.random.default_rng(5)
+    y = m["channel"](m["transmit"](8, rng)[0], rng, 24, 87.3)
+    got = F.shipped(y, 48000.0, 0.0, 10e3)
+    assert got and got[0][0] == "drm/am" and got[0][1] == {"mode": "b"}
