@@ -51,6 +51,54 @@ def test_what_is_no_permutation_is_refused(spec):
     with pytest.raises(ValueError):
         permutation(spec)
 
+# ---- matrix reads and algebraic constructions: the sources' conventions
+
+def test_rail_fence():
+    p = permutation({"kind": "zigzag", "n": 25, "rails": 3})
+    assert "".join("WEAREDISCOVEREDFLEEATONCE"[i] for i in p) == "WECRLTEERDSOEEFEAOCAIVDEN"
+    assert permutation({"kind": "zigzag", "n": 8, "rails": 3, "offset": 2}).tolist() == [2, 6, 1, 3, 5, 7, 0, 4]
+
+@pytest.mark.parametrize("step, want", [(1, [0, 5, 10, 3, 4, 9, 2, 7, 8, 1, 6, 11]),
+                                        (2, [0, 9, 6, 3, 4, 1, 10, 7, 8, 5, 2, 11])])
+def test_matrix_read_along_diagonals(step, want):
+    """MathWorks helscanintrlv: a 3 x 4 matrix written by rows"""
+    assert permutation({"kind": "diagonal", "rows": 3, "cols": 4, "step": step}).tolist() == want
+
+def test_stepped_load_and_fetch():
+    """MIL-STD-188-110B 5.3.2.3.4-5, 2400 bit/s long: fetched bit 1 from row 1, column 559, bit 2 from row 2, column 542"""
+    p = permutation({"kind": "stepped", "rows": 40, "cols": 576, "load_step": 9, "fetch_step": 17})
+    assert p[[0, 1, 2, 40]].tolist() == [0, 559*40 + 9, 542*40 + 18, 40]
+
+def test_composed_in_turn():
+    assert permutation({"kind": "compose", "parts": [[1, 2, 0], [2, 1, 0]]}).tolist() == [0, 2, 1]
+    x = np.arange(8)
+    a, b = permutation({"kind": "concat", "parts": [[1, 0]], "count": 4}), permutation({"kind": "polynomial", "n": 8, "coeffs": [1, 3]})
+    assert np.array_equal(x[permutation({"kind": "compose", "parts": [a.tolist(), b.tolist()], "n": 8})], x[a][b])
+
+def test_algebraic_constructions():
+    assert permutation({"kind": "arp", "n": 8, "p": 3, "shifts": [0, 4]}).tolist() == [0, 7, 6, 5, 4, 3, 2, 1]
+    assert permutation({"kind": "welch_costas", "n": 10, "root": 2}).tolist() == [0, 1, 3, 7, 4, 9, 8, 6, 2, 5]
+    assert permutation({"kind": "takeshita_costello", "n": 8, "k": 3, "h": 3}).tolist() == [1, 0, 7, 5, 4, 3, 2, 6]
+    assert permutation({"kind": "takeshita_costello", "n": 8, "k": 3}).tolist() == [3, 2, 6, 1, 0, 7, 5, 4]
+
+@pytest.mark.parametrize("spec", [
+    {"kind": "zigzag", "n": 8, "rails": 1}, {"kind": "zigzag", "n": 8, "rails": 3, "offset": 4},
+    {"kind": "diagonal", "rows": 0, "cols": 4}, {"kind": "diagonal", "rows": 3, "cols": 4, "n": 13},
+    {"kind": "stepped", "rows": 40, "cols": 4, "load_step": 8, "fetch_step": 1},
+    {"kind": "compose", "parts": []}, {"kind": "compose", "parts": [[1, 0], [2, 1, 0]]},
+    {"kind": "arp", "n": 8, "p": 3, "shifts": [0, 1, 2]}, {"kind": "arp", "n": 8, "p": 2, "shifts": [0]},
+    {"kind": "welch_costas", "n": 8, "root": 2}, {"kind": "welch_costas", "n": 10, "root": 3},
+    {"kind": "takeshita_costello", "n": 12, "k": 3}, {"kind": "takeshita_costello", "n": 8, "k": 2},
+    {"kind": "takeshita_costello", "n": 8, "k": 3, "h": 8}])
+def test_rules_that_give_no_permutation_are_refused(spec):
+    with pytest.raises(ValueError):
+        permutation(spec)
+
+def test_a_block_interleaver_by_a_matrix_rule(rng):
+    code = rp.code.init("z", {"base": "interleave", "type": "block", "perm": {"kind": "zigzag", "n": 25, "rails": 3}})
+    x = rng.integers(0, 2, 75).astype(bool)
+    assert np.array_equal(code.decoder.decode(code.encoder.encode(x)), x)
+
 # ---- the shifted block interleaver, on bits and soft values
 
 def shifted(**kw):

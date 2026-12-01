@@ -32,6 +32,27 @@ says the direction) or its per-block "shift" (`rpps.code.types.interleave`). Eve
                   length). A cell interleaver that shifts one permutation from block to block
     inverse       "of": a permutation, inverted: p(of(i)) = i (a symbol interleaver that writes where it reads on every
                   other block: concat of it and its inverse)
+    compose       "parts": permutations of one length applied in turn, each reading what the one before gave ("map":
+                  "from"): x[p0][p1]. A dithered relative prime interleaver is a `concat` of the dither with a "count",
+                  a `polynomial`, and a dither again
+
+Matrices written one way and read another (item i of the output is item p(i) of the input):
+
+    zigzag        rail fence: the input is written along a zigzag over "rails" rails (2 or more) and read rail by rail;
+                  "offset": where in the zigzag's cycle of 2 (rails - 1) the first item is (0: the first rail, going on)
+    diagonal      a helical scan: "rows" x "cols" written by rows and read along diagonals, the k-th from row k of the
+                  first column, "step" rows (1) down at each column, wrapping
+    stepped       item j of the input is loaded at row j "load_step" mod "rows", the columns filled in turn; fetched a
+                  row down each time and "fetch_step" columns back, each pass over the rows starting a column further
+                  (MIL-STD-188-110B 5.3.2.3.4-5: 40 rows, 9, 17)
+
+Algebraic constructions:
+
+    arp           almost regular: p(i) = ("p" i + "shifts"[i mod Q]) mod n, Q = len(shifts) dividing n
+    welch_costas  p(i) = ("root"^i mod (n + 1)) - 1, n + 1 prime and "root" a primitive element of it
+    takeshita_costello
+                  n a power of two, "k" odd: the cycle c(m) = k m (m + 1)/2 mod n; the table takes c(m) to c(m + 1),
+                  then is shifted cyclically left by "h" (0)
 
 `permutation(spec)` makes one from a spec or a list.
 """
@@ -195,9 +216,78 @@ def concat(parts, count=None, first=0, n=None):
         raise ValueError(f"concat: n = {n} for parts of {at}")
     return np.concatenate(out) if out else np.zeros(0, dtype=np.int64)
 
+def zigzag(n, rails, offset=0):
+    n, rails, offset = int(n), int(rails), int(offset)
+    if rails < 2 or not 0 <= offset < 2*(rails - 1):
+        raise ValueError(f"zigzag: 2 rails or more and an offset within the cycle of 2 (rails - 1), not {rails}, {offset}")
+    turn = rails - 1
+    rail = turn - np.abs((np.arange(n, dtype=np.int64) + offset) % (2*turn) - turn)
+    return np.argsort(rail, kind="stable")
+
+def _matrix(kind, rows, cols, n):
+    rows, cols = int(rows), int(cols)
+    if rows < 1 or cols < 1 or (n is not None and int(n) != rows*cols):
+        raise ValueError(f"{kind}: rows x cols of 1 or more (and n their product), not {rows} x {cols}, n = {n}")
+    return rows, cols
+
+def diagonal(rows, cols, step=1, n=None):
+    rows, cols = _matrix("diagonal", rows, cols, n)
+    j = np.arange(rows*cols, dtype=np.int64)
+    k, c = j//cols, j % cols
+    return ((k + int(step)*c) % rows)*cols + c
+
+def stepped(rows, cols, load_step, fetch_step, n=None):
+    rows, cols = _matrix("stepped", rows, cols, n)
+    j = np.arange(rows*cols, dtype=np.int64)
+    at = np.full(rows*cols, -1, dtype=np.int64) # the input item each cell (column by column) holds
+    at[(j//rows)*rows + (j*(int(load_step) % rows)) % rows] = j
+    if (at < 0).any():
+        raise ValueError(f"stepped: a load step of {load_step} does not reach all {rows} rows")
+    r = j % rows
+    return at[((j//rows - (int(fetch_step) % cols)*r) % cols)*rows + r]
+
+def compose(parts, n=None):
+    made = [permutation(p) for p in parts]
+    if not made or len({len(q) for q in made}) > 1 or (n is not None and int(n) != len(made[0])):
+        raise ValueError(f"compose: parts of one length (n = {n}), not {[len(q) for q in made]}")
+    out = made[0]
+    for q in made[1:]:
+        out = out[q]
+    return out
+
+def arp(n, p, shifts):
+    n, shifts = int(n), np.asarray(shifts, dtype=np.int64).reshape(-1)
+    if not len(shifts) or n % len(shifts):
+        raise ValueError(f"arp: a number of shifts that divides n = {n}, not {len(shifts)}")
+    i = np.arange(n, dtype=np.int64)
+    return (int(p)*i + shifts[i % len(shifts)]) % n
+
+def welch_costas(n, root):
+    n, root = int(n), int(root)
+    if n < 1 or any((n + 1) % f == 0 for f in range(2, int((n + 1)**0.5) + 1)):
+        raise ValueError(f"welch_costas: n + 1 is prime, not {n + 1}")
+    out, x = np.zeros(n, dtype=np.int64), 1
+    for i in range(n):
+        out[i] = x - 1
+        x = x*root % (n + 1)
+    if len(np.unique(out)) != n or out.min() < 0:
+        raise ValueError(f"welch_costas: {root} is not a primitive element modulo {n + 1}")
+    return out
+
+def takeshita_costello(n, k, h=0):
+    n, k, h = int(n), int(k), int(h)
+    if n < 2 or n & (n - 1) or not (0 < k < n and k & 1) or not 0 <= h < n:
+        raise ValueError(f"takeshita_costello: n a power of two, k odd and under it, h from 0 under it, not {n}, {k}, {h}")
+    m = np.arange(n, dtype=np.int64)
+    c = (k*(m*(m + 1)//2)) % n
+    table = np.empty(n, dtype=np.int64)
+    table[c] = np.roll(c, -1)
+    return np.roll(table, -h)
+
 GENERATORS = {"lfsr": lfsr, "congruential": congruential, "bit_reversed": bit_reversed, "polynomial": polynomial,
               "twist": twist, "concat": concat, "inverse": inverse,
-              "rotated": rotated, "row_multiply": row_multiply}
+              "rotated": rotated, "row_multiply": row_multiply, "zigzag": zigzag, "diagonal": diagonal, "stepped": stepped,
+              "compose": compose, "arp": arp, "welch_costas": welch_costas, "takeshita_costello": takeshita_costello}
 
 def permutation(spec):
     """The permutation (int64 array) a spec gives: a list as it is, or {"kind": ..., ...} (the module docstring);

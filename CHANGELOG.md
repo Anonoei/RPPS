@@ -11,6 +11,8 @@ what to use instead.
 
 ### Added
 - A composite check's part may cover the earlier parts' fields (`"previous": true`).
+- Permutation rules for block interleavers: `zigzag` (rail fence), `diagonal` (helical scan), `stepped`, `compose`,
+  `arp`, `welch_costas` and `takeshita_costello`.
 
 ## 0.8.0 (2026-11-30)
 
