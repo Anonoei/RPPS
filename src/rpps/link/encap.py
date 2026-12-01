@@ -91,6 +91,8 @@ class CRC(Encap):
         return impl(i_code, i_code)
 
 
+PART_KEYS = {"crc", "input", "output", "previous", "comment"}
+
 def _composite(log, name, obj):
     from . import serial
     from .check import composite, Part
@@ -98,7 +100,13 @@ def _composite(log, name, obj):
     for i, p in enumerate(obj.get("parts") or []):
         if not isinstance(p, dict) or "crc" not in p:
             raise ConfigError(f"crc {name}: part {i} needs a \"crc\" (a config/crc name)")
-        parts.append(Part(serial.load(f"crc/{p['crc']}").encoder, p.get("input", ()), p.get("output", ()), f"crc {name}"))
+        unknown = sorted(set(p) - PART_KEYS)
+        if unknown:
+            raise ConfigError(f"crc {name}: part {i} has no key {unknown[0]!r} (have {sorted(PART_KEYS)})")
+        if not isinstance(p.get("previous", False), bool):
+            raise ConfigError(f"crc {name}: part {i}: \"previous\" is true or false, not {p['previous']!r}")
+        parts.append(Part(serial.load(f"crc/{p['crc']}").encoder, p.get("input", ()), p.get("output", ()), f"crc {name}",
+                          p.get("previous", False)))
     return composite(log, parts, obj.get("combine", "concat"), _int(obj, "check") if "check" in obj else None, f"crc {name}")
 
 

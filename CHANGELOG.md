@@ -4,6 +4,14 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## Unreleased
+
+### Breaking
+- An unknown key in a composite check's part is a `ConfigError` (it was ignored).
+
+### Added
+- A composite check's part may cover the earlier parts' fields (`"previous": true`).
+
 ## 0.8.0 (2026-11-30)
 
 ### Breaking

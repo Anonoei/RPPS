@@ -1,4 +1,6 @@
 """Composite checks (rpps.link.check): CRC parts over transformed views of the message, wherever a CRC goes"""
+import json
+
 import numpy as np
 import pytest
 
@@ -94,3 +96,67 @@ def test_hdlc_with_a_composite_fcs_any_cut(rng):
     bad = bits.copy()
     bad[40] ^= True # inside the first frame: its FCS fails (or the flip breaks the stuffing and it aborts)
     assert [p for p, ok in code.deframe(bad)[0] if ok] == frames[1:]
+
+@pytest.mark.parametrize("first", ["crc16_xmodem", "crc16_x25"]) # (a field sent high byte first, and low byte first)
+def test_a_part_over_the_earlier_fields(rng, first):
+    second = "crc32_mpeg2" if first == "crc16_xmodem" else "crc32_ieee" # (the same bit order as the first)
+    c = load([{"crc": first}, {"crc": second, "previous": True, "input": ["reverse_bytes"]}])
+    a, b = rp.link.load(f"crc/{first}").encoder, rp.link.load(f"crc/{second}").encoder
+    order = "little" if a.refin else "big"
+    for n in (0, 1, 7, 40):
+        m = bytes(rng.integers(0, 256, n).astype(np.uint8))
+        va = a.compute(m)
+        vb = b.compute((m + a.to_bytes(va))[::-1])
+        assert c.compute(m) == (va << 32) | vb
+        assert c.to_bytes(c.compute(m)) == a.to_bytes(va) + b.to_bytes(vb)
+        bits = np.unpackbits(np.frombuffer(m, np.uint8), bitorder=order).astype(bool)
+        assert c.compute_bits(bits) == c.compute(m)
+
+def test_previous_covers_every_earlier_field():
+    m = b"123456789"
+    c = load([{"crc": "crc16_xmodem"}, {"crc": CRC8}, {"crc": "crc32_mpeg2", "previous": True}])
+    x, y, z = (rp.link.load(f"crc/{n}").encoder for n in ("crc16_xmodem", CRC8, "crc32_mpeg2"))
+    earlier = x.to_bytes(x.compute(m)) + y.to_bytes(y.compute(m))
+    assert c.compute(m) == (x.compute(m) << 40) | (y.compute(m) << 32) | z.compute(m + earlier)
+
+PREVIOUS = [{"crc": "crc16_xmodem"}, {"crc": "crc32_mpeg2", "previous": True}]
+
+def test_previous_detects_any_flipped_bit(rng):
+    c = load(PREVIOUS)
+    bits = rng.integers(0, 2, 80).astype(bool)
+    cw = c.encode(bits)
+    assert c.decode(cw, status=True)[1][0] == 0
+    for i in range(len(cw)):
+        bad = cw.copy()
+        bad[i] ^= True
+        assert c.decode(bad, status=True)[1][0] == -1
+
+@pytest.mark.parametrize("parts, kw, match", [
+    ([{"crc": CRC8, "previous": True}, {"crc": CRC8}], {}, "first part"),
+    (PREVIOUS[:1] + [{"crc": "crc16_arc", "previous": True}], {"combine": "xor"}, "concat"),
+    ([{"crc": "crc6_nr"}, {"crc": CRC8, "previous": True}], {}, "whole bytes"),
+    ([{"crc": CRC8}, {"crc": CRC8, "prevous": True}], {}, "prevous"),
+    ([{"crc": CRC8}, {"crc": CRC8, "previous": "false"}], {}, "true or false"),
+])
+def test_previous_mistakes(parts, kw, match):
+    with pytest.raises(ConfigError, match=match):
+        load(parts, **kw)
+
+def test_hdlc_with_previous(rng):
+    code = hdlc(Logger().Child("t", 0), load([{"crc": "crc16_x25"}, {"crc": "crc32_ieee", "previous": True}]))
+    frames = [bytes(rng.integers(0, 256, n).astype(np.uint8)) for n in (5, 30, 9)]
+    assert [p for p, ok in code.deframe(code.encode(frames))[0] if ok] == frames
+
+def test_previous_through_a_profile_crc_step(rng, tmp_path, config_layer):
+    (tmp_path / "crc").mkdir()
+    (tmp_path / "crc" / "_test_previous.json").write_text(json.dumps({"type": "composite", "parts": PREVIOUS}))
+    config_layer(tmp_path)
+    p = _config.load_obj("profile", "test/previous", {"base": "profile", "steps": [{"link": "crc", "name": "_test_previous"}]})
+    bits = rng.integers(0, 2, 200).astype(bool)
+    sent = np.asarray(p.tx()(rp.Data(bits, flush=True)).data)
+    assert len(sent) == 248
+    x, y = rp.link.load("crc/crc16_xmodem").encoder, rp.link.load("crc/crc32_mpeg2").encoder
+    first = x.to_bytes(x.compute_bits(bits))
+    covered = np.concatenate((bits, np.unpackbits(np.frombuffer(first, np.uint8)).astype(bool)))
+    assert np.array_equal(sent[200:], np.concatenate((x.field(bits), y.field(covered))))
+    assert np.array_equal(p.rx()(rp.Data(sent, flush=True)).data, bits)

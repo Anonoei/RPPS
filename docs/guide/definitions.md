@@ -241,7 +241,8 @@ where its expression holds:
 
 A check that is not one CRC is a `"composite"` crc definition: CRC parts over transformed views of the message
 (`nibble_swap`, `reverse_bits`, `reverse_bytes`, `invert`, `xor`, `skip`, `take`, and your own through
-`rp.link.check.register`), concatenated or XORed. It goes wherever a CRC does: an HDLC frame's `fcs`, a link header's `crc` or
+`rp.link.check.register`), concatenated or XORed. A part with `"previous": true` also covers the earlier parts' fields as
+sent, its transforms applied to message and fields together. It goes wherever a CRC does: an HDLC frame's `fcs`, a link header's `crc` or
 `fcs` ([`rpps.link`](../api/link.md)).
 
 ```python
