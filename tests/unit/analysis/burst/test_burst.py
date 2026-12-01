@@ -413,3 +413,23 @@ def test_many_bursts_sharing_nothing_have_no_shared_segment():
     q = rp.symbol.load("qpsk").points
     B = [types.SimpleNamespace(symbols=q[rng.integers(0, 4, 80)]) for _ in range(600)]
     assert burst.shared_segments(B) == []
+
+def test_a_clock_fitted_over_lost_signal_stays_inside_the_samples():
+    """The capture ends inside a burst, part of it noise at its power: the clock read over that (-392 ppm) put the last
+    symbol past the samples, an IndexError that lost every burst's result"""
+    q = np.asarray(rp.symbol.load("qpsk").points)
+    fs, sps, nsym, r = 1e6, 4.37, 4000, np.random.default_rng(39)
+    pre = q[np.random.default_rng(9).integers(0, 4, 48)]
+    parts = []
+    for _ in range(3):
+        w = FR.word_waveform(np.concatenate((pre, q[r.integers(0, 4, nsym - 48)])), sps)
+        parts += [np.zeros(int(600*sps)), w*np.sqrt(np.mean(np.abs(w)**2)*sps)**-1*np.exp(2j*np.pi*r.random())]
+    x = np.concatenate(parts)
+    x = x[:len(x) - int(r.integers(20, 400)*sps)]
+    x = x + 10**(-15/20)*(r.standard_normal(len(x)) + 1j*r.standard_normal(len(x)))/np.sqrt(2)
+    g = np.random.default_rng(1039)
+    a = len(x) - int(g.uniform(0.35, 0.65)*(nsym*0.85)*sps)
+    b = min(len(x), a + int(1000*sps))
+    x[a:b] = (g.standard_normal(b - a) + 1j*g.standard_normal(b - a))*np.sqrt((1/sps + 10**(-15/10))/2)
+    got = burst.demodulate(x, fs, mod="qpsk", baud=fs/sps, beta=0.35)
+    assert [v.ok for v in got.bursts[:2]] == [True, True]

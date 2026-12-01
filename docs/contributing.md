@@ -53,7 +53,7 @@ projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 
 data/                captures (git-ignored)
 tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
                      benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
-                     finder, effort, lte, parallel, device, resample); each takes --save, --update-baseline and --check
+                     finder, effort, lte, parallel, device, resample), fuzz.py (damaged signals into the tools); each takes --save, --update-baseline and --check
                      (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
 setup.py             builds the native module and copies config/
 ```
@@ -62,6 +62,9 @@ setup.py             builds the native module and copies config/
 LDPC, turbo, TPC, polar, short block and algebraic) and compares the Eb/N0 each needs with this machine's baseline
 (`--update-baseline` on a good commit first); its charts, in `.benchmarks/fec/charts/`, draw the baseline behind
 the new curves. Run it after touching a decoder or its kernel.
+
+**Crashes:** `python tools/fuzz.py --cases 1000 --jobs 8` gives damaged signals to the blind and receive tools, which
+must answer or raise an error they mean to. A failure prints the seed that repeats it.
 
 `python -m rpps` has `ls`, `show <ref>`, `check <ref>`, `steps`, `schema`, `rx`, `tx`, `survey`, `profile`, `solve` and
 `fmt`. In code,

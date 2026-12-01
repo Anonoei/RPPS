@@ -216,3 +216,17 @@ def test_finder_times_run_from_the_streams_start_and_ids_stay():
             assert (k + 32768 - held)/Fs - 1e-9 <= s.t0 <= s.t1 <= (k + 32768)/Fs + 1e-9
             assert ids.setdefault(round(s.mid/1e5), s.id) == s.id # each keeps its id (the bursting one too)
     assert sorted(ids) == [-30, 20, 60]
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_samples_that_are_not_finite_are_refused(bad):
+    x = np.random.default_rng(0).standard_normal(8192) + 0j
+    x[100] = bad
+    with pytest.raises(ValueError, match="not all finite"):
+        rp.analysis.find_signals(x, 1e6)
+
+def test_a_floor_over_a_narrow_usable_band():
+    """So few usable bins that the floor has two blocks: the refit once indexed a third"""
+    from rpps.analysis.spectrum.find import _Floor
+    A = np.r_[np.ones(32), np.full(32, 10.0)]
+    floor = _Floor(A, 21, 44, 64).first()
+    assert len(floor) == 64 and np.all(np.isfinite(floor))

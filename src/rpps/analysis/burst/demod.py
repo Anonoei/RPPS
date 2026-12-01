@@ -292,11 +292,16 @@ def demodulate(x, Fs, mod=None, baud=None, beta=None, preamble=None, offset=0, f
         # The burst's first symbol: `o` before the known run, or (a postamble) wherever the gate opened
         oe = o if o is not None and o >= 0 else max(0, int(round((t0 - (b.start - a2))/sps)))
         oe = min(oe, int((t0 - 8*sps - 5)//sps)) # (the matched filter's span before it)
-        from ...sync.time.mat import centres_in
+        from ...sync.time.mat import centres_in, fits
         c = centres_in(len(seg), t0 - oe*sps, sps, 8)
         c = c[c <= b.stop - a2 + sps] # to the end of the gate
         n = len(pre)
         c, clock = retime(seg, c, sps, beta, anchor=oe + n/2, skip=(oe, oe + n), offset=o is None)
+        inside = fits(c, len(seg), sps) # (a clock read over a stretch with no signal can walk an end out of the samples)
+        if not inside.any():
+            out.append(BurstResult(start=a2 + t0, score=score, kind=kind, ok=False))
+            continue
+        oe, c = max(0, oe - int(np.argmax(inside))), c[inside]
         y = _mf(seg, c, sps, beta)
         k = np.arange(len(y)) - oe
         if o is None and period: # a word every period: the carrier from all of them, not from the first alone

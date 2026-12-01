@@ -336,10 +336,14 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
     min_evidence: nats the winner must lead the runner-up by in all (Detection.evidence), with it
     settings.acquire.NULL_MARGIN over Gaussian noise (Detection.over_noise), or mod is None and `best` holds the leader
     (see the module)
-    Returns a Detection; its tau is relative to x[0].
+    Returns a Detection; its tau is relative to x[0]. Raises NoLock (reason, line) when x is empty, not finite or all
+    zero, or holds no symbol rate or symbols.
     """
+    x = Lock._samples(x)
     cands = candidates(names)
     baud0, line = (float(baud), None) if baud else find_baud(x, Fs)
+    if not baud0 > 0:
+        raise NoLock(f"no symbol rate in {len(x)} samples", line)
     rolloff = None
     if betas is None:
         rolloff = find_rolloff(x, Fs, baud0)[0] if baud0 > 0 else None
@@ -348,6 +352,8 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
     for beta in betas:
         sps, tau = track_timing(x, Fs/baud0, beta, span)
         c = centres_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps, sps, span)
+        if len(c) < 2:
+            raise NoLock(f"{len(x)} samples hold fewer than 2 symbols at {Fs/sps:.6g} Bd", line)
         y = matrix_mf(x, c, sps, beta, span)
         gain = np.sqrt(np.mean(np.abs(y)**2))
         y = y / gain
