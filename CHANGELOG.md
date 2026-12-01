@@ -1079,7 +1079,7 @@ what to use instead.
   - NR and LTE cell derotation from a two-table ramp, not an `exp` per sample.
   - LTE CRS channel estimation for every port and symbol in a few array operations; control-region maps cached.
   - Results unchanged: LTE outputs bit-identical on the band 13 capture.
-  - NR: 3 s of a LEO pass in 2.3 s at 7.68 MS/s (was 22 s); live 2 s captures at 15.36 MS/s in about 2 s (was 15).
+  - NR: several times faster, about real time or better.
   - LTE: about real time at 15.36 MS/s (was 5x).
   - Cell search: the samples filtered and decimated once, each offset a turn (LTE) or a roll of their spectrum with
     half-size inverse FFTs (NR): LTE 470 ms -> 90 ms, NR +-60 kHz 520 ms -> 250 ms.

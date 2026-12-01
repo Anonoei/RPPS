@@ -77,8 +77,8 @@ class _Chain:
         halfway from its top to the valleys bounding it, pieces under `min_frac` of the box dropped. Signals of the
         capture, two or more, else [] (the survey's own spectrum is too coarse and too short to see notches between
         carriers a few tens of kHz apart). Under 8 rows over the percentile (a short capture, bursts): [] (a spectrum
-        that rough has notches on its noise). On a hand-reviewed pool: 65 of 73 boxes reviewers said held several signals
-        split, 6 of 325 they said held one"""
+        that rough has notches on its noise). Checked by hand on recorded signals: it splits most boxes that hold several
+        signals, and seldom one that holds one"""
         import copy
         if not self.near or not self.sig.width:
             return []

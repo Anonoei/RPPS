@@ -449,9 +449,9 @@ def _refit(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0.08, 
     span looked at (1.5 box widths each side: the signal is part of something wider) or changes the width more than 3x
     keeps the survey's box; so does one that moves the centre under `move` of the width with the width within `widths`
     times (the two measure a carrier differently: occupied power, edges). Returns the boxes, refitted ones as copies
-    (`refit` set). On a hand-reviewed pool: 17 of 24 boxes reviewers placed off their one signal moved the way they said
-    (2 the other way), 3 of 325 they said were right moved far, and box width over symbol rate went from 0.98-1.35
-    (10-90%) to 1.15-1.19: a carrier's -10 dB width, whatever share of its power the survey's box held"""
+    (`refit` set). Checked by hand on recorded signals: boxes off their one signal mostly move onto it, well placed ones
+    seldom move far, and a box's width comes to the carrier's -10 dB width, whatever share of its power the survey's box
+    held"""
     import copy
     if not sigs or not hasattr(source, "peek"):
         return list(sigs)
