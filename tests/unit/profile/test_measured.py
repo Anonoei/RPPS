@@ -81,6 +81,51 @@ def test_a_from_that_can_never_pick_is_refused_at_load(layer, spec):
     with pytest.raises(rp.errors.ConfigError, match="from"):
         rp.profile.info("test/bad")
 
+# ---- the fields choices are read from, and the other measurements
+
+def chooser(layer, name, what, choices, default=None):
+    """A profile of one param picked by `what`"""
+    default = default or (next(iter(choices)) if isinstance(choices, dict) else choices[0])
+    put(layer, name, {"params": {"p": {"default": default, "from": what, "choices": choices}},
+                      "steps": [{"symbol": "constellation", "name": "psk/qpsk"}]})
+    return f"test/{name}"
+
+def test_a_choice_says_its_constellation_or_pulse_as_profiles_write_them(layer):
+    n = chooser(layer, "constellations", "mod", {"a": {"constellation": "psk/qpsk"}, "b": {"constellation": "psk/8psk"}})
+    assert rp.profile.matched(n, {"mod": "8psk"}) == {"p": "b"}
+    n = chooser(layer, "pulses", "rolloff", {"wide": {"pulse": "rrc/0p35"}, "narrow": {"pulse": "rrc/0p20"}})
+    assert rp.profile.matched(n, {"rolloff": 0.21}) == {"p": "narrow"}
+    n = chooser(layer, "both", "mod", {"a": {"mod": "8psk", "constellation": "psk/qpsk"}, "b": {"constellation": "psk/bpsk"}})
+    assert rp.profile.matched(n, {"mod": "8psk"}) == {"p": "a"} # (the field of the measurement's own name first)
+
+@pytest.mark.parametrize("what,near,far", [("baud", 9500, 7000), ("bw", 12600, 15000), ("cf", 437.1e6, 600e6)])
+def test_a_number_picks_the_nearest_choice_within_five_percent(layer, what, near, far):
+    values = {"baud": (4800, 9600), "bw": (6250, 12500), "cf": (162.0e6, 435.0e6)}[what]
+    n = chooser(layer, f"{what}_fields", what, {"low": {what: values[0]}, "high": {what: values[1]}})
+    assert rp.profile.matched(n, {what: near}) == {"p": "high"}
+    assert rp.profile.matched(n, {what: far}) == {}
+    n = chooser(layer, f"{what}_list", what, list(values))
+    assert rp.profile.matched(n, {what: near}) == {"p": values[1]}
+
+def test_a_search_picks_by_the_rate_and_width_it_filters_by(layer):
+    n = chooser(layer, "rated", "baud", [4800, 9600])
+    assert [v for _, v in rp.profile.candidates(names=[n], baud=9600)] == [{"p": 9600}]
+    n = chooser(layer, "wide", "bw", [6250, 12500])
+    assert [v for _, v in rp.profile.candidates(names=[n], bw=6300)] == [{"p": 6250}]
+
+def test_the_roll_offs_a_search_asks_for(layer):
+    assert rp.profile.rolloffs(["test/measured"]) == [0.2, 0.35]
+    assert rp.profile.rolloffs([chooser(layer, "unasked", "mod", ["qpsk"])]) == []
+    assert rp.profile.rolloffs(["dvbs2/normal"]) == []
+    assert {0.2, 0.35} <= set(rp.profile.rolloffs()) # (every profile searched: the test one among them)
+
+@pytest.mark.parametrize("what,choices", [("baud", ["fast"]), ("bw", {"a": {}}), ("cf", {"a": {"cf": "high"}}),
+                                          ("rolloff", {"a": {"pulse": "rc/gauss"}})])
+def test_a_choice_with_nothing_to_compare_is_refused(layer, what, choices):
+    n = chooser(layer, "nothing", what, choices)
+    with pytest.raises(rp.errors.ConfigError, match="from"):
+        rp.profile.load(n)
+
 # ---- the blind search
 
 def eight(layer):
