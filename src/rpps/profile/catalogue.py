@@ -114,6 +114,7 @@ def info(name, baud=None, **params):
     unknown = set(params) - set(decl)
     if unknown:
         raise ConfigError(f"profile/{name}: no params {sorted(unknown)} (has {sorted(decl)})")
+    check_from(obj, f"profile/{name}")
     values = {**_config.declared(obj), **params}
     _config.typed(obj, values, f"profile/{name}")
     values = _config.chosen(obj, values, f"profile/{name}")
@@ -146,13 +147,13 @@ def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=TOL, *
         return f"a message takes {r['min_samples']/r['Fs']:g} s, there are {float(seconds):g}"
     return None
 
-def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=TOL, limit=64):
+def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=TOL, limit=64, measured=None):
     """[(name, params)]: each variant (rp.profile.variants) of each profile (`names`, or every blind one but those
     marked "blind": false) a signal measured so may be (`fits`), in name order, the defaults of each first"""
     if names is None:
         names = [f"{family}/{mode}" for family, modes in sorted(ls(blind=True).items()) for mode in modes] # (no made-up ones; the selected tags)
         names = [n for n in names if _searched(n)]
-    return [(n, v) for n in names for v in variants(n, limit)
+    return [(n, v) for n in names for v in variants(n, limit, measured=measured)
             if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, **v) is None]
 
 def _searched(name):
@@ -177,11 +178,12 @@ def lineage(name):
         name = parent
     return out
 
-def variants(name, limit=64, detected=False):
+def variants(name, limit=64, detected=False, measured=None):
     """The param values a blind search tries for a profile: every combination of the choices of its params (but those
     marked "blind": false, and those its "detect" searches or learns itself: left unset, the profile finds them), the
     defaults first, at most `limit` of them; [{}] for a profile with none to try. A variant is `load(name, **v)`.
-    detected: with the params it detects too, as `check` loads every one"""
+    detected: with the params it detects too, as `check` loads every one. measured: what the signal was measured to be
+    (`matched`): a param it picks has that one value, even one marked "blind": false"""
     file = _config.find("profile", name)
     if file is None:
         raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
@@ -191,9 +193,69 @@ def variants(name, limit=64, detected=False):
         learn = spec.get("learn") or []
         found = {*(spec.get("params") or ()), *(spec.get("try") or ()),
                  *(p for rule in ([learn] if isinstance(learn, dict) else learn) for p in rule.get("params") or ())}
-    axes = [k for k, spec in decl.items()
-            if isinstance(spec, dict) and spec.get("choices") and spec.get("blind", True) and k not in found]
-    return combinations(decl, axes, limit)
+    picked = {k: v for k, v in _matched(decl, measured or {}).items() if k not in found}
+    axes = [k for k, spec in decl.items() if isinstance(spec, dict) and spec.get("choices")
+            and spec.get("blind", True) and k not in found and k not in picked]
+    return [{**v, **picked} for v in combinations(decl, axes, limit)]
+
+def matched(name, measured):
+    """{param: choice}: the params of profile `name` that what was measured picks. measured: {"mod": a constellation's
+    name, "rolloff": a number}, either or both, None for one not measured. A param says which measurement picks it with
+    "from" ("mod" or "rolloff"); a choice is compared by its field of that name, else by the choice itself ("0p20" reads
+    as 0.20). A modulation matches the same constellation; a roll-off the nearest choice. A param nothing matches isn't
+    in the result"""
+    file = _config.find("profile", name)
+    if file is None:
+        raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
+    obj = _config.read(file)
+    check_from(obj, f"profile/{name}")
+    return _matched(obj.get("params") or {}, measured)
+
+def _compared(spec):
+    """[(choice, what a measurement is compared with)] of a param's choices"""
+    choices, what = spec["choices"], spec["from"]
+    if isinstance(choices, dict):
+        return [(c, (v or {}).get(what, c)) for c, v in choices.items()]
+    return [(c, c) for c in choices]
+
+def _number(v):
+    try:
+        return float(str(v).replace("p", "."))
+    except ValueError:
+        return None
+
+def _same_constellation(a, b):
+    fa, fb = (_config.find("constellation", str(x).lower()) for x in (a, b))
+    return fa == fb if fa is not None and fb is not None else str(a).casefold() == str(b).casefold()
+
+def _matched(decl, measured):
+    out = {}
+    for k, spec in decl.items():
+        if not isinstance(spec, dict) or "from" not in spec or (x := measured.get(spec["from"])) is None:
+            continue
+        pairs = _compared(spec)
+        if spec["from"] == "mod":
+            hit = next((c for c, v in pairs if _same_constellation(v, x)), None)
+        else:
+            hit = min(pairs, key=lambda cv: abs(_number(cv[1]) - x))[0]
+        if hit is not None:
+            out[k] = hit
+    return out
+
+FROM = ("mod", "rolloff") # What a param can be picked by
+
+def check_from(obj, where):
+    """A ConfigError for a param's "from" that could never pick: an unknown measurement, no "choices", or a roll-off
+    choice with no number"""
+    for k, spec in (obj.get("params") or {}).items():
+        if not isinstance(spec, dict) or "from" not in spec:
+            continue
+        if spec["from"] not in FROM:
+            raise ConfigError(f"{where}: param {k}: \"from\" is one of {list(FROM)}, not {spec['from']!r}")
+        if not spec.get("choices"):
+            raise ConfigError(f"{where}: param {k}: \"from\" picks one of its \"choices\", and it has none")
+        if spec["from"] == "rolloff" and (bad := [c for c, v in _compared(spec) if _number(v) is None]):
+            raise ConfigError(f"{where}: param {k}: \"from\": the choices {bad} give no roll-off (a \"rolloff\" field)")
 
 def combinations(decl, params, limit=64):
     """Every combination of the "choices" of `params` (of a definition's declared params, `decl`), each param's default

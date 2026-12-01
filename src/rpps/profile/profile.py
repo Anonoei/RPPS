@@ -629,7 +629,9 @@ def load(name, sync=None, **params):
     file = _config.find("profile", name)
     if file is None:
         raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
+    from .catalogue import check_from # (catalogue imports this module)
     resolved = _config.resolve_file(file, params, f"profile/{name}")
+    check_from(resolved, f"profile/{name}")
     out = Profile(name, resolved, sync=sync, params=_config.declared(resolved))
     out.given, out._loaded = dict(params), True
     return out
