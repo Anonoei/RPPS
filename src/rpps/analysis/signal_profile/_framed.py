@@ -65,7 +65,7 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
     check (CRC, FCS, a header code) passed, "refuted": step ids whose check kept failing, "checks": {step id: (passed,
     failed)}} (see `evidence`), ranked by `rank`. Each variant a profile's choices make (rp.profile.variants) is tried,
     `params` the one that decoded, of the profiles whose "requires" admits the symbol rate (rp.profile.candidates)"""
-    from ... import profile, symbol
+    from ... import _config, profile, symbol
     from ...sync.inversion import sense
     out = []
     z = _symbols(raw, det, skip, max_symbols)
@@ -74,16 +74,17 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
     # Only the profiles a signal at this rate can be ("requires"): one whose rate is set elsewhere is never built. Not by
     # length: min_samples is the longest frame's, and short frames show their headers in less
     for name, params in profile.candidates(baud=det.baud, input="baseband"):
-        try:
+        try: # (the definition alone says the preamble: a profile is built only where its own is found)
+            obj = _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}")
+            header = next((s.get("header") for s in obj["steps"] if s.get("sync") == "frame"), None)
+            if header is None: # No frame sync, or one by a word (no header to read)
+                continue
+            pre = symbol.load_header(header).preamble
+            inverted = sense(z, pre)
+            if inverted is None: # The preamble isn't there either way round
+                continue
             prof = profile.load(name, **params)
         except Exception: # One candidate that doesn't build isn't a reason to lose the others' frames
-            continue
-        header = next((s.get("header") for s in prof.obj["steps"] if s.get("sync") == "frame"), None)
-        if header is None: # No frame sync, or one by a word (no header to read)
-            continue
-        pre = symbol.load_header(header).preamble
-        inverted = sense(z, pre)
-        if inverted is None: # The preamble isn't there either way round
             continue
         zz = np.conj(z) if inverted else z
         # The chain's carrier offset is an M-th power's, which a constellation not M-fold symmetric (APSK) leaves off by
@@ -222,6 +223,7 @@ def shipped(x, Fs, mid, width, budget=2**22):
     from ...base import Data
     x = np.asarray(x)
     out = []
+    channel, inputs = None, None # The latest channel made: candidates of one family, side by side, take the same one
     # (a recording shorter than what a profile needs for a message can verify nothing: not tried)
     for name, params in profile.candidates(bw=width, seconds=len(x)/Fs):
         try:
@@ -231,27 +233,28 @@ def shipped(x, Fs, mid, width, budget=2**22):
         if r["baud"] is None or r["Fs"] is None or r["bw"] is None or abs(mid) + r["bw"]/2 > Fs/2:
             continue # (an open rate is the linear chain's; a channel the capture doesn't hold can't be tried)
         need = int(min(len(x), max(budget, 2*(r["min_samples"] or 0)*Fs/r["Fs"])))
-        c, w = _centre(x[:need], Fs, mid, r["bw"])
-        at = mid + c
-        if abs(at) + r["bw"]/2 > Fs/2:
-            continue
-        y = x[:need]*np.exp(-2j*np.pi*at/Fs*np.arange(need))
-        Y = np.fft.fft(y)
-        Y[np.abs(np.fft.fftfreq(need, 1/Fs)) > r["bw"]/2] = 0
-        y = np.fft.ifft(Y).astype(np.complex64)
-        f = Fraction(float(r["Fs"])/Fs).limit_denominator(1000)
-        if f.numerator < 1 or abs(float(f)*Fs/r["Fs"] - 1) > 1e-3:
+        if channel != (r["bw"], r["Fs"], r["input"], need):
+            channel, inputs = (r["bw"], r["Fs"], r["input"], need), None
+            c, w = _centre(x[:need], Fs, mid, r["bw"])
+            at = mid + c
+            f = Fraction(float(r["Fs"])/Fs).limit_denominator(1000)
+            if abs(at) + r["bw"]/2 <= Fs/2 and f.numerator >= 1 and abs(float(f)*Fs/r["Fs"] - 1) <= 1e-3:
+                y = x[:need]*np.exp(-2j*np.pi*at/Fs*np.arange(need))
+                Y = np.fft.fft(y)
+                Y[np.abs(np.fft.fftfreq(need, 1/Fs)) > r["bw"]/2] = 0
+                y = np.fft.ifft(Y).astype(np.complex64)
+                inputs = [y]
+                if r["input"] == "audio":
+                    fm = np.asarray((Data(y, Fs=Fs, flush=True) + FMDemod(gain=1.0)).data, np.float32)
+                    inputs = [y.real.astype(np.float32), fm]
+                inputs = [resample_poly(v, f.numerator, f.denominator) if f != 1 else v for v in inputs]
+        if inputs is None: # (a channel the capture doesn't hold, or no rate to resample to)
             continue
         try:
             prof = profile.load(name, **params)
         except Exception:
             continue
-        inputs = [y]
-        if r["input"] == "audio":
-            fm = np.asarray((Data(y, Fs=Fs, flush=True) + FMDemod(gain=1.0)).data, np.float32)
-            inputs = [y.real.astype(np.float32), fm]
         for v in inputs:
-            v = resample_poly(v, f.numerator, f.denominator) if f != 1 else v
             got = _run(prof, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]))
             if got is None:
                 continue

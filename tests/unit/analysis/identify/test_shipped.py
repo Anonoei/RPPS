@@ -54,3 +54,13 @@ def test_the_centre_of_the_band_a_box_sits_in():
     x = np.fft.ifft(X)*np.sqrt(n) + 0.05*(rng.normal(size=n) + 1j*rng.normal(size=n))
     c, w = F._centre(x, Fs, 1e6, 9e6)
     assert abs(c - 1.5e6) < 0.1e6 and abs(w - 4e6) < 0.2e6
+
+def test_candidates_on_one_channel_share_its_samples(monkeypatch, rng):
+    from rpps.signal import sample
+    first = rp.profile.variants("ble/adv")[0]
+    monkeypatch.setattr(rp.profile, "candidates", lambda *a, **kw: [("ble/adv", first)]*3)
+    made, real = [], sample.resample_poly
+    monkeypatch.setattr(sample, "resample_poly", lambda *a, **kw: made.append(a) or real(*a, **kw))
+    x = (rng.standard_normal(60000) + 1j*rng.standard_normal(60000)).astype(np.complex64)
+    F.shipped(x, 10e6, 0.0, 1e6)
+    assert len(made) == 1

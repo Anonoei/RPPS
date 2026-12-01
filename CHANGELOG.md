@@ -15,6 +15,15 @@ what to use instead.
   `arp`, `welch_costas` and `takeshita_costello`.
 - `analysis.code.interleave.block_search` also finds rail fence, diagonal and stepped block interleavers; the `Shape`'s
   `rule` is the definition's "perm".
+- `rp.code.sharing()` (the profiles loaded within build each code once and share it) and `rp.code.shared`;
+  `AcquireFEC(blind=)` also takes a function, asked whether to look further than the configured codes.
+
+### Changed
+- `analysis.profile` runs the blind tools on a signal only where no shipped profile (framed, or of a fixed rate) has
+  verified itself by its own checks. Such a signal's `fec` carries no blind guesses.
+- `analysis.profile` is faster: codes and shipped definitions are built once a search, the Reed-Solomon scan
+  deinterleaves only for codes it tries, a frame-sync profile is built only where its preamble is found, and
+  candidates on one channel share its samples.
 
 ## 0.8.0 (2026-11-30)
 

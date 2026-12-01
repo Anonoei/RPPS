@@ -86,7 +86,7 @@ def _load_blocks():
     for folder in ("block",):
         for name in coding.names(folder):
             try:
-                enc = coding.load(f"{folder}/{name}").encoder
+                enc = coding.shared(f"{folder}/{name}").encoder
             except Exception: # A config that doesn't load can't be a hypothesis
                 continue
             if hasattr(enc, "syndrome"): # LDPC: sparse checks
@@ -315,23 +315,23 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
         b = bits ^ pol
         for off in range(8):
             raw = np.packbits(b[off:][:(len(b)-off)//8*8]).astype(np.int64)
-            streams = {} # By byte basis: the bytes and, behind each interleaver, from each branch: the same for every code
+            streams = {} # By (byte basis, interleaver): the bytes from each branch, for the codes tried behind it
             for name, code in codes:
                 dual = getattr(code, "_from_dual", None) # Bytes in the dual basis (CCSDS): to the field's elements
                 key = None if dual is None else dual.tobytes()
-                if key not in streams:
-                    B = raw if dual is None else dual[raw]
-                    # Output byte t of a deinterleaver started at B[c] was sent (branch 0, no delay) at B[c + t - delay]
-                    streams[key] = [(iname, inter, [(0, B)] if inter is None else
-                                     [(c, inter.decode(B[c:], symbols=True)[inter.delay:]) for c in range(inter.I)])
-                                    for iname, inter in inters]
                 n = code.den
                 p0 = chance_of(code)
-                for iname, inter, groups in streams[key]:
+                for iname, inter in inters:
                     step = 1 if inter is None or n % inter.I else inter.I
                     if inter is not None and inter.I > SCAN_BRANCHES and n % inter.I \
                             and (iname, name) not in pairs:
                         continue
+                    groups = streams.get((key, iname))
+                    if groups is None:
+                        B = raw if dual is None else dual[raw]
+                        # Output byte t of a deinterleaver started at B[c] was sent (branch 0, no delay) at B[c + t - delay]
+                        groups = streams[key, iname] = [(0, B)] if inter is None else \
+                            [(c, inter.decode(B[c:], symbols=True)[inter.delay:]) for c in range(inter.I)]
                     for c, seg in groups:
                         phases = list(range(0, n, step))
                         if len(seg) < (RS_WORDS + 1)*n:

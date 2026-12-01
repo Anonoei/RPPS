@@ -60,12 +60,26 @@ def _profiles(baud=None):
     """(name, resolved definition, params) of every shipped profile and each variant its choices make (rp.profile.variants);
     baud: only those a signal at that symbol rate can be (rp.profile.candidates)"""
     from ... import _config
+    from ...code.coding import search_memo
+    memo, key = search_memo(), ("profiles", _config.state(), baud)
+    found = None if memo is None else memo.get(key)
+    if found is None:
+        found = _resolved(baud)
+        if memo is not None:
+            memo[key] = found
+    for name, obj, params in found:
+        yield name, _config._copy(obj), dict(params)
+
+def _resolved(baud):
+    from ... import _config
     from ...profile.catalogue import candidates
+    out = []
     for name, params in candidates(baud=baud):
         try:
-            yield name, _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}"), params
+            out.append((name, _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}"), params))
         except Exception:
             continue
+    return out
 
 
 PROBE = 900001 # A value no param has: an arg that comes out as it (or PROBE + k) is that param's

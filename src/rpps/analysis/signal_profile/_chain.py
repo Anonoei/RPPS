@@ -9,16 +9,18 @@ from ._result import FOUND, GUESS, MIN_PAYLOAD, SignalProfile, Step, UNSOLVED, _
 
 class _Chain:
     """A signal's chain over the blocks of its capture, and what it keeps for the profile"""
-    def __init__(self, sig, Fs, blind, baud=None, ch=None, codes=None, mods=None):
+    def __init__(self, sig, Fs, blind, baud=None, ch=None, codes=None, mods=None, named=None):
         """ch: the channel an rp.signal.FFTBank brings this signal to baseband in (its samples are given to `step` at
         ch.Fs); None: the chain channelizes the capture's samples itself (sig.channel()). mods: the constellations
-        Acquire tries (None: all it does)"""
+        Acquire tries (None: all it does); named: gives the shipped profiles of a fixed rate that verify on this signal
+        (_framed.shipped), which `look` asks"""
         from ... import sync
         from ...base import Stream
         self.sig, self.Fs, self.baud, self.banked, self.mods = sig, Fs, baud, ch is not None, mods
         self.errors = []
+        self.named, self.waiting = named, None # (waiting: the symbols the blind tools have yet to look at)
         self.acq, self.mat, self.ff = sync.Acquire(baud=baud, names=mods), sync.time.Mat(), sync.phase.FFCarrier()
-        self.fec = sync.AcquireFEC(blind=blind, names=codes)
+        self.fec = sync.AcquireFEC(blind=self.hold if blind else False, names=codes)
         self.raw, self.nsym, self.dead = [], 0, False
         self.near, self.nnear = [], 0 # The channel's first NEAR samples, for rpps.analysis.spectrum.waveform
         self.syms, self.nsyms = [], 0 # The first SYMS carrier-tracked symbols, for rpps.analysis.framing.frames
@@ -31,6 +33,33 @@ class _Chain:
         except Exception as e:
             self.errors.append(("channel", e, traceback.format_exc(limit=4)))
             self.dead = True
+
+    def hold(self, found, window):
+        """AcquireFEC asks, its configured codes having given `found` on `window`: whether the blind tools look now. A
+        configured code has its inner layers searched at once; else the window waits for `look`, when every symbol has
+        been tried by what can prove itself"""
+        if found.found:
+            return True
+        self.waiting = np.array(window)
+        return False
+
+    def look(self, fec):
+        """The blind tools on the window that waited, no framed profile having verified: not where a profile of a fixed
+        rate verifies either (its name is the signal's profile, and what the blind tools would guess is not kept). Gives
+        the detection to report: the new one, else `fec`"""
+        if self.waiting is None:
+            return fec
+        try:
+            if self.named is not None and self.named():
+                return fec
+        except Exception: # A try that fails proves nothing
+            pass
+        from ..identify import identify
+        det = self.stream.det
+        new = identify(self.waiting, det.mod, self.fec.names, blind=True, baud=det.baud, prior=fec)
+        new.complete, new.n, new.latency = True, len(self.waiting), fec.latency
+        self.stream.est["fec"], self.waiting = new, None
+        return new
 
     def carriers(self, depth=4.0, q=95, bins=400, min_frac=1/40, ripple=4.0, edge=15.0):
         """The carriers in this chain's box that a fine spectrum of its own channel samples shows apart: the box's
@@ -717,6 +746,11 @@ class _Chain:
                 p.add("payload", f"{name}: no {' or '.join(ids[-1])} decoded", UNSOLVED,
                       note=f"the frames' {', '.join(h for g in ids for h in g if h in heads)} headers read, but not one frame's payload "
                            "decoded: a mode the profile doesn't cover (the headers say which), or symbols too poor for its code")
+            return p
+        try:
+            p.fec = fec = self.look(fec)
+        except Exception as e:
+            p.add("fec", "the blind tools", UNSOLVED, note=f"{type(e).__name__}: {e}")
             return p
         if weak:
             # At a wrong rate (or off the constellation) the symbols repeat or smear, and a weak code (short constraint,

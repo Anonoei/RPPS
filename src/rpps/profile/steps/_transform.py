@@ -147,8 +147,10 @@ def _code(kind, spec, rep, ctx):
                 op = {"block": code.Block, "interleave": code.Interleaver, "conv": code.Convolutional}[folder](None, None)
                 op.folder, op.name, op.load_args = folder, "none", args
                 return op
-            if ctx.get("cache"): # A restart: the definition as loaded before, in an operator of its own
-                op = copy.copy(code.cached(f"{folder}/{name}", **args))
+            from ...code import coding
+            restart = ctx.get("cache") # A restart: the definition as loaded before, in an operator of its own
+            if restart or coding.search_memo() is not None: # (a search: likewise, rpps.code.sharing)
+                op = copy.copy((code.cached if restart else code.shared)(f"{folder}/{name}", **args))
                 op._restart = False
             else:
                 op = code.load(f"{folder}/{name}", **args)
