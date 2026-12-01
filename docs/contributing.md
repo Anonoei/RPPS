@@ -46,7 +46,7 @@ csrc/rpps_native/    C++ kernels, built as rpps._native (optional)
 config/              JSON definitions, copied into the wheel as rpps/config
 tests/unit/          the test suite, a folder per package
 tests/support/       helpers the tests share; tests/vectors/ reference vectors
-tests/run_wheel_tests.py  the unit tests against an installed wheel (cibuildwheel)
+tests/run_wheel_tests.py  the kernel tests and examples against an installed wheel (cibuildwheel)
 examples/            one script per recommended way of doing a thing, each checking itself
 docs/                the guides (markdown; docs/api/, docs/profiles/ and the llms files are generated)
 projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 ...), each with a README
@@ -244,9 +244,9 @@ time.
 
 | Workflow | When | Does |
 |---|---|---|
-| `tests.yml` | push to `main` / `dev`, pull requests | fast tests on Python 3.12-3.14, Ubuntu and Windows (`-n auto`; Windows 45 min, Ubuntu 30); the oracle tests on 3.12; a no-kernel job; sdist → wheel and the examples in a clean venv; the docs build |
+| `tests.yml` | push to `main` / `dev`, pull requests | fast tests on Python 3.12-3.14, Ubuntu and Windows, and 3.12 on Linux arm64 (`-n auto`; x86_64 Ubuntu 30 min, the others 45); the oracle tests on 3.12; a no-kernel job; sdist → wheel and the examples in a clean venv; the docs build |
 | `deploy-docs.yml` | push to `main` | `python tools/builder.py -d` (Zensical) to GitHub Pages |
-| `python-publish.yml` | a GitHub release | cibuildwheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native`), checks the tag against the version, publishes by trusted publishing |
+| `python-publish.yml` | a GitHub release | cibuildwheel, a job a wheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`), checks the tag against the version, publishes by trusted publishing |
 
 To release: move CHANGELOG.md's "Unreleased" under the new version (every rename or removal under **Breaking**, with
 what replaces it); `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and

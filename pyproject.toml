@@ -77,7 +77,7 @@ push = false
 
 
 [tool.cibuildwheel]
-# Wheels for every CPython in requires-python (python-publish.yml); each must carry rpps._native
+# Wheels for every CPython in requires-python (python-publish.yml, a job each); each must carry rpps._native
 build = "cp312-* cp313-* cp314-*"
 skip = "*-musllinux_* *-win32"
 environment = { RPPS_REQUIRE_NATIVE = "1" }
