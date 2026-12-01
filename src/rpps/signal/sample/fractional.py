@@ -5,9 +5,9 @@ import numpy as np
 
 from ... import _accel
 from .sample import Sample
+from .. import settings
 
 _NATIVE = (np.float32, np.complex64) # What rpps._native.polyphase_read takes
-_CHUNK = 1 << 15 # Outputs gathered at a time by the Python reference: bounds its temporary to _CHUNK x taps
 
 def design_bank(taps, phases, cutoff, beta=7.0):
     """(phases + 1, taps) table of the interpolation filter: row p is the kernel for a read position p/phases of the way past a sample
@@ -31,8 +31,8 @@ def read_python(buf, table, pos, step, nout):
     nph = table.shape[0] - 1
     out = np.empty(nout, dtype=np.result_type(buf.dtype, np.float32))
     taps = np.arange(-half + 1, half + 1)
-    for a in range(0, nout, _CHUNK):
-        p = pos + step*np.arange(a, min(nout, a + _CHUNK))
+    for a in range(0, nout, settings.fractional.CHUNK):
+        p = pos + step*np.arange(a, min(nout, a + settings.fractional.CHUNK))
         i0 = p.astype(np.int64)
         ph = np.floor((p - i0)*nph + 0.5).astype(np.int64)
         out[a:a + len(p)] = np.einsum("nj,nj->n", buf[i0[:, None] + taps[None, :]], table[ph])

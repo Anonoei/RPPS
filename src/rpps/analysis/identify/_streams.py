@@ -2,6 +2,8 @@
 import numpy as np
 
 from ...symbol.mapping import hard_bits
+from .. import settings
+from ..._sentinel import SENTINEL
 
 # --- Bit streams from symbols -------------------------------------------------------------------------
 
@@ -57,11 +59,8 @@ def bit_streams(symbols, constellation, differential=True, keys=None):
 
 # --- One answer: which code a symbol stream carries ------------------------------------------------------
 
-CONV_SYMBOLS = 2**15 # Symbols the convolutional and block scans look at (the inner layers use all there are)
-REPEAT_AGREE = 0.5 # |sum y[n] y*[n+P]| / sum |y|^2 above this: the symbols repeat with period P
 
-
-def repeat_period(symbols, agree=REPEAT_AGREE, periods=3):
+def repeat_period(symbols, agree=SENTINEL, periods=3):
     """The period (symbols) the symbol stream repeats with, or None: fill, a test pattern or one frame sent again and again
 
     The symbols against themselves P later, |sum y[n] conj(y[n+P])| over the energy: about 1/sqrt(N) on data, the share
@@ -69,6 +68,8 @@ def repeat_period(symbols, agree=REPEAT_AGREE, periods=3):
     turns every product alike). The shortest P whose agreement is over `agree`, seen at least `periods` times over.
     One period is all the evidence such a stream holds: a code test counted over every copy finds structure that is
     only the copying (rpps.analysis.identify runs on one period)"""
+    if agree is SENTINEL:
+        agree = settings.streams.REPEAT_AGREE
     y = np.asarray(symbols, dtype=np.complex128)
     n = len(y)
     if n < 4*periods:

@@ -1,0 +1,24 @@
+"""Tuning values of rpps.profile, one class a module: change them here, or while running
+
+    rp.profile.settings.chart.DEPTH
+
+Each is read where it is used, so a change takes effect at the next call. It holds for this process only: spawned
+workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
+"""
+
+class chart: # rpps.profile._chart
+    DEPTH = 6 # Definitions used by definitions, followed this far
+
+class check: # rpps.profile._check
+    BYTES = 4096   # A loopback's data, unless the profile or the caller says
+    CHUNK = 64     # Bits of the sent data looked for in what comes out, piece by piece
+
+class catalogue: # rpps.profile.catalogue
+    TOL = 0.05 # A measured rate or width this close (relative) to a profile's agrees: blind estimates are good to a percent or so
+
+class decoder: # rpps.profile.decoder
+    EVIDENCE = 10.0 # nats the modulation must lead by before it picks a param (rpps.sync.detect: 10 never named noise)
+
+class runner: # rpps.profile.runner
+    MIN_SEGMENT = 1024 # Items at the re-run span's first step per piece, at least
+    MAX_REWINDS = 256  # Re-runs in one call before late changes are only reported

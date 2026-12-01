@@ -16,6 +16,7 @@ Coded data under the unique word is random-looking; data that repeats (idle fram
 import numpy as np
 
 from ...math.mask import runs
+from .. import settings
 
 class Frame:
     """`find`: period (symbols), uw_start (position in the period), uw_length (symbols), coherence (of the unique word,
@@ -38,7 +39,6 @@ def _normalized(y):
 
 RAYLEIGH_MEAN, RAYLEIGH_VAR = np.sqrt(np.pi)/2, 1 - np.pi/4 # |z| of a unit complex Gaussian
 HALF_NORMAL_MEAN, HALF_NORMAL_VAR = np.sqrt(2/np.pi), 1 - 2/np.pi # |z| of a unit real Gaussian
-PLAIN_TOP = 8 # Lags `comb_lags` also takes by their own correlation alone
 
 def comb_lags(za, min_lag, max_lag, top=32, mean=RAYLEIGH_MEAN, var=RAYLEIGH_VAR):
     """[(lag, z)] the lags in [min_lag, max_lag] a frame structure may repeat at, most significant first
@@ -50,7 +50,8 @@ def comb_lags(za, min_lag, max_lag, top=32, mean=RAYLEIGH_MEAN, var=RAYLEIGH_VAR
     to half the stream, each weighted by the signal it can hold (sqrt(n - kL)). That is what a fold of the stream at
     that lag measures, so a short word is a candidate about sqrt(frames) times sooner; magnitudes are summed, so a
     carrier left turning slowly (a residual offset, phase noise) or a polarity that changes costs only the coherence
-    across the multiples. The `top` lags by that sum, and the PLAIN_TOP lags by their own correlation alone (a
+    across the multiples. The `top` lags by that sum, and the settings.frames.PLAIN_TOP lags by their own correlation
+    alone (a
     structure seen once a frame at one lag only, which the sum spreads out)."""
     n = len(za)
     max_lag = min(max_lag, n//4)
@@ -76,7 +77,7 @@ def comb_lags(za, min_lag, max_lag, top=32, mean=RAYLEIGH_MEAN, var=RAYLEIGH_VAR
         den[m] += w[idx]**2
     z = num/np.sqrt(var*np.maximum(den, 1e-30))
     out = []
-    for score, n_top in ((z, top), (zl[L], PLAIN_TOP)):
+    for score, n_top in ((z, top), (zl[L], settings.frames.PLAIN_TOP)):
         got = 0
         for i in np.argsort(-score)[:8*n_top]: # One per peak: a lag next to a stronger one is its shoulder
             lag = int(L[i])

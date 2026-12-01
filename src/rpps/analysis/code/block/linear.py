@@ -2,9 +2,10 @@
 
 Rows of L bits from a stream of codewords of length n: when L is a multiple of n (and for most alignments when L = n), every
 row holds whole codewords at the same place, so the rows satisfy the code's parity checks and the matrix of rows is short of
-full rank. Random bits, or rows of any other length, are not (with `EXTRA` more rows than columns, a random matrix is short
-2^-EXTRA of the time). That finds the length; the alignment is where rows of n bits are shortest of rank; the checks are the
-null space of the rows (`recover_dual`, which tolerates some words with errors).
+full rank. Random bits, or rows of any other length, are not (with `settings.linear.EXTRA` more rows than columns, a
+random matrix is short 2^-settings.linear.EXTRA of the time). That finds the length; the alignment is where rows of n
+bits are shortest of rank; the checks are the null space of the rows (`recover_dual`, which tolerates some words with
+errors).
 
 Then what kind of code:
  cyclic (BCH, cyclic Hamming and Golay, shortened ones too): every codeword is a multiple of the generator g(x), so g is the
@@ -13,8 +14,9 @@ Then what kind of code:
  product (turbo product codes): rows are codewords of one code and, stacked n2 at a time, columns of another.
  LDPC: the checks found have low weight (`sparse_checks`, which takes soft values to pick the cleanest words).
 
-The rank methods need about n + EXTRA rows of n bits with few errors: lengths up to roughly sqrt(len(bits)), at a bit error
-rate well below 1/n^2 (after a decoder, or a strong signal). What they find is a Guess: decoded once saved.
+The rank methods need about n + settings.linear.EXTRA rows of n bits with few errors: lengths up to roughly
+sqrt(len(bits)), at a bit error rate well below 1/n^2 (after a decoder, or a strong signal). What they find is a Guess:
+decoded once saved.
 """
 from collections import Counter
 
@@ -23,13 +25,15 @@ import numpy as np
 from ....math.gf2 import rank, nullspace, pmod, pgcd, porder, berlekamp_massey, lfsr_taps
 from ....math.prob import z_critical
 from ...result import Hypothesis, Guess
+from ... import settings
+from ...._sentinel import SENTINEL
 
-EXTRA = 48 # Rows beyond the row length
-
-def deficiency(bits, L, offset=0, segments=3, extra=EXTRA):
+def deficiency(bits, L, offset=0, segments=3, extra=SENTINEL):
     """L minus the rank of rows of L bits from `offset`, the largest over `segments` stretches of the bits (an error in a row
     adds to the rank, so the cleanest stretch counts). 0 for random bits; the number of independent checks for a code. None
     when there are fewer than L + extra rows"""
+    if extra is SENTINEL:
+        extra = settings.linear.EXTRA
     b = np.asarray(bits, dtype=np.uint8)[offset:]
     W = L + extra
     total = len(b)//L
@@ -38,17 +42,21 @@ def deficiency(bits, L, offset=0, segments=3, extra=EXTRA):
     starts = sorted(set(np.linspace(0, total - W, segments).astype(int))) if segments > 1 else [0]
     return max(L - rank(b[s*L:(s + W)*L].reshape(W, L)) for s in starts)
 
-def alignment(bits, n, extra=EXTRA):
+def alignment(bits, n, extra=SENTINEL):
     """(offset, deficiency at each offset): where rows of n bits are shortest of rank"""
+    if extra is SENTINEL:
+        extra = settings.linear.EXTRA
     d = np.array([deficiency(bits, n, o, segments=2, extra=extra) or 0 for o in range(n)])
     return int(np.argmax(d)), d
 
-def find_length(bits, min_len=4, max_len=None, extra=EXTRA):
+def find_length(bits, min_len=4, max_len=None, extra=SENTINEL):
     """Codeword length of a binary block code: (n, offset, {length: deficiency}) or (None, None, deficiencies)
 
     The rank deficiency shows at multiples of n (and at n itself for most alignments): n is the smallest divisor of the
     first deficient length at which some alignment is deficient. Structure at most lengths (constant bits, a repetition)
     is not a block code."""
+    if extra is SENTINEL:
+        extra = settings.linear.EXTRA
     b = np.asarray(bits, dtype=np.uint8)
     max_len = max_len or int(np.sqrt(len(b)/1.2)) - extra
     defs = {}
@@ -69,13 +77,15 @@ def find_length(bits, min_len=4, max_len=None, extra=EXTRA):
             return _longer(b, n, off, max_len, extra) + (defs,)
     return None, None, defs
 
-def frame_units(rows, min_len=4, max_len=None, extra=EXTRA, trials=6, seed=0):
+def frame_units(rows, min_len=4, max_len=None, extra=SENTINEL, trials=6, seed=0):
     """The length of a block code whose words lie end to end from where each frame starts: rows are bits that each start
     at a frame's start (a burst's payload after its preamble, a frame's after its unique word), of any lengths. For each
     n the words at 0, n, 2n... of every row are stacked: a code of length n leaves them short of rank. Returns (n,
     deficiency) for the shortest that is, or (None, 0). Rows are many short frames where `find_length` wants one long
     stream: a code laid out per frame breaks at every frame's end there, here it doesn't. As for `find_length`, n + extra
     words at a time (a word with a bit error adds to the rank: fewer words, fewer of them), the best of `trials` draws"""
+    if extra is SENTINEL:
+        extra = settings.linear.EXTRA
     rows = [np.asarray(r, dtype=np.uint8) for r in rows if len(r)]
     if not rows:
         return None, 0
@@ -283,7 +293,7 @@ def _product(b, n1, k1, H1, n2, start):
 def _product_of(b, n, k, offset):
     """A code of length n that is a product: rows of a divisor n1 are codewords, columns of n/n1 too, and k = k1*k2"""
     for n1 in [d for d in range(3, n//3 + 1) if n % d == 0]:
-        if not (deficiency(b, n1, offset, extra=EXTRA) or 0):
+        if not (deficiency(b, n1, offset, extra=settings.linear.EXTRA) or 0):
             continue
         r1 = recover_dual(b, n1, offset, trials=20)
         if not r1["ok"]:
@@ -320,8 +330,6 @@ def trivial_checks(words, nk, hold=0.97):
     if not rows or rank(np.array(rows)) < nk:
         return None, None
     return fixed, same
-
-LOW_RATE = 4 # Codes of rate under 1/LOW_RATE get the looser fill tests
 
 def _majority(words):
     return (np.asarray(words[:400]).mean(axis=0) >= 0.5).astype(np.uint8)
@@ -385,7 +393,7 @@ def solve_block(bits, n=None, offset=None, llr=None, max_len=None, max_n2=128, s
     if soft: # the hard bits break checks often at this SNR: the soft score says how far from chance they are
         z = float(np.min(soft_score(H, np.asarray(llr, dtype=float)[offset:offset + W*n].reshape(W, n))))
     fixed, same = trivial_checks(words, n - k)
-    if fixed is None and k <= n//LOW_RATE: # A code this low a rate is rare; fill with a few bit errors is not
+    if fixed is None and k <= n//settings.linear.LOW_RATE: # A code this low a rate is rare; fill with a few bit errors is not
         fixed, same = trivial_checks(words, n - k, hold=0.9)
     if fixed is not None: # Bits that never change, or copy one another, every n bits: a frame's structure, not a code
         return [(Hypothesis("frame-blind", f"period {n} bits: {len(fixed)} bits fixed, {len(same)} pairs equal (framing or "
@@ -397,7 +405,7 @@ def solve_block(bits, n=None, offset=None, llr=None, max_len=None, max_n2=128, s
         return [(Hypothesis("frame-blind", f"a recurrence of degree {L} ({holds*100:.0f}% of bits): a PRBS, idle pattern or "
                             "test sequence, not an error-correcting code", z, {**base, "kind": "recurrence", "degree": L,
                                                                                  "taps": list(taps), "holds": holds}), None)]
-    if k <= n//LOW_RATE:
+    if k <= n//settings.linear.LOW_RATE:
         dist = (words != _majority(words)).mean(axis=1)
         if np.median(dist) < 0.1: # Most words the same pattern: fill, a carrier, a locked rate too high
             return [(Hypothesis("frame-blind", f"period {n} bits: most words within {np.median(dist)*100:.0f}% of one "
@@ -505,7 +513,7 @@ def soft_find_length(llr, min_len=4, max_len=128, offset=0, trials=3, seed=0):
     (a cyclic code holds at any; a frame start or a known offset for others)"""
     l = np.asarray(llr, dtype=float).reshape(-1)
     for n in range(min_len, max_len + 1):
-        if (len(l) - offset)//n < n + EXTRA:
+        if (len(l) - offset)//n < n + settings.linear.EXTRA:
             break
         r = soft_dual(l, n, offset, trials=trials, seed=seed)
         if r["ok"] and 0 < r["k"] < n:

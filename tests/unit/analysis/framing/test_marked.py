@@ -17,7 +17,7 @@ def channel_bits(name, bits, depth):
 
 def test_markers_are_the_profiles_own():
     m = MK.markers()
-    assert "ccsds_asm" in m and len(m["ccsds_asm"]) == 32 and all(len(b) >= MK.MIN_MARKER for b in m.values())
+    assert "ccsds_asm" in m and len(m["ccsds_asm"]) == 32 and all(len(b) >= rp.analysis.settings.marked.MIN_MARKER for b in m.values())
 
 def test_chance_of_a_random_word_decoding():
     """RS(255,223) corrects 16: a random word lands within 16 of a codeword about 3e-14 of the time"""

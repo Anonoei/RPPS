@@ -28,9 +28,8 @@ mask), so the noise outside the signal does not dilute the lines.
 import numpy as np
 
 from ...math import spectral
+from .. import settings
 
-HARMONICS = 12 # The highest harmonic of a rate a line is taken to be (lines weaken; any R has a high one near any f)
-CONSTANT_ENVELOPE = 1.2 # E|x|^4/(E|x|^2)^2 under this: FM, FSK, MSK, CPM (filtered PSK is 1.3 and more)
 KINDS = ("|x|^2", "x", "x^2", "x^4", "x^8", "|d|^2")
 ORDER_NAMES = {1: "a residual carrier / pilot", 2: "BPSK / ASK (2-fold)", 4: "QPSK / QAM / APSK (4-fold)",
                8: "8PSK (8-fold)", 12: "12-fold (an APSK outer ring)", 16: "16PSK (16-fold)"}
@@ -163,7 +162,7 @@ def comb_rate(lines, Fs, lo=0.0, explain=0.85):
         tol = 2e-3*f + 1e-6*Fs
         for g in (f, Fs - f):
             k = round(g/R)
-            if 1 <= k <= HARMONICS and abs(g - k*R) < tol: # the 61st harmonic of some R lands near anything
+            if 1 <= k <= settings.cyclic.HARMONICS and abs(g - k*R) < tol: # the 61st harmonic of some R lands near anything
                 return True
         return False
     cands = []
@@ -197,11 +196,9 @@ def symbol_instants(x, Fs, baud, beta=0.35, taps=8):
     n = np.arange(len(y))
     c = np.sum(np.abs(y)**2*np.exp(-2j*np.pi*baud*n/Fs))
     tau = (-np.angle(c)/(2*np.pi)*sps) % sps # c ~ exp(-j 2 pi tau/sps): the line peaks at tau
-    k = np.arange(int(np.ceil((REACH - tau)/sps)), int((len(y) - REACH - 1 - tau)//sps))
+    k = np.arange(int(np.ceil((settings.cyclic.REACH - tau)/sps)), int((len(y) - settings.cyclic.REACH - 1 - tau)//sps))
     from ...math import interp
     return interp.fractional(y, tau + k*sps, taps), tau
-
-REACH = 8
 
 def _at_symbols(x, Fs, baud, orders, pfa):
     """x^M lines of the symbols at their instants, each resolved to one frequency: a line at f in the symbol-rate spectrum
@@ -275,7 +272,7 @@ def _features(x, Fs, lo, hi, pfa, orders, mask):
         disc = min(sig_dd, key=lambda l: abs(l.freq - R))
         if abs(disc.freq - R) >= 2e-3*R:
             disc = spectral.Line("|d|^2", R, max(l.strength for l in sig_dd), min(l.pfa for l in sig_dd), True)
-    if disc is not None and env < CONSTANT_ENVELOPE:
+    if disc is not None and env < settings.cyclic.CONSTANT_ENVELOPE:
         # FSK / MSK / CPM: |x|^2 is flat on air, and the band filter's ripple puts lines (at twice the rate) in it
         out.update(baud=disc.freq, baud_line=disc, baud_from="|d|^2")
     elif base is not None:

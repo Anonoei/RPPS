@@ -1,0 +1,116 @@
+"""Tuning values of rpps.analysis, one class a module: change them here, or while running
+
+    rp.analysis.settings.linear.EXTRA
+
+Each is read where it is used, so a change takes effect at the next call. It holds for this process only: spawned
+workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
+"""
+
+class linear: # rpps.analysis.code.block.linear
+    EXTRA = 48 # Rows beyond the row length
+    LOW_RATE = 4 # Codes of rate under 1/LOW_RATE get the looser fill tests
+
+class rs: # rpps.analysis.code.block.rs
+    COMMON = (255, 204, 208, 207, 219, 225, 146, 126, 194, 160, 120) # DVB, ATSC, IESS-308/309/310, DSS, CCSDS (255), ...
+
+class tcm: # rpps.analysis.code.conv.tcm
+    CODE = 0.6 # A check's bias over the bias a code would have at this noise: more is a code
+
+class interleave: # rpps.analysis.code.interleave
+    RAILS = 16 # The most rails a blind search tries
+    SCREEN = 128 # The longest code a matrix rule is searched for
+
+class bits: # rpps.analysis.framing.bits
+    MARKER_PERIODS = 64  # Codewords enough to find a pattern of up to 16 markers (frame_markers: three of each, past the first half)
+
+class frames: # rpps.analysis.framing.frames
+    PLAIN_TOP = 8 # Lags `comb_lags` also takes by their own correlation alone
+
+class marked: # rpps.analysis.framing.marked
+    MAX_ERRORS = 2 # Bit errors a marker may have and still be one
+    MIN_MARKER = 16 # Markers shorter than this match random bits too often to frame anything
+    WORDS = 16 # Codewords a code hypothesis is scored on (at most)
+
+class payload: # rpps.analysis.framing.payload
+    WORD_AGREE = 0.9 # fixed_word: how often a word's position reaches `agree` (bit errors take some short of it)
+    WORD_DENSITY = 0.75 # and the least share of its positions that do: under it, structure of another kind (a scrambler's
+                        # keystream folded at a divisor of its period has columns agreeing far beyond chance, scattered, half of them)
+
+class randomness: # rpps.analysis.framing.randomness
+    ALPHA = 0.01
+
+class telemetry: # rpps.analysis.framing.telemetry
+    SMOOTH = 0.02    # s: the squared reference's smoothing
+    SPLIT = 2.5      # |mean|/std of |soft symbol| for symbols that split into two levels (noise alone gives about 1.3)
+    MANCHESTER = 0.9 # Fraction of chip pairs opposite for Manchester
+    FRAME_R = 0.1    # Autocorrelation peak for a frame period
+    MIN_FIXED = 0.05 # Fraction of a frame's bits fixed (beyond chance) for a frame
+    MIN_FRAME = 64
+    ABOVE = 4.0      # symmetry(): bins this many times the median count as signal
+    SYMMETRIC = 0.4  # symmetry(): sidebands that mirror about the carrier, as phase modulation's do
+    SIDEBANDS = 0.1  # symmetry(): their power to the carrier's: data in the phase, not a tone in noise
+
+class scans: # rpps.analysis.identify._scans
+    SCREEN_WORDS = 24 # Words an alignment is screened on before all of them are checked
+    FIRST_CHECKS = 8 # Checks tried on every word before the rest: a word not of the code fails one of them but for 2^-8
+    RS_WORDS = 12 # Words a Reed-Solomon hypothesis is scored on
+    RS_PROBE = 8 # Words tried first at every phase (zero syndromes)
+    RS_DECODE_PROBE = 3 # (decodes: a decode costs ~6 us; two of three decoding by chance ~3e-10 for RS(204,188))
+    SCAN_BRANCHES = 16 # An interleaver of more branches is tried with the codes a shipped profile decodes behind it
+
+class streams: # rpps.analysis.identify._streams
+    CONV_SYMBOLS = 2**15 # Symbols the convolutional and block scans look at (the inner layers use all there are)
+    REPEAT_AGREE = 0.5 # |sum y[n] y*[n+P]| / sum |y|^2 above this: the symbols repeat with period P
+
+class fsk: # rpps.analysis.modulation.fsk
+    ENVELOPE = 1.25 # E|x|^4/(E|x|^2)^2 in band over this: not constant envelope (8PSK RRC 0.35 is ~1.3-1.6)
+    REPEAT = 0.2 # A tone the same as the one before this much more often than 1/M: sampled at twice the rate
+    SPLIT = 2.5 # Width a cluster must shrink by when split for its halves to be two tones
+    ISI_GAUSSIAN = 0.06 # Neighbours pulling a symbol this far (tone spacings) off its tone: a pulse longer than a symbol
+
+class pm: # rpps.analysis.modulation.pm
+    BIMODAL = 2.5 # mean |soft symbol| over its scatter for data on the carrier (Es/N0 ~8 dB and up)
+    PATTERN = 0.8 # sign agreement at some lag up to 64 symbols over this: a pattern of tones, not data
+    MIN_SHARE = 0.05 # A carrier line holding less of the power than this is a pilot or a leak, not a PM carrier
+
+class framed: # rpps.analysis.signal_profile._framed
+    EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)
+    VERIFIED = 2 # Frames a step's check must pass (and pass a tenth of the time or more) for the step to count as verified
+    REFUTED = 3 # Frames a step's check must fail, passing under a tenth as often, for the step to count against the profile
+
+class measures: # rpps.analysis.signal_profile._measures
+    RATE_WIDTH = 0.85 # A signal narrower than this times its symbol rate wasn't timed at its rate
+    STRONG = 0.1      # A code re-encoding under this times a wrong code's mismatch confirms the rate it was found at
+    ESN0_GAP = 1.5 # dB: a linear carrier, locked, measures the Es/N0 its band's SNR gives to within about 1 dB (carriers on air
+                   # that decode cleanly come in 0.5-1 dB under; this leaves the band estimate a little room). Further under it,
+                   # the symbols don't sit on this constellation: not linear, a wrong rate, or carriers on top of each other
+    NEAR = 2**20 # Channel samples kept for rpps.analysis.spectrum.waveform
+    PM_OFFSET = 0.25 # A residual carrier this far (of the signal's width) from its centre isn't one: PM is symmetric about it
+    CARRIER_SHARE = 0.01 # Power share of the strongest spectral bin (of 8192) worth a residual-carrier analysis
+    SYMS = 2**18 # Tracked symbols kept for rpps.analysis.framing.frames
+
+class result: # rpps.analysis.signal_profile._result
+    MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
+
+class cyclic: # rpps.analysis.spectrum.cyclic
+    HARMONICS = 12 # The highest harmonic of a rate a line is taken to be (lines weaken; any R has a high one near any f)
+    CONSTANT_ENVELOPE = 1.2 # E|x|^4/(E|x|^2)^2 under this: FM, FSK, MSK, CPM (filtered PSK is 1.3 and more)
+    REACH = 8
+
+class find: # rpps.analysis.spectrum.find
+    TRACK_DB = 0.5 # a region's level moving more than this since it was read: read again
+
+class levels: # rpps.analysis.spectrum.levels
+    STEP_K = 3.0       # the line's step [noise deviations of the spectrum read: finer breaks sides on the noise,
+                       # coarser misses weak signals]
+    STEP_DB = 1.0      # and at least [dB]
+    HOLD = 0.05        # a run's sides hold when they move under this of its width (2 points at least) in a step
+    FILL = 0.75        # a thing whose sides what comes up out of it fills this much of is only them
+    LINE_BINS = 4
+    MIN_SNR = 3.0      # [dB]
+
+class scf: # rpps.analysis.spectrum.scf
+    TAIL = 1.15
+
+class waveform: # rpps.analysis.spectrum.waveform
+    COMB = 0.3 # The correlation at twice the lag, over the peak's, of a comb

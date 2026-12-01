@@ -4,7 +4,6 @@ import json
 import numpy as np
 
 FOUND, GUESS, UNSOLVED = "found", "guess", "unsolved"
-MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
 
 class Step:
     """One processing step. kind: what it does (channel, acquire, timing, carrier, map, fec, align, deinterleave,

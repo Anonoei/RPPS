@@ -45,8 +45,8 @@ import numpy as np
 
 from ..math.prob import mixture_variance
 from ..base import Stage
-
-FLAT = 0.9 # blind: noise eigenvalues flatter than this (geometric / arithmetic mean) are white noise
+from . import settings
+from .._sentinel import SENTINEL
 
 class Quality:
     """Es/N0, Eb/N0 and friends of a set of symbols (see `measure`)
@@ -241,11 +241,13 @@ def cyclic(x, sps, nseg=None, search=0.02, step=0.005):
     esn0 = float(10*np.log10(Es/N)) if N > 0 and Es > 0 else np.inf if Es > 0 else -np.inf
     return SNR(snr_db=esn0 - 10*np.log10(sps), esn0_db=esn0, beta=beta, sps=float(sps), n=len(x))
 
-def blind(x, sps, L=32, max_samples=16384, flat=FLAT):
+def blind(x, sps, L=32, max_samples=16384, flat=SENTINEL):
     """SNR of oversampled samples of one signal, from the band it leaves empty (see the module). None when it can't tell
 
     x: complex samples, the signal centred; sps: samples a symbol (at least 1.3). L: the window, eigenvalues of its
     covariance; max_samples: the most used. flat: how flat the noise eigenvalues must be (geometric over arithmetic mean)"""
+    if flat is SENTINEL:
+        flat = settings.quality.FLAT
     x = np.asarray(x, dtype=np.complex128)[:max_samples]
     n = len(x) - L + 1
     if sps < 1.3 or n < 8*L:

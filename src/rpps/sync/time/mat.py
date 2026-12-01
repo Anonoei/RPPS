@@ -6,6 +6,7 @@ from ... import _accel
 from ...base import Meta, Stage
 from ...signal.filters.shaping import rrc_pulse
 from ...math.interp import peak, fractional, REACH
+from .. import settings
 
 def matrix_mf(x, centres, sps, beta=0.2, span=8):
     """Matched filter + symbol sampling as a (banded) matrix: y = W @ x
@@ -87,15 +88,14 @@ def best_tau(x, sps, beta=0.2, span=8, lo=0, hi=None, grid=16):
     count = np.array([len(k) for k in ks], dtype=np.float64)
     which = np.repeat(np.arange(grid), [len(k) for k in ks])
     energy = np.zeros(grid)
-    for a in range(0, len(pos), TAU_CHUNK):
-        y = fractional(z, pos[a:a + TAU_CHUNK], taps)
-        energy += np.bincount(which[a:a + TAU_CHUNK], weights=(y.real.astype(np.float64)**2 + y.imag.astype(np.float64)**2),
+    for a in range(0, len(pos), settings.mat.TAU_CHUNK):
+        y = fractional(z, pos[a:a + settings.mat.TAU_CHUNK], taps)
+        energy += np.bincount(which[a:a + settings.mat.TAU_CHUNK],
+                              weights=(y.real.astype(np.float64)**2 + y.imag.astype(np.float64)**2),
                               minlength=grid)
     energy = np.divide(energy, count, out=np.zeros(grid), where=count > 0)
     g, d = peak(energy, circular=True, log=False)
     return ((g + d)*sps/grid) % sps, float(energy[g])
-
-TAU_CHUNK = 1 << 16 # Symbol instants interpolated at a time by best_tau
 
 def _best_tau_rows(x, sps, beta=0.2, span=8, lo=0, hi=None, grid=16):
     """best_tau by the filter matrix, rebuilt for each candidate timing: for segments too short to convolve"""

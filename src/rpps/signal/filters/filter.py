@@ -5,11 +5,10 @@ import numpy as np
 from ...base import Meta, Stage
 from ... import _accel
 from .convolve import convolve, fft_pays
+from .. import settings
 
 class Filter(Stage):
     pass
-
-NATIVE_TAPS = 256 # Up to this many taps the native direct filter is faster than FFT blocks at any block length
 
 class FIR(Filter):
     """Causal FIR that carries its history across blocks: len(out) == len(in)"""
@@ -31,7 +30,7 @@ class FIR(Filter):
         buf = np.concatenate((hist, samples))
         taps = np.asarray(taps)
         if (_accel.native is not None and buf.dtype == np.complex64 and taps.dtype.kind == "f"
-                and (len(taps) <= NATIVE_TAPS or not fft_pays(len(buf), len(taps)))):
+                and (len(taps) <= settings.filter.NATIVE_TAPS or not fft_pays(len(buf), len(taps)))):
             # The C++ dot products (vectorised, on several threads) beat FFT blocks up to a few hundred taps, and
             # np.convolve (neither) wherever that would run
             out = _accel.native.fir_decimate(buf, np.ascontiguousarray(taps, dtype=np.float64), keep, 1, len(samples))

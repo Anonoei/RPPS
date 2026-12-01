@@ -7,6 +7,10 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- Module-level tuning constants moved to a `settings.py` in each package (`analysis`, `code`, `grid`, `math`,
+  `profile`, `sequence`, `signal`, `symbol`, `sync`, `wave`), one class a module: `rpps.analysis.modulation.fsk.ENVELOPE`
+  is `rpps.analysis.settings.fsk.ENVELOPE`. A leading underscore is dropped, and `_measures`, `_scans` and the like
+  are `measures`, `scans`. A value changed while running holds at the next call, in that process.
 - `analysis.spectrum.cyclic.lines` and `Line` moved to `rpps.math.spectral`.
 - `analysis.modulation.cumulants` moved to `rpps.sync.cumulants`; only `classify` (stable API) stays under the old name,
   with a `DeprecationWarning`, until the next release.

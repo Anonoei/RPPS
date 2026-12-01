@@ -43,6 +43,7 @@ from ... import _effort
 from ...math.mask import runs
 from . import levels
 from .signal import Burst, Signal, Survey
+from .. import settings
 
 # --- statistics (no scipy)
 
@@ -704,14 +705,12 @@ class Finder:
 
 # --- a Finder's regions from step to step
 
-TRACK_DB = 0.5 # a region's level moving more than this since it was read: read again
-
 def _same(recs, a, b, lvl):
     """The region of the last step that a..b (level lvl dB) is still: its bins to 2% of its width, its level to
-    TRACK_DB; None"""
+    settings.find.TRACK_DB; None"""
     tol = max(2, int(0.02*(b - a)))
     for r in recs:
-        if abs(a - r["a"]) <= tol and abs(b - r["b"]) <= tol and abs(lvl - r["lvl"]) <= TRACK_DB:
+        if abs(a - r["a"]) <= tol and abs(b - r["b"]) <= tol and abs(lvl - r["lvl"]) <= settings.find.TRACK_DB:
             return r
     return None
 

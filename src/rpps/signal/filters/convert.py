@@ -18,8 +18,7 @@ import numpy as np
 
 from ... import _config
 from . import iir as _iir
-
-MAX_BYTES = 64 * 2**20 # Coefficient files are small: anything bigger is the wrong file
+from .. import settings
 
 # Raw dtypes by pysdrlib's names (rp.source.formats): a complex format is named by the bits of its I alone, as in SigMF, so
 # cf32 is two float32 (numpy complex64) and cf64 two float64
@@ -110,7 +109,7 @@ def read_table(path, fmt=None, dtype=None, key=None):
     fmt: text, npy, npz, raw, source, coe (default from the extension). dtype: for raw files, f16 f32 f64 cf32 cf64 i8t ui8 i16t i32t (pysdrlib's names)
     or a numpy dtype string. key: the array to take from an .npz"""
     path = Path(path)
-    if path.stat().st_size > MAX_BYTES:
+    if path.stat().st_size > settings.convert.MAX_BYTES:
         raise ValueError(f"{path.name} is {path.stat().st_size} bytes: that is not a coefficient file")
     ext = path.suffix.lower()
     fmt = fmt or EXTENSIONS.get(ext)

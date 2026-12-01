@@ -9,15 +9,17 @@ The likelihood needs the noise. Fitted per candidate (each its own variance, the
 included), a denser constellation explains noise better, so at low SNR the densest candidate won (noise alone was named
 32APSK, QPSK at 4 dB 64QAM): the generalised likelihood's known bias to higher orders. So each candidate is scored at
 its own Es/N0 from the symbols' moments (rpps.sync.quality.m2m4: what that candidate's kurtosis says the signal and
-noise are; the quasi-hybrid likelihood test), unless the fit's own winner reads over FIT_MIN dB: there the fit is
-right and M2M4 fades (for QAM), so the fit; at the caller's Es/N0 when it gives one (`esn0=`, from a known sequence: rpps.sync.quality.from_sequence
-on a Zadoff-Chu). It needs nothing but the symbols. With the rate given, BPSK is named 7 dB lower, QPSK from 1.75 dB
-(it was 4.75), 32QAM and the APSKs 1.75 dB lower; 64QAM's 10 dB is honest now (tools/bench_modclass.py).
+noise are; the quasi-hybrid likelihood test), unless the fit's own winner reads over settings.acquire.FIT_MIN dB: there
+the fit is right and M2M4 fades (for QAM), so the fit; at the caller's Es/N0 when it gives one (`esn0=`, from a known
+sequence: rpps.sync.quality.from_sequence on a Zadoff-Chu). It needs nothing but the symbols. With the rate given, BPSK
+is named 7 dB lower, QPSK from 1.75 dB (it was 4.75), 32QAM and the APSKs 1.75 dB lower; 64QAM's 10 dB is honest now
+(tools/bench_modclass.py).
 
 `min_evidence` makes detect say it doesn't know (mod None, the leader in `best`) rather than name a guess: when the
-leader doesn't beat Gaussian noise of the same power by NULL_MARGIN nats in all (`Detection.over_noise`: is there a
-constellation at all), or doesn't lead the runner-up by min_evidence nats (`Detection.evidence`: which one). 10 nats
-never named noise; it named 8PSK as 16PSK and 16QAM as 64QAM now and then at 8 dB, and at 0-4 dB names 9-22%.
+leader doesn't beat Gaussian noise of the same power by settings.acquire.NULL_MARGIN nats in all
+(`Detection.over_noise`: is there a constellation at all), or doesn't lead the runner-up by min_evidence nats
+(`Detection.evidence`: which one). 10 nats never named noise; it named 8PSK as 16PSK and 16QAM as 64QAM now and then at
+8 dB, and at 0-4 dB names 9-22%.
 """
 from types import SimpleNamespace
 
@@ -32,10 +34,8 @@ from . import cumulants
 from .rate import find_baud, find_rolloff, nearest_rolloff
 from .time.mat import matrix_mf, centres_in, best_tau
 from .quality import measure, decide, errors, summary, m2m4
-
-FIT_MIN = 12.5     # dB: the fit's winner reading over this is scored by the fit, else by M2M4 (measured: 12 dips at
-                   # 8 dB, where the leaning fit over-reads, 14 at 14-16 dB, where M2M4 fades)
-NULL_MARGIN = 10.0 # nats: what the leader must beat Gaussian noise by for min_evidence (noise alone: 1 block in 60)
+from . import settings
+from .._sentinel import SENTINEL
 
 class Detection:
     """Result of `detect`. Acquire stamps it on its blocks: meta.det
@@ -181,39 +181,34 @@ def _carrier(y, M, pad=4):
         turned = np.angle(np.sum(y1**M))
     return y1, cfo, turned
 
-LADDER = (2, 4, 8, 12, 16) # The powers stepped through: a PSK's point count, an APSK's outer ring's
-LINE_PFA = 1e-4 # The chance noise gives a line that counts (rpps.math.spectral.lines)
-SEEN = 0.1 # |E s^M| a constellation needs to make the line at M
-SURE = 0.8 # |E s^M| that would have shown at a lower power (32QAM's 0.73 at 8 falls short of a line at times)
-HELD = 0.5 # What a line holds of unit symbols' power M to count: less may be a part of them (a BPSK preamble)
-LINE_MIN = 256 # Symbols under which no line is looked for
-
 def first_line(y):
-    """The first power M of LADDER at which symbols y**M show a carrier line, None for none
+    """The first power M of settings.acquire.LADDER at which symbols y**M show a carrier line, None for none
 
-    y: unit rms. A line counts when it holds HELD. None too where y itself has one (DC, a spur, a repeating pattern:
-    every power would show its own) and under LINE_MIN symbols"""
-    if len(y) < LINE_MIN:
+    y: unit rms. A line counts when it holds settings.acquire.HELD. None too where y itself has one (DC, a spur, a
+    repeating pattern: every power would show its own) and under settings.acquire.LINE_MIN symbols"""
+    if len(y) < settings.acquire.LINE_MIN:
         return None
     w = np.hanning(len(y))
     def shows(z, held=0.0):
-        found = spectral.lines(z, 1.0, -0.5, 0.5, LINE_PFA, top=1)
+        found = spectral.lines(z, 1.0, -0.5, 0.5, settings.acquire.LINE_PFA, top=1)
         return bool(found) and found[0].significant and (
             not held or abs(np.sum(z*w*np.exp(-2j*np.pi*found[0].freq*np.arange(len(z))))) >= held*np.sum(w))
     if shows(y):
         return None
-    return next((M for M in LADDER if shows(y**M, HELD)), None)
+    return next((M for M in settings.acquire.LADDER if shows(y**M, settings.acquire.HELD)), None)
 
 def worth_scoring(cands, M):
     """The candidates {name: points} a first line at power M (`first_line`) leaves possible
 
-    Those that make a line there (SEEN) and none surely lower (SURE); at least two, so that the winner has something to
-    lead (alone, the one nearest it in points joins it: what it is most often taken for). All of them with no line, or
-    none that could make it"""
+    Those that make a line there (settings.acquire.SEEN) and none surely lower (settings.acquire.SURE); at least two, so
+    that the winner has something to lead (alone, the one nearest it in points joins it: what it is most often taken
+    for). All of them with no line, or none that could make it"""
     if M is None or len(cands) <= 2:
         return cands
     moment = lambda pts, L: abs(np.mean(pts**L))
-    keep = [n for n, p in cands.items() if moment(p, M) >= SEEN and all(moment(p, L) < SURE for L in LADDER if L < M)]
+    lower = [L for L in settings.acquire.LADDER if L < M]
+    keep = [n for n, p in cands.items()
+            if moment(p, M) >= settings.acquire.SEEN and all(moment(p, L) < settings.acquire.SURE for L in lower)]
     if not keep:
         return cands
     if len(keep) < 2:
@@ -292,14 +287,15 @@ def _score(y, pts, iters=8, esn0=None):
 
 def score_all(ycs, esn0=None):
     """Scores of {name: (corrected unit-rms symbols, points)} and how they were made: at the caller's esn0 ("given"); each
-    fitting its own variance when the fit's winner reads over FIT_MIN dB ("fit"); else each at its own M2M4 Es/N0
+    fitting its own variance when the fit's winner reads over settings.acquire.FIT_MIN dB ("fit"); else each at its own
+    M2M4 Es/N0
     ("moments")"""
     if esn0 is not None:
         return {n: score(y, p, esn0=esn0) for n, (y, p) in ycs.items()}, "given"
     fits = {n: _score(y, p) for n, (y, p) in ycs.items()}
     fit = {n: f[0] for n, f in fits.items()}
     var = fits[max(fit, key=fit.get)][1] # per axis, unit-rms y: signal 1 - 2 var
-    if 10*np.log10(max(1 - 2*var, 1e-12)/(2*var)) > FIT_MIN:
+    if 10*np.log10(max(1 - 2*var, 1e-12)/(2*var)) > settings.acquire.FIT_MIN:
         return fit, "fit"
     return {n: score(y, p, esn0=m2m4(y, p)) for n, (y, p) in ycs.items()}, "moments"
 
@@ -325,19 +321,18 @@ def track_timing(x, sps, beta, span=8, rounds=2):
     tau, _e = best_tau(x, sps, beta, span)
     return sps, tau
 
-BETAS = (0.2, 0.25, 0.35) # The roll-offs always tried; the spectrum's nearest standard one (rate.ROLLOFFS) joins them
-
 def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evidence=None):
     """Find symbol rate, timing, modulation, frequency offset and phase from baseband samples
 
     x: complex baseband at Fs, with the signal of interest centred and filtered
     names: candidate modulations, default `candidates()`'s (the PSK, QAM and APSK definitions)
-    betas: RRC roll-offs to try; None: BETAS and the standard roll-off nearest the spectrum's (rate.find_rolloff: the
-        likelihood can't tell 0.05 from 0.15, the edges can), which `rolloff` records
+    betas: RRC roll-offs to try; None: settings.acquire.BETAS and the standard roll-off nearest the spectrum's
+    (rate.find_rolloff: the likelihood can't tell 0.05 from 0.15, the edges can), which `rolloff` records
     baud: the symbol rate when already known (a channel plan, rpps.analysis.spectrum.cyclic): timing refines it, no search
     esn0: the Es/N0 when known (rpps.sync.quality.from_sequence on a known sequence): every candidate is scored at it
-    min_evidence: nats the winner must lead the runner-up by in all (Detection.evidence), with it NULL_MARGIN over
-        Gaussian noise (Detection.over_noise), or mod is None and `best` holds the leader (see the module)
+    min_evidence: nats the winner must lead the runner-up by in all (Detection.evidence), with it
+    settings.acquire.NULL_MARGIN over Gaussian noise (Detection.over_noise), or mod is None and `best` holds the leader
+    (see the module)
     Returns a Detection; its tau is relative to x[0].
     """
     cands = candidates(names)
@@ -345,7 +340,7 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
     rolloff = None
     if betas is None:
         rolloff = find_rolloff(x, Fs, baud0)[0] if baud0 > 0 else None
-        betas = tuple(sorted(set(BETAS) | ({nearest_rolloff(rolloff)} if rolloff is not None else set())))
+        betas = tuple(sorted(set(settings.acquire.BETAS) | ({nearest_rolloff(rolloff)} if rolloff is not None else set())))
     best = None
     for beta in betas:
         sps, tau = track_timing(x, Fs/baud0, beta, span)
@@ -374,7 +369,7 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
                 drift=float(2*c/(2*np.pi)*baud**2) # (cycles a symbol^2 at baud^2: Hz/s)
             ))
     det = best[1]
-    if min_evidence is not None and (det.over_noise < NULL_MARGIN or det.evidence < min_evidence):
+    if min_evidence is not None and (det.over_noise < settings.acquire.NULL_MARGIN or det.evidence < min_evidence):
         det.mod = None
     return det
 
@@ -435,7 +430,7 @@ class Lock:
             det.line = line
             if det.mod is None:
                 raise NoLock(f"modulation unclear: {det.best} leads by {det.evidence:.0f} nats (needs {min_evidence:g})"
-                             if det.over_noise >= NULL_MARGIN else
+                             if det.over_noise >= settings.acquire.NULL_MARGIN else
                              f"nothing like a constellation: {det.over_noise:.0f} nats over Gaussian noise", line)
             lk = cls._make(x, Fs, det, candidates([det.mod])[det.mod], span, det, drop_db, drift)
         return cls._made(lk, x, det, at)
@@ -673,15 +668,16 @@ class Lock:
     def __repr__(self):
         return f"<Lock {self.det}{', stale: ' + self.stale if self.stale else ''}>"
 
-ONSET_BLOCK = 256 # Samples a block of `onset`'s power profile
-ONSET_LEVEL = 0.25 # A block under this share of the median block's power is before the signal comes on
-
-def onset(x, block=ONSET_BLOCK, level=ONSET_LEVEL):
+def onset(x, block=SENTINEL, level=SENTINEL):
     """Where a signal comes on in x. The first block whose power reaches `level` of the median block's (0 when the
     first does, or when x is short). A stretch of nothing or of noise well under the signal at x's start is left out of
     an estimate made on x (a burst, a carrier switched on after the recording started); at low SNR the noise before the
     signal is not that far under it, and x is taken whole. A signal on for under half of x is not found this way (the
     median is the noise's): a later, longer x finds it"""
+    if block is SENTINEL:
+        block = settings.acquire.ONSET_BLOCK
+    if level is SENTINEL:
+        level = settings.acquire.ONSET_LEVEL
     x = np.asarray(x)
     k = len(x)//block
     if k < 4:

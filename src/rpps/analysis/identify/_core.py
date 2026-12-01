@@ -5,7 +5,7 @@ from ...code.coding import puncture_period, cached
 from ..result import Hypothesis, Report, pick
 from ..code.conv.mother import scan_defined_conv, guess_conv
 from ..code.block.linear import recover_dual
-from ..framing.bits import frame_markers, MARKER_PERIODS, scan_hdlc
+from ..framing.bits import frame_markers, scan_hdlc
 from ..framing.marked import layer
 from ..code.block import linear as blind_block
 
@@ -13,7 +13,8 @@ from ._blind import _blind, _llrs, solve
 from ._detection import CodeDetection
 from ._profiles import _finish, _profile_codes
 from ._scans import config_blocks, decode_tail, detect_fec, guess_block, scan_block, scan_rs
-from ._streams import CONV_SYMBOLS, _constellation, bit_streams, diff_alphabets, repeat_period
+from ._streams import _constellation, bit_streams, diff_alphabets, repeat_period
+from .. import settings
 
 def identify(symbols, constellation, names=None, blind=False, differential=True, profiles=True, baud=None, prior=None, measured=None):
     """Which code from config/fec timed, carrier-corrected symbols carry, under which map, and how to decode it
@@ -54,7 +55,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
     out = CodeDetection(mod=c.name, n=len(y))
     if len(y) < 1024:
         return out
-    head = bit_streams(y[:CONV_SYMBOLS], c, differential)
+    head = bit_streams(y[:settings.streams.CONV_SYMBOLS], c, differential)
     pre = [{"sync": "timing"}]
 
     def symbol_steps(key):
@@ -67,7 +68,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
                  **({"mapping": turned} if turned else {})}]
 
     tried = [] # Every tier's hypotheses: the report when nothing stands out
-    same = prior is not None and prior.n is not None and prior.n >= CONV_SYMBOLS and len(y) >= CONV_SYMBOLS \
+    same = prior is not None and prior.n is not None and min(prior.n, len(y)) >= settings.streams.CONV_SYMBOLS \
         and prior.report is not None # The configured scans would see what prior's saw
     if same and not prior.found:
         out.report, out.complete = prior.report, True # Nothing configured there: on to the blind tools, if any
@@ -75,7 +76,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
     if same and prior.kind == "conv":
         rep = prior.report # (the convolutional tier's own report: the pick below makes the same choice)
     else:
-        hyps, trials = scan_defined_conv(head, names, llrs=_llrs(y[:CONV_SYMBOLS], c, head))
+        hyps, trials = scan_defined_conv(head, names, llrs=_llrs(y[:settings.streams.CONV_SYMBOLS], c, head))
         rep = Report(hyps, trials, None)
     tried.append(rep)
     conv = pick(rep.hyps, rep.z_crit, lambda h: h.params["mismatch"]/h.params["baseline"],
@@ -133,7 +134,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
             p = rs.params
             n = cached(f"block/{rs.name}").encoder.den
             pat, _ = frame_markers(info ^ p["polarity"], n, p["bit_offset"], p["byte_phase"])
-            if pat is None and len(info)//(n*8) < MARKER_PERIODS:
+            if pat is None and len(info)//(n*8) < settings.bits.MARKER_PERIODS:
                 out.complete = False # Too few codewords to see the markers that start them: more symbols may show them
             if pat is not None:
                 p["pattern"] = pat
@@ -194,7 +195,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
 
     tried.append(rep)
     out.report = Report([h for r in tried for h in r.hyps], sum(r.trials for r in tried), None)
-    out.complete = len(y) >= CONV_SYMBOLS # The scans above look no further: more symbols would not change this
+    out.complete = len(y) >= settings.streams.CONV_SYMBOLS # The scans above look no further: more symbols would not change this
     return _blind_tiers(out, head, c, y) if blind else out
 
 
@@ -215,12 +216,12 @@ def _framed_layer(y, c, differential):
 def _blind_tiers(out, head, c, y):
     """identify's blind tools, when no configured code fits: a mother code's unknown puncture, a block code, an unknown
     convolutional code (_blind), else detect_fec's guess"""
-    found = _blind(head, c, y[:CONV_SYMBOLS])
+    found = _blind(head, c, y[:settings.streams.CONV_SYMBOLS])
     if found:
         _attach(out, found)
         return out
     sub = {k: v for k, v in head.items() if k[0] == "abs"}
-    brep = detect_fec(sub, max_offsets=32, llrs=_llrs(y[:CONV_SYMBOLS], c, sub))
+    brep = detect_fec(sub, max_offsets=32, llrs=_llrs(y[:settings.streams.CONV_SYMBOLS], c, sub))
     out.report = brep
     v = brep.verdict
     if v is not None:

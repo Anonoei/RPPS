@@ -4,8 +4,7 @@ import heapq
 import numpy as np
 
 from ...math.gf2 import eliminate_packed, pack_rows, unpack_rows
-
-CHUNK = 64 # Codewords encoded at a time: bounds the memory of a long batch
+from .. import settings
 
 def _segments(checks, rows):
     """(every variable of the checks `rows` one after the other, where each check starts)"""
@@ -84,7 +83,7 @@ class Substitution:
         self.solve = self._invert()
         if self.rest is not None and len(rest) > len(self.guess): # Redundant checks: they must hold for any message
             rng = np.random.default_rng(0)
-            c = self.encode(rng.integers(0, 2, (CHUNK, len(self.info))))
+            c = self.encode(rng.integers(0, 2, (settings.sparse.CHUNK, len(self.info))))
             if self._open(c.T.astype(np.uint8)).any():
                 raise ValueError("Message positions are not an information set of this code")
 
@@ -122,8 +121,8 @@ class Substitution:
         """Codewords (W, n) bool of messages (W, k)"""
         u = np.asarray(u, dtype=np.uint8).reshape(-1, len(self.info))
         out = np.zeros((len(u), self.n), dtype=bool)
-        for a in range(0, len(u), CHUNK):
-            m = u[a:a + CHUNK].T
+        for a in range(0, len(u), settings.sparse.CHUNK):
+            m = u[a:a + settings.sparse.CHUNK].T
             values = np.zeros((self.n, m.shape[1]), dtype=np.uint8)
             values[self.info] = m
             self._run(values)
@@ -134,5 +133,5 @@ class Substitution:
                 values[self.info] = m
                 values[self.guess] = unpack_rows(found, len(self.guess)).T
                 self._run(values)
-            out[a:a + CHUNK] = values.T.astype(bool)
+            out[a:a + settings.sparse.CHUNK] = values.T.astype(bool)
         return out

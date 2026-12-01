@@ -1,13 +1,10 @@
 """FFT convolution for long filters"""
 import numpy as np
-
-_DIRECT = 16        # Filters shorter than this are cheaper to convolve directly
-_MIN_SIGNAL = 4096  # and so are short signals
-_GROUP = 1 << 18    # Samples per FFT call: the blocks of that many go through together
+from .. import settings
 
 def fft_pays(nx, nh):
     """Is convolving nx samples with nh taps cheaper by FFT blocks than directly"""
-    return not (nh < _DIRECT or nx < _MIN_SIGNAL or nh*8 > nx)
+    return not (nh < settings.convolve.DIRECT or nx < settings.convolve.MIN_SIGNAL or nh*8 > nx)
 
 def convolve(x, h, mode="full"):
     """Convolution of the signal `x` with the filter `h` by overlap-add FFT blocks when that is cheaper than `np.convolve`
@@ -42,7 +39,7 @@ def convolve(x, h, mode="full"):
         xp[nh - 1:nh - 1 + nx] = x
         win = np.lib.stride_tricks.sliding_window_view(xp, n)[::step][:nb]
         out = np.empty(nb*step, dtype=dt)
-        group = max(1, _GROUP//n) # rows per FFT call: bounded memory
+        group = max(1, settings.convolve.GROUP//n) # rows per FFT call: bounded memory
         for g in range(0, nb, group):
             y = inv(fwd(win[g:g + group], n, axis=1)*H, axis=1, **kw)
             out[g*step:(g + len(y))*step] = y[:, nh - 1:].reshape(-1)

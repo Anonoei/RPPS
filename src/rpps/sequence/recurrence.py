@@ -24,6 +24,7 @@ import threading
 import numpy as np
 
 from ..math.gf2 import berlekamp_massey, fir, recur
+from . import settings
 
 
 def _bits(v, L, order="lsb"):
@@ -94,7 +95,6 @@ class _Component:
 
 _COMPONENTS = {}
 _COMPONENTS_LOCK = threading.Lock()
-MAX_COMPONENTS = 1024 # Kept shared, the oldest forgotten first (seeds and arguments a header gives make new ones)
 
 def _component(obj):
     """The component of this definition: made once per process and shared, since its bits are the same wherever they are used
@@ -104,7 +104,7 @@ def _component(obj):
         c = _COMPONENTS.get(key)
         if c is None:
             c = _COMPONENTS[key] = _Component(obj)
-            while len(_COMPONENTS) > MAX_COMPONENTS:
+            while len(_COMPONENTS) > settings.recurrence.MAX_COMPONENTS:
                 _COMPONENTS.pop(next(iter(_COMPONENTS)))
     return c
 

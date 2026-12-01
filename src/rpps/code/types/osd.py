@@ -8,12 +8,10 @@ from ... import _accel, _config
 from ._code import _code, register, word_errors, as_llr
 from .soft import accepted
 from ...math.gf2 import pack_rows, unpack_rows, eliminate_packed, rref
+from .. import settings
 
 MAX_ORDER = 3
-MAX_N = 4096          # Longest code: an elimination of k x n bits per word
-MAX_PATTERNS = 1 << 26 # Error patterns per word
 SCALE = 1 << 30       # The largest reliability of a word as an integer: sums are exact, the C++ kernel picks the same word
-BATCH = 64            # Words eliminated before they are searched together
 
 class CrcCheck:
     """A CRC the message carries in its last `width` bits, of the bits before it followed by `pad` zeros (FT8: 77 bits,
@@ -75,8 +73,8 @@ class osd(_code):
     def from_encoder(cls, log, enc, **kw):
         """The decoder of the linear code `enc`: its generator is what it encodes unit messages to"""
         k, n = enc.num*enc.unit, enc.den*enc.unit
-        if n > MAX_N:
-            raise ValueError(f"osd: codewords of {n} bits (at most {MAX_N})")
+        if n > settings.osd.MAX_N:
+            raise ValueError(f"osd: codewords of {n} bits (at most {settings.osd.MAX_N})")
         G = np.asarray(enc.encode(np.eye(k, dtype=bool).reshape(-1))).astype(np.uint8).reshape(-1, n)
         u = np.random.default_rng(0).integers(0, 2, (4, k)).astype(bool)
         c = np.asarray(enc.encode(u.reshape(-1))).astype(np.uint8).reshape(-1, n)
@@ -91,8 +89,8 @@ class osd(_code):
         self.order = int(order)
         if not 0 <= self.order <= MAX_ORDER:
             raise ValueError(f"osd: order {order}, 0..{MAX_ORDER}")
-        if sum(comb(k, i) for i in range(self.order + 1)) > MAX_PATTERNS:
-            raise ValueError(f"osd: order {self.order} of k = {k} is more than {MAX_PATTERNS} patterns a word")
+        if sum(comb(k, i) for i in range(self.order + 1)) > settings.osd.MAX_PATTERNS:
+            raise ValueError(f"osd: order {self.order} of k = {k} is more than {settings.osd.MAX_PATTERNS} patterns a word")
         self.generator, self.check, self.margin = G, check, margin
         R, piv = rref(np.concatenate((G, np.eye(k, dtype=np.uint8)), axis=1), n)
         if len(piv) != k:
@@ -116,8 +114,8 @@ class osd(_code):
         llr = np.asarray(llr, dtype=np.float64).reshape(-1, self.den)
         by = llr if ranking is None else np.asarray(ranking, dtype=np.float64).reshape(llr.shape)
         out = np.zeros(llr.shape, dtype=bool)
-        for a in range(0, len(llr), BATCH):
-            out[a:a + BATCH] = self._words(by[a:a + BATCH])
+        for a in range(0, len(llr), settings.osd.BATCH):
+            out[a:a + settings.osd.BATCH] = self._words(by[a:a + settings.osd.BATCH])
         ok = np.ones(len(llr), dtype=bool)
         K = self.num
         if self.check is not None and len(llr):

@@ -9,6 +9,7 @@ from ..signal.filters.iir import RunningMean
 from ..signal.filters.filter import FIR
 from ..signal.filters.impl.designer import designer
 from .fm import discriminate
+from . import settings
 
 class AMDemod(Stage):
     """Envelope detector: |x| with the carrier (DC) removed by a slow running mean (alpha: how fast the mean follows, the
@@ -75,8 +76,6 @@ class Measurements:
         bits = [f"{k} {getattr(self, k):.4g}" for k in self.__slots__[1:] if getattr(self, k) is not None]
         return f"<Measurements {self.kind}: " + ", ".join(bits) + ">"
 
-TONE_FRACTION = 0.5 # A tone holding this much of the audio's power is a test tone: SINAD is measured against it
-
 def _band(x, Fs, lo, hi):
     """x with only the frequencies in [lo, hi] Hz kept (a mask on its spectrum: no delay, no state); x itself when that is
     all of them"""
@@ -96,7 +95,7 @@ def _band_real(a, Fs, hi):
     return np.fft.irfft(A, len(a))
 
 def _tone(audio, Fs):
-    """(tone Hz, SINAD dB) when one tone holds TONE_FRACTION of the audio's power, else (None, None)"""
+    """(tone Hz, SINAD dB) when one tone holds settings.analog.TONE_FRACTION of the audio's power, else (None, None)"""
     a = np.asarray(audio, dtype=np.float64)
     if len(a) < 64:
         return None, None
@@ -106,7 +105,7 @@ def _tone(audio, Fs):
     k = int(np.argmax(p))
     tone = p[max(k - 3, 0):k + 4].sum() # The Hann window's main lobe and a little of its skirt
     total = p.sum()
-    if total <= 0 or tone < TONE_FRACTION*total:
+    if total <= 0 or tone < settings.analog.TONE_FRACTION*total:
         return None, None
     return k*Fs/len(a), float(10*np.log10(total/max(total - tone, 1e-30*total)))
 

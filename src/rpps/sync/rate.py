@@ -3,8 +3,7 @@ pulse's roll-off from the spectrum (`find_rolloff`)"""
 import numpy as np
 
 from ..math.interp import parabolic_offset
-
-CLEAR_LINE = 5.0 # A symbol-rate line this many times its floor is not noise (noise peaks reach 3-4)
+from . import settings
 
 def find_baud(x, Fs, lo=None, hi=None, pad=4):
     """Find the symbol rate from IQ samples using the |x|^2 cyclostationary line
@@ -12,14 +11,15 @@ def find_baud(x, Fs, lo=None, hi=None, pad=4):
     lo/hi: search range in Hz [Fs/16, Fs/2.5]
     returns (baud, strength). Strength is the line over the local floor, a few is noise.
     Under 2.5 samples a symbol the line is at Fs/2.5 or above, and at 2 |x|^2 aliases it onto Fs/2: with the default
-    range and no line over CLEAR_LINE, x is interpolated to twice its rate (in frequency) and Fs/2.5 to Fs/1.5 searched
-    there too, its line taken when clear, stronger and no wider than the signal (16QAM at exactly 2 samples a symbol read a noise peak as its rate)
+    range and no line over settings.rate.CLEAR_LINE, x is interpolated to twice its rate (in frequency) and Fs/2.5 to
+    Fs/1.5 searched there too, its line taken when clear, stronger and no wider than the signal (16QAM at exactly 2
+    samples a symbol read a noise peak as its rate)
     """
     n = len(x)
     if n < 256:
         return 0.0, 0.0
     got = _line(x, Fs, Fs/16 if lo is None else lo, Fs/2.5 if hi is None else hi, pad)
-    if hi is None and got[1] < CLEAR_LINE:
+    if hi is None and got[1] < settings.rate.CLEAR_LINE:
         X = np.fft.fft(np.asarray(x, dtype=np.complex128))
         h = n//2
         Z = np.zeros(2*n, np.complex128)
@@ -27,7 +27,7 @@ def find_baud(x, Fs, lo=None, hi=None, pad=4):
         up = _line(np.fft.ifft(Z), 2*Fs, Fs/2.5, Fs/1.5, pad)
         # Clear on its own (a weak true line beats noise up there), and a signal as wide as such a rate: a narrow one
         # shows lines at Fs/2 that are no rate of its (a channel's own filtering)
-        if up[1] >= CLEAR_LINE and up[1] > got[1] and _width(X, Fs) >= 0.7*up[0]:
+        if up[1] >= settings.rate.CLEAR_LINE and up[1] > got[1] and _width(X, Fs) >= 0.7*up[0]:
             return up
     return got
 
@@ -68,11 +68,10 @@ def raised_cosine_psd(f, baud, beta):
     return out
 
 ROLLOFF_GRID = np.round(np.arange(0.02, 0.61, 0.01), 2)
-ROLLOFFS = (0.05, 0.1, 0.15, 0.2, 0.25, 0.35) # The roll-offs standards use (DVB-S2X's smallest three, DVB-S2's, 0.25)
 
 def nearest_rolloff(beta):
-    """The standard roll-off (ROLLOFFS) nearest a measured one"""
-    return min(ROLLOFFS, key=lambda r: abs(r - beta))
+    """The standard roll-off (settings.rate.ROLLOFFS) nearest a measured one"""
+    return min(settings.rate.ROLLOFFS, key=lambda r: abs(r - beta))
 
 def find_rolloff(x, Fs, baud, cfo=0.0, nfft=None, grid=ROLLOFF_GRID):
     """The roll-off of an RRC-shaped signal from its spectrum: (beta, residual)
@@ -82,7 +81,7 @@ def find_rolloff(x, Fs, baud, cfo=0.0, nfft=None, grid=ROLLOFF_GRID):
     whose fit leaves the least (residual: its rms over the signal's level). It measures the composite edge: a transponder
     or receiver filter that steepens the edges reads as a smaller beta than the pulse's. Matched-filter likelihoods can't
     tell 0.05 from 0.15 (rpps.sync.detect names 0.15 for both); the edges can: 8192 symbols at 10 dB read 0.05, 0.10,
-    0.20, 0.35 as 0.068, 0.109, 0.201, 0.39 (+-0.01 .. 0.05), each nearest its own of ROLLOFFS."""
+    0.20, 0.35 as 0.068, 0.109, 0.201, 0.39 (+-0.01 .. 0.05), each nearest its own of settings.rate.ROLLOFFS."""
     x = np.asarray(x)
     if nfft is None: # bins of a 64th of the rate or finer (a 0.05 edge is 3 of them; finer bins average fewer segments
         nfft = int(min(2**16, 2**np.ceil(np.log2(64*Fs/baud)), max(64, 2**np.floor(np.log2(max(len(x)//8, 64))))))

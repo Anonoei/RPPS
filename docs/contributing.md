@@ -178,6 +178,19 @@ Pitfalls found the hard way:
   example by pointing `ROCM_HOME` at a copy of `/opt/rocm` made of links with that hipcub's headers in `include/hipcub`.
 
 
+## Settings
+
+A number someone might tune (a threshold, a limit, a batch size) goes in its package's `settings.py`, in a class named
+after the module that reads it, with its comment:
+
+- Read it through the module, where it is used: `from .. import settings`, then `settings.fsk.ENVELOPE`. A name
+  imported out of a settings file, a module-level copy or a default argument would keep the old value.
+- A default argument is `SENTINEL` (`rpps._sentinel`), resolved in the function:
+  `if extra is SENTINEL: extra = settings.linear.EXTRA`.
+- A value an object builds something from (a table, a margin) is taken once, in its constructor.
+- What is never tuned stays beside its code: a standard's numbers, mathematics, number formats, values a C++ kernel
+  holds. List it in `FIXED` of `tests/unit/policy/test_settings.py`, which fails on any other module-level number.
+
 ## Testing
 
 Where a test goes (`policy/test_test_layout.py` holds the folder rules):

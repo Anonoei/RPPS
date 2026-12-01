@@ -82,8 +82,6 @@ def scan_hdlc(streams, names=None, min_frames=3):
                         "stream": tag}, ("frame", name)))
     return hyps, trials
 
-MARKER_PERIODS = 64  # Codewords enough to find a pattern of up to 16 markers (frame_markers: three of each, past the first half)
-
 def frame_markers(bits, period, offset, column, unit=8, threshold=0.9, lengths=(1, 2, 4, 8, 16)):
     """The values that start every `period` units at `column` (units after bit `offset`): a pattern for `sync.Align`
 

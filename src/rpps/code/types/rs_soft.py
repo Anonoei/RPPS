@@ -6,11 +6,7 @@ import numpy as np
 from ... import _accel
 from ._code import register
 from .rs import rs, _int
-
-CHUNK = 64      # Trials decoded together at first, doubled up to LARGEST; the search stops after a chunk with a word it accepts
-LARGEST = 1024
-MAX_CHASE = 12  # 2^p patterns
-CEILING = 0.98  # The most likely a trial is to erase a symbol: even the worst one is sometimes kept
+from .. import settings
 
 @register("rs_soft")
 class rs_soft(rs):
@@ -71,8 +67,8 @@ class rs_soft(rs):
         super().__init__(log, num, den, m, poly, fcr, prim, puncture, basis, beta)
         self.trials, self.chase, self.factor = int(trials), int(chase), float(factor)
         self.margin, self.seed = margin, int(seed)
-        if self.trials < 0 or not 0 <= self.chase <= MAX_CHASE or self.factor <= 0:
-            raise ValueError(f"rs_soft: trials of 0 or more, chase 0..{MAX_CHASE}, factor above 0")
+        if self.trials < 0 or not 0 <= self.chase <= settings.rs_soft.MAX_CHASE or self.factor <= 0:
+            raise ValueError(f"rs_soft: trials of 0 or more, chase 0..{settings.rs_soft.MAX_CHASE}, factor above 0")
 
     def _likelihoods(self, x, symbols):
         """Log posteriors (W, den, 2^m) of each sent symbol's value (as its bits spell it)"""
@@ -132,7 +128,7 @@ class rs_soft(rs):
         for row, c in zip(flips, patterns):
             row[worst[list(c)]] = True
         rng = np.random.default_rng(self.seed)
-        pe = np.minimum(self.factor*wrong, CEILING)
+        pe = np.minimum(self.factor*wrong, settings.rs_soft.CEILING)
         pe = np.where(base, 0.0, pe)
         u = rng.random((self.trials, n))
         random = u < pe
@@ -158,10 +154,10 @@ class rs_soft(rs):
         position = np.arange(self.den)
         best, found = -np.inf, None
         need = None if self.margin is None else self.num*self.m + self.margin
-        a, size = 0, CHUNK
+        a, size = 0, settings.rs_soft.CHUNK
         while a < len(erase):
             e, f = erase[a:a + size], flip[a:a + size]
-            a, size = a + size, min(2*size, LARGEST)
+            a, size = a + size, min(2*size, settings.rs_soft.LARGEST)
             words = np.zeros((len(e), self.n), dtype=np.int64)
             words[:, self.sent] = np.where(f, second, hard)
             mask = np.zeros((len(e), self.n), dtype=np.uint8)

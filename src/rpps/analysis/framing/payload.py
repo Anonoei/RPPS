@@ -28,6 +28,7 @@ import numpy as np
 from ...math.prob import deviance_z, z_critical
 
 from ...math.gf2 import berlekamp_massey
+from .. import settings
 
 class Found:
     """A signature found: name, period (bits, or None), offset (first bit), hits, expected (by chance), z, detail; a
@@ -230,10 +231,6 @@ def mpeg_ts(bits, z_min=8.0):
             best = f
     return best
 
-WORD_AGREE = 0.9 # fixed_word: how often a word's position reaches `agree` (bit errors take some short of it)
-WORD_DENSITY = 0.75 # and the least share of its positions that do: under it, structure of another kind (a scrambler's
-# keystream folded at a divisor of its period has columns agreeing far beyond chance, scattered, half of them)
-
 def fixed_word(bits, max_period=16384, z_min=8.0, min_bits=8, agree=0.75, alpha=1e-3, false_alarm=1e-6):
     """Bits constant at a period, as a unique word after demodulation: Found with the period, the word (its longest run
     of constant positions: `word`, a hex string sent first bit first, `bits` long, at `offset`), `hits` (every constant
@@ -274,13 +271,14 @@ def fixed_word(bits, max_period=16384, z_min=8.0, min_bits=8, agree=0.75, alpha=
         hot = np.maximum(ones, m - ones) >= k
         if hot.sum() < min_bits or lp >= 0:
             continue
-        if lp >= log(WORD_AGREE):
+        if lp >= log(settings.payload.WORD_AGREE):
             continue
         # The word: the segment (circular: it may straddle the fold) scoring most when a constant position counts for
-        # it and any other against, as likely in a word as WORD_AGREE (a position its bit errors leave short of `agree`
+        # it and any other against, as likely in a word as settings.payload.WORD_AGREE (a position its bit errors leave
+        # short of `agree`
         # breaks no word); then taken only if chance could not have made it, over every position and candidate
         h2 = np.concatenate((hot, hot))
-        sc = np.where(h2, log(WORD_AGREE) - lp, log(1 - WORD_AGREE) - np.log1p(-np.exp(lp)))
+        sc = np.where(h2, log(settings.payload.WORD_AGREE) - lp, log(1 - settings.payload.WORD_AGREE) - np.log1p(-np.exp(lp)))
         S = np.concatenate(([0.0], np.cumsum(sc)))
         lo = np.minimum.accumulate(S)
         at = np.arange(len(S))
@@ -291,7 +289,7 @@ def fixed_word(bits, max_period=16384, z_min=8.0, min_bits=8, agree=0.75, alpha=
         ln = min(e - s0, P)
         hits = int(h2[s0:s0 + ln].sum())
         chance = lgamma(ln + 1) - lgamma(hits + 1) - lgamma(ln - hits + 1) + hits*lp # (ln positions, hits of them constant)
-        if hits < min_bits or hits < WORD_DENSITY*ln or chance > log(alpha) - log(P*len(cands)):
+        if hits < min_bits or hits < settings.payload.WORD_DENSITY*ln or chance > log(alpha) - log(P*len(cands)):
             continue
         s0 %= P
         cols = (s0 + np.arange(ln)) % P

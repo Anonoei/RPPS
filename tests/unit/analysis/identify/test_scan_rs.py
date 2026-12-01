@@ -7,7 +7,7 @@ from rpps.analysis.identify import _scans
 def test_an_interleaver_is_run_only_for_a_code_tried_behind_it(monkeypatch, rng):
     name = "rs/204_188"
     interleavers = [rp.code.cached(f"interleave/{n}").encoder for n in rp.code.names("interleave")]
-    wide = [e for e in interleavers if hasattr(e, "M") and getattr(e, "I", 0) > _scans.SCAN_BRANCHES and getattr(e, "symbol", 8) == 8
+    wide = [e for e in interleavers if hasattr(e, "M") and getattr(e, "I", 0) > rp.analysis.settings.scans.SCAN_BRANCHES and getattr(e, "symbol", 8) == 8
             and 204 % e.I]
     shipped = {i for i, b in _scans._behind(rp._config.state()) if b == name}
     behind = [rp.code.cached(f"interleave/{i}").encoder for i in shipped]

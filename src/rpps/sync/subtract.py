@@ -12,10 +12,7 @@ residual. `successive` runs the loop: decode the strongest, subtract, decode wha
 from dataclasses import dataclass
 
 import numpy as np
-
-PAD = 32          # Zeros around the reference where it is delayed by a fraction of a sample (in the frequency domain)
-ITERATIONS = 8    # Newton steps of delay and frequency
-MIN_OVERLAP = 0.1 # The least part of the reference's energy that lies inside the samples
+from . import settings
 
 @dataclass
 class Cancelled:
@@ -59,27 +56,27 @@ def cancel(samples, reference, start=0, search=0, cfo=0.0, cfo_span=0.0, window=
         start, cfo = _coarse(y, r, total, int(round(start)), search, cfo, float(cfo_span))
     whole = int(np.floor(start))
     frac = start - whole
-    # The reference delayed by frac, on the grid of samples from whole - PAD
-    M = 1 << int(np.ceil(np.log2(L + 2*PAD)))
-    spectrum = np.fft.fft(np.concatenate((np.zeros(PAD), r, np.zeros(M - L - PAD))))
+    # The reference delayed by frac, on the grid of samples from whole - settings.subtract.PAD
+    M = 1 << int(np.ceil(np.log2(L + 2*settings.subtract.PAD)))
+    spectrum = np.fft.fft(np.concatenate((np.zeros(settings.subtract.PAD), r, np.zeros(M - L - settings.subtract.PAD))))
     k = np.fft.fftfreq(M)
     def delayed(d, derivative=0):
         S = spectrum*np.exp(-2j*np.pi*k*d)
         return np.fft.ifft(S*(-2j*np.pi*k)**derivative)
-    first = whole - PAD
-    a, b = max(0, first), min(len(y), first + L + 2*PAD)
+    first = whole - settings.subtract.PAD
+    a, b = max(0, first), min(len(y), first + L + 2*settings.subtract.PAD)
     if b - a <= 0:
         raise ValueError(f"cancel: a reference at {start} lies outside the {len(y)} samples")
     cut = slice(a - first, b - first)
     seg = y[a:b].astype(np.complex128)
     n = np.arange(a, b) - start # Time from reference[0]
     inside = float(np.sum(np.abs(delayed(frac)[cut])**2))
-    if inside < MIN_OVERLAP*total:
-        raise ValueError(f"cancel: under {MIN_OVERLAP:.0%} of the reference at {start} lies in the samples")
+    if inside < settings.subtract.MIN_OVERLAP*total:
+        raise ValueError(f"cancel: under {settings.subtract.MIN_OVERLAP:.0%} of the reference at {start} lies in the samples")
     if refine:
         mid = n - n.mean()
         d = frac
-        for _ in range(ITERATIONS):
+        for _ in range(settings.subtract.ITERATIONS):
             # Frequency: the maximum of |sum y conj(r) e^(-j w t)|^2
             z = seg*np.conj(delayed(d)[cut])*np.exp(-2j*np.pi*cfo*n)
             s0, s1, s2 = z.sum(), (z*(-2j*np.pi*mid)).sum(), (z*(-2j*np.pi*mid)**2).sum()
@@ -164,7 +161,7 @@ def _coarse(y, r, total, start, search, cfo, span):
     best, found = -1.0, (float(start), cfo)
     for lag in range(start - search, start + search + 1):
         a, b = max(0, -lag), min(L, len(y) - lag) # The part of the reference inside
-        if b <= a or energy[b] - energy[a] < MIN_OVERLAP*total:
+        if b <= a or energy[b] - energy[a] < settings.subtract.MIN_OVERLAP*total:
             continue
         z = y[lag + a:lag + b]*np.conj(r[a:b])
         if span:

@@ -7,8 +7,7 @@ import numpy as np
 from ..base import Stage
 from ..errors import ConfigError, StreamError
 from .pilots import PilotEqualizer, _Wiener, turn_of
-
-_RANK = 1e-6 # Smallest eigenvalue, of the largest, for ports to count as told apart
+from . import settings
 
 def _two(samples):
     """A block as (n, channels), and whether it came 1-D"""
@@ -122,7 +121,7 @@ class PortEstimator(Stage):
             at = np.flatnonzero((sends == pattern).all(axis=1))
             A = G[np.ix_(at, ports, ports)]
             ev = np.linalg.eigvalsh(A)
-            at, A = at[ev[:, 0] > _RANK*ev[:, -1]], A[ev[:, 0] > _RANK*ev[:, -1]]
+            at, A = at[ev[:, 0] > settings.spatial.RANK*ev[:, -1]], A[ev[:, 0] > settings.spatial.RANK*ev[:, -1]]
             if len(at):
                 raw[np.ix_(at, ports)] = np.linalg.solve(A, b[np.ix_(at, ports)])
                 solved[np.ix_(at, ports)] = True

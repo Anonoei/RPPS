@@ -22,8 +22,7 @@ import numpy as np
 
 from ... import _accel
 from .filter import Filter
-
-MAX_ORDER_TF = 8 # Above this, a transfer function (b, a) converts badly: use sections or zpk
+from .. import settings
 
 # ---- Sections
 
@@ -240,7 +239,7 @@ def tf2sos(b, a=(1.0,)):
     delay = len(b) - len(np.trim_zeros(b, "f")) # Leading zeros of b are a pure delay
     b = np.trim_zeros(b, "f")
     n = max(len(a), len(b)) - 1
-    if n > MAX_ORDER_TF:
+    if n > settings.iir.MAX_ORDER_TF:
         warnings.warn(f"order {n} transfer function: converting to sections loses accuracy, give sos or zpk instead")
     b, a = np.pad(b, (0, n + 1 - len(b))), np.pad(a, (0, n + 1 - len(a)))
     if n == 0:
