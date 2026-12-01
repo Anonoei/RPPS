@@ -6,6 +6,8 @@ what to use instead.
 
 ## Unreleased
 
+## 0.8.1 (2026-12-01)
+
 ### Breaking
 - Module-level tuning constants moved to a `settings.py` in each package (`analysis`, `code`, `grid`, `math`,
   `profile`, `sequence`, `signal`, `symbol`, `sync`, `wave`), one class a module: `rpps.analysis.modulation.fsk.ENVELOPE`
