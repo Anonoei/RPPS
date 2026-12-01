@@ -75,6 +75,7 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
     z = _symbols(raw, det, skip, max_symbols)
     if z is None:
         return out
+    searched = {} # preamble -> (inverted, the symbols put right for it): searched once, however many profiles read it
     # Only the profiles a signal at this rate can be ("requires"): one whose rate is set elsewhere is never built. Not by
     # length: min_samples is the longest frame's, and short frames show their headers in less
     measured = {"mod": getattr(det, "mod", None), "rolloff": measured_rolloff(det), **(measured or {})}
@@ -85,18 +86,15 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
             if header is None: # No frame sync, or one by a word (no header to read)
                 continue
             pre = symbol.load_header(header).preamble
-            inverted = sense(z, pre)
+            key = np.asarray(pre, np.complex128).tobytes()
+            if key not in searched:
+                searched[key] = _put_right(z, pre, sense(z, pre))
+            inverted, zz = searched[key]
             if inverted is None: # The preamble isn't there either way round
                 continue
             prof = profile.load(name, **params)
         except Exception: # One candidate that doesn't build isn't a reason to lose the others' frames
             continue
-        zz = np.conj(z) if inverted else z
-        # The chain's carrier offset is an M-th power's, which a constellation not M-fold symmetric (APSK) leaves off by
-        # a good part of the rate: the rest from the preamble's own phase steps
-        w = preamble_offset(zz, pre)
-        if w:
-            zz = (zz*np.exp(-1j*w*np.arange(len(zz)))).astype(np.complex64)
         got = _run(prof, zz)
         if got is None: # A profile that can't run on these symbols isn't this signal
             continue
@@ -109,6 +107,18 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
                         {"verified": ver, "refuted": ref, "checks": chk}))
     # Verified steps first: DVB-S2 normal, ts, ule and mis share the PL header, and the layers past it tell them apart
     return rank(out)
+
+def _put_right(z, pre, inverted):
+    """(inverted, symbols z for a profile whose preamble is `pre`, found that way round); (None, None) where it isn't"""
+    if inverted is None:
+        return None, None
+    zz = np.conj(z) if inverted else z
+    # The chain's carrier offset is an M-th power's, which a constellation not M-fold symmetric (APSK) leaves off by
+    # a good part of the rate: the rest from the preamble's own phase steps
+    w = preamble_offset(zz, pre)
+    if w:
+        zz = (zz*np.exp(-1j*w*np.arange(len(zz)))).astype(np.complex64)
+    return inverted, zz
 
 def _symbols(raw, det, skip=6000, max_symbols=400000, least=20000):
     """Timed symbols from `skip` on, the carrier offset (and a drift: det.drift) taken off and scaled to unit power; None

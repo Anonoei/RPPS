@@ -38,7 +38,7 @@ what to use instead.
 - `analysis.profile` is faster: codes and shipped definitions are built once a search, the Reed-Solomon scan
   deinterleaves only for codes it tries and scans the same bits once, a frame-sync profile is built only where its
   preamble is found, and fixed-rate profiles take their channels from one `rp.signal.FFTBank` and the capture's
-  spectrum once.
+  spectrum once. A preamble several profiles read is searched once.
 
 ### Fixed
 - A blind search names a profile that writes its constellation with its folder (`"psk/8psk"`): it compared the names as
