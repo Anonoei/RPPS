@@ -219,10 +219,9 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None):
     the profile's bandwidth, from one rp.signal.FFTBank for all of them, resampled to its rate (an audio input, FM's,
     ax25/afsk1200, on the channel's real part and on its FM discriminator's output); at most `budget` capture samples, or
     what the profile's min_samples needs. spectra: a dict the same x's spectra are kept in from one call to the next
-    (`_centre`). cf: the capture's centre frequency [Hz], when known: with the box's it picks params
-    that say "from": "cf" (rp.profile.matched), as the width does those of "bw". [(name, params, evidence as in framed, with "at" and "width": the band decoded, Hz)] of those
-    whose own checks verify, none refuted, the most
-    verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
+    (`_centre`). cf: the capture's centre frequency [Hz], when known: with the box's it picks params that say
+    "from": "cf" (rp.profile.matched), as the width does those of "bw". [(name, params, evidence as in framed, with "at"
+    and "width": the band decoded, Hz)] of those whose own checks verify, none refuted, the most verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
     are named (FSK and GFSK bursts, pulse position, spread spectrum, OFDM: each profile's own receiver, a cell search,
     a burst's preamble), with nothing kept here per standard; a box may be far narrower than its signal (the survey
     takes a pulse train's centre line for it)"""

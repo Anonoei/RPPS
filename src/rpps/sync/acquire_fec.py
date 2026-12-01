@@ -49,7 +49,8 @@ class AcquireFEC(Stage):
     paths, tags: the codes tried are narrowed to these config paths / tags (rp.selecting), this stage's own; None: as the
     program selects where the stage runs
     """
-    __slots__ = ("window", "skip", "max_wait", "names", "blind", "check", "relock", "name", "min_line", "paths", "tags", "measured")
+    __slots__ = ("window", "skip", "max_wait", "names", "blind", "check", "relock", "name", "min_line", "paths", "tags",
+                 "measured")
 
     def __init__(self, window=2**14, skip=2048, max_wait=2**18, names=None, blind=False, check=4096, relock=4.0, name="fec",
                  min_line=5.0, paths=None, tags=None, measured=None):
