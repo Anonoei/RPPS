@@ -95,8 +95,10 @@ GROUPS = ("psk", "qam", "apsk") # The constellation folders `detect` names from 
 _CANDIDATES = {} # (config search path, name) -> unit-rms points (read-only), None -> the default names
 
 def candidates(names=None):
-    """Load candidate constellations from config/constellation: {name: unit-rms points}. Each is read once per config
-    search path (a Lock rechecks them every block: finding the files would cost more than scoring them)"""
+    """Load candidate constellations from config/constellation: {name: unit-rms points}.
+
+    Each is read once per config search path (a Lock rechecks them every block: finding the files would cost more than
+    scoring them)"""
     from .. import symbol  # Late: symbol imports after sync
     from .. import _config
     where = _config.state()
@@ -160,16 +162,21 @@ def correct(y, pts, M, pad=4, carriers=None):
     phase = (turned - np.angle(np.mean(pts**M)))/M if M > 1 else 0.0
     return y1 * np.exp(-1j*phase), cfo, phase
 
+def carrier_line(z, nfft):
+    """The strongest line of z, cycles a sample.
+
+    z: an M-th power (the modulation taken off). -0.5 .. 0.5, from a Hann-windowed FFT of nfft points"""
+    k, d = peak(np.abs(np.fft.fft(z*np.hanning(len(z)), nfft)), circular=True)
+    f = (k + d)/nfft
+    return f - (1 if f > 0.5 else 0)
+
 def _carrier(y, M, pad=4):
     """What symmetry M alone says of y's carrier: (y with its frequency and drift taken off, cfo cycles/symbol, the angle
     of the M-th power's sum)"""
     n = len(y)
     cfo = 0.0
     if M > 1:
-        spec = np.abs(np.fft.fft(y**M * np.hanning(n), pad*n))
-        k, d = peak(spec, circular=True)
-        f = (k + d)/(pad*n)
-        cfo = (f - (1 if f > 0.5 else 0))/M
+        cfo = carrier_line(y**M, pad*n)/M
     y1 = y * np.exp(-2j*np.pi*cfo*np.arange(n))
     turned = 0.0
     if M > 1:
@@ -235,11 +242,7 @@ def drift(y, M, blocks=32, min_block=64, sigmas=4.0, segments=8, min_segment=256
     if L >= min_segment:
         f, t = [], []
         for k in range(segments):
-            z = u[k*L:(k + 1)*L]**M
-            spec = np.abs(np.fft.fft(z*np.hanning(L), 4*L))
-            i, d = peak(spec, circular=True)
-            v = (i + d)/(4*L)
-            f.append(((v + 0.5) % 1.0 - 0.5)/M) # cycles a symbol
+            f.append(carrier_line(u[k*L:(k + 1)*L]**M, 4*L)/M) # cycles a symbol
             t.append((k + 0.5)*L - centre)
         f, t = np.asarray(f), np.asarray(t)
         f = np.unwrap(f*2*np.pi*M)/(2*np.pi*M) # (a frequency moving across 1/(2M) wraps: unwrapped)
@@ -628,17 +631,13 @@ class Lock:
                 z[a:a + step] = matrix_mf(self.x, p, d.sps, d.beta, self.span)*self._turn(p)
             return (pos - c[0])/d.sps, z
         from ..signal.filters import rrc_pulse
+        from ..signal.filters.convolve import convolve
         from ..math.interp import fractional_edge
         L = int(np.ceil(self.span*d.sps))
         h = rrc_pulse(np.arange(-L, L + 1)/d.sps, d.beta)
         h /= np.sqrt(np.sum(h**2))
         x = np.asarray(self.x, dtype=np.complex128)
-        n = len(x) + len(h) - 1
-        if len(h) > 64: # by FFT
-            N = 1 << int(np.ceil(np.log2(n)))
-            y = np.fft.ifft(np.fft.fft(x, N)*np.fft.fft(h, N))[:n]
-        else:
-            y = np.convolve(x, h)
+        y = convolve(x, h)
         # y[i]: the filter's output at sample i - L of x (zeros beyond x); read at pos
         z = fractional_edge(y.astype(np.complex64), pos + L, 12).astype(np.complex128)*self._turn(pos)
         z[::up] = self.symbols

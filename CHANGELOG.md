@@ -15,6 +15,10 @@ what to use instead.
 - `analysis.modulation.cumulants` moved to `rpps.sync.cumulants`; only `classify` (stable API) stays under the old name,
   with a `DeprecationWarning`, until the next release.
 - An unknown key in a composite check's part is a `ConfigError` (it was ignored).
+- `sync.cumulants.classify` compares by default with config's constellations (as `sync.detect`, following
+  `rp.select_paths` and tags) plus 16PSK, 64QAM, 256QAM, 4ASK and 8ASK. 16APSK and 32APSK have config's ring radii;
+  results and thresholds differ (`tools/bench_modclass.py`).
+- `analysis.modulation.cancel.decide` removed: `rpps.sync.quality.decide`.
 
 ### Added
 - A composite check's part may cover the earlier parts' fields (`"previous": true`).

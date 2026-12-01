@@ -54,9 +54,12 @@ _add("DOCSIS 3.1 (50 kHz)", 20, [(f", CP {n}/4096", 20*n/4096) for n in (192, 25
 _add("DOCSIS 3.1 (25 kHz)", 40, [(f", CP {n}/8192", 40*n/8192) for n in (192, 256, 512, 768, 1024)])
 
 def envelope(x):
-    """E|x|^4/E|x|^2^2: 1 constant envelope, about 1.3-1.7 filtered PSK, 2 Gaussian (noise, OFDM, many carriers)"""
+    """E|x|^4/E|x|^2^2, the envelope's kurtosis.
+
+    1 constant envelope, about 1.3-1.7 filtered PSK, 2 Gaussian (noise, OFDM, many carriers); 0.0 for no samples or
+    silence"""
     a2 = np.abs(np.asarray(x))**2
-    return float(np.mean(a2**2)/np.mean(a2)**2)
+    return float(np.mean(a2**2)/max(np.mean(a2)**2, 1e-300)) if a2.size else 0.0
 
 def autocorr(x):
     """|sum x(n+L) x*(n)| / sum |x|^2 for every lag L >= 0 (by FFT)"""

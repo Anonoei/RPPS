@@ -20,6 +20,7 @@ from ...math import spectral
 from ..spectrum.cyclic import spectrum_floor
 
 from ..spectrum.cyclic import comb_rate
+from ..spectrum.waveform import envelope
 from ...wave.fm import discriminate
 from .. import settings
 
@@ -167,16 +168,13 @@ def analyze(x, Fs, lo=None, hi=None, pfa=1e-3, mask=True, force=False, max_sampl
     """FSK / CPM parameters of baseband samples x (see the module); lo/hi: symbol rates searched (Hz). A signal whose
     envelope (in its band) is not nearly constant is not analysed unless `force`"""
     x = np.asarray(x, dtype=np.complex128)[:max_samples]
-    p2 = np.mean(np.abs(x)**2) if len(x) else 0.0
-    env = float(np.mean(np.abs(x)**4)/max(p2**2, 1e-300)) if len(x) else 0.0
-    out = dict(envelope=env)
+    out = dict(envelope=envelope(x))
     if len(x) < 512:
         return FSK(why="too few samples", **out)
     if len(x) >= 1024 and mask:
         # Out-of-band noise only, with a wide margin: an FSK spectrum's skirts carry its transitions and its deviation
         x = _band(x, Fs)
-    p2b = np.mean(np.abs(x)**2)
-    out["envelope"] = float(np.mean(np.abs(x)**4)/max(p2b**2, 1e-300)) # in band: less of the noise
+    out["envelope"] = envelope(x) # in band: less of the noise
     if out["envelope"] > settings.fsk.ENVELOPE and not force:
         return FSK(why=f"the envelope is not constant ({out['envelope']:.2f}): a linear modulation, OFDM or noise", **out)
     lo = Fs/256 if lo is None else lo

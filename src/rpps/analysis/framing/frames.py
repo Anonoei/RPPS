@@ -180,17 +180,15 @@ def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e
     return best
 
 def grid_of(constellation):
-    """The turns a constellation is symmetric under. The largest M of 2, 4, 8, 16 that turns its points onto
-    themselves by 360/M degrees (BPSK 2, QPSK and square QAM 4, 8PSK 8), 1 for none. `cut`'s grid"""
+    """The turns a constellation is symmetric under.
+
+    The largest M whose turns by 360/M degrees map its points onto themselves (BPSK 2, QPSK and square QAM 4, 8PSK 8),
+    1 for none. `cut`'s grid"""
     from ... import symbol
+    from ...sync.acquire import symmetry
     c = symbol.load_or_generate(constellation) if isinstance(constellation, str) else constellation
     pts = np.asarray(c.points, dtype=np.complex128)
-    best = 1
-    for M in (2, 4, 8, 16):
-        turned = pts*np.exp(2j*np.pi/M)
-        if np.all(np.min(np.abs(turned[:, None] - pts[None, :]), axis=1) < 1e-6*np.max(np.abs(pts))):
-            best = M
-    return best
+    return symmetry(pts, tol=1e-6*np.max(np.abs(pts))) # (exact: DVB-S2X 128APSK is 4-fold to 1e-3 only, so 2)
 
 def cut(y, fr, M=None, grid=4):
     """Frames x period symbols starting at the unique word, each turned onto the others by its unique word
@@ -645,13 +643,9 @@ def _refine(x, at, uw, sps, beta, span=8, step=0.05):
 
 def coarse_cfo(x, Fs, M=4, pad=4):
     """Carrier offset [Hz] from the line of x^M (the modulation's M-fold symmetry taken off)"""
-    from ...math.interp import peak
+    from ...sync.acquire import carrier_line
     n = 1 << int(np.ceil(np.log2(min(len(x), 2**21))))
-    z = np.asarray(x[:n], dtype=np.complex128)**M
-    S = np.abs(np.fft.fft(z*np.hanning(len(z)), pad*n))
-    k, d = peak(S, circular=True)
-    f = (k + d)/(pad*n)
-    return (f - (1 if f > 0.5 else 0))*Fs/M
+    return carrier_line(np.asarray(x[:n], dtype=np.complex128)**M, pad*n)*Fs/M
 
 def pilot_frames(x, Fs, uw, baud, period, beta=0.35, span=8, threshold=0.45, M=4, dropout=0.6, track=64, smooth=8):
     """Frames of symbols synchronized on their unique word as pilots: (frames x period symbols from each word on, the words'

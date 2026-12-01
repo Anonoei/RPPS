@@ -29,6 +29,7 @@ import numpy as np
 
 from ...math import spectral
 from .. import settings
+from .waveform import envelope
 
 KINDS = ("|x|^2", "x", "x^2", "x^4", "x^8", "|d|^2")
 ORDER_NAMES = {1: "a residual carrier / pilot", 2: "BPSK / ASK (2-fold)", 4: "QPSK / QAM / APSK (4-fold)",
@@ -186,13 +187,13 @@ def symbol_instants(x, Fs, baud, beta=0.35, taps=8):
     leaves a little ISI), timing from the phase of the |y|^2 line (its cyclic component peaks at the instants).
     Returns (symbols, first instant in samples)"""
     from ...signal.filters.shaping import rrc_pulse
+    from ...signal.filters.convolve import convolve
     sps = Fs/baud
     span = 8
     t = np.arange(-int(np.ceil(span*sps)), int(np.ceil(span*sps)) + 1)/sps
     h = rrc_pulse(t, beta)
     h = h/np.sqrt(np.sum(h**2))
-    nfft = 1 << int(np.ceil(np.log2(len(x) + len(h))))
-    y = np.fft.ifft(np.fft.fft(x, nfft)*np.fft.fft(h, nfft))[len(h)//2:len(h)//2 + len(x)]
+    y = convolve(np.asarray(x, dtype=np.complex128), h)[len(h)//2:len(h)//2 + len(x)]
     n = np.arange(len(y))
     c = np.sum(np.abs(y)**2*np.exp(-2j*np.pi*baud*n/Fs))
     tau = (-np.angle(c)/(2*np.pi)*sps) % sps # c ~ exp(-j 2 pi tau/sps): the line peaks at tau
@@ -241,7 +242,7 @@ def _features(x, Fs, lo, hi, pfa, orders, mask):
     lo = Fs/64 if lo is None else lo
     hi = Fs/1.5 if hi is None else hi
     p2 = np.mean(np.abs(x)**2) if n else 0.0
-    env = float(np.mean(np.abs(x)**4)/max(p2**2, 1e-300)) if n else 0.0
+    env = envelope(x)
     bw, edges = Fs, (-Fs/2, Fs/2)
     if mask and n >= 1024:
         G, bw, edges = occupied(x, Fs)
