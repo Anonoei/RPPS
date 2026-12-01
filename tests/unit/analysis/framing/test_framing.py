@@ -1,5 +1,6 @@
 """rpps.analysis.framing.frames: the frame period, the unique word, frames cut and turned on it, frames that repeat"""
 import numpy as np
+import pytest
 from types import SimpleNamespace
 
 import rpps as rp
@@ -139,3 +140,13 @@ def test_find_sync_and_decode_conv():
     hyp = SimpleNamespace(coding=("conv", "k7_133_171/1_2"), params={"offset": 0})
     out = rp.analysis.code.conv.mother.decode_conv(code.encoder.encode(msg).astype(np.uint8), hyp)
     assert (np.asarray(out[:300]).astype(bool) == msg[:300]).all()
+
+@pytest.mark.parametrize("shortest", [49, 60, 79])
+def test_a_preamble_among_bursts_barely_long_enough(shortest):
+    """Bursts under 80 symbols leave less than the alignment window: once a reshape error"""
+    q = rp.symbol.load("qpsk").points
+    rng = np.random.default_rng(0)
+    pre = q[rng.integers(0, 4, 48)]
+    B = [SimpleNamespace(symbols=np.concatenate((pre, q[rng.integers(0, 4, n - 48)]))) for n in (shortest, 200, 200)]
+    n, steps, offs = FR.preamble(B)
+    assert 44 <= n <= 50 and len(offs) == 3

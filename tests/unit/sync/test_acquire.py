@@ -161,3 +161,15 @@ def test_candidates_of_one_symmetry_share_the_carriers_estimate(rng, monkeypatch
     monkeypatch.setattr(A, "first_line", lambda y: None) # (every candidate scored)
     A.detect(np.repeat(y, 4).astype(np.complex64), 4.0, baud=1.0, betas=[0.25, 0.35])
     assert sorted(estimated) == sorted(2*sorted(carriers))
+
+@pytest.mark.parametrize("x, why", [(np.full(4096, np.nan + 0j), "finite"), (np.r_[np.ones(4095), np.inf] + 0j, "finite"),
+                                    (np.zeros(4096, complex), "zero"), (np.zeros(0, complex), "no samples"),
+                                    (np.exp(1j*np.arange(26.0)), "symbol rate"), (np.exp(1j*np.arange(16.0)), "symbol rate")])
+def test_detect_says_why_it_has_nothing_to_lock_to(x, why):
+    with pytest.raises(rp.errors.NoLock, match=why):
+        rp.sync.detect(x, 1e6)
+
+def test_detect_with_no_symbol_in_the_samples():
+    """A rate given, the samples shorter than the matched filter"""
+    with pytest.raises(rp.errors.NoLock, match="symbols"):
+        rp.sync.detect(np.exp(1j*np.arange(40.0)), 1e6, baud=250e3)

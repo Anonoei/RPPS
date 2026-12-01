@@ -74,7 +74,7 @@ def lines(z, Fs, lo, hi, pfa=1e-3, top=4, pad=2, width=None, exclude=None):
             break
         k = idx[j]
         d = parabolic_offset(*np.log(P[k-1:k+2] + 1e-300)) if 0 < k < N - 1 else 0.0
-        fk = f[k] + d*Fs/N
+        fk = f[k] + min(max(d, -0.5), 0.5)*Fs/N # (a bin at the band's edge need be no peak: no vertex within it)
         s = float(r[k])
         q = np.exp(-m*np.log1p(s/m)) # One bin over s: (1 + s/m)^-m, the floor itself being an estimate
         p = float(-np.expm1(K*np.log1p(-min(q, 1 - 1e-16)))) # Any of K bins: 1 - (1 - q)^K

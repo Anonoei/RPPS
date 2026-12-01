@@ -59,6 +59,15 @@ what to use instead.
   of the search's two runners-up: it notices more changes and usually scores nothing.
 
 ### Fixed
+- `analysis.burst.demodulate` no longer raises `IndexError` (losing every burst) when a burst's clock, read over a
+  stretch with no signal, put its end past the samples.
+- `sync.detect` raises `NoLock` for samples with nothing to lock to (empty, silent, not finite, too short), not
+  `ValueError` or `ZeroDivisionError`.
+- `analysis.find_signals` refuses samples that are not finite with a `ValueError` saying so (it raised a `TypeError`).
+- The burst preamble search (`analysis.framing.frames.preamble`) takes bursts under 80 symbols (it raised on them).
+- `math.spectral.lines` no longer places a line at the edge of the band searched far outside it, which made
+  `spectrum.cyclic.features` raise.
+- `analysis.find_signals` no longer raises when a very short capture leaves two blocks to fit the noise floor in.
 - A blind search names a profile that writes its constellation with its folder (`"psk/8psk"`): it compared the names as
   text, and a find says `"8psk"`.
 - `analysis.framing.marked.layer` looks behind every sync marker that repeats, not only the commonest: a short one

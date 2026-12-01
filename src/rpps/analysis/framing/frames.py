@@ -607,10 +607,11 @@ def preamble(burst_list, max_len=512, agree=0.8, search=8):
     if len(S) < 3:
         return 0, None, None
     D = [s[1:]*np.conj(s[:-1])/(np.abs(s[1:]*s[:-1]) + 1e-12) for s in S]
-    ref = D[0][search:search + 64]
+    w = min(64, min(len(d) for d in D) - 2*search) # (the alignment window: shorter where a burst is)
+    ref = D[0][search:search + w]
     offs = []
     for d in D: # Burst i's symbol k + offs[i] is the first burst's symbol k
-        sc = [np.abs(np.vdot(ref, d[k:k + 64])) for k in range(2*search + 1)]
+        sc = [np.abs(np.vdot(ref, d[k:k + w])) for k in range(2*search + 1)]
         offs.append(int(np.argmax(sc)) - search)
     c = max(0, -min(offs)) # From the first symbol every burst has
     L = min(max_len, min(len(d) - o - c for d, o in zip(D, offs)))

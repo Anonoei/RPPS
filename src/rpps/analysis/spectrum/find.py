@@ -211,7 +211,7 @@ class _Floor:
             fit = np.polyval(np.polyfit(u[keep], lv[keep], 1 if keep.sum() >= 4 else 0), u)
             new = lv - fit < 1.5
             if new.sum() < max(3, self.nb//5): # (at least the lowest fifth)
-                new = lv <= np.sort(lv - fit)[max(3, self.nb//5) - 1] + fit
+                new = lv <= np.sort(lv - fit)[min(self.nb, max(3, self.nb//5)) - 1] + fit # (two blocks at least)
             if (new == keep).all():
                 break
             keep = new
@@ -447,6 +447,8 @@ def fit_floor(P, hop, edge=0.005, blocks=64, sys_db=None):
     """find's step 2 on a spectrogram P[t, f]: the FloorFit"""
     M, nfft = P.shape
     A = P.mean(axis=0, dtype=np.float64)
+    if not np.isfinite(A).all():
+        raise ValueError("find: the samples are not all finite (NaN or inf)")
     cut = int(np.ceil(max(edge, 0.0)*nfft))
     fl = _Floor(A, cut, nfft - cut, blocks)
     a_use, b_use = _rolloff(A, cut, fl.bs)
