@@ -161,7 +161,7 @@ def test_identify_names_the_profile_at_the_measured_roll_off(layer, rng):
             d = d*op
     s = np.asarray(d.data)
     s = (s + 0.05*(rng.normal(size=len(s)) + 1j*rng.normal(size=len(s)))).astype(np.complex64)
-    got = identify(s, "8psk", differential=False, rolloff=0.21)
+    got = identify(s, "8psk", differential=False, measured={"rolloff": 0.21})
     assert got.profile_name == "test/eight" and got.profile_params["rolloff"] == "0p20"
 
 def test_framed_builds_the_measured_choice(layer, rng, monkeypatch):
@@ -291,24 +291,29 @@ def test_decoder_roll_off_over_seeds(layer, rolloff):
         wrong += dec.params.get("rolloff") != rolloff
     assert wrong == 0
 
-def test_a_roll_off_takes_a_longer_look_than_a_modulation(layer, rng):
-    """65536 symbols before a roll-off picks (an eighth of that reads 0.20 as 0.35 a few times in a hundred)"""
+def test_a_roll_off_takes_no_longer_a_look_than_a_modulation(layer, rng):
     name = link(layer)
-    x, Fs, baud = capture(name, rng)
-    obj = {k: v for k, v in _config.read(_config.find("profile", name)).items() if k != "base"}
-    obj["params"]["rolloff"] = {"default": "0p35", "choices": obj["params"]["rolloff"]["choices"]}
-    put(layer, "modonly", obj)
-    part = x[:8*49152]
-    for profile, state in (("test/rx", "measuring"), ("test/modonly", "searching")):
-        dec = rp.profile.Decoder(profile, Fs=Fs, offset=OFFSET, bw=1.5*baud)
-        dec.feed(part)
-        assert (dec.status["state"] == "measuring") == (state == "measuring"), profile
+    x, Fs, baud = capture(name, rng, rolloff="0p20")
+    dec = rp.profile.Decoder(name, Fs=Fs, offset=OFFSET, bw=1.5*baud)
+    dec.feed(x[:8*20000]) # (the lock's window: under 20000 symbols)
+    assert dec.status["state"] != "measuring" and dec.params["rolloff"] == "0p20"
+
+@pytest.mark.parametrize("rolloff", ["0p35", "0p20"])
+def test_decoder_picks_the_roll_off_through_an_echo(layer, rng, rolloff):
+    name = link(layer, default="0p20" if rolloff == "0p35" else "0p35")
+    x, Fs, baud = capture(name, rng, rolloff=rolloff)
+    d = int(round(0.7*8))
+    x[d:] += (0.14*np.exp(1j)*x[:-d]).astype(np.complex64)
+    dec = rp.profile.Decoder(name, Fs=Fs, offset=OFFSET, bw=1.5*baud)
+    dec.feed(x)
+    assert dec.params["rolloff"] == rolloff
 
 @pytest.mark.parametrize("fixed", [True, False])
 @pytest.mark.parametrize("flush", [True, False])
 def test_a_stream_that_ends_short_is_measured_on_what_there_is(layer, rng, fixed, flush):
     link(layer)
     x, Fs, baud = capture("test/rx", rng, frames=10, rolloff="0p20")
+    x = x[:8*4000] # (short of the window a lock waits for)
     name = link(layer, "fixed", baud=baud) if fixed else "test/rx"
     dec = rp.profile.Decoder(name, Fs=Fs, offset=OFFSET, bw=1.5*baud)
     got = dec.feed(x, flush=flush)
@@ -316,7 +321,7 @@ def test_a_stream_that_ends_short_is_measured_on_what_there_is(layer, rng, fixed
         assert got == [] and dec.status["state"] == "measuring"
         got = dec.close()
     assert dec.params == {"modulation": "bpsk", "rolloff": "0p20"}
-    assert sum(m.crc_ok for m in got) >= 5
+    assert sum(m.crc_ok for m in got) >= 1
 
 def test_a_stream_too_short_to_measure_is_read_with_the_defaults(layer, rng):
     name = link(layer, baud=1e6)
@@ -332,3 +337,69 @@ def test_after_a_short_end_the_next_stream_is_measured_again(layer, rng):
     dec.feed(noise, flush=True)
     dec.reset()
     assert dec.status["state"] == "measuring"
+
+# ---- what the Decoder is told, and a rate that picks
+
+def rated(layer, what="baud"):
+    """A chain with its rate set by a param: 1 or 2 MBd (what: the measurement that picks it)"""
+    name = link(layer, baud=1e6)
+    obj = {k: v for k, v in _config.read(_config.find("profile", name)).items() if k != "base"}
+    values = {"baud": (1e6, 2e6), "bw": (1.5e6, 3e6), "cf": (162e6, 435e6)}[what]
+    obj["params"] = {**{k: v for k, v in obj["params"].items() if k not in ("modulation", "rolloff")},
+                     "rate": {"default": "high", "from": what, "choices": {
+                         "low": {what: values[0], "symbols": 1e6}, "high": {what: values[1], "symbols": 2e6}}}}
+    obj["steps"][0]["pulse"] = "rrc/0p35"
+    obj["steps"][3]["name"] = "bpsk"
+    obj["requires"] = {"baud": "rate.symbols", "Fs": "baud*sps", "bw": "1.35*baud", "min_samples": "2*sps*(32 + 8*255)"}
+    put(layer, what, obj)
+    return f"test/{what}"
+
+@pytest.mark.parametrize("what,told", [("bw", dict(bw=1.5e6)), ("cf", dict(cf=161e6, offset=1e6)), ("baud", dict(baud=1e6))])
+def test_decoder_picks_at_once_what_it_is_told(layer, what, told):
+    dec = rp.profile.Decoder(rated(layer, what), Fs=8e6, **told)
+    assert dec.params == {"rate": "low"} and dec.status["state"] == "searching" and dec.status["baud"] == 1e6
+
+@pytest.mark.parametrize("what", ["bw", "cf"])
+def test_decoder_keeps_the_default_for_what_it_is_not_told(layer, what):
+    dec = rp.profile.Decoder(rated(layer, what), Fs=24e6)
+    assert dec.params == {} and dec.status["state"] == "searching" and dec.status["baud"] == 2e6
+
+def test_decoder_measures_a_rate_that_picks(layer, rng):
+    name = rated(layer)
+    x, Fs, baud = capture(name, rng, rate="low")
+    assert baud == 1e6
+    dec = rp.profile.Decoder(name, Fs=Fs, offset=OFFSET)
+    assert dec.status["state"] == "measuring"
+    got = fed(dec, x)
+    assert dec.params == {"rate": "low"} and sum(m.crc_ok for m in got) >= 6
+
+# ---- the blind search's other measurements
+
+def test_acquire_fits_the_pulse_only_when_asked(layer, rng):
+    x, Fs, baud = capture(link(layer), rng, rolloff="0p20")
+    z = x*np.exp(-2j*np.pi*OFFSET/Fs*np.arange(len(x)))
+    for pulses, want in (((0.2, 0.35), 0.2), ((), None)):
+        d = rp.Data(z.astype(np.complex64), Fs=Fs, flush=True)
+        out = d + rp.sync.Acquire(pulses=pulses)
+        assert out.stream.det.pulse == want
+
+def test_a_chain_asks_for_what_the_profiles_pick_by(layer):
+    from rpps.analysis.signal_profile._chain import _Chain
+    sig = SimpleNamespace(mid=1e6, width=1.5e6, holds=0)
+    c = _Chain(sig, 8e6, False, ch=SimpleNamespace(Fs=4e6), cf=161e6)
+    assert 0.2 in c.acq.pulses and c.fec.measured == {"bw": 1.5e6, "cf": 162e6}
+    assert _Chain(sig, 8e6, False, ch=SimpleNamespace(Fs=4e6)).fec.measured == {"bw": 1.5e6}
+
+def test_framed_picks_by_the_pulse_fit_and_what_the_chain_knows(layer, monkeypatch):
+    seen = []
+    monkeypatch.setattr(rp.profile, "candidates", lambda *a, **k: seen.append(k["measured"]) or [])
+    det = SimpleNamespace(cfo=0.0, baud=1e6, mod="qpsk", rolloff=0.3, pulse=0.2)
+    SP.framed(np.ones(30000, np.complex64), det, skip=0, measured={"cf": 162e6})
+    assert seen == [{"mod": "qpsk", "rolloff": 0.2, "cf": 162e6}]
+
+def test_a_fixed_rate_search_picks_by_the_carrier(layer, monkeypatch):
+    seen = []
+    monkeypatch.setattr(rp.profile, "candidates", lambda *a, **k: seen.append(k) or [])
+    from rpps.analysis.signal_profile._framed import shipped
+    shipped(np.zeros(1000, np.complex64), 8e6, 1e6, 1.5e6, cf=161e6)
+    assert seen[0]["bw"] == 1.5e6 and seen[0]["measured"] == {"cf": 162e6}

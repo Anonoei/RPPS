@@ -18,9 +18,10 @@ longer one, or a step back of more than the block, is a seek: the frames the pro
 stream starts over (a measured rate is kept). Work is about proportional to the samples fed (and
 the zeros of a filled gap); `status["load"]` is the time a feed took over the time its samples span.
 
-A param that says "from" ("mod" or "rolloff"; rpps.profile.matched) and isn't given is measured first too, and the
-receiver built with the choice that matches (the default where none does). A roll-off is read off the spectrum of
-ROLLOFF_SYMBOLS symbols. A stream that ends sooner is measured on what there is.
+A param that says "from" (rpps.profile.matched) and isn't given takes the choice that matches, the default where none
+does. "bw", "cf" and a "baud" given pick at once (the width and carrier only when the Decoder is told them); the
+modulation, the roll-off (the pulse's fit among the profile's: rpps.sync.rolloff) and a rate not given are measured
+first, as an open rate is. A stream that ends sooner is measured on what there is.
 
 One Decoder for one signal; not thread-safe. A retune, a new sample rate or another signal: `reset()` or a new Decoder.
 """
@@ -29,13 +30,10 @@ import time as _time
 import numpy as np
 
 from ..errors import NoLock
-from .catalogue import info as _info, matched as _matched, picked as _picked
+from .catalogue import info as _info, matched as _matched, picked as _picked, rolloffs as _rolloffs
 from .message import _plain
 
 EVIDENCE = 10.0 # nats the modulation must lead by before it picks a param (rpps.sync.detect: 10 never named noise)
-
-ROLLOFF_SYMBOLS = 65536 # Symbols whose spectrum's edges pick a param: none wrong in 240 draws of 0.05 to 0.35 at 8 dB
-                        # (one at half of it)
 
 class Decoder:
     """A profile's receiver behind a front end that brings a selected signal to it (see module)
@@ -56,6 +54,15 @@ class Decoder:
         self.sync, self.fill = sync, float(fill)
         self.kinds = None if kinds is None else frozenset(kinds)
         self._given = dict(params)
+        self._baud, self._bw = baud, None if bw is None else float(bw)
+        # The params measurements pick ("from"), but those given. What the Decoder is told picks now; the modulation, the
+        # roll-off and a rate not given are measured before the receiver is built (self._pending)
+        wanted = {k: what for k, what in _picked(name).items() if k not in params}
+        told = {"baud": baud, "bw": self._bw, "cf": None if cf is None else float(cf) + self.offset}
+        if wanted:
+            picks = _matched(name, told)
+            params.update({k: picks[k] for k in wanted if k in picks})
+        self._pending = {k: what for k, what in wanted.items() if what in ("mod", "rolloff") or what == "baud" and baud is None}
         desc = _info(name, baud=baud, **params) # Checks the params and the rate
         self.info = desc
         req = desc.requires
@@ -70,10 +77,11 @@ class Decoder:
             from ..errors import ConfigError
             raise ConfigError(f"profile {name}: no message kinds {sorted(self.kinds - set(desc.kinds))} (gives {desc.kinds})")
         self.params, self.req = params, desc.requires
-        # The params the signal's measurements pick ("from"), but those given: measured before the receiver is built
-        self._pending = {k: what for k, what in _picked(name).items() if k not in params}
-        self._baud = baud
-        self.bw = float(bw) if bw is not None else self.req["bw"]
+        self.bw = self._bw if self._bw is not None else self.req["bw"]
+        if self._bw is None and "baud" in self._pending.values(): # (measured on a channel any of the choices fits in)
+            self.bw = max([self.bw or 0.0, *(w for k, what in self._pending.items() if what == "baud"
+                                             for c in desc.params[k]["choices"]
+                                             if (w := _info(name, **{**params, k: c}).requires["bw"]))]) or None
         if self.bw is not None and self.bw > self.Fs:
             raise ValueError(f"{name} needs {self.bw/1e6:g} MHz of channel; samples at {self.Fs/1e6:g} MS/s hold "
                              f"{self.Fs/1e6:g} MHz")
@@ -230,7 +238,7 @@ class Decoder:
         here, so what is held is measured as it is; where that locks on nothing, a rate that is known is read with the
         params' defaults (the next stream is measured again)"""
         from .. import signal, sync
-        from ..sync.rate import find_rolloff
+        from ..sync.rolloff import FIT_SYMBOLS, fit_rolloff
         if self._held_at is None:
             self._held_at = start
             self._meas, self._Fs_meas, _ = signal.channelize(self.offset, self.bw, self.Fs, oversample=4.0)
@@ -251,7 +259,8 @@ class Decoder:
             z = np.concatenate(self._meas_x)
             try:
                 # (a rate given needs no search, and then only the modulation's evidence tells a signal from noise)
-                self._lock = sync.Lock.find(z[:need], self._Fs_meas, baud=self.req["baud"], min_samples=1024,
+                rate = None if "baud" in self._pending.values() else self.req["baud"]
+                self._lock = sync.Lock.find(z[:need], self._Fs_meas, baud=rate, min_samples=1024,
                                             min_evidence=EVIDENCE if self._pending else None)
                 self._meas_x = [z]
             except NoLock as e:
@@ -265,20 +274,22 @@ class Decoder:
                 self._held_at += gone
                 self._held = [raw[gone:]]
         lk = self._lock
-        measured = {"mod": lk.det.mod}
+        measured = {"mod": lk.det.mod, "baud": self._baud or lk.det.baud}
         if "rolloff" in self._pending.values():
-            long = int(np.ceil(ROLLOFF_SYMBOLS*self._Fs_meas/lk.det.baud))
+            long = int(np.ceil((FIT_SYMBOLS + 32)*self._Fs_meas/lk.det.baud)) # (and the pulse's reach)
             if have < long and not end:
                 self._why = f"measuring the roll-off: {have} of {long} samples"
                 return x[:0]
             z = np.concatenate(self._meas_x)[:long]
-            measured["rolloff"] = find_rolloff(z, self._Fs_meas, lk.det.baud, lk.det.cfo)[0]
+            measured["rolloff"] = fit_rolloff(z, self._Fs_meas, lk.det.baud, lk.det.mod, _rolloffs([self.name]))
         picks = _matched(self.name, measured)
         self.params = {**self.params, **{k: picks[k] for k in self._pending if k in picks}} # (no match: the default)
         self._pending = {}
         open_rate = _info(self.name, **self.params).requires["baud"] is None
         self.info = _info(self.name, baud=(self._baud or lk.det.baud) if open_rate else self._baud, **self.params)
         self.req = self.info.requires
+        if self._bw is None and self.req["bw"] is not None:
+            self.bw = self.req["bw"] # (the picked setup's channel)
         self.measured = lk
         return self._start()
 

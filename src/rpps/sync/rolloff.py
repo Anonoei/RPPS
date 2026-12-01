@@ -19,6 +19,12 @@ MIN_SYMBOLS = 256
 BLOCK = 512 # Samples a complex gain is fitted over: a carrier left a little off moves little in one
 DECIDE = 1024 # Symbols decided on one estimate of the carrier
 
+def measured_rolloff(det):
+    """A detection's roll-off, to pick a setup by: the pulse's fit (`det.pulse`, which rpps.sync.Acquire(pulses=) makes)
+    where there is one, else the spectrum's (`det.rolloff`); None for neither"""
+    pulse = getattr(det, "pulse", None)
+    return pulse if pulse is not None else getattr(det, "rolloff", None)
+
 def fit_rolloff(x, Fs, baud, mod, betas, span=12):
     """The one of `betas` whose root raised cosine pulse x is nearest (see module), None where nothing can be fitted:
     no modulation or rate, fewer than MIN_SYMBOLS symbols, or silence

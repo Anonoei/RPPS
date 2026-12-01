@@ -87,7 +87,7 @@ def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True
                 ch = Channel(None, bank.Fs_out[j], bank.D[j], 0.0, 0)
             h = (hint(s) if hint is not None else None) or {}
             c = _Chain(s, source.Fs, blind and h.get("blind", True), baud=b or h.get("baud"), ch=ch, codes=h.get("codes"),
-                       mods=m, named=functools.partial(look, s))
+                       mods=m, named=functools.partial(look, s), cf=getattr(source, "cf", None) or None)
             if ch is not None:
                 slot[id(c)] = j
             out.append(c)
@@ -242,7 +242,7 @@ class _Shipped:
                     return []
             from ._framed import shipped
             self._found[key] = shipped(self._x, float(self.source.Fs), sig.mid, sig.width, budget=self.samples,
-                                       spectra=self._spectra)
+                                       spectra=self._spectra, cf=getattr(self.source, "cf", None) or None)
         return self._found[key]
 
 def _named(look, profs):

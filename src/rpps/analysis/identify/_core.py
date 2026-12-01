@@ -15,7 +15,7 @@ from ._profiles import _finish, _profile_codes
 from ._scans import config_blocks, decode_tail, detect_fec, guess_block, scan_block, scan_rs
 from ._streams import CONV_SYMBOLS, _constellation, bit_streams, diff_alphabets, repeat_period
 
-def identify(symbols, constellation, names=None, blind=False, differential=True, profiles=True, baud=None, prior=None, rolloff=None):
+def identify(symbols, constellation, names=None, blind=False, differential=True, profiles=True, baud=None, prior=None, measured=None):
     """Which code from config/fec timed, carrier-corrected symbols carry, under which map, and how to decode it
 
     In turn, stopping at the first that stands out: configured convolutional codes (any puncture phase), with a Reed-Solomon
@@ -27,8 +27,8 @@ def identify(symbols, constellation, names=None, blind=False, differential=True,
     symbols: the symbols (any gain); constellation: a Constellation or its name (the detected modulation)
     names: only these convolutional definitions. baud: the symbol rate, when known: the shipped profile named
     (profile_name) is one whose "requires" admits it (rp.profile.fits). Returns a CodeDetection
-    rolloff: the signal's measured roll-off, when known: it picks the named profile's params that say "from": "rolloff"
-    (rp.profile.matched)
+    measured: what else was measured of the signal, {"rolloff", "bw", "cf"}, any of them: picks the named profile's params
+    that say "from" (rp.profile.matched; the steps found say the constellation, `baud` the rate)
     A stream that repeats (`repeat_period`: fill, a test pattern) has the period in `repeat`, and a code found on it
     stands only when one period shows it too.
     prior: what identify gave on the start of these same symbols (AcquireFEC's previous, shorter window). The configured
@@ -37,7 +37,6 @@ def identify(symbols, constellation, names=None, blind=False, differential=True,
     """
     y = np.asarray(symbols, dtype=np.complex128)
     P = repeat_period(y) if len(y) >= 1024 else None
-    measured = None if rolloff is None else {"rolloff": float(rolloff)} # (the steps found say the constellation)
     out = _identify(y, constellation, names, blind, differential, profiles, baud, prior, measured)
     if P is not None:
         # A code over copies is only as good as it is on one: the layers inside it (RS behind a convolutional code over

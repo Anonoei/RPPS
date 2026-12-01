@@ -40,7 +40,8 @@ class Detection:
 
     line: strength of the symbol-rate line the rate came from, over its local floor (noise peaks at about 3-4; a rate
         taken from a weaker line is a guess)
-    beta: the roll-off of the matched filter that scored best; rolloff: the spectrum's (rate.find_rolloff), when measured
+    beta: the roll-off of the matched filter that scored best; rolloff: the spectrum's (rate.find_rolloff), when measured;
+    pulse: the pulse's fit among the roll-offs `Acquire(pulses=)` was given (rpps.sync.rolloff.fit_rolloff)
     mod: the modulation, None when detect was asked for `min_evidence` and the evidence is short (`best` the leader)
     how: how the candidates were scored: "given" (at the caller's esn0, `given`), "moments" (each at its M2M4 Es/N0) or
         "fit" (each its own variance). null: the score of Gaussian noise of the symbols' power (see over_noise)
@@ -50,7 +51,7 @@ class Detection:
         "mod", "baud", "sps", "beta", "tau",
         "cfo", "phase", "M", "gain",
         "scores", "n", "esn0", "ebn0", "line",
-        "best", "how", "given", "null", "rolloff", "drift"
+        "best", "how", "given", "null", "rolloff", "drift", "pulse"
     )
     def __init__(self, **kw):
         for k in self.__slots__:
@@ -396,7 +397,8 @@ class Lock:
         with self._numbers():
             sps, tau = track_timing(x, d.sps, d.beta, self.span, rounds)
             det = Detection(mod=d.mod, baud=self.Fs/sps, sps=sps, beta=d.beta, tau=tau, M=d.M, scores=self.found.scores,
-                            line=self.found.line, rolloff=self.found.rolloff)
+                            line=self.found.line, rolloff=self.found.rolloff,
+                            pulse=self.found.pulse)
             lk = self._make(x, self.Fs, det, self.points, self.span, self.found, self.drop_db, self.drift, recheck)
         return self._made(lk, x, det, at)
 
@@ -428,7 +430,8 @@ class Lock:
             sps2, tau = track_timing(j, sps, d.beta, self.span, rounds)
             step = (tau - c0 + sps2/2) % sps2 - sps2/2 # the measured lattice nearest the predicted instant
             det = Detection(mod=d.mod, baud=self.Fs/sps2, sps=sps2, beta=d.beta, tau=c0 + step, M=d.M,
-                            scores=self.found.scores, line=self.found.line, rolloff=self.found.rolloff)
+                            scores=self.found.scores, line=self.found.line, rolloff=self.found.rolloff,
+                            pulse=self.found.pulse)
             # The carrier phase predicted at the first new symbol, len(centres) symbols after this lock's first
             phase = d.phase + 2*np.pi*d.cfo/d.baud*len(self.centres)
             lk = self._make(j, self.Fs, det, self.points, self.span, self.found, self.drop_db, self.drift, recheck,
@@ -652,11 +655,13 @@ class Acquire(Stage):
         least 64 symbols (a narrow signal decimated far, a carrier, gives a few samples a block, and a line in a few hundred
         samples is no rate)
     baud: the symbol rate when known (a channel plan, rpps.analysis.spectrum.cyclic): no waiting for a line, no rate search
+    pulses: roll-offs the signal may have, when something picks by it: each decision also fits the pulse among them
+        (det.pulse: rpps.sync.rolloff.fit_rolloff)
     """
-    __slots__ = ("lock", "max_wait", "history", "names", "betas", "min_samples", "baud")
+    __slots__ = ("lock", "max_wait", "history", "names", "betas", "min_samples", "baud", "pulses")
     def __init__(self, lock=5.0, max_wait=2**17, history=2**16, names=None, betas=None, min_samples=1024,
-                 baud=None):
-        self.baud = baud
+                 baud=None, pulses=()):
+        self.baud, self.pulses = baud, tuple(pulses)
         self.min_samples = min_samples
         self.lock = lock
         self.max_wait = max_wait
@@ -712,6 +717,9 @@ class Acquire(Stage):
                 st.settled = (lk.det.mod, lk.det.beta) == (st.lock.det.mod, st.lock.det.beta)
             else: # Same modulation and roll-off, the rate searched again
                 lk = st.lock.refine(y, baud=self.baud and st.lock.det.baud)
+            if self.pulses:
+                from .rolloff import fit_rolloff # (it builds on this module)
+                lk.det.pulse = fit_rolloff(y, meta.Fs, lk.det.baud, lk.det.mod, self.pulses)
             lk.det.tau += s
             st.lock = lk
         except NoLock:
