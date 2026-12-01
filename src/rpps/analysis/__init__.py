@@ -80,7 +80,7 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | LDPC (IRA, QC, large) | `code.block.ldpc.staircase`, `qc_staircase`, `qc_dual`, `qc_size`, `progressive` | one GF(2) solve per structure (a DVB-S2 table from k/360 + 12 clean frames) |
 | cyclic / BCH roots | `code.block.ldpc.roots` | zero counts at every beta^j against chance |
 | polar frozen bits | `code.block.polar.frozen`, `recognize`, `search` | per-position likelihood over frames (rate 1/2 at -2 dB from 200 frames) |
-| interleaver | `code.interleave.block_search`, `forney_search`, `column_delays` | rank deficiency for the size; candidates scored by the code coming back |
+| interleaver | `code.interleave.block_search`, `forney_search`, `column_delays` | rank deficiency for the size; candidates (row x column, rail fence, diagonal, stepped) scored by the code coming back |
 
 **What the bits are**
 

@@ -13,6 +13,8 @@ what to use instead.
 - A composite check's part may cover the earlier parts' fields (`"previous": true`).
 - Permutation rules for block interleavers: `zigzag` (rail fence), `diagonal` (helical scan), `stepped`, `compose`,
   `arp`, `welch_costas` and `takeshita_costello`.
+- `analysis.code.interleave.block_search` also finds rail fence, diagonal and stepped block interleavers; the `Shape`'s
+  `rule` is the definition's "perm".
 
 ## 0.8.0 (2026-11-30)
 

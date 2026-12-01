@@ -1,7 +1,10 @@
 """Blind interleavers: block size and shape, Forney branches, column delays (rpps.analysis.code.interleave)"""
 import numpy as np
+import pytest
 
 from rpps.analysis.code import interleave as IL
+from rpps.analysis.code.block.linear import deficiency
+from rpps.code.types import permutation
 from rpps.code.types.interleave import rowcol
 
 H15 = np.array([[(i + 1) >> j & 1 for i in range(15)] for j in range(4)], np.uint8) # Hamming (15, 11)
@@ -21,6 +24,30 @@ def test_block_interleaver_size_and_shape():
     bits = np.concatenate((rng.integers(0, 2, 37).astype(np.uint8), blocks.reshape(-1)))
     r = IL.block_search(bits, max_size=200, max_code=40)
     assert r.size == 180 and r.offset % 180 == 37 % 180 and r.code == 15 and (r.rows, r.cols) == (12, 15)
+
+@pytest.mark.parametrize("rule", [{"kind": "zigzag", "n": 180, "rails": 4},
+                                  {"kind": "diagonal", "rows": 12, "cols": 15, "step": 1},
+                                  {"kind": "stepped", "rows": 12, "cols": 15, "load_step": 5, "fetch_step": 4}],
+                         ids=lambda r: r["kind"])
+def test_block_interleaver_read_by_a_matrix_rule(rule):
+    rng = np.random.default_rng(3)
+    words = hamming_words(rng, 12*1500)
+    blocks = words.reshape(-1, 180)[:, permutation(rule)]
+    bits = np.concatenate((rng.integers(0, 2, 37).astype(np.uint8), blocks.reshape(-1)))
+    r = IL.block_search(bits, max_size=200, max_code=40)
+    assert r.size == 180 and r.offset % 180 == 37 and r.code == 15
+    b = bits[r.offset:]
+    back = b[:len(b)//180*180].reshape(-1, 180)
+    if r.rule is not None: # (the shape reported reads the words back)
+        back = back[:, np.argsort(permutation(r.rule))]
+    else:
+        back = back[:, np.argsort(rowcol(180, r.cols))]
+    assert deficiency(back.reshape(-1), 15) == 4
+    if rule["kind"] == "zigzag":
+        assert r.rule == rule
+
+def test_random_bits_have_no_block_interleaver():
+    assert IL.block_search(np.random.default_rng(4).integers(0, 2, 60000).astype(np.uint8), max_size=200, max_code=40) is None
 
 def test_forney_found_by_the_code_coming_back():
     rng = np.random.default_rng(1)
