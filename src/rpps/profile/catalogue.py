@@ -31,6 +31,9 @@ They narrow a search, too: what a signal was measured to be rules out the profil
     input     "baseband" or "audio"
 A measure not given rules nothing out; neither does one a profile can't say (a width before its open rate is known).
 
+What was measured also picks choices: a param that says "from" ("mod" or "rolloff") has the one choice `matched` gives
+for it.
+
 A search also tries no branch twice. The params a profile's "detect" searches or learns are left to it (`variants`: one
 candidate, not one a value), and a profile marked "blind": false, whose signals another finds itself (dvbt/native beside
 dvbt/auto), isn't one of `candidates`' unless named; it loads by name as any does.
