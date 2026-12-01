@@ -24,8 +24,8 @@ from math import erfc, log, sqrt
 import numpy as np
 
 from ...math.prob import igamc
-
-ALPHA = 0.01
+from .. import settings
+from ..._sentinel import SENTINEL
 
 def _phi(x):
     """Standard normal CDF"""
@@ -132,9 +132,11 @@ class Result:
 
     __repr__ = __str__
 
-def test(bits, alpha=ALPHA, max_bits=1_000_000):
+def test(bits, alpha=SENTINEL, max_bits=1_000_000):
     """Every test on (the first `max_bits` of) the bits. A test fails below alpha / (number of P-values), so a random
     stream fails any one in about 1 run of 1/alpha. Fewer than 1000 bits: None (too short to say)"""
+    if alpha is SENTINEL:
+        alpha = settings.randomness.ALPHA
     eps = np.asarray(bits, dtype=np.uint8)[:max_bits] & 1
     n = len(eps)
     if n < 1000:

@@ -24,6 +24,7 @@ Schell & Gardner 1990), need reference branches that are not shifts of the same 
 done here.)
 """
 import numpy as np
+from .. import settings
 
 def coherence(x, Fs, nfft=64, frames=None, hop=None, conjugate=False):
     """Spectral coherence by the FFT accumulation method (as rpps.analysis.spectrum.cyclic.scf): (f Hz, alpha Hz, |coherence|) over
@@ -73,7 +74,7 @@ def cycle_frequencies(x, Fs, nfft=64, conjugate=None, pfa=1e-3, merge=None):
         # noise's coherence is Rayleigh: its scale from the median of all points; P(c > t) = exp(-t^2 / (2 s^2)), n points
         s = np.median(c)/np.sqrt(2*np.log(2))
         # (15% over Rayleigh's: measured on noise, the window over frames makes the tail heavier, and the points correlate)
-        thr = TAIL*s*np.sqrt(2*np.log(n/pfa))
+        thr = settings.scf.TAIL*s*np.sqrt(2*np.log(n/pfa))
         sel = c > thr
         if not conj:
             sel &= (a > merge_) # a = 0 is the spectrum itself; negative a mirrors positive
@@ -84,8 +85,6 @@ def cycle_frequencies(x, Fs, nfft=64, conjugate=None, pfa=1e-3, merge=None):
                 taken.append((float(av), float(cv)))
         out += [(t, cv, conj) for t, cv in taken]
     return sorted(out, key=lambda t: -t[1])
-
-TAIL = 1.15
 
 def _branches(x, shifts, taps, Fs, conj_shifts=()):
     """Regressors: x shifted by each frequency (Hz), and conj(x) by each conj shift, each delayed 0 .. taps-1 samples"""

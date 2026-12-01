@@ -2,6 +2,8 @@
 import numpy as np
 import pytest
 
+import rpps as rp
+
 from rpps.analysis.framing import telemetry as T
 
 FS = 1e6
@@ -75,16 +77,16 @@ def test_phase_modulation_mirrors_about_its_carrier_and_a_tone_beside_a_carrier_
     rng = np.random.default_rng(5)
     x = pm_signal(rng, rng.integers(0, 2, 600).astype(np.uint8), 4096.0, 65536.0, snr_db=15.0)
     sym, side = T.symmetry(x, FS, -1200.0)
-    assert sym > T.SYMMETRIC and side > T.SIDEBANDS
+    assert sym > rp.analysis.settings.telemetry.SYMMETRIC and side > rp.analysis.settings.telemetry.SIDEBANDS
     sps = 20 # A QPSK carrier at +100 kHz and a tone at -60 kHz
     n = sps*2**15
     sym = (rng.choice([-1, 1], n//sps) + 1j*rng.choice([-1, 1], n//sps))/np.sqrt(2)
     t = np.arange(n)
     y = np.repeat(sym, sps)*np.exp(2j*np.pi*100e3/FS*t) + 0.8*np.exp(-2j*np.pi*60e3/FS*t)
     y = y + 0.05*(rng.standard_normal(n) + 1j*rng.standard_normal(n))
-    assert T.symmetry(y, FS, -60e3)[0] < T.SYMMETRIC
+    assert T.symmetry(y, FS, -60e3)[0] < rp.analysis.settings.telemetry.SYMMETRIC
     tone = np.exp(2j*np.pi*3e3/FS*t) + 0.1*(rng.standard_normal(n) + 1j*rng.standard_normal(n)) # A tone in noise
-    assert T.symmetry(tone, FS, 3e3)[1] < T.SIDEBANDS
+    assert T.symmetry(tone, FS, 3e3)[1] < rp.analysis.settings.telemetry.SIDEBANDS
 
 @pytest.mark.oracle
 def test_a_tone_in_band_limited_noise_has_no_sidebands():
@@ -97,5 +99,5 @@ def test_a_tone_in_band_limited_noise_has_no_sidebands():
     noise = lfilter(firwin(255, band/2, fs=FS), 1, rng.standard_normal(n) + 1j*rng.standard_normal(n))
     noise *= np.sqrt(0.5/np.mean(np.abs(noise)**2))
     x = np.exp(2j*np.pi*2e3/FS*np.arange(n)) + noise # 3 dB SNR in the band
-    assert T.symmetry(x, FS, 2e3)[1] > T.SIDEBANDS # The median bin is the stopband's
-    assert T.symmetry(x, FS, 2e3, band=band, snr_db=3.0)[1] < T.SIDEBANDS
+    assert T.symmetry(x, FS, 2e3)[1] > rp.analysis.settings.telemetry.SIDEBANDS # The median bin is the stopband's
+    assert T.symmetry(x, FS, 2e3, band=band, snr_db=3.0)[1] < rp.analysis.settings.telemetry.SIDEBANDS

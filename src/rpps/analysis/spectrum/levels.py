@@ -1,15 +1,16 @@
 """The finder's steps 4-6 (rpps.analysis.spectrum.find): a line raised from the floor; a signal comes up and holds
 its sides
 
-In a region the detector marked, a line is raised from the floor a step at a time (STEP_K noise deviations, at least
-STEP_DB), and at each the runs over it are found. A run whose sides hold from one step to the next (to HOLD of its
-width) is one thing going on up; a run that comes up out of a wider one, or out of the floor, is a new thing standing
-on it. A thing is what held its sides for a step or more (a hump's move in at every step: it is none) and is not only
-what comes up out of it (FILL of it or more: two carriers side by side come up as one run and part at the notch; a
-carrier's top comes up out of it); what stands on a pedestal leaves most of it. Its top is the middle of its own
-points over where its sides last held (not those of what stands on it), its sides where it stands halfway up from
-where it came up (or drop_db under its top). Lines (LINE_BINS wide or less) are taken out first (a median over twice that): no
-signal. A box passes the detector at its width and has an SNR of MIN_SNR or more.
+In a region the detector marked, a line is raised from the floor a step at a time (settings.levels.STEP_K noise
+deviations, at least settings.levels.STEP_DB), and at each the runs over it are found. A run whose sides hold from one
+step to the next (to settings.levels.HOLD of its width) is one thing going on up; a run that comes up out of a wider
+one, or out of the floor, is a new thing standing on it. A thing is what held its sides for a step or more (a hump's
+move in at every step: it is none) and is not only what comes up out of it (settings.levels.FILL of it or more: two
+carriers side by side come up as one run and part at the notch; a carrier's top comes up out of it); what stands on a
+pedestal leaves most of it. Its top is the middle of its own points over where its sides last held (not those of what
+stands on it), its sides where it stands halfway up from where it came up (or drop_db under its top). Lines
+(settings.levels.LINE_BINS wide or less) are taken out first (a median over twice that): no signal. A box passes the
+detector at its width and has an SNR of settings.levels.MIN_SNR or more.
 
 In a Finder each region's reading is kept from step to step: one whose span and level hold keeps its things, measured
 again, and is read again when they move or once a window (see boxes).
@@ -17,14 +18,7 @@ again, and is read again when they move or once a window (see boxes).
 import numpy as np
 
 from ...math.mask import runs
-
-STEP_K = 3.0       # the line's step [noise deviations of the spectrum read: finer breaks sides on the noise,
-                   # coarser misses weak signals]
-STEP_DB = 1.0      # and at least [dB]
-HOLD = 0.05        # a run's sides hold when they move under this of its width (2 points at least) in a step
-FILL = 0.75        # a thing whose sides what comes up out of it fills this much of is only them
-LINE_BINS = 4
-MIN_SNR = 3.0      # [dB]
+from .. import settings
 
 DEBUG = None # a list: boxes() appends why it dropped each box (reason, lo, hi [Hz])
 
@@ -42,7 +36,7 @@ def _read(y, step, drop_db=10.0):
     top_y = float(np.max(y)) if len(y) else 0.0
     while L < top_y:
         s0, s1 = runs(y > L)
-        wide = (s1 - s0) > LINE_BINS # (a run as narrow as a line is noise or a line: nothing to follow)
+        wide = (s1 - s0) > settings.levels.LINE_BINS # (a run as narrow as a line is noise or a line: nothing to follow)
         us = np.array([u for (u, v, t) in open_], int)
         new_open = []
         for a, b in zip(s0[wide].tolist(), s1[wide].tolist()):
@@ -51,7 +45,7 @@ def _read(y, step, drop_db=10.0):
             k = open_[j][2] if j >= 0 and b <= open_[j][1] else None
             if k is not None:
                 t = things[k]
-                tol = max(2, HOLD*(t["s1"] - t["s0"]))
+                tol = max(2, settings.levels.HOLD*(t["s1"] - t["s0"]))
                 if abs(a - t["s0"]) <= tol and abs(b - t["s1"]) <= tol: # (its sides hold: it goes on up)
                     t["held"] += 1
                     t["s0"], t["s1"], t["at"] = a, b, L
@@ -67,7 +61,7 @@ def _read(y, step, drop_db=10.0):
     for i in reversed(range(len(things))): # (a thing's kids come up after it: judged first)
         t = things[i]
         kids = [u for j, u in enumerate(things) if u["over"] == i and keep[j]]
-        if kids and sum(u["hi0"] - u["lo0"] for u in kids) >= FILL*(t["s1"] - t["s0"]):
+        if kids and sum(u["hi0"] - u["lo0"] for u in kids) >= settings.levels.FILL*(t["s1"] - t["s0"]):
             # (it is only what comes up out of it: things side by side, or its own top; they take its place)
             l, r = min(u["lo0"] for u in kids), max(u["hi0"] for u in kids)
             for u in kids:
@@ -133,9 +127,9 @@ def boxes(c, occ, groups, min_snr=None, state=None):
     from .find import _copies, _dof, _on, _remeasure, _same
     from .signal import Signal
     if min_snr is None:
-        min_snr = MIN_SNR
+        min_snr = settings.levels.MIN_SNR
     s0, s1 = runs(occ)
-    keep = (s1 - s0) >= max(c.min_bins, LINE_BINS)
+    keep = (s1 - s0) >= max(c.min_bins, settings.levels.LINE_BINS)
     s0, s1 = s0[keep], s1[keep]
     if len(s0) > 1: # (spans a gap of under a quarter of the narrower apart: one region)
         gap = s0[1:] - s1[:-1]
@@ -171,24 +165,26 @@ def boxes(c, occ, groups, min_snr=None, state=None):
 
 def _region(c, a, b, r0, r1, Signal, _on, _dof, min_snr):
     """The Signals of one region (the detector's span a..b, read over r0..r1)"""
-    if r1 - r0 < LINE_BINS:
+    if r1 - r0 < settings.levels.LINE_BINS:
         return []
     on, bursts, duty = _on(c, a, b, 1.0)
     Mon = int(on.sum()) if on is not None else c.M
     spec = c.Pw[on, r0:r1].mean(axis=0, dtype=np.float64) if on is not None else c.Z[r0:r1]
-    # (a line is no thing to read: a median over 2 LINE_BINS + 1 points takes out what is LINE_BINS wide or less, and
+    # (a line is no thing to read: a median over 2 settings.levels.LINE_BINS + 1 points takes out what is
+    # settings.levels.LINE_BINS wide or less, and
     # the noise with it, keeping the edges of what is wider)
-    h = LINE_BINS
+    h = settings.levels.LINE_BINS
     pad = np.concatenate((np.full(h, spec[0]), spec, np.full(h, spec[-1])))
     ys = np.median(np.lib.stride_tricks.sliding_window_view(pad, 2*h + 1), axis=1)
     y = 10*np.log10(np.maximum(ys, 1e-30))
-    # (a point's deviation: the median of 2 LINE_BINS + 1 is 1.15 times a mean of as many, measured on noise)
-    sd1 = 1.15*4.343/np.sqrt(_dof(c.nfft, c.hop, Mon, 2*LINE_BINS + 1))
-    things = _read(y, max(STEP_DB, STEP_K*sd1), c.drop_db)
+    # (a point's deviation: the median of 2 settings.levels.LINE_BINS + 1 is 1.15 times a mean of as many, measured on
+    # noise)
+    sd1 = 1.15*4.343/np.sqrt(_dof(c.nfft, c.hop, Mon, 2*settings.levels.LINE_BINS + 1))
+    things = _read(y, max(settings.levels.STEP_DB, settings.levels.STEP_K*sd1), c.drop_db)
     sigs = []
     for t in things:
         e0, e1 = r0 + t["lo"], r0 + t["hi"]
-        if e1 - e0 < max(c.min_bins, LINE_BINS):
+        if e1 - e0 < max(c.min_bins, settings.levels.LINE_BINS):
             _why(c, "line", e0, e1)
             sigs.append(None)
             continue

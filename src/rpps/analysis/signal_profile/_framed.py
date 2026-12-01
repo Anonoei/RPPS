@@ -6,10 +6,7 @@ from ...profile.catalogue import lineage
 from ...sync.rolloff import measured_rolloff
 
 import numpy as np
-
-EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)
-VERIFIED = 2 # Frames a step's check must pass (and pass a tenth of the time or more) for the step to count as verified
-REFUTED = 3 # Frames a step's check must fail, passing under a tenth as often, for the step to count against the profile
+from .. import settings
 
 def checks(messages, est=None):
     """{step id: (passed, failed)} of messages. Those with crc_ok True or False (None: no check); est: a stream's
@@ -28,12 +25,14 @@ def checks(messages, est=None):
     return out
 
 def evidence(chk):
-    """(verified, refuted) step ids of `checks`. Verified: its check passed VERIFIED times and in a tenth of the frames
+    """(verified, refuted) step ids of `checks`. Verified: its check passed settings.framed.VERIFIED times and in a
+    tenth of the frames
     or more (a check passing by chance is rare: a CRC-8 1 in 256, so weak symbols that fail most frames still verify
-    on the ones they pass); refuted when it failed REFUTED times and passed in under a tenth of them (frames this profile
+    on the ones they pass); refuted when it failed settings.framed.REFUTED times and passed in under a tenth of them
+    (frames this profile
     reads that aren't this profile's)"""
-    ver = sorted(k for k, (p, f) in chk.items() if p >= VERIFIED and 10*p >= p + f)
-    ref = sorted(k for k, (p, f) in chk.items() if f >= REFUTED and 10*p < p + f)
+    ver = sorted(k for k, (p, f) in chk.items() if p >= settings.framed.VERIFIED and 10*p >= p + f)
+    ref = sorted(k for k, (p, f) in chk.items() if f >= settings.framed.REFUTED and 10*p < p + f)
     return ver, ref
 
 def rank(found):
@@ -265,7 +264,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None):
     keys = list(where)
     # Cut at the bandwidth's edges: a receiver with no filter of its own (pulse position) loses frames to a gentle skirt,
     # which lets in noise that folds back when it is resampled
-    bank = signal.FFTBank(Fs, [(where[k][0], k[0]) for k in keys], guard=1.0, transition=EDGE)
+    bank = signal.FFTBank(Fs, [(where[k][0], k[0]) for k in keys], guard=1.0, transition=settings.framed.EDGE)
     n = max(need for _, need in keys)
     channels = [np.concatenate((a, b)) for a, b in zip(bank.step(x[:n]), bank.flush())]
     out = []

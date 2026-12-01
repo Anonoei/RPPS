@@ -5,8 +5,9 @@ import numpy as np
 
 from ...sync.rolloff import measured_rolloff
 from ._framed import deeper, framed, ties
-from ._measures import CARRIER_SHARE, ESN0_GAP, NEAR, PM_OFFSET, RATE_WIDTH, SYMS, _strong, _waveform_detail, carrier_share, esn0_gap
-from ._result import FOUND, GUESS, MIN_PAYLOAD, SignalProfile, Step, UNSOLVED, _code_steps, _guess_steps, weights
+from ._measures import _strong, _waveform_detail, carrier_share, esn0_gap
+from ._result import FOUND, GUESS, SignalProfile, Step, UNSOLVED, _code_steps, _guess_steps, weights
+from .. import settings
 
 class _Chain:
     """A signal's chain over the blocks of its capture, and what it keeps for the profile"""
@@ -188,8 +189,8 @@ class _Chain:
                 near = Data(samps, Fs=self.ch.Fs, stream=self.stream, flush=last)
             else:
                 near = Data(samps, Fs=self.Fs, stream=self.stream, flush=last) + self.ch.front
-            if self.nnear < NEAR and len(near):
-                self.near.append(near.data[:NEAR - self.nnear].copy())
+            if self.nnear < settings.measures.NEAR and len(near):
+                self.near.append(near.data[:settings.measures.NEAR - self.nnear].copy())
                 self.nnear += len(self.near[-1])
             stage = "acquire / timing"
             mat = near + self.acq + self.mat
@@ -198,8 +199,8 @@ class _Chain:
             stage = "carrier"
             syms = mat + self.ff
             self.nsym += len(syms)
-            if self.nsyms < SYMS and len(syms):
-                self.syms.append(np.asarray(syms.data)[:SYMS - self.nsyms].copy())
+            if self.nsyms < settings.measures.SYMS and len(syms):
+                self.syms.append(np.asarray(syms.data)[:settings.measures.SYMS - self.nsyms].copy())
                 self.nsyms += len(self.syms[-1])
             stage = "fec"
             syms + self.fec
@@ -265,7 +266,7 @@ class _Chain:
         None (no carrier line, or the analysis failed: the chain's profile stands)"""
         from ..framing import telemetry
         x = np.concatenate(self.near)
-        if carrier_share(x) < CARRIER_SHARE:
+        if carrier_share(x) < settings.measures.CARRIER_SHARE:
             return None
         try:
             t = telemetry.analyze(x, self.ch.Fs)
@@ -277,8 +278,8 @@ class _Chain:
         m = t.pm
         width = getattr(self.sig, "width", None) or self.ch.Fs
         sym, side = telemetry.symmetry(x, self.ch.Fs, m.carrier, band=width, snr_db=getattr(self.sig, "snr", None))
-        if not any(s.ok for s in t.subcarriers) and (sym < telemetry.SYMMETRIC or side < telemetry.SIDEBANDS
-                                                     or abs(m.carrier) > PM_OFFSET*width):
+        if not any(s.ok for s in t.subcarriers) and (sym < settings.telemetry.SYMMETRIC or side < settings.telemetry.SIDEBANDS
+                                                     or abs(m.carrier) > settings.measures.PM_OFFSET*width):
             return None # Nothing demodulated, and the spectrum isn't phase modulation's about that line: a tone in noise or
                         # beside another signal (the waveform step names tones)
         q = SignalProfile(p.name, p.signal)
@@ -506,7 +507,8 @@ class _Chain:
         if not whole and len(bits) < 8:
             return
         pay = cut[:400, fr.uw_length:].ravel()
-        if len(pay) < MIN_PAYLOAD: # A unique word with next to nothing after it (a short period the comb found): no code
+        # A unique word with next to nothing after it (a short period the comb found): no code
+        if len(pay) < settings.result.MIN_PAYLOAD:
             p.add("fec", "block code on the frame-aligned payload: not tried", UNSOLVED,
                   note=f"{len(pay)} payload symbols in the frames found: too few to judge the decisions by, or a code in")
             return
@@ -666,12 +668,12 @@ class _Chain:
         if det.line is not None and det.line < self.acq.lock:
             rate_doubt.append(f"no symbol-rate line stood out (the strongest {det.line:.1f}x its floor, {self.acq.lock:g}x "
                               "needed): the rate was taken anyway")
-        if sig.width < RATE_WIDTH*det.baud:
+        if sig.width < settings.measures.RATE_WIDTH*det.baud:
             rate_doubt.append(f"the signal is {sig.width/1e3:.0f} kHz wide, narrower than this rate")
         # The fit: symbols far noisier than the band is strong weren't locked onto this constellation at this rate
         want, gap = esn0_gap(sig, det)
         fit_doubt = []
-        if gap is not None and gap > ESN0_GAP:
+        if gap is not None and gap > settings.measures.ESN0_GAP:
             fit_doubt.append(f"Es/N0 {det.esn0:.1f} dB is {gap:.1f} dB under the {want:.1f} dB the band's SNR gives at this "
                              "rate: the symbols don't sit on this constellation (not linear, a wrong rate, one not tried "
                              "such as 64APSK or 64QAM, carriers on top of each other, bursts, or OFDM)")

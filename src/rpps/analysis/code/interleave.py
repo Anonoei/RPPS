@@ -10,13 +10,15 @@ A block interleaver keeps whole codewords inside each block of N bits, so the st
 L = N (Sicot, Houcke & Barbier 2009) as it would at a code's length: rpps.analysis.code.block.linear.find_length finds N. Read back in
 the order written (each factorization N = rows x columns, either way), the code's own length shows again, short.
 
-Then the matrix rules of rpps.code.types.permutation are tried too: a rail fence (up to RAILS rails), and every rows x cols
-= N read along diagonals or stepped. A word lies within a block, so its length divides N: each rule is screened at the
-largest such lengths up to SCREEN bits (rows of a multiple of the code's length are short of rank too), and only one that
-shows there is looked at length by length. Matrix rules therefore find codes of up to SCREEN bits. A rule replaces the row-column shape only with a shorter code; `rule` is then the definition's "perm" (None: row-column).
-The algebraic rules are not searched. The search grows with the square of
-N (about 10 s of it at 1000 bits when nothing fits). Shapes that differ only in the order of bits within each word give codes with the
-same checks moved about, which nothing tells apart: the simplest is reported (row-column, rail fence, diagonal, stepped).
+Then the matrix rules of rpps.code.types.permutation are tried too: a rail fence (up to settings.interleave.RAILS
+rails), and every rows x cols = N read along diagonals or stepped. A word lies within a block, so its length divides
+N: each rule is screened at the largest such lengths up to settings.interleave.SCREEN bits (rows of a multiple of the code's length are short of rank
+too), and only one that shows there is looked at length by length. Matrix rules therefore find codes of up to
+settings.interleave.SCREEN bits. A rule replaces the row-column shape only with a shorter code; `rule` is then the
+definition's "perm" (None: row-column). The algebraic rules are not searched. The search grows with the square of N
+(about 10 s of it at 1000 bits when nothing fits). Shapes that differ only in the order of bits within each word give
+codes with the same checks moved about, which nothing tells apart: the simplest is reported (row-column, rail fence,
+diagonal, stepped).
 
 A convolutional (Forney) interleaver has no block: its branches delay by multiples of M symbols. Each candidate (from the
 standards, or a grid) is undone, and the stream is scored by the code structure that comes back: by default the strongest
@@ -32,9 +34,7 @@ from .block.linear import find_length, sparse_checks, deficiency
 from ..sequence import recurrence
 from ...code.types.interleave import rowcol
 from ...code.types.permutation import permutation
-
-RAILS = 16 # The most rails a blind search tries
-SCREEN = 128 # The longest code a matrix rule is searched for
+from .. import settings
 
 def recurrence_z(bits, max_degree=14, n=200000):
     """How much linear code structure bits have: the z of their strongest recurrence of degree up to max_degree (0: none)"""
@@ -85,7 +85,7 @@ def block_search(bits, max_size=None, max_code=None):
 
 def _rules(N):
     """The matrix rules of blocks of N bits, simplest first (those that give no permutation among them)"""
-    for rails in range(2, min(RAILS, N - 1) + 1):
+    for rails in range(2, min(settings.interleave.RAILS, N - 1) + 1):
         yield {"kind": "zigzag", "n": N, "rails": rails}
     shapes = [(rows, N//rows) for rows in range(2, N//2 + 1) if N % rows == 0]
     for rows, cols in shapes:
@@ -102,7 +102,7 @@ def _rule_search(blocks, N, off, max_code, best):
     def short(d, n): # (a code of n bits, d short of rank, beats the best so far)
         return best is None or n < best.code or (n == best.code and best.rule is not None and d > best.deficiency)
 
-    lengths = [n for n in range(4, min(max_code, SCREEN, N - 1) + 1) if N % n == 0]
+    lengths = [n for n in range(4, min(max_code, settings.interleave.SCREEN, N - 1) + 1) if N % n == 0]
     if not lengths or (best is not None and best.rule is None and best.code <= lengths[0]):
         return best
     screen = [n for n in lengths if not any(m > n and m % n == 0 for m in lengths)]
