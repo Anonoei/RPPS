@@ -143,9 +143,24 @@ def turned_candidates(names):
         out.update(hit)
     return out
 
-def correct(y, pts, M, pad=4):
+def correct(y, pts, M, pad=4, carriers=None):
     """Feed-forward frequency + phase correction for a candidate. Returns (symbols, cfo cycles/symbol, phase); a carrier
-    drifting over y (a Doppler rate: the frequency moving along) is taken off too (`drift`)"""
+    drifting over y (a Doppler rate: the frequency moving along) is taken off too (`drift`)
+
+    carriers: a dict kept for these symbols `y`, from one candidate to the next: candidates of one symmetry M share its
+    frequency, drift and M-th power phase, and differ only in where their points lie"""
+    kept = None if carriers is None else carriers.get(M)
+    if kept is None:
+        kept = _carrier(y, M, pad)
+        if carriers is not None:
+            carriers[M] = kept
+    y1, cfo, turned = kept
+    phase = (turned - np.angle(np.mean(pts**M)))/M if M > 1 else 0.0
+    return y1 * np.exp(-1j*phase), cfo, phase
+
+def _carrier(y, M, pad=4):
+    """What symmetry M alone says of y's carrier: (y with its frequency and drift taken off, cfo cycles/symbol, the angle
+    of the M-th power's sum)"""
     n = len(y)
     cfo = 0.0
     if M > 1:
@@ -154,15 +169,15 @@ def correct(y, pts, M, pad=4):
         f = (k + d)/(pad*n)
         cfo = (f - (1 if f > 0.5 else 0))/M
     y1 = y * np.exp(-2j*np.pi*cfo*np.arange(n))
-    phase = 0.0
+    turned = 0.0
     if M > 1:
         c, w = drift(y1, M, offset=True)
         if c:
             t = np.arange(n) - (n - 1)/2
             y1 = y1*np.exp(-1j*(c*t**2 + w*t))
             cfo += w/(2*np.pi)
-        phase = (np.angle(np.sum(y1**M)) - np.angle(np.mean(pts**M)))/M
-    return y1 * np.exp(-1j*phase), cfo, phase
+        turned = np.angle(np.sum(y1**M))
+    return y1, cfo, turned
 
 def drift(y, M, blocks=32, min_block=64, sigmas=4.0, segments=8, min_segment=256, offset=False):
     """The phase curvature c (radians a symbol^2) a drifting carrier leaves on symbols y.
@@ -296,17 +311,17 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
         y = matrix_mf(x, c, sps, beta, span)
         gain = np.sqrt(np.mean(np.abs(y)**2))
         y = y / gain
-        ycs, fits = {}, {}
+        ycs, fits, carriers = {}, {}, {}
         for name, pts in cands.items():
             M = symmetry(pts)
-            yc, cfo, phase = correct(y, pts, M)
+            yc, cfo, phase = correct(y, pts, M, carriers=carriers)
             ycs[name] = (yc, pts)
             fits[name] = (M, cfo, phase)
         scores, how = score_all(ycs, esn0)
         top = max(scores, key=scores.get)
         if best is None or scores[top] > best[0]:
             M, cfo, phase = fits[top]
-            q = measure(correct(y, cands[top], M)[0], cands[top])
+            q = measure(ycs[top][0], cands[top])
             baud = Fs/sps
             c = drift(y*np.exp(-2j*np.pi*cfo*np.arange(len(y))), M) if M > 1 else 0.0
             best = (scores[top], Detection(
@@ -497,7 +512,8 @@ class Lock:
             return None
         y = matrix_mf(x, c, sps, det.beta, span)
         gain = float(np.sqrt(np.mean(np.abs(y)**2))) or 1.0
-        syms, cfo, ph = correct(y/gain, points, det.M)
+        z, carriers = y/gain, {}
+        syms, cfo, ph = correct(z, points, det.M, carriers=carriers)
         if phase is not None and det.M > 1: # the branch nearest the prediction
             turn = 2*np.pi/det.M*np.round((phase - ph)/(2*np.pi/det.M))
             syms, ph = syms*np.exp(-1j*turn), ph + turn
@@ -519,7 +535,7 @@ class Lock:
                 ycs = {det.mod: (syms, points)}
                 rivals = sorted((n for n in found.scores if n != det.mod), key=found.scores.get, reverse=True)[:cls.RECHECK]
                 for name, pts in candidates(rivals).items():
-                    ycs[name] = (correct(y/gain, pts, symmetry(pts))[0], pts)
+                    ycs[name] = (correct(z, pts, symmetry(pts), carriers=carriers)[0], pts)
                 others, _ = score_all(ycs, found.given)
                 own = others.pop(det.mod)
                 best = max(others, key=others.get)

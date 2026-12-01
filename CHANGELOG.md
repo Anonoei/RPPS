@@ -39,6 +39,8 @@ what to use instead.
   deinterleaves only for codes it tries and scans the same bits once, a frame-sync profile is built only where its
   preamble is found, and fixed-rate profiles take their channels from one `rp.signal.FFTBank` and the capture's
   spectrum once. A preamble several profiles read is searched once.
+  `sync.detect` and `Lock` estimate a carrier once a roll-off and symmetry, for every candidate that shares it (the same
+  results).
 
 ### Fixed
 - A blind search names a profile that writes its constellation with its folder (`"psk/8psk"`): it compared the names as
