@@ -65,7 +65,8 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
     together): one of the last decoded says the frames' payload decoded too; evidence: {"verified": step ids whose own
     check (CRC, FCS, a header code) passed, "refuted": step ids whose check kept failing, "checks": {step id: (passed,
     failed)}} (see `evidence`), ranked by `rank`. Each variant a profile's choices make (rp.profile.variants) is tried,
-    `params` the one that decoded, of the profiles whose "requires" admits the symbol rate (rp.profile.candidates)"""
+    `params` the one that decoded, of the profiles whose "requires" admits the symbol rate (rp.profile.candidates); a
+    param picked by det's modulation or roll-off ("from") has that one choice"""
     from ... import _config, profile, symbol
     from ...sync.inversion import sense
     out = []
@@ -74,7 +75,8 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
         return out
     # Only the profiles a signal at this rate can be ("requires"): one whose rate is set elsewhere is never built. Not by
     # length: min_samples is the longest frame's, and short frames show their headers in less
-    for name, params in profile.candidates(baud=det.baud, input="baseband"):
+    measured = {"mod": getattr(det, "mod", None), "rolloff": getattr(det, "rolloff", None)}
+    for name, params in profile.candidates(baud=det.baud, input="baseband", measured=measured):
         try: # (the definition alone says the preamble: a profile is built only where its own is found)
             obj = _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}")
             header = next((s.get("header") for s in obj["steps"] if s.get("sync") == "frame"), None)

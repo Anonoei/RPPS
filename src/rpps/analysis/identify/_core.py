@@ -15,7 +15,7 @@ from ._profiles import _finish, _profile_codes
 from ._scans import config_blocks, decode_tail, detect_fec, guess_block, scan_block, scan_rs
 from ._streams import CONV_SYMBOLS, _constellation, bit_streams, diff_alphabets, repeat_period
 
-def identify(symbols, constellation, names=None, blind=False, differential=True, profiles=True, baud=None, prior=None):
+def identify(symbols, constellation, names=None, blind=False, differential=True, profiles=True, baud=None, prior=None, rolloff=None):
     """Which code from config/fec timed, carrier-corrected symbols carry, under which map, and how to decode it
 
     In turn, stopping at the first that stands out: configured convolutional codes (any puncture phase), with a Reed-Solomon
@@ -27,6 +27,8 @@ def identify(symbols, constellation, names=None, blind=False, differential=True,
     symbols: the symbols (any gain); constellation: a Constellation or its name (the detected modulation)
     names: only these convolutional definitions. baud: the symbol rate, when known: the shipped profile named
     (profile_name) is one whose "requires" admits it (rp.profile.fits). Returns a CodeDetection
+    rolloff: the signal's measured roll-off, when known: it picks the named profile's params that say "from": "rolloff"
+    (rp.profile.matched)
     A stream that repeats (`repeat_period`: fill, a test pattern) has the period in `repeat`, and a code found on it
     stands only when one period shows it too.
     prior: what identify gave on the start of these same symbols (AcquireFEC's previous, shorter window). The configured
@@ -35,16 +37,17 @@ def identify(symbols, constellation, names=None, blind=False, differential=True,
     """
     y = np.asarray(symbols, dtype=np.complex128)
     P = repeat_period(y) if len(y) >= 1024 else None
-    out = _identify(y, constellation, names, blind, differential, profiles, baud, prior)
+    measured = None if rolloff is None else {"rolloff": float(rolloff)} # (the steps found say the constellation)
+    out = _identify(y, constellation, names, blind, differential, profiles, baud, prior, measured)
     if P is not None:
         # A code over copies is only as good as it is on one: the layers inside it (RS behind a convolutional code over
         # repeated packets) still use every copy
-        if out.found and not _identify(y[:P], constellation, names, False, differential, False, baud, None).found:
-            out = _identify(y[:P], constellation, names, blind, differential, profiles, baud, None)
+        if out.found and not _identify(y[:P], constellation, names, False, differential, False, baud, None, measured).found:
+            out = _identify(y[:P], constellation, names, blind, differential, profiles, baud, None, measured)
         out.repeat, out.complete = P, True # More symbols are more copies
     return out
 
-def _identify(symbols, constellation, names, blind, differential, profiles, baud, prior):
+def _identify(symbols, constellation, names, blind, differential, profiles, baud, prior, measured):
     c = _constellation(constellation)
     y = np.asarray(symbols, dtype=np.complex128)
     if len(y):
@@ -120,7 +123,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
                                         "words_ok": fl.ok/fl.words}, ("block", fl.code)))
             out.complete = True
             out.steps = steps + fl.steps
-            return _finish(out, c, profiles, baud)
+            return _finish(out, c, profiles, baud, measured)
         if rs is None and blind:
             _attach(out, solve(info))
             if not out.inner: # Nothing inside: what the bits are like (random-looking: keyed or compressed, no layer)
@@ -140,7 +143,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
                     steps += [{"code": "interleave", "name": p["interleaver"]}]
                 steps += [{"code": "block", "name": rs.name}]
         out.steps = steps
-        return _finish(out, c, profiles, baud)
+        return _finish(out, c, profiles, baud, measured)
 
     found = _framed_layer(y, c, differential)
     if found is not None:
@@ -150,7 +153,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
         out = CodeDetection(found=True, complete=True, mod=c.name, kind="block", name=fl.code, stream=key,
                             offset=fl.first, period=fl.period, z=fl.z, report=rep, n=len(y))
         out.steps = pre + symbol_steps(key) + fl.steps
-        return _finish(out, c, profiles, baud)
+        return _finish(out, c, profiles, baud, measured)
 
     hyps, trials = scan_hdlc(head)
     hyps = [h for h in hyps if h.params["polarity"] == 0] # Another map gives the other polarity: the profile has none
@@ -161,7 +164,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
         out = CodeDetection(found=True, complete=True, mod=c.name, kind="hdlc", name=v.coding[1], stream=v.params["stream"],
                             offset=0, period=None, z=v.z, report=rep, n=len(y))
         out.steps = pre + symbol_steps(out.stream) + [{"code": "uncoded"}, {"link": "frame", "name": out.name}]
-        return _finish(out, c, profiles, baud)
+        return _finish(out, c, profiles, baud, measured)
 
     hyps, trials = [], 0
     blocks = config_blocks()
@@ -188,7 +191,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
                 found = blind_block._product(bits, n1, rows["k"], rows["H"], p[0], out.offset + p[1]*n1)
             if found is not None:
                 _attach(out, [found])
-        return _finish(out, c, profiles, baud)
+        return _finish(out, c, profiles, baud, measured)
 
     tried.append(rep)
     out.report = Report([h for r in tried for h in r.hyps], sum(r.trials for r in tried), None)

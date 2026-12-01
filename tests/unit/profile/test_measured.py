@@ -1,16 +1,20 @@
 """Params picked by what was measured (a param's "from": "mod" or "rolloff"): rp.profile.matched, the variants a blind
 search tries, and rp.profile.Decoder"""
 import json
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 import rpps as rp
+from rpps.analysis import signal_profile as SP
+from rpps.analysis.identify import identify, match_profile
 
 MEASURED = {
     "comment": "test: PSK of a measured modulation and roll-off",
     "params": {
         "modulation": {"default": "qpsk", "from": "mod",
-                       "choices": {"qpsk": {"name": "psk/qpsk"}, "8psk": {"name": "psk/8psk"}}},
+                       "choices": {"qpsk": {"name": "qpsk"}, "8psk": {"name": "8psk"}}},
         "rolloff": {"default": "0p35", "from": "rolloff",
                     "choices": {"0p35": {"rolloff": 0.35, "pulse": "rrc/0p35"},
                                 "0p20": {"rolloff": 0.20, "pulse": "rrc/0p20"}}}},
@@ -75,3 +79,50 @@ def test_a_from_that_can_never_pick_is_refused_at_load(layer, spec):
         rp.profile.load("test/bad")
     with pytest.raises(rp.errors.ConfigError, match="from"):
         rp.profile.info("test/bad")
+
+# ---- the blind search
+
+def eight(layer):
+    """The profile with a code no shipped 8PSK profile has, so that it is the one named"""
+    obj = json.loads(json.dumps(MEASURED))
+    obj["steps"][3]["name"] = "k7_171_133/7_8"
+    put(layer, "eight", obj)
+    return rp.profile.load("test/eight", modulation="8psk")
+
+def test_match_profile_takes_the_measured_roll_off(layer):
+    steps = eight(layer).obj["steps"]
+    name, got, params = match_profile(steps, measured={"rolloff": 0.21})
+    assert name == "test/eight" and params == {"modulation": "8psk", "rolloff": "0p20"}
+    assert got[0]["pulse"] == "rrc/0p20"
+    assert match_profile(steps)[2]["rolloff"] == "0p35" # (not measured: the default first, as before)
+
+def test_identify_names_the_profile_at_the_measured_roll_off(layer, rng):
+    p = eight(layer)
+    d = rp.Data(rng.integers(0, 2, 30000).astype(bool))
+    for how, op in p.tx():
+        if how == "*":
+            d = d*op
+    s = np.asarray(d.data)
+    s = (s + 0.05*(rng.normal(size=len(s)) + 1j*rng.normal(size=len(s)))).astype(np.complex64)
+    got = identify(s, "8psk", differential=False, rolloff=0.21)
+    assert got.profile_name == "test/eight" and got.profile_params["rolloff"] == "0p20"
+
+def test_framed_builds_the_measured_choice(layer, rng, monkeypatch):
+    """A frame-sync profile of the user's: only the choice measured is tried, and named with it"""
+    put(layer, "pl", {"extends": "dvbs2/normal", "params": {
+        "edge": {"default": "0p35", "from": "rolloff", "choices": ["0p35", "0p20"]}}})
+    frames = [{"modcod": 4, "pilots": 1, "sis": 1, "isi": 0}]*6
+    p = rp.profile.load("dvbs2/normal")
+    dfl = rp.profile.table("dvbs2/modcod").row({**frames[0], "short": 0})["kbch"] - 80
+    o = p.tx()(rp.Data(rng.integers(0, 2, dfl*len(frames)).astype(bool), Fs=1e6, sps=1, flush=True), fields=frames)
+    y = rp.Data(o.data, Fs=o.Fs, sps=o.sps, delay=o.delay, flush=True) + rp.wave.Matched(rp.signal.filters.load("pulse/rrc/0p35"))
+    z = np.tile(np.asarray(y.data)[::o.sps], 3)
+    real, tried = rp.profile.load, []
+    def load(name, *a, **k):
+        if name == "test/pl":
+            tried.append(k.get("edge"))
+        return real(name, *a, **k)
+    monkeypatch.setattr(rp.profile, "load", load)
+    det = SimpleNamespace(cfo=0.0, baud=1e6, mod="qpsk", rolloff=0.19)
+    got = {t[0]: t[4] for t in SP.framed(z, det, skip=0)}
+    assert tried == ["0p20"] and got["test/pl"]["edge"] == "0p20"

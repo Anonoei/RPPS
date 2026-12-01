@@ -56,7 +56,7 @@ class _Chain:
             pass
         from ..identify import identify
         det = self.stream.det
-        new = identify(self.waiting, det.mod, self.fec.names, blind=True, baud=det.baud, prior=fec)
+        new = identify(self.waiting, det.mod, self.fec.names, blind=True, baud=det.baud, prior=fec, rolloff=getattr(det, "rolloff", None))
         new.complete, new.n, new.latency = True, len(self.waiting), fec.latency
         self.stream.est["fec"], self.waiting = new, None
         return new

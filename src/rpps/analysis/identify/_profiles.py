@@ -56,25 +56,26 @@ def _codes_of(state):
     return frozenset(out)
 
 
-def _profiles(baud=None):
+def _profiles(baud=None, measured=None):
     """(name, resolved definition, params) of every shipped profile and each variant its choices make (rp.profile.variants);
-    baud: only those a signal at that symbol rate can be (rp.profile.candidates)"""
+    baud: only those a signal at that symbol rate can be (rp.profile.candidates); measured: what the signal was measured
+    to be, which picks the params that say "from" (rp.profile.matched)"""
     from ... import _config
     from ...code.coding import search_memo
-    memo, key = search_memo(), ("profiles", _config.state(), baud)
+    memo, key = search_memo(), ("profiles", _config.state(), baud, tuple(sorted((measured or {}).items())))
     found = None if memo is None else memo.get(key)
     if found is None:
-        found = _resolved(baud)
+        found = _resolved(baud, measured)
         if memo is not None:
             memo[key] = found
     for name, obj, params in found:
         yield name, _config._copy(obj), dict(params)
 
-def _resolved(baud):
+def _resolved(baud, measured):
     from ... import _config
     from ...profile.catalogue import candidates
     out = []
-    for name, params in candidates(baud=baud):
+    for name, params in candidates(baud=baud, measured=measured):
         try:
             out.append((name, _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}"), params))
         except Exception:
@@ -113,15 +114,15 @@ def _bind(name, params, steps):
     except Exception:
         return None
 
-def match_profile(steps, baud=None):
+def match_profile(steps, baud=None, measured=None):
     """A shipped profile (config/profile), or a variant of one, with the same code and symbol steps as `steps`, the most
     general when several do (rp.profile.catalogue.lineage): (name, its steps, the params of the variant: {} for the
     defaults) or (None, None, None). baud: the symbol rate,
-    when known: a profile whose "requires" sets another isn't named"""
+    when known: a profile whose "requires" sets another isn't named. measured: as `_profiles`'"""
     from ...profile.catalogue import lineage
     want = (_fec_steps(steps), _symbol_steps(steps)[:2])
     hits = []
-    for name, obj, params in _profiles(baud):
+    for name, obj, params in _profiles(baud, measured):
         try:
             got = (_fec_steps(obj["steps"]), _symbol_steps(obj["steps"])[:2])
         except Exception: # A profile whose steps a header names (no fixed code) can't match
@@ -142,10 +143,10 @@ def match_profile(steps, baud=None):
     return min(hits)[2:] if hits else (None, None, None)
 
 
-def _finish(out, c, profiles, baud=None):
+def _finish(out, c, profiles, baud=None, measured=None):
     """The shipped profile with the same steps (one a signal at `baud` can be), if any, and the correction that turns the symbols to the map it decodes with"""
     own = out.steps
-    name, steps, params = match_profile(own, baud) if profiles else (None, None, None)
+    name, steps, params = match_profile(own, baud, measured) if profiles else (None, None, None)
     for out.profile_name, out.profile_params, out.steps in ((name, params, steps), (None, None, own)):
         if out.steps is None:
             continue
