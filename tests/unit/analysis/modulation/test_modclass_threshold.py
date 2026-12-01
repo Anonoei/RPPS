@@ -5,7 +5,7 @@ import pytest
 
 import rpps as rp
 from rpps import symbol
-from rpps.analysis.modulation import cumulants as C
+from rpps.sync import cumulants as C
 
 from support.signals import shaped
 
