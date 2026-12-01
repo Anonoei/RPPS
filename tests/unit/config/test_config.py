@@ -180,6 +180,16 @@ def test_format_is_stable_and_fits():
     assert '    [1, 2],\n    [3, 4]\n' in text # rows: one a line
     assert f'  "taps": {json.dumps(list(range(100)))}' in text # numbers: one line, however long
 
+def test_format_puts_each_choice_on_its_own_line():
+    wide = {f"field{i}": 1000 + i for i in range(10)}
+    obj = {"params": {"m": {"default": "a", "choices": {"a": {"x": 1}, "b": {"x": 2}}},
+                      "w": {"default": "a", "choices": {"a": wide}}, "n": {"default": 1, "choices": [1, 2]}}}
+    text = _config.format_json(obj)
+    assert '"choices": {\n        "a": {"x": 1},\n        "b": {"x": 2}\n      }' in text
+    assert f'        "a": {json.dumps(wide)}\n' in text # however long, as a table's rows
+    assert '"n": {"default": 1, "choices": [1, 2]}' in text # a list stays as it was
+    assert json.loads(text) == obj
+
 def test_comment_lines():
     long = "One clause about a thing; " * 12 + "the end"
     text = _config.format_json({"base": "x", "comment": long, "params": {"a": {"default": 1, "comment": long.upper()}}})

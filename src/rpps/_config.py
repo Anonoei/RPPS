@@ -1570,14 +1570,14 @@ WIDTH = 120 # Columns a line of a definition file fills before what is on it is 
 
 def format_json(v, ind=0, used=0, spread=False):
     """The style of every file in config/: header keys first; whatever fits on its line (`WIDTH`) on one line, a list of
-    numbers always on one; table and variant "rows" one a line, however long.
+    numbers always on one; table and variant "rows" and a param's "choices" bundles one a line, however long.
     used: columns already taken on the line this value starts on. spread: never on one line"""
     pad = "  " * ind
     if isinstance(v, list) and not any(isinstance(x, (list, dict)) for x in v):
         return json.dumps(v)
     if not isinstance(v, (list, dict)) or not v:
         return json.dumps(v)
-    if ind > 0 and not spread:
+    if ind > 0 and not spread and not _has_bundles(v):
         one = json.dumps(v)
         if used + len(one) + 1 <= WIDTH: # (+1: the comma after it)
             return one
@@ -1590,11 +1590,21 @@ def format_json(v, ind=0, used=0, spread=False):
             if k == "comment" and isinstance(x, (str, list)) and all(isinstance(s, str) for s in x if isinstance(x, list)):
                 lines.append(head + _format_comment(" ".join(x) if isinstance(x, list) else x, pad, len(head)))
                 continue
+            if k == "choices" and isinstance(x, dict) and x:
+                lines.append(head + "{\n" + ",\n".join(f"{pad}    {json.dumps(c)}: {json.dumps(b)}" for c, b in x.items())
+                             + f"\n{pad}  }}")
+                continue
             lines.append(head + format_json(x, ind + 1, len(head), spread=k == "rows" and isinstance(x, list)))
         return "{\n" + ",\n".join(lines) + f"\n{pad}}}"
     if spread: # (table rows: one a line, whatever they hold)
         return "[\n" + ",\n".join(f"{pad}  {json.dumps(x)}" for x in v) + f"\n{pad}]"
     return "[\n" + ",\n".join(f"{pad}  {format_json(x, ind + 1, len(pad) + 2)}" for x in v) + f"\n{pad}]"
+
+def _has_bundles(v):
+    """Whether a value holds "choices" bundles, which are spread: what holds them is then not put on one line"""
+    if isinstance(v, dict):
+        return isinstance(v.get("choices"), dict) and bool(v["choices"]) or any(_has_bundles(x) for x in v.values())
+    return isinstance(v, list) and any(_has_bundles(x) for x in v)
 
 def comment_lines(text, width):
     """`text` cut at spaces into lines of at most `width` characters as JSON strings (a word longer is a line of its own),

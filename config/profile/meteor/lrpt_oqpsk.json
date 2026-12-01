@@ -13,7 +13,10 @@
   "params": {
     "quadrature": {
       "default": 0,
-      "choices": {"0": {"mapping": "R090 inverted"}, "1": {"mapping": "R270 Grey"}},
+      "choices": {
+        "0": {"mapping": "R090 inverted"},
+        "1": {"mapping": "R270 Grey"}
+      },
       "comment": "which quarter turns the carrier was left at: even (0) or odd (1)"
     }
   },
