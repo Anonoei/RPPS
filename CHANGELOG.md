@@ -17,11 +17,18 @@ what to use instead.
   `rule` is the definition's "perm".
 - `rp.code.sharing()` (the profiles loaded within build each code once and share it) and `rp.code.shared`;
   `AcquireFEC(blind=)` also takes a function, asked whether to look further than the configured codes.
-- A profile param's `"from": "mod"` or `"rolloff"` picks its choice from the measured signal: a blind search tries that
-  one, and `rp.profile.Decoder` measures before it builds the receiver (a roll-off on 65536 symbols).
-  `rp.profile.matched`; `variants` and `candidates` take `measured=`, `analysis.identify.identify` `rolloff=`.
+- A profile param's `"from"` (`mod`, `rolloff`, `baud`, `bw`, `cf`) picks its choice from the measured signal: a blind
+  search tries that one, and `rp.profile.Decoder` takes what it is told and measures the rest before it builds the
+  receiver. A choice may say its value as profiles do (`"constellation"`, `"pulse"`). `rp.profile.matched` and
+  `rp.profile.rolloffs`; `variants` and `candidates` take `measured=`, `analysis.identify.identify` and
+  `sync.AcquireFEC` `measured=`.
+- A profile branch step with `"from"` is a param of its name: the chosen branch's steps stand in its place.
+- `sync.rolloff.fit_rolloff`: the roll-off among those a signal may have, by the pulse's shape (2048 symbols, through
+  echoes and a filter at the signal's edge). `sync.Acquire(pulses=)` fits it with each detection (`det.pulse`).
 
 ### Changed
+- `rpps fmt` writes a param's `"choices"` bundles one a line; the shipped definitions are reformatted (their content is
+  unchanged).
 - A blind search tries a profile that detects its own parameters once: `rp.profile.variants` leaves out the params its
   "detect" searches or learns (`detected=True` gives them too), and `rp.profile.candidates` leaves out profiles marked
   `"blind": false`, those another covers (`dvbt/native`, `isdbt/native`, `dvbt2/base`, `dvbsh/tdm`, `dab/mode1` to

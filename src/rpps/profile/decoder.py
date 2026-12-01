@@ -78,10 +78,8 @@ class Decoder:
             raise ConfigError(f"profile {name}: no message kinds {sorted(self.kinds - set(desc.kinds))} (gives {desc.kinds})")
         self.params, self.req = params, desc.requires
         self.bw = self._bw if self._bw is not None else self.req["bw"]
-        if self._bw is None and "baud" in self._pending.values(): # (measured on a channel any of the choices fits in)
-            self.bw = max([self.bw or 0.0, *(w for k, what in self._pending.items() if what == "baud"
-                                             for c in desc.params[k]["choices"]
-                                             if (w := _info(name, **{**params, k: c}).requires["bw"]))]) or None
+        if self._bw is None and "baud" in self._pending.values():
+            self.bw = self._widest(self.bw)
         if self.bw is not None and self.bw > self.Fs:
             raise ValueError(f"{name} needs {self.bw/1e6:g} MHz of channel; samples at {self.Fs/1e6:g} MS/s hold "
                              f"{self.Fs/1e6:g} MHz")
@@ -90,6 +88,15 @@ class Decoder:
         self._load = None
         self._counts = {"messages": 0, "good": 0, "failed": 0}
         self.reset()
+
+    def _widest(self, bw):
+        """The widest channel the choices a measured rate picks among take (and `bw`): what the rate is measured on"""
+        for k in (k for k, what in self._pending.items() if what == "baud"):
+            for c in self.info.params[k]["choices"]:
+                w = _info(self.name, **{**self.params, k: c}).requires["bw"]
+                if w is not None and (bw is None or w > bw):
+                    bw = w
+        return bw
 
     # ---- the stream
 

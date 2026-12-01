@@ -2,10 +2,9 @@
 
     beta = rp.sync.rolloff.fit_rolloff(x, Fs, baud, "qpsk", [0.2, 0.35])
 
-The symbols are timed and decided, then sent again shaped by each roll-off's root raised cosine: the one that leaves the
-least of x unexplained is the pulse's. It reads far shorter signals than the spectrum does (rpps.sync.rate.find_rolloff,
-which needs none of this to be known) and holds through echoes, ripple and a filter at the signal's edge. A filter that
-cuts into the edges takes away what tells roll-offs apart: a high one then reads as a lower one, by either method.
+The decided symbols are shaped again by each roll-off's root raised cosine; the one leaving least of x unexplained wins.
+It needs far fewer symbols than the spectrum (rate.find_rolloff) and holds through echoes and a filter at the signal's
+edge. A filter cutting into the edges makes a high roll-off read as a lower one, by either method.
 """
 import numpy as np
 
@@ -20,14 +19,12 @@ BLOCK = 512 # Samples a complex gain is fitted over: a carrier left a little off
 DECIDE = 1024 # Symbols decided on one estimate of the carrier
 
 def measured_rolloff(det):
-    """A detection's roll-off, to pick a setup by: the pulse's fit (`det.pulse`, which rpps.sync.Acquire(pulses=) makes)
-    where there is one, else the spectrum's (`det.rolloff`); None for neither"""
+    """A detection's roll-off: the pulse's fit (`det.pulse`) where there is one, else the spectrum's, else None"""
     pulse = getattr(det, "pulse", None)
     return pulse if pulse is not None else getattr(det, "rolloff", None)
 
 def fit_rolloff(x, Fs, baud, mod, betas, span=12):
-    """The one of `betas` whose root raised cosine pulse x is nearest (see module), None where nothing can be fitted:
-    no modulation or rate, fewer than MIN_SYMBOLS symbols, or silence
+    """The one of `betas` whose RRC pulse x is nearest, None with no modulation, rate or MIN_SYMBOLS symbols, or silence
 
     x: complex baseband at Fs with the signal centred and filtered; baud: its symbol rate, as measured; mod: its
     constellation's name (rpps.sync.detect's); span: the pulse's reach either side, symbols"""

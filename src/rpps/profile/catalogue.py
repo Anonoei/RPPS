@@ -36,8 +36,8 @@ What was measured also picks choices: a param that says "from" has the one choic
     mod       the modulation: the same constellation definition
     rolloff   the pulse's roll-off: the nearest choice
     baud      the symbol rate, bw: the signal's width, cf: its carrier [Hz]: the nearest choice, within `TOL` of it
-A choice is compared by its field of that name ("constellation" for a mod, "pulse" for a rolloff, where it has none of
-the measurement's own), else by the choice itself: "8psk", 9600, "0p20" and "rrc/0p20" (both 0.20).
+A choice is compared by its field of that name (else "constellation" for a mod, "pulse" for a rolloff), else by itself:
+"8psk", 9600, "0p20", "rrc/0p20".
 
 A search also tries no branch twice. The params a profile's "detect" searches or learns are left to it (`variants`: one
 candidate, not one a value), and a profile marked "blind": false, whose signals another finds itself (dvbt/native beside
@@ -172,8 +172,8 @@ def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None
             if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, **v) is None]
 
 def rolloffs(names=None):
-    """The roll-offs the params that say "from": "rolloff" choose among, sorted: of profiles `names`, or of every one a
-    search tries (`candidates`). What to fit a signal's pulse by (rpps.sync.rolloff.fit_rolloff); [] when none asks"""
+    """The roll-offs the params "from": "rolloff" choose among, sorted, of profiles `names` (default: those a search
+    tries): what to fit a pulse by (rpps.sync.rolloff)"""
     out = set()
     for n in _names() if names is None else names:
         try:
@@ -245,8 +245,7 @@ def picked(name):
     return {k: v["from"] for k, v in decl.items() if isinstance(v, dict) and "from" in v}
 
 def definition(constellation):
-    """What a constellation's name stands for, to compare two by: its definition's file ("8psk" and "psk/8psk" are one),
-    else the name in lower case (a generated one with no file)"""
+    """What to compare constellation names by: the definition's file ("8psk" is "psk/8psk"), else the name, lower case"""
     name = str(constellation).lower()
     return _config.find("constellation", name) or name
 
