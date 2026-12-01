@@ -280,3 +280,19 @@ def test_a_code_on_a_turned_map_is_identified_and_decodes():
     assert {"symbol": "constellation", "name": "psk/8psk", "mapping": "DVB-S2"} in f.steps
     out = np.asarray(f.rx()(rp.Data(f.correct(rx), sps=1, Fs=1e6, flush=True)).data).astype(bool)
     assert np.array_equal(out, bits)
+
+@pytest.mark.parametrize("wanted", [True, False])
+def test_blind_may_be_asked_whether_to_look(wanted, rng, monkeypatch):
+    looked, asked = [], []
+    real = F.identify
+    def identify(*a, **kw):
+        looked.append(kw["blind"])
+        return real(*a, **{**kw, "blind": False})
+    monkeypatch.setattr(F, "identify", identify)
+    z = np.exp(1j*np.pi/4*(2*rng.integers(0, 4, 5000) + 1)).astype(np.complex64)
+    stage = rp.sync.AcquireFEC(blind=lambda found, window: asked.append((found.found, len(window))) or wanted)
+    d = rp.Data(z, sps=1, Fs=1e6, flush=True)
+    d.meta.stream.det = Detection(mod="qpsk", baud=1e6, sps=1.0)
+    d + stage
+    fec = d.meta.stream.est["fec"]
+    assert asked == [(False, fec.n)] and looked[-1] is wanted and fec.complete

@@ -16,6 +16,7 @@
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.6; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
+  "blind": false,
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "pulse": {"default": "rrc/0p35", "comment": "rrc/0p35, rrc/0p25 or rrc/0p15 (the roll-offs)"},

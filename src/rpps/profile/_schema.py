@@ -41,7 +41,7 @@ def schema():
     top = {"comment": text, "ref": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}},
            "extends": {"type": "string"}, "abstract": {"type": "boolean"}, "params": obj, "derive": obj, "define": obj,
            "defaults": obj, "controls": {"anyOf": [obj, {"type": "null"}]}, "requires": obj, "capture": obj, "detect": {},
-           "parallel": {}, "loopback": {"anyOf": [obj, {"type": "null"}]},
+           "parallel": {}, "blind": {"type": "boolean"}, "loopback": {"anyOf": [obj, {"type": "null"}]},
            "variants": obj, "examples": {}, "guess": {},
            "steps": {"anyOf": [{"$ref": "#/$defs/chain"}, {"type": "object", "description":
                      "a child's changes to its parent's steps, by step id: {\"<id>\": {...} or null, \"+end\": [...]}"}]}}

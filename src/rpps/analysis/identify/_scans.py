@@ -1,5 +1,7 @@
 """Scans of hard bits for block / LDPC codes, whiteness and Reed-Solomon (rpps.analysis.identify)"""
+import copy
 import functools
+import hashlib
 
 import numpy as np
 
@@ -86,7 +88,7 @@ def _load_blocks():
     for folder in ("block",):
         for name in coding.names(folder):
             try:
-                enc = coding.load(f"{folder}/{name}").encoder
+                enc = coding.shared(f"{folder}/{name}").encoder
             except Exception: # A config that doesn't load can't be a hypothesis
                 continue
             if hasattr(enc, "syndrome"): # LDPC: sparse checks
@@ -279,6 +281,21 @@ def scan_rs(bits, names=None, interleavers=True):
         branch (the byte the deinterleaver is started at), phase (the codeword's start in what it gives),
         interleaver (its config name or None), words_ok, decoded (scored on decodes, not zero syndromes)
     """
+    from ... import _config, _effort
+    from ...code.coding import search_memo
+    memo = search_memo() # A search scans the same bits again (the blind pass over a window, solve on what it decodes)
+    if memo is not None:
+        bits = np.asarray(bits, dtype=np.uint8)
+        key = ("scan_rs", hashlib.sha1(bits.tobytes()).digest(), len(bits), None if names is None else tuple(names),
+               interleavers, _effort.choice("rs_decode_scan", True), _config.state())
+        if key not in memo:
+            memo[key] = _scan(bits, names, interleavers)
+        return copy.deepcopy(memo[key]) # (a caller adds to its hypotheses' params)
+    return _scan(bits, names, interleavers)
+
+
+def _scan(bits, names, interleavers):
+    """`scan_rs` itself"""
     from ..framing.marked import chance
     from ...math.prob import z_critical
     hyps, trials, short = _scan_rs(bits, names, interleavers, _rs_zero, lambda code: 256.0**-code.nroots, False, _RS_PROBE)
@@ -315,23 +332,23 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
         b = bits ^ pol
         for off in range(8):
             raw = np.packbits(b[off:][:(len(b)-off)//8*8]).astype(np.int64)
-            streams = {} # By byte basis: the bytes and, behind each interleaver, from each branch: the same for every code
+            streams = {} # By (byte basis, interleaver): the bytes from each branch, for the codes tried behind it
             for name, code in codes:
                 dual = getattr(code, "_from_dual", None) # Bytes in the dual basis (CCSDS): to the field's elements
                 key = None if dual is None else dual.tobytes()
-                if key not in streams:
-                    B = raw if dual is None else dual[raw]
-                    # Output byte t of a deinterleaver started at B[c] was sent (branch 0, no delay) at B[c + t - delay]
-                    streams[key] = [(iname, inter, [(0, B)] if inter is None else
-                                     [(c, inter.decode(B[c:], symbols=True)[inter.delay:]) for c in range(inter.I)])
-                                    for iname, inter in inters]
                 n = code.den
                 p0 = chance_of(code)
-                for iname, inter, groups in streams[key]:
+                for iname, inter in inters:
                     step = 1 if inter is None or n % inter.I else inter.I
                     if inter is not None and inter.I > SCAN_BRANCHES and n % inter.I \
                             and (iname, name) not in pairs:
                         continue
+                    groups = streams.get((key, iname))
+                    if groups is None:
+                        B = raw if dual is None else dual[raw]
+                        # Output byte t of a deinterleaver started at B[c] was sent (branch 0, no delay) at B[c + t - delay]
+                        groups = streams[key, iname] = [(0, B)] if inter is None else \
+                            [(c, inter.decode(B[c:], symbols=True)[inter.delay:]) for c in range(inter.I)]
                     for c, seg in groups:
                         phases = list(range(0, n, step))
                         if len(seg) < (RS_WORDS + 1)*n:

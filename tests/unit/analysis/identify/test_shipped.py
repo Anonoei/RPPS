@@ -1,6 +1,10 @@
 """Signals the linear chain doesn't take, named by the shipped profile whose own receive verifies on their samples
 (rpps.analysis.signal_profile._framed.shipped): each fixed-rate profile on its own channel of the capture"""
+import runpy
+
 import numpy as np
+import pytest
+from support.paths import ROOT
 
 import rpps as rp
 from rpps.analysis.signal_profile import _framed as F
@@ -54,3 +58,81 @@ def test_the_centre_of_the_band_a_box_sits_in():
     x = np.fft.ifft(X)*np.sqrt(n) + 0.05*(rng.normal(size=n) + 1j*rng.normal(size=n))
     c, w = F._centre(x, Fs, 1e6, 9e6)
     assert abs(c - 1.5e6) < 0.1e6 and abs(w - 4e6) < 0.2e6
+
+def test_candidates_on_one_channel_share_its_samples(monkeypatch, rng):
+    from rpps.signal import sample
+    first = rp.profile.variants("ble/adv")[0]
+    monkeypatch.setattr(rp.profile, "candidates", lambda *a, **kw: [("ble/adv", first)]*3)
+    made, real = [], sample.resample_poly
+    monkeypatch.setattr(sample, "resample_poly", lambda *a, **kw: made.append(a) or real(*a, **kw))
+    x = (rng.standard_normal(60000) + 1j*rng.standard_normal(60000)).astype(np.complex64)
+    F.shipped(x, 10e6, 0.0, 1e6)
+    assert len(made) == 1
+
+def _two_channels(monkeypatch):
+    """Candidates of two channel widths (BLE 1M and UAT's), their receivers not run: what each was given, by name"""
+    names = ("ble/adv", "uat/adsb")
+    monkeypatch.setattr(rp.profile, "candidates", lambda *a, **kw: [(n, rp.profile.variants(n)[0]) for n in names])
+    given = {}
+    monkeypatch.setattr(F, "_run", lambda prof, v, Fs, sps, **kw: given.setdefault(prof.name, (v, Fs)) and None)
+    return given
+
+def test_every_channel_comes_from_one_filter_bank(monkeypatch, rng):
+    from rpps import signal
+    banks = []
+    class Counted(signal.FFTBank):
+        def __init__(self, *a, **kw):
+            banks.append(a[1])
+            super().__init__(*a, **kw)
+    monkeypatch.setattr(signal, "FFTBank", Counted)
+    given = _two_channels(monkeypatch)
+    x = (rng.standard_normal(2**18) + 1j*rng.standard_normal(2**18)).astype(np.complex64)
+    F.shipped(x, 10e6, 0.0, 500e3)
+    assert len(given) == 2 and len(banks) == 1 and len(banks[0]) == 2
+
+def test_a_candidates_channel_holds_its_signal_at_the_profiles_rate(monkeypatch):
+    """A tone 100 kHz above the box's centre, in a capture at 10 MS/s: each receiver gets it at 100 kHz, its level kept"""
+    given = _two_channels(monkeypatch)
+    n = np.arange(2**18)
+    x = np.exp(2j*np.pi*(1.5e6 + 100e3)/10e6*n).astype(np.complex64)
+    F.shipped(x, 10e6, 1.5e6, 500e3)
+    assert len(given) == 2
+    for name, (v, Fs) in given.items():
+        assert Fs == rp.profile.info(name).requires["Fs"] and abs(len(v) - len(x)*Fs/10e6) < 64
+        k = np.arange(len(v))
+        mid = v[64:-64]
+        f = np.angle(np.vdot(mid[:-1], mid[1:]))*Fs/(2*np.pi)
+        centred = F._centre(x, 10e6, 1.5e6, rp.profile.info(name).requires["bw"])[0]
+        assert abs(f - (100e3 - centred)) < 200 and abs(np.mean(np.abs(mid)) - 1) < 0.02
+
+def test_boxes_of_one_capture_share_its_spectrum(monkeypatch, rng):
+    _two_channels(monkeypatch)
+    x = (rng.standard_normal(2**18) + 1j*rng.standard_normal(2**18)).astype(np.complex64)
+    spectra = {}
+    F.shipped(x, 10e6, 0.0, 500e3, spectra=spectra)
+    first = dict(spectra)
+    F.shipped(x, 10e6, 2e6, 500e3, spectra=spectra)
+    assert first and spectra.keys() == first.keys() and all(spectra[k] is first[k] for k in first)
+
+def test_the_centre_from_a_shared_spectrum_is_the_centre():
+    rng = np.random.default_rng(2)
+    Fs, n = 16e6, 2**18
+    X = np.zeros(n, complex)
+    f = np.fft.fftfreq(n, 1/Fs)
+    band = (f > 0.5e6) & (f < 4.5e6)
+    X[band] = rng.normal(size=band.sum()) + 1j*rng.normal(size=band.sum())
+    x = np.fft.ifft(X) + 1e-4*(rng.normal(size=n) + 1j*rng.normal(size=n))
+    spectra = {}
+    for mid in (1e6, 3e6):
+        c, w = F._centre(x, Fs, mid, 9e6, spectra=spectra)
+        assert abs(mid + c - 2.5e6) < 0.15e6 and abs(w - 4e6) < 0.2e6
+    assert len(spectra) == 1
+
+@pytest.mark.kernels
+def test_a_profile_that_finds_its_parameters_is_reported_with_them():
+    """A DRM transmission (mode B) named by drm/am, the mode it found given with it"""
+    m = runpy.run_path(str(ROOT/"tests"/"unit"/"standards"/"test_drm_receiver.py"), run_name="drm")
+    rng = np.random.default_rng(5)
+    y = m["channel"](m["transmit"](8, rng)[0], rng, 24, 87.3)
+    got = F.shipped(y, 48000.0, 0.0, 10e3)
+    assert got and got[0][0] == "drm/am" and got[0][1] == {"mode": "b"}

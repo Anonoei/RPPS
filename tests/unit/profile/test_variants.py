@@ -40,3 +40,33 @@ def test_match_profile_finds_a_variant(layer):
 def test_match_profile_without_a_match():
     assert match_profile([{"symbol": "constellation", "shape": "64QAM"}, {"code": "conv", "name": "k7_171_133/7_8"}]) == \
         (None, None, None)
+
+AUTOS = ("dvbt/auto", "isdbt/auto", "dvbt2/auto", "drm/am", "drm/plus", "dab/auto", "dvbsh/tdm_auto")
+COVERED = ("dvbt/native", "isdbt/native", "dvbt2/base", "dvbsh/tdm", "dab/mode1", "dab/mode2", "dab/mode3", "dab/mode4")
+
+@pytest.mark.parametrize("name", AUTOS)
+def test_what_a_profile_finds_itself_is_not_tried_value_by_value(name):
+    assert rp.profile.variants(name) == ([{"mode": "e"}] if name == "drm/plus" else [{}]) # (DRM+ has the one mode, given)
+
+def test_every_choice_is_still_there_for_a_check():
+    every = rp.profile.variants("dvbt/auto", detected=True)
+    assert {(v["mode"], v["guard"]) for v in every} >= {("2k", "1/32"), ("8k", "1/4")} and len(every) == 8
+    assert rp.profile.check("dab/auto").variants == len(rp.profile.variants("dab/auto", detected=True))
+
+def test_a_search_tries_the_profile_that_detects_not_the_ones_it_covers():
+    tried = [n for n, _ in rp.profile.candidates()]
+    assert all(tried.count(n) == 1 for n in AUTOS)
+    assert not set(tried) & set(COVERED)
+
+def test_a_covered_profile_is_still_loaded_and_tried_by_name():
+    assert rp.profile.candidates(["dab/mode3"]) == [("dab/mode3", {})]
+    assert len(rp.profile.candidates(["dvbt/native"])) > 1
+    assert rp.profile.load("isdbt/native").steps
+
+def test_a_search_leaves_out_a_profile_marked_so(layer, tmp_path):
+    f = tmp_path/"profile"/"test"/"variant.json"
+    f.write_text(json.dumps({**VARIANT, "blind": False}))
+    child = tmp_path/"profile"/"test"/"child.json"
+    child.write_text(json.dumps({"extends": "variant", "blind": True}))
+    tried = {n for n, _ in rp.profile.candidates()}
+    assert "test/child" in tried and "test/variant" not in tried

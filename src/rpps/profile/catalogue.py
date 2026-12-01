@@ -30,6 +30,10 @@ They narrow a search, too: what a signal was measured to be rules out the profil
               whose frames vary (DVB-S2's short frames) can decode from less, so a search that may see those leaves it out
     input     "baseband" or "audio"
 A measure not given rules nothing out; neither does one a profile can't say (a width before its open rate is known).
+
+A search also tries no branch twice. The params a profile's "detect" searches or learns are left to it (`variants`: one
+candidate, not one a value), and a profile marked "blind": false, whose signals another finds itself (dvbt/native beside
+dvbt/auto), isn't one of `candidates`' unless named; it loads by name as any does.
 """
 import math
 
@@ -143,12 +147,20 @@ def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=TOL, *
     return None
 
 def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=TOL, limit=64):
-    """[(name, params)]: each variant (rp.profile.variants) of each profile (`names`, or every blind one)
-    a signal measured so may be (`fits`), in name order, the defaults of each first"""
+    """[(name, params)]: each variant (rp.profile.variants) of each profile (`names`, or every blind one but those
+    marked "blind": false) a signal measured so may be (`fits`), in name order, the defaults of each first"""
     if names is None:
         names = [f"{family}/{mode}" for family, modes in sorted(ls(blind=True).items()) for mode in modes] # (no made-up ones; the selected tags)
+        names = [n for n in names if _searched(n)]
     return [(n, v) for n in names for v in variants(n, limit)
             if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, **v) is None]
+
+def _searched(name):
+    """Whether a search tries a profile: not one marked "blind": false (another that detects its choices covers it)"""
+    try:
+        return _config.read(_config.find("profile", name)).get("blind", True)
+    except Exception: # (one that doesn't read is the candidates' to pass over)
+        return True
 
 def lineage(name):
     """The profiles `name` extends, nearest first (its file's "extends", as written): [] for one that extends none. Of two
@@ -165,16 +177,22 @@ def lineage(name):
         name = parent
     return out
 
-def variants(name, limit=64):
+def variants(name, limit=64, detected=False):
     """The param values a blind search tries for a profile: every combination of the choices of its params (but those
-    marked "blind": false), the defaults first, at most `limit` of them; [{}] for a profile without choices. A variant
-    is `load(name, **v)`"""
-    import itertools
+    marked "blind": false, and those its "detect" searches or learns itself: left unset, the profile finds them), the
+    defaults first, at most `limit` of them; [{}] for a profile with none to try. A variant is `load(name, **v)`.
+    detected: with the params it detects too, as `check` loads every one"""
     file = _config.find("profile", name)
     if file is None:
         raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
-    decl = _config.read(file).get("params") or {}
-    axes = [k for k, spec in decl.items() if isinstance(spec, dict) and spec.get("choices") and spec.get("blind", True)]
+    obj = _config.read(file)
+    decl, found = obj.get("params") or {}, set()
+    if not detected and (spec := obj.get("detect")):
+        learn = spec.get("learn") or []
+        found = {*(spec.get("params") or ()), *(spec.get("try") or ()),
+                 *(p for rule in ([learn] if isinstance(learn, dict) else learn) for p in rule.get("params") or ())}
+    axes = [k for k, spec in decl.items()
+            if isinstance(spec, dict) and spec.get("choices") and spec.get("blind", True) and k not in found]
     return combinations(decl, axes, limit)
 
 def combinations(decl, params, limit=64):

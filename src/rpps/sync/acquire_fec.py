@@ -41,6 +41,8 @@ class AcquireFEC(Stage):
     stops looking.
     names: only these convolutional definitions. blind: also look for unknown codes (a `Guess`, never decoded), unless the
     rate came from a symbol-rate line weaker than `min_line` over its floor (Acquire took it anyway: a guess; None: always)
+    blind may be a function of (the CodeDetection of the configured codes, the final window's symbols), asked once whether
+    to look further now (rpps.analysis.profile keeps the window and looks later, where nothing has proven itself)
     paths, tags: the codes tried are narrowed to these config paths / tags (rp.selecting), this stage's own; None: as the
     program selects where the stage runs
     """
@@ -107,7 +109,7 @@ class AcquireFEC(Stage):
         # The blind tools take most of the time and don't decide completeness: once, on the final window; and not on a
         # rate Acquire only guessed (no symbol-rate line of min_line over its floor: symbols at a wrong rate fit no code)
         guessed = self.min_line is not None and getattr(det, "line", None) is not None and det.line < self.min_line
-        if self.blind and not guessed:
+        if self.blind and not guessed and (not callable(self.blind) or self.blind(fec, win)):
             fec = identify(win, det.mod, self.names, blind=True, baud=det.baud, prior=fec)
         st.done, st.held, st.fec = True, None, fec
         fec.complete = True # Final: this stage looks no further (even if more symbols could have shown more)

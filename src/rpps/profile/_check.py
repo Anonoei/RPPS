@@ -151,7 +151,7 @@ def _check(full, domain, name, file, loopback, n_bytes, params):
     with _noting(found):
         obj = _config.read(file)
         base = {**{k: v for k, v in _config.examples(obj).items() if v is not None}, **params}
-        tries = [{k: v for k, v in t.items() if k not in params} for t in variants(name)]
+        tries = [{k: v for k, v in t.items() if k not in params} for t in variants(name, detected=True)]
     if base is None:
         return found
     for i, t in enumerate(tries):
