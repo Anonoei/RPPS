@@ -44,7 +44,11 @@
     "sps": {"default": 4, "comment": "samples a symbol of every carrier's bursts"},
     "rolloff": {
       "default": "0p20",
-      "choices": {"0p20": {"pulse": "rrc/0p20"}, "0p10": {"pulse": "rrc/0p10"}, "0p05": {"pulse": "rrc/0p05"}},
+      "choices": {
+        "0p20": {"pulse": "rrc/0p20"},
+        "0p10": {"pulse": "rrc/0p10"},
+        "0p05": {"pulse": "rrc/0p05"}
+      },
       "blind": false,
       "comment": "the transmission format class's roll-off"
     },

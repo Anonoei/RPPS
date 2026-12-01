@@ -11,7 +11,11 @@
       "default": null,
       "example": "90/180",
       "comment": "the LDPC code identifier, which sets the ring radii over ring 1's (EN 302 307-2 table 11d)",
-      "choices": {"90/180": {"gamma1": 2.19}, "96/180": {"gamma1": 2.19}, "100/180": {"gamma1": 2.19}}
+      "choices": {
+        "90/180": {"gamma1": 2.19},
+        "96/180": {"gamma1": 2.19},
+        "100/180": {"gamma1": 2.19}
+      }
     }
   },
   "points": [

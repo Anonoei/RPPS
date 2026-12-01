@@ -582,6 +582,73 @@ def read(path):
         raise ConfigError(f"{path}: abstract (a parent for other definitions to extend), load one of its children")
     return obj
 
+# ---- A branch chosen before the chain is built: {"branch": name, "from": measurement, "branches": {...}}
+
+_CHOSEN_KEYS = ("branch", "from", "default", "blind", "comment", "when", "branches")
+
+def chosen_branches(obj, where="definition"):
+    """`obj` with each branch step that says "from" written out as what it stands for: a param of the branch's name whose
+    choices are the branches (rpps.profile.matched picks one by the measurement), and every branch's steps in its place,
+    each kept "when" its branch is the one chosen
+
+        {"branch": "psk", "from": "mod", "default": "qpsk",
+         "branches": {"qpsk": [...], "8psk": [...]}}
+
+    "default": the branch taken otherwise (the first where not said); "blind": false: a search leaves it there; "when"
+    holds for every step in it. Unlike a branch step without "from" (rpps.profile.branch), which runs them all, it may
+    be anywhere in the chain, and a branch may have no steps. Nothing to do: `obj` itself"""
+    steps = obj.get("steps")
+    if not isinstance(steps, list):
+        return obj
+    params = dict(obj.get("params") or {})
+    out = _branched(steps, params, where)
+    return obj if out is steps else {**obj, "params": params, "steps": out}
+
+def _branched(steps, params, where):
+    """`steps` with the chosen branches written out (their params added to `params`): `steps` itself with none"""
+    out, changed = [], False
+    for step in steps:
+        if not isinstance(step, dict) or "branch" not in step:
+            out.append(step)
+        elif "from" in step:
+            out += _written_out(step, params, where)
+            changed = True
+        else:
+            chains = step.get("branches")
+            new = {k: _branched(v, params, where) if isinstance(v, list) else v for k, v in chains.items()} \
+                if isinstance(chains, dict) else chains
+            same = not isinstance(chains, dict) or all(new[k] is chains[k] for k in chains)
+            out.append(step if same else {**step, "branches": new})
+            changed = changed or not same
+    return out if changed else steps
+
+def _written_out(step, params, where):
+    name = step["branch"]
+    where = f"{where}: branch {name!r} with \"from\""
+    if not (isinstance(name, str) and name.isidentifier()):
+        raise ConfigError(f"{where}: its name is a param's name (letters, digits, _)")
+    if name in params:
+        raise ConfigError(f"{where}: {name!r} is taken by a param or another branch")
+    if extra := sorted(set(step) - set(_CHOSEN_KEYS)):
+        raise ConfigError(f"{where}: takes {list(_CHOSEN_KEYS)}, not {extra}")
+    chains = step.get("branches")
+    if not isinstance(chains, dict) or not chains or not all(
+            isinstance(v, list) and all(isinstance(x, dict) for x in v) for v in chains.values()):
+        raise ConfigError(f"{where}: needs \"branches\": {{name: [steps]}}")
+    if bad := [k for k in chains if "'" in k]:
+        raise ConfigError(f"{where}: the branch names {bad} hold a quote")
+    default = str(step.get("default", next(iter(chains))))
+    if default not in chains:
+        raise ConfigError(f"{where}: its default {default!r} is not one of the branches {list(chains)}")
+    params[name] = {"default": default, "from": step["from"], "choices": {k: {"branch": k} for k in chains},
+                    **{k: step[k] for k in ("blind", "comment") if k in step}}
+    out = []
+    for choice, chain in chains.items():
+        for x in _branched(chain, params, where):
+            when = [w for w in (f"{name}.branch == '{choice}'", step.get("when"), x.get("when")) if w is not None]
+            out.append({**x, "when": " and ".join(f"({w})" for w in when)})
+    return out
+
 # ---- Inheritance: a definition that "extends" another is that one with its own keys changed
 
 _NOT_INHERITED = ("comment", "ref", "abstract", "extends", "variants")
@@ -795,6 +862,8 @@ def expand(path, _chain=()):
         return _copy(hit[1])
     files = []
     obj = _expand(Path(path), _chain, files)
+    if obj.get("base") == "profile": # (after "extends": a child patches the steps as written)
+        obj = chosen_branches(obj, str(path))
     _EXPANDED[key] = ((state(), tuple(files)), obj)
     return _copy(obj)
 
@@ -1290,6 +1359,7 @@ def resolve(obj, params=None, name="definition", strict=True):
     """
     if "define" in obj: # (a definition made in code: one read from a file is spliced already)
         obj = {k: v for k, v in spliced(obj, name).items() if k != "define"}
+    obj = chosen_branches(obj, name) # (likewise)
     params = dict(params or {})
     decl = declared(obj)
     unknown = [k for k in params if k not in decl]
@@ -1500,14 +1570,14 @@ WIDTH = 120 # Columns a line of a definition file fills before what is on it is 
 
 def format_json(v, ind=0, used=0, spread=False):
     """The style of every file in config/: header keys first; whatever fits on its line (`WIDTH`) on one line, a list of
-    numbers always on one; table and variant "rows" one a line, however long.
+    numbers always on one; table and variant "rows" and a param's "choices" bundles one a line, however long.
     used: columns already taken on the line this value starts on. spread: never on one line"""
     pad = "  " * ind
     if isinstance(v, list) and not any(isinstance(x, (list, dict)) for x in v):
         return json.dumps(v)
     if not isinstance(v, (list, dict)) or not v:
         return json.dumps(v)
-    if ind > 0 and not spread:
+    if ind > 0 and not spread and not _has_bundles(v):
         one = json.dumps(v)
         if used + len(one) + 1 <= WIDTH: # (+1: the comma after it)
             return one
@@ -1520,11 +1590,21 @@ def format_json(v, ind=0, used=0, spread=False):
             if k == "comment" and isinstance(x, (str, list)) and all(isinstance(s, str) for s in x if isinstance(x, list)):
                 lines.append(head + _format_comment(" ".join(x) if isinstance(x, list) else x, pad, len(head)))
                 continue
+            if k == "choices" and isinstance(x, dict) and x:
+                lines.append(head + "{\n" + ",\n".join(f"{pad}    {json.dumps(c)}: {json.dumps(b)}" for c, b in x.items())
+                             + f"\n{pad}  }}")
+                continue
             lines.append(head + format_json(x, ind + 1, len(head), spread=k == "rows" and isinstance(x, list)))
         return "{\n" + ",\n".join(lines) + f"\n{pad}}}"
     if spread: # (table rows: one a line, whatever they hold)
         return "[\n" + ",\n".join(f"{pad}  {json.dumps(x)}" for x in v) + f"\n{pad}]"
     return "[\n" + ",\n".join(f"{pad}  {format_json(x, ind + 1, len(pad) + 2)}" for x in v) + f"\n{pad}]"
+
+def _has_bundles(v):
+    """Whether a value holds "choices" bundles, which are spread: what holds them is then not put on one line"""
+    if isinstance(v, dict):
+        return isinstance(v.get("choices"), dict) and bool(v["choices"]) or any(_has_bundles(x) for x in v.values())
+    return isinstance(v, list) and any(_has_bundles(x) for x in v)
 
 def comment_lines(text, width):
     """`text` cut at spaces into lines of at most `width` characters as JSON strings (a word longer is a line of its own),

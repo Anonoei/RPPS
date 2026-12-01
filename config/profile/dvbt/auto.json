@@ -9,11 +9,29 @@
   "ref": "ETSI EN 300 744 V1.6.2",
   "tags": ["dvb-t"],
   "params": {
-    "mode": {"default": "2k", "choices": {"2k": {"n": 2048, "tps": 17}, "8k": {"n": 8192, "tps": 68}}},
-    "guard": {"default": "1/32", "choices": {"1/4": {"d": 4}, "1/8": {"d": 8}, "1/16": {"d": 16}, "1/32": {"d": 32}}},
+    "mode": {
+      "default": "2k",
+      "choices": {
+        "2k": {"n": 2048, "tps": 17},
+        "8k": {"n": 8192, "tps": 68}
+      }
+    },
+    "guard": {
+      "default": "1/32",
+      "choices": {
+        "1/4": {"d": 4},
+        "1/8": {"d": 8},
+        "1/16": {"d": 16},
+        "1/32": {"d": 32}
+      }
+    },
     "constellation": {
       "default": "qpsk",
-      "choices": {"qpsk": {"v": 2}, "16qam": {"v": 4}, "64qam": {"v": 6}},
+      "choices": {
+        "qpsk": {"v": 2},
+        "16qam": {"v": 4},
+        "64qam": {"v": 6}
+      },
       "blind": false,
       "comment": "learned from the TPS at acquisition, which drives it from then on"
     },

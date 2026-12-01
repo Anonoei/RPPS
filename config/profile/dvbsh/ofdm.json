@@ -68,7 +68,12 @@
         "hierarchical transmission (16QAM, alpha 1, 2 or 4): a high and a low priority stream, each interleaved and",
         "coded on its own (pattern and pattern_lp); constellation is then 16QAM whatever `constellation` says"
       ],
-      "choices": {"none": {"tps": 0}, "1": {"tps": 1}, "2": {"tps": 2}, "4": {"tps": 3}},
+      "choices": {
+        "none": {"tps": 0},
+        "1": {"tps": 1},
+        "2": {"tps": 2},
+        "4": {"tps": 3}
+      },
       "blind": false
     },
     "pattern_lp": {
@@ -92,7 +97,10 @@
     },
     "start": {
       "default": "input",
-      "choices": {"input": {}, "tps": {}},
+      "choices": {
+        "input": {},
+        "tps": {}
+      },
       "comment": [
         "where a SH frame starts: the input's first symbol, or found from the TPS (frame and super frame numbers)"
       ]

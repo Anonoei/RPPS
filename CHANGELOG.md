@@ -17,11 +17,18 @@ what to use instead.
   `rule` is the definition's "perm".
 - `rp.code.sharing()` (the profiles loaded within build each code once and share it) and `rp.code.shared`;
   `AcquireFEC(blind=)` also takes a function, asked whether to look further than the configured codes.
-- A profile param's `"from": "mod"` or `"rolloff"` picks its choice from the measured signal: a blind search tries that
-  one, and `rp.profile.Decoder` measures before it builds the receiver (a roll-off on 65536 symbols).
-  `rp.profile.matched`; `variants` and `candidates` take `measured=`, `analysis.identify.identify` `rolloff=`.
+- A profile param's `"from"` (`mod`, `rolloff`, `baud`, `bw`, `cf`) picks its choice from the measured signal: a blind
+  search tries that one, and `rp.profile.Decoder` takes what it is told and measures the rest before it builds the
+  receiver. A choice may say its value as profiles do (`"constellation"`, `"pulse"`). `rp.profile.matched` and
+  `rp.profile.rolloffs`; `variants` and `candidates` take `measured=`, `analysis.identify.identify` and
+  `sync.AcquireFEC` `measured=`.
+- A profile branch step with `"from"` is a param of its name: the chosen branch's steps stand in its place.
+- `sync.rolloff.fit_rolloff`: the roll-off among those a signal may have, by the pulse's shape (2048 symbols, through
+  echoes and a filter at the signal's edge). `sync.Acquire(pulses=)` fits it with each detection (`det.pulse`).
 
 ### Changed
+- `rpps fmt` writes a param's `"choices"` bundles one a line; the shipped definitions are reformatted (their content is
+  unchanged).
 - A blind search tries a profile that detects its own parameters once: `rp.profile.variants` leaves out the params its
   "detect" searches or learns (`detected=True` gives them too), and `rp.profile.candidates` leaves out profiles marked
   `"blind": false`, those another covers (`dvbt/native`, `isdbt/native`, `dvbt2/base`, `dvbsh/tdm`, `dab/mode1` to
@@ -31,9 +38,11 @@ what to use instead.
 - `analysis.profile` is faster: codes and shipped definitions are built once a search, the Reed-Solomon scan
   deinterleaves only for codes it tries and scans the same bits once, a frame-sync profile is built only where its
   preamble is found, and fixed-rate profiles take their channels from one `rp.signal.FFTBank` and the capture's
-  spectrum once.
+  spectrum once. A preamble several profiles read is searched once.
 
 ### Fixed
+- A blind search names a profile that writes its constellation with its folder (`"psk/8psk"`): it compared the names as
+  text, and a find says `"8psk"`.
 - `analysis.framing.marked.layer` looks behind every sync marker that repeats, not only the commonest: a short one
   matching by chance (the ADS-B preamble) hid CCSDS frames, so `ccsds/tm_concat` often went unnamed after a slow
   Reed-Solomon search.
@@ -1070,7 +1079,7 @@ what to use instead.
   - NR and LTE cell derotation from a two-table ramp, not an `exp` per sample.
   - LTE CRS channel estimation for every port and symbol in a few array operations; control-region maps cached.
   - Results unchanged: LTE outputs bit-identical on the band 13 capture.
-  - NR: 3 s of a LEO pass in 2.3 s at 7.68 MS/s (was 22 s); live 2 s captures at 15.36 MS/s in about 2 s (was 15).
+  - NR: several times faster, about real time or better.
   - LTE: about real time at 15.36 MS/s (was 5x).
   - Cell search: the samples filtered and decimated once, each offset a turn (LTE) or a roll of their spectrum with
     half-size inverse FFTs (NR): LTE 470 ms -> 90 ms, NR +-60 kHz 520 ms -> 250 ms.

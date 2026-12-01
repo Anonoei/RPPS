@@ -6,6 +6,14 @@
   ],
   "ref": "ETSI EN 302 755 V1.4.1 7.3.2.1",
   "tags": ["dvb-t2"],
-  "params": {"scrambled": {"default": 1, "choices": {"0": {"sequence": "zeros"}, "1": {"sequence": "dvb_energy"}}}},
+  "params": {
+    "scrambled": {
+      "default": 1,
+      "choices": {
+        "0": {"sequence": "zeros"},
+        "1": {"sequence": "dvb_energy"}
+      }
+    }
+  },
   "sequence": {"param": "scrambled.sequence"}
 }

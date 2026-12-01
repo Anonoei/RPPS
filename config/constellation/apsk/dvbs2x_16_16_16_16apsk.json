@@ -8,7 +8,9 @@
       "default": null,
       "example": "128/180",
       "comment": "the LDPC code identifier, which sets the ring radii over ring 1's (EN 302 307-2 table 13b)",
-      "choices": {"128/180": {"gamma1": 1.88, "gamma2": 2.72, "gamma3": 3.95}}
+      "choices": {
+        "128/180": {"gamma1": 1.88, "gamma2": 2.72, "gamma3": 3.95}
+      }
     }
   },
   "points": [

@@ -3,6 +3,7 @@ import json
 from collections import Counter
 
 from ...profile.catalogue import lineage
+from ...sync.rolloff import measured_rolloff
 
 import numpy as np
 
@@ -56,7 +57,7 @@ def ties(found):
     k0 = key(found[0])
     return [t for t in found if key(t) == k0]
 
-def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
+def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None):
     """Shipped profiles with a frame sync step, run on timed symbols (the frequency offset taken off), conjugated first
     when the preamble turns the wrong way (rpps.sync.inversion.sense: a spectrum inverted on the way down, in which the coherent frame
     sync finds nothing): [(name,
@@ -66,16 +67,18 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
     check (CRC, FCS, a header code) passed, "refuted": step ids whose check kept failing, "checks": {step id: (passed,
     failed)}} (see `evidence`), ranked by `rank`. Each variant a profile's choices make (rp.profile.variants) is tried,
     `params` the one that decoded, of the profiles whose "requires" admits the symbol rate (rp.profile.candidates); a
-    param picked by det's modulation or roll-off ("from") has that one choice"""
+    param picked ("from") by det's modulation or roll-off, its rate, or what `measured` adds ({"bw", "cf"}) has that
+    one choice"""
     from ... import _config, profile, symbol
     from ...sync.inversion import sense
     out = []
     z = _symbols(raw, det, skip, max_symbols)
     if z is None:
         return out
+    searched = {} # preamble -> (inverted, the symbols put right for it): searched once, however many profiles read it
     # Only the profiles a signal at this rate can be ("requires"): one whose rate is set elsewhere is never built. Not by
     # length: min_samples is the longest frame's, and short frames show their headers in less
-    measured = {"mod": getattr(det, "mod", None), "rolloff": getattr(det, "rolloff", None)}
+    measured = {"mod": getattr(det, "mod", None), "rolloff": measured_rolloff(det), **(measured or {})}
     for name, params in profile.candidates(baud=det.baud, input="baseband", measured=measured):
         try: # (the definition alone says the preamble: a profile is built only where its own is found)
             obj = _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}")
@@ -83,18 +86,15 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
             if header is None: # No frame sync, or one by a word (no header to read)
                 continue
             pre = symbol.load_header(header).preamble
-            inverted = sense(z, pre)
+            key = np.asarray(pre, np.complex128).tobytes()
+            if key not in searched:
+                searched[key] = _put_right(z, pre, sense(z, pre))
+            inverted, zz = searched[key]
             if inverted is None: # The preamble isn't there either way round
                 continue
             prof = profile.load(name, **params)
         except Exception: # One candidate that doesn't build isn't a reason to lose the others' frames
             continue
-        zz = np.conj(z) if inverted else z
-        # The chain's carrier offset is an M-th power's, which a constellation not M-fold symmetric (APSK) leaves off by
-        # a good part of the rate: the rest from the preamble's own phase steps
-        w = preamble_offset(zz, pre)
-        if w:
-            zz = (zz*np.exp(-1j*w*np.arange(len(zz)))).astype(np.complex64)
         got = _run(prof, zz)
         if got is None: # A profile that can't run on these symbols isn't this signal
             continue
@@ -107,6 +107,18 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3):
                         {"verified": ver, "refuted": ref, "checks": chk}))
     # Verified steps first: DVB-S2 normal, ts, ule and mis share the PL header, and the layers past it tell them apart
     return rank(out)
+
+def _put_right(z, pre, inverted):
+    """(inverted, symbols z for a profile whose preamble is `pre`, found that way round); (None, None) where it isn't"""
+    if inverted is None:
+        return None, None
+    zz = np.conj(z) if inverted else z
+    # The chain's carrier offset is an M-th power's, which a constellation not M-fold symmetric (APSK) leaves off by
+    # a good part of the rate: the rest from the preamble's own phase steps
+    w = preamble_offset(zz, pre)
+    if w:
+        zz = (zz*np.exp(-1j*w*np.arange(len(zz)))).astype(np.complex64)
+    return inverted, zz
 
 def _symbols(raw, det, skip=6000, max_symbols=400000, least=20000):
     """Timed symbols from `skip` on, the carrier offset (and a drift: det.drift) taken off and scaled to unit power; None
@@ -211,15 +223,15 @@ def _inherited(name):
         out |= set(_config.read(_config.find("profile", parent)).get("params") or {})
     return out
 
-def shipped(x, Fs, mid, width, budget=2**22, spectra=None):
+def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None):
     """The shipped profiles of a fixed rate a signal may be (rp.profile.candidates: its box `width` no wider than their
     channel), each run from its first step on its own channel: the capture's samples x (at Fs) about `mid`, as wide as
     the profile's bandwidth, from one rp.signal.FFTBank for all of them, resampled to its rate (an audio input, FM's,
     ax25/afsk1200, on the channel's real part and on its FM discriminator's output); at most `budget` capture samples, or
     what the profile's min_samples needs. spectra: a dict the same x's spectra are kept in from one call to the next
-    (`_centre`). [(name, params, evidence as in framed, with "at" and "width": the band decoded, Hz)] of those
-    whose own checks verify, none refuted, the most
-    verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
+    (`_centre`). cf: the capture's centre frequency [Hz], when known: with the box's it picks params that say
+    "from": "cf" (rp.profile.matched), as the width does those of "bw". [(name, params, evidence as in framed, with "at"
+    and "width": the band decoded, Hz)] of those whose own checks verify, none refuted, the most verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
     are named (FSK and GFSK bursts, pulse position, spread spectrum, OFDM: each profile's own receiver, a cell search,
     a burst's preamble), with nothing kept here per standard; a box may be far narrower than its signal (the survey
     takes a pulse train's centre line for it)"""
@@ -232,7 +244,8 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None):
     spectra = {} if spectra is None else spectra
     tried = [] # (name, params, requires, the channel it takes: (bandwidth, samples of the capture))
     # (a recording shorter than what a profile needs for a message can verify nothing: not tried)
-    for name, params in profile.candidates(bw=width, seconds=len(x)/Fs):
+    carrier = {} if cf is None else {"cf": cf + mid}
+    for name, params in profile.candidates(bw=width, seconds=len(x)/Fs, measured=carrier):
         try:
             r = profile.info(name, **params).requires
         except Exception:

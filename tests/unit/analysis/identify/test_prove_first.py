@@ -10,7 +10,7 @@ from rpps.analysis.signal_profile import _run as R
 
 def chain(named=None):
     c = object.__new__(C._Chain)
-    c.named, c.waiting, c.errors = named, None, []
+    c.named, c.waiting, c.errors, c.measured = named, None, [], {}
     c.fec = SimpleNamespace(names=None)
     c.stream = SimpleNamespace(det=SimpleNamespace(mod="qpsk", baud=1e6), est={})
     return c

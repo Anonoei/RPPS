@@ -13,7 +13,10 @@
     "insert": {"default": 0, "type": "int", "min": 0, "max": 64, "comment": "insert zone [bits] ahead of the M_PDU"},
     "ocf": {
       "default": 0,
-      "choices": {"0": {"bits": "bits"}, "1": {"bits": "bits - 32"}},
+      "choices": {
+        "0": {"bits": "bits"},
+        "1": {"bits": "bits - 32"}
+      },
       "blind": false,
       "comment": "1: a 4-octet operational control field ends the data field (its presence is managed, not signalled)"
     }

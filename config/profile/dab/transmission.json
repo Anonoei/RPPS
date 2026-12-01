@@ -24,46 +24,10 @@
       "blind": false,
       "comment": "set by the child",
       "choices": {
-        "1": {
-          "map": "dab/mode1",
-          "m": 2048,
-          "fic": 9216,
-          "cifs": 4,
-          "items": 230400,
-          "info": 768,
-          "blocks": 21,
-          "baud": 1000.0
-        },
-        "2": {
-          "map": "dab/mode2",
-          "m": 512,
-          "fic": 2304,
-          "cifs": 1,
-          "items": 57600,
-          "info": 768,
-          "blocks": 21,
-          "baud": 4000.0
-        },
-        "3": {
-          "map": "dab/mode3",
-          "m": 256,
-          "fic": 3072,
-          "cifs": 1,
-          "items": 58368,
-          "info": 1024,
-          "blocks": 29,
-          "baud": 8000.0
-        },
-        "4": {
-          "map": "dab/mode4",
-          "m": 1024,
-          "fic": 4608,
-          "cifs": 2,
-          "items": 115200,
-          "info": 768,
-          "blocks": 21,
-          "baud": 2000.0
-        }
+        "1": {"map": "dab/mode1", "m": 2048, "fic": 9216, "cifs": 4, "items": 230400, "info": 768, "blocks": 21, "baud": 1000.0},
+        "2": {"map": "dab/mode2", "m": 512, "fic": 2304, "cifs": 1, "items": 57600, "info": 768, "blocks": 21, "baud": 4000.0},
+        "3": {"map": "dab/mode3", "m": 256, "fic": 3072, "cifs": 1, "items": 58368, "info": 1024, "blocks": 29, "baud": 8000.0},
+        "4": {"map": "dab/mode4", "m": 1024, "fic": 4608, "cifs": 2, "items": 115200, "info": 768, "blocks": 21, "baud": 2000.0}
       }
     },
     "subch": {"default": 0, "type": "int", "min": 0, "max": 63, "comment": "the sub-channel's SubChId"},

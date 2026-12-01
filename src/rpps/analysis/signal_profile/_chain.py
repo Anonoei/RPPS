@@ -3,24 +3,30 @@ import traceback
 
 import numpy as np
 
+from ...sync.rolloff import measured_rolloff
 from ._framed import deeper, framed, ties
 from ._measures import CARRIER_SHARE, ESN0_GAP, NEAR, PM_OFFSET, RATE_WIDTH, SYMS, _strong, _waveform_detail, carrier_share, esn0_gap
 from ._result import FOUND, GUESS, MIN_PAYLOAD, SignalProfile, Step, UNSOLVED, _code_steps, _guess_steps, weights
 
 class _Chain:
     """A signal's chain over the blocks of its capture, and what it keeps for the profile"""
-    def __init__(self, sig, Fs, blind, baud=None, ch=None, codes=None, mods=None, named=None):
+    def __init__(self, sig, Fs, blind, baud=None, ch=None, codes=None, mods=None, named=None, cf=None):
         """ch: the channel an rp.signal.FFTBank brings this signal to baseband in (its samples are given to `step` at
         ch.Fs); None: the chain channelizes the capture's samples itself (sig.channel()). mods: the constellations
         Acquire tries (None: all it does); named: gives the shipped profiles of a fixed rate that verify on this signal
-        (_framed.shipped), which `look` asks"""
-        from ... import sync
+        (_framed.shipped), which `look` asks. cf: the capture's centre frequency [Hz], when known"""
+        from ... import profile, sync
         from ...base import Stream
         self.sig, self.Fs, self.baud, self.banked, self.mods = sig, Fs, baud, ch is not None, mods
         self.errors = []
         self.named, self.waiting = named, None # (waiting: the symbols the blind tools have yet to look at)
-        self.acq, self.mat, self.ff = sync.Acquire(baud=baud, names=mods), sync.time.Mat(), sync.phase.FFCarrier()
-        self.fec = sync.AcquireFEC(blind=self.hold if blind else False, names=codes)
+        # What is known of the signal beside what Acquire measures: it picks profiles' params that say "from"
+        self.measured = {} if not getattr(sig, "width", None) else {"bw": sig.width}
+        if cf is not None:
+            self.measured["cf"] = cf + sig.mid
+        self.acq = sync.Acquire(baud=baud, names=mods, pulses=profile.rolloffs()) # (none asks: nothing more fitted)
+        self.mat, self.ff = sync.time.Mat(), sync.phase.FFCarrier()
+        self.fec = sync.AcquireFEC(blind=self.hold if blind else False, names=codes, measured=self.measured)
         self.raw, self.nsym, self.dead = [], 0, False
         self.near, self.nnear = [], 0 # The channel's first NEAR samples, for rpps.analysis.spectrum.waveform
         self.syms, self.nsyms = [], 0 # The first SYMS carrier-tracked symbols, for rpps.analysis.framing.frames
@@ -56,7 +62,8 @@ class _Chain:
             pass
         from ..identify import identify
         det = self.stream.det
-        new = identify(self.waiting, det.mod, self.fec.names, blind=True, baud=det.baud, prior=fec, rolloff=getattr(det, "rolloff", None))
+        measured = {**self.measured, "rolloff": measured_rolloff(det)}
+        new = identify(self.waiting, det.mod, self.fec.names, blind=True, baud=det.baud, prior=fec, measured=measured)
         new.complete, new.n, new.latency = True, len(self.waiting), fec.latency
         self.stream.est["fec"], self.waiting = new, None
         return new
@@ -70,8 +77,8 @@ class _Chain:
         halfway from its top to the valleys bounding it, pieces under `min_frac` of the box dropped. Signals of the
         capture, two or more, else [] (the survey's own spectrum is too coarse and too short to see notches between
         carriers a few tens of kHz apart). Under 8 rows over the percentile (a short capture, bursts): [] (a spectrum
-        that rough has notches on its noise). On a hand-reviewed pool: 65 of 73 boxes reviewers said held several signals
-        split, 6 of 325 they said held one"""
+        that rough has notches on its noise). Checked by hand on recorded signals: it splits most boxes that hold several
+        signals, and seldom one that holds one"""
         import copy
         if not self.near or not self.sig.width:
             return []
@@ -717,7 +724,7 @@ class _Chain:
             p.add("fec", "still acquiring", UNSOLVED, note=f"{fec.n if fec else self.nsym} symbols: fewer than it needs")
             return p
         try:
-            fr = framed(np.concatenate(self.raw), det) if self.raw else []
+            fr = framed(np.concatenate(self.raw), det, measured=self.measured) if self.raw else []
         except Exception as e:
             fr = []
             p.add("frame", "framed profiles", UNSOLVED, note=f"{type(e).__name__}: {e}")
