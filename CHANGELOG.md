@@ -17,6 +17,9 @@ what to use instead.
   `rule` is the definition's "perm".
 - `rp.code.sharing()` (the profiles loaded within build each code once and share it) and `rp.code.shared`;
   `AcquireFEC(blind=)` also takes a function, asked whether to look further than the configured codes.
+- A profile param's `"from": "mod"` or `"rolloff"` picks its choice from the measured signal: a blind search tries that
+  one, and `rp.profile.Decoder` measures before it builds the receiver (a roll-off on 65536 symbols).
+  `rp.profile.matched`; `variants` and `candidates` take `measured=`, `analysis.identify.identify` `rolloff=`.
 
 ### Changed
 - A blind search tries a profile that detects its own parameters once: `rp.profile.variants` leaves out the params its
@@ -29,6 +32,13 @@ what to use instead.
   deinterleaves only for codes it tries and scans the same bits once, a frame-sync profile is built only where its
   preamble is found, and fixed-rate profiles take their channels from one `rp.signal.FFTBank` and the capture's
   spectrum once.
+
+### Fixed
+- `analysis.framing.marked.layer` looks behind every sync marker that repeats, not only the commonest: a short one
+  matching by chance (the ADS-B preamble) hid CCSDS frames, so `ccsds/tm_concat` often went unnamed after a slow
+  Reed-Solomon search.
+- `rp.profile.Decoder` measuring a symbol rate gives the same result however the stream is cut (it locks on the oldest
+  window that locks), and `close()` measures a stream that ended too soon instead of giving nothing.
 
 ## 0.8.0 (2026-11-30)
 

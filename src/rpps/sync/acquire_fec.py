@@ -99,7 +99,7 @@ class AcquireFEC(Stage):
         win = x[self.skip:] if end else x[self.skip:self.skip + st.length] # (at the end: every symbol past `skip`)
         from ..analysis.identify import identify # (blind analysis, loaded when first needed)
         prior = st.prior # The previous window's answer: the configured scans saw the same start (identify(prior=))
-        fec = identify(win, det.mod, self.names, blind=False, baud=det.baud, prior=prior)
+        fec = identify(win, det.mod, self.names, blind=False, baud=det.baud, prior=prior, rolloff=getattr(det, "rolloff", None))
         st.prior = fec
         last = end or 2*st.length > self.max_wait - self.skip
         if not last and not fec.complete:
@@ -110,7 +110,7 @@ class AcquireFEC(Stage):
         # rate Acquire only guessed (no symbol-rate line of min_line over its floor: symbols at a wrong rate fit no code)
         guessed = self.min_line is not None and getattr(det, "line", None) is not None and det.line < self.min_line
         if self.blind and not guessed and (not callable(self.blind) or self.blind(fec, win)):
-            fec = identify(win, det.mod, self.names, blind=True, baud=det.baud, prior=fec)
+            fec = identify(win, det.mod, self.names, blind=True, baud=det.baud, prior=fec, rolloff=getattr(det, "rolloff", None))
         st.done, st.held, st.fec = True, None, fec
         fec.complete = True # Final: this stage looks no further (even if more symbols could have shown more)
         fec.n = len(win)

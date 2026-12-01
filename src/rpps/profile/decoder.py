@@ -18,6 +18,10 @@ longer one, or a step back of more than the block, is a seek: the frames the pro
 stream starts over (a measured rate is kept). Work is about proportional to the samples fed (and
 the zeros of a filled gap); `status["load"]` is the time a feed took over the time its samples span.
 
+A param that says "from" ("mod" or "rolloff"; rpps.profile.matched) and isn't given is measured first too, and the
+receiver built with the choice that matches (the default where none does). A roll-off is read off the spectrum of
+ROLLOFF_SYMBOLS symbols. A stream that ends sooner is measured on what there is.
+
 One Decoder for one signal; not thread-safe. A retune, a new sample rate or another signal: `reset()` or a new Decoder.
 """
 import time as _time
@@ -25,8 +29,13 @@ import time as _time
 import numpy as np
 
 from ..errors import NoLock
-from .catalogue import info as _info
+from .catalogue import info as _info, matched as _matched, picked as _picked
 from .message import _plain
+
+EVIDENCE = 10.0 # nats the modulation must lead by before it picks a param (rpps.sync.detect: 10 never named noise)
+
+ROLLOFF_SYMBOLS = 65536 # Symbols whose spectrum's edges pick a param: none wrong in 240 draws of 0.05 to 0.35 at 8 dB
+                        # (one at half of it)
 
 class Decoder:
     """A profile's receiver behind a front end that brings a selected signal to it (see module)
@@ -61,6 +70,9 @@ class Decoder:
             from ..errors import ConfigError
             raise ConfigError(f"profile {name}: no message kinds {sorted(self.kinds - set(desc.kinds))} (gives {desc.kinds})")
         self.params, self.req = params, desc.requires
+        # The params the signal's measurements pick ("from"), but those given: measured before the receiver is built
+        self._pending = {k: what for k, what in _picked(name).items() if k not in params}
+        self._baud = baud
         self.bw = float(bw) if bw is not None else self.req["bw"]
         if self.bw is not None and self.bw > self.Fs:
             raise ValueError(f"{name} needs {self.bw/1e6:g} MHz of channel; samples at {self.Fs/1e6:g} MS/s hold "
@@ -82,7 +94,7 @@ class Decoder:
         self._next = None      # The caller's index the next sample should have
         self._seg = None       # The caller's index of the profile stream's first sample
         self._held, self._held_at, self._why = [], None, None
-        if self.req["baud"] is not None:
+        if self.req["baud"] is not None and not self._pending:
             self._build()
 
     def _build(self):
@@ -139,8 +151,8 @@ class Decoder:
         if self._seg is None:
             self._seg = start
         self._next = start + len(x)
-        if self._rx is None: # The rate is not known yet: measure it on what has come
-            x = self._measure(x, start)
+        if self._rx is None: # The rate, or a param, is not known yet: measure it on what has come
+            x = self._measure(x, start, flush)
             if self._rx is None:
                 return msgs
             start = self._seg
@@ -152,15 +164,21 @@ class Decoder:
         return msgs
 
     def close(self):
-        """The end of the stream: what the profile holds comes out"""
+        """The end of the stream: what the profile holds comes out (a stream still being measured is measured on what
+        there is)"""
+        x = np.zeros(0, np.complex64)
         if self._rx is None:
-            return []
-        return self._run(np.zeros(0, np.complex64), True)
+            if self._held_at is None:
+                return []
+            x = self._measure(x, self._next, True)
+            if self._rx is None:
+                return []
+        return self._run(x, True)
 
     def _restart(self):
         """The profile's stream over, at a long gap or a seek: the frames it holds come out first (returned)"""
         out = self._run(np.zeros(0, np.complex64), True) if self._rx is not None else []
-        keep = self._rx is not None or self.req["baud"] is not None
+        keep = not self._pending and (self._rx is not None or self.req["baud"] is not None)
         self._front = self._rx = self._stream = None
         self._next = self._seg = None
         self._held, self._held_at = [], None
@@ -204,40 +222,69 @@ class Decoder:
             self._last_good = m.sample
         return m
 
-    # ---- a rate to measure
+    # ---- a rate, or params a measurement picks
 
-    def _measure(self, x, start):
-        """Hold the channel until Lock.find gives the rate; then build the receiver and give back what was held (from
-        its start, which becomes the stream's)"""
+    def _measure(self, x, start, end=False):
+        """Hold the channel until Lock.find gives the rate, and the modulation and roll-off that pick params; then build
+        the receiver and give back what was held (from its start, which becomes the stream's). end: the stream ends
+        here, so what is held is measured as it is; where that locks on nothing, a rate that is known is read with the
+        params' defaults (the next stream is measured again)"""
         from .. import signal, sync
+        from ..sync.rate import find_rolloff
         if self._held_at is None:
             self._held_at = start
             self._meas, self._Fs_meas, _ = signal.channelize(self.offset, self.bw, self.Fs, oversample=4.0)
             self._meas_stream, self._meas_x = None, []
+            self._lock = self._failed = None # (the lock, kept while a roll-off's longer look fills; why the last failed)
         self._held.append(x)
         from ..base import Data
         d = Data(x.astype(np.complex64), Fs=self.Fs, stream=self._meas_stream)
         self._meas_stream = d.stream
         self._meas_x.append(np.asarray((d + self._meas).data))
-        need = max(self.req["min_samples"]*self._Fs_meas/self.Fs*4, 16384)
+        need = int(max(self.req["min_samples"]*self._Fs_meas/self.Fs*4, 16384))
+        what = "signal" if self._pending else "symbol rate"
         have = sum(len(a) for a in self._meas_x)
-        if have < need:
-            self._why = f"measuring the symbol rate: {have} of {int(need)} samples"
-            return x[:0]
-        z = np.concatenate(self._meas_x)
-        try:
-            lk = sync.Lock.find(z[-int(need):], self._Fs_meas, min_samples=1024)
-        except NoLock as e:
-            self._why = e.reason
-            self._meas_x = [z[-int(need)//2:]] # Try again when as much again has come
-            raw = np.concatenate(self._held)
-            keep = int(need//2*self.Fs/self._Fs_meas)
-            self._held_at += max(len(raw) - keep, 0)
-            self._held = [raw[-keep:]]
-            return x[:0]
-        self._why = None
-        self.req = requirements_with(self.info, self.params, lk.det.baud)
+        while self._lock is None: # The oldest window that locks, so that how the stream is cut doesn't say which
+            if have < need and not end:
+                self._why = f"measuring the {what}: {have} of {need} samples" + (f" ({self._failed})" if self._failed else "")
+                return x[:0]
+            z = np.concatenate(self._meas_x)
+            try:
+                # (a rate given needs no search, and then only the modulation's evidence tells a signal from noise)
+                self._lock = sync.Lock.find(z[:need], self._Fs_meas, baud=self.req["baud"], min_samples=1024,
+                                            min_evidence=EVIDENCE if self._pending else None)
+                self._meas_x = [z]
+            except NoLock as e:
+                self._why = self._failed = e.reason
+                if end and have <= need: # (no later window to try)
+                    return self._start() if self.req["baud"] is not None else x[:0]
+                drop = need//2 # Half a window on
+                self._meas_x, have = [z[drop:]], have - drop
+                raw = np.concatenate(self._held)
+                gone = min(int(drop*self.Fs/self._Fs_meas), len(raw))
+                self._held_at += gone
+                self._held = [raw[gone:]]
+        lk = self._lock
+        measured = {"mod": lk.det.mod}
+        if "rolloff" in self._pending.values():
+            long = int(np.ceil(ROLLOFF_SYMBOLS*self._Fs_meas/lk.det.baud))
+            if have < long and not end:
+                self._why = f"measuring the roll-off: {have} of {long} samples"
+                return x[:0]
+            z = np.concatenate(self._meas_x)[:long]
+            measured["rolloff"] = find_rolloff(z, self._Fs_meas, lk.det.baud, lk.det.cfo)[0]
+        picks = _matched(self.name, measured)
+        self.params = {**self.params, **{k: picks[k] for k in self._pending if k in picks}} # (no match: the default)
+        self._pending = {}
+        open_rate = _info(self.name, **self.params).requires["baud"] is None
+        self.info = _info(self.name, baud=(self._baud or lk.det.baud) if open_rate else self._baud, **self.params)
+        self.req = self.info.requires
         self.measured = lk
+        return self._start()
+
+    def _start(self):
+        """Build the receiver; what was held for measuring, which its stream starts with"""
+        self._why = None
         self._build()
         held, at = np.concatenate(self._held), self._held_at
         self._held, self._held_at = [], None
@@ -264,6 +311,3 @@ class Decoder:
         return {"state": state, "why": self._why, "baud": self.req["baud"], "Fs": self.req["Fs"], "load": self._load,
                 **self._counts, "est": est}
 
-def requirements_with(desc, params, baud):
-    """A ProfileInfo's requires again, the rate now known"""
-    return _info(desc.name, baud=baud, **params).requires

@@ -230,6 +230,17 @@ where its expression holds:
 - Blind analysis (`rp.analysis.identify`, `rpps solve`, the survey's framed profiles) tries every variant the choices
   make (`rp.profile.variants(name)`, the defaults first) and names the one that fits with its params
   (`demo/variants (modulation=16qam, rolloff=0.2)`); `"blind": false` on a param (a payload size) keeps it at its default.
+- A profile's param can say what measurement picks it, `"from": "mod"` or `"from": "rolloff"`, each param by one:
+  ```json
+  "modulation": {"default": "qpsk", "from": "mod", "choices": {"qpsk": {"name": "qpsk"}, "8psk": {"name": "8psk"}}},
+  "rolloff": {"default": "0p35", "from": "rolloff", "choices": {"0p35": {"pulse": "rrc/0p35"}, "0p20": {"pulse": "rrc/0p20"}}}
+  ```
+  A choice is compared by its `mod` or `rolloff` field, else by its name (`0p20` reads as 0.20): a modulation matches the
+  same constellation, a roll-off the nearest choice. A blind search then tries that one choice
+  (`rp.profile.matched(name, {"mod": "8psk", "rolloff": 0.23})` says which), and `rp.profile.Decoder` measures before it
+  builds the receiver (a roll-off on the spectrum of 65536 symbols). A value you give wins; where nothing matches, a
+  search tries every choice and the Decoder takes the default. `load(...).rx()` and transmitting use the defaults. Name
+  constellations as a find does (`"8psk"`, not `"psk/8psk"`), or the search won't name the profile.
 - Expressions join strings with `+` (`{"expr": "'k7_171_133/' + rate"}`) and take `min`, `max`, `abs`, `len`, `ceil`,
   `floor`, `round`, `log2` and `popcount`.
 - A param with a `"table"` (`{"default": 3, "table": "dvbrcs2/waveforms"}`) picks a row of it: its columns fill the

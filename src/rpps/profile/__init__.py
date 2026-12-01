@@ -32,7 +32,7 @@ receive and transmit is in `rpps.wave`.
 
 | Feature | Says | Where |
 |---|---|---|
-| Variants | a param's `"choices"` (each a bundle of fields: `{"param": "modulation.shape"}`), a step's `"when"` | `rpps._config.resolve`, guide "Definitions" |
+| Variants | a param's `"choices"` (each a bundle of fields: `{"param": "modulation.shape"}`), a step's `"when"`; `"from": "mod"` or `"rolloff"`: the measured signal picks the choice (blind search, `Decoder`) | `rpps._config.resolve`, guide "Definitions" |
 | Header-driven control | `"controls"`: a header's fields drive other steps' parameters from a position on, without losing lock | `rpps.profile.control`, `rpps.base.control`, `rpps.profile.runner` |
 | Load arguments, seeds | a control sets any argument of a definition a step loads (`args.<key>`, `params.<key>`), an additive scrambler's `offset` and `seed` | `rpps.profile.control`, `rpps.code.scram` |
 | Overlapping frames | a frame sync's `"overlap"`: a sync word inside a frame starts a frame of its own (TDMA slots sharing a stream) | `rpps.sync.FrameSync` |
@@ -68,7 +68,7 @@ which needs the PCFICH, which needs the PBCH. A kind the profile doesn't give is
 from .profile import Profile, load, ls
 from ._chart import Chart, chart
 from .message import Message
-from .catalogue import ProfileInfo, info, catalogue, variants, fits, candidates, lineage
+from .catalogue import ProfileInfo, info, catalogue, variants, matched, fits, candidates, lineage
 from .decoder import Decoder
 from .encoder import Encoder
 from .runner import Runner
