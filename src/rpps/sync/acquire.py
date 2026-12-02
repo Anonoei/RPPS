@@ -334,6 +334,11 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
     Returns a Detection; its tau is relative to x[0]. Raises NoLock (reason, line) when x is empty, not finite or all
     zero, or holds no symbol rate or symbols.
     """
+    return _detect(x, Fs, names, betas, span, baud, esn0, min_evidence)[0]
+
+def _detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evidence=None):
+    """`detect`, and with the Detection what `Lock._make` would compute again: (det, (centres, unit-rms matched filter
+    output, the carriers kept by symmetry))"""
     x = Lock._samples(x)
     cands = candidates(names)
     baud0, line = (float(baud), None) if baud else find_baud(x, Fs)
@@ -361,21 +366,21 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
         scores, how = score_all(ycs, esn0)
         top = max(scores, key=scores.get)
         if best is None or scores[top] > best[0]:
-            M, cfo, phase = fits[top]
-            q = measure(ycs[top][0], cands[top])
-            baud = Fs/sps
-            c = drift(y*np.exp(-2j*np.pi*cfo*np.arange(len(y))), M) if M > 1 else 0.0
-            best = (scores[top], Detection(
-                mod=top, baud=baud, sps=sps, beta=beta, tau=tau,
-                cfo=cfo*baud, phase=phase, M=M, gain=gain,
-                scores=scores, tried=tuple(cands), n=len(y), esn0=q.esn0_db, ebn0=q.ebn0_db, line=line,
-                best=top, how=how, given=esn0, null=null_score(y), rolloff=rolloff,
-                drift=float(2*c/(2*np.pi)*baud**2) # (cycles a symbol^2 at baud^2: Hz/s)
-            ))
-    det = best[1]
+            best = (scores[top], top, beta, sps, tau, gain, fits[top], ycs[top][0], y, scores, how, c, carriers)
+    _, top, beta, sps, tau, gain, (M, cfo, phase), yc, y, scores, how, c, carriers = best # (the winner's, measured once)
+    q = measure(yc, cands[top])
+    baud = Fs/sps
+    rate = drift(y*np.exp(-2j*np.pi*cfo*np.arange(len(y))), M) if M > 1 else 0.0
+    det = Detection(
+        mod=top, baud=baud, sps=sps, beta=beta, tau=tau,
+        cfo=cfo*baud, phase=phase, M=M, gain=gain,
+        scores=scores, tried=tuple(cands), n=len(y), esn0=q.esn0_db, ebn0=q.ebn0_db, line=line,
+        best=top, how=how, given=esn0, null=null_score(y), rolloff=rolloff,
+        drift=float(2*rate/(2*np.pi)*baud**2) # (cycles a symbol^2 at baud^2: Hz/s)
+    )
     if min_evidence is not None and (det.over_noise < settings.acquire.NULL_MARGIN or det.evidence < min_evidence):
         det.mod = None
-    return det
+    return det, (c, y, carriers)
 
 class Lock:
     """A signal's symbols, as a snapshot: found once by a full search (`Lock.find`), then followed block by block
@@ -430,13 +435,13 @@ class Lock:
                     raise NoLock(f"no symbol rate (line {line:.1f}, needs {lock:g}): a carrier, or noise?", line)
                 if not 0 < baud <= Fs/1.5: # (find_baud searches up to there: 1.5 samples a symbol)
                     raise NoLock(f"no symbol rate (the strongest line is at {baud:.6g} Bd): a carrier, or noise?", line)
-            det = detect(x, Fs, names, betas, span, baud=baud, esn0=esn0, min_evidence=min_evidence)
+            det, kept = _detect(x, Fs, names, betas, span, baud=baud, esn0=esn0, min_evidence=min_evidence)
             det.line = line
             if det.mod is None:
                 raise NoLock(f"modulation unclear: {det.best} leads by {det.evidence:.0f} nats (needs {min_evidence:g})"
                              if det.over_noise >= settings.acquire.NULL_MARGIN else
                              f"nothing like a constellation: {det.over_noise:.0f} nats over Gaussian noise", line)
-            lk = cls._make(x, Fs, det, candidates([det.mod])[det.mod], span, det, drop_db, drift)
+            lk = cls._make(x, Fs, det, candidates([det.mod])[det.mod], span, det, drop_db, drift, kept=kept)
         return cls._made(lk, x, det, at)
 
     def update(self, x, rounds=1, recheck=True, at=None):
@@ -506,9 +511,9 @@ class Lock:
         which `update`, following, can't. The result is the lock's new reference (`found`). Raises NoLock as `find`"""
         x = self._samples(x)
         with self._numbers():
-            det = detect(x, self.Fs, [self.det.mod], (self.det.beta,), self.span, baud=baud)
+            det, kept = _detect(x, self.Fs, [self.det.mod], (self.det.beta,), self.span, baud=baud)
             det.scores, det.tried = self.found.scores, self.found.tried # (only the kept modulation was scored)
-            lk = self._make(x, self.Fs, det, self.points, self.span, det, self.drop_db, self.drift)
+            lk = self._make(x, self.Fs, det, self.points, self.span, det, self.drop_db, self.drift, kept=kept)
         return self._made(lk, x, det)
 
     # ---- NoLock, not numpy's errors, for what holds no symbols
@@ -543,17 +548,25 @@ class Lock:
         return lk
 
     @classmethod
-    def _make(cls, x, Fs, det, points, span, found, drop_db, drift, recheck=False, first=None, phase=None):
+    def _make(cls, x, Fs, det, points, span, found, drop_db, drift, recheck=False, first=None, phase=None, kept=None):
         """The lock for block x at det's rate, roll-off and timing: symbols, cfo, phase, gain and quality filled in.
         first: the first symbol's instant (default: the first the filter fits); phase: the carrier phase predicted there,
-        which picks the branch of the M-fold ambiguity"""
+        which picks the branch of the M-fold ambiguity
+        kept: (centres, unit-rms matched filter output, carriers) `_detect` made for this x, det and points: what the
+        search already computed is not computed again"""
         sps, tau = det.sps, det.tau
-        c = centres_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps if first is None else first, sps, span)
-        if len(c) < cls.MIN_SYMBOLS:
-            return None
-        y = matrix_mf(x, c, sps, det.beta, span)
-        gain = float(np.sqrt(np.mean(np.abs(y)**2))) or 1.0
-        z, carriers = y/gain, {}
+        if kept is not None:
+            c, z, carriers = kept
+            gain = det.gain
+            if len(c) < cls.MIN_SYMBOLS:
+                return None
+        else:
+            c = centres_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps if first is None else first, sps, span)
+            if len(c) < cls.MIN_SYMBOLS:
+                return None
+            y = matrix_mf(x, c, sps, det.beta, span)
+            gain = float(np.sqrt(np.mean(np.abs(y)**2))) or 1.0
+            z, carriers = y/gain, {}
         syms, cfo, ph = correct(z, points, det.M, carriers=carriers)
         if phase is not None and det.M > 1: # the branch nearest the prediction
             turn = 2*np.pi/det.M*np.round((phase - ph)/(2*np.pi/det.M))
