@@ -1,4 +1,5 @@
 import numpy as np
+from ...math import gf2
 
 from ._code import _code, register
 
@@ -79,7 +80,7 @@ class conv(_code):
         ext = np.concatenate((reg[1:][::-1], blocks[:, 0] if len(blocks) else np.zeros(0, dtype=bool))).astype(np.uint8)
         if len(blocks):
             win = np.lib.stride_tricks.sliding_window_view(ext, K)[:, ::-1] # win[i, k] = u[i-k]
-            encoded = (win.astype(np.int64) @ self.generator.T.astype(np.int64)) & 1
+            encoded = gf2.matmul(win, self.generator.T)
         else:
             encoded = np.zeros((0, self.den), dtype=np.int64)
         reg = np.zeros(K, dtype=bool)
@@ -111,7 +112,7 @@ class conv(_code):
             b = np.concatenate((b, np.zeros((W, K - 1), dtype=np.uint8)), axis=1)
         ext = np.concatenate((np.zeros((W, K - 1), dtype=np.uint8), b), axis=1) # The zero register, then the input
         win = np.lib.stride_tricks.sliding_window_view(ext, K, axis=1)[:, :, ::-1] # win[w, i, k] = u[w, i-k]
-        encoded = (win.astype(np.int64) @ self.generator.T.astype(np.int64)) & 1 # (W, L, n)
+        encoded = gf2.matmul(win, self.generator.T) # (W, L, n)
         if self.invert is not None:
             encoded = encoded ^ self.invert[None, None, :]
         if self.puncture is not None:

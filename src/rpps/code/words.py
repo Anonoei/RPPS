@@ -27,6 +27,7 @@ can fail the next one too. A frame start (`control(name=...)`, `mark_frame()`) b
 from types import SimpleNamespace
 
 import numpy as np
+from ..math import gf2
 
 from .. import _config
 from ..base.rpps import STREAM
@@ -147,7 +148,7 @@ class wordcode(_code):
         before it in `bits`"""
         starts = np.asarray(starts, np.int64)
         w = np.asarray(bits, np.uint8)[starts[:, None] + np.arange(-self.history, self.n)]
-        return ((w @ self.H.T.astype(np.int64)) & 1) @ self._w
+        return gf2.matmul(w, self.H.T) @ self._w
 
     @staticmethod
     def new_stream():

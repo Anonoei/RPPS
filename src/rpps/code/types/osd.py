@@ -3,6 +3,7 @@ statistics", IEEE Trans. IT 41, 1995): any binary linear code from its generator
 from math import comb
 
 import numpy as np
+from ...math import gf2
 
 from ... import _accel, _config
 from ._code import _code, register, word_errors, as_llr
@@ -78,7 +79,7 @@ class osd(_code):
         G = np.asarray(enc.encode(np.eye(k, dtype=bool).reshape(-1))).astype(np.uint8).reshape(-1, n)
         u = np.random.default_rng(0).integers(0, 2, (4, k)).astype(bool)
         c = np.asarray(enc.encode(u.reshape(-1))).astype(np.uint8).reshape(-1, n)
-        if len(G) != k or not np.array_equal((u.astype(np.int64) @ G) % 2, c):
+        if len(G) != k or not np.array_equal(gf2.matmul(u, G), c):
             raise ValueError(f"osd: {type(enc).__name__} is not a linear code of {k} message bits")
         return cls(log, G, **kw)
 
@@ -102,11 +103,11 @@ class osd(_code):
     def encode(self, bits):
         u = np.asarray(bits).astype(np.uint8).reshape(-1)
         u = np.concatenate((u, np.zeros((-len(u)) % self.num, np.uint8))).reshape(-1, self.num)
-        return ((u.astype(np.int64) @ self.generator.astype(np.int64)) % 2).astype(bool).reshape(-1)
+        return gf2.matmul(u, self.generator).astype(bool).reshape(-1)
 
     def messages(self, words):
         """The messages (W, k) of codewords (W, n)"""
-        return ((np.asarray(words)[:, self._pivots].astype(np.int64) @ self._solve) % 2).astype(bool)
+        return gf2.matmul(np.asarray(words)[:, self._pivots], self._solve).astype(bool)
 
     def decode_codewords(self, llr, ranking=None):
         """(B, n) LLRs: the codewords chosen (B, n) and which passed the tests (B,). ranking: soft values (B, n) to

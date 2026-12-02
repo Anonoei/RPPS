@@ -1,4 +1,5 @@
 import numpy as np
+from ...math import gf2
 
 from ._code import _code, register
 from ...math.gf2 import parity_to_gh
@@ -71,7 +72,7 @@ class linear(_code):
         received with `errors` -1"""
         blocks = bits.reshape(-1, self.den).astype(np.uint8)
         self.log.trace(f"decoding {len(bits)}, {blocks.shape}")
-        synd = (blocks.astype(int) @ self.check.astype(int)) % 2 # (blocks, n-k)
+        synd = gf2.matmul(blocks, self.check) # (blocks, n-k)
         errors = np.zeros(len(blocks), dtype=int)
         bad = np.nonzero(synd.any(axis=1))[0]
         if len(bad):

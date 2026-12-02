@@ -23,6 +23,7 @@ block's size picks (5.2.2, 7.2.2).
 import functools
 
 import numpy as np
+from ...math import gf2
 
 from ._code import register, as_llr, word_errors
 from .ldpc import ldpc
@@ -163,7 +164,7 @@ class nr_ldpc(ldpc):
             for j, s in self.graph[i]:
                 if j < ks:
                     lam[:, i] ^= _rot(x[:, j], s)
-        p = (lam.reshape(W, 4*Z).astype(np.int64) @ _core_inverse(self._key, self.bg, Z).T.astype(np.int64)) % 2
+        p = gf2.matmul(lam.reshape(W, 4*Z), _core_inverse(self._key, self.bg, Z).T)
         x[:, ks:ks + 4] = p.reshape(W, 4, Z)
         for i in range(4, rows):
             acc = np.zeros((W, Z), np.uint8)
