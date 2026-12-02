@@ -32,8 +32,8 @@ what to use instead.
 #### Faster kernels and codes
 Rebuild the kernels (`python tools/builder.py -c`) in a source checkout.
 - Viterbi over a batch runs 8 sequences a vector (AVX2, AVX-512 or plain loops): 8x on one thread.
-- The blind Reed-Solomon count uses GFNI where the CPU has it (20x on one thread); algebraic decoding of RS and BCH is
-  2.8x faster.
+- The blind Reed-Solomon count uses GFNI where the CPU has it (20x on one thread); algebraic decoding of short RS and BCH
+  words is up to 2.8x faster.
 - BCH encoding is about 100x faster, convolutional batch encoding about 2x. IRA and LDPC codes build faster, and the
   blind convolutional scan is one product over its windows.
 

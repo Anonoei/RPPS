@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <limits>
 #include <vector>
 
@@ -152,8 +153,24 @@ struct GF {
     }
 };
 
+// S_i = r(alpha^((fcr + i)*prim)), i < nroots, position 0 the highest power of x: the exponent of every set symbol worked out
+// as it comes
+void syndromes(const GF &gf, const int64_t *w, long long N, int nroots, int fcr, int prim, int64_t *S) {
+    for (int i = 0; i < nroots; i++) {
+        int64_t acc = 0;
+        const int64_t step = static_cast<int64_t>(fcr + i)*prim;
+        for (long long k = 0; k < N; k++)
+            if (w[k]) acc ^= gf.exp[gf.mod(gf.log[w[k]] + (N - 1 - k)*step)];
+        S[i] = acc;
+    }
+}
+
+// A table of more entries than this (nroots x N) leaves the cache and is slower than syndromes() (a DVB-S2 BCH frame's is
+// over a million; RS(255, 223)'s 8160)
+constexpr long long SYN_TABLE_MAX = 1 << 16;
+
 // The syndromes of many words of one length from tables built once: exponent (N-1-k)(fcr+i)prim mod q of every (i, k), and exp
-// doubled, so log[w_k] + e_ik indexes it with no division: S_i = r(alpha^((fcr + i) prim)), position 0 the highest power of x.
+// doubled, so log[w_k] + e_ik indexes it with no division: the same values as syndromes(), for short words.
 struct SynTable {
     long long N;
     int nroots;
@@ -348,12 +365,17 @@ py::tuple cyclic_decode(carray<int64_t> words, carray<uint8_t> erased, carray<in
     const uint8_t *ers = erased.data();
     {
         py::gil_scoped_release nogil;
-        const SynTable syn(gf, N, nroots, fcr, prim);
+        std::unique_ptr<SynTable> table;
+        if (static_cast<long long>(nroots)*N <= SYN_TABLE_MAX) table = std::make_unique<SynTable>(gf, N, nroots, fcr, prim);
+        const auto syn = [&](const int64_t *w, int64_t *s) {
+            if (table) table->run(gf, w, s);
+            else syndromes(gf, w, N, nroots, fcr, prim, s);
+        };
         parallel_for(W, threads, [&](long long w) {
             int64_t *word = o + w*N;
             std::vector<int64_t> S(nroots), S2(nroots), val;
             std::vector<long long> pos, eras;
-            syn.run(gf, word, S.data());
+            syn(word, S.data());
             if (std::all_of(S.begin(), S.end(), [](int64_t s) { return s == 0; })) { er[w] = 0; return; }
             if (have_erased)
                 for (long long k = 0; k < N; k++) if (ers[w*N + k]) eras.push_back(k);
@@ -361,7 +383,7 @@ py::tuple cyclic_decode(carray<int64_t> words, carray<uint8_t> erased, carray<in
             std::vector<int64_t> fixed(word, word + N);
             for (std::size_t i = 0; i < pos.size(); i++) fixed[pos[i]] ^= val[i];
             if (verify) {
-                syn.run(gf, fixed.data(), S2.data());
+                syn(fixed.data(), S2.data());
                 if (std::any_of(S2.begin(), S2.end(), [](int64_t s) { return s != 0; })) { er[w] = -1; return; }
             }
             std::copy(fixed.begin(), fixed.end(), word);
