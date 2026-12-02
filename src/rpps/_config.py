@@ -236,15 +236,24 @@ def ls(domain, path=None, all=False, blind=False):
     # (what the selected paths use depends on files of every resource, not this one's alone: part of the answer's key)
     used = _in_selected_paths() if blind and selected_paths() else None
     roots_ = _roots(domain, path)
+    memo = _SEARCH.get()
+    mkey = None if memo is None else ("ls", domain, str(path) if path else None, all, blind, state(),
+                                      selected_tags() if blind else None, used)
+    if mkey is not None and (got := memo.get(mkey)) is not None: # (a search: the files as first read, `search_memo`)
+        return {k: list(v) for k, v in got.items()}
     key = (domain, str(path) if path else None, all, blind, state(), selected_tags() if blind else None, used,
            tuple(_fingerprint(r) for r in roots_))
     hit = _LS.get(key)
     if hit is not None:
+        if mkey is not None:
+            memo[mkey] = hit
         return {k: list(v) for k, v in hit.items()}
     out = _ls(domain, roots_, all, blind, used)
     if len(_LS) > 256:
         _LS.clear()
     _LS[key] = out
+    if mkey is not None:
+        memo[mkey] = out
     return {k: list(v) for k, v in out.items()}
 
 _LS: dict = {} # ls's answers, by its arguments, the config state and the files' fingerprint
@@ -489,6 +498,14 @@ def _parts(hit, root):
     load asks for the same files again and again)"""
     return hit.relative_to(root).with_suffix("").parts
 
+_SEARCH = contextvars.ContextVar("rpps_search_memo", default=None) # The memo of the search (rpps.code.sharing) running, else None
+
+def search_memo():
+    """The memo of the search running (`rpps.code.sharing`), or None. Within one the config is taken as it is when first
+    read: a definition changed on disk meanwhile is not looked for again, which is what lets a search that loads many
+    profiles find and resolve each definition once"""
+    return _SEARCH.get()
+
 def locate(domain, ref, category=None, path=None):
     """Find a definition by reference: (file, parts) or (None, None). `parts` is the file's path below the domain, without ".json",
     e.g. ("block", "rs", "204_188"): the category, the group folders, the name.
@@ -497,6 +514,15 @@ def locate(domain, ref, category=None, path=None):
     Tried in each layer, user layers first: the exact path, then a bare name. (Which standard uses a definition is its
     "tags", not another name: `tagged("dvb-s")`.)
     category: only look under that folder"""
+    memo = _SEARCH.get()
+    if memo is not None:
+        key = ("locate", state(), domain, ref, category, str(path) if path else None)
+        if (got := memo.get(key)) is not None:
+            hit, parts = got
+            _LOCATED[str(_real(str(hit)))] = (domain, parts)
+            if (found := _RECORDING.get()) is not None:
+                found.append((domain, parts))
+            return got
     ref_l = ref.lower().strip("/")
     for root in _roots(domain, path):
         base = root / category if category and not (category == domain and not (root / category).is_dir()) else root
@@ -508,6 +534,8 @@ def locate(domain, ref, category=None, path=None):
             _LOCATED[str(_real(str(hit)))] = (domain, parts)
             if (found := _RECORDING.get()) is not None:
                 found.append((domain, parts))
+            if memo is not None:
+                memo[key] = (hit, parts)
             return hit, parts
     return None, None
 
@@ -1074,14 +1102,21 @@ def resolve_file(file, params=None, name="definition", strict=True):
         key = (str(file), json.dumps(params or {}, sort_keys=True), strict)
     except (TypeError, ValueError):
         return resolve(read(file), params, name, strict)
+    memo = _SEARCH.get()
+    if memo is not None and (got := memo.get(("resolved", state(), *key))) is not None:
+        return _copy(got) # (a search takes the config as it first read it: `search_memo`)
     obj = read(file) if (hit := _RESOLVED.get(key)) is None or not _current(hit[0]) else None
     if obj is None:
+        if memo is not None:
+            memo[("resolved", state(), *key)] = hit[1]
         return _copy(hit[1])
     out = resolve(obj, params, name, strict)
     if not any(isinstance(v, dict) and "table" in v for v in (obj.get("params") or {}).values()):
         if len(_RESOLVED) >= _RESOLVED_KEPT:
             _RESOLVED.clear()
         _RESOLVED[key] = (_EXPANDED[str(file)][0], out)
+        if memo is not None:
+            memo[("resolved", state(), *key)] = out
     return _copy(out)
 
 def load(domain, name, category=None, path=None, params=None, example=False):

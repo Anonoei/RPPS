@@ -11,6 +11,9 @@ what to use instead.
   (`_config.locate`), about 15% off loading every shipped profile. A search (`analysis.profile`) builds each candidate
   profile once, not once per variant and signal, and the Reed-Solomon frame search lists the config once a frame,
   not once a scrambler; answers are unchanged.
+- A search (`rpps.code.sharing`) finds, resolves and lists each definition once and takes the config as first read
+  (`rpps._config.search_memo`): loading every shipped profile in one costs about a third of what it did. CRC tables are
+  built once a polynomial.
 
 ## 0.8.1 (2026-12-01)
 
