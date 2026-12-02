@@ -45,7 +45,7 @@ class bchgf(_code):
     @functools.cached_property
     def parity(self):
         """The parity block (k, n-k) of the systematic code: a message times it is the remainder (built on first use)"""
-        return _parity(self.gen, self.num)
+        return _parity(self.m, self.poly, self.t, self.num)
 
     def syndromes(self, words):
         """S_j = r(alpha^j), j=1..2t, for words (W, n) of bits"""
@@ -102,13 +102,15 @@ def _generator(m, poly, t):
     g.flags.writeable = False
     return g
 
-def _parity(gen, k):
+@functools.lru_cache(maxsize=settings.bchgf.CACHED)
+def _parity(m, poly, t, k):
     """Parity block of the systematic encoder: row i is x^(r+k-1-i) mod g(x), float32 (k, r) for a product with the message
 
     The remainder is linear over GF(2), so it is a matrix product, not a division a message bit at a time. The rows are
     the powers x^(r+m) mod g: the first is g without its leading term; the rows of m < L multiplied by x^L (the L-th
     power of the companion matrix, squared as it goes) are the rows of L <= m < 2L.
     """
+    gen = _generator(m, poly, t)
     r = len(gen) - 1
     C = np.zeros((r, r), dtype=np.float32) # s -> x s, the remainder's bits highest degree first: a shift, and g added when the top bit leaves
     C[np.arange(1, r), np.arange(r - 1)] = 1
