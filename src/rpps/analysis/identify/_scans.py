@@ -37,10 +37,15 @@ def scan_block(bits, fails, r, n, name, tag=None, max_offsets=None):
     bits = np.asarray(bits, dtype=np.uint8)
     hyps, trials = [], 0
     p0 = 2.0**-r
+    # (every offset's screen at once, from the checks the code tests first: what `fails` would reject, it rejects)
+    passes = _screen(bits, fails.taps, n, settings.scans.SCREEN_WORDS) if getattr(fails, "taps", None) else None
     for off in range(n if max_offsets is None else min(n, max_offsets)):
         w = len(bits[off:])//n
         if w < settings.scans.MIN_WORDS:
             break
+        if passes is not None and w > settings.scans.SCREEN_WORDS + 8 and passes[off]/settings.scans.SCREEN_WORDS < max(0.15, 4*p0):
+            trials += 1
+            continue
         words = bits[off:off+w*n].reshape(w, n)
         if w > settings.scans.SCREEN_WORDS + 8 and (~fails(words[:settings.scans.SCREEN_WORDS])).mean() < max(0.15, 4*p0):
             trials += 1
@@ -55,6 +60,22 @@ def scan_block(bits, fails, r, n, name, tag=None, max_offsets=None):
 
 
 _BLOCKS: dict = {} # (config state, name) -> `config_blocks`' entry, or None
+
+
+def _screen(bits, taps, n, words):
+    """(n,) how many of the first `words` words at each offset hold every check of `taps` (the index arrays, below n, of the
+    checks): each check at every word start at once, as the XOR of the stream shifted by its taps. None where the stream is
+    too short to hold them"""
+    P = len(bits) - n + 1
+    if P < words*n:
+        return None
+    bad = np.zeros(P, np.uint8)
+    for tap in taps:
+        c = np.zeros(P, np.uint8)
+        for i in tap:
+            c ^= bits[i:i + P]
+        bad |= c
+    return (bad[:words*n] == 0).reshape(words, n).sum(axis=0)
 
 
 def _fails(partial, full, r):
@@ -118,17 +139,22 @@ def _load_block(name):
         enc = coding.shared(f"block/{name}").encoder
     except Exception: # A config that doesn't load can't be a hypothesis
         return None
+    first = lambda r: r if r <= 2*settings.scans.FIRST_CHECKS else settings.scans.FIRST_CHECKS # (the checks `fails` tests on every word)
     if hasattr(enc, "syndrome"): # LDPC: sparse checks
         r = enc.M
         fails = _fails(enc.syndrome, enc.syndrome, r)
+        ends = np.append(enc.cstart, len(enc.var))
+        fails.taps = [enc.var[ends[j]:ends[j + 1]] for j in range(first(r))]
     elif hasattr(enc, "check"): # linear: check is H transposed
         chk = np.asarray(enc.check, dtype=np.uint8)
         r = chk.shape[1]
         fails = _fails(lambda w, m, chk=chk: (w.astype(np.uint8) @ chk[:, :m]) % 2, lambda w, chk=chk: (w.astype(np.uint8) @ chk) % 2, r)
+        fails.taps = [np.flatnonzero(chk[:, j]) for j in range(first(r))]
     elif enc.num == 1: # repetition: all bits of the word equal
         H = repeat_check(enc.den).astype(np.uint8)
         r = H.shape[0]
         fails = _fails(lambda w, m, H=H: (w.astype(np.uint8) @ H[:m].T) % 2, lambda w, H=H: (w.astype(np.uint8) @ H.T) % 2, r)
+        fails.taps = [np.flatnonzero(H[j]) for j in range(first(r))]
     else:
         return None
     return (name.partition("/")[0], "block", name, enc.den, r, fails)

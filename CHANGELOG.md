@@ -17,6 +17,10 @@ what to use instead.
   A first profile load from a config on a network share: 50 s -> 0.3 s with it; a repeat load: 3.5 s -> 0.02 s.
 
 ### Changed
+- Profiling an unknown signal on a long capture is faster (a 100 MS/s capture of QPSK carriers, one signal, the shipped catalogue: 31 s -> 14 s):
+  `scan_block` screens every word offset of a code at once (the first parity checks' taps XORed over the shifted stream: what the offset-by-offset
+  screen rejects, it rejects, in about a hundredth of the time), and the sync-marker search correlates each marker directly with the bits
+  (markers are at most 64 bits: eight times the FFT's speed) and finds the frames and "too few bits to hold them" in one pass.
 - A header that is only a short code read within errors (a `symbol` header: DVB-S2's PLS, which decodes almost any 7 bits) no longer verifies a
   profile that has a real check behind it (a `link` header's CRC, a frame check); it still refutes when it fails. A profile with no
   such layer is verified by it as before. On the shipped-profile bench, an 802.11b signal named `dvbs2/mis` is no longer named so.

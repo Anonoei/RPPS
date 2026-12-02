@@ -6,7 +6,7 @@ from ..result import Hypothesis, Report, pick
 from ..code.conv.mother import scan_defined_conv, guess_conv
 from ..code.block.linear import recover_dual
 from ..framing.bits import frame_markers, scan_hdlc
-from ..framing.marked import layer, short_of_frames
+from ..framing.marked import layer, layer_info
 from ._window import digest, keep
 from ..code.block import linear as blind_block
 
@@ -206,16 +206,17 @@ def _framed_layer(y, c, differential):
     """(stream key, Frames) of the first bit stream of y whose frames behind a sync marker carry a code that decodes
     (rpps.analysis.framing.marked), the streams in bit_streams' order, a marker found in its own polarity first"""
     streams = bit_streams(y, c, differential)
-    found = []
+    found, shorts = [], []
     for key, bits in streams.items():
-        fl = keep(("layer", digest(bits)), lambda b=bits: layer(b)) # (the same stream is asked again by the blind pass)
+        fl, short = keep(("layer", digest(bits)), lambda b=bits: layer_info(b)) # (the same stream is asked again by the blind pass)
+        shorts.append(short)
         if fl is not None and fl.code is not None:
             found.append((fl.inverted, -fl.ok/fl.words, len(found), key, fl))
             if not fl.inverted:
                 break
     if found:
         return min(found)[3:], False
-    return None, any(keep(("short", digest(bits)), lambda b=bits: short_of_frames(b)) for bits in streams.values())
+    return None, any(shorts)
 
 
 def _blind_tiers(out, head, c, y):

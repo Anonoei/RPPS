@@ -85,8 +85,7 @@ def _find(bits, marker, max_errors=SENTINEL, min_frames=4):
     L = len(m)
     if len(b) < min_frames*L:
         return None
-    n = 1 << int(np.ceil(np.log2(len(b) + L)))
-    corr = np.fft.irfft(np.fft.rfft(b, n)*np.conj(np.fft.rfft(m, n)), n)[:len(b) - L + 1]
+    corr = np.correlate(b, m, "valid") # (a marker is at most 64 bits: N x L products, eight times the FFT's speed)
     need = L - 2*max_errors - 0.5
     best = None
     for inverted in (False, True):
@@ -204,32 +203,35 @@ def _structure(body, head=64):
 def short_of_frames(bits, min_frames=4, min_len=24):
     """Whether a marker of at least `min_len` bits (one that repeats by chance is rare) repeats in `bits` at one spacing,
     but fewer than `min_frames` times: the bits may be too few to hold frames, and more of them may show them"""
-    bits = np.asarray(bits, dtype=np.uint8).reshape(-1)
-    for m in markers().values():
-        if len(m) >= min_len:
-            f = _find(bits, m, min_frames=2)
-            if f is not None and f[2] < min_frames:
-                return True
-    return False
+    return layer_info(bits, min_frames, min_len=min_len, behind=False)[1]
 
 def layer(bits, min_frames=4, z=None):
     """The frame layer in `bits`: a Frames, or None. None when no marker repeats. The markers that repeat are looked
     behind from the one with the most hits on, and the first with a code that decodes inside is the answer (a short one
     repeats often by chance). With none, the Frames is the commonest's marker and period (code None). z: the z a code
     hypothesis must pass (default: rpps.math.prob.z_critical over the hypotheses tried)"""
+    return layer_info(bits, min_frames, z)[0]
+
+def layer_info(bits, min_frames=4, z=None, min_len=24, behind=True):
+    """(`layer`, `short_of_frames`) in one pass: each marker is correlated with the bits once, a repeat of `min_frames` or more
+    is a frame layer, of two or more (of at least `min_len` bits) but fewer is the bits being too few to show one"""
     bits = np.asarray(bits, dtype=np.uint8).reshape(-1)
-    found = []
+    found, short = [], False
     for ref, m in markers().items():
-        f = _find(bits, m, min_frames=min_frames)
-        if f is not None:
+        f = _find(bits, m, min_frames=2)
+        if f is None:
+            continue
+        if f[2] >= min_frames:
             found.append((f[2], ref, f))
+        elif len(m) >= min_len:
+            short = True
     bare = None
-    for _, ref, at in sorted(found, key=lambda t: -t[0]): # (stable: equal counts in the markers' order)
+    for _, ref, at in sorted(found, key=lambda t: -t[0]) if behind else (): # (stable: equal counts in the markers' order)
         out = _behind(bits, ref, at, z)
         if out.code is not None:
-            return out
+            return out, False
         bare = bare or out
-    return bare
+    return bare, bool(short and bare is None)
 
 def _behind(bits, ref, at, z):
     """The Frames of marker `ref` repeating as `at` (`_find`) says, with the scrambler and code inside, if one decodes"""
