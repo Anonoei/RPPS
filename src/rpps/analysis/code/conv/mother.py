@@ -7,6 +7,7 @@ import itertools
 import numpy as np
 
 from ....math.prob import deviance_z
+from ....math import gf2
 from ....math.gf2 import pgcd
 from ....code.coding import puncture_period, mismatch, mismatch_batch, cached
 from ...result import Hypothesis, Guess
@@ -21,27 +22,21 @@ def _shared(polys):
     ints = [int("".join(map(str, g)), 2) for g in polys]
     return np.array([[pgcd(a, b) != 1 for b in ints] for a in ints])
 
+def _windows(x, polys, K):
+    """(taps, windows) of a stream: each generator's taps in the order of the window (oldest first), and the (K, N)
+    windows of N = len(x)-K+1 positions, a view"""
+    taps = np.asarray(polys)[:, ::-1]
+    return taps, np.lib.stride_tricks.sliding_window_view(x, K).T
+
 def _convolve_all(c, polys, K):
     """c * g for every generator, kept at length len(c)-K+1 (the part with full history)"""
-    n = len(c)
-    out = np.zeros((len(polys), n-K+1), dtype=np.uint8)
-    for k in range(K):
-        shifted = c[K-1-k:n-k]
-        for i, g in enumerate(polys):
-            if g[k]:
-                out[i] ^= shifted
-    return out
+    taps, win = _windows(c, polys, K)
+    return gf2.matmul(taps, win)
 
 def _sum_all(r, polys, K):
     """sum of r over each generator's taps (r * g as a real sum), at length len(r)-K+1: (P, N)"""
-    n = len(r)
-    out = np.zeros((len(polys), n-K+1), dtype=np.float64)
-    for k in range(K):
-        shifted = r[K-1-k:n-k]
-        for i, g in enumerate(polys):
-            if g[k]:
-                out[i] += shifted
-    return out
+    taps, win = _windows(r, polys, K)
+    return taps.astype(np.float64) @ win
 
 def _soft_z(s, logmag):
     """z of parity relations s (P, N) weighted by their reliability exp(logmag) (P, N): sum x / sqrt(sum x^2), x the
