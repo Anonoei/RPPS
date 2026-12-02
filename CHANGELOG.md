@@ -6,7 +6,18 @@ what to use instead.
 
 ## Unreleased
 
+### Added
+- `rp.config_cache(True)` reads the config once and looks at its files no more (memory only); `rp.config_cache(True, disk=True)`
+  also keeps the config tree as one file in a local cache directory (`rpps._config.cache_dir`, `RPPS_CACHE_DIR`), which later
+  processes read in one go. `RPPS_CONFIG_CACHE=1` or `=disk` turns them on from the environment; `python -m rpps cache`
+  builds the snapshot (and the package's bytecode) ahead, `--status` says whether it is stale, `--rebuild` and `--clear`.
+  A first profile load from a config on a network share: 50 s -> 0.3 s with it; a repeat load: 3.5 s -> 0.02 s.
+
 ### Changed
+- Scanning a config tree reads and stats its files 32 at a time and reads each only once: a first load from a network
+  share, no cache, 36 s -> 7 s.
+- `import rpps` no longer loads `rpps.analysis`, `rpps.profile` or `rpps.parallel` (106 modules); they load on first use
+  (`rp.analysis ...`, or a lookup of the resources they register: profile, table, system).
 - Loading a definition is faster: the path of a found file below its config directory is worked out once
   (`_config.locate`), about 15% off loading every shipped profile. A search (`analysis.profile`) builds each candidate
   profile once, not once per variant and signal, and the Reed-Solomon frame search lists the config once a frame,

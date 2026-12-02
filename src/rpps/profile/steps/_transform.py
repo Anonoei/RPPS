@@ -149,7 +149,7 @@ def _code(kind, spec, rep, ctx):
                 return op
             from ...code import coding
             restart = ctx.get("cache") # A restart: the definition as loaded before, in an operator of its own
-            if restart or coding.search_memo() is not None: # (a search: likewise, rpps.code.sharing)
+            if restart or coding.search_memo() is not None or _config.frozen(): # (a search: likewise, rpps.code.sharing; `config_cache`)
                 op = copy.copy((code.cached if restart else code.shared)(f"{folder}/{name}", **args))
                 op._restart = False
             else:

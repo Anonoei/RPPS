@@ -593,6 +593,43 @@ def cmd_gen_ldpc(args):
     return 0
 
 
+def cmd_cache(args):
+    """Build ahead what a run builds at its start: the config tree as one local file (rp.config_cache(disk=True)) and the
+    package's bytecode, so the next runs do not read every definition file or compile a module"""
+    import time
+    import rpps as rp
+    from rpps import _config
+    if args.clear:
+        print(f"Removed {_config.clear_snapshots()} snapshot(s) from {_config.cache_dir()}")
+        return 0
+    if args.status:
+        st = _config.snapshot_status()
+        if not st["exists"]:
+            print(f"No snapshot of these config directories yet ({st['file']}): python -m rpps cache builds it")
+            return 1
+        print(f"{st['file']}: {st['files']} definition files, {st['bytes']/1e6:.2f} MB, built {st['age']/3600:.1f} h ago")
+        for what in ("changed", "added", "removed"):
+            if st[what]:
+                print(f"  {what} since: {len(st[what])} (e.g. {st[what][0]})")
+        stale = any(st[w] for w in ("changed", "added", "removed"))
+        print("  stale: python -m rpps cache --rebuild" if stale else "  up to date")
+        return 1 if stale else 0
+    t = time.perf_counter()
+    f, n = _config.snapshot(rebuild=args.rebuild)
+    print(f"Config: {n} definition files of {', '.join(str(r) for r in _config.roots_all())}\n  in {f} ({time.perf_counter() - t:.2f} s)")
+    if not args.no_bytecode:
+        import compileall
+        pkg = Path(rp.__file__).parent
+        t = time.perf_counter()
+        try:
+            ok = compileall.compile_dir(pkg, quiet=2, workers=0)
+            print(f"Bytecode: {pkg} {'compiled' if ok else 'compiled, with errors'} ({time.perf_counter() - t:.2f} s)")
+        except OSError as e:
+            print(f"Bytecode: not written ({e})")
+    print("Use it: rp.config_cache(True, disk=True) or RPPS_CONFIG_CACHE=disk (python -m rpps cache --status says when it is stale)")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="rpps", description="RF Parameter Processor Suite")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -737,6 +774,13 @@ def main(argv=None):
     p_ws.add_argument("--install", nargs="?", const="", metavar="DIR", help="copy it into Wireshark's personal Lua "
                       "plugins folder (or DIR)")
     p_ws.set_defaults(fn=cmd_wireshark)
+
+    p_ca = sub.add_parser("cache", help="build the config snapshot and bytecode ahead, so later runs start faster")
+    p_ca.add_argument("--rebuild", action="store_true", help="read the config files again (after a change); else a snapshot already there stays")
+    p_ca.add_argument("--status", action="store_true", help="whether the snapshot is there and still matches the files (exit 1 if not)")
+    p_ca.add_argument("--clear", action="store_true", help="delete the snapshots")
+    p_ca.add_argument("--no-bytecode", action="store_true", help="only the config snapshot")
+    p_ca.set_defaults(fn=cmd_cache)
 
     p_fmt = sub.add_parser("fmt", help="rewrite config json files in one style")
     p_fmt.add_argument("dir", nargs="?", help="config directory (default: the shipped config)")
