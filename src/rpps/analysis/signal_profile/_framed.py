@@ -37,16 +37,33 @@ def checks(messages, est=None):
             out[k] = (p + int(v["aligned"]), f + int(v.get("misaligned", 0)))
     return out
 
-def evidence(chk):
+def evidence(chk, weak=()):
     """(verified, refuted) step ids of `checks`. Verified: its check passed settings.framed.VERIFIED times and in a
     tenth of the frames
     or more (a check passing by chance is rare: a CRC-8 1 in 256, so weak symbols that fail most frames still verify
     on the ones they pass); refuted when it failed settings.framed.REFUTED times and passed in under a tenth of them
     (frames this profile
-    reads that aren't this profile's)"""
-    ver = sorted(k for k, (p, f) in chk.items() if p >= settings.framed.VERIFIED and 10*p >= p + f)
+    reads that aren't this profile's). weak: step ids whose pass proves nothing (`_weak`: a header code that reads
+    almost any word): they cannot verify, though failing can still refute"""
+    ver = sorted(k for k, (p, f) in chk.items() if k not in weak and p >= settings.framed.VERIFIED and 10*p >= p + f)
     ref = sorted(k for k, (p, f) in chk.items() if f >= settings.framed.REFUTED and 10*p < p + f)
     return ver, ref
+
+def _weak(prof):
+    """The ids of the headers of `prof` that are only a short code read within errors (`symbol` headers: DVB-S2's PLS decodes
+    any 7 bits), when the profile has a real check past them (a `link` layer: a header CRC, a frame check): their passes
+    are not evidence, the layer behind them is. A profile with no such layer has nothing else to verify by"""
+    steps = prof.obj["steps"]
+    def walk(ss):
+        for st in ss:
+            yield st
+            br = st.get("branches")
+            for b in (br.values() if isinstance(br, dict) else br or ()):
+                yield from walk(b.get("steps", []) if isinstance(b, dict) else b)
+    flat = list(walk(steps))
+    if not any(st.get("link") for st in flat):
+        return ()
+    return tuple(st["id"] for st in flat if st.get("symbol") == "header" and st.get("id"))
 
 def rank(found):
     """framed()'s rows, best first. Most steps verified by their own checks, fewest refuted, a payload decoded,
@@ -114,7 +131,7 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
         if max((len(v) for v in heads.values()), default=0) >= min_headers:
             summary = {k: ([(json.loads(f), n) for f, n in Counter(v).most_common(4)], len(v)) for k, v in heads.items()}
             ids = _header_ids(prof.obj["steps"])
-            ver, ref = evidence(chk)
+            ver, ref = evidence(chk, _weak(prof))
             out.append((name, summary, max(len(v) for v in heads.values()), inverted, params, ids,
                         {"verified": ver, "refuted": ref, "checks": chk}))
     # Verified steps first: DVB-S2 normal, ts, ule and mis share the PL header, and the layers past it tell them apart
@@ -221,7 +238,7 @@ def deeper(name, params, raw, det, inverted=False, skip=6000, max_symbols=400000
             got = _run(prof, z, applied=applied)
             if got is None:
                 continue
-            ver, ref = evidence(got[1])
+            ver, ref = evidence(got[1], _weak(prof))
             if not ver or ref:
                 continue
             key = (len(ver), sum(p for p, _ in got[1].values()), -len(lineage(sname)))
@@ -250,7 +267,7 @@ def deeper(name, params, raw, det, inverted=False, skip=6000, max_symbols=400000
         got = _run(prof, z, applied=applied)
         if got is None:
             continue
-        ver, ref = evidence(got[1])
+        ver, ref = evidence(got[1], _weak(prof))
         new = [k for k in ver if k not in base]
         added = [st["id"] for st in prof.obj["steps"] if st.get("id") and st.get("link") and st["id"] not in base]
         if not new or ref or any(a not in got[2] for a in added): # (a layer of its own that gave nothing isn't there:
@@ -342,7 +359,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None):
             got = _run(prof, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]), found=found)
             if got is None:
                 continue
-            ver, ref = evidence(got[1])
+            ver, ref = evidence(got[1], _weak(prof))
             if ver and not ref:
                 if prof.detect is not None: # With what it searched for and found (left unset: rp.profile.variants)
                     params = {**params, **{k: v for k, v in found.items() if k in prof.detect.params}}

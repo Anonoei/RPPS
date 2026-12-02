@@ -17,6 +17,9 @@ what to use instead.
   A first profile load from a config on a network share: 50 s -> 0.3 s with it; a repeat load: 3.5 s -> 0.02 s.
 
 ### Changed
+- A header that is only a short code read within errors (a `symbol` header: DVB-S2's PLS, which decodes almost any 7 bits) no longer verifies a
+  profile that has a real check behind it (a `link` header's CRC, a frame check); it still refutes when it fails. A profile with no
+  such layer is verified by it as before. On the shipped-profile bench, an 802.11b signal named `dvbs2/mis` is no longer named so.
 - Profiling a signal no code fits (the slow tail): the retry readings (the runner-up modulation, twice and half the rate) are fed the first
   reading's own channel samples instead of reading and filtering the capture again, and run without the blind tools and the cyclic
   spectrum; a stream scanned for an unknown convolutional code is scanned once for the same arguments (the configured pass and the blind
