@@ -2,6 +2,7 @@
 // reference in its module (the reference is what the tests compare against).
 #include "common.hpp"
 #include "parallel.hpp"
+#include "simd.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,10 +13,6 @@
 
 #include <vector>
 
-#if defined(__GNUC__) && defined(__x86_64__) && !defined(__clang__)
-#define RPPS_GFNI 1
-#include <immintrin.h>
-#endif
 
 namespace rpps {
 
@@ -209,7 +206,7 @@ std::vector<long long> gf2_eliminate(py::array_t<uint64_t, py::array::c_style> A
 // _count_zeros: the sliding transform of every byte stream (variant) at every root beta^j of every field, and how often
 // it is zero (z0) or the inverted-polarity constant Q (z1) at each codeword phase. Per (variant, field) independent: the
 // items of the parallel loop write disjoint cells. M1[(p*255 + j)*256 + x] = x*beta^j, MN the same for beta^(j*n).
-#ifdef RPPS_GFNI
+#ifdef RPPS_X86
 // Multiplying by a constant of GF(2^8) is linear over GF(2), so for any field polynomial it is one vgf2p8affineqb: the
 // 8x8 bit matrix of x -> table[x] (a table of 256 products), the byte 7-i holding the row of output bit i.
 uint64_t affine_matrix(const uint8_t *table) {
@@ -225,7 +222,7 @@ uint64_t affine_matrix(const uint8_t *table) {
 // One group of 8 variants against one field: the bytes of the 8 variants sit in one 64-bit lane, so a root j is one qword
 // of E and one matrix, and 4 roots a 256-bit vector. XG[t]: the t-th byte of each variant. Counts (uint8: a cell is hit at
 // most words + 1 times) go to cnt[(s*2 + which)*256 + j], a qword of the 8 variants' counts.
-__attribute__((target("avx2,gfni")))
+RPPS_TARGET("avx2,gfni")
 void rs_zeros_group(const uint64_t *XG, long long T, long long n, const uint64_t *PA, const uint64_t *PB, const uint64_t *QQ,
                     uint64_t *cnt) {
     alignas(32) uint64_t E[256] = {0};
@@ -254,8 +251,7 @@ void rs_zeros_group(const uint64_t *XG, long long T, long long n, const uint64_t
 }
 
 bool gfni_ok() {
-    static const bool cpu = __builtin_cpu_supports("gfni") && __builtin_cpu_supports("avx2");
-    return cpu && !std::getenv("RPPS_NO_GFNI"); // (RPPS_NO_GFNI: the scalar loop, to compare the two)
+    return cpu().gfni && !std::getenv("RPPS_NO_GFNI"); // (RPPS_NO_GFNI: the scalar loop, to compare the two)
 }
 #endif
 
@@ -272,7 +268,7 @@ py::tuple rs_count_zeros(carray<uint8_t> V_a, long long n, carray<uint8_t> M1_a,
     py::array_t<int16_t> z0({n, Vn, P, 255LL}), z1({n, Vn, P, 255LL});
     int16_t *Z0 = z0.mutable_data(), *Z1 = z1.mutable_data();
     const uint8_t *V = V_a.data(), *M1 = M1_a.data(), *MN = MN_a.data(), *Q = Q_a.data();
-#ifdef RPPS_GFNI
+#ifdef RPPS_X86
     if (gfni_ok() && T/n + 1 <= 255) { // the vector path: every cell is written, so no fill first
         const long long G = (Vn + 7)/8;
         std::vector<uint64_t> PA(P*256, 0), PB(P*256, 0), QQ(P*256, 0); // (root 255 pads the last vector: matrix 0)

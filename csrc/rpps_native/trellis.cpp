@@ -2,11 +2,14 @@
 // (trellis.py `siso`: bcjr, syndrome trellises, turbo codes). Generic over the code: Python hands over a trellis's tables.
 #include "common.hpp"
 #include "parallel.hpp"
+#include "simd.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
+#include <string>
 #include <vector>
 
 namespace rpps {
@@ -115,6 +118,126 @@ py::tuple viterbi_traceback(carray<uint8_t> dec, carray<int32_t> pred, int end) 
     return py::make_tuple(states, branch);
 }
 
+// ---------------------------------------------------------------- Viterbi, eight sequences side by side
+// The trellis tables are the same for every sequence, so a state's two predecessor metrics are one contiguous load of 8
+// lanes (no gathers) and a state's add-compare-select is a few vector operations on 8 sequences. The decisions of the 8
+// lanes are one byte (bit l: lane l took branch 1). The arithmetic is Trellis::forward's, operation for operation (adds, a
+// compare, a select, a minimum: nothing a vector unit rounds differently), so the bits are the same.
+// One step of states, three ways: plain loops (a compiler vectorizes them for whatever it targets: NEON, SSE2...), AVX2,
+// AVX-512. PM, NM (S, 8) path metrics before and after, COST (C, 8) the step's branch costs, dt (S) the decisions;
+// PM becomes NM less each lane's best.
+void acs_generic(const int32_t *i0, const int32_t *i1, const int32_t *q0, const int32_t *q1, long long S, double *PM,
+                 double *NM, const double *COST, uint8_t *dt) {
+    double mn[8];
+    for (int l = 0; l < 8; l++) mn[l] = INF;
+    for (long long s = 0; s < S; s++) {
+        const double *a0 = PM + static_cast<long long>(i0[s])*8, *a1 = PM + static_cast<long long>(i1[s])*8;
+        const double *k0 = COST + static_cast<long long>(q0[s])*8, *k1 = COST + static_cast<long long>(q1[s])*8;
+        unsigned d = 0;
+        for (int l = 0; l < 8; l++) {
+            const double c0 = a0[l] + k0[l], c1 = a1[l] + k1[l];
+            const bool lt = c1 < c0;
+            const double best = lt ? c1 : c0;
+            NM[s*8 + l] = best;
+            mn[l] = best < mn[l] ? best : mn[l];
+            d |= static_cast<unsigned>(lt) << l;
+        }
+        dt[s] = static_cast<uint8_t>(d);
+    }
+    for (long long s = 0; s < S; s++)
+        for (int l = 0; l < 8; l++) PM[s*8 + l] = NM[s*8 + l] - mn[l];
+}
+
+#ifdef RPPS_X86
+RPPS_TARGET("avx2")
+void acs_avx2(const int32_t *i0, const int32_t *i1, const int32_t *q0, const int32_t *q1, long long S, double *PM, double *NM,
+              const double *COST, uint8_t *dt) {
+    __m256d mnl = _mm256_set1_pd(INF), mnh = mnl;
+    for (long long s = 0; s < S; s++) {
+        const double *a0 = PM + static_cast<long long>(i0[s])*8, *a1 = PM + static_cast<long long>(i1[s])*8;
+        const double *k0 = COST + static_cast<long long>(q0[s])*8, *k1 = COST + static_cast<long long>(q1[s])*8;
+        const __m256d c0l = _mm256_add_pd(_mm256_loadu_pd(a0), _mm256_loadu_pd(k0));
+        const __m256d c0h = _mm256_add_pd(_mm256_loadu_pd(a0 + 4), _mm256_loadu_pd(k0 + 4));
+        const __m256d c1l = _mm256_add_pd(_mm256_loadu_pd(a1), _mm256_loadu_pd(k1));
+        const __m256d c1h = _mm256_add_pd(_mm256_loadu_pd(a1 + 4), _mm256_loadu_pd(k1 + 4));
+        const __m256d ltl = _mm256_cmp_pd(c1l, c0l, _CMP_LT_OQ), lth = _mm256_cmp_pd(c1h, c0h, _CMP_LT_OQ);
+        const __m256d bl = _mm256_blendv_pd(c0l, c1l, ltl), bh = _mm256_blendv_pd(c0h, c1h, lth);
+        _mm256_storeu_pd(NM + s*8, bl);
+        _mm256_storeu_pd(NM + s*8 + 4, bh);
+        mnl = _mm256_min_pd(bl, mnl); // (best < mn ? best : mn, as the scalar loop)
+        mnh = _mm256_min_pd(bh, mnh);
+        dt[s] = static_cast<uint8_t>(_mm256_movemask_pd(ltl) | (_mm256_movemask_pd(lth) << 4));
+    }
+    for (long long s = 0; s < S; s++) {
+        _mm256_storeu_pd(PM + s*8, _mm256_sub_pd(_mm256_loadu_pd(NM + s*8), mnl));
+        _mm256_storeu_pd(PM + s*8 + 4, _mm256_sub_pd(_mm256_loadu_pd(NM + s*8 + 4), mnh));
+    }
+}
+
+RPPS_TARGET("avx512f")
+void acs_avx512(const int32_t *i0, const int32_t *i1, const int32_t *q0, const int32_t *q1, long long S, double *PM, double *NM,
+                const double *COST, uint8_t *dt) {
+    __m512d mn = _mm512_set1_pd(INF);
+    for (long long s = 0; s < S; s++) {
+        const double *a0 = PM + static_cast<long long>(i0[s])*8, *a1 = PM + static_cast<long long>(i1[s])*8;
+        const double *k0 = COST + static_cast<long long>(q0[s])*8, *k1 = COST + static_cast<long long>(q1[s])*8;
+        const __m512d c0 = _mm512_add_pd(_mm512_loadu_pd(a0), _mm512_loadu_pd(k0));
+        const __m512d c1 = _mm512_add_pd(_mm512_loadu_pd(a1), _mm512_loadu_pd(k1));
+        const __mmask8 lt = _mm512_cmp_pd_mask(c1, c0, _CMP_LT_OQ);
+        const __m512d best = _mm512_mask_blend_pd(lt, c0, c1);
+        _mm512_storeu_pd(NM + s*8, best);
+        mn = _mm512_min_pd(best, mn);
+        dt[s] = static_cast<uint8_t>(lt);
+    }
+    for (long long s = 0; s < S; s++) _mm512_storeu_pd(PM + s*8, _mm512_sub_pd(_mm512_loadu_pd(NM + s*8), mn));
+}
+#endif
+
+using AcsFn = void (*)(const int32_t *, const int32_t *, const int32_t *, const int32_t *, long long, double *, double *,
+                       const double *, uint8_t *);
+
+// The widest the CPU has; RPPS_VITERBI_ISA = generic | avx2 | avx512 picks (the tests compare them)
+AcsFn pick_acs() {
+    const char *want = std::getenv("RPPS_VITERBI_ISA");
+    const std::string w = want ? want : "";
+#ifdef RPPS_X86
+    if (w != "generic" && w != "avx2" && cpu().avx512f) return acs_avx512;
+    if (w != "generic" && cpu().avx2) return acs_avx2;
+#endif
+    return acs_generic;
+}
+
+// One block of up to 8 sequences: x (nl, T, m) from path metrics p0 (S); pm_out (nl, S); dec (T, S) bytes
+void viterbi_lanes(const Trellis &tr, const int32_t *i0, const int32_t *i1, const int32_t *q0, const int32_t *q1, AcsFn acs,
+                   const double *x, long long T, long long nl, const double *p0, double *pm_out, uint8_t *dec) {
+    const long long S = tr.S, C = tr.C, m = tr.m;
+    // (all in one buffer, 64-byte aligned by hand: a std::vector's storage is not)
+    std::vector<double> buf(static_cast<std::size_t>(2*S + C + m)*8 + 8);
+    double *PM = reinterpret_cast<double *>((reinterpret_cast<std::uintptr_t>(buf.data()) + 63) & ~static_cast<std::uintptr_t>(63));
+    double *NM = PM + S*8, *COST = NM + S*8, *X = COST + C*8;
+    for (long long s = 0; s < S; s++)
+        for (int l = 0; l < 8; l++) PM[s*8 + l] = p0[s];
+    for (long long t = 0; t < T; t++) {
+        for (long long i = 0; i < m; i++)
+            for (long long l = 0; l < 8; l++) X[i*8 + l] = l < nl ? x[(l*T + t)*m + i] : 0.0;
+        for (long long c = 0; c < C; c++) {
+            double acc[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+            for (long long i = 0; i < m; i++) {
+                const double tv = tr.tab[c*m + i];
+                if (tr.metric == 0) {
+                    for (int l = 0; l < 8; l++) { const double d = X[i*8 + l] - tv; acc[l] += d*d; }
+                } else {
+                    for (int l = 0; l < 8; l++) acc[l] += X[i*8 + l]*tv;
+                }
+            }
+            for (int l = 0; l < 8; l++) COST[c*8 + l] = acc[l];
+        }
+        acs(i0, i1, q0, q1, S, PM, NM, COST, dec + t*S);
+    }
+    for (long long l = 0; l < nl; l++)
+        for (long long s = 0; s < S; s++) pm_out[l*S + s] = PM[s*8 + l];
+}
+
 // W independent sequences (W, T, m), all from path metrics pm0 (S); end (W): the final state, -1 = the best one
 py::tuple viterbi_batch(carray<double> x, carray<double> tab, int metric, carray<int32_t> pred, carray<int32_t> pat,
                         carray<double> pm0, carray<int64_t> end, int threads) {
@@ -133,6 +256,36 @@ py::tuple viterbi_batch(carray<double> x, carray<double> tab, int metric, carray
     double *pmo = pm_out.mutable_data();
     for (long long w = 0; w < W; w++)
         if (ends[w] >= tr.S) throw std::invalid_argument("end state out of range");
+    if (tr.P == 2 && W > 1 && static_cast<unsigned long long>(T)*tr.S <= (1ULL << 30) && !std::getenv("RPPS_NO_LANES")) {
+        const AcsFn acs = pick_acs();
+        std::vector<int32_t> i0(tr.S), i1(tr.S), q0(tr.S), q1(tr.S);
+        for (int s = 0; s < tr.S; s++) { i0[s] = tr.pred[2*s]; i1[s] = tr.pred[2*s + 1]; q0[s] = tr.pat[2*s]; q1[s] = tr.pat[2*s + 1]; }
+        {
+        py::gil_scoped_release nogil;
+        parallel_for((W + 7)/8, threads, [&](long long b) {
+            const long long nl = std::min<long long>(8, W - b*8);
+            std::vector<uint8_t> dec(static_cast<std::size_t>(T)*tr.S);
+            viterbi_lanes(tr, i0.data(), i1.data(), q0.data(), q1.data(), acs, xs + b*8*T*tr.m, T, nl, p0, pmo + b*8*tr.S, dec.data());
+            for (long long l = 0; l < nl; l++) {
+                const long long w = b*8 + l;
+                const double *pm = pmo + w*tr.S;
+                int e = static_cast<int>(ends[w]);
+                if (e < 0) {
+                    double best = INF; e = 0;
+                    for (int s = 0; s < tr.S; s++) if (pm[s] < best) { best = pm[s]; e = s; }
+                }
+                int s = e; // the path back, from this sequence's decisions
+                for (long long t = T - 1; t >= 0; t--) {
+                    const int j = (dec[t*tr.S + s] >> l) & 1;
+                    st[w*T + t] = s;
+                    br[w*T + t] = static_cast<uint8_t>(j);
+                    s = tr.pred[static_cast<long long>(s)*2 + j];
+                }
+            }
+        });
+        }
+        return py::make_tuple(states, branch, pm_out);
+    }
     {
         py::gil_scoped_release nogil;
         parallel_for(W, threads, [&](long long w) {
