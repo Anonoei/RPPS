@@ -33,6 +33,16 @@ def to_checks(h):
     """Dense parity-check matrix -> list of variable index arrays (one per check)"""
     return [np.nonzero(row)[0] for row in np.asarray(h, dtype=bool)]
 
+def matmul(a, b):
+    """a @ b over GF(2) for 0/1 arrays (any numeric or bool dtype), as uint8 0/1
+
+    numpy has no fast integer product (a loop, not BLAS), and the sums are small whole numbers, so the product runs as
+    floats, exactly: float32 holds every integer to 2^24, float64 to 2^53 (the inner length is the most a sum can be).
+    """
+    a, b = np.asarray(a), np.asarray(b)
+    kind = np.float32 if a.shape[-1] < 1 << 24 else np.float64
+    return (a.astype(kind) @ b.astype(kind)).astype(np.int64).astype(np.uint8) & 1
+
 def _pack(M):
     """Rows of M (R, n) of 0/1 packed into uint64 words, bit c of a row at byte c//8, bit 7 - c%8: (A64, A8 view of it)"""
     M = np.asarray(M, dtype=np.uint8)
