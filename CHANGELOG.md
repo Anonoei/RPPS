@@ -6,6 +6,12 @@ what to use instead.
 
 ## Unreleased
 
+### Changed
+- Loading a definition is faster: the path of a found file below its config directory is worked out once
+  (`_config.locate`), about 15% off loading every shipped profile. A search (`analysis.profile`) builds each candidate
+  profile once, not once per variant and signal, and the Reed-Solomon frame search lists the config once a frame,
+  not once a scrambler; answers are unchanged.
+
 ## 0.8.1 (2026-12-01)
 
 ### Breaking

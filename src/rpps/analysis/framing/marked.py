@@ -167,14 +167,15 @@ def _decodes(code, words):
     flat = (words.reshape(W, -1, 8) == words.reshape(W, -1, 8)[:, :1]).all(axis=(1, 2)) # (one value: any RS code's)
     return int(np.count_nonzero((err >= 0) & ~flat)), W
 
-def _codes_in(body, z_need):
-    """The code in frame bodies (F, B): (name, interleaver, depth, ok, words, z) of the best above z_need, or None"""
+def _codes_in(body, z_need, codes):
+    """The code in frame bodies (F, B): (name, interleaver, depth, ok, words, z) of the best above z_need, or None.
+    codes: `_rs_codes()` (asked once by the caller: each ask lists the config)"""
     F, B = body.shape
     if B % 8:
         return None, 0
     nbytes = B//8
     best, trials = None, 0
-    for name, code in _rs_codes():
+    for name, code in codes:
         n = code.den
         if nbytes % n:
             continue
@@ -228,13 +229,14 @@ def _behind(bits, ref, at, z):
     out = Frames(marker=ref, inverted=inverted, period=period, first=first, frames=count, scrambler=None,
                  interleaver=None, depth=None, code=None, ok=None, words=None, z=None)
     hyps = []
-    for scr in _scramblers():
+    scrs, codes = _scramblers(), _rs_codes()
+    for scr in scrs:
         try:
             d = body ^ _keystream(scr, body.shape[1])[None, :] if scr else body
         except Exception:
             continue
-        need = z if z is not None else z_critical(max(1, 4*len(_rs_codes())*(1 + len(_scramblers()))))
-        best, _ = _codes_in(d, need)
+        need = z if z is not None else z_critical(max(1, 4*len(codes)*(1 + len(scrs))))
+        best, _ = _codes_in(d, need, codes)
         if best is not None:
             hyps.append((best, scr, _structure(d)))
     if hyps:

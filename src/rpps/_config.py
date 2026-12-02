@@ -483,6 +483,12 @@ def hint(domain, ref, have):
     more = f"; have {have}" if len(have) <= LISTED else f" (python -m rpps ls {domain} lists them)"
     return suggest(ref, have) + more
 
+@functools.lru_cache(maxsize=16384)
+def _parts(hit, root):
+    """The path of definition file `hit` below its layer `root`, without ".json" (pathlib's relative_to is slow, and a
+    load asks for the same files again and again)"""
+    return hit.relative_to(root).with_suffix("").parts
+
 def locate(domain, ref, category=None, path=None):
     """Find a definition by reference: (file, parts) or (None, None). `parts` is the file's path below the domain, without ".json",
     e.g. ("block", "rs", "204_188"): the category, the group folders, the name.
@@ -498,7 +504,7 @@ def locate(domain, ref, category=None, path=None):
         if hit is None or not _exists(hit): # Not there when the folder was scanned, or gone since
             hit = _lookup(domain, ref, ref_l, base, True)
         if hit is not None:
-            parts = hit.relative_to(root).with_suffix("").parts
+            parts = _parts(hit, root)
             _LOCATED[str(_real(str(hit)))] = (domain, parts)
             if (found := _RECORDING.get()) is not None:
                 found.append((domain, parts))

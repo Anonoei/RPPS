@@ -8,6 +8,19 @@ from ...sync.rolloff import measured_rolloff
 import numpy as np
 from .. import settings
 
+def _load(name, **params):
+    """`profile.load`, once a search: the profiles a search tries (a candidate, its variants, the next signal) are built once
+    (rpps.code.sharing's memo, so the profile is not kept past the search). A profile that doesn't build is not kept"""
+    from ... import _config, profile
+    from ...code.coding import search_memo
+    memo = search_memo()
+    if memo is None:
+        return profile.load(name, **params)
+    key = ("profile", _config.state(), name, json.dumps(params, sort_keys=True, default=repr))
+    if key not in memo:
+        memo[key] = profile.load(name, **params)
+    return memo[key]
+
 def checks(messages, est=None):
     """{step id: (passed, failed)} of messages. Those with crc_ok True or False (None: no check); est: a stream's
     estimates, whose packet steps (rpps.link.packets) count their lengths meeting the frames' pointers ("aligned") or
@@ -91,7 +104,7 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
             inverted, zz = searched[key]
             if inverted is None: # The preamble isn't there either way round
                 continue
-            prof = profile.load(name, **params)
+            prof = _load(name, **params)
         except Exception: # One candidate that doesn't build isn't a reason to lose the others' frames
             continue
         got = _run(prof, zz)
@@ -190,7 +203,7 @@ def deeper(name, params, raw, det, inverted=False, skip=6000, max_symbols=400000
         z = np.conj(z)
     base = set()
     try:
-        base = {s.get("id") for s in profile.load(name, **(params or {})).obj["steps"] if s.get("id")}
+        base = {s.get("id") for s in _load(name, **(params or {})).obj["steps"] if s.get("id")}
     except Exception:
         pass
     best = None
@@ -198,7 +211,7 @@ def deeper(name, params, raw, det, inverted=False, skip=6000, max_symbols=400000
         decl = _config.read(_config.find("profile", kid)).get("params") or {}
         own = {k: v for k, v in (params or {}).items() if k in decl or k in _inherited(kid)}
         try:
-            prof = profile.load(kid, **own)
+            prof = _load(kid, **own)
         except Exception:
             continue
         got = _run(prof, z)
@@ -288,7 +301,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None):
         if inputs is None: # (no rate to resample to)
             continue
         try:
-            prof = profile.load(name, **params)
+            prof = _load(name, **params)
         except Exception:
             continue
         for v in inputs:
