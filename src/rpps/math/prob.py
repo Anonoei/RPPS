@@ -87,3 +87,23 @@ def mixture_variance(d2, iters=8, floor=1e-12):
         r /= r.sum(axis=1, keepdims=True)
         var = max(np.sum(r*d2)/(2*len(d2)), floor)
     return var
+
+def mixture_fit(y, pts, iters=8, var=None, floor=1e-12):
+    """Fit unit-rms observations y to equiprobable points `pts` with Gaussian noise: (mean log-likelihood per observation,
+    variance per real axis, mean squared distance to the nearest point)
+
+    The variance is `mixture_variance`'s (EM, `iters` steps), or `var` as given. The C++ kernel (rpps._native.mixture_fit)
+    runs it without the (N, P) distance matrix; this loop is the reference."""
+    from .. import _accel
+    y = np.asarray(y, dtype=np.complex128)
+    pts = np.asarray(pts, dtype=np.complex128)
+    if _accel.native is not None and len(y):
+        return _accel.native.mixture_fit(y, pts, int(iters), 0.0 if var is None else float(var), float(floor))
+    d2 = np.abs(y[:, None] - pts[None, :])**2
+    near = float(np.mean(np.min(d2, axis=1)))
+    if var is None:
+        var = mixture_variance(d2, iters, floor)
+    logp = -d2/(2*var)
+    m = logp.max(axis=1)
+    ll = m + np.log(np.sum(np.exp(logp - m[:, None]), axis=1)) - np.log(len(pts)) - np.log(2*np.pi*var)
+    return float(np.mean(ll)), float(var), near

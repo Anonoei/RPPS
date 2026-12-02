@@ -43,7 +43,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..math.prob import mixture_variance
+from ..math.prob import mixture_fit
 from ..base import Stage
 from . import settings
 from .._sentinel import SENTINEL
@@ -90,13 +90,12 @@ def measure(y, points, bits=None, rate=1.0, sps=None):
     if len(y) < 8:
         raise ValueError("Need at least 8 symbols")
     y, pts = fit_scale(y, points)
-    d2 = np.abs(y[:, None] - pts[None, :])**2
-    var = mixture_variance(d2) # Per real axis
+    _, var, near = mixture_fit(y, pts) # var per real axis
     esn0 = 10*np.log10(1/(2*var))
     bits = float(np.log2(len(pts))) if bits is None else bits
     ebn0 = esn0 - 10*np.log10(bits*rate)
     snr = None if sps is None else esn0 - 10*np.log10(max(sps, 1.0))
-    evm = 100*np.sqrt(np.mean(np.min(d2, axis=1)))
+    evm = 100*np.sqrt(near)
     return Quality(float(esn0), float(ebn0), None if snr is None else float(snr), float(evm), float(np.sqrt(var)), bits, rate, len(y))
 
 class SNR:

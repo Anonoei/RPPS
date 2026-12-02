@@ -22,6 +22,7 @@ what to use instead.
   A first profile load from a config on a network share: 50 s -> 0.3 s with it; a repeat load: 3.5 s -> 0.02 s.
 
 ### Changed
+- The modulation search's likelihood fit (`rpps.math.prob.mixture_fit`, used by `rpps.sync.detect` and `measure`) runs in one C++ kernel that never builds the symbols-by-points distance matrix: a search is about 40% faster, the numbers the same to rounding.
 - `Acquire` fits the pulse's roll-off (`pulses`) once, on the stream's last decision, not at each of the six or so on the way (what an earlier one
   gave, no one read): the same result, about a tenth less chain time a signal.
 - Profiling an unknown signal on a long capture is faster (a 100 MS/s capture of QPSK carriers, one signal, the shipped catalogue: 31 s -> 14 s):

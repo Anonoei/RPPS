@@ -29,7 +29,7 @@ from ..base import Stage
 from ..errors import ConfigError, NoLock
 from ..math.interp import peak
 from ..math import spectral
-from ..math.prob import mixture_variance
+from ..math.prob import mixture_fit
 from . import cumulants
 from .rate import find_baud, find_rolloff, nearest_rolloff
 from .time.mat import matrix_mf, centres_in, best_tau
@@ -277,16 +277,11 @@ def score(y, pts, iters=8, esn0=None):
 def _score(y, pts, iters=8, esn0=None):
     """`score` and the variance per real axis it used"""
     if esn0 is None:
-        d2 = np.abs(y[:, None] - pts[None, :])**2
-        var = mixture_variance(d2, iters)
+        ll, var, _ = mixture_fit(y, pts, iters)
     else:
         r = 10**(esn0/10)
-        d2 = np.abs(y[:, None] - np.sqrt(r/(1 + r))*pts[None, :])**2
-        var = 1/(2*(1 + r)) # per real axis
-    logp = -d2/(2*var)
-    m = logp.max(axis=1)
-    ll = m + np.log(np.sum(np.exp(logp - m[:, None]), axis=1)) - np.log(len(pts)) - np.log(2*np.pi*var)
-    return float(np.mean(ll)), float(var)
+        ll, var, _ = mixture_fit(y, np.sqrt(r/(1 + r))*np.asarray(pts), iters, var=1/(2*(1 + r))) # var per real axis
+    return ll, var
 
 def score_all(ycs, esn0=None):
     """Scores of {name: (corrected unit-rms symbols, points)} and how they were made: at the caller's esn0 ("given"); each
