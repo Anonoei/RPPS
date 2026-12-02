@@ -14,6 +14,13 @@ what to use instead.
   A first profile load from a config on a network share: 50 s -> 0.3 s with it; a repeat load: 3.5 s -> 0.02 s.
 
 ### Changed
+- Naming a profile from a code found: profiles that read the code alike (siblings that differ past it, like in an HDLC frame's CRC)
+  are told apart by their own frame checks, run on the carrier-tracked symbols, not by name order; when one verifies, the blind
+  inner search is skipped. `CodeDetection.profile_ties` lists the siblings. A long sync marker (24 bits or more) that repeats
+  at one spacing but too few times for a frame search (under 4) leaves the scan incomplete (`short_frames`), so the window
+  grows until it holds frames: a BPSK Reed-Solomon stream behind a sync word is found at 65536 symbols, not missed at 32768.
+  Four user profiles (two block codes with sync words, a K=7 code with two HDLC checks) at 2 modulations and 3 roll-offs,
+  builtin off: 15 of 24 named right -> 24 of 24 (15 to 8 dB), median 4.8 s -> 1.1 s.
 - Scanning a config tree reads and stats its files 32 at a time and reads each only once: a first load from a network
   share, no cache, 36 s -> 7 s.
 - `import rpps` no longer loads `rpps.analysis`, `rpps.profile` or `rpps.parallel` (106 modules); they load on first use

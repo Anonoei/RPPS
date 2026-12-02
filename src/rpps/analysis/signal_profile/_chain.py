@@ -29,6 +29,7 @@ class _Chain:
         self.mat, self.ff = sync.time.Mat(), sync.phase.FFCarrier()
         self.fec = sync.AcquireFEC(blind=self.hold if blind else False, names=codes, measured=self.measured)
         self.raw, self.nsym, self.dead = [], 0, False
+        self._deep = None # (what `hold` found a profile built on, or siblings of, the one the code named verifies as: `deeper`)
         self.near, self.nnear = [], 0 # The channel's first NEAR samples, for rpps.analysis.spectrum.waveform
         self.syms, self.nsyms = [], 0 # The first SYMS carrier-tracked symbols, for rpps.analysis.framing.frames
         if getattr(sig, "holds", 0): # A raised floor under other signals: they are profiled, it isn't one
@@ -46,9 +47,21 @@ class _Chain:
         configured code has its inner layers searched at once; else the window waits for `look`, when every symbol has
         been tried by what can prove itself"""
         if found.found:
+            if getattr(found, "profile_name", None) and self.raw: # A profile of the catalogue whose own checks pass names it: the blind tools have nothing to add
+                self._deep = self._verify_deeper(found)
+                if self._deep is not None:
+                    return False
             return True
         self.waiting = np.array(window)
         return False
+
+    def _verify_deeper(self, fec):
+        try:
+            return deeper(fec.profile_name, fec.profile_params, np.concatenate(self.raw), self.stream.det,
+                          inverted=bool(fec.inverted), ties=fec.profile_ties, correct=fec.correct,
+                          symbols=np.concatenate(self.syms) if self.syms else None)
+        except Exception:
+            return None
 
     def look(self, fec):
         """The blind tools on the window that waited, no framed profile having verified: not where a profile of a fixed
@@ -584,7 +597,9 @@ class _Chain:
     def _deeper(self, p, fec, det):
         """A profile built on the one the code named, whose own layers verify (a packet layer over its frames)"""
         try:
-            got = deeper(fec.profile_name, fec.profile_params, np.concatenate(self.raw), det, inverted=bool(fec.inverted))
+            got = self._deep if self._deep is not None else deeper(
+                fec.profile_name, fec.profile_params, np.concatenate(self.raw), det, inverted=bool(fec.inverted), ties=fec.profile_ties,
+                correct=fec.correct, symbols=np.concatenate(self.syms) if self.syms else None)
         except Exception as e:
             p.add("link", f"profiles built on {fec.profile_name}", UNSOLVED, note=f"{type(e).__name__}: {e}")
             return

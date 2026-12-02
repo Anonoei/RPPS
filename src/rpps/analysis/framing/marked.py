@@ -201,6 +201,17 @@ def _structure(body, head=64):
     h = np.asarray(body)[:, :head]
     return int(np.count_nonzero((h == h[:1]).all(axis=0))) if len(h) > 1 else 0
 
+def short_of_frames(bits, min_frames=4, min_len=24):
+    """Whether a marker of at least `min_len` bits (one that repeats by chance is rare) repeats in `bits` at one spacing,
+    but fewer than `min_frames` times: the bits may be too few to hold frames, and more of them may show them"""
+    bits = np.asarray(bits, dtype=np.uint8).reshape(-1)
+    for m in markers().values():
+        if len(m) >= min_len:
+            f = _find(bits, m, min_frames=2)
+            if f is not None and f[2] < min_frames:
+                return True
+    return False
+
 def layer(bits, min_frames=4, z=None):
     """The frame layer in `bits`: a Frames, or None. None when no marker repeats. The markers that repeat are looked
     behind from the one with the most hits on, and the first with a code that decodes inside is the answer (a short one

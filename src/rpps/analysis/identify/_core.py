@@ -6,7 +6,7 @@ from ..result import Hypothesis, Report, pick
 from ..code.conv.mother import scan_defined_conv, guess_conv
 from ..code.block.linear import recover_dual
 from ..framing.bits import frame_markers, scan_hdlc
-from ..framing.marked import layer
+from ..framing.marked import layer, short_of_frames
 from ..code.block import linear as blind_block
 
 from ._blind import _blind, _llrs, solve
@@ -69,7 +69,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
 
     tried = [] # Every tier's hypotheses: the report when nothing stands out
     same = prior is not None and prior.n is not None and min(prior.n, len(y)) >= settings.streams.CONV_SYMBOLS \
-        and prior.report is not None # The configured scans would see what prior's saw
+        and prior.report is not None and not prior.short_frames # The configured scans would see what prior's saw (the frames' search uses every symbol)
     if same and not prior.found:
         out.report, out.complete = prior.report, True # Nothing configured there: on to the blind tools, if any
         return _blind_tiers(out, head, c, y) if blind else out
@@ -145,7 +145,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
         out.steps = steps
         return _finish(out, c, profiles, baud, measured)
 
-    found = _framed_layer(y, c, differential)
+    found, short = _framed_layer(y, c, differential)
     if found is not None:
         key, fl = found
         rep = Report([Hypothesis("frame", fl.code, fl.z, {"stream": key, "marker": fl.marker, "period": fl.period,
@@ -195,7 +195,8 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
 
     tried.append(rep)
     out.report = Report([h for r in tried for h in r.hyps], sum(r.trials for r in tried), None)
-    out.complete = len(y) >= settings.streams.CONV_SYMBOLS # The scans above look no further: more symbols would not change this
+    out.short_frames = short # (a sync marker repeats, but fewer times than the frames' search needs: more symbols may show them)
+    out.complete = len(y) >= settings.streams.CONV_SYMBOLS and not short # The scans above look no further: more symbols would not change this
     return _blind_tiers(out, head, c, y) if blind else out
 
 
@@ -210,7 +211,9 @@ def _framed_layer(y, c, differential):
             found.append((fl.inverted, -fl.ok/fl.words, len(found), key, fl))
             if not fl.inverted:
                 break
-    return min(found)[3:] if found else None
+    if found:
+        return min(found)[3:], False
+    return None, any(short_of_frames(bits) for bits in streams.values())
 
 
 def _blind_tiers(out, head, c, y):

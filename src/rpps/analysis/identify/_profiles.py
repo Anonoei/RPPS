@@ -120,6 +120,12 @@ def match_profile(steps, baud=None, measured=None):
     general when several do (rp.profile.catalogue.lineage): (name, its steps, the params of the variant: {} for the
     defaults) or (None, None, None). baud: the symbol rate,
     when known: a profile whose "requires" sets another isn't named. measured: as `_profiles`'"""
+    hits = matches(steps, baud, measured)
+    return hits[0] if hits else (None, None, None)
+
+def matches(steps, baud=None, measured=None):
+    """Every profile `match_profile` would take, the one it takes first: [(name, its steps, params)]. The rest are its
+    siblings: they read the code alike, and what is past it (a frame check) tells them apart"""
     from ...profile.catalogue import lineage
     want = (_fec_steps(steps), _symbol_steps(steps)[:2])
     hits = []
@@ -141,13 +147,15 @@ def match_profile(steps, baud=None, measured=None):
         if got == want:
             hits.append((len(lineage(name)), len(hits), name, obj["steps"], params))
     # The most general of those that match: ccsds/tm_packets extends ccsds/tm_rs with a link layer the code doesn't show
-    return min(hits)[2:] if hits else (None, None, None)
+    return [h[2:] for h in sorted(hits)]
 
 
 def _finish(out, c, profiles, baud=None, measured=None):
     """The shipped profile with the same steps (one a signal at `baud` can be), if any, and the correction that turns the symbols to the map it decodes with"""
     own = out.steps
-    name, steps, params = match_profile(own, baud, measured) if profiles else (None, None, None)
+    found = matches(own, baud, measured) if profiles else []
+    name, steps, params = found[0] if found else (None, None, None)
+    out.profile_ties = [(n, p) for n, _, p in found[1:]]
     for out.profile_name, out.profile_params, out.steps in ((name, params, steps), (None, None, own)):
         if out.steps is None:
             continue

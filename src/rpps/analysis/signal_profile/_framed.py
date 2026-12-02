@@ -145,7 +145,7 @@ def _symbols(raw, det, skip=6000, max_symbols=400000, least=20000):
         z = z*np.exp(-1j*np.pi*det.drift/det.baud**2*t**2)
     return (z/np.sqrt(np.mean(np.abs(z)**2))).astype(np.complex64)
 
-def _run(prof, z, Fs=None, sps=None, found=None):
+def _run(prof, z, Fs=None, sps=None, found=None, applied=()):
     """A profile's receive on symbols z (or, with `Fs`, on samples z at that rate, `sps` a symbol: from its first
     step): ({header step id: [its fields as JSON]}, checks(...), produced(...)), None when it fails. found: a dict that
     takes the params a profile's "detect" found"""
@@ -153,7 +153,7 @@ def _run(prof, z, Fs=None, sps=None, found=None):
     from ...base.types import Rep
     data = Data(z, sps=1, flush=True) if Fs is None else Data(z, Fs=Fs, sps=sps or 1, flush=True)
     try:
-        rx = prof.rx(start=Rep.SYMBOLS) if Fs is None else prof.rx()
+        rx = prof.rx(start=Rep.SYMBOLS, applied=applied) if Fs is None else prof.rx()
         res = rx(data)
         msgs = rx.take_messages() if hasattr(rx, "take_messages") else []
         if found is not None:
@@ -184,23 +184,55 @@ def produced(msgs, heads, est):
     out |= {k for k, v in est.items() if isinstance(v, dict) and v.get("packets")}
     return out
 
-def deeper(name, params, raw, det, inverted=False, skip=6000, max_symbols=400000):
+def deeper(name, params, raw, det, inverted=False, skip=6000, max_symbols=400000, ties=(), correct=None, symbols=None):
     """A profile extending `name` (at any depth: rp.profile.catalogue.lineage) whose added layers verify on the timed
     symbols: (its name, its params, evidence as in framed), or None. A code names the most general profile with its steps
     (identify.match_profile: ccsds/tm_rs for ccsds/tm_packets, whose packet layer the code doesn't show); this runs
     the ones built on it and names the deepest whose own steps' checks pass (a packet layer: its lengths meeting the
     frames' pointers), none of its checks refuted, and every link layer it adds gave something. params: the variant of `name` the code matched (kept where the
-    deeper profile has them too)"""
+    deeper profile has them too). ties: [(name, params)] of other profiles the code names just as well (siblings: they
+    differ past the code, in a frame check, say): the one whose own checks verify, none refuted, is the name taken, then
+    the profiles built on it are tried. correct: a function that turns the symbols to the named profile's map (the code
+    detection's: carrier turn and sense), which the profiles then take as timed and carrier-corrected. symbols: the
+    carrier-tracked symbols the chain kept (rp.sync.phase.FFCarrier's output): with `correct`, these are what the profiles read"""
     from ... import _config, profile
+    applied = ()
+    if correct is not None and symbols is not None:
+        z, applied = correct(np.asarray(symbols)), ("timing", "carrier")
+        if len(z) < 4096:
+            return None
+    else:
+        z = _symbols(raw, det, skip, max_symbols, least=4096)
+        if z is None:
+            return None
+        if correct is not None:
+            z, applied = correct(z), ("timing", "carrier")
+        elif inverted:
+            z = np.conj(z)
+    sibling = None
+    if ties:
+        best = None
+        for sname, sparams in [(name, params), *ties]:
+            try:
+                prof = _load(sname, **(sparams or {}))
+            except Exception:
+                continue
+            got = _run(prof, z, applied=applied)
+            if got is None:
+                continue
+            ver, ref = evidence(got[1])
+            if not ver or ref:
+                continue
+            key = (len(ver), sum(p for p, _ in got[1].values()), -len(lineage(sname)))
+            if best is None or key > best[0]:
+                best = (key, sname, sparams or {}, {"verified": ver, "refuted": ref, "checks": got[1]})
+        if best is not None:
+            sibling = best[1:]
+            name, params = sibling[0], sibling[1]
     kids = [f"{fam}/{m}" for fam, modes in profile.ls(blind=True).items() for m in modes]
     kids = [k for k in kids if name in lineage(k)]
     if not kids:
-        return None
-    z = _symbols(raw, det, skip, max_symbols, least=4096)
-    if z is None:
-        return None
-    if inverted:
-        z = np.conj(z)
+        return sibling
     base = set()
     try:
         base = {s.get("id") for s in _load(name, **(params or {})).obj["steps"] if s.get("id")}
@@ -214,7 +246,7 @@ def deeper(name, params, raw, det, inverted=False, skip=6000, max_symbols=400000
             prof = _load(kid, **own)
         except Exception:
             continue
-        got = _run(prof, z)
+        got = _run(prof, z, applied=applied)
         if got is None:
             continue
         ver, ref = evidence(got[1])
@@ -225,7 +257,7 @@ def deeper(name, params, raw, det, inverted=False, skip=6000, max_symbols=400000
         key = (len(new), len(lineage(kid)))
         if best is None or key > best[0]:
             best = (key, kid, own, {"verified": ver, "refuted": ref, "checks": got[1]})
-    return None if best is None else best[1:]
+    return sibling if best is None else best[1:]
 
 def _inherited(name):
     """The params a profile takes from the profiles it extends"""
