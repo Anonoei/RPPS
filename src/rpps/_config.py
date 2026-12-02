@@ -1,6 +1,7 @@
 import ast
 import contextlib
 import contextvars
+import copy
 import difflib
 import os
 import re
@@ -505,6 +506,22 @@ def search_memo():
     read: a definition changed on disk meanwhile is not looked for again, which is what lets a search that loads many
     profiles find and resolve each definition once"""
     return _SEARCH.get()
+
+def shared(kind, file, params, build):
+    """`build()` (the definition in `file` with `params`, built as the loader of `kind` does), once within a search
+    (`search_memo`): each caller gets a shallow copy of its own, so what it rebinds on it (a bit map chosen, a header's
+    values) is its own, and what is shared (the points, the maps, the fields) is read only. Outside a search, `build()`"""
+    memo = _SEARCH.get()
+    if memo is None:
+        return build()
+    try:
+        key = ("built", kind, state(), str(file), json.dumps(params or {}, sort_keys=True))
+    except (TypeError, ValueError):
+        return build()
+    obj = memo.get(key)
+    if obj is None:
+        obj = memo[key] = build()
+    return copy.copy(obj)
 
 def locate(domain, ref, category=None, path=None):
     """Find a definition by reference: (file, parts) or (None, None). `parts` is the file's path below the domain, without ".json",

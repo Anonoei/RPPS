@@ -96,7 +96,7 @@ def load(ref: str, mapping=None, **params) -> Constellation:
     if path is None:
         hint = f"; {ref!r} is a shape: rp.symbol.generate({ref!r})" if _GENERATED.match(str(ref).strip()) else ""
         raise ConfigError(f"constellation/{ref}: no definition{hint}{_config.hint('constellation', ref, _config.ls('constellation'))}")
-    mod = init(ref, _config.resolve_file(path, params, f"constellation/{ref}"))
+    mod = _config.shared("constellation", path, params, lambda: init(ref, _config.resolve_file(path, params, f"constellation/{ref}")))
     if mapping is not None:
         mod.set_mapping(mapping)
     return mod # type: ignore

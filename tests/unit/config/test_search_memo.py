@@ -45,3 +45,32 @@ def test_a_search_lists_once(root):
         (root / "crc" / "added.json").write_text(json.dumps({"width": 8, "poly": 7}))
         assert _config.ls("crc") == before
     assert "added" in sum(_config.ls("crc").values(), [])
+
+
+def test_a_search_shares_a_constellation_and_a_header_but_each_caller_has_its_own():
+    from rpps import code, link, symbol
+    with code.sharing():
+        a, b = symbol.load("psk/qpsk"), symbol.load("psk/qpsk")
+        assert a is not b and a.maps is b.maps # (the maps are built once)
+        b.set_mapping(1)
+        assert a.mapping is a.maps[0] and b.mapping is b.maps[1]
+        h1, h2 = link.load("header/ble_adv"), link.load("header/ble_adv")
+        assert h1 is not h2 and h1.fields is h2.fields
+        h1.control(length=5)
+        assert h2.length is None or h2.length != 5
+    c = symbol.load("psk/qpsk")
+    assert c.mapping is c.maps[0]
+
+
+def test_a_shared_profile_runs_as_a_fresh_one(rng):
+    import numpy as np
+    bits = rng.integers(0, 2, 4000).astype(bool)
+    def run(name):
+        p = rp.profile.load(name)
+        return np.asarray(p.tx()(rp.Data(bits, Fs=1e6, sps=1, flush=True)).data)
+    for name in ("dvbs/qpsk", "ieee802154/2450"):
+        fresh = run(name)
+        with code.sharing():
+            run(name) # (the first builds what the second shares)
+            shared = run(name)
+        assert np.array_equal(fresh, shared)
