@@ -216,7 +216,7 @@ def test_pair_z_by_matrix_products_is_each_relation_built():
     soft, hard = mother._pair_z(conv, sums)[(0, 1)], mother._pair_z(conv, None)[(0, 1)]
     for ia in range(len(polys)):
         s = conv[0] ^ conv[1][ia]
-        assert np.allclose(soft[:, ia], mother._soft_z(s, sums[0] + sums[1][ia]))
+        assert np.allclose(soft[:, ia], mother._soft_z(s, sums[0] + sums[1][ia]), rtol=1e-3, atol=1e-3) # (float32 products: a z of 1 to 1e-6)
         assert np.allclose(hard[:, ia], deviance_z(s.sum(axis=1), s.shape[1]))
 
 def test_zero_syndrome_words_at_every_phase_by_prefix_xor():

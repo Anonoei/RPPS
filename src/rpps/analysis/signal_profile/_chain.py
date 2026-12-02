@@ -29,6 +29,7 @@ class _Chain:
         self.mat, self.ff = sync.time.Mat(), sync.phase.FFCarrier()
         self.fec = sync.AcquireFEC(blind=self.hold if blind else False, names=codes, measured=self.measured)
         self.raw, self.nsym, self.dead = [], 0, False
+        self.retry = False # (another reading of a signal the chain before it filtered: no cyclic spectrum, the same samples')
         self._deep = None # (what `hold` found a profile built on, or siblings of, the one the code named verifies as: `deeper`)
         self.near, self.nnear = [], 0 # The channel's first NEAR samples, for rpps.analysis.spectrum.waveform
         self.syms, self.nsyms = [], 0 # The first SYMS carrier-tracked symbols, for rpps.analysis.framing.frames
@@ -793,7 +794,7 @@ class _Chain:
             coded = self._framing(p, det)
             if det.mod in ("8psk", "16qam", "16apsk") and self.syms and not coded:
                 self._tcm(p, det)
-        if rate_doubt and self.near:
+        if rate_doubt and self.near and not self.retry:
             self._cyclic(p, det)
         more ="" if fec.complete else f"; the capture ended before the full window ({fec.n} symbols): more may still show it"
         cand = weights(fec.report.hyps if fec.report is not None else [])

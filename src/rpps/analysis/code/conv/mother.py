@@ -56,10 +56,13 @@ def _pair_z(conv, sums):
     the product of their exp(sum log tanh), so sum x = (sa E_a) @ (sb E_b)^T and sum x^2 = E_a^2 @ (E_b^2)^T
     (`_soft_z`, which builds each relation, is the reference); hard: the count of relation bits that hold from
     sa @ sb^T (deviance_z). Two products a pair where the relations, built, were P^2 exponentials and sums"""
-    sig = [1.0 - 2.0*c.astype(np.float64) for c in conv]
+    # (float32 products: hard ones are counts of at most N bits, exact up to 2^24; the soft weights are in (0, 1], and a relative
+    # error of 1e-7 in a z summed over N relation bits is no change to a verdict)
+    dt = np.float32 if conv[0].shape[1] < 2**24 else np.float64
+    sig = [1.0 - 2.0*c.astype(dt) for c in conv]
     out = {}
     if sums is not None:
-        E = [np.exp(r) for r in sums]
+        E = [np.exp(r).astype(dt) for r in sums]
         A = [g*e for g, e in zip(sig, E)]
         Q = [e*e for e in E]
     N = conv[0].shape[1]

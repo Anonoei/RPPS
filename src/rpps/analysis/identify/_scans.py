@@ -171,7 +171,11 @@ def detect_fec(streams, ks=range(3, 8), rates=(2, 3), periods=(), blocks=True, d
             t = (tag, dname) if dname else tag
             if facts is None:
                 facts = whiteness(b)
-            h, n = scan_conv(b, ks, rates, periods, t, llr=(llrs or {}).get(tag) if not dname else None)
+            llr = (llrs or {}).get(tag) if not dname else None
+            from ._window import digest, keep # (the same stream with the same arguments is asked by each pass over a window: scanned once)
+            h, n = keep(("scan_conv", digest(b), tuple(ks), tuple(rates), tuple(periods), repr(t), None if llr is None else digest(llr)),
+                        lambda: scan_conv(b, ks, rates, periods, t, llr=llr))
+            h = copy.deepcopy(h) # (a caller adds to its hypotheses: `coding`, the profile's params)
             hyps += h
             trials += n
             for name, folder, cfg, bn, r, fails in block_codes:

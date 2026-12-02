@@ -17,6 +17,10 @@ what to use instead.
   A first profile load from a config on a network share: 50 s -> 0.3 s with it; a repeat load: 3.5 s -> 0.02 s.
 
 ### Changed
+- Profiling a signal no code fits (the slow tail): the retry readings (the runner-up modulation, twice and half the rate) are fed the first
+  reading's own channel samples instead of reading and filtering the capture again, and run without the blind tools and the cyclic
+  spectrum; a stream scanned for an unknown convolutional code is scanned once for the same arguments (the configured pass and the blind
+  pass both asked); the soft parity products are float32. A Reed-Solomon QPSK signal at 6 dB (nothing decodes it): 15.9 s -> 8.3-10.2 s.
 - Blind analysis starts on at least `analysis.settings.streams.MIN_SYMBOLS` (65536) symbols: `identify` runs its blind tools on no fewer,
   and `AcquireFEC`'s first window is what the usable profiles ask (`identify.window_symbols`: the most any profile that fits the
   rate needs, never under 65536 unless every one asks for less, then a half of it, down to 16384; no cap of its own, but not

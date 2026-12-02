@@ -208,9 +208,17 @@ def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True
     tries = [(k, b, m) for k, ch in enumerate(chains) if k not in again and k not in parts
              for b, m in ch.retries(out[k], _effort.get("retries"))]
     if tries:
-        redo, bank3, slot3 = chains_for([chains[k].sig for k, _, _ in tries], [b for _, b, _ in tries],
-                                        [m for _, _, m in tries])
-        run(redo, bank3, slot3, stage="retry")
+        # Another reading of the signal the chain already filtered: its channel samples again (`near`), not the capture through
+        # the bank once more; no blind tools (a find on another reading is a guess of a guess) and no cyclic spectrum (the same samples')
+        redo = []
+        for k, b, m in tries:
+            c = _Chain(chains[k].sig, source.Fs, False, baud=b, ch=chains[k].ch, mods=m,
+                       named=functools.partial(look, chains[k].sig), cf=getattr(source, "cf", None) or None)
+            c.retry = True
+            for blk in chains[k].near:
+                c.step(blk)
+            c.step(np.zeros(0, np.complex64), last=True)
+            redo.append(c)
         for j, ((k, b, m), c) in enumerate(zip(tries, redo)):
             q = build(c)
             tell("build retry", j + 1, len(tries), len(tries) - j - 1)
