@@ -163,6 +163,31 @@ void syndromes(const GF &gf, const int64_t *w, long long N, int nroots, int fcr,
     }
 }
 
+// The syndromes of many words of one length from tables built once: exponent (N-1-k)(fcr+i)prim mod q of every (i, k), and exp
+// doubled, so log[w_k] + e_ik indexes it with no division. The same values as syndromes().
+struct SynTable {
+    long long N;
+    int nroots;
+    std::vector<int64_t> e, exp2;
+    SynTable(const GF &gf, long long N_, int nroots_, int fcr, int prim) : N(N_), nroots(nroots_), e(static_cast<std::size_t>(nroots_*N_)), exp2(2*gf.q) {
+        for (int64_t k = 0; k < 2*gf.q; k++) exp2[k] = gf.exp[k % gf.q];
+        for (int i = 0; i < nroots; i++) {
+            const int64_t step = gf.mod(static_cast<int64_t>(fcr + i)*prim);
+            int64_t v = 0; // (N-1-k) step mod q, from k = N-1 down
+            for (long long k = N - 1; k >= 0; k--) { e[i*N + k] = v; v += step; if (v >= gf.q) v -= gf.q; }
+        }
+    }
+    void run(const GF &gf, const int64_t *w, int64_t *S) const {
+        for (int i = 0; i < nroots; i++) {
+            const int64_t *ei = e.data() + i*N;
+            int64_t acc = 0;
+            for (long long k = 0; k < N; k++)
+                if (w[k]) acc ^= exp2[gf.log[w[k]] + ei[k]];
+            S[i] = acc;
+        }
+    }
+};
+
 void berlekamp_massey(const GF &gf, const int64_t *S, int nroots, const std::vector<int64_t> *gamma, std::vector<int64_t> &sigma, int &L) {
     sigma.assign(nroots + 1, 0);
     int e = 0;
@@ -213,11 +238,18 @@ bool correct(const GF &gf, const int64_t *S, long long N, int nroots, int t, int
         berlekamp_massey(gf, S, nroots, nullptr, sigma, L);
         if (L > t) return false;
     }
-    for (long long k = 0; k < N; k++) { // Chien search
-        const int64_t ek = (N - 1 - k)*prim;
+    // Chien search: term i at position k is sigma_i alpha^(-(N-1-k) prim i), so each step to k + 1 adds prim i to its exponent
+    std::vector<int64_t> lg(L + 1, 0), inc(L + 1, 0);
+    for (int i = 0; i <= L; i++)
+        if (sigma[i]) { lg[i] = gf.mod(gf.log[sigma[i]] - static_cast<int64_t>(N - 1)*prim*i); inc[i] = gf.mod(static_cast<int64_t>(prim)*i); }
+    for (long long k = 0; k < N; k++) {
         int64_t v = 0;
         for (int i = 0; i <= L; i++)
-            if (sigma[i]) v ^= gf.exp[gf.mod(gf.log[sigma[i]] - ek*i)];
+            if (sigma[i]) {
+                v ^= gf.exp[lg[i]];
+                lg[i] += inc[i];
+                if (lg[i] >= gf.q) lg[i] -= gf.q;
+            }
         if (v == 0) pos.push_back(k);
     }
     if (static_cast<int>(pos.size()) != L) return false;
@@ -327,11 +359,12 @@ py::tuple cyclic_decode(carray<int64_t> words, carray<uint8_t> erased, carray<in
     const uint8_t *ers = erased.data();
     {
         py::gil_scoped_release nogil;
+        const SynTable syn(gf, N, nroots, fcr, prim);
         parallel_for(W, threads, [&](long long w) {
             int64_t *word = o + w*N;
             std::vector<int64_t> S(nroots), S2(nroots), val;
             std::vector<long long> pos, eras;
-            syndromes(gf, word, N, nroots, fcr, prim, S.data());
+            syn.run(gf, word, S.data());
             if (std::all_of(S.begin(), S.end(), [](int64_t s) { return s == 0; })) { er[w] = 0; return; }
             if (have_erased)
                 for (long long k = 0; k < N; k++) if (ers[w*N + k]) eras.push_back(k);
@@ -339,7 +372,7 @@ py::tuple cyclic_decode(carray<int64_t> words, carray<uint8_t> erased, carray<in
             std::vector<int64_t> fixed(word, word + N);
             for (std::size_t i = 0; i < pos.size(); i++) fixed[pos[i]] ^= val[i];
             if (verify) {
-                syndromes(gf, fixed.data(), N, nroots, fcr, prim, S2.data());
+                syn.run(gf, fixed.data(), S2.data());
                 if (std::any_of(S2.begin(), S2.end(), [](int64_t s) { return s != 0; })) { er[w] = -1; return; }
             }
             std::copy(fixed.begin(), fixed.end(), word);
