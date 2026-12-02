@@ -7,6 +7,7 @@ from ..code.conv.mother import scan_defined_conv, guess_conv
 from ..code.block.linear import recover_dual
 from ..framing.bits import frame_markers, scan_hdlc
 from ..framing.marked import layer, short_of_frames
+from ._window import digest, keep
 from ..code.block import linear as blind_block
 
 from ._blind import _blind, _llrs, solve
@@ -52,6 +53,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
     y = np.asarray(symbols, dtype=np.complex128)
     if len(y):
         y = y/np.sqrt(np.mean(np.abs(y)**2))
+    blind = blind and len(y) >= settings.streams.MIN_SYMBOLS # (the blind tools decide on no fewer symbols than a search starts with)
     out = CodeDetection(mod=c.name, n=len(y))
     if len(y) < 1024:
         return out
@@ -167,7 +169,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
         return _finish(out, c, profiles, baud, measured)
 
     hyps, trials = [], 0
-    blocks = config_blocks()
+    blocks = config_blocks(max(len(b) for b in head.values())//settings.scans.MIN_WORDS if head else None)
     for key, bits in head.items():
         for name, folder, cfg, bn, r, fails in blocks:
             h, t = scan_block(bits, fails, r, bn, name, key, max_offsets=bn)
@@ -206,14 +208,14 @@ def _framed_layer(y, c, differential):
     streams = bit_streams(y, c, differential)
     found = []
     for key, bits in streams.items():
-        fl = layer(bits)
+        fl = keep(("layer", digest(bits)), lambda b=bits: layer(b)) # (the same stream is asked again by the blind pass)
         if fl is not None and fl.code is not None:
             found.append((fl.inverted, -fl.ok/fl.words, len(found), key, fl))
             if not fl.inverted:
                 break
     if found:
         return min(found)[3:], False
-    return None, any(short_of_frames(bits) for bits in streams.values())
+    return None, any(keep(("short", digest(bits)), lambda b=bits: short_of_frames(b)) for bits in streams.values())
 
 
 def _blind_tiers(out, head, c, y):

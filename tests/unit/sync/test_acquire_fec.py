@@ -11,12 +11,12 @@ def noisy(s, rng, sigma=0.12):
 
 @pytest.fixture(scope="module")
 def dvbs():
-    """DVB-S symbols (dvbs/qpsk_3_4 transmit side, no pulse shaping) of 220 TS packets"""
+    """DVB-S symbols (dvbs/qpsk_3_4 transmit side, no pulse shaping) of 330 TS packets (80000 symbols: over the 66000 a first window holds)"""
     rng = np.random.default_rng(1)
     p = rp.profile.load("dvbs/qpsk_3_4")
-    ts = np.zeros((220, 188), np.uint8)
+    ts = np.zeros((330, 188), np.uint8)
     ts[:, 0] = 0x47
-    ts[:, 1:] = rng.integers(0, 256, (220, 187))
+    ts[:, 1:] = rng.integers(0, 256, (330, 187))
     d = rp.Data(np.unpackbits(ts.reshape(-1)).astype(bool), flush=True)
     for how, op in p.tx():
         if how == "*":
@@ -96,7 +96,7 @@ def test_symbols_held_from_a_rate_acquire_decided_again_are_dropped(dvbs):
     repeating every symbol), then decides again: what was held at the first rate is not looked in for the code, whatever the cut"""
     rng = np.random.default_rng(5)
     junk = noisy(np.exp(1j*(np.pi/4 + 2e-3*np.arange(12000))), rng) # (one point turning slowly: no symbols at all)
-    x = np.concatenate((junk, slipped(dvbs[0])[:60000]))
+    x = np.concatenate((junk, slipped(dvbs[0])[:76000]))
     for blocks in (1000, 4000):
         stage, stream = rp.sync.AcquireFEC(), None
         for i in range(0, len(x), blocks):

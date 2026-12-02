@@ -21,6 +21,10 @@ class acquire: # rpps.sync.acquire
     ONSET_LEVEL = 0.25 # A block under this share of the median block's power is before the signal comes on
 
 class acquire_fec: # rpps.sync.acquire_fec
+    WINDOW = 2**16 # Symbols its first window holds (past `skip`) when the profiles say nothing, or FROM_CONFIGS is off: as
+                   # analysis.settings.streams.MIN_SYMBOLS, which the blind tools wait for
+    FROM_CONFIGS = True # The first window is what the usable profiles ask, no cap (`identify.window_symbols`): never under WINDOW
+                        # unless every one asks for less (then a half of it, down to analysis.settings.streams.FLOOR_SYMBOLS); False: always WINDOW
     REDECIDED = 0.01 # A rate this far (a fraction) from the one the held symbols were taken at is another lock
 
 class follow: # rpps.sync.follow

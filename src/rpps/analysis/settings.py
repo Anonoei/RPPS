@@ -51,6 +51,7 @@ class telemetry: # rpps.analysis.framing.telemetry
     SIDEBANDS = 0.1  # symmetry(): their power to the carrier's: data in the phase, not a tone in noise
 
 class scans: # rpps.analysis.identify._scans
+    MIN_WORDS = 50 # Words a block code is scored on at an alignment: fewer are not scored (a window shorter than this many words of a code cannot show it)
     SCREEN_WORDS = 24 # Words an alignment is screened on before all of them are checked
     FIRST_CHECKS = 8 # Checks tried on every word before the rest: a word not of the code fails one of them but for 2^-8
     RS_WORDS = 12 # Words a Reed-Solomon hypothesis is scored on
@@ -58,7 +59,14 @@ class scans: # rpps.analysis.identify._scans
     RS_DECODE_PROBE = 3 # (decodes: a decode costs ~6 us; two of three decoding by chance ~3e-10 for RS(204,188))
     SCAN_BRANCHES = 16 # An interleaver of more branches is tried with the codes a shipped profile decodes behind it
 
+class window: # rpps.analysis.identify._window
+    KEPT = 24 # Results kept of what is worked out from a window of symbols (the least recently used go first)
+
 class streams: # rpps.analysis.identify._streams
+    KEEP_FROM = 8192 # Symbols from which `bit_streams` keeps what it gives (a shorter stream is cheaper to demap than to look up)
+    FLOOR_SYMBOLS = 2**14 # The fewest a first window is halved to (`window_symbols`: only when every profile asks for less than MIN_SYMBOLS)
+    MIN_SYMBOLS = 2**16 # The fewest symbols blind analysis starts on: the blind tools do not run on fewer, and rpps.sync.AcquireFEC's
+                        # first window is this many (sync.settings.acquire_fec.WINDOW). A profile that verifies on fewer takes fewer
     CONV_SYMBOLS = 2**15 # Symbols the convolutional and block scans look at (the inner layers use all there are)
     REPEAT_AGREE = 0.5 # |sum y[n] y*[n+P]| / sum |y|^2 above this: the symbols repeat with period P
 

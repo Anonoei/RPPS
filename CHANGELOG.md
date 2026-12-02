@@ -7,6 +7,9 @@ what to use instead.
 ## Unreleased
 
 ### Added
+- `tools/bench_catalogue.py`: blind identification against a closed catalogue (builtin off, a user's own profiles: two block codes
+  with sync words, a convolutional code with two HDLC checks, 2 modulations x 3 roll-offs), per Es/N0 the share named right and
+  the seconds; `--first-window`, `--closed`, `--only`.
 - `rp.config_cache(True)` reads the config once and looks at its files no more (memory only); `rp.config_cache(True, disk=True)`
   also keeps the config tree as one file in a local cache directory (`rpps._config.cache_dir`, `RPPS_CACHE_DIR`), which later
   processes read in one go. `RPPS_CONFIG_CACHE=1` or `=disk` turns them on from the environment; `python -m rpps cache`
@@ -14,6 +17,16 @@ what to use instead.
   A first profile load from a config on a network share: 50 s -> 0.3 s with it; a repeat load: 3.5 s -> 0.02 s.
 
 ### Changed
+- Blind analysis starts on at least `analysis.settings.streams.MIN_SYMBOLS` (65536) symbols: `identify` runs its blind tools on no fewer,
+  and `AcquireFEC`'s first window is what the usable profiles ask (`identify.window_symbols`: the most any profile that fits the
+  rate needs, never under 65536 unless every one asks for less, then a half of it, down to 16384; no cap of its own, but not
+  counting a profile that asks for more than the stage holds). A profile that verifies on fewer symbols is not held to it.
+  `sync.settings.acquire_fec.FROM_CONFIGS = False` makes it always 65536. A first window of 16384 could never finish (the scans
+  look at 32768), so that pass is gone.
+- What is worked out from a window of symbols is kept (`analysis.identify._window`): the demap to bit streams, the marker-frame
+  search and the Viterbi tail of a window the configured pass and the blind pass both read are computed once.
+  `identify.config_blocks(max_n)` builds only the block codes a window can hold 50 words of (a user's DVB-S2 LDPC codes of 16200
+  and 64800 bits were built, about a second, for windows that could never use them).
 - Naming a profile from a code found: profiles that read the code alike (siblings that differ past it, like in an HDLC frame's CRC)
   are told apart by their own frame checks, run on the carrier-tracked symbols, not by name order; when one verifies, the blind
   inner search is skipped. `CodeDetection.profile_ties` lists the siblings. A long sync marker (24 bits or more) that repeats

@@ -9,6 +9,7 @@ from ..symbol.mapping import hard_bits
 from ..code.coding import mismatch, cached
 from .rolloff import measured_rolloff
 from . import settings
+from .._sentinel import SENTINEL
 
 class AcquireFEC(Stage):
     """Identify the code the symbols carry, then turn them to the map its decoder uses
@@ -52,15 +53,25 @@ class AcquireFEC(Stage):
     __slots__ = ("window", "skip", "max_wait", "names", "blind", "check", "relock", "name", "min_line", "paths", "tags",
                  "measured")
 
-    def __init__(self, window=2**14, skip=2048, max_wait=2**18, names=None, blind=False, check=4096, relock=4.0, name="fec",
+    def __init__(self, window=SENTINEL, skip=2048, max_wait=2**18, names=None, blind=False, check=4096, relock=4.0, name="fec",
                  min_line=5.0, paths=None, tags=None, measured=None):
-        self.window, self.skip, self.max_wait = int(window), int(skip), int(max_wait)
+        self.window = None if window is SENTINEL else int(window) # (None: what the profiles that fit ask: `_first_window`)
+        self.skip, self.max_wait = int(skip), int(max_wait)
         self.names, self.blind, self.min_line = names, blind, min_line
         self.check, self.relock, self.name = int(check), float(relock), name
         self.paths, self.tags, self.measured = paths, tags, measured
 
     def __str__(self):
         return "AcquireFEC()"
+
+    def _first_window(self, det):
+        if not settings.acquire_fec.FROM_CONFIGS:
+            return settings.acquire_fec.WINDOW
+        from ..analysis.identify import window_symbols # (blind analysis, loaded when first needed)
+        try:
+            return int(window_symbols(det.baud, self._measured(det), most=self.max_wait - self.skip))
+        except Exception: # (no answer: the most it holds)
+            return settings.acquire_fec.WINDOW
 
     def _measured(self, det):
         return {**(self.measured or {}), "rolloff": measured_rolloff(det)}
@@ -89,6 +100,8 @@ class AcquireFEC(Stage):
             if self.name in meta.stream.est:
                 del meta.stream.est[self.name]
         st.at = at
+        if st.length is None: # (the first window: the most the profiles that fit this rate ask, `identify.window_symbols`)
+            st.length = self._first_window(det)
         if len(y) == 0 and not (meta.flush and st.count): # (an empty last block still ends the acquisition)
             return y
         st.held.append(y)

@@ -4,6 +4,8 @@ import numpy as np
 from ...symbol.mapping import hard_bits
 from .. import settings
 from ..._sentinel import SENTINEL
+from ._window import digest, keep
+
 
 # --- Bit streams from symbols -------------------------------------------------------------------------
 
@@ -43,18 +45,25 @@ def bit_streams(symbols, constellation, differential=True, keys=None):
     c = _constellation(constellation)
     y = np.asarray(symbols, dtype=np.complex128)
     out = {}
+    d0 = None
+    if len(y) >= settings.streams.KEEP_FROM: # (a long window is read by several steps: its streams are kept, `_window`; by what the map holds)
+        d0 = (digest(y), c.name, digest(np.asarray(c._base)), digest(np.concatenate([np.asarray(m.arr).ravel() for m in c.blind_maps])))
+    def one(key, make):
+        return make() if d0 is None else keep(("bits", d0, key), make)
     for i, m in enumerate(c.blind_maps):
         if keys is None or ("abs", i) in keys:
-            out[("abs", i)] = hard_bits(y, c._base, m.arr)
+            out[("abs", i)] = one(("abs", i), lambda m=m: hard_bits(y, c._base, m.arr))
     if differential and len(y) > 1:
-        r = y[1:]/np.where(np.abs(y[:-1]) < 1e-12, 1.0, y[:-1])
-        r = r/np.maximum(np.abs(r), 1e-12)
+        r = None
         for name, d in diff_alphabets(c).items():
             for i, m in enumerate(d.maps):
                 if abs(np.angle(np.exp(1j*m.rotation))) > 1e-6:
                     continue
                 if keys is None or ("diff", name, i) in keys:
-                    out[("diff", name, i)] = hard_bits(r, d.points, m.arr)
+                    if r is None:
+                        r = y[1:]/np.where(np.abs(y[:-1]) < 1e-12, 1.0, y[:-1])
+                        r = r/np.maximum(np.abs(r), 1e-12)
+                    out[("diff", name, i)] = one(("diff", name, i), lambda d=d, m=m: hard_bits(r, d.points, m.arr))
     return out
 
 # --- One answer: which code a symbol stream carries ------------------------------------------------------

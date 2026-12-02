@@ -46,3 +46,17 @@ def test_the_frame_check_names_the_profile(mine, want, blind):
     q = rp.analysis.profile(rp.source.Memory(capture(f"sib/{want}"), Fs=4e6), blind=blind)[0]
     assert q.fec.found and {q.fec.profile_name, *(n for n, _ in q.fec.profile_ties)} == {"sib/x25", "sib/ccitt"} # (the code ties them)
     assert q.profile_name == f"sib/{want}"
+
+
+def test_a_first_window_can_follow_the_profiles_loaded(mine, monkeypatch):
+    """Two profiles that ask 80000 samples at 4 a symbol: 20000 symbols, held in the smallest half of 65536 that has room (32768),
+    with the shipped ones off. With them on, the most they ask: never under 65536 and with no cap of it (DVB-S2 asks 66564),
+    except what the stage cannot hold (`most`: DVB-SH's TDM asks for 1.8 million symbols)"""
+    from rpps.analysis.identify import window_symbols
+    from rpps.analysis import settings as A
+    assert rp.sync.settings.acquire_fec.FROM_CONFIGS is True
+    monkeypatch.setattr(_config, "_SHIPPED", False)
+    assert window_symbols(1e6) == 32768
+    monkeypatch.setattr(_config, "_SHIPPED", True)
+    assert window_symbols(1e6, most=2**18) > A.streams.MIN_SYMBOLS
+    assert window_symbols(1e6, most=2**18) <= 2**18 < window_symbols(1e6)

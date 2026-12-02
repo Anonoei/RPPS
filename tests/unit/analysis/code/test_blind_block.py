@@ -90,8 +90,8 @@ def test_an_odd_length_block_code_on_qpsk_is_found_at_its_length():
     # BCH(63,51) on QPSK: a map that swaps the bits of a symbol cuts across words of odd length and still shows
     # structure at 126; of every map's find, the shortest code is the one
     rng = np.random.default_rng(7)
-    b = bchgf(Logger().Child("t", 0), 63, 51, 6, 0x43, 2).encode(rng.integers(0, 2, 51*1100).astype(bool))[5:]
-    f = F.identify(_qpsk(b, rng)[:2**15], "qpsk", blind=True)
+    b = bchgf(Logger().Child("t", 0), 63, 51, 6, 0x43, 2).encode(rng.integers(0, 2, 51*2300).astype(bool))[5:]
+    f = F.identify(_qpsk(b, rng)[:2**16], "qpsk", blind=True) # (the blind tools start on settings.streams.MIN_SYMBOLS)
     h = f.inner[0]
     assert (h.params["n"], h.params["k"]) == (63, 51) and f.guesses[0].definition["type"] == "bch"
 

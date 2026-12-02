@@ -134,7 +134,8 @@ def _put_right(z, pre, inverted):
 
 def _symbols(raw, det, skip=6000, max_symbols=400000, least=20000):
     """Timed symbols from `skip` on, the carrier offset (and a drift: det.drift) taken off and scaled to unit power; None
-    under `least` of them"""
+    under `least` of them (a profile asks for fewer in its own "requires": the minimum before blind analysis,
+    settings.streams.MIN_SYMBOLS, is not asked of one that verifies on less)"""
     z = np.asarray(raw)[skip:skip + max_symbols]
     if len(z) < least:
         return None

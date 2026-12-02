@@ -1,9 +1,11 @@
 """Shipped profiles a detection matches, and the constellation it targets (rpps.analysis.identify)"""
 import functools
+import math
 import json
 
 import numpy as np
 
+from .. import settings
 from ._streams import diff_alphabets
 
 def _transform(points, src, dst, rotate=True):
@@ -114,6 +116,42 @@ def _bind(name, params, steps):
         return _config.resolve(raw, params, f"profile/{name}"), params
     except Exception:
         return None
+
+def window_symbols(baud, measured=None, most=None):
+    """The symbols a first window holds for a signal at `baud`: what the most any profile it may be asks (rp.profile.candidates:
+    the ones whose "requires" admits this rate), its `min_samples` over its samples a symbol, so that every usable profile can be
+    tried on it at once. Never under settings.streams.MIN_SYMBOLS (65536), where the blind tools start, unless every profile
+    asks for less: then the smallest of its halves (32768, 16384: not under settings.streams.FLOOR_SYMBOLS) that holds it. A
+    profile that asks for more than MIN_SYMBOLS gets what it asks: no cap of its own. most: the longest window the caller can
+    hold (AcquireFEC's `max_wait`): a profile that asks for more than that cannot be decided in a window, and is not counted
+    (DVB-SH's TDM asks for 1.8 million symbols). No profile that fits, or one that says nothing, leaves MIN_SYMBOLS. A window
+    that shows none of them doubles"""
+    from ... import _config, profile
+    from ...code.coding import search_memo
+    memo = search_memo()
+    key = ("window_symbols", _config.state(), None if baud is None else round(float(baud), 3), tuple(sorted((measured or {}).items())), most)
+    if memo is not None and key in memo:
+        return memo[key]
+    need = 0
+    for name in dict.fromkeys(n for n, _ in profile.candidates(baud=baud, input="baseband", measured=measured)):
+        try:
+            r = profile.info(name, baud=baud).requires
+        except Exception:
+            continue
+        if r.get("min_samples") and r.get("Fs"):
+            asks = r["min_samples"]*float(baud)/r["Fs"]
+            if most is None or asks <= most:
+                need = max(need, asks)
+    n = settings.streams.MIN_SYMBOLS
+    if need > n:
+        n = int(math.ceil(need))
+    else:
+        while n//2 >= max(need, settings.streams.FLOOR_SYMBOLS):
+            n //= 2
+    if memo is not None:
+        memo[key] = n
+    return n
+
 
 def match_profile(steps, baud=None, measured=None):
     """A shipped profile (config/profile), or a variant of one, with the same code and symbol steps as `steps`, the most

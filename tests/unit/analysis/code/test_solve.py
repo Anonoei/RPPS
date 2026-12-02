@@ -97,7 +97,7 @@ def test_acquire_fec_says_it_is_still_acquiring():
 def test_blind_identify_peels_a_punctured_code_and_the_bch_inside():
     rng = np.random.default_rng(5)
     log = Logger().Child("t", 0)
-    inner = bchgf(log, 63, 51, 6, 0x43, 2).encode(rng.integers(0, 2, 51*1200).astype(bool))
+    inner = bchgf(log, 63, 51, 6, 0x43, 2).encode(rng.integers(0, 2, 51*1700).astype(bool))
     outer = conv(log, 1, 2, [[1, 0, 1, 1, 0, 1, 1], [1, 1, 1, 1, 0, 0, 1]], 7, [[1, 1, 1, 1], [1, 0, 0, 0]]).encode(inner.astype(bool))[5:]
     q = rp.symbol.load("qpsk")
     s = (q.modulate(outer[:len(outer)//2*2])*1j + 0.12*(rng.standard_normal(len(outer)//2) + 1j*rng.standard_normal(len(outer)//2))).astype(np.complex64)
@@ -145,10 +145,10 @@ def test_a_code_carrying_random_bits_says_so():
     rng = np.random.default_rng(8)
     g = [[1, 0, 1, 1, 0, 1, 1], [1, 1, 1, 1, 0, 0, 1]]
     enc = lambda d: conv(Logger().Child("t", 0), 1, 2, g, 7, [[1], [1]]).encode(np.asarray(d, bool))[2:]
-    f = F.identify(_qpsk(enc(rng.integers(0, 2, 70000)), rng)[:2**15], "qpsk", blind=True)
+    f = F.identify(_qpsk(enc(rng.integers(0, 2, 140000)), rng)[:2**16], "qpsk", blind=True)
     assert f.found and not f.inner and f.payload.kind == "random-looking"
     word = rng.integers(0, 2, 24).astype(np.uint8)
-    f = F.identify(_qpsk(enc(_feedthrough(np.tile(word, 3000), (23, 18))), rng)[:2**15], "qpsk", blind=True)
+    f = F.identify(_qpsk(enc(_feedthrough(np.tile(word, 3200), (23, 18))), rng)[:2**16], "qpsk", blind=True)
     assert f.found and any(h.kind.startswith("scrambler") for h in f.inner) and f.payload is None
 
 def test_a_code_laid_out_from_each_frames_start():

@@ -15,7 +15,7 @@ is None when nothing stands out.
 """
 from ._streams import diff_alphabets, bit_streams, repeat_period
 from ._scans import repeat_check, scan_block, config_blocks, whiteness, detect_fec, decode_tail, scan_rs, guess_block
-from ._profiles import match_profile
+from ._profiles import match_profile, window_symbols
 from ._detection import CodeDetection, _named
 from ._blind import solve, solve_framed, Framed, _distinct
 from ._save import save
