@@ -5,7 +5,8 @@
         outs = bank.step(blk.data)                        # [samples at bank.Fs_out[k]] per channel, baseband
     outs = bank.flush()                                   # the rest, the end of the stream
 
-Overlap-save on a fixed grid from the start of the stream (so the output does not depend on how the input is cut):
+Overlap-save on a fixed grid from the start of the stream (so the output does not depend on how the input is cut, past
+float rounding):
 every `hop` input samples one FFT of `n` samples (the hop and `overlap` on each side). Each channel takes only the
 bins around its centre, weighted by a smooth mask (flat to `guard` x width / 2, a raised-cosine skirt `transition` x
 width wide), and an inverse FFT of n / D of them gives its samples decimated by D directly: D the largest power of two

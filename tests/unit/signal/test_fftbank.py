@@ -35,7 +35,9 @@ def test_each_channel_is_its_signal_at_baseband_whatever_the_cut(n_cut):
         mid = y[k][len(y[k])//8:-len(y[k])//8]
         assert abs(np.mean(mid) - amp) < 1e-3*amp and np.std(mid) < 1e-3*amp
     ref = run(rp.signal.FFTBank(FS, [(mids[0], 200e3), (mids[1], 50e3)]), x, [n])
-    assert all(np.array_equal(a, b) for a, b in zip(y, ref))
+    for a, b in zip(y, ref): # To float rounding: the cut changes which hops share a batch, and the last bit can follow it (arm64)
+        assert len(a) == len(b)
+        assert np.max(np.abs(a - b)) < 1e-6, np.max(np.abs(a - b))
 
 def test_rates_follow_the_widths():
     bank = rp.signal.FFTBank(FS, [(0.0, 20e3), (1e6, 1e6), (-3e6, 5e6)])
