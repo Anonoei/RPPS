@@ -6,69 +6,51 @@ what to use instead.
 
 ## Unreleased
 
+## 0.8.2 (2026-12-02)
+
 ### Added
-- `rp.signal.FFTBank(device=True)` and `rp.analysis.profile(device=True)` do the channel bank on the GPU of `rpps._accel.device()` (CuPy: CUDA or
-  ROCm/HIP; the host without one). The bank transforms its hops in batches (one 2-D FFT, each channel's bins of all of them at once): many
-  channels over 17 MS of a 100 MS/s capture, 3.0 s on the host, 0.26 s on a GPU, the same samples to float precision. With `jobs` the
-  bank runs once in the calling process, after the workers are forked, and each worker is given its signals' channel samples
-  instead of reading the capture through a bank of its own, and keeps one search memo for its life.
-- `tools/bench_catalogue.py`: blind identification against a closed catalogue (builtin off, a user's own profiles: two block codes
-  with sync words, a convolutional code with two HDLC checks, 2 modulations x 3 roll-offs), per Es/N0 the share named right and
-  the seconds; `--first-window`, `--closed`, `--only`.
-- `rp.config_cache(True)` reads the config once and looks at its files no more (memory only); `rp.config_cache(True, disk=True)`
-  also keeps the config tree as one file in a local cache directory (`rpps._config.cache_dir`, `RPPS_CACHE_DIR`), which later
-  processes read in one go. `RPPS_CONFIG_CACHE=1` or `=disk` turns them on from the environment; `python -m rpps cache`
-  builds the snapshot (and the package's bytecode) ahead, `--status` says whether it is stale, `--rebuild` and `--clear`.
-  A first profile load from a config on a network share: 50 s -> 0.3 s with it; a repeat load: 3.5 s -> 0.02 s.
+- A config cache for slow storage ([Definitions](docs/guide/definitions.md#reading-the-config-once)):
+  `rp.config_cache(True)` reads the config once, `disk=True` also keeps it as one local file for later processes.
+  `RPPS_CONFIG_CACHE=1` or `disk`, `RPPS_CACHE_DIR`, `python -m rpps cache`. A first profile load from a network share:
+  50 s -> 0.3 s.
+- `rp.analysis.profile(device=True)` and `rp.signal.FFTBank(device=True)` run the channel bank on a GPU (CuPy, CUDA or
+  ROCm/HIP; the host without one): 3.0 s -> 0.26 s for many channels over 17 MS.
+- `rpps.math.gf2.matmul`: an exact matrix product over GF(2), computed in floats.
+- `tools/bench_catalogue.py`: blind identification against a closed catalogue of a user's own profiles.
 
 ### Changed
-- `detect` (and so `Lock.find`, `Acquire`) tries one matched-filter roll-off, the standard one the spectrum's (`rate.find_rolloff`) stands for (`rate.standard_rolloff`: the edges read a roll-off high, so it floors, within `settings.rate.ROLLOFF_MARGIN`), not three fixed ones
-  and that one: a search is about 2.4 times faster, the matched filter's Es/N0 within 0.1 dB of the best roll-off's. `settings.rate.ROLLOFFS` gains 0.3 and 0.5;
-  `settings.acquire.BETAS` (0.2, 0.25, 0.35) is only the fallback when the spectrum gives none (too few samples). `betas=` still names the ones to try.
-- `detect` computes the winner's matched filter output, carrier line and drift once: `Lock.find` and `refine` no longer redo them, and `measure` and `drift` run once a search, not at each roll-off that led.
-- The modulation search's likelihood fit (`rpps.math.prob.mixture_fit`, used by `rpps.sync.detect` and `measure`) runs in one C++ kernel that never builds the symbols-by-points distance matrix: a search is about 40% faster, the numbers the same to rounding.
-- `Acquire` fits the pulse's roll-off (`pulses`) once, on the stream's last decision, not at each of the six or so on the way (what an earlier one
-  gave, no one read): the same result, about a tenth less chain time a signal.
-- Profiling an unknown signal on a long capture is faster (a 100 MS/s capture of QPSK carriers, one signal, the shipped catalogue: 31 s -> 14 s):
-  `scan_block` screens every word offset of a code at once (the first parity checks' taps XORed over the shifted stream: what the offset-by-offset
-  screen rejects, it rejects, in about a hundredth of the time), and the sync-marker search correlates each marker directly with the bits
-  (markers are at most 64 bits: eight times the FFT's speed) and finds the frames and "too few bits to hold them" in one pass.
-- A header that is only a short code read within errors (a `symbol` header: DVB-S2's PLS, which decodes almost any 7 bits) no longer verifies a
-  profile that has a real check behind it (a `link` header's CRC, a frame check); it still refutes when it fails. A profile with no
-  such layer is verified by it as before. On the shipped-profile bench, an 802.11b signal named `dvbs2/mis` is no longer named so.
-- Profiling a signal no code fits (the slow tail): the retry readings (the runner-up modulation, twice and half the rate) are fed the first
-  reading's own channel samples instead of reading and filtering the capture again, and run without the blind tools and the cyclic
-  spectrum; a stream scanned for an unknown convolutional code is scanned once for the same arguments (the configured pass and the blind
-  pass both asked); the soft parity products are float32. A Reed-Solomon QPSK signal at 6 dB (nothing decodes it): 15.9 s -> 8.3-10.2 s.
-- Blind analysis starts on at least `analysis.settings.streams.MIN_SYMBOLS` (65536) symbols: `identify` runs its blind tools on no fewer,
-  and `AcquireFEC`'s first window is what the usable profiles ask (`identify.window_symbols`: the most any profile that fits the
-  rate needs, never under 65536 unless every one asks for less, then a half of it, down to 16384; no cap of its own, but not
-  counting a profile that asks for more than the stage holds). A profile that verifies on fewer symbols is not held to it.
-  `sync.settings.acquire_fec.FROM_CONFIGS = False` makes it always 65536. A first window of 16384 could never finish (the scans
-  look at 32768), so that pass is gone.
-- What is worked out from a window of symbols is kept (`analysis.identify._window`): the demap to bit streams, the marker-frame
-  search and the Viterbi tail of a window the configured pass and the blind pass both read are computed once.
-  `identify.config_blocks(max_n)` builds only the block codes a window can hold 50 words of (a user's DVB-S2 LDPC codes of 16200
-  and 64800 bits were built, about a second, for windows that could never use them).
-- Naming a profile from a code found: profiles that read the code alike (siblings that differ past it, like in an HDLC frame's CRC)
-  are told apart by their own frame checks, run on the carrier-tracked symbols, not by name order; when one verifies, the blind
-  inner search is skipped. `CodeDetection.profile_ties` lists the siblings. A long sync marker (24 bits or more) that repeats
-  at one spacing but too few times for a frame search (under 4) leaves the scan incomplete (`short_frames`), so the window
-  grows until it holds frames: a BPSK Reed-Solomon stream behind a sync word is found at 65536 symbols, not missed at 32768.
-  Four user profiles (two block codes with sync words, a K=7 code with two HDLC checks) at 2 modulations and 3 roll-offs,
-  builtin off: 15 of 24 named right -> 24 of 24 (15 to 8 dB), median 4.8 s -> 1.1 s.
-- Scanning a config tree reads and stats its files 32 at a time and reads each only once: a first load from a network
-  share, no cache, 36 s -> 7 s.
-- `import rpps` no longer loads `rpps.analysis`, `rpps.profile` or `rpps.parallel` (106 modules); they load on first use
-  (`rp.analysis ...`, or a lookup of the resources they register: profile, table, system).
-- Loading a definition is faster: the path of a found file below its config directory is worked out once
-  (`_config.locate`), about 15% off loading every shipped profile. A search (`analysis.profile`) builds each candidate
-  profile once, not once per variant and signal, and the Reed-Solomon frame search lists the config once a frame,
-  not once a scrambler; answers are unchanged.
-- A search (`rpps.code.sharing`) finds, resolves and lists each definition once and takes the config as first read
-  (`rpps._config.search_memo`): loading every shipped profile in one costs about a third of what it did. CRC tables are
-  built once a polynomial. It builds each constellation and link header once too (`rpps._config.shared`: each caller
-  gets a shallow copy of its own); every shipped profile loads in about a seventh of the time it did in 0.8.1.
+- `sync.rate.nearest_rolloff` is `sync.rate.standard_rolloff`, which gives the largest standard roll-off not above the
+  measured one (within `settings.rate.ROLLOFF_MARGIN`), not the nearest: a spectrum's edges read a roll-off high.
+- `sync.detect` (and so `Lock.find` and `sync.Acquire`) tries that one roll-off. `settings.acquire.BETAS` is now only the
+  fallback when the spectrum gives none; `betas=` still names the ones to try.
+- Blind analysis starts on at least 65536 symbols (`analysis.settings.streams.MIN_SYMBOLS`): `identify` runs no blind
+  tool on fewer. `sync.AcquireFEC`'s first window is what the usable profiles ask (`analysis.identify.window_symbols`),
+  not 16384; `sync.settings.acquire_fec.FROM_CONFIGS = False` makes it always 65536.
+- `import rpps` no longer loads `rpps.analysis`, `rpps.profile` or `rpps.parallel`; `rp.analysis` and the others load on
+  first use.
+
+#### Faster kernels and codes
+Rebuild the kernels (`python tools/builder.py -c`) in a source checkout.
+- Viterbi over a batch runs 8 sequences a vector (AVX2, AVX-512 or plain loops): 8x on one thread.
+- The blind Reed-Solomon count uses GFNI where the CPU has it (20x on one thread); algebraic decoding of RS and BCH is
+  2.8x faster.
+- BCH encoding is about 100x faster, convolutional batch encoding about 2x. IRA and LDPC codes build faster, and the
+  blind convolutional scan is one product over its windows.
+
+#### Faster search and identification
+- The modulation search is faster: one roll-off, not up to four (2.4x), the likelihood fit in a C++ kernel (about 40%),
+  and nothing about the winner computed twice. `sync.Acquire` fits the pulse's roll-off once.
+- Profiling an unknown signal on a long capture: 31 s -> 14 s for one QPSK carrier at 100 MS/s. A signal that nothing
+  decodes takes about 40% less.
+- Loading every shipped profile in a search takes about a seventh of the time. A first load from a network share without
+  the cache: 36 s -> 7 s.
+
+#### Better naming of unknown signals
+- Profiles that read a code alike are told apart by their own frame checks, not by name order
+  (`CodeDetection.profile_ties` lists them). A catalogue of four such profiles: 15 of 24 named right -> 24 of 24.
+- A long sync marker that repeats too few times for a frame search makes the window grow until it holds frames.
+- A physical header that decodes almost any word (DVB-S2's PLS) no longer verifies a profile that has a real check behind
+  it, so other signals are no longer named after it.
 
 ## 0.8.1 (2026-12-01)
 

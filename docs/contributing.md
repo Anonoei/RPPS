@@ -53,7 +53,7 @@ projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 
 data/                captures (git-ignored)
 tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
                      benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
-                     finder, effort, lte, parallel, device, resample), fuzz.py (damaged signals into the tools); each takes --save, --update-baseline and --check
+                     finder, effort, lte, parallel, device, resample, catalogue), fuzz.py (damaged signals into the tools); each takes --save, --update-baseline and --check
                      (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
 setup.py             builds the native module and copies config/
 ```
@@ -111,6 +111,12 @@ Stages look `rpps._accel.native` up when they run, so tests can switch it off.
 | `RPPS_REQUIRE_NATIVE=1` | a failed native build is an error (CI and wheels) |
 | `RPPS_THREADS=n` | threads for kernels and executors that spread work |
 | `RPPS_CONFIG` | extra config directories |
+| `RPPS_VITERBI_ISA=generic\|avx2\|avx512` | the vector path of the batch Viterbi (else the widest the CPU has) |
+| `RPPS_NO_LANES=1` | batch Viterbi one sequence at a time |
+| `RPPS_NO_GFNI=1` | the scalar loop of the blind Reed-Solomon count |
+
+**Vector paths.** A kernel with an AVX2, AVX-512 or GFNI path marks it `RPPS_TARGET`, picks it at run time
+(`simd.hpp`) and keeps a portable loop, which is all `CPPFLAGS=-DRPPS_NO_SIMD` builds.
 
 Adding one: write `csrc/rpps_native/<name>.cpp` with `register_<name>(m)`, declare it in `common.hpp`, call it from
 `module.cpp` (`setup.py` globs `*.cpp`); keep the Python fallback behind `_accel.native`; release the GIL for anything long;

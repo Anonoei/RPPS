@@ -12,6 +12,12 @@ which profile decodes it, and what is still unsolved.
 From the shell: `python -m rpps survey capture.cf32 --fs ...`, `python -m rpps profile ...`, `python -m rpps solve ...`
 (`-h` on each). On a live radio: [examples/live_profile.py](https://github.com/Anonoei/RPPS/blob/main/examples/live_profile.py).
 
+The blind tools start on at least 65536 symbols (`rpps.analysis.settings.streams.MIN_SYMBOLS`), so give a capture long
+enough to hold them; a profile that verifies on fewer is not held to that. On a wide capture with many signals,
+`rp.analysis.profile(source, jobs=8)` works on several at once, and `device=True` runs the channel bank on a GPU
+([Device kernels](../contributing.md#device-kernels-gpu)). Where the config is on slow storage, see
+[Reading the config once](definitions.md#reading-the-config-once).
+
 ## Boxes on the signals
 
 `find_signals` (which `survey` runs) is the box on each signal alone: edges, SNR over what the signal stands on, and
