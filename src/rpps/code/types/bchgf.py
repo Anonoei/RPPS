@@ -3,6 +3,7 @@ import functools
 import numpy as np
 
 from ... import _accel
+from .. import settings
 from ._code import _code, register
 from ...math import cyclic
 from ...math.gf import GF
@@ -33,15 +34,18 @@ class bchgf(_code):
 
     def encode(self, bits):
         u = np.asarray(bits, dtype=np.uint8).reshape(-1, self.num)
-        r = self.den - self.num
-        out = np.zeros((len(u), self.den), dtype=np.uint8)
+        P = self.parity
+        out = np.empty((len(u), self.den), dtype=np.uint8)
         out[:, :self.num] = u
-        rem = np.concatenate((u, np.zeros((len(u), r), dtype=np.uint8)), axis=1)
-        for i in range(self.num): # Polynomial division, one message bit at a time
-            nz = rem[:, i] == 1
-            rem[nz, i:i+r+1] ^= self.gen
-        out[:, self.num:] = rem[:, self.num:]
+        step = max(1, settings.bchgf.CHUNK//self.num) # Words a product at a time: bounds the float copy of the message
+        for a in range(0, len(u), step):
+            out[a:a+step, self.num:] = (u[a:a+step].astype(np.float32) @ P).astype(np.uint8) & 1
         return out.reshape(-1).astype(bool)
+
+    @functools.cached_property
+    def parity(self):
+        """The parity block (k, n-k) of the systematic code: a message times it is the remainder (built on first use)"""
+        return _parity(self.gen, self.num)
 
     def syndromes(self, words):
         """S_j = r(alpha^j), j=1..2t, for words (W, n) of bits"""
@@ -97,3 +101,22 @@ def _generator(m, poly, t):
     g = g.astype(np.uint8)
     g.flags.writeable = False
     return g
+
+def _parity(gen, k):
+    """Parity block of the systematic encoder: row i is x^(r+k-1-i) mod g(x), float32 (k, r) for a product with the message
+
+    The remainder is linear over GF(2), so it is a matrix product, not a division a message bit at a time. The rows are
+    the powers x^(r+m) mod g: the first is g without its leading term; the rows of m < L multiplied by x^L (the L-th
+    power of the companion matrix, squared as it goes) are the rows of L <= m < 2L.
+    """
+    r = len(gen) - 1
+    C = np.zeros((r, r), dtype=np.float32) # s -> x s, the remainder's bits highest degree first: a shift, and g added when the top bit leaves
+    C[np.arange(1, r), np.arange(r - 1)] = 1
+    C[0] = np.logical_xor(C[0], gen[1:]) # Row vector times C
+    rows = gen[1:].astype(np.float32).reshape(1, r)
+    while len(rows) < k:
+        rows = np.concatenate((rows, np.mod(rows @ C, 2))) # x^L times each of the L rows so far
+        C = np.mod(C @ C, 2)
+    P = np.ascontiguousarray(rows[:k][::-1]) # Message bit i leads x^(k-1-i)
+    P.flags.writeable = False
+    return P
