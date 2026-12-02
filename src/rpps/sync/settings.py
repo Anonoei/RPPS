@@ -16,7 +16,7 @@ class acquire: # rpps.sync.acquire
     SURE = 0.8 # |E s^M| that would have shown at a lower power (32QAM's 0.73 at 8 falls short of a line at times)
     HELD = 0.5 # What a line holds of unit symbols' power M to count: less may be a part of them (a BPSK preamble)
     LINE_MIN = 256 # Symbols under which no line is looked for
-    BETAS = (0.2, 0.25, 0.35) # The roll-offs always tried; the spectrum's nearest standard one (rate.ROLLOFFS) joins them
+    BETAS = (0.2, 0.25, 0.35) # The roll-offs tried when the spectrum gives none (too few samples): the spectrum's nearest standard one (rate.ROLLOFFS) is the only one otherwise
     ONSET_BLOCK = 256 # Samples a block of `onset`'s power profile
     ONSET_LEVEL = 0.25 # A block under this share of the median block's power is before the signal comes on
 
@@ -50,7 +50,8 @@ class quality: # rpps.sync.quality
 
 class rate: # rpps.sync.rate
     CLEAR_LINE = 5.0 # A symbol-rate line this many times its floor is not noise (noise peaks reach 3-4)
-    ROLLOFFS = (0.05, 0.1, 0.15, 0.2, 0.25, 0.35) # The roll-offs standards use (DVB-S2X's smallest three, DVB-S2's, 0.25)
+    ROLLOFF_MARGIN = 0.01 # A measured roll-off this far under a standard one still counts as it (`standard_rolloff`)
+    ROLLOFFS = (0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.5) # The roll-offs standards use (DVB-S2X's smallest three, DVB-S2's, 0.25, and 0.3 and 0.5 of the older links)
 
 class rolloff: # rpps.sync.rolloff
     FIT_SYMBOLS = 2048 # Symbols fitted, at most: with the rate 2e-4 off, 11 of 540 wrong at 5 to 14 dB (4096: 28),

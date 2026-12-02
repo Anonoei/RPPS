@@ -31,7 +31,7 @@ from ..math.interp import peak
 from ..math import spectral
 from ..math.prob import mixture_fit
 from . import cumulants
-from .rate import find_baud, find_rolloff, nearest_rolloff
+from .rate import find_baud, find_rolloff, standard_rolloff
 from .time.mat import matrix_mf, centres_in, best_tau
 from .quality import measure, decide, errors, summary, m2m4
 from . import settings
@@ -324,8 +324,9 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
 
     x: complex baseband at Fs, with the signal of interest centred and filtered
     names: candidate modulations, default `candidates()`'s (the PSK, QAM and APSK definitions)
-    betas: RRC roll-offs to try; None: settings.acquire.BETAS and the standard roll-off nearest the spectrum's
-    (rate.find_rolloff: the likelihood can't tell 0.05 from 0.15, the edges can), which `rolloff` records
+    betas: RRC roll-offs to try; None: the standard roll-off the spectrum's stands for (rate.standard_rolloff of rate.find_rolloff: the likelihood can't
+    tell 0.05 from 0.15, the edges can; the edges read high, so it floors; a wrong neighbour costs under 0.1 dB of Es/N0), which `rolloff` records, or
+    settings.acquire.BETAS when the spectrum gives none
     baud: the symbol rate when already known (a channel plan, rpps.analysis.spectrum.cyclic): timing refines it, no search
     esn0: the Es/N0 when known (rpps.sync.quality.from_sequence on a known sequence): every candidate is scored at it
     min_evidence: nats the winner must lead the runner-up by in all (Detection.evidence), with it
@@ -347,7 +348,7 @@ def _detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evi
     rolloff = None
     if betas is None:
         rolloff = find_rolloff(x, Fs, baud0)[0] if baud0 > 0 else None
-        betas = tuple(sorted(set(settings.acquire.BETAS) | ({nearest_rolloff(rolloff)} if rolloff is not None else set())))
+        betas = (standard_rolloff(rolloff),) if rolloff is not None else settings.acquire.BETAS
     best = None
     for beta in betas:
         sps, tau = track_timing(x, Fs/baud0, beta, span)

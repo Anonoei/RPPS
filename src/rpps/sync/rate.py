@@ -69,9 +69,10 @@ def raised_cosine_psd(f, baud, beta):
 
 ROLLOFF_GRID = np.round(np.arange(0.02, 0.61, 0.01), 2)
 
-def nearest_rolloff(beta):
-    """The standard roll-off (settings.rate.ROLLOFFS) nearest a measured one"""
-    return min(settings.rate.ROLLOFFS, key=lambda r: abs(r - beta))
+def standard_rolloff(beta):
+    """The standard roll-off (settings.rate.ROLLOFFS) a measured one stands for: the largest not over it by more than
+    settings.rate.ROLLOFF_MARGIN, since the edges read a roll-off high (0.35 as 0.385, 0.05 as 0.09), never low"""
+    return max((r for r in settings.rate.ROLLOFFS if r <= beta + settings.rate.ROLLOFF_MARGIN), default=settings.rate.ROLLOFFS[0])
 
 def find_rolloff(x, Fs, baud, cfo=0.0, nfft=None, grid=ROLLOFF_GRID):
     """The roll-off of an RRC-shaped signal from its spectrum: (beta, residual)
@@ -81,7 +82,7 @@ def find_rolloff(x, Fs, baud, cfo=0.0, nfft=None, grid=ROLLOFF_GRID):
     whose fit leaves the least (residual: its rms over the signal's level). It measures the composite edge: a transponder
     or receiver filter that steepens the edges reads as a smaller beta than the pulse's. Matched-filter likelihoods can't
     tell 0.05 from 0.15 (rpps.sync.detect names 0.15 for both); the edges can: 8192 symbols at 10 dB read 0.05, 0.10,
-    0.20, 0.35 as 0.068, 0.109, 0.201, 0.39 (+-0.01 .. 0.05), each nearest its own of settings.rate.ROLLOFFS."""
+    0.20, 0.35 as 0.068, 0.109, 0.201, 0.39 (+-0.01 .. 0.05), each within its own standard's reach (`standard_rolloff`)."""
     x = np.asarray(x)
     if nfft is None: # bins of a 64th of the rate or finer (a 0.05 edge is 3 of them; finer bins average fewer segments
         nfft = int(min(2**16, 2**np.ceil(np.log2(64*Fs/baud)), max(64, 2**np.floor(np.log2(max(len(x)//8, 64))))))

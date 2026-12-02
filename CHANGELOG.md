@@ -22,6 +22,10 @@ what to use instead.
   A first profile load from a config on a network share: 50 s -> 0.3 s with it; a repeat load: 3.5 s -> 0.02 s.
 
 ### Changed
+- `detect` (and so `Lock.find`, `Acquire`) tries one matched-filter roll-off, the standard one the spectrum's (`rate.find_rolloff`) stands for (`rate.standard_rolloff`: the edges read a roll-off high, so it floors, within `settings.rate.ROLLOFF_MARGIN`), not three fixed ones
+  and that one: a search is about 2.4 times faster, the matched filter's Es/N0 within 0.1 dB of the best roll-off's. `settings.rate.ROLLOFFS` gains 0.3 and 0.5;
+  `settings.acquire.BETAS` (0.2, 0.25, 0.35) is only the fallback when the spectrum gives none (too few samples). `betas=` still names the ones to try.
+- `detect` computes the winner's matched filter output, carrier line and drift once: `Lock.find` and `refine` no longer redo them, and `measure` and `drift` run once a search, not at each roll-off that led.
 - The modulation search's likelihood fit (`rpps.math.prob.mixture_fit`, used by `rpps.sync.detect` and `measure`) runs in one C++ kernel that never builds the symbols-by-points distance matrix: a search is about 40% faster, the numbers the same to rounding.
 - `Acquire` fits the pulse's roll-off (`pulses`) once, on the stream's last decision, not at each of the six or so on the way (what an earlier one
   gave, no one read): the same result, about a tenth less chain time a signal.
