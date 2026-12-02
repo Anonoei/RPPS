@@ -6,7 +6,7 @@
 // function), only the run-time check.
 #pragma once
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(RPPS_NO_SIMD) // (-DRPPS_NO_SIMD: the portable loops only)
 #define RPPS_X86 1
 #include <immintrin.h>
 #if defined(_MSC_VER)

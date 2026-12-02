@@ -152,19 +152,8 @@ struct GF {
     }
 };
 
-// S_i = r(alpha^((fcr + i)*prim)), i < nroots, position 0 the highest power of x
-void syndromes(const GF &gf, const int64_t *w, long long N, int nroots, int fcr, int prim, int64_t *S) {
-    for (int i = 0; i < nroots; i++) {
-        int64_t acc = 0;
-        const int64_t step = static_cast<int64_t>(fcr + i)*prim;
-        for (long long k = 0; k < N; k++)
-            if (w[k]) acc ^= gf.exp[gf.mod(gf.log[w[k]] + (N - 1 - k)*step)];
-        S[i] = acc;
-    }
-}
-
 // The syndromes of many words of one length from tables built once: exponent (N-1-k)(fcr+i)prim mod q of every (i, k), and exp
-// doubled, so log[w_k] + e_ik indexes it with no division. The same values as syndromes().
+// doubled, so log[w_k] + e_ik indexes it with no division: S_i = r(alpha^((fcr + i) prim)), position 0 the highest power of x.
 struct SynTable {
     long long N;
     int nroots;
@@ -281,7 +270,7 @@ void check_symbols(const int64_t *w, long long n, int64_t size) {
 
 // Syndromes of many words: S_i = sum_k w_k alpha^((N-1-k)(fcr+i) prim), the exponent of every (i, k) taken mod q once
 // for all words (a table) and exp doubled so log[w_k] + e_ik indexes it with no modulo: independent lookups a symbol,
-// words in parallel. The same values as syndromes() above.
+// words in parallel. The same values as SynTable below.
 py::array_t<int64_t> gf_syndromes(carray<int64_t> words, carray<int64_t> exp, carray<int64_t> log, int nroots, int fcr, int prim,
                                   int threads) {
     GF gf = make_gf(exp, log);
