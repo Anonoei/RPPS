@@ -7,6 +7,11 @@ what to use instead.
 ## Unreleased
 
 ### Added
+- `rp.signal.FFTBank(device=True)` and `rp.analysis.profile(device=True)` do the channel bank on the GPU of `rpps._accel.device()` (CuPy: CUDA or
+  ROCm/HIP; the host without one). The bank transforms its hops in batches (one 2-D FFT, each channel's bins of all of them at once): many
+  channels over 17 MS of a 100 MS/s capture, 3.0 s on the host, 0.26 s on a GPU, the same samples to float precision. With `jobs` the
+  bank runs once in the calling process, after the workers are forked, and each worker is given its signals' channel samples
+  instead of reading the capture through a bank of its own, and keeps one search memo for its life.
 - `tools/bench_catalogue.py`: blind identification against a closed catalogue (builtin off, a user's own profiles: two block codes
   with sync words, a convolutional code with two HDLC checks, 2 modulations x 3 roll-offs), per Es/N0 the share named right and
   the seconds; `--first-window`, `--closed`, `--only`.
@@ -17,6 +22,8 @@ what to use instead.
   A first profile load from a config on a network share: 50 s -> 0.3 s with it; a repeat load: 3.5 s -> 0.02 s.
 
 ### Changed
+- `Acquire` fits the pulse's roll-off (`pulses`) once, on the stream's last decision, not at each of the six or so on the way (what an earlier one
+  gave, no one read): the same result, about a tenth less chain time a signal.
 - Profiling an unknown signal on a long capture is faster (a 100 MS/s capture of QPSK carriers, one signal, the shipped catalogue: 31 s -> 14 s):
   `scan_block` screens every word offset of a code at once (the first parity checks' taps XORed over the shifted stream: what the offset-by-offset
   screen rejects, it rejects, in about a hundredth of the time), and the sync-marker search correlates each marker directly with the bits

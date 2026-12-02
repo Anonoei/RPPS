@@ -81,6 +81,9 @@ class pm: # rpps.analysis.modulation.pm
     PATTERN = 0.8 # sign agreement at some lag up to 64 symbols over this: a pattern of tones, not data
     MIN_SHARE = 0.05 # A carrier line holding less of the power than this is a pilot or a leak, not a PM carrier
 
+class run: # rpps.analysis.signal_profile._run
+    DEVICE_BLOCK = 2**22 # Samples a block of the capture holds when the channel bank runs on a GPU (`device`): its batches want many hops at once
+
 class framed: # rpps.analysis.signal_profile._framed
     EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)
     VERIFIED = 2 # Frames a step's check must pass (and pass a tenth of the time or more) for the step to count as verified

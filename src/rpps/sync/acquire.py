@@ -776,8 +776,8 @@ class Acquire(Stage):
                 st.settled = (lk.det.mod, lk.det.beta) == (st.lock.det.mod, st.lock.det.beta)
             else: # Same modulation and roll-off, the rate searched again
                 lk = st.lock.refine(y, baud=self.baud and st.lock.det.baud)
-            if self.pulses:
-                from .rolloff import fit_rolloff # (it builds on this module)
+            if self.pulses and (P >= self.history or meta.flush): # (the pulse is fitted once, on the last decision: what an earlier one
+                from .rolloff import fit_rolloff # (it builds on this module)  would give no one reads before it is made)
                 lk.det.pulse = fit_rolloff(y, meta.Fs, lk.det.baud, lk.det.mod, self.pulses)
             lk.det.tau += s
             st.lock = lk

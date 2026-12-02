@@ -88,3 +88,4 @@ def test_the_all_offsets_screen_changes_no_result():
                 fails.taps = taps
             assert [(h.params["offset"], round(h.z, 6)) for h in with_screen[0]] == [(h.params["offset"], round(h.z, 6)) for h in without[0]]
             assert with_screen[1] == without[1]
+

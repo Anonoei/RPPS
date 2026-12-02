@@ -63,3 +63,35 @@ def test_a_qpsk_channel_matches_the_per_signal_front():
     d = int(round(ch.delay*ch.Fs))
     a, b = old[d + 2000:d + 100000], new[2000:100000]
     assert abs(np.vdot(a, b))/np.linalg.norm(a)/np.linalg.norm(b) > 0.99
+
+
+def test_hops_batched_or_one_at_a_time_give_the_same_channels(rng, monkeypatch):
+    """The bank transforms `BATCH` hops at once; a batch of one is the hop-by-hop result, and any cut of the input gives the same samples"""
+    from rpps.signal import settings
+    x = (rng.standard_normal(1 << 18) + 1j*rng.standard_normal(1 << 18)).astype(np.complex64)
+    chans = [(-3e6, 1.2e6), (0.5e6, 0.9e6), (3.1e6, 1.5e6)]
+    def run(batch, cut):
+        monkeypatch.setattr(settings.fftbank, "BATCH", batch)
+        bank = rp.signal.FFTBank(10e6, chans)
+        parts = [[] for _ in chans]
+        for i in range(0, len(x), cut):
+            for k, o in enumerate(bank.step(x[i:i + cut])):
+                parts[k].append(o)
+        for k, o in enumerate(bank.flush()):
+            parts[k].append(o)
+        return [np.concatenate(p) for p in parts]
+    ref = run(1, len(x))
+    for batch, cut in ((128, len(x)), (7, 5000), (128, 1 << 14)):
+        got = run(batch, cut)
+        assert all(len(a) == len(b) and np.allclose(a, b, atol=1e-5) for a, b in zip(ref, got)), (batch, cut)
+
+
+def test_the_bank_on_a_device_gives_the_host_channels(rng):
+    """device=True is the GPU of rpps._accel.device() (CuPy), the host without one: either way the same samples"""
+    x = (rng.standard_normal(1 << 17) + 1j*rng.standard_normal(1 << 17)).astype(np.complex64)
+    chans = [(-2e6, 1.0e6), (1.5e6, 0.8e6)]
+    outs = []
+    for device in (False, True):
+        bank = rp.signal.FFTBank(8e6, chans, device=device)
+        outs.append([np.concatenate((a, b)) for a, b in zip(bank.step(x), bank.flush())])
+    assert all(len(a) == len(b) and np.allclose(a, b, atol=1e-4) for a, b in zip(*outs))

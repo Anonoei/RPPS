@@ -15,8 +15,15 @@ shift and decimation per channel (rp.signal.channelize) went over every sample o
 
 The mask is zero phase (no delay); `n` is chosen so the skirt spans at least `min_bins` bins (its impulse response
 stays inside the overlap), for the narrowest channel. `active` in `step` skips channels nobody reads any more.
+
+`device=True` does the transforms on the GPU of `rpps._accel.device()` (CuPy, CUDA or ROCm/HIP; the host without one): hops are
+transformed `settings.fftbank.BATCH` at a time, each channel's bins of all of them at once, and the samples come back to
+the host. The output is the same either way, to float precision.
 """
 import numpy as np
+
+from .. import _accel
+from . import settings
 
 def _pow2_at_least(x):
     return 1 << max(0, int(np.ceil(np.log2(max(x, 1)))))
@@ -24,8 +31,9 @@ def _pow2_at_least(x):
 class FFTBank:
     """Channels (mid, width) [Hz] of a capture at Fs: `step(x)` -> [baseband samples per channel]. Fs_out[k], D[k]"""
 
-    def __init__(self, Fs, channels, oversample=4.0, guard=1.3, transition=0.2, min_bins=16, max_n=2**21):
+    def __init__(self, Fs, channels, oversample=4.0, guard=1.3, transition=0.2, min_bins=16, max_n=2**21, device=False):
         self.Fs = float(Fs)
+        self.xp = _accel.device()[0] if device else np
         self.mid = np.array([float(c[0]) for c in channels])
         self.width = np.array([float(c[1]) for c in channels])
         if len(self.mid) == 0:
@@ -52,6 +60,8 @@ class FFTBank:
             self.mask.append((w*m/self.n).astype(np.complex64)) # (and the scale: n/D bins give n/D samples)
             self.k0.append(k0)
             self.res.append(mid/self.Fs - k0/self.n) # Cycles a sample the bin grid leaves to turn back
+        self._bins_x = [self.xp.asarray(b) for b in self.bins] # (on the device the transforms are done on)
+        self._mask_x = [self.xp.asarray(m) for m in self.mask]
         self.buf = np.zeros(self.overlap, np.complex64) # The first hop's left overlap: before the stream, zeros
         self.start = -self.overlap # Absolute index of buf[0]
         self.seen = 0 # Input samples so far
@@ -60,18 +70,31 @@ class FFTBank:
     def __len__(self):
         return len(self.D)
 
-    def _hop(self, x, which):
-        X = np.fft.fft(x)
-        s0 = self.start + self.overlap # Absolute index of the first sample this hop keeps
+    def _hops(self, segs, starts, which):
+        """{channel: (hops, samples)} of the hops `segs` (hops, n) that begin at the absolute indices `starts`: one 2-D FFT, then each
+        channel's bins of every hop at once. A pure function of its arguments"""
+        xp = self.xp
+        X = xp.fft.fft(xp.asarray(segs), axis=1)
+        starts = np.asarray(starts, dtype=np.int64)
+        s0 = starts + self.overlap # Absolute index of the first sample each hop keeps
         outs = {}
         for k in which:
             D = self.D[k]
-            y = np.fft.ifft(X[self.bins[k]]*self.mask[k])[self.overlap//D:(self.overlap + self.hop)//D]
-            # The bins were taken around k0: y is x e^(-j 2 pi k0 (i - start)/n). Make it x e^(-j 2 pi mid i / Fs)
-            i = s0 + D*np.arange(len(y), dtype=np.int64)
-            turn = ((self.k0[k]*(self.start % self.n)) % self.n)/self.n + ((i*self.res[k]) % 1.0)
-            outs[k] = (y*np.exp(-2j*np.pi*turn)).astype(np.complex64)
+            Y = xp.fft.ifft(X[:, self._bins_x[k]]*self._mask_x[k], axis=1)[:, self.overlap//D:(self.overlap + self.hop)//D]
+            # The bins were taken around k0: y is x e^(-j 2 pi k0 (i - start)/n). Make it x e^(-j 2 pi mid i / Fs): a turn that is
+            # linear in the sample index, so one ramp over a hop's samples and one constant a hop
+            j = np.arange(Y.shape[1], dtype=np.float64)
+            ramp = np.exp(-2j*np.pi*((j*D*self.res[k]) % 1.0))
+            hop_turn = ((self.k0[k]*(starts % self.n)) % self.n)/self.n + ((s0*self.res[k]) % 1.0)
+            turn = xp.asarray(ramp[None, :]*np.exp(-2j*np.pi*(hop_turn % 1.0))[:, None])
+            y = (Y*turn).astype(np.complex64)
+            outs[k] = y if xp is np else xp.asnumpy(y)
         return outs
+
+    def _hop(self, x, which, start=None):
+        """The channels `which` of one hop (`_hops` of one): {channel: samples}"""
+        start = self.start if start is None else start
+        return {k: y[0] for k, y in self._hops(np.asarray(x)[None, :], [start], which).items()}
 
     def step(self, x, active=None):
         """Samples in; [baseband samples per channel] out (empty arrays until a hop is in). active: the channels to
@@ -81,11 +104,15 @@ class FFTBank:
         self.buf = np.concatenate((self.buf, x))
         self.seen += len(x)
         parts = {k: [] for k in which}
-        while len(self.buf) >= self.n:
-            for k, y in self._hop(self.buf[:self.n], which).items():
-                parts[k].append(y)
-            self.buf = self.buf[self.hop:]
-            self.start += self.hop
+        hops = (len(self.buf) - self.n)//self.hop + 1 if len(self.buf) >= self.n else 0
+        for first in range(0, hops, settings.fftbank.BATCH):
+            h = min(settings.fftbank.BATCH, hops - first)
+            segs = np.lib.stride_tricks.sliding_window_view(self.buf, self.n)[first*self.hop:(first + h - 1)*self.hop + 1:self.hop]
+            for k, y in self._hops(segs, self.start + (first + np.arange(h))*self.hop, which).items():
+                parts[k].append(y.reshape(-1))
+        if hops:
+            self.buf = self.buf[hops*self.hop:]
+            self.start += hops*self.hop
         return self._gather(parts)
 
     def flush(self, active=None):

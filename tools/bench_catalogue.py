@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / "tests"))
 
-MODS = ("qpsk", "bpsk")
+MODS = ("qpsk", "bpsk", "8psk", "16qam")
 ROLL = ("0p35", "0p20", "0p50")
 FAMILIES = ("blk_rs", "blk_dvbs2", "cv_hdlc_x25", "cv_hdlc_ccitt")
 
@@ -58,7 +58,8 @@ def build(dst, only=None):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(json.dumps(obj, indent=1))
 
-    mods = {"qpsk": {"constellation": "psk/qpsk", "order": 4}, "bpsk": {"constellation": "psk/bpsk", "order": 2}}
+    mods = {"qpsk": {"constellation": "psk/qpsk", "order": 4}, "bpsk": {"constellation": "psk/bpsk", "order": 2},
+            "8psk": {"constellation": "psk/8psk", "order": 8}, "16qam": {"constellation": "qam/16qam", "order": 4}}
     roll = {"0p35": {"pulse": "rrc/0p35"}, "0p20": {"pulse": "rrc/0p20"}, "0p50": {"pulse": "rrc/0p50"}}
     params = {"sps": {"default": 4}, "modulation": {"default": "qpsk", "from": "mod", "choices": mods},
               "rolloff": {"default": "0p35", "from": "rolloff", "choices": roll}}
@@ -116,9 +117,9 @@ def build(dst, only=None):
 
 # ---- the cases
 
-def cases(only):
-    out = [(f"mine/blk_rs", dict(modulation=m, rolloff=r)) for m in MODS for r in ROLL]
-    out += [(f"mine/cv_hdlc_{k}", dict(modulation=m, rolloff=r)) for k in ("x25", "ccitt") for m in MODS for r in ROLL]
+def cases(only, mods=MODS):
+    out = [(f"mine/blk_rs", dict(modulation=m, rolloff=r)) for m in mods for r in ROLL]
+    out += [(f"mine/cv_hdlc_{k}", dict(modulation=m, rolloff=r)) for k in ("x25", "ccitt") for m in mods for r in ROLL]
     out += [("mine/blk_dvbs2", dict(pulse=f"rrc/{r}", modcod=mc)) for mc in (4, 12) for r in ROLL]
     return [c for c in out if not only or c[0].split("/")[1] in only]
 
@@ -168,6 +169,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--esn0", nargs="*", type=float, default=[15.0, 10.0, 8.0], help="Es/N0 [dB] a symbol")
     ap.add_argument("--only", nargs="*", choices=FAMILIES, help="these profiles only")
+    ap.add_argument("--mods", nargs="*", choices=MODS, default=("qpsk", "bpsk"), help="the modulations of blk_rs and the HDLC profiles")
     ap.add_argument("--closed", action="store_true", help="verify the catalogue's profiles only (blind=False), the unknown not looked for")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--first-window", choices=("configs", "fixed"), default="configs",
@@ -189,7 +191,7 @@ def main(argv=None):
         os.environ.update(RPPS_CONFIG=cfg, RPPS_CONFIG_SHIPPED="0", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
         import numpy as np
         import rpps as rp
-        work = [(c, e, not a.closed, a.seed, a.first_window == "configs") for e in a.esn0 for c in cases(a.only)]
+        work = [(c, e, not a.closed, a.seed, a.first_window == "configs") for e in a.esn0 for c in cases(a.only, a.mods)]
         print(f"native={rp._accel.available()}  {n} definition files, shipped off, {len(work)} signals, "
               f"{'closed set (blind off)' if a.closed else 'blind'}, {a.jobs} at once\n")
         rows = []
