@@ -23,6 +23,7 @@ from functools import cached_property
 from typing import NamedTuple
 
 import numpy as np
+from ...math import gf2
 
 from ... import _accel
 from .. import settings
@@ -117,7 +118,7 @@ class Trellis:
         new = np.concatenate((node[:, :, None], shifted), axis=2)
         nxt = new.astype(np.int64) @ (1 << np.arange(m - 1, -1, -1))
         tapped = np.concatenate((node[:, :, None], np.broadcast_to(reg[:, None, :], (S, M, m))), axis=2)
-        parity = (tapped.astype(np.int64) @ fwd.T.astype(np.int64)) & 1                   # (S, M, n)
+        parity = gf2.matmul(tapped, fwd.T)                                                  # (S, M, n)
         words = np.concatenate((np.broadcast_to(u[None], (S, M, I)), parity), axis=2)
         return cls.from_words(nxt, words)
 

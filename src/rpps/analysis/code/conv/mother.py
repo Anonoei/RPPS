@@ -7,6 +7,7 @@ import itertools
 import numpy as np
 
 from ....math.prob import deviance_z
+from ....math import gf2
 from ....math.gf2 import pgcd
 from ....code.coding import puncture_period, mismatch, mismatch_batch, cached
 from ...result import Hypothesis, Guess
@@ -21,27 +22,21 @@ def _shared(polys):
     ints = [int("".join(map(str, g)), 2) for g in polys]
     return np.array([[pgcd(a, b) != 1 for b in ints] for a in ints])
 
+def _windows(x, polys, K):
+    """(taps, windows) of a stream: each generator's taps in the order of the window (oldest first), and the (K, N)
+    windows of N = len(x)-K+1 positions, a view"""
+    taps = np.asarray(polys)[:, ::-1]
+    return taps, np.lib.stride_tricks.sliding_window_view(x, K).T
+
 def _convolve_all(c, polys, K):
     """c * g for every generator, kept at length len(c)-K+1 (the part with full history)"""
-    n = len(c)
-    out = np.zeros((len(polys), n-K+1), dtype=np.uint8)
-    for k in range(K):
-        shifted = c[K-1-k:n-k]
-        for i, g in enumerate(polys):
-            if g[k]:
-                out[i] ^= shifted
-    return out
+    taps, win = _windows(c, polys, K)
+    return gf2.matmul(taps, win)
 
 def _sum_all(r, polys, K):
     """sum of r over each generator's taps (r * g as a real sum), at length len(r)-K+1: (P, N)"""
-    n = len(r)
-    out = np.zeros((len(polys), n-K+1), dtype=np.float64)
-    for k in range(K):
-        shifted = r[K-1-k:n-k]
-        for i, g in enumerate(polys):
-            if g[k]:
-                out[i] += shifted
-    return out
+    taps, win = _windows(r, polys, K)
+    return taps.astype(np.float64) @ win
 
 def _soft_z(s, logmag):
     """z of parity relations s (P, N) weighted by their reliability exp(logmag) (P, N): sum x / sqrt(sum x^2), x the
@@ -56,10 +51,13 @@ def _pair_z(conv, sums):
     the product of their exp(sum log tanh), so sum x = (sa E_a) @ (sb E_b)^T and sum x^2 = E_a^2 @ (E_b^2)^T
     (`_soft_z`, which builds each relation, is the reference); hard: the count of relation bits that hold from
     sa @ sb^T (deviance_z). Two products a pair where the relations, built, were P^2 exponentials and sums"""
-    sig = [1.0 - 2.0*c.astype(np.float64) for c in conv]
+    # (float32 products: hard ones are counts of at most N bits, exact up to 2^24; the soft weights are in (0, 1], and a relative
+    # error of 1e-7 in a z summed over N relation bits is no change to a verdict)
+    dt = np.float32 if conv[0].shape[1] < 2**24 else np.float64
+    sig = [1.0 - 2.0*c.astype(dt) for c in conv]
     out = {}
     if sums is not None:
-        E = [np.exp(r) for r in sums]
+        E = [np.exp(r).astype(dt) for r in sums]
         A = [g*e for g, e in zip(sig, E)]
         Q = [e*e for e in E]
     N = conv[0].shape[1]

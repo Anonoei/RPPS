@@ -4,7 +4,7 @@ import pytest
 
 import rpps as rp
 from rpps.sync import acquire as A
-from rpps.sync.rate import find_rolloff, nearest_rolloff
+from rpps.sync.rate import find_rolloff, standard_rolloff
 
 from support.signals import shaped
 
@@ -15,13 +15,13 @@ def test_the_candidates_are_the_families_own_point_sets():
 
 @pytest.mark.parametrize("beta", [0.05, 0.1, 0.2, 0.35])
 def test_the_edges_give_the_standard_rolloff(beta):
-    """8192 symbols at 10 dB, five draws each of QPSK and 16APSK: within 0.06 and nearest the right standard one"""
+    """8192 symbols at 10 dB, five draws each of QPSK and 16APSK: within 0.06, and standing for the right standard one"""
     got = []
     for seed in range(5):
         for mod in ("qpsk", "16apsk"):
             x, _ = shaped(np.random.default_rng(seed), A.candidates([mod])[mod], 8192, 4, beta=beta, esn0_db=10, span=48)
             got.append(find_rolloff(x, 4e6, 1e6)[0])
-    assert abs(np.mean(got) - beta) < 0.06 and nearest_rolloff(np.median(got)) == beta, got
+    assert abs(np.mean(got) - beta) < 0.06 and standard_rolloff(np.median(got)) == beta, got
 
 @pytest.mark.parametrize("mod", ["16qam", "32qam", "16apsk", "32apsk"])
 def test_detect_names_qam_and_apsk(mod):

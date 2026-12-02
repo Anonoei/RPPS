@@ -5,6 +5,7 @@ information bit; a block code's syndrome trellis (Wolf's) has the coded bit, and
 codes (Hamming, small BCH), not for LDPC.
 """
 import numpy as np
+from ...math import gf2
 
 from ... import _effort
 from ._code import _code, register, word_errors, as_llr
@@ -80,5 +81,5 @@ class trellis(_code):
         x = np.asarray(bits)
         words = self.app(x, soft) < 0
         hard = (x < 0) if (soft or (soft is None and x.dtype.kind == "f")) else x.astype(bool)
-        ok = ~((words.astype(np.int64) @ self.H.T.astype(np.int64)) % 2).any(axis=1) # MAP per bit need not be a codeword
+        ok = ~gf2.matmul(words, self.H.T).any(axis=1) # MAP per bit need not be a codeword
         return words[:, :self.num].reshape(-1), word_errors(hard[:words.size], words, ok)

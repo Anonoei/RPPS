@@ -1,0 +1,76 @@
+"""Within a search (rpps.code.sharing) the config is taken as first read; outside one, a changed file is seen"""
+import json
+
+import pytest
+
+import rpps as rp
+from rpps import _config, code
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    monkeypatch.setattr(_config, "_EXTRA", list(_config._EXTRA))
+    monkeypatch.setattr(_config, "_NAMES", dict(_config._NAMES))
+    f = tmp_path / "mine" / "crc" / "mine.json"
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps({"width": 8, "poly": 7}))
+    rp.add_config_path(tmp_path / "mine", "mine")
+    return tmp_path / "mine"
+
+
+def test_a_definition_added_is_found_outside_a_search(root):
+    assert _config.find("crc", "later") is None
+    (root / "crc" / "later.json").write_text(json.dumps({"width": 8, "poly": 7}))
+    assert _config.find("crc", "later") is not None
+
+
+def test_a_search_finds_and_resolves_once(root):
+    with code.sharing() as memo:
+        first = _config.find("crc", "mine")
+        assert first is not None and _config.search_memo() is memo
+        (root / "crc" / "mine.json").write_text(json.dumps({"width": 8, "poly": 99}))
+        assert _config.find("crc", "mine") == first
+        a = _config.resolve_file(first)
+        assert a["poly"] == 99 # (first read, after the edit)
+        (root / "crc" / "mine.json").write_text(json.dumps({"width": 8, "poly": 5}))
+        assert _config.resolve_file(first)["poly"] == 99 # (taken as first read)
+        a["poly"] = -1 # (each caller has a copy of its own)
+        assert _config.resolve_file(first)["poly"] != -1
+    assert _config.search_memo() is None
+
+
+def test_a_search_lists_once(root):
+    with code.sharing():
+        before = _config.ls("crc")
+        (root / "crc" / "added.json").write_text(json.dumps({"width": 8, "poly": 7}))
+        assert _config.ls("crc") == before
+    assert "added" in sum(_config.ls("crc").values(), [])
+
+
+def test_a_search_shares_a_constellation_and_a_header_but_each_caller_has_its_own():
+    from rpps import code, link, symbol
+    with code.sharing():
+        a, b = symbol.load("psk/qpsk"), symbol.load("psk/qpsk")
+        assert a is not b and a.maps is b.maps # (the maps are built once)
+        b.set_mapping(1)
+        assert a.mapping is a.maps[0] and b.mapping is b.maps[1]
+        h1, h2 = link.load("header/ble_adv"), link.load("header/ble_adv")
+        assert h1 is not h2 and h1.fields is h2.fields
+        h1.control(length=5)
+        assert h2.length is None or h2.length != 5
+    c = symbol.load("psk/qpsk")
+    assert c.mapping is c.maps[0]
+
+
+def test_a_shared_profile_runs_as_a_fresh_one(rng):
+    import numpy as np
+    bits = rng.integers(0, 2, 4000).astype(bool)
+    def run(name):
+        p = rp.profile.load(name)
+        return np.asarray(p.tx()(rp.Data(bits, Fs=1e6, sps=1, flush=True)).data)
+    for name in ("dvbs/qpsk", "ieee802154/2450"):
+        fresh = run(name)
+        with code.sharing():
+            run(name) # (the first builds what the second shares)
+            shared = run(name)
+        assert np.array_equal(fresh, shared)

@@ -2,6 +2,7 @@ import itertools
 from math import comb
 
 import numpy as np
+from ...math import gf2
 
 from ._code import _code, register
 from .. import settings
@@ -48,7 +49,7 @@ class syndrome(_code):
             x = x < 0
         x = x.astype(np.uint8)
         words = x[:len(x)//self.den*self.den].reshape(-1, self.den)
-        s = ((words.astype(np.int64) @ self.H.T.astype(np.int64)) % 2) @ self._weights
+        s = gf2.matmul(words, self.H.T) @ self._weights
         fixed = words ^ self.pattern[s]
         return fixed[:, :self.num].reshape(-1).astype(bool), self.weight[s].astype(int)
 

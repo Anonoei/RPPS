@@ -37,10 +37,15 @@ def scan_block(bits, fails, r, n, name, tag=None, max_offsets=None):
     bits = np.asarray(bits, dtype=np.uint8)
     hyps, trials = [], 0
     p0 = 2.0**-r
+    # (every offset's screen at once, from the checks the code tests first: what `fails` would reject, it rejects)
+    passes = _screen(bits, fails.taps, n, settings.scans.SCREEN_WORDS) if getattr(fails, "taps", None) else None
     for off in range(n if max_offsets is None else min(n, max_offsets)):
         w = len(bits[off:])//n
-        if w < 50:
+        if w < settings.scans.MIN_WORDS:
             break
+        if passes is not None and w > settings.scans.SCREEN_WORDS + 8 and passes[off]/settings.scans.SCREEN_WORDS < max(0.15, 4*p0):
+            trials += 1
+            continue
         words = bits[off:off+w*n].reshape(w, n)
         if w > settings.scans.SCREEN_WORDS + 8 and (~fails(words[:settings.scans.SCREEN_WORDS])).mean() < max(0.15, 4*p0):
             trials += 1
@@ -54,7 +59,23 @@ def scan_block(bits, fails, r, n, name, tag=None, max_offsets=None):
     return hyps, trials
 
 
-_BLOCKS = None
+_BLOCKS: dict = {} # (config state, name) -> `config_blocks`' entry, or None
+
+
+def _screen(bits, taps, n, words):
+    """(n,) how many of the first `words` words at each offset hold every check of `taps` (the index arrays, below n, of the
+    checks): each check at every word start at once, as the XOR of the stream shifted by its taps. None where the stream is
+    too short to hold them"""
+    P = len(bits) - n + 1
+    if P < words*n:
+        return None
+    bad = np.zeros(P, np.uint8)
+    for tap in taps:
+        c = np.zeros(P, np.uint8)
+        for i in tap:
+            c ^= bits[i:i + P]
+        bad |= c
+    return (bad[:words*n] == 0).reshape(words, n).sum(axis=0)
 
 
 def _fails(partial, full, r):
@@ -72,38 +93,71 @@ def _fails(partial, full, r):
     return fails
 
 
-def config_blocks():
-    """(name, folder, config name, n, r checks, fails function) for the block codes in config/fec (loaded once)"""
-    global _BLOCKS
-    if _BLOCKS is None:
-        _BLOCKS = _load_blocks()
-    return _BLOCKS
+def config_blocks(max_n=None):
+    """(name, folder, config name, n, r checks, fails function) for the block codes in config/fec (each built once)
 
-
-def _load_blocks():
-    from ... import code as coding
+    max_n: only the codes of at most this many bits a word: a window of `settings.scans.MIN_WORDS` words of a longer code is
+    more bits than there are, so it is not built (a definition that gives its length says so: DVB-S2's LDPC of 16200 and
+    64800 bits are most of what a user's config holds, and building them is the better part of a second)"""
+    from ... import _config
+    state = _config.state()
     out = []
-    for folder in ("block",):
-        for name in coding.names(folder):
-            try:
-                enc = coding.shared(f"{folder}/{name}").encoder
-            except Exception: # A config that doesn't load can't be a hypothesis
-                continue
-            if hasattr(enc, "syndrome"): # LDPC: sparse checks
-                r = enc.M
-                fails = _fails(enc.syndrome, enc.syndrome, r)
-            elif hasattr(enc, "check"): # linear: check is H transposed
-                chk = np.asarray(enc.check, dtype=np.uint8)
-                r = chk.shape[1]
-                fails = _fails(lambda w, m, chk=chk: (w.astype(np.uint8) @ chk[:, :m]) % 2, lambda w, chk=chk: (w.astype(np.uint8) @ chk) % 2, r)
-            elif enc.num == 1: # repetition: all bits of the word equal
-                H = repeat_check(enc.den).astype(np.uint8)
-                r = H.shape[0]
-                fails = _fails(lambda w, m, H=H: (w.astype(np.uint8) @ H[:m].T) % 2, lambda w, H=H: (w.astype(np.uint8) @ H.T) % 2, r)
-            else:
-                continue
-            out.append((name.partition("/")[0], folder, name, enc.den, r, fails))
+    for name in _block_names(state):
+        if max_n is not None and (hint := _length_hint(name, state)) is not None and hint > max_n:
+            continue
+        if (state, name) not in _BLOCKS:
+            _BLOCKS[(state, name)] = _load_block(name)
+        if _BLOCKS[(state, name)] is not None:
+            out.append(_BLOCKS[(state, name)])
     return out
+
+
+@functools.lru_cache(maxsize=4)
+def _block_names(state):
+    from ... import code as coding
+    return tuple(coding.names("block"))
+
+
+@functools.lru_cache(maxsize=4096)
+def _length_hint(name, state):
+    """The bits a word of block code `name` has, when its definition says so (an "n", or a "length" that is a number), else None"""
+    from ... import _config, code as coding
+    try:
+        obj = _config.expand(coding.serial.find(f"block/{name}")) # (a child takes its parent's length)
+    except Exception:
+        return None
+    for key in ("n", "length"):
+        if isinstance(obj.get(key), int) and not isinstance(obj.get(key), bool):
+            return obj[key]
+    return None
+
+
+def _load_block(name):
+    """The entry of `config_blocks` for block code `name`, or None where it cannot be a hypothesis"""
+    from ... import code as coding
+    try:
+        enc = coding.shared(f"block/{name}").encoder
+    except Exception: # A config that doesn't load can't be a hypothesis
+        return None
+    first = lambda r: r if r <= 2*settings.scans.FIRST_CHECKS else settings.scans.FIRST_CHECKS # (the checks `fails` tests on every word)
+    if hasattr(enc, "syndrome"): # LDPC: sparse checks
+        r = enc.M
+        fails = _fails(enc.syndrome, enc.syndrome, r)
+        ends = np.append(enc.cstart, len(enc.var))
+        fails.taps = [enc.var[ends[j]:ends[j + 1]] for j in range(first(r))]
+    elif hasattr(enc, "check"): # linear: check is H transposed
+        chk = np.asarray(enc.check, dtype=np.uint8)
+        r = chk.shape[1]
+        fails = _fails(lambda w, m, chk=chk: (w.astype(np.uint8) @ chk[:, :m]) % 2, lambda w, chk=chk: (w.astype(np.uint8) @ chk) % 2, r)
+        fails.taps = [np.flatnonzero(chk[:, j]) for j in range(first(r))]
+    elif enc.num == 1: # repetition: all bits of the word equal
+        H = repeat_check(enc.den).astype(np.uint8)
+        r = H.shape[0]
+        fails = _fails(lambda w, m, H=H: (w.astype(np.uint8) @ H[:m].T) % 2, lambda w, H=H: (w.astype(np.uint8) @ H.T) % 2, r)
+        fails.taps = [np.flatnonzero(H[j]) for j in range(first(r))]
+    else:
+        return None
+    return (name.partition("/")[0], "block", name, enc.den, r, fails)
 
 # --- Whiteness -----------------------------------------------------------------------------------
 
@@ -130,7 +184,7 @@ def detect_fec(streams, ks=range(3, 8), rates=(2, 3), periods=(), blocks=True, d
         streams = {"bits": streams}
     hyps, trials = [], 0
     facts = None
-    block_codes = config_blocks() if blocks else []
+    block_codes = config_blocks(max(len(b) for b in streams.values())//settings.scans.MIN_WORDS if streams else None) if blocks else []
     for tag, bits in streams.items():
         variants = {"": np.asarray(bits, dtype=np.uint8)}
         if descramble:
@@ -143,7 +197,11 @@ def detect_fec(streams, ks=range(3, 8), rates=(2, 3), periods=(), blocks=True, d
             t = (tag, dname) if dname else tag
             if facts is None:
                 facts = whiteness(b)
-            h, n = scan_conv(b, ks, rates, periods, t, llr=(llrs or {}).get(tag) if not dname else None)
+            llr = (llrs or {}).get(tag) if not dname else None
+            from ._window import digest, keep # (the same stream with the same arguments is asked by each pass over a window: scanned once)
+            h, n = keep(("scan_conv", digest(b), tuple(ks), tuple(rates), tuple(periods), repr(t), None if llr is None else digest(llr)),
+                        lambda: scan_conv(b, ks, rates, periods, t, llr=llr))
+            h = copy.deepcopy(h) # (a caller adds to its hypotheses: `coding`, the profile's params)
             hyps += h
             trials += n
             for name, folder, cfg, bn, r, fails in block_codes:
@@ -227,6 +285,13 @@ def decode_tail(bits, code, fraction=0.5, probe=4000, settle=16384):
     inside, which need codewords: an RS behind a deinterleaver loses its delay too). A symbol the timing slipped on the
     way moves the puncture phase, so it is found again at the start of that part."""
     bits = np.asarray(bits, dtype=np.uint8)
+    from ... import _config
+    from ._window import digest, keep
+    return keep(("tail", digest(bits), getattr(code, "name", id(code)), _config.state(), fraction, probe, settle),
+                lambda: _decode_tail(bits, code, fraction, probe, settle)).copy()
+
+
+def _decode_tail(bits, code, fraction, probe, settle):
     nb = puncture_period(code)
     start = min(int(len(bits)*(1 - fraction)), settle)
     seg = bits[start:start + probe//nb*nb + nb]

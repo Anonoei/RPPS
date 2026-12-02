@@ -35,16 +35,18 @@ Constellations, pulses, filters, sequences, scramblers, codes, headers, tables a
 with the package (`python -m rpps ls` lists them; `rp.load("<resource>/<name>")` loads any); add your own with
 `rpps.add_config_path`. How hard decoders and timing work is `rpps.set_effort` (levels and measured gains in
 `rpps._effort`). The per-sample loops and decoders run in C++ (`rpps._native`) with a Python fallback.
+
+Slow storage: `rp.config_cache(True, disk=True)`, `python -m rpps cache`.
 """
 
-__version__ = "0.8.1"
+__version__ = "0.8.2"
 __author__ = "Anonoei <to+dev@an0.us>"
 
 from . import logger
 from . import errors
 from . import _config
 from ._config import (add_config_path, use_shipped, select_tags, selected_tags, select_paths, selected_paths, selecting, config_paths,
-                      domains, tags, tagged)
+                      domains, tags, tagged, config_cache)
 from ._config import load_ref as load
 from ._effort import set_effort, effort
 
@@ -61,23 +63,22 @@ from . import utils
 ## Import implementations
 from . import signal
 from . import sync
-from . import analysis
 
 from . import code
 from . import link
 from . import sequence
 from . import plan
 from . import wave
-from . import profile
-from . import parallel
 from . import symbol
 
 from . import source
 
 
+_LAZY = ("viz", "analysis", "profile", "parallel") # Loaded on first use (rp.analysis ...): nothing in the data path imports them
+                                                  # (test_layering.py), and plotting pulls in matplotlib
+
 def __getattr__(name):
-    # Plotting pulls in matplotlib, so it's loaded on first use (rp.viz)
-    if name == "viz":
+    if name in _LAZY:
         import importlib
-        return importlib.import_module(".viz", __name__)
+        return importlib.import_module(f".{name}", __name__)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

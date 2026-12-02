@@ -244,14 +244,16 @@ def _cached_args(ref, key, _searched):
     from .serial import load
     return load(ref, **json.loads(key))
 
-_SHARING = contextvars.ContextVar("rpps_code_sharing", default=None) # The search's memo within `sharing`, else None
+_SHARING = _config._SEARCH # The search's memo within `sharing`, else None (the config reads it too: `_config.search_memo`)
 _SHARED: dict = {} # (file, arguments) -> (what its definition was worked out from, the code)
 
 @contextlib.contextmanager
 def sharing():
     """Profiles loaded within build each of their block codes, interleavers and convolutional codes once (`shared`) and
     share it, each step with an operator of its own: for a search that loads many profiles (rpps.analysis.profile).
-    Gives the search's memo, a dict dropped at the end (nested: the outer one's), for what else holds while it runs"""
+    Gives the search's memo, a dict dropped at the end (nested: the outer one's), for what else holds while it runs.
+    The config is taken as first read within it (`rpps._config.search_memo`: a definition found or resolved once is not
+    looked at again)"""
     memo = _SHARING.get()
     token = _SHARING.set({} if memo is None else memo)
     try:

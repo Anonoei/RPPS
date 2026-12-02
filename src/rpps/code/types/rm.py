@@ -14,6 +14,7 @@ span), which corrects up to 2^(m-r-1) - 1 errors. `errors`: bits the chosen code
 import itertools
 
 import numpy as np
+from ...math import gf2
 
 from ...math.gf2 import fwht
 from ._code import _code, register, as_llr, word_errors
@@ -42,13 +43,13 @@ class rm(_code):
 
     def encode(self, bits):
         msg = np.asarray(bits).astype(np.int64).reshape(-1, self.num)
-        return ((msg @ self.G) % 2).reshape(-1).astype(bool)
+        return gf2.matmul(msg, self.G).reshape(-1).astype(bool)
 
     def _decode(self, bits):
         x = np.asarray(bits)
         llr = as_llr(x[:len(x)//self.den*self.den]).reshape(-1, self.den)
         msg = self._fht(llr) if self.r == 1 else self._majority((llr < 0).astype(np.uint8))
-        return msg.reshape(-1).astype(bool), word_errors(llr < 0, (msg.astype(np.int64) @ self.G) % 2)
+        return msg.reshape(-1).astype(bool), word_errors(llr < 0, gf2.matmul(msg, self.G))
 
     def _fht(self, llr):
         """RM(1, m): the affine function nearest each word. The transform of the LLRs at u is the correlation with the
@@ -74,5 +75,5 @@ class rm(_code):
                 order = np.argsort(p & ~mask, kind="stable") # positions grouped by the variables outside the monomial
                 sums = np.bitwise_xor.reduce(y[:, order].reshape(W, n >> d, 1 << d), axis=2) # (W, 2^(m-d)) votes
                 msg[:, i] = 2*sums.sum(axis=1) > (n >> d) # (a tie decides 0)
-            y ^= ((msg[:, idx].astype(np.int64) @ self.G[idx].astype(np.int64)) % 2).astype(np.uint8)
+            y ^= gf2.matmul(msg[:, idx], self.G[idx])
         return msg

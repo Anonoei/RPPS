@@ -1,4 +1,5 @@
 import numpy as np
+from ...math import gf2
 
 from ._code import _code, register, as_llr
 from .linear import linear
@@ -26,7 +27,7 @@ def affine(book, k):
     units = 1 << np.arange(k - 1, -1, -1) # message of unit vector e_i: bit i set (MSB first)
     G = book[units] ^ off
     msgs = ((np.arange(1 << k)[:, None] >> np.arange(k - 1, -1, -1)) & 1).astype(np.uint8)
-    if not np.array_equal(((msgs @ G) % 2).astype(np.uint8) ^ off, book):
+    if not np.array_equal(gf2.matmul(msgs, G) ^ off, book):
         return None
     return G, off
 

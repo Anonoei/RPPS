@@ -6,6 +6,10 @@ Each is read where it is used, so a change takes effect at the next call. It hol
 workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
 """
 
+class bchgf: # rpps.code.types.bchgf
+    CHUNK = 1 << 24 # Message bits encoded in one product: bounds the float copy of a long batch
+    CACHED = 4      # Parity blocks kept (k x (n-k) floats: 12-30 MB for a DVB-S2 frame), shared by every instance of a code
+
 class expr: # rpps.code.types.expr
     MAX_K = 16 # Message bits of a code decoded from its whole codebook (2^k words)
 

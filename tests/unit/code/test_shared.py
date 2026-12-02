@@ -33,7 +33,7 @@ def test_a_shared_code_is_built_again_when_its_definition_changes(tmp_path, conf
 def test_the_block_scans_build_their_codes_for_the_profiles_to_share(monkeypatch):
     from rpps.analysis.identify import _scans
     from rpps.code import serial
-    _scans._load_blocks()
+    _scans.config_blocks()
     monkeypatch.setattr(serial, "load", lambda *a, **kw: pytest.fail(f"built again: {a}"))
     rp.code.shared("block/rs/204_188")
 

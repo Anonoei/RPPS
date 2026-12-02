@@ -1,10 +1,12 @@
 import ast
 import contextlib
 import contextvars
+import copy
 import difflib
 import os
 import re
 import sys
+import time
 import functools
 import json
 import logging
@@ -21,6 +23,7 @@ BYTE_ORDER = ">" if sys.byteorder == "big" else "<"
 # $RPPS_CONFIG_SHIPPED=0 (`use_shipped(False)`) leaves the shipped ones out: only the user's directories are searched.
 # $RPPS_CONFIG_TAGS=dvb-s2,lte (`select_tags`) narrows what the blind tools try (`ls(..., blind=True)`) to those tags.
 # Each directory has a name ($RPPS_CONFIG="my-hf=/cfg/hf", else its folder's; the shipped one "builtin"):
+# $RPPS_CONFIG_CACHE=1 (`config_cache`) reads each definition once and looks at the files no more (a changed one is not seen).
 # $RPPS_CONFIG_BLIND=my-hf (`select_paths`) narrows the blind tools to those directories and what their definitions use.
 _HERE = Path(__file__).resolve().parent
 PATH_CONFIG = _HERE.parents[1] / "config" if (_HERE.parents[1] / "config").is_dir() else _HERE / "config"
@@ -178,7 +181,12 @@ def state():
 
 def layers(kind):
     """Directories holding definitions of a kind ("constellation", "fec", ...), highest priority first"""
-    return [d / kind for d in roots() if (d / kind).is_dir()]
+    if _FROZEN:
+        key = (kind, tuple(roots()))
+        if (got := _LAYERS.get(key)) is None:
+            got = _LAYERS[key] = tuple(d / kind for d in key[1] if _isdir(d / kind))
+        return list(got)
+    return [d / kind for d in roots() if _isdir(d / kind)]
 
 def find_file(kind, *parts):
     """First existing config/<kind>/<parts...> across the layers, or None"""
@@ -218,7 +226,17 @@ def register_domain(name, loaders=None) -> Domain:
         d.register(k, v)
     return d
 
+_LAZY_DOMAINS = {"system": "rpps.analysis", "profile": "rpps.profile", "table": "rpps.profile"} # Registered by a package that loads on first use
+
+def _ensure(domain=None):
+    """Import the package that registers `domain` (every lazy one: None) if it is not in yet"""
+    import importlib
+    for d, module in _LAZY_DOMAINS.items():
+        if (domain is None or domain == d) and d not in _DOMAINS:
+            importlib.import_module(module)
+
 def domains():
+    _ensure()
     return sorted(_DOMAINS)
 
 def _roots(domain, path):
@@ -236,39 +254,224 @@ def ls(domain, path=None, all=False, blind=False):
     # (what the selected paths use depends on files of every resource, not this one's alone: part of the answer's key)
     used = _in_selected_paths() if blind and selected_paths() else None
     roots_ = _roots(domain, path)
+    memo = search_memo()
+    mkey = None if memo is None else ("ls", domain, str(path) if path else None, all, blind, state(),
+                                      selected_tags() if blind else None, used)
+    if mkey is not None and (got := memo.get(mkey)) is not None: # (a search: the files as first read, `search_memo`)
+        return {k: list(v) for k, v in got.items()}
     key = (domain, str(path) if path else None, all, blind, state(), selected_tags() if blind else None, used,
-           tuple(_fingerprint(r) for r in roots_))
+           () if _FROZEN else tuple(_fingerprint(r) for r in roots_))
     hit = _LS.get(key)
     if hit is not None:
+        if mkey is not None:
+            memo[mkey] = hit
         return {k: list(v) for k, v in hit.items()}
     out = _ls(domain, roots_, all, blind, used)
     if len(_LS) > 256:
         _LS.clear()
     _LS[key] = out
+    if mkey is not None:
+        memo[mkey] = out
     return {k: list(v) for k, v in out.items()}
 
 _LS: dict = {} # ls's answers, by its arguments, the config state and the files' fingerprint
 
-def _fingerprint(root):
-    """Every .json below root with its modification time (one scandir walk: no parsing): what ls's answer depends on"""
-    out = []
-    stack = [str(root)]
-    while stack:
-        d = stack.pop()
+# ---- The config tree as one file (`config_cache(disk=True)`, `python -m rpps cache`)
+
+SNAPSHOT_FORMAT = 1
+
+class _Snap:
+    """The definition files below some config directories, as read once: path -> (modification time, text)"""
+    def __init__(self, roots, files):
+        self.roots, self.files = tuple(roots), files
+        self.dirs = {os.path.dirname(f) for f in files}
+        for d in list(self.dirs): # (every directory above one with a file, up to a root)
+            while d not in self.roots and os.path.dirname(d) != d:
+                d = os.path.dirname(d)
+                self.dirs.add(d)
+        self.dirs.update(self.roots)
+        self.kids: dict = {}
+        for d in self.dirs:
+            self.kids.setdefault(os.path.dirname(d), []).append(d)
+
+    def below(self, base):
+        pre = os.path.join(str(base), "")
+        return [f for f in self.files if f.startswith(pre)]
+
+_SNAPS: dict = {} # the directories searched -> their `_Snap`
+
+def cache_dir():
+    """The directory the snapshots are kept in ($RPPS_CACHE_DIR, else the user's cache directory: ~/.cache/rpps,
+    $XDG_CACHE_HOME/rpps, %LOCALAPPDATA%/rpps/cache): local, so that the config's own directory may be anywhere"""
+    if v := os.environ.get("RPPS_CACHE_DIR"):
+        return Path(v)
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "rpps" / "cache"
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "rpps"
+
+def _snapshot_file(roots):
+    import hashlib
+    from . import __version__
+    key = json.dumps([SNAPSHOT_FORMAT, __version__, [str(r) for r in roots]])
+    return cache_dir() / f"config-{hashlib.sha1(key.encode()).hexdigest()[:16]}.json"
+
+def _read_tree(roots):
+    """{path: (time, text)} of every .json below the directories, read IO_THREADS at a time"""
+    wanted = {str(r) for r in globals()["roots"]()}
+    # (the shipped directory when it is not searched: its tags.json alone, which `tags` reads always)
+    entries = [e for r in roots for e in _walk(r) if str(r) in wanted or e.name == "tags.json"] if roots else []
+    def one(e):
         try:
-            it = os.scandir(d)
+            return e.path, (e.stat().st_mtime_ns, Path(e.path).read_text())
         except OSError:
-            continue
-        with it:
+            return None
+    return dict(x for x in _pmap(one, entries) if x is not None)
+
+def snapshot(rebuild=False):
+    """The snapshot of the directories searched, read from the cache directory when it is there (else walked, read and
+    written there); `rebuild`: walked and written again. Its file, and how many definition files it holds"""
+    roots = tuple(str(r) for r in roots_all())
+    snap = None if rebuild else _load_snapshot(roots)
+    if snap is None:
+        snap = _Snap(roots, _read_tree(roots))
+        _save_snapshot(snap)
+    _SNAPS[roots] = snap
+    return _snapshot_file(roots), len(snap.files)
+
+def snapshot_status():
+    """What the snapshot of the directories searched holds against the files now: {"file", "exists", "files", "bytes", "age"
+    (seconds), "changed", "added", "removed" (paths)}"""
+    roots = tuple(str(r) for r in roots_all())
+    f = _snapshot_file(roots)
+    out = {"file": f, "exists": f.is_file(), "files": 0, "bytes": 0, "age": None, "changed": [], "added": [], "removed": []}
+    snap = _load_snapshot(roots) if out["exists"] else None
+    if snap is None:
+        return out
+    st = f.stat()
+    out.update(files=len(snap.files), bytes=st.st_size, age=max(0.0, time.time() - st.st_mtime))
+    now = {x[0]: x[1] for r in roots for x in _pmap(_entry_mtime, _walk(r)) if x is not None}
+    out["changed"] = sorted(p for p, mt in now.items() if p in snap.files and snap.files[p][0] != mt)
+    out["added"] = sorted(set(now) - set(snap.files))
+    out["removed"] = sorted(set(snap.files) - set(now))
+    return out
+
+def clear_snapshots():
+    """Delete every snapshot in the cache directory; how many"""
+    n = 0
+    for f in cache_dir().glob("config-*.json"):
+        try:
+            f.unlink()
+            n += 1
+        except OSError:
+            pass
+    return n
+
+def roots_all():
+    """The directories the definitions are in: `roots()`, and the shipped one's tags.json always (`tags`)"""
+    out = roots()
+    return out if PATH_CONFIG in out else [*out, PATH_CONFIG]
+
+def _load_snapshot(roots):
+    f = _snapshot_file(roots)
+    try:
+        d = json.loads(f.read_text())
+        if d.get("format") != SNAPSHOT_FORMAT or tuple(d.get("roots", ())) != roots:
+            return None
+        return _Snap(roots, {k: (v[0], v[1]) for k, v in d["files"].items()})
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return None # (not there, or not one this RPPS wrote: walked afresh)
+
+def _save_snapshot(snap):
+    f = _snapshot_file(snap.roots)
+    from . import __version__
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"format": SNAPSHOT_FORMAT, "rpps": __version__, "roots": list(snap.roots),
+                                   "files": {k: list(v) for k, v in snap.files.items()}}))
+        os.replace(tmp, f)
+    except OSError:
+        pass # (a cache directory that can't be written: the snapshot is this process's alone)
+
+def _snap():
+    """The snapshot of the directories searched while `config_cache(disk=True)` is on (loaded or made at the first look
+    for these directories), else None"""
+    if not _DISK:
+        return None
+    roots = tuple(str(r) for r in roots_all())
+    snap = _SNAPS.get(roots)
+    if snap is None:
+        snapshot()
+        snap = _SNAPS[roots]
+    return snap
+
+def _isdir(p):
+    snap = _snap()
+    return str(p) in snap.dirs if snap is not None and str(p).startswith(snap.roots) else Path(p).is_dir()
+
+def _isfile(p):
+    snap = _snap()
+    return str(p) in snap.files if snap is not None and str(p).startswith(snap.roots) else Path(p).is_file()
+
+def _subdirs(p):
+    """The directories in a directory, sorted"""
+    snap = _snap()
+    if snap is not None and str(p).startswith(snap.roots):
+        return [Path(d) for d in sorted(snap.kids.get(str(p), ()))]
+    return sorted(q for q in Path(p).iterdir() if q.is_dir()) if Path(p).is_dir() else []
+
+
+IO_THREADS = 32 # Reads and stats of a config tree at once: on slow storage (a disk, the network) each waits on its own round trip
+IO_BATCH = 24 # Fewer than this many are done one after another
+
+def _pmap(fn, items):
+    """`fn` over `items`, IO_THREADS at a time (a fresh pool: one made before a fork would not survive it), in order.
+    `fn` must not call this"""
+    items = list(items)
+    if len(items) < IO_BATCH:
+        return [fn(x) for x in items]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(min(IO_THREADS, len(items)), thread_name_prefix="rpps-io") as ex:
+        return list(ex.map(fn, items))
+
+def _scan_dir(d):
+    """([subdirectories], [.json entries]) of a directory"""
+    subs, files = [], []
+    try:
+        with os.scandir(d) as it:
             for e in it:
                 if e.is_dir(follow_symlinks=False):
-                    stack.append(e.path)
+                    subs.append(e.path)
                 elif e.name.endswith(".json"):
-                    try:
-                        out.append((e.path, e.stat().st_mtime_ns))
-                    except OSError:
-                        pass
-    return tuple(sorted(out))
+                    files.append(e)
+    except OSError:
+        pass
+    return subs, files
+
+def _walk(root):
+    """Every .json entry below `root`: a level of directories at a time, each level's listed at once"""
+    out, level = [], [str(root)]
+    while level:
+        nxt = []
+        for subs, files in _pmap(_scan_dir, level):
+            nxt += subs
+            out += files
+        level = nxt
+    return out
+
+def _entry_mtime(e):
+    try:
+        return e.path, e.stat().st_mtime_ns
+    except OSError:
+        return None
+
+def _fingerprint(root):
+    """Every .json below root with its modification time (a walk, no parsing; on slow storage the listings and the stats
+    go IO_THREADS at a time): what ls's answer depends on"""
+    snap = _snap()
+    if snap is not None and str(root).startswith(snap.roots):
+        return tuple(sorted((f, snap.files[f][0]) for f in snap.below(root)))
+    return tuple(sorted(x for x in _pmap(_entry_mtime, _walk(root)) if x is not None))
 
 def _ls(domain, roots_, all, blind, used=None):
     out: dict = {}
@@ -304,12 +507,12 @@ _NOT_REFS = ("comment", "ref", "title", "tags", "examples", "guess", "signal", "
 def _in_selected_paths():
     """str(file) of every definition of a selected directory (the one a lookup finds), and of every definition one of
     those names, and so on: through each variant its params' choices make, so a name put together from them counts"""
-    key = (state(), tuple(_fingerprint(r) for r in roots()))
+    key = (state(), () if _FROZEN else tuple(_fingerprint(r) for r in roots()))
     if (hit := _PATHS_USED.get(key)) is not None:
         return hit
     files: dict = {} # (domain, path below it) -> file, the first directory's
     for root in roots():
-        for d in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else ():
+        for d in _subdirs(root):
             for f in _files(d):
                 files.setdefault((d.name, f.relative_to(d).with_suffix("").as_posix().lower()), (f, root))
     names: dict = {} # how a definition may be named -> files
@@ -382,7 +585,7 @@ def in_path(name, all=False):
     out: dict = {}
     seen = set()
     for root in roots():
-        for d in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else ():
+        for d in _subdirs(root):
             for f in _files(d):
                 rel = f.relative_to(d).with_suffix("").as_posix()
                 if (d.name, rel) in seen:
@@ -395,19 +598,34 @@ def in_path(name, all=False):
 def _files(base):
     """The definitions below `base`: its files, and the variants their parents hold, each as the file it would be
     (<the parent's folder>/<name>.json, which `read_raw` knows; see `variants`)"""
-    if not base.is_dir():
+    if not _isdir(base):
         return []
+    snap = _snap()
+    files = sorted(Path(f) for f in snap.below(base)) if snap is not None and str(base).startswith(snap.roots) else \
+        sorted(Path(e.path) for e in _walk(base))
+    _pmap(_prefetch, files) # (every file's head is read below: the reads wait on the storage, so all at once)
     out = []
-    for f in sorted(base.rglob("*.json")):
-        out.append(f)
-        out += [f.parent / f"{n}.json" for n in _head(f).get("variants", ())]
+    try:
+        for f in files:
+            out.append(f)
+            out += [f.parent / f"{n}.json" for n in _head(f).get("variants", ())]
+    finally:
+        for f in files:
+            _PRE.pop(str(f), None)
     return out
 
 _INDEX = {} # str(directory) -> its definitions by path and by name
 @functools.lru_cache(maxsize=4096)
-def _real(path) -> Path:
-    """Path(path).resolve(), once a path: resolving is a stat a part, and loading a step reads the same files again"""
+def _resolved(path) -> Path:
     return Path(path).resolve()
+
+def _real(path) -> Path:
+    """Path(path).resolve(), once a path: resolving is a stat a part, and loading a step reads the same files again. In a
+    snapshot's directories the absolute path (no stat a part)"""
+    snap = _snap()
+    if snap is not None and str(path).startswith(snap.roots):
+        return Path(os.path.abspath(path))
+    return _resolved(path)
 
 _LOCATED: dict = {} # str(resolved file) -> (domain, parts): where `locate` found it, for files below a `path` given to it
 
@@ -415,7 +633,7 @@ def _index(base, fresh=False):
     """The definitions below `base`, scanned once and again when `fresh` (a miss: a file may have been written since)
     finds one added, removed or changed"""
     key = str(base)
-    stamp = _fingerprint(base) if fresh or key not in _INDEX else None
+    stamp = _fingerprint(base) if (fresh and not _FROZEN) or key not in _INDEX else None
     if stamp is not None and (key not in _INDEX or _INDEX[key]["stamp"] != stamp):
         files = _files(base)
         names = {}
@@ -483,6 +701,75 @@ def hint(domain, ref, have):
     more = f"; have {have}" if len(have) <= LISTED else f" (python -m rpps ls {domain} lists them)"
     return suggest(ref, have) + more
 
+@functools.lru_cache(maxsize=16384)
+def _parts(hit, root):
+    """The path of definition file `hit` below its layer `root`, without ".json" (pathlib's relative_to is slow, and a
+    load asks for the same files again and again)"""
+    return hit.relative_to(root).with_suffix("").parts
+
+_SEARCH = contextvars.ContextVar("rpps_search_memo", default=None) # The memo of the search (rpps.code.sharing) running, else None
+
+def search_memo():
+    """The memo of the search running (`rpps.code.sharing`), else the process's while `config_cache` is on, else None.
+    Within a search the config is taken as it is when first read: a definition changed on disk meanwhile is not looked
+    for again, which is what lets a search that loads many profiles find and resolve each definition once"""
+    memo = _SEARCH.get()
+    if memo is not None or not _FROZEN:
+        return memo
+    if len(_PROCESS) > _PROCESS_KEPT:
+        _PROCESS.clear()
+    return _PROCESS
+
+_ENV_CACHE = os.environ.get("RPPS_CONFIG_CACHE", "0").strip().lower()
+_FROZEN = _ENV_CACHE in ("1", "true", "yes", "on", "disk") # `config_cache` is on
+_DISK = _ENV_CACHE == "disk" # ... and keeps the config tree in a file of its own (`_snap`): the files are taken as they were when first read, never looked at again
+_PROCESS: dict = {} # The memo `search_memo` gives outside a search while frozen
+_PROCESS_KEPT = 20000 # Entries it holds before it starts over (a header's values choose the arguments of some)
+_LAYERS: dict = {} # (kind, the directories) -> `layers`' answer, while frozen
+
+def config_cache(on=True, *, disk=False):
+    """Take the config as it is, and look at its files no more (off by default: every call checks them, which is slow on
+    slow storage). On, a definition is read, resolved and built once and kept for the process: a file changed (or added,
+    or removed) outside RPPS is not seen until `config_cache()` is called again, which drops what was kept and reads afresh;
+    `config_cache(False)` goes back to checking. What RPPS writes itself (`save`) is seen.
+
+    disk: also keep the config tree as one file in a local cache directory (`cache_dir`), which the next process reads
+    instead of walking and reading every definition file: a tree on a network disk or a slow one is read once, ever, not
+    at the start of every run. `python -m rpps cache` builds it ahead (and `--rebuild` after a change). $RPPS_CONFIG_CACHE=1
+    turns the memory cache on at start, =disk both. Returns whether it is on"""
+    global _FROZEN, _DISK
+    _drop()
+    _FROZEN, _DISK = bool(on), bool(on) and bool(disk)
+    return _FROZEN
+
+def frozen():
+    """Whether `config_cache` is on"""
+    return _FROZEN
+
+def _drop():
+    """What a frozen config kept, forgotten (the files are read again at the next look)"""
+    _SNAPS.clear()
+    _PROCESS.clear()
+    _LAYERS.clear()
+    for d in (_EXPANDED, _HEAD, _RESOLVED, _INDEX, _LS, _PATHS_USED, _PRE, _RAW):
+        d.clear()
+
+def shared(kind, file, params, build):
+    """`build()` (the definition in `file` with `params`, built as the loader of `kind` does), once within a search
+    (`search_memo`): each caller gets a shallow copy of its own, so what it rebinds on it (a bit map chosen, a header's
+    values) is its own, and what is shared (the points, the maps, the fields) is read only. Outside a search, `build()`"""
+    memo = search_memo()
+    if memo is None:
+        return build()
+    try:
+        key = ("built", kind, state(), str(file), json.dumps(params or {}, sort_keys=True))
+    except (TypeError, ValueError):
+        return build()
+    obj = memo.get(key)
+    if obj is None:
+        obj = memo[key] = build()
+    return copy.copy(obj)
+
 def locate(domain, ref, category=None, path=None):
     """Find a definition by reference: (file, parts) or (None, None). `parts` is the file's path below the domain, without ".json",
     e.g. ("block", "rs", "204_188"): the category, the group folders, the name.
@@ -491,17 +778,28 @@ def locate(domain, ref, category=None, path=None):
     Tried in each layer, user layers first: the exact path, then a bare name. (Which standard uses a definition is its
     "tags", not another name: `tagged("dvb-s")`.)
     category: only look under that folder"""
-    ref_l = ref.lower().strip("/")
-    for root in _roots(domain, path):
-        base = root / category if category and not (category == domain and not (root / category).is_dir()) else root
-        hit = _lookup(domain, ref, ref_l, base, False)
-        if hit is None or not _exists(hit): # Not there when the folder was scanned, or gone since
-            hit = _lookup(domain, ref, ref_l, base, True)
-        if hit is not None:
-            parts = hit.relative_to(root).with_suffix("").parts
+    memo = search_memo()
+    if memo is not None:
+        key = ("locate", state(), domain, ref, category, str(path) if path else None)
+        if (got := memo.get(key)) is not None:
+            hit, parts = got
             _LOCATED[str(_real(str(hit)))] = (domain, parts)
             if (found := _RECORDING.get()) is not None:
                 found.append((domain, parts))
+            return got
+    ref_l = ref.lower().strip("/")
+    for root in _roots(domain, path):
+        base = root / category if category and not (category == domain and not _isdir(root / category)) else root
+        hit = _lookup(domain, ref, ref_l, base, False)
+        if memo is None and (hit is None or not _exists(hit)): # Not there when the folder was scanned, or gone since (a search: taken as first read)
+            hit = _lookup(domain, ref, ref_l, base, True)
+        if hit is not None:
+            parts = _parts(hit, root)
+            _LOCATED[str(_real(str(hit)))] = (domain, parts)
+            if (found := _RECORDING.get()) is not None:
+                found.append((domain, parts))
+            if memo is not None:
+                memo[key] = (hit, parts)
             return hit, parts
     return None, None
 
@@ -517,10 +815,45 @@ def read_raw(path):
         return json.loads(json.dumps(v[1]))
     return _json(path)
 
-def _json(path):
-    """The JSON in a file; a mistake in it is a ConfigError naming the file, line and column"""
+_PRE: dict = {} # str(file) -> (its time, its text): read ahead for `_head` (`_prefetch`)
+_RAW: dict = {} # str(file) -> (its time, the JSON in it): `_head` read it, and `read_raw` does not read it again
+
+def _prefetch(f):
+    """Read a file (its time and text) ahead of `_head`, unless `_head` has it already"""
+    key = str(f)
+    if (got := _snap_file(key)) is not None:
+        _PRE[key] = got
+        return
     try:
-        return json.loads(Path(path).read_text())
+        mt = Path(f).stat().st_mtime_ns
+        hit = _HEAD.get(key)
+        if hit is not None and (_FROZEN or hit[0] == mt):
+            return
+        _PRE[key] = (mt, Path(f).read_text())
+    except OSError:
+        pass
+
+def _snap_file(key):
+    """(time, text) of a file in the snapshot, else None"""
+    snap = _snap()
+    return None if snap is None else snap.files.get(key)
+
+def _json(path, text=None):
+    """The JSON in a file (`text`: what it holds, read already); a mistake in it is a ConfigError naming the file, line and
+    column. Read once while the file's time is the same"""
+    key = str(path)
+    if text is None and (got := _snap_file(key)) is not None:
+        text = got[1]
+    if text is None:
+        hit = _RAW.get(key)
+        if hit is not None:
+            try:
+                if _FROZEN or Path(path).stat().st_mtime_ns == hit[0]:
+                    return _copy(hit[1])
+            except OSError:
+                pass
+    try:
+        return json.loads(Path(path).read_text() if text is None else text)
     except json.JSONDecodeError as e:
         raise ConfigError(f"{path}:{e.lineno}:{e.colno}: {e.msg}") from None
 
@@ -532,14 +865,14 @@ _KIDS: dict = {} # str(parent file) -> the keys of its variants in _VARIANTS
 def _variant(f):
     """(parent file, child) of the variant `f` stands for, its parent read again if it changed; None for any other file"""
     v = _VARIANTS.get(str(f))
-    if v is None or not v[0].exists():
+    if v is None or (not _FROZEN and not v[0].exists()):
         return None
     _head(v[0])
     return _VARIANTS.get(str(f))
 
 def _exists(f):
     """A definition file is there, or the parent holding the variant it stands for is"""
-    return _variant(f) is not None or Path(f).exists()
+    return _variant(f) is not None or _isfile(f)
 
 def variants(f, raw):
     """{name: child} of a parent file's "variants" as written: one child (what a file extending the parent would hold)
@@ -664,16 +997,20 @@ def _head(f):
         v = _variant(f)
         if v is not None:
             return {k: v[1][k] for k in ("tags", "extends") if k in v[1]}
-    mt = f.stat().st_mtime_ns
+    if _FROZEN and key in _HEAD:
+        return _HEAD[key][1]
+    pre = _PRE.pop(key, None) or _snap_file(key)
+    mt = pre[0] if pre is not None else f.stat().st_mtime_ns
     hit = _HEAD.get(key)
     if hit is None or hit[0] != mt:
-        raw = _json(f)
+        raw = _json(f, None if pre is None else pre[1])
+        _RAW[key] = (mt, _copy(raw))
         kids = variants(f, raw)
         for k in _KIDS.pop(key, ()):
             _VARIANTS.pop(k, None)
         for name, child in kids.items():
             vf = f.parent / f"{name}.json"
-            if vf.exists():
+            if _isfile(vf):
                 raise ConfigError(f"{f}: the variant {name!r} is also a file, {vf}")
             _VARIANTS[str(vf)] = (f, child)
         _KIDS[key] = [str(f.parent / f"{name}.json") for name in kids]
@@ -698,6 +1035,7 @@ def place(path):
 def base_of(domain, parts):
     """The loader ("base") of the definition at `parts` below `domain`: the folder it is in says it. The first folder below
     the resource when that is one of its loaders (fec/block, fec/conv, filter/fir, plan/builder), else the resource itself"""
+    _ensure(domain)
     d = _DOMAINS.get(domain)
     if d is None:
         raise ConfigError(f"{domain}/{'/'.join(parts)}: no resource {domain!r}, have {domains()}")
@@ -724,6 +1062,7 @@ def _parent(path, ref):
     if domain is None:
         raise ConfigError(f"{path}: extends {ref!r}, but the file is not in a config folder, so there is nowhere to look")
     first = str(ref).split("/")[0]
+    _ensure(first)
     if "/" in str(ref) and first in _DOMAINS and first != domain:
         raise ConfigError(f"{domain}/{'/'.join(parts)}: extends {ref!r} in another resource; a definition extends one of its own kind")
     hit = None
@@ -847,6 +1186,8 @@ _EXPANDED: dict = {} # str(file) -> (what it depends on: the config state and ea
 def _stamp(path):
     """When a definition file last changed (a variant's: its parent's)"""
     v = _variant(path)
+    if (got := _snap_file(str(v[0] if v is not None else path))) is not None:
+        return got[0]
     try:
         return Path(v[0] if v is not None else path).stat().st_mtime_ns
     except OSError:
@@ -878,7 +1219,7 @@ def _copy(v):
 
 def _current(seen):
     """Whether what an `expand` was worked out from (the config state, its files' times) still holds"""
-    return seen[0] == state() and all(_stamp(f) == t for f, t in seen[1])
+    return seen[0] == state() and (_FROZEN or all(_stamp(f) == t for f, t in seen[1]))
 
 def stamp(file):
     """What the definition `read(file)` gives was worked out from: compare it to tell whether an object built from it
@@ -1002,7 +1343,7 @@ def tags():
     out: dict = {}
     for root in (PATH_CONFIG, *reversed(_EXTRA)):
         f = Path(root) / "tags.json"
-        if f.is_file():
+        if _isfile(f):
             out.update(read_raw(f).get("tags", {}))
     return dict(sorted(out.items()))
 
@@ -1013,9 +1354,9 @@ def file_tags(f, _chain=()):
     if "extends" not in h:
         return own
     parent = _parent(f, h["extends"])
-    if Path(parent).resolve() in _chain:
+    if _real(str(parent)) in _chain:
         return own
-    return list(dict.fromkeys([*file_tags(parent, (*_chain, Path(f).resolve())), *own]))
+    return list(dict.fromkeys([*file_tags(parent, (*_chain, _real(str(f)))), *own]))
 
 def map_tags(f, _chain=()):
     """[(map name, its tags)] of the maps of a definition file that carry tags of their own (a constellation map a
@@ -1027,9 +1368,9 @@ def map_tags(f, _chain=()):
     if "extends" not in h:
         return []
     parent = _parent(f, h["extends"])
-    if Path(parent).resolve() in _chain:
+    if _real(str(parent)) in _chain:
         return []
-    return map_tags(parent, (*_chain, Path(f).resolve()))
+    return map_tags(parent, (*_chain, _real(str(f))))
 
 def tagged(tag=None, all=False):
     """Definitions carrying `tag`: {resource: [refs below it]}. No tag: {tag: {resource: [refs]}} for every tag in use.
@@ -1038,9 +1379,9 @@ def tagged(tag=None, all=False):
     found: dict = {}
     for root in roots():
         root = Path(root)
-        if not root.is_dir():
+        if not _isdir(root):
             continue
-        for d in sorted(p for p in root.iterdir() if p.is_dir()):
+        for d in _subdirs(root):
             for f in _files(d):
                 if not all and _head(f).get("abstract"):
                     continue
@@ -1068,14 +1409,21 @@ def resolve_file(file, params=None, name="definition", strict=True):
         key = (str(file), json.dumps(params or {}, sort_keys=True), strict)
     except (TypeError, ValueError):
         return resolve(read(file), params, name, strict)
+    memo = search_memo()
+    if memo is not None and (got := memo.get(("resolved", state(), *key))) is not None:
+        return _copy(got) # (a search takes the config as it first read it: `search_memo`)
     obj = read(file) if (hit := _RESOLVED.get(key)) is None or not _current(hit[0]) else None
     if obj is None:
+        if memo is not None:
+            memo[("resolved", state(), *key)] = hit[1]
         return _copy(hit[1])
     out = resolve(obj, params, name, strict)
     if not any(isinstance(v, dict) and "table" in v for v in (obj.get("params") or {}).values()):
         if len(_RESOLVED) >= _RESOLVED_KEPT:
             _RESOLVED.clear()
         _RESOLVED[key] = (_EXPANDED[str(file)][0], out)
+        if memo is not None:
+            memo[("resolved", state(), *key)] = out
     return _copy(out)
 
 def load(domain, name, category=None, path=None, params=None, example=False):
@@ -1096,6 +1444,7 @@ def load_ref(ref, **params):
     `rp.load("profile/ieee802154/2450", sps=8)`. The first part is the resource (`rp.domains()` lists them), the rest the
     reference within it (a bare name works when it is unique). params: values for the definition's "params" """
     domain, _, rest = str(ref).strip("/").partition("/")
+    _ensure(domain)
     if domain not in _DOMAINS:
         raise ConfigError(f"{ref}: no resource {domain!r}, have {domains()}")
     if not rest:
@@ -1189,6 +1538,7 @@ def load_obj(domain, name, obj, params=None, resolved=False):
     parameters are filled in already, `resolve_file`)"""
     if not resolved:
         obj = resolve(join_comments(obj, f"{domain}/{name}"), params, f"{domain}/{name}")
+    _ensure(domain)
     d = _DOMAINS.get(domain)
     base = str(obj.get("base", "")).lower()
     if d is None or base not in d.loaders:
@@ -1647,6 +1997,13 @@ def save(domain, category, ref, obj, dest=None, overwrite=False):
         raise FileExistsError(f"{file} exists (overwrite=True replaces it)")
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(format_json(out) + "\n")
+    if _FROZEN:
+        snap = _snap()
+        _drop() # (what was kept does not know this file)
+        if snap is not None: # (the snapshot is the files as RPPS read them: this one too)
+            snap.files[str(file)] = (file.stat().st_mtime_ns, file.read_text())
+            _SNAPS[snap.roots] = snap = _Snap(snap.roots, snap.files)
+            _save_snapshot(snap)
     return file
 
 def _plain(v):

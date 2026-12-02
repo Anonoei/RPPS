@@ -20,12 +20,15 @@ class CodeDetection:
     slips: carrier turns and symbol slips rp.sync.AcquireFEC caught and put right; latency: seconds it held the symbols for
     report: the ranked hypotheses of the tier that decided (none did: of every tier)
     repeat: the period (symbols) the stream repeats with (`repeat_period`), when it does
+    profile_ties: (name, params) of the other shipped profiles with the same steps as `profile_name` (siblings the code does not
+        tell apart: what is past it does, `rpps.analysis.signal_profile.deeper`)
+    short_frames: a sync marker repeats in the symbols, but too few times to hold frames: more symbols may show them
     guesses: with blind, the `Guess`es for what no definition covers (a code, an RS code or a scrambler inside a convolutional
         code, see `solve`), outermost first; they are in `inner` but never in `steps`: save one to decode with it
     """
     __slots__ = ("found", "complete", "mod", "kind", "name", "stream", "equivalent", "offset", "period", "inner",
                  "steps", "profile_name", "profile_params", "target", "correction", "z", "mismatch", "baseline", "report", "guesses", "n",
-                 "slips", "latency", "payload", "repeat", "inverted")
+                 "slips", "latency", "payload", "repeat", "inverted", "profile_ties", "short_frames")
 
     def __init__(self, **kw):
         for k in self.__slots__:
@@ -36,6 +39,8 @@ class CodeDetection:
         self.equivalent = self.equivalent or []
         self.slips = self.slips or 0
         self.guesses = self.guesses or []
+        self.profile_ties = self.profile_ties or []
+        self.short_frames = bool(self.short_frames)
 
     @property
     def differential(self):

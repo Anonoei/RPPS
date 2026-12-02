@@ -195,8 +195,8 @@ class ldpc(_code):
 
     def dense(self):
         H = np.zeros((len(self.checks), self.n), dtype=bool)
-        for i, c in enumerate(self.checks):
-            H[i, c] = True
+        if self.checks:
+            H[np.repeat(np.arange(len(self.checks)), [len(c) for c in self.checks]), np.concatenate(self.checks)] = True
         return H
 
     @property

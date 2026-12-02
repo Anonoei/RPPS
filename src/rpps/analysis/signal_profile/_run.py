@@ -4,13 +4,14 @@ import functools
 import numpy as np
 
 from ...code import sharing
+from .. import settings
 from ._receive import receive_steps
 from ._chain import _Chain
 from ._result import FOUND, GUESS, SignalProfile, Step, UNSOLVED
 
 @sharing() # (the profiles a search loads share their codes)
 def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18,
-            max_blocks=None, progress=None, jobs=1, hint=None, paths=None, tags=None):
+            max_blocks=None, progress=None, jobs=1, hint=None, paths=None, tags=None, device=False, channels=None, prepared=False):
     """Profiles of signals in a capture: [SignalProfile], in the order chosen
 
     source: an rp.source Source (File, Memory: a live device is best captured into Memory first, as the chains run slower
@@ -34,11 +35,18 @@ def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True
     hint: hint(signal) -> None or {"baud": the symbol rate, "codes": the convolutional definitions to try (names in
         config/fec/conv), "blind": False to skip the blind tools}: what an earlier look at the same signal (another
         capture of it) found, so it is not searched for again
-    paths, tags: narrow what is tried to these config paths / tags, for this call (rp.selecting); None: as selected"""
+    paths, tags: narrow what is tried to these config paths / tags, for this call (rp.selecting); None: as selected
+    device: the channel bank (every signal's baseband from one FFT per hop) on the GPU of rpps._accel.device() (CuPy; the host
+        without one): about ten times the host's speed, with blocks of settings.run.DEVICE_BLOCK samples (the limits above keep
+        their sample counts). The first call in a process compiles the GPU's kernels, seconds. With `jobs` the bank runs once, in
+        this process, and each worker is given its signals' channel samples (no worker reads the capture through a bank)
+    channels, prepared: what a worker of that is given (`_parallel`): the channel samples each signal's box comes to, and the
+        signals as `profile` made them (merged, refitted): not to be given by a caller"""
     if paths is not None or tags is not None:
         from ... import _config
         with _config.selecting(_config.KEEP if paths is None else paths, _config.KEEP if tags is None else tags):
-            return profile(source, signals, freq, blocks, block, blind, survey, symbols, max_blocks, progress, jobs, hint)
+            return profile(source, signals, freq, blocks, block, blind, survey, symbols, max_blocks, progress, jobs, hint,
+                           device=device, channels=channels, prepared=prepared)
     from ..spectrum.signal import survey as _survey
     tell = progress or (lambda *a: None)
     sv = survey if survey is not None else None
@@ -55,52 +63,81 @@ def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True
             idx = [signals] if isinstance(signals, (int, np.integer)) else list(signals)
             picked = [sv[i] for i in idx]
     index = {id(s): i for i, s in enumerate(sv)}
-    if jobs > 1 and len(picked) > 1:
-        return _parallel(source, picked, sv, jobs, tell, dict(blocks=blocks, block=block, blind=blind, symbols=symbols,
-                                                               max_blocks=max_blocks, hint=hint))
-    merged = _merge(source, picked, sv) # (one spread signal over several boxes: their union)
-    for m in merged:
-        if getattr(m, "merged", None) and id(m) not in index:
-            index[id(m)] = min((i for i, b in enumerate(sv) if (b.mid, b.width) in m.merged[0]), default=None)
-    picked = merged
-    refit = _refit(source, picked) # (each process its own: the survey's boxes are what it is given)
-    for old, new in zip(picked, refit):
-        if new is not old:
-            index[id(new)] = index.get(id(old))
-    picked = refit
-
     cap = max(blocks, max_blocks if max_blocks is not None else 8*blocks)
+    # (a GPU bank wants many hops at once: bigger blocks, the same samples read)
+    step = max(1, settings.run.DEVICE_BLOCK//block) if device else 1
+    read, blocks_n, cap_n = block*step, -(-blocks//step), -(-cap//step)
+    if jobs > 1 and len(picked) > 1 and channels is None:
+        return _parallel(source, picked, sv, jobs, tell, dict(blocks=blocks, block=block, blind=blind, symbols=symbols,
+                                                               max_blocks=max_blocks, hint=hint, device=device), index,
+                         (read, blocks_n, cap_n))
+    if prepared: # (made by the process that gave the channels: its names, its boxes)
+        for s in picked:
+            index.setdefault(id(s), getattr(s, "index_hint", None))
+    else:
+        picked = _prepare(source, picked, sv, index)
+
+    blocks, cap = blocks_n, cap_n
     look = _Shipped(source)
 
     def chains_for(sigs, bauds, mods=None):
         """Chains for these signals, their channels from one rp.signal.FFTBank (one FFT of the capture a hop for all
-        of them), and which bank channel each reads; mods: the constellations each one's Acquire tries (None: all)"""
+        of them), and which bank channel each reads (an index; a worker's, a key of `channels`: its channels came with
+        it); mods: the constellations each one's Acquire tries (None: all)"""
         from ...signal import FFTBank
         from ..spectrum.signal import Channel
-        live = [s for s in sigs if not getattr(s, "holds", 0)]
-        bank = FFTBank(source.Fs, [(s.mid, s.width) for s in live]) if live else None
-        slot, out = {}, []
+        given = lambda s: channels is not None and (s.mid, s.width) in channels
+        live = [s for s in sigs if not getattr(s, "holds", 0) and not given(s)]
+        bank = FFTBank(source.Fs, [(s.mid, s.width) for s in live], device=device) if live else None
+        slot, out, nbank = {}, [], 0
         for s, b, m in zip(sigs, bauds, mods or [None]*len(sigs)):
-            ch = None
-            if bank is not None and not getattr(s, "holds", 0):
-                j = len(slot)
-                ch = Channel(None, bank.Fs_out[j], bank.D[j], 0.0, 0)
+            ch, key = None, None
+            if getattr(s, "holds", 0):
+                pass
+            elif given(s):
+                Fs_out, D, _ = channels[(s.mid, s.width)]
+                ch, key = Channel(None, Fs_out, D, 0.0, 0), (s.mid, s.width)
+            elif bank is not None:
+                ch, key, nbank = Channel(None, bank.Fs_out[nbank], bank.D[nbank], 0.0, 0), nbank, nbank + 1
             h = (hint(s) if hint is not None else None) or {}
             c = _Chain(s, source.Fs, blind and h.get("blind", True), baud=b or h.get("baud"), ch=ch, codes=h.get("codes"),
                        mods=m, named=functools.partial(look, s), cf=getattr(source, "cf", None) or None)
             if ch is not None:
-                slot[id(c)] = j
+                slot[id(c)] = key
             out.append(c)
         return out, bank, slot
 
     def run(chains, bank, slot, stage="read"):
         fed = [ch for ch in chains if not ch.dead and id(ch) in slot]
-        if bank is None:
+        if not fed:
             return
         def give(ch, y, last=False): # A chain's channel samples as the bank gives them (its stages don't mind the cut)
             if len(y) or last:
                 ch.step(y, last=last)
-        for i, blk in enumerate(source(block)):
+        given = [ch for ch in fed if isinstance(slot[id(ch)], tuple)] # (a worker's: the bank's output, made before it)
+        if given:
+            cuts = {slot[id(ch)]: channels[slot[id(ch)]][2] for ch in given} # each input block's samples, then the flush's
+            n = max(len(v) for v in cuts.values()) - 1
+            for i in range(n):
+                if i >= cap:
+                    break
+                if i >= blocks: # (as below)
+                    for ch in [ch for ch in fed if not ch.wants(symbols)]:
+                        give(ch, np.zeros(0, np.complex64), last=True)
+                        fed.remove(ch)
+                    if not fed:
+                        return
+                for ch in fed:
+                    v = cuts[slot[id(ch)]]
+                    give(ch, v[i] if i < len(v) - 1 else np.zeros(0, np.complex64))
+                tell(stage, i + 1, blocks if i < blocks else cap, len(fed))
+            for ch in fed:
+                v = cuts[slot[id(ch)]]
+                give(ch, v[-1], last=True)
+            return
+        if bank is None:
+            return
+        for i, blk in enumerate(source(read)):
             if i >= cap:
                 break
             if i >= blocks: # Past the common stretch: only the chains still short of a decided code
@@ -208,9 +245,17 @@ def profile(source, signals=None, freq=None, blocks=450, block=16384, blind=True
     tries = [(k, b, m) for k, ch in enumerate(chains) if k not in again and k not in parts
              for b, m in ch.retries(out[k], _effort.get("retries"))]
     if tries:
-        redo, bank3, slot3 = chains_for([chains[k].sig for k, _, _ in tries], [b for _, b, _ in tries],
-                                        [m for _, _, m in tries])
-        run(redo, bank3, slot3, stage="retry")
+        # Another reading of the signal the chain already filtered: its channel samples again (`near`), not the capture through
+        # the bank once more; no blind tools (a find on another reading is a guess of a guess) and no cyclic spectrum (the same samples')
+        redo = []
+        for k, b, m in tries:
+            c = _Chain(chains[k].sig, source.Fs, False, baud=b, ch=chains[k].ch, mods=m,
+                       named=functools.partial(look, chains[k].sig), cf=getattr(source, "cf", None) or None)
+            c.retry = True
+            for blk in chains[k].near:
+                c.step(blk)
+            c.step(np.zeros(0, np.complex64), last=True)
+            redo.append(c)
         for j, ((k, b, m), c) in enumerate(zip(tries, redo)):
             q = build(c)
             tell("build retry", j + 1, len(tries), len(tries) - j - 1)
@@ -515,16 +560,78 @@ def _refit(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0.08, 
         out.append(r)
     return out
 
-def _parallel(source, picked, sv, jobs, tell, kw):
+def _prepare(source, picked, sv, index):
+    """The signals as `profile` runs them: one spread signal the survey cut into boxes merged, each box fitted to its signal; `index`
+    gets the survey place of the new ones (their names)"""
+    merged = _merge(source, picked, sv) # (one spread signal over several boxes: their union)
+    for m in merged:
+        if getattr(m, "merged", None) and id(m) not in index:
+            index[id(m)] = min((i for i, b in enumerate(sv) if (b.mid, b.width) in m.merged[0]), default=None)
+    refit = _refit(source, merged) # (each process its own: the survey's boxes are what it is given)
+    for old, new in zip(merged, refit):
+        if new is not old:
+            index[id(new)] = index.get(id(old))
+    return refit
+
+def _parallel(source, picked, sv, jobs, tell, kw, index, eff):
     """profile() of `picked` in `jobs` processes (forked, else spawned): the signals dealt round robin, results in their
-    order"""
+    order. With `device` the capture goes through the GPU bank once, here, after the workers are forked (a fork copies
+    the GPU runtime's mappings, which is slow), and each worker is given its signals' channel samples; else each worker
+    reads the capture through a bank of its own signals' channels"""
+    import multiprocessing as mp
+    from ... import _config, _effort
+    jobs = min(jobs, len(picked))
+    method = "fork" if "fork" in mp.get_all_start_methods() else "spawn"
+    if not (kw.get("device") and hasattr(source, "peek") and method == "fork"):
+        return _parallel_banks(source, picked, sv, jobs, tell, kw, method)
+    picked = _prepare(source, picked, sv, index)
+    for s in picked:
+        s.index_hint = index.get(id(s))
+    start = getattr(source, "cur_samp", None)
+    read, blocks, cap = eff
+    own = {**kw, "blocks": blocks, "block": read, "max_blocks": cap, "device": False, "prepared": True}
+    job = (source, start, None, sv, own) # (forked: inherited)
+    with mp.get_context(method).Pool(jobs, initializer=_parallel_init, initargs=(job, _config.state(), _effort.level())) as pool:
+        channels = _extract(source, picked, read, cap)
+        if start is not None and hasattr(source, "seek"):
+            source.seek(start)
+        # One signal a task, the longest first (what a signal costs follows its channel's samples: a narrow one reads longest), so
+        # the workers are never left with one slow group
+        size = lambda s: sum(len(a) for a in channels[(s.mid, s.width)][2]) if (s.mid, s.width) in channels else 0
+        order = sorted(picked, key=size, reverse=True)
+        asked = [(s, pool.apply_async(_parallel_part_channels, ([s], {(s.mid, s.width): channels[(s.mid, s.width)]}
+                                                                     if (s.mid, s.width) in channels else {}))) for s in order]
+        out = {}
+        for done, (s, a) in enumerate(asked, 1):
+            out[id(s)] = a.get()[0]
+            tell("parallel", done, len(asked), len(asked) - done)
+    return [out[id(s)] for s in picked]
+
+def _extract(source, sigs, read, cap):
+    """{(mid, width): (Fs_out, D, [the channel's samples from each block of the capture, then from the flush])} of the signals
+    with a channel, from one bank (on the GPU), over the stretch `profile` plans to read"""
+    from ...signal import FFTBank
+    live = [s for s in sigs if not getattr(s, "holds", 0)]
+    if not live:
+        return {}
+    bank = FFTBank(source.Fs, [(s.mid, s.width) for s in live], device=True)
+    cuts = [[] for _ in live]
+    for i, blk in enumerate(source(read)):
+        if i >= cap:
+            break
+        for j, o in enumerate(bank.step(blk.data)):
+            cuts[j].append(o)
+    for j, o in enumerate(bank.flush()):
+        cuts[j].append(o)
+    return {(s.mid, s.width): (bank.Fs_out[j], bank.D[j], cuts[j]) for j, s in enumerate(live)}
+
+def _parallel_banks(source, picked, sv, jobs, tell, kw, method):
+    """Each worker reads the capture through a bank of its own signals' channels"""
     import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor, as_completed
     from ... import _config, _effort
-    jobs = min(jobs, len(picked))
     groups = [picked[k::jobs] for k in range(jobs)]
     job = (source, getattr(source, "cur_samp", None), groups, sv, kw) # (forked: inherited; spawned: pickled)
-    method = "fork" if "fork" in mp.get_all_start_methods() else "spawn"
     out = {}
     with ProcessPoolExecutor(jobs, mp_context=mp.get_context(method), initializer=_parallel_init,
                              initargs=(job, _config.state(), _effort.level())) as ex:
@@ -535,19 +642,32 @@ def _parallel(source, picked, sv, jobs, tell, kw):
             tell("parallel", done, jobs, jobs - done)
     return [out[id(s)] for s in picked]
 
+_MEMO = None # (the worker's search memo, kept open)
+
 def _parallel_init(job, config, effort):
     """In each of profile()'s processes: its job, and the parent's definitions and effort (a spawned one starts without)"""
-    global _JOB
+    global _JOB, _MEMO
     from ... import _config, _effort
     _JOB = job
     _config.restore(config)
     _effort.set_effort(effort)
+    # (one search memo for the worker's life: what a search loads, the profiles and the block codes, is loaded once however
+    # many signals it is given, one at a time)
+    _MEMO = sharing()
+    _MEMO.__enter__()
 
 def _parallel_part(k):
     source, start, groups, sv, kw = _JOB
     if start is not None and hasattr(source, "seek"):
         source.seek(start)
     return profile(source, signals=groups[k], survey=sv, **kw)
+
+def _parallel_part_channels(group, channels):
+    """A worker given its signals (already merged and fitted) and their channel samples"""
+    source, start, _, sv, kw = _JOB
+    if start is not None and hasattr(source, "seek"):
+        source.seek(start)
+    return profile(source, signals=group, survey=sv, channels=channels, **kw)
 
 def _reach(x):
     """How far a profile got: solved, a profile, steps found before the first unsolved one"""

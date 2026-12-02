@@ -6,6 +6,52 @@ what to use instead.
 
 ## Unreleased
 
+## 0.8.2 (2026-12-02)
+
+### Added
+- A config cache for slow storage ([Definitions](docs/guide/definitions.md#reading-the-config-once)):
+  `rp.config_cache(True)` reads the config once, `disk=True` also keeps it as one local file for later processes.
+  `RPPS_CONFIG_CACHE=1` or `disk`, `RPPS_CACHE_DIR`, `python -m rpps cache`. A first profile load from a network share:
+  50 s -> 0.3 s.
+- `rp.analysis.profile(device=True)` and `rp.signal.FFTBank(device=True)` run the channel bank on a GPU (CuPy, CUDA or
+  ROCm/HIP; the host without one): 3.0 s -> 0.26 s for many channels over 17 MS.
+- `rpps.math.gf2.matmul`: an exact matrix product over GF(2), computed in floats.
+- `tools/bench_catalogue.py`: blind identification against a closed catalogue of a user's own profiles.
+
+### Changed
+- `sync.rate.nearest_rolloff` is `sync.rate.standard_rolloff`, which gives the largest standard roll-off not above the
+  measured one (within `settings.rate.ROLLOFF_MARGIN`), not the nearest: a spectrum's edges read a roll-off high.
+- `sync.detect` (and so `Lock.find` and `sync.Acquire`) tries that one roll-off. `settings.acquire.BETAS` is now only the
+  fallback when the spectrum gives none; `betas=` still names the ones to try.
+- Blind analysis starts on at least 65536 symbols (`analysis.settings.streams.MIN_SYMBOLS`): `identify` runs no blind
+  tool on fewer. `sync.AcquireFEC`'s first window is what the usable profiles ask (`analysis.identify.window_symbols`),
+  not 16384; `sync.settings.acquire_fec.FROM_CONFIGS = False` makes it always 65536.
+- `import rpps` no longer loads `rpps.analysis`, `rpps.profile` or `rpps.parallel`; `rp.analysis` and the others load on
+  first use.
+
+#### Faster kernels and codes
+Rebuild the kernels (`python tools/builder.py -c`) in a source checkout.
+- Viterbi over a batch runs 8 sequences a vector (AVX2, AVX-512 or plain loops): 8x on one thread.
+- The blind Reed-Solomon count uses GFNI where the CPU has it (20x on one thread); algebraic decoding of short RS and BCH
+  words is up to 2.8x faster.
+- BCH encoding is about 100x faster, convolutional batch encoding about 2x. IRA and LDPC codes build faster, and the
+  blind convolutional scan is one product over its windows.
+
+#### Faster search and identification
+- The modulation search is faster: one roll-off, not up to four (2.4x), the likelihood fit in a C++ kernel (about 40%),
+  and nothing about the winner computed twice. `sync.Acquire` fits the pulse's roll-off once.
+- Profiling an unknown signal on a long capture: 31 s -> 14 s for one QPSK carrier at 100 MS/s. A signal that nothing
+  decodes takes about 40% less.
+- Loading every shipped profile in a search takes about a seventh of the time. A first load from a network share without
+  the cache: 36 s -> 7 s.
+
+#### Better naming of unknown signals
+- Profiles that read a code alike are told apart by their own frame checks, not by name order
+  (`CodeDetection.profile_ties` lists them). A catalogue of four such profiles: 15 of 24 named right -> 24 of 24.
+- A long sync marker that repeats too few times for a frame search makes the window grow until it holds frames.
+- A physical header that decodes almost any word (DVB-S2's PLS) no longer verifies a profile that has a real check behind
+  it, so other signals are no longer named after it.
+
 ## 0.8.1 (2026-12-01)
 
 ### Breaking

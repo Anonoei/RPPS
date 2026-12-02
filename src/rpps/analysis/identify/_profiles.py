@@ -1,9 +1,11 @@
 """Shipped profiles a detection matches, and the constellation it targets (rpps.analysis.identify)"""
 import functools
+import math
 import json
 
 import numpy as np
 
+from .. import settings
 from ._streams import diff_alphabets
 
 def _transform(points, src, dst, rotate=True):
@@ -115,11 +117,53 @@ def _bind(name, params, steps):
     except Exception:
         return None
 
+def window_symbols(baud, measured=None, most=None):
+    """The symbols a first window holds for a signal at `baud`: what the most any profile it may be asks (rp.profile.candidates:
+    the ones whose "requires" admits this rate), its `min_samples` over its samples a symbol, so that every usable profile can be
+    tried on it at once. Never under settings.streams.MIN_SYMBOLS (65536), where the blind tools start, unless every profile
+    asks for less: then the smallest of its halves (32768, 16384: not under settings.streams.FLOOR_SYMBOLS) that holds it. A
+    profile that asks for more than MIN_SYMBOLS gets what it asks: no cap of its own. most: the longest window the caller can
+    hold (AcquireFEC's `max_wait`): a profile that asks for more than that cannot be decided in a window, and is not counted
+    (DVB-SH's TDM asks for 1.8 million symbols). No profile that fits, or one that says nothing, leaves MIN_SYMBOLS. A window
+    that shows none of them doubles"""
+    from ... import _config, profile
+    from ...code.coding import search_memo
+    memo = search_memo()
+    key = ("window_symbols", _config.state(), None if baud is None else round(float(baud), 3), tuple(sorted((measured or {}).items())), most)
+    if memo is not None and key in memo:
+        return memo[key]
+    need = 0
+    for name in dict.fromkeys(n for n, _ in profile.candidates(baud=baud, input="baseband", measured=measured)):
+        try:
+            r = profile.info(name, baud=baud).requires
+        except Exception:
+            continue
+        if r.get("min_samples") and r.get("Fs"):
+            asks = r["min_samples"]*float(baud)/r["Fs"]
+            if most is None or asks <= most:
+                need = max(need, asks)
+    n = settings.streams.MIN_SYMBOLS
+    if need > n:
+        n = int(math.ceil(need))
+    else:
+        while n//2 >= max(need, settings.streams.FLOOR_SYMBOLS):
+            n //= 2
+    if memo is not None:
+        memo[key] = n
+    return n
+
+
 def match_profile(steps, baud=None, measured=None):
     """A shipped profile (config/profile), or a variant of one, with the same code and symbol steps as `steps`, the most
     general when several do (rp.profile.catalogue.lineage): (name, its steps, the params of the variant: {} for the
     defaults) or (None, None, None). baud: the symbol rate,
     when known: a profile whose "requires" sets another isn't named. measured: as `_profiles`'"""
+    hits = matches(steps, baud, measured)
+    return hits[0] if hits else (None, None, None)
+
+def matches(steps, baud=None, measured=None):
+    """Every profile `match_profile` would take, the one it takes first: [(name, its steps, params)]. The rest are its
+    siblings: they read the code alike, and what is past it (a frame check) tells them apart"""
     from ...profile.catalogue import lineage
     want = (_fec_steps(steps), _symbol_steps(steps)[:2])
     hits = []
@@ -141,13 +185,15 @@ def match_profile(steps, baud=None, measured=None):
         if got == want:
             hits.append((len(lineage(name)), len(hits), name, obj["steps"], params))
     # The most general of those that match: ccsds/tm_packets extends ccsds/tm_rs with a link layer the code doesn't show
-    return min(hits)[2:] if hits else (None, None, None)
+    return [h[2:] for h in sorted(hits)]
 
 
 def _finish(out, c, profiles, baud=None, measured=None):
     """The shipped profile with the same steps (one a signal at `baud` can be), if any, and the correction that turns the symbols to the map it decodes with"""
     own = out.steps
-    name, steps, params = match_profile(own, baud, measured) if profiles else (None, None, None)
+    found = matches(own, baud, measured) if profiles else []
+    name, steps, params = found[0] if found else (None, None, None)
+    out.profile_ties = [(n, p) for n, _, p in found[1:]]
     for out.profile_name, out.profile_params, out.steps in ((name, params, steps), (None, None, own)):
         if out.steps is None:
             continue

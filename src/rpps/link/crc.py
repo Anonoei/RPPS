@@ -1,9 +1,24 @@
+import functools
+
 import numpy as np
 
 from ..code.types._code import _code
 from ..math.bits import reflect
 
 _REV8 = np.array([reflect(i, 8) for i in range(256)], dtype=np.uint8) # Byte with its bits reversed
+
+@functools.lru_cache(maxsize=256)
+def _byte_table(width, poly, mask):
+    """Register update for one byte, most significant bit first, once a (width, poly): the shipped definitions repeat
+    a few polynomials (read only)"""
+    t = []
+    top = 1 << (width - 1)
+    for i in range(256):
+        c = i << (width - 8)
+        for _ in range(8):
+            c = ((c << 1) ^ poly if c & top else c << 1) & mask
+        t.append(c)
+    return tuple(t)
 
 class crc(_code):
     """Parametrised CRC (Rocksoft model: width, poly, init, refin, refout, xorout), any width from 1 to 64
@@ -40,14 +55,7 @@ class crc(_code):
 
     def _table(self):
         """Register update for one byte, most significant bit first (the register in its unreflected form)"""
-        t = []
-        top = 1 << (self.width - 1)
-        for i in range(256):
-            c = i << (self.width - 8)
-            for _ in range(8):
-                c = ((c << 1) ^ self.poly if c & top else c << 1) & self.mask
-            t.append(c)
-        return t
+        return _byte_table(self.width, self.poly, self.mask)
 
     # ------------------------------------------------------------------ register
     def _feed_bytes(self, c, data):

@@ -75,3 +75,16 @@ def test_identify_names_the_ccsds_tm_profiles(name, depth):
     d = identify.identify(s, "bpsk", blind=False)
     assert d.found and d.profile_name == name
     assert d.profile_params == ({} if depth == 5 else {"depth": depth}) # (a param with no choices, bound from the find)
+
+
+def test_a_marker_that_repeats_too_few_times_says_more_bits_may_show_frames(rng):
+    """Three frames are too few for `layer` (it wants four) but a 32-bit marker three times at one spacing is no chance:
+    the bits may be too few. Four frames are found; noise says nothing"""
+    asm = np.asarray(MK.markers()["ccsds_asm"], np.uint8)
+    def stream(frames, period=2040 + 32):
+        x = rng.integers(0, 2, frames*period + 777).astype(np.uint8)
+        for k in range(frames):
+            x[300 + k*period:300 + k*period + 32] = asm
+        return x
+    assert MK.short_of_frames(stream(3)) and not MK.short_of_frames(stream(5)) # (five hold the frames: not short)
+    assert not MK.short_of_frames(rng.integers(0, 2, 40000).astype(np.uint8))

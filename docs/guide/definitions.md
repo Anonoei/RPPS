@@ -58,6 +58,36 @@ convolutional code, every constellation): a selection that uses none leaves a bl
 With `select_tags`, a definition must pass both. A file that overrides a shipped name belongs to the directory a lookup
 finds it in. `save` (and `--dest`) takes a path's name for its directory.
 
+## Reading the config once
+Every lookup checks the config's files, so an edit is used at once. That is cheap on an SSD and slow on a hard disk or a
+network share, where a first load can take a minute. `rp.config_cache` takes the config as it is and looks at its files no more:
+
+```python
+# docs: skip
+rp.config_cache(True)               # memory only: each definition is read, resolved and built once per process
+rp.config_cache(True, disk=True)    # and the config tree is kept as one local file, which the next process reads in one go
+rp.config_cache(True)               # again: read the files afresh (after a change)
+rp.config_cache(False)              # check every time again (the default)
+```
+```
+export RPPS_CONFIG_CACHE=1          # memory only, from the environment ("disk" for both)
+python -m rpps cache                # build the snapshot (and the package's bytecode) ahead
+python -m rpps cache --status       # is it there, and does it match the files? (exit 1 if not); --rebuild, --clear
+```
+
+- **Memory only** drops the repeated checks: loading every shipped profile again takes 0.27 s of CPU, not 1.3 s; over a
+  network share a repeat load of six profiles went from 3.5 s to 0.02 s.
+- **On disk** drops the first read too. The snapshot is one JSON file in a local cache directory (`~/.cache/rpps`;
+  `RPPS_CACHE_DIR` moves it) with the text of every definition file of the directories searched. A first profile from a share took
+  50 s; from the snapshot, 0.3 s. Building it reads the tree once, 32 files at a time.
+- **It follows the directories searched.** Each set of directories (yours, named or not, with or without `builtin`) has its
+  own snapshot, so `add_config_path`, `use_shipped(False)`, `select_paths` and `select_tags` work as without it. With
+  `builtin` off only the shipped `tags.json` is kept of its tree.
+- **Edits are not seen** until a refresh: a file changed, added or removed outside RPPS reads as it did first
+  (`--status` lists them). What `save` writes is seen. Leave it off while writing definitions.
+
+Within one search (`rp.analysis.profile`) the config is taken as first read in the same way.
+
 ## Only your definitions, or only some standards
 The shipped definitions are many, and the blind tools (survey, identify, solve, the catalogue) try every one that fits.
 Where most of those signals never appear, that time buys nothing. Besides [selected paths](#named-config-paths), two

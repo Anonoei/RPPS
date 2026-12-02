@@ -85,8 +85,7 @@ def _find(bits, marker, max_errors=SENTINEL, min_frames=4):
     L = len(m)
     if len(b) < min_frames*L:
         return None
-    n = 1 << int(np.ceil(np.log2(len(b) + L)))
-    corr = np.fft.irfft(np.fft.rfft(b, n)*np.conj(np.fft.rfft(m, n)), n)[:len(b) - L + 1]
+    corr = np.correlate(b, m, "valid") # (a marker is at most 64 bits: N x L products, eight times the FFT's speed)
     need = L - 2*max_errors - 0.5
     best = None
     for inverted in (False, True):
@@ -167,14 +166,15 @@ def _decodes(code, words):
     flat = (words.reshape(W, -1, 8) == words.reshape(W, -1, 8)[:, :1]).all(axis=(1, 2)) # (one value: any RS code's)
     return int(np.count_nonzero((err >= 0) & ~flat)), W
 
-def _codes_in(body, z_need):
-    """The code in frame bodies (F, B): (name, interleaver, depth, ok, words, z) of the best above z_need, or None"""
+def _codes_in(body, z_need, codes):
+    """The code in frame bodies (F, B): (name, interleaver, depth, ok, words, z) of the best above z_need, or None.
+    codes: `_rs_codes()` (asked once by the caller: each ask lists the config)"""
     F, B = body.shape
     if B % 8:
         return None, 0
     nbytes = B//8
     best, trials = None, 0
-    for name, code in _rs_codes():
+    for name, code in codes:
         n = code.den
         if nbytes % n:
             continue
@@ -200,24 +200,38 @@ def _structure(body, head=64):
     h = np.asarray(body)[:, :head]
     return int(np.count_nonzero((h == h[:1]).all(axis=0))) if len(h) > 1 else 0
 
+def short_of_frames(bits, min_frames=4, min_len=24):
+    """Whether a marker of at least `min_len` bits (one that repeats by chance is rare) repeats in `bits` at one spacing,
+    but fewer than `min_frames` times: the bits may be too few to hold frames, and more of them may show them"""
+    return layer_info(bits, min_frames, min_len=min_len, behind=False)[1]
+
 def layer(bits, min_frames=4, z=None):
     """The frame layer in `bits`: a Frames, or None. None when no marker repeats. The markers that repeat are looked
     behind from the one with the most hits on, and the first with a code that decodes inside is the answer (a short one
     repeats often by chance). With none, the Frames is the commonest's marker and period (code None). z: the z a code
     hypothesis must pass (default: rpps.math.prob.z_critical over the hypotheses tried)"""
+    return layer_info(bits, min_frames, z)[0]
+
+def layer_info(bits, min_frames=4, z=None, min_len=24, behind=True):
+    """(`layer`, `short_of_frames`) in one pass: each marker is correlated with the bits once, a repeat of `min_frames` or more
+    is a frame layer, of two or more (of at least `min_len` bits) but fewer is the bits being too few to show one"""
     bits = np.asarray(bits, dtype=np.uint8).reshape(-1)
-    found = []
+    found, short = [], False
     for ref, m in markers().items():
-        f = _find(bits, m, min_frames=min_frames)
-        if f is not None:
+        f = _find(bits, m, min_frames=2)
+        if f is None:
+            continue
+        if f[2] >= min_frames:
             found.append((f[2], ref, f))
+        elif len(m) >= min_len:
+            short = True
     bare = None
-    for _, ref, at in sorted(found, key=lambda t: -t[0]): # (stable: equal counts in the markers' order)
+    for _, ref, at in sorted(found, key=lambda t: -t[0]) if behind else (): # (stable: equal counts in the markers' order)
         out = _behind(bits, ref, at, z)
         if out.code is not None:
-            return out
+            return out, False
         bare = bare or out
-    return bare
+    return bare, bool(short and bare is None)
 
 def _behind(bits, ref, at, z):
     """The Frames of marker `ref` repeating as `at` (`_find`) says, with the scrambler and code inside, if one decodes"""
@@ -228,13 +242,14 @@ def _behind(bits, ref, at, z):
     out = Frames(marker=ref, inverted=inverted, period=period, first=first, frames=count, scrambler=None,
                  interleaver=None, depth=None, code=None, ok=None, words=None, z=None)
     hyps = []
-    for scr in _scramblers():
+    scrs, codes = _scramblers(), _rs_codes()
+    for scr in scrs:
         try:
             d = body ^ _keystream(scr, body.shape[1])[None, :] if scr else body
         except Exception:
             continue
-        need = z if z is not None else z_critical(max(1, 4*len(_rs_codes())*(1 + len(_scramblers()))))
-        best, _ = _codes_in(d, need)
+        need = z if z is not None else z_critical(max(1, 4*len(codes)*(1 + len(scrs))))
+        best, _ = _codes_in(d, need, codes)
         if best is not None:
             hyps.append((best, scr, _structure(d)))
     if hyps:

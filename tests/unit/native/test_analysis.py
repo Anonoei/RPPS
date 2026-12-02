@@ -58,6 +58,20 @@ def test_rs_count_zeros_matches_python():
         got = R._count_zeros(V, n, EXP, LOG, 8)
         assert all(np.array_equal(a, b) for a, b in zip(ref, got))
 
+def test_rs_count_zeros_vector_and_scalar_loops_agree(monkeypatch):
+    """The GFNI path (8 variants a lane) and the scalar loop count the same, for variants that fill and do not fill a lane,
+    several fields, and a counter that gets near its byte"""
+    from rpps.analysis.code.block import rs as R
+    rng = np.random.default_rng(4)
+    EXP, LOG = R._tables(R.PRIMITIVE[:3])
+    for n, Vn, L, words in ((15, 17, 15*40, 40), (31, 8, 31*9, 8), (7, 1, 60, 3), (20, 9, 15, 5)):
+        V = rng.integers(0, 4, (Vn, L)).astype(np.uint8) # (few values: zeros are common)
+        monkeypatch.setenv("RPPS_NO_GFNI", "1")
+        ref = R._count_zeros(V, n, EXP, LOG, words)
+        monkeypatch.delenv("RPPS_NO_GFNI")
+        got = R._count_zeros(V, n, EXP, LOG, words)
+        assert all(np.array_equal(a, b) for a, b in zip(ref, got))
+
 def test_find_detect():
     from rpps.analysis.spectrum import find as F
     rng = np.random.default_rng(5)

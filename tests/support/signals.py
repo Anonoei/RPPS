@@ -61,13 +61,16 @@ def rrc_psk(n, sps, M=4, beta=0.35, tau=0.0, cfo=0.0, esn0_db=20.0, seed=0, sent
     k = np.arange(-20, int(n/sps) + 20)
     sym = np.exp(2j*np.pi*rng.integers(0, M, len(k))/M + 1j*np.pi/M*(M == 4))
     t = np.arange(n)
-    x = np.zeros(n, complex)
     L = int(np.ceil(10*sps))
-    for kk, s in zip(k, sym):
+    x = np.empty(n, complex)
+    wide = int(2*(L + 1)/sps) + 3 # Symbols whose pulse can reach a sample: a band of them around it
+    for a in range(0, n, 1 << 15): # (samples a block at a time: bounds the (samples, band) arrays)
+        j = t[a:a + (1 << 15)]
+        kk = np.floor((j - L - 1 - tau)/sps).astype(np.int64)[:, None] + np.arange(wide)
         c = tau + kk*sps
-        j0, j1 = int(max(0, np.floor(c - L))), int(min(n, np.ceil(c + L)))
-        if j1 > j0:
-            x[j0:j1] += s*rp.signal.filters.rrc_pulse((t[j0:j1] - c)/sps, beta)
+        ok = (kk >= k[0]) & (kk <= k[-1]) & (np.floor(c - L) <= j[:, None]) & (j[:, None] < np.ceil(c + L))
+        h = rp.signal.filters.rrc_pulse((j[:, None] - c)/sps, beta)
+        x[a:a + len(j)] = (np.where(ok, h, 0)*sym[np.clip(kk - k[0], 0, len(k) - 1)]).sum(axis=1)
     x *= np.exp(2j*np.pi*cfo*t)
     n0 = np.mean(np.abs(x)**2)*sps/10**(esn0_db/10)
     x = x + np.sqrt(n0/2)*(rng.standard_normal(n) + 1j*rng.standard_normal(n))
