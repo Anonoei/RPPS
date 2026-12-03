@@ -157,6 +157,31 @@ def test_bch(rng):
     assert np.array_equal(ref[0], got[0]) and np.array_equal(ref[1], got[1])
     assert list(got[1][:2]) == [5, 12]
 
+@pytest.mark.parametrize("name", ["rs/ccsds_255_223", "rs/ccsds_255_223_dual", "rs/204_188", "rs/p25_24_12",
+                                  "rs/dmr_12_9", "rs/uat_short", "bch/dvbs2_1_4"])
+def test_uncorrectable_words(name, rng):
+    """Words at, just past and far past t errors, and random ones: the kernel refuses (its locator's early reject)
+    exactly what the Python search for roots refuses"""
+    dec = rp.code.load(f"block/{name}").decoder
+    m, t, n = (1, dec.t, dec.den) if name.startswith("bch") else (dec.m, dec.t, dec.den)
+    enc = rp.code.load(f"block/{name}")
+    words = []
+    for n_err, count in ((t, 3), (t + 1, 8), (t + 2, 8), (n//2, 8)):
+        msg = rng.integers(0, 1 << m, dec.num*count)
+        cw = enc.encoder.encode(msg.astype(bool)) if m == 1 else enc.encoder.encode(msg, symbols=True)
+        cw = np.asarray(cw).astype(np.int64).reshape(count, n)
+        for w in cw:
+            w[rng.choice(n, min(n_err, n), replace=False)] ^= rng.integers(1, 1 << m, min(n_err, n))
+        words.append(cw)
+    words.append(rng.integers(0, 1 << m, (40, n)))
+    x = np.concatenate(words).reshape(-1)
+    kw = {} if m == 1 else {"symbols": True}
+    if m == 1:
+        x = x.astype(bool)
+    ref, got = both(lambda: dec.decode(x, status=True, **kw))
+    assert np.array_equal(ref[0], got[0]) and np.array_equal(ref[1], got[1])
+    assert (got[1][:3] >= 0).all()
+
 # --- Polar list decoding: polar_scl against the numpy reference (rpps/code/types/polar.py _scl)
 
 @pytest.mark.parametrize("N,size", [(8, 1), (32, 4), (128, 8), (512, 8), (1024, 16)])

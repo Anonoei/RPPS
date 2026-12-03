@@ -143,7 +143,9 @@ struct GF {
     int64_t q; // size - 1
 
     int64_t mod(int64_t e) const { e %= q; return e < 0 ? e + q : e; }
-    int64_t mul(int64_t a, int64_t b) const { return (a == 0 || b == 0) ? 0 : exp[mod(log[a] + log[b])]; }
+    // A sum of two exponents below q: no division (a decode is mostly these)
+    int64_t add(int64_t a, int64_t b) const { const int64_t e = a + b; return e >= q ? e - q : e; }
+    int64_t mul(int64_t a, int64_t b) const { return (a == 0 || b == 0) ? 0 : exp[add(log[a], log[b])]; }
     int64_t inv(int64_t a) const { return exp[mod(q - log[a])]; }
     int64_t pow_alpha(int64_t e) const { return exp[mod(e)]; }
     int64_t pow(int64_t a, int64_t e) const {
@@ -221,6 +223,27 @@ void berlekamp_massey(const GF &gf, const int64_t *S, int nroots, const std::vec
     }
 }
 
+// Whether sigma (degree L >= 2) has L distinct roots in the field, i.e. divides x^(2^m) - x: x squared m times mod sigma
+// gives x again. The locator of an uncorrectable word almost never does, and this is cheaper than searching it for roots
+bool splits(const GF &gf, const std::vector<int64_t> &sigma, int L) {
+    if (!sigma[L]) return false;
+    const int64_t lead = gf.inv(sigma[L]);
+    std::vector<int64_t> low(L), r(L, 0), s(2*L - 1);
+    for (int i = 0; i < L; i++) low[i] = gf.mul(sigma[i], lead);
+    r[1] = 1;
+    for (int64_t size = 1; size <= gf.q; size *= 2) {
+        std::fill(s.begin(), s.end(), 0);
+        for (int i = 0; i < L; i++) s[2*i] = gf.mul(r[i], r[i]); // (the cross terms cancel in characteristic 2)
+        for (int d = 2*L - 2; d >= L; d--)
+            if (s[d])
+                for (int i = 0; i < L; i++) s[d - L + i] ^= gf.mul(s[d], low[i]);
+        std::copy(s.begin(), s.begin() + L, r.begin());
+    }
+    for (int i = 0; i < L; i++)
+        if (r[i] != (i == 1)) return false;
+    return true;
+}
+
 // Errors (and erasures, sorted unique positions) of one word of length N. false: uncorrectable
 bool correct(const GF &gf, const int64_t *S, long long N, int nroots, int t, int fcr, int prim, bool binary,
              const std::vector<long long> &erasures, std::vector<long long> &pos, std::vector<int64_t> &val) {
@@ -244,6 +267,9 @@ bool correct(const GF &gf, const int64_t *S, long long N, int nroots, int t, int
         berlekamp_massey(gf, S, nroots, nullptr, sigma, L);
         if (L > t) return false;
     }
+    int m = 0;
+    while ((int64_t{1} << m) <= gf.q) m++;
+    if (L >= 2 && static_cast<long long>(m)*L*L < N*(L + 1) && !splits(gf, sigma, L)) return false;
     // Chien search: term i at position k is sigma_i alpha^(-(N-1-k) prim i), so each step to k + 1 adds prim i to its exponent
     std::vector<int64_t> lg(L + 1, 0), inc(L + 1, 0);
     for (int i = 0; i <= L; i++)
@@ -432,7 +458,7 @@ py::array_t<int64_t> rs_count_decodes(carray<int64_t> seg, carray<int64_t> phase
             const int64_t v = x[lo + m];
             run[m] = m && v == x[lo + m - 1] ? run[m - 1] + 1 : 1;
             for (int i = 0; i < nroots; i++) {
-                X[(m + 1)*nroots + i] = X[m*nroots + i] ^ (v ? gf.exp[gf.mod(gf.log[v] + back[i])] : 0);
+                X[(m + 1)*nroots + i] = X[m*nroots + i] ^ (v ? gf.exp[gf.add(gf.log[v], back[i])] : 0);
                 back[i] -= step[i];
                 if (back[i] < 0) back[i] += q;
             }

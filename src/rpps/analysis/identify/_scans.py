@@ -120,16 +120,41 @@ def _block_names(state):
 
 @functools.lru_cache(maxsize=4096)
 def _length_hint(name, state):
-    """The bits a word of block code `name` has, when its definition says so (an "n", or a "length" that is a number), else None"""
+    """At most the bits a word of block code `name` has, when its definition says so without building it (an "n" or a
+    "length" that is a number, or a quasi-cyclic matrix of "shifts" lifted by "z"), else None"""
     from ... import _config, code as coding
     try:
         obj = _config.expand(coding.serial.find(f"block/{name}")) # (a child takes its parent's length)
     except Exception:
         return None
     for key in ("n", "length"):
-        if isinstance(obj.get(key), int) and not isinstance(obj.get(key), bool):
+        if _is_int(obj.get(key)):
             return obj[key]
-    return None
+    return _lifted_length(obj)
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _lifted_length(obj):
+    """The bits sent of a quasi-cyclic code, less those "shorten" and "puncture" take out (what adds bits is left out: a
+    hint may only be short), or None where the definition doesn't say it outright"""
+    shifts, z = obj.get("shifts"), obj.get("z")
+    if not _is_int(z) or not isinstance(shifts, list) or not shifts or not isinstance(shifts[0], list) or "send" in obj:
+        return None
+    n = len(shifts[0])*z
+    for key in ("shorten", "puncture"):
+        v = obj.get(key, [])
+        if key == "shorten" and _is_int(v):
+            n -= v
+        elif isinstance(v, list):
+            n -= len(v)
+        elif isinstance(v, dict) and _is_int(v.get("n")):
+            n -= v["n"]
+        else:
+            return None
+    return n
 
 
 def _load_block(name):
@@ -244,7 +269,7 @@ def _rs_zero(code, seg, n, phases, words, need=0, memo=None):
     # S_1 of every word first: a word not of the code has it nonzero but for 1/256; all of them only for the rest.
     # Every window's at once (`_s1_zero`): the same as code.syndromes(words, 1)[:, 0] == 0
     starts = (np.asarray(phases)[:, None] + (first + np.arange(words))[None, :]*n).reshape(-1)
-    zero = _s1_zero(code, seg, n, memo)[starts]
+    zero = _s1_zero(code, seg, n, starts, memo)
     rest = np.flatnonzero(zero)
     if len(rest):
         rows = seg[starts[rest, None] + np.arange(n)[None, :]]
@@ -253,10 +278,10 @@ def _rs_zero(code, seg, n, phases, words, need=0, memo=None):
     return zero.reshape(len(phases), words).sum(axis=1)
 
 
-def _s1_zero(code, seg, n, memo=None):
-    """Whether the first syndrome of the n-symbol window at every start of seg (field elements) is 0: (len(seg) - n + 1,)
-    bool. S_1(p) = sum_k seg[p + k] b^(n - 1 - k), b = alpha^(fcr prim), is b^(n - 1 + p) times the XOR of
-    x_j = seg[j] b^-j over the window: a prefix XOR gives every window's (zero when that XOR is), where the words one
+def _s1_zero(code, seg, n, starts, memo=None):
+    """Whether the first syndrome of the n-symbol window at each of `starts` of seg (field elements) is 0: bool, starts'
+    shape. S_1(p) = sum_k seg[p + k] b^(n - 1 - k), b = alpha^(fcr prim), is b^(n - 1 + p) times the XOR of
+    x_j = seg[j] b^-j over the window: a prefix XOR gives any window's (zero when that XOR is), where the words one
     by one cost n field products each, at every phase. The prefix depends on seg, the field and b, not on n: memo (a
     dict that goes with seg) keeps it for the next code"""
     gf = code.gf
@@ -273,7 +298,7 @@ def _s1_zero(code, seg, n, memo=None):
         P = np.concatenate(([0], np.bitwise_xor.accumulate(x)))
         if memo is not None:
             memo[key] = P = P.astype(np.uint16) # (field elements)
-    return (P[n:] ^ P[:len(P) - n]) == 0
+    return P[starts + n] == P[starts]
 
 def _rs_ok(code, seg, n, phases, words, need=0):
     """Words that decode (within the code's t errors, rpps.code: errors >= 0) among the last `words` whole codewords at
