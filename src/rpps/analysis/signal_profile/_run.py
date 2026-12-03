@@ -724,8 +724,10 @@ def _prepare(source, picked, sv, index):
     return refit
 
 def _parallel(source, picked, sv, jobs, kw, index, eff):
-    """profile() of `picked` in `jobs` processes (forked, else spawned), a signal a task, results in their order: a box
-    split into carriers gives more, listed after. With `device` the capture goes through the GPU bank once, here, after
+    """profile() of `picked` in `jobs` processes (forked, else spawned), results in their order: a box split into
+    carriers gives more, listed after. A task is a batch of signals read through one channel bank, a batch a process (a
+    task a signal would read and transform the whole capture once for each), the signals dealt out widest last so the
+    batches cost alike. With `device` the capture goes through the GPU bank once, here, after
     the workers are forked (a fork copies the GPU runtime's mappings, which is slow), and each worker is given its
     signal's channel samples; else each worker reads the capture through a bank of its signal's channel"""
     import multiprocessing as mp
@@ -762,15 +764,23 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
         # (each signal's share of the run: by its channel's samples, else equal)
         weight = [max(cost(s), 0) or 1 for s in picked] if channels else [1]*len(picked)
         at = {id(s): k for k, s in enumerate(picked)}
-        asked = {id(s): ex.submit(_parallel_part, at[id(s)], s, {key(s): channels[key(s)]} if key(s) in channels else None)
-                 for s in sorted(picked, key=cost, reverse=True)}
+        order = sorted(picked, key=cost, reverse=True)
+        # (with the bank's output made here, a task has nothing to share: one a signal, the longest first)
+        batches = [[s] for s in order] if channels else [b for b in (order[i::jobs] for i in range(jobs)) if b]
+        asked = [ex.submit(_parallel_part, k, b, {key(s): channels[key(s)] for s in b if key(s) in channels} or None)
+                 for k, b in enumerate(batches)]
+        weight = [sum(weight[at[id(s)]] for s in b) for b in batches]
         try:
-            _wait(list(asked.values()), queue, weight)
+            _wait(asked, queue, weight)
         except BaseException:
             ex.shutdown(wait=False, cancel_futures=True)
             raise
-        got = [asked[id(s)].result() for s in picked]
-    return [g[0] for g in got] + [p for g in got for p in g[1:]]
+        first, extra = {}, {} # (a task's profiles: its signals', then what their boxes split into)
+        for b, f in zip(batches, asked):
+            out = f.result()
+            first.update({id(s): p for s, p in zip(b, out)})
+            extra[id(b[0])] = out[len(b):]
+    return [first[id(s)] for s in picked] + [p for s in picked for p in extra.get(id(s), [])]
 
 def _wait(futures, queue, weight):
     """Until every task is done, its events given here as they come. Each task ends with a None on the queue, so none
@@ -834,14 +844,14 @@ def _parallel_init(job, config, effort, queue):
     _MEMO = sharing()
     _MEMO.__enter__()
 
-def _parallel_part(k, sig, channels):
-    """One signal (already merged and fitted), and with `channels` its channel samples"""
+def _parallel_part(k, sigs, channels):
+    """A batch of signals (already merged and fitted), and with `channels` their channel samples"""
     source, start, sv, kw = _JOB
     if start is not None and hasattr(source, "seek"):
         source.seek(start)
     try:
         with events.watching(None if _QUEUE is None else lambda ev: _QUEUE.put((k, ev)), SignalEvent):
-            return _profile(source, [sig], survey=sv, channels=channels, **kw)
+            return _profile(source, sigs, survey=sv, channels=channels, **kw)
     finally:
         if _QUEUE is not None:
             _QUEUE.put(None)

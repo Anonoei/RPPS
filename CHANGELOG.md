@@ -51,7 +51,8 @@ what to use instead.
 - Faster: no far wider fixed-rate profile is tried on a signal a linear receiver holds cleanly; a search narrowed to
   named config paths no longer walks the config tree at every lookup; listing definitions starts threads only on slow
   storage; DVB-S2 style LDPC codes build faster.
-- `rp.analysis.profile(jobs=)` gives each signal its own task.
+- `rp.analysis.profile(jobs=)` gives each process a batch of the signals, read through one channel bank (its profiles
+  are done a batch at a time).
 - A profile prints within 80 columns, and names its signal by the frequency the survey lists.
 
 ### Fixed
