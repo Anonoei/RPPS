@@ -76,6 +76,10 @@ Command line:
 - Shared options: `--config` and `--effort` on `rx`, `tx`, `survey`, `profile`, `solve` and `identify`; `--only` and
   `--tags` on the four that search; `--quiet`.
 
+- `python -m rpps graph --html` draws the flow chart (branches, data types, which header drives which step) with each
+  step's details on selection, and lists the steps, detection, capture and the tree of definitions used. `graph` also
+  says how much memory the receiver's arrays take, step by step.
+
 Documentation:
 - A Speed guide: measuring, tuning definitions, speed arguments, environment variables, GPU support and tuning to the
   machine.
