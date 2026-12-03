@@ -9,14 +9,66 @@ which profile decodes it, and what is still unsolved.
 --8<-- "examples/unknown_signal.py"
 ```
 
-From the shell: `python -m rpps survey capture.cf32 --fs ...`, `python -m rpps profile ...`, `python -m rpps solve ...`
-(`-h` on each). On a live radio: [examples/live_profile.py](https://github.com/Anonoei/RPPS/blob/main/examples/live_profile.py).
+## From the shell
 
-The blind tools start on at least 65536 symbols (`rpps.analysis.settings.streams.MIN_SYMBOLS`), so give a capture long
-enough to hold them; a profile that verifies on fewer is not held to that. On a wide capture with many signals,
-`rp.analysis.profile(source, jobs=8)` works on several at once, and `device=True` runs the channel bank on a GPU
-([Device kernels](../contributing.md#device-kernels-gpu)). Where the config is on slow storage, see
-[Reading the config once](definitions.md#reading-the-config-once).
+```
+python -m rpps profile capture.cf32 --fs 2e6              # raw samples (--fmt, --cf), .npy with --fs, or SigMF
+python -m rpps profile capture.sigmf-meta --out results/  # each signal written as it finishes; a rerun skips those done
+python -m rpps profile capture.cf32 --fs 2e6 --config my_config --only   # try your own definitions alone
+```
+
+It lists the signals, shows what it is trying with the share done and the time left, prints each profile as it
+finishes, then a summary table. `-v` adds each step's notes, `--signals 0,3` or `--freq` picks signals, `--timing` says
+what took longest. `python -m rpps survey` and `solve` do one part alone; on a live radio see
+[examples/live_profile.py](https://github.com/Anonoei/RPPS/blob/main/examples/live_profile.py).
+
+## Reading a profile
+
+A profile is numbered steps. A step is **found** (a definition covers it), a **guess** (`?`: a blind find), or
+**unsolved** (`!`), which ends the list with what it might be. `profile ...` in the first line names what receives it.
+
+| Unsolved at | What it means | What to try |
+| --- | --- | --- |
+| acquire | no symbol rate stood out | a longer capture; it may not be a linear modulation, or be noise |
+| fec, "no definition fits" | symbols are good, no code is known on them | the blind tools (on by default); your own code definitions |
+| fec, "the symbol rate is doubtful" | the lock is poor | a stronger or cleaner capture; check the box's width |
+| payload | the outer code decodes, what is inside is unknown | it may be scrambled or encrypted data |
+| budget | `--budget` ran out | give it more |
+
+A raised noise floor or a bare carrier is "solved" but has no data (`p.carries_data` is False).
+
+## How long a capture must be
+
+The blind tools start on at least 65536 symbols (`rpps.analysis.settings.streams.MIN_SYMBOLS`): 0.26 s at 250 kBd,
+2.6 s at 25 kBd. A shorter one says so in the unsolved step. A profile that verifies on fewer is not held to that.
+
+## Progress, and results as they come
+
+`progress` is called with each [`rp.analysis.SignalEvent`](integrating.md): what was found and tried, `percent`,
+`remaining` (an estimate), and each profile on a `done` event, before the slowest signal is finished.
+`progress=print` shows it all.
+
+## Speed
+
+| Option | Effect |
+| --- | --- |
+| `jobs=8` | signals at once, each in a process (the shell does this by default) |
+| `signals=`, `freq=` | only these |
+| `seconds=` | how much of the capture each signal is run over |
+| `blind=False` | no blind tools: much faster where no definition fits |
+| `budget=` | seconds of work a signal, then it is left unfinished |
+| `device=True` | the channel bank on a GPU ([Device kernels](../contributing.md#device-kernels-gpu)) |
+
+Where the config is on slow storage, see [Reading the config once](definitions.md#reading-the-config-once).
+
+## Your own definitions
+
+```python
+--8<-- "examples/own_profile.py"
+```
+
+What a profile needs for a search to name it is in
+[Profiles](profiles.md#when-a-blind-search-names-your-profile).
 
 ## Boxes on the signals
 

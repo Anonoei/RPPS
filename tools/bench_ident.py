@@ -4,6 +4,7 @@
     python tools/bench_ident.py --only dvbs/qpsk_3_4 ccsds/tm_rs --esn0 15 10 6 --seeds 1
     python tools/bench_ident.py --variants plain inverted pad neighbour drift
     python tools/bench_ident.py --jobs 6 --update-baseline          # keep it in .benchmarks/ (--check compares)
+    python tools/bench_ident.py --dump a; ...; python tools/bench_ident.py --against a   # every profile unchanged?
 
 Each profile transmits its own signal, as tools/bench_profile.py makes it (`p.tx()`; LTE and NR from rpps.grid.<x>.tx;
 P25 and DMR from tests/support/lmr.py, as their tests build them), with a carrier offset, a phase and a timing offset.
@@ -32,6 +33,7 @@ its stages are the share of the draws that passed. The cases without a tool yet 
 adds one shows up here.
 """
 import argparse
+import json
 import multiprocessing as mp
 import os
 import struct
@@ -171,6 +173,7 @@ def case(name, esn0, variant, seconds, wide, at, seed):
                                 signals=[min(near, key=lambda s: abs(s.mid - off))], blind=True)[0]
         if covers(q.signal):
             out["box"], out["stop_kind"] = 1, ""
+        out["profile"] = {k: v for k, v in q.to_dict().items() if k != "seconds"} # (--dump: all but what varies)
         det = q.det
         if name in LINEAR:
             true = Fs/sps
@@ -193,6 +196,14 @@ def case(name, esn0, variant, seconds, wide, at, seed):
             out["stop_kind"] = "box"
     out["seconds"] = time.perf_counter() - t
     return out
+
+def _dump_name(c):
+    name, esn0, variant, seed = c[0], c[1], c[2], c[-1]
+    return f"{name.replace('/', '_')}__{variant}__{esn0:g}__{seed}.json"
+
+def dumped(c, r):
+    """A case's whole profile as text, the same for the same results"""
+    return json.dumps(r.get("profile", {"error": r.get("error")}), indent=1, sort_keys=True, default=str) + "\n"
 
 def _worker(args, conn):
     try:
@@ -248,6 +259,8 @@ def main(argv=None):
     ap.add_argument("--timeout", type=float, default=900.0, help="seconds a case")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("-v", "--verbose", action="store_true", help="where each draw stopped, in full")
+    ap.add_argument("--dump", metavar="DIR", help="write every case's whole profile here")
+    ap.add_argument("--against", metavar="DIR", help="say which cases' profiles differ from a --dump (same arguments)")
     _bench.add_args(ap)
     a = ap.parse_args(argv)
     names = a.only or list(SIGNALS)
@@ -259,9 +272,17 @@ def main(argv=None):
              for k, n in enumerate(names) for e in a.esn0 for v in a.variants for s in range(a.seeds)]
     print(f"native={rp._accel.available()}  {len(groups)} cases x {a.seeds} seeds  capture {a.wide}x, signal "
           f"{a.place:g} off  {a.jobs} at once\n")
-    rows = {}
+    rows, differ = {}, []
+    if a.dump:
+        Path(a.dump).mkdir(parents=True, exist_ok=True)
     for c, r in run_all(cases, a.jobs, a.timeout):
         rows.setdefault(c[:3], []).append(r)
+        if a.dump:
+            (Path(a.dump)/_dump_name(c)).write_text(dumped(c, r))
+        if a.against:
+            was = Path(a.against)/_dump_name(c)
+            if not was.exists() or was.read_text() != dumped(c, r):
+                differ.append(_dump_name(c))
         if a.verbose:
             n, e, v = c[:3]
             tag = f"{n} {v} @ {e:g} dB seed {c[-1]}"
@@ -310,7 +331,9 @@ def main(argv=None):
         print(f"  Es/N0 error: median {np.median(errs):+.2f} dB, worst {max(errs, key=abs):+.2f} dB")
     print(f"  stops: {', '.join(f'{k} x{c}' for k, c in stops.most_common())}")
     print(f"  errors / timeouts: {nerr}")
-    return _bench.finish(a, rec)
+    if a.against:
+        print(f"  profiles unlike {a.against}: {len(differ)} of {len(cases)}" + "".join(f"\n    {d}" for d in sorted(differ)))
+    return _bench.finish(a, rec) or int(bool(differ))
 
 if __name__ == "__main__":
     sys.exit(main())

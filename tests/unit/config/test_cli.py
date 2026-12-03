@@ -125,9 +125,11 @@ def test_survey_and_profile_a_capture(tmp_path, capsys):
     assert cli.main(["survey", *args]) == 0
     out = capsys.readouterr().out
     assert "1 signals" in out and "MS/s" in out
-    assert cli.main(["profile", *args, "--signals", "0", "--blocks", "4", "--no-blind", "--json", str(tmp_path/"p.jsonl")]) == 0
+    assert cli.main(["profile", *args, "--signals", "0", "--seconds", "0.065536", "--no-blind", "--json", str(tmp_path/"p.jsonl")]) == 0
     lines = (tmp_path/"p.jsonl").read_text().splitlines()
     assert len(lines) == 1 and json.loads(lines[0])["file"].endswith("cap.cf32")
+    got = capsys.readouterr()
+    assert "signal 0:" in got.out and "read" in got.err and "done" not in got.err
 
 @pytest.mark.parametrize("fmt", ["bytes", "bits"])
 def test_solve_reads_packed_and_unpacked_bit_files(fmt, tmp_path, capsys):

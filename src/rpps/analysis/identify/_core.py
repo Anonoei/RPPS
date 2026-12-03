@@ -15,6 +15,7 @@ from ._detection import CodeDetection
 from ._profiles import _finish, _profile_codes
 from ._scans import config_blocks, decode_tail, detect_fec, guess_block, scan_block, scan_rs
 from ._streams import _constellation, bit_streams, diff_alphabets, repeat_period
+from ... import events
 from .. import settings
 
 def identify(symbols, constellation, names=None, blind=False, differential=True, profiles=True, baud=None, prior=None, measured=None):
@@ -46,6 +47,8 @@ def identify(symbols, constellation, names=None, blind=False, differential=True,
         if out.found and not _identify(y[:P], constellation, names, False, differential, False, baud, None, measured).found:
             out = _identify(y[:P], constellation, names, blind, differential, profiles, baud, None, measured)
         out.repeat, out.complete = P, True # More symbols are more copies
+    if blind and len(y) < settings.streams.MIN_SYMBOLS:
+        out.blind_short = len(y) # (said, not left to look as if they had found nothing)
     return out
 
 def _identify(symbols, constellation, names, blind, differential, profiles, baud, prior, measured):
@@ -78,6 +81,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
     if same and prior.kind == "conv":
         rep = prior.report # (the convolutional tier's own report: the pick below makes the same choice)
     else:
+        events.emit("trying", "configured convolutional codes")
         hyps, trials = scan_defined_conv(head, names, llrs=_llrs(y[:settings.streams.CONV_SYMBOLS], c, head))
         rep = Report(hyps, trials, None)
     tried.append(rep)
@@ -104,6 +108,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
         steps = pre + symbol_steps(key) + [{"sync": "puncture", "conv": out.name},
                                            {"code": "conv", "name": out.name}]
         info = decode_tail(bit_streams(y, c, differential, keys=[key])[key], cached("/".join(conv.coding)))
+        events.emit("trying", f"what is inside {out.name}")
         # Frames behind a marker first, the code inside them (CCSDS TM concatenated): found, a Reed-Solomon scan over
         # every phase of the stream has nothing to add (it costs seconds on a stream whose code is in its frames)
         fl = layer(info)
@@ -147,6 +152,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
         out.steps = steps
         return _finish(out, c, profiles, baud, measured)
 
+    events.emit("trying", "frames behind a sync marker")
     found, short = _framed_layer(y, c, differential)
     if found is not None:
         key, fl = found
@@ -157,6 +163,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
         out.steps = pre + symbol_steps(key) + fl.steps
         return _finish(out, c, profiles, baud, measured)
 
+    events.emit("trying", "HDLC framing")
     hyps, trials = scan_hdlc(head)
     hyps = [h for h in hyps if h.params["polarity"] == 0] # Another map gives the other polarity: the profile has none
     rep = Report(hyps, trials, None)
@@ -168,6 +175,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
         out.steps = pre + symbol_steps(out.stream) + [{"code": "uncoded"}, {"link": "frame", "name": out.name}]
         return _finish(out, c, profiles, baud, measured)
 
+    events.emit("trying", "configured block codes")
     hyps, trials = [], 0
     blocks = config_blocks(max(len(b) for b in head.values())//settings.scans.MIN_WORDS if head else None)
     for key, bits in head.items():

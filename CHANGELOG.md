@@ -6,6 +6,37 @@ what to use instead.
 
 ## Unreleased
 
+### Added
+- `rp.analysis.profile` reports as it goes: `progress=` gets an `rp.analysis.SignalEvent` (an `rp.Event`) for what is
+  found and tried, with percent done and time left, and each signal's profile as soon as it is final.
+- `rp.analysis.profile(seconds=, max_seconds=, budget=)`; `paths=` takes directories of your own definitions.
+- A profile that holds the code found and more is named when its own checks pass, or listed as possible when it has
+  none. `rp.profile.unreachable(name)` says why a search can never name one.
+- `SignalProfile.seconds`, `.carries_data`, `.text(short=True)`.
+- `rpps profile`: live progress, a summary table, `.npy` and SigMF files, `--config`/`--only`, `--out` (resumable),
+  `--jobs`, `--freq`, `--seconds`, `--budget`, `--timing`, `-v`.
+- `rpps check <config directory>` checks every definition in it.
+
+### Changed
+- Faster: no far wider fixed-rate profile is tried on a signal a linear receiver holds cleanly; a search narrowed to
+  named config paths no longer walks the config tree at every lookup.
+- `rp.analysis.profile(jobs=)` gives each signal its own task.
+- A profile prints within 80 columns, and names its signal by the frequency the survey lists.
+
+### Fixed
+- `sync.detect` on a short input no longer trusts the spectrum's roll-off alone, which reads far high there (0.8.2 took
+  0.5 for 0.35, and read 32QAM as 16APSK more often the cleaner it was).
+- A profile no longer loses a clean lock to notches that repeating data makes in its spectrum.
+- A profile says when the blind tools did not run for too few symbols, and how much capture they need.
+- A product code with an `"offset"` loads.
+
+### Breaking
+- `rp.analysis.profile(progress=)` is called with one `SignalEvent`, not `(stage, done, total, left)`; one that raises
+  ends the run.
+- `rp.analysis.profile`'s arguments after `freq` are keyword-only; `channels` and `prepared` are gone.
+- `blocks`, `block` and `max_blocks` are deprecated for `seconds` and `max_seconds`.
+- `rpps profile --blocks` is `--seconds`.
+
 ## 0.8.2 (2026-12-02)
 
 ### Added

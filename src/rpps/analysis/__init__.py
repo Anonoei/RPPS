@@ -102,6 +102,6 @@ from . import spectrum, modulation, sequence, code, framing, burst
 from . import result, identify
 from . import signal_profile
 from . import catalogue
-from .signal_profile import profile, SignalProfile
+from .signal_profile import profile, SignalProfile, SignalEvent
 from .spectrum.signal import Signal, Burst, Survey, Channel, find_signals, measure_band, survey, welch, noise_floor
 from .spectrum.psd import psd, vbw, vbw_calc

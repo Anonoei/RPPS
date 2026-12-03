@@ -2,6 +2,7 @@
 import numpy as np
 
 from ...code.coding import puncture_period
+from ... import events
 from ..result import Hypothesis, Report
 from ..code.conv.mother import guess_conv
 from ..framing.bits import scan_hdlc
@@ -39,6 +40,7 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame
             return [(h[0], g)]
         return blind_block.solve_block(b) if with_block else []
 
+    events.emit("trying", "blind: Reed-Solomon, block codes and scramblers on the bits")
     bits = np.asarray(bits, dtype=np.uint8)
     found = code_layer(bits)
     if found:
@@ -140,6 +142,7 @@ def _blind(head, c, y=None):
     """With no configured code: a known mother code with a puncture pattern none of them has (then what is inside it), or
     a binary block code, on the channel bits (y: the symbols, for soft values). [(hypothesis, Guess or None)], outermost
     first, or []"""
+    events.emit("trying", "blind: a punctured mother code")
     hyps, trials = puncture.search(head)
     v, g = puncture.best(hyps, trials)
     if v is not None:
@@ -150,6 +153,7 @@ def _blind(head, c, y=None):
         return [(v, g)] + solve(info)
     # A convolutional code no definition has, before block codes: a convolutional code is a linear code over any block
     # length too, and the block search would name it one (scan_conv relabels short periodic checks as linear-block)
+    events.emit("trying", "blind: a convolutional code")
     sub = {k: v for k, v in head.items() if k[0] == "abs"}
     cv = detect_fec(sub, blocks=False, max_offsets=32, llrs=_llrs(y, c, sub) if y is not None else None).verdict
     if cv is not None and cv.kind == "conv":
@@ -163,6 +167,7 @@ def _blind(head, c, y=None):
             return [(cv, g)] + solve(info)
     # Every map: one that swaps the bits within a symbol cuts across codewords of odd length, and can still show weaker
     # structure at a multiple of it, so the shortest code (then the most checks) of all the maps is the one
+    events.emit("trying", "blind: a block code")
     best = None
     for key, bits in _distinct(head, c).items():
         llr = None

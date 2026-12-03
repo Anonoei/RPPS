@@ -58,6 +58,11 @@ convolutional code, every constellation): a selection that uses none leaves a bl
 With `select_tags`, a definition must pass both. A file that overrides a shipped name belongs to the directory a lookup
 finds it in. `save` (and `--dest`) takes a path's name for its directory.
 
+To profile a capture against your own definitions alone, give the directory itself:
+`rp.analysis.profile(source, paths=["my_config"])`, or `rpps profile capture.cf32 --fs 2e6 --config my_config --only`.
+What your definitions use from the shipped ones is still found. `python -m rpps check my_config` checks every file of
+the directory, and `python -m rpps fmt my_config` rewrites old keys.
+
 ## Reading the config once
 Every lookup checks the config's files, so an edit is used at once. That is cheap on an SSD and slow on a hard disk or a
 network share, where a first load can take a minute. `rp.config_cache` takes the config as it is and looks at its files no more:

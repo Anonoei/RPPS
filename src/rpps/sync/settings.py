@@ -16,7 +16,8 @@ class acquire: # rpps.sync.acquire
     SURE = 0.8 # |E s^M| that would have shown at a lower power (32QAM's 0.73 at 8 falls short of a line at times)
     HELD = 0.5 # What a line holds of unit symbols' power M to count: less may be a part of them (a BPSK preamble)
     LINE_MIN = 256 # Symbols under which no line is looked for
-    BETAS = (0.2, 0.25, 0.35) # The roll-offs tried when the spectrum gives none (too few samples): the spectrum's nearest standard one (rate.ROLLOFFS) is the only one otherwise
+    BETAS = (0.2, 0.25, 0.35) # The roll-offs tried when the spectrum gives none, and beside its own on a short input
+    ROLLOFF_SYMBOLS = 8192 # Symbols from which the spectrum's roll-off is trusted alone: at 2048 it reads 0.35 as 0.54 (median)
     ONSET_BLOCK = 256 # Samples a block of `onset`'s power profile
     ONSET_LEVEL = 0.25 # A block under this share of the median block's power is before the signal comes on
 

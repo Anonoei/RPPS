@@ -5,6 +5,7 @@
     for p in profiles:
         print(p)                       # numbered steps; an unsolved one ends the list with its top candidates
     p.solved, p.to_dict(), p.rx()      # whether every step is known, a JSON-able form, the receiver (when solved)
+    rp.analysis.profile(src, progress=print)   # what is found and tried, as it goes (SignalEvent, rpps.events)
 
 Each signal goes through the chain once: its channel (every signal's from one rp.signal.FFTBank: one FFT of the
 capture a hop for all of them), Acquire (rate, modulation, offset), the
@@ -19,4 +20,5 @@ softmax over their z-scores (a clear leader near 100%, close calls shared).
 from ._result import FOUND, GUESS, UNSOLVED, Step, SignalProfile, weights, _guess_steps
 from ._framed import framed, preamble_offset, _header_ids
 from ._measures import esn0_gap, carrier_share, _strong
+from ._events import SignalEvent
 from ._run import profile, _refit

@@ -23,12 +23,14 @@ class CodeDetection:
     profile_ties: (name, params) of the other shipped profiles with the same steps as `profile_name` (siblings the code does not
         tell apart: what is past it does, `rpps.analysis.signal_profile.deeper`)
     short_frames: a sync marker repeats in the symbols, but too few times to hold frames: more symbols may show them
+    blind_short: the symbols there were, when blind analysis was asked for and not run for having too few
+        (settings.streams.MIN_SYMBOLS)
     guesses: with blind, the `Guess`es for what no definition covers (a code, an RS code or a scrambler inside a convolutional
         code, see `solve`), outermost first; they are in `inner` but never in `steps`: save one to decode with it
     """
     __slots__ = ("found", "complete", "mod", "kind", "name", "stream", "equivalent", "offset", "period", "inner",
                  "steps", "profile_name", "profile_params", "target", "correction", "z", "mismatch", "baseline", "report", "guesses", "n",
-                 "slips", "latency", "payload", "repeat", "inverted", "profile_ties", "short_frames")
+                 "slips", "latency", "payload", "repeat", "inverted", "profile_ties", "short_frames", "blind_short")
 
     def __init__(self, **kw):
         for k in self.__slots__:

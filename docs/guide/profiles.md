@@ -544,6 +544,20 @@ print(rp.profile.fits("ble/adv", baud=250e3))                     # its rate is 
 print(sorted({n for n, _ in rp.profile.candidates(baud=27.5e6)})) # the open-rate profiles: CCSDS, DVB-S, DVB-S2
 ```
 
+## When a blind search names your profile
+
+`rp.analysis.profile` names a profile in one of three ways:
+
+| Way | What the profile needs |
+| --- | --- |
+| By its code | the same constellation and codes as were found on the symbols, line codes and markers included |
+| By running it | a constellation and codes that hold what was found and more, and a check of its own that passes (a link layer's CRC, a checked message). With no check it is listed as possible, never named |
+| By finding its frames | a frame sync with a header's preamble, or `"requires"` fixing `baud`, `Fs` and `bw`; and a check that passes |
+
+It is left out when it says `"blind": false`, when `"requires"` rules the signal out (above), or, on a signal a linear
+receiver holds cleanly, when its channel is over twice the signal's width. `rp.profile.unreachable(name)` says why a
+search can never name one, and `python -m rpps check my_config` says so for every profile of a directory.
+
 ## More than one core
 
 A profile marks where its frame-parallel region starts; `p.rx(parallel=rp.parallel.Parallel(kind, workers=n))` runs it

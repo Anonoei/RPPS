@@ -192,10 +192,36 @@ def cmd_show(args):
     return 0
 
 
+def _check_folder(rp, root):
+    """Every definition of a config directory at once: what is wrong, and the profiles a blind search never names"""
+    rp.add_config_path(root)
+    files = [f for f in sorted(root.rglob("*.json")) if len(f.relative_to(root).parts) > 1]
+    bad = 0
+    for f in files:
+        rel = f.relative_to(root).with_suffix("")
+        ref = "/".join(rel.parts[1:]) if rel.parts[0] == "profile" else rel.as_posix()
+        try:
+            r = rp.profile.check(ref)
+        except (FileNotFoundError, rp.errors.ConfigError) as e:
+            bad += 1
+            print(f"{rel.as_posix()}: error: {e}")
+            continue
+        bad += not r.ok
+        for kind, items in (("error", r.errors), ("warning", r.warnings)):
+            for x in items:
+                print(f"{rel.as_posix()}: {kind}: {x}")
+        if r.unreachable:
+            print(f"{rel.as_posix()}: note: a blind search never names it: {r.unreachable}")
+    print(f"{len(files)} definitions, {bad} with errors")
+    return 1 if bad else 0
+
+
 def cmd_check(args):
     """Whether a definition is right: every variant's errors and unused keys, the steps, and with --loopback what a
     transmission of random bytes gives back (rpps.profile.check)"""
     import rpps as rp
+    if Path(args.ref).is_dir():
+        return _check_folder(rp, Path(args.ref))
     try:
         r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, **_params(args.param))
     except (FileNotFoundError, rp.errors.ConfigError) as e:
@@ -408,7 +434,7 @@ def cmd_fmt(args):
     import rpps # noqa: F401 (registers every resource's loaders)
     from rpps._config import PATH_CONFIG, format_json, join_comments, domains, file_obj
     root = Path(args.dir) if args.dir else PATH_CONFIG
-    changed, bad = [], []
+    changed, bad, why = [], [], {}
     for f in sorted(root.rglob("*.json")):
         obj = json.loads(f.read_text())
         rel = f.relative_to(root).with_suffix("").parts
@@ -422,10 +448,11 @@ def cmd_fmt(args):
         assert join_comments(json.loads(text)) == join_comments(obj), f # (a long comment is cut into lines)
         if text != f.read_text():
             changed.append(f)
+            why[f] = 'has "base" (the folder says it)' if '"base"' in f.read_text() and "base" not in obj else "style"
             if not args.check:
                 f.write_text(text)
     for f in changed:
-        print(f.relative_to(root))
+        print(f"{f.relative_to(root)}" + (f": {why[f]}" if args.check else ""))
     for b in bad:
         print(b, file=sys.stderr)
     return 1 if bad or (changed and args.check) else 0
@@ -450,28 +477,186 @@ def cmd_survey(args):
     return 0
 
 
+class _ProfileView:
+    """`rpps profile`'s progress, on stderr: on a terminal a line for the capture and one for each signal being worked on,
+    redrawn in place; else a line for each thing found or tried"""
+    def __init__(self, stream=None):
+        self.stream = stream or sys.stderr
+        self.tty = self.stream.isatty()
+        self.lines, self.drawn, self.tenth = {}, 0, None
+
+    def __call__(self, ev):
+        if ev.kind == "survey":
+            return
+        key = None if ev.freq is None else (ev.signal, ev.freq)
+        if ev.kind == "done":
+            self.lines.pop(key, None)
+            self.lines.pop(None, None)
+        elif self.tty:
+            self.lines[key] = " ".join(str(ev).split("\n")[0:2])
+            self.clear()
+            self.draw()
+        elif ev.kind == "read": # (a line a tenth of the way)
+            tenth = (ev.what, 10*ev.done//ev.total)
+            if tenth != self.tenth:
+                self.tenth = tenth
+                print(ev, file=self.stream, flush=True)
+        else:
+            print(ev, file=self.stream, flush=True)
+
+    def clear(self):
+        if self.drawn:
+            self.stream.write(f"\x1b[{self.drawn}F\x1b[J")
+            self.drawn = 0
+
+    def draw(self):
+        width = shutil.get_terminal_size().columns - 1
+        for line in self.lines.values():
+            self.stream.write(line.split("\n")[0][:width] + "\n")
+        self.drawn = len(self.lines)
+        self.stream.flush()
+
+
+def _capture(rp, args):
+    """The source `rpps profile` reads, and what it took it to be, in words"""
+    name = str(args.file)
+    if name.endswith((".sigmf-meta", ".sigmf-data", ".sigmf")):
+        src = rp.source.SigMF(name)
+        return src, f"{name}: SigMF, {src.Fs/1e6:g} MS/s at {src.cf/1e6:g} MHz, {src.datatype} (its metadata)"
+    if args.fs is None:
+        raise ValueError(f"{name}: give --fs (only a SigMF recording says its own sample rate)")
+    if name.endswith(".npy"):
+        import numpy as np
+        src = rp.source.Memory(np.load(name), Fs=args.fs, cf=args.cf)
+        return src, f"{name}: {len(src.samples)} {src.samples.dtype} samples, {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz"
+    return (rp.source.File(args.fmt, name, Fs=args.fs, cf=args.cf),
+            f"{name}: {args.fmt} (--fmt), {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz (--cf)")
+
+
+def _timing(times, ev, top=3):
+    """The longest of what was tried on the signal a "done" event is of: [(what, seconds until the next)]"""
+    seen = times.get((ev.signal, ev.freq), [])
+    took = {}
+    for (what, t), (_, after) in zip(seen, seen[1:] + [("", ev.elapsed)]):
+        took[what] = took.get(what, 0.0) + after - t
+    return sorted(took.items(), key=lambda kv: -kv[1])[:top]
+
+
+def _summary(profiles):
+    """A line a signal within 80 columns, profiles alike (rate, modulation, code, outcome) together"""
+    rows = {}
+    for p in profiles:
+        det = p.det
+        code = next((s.what.split()[1] if s.what.startswith("conv ") else s.what.split()[-1] for s in p.steps
+                     if s.kind == "fec" and s.status != "unsolved" and s.what), "-")
+        end = p.profile_name or ("no data" if not p.carries_data else "solved" if p.solved else
+                                 f"at {p.unsolved.kind}" if p.unsolved is not None else "?")
+        key = ("-" if det is None else f"{det.baud/1e3:.4g}", "-" if det is None else det.mod, code[:22], end[:22])
+        rows.setdefault(key, []).append(p)
+    out = [f"{'n':>3} {'MHz':>11} {'kBd':>8} {'mod':<7} {'code':<22} {'profile / stop':<22}"]
+    for (baud, mod, code, end), ps in sorted(rows.items(), key=lambda kv: -len(kv[1])):
+        s = ps[0].signal
+        mhz = f"{s.freq/1e6:+.4f}" if s is not None else "-"
+        out.append(f"{len(ps):>3} {mhz:>11} {baud:>8} {mod:<7} {code:<22} {end:<22}"[:79])
+    secs = sum(p.seconds for p in profiles)
+    out.append(f"{len(profiles)} profiles, {sum(p.solved and p.carries_data for p in profiles)} solved, "
+               f"{sum(bool(p.profile_name) for p in profiles)} named, {secs:.0f} s of work")
+    return "\n".join(out)
+
+
 def cmd_profile(args):
     """Profile every signal (or the chosen ones) of a capture: each step that processes it, what it might be where not"""
+    if args.jobs != 1: # (one BLAS thread a worker; before numpy is loaded)
+        for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+            os.environ.setdefault(v, "1")
     import rpps as rp
-    src = rp.source.File(args.fmt, args.file, Fs=args.fs, cf=args.cf)
+    paths = None
+    if args.config:
+        for d in args.config:
+            rp.add_config_path(d)
+        if args.only:
+            paths = args.config
+    elif args.only:
+        print("--only takes the directories --config names", file=sys.stderr)
+        return 1
+    try:
+        src, said = _capture(rp, args)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(said)
     sv = rp.analysis.survey(src, samples=args.samples)
     idx = None if not args.signals else [int(x) for x in args.signals.split(",")]
-    print(f"{src.path}: {len(sv)} signals")
+    print(f"{len(sv)} signals")
     for i, s in enumerate(sv):
         print(f"  {i:>2}  {s.describe()}")
+    sys.stdout.flush()
+    count = 1 if args.freq is not None else len(sv) if idx is None else len(idx)
+    jobs = args.jobs or max(1, min(count, (os.cpu_count() or 1)*9//16))
+    view = None if args.quiet else _ProfileView()
     out = open(args.json, "a") if args.json else None
-    for k, p in enumerate(rp.analysis.profile(src, signals=idx, survey=sv, blocks=args.blocks, blind=not args.no_blind)):
-        print(f"\n{p}")
-        if args.save and p.fec is not None and p.fec.found and not p.fec.profile_name:
-            at = re.match(r"signal (\d+)", p.name) # (its survey index)
-            try:
-                print(f"wrote {p.fec.save(f'{args.save}_{at[1] if at else k}', args.dest)}")
-            except (FileExistsError, rp.errors.ConfigError) as e:
-                print(f"profile --save: {e}", file=sys.stderr)
+    shown, kept = [], None
+    if args.out:
+        kept = Path(args.out)
+        kept.mkdir(parents=True, exist_ok=True)
+        # (what makes a signal's profile: a rerun with the same of these skips those written)
+        stat = Path(args.file).stat()
+        run = [str(Path(args.file).resolve()), stat.st_size, stat.st_mtime_ns, args.fs, args.fmt, args.cf, args.seconds,
+               args.no_blind, args.config, args.only, args.budget, rp.__version__]
+        idx = list(range(len(sv))) if idx is None else idx
+        if args.freq is None:
+            done = {i for i in idx if (f := kept/f"signal_{i}.json").exists() and json.loads(f.read_text())["run"] == run}
+            if done:
+                print(f"{len(done)} signals already in {kept}, skipped")
+            idx = [i for i in idx if i not in done]
+            count = len(idx)
+            if not idx:
+                return 0
+
+    def progress(ev):
+        if view is not None:
+            view.clear()
+        if ev.kind == "done": # Each profile as soon as it is final
+            p, k = ev.profile, len(shown)
+            shown.append(p)
+            if view is not None:
+                view(ev)
+            print(f"\n{p.text(short=not args.verbose)}", flush=True)
+            if args.timing:
+                print(f"     {p.seconds:.1f} s: " + ", ".join(f"{w} {t:.1f} s" for w, t in _timing(times, ev)), flush=True)
+            if kept is not None:
+                at = re.match(r"signal (\d+)((?:\.\d+)?)", p.name)
+                stem = f"signal_{at[1]}{at[2]}" if at else f"extra_{k}"
+                (kept/f"{stem}.txt").write_text(f"{p}\n")
+                (kept/f"{stem}.json").write_text(json.dumps({"run": run, "profile": p.to_dict()}, default=str) + "\n")
+            if args.save and p.fec is not None and p.fec.found and not p.fec.profile_name:
+                at = re.match(r"signal (\d+)", p.name) # (its survey index)
+                try:
+                    print(f"wrote {p.fec.save(f'{args.save}_{at[1] if at else k}', args.dest)}")
+                except (FileExistsError, rp.errors.ConfigError) as e:
+                    print(f"profile --save: {e}", file=sys.stderr)
+            if out:
+                out.write(json.dumps({"file": str(args.file), "mid": p.signal.mid, "profile": p.to_dict()}, default=str) + "\n")
+                out.flush()
+            if view is not None:
+                view.draw()
+        else:
+            if ev.kind == "trying" and ev.freq is not None:
+                times.setdefault((ev.signal, ev.freq), []).append((ev.what, ev.elapsed))
+            if view is not None:
+                view(ev)
+
+    times = {}
+    try:
+        rp.analysis.profile(src, signals=idx, freq=args.freq, survey=sv, seconds=args.seconds, blind=not args.no_blind,
+                            jobs=jobs, progress=progress, paths=paths, budget=args.budget)
+        if shown:
+            print("\n" + _summary(shown))
+    finally:
+        if view is not None:
+            view.clear()
         if out:
-            out.write(json.dumps({"file": str(args.file), "mid": p.signal.mid, "profile": p.to_dict()}, default=str) + "\n")
-    if out:
-        out.close()
+            out.close()
     return 0
 
 
@@ -667,7 +852,7 @@ def main(argv=None):
     p_show.set_defaults(fn=cmd_show)
 
     p_ck = sub.add_parser("check", help="whether a definition or profile is right: every error at once, a loopback")
-    p_ck.add_argument("ref", help="a profile's name, <resource>/<name>, or a .json file")
+    p_ck.add_argument("ref", help="a profile's name, <resource>/<name>, a .json file, or a config directory")
     p_ck.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
     p_ck.add_argument("--loopback", action="store_true", help="transmit random bytes through the profile and receive them")
     p_ck.add_argument("--bytes", type=int, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
@@ -747,13 +932,23 @@ def main(argv=None):
     p_sv.set_defaults(fn=cmd_survey)
 
     p_pr = sub.add_parser("profile", help="every step that processes each signal of a capture, and what is unknown")
-    p_pr.add_argument("file", help="capture file")
-    p_pr.add_argument("--fs", type=float, required=True, help="sample rate [Hz]")
+    p_pr.add_argument("file", help="capture: raw samples, .npy, or a SigMF recording")
+    p_pr.add_argument("--fs", type=float, help="sample rate [Hz] (a SigMF recording says its own)")
     p_pr.add_argument("--fmt", default="cf32", help="sample format (default: cf32); a gqrx .cs16 is ci16t")
     p_pr.add_argument("--cf", type=float, default=0.0, help="centre frequency [Hz] (default: 0)")
     p_pr.add_argument("--samples", type=int, default=2**17, help="samples the survey reads (default: 131072)")
     p_pr.add_argument("--signals", help="only these, by survey index: 0,3")
-    p_pr.add_argument("--blocks", type=int, default=450, help="blocks of 16384 samples each chain runs over (default: 450)")
+    p_pr.add_argument("--freq", type=float, help="instead, only the one nearest this frequency (Hz from the centre)")
+    p_pr.add_argument("--seconds", type=float, help="how much of the capture each chain runs over (default: 7372800 samples)")
+    p_pr.add_argument("--jobs", type=int, default=0, help="signals at once, each a process (default: one a signal, up to "
+                      "about 60%% of the cores)")
+    p_pr.add_argument("--quiet", action="store_true", help="no progress on stderr")
+    p_pr.add_argument("-v", "--verbose", action="store_true", help="each step's notes too")
+    p_pr.add_argument("--config", action="append", metavar="DIR", help="a directory of definitions of your own (repeatable)")
+    p_pr.add_argument("--only", action="store_true", help="try only --config's definitions (what they use is still found)")
+    p_pr.add_argument("--out", metavar="DIR", help="write each profile here as it finishes; a rerun skips those done")
+    p_pr.add_argument("--budget", type=float, help="seconds of work a signal, then it is left unfinished")
+    p_pr.add_argument("--timing", action="store_true", help="after each profile, what took it longest")
     p_pr.add_argument("--no-blind", action="store_true", help="skip the blind tools where no definition fits (faster)")
     p_pr.add_argument("--json", help="also append each profile as a JSON line here")
     p_pr.add_argument("--save", metavar="NAME", help="save the profile of each signal decoded with no shipped profile as "

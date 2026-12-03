@@ -324,7 +324,8 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
 
     x: complex baseband at Fs, with the signal of interest centred and filtered
     names: candidate modulations, default `candidates()`'s (the PSK, QAM and APSK definitions)
-    betas: RRC roll-offs to try; None: the standard roll-off the spectrum's stands for (rate.standard_rolloff of rate.find_rolloff: the likelihood can't
+    betas: RRC roll-offs to try; None: on under settings.acquire.ROLLOFF_SYMBOLS symbols, settings.acquire.BETAS and
+    the spectrum's; else the standard roll-off the spectrum's stands for (rate.standard_rolloff of rate.find_rolloff: the likelihood can't
     tell 0.05 from 0.15, the edges can; the edges read high, so it floors; a wrong neighbour costs under 0.1 dB of Es/N0), which `rolloff` records, or
     settings.acquire.BETAS when the spectrum gives none
     baud: the symbol rate when already known (a channel plan, rpps.analysis.spectrum.cyclic): timing refines it, no search
@@ -348,7 +349,12 @@ def _detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evi
     rolloff = None
     if betas is None:
         rolloff = find_rolloff(x, Fs, baud0)[0] if baud0 > 0 else None
-        betas = (standard_rolloff(rolloff),) if rolloff is not None else settings.acquire.BETAS
+        if rolloff is None:
+            betas = settings.acquire.BETAS
+        elif len(x)*baud0/Fs >= settings.acquire.ROLLOFF_SYMBOLS:
+            betas = (standard_rolloff(rolloff),)
+        else: # (a short spectrum reads far high, 0.35 as 0.54: the common ones too, and the matched filter's fit decides)
+            betas = tuple(sorted(set(settings.acquire.BETAS) | {standard_rolloff(rolloff)}))
     best = None
     for beta in betas:
         sps, tau = track_timing(x, Fs/baud0, beta, span)

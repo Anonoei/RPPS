@@ -506,7 +506,18 @@ _NOT_REFS = ("comment", "ref", "title", "tags", "examples", "guess", "signal", "
 
 def _in_selected_paths():
     """str(file) of every definition of a selected directory (the one a lookup finds), and of every definition one of
-    those names, and so on: through each variant its params' choices make, so a name put together from them counts"""
+    those names, and so on: through each variant its params' choices make, so a name put together from them counts.
+    Within a search (`search_memo`) worked out once: the walk that tells whether a file changed is most of a narrowed
+    search's time otherwise"""
+    memo = search_memo()
+    if memo is None:
+        return _selected_used()
+    key = ("selected", state())
+    if key not in memo:
+        memo[key] = _selected_used()
+    return memo[key]
+
+def _selected_used():
     key = (state(), () if _FROZEN else tuple(_fingerprint(r) for r in roots()))
     if (hit := _PATHS_USED.get(key)) is not None:
         return hit
@@ -1232,7 +1243,7 @@ def _expand(path, _chain, files):
     raw = read_raw(path)
     base = file_base(path)
     if "base" in raw:
-        raise ConfigError(f"{path}: \"base\" is the folder the file is in ({base!r}), take the key out")
+        raise ConfigError(f"{path}: \"base\" is the folder the file is in ({base!r}), take the key out (python -m rpps fmt <config dir> does)")
     obj = {"base": base, **join_comments(raw, str(path))}
     ref = obj.get("extends")
     if ref is None:

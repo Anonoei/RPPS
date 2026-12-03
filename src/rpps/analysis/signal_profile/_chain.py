@@ -4,10 +4,30 @@ import traceback
 import numpy as np
 
 from ...sync.rolloff import measured_rolloff
-from ._framed import deeper, framed, ties
+from ._framed import _load, _run, _weak, deeper, evidence, framed, ties
 from ._measures import _strong, _waveform_detail, carrier_share, esn0_gap
 from ._result import FOUND, GUESS, SignalProfile, Step, UNSOLVED, _code_steps, _guess_steps, weights
+from ... import events
 from .. import settings
+
+def _too_short(fec, det):
+    """Why the blind tools did not run"""
+    need = settings.streams.MIN_SYMBOLS
+    time = f" (about {need/det.baud:.2g} s of capture)" if det is not None and det.baud else ""
+    return f"the blind tools did not run: {fec.blind_short} symbols, {need} needed{time}"
+
+def _could_check(steps, found):
+    """Whether profile steps add, to those found, something that could have checked them (a block code, framing, a link
+    layer): one that does and passed nothing is not "a profile with no check", its check just never passed here"""
+    def all_of(ss):
+        for s in ss:
+            yield s
+            for b in (s.get("branches") or {}).values():
+                yield from all_of(b.get("steps", []) if isinstance(b, dict) else b if isinstance(b, list) else [])
+    def checking(ss):
+        return sum("link" in s or s.get("code") == "block" or s.get("sync") in ("delimit", "align", "frame", "burst")
+                   or bool((s.get("message") or {}).get("check")) for s in all_of(ss))
+    return checking(steps) > checking(found)
 
 class _Chain:
     """A signal's chain over the blocks of its capture, and what it keeps for the profile"""
@@ -29,6 +49,11 @@ class _Chain:
         self.mat, self.ff = sync.time.Mat(), sync.phase.FFCarrier()
         self.fec = sync.AcquireFEC(blind=self.hold if blind else False, names=codes, measured=self.measured)
         self.raw, self.nsym, self.dead = [], 0, False
+        self.tag = (None, None) # (its survey index and centre frequency, for events: profile sets them)
+        self.seconds = 0.0 # Time spent on this signal
+        self._acquired, self._told = None, None # (what has been said of it)
+        self.clean = None # (told the signal when this chain holds it cleanly: _run._Shipped.clean)
+        self.locked = False # The linear chain holds its signal cleanly: a rate line, a decided modulation, the expected Es/N0
         self.retry = False # (another reading of a signal the chain before it filtered: no cyclic spectrum, the same samples')
         self._deep = None # (what `hold` found a profile built on, or siblings of, the one the code named verifies as: `deeper`)
         self.near, self.nnear = [], 0 # The channel's first NEAR samples, for rpps.analysis.spectrum.waveform
@@ -78,6 +103,7 @@ class _Chain:
         from ..identify import identify
         det = self.stream.det
         measured = {**self.measured, "rolloff": measured_rolloff(det)}
+        events.emit("trying", "the blind tools")
         new = identify(self.waiting, det.mod, self.fec.names, blind=True, baud=det.baud, prior=fec, measured=measured)
         new.complete, new.n, new.latency = True, len(self.waiting), fec.latency
         self.stream.est["fec"], self.waiting = new, None
@@ -217,10 +243,29 @@ class _Chain:
                 self.syms.append(np.asarray(syms.data)[:settings.measures.SYMS - self.nsyms].copy())
                 self.nsyms += len(self.syms[-1])
             stage = "fec"
+            self._tell_acquired()
             syms + self.fec
+            self._tell_code()
         except Exception as e:
             self.errors.append((stage, e, traceback.format_exc(limit=4)))
             self.dead = True
+
+    def _tell_acquired(self):
+        det = self.stream.det
+        said = self._acquired
+        if det is not None and (said is None or det.mod != said[0] or abs(det.baud/said[1] - 1) > 0.01):
+            self._acquired = (det.mod, det.baud) # (again when a longer look changes it)
+            q = "" if det.esn0 is None else f", Es/N0 {det.esn0:.1f} dB"
+            events.emit("acquired", f"{det.mod.upper()} at {det.baud/1e3:.6g} kBd{q}")
+
+    def _tell_code(self):
+        fec = self.stream.est.get("fec")
+        if fec is not None and fec is not self._told and (fec.found or fec.complete):
+            self._told = fec
+            if fec.found:
+                events.emit("found", f"{fec.kind} {fec.name}" + (f" ({fec.profile_name})" if fec.profile_name else ""))
+            else:
+                events.emit("trying", "no configured code fits")
 
     def cyclic_rate(self, p):
         """When the chain found no rate, or a doubtful one: the symbol rate rpps.analysis.spectrum.cyclic sees in |x|^2 (a
@@ -282,6 +327,7 @@ class _Chain:
         x = np.concatenate(self.near)
         if carrier_share(x) < settings.measures.CARRIER_SHARE:
             return None
+        events.emit("trying", "residual-carrier telemetry")
         try:
             t = telemetry.analyze(x, self.ch.Fs)
         except Exception as e:
@@ -331,6 +377,7 @@ class _Chain:
     def _waveform(self, p):
         """When the linear chain didn't solve it: the profile by what kind of waveform it is (tones, OFDM, a constant
         envelope, bursts: rpps.analysis.spectrum.waveform), or None when nothing there says more than the chain did"""
+        events.emit("trying", "what kind of waveform it is")
         from ..spectrum.waveform import classify
         try:
             w = classify(np.concatenate(self.near), self.ch.Fs)
@@ -381,6 +428,7 @@ class _Chain:
         """TDMA bursts (rpps.analysis.burst.demodulate: each acquired on its kind's preamble) into q, and for each
         kind the code laid out from where its payload starts (linear.frame_units on every bit map: one rotation is
         common to all bursts and unknown), else what the payload bits are like"""
+        events.emit("trying", "bursts, each on its preamble")
         from .. import burst
         from ..code.block.linear import frame_units, solve_block
         from ..framing.payload import verdict
@@ -473,6 +521,7 @@ class _Chain:
 
     def _fsk(self, q, x):
         """A constant envelope: FSK / MSK / GMSK by the instantaneous frequency (rpps.analysis.modulation.fsk), else unsolved"""
+        events.emit("trying", "FSK")
         from ..modulation import fsk
         try:
             r = fsk.analyze(x, self.ch.Fs)
@@ -495,6 +544,7 @@ class _Chain:
         """Locked symbols no code fits: a frame structure (rpps.analysis.framing.frames) into p, and a block code on the
         frame-aligned payload: one codeword a frame when there are frames enough for one as long, else words laid end to
         end from each payload's start. True when a code was found (not framing, fill or a recurrence)"""
+        events.emit("trying", "symbol framing, and a code on the frames")
         from ..framing import frames
         from ..code.block.linear import solve_block, frame_units
         y = np.concatenate(self.syms)[2000:] # Past the carrier loop's start
@@ -597,6 +647,7 @@ class _Chain:
 
     def _deeper(self, p, fec, det):
         """A profile built on the one the code named, whose own layers verify (a packet layer over its frames)"""
+        events.emit("trying", f"profiles built on {fec.profile_name}")
         try:
             got = self._deep if self._deep is not None else deeper(
                 fec.profile_name, fec.profile_params, np.concatenate(self.raw), det, inverted=bool(fec.inverted), ties=fec.profile_ties,
@@ -607,13 +658,44 @@ class _Chain:
         if got is None:
             return
         name, params, ev = got
+        events.emit("found", f"{name}: its own layers verify")
         checked = ", ".join(f"{k} {ps}/{ps + fs}" for k, (ps, fs) in sorted(ev["checks"].items()))
         p.add("link", f"{name}: built on {fec.profile_name}, its own layers verified",
               note=f"checks passed: {checked}")
         p.profile_name, p.profile_params = name, params
 
+    def _near(self, p, fec, det, c):
+        """No profile has just the code found: those that have it and more (identify.near) are run on the symbols. One whose
+        own checks pass names the signal; those with no check to pass are listed as possible, naming nothing"""
+        from ..identify._profiles import aimed, near
+        z = np.concatenate(self.syms)
+        possible = []
+        found = near(fec.steps, det.baud, {**self.measured, "rolloff": measured_rolloff(det)})
+        for name, steps, params in found[:settings.framed.NEAR_TRIES]:
+            events.emit("trying", f"{name}: it holds the code found, and more")
+            try:
+                at = aimed(fec, c, name, steps, params)
+                got = None if at is None else _run(_load(name, **(params or {})), at.correct(z), applied=("timing", "carrier"))
+            except Exception: # A profile that can't run on these symbols isn't this signal
+                continue
+            if got is None:
+                continue
+            ver, ref = evidence(got[1], _weak(_load(name, **(params or {}))))
+            if ver and not ref:
+                events.emit("found", f"{name}: {', '.join(ver)} verify")
+                checked = ", ".join(f"{k} {ps}/{ps + fs}" for k, (ps, fs) in sorted(got[1].items()))
+                p.add("link", f"{name}: run on these symbols, its own checks pass", note=f"checks passed: {checked}")
+                p.profile_name, p.profile_params = name, params
+                return
+            if not got[1] and not _could_check(steps, fec.steps):
+                possible.append(name)
+        if possible:
+            p.add("link", f"possible profiles: {', '.join(possible)}", GUESS,
+                  note="each holds the code found and more, and has no check that could show it is this signal")
+
     def _tcm(self, p, det):
         """No code on the bits: a trellis code on the labels (rpps.analysis.code.conv.tcm: Ungerboeck, pragmatic), when one holds"""
+        events.emit("trying", "a trellis code on the labels")
         from ..code.conv import tcm
         from ... import symbol
         y = np.concatenate(self.syms)[2000:2000 + 30000]
@@ -635,6 +717,7 @@ class _Chain:
     def _cyclic(self, p, det):
         """The rate is doubtful: the cyclic spectrum's own verdict (rpps.analysis.spectrum.cyclic), with a calibrated false-alarm
         probability, as a note: its rate when it differs, or that no rate line is there at all"""
+        events.emit("trying", "the cyclic spectrum's rate")
         from ..spectrum import cyclic
         try:
             f = cyclic.features(np.concatenate(self.near)[:2**18], self.ch.Fs)
@@ -707,6 +790,9 @@ class _Chain:
                              [("doubtful: " if doubt else "") + "log-likelihood per symbol " +
                               ", ".join(f"{m} {s:.3f}" for m, s in scores)]))
         rate_doubt = rate_doubt + fit_doubt # Either way a weak code fitting these symbols is no evidence
+        self.locked = gap is not None and not rate_doubt and not doubt # (rate_doubt holds the fit's doubts too)
+        if self.locked and self.clean is not None:
+            self.clean(sig)
         for stage in ("carrier", "fec"):
             if stage in failed:
                 p.add(stage, "failed", UNSOLVED, note=f"{type(failed[stage][0]).__name__}: {failed[stage][0]}")
@@ -723,6 +809,8 @@ class _Chain:
             _code_steps(p, fec, c)
             if fec.profile_name and self.raw:
                 self._deeper(p, fec, det)
+            elif self.syms:
+                self._near(p, fec, det, c)
             # Inner finds the steps don't hold: blind ones, and a configured RS code with nothing to align it by
             extra = [h for h in fec.inner if h.kind != "rs" or "pattern" not in h.params]
             if extra:
@@ -733,7 +821,9 @@ class _Chain:
             elif not fec.inner and not fec.profile_name:
                 v = getattr(fec, "payload", None)
                 note = ("no RS code (configured or blind), binary block code, scrambler or HDLC framing found inside"
-                        if self.fec.blind else "nothing configured inside; AcquireFEC(blind=True) looks further")
+                        if self.fec.blind and not fec.blind_short else
+                        "nothing configured inside" + (f"; {_too_short(fec, det)}" if fec.blind_short else
+                                                       "; AcquireFEC(blind=True) looks further"))
                 if v is not None and v.kind == "random-looking":
                     note = f"nothing inside: the bits it carries are random-looking ({v.why})"
                 p.add("payload", "what the code carries", UNSOLVED, note=note)
@@ -757,7 +847,8 @@ class _Chain:
                   note=f"the frame preamble turns {'backwards' if inverted else 'forwards'}, symbol to symbol")
             tied = [t[0] for t in ties(fr)[1:]]
             checked = ", ".join(f"{k} {ps}/{ps + fs}" for k, (ps, fs) in sorted(ev["checks"].items()))
-            p.add("frame", f"{name}: {n} headers decoded", GUESS if tied else FOUND,
+            p.add("frame", f"{name}: {n} headers decoded",
+                  GUESS if tied else FOUND,
                   candidates=[(t, 0.0, 0.0) for t in tied],
                   note="; ".join(([f"checks passed: {checked}"] if checked else []) +
                                  ([f"refuted: {', '.join(ev['refuted'])}"] if ev["refuted"] else []) +
@@ -811,7 +902,7 @@ class _Chain:
         if coded: # (the blind block code on the frames is the fec step: a guess, which the configured scans had none of)
             return p
         p.add("fec", "no definition fits", UNSOLVED, candidates=cand,
-              note=why + more + ("; the symbol rate is doubtful" if rate_doubt else "") +
+              note=(f"{_too_short(fec, det)}; " if fec.blind_short else "") + why + more + ("; the symbol rate is doubtful" if rate_doubt else "") +
                    ("; the modulation itself is doubtful" if doubt else "") +
                    (f"; {', '.join(unverified)}: frame headers read, but none of the profile's checks passed"
                     if unverified else ""))

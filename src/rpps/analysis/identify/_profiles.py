@@ -1,4 +1,5 @@
 """Shipped profiles a detection matches, and the constellation it targets (rpps.analysis.identify)"""
+import copy
 import functools
 import math
 import json
@@ -187,6 +188,34 @@ def matches(steps, baud=None, measured=None):
     # The most general of those that match: ccsds/tm_packets extends ccsds/tm_rs with a link layer the code doesn't show
     return [h[2:] for h in sorted(hits)]
 
+
+def near(steps, baud=None, measured=None):
+    """Profiles whose steps hold what `steps` has and more: the same symbol steps, and every code of `steps` among theirs,
+    in order (a line code, a layer the find can't see). Not a name by themselves (`matches` names): one is only shown to be
+    the signal by running it and passing its checks. [(name, its steps, params)], those adding least first"""
+    want = (_fec_steps(steps), _symbol_steps(steps)[:2])
+    if not want[0]:
+        return []
+    hits = []
+    for name, obj, params in _profiles(baud, measured):
+        try:
+            got = (_fec_steps(obj["steps"]), _symbol_steps(obj["steps"])[:2])
+        except Exception:
+            continue
+        if got == want or got[1] != want[1] or any(s.get("sync") in ("startstop", "runs") for s in obj["steps"]):
+            continue
+        rest = iter(g[:2] for g in got[0])
+        if all(w[:2] in rest for w in want[0]): # (in order: `in` uses the iterator up)
+            hits.append((len(got[0]) - len(want[0]), len(hits), name, obj["steps"], params))
+    return [h[2:] for h in sorted(hits)]
+
+def aimed(det, c, name, steps, params):
+    """`det` as profile `name` would decode it: a copy with its steps, and the correction that turns the symbols to its
+    map; None when no turn of these symbols gives that map"""
+    out = copy.copy(det)
+    out.steps, out.profile_name, out.profile_params = steps, name, params
+    out.target, out.correction = _target(out, c)
+    return None if out.correction is None else out
 
 def _finish(out, c, profiles, baud=None, measured=None):
     """The shipped profile with the same steps (one a signal at `baud` can be), if any, and the correction that turns the symbols to the map it decodes with"""

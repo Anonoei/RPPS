@@ -10,6 +10,8 @@ from rpps.analysis import signal_profile as SP
 from rpps.analysis.signal_profile import _framed as F
 from rpps.analysis.result import Hypothesis
 
+SHORT = 12*16384/8e6 # 12 blocks of the 8 MS/s capture
+
 def capture(path, x, Fs, shift, rng, noise=0.05):
     n = np.arange(len(x))
     y = x*np.exp(2j*np.pi*shift/Fs*n) + noise*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
@@ -48,9 +50,9 @@ def test_a_signal_short_of_symbols_reads_on(dvbs_capture):
     read on, the chain keeps going until its code is decided (and only it: the profile is the full one)"""
     pick = lambda ps: min(ps, key=lambda p: abs(p.signal.mid - 1.7e6) - p.signal.width)
     fresh = lambda: rp.source.File("ci16t", dvbs_capture.path, Fs=8e6) # (a File reads on from where it stopped)
-    short = pick(rp.analysis.profile(fresh(), blocks=12, max_blocks=12, blind=False))
+    short = pick(rp.analysis.profile(fresh(), seconds=SHORT, max_seconds=SHORT, blind=False))
     assert not short.solved and (short.fec is None or not short.fec.found)
-    full = pick(rp.analysis.profile(fresh(), blocks=12, blind=False))
+    full = pick(rp.analysis.profile(fresh(), seconds=SHORT, blind=False))
     assert full.solved and full.profile_name == "dvbs/qpsk_3_4" and "rs/204_188" in str(full)
 
 @pytest.mark.kernels
@@ -186,15 +188,78 @@ def test_rank_names_what_the_checks_verify_then_the_most_general():
             _row("dvbs2/normal", ["bbheader"])]
     assert F.rank(rows)[0][0] == "dvbs2/ts" and len(F.ties(F.rank(rows))) == 1
 
+def short(dvbs_capture, **kw):
+    return rp.analysis.profile(rp.source.File("ci16t", dvbs_capture.path, Fs=8e6), seconds=SHORT, blind=False, **kw)
+
 @pytest.mark.kernels
-def test_progress_reports_each_stage(dvbs_capture):
+def test_progress_tells_what_is_found_and_tried(dvbs_capture):
     seen = []
-    ps = rp.analysis.profile(rp.source.File("ci16t", dvbs_capture.path, Fs=8e6), blocks=12, max_blocks=12, blind=False,
-                             progress=lambda *a: seen.append(a))
-    reads = [a for a in seen if a[0] == "read"]
-    assert [a[1] for a in reads] == list(range(1, 13)) and all(a[2] == 12 for a in reads)
-    builds = [a for a in seen if a[0] == "build"]
-    assert builds[-1][1:] == (len(ps), len(ps), 0)
+    ps = short(dvbs_capture, progress=seen.append)
+    kinds = [e.kind for e in seen]
+    assert kinds[:2] == ["trying", "survey"] or kinds[0] == "survey"
+    survey = next(e for e in seen if e.kind == "survey")
+    assert survey.signals and survey.signal is None
+    reads = [e for e in seen if e.kind == "read" and e.what.startswith("the capture")]
+    assert reads[0].done == 1 and reads[11].done == reads[11].total == 12
+    done = [e for e in seen if e.kind == "done"]
+    assert sorted(map(id, (e.profile for e in done))) == sorted(map(id, ps))
+    assert {"acquired", "trying"} <= set(kinds)
+    assert all(e.freq is not None for e in seen if e.kind in ("acquired", "found", "done"))
+    assert all(a.elapsed <= b.elapsed and a.percent <= b.percent for a, b in zip(seen, seen[1:]))
+    assert seen[-1].percent == 100 and any(e.remaining is not None for e in seen)
+    assert all(line and len(line) < 80 for x in [*seen, *ps] for line in str(x).split("\n"))
+    assert all(p.seconds > 0 for p in ps)
+
+@pytest.mark.kernels
+def test_a_profile_only_a_fixed_rate_one_names_is_returned_named(dvbs_capture, monkeypatch):
+    """The naming at the end replaces the profile: the replacement is what is returned, and said to be done"""
+    ev = {"at": 1.7e6, "width": 1.35e6, "checks": {"frame": (3, 0)}}
+    monkeypatch.setattr(F, "shipped", lambda *a, **kw: [("adsb/mode_s", {}, ev)])
+    monkeypatch.setattr("rpps.sync.AcquireFEC.step", lambda self, y, st, meta: y) # (no code: nothing else names it)
+    seen = []
+    ps = short(dvbs_capture, progress=seen.append)
+    assert ps and all(p.profile_name == "adsb/mode_s" for p in ps)
+    assert [e.profile for e in seen if e.kind == "done"] == ps
+
+@pytest.mark.kernels
+@pytest.mark.parametrize("held", [True, False])
+def test_a_cleanly_held_signal_is_not_tried_as_a_far_wider_one(held, monkeypatch):
+    """_Shipped bounds the channels tried by the signal's box once a linear chain says it holds it"""
+    from types import SimpleNamespace
+    from rpps.analysis.signal_profile._run import _Shipped
+    asked = []
+    monkeypatch.setattr(F, "shipped", lambda *a, **kw: asked.append(kw["widest"]) or [])
+    look = _Shipped(rp.source.Memory(np.zeros(4096, np.complex64), Fs=8e6))
+    sig = SimpleNamespace(mid=1e6, width=600e3, holds=0)
+    if held:
+        look.clean(sig)
+    look(sig)
+    assert asked == [1.2e6 if held else None]
+
+@pytest.mark.kernels
+@pytest.mark.parametrize("jobs", [1, 2])
+def test_a_progress_that_raises_ends_the_run(dvbs_capture, jobs):
+    """Also from inside the handlers the analysis has of its own"""
+    class Stop(Exception):
+        pass
+    seen = []
+    def progress(ev):
+        seen.append(ev.kind)
+        if ev.kind == "trying" and ev.signal is not None:
+            raise Stop
+    with pytest.raises(Stop):
+        short(dvbs_capture, progress=progress, jobs=jobs)
+    assert "done" not in seen
+
+@pytest.mark.kernels
+def test_blocks_are_deprecated_and_still_read(dvbs_capture):
+    seen = []
+    with pytest.warns(DeprecationWarning, match="seconds"):
+        rp.analysis.profile(rp.source.File("ci16t", dvbs_capture.path, Fs=8e6), blocks=5, max_blocks=5, blind=False,
+                            progress=seen.append)
+    assert max(e.done for e in seen if e.kind == "read") == 5
+    with pytest.raises(ValueError):
+        rp.analysis.profile(dvbs_capture, blocks=5, seconds=1.0)
 
 @pytest.mark.kernels
 @pytest.mark.parametrize("method", ["fork", "spawn"])
@@ -215,8 +280,12 @@ def test_jobs_profile_the_signals_in_parallel_with_the_same_result(tmp_path, mon
     n = min(len(a), len(b))
     path = tmp_path/"two.cs16"
     capture(path, a[:n] + b[:n], 8e6, 0.0, rng)
-    one = rp.analysis.profile(rp.source.File("ci16t", str(path), Fs=8e6), blind=False, blocks=60)
-    two = rp.analysis.profile(rp.source.File("ci16t", str(path), Fs=8e6), blind=False, blocks=60, jobs=2)
+    one = rp.analysis.profile(rp.source.File("ci16t", str(path), Fs=8e6), blind=False, seconds=60*16384/8e6)
+    seen = []
+    two = rp.analysis.profile(rp.source.File("ci16t", str(path), Fs=8e6), blind=False, seconds=60*16384/8e6, jobs=2, progress=seen.append)
+    assert sorted(e.signal for e in seen if e.kind == "done") == sorted({e.signal for e in seen if e.kind == "acquired"})
+    assert all(e.signal is not None for e in seen if e.kind == "read") # (a worker's reading says whose it is)
+    assert len([e for e in seen if e.kind == "done"]) == len(two) and sum(e.kind == "survey" for e in seen) == 1
     assert [str(p) for p in one] == [str(p) for p in two] and sum(p.solved for p in two) == 2
 
 def test_guessed_convolutional_codes_go_into_a_profile():
@@ -586,3 +655,47 @@ def test_framed_builds_no_profile_whose_preamble_is_not_there(monkeypatch):
     monkeypatch.setattr(rp.profile, "load", lambda *a, **kw: pytest.fail(f"built {a}"))
     z = np.ones(2**15, np.complex128) # (a carrier alone: no preamble turns in it)
     assert SP.framed(z, SimpleNamespace(cfo=0.0, baud=1e6), skip=0) == []
+
+@pytest.mark.kernels
+def test_a_clean_lock_is_not_cut_at_notches_its_data_makes(tmp_path, monkeypatch):
+    """Repeating data leaves notches in a carrier's spectrum: pieces of it that lock no better do not replace it"""
+    import copy
+    from support.signals import shaped
+    from rpps.analysis.signal_profile._chain import _Chain
+    rng = np.random.default_rng(1)
+    x, _ = shaped(rng, rp.symbol.load("qpsk").points, 40000, 8, esn0_db=30.0)
+    def halves(self, *a, **kw):
+        if self.sig.width < 100e3:
+            return []
+        out = []
+        for side in (-1, 1):
+            s = copy.copy(self.sig)
+            s.mid, s.width = self.sig.mid + side*self.sig.width/4, self.sig.width/2.5
+            s.lo, s.hi = s.mid - s.width/2, s.mid + s.width/2
+            out.append(s)
+        return out
+    monkeypatch.setattr(_Chain, "carriers", halves)
+    ps = rp.analysis.profile(rp.source.Memory(x, Fs=2e6), blind=False, seconds=len(x)/2e6)
+    assert len(ps) == 1 and not any(s.kind == "split" for s in ps[0].steps)
+    assert abs(ps[0].det.baud - 250e3) < 100
+
+@pytest.mark.kernels
+def test_a_capture_too_short_for_the_blind_tools_says_so():
+    from support.signals import shaped
+    rng = np.random.default_rng(2)
+    x, _ = shaped(rng, rp.symbol.load("qpsk").points, 20000, 8, esn0_db=20.0)
+    p = rp.analysis.profile(rp.source.Memory(x, Fs=2e6), seconds=len(x)/2e6)[0]
+    note = p.unsolved.note
+    assert "the blind tools did not run" in note and "65536 needed (about 0.26 s of capture)" in note
+    assert "or blind" not in note
+
+def test_a_floor_and_a_bare_carrier_are_solved_but_carry_no_data():
+    for what in ("nothing: unmodulated carrier", "nothing: a raised noise floor under the signals it holds"):
+        p = SP.SignalProfile("t")
+        p.add("channel", "x")
+        p.add("demodulate", what)
+        assert p.solved and not p.carries_data
+    p = SP.SignalProfile("t")
+    p.add("channel", "x")
+    p.add("demodulate", "OFDM receiver", SP.UNSOLVED)
+    assert p.carries_data
