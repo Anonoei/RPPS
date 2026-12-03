@@ -9,6 +9,7 @@ workers read this file. What never changes (a standard's numbers, a value a C++ 
 class linear: # rpps.analysis.code.block.linear
     EXTRA = 48 # Rows beyond the row length
     LOW_RATE = 4 # Codes of rate under 1/LOW_RATE get the looser fill tests
+    THREADS = 4  # Ranks worked out at once (the lengths and offsets tried); 1: in turn
 
 class rs: # rpps.analysis.code.block.rs
     COMMON = (255, 204, 208, 207, 219, 225, 146, 126, 194, 160, 120) # DVB, ATSC, IESS-308/309/310, DSS, CCSDS (255), ...

@@ -1,4 +1,6 @@
 """identify: which code a symbol stream carries (rpps.analysis.identify)"""
+import copy
+
 import numpy as np
 
 from ...code.coding import puncture_period, cached
@@ -7,7 +9,7 @@ from ..code.conv.mother import scan_defined_conv, guess_conv
 from ..code.block.linear import recover_dual
 from ..framing.bits import frame_markers, scan_hdlc
 from ..framing.marked import layer, layer_info
-from ._window import digest, keep
+from ._window import digest, keep, upright
 from ..code.block import linear as blind_block
 
 from ._blind import _blind, _llrs, solve
@@ -216,7 +218,7 @@ def _framed_layer(y, c, differential):
     streams = bit_streams(y, c, differential)
     found, shorts = [], []
     for key, bits in streams.items():
-        fl, short = keep(("layer", digest(bits)), lambda b=bits: layer_info(b)) # (the same stream is asked again by the blind pass)
+        fl, short = _layer(bits)
         shorts.append(short)
         if fl is not None and fl.code is not None:
             found.append((fl.inverted, -fl.ok/fl.words, len(found), key, fl))
@@ -225,6 +227,17 @@ def _framed_layer(y, c, differential):
     if found:
         return min(found)[3:], False
     return None, any(shorts)
+
+
+def _layer(bits):
+    """marked.layer_info, kept: the same stream is asked again by the blind pass. A stream that is another's bits
+    inverted holds the same frames in the other polarity"""
+    b, inverted = upright(bits)
+    (kept, short), of_inverse = keep(("layer", digest(b)), lambda: (layer_info(bits), inverted))
+    if kept is not None and of_inverse != inverted:
+        kept = copy.copy(kept)
+        kept.inverted = not kept.inverted
+    return kept, short
 
 
 def _blind_tiers(out, head, c, y):

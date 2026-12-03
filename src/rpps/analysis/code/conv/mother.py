@@ -2,6 +2,7 @@
 (for generators g_a, g_b, (c_a * g_b) xor (c_b * g_a) = 0 on codewords), a configured code's fit, and the definition
 a found one is saved as (a child of the configured mother code with these generators, else the generators).
 Its punctured rates: rpps.analysis.code.conv.puncture"""
+import functools
 import itertools
 
 import numpy as np
@@ -19,11 +20,14 @@ def _polys(K):
     """Generators of constraint length K: first and last tap set (otherwise it is a shorter code)"""
     return [np.array((1,) + m + (1,), dtype=np.uint8) for m in itertools.product((0, 1), repeat=K-2)]
 
-def _shared(polys):
-    """(P, P) bool: generator pairs with a common factor. Such a pair is a catastrophic code, and its relation holds on
+@functools.lru_cache(maxsize=None)
+def _shared(K):
+    """(P, P) bool of the generators `_polys(K)`, kept (not to be written to): pairs with a common factor. Such a pair is a catastrophic code, and its relation holds on
     whatever the factor leaves alike: equal generators test only c_a == c_b (BPSK read as QPSK, or fill), not a code"""
-    ints = [int("".join(map(str, g)), 2) for g in polys]
-    return np.array([[pgcd(a, b) != 1 for b in ints] for a in ints])
+    ints = [int("".join(map(str, g)), 2) for g in _polys(K)]
+    out = np.array([[pgcd(a, b) != 1 for b in ints] for a in ints])
+    out.flags.writeable = False
+    return out
 
 def _windows(x, polys, K):
     """(taps, windows) of a stream: each generator's taps in the order of the window (oldest first), and the (K, N)
@@ -107,7 +111,7 @@ def scan_conv(bits, ks=range(3, 8), rates=(2, 3), periods=(), tag=None, llr=None
             rs = [rel[off:][i:m*n:n] for i in range(n)] if rel is not None else None
             for K in ks:
                 polys = _polys(K)
-                shared = _shared(polys)
+                shared = _shared(K)
                 conv = [_convolve_all(c, polys, K) for c in streams]
                 sums = [_sum_all(r, polys, K) for r in rs] if rs is not None else None
                 Z = _pair_z(conv, sums)

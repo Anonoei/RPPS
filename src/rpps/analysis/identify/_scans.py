@@ -198,10 +198,16 @@ def detect_fec(streams, ks=range(3, 8), rates=(2, 3), periods=(), blocks=True, d
             if facts is None:
                 facts = whiteness(b)
             llr = (llrs or {}).get(tag) if not dname else None
-            from ._window import digest, keep # (the same stream with the same arguments is asked by each pass over a window: scanned once)
-            h, n = keep(("scan_conv", digest(b), tuple(ks), tuple(rates), tuple(periods), repr(t), None if llr is None else digest(llr)),
+            from ._window import digest, keep, upright
+            # Kept: the same stream with the same arguments is asked by each pass over a window. A stream that is another's
+            # bits inverted (a half turn) is the same scan: a relation fails where it held, its |z| the same, and the soft
+            # weights are |LLR|s
+            h, n = keep(("scan_conv", digest(upright(b)[0]), tuple(ks), tuple(rates), tuple(periods),
+                         None if llr is None else digest(np.abs(llr))),
                         lambda: scan_conv(b, ks, rates, periods, t, llr=llr))
             h = copy.deepcopy(h) # (a caller adds to its hypotheses: `coding`, the profile's params)
+            for hh in h:
+                hh.params["stream"] = t
             hyps += h
             trials += n
             for name, folder, cfg, bn, r, fails in block_codes:
@@ -230,7 +236,7 @@ def _label_configs(hyps):
                     h.coding = ("conv", name)
 
 
-def _rs_zero(code, seg, n, phases, words, need=0):
+def _rs_zero(code, seg, n, phases, words, need=0, memo=None):
     """Zero-syndrome words among the last `words` whole codewords at each phase of seg: (len(phases),) counts. A random
     word has zero syndromes 256^-nroots of the time"""
     first = (len(seg) - max(phases) - 1)//n - words # Codewords from each phase that fit, less those used
@@ -238,7 +244,7 @@ def _rs_zero(code, seg, n, phases, words, need=0):
     # S_1 of every word first: a word not of the code has it nonzero but for 1/256; all of them only for the rest.
     # Every window's at once (`_s1_zero`): the same as code.syndromes(words, 1)[:, 0] == 0
     starts = (np.asarray(phases)[:, None] + (first + np.arange(words))[None, :]*n).reshape(-1)
-    zero = _s1_zero(code, seg, n)[starts]
+    zero = _s1_zero(code, seg, n, memo)[starts]
     rest = np.flatnonzero(zero)
     if len(rest):
         rows = seg[starts[rest, None] + np.arange(n)[None, :]]
@@ -247,21 +253,27 @@ def _rs_zero(code, seg, n, phases, words, need=0):
     return zero.reshape(len(phases), words).sum(axis=1)
 
 
-def _s1_zero(code, seg, n):
+def _s1_zero(code, seg, n, memo=None):
     """Whether the first syndrome of the n-symbol window at every start of seg (field elements) is 0: (len(seg) - n + 1,)
     bool. S_1(p) = sum_k seg[p + k] b^(n - 1 - k), b = alpha^(fcr prim), is b^(n - 1 + p) times the XOR of
     x_j = seg[j] b^-j over the window: a prefix XOR gives every window's (zero when that XOR is), where the words one
-    by one cost n field products each, at every phase"""
+    by one cost n field products each, at every phase. The prefix depends on seg, the field and b, not on n: memo (a
+    dict that goes with seg) keeps it for the next code"""
     gf = code.gf
     q1 = (1 << code.m) - 1
-    seg = np.asarray(seg, dtype=np.int64)
     step = (code.fcr*code.prim) % q1
-    j = np.arange(len(seg), dtype=np.int64)
-    nz = seg != 0
-    x = np.zeros(len(seg), np.int64)
-    x[nz] = gf.exp[(gf.log[seg[nz]] - j[nz]*step) % q1]
-    P = np.concatenate(([0], np.bitwise_xor.accumulate(x)))
-    return (P[n:] ^ P[:len(seg) - n + 1]) == 0
+    key = (gf.exp[:q1].tobytes(), step)
+    P = None if memo is None else memo.get(key)
+    if P is None:
+        seg = np.asarray(seg, dtype=np.int64)
+        j = np.arange(len(seg), dtype=np.int64)
+        nz = seg != 0
+        x = np.zeros(len(seg), np.int64)
+        x[nz] = gf.exp[(gf.log[seg[nz]] - j[nz]*step) % q1]
+        P = np.concatenate(([0], np.bitwise_xor.accumulate(x)))
+        if memo is not None:
+            memo[key] = P = P.astype(np.uint16) # (field elements)
+    return (P[n:] ^ P[:len(P) - n]) == 0
 
 def _rs_ok(code, seg, n, phases, words, need=0):
     """Words that decode (within the code's t errors, rpps.code: errors >= 0) among the last `words` whole codewords at
@@ -365,18 +377,20 @@ def _scan(bits, names, interleavers):
     """`scan_rs` itself"""
     from ..framing.marked import chance
     from ...math.prob import z_critical
+    streams = {} # The bytes behind each deinterleaver, made once for both passes
     hyps, trials, short = _scan_rs(bits, names, interleavers, _rs_zero, lambda code: 256.0**-code.nroots, False,
-                                  settings.scans.RS_PROBE)
+                                  settings.scans.RS_PROBE, streams)
     from ... import _effort
     if _effort.choice("rs_decode_scan", True) and not any(h.z > z_critical(max(trials, 1)) for h in hyps):
-        more, _, _ = _scan_rs(bits, names, interleavers, _rs_ok, chance, True, settings.scans.RS_DECODE_PROBE)
+        more, _, _ = _scan_rs(bits, names, interleavers, _rs_ok, chance, True, settings.scans.RS_DECODE_PROBE, streams)
         hyps += more
     return hyps, trials, short
 
 
-def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
+def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words, streams=None):
     """scan_rs with one word test: count(code, seg, n, phases, words) -> codewords at each phase, chance_of(code) a
-    random word passing it"""
+    random word passing it. streams: a dict that keeps each deinterleaver's output (and what is worked out from it) from
+    one call on the same bits to the next"""
     from ... import code as coding
     names = names or coding.names("block", "rs")
     inters = [(None, None)]
@@ -394,6 +408,7 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
     # The search runs on bytes: codes over other fields (P25's GF(64)) don't apply
     codes = [(name, code) for name, code in codes if getattr(code, "m", 8) == 8]
     hyps = {name: [] for name, _ in codes}
+    streams = {} if streams is None else streams # By (polarity, bit offset, byte basis, interleaver): each branch's bytes
     from ... import _config
     wide = any(e is not None and e.I > settings.scans.SCAN_BRANCHES for _, e in inters)
     pairs = _behind(_config.state()) if wide else frozenset()
@@ -410,7 +425,6 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
         b = bits ^ pol
         for off in range(8):
             raw = np.packbits(b[off:][:(len(b)-off)//8*8]).astype(np.int64)
-            streams = {} # By (byte basis, interleaver): the bytes from each branch, for the codes tried behind it
             for name, code in codes:
                 if pol and name in same: # The inverted bits decode exactly where the bits as they are do
                     did, was_short, found_ = seen[off, name]
@@ -428,22 +442,26 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
                     if inter is not None and inter.I > settings.scans.SCAN_BRANCHES and n % inter.I \
                             and (iname, name) not in pairs:
                         continue
-                    groups = streams.get((key, iname))
+                    groups = streams.get((pol, off, key, iname))
                     if groups is None:
                         B = raw if dual is None else dual[raw]
                         # Output byte t of a deinterleaver started at B[c] was sent (branch 0, no delay) at B[c + t - delay]
-                        groups = streams[key, iname] = [(0, B)] if inter is None else \
+                        out = [(0, B)] if inter is None else \
                             [(c, inter.decode(B[c:], symbols=True)[inter.delay:]) for c in range(inter.I)]
-                    for c, seg in groups:
+                        # (kept as bytes, an eighth of the memory; the dict beside each keeps `_s1_zero`'s prefixes)
+                        groups = streams[pol, off, key, iname] = [(c, x.astype(np.uint8), {}) for c, x in out]
+                    for c, seg8, memo in groups:
+                        seg = seg8.astype(np.int64)
+                        test = functools.partial(count, memo=memo) if count is _rs_zero else count
                         phases = list(range(0, n, step))
                         if len(seg) < (settings.scans.RS_WORDS + 1)*n:
                             short = seen[off, name][1] = True
                             continue
                         trials += len(phases)
                         seen[off, name][0] += len(phases)
-                        probe = count(code, seg, n, phases, probe_words, 2)
+                        probe = test(code, seg, n, phases, probe_words, 2)
                         for ph in [p for p, k in zip(phases, probe) if k >= 2]:
-                            ok = int(count(code, seg, n, [ph], settings.scans.RS_WORDS)[0])
+                            ok = int(test(code, seg, n, [ph], settings.scans.RS_WORDS)[0])
                             seen[off, name][2].append((iname, c, ph, ok))
                             hyps[name].append(hypothesis(name, code, pol, off, iname, c, ph, ok))
     return [h for found in hyps.values() for h in found], trials, short

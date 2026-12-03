@@ -32,6 +32,13 @@ def annihilators(generator, puncture=None, invert=None):
     s = settings.checks
     return _annihilators(g.tobytes(), g.shape, pat.tobytes(), pat.shape, inv.tobytes(), s.KEEP, s.PERIODS, s.BASIS)
 
+@functools.lru_cache(maxsize=None)
+def _subsets(n):
+    """(2^n - 1, n) uint8: every non-empty subset of n vectors"""
+    out = np.array(list(itertools.product((0, 1), repeat=n))[1:], np.uint8)
+    out.flags.writeable = False
+    return out
+
 @functools.lru_cache(maxsize=4096)
 def _annihilators(gb, gshape, pb, pshape, ib, keep, periods, combined):
     g = np.frombuffer(gb, np.uint8).reshape(gshape)
@@ -45,21 +52,28 @@ def _annihilators(gb, gshape, pb, pshape, ib, keep, periods, combined):
     found = {} # check -> its weight, over the longest window tried
     span = 0
     for M in range(first, first + periods):
-        sent = [(t, j) for t in range(M*P) for j in range(n) if pat[j, t % P]] # In the order sent: time first
-        A = np.zeros((len(sent), M*P + K - 1), np.uint8)
-        for row, (t, j) in enumerate(sent):
-            A[row, t:t + K] = g[j, ::-1] # input t-k at column t - k + K - 1
+        t, j = np.nonzero(pat[:, np.arange(M*P) % P].T) # The sent bits, in the order sent: time first
+        A = np.zeros((len(t), M*P + K - 1), np.uint8)
+        A[np.arange(len(t))[:, None], t[:, None] + np.arange(K)] = g[j, ::-1] # input t-k at column t - k + K - 1
         basis = gf2.nullspace(A.T)
         if not len(basis):
             continue
         basis = basis[np.argsort(basis.sum(axis=1), kind="stable")]
         few = basis[:combined]
-        pick = np.array(list(itertools.product((0, 1), repeat=len(few)))[1:], np.uint8)
-        for h in np.concatenate((gf2.matmul(pick, few), basis[combined:])):
-            at = np.flatnonzero(h)
-            if len(at):
-                at = at - at[0]//m*m # From the first period it touches: the same check a period later is the same check
-                found.setdefault(tuple(int(a) for a in at), len(at))
+        H = np.concatenate((gf2.matmul(_subsets(len(few)), few), basis[combined:]))
+        weight = H.sum(axis=1, dtype=np.int64)
+        H, weight = H[weight > 0], weight[weight > 0]
+        # Only the `keep` lightest are used. A check is here at most M times (once a period it can start in), so the weight
+        # of row keep*M, lightest first, is one that `keep` different checks reach: nothing heavier can be among them
+        if len(H) > keep*M:
+            light = weight <= np.partition(weight, keep*M - 1)[keep*M - 1]
+            H, weight = H[light], weight[light]
+        row, col = np.nonzero(H)
+        ends = np.cumsum(weight)
+        firsts = col[ends - weight]
+        col = (col - np.repeat(firsts//m*m, weight)).tolist() # From the first period it touches: the same check a period later is the same check
+        for lo, hi in zip((ends - weight).tolist(), ends.tolist()):
+            found.setdefault(tuple(col[lo:hi]), hi - lo)
         span = max(span, M*m)
     if not found:
         return None

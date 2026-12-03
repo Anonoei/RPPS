@@ -23,6 +23,12 @@ def digest(x):
     h.update(str(x.dtype).encode())
     return h.digest()
 
+def upright(bits):
+    """(bits, inverted): the bits, or their inverse when the first is a 1: a stream and its inverse (a half turn of QPSK)
+    give one array, for what inverting does not change"""
+    bits = np.asarray(bits, dtype=np.uint8)
+    return (bits ^ 1, True) if len(bits) and bits[0] else (bits, False)
+
 def keep(key, make):
     """The value kept under `key`, else `make()` (kept, and handed to the next ask as it is: a caller that changes it
     takes a copy)"""

@@ -70,13 +70,16 @@ class forney(_code):
         for j in range(self.I):
             x = sym[j::self.I]
             d = self._undo[j] if rev else self.delays[j]
-            line = state.get((rev, j)) if state is not None else None
+            if state is None: # (nothing carried over: the delay's zeros are `out`'s own, the rest is copied once)
+                if d < len(x):
+                    out[j + d*self.I::self.I] = x[:len(x) - d]
+                continue
+            line = state.get((rev, j))
             if line is None:
                 line = np.zeros((d,) + sym.shape[1:], dtype=sym.dtype) # (rows of LLRs: a symbol's bits)
             both = np.concatenate((line, x))
             out[j::self.I] = both[:len(x)]
-            if state is not None:
-                state[(rev, j)] = both[len(x):]
+            state[(rev, j)] = both[len(x):]
         return out
 
     def _run_grouped(self, sym, out, rev, state):

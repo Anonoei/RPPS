@@ -27,6 +27,12 @@ what to use instead.
 - The blind Reed-Solomon scan is about 2.4x faster with kernels, with the same results: words that decode are counted
   in one kernel call from running syndromes, a phase's third probe word is decoded only when it can matter, and inverted
   bits are not scanned again for codes inversion cannot change (the CCSDS RS(255, 223)).
+- Faster blind analysis. With the same results: a stream that is another's bits inverted (a half turn of QPSK) is not
+  scanned again for convolutional codes or frames behind a marker; the Reed-Solomon searches build their tables and
+  deinterleave once; the annihilators build about 1.5x faster; the block-code length search ranks on several threads
+  (`rp.analysis.settings.linear.THREADS`); a Forney interleaver without state is quicker.
+- `rp.analysis.identify.solve_framed` is about twice as fast on a payload nothing is found in: a half turn of one that
+  had nothing gets only the scrambler and framing searches (`solve(codes=False)`).
 - A Reed-Solomon scan is kept by what it scanned, so the blind pass over a window no longer repeats it (`identify`
   outside a profile search).
 - Faster: no far wider fixed-rate profile is tried on a signal a linear receiver holds cleanly; a search narrowed to
