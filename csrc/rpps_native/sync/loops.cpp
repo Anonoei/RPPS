@@ -16,6 +16,15 @@ namespace rpps::loops {
 
 namespace {
 
+// |x| as std::abs gives it. For complex64 the square root of the sum of squares in double, which is how it is computed:
+// inline, a call to hypotf is several times the rest of a loop
+RPPS_FORCE_INLINE float magnitude(cf32 x) {
+    const double re = x.real(), im = x.imag();
+    return static_cast<float>(std::sqrt(re*re + im*im));
+}
+template <typename S>
+RPPS_FORCE_INLINE auto magnitude(const S &x) { return std::abs(x); }
+
 // ---------------------------------------------------------------- Costas
 // order 2: BPSK, 4: QPSK (points at 45 degrees), other M >= 3: M-PSK with a point at `offset`. Double arithmetic
 // (numpy upcasts the symbol times exp(-j*pha) to complex128), the output keeps the sample precision.
@@ -64,7 +73,7 @@ py::tuple agc(carray<S> x, double gain, double mu, double target, double lo, dou
         py::gil_scoped_release nogil;
         const double ltarget = std::log(target);
         for (std::size_t i = 0; i < n; i++) {
-            const double a = static_cast<double>(std::abs(in[i]));
+            const double a = static_cast<double>(magnitude(in[i]));
             o[i] = in[i] * static_cast<decltype(std::abs(in[i]))>(gain);
             if (log)
                 gain = gain*std::exp(mu*(ltarget - std::log(gain*a + 1e-30)));
@@ -196,7 +205,7 @@ py::tuple equalize(carray<cf32> buf_a, carray<cf32> w_a, long long n, int sps, d
             const cf32 y(yr, yi);
             cf32 err(0.0f, 0.0f);
             if (mode == 0) {
-                const float a = std::hypot(y.real(), y.imag());
+                const float a = magnitude(y);
                 const float g = a*a - R;
                 err = cf32(-y.real()*g, -y.imag()*g);
             } else if (have_training && count < nt) {
@@ -205,7 +214,7 @@ py::tuple equalize(carray<cf32> buf_a, carray<cf32> w_a, long long n, int sps, d
                 long long best = 0; float bd = std::numeric_limits<float>::infinity();
                 for (long long j = 0; j < np_; j++) {
                     const cf32 d = points[j] - y;
-                    const float dist = std::hypot(d.real(), d.imag());
+                    const float dist = magnitude(d);
                     if (dist < bd) { bd = dist; best = j; }
                 }
                 err = points[best] - y;
@@ -253,7 +262,7 @@ py::tuple squelch(carray<S> x_a, double level, bool have, bool open, double lo, 
     {
         py::gil_scoped_release nogil;
         for (std::size_t i = 0; i < n; i++) {
-            const double a = static_cast<double>(std::abs(x[i]));
+            const double a = static_cast<double>(magnitude(x[i]));
             const double p = a*a;
             level = have ? level + alpha*(p - level) : p;
             have = true;

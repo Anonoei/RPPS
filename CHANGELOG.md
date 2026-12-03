@@ -76,7 +76,8 @@ Documentation:
 ### Changed
 - Faster kernels, the same results: LDPC min-sum and max-log SISO run four words side by side on AVX2 (2-5x on one
   thread); square and rectangular QAM demap an axis at a time (2-21x from 16QAM to 256QAM); BCH words with errors in
-  long frames (7-27x); polar list decoding (3.6x); `matrix_mf` and `despread` on several threads.
+  long frames (7-27x); polar list decoding (3.6x); `matrix_mf` and `despread` on several threads. Complex `agc` and `squelch` loops (1.6-7x) and LMS equalizer decisions
+  (1.2-1.6x) take magnitudes without a library call.
 - The C++ kernels are laid out like the packages (`csrc/rpps_native/<package>/`) and compiled in a few units: a
   clean build takes less than half as long (measured on Linux: 82 s to 35 s on one core). Rebuild them.
 - A built `rpps._native` that fails to load warns with the reason instead of silently running the Python loops.
