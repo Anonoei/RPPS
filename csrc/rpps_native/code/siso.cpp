@@ -2,11 +2,13 @@
 // codes). Generic over the code.
 #include "core/common.hpp"
 #include "core/parallel.hpp"
+#include "simd/cpu.hpp"
 #include "core/math.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 
 namespace rpps::siso_fb {
@@ -157,6 +159,100 @@ void siso_word(const Siso &tr, const Step &step, long long T, long long wrap, co
     std::copy(cur, cur + S, beta);
 }
 
+// ---------------------------------------------------------------- max-log on a binary regular trellis, four words side by side
+// The tables are every word's, so a state's metrics of four words are one load. siso_word's operations lane by lane
+// (additions, a maximum written as x < y ? y : x, the same order), so the bits are the same
+#ifdef RPPS_X86
+constexpr int LANES = 4;
+// With several threads, lanes only while a group's forward metrics and costs stay in a core's own cache (long turbo blocks
+// on 16 threads: 0.6x)
+constexpr long long LANES_BYTES = 512 << 10;
+
+RPPS_TARGET("avx2")
+void normalise4(double *v, long long n) {
+    __m256d mx = _mm256_loadu_pd(v);
+    for (long long i = 1; i < n; i++) mx = _mm256_max_pd(_mm256_loadu_pd(v + i*4), mx);
+    const __m256d some = _mm256_cmp_pd(mx, _mm256_set1_pd(-INF), _CMP_GT_OQ);
+    for (long long i = 0; i < n; i++) {
+        const __m256d x = _mm256_loadu_pd(v + i*4);
+        _mm256_storeu_pd(v + i*4, _mm256_blendv_pd(x, _mm256_sub_pd(x, mx), some));
+    }
+}
+
+RPPS_TARGET("avx2")
+void forward4(const Siso &tr, long long p, const double *cost, const double *a, double *an) {
+    const long long S = tr.S;
+    const int32_t *ps = tr.pred + p*S*2, *pl = tr.pred_label.data() + p*S*2;
+    for (long long s = 0; s < S; s++) {
+        const __m256d x = _mm256_add_pd(_mm256_loadu_pd(a + ps[2*s]*4), _mm256_loadu_pd(cost + pl[2*s]*4));
+        const __m256d y = _mm256_add_pd(_mm256_loadu_pd(a + ps[2*s + 1]*4), _mm256_loadu_pd(cost + pl[2*s + 1]*4));
+        _mm256_storeu_pd(an + s*4, _mm256_max_pd(y, x));
+    }
+    normalise4(an, S);
+}
+
+// app (2, 4), or null (with a, the forward metrics before the step)
+RPPS_TARGET("avx2")
+void backward4(const Siso &tr, long long p, const double *cost, const double *b, double *nb, const double *a, double *app) {
+    const long long S = tr.S;
+    const int32_t *nx = tr.next + p*S*2, *lb = tr.label + p*S*2;
+    __m256d r0 = _mm256_set1_pd(-INF), r1 = r0;
+    for (long long s = 0; s < S; s++) {
+        const __m256d g0 = _mm256_loadu_pd(cost + lb[2*s]*4), g1 = _mm256_loadu_pd(cost + lb[2*s + 1]*4);
+        const __m256d b0 = _mm256_loadu_pd(b + nx[2*s]*4), b1 = _mm256_loadu_pd(b + nx[2*s + 1]*4);
+        if (app) {
+            const __m256d as = _mm256_loadu_pd(a + s*4);
+            r0 = _mm256_max_pd(_mm256_add_pd(_mm256_add_pd(as, g0), b0), r0);
+            r1 = _mm256_max_pd(_mm256_add_pd(_mm256_add_pd(as, g1), b1), r1);
+        }
+        _mm256_storeu_pd(nb + s*4, _mm256_max_pd(_mm256_add_pd(g1, b1), _mm256_add_pd(g0, b0)));
+    }
+    normalise4(nb, S);
+    if (app) {
+        _mm256_storeu_pd(app, r0);
+        _mm256_storeu_pd(app + 4, r1);
+        normalise4(app, 2);
+    }
+}
+
+// Four words in a row: x (4, T, m), alpha / beta (4, S) in and out, app (4, T, 2)
+void siso_lanes(const Siso &tr, long long T, long long wrap, const double *x, double *alpha, double *beta, double *app,
+                std::vector<double> &work) {
+    const long long S = tr.S, C = tr.C, m = tr.m, P = tr.P;
+    work.resize(static_cast<std::size_t>(((T + 1)*S + T*C + 2*S)*LANES + C));
+    double *al = work.data(), *cost = al + (T + 1)*S*4, *b = cost + T*C*4, *nb = b + S*4, *one = nb + S*4;
+    for (int l = 0; l < LANES; l++) {
+        for (long long t = 0; t < T; t++) {
+            tr.costs(x + (l*T + t)*m, one);
+            for (long long c = 0; c < C; c++) cost[(t*C + c)*4 + l] = one[c];
+        }
+        for (long long s = 0; s < S; s++) { al[s*4 + l] = alpha[l*S + s]; b[s*4 + l] = beta[l*S + s]; }
+    }
+    if (wrap) {
+        for (long long t = T - wrap; t < T; t++) {
+            forward4(tr, t % P, cost + t*C*4, al, nb);
+            std::copy(nb, nb + S*4, al);
+        }
+        for (long long t = wrap - 1; t >= 0; t--) {
+            backward4(tr, t % P, cost + t*C*4, b, nb, nullptr, nullptr);
+            std::copy(nb, nb + S*4, b);
+        }
+    }
+    for (long long t = 0; t < T; t++) forward4(tr, t % P, cost + t*C*4, al + t*S*4, al + (t + 1)*S*4);
+    for (int l = 0; l < LANES; l++)
+        for (long long s = 0; s < S; s++) alpha[l*S + s] = al[(T*S + s)*4 + l];
+    double *cur = b, *spare = nb;
+    double post[8];
+    for (long long t = T - 1; t >= 0; t--) {
+        backward4(tr, t % P, cost + t*C*4, cur, spare, al + t*S*4, post);
+        for (int l = 0; l < LANES; l++) { app[(l*T + t)*2] = post[l]; app[(l*T + t)*2 + 1] = post[4 + l]; }
+        std::swap(cur, spare);
+    }
+    for (int l = 0; l < LANES; l++)
+        for (long long s = 0; s < S; s++) beta[l*S + s] = cur[s*4 + l];
+}
+#endif
+
 py::tuple siso(carray<double> x, carray<double> tab, int metric, double scale, carray<int32_t> next, carray<int32_t> label,
                int C, carray<int32_t> pred, carray<int32_t> pred_in, carray<double> prior, carray<double> alpha0,
                carray<double> beta0, long long wrap, bool maxlog, bool labels, int threads) {
@@ -214,11 +310,27 @@ py::tuple siso(carray<double> x, carray<double> tab, int metric, double scale, c
         // Words handed out in chunks of work (about 128k max-log branches, a quarter of that log-MAP), so short ones don't
         // cost a hand-over each
         const long long per = std::max<long long>(1, (maxlog ? 1 << 17 : 1 << 15)/std::max<long long>(1, T*S*M));
-        const long long chunks = (W + per - 1)/per;
+
+#ifdef RPPS_X86
+        // Four words side by side when the batch fills the lanes of every thread; the words left over one by one below
+        const int threads_used = thread_count(1LL << 40, threads);
+        long long done = 0;
+        if (binary && maxlog && W >= LANES && (threads_used == 1 || (W >= static_cast<long long>(LANES)*threads_used && (T*(S + C))*LANES*8 <= LANES_BYTES))
+            && simd_level() >= Simd::avx2 && !std::getenv("RPPS_NO_LANES")) {
+            done = W/LANES*LANES;
+            parallel_for(W/LANES, threads, [&](long long g) {
+                std::vector<double> work;
+                const long long w = g*LANES;
+                siso_lanes(tr, T, wrap, xs + w*T*tr.m, al + w*S, be + w*S, ap + w*T*2, work);
+            });
+        }
+#else
+        const long long done = 0;
+#endif
         const auto run = [&](const auto &step) {
-            parallel_for(chunks, threads, [&](long long k) {
+            parallel_for((W - done + per - 1)/per, threads, [&](long long k) {
                 std::vector<double> work(static_cast<std::size_t>((T + 1)*S + T*C + 2*S));
-                for (long long w = k*per; w < std::min(W, (k + 1)*per); w++)
+                for (long long w = done + k*per; w < std::min(W, done + (k + 1)*per); w++)
                     siso_word(tr, step, T, wrap, xs + w*T*tr.m, pr ? pr + w*T*M : nullptr, al + w*S, be + w*S, ap + w*T*M,
                               lp ? lp + w*T*C : nullptr, work.data());
             });

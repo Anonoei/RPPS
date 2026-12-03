@@ -164,7 +164,7 @@ For finding a fault or comparing paths, not for speed:
 | Variable | Effect |
 |---|---|
 | `RPPS_NO_NATIVE=1` | never load the C++ kernels |
-| `RPPS_NO_LANES=1` | batch Viterbi and LDPC min-sum one codeword at a time |
+| `RPPS_NO_LANES=1` | batch Viterbi, LDPC min-sum and max-log SISO one word at a time |
 
 ## GPUs (WebGPU)
 
