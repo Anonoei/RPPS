@@ -31,8 +31,8 @@ The unit is the **batch**, not the thread: N frames through one program pays on 
 ## Devices (GPUs)
 
 WebGPU through wgpu-py (`pip install rpps[gpu]`): Vulkan, else Metal or DirectX 12, from the graphics driver, so
-no vendor toolkit is installed and nothing here names a vendor. `rpps._accel.device()` gives a backend (`rpps._gpu`) or
-None; `Parallel("thread", device=True)` runs the region with it (inline or thread executors only: a GPU does not cross a
+no vendor toolkit is installed and nothing here names a vendor. `rpps._accel.gpu()` gives a backend (`rpps._gpu`) or
+None; `Parallel("thread", gpu=True)` runs the region with it (inline or thread executors only: a GPU does not cross a
 fork), on the host without one.
 
 - **Operations, not arrays.** A batch stays on the host between kernels. A kernel with work for the GPU calls one
@@ -41,11 +41,11 @@ fork), on the host without one.
   words with errors are located on the host) and the soft demapper (`Demap`). The other kernels run on the host. The
   operations are the seam another backend (CUDA on compute hardware) would implement.
 - **The host is the reference.** Every operation is compared with the host path in the tests, which skip without an
-  adapter (`RPPS_DEVICE=wgpu` takes a software one too).
+  adapter (`RPPS_GPU=wgpu` takes a software one too).
 - **What stays on the host,** being faster there: LDPC codes shorter than `rpps.code.settings.gpu.LDPC_MIN_N`, short
   frames to demap (`rpps.symbol.settings.gpu`), sum-product decoding.
-- **The front on a device** (`"device": true`): frame sync (the preamble's correlation, searches of
-  `rpps.sync.settings.frame.GPU_MIN` positions or more) and `timing: mat`; `FFTBank(device=True)` from
+- **The front on a device** (`"gpu": true`): frame sync (the preamble's correlation, searches of
+  `rpps.sync.settings.frame.GPU_MIN` positions or more) and `timing: mat`; `FFTBank(gpu=True)` from
   `rpps.signal.settings.fftbank.GPU_MIN`. Oerder & Meyr and MPower run on the host only (a wait a window made the GPU
   slower). Per-sample loops stay on the CPU.
 - Measured on AMD GPUs only (Linux and Windows; Vulkan and DirectX 12), the cutoffs mostly on an integrated one; NVIDIA,

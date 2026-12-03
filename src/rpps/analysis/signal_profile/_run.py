@@ -16,7 +16,7 @@ from ._events import SignalEvent
 from ._result import FOUND, GUESS, SignalProfile, Step, UNSOLVED
 
 def profile(source, signals=None, freq=None, *, seconds=None, max_seconds=None, blind=True, survey=None, symbols=2**18,
-            progress=None, jobs=1, hint=None, paths=None, tags=None, device=False, budget=None, blocks=None, block=None, max_blocks=None):
+            progress=None, jobs=1, hint=None, paths=None, tags=None, gpu=False, budget=None, blocks=None, block=None, max_blocks=None):
     """Profiles of signals in a capture: [SignalProfile], in the order chosen
 
     source: an rp.source Source (File, Memory: a live device is best captured into Memory first, as the chains run slower
@@ -45,8 +45,8 @@ def profile(source, signals=None, freq=None, *, seconds=None, max_seconds=None, 
         use from others is still found
     budget: seconds of work a signal: once spent it is not read further, nor read other ways, and says it is unfinished
         (a step under way is finished first)
-    device: the channel bank (every signal's baseband from one FFT per hop) on the GPU of rpps._accel.device() (the host
-        without one), with blocks of settings.run.DEVICE_BLOCK samples. The first call in
+    gpu: the channel bank (every signal's baseband from one FFT per hop) on the GPU of rpps._accel.gpu() (the host
+        without one), with blocks of settings.run.GPU_BLOCK samples. The first call in
         a process compiles the GPU's kernels, seconds. With `jobs` the bank runs once, in this process, and each worker is
         given its signals' channel samples (no worker reads the capture through a bank)
     blocks, block, max_blocks: deprecated (`seconds`, `max_seconds`), and gone the release after"""
@@ -67,7 +67,7 @@ def profile(source, signals=None, freq=None, *, seconds=None, max_seconds=None, 
             paths = [_path_name(p) for p in ([paths] if isinstance(paths, str) else paths)]
         narrowed = _config.selecting(_config.KEEP if paths is None else paths, _config.KEEP if tags is None else tags)
     with narrowed, events.watching(progress, SignalEvent):
-        return _profile(source, signals, freq, blocks, block, blind, survey, symbols, max_blocks, jobs, hint, device, budget=budget)
+        return _profile(source, signals, freq, blocks, block, blind, survey, symbols, max_blocks, jobs, hint, gpu, budget=budget)
 
 def _path_name(p):
     """The config path name `p` stands for: a name, or a directory (added when it is not one yet)"""
@@ -87,7 +87,7 @@ def _path_name(p):
 
 @sharing() # (the profiles a search loads share their codes)
 def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18, max_blocks=None,
-             jobs=1, hint=None, device=False, channels=None, prepared=False, budget=None):
+             jobs=1, hint=None, gpu=False, channels=None, prepared=False, budget=None):
     """`profile`, the reading in blocks. channels, prepared: what a worker of `_parallel` is given: the channel samples each
     signal's box comes to, and the signals as `_prepare` made them (merged, refitted)"""
     from ..spectrum.signal import survey as _survey
@@ -108,7 +108,7 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
     index = {id(s): i for i, s in enumerate(sv)}
     cap = max(blocks, max_blocks if max_blocks is not None else 8*blocks)
     # (a GPU bank wants many hops at once: bigger blocks, the same samples read)
-    step = max(1, settings.run.DEVICE_BLOCK//block) if device else 1
+    step = max(1, settings.run.GPU_BLOCK//block) if gpu else 1
     read, blocks_n, cap_n = block*step, -(-blocks//step), -(-cap//step)
     if not prepared:
         events.emit("survey", f"{len(sv)} signals, profiling {len(picked)}", signals=list(sv))
@@ -117,7 +117,7 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
         events.check()
     if jobs > 1 and len(picked) > 1 and channels is None:
         return _parallel(source, picked, sv, jobs, dict(blocks=blocks, block=block, blind=blind, symbols=symbols,
-                                                        max_blocks=max_blocks, hint=hint, device=device, budget=budget), index,
+                                                        max_blocks=max_blocks, hint=hint, gpu=gpu, budget=budget), index,
                          (read, blocks_n, cap_n))
     if prepared: # (made by the process that gave the channels: its names, its boxes)
         for s in picked:
@@ -137,7 +137,7 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
         from ..spectrum.signal import Channel
         given = lambda s: channels is not None and (s.mid, s.width) in channels
         live = [s for s in sigs if not getattr(s, "holds", 0) and not given(s)]
-        bank = FFTBank(source.Fs, [(s.mid, s.width) for s in live], device=device) if live else None
+        bank = FFTBank(source.Fs, [(s.mid, s.width) for s in live], gpu=gpu) if live else None
         slot, out, nbank = {}, [], 0
         for s, b, m, own in zip(sigs, bauds, mods or [None]*len(sigs), owners or [None]*len(sigs)):
             ch, key = None, None
@@ -727,7 +727,7 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
     """profile() of `picked` in `jobs` processes (forked, else spawned), results in their order: a box split into
     carriers gives more, listed after. A task is a batch of signals read through one channel bank, a batch a process (a
     task a signal would read and transform the whole capture once for each), the signals dealt out widest last so the
-    batches cost alike. With `device` the capture goes through the GPU bank once, here, after
+    batches cost alike. With `gpu` the capture goes through the GPU bank once, here, after
     the workers are forked (a fork copies the GPU runtime's mappings, which is slow), and each worker is given its
     signal's channel samples; else each worker reads the capture through a bank of its signal's channel"""
     import multiprocessing as mp
@@ -740,20 +740,20 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
     for s in picked:
         s.index_hint = index.get(id(s))
     jobs = max(1, min(jobs, len(picked)))
-    device = kw.get("device") and hasattr(source, "peek") and method == "fork"
+    gpu = kw.get("gpu") and hasattr(source, "peek") and method == "fork"
     own = {**kw, "prepared": True}
-    if device:
+    if gpu:
         read, blocks, cap = eff
-        own.update(blocks=blocks, block=read, max_blocks=cap, device=False)
+        own.update(blocks=blocks, block=read, max_blocks=cap, gpu=False)
     ctx = mp.get_context(method)
     queue = ctx.Queue() if events.watched() else None
     job = (source, start, sv, own) # (forked: inherited; spawned: pickled)
     with ProcessPoolExecutor(jobs, mp_context=ctx, initializer=_parallel_init,
                              initargs=(job, _config.state(), _effort.level(), queue)) as ex:
         channels = {}
-        if device:
+        if gpu:
             ex.submit(int).result() # (the workers forked before the GPU is touched)
-            events.emit("read", f"the capture on the device, {len(picked)} signals")
+            events.emit("read", f"the capture on the GPU, {len(picked)} signals")
             channels = _extract(source, picked, read, cap)
         if start is not None and hasattr(source, "seek"):
             source.seek(start)
@@ -818,7 +818,7 @@ def _extract(source, sigs, read, cap):
     live = [s for s in sigs if not getattr(s, "holds", 0)]
     if not live:
         return {}
-    bank = FFTBank(source.Fs, [(s.mid, s.width) for s in live], device=True)
+    bank = FFTBank(source.Fs, [(s.mid, s.width) for s in live], gpu=True)
     cuts = [[] for _ in live]
     for i, blk in enumerate(source(read)):
         if i >= cap:

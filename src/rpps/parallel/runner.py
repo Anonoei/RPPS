@@ -38,21 +38,21 @@ from .worker import PlanWorker
 @dataclass
 class Parallel:
     """How a parallel region runs: executor ("inline", "thread", or an Executor), its keyword arguments, and batching:
-    frames that arrive in one call (up to max_batch, of one key) run as one batch. device: the kernels use the GPU of
-    `rpps._accel.device()` (the host without one), with the inline or thread executor: a GPU does not cross a fork.
-    block: the samples the front takes at a time from a longer call (None: `settings.runner.BLOCK`, or `DEVICE_BLOCK`
-    with a device; 0: all of it); the
+    frames that arrive in one call (up to max_batch, of one key) run as one batch. gpu: the kernels use the GPU of
+    `rpps._accel.gpu()` (the host without one), with the inline or thread executor: a GPU does not cross a fork.
+    block: the samples the front takes at a time from a longer call (None: `settings.runner.BLOCK`, or `GPU_BLOCK`
+    with a GPU; 0: all of it); the
     inline executor runs nothing beside the front, so takes all unless a block is given"""
     executor: object = "inline"
     max_batch: int = 16
     kw: dict = None
-    device: bool = False
+    gpu: bool = False
     block: int = None
 
-    def __init__(self, executor="inline", max_batch=16, device=False, block=None, **kw):
-        self.executor, self.max_batch, self.kw, self.device = executor, max_batch, kw, bool(device)
+    def __init__(self, executor="inline", max_batch=16, gpu=False, block=None, **kw):
+        self.executor, self.max_batch, self.kw, self.gpu = executor, max_batch, kw, bool(gpu)
         self.block = block
-        if device and (executor == "process" or type(executor).__name__ == "ProcessExecutor"):
+        if gpu and (executor == "process" or type(executor).__name__ == "ProcessExecutor"):
             raise ValueError("a GPU runs in this process: use the inline or thread executor")
 
 class ParallelRunner(Runner):
@@ -62,9 +62,9 @@ class ParallelRunner(Runner):
         if direction != "rx":
             raise ValueError("a parallel region is a receive-side thing")
         self.stop = next(i for i, s in enumerate(self.slots) if s.step.id == region_first)
-        self.sched = Scheduler(parallel.executor, PlanWorker(make_steps, direction, parallel.device), parallel.max_batch, False,
+        self.sched = Scheduler(parallel.executor, PlanWorker(make_steps, direction, parallel.gpu), parallel.max_batch, False,
                                **(parallel.kw or {}))
-        self.block, self.device = parallel.block, parallel.device
+        self.block, self.gpu = parallel.block, parallel.gpu
         self.ahead, self._thread = self._ahead(), None
 
     def _start(self):
@@ -100,7 +100,7 @@ class ParallelRunner(Runner):
     def _call(self, data, fields=None):
         block = self.block
         if block is None:
-            block = settings.runner.DEVICE_BLOCK if self.device else settings.runner.BLOCK
+            block = settings.runner.GPU_BLOCK if self.gpu else settings.runner.BLOCK
             block = block if self.sched.executor.capacity > 1 else 0
         if not block or len(data) < 2*block:
             return super()._call(data, fields)

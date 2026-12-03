@@ -17,7 +17,7 @@ shift and decimation per channel (rp.signal.channelize) went over every sample o
 The mask is zero phase (no delay); `n` is chosen so the skirt spans at least `min_bins` bins (its impulse response
 stays inside the overlap), for the narrowest channel. `active` in `step` skips channels nobody reads any more.
 
-`device=True` does the transforms on the GPU of `rpps._accel.device()` (the host without one), in float32: hops are
+`gpu=True` does the transforms on the GPU of `rpps._accel.gpu()` (the host without one), in float32: hops are
 transformed `settings.fftbank.BATCH` at a time, each channel's bins of all of them at once, and the samples come back to
 the host. The output is the same either way, to float precision.
 """
@@ -32,9 +32,9 @@ def _pow2_at_least(x):
 class FFTBank:
     """Channels (mid, width) [Hz] of a capture at Fs: `step(x)` -> [baseband samples per channel]. Fs_out[k], D[k]"""
 
-    def __init__(self, Fs, channels, oversample=4.0, guard=1.3, transition=0.2, min_bins=16, max_n=2**21, device=False):
+    def __init__(self, Fs, channels, oversample=4.0, guard=1.3, transition=0.2, min_bins=16, max_n=2**21, gpu=False):
         self.Fs = float(Fs)
-        self.gpu = _accel.device() if device else None
+        self.gpu = _accel.gpu() if gpu else None
         self.mid = np.array([float(c[0]) for c in channels])
         self.width = np.array([float(c[1]) for c in channels])
         if len(self.mid) == 0:

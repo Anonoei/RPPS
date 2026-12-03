@@ -807,7 +807,7 @@ def cmd_profile(args):
         rp.analysis.profile(src, signals=idx, freq=args.freq, survey=sv, seconds=args.seconds, blind=not args.no_blind,
                             jobs=jobs, progress=progress, paths=paths, budget=args.budget,
                             tags=None if not args.tags else args.tags.split(","), max_seconds=args.max_seconds,
-                            symbols=args.symbols, device=args.gpu)
+                            symbols=args.symbols, gpu=args.gpu)
         if shown:
             if table is not None:
                 if table.out.tty: # (the last frame stays: nothing more that would scroll it away)

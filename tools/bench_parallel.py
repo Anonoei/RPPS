@@ -2,8 +2,8 @@
 
     python tools/bench_parallel.py [frames] [max_workers] [block]
     python tools/bench_parallel.py 16 8 --update-baseline   # keep this machine's rates in .benchmarks/ (--check compares)
-    python tools/bench_parallel.py 64 4 --device             # the region on the GPU (rpps._accel.device())
-    python tools/bench_parallel.py 64 4 --device --front-device --timing mat   # the front's mat timing too
+    python tools/bench_parallel.py 64 4 --gpu             # the region on the GPU (rpps._accel.gpu())
+    python tools/bench_parallel.py 64 4 --gpu --front-gpu --timing mat   # the front's mat timing too
 
 block: samples per block fed to the receiver (default: the whole stream as one block). In blocks the serial front of one
 block overlaps the region of the one before, as it does on a live source.
@@ -25,7 +25,7 @@ import _bench
 
 N = W = BLOCK = 0
 BATCH = 16
-DEVICE = False # the region on the GPU (--device)
+GPU = False # the region on the GPU (--gpu)
 p = o = x = data = None
 
 def setup(frames_n, workers, block, timing="known", front=False):
@@ -33,7 +33,7 @@ def setup(frames_n, workers, block, timing="known", front=False):
     (known, oerder_meyr, mat); front: the `mat` timing on the GPU"""
     global N, W, BLOCK, p, o, x, data
     N, W, BLOCK = frames_n, workers, block
-    dev = {"device": True} if front else {}
+    dev = {"gpu": True} if front else {}
     p = rp.profile.load("dvbs2/normal", sync={"timing": {"method": timing, **(dev if timing == "mat" else {})},
                                               "carrier": {"method": "mpower"}})
     t = rp.profile.table("dvbs2/modcod")
@@ -70,7 +70,7 @@ def timed(make):
 
 def region_split():
     """Seconds per kernel of the region (inline, warmed up): what each BatchPlan kept"""
-    make = lambda: p.rx(parallel=rp.parallel.Parallel("inline", device=DEVICE, max_batch=BATCH))
+    make = lambda: p.rx(parallel=rp.parallel.Parallel("inline", gpu=GPU, max_batch=BATCH))
     run(make())
     rx = make()
     total = run(rx)
@@ -85,35 +85,35 @@ def main(argv=None):
     ap.add_argument("frames", type=int, nargs="?", default=16)
     ap.add_argument("max_workers", type=int, nargs="?", default=8)
     ap.add_argument("block", type=int, nargs="?", default=0, help="samples a block (0: the whole stream)")
-    ap.add_argument("--device", action="store_true", help="the region's kernels on the GPU (thread and inline runs)")
+    ap.add_argument("--gpu", action="store_true", help="the region's kernels on the GPU (thread and inline runs)")
     ap.add_argument("--batch", type=int, default=16, help="frames a batch at most (Parallel max_batch)")
-    ap.add_argument("--front-device", action="store_true", help="the front's timing (mat) on the GPU")
+    ap.add_argument("--front-gpu", action="store_true", help="the front's timing (mat) on the GPU")
     ap.add_argument("--timing", default="known", choices=["known", "oerder_meyr", "mat"],
                     help="the receiver's timing (mat: the matched filter fused in)")
     _bench.add_args(ap)
     a = ap.parse_args(argv)
-    setup(a.frames, a.max_workers, a.block, a.timing, a.front_device)
-    global DEVICE, BATCH
+    setup(a.frames, a.max_workers, a.block, a.timing, a.front_gpu)
+    global GPU, BATCH
     BATCH = a.batch
-    if a.device or a.front_device:
-        if rp._accel.device() is None:
-            ap.error("--device, --front-device: no usable GPU (rpps._accel.device() gives None)")
-        DEVICE = a.device
+    if a.gpu or a.front_gpu:
+        if rp._accel.gpu() is None:
+            ap.error("--gpu, --front-gpu: no usable GPU (rpps._accel.gpu() gives None)")
+        GPU = a.gpu
     rec = _bench.Record("parallel")
     base = timed(p.rx)
-    print(f"{N} frames, native={rp._accel.available()}, timing {a.timing}, front on {'the GPU' if a.front_device else 'the host'}, "
-          f"region on {'the GPU' if DEVICE else 'the host'}, batch {BATCH}")
+    print(f"{N} frames, native={rp._accel.available()}, timing {a.timing}, front on {'the GPU' if a.front_gpu else 'the host'}, "
+          f"region on {'the GPU' if GPU else 'the host'}, batch {BATCH}")
     print(f"serial        {base:6.2f} s  {N/base:6.2f} frames/s")
     rec.add("serial", N/base, "frames/s")
     w = 1
     while w <= W:
-        dt = timed(lambda: p.rx(parallel=rp.parallel.Parallel("thread", workers=w, device=DEVICE, max_batch=BATCH)))
+        dt = timed(lambda: p.rx(parallel=rp.parallel.Parallel("thread", workers=w, gpu=GPU, max_batch=BATCH)))
         print(f"thread x{w:<2}    {dt:6.2f} s  {N/dt:6.2f} frames/s  x{base/dt:.2f}")
         rec.add(f"thread x{w}", N/dt, "frames/s")
         w *= 2
 
     for w in (2, 4, 8):
-        if w <= W and not DEVICE: # (a GPU does not cross a fork)
+        if w <= W and not GPU: # (a GPU does not cross a fork)
             dt = timed(lambda: p.rx(parallel=rp.parallel.Parallel("process", workers=w, max_batch=BATCH)))
             print(f"process x{w:<2}   {dt:6.2f} s  {N/dt:6.2f} frames/s  x{base/dt:.2f}")
             rec.add(f"process x{w}", N/dt, "frames/s")

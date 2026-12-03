@@ -39,7 +39,7 @@ print(out.stream.realtime(window=2)) # one number, over the last 2 s of signal: 
 - **Measure the machine.** `python -m rpps bench` reports what each GPU does against its CPU, and what its drive
   reads and writes ([Measuring the machine](speed.md#measuring-the-machine)).
 - **GPUs.** With `pip install rpps[gpu]` (WebGPU: the graphics driver's Vulkan, DirectX 12 or Metal; no CUDA or ROCm),
-  `Parallel("thread", device=True)` decodes a frame-parallel region's LDPC, BCH and demapping on the GPU, and runs on
+  `Parallel("thread", gpu=True)` decodes a frame-parallel region's LDPC, BCH and demapping on the GPU, and runs on
   the host without one. How it works:
   [`rpps.parallel`](../api/parallel.md).
 - **Only what you need.** `profile.rx(kinds={...})` builds only the steps the wanted messages need.

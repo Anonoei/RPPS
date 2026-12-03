@@ -164,7 +164,7 @@ def compute(say=print):
     if not gpus:
         say("No GPU (pip install rpps[gpu], and a driver)")
         return out
-    used = (getattr(_accel.device(), "adapter", None) or {}).get("device") # (the backend keeps its adapter's info)
+    used = (getattr(_accel.gpu(), "adapter", None) or {}).get("device") # (the backend keeps its adapter's info)
     for name, kind, gpu in gpus:
         host, dev = ldpc_times(gpu)
         say(f"{name} ({kind}{', the one RPPS uses' if name == used else ''}), times the CPU's speed:")

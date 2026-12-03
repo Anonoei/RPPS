@@ -1,4 +1,4 @@
-"""The front's `"device": true`: frame sync (the matched filter's tests are in test_matrack). Without a GPU it is the host"""
+"""The front's `"gpu": true`: frame sync (the matched filter's tests are in test_matrack). Without a GPU it is the host"""
 import numpy as np
 
 import rpps as rp
@@ -7,10 +7,10 @@ from rpps.sync import settings
 from support.gpu import GPU, needs_gpu
 
 def test_without_a_gpu_frame_sync_is_the_hosts(monkeypatch):
-    monkeypatch.setenv("RPPS_DEVICE", "none")
+    monkeypatch.setenv("RPPS_GPU", "none")
     monkeypatch.setattr(settings.frame, "GPU_MIN", 0)
     pre, y = _capture()
-    assert FrameSync(pre, device=True)._peaks(y, 0, len(y) - 90)[0] == FrameSync(pre)._peaks(y, 0, len(y) - 90)[0]
+    assert FrameSync(pre, gpu=True)._peaks(y, 0, len(y) - 90)[0] == FrameSync(pre)._peaks(y, 0, len(y) - 90)[0]
 
 def _capture(n=50_000, seed=0):
     rng = np.random.default_rng(seed)
@@ -24,4 +24,4 @@ def _capture(n=50_000, seed=0):
 def test_a_short_search_stays_on_the_host(monkeypatch):
     monkeypatch.setattr(GPU, "preamble_metric", lambda *a: (_ for _ in ()).throw(AssertionError("sent to the GPU")))
     pre, y = _capture(settings.frame.GPU_MIN//2)
-    FrameSync(pre, device=True)._peaks(y, 0, len(y) - 90)
+    FrameSync(pre, gpu=True)._peaks(y, 0, len(y) - 90)

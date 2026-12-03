@@ -10,4 +10,4 @@ class runner: # rpps.parallel.runner
     # front of one block overlaps the region of the one before. DVB-S2, one call of 17 Msamples, 4 workers (Ryzen 7800X3D):
     # the CPU 19% faster at 512k than uncut; a 7900 XTX 24% and the integrated GPU 50% faster at 128k
     BLOCK = 1 << 19
-    DEVICE_BLOCK = 1 << 17 # The same with the region on a GPU: smaller keeps it fed
+    GPU_BLOCK = 1 << 17 # The same with the region on a GPU: smaller keeps it fed

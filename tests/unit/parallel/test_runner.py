@@ -81,7 +81,7 @@ def test_on_a_gpu_the_output_is_the_serial_runners(s2):
     """The region with the GPU: noisy frames, some failing, come out as the serial runner gives them"""
     p, x, o, data, dfl = s2
     want, _ = receive(p.rx(), x, o, noise=0.5)
-    rx = p.rx(parallel=rp.parallel.Parallel("thread", workers=2, device=True))
+    rx = p.rx(parallel=rp.parallel.Parallel("thread", workers=2, gpu=True))
     got, _ = receive(rx, x, o, noise=0.5)
     rx.close()
     assert np.array_equal(got, want)

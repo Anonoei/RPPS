@@ -22,8 +22,8 @@ Benchmarks in a source checkout:
 |---|---|
 | `tools/bench_stages.py` | stages, with and without the kernels |
 | `tools/bench_effort.py` | what each effort level costs and gains |
-| `tools/bench_parallel.py 64 4` | the DVB-S2 parallel region; `--device` on a GPU |
-| `tools/bench_device.py` | each GPU kernel against the host, by batch size |
+| `tools/bench_parallel.py 64 4` | the DVB-S2 parallel region; `--gpu` on a GPU |
+| `tools/bench_gpu.py` | each GPU kernel against the host, by batch size |
 
 Measure on an idle machine, since kernels and executors use every core.
 
@@ -90,7 +90,7 @@ rx = p.rx(parallel=rp.parallel.Parallel("thread", workers=4, max_batch=16))
 | `workers` | threads or processes (default: `RPPS_THREADS`, else one a core: half the CPU count) |
 | `max_batch` | frames of one kind run together (default 16) |
 | `block` | samples the front takes at a time from a longer call, so it overlaps the region (0: all of it) |
-| `device` | run the region's kernels on a GPU (inline or thread executor only) |
+| `gpu` | run the region's kernels on a GPU (inline or thread executor only) |
 
 Not every chain can be split: a step that keeps state across frames cannot be inside the region. See
 [`rpps.parallel`](../api/parallel.md) and [Profiles](profiles.md#more-than-one-core).
@@ -113,7 +113,7 @@ python -m rpps bench storage --path /data     # one drive only
 |---|---|
 | multiply, FFT and filtering in `complex64` and `complex128` | what double precision costs (RPPS works in `complex64`) |
 | each I/Q file format (8, 16, 32 bit integers; 16, 32, 64 bit floats) to and from `complex64` | which format to record in |
-| each GPU against the CPU: LDPC, demapping, the channel bank, preamble search, size by size | whether `device=True` pays |
+| each GPU against the CPU: LDPC, demapping, the channel bank, preamble search, size by size | whether `gpu=True` pays |
 | a drive's write and read speed | what capture rate it holds |
 
 RPPS uses a discrete GPU before an integrated one; wgpu's `WGPUPY_WGPU_ADAPTER_NAME` names another. Run it on an
@@ -139,7 +139,7 @@ process compares it with the files once. Or take the config as it is with `rp.co
 | `blind=False` | `--no-blind` | no blind searches or other readings of a signal: only the definitions are tried |
 | `budget=` | `--budget` | seconds of work a signal, then it is left unfinished |
 | `tags=` | | only definitions with these tags |
-| `device=True` | | the channel bank on a GPU |
+| `gpu=True` | | the channel bank on a GPU |
 
 `rp.select_tags` and `rp.select_paths` narrow what every blind tool tries.
 
@@ -149,7 +149,7 @@ process compares it with the files once. Or take the config as it is with `rp.co
 |---|---|
 | `RPPS_EFFORT=fast\|balanced\|max` | the effort level at start |
 | `RPPS_THREADS=n` | threads for kernels and executors that spread work (default: the CPU count) |
-| `RPPS_DEVICE=none\|wgpu` | `none`: never use a GPU; `wgpu`: require it, a software adapter too |
+| `RPPS_GPU=none\|wgpu` | `none`: never use a GPU; `wgpu`: require it, a software adapter too |
 | `RPPS_SIMD=0` | run the kernels' plain loops, not their AVX2 build |
 | `RPPS_BUILD_JOBS=n` | files compiled at once when building the kernels |
 | `RPPS_CONFIG_CACHE=1\|disk` | start with the config cache on (memory, or memory and disk) |
@@ -180,9 +180,9 @@ without a usable one the host runs instead.
 
 | Ask with | What runs on the GPU |
 |---|---|
-| `Parallel("thread", device=True)` | the region's layered min-sum LDPC decoding, BCH syndromes and soft demapping |
-| a step's `"device": true` | frame sync's preamble correlation, and `mat` timing |
-| `FFTBank(..., device=True)` | the channel bank's transforms |
+| `Parallel("thread", gpu=True)` | the region's layered min-sum LDPC decoding, BCH syndromes and soft demapping |
+| a step's `"gpu": true` | frame sync's preamble correlation, and `mat` timing |
+| `FFTBank(..., gpu=True)` | the channel bank's transforms |
 
 - **Small work stays on the host,** where it is faster: short LDPC codes, small batches to demap, short searches and
   banks. The cutoffs are `settings.gpu.LDPC_MIN_N` (`rpps.code`), `settings.gpu` (`rpps.symbol`),
@@ -190,7 +190,7 @@ without a usable one the host runs instead.
 - **`max` effort decodes LDPC on the host** (sum-product).
 - **Single precision.** The host is the reference.
 - **Tested hardware is limited:** AMD GPUs, on Linux and Windows. NVIDIA, Intel and Metal are untested. Measure
-  yours with `python -m rpps bench`; `python tools/bench_device.py` shows each kernel.
+  yours with `python -m rpps bench`; `python tools/bench_gpu.py` shows each kernel.
 - **wgpu's own variables** choose the adapter: `WGPU_BACKEND_TYPE`, `WGPUPY_WGPU_ADAPTER_NAME`.
 
 ## CUDA and ROCm

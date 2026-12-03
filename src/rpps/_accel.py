@@ -10,9 +10,9 @@ Every kernel has a Python reference loop in the stage that calls it; the two agr
 `device()` is a GPU backend (rpps._gpu) or None: WebGPU through wgpu-py (`pip install rpps[gpu]`), which runs on the
 graphics driver: Vulkan, else Metal or Direct3D 12, so nothing here names a vendor. Nothing uses it unless asked:
 
-    gpu = rpps._accel.device()                 # None without wgpu or a GPU
-    profile.rx(parallel=rp.parallel.Parallel("thread", device=True))
-    RPPS_DEVICE=none | wgpu                    # none: the host only; wgpu: that backend or an error (a software
+    gpu = rpps._accel.gpu()                 # None without wgpu or a GPU
+    profile.rx(parallel=rp.parallel.Parallel("thread", gpu=True))
+    RPPS_GPU=none | wgpu                    # none: the host only; wgpu: that backend or an error (a software
                                                # adapter, such as lavapipe, is taken only then)
 """
 import os
@@ -56,22 +56,22 @@ def available():
     """True when the C++ kernels are loaded and enabled"""
     return native is not None
 
-_DEVICE = {} # {process id: backend or None}: a GPU does not survive a fork
-_DEVICE_LOCK = threading.Lock()
+_GPU = {} # {process id: backend or None}: a GPU does not survive a fork
+_GPU_LOCK = threading.Lock()
 
-def device():
-    """The GPU backend of this process (rpps._gpu), or None. RPPS_DEVICE=none: None; RPPS_DEVICE=wgpu: that backend, a
+def gpu():
+    """The GPU backend of this process (rpps._gpu), or None. RPPS_GPU=none: None; RPPS_GPU=wgpu: that backend, a
     software adapter too, or RuntimeError"""
-    want = os.environ.get("RPPS_DEVICE", "").strip().lower()
+    want = os.environ.get("RPPS_GPU", "").strip().lower()
     if want == "none":
         return None
     if want not in ("", "wgpu"):
-        raise RuntimeError(f"RPPS_DEVICE={want!r}: none or wgpu")
+        raise RuntimeError(f"RPPS_GPU={want!r}: none or wgpu")
     key = (os.getpid(), want)
-    with _DEVICE_LOCK:
-        if key not in _DEVICE:
-            _DEVICE[key] = _open(want)
-        return _DEVICE[key]
+    with _GPU_LOCK:
+        if key not in _GPU:
+            _GPU[key] = _open(want)
+        return _GPU[key]
 
 _KINDS = ("DiscreteGPU", "IntegratedGPU", "Unknown", "CPU") # best first
 _APIS = ("Vulkan", "Metal", "D3D12") # preferred first: D3D12 where there is no Vulkan driver
@@ -96,5 +96,5 @@ def _open(want):
         return Backend(wgpu, adapter)
     except Exception as e: # not installed, or no driver or device: the host, unless a backend was asked for
         if want:
-            raise RuntimeError(f"RPPS_DEVICE={want}: no usable GPU ({type(e).__name__}: {e})") from None
+            raise RuntimeError(f"RPPS_GPU={want}: no usable GPU ({type(e).__name__}: {e})") from None
         return None

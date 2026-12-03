@@ -8,8 +8,13 @@ what to use instead.
 
 ### Breaking
 - GPU acceleration is WebGPU (`pip install rpps[gpu]`), not CuPy: no CUDA or ROCm toolkit. The CuPy kernels are
-  removed. `Parallel(xp=...)` is `Parallel(device=True)`, `RPPS_DEVICE` takes `none` or `wgpu`, and a kernel is
-  `run(batch, gpu=None)`, not `run(xp, batch)`.
+  removed. `Parallel(xp=...)` is `Parallel(gpu=True)` and a kernel is `run(batch, gpu=None)`, not
+  `run(xp, batch)`.
+- `device` is `gpu` where it meant the GPU: `rp.analysis.profile(gpu=)`, `FFTBank(gpu=)`, a step's `"gpu": true`,
+  and `RPPS_GPU` (`none` or `wgpu`) for `RPPS_DEVICE`, which is no longer read. A radio's `device`
+  (`rp.source.Device`, `--device`) is as it was.
+- `tools/bench_device.py` is `tools/bench_gpu.py`, and `bench_parallel.py --device` and `--front-device` are `--gpu`
+  and `--front-gpu`.
 - `OerderMeyr` and `MPower` have no `device` (nor their profile steps): on a GPU they were slower than the host.
 - `rp.analysis.profile(progress=)` is called with one `SignalEvent`, not `(stage, done, total, left)`; one that raises
   ends the run. Its arguments after `freq` are keyword-only, `channels` and `prepared` are gone, and `blocks`, `block`

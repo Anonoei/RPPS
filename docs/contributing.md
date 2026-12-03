@@ -53,7 +53,7 @@ projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 
 data/                captures (git-ignored)
 tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
                      benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
-                     finder, effort, lte, parallel, device, resample, catalogue), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
+                     finder, effort, lte, parallel, gpu, resample, catalogue), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
                      (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
 setup.py             builds the native module and copies config/
 ```
@@ -149,16 +149,16 @@ or Metal: no CUDA or ROCm. wgpu is an optional extra; nothing imports it until a
 - **Single precision** throughout: tests compare decisions where the host converges, frame failures at the waterfall
   within a margin. WGSL has no 64-bit integers or doubles; instants are two words of 32.32 fixed point. Its `sin` and
   `cos` are inexact, so twiddles and phase lines come from the host.
-- **Tests** that need a GPU use `tests/support/gpu.py` and skip without one. `RPPS_DEVICE=none` leaves the GPU out;
-  `RPPS_DEVICE=wgpu` insists, and takes a software adapter (Mesa's lavapipe).
+- **Tests** that need a GPU use `tests/support/gpu.py` and skip without one. `RPPS_GPU=none` leaves the GPU out;
+  `RPPS_GPU=wgpu` insists, and takes a software adapter (Mesa's lavapipe).
 - **One submission, one wait:** each costs far more than a small dispatch, so what an operation reads goes in the
   submission of its dispatches (`Core.run(steps, reads=...)`). Its tuning numbers are in `rpps/_gpu/settings.py`.
 - **Measure a shader change against the old one.** Keeping values in private arrays to avoid recomputing them made the
   demapper up to three times slower on an integrated GPU.
 - **Bind groups** are cached by buffer identity only for buffers the backend keeps (`Core.step`): a stream's own are
   freed, and Python reuses their ids.
-- Measure with `python tools/bench_device.py` (per kernel, host against device, by batch size) and
-  `python tools/bench_parallel.py 64 4 --device --batch 16` (the DVB-S2 region end to end), on an idle machine: the host
+- Measure with `python tools/bench_gpu.py` (per kernel, host against device, by batch size) and
+  `python tools/bench_parallel.py 64 4 --gpu --batch 16` (the DVB-S2 region end to end), on an idle machine: the host
   side uses every core, so a busy one flatters the GPU.
 
 ## Settings

@@ -118,7 +118,7 @@ class FrameSync(Stage):
     """
     CONTROLS = {"length": "live"}
 
-    def __init__(self, preamble, words=None, threshold=None, max_length=None, name="frame", pending=False, device=False,
+    def __init__(self, preamble, words=None, threshold=None, max_length=None, name="frame", pending=False, gpu=False,
                  before=0, length=None, segments=1, scale=False, classify=None, margin=0.1, min_symbols=64, polarity=True,
                  cfo=False, count=None, memory=32, overlap=False, period=None, slack=0, first=0, best=False, search=None,
                  confirm=None):
@@ -140,8 +140,8 @@ class FrameSync(Stage):
             raise ValueError("FrameSync: segments >= 1")
         self.search = None if search is None else float(search)
         self.confirm = None if confirm is None else float(confirm)
-        if self.search is not None and (not 0 < self.search < 0.5 or words is not None or cfo == "track" or device):
-            raise ValueError("FrameSync: `search` in (0, 0.5) cycles a symbol, without header words, cfo \"track\" or device")
+        if self.search is not None and (not 0 < self.search < 0.5 or words is not None or cfo == "track" or gpu):
+            raise ValueError("FrameSync: `search` in (0, 0.5) cycles a symbol, without header words, cfo \"track\" or gpu")
         if preamble is not None:
             self.set_template(preamble)
         self.words = None if words is None else np.conj(np.asarray(words, dtype=np.complex128)) # (M, n), conjugated
@@ -153,7 +153,7 @@ class FrameSync(Stage):
         self._search_threshold()
         self.name = name
         self.max_length = None if max_length is None else int(max_length)
-        self.device = bool(device) # device: the metric on the GPU of rpps._accel.device() (the host without one)
+        self.use_gpu = bool(gpu) # gpu: the metric on the GPU of rpps._accel.gpu() (the host without one)
         self.before = int(before)
         if self.before < 0:
             raise ValueError("FrameSync: before >= 0 (symbols of the frame ahead of its preamble)")
@@ -277,7 +277,7 @@ class FrameSync(Stage):
         a, b = max(lo - L, 0), min(hi + L, len(y) - L + 1)
         seg = y[a:b + L - 1]
         rest = y[a:]
-        gpu = _accel.device() if self.device and b - a >= settings.frame.GPU_MIN else None
+        gpu = _accel.gpu() if self.use_gpu and b - a >= settings.frame.GPU_MIN else None
         if gpu is not None: # (in float32; the words and the peaks as on the host)
             c, m = gpu.preamble_metric(seg, self.preamble, self._ep)
             cs = None

@@ -11,7 +11,7 @@ from rpps.sync.time import MatTrack
 from support.dvbs2 import PILOT_FRAMES as FRAMES, pilot_capture, receive
 
 MAT = {"timing": {"method": "mat"}}
-MAT_DEV = {"timing": {"method": "mat", "device": True}}
+MAT_DEV = {"timing": {"method": "mat", "gpu": True}}
 
 @pytest.fixture(scope="module")
 def s2():
@@ -69,7 +69,7 @@ def test_on_the_device_too(s2):
 @needs_gpu
 def test_front_and_region_on_the_device(s2):
     x, o, data = s2
-    got, _ = receive(x, o, MAT_DEV, parallel=rp.parallel.Parallel("thread", workers=2, device=True))
+    got, _ = receive(x, o, MAT_DEV, parallel=rp.parallel.Parallel("thread", workers=2, gpu=True))
     assert np.array_equal(got, data)
 
 @needs_gpu
@@ -82,12 +82,12 @@ def test_frame_sync_on_the_device_finds_the_frames_the_host_does(s2, monkeypatch
     orig = FrameSync._peaks
     def spy(self, y, lo, hi):
         r = orig(self, y, lo, hi)
-        found.setdefault(self.device, []).extend(r[0])
+        found.setdefault(self.use_gpu, []).extend(r[0])
         return r
     FrameSync._peaks = spy
     try:
         host, _ = receive(x, o, MAT)
-        dev, _ = receive(x, o, {**MAT, "frame": {"device": True}})
+        dev, _ = receive(x, o, {**MAT, "frame": {"gpu": True}})
     finally:
         FrameSync._peaks = orig
     assert np.array_equal(host, data) and np.array_equal(dev, data)

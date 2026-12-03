@@ -90,7 +90,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
       - name: Device tests
         env:
-          RPPS_DEVICE: wgpu
+          RPPS_GPU: wgpu
         run: python -m pytest -q -n 2 tests/unit/parallel tests/unit/sync/test_matrack.py tests/unit/sync/test_front_device.py tests/unit/signal/test_fftbank.py
 
   no-native:

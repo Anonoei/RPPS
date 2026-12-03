@@ -1,4 +1,4 @@
-"""GPU backends: the operations RPPS runs on a GPU (private; ask `rpps._accel.device()` for one)
+"""GPU backends: the operations RPPS runs on a GPU (private; ask `rpps._accel.gpu()` for one)
 
 A backend is an object with a fixed set of operations, each taking and giving numpy arrays in single precision. The caller
 keeps the orchestration and the host path, which is the reference every operation is tested against. Nothing outside a

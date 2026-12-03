@@ -17,7 +17,7 @@ COMMANDS = {
     "profile": (profile,
                 {"source": "file", "signals": "signals", "freq": "freq", "seconds": "seconds", "max_seconds": "max_seconds",
                  "blind": "no_blind", "symbols": "symbols", "progress": "quiet", "jobs": "jobs", "paths": "only",
-                 "tags": "tags", "device": "gpu", "budget": "budget"},
+                 "tags": "tags", "gpu": "gpu", "budget": "budget"},
                 {"survey": "the command makes it (--samples)", "hint": "a Python function",
                  "blocks": "deprecated", "block": "deprecated", "max_blocks": "deprecated"}),
     "solve": (solve,
@@ -60,7 +60,7 @@ def test_defaults_agree(name):
             assert default is True and action.default is False, (name, arg)
         elif isinstance(default, bool):
             assert action.default == default, (name, arg)
-        elif default is not None and arg != "device" and arg != "Fs":
+        elif default is not None and arg != "Fs":
             assert action.default == default, (name, arg, default, action.default)
 
 def test_the_commands_spell_what_they_share_alike():

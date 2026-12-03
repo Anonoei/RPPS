@@ -30,16 +30,16 @@ class MatTrack(Stage):
     Once the loop has settled (`group` windows), windows go in groups of `group` at fixed stream positions, each measured at
     the instants the loop predicted at its group's start, so a group is one batch of work (one launch on a device) and any
     block cut gives the same symbols; `delta` (default a quarter symbol) sets the range a measurement reads, which a
-    settled loop stays well inside of over a group. `device`: the evaluation on the
-    GPU of `rpps._accel.device()` (the host without one): only the samples go up and the symbols
+    settled loop stays well inside of over a group. `gpu`: the evaluation on the
+    GPU of `rpps._accel.gpu()` (the host without one): only the samples go up and the symbols
     down. Estimates in stream.est[name]: phase (samples), ppm, windows, missed, latency (seconds)."""
     CONTROLS = {}
     ACQUIRE = 4 # Windows the loop runs wide (bandwidth 0.6) and measures one at a time while it pulls in
 
     def __init__(self, sps=None, window=1e-3, min_symbols=2048, bw=0.25, delta=None, grid=16, gate=0.02, relock=4, group=16,
-                 device=False, name="timing"):
+                 gpu=False, name="timing"):
         self.sps, self.window, self.min_symbols, self.bw, self.delta = sps, window, min_symbols, bw, delta
-        self.grid, self.gate, self.relock, self.group, self.device, self.name = int(grid), gate, int(relock), int(group), bool(device), name
+        self.grid, self.gate, self.relock, self.group, self.use_gpu, self.name = int(grid), gate, int(relock), int(group), bool(gpu), name
         self.matched = None
 
     def fuse(self, matched):
@@ -51,7 +51,7 @@ class MatTrack(Stage):
 
     def new_state(self, meta):
         taps = np.ones(1) if self.matched is None else np.asarray(self.matched.new_state(meta).taps)
-        gpu = _accel.device() if self.device else None
+        gpu = _accel.gpu() if self.use_gpu else None
         return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), taps=taps,
                                gpu=gpu, snap=None, gidx=None, contrast=0.0, y=None, dy=None)
 

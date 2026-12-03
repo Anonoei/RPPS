@@ -32,7 +32,7 @@ class follow: # rpps.sync.follow
     PULL_IN = 30 # Windows whose period-to-period turns give the frequency before it is measured from window to window
 
 class frame: # rpps.sync.frame
-    GPU_MIN = 32768 # Positions searched from which "device" correlates on the GPU (below, the host is faster)
+    GPU_MIN = 32768 # Positions searched from which "gpu" correlates on the GPU (below, the host is faster)
     NATIVE_CORRELATION = 256 # Longest preamble (symbols) correlated directly in C++; longer ones go through the FFT
     LONG_WORD = 64 # Delimiter: a longer word is matched by FFT correlation rather than window by window
 

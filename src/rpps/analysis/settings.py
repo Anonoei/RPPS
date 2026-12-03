@@ -98,7 +98,7 @@ class survey: # rpps.analysis.spectrum.signal.survey
 
 class run: # rpps.analysis.signal_profile._run
     SHARE = (0.35, 0.40, 0.25) # A signal's work: reading, building its profile, the retries after (progress and time left)
-    DEVICE_BLOCK = 2**22 # Samples a block of the capture holds when the channel bank runs on a GPU (`device`): its batches want many hops at once
+    GPU_BLOCK = 2**22 # Samples a block of the capture holds when the channel bank runs on a GPU (`device`): its batches want many hops at once
 
 class framed: # rpps.analysis.signal_profile._framed
     EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)

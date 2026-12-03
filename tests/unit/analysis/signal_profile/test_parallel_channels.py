@@ -1,4 +1,4 @@
-"""profile(jobs=n, device=True): the capture goes through one bank here, each worker is given its signals' channel samples, and
+"""profile(jobs=n, gpu=True): the capture goes through one bank here, each worker is given its signals' channel samples, and
 the profiles are the serial ones (the host does the bank where there is no GPU: the same samples)"""
 import numpy as np
 import pytest
@@ -34,7 +34,7 @@ def test_the_workers_given_their_channels_profile_as_a_serial_run_does():
     assert len(sv) >= 2
     two = [0, len(sv) - 1] # (a carrier each side)
     serial = rp.analysis.profile(src, survey=sv, signals=two, blind=False)
-    shared = rp.analysis.profile(rp.source.Memory(cap, Fs=4e6), survey=sv, signals=two, blind=False, jobs=2, device=True)
+    shared = rp.analysis.profile(rp.source.Memory(cap, Fs=4e6), survey=sv, signals=two, blind=False, jobs=2, gpu=True)
     assert len(serial) == len(shared) == 2
     for a, b in zip(serial, shared):
         assert (a.profile_name, a.solved) == (b.profile_name, b.solved)

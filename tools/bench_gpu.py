@@ -1,10 +1,10 @@
 """A parallel region's kernels on the host and on the GPU: milliseconds a frame, by batch size
 
-    python tools/bench_device.py                    # DVB-S2 normal frames, batches of 1, 4, 16, 64
-    python tools/bench_device.py --batches 16 64 --repeat 5
-    python tools/bench_device.py --update-baseline  # keep this machine's numbers in .benchmarks/ (--check compares)
+    python tools/bench_gpu.py                    # DVB-S2 normal frames, batches of 1, 4, 16, 64
+    python tools/bench_gpu.py --batches 16 64 --repeat 5
+    python tools/bench_gpu.py --update-baseline  # keep this machine's numbers in .benchmarks/ (--check compares)
 
-Host: the kernel on numpy (the C++ kernels when built, on all cores). Device: the same kernel on `rpps._accel.device()`
+Host: the kernel on numpy (the C++ kernels when built, on all cores). GPU: the same kernel on `rpps._accel.gpu()`
 (wgpu), transfers included; each time is the best of
 --repeat runs after a warm-up (compiles, constants on the device). Kernels: the LDPC decoder (`LdpcDecode`,
 rates 1/2 and 3/4, Es/N0 a little above threshold so it iterates), BCH (`BchDecode`, clean codewords and 5
@@ -62,7 +62,7 @@ def front_cases(gpu, repeat):
     signal_settings.fftbank.GPU_MIN = 0
     channels = [(f, 200e3) for f in np.linspace(-8e6, 8e6, 8)]
     for hops in (4, 32):
-        host, dev = (rp.signal.FFTBank(20e6, channels, device=d) for d in (False, True))
+        host, dev = (rp.signal.FFTBank(20e6, channels, gpu=d) for d in (False, True))
         segs, starts = noise(hops*host.n).reshape(hops, host.n), np.arange(hops)*host.hop - host.overlap
         yield ("fftbank 8ch", hops, best(lambda: host._hops(segs, starts, range(8)), repeat),
                best(lambda: dev._hops(segs, starts, range(8)), repeat) if gpu else None)
@@ -101,7 +101,7 @@ def timing(op, X, f, gpu, repeat):
         ref, got = k.run(mk()), k.run(mk(), gpu)
         same = np.mean(ref.x == got.x) if ref.x.dtype == bool else None
         if same is not None and same < 0.999:
-            print(f"  WARNING: {k.name}: device bits agree with the host on only {100*same:.2f}%")
+            print(f"  WARNING: {k.name}: GPU bits agree with the host on only {100*same:.2f}%")
         dev = best(lambda: k.run(mk(), gpu), repeat)
     return k.name, host, dev
 
@@ -111,16 +111,16 @@ def main(argv=None):
     ap.add_argument("--repeat", type=int, default=3)
     _bench.add_args(ap)
     a = ap.parse_args(argv)
-    gpu = rp._accel.device()
+    gpu = rp._accel.gpu()
     name = f"{gpu.adapter['device']}, {gpu.adapter['backend_type']}" if gpu else "none"
-    print(f"device: {name}, native={rp._accel.available()}")
-    rec = _bench.Record("device")
+    print(f"gpu: {name}, native={rp._accel.available()}")
+    rec = _bench.Record("gpu")
     cases = [("ldpc 1/2", lambda n: ldpc_case("dvbs2_64800_1_2", n, 0.85)),
              ("ldpc 3/4", lambda n: ldpc_case("dvbs2_64800_3_4", n, 0.6)),
              ("bch 1/2", lambda n: bch_case("dvbs2_1_2", n, 0)),
              ("bch 1/2 +5", lambda n: bch_case("dvbs2_1_2", n, 5)),
              ("demap 8psk", demap_case)]
-    print(f"{'kernel':12s} {'batch':>5s} {'host ms/fr':>11s} {'device ms/fr':>13s} {'speed-up':>9s}")
+    print(f"{'kernel':12s} {'batch':>5s} {'host ms/fr':>11s} {'gpu ms/fr':>13s} {'speed-up':>9s}")
     for label, make in cases:
         for n in a.batches:
             op, X, f = make(n)
@@ -131,12 +131,12 @@ def main(argv=None):
                 print(f"{label:12s} {n:5d} {h:11.2f} {'-':>13s}")
                 continue
             d = 1000*dev/n
-            rec.add(f"{label} x{n} device", d, "ms/frame", "lower")
+            rec.add(f"{label} x{n} gpu", d, "ms/frame", "lower")
             print(f"{label:12s} {n:5d} {h:11.2f} {d:13.2f} {host/dev:8.2f}x")
     ms = lambda v: "-" if v is None else f"{1000*v:.3f}"
-    print(f"{'operation':12s} {'size':>7s} {'host ms':>9s} {'device ms':>10s}")
+    print(f"{'operation':12s} {'size':>7s} {'host ms':>9s} {'gpu ms':>10s}")
     for label, size, host, dev in front_cases(gpu, a.repeat):
-        for v, where in ((host, "host"), (dev, "device")):
+        for v, where in ((host, "host"), (dev, "gpu")):
             if v is not None:
                 rec.add(f"{label} {size} {where}", 1000*v, "ms", "lower")
         print(f"{label:12s} {size:7d} {ms(host):>9s} {ms(dev):>10s}")

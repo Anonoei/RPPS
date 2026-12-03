@@ -6,7 +6,7 @@ The region's operators are built once per worker (building takes a moment) and s
 parameters to every frame as a frame start, so frames of different keys can follow one another. A worker is used by one
 thread at a time (`per_thread` makes another).
 
-device: kernels with work for a GPU use the one of `rpps._accel.device()`, opened by the worker (the host without one).
+gpu: kernels with work for a GPU use the one of `rpps._accel.gpu()`, opened by the worker (the host without one).
 """
 import numpy as np
 
@@ -25,9 +25,9 @@ class RegionSteps:
         return Profile(self.name, self.obj, sync=self.sync, params=self.params)._build()[self.first:]
 
 class PlanWorker:
-    def __init__(self, make_steps, direction="rx", device=False):
-        self.make_steps, self.direction, self.device = make_steps, direction, bool(device)
-        self.gpu = _accel.device() if device else None # (None without a GPU: the host)
+    def __init__(self, make_steps, direction="rx", gpu=False):
+        self.make_steps, self.direction, self.use_gpu = make_steps, direction, bool(gpu)
+        self.gpu = _accel.gpu() if gpu else None # (None without a GPU: the host)
         self.steps = list(make_steps())
         self.plans = {}
 
@@ -36,7 +36,7 @@ class PlanWorker:
         return (PlanWorker, (self.make_steps, self.direction))
 
     def per_thread(self):
-        return PlanWorker(self.make_steps, self.direction, self.device)
+        return PlanWorker(self.make_steps, self.direction, self.use_gpu)
 
     def plan(self, frame):
         key = frame.key

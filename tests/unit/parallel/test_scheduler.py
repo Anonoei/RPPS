@@ -132,15 +132,15 @@ def _boom(batch):
 
 def test_no_device_when_asked_or_without_a_gpu(monkeypatch):
     from rpps import _accel
-    monkeypatch.setenv("RPPS_DEVICE", "none")
-    assert _accel.device() is None
-    monkeypatch.setenv("RPPS_DEVICE", "nope")
+    monkeypatch.setenv("RPPS_GPU", "none")
+    assert _accel.gpu() is None
+    monkeypatch.setenv("RPPS_GPU", "nope")
     with pytest.raises(RuntimeError, match="none or wgpu"):
-        _accel.device()
-    monkeypatch.delenv("RPPS_DEVICE")
-    gpu = _accel.device()
-    assert gpu is None or (gpu.name == "wgpu" and _accel.device() is gpu)
+        _accel.gpu()
+    monkeypatch.delenv("RPPS_GPU")
+    gpu = _accel.gpu()
+    assert gpu is None or (gpu.name == "wgpu" and _accel.gpu() is gpu)
 
 def test_a_device_does_not_cross_a_fork():
     with pytest.raises(ValueError, match="inline or thread"):
-        rp.parallel.Parallel("process", device=True)
+        rp.parallel.Parallel("process", gpu=True)
