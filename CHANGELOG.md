@@ -74,8 +74,8 @@ Documentation:
   machine.
 
 ### Changed
-- Polar decoding's box-plus is computed in the form that keeps its precision at large LLRs (the old one was off by
-  2e-4 at +-30); the kernel is 2-3x faster for it. The mixture fit (modulation detection) is 1.3-5x faster on square
+- Polar list decoding is much faster: box-plus without `tanh`, and all-frozen and repetition nodes decided without
+  their subtrees (the same decisions). The mixture fit (modulation detection) is 1.3-5x faster on square
   and rectangular QAM, and blind CPM detection (`cpm_mlse`) 2-3x.
   `fir_decimate` and `fir_interpolate` are up to 38% faster (Windows, short filters).
 - Faster kernels, the same results: LDPC min-sum and max-log SISO run four words side by side on AVX2 (2-5x on one
@@ -123,6 +123,8 @@ Analysis:
   style LDPC codes build faster.
 
 ### Fixed
+- Polar decoding clipped LLRs to +-30 inside the code tree, so a strong signal could decode far worse than a weak one
+  (a (512, 64) code at LLRs around 200: a third of frames lost). Nothing is clipped now.
 - Threaded kernels asked the system for the core count on every call: 77 us a call in a Linux container (`lxcfs`
   serves `/sys`). It is asked once.
 - `rp.analysis.profile` ran the PSK trellis-code search on 16QAM and 16APSK, where it cannot hold and could take
