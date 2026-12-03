@@ -7,6 +7,7 @@
 #include <pybind11/stl.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -193,6 +194,84 @@ struct SynTable {
                 if (w[k]) acc ^= exp2[gf.log[w[k]] + ei[k]];
             S[i] = acc;
         }
+    }
+};
+
+// Whether a word of bits is a codeword of a binary cyclic code, from its remainder by the generator polynomial, eight bits a
+// step: zero exactly when every syndrome is (the generator's roots are the syndromes' and their conjugates), at a small
+// part of their cost. Most words after an inner decoder are clean. A generator of degree 8 .. WORDS*64 - 1 only (usable)
+struct Remainder {
+    static constexpr int WORDS = 4;
+    using Reg = std::array<uint64_t, WORDS>;
+    int r = 0;
+    bool usable = false;
+    std::vector<Reg> table; // t(x) x^r mod g(x), t < 256
+
+    Remainder(const GF &gf, int nroots, int fcr, int prim) {
+        std::vector<char> root(static_cast<std::size_t>(gf.q), 0);
+        std::vector<int64_t> g{1}; // lowest degree first
+        for (int i = 0; i < nroots; i++)
+            for (int64_t j = gf.mod(static_cast<int64_t>(fcr + i)*prim); !root[j]; j = gf.mod(2*j)) {
+                root[j] = 1;
+                if (static_cast<int>(g.size()) > WORDS*64 - 1) return;
+                g.push_back(0);
+                for (std::size_t k = g.size() - 1; k > 0; k--) g[k] = g[k - 1] ^ gf.mul(g[k], gf.exp[j]);
+                g[0] = gf.mul(g[0], gf.exp[j]);
+            }
+        r = static_cast<int>(g.size()) - 1;
+        if (r < 8) return;
+        Reg low{}; // g without its leading term
+        for (int k = 0; k < r; k++) {
+            if (g[k] != 0 && g[k] != 1) return; // (not over GF(2): not this field's own code)
+            if (g[k]) low[k/64] |= uint64_t{1} << (k % 64);
+        }
+        std::array<Reg, 8> power; // x^(r + b) mod g
+        power[0] = low;
+        for (int b = 1; b < 8; b++) {
+            const bool over = (power[b - 1][(r - 1)/64] >> ((r - 1) % 64)) & 1;
+            power[b] = shifted(power[b - 1], 1);
+            if (over) add(power[b], low);
+        }
+        table.assign(256, Reg{});
+        for (int t = 0; t < 256; t++)
+            for (int b = 0; b < 8; b++)
+                if ((t >> b) & 1) add(table[t], power[b]);
+        usable = true;
+    }
+    static void add(Reg &a, const Reg &b) { for (int i = 0; i < WORDS; i++) a[i] ^= b[i]; }
+    // a x^n (n 1 .. 8), the terms from x^r on dropped
+    Reg shifted(const Reg &a, int n) const {
+        Reg out;
+        for (int i = WORDS - 1; i >= 0; i--) out[i] = (a[i] << n) | (i ? a[i - 1] >> (64 - n) : 0);
+        for (int k = r; k < WORDS*64; k += 64 - k % 64) out[k/64] &= (uint64_t{1} << (k % 64)) - 1;
+        return out;
+    }
+    // w: N symbols, the highest power first; false for a symbol that is not a bit too
+    bool zero(const int64_t *w, long long N) const {
+        Reg reg{};
+        int64_t other = 0;
+        long long k = 0;
+        const auto step = [&](unsigned in, int n) {
+            const int from = r - n;
+            uint64_t top = reg[from/64] >> (from % 64);
+            if (from % 64 > 64 - n && from/64 + 1 < WORDS) top |= reg[from/64 + 1] << (64 - from % 64);
+            reg = shifted(reg, n);
+            reg[0] |= in;
+            add(reg, table[top & ((1u << n) - 1)]);
+        };
+        if (const int head = static_cast<int>(N % 8)) {
+            unsigned in = 0;
+            for (; k < head; k++) { in = 2*in + static_cast<unsigned>(w[k] & 1); other |= w[k] >> 1; }
+            step(in, head);
+        }
+        for (; k < N; k += 8) {
+            unsigned in = 0;
+            for (int j = 0; j < 8; j++) { in = 2*in + static_cast<unsigned>(w[k + j] & 1); other |= w[k + j] >> 1; }
+            step(in, 8);
+        }
+        uint64_t any = 0;
+        for (int i = 0; i < WORDS; i++) any |= reg[i];
+        return !any && !other;
     }
 };
 
@@ -393,6 +472,8 @@ py::tuple cyclic_decode(carray<int64_t> words, carray<uint8_t> erased, carray<in
         py::gil_scoped_release nogil;
         std::unique_ptr<SynTable> table;
         if (static_cast<long long>(nroots)*N <= SYN_TABLE_MAX) table = std::make_unique<SynTable>(gf, N, nroots, fcr, prim);
+        std::unique_ptr<Remainder> rem; // (a binary code: clean words are told without their syndromes)
+        if (binary) rem = std::make_unique<Remainder>(gf, nroots, fcr, prim);
         const auto syn = [&](const int64_t *w, int64_t *s) {
             if (table) table->run(gf, w, s);
             else syndromes(gf, w, N, nroots, fcr, prim, s);
@@ -401,6 +482,7 @@ py::tuple cyclic_decode(carray<int64_t> words, carray<uint8_t> erased, carray<in
             int64_t *word = o + w*N;
             std::vector<int64_t> S(nroots), S2(nroots), val;
             std::vector<long long> pos, eras;
+            if (rem && rem->usable && rem->zero(word, N)) { er[w] = 0; return; }
             syn(word, S.data());
             if (std::all_of(S.begin(), S.end(), [](int64_t s) { return s == 0; })) { er[w] = 0; return; }
             if (have_erased)

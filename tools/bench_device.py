@@ -6,9 +6,9 @@
 
 Host: the kernel on numpy (the C++ kernels when built, on all cores). Device: the same kernel on `rpps._accel.device()`
 (wgpu), transfers included; each time is the best of
---repeat runs after a warm-up (compiles, constants on the device), synchronized. Kernels: the LDPC decoder (`LdpcDecode`,
+--repeat runs after a warm-up (compiles, constants on the device). Kernels: the LDPC decoder (`LdpcDecode`,
 rates 1/2 and 3/4, Es/N0 a little above threshold so it iterates), BCH (`BchDecode`, clean codewords and 5
-errors each) and the demapper (`Demap`, 8PSK)
+errors each) and the demapper (`Demap`, 8PSK). Then FFTBank's hops, frame sync's metric and the matched filter's reads
 """
 import argparse
 import sys
@@ -52,6 +52,37 @@ def demap_case(rows, seed=2):
     pts = np.asarray(c.points)
     X = pts[rng.integers(0, len(pts), (rows, 21600))] + 0.1*(rng.normal(size=(rows, 21600)) + 1j*rng.normal(size=(rows, 21600)))
     return c, X.astype(np.complex64), Form(Mod, rp.Category.SYMBOL, rp.dtype.SYMBOLS, rp.Rep.SYMBOLS, 1e6, 1, 0.0, 0.0)
+
+def front_cases(gpu, repeat):
+    """(label, size, host seconds, device seconds) of the operations that are not kernels: FFTBank's hops, frame sync's
+    metric and the matched filter's reads (host None: no like-for-like host path)"""
+    from rpps.signal import settings as signal_settings
+    rng = np.random.default_rng(4)
+    noise = lambda n: (rng.normal(size=n) + 1j*rng.normal(size=n)).astype(np.complex64)
+    signal_settings.fftbank.GPU_MIN = 0
+    channels = [(f, 200e3) for f in np.linspace(-8e6, 8e6, 8)]
+    for hops in (4, 32):
+        host, dev = (rp.signal.FFTBank(20e6, channels, device=d) for d in (False, True))
+        segs, starts = noise(hops*host.n).reshape(hops, host.n), np.arange(hops)*host.hop - host.overlap
+        yield ("fftbank 8ch", hops, best(lambda: host._hops(segs, starts, range(8)), repeat),
+               best(lambda: dev._hops(segs, starts, range(8)), repeat) if gpu else None)
+    pre = noise(90)
+    ep = float(np.sum(np.abs(pre)**2))
+    for n in (32768, 262144):
+        y = noise(n)
+        y128, p128 = y.astype(np.complex128), pre.astype(np.complex128)
+        host = best(lambda: rp._accel.native.preamble_metric(y128, p128, ep), repeat) if rp._accel.available() else None
+        yield ("preamble 90", n, host, best(lambda: gpu.preamble_metric(y, pre, ep), repeat) if gpu else None)
+    taps = noise(64)
+    for n in (8192, 65536) if gpu else ():
+        y = noise(n)
+        sets = 64
+        A, S, counts = 1.0 + np.arange(sets)*(n - 8)/sets, np.full(sets, 2.0), np.full(sets, (n - 8)//(2*sets))
+        def read():
+            held = gpu.fir(y, taps)
+            gpu.energy(held, A, S, counts)
+            gpu.values(held, A, S, counts)
+        yield ("front reads", n, None, best(read, repeat))
 
 def best(fn, repeat):
     fn() # warm up
@@ -103,6 +134,13 @@ def main(argv=None):
             d = 1000*dev/n
             rec.add(f"{label} x{n} device", d, "ms/frame", "lower")
             print(f"{label:12s} {n:5d} {h:11.2f} {d:13.2f} {host/dev:8.2f}x")
+    ms = lambda v: "-" if v is None else f"{1000*v:.3f}"
+    print(f"{'operation':12s} {'size':>7s} {'host ms':>9s} {'device ms':>10s}")
+    for label, size, host, dev in front_cases(gpu, a.repeat):
+        for v, where in ((host, "host"), (dev, "device")):
+            if v is not None:
+                rec.add(f"{label} {size} {where}", 1000*v, "ms", "lower")
+        print(f"{label:12s} {size:7d} {ms(host):>9s} {ms(dev):>10s}")
     return _bench.finish(a, rec)
 
 if __name__ == "__main__":

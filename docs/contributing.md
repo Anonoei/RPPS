@@ -23,7 +23,7 @@ its page in `zensical.toml`'s nav (the build prints the list).
 ```
 git clone https://github.com/Anonoei/RPPS && cd RPPS
 python tools/builder.py -s        # pip install -e ".[dev]"
-python tools/builder.py -c        # build the C++ kernels in place (C++17 compiler)
+python tools/builder.py -c        # build the C++ kernels in place (C++17; RPPS_BUILD_JOBS files at once)
 python tools/builder.py -t        # pytest
 ```
 
@@ -151,6 +151,10 @@ or Metal: no CUDA or ROCm. wgpu is an optional extra; nothing imports it until a
   `cos` are inexact, so twiddles and phase lines come from the host.
 - **Tests** that need a GPU use `tests/support/gpu.py` and skip without one. `RPPS_DEVICE=none` leaves the GPU out;
   `RPPS_DEVICE=wgpu` insists, and takes a software adapter (Mesa's lavapipe).
+- **One submission, one wait:** each costs far more than a small dispatch, so what an operation reads goes in the
+  submission of its dispatches (`Core.run(steps, reads=...)`). Its tuning numbers are in `rpps/_gpu/settings.py`.
+- **Measure a shader change against the old one.** Keeping values in private arrays to avoid recomputing them made the
+  demapper up to three times slower on an integrated GPU.
 - **Bind groups** are cached by buffer identity only for buffers the backend keeps (`Core.step`): a stream's own are
   freed, and Python reuses their ids.
 - Measure with `python tools/bench_device.py` (per kernel, host against device, by batch size) and

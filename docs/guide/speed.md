@@ -87,8 +87,9 @@ rx = p.rx(parallel=rp.parallel.Parallel("thread", workers=4, max_batch=16))
 | `Parallel` argument | Meaning |
 |---|---|
 | `executor` | `"inline"` (one thread, batched; the default), `"thread"` or `"process"` (no shared GIL, so what stays Python scales) |
-| `workers` | threads or processes (default: `RPPS_THREADS`, else the CPU count) |
+| `workers` | threads or processes (default: `RPPS_THREADS`, else one a core: half the CPU count) |
 | `max_batch` | frames of one kind run together (default 16) |
+| `block` | samples the front takes at a time from a longer call, so it overlaps the region (0: all of it) |
 | `device` | run the region's kernels on a GPU (inline or thread executor only) |
 
 Not every chain can be split: a step that keeps state across frames cannot be inside the region. See
@@ -97,11 +98,36 @@ Not every chain can be split: a step that keeps state across frames cannot be in
 **A process per signal.** When one process is not enough, see
 [More than one signal](real-time.md#more-than-one-signal).
 
+## Tuning to the machine
+
+Where a GPU pays, and what block a parallel runner should take, differ from one machine to the next. Measure yours once:
+
+```
+python -m rpps optimize                 # everything below, saved and applied from then on
+python -m rpps optimize compute         # the CPU and GPUs only
+python -m rpps optimize storage --path /data    # one drive only
+python -m rpps optimize status          # what is applied, against the defaults
+python -m rpps optimize clear           # back to the defaults
+```
+
+| Measured | What it sets |
+|---|---|
+| each GPU against the CPU, on LDPC | which GPU is used, and whether LDPC goes to it at all |
+| demapping, the channel bank, preamble search | the size each goes to the GPU from, or never |
+| the DVB-S2 receiver at several block sizes | `Parallel(block=)`'s default, with and without a GPU |
+| a drive's write and read speed | nothing: reported, to compare with a capture's rate |
+
+The file (`optimize.json` in the cache directory, `$RPPS_CACHE_DIR`) holds for the machine it was measured on, and is
+left alone on another. It is applied once a process, when a GPU is opened or a parallel runner made; a setting your
+program has changed itself stays. `RPPS_OPTIMIZE=off` ignores it. Measure again after changing hardware or drivers, or
+after upgrading RPPS. Run it on an otherwise idle machine: what else runs is measured too.
+
 ## Starting faster: the config cache
 
 Every lookup checks the config's files, so an edit is used at once. On a hard disk or a network share that is slow.
-Take the config as it is with `rp.config_cache(True)` (memory) or `rp.config_cache(True, disk=True)` (also one local
-file, built ahead by `python -m rpps cache`). Edits are then not seen until a refresh:
+`python -m rpps cache` keeps the config as one local file, used from then on (`cache status`, `cache clear`): each
+process compares it with the files once. Or take the config as it is with `rp.config_cache(True)` (memory) or
+`rp.config_cache(True, disk=True)`. In all of these, edits made while a process runs are not seen until a refresh:
 [Reading the config once](definitions.md#reading-the-config-once).
 
 ## Blind searches
@@ -127,6 +153,9 @@ file, built ahead by `python -m rpps cache`). Edits are then not seen until a re
 | `RPPS_EFFORT=fast\|balanced\|max` | the effort level at start |
 | `RPPS_THREADS=n` | threads for kernels and executors that spread work (default: the CPU count) |
 | `RPPS_DEVICE=none\|wgpu` | `none`: never use a GPU; `wgpu`: require it, a software adapter too |
+| `RPPS_SIMD=0` | run the kernels' plain loops, not their AVX2 build |
+| `RPPS_OPTIMIZE=off` | ignore what `rpps optimize` measured |
+| `RPPS_BUILD_JOBS=n` | files compiled at once when building the kernels |
 | `RPPS_CONFIG_CACHE=1\|disk` | start with the config cache on (memory, or memory and disk) |
 | `RPPS_CACHE_DIR=dir` | where the disk cache is kept (default: the user's cache directory) |
 | `RPPS_SELECT_TAGS=a,b` | searches try only definitions with these tags, with `blind=False` too (`rp.select_tags`) |
@@ -149,8 +178,8 @@ For finding a fault or comparing paths, not for speed:
 pip install rpps[gpu]
 ```
 
-RPPS reaches the GPU through [wgpu-py](https://github.com/pygfx/wgpu-py), on the graphics driver: Vulkan on Linux,
-DirectX 12 on Windows, Metal on macOS. No CUDA or ROCm toolkit is needed. Nothing uses the GPU unless asked, and
+RPPS reaches the GPU through [wgpu-py](https://github.com/pygfx/wgpu-py), on the graphics driver: Vulkan, else
+Metal or DirectX 12. No CUDA or ROCm toolkit is needed. Nothing uses the GPU unless asked, and
 without a usable one the host runs instead.
 
 | Ask with | What runs on the GPU |
@@ -164,8 +193,8 @@ without a usable one the host runs instead.
   `settings.frame.GPU_MIN` (`rpps.sync`) and `settings.fftbank.GPU_MIN` (`rpps.signal`).
 - **`max` effort decodes LDPC on the host** (sum-product).
 - **Single precision.** The host is the reference.
-- **Tested hardware is limited:** one AMD integrated GPU on Linux, which the cutoffs were measured on. Windows,
-  DirectX 12, NVIDIA and Intel are untested. Measure yours with `python tools/bench_device.py`.
+- **Tested hardware is limited:** AMD GPUs, on Linux and Windows. NVIDIA, Intel and Metal are untested. Tune to
+  yours with `python -m rpps optimize`; `python tools/bench_device.py` shows each kernel.
 - **wgpu's own variables** choose the adapter: `WGPU_BACKEND_TYPE`, `WGPUPY_WGPU_ADAPTER_NAME`.
 
 ## CUDA and ROCm

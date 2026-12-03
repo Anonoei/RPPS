@@ -15,6 +15,7 @@ import numpy as np
 
 from ..base import Stage
 from ..base.control import publish
+from ..signal.filters.convolve import correlate
 
 def _steps(known):
     """The phase steps of a known sequence, k[n] conj(k[n-1]), unit size"""
@@ -34,8 +35,8 @@ def _matches(z, ref, threshold):
         return None
     d = z[1:]*np.conj(z[:-1])
     d = d/(np.abs(d) + 1e-30)
-    up = np.correlate(d, ref, "valid")/len(ref) # (np.correlate conjugates its second argument)
-    down = np.correlate(d, np.conj(ref), "valid")/len(ref)
+    up = correlate(d, ref)/len(ref) # (which conjugates its second argument; by FFT where that pays)
+    down = correlate(d, np.conj(ref))/len(ref)
     size = np.maximum(np.abs(up), np.abs(down)) # (the same for steps of +-90 degrees only, where conj(ref) = -ref)
     L = len(ref)
     peaks = [j for j in np.nonzero(size > threshold)[0] if size[j] >= size[max(j - L, 0):j + L + 1].max()]

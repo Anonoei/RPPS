@@ -7,6 +7,7 @@
 // shift cancelling in the ratio; a sum that underflows is done again with its own value's nearest point. Symbols go in
 // tiles that stay in the cache, a long row in chunks over the threads.
 #include "common.hpp"
+#include "hot.hpp"
 #include "parallel.hpp"
 
 #include <algorithm>
@@ -18,106 +19,12 @@ namespace rpps {
 
 namespace {
 
-constexpr double CUT = 40.0; // exponents beyond this (relative to a sum's largest term) are dropped
 
 // Loops over symbols are written to vectorise (arrays of one point's distances, no branches); on x86 the compiler also
 // builds an AVX2 version and picks it when the CPU has it.
-#if defined(__GNUC__) && defined(__x86_64__) && !defined(__clang__)
-#define RPPS_CLONES __attribute__((target_clones("avx2", "default")))
-#else
-#define RPPS_CLONES
-#endif
-
-// exp(-x) for x in [0, CUT]: x = n ln2 + r (n integer, |r| <= ln2/2), a degree-12 polynomial for exp(-r), scaled by 2^-n built
-// from the exponent bits. Agrees with std::exp to about 1e-15 relative, and has no branch or call.
-static inline double expneg(double x) {
-    const double n = std::floor(x*1.4426950408889634 + 0.5);
-    const double r = (x - n*6.93147180369123816490e-01) - n*1.90821492927058770002e-10; // two-part ln2
-    double p = 1.0/479001600.0;
-    p = p*r*(-1.0) + 1.0/39916800.0;
-    p = p*r*(-1.0) + 1.0/3628800.0;
-    p = p*r*(-1.0) + 1.0/362880.0;
-    p = p*r*(-1.0) + 1.0/40320.0;
-    p = p*r*(-1.0) + 1.0/5040.0;
-    p = p*r*(-1.0) + 1.0/720.0;
-    p = p*r*(-1.0) + 1.0/120.0;
-    p = p*r*(-1.0) + 1.0/24.0;
-    p = p*r*(-1.0) + 1.0/6.0;
-    p = p*r*(-1.0) + 0.5;
-    p = p*r*(-1.0) + 1.0;
-    p = p*r*(-1.0) + 1.0;
-    union { double d; uint64_t u; } scale;
-    scale.u = static_cast<uint64_t>(1023 - static_cast<int64_t>(n)) << 52; // 2^-n
-    return p*scale.d;
-}
-
-// One EM step over symbols l = 0..L-1, distances dp[p*L + l]: sum_l (sum_p w d)/(sum_p w), w = exp(-(d - dmin)/(2 var)), terms
-// beyond CUT dropped
-RPPS_CLONES
-static double em_step(const double *dp, const double *dmin, long long L, long long P, double inv, double *s, double *t) {
-    for (long long l = 0; l < L; l++) { s[l] = 0.0; t[l] = 0.0; }
-    for (long long p = 0; p < P; p++) {
-        const double *d = dp + p*L;
-        for (long long l = 0; l < L; l++) {
-            const double e = (d[l] - dmin[l])*inv;
-            const double w = (e < CUT) ? expneg(e < CUT ? e : CUT) : 0.0;
-            s[l] += w;
-            t[l] += w*d[l];
-        }
-    }
-    double acc = 0.0;
-    for (long long l = 0; l < L; l++) acc += t[l]/s[l];
-    return acc;
-}
-
-constexpr double FAR = 700.0;   // a point's term exp(-(d - dmin)/nv) is kept down to e^-700 (a normal double): one shared shift
 constexpr double TINY = 1e-250; // a bit value's sum below this (its nearest point that far beyond the symbol's): done again
 constexpr long long TILE = 256; // symbols a tile: its distances and terms stay in the cache
 constexpr long long CHUNK = 4096; // symbols a task: a long row is split over the threads
-
-// Distances of symbols y[0..T) from the points, dp[p*T + l], and each symbol's nearest
-RPPS_CLONES
-static void tile_distances(const cf64 *y, const cf64 *pts, long long T, long long P, double *dp, double *dmin) {
-    for (long long l = 0; l < T; l++) dmin[l] = INFINITY;
-    for (long long p = 0; p < P; p++) {
-        double *d = dp + p*T;
-        const double pr = pts[p].real(), pi = pts[p].imag();
-        for (long long l = 0; l < T; l++) {
-            const double dr = y[l].real() - pr, di = y[l].imag() - pi;
-            d[l] = dr*dr + di*di;
-            dmin[l] = d[l] < dmin[l] ? d[l] : dmin[l];
-        }
-    }
-}
-
-// The same with a weight a dimension: wt[2l] on I, wt[2l + 1] on Q (a channel's reliability; 0 erases)
-RPPS_CLONES
-static void tile_distances_w(const cf64 *y, const double *wt, const cf64 *pts, long long T, long long P, double *dp,
-                             double *dmin) {
-    for (long long l = 0; l < T; l++) dmin[l] = INFINITY;
-    for (long long p = 0; p < P; p++) {
-        double *d = dp + p*T;
-        const double pr = pts[p].real(), pi = pts[p].imag();
-        for (long long l = 0; l < T; l++) {
-            const double dr = y[l].real() - pr, di = y[l].imag() - pi;
-            d[l] = wt[2*l]*(dr*dr) + wt[2*l + 1]*(di*di);
-            dmin[l] = d[l] < dmin[l] ? d[l] : dmin[l];
-        }
-    }
-}
-
-// Each point's term exp(-(d - dmin)/nv), shared by every bit's sums (the shift cancels in the ratio): ep[p*T + l]
-RPPS_CLONES
-static void tile_terms(const double *dp, const double *dmin, long long T, long long P, double inv, double *ep) {
-    for (long long p = 0; p < P; p++) {
-        const double *d = dp + p*T;
-        double *e = ep + p*T;
-        for (long long l = 0; l < T; l++) {
-            const double x = (d[l] - dmin[l])*inv;
-            e[l] = (x < FAR) ? expneg(x < FAR ? x : FAR) : 0.0;
-        }
-    }
-}
 
 // The LLRs of one tile: o[l*B + j]. Exact: log(sum over the points with bit j 0) - log(sum over those with 1) of the shared
 // terms; a sum that underflows (a symbol so far beyond every point of a bit value) is the log-sum-exp done the long way.

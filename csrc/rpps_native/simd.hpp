@@ -26,7 +26,7 @@ namespace rpps {
 
 #ifdef RPPS_X86
 struct Cpu {
-    bool avx2 = false, avx512f = false, gfni = false; // (the operating system saves the registers too)
+    bool avx2 = false, fma = false, avx512f = false, gfni = false; // (the operating system saves the registers too)
 };
 
 inline const Cpu &cpu() {
@@ -35,6 +35,7 @@ inline const Cpu &cpu() {
 #if defined(__GNUC__) || defined(__clang__)
         __builtin_cpu_init();
         r.avx2 = __builtin_cpu_supports("avx2");
+        r.fma = __builtin_cpu_supports("fma");
         r.avx512f = __builtin_cpu_supports("avx512f");
         r.gfni = __builtin_cpu_supports("gfni");
 #elif defined(_MSC_VER)
@@ -46,6 +47,9 @@ inline const Cpu &cpu() {
             const unsigned long long xcr = avx ? _xgetbv(0) : 0;
             __cpuidex(regs, 7, 0);
             r.avx2 = avx && (xcr & 6) == 6 && (regs[1] & (1 << 5));
+            int leaf1[4];
+            __cpuid(leaf1, 1);
+            r.fma = r.avx2 && (leaf1[2] & (1 << 12));
             r.avx512f = r.avx2 && (xcr & 0xE6) == 0xE6 && (regs[1] & (1 << 16));
             r.gfni = r.avx2 && (regs[2] & (1 << 8));
         }

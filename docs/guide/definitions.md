@@ -76,8 +76,9 @@ rp.config_cache(False)              # check every time again (the default)
 ```
 ```
 export RPPS_CONFIG_CACHE=1          # memory only, from the environment ("disk" for both)
-python -m rpps cache                # build the snapshot (and the package's bytecode) ahead
-python -m rpps cache --status       # is it there, and does it match the files? (exit 1 if not); --rebuild, --clear
+python -m rpps cache                # build the snapshot (and the bytecode): used from then on
+python -m rpps cache status         # is it there, and does it match the files? (exit 1 if not)
+python -m rpps cache clear          # stop using it
 ```
 
 - **Memory only** drops the repeated checks: loading every shipped profile again takes 0.27 s of CPU, not 1.3 s; over a
@@ -89,7 +90,7 @@ python -m rpps cache --status       # is it there, and does it match the files? 
   own snapshot, so `add_config_path`, `use_shipped(False)`, `select_paths` and `select_tags` work as without it. With
   `builtin` off only the shipped `tags.json` is kept of its tree.
 - **Edits are not seen** until a refresh: a file changed, added or removed outside RPPS reads as it did first
-  (`--status` lists them). What `save` writes is seen. Leave it off while writing definitions.
+  (`python -m rpps cache status` lists them). What `save` writes is seen. Leave it off while writing definitions.
 
 Within one search (`rp.analysis.profile`) the config is taken as first read in the same way.
 

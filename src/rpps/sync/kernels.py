@@ -62,8 +62,13 @@ class PilotLine(Kernel):
             icpt = ph.mean(axis=1) - slope*float(self.pos.mean())
         else:
             slope, icpt = np.zeros(N), ph[:, 0]
-        turn = icpt[:, None] + slope[:, None]*np.arange(self.total)[None, :]
-        out = b.x.astype(np.complex128)
-        out[:, :self.total] = Y*np.exp(-1j*turn)
-        b.x = out.astype(np.complex64)
+        # (the phase in double, wrapped; the phasors and the product in single, several times as fast)
+        turn = icpt[:, None] + slope[:, None]*self.const("n", lambda: np.arange(self.total, dtype=np.float64))[None, :]
+        turn -= 2*np.pi*np.rint(turn/(2*np.pi))
+        turn = turn.astype(np.float32)
+        r = np.empty(turn.shape, np.complex64)
+        r.real, r.imag = np.cos(turn), -np.sin(turn)
+        out = b.x.astype(np.complex64)
+        out[:, :self.total] = Y.astype(np.complex64)*r
+        b.x = out
         return b

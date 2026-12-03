@@ -2,6 +2,7 @@
 // fused in). out[k] = sum_j h[j] x[idx[k] - j]: one dot product of the taps with the signal a symbol at a time, where filtering
 // every sample and keeping every sps-th computes sps times as much. Outputs are independent: they run on several threads.
 #include "common.hpp"
+#include "hot.hpp"
 #include "parallel.hpp"
 
 #include <algorithm>
@@ -10,24 +11,6 @@
 namespace rpps {
 
 namespace {
-
-#if defined(__GNUC__) && defined(__x86_64__) && !defined(__clang__)
-#define RPPS_CLONES __attribute__((target_clones("avx2", "default")))
-#else
-#define RPPS_CLONES
-#endif
-
-// sum_j h[j] * x[j'] with x walked backwards from `last`, real and imaginary parts apart so the loop vectorises
-RPPS_CLONES
-static void dot_back(const cf32 *x, const double *h, long long nh, float *re, float *im) {
-    double ar[4] = {0, 0, 0, 0}, ai[4] = {0, 0, 0, 0};
-    long long j = 0;
-    for (; j + 4 <= nh; j += 4)
-        for (int i = 0; i < 4; i++) { ar[i] += h[j + i]*x[-(j + i)].real(); ai[i] += h[j + i]*x[-(j + i)].imag(); }
-    double sr = (ar[0] + ar[2]) + (ar[1] + ar[3]), si = (ai[0] + ai[2]) + (ai[1] + ai[3]);
-    for (; j < nh; j++) { sr += h[j]*x[-j].real(); si += h[j]*x[-j].imag(); }
-    *re = static_cast<float>(sr); *im = static_cast<float>(si);
-}
 
 py::array_t<cf32> fir_decimate(carray<cf32> x_a, carray<double> h_a, long long start, long long step, long long count, int threads) {
     const long long S = x_a.size(), nh = h_a.size();

@@ -4,6 +4,7 @@ import contextvars
 import copy
 import difflib
 import os
+import threading
 import re
 import sys
 import time
@@ -395,15 +396,34 @@ def _save_snapshot(snap):
         pass # (a cache directory that can't be written: the snapshot is this process's alone)
 
 def _snap():
-    """The snapshot of the directories searched while `config_cache(disk=True)` is on (loaded or made at the first look
-    for these directories), else None"""
+    """The snapshot of the directories searched: while `config_cache(disk=True)` is on (loaded or made at the first look
+    for these directories), or when `python -m rpps cache` has built one (`_auto`); else None"""
     if not _DISK:
-        return None
+        return _auto() if _AUTO else None
     roots = tuple(str(r) for r in roots_all())
     snap = _SNAPS.get(roots)
     if snap is None:
         snapshot()
         snap = _SNAPS[roots]
+    return snap
+
+_CHECKING = threading.local() # (set while a snapshot is compared with the files: those are read themselves)
+
+def _auto():
+    """The built snapshot of the directories searched, checked against the files once a process (a stale one is built
+    again), or None when none was built"""
+    if getattr(_CHECKING, "on", False):
+        return None
+    roots = tuple(str(r) for r in roots_all())
+    snap = _SNAPS.get(roots)
+    if snap is None and _snapshot_file(roots).is_file():
+        _CHECKING.on = True
+        try:
+            st = snapshot_status()
+            snapshot(rebuild=any(st[w] for w in ("changed", "added", "removed")))
+        finally:
+            _CHECKING.on = False
+        snap = _SNAPS.get(roots)
     return snap
 
 def _isdir(p):
@@ -741,6 +761,7 @@ def search_memo():
 _ENV_CACHE = os.environ.get("RPPS_CONFIG_CACHE", "0").strip().lower()
 _FROZEN = _ENV_CACHE in ("1", "true", "yes", "on", "disk") # `config_cache` is on
 _DISK = _ENV_CACHE == "disk" # ... and keeps the config tree in a file of its own (`_snap`): the files are taken as they were when first read, never looked at again
+_AUTO = "RPPS_CONFIG_CACHE" not in os.environ # A built snapshot is used without being asked for
 _PROCESS: dict = {} # The memo `search_memo` gives outside a search while frozen
 _PROCESS_KEPT = 20000 # Entries it holds before it starts over (a header's values choose the arguments of some)
 _LAYERS: dict = {} # (kind, the directories) -> `layers`' answer, while frozen
@@ -753,9 +774,13 @@ def config_cache(on=True, *, disk=False):
 
     disk: also keep the config tree as one file in a local cache directory (`cache_dir`), which the next process reads
     instead of walking and reading every definition file: a tree on a network disk or a slow one is read once, ever, not
-    at the start of every run. `python -m rpps cache` builds it ahead (and `--rebuild` after a change). $RPPS_CONFIG_CACHE=1
-    turns the memory cache on at start, =disk both. Returns whether it is on"""
-    global _FROZEN, _DISK
+    at the start of every run. $RPPS_CONFIG_CACHE=1 turns the memory cache on at start, =disk both, =0 neither.
+
+    `python -m rpps cache` builds the file ahead, and it is then used without any of these: a process compares it with
+    the files' times at its first look (building it again if they changed) and reads no definition after. A change made
+    while that process runs is not seen. Returns whether it is on"""
+    global _FROZEN, _DISK, _AUTO
+    _AUTO = False # (the program's choice now)
     _drop()
     _FROZEN, _DISK = bool(on), bool(on) and bool(disk)
     return _FROZEN

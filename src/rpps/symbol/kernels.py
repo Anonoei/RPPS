@@ -70,7 +70,9 @@ class Rotate(Kernel):
 
     def run(self, b, gpu=None):
         L = b.x.shape[1]
-        b.x = (b.x*self.const(L, lambda: self.phasors(L))[None, :]).astype(np.complex64)
+        # (single precision throughout: the product of complex64 and complex128 costs several times as much)
+        p = self.const(L, lambda: np.asarray(self.phasors(L), np.complex64))
+        b.x = np.asarray(b.x, np.complex64)*p[None, :]
         b.form = Form(Mod, *_SYMBOLS, *b.form[4:])
         return b
 

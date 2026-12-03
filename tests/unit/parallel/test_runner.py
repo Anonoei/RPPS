@@ -29,6 +29,34 @@ def test_any_block_cut(s2):
     rx.close()
     assert np.array_equal(got, data)
 
+@pytest.mark.parametrize("block,cuts", [(4096, None), (7919, [100_000])])
+def test_a_long_call_cut_by_the_runner_gives_the_same(s2, block, cuts):
+    """`Parallel(block=)`: the front takes a long call a block at a time"""
+    p, x, o, data, dfl = s2
+    rx = p.rx(parallel=rp.parallel.Parallel("thread", workers=2, block=block))
+    if cuts: # (calls of several blocks, the last a remainder)
+        cuts = cuts*(len(x)//cuts[0]) + [len(x) % cuts[0]]
+    got, st = receive(rx, x, o, cuts=cuts) if cuts else receive(rx, x, o)
+    rx.close()
+    assert np.array_equal(got, data) and st.est["parallel"]["frames"] == len(FRAMES)
+
+@pytest.mark.parametrize("block", [4096, 7919, 65536])
+def test_the_fronts_first_stages_run_ahead_with_the_same_output(s2, block):
+    """Noisy, in calls of several blocks: what the stages ahead on their own thread give is what one thread gives"""
+    p, x, o, data, dfl = s2
+    outs, states = [], []
+    for ahead in (None, 0):
+        rx = p.rx(parallel=rp.parallel.Parallel("thread", workers=2, block=block))
+        if ahead is None:
+            assert [s.step.id for s in rx.slots[:rx.ahead]] == ["timing", "inversion", "carrier"]
+        else:
+            rx.ahead = ahead
+        got, st = receive(rx, x, o, cuts=[150_000]*(len(x)//150_000) + [len(x) % 150_000], noise=0.5)
+        rx.close()
+        outs.append(got)
+        states.append(([(e["step"], e["fields"], e["at"]) for e in st.control.log], [m.sample for m in rx.take_messages()]))
+    assert np.array_equal(*outs) and states[0] == states[1]
+
 def test_noise_and_failed_frames_match_the_serial_runner(s2):
     """At low SNR some frames fail to decode: the same ones, in the same place, as in the serial runner"""
     p, x, o, data, dfl = s2
@@ -61,3 +89,15 @@ def test_on_a_gpu_the_output_is_the_serial_runners(s2):
 def test_a_profile_without_a_region_refuses_parallel():
     with pytest.raises(ConfigError, match="no parallel region"):
         rp.profile.load("dvbs/qpsk_3_4").rx(parallel=rp.parallel.Parallel())
+
+def test_a_cut_call_reports_its_frames(s2):
+    """p.rx(progress=) over a parallel runner, its front's first stages on their own thread: every frame is said, and
+    still handed out"""
+    p, x, o, data, dfl = s2
+    seen = []
+    rx = p.rx(progress=seen.append, parallel=rp.parallel.Parallel("thread", workers=2, block=4096))
+    got, _ = receive(rx, x, o)
+    messages = rx.take_messages()
+    rx.close()
+    assert np.array_equal(got, data) and len(messages) == 2*len(FRAMES)
+    assert sorted(e.message.sample for e in seen if e.kind == "found") == [m.sample for m in messages]

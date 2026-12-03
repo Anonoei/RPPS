@@ -7,48 +7,75 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
-- GPU acceleration is WebGPU (`pip install rpps[gpu]`), not CuPy: no CUDA or ROCm toolkit. The CuPy kernels are removed.
+- GPU acceleration is WebGPU (`pip install rpps[gpu]`), not CuPy: no CUDA or ROCm toolkit. The CuPy kernels are
+  removed. `Parallel(xp=...)` is `Parallel(device=True)`, `RPPS_DEVICE` takes `none` or `wgpu`, and a kernel is
+  `run(batch, gpu=None)`, not `run(xp, batch)`.
 - `OerderMeyr` and `MPower` have no `device` (nor their profile steps): on a GPU they were slower than the host.
-- `Parallel(xp=...)` is `Parallel(device=True)`; `RPPS_DEVICE` takes `none` or `wgpu`.
-- A kernel is `run(batch, gpu=None)`, not `run(xp, batch)`.
 - `rp.analysis.profile(progress=)` is called with one `SignalEvent`, not `(stage, done, total, left)`; one that raises
-  ends the run.
-- `rp.analysis.profile`'s arguments after `freq` are keyword-only; `channels` and `prepared` are gone.
-- `blocks`, `block` and `max_blocks` are deprecated for `seconds` and `max_seconds`.
+  ends the run. Its arguments after `freq` are keyword-only, `channels` and `prepared` are gone, and `blocks`, `block`
+  and `max_blocks` are deprecated for `seconds` and `max_seconds`.
 - `rpps profile --blocks` is `--seconds`.
-- `rpps solve` prints what it finds as a table.
+- `rpps cache --status`, `--clear` are `rpps cache status`, `clear`; `--rebuild` is `rpps cache build`.
+- `rpps solve` prints what it finds as a table (`--json` for a program to read).
 - `rpps rx` without `--effort` follows `$RPPS_EFFORT` (it set `balanced`).
 - `$RPPS_CONFIG_BLIND` is `$RPPS_SELECT_PATHS` and `$RPPS_CONFIG_TAGS` is `$RPPS_SELECT_TAGS`, named after
   `rp.select_paths` and `rp.select_tags`. They narrow what every search tries, `blind=False` too. The old names are not
   read.
 
 ### Added
-- A Speed guide: measuring, tuning definitions, speed arguments, environment variables and GPU support.
-- GPU acceleration on consumer hardware (`pip install rpps[gpu]`): WebGPU on the graphics driver (DirectX 12 on
-  Windows, Vulkan on Linux). Measured on one AMD integrated GPU on Linux only.
+
+GPU and machine tuning:
+- GPU acceleration on consumer hardware (`pip install rpps[gpu]`): WebGPU on the graphics driver (Vulkan, else Metal or
+  DirectX 12). Measured on AMD GPUs only, on Linux and Windows.
+- `python -m rpps optimize`: measures this machine's CPU, GPUs and storage and tunes RPPS to it (which GPU, from what
+  size it is used, the parallel runner's blocks), applied from then on (`optimize status`, `clear`,
+  `RPPS_OPTIMIZE=off`).
+
+Progress and events:
+- The data path reports as it works, as `rp.events.StreamEvent`: `p.rx(progress=)` (frames, failed checks, sync lock,
+  loss and slips, codes found, bursts), `source(count, progress=)` (samples read and dropped), sinks (samples written)
+  and the first build of a code or GPU kernel.
 - `rp.analysis.profile` reports as it goes: `progress=` gets an `rp.analysis.SignalEvent` (an `rp.Event`) for what is
   found and tried, with percent done and time left, and each signal's profile once it is final.
+
+Analysis:
 - `rp.analysis.profile(seconds=, max_seconds=, budget=)`; `paths=` takes directories of your own definitions.
 - A profile that holds the code found and more is named when its own checks pass, or listed as possible when it has
   none. `rp.profile.unreachable(name)` says why a search can never name one.
 - `SignalProfile.seconds`, `.carries_data`, `.text(short=True)`.
-- `rpps profile`: live progress, a summary table, `.npy` and SigMF files, `--config`/`--only`, `--out` (resumable),
-  `--jobs`, `--freq`, `--seconds`, `--budget`, `--timing`, `-v`, and `--table` (a line a signal, redrawn in place).
-- `rpps check <config directory>` checks every definition in it.
-- The data path reports as it works, as `rp.events.StreamEvent`: `p.rx(progress=)` (frames, failed checks, sync lock,
-  loss and slips, codes found, bursts), `source(count, progress=)` (samples read and dropped), sinks (samples written)
-  and the first build of a code or GPU kernel.
-- `rpps rx --status`: samples read, messages, failed checks, drops and the last sync change as it receives. `rpps solve`
-  says what it is trying (`--quiet` for none).
-- `rpps survey` and `rx` read SigMF recordings and `.npy` files, as `profile` does.
+
+Command line:
+- `rpps profile`: live progress, a summary table or `--table` (a line a signal, redrawn in place), `.npy` and SigMF
+  files, a radio (`--device`, `--capture`), `--out` (resumable), `--jobs`, `--freq`, `--seconds`, `--max-seconds`,
+  `--symbols`, `--budget`, `--gpu`, `--timing`, `-v`.
+- `rpps survey`: `--watch` (the signals as they come and go), `--device`, SigMF and `.npy`, `--json`, `--more`,
+  `--no-baud`, `--pfa`.
+- `rpps rx`: SigMF and `.npy`, and `--status` (samples read, messages, failed checks, drops, the last sync change);
+  `rpps tx --status`.
+- `rpps solve`: says what it is trying; `--rs-lengths`, `--exhaustive`, `--max-taps`, `--no-block`, `--frame`, `--json`.
 - `rpps identify`: which code a `.npy` of symbols carries.
-- `rpps survey --watch` (the signals as they come and go), `--device`, `--json`, `--more`, `--no-baud`, `--pfa`.
-- `rpps profile --device` (a radio: `--capture` seconds, then profiled), `--max-seconds`, `--symbols`, `--tags`, `--gpu`.
-- `rpps solve --rs-lengths`, `--exhaustive`, `--max-taps`, `--no-block`, `--frame`, `--json`; `rpps tx --status`.
-- `--config` and `--effort` on `rx`, `tx`, `survey`, `profile`, `solve` and `identify`; `--only` and `--tags` on the
-  four that search.
+- `rpps check <config directory>` checks every definition in it.
+- Shared options: `--config` and `--effort` on `rx`, `tx`, `survey`, `profile`, `solve` and `identify`; `--only` and
+  `--tags` on the four that search; `--quiet`.
+
+Documentation:
+- A Speed guide: measuring, tuning definitions, speed arguments, environment variables, GPU support and tuning to the
+  machine.
 
 ### Changed
+
+Receiving and decoding:
+- A parallel runner cuts a long call into blocks (`Parallel(block=)`), so its front and region overlap, and runs the
+  front's stages that no header drives on a thread of their own: DVB-S2 up to 50% faster from one call. Its thread and
+  process executors start one worker a core (half the CPU count), not one a thread.
+- Faster kernels: their hot loops are built plain and with AVX2 on every compiler (`RPPS_SIMD=0`: the plain loops).
+  On Windows, which had none of that AVX2, FIR filters, resampling, preamble and header-word correlation and soft
+  demapping are 1.5 to 3 times faster; BCH decoding of words without errors is about twice as fast.
+- Faster Reed-Solomon and BCH decoding with kernels, most for uncorrectable words.
+- A snapshot built by `python -m rpps cache` is used by itself from then on: checked against the files at a process's
+  first look and built again if they changed (`RPPS_CONFIG_CACHE=0`: not used).
+
+Analysis:
 - `rp.analysis.identify` and `profile` try only the selected definitions (`rp.selecting`) in the convolutional, block,
   Reed-Solomon, interleaver and HDLC scans, and no longer those tagged `example`.
 - `rp.analysis.profile(blind=False)` also leaves out the blind framing, block-code and burst searches, the cyclic
@@ -61,8 +88,7 @@ what to use instead.
 - Faster blind convolutional detection: configured codes and unknown puncture patterns are first screened by syndrome
   checks (`rpps.analysis.code.conv.checks`), and only what shows goes to the Viterbi decoder. With kernels the punctured
   search is about 4x faster and the configured scan about 2x, more without them.
-- Faster Reed-Solomon and BCH: the blind Reed-Solomon scan is over 2.4x faster with kernels, decoding with them is
-  faster (most for uncorrectable words), and a scan is not repeated on the same bits.
+- The blind Reed-Solomon scan is over 2.4x faster with kernels and is not repeated on the same bits.
 - `rp.analysis.identify.solve_framed` is about twice as fast on a payload nothing is found in.
 - Faster `rp.analysis.survey` and `profile` generally: less work repeated across inverted or half-turned streams,
   signals and lookups; symbol rates estimated in threads; no needless QC-LDPC or fixed-rate profile attempts; DVB-S2

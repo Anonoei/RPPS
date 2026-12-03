@@ -36,6 +36,8 @@ print(out.stream.realtime(window=2)) # one number, over the last 2 s of signal: 
   the source and through every stage, so positions and `meta.time_of(k)` stay true to time across a gap;
   `out.stream.dropped` is how many source samples were lost. `Device` dates the stream from the radio's clock where it
   timestamps its samples (else the host's).
+- **Tune to the machine.** `python -m rpps optimize` measures its CPU, GPUs and storage and keeps what suits it,
+  applied from then on (`optimize status`, `optimize clear`; `RPPS_OPTIMIZE=off` ignores it).
 - **GPUs.** With `pip install rpps[gpu]` (WebGPU: the graphics driver's Vulkan, DirectX 12 or Metal; no CUDA or ROCm),
   `Parallel("thread", device=True)` decodes a frame-parallel region's LDPC, BCH and demapping on the GPU, and runs on
   the host without one. How it works:

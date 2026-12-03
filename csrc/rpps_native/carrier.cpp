@@ -3,6 +3,7 @@
 // the phase line is a rotating phasor (one exact start per 64 samples, a multiplication per sample between), not an
 // exponential per sample.
 #include "common.hpp"
+#include "hot.hpp"
 #include "parallel.hpp"
 
 #include <algorithm>
@@ -15,24 +16,6 @@ namespace rpps {
 namespace {
 
 constexpr long long RESTART = 64; // samples between exact phasor starts
-
-#if defined(__GNUC__) && defined(__x86_64__) && !defined(__clang__)
-#define RPPS_CLONES __attribute__((target_clones("avx2", "default")))
-#else
-#define RPPS_CLONES
-#endif
-
-// sum_k y[j+k] conj(pre[k]) for one position: the preamble metric's inner loop, vectorised
-RPPS_CLONES
-static void correlate_at(const cf64 *y, const cf64 *pre, long long L, double *cr_out, double *ci_out) {
-    double cr = 0.0, ci = 0.0;
-    for (long long k = 0; k < L; k++) {
-        const double yr = y[k].real(), yi = y[k].imag(), pr = pre[k].real(), pi = pre[k].imag();
-        cr += yr*pr + yi*pi;
-        ci += yi*pr - yr*pi;
-    }
-    *cr_out = cr; *ci_out = ci;
-}
 
 // e^{-j (phi0 + rate i)}, i = 0 .. n-1, handed to f(i, wr, wi). Plain real arithmetic throughout: std::complex products and
 // std::abs are far slower (NaN handling, hypot).
@@ -107,10 +90,9 @@ py::tuple preamble_metric(carray<cf64> y_a, carray<cf64> pre_a, double ep, int t
             const long long a = blk*CHUNK, end = std::min(n, a + CHUNK);
             double e = 0.0; // the window energy, slid along; started afresh every chunk so rounding does not build up
             for (long long k = 0; k < L; k++) e += std::norm(y[a + k]);
+            correlate_run(y + a, pre, L, end - a, co + a); // sum_k y[j+k] * conj(pre[k])
             for (long long j = a; j < end; j++) {
-                double cr, ci;
-                correlate_at(y + j, pre, L, &cr, &ci); // y[j+k] * conj(pre[k])
-                co[j] = cf64(cr, ci);
+                const double cr = co[j].real(), ci = co[j].imag();
                 mo[j] = std::sqrt(cr*cr + ci*ci)/std::sqrt(std::max(e, 1e-30)*ep);
                 if (j + 1 < end) e += std::norm(y[j + L]) - std::norm(y[j]);
                 e = std::max(e, 0.0);

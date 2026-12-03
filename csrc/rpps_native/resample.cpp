@@ -5,6 +5,7 @@
 // the fraction. Outputs are independent, so they run on several threads. rotate_into: out[i] = x[i] exp(j (phase0 + w i)), the
 // chunks of a block on several threads, each starting from an exact phase.
 #include "common.hpp"
+#include "hot.hpp"
 #include "parallel.hpp"
 
 #include <algorithm>
@@ -18,89 +19,6 @@ namespace {
 
 // Dispatch on the CPU's features, not its model: `arch=x86-64-v3` (AVX2 + FMA + BMI) is chosen on any CPU that has them. `arch=haswell` and the other
 // named CPUs are matched by model, and on an AMD CPU the resolver falls through to the SSE2 clone (measured: 2.5x slower on a Zen 5)
-#if defined(__GNUC__) && defined(__x86_64__) && !defined(__clang__) && __GNUC__ >= 12
-#define RPPS_CLONES __attribute__((target_clones("arch=x86-64-v3", "default")))
-#else
-#define RPPS_CLONES
-#endif
-
-// 64-bit loop indices throughout: with -fno-strict-overflow (CPython's own flags) 32-bit ones are not widened and the loops run 3x slower
-//
-// Both reads are written with GCC / Clang vector types: the sums stay in vector registers and the lanes are folded as a vector does (high half onto low, then
-// high pair onto low), where a loop over an array of lanes is folded by the compiler one scalar add at a time (35 instructions against 4) because floating point
-// addition may not be reordered without fast-math. The vector form is the fold that was asked for, so it needs no fast-math and gives the same result everywhere.
-// Elsewhere (MSVC) the plain loops below the #else are used: the same sums, slower.
-#if defined(__GNUC__)
-typedef float v8f __attribute__((vector_size(32), aligned(4))); // unaligned loads
-typedef float v4f __attribute__((vector_size(16), aligned(4)));
-
-static inline const v8f &ld(const float *p) { return *reinterpret_cast<const v8f *>(p); }
-static inline float fold8(v8f a, float *odd) { // lanes 0, 2, 4, 6 sum to the return value, 1, 3, 5, 7 to *odd
-    v4f w = {a[0], a[1], a[2], a[3]}; const v4f u = {a[4], a[5], a[6], a[7]};
-    w += u;
-    *odd = w[1] + w[3];
-    return w[0] + w[2];
-}
-#endif
-
-// Complex: s is interleaved (re, im) pairs and t2 the taps with each repeated (t, t, ...), so the products are one contiguous multiply per float and the lanes
-// alternate re, im: no shuffling in the loop, and folding the lanes gives (re, im) directly
-RPPS_CLONES
-static void read_complex(const float *buf, const float *tab2, long long taps, int nph, double pos0, double step, long long k0, long long k1, float *out) {
-    const long long half = taps/2, F = 2*taps;
-    for (long long k = k0; k < k1; k++) {
-        const double p = pos0 + static_cast<double>(k)*step;
-        const long long i0 = static_cast<long long>(p);
-        const int ph = static_cast<int>((p - static_cast<double>(i0))*nph + 0.5);
-        const float *t = tab2 + static_cast<long long>(ph)*F;
-        const float *s = buf + 2*(i0 - half + 1);
-        long long j = 0;
-        float sr, si;
-#if defined(__GNUC__)
-        v8f a0 = {}, a1 = {};
-        for (; j + 16 <= F; j += 16) { a0 += ld(s + j)*ld(t + j); a1 += ld(s + j + 8)*ld(t + j + 8); }
-        for (; j + 8 <= F; j += 8) a0 += ld(s + j)*ld(t + j);
-        sr = fold8(a0 + a1, &si);
-#else
-        float acc[16] = {0};
-        for (; j + 16 <= F; j += 16)
-            for (long long l = 0; l < 16; l++) acc[l] += s[j + l]*t[j + l];
-        sr = ((acc[0] + acc[8]) + (acc[2] + acc[10])) + ((acc[4] + acc[12]) + (acc[6] + acc[14]));
-        si = ((acc[1] + acc[9]) + (acc[3] + acc[11])) + ((acc[5] + acc[13]) + (acc[7] + acc[15]));
-#endif
-        for (; j < F; j += 2) { sr += s[j]*t[j]; si += s[j + 1]*t[j + 1]; }
-        out[2*k] = sr; out[2*k + 1] = si;
-    }
-}
-
-RPPS_CLONES
-static void read_real(const float *buf, const float *tab, long long taps, int nph, double pos0, double step, long long k0, long long k1, float *out) {
-    const long long half = taps/2;
-    for (long long k = k0; k < k1; k++) {
-        const double p = pos0 + static_cast<double>(k)*step;
-        const long long i0 = static_cast<long long>(p);
-        const int ph = static_cast<int>((p - static_cast<double>(i0))*nph + 0.5);
-        const float *t = tab + static_cast<long long>(ph)*taps;
-        const float *s = buf + (i0 - half + 1);
-        long long j = 0;
-        float sum;
-#if defined(__GNUC__)
-        v8f a0 = {}, a1 = {};
-        for (; j + 16 <= taps; j += 16) { a0 += ld(s + j)*ld(t + j); a1 += ld(s + j + 8)*ld(t + j + 8); }
-        for (; j + 8 <= taps; j += 8) a0 += ld(s + j)*ld(t + j);
-        float odd;
-        sum = fold8(a0 + a1, &odd) + odd;
-#else
-        float a[8] = {0};
-        for (; j + 8 <= taps; j += 8)
-            for (long long l = 0; l < 8; l++) a[l] += s[j + l]*t[j + l];
-        sum = ((a[0] + a[4]) + (a[1] + a[5])) + ((a[2] + a[6]) + (a[3] + a[7]));
-#endif
-        for (; j < taps; j++) sum += s[j]*t[j];
-        out[k] = sum;
-    }
-}
-
 template <typename E>
 py::array_t<E> polyphase_read(py::array_t<E, py::array::c_style> buf_a, carray<float> table_a, double pos0, double step, long long nout, int threads) {
     if (table_a.ndim() != 2 || table_a.shape(0) < 2 || table_a.shape(1) < 2 || table_a.shape(1) % 2)

@@ -8,7 +8,7 @@ Stages look `native` up when they run, so it can be switched off at any time:
 Every kernel has a Python reference loop in the stage that calls it; the two agree to rounding.
 
 `device()` is a GPU backend (rpps._gpu) or None: WebGPU through wgpu-py (`pip install rpps[gpu]`), which runs on the
-graphics driver: DirectX 12 on Windows, Vulkan on Linux, so nothing here names a vendor. Nothing uses it unless asked:
+graphics driver: Vulkan, else Metal or Direct3D 12, so nothing here names a vendor. Nothing uses it unless asked:
 
     gpu = rpps._accel.device()                 # None without wgpu or a GPU
     profile.rx(parallel=rp.parallel.Parallel("thread", device=True))
@@ -16,7 +16,6 @@ graphics driver: DirectX 12 on Windows, Vulkan on Linux, so nothing here names a
                                                # adapter, such as lavapipe, is taken only then)
 """
 import os
-import sys
 import threading
 
 native = None
@@ -74,21 +73,33 @@ def device():
             _DEVICE[key] = _open(want)
         return _DEVICE[key]
 
+_KINDS = ("DiscreteGPU", "IntegratedGPU", "Unknown", "CPU") # best first
+_APIS = ("Vulkan", "Metal", "D3D12") # preferred first: D3D12 where there is no Vulkan driver
+
+def _chosen(wgpu):
+    """The adapter `python -m rpps optimize` chose, or None"""
+    from . import _optimized
+    name = _optimized.adapter_name()
+    if name is None or os.environ.get("WGPU_BACKEND_TYPE") or os.environ.get("WGPUPY_WGPU_ADAPTER_NAME"):
+        return None
+    found = [a for a in wgpu.gpu.enumerate_adapters_sync() if a.info["device"] == name and a.info["backend_type"] in _APIS]
+    return min(found, key=lambda a: _APIS.index(a.info["backend_type"])) if found else None
+
 def _adapter(wgpu):
-    """The adapter to use: the high-performance one; on Windows its DirectX 12 one, a discrete GPU first (WGPU_BACKEND_TYPE
-    names another backend, WGPUPY_WGPU_ADAPTER_NAME an adapter: wgpu's own variables)"""
-    if sys.platform == "win32" and not os.environ.get("WGPU_BACKEND_TYPE") and not os.environ.get("WGPUPY_WGPU_ADAPTER_NAME"):
-        kinds = ("DiscreteGPU", "IntegratedGPU", "Unknown", "CPU")
-        found = [a for a in wgpu.gpu.enumerate_adapters_sync() if a.info["backend_type"] == "D3D12"]
+    """The adapter to use: a discrete GPU before an integrated one, and of each Vulkan before Metal and Direct3D 12
+    (WGPU_BACKEND_TYPE names a backend, WGPUPY_WGPU_ADAPTER_NAME an adapter: wgpu's own variables)"""
+    if not os.environ.get("WGPU_BACKEND_TYPE") and not os.environ.get("WGPUPY_WGPU_ADAPTER_NAME"):
+        found = [a for a in wgpu.gpu.enumerate_adapters_sync() if a.info["backend_type"] in _APIS]
         if found:
-            return min(found, key=lambda a: kinds.index(a.info["adapter_type"]) if a.info["adapter_type"] in kinds else len(kinds))
+            return min(found, key=lambda a: (_KINDS.index(a.info["adapter_type"]) if a.info["adapter_type"] in _KINDS
+                                             else len(_KINDS), _APIS.index(a.info["backend_type"])))
     return wgpu.gpu.request_adapter_sync(power_preference="high-performance")
 
 def _open(want):
     try:
         import wgpu
         from ._gpu.webgpu import Backend
-        adapter = _adapter(wgpu)
+        adapter = _chosen(wgpu) or _adapter(wgpu)
         if adapter is None or (adapter.info["adapter_type"] == "CPU" and not want):
             raise RuntimeError("no GPU adapter")
         return Backend(wgpu, adapter)

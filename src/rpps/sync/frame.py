@@ -512,7 +512,8 @@ class FrameSync(Stage):
         known = self.pres[alt]
         if self.words is not None and i + self.L + self.n <= len(y):
             tail = y[i + self.L:i + self.L + self.n]*np.exp(-1j*ph)
-            best = int(np.argmax(np.real(self.words @ tail)))
+            # (einsum, not @: a BLAS product this small spins every BLAS thread and slows everything beside it)
+            best = int(np.argmax(np.real(np.einsum("ij,j->i", self.words, tail))))
             known = np.concatenate((known, np.conj(self.words[best])))
         K = len(known)
         if i + K > len(y) or K < 4:

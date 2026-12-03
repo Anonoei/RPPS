@@ -2,6 +2,7 @@
 // the symbols after it with a set of known header words. One call over all candidates, on several threads, with no matrix
 // product library underneath (a BLAS threads inside a call and spins between calls, which slows everything around it).
 #include "common.hpp"
+#include "hot.hpp"
 #include "parallel.hpp"
 
 #include <algorithm>
@@ -12,30 +13,6 @@
 namespace rpps {
 
 namespace {
-
-#if defined(__GNUC__) && defined(__x86_64__) && !defined(__clang__)
-#define RPPS_CLONES __attribute__((target_clones("avx2", "default")))
-#else
-#define RPPS_CLONES
-#endif
-
-// max over the words m of dot(t, w[m]); t and the words are 2n floats (re, im pairs, the words already conjugated and signed
-// so a plain dot is Re(sum t_k * word_k))
-RPPS_CLONES
-static float best_word(const float *t, const float *w, long long M, long long n2) {
-    float best = -3.4e38f;
-    for (long long m = 0; m < M; m++) {
-        const float *wm = w + m*n2;
-        float acc[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-        long long k = 0;
-        for (; k + 8 <= n2; k += 8)
-            for (int i = 0; i < 8; i++) acc[i] += t[k + i]*wm[k + i];
-        float s = ((acc[0] + acc[4]) + (acc[1] + acc[5])) + ((acc[2] + acc[6]) + (acc[3] + acc[7]));
-        for (; k < n2; k++) s += t[k]*wm[k];
-        best = s > best ? s : best;
-    }
-    return best;
-}
 
 // The whole word stage: for every position j whose preamble metric m[j] passes `cand` (and whose continuation is all in y), the
 // metric over the preamble and its best continuation, (|c| + best word) / sqrt(E (L + n)), E the energy of the L + n symbols;

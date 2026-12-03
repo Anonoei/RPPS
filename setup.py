@@ -2,11 +2,13 @@
 
 The C++ kernels (csrc/rpps_native -> rpps._native) are optional: without pybind11 or a compiler the build warns and
 rpps runs its pure Python loops. Build them in place with `python setup.py build_ext -i` (tools/builder.py -c).
+RPPS_BUILD_JOBS: files compiled at once (three quarters of the cores).
 """
 import importlib.util
 import os
 import shutil
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from setuptools import setup
@@ -33,10 +35,33 @@ class OptionalBuildExt(build_ext):
             self._skip(e)
 
     def build_extension(self, ext):
+        compiler = self.compiler
+        compile_all, avx2 = compiler.compile, self._avx2_flags()
+        threads = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+        # Three quarters of the cores by default, a core taken as two threads (more gains little)
+        jobs = max(1, int(os.environ.get("RPPS_BUILD_JOBS") or threads*3//8))
+        if compiler.compiler_type == "msvc" and not getattr(compiler, "initialized", True):
+            compiler.initialize() # (the first compile would, from several threads at once)
+        def compile_each(sources, **kw): # A file a job; hot_avx2.cpp alone gets the AVX2 flag (csrc/rpps_native/hot.hpp)
+            def one(src):
+                extra = avx2 if Path(src).name == "hot_avx2.cpp" else []
+                return compile_all([src], **{**kw, "extra_postargs": list(kw.get("extra_postargs") or []) + extra})
+            with ThreadPoolExecutor(jobs) as pool:
+                return [o for objects in pool.map(one, sources) for o in objects]
+        compiler.compile = compile_each
         try:
             super().build_extension(ext)
         except Exception as e:
             self._skip(e)
+        finally:
+            compiler.compile = compile_all
+
+    def _avx2_flags(self):
+        """The flags that build for AVX2, when the target is x86-64 only (a universal macOS build has an ARM half too)"""
+        if not self.plat_name.lower().endswith(("x86_64", "amd64")):
+            return []
+        # (FMA only where hot_loops.hpp asks for it)
+        return ["/arch:AVX2"] if self.compiler.compiler_type == "msvc" else ["-mavx2", "-mfma", "-ffp-contract=off"]
 
     @staticmethod
     def _skip(e):
@@ -57,7 +82,7 @@ def native_extensions():
     args = ["/O2"] if sys.platform == "win32" else ["-O3"]
     macros = [("RPPS_SRC_HASH", source_hash(src_dir))] # rpps._accel warns when the sources have moved on since
     return [Pybind11Extension("rpps._native", srcs, include_dirs=["csrc/rpps_native"], cxx_std=17, extra_compile_args=args,
-                              define_macros=macros)]
+                              define_macros=macros, depends=sorted(str(p.relative_to(ROOT)) for p in src_dir.glob("*.hpp")))]
 
 def source_hash(src_dir):
     """rpps._srchash.source_hash, loaded by path: setup.py cannot import rpps"""

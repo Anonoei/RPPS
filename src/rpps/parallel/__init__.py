@@ -29,7 +29,7 @@ The unit is the **batch**, not the thread: N frames through one program pays on 
 
 ## Devices (GPUs)
 
-WebGPU through wgpu-py (`pip install rpps[gpu]`): DirectX 12 on Windows, Vulkan on Linux, from the graphics driver, so
+WebGPU through wgpu-py (`pip install rpps[gpu]`): Vulkan, else Metal or DirectX 12, from the graphics driver, so
 no vendor toolkit is installed and nothing here names a vendor. `rpps._accel.device()` gives a backend (`rpps._gpu`) or
 None; `Parallel("thread", device=True)` runs the region with it (inline or thread executors only: a GPU does not cross a
 fork), on the host without one.
@@ -47,8 +47,8 @@ fork), on the host without one.
   `rpps.sync.settings.frame.GPU_MIN` positions or more) and `timing: mat`; `FFTBank(device=True)` from
   `rpps.signal.settings.fftbank.GPU_MIN`. Oerder & Meyr and MPower run on the host only (a wait a window made the GPU
   slower). Per-sample loops stay on the CPU.
-- Measured on one integrated GPU only (AMD Radeon 860M, Linux), the cutoffs too; Windows, DirectX 12, NVIDIA and Intel
-  are untested.
+- Measured on AMD GPUs only (Linux and Windows; Vulkan and DirectX 12), the cutoffs mostly on an integrated one; NVIDIA,
+  Intel and Metal are untested.
   `python tools/bench_device.py` measures a machine.
 """
 from .frame import Frame, Result, OK, DROPPED

@@ -51,11 +51,15 @@ class InlineExecutor(Executor):
             f.set_exception(e)
         return f
 
+def cores():
+    """The workers an executor starts by default: one a core, taken as half the CPU count"""
+    return max(1, (os.cpu_count() or 2)//2)
+
 class ThreadExecutor(Executor):
     """A pool of threads; a batch is split across them (min_rows: frames a run needs at least). workers: threads (0: RPPS_THREADS,
-    else the CPU count)"""
+    else one a core, taken as half the CPU count)"""
     def __init__(self, workers=0, capacity=None, min_rows=1):
-        n = workers or int(os.environ.get("RPPS_THREADS", 0)) or os.cpu_count() or 1
+        n = workers or int(os.environ.get("RPPS_THREADS", 0)) or cores()
         self.workers, self.min_rows = n, max(1, int(min_rows))
         self.capacity = capacity or 2*n
         self._pool = ThreadPoolExecutor(n, thread_name_prefix="rpps-frame")
@@ -120,10 +124,10 @@ class ProcessExecutor(Executor):
     the processes by rows, as in `ThreadExecutor`. No GIL is shared, so what stays Python in a region scales; the native kernels
     each get `cores / workers` threads.
 
-    workers: processes (0: RPPS_THREADS, else the CPU count). start_method: "fork" where there is one (cheap, and the parent's
+    workers: processes (0: RPPS_THREADS, else half the CPU count). start_method: "fork" where there is one (cheap, and the parent's
     config paths come along), else "spawn" (a script then needs its `if __name__ == "__main__"` guard)"""
     def __init__(self, workers=0, capacity=None, min_rows=1, start_method=None):
-        n = workers or int(os.environ.get("RPPS_THREADS", 0)) or os.cpu_count() or 1
+        n = workers or int(os.environ.get("RPPS_THREADS", 0)) or cores()
         self.workers, self.min_rows = n, max(1, int(min_rows))
         self.capacity = capacity or 2*n
         self.start_method = start_method

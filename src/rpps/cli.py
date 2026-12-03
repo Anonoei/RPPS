@@ -9,6 +9,8 @@ RPPS command line interface
     python -m rpps profile <capture> --fs <Hz> [--table] [--signals 0,3] [--no-blind] [--json out.jsonl]
     python -m rpps solve <bits or symbols file> [--format bits|bytes|npy] [--mod qpsk]
     python -m rpps identify <symbols.npy> [--mod qpsk] [--blind]
+    python -m rpps optimize [compute | storage | status | clear]
+    python -m rpps cache [build | status | clear]
     python -m rpps wireshark [--install [dir]]
     python -m rpps fmt [--check] [dir]
     python -m rpps gen-ldpc <dvb_s2_tables.hh> [table ids ...] [--out dir]
@@ -1012,28 +1014,29 @@ def cmd_gen_ldpc(args):
 
 
 def cmd_cache(args):
-    """Build ahead what a run builds at its start: the config tree as one local file (rp.config_cache(disk=True)) and the
-    package's bytecode, so the next runs do not read every definition file or compile a module"""
+    """Build ahead what a run builds at its start: the config tree as one local file, used by itself from then on, and
+    the package's bytecode, so the next runs do not read every definition file or compile a module"""
     import time
     import rpps as rp
     from rpps import _config
-    if args.clear:
+    if args.what == "clear":
         print(f"Removed {_config.clear_snapshots()} snapshot(s) from {_config.cache_dir()}")
         return 0
-    if args.status:
+    if args.what == "status":
         st = _config.snapshot_status()
         if not st["exists"]:
-            print(f"No snapshot of these config directories yet ({st['file']}): python -m rpps cache builds it")
+            print(f"No snapshot of these config directories ({st['file']}): python -m rpps cache builds it")
             return 1
-        print(f"{st['file']}: {st['files']} definition files, {st['bytes']/1e6:.2f} MB, built {st['age']/3600:.1f} h ago")
+        used = "used" if os.environ.get("RPPS_CONFIG_CACHE", "disk") == "disk" else "NOT used (RPPS_CONFIG_CACHE)"
+        print(f"{st['file']}: {st['files']} definition files, {st['bytes']/1e6:.2f} MB, built {st['age']/3600:.1f} h ago, {used}")
         for what in ("changed", "added", "removed"):
             if st[what]:
                 print(f"  {what} since: {len(st[what])} (e.g. {st[what][0]})")
         stale = any(st[w] for w in ("changed", "added", "removed"))
-        print("  stale: python -m rpps cache --rebuild" if stale else "  up to date")
+        print("  stale: the next run builds it again" if stale else "  up to date")
         return 1 if stale else 0
     t = time.perf_counter()
-    f, n = _config.snapshot(rebuild=args.rebuild)
+    f, n = _config.snapshot(rebuild=True)
     print(f"Config: {n} definition files of {', '.join(str(r) for r in _config.roots_all())}\n  in {f} ({time.perf_counter() - t:.2f} s)")
     if not args.no_bytecode:
         import compileall
@@ -1044,7 +1047,46 @@ def cmd_cache(args):
             print(f"Bytecode: {pkg} {'compiled' if ok else 'compiled, with errors'} ({time.perf_counter() - t:.2f} s)")
         except OSError as e:
             print(f"Bytecode: not written ({e})")
-    print("Use it: rp.config_cache(True, disk=True) or RPPS_CONFIG_CACHE=disk (python -m rpps cache --status says when it is stale)")
+    print("Used from now on (python -m rpps cache status / clear)")
+    return 0
+
+
+def cmd_optimize(args):
+    """Measure this machine and keep the tuning values that suit it; they apply by themselves from then on"""
+    import time
+    from rpps import _optimized
+    if args.what == "clear":
+        print(f"Removed {_optimized.path()}" if _optimized.clear() else "Nothing to remove")
+        return 0
+    if args.what == "status":
+        obj = _optimized.load()
+        if obj is None:
+            print(f"Not optimized ({_optimized.path()}" + (" is for another machine or version)"
+                  if _optimized.path().exists() else " does not exist)") + ": python -m rpps optimize")
+            return 1
+        print(f"{_optimized.path()}, measured {obj.get('when', '?')}: "
+              + ("applied" if _optimized.enabled() else "NOT applied (RPPS_OPTIMIZE=off)"))
+        print(f"  GPU: {obj.get('adapter') or 'none'}")
+        from rpps._optimize import NEVER
+        for key, value in obj.get("settings", {}).items():
+            print(f"  {key.replace('rpps.', '').replace('.settings', '')}: "
+                  f"{'never' if value == NEVER else value} (default {obj['defaults'].get(key)})")
+        for s in obj.get("storage", []):
+            print(f"  storage {s['directory']}: writes {s['write']} MB/s, reads {s['read']} MB/s")
+        return 0
+    from rpps import _optimize
+    old = _optimized.load() or {}
+    off, os.environ["RPPS_OPTIMIZE"] = os.environ.get("RPPS_OPTIMIZE"), "off" # (measure against the defaults)
+    try:
+        obj = {k: v for k, v in old.items() if k not in ("version", "machine")}
+        if args.what in (None, "compute"):
+            obj.update(_optimize.compute())
+        if args.what in (None, "storage"):
+            obj["storage"] = [_optimize.storage(args.path or ".")]
+    finally:
+        os.environ.pop("RPPS_OPTIMIZE") if off is None else os.environ.__setitem__("RPPS_OPTIMIZE", off)
+    obj["when"] = time.strftime("%Y-%m-%d %H:%M")
+    print(f"Saved to {_optimized.save(obj)}; applied from now on (python -m rpps optimize status / clear)")
     return 0
 
 
@@ -1234,11 +1276,16 @@ def parser():
     p_ws.set_defaults(fn=cmd_wireshark)
 
     p_ca = sub.add_parser("cache", help="build the config snapshot and bytecode ahead, so later runs start faster")
-    p_ca.add_argument("--rebuild", action="store_true", help="read the config files again (after a change); else a snapshot already there stays")
-    p_ca.add_argument("--status", action="store_true", help="whether the snapshot is there and still matches the files (exit 1 if not)")
-    p_ca.add_argument("--clear", action="store_true", help="delete the snapshots")
+    p_ca.add_argument("what", nargs="?", choices=["build", "status", "clear"], default="build",
+                      help="build (default): used from then on; status: is it there and current (exit 1 if not); clear")
     p_ca.add_argument("--no-bytecode", action="store_true", help="only the config snapshot")
     p_ca.set_defaults(fn=cmd_cache)
+
+    p_op = sub.add_parser("optimize", help="measure this machine (CPU, GPUs, storage) and tune RPPS to it")
+    p_op.add_argument("what", nargs="?", choices=["compute", "storage", "status", "clear"],
+                      help="one part only; status: what is applied; clear: remove it (default: measure everything)")
+    p_op.add_argument("--path", help="storage: the directory to measure (default: here)")
+    p_op.set_defaults(fn=cmd_optimize)
 
     p_fmt = sub.add_parser("fmt", help="rewrite config json files in one style")
     p_fmt.add_argument("dir", nargs="?", help="config directory (default: the shipped config)")

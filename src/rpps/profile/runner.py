@@ -75,6 +75,13 @@ class Change:
 class _Ckpt:
     __slots__ = ("pos", "ctx", "slots", "states", "out_pos", "changes", "keys", "call", "outs", "est", "log", "mseq", "last")
 
+def _taken(reports, op):
+    """op's entries of a control list, taken out of it (the list itself stays: another thread may be adding to it)"""
+    mine = [r for r in reports if r[0] is op]
+    for r in mine:
+        reports.remove(r)
+    return mine
+
 def _attrs(op):
     """An operator's attributes, to put back after a re-run (its parameters: what `control` changes)"""
     d = dict(vars(op)) if hasattr(op, "__dict__") else {}
@@ -315,20 +322,14 @@ class Runner(Reporting):
             out.meta = m
         if not slot.map or (restarted and how != STAGE): # (a rebuilt pipe: what the old one held gave no output)
             slot.map.add(piece.meta.pos, out.meta.pos, rate or 1.0)
-        ctl = self._stream.control
+        ctl = self._stream.control # (its lists are emptied in place: a parallel runner's front reports from two threads)
         if ctl is not None and ctl.messages:
-            mine = [m for m in ctl.messages if m[0] is op]
-            ctl.messages = [m for m in ctl.messages if m[0] is not op]
-            for op_, kind, fields, bits, ok, at, frame in mine:
+            for op_, kind, fields, bits, ok, at, frame in _taken(ctl.messages, op):
                 self._message(slot, kind, fields, bits, ok, at, getattr(op_, "check_name", None), frame)
         if ctl is not None and (ctl.anchors or ctl.published):
-            mine = [a for a in ctl.anchors if a[0] is op]
-            ctl.anchors = [a for a in ctl.anchors if a[0] is not op]
-            for _, at, o, r, back in mine:
+            for _, at, o, r, back in _taken(ctl.anchors, op):
                 slot.map.add(at, out.meta.pos + o, r if r is not None else (rate or slot.map.rate_at(at)), back)
-            pubs = [p for p in ctl.published if p[0] is op]
-            ctl.published = [p for p in ctl.published if p[0] is not op]
-            for _, fields, at, o, span, group in pubs:
+            for _, fields, at, o, span, group in _taken(ctl.published, op):
                 self._accept(slot.index, fields, at, None if o is None else out.meta.pos + o, span, slot.step.id, group)
         if slot.index in self._units: # (after the anchors: they place its frames)
             self._cut_units(slot, out)

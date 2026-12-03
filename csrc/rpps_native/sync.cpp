@@ -3,6 +3,7 @@
 // Each mirrors its Python stage (rpps/sync/loops: costas.py, agc.py, mm.py; equalize.py, time/mat.py) operation for operation, in the precision
 // the Python code ends up computing in, so the two agree to rounding.
 #include "common.hpp"
+#include "hot.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -182,42 +183,10 @@ py::tuple mm(carray<cf32> x_a, carray<double> pulse_a, long long i_in, double es
 // then the few lags that can sit on a limit point are checked.
 constexpr double PI = 3.141592653589793;
 
-#if defined(__GNUC__) && defined(__x86_64__) && !defined(__clang__)
-#define RPPS_CLONES __attribute__((target_clones("avx2", "default")))
-#else
-#define RPPS_CLONES
-#endif
-
 inline double rrc_limit(double t, double beta) {
     if (std::abs(t) < 1e-9)
         return 1.0 + beta*(4.0/PI - 1.0);
     return beta/std::sqrt(2.0)*((1.0 + 2.0/PI)*std::sin(PI/(4.0*beta)) + (1.0 - 2.0/PI)*std::cos(PI/(4.0*beta)));
-}
-
-// One row's weights by the general formula into w (wrong at a limit point: the caller fixes those)
-RPPS_CLONES
-static void mmf_row(double off, double sps, double beta, const double *lag, const double *ca, const double *sa,
-                    const double *cb, const double *sb, double s_a, double c_a, double s_b, double c_b, long long L, double *w) {
-    for (long long l = 0; l < L; l++) {
-        const double t = (off + lag[l])/sps; // (lag[l] = l: converting the index itself has no AVX2 instruction)
-        const double sin_a = s_a*ca[l] + c_a*sa[l]; // sin(pi (1 - beta) t)
-        const double cos_b = c_b*cb[l] - s_b*sb[l]; // cos(pi (1 + beta) t)
-        const double ft = 4.0*beta*t;
-        w[l] = (sin_a + ft*cos_b)/(PI*t*(1.0 - ft*ft));
-    }
-}
-
-// sum w^2 and sum w x over a row (x as interleaved re, im)
-template <typename T>
-RPPS_CLONES
-static void mmf_dot(const T *x, const double *w, long long L, double *e_out, double *re_out, double *im_out) {
-    double e = 0.0, re = 0.0, im = 0.0;
-    for (long long l = 0; l < L; l++) {
-        e += w[l]*w[l];
-        re += w[l]*static_cast<double>(x[2*l]);
-        im += w[l]*static_cast<double>(x[2*l + 1]);
-    }
-    *e_out = e; *re_out = re; *im_out = im;
 }
 
 template <typename T>

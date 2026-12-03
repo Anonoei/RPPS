@@ -28,6 +28,23 @@ class BlockDecode(Kernel):
     def shape(self, n_in):
         return None # a code says how many items a block gives, not every coder how its input and output relate
 
+    def _whole(self, b, block):
+        """The items of a row in whole blocks; the rest is noted on every good row"""
+        L = b.x.shape[1]
+        used = L//block*block
+        if used < L:
+            for i in range(len(b)):
+                if not b.bad[i]:
+                    b.notes.setdefault(i, []).append({"what": "cut short", "items": int(L - used),
+                                                      "at": int(b.pos[i] + b.n_in)})
+        return used
+
+    def _bits(self, b, y):
+        """`b` holding the decoded bits `y`"""
+        b.x = y
+        b.form = Form(Digital, self.category, dtype.BITS, self.rep, *b.form[4:])
+        return b
+
     def _in(self, b, X):
         f = b.form
         if f.dt == dtype.LLR:
@@ -35,15 +52,10 @@ class BlockDecode(Kernel):
         return X.astype(bool)
 
     def run(self, b, gpu=None):
-        N, L = b.x.shape
-        used = L//self.block*self.block
-        for i in range(N):
-            if used < L and not b.bad[i]:
-                b.notes.setdefault(i, []).append({"what": "cut short", "items": int(L - used), "at": int(b.pos[i] + b.n_in)})
+        N = len(b)
+        used = self._whole(b, self.block)
         if used == 0:
-            b.x = np.zeros((N, 0), dtype=bool)
-            b.form = Form(Digital, self.category, dtype.BITS, self.rep, *b.form[4:])
-            return b
+            return self._bits(b, np.zeros((N, 0), dtype=bool))
         x = self._in(b, b.x[:, :used])
         try:
             y, errs = self.coder.decode(x.reshape(-1), status=True)
@@ -127,14 +139,9 @@ class LdpcDecode(BlockDecode):
         R, L = b.x.shape
         n = c.N
         sent = n if a is None else a.den
-        used = L//sent*sent
-        for i in range(R):
-            if used < L and not b.bad[i]:
-                b.notes.setdefault(i, []).append({"what": "cut short", "items": int(L - used), "at": int(b.pos[i] + b.n_in)})
+        used = self._whole(b, sent)
         if used == 0:
-            b.x = np.zeros((R, 0), dtype=bool)
-            b.form = Form(Digital, self.category, dtype.BITS, self.rep, *b.form[4:])
-            return b
+            return self._bits(b, np.zeros((R, 0), dtype=bool))
         x = b.x[:, :used]
         if b.form.dt == dtype.LLR and self.soft and issubclass(b.form.cls, Mod):
             llr = x.astype(np.float32)
@@ -154,8 +161,7 @@ class LdpcDecode(BlockDecode):
         if a is not None and len(a.shortened):
             conv &= ~y[:, a.shortened].any(axis=1) # (a known 0 decided 1: a failure)
             y = y[:, a.message]
-        b.x = y.reshape(R, -1)
-        b.form = Form(Digital, self.category, dtype.BITS, self.rep, *b.form[4:])
+        self._bits(b, y.reshape(R, -1))
         b.code_failed = (~conv).reshape(R, -1).any(axis=1)
         return b
 
@@ -185,11 +191,7 @@ class Permute(BlockDecode):
         return {"perm": self.perm}
 
     def run(self, b, gpu=None):
-        R, L = b.x.shape
-        used = L//self.block*self.block
-        for i in range(R):
-            if used < L and not b.bad[i]:
-                b.notes.setdefault(i, []).append({"what": "cut short", "items": int(L - used), "at": int(b.pos[i] + b.n_in)})
+        used = self._whole(b, self.block)
         idx = self.const(("perm", used), lambda: (np.arange(0, used, self.block)[:, None] + self.perm[None, :]).reshape(-1))
         x = self._in(b, b.x[:, :used])
         b.x = x[:, idx]
@@ -222,14 +224,9 @@ class BchDecode(BlockDecode):
         c = self.coder
         R, L = b.x.shape
         n = c.den
-        used = L//n*n
-        for i in range(R):
-            if used < L and not b.bad[i]:
-                b.notes.setdefault(i, []).append({"what": "cut short", "items": int(L - used), "at": int(b.pos[i] + b.n_in)})
+        used = self._whole(b, n)
         if used == 0:
-            b.x = np.zeros((R, 0), dtype=bool)
-            b.form = Form(Digital, self.category, dtype.BITS, self.rep, *b.form[4:])
-            return b
+            return self._bits(b, np.zeros((R, 0), dtype=bool))
         x = b.x[:, :used]
         x = (x < 0) if b.form.dt == dtype.LLR else x.astype(bool)
         words = np.array(x.reshape(-1, n)) # (W, n), our own: corrected in place
@@ -242,8 +239,7 @@ class BchDecode(BlockDecode):
             else:
                 errs[w] = len(pos)
                 words[w, np.asarray(pos, dtype=np.int64)] ^= True
-        b.x = words[:, :c.num].reshape(R, -1)
-        b.form = Form(Digital, self.category, dtype.BITS, self.rep, *b.form[4:])
+        self._bits(b, words[:, :c.num].reshape(R, -1))
         if len(errs) % R == 0:
             b.code_failed = (errs.reshape(R, -1) < 0).any(axis=1)
         return b
