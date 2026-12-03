@@ -3,6 +3,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps import _accel
+from support.native import kernels
 from rpps import _config
 from rpps.analysis import identify as F
 from rpps.analysis.code.block import rs as B
@@ -222,12 +224,15 @@ def test_pair_z_by_matrix_products_is_each_relation_built():
         assert np.allclose(soft[:, ia], checks.soft_z(s, sums[0] + sums[1][ia]), rtol=1e-3, atol=1e-3) # (float32 products: a z of 1 to 1e-6)
         assert np.allclose(hard[:, ia], deviance_z(s.sum(axis=1), s.shape[1]))
 
-def test_zero_syndrome_words_at_every_phase_by_prefix_xor():
+@pytest.mark.parametrize("native", [False, True])
+def test_zero_syndrome_words_at_every_phase_by_prefix_xor(native):
     """_rs_zero (every window's first syndrome from one prefix XOR) against the syndromes word by word: random bytes,
     codewords after a stray lead (all 8 at their phase, none elsewhere), one value repeated (no codeword); every
     configured byte-wide RS code, the dual-basis one too"""
     from rpps.analysis.identify import _scans as S
     from rpps.code.coding import cached
+    if native and not _accel.available():
+        pytest.skip("rpps._native is not built, or RPPS_NO_NATIVE is set")
     rng = np.random.default_rng(0)
     for name in rp.code.names("block", "rs"):
         code = cached(f"block/{name}").encoder
@@ -242,4 +247,5 @@ def test_zero_syndrome_words_at_every_phase_by_prefix_xor():
             rows = np.stack([seg[p + first*n:p + (first + 8)*n].reshape(8, n) for p in phases])
             want = (~code.syndromes(rows.reshape(-1, n)).any(axis=1).reshape(n, 8) &
                     ~(rows == rows[:, :, :1]).all(axis=2)).sum(axis=1)
-            assert np.array_equal(S._rs_zero(code, seg, n, phases, 8), want)
+            with kernels(native):
+                assert np.array_equal(S._rs_zero(code, seg, n, phases, 8), want)

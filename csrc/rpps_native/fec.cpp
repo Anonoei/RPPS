@@ -424,10 +424,11 @@ py::tuple cyclic_decode(carray<int64_t> words, carray<uint8_t> erased, carray<in
 // word w of phase p is the n symbols from p + (first + w) n, sent as positions off .. off + n - 1 of the N-symbol codeword,
 // the rest (erased) punctured. Every window's syndromes come from one running XOR per root: x_m = seg[m] b^-m, b the root,
 // and S(s) = b^(N-1-off+s) (X[s+n] ^ X[s]), where word by word they cost n products each. A window of one repeated value
-// is not counted. need > 0: a phase that can no longer reach it is left.
+// is not counted. need > 0: a phase that can no longer reach it is left. zero: only words whose syndromes are all zero count
+// (_rs_zero): the running XOR of the first root alone, the other syndromes of the few words it passes one by one.
 py::array_t<int64_t> rs_count_decodes(carray<int64_t> seg, carray<int64_t> phases, long long first, int words, int need,
                                       long long n, long long N, long long off, carray<int64_t> erased, carray<int64_t> exp,
-                                      carray<int64_t> log, int nroots, int t, int fcr, int prim, int threads) {
+                                      carray<int64_t> log, int nroots, int t, int fcr, int prim, int threads, bool zero) {
     GF gf = make_gf(exp, log);
     check_shape(seg, {-1}, "seg");
     check_shape(phases, {-1}, "phases");
@@ -450,20 +451,21 @@ py::array_t<int64_t> rs_count_decodes(carray<int64_t> seg, carray<int64_t> phase
     {
         py::gil_scoped_release nogil;
         const long long M = hi - lo, q = gf.q;
-        std::vector<int64_t> X(static_cast<std::size_t>((M + 1)*nroots), 0), step(nroots);
+        const int R = zero ? 1 : nroots; // Roots a running XOR is kept for
+        std::vector<int64_t> X(static_cast<std::size_t>((M + 1)*R), 0), step(nroots);
         for (int i = 0; i < nroots; i++) step[i] = gf.mod(static_cast<int64_t>(fcr + i)*prim);
         std::vector<long long> run(static_cast<std::size_t>(M)); // How many equal symbols end here
         std::vector<int64_t> back(nroots, 0);                    // -m step mod q
         for (long long m = 0; m < M; m++) {
             const int64_t v = x[lo + m];
             run[m] = m && v == x[lo + m - 1] ? run[m - 1] + 1 : 1;
-            for (int i = 0; i < nroots; i++) {
-                X[(m + 1)*nroots + i] = X[m*nroots + i] ^ (v ? gf.exp[gf.add(gf.log[v], back[i])] : 0);
+            for (int i = 0; i < R; i++) {
+                X[(m + 1)*R + i] = X[m*R + i] ^ (v ? gf.exp[gf.add(gf.log[v], back[i])] : 0);
                 back[i] -= step[i];
                 if (back[i] < 0) back[i] += q;
             }
         }
-        parallel_for(P, threads, [&](long long j) {
+        parallel_for(P, zero ? 1 : threads, [&](long long j) { // (a zero test is too little work to hand out)
             std::vector<int64_t> S(nroots), val;
             std::vector<long long> pos;
             long long ok = 0;
@@ -471,9 +473,25 @@ py::array_t<int64_t> rs_count_decodes(carray<int64_t> seg, carray<int64_t> phase
                 if (need && ok + (words - w) < need) break;
                 const long long s = ph[j] + (first + w)*n - lo;
                 if (run[s + n - 1] >= n) continue;
+                if (zero) {
+                    if (X[s + n] != X[s]) continue;
+                    bool all = true;
+                    for (int i = 1; i < nroots && all; i++) {
+                        int64_t acc = 0, e = gf.mod((N - 1 - off)*step[i]); // (N-1-off-k) step mod q
+                        for (long long k = 0; k < n; k++) {
+                            const int64_t v = x[lo + s + k];
+                            if (v) acc ^= gf.exp[gf.add(gf.log[v], e)];
+                            e -= step[i];
+                            if (e < 0) e += q;
+                        }
+                        all = acc == 0;
+                    }
+                    ok += all;
+                    continue;
+                }
                 bool clean = true;
                 for (int i = 0; i < nroots; i++) {
-                    const int64_t d = X[(s + n)*nroots + i] ^ X[s*nroots + i];
+                    const int64_t d = X[(s + n)*R + i] ^ X[s*R + i];
                     S[i] = d ? gf.exp[gf.mod(gf.log[d] + (N - 1 - off + s)*step[i])] : 0;
                     clean = clean && !S[i];
                 }
@@ -570,10 +588,10 @@ void register_fec(py::module_ &m) {
           py::arg("S"), py::arg("exp"), py::arg("log"), py::arg("N"), py::arg("nroots"), py::arg("t"), py::arg("fcr"), py::arg("prim"),
           py::arg("binary"), py::arg("erasures"));
     m.def("rs_count_decodes", &rs_count_decodes,
-          "rs_count_decodes(seg, phases, first, words, need, n, N, off, erased, exp, log, nroots, t, fcr, prim, threads) -> counts per phase",
+          "rs_count_decodes(seg, phases, first, words, need, n, N, off, erased, exp, log, nroots, t, fcr, prim, threads, zero) -> counts per phase",
           py::arg("seg"), py::arg("phases"), py::arg("first"), py::arg("words"), py::arg("need"), py::arg("n"), py::arg("N"),
           py::arg("off"), py::arg("erased"), py::arg("exp"), py::arg("log"), py::arg("nroots"), py::arg("t"), py::arg("fcr"),
-          py::arg("prim"), py::arg("threads") = 0);
+          py::arg("prim"), py::arg("threads") = 0, py::arg("zero") = false);
     m.def("cyclic_decode", &cyclic_decode, "cyclic_decode(words (W, N), erased (W, N) or empty, exp, log, nroots, t, fcr, prim, binary, verify, threads) -> (words, errors)",
           py::arg("words"), py::arg("erased"), py::arg("exp"), py::arg("log"), py::arg("nroots"), py::arg("t"), py::arg("fcr"), py::arg("prim"),
           py::arg("binary"), py::arg("verify"), py::arg("threads") = 0);

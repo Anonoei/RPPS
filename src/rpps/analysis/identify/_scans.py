@@ -266,6 +266,8 @@ def _rs_zero(code, seg, n, phases, words, need=0, memo=None):
     word has zero syndromes 256^-nroots of the time"""
     first = (len(seg) - max(phases) - 1)//n - words # Codewords from each phase that fit, less those used
     seg = np.asarray(seg)
+    if (found := _count_native(code, seg, n, phases, first, words, 0, zero=True)) is not None:
+        return found # (the loop below, from one buffer)
     # S_1 of every word first: a word not of the code has it nonzero but for 1/256; all of them only for the rest.
     # Every window's at once (`_s1_zero`): the same as code.syndromes(words, 1)[:, 0] == 0
     starts = (np.asarray(phases)[:, None] + (first + np.arange(words))[None, :]*n).reshape(-1)
@@ -308,11 +310,8 @@ def _rs_ok(code, seg, n, phases, words, need=0):
     need: the caller asks only whether a phase has this many: a phase that can no longer reach it is left (its count is
     then short of the words that decode, and under `need`)"""
     first = (len(seg) - max(phases) - 1)//n - words # Codewords from each phase that fit, less those used
-    sent = code.sent
-    if _accel.native is not None and len(sent) == n and sent[-1] - sent[0] == n - 1: # (the loop below, from one buffer)
-        return _accel.native.rs_count_decodes(np.ascontiguousarray(seg, np.int64), np.asarray(phases, np.int64), first, words,
-                                              need, n, code.n, int(sent[0]), np.asarray(code.puncture, np.int64), code.gf.exp,
-                                              code.gf.log, code.nroots, code.t, code.fcr, code.prim)
+    if (found := _count_native(code, seg, n, phases, first, words, need)) is not None:
+        return found # (the loop below, from one buffer)
     rows = seg[(np.asarray(phases)[:, None] + (first + np.arange(words))[None, :]*n)[:, :, None] + np.arange(n)]
     flat = (rows == rows[:, :, :1]).all(axis=2) # One value repeated (idle, a dead carrier) is a codeword of any RS code
 
@@ -327,6 +326,16 @@ def _rs_ok(code, seg, n, phases, words, need=0):
         ok[alive] += (decodes(rows[alive, head:]) & ~flat[alive, head:]).sum(axis=1)
     return ok
 
+
+def _count_native(code, seg, n, phases, first, words, need, zero=False):
+    """rpps._native.rs_count_decodes (zero: count only words whose syndromes are zero), or None where it doesn't apply:
+    no kernels, or a code whose sent positions are not one run of its codeword"""
+    sent = code.sent
+    if _accel.native is None or len(sent) != n or sent[-1] - sent[0] != n - 1:
+        return None
+    return _accel.native.rs_count_decodes(np.ascontiguousarray(seg, np.int64), np.asarray(phases, np.int64), first, words,
+                                          need, n, code.n, int(sent[0]), np.asarray(code.puncture, np.int64), code.gf.exp,
+                                          code.gf.log, code.nroots, code.t, code.fcr, code.prim, zero=zero)
 
 def decode_tail(bits, code, fraction=0.5, probe=4000, settle=16384):
     """Viterbi output of the later part of a stream, at the puncture phase that holds there

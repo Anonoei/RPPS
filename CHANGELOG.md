@@ -30,6 +30,7 @@ what to use instead.
   bits are not scanned again for codes inversion cannot change (the CCSDS RS(255, 223)).
 - Reed-Solomon and BCH decoding with kernels is faster, most for uncorrectable words (the blind scan's kernel about
   1.9x): no division in a field multiply, and a locator that cannot have its roots is refused before the root search.
+- The blind Reed-Solomon scan counts its zero-syndrome words in the kernel too, with the same results.
 - Blind analysis no longer builds the quasi-cyclic LDPC codes too long for the bits it has.
 - Faster blind analysis. With the same results: a stream that is another's bits inverted (a half turn of QPSK) is not
   scanned again for convolutional codes or frames behind a marker; the Reed-Solomon searches build their tables and
