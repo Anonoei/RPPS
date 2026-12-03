@@ -45,3 +45,6 @@ class trellis: # rpps.code.types.trellis
 
 class turbo: # rpps.code.types.turbo
     BATCH_STEPS = 1 << 19 # Trellis steps a call decodes together (bounds the memory of a long batch)
+
+class gpu: # rpps.code.kernels
+    LDPC_MIN_N = 8192 # Shortest LDPC code decoded on a GPU: below it the host's decoder is as fast or faster

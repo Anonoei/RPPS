@@ -34,9 +34,9 @@ print(out.stream.realtime(window=2)) # one number, over the last 2 s of signal: 
   the source and through every stage, so positions and `meta.time_of(k)` stay true to time across a gap;
   `out.stream.dropped` is how many source samples were lost. `Device` dates the stream from the radio's clock where it
   timestamps its samples (else the host's).
-- **GPUs.** A frame-parallel region's kernels run on any array module: `xp, _ = rpps._accel.device()` gives CuPy
-  (built for CUDA or ROCm/HIP; nothing in RPPS names a vendor) or numpy without a GPU, and
-  `Parallel("thread", xp=xp)` runs the region on it, one upload and one download a batch. How the hand-off works:
+- **GPUs.** With `pip install rpps[gpu]` (WebGPU: the graphics driver's Vulkan, DirectX 12 or Metal; no CUDA or ROCm),
+  `Parallel("thread", device=True)` decodes a frame-parallel region's LDPC, BCH and demapping on the GPU, and runs on
+  the host without one. How it works:
   [`rpps.parallel`](../api/parallel.md).
 - **Only what you need.** `profile.rx(kinds={...})` builds only the steps the wanted messages need.
 

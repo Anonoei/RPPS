@@ -6,13 +6,12 @@ The region's operators are built once per worker (building takes a moment) and s
 parameters to every frame as a frame start, so frames of different keys can follow one another. A worker is used by one
 thread at a time (`per_thread` makes another).
 
-`xp` is the array module the plans run on (numpy; a device's, such as CuPy for CUDA or ROCm). The batch is stacked on the host and
-the plan moves it (one upload, one download, `rpps.parallel.plan.placed`), so the results are numpy whatever `xp` is. A worker
-sent to another process goes as its recipe, on numpy (a device does not cross a fork).
+device: kernels with work for a GPU use the one of `rpps._accel.device()`, opened by the worker (the host without one).
 """
 import numpy as np
 
-from ..base.kernel import Form, Batch, to_host
+from .. import _accel
+from ..base.kernel import Form, Batch
 from .frame import Result
 from .plan import compile
 
@@ -26,8 +25,9 @@ class RegionSteps:
         return Profile(self.name, self.obj, sync=self.sync, params=self.params)._build()[self.first:]
 
 class PlanWorker:
-    def __init__(self, make_steps, direction="rx", xp=np):
-        self.make_steps, self.direction, self.xp = make_steps, direction, xp
+    def __init__(self, make_steps, direction="rx", device=False):
+        self.make_steps, self.direction, self.device = make_steps, direction, bool(device)
+        self.gpu = _accel.device() if device else None # (None without a GPU: the host)
         self.steps = list(make_steps())
         self.plans = {}
 
@@ -36,13 +36,13 @@ class PlanWorker:
         return (PlanWorker, (self.make_steps, self.direction))
 
     def per_thread(self):
-        return PlanWorker(self.make_steps, self.direction, self.xp)
+        return PlanWorker(self.make_steps, self.direction, self.device)
 
     def plan(self, frame):
         key = frame.key
         plan = self.plans.get(key)
         if plan is None:
-            plan = self.plans[key] = compile(self.steps, frame.params, self.direction, key, self.xp)
+            plan = self.plans[key] = compile(self.steps, frame.params, self.direction, key)
         return plan
 
     def __call__(self, frames):
@@ -55,9 +55,8 @@ class PlanWorker:
         form = Form(*frames[0].tags)
         b = Batch(np.stack([f.data for f in frames]), form, [f.pos for f in frames], len(frames[0].data))
         before = dict(plan.spent)
-        b = plan.run(self.xp, b)
+        b = plan.run(b, self.gpu)
         share = {k: (t - before.get(k, 0.0))/len(frames) for k, t in plan.spent.items() if t > before.get(k, 0.0)}
-        b.x = to_host(b.x) # (on numpy, and after a device plan's last transfer, already the host's: no copy)
         out = []
         for i, f in enumerate(frames):
             if b.bad[i] or (b.code_failed is not None and b.code_failed[i]):

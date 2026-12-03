@@ -5,12 +5,11 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from rpps import _accel
+from support.gpu import GPU, needs_gpu
+from rpps.sync import settings
 from rpps.sync.time import MatTrack
 from support.dvbs2 import PILOT_FRAMES as FRAMES, pilot_capture, receive
 
-XP, BACKEND = _accel.device()
-GPU = pytest.mark.skipif(BACKEND is None, reason="no GPU (rpps._accel.device())")
 MAT = {"timing": {"method": "mat"}}
 MAT_DEV = {"timing": {"method": "mat", "device": True}}
 
@@ -44,9 +43,9 @@ def _held(n=200_000, seed=0, cplx=False):
     h = np.hanning(33)
     h = (h + 1j*np.roll(h, 3)*0.3) if cplx else h
     return SimpleNamespace(buf=(rng.normal(size=n) + 1j*rng.normal(size=n)).astype(np.complex64), base=1000, taps=h/np.sum(np.abs(h)),
-                           y=None, dy=None, dtaps=None)
+                           y=None, dy=None)
 
-@GPU
+@needs_gpu
 @pytest.mark.parametrize("cplx", [False, True])
 def test_the_device_reads_what_the_reference_does(cplx):
     """Filtered on the device and read at fixed-point instants: the numpy reference's values to float32 rounding"""
@@ -54,12 +53,12 @@ def test_the_device_reads_what_the_reference_does(cplx):
     tr = SimpleNamespace(value=1.3, rate=-2e-5, at=5000.0)
     sets = [m._window(tr, a, a + 8192, 4.0, off) for a in range(2000, 150_000, 8192) for off in (-1.0, 0.0, 1.0)]
     ref, dev = _held(cplx=cplx), _held(cplx=cplx)
-    ref.xp, dev.xp = np, XP
+    ref.gpu, dev.gpu = None, GPU
     a, b = m._values(ref, sets, 4.0), m._values(dev, sets, 4.0)
     assert a.shape == b.shape and np.max(np.abs(a - b)) < 1e-4*np.sqrt(np.mean(np.abs(a)**2))
     np.testing.assert_allclose(m._energy(dev, sets, 4.0), m._energy(ref, sets, 4.0), rtol=1e-5)
 
-@GPU
+@needs_gpu
 def test_on_the_device_too(s2):
     x, o, data = s2
     got, st = receive(x, o, MAT_DEV)
@@ -67,18 +66,19 @@ def test_on_the_device_too(s2):
     cut, _ = receive(x, o, MAT_DEV, cut=30011)
     assert np.array_equal(cut, got)
 
-@GPU
+@needs_gpu
 def test_front_and_region_on_the_device(s2):
     x, o, data = s2
-    got, _ = receive(x, o, MAT_DEV, parallel=rp.parallel.Parallel("thread", workers=2, xp=XP))
+    got, _ = receive(x, o, MAT_DEV, parallel=rp.parallel.Parallel("thread", workers=2, device=True))
     assert np.array_equal(got, data)
 
-@GPU
-def test_frame_sync_on_the_device_finds_the_frames_the_host_does(s2):
+@needs_gpu
+def test_frame_sync_on_the_device_finds_the_frames_the_host_does(s2, monkeypatch):
     """The preamble and word metric on the device (single precision): the same frame starts and phases, so the same output"""
     from rpps.sync import FrameSync
     x, o, data = s2
     found = {}
+    monkeypatch.setattr(settings.frame, "GPU_MIN", 0)
     orig = FrameSync._peaks
     def spy(self, y, lo, hi):
         r = orig(self, y, lo, hi)

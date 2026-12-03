@@ -44,8 +44,8 @@ def profile(source, signals=None, freq=None, *, seconds=None, max_seconds=None, 
         use from others is still found
     budget: seconds of work a signal: once spent it is not read further, nor read other ways, and says it is unfinished
         (a step under way is finished first)
-    device: the channel bank (every signal's baseband from one FFT per hop) on the GPU of rpps._accel.device() (CuPy; the host
-        without one): about ten times the host's speed, with blocks of settings.run.DEVICE_BLOCK samples. The first call in
+    device: the channel bank (every signal's baseband from one FFT per hop) on the GPU of rpps._accel.device() (the host
+        without one), with blocks of settings.run.DEVICE_BLOCK samples. The first call in
         a process compiles the GPU's kernels, seconds. With `jobs` the bank runs once, in this process, and each worker is
         given its signals' channel samples (no worker reads the capture through a bank)
     blocks, block, max_blocks: deprecated (`seconds`, `max_seconds`), and gone the release after"""

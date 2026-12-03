@@ -8,11 +8,13 @@ import pytest
 
 import rpps as rp
 from rpps.base.data import Mod
-from rpps.base.kernel import Form, Batch, to_host
+from rpps.base.kernel import Form, Batch
+from rpps.code import settings as code_settings
+from rpps.symbol import settings as symbol_settings
 from rpps.parallel.kernel import LoopKernel, kernel_of
 from rpps.profile.steps import DECODE, ENCODE, STAGE
 from rpps.base.data import Digital
-from support import fakedevice
+from support.gpu import GPU, needs_gpu
 from support.signals import named, noisy_symbols
 
 def form(cat, dt, rep, cls=Mod):
@@ -22,10 +24,10 @@ def both(op, how, X, f, live=None, rtol=1e-5, atol=1e-4):
     """The operator's kernel and the loop on the same batch: results and which rows failed, compared"""
     step = SimpleNamespace(id="t", rx=[(how, op)], tx=[], controls={})
     mk = lambda: Batch(np.array(X), f, [0]*len(X), X.shape[1])
-    ref = LoopKernel(step, live or {}).run(np, mk())
+    ref = LoopKernel(step, live or {}).run(mk())
     k = kernel_of(step, live or {})
     assert not isinstance(k, LoopKernel), "the operator has no kernel"
-    got = k.run(np, mk())
+    got = k.run(mk())
     assert list(got.bad) == list(ref.bad)
     assert got.x.shape == ref.x.shape and got.x.dtype == ref.x.dtype, (got.x.shape, ref.x.shape, got.x.dtype, ref.x.dtype)
     if got.x.dtype.kind in "fc":
@@ -33,36 +35,21 @@ def both(op, how, X, f, live=None, rtol=1e-5, atol=1e-4):
     else:
         np.testing.assert_array_equal(got.x, ref.x)
     assert tuple(got.form[:4]) == tuple(ref.form[:4])
-    for xp in DEVICES:
-        dev = on_device(k, mk(), xp)
-        assert list(dev.bad) == list(got.bad) and dev.x.shape == got.x.shape and dev.x.dtype == got.x.dtype, xp.__name__
+    if GPU is not None:
+        dev = on_gpu(k, mk())
+        assert list(dev.bad) == list(got.bad) and dev.x.shape == got.x.shape and dev.x.dtype == got.x.dtype
         if got.x.dtype.kind in "fc":
-            np.testing.assert_allclose(dev.x, got.x, rtol=rtol, atol=atol, err_msg=xp.__name__)
+            np.testing.assert_allclose(dev.x, got.x, rtol=max(rtol, 1e-5), atol=max(atol, 5e-4))
         else:
-            np.testing.assert_array_equal(dev.x, got.x, err_msg=xp.__name__)
+            np.testing.assert_array_equal(dev.x, got.x)
     return k, got, ref
 
-def _devices():
-    """The pretend device always (tests/unit/fakedevice.py), and a real GPU when there is one (rpps._accel.device(): CuPy on
-    CUDA or ROCm; RPPS_DEVICE=none leaves it out)"""
-    from rpps import _accel
-    xp, backend = _accel.device()
-    return [fakedevice] + ([xp] if backend else [])
-
-DEVICES = _devices()
-
-def on_device(k, b, xp=fakedevice):
-    """A kernel on a device, as a plan runs it there: uploaded, run (a host kernel between explicit transfers),
-    downloaded once. On the pretend device anything implicit raises"""
-    from rpps.base.kernel import ToDevice, ToHost
-    b = ToDevice().run(xp, b)
-    if k.where == "host":
-        b = ToDevice().run(xp, k.run(np, ToHost().run(xp, b)))
-    else:
-        b = k.run(xp, b)
-    b.x = to_host(b.x)
-    assert type(b.x) is np.ndarray and type(b.bad) is np.ndarray
-    return b
+def on_gpu(k, b):
+    """A kernel with the GPU, whatever the size (`settings.gpu`)"""
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(code_settings.gpu, "LDPC_MIN_N", 0)
+        m.setattr(symbol_settings.gpu, "DEMAP_MIN_ROW", 0)
+        return k.run(b, GPU)
 
 @pytest.mark.parametrize("name,noise", [("QPSK", 0.2), ("8PSK", 0.15), ("16QAM", 0.1), ("psk/qpsk dvb-s2", 0.3), ("psk/8psk dvb-s2", 0.1)])
 @pytest.mark.parametrize("rows", [1, 5])
@@ -93,10 +80,10 @@ def test_demap_chunks_give_the_same():
     X = noisy_symbols(c, 400, 6, 0.1, 5)
     f = form(rp.Category.SYMBOL, rp.dtype.SYMBOLS, rp.Rep.SYMBOLS)
     k = kernel_of(SimpleNamespace(id="t", rx=[(DECODE, c)], tx=[]), {})
-    whole = k.run(np, Batch(np.array(X), f, [0]*6, 400)).x
+    whole = k.run(Batch(np.array(X), f, [0]*6, 400)).x
     Demap.CHUNK = 400*8*2 # two rows at a time
     try:
-        parts = k.run(np, Batch(np.array(X), f, [0]*6, 400)).x
+        parts = k.run(Batch(np.array(X), f, [0]*6, 400)).x
     finally:
         Demap.CHUNK = 1 << 22
     np.testing.assert_array_equal(whole, parts)
@@ -140,8 +127,6 @@ def test_ldpc_dvbs2_frame_batch():
     X = coded_frames(code, 1, 3, 3, noise=1.0)
     both(code, DECODE, X, SOFT)
 
-GPUS = [xp for xp in DEVICES if xp is not fakedevice]
-
 def test_which_codes_have_device_kernels():
     """A layered LDPC code and a binary BCH code find their errors on a device; a permuting interleaver gathers; a code a
     frame switches off passes; other block codes decode on the host"""
@@ -155,15 +140,15 @@ def test_which_codes_have_device_kernels():
 
 @pytest.mark.parametrize("flips", [0, 3, 12, 13])
 @pytest.mark.parametrize("name", ["bch/dvbs2_1_2", "bch/dvbs2_short_1_2"])
-def test_bch_on_every_device(name, flips):
-    """Up to t errors a codeword corrected, more reported (code_failed), as the host decoder, on each device"""
+def test_bch(name, flips):
+    """Up to t errors a codeword corrected, more reported (code_failed), as the host decoder, on the GPU too"""
     code = rp.code.load(f"block/{name}")
     X = coded_frames(code, 2, 3, 11 + flips, flips=flips)
     k, got, _ = both(code, DECODE, X, HARD)
     if flips <= 12:
         assert not got.code_failed.any()
-    for xp in DEVICES:
-        dev = on_device(k, Batch(np.array(X), HARD, [0]*3, X.shape[1]), xp)
+    if GPU is not None:
+        dev = on_gpu(k, Batch(np.array(X), HARD, [0]*3, X.shape[1]))
         np.testing.assert_array_equal(dev.code_failed, got.code_failed)
 
 def _bbframes(rows, kbch, dfl, seed, bad_crc=()):
@@ -190,12 +175,10 @@ def test_header_kernel_is_the_operator():
 def test_header_kernel_drops_a_failed_crc_and_reads_nothing_of_a_short_row():
     h, X = _bbframes(3, 32208, 1000, 2, bad_crc=(1,))
     k = kernel_of(SimpleNamespace(id="t", rx=[(DECODE, h)], tx=[]), {"length": 32208})
-    for xp in [np] + DEVICES:
-        b = Batch(xp.asarray(X), BITS_DATA, [0]*3, X.shape[1])
-        b = k.run(xp, b)
-        assert list(b.bad) == [False, True, False] and "CRC" in b.why[1]
-        np.testing.assert_array_equal(to_host(b.x)[[0, 2]], X[[0, 2], 80:1080])
-    short = k.run(np, Batch(X[:, :40], BITS_DATA, [0]*3, 40))
+    b = k.run(Batch(X.copy(), BITS_DATA, [0]*3, X.shape[1]))
+    assert list(b.bad) == [False, True, False] and "CRC" in b.why[1]
+    np.testing.assert_array_equal(b.x[[0, 2]], X[[0, 2], 80:1080])
+    short = k.run(Batch(X[:, :40], BITS_DATA, [0]*3, 40))
     assert short.x.shape == (3, 0) and not short.bad.any()
 
 def test_interleaver_switched_off_passes():
@@ -203,30 +186,28 @@ def test_interleaver_switched_off_passes():
     X = np.random.default_rng(3).normal(size=(3, 64800)).astype(np.float32)
     both(il, DECODE, X, SOFT, live={"name": None})
 
-def test_ldpc_on_the_pretend_device_is_the_host_decoder():
-    """Without kernels of its own (fakedevice), LdpcDecode moves the batch explicitly and decodes on the host"""
-    code = rp.code.load("block/ldpc/dvbs2_64800_1_2")
-    X = coded_frames(code, 1, 2, 7, noise=1.4)
+@needs_gpu
+def test_a_short_ldpc_code_stays_on_the_host(monkeypatch):
+    code = rp.code.load("block/ldpc/gallager_96_48")
+    X = coded_frames(code, 2, 2, 7, noise=0.8)
     k = kernel_of(SimpleNamespace(id="t", rx=[(DECODE, code)], tx=[]), {})
-    ref = k.run(np, Batch(np.array(X), SOFT, [0, 0], X.shape[1]))
-    dev = on_device(k, Batch(np.array(X), SOFT, [0, 0], X.shape[1]), fakedevice)
-    np.testing.assert_array_equal(dev.x, ref.x)
-    np.testing.assert_array_equal(dev.code_failed, ref.code_failed)
+    monkeypatch.setattr(GPU, "ldpc", lambda *a: pytest.fail("sent to the GPU"))
+    k.run(Batch(np.array(X), SOFT, [0, 0], X.shape[1]), GPU)
 
-@pytest.mark.skipif(not GPUS, reason="no GPU (rpps._accel.device())")
+@needs_gpu
 @pytest.mark.parametrize("name,noise", [("dvbs2_64800_1_2", 1.0), ("dvbs2_64800_3_4", 0.7), ("dvbs2_16200_8_9", 0.45)])
 def test_device_ldpc_equals_the_host_where_it_converges(name, noise):
     """float32 on the device, float64 on the host: the same codewords and verdicts above threshold, several per row"""
     code = rp.code.load(f"block/ldpc/{name}")
     X = coded_frames(code, 2, 6, 8, noise=noise)
     k = kernel_of(SimpleNamespace(id="t", rx=[(DECODE, code)], tx=[]), {})
-    ref = k.run(np, Batch(np.array(X), SOFT, [0]*6, X.shape[1]))
-    dev = on_device(k, Batch(np.array(X), SOFT, [0]*6, X.shape[1]), GPUS[0])
+    ref = k.run(Batch(np.array(X), SOFT, [0]*6, X.shape[1]))
+    dev = on_gpu(k, Batch(np.array(X), SOFT, [0]*6, X.shape[1]))
     assert not ref.code_failed.any()
     np.testing.assert_array_equal(dev.x, ref.x)
     np.testing.assert_array_equal(dev.code_failed, ref.code_failed)
 
-@pytest.mark.skipif(not GPUS, reason="no GPU (rpps._accel.device())")
+@needs_gpu
 def test_device_ldpc_near_threshold_fails_no_more_frames_than_the_host():
     """At the waterfall float32 and float64 part on a few ties: frame failures within a margin measured over seeds"""
     code = rp.code.load("block/ldpc/dvbs2_64800_1_2")
@@ -234,8 +215,8 @@ def test_device_ldpc_near_threshold_fails_no_more_frames_than_the_host():
     host = dev = 0
     for seed in range(3):
         X = coded_frames(code, 1, 8, 20 + seed, noise=2.75)
-        host += int(k.run(np, Batch(np.array(X), SOFT, [0]*8, X.shape[1])).code_failed.sum())
-        dev += int(on_device(k, Batch(np.array(X), SOFT, [0]*8, X.shape[1]), GPUS[0]).code_failed.sum())
+        host += int(k.run(Batch(np.array(X), SOFT, [0]*8, X.shape[1])).code_failed.sum())
+        dev += int(on_gpu(k, Batch(np.array(X), SOFT, [0]*8, X.shape[1])).code_failed.sum())
     assert 0 < host < 24, host # (at the waterfall: some frames fail, not all)
     assert abs(dev - host) <= 3, (dev, host)
 
@@ -365,13 +346,13 @@ def test_an_ldpc_code_sending_part_of_its_bits_has_the_device_kernel():
         assert type(k) is LdpcDecode and not got.code_failed.any()
         both(code, DECODE, X < 0, HARD)
 
-@pytest.mark.skipif(not GPUS, reason="no GPU (rpps._accel.device())")
+@needs_gpu
 def test_device_ldpc_sending_part_of_its_bits():
     for code in (rp.code.load("block/ldpc/ccsds_ar4ja_1024_1_2"), partly_sent()):
         X = coded_frames(code, 2, 6, 32, noise=1.2)
         k = kernel_of(SimpleNamespace(id="t", rx=[(DECODE, code)], tx=[]), {})
-        ref = k.run(np, Batch(np.array(X), SOFT, [0]*6, X.shape[1]))
-        dev = on_device(k, Batch(np.array(X), SOFT, [0]*6, X.shape[1]), GPUS[0])
+        ref = k.run(Batch(np.array(X), SOFT, [0]*6, X.shape[1]))
+        dev = on_gpu(k, Batch(np.array(X), SOFT, [0]*6, X.shape[1]))
         assert not ref.code_failed.any()
         np.testing.assert_array_equal(dev.x, ref.x)
         np.testing.assert_array_equal(dev.code_failed, ref.code_failed)

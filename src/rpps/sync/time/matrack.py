@@ -5,95 +5,12 @@ import numpy as np
 
 from ... import _accel, _effort
 from ...base import Stage
-from ...base.kernel import device_functions, has_device_kernels, to_host
 from ...math import interp
 from ...math.interp import peak
 from ...signal.filters.convolve import convolve
 from .. import track
 
 R = interp.REACH
-
-# On a device: the held samples filtered once by a tiled FIR (a block's outputs read one shared tile of samples, so
-# neighbouring threads read neighbouring samples), then y read at the instants, cubic, four samples each: the same values
-# as the reference (numpy: filter, then `fractional`). Instants come as sets: the first (A) and the step (S) of each, in
-# 32.32 fixed point, made on the host in double (consumer GPUs run float64 slowly). Portable CUDA C.
-MF_SOURCE = r"""
-#define MF_TILE 256
-// y[n] = sum_k h[k] x[n - k], x before its start zeros. Dynamic shared memory: the tile (MF_TILE + nh - 1 samples) and
-// the taps
-extern "C" __global__ void mf_fir(const float2 *x, const long long nx, const float2 *h, const int nh, const int cplx,
-                                  float2 *y) {
-    extern __shared__ float2 sm[];
-    float2 *tile = sm, *taps = sm + MF_TILE + nh - 1;
-    const long long n0 = (long long)blockIdx.x*MF_TILE;
-    for (int k = threadIdx.x; k < nh; k += blockDim.x) taps[k] = h[k];
-    for (int j = threadIdx.x; j < MF_TILE + nh - 1; j += blockDim.x) {
-        const long long q = n0 - (nh - 1) + j;
-        tile[j] = (q >= 0 && q < nx) ? x[q] : make_float2(0.0f, 0.0f);
-    }
-    __syncthreads();
-    const long long n = n0 + threadIdx.x;
-    if (threadIdx.x >= MF_TILE || n >= nx) return;
-    float sr = 0.0f, si = 0.0f;
-    const int j0 = threadIdx.x + nh - 1; // tile index of x[n]
-    if (cplx) {
-        for (int k = 0; k < nh; k++) {
-            const float2 v = tile[j0 - k], c = taps[k];
-            sr += c.x*v.x - c.y*v.y; si += c.x*v.y + c.y*v.x;
-        }
-    } else {
-        for (int k = 0; k < nh; k++) {
-            const float2 v = tile[j0 - k];
-            const float c = taps[k].x;
-            sr += c*v.x; si += c*v.y;
-        }
-    }
-    y[n] = make_float2(sr, si);
-}
-// y at a fixed-point instant t, cubic through y[i - 1 .. i + 2] (outside y: zeros)
-__device__ float2 cubic(const float2 *y, const long long ny, const long long t) {
-    const long long i = t >> 32;
-    const float u = (float)(unsigned int)(t & 0xffffffffLL)*2.3283064365386963e-10f;
-    const float c[4] = {-u*(u - 1.0f)*(u - 2.0f)/6.0f, (u + 1.0f)*(u - 1.0f)*(u - 2.0f)/2.0f,
-                        -(u + 1.0f)*u*(u - 2.0f)/2.0f, (u + 1.0f)*u*(u - 1.0f)/6.0f};
-    float sr = 0.0f, si = 0.0f;
-    for (int m = 0; m < 4; m++) {
-        const long long q = i - 1 + m;
-        if (q < 0 || q >= ny) continue;
-        const float2 v = y[q];
-        sr += c[m]*v.x; si += c[m]*v.y;
-    }
-    return make_float2(sr, si);
-}
-// Sum of |y|^2 over each set: a block a set, its threads over the items, reduced in shared memory (a fixed order: the same
-// sums whatever else is in the launch)
-extern "C" __global__ void mf_energy(const float2 *y, const long long ny, const long long *A, const long long *S,
-                                     const int *cnt, float *sums) {
-    __shared__ float part[256];
-    const int s = blockIdx.x;
-    float acc = 0.0f;
-    for (long long k = threadIdx.x; k < cnt[s]; k += blockDim.x) {
-        const float2 v = cubic(y, ny, A[s] + k*S[s]);
-        acc += v.x*v.x + v.y*v.y;
-    }
-    part[threadIdx.x] = acc;
-    __syncthreads();
-    for (int w = blockDim.x/2; w > 0; w >>= 1) {
-        if (threadIdx.x < w) part[threadIdx.x] += part[threadIdx.x + w];
-        __syncthreads();
-    }
-    if (threadIdx.x == 0) sums[s] = part[0];
-}
-// y at every item of the sets, one after another (start: each set's first output index, nsets + 1 of them)
-extern "C" __global__ void mf_values(const float2 *y, const long long ny, const long long *A, const long long *S,
-                                     const long long *start, const int nsets, float2 *out) {
-    const long long t = (long long)blockIdx.x*blockDim.x + threadIdx.x;
-    if (t >= start[nsets]) return;
-    int a = 0, b = nsets - 1; // (the set of item t)
-    while (a < b) { const int mid = (a + b + 1)/2; if (start[mid] <= t) a = mid; else b = mid - 1; }
-    out[t] = cubic(y, ny, A[a] + (t - start[a])*S[a]);
-}
-"""
 
 class MatTrack(Stage):
     """Matched filter and symbol timing in one: samples at `sps` in (before their matched filter, which a profile fuses in
@@ -114,11 +31,10 @@ class MatTrack(Stage):
     the instants the loop predicted at its group's start, so a group is one batch of work (one launch on a device) and any
     block cut gives the same symbols; `delta` (default a quarter symbol) sets the range a measurement reads, which a
     settled loop stays well inside of over a group. `device`: the evaluation on the
-    GPU of `rpps._accel.device()` (CuPy, CUDA or ROCm/HIP; numpy without one): only the samples go up and the symbols
+    GPU of `rpps._accel.device()` (the host without one): only the samples go up and the symbols
     down. Estimates in stream.est[name]: phase (samples), ppm, windows, missed, latency (seconds)."""
     CONTROLS = {}
     ACQUIRE = 4 # Windows the loop runs wide (bandwidth 0.6) and measures one at a time while it pulls in
-    THREADS = 256
 
     def __init__(self, sps=None, window=1e-3, min_symbols=2048, bw=0.25, delta=None, grid=16, gate=0.02, relock=4, group=16,
                  device=False, name="timing"):
@@ -135,9 +51,9 @@ class MatTrack(Stage):
 
     def new_state(self, meta):
         taps = np.ones(1) if self.matched is None else np.asarray(self.matched.new_state(meta).taps)
-        xp = _accel.device()[0] if self.device else np
+        gpu = _accel.device() if self.device else None
         return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), taps=taps,
-                               xp=xp, snap=None, gidx=None, contrast=0.0, y=None, dy=None, dtaps=None)
+                               gpu=gpu, snap=None, gidx=None, contrast=0.0, y=None, dy=None)
 
     # ---- the matched filter at fractional instants: sets of them, (m0, count, (v, r, at, off)), instant k of a set at
     # ((m0 + k) sps + v - r at)/(1 - r) + off (a tracked line's symbols, moved by off)
@@ -153,44 +69,27 @@ class MatTrack(Stage):
         return interp.fractional_edge(st.y, np.asarray(t, dtype=np.float64) - st.base, 4) if len(t) else np.zeros(0, np.complex128)
 
     def _device(self, st):
-        """(xp, functions), the held samples filtered on the device once a call (st.dy)"""
-        xp = st.xp
-        f = device_functions(xp, MF_SOURCE, ("mf_fir", "mf_energy", "mf_values"))
+        """The held samples filtered on the device once a call (st.dy)"""
         if st.dy is None:
-            if st.dtaps is None:
-                st.dtaps = xp.asarray(np.ascontiguousarray(st.taps, dtype=np.complex64))
-            x = xp.asarray(np.ascontiguousarray(st.buf, dtype=np.complex64))
-            st.dy = xp.empty_like(x)
-            nh, tile = len(st.taps), 256
-            if len(x):
-                f["mf_fir"](((len(x) + tile - 1)//tile,), (tile,), (x, np.int64(len(x)), st.dtaps, np.int32(nh), self._cplx(st), st.dy),
-                            shared_mem=8*(tile + 2*nh - 1))
-        return xp, f
+            st.dy = st.gpu.fir(st.buf, st.taps)
+        return st.dy
 
     @staticmethod
-    def _cplx(st):
-        return np.int32(np.iscomplexobj(st.taps) and bool(np.any(np.imag(st.taps))))
-
-    @staticmethod
-    def _params(xp, sets, sps, base):
-        """Each set's first instant (relative to the samples held) and step, in 32.32 fixed point"""
+    def _params(sets, sps, base):
+        """Each set's first instant (relative to the samples held) and step"""
         A = np.array([((m0*sps + v - r*at)/(1 - r) + off - base) for m0, _, (v, r, at, off) in sets])
         S = np.array([sps/(1 - r) for _, _, (v, r, at, off) in sets])
-        fix = lambda a: xp.asarray(np.round(a*4294967296.0).astype(np.int64))
-        return fix(A), fix(S)
+        return A, S
 
     def _energy(self, st, sets, sps):
         """Mean |y|^2 over each set (0 for an empty one)"""
         n = np.array([c for _, c, _ in sets], dtype=np.int64)
         if not n.sum():
             return [0.0]*len(sets)
-        if not has_device_kernels(st.xp):
+        if st.gpu is None:
             return [float(np.mean(np.abs(self._reference(st, t))**2)) if len(t) else 0.0 for t in self._instants_of(sets, sps)]
-        xp, f = self._device(st)
-        A, S = self._params(xp, sets, sps, st.base)
-        sums = xp.empty(len(sets), dtype=np.float32)
-        f["mf_energy"]((len(sets),), (self.THREADS,), (st.dy, np.int64(len(st.dy)), A, S, xp.asarray(n.astype(np.int32)), sums))
-        sums = to_host(sums).astype(np.float64) # (a number a set comes back)
+        A, S = self._params(sets, sps, st.base)
+        sums = st.gpu.energy(self._device(st), A, S, n)
         return [float(v/c) if c else 0.0 for v, c in zip(sums, n)]
 
     def _values(self, st, sets, sps):
@@ -198,16 +97,10 @@ class MatTrack(Stage):
         n = np.array([c for _, c, _ in sets], dtype=np.int64)
         if not n.sum():
             return np.zeros(0, np.complex64)
-        if not has_device_kernels(st.xp):
+        if st.gpu is None:
             return self._reference(st, np.concatenate(self._instants_of(sets, sps))).astype(np.complex64)
-        xp, f = self._device(st)
-        A, S = self._params(xp, sets, sps, st.base)
-        start = np.concatenate(([0], np.cumsum(n)))
-        out = xp.empty(int(start[-1]), dtype=np.complex64)
-        T = self.THREADS
-        f["mf_values"](((int(start[-1]) + T - 1)//T,), (T,), (st.dy, np.int64(len(st.dy)), A, S, xp.asarray(start),
-                                                            np.int32(len(sets)), out))
-        return to_host(out)
+        A, S = self._params(sets, sps, st.base)
+        return st.gpu.values(self._device(st), A, S, n)
 
     # ---- timing
 

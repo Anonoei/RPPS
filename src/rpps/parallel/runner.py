@@ -30,17 +30,17 @@ from .worker import PlanWorker
 @dataclass
 class Parallel:
     """How a parallel region runs: executor ("inline", "thread", or an Executor), its keyword arguments, and batching:
-    frames that arrive in one call (up to max_batch, of one key) run as one batch. xp: the array module the kernels run on
-    (None: numpy; a device's, such as CuPy, with the inline or thread executor: a device does not cross a fork)"""
+    frames that arrive in one call (up to max_batch, of one key) run as one batch. device: the kernels use the GPU of
+    `rpps._accel.device()` (the host without one), with the inline or thread executor: a GPU does not cross a fork"""
     executor: object = "inline"
     max_batch: int = 16
     kw: dict = None
-    xp: object = None
+    device: bool = False
 
-    def __init__(self, executor="inline", max_batch=16, xp=None, **kw):
-        self.executor, self.max_batch, self.kw, self.xp = executor, max_batch, kw, xp
-        if xp is not None and (executor == "process" or type(executor).__name__ == "ProcessExecutor"):
-            raise ValueError("a device array module runs in this process: use the inline or thread executor")
+    def __init__(self, executor="inline", max_batch=16, device=False, **kw):
+        self.executor, self.max_batch, self.kw, self.device = executor, max_batch, kw, bool(device)
+        if device and (executor == "process" or type(executor).__name__ == "ProcessExecutor"):
+            raise ValueError("a GPU runs in this process: use the inline or thread executor")
 
 class ParallelRunner(Runner):
     """A Runner whose slots from `region_slot` on run frame by frame on an executor. Same contract as Runner"""
@@ -49,7 +49,7 @@ class ParallelRunner(Runner):
         if direction != "rx":
             raise ValueError("a parallel region is a receive-side thing")
         self.stop = next(i for i, s in enumerate(self.slots) if s.step.id == region_first)
-        self.sched = Scheduler(parallel.executor, PlanWorker(make_steps, direction, parallel.xp if parallel.xp is not None else np), parallel.max_batch, False,
+        self.sched = Scheduler(parallel.executor, PlanWorker(make_steps, direction, parallel.device), parallel.max_batch, False,
                                **(parallel.kw or {}))
         self._pend, self._pend_pos, self._cur = [], None, {}
         self._fseq, self._out_next, self._tags = 0, None, None

@@ -15,6 +15,7 @@ class convolve: # rpps.signal.filters.convolve
     GROUP = 1 << 18    # Samples per FFT call: the blocks of that many go through together
 
 class fftbank: # rpps.signal.fftbank
+    GPU_MIN = 1 << 19 # Samples of a batch of hops (hops x n) from which device=True transforms on the GPU
     BATCH = 128 # Hops transformed together (one 2-D FFT, each channel's bins of all of them at once): the numpy calls are per batch, not per hop and channel
 
 class filter: # rpps.signal.filters.filter

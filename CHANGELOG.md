@@ -7,6 +7,8 @@ what to use instead.
 ## Unreleased
 
 ### Added
+- GPU acceleration on consumer hardware (`pip install rpps[gpu]`): WebGPU on the graphics driver (DirectX 12 on
+  Windows, Vulkan on Linux). Measured on one AMD integrated GPU on Linux only.
 - `rp.analysis.profile` reports as it goes: `progress=` gets an `rp.analysis.SignalEvent` (an `rp.Event`) for what is
   found and tried, with percent done and time left, and each signal's profile as soon as it is final.
 - `rp.analysis.profile(seconds=, max_seconds=, budget=)`; `paths=` takes directories of your own definitions.
@@ -43,6 +45,10 @@ what to use instead.
 - A product code with an `"offset"` loads.
 
 ### Breaking
+- GPU acceleration is WebGPU (`pip install rpps[gpu]`), not CuPy: no CUDA or ROCm toolkit. The CuPy kernels are removed.
+- `OerderMeyr` and `MPower` have no `device` (nor their profile steps): on a GPU they were slower than the host.
+- `Parallel(xp=...)` is `Parallel(device=True)`; `RPPS_DEVICE` takes `none` or `wgpu`.
+- A kernel is `run(batch, gpu=None)`, not `run(xp, batch)`.
 - `rp.analysis.profile(progress=)` is called with one `SignalEvent`, not `(stage, done, total, left)`; one that raises
   ends the run.
 - `rp.analysis.profile`'s arguments after `freq` are keyword-only; `channels` and `prepared` are gone.

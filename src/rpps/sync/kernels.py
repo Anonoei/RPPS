@@ -1,7 +1,6 @@
 """Batch kernels of the sync operators: `PilotLine` of `PilotPhase`
 
-Checked row for row against the operator run frame by frame (tests/unit/parallel/test_batch_kernels.py); they use only what
-numpy and cupy share, so `xp` can be either (rpps.parallel)
+Checked row for row against the operator run frame by frame (tests/unit/parallel/test_batch_kernels.py); host work only
 """
 import numpy as np
 
@@ -31,18 +30,18 @@ class PilotLine(Kernel):
     def consts(self):
         return {"starts": self.starts, "pos": self.pos}
 
-    def _measure(self, xp, Y):
+    def _measure(self, Y):
         """(N, blocks): each block's phase. Blocks of one length are measured together"""
-        out = xp.zeros((Y.shape[0], len(self.blocks)))
+        out = np.zeros((Y.shape[0], len(self.blocks)))
         for n in sorted(set(self.lengths)):
             which = [i for i, m in enumerate(self.lengths) if m == n]
-            idx = self.const(xp, f"idx{n}", lambda: self.starts[which][:, None] + np.arange(n)[None, :])
-            ref = self.const(xp, f"ref{n}", lambda: np.conj(np.stack([self.blocks[i][1] for i in which])))
-            col = self.const(xp, f"col{n}", lambda: np.asarray(which, np.int64))
-            out[:, col] = xp.angle((Y[:, idx]*ref[None, :, :]).mean(axis=2))          # Y[:, idx]: (N, blocks, n)
+            idx = self.const(f"idx{n}", lambda: self.starts[which][:, None] + np.arange(n)[None, :])
+            ref = self.const(f"ref{n}", lambda: np.conj(np.stack([self.blocks[i][1] for i in which])))
+            col = self.const(f"col{n}", lambda: np.asarray(which, np.int64))
+            out[:, col] = np.angle((Y[:, idx]*ref[None, :, :]).mean(axis=2))          # Y[:, idx]: (N, blocks, n)
         return out
 
-    def run(self, xp, b):
+    def run(self, b, gpu=None):
         N, L = b.x.shape
         b.form = Form(Analog, Category.SYNC, dtype.SYMBOLS, Rep.SYMBOLS, *b.form[4:]) # (what a stage gives)
         if L < self.total or not len(self.pos):
@@ -51,20 +50,20 @@ class PilotLine(Kernel):
         Y = b.x[:, :self.total].astype(np.complex128)
         w = 2*np.pi*self.left
         if w and len(self.starts):
-            Y = Y*xp.exp(-1j*w*(xp.arange(self.total) - (self.lead or 0.0)))[None, :]
-        ph = xp.zeros((N, len(self.pos)))
+            Y = Y*np.exp(-1j*w*(np.arange(self.total) - (self.lead or 0.0)))[None, :]
+        ph = np.zeros((N, len(self.pos)))
         k = 1 if self.lead is not None else 0
         if len(self.starts):
-            ph[:, k:] = self._measure(xp, Y)
-        ph = xp.unwrap(ph, axis=1)
+            ph[:, k:] = self._measure(Y)
+        ph = np.unwrap(ph, axis=1)
         if len(self.pos) > 1:
             d = self.pos - self.pos.mean()
-            slope = (ph*self.const(xp, "d", lambda: d)[None, :]).sum(axis=1)/float((d*d).sum())
+            slope = (ph*self.const("d", lambda: d)[None, :]).sum(axis=1)/float((d*d).sum())
             icpt = ph.mean(axis=1) - slope*float(self.pos.mean())
         else:
-            slope, icpt = xp.zeros(N), ph[:, 0]
-        turn = icpt[:, None] + slope[:, None]*xp.arange(self.total)[None, :]
+            slope, icpt = np.zeros(N), ph[:, 0]
+        turn = icpt[:, None] + slope[:, None]*np.arange(self.total)[None, :]
         out = b.x.astype(np.complex128)
-        out[:, :self.total] = Y*xp.exp(-1j*turn)
+        out[:, :self.total] = Y*np.exp(-1j*turn)
         b.x = out.astype(np.complex64)
         return b

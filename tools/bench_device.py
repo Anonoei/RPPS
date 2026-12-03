@@ -5,7 +5,7 @@
     python tools/bench_device.py --update-baseline  # keep this machine's numbers in .benchmarks/ (--check compares)
 
 Host: the kernel on numpy (the C++ kernels when built, on all cores). Device: the same kernel on `rpps._accel.device()`
-(CuPy on CUDA or ROCm/HIP), with the batch uploaded before and downloaded after, as a plan does; each time is the best of
+(wgpu), transfers included; each time is the best of
 --repeat runs after a warm-up (compiles, constants on the device), synchronized. Kernels: the LDPC decoder (`LdpcDecode`,
 rates 1/2 and 3/4, Es/N0 a little above threshold so it iterates), BCH (`BchDecode`, clean codewords and 5
 errors each) and the demapper (`Demap`, 8PSK)
@@ -19,7 +19,7 @@ import numpy as np
 
 import rpps as rp
 from rpps.base.data import Digital, Mod
-from rpps.base.kernel import Batch, Form, ToDevice, to_host
+from rpps.base.kernel import Batch, Form
 from rpps.parallel.kernel import kernel_of
 from rpps.profile.steps import DECODE
 
@@ -62,21 +62,17 @@ def best(fn, repeat):
         ts.append(time.perf_counter() - t0)
     return min(ts)
 
-def timing(op, X, f, xp, repeat):
+def timing(op, X, f, gpu, repeat):
     k = kernel_of(SimpleNamespace(id="b", rx=[(DECODE, op)], tx=[], controls={}), {})
     mk = lambda: Batch(np.array(X), f, [0]*len(X), X.shape[1])
-    host = best(lambda: k.run(np, mk()), repeat)
+    host = best(lambda: k.run(mk()), repeat)
     dev = None
-    if xp is not None:
-        def on_dev():
-            b = k.run(xp, ToDevice().run(xp, mk()))
-            b.x = to_host(b.x)
-            return b
-        ref, got = k.run(np, mk()), on_dev()
+    if gpu is not None:
+        ref, got = k.run(mk()), k.run(mk(), gpu)
         same = np.mean(ref.x == got.x) if ref.x.dtype == bool else None
         if same is not None and same < 0.999:
             print(f"  WARNING: {k.name}: device bits agree with the host on only {100*same:.2f}%")
-        dev = best(on_dev, repeat)
+        dev = best(lambda: k.run(mk(), gpu), repeat)
     return k.name, host, dev
 
 def main(argv=None):
@@ -85,10 +81,9 @@ def main(argv=None):
     ap.add_argument("--repeat", type=int, default=3)
     _bench.add_args(ap)
     a = ap.parse_args(argv)
-    xp, backend = rp._accel.device()
-    xp = xp if backend else None
-    gpu = xp.cuda.runtime.getDeviceProperties(0)["name"].decode() if xp is not None else "none"
-    print(f"device: {backend or 'none'} ({gpu}), native={rp._accel.available()}")
+    gpu = rp._accel.device()
+    name = f"{gpu.adapter['device']}, {gpu.adapter['backend_type']}" if gpu else "none"
+    print(f"device: {name}, native={rp._accel.available()}")
     rec = _bench.Record("device")
     cases = [("ldpc 1/2", lambda n: ldpc_case("dvbs2_64800_1_2", n, 0.85)),
              ("ldpc 3/4", lambda n: ldpc_case("dvbs2_64800_3_4", n, 0.6)),
@@ -99,7 +94,7 @@ def main(argv=None):
     for label, make in cases:
         for n in a.batches:
             op, X, f = make(n)
-            name, host, dev = timing(op, X, f, xp, a.repeat)
+            name, host, dev = timing(op, X, f, gpu, a.repeat)
             h = 1000*host/n
             rec.add(f"{label} x{n} host", h, "ms/frame", "lower")
             if dev is None:

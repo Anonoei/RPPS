@@ -130,18 +130,17 @@ def test_process_executor_brings_a_workers_bug_back():
 def _boom(batch):
     raise KeyError("bug in a worker process")
 
-def test_device_is_numpy_when_asked_or_without_a_gpu(monkeypatch):
+def test_no_device_when_asked_or_without_a_gpu(monkeypatch):
     from rpps import _accel
     monkeypatch.setenv("RPPS_DEVICE", "none")
-    assert _accel.device() == (np, None)
+    assert _accel.device() is None
     monkeypatch.setenv("RPPS_DEVICE", "nope")
-    with pytest.raises(RuntimeError, match="none, cuda or hip"):
+    with pytest.raises(RuntimeError, match="none or wgpu"):
         _accel.device()
     monkeypatch.delenv("RPPS_DEVICE")
-    xp, backend = _accel.device()
-    assert (xp is np) == (backend is None) and backend in (None, "cuda", "hip")
+    gpu = _accel.device()
+    assert gpu is None or (gpu.name == "wgpu" and _accel.device() is gpu)
 
 def test_a_device_does_not_cross_a_fork():
-    from support import fakedevice
     with pytest.raises(ValueError, match="inline or thread"):
-        rp.parallel.Parallel("process", xp=fakedevice)
+        rp.parallel.Parallel("process", device=True)

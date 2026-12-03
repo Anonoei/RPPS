@@ -1,12 +1,12 @@
 """Batch kernels of the link operators: `HeaderDecode` of a framed header (rpps.parallel)
 
-Checked row for row against the operator run frame by frame (tests/unit/parallel/test_batch_kernels.py). The header bits of each
-row come to the host (a few bytes) to be read; the payloads are cut on whichever `xp` the batch is on
+Checked row for row against the operator run frame by frame (tests/unit/parallel/test_batch_kernels.py). Host work
+only
 """
 import numpy as np
 
 from ..base.data import Digital
-from ..base.kernel import Form, Kernel, to_host
+from ..base.kernel import Form, Kernel
 from ..base.types import Category, Rep, dtype
 from ..errors import StreamError
 
@@ -22,14 +22,14 @@ class HeaderDecode(Kernel):
     def shape(self, n_in):
         return None # (the payload's length is in each header)
 
-    def run(self, xp, b):
+    def run(self, b, gpu=None):
         op = self.op
         R, L = b.x.shape
         if L > self.length:
             raise StreamError(f"{self.name}: a row of {L} bits holds more than one frame of {self.length}")
         hb = op.header_bits
         bits = (b.x < 0) if b.form.dt == dtype.LLR else b.x.astype(bool)
-        head = to_host(bits[:, :hb]) if L >= hb else None
+        head = bits[:, :hb] if L >= hb else None
         lengths = {}
         for i in range(R):
             if b.bad[i]:
@@ -48,6 +48,6 @@ class HeaderDecode(Kernel):
             raise StreamError(f"{self.name}: frames of one batch gave different lengths {sorted(set(lengths.values()))}")
         n = next(iter(lengths.values()), 0)
         y = bits[:, hb:hb + n] if head is not None else bits[:, :0]
-        b.x = xp.ascontiguousarray(y)
+        b.x = np.ascontiguousarray(y)
         b.form = Form(Digital, Category.LINK, dtype.BITS, Rep.PACKETS, *b.form[4:])
         return b
