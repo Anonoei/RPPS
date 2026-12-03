@@ -37,7 +37,7 @@ def _floor(p, width):
     # Medians over a strided set of windows, interpolated: a full running median is slow for long spectra
     step = max(1, width//8)
     centers = np.arange(0, len(p), step)
-    med = np.median(sliding_window_view(pad, width)[centers], axis=1)
+    med = np.partition(sliding_window_view(pad, width)[centers], h, axis=1)[:, h] # (the median: width is odd)
     return np.interp(np.arange(len(p)), centers, med)/np.log(2)
 
 def lines(z, Fs, lo, hi, pfa=1e-3, top=4, pad=2, width=None, exclude=None):

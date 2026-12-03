@@ -31,6 +31,8 @@ def _could_check(steps, found):
 
 class _Chain:
     """A signal's chain over the blocks of its capture, and what it keeps for the profile"""
+    blind = True # (False: only what definitions say is tried)
+
     def __init__(self, sig, Fs, blind, baud=None, ch=None, codes=None, mods=None, named=None, cf=None):
         """ch: the channel an rp.signal.FFTBank brings this signal to baseband in (its samples are given to `step` at
         ch.Fs); None: the chain channelizes the capture's samples itself (sig.channel()). mods: the constellations
@@ -39,6 +41,7 @@ class _Chain:
         from ... import profile, sync
         from ...base import Stream
         self.sig, self.Fs, self.baud, self.banked, self.mods = sig, Fs, baud, ch is not None, mods
+        self.blind = blind
         self.errors = []
         self.named, self.waiting = named, None # (waiting: the symbols the blind tools have yet to look at)
         # What is known of the signal beside what Acquire measures: it picks profiles' params that say "from"
@@ -270,7 +273,7 @@ class _Chain:
     def cyclic_rate(self, p):
         """When the chain found no rate, or a doubtful one: the symbol rate rpps.analysis.spectrum.cyclic sees in |x|^2 (a
         calibrated line, at any rate in band: Acquire's search starts at Fs/16), to run the chain again at; else None"""
-        if self.baud or not self.near or p.solved or p.profile_name:
+        if not self.blind or self.baud or not self.near or p.solved or p.profile_name:
             return None
         acq = next((st for st in p.steps if st.kind == "acquire"), None)
         det = self.stream.det
@@ -296,7 +299,7 @@ class _Chain:
         the runner-up constellation of the search first (by its score), then twice and half the rate (a rate locked an
         octave off still shows a line; the symbols then repeat or smear, and no code fits them). None when the lock is
         doubtful (its own steps say what else to try), named, or a code was found (or the chain never ran)"""
-        if self.dead or not hasattr(self, "stream"):
+        if not self.blind or self.dead or not hasattr(self, "stream"):
             return []
         det = self.stream.det
         fec = self.stream.est.get("fec") if det is not None else None
@@ -389,7 +392,7 @@ class _Chain:
         lost = det is None or p.steps[1].status == UNSOLVED or "doubtful" in (p.steps[1].note or "")
         if kind is None and w.bursts is None:
             return None
-        if kind is None and w.bursts is not None and not p.solved and (w.bursts.duty or 1.0) < 0.9:
+        if self.blind and kind is None and w.bursts is not None and not p.solved and (w.bursts.duty or 1.0) < 0.9:
             # Bursts the continuous chain could not lock to: each demodulated on its own preamble, the code in its payload
             q = SignalProfile(p.name, p.signal)
             q.symbols, q.det = p.symbols, p.det
@@ -881,11 +884,11 @@ class _Chain:
             _guess_steps(p, fec.inner)
             return p
         coded = False
-        if not rate_doubt and not doubt and self.syms:
+        if self.blind and not rate_doubt and not doubt and self.syms:
             coded = self._framing(p, det)
-            if det.mod in ("8psk", "16qam", "16apsk") and self.syms and not coded:
+            if det.mod == "8psk" and self.syms and not coded: # (the search is for PSK points)
                 self._tcm(p, det)
-        if rate_doubt and self.near and not self.retry:
+        if self.blind and rate_doubt and self.near and not self.retry:
             self._cyclic(p, det)
         more ="" if fec.complete else f"; the capture ended before the full window ({fec.n} symbols): more may still show it"
         cand = weights(fec.report.hyps if fec.report is not None else [])

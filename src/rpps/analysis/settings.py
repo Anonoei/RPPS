@@ -93,6 +93,9 @@ class pm: # rpps.analysis.modulation.pm
     PATTERN = 0.8 # sign agreement at some lag up to 64 symbols over this: a pattern of tones, not data
     MIN_SHARE = 0.05 # A carrier line holding less of the power than this is a pilot or a leak, not a PM carrier
 
+class survey: # rpps.analysis.spectrum.signal.survey
+    THREADS = 4 # Signals' symbol rates estimated at once (fewer on a machine with fewer cores): more gains nothing
+
 class run: # rpps.analysis.signal_profile._run
     SHARE = (0.35, 0.40, 0.25) # A signal's work: reading, building its profile, the retries after (progress and time left)
     DEVICE_BLOCK = 2**22 # Samples a block of the capture holds when the channel bank runs on a GPU (`device`): its batches want many hops at once

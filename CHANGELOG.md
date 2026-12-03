@@ -21,6 +21,10 @@ what to use instead.
 - `rpps check <config directory>` checks every definition in it.
 
 ### Changed
+- Faster `rp.analysis.survey` (symbol rates estimated in threads) and `rp.analysis.profile` (profile definitions read
+  once a search, a cheaper spectral floor).
+- `rp.analysis.profile(blind=False)` also leaves out the blind framing, block-code and burst searches, the cyclic
+  spectrum and its second pass, and other readings of a signal.
 - Much faster blind convolutional detection. The configured codes and unknown puncture patterns are first screened by
   their annihilators (syndrome checks: sets of sent bits that XOR to zero, `rpps.analysis.code.conv.checks`), and only
   what shows goes to the Viterbi decoder: the punctured search is about 4x faster with kernels, the configured scan
@@ -47,6 +51,8 @@ what to use instead.
 - A profile prints within 80 columns, and names its signal by the frequency the survey lists.
 
 ### Fixed
+- `rp.analysis.profile` ran the PSK trellis-code search on 16QAM and 16APSK, where it cannot hold and could take
+  minutes a signal; it now runs on 8PSK only, and not with `blind=False`.
 - `analysis.framing.frames.find` no longer reports a shorter frame on a stream that repeats (it saw 494 symbols in one
   repeating every 1482), nor a frame with no payload, and no longer warns on empty, silent or very long input.
 - `sync.detect` on a short input no longer trusts the spectrum's roll-off alone, which reads far high there (0.8.2 took

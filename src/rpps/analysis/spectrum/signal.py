@@ -1,6 +1,11 @@
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from collections import namedtuple
+
+from .. import settings
 
 Channel = namedtuple("Channel", "front Fs decimation delay settle")
 Channel.__doc__ = """What brings a Signal to baseband: `block + channel.front` is the signal at Fs `Fs` (the capture's Fs / `decimation`)
@@ -417,11 +422,18 @@ def survey(source, Fs=None, cf=None, samples=2**17, more=2**20, baud=True, **kw)
             sv = find_signals(head, Fs, cf=cf, **kw)
     sv.head = head
     if baud:
-        for s in sv:
+        def estimate(s):
             try:
                 s.estimate_baud(head)
             except Exception: # No estimate is not a failed survey
                 pass
+        n = min(settings.survey.THREADS, os.cpu_count() or 1, len(sv))
+        if n > 1: # (the filtering and the FFTs release the GIL; each signal fills only its own fields)
+            with ThreadPoolExecutor(n, thread_name_prefix="rpps-survey") as pool:
+                list(pool.map(estimate, sv))
+        else:
+            for s in sv:
+                estimate(s)
         reject_spur_bauds(sv)
     return sv
 

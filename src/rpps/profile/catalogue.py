@@ -119,11 +119,20 @@ def requirements(req, values, baud=None, name="profile"):
     return out
 
 def _definition(name):
-    """Profile `name` as its file reads (its "extends" applied, its params not filled in)"""
+    """Profile `name` as its file reads (its "extends" applied, its params not filled in): not to be changed, as a search
+    keeps it (it asks for every signal, and each read is a copy)"""
+    from ..code.coding import search_memo
+    memo = search_memo()
+    key = ("profile definition", name, _config.state())
+    if memo is not None and key in memo:
+        return memo[key]
     file = _config.find("profile", name)
     if file is None:
         raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
-    return _config.read(file)
+    obj = _config.read(file)
+    if memo is not None:
+        memo[key] = obj
+    return obj
 
 def info(name, baud=None, **params):
     """A profile described (ProfileInfo), its requires evaluated with these params (the defaults otherwise) and `baud`"""
@@ -229,7 +238,7 @@ def _names():
 def _searched(name):
     """Whether a search tries a profile: not one marked "blind": false (another that detects its choices covers it)"""
     try:
-        return _config.read(_config.find("profile", name)).get("blind", True)
+        return _definition(name).get("blind", True)
     except Exception: # (one that doesn't read is the candidates' to pass over)
         return True
 

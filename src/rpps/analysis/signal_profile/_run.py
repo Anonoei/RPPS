@@ -27,7 +27,8 @@ def profile(source, signals=None, freq=None, *, seconds=None, max_seconds=None, 
     symbols, max_seconds: a signal whose code is not decided yet and that has fewer than `symbols` symbols keeps reading
         past `seconds`, up to `max_seconds` (default 8 x seconds): a narrow signal gets symbols enough for the code scans
         (and the layers inside a code) instead of the few thousand a fixed stretch of a wide capture holds
-    blind: run the blind tools where no definition fits (tens of seconds a signal)
+    blind: run the blind tools where no definition fits (tens of seconds a signal). False: no blind framing, block-code,
+        burst or trellis search, no cyclic spectrum (nor a second pass from it), no other readings of a signal
     survey: the rp.analysis.survey of `source` already made (the indices refer to it; it isn't surveyed again)
     progress: called with an rp.analysis.SignalEvent as the work goes: what was found, what is being tried on which signal,
         and each profile as it is final (rpps.events: percent done and time left). progress=print shows it all. One that raises ends the run
@@ -284,6 +285,7 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
             c = _Chain(ch.sig, source.Fs, False, baud=b, ch=ch.ch, mods=m,
                        named=functools.partial(look, ch.sig), cf=getattr(source, "cf", None) or None)
             c.retry, c.tag = True, ch.tag
+            c.blind = True # (retries are a blind run's: the framing search stays on them)
             with events.on(**_about(c.tag)):
                 for blk in ch.near:
                     c.step(blk)

@@ -71,7 +71,7 @@ def test_three_bursts_demodulated_are_not_a_solved_signal():
     x = np.concatenate(xs + [np.zeros(30000, np.complex64)])
     x = x*np.exp(2j*np.pi*150e3/Fs*np.arange(len(x)))
     y = (x + 0.02*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
-    p = min(rp.analysis.profile(rp.source.Memory(y, Fs=Fs), blind=False), key=lambda p: abs(p.signal.mid - 150e3))
+    p = min(rp.analysis.profile(rp.source.Memory(y, Fs=Fs)), key=lambda p: abs(p.signal.mid - 150e3))
     assert "demodulate" in [s.kind for s in p.steps]
     assert not p.solved and "too few to look for a code in" in str(p.to_dict())
 
@@ -95,7 +95,7 @@ def test_tdma_bursts_are_demodulated_one_by_one_and_their_code_found():
     x = np.concatenate(xs + [np.zeros(2000, np.complex64)])
     x = x*np.exp(2j*np.pi*150e3/Fs*np.arange(len(x)))
     y = (x + 0.02*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
-    p = min(rp.analysis.profile(rp.source.Memory(y, Fs=Fs), blind=False), key=lambda p: abs(p.signal.mid - 150e3))
+    p = min(rp.analysis.profile(rp.source.Memory(y, Fs=Fs)), key=lambda p: abs(p.signal.mid - 150e3))
     kinds = [s.kind for s in p.steps]
     assert "demodulate" in kinds and "60 bursts" in str(p) and "BCH(63,51)" in str(p)
 
@@ -124,7 +124,7 @@ def test_a_product_code_laid_out_in_each_frame_is_found_from_few_frames(fixed_st
                     + rp.wave.Shape(sps, rp.signal.filters.load("pulse/rrc/0p35"))).data)
     x = x*np.exp(2j*np.pi*(100e3/Fs*np.arange(len(x)) + 0.3))
     y = (x + 0.02*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
-    p = min(rp.analysis.profile(rp.source.Memory(y, Fs=Fs), blind=False), key=lambda p: abs(p.signal.mid - 100e3))
+    p = min(rp.analysis.profile(rp.source.Memory(y, Fs=Fs)), key=lambda p: abs(p.signal.mid - 100e3))
     fec = next(s for s in p.steps if s.kind == "fec")
     assert p.solved and "product (64,57) x (16,11)" in fec.what, p
     assert ("into the unique word" in fec.note) == fixed_start and (f"{16 + fixed_start}-symbol unique word" in str(p))
