@@ -300,13 +300,15 @@ def cmd_rx(args):
     report = sys.stderr if args.pcap == "-" else sys.stdout
     out_bits = _BitFile(args.out)
     status = RxStatus(src) if args.status else None
+    if status is not None:
+        rx.watch(status.event)
     n_msgs, stopped = 0, False
     try:
-        for block in src(args.block):
+        for block in src(args.block, progress=None if status is None else status.event):
             out = rx(block)
-            msgs = rx.take_messages() if args.messages or sinks or status else []
+            msgs = rx.take_messages() if args.messages or sinks else []
             if status is not None:
-                status(block, msgs)
+                status(block)
             if args.messages or sinks:
                 n_msgs += len(msgs)
                 if args.messages:

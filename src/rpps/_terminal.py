@@ -244,17 +244,26 @@ class Status:
 
 
 class RxStatus(Status):
-    """`rx --status`: how far the receive is"""
+    """`rx --status`: how far the receive is, from the receiver's and the source's rpps.events.StreamEvents"""
     def __init__(self, source, stream=None):
         super().__init__(stream)
         self.source = source
         self.samples = self.messages = self.failed = self.dropped = 0
+        self.sync = ""
 
-    def __call__(self, block, messages):
+    def event(self, ev):
+        """The `progress` of the receiver and of the source"""
+        if ev.kind in ("found", "failed"):
+            self.messages += 1
+            self.failed += ev.kind == "failed"
+        elif ev.kind == "dropped":
+            self.dropped = ev.done
+        elif ev.kind in ("locked", "lost", "slip"):
+            self.sync = f"{ev.kind}: {ev.step}: {ev.what}"
+
+    def __call__(self, block):
+        """After a block: the line redrawn when it is time"""
         self.samples += len(block)
-        self.messages += len(messages)
-        self.failed += sum(m.crc_ok is False for m in messages)
-        self.dropped = int(getattr(block.meta.stream, "dropped", 0))
         self.update()
 
     def line(self):
@@ -263,7 +272,9 @@ class RxStatus(Status):
         if percent is not None:
             out += f"  {100*percent:3.0f}%"
         out += f"  {self.messages} messages, {self.failed} failed checks"
-        return out + (f", {self.dropped} samples dropped" if self.dropped else "")
+        if self.dropped:
+            out += f", {self.dropped} samples dropped"
+        return out + (f"  ({self.sync})" if self.sync else "")
 
 
 class TxStatus(Status):

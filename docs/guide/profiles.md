@@ -526,6 +526,10 @@ for block in src(65536):
 `profile.kinds()` lists what a profile gives; `profile.rx(kinds={"pbch"})` (also `Decoder(..., kinds=)`,
 `rpps rx --kinds pbch,pcfich`) hands out only those and builds only the steps they need.
 
+A receiver also says what it is doing, when asked: `p.rx(progress=print)` calls back with an `rp.events.StreamEvent`
+for each frame (`found`, or `failed` where its check failed) and for what changes in its sync (`locked`, `lost`,
+`slip`) and bursts; `source(65536, progress=print)` does for samples read and dropped. The kinds are in `rpps.events`.
+
 ## What a profile needs
 
 `"requires"` says, as expressions over the params and `baud`, what a profile needs: `baud`, `Fs`, `bw`, `min_samples`,

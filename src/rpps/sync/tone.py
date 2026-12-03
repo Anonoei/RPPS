@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import events
 from ..base.rpps import Stage
 from ..math.interp import parabolic_offset
 from .track import line_phasor
@@ -147,6 +148,9 @@ class ToneLock(Stage):
         if st.level > self.min_level:
             st.freq += self.ki*st.err/n
             st.phase += self.kp*st.err
-        st.locked = st.level > self.lock_level and abs(st.err) < self.lock_err
+        locked = bool(st.level > self.lock_level and abs(st.err) < self.lock_err)
+        if locked != st.locked:
+            events.report("locked" if locked else "lost", "the tone", step=type(self).__name__)
+        st.locked = locked
         st.phase = (st.phase + st.freq*n) % (2*np.pi)
         st.k, st.acc = 0, 0j

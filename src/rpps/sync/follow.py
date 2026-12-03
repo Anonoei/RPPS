@@ -27,6 +27,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import events
 from ..base.control import anchor
 from ..base.rpps import Stage
 from ..math.prob import igamc
@@ -142,6 +143,7 @@ class PatternTrack(Stage):
             st.phase, st.at = 0.0, st.d0 # The oscillator's phase at position `at`
             st.bad, st.prev, st.pull, st.turns = 0, None, 0, 0j
             st.est.update(pattern=h["ref"].name, locked=True, freq=h["freq"]*Fs, metric=h["metric"])
+            events.report("locked", h["ref"].name, step=type(self).__name__, sample=int(st.d0))
         return True
 
     def _correlate(self, st, starts, offsets, f):
@@ -230,4 +232,5 @@ class PatternTrack(Stage):
             st.k = -(-(int(new_at) + s.margin + 1)//s.window)
             st.first = st.k*s.window
             st.est["locked"] = False
+            events.report("lost", "the pattern", step=type(self).__name__, sample=int(new_at))
         return True

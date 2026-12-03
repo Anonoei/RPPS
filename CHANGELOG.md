@@ -35,8 +35,11 @@ what to use instead.
 - `rpps profile`: live progress, a summary table, `.npy` and SigMF files, `--config`/`--only`, `--out` (resumable),
   `--jobs`, `--freq`, `--seconds`, `--budget`, `--timing`, `-v`, and `--table` (a line a signal, redrawn in place).
 - `rpps check <config directory>` checks every definition in it.
-- `rpps rx --status`: samples read, messages, failed checks and drops as it receives. `rpps solve` says what it is
-  trying (`--quiet` for none).
+- The data path reports as it works, as `rp.events.StreamEvent`: `p.rx(progress=)` (frames, failed checks, sync lock,
+  loss and slips, codes found, bursts), `source(count, progress=)` (samples read and dropped), sinks (samples written)
+  and the first build of a code or GPU kernel.
+- `rpps rx --status`: samples read, messages, failed checks, drops and the last sync change as it receives. `rpps solve`
+  says what it is trying (`--quiet` for none).
 - `rpps survey` and `rx` read SigMF recordings and `.npy` files, as `profile` does.
 - `rpps identify`: which code a `.npy` of symbols carries.
 - `rpps survey --watch` (the signals as they come and go), `--device`, `--json`, `--more`, `--no-baud`, `--pfa`.

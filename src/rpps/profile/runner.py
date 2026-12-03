@@ -22,6 +22,7 @@ import copy
 
 import numpy as np
 
+from .. import events
 from ..base import dtype
 from ..errors import ConfigError
 from ..base.rpps import FLUSH, failed_of, join_weights
@@ -87,7 +88,37 @@ def _set_attrs(op, d):
     for k, v in d.items():
         setattr(op, k, v)
 
-class Runner:
+class Reporting:
+    """A receiver that says what it does as rp.events.StreamEvents: its stages' own, and "found" or "failed" for each
+    frame, when given a `progress` (Profile.rx(progress=)). A runner defines `_call` (a block through it) and `_new_messages`
+    (the frames since the last)"""
+    _listener, _said = None, ()
+
+    def watch(self, progress):
+        """Report to `progress` from here on (None: stop). It runs on the thread that calls the runner"""
+        self._listener = None if progress is None else events.sink(progress)
+        return self
+
+    def __call__(self, data, fields=None):
+        if self._listener is None:
+            return self._call(data, fields)
+        return self._reported(lambda: self._call(data, fields))
+
+    def _reported(self, work):
+        with events.using(self._listener):
+            out = work()
+            if self._listener is not None:
+                for m in self._new_messages(): # (held for take_messages: each frame is placed and said once)
+                    events.report("failed" if m.crc_ok is False else "found", m.kind, step=m.profile, sample=m.sample, message=m)
+                    self._said = [*self._said, m]
+        return out
+
+    def take_messages(self):
+        """The frames decoded since the last call, by position"""
+        held, self._said = list(self._said), ()
+        return held + self._new_messages()
+
+class Runner(Reporting):
     """Operators in order, run on a stream of blocks: `out = runner(block)`; transmitting, `runner(block, fields=...)`
 
     Stages keep their state in the block's stream; encoders and decoders keep theirs in the data's ctx, which the runner
@@ -114,7 +145,7 @@ class Runner:
         for s in self.slots:
             self._step_slots.setdefault(s.step.id, []).append(s.index)
         self.entries = {h: e for h, e in self.entries.items() if h in self._step_slots and e.on in ("both", direction)}
-        self.changes, self._keys, self._logent, self._seq, self._call = [], set(), {}, 0, 0
+        self.changes, self._keys, self._logent, self._seq, self._calls = [], set(), {}, 0, 0
         self._last = {} # {(header, step, parameter): value} an "on_change" entry drove last
         self._fresh = []
         self._retired = [] # Operators a restart replaced, whose state is still to be dropped
@@ -176,8 +207,8 @@ class Runner:
 
     # ---- one call
 
-    def __call__(self, data, fields=None):
-        self._call += 1
+    def _call(self, data, fields=None):
+        self._calls += 1
         self._stream = data.meta.stream
         self._input = (data.meta.Fs or 1.0, data.meta.cf)
         _control.of(self._stream)
@@ -374,7 +405,7 @@ class Runner:
         except (Short, ValueError, ConfigError):
             return {}
 
-    def take_messages(self):
+    def _new_messages(self):
         """The frames decoded since the last call, by position (each once: a re-run's second decode is not handed out
         again)"""
         out = []
@@ -757,7 +788,7 @@ class Runner:
         if self.ckpts and self.ckpts[-1].pos == pos:
             self.ckpts.pop()
         c = _Ckpt()
-        c.pos, c.call, c.outs = pos, self._call, outs
+        c.pos, c.call, c.outs = pos, self._calls, outs
         c.ctx = {k: copy.deepcopy(v) for k, v in ctx.items()}
         c.slots = [(s, s.op, _attrs(s.op), s.map.copy(), s.in_end, s.out_next, dict(s.params), s.rate) for s in self._span_slots()]
         st = self._stream
@@ -856,7 +887,7 @@ class Runner:
             if late and rewinds < settings.runner.MAX_REWINDS:
                 rewinds += 1
                 c = self._rewind(late)
-                outs = outs[:c.outs] if c.call == self._call else []
+                outs = outs[:c.outs] if c.call == self._calls else []
                 ctx = {k: copy.deepcopy(v) for k, v in c.ctx.items()}
                 cur, first = c.pos, c.pos >= end
                 continue

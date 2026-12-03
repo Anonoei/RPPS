@@ -11,6 +11,7 @@ from ..logger import Logger
 from ..errors import ConfigError
 
 from . import base
+from .. import events
 from .. import _config
 from ..base import Mod, Digital, dtype
 from ..base.types import Category, Rep
@@ -237,6 +238,7 @@ def cached(ref, **args):
 @functools.lru_cache(maxsize=None)
 def _cached(ref):
     from .serial import load
+    events.report("setup", f"code {ref}")
     return load(ref)
 
 @functools.lru_cache(maxsize=256) # (bounded: a header's values choose the arguments)

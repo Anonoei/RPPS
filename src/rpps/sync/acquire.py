@@ -25,6 +25,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import events
 from ..base import Stage
 from ..errors import ConfigError, NoLock
 from ..math.interp import peak
@@ -771,6 +772,7 @@ class Acquire(Stage):
             st.chunks = []
         if st.held: # First detection: release what was held
             st.held = False
+            events.report("locked", f"{det.mod} at {det.baud:.6g} Bd", step=type(self).__name__)
             return x
         return samples
 

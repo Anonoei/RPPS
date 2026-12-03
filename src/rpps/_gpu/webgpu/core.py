@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ... import events
+
 _DIR = Path(__file__).resolve().parent
 
 
@@ -30,6 +32,7 @@ class Core:
         """The compute pipeline of `entry` in the file `source`.wgsl, compiled once"""
         p = self._pipelines.get((source, entry))
         if p is None:
+            events.report("setup", f"compiling the GPU kernel {source}.{entry}")
             module = self.device.create_shader_module(code=(_DIR / f"{source}.wgsl").read_text(encoding="utf-8"))
             p = self._pipelines[(source, entry)] = self.device.create_compute_pipeline(
                 layout="auto", compute={"module": module, "entry_point": entry})

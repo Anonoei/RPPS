@@ -112,13 +112,14 @@ position, which is where every branch takes it.
 """
 import threading
 
+from .. import events
 from ..errors import ConfigError
 from ..base import Stage
 from ..base.meta import Stream
 from ..base.rpps import join_weights
 from .control import field_key
 from ..base import control
-from .runner import Runner, Change
+from .runner import Runner, Change, Reporting
 
 EXIT = "@branches" # The trunk's exit step: what the trunk's controls drive in the branches' place
 
@@ -446,7 +447,7 @@ class _Part:
         return self.fn(data)
 
 
-class BranchRunner:
+class BranchRunner(Reporting):
     """trunk: the runner of the steps before the branch step (None: none), chains: {name: BranchChain} in order"""
     kinds = None # The message kinds handed out (Profile.rx(kinds=...)), None: all
 
@@ -529,7 +530,7 @@ class BranchRunner:
     def ops(self):
         return list(self.trunk.ops) if self.trunk is not None else []
 
-    def __call__(self, data, fields=None):
+    def _call(self, data, fields=None):
         if fields is not None:
             raise ConfigError(f"{self.name}: fields are for transmitting")
         return self._branches(self._trunk(data))
@@ -537,7 +538,11 @@ class BranchRunner:
     def pipelined_parts(self):
         """The runner in two, for Blocks.pipelined to give each a thread: the trunk, then the branches. The branches read
         what the trunk carries back (positions, its control log) under its lock, once it is done with a block"""
-        return _Part(self, self._trunk, "trunk"), _Part(self, self._branches, "branches")
+        def trunk(data):
+            with events.using(self._listener):
+                return self._trunk(data)
+        branches = lambda item: self._reported(lambda: self._branches(item))
+        return _Part(self, trunk, "trunk"), _Part(self, branches, "branches")
 
     def _trunk(self, data):
         """The trunk's half: its output, and the changes its exit kept for the branches"""
@@ -601,7 +606,7 @@ class BranchRunner:
         self.bus.queue = [q for q in self.bus.queue if q[3] >= data.meta.pos + len(data)] # (kept: positions ahead)
         return out
 
-    def take_messages(self):
+    def _new_messages(self):
         """The frames the trunk and every branch decoded since the last call, placed in the stream given (a branch's
         positions are the trunk's output, carried back through it)"""
         with self._block, self._tlock:

@@ -39,6 +39,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import events
 from ..base import Pipe, Stage, dtype
 from ..base.control import anchor
 from ..base.data import Mod
@@ -1062,6 +1063,7 @@ class FrameLS(Stage):
                 if st.miss >= self.misses:
                     st.locked, st.w, st.A = False, None, None
                     st.lost += 1
+                    events.report("lost", "the training word", step=type(self).__name__)
                     continue
             held = np.concatenate((st.lead, st.buf))
             s = len(st.lead) + shift

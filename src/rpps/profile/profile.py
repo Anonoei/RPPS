@@ -409,7 +409,7 @@ class Profile:
 
     # ---- runners
 
-    def rx(self, start=Rep.SAMPLES, applied=(), parallel=None, source=None, kinds=None):
+    def rx(self, start=Rep.SAMPLES, applied=(), parallel=None, source=None, kinds=None, progress=None):
         """Receive runner. start: the representation the source gives (a demodulator's timed symbols are SYMBOLS): the steps
         before it are skipped. applied: sync kinds the source has done already (`{"timing"}`): skipped too.
         source: an rp.source.Source, which says both (its REP and APPLIED).
@@ -418,6 +418,7 @@ class Profile:
         kinds: the message kinds wanted (`kinds()`), None for all: only those come out of `take_messages()`, and only the
         steps they need run (`needed`): branches none of them needs are not built, a chain ends at its last needed step
         (the runner's output is that step's). A parallel region runs whole or not at all: not when none of it is needed
+        progress: called with an rp.events.StreamEvent as the runner works: frames, sync, codes, bursts (rpps.events)
 
         A profile with "detect" gives a DetectRunner (rpps.profile.detect), unless `load` was given every param it finds"""
         if source is not None:
@@ -428,8 +429,9 @@ class Profile:
                                   f"{self.detect.params} to run without it)")
             if kinds is not None:
                 self.needed(kinds) # (a kind the profile doesn't give: said now)
-            return _detect.DetectRunner(self, {"start": start, "applied": applied}, None if kinds is None else frozenset(kinds))
-        return self._receiver(start, applied, parallel, kinds)
+            return _detect.DetectRunner(self, {"start": start, "applied": applied},
+                                        None if kinds is None else frozenset(kinds)).watch(progress)
+        return self._receiver(start, applied, parallel, kinds).watch(progress)
 
     def _receiver(self, start=Rep.SAMPLES, applied=(), parallel=None, kinds=None, until=None):
         """`rx` with the params as loaded. until: a step id: only what it needs runs"""

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from ... import events
 from ...base import Stage
 from ...errors import ConfigError
 from ...math import interp
@@ -127,6 +128,7 @@ class WordTiming(Stage):
         st.tr = track.new()
         track.update(st.tr, 0.0, 0.0, rate=rate)
         st.k, st.locked, st.miss = 0, True, 0
+        events.report("locked", "the word", step=type(self).__name__, sample=int(st.origin))
         st.amp = best[0]/(A*2) if A else 0.0         # A segment's correlation: what tracking's windows are held against
         st.locks += 1
         return True
@@ -182,6 +184,7 @@ class WordTiming(Stage):
             st.buf, st.base = st.buf[cut:], st.base + cut
             if st.miss >= self.relock:
                 st.locked = False
+                events.report("lost", "the word", step=type(self).__name__)
         meta.op.sps = 1
         meta.op.Fs = meta.state.Fs/sps
         meta.stream.est[self.name] = dict(ppm=float(-st.tr.rate/(P*sps)*1e6), offset=float(track.at(st.tr, st.k)),
