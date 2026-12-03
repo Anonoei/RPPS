@@ -40,7 +40,7 @@ with the package (`python -m rpps ls` lists them; `rp.load("<resource>/<name>")`
 Slow storage: `rp.config_cache(True, disk=True)`, `python -m rpps cache`.
 """
 
-__version__ = "0.8.2"
+__version__ = "0.9.0"
 __author__ = "Anonoei <to+dev@an0.us>"
 
 from . import logger
