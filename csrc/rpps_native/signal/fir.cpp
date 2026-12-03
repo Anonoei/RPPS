@@ -26,11 +26,7 @@ py::array_t<cf32> fir_decimate(carray<cf32> x_a, carray<double> h_a, long long s
     {
         py::gil_scoped_release nogil;
         parallel_chunks(count, CHUNK, threads, [&](long long a, long long end) {
-            for (long long k = a; k < end; k++) {
-                float re, im;
-                dot_back(x + start + k*step, h, nh, &re, &im);
-                o[k] = cf32(re, im);
-            }
+            fir_run(x + start + a*step, h, nh, end - a, step, o + a, 1);
         });
     }
     return out;
@@ -51,12 +47,8 @@ py::array_t<cf32> fir_interpolate(carray<cf32> x_a, carray<double> ph_a, long lo
     {
         py::gil_scoped_release nogil;
         parallel_chunks(count, CHUNK, threads, [&](long long a, long long end) {
-            for (long long k = a; k < end; k++)
-                for (long long p = 0; p < R; p++) {
-                    float re, im;
-                    dot_back(x + start + k, h + p*L, L, &re, &im);
-                    o[k*R + p] = cf32(re, im);
-                }
+            for (long long p = 0; p < R; p++) // a phase at a time
+                fir_run(x + start + a, h + p*L, L, end - a, 1, o + a*R + p, R);
         });
     }
     return out;

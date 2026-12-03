@@ -6,7 +6,7 @@ namespace rpps {
 
 struct Hot {
     bool avx2; // built with AVX2
-    void (*dot_back)(const float *, const double *, long long, float *, float *);
+    void (*fir_run)(const float *, const double *, long long, long long, long long, float *, long long);
     void (*correlate_run)(const float *, const float *, long long, long long, float *);
     void (*mmf_row)(double, double, double, const double *, const double *, const double *, const double *, const double *, double,
                     double, double, double, long long, double *);

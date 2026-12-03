@@ -96,6 +96,12 @@ static void dot_back(const float *x, const double *h, long long nh, float *re, f
     *re = static_cast<float>(sr); *im = static_cast<float>(si);
 }
 
+// out[k*stride] = the dot_back from x[k*step], k < count: the outputs of a decimator, or one phase of an interpolator. The
+// loop over them is here so that it is not a call through the table each
+static void fir_run(const float *x, const double *h, long long nh, long long count, long long step, float *out, long long stride) {
+    for (long long k = 0; k < count; k++) dot_back(x + 2*k*step, h, nh, out + 2*k*stride, out + 2*k*stride + 1);
+}
+
 // c[j] = sum_k y[j+k] conj(pre[k]) for the positions j = 0 .. n-1, in single precision. The AVX2 build takes sixteen
 // positions at a time, each adding its own terms in the same order as one alone: the same bits
 static void correlate_run(const float *y, const float *pre, long long L, long long n, float *c) {
@@ -410,7 +416,7 @@ extern const Hot RPPS_HOT_TABLE = {
 #else
     false,
 #endif
-    RPPS_HOT::dot_back, RPPS_HOT::correlate_run, RPPS_HOT::mmf_row, RPPS_HOT::mmf_dot<float>, RPPS_HOT::mmf_dot<double>,
+    RPPS_HOT::fir_run, RPPS_HOT::correlate_run, RPPS_HOT::mmf_row, RPPS_HOT::mmf_dot<float>, RPPS_HOT::mmf_dot<double>,
     RPPS_HOT::em_step, RPPS_HOT::tile_distances, RPPS_HOT::tile_distances_w, RPPS_HOT::tile_terms, RPPS_HOT::read_complex,
     RPPS_HOT::read_real, RPPS_HOT::best_word};
 

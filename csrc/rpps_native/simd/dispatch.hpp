@@ -21,7 +21,9 @@ inline const Hot &hot() {
 inline const float *flat(const cf32 *x) { return reinterpret_cast<const float *>(x); }
 inline const double *flat(const cf64 *x) { return reinterpret_cast<const double *>(x); }
 
-inline void dot_back(const cf32 *x, const double *h, long long nh, float *re, float *im) { hot().dot_back(flat(x), h, nh, re, im); }
+inline void fir_run(const cf32 *x, const double *h, long long nh, long long count, long long step, cf32 *out, long long stride) {
+    hot().fir_run(flat(x), h, nh, count, step, reinterpret_cast<float *>(out), stride);
+}
 inline void correlate_run(const cf32 *y, const cf32 *pre, long long L, long long n, cf32 *c) {
     hot().correlate_run(flat(y), flat(pre), L, n, reinterpret_cast<float *>(c));
 }
