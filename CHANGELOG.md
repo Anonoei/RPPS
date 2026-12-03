@@ -128,6 +128,8 @@ Analysis:
 
 ### Fixed
 - Long-running receivers, branches, transmit schedules and plan builders no longer grow without limit.
+- `rp.code.cached` drops a code unused for 120 s, and keeps at most the 256 most recently used
+  (`rpps.code.settings.coding.IDLE`, `KEPT`); before, every code was kept for ever.
 - Reading, capturing or collecting more than the free physical memory holds (swap not counted) raises `rpps.errors.OutOfMemory` before allocating,
   instead of the process being killed. `RPPS_MAX_MEMORY=4G` sets a budget, `0` turns the check off.
 - Polar decoding clipped LLRs to +-30 inside the code tree, so a strong signal could decode far worse than a weak one

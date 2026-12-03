@@ -3,14 +3,18 @@ from abc import abstractmethod
 from enum import Enum
 import contextlib
 import contextvars
-import functools
 import json
+import threading
+import time
+import weakref
+from collections import OrderedDict
 import numpy as np
 
 from ..logger import Logger
 from ..errors import ConfigError
 
 from . import base
+from . import settings
 from .. import events
 from .. import _config
 from ..base import Mod, Digital, dtype
@@ -228,23 +232,43 @@ def mismatch_batch(code, hard):
     return np.count_nonzero(e[:, :n] != hard[:, :n].astype(bool), axis=1).astype(np.int64), n
 
 def cached(ref, **args):
-    """A definition loaded once per process and shared (a DVB-S2 LDPC code takes a moment to build): what `control`
-    swaps in, and what the blind tools try: `rp.code.cached("conv/k7_171_133/3_4")`. args: the definition's parameters"""
+    """A definition loaded once and shared (a DVB-S2 LDPC code takes a moment to build): what `control` swaps in, and
+    what the blind tools try: `rp.code.cached("conv/k7_171_133/3_4")`. args: the definition's parameters
+
+    Kept: the `rpps.code.settings.coding.KEPT` most recently used, none unused for `IDLE` seconds (looked at when the
+    cache is next used). One that has aged off but is still held somewhere is handed out again, not loaded twice"""
     if not args:
-        return _cached(ref)
+        return _cached(ref, ref, args)
     key = json.dumps(args, sort_keys=True, default=lambda v: v.tolist() if hasattr(v, "tolist") else repr(v))
-    return _cached_args(ref, key, _config.state())
+    return _cached((ref, key, _config.state()), ref, args)
 
-@functools.lru_cache(maxsize=None)
-def _cached(ref):
-    from .serial import load
-    events.report("setup", f"code {ref}")
-    return load(ref)
+_CODES = OrderedDict() # {key: (code, when last used)}, the longest unused first
+_ALIVE = weakref.WeakValueDictionary() # {key: code}, for as long as anyone holds it
+_CODES_LOCK = threading.Lock()
 
-@functools.lru_cache(maxsize=256) # (bounded: a header's values choose the arguments)
-def _cached_args(ref, key, _searched):
+def _cached(key, ref, args):
+    with _CODES_LOCK:
+        code = _ALIVE.get(key)
+        if code is not None:
+            return _keep(key, code)
     from .serial import load
-    return load(ref, **json.loads(key))
+    if not args:
+        events.report("setup", f"code {ref}")
+    code = load(ref, **args) # (outside the lock: a code may be built of cached codes)
+    with _CODES_LOCK:
+        return _keep(key, _ALIVE.setdefault(key, code)) # (two threads at once: one of the two is shared)
+
+def _keep(key, code):
+    """`code` as the newest, and what has aged off dropped (the caller holds the lock)"""
+    now = time.monotonic()
+    _CODES[key] = (code, now)
+    _CODES.move_to_end(key)
+    while len(_CODES) > 1: # (the one just asked for stays)
+        used = next(iter(_CODES.values()))[1]
+        if len(_CODES) <= settings.coding.KEPT and now - used <= settings.coding.IDLE:
+            break
+        _CODES.popitem(last=False)
+    return code
 
 _SHARING = _config._SEARCH # The search's memo within `sharing`, else None (the config reads it too: `_config.search_memo`)
 _SHARED: dict = {} # (file, arguments) -> (what its definition was worked out from, the code)

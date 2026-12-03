@@ -48,3 +48,7 @@ class turbo: # rpps.code.types.turbo
 
 class gpu: # rpps.code.kernels
     LDPC_MIN_N = 8192 # Shortest LDPC code decoded on a GPU: below it the host's decoder is as fast or faster
+
+class coding: # rpps.code.coding
+    KEPT = 256 # Loaded codes `cached` holds, the longest unused going first (every shipped one fits: about 0.5 GB)
+    IDLE = 120.0 # Seconds without use after which one goes too

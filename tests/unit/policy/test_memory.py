@@ -1,4 +1,7 @@
 """Large allocations of a known size fail before they are made (rpps._memory)"""
+import gc
+import weakref
+
 import numpy as np
 import pytest
 
@@ -51,3 +54,40 @@ def test_available_is_what_the_tightest_limit_leaves(tmp_path):
         (d/"memory.current").write_text(used + "\n")
         (d/"memory.stat").write_text("inactive_file 100\n")
     assert _memory._cgroup(tmp_path, own) == 800
+
+@pytest.fixture
+def codes(monkeypatch):
+    """An empty code cache and a clock of its own"""
+    from rpps.code import coding
+    monkeypatch.setattr(coding, "_CODES", type(coding._CODES)())
+    monkeypatch.setattr(coding, "_ALIVE", type(coding._ALIVE)())
+    now = [0.0]
+    monkeypatch.setattr(coding.time, "monotonic", lambda: now[0])
+    return coding, now
+
+A, B, C = "block/rs/204_188", "conv/k7_171_133/1_2", "conv/k7_171_133/3_4"
+
+def test_loaded_codes_age_off_by_last_use(codes, monkeypatch):
+    coding, _ = codes
+    monkeypatch.setattr(rp.code.settings.coding, "KEPT", 2)
+    first = coding.cached(A)
+    coding.cached(B)
+    assert coding.cached(A) is first # (used: now the newest)
+    coding.cached(C)
+    assert list(coding._CODES) == [A, C]
+
+def test_loaded_codes_unused_for_a_while_are_dropped(codes, monkeypatch):
+    coding, now = codes
+    monkeypatch.setattr(rp.code.settings.coding, "IDLE", 60.0)
+    held = coding.cached(A)
+    gone = weakref.ref(coding.cached(B))
+    now[0] = 50.0
+    coding.cached(B)
+    now[0] = 100.0
+    coding.cached(C)
+    assert list(coding._CODES) == [B, C] # (A: 100 s unused, B: 50)
+    assert coding.cached(A) is held # (dropped but still held: the same one, not a second copy)
+    now[0] = 200.0
+    coding.cached(C)
+    gc.collect()
+    assert list(coding._CODES) == [C] and gone() is None # (nothing held B: it was freed)
