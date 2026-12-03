@@ -46,6 +46,7 @@ import numpy as np
 
 from .. import events
 from .runner import Reporting
+from . import settings
 from .. import _config
 from ..base.control import of
 from ..base.meta import Stream
@@ -339,6 +340,7 @@ class DetectRunner(Reporting):
                 self._good += 1
             if self.kinds is None or m.kind in self.kinds:
                 self._msgs.append(m)
+        del self._msgs[:-settings.runner.MESSAGES] # (never taken: the newest are kept)
         self._meta.stream.est.update(self._sub.est)
         return out
 

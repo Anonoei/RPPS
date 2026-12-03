@@ -59,6 +59,7 @@ import numpy as np
 from .. import _config
 from ..errors import ConfigError
 from . import Plan, COUNT_MOD
+from . import settings
 
 SECTIONS = ("tx_types", "frame_types", "sequences", "assignments")
 _ABSENT = object()
@@ -169,15 +170,18 @@ class Builder:
                 return
             if any(s["table"] == tab for k, s in self.sections.items() if k == "assignments"):
                 self.assigned.append(content)
+                del self.assigned[:-settings.air.KEPT]
                 if self._plan is not None:
                     self._assign(self._plan, content)
             else:
                 self.tables_in[tab], self._plan = content, None
         elif r is not None and m.kind == r.get("events"):
             self.events.append(m.sample)
+            del self.events[:-settings.air.KEPT]
         elif r is not None and m.kind == r["kind"] and m.payload and m.crc_ok is not False and \
                 ("if" not in r or self._eval(r["if"], {k: v for k, v in f.items() if not isinstance(v, (dict, list))}, "reference if")):
             self.packets.append((m.sample, self.value(m.payload)))
+            del self.packets[:-settings.air.KEPT]
             self._fit = None
 
     # ---- the clock

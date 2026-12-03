@@ -7,6 +7,9 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- A profile receiver keeps the newest of what it used to keep for ever: `stream.control.log` and `reports`
+  (65536 entries; `log.dropped` counts the rest), untaken messages (262144), and without a profile the control
+  queues. The limits are in `rpps.profile.settings.runner` and `rpps.base.settings.control`.
 - `RPPS_SIMD=generic|avx2|avx512` caps the vector paths of every C++ kernel; it replaces `RPPS_SIMD=0`,
   `RPPS_VITERBI_ISA` and `RPPS_NO_GFNI`. `rpps._native.simd()` returns one of those three names.
 - `rpps._native` functions renamed: `mm` is `symbol_timing`, `om_sums` is `oerder_meyr_sums`, `cpm_psp` is
@@ -124,6 +127,9 @@ Analysis:
   style LDPC codes build faster.
 
 ### Fixed
+- Long-running receivers, branches, transmit schedules and plan builders no longer grow without limit.
+- Reading, capturing or collecting more than the free physical memory holds (swap not counted) raises `rpps.errors.OutOfMemory` before allocating,
+  instead of the process being killed. `RPPS_MAX_MEMORY=4G` sets a budget, `0` turns the check off.
 - Polar decoding clipped LLRs to +-30 inside the code tree, so a strong signal could decode far worse than a weak one
   (a (512, 64) code at LLRs around 200: a third of frames lost). Nothing is clipped now.
 - Threaded kernels asked the system for the core count on every call: 77 us a call in a Linux container (`lxcfs`

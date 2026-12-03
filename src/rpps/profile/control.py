@@ -306,6 +306,12 @@ class PosMap:
     def __bool__(self):
         return bool(self.a)
 
+    def trim(self, keep):
+        """Keep the newest `keep` anchors, once there are twice that (positions before them follow the first kept)"""
+        for a in (self.a, self.gaps):
+            if len(a) > 2*keep:
+                del a[:-keep]
+
     def cut(self, i):
         """Forget the anchors after input position i (they came from a pass that is being re-run)"""
         self.a = [x for x in self.a if x[0] <= i]

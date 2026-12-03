@@ -19,6 +19,7 @@ schedule, else the defaults. Those drive the steps up to the header step; a head
 802.11b PLCP builder, which knows where its payload starts) drives the steps after it.
 """
 import copy
+from collections import OrderedDict
 
 import numpy as np
 
@@ -194,7 +195,8 @@ class Runner(Reporting):
         """What a stream leaves in the runner, as it is before the first block"""
         self.messages, self._mseq, self._handed, self._input, self._said = [], 0, {}, (1.0, 0.0), ()
         self.ctx = None
-        self.changes, self._keys, self._logent, self._seq, self._calls = [], set(), {}, 0, 0
+        self.changes, self._keys, self._logent, self._seq, self._calls = [], OrderedDict(), OrderedDict(), 0, 0
+        self._added = 0 # Keys ever remembered (a checkpoint's place among them)
         self._last = {} # {(header, step, parameter): value} an "on_change" entry drove last
         self._fresh = []
         self._retired = [] # Operators a restart replaced, whose state is still to be dropped
@@ -243,7 +245,7 @@ class Runner(Reporting):
         self._calls += 1
         self._stream = data.meta.stream
         self._input = (data.meta.Fs or 1.0, data.meta.cf)
-        _control.of(self._stream)
+        self._forget()
         if self.ctx is not None:
             ctx = dict(self.ctx)
             ctx[FLUSH] = data.ctx.get(FLUSH, False)
@@ -258,6 +260,30 @@ class Runner(Reporting):
             data = self._run_span(data)
         self.ctx = dict(data.ctx)
         return self._finish(data)
+
+    def _forget(self):
+        """Before a block: drop the oldest of what would grow with the stream (everything of one block is kept until the
+        next, so whoever reads behind this runner, a branch or the caller, has it all)"""
+        keep = settings.runner
+        ctl = _control.of(self._stream)
+        ctl.managed = True
+        ctl.log.trim(keep.LOG)
+        ctl.reports.trim(keep.LOG)
+        for slot in self.slots:
+            slot.map.trim(keep.ANCHORS)
+        if len(self.messages) > keep.MESSAGES:
+            self._report("messages dropped", count=len(self.messages) - keep.MESSAGES)
+            del self.messages[:-keep.MESSAGES]
+
+    def _remember(self, key):
+        """A publication seen; False when it was already"""
+        if key in self._keys:
+            return False
+        self._keys[key] = None
+        self._added += 1
+        while len(self._keys) > settings.runner.KEYS:
+            self._keys.popitem(last=False)
+        return True
 
     def __radd__(self, data):
         """`block + runner`, so a runner goes where a stage does: `for out in src(n) + p.rx()`"""
@@ -447,9 +473,8 @@ class Runner(Reporting):
     def inject(self, entry, fields, pos, key, lead=False):
         """Fields a step outside this runner published (another branch's header, a burst cutter's labels), driving this
         runner's steps from `pos` of its input, as its own header's would"""
-        if key in self._keys:
+        if not self._remember(key):
             return
-        self._keys.add(key)
         values, _ = entry.values(fields, self.direction)
         params = {i: dict(ps) for sid, ps in values.items() for i in self._step_slots.get(sid, [])}
         if not params or not self._news(entry, params):
@@ -468,9 +493,8 @@ class Runner(Reporting):
         slots = {i: dict(params) for i in self._step_slots.get(sid, [])}
         if 0 in slots:
             self._apply(self.slots[0], slots.pop(0), pos)
-        if not slots or key in self._keys:
+        if not slots or not self._remember(key):
             return
-        self._keys.add(key)
         ch = Change()
         ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(params), -1, pos, slots, sid
         self._seq += 1
@@ -617,13 +641,14 @@ class Runner(Reporting):
     def _accept(self, origin, fields, at, out, span, step, group=None):
         """A publication: log it, and make the changes it drives (and their end, after `span` input items)"""
         key = (origin, int(at), _ctl.field_key(fields))
-        if key in self._keys:
+        if not self._remember(key):
             return
-        self._keys.add(key)
         entry_log = {"step": step, "fields": dict(fields), "at": int(at)}
         if group is not None and int(group) != int(at):
             entry_log["group"] = int(group) # Where the header these fields were read from starts
         self._logent[key] = (origin, entry_log)
+        while len(self._logent) > settings.runner.KEYS:
+            self._logent.popitem(last=False)
         _control.of(self._stream).log.append(entry_log)
         entry = self.entries.get(step) if origin >= 0 else self.framer
         if entry is None:
@@ -824,9 +849,10 @@ class Runner(Reporting):
         c.states = {id(s.op): (s.op, copy.deepcopy(st.states.get(s.op))) for s in self._span_slots() if s.op in st.states}
         c.out_pos = {id(s.op): (s.op, st.out_pos.get(s.op)) for s in self._span_slots()}
         c.changes = [ch.copy() for ch in self.changes]
-        c.keys = set(self._keys)
+        c.keys = self._added
         c.est = copy.deepcopy(st.est)
-        c.log = len(_control.of(st).log)
+        log = _control.of(st).log
+        c.log = log.dropped + len(log)
         c.mseq = self._mseq
         c.last = dict(self._last)
         self.ckpts.append(c)
@@ -846,14 +872,17 @@ class Runner(Reporting):
             if pos is not None:
                 st.out_pos[op] = pos
         self.changes = [ch.copy() for ch in c.changes]
-        self._keys = set(c.keys)
+        for _ in range(min(self._added - c.keys, len(self._keys))): # (those remembered since)
+            self._keys.popitem()
+        self._added = c.keys
         self._last = dict(c.last)
         st.est.clear()
         st.est.update(copy.deepcopy(c.est))
         # What the span published after the checkpoint is published again by the re-run (or was wrong)
         ctl = _control.of(st)
         span_ids = {id(e) for o, e in self._logent.values() if o >= self.span}
-        ctl.log = ctl.log[:c.log] + [e for e in ctl.log[c.log:] if id(e) not in span_ids]
+        i = max(c.log - ctl.log.dropped, 0)
+        ctl.log[i:] = [e for e in ctl.log[i:] if id(e) not in span_ids]
         # So are its messages
         self.messages = [m for m in self.messages if m[1] < self.span or m[0] < c.mseq]
 
@@ -883,7 +912,7 @@ class Runner(Reporting):
             if ch.s0 is not None:
                 ch.s0 = max(ch.s0, c.pos)
             self.changes.append(ch)
-            self._keys.add(ch.key)
+            self._remember(ch.key)
             entry = self.entries.get(ch.step)
             if entry is not None:
                 self._news(entry, ch.params)

@@ -17,6 +17,7 @@ import threading
 
 import numpy as np
 
+from .. import _memory
 from .. import base
 from .. import events
 from ..base import Stream, Data
@@ -165,7 +166,13 @@ class Blocks:
     def collect(self):
         """All the output joined into one array"""
         try:
-            parts = [np.asarray(b.data) for b in self._gen]
+            parts, total, check = [], 0, 0
+            for b in self._gen:
+                parts.append(np.asarray(b.data))
+                total += parts[-1].nbytes
+                if total > check: # (each time it doubles: joining them takes as much again)
+                    _memory.need(total, "collect()", "write the blocks to a sink (>>) instead of collecting them")
+                    check = 2*total
         finally:
             _close(self._gen)
         return np.concatenate(parts) if parts else np.zeros(0, dtype=np.complex64)
@@ -311,6 +318,7 @@ class File(Source):
 
     def peek(self, count, start=0):
         """`count` samples from sample `start` (fewer near the end) as an array, leaving the read position where it was"""
+        self._fits(min(int(count), self.max_samp - int(start)))
         pos, was_open = self._f.cur_samp, self._f.f is not None
         self._f.seek(start)
         try:
@@ -324,7 +332,12 @@ class File(Source):
     def read(self, count):
         """The next `count` samples as an array (not a block)"""
         self.open()
+        self._fits(min(int(count), self.max_samp - self.cur_samp))
         return self._writable(self._sense(self._f.next(int(count))))
+
+    @staticmethod
+    def _fits(count):
+        _memory.need(8*count, f"reading {count} samples", "read in blocks: source(block)")
 
     @staticmethod
     def _writable(x):
@@ -363,6 +376,7 @@ class Memory(Source):
         """The next `count` samples of a source (a Device), held: blocks as they come, then nothing more is read. The
         rate and centre are what the source settled on; dropped samples during the capture are in `.dropped`.
         skip: samples to read and throw away first (a radio just tuned can still deliver the old frequency for a while)"""
+        _memory.need(16*int(count), f"capturing {int(count)} samples", "record to a file instead (source(block) >> sink)")
         out, n, thrown = [], 0, 0
         tally = events.Tally("read", "capture", int(count))
         for blk in source(block):

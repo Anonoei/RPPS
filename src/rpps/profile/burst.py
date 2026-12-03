@@ -26,6 +26,7 @@ import logging
 
 from .. import events
 from .runner import Reporting
+from . import settings
 from ..errors import ConfigError
 
 _log = logging.getLogger("rpps.profile")
@@ -98,6 +99,7 @@ class BurstRunner(Reporting):
                 for m in msgs: # Where the burst was: its carrier, and its place in a plan
                     m.fields.setdefault(key, dict(fields))
             self._msgs += msgs
+            del self._msgs[:-settings.runner.MESSAGES] # (never taken: the newest are kept)
             self.last = run
             self.bursts += 1
         return out

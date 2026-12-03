@@ -24,20 +24,43 @@ Both directions:
         one, names the check behind `ok`
 """
 
+from . import settings
+
+class Log(list):
+    """A list that forgets its oldest entries; `dropped` counts them, so entry i is the stream's dropped + i"""
+    dropped = 0
+
+    def trim(self, keep):
+        """Down to `keep` entries, once there are twice that"""
+        n = len(self) - keep
+        if n > keep:
+            del self[:n]
+            self.dropped += n
+
 class Control:
     """The control path of one stream (`stream.control`)
 
     published, anchors, messages: what operators reported since the runner last collected them (the runner empties these)
-    log: every change the runner accepted, in order: {"step", "fields", "at"}, and "group" (where the header the fields
+    log: the changes the runner accepted, in order (the newest `rpps.profile.settings.runner.LOG`; `log.dropped` counts
+        those forgotten): {"step", "fields", "at"}, and "group" (where the header the fields
         were read from starts) when that is not "at"
     reports: what did not go as announced: late changes re-run or dropped, restarts, fields with no table row, values a
         step refused
     rerun: re-runs done; buffer: the re-run buffer's current size, in items at its first step
     """
-    __slots__ = ("published", "anchors", "messages", "log", "reports", "rerun", "buffer")
+    __slots__ = ("published", "anchors", "messages", "log", "reports", "rerun", "buffer", "managed")
     def __init__(self):
-        self.published, self.anchors, self.messages, self.log, self.reports = [], [], [], [], []
+        self.published, self.anchors, self.messages = [], [], []
+        self.log, self.reports = Log(), Log()
         self.rerun, self.buffer = 0, 0
+        self.managed = False # A profile runner empties the three lists above
+
+    def add(self, queue, item):
+        """Append to `published`, `anchors` or `messages`; with no runner to read them, only the newest are kept"""
+        queue.append(item)
+        keep = settings.control.QUEUE
+        if not self.managed and len(queue) > 2*keep:
+            del queue[:-keep]
 
     def fields(self, step=None):
         """The field sets published so far, oldest first: [(step id, fields, position)]"""
@@ -51,14 +74,17 @@ def of(stream):
 
 def publish(meta, op, fields, at, out=None, span=None, group=None):
     """Fields an op decoded (or was given, transmitting), applying from absolute input position `at` onward (see module)"""
-    of(meta.stream).published.append((op, dict(fields), int(at), None if out is None else int(out),
-                                      None if span is None else int(span), int(at) if group is None else group))
+    c = of(meta.stream)
+    c.add(c.published, (op, dict(fields), int(at), None if out is None else int(out),
+                        None if span is None else int(span), int(at) if group is None else group))
 
 def anchor(meta, op, at, out, rate=None, back=False):
     """Absolute input position `at` became item `out` of this call's output (a step that drops or inserts items)"""
-    of(meta.stream).anchors.append((op, int(at), int(out), rate, bool(back)))
+    c = of(meta.stream)
+    c.add(c.anchors, (op, int(at), int(out), rate, bool(back)))
 
 def emit(meta, op, kind, fields, bits=None, ok=None, at=0, frame=None, parts=None):
     """A decoded frame (see module): kind None takes the profile step's id"""
-    of(meta.stream).messages.append((op, kind, dict(fields or {}), None if bits is None else bits, ok, int(at),
-                                     None if frame is None else (frame, dict(parts or {}))))
+    c = of(meta.stream)
+    c.add(c.messages, (op, kind, dict(fields or {}), None if bits is None else bits, ok, int(at),
+                       None if frame is None else (frame, dict(parts or {}))))
