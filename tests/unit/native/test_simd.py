@@ -41,7 +41,8 @@ def test_the_plain_and_avx2_builds_give_the_same_results(tmp_path):
     if _accel.native is None:
         pytest.skip("no kernels")
     plain, best = run(tmp_path/"plain.npy", RPPS_SIMD="generic"), run(tmp_path/"best.npy", RPPS_SIMD="")
-    assert plain[0] == "generic" and plain[1] == best[1]
+    # (a compiler whose baseline already has AVX2 builds the plain loops with it, and says so)
+    assert plain[0] in ("generic", "avx2") and plain[1] == best[1]
     assert np.allclose(plain[2], best[2], rtol=0, atol=1e-5) # (the resampler's reads: fused multiply-adds)
     if platform.machine().lower() in ("x86_64", "amd64"): # (every x86-64 CPU CI runs on has AVX2)
         assert best[0] in ("avx2", "avx512"), "an x86-64 build without its AVX2 loops"

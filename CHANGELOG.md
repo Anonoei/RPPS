@@ -133,6 +133,8 @@ Analysis:
   style LDPC codes build faster.
 
 ### Fixed
+- Kernels built where the compiler targets AVX2 or FMA by default (Ubuntu 26.04's `x86-64-v3`, `-march=native`)
+  gave different last bits on different paths: they are built without fused multiply-adds, but for the resampler's.
 - Long-running receivers, branches, transmit schedules and plan builders no longer grow without limit, and
   `rp.code.cached` no longer keeps every code for ever: one unused for 120 s goes, 256 at most are kept
   (`rpps.code.settings.coding`), and the freed memory is handed back (Linux).

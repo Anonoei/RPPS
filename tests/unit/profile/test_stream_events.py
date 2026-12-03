@@ -13,7 +13,11 @@ def ble(tmp_path_factory):
     (d/"in.bin").write_bytes(bytes(range(60)))
     assert cli.main(["tx", "ble/adv", str(d/"x.cf32"), "--rate", "1e6", "--in", str(d/"in.bin"), "--packet", "20",
                      "--field", "type=2"]) == 0
-    return rp.profile.load("ble/adv"), np.fromfile(d/"x.cf32", np.complex64)
+    x = np.fromfile(d/"x.cf32", np.complex64)
+    # (a floor of noise: without it the burst cutter's is the filter's rounding residue, which moves with the cut)
+    rng = np.random.default_rng(0)
+    x += (1e-3*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    return rp.profile.load("ble/adv"), x
 
 def receive(p, x, size):
     seen = []
