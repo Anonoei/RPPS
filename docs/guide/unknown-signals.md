@@ -19,7 +19,8 @@ python -m rpps profile capture.cf32 --fs 2e6 --config my_config --only   # try y
 ```
 
 It lists the signals, shows what it is trying with the share done and the time left, prints each profile as it
-finishes, then a summary table. `-v` adds each step's notes, `--signals 0,3` or `--freq` picks signals, `--timing` says
+finishes, then a summary table. With `--table` a signal is one line (its frequency and status, in columns when there are
+many) and the steps aren't printed: `--out` or `--json` keeps them. `-v` adds each step's notes, `--signals 0,3` or `--freq` picks signals, `--timing` says
 what took longest. `python -m rpps survey` and `solve` do one part alone; on a live radio see
 [examples/live_profile.py](https://github.com/Anonoei/RPPS/blob/main/examples/live_profile.py).
 
@@ -56,7 +57,7 @@ The blind tools start on at least 65536 symbols (`rpps.analysis.settings.streams
 | `jobs=8` | signals at once, each in a process (the shell does this by default) |
 | `signals=`, `freq=` | only these |
 | `seconds=` | how much of the capture each signal is run over |
-| `blind=False` | no blind tools: much faster where no definition fits |
+| `blind=False` | no blind searches or other readings of a signal: only the definitions are tried |
 | `budget=` | seconds of work a signal, then it is left unfinished |
 | `device=True` | the channel bank on a GPU ([Device kernels](../contributing.md#device-kernels-gpu)) |
 

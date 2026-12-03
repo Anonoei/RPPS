@@ -7,55 +7,38 @@ what to use instead.
 ## Unreleased
 
 ### Added
-- `rpps profile --table`: a line a signal with its frequency and status, in columns when there are many,
-  redrawn in place, instead of each profile's steps.
 - A Speed guide: measuring, tuning definitions, speed arguments, environment variables and GPU support.
 - GPU acceleration on consumer hardware (`pip install rpps[gpu]`): WebGPU on the graphics driver (DirectX 12 on
   Windows, Vulkan on Linux). Measured on one AMD integrated GPU on Linux only.
 - `rp.analysis.profile` reports as it goes: `progress=` gets an `rp.analysis.SignalEvent` (an `rp.Event`) for what is
-  found and tried, with percent done and time left, and each signal's profile as soon as it is final.
+  found and tried, with percent done and time left, and each signal's profile once it is final.
 - `rp.analysis.profile(seconds=, max_seconds=, budget=)`; `paths=` takes directories of your own definitions.
 - A profile that holds the code found and more is named when its own checks pass, or listed as possible when it has
   none. `rp.profile.unreachable(name)` says why a search can never name one.
 - `SignalProfile.seconds`, `.carries_data`, `.text(short=True)`.
 - `rpps profile`: live progress, a summary table, `.npy` and SigMF files, `--config`/`--only`, `--out` (resumable),
-  `--jobs`, `--freq`, `--seconds`, `--budget`, `--timing`, `-v`.
+  `--jobs`, `--freq`, `--seconds`, `--budget`, `--timing`, `-v`, and `--table` (a line a signal, redrawn in place).
 - `rpps check <config directory>` checks every definition in it.
 
 ### Changed
-- Faster `rp.analysis.survey` (symbol rates estimated in threads, each signal channelized as its bins of one FFT) and `rp.analysis.profile` (profile definitions read
-  once a search, a cheaper spectral floor).
-- `rp.analysis.profile(blind=False)` also leaves out the blind framing, block-code and burst searches, the cyclic
-  spectrum and its second pass, and other readings of a signal.
 - `rp.analysis.identify` and `profile` try only the selected definitions (`rp.selecting`) in the convolutional, block,
   Reed-Solomon, interleaver and HDLC scans, and no longer those tagged `example`.
+- `rp.analysis.profile(blind=False)` also leaves out the blind framing, block-code and burst searches, the cyclic
+  spectrum and its second pass, and other readings of a signal.
 - `rp.analysis.profile` tries configured block and product codes on the frames it finds, with `blind=False` too
   (`rp.analysis.identify.scan_frames`).
-- Much faster blind convolutional detection. The configured codes and unknown puncture patterns are first screened by
-  their annihilators (syndrome checks: sets of sent bits that XOR to zero, `rpps.analysis.code.conv.checks`), and only
-  what shows goes to the Viterbi decoder: the punctured search is about 4x faster with kernels, the configured scan
-  about 2x, and both far more without kernels.
-- The blind Reed-Solomon scan is about 2.4x faster with kernels, with the same results: words that decode are counted
-  in one kernel call from running syndromes, a phase's third probe word is decoded only when it can matter, and inverted
-  bits are not scanned again for codes inversion cannot change (the CCSDS RS(255, 223)).
-- Reed-Solomon and BCH decoding with kernels is faster, most for uncorrectable words (the blind scan's kernel about
-  1.9x): no division in a field multiply, and a locator that cannot have its roots is refused before the root search.
-- The blind Reed-Solomon scan counts its zero-syndrome words in the kernel too, with the same results.
-- Blind analysis no longer builds the quasi-cyclic LDPC codes too long for the bits it has.
-- Faster blind analysis. With the same results: a stream that is another's bits inverted (a half turn of QPSK) is not
-  scanned again for convolutional codes or frames behind a marker; the Reed-Solomon searches build their tables and
-  deinterleave once; the annihilators build about 1.5x faster; the block-code length search ranks on several threads
-  (`rp.analysis.settings.linear.THREADS`); a Forney interleaver without state is quicker.
-- `rp.analysis.identify.solve_framed` is about twice as fast on a payload nothing is found in: a half turn of one that
-  had nothing gets only the scrambler and framing searches (`solve(codes=False)`).
-- A Reed-Solomon scan is kept by what it scanned, so the blind pass over a window no longer repeats it (`identify`
-  outside a profile search).
-- Faster: no far wider fixed-rate profile is tried on a signal a linear receiver holds cleanly; a search narrowed to
-  named config paths no longer walks the config tree at every lookup; listing definitions starts threads only on slow
-  storage; DVB-S2 style LDPC codes build faster.
 - `rp.analysis.profile(jobs=)` gives each process a batch of the signals, read through one channel bank (its profiles
   are done a batch at a time).
 - A profile prints within 80 columns, and names its signal by the frequency the survey lists.
+- Faster blind convolutional detection: configured codes and unknown puncture patterns are first screened by syndrome
+  checks (`rpps.analysis.code.conv.checks`), and only what shows goes to the Viterbi decoder. With kernels the punctured
+  search is about 4x faster and the configured scan about 2x, more without them.
+- Faster Reed-Solomon and BCH: the blind Reed-Solomon scan is over 2.4x faster with kernels, decoding with them is
+  faster (most for uncorrectable words), and a scan is not repeated on the same bits.
+- `rp.analysis.identify.solve_framed` is about twice as fast on a payload nothing is found in.
+- Faster `rp.analysis.survey` and `profile` generally: less work repeated across inverted or half-turned streams,
+  signals and lookups; symbol rates estimated in threads; no needless QC-LDPC or fixed-rate profile attempts; DVB-S2
+  style LDPC codes build faster.
 
 ### Fixed
 - `rp.analysis.profile` ran the PSK trellis-code search on 16QAM and 16APSK, where it cannot hold and could take

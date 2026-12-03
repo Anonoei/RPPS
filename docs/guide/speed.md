@@ -113,7 +113,7 @@ file, built ahead by `python -m rpps cache`). Edits are then not seen until a re
 | `jobs=8` | `--jobs 8` | signals at once, each in a process (the shell does this by default) |
 | `signals=`, `freq=` | `--signals`, `--freq` | only these |
 | `seconds=` | `--seconds` | how much of the capture each signal is run over |
-| `blind=False` | `--no-blind` | no blind tools: much faster where no definition fits |
+| `blind=False` | `--no-blind` | no blind searches or other readings of a signal: only the definitions are tried |
 | `budget=` | `--budget` | seconds of work a signal, then it is left unfinished |
 | `tags=` | | only definitions with these tags |
 | `device=True` | | the channel bank on a GPU |
