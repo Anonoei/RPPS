@@ -74,6 +74,9 @@ Documentation:
   machine.
 
 ### Changed
+- Polar decoding's box-plus is computed in the form that keeps its precision at large LLRs (the old one was off by
+  2e-4 at +-30); the kernel is 2-3x faster for it. The mixture fit (modulation detection) is 1.3-5x faster on square
+  and rectangular QAM.
 - Faster kernels, the same results: LDPC min-sum and max-log SISO run four words side by side on AVX2 (2-5x on one
   thread); square and rectangular QAM demap an axis at a time (2-21x from 16QAM to 256QAM); BCH words with errors in
   long frames (7-27x); polar list decoding (3.6x); `matrix_mf` and `despread` on several threads. Complex `agc` and `squelch` loops (1.6-7x) and LMS equalizer decisions

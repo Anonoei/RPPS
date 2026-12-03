@@ -20,13 +20,41 @@ namespace rpps::polar {
 
 namespace {
 
-inline double clip(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
+// log(1 + e^-x) for x >= 0: cubic Hermite from values and slopes every 1/RES (error under 1e-13), 0 past TOP (e^-40)
+constexpr double TOP = 40.0, RES = 256.0;
+struct Softplus {
+    std::vector<double> v, d; // the value, and the slope times the spacing
+    Softplus() : v(static_cast<size_t>(TOP*RES) + 2), d(v.size()) {
+        for (size_t i = 0; i < v.size(); i++) {
+            const double x = i/RES;
+            v[i] = std::log1p(std::exp(-x));
+            d[i] = -1.0/(1.0 + std::exp(x))/RES;
+        }
+    }
+    double operator()(double x) const {
+        if (!(x < TOP)) return 0.0;
+        const double u = x*RES;
+        const size_t i = static_cast<size_t>(u);
+        const double f = u - static_cast<double>(i), step = v[i + 1] - v[i];
+        return v[i] + f*(d[i] + f*(3*step - 2*d[i] - d[i + 1] + f*(d[i] + d[i + 1] - 2*step)));
+    }
+};
 
-// The reference's exact box-plus: 2 atanh(tanh(a/2) tanh(b/2)), arguments clipped to +-30, the product to +-(1 - 1e-15)
-inline double box(double a, double b) {
-    const double t = std::tanh(clip(a, -30.0, 30.0)/2)*std::tanh(clip(b, -30.0, 30.0)/2);
-    return 2*std::atanh(clip(t, -1 + 1e-15, 1 - 1e-15));
+const Softplus &softplus() {
+    static const Softplus t;
+    return t;
 }
+
+// The reference's exact box-plus, 2 atanh(tanh(a/2) tanh(b/2)) with a, b clipped to +-30, as its equal
+// sign(a b) min(|a|, |b|) + log(1 + e^-|a+b|) - log(1 + e^-|a-b|): no transcendental calls
+inline double box(const Softplus &f, double a, double b) {
+    const double x = std::min(std::fabs(a), 30.0), y = std::min(std::fabs(b), 30.0);
+    const double lo = std::min(x, y), v = lo + (f(x + y) - f(std::fabs(x - y)));
+    return (a < 0) != (b < 0) ? -v : v;
+}
+
+// A path's penalty for a bit against the LLR L: log(1 + e^-L)
+inline double penalty(const Softplus &f, double L) { return L >= 0 ? f(L) : f(-L) - L; }
 
 struct Path {
     std::vector<std::vector<double>> L; // L[d]: the LLRs of the node at depth d (N >> d of them)
@@ -39,6 +67,7 @@ struct Path {
 struct Decoder {
     int n, N, size;
     const uint8_t *frozen;
+    const Softplus &f = softplus();
     std::vector<Path> paths, next;
     std::vector<double> cand;
     std::vector<int> idx, uses;
@@ -64,7 +93,7 @@ struct Decoder {
         const int P = static_cast<int>(paths.size());
         if (frozen[i0]) {
             for (auto &p : paths) {
-                p.pm += logaddexp(0.0, -p.L[n][0]);
+                p.pm += penalty(f, p.L[n][0]);
                 p.u[i0] = 0; p.X[n][0] = 0;
             }
             return;
@@ -72,8 +101,8 @@ struct Decoder {
         cand.resize(static_cast<size_t>(2*P));
         for (int q = 0; q < P; q++) {
             const double Li = paths[q].L[n][0];
-            cand[q] = paths[q].pm + logaddexp(0.0, -Li);
-            cand[P + q] = paths[q].pm + logaddexp(0.0, Li);
+            cand[q] = paths[q].pm + penalty(f, Li);
+            cand[P + q] = paths[q].pm + penalty(f, -Li);
         }
         idx.resize(static_cast<size_t>(2*P));
         std::iota(idx.begin(), idx.end(), 0);
@@ -105,7 +134,7 @@ struct Decoder {
         for (auto &p : paths) {
             const double *a = p.L[d].data(), *c = a + h;
             double *o = p.L[d + 1].data();
-            for (int k = 0; k < h; k++) o[k] = box(a[k], c[k]);
+            for (int k = 0; k < h; k++) o[k] = box(f, a[k], c[k]);
         }
         node(d + 1, i0);
         for (auto &p : paths) { // The left child's bits, then the right child's LLRs

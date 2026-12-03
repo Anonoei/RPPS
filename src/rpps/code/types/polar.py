@@ -73,8 +73,11 @@ def bhattacharyya_order(N, design_db=0.0):
 ORDERS = {"pw": lambda N, db: pw_order(N), "bhattacharyya": bhattacharyya_order}
 
 def box(a, b):
-    """LLR of the parity of two bits (exact box-plus)"""
-    return 2*np.arctanh(np.clip(np.tanh(np.clip(a, -30, 30)/2)*np.tanh(np.clip(b, -30, 30)/2), -1 + 1e-15, 1 - 1e-15))
+    """LLR of the parity of two bits (exact box-plus), of LLRs clipped to +-30"""
+    # 2 atanh(tanh(a/2) tanh(b/2)) as sign(a b) min + two logarithms: the product near 1 loses digits (2e-4 at 30)
+    x, y = np.minimum(np.abs(a), 30.0), np.minimum(np.abs(b), 30.0)
+    v = np.minimum(x, y) + (np.log1p(np.exp(-(x + y))) - np.log1p(np.exp(-np.abs(x - y))))
+    return np.where(np.signbit(a) != np.signbit(b), -v, v)
 
 def sc(llr, decide):
     """Successive-cancellation decoding of frames (W, N) of LLRs, every frame at once. decide(i, L) -> (W,) bits: u_i of
