@@ -209,3 +209,21 @@ def test_ldpc_native_matches_numpy(level):
             ref = dec.layered(llr)
     np.testing.assert_array_equal(nat[1], ref[1])
     np.testing.assert_array_equal(nat[0][nat[1]], ref[0][ref[1]])
+
+
+@pytest.mark.parametrize("B, iters, threads", [(4, 1, 1), (7, 20, 1), (33, 20, 2), (64, 12, 1)])
+def test_ldpc_lanes_match_one_codeword_at_a_time(monkeypatch, B, iters, threads):
+    """Min-sum side by side in vector lanes (irregular degrees, words converging at different iterations or never)"""
+    rng = np.random.default_rng(B)
+    n, deg = 200, rng.integers(2, 9, 90).astype(np.int64)
+    var = np.concatenate([rng.choice(n, d, replace=False) for d in deg]).astype(np.int64)
+    cstart = np.concatenate([[0], np.cumsum(deg)[:-1]]).astype(np.int64)
+    rows = rng.permutation(len(deg)).astype(np.int64)
+    llr = rng.choice([1.0, 3.0, 12.0], (B, 1))*(1 + 0.8*rng.standard_normal((B, n)))
+    llr[0, :5] = 0.0 # (ties and zeros)
+    llr[1] = np.round(llr[1])
+    run = lambda: _accel.native.ldpc_minsum(llr, var, cstart, deg, rows, iters, 0.75, threads)
+    monkeypatch.setenv("RPPS_NO_LANES", "1")
+    want = run()
+    monkeypatch.delenv("RPPS_NO_LANES")
+    assert all(np.array_equal(a, b) for a, b in zip(want, run()))

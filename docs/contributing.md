@@ -112,7 +112,7 @@ Stages look `rpps._accel.native` up when they run, so tests can switch it off.
 | `RPPS_THREADS=n` | threads for kernels and executors that spread work |
 | `RPPS_CONFIG` | extra config directories |
 | `RPPS_SIMD=generic\|avx2\|avx512` | cap the vector paths (never above the CPU's); the shared hot loops take the first value they see |
-| `RPPS_NO_LANES=1` | batch Viterbi one sequence at a time |
+| `RPPS_NO_LANES=1` | batch Viterbi and LDPC min-sum one codeword at a time |
 | `RPPS_BUILD_JOBS=n` | files the build compiles at once (default: one a CPU) |
 
 **Layout.** One folder per package the kernels serve (`signal/`, `sync/`, `wave/`, `symbol/`, `code/`, `math/`,

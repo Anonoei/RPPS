@@ -1,9 +1,12 @@
 // LDPC decoders (rpps/code/types/ldpc.py). Codewords are independent: batches run on several threads.
 #include "core/common.hpp"
 #include "core/parallel.hpp"
+#include "simd/cpu.hpp"
 #include "core/math.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <cstdlib>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -43,6 +46,93 @@ inline double phi(const double *table, double x) {
     return table[i] + f*(table[i + 1] - table[i]);
 }
 
+// ---------------------------------------------------------------- min-sum, four codewords side by side
+// The tables are the same for every codeword, so a variable's four values are one contiguous load (no gathers) and a check
+// update is a few vector operations on four codewords. The arithmetic is ldpc_layered's, operation for operation (alpha
+// times a sign of +-1 times the minimum is alpha times the minimum with its sign bit set), so the bits are the same. A
+// codeword that converges leaves its lane to the next one.
+#ifdef RPPS_X86
+constexpr int LANES = 4;
+// Several threads each hold LANES codewords' totals and messages: past this many bytes they leave the caches and one
+// codeword a thread is quicker (DVB-S2's 64800-bit frames on 16 threads: 0.85x)
+constexpr long long LANES_BYTES = 4 << 20;
+
+struct Tables {
+    const int64_t *var, *cstart, *deg, *rows;
+    long long N, E, M, R;
+};
+
+// One layered iteration over total (N, 4) and r (E, 4); q: room for a check's edges. Returns the lanes with a check
+// that does not hold
+RPPS_TARGET("avx2")
+int minsum_pass(const Tables &t, double alpha, double *total, double *r, double *q, int active) {
+    const __m256d sign = _mm256_set1_pd(-0.0), zero = _mm256_setzero_pd(), al = _mm256_set1_pd(alpha);
+    for (long long k = 0; k < t.R; k++) {
+        const long long c = t.rows[k], e0 = t.cstart[c], d = t.deg[c];
+        __m256d min1 = _mm256_set1_pd(INF), min2 = min1, i1 = zero, neg = zero;
+        for (long long j = 0; j < d; j++) {
+            const __m256d v = _mm256_sub_pd(_mm256_loadu_pd(total + t.var[e0 + j]*4), _mm256_loadu_pd(r + (e0 + j)*4));
+            _mm256_storeu_pd(q + j*4, v);
+            neg = _mm256_xor_pd(neg, _mm256_cmp_pd(v, zero, _CMP_LT_OQ));
+            const __m256d a = _mm256_andnot_pd(sign, v);
+            const __m256d lt = _mm256_cmp_pd(a, min1, _CMP_LT_OQ); // (the first of equal minima, as argmin)
+            min2 = _mm256_blendv_pd(_mm256_min_pd(a, min2), min1, lt);
+            min1 = _mm256_blendv_pd(min1, a, lt);
+            i1 = _mm256_blendv_pd(i1, _mm256_set1_pd(static_cast<double>(j)), lt);
+        }
+        const __m256d m1 = _mm256_mul_pd(al, min1), m2 = _mm256_mul_pd(al, min2);
+        for (long long j = 0; j < d; j++) {
+            const __m256d v = _mm256_loadu_pd(q + j*4);
+            const __m256d mine = _mm256_cmp_pd(i1, _mm256_set1_pd(static_cast<double>(j)), _CMP_EQ_OQ);
+            const __m256d flip = _mm256_and_pd(sign, _mm256_xor_pd(neg, _mm256_cmp_pd(v, zero, _CMP_LT_OQ)));
+            const __m256d nr = _mm256_xor_pd(_mm256_blendv_pd(m1, m2, mine), flip);
+            _mm256_storeu_pd(r + (e0 + j)*4, nr);
+            _mm256_storeu_pd(total + t.var[e0 + j]*4, _mm256_add_pd(v, nr));
+        }
+    }
+    int bad = 0;
+    for (long long c = 0; c < t.M && (bad & active) != active; c++) {
+        __m256d par = zero;
+        for (long long j = 0; j < t.deg[c]; j++)
+            par = _mm256_xor_pd(par, _mm256_cmp_pd(_mm256_loadu_pd(total + t.var[t.cstart[c] + j]*4), zero, _CMP_LT_OQ));
+        bad |= _mm256_movemask_pd(par);
+    }
+    return bad;
+}
+
+// Codewords taken from `next` until none is left
+void minsum_lanes(const Tables &t, const double *llr, long long B, int iters, double alpha, std::atomic<long long> &next,
+                  bool *hard, bool *conv) {
+    long long dmax = 0;
+    for (long long c = 0; c < t.M; c++) dmax = std::max<long long>(dmax, t.deg[c]);
+    std::vector<double> total(static_cast<size_t>(t.N*LANES), 0.0), r(static_cast<size_t>(t.E*LANES), 0.0),
+        q(static_cast<size_t>(dmax*LANES));
+    long long word[LANES] = {-1, -1, -1, -1};
+    int done_iters[LANES] = {0, 0, 0, 0};
+    int active = 0;
+    const auto take = [&](int l) {
+        const long long b = next.fetch_add(1);
+        if (b >= B) { word[l] = -1; active &= ~(1 << l); return; }
+        word[l] = b; done_iters[l] = 0; active |= 1 << l;
+        for (long long v = 0; v < t.N; v++) total[v*LANES + l] = llr[b*t.N + v];
+        for (long long e = 0; e < t.E; e++) r[e*LANES + l] = 0.0;
+    };
+    for (int l = 0; l < LANES; l++) take(l);
+    while (active) {
+        const int bad = minsum_pass(t, alpha, total.data(), r.data(), q.data(), active);
+        for (int l = 0; l < LANES; l++) {
+            if (word[l] < 0) continue;
+            const bool ok = !(bad & (1 << l));
+            if (!ok && ++done_iters[l] < iters) continue;
+            const long long b = word[l];
+            for (long long v = 0; v < t.N; v++) hard[b*t.N + v] = total[v*LANES + l] < 0;
+            conv[b] = ok;
+            take(l);
+        }
+    }
+}
+#endif
+
 // Layered decoding (rpps/code/types/ldpc.py layered): the checks in `rows` order (a colouring's layers one after the
 // other: within a layer no two checks share a variable, so going row by row gives what the numpy decoder's layer at a
 // time does). For each check: q = total - r (the variable's value without this check), the sign product, then
@@ -69,6 +159,16 @@ py::tuple ldpc_layered(carray<double> llr, carray<int64_t> var_a, carray<int64_t
     bool *hd = hard.mutable_data(), *cv = conv.mutable_data();
     {
         py::gil_scoped_release nogil;
+#ifdef RPPS_X86
+        // Side by side only when the batch fills the lanes of every thread: fewer words are quicker a thread each
+        const int T = thread_count(1LL << 40, threads);
+        if (!SP && iters > 0 && B >= static_cast<long long>(LANES)*T && (T == 1 || (N + E)*LANES*8 <= LANES_BYTES)
+            && simd_level() >= Simd::avx2 && !std::getenv("RPPS_NO_LANES")) {
+            const Tables tables{var, cstart, deg, rows, N, E, M, R};
+            std::atomic<long long> next{0};
+            parallel_for(T, T, [&](long long) { minsum_lanes(tables, ch_all, B, iters, alpha, next, hd, cv); });
+        } else
+#endif
         parallel_for(B, threads, [&](long long b) {
             const double *ch = ch_all + b*N;
             std::vector<double> total(ch, ch + N), r(E, 0.0), q, p;
