@@ -77,6 +77,7 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 | Which blind tool answers which question | `rpps.analysis` |
 | Parallel region, batch kernels | `rpps.parallel` |
 | Effort levels and measured gains | `rpps._effort` |
+| Making it faster | `docs/guide/speed.md` |
 | How to use it for a task | `docs/guide/*.md` |
 | Setup, test markers, kernel pitfalls, CI, releases | `docs/contributing.md` |
 | Everything at once | `docs/llms-full.txt` (after `python tools/gen_docs.py`) |

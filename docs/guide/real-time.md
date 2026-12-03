@@ -1,5 +1,7 @@
 # Real time
 
+For every way to make a chain faster (settings, definitions, environment variables, GPUs), see [Speed](speed.md).
+
 ```python
 # docs: skip
 blocks = rp.source.Device("hackrf", cf=915e6, Fs=10e6)(65536).threaded(drop=True)  # the radio is read in a thread of its own

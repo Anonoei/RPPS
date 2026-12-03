@@ -97,7 +97,7 @@ What is in each part of RPPS, and what is not yet.
     - [ ] The rest: [Systems without a profile](#systems-without-a-profile)
 - [X] [Parallel](https://github.com/Anonoei/RPPS/tree/main/src/rpps/parallel): a profile's per-frame work on threads or processes, batch kernels
     - [X] GPU (WebGPU through wgpu-py): LDPC, BCH, demapping, the front, FFTBank
-    - [ ] CUDA backend for compute hardware (the same operations, `rpps._gpu`; the CuPy kernels are in git history before
+    - [ ] CUDA / ROCm backend for compute hardware (the same operations, `rpps._gpu`; the CuPy kernels are in git history before
       the move to WebGPU)
     - [ ] FPGA backend
 - [X] [Analysis](https://github.com/Anonoei/RPPS/tree/main/src/rpps/analysis): blind survey and identification of unknown signals

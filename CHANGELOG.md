@@ -7,6 +7,7 @@ what to use instead.
 ## Unreleased
 
 ### Added
+- A Speed guide: measuring, tuning definitions, speed arguments, environment variables and GPU support.
 - GPU acceleration on consumer hardware (`pip install rpps[gpu]`): WebGPU on the graphics driver (DirectX 12 on
   Windows, Vulkan on Linux). Measured on one AMD integrated GPU on Linux only.
 - `rp.analysis.profile` reports as it goes: `progress=` gets an `rp.analysis.SignalEvent` (an `rp.Event`) for what is

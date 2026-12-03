@@ -1,0 +1,179 @@
+# Speed
+
+How to make a receiver faster: what to measure, what to change in your own definitions, and which arguments and
+environment variables there are. Running a radio live (threads, gaps, several signals) is in [Real time](real-time.md).
+
+## Measure first
+
+| Question | Tool |
+|---|---|
+| Which operator is slow? | `out.stream.load()`: each operator's time as a fraction of the signal's (1.0 is real time) |
+| Does it keep up? | `out.stream.realtime(window=2)`: the busiest thread (`<= 1.0` keeps up) |
+| What took a blind search so long? | `rpps profile ... --timing` |
+| Are the C++ kernels loaded? | `rpps._accel.available()` |
+
+The largest single factor is usually the native kernels (`rpps._native`): the per-sample loops and decoders run in C++
+and release the GIL. Without them RPPS runs its Python reference loops. They are built with the package; in a source
+checkout, build them with `python tools/builder.py -c`, and rebuild when an import warns that they are stale.
+
+Benchmarks in a source checkout:
+
+| Script | Measures |
+|---|---|
+| `tools/bench_stages.py` | stages, with and without the kernels |
+| `tools/bench_effort.py` | what each effort level costs and gains |
+| `tools/bench_parallel.py 64 4` | the DVB-S2 parallel region; `--device` on a GPU |
+| `tools/bench_device.py` | each GPU kernel against the host, by batch size |
+
+Measure on an idle machine, since kernels and executors use every core.
+
+## Effort: speed against sensitivity
+
+`fast`, `balanced` (the default) and `max` set how hard decoders, demappers and timing recovery work.
+
+```python
+import rpps as rp
+
+old = rp.set_effort("fast")     # from now on
+with rp.effort("max"):          # for a block of code
+    pass
+rp.set_effort(old)
+```
+
+From the shell, `RPPS_EFFORT=fast python ...` sets it for a process, and `rpps rx --effort fast` for a receive.
+`rpps rx` always applies its `--effort` (default `balanced`), so use the flag there, not the variable.
+
+`fast` halves decoder iterations and polar lists, uses max-log demapping and cubic timing interpolation: it needs more
+SNR to decode. `max` goes the other way. A level scales what a definition says, and can change mid-stream. The table of
+every setting, with measured gains and rates, is in [`rpps._effort`](../api/rpps.md#rpps._effort).
+
+## Your own definitions and profiles
+
+| Change | Why it helps |
+|---|---|
+| Lower a code's `iters` (LDPC, turbo, product codes) or `list` (polar) | decoding is often most of the time; effort scales these |
+| `"maxlog": true` on a turbo code | cheaper than exact log-MAP |
+| Use block estimators for sync rather than per-sample loops | block estimation over windows is the first-class path; try a method without editing the file: `rp.profile.load(name, sync={"timing": {"method": "oerder_meyr"}})`, or `rpps rx --sync timing=oerder_meyr` |
+| Use `known` or `fixed` timing where the grid is known | skips the estimator (a loopback or a synthetic test) |
+| Add `"parallel": "<step id>"` | the per-frame rest of the chain can use more cores or a GPU |
+| Ask only for the messages you need: `p.rx(kinds={...})`, `rpps rx --kinds` | only the steps those need are built |
+| Sample at no more than the chain needs | cost follows the sample rate; from 4 samples per symbol up, balanced timing interpolation is cubic, the cheapest |
+
+After a change, check that it still decodes: `python -m rpps check <profile or file.json> --loopback`. The keys a step
+or a definition takes are listed by `python -m rpps steps` and `python -m rpps keys <resource>`.
+
+## More than one core
+
+**Threads along the chain.** For a stream, give the source and each stage a thread of its own:
+
+```python
+# docs: skip
+blocks = rp.source.Device("hackrf", cf=915e6, Fs=10e6)(65536).threaded(drop=True)
+for out in blocks.pipelined(rx):
+    ...
+```
+
+`threaded(drop=True)` discards blocks when the stages fall behind, instead of waiting. Longer blocks cost less per
+sample, at a block's latency (`rpps rx --block`, default 65536).
+
+**Frames in parallel.** A profile that marks its parallel region runs the work after frame sync and the header in
+batches:
+
+```python
+# docs: skip
+rx = p.rx(parallel=rp.parallel.Parallel("thread", workers=4, max_batch=16))
+```
+
+| `Parallel` argument | Meaning |
+|---|---|
+| `executor` | `"inline"` (one thread, batched; the default), `"thread"` or `"process"` (no shared GIL, so what stays Python scales) |
+| `workers` | threads or processes (default: `RPPS_THREADS`, else the CPU count) |
+| `max_batch` | frames of one kind run together (default 16) |
+| `device` | run the region's kernels on a GPU (inline or thread executor only) |
+
+Not every chain can be split: a step that keeps state across frames cannot be inside the region. See
+[`rpps.parallel`](../api/parallel.md) and [Profiles](profiles.md#more-than-one-core).
+
+**A process per signal.** When one process is not enough, see
+[More than one signal](real-time.md#more-than-one-signal).
+
+## Starting faster: the config cache
+
+Every lookup checks the config's files, so an edit is used at once. On a hard disk or a network share that is slow.
+Take the config as it is with `rp.config_cache(True)` (memory) or `rp.config_cache(True, disk=True)` (also one local
+file, built ahead by `python -m rpps cache`). Edits are then not seen until a refresh:
+[Reading the config once](definitions.md#reading-the-config-once).
+
+## Blind searches
+
+`rp.analysis.profile` and `rpps profile` do much more work than a known profile. Narrow it:
+
+| Python | Shell | Effect |
+|---|---|---|
+| `jobs=8` | `--jobs 8` | signals at once, each in a process (the shell does this by default) |
+| `signals=`, `freq=` | `--signals`, `--freq` | only these |
+| `seconds=` | `--seconds` | how much of the capture each signal is run over |
+| `blind=False` | `--no-blind` | no blind tools: much faster where no definition fits |
+| `budget=` | `--budget` | seconds of work a signal, then it is left unfinished |
+| `tags=` | | only definitions with these tags |
+| `device=True` | | the channel bank on a GPU |
+
+`rp.select_tags` and `rp.select_paths` narrow what every blind tool tries.
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `RPPS_EFFORT=fast\|balanced\|max` | the effort level at start |
+| `RPPS_THREADS=n` | threads for kernels and executors that spread work (default: the CPU count) |
+| `RPPS_DEVICE=none\|wgpu` | `none`: never use a GPU; `wgpu`: require it, a software adapter too |
+| `RPPS_CONFIG_CACHE=1\|disk` | start with the config cache on (memory, or memory and disk) |
+| `RPPS_CACHE_DIR=dir` | where the disk cache is kept (default: the user's cache directory) |
+| `RPPS_CONFIG_TAGS=a,b` | blind tools try only definitions with these tags |
+| `RPPS_CONFIG_BLIND=name,name` | blind tools try only these config paths |
+| `RPPS_CONFIG_SHIPPED=0` | leave the shipped definitions out |
+| `OPENBLAS_NUM_THREADS=1` | stops OpenBLAS spinning between calls, which can slow everything around it |
+
+For finding a fault or comparing paths, not for speed:
+
+| Variable | Effect |
+|---|---|
+| `RPPS_NO_NATIVE=1` | never load the C++ kernels |
+| `RPPS_VITERBI_ISA=generic\|avx2\|avx512` | the vector path of the batch Viterbi (else the widest the CPU has) |
+| `RPPS_NO_LANES=1` | batch Viterbi one sequence at a time |
+| `RPPS_NO_GFNI=1` | the scalar loop of the blind Reed-Solomon count |
+
+## GPUs (WebGPU)
+
+```
+pip install rpps[gpu]
+```
+
+RPPS reaches the GPU through [wgpu-py](https://github.com/pygfx/wgpu-py), on the graphics driver: Vulkan on Linux,
+DirectX 12 on Windows, Metal on macOS. No CUDA or ROCm toolkit is needed. Nothing uses the GPU unless asked, and
+without a usable one the host runs instead.
+
+| Ask with | What runs on the GPU |
+|---|---|
+| `Parallel("thread", device=True)` | the region's layered min-sum LDPC decoding, BCH syndromes and soft demapping |
+| a step's `"device": true` | frame sync's preamble correlation, and `mat` timing |
+| `FFTBank(..., device=True)` | the channel bank's transforms |
+
+- **Small work stays on the host,** where it is faster: short LDPC codes, small batches to demap, short searches and
+  banks. The cutoffs are `settings.gpu.LDPC_MIN_N` (`rpps.code`), `settings.gpu` (`rpps.symbol`),
+  `settings.frame.GPU_MIN` (`rpps.sync`) and `settings.fftbank.GPU_MIN` (`rpps.signal`).
+- **`max` effort decodes LDPC on the host** (sum-product).
+- **Single precision.** The host is the reference.
+- **Tested hardware is limited:** one AMD integrated GPU on Linux, which the cutoffs were measured on. Windows,
+  DirectX 12, NVIDIA and Intel are untested. Measure yours with `python tools/bench_device.py`.
+- **wgpu's own variables** choose the adapter: `WGPU_BACKEND_TYPE`, `WGPUPY_WGPU_ADAPTER_NAME`.
+
+## CUDA and ROCm
+
+There is no CUDA or ROCm backend today; the only GPU path is WebGPU above. A backend for compute hardware is on the
+[roadmap](../roadmap.md): it would implement the same device operations (`rpps._gpu`) as the WebGPU one, so callers
+would not change. An FPGA backend is also listed there.
+
+## Known to be slow
+
+The profiles measured below real time are listed in the [roadmap](../roadmap.md#speed).
