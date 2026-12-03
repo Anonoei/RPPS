@@ -64,6 +64,6 @@ class PlanWorker:
             else:
                 y = np.asarray(b.x[i])
                 r = Result(f.seq, y, f.pos_out, len(y), reports=list(b.notes.get(i, [])), tags=tuple(b.form[:4]), pos=f.pos)
-            r.spent = dict(share)
+            r.spent, r.messages = dict(share), b.messages.get(i, [])
             out.append(r)
         return out

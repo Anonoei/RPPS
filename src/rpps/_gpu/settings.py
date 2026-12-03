@@ -11,3 +11,7 @@ class webgpu: # rpps._gpu.webgpu
     LDPC_EVERY = 4        # Iterations between looks at which codewords are done (a wait for the device each look)
     CONSTANTS_KEPT = 512  # Constant arrays (graphs, points, twiddles, taps) kept on the device before they are dropped
     BINDS_KEPT = 4096     # Bind groups, and uniform blocks, kept before they are dropped
+
+class optimize: # rpps._optimize (`rpps optimize`)
+    REPEAT = 7    # Timed runs of each case; the fastest counts
+    CLEAR = 1.2   # How many times faster the other choice must be before a default is moved

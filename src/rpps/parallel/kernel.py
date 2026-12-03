@@ -69,6 +69,11 @@ class LoopKernel(Kernel):
             y[outs.index(d)] = a
         for i, d in enumerate(outs):
             if d is not None:
+                ctl = d.meta.stream.control
+                failed = b.code_failed is not None and b.code_failed[i] # (the operators never saw the decoder's verdict)
+                for _, kind, fields, bits, good, _, frame in ([] if ctl is None else ctl.messages):
+                    b.say(i, self.step.id, kind, fields, None if failed else bits, False if failed else good,
+                          None if failed else frame)
                 for k in d.ctx.get(DROPPED, []):
                     b.notes.setdefault(i, []).append({"what": "cut short", "items": int(k), "at": int(b.pos[i] + b.n_in)})
         d0 = ok[0]

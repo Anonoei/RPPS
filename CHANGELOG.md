@@ -29,7 +29,7 @@ GPU and machine tuning:
   DirectX 12). Measured on AMD GPUs only, on Linux and Windows.
 - `python -m rpps optimize`: measures this machine's CPU, GPUs and storage and tunes RPPS to it (which GPU, from what
   size it is used, the parallel runner's blocks), applied from then on (`optimize status`, `clear`,
-  `RPPS_OPTIMIZE=off`).
+  `RPPS_OPTIMIZE=off`). A default is moved only where the measurement is clearly better.
 
 Progress and events:
 - The data path reports as it works, as `rp.events.StreamEvent`: `p.rx(progress=)` (frames, failed checks, sync lock,
@@ -65,6 +65,9 @@ Documentation:
 ### Changed
 
 Receiving and decoding:
+- A parallel runner's messages are the serial runner's (kinds, fields, payloads, frames), so `kinds=` and capture
+  rules work with `parallel=`; its region gave one `"frame"` message a frame, without the header's fields (still so for
+  a region with no link step). Its thread executor's workers report their events too.
 - A parallel runner cuts a long call into blocks (`Parallel(block=)`), so its front and region overlap, and runs the
   front's stages that no header drives on a thread of their own: DVB-S2 up to 50% faster from one call. Its thread and
   process executors start one worker a core (half the CPU count), not one a thread.

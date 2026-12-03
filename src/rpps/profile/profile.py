@@ -337,15 +337,14 @@ class Profile:
         return None
 
     def kinds(self, parallel=False):
-        """{kind: step id} of the messages the receive side gives. parallel: as run with its parallel region, whose kernels
-        give one `"frame"` message a frame in place of what the region's steps would emit"""
-        region = {st.id for st in self.region.steps} if parallel and self.region is not None else set()
+        """{kind: step id} of the messages the receive side gives. parallel: as run with its parallel region: the same,
+        and a `"frame"` message a frame for a region with no link step"""
         out = {}
         for st in self.flat(self.steps):
             k = self._emits(st)
-            if k is not None and st.id not in region:
+            if k is not None:
                 out[k] = st.id
-        if region:
+        if parallel and self.region is not None and not any(st.category == "link" for st in self.region.steps):
             out["frame"] = self.region.steps[-1].id
         return out
 

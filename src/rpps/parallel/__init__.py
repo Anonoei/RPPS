@@ -24,8 +24,9 @@ The unit is the **batch**, not the thread: N frames through one program pays on 
   picklable `RegionSteps`.
 - On `dvbs2/normal` the output equals the serial runner's bit for bit, for any block cut, worker count and batch size.
   Measure with `python tools/bench_parallel.py 64 4`.
-- A parallel region's kernels decode inside: each frame result is its message (`"frame"`, `crc_ok` False when dropped),
-  without the header fields a serial runner gives.
+- A region's messages are the serial runner's: the same kinds, fields, payloads and frames, so `kinds=` and capture
+  rules work either way. A frame dropped in the region before its header was read is its link step's message with
+  `crc_ok` False and no fields. A region with no link step gives a `"frame"` message a frame.
 
 ## Devices (GPUs)
 

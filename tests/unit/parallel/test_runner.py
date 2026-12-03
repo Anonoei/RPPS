@@ -101,3 +101,18 @@ def test_a_cut_call_reports_its_frames(s2):
     rx.close()
     assert np.array_equal(got, data) and len(messages) == 2*len(FRAMES)
     assert sorted(e.message.sample for e in seen if e.kind == "found") == [m.sample for m in messages]
+
+@pytest.mark.parametrize("ex,kw", [("inline", {}), ("thread", {"workers": 2}), ("process", {"workers": 2})])
+def test_the_messages_are_the_serial_runners(s2, ex, kw):
+    """The same kinds, fields, payloads, frames and places, so kinds= and capture rules work with parallel= too"""
+    p, x, o, data, dfl = s2
+    said = []
+    for par in (None, rp.parallel.Parallel(ex, **kw)):
+        for kinds in (None, ["bbheader"]):
+            rx = p.rx(parallel=par, kinds=kinds)
+            receive(rx, x, o)
+            said.append([(m.kind, m.fields, m.payload, m.bits, m.crc_ok, m.check, m.sample, m.frame, m.parts)
+                         for m in rx.take_messages()])
+            if par is not None:
+                rx.close()
+    assert said[0] == said[2] and said[1] == said[3] and [m[0] for m in said[3]] == ["bbheader"]*len(FRAMES)

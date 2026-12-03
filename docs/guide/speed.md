@@ -117,6 +117,9 @@ python -m rpps optimize clear           # back to the defaults
 | the DVB-S2 receiver at several block sizes | `Parallel(block=)`'s default, with and without a GPU |
 | a drive's write and read speed | nothing: reported, to compare with a capture's rate |
 
+A default is moved only where the other choice was clearly faster (`rpps._gpu.settings.optimize`), so on many machines
+few values change, or none; `status` lists those that did.
+
 The file (`optimize.json` in the cache directory, `$RPPS_CACHE_DIR`) holds for the machine it was measured on, and is
 left alone on another. It is applied once a process, when a GPU is opened or a parallel runner made; a setting your
 program has changed itself stays. `RPPS_OPTIMIZE=off` ignores it. Measure again after changing hardware or drivers, or

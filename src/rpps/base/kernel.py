@@ -37,6 +37,7 @@ class Batch:
     why: dict = field(default_factory=dict)
     code_failed: np.ndarray = None # rows the last decoder with a verdict could not decode: dropped when the plan ends
     notes: dict = field(default_factory=dict)
+    messages: dict = field(default_factory=dict) # {row: [(step id, kind or None, fields, bits, ok, (frame, parts) or None)]}
 
     def __post_init__(self):
         if self.bad is None:
@@ -44,6 +45,10 @@ class Batch:
 
     def __len__(self):
         return len(self.x)
+
+    def say(self, row, step, kind, fields, bits=None, ok=None, frame=None):
+        """A frame the row's step decoded: what rpps.base.control.emit is to an operator run on a stream"""
+        self.messages.setdefault(row, []).append((step, kind, dict(fields), None if bits is None else np.array(bits), ok, frame))
 
     def fail(self, row, why):
         if not self.bad[row]:
@@ -53,6 +58,7 @@ class Kernel:
     """A batch function. Subclasses set `name` and give `run`; `shape` says the output length for an input length (None: not
     known before running; given None, None), `consts` the arrays it was built with"""
     name = "kernel"
+    step = None # (the id of the profile step it runs: rpps.parallel's plan says)
 
     def const(self, key, make):
         """`make()`, made once per key"""

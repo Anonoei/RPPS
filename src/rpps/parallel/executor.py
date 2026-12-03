@@ -15,6 +15,7 @@ group, a bitstream and its DMA) and how batches get there changes. A worker neve
 import os
 import queue
 import warnings
+import contextvars
 from concurrent.futures import Future, ThreadPoolExecutor
 
 from .frame import Result
@@ -79,7 +80,8 @@ class ThreadExecutor(Executor):
         n = min(self.workers, max(1, len(batch)//self.min_rows))
         size = -(-len(batch)//n)
         parts = [batch[i:i + size] for i in range(0, len(batch), size)]
-        futs = [self._pool.submit(self._one, part) for part in parts]
+        # (each worker thread reports to whoever watches here: rpps.events)
+        futs = [self._pool.submit(contextvars.copy_context().run, self._one, part) for part in parts]
         return futs[0] if len(futs) == 1 else _Joined(futs)
 
     def _one(self, batch):

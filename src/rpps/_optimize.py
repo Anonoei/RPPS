@@ -11,11 +11,13 @@ from types import SimpleNamespace
 import numpy as np
 
 from . import _accel, _optimized
+from ._gpu import settings as gpu_settings
 
 NEVER = 1 << 62 # a cutoff nothing reaches: the GPU does not pay for this operation at any size
 
 
-def _best(fn, repeat=3):
+def _best(fn, repeat=None):
+    repeat = gpu_settings.optimize.REPEAT if repeat is None else repeat
     fn() # (compiles, constants, buffers)
     t = 1e9
     for _ in range(repeat):
@@ -38,6 +40,16 @@ def crossover(sizes, host, device, margin=1.1):
 def _noise(rng, n):
     return (rng.normal(size=n) + 1j*rng.normal(size=n)).astype(np.complex64)
 
+
+def choose(sizes, host, device, default, clear=None):
+    """The cutoff to set instead of `default` (the size the device is used from), or None to keep it. A measurement moves
+    it only where it is clearly wrong: at some size at least `default` the host is `clear` times faster, or under it the
+    device is (settings.optimize.CLEAR). Then: the smallest size from which the device is that much faster at every size
+    measured, or NEVER"""
+    clear = gpu_settings.optimize.CLEAR if clear is None else clear
+    if not any((h*clear < d) if n >= default else (d*clear < h) for n, h, d in zip(sizes, host, device)):
+        return None
+    return crossover(sizes, host, device, clear)
 
 def operations(say):
     """{name: (sizes, size -> (host call, device call(gpu)), setting keys)} of the operations that have a cutoff"""
@@ -146,7 +158,7 @@ def _chain(frames=64):
             rx = p.rx(parallel=rp.parallel.Parallel("thread", block=block, device=device))
             rx(rp.Data(x, Fs=o.Fs, sps=4, delay=o.delay, flush=True))
             rx.close()
-        return len(x)/_best(run, 2)
+        return len(x)/_best(run)
 
     return rate
 
@@ -174,11 +186,14 @@ def compute(say=print, chain=True):
                 continue
             host = [_best(h) for h, _ in pairs]
             dev = [_best(lambda d=d: d(gpu)) for _, d in pairs]
-            at = crossover(sizes, host, dev)
             measured[name] = {str(n): round(h/d, 2) for n, h, d in zip(sizes, host, dev)}
-            say(f"{name}: " + ("the CPU at every size" if at == NEVER else f"the GPU from {at}"))
-            for key in keys:
-                settings[key] = at
+            cls, attr = _optimized.target(keys[-1]) # (the last: the size of what is measured, a batch's)
+            at = choose(sizes, host, dev, getattr(cls, attr))
+            say(f"{name}: " + ("no clear difference from the default, kept" if at is None else
+                               "the CPU at every size" if at == NEVER else f"the GPU from {at}"))
+            if at is not None:
+                for key in keys:
+                    settings[key] = at
     if chain:
         rate = _chain()
         for key, device in (("rpps.parallel.settings.runner.BLOCK", False),
@@ -191,14 +206,19 @@ def compute(say=print, chain=True):
                 want, keep = chosen, _accel._adapter
                 _accel._adapter = lambda w: next(a for a in w.gpu.enumerate_adapters_sync() if a.info["device"] == want
                                                  and a.info["backend_type"] in _accel._APIS)
-            rates = {block: rate(block, device) for block in (1 << 16, 1 << 17, 1 << 18, 1 << 19, 1 << 20)}
+            cls, attr = _optimized.target(key)
+            default = getattr(cls, attr)
+            rates = {block: rate(block, device) for block in sorted({default, 1 << 16, 1 << 17, 1 << 18, 1 << 19, 1 << 20})}
             if device:
                 _accel._adapter = keep
                 _accel._DEVICE.clear()
-            settings[key] = max(rates, key=rates.get)
+            best = max(rates, key=rates.get)
+            if rates[best] >= gpu_settings.optimize.CLEAR*rates[default]:
+                settings[key] = best
             measured["chain " + ("GPU" if device else "CPU")] = {str(b): round(r/1e6, 2) for b, r in rates.items()}
-            say(f"DVB-S2 receiver, {'GPU' if device else 'CPU'}: blocks of {settings[key]} samples, "
-                f"{rates[settings[key]]/1e6:.1f} Msamples/s")
+            say(f"DVB-S2 receiver, {'GPU' if device else 'CPU'}: " + (f"blocks of {best} samples" if key in settings else
+                f"no block clearly better than the default {default}, kept") +
+                f", {rates[settings.get(key, default)]/1e6:.1f} Msamples/s")
         if chosen and measured["chain GPU"] and max(measured["chain GPU"].values()) < max(measured["chain CPU"].values()):
             say("Note: the whole receiver is faster on the CPU; Parallel(device=True) is not worth it for this chain")
     defaults = {}

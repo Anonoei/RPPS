@@ -198,8 +198,13 @@ class Header(Pipe):
             return None
 
     def _emit(self, meta, fields, body, ok, at, held=None, tail=None):
-        """A frame's message: its payload (bytes most significant bit first), and the whole frame as on the wire, its
-        header's and FCS's bits each byte in the order sent (`order`, `payload_order`)"""
+        fields, frame, parts = self.said(fields, body, ok, held, tail)
+        emit(meta, self, None, fields, body, ok, at, frame=frame, parts=parts)
+
+    def said(self, fields, body, ok, held=None, tail=None):
+        """(fields, frame, parts) of a frame's message: its payload's own fields with the header's, and the whole frame as
+        on the wire, its header's and FCS's bits each byte in the order sent (`order`, `payload_order`). body: the payload
+        (bytes most significant bit first), held / tail: the header's and FCS's bits"""
         vals = self.payload_values(body, fields) if ok is not False else None
         frame = parts = None
         if held is not None:
@@ -209,7 +214,7 @@ class Header(Pipe):
             parts = {"header": (0, len(h)), "payload": (len(h), len(body))}
             if len(t):
                 parts["fcs"] = (len(h) + len(body), len(t))
-        emit(meta, self, None, fields if vals is None else {**fields, "payload": vals}, body, ok, at, frame=frame, parts=parts)
+        return fields if vals is None else {**fields, "payload": vals}, frame, parts
 
     def _kept(self, fields):
         expr, values = self.where

@@ -55,4 +55,5 @@ def compile(steps, params, direction="rx", key=None):
             if k not in st.controls:
                 raise ConfigError(f"step {st.id!r} cannot be controlled on {k!r} (it takes {sorted(st.controls)})")
         kernels.append(kernel_of(st, live, direction))
+        kernels[-1].step = st.id
     return BatchPlan(kernels, key)

@@ -146,6 +146,23 @@ class ParallelRunner(Runner):
         self.ctx = dict(data.ctx)
         return self._finish(data)
 
+    def _frame_messages(self, region, r):
+        """The messages of a frame of the region, as a serial runner gives them: what its steps decoded, placed where the
+        frame starts. A frame dropped before they could say anything is its link step's, with crc_ok False; a region with
+        no link step gives a "frame" message a frame"""
+        for step, kind, fields, bits, ok, frame in r.messages:
+            op = self.slots[self._step_slots[step][-1]].op
+            self._message(region, kind or step, fields, bits, ok, r.pos, getattr(op, "check_name", None), frame)
+        if r.messages:
+            return
+        link = next((s.step.id for s in reversed(self.slots[self.stop:]) if s.step.category == "link"), None)
+        ok = r.status != DROPPED
+        if link is None:
+            self._message(region, "frame", {"seq": r.seq}, r.data if ok and np.asarray(r.data).dtype.kind in "biuf" else None,
+                          ok, r.pos)
+        elif not ok:
+            self._message(region, link, {}, None, False, r.pos)
+
     def _update(self, ch):
         for i, ps in ch.params.items():
             if i >= self.stop:
@@ -210,11 +227,7 @@ class ParallelRunner(Runner):
         for r in results:
             for rep in r.reports:
                 self._report(rep.pop("what"), **rep)
-            # Each frame is a message (the region's kernels decode its header inside: its fields stay there; a serial
-            # runner gives them). Dropped: crc_ok False
-            ok = r.status != DROPPED
-            self._message(region, "frame", {"seq": r.seq}, r.data if ok and np.asarray(r.data).dtype.kind in "biuf" else None,
-                          ok, r.pos)
+            self._frame_messages(region, r)
         got = [r for r in results if r.status != DROPPED]
         if got:
             self._tags_out = got[-1].tags
