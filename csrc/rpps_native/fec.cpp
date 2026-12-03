@@ -394,6 +394,82 @@ py::tuple cyclic_decode(carray<int64_t> words, carray<uint8_t> erased, carray<in
     return py::make_tuple(out, errors);
 }
 
+// Words of a Reed-Solomon code that decode, per phase of a stream of field elements (rpps.analysis.identify._scans._rs_ok):
+// word w of phase p is the n symbols from p + (first + w) n, sent as positions off .. off + n - 1 of the N-symbol codeword,
+// the rest (erased) punctured. Every window's syndromes come from one running XOR per root: x_m = seg[m] b^-m, b the root,
+// and S(s) = b^(N-1-off+s) (X[s+n] ^ X[s]), where word by word they cost n products each. A window of one repeated value
+// is not counted. need > 0: a phase that can no longer reach it is left.
+py::array_t<int64_t> rs_count_decodes(carray<int64_t> seg, carray<int64_t> phases, long long first, int words, int need,
+                                      long long n, long long N, long long off, carray<int64_t> erased, carray<int64_t> exp,
+                                      carray<int64_t> log, int nroots, int t, int fcr, int prim, int threads) {
+    GF gf = make_gf(exp, log);
+    check_shape(seg, {-1}, "seg");
+    check_shape(phases, {-1}, "phases");
+    const long long L = seg.shape(0), P = phases.shape(0);
+    check_symbols(seg.data(), L, gf.q + 1);
+    if (n < 1 || off < 0 || off + n > N || first < 0 || words < 0) throw std::invalid_argument("rs_count_decodes: word layout");
+    long long lo = L, hi = 0;
+    for (long long i = 0; i < P; i++) {
+        const long long p = phases.data()[i];
+        if (p < 0 || p + (first + words)*n > L) throw std::invalid_argument("rs_count_decodes: a word past the stream");
+        lo = std::min(lo, p + first*n);
+        hi = std::max(hi, p + (first + words)*n);
+    }
+    auto out = empty<int64_t>(static_cast<std::size_t>(P));
+    int64_t *o = out.mutable_data();
+    std::fill(o, o + P, 0);
+    if (!P || !words) return out;
+    const int64_t *x = seg.data(), *ph = phases.data();
+    const std::vector<long long> eras(erased.data(), erased.data() + erased.size());
+    {
+        py::gil_scoped_release nogil;
+        const long long M = hi - lo, q = gf.q;
+        std::vector<int64_t> X(static_cast<std::size_t>((M + 1)*nroots), 0), step(nroots);
+        for (int i = 0; i < nroots; i++) step[i] = gf.mod(static_cast<int64_t>(fcr + i)*prim);
+        std::vector<long long> run(static_cast<std::size_t>(M)); // How many equal symbols end here
+        std::vector<int64_t> back(nroots, 0);                    // -m step mod q
+        for (long long m = 0; m < M; m++) {
+            const int64_t v = x[lo + m];
+            run[m] = m && v == x[lo + m - 1] ? run[m - 1] + 1 : 1;
+            for (int i = 0; i < nroots; i++) {
+                X[(m + 1)*nroots + i] = X[m*nroots + i] ^ (v ? gf.exp[gf.mod(gf.log[v] + back[i])] : 0);
+                back[i] -= step[i];
+                if (back[i] < 0) back[i] += q;
+            }
+        }
+        parallel_for(P, threads, [&](long long j) {
+            std::vector<int64_t> S(nroots), val;
+            std::vector<long long> pos;
+            long long ok = 0;
+            for (int w = 0; w < words; w++) {
+                if (need && ok + (words - w) < need) break;
+                const long long s = ph[j] + (first + w)*n - lo;
+                if (run[s + n - 1] >= n) continue;
+                bool clean = true;
+                for (int i = 0; i < nroots; i++) {
+                    const int64_t d = X[(s + n)*nroots + i] ^ X[s*nroots + i];
+                    S[i] = d ? gf.exp[gf.mod(gf.log[d] + (N - 1 - off + s)*step[i])] : 0;
+                    clean = clean && !S[i];
+                }
+                if (!clean) {
+                    if (!correct(gf, S.data(), N, nroots, t, fcr, prim, false, eras, pos, val)) continue;
+                    bool left = false; // The corrected word's syndromes: what the corrections do not take off
+                    for (int i = 0; i < nroots && !left; i++) {
+                        int64_t r = S[i];
+                        for (std::size_t k = 0; k < pos.size(); k++)
+                            if (val[k]) r ^= gf.exp[gf.mod(gf.log[val[k]] + (N - 1 - pos[k])*step[i])];
+                        left = r != 0;
+                    }
+                    if (left) continue;
+                }
+                ok++;
+            }
+            o[j] = ok;
+        });
+    }
+    return out;
+}
+
 // LDPC normalized min-sum, flooding (every check from the same totals; rpps.code.types.ldpc, schedule "flooding"), frames in parallel.
 // llr (B, n); idx (c, dmax) with deg (c) valid entries a row. Returns the totals (B, n). Ties in the minimum go to the
 // first entry, as numpy's argmin.
@@ -467,6 +543,11 @@ void register_fec(py::module_ &m) {
     m.def("cyclic_correct", &cyclic_correct, "cyclic_correct(S, exp, log, N, nroots, t, fcr, prim, binary, erasures) -> (positions, values) or None",
           py::arg("S"), py::arg("exp"), py::arg("log"), py::arg("N"), py::arg("nroots"), py::arg("t"), py::arg("fcr"), py::arg("prim"),
           py::arg("binary"), py::arg("erasures"));
+    m.def("rs_count_decodes", &rs_count_decodes,
+          "rs_count_decodes(seg, phases, first, words, need, n, N, off, erased, exp, log, nroots, t, fcr, prim, threads) -> counts per phase",
+          py::arg("seg"), py::arg("phases"), py::arg("first"), py::arg("words"), py::arg("need"), py::arg("n"), py::arg("N"),
+          py::arg("off"), py::arg("erased"), py::arg("exp"), py::arg("log"), py::arg("nroots"), py::arg("t"), py::arg("fcr"),
+          py::arg("prim"), py::arg("threads") = 0);
     m.def("cyclic_decode", &cyclic_decode, "cyclic_decode(words (W, N), erased (W, N) or empty, exp, log, nroots, t, fcr, prim, binary, verify, threads) -> (words, errors)",
           py::arg("words"), py::arg("erased"), py::arg("exp"), py::arg("log"), py::arg("nroots"), py::arg("t"), py::arg("fcr"), py::arg("prim"),
           py::arg("binary"), py::arg("verify"), py::arg("threads") = 0);

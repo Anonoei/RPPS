@@ -86,3 +86,37 @@ def test_find_detect():
         ref, got = det._detect_py(Zi, M), det.detect(Zi, M)
         assert np.array_equal(got[0], ref[0]) and np.array_equal(got[2], ref[2])
         assert np.allclose(got[1], ref[1], atol=1e-4)
+
+@pytest.mark.parametrize("name", ["rs/204_188", "rs/ccsds_255_223_dual", "rs/dmr_12_9", "rs/uat_short", "punctured"])
+@pytest.mark.parametrize("need", [0, 2])
+def test_rs_words_that_decode_per_phase(name, need):
+    from rpps.analysis.identify._scans import _rs_ok
+    from rpps.code.types.rs import rs
+    from rpps.logger import Logger
+    code = (rs(Logger().Child("test", 0), 10, 20, puncture=[-1, -2]) if name == "punctured" else
+            coding.cached(f"block/{name}").encoder)
+    rng = np.random.default_rng(4)
+    n = code.den
+    words = np.asarray(code.encode(rng.integers(0, 256, 12*code.num), symbols=True), np.int64).reshape(12, n)
+    for w in range(12): # 0 .. t + 1 errors a word: clean, correctable and past correcting
+        at = rng.choice(n, min(w % (code.t + 2), n), replace=False)
+        words[w, at] ^= rng.integers(1, 256, len(at))
+    words[5] = 7 # A flat word: not counted
+    seg = np.concatenate((rng.integers(0, 256, 3), words.reshape(-1), rng.integers(0, 256, n)))
+    py, native = both(lambda: _rs_ok(code, seg, n, list(range(n)), 8, need))
+    assert np.array_equal(py >= need, native >= need)
+    if not need:
+        assert np.array_equal(py, native) and py.max() > 0
+
+@pytest.mark.parametrize("name", ["rs/ccsds_255_223", "rs/ccsds_255_223_dual"])
+def test_a_code_inversion_cannot_change_scans_both_polarities_alike(name):
+    from rpps.analysis.identify import _scans
+    code = coding.cached(f"block/{name}").encoder
+    assert _scans._either_way(code) and not _scans._either_way(coding.cached("block/rs/204_188").encoder)
+    rng = np.random.default_rng(5)
+    bits = np.asarray(code.encode(rng.integers(0, 2, 14*code.num*8).astype(bool)), np.uint8) # (as sent: its byte basis)
+    hyps = _scans._scan_rs(bits, [name], False, _scans._rs_ok, lambda c: 1e-12, True, 3)[0]
+    sent = np.packbits(bits ^ 1).astype(np.int64)
+    direct = _scans._rs_ok(code, sent if code._from_dual is None else code._from_dual[sent], code.den, [0], 12)
+    at = {(h.params["polarity"], h.params["bit_offset"], h.params["phase"]): h.params["words_ok"] for h in hyps}
+    assert at[1, 0, 0] == at[0, 0, 0] == 1.0 and direct[0] == 12

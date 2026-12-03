@@ -207,8 +207,8 @@ def test_rs_scan_finds_words_with_errors_by_decoding_them(rng):
 
 def test_pair_z_by_matrix_products_is_each_relation_built():
     """scan_conv's z for every generator pair (mother._pair_z, two matrix products) against the relations built one by
-    one: soft (_soft_z) and hard (the count of relation bits that hold)"""
-    from rpps.analysis.code.conv import mother
+    one: soft (checks.soft_z) and hard (the count of relation bits that hold)"""
+    from rpps.analysis.code.conv import checks, mother
     from rpps.math.prob import deviance_z
     rng = np.random.default_rng(5)
     K, polys = 5, mother._polys(5)
@@ -219,7 +219,7 @@ def test_pair_z_by_matrix_products_is_each_relation_built():
     soft, hard = mother._pair_z(conv, sums)[(0, 1)], mother._pair_z(conv, None)[(0, 1)]
     for ia in range(len(polys)):
         s = conv[0] ^ conv[1][ia]
-        assert np.allclose(soft[:, ia], mother._soft_z(s, sums[0] + sums[1][ia]), rtol=1e-3, atol=1e-3) # (float32 products: a z of 1 to 1e-6)
+        assert np.allclose(soft[:, ia], checks.soft_z(s, sums[0] + sums[1][ia]), rtol=1e-3, atol=1e-3) # (float32 products: a z of 1 to 1e-6)
         assert np.allclose(hard[:, ia], deviance_z(s.sum(axis=1), s.shape[1]))
 
 def test_zero_syndrome_words_at_every_phase_by_prefix_xor():

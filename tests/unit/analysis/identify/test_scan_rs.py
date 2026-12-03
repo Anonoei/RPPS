@@ -28,6 +28,8 @@ def test_a_search_scans_the_same_bits_once(monkeypatch, rng):
     bits = rng.integers(0, 2, 8*204*40).astype(np.uint8)
     runs, real = [], _scans._scan_rs
     monkeypatch.setattr(_scans, "_scan_rs", lambda *a: runs.append(a[0].tobytes()) or real(*a))
+    from rpps.analysis.identify._window import forget
+    forget()
     with rp.code.sharing():
         first = _scans.scan_rs(bits, ["rs/204_188"])
         n = len(runs)
@@ -38,6 +40,6 @@ def test_a_search_scans_the_same_bits_once(monkeypatch, rng):
         assert all("pattern" not in h.params for h in again[0])
         _scans.scan_rs(bits ^ 1, ["rs/204_188"])
         assert len(runs) > n
-    _scans.scan_rs(bits, ["rs/204_188"])
-    _scans.scan_rs(bits, ["rs/204_188"])
-    assert len(runs) >= 4*n # (outside a search nothing is kept)
+    m = len(runs)
+    _scans.scan_rs(bits, ["rs/204_188"]) # (outside a search too: the blind pass over a window asks for the same scan)
+    assert len(runs) == m

@@ -18,6 +18,15 @@ what to use instead.
 - `rpps check <config directory>` checks every definition in it.
 
 ### Changed
+- Much faster blind convolutional detection. The configured codes and unknown puncture patterns are first screened by
+  their annihilators (syndrome checks: sets of sent bits that XOR to zero, `rpps.analysis.code.conv.checks`), and only
+  what shows goes to the Viterbi decoder: the punctured search is about 4x faster with kernels, the configured scan
+  about 2x, and both far more without kernels.
+- The blind Reed-Solomon scan is about 2.4x faster with kernels, with the same results: words that decode are counted
+  in one kernel call from running syndromes, a phase's third probe word is decoded only when it can matter, and inverted
+  bits are not scanned again for codes inversion cannot change (the CCSDS RS(255, 223)).
+- A Reed-Solomon scan is kept by what it scanned, so the blind pass over a window no longer repeats it (`identify`
+  outside a profile search).
 - Faster: no far wider fixed-rate profile is tried on a signal a linear receiver holds cleanly; a search narrowed to
   named config paths no longer walks the config tree at every lookup; listing definitions starts threads only on slow
   storage; DVB-S2 style LDPC codes build faster.
@@ -25,6 +34,8 @@ what to use instead.
 - A profile prints within 80 columns, and names its signal by the frequency the survey lists.
 
 ### Fixed
+- `analysis.framing.frames.find` no longer reports a shorter frame on a stream that repeats (it saw 494 symbols in one
+  repeating every 1482), nor a frame with no payload, and no longer warns on empty, silent or very long input.
 - `sync.detect` on a short input no longer trusts the spectrum's roll-off alone, which reads far high there (0.8.2 took
   0.5 for 0.35, and read 32QAM as 16APSK more often the cleaner it was).
 - A profile no longer loses a clean lock to notches that repeating data makes in its spectrum.

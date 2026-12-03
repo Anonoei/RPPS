@@ -13,6 +13,17 @@ class linear: # rpps.analysis.code.block.linear
 class rs: # rpps.analysis.code.block.rs
     COMMON = (255, 204, 208, 207, 219, 225, 146, 126, 194, 160, 120) # DVB, ATSC, IESS-308/309/310, DSS, CCSDS (255), ...
 
+class checks: # rpps.analysis.code.conv.checks
+    KEEP = 4      # Annihilators used a code: the lightest (a check of weight w holds with a bias (1 - 2p)^w)
+    PERIODS = 3   # Windows tried past the shortest that has a check: a longer one can have lighter checks
+    BASIS = 10    # Basis vectors combined (every subset of them) for lighter checks
+
+class mother: # rpps.analysis.code.conv.mother
+    SCREEN = 2.5  # z the annihilators of a configured code must reach (hard or soft) at an alignment for it to be decoded
+
+class puncture: # rpps.analysis.code.conv.puncture
+    SCREEN = 3.0  # z the annihilators of a (mother, pattern) must reach at an offset for it to be decoded
+
 class tcm: # rpps.analysis.code.conv.tcm
     CODE = 0.6 # A check's bias over the bias a code would have at this noise: more is a code
 

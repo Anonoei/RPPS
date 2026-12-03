@@ -67,8 +67,8 @@ bits; strong codes at low SNR are beyond them on channel bits.
 
 | Question | Tool | How |
 |---|---|---|
-| convolutional code (rate 1/n, K) | `code.conv.mother.scan_conv`, `scan_defined_conv` | generator-pair parity relation against chance; the configured codes by re-encoding |
-| puncture of a known mother code | `code.conv.puncture.search` | every rate P/(P+1) pattern through the Viterbi decoder |
+| convolutional code (rate 1/n, K) | `code.conv.mother.scan_conv`, `scan_defined_conv` | generator-pair parity relation against chance; the configured codes by their annihilators (`code.conv.checks`: syndrome checks, "destructive polynomials"), then re-encoding |
+| puncture of a known mother code | `code.conv.puncture.search` | every rate P/(P+1) pattern screened by its annihilators, what shows through the Viterbi decoder |
 | Reed-Solomon over GF(256) | `code.block.rs.search` | shared roots by Galois-field Fourier transform at every byte phase |
 | binary block code | `code.block.linear.solve_block` | length from rank deficiency, checks from the null space; then cyclic / BCH, product or LDPC |
 | block code from soft values (too noisy for the rank) | `code.block.linear.soft_dual`, `soft_find_length`, `solve_block(llr=, soft_length=)` | subsets of the likeliest clean words; checks kept on the tanh-product syndrome (BCH(63,51) named to 5 dB Eb/N0, hard bits above 6) |
