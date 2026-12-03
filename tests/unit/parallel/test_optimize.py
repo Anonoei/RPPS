@@ -51,6 +51,13 @@ def test_crossover():
     assert _optimize.crossover((1, 2, 3), (3, 1, 3), (1, 1, 1)) == 3 # (a lone fast size below a slow one does not count)
 
 
+def test_precision_is_reported_for_both_types():
+    said = []
+    out = _optimize.precision(said.append, size=1 << 14)
+    assert len(said) == len(out) == 3
+    assert all(set(r) == {"complex64", "complex128"} and min(r.values()) > 0 for r in out.values())
+
+
 def test_a_default_is_moved_only_where_a_measurement_is_clearly_better():
     sizes, flat = (1, 2, 3, 4), (10.0,)*4
     assert _optimize.choose(sizes, flat, (11, 9.5, 9, 11), default=3, clear=1.2) is None # (within the margin)

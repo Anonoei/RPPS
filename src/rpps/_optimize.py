@@ -2,6 +2,7 @@
 
 compute: each GPU against the CPU, operation by operation (from which size it pays, or never) and which GPU to use; then
 the block a parallel runner cuts a long call into, on the CPU and on that GPU, on the DVB-S2 receiver.
+precision: complex64 against complex128 on the CPU (reported, nothing to set: RPPS works in complex64)
 storage: what a drive reads and writes (reported, nothing to set)
 """
 import os
@@ -143,9 +144,27 @@ def _gpus():
     return out
 
 
-def _chain(frames=64):
+def precision(say=print, size=1 << 18):
+    """What double precision costs here: {operation: {"complex64", "complex128" (Msamples/s)}} on one CPU core"""
+    import rpps as rp
+    x = _noise(np.random.default_rng(2), size)
+    taps = x[:127].real.copy()
+    out = {}
+    for t in (np.complex64, np.complex128):
+        a, h = x.astype(t), taps.astype(np.dtype(t).char.lower())
+        for name, fn in (("multiply", lambda: a*a), ("FFT 4096", lambda: np.fft.fft(a.reshape(-1, 4096), axis=1)),
+                         ("filter, 127 taps", lambda: rp.signal.filters.convolve(a, h))):
+            out.setdefault(name, {})[t.__name__] = round(size/_best(fn)/1e6, 1)
+    for name, r in out.items():
+        say(f"{name}: complex64 {r['complex64']:.0f} Msamples/s, complex128 {r['complex128']:.0f} "
+            f"({r['complex64']/r['complex128']:.1f}x)")
+    return out
+
+
+def _chain(frames=None):
     """rate(block, device) of the DVB-S2 receiver given one long call: samples a second"""
     import rpps as rp
+    frames = gpu_settings.optimize.CHAIN_FRAMES if frames is None else frames
     p = rp.profile.load("dvbs2/normal", sync={"timing": {"method": "known"}, "carrier": {"method": "mpower"}})
     t = rp.profile.table("dvbs2/modcod")
     fields = [{"modcod": (4, 12)[i % 2], "pilots": 1} for i in range(frames)]
@@ -153,12 +172,21 @@ def _chain(frames=64):
     o = p.tx()(rp.Data(np.random.default_rng(1).integers(0, 2, n).astype(bool), Fs=1e6, sps=1, flush=True), fields=fields)
     x = np.concatenate((o.data, np.zeros(200, np.complex64))).astype(np.complex64)
 
+    receivers = {} # {device: one receiver, reset for each run: its codes are built once}
+
     def rate(block, device):
-        def run():
-            rx = p.rx(parallel=rp.parallel.Parallel("thread", block=block, device=device))
-            rx(rp.Data(x, Fs=o.Fs, sps=4, delay=o.delay, flush=True))
-            rx.close()
-        return len(x)/_best(run)
+        if device not in receivers:
+            receivers[device] = p.rx(parallel=rp.parallel.Parallel("thread", device=device))
+        rx = receivers[device]
+        rx.block = block
+        times = []
+        for _ in range(gpu_settings.optimize.CHAIN_REPEAT + 1): # (the first: compiles, constants, buffers)
+            data = rp.Data(x, Fs=o.Fs, sps=4, delay=o.delay, flush=True)
+            rx.reset()
+            a = time.perf_counter()
+            rx(data)
+            times.append(time.perf_counter() - a)
+        return len(x)/min(times[1:])
 
     return rate
 
@@ -166,7 +194,7 @@ def _chain(frames=64):
 def compute(say=print, chain=True):
     """Measure the GPUs and the runner's blocks: {"adapter", "settings", "defaults", "measured"}"""
     gpus = _gpus()
-    settings, measured = {}, {}
+    settings, measured = {}, {"precision": precision(say)}
     chosen = None
     if not gpus:
         say("No GPU (pip install rpps[gpu], and a driver): the CPU only")

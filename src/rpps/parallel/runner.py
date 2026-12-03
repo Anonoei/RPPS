@@ -67,11 +67,19 @@ class ParallelRunner(Runner):
         self.sched = Scheduler(parallel.executor, PlanWorker(make_steps, direction, parallel.device), parallel.max_batch, False,
                                **(parallel.kw or {}))
         self.block, self.device = parallel.block, parallel.device
+        self.ahead, self._thread = self._ahead(), None
+
+    def _start(self):
+        super()._start()
         self._pend, self._pend_pos, self._cur = [], None, {}
-        self._fseq, self._out_next, self._tags = 0, None, None
+        self._fseq, self._out_next, self._tags, self._tags_out = 0, None, None, None
         self.frames = 0
         self._spent = {} # {kernel: seconds} the region's workers spent
-        self.ahead, self._thread = self._ahead(), None
+
+    def reset(self):
+        """As Runner.reset; frames in flight in the region are waited for and dropped"""
+        self.sched.reset()
+        return super().reset()
 
     def close(self):
         if self._thread is not None:
@@ -231,7 +239,7 @@ class ParallelRunner(Runner):
         got = [r for r in results if r.status != DROPPED]
         if got:
             self._tags_out = got[-1].tags
-        cls, cat, dt, rep = getattr(self, "_tags_out", None) or (type(D), D.CAT, D.DT, D.REP)
+        cls, cat, dt, rep = self._tags_out or (type(D), D.CAT, D.DT, D.REP)
         arrs = [r.data for r in got if len(r.data)]
         arr = np.concatenate(arrs) if arrs else np.asarray(D.data)[:0]
         meta.pos = self._out_next or 0

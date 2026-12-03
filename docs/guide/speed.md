@@ -115,6 +115,7 @@ python -m rpps optimize clear           # back to the defaults
 | each GPU against the CPU, on LDPC | which GPU is used, and whether LDPC goes to it at all |
 | demapping, the channel bank, preamble search | the size each goes to the GPU from, or never |
 | the DVB-S2 receiver at several block sizes | `Parallel(block=)`'s default, with and without a GPU |
+| multiply, FFT and filtering in `complex64` and `complex128` | nothing: reported (RPPS works in `complex64`) |
 | a drive's write and read speed | nothing: reported, to compare with a capture's rate |
 
 A default is moved only where the other choice was clearly faster (`rpps._gpu.settings.optimize`), so on many machines

@@ -88,6 +88,14 @@ class Scheduler:
             self._next += 1
         return out
 
+    def reset(self):
+        """Drop every frame there is (those running are waited for): the next is seq 0 again"""
+        self._open.clear()
+        while self._flying:
+            self._wait()
+        self._ready.clear()
+        self._next = self._seen = 0
+
     def close(self):
         self.executor.close()
 

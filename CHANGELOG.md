@@ -29,9 +29,12 @@ GPU and machine tuning:
   DirectX 12). Measured on AMD GPUs only, on Linux and Windows.
 - `python -m rpps optimize`: measures this machine's CPU, GPUs and storage and tunes RPPS to it (which GPU, from what
   size it is used, the parallel runner's blocks), applied from then on (`optimize status`, `clear`,
-  `RPPS_OPTIMIZE=off`). A default is moved only where the measurement is clearly better.
+  `RPPS_OPTIMIZE=off`). A default is moved only where the measurement is clearly better. It also reports
+  what `complex128` costs against `complex64`.
 
 Progress and events:
+- A receiver's `reset()` readies it for a new stream without building its operators and codes again (serial and
+  parallel runners).
 - The data path reports as it works, as `rp.events.StreamEvent`: `p.rx(progress=)` (frames, failed checks, sync lock,
   loss and slips, codes found, bursts), `source(count, progress=)` (samples read and dropped), sinks (samples written)
   and the first build of a code or GPU kernel.

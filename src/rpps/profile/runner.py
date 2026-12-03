@@ -39,8 +39,12 @@ class Slot:
     __slots__ = ("how", "op", "step", "index", "map", "in_end", "out_next", "params", "rate")
     def __init__(self, how, op, step, index):
         self.how, self.op, self.step, self.index = how, op, step, index
+        self.restart()
+
+    def restart(self):
+        """Forget the stream: the positions, as before the first block"""
         try:
-            r0 = _ctl.rate_of(op, how)
+            r0 = _ctl.rate_of(self.op, self.how)
         except Exception: # (an operator that can't say before it runs)
             r0 = None
         self.map = _ctl.PosMap(r0=r0 or 1.0)
@@ -130,7 +134,8 @@ class Runner(Reporting):
 
     Stages keep their state in the block's stream; encoders and decoders keep theirs in the data's ctx, which the runner
     carries from one call to the next. So call one runner with consecutive blocks of one stream, and the output is the same
-    whatever the cut. A new stream wants a new runner (`profile.rx()` / `profile.tx()`); each has its own operators.
+    whatever the cut. A new stream wants `reset()`, which keeps the built operators and their codes, or a new runner
+    (`profile.rx()` / `profile.tx()`); each has its own operators.
 
     fields (transmit): the fields of the frames that start in this block, over the profile's schedule: one dict for all of
     them, or a list, one per frame in order (then the schedule)
@@ -145,19 +150,12 @@ class Runner(Reporting):
         self.slots, self.name, self.direction = list(slots), name, direction
         self._schemas = {} # A message step's field schema, by slot
         self.profile = profile if profile is not None else name
-        self.messages, self._mseq, self._handed, self._input = [], 0, {}, (1.0, 0.0)
-        self.ctx = None
+        self._built = {} # {slot: (operator, attributes)} as built, of those a control has changed
         self.entries = dict(entries or {})
         self._step_slots = {}
         for s in self.slots:
             self._step_slots.setdefault(s.step.id, []).append(s.index)
         self.entries = {h: e for h, e in self.entries.items() if h in self._step_slots and e.on in ("both", direction)}
-        self.changes, self._keys, self._logent, self._seq, self._calls = [], set(), {}, 0, 0
-        self._last = {} # {(header, step, parameter): value} an "on_change" entry drove last
-        self._fresh = []
-        self._retired = [] # Operators a restart replaced, whose state is still to be dropped
-        self.emitted = None
-        self._stream = None
         # Transmit: the entry whose fields the runner publishes, frame by frame
         self.framer = None
         if direction == "tx":
@@ -166,7 +164,6 @@ class Runner(Reporting):
                 from ..errors import ConfigError
                 raise ConfigError(f"{name}: several controls could frame the transmit side: {[e.header for e in framers]}")
             self.framer = framers[0] if framers else None
-        self.next_frame, self._sched, self._queue = None, 0, []
         # Receive: the re-run span, from the earliest step a header drives that comes before the header
         self.span = None
         if direction == "rx":
@@ -178,8 +175,6 @@ class Runner(Reporting):
                     for i in self._step_slots.get(sid, []):
                         if i < h:
                             self.span = i if self.span is None else min(self.span, i)
-        self.ckpts, self.buf = [], []
-        self._span_ops = set()
         # Steps whose output is a run of fixed-size frames ({"message": {"bits": n, "kind": k, "check": true, "fields":
         # a schema, rpps.link.fields: [{"name", "from", "bits"}, ...]}} in the profile: TS packets, transfer frames): the runner cuts it into messages, from
         # the step's last op. check: a decoder before it reports failures (an RS), so no failed mask means all good
@@ -193,6 +188,36 @@ class Runner(Reporting):
                         raise ConfigError(f"{name}: step {sid!r} cuts messages inside the re-run span")
                     self._units[idx[-1]] = [spec, None]
         self.stop = len(self.slots) # Slots this runner runs itself: a parallel runner stops where its region starts
+        self._start()
+
+    def _start(self):
+        """What a stream leaves in the runner, as it is before the first block"""
+        self.messages, self._mseq, self._handed, self._input, self._said = [], 0, {}, (1.0, 0.0), ()
+        self.ctx = None
+        self.changes, self._keys, self._logent, self._seq, self._calls = [], set(), {}, 0, 0
+        self._last = {} # {(header, step, parameter): value} an "on_change" entry drove last
+        self._fresh = []
+        self._retired = [] # Operators a restart replaced, whose state is still to be dropped
+        self.emitted = None
+        self._stream = None
+        self.next_frame, self._sched, self._queue = None, 0, []
+        self.ckpts, self.buf = [], []
+        self._span_ops = set()
+
+    def reset(self):
+        """Ready for a new stream, as a new runner is: positions, held items, changes and messages not taken are dropped,
+        and what controls changed is put back. The operators and the codes they loaded stay, so it is much quicker than
+        building one. Give the next block as a new `rp.Data` (its stream holds the stages' state)"""
+        for i, (op, attrs) in self._built.items():
+            _set_attrs(op, attrs)
+            self.slots[i].op = op
+        self._built = {}
+        for slot in self.slots:
+            slot.restart()
+        for unit in self._units.values():
+            unit[1] = None
+        self._start()
+        return self
 
     # ---- the operators
 
@@ -547,6 +572,9 @@ class Runner(Reporting):
     def _apply(self, slot, params, pos):
         """Apply controlled parameters to a slot from input position `pos`: in place (live) or by rebuilding (restart)"""
         st = slot.step
+        for s in self.slots: # (as built, for reset)
+            if s.step is st and s.index not in self._built:
+                self._built[s.index] = (s.op, _attrs(s.op))
         params = self._given(st, params)
         build, again, live = self._split(slot, params)
         if again:

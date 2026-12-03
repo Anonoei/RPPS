@@ -15,3 +15,5 @@ class webgpu: # rpps._gpu.webgpu
 class optimize: # rpps._optimize (`rpps optimize`)
     REPEAT = 7    # Timed runs of each case; the fastest counts
     CLEAR = 1.2   # How many times faster the other choice must be before a default is moved
+    CHAIN_REPEAT = 3   # Timed runs of the whole receiver at each block size (each takes most of a second)
+    CHAIN_FRAMES = 32  # Frames of the receiver's one long call: several of the largest block tried
