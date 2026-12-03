@@ -7,14 +7,13 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
-- A profile receiver keeps the newest of what it used to keep for ever: `stream.control.log` and `reports`
-  (65536 entries; `log.dropped` counts the rest), untaken messages (262144), and without a profile the control
-  queues. The limits are in `rpps.profile.settings.runner` and `rpps.base.settings.control`.
 - `RPPS_SIMD=generic|avx2|avx512` caps the vector paths of every C++ kernel; it replaces `RPPS_SIMD=0`,
   `RPPS_VITERBI_ISA` and `RPPS_NO_GFNI`. `rpps._native.simd()` returns one of those three names.
 - `rpps._native` functions renamed: `mm` is `symbol_timing`, `om_sums` is `oerder_meyr_sums`, `cpm_psp` is
   `cpm_mlse`, `find_detect` is `occupied_bins`, `mpower_sum` is `mth_power_sum`, `frame_metric` is
   `header_word_metric`, `rs_count_zeros` is `rs_zero_counts` and `rs_count_decodes` is `rs_decode_counts`.
+- A long-running receiver keeps only the newest of its history: 65536 entries of `stream.control.log` and
+  `reports` (`log.dropped` counts the rest) and 262144 untaken messages (`rpps.profile.settings.runner`).
 - GPU acceleration is WebGPU (`pip install rpps[gpu]`), not CuPy: no CUDA or ROCm toolkit. The CuPy kernels are
   removed. `Parallel(xp=...)` is `Parallel(gpu=True)` and a kernel is `run(batch, gpu=None)`, not
   `run(xp, batch)`.
@@ -42,6 +41,11 @@ GPU and machine measurement:
   DirectX 12). Measured on AMD GPUs only, on Linux and Windows.
 - `python -m rpps bench`: reports what each GPU does against the CPU, what `complex128` costs against `complex64`,
   how fast each I/Q file format converts and what a drive reads and writes. It changes nothing.
+
+Memory:
+- Reading, capturing or collecting more than the free physical memory holds (swap not counted) raises
+  `rpps.errors.OutOfMemory` before allocating, instead of the process being killed. `RPPS_MAX_MEMORY=4G` sets a
+  budget, `0` turns the check off.
 
 Progress and events:
 - A receiver's `reset()` readies it for a new stream without building its operators and codes again (receivers
@@ -77,20 +81,23 @@ Documentation:
   machine.
 
 ### Changed
-- Batch Viterbi of up to four sequences (and a tail of up to four) runs four side by side, not eight with half empty.
+
+Kernels (the same results unless said; rebuild them):
+- LDPC min-sum and max-log SISO run four words side by side on AVX2 (2-5x on one thread); square and rectangular QAM
+  demap an axis at a time (2-21x, 16QAM to 256QAM); binary BCH words with errors in long frames are 7-27x faster.
 - Polar list decoding is much faster: box-plus without `tanh`, and all-frozen and repetition nodes decided without
-  their subtrees (the same decisions). The mixture fit (modulation detection) is 1.3-5x faster on square
-  and rectangular QAM, and blind CPM detection (`cpm_mlse`) 2-3x.
-  `fir_decimate` and `fir_interpolate` are up to 38% faster (Windows, short filters).
-- Faster kernels, the same results: LDPC min-sum and max-log SISO run four words side by side on AVX2 (2-5x on one
-  thread); square and rectangular QAM demap an axis at a time (2-21x from 16QAM to 256QAM); BCH words with errors in
-  long frames (7-27x); polar list decoding (3.6x); `matrix_mf` and `despread` on several threads. Complex `agc` and `squelch` loops (1.6-7x) and LMS equalizer decisions
-  (1.2-1.6x) take magnitudes without a library call.
-- The C++ kernels are laid out like the packages (`csrc/rpps_native/<package>/`) and compiled in a few units: a
-  clean build takes less than half as long (measured on Linux: 82 s to 35 s on one core). Rebuild them.
-- A built `rpps._native` that fails to load warns with the reason instead of silently running the Python loops.
-- `python -m rpps bench` reports which CPU extensions the kernels use are available and what each speeds up; `tools/bench_kernels.py` times every kernel and hashes
-  what it gives.
+  their subtrees. Batch Viterbi of up to four sequences runs four side by side.
+- Also faster: the mixture fit of modulation detection on square and rectangular QAM (1.3-5x), blind CPM detection
+  (2-3x), `matrix_mf` and `despread` (several threads), complex `agc` and `squelch` (up to 7x), LMS equalizer decisions
+  (1.2-1.6x), Reed-Solomon and BCH decoding (most for uncorrectable words), frame sync's preamble correlation
+  (single precision, 1.2-1.8x).
+- The hot loops are built plain and with AVX2 on every compiler. On Windows, which had none of that AVX2, FIR filters,
+  resampling, preamble and header-word correlation and soft demapping are 1.5 to 3 times faster.
+- The sources are laid out like the packages (`csrc/rpps_native/<package>/`) and compiled in a few units: a clean
+  build takes less than half as long. A built `rpps._native` that fails to load warns with the reason instead of
+  silently running the Python loops.
+- `python -m rpps bench` says which CPU extensions the kernels use are available and what each speeds up;
+  `tools/bench_kernels.py` times every kernel and hashes what it gives.
 
 Receiving and decoding:
 - A parallel runner's messages are the serial runner's (kinds, fields, payloads, frames), so `kinds=` and capture
@@ -99,11 +106,6 @@ Receiving and decoding:
 - A parallel runner cuts a long call into blocks (`Parallel(block=)`), so its front and region overlap, and runs the
   front's stages that no header drives on a thread of their own: DVB-S2 up to 50% faster from one call. Its thread and
   process executors start one worker a core (half the CPU count), not one a thread.
-- Faster kernels: their hot loops are built plain and with AVX2 on every compiler (`RPPS_SIMD=0`: the plain loops).
-  On Windows, which had none of that AVX2, FIR filters, resampling, preamble and header-word correlation and soft
-  demapping are 1.5 to 3 times faster; BCH decoding of words without errors is about twice as fast.
-- Faster Reed-Solomon and BCH decoding with kernels, most for uncorrectable words.
-- Frame sync's native preamble correlation runs in single precision: 1.2x (26 symbols) to 1.8x (255) as fast.
 - A snapshot built by `python -m rpps cache` is used by itself from then on: checked against the files at a process's
   first look and built again if they changed (`RPPS_CONFIG_CACHE=0`: not used).
 
@@ -127,13 +129,9 @@ Analysis:
   style LDPC codes build faster.
 
 ### Fixed
-- Long-running receivers, branches, transmit schedules and plan builders no longer grow without limit.
-- Dropping cached codes hands the freed memory back to the system (Linux), and `rp.analysis.profile` with
-  `jobs` and `gpu` checks its channel samples fit before holding them.
-- `rp.code.cached` drops a code unused for 120 s, and keeps at most the 256 most recently used
-  (`rpps.code.settings.coding.IDLE`, `KEPT`); before, every code was kept for ever.
-- Reading, capturing or collecting more than the free physical memory holds (swap not counted) raises `rpps.errors.OutOfMemory` before allocating,
-  instead of the process being killed. `RPPS_MAX_MEMORY=4G` sets a budget, `0` turns the check off.
+- Long-running receivers, branches, transmit schedules and plan builders no longer grow without limit, and
+  `rp.code.cached` no longer keeps every code for ever: one unused for 120 s goes, 256 at most are kept
+  (`rpps.code.settings.coding`), and the freed memory is handed back (Linux).
 - Polar decoding clipped LLRs to +-30 inside the code tree, so a strong signal could decode far worse than a weak one
   (a (512, 64) code at LLRs around 200: a third of frames lost). Nothing is clipped now.
 - Threaded kernels asked the system for the core count on every call: 77 us a call in a Linux container (`lxcfs`

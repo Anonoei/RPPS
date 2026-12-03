@@ -8,7 +8,7 @@ place without losing lock:
    absolute input position the fields apply from, `out` where that falls in this call's output, `span` how long they
    hold. A frame sync publishes `{"frame": k}` at each start. A step that drops or inserts items reports
    `rp.base.control.anchor(meta, op, at, out)`. Everything lands in `stream.control` (`log`, `fields(step)`, `reports`,
-   `rerun`, `buffer`).
+   `rerun`, `buffer`); a long stream keeps the newest of the log and reports (`rpps.profile.settings.runner.LOG`).
 2. **Map fields to parameters.** `controls`, keyed by the publishing step's id, says which steps take which parameters,
    usually through a table (below). The loader refuses unknown steps or parameters, ambiguous ids, and parameters a step
    does not declare.

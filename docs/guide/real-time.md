@@ -32,8 +32,12 @@ print(out.stream.realtime(window=2)) # one number, over the last 2 s of signal: 
 - **Effort.** `rp.set_effort("fast" | "balanced" | "max")`, `with rp.effort(...)`, `RPPS_EFFORT` or
   `rpps rx --effort` trade speed for recovered SNR: decoder iterations, exact or max-log demapping, the timing
   interpolator. The levels and their measured gains are in [`rpps`](../api/rpps.md#rpps._effort).
-- **Memory.** What a receiver keeps stops growing. To make sure an unattended one never swaps or takes the machine
-  with it, give it a hard limit from outside, as with `systemd-run --user -p MemoryMax=4G -p MemorySwapMax=0 ...`.
+- **Memory.** What a receiver keeps stops growing: the newest of its control log, reports and untaken messages stay
+  (`rpps.profile.settings.runner`; `stream.control.log.dropped` counts what went), and a loaded code unused for two
+  minutes is dropped (`rpps.code.settings.coding`). Reading or collecting more than the free physical memory holds
+  raises `rp.errors.OutOfMemory` first ([`RPPS_MAX_MEMORY`](speed.md#environment-variables)). To make sure an
+  unattended receiver never swaps or takes the machine with it, give it a hard limit from outside, as with
+  `systemd-run --user -p MemoryMax=4G -p MemorySwapMax=0 ...`.
 - **Gaps.** Samples the radio lost (an overrun) and blocks `threaded(drop=True)` discarded are counted in `meta.pos`, at
   the source and through every stage, so positions and `meta.time_of(k)` stay true to time across a gap;
   `out.stream.dropped` is how many source samples were lost. `Device` dates the stream from the radio's clock where it
