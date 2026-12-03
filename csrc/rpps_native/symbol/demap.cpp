@@ -9,6 +9,7 @@
 // shift cancelling in the ratio; a sum that underflows is done again with its own value's nearest point. Symbols go in
 // tiles that stay in the cache, a long row in chunks over the threads.
 #include "core/common.hpp"
+#include "core/grid.hpp"
 #include "core/parallel.hpp"
 #include "simd/dispatch.hpp"
 
@@ -97,26 +98,10 @@ std::vector<Part> parts_of(const cf64 *pts, const uint8_t *lab, long long P, lon
     whole.lab.assign(lab, lab + P*B);
     for (long long j = 0; j < B; j++) whole.bits.push_back(j);
     const std::vector<Part> one{whole};
-    if (P < 6) return one; // (2 x 2 gains nothing)
-    std::vector<double> level[2];
-    std::vector<long long> at[2];
-    for (int a = 0; a < 2; a++) {
-        for (long long p = 0; p < P; p++) {
-            const double v = a ? pts[p].imag() : pts[p].real();
-            std::size_t i = 0; // (levels equal to rounding: a constellation built from angles)
-            while (i < level[a].size() && std::fabs(level[a][i] - v) > 1e-12*(1.0 + std::fabs(v))) i++;
-            if (i == level[a].size()) level[a].push_back(v);
-            at[a].push_back(static_cast<long long>(i));
-        }
-    }
-    const long long NI = static_cast<long long>(level[0].size()), NQ = static_cast<long long>(level[1].size());
-    if (NI < 2 || NQ < 2 || NI*NQ != P) return one;
-    std::vector<char> seen(static_cast<std::size_t>(P), 0);
-    for (long long p = 0; p < P; p++) {
-        char &c = seen[at[0][p]*NQ + at[1][p]];
-        if (c) return one;
-        c = 1;
-    }
+    Grid grid;
+    if (!find_grid(pts, P, grid)) return one;
+    const std::vector<double> (&level)[2] = grid.level;
+    const std::vector<long long> (&at)[2] = grid.at;
     std::vector<Part> out(2);
     for (long long j = 0; j < B; j++) {
         int follows = -1;
