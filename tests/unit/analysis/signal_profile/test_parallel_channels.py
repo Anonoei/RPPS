@@ -1,6 +1,7 @@
 """profile(jobs=n, device=True): the capture goes through one bank here, each worker is given its signals' channel samples, and
 the profiles are the serial ones (the host does the bank where there is no GPU: the same samples)"""
 import numpy as np
+import pytest
 
 import rpps as rp
 
@@ -25,6 +26,7 @@ def capture():
     return cap
 
 
+@pytest.mark.slow
 def test_the_workers_given_their_channels_profile_as_a_serial_run_does():
     cap = capture()
     src = rp.source.Memory(cap, Fs=4e6)

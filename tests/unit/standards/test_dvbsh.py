@@ -1,5 +1,7 @@
 """DVB-SH (EN 302 583): the 3GPP2 turbo code and interleavers, the time interleaver, and the TDM and OFDM profiles,
 against a transmitter written here from the clauses (the tables typed again, not read from the definitions)"""
+import functools
+
 import numpy as np
 import pytest
 
@@ -19,6 +21,7 @@ PATTERNS = {
     4: ("110010", "210000 210000 210000 000210 000210 000210", 185, 36864),
     10: ("100000 100000 100000 101001", "100000 101000 101000 000100 000101 000101", 125, 18432)}
 
+@functools.cache
 def addresses(n_in):
     """5.3.3, steps 1-9, one counter value at a time"""
     n, table = LOOKUP[n_in]
@@ -46,19 +49,27 @@ def constituent(bits):
     assert (d1, d2, d3) == (0, 0, 0)
     return out
 
-def turbo(bits, pattern):
+@functools.cache
+def puncturing(length, pattern):
+    """The (bit time, which of the six) of every bit sent, the tail times after the data's `length`"""
     data, tail, mult, n_out = PATTERNS[pattern]
-    a, b = constituent(bits), constituent(bits[addresses(len(bits))])
     data, tail = data.split(), tail.split()
-    out = []
-    for t in range(len(bits)):
-        six = (*a[t], *b[t])
-        out += [six[j] for j in range(6) for _ in range(int(data[t % len(data)][j]))]
-    for t in range(6):
-        six = (*a[len(bits) + t % 3], *b[len(bits) + t % 3])
-        out += [six[j] for j in range(6) for _ in range(int(tail[t][j]))]
-    assert len(out) == (len(bits) + 6)*{0: 5, 1: 4.5, 4: 3, 10: 1.5}[pattern] # = n_out for 12282 bits
-    return np.array(out, bool)
+    times, which = [], []
+    for t in range(length + 6):
+        counts = data[t % len(data)] if t < length else tail[t - length]
+        sent = [j for j in range(6) for _ in range(int(counts[j]))]
+        times += [t]*len(sent)
+        which += sent
+    return np.array(times), np.array(which)
+
+def turbo(bits, pattern):
+    a, b = constituent(bits), constituent(bits[addresses(len(bits))])
+    n = len(bits)
+    # The data's bit times, then three tail times of the first constituent beside three of the second
+    six = np.array([(*a[t], *b[t]) for t in range(n)] + [(*a[n + t % 3], *b[n + t % 3]) for t in range(6)], bool)
+    out = six[puncturing(n, pattern)]
+    assert len(out) == (n + 6)*{0: 5, 1: 4.5, 4: 3, 10: 1.5}[pattern] # = n_out for 12282 bits
+    return out
 
 def channel_word(bits, pattern):
     """5.4.2: the bit-wise interleaver, and for payload words the last 2 of every 128 bits not sent"""

@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+@pytest.mark.slow
 @pytest.mark.kernels
 def test_a_box_holding_two_carriers_is_split_at_the_cyclic_rate():
     """Two DVB-S carriers side by side, given as one survey box: no lock on the box, the cyclic spectrum's 1 MBd needs
@@ -92,6 +93,7 @@ def _carriers(levels, spacing, snr_db, n_sym=40000, seed=21, Fs=8e6, sps=20):
     y = (y + sigma*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))).astype(np.complex64)
     return rp.source.Memory(y, Fs=Fs)
 
+@pytest.mark.slow
 def test_carriers_at_different_levels_are_cut_only_at_their_notches():
     """Three carriers, two of them 6 dB under the first, in one box: cut at the two notches between them, not where the
     weaker ones' tops ripple across a level set by the strongest"""
@@ -105,6 +107,7 @@ def test_carriers_at_different_levels_are_cut_only_at_their_notches():
     mids = sorted(round(p.signal.mid/1e4) for p in ps)
     assert len(ps) == 3 and mids == [-60, 0, 60], [(p.name, p.signal.mid, p.signal.width) for p in ps]
 
+@pytest.mark.slow
 def test_a_neighbours_slope_at_the_box_edge_is_no_carrier():
     """Five carriers 520 kHz apart, the box over the middle three with its edges on the outer two's rising slopes: the
     slopes, cut off by valleys, are no carriers (a piece whose top is its edge bin was once a channel of no width)"""

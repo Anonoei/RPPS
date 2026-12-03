@@ -215,7 +215,8 @@ Where a test goes (`policy/test_test_layout.py` holds the folder rules):
 File names are unique across the folders, and say the subject.
 
 ```
-python -m pytest -n auto -m "not slow"                       # the fast tests (CI runs this)
+python -m pytest -n auto -m "not slow"                       # the fast tests (every CI job)
+python -m pytest -n auto -m slow                             # the long ones (one CI job)
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"   # the Python loops
 python -m pytest -m oracle                                   # the scipy comparisons (needs .[oracle])
 python -m pytest tests/unit/sync                             # one package
@@ -256,7 +257,7 @@ at, searching by halves in a temporary worktree.
 
 | Marker | Meaning |
 |---|---|
-| `slow` | more than a few seconds even with the kernels; not run in CI |
+| `slow` | over about 30 s with the kernels in a parallel run; left out of the fast tests, run by one CI step (Linux, 3.12) |
 | `kernels` | over a minute without the kernels; left out of the no-kernel run |
 | `native` | everything in `tests/unit/native/` (set by its `conftest.py`); skipped without the kernels |
 | `oracle` | compares against scipy through `pytest.importorskip`; skipped without it |

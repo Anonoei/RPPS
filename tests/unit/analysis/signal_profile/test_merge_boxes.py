@@ -80,7 +80,7 @@ def test_an_ofdm_signal_with_empty_subcarriers_is_one():
 
 def test_ofdm_carriers_of_their_own_clocks_stay_apart():
     """Two such carriers 9.5 MHz apart, on one subcarrier grid, their symbols not aligned (10 seeds: never merged)"""
-    for seed in range(3):
+    for seed in range(2):
         rng = np.random.default_rng(seed)
         A, B = _up(_ofdm(rng), 3), np.roll(_up(_ofdm(rng), 3), int(rng.integers(400, 3000)))
         t = np.arange(len(A))

@@ -96,7 +96,7 @@ testpaths = ["tests/unit"]
 pythonpath = ["src", "tests"]
 addopts = "--strict-markers --strict-config --dist=worksteal"
 markers = [
-    "slow: takes more than a few seconds",
+    "slow: takes over about 30 s; CI runs these in one job",
     "kernels: over a minute with the C++ kernels off (the no-kernel CI pass leaves it out; it runs in the others)",
     "native: compares the C++ kernels with the Python reference (tests/unit/native)",
     "oracle: compares against scipy (pytest.importorskip); CI runs these again with scipy installed",

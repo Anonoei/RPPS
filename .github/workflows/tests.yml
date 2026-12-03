@@ -50,6 +50,11 @@ jobs:
       - name: Fast tests
         run: python -m pytest -q -n auto -m "not slow" --durations=10
 
+      - name: Slow tests
+        # Over 30 s each: left out above so a local run stays quick, and run once here
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: python -m pytest -q -n auto -m slow --durations=10
+
       - name: Oracle tests against scipy
         # scipy is not a dependency; the tests that compare against it (marked `oracle`) use pytest.importorskip, so
         # they skip above and run here

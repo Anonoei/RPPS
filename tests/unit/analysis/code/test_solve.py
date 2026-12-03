@@ -28,6 +28,7 @@ def test_guesses_save_as_definitions_that_load(tmp_path, monkeypatch, hdlc):
     words = np.packbits(bits[:len(bits)//(8*219)*8*219]).reshape(-1, 219).astype(np.int64)
     assert not code.syndromes(words).any()
 
+@pytest.mark.slow
 @pytest.mark.kernels
 def test_solve_peels_scrambler_then_rs(hdlc):
     y = scramble(rs_bits(219, 201, 0x187, 120, 1, words=40, payload=hdlc, phase=0, offset=0), (20, 3))
@@ -35,6 +36,7 @@ def test_solve_peels_scrambler_then_rs(hdlc):
     assert [h.kind for h, g in layers] == ["scrambler", "rs-blind"]
     assert layers[0][1].definition["poly"] == [20, 3] and layers[1][1].definition["k"] == 201
 
+@pytest.mark.slow
 @pytest.mark.kernels
 def test_solve_finds_rs_of_random_payload_behind_a_known_scrambler():
     y = scramble(rs_bits(219, 201, 0x187, 120, 1, words=40, phase=0, offset=0), (20, 3))
@@ -138,6 +140,7 @@ def test_a_prbs_or_noisy_fill_is_not_a_low_rate_code():
     out = B.solve_block(fill ^ flips, n=192, offset=0)
     assert not out or out[0][0].kind == "frame-blind"
 
+@pytest.mark.slow
 @pytest.mark.kernels
 def test_a_code_carrying_random_bits_says_so():
     # Nothing inside a K=7 1/2 code carrying random bits: identify says what the bits are like (random-looking: keyed or
