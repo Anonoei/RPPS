@@ -2,7 +2,9 @@
 //
 // Mirrors rpps/spread/despread.py: the Python stage does the block bookkeeping, the kernel the inner product.
 #include "core/common.hpp"
+#include "core/parallel.hpp"
 
+#include <algorithm>
 #include <vector>
 
 namespace rpps::despread {
@@ -12,7 +14,7 @@ namespace {
 // x: n*N*sps samples, chips: (M, N) of +/-1. out[p, m] = sum_k chips[m, k] * sum_s x[(p*N + k)*sps + s] / (N*sps).
 // Sums in double (numpy upcasts the matrix product the same way); the output keeps the sample precision.
 template <typename T>
-py::array_t<std::complex<T>> despread(carray<std::complex<T>> x, carray<double> chips, int sps) {
+py::array_t<std::complex<T>> despread(carray<std::complex<T>> x, carray<double> chips, int sps, int threads) {
     if (sps < 1)
         throw std::invalid_argument("despread: sps must be >= 1");
     if (chips.ndim() != 2)
@@ -29,9 +31,12 @@ py::array_t<std::complex<T>> despread(carray<std::complex<T>> x, carray<double> 
     std::complex<T> *o = out.mutable_data();
     {
         py::gil_scoped_release nogil;
-        std::vector<double> chip_sum_re(N), chip_sum_im(N);
         const double norm = 1.0 / static_cast<double>(N*S);
-        for (std::size_t p = 0; p < n; p++) {
+        // Code periods are independent; about 128k multiply-adds a chunk
+        const long long CHUNK = std::max(1LL, (1LL << 17)/static_cast<long long>(N*(S + M)));
+        parallel_chunks(static_cast<long long>(n), CHUNK, threads, [&](long long first, long long end) {
+        std::vector<double> chip_sum_re(N), chip_sum_im(N);
+        for (std::size_t p = static_cast<std::size_t>(first); p < static_cast<std::size_t>(end); p++) {
             // Samples of each chip summed once, then each sequence takes its inner product
             for (std::size_t k = 0; k < N; k++) {
                 double re = 0.0, im = 0.0;
@@ -53,6 +58,7 @@ py::array_t<std::complex<T>> despread(carray<std::complex<T>> x, carray<double> 
                 o[p*M + m] = std::complex<T>(static_cast<T>(re*norm), static_cast<T>(im*norm));
             }
         }
+        });
     }
     return out;
 }
@@ -60,9 +66,9 @@ py::array_t<std::complex<T>> despread(carray<std::complex<T>> x, carray<double> 
 } // namespace
 
 void bind(py::module_ &m) {
-    const char *doc = "despread(x, chips, sps) -> (periods, count) correlations of each code period with each sequence";
-    m.def("despread", &despread<float>, doc, py::arg("x").noconvert(), py::arg("chips"), py::arg("sps"));
-    m.def("despread", &despread<double>, doc, py::arg("x"), py::arg("chips"), py::arg("sps"));
+    const char *doc = "despread(x, chips, sps, threads) -> (periods, count) correlations of each code period with each sequence";
+    m.def("despread", &despread<float>, doc, py::arg("x").noconvert(), py::arg("chips"), py::arg("sps"), py::arg("threads") = 0);
+    m.def("despread", &despread<double>, doc, py::arg("x"), py::arg("chips"), py::arg("sps"), py::arg("threads") = 0);
 }
 
 } // namespace rpps::despread

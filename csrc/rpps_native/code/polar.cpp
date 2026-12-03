@@ -41,7 +41,9 @@ struct Decoder {
     const uint8_t *frozen;
     std::vector<Path> paths, next;
     std::vector<double> cand;
-    std::vector<int> idx;
+    std::vector<int> idx, uses;
+    // paths and next trade places at every information bit, so their buffers are allocated once and copied only where a
+    // path splits
 
     Decoder(int n_, const uint8_t *frozen_, int size_) : n(n_), N(1 << n_), size(size_), frozen(frozen_) {}
 
@@ -75,14 +77,18 @@ struct Decoder {
         }
         idx.resize(static_cast<size_t>(2*P));
         std::iota(idx.begin(), idx.end(), 0);
-        std::stable_sort(idx.begin(), idx.end(), [&](int a, int b) { return cand[a] < cand[b]; });
+        // Ties in candidate order, as a stable sort (which allocates a buffer a call)
+        std::sort(idx.begin(), idx.end(), [&](int a, int b) { return cand[a] < cand[b] || (cand[a] == cand[b] && a < b); });
         const int keep = std::min(2*P, size);
-        next.clear();
+        uses.assign(static_cast<size_t>(P), 0);
+        for (int j = 0; j < keep; j++) uses[idx[j] % P]++;
+        next.resize(static_cast<size_t>(keep));
         for (int j = 0; j < keep; j++) {
             const int c = idx[j], q = c % P;
             const uint8_t bit = static_cast<uint8_t>(c/P);
-            next.push_back(paths[q]); // (a copy: two survivors may come from one path)
-            Path &p = next.back();
+            Path &p = next[j];
+            if (--uses[q]) p = paths[q]; // (two survivors from one path)
+            else std::swap(p, paths[q]); // the path's last use takes its buffers
             p.pm = cand[c];
             p.u[i0] = bit; p.X[n][0] = bit;
         }

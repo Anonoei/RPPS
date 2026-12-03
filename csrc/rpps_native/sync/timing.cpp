@@ -1,9 +1,11 @@
 // Block timing: the matrix matched filter (rpps/sync/time/mat.py) and Oerder & Meyr's sums (rpps.sync.time.OerderMeyr)
 #include "core/common.hpp"
 #include "core/math.hpp"
+#include "core/parallel.hpp"
 #include "simd/dispatch.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
@@ -25,7 +27,7 @@ inline double rrc_limit(double t, double beta) {
 }
 
 template <typename T>
-py::array_t<cf64> matrix_mf(carray<std::complex<T>> x_a, carray<double> cen_a, double sps, double beta, double span) {
+py::array_t<cf64> matrix_mf(carray<std::complex<T>> x_a, carray<double> cen_a, double sps, double beta, double span, int threads) {
     const long long n = x_a.size(), N = cen_a.size();
     const T *x = reinterpret_cast<const T *>(x_a.data());
     const double *c = cen_a.data();
@@ -33,17 +35,20 @@ py::array_t<cf64> matrix_mf(carray<std::complex<T>> x_a, carray<double> cen_a, d
     const long long L = static_cast<long long>(std::ceil(2.0*S)) + 2;
     auto out = empty<cf64>(static_cast<std::size_t>(N));
     cf64 *o = out.mutable_data();
-    bool bad_index = false;
+    std::atomic<bool> bad_index{false};
     {
         py::gil_scoped_release nogil;
         const double a = PI*(1.0 - beta)/sps, b = PI*(1.0 + beta)/sps, q = beta == 0.0 ? 0.0 : 1.0/(4.0*beta);
-        std::vector<double> lag(L), ca(L), sa(L), cb(L), sb(L), w(L);
+        std::vector<double> lag(L), ca(L), sa(L), cb(L), sb(L);
         for (long long l = 0; l < L; l++) {
             lag[l] = static_cast<double>(l);
             ca[l] = std::cos(a*l); sa[l] = std::sin(a*l);
             cb[l] = std::cos(b*l); sb[l] = std::sin(b*l);
         }
-        for (long long i = 0; i < N; i++) {
+        const long long CHUNK = std::max(64LL, (1LL << 15)/L); // rows are independent: several threads for long blocks
+        parallel_chunks(N, CHUNK, threads, [&](long long first, long long end) {
+        std::vector<double> w(L);
+        for (long long i = first; i < end; i++) {
             const double j0d = std::ceil(c[i] - S);
             const long long j0 = static_cast<long long>(j0d);
             if (j0 < 0 || j0 + L > n) {
@@ -74,6 +79,7 @@ py::array_t<cf64> matrix_mf(carray<std::complex<T>> x_a, carray<double> cen_a, d
             const double g = 1.0/std::sqrt(e);
             o[i] = cf64(re*g, im*g);
         }
+        });
     }
     if (bad_index)
         throw py::index_error("matrix_mf: a symbol's support runs outside x");
@@ -114,9 +120,9 @@ void bind(py::module_ &m) {
     const char *om_doc = "oerder_meyr_sums(x, phi0, rate, half) -> (sum of |x|^2 e^-j(phi0 + rate n) over n < half, over the rest, sum |x|^2)";
     m.def("oerder_meyr_sums", &oerder_meyr_sums<cf32>, om_doc, py::arg("x").noconvert(), py::arg("phi0"), py::arg("rate"), py::arg("half"));
     m.def("oerder_meyr_sums", &oerder_meyr_sums<cf64>, om_doc, py::arg("x"), py::arg("phi0"), py::arg("rate"), py::arg("half"));
-    const char *mmf_doc = "matrix_mf(x, centres, sps, beta, span) -> y (complex128): rpps.sync.time.mat.matrix_mf";
-    m.def("matrix_mf", &matrix_mf<float>, mmf_doc, py::arg("x").noconvert(), py::arg("centres"), py::arg("sps"), py::arg("beta"), py::arg("span"));
-    m.def("matrix_mf", &matrix_mf<double>, mmf_doc, py::arg("x").noconvert(), py::arg("centres"), py::arg("sps"), py::arg("beta"), py::arg("span"));
+    const char *mmf_doc = "matrix_mf(x, centres, sps, beta, span, threads) -> y (complex128): rpps.sync.time.mat.matrix_mf";
+    m.def("matrix_mf", &matrix_mf<float>, mmf_doc, py::arg("x").noconvert(), py::arg("centres"), py::arg("sps"), py::arg("beta"), py::arg("span"), py::arg("threads") = 0);
+    m.def("matrix_mf", &matrix_mf<double>, mmf_doc, py::arg("x").noconvert(), py::arg("centres"), py::arg("sps"), py::arg("beta"), py::arg("span"), py::arg("threads") = 0);
 }
 
 } // namespace rpps::timing
