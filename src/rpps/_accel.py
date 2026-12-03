@@ -76,15 +76,6 @@ def device():
 _KINDS = ("DiscreteGPU", "IntegratedGPU", "Unknown", "CPU") # best first
 _APIS = ("Vulkan", "Metal", "D3D12") # preferred first: D3D12 where there is no Vulkan driver
 
-def _chosen(wgpu):
-    """The adapter `python -m rpps optimize` chose, or None"""
-    from . import _optimized
-    name = _optimized.adapter_name()
-    if name is None or os.environ.get("WGPU_BACKEND_TYPE") or os.environ.get("WGPUPY_WGPU_ADAPTER_NAME"):
-        return None
-    found = [a for a in wgpu.gpu.enumerate_adapters_sync() if a.info["device"] == name and a.info["backend_type"] in _APIS]
-    return min(found, key=lambda a: _APIS.index(a.info["backend_type"])) if found else None
-
 def _adapter(wgpu):
     """The adapter to use: a discrete GPU before an integrated one, and of each Vulkan before Metal and Direct3D 12
     (WGPU_BACKEND_TYPE names a backend, WGPUPY_WGPU_ADAPTER_NAME an adapter: wgpu's own variables)"""
@@ -99,7 +90,7 @@ def _open(want):
     try:
         import wgpu
         from ._gpu.webgpu import Backend
-        adapter = _chosen(wgpu) or _adapter(wgpu)
+        adapter = _adapter(wgpu)
         if adapter is None or (adapter.info["adapter_type"] == "CPU" and not want):
             raise RuntimeError("no GPU adapter")
         return Backend(wgpu, adapter)

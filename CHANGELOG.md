@@ -24,13 +24,11 @@ what to use instead.
 
 ### Added
 
-GPU and machine tuning:
+GPU and machine measurement:
 - GPU acceleration on consumer hardware (`pip install rpps[gpu]`): WebGPU on the graphics driver (Vulkan, else Metal or
   DirectX 12). Measured on AMD GPUs only, on Linux and Windows.
-- `python -m rpps optimize`: measures this machine's CPU, GPUs and storage and tunes RPPS to it (which GPU, from what
-  size it is used, the parallel runner's blocks), applied from then on (`optimize status`, `clear`,
-  `RPPS_OPTIMIZE=off`). A default is moved only where the measurement is clearly better. It also reports
-  what `complex128` costs against `complex64`.
+- `python -m rpps bench`: reports what each GPU does against the CPU, what `complex128` costs against `complex64`,
+  how fast each I/Q file format converts and what a drive reads and writes. It changes nothing.
 
 Progress and events:
 - A receiver's `reset()` readies it for a new stream without building its operators and codes again (receivers

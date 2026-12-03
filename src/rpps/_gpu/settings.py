@@ -12,8 +12,5 @@ class webgpu: # rpps._gpu.webgpu
     CONSTANTS_KEPT = 512  # Constant arrays (graphs, points, twiddles, taps) kept on the device before they are dropped
     BINDS_KEPT = 4096     # Bind groups, and uniform blocks, kept before they are dropped
 
-class optimize: # rpps._optimize (`rpps optimize`)
+class bench: # rpps._bench (`rpps bench`)
     REPEAT = 7    # Timed runs of each case; the fastest counts
-    CLEAR = 1.2   # How many times faster the other choice must be before a default is moved
-    CHAIN_REPEAT = 3   # Timed runs of the whole receiver at each block size (each takes most of a second)
-    CHAIN_FRAMES = 32  # Frames of the receiver's one long call: several of the largest block tried

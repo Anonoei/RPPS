@@ -9,7 +9,7 @@ RPPS command line interface
     python -m rpps profile <capture> --fs <Hz> [--table] [--signals 0,3] [--no-blind] [--json out.jsonl]
     python -m rpps solve <bits or symbols file> [--format bits|bytes|npy] [--mod qpsk]
     python -m rpps identify <symbols.npy> [--mod qpsk] [--blind]
-    python -m rpps optimize [compute | storage | status | clear]
+    python -m rpps bench [compute | storage]
     python -m rpps cache [build | status | clear]
     python -m rpps wireshark [--install [dir]]
     python -m rpps fmt [--check] [dir]
@@ -1051,42 +1051,13 @@ def cmd_cache(args):
     return 0
 
 
-def cmd_optimize(args):
-    """Measure this machine and keep the tuning values that suit it; they apply by themselves from then on"""
-    import time
-    from rpps import _optimized
-    if args.what == "clear":
-        print(f"Removed {_optimized.path()}" if _optimized.clear() else "Nothing to remove")
-        return 0
-    if args.what == "status":
-        obj = _optimized.load()
-        if obj is None:
-            print(f"Not optimized ({_optimized.path()}" + (" is for another machine or version)"
-                  if _optimized.path().exists() else " does not exist)") + ": python -m rpps optimize")
-            return 1
-        print(f"{_optimized.path()}, measured {obj.get('when', '?')}: "
-              + ("applied" if _optimized.enabled() else "NOT applied (RPPS_OPTIMIZE=off)"))
-        print(f"  GPU: {obj.get('adapter') or 'none'}")
-        from rpps._optimize import NEVER
-        for key, value in obj.get("settings", {}).items():
-            print(f"  {key.replace('rpps.', '').replace('.settings', '')}: "
-                  f"{'never' if value == NEVER else value} (default {obj['defaults'].get(key)})")
-        for s in obj.get("storage", []):
-            print(f"  storage {s['directory']}: writes {s['write']} MB/s, reads {s['read']} MB/s")
-        return 0
-    from rpps import _optimize
-    old = _optimized.load() or {}
-    off, os.environ["RPPS_OPTIMIZE"] = os.environ.get("RPPS_OPTIMIZE"), "off" # (measure against the defaults)
-    try:
-        obj = {k: v for k, v in old.items() if k not in ("version", "machine")}
-        if args.what in (None, "compute"):
-            obj.update(_optimize.compute())
-        if args.what in (None, "storage"):
-            obj["storage"] = [_optimize.storage(args.path or ".")]
-    finally:
-        os.environ.pop("RPPS_OPTIMIZE") if off is None else os.environ.__setitem__("RPPS_OPTIMIZE", off)
-    obj["when"] = time.strftime("%Y-%m-%d %H:%M")
-    print(f"Saved to {_optimized.save(obj)}; applied from now on (python -m rpps optimize status / clear)")
+def cmd_bench(args):
+    """Measure this machine and report: CPU types and I/Q formats, each GPU against the CPU, a drive"""
+    from rpps import _bench
+    if args.what in (None, "compute"):
+        _bench.compute()
+    if args.what in (None, "storage"):
+        _bench.storage(args.path or ".")
     return 0
 
 
@@ -1281,11 +1252,10 @@ def parser():
     p_ca.add_argument("--no-bytecode", action="store_true", help="only the config snapshot")
     p_ca.set_defaults(fn=cmd_cache)
 
-    p_op = sub.add_parser("optimize", help="measure this machine (CPU, GPUs, storage) and tune RPPS to it")
-    p_op.add_argument("what", nargs="?", choices=["compute", "storage", "status", "clear"],
-                      help="one part only; status: what is applied; clear: remove it (default: measure everything)")
-    p_op.add_argument("--path", help="storage: the directory to measure (default: here)")
-    p_op.set_defaults(fn=cmd_optimize)
+    p_bench = sub.add_parser("bench", help="measure this machine (CPU, GPUs, storage) and report")
+    p_bench.add_argument("what", nargs="?", choices=["compute", "storage"], help="(default: both)")
+    p_bench.add_argument("--path", help="storage: the directory to measure (default: here)")
+    p_bench.set_defaults(fn=cmd_bench)
 
     p_fmt = sub.add_parser("fmt", help="rewrite config json files in one style")
     p_fmt.add_argument("dir", nargs="?", help="config directory (default: the shipped config)")

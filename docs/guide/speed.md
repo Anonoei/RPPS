@@ -98,33 +98,26 @@ Not every chain can be split: a step that keeps state across frames cannot be in
 **A process per signal.** When one process is not enough, see
 [More than one signal](real-time.md#more-than-one-signal).
 
-## Tuning to the machine
+## Measuring the machine
 
-Where a GPU pays, and what block a parallel runner should take, differ from one machine to the next. Measure yours once:
+Where a GPU pays differs from one machine to the next. `bench` measures yours in some seconds and reports; it saves and
+changes nothing:
 
 ```
-python -m rpps optimize                 # everything below, saved and applied from then on
-python -m rpps optimize compute         # the CPU and GPUs only
-python -m rpps optimize storage --path /data    # one drive only
-python -m rpps optimize status          # what is applied, against the defaults
-python -m rpps optimize clear           # back to the defaults
+python -m rpps bench                          # everything below
+python -m rpps bench compute                  # the CPU and GPUs only
+python -m rpps bench storage --path /data     # one drive only
 ```
 
-| Measured | What it sets |
+| Reported | To decide |
 |---|---|
-| each GPU against the CPU, on LDPC | which GPU is used, and whether LDPC goes to it at all |
-| demapping, the channel bank, preamble search | the size each goes to the GPU from, or never |
-| the DVB-S2 receiver at several block sizes | `Parallel(block=)`'s default, with and without a GPU |
-| multiply, FFT and filtering in `complex64` and `complex128` | nothing: reported (RPPS works in `complex64`) |
-| a drive's write and read speed | nothing: reported, to compare with a capture's rate |
+| multiply, FFT and filtering in `complex64` and `complex128` | what double precision costs (RPPS works in `complex64`) |
+| each I/Q file format (8, 16, 32 bit integers; 16, 32, 64 bit floats) to and from `complex64` | which format to record in |
+| each GPU against the CPU: LDPC, demapping, the channel bank, preamble search, size by size | whether `device=True` pays |
+| a drive's write and read speed | what capture rate it holds |
 
-A default is moved only where the other choice was clearly faster (`rpps._gpu.settings.optimize`), so on many machines
-few values change, or none; `status` lists those that did.
-
-The file (`optimize.json` in the cache directory, `$RPPS_CACHE_DIR`) holds for the machine it was measured on, and is
-left alone on another. It is applied once a process, when a GPU is opened or a parallel runner made; a setting your
-program has changed itself stays. `RPPS_OPTIMIZE=off` ignores it. Measure again after changing hardware or drivers, or
-after upgrading RPPS. Run it on an otherwise idle machine: what else runs is measured too.
+RPPS uses a discrete GPU before an integrated one; wgpu's `WGPUPY_WGPU_ADAPTER_NAME` names another. Run it on an
+otherwise idle machine: what else runs is measured too.
 
 ## Starting faster: the config cache
 
@@ -158,7 +151,6 @@ process compares it with the files once. Or take the config as it is with `rp.co
 | `RPPS_THREADS=n` | threads for kernels and executors that spread work (default: the CPU count) |
 | `RPPS_DEVICE=none\|wgpu` | `none`: never use a GPU; `wgpu`: require it, a software adapter too |
 | `RPPS_SIMD=0` | run the kernels' plain loops, not their AVX2 build |
-| `RPPS_OPTIMIZE=off` | ignore what `rpps optimize` measured |
 | `RPPS_BUILD_JOBS=n` | files compiled at once when building the kernels |
 | `RPPS_CONFIG_CACHE=1\|disk` | start with the config cache on (memory, or memory and disk) |
 | `RPPS_CACHE_DIR=dir` | where the disk cache is kept (default: the user's cache directory) |
@@ -197,8 +189,8 @@ without a usable one the host runs instead.
   `settings.frame.GPU_MIN` (`rpps.sync`) and `settings.fftbank.GPU_MIN` (`rpps.signal`).
 - **`max` effort decodes LDPC on the host** (sum-product).
 - **Single precision.** The host is the reference.
-- **Tested hardware is limited:** AMD GPUs, on Linux and Windows. NVIDIA, Intel and Metal are untested. Tune to
-  yours with `python -m rpps optimize`; `python tools/bench_device.py` shows each kernel.
+- **Tested hardware is limited:** AMD GPUs, on Linux and Windows. NVIDIA, Intel and Metal are untested. Measure
+  yours with `python -m rpps bench`; `python tools/bench_device.py` shows each kernel.
 - **wgpu's own variables** choose the adapter: `WGPU_BACKEND_TYPE`, `WGPUPY_WGPU_ADAPTER_NAME`.
 
 ## CUDA and ROCm

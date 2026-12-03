@@ -18,7 +18,7 @@ python tools/builder.py -d      # docs: API, profile pages + llms files (tools/g
 python -m rpps ls [resource]    # shipped definitions; also: show, graph, steps, rx, tx, survey, profile, solve, fmt
 python -m rpps check <profile or file.json> [--loopback]    # every mistake of a definition at once
 python -m rpps cache                # the config as one local file (slow storage); cache status / clear
-python -m rpps optimize             # measure this machine and tune RPPS to it; optimize status / clear
+python -m rpps bench                # measure this machine and report (CPU, GPUs, storage); changes nothing
 ```
 
 A stale `rpps._native` warns at import: rebuild (`-c`) after touching `csrc/`.

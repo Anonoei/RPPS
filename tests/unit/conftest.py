@@ -40,5 +40,4 @@ def config_layer(_process_state):
     yield rp.add_config_path
     _config._EXTRA[:] = extra
 
-os.environ.setdefault("RPPS_OPTIMIZE", "off") # (tests run on the defaults, not on what this machine was tuned to)
 os.environ.setdefault("RPPS_CONFIG_CACHE", "0") # (nor on a snapshot it built)

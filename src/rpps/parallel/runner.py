@@ -24,7 +24,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .. import _optimized
 from ..base import control as _control
 from ..base.rpps import FLUSH
 from ..errors import StreamError
@@ -60,7 +59,6 @@ class ParallelRunner(Runner):
     """A Runner whose slots from `region_slot` on run frame by frame on an executor. Same contract as Runner"""
     def __init__(self, slots, name, entries, direction, make_steps, region_first, parallel, profile=None):
         super().__init__(slots, name, entries, direction, profile)
-        _optimized.apply() # (what `python -m rpps optimize` measured on this machine)
         if direction != "rx":
             raise ValueError("a parallel region is a receive-side thing")
         self.stop = next(i for i, s in enumerate(self.slots) if s.step.id == region_first)
