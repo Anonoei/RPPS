@@ -74,27 +74,27 @@ py::array_t<cf32> rotate_line(carray<C> y_a, double phi0, double rate) {
 
 // The preamble metric at every position: c[j] = sum_k y[j+k] conj(pre[k]) and m[j] = |c[j]| / sqrt(max(E[j], 1e-30) Ep), E the
 // energy of the window y[j .. j+L). Direct, on several threads: a short preamble costs L multiplications a position.
-py::tuple preamble_metric(carray<cf64> y_a, carray<cf64> pre_a, double ep, int threads) {
+py::tuple preamble_metric(carray<cf32> y_a, carray<cf32> pre_a, double ep, int threads) {
     const long long S = y_a.size(), L = pre_a.size(), nw = S - L + 1;
     if (L < 1) throw std::invalid_argument("preamble_metric: empty preamble");
     const long long n = std::max(nw, 0LL);
-    py::array_t<cf64> c(static_cast<py::ssize_t>(n));
+    py::array_t<cf32> c(static_cast<py::ssize_t>(n));
     py::array_t<double> m(static_cast<py::ssize_t>(n));
-    cf64 *co = c.mutable_data();
+    cf32 *co = c.mutable_data();
     double *mo = m.mutable_data();
-    const cf64 *y = y_a.data(), *pre = pre_a.data();
+    const cf32 *y = y_a.data(), *pre = pre_a.data();
     const long long CHUNK = std::max(256LL, std::min(4096LL, (1LL << 17)/L)); // about 128k multiply-adds a chunk
     {
         py::gil_scoped_release nogil;
         parallel_for((n + CHUNK - 1)/CHUNK, threads, [&](long long blk) {
             const long long a = blk*CHUNK, end = std::min(n, a + CHUNK);
-            double e = 0.0; // the window energy, slid along; started afresh every chunk so rounding does not build up
-            for (long long k = 0; k < L; k++) e += std::norm(y[a + k]);
+            double e = 0.0; // the window energy (in double: it is slid along); started afresh every chunk so rounding does not build up
+            for (long long k = 0; k < L; k++) e += std::norm(cf64(y[a + k]));
             correlate_run(y + a, pre, L, end - a, co + a); // sum_k y[j+k] * conj(pre[k])
             for (long long j = a; j < end; j++) {
                 const double cr = co[j].real(), ci = co[j].imag();
                 mo[j] = std::sqrt(cr*cr + ci*ci)/std::sqrt(std::max(e, 1e-30)*ep);
-                if (j + 1 < end) e += std::norm(y[j + L]) - std::norm(y[j]);
+                if (j + 1 < end) e += std::norm(cf64(y[j + L])) - std::norm(cf64(y[j]));
                 e = std::max(e, 0.0);
             }
         });
@@ -112,7 +112,7 @@ void register_carrier(py::module_ &m) {
     const char *rdoc = "rotate_line(y complex64/128, phi0, rate) -> y e^{-j(phi0 + rate i)} (complex64)";
     m.def("rotate_line", &rotate_line<cf32>, rdoc, py::arg("y").noconvert(), py::arg("phi0"), py::arg("rate"));
     m.def("rotate_line", &rotate_line<cf64>, rdoc, py::arg("y"), py::arg("phi0"), py::arg("rate"));
-    m.def("preamble_metric", &preamble_metric, "preamble_metric(y complex128, preamble complex128, energy, threads) -> (c, m): the correlation and the normalised metric of every position",
+    m.def("preamble_metric", &preamble_metric, "preamble_metric(y complex64, preamble complex64, energy, threads) -> (c, m): the correlation (complex64) and the normalised metric of every position",
           py::arg("y"), py::arg("preamble"), py::arg("energy"), py::arg("threads") = 0);
 }
 

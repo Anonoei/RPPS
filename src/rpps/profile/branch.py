@@ -129,6 +129,9 @@ class Exit(Stage):
     output position from which it holds). Its parameters are "<step id>/<parameter>" of steps in the branches"""
     def __init__(self, params):
         self.CONTROLS = {p: "live" for p in params}
+        self.reset()
+
+    def reset(self):
         self.records, self.cursor, self._pending = [], None, []
 
     WEIGHTS = True # (what it passes keeps its weights)
@@ -311,6 +314,9 @@ class Taken:
     length and the items read"""
     def __init__(self, ranges, unit, every=None):
         self.ranges, self.unit, self.every = ranges, unit, every
+        self.reset()
+
+    def reset(self):
         self.anchors = [] # (branch position, trunk position of the frame's start, frame length, items read)
         self.count = 0    # branch items so far
         self.read = 0     # frames read so far
@@ -416,6 +422,9 @@ class _Bus:
     """Publications on their way from a branch's header to the branches after it"""
     def __init__(self, entries, owner):
         self.entries, self.owner = entries, owner # owner: step id -> branch name
+        self.reset()
+
+    def reset(self):
         self.queue = []
         self.frames = [] # The frames [(start, end)] being read, at trunk positions
 
@@ -459,10 +468,7 @@ class BranchRunner(Reporting):
         self.step_id, self.framed = step_id, bool(framed) # framed: frames start where a trunk control drives `frame`
         if self.frame is not None and self.framed:
             raise ConfigError(f"{name}: frames of a fixed `frame` length, or started by a control, not both")
-        self.held = None # Trunk output short of a whole frame
         self._tlock, self._block = threading.Lock(), threading.Lock() # The trunk's state, the branches' (pipelined_parts)
-        self._starts = [] # Frame starts a control gave (trunk output positions), not yet used
-        self._input = (1.0, 0.0, None)
         self.take, self.select = dict(take or {}), dict(select or {})
         self.take_rules = {} # branch -> TakeRule (a signalled `take`)
         self.lengths = bus.entries.get(step_id) # A controls entry of the branch step: each frame's length to the branches
@@ -470,7 +476,7 @@ class BranchRunner(Reporting):
             raise ConfigError(f"{name}: frame lengths are published by a branch step with `frame`, or frames a control starts")
         self.take_from = {} # branch -> the branch whose step its signalled `take` reads (none: the trunk's)
         self.select_from = {} # (branch, rule's place) -> the branch whose step that `select` rule reads (none: trunk's)
-        self._pending = [] # Trunk changes for branches that read part of the frames, until their frame has been looked at
+        self._start()
         if (self.take or self.select) and self.frame is None and not self.framed:
             raise ConfigError(f"{name}: `take` and `select` read parts of frames: the branch step needs `frame`, or a "
                               f"control that drives its `frame`")
@@ -505,6 +511,27 @@ class BranchRunner(Reporting):
         for b, rule in self.take_rules.items():
             for sid in rule.steps:
                 self._source({**rule.spec, "step": sid}, b, "take", self.take_from.setdefault(b, {}), sid)
+
+    def _start(self):
+        self.held = None # Trunk output short of a whole frame
+        self._starts = [] # Frame starts a control gave (trunk output positions), not yet used
+        self._input, self._said = (1.0, 0.0, None), ()
+        self._pending = [] # Trunk changes for branches that read part of the frames, until their frame has been looked at
+
+    def reset(self):
+        """Ready for a new stream: the trunk's and every branch's Runner.reset, and what passes between them dropped"""
+        with self._block, self._tlock:
+            if self.trunk is not None:
+                self.trunk.reset()
+            if self.exit is not None:
+                self.exit.reset()
+            for chain in self.chains.values():
+                chain.reset()
+                if chain.taken is not None:
+                    chain.taken.reset()
+            self.bus.reset()
+            self._start()
+        return self
 
     def _source(self, rule, b, what, found, key):
         """Check the step a `select` or signalled `take` of branch b reads; a branch's is put in `found[key]`"""

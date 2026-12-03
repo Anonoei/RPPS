@@ -40,10 +40,20 @@ class BurstRunner(Reporting):
     def __init__(self, pre, burst, make_post, name, entry=None):
         self.pre, self.burst, self.make_post, self.name = pre, burst, make_post, name
         self.entry = entry # The controls entry of the burst step: its fields per burst (rpps.sync.Bursts) drive the burst's steps
+        self._start()
+
+    def _start(self):
         self.last = None
         self.bursts = 0
         self.refused = 0 # Bursts passed over: no chain could be loaded with their fields (controls "params")
-        self._msgs, self._input = [], (1.0, 0.0, None)
+        self._msgs, self._input, self._said = [], (1.0, 0.0, None), ()
+
+    def reset(self):
+        """Ready for a new stream (Runner.reset); each burst's runner is made anew as ever"""
+        if self.pre is not None:
+            self.pre.reset()
+        self._start()
+        return self
 
     @property
     def ops(self):

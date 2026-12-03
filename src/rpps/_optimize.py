@@ -90,8 +90,7 @@ def operations(say):
 
     def preamble_case(n):
         y = _noise(rng, n)
-        y128, p128 = y.astype(np.complex128), pre.astype(np.complex128)
-        host = (lambda: _accel.native.preamble_metric(y128, p128, energy)) if _accel.native is not None else None
+        host = (lambda: _accel.native.preamble_metric(y, pre, energy)) if _accel.native is not None else None
         return host, (lambda g: g.preamble_metric(y, pre, energy))
 
     return {

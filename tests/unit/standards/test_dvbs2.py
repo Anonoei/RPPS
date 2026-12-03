@@ -135,3 +135,19 @@ def test_dvbs2_multistream_branches(block):
     for s in got:
         e = out[s].stream.est["dvbs2_bb"]
         assert (e["frames"], e["skipped"], e["crc_failed"]) == (2, 2, 0)
+
+def test_a_reset_multistream_receiver_starts_over():
+    p = rp.profile.load("dvbs2/normal", sync=KNOWN)
+    t = rp.profile.table("dvbs2/modcod")
+    dfl = [t.row({**f, "short": 0})["kbch"] - 80 for f in MIS_FRAMES]
+    o = p.tx()(rp.Data(bits(sum(dfl), 9), Fs=1e6, sps=1, flush=True), fields=MIS_FRAMES)
+    x = np.concatenate((o.data, np.zeros(200, np.complex64))).astype(np.complex64)
+    rx, runs = rp.profile.load("dvbs2/mis", sync=KNOWN).rx(), []
+    for _ in range(3):
+        out = rx(rp.Data(x, Fs=o.Fs, sps=4, delay=o.delay, flush=True))
+        runs.append(({s: np.asarray(out[s].data) for s in out},
+                     [(m.kind, m.sample, m.fields, m.crc_ok) for m in rx.take_messages()]))
+        assert rx.reset() is rx
+    assert runs[0][1] and all(len(v) for v in runs[0][0].values())
+    for data, messages in runs[1:]:
+        assert messages == runs[0][1] and all(np.array_equal(data[s], v) for s, v in runs[0][0].items())

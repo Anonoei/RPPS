@@ -23,7 +23,7 @@ out = [(rp.Data(x, Fs=1e6, sps=1, flush=True) + rp.sync.FrameSync(pre, words, th
        _accel.native.demap_llr(x[:999].astype(np.complex128)[None], pre[:8], (np.arange(8)[:, None] >> np.arange(3) & 1).astype(np.uint8),
                                np.zeros(0), False, 8, 1e-6, 1e-3, weights=rng.random((1, 999, 2))),
        _accel.native.fir_decimate(x, np.hanning(65), 64, 3, 6000),
-       *_accel.native.preamble_metric(x.astype(np.complex128), pre, float(np.sum(np.abs(pre)**2))),
+       *_accel.native.preamble_metric(x, pre, float(np.sum(np.abs(pre)**2))),
        *_accel.native.matrix_mf(x, np.arange(100, 19000, 3.9), 4.0, 0.35, 10)[:1]]
 reads = [_accel.native.polyphase_read(x, table, 20.0, 0.61, 30000), _accel.native.polyphase_read(x.real.copy(), table, 20.0, 0.61, 30000)]
 np.save(sys.argv[1], np.concatenate(reads))

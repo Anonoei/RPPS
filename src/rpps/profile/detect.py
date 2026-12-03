@@ -120,6 +120,11 @@ class DetectRunner(Reporting):
             raise ConfigError(f"profile {profile.name}: \"detect\" needs a profile loaded by name (rp.profile.load)")
         self.candidates, self.window = self._candidates()
         self._profiles = {}
+        self.reset()
+
+    def reset(self):
+        """Ready for a new stream: it searches again (the candidates' loaded profiles are kept)"""
+        self._said = ()
         self.found = None       # The params in use, None while searching
         self.chain = None       # The chosen receiver
         self._held = None       # Samples from `_at` not yet run
@@ -130,6 +135,7 @@ class DetectRunner(Reporting):
         self._start = 0         # Position the chain started at
         self._good = self._misses = 0
         self._msgs = []
+        return self
 
     def __repr__(self):
         return f"<DetectRunner {self.name}: " + (f"{self.found}, {self.chain!r}>" if self.chain else

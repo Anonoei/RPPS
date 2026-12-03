@@ -273,3 +273,12 @@ def test_one_stream_of_several():
 def test_a_burst_profile_keeps_its_kinds(ble):
     p, x, pdus, starts = ble
     assert same(run(p, x, 4e6, 4, kinds={"pdu"})) == same(run(p, x, 4e6, 4))
+
+def test_a_reset_burst_receiver_starts_over(ble):
+    p, x, _, _ = ble
+    rx, runs = p.rx(), []
+    for _ in range(3):
+        rx(rp.Data(x, Fs=4e6, sps=4, flush=True))
+        runs.append(same(rx.take_messages()))
+        assert rx.reset() is rx and rx.bursts == 0
+    assert runs[0] and runs[1] == runs[2] == runs[0]

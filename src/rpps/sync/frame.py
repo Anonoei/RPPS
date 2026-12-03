@@ -282,7 +282,7 @@ class FrameSync(Stage):
             c, m = gpu.preamble_metric(seg, self.preamble, self._ep)
             cs = None
         elif _accel.native is not None and L <= settings.frame.NATIVE_CORRELATION: # C++: direct, normalised, threaded
-            c, m = _accel.native.preamble_metric(np.ascontiguousarray(seg, dtype=np.complex128), self.preamble, self._ep)
+            c, m = _accel.native.preamble_metric(np.ascontiguousarray(seg, dtype=np.complex64), self.preamble, self._ep)
             cs = None
         else:
             c = correlate(seg, self.preamble)

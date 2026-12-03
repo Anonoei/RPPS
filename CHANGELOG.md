@@ -33,8 +33,8 @@ GPU and machine tuning:
   what `complex128` costs against `complex64`.
 
 Progress and events:
-- A receiver's `reset()` readies it for a new stream without building its operators and codes again (serial and
-  parallel runners).
+- A receiver's `reset()` readies it for a new stream without building its operators and codes again (receivers
+  of every kind: serial, parallel, burst, branch, detect).
 - The data path reports as it works, as `rp.events.StreamEvent`: `p.rx(progress=)` (frames, failed checks, sync lock,
   loss and slips, codes found, bursts), `source(count, progress=)` (samples read and dropped), sinks (samples written)
   and the first build of a code or GPU kernel.
@@ -78,6 +78,7 @@ Receiving and decoding:
   On Windows, which had none of that AVX2, FIR filters, resampling, preamble and header-word correlation and soft
   demapping are 1.5 to 3 times faster; BCH decoding of words without errors is about twice as fast.
 - Faster Reed-Solomon and BCH decoding with kernels, most for uncorrectable words.
+- Frame sync's native preamble correlation runs in single precision: 1.2x (26 symbols) to 1.8x (255) as fast.
 - A snapshot built by `python -m rpps cache` is used by itself from then on: checked against the files at a process's
   first look and built again if they changed (`RPPS_CONFIG_CACHE=0`: not used).
 

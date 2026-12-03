@@ -25,8 +25,8 @@ inline const float *flat(const cf32 *x) { return reinterpret_cast<const float *>
 inline const double *flat(const cf64 *x) { return reinterpret_cast<const double *>(x); }
 
 inline void dot_back(const cf32 *x, const double *h, long long nh, float *re, float *im) { hot().dot_back(flat(x), h, nh, re, im); }
-inline void correlate_run(const cf64 *y, const cf64 *pre, long long L, long long n, cf64 *c) {
-    hot().correlate_run(flat(y), flat(pre), L, n, reinterpret_cast<double *>(c));
+inline void correlate_run(const cf32 *y, const cf32 *pre, long long L, long long n, cf32 *c) {
+    hot().correlate_run(flat(y), flat(pre), L, n, reinterpret_cast<float *>(c));
 }
 inline void mmf_row(double off, double sps, double beta, const double *lag, const double *ca, const double *sa, const double *cb,
                     const double *sb, double s_a, double c_a, double s_b, double c_b, long long L, double *w) {

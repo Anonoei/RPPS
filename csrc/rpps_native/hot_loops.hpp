@@ -95,39 +95,39 @@ static void dot_back(const float *x, const double *h, long long nh, float *re, f
     *re = static_cast<float>(sr); *im = static_cast<float>(si);
 }
 
-// c[j] = sum_k y[j+k] conj(pre[k]) for the positions j = 0 .. n-1. The AVX2 build takes eight positions at a time, each
-// adding its own terms in the same order as one alone: the same bits
-static void correlate_run(const double *y, const double *pre, long long L, long long n, double *c) {
+// c[j] = sum_k y[j+k] conj(pre[k]) for the positions j = 0 .. n-1, in single precision. The AVX2 build takes sixteen
+// positions at a time, each adding its own terms in the same order as one alone: the same bits
+static void correlate_run(const float *y, const float *pre, long long L, long long n, float *c) {
     long long j = 0;
 #ifdef __AVX2__
-    const __m256d odd = _mm256_setr_pd(0.0, -0.0, 0.0, -0.0); // the imaginary part's second product is taken off
-    for (; j + 8 <= n; j += 8) {
-        __m256d a0 = _mm256_setzero_pd(), a1 = a0, a2 = a0, a3 = a0; // (re, im) of two positions each
+    const __m256 odd = _mm256_setr_ps(0.f, -0.f, 0.f, -0.f, 0.f, -0.f, 0.f, -0.f); // the imaginary part's second product is taken off
+    for (; j + 16 <= n; j += 16) {
+        __m256 a0 = _mm256_setzero_ps(), a1 = a0, a2 = a0, a3 = a0; // (re, im) of four positions each
         for (long long k = 0; k < L; k++) {
-            const __m256d pr = _mm256_set1_pd(pre[2*k]), pi = _mm256_set1_pd(pre[2*k + 1]);
-            const double *s = y + 2*(j + k);
+            const __m256 pr = _mm256_set1_ps(pre[2*k]), pi = _mm256_set1_ps(pre[2*k + 1]);
+            const float *s = y + 2*(j + k);
 #define RPPS_TERM(a, at)                                                                                              \
     {                                                                                                                 \
-        const __m256d v = _mm256_loadu_pd(s + at);                                                                    \
-        a = _mm256_add_pd(a, _mm256_add_pd(_mm256_mul_pd(v, pr),                                                      \
-                                           _mm256_xor_pd(_mm256_mul_pd(_mm256_permute_pd(v, 0x5), pi), odd)));        \
+        const __m256 v = _mm256_loadu_ps(s + at);                                                                     \
+        a = _mm256_add_ps(a, _mm256_add_ps(_mm256_mul_ps(v, pr),                                                      \
+                                           _mm256_xor_ps(_mm256_mul_ps(_mm256_permute_ps(v, 0xB1), pi), odd)));       \
     }
             RPPS_TERM(a0, 0)
-            RPPS_TERM(a1, 4)
-            RPPS_TERM(a2, 8)
-            RPPS_TERM(a3, 12)
+            RPPS_TERM(a1, 8)
+            RPPS_TERM(a2, 16)
+            RPPS_TERM(a3, 24)
 #undef RPPS_TERM
         }
-        _mm256_storeu_pd(c + 2*j, a0);
-        _mm256_storeu_pd(c + 2*j + 4, a1);
-        _mm256_storeu_pd(c + 2*j + 8, a2);
-        _mm256_storeu_pd(c + 2*j + 12, a3);
+        _mm256_storeu_ps(c + 2*j, a0);
+        _mm256_storeu_ps(c + 2*j + 8, a1);
+        _mm256_storeu_ps(c + 2*j + 16, a2);
+        _mm256_storeu_ps(c + 2*j + 24, a3);
     }
 #endif
     for (; j < n; j++) {
-        double cr = 0.0, ci = 0.0;
+        float cr = 0.0f, ci = 0.0f;
         for (long long k = 0; k < L; k++) {
-            const double yr = y[2*(j + k)], yi = y[2*(j + k) + 1], pr = pre[2*k], pi = pre[2*k + 1];
+            const float yr = y[2*(j + k)], yi = y[2*(j + k) + 1], pr = pre[2*k], pi = pre[2*k + 1];
             cr += yr*pr + yi*pi;
             ci += yi*pr - yr*pi;
         }

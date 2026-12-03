@@ -70,8 +70,7 @@ def front_cases(gpu, repeat):
     ep = float(np.sum(np.abs(pre)**2))
     for n in (32768, 262144):
         y = noise(n)
-        y128, p128 = y.astype(np.complex128), pre.astype(np.complex128)
-        host = best(lambda: rp._accel.native.preamble_metric(y128, p128, ep), repeat) if rp._accel.available() else None
+        host = best(lambda: rp._accel.native.preamble_metric(y, pre, ep), repeat) if rp._accel.available() else None
         yield ("preamble 90", n, host, best(lambda: gpu.preamble_metric(y, pre, ep), repeat) if gpu else None)
     taps = noise(64)
     for n in (8192, 65536) if gpu else ():

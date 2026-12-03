@@ -111,3 +111,16 @@ def test_kinds_and_what_is_refused():
     with pytest.raises(ConfigError, match="try"):
         rp.profile.profile.Profile("t", {**base, "detect": {"params": [], "try": {"b": [1]}, "window": 1,
                                                             "accept": {"message": "u"}}})
+
+def test_a_reset_receiver_searches_again(rng):
+    rx = rp.profile.load("test_det/once").rx(start=Rep.CHANNEL)
+    for scr, kind in (("drm_energy", 1), ("dvbs2_bb", 3), ("drm_energy", 1)):
+        data = _channel(stream([(scr, 20, kind)], rng))
+        data.flush = True # (derive keeps the items, not the end of the stream)
+        rx(data)
+        assert rx.found == {"scr": scr, "kind": kind} and len(rx.take_messages()) == 20
+        assert rx.reset() is rx and rx.found is None
+
+def _channel(bits):
+    d = rp.Data(bits, flush=True)
+    return d.derive(d.data, d.CAT, d.DT, rep=Rep.CHANNEL)
