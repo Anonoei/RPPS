@@ -1,6 +1,6 @@
 """`python -m rpps bench`: measure this machine and report. Nothing is saved or changed
 
-compute: complex64 against complex128 and each I/Q file format to and from complex64 on the CPU, then each GPU against
+compute: the CPU's vector extensions, complex64 against complex128 and each I/Q file format to and from complex64 on the CPU, then each GPU against
 the CPU, operation by operation and size by size
 storage: what a drive writes and reads
 """
@@ -156,12 +156,36 @@ def formats(say=print, size=1 << 20):
     return out
 
 
+# The vector extensions the C++ kernels have paths for (rpps._native.cpu()), and what each speeds up
+EXTENSIONS = {
+    "avx2": "shared hot loops; Viterbi, LDPC min-sum and SISO several words side by side",
+    "fma": "the resampler's reads (the hot loops' AVX2 build needs it)",
+    "avx512f": "batch Viterbi, 8 sequences to a vector",
+    "gfni": "the blind Reed-Solomon search",
+}
+
+
+def extensions(say=print):
+    """Report the kernels' vector level and which CPU extensions that speed them up are there: {"level", "extensions":
+    {name: available}}, level None without the kernels"""
+    if _accel.native is None:
+        say("C++ kernels: not loaded (the Python loops; no CPU extension is used)")
+        return {"level": None, "extensions": {}}
+    level, has = _accel.native.simd(), _accel.native.cpu()
+    capped = f" (capped by RPPS_SIMD={os.environ['RPPS_SIMD']})" if os.environ.get("RPPS_SIMD") else ""
+    say(f"C++ kernels: {level} vector paths{capped}")
+    if not has:
+        say("  no x86-64 extensions here: the kernels are as the compiler vectorizes them")
+    for name, found in has.items():
+        say(f"  {name:8s} {'available' if found else 'not available':14s} {EXTENSIONS[name]}")
+    return {"level": level, "extensions": dict(has)}
+
+
 def compute(say=print):
-    """Report the CPU's types and formats, then every GPU against the CPU: {"precision", "formats", "gpus": {name:
+    """Report the CPU's extensions, types and formats, then every GPU against the CPU: {"kernels", "precision", "formats",
+    "gpus": {name:
     {operation: {size: times the CPU's speed}}}}"""
-    simd = _accel.native.simd() if _accel.native is not None else None
-    say(f"C++ kernels: {f'{simd} vector paths' if simd else 'not loaded (the Python loops)'}")
-    out = {"kernels": simd, "precision": precision(say), "formats": formats(say), "gpus": {}}
+    out = {"kernels": extensions(say), "precision": precision(say), "formats": formats(say), "gpus": {}}
     gpus = _gpus()
     if not gpus:
         say("No GPU (pip install rpps[gpu], and a driver)")

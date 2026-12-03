@@ -41,3 +41,13 @@ def test_a_kernel_module_that_fails_to_load_warns(monkeypatch):
         pytest.skip("no kernels")
     with pytest.warns(RuntimeWarning, match="a missing library"):
         assert _accel._load() is None
+
+
+def test_bench_names_every_cpu_extension():
+    from rpps import _accel, _bench
+    said = []
+    got = _bench.extensions(said.append)
+    if _accel.native is None:
+        assert got["level"] is None
+    else:
+        assert set(got["extensions"]) <= set(_bench.EXTENSIONS) and got["level"] in ("generic", "avx2", "avx512")

@@ -17,6 +17,17 @@ PYBIND11_MODULE(_native, m) {
         if (level == rpps::Simd::avx512) return std::string("avx512");
         return std::string(rpps::hot().avx2 ? "avx2" : "generic"); // (a whole build for AVX2: its plain loops are that)
     }, "the vector level the kernels run at: generic, avx2 or avx512 (simd/cpu.hpp)");
+    m.def("cpu", [] {
+        py::dict d; // (empty on a CPU other than x86-64, or a build without vector paths)
+#ifdef RPPS_X86
+        const rpps::Cpu &c = rpps::cpu();
+        d["avx2"] = c.avx2;
+        d["fma"] = c.fma;
+        d["avx512f"] = c.avx512f;
+        d["gfni"] = c.gfni;
+#endif
+        return d;
+    }, "the vector extensions the kernels have paths for, and whether this CPU (and its OS) has each");
 #ifdef RPPS_SRC_HASH // rpps._srchash of csrc/rpps_native when built (setup.py), a bare token: quotes in -D differ by compiler
 #define RPPS_STR2(x) #x
 #define RPPS_STR(x) RPPS_STR2(x)
