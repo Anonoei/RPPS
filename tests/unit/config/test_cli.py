@@ -41,8 +41,47 @@ def test_solve_names_a_prbs_in_a_bit_file(tmp_path, capsys):
     path = tmp_path / "bits.npy"
     np.save(path, np.array(s, np.uint8))
     assert main(["solve", str(path)]) == 0
-    out = capsys.readouterr().out
-    assert "PRBS23" in out and "scrambler-additive" in out
+    got = capsys.readouterr()
+    assert "PRBS23" in got.out and "scrambler-additive" in got.out and "additive scrambler" in got.err
+
+def test_bits_are_written_as_they_come(tmp_path):
+    from rpps.cli import _BitFile
+    bits = np.random.default_rng(3).integers(0, 2, 1000).astype(bool)
+    f = _BitFile(tmp_path/"b.bin")
+    for a, b in ((0, 3), (3, 3), (3, 502), (502, 1000)):
+        f.add(bits[a:b])
+    assert (tmp_path/"b.bin").stat().st_size == 125 and f.count == 1000 # (there before the end)
+    f.close()
+    assert (tmp_path/"b.bin").read_bytes() == np.packbits(bits).tobytes()
+
+def ble(tmp_path):
+    (tmp_path/"in.bin").write_bytes(bytes(range(60)))
+    assert cli.main(["tx", "ble/adv", str(tmp_path/"ble.cf32"), "--rate", "1e6", "--in", str(tmp_path/"in.bin"),
+                     "--packet", "20", "--field", "type=2"]) == 0
+    np.save(tmp_path/"ble.npy", np.fromfile(tmp_path/"ble.cf32", np.complex64))
+    return str(tmp_path/"ble.npy")
+
+def test_rx_stopped_keeps_what_it_got(tmp_path, capsys, monkeypatch):
+    f = ble(tmp_path)
+    blocks = rp.source.Memory._samples
+    def cut(self, count):
+        yield from blocks(self, count)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(rp.source.Memory, "_samples", cut)
+    assert cli.main(["rx", "ble/adv", f, "--fs", "4e6", "--block", "4096", "--out", str(tmp_path/"out.bin")]) == 130
+    got = capsys.readouterr()
+    assert "stopped" in got.err and "wrote" in got.out and (tmp_path/"out.bin").stat().st_size > 0
+
+def test_rx_status_and_npy(tmp_path, capsys):
+    assert cli.main(["rx", "ble/adv", ble(tmp_path), "--fs", "4e6", "--status"]) == 0
+    err = capsys.readouterr().err
+    assert "s of samples" in err and "messages" in err and "failed checks" in err
+
+def test_survey_reads_npy_and_needs_fs(tmp_path, capsys):
+    f = ble(tmp_path)
+    assert cli.main(["survey", f, "--fs", "4e6"]) == 0
+    assert "signals" in capsys.readouterr().out
+    assert cli.main(["survey", f]) == 1 and "give --fs" in capsys.readouterr().err
 
 def test_tx_writes_what_rx_receives(tmp_path, capsys):
     """BLE advertising packets out of `rpps tx`, back through the profile"""
@@ -176,3 +215,57 @@ def test_a_generated_ldpc_definition_loads(generated, config_layer):
     code = rp.code.load("block/ldpc/dvbs2_64800_3_5")
     word = np.asarray(code.encoder.encode(np.array([1, 0, 1, 1], bool))).astype(bool)
     assert len(word) == 8 and word[:4].tolist() == [True, False, True, True]
+
+def qpsk_capture(tmp_path):
+    x, _ = shaped(np.random.default_rng(4), [1, 1j, -1, -1j], 2**14, 4, snr_db=20.0)
+    np.save(tmp_path/"q.npy", x)
+    return str(tmp_path/"q.npy")
+
+def test_survey_writes_json_and_watches(tmp_path, capsys):
+    f = qpsk_capture(tmp_path)
+    assert cli.main(["survey", f, "--fs", "1e6", "--no-baud", "--pfa", "1e-4", "--json", str(tmp_path/"s.jsonl")]) == 0
+    row = json.loads((tmp_path/"s.jsonl").read_text().splitlines()[0])
+    assert row["width"] > 0 and row["baud"] is None
+    capsys.readouterr()
+    assert cli.main(["survey", f, "--fs", "1e6", "--watch"]) == 0
+    got = capsys.readouterr().out.splitlines()
+    assert len(got) >= 2 and " s " in got[1] # (not a terminal: each signal as it first appears)
+
+def test_the_commands_take_their_definitions_options(tmp_path, capsys, config_layer):
+    f = qpsk_capture(tmp_path)
+    assert cli.main(["survey", f, "--fs", "1e6", "--only"]) == 1
+    assert "--only takes" in capsys.readouterr().err
+    (tmp_path/"mine"/"fec"/"conv").mkdir(parents=True)
+    assert cli.main(["survey", f, "--fs", "1e6", "--config", str(tmp_path/"mine"), "--effort", "balanced"]) == 0
+
+def test_identify_and_solve_write_tables_and_json(tmp_path, capsys):
+    rng = np.random.default_rng(5)
+    syms = np.exp(1j*(np.pi/4 + np.pi/2*rng.integers(0, 4, 8000))).astype(np.complex64)
+    np.save(tmp_path/"s.npy", syms)
+    assert cli.main(["identify", str(tmp_path/"s.npy"), "--quiet", "--json", str(tmp_path/"i.jsonl")]) == 0
+    assert "no code found" in capsys.readouterr().out and not json.loads((tmp_path/"i.jsonl").read_text())["found"]
+    s = list(rng.integers(0, 2, 23))
+    while len(s) < 30000:
+        s.append(s[-23] ^ s[-18])
+    np.save(tmp_path/"b.npy", np.array(s, np.uint8))
+    assert cli.main(["solve", str(tmp_path/"b.npy"), "--quiet", "--max-taps", "2", "--json", str(tmp_path/"v.jsonl")]) == 0
+    out = capsys.readouterr()
+    assert "layer kind" in " ".join(out.out.split()) and not out.err
+    assert json.loads((tmp_path/"v.jsonl").read_text())["layers"][0]["name"].startswith("PRBS23")
+
+def test_tx_status(tmp_path, capsys):
+    (tmp_path/"in.bin").write_bytes(bytes(40))
+    assert cli.main(["tx", "ble/adv", str(tmp_path/"b.cf32"), "--rate", "1e6", "--in", str(tmp_path/"in.bin"), "--packet", "20",
+                     "--field", "type=2", "--status"]) == 0
+    assert "40 bytes in" in capsys.readouterr().err
+
+def test_profile_captures_from_a_radio(monkeypatch, capsys):
+    x, _ = shaped(np.random.default_rng(6), [1, 1j, -1, -1j], 2**16, 4, snr_db=20.0)
+    asked = []
+    def device(driver, cf, Fs, rx_gain):
+        asked.append((driver, cf, Fs, rx_gain))
+        return rp.source.Memory(x, Fs=Fs, cf=cf)
+    monkeypatch.setattr(rp.source, "Device", device)
+    assert cli.main(["profile", "--device", "hackrf", "--fs", "1e6", "--cf", "1e9", "--capture", "0.1", "--no-blind",
+                     "--quiet", "--jobs", "1"]) == 0
+    assert asked == [("hackrf", 1e9, 1e6, None)] and "0.1 s captured" in capsys.readouterr().out

@@ -3,22 +3,27 @@ RPPS command line interface
 
     python -m rpps ls [category ...] [--tag dvb-s2] [--tags] [--all]
     python -m rpps steps
-    python -m rpps survey <file> --fs <Hz> [--fmt <format>] [--cf <Hz>] [--plot]
-    python -m rpps profile <file> --fs <Hz> [--fmt <format>] [--signals 0,3] [--no-blind] [--json out.jsonl]
+    python -m rpps rx <profile> <capture> --fs <Hz> [--out bits.bin] [--messages] [--status]
+    python -m rpps tx <profile> <out> --rate <Hz> --in <file> [--status]
+    python -m rpps survey <capture> --fs <Hz> [--watch]
+    python -m rpps profile <capture> --fs <Hz> [--table] [--signals 0,3] [--no-blind] [--json out.jsonl]
     python -m rpps solve <bits or symbols file> [--format bits|bytes|npy] [--mod qpsk]
+    python -m rpps identify <symbols.npy> [--mod qpsk] [--blind]
     python -m rpps wireshark [--install [dir]]
     python -m rpps fmt [--check] [dir]
     python -m rpps gen-ldpc <dvb_s2_tables.hh> [table ids ...] [--out dir]
 """
 import argparse
+import contextlib
 import json
 import os
 import re
 import shutil
 import sys
 import textwrap
-import time
 from pathlib import Path
+
+from rpps._terminal import EventView, ProfileTable, RxStatus, TxStatus, outcome
 
 
 # name -> (title, function of the rpps module giving {group: [names]}). Static, so --help needs no import of rpps
@@ -259,6 +264,11 @@ def cmd_rx(args):
     pipe:NAME (a Windows named pipe); --tun / --tap: onto a Linux interface"""
     import numpy as np
     import rpps as rp
+    try:
+        _configured(rp, args)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
     params = _params(args.param)
     sync = {}
     for kv in args.sync:
@@ -268,14 +278,19 @@ def cmd_rx(args):
         raise SystemExit("rx: a capture file or --device, one of them")
     if args.messages and args.pcap == "-":
         raise SystemExit("rx: --messages and --pcap - both write to stdout")
-    rp.set_effort(args.effort)
     p = rp.profile.load(args.profile, sync=sync or None, **params)
     rx = p.rx(kinds=args.kinds.split(",") if args.kinds else None)
     sps = args.sps or p.params.get("sps", 0.0)
     if args.device:
+        if args.fs is None:
+            raise SystemExit("rx: --device needs --fs")
         src = rp.source.Device(args.device, cf=args.cf, Fs=args.fs, rx_gain=args.gain, sps=sps)
-    else:
-        src = rp.source.File(args.fmt, args.file, Fs=args.fs, cf=args.cf, sps=sps)
+    if args.device is None:
+        try:
+            src, _ = _capture(rp, args, sps=sps)
+        except (ValueError, FileNotFoundError, KeyError) as e:
+            print(e, file=sys.stderr)
+            return 1
     sinks = []
     if args.pcap:
         sinks.append(rp.source.PcapSink(args.pcap, rpps=args.pcap_rpps, clock=args.pcap_clock))
@@ -283,15 +298,20 @@ def cmd_rx(args):
         name, _, lt = spec.partition(":")
         sinks.append(rp.source.Tun(name, mode=mode, linktype=lt or None))
     report = sys.stderr if args.pcap == "-" else sys.stdout
-    bits = []
-    n_msgs = 0
+    out_bits = _BitFile(args.out)
+    status = RxStatus(src) if args.status else None
+    n_msgs, stopped = 0, False
     try:
         for block in src(args.block):
             out = rx(block)
+            msgs = rx.take_messages() if args.messages or sinks or status else []
+            if status is not None:
+                status(block, msgs)
             if args.messages or sinks:
-                msgs = rx.take_messages()
                 n_msgs += len(msgs)
                 if args.messages:
+                    if status is not None and msgs:
+                        status.clear()
                     for m in msgs:
                         print(json.dumps(m.to_dict()))
                 if sinks:
@@ -305,26 +325,57 @@ def cmd_rx(args):
                 out = out[name]
             for o in out if isinstance(out, list) else [out]: # (a profile with a burst step: one output per burst)
                 x = np.asarray(o.data)
-                bits.append(x < 0 if x.dtype.kind == "f" else x.astype(bool))
+                out_bits.add(x < 0 if x.dtype.kind == "f" else x.astype(bool))
+    except KeyboardInterrupt: # How a radio is stopped: what was received is kept
+        stopped = True
     except BrokenPipeError: # The reader (Wireshark) went away
         print("rx: the packet reader closed its end", file=sys.stderr)
     finally:
         for s in sinks:
             s.close()
-    bits = np.concatenate(bits) if bits else np.zeros(0, bool)
+        out_bits.close()
+        if status is not None:
+            status.close()
+    if stopped:
+        print("rx: stopped", file=sys.stderr)
     what = args.file or args.device
     if args.messages:
-        print(f"{what}: {n_msgs} messages, {len(bits)} bits out of {args.profile}", file=sys.stderr)
+        print(f"{what}: {n_msgs} messages, {out_bits.count} bits out of {args.profile}", file=sys.stderr)
     else:
-        print(f"{what}: {len(bits)} bits out of {args.profile}" + (f" ({args.branch})" if args.branch else "")
+        print(f"{what}: {out_bits.count} bits out of {args.profile}" + (f" ({args.branch})" if args.branch else "")
               + (f", {n_msgs} messages" if sinks else ""), file=report)
     for s in sinks:
         if isinstance(s, rp.source.Tun) and s.skipped:
             print(f"{s.name}: packets of other link types not written: {s.skipped}", file=report)
     if args.out:
-        Path(args.out).write_bytes(np.packbits(bits).tobytes())
         print(f"wrote {args.out}", file=report)
-    return 0
+    return 130 if stopped and not args.device else 0 # (a file's run cut short is not done)
+
+
+class _BitFile:
+    """`rx --out`: bits written to a file as they come, MSB first, the last byte padded; path None: only counted"""
+    def __init__(self, path):
+        self.f = None if path is None else open(path, "wb")
+        self.count, self.rest = 0, None
+
+    def add(self, bits):
+        import numpy as np
+        self.count += len(bits)
+        if self.f is None:
+            return
+        if self.rest is not None:
+            bits = np.concatenate((self.rest, bits))
+        whole = len(bits)//8*8
+        self.f.write(np.packbits(bits[:whole]).tobytes())
+        self.f.flush()
+        self.rest = bits[whole:].copy()
+
+    def close(self):
+        import numpy as np
+        if self.f is not None and not self.f.closed:
+            if self.rest is not None and len(self.rest):
+                self.f.write(np.packbits(self.rest).tobytes())
+            self.f.close()
 
 
 def _params(pairs):
@@ -362,6 +413,11 @@ def cmd_tx(args):
     fields are --field STEP.NAME=VALUE (what a sync step would find too: dmr/burst's fs.word=bs_data)."""
     import numpy as np
     import rpps as rp
+    try:
+        _configured(rp, args)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
     if (args.out is None) == (args.device is None):
         raise SystemExit("tx: a sample file or --device, one of them")
     p = rp.profile.load(args.profile, **_params(args.param))
@@ -373,6 +429,7 @@ def cmd_tx(args):
     if not enc.bursts and not (args.packet or packets):
         enc.gap = None # (one stream: no silence after it)
     sink, n_out, n_in = None, 0, 0
+    status = TxStatus() if args.status else None
     def put(o):
         nonlocal sink, n_out
         if sink is None:
@@ -380,6 +437,8 @@ def cmd_tx(args):
                     else rp.source.Sink(args.fmt, args.out))
         sink.write(o)
         n_out += len(o)
+        if status is not None:
+            status.sent(o)
     try:
         if packets:
             if args.from_pcap: # (each packet of its own link type: one the rule's converts from, or the rule's)
@@ -390,6 +449,8 @@ def cmd_tx(args):
                 tun = rp.source.Tun(name, mode="tun" if args.from_tun else "tap", linktype=lt or None)
                 items = ((pkt, None) for pkt in tun.packets(timeout=args.timeout))
             for pkt, lt in items:
+                if status is not None:
+                    status.bytes, status.packets = status.bytes + len(pkt), status.packets + 1
                 put(enc.packet(pkt, linktype=lt))
                 n_in += len(pkt)
             put(enc.flush())
@@ -402,11 +463,15 @@ def cmd_tx(args):
             size = 8*args.packet if args.packet else len(bits)
             starts = list(range(0, len(bits), max(size, 1)))
             for k, a in enumerate(starts):
+                if status is not None:
+                    status.bytes = min(a + size, len(bits))//8
                 put(enc.bits(bits[a:a + size], last=k == len(starts) - 1))
             n_in = len(data)
     finally:
         if sink is not None:
             sink.close()
+        if status is not None:
+            status.close()
     print(f"{args.out or args.device}: {n_out} samples at {enc.Fs:g} Hz ({n_in} bytes"
           + (f" in {enc.count} packets" if packets else "") + f" through {args.profile})")
     return 0
@@ -460,13 +525,25 @@ def cmd_fmt(args):
 
 
 def cmd_survey(args):
-    """Survey a capture and print each signal found; --plot also shows the spectrum (needs matplotlib)"""
+    """Survey a capture or a radio and print each signal found; --watch follows them as it reads"""
     import rpps as rp
-    src = rp.source.File(args.fmt, args.file, Fs=args.fs, cf=args.cf)
-    sv = rp.analysis.survey(src, samples=args.samples)
-    print(f"{src.path}: {sv.Fs/1e6:g} MS/s at {sv.cf/1e6:g} MHz, {len(sv)} signals, {sv.bin_hz:.0f} Hz bins, floor {sv.floor:.1f} dB")
-    for i, s in enumerate(sv):
-        print(f"  {i:>2}  {s.describe()}")
+    try:
+        configured = _configured(rp, args)
+        src, said = _source(rp, args)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    if args.watch:
+        return _watch(rp, args, src, said)
+    with configured:
+        sv = rp.analysis.survey(src, samples=args.samples, more=args.more, baud=not args.no_baud,
+                                **({} if args.pfa is None else {"pfa": args.pfa}))
+    print(f"{args.file or args.device}: {sv.Fs/1e6:g} MS/s at {sv.cf/1e6:g} MHz, {len(sv)} signals, {sv.bin_hz:.0f} Hz bins, "
+          f"floor {sv.floor:.1f} dB")
+    for i, sig in enumerate(sv):
+        print(f"  {i:>2}  {sig.describe()}")
+        _json_line(args.json, {"file": args.file or args.device, "index": i, "mid": sig.mid, "freq": sv.cf + sig.mid,
+                               "width": sig.width, "snr": sig.snr, "baud": sig.baud_est})
     if args.plot:
         try:
             import matplotlib.pyplot as plt
@@ -478,194 +555,109 @@ def cmd_survey(args):
     return 0
 
 
-def _redraws(stream):
-    """Whether lines already written to `stream` can be redrawn: a terminal that takes ANSI cursor codes. A Windows
-    console does once told to (Windows Terminal already does); one that can't be gets the plain output"""
-    if not stream.isatty():
-        return False
-    if os.name != "nt":
-        return True
+def _watch(rp, args, src, said, nfft=4096):
+    """`survey --watch`: the signals a rpps.analysis.spectrum.find.Finder holds over about half a second, as the source is read"""
+    from rpps._terminal import SignalList
+    from rpps.analysis.spectrum.find import Finder
+    finder = Finder(src.Fs, nfft=nfft, frames=max(32, min(256, int(src.Fs/nfft/2))), hold=args.hold,
+                                **({} if args.pfa is None else {"pfa": args.pfa}))
+    view = SignalList(cf=float(getattr(src, "cf", 0.0) or 0.0))
+    print(said)
+    n, sv = 0, None
     try:
-        import ctypes
-        import msvcrt
-        from ctypes import wintypes
-        kernel32 = ctypes.windll.kernel32
-        handle, mode = wintypes.HANDLE(msvcrt.get_osfhandle(stream.fileno())), wintypes.DWORD()
-        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
-            return False
-        return bool(kernel32.SetConsoleMode(handle, mode.value | 0x0004)) # ENABLE_VIRTUAL_TERMINAL_PROCESSING
-    except (ImportError, OSError, ValueError):
-        return False
+        for block in src(65536):
+            x = block.data
+            n += len(x)
+            sv = finder.step(x)
+            if sv is not None:
+                view(sv, n/src.Fs)
+            if args.seconds is not None and n >= args.seconds*src.Fs:
+                break
+    except KeyboardInterrupt:
+        pass
+    if sv is not None:
+        view(sv, n/src.Fs, last=True)
+        for sig in sv:
+            _json_line(args.json, {"file": args.file or args.device, "id": sig.id, "freq": view.cf + sig.mid,
+                                   "width": sig.width, "snr": sig.snr, "stale": bool(sig.stale)})
+    return 0
 
 
-class _ProfileView:
-    """`rpps profile`'s progress, on stderr: on a terminal a line for the capture and one for each signal being worked on,
-    redrawn in place; else a line for each thing found or tried"""
-    def __init__(self, stream=None):
-        self.stream = stream or sys.stderr
-        self.tty = _redraws(self.stream)
-        self.lines, self.drawn, self.tenth = {}, 0, None
-
-    def __call__(self, ev):
-        if ev.kind == "survey":
-            return
-        key = None if ev.freq is None else (ev.signal, ev.freq)
-        if ev.kind == "done":
-            self.lines.pop(key, None)
-            self.lines.pop(None, None)
-        elif self.tty:
-            self.lines[key] = " ".join(str(ev).split("\n")[0:2])
-            self.clear()
-            self.draw()
-        elif ev.kind == "read": # (a line a tenth of the way)
-            tenth = (ev.what, 10*ev.done//ev.total)
-            if tenth != self.tenth:
-                self.tenth = tenth
-                print(ev, file=self.stream, flush=True)
-        else:
-            print(ev, file=self.stream, flush=True)
-
-    def clear(self):
-        if self.drawn:
-            self.stream.write(f"\x1b[{self.drawn}F\x1b[J")
-            self.drawn = 0
-
-    def draw(self):
-        width = shutil.get_terminal_size().columns - 1
-        for line in self.lines.values():
-            self.stream.write(line.split("\n")[0][:width] + "\n")
-        self.drawn = len(self.lines)
-        self.stream.flush()
+def _capture_args(p, optional=False, radio=False):
+    """The options of a command that reads a capture; radio: or a radio instead (--device)"""
+    p.add_argument("file", **({"nargs": "?"} if optional or radio else {}),
+                   help="capture: raw samples, .npy, or a SigMF recording" + (" (or --device)" if radio else ""))
+    p.add_argument("--fs", type=float, help="sample rate [Hz] (a SigMF recording says its own)")
+    p.add_argument("--fmt", default="cf32", help="sample format, see rp.source.formats.ls() (default: cf32; a gqrx .cs16 is ci16t)")
+    p.add_argument("--cf", type=float, default=0.0, help="centre frequency [Hz] (default: 0)")
+    if radio:
+        p.add_argument("--device", help="read a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL)")
+        p.add_argument("--gain", type=float, default=None, help="--device: receive gain, a fraction 0-1 of its range")
 
 
-class _ProfileTable:
-    """`rpps profile --table`: a row a signal, redrawn in place on a terminal while the run goes (never taller than it,
-    so nothing scrolls), and `text()` the whole of it at the end"""
-    HEAD = f"{'#':>4} {'MHz':>11} {'kHz':>6} {'kBd':>8} {'mod':<7} {'code':<22} state"
-
-    def __init__(self, signals, picked, cf=0.0, stream=None, every=0.1):
-        """signals: the survey's; picked: the indices profiled; every: seconds between redraws, at least"""
-        self.stream = stream or sys.stderr
-        self.tty = _redraws(self.stream)
-        self.every, self.last, self.drawn, self.head = every, 0.0, 0, ""
-        self.cf = cf
-        self.rows = {str(i): self._row(str(i), cf + signals[i].mid, signals[i].width) for i in picked}
-
-    @staticmethod
-    def _row(name, hz, width):
-        return {"name": name, "hz": hz, "width": width, "kbd": "-", "mod": "-", "code": "-", "state": "waiting", "rank": 2}
-
-    def __call__(self, ev):
-        """ranks: 0 being worked on, 1 done and solved, 2 waiting, 3 done unsolved: the order rows are kept on screen"""
-        if ev.kind == "done":
-            self._done(ev)
-        elif ev.signal is not None and str(ev.signal) in self.rows:
-            row = self.rows[str(ev.signal)]
-            row["state"], row["rank"] = ev.what, 0
-            at = re.match(r"(\S+) at ([\d.eE+]+) kBd", ev.what) if ev.kind == "acquired" else None
-            if at:
-                row["mod"], row["kbd"], row["state"] = at[1].lower(), f"{float(at[2]):.4g}", "acquired"
-        percent = int(ev.percent)
-        done = sum(r["rank"] in (1, 3) for r in self.rows.values())
-        solved = sum(r["rank"] == 1 for r in self.rows.values())
-        self.head = f"{percent:3d}% {ev.elapsed:6.1f}s  {done}/{len(self.rows)} done, {solved} solved"
-        if ev.signal is None and ev.kind != "done":
-            self.head += f"  {ev.what}" + (f" {ev.done}/{ev.total}" if ev.total else "")
-        if self.tty and (ev.kind == "done" or time.monotonic() - self.last >= self.every):
-            self.draw()
-
-    def _done(self, ev):
-        p = ev.profile
-        at = re.match(r"signal (\d+(?:\.\d+)?)", p.name)
-        name = at[1] if at else p.name
-        sig = p.signal
-        row = self.rows.get(name)
-        if row is None: # (a carrier of a box that was split)
-            row = self.rows[name] = self._row(name, self.cf + sig.mid, sig.width)
-        det = p.det
-        row["hz"], row["width"] = self.cf + sig.mid, sig.width
-        row["kbd"], row["mod"] = ("-", "-") if det is None else (f"{det.baud/1e3:.4g}", det.mod)
-        row["code"], row["state"] = _outcome(p)
-        row["rank"] = 1 if p.solved and p.carries_data else 3
-
-    @staticmethod
-    def _line(r):
-        return (f"{r['name']:>4} {r['hz']/1e6:>+11.4f} {r['width']/1e3:>6.0f} {r['kbd']:>8} {r['mod']:<7} "
-                f"{r['code'][:22]:<22} {r['state']}")
-
-    def _ordered(self, rows):
-        return sorted(rows, key=lambda r: [int(x) if x.isdigit() else 0 for x in r["name"].split(".")])
-
-    CELL = 30 # The narrowest column of several: number, frequency and the start of a status
-
-    @staticmethod
-    def _cell(r):
-        """A row in short, for one of several columns: number, frequency, status (what matters most first)"""
-        about = "" if r["kbd"] == "-" else f"{r['kbd']}k {r['mod']}"
-        if r["rank"] == 1:
-            status = f"SOLVED {r['code'] if r['code'] != '-' else r['state']} {about}"
-        elif r["rank"] == 3:
-            status = f"{r['state']}  {about}"
-        elif r["rank"] == 0:
-            status = f"> {about if r['state'] == 'acquired' else r['state']}"
-        else:
-            status = r["state"]
-        return f"{r['name']:>4} {r['hz']/1e6:>+11.4f} {status}"
-
-    def lines(self, height=None, width=None):
-        """The head and a row a signal. Where they don't fit in `height` lines, columns of short rows side by side in
-        `width` characters; where those don't either, the rows shown are the ones worked on, then solved, waiting,
-        unsolved. height None: one column of full rows, all of them"""
-        rows = self._ordered(self.rows.values())
-        room = len(rows) if height is None else max(1, height - 2) # (the head and the column names)
-        if len(rows) <= room:
-            return [self.head, self.HEAD] + [self._line(r) for r in rows]
-        width = width or 80
-        most = max(1, (width + 2)//(self.CELL + 2))
-        n = min(most, -(-len(rows)//room))
-        more = []
-        if len(rows) > n*room:
-            room = max(1, room - 1)
-            kept = sorted(rows, key=lambda r: r["rank"])[:n*room]
-            more = [f"     ... {len(rows) - len(kept)} more"]
-            rows = self._ordered(kept)
-        tall = -(-len(rows)//n)
-        cell = (width - 2*(n - 1))//n
-        join = lambda parts: "  ".join(f"{x[:cell]:<{cell}}" for x in parts).rstrip()
-        names = join([f"{'#':>4} {'MHz':>11} status"]*n)
-        return [self.head, names] + [join([self._cell(r) for r in rows[i::tall]]) for i in range(tall)] + more
-
-    def clear(self):
-        if self.drawn:
-            self.stream.write(f"\x1b[{self.drawn}F\x1b[J")
-            self.drawn = 0
-
-    def draw(self):
-        size = shutil.get_terminal_size()
-        lines = [line.replace("\n", " ")[:size.columns - 1] for line in self.lines(size.lines - 1, size.columns - 1)]
-        up = f"\x1b[{self.drawn}F" if self.drawn else ""
-        # (over what is there, a line at a time, so it doesn't flicker)
-        self.stream.write(up + "".join(f"{line}\x1b[K\n" for line in lines) + "\x1b[J")
-        self.stream.flush()
-        self.drawn, self.last = len(lines), time.monotonic()
-
-    def text(self):
-        return "\n".join([self.HEAD] + [self._line(r) for r in self._ordered(self.rows.values())])
+def _options(p, search=False):
+    """The options every command that loads definitions takes; search: it also looks through them"""
+    p.add_argument("--config", action="append", metavar="DIR", help="a directory of definitions of your own (repeatable)")
+    if search:
+        p.add_argument("--only", action="store_true", help="try only --config's definitions (what they use is still found)")
+        p.add_argument("--tags", help="try only definitions with these tags, and untagged ones: dvb-s2,ccsds")
+    p.add_argument("--effort", choices=("fast", "balanced", "max"),
+                   help="speed against recovered SNR (default: $RPPS_EFFORT, else balanced; see rpps._effort)")
 
 
-def _capture(rp, args):
-    """The source `rpps profile` reads, and what it took it to be, in words"""
+def _configured(rp, args):
+    """Take up --config, --effort, --only and --tags: a context to run the command in (rp.selecting where --only or
+    --tags narrow). ValueError: --only without --config"""
+    only = getattr(args, "only", False)
+    if only and not args.config:
+        raise ValueError("--only takes the directories --config names")
+    for d in args.config or ():
+        rp.add_config_path(d)
+    if args.effort:
+        rp.set_effort(args.effort)
+    narrow = {}
+    if only:
+        from rpps.analysis.signal_profile._run import _path_name
+        narrow["paths"] = [_path_name(d) for d in args.config]
+    if getattr(args, "tags", None):
+        narrow["tags"] = args.tags.split(",")
+    return rp.selecting(**narrow) if narrow else contextlib.nullcontext()
+
+
+def _source(rp, args):
+    """The source of a command: a radio (--device) or the capture file"""
+    if args.device is None:
+        return _capture(rp, args)
+    if args.file is not None:
+        raise ValueError("a capture file or --device, one of them")
+    if args.fs is None:
+        raise ValueError("--device needs --fs")
+    src = rp.source.Device(args.device, cf=args.cf, Fs=args.fs, rx_gain=args.gain)
+    return src, f"{args.device}: {args.fs/1e6:g} MS/s at {args.cf/1e6:g} MHz"
+
+
+def _json_line(path, obj):
+    """--json: one more line"""
+    if path:
+        with open(path, "a") as f:
+            f.write(json.dumps(obj, default=str) + "\n")
+
+
+def _capture(rp, args, sps=0.0):
+    """The source `rpps survey`, `profile` and `rx` read from a file, and what it took it to be, in words"""
+    if args.file is None:
+        raise ValueError("a capture file or --device, one of them")
     name = str(args.file)
     if name.endswith((".sigmf-meta", ".sigmf-data", ".sigmf")):
-        src = rp.source.SigMF(name)
+        src = rp.source.SigMF(name, sps=sps)
         return src, f"{name}: SigMF, {src.Fs/1e6:g} MS/s at {src.cf/1e6:g} MHz, {src.datatype} (its metadata)"
     if args.fs is None:
         raise ValueError(f"{name}: give --fs (only a SigMF recording says its own sample rate)")
     if name.endswith(".npy"):
         import numpy as np
-        src = rp.source.Memory(np.load(name), Fs=args.fs, cf=args.cf)
+        src = rp.source.Memory(np.load(name), Fs=args.fs, cf=args.cf, sps=sps)
         return src, f"{name}: {len(src.samples)} {src.samples.dtype} samples, {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz"
-    return (rp.source.File(args.fmt, name, Fs=args.fs, cf=args.cf),
+    return (rp.source.File(args.fmt, name, Fs=args.fs, cf=args.cf, sps=sps),
             f"{name}: {args.fmt} (--fmt), {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz (--cf)")
 
 
@@ -678,21 +670,12 @@ def _timing(times, ev, top=3):
     return sorted(took.items(), key=lambda kv: -kv[1])[:top]
 
 
-def _outcome(p):
-    """(the code a profile names or "-", how it ended)"""
-    code = next((s.what.split()[1] if s.what.startswith("conv ") else s.what.split()[-1] for s in p.steps
-                 if s.kind == "fec" and s.status != "unsolved" and s.what), "-")
-    end = p.profile_name or ("no data" if not p.carries_data else "solved" if p.solved else
-                             f"at {p.unsolved.kind}" if p.unsolved is not None else "?")
-    return code, end
-
-
 def _summary(profiles):
     """A line a signal within 80 columns, profiles alike (rate, modulation, code, outcome) together"""
     rows = {}
     for p in profiles:
         det = p.det
-        code, end = _outcome(p)
+        code, end = outcome(p)
         key = ("-" if det is None else f"{det.baud/1e3:.4g}", "-" if det is None else det.mod, code[:22], end[:22])
         rows.setdefault(key, []).append(p)
     out = [f"{'n':>3} {'MHz':>11} {'kBd':>8} {'mod':<7} {'code':<22} {'profile / stop':<22}"]
@@ -717,19 +700,25 @@ def cmd_profile(args):
             os.environ.setdefault(v, "1")
     import rpps as rp
     paths = None
-    if args.config:
-        for d in args.config:
+    try:
+        if args.only and not args.config:
+            raise ValueError("--only takes the directories --config names")
+        for d in args.config or ():
             rp.add_config_path(d)
         if args.only:
             paths = args.config
-    elif args.only:
-        print("--only takes the directories --config names", file=sys.stderr)
-        return 1
-    try:
-        src, said = _capture(rp, args)
+        if args.effort:
+            rp.set_effort(args.effort)
+        src, said = _source(rp, args)
+        if args.device is not None: # (the chains run slower than a radio does: held first)
+            if args.out:
+                raise ValueError("--out resumes from a file: not with --device")
+            src = rp.source.Memory.capture(src, int(args.capture*src.Fs))
+            said += f", {args.capture:g} s captured" + (f", {src.dropped} samples dropped" if src.dropped else "")
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(e, file=sys.stderr)
         return 1
+    what = args.file or args.device
     print(said)
     sv = rp.analysis.survey(src, samples=args.samples)
     idx = None if not args.signals else [int(x) for x in args.signals.split(",")]
@@ -740,7 +729,7 @@ def cmd_profile(args):
     sys.stdout.flush()
     count = 1 if args.freq is not None else len(sv) if idx is None else len(idx)
     jobs = args.jobs or max(1, min(count, (os.cpu_count() or 1)*9//16))
-    view = None if args.quiet or args.table else _ProfileView()
+    view = None if args.quiet or args.table else EventView()
     table, notes = None, [] # (--table: what would break it, said after)
     say = notes.append if args.table else lambda line: print(line, flush=True)
     out = open(args.json, "a") if args.json else None
@@ -751,7 +740,8 @@ def cmd_profile(args):
         # (what makes a signal's profile: a rerun with the same of these skips those written)
         stat = Path(args.file).stat()
         run = [str(Path(args.file).resolve()), stat.st_size, stat.st_mtime_ns, args.fs, args.fmt, args.cf, args.seconds,
-               args.no_blind, args.config, args.only, args.budget, rp.__version__]
+               args.no_blind, args.config, args.only, args.budget, args.max_seconds, args.symbols, args.tags, args.effort,
+               rp.__version__]
         idx = list(range(len(sv))) if idx is None else idx
         if args.freq is None:
             done = {i for i in idx if (f := kept/f"signal_{i}.json").exists() and json.loads(f.read_text())["run"] == run}
@@ -767,9 +757,9 @@ def cmd_profile(args):
             picked = [min(range(len(sv)), key=lambda i: abs(sv[i].mid - args.freq))] if len(sv) else []
         else:
             picked = range(len(sv)) if idx is None else idx
-        table = _ProfileTable(sv, picked, cf=float(getattr(src, "cf", 0.0) or 0.0))
+        table = ProfileTable(sv, picked, cf=float(getattr(src, "cf", 0.0) or 0.0))
         if args.quiet:
-            table.tty = False
+            table.out.tty = False
 
     def progress(ev):
         if table is not None:
@@ -798,7 +788,7 @@ def cmd_profile(args):
                 except (FileExistsError, rp.errors.ConfigError) as e:
                     print(f"profile --save: {e}", file=sys.stderr)
             if out:
-                out.write(json.dumps({"file": str(args.file), "mid": p.signal.mid, "profile": p.to_dict()}, default=str) + "\n")
+                out.write(json.dumps({"file": str(what), "mid": p.signal.mid, "profile": p.to_dict()}, default=str) + "\n")
                 out.flush()
             if view is not None:
                 view.draw()
@@ -811,12 +801,14 @@ def cmd_profile(args):
     times = {}
     try:
         rp.analysis.profile(src, signals=idx, freq=args.freq, survey=sv, seconds=args.seconds, blind=not args.no_blind,
-                            jobs=jobs, progress=progress, paths=paths, budget=args.budget)
+                            jobs=jobs, progress=progress, paths=paths, budget=args.budget,
+                            tags=None if not args.tags else args.tags.split(","), max_seconds=args.max_seconds,
+                            symbols=args.symbols, device=args.gpu)
         if shown:
             if table is not None:
-                if table.tty: # (the last frame stays: nothing more that would scroll it away)
+                if table.out.tty: # (the last frame stays: nothing more that would scroll it away)
                     table.draw()
-                    table.drawn = 0
+                    table.out.keep()
                     print("\n".join([*notes, _totals(shown)]))
                 else:
                     print("\n".join([table.text(), *notes]))
@@ -827,7 +819,7 @@ def cmd_profile(args):
         if view is not None:
             view.clear()
         if table is not None:
-            table.drawn = 0 # (an interrupted run leaves its table)
+            table.out.keep() # (an interrupted run leaves its table)
         if out:
             out.close()
     return 0
@@ -843,7 +835,66 @@ def _read_bits(path, fmt):
     return (raw & 1).astype(np.uint8) # One bit a byte (0/1), as rpps rx --out writes unpacked
 
 
+def _watched(args, work):
+    """Run `work()` with --config, --only, --tags and --effort taken up, saying on stderr what is being tried"""
+    import rpps as rp
+    from rpps import events
+    try:
+        configured = _configured(rp, args)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    view = None if args.quiet else EventView()
+    def progress(ev):
+        view.clear()
+        view(ev)
+    try:
+        with configured, events.watching(None if view is None else progress):
+            return work()
+    finally:
+        if view is not None:
+            view.clear()
+
+
 def cmd_solve(args):
+    """What a demodulated stream carries (`_solve`), saying what is being tried"""
+    return _watched(args, lambda: _solve(args))
+
+
+def cmd_identify(args):
+    """Which configured code symbols carry (rp.analysis.identify.identify), with --blind what no definition covers"""
+    return _watched(args, lambda: _identify(args))
+
+
+def _identify(args):
+    import numpy as np
+    import rpps as rp
+    x = np.load(args.file)
+    if not np.iscomplexobj(x):
+        print(f"{args.file}: identify takes complex symbols (a .npy); bits go to `rpps solve`", file=sys.stderr)
+        return 1
+    d = rp.analysis.identify.identify(x.ravel(), args.mod, blind=args.blind, baud=args.baud)
+    if not d.found:
+        print(f"{len(x.ravel())} symbols: no code found" + ("" if args.blind else " (--blind looks past the definitions)"))
+    else:
+        print(f"{len(x.ravel())} symbols: {d.kind} {d.name}" + (f", profile {d.profile_name}" if d.profile_name else "")
+              + (f", spectrum inverted" if d.inverted else ""))
+    layers = [(h.kind, h.name, h.z) for h in d.inner]
+    if layers:
+        print(_layers(layers))
+    _json_line(args.json, {"file": args.file, "found": d.found, "kind": d.kind, "name": d.name, "profile": d.profile_name,
+                           "inner": [{"kind": k, "name": n, "z": z} for k, n, z in layers]})
+    return 0
+
+
+def _layers(layers):
+    """[(kind, name, z)], outermost first, as a table"""
+    rows = [f"  {'layer':>5} {'kind':<20} {'name':<44} {'z':>7}"]
+    rows += [f"  {i:>5} {kind:<20} {str(name):<44} {z:>7.1f}" for i, (kind, name, z) in enumerate(layers, 1)]
+    return "\n".join(rows)
+
+
+def _solve(args):
     """What a demodulated stream carries: blind codes, Reed-Solomon, scramblers and PRBS on bits (rpps.analysis.identify.solve,
     scrambler.additive_search); symbols (a complex .npy) are framed first (rpps.analysis.framing.frames)"""
     import numpy as np
@@ -872,11 +923,18 @@ def cmd_solve(args):
     else:
         bits = np.asarray(x, dtype=np.uint8).ravel()
     print(f"{len(bits)} bits, {bits.mean()*100:.1f}% ones")
-    found = framed.layers if framed is not None else A.identify.solve(bits)
+    found = framed.layers if framed is not None else A.identify.solve(
+        bits, rs_lengths=None if not args.rs_lengths else [int(v) for v in args.rs_lengths.split(",")],
+        max_taps=args.max_taps, exhaustive=args.exhaustive, block=not args.no_block, frame=args.frame)
     if not found:
         print("  nothing found: no code, RS, scrambler or PRBS (white under every test: encrypted, compressed, or too short)")
-    for h, g in found:
-        print(f"  {h.kind}: {h.name}  (z {h.z:.1f})" + (f"\n      save to decode with it: {g!r}" if g is not None else ""))
+    if found:
+        print(_layers([(h.kind, h.name, h.z) for h, _ in found]))
+    for i, (h, g) in enumerate(found, 1):
+        if g is not None:
+            print(f"  layer {i}, save to decode with it: {g!r}")
+    _json_line(args.json, {"file": args.file, "bits": len(bits),
+                           "layers": [{"kind": h.kind, "name": h.name, "z": h.z, "params": h.params} for h, _ in found]})
     if args.save:
         frames, mod = None, args.mod if np.iscomplexobj(x) else None
         if framed is not None: # (the layers are of the frames' payload bits, turned as they were found)
@@ -988,7 +1046,8 @@ def cmd_cache(args):
     return 0
 
 
-def main(argv=None):
+def parser():
+    """The command line's argparse parser"""
     parser = argparse.ArgumentParser(prog="rpps", description="RF Parameter Processor Suite")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_ls = sub.add_parser("ls", help="list the definitions there are, by resource")
@@ -1043,20 +1102,20 @@ def main(argv=None):
 
     p_rx = sub.add_parser("rx", help="receive a capture file with a profile")
     p_rx.add_argument("profile", help="profile, e.g. dvbs2/normal")
-    p_rx.add_argument("file", nargs="?", help="capture file (or --device)")
+    p_rx.add_argument("file", nargs="?", help="capture: raw samples, .npy, or a SigMF recording (or --device)")
     p_rx.add_argument("--device", help="receive from a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL)")
     p_rx.add_argument("--gain", type=float, default=None, help="--device: receive gain, a fraction 0-1 of its range")
-    p_rx.add_argument("--fs", type=float, required=True, help="sample rate [Hz]")
+    p_rx.add_argument("--fs", type=float, help="sample rate [Hz] (a SigMF recording says its own)")
     p_rx.add_argument("--fmt", default="cf32", help="sample format (default: cf32)")
     p_rx.add_argument("--cf", type=float, default=0.0, help="centre frequency [Hz]")
     p_rx.add_argument("--sps", type=float, default=0.0, help="samples per symbol (default: the profile's sps parameter)")
     p_rx.add_argument("--block", type=int, default=1 << 16, help="samples per block (default: 65536)")
     p_rx.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
     p_rx.add_argument("--sync", action="append", default=[], metavar="KIND=METHOD", help="a sync method, e.g. timing=known (repeatable)")
-    p_rx.add_argument("--effort", default="balanced", choices=("fast", "balanced", "max"),
-                      help="speed against recovered SNR (default: balanced; see rpps._effort)")
     p_rx.add_argument("--out", help="write the bits out as bytes here")
     p_rx.add_argument("--branch", help="a profile that branches: the branch whose bits go out (default: the last)")
+    p_rx.add_argument("--status", action="store_true", help="on stderr as it goes: samples read, messages, failed checks, "
+                      "drops")
     p_rx.add_argument("--messages", action="store_true", help="print every frame decoded, one JSON line each (to stdout)")
     p_rx.add_argument("--kinds", metavar="KIND,...", help="only these message kinds, and only the steps they need "
                       "(default: all; rp.profile.info(name).kinds lists them)")
@@ -1068,6 +1127,7 @@ def main(argv=None):
     p_rx.add_argument("--tun", action="append", default=[], metavar="NAME[:LINKTYPE]",
                       help="write packets of this link type (default raw IP) onto a Linux TUN interface (repeatable)")
     p_rx.add_argument("--tap", action="append", default=[], metavar="NAME", help="write Ethernet packets onto a Linux TAP interface")
+    _options(p_rx)
     p_rx.set_defaults(fn=cmd_rx)
 
     p_tx = sub.add_parser("tx", help="transmit data or packets with a profile into a sample file or out of a radio")
@@ -1093,22 +1153,27 @@ def main(argv=None):
     p_tx.add_argument("--rate-out", type=float, default=None, help="a burst profile: output sample rate (the bursts' own otherwise)")
     p_tx.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
     p_tx.add_argument("--field", action="append", default=[], metavar="[STEP.]NAME=VALUE", help="a header field of every frame (repeatable)")
+    p_tx.add_argument("--status", action="store_true", help="on stderr as it goes: bytes and packets in, samples out")
+    _options(p_tx)
     p_tx.set_defaults(fn=cmd_tx)
 
-    p_sv = sub.add_parser("survey", help="find and list the signals in a capture file")
-    p_sv.add_argument("file", help="capture file")
-    p_sv.add_argument("--fs", type=float, required=True, help="sample rate [Hz]")
-    p_sv.add_argument("--fmt", default="cf32", help="sample format, see rp.source.formats.ls() (default: cf32, complex float32 pairs)")
-    p_sv.add_argument("--cf", type=float, default=0.0, help="centre frequency [Hz] (default: 0)")
+    p_sv = sub.add_parser("survey", help="find and list the signals in a capture, or watch them")
+    _capture_args(p_sv, radio=True)
     p_sv.add_argument("--samples", type=int, default=2**17, help="samples to read (default: 131072)")
+    p_sv.add_argument("--more", type=int, default=2**20, help="samples read where a narrow signal needs them (default: 1048576)")
+    p_sv.add_argument("--no-baud", action="store_true", help="no symbol rate estimates")
+    p_sv.add_argument("--pfa", type=float, help="the detector's false-alarm rate (default: 1e-3)")
+    p_sv.add_argument("--watch", action="store_true", help="keep reading, the signals redrawn as they are (Ctrl-C stops)")
+    p_sv.add_argument("--seconds", type=float, help="--watch: stop after this much of the source")
+    p_sv.add_argument("--hold", type=float, default=2.0, help="--watch: seconds a signal not found again stays, -1: for good")
     p_sv.add_argument("--plot", action="store_true", help="show the survey plot (needs matplotlib)")
+    p_sv.add_argument("--json", help="also append each signal as a JSON line here")
+    _options(p_sv, search=True)
     p_sv.set_defaults(fn=cmd_survey)
 
     p_pr = sub.add_parser("profile", help="every step that processes each signal of a capture, and what is unknown")
-    p_pr.add_argument("file", help="capture: raw samples, .npy, or a SigMF recording")
-    p_pr.add_argument("--fs", type=float, help="sample rate [Hz] (a SigMF recording says its own)")
-    p_pr.add_argument("--fmt", default="cf32", help="sample format (default: cf32); a gqrx .cs16 is ci16t")
-    p_pr.add_argument("--cf", type=float, default=0.0, help="centre frequency [Hz] (default: 0)")
+    _capture_args(p_pr, radio=True)
+    p_pr.add_argument("--capture", type=float, default=1.0, help="--device: seconds captured, then profiled (default: 1)")
     p_pr.add_argument("--samples", type=int, default=2**17, help="samples the survey reads (default: 131072)")
     p_pr.add_argument("--signals", help="only these, by survey index: 0,3")
     p_pr.add_argument("--freq", type=float, help="instead, only the one nearest this frequency (Hz from the centre)")
@@ -1119,8 +1184,11 @@ def main(argv=None):
     p_pr.add_argument("--table", action="store_true", help="a row a signal, redrawn in place, instead of each profile's "
                       "steps (--out and --json keep those)")
     p_pr.add_argument("-v", "--verbose", action="store_true", help="each step's notes too")
-    p_pr.add_argument("--config", action="append", metavar="DIR", help="a directory of definitions of your own (repeatable)")
-    p_pr.add_argument("--only", action="store_true", help="try only --config's definitions (what they use is still found)")
+    _options(p_pr, search=True)
+    p_pr.add_argument("--max-seconds", type=float, help="a signal with no code decided yet reads on up to here "
+                      "(default: 8 x --seconds)")
+    p_pr.add_argument("--symbols", type=int, default=2**18, help="... while it has fewer symbols than this (default: 262144)")
+    p_pr.add_argument("--gpu", action="store_true", help="the channel bank on a GPU")
     p_pr.add_argument("--out", metavar="DIR", help="write each profile here as it finishes; a rerun skips those done")
     p_pr.add_argument("--budget", type=float, help="seconds of work a signal, then it is left unfinished")
     p_pr.add_argument("--timing", action="store_true", help="after each profile, what took it longest")
@@ -1138,7 +1206,25 @@ def main(argv=None):
     p_so.add_argument("--save", metavar="NAME", help="save what was found as definitions guess/NAME and, where every layer "
                       "runs as found, a profile guess/NAME")
     p_so.add_argument("--dest", help="--save: the config directory, or a config path's name (default: the first of $RPPS_CONFIG)")
+    p_so.add_argument("--rs-lengths", help="Reed-Solomon codeword lengths to try: 204,255 (default: the common ones)")
+    p_so.add_argument("--exhaustive", action="store_true", help="every Reed-Solomon length")
+    p_so.add_argument("--max-taps", type=int, default=2, help="feedthrough scrambler taps searched (default: 2)")
+    p_so.add_argument("--no-block", action="store_true", help="no binary block code search")
+    p_so.add_argument("--frame", type=int, help="bits a frame, for an additive scrambler that restarts with each")
+    p_so.add_argument("--quiet", action="store_true", help="no progress on stderr")
+    p_so.add_argument("--json", help="also append what was found as a JSON line here")
+    _options(p_so, search=True)
     p_so.set_defaults(fn=cmd_solve)
+
+    p_id = sub.add_parser("identify", help="which code timed, carrier-corrected symbols carry")
+    p_id.add_argument("file", help="a .npy of complex symbols")
+    p_id.add_argument("--mod", default="qpsk", help="their constellation (default: qpsk)")
+    p_id.add_argument("--baud", type=float, help="the symbol rate, when known")
+    p_id.add_argument("--blind", action="store_true", help="also look for what no definition covers (tens of seconds)")
+    p_id.add_argument("--quiet", action="store_true", help="no progress on stderr")
+    p_id.add_argument("--json", help="also append what was found as a JSON line here")
+    _options(p_id, search=True)
+    p_id.set_defaults(fn=cmd_identify)
 
     p_ws = sub.add_parser("wireshark", help="where RPPS's Wireshark dissector is (rpps rx --pcap-rpps), or install it")
     p_ws.add_argument("--install", nargs="?", const="", metavar="DIR", help="copy it into Wireshark's personal Lua "
@@ -1162,8 +1248,11 @@ def main(argv=None):
     p_gen.add_argument("ids", nargs="*", help="table ids, e.g. B5 B7 (default: B5 B7)")
     p_gen.add_argument("--out", help="output directory (default: the shipped config/fec/block/ldpc)")
     p_gen.set_defaults(fn=cmd_gen_ldpc)
+    return parser
 
-    args = parser.parse_args(argv)
+
+def main(argv=None):
+    args = parser().parse_args(argv)
     return args.fn(args) or 0
 
 

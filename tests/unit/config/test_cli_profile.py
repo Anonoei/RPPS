@@ -5,6 +5,7 @@ import numpy as np
 
 import rpps as rp
 from rpps import cli
+from rpps._terminal import ProfileTable, columns
 
 from support.signals import shaped
 
@@ -33,7 +34,7 @@ def test_table_is_a_row_a_signal_and_no_steps(tmp_path, capsys):
 
 def test_many_signals_go_in_columns_that_fit_the_terminal():
     sigs = [type("S", (), {"mid": 1e3*i, "width": 1e5})() for i in range(45)]
-    t = cli._ProfileTable(sigs, range(45), cf=12e9)
+    t = ProfileTable(sigs, range(45), cf=12e9)
     assert len(t.lines()) == 47
     lines = t.lines(29, 119) # (two columns)
     assert len(lines) <= 29 and all(len(x) <= 119 for x in lines) and "more" not in lines[-1]
@@ -41,6 +42,12 @@ def test_many_signals_go_in_columns_that_fit_the_terminal():
     assert text.count("waiting") == 45 and "+12000.0440" in text
     short = t.lines(12, 79) # (too few lines for them all, even in columns)
     assert len(short) <= 12 and "more" in short[-1]
+
+def test_columns_keep_the_order_and_count_what_is_left_out():
+    rows = list(range(10))
+    got = columns("n", rows, lambda r: -r, str, room=3, width=20, least=8) # (two columns of three, one line for "more")
+    assert "more" in got[-1] and "6 more" in got[-1] and [line.split() for line in got[1:-1]] == [["6", "8"], ["7", "9"]]
+    assert columns("n", rows[:2], lambda r: r, str, room=3, width=20, least=8) == ["n", "0", "1"]
 
 def test_only_needs_config_and_fs_is_needed(tmp_path, capsys):
     f = capture(tmp_path/"c.npy")

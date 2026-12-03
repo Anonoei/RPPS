@@ -16,6 +16,8 @@ what to use instead.
 - `rp.analysis.profile`'s arguments after `freq` are keyword-only; `channels` and `prepared` are gone.
 - `blocks`, `block` and `max_blocks` are deprecated for `seconds` and `max_seconds`.
 - `rpps profile --blocks` is `--seconds`.
+- `rpps solve` prints what it finds as a table.
+- `rpps rx` without `--effort` follows `$RPPS_EFFORT` (it set `balanced`).
 - `$RPPS_CONFIG_BLIND` is `$RPPS_SELECT_PATHS` and `$RPPS_CONFIG_TAGS` is `$RPPS_SELECT_TAGS`, named after
   `rp.select_paths` and `rp.select_tags`. They narrow what every search tries, `blind=False` too. The old names are not
   read.
@@ -33,6 +35,15 @@ what to use instead.
 - `rpps profile`: live progress, a summary table, `.npy` and SigMF files, `--config`/`--only`, `--out` (resumable),
   `--jobs`, `--freq`, `--seconds`, `--budget`, `--timing`, `-v`, and `--table` (a line a signal, redrawn in place).
 - `rpps check <config directory>` checks every definition in it.
+- `rpps rx --status`: samples read, messages, failed checks and drops as it receives. `rpps solve` says what it is
+  trying (`--quiet` for none).
+- `rpps survey` and `rx` read SigMF recordings and `.npy` files, as `profile` does.
+- `rpps identify`: which code a `.npy` of symbols carries.
+- `rpps survey --watch` (the signals as they come and go), `--device`, `--json`, `--more`, `--no-baud`, `--pfa`.
+- `rpps profile --device` (a radio: `--capture` seconds, then profiled), `--max-seconds`, `--symbols`, `--tags`, `--gpu`.
+- `rpps solve --rs-lengths`, `--exhaustive`, `--max-taps`, `--no-block`, `--frame`, `--json`; `rpps tx --status`.
+- `--config` and `--effort` on `rx`, `tx`, `survey`, `profile`, `solve` and `identify`; `--only` and `--tags` on the
+  four that search.
 
 ### Changed
 - `rp.analysis.identify` and `profile` try only the selected definitions (`rp.selecting`) in the convolutional, block,
@@ -64,6 +75,8 @@ what to use instead.
 - A profile no longer loses a clean lock to notches that repeating data makes in its spectrum.
 - A profile says when the blind tools did not run for too few symbols, and how much capture they need.
 - A product code with an `"offset"` loads.
+- `rpps rx --out` writes the bits as they are received, and Ctrl-C keeps them: from a radio (`--device`) nothing was
+  ever written.
 
 ## 0.8.2 (2026-12-02)
 

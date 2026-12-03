@@ -16,13 +16,21 @@ python -m rpps profile capture.cf32 --fs 2e6              # raw samples (--fmt, 
 python -m rpps profile capture.cf32 --fs 2e6 --table      # a line a signal, redrawn in place
 python -m rpps profile capture.sigmf-meta --out results/  # each signal written as it finishes; a rerun skips those done
 python -m rpps profile capture.cf32 --fs 2e6 --config my_config --only   # try your own definitions alone
+python -m rpps profile --device hackrf --cf 433.92e6 --fs 2e6 --capture 2 # a radio: captured, then profiled
+python -m rpps survey capture.cf32 --fs 2e6 --watch                       # the signals as they come and go
+python -m rpps survey --device hackrf --cf 433.92e6 --fs 2e6 --watch      # ... on a radio (Ctrl-C stops)
+python -m rpps identify symbols.npy --mod qpsk                            # which code timed symbols carry
 ```
 
 It lists the signals, shows what it is trying with the share done and the time left, prints each profile as it
 finishes, then a summary table. With `--table` a signal is one line (its frequency and status, in columns when there are
 many) and the steps aren't printed: `--out` or `--json` keeps them. `-v` adds each step's notes, `--signals 0,3` or `--freq` picks signals, `--timing` says
-what took longest. `python -m rpps survey` and `solve` do one part alone; on a live radio see
+what took longest. ``python -m rpps survey`, `identify` and `solve` do one part alone; on a live radio see
 [examples/live_profile.py](https://github.com/Anonoei/RPPS/blob/main/examples/live_profile.py).
+
+The commands share their options where they apply: `--config DIR` (your definitions), `--only` and `--tags` (search
+those alone), `--effort`, `--json FILE` (a line a result) and `--quiet`. `rx` and `tx` take `--status` for a line of
+counts as they work. `survey`, `profile` and `rx` read raw samples, `.npy` and SigMF recordings alike.
 
 ## Reading a profile
 

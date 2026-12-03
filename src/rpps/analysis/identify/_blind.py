@@ -61,9 +61,11 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame
         return found
     # The whole stream an LFSR sequence (a PRBS, or scramblers over repeating data): that explains every bit, and a
     # feedthrough search would only find a part of it
+    events.emit("trying", "blind: an additive scrambler")
     ha, ta, ga = scrambler.additive_search(bits, frame=frame)
     if ha and ha[0].params["holds"] > 0.95:
         return [(ha[0], ga)]
+    events.emit("trying", "blind: a feedthrough scrambler")
     h, t, g = scrambler.search(bits, max_taps=max_taps)
     if not h and ha: # Not a feedthrough scrambler: an additive one showing through constant stretches
         return [(ha[0], ga)]
@@ -71,6 +73,7 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame
         return []
     if not h: # Bits that stay white: maybe RS-coded random payload behind a known scrambler (RS structure is algebraic)
         from ... import code
+        events.emit("trying", "codes behind the configured scramblers")
         for name in code.scram.ls(blind=True).get("feedthrough", []):
             obj = cached_scrambler(f"feedthrough/{name}")
             found = code_layer(Feedthrough.descramble(bits, obj["poly"]), with_block=False)
