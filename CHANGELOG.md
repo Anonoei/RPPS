@@ -74,6 +74,7 @@ Documentation:
   machine.
 
 ### Changed
+- Batch Viterbi of up to four sequences (and a tail of up to four) runs four side by side, not eight with half empty.
 - Polar list decoding is much faster: box-plus without `tanh`, and all-frozen and repetition nodes decided without
   their subtrees (the same decisions). The mixture fit (modulation detection) is 1.3-5x faster on square
   and rectangular QAM, and blind CPM detection (`cpm_mlse`) 2-3x.

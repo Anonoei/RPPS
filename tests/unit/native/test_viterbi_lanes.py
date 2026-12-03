@@ -15,7 +15,7 @@ def batch(x, metric, c, end, threads=1):
 
 
 @pytest.mark.parametrize("name", ["conv/k7_133_171/1_2", "conv/k3_5_7/1_2"])
-@pytest.mark.parametrize("W", [1, 2, 7, 8, 9, 17, 64])
+@pytest.mark.parametrize("W", [1, 2, 3, 4, 5, 7, 8, 9, 12, 17, 64])
 def test_every_vector_width_gives_the_scalar_kernel_bits(monkeypatch, rng, name, W):
     c = coding.load(name)
     d = c.decoder
