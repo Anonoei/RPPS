@@ -159,13 +159,13 @@ def test_expression_functions():
     with pytest.raises(ConfigError):
         _config.evaluate("open('x')", v)
 
-def test_every_variant_of_every_profile_loads():
+@pytest.mark.parametrize("family", sorted(rp.profile.ls()))
+def test_every_variant_of_every_profile_loads(family):
     """Each combination of a shipped profile's choices loads and builds its receiver, with no key nothing reads
     (rp.profile.check)"""
-    for fam, modes in rp.profile.ls().items():
-        for mode in modes:
-            r = rp.profile.check(f"{fam}/{mode}")
-            assert r.ok and not r.warnings, r.text()
+    for mode in rp.profile.ls()[family]:
+        r = rp.profile.check(f"{family}/{mode}")
+        assert r.ok and not r.warnings, r.text()
 
 def test_format_is_stable_and_fits():
     for f in _config.PATH_CONFIG.rglob("*.json"):

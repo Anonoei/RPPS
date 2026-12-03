@@ -22,7 +22,8 @@ def ira_checks(n, k, table, group=360):
     check = np.concatenate((edge_check, c, c[1:]))
     bit = np.concatenate((edge_bit, k + c, k + c[1:] - 1))
     flat = bit[np.argsort(check, kind="stable")]
-    return np.split(flat, np.cumsum(np.bincount(check, minlength=m))[:-1])
+    ends = np.cumsum(np.bincount(check, minlength=m)).tolist()
+    return [flat[a:b] for a, b in zip([0] + ends[:-1], ends)] # (np.split takes many times longer over this many)
 
 def _edges(table, group, m, q):
     """(check, information bit) of every edge the address table gives, in table order: each address x of row i joins the

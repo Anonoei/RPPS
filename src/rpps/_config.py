@@ -422,17 +422,23 @@ def _subdirs(p):
 
 
 IO_THREADS = 32 # Reads and stats of a config tree at once: on slow storage (a disk, the network) each waits on its own round trip
-IO_BATCH = 24 # Fewer than this many are done one after another
+IO_BATCH = 24 # Done one after another and timed, this many at a time
+IO_SLOW = 2e-4 # Seconds an item: past it the rest are waiting on storage, and go IO_THREADS at a time
 
 def _pmap(fn, items):
-    """`fn` over `items`, IO_THREADS at a time (a fresh pool: one made before a fork would not survive it), in order.
-    `fn` must not call this"""
+    """`fn` over `items`, in order: one after another while that is fast (a local disk, the system's cache: a thread
+    pool costs many times what such a call does), the rest IO_THREADS at a time once a batch shows the storage is slow
+    (a fresh pool: one made before a fork would not survive it). `fn` must not call this"""
     items = list(items)
-    if len(items) < IO_BATCH:
-        return [fn(x) for x in items]
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(min(IO_THREADS, len(items)), thread_name_prefix="rpps-io") as ex:
-        return list(ex.map(fn, items))
+    out = []
+    while len(items) - len(out) >= IO_BATCH:
+        start = time.perf_counter()
+        out += [fn(x) for x in items[len(out):len(out) + IO_BATCH]]
+        if time.perf_counter() - start > IO_BATCH*IO_SLOW and len(items) - len(out) >= IO_BATCH:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(min(IO_THREADS, len(items) - len(out)), thread_name_prefix="rpps-io") as ex:
+                return out + list(ex.map(fn, items[len(out):]))
+    return out + [fn(x) for x in items[len(out):]]
 
 def _scan_dir(d):
     """([subdirectories], [.json entries]) of a directory"""

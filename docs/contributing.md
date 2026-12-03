@@ -53,7 +53,7 @@ projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 
 data/                captures (git-ignored)
 tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
                      benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
-                     finder, effort, lte, parallel, device, resample, catalogue), fuzz.py (damaged signals into the tools); each takes --save, --update-baseline and --check
+                     finder, effort, lte, parallel, device, resample, catalogue), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
                      (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
 setup.py             builds the native module and copies config/
 ```
@@ -228,6 +228,31 @@ coverage run -m pytest -n auto && coverage combine && coverage report
 one thread (`tests/unit/conftest.py`), so the machine stays usable; `RPPS_TEST_WORKERS=4` chooses the workers.
 An idle worker takes tests queued on a busy one (`--dist=worksteal`, in `pyproject.toml`): a few tests take most of the
 time.
+
+The analysis tests have a folder for each part of `rpps.analysis`, so a change runs on its own
+(`python -m pytest -n auto tests/unit/analysis/spectrum`):
+
+| Changed in `src/rpps/analysis/` | Run in `tests/unit/analysis/` |
+|---|---|
+| `burst/` | `burst` |
+| `code/` | `code`, `identify`, `signal_profile` |
+| `framing/` | `framing`, `identify`, `signal_profile` |
+| `identify/`, `catalogue.py` | `identify`, `signal_profile` |
+| `modulation/` | `modulation`, `signal_profile` |
+| `sequence/` | `sequence`, `identify`, `signal_profile` |
+| `spectrum/` | `spectrum`, `identify`, `signal_profile` |
+| `signal_profile/` | `signal_profile` |
+
+A change to a C++ kernel the analysis uses also runs `tests/unit/native/test_analysis.py`.
+
+`python tools/check.py` picks the tests and benchmarks for the files changed (`--base dev` for the whole branch, `-n` to
+see the choice) and runs the tests and accuracy benchmarks side by side.
+
+`python tools/compare.py REF <bench>` measures speed against another commit, running the two alternately so that the
+rest of the machine's work falls on both alike.
+
+`python tools/find_regression.py GOOD --test <node id>` (or `--bench <name>`) finds the commit a test or a benchmark got worse
+at, searching by halves in a temporary worktree.
 
 | Marker | Meaning |
 |---|---|
