@@ -123,9 +123,9 @@ struct Remainder {
         for (int k = r; k < WORDS*64; k += 64 - k % 64) out[k/64] &= (uint64_t{1} << (k % 64)) - 1;
         return out;
     }
-    // w mod g for w: N bits, the highest power first, into reg; false when a symbol is not a bit
-    bool reduce(const int64_t *w, long long N, Reg &reg) const {
-        reg = Reg{};
+    // w mod g for w: N bits, the highest power first, into out; false when a symbol is not a bit
+    bool reduce(const int64_t *w, long long N, Reg &out) const {
+        Reg reg{}; // a local: out could alias w (int64_t and uint64_t may), which costs a store and a load a byte
         int64_t other = 0;
         long long k = 0;
         const auto step = [&](unsigned in, int n) {
@@ -146,6 +146,7 @@ struct Remainder {
             for (int j = 0; j < 8; j++) { in = 2*in + static_cast<unsigned>(w[k + j] & 1); other |= w[k + j] >> 1; }
             step(in, 8);
         }
+        out = reg;
         return !other;
     }
     static bool zero(const Reg &reg) {
