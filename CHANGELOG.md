@@ -7,6 +7,8 @@ what to use instead.
 ## Unreleased
 
 ### Added
+- `rpps profile --table`: a line a signal with its frequency and status, in columns when there are many,
+  redrawn in place, instead of each profile's steps.
 - A Speed guide: measuring, tuning definitions, speed arguments, environment variables and GPU support.
 - GPU acceleration on consumer hardware (`pip install rpps[gpu]`): WebGPU on the graphics driver (DirectX 12 on
   Windows, Vulkan on Linux). Measured on one AMD integrated GPU on Linux only.

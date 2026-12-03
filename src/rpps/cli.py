@@ -17,6 +17,7 @@ import re
 import shutil
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 
@@ -477,12 +478,32 @@ def cmd_survey(args):
     return 0
 
 
+def _redraws(stream):
+    """Whether lines already written to `stream` can be redrawn: a terminal that takes ANSI cursor codes. A Windows
+    console does once told to (Windows Terminal already does); one that can't be gets the plain output"""
+    if not stream.isatty():
+        return False
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+        kernel32 = ctypes.windll.kernel32
+        handle, mode = wintypes.HANDLE(msvcrt.get_osfhandle(stream.fileno())), wintypes.DWORD()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        return bool(kernel32.SetConsoleMode(handle, mode.value | 0x0004)) # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    except (ImportError, OSError, ValueError):
+        return False
+
+
 class _ProfileView:
     """`rpps profile`'s progress, on stderr: on a terminal a line for the capture and one for each signal being worked on,
     redrawn in place; else a line for each thing found or tried"""
     def __init__(self, stream=None):
         self.stream = stream or sys.stderr
-        self.tty = self.stream.isatty()
+        self.tty = _redraws(self.stream)
         self.lines, self.drawn, self.tenth = {}, 0, None
 
     def __call__(self, ev):
@@ -517,6 +538,121 @@ class _ProfileView:
         self.stream.flush()
 
 
+class _ProfileTable:
+    """`rpps profile --table`: a row a signal, redrawn in place on a terminal while the run goes (never taller than it,
+    so nothing scrolls), and `text()` the whole of it at the end"""
+    HEAD = f"{'#':>4} {'MHz':>11} {'kHz':>6} {'kBd':>8} {'mod':<7} {'code':<22} state"
+
+    def __init__(self, signals, picked, cf=0.0, stream=None, every=0.1):
+        """signals: the survey's; picked: the indices profiled; every: seconds between redraws, at least"""
+        self.stream = stream or sys.stderr
+        self.tty = _redraws(self.stream)
+        self.every, self.last, self.drawn, self.head = every, 0.0, 0, ""
+        self.cf = cf
+        self.rows = {str(i): self._row(str(i), cf + signals[i].mid, signals[i].width) for i in picked}
+
+    @staticmethod
+    def _row(name, hz, width):
+        return {"name": name, "hz": hz, "width": width, "kbd": "-", "mod": "-", "code": "-", "state": "waiting", "rank": 2}
+
+    def __call__(self, ev):
+        """ranks: 0 being worked on, 1 done and solved, 2 waiting, 3 done unsolved: the order rows are kept on screen"""
+        if ev.kind == "done":
+            self._done(ev)
+        elif ev.signal is not None and str(ev.signal) in self.rows:
+            row = self.rows[str(ev.signal)]
+            row["state"], row["rank"] = ev.what, 0
+            at = re.match(r"(\S+) at ([\d.eE+]+) kBd", ev.what) if ev.kind == "acquired" else None
+            if at:
+                row["mod"], row["kbd"], row["state"] = at[1].lower(), f"{float(at[2]):.4g}", "acquired"
+        percent = int(ev.percent)
+        done = sum(r["rank"] in (1, 3) for r in self.rows.values())
+        solved = sum(r["rank"] == 1 for r in self.rows.values())
+        self.head = f"{percent:3d}% {ev.elapsed:6.1f}s  {done}/{len(self.rows)} done, {solved} solved"
+        if ev.signal is None and ev.kind != "done":
+            self.head += f"  {ev.what}" + (f" {ev.done}/{ev.total}" if ev.total else "")
+        if self.tty and (ev.kind == "done" or time.monotonic() - self.last >= self.every):
+            self.draw()
+
+    def _done(self, ev):
+        p = ev.profile
+        at = re.match(r"signal (\d+(?:\.\d+)?)", p.name)
+        name = at[1] if at else p.name
+        sig = p.signal
+        row = self.rows.get(name)
+        if row is None: # (a carrier of a box that was split)
+            row = self.rows[name] = self._row(name, self.cf + sig.mid, sig.width)
+        det = p.det
+        row["hz"], row["width"] = self.cf + sig.mid, sig.width
+        row["kbd"], row["mod"] = ("-", "-") if det is None else (f"{det.baud/1e3:.4g}", det.mod)
+        row["code"], row["state"] = _outcome(p)
+        row["rank"] = 1 if p.solved and p.carries_data else 3
+
+    @staticmethod
+    def _line(r):
+        return (f"{r['name']:>4} {r['hz']/1e6:>+11.4f} {r['width']/1e3:>6.0f} {r['kbd']:>8} {r['mod']:<7} "
+                f"{r['code'][:22]:<22} {r['state']}")
+
+    def _ordered(self, rows):
+        return sorted(rows, key=lambda r: [int(x) if x.isdigit() else 0 for x in r["name"].split(".")])
+
+    CELL = 30 # The narrowest column of several: number, frequency and the start of a status
+
+    @staticmethod
+    def _cell(r):
+        """A row in short, for one of several columns: number, frequency, status (what matters most first)"""
+        about = "" if r["kbd"] == "-" else f"{r['kbd']}k {r['mod']}"
+        if r["rank"] == 1:
+            status = f"SOLVED {r['code'] if r['code'] != '-' else r['state']} {about}"
+        elif r["rank"] == 3:
+            status = f"{r['state']}  {about}"
+        elif r["rank"] == 0:
+            status = f"> {about if r['state'] == 'acquired' else r['state']}"
+        else:
+            status = r["state"]
+        return f"{r['name']:>4} {r['hz']/1e6:>+11.4f} {status}"
+
+    def lines(self, height=None, width=None):
+        """The head and a row a signal. Where they don't fit in `height` lines, columns of short rows side by side in
+        `width` characters; where those don't either, the rows shown are the ones worked on, then solved, waiting,
+        unsolved. height None: one column of full rows, all of them"""
+        rows = self._ordered(self.rows.values())
+        room = len(rows) if height is None else max(1, height - 2) # (the head and the column names)
+        if len(rows) <= room:
+            return [self.head, self.HEAD] + [self._line(r) for r in rows]
+        width = width or 80
+        most = max(1, (width + 2)//(self.CELL + 2))
+        n = min(most, -(-len(rows)//room))
+        more = []
+        if len(rows) > n*room:
+            room = max(1, room - 1)
+            kept = sorted(rows, key=lambda r: r["rank"])[:n*room]
+            more = [f"     ... {len(rows) - len(kept)} more"]
+            rows = self._ordered(kept)
+        tall = -(-len(rows)//n)
+        cell = (width - 2*(n - 1))//n
+        join = lambda parts: "  ".join(f"{x[:cell]:<{cell}}" for x in parts).rstrip()
+        names = join([f"{'#':>4} {'MHz':>11} status"]*n)
+        return [self.head, names] + [join([self._cell(r) for r in rows[i::tall]]) for i in range(tall)] + more
+
+    def clear(self):
+        if self.drawn:
+            self.stream.write(f"\x1b[{self.drawn}F\x1b[J")
+            self.drawn = 0
+
+    def draw(self):
+        size = shutil.get_terminal_size()
+        lines = [line.replace("\n", " ")[:size.columns - 1] for line in self.lines(size.lines - 1, size.columns - 1)]
+        up = f"\x1b[{self.drawn}F" if self.drawn else ""
+        # (over what is there, a line at a time, so it doesn't flicker)
+        self.stream.write(up + "".join(f"{line}\x1b[K\n" for line in lines) + "\x1b[J")
+        self.stream.flush()
+        self.drawn, self.last = len(lines), time.monotonic()
+
+    def text(self):
+        return "\n".join([self.HEAD] + [self._line(r) for r in self._ordered(self.rows.values())])
+
+
 def _capture(rp, args):
     """The source `rpps profile` reads, and what it took it to be, in words"""
     name = str(args.file)
@@ -542,15 +678,21 @@ def _timing(times, ev, top=3):
     return sorted(took.items(), key=lambda kv: -kv[1])[:top]
 
 
+def _outcome(p):
+    """(the code a profile names or "-", how it ended)"""
+    code = next((s.what.split()[1] if s.what.startswith("conv ") else s.what.split()[-1] for s in p.steps
+                 if s.kind == "fec" and s.status != "unsolved" and s.what), "-")
+    end = p.profile_name or ("no data" if not p.carries_data else "solved" if p.solved else
+                             f"at {p.unsolved.kind}" if p.unsolved is not None else "?")
+    return code, end
+
+
 def _summary(profiles):
     """A line a signal within 80 columns, profiles alike (rate, modulation, code, outcome) together"""
     rows = {}
     for p in profiles:
         det = p.det
-        code = next((s.what.split()[1] if s.what.startswith("conv ") else s.what.split()[-1] for s in p.steps
-                     if s.kind == "fec" and s.status != "unsolved" and s.what), "-")
-        end = p.profile_name or ("no data" if not p.carries_data else "solved" if p.solved else
-                                 f"at {p.unsolved.kind}" if p.unsolved is not None else "?")
+        code, end = _outcome(p)
         key = ("-" if det is None else f"{det.baud/1e3:.4g}", "-" if det is None else det.mod, code[:22], end[:22])
         rows.setdefault(key, []).append(p)
     out = [f"{'n':>3} {'MHz':>11} {'kBd':>8} {'mod':<7} {'code':<22} {'profile / stop':<22}"]
@@ -558,10 +700,14 @@ def _summary(profiles):
         s = ps[0].signal
         mhz = f"{s.freq/1e6:+.4f}" if s is not None else "-"
         out.append(f"{len(ps):>3} {mhz:>11} {baud:>8} {mod:<7} {code:<22} {end:<22}"[:79])
-    secs = sum(p.seconds for p in profiles)
-    out.append(f"{len(profiles)} profiles, {sum(p.solved and p.carries_data for p in profiles)} solved, "
-               f"{sum(bool(p.profile_name) for p in profiles)} named, {secs:.0f} s of work")
+    out.append(_totals(profiles))
     return "\n".join(out)
+
+
+def _totals(profiles):
+    secs = sum(p.seconds for p in profiles)
+    return (f"{len(profiles)} profiles, {sum(p.solved and p.carries_data for p in profiles)} solved, "
+            f"{sum(bool(p.profile_name) for p in profiles)} named, {secs:.0f} s of work")
 
 
 def cmd_profile(args):
@@ -588,12 +734,15 @@ def cmd_profile(args):
     sv = rp.analysis.survey(src, samples=args.samples)
     idx = None if not args.signals else [int(x) for x in args.signals.split(",")]
     print(f"{len(sv)} signals")
-    for i, s in enumerate(sv):
-        print(f"  {i:>2}  {s.describe()}")
+    if not args.table:
+        for i, s in enumerate(sv):
+            print(f"  {i:>2}  {s.describe()}")
     sys.stdout.flush()
     count = 1 if args.freq is not None else len(sv) if idx is None else len(idx)
     jobs = args.jobs or max(1, min(count, (os.cpu_count() or 1)*9//16))
-    view = None if args.quiet else _ProfileView()
+    view = None if args.quiet or args.table else _ProfileView()
+    table, notes = None, [] # (--table: what would break it, said after)
+    say = notes.append if args.table else lambda line: print(line, flush=True)
     out = open(args.json, "a") if args.json else None
     shown, kept = [], None
     if args.out:
@@ -613,7 +762,18 @@ def cmd_profile(args):
             if not idx:
                 return 0
 
+    if args.table:
+        if args.freq is not None:
+            picked = [min(range(len(sv)), key=lambda i: abs(sv[i].mid - args.freq))] if len(sv) else []
+        else:
+            picked = range(len(sv)) if idx is None else idx
+        table = _ProfileTable(sv, picked, cf=float(getattr(src, "cf", 0.0) or 0.0))
+        if args.quiet:
+            table.tty = False
+
     def progress(ev):
+        if table is not None:
+            table(ev)
         if view is not None:
             view.clear()
         if ev.kind == "done": # Each profile as soon as it is final
@@ -621,9 +781,11 @@ def cmd_profile(args):
             shown.append(p)
             if view is not None:
                 view(ev)
-            print(f"\n{p.text(short=not args.verbose)}", flush=True)
+            if table is None:
+                print(f"\n{p.text(short=not args.verbose)}", flush=True)
             if args.timing:
-                print(f"     {p.seconds:.1f} s: " + ", ".join(f"{w} {t:.1f} s" for w, t in _timing(times, ev)), flush=True)
+                who = "     " if table is None else f"{p.name.split(':')[0]}: "
+                say(who + f"{p.seconds:.1f} s: " + ", ".join(f"{w} {t:.1f} s" for w, t in _timing(times, ev)))
             if kept is not None:
                 at = re.match(r"signal (\d+)((?:\.\d+)?)", p.name)
                 stem = f"signal_{at[1]}{at[2]}" if at else f"extra_{k}"
@@ -632,7 +794,7 @@ def cmd_profile(args):
             if args.save and p.fec is not None and p.fec.found and not p.fec.profile_name:
                 at = re.match(r"signal (\d+)", p.name) # (its survey index)
                 try:
-                    print(f"wrote {p.fec.save(f'{args.save}_{at[1] if at else k}', args.dest)}")
+                    say(f"wrote {p.fec.save(f'{args.save}_{at[1] if at else k}', args.dest)}")
                 except (FileExistsError, rp.errors.ConfigError) as e:
                     print(f"profile --save: {e}", file=sys.stderr)
             if out:
@@ -651,10 +813,21 @@ def cmd_profile(args):
         rp.analysis.profile(src, signals=idx, freq=args.freq, survey=sv, seconds=args.seconds, blind=not args.no_blind,
                             jobs=jobs, progress=progress, paths=paths, budget=args.budget)
         if shown:
-            print("\n" + _summary(shown))
+            if table is not None:
+                if table.tty: # (the last frame stays: nothing more that would scroll it away)
+                    table.draw()
+                    table.drawn = 0
+                    print("\n".join([*notes, _totals(shown)]))
+                else:
+                    print("\n".join([table.text(), *notes]))
+                    print("\n" + _summary(shown))
+            else:
+                print("\n" + _summary(shown))
     finally:
         if view is not None:
             view.clear()
+        if table is not None:
+            table.drawn = 0 # (an interrupted run leaves its table)
         if out:
             out.close()
     return 0
@@ -943,6 +1116,8 @@ def main(argv=None):
     p_pr.add_argument("--jobs", type=int, default=0, help="signals at once, each a process (default: one a signal, up to "
                       "about 60%% of the cores)")
     p_pr.add_argument("--quiet", action="store_true", help="no progress on stderr")
+    p_pr.add_argument("--table", action="store_true", help="a row a signal, redrawn in place, instead of each profile's "
+                      "steps (--out and --json keep those)")
     p_pr.add_argument("-v", "--verbose", action="store_true", help="each step's notes too")
     p_pr.add_argument("--config", action="append", metavar="DIR", help="a directory of definitions of your own (repeatable)")
     p_pr.add_argument("--only", action="store_true", help="try only --config's definitions (what they use is still found)")

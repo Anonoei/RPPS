@@ -13,6 +13,7 @@ which profile decodes it, and what is still unsolved.
 
 ```
 python -m rpps profile capture.cf32 --fs 2e6              # raw samples (--fmt, --cf), .npy with --fs, or SigMF
+python -m rpps profile capture.cf32 --fs 2e6 --table      # a line a signal, redrawn in place
 python -m rpps profile capture.sigmf-meta --out results/  # each signal written as it finishes; a rerun skips those done
 python -m rpps profile capture.cf32 --fs 2e6 --config my_config --only   # try your own definitions alone
 ```

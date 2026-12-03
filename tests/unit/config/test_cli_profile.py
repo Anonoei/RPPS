@@ -24,6 +24,24 @@ def test_npy_summary_out_and_a_rerun(tmp_path, capsys, config_layer):
     assert cli.main(args) == 0
     assert "already in" in capsys.readouterr().out
 
+def test_table_is_a_row_a_signal_and_no_steps(tmp_path, capsys):
+    f = capture(tmp_path/"c.npy")
+    assert cli.main(["profile", f, "--fs", "1e6", "--no-blind", "--table", "--jobs", "1"]) == 0
+    got = capsys.readouterr().out
+    table = got[got.index("   #"):got.index("\n\n", got.index("   #"))].split("\n")
+    assert len(table) >= 2 and "qpsk" in table[1] and "waiting" not in got and "channel" not in got
+
+def test_many_signals_go_in_columns_that_fit_the_terminal():
+    sigs = [type("S", (), {"mid": 1e3*i, "width": 1e5})() for i in range(45)]
+    t = cli._ProfileTable(sigs, range(45), cf=12e9)
+    assert len(t.lines()) == 47
+    lines = t.lines(29, 119) # (two columns)
+    assert len(lines) <= 29 and all(len(x) <= 119 for x in lines) and "more" not in lines[-1]
+    text = "\n".join(lines[2:])
+    assert text.count("waiting") == 45 and "+12000.0440" in text
+    short = t.lines(12, 79) # (too few lines for them all, even in columns)
+    assert len(short) <= 12 and "more" in short[-1]
+
 def test_only_needs_config_and_fs_is_needed(tmp_path, capsys):
     f = capture(tmp_path/"c.npy")
     assert cli.main(["profile", f, "--fs", "1e6", "--only"]) == 1
