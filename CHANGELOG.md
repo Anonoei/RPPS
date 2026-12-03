@@ -7,6 +7,11 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- `RPPS_SIMD=generic|avx2|avx512` caps the vector paths of every C++ kernel; it replaces `RPPS_SIMD=0`,
+  `RPPS_VITERBI_ISA` and `RPPS_NO_GFNI`. `rpps._native.simd()` returns one of those three names.
+- `rpps._native` functions renamed: `mm` is `symbol_timing`, `om_sums` is `oerder_meyr_sums`, `cpm_psp` is
+  `cpm_mlse`, `find_detect` is `occupied_bins`, `mpower_sum` is `mth_power_sum`, `frame_metric` is
+  `header_word_metric`, `rs_count_zeros` is `rs_zero_counts` and `rs_count_decodes` is `rs_decode_counts`.
 - GPU acceleration is WebGPU (`pip install rpps[gpu]`), not CuPy: no CUDA or ROCm toolkit. The CuPy kernels are
   removed. `Parallel(xp=...)` is `Parallel(gpu=True)` and a kernel is `run(batch, gpu=None)`, not
   `run(xp, batch)`.
@@ -69,6 +74,11 @@ Documentation:
   machine.
 
 ### Changed
+- The C++ kernels are laid out like the packages (`csrc/rpps_native/<package>/`) and compiled in a few units: a
+  clean build takes less than half as long (measured on Linux: 82 s to 35 s on one core). Rebuild them.
+- A built `rpps._native` that fails to load warns with the reason instead of silently running the Python loops.
+- `python -m rpps bench` reports the kernels' vector level; `tools/bench_kernels.py` times every kernel and hashes
+  what it gives.
 
 Receiving and decoding:
 - A parallel runner's messages are the serial runner's (kinds, fields, payloads, frames), so `kinds=` and capture
@@ -105,6 +115,8 @@ Analysis:
   style LDPC codes build faster.
 
 ### Fixed
+- Threaded kernels asked the system for the core count on every call: 77 us a call in a Linux container (`lxcfs`
+  serves `/sys`). It is asked once.
 - `rp.analysis.profile` ran the PSK trellis-code search on 16QAM and 16APSK, where it cannot hold and could take
   minutes a signal; it now runs on 8PSK only, and not with `blind=False`.
 - `analysis.framing.frames.find` no longer reports a shorter frame on a stream that repeats (it saw 494 symbols in one

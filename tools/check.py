@@ -38,7 +38,7 @@ ANALYSIS = {
 RECEIVE = ("code", "link", "profile", "signal", "symbol", "sync", "wave", "grid", "sequence")
 # Everything depends on these: the whole suite
 EVERYTHING = ("pyproject.toml", "setup.py", "tests/unit/conftest.py", "tests/support/", "src/rpps/base/",
-              "src/rpps/_config.py", "src/rpps/__init__.py", "src/rpps/_accel.py", "csrc/rpps_native/common")
+              "src/rpps/_config.py", "src/rpps/__init__.py", "src/rpps/_accel.py", "csrc/rpps_native/core/")
 
 ACCURACY = {"blind": ("analysis",), "catalogue": ("analysis",), "ident": ("analysis",), "modclass": ("sync", "analysis"),
             "fec": ("code",)}

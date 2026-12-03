@@ -365,7 +365,7 @@ class FrameSync(Stage):
         cs: their cumulative energy (with a leading 0), for the numpy version (the C++ one needs none)"""
         L, n = self.L, self.n
         if _accel.native is not None: # C++: select the candidates, rank the words and normalise, in one call
-            return _accel.native.frame_metric(np.ascontiguousarray(y, dtype=np.complex128), np.ascontiguousarray(c, dtype=np.complex128),
+            return _accel.native.header_word_metric(np.ascontiguousarray(y, dtype=np.complex128), np.ascontiguousarray(c, dtype=np.complex128),
                                               np.ascontiguousarray(m, dtype=np.float64), L, self._words_t, 0.3)
         if cs is None:
             cs = np.concatenate(([0.0], np.cumsum(y.real**2 + y.imag**2)))

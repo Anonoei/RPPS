@@ -298,7 +298,7 @@ class _Detector:
         only the blocks it touched), and from POOL_FROM bins on everything runs on means of POOL bins: their windows and
         marks fall on multiples of POOL bins, so this is exact, at a POOL-th of the work.
         Returns (mask, score: dB over the high threshold, the most over widths; the narrowest width that marked each
-        bin), each over Z's bins. The C++ kernel when built (rpps._native.find_detect), else _detect_py, the reference
+        bin), each over Z's bins. The C++ kernel when built (rpps._native.occupied_bins), else _detect_py, the reference
         it mirrors"""
         from ... import _accel
         if _accel.native is None:
@@ -308,7 +308,7 @@ class _Detector:
         n = Zx.shape[1]
         ks = [1 << L for L in range(self.levels) if (1 << L) <= n]
         th = np.array([self.thresholds(k, m) for k in ks], np.float64).reshape(-1, 2)
-        return _accel.native.find_detect(Zx, np.ascontiguousarray(th[:, 0]), np.ascontiguousarray(th[:, 1]),
+        return _accel.native.occupied_bins(Zx, np.ascontiguousarray(th[:, 0]), np.ascontiguousarray(th[:, 1]),
                                          self.POOL, self.POOL_FROM)
 
     def _detect_py(self, Z, m, local=1.0):

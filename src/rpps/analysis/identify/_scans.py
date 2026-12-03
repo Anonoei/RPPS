@@ -398,12 +398,12 @@ def _rs_ok(code, seg, n, phases, words, need=0):
 
 
 def _count_native(code, seg, n, phases, first, words, need, zero=False):
-    """rpps._native.rs_count_decodes (zero: count only words whose syndromes are zero), or None where it doesn't apply:
+    """rpps._native.rs_decode_counts (zero: count only words whose syndromes are zero), or None where it doesn't apply:
     no kernels, or a code whose sent positions are not one run of its codeword"""
     sent = code.sent
     if _accel.native is None or len(sent) != n or sent[-1] - sent[0] != n - 1:
         return None
-    return _accel.native.rs_count_decodes(np.ascontiguousarray(seg, np.int64), np.asarray(phases, np.int64), first, words,
+    return _accel.native.rs_decode_counts(np.ascontiguousarray(seg, np.int64), np.asarray(phases, np.int64), first, words,
                                           need, n, code.n, int(sent[0]), np.asarray(code.puncture, np.int64), code.gf.exp,
                                           code.gf.log, code.nroots, code.t, code.fcr, code.prim, zero=zero)
 

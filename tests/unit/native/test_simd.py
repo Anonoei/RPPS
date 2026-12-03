@@ -1,4 +1,4 @@
-"""The hot loops are built twice, plain and with AVX2 (csrc/rpps_native/hot.hpp): the CPU's build runs, same results"""
+"""The hot loops are built twice, plain and with AVX2 (csrc/rpps_native/simd): the CPU's build runs, same results"""
 import os
 import platform
 import subprocess
@@ -40,8 +40,8 @@ def run(path, **env):
 def test_the_plain_and_avx2_builds_give_the_same_results(tmp_path):
     if _accel.native is None:
         pytest.skip("no kernels")
-    plain, best = run(tmp_path/"plain.npy", RPPS_SIMD="0"), run(tmp_path/"best.npy", RPPS_SIMD="1")
-    assert plain[0] == "base" and plain[1] == best[1]
+    plain, best = run(tmp_path/"plain.npy", RPPS_SIMD="generic"), run(tmp_path/"best.npy", RPPS_SIMD="")
+    assert plain[0] == "generic" and plain[1] == best[1]
     assert np.allclose(plain[2], best[2], rtol=0, atol=1e-5) # (the resampler's reads: fused multiply-adds)
     if platform.machine().lower() in ("x86_64", "amd64"): # (every x86-64 CPU CI runs on has AVX2)
-        assert best[0] == "avx2", "an x86-64 build without its AVX2 loops"
+        assert best[0] in ("avx2", "avx512"), "an x86-64 build without its AVX2 loops"

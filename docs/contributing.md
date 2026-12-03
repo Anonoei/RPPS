@@ -95,11 +95,11 @@ must answer or raise an error they mean to. A failure prints the seed that repea
 
 ## Native kernels
 
-`rpps._native` (C++17, pybind11, `csrc/rpps_native/*.cpp`) holds the per-sample loops and decoders (AGC, Costas, timing,
+`rpps._native` (C++17, pybind11, `csrc/rpps_native/`) holds the per-sample loops and decoders (AGC, Costas, timing,
 equalizers, IIR sections, the one-pole loops of the `loops` packages, Viterbi, BCJR, LDPC, polar list decoding, RS, BCH, demapping, resampling, FIR decimation, carrier and
-frame sync), bit-level work on hard bits (`bits.cpp`: the Hamming distance to a word at every position, bit destuffing;
+frame sync), bit-level work on hard bits (`math/bits.cpp`: the Hamming distance to a word at every position, bit destuffing;
 `rpps.math.bits.distance`, `find`, `unstuff`) and the blind
-tools' slow loops (`analysis.cpp`). Without a compiler the build warns and RPPS runs its Python loops.
+tools' slow loops (`analysis/`). Without a compiler the build warns and RPPS runs its Python loops.
 
 **The Python loop is the reference.** Every kernel's Python version stays in the stage that calls it, and tests compare the
 two (`tests/unit/native/`, `tests/unit/parallel/`): a kernel changes speed, never results beyond rounding.
@@ -111,32 +111,43 @@ Stages look `rpps._accel.native` up when they run, so tests can switch it off.
 | `RPPS_REQUIRE_NATIVE=1` | a failed native build is an error (CI and wheels) |
 | `RPPS_THREADS=n` | threads for kernels and executors that spread work |
 | `RPPS_CONFIG` | extra config directories |
-| `RPPS_VITERBI_ISA=generic\|avx2\|avx512` | the vector path of the batch Viterbi (else the widest the CPU has) |
+| `RPPS_SIMD=generic\|avx2\|avx512` | cap the vector paths (never above the CPU's); the shared hot loops take the first value they see |
 | `RPPS_NO_LANES=1` | batch Viterbi one sequence at a time |
-| `RPPS_NO_GFNI=1` | the scalar loop of the blind Reed-Solomon count |
+| `RPPS_BUILD_JOBS=n` | files the build compiles at once (default: one a CPU) |
 
-**Vector paths.** A kernel with an AVX2, AVX-512 or GFNI path marks it `RPPS_TARGET`, picks it at run time
-(`simd.hpp`) and keeps a portable loop, which is all `CPPFLAGS=-DRPPS_NO_SIMD` builds.
+**Layout.** One folder per package the kernels serve (`signal/`, `sync/`, `wave/`, `symbol/`, `code/`, `math/`,
+`analysis/`), with `core/` (shared helpers, the thread pool, the module) and `simd/`. A kernel file is
+`namespace rpps::<name>` with its functions in an anonymous namespace and a `bind(m)`.
 
-Adding one: write `csrc/rpps_native/<name>.cpp` with `register_<name>(m)`, declare it in `common.hpp`, call it from
-`module.cpp` (`setup.py` globs `*.cpp`); keep the Python fallback behind `_accel.native`; release the GIL for anything long;
-test it against the Python loop.
+**Compile units.** pybind11's headers cost seconds in every file compiled, so `setup.py` compiles `units/*.cpp`, each
+including several kernel files, plus the two builds of the hot loops.
+
+**Vector paths** (`simd/`). A kernel with an AVX2, AVX-512 or GFNI path marks it `RPPS_TARGET`, picks it by
+`simd_level()` (`cpu.hpp`) and keeps a portable loop, which is all `CPPFLAGS=-DRPPS_NO_SIMD` builds. Loops several
+kernels share, or that need compiler vectorisation for AVX2, go in `loops.inl`, built twice (`dispatch.hpp`). Only
+that AVX2 build has the FMA flag, and only `madd8` (the resampler's reads) may use it.
+
+Adding one: write `csrc/rpps_native/<package>/<name>.cpp`, include it in one of `units/*.cpp`, add `<name>` to the list
+in `core/module.cpp`; keep the Python fallback behind `_accel.native`; release the GIL for anything long; test it against
+the Python loop and add a case to `tools/bench_kernels.py`.
 
 **Where a kernel's Python side lives.** A kernel that is a primitive on plain arrays (bits, correlation, interpolation,
 GF(2) elimination) sits behind a wrapper in `rpps.math` or `rpps.signal` that holds the Python reference, and stages call
 the wrapper (`rpps.math.bits.distance` serves FrameSync, HDLC and blind framing). A kernel for one stage's loop stays
 behind that stage until a second caller appears, then moves down to a wrapper. Don't generalize a kernel ahead of
-its second caller. Portable bit helpers (`ctz64`, `popcount64`) are in `common.hpp`.
+its second caller. Portable bit helpers (`ctz64`, `popcount64`) are in `core/common.hpp`.
 
 Pitfalls found the hard way:
 - **`long long` loop and tap indices.** CPython builds with `-fno-strict-overflow`, so `int` indices are not widened: 3x
   slower inside the module.
-- **`target_clones("avx2", "default")` only**, behind `#if` for GCC (MSVC has neither it nor `__builtin_*`; `common.hpp` has
-  portable helpers such as `ctz64`). `"arch=haswell"` made the 4-accumulator dot product 40% slower (FMA lengthens the chain).
+- **A bigger compile unit inlines less.** A helper taking a lambda, called per sample, can stop being inlined (10%
+  on `rotate_line`): mark it `RPPS_FORCE_INLINE`. A shared copy-out helper made `bit_unstuff` 3x slower.
+- **FMA lengthens a dot product's dependency chain:** don't add it without more accumulators and a benchmark.
 - **Size `parallel_for` chunks by work** (about 128k multiply-adds), not items; the pool is persistent and reset after a fork.
 - **Keep BLAS products out of per-block paths:** OpenBLAS spins between calls and slows everything around it
   (`OPENBLAS_NUM_THREADS=1` shows it).
-- **Benchmark best-of-N in one process** (`tools/bench_stages.py`, `bench_parallel.py`, `bench_resample.py`).
+- **Benchmark best-of-N in one process** (`tools/bench_kernels.py`, whose hashes also show a change kept every output bit; `bench_stages.py`,
+  `bench_parallel.py`, `bench_resample.py`).
 
 ## Device kernels (GPU)
 

@@ -131,7 +131,7 @@ class MPower(Stage):
 def _measure(seg, phi0, rate, M):
     """(sum z, sum |z|) of z = unit(seg turned back by the phase line)^M: a window's measurement (one C++ call, or numpy)"""
     if _accel.native is not None:
-        return _accel.native.mpower_sum(seg, phi0, rate, M)
+        return _accel.native.mth_power_sum(seg, phi0, rate, M)
     z = _power(_unit(seg*track.line_phasor(phi0, rate, len(seg))), M)
     return np.sum(z), float(np.sum(np.abs(z)))
 

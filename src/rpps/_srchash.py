@@ -7,10 +7,11 @@ import hashlib
 from pathlib import Path
 
 def source_hash(src_dir):
-    """First 16 hex digits of the SHA-256 over the names and contents of the .cpp and .hpp files in src_dir"""
+    """First 16 hex digits of the SHA-256 over the paths and contents of the .cpp, .hpp and .inl files under src_dir"""
     h = hashlib.sha256()
-    for p in sorted(Path(src_dir).iterdir()):
-        if p.suffix in (".cpp", ".hpp"):
-            h.update(p.name.encode())
+    root = Path(src_dir)
+    for name, p in sorted((p.relative_to(root).as_posix(), p) for p in root.rglob("*")):
+        if p.suffix in (".cpp", ".hpp", ".inl"):
+            h.update(name.encode())
             h.update(p.read_bytes().replace(b"\r\n", b"\n")) # The same hash for a CRLF checkout (Windows)
     return h.hexdigest()[:16]

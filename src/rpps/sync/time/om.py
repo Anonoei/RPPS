@@ -48,7 +48,7 @@ class OerderMeyr(Stage):
         line = (2*np.pi*a0/sps, 2*np.pi/(sps*u))
         h = len(seg)//2
         if len(seg) and _accel.native is not None: # One pass in C++ (the lines below are its reference)
-            first, second, energy = _accel.native.om_sums(np.ascontiguousarray(seg), *line, h)
+            first, second, energy = _accel.native.oerder_meyr_sums(np.ascontiguousarray(seg), *line, h)
             return first + second, first, second, float(energy)
         p = (seg.real**2 + seg.imag**2)*track.line_phasor(*line, len(seg)) # |x|^2 e^{-j 2 pi n / sps}
         first, second = np.sum(p[:h]), np.sum(p[h:])

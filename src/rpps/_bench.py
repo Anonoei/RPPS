@@ -159,7 +159,9 @@ def formats(say=print, size=1 << 20):
 def compute(say=print):
     """Report the CPU's types and formats, then every GPU against the CPU: {"precision", "formats", "gpus": {name:
     {operation: {size: times the CPU's speed}}}}"""
-    out = {"precision": precision(say), "formats": formats(say), "gpus": {}}
+    simd = _accel.native.simd() if _accel.native is not None else None
+    say(f"C++ kernels: {f'{simd} vector paths' if simd else 'not loaded (the Python loops)'}")
+    out = {"kernels": simd, "precision": precision(say), "formats": formats(say), "gpus": {}}
     gpus = _gpus()
     if not gpus:
         say("No GPU (pip install rpps[gpu], and a driver)")

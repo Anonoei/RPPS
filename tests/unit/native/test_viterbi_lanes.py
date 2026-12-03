@@ -26,7 +26,7 @@ def test_every_vector_width_gives_the_scalar_kernel_bits(monkeypatch, rng, name,
     want = batch(x, 1, c, end)
     monkeypatch.delenv("RPPS_NO_LANES")
     for isa in ("generic", "avx2", "avx512", ""):
-        monkeypatch.setenv("RPPS_VITERBI_ISA", isa)
+        monkeypatch.setenv("RPPS_SIMD", isa)
         got = batch(x, 1, c, end)
         assert all(np.array_equal(a, b) for a, b in zip(want, got)), isa
 
@@ -56,5 +56,5 @@ def test_a_random_trellis_with_the_distance_metric(monkeypatch, rng, S, W):
     want = run()
     monkeypatch.delenv("RPPS_NO_LANES")
     for isa in ("generic", "avx2", "avx512"):
-        monkeypatch.setenv("RPPS_VITERBI_ISA", isa)
+        monkeypatch.setenv("RPPS_SIMD", isa)
         assert all(np.array_equal(a, b) for a, b in zip(want, run())), isa

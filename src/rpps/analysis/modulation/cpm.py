@@ -139,7 +139,7 @@ def mlse(r, name, ns, parity=0, S=None, loop=(0.08, 0.002)):
     r = r[:n*ns]
     nat = _accel.native
     if nat is not None:
-        bits, best = nat.cpm_psp(r, Q, atab, S, int(parity), float(loop[0]), float(loop[1]))
+        bits, best = nat.cpm_mlse(r, Q, atab, S, int(parity), float(loop[0]), float(loop[1]))
         bits = np.asarray(bits)
     else:
         bits, best = _mlse_python(r, Q, atab, S, int(parity), loop)

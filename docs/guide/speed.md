@@ -150,7 +150,7 @@ process compares it with the files once. Or take the config as it is with `rp.co
 | `RPPS_EFFORT=fast\|balanced\|max` | the effort level at start |
 | `RPPS_THREADS=n` | threads for kernels and executors that spread work (default: the CPU count) |
 | `RPPS_GPU=none\|wgpu` | `none`: never use a GPU; `wgpu`: require it, a software adapter too |
-| `RPPS_SIMD=0` | run the kernels' plain loops, not their AVX2 build |
+| `RPPS_SIMD=generic\|avx2\|avx512` | cap the kernels' vector paths (else the widest the CPU has) |
 | `RPPS_BUILD_JOBS=n` | files compiled at once when building the kernels |
 | `RPPS_CONFIG_CACHE=1\|disk` | start with the config cache on (memory, or memory and disk) |
 | `RPPS_CACHE_DIR=dir` | where the disk cache is kept (default: the user's cache directory) |
@@ -164,9 +164,7 @@ For finding a fault or comparing paths, not for speed:
 | Variable | Effect |
 |---|---|
 | `RPPS_NO_NATIVE=1` | never load the C++ kernels |
-| `RPPS_VITERBI_ISA=generic\|avx2\|avx512` | the vector path of the batch Viterbi (else the widest the CPU has) |
 | `RPPS_NO_LANES=1` | batch Viterbi one sequence at a time |
-| `RPPS_NO_GFNI=1` | the scalar loop of the blind Reed-Solomon count |
 
 ## GPUs (WebGPU)
 
