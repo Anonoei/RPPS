@@ -21,7 +21,7 @@ what to use instead.
 - `rpps check <config directory>` checks every definition in it.
 
 ### Changed
-- Faster `rp.analysis.survey` (symbol rates estimated in threads) and `rp.analysis.profile` (profile definitions read
+- Faster `rp.analysis.survey` (symbol rates estimated in threads, each signal channelized as its bins of one FFT) and `rp.analysis.profile` (profile definitions read
   once a search, a cheaper spectral floor).
 - `rp.analysis.profile(blind=False)` also leaves out the blind framing, block-code and burst searches, the cyclic
   spectrum and its second pass, and other readings of a signal.

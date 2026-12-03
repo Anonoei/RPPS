@@ -110,18 +110,34 @@ class Signal:
             return None
         return self.snr + 10*np.log10(self.width/baud)
 
-    def estimate_baud(self, samps, min_strength=4.0):
-        """Fill baud_est from samples of the capture (this signal is channelized first)"""
+    def estimate_baud(self, samps, min_strength=4.0, spectrum=None):
+        """Fill baud_est from samples of the capture (this signal is channelized first)
+
+        spectrum: np.fft.fft of `_whole(samps)`, when the caller has it (a survey: one for all its signals)"""
         from ...sync.rate import find_baud
-        from ...base import Data
-        ch = self.channel()
-        x = (Data(np.asarray(samps), Fs=self.Fs) + ch.front).data
+        X = np.fft.fft(_whole(samps)) if spectrum is None else spectrum
+        x, Fs = self._baseband(X)
         if len(x) < 512:
             return None
-        baud, strength = find_baud(x, ch.Fs)
+        baud, strength = find_baud(x, Fs)
         self.baud_strength = strength
         self.baud_est = baud if strength >= min_strength else None
         return self.baud_est
+
+    def _baseband(self, X):
+        """(samples, rate) of this signal from the spectrum X of a stretch of the capture: `channel`'s rate, passband and
+        transition, taken as its bins of X. For measuring on a stretch: its ends wrap into each other"""
+        n = len(X)
+        D = self.channel().decimation
+        m = max(1, int(round(n/D)))
+        k0 = int(round(self.mid*n/self.Fs))
+        off = np.fft.fftfreq(m)*m # 0..m/2-1, -m/2..-1: the bins around the centre, in IFFT order
+        f = off*self.Fs/n + (k0*self.Fs/n - self.mid)
+        passed = 0.55*self.width # `channel`'s selection: half the amplitude at 0.65 widths, over a 0.2 width transition
+        stop = max(min(0.75*self.width, 0.5*m*self.Fs/n), passed + 1e-9)
+        w = 0.5*(1 + np.cos(np.pi*np.clip((np.abs(f) - passed)/(stop - passed), 0.0, 1.0)))
+        x = np.fft.ifft(X[(k0 + off).astype(np.int64) % n]*w)*(m/n)
+        return x.astype(np.complex64), m*self.Fs/n
 
     def describe(self):
         bits = [f"{self.freq/1e6:+.4f} MHz", f"{self.width/1e3:.1f} kHz wide"]
@@ -396,6 +412,12 @@ def find_signals(samps, Fs: float = 1, nfft=None, cf=0.0, pfa=1e-3, edge=0.005, 
             s.id = i
     return sv
 
+def _whole(samps):
+    """samps as complex, cut (by under 4%) to a length whose FFT is fast: under 64 times a power of two"""
+    x = np.asarray(samps)
+    s = max(len(x).bit_length() - 6, 0)
+    return x[:(len(x) >> s) << s].astype(np.complex128)
+
 def survey(source, Fs=None, cf=None, samples=2**17, more=2**20, baud=True, **kw):
     """Look at a source (rp.source.File, Device) or an array, and find the signals in it
 
@@ -422,9 +444,10 @@ def survey(source, Fs=None, cf=None, samples=2**17, more=2**20, baud=True, **kw)
             sv = find_signals(head, Fs, cf=cf, **kw)
     sv.head = head
     if baud:
+        X = np.fft.fft(_whole(head)) if len(sv) else None
         def estimate(s):
             try:
-                s.estimate_baud(head)
+                s.estimate_baud(head, spectrum=X)
             except Exception: # No estimate is not a failed survey
                 pass
         n = min(settings.survey.THREADS, os.cpu_count() or 1, len(sv))
