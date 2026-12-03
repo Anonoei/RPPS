@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ... import _memory
 from ... import events
 from ...code import sharing
 from .. import settings
@@ -819,6 +820,9 @@ def _extract(source, sigs, read, cap):
     if not live:
         return {}
     bank = FFTBank(source.Fs, [(s.mid, s.width) for s in live], gpu=True)
+    n, total = read*cap, source._total() if hasattr(source, "_total") else None
+    _memory.need(8*sum(bank.Fs_out)/source.Fs*(n if total is None else min(n, total)),
+                 f"the channels of {len(live)} signals", "profile fewer signals or seconds at once, or gpu=False")
     cuts = [[] for _ in live]
     for i, blk in enumerate(source(read)):
         if i >= cap:

@@ -128,6 +128,8 @@ Analysis:
 
 ### Fixed
 - Long-running receivers, branches, transmit schedules and plan builders no longer grow without limit.
+- Dropping cached codes hands the freed memory back to the system (Linux), and `rp.analysis.profile` with
+  `jobs` and `gpu` checks its channel samples fit before holding them.
 - `rp.code.cached` drops a code unused for 120 s, and keeps at most the 256 most recently used
   (`rpps.code.settings.coding.IDLE`, `KEPT`); before, every code was kept for ever.
 - Reading, capturing or collecting more than the free physical memory holds (swap not counted) raises `rpps.errors.OutOfMemory` before allocating,

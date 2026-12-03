@@ -5,3 +5,4 @@ class control: # rpps.base.control
 
 class memory: # rpps._memory
     FLOOR = 2**28 # Bytes below which an allocation is not checked
+    TRIM = 10.0   # Seconds between two hand-backs of freed memory to the system, at least

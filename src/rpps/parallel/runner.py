@@ -24,7 +24,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..base import control as _control
 from ..base.rpps import FLUSH
 from ..errors import StreamError
 from ..profile.runner import Runner
@@ -116,7 +115,7 @@ class ParallelRunner(Runner):
         """Runner._call of each piece, the first `ahead` slots on their own thread: they work on the next piece while
         the others work on this one"""
         self._stream = pieces[0].meta.stream
-        _control.of(self._stream)
+        self._forget() # (before the front's thread starts: nothing reads what is dropped)
         if self._thread is None:
             self._thread = ThreadPoolExecutor(1, thread_name_prefix="rpps-front")
         # (the front's thread reports to whoever watches here: rpps.events)

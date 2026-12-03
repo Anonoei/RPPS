@@ -15,6 +15,7 @@ from ..errors import ConfigError
 
 from . import base
 from . import settings
+from .. import _memory
 from .. import events
 from .. import _config
 from ..base import Mod, Digital, dtype
@@ -256,7 +257,12 @@ def _cached(key, ref, args):
         events.report("setup", f"code {ref}")
     code = load(ref, **args) # (outside the lock: a code may be built of cached codes)
     with _CODES_LOCK:
-        return _keep(key, _ALIVE.setdefault(key, code)) # (two threads at once: one of the two is shared)
+        had = len(_CODES)
+        code = _keep(key, _ALIVE.setdefault(key, code)) # (two threads at once: one of the two is shared)
+        dropped = len(_CODES) <= had
+    if dropped:
+        _memory.release() # (a code's tables are large, and freed memory is not otherwise handed back)
+    return code
 
 def _keep(key, code):
     """`code` as the newest, and what has aged off dropped (the caller holds the lock)"""

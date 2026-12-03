@@ -91,3 +91,15 @@ def test_loaded_codes_unused_for_a_while_are_dropped(codes, monkeypatch):
     coding.cached(C)
     gc.collect()
     assert list(coding._CODES) == [C] and gone() is None # (nothing held B: it was freed)
+
+def test_release_is_not_run_too_often(monkeypatch):
+    now, calls = [100.0], []
+    monkeypatch.setattr(_memory, "_trimmed", None)
+    monkeypatch.setattr(_memory.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(_memory.sys, "platform", "linux")
+    monkeypatch.setattr(_memory.ctypes, "CDLL", lambda name: type("C", (), {"malloc_trim": lambda self, n: calls.append(n)})())
+    _memory.release()
+    _memory.release()
+    now[0] += rp.base.settings.memory.TRIM
+    _memory.release()
+    assert len(calls) == 2

@@ -6,7 +6,10 @@ is available means physical memory: what would only fit by swapping counts as no
 
 $RPPS_MAX_MEMORY: a budget of your own in bytes, or with K, M, G ("4G"); 0 turns the checks off.
 """
+import ctypes
 import os
+import sys
+import time
 from pathlib import Path
 
 from .base import settings
@@ -15,7 +18,6 @@ from .errors import OutOfMemory
 def _meminfo():
     """The physical memory free or reclaimable (swap is not counted); None where it can't be read"""
     if os.name == "nt":
-        import ctypes
         class Status(ctypes.Structure):
             _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in (
                 "total", "avail", "total_page", "avail_page", "total_virtual", "avail_virtual", "avail_extended")]
@@ -65,6 +67,20 @@ def available():
     """Bytes that can still be allocated; None when unknown"""
     known = [v for v in (_meminfo(), _cgroup()) if v is not None]
     return min(known) if known else None
+
+_trimmed = None # when `release` last ran
+
+def release():
+    """Give the memory the C library has freed but kept back to the system (glibc's malloc_trim; elsewhere nothing), at
+    most once every `settings.memory.TRIM` seconds. Called where something large was dropped"""
+    global _trimmed
+    now = time.monotonic()
+    if not sys.platform.startswith("linux") or (_trimmed is not None and now - _trimmed < settings.memory.TRIM):
+        return
+    _trimmed = now
+    trim = getattr(ctypes.CDLL(None), "malloc_trim", None) # (musl has none)
+    if trim is not None:
+        trim(0)
 
 def need(size, what, hint):
     """Raise OutOfMemory when `size` more bytes (for `what`) can't be had; `hint` says what to do instead. Sizes under
