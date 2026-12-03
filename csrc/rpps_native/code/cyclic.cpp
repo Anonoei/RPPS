@@ -123,9 +123,9 @@ struct Remainder {
         for (int k = r; k < WORDS*64; k += 64 - k % 64) out[k/64] &= (uint64_t{1} << (k % 64)) - 1;
         return out;
     }
-    // w: N symbols, the highest power first; false for a symbol that is not a bit too
-    bool zero(const int64_t *w, long long N) const {
-        Reg reg{};
+    // w mod g for w: N bits, the highest power first, into reg; false when a symbol is not a bit
+    bool reduce(const int64_t *w, long long N, Reg &reg) const {
+        reg = Reg{};
         int64_t other = 0;
         long long k = 0;
         const auto step = [&](unsigned in, int n) {
@@ -146,9 +146,18 @@ struct Remainder {
             for (int j = 0; j < 8; j++) { in = 2*in + static_cast<unsigned>(w[k + j] & 1); other |= w[k + j] >> 1; }
             step(in, 8);
         }
+        return !other;
+    }
+    static bool zero(const Reg &reg) {
         uint64_t any = 0;
         for (int i = 0; i < WORDS; i++) any |= reg[i];
-        return !any && !other;
+        return !any;
+    }
+    // The word's syndromes from its remainder: S_i = w(a_i) = (w mod g)(a_i), as g(a_i) = 0, over r bits in place of N
+    void syndromes_of(const GF &gf, const Reg &reg, int nroots, int fcr, int prim, int64_t *S) const {
+        int64_t low[WORDS*64];
+        for (int k = 0; k < r; k++) low[r - 1 - k] = static_cast<int64_t>((reg[k/64] >> (k % 64)) & 1);
+        syndromes(gf, low, r, nroots, fcr, prim, S);
     }
 };
 
@@ -238,7 +247,10 @@ bool correct(const GF &gf, const int64_t *S, long long N, int nroots, int t, int
                 lg[i] += inc[i];
                 if (lg[i] >= gf.q) lg[i] -= gf.q;
             }
-        if (v == 0) pos.push_back(k);
+        if (v == 0) {
+            pos.push_back(k);
+            if (static_cast<int>(pos.size()) == L) break; // (a polynomial of degree L has no more)
+        }
     }
     if (static_cast<int>(pos.size()) != L) return false;
     if (binary) { val.assign(L, 1); return true; }
@@ -335,8 +347,13 @@ py::tuple cyclic_decode(carray<int64_t> words, carray<uint8_t> erased, carray<in
             int64_t *word = o + w*N;
             std::vector<int64_t> S(nroots), S2(nroots), val;
             std::vector<long long> pos, eras;
-            if (rem && rem->usable && rem->zero(word, N)) { er[w] = 0; return; }
-            syn(word, S.data());
+            Remainder::Reg reg;
+            if (rem && rem->usable && rem->reduce(word, N, reg)) { // a binary code's word: through its remainder
+                if (Remainder::zero(reg)) { er[w] = 0; return; }
+                rem->syndromes_of(gf, reg, nroots, fcr, prim, S.data());
+            } else {
+                syn(word, S.data());
+            }
             if (std::all_of(S.begin(), S.end(), [](int64_t s) { return s == 0; })) { er[w] = 0; return; }
             if (have_erased)
                 for (long long k = 0; k < N; k++) if (ers[w*N + k]) eras.push_back(k);
