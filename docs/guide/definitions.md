@@ -32,7 +32,7 @@ A directory's name is the one given, else its folder's; the shipped one is `buil
 ```
 export RPPS_CONFIG="my-hf=/cfg/hf:my-vhf=/cfg/vhf"     # ";" between them on Windows
 python -m rpps ls --path my-hf                         # what a lookup finds in it
-RPPS_CONFIG_BLIND=my-hf python -m rpps profile capture.cf32 --fs 2e6
+RPPS_SELECT_PATHS=my-hf python -m rpps profile capture.cf32 --fs 2e6
 ```
 ```python
 # docs: skip
@@ -51,7 +51,7 @@ vhf = rp.analysis.profile(vhf_capture, paths=["my-vhf"])  # or for one call
 rx = front + rp.sync.AcquireFEC(paths=["my-vhf"])         # or a stage's own, as long as it runs
 ```
 
-`select_paths` narrows only the blind tools: they try the definitions of the selected directories **and whatever those
+`select_paths` narrows only what is searched, by `identify`, `solve`, the survey and `profile` (`blind=False` too): they try the definitions of the selected directories **and whatever those
 use** from any other, so a profile of yours that names a shipped K=7 code, a header's table and a pulse brings them, and
 what they use in turn, along. Everything still loads by name. Select `builtin` too for the broad searches (any CRC, any
 convolutional code, every constellation): a selection that uses none leaves a blind search nothing of that kind to try.
@@ -103,8 +103,8 @@ switches narrow it:
   (`python -m rpps show <ref>` prints a definition): a profile's codes, tables, pulses and headers, and what any of
   them `extends`. Code that loads a shipped definition by name (the NR grid's polar and LDPC codes, LTE's tables)
   needs it in your directory too. The shipped `tags.json` is still read, so your files can use its tags.
-- **Only some standards, blind**: `RPPS_CONFIG_TAGS=dvb-s2,lte`, or `rp.select_tags(["dvb-s2", "lte"])`
-  (`rp.select_tags(None)` for all again). The blind tools then try only the definitions tagged with one of them, plus
+- **Only some standards, in searches**: `RPPS_SELECT_TAGS=dvb-s2,lte`, or `rp.select_tags(["dvb-s2", "lte"])`
+  (`rp.select_tags(None)` for all again). Searches (`profile` with `blind=False` too) then try only the definitions tagged with one of them, plus
   the untagged generic ones (a CRC-32, the K=7 code, QPSK). Everything still loads by name.
 
 `python -m rpps ls` says when either is on; `python -m rpps ls --blind` lists what the blind tools try.

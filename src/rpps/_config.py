@@ -21,10 +21,10 @@ BYTE_ORDER = ">" if sys.byteorder == "big" else "<"
 # one added with `add_config_path`, is searched first, so a project can add or override definitions.
 # In a checkout that's config/ next to src/; an installed package carries a copy next to its modules (setup.py puts it there)
 # $RPPS_CONFIG_SHIPPED=0 (`use_shipped(False)`) leaves the shipped ones out: only the user's directories are searched.
-# $RPPS_CONFIG_TAGS=dvb-s2,lte (`select_tags`) narrows what the blind tools try (`ls(..., blind=True)`) to those tags.
+# $RPPS_SELECT_TAGS=dvb-s2,lte (`select_tags`) narrows what searches try (`ls(..., blind=True)`) to those tags.
 # Each directory has a name ($RPPS_CONFIG="my-hf=/cfg/hf", else its folder's; the shipped one "builtin"):
 # $RPPS_CONFIG_CACHE=1 (`config_cache`) reads each definition once and looks at the files no more (a changed one is not seen).
-# $RPPS_CONFIG_BLIND=my-hf (`select_paths`) narrows the blind tools to those directories and what their definitions use.
+# $RPPS_SELECT_PATHS=my-hf (`select_paths`) narrows searches to those directories and what their definitions use.
 _HERE = Path(__file__).resolve().parent
 PATH_CONFIG = _HERE.parents[1] / "config" if (_HERE.parents[1] / "config").is_dir() else _HERE / "config"
 BUILTIN = "builtin" # The shipped directory's name
@@ -49,9 +49,9 @@ def _check_name(name):
 
 _EXTRA: list = _env_paths(os.environ.get("RPPS_CONFIG", ""))
 _SHIPPED = os.environ.get("RPPS_CONFIG_SHIPPED", "1").strip().lower() not in ("0", "false", "no", "off")
-_SELECTED = tuple(t.strip().lower() for t in os.environ.get("RPPS_CONFIG_TAGS", "").split(",") if t.strip()) or None
+_SELECTED = tuple(t.strip().lower() for t in os.environ.get("RPPS_SELECT_TAGS", "").split(",") if t.strip()) or None
 _CHECKED = False # The selected tags checked against tags() (an environment variable's are checked at first use)
-_BLIND = tuple(n.strip() for n in os.environ.get("RPPS_CONFIG_BLIND", "").split(",") if n.strip()) or None
+_BLIND = tuple(n.strip() for n in os.environ.get("RPPS_SELECT_PATHS", "").split(",") if n.strip()) or None
 SHIPPED_ONLY = ((), True, None, None, ()) # The `state` (for `restore`) that searches the shipped definitions alone
 
 def add_config_path(path, name=None):
@@ -71,10 +71,11 @@ def config_paths():
     return [(path_name(r), r) for r in roots()]
 
 def select_paths(names=None):
-    """Narrow what the blind tools try (identify, survey, solve, the catalogue: `ls(..., blind=True)`) to the definitions
+    """Narrow what searches try (identify, survey, solve, the catalogue, profile even with blind=False:
+    `ls(..., blind=True)`) to the definitions
     of the named config directories, plus whatever those definitions use from any other (a profile's codes, tables,
     headers and pulses, and what those use): `select_paths(["my-hf"])`. "builtin" is the shipped directory. None: every
-    one again. With `select_tags` too, a definition must pass both ($RPPS_CONFIG_BLIND, comma separated, at start).
+    one again. With `select_tags` too, a definition must pass both ($RPPS_SELECT_PATHS, comma separated, at start).
     Loading by name searches every directory whichever are selected"""
     global _BLIND
     sel = None if names is None else tuple(dict.fromkeys([names] if isinstance(names, str) else names))
@@ -129,7 +130,7 @@ def _tag_tuple(tags):
 def _check_paths(sel):
     have = [n for n, _ in config_paths()]
     if unknown := [n for n in sel if n not in have]:
-        raise ConfigError(f"select_paths: no config path {unknown} ($RPPS_CONFIG_BLIND or rp.select_paths){suggest(unknown[0], have)}; "
+        raise ConfigError(f"select_paths: no config path {unknown} ($RPPS_SELECT_PATHS or rp.select_paths){suggest(unknown[0], have)}; "
                           f"have {list(dict.fromkeys(have))}")
 
 def use_shipped(on: bool = True):
@@ -143,7 +144,7 @@ def use_shipped(on: bool = True):
 def select_tags(tags=None):
     """What the blind tools try (identify, survey, solve, the catalogue: `ls(..., blind=True)`): only the definitions
     carrying one of `tags` (["dvb-s2", "lte"]), plus the untagged generic ones (a CRC-32, a K=7 code). None: every one
-    ($RPPS_CONFIG_TAGS, comma separated, at start). A definition loads by name whichever tags are selected"""
+    ($RPPS_SELECT_TAGS, comma separated, at start). A definition loads by name whichever tags are selected"""
     global _SELECTED, _CHECKED
     sel = None if tags is None else _tag_tuple(tags)
     if sel is not None:
@@ -159,7 +160,7 @@ def selected_tags():
 def _check_tags(sel):
     unknown = sorted(set(sel) - set(tags()))
     if unknown:
-        raise ConfigError(f"select_tags: no tag {unknown} ($RPPS_CONFIG_TAGS or rp.select_tags), have {sorted(tags())}")
+        raise ConfigError(f"select_tags: no tag {unknown} ($RPPS_SELECT_TAGS or rp.select_tags), have {sorted(tags())}")
 
 def restore(saved):
     """Search as a `state()` taken in another process does (a spawned worker starts from the environment alone)"""

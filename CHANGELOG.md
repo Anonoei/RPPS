@@ -6,6 +6,20 @@ what to use instead.
 
 ## Unreleased
 
+### Breaking
+- GPU acceleration is WebGPU (`pip install rpps[gpu]`), not CuPy: no CUDA or ROCm toolkit. The CuPy kernels are removed.
+- `OerderMeyr` and `MPower` have no `device` (nor their profile steps): on a GPU they were slower than the host.
+- `Parallel(xp=...)` is `Parallel(device=True)`; `RPPS_DEVICE` takes `none` or `wgpu`.
+- A kernel is `run(batch, gpu=None)`, not `run(xp, batch)`.
+- `rp.analysis.profile(progress=)` is called with one `SignalEvent`, not `(stage, done, total, left)`; one that raises
+  ends the run.
+- `rp.analysis.profile`'s arguments after `freq` are keyword-only; `channels` and `prepared` are gone.
+- `blocks`, `block` and `max_blocks` are deprecated for `seconds` and `max_seconds`.
+- `rpps profile --blocks` is `--seconds`.
+- `$RPPS_CONFIG_BLIND` is `$RPPS_SELECT_PATHS` and `$RPPS_CONFIG_TAGS` is `$RPPS_SELECT_TAGS`, named after
+  `rp.select_paths` and `rp.select_tags`. They narrow what every search tries, `blind=False` too. The old names are not
+  read.
+
 ### Added
 - A Speed guide: measuring, tuning definitions, speed arguments, environment variables and GPU support.
 - GPU acceleration on consumer hardware (`pip install rpps[gpu]`): WebGPU on the graphics driver (DirectX 12 on
@@ -50,17 +64,6 @@ what to use instead.
 - A profile no longer loses a clean lock to notches that repeating data makes in its spectrum.
 - A profile says when the blind tools did not run for too few symbols, and how much capture they need.
 - A product code with an `"offset"` loads.
-
-### Breaking
-- GPU acceleration is WebGPU (`pip install rpps[gpu]`), not CuPy: no CUDA or ROCm toolkit. The CuPy kernels are removed.
-- `OerderMeyr` and `MPower` have no `device` (nor their profile steps): on a GPU they were slower than the host.
-- `Parallel(xp=...)` is `Parallel(device=True)`; `RPPS_DEVICE` takes `none` or `wgpu`.
-- A kernel is `run(batch, gpu=None)`, not `run(xp, batch)`.
-- `rp.analysis.profile(progress=)` is called with one `SignalEvent`, not `(stage, done, total, left)`; one that raises
-  ends the run.
-- `rp.analysis.profile`'s arguments after `freq` are keyword-only; `channels` and `prepared` are gone.
-- `blocks`, `block` and `max_blocks` are deprecated for `seconds` and `max_seconds`.
-- `rpps profile --blocks` is `--seconds`.
 
 ## 0.8.2 (2026-12-02)
 

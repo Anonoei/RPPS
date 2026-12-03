@@ -71,8 +71,8 @@ def cmd_ls(args):
     if len(rp.config_paths()) > rp._config._SHIPPED: # (the user's own: their names)
         print("Config paths: " + ", ".join(f"{n} ({r})" for n, r in rp.config_paths()))
     if rp.selected_paths():
-        print(f"The blind tools try only the paths {', '.join(rp.selected_paths())} and what their definitions use "
-              "($RPPS_CONFIG_BLIND)")
+        print(f"Searches try only the paths {', '.join(rp.selected_paths())} and what their definitions use "
+              "($RPPS_SELECT_PATHS)")
     if args.path:
         try:
             found = rp._config.in_path(args.path, all=args.all)
@@ -82,7 +82,7 @@ def cmd_ls(args):
         _show(f"In {args.path}", found, width)
         return 0
     if rp._config.selected_tags():
-        print(f"The blind tools try only tags {', '.join(rp._config.selected_tags())} and untagged definitions ($RPPS_CONFIG_TAGS)")
+        print(f"Searches try only tags {', '.join(rp._config.selected_tags())} and untagged definitions ($RPPS_SELECT_TAGS)")
     if args.tags:
         used = rp.tagged()
         _show("Tags  (python -m rpps ls --tag <tag>)", {t: [f"{v.get('comment', '')} ({sum(len(r) for r in used.get(t, {}).values())})"]
@@ -998,7 +998,7 @@ def main(argv=None):
     p_ls.add_argument("--tags", action="store_true", help="list the tags and how many definitions carry each")
     p_ls.add_argument("--all", action="store_true", help="also the abstract parents other definitions extend")
     p_ls.add_argument("--blind", action="store_true",
-                      help="only what the blind tools (survey, identify, solve) try: no examples, only the selected tags ($RPPS_CONFIG_TAGS)")
+                      help="only what the blind tools (survey, identify, solve) try: no examples, only the selected tags ($RPPS_SELECT_TAGS)")
     p_ls.set_defaults(fn=cmd_ls)
 
     p_steps = sub.add_parser("steps", help="list the step kinds and sync methods a profile can use")

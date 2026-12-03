@@ -129,8 +129,8 @@ file, built ahead by `python -m rpps cache`). Edits are then not seen until a re
 | `RPPS_DEVICE=none\|wgpu` | `none`: never use a GPU; `wgpu`: require it, a software adapter too |
 | `RPPS_CONFIG_CACHE=1\|disk` | start with the config cache on (memory, or memory and disk) |
 | `RPPS_CACHE_DIR=dir` | where the disk cache is kept (default: the user's cache directory) |
-| `RPPS_CONFIG_TAGS=a,b` | blind tools try only definitions with these tags |
-| `RPPS_CONFIG_BLIND=name,name` | blind tools try only these config paths |
+| `RPPS_SELECT_TAGS=a,b` | searches try only definitions with these tags, with `blind=False` too (`rp.select_tags`) |
+| `RPPS_SELECT_PATHS=name,name` | searches try only these config paths and what they use, with `blind=False` too (`rp.select_paths`) |
 | `RPPS_CONFIG_SHIPPED=0` | leave the shipped definitions out |
 | `OPENBLAS_NUM_THREADS=1` | stops OpenBLAS spinning between calls, which can slow everything around it |
 
