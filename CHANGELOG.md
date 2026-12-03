@@ -25,6 +25,10 @@ what to use instead.
   once a search, a cheaper spectral floor).
 - `rp.analysis.profile(blind=False)` also leaves out the blind framing, block-code and burst searches, the cyclic
   spectrum and its second pass, and other readings of a signal.
+- `rp.analysis.identify` and `profile` try only the selected definitions (`rp.selecting`) in the convolutional, block,
+  Reed-Solomon, interleaver and HDLC scans, and no longer those tagged `example`.
+- `rp.analysis.profile` tries configured block and product codes on the frames it finds, with `blind=False` too
+  (`rp.analysis.identify.scan_frames`).
 - Much faster blind convolutional detection. The configured codes and unknown puncture patterns are first screened by
   their annihilators (syndrome checks: sets of sent bits that XOR to zero, `rpps.analysis.code.conv.checks`), and only
   what shows goes to the Viterbi decoder: the punctured search is about 4x faster with kernels, the configured scan

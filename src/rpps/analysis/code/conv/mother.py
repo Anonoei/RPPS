@@ -200,7 +200,7 @@ def scan_defined_conv(streams, names=None, steps=2500, skip=0.1, segments=(0.1, 
     from .... import code as coding
     if least is SENTINEL:
         least = settings.mother.SCREEN
-    names = names or coding.names("conv")
+    names = names or coding.names("conv", blind=True)
     hyps, trials = [], 0
     decided, baselines = None, {} # The rate (bits in, bits out a puncture period) of an overwhelming fit
     first_of = {} # shape -> the first code tried of it: whose baselines the shape has

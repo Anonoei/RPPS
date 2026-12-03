@@ -61,6 +61,76 @@ def scan_block(bits, fails, r, n, name, tag=None, max_offsets=None):
 
 _BLOCKS: dict = {} # (config state, name) -> `config_blocks`' entry, or None
 
+_PARTS: dict = {} # (config state, name) -> `_parts`' entry, or None
+
+def scan_frames(rows, offsets):
+    """The configured block codes (and product codes) whose words start with the frames' payloads
+
+    rows: (frames, bits) hard bits, each frame's payload; offsets: how far into it a first word may start. A code's words
+    are taken end to end from there. A product code is scored on the rows of its words and on their columns, each a check of its
+    own (a whole word of thousands of bits passes only without a bit error), and both must hold. Returns Hypotheses, those
+    that stand out, params["product"] saying which are product codes
+    """
+    from ... import _config
+    from ...math.prob import z_critical
+    rows = np.asarray(rows, dtype=np.uint8)
+    state = _config.state()
+    hyps, trials = [], 0
+    if not rows.size or not 0.1 < rows.mean() < 0.9: # (constant bits, a fill, hold any linear code's checks)
+        return hyps
+    for name in _block_names(state):
+        hint = _length_hint(name, state)
+        if hint is not None and hint > rows.shape[1]:
+            continue
+        if (state, name) not in _PARTS:
+            _PARTS[(state, name)] = _parts(name, state)
+        entry = _PARTS[(state, name)]
+        if entry is None:
+            continue
+        n, r, passes = entry
+        p0 = 2.0**-r
+        for off in offsets:
+            w = (rows.shape[1] - off)//n
+            if w < 1:
+                continue
+            sets = passes(rows[:, off:off + w*n].reshape(-1, n))
+            if min(len(ok) for ok in sets) < settings.scans.SCREEN_WORDS:
+                continue
+            trials += 1
+            frac = min(float(ok.mean()) for ok in sets)
+            if frac >= max(0.4, 8*p0):
+                z = min(float(deviance_z(int(ok.sum()), len(ok), p0)) for ok in sets)
+                hyps.append(Hypothesis("block", name, z, {"n": n, "offset": off, "words_ok": frac, "product": len(sets) > 1},
+                                       ("block", name)))
+    return [h for h in hyps if h.z > z_critical(max(trials, 1))]
+
+def _parts(name, state):
+    """(bits a word, checks a part, words (W, n) -> [bool of each part that passes]) of block code `name`, or None. The
+    part is the word itself; a product code has two sets, its rows and its columns"""
+    from ... import code as coding
+    try:
+        enc = coding.shared(f"block/{name}").encoder
+    except Exception:
+        return None
+    if hasattr(enc, "n1"): # (a product code)
+        H1, H2 = (getattr(c.encoder, "check", None) for c in (enc.rows, enc.cols))
+        if H1 is None or H2 is None:
+            return None
+        H1, H2 = np.asarray(H1, np.uint8), np.asarray(H2, np.uint8)
+        def passes(words):
+            if enc.offset is not None:
+                words = words ^ enc.offset
+            M = words[:, enc.lead:].reshape(len(words), enc.n2, enc.n1)
+            a = ~((M @ H1) % 2).any(axis=2)
+            b = ~((M.transpose(0, 2, 1) @ H2) % 2).any(axis=2)
+            return [a.ravel(), b.ravel()]
+        return enc.den, min(H1.shape[1], H2.shape[1]), passes
+    entry = _load_block(name)
+    if entry is None:
+        return None
+    _, _, _, n, r, fails = entry
+    return n, r, lambda words: [~fails(words)]
+
 
 def _screen(bits, taps, n, words):
     """(n,) how many of the first `words` words at each offset hold every check of `taps` (the index arrays, below n, of the
@@ -115,7 +185,7 @@ def config_blocks(max_n=None):
 @functools.lru_cache(maxsize=4)
 def _block_names(state):
     from ... import code as coding
-    return tuple(coding.names("block"))
+    return tuple(coding.names("block", blind=True))
 
 
 @functools.lru_cache(maxsize=4096)
@@ -249,7 +319,7 @@ def _label_configs(hyps):
     """Attach the matching config/fec entry to convolutional hypotheses"""
     from ... import code as coding
     known = {}
-    for name in coding.names("conv"):
+    for name in coding.names("conv", blind=True):
         c = coding.load(f"conv/{name}")
         g = np.asarray(c.encoder.generator, dtype=np.uint8)
         known[name] = {tuple(map(tuple, g)), tuple(map(tuple, g[::-1]))}
@@ -426,11 +496,11 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words, 
     random word passing it. streams: a dict that keeps each deinterleaver's output (and what is worked out from it) from
     one call on the same bits to the next"""
     from ... import code as coding
-    names = names or coding.names("block", "rs")
+    names = names or coding.names("block", "rs", blind=True)
     inters = [(None, None)]
     if interleavers:
         found = {} # (I, M) -> one of the byte interleavers with them, an untrimmed one first (a trimmed copy is the same)
-        for nm in coding.names("interleave"):
+        for nm in coding.names("interleave", blind=True):
             enc = cached(f"interleave/{nm}").encoder # (loaded once a process: scan_rs runs on every decoded stream)
             if hasattr(enc, "I") and hasattr(enc, "M") and getattr(enc, "symbol", 8) == 8:
                 if (enc.I, enc.M) not in found or (found[enc.I, enc.M][1].trim and not enc.trim):

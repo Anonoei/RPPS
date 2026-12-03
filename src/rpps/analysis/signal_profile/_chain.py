@@ -561,11 +561,22 @@ class _Chain:
         cut = frames.cut(y, fr, grid=det.mod)
         bits = frames.payload_bits(cut, fr, det.mod)
         rep, same = frames.repeats(bits, agree=0.95)
-        p.add("frame", str(fr), GUESS, detail={"period": fr.period, "uw_start": fr.uw_start, "uw_length": fr.uw_length,
+        frame = dict(detail={"period": fr.period, "uw_start": fr.uw_start, "uw_length": fr.uw_length,
                                                "coherence": fr.coherence, "payload_bits": int(bits.shape[1]),
                                                "repeats": rep},
               note=f"blind (rpps.analysis.framing.frames): {bits.shape[1]} payload bits a frame" +
                    (f"; frames repeat every {rep} ({same*100:.0f}%): fill or a superframe" if rep else ""))
+        configured = self._configured_on_frames(fr, cut, det)
+        if self.blind and configured and not configured[0][0].params["product"]: # (the blind search may find the product
+            configured = [] # this code is the rows of)
+        if not self.blind and not configured: # (nothing a definition says: no blind frame structure to report)
+            return False
+        p.add("frame", str(fr), GUESS, **frame)
+        if configured:
+            for h, where in configured:
+                p.add("fec", h.name, FOUND, detail={"z": h.z, **{k: str(v) for k, v in h.params.items()}},
+                      note=f"configured: {h.params['words_ok']*100:.0f}% of its checked words hold, {where}")
+            return True
         n = bits.shape[1]
         # The rank method: a row per codeword, more rows than its length. A frame's payload as one codeword needs n + 48
         # frames; shorter words laid end to end from the payload's start (rows of a product code, a frame of several
@@ -628,6 +639,28 @@ class _Chain:
             p.add("fec", h.name, GUESS, detail={"z": h.z, **{k: str(v) for k, v in h.params.items()}},
                   note=f"blind, on {where}: {g!r}" if g is not None else f"blind, on {where}")
         return any(h.params.get("kind") not in ("frame", "recurrence", "fill") for h, _ in found)
+
+    def _configured_on_frames(self, fr, cut, det):
+        """[(Hypothesis, where)] of the best configured block code whose words start where the frames' payloads do
+        (identify's scan_frames), on any of the constellation's bit maps, up to 3 symbols into the unique word (a
+        payload's first symbols the same in every frame read as part of it); [] when none"""
+        from ..identify import bit_streams, _distinct, scan_frames
+        from ... import symbol
+        if len(cut) < 4:
+            return []
+        c = symbol.load_or_generate(det.mod)
+        m = max(1, int(np.log2(len(c.points))))
+        best = None
+        for back in range(min(4, fr.uw_length + 1)):
+            pay = cut[:64, fr.uw_length - back:]
+            for key, b in _distinct(bit_streams(pay.ravel(), c, differential=False), c).items():
+                rows = np.asarray(b, np.uint8).reshape(len(pay), -1)
+                for h in scan_frames(rows, range(m)):
+                    rank = (h.params["words_ok"] >= 0.5, h.params["n"], h.z)
+                    if best is None or rank > best[0]:
+                        into = f", {back} symbol{'s'*(back > 1)} into the unique word" if back else ""
+                        best = (rank, h, f"{h.params['offset']} bits into each frame's payload{into}, bit map {key}")
+        return [best[1:]] if best is not None else []
 
     def _relock(self, fr, cut, det, min_frames=8):
         """The frames again from the channel's samples, each timed and phased on its own unique word
@@ -884,9 +917,9 @@ class _Chain:
             _guess_steps(p, fec.inner)
             return p
         coded = False
-        if self.blind and not rate_doubt and not doubt and self.syms:
+        if not rate_doubt and not doubt and self.syms:
             coded = self._framing(p, det)
-            if det.mod == "8psk" and self.syms and not coded: # (the search is for PSK points)
+            if det.mod == "8psk" and self.blind and self.syms and not coded: # (the search is for PSK points)
                 self._tcm(p, det)
         if self.blind and rate_doubt and self.near and not self.retry:
             self._cyclic(p, det)
