@@ -13,10 +13,13 @@ lag whose average stands out most (`find`). The carrier phase may differ frame t
 Coded data under the unique word is random-looking; data that repeats (idle frames, fill) makes whole frames equal, and
 `repeats` finds the period of that (a superframe, or how often a frame is sent again).
 """
+import math
+
 import numpy as np
 
 from ...math.mask import runs
 from .. import settings
+from ..identify._streams import repeat_period
 
 class Frame:
     """`find`: period (symbols), uw_start (position in the period), uw_length (symbols), coherence (of the unique word,
@@ -35,7 +38,8 @@ class Frame:
 
 def _normalized(y):
     y = np.asarray(y, dtype=np.complex128)
-    return y/np.sqrt(np.mean(np.abs(y)**2))
+    p = np.mean(np.abs(y)**2) if len(y) else 0.0
+    return y/np.sqrt(p) if p > 0 else y # (no symbols, or silence: no frames, and nothing to divide by)
 
 RAYLEIGH_MEAN, RAYLEIGH_VAR = np.sqrt(np.pi)/2, 1 - np.pi/4 # |z| of a unit complex Gaussian
 HALF_NORMAL_MEAN, HALF_NORMAL_VAR = np.sqrt(2/np.pi), 1 - 2/np.pi # |z| of a unit real Gaussian
@@ -111,18 +115,18 @@ def coherence(y, period):
     mag = np.abs(c)
     lim = 3*np.sqrt(np.mean(mag**2))
     c = c*np.minimum(1.0, lim/np.maximum(mag, 1e-30))
-    return np.abs(c.reshape(m, period).mean(axis=0))/np.sqrt(np.mean(np.abs(c)**2))
+    return np.abs(c.reshape(m, period).mean(axis=0))/np.sqrt(max(np.mean(np.abs(c)**2), 1e-300))
 
 def _chance(m, word):
     """How likely chance makes `word`'s coherences over m frames: each position reaches c with p about exp(-m c^2), and the
     product x of k such p is itself under x sum_{j<k} ln(1/x)^j / j! (Fisher), so a long run of middling values counts
     as what it is"""
     t = m*float(np.sum(np.asarray(word, float)**2)) # ln(1/x)
-    term, total = 1.0, 1.0
-    for j in range(1, len(word)):
-        term *= t/j
-        total += term
-    return float(np.exp(-t)*total)
+    if t <= 0:
+        return 1.0
+    j = np.arange(len(word))
+    logs = j*math.log(t) - np.array([math.lgamma(i + 1) for i in j]) - t # (in logs: t^j overflows on a long word)
+    return float(min(1.0, np.exp(np.logaddexp.reduce(logs))))
 
 def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e-3, min_coherence=0.2):
     """The frame structure of locked symbols y: a Frame, or None (no lag with a unique word standing out)
@@ -135,6 +139,7 @@ def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e
     coherent symbol is not a word. Data that itself repeats every few frames doesn't average
     out, which hides the unique word (most positions coherent): then frame by hand and use `repeats`."""
     y = _normalized(y)
+    repeat = repeat_period(y)
     cands = {L for L, _ in periods(y, max_lag)}
     # Frames that repeat (fill, a superframe) correlate most at the repeat: the frame is a divisor of it
     cands |= {L//k for L in list(cands) for k in range(2, 17) if L % k == 0 and L//k >= 16}
@@ -164,10 +169,14 @@ def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e
         if start is not None:
             runs.append((start, len(h) - start))
         s0, ln = max(runs, key=lambda t: t[1])
-        ln = min(ln, L)
+        if ln >= L: # The whole period: no payload, so no word marking one
+            continue
         s0 %= L
         word = prof[(s0 + np.arange(ln)) % L]
-        if L*len(cands)*_chance(m, word) > false_alarm: # Chance could have made it
+        # A stream repeating every `repeat` symbols, looked at a lag that is not a multiple of it, averages only
+        # repeat/gcd different products over and over: that many frames' evidence, not m
+        independent = min(m, repeat//math.gcd(L, repeat)) if repeat and L % repeat else m
+        if L*len(cands)*_chance(independent, word) > false_alarm: # Chance could have made it
             continue
         coh = float(np.mean(word))
         f = Frame(period=L, uw_start=int(s0), uw_length=int(ln), coherence=coh, floor=floor,

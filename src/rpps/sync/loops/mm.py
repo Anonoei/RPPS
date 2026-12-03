@@ -115,8 +115,8 @@ class MM(Stage):
         return out
 
     def _native(self, samples, pulse, i_in, st, ratio, sps):
-        """The symbol walk of `step` in C++ (rpps._native.mm), interpolating only the points it reads"""
-        y, i_in, est, count, pw, pw_half, outs, rail = _accel.native.mm(
+        """The symbol walk of `step` in C++ (rpps._native.symbol_timing), interpolating only the points it reads"""
+        y, i_in, est, count, pw, pw_half, outs, rail = _accel.native.symbol_timing(
             samples, np.ascontiguousarray(pulse, dtype=np.float64), int(i_in), float(st.est), int(st.count), float(st.pw), float(st.pw_half),
             np.ascontiguousarray(st.outs, dtype=np.complex64), np.ascontiguousarray(st.rail, dtype=np.complex64),
             int(ratio), int(sps), float(self.alpha), self.GUARD, 1 if self.ted == "gardner" else 0, bool(self.biphase))

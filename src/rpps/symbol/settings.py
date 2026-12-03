@@ -8,3 +8,7 @@ workers read this file. What never changes (a standard's numbers, a value a C++ 
 
 class resource: # rpps.symbol.resource
     MAPS_KEPT = 128
+
+class gpu: # rpps.symbol.kernels: below both, the host demaps faster
+    DEMAP_MIN_ROW = 2048      # Symbols a frame
+    DEMAP_MIN_SYMBOLS = 16384 # Symbols a batch

@@ -7,21 +7,31 @@ Stages look `native` up when they run, so it can be switched off at any time:
 
 Every kernel has a Python reference loop in the stage that calls it; the two agree to rounding.
 
-`device()` is the array module of a GPU, for a parallel region's batch kernels (rpps.parallel): CuPy, which is built for
-CUDA (NVIDIA) or for ROCm/HIP (AMD) with one API, so nothing here names a vendor. Nothing is chosen for you:
+`device()` is a GPU backend (rpps._gpu) or None: WebGPU through wgpu-py (`pip install rpps[gpu]`), which runs on the
+graphics driver: Vulkan, else Metal or Direct3D 12, so nothing here names a vendor. Nothing uses it unless asked:
 
-    xp, backend = rpps._accel.device()        # (cupy, "cuda" | "hip"), or (numpy, None) without a GPU or CuPy
-    profile.rx(parallel=rp.parallel.Parallel("thread", xp=xp))
-    RPPS_DEVICE=none | cuda | hip              # none: numpy; cuda / hip: that backend or an error
+    gpu = rpps._accel.gpu()                 # None without wgpu or a GPU
+    profile.rx(parallel=rp.parallel.Parallel("thread", gpu=True))
+    RPPS_GPU=none | wgpu                    # none: the host only; wgpu: that backend or an error (a software
+                                               # adapter, such as lavapipe, is taken only then)
 """
 import os
+import threading
 
-native = None
-if not os.environ.get("RPPS_NO_NATIVE"):
+def _load():
+    """rpps._native, or None: silently when it was never built, with a warning saying why when it is there and fails to
+    load (another Python or numpy, a missing runtime library), as everything would run many times slower"""
     try:
-        from . import _native as native
-    except ImportError:
-        native = None
+        from . import _native
+        return _native
+    except ImportError as e:
+        from importlib.util import find_spec
+        if find_spec(f"{__package__}._native") is not None:
+            import warnings
+            warnings.warn(f"rpps._native did not load ({e}); rpps uses its Python loops", RuntimeWarning)
+        return None
+
+native = None if os.environ.get("RPPS_NO_NATIVE") else _load()
 
 def stale(native, src_dir):
     """Why `native` was not built from the C++ sources in src_dir, or None when it was (or there are no sources: an
@@ -54,24 +64,45 @@ def available():
     """True when the C++ kernels are loaded and enabled"""
     return native is not None
 
-def device():
-    """(xp, backend): CuPy and "cuda" or "hip" when it is installed and sees a GPU, else (numpy, None). RPPS_DEVICE=none forces
-    numpy; RPPS_DEVICE=cuda or hip asks for that backend and raises RuntimeError when it is not what is there"""
-    import numpy as np
-    want = os.environ.get("RPPS_DEVICE", "").strip().lower()
+_GPU = {} # {process id: backend or None}: a GPU does not survive a fork
+_GPU_LOCK = threading.Lock()
+
+def gpu():
+    """The GPU backend of this process (rpps._gpu), or None. RPPS_GPU=none: None; RPPS_GPU=wgpu: that backend, a
+    software adapter too, or RuntimeError"""
+    want = os.environ.get("RPPS_GPU", "").strip().lower()
     if want == "none":
-        return np, None
-    if want not in ("", "cuda", "hip"):
-        raise RuntimeError(f"RPPS_DEVICE={want!r}: none, cuda or hip")
+        return None
+    if want not in ("", "wgpu"):
+        raise RuntimeError(f"RPPS_GPU={want!r}: none or wgpu")
+    key = (os.getpid(), want)
+    with _GPU_LOCK:
+        if key not in _GPU:
+            _GPU[key] = _open(want)
+        return _GPU[key]
+
+_KINDS = ("DiscreteGPU", "IntegratedGPU", "Unknown", "CPU") # best first
+_APIS = ("Vulkan", "Metal", "D3D12") # preferred first: D3D12 where there is no Vulkan driver
+
+def _adapter(wgpu):
+    """The adapter to use: a discrete GPU before an integrated one, and of each Vulkan before Metal and Direct3D 12
+    (WGPU_BACKEND_TYPE names a backend, WGPUPY_WGPU_ADAPTER_NAME an adapter: wgpu's own variables)"""
+    if not os.environ.get("WGPU_BACKEND_TYPE") and not os.environ.get("WGPUPY_WGPU_ADAPTER_NAME"):
+        found = [a for a in wgpu.gpu.enumerate_adapters_sync() if a.info["backend_type"] in _APIS]
+        if found:
+            return min(found, key=lambda a: (_KINDS.index(a.info["adapter_type"]) if a.info["adapter_type"] in _KINDS
+                                             else len(_KINDS), _APIS.index(a.info["backend_type"])))
+    return wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+
+def _open(want):
     try:
-        import cupy
-        backend = "hip" if bool(getattr(cupy.cuda.runtime, "is_hip", False)) else "cuda"
-        if cupy.cuda.runtime.getDeviceCount() < 1:
-            raise RuntimeError("no device")
-    except Exception as e: # not installed, or no driver or device: numpy, unless a backend was asked for
+        import wgpu
+        from ._gpu.webgpu import Backend
+        adapter = _adapter(wgpu)
+        if adapter is None or (adapter.info["adapter_type"] == "CPU" and not want):
+            raise RuntimeError("no GPU adapter")
+        return Backend(wgpu, adapter)
+    except Exception as e: # not installed, or no driver or device: the host, unless a backend was asked for
         if want:
-            raise RuntimeError(f"RPPS_DEVICE={want}: no usable GPU ({type(e).__name__}: {e})") from None
-        return np, None
-    if want and want != backend:
-        raise RuntimeError(f"RPPS_DEVICE={want}, but CuPy is built for {backend}")
-    return cupy, backend
+            raise RuntimeError(f"RPPS_GPU={want}: no usable GPU ({type(e).__name__}: {e})") from None
+        return None

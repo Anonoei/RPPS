@@ -1,0 +1,97 @@
+"""Failing early when what is asked for can't fit in memory
+
+Linux hands out more than it has and kills the process when the pages are used, so a `MemoryError` often never comes.
+`need` is called where a size is known before the allocation (a capture read whole), and only for large ones. What
+is available means physical memory: what would only fit by swapping counts as not fitting.
+
+$RPPS_MAX_MEMORY: a budget of your own in bytes, or with K, M, G ("4G"); 0 turns the checks off.
+"""
+import ctypes
+import os
+import sys
+import time
+from pathlib import Path
+
+from .base import settings
+from .errors import OutOfMemory
+
+def _meminfo():
+    """The physical memory free or reclaimable (swap is not counted); None where it can't be read"""
+    if os.name == "nt":
+        class Status(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in (
+                "total", "avail", "total_page", "avail_page", "total_virtual", "avail_virtual", "avail_extended")]
+        s = Status()
+        s.length = ctypes.sizeof(s)
+        return int(s.avail) if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)) else None
+    try:
+        info = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+        return int(info["MemAvailable"].split()[0])*1024
+    except (OSError, KeyError, ValueError):
+        return None
+
+def _cgroup(root=Path("/sys/fs/cgroup"), own=Path("/proc/self/cgroup")):
+    """What the tightest limit on this process's control group (v2: a container, systemd's MemoryMax) leaves; None
+    without one"""
+    try:
+        path = next(line[3:] for line in own.read_text().splitlines() if line.startswith("0::"))
+    except (OSError, StopIteration):
+        return None
+    left = None
+    group = root/path.strip().lstrip("/")
+    for g in (group, *group.parents):
+        try:
+            limit = (g/"memory.max").read_text().strip()
+            if limit != "max":
+                stat = dict(line.split() for line in (g/"memory.stat").read_text().splitlines())
+                used = int((g/"memory.current").read_text()) - int(stat.get("inactive_file", 0)) # (a cache it can drop)
+                free = max(int(limit) - used, 0)
+                left = free if left is None else min(left, free)
+        except (OSError, ValueError):
+            pass
+        if g == root:
+            break
+    return left
+
+def _budget():
+    v = os.environ.get("RPPS_MAX_MEMORY", "").strip().upper().removesuffix("B")
+    if not v:
+        return None
+    unit = {"K": 2**10, "M": 2**20, "G": 2**30}.get(v[-1], 1)
+    try:
+        return int(float(v[:-1] if unit > 1 else v)*unit)
+    except ValueError:
+        raise ValueError(f"RPPS_MAX_MEMORY is bytes, or with K, M, G (\"4G\"), not {os.environ['RPPS_MAX_MEMORY']!r}") from None
+
+def available():
+    """Bytes that can still be allocated; None when unknown"""
+    known = [v for v in (_meminfo(), _cgroup()) if v is not None]
+    return min(known) if known else None
+
+_trimmed = None # when `release` last ran
+
+def release():
+    """Give the memory the C library has freed but kept back to the system (glibc's malloc_trim; elsewhere nothing), at
+    most once every `settings.memory.TRIM` seconds. Called where something large was dropped"""
+    global _trimmed
+    now = time.monotonic()
+    if not sys.platform.startswith("linux") or (_trimmed is not None and now - _trimmed < settings.memory.TRIM):
+        return
+    _trimmed = now
+    trim = getattr(ctypes.CDLL(None), "malloc_trim", None) # (musl has none)
+    if trim is not None:
+        trim(0)
+
+def need(size, what, hint):
+    """Raise OutOfMemory when `size` more bytes (for `what`) can't be had; `hint` says what to do instead. Sizes under
+    `rpps.base.settings.memory.FLOOR` are not looked at, so it costs nothing where nothing large is asked for"""
+    size = int(size)
+    if size < settings.memory.FLOOR:
+        return
+    budget = _budget()
+    if budget == 0:
+        return
+    have = available() if budget is None else budget
+    if have is not None and size > have:
+        of = "available" if budget is None else "RPPS_MAX_MEMORY allows"
+        raise OutOfMemory(f"{what} needs {size/2**30:.1f} GiB, {have/2**30:.1f} GiB {of}: {hint}")

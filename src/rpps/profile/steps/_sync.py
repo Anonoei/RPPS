@@ -20,11 +20,10 @@ def _sps(m, ctx, where):
 
 @register_sync_method("timing", "oerder_meyr")
 def _om(m, rep, ctx):
-    """Oerder & Meyr, block estimation tracked across windows (rpps.sync.time.OerderMeyr). "device": true measures and
-    interpolates on the GPU of rpps._accel.device()"""
+    """Oerder & Meyr, block estimation tracked across windows (rpps.sync.time.OerderMeyr)."""
     from ... import sync
     return sync.time.OerderMeyr(m.get("sps"), m.get("window", 1e-3), m.get("min_symbols", 2048), m.get("bw", 0.25),
-                                m.get("gate", 2.0), m.get("name", "timing"), m.get("clock", True), m.get("device", False))
+                                m.get("gate", 2.0), m.get("name", "timing"), m.get("clock", True))
 
 @register_sync_method("timing", "mm")
 def _mm(m, rep, ctx):
@@ -49,11 +48,11 @@ def _tll(m, rep, ctx):
 @register_sync_method("timing", "mat")
 def _mat(m, rep, ctx):
     """The matched filter and timing in one (rpps.sync.time.MatTrack): the profile fuses the `wave shape` step's matched
-    filter into it. "device": true evaluates it on the GPU of rpps._accel.device()"""
+    filter into it. "gpu": true evaluates it on the GPU of rpps._accel.gpu()"""
     from ... import sync
     return sync.time.MatTrack(m.get("sps"), m.get("window", 1e-3), m.get("min_symbols", 2048), m.get("bw", 0.25),
                               m.get("delta"), m.get("grid", 16), m.get("gate", 0.02), m.get("relock", 4), m.get("group", 16),
-                              m.get("device", False), m.get("name", "timing"))
+                              m.get("gpu", False), m.get("name", "timing"))
 
 @register_sync_method("timing", "known")
 def _known(m, rep, ctx):
@@ -78,8 +77,7 @@ def _pilot_phase(m, rep, ctx):
 
 @register_sync_method("carrier", "mpower")
 def _mpower(m, rep, ctx):
-    """The M-th power, block estimation tracked across windows (rpps.sync.phase.MPower). "device": true measures and
-    corrects on the GPU of rpps._accel.device()"""
+    """The M-th power, block estimation tracked across windows (rpps.sync.phase.MPower)."""
     from ... import sync
     order = int(m.get("order", 4))
     offset = m.get("offset")
@@ -89,7 +87,7 @@ def _mpower(m, rep, ctx):
              else None) # A definition, or a generated shape, as the constellation step names them
         offset = sync.phase.offset_of(c, order) if c is not None else 0.0
     return sync.phase.MPower(order, offset, m.get("window", 1e-3), m.get("min_symbols", 1024), m.get("bw", 0.25),
-                             m.get("gate", 3.0), m.get("relock", 4), m.get("name", "carrier"), m.get("device", False),
+                             m.get("gate", 3.0), m.get("relock", 4), m.get("name", "carrier"),
                              m.get("acquire", 16384))
 
 @register_sync_method("carrier", "costas")
@@ -571,7 +569,7 @@ def _frame(m, ctx):
             return sync.FrameSync(words[0][2], **kw)
         return sync.FrameSync({n: (v, f) for n, _, v, f in words}, **kw)
     h = symbol.load_header(m["header"])
-    return sync.FrameSync(h.preamble, h.words() if m.get("words", True) else None, device=m.get("device", False), **kw)
+    return sync.FrameSync(h.preamble, h.words() if m.get("words", True) else None, gpu=m.get("gpu", False), **kw)
 
 @_sync_one("inversion")
 def _inversion(m, ctx):

@@ -194,8 +194,7 @@ def test_a_transfer_frame_past_correction_is_a_failed_message():
 S2_FRAMES = [{"modcod": 4, "pilots": 1}, {"modcod": 12, "pilots": 1}, {"modcod": 1, "pilots": 0}, {"modcod": 4, "pilots": 1}]
 
 def test_dvbs2_bbframes_serial_and_parallel():
-    """Serial, the BB header emits each frame with its fields; parallel, the region's kernels decode the header inside, so
-    each frame result is the message: the same payloads, near the same places"""
+    """The BB header emits each frame with its fields, serial or parallel (its kernel inside the region says them)"""
     p = rp.profile.load("dvbs2/normal", sync={"timing": {"method": "known"}})
     t = rp.profile.table("dvbs2/modcod")
     dfl = [t.row({**f, "short": 0})["kbch"] - 80 for f in S2_FRAMES]
@@ -214,10 +213,7 @@ def test_dvbs2_bbframes_serial_and_parallel():
     rx(rp.Data(x, Fs=o.Fs, sps=4, delay=o.delay, flush=True))
     par = rx.take_messages()
     rx.close()
-    par = [m for m in par if m.kind == "frame"] # (the PL headers, before the region, are messages too)
-    assert len(par) == 4 and all(m.crc_ok for m in par)
-    assert [m.payload for m in par] == [m.payload for m in serial]
-    assert all(abs(a.sample - b.sample) <= 4*90 for a, b in zip(par, serial)) # (within a PL header)
+    assert same([m for m in par if m.kind == "bbheader"]) == same(serial)
 
 
 # ---- per-kind filtering: only the kinds asked for, and only the steps they need
@@ -232,7 +228,7 @@ def test_the_kinds_each_profile_gives():
     assert kinds("ccsds/tm_rs") == ["frame"]
     assert kinds("lte/downlink") == ["pbch", "pcfich", "pdcch", "pdsch"]
     assert kinds("dvbs2/normal") == ["bbheader", "pls"]
-    assert kinds("dvbs2/normal", parallel=True) == ["frame", "pls"] # (the region's kernels give one message a frame)
+    assert kinds("dvbs2/normal", parallel=True) == ["bbheader", "pls"] # (the region says what its steps decode)
 
 def test_a_kind_needs_its_step_and_the_headers_that_drive_it():
     p = rp.profile.load("lte/downlink")
@@ -277,3 +273,12 @@ def test_one_stream_of_several():
 def test_a_burst_profile_keeps_its_kinds(ble):
     p, x, pdus, starts = ble
     assert same(run(p, x, 4e6, 4, kinds={"pdu"})) == same(run(p, x, 4e6, 4))
+
+def test_a_reset_burst_receiver_starts_over(ble):
+    p, x, _, _ = ble
+    rx, runs = p.rx(), []
+    for _ in range(3):
+        rx(rp.Data(x, Fs=4e6, sps=4, flush=True))
+        runs.append(same(rx.take_messages()))
+        assert rx.reset() is rx and rx.bursts == 0
+    assert runs[0] and runs[1] == runs[2] == runs[0]

@@ -15,6 +15,7 @@ machine, another native-kernel state or other options is compared with a warning
 """
 import json
 import math
+import os
 import platform
 import subprocess
 import time
@@ -22,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / ".benchmarks"
-OWN = ("save", "update_baseline", "check", "compare", "threshold")
+OWN = ("save", "update_baseline", "check", "compare", "threshold", "json", "jobs")
 
 def _git(*args):
     try:
@@ -67,11 +68,16 @@ class Record:
         self.results[name] = {"value": v, "unit": unit, "better": better, "tol": tol}
         return value
 
+def default_jobs():
+    """Processes a benchmark runs its cases in: 9/16 of the cores, so the machine stays usable"""
+    return max(1, (os.cpu_count() or 2)*9//16)
+
 def add_args(ap):
     g = ap.add_argument_group("results (.benchmarks/, per machine)")
     g.add_argument("--save", action="store_true", help="also keep this run in .benchmarks/<bench>/runs/")
     g.add_argument("--update-baseline", action="store_true", help="write this run as the baseline")
     g.add_argument("--check", action="store_true", help="compare with the baseline; exit 1 on a regression")
+    g.add_argument("--json", metavar="PATH", help="write this run's results there (tools/compare.py reads them)")
     g.add_argument("--compare", metavar="PATH", help="compare with a saved run")
     g.add_argument("--threshold", type=float, default=0.25, help="relative change that counts (rates, times)")
     return ap
@@ -113,6 +119,8 @@ def finish(args, rec):
     cur = {"bench": rec.bench, "meta": meta(args), "results": rec.results}
     m = cur["meta"]
     where = DIR / rec.bench
+    if args.json:
+        _save(Path(args.json), cur)
     if args.save:
         tag = f"{m['commit']}{'-dirty' if m['dirty'] else ''}-{m['time'].replace(':', '')}"
         _save(where / "runs" / f"{tag}.json", cur)

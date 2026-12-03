@@ -58,6 +58,13 @@ def follow(survey, freqs):
                 out.append(i)
     return out
 
+def show(ev):
+    """Each signal's profile as soon as it is final; what is tried on the way"""
+    if ev.kind == "done":
+        print(f"\n{ev.profile}\n", flush=True)
+    elif ev.kind != "read":
+        print(ev, file=sys.stderr, flush=True)
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     src = ap.add_argument_group("source (one of)")
@@ -70,8 +77,7 @@ def main():
     ap.add_argument("--fs", type=float, required=True, help="sample rate, samples/s")
     ap.add_argument("--gain", type=float, default=None, help="receive gain, a fraction 0-1 of the radio's range")
     ap.add_argument("--seconds", type=float, default=None,
-                    help="how much to capture (default: what the profile reads, --blocks x 16384 samples)")
-    ap.add_argument("--blocks", type=int, default=450, help="blocks of 16384 samples each signal's chain runs over")
+                    help="how much to capture and profile (default: what the profile reads, 7372800 samples)")
     ap.add_argument("--settle", type=float, default=0.5,
                     help="seconds thrown away before each capture (a radio just tuned delivers the old frequency for a while)")
     ap.add_argument("--pick", help="signals to profile: all, or indices (0,3); default: ask")
@@ -80,7 +86,7 @@ def main():
     args = ap.parse_args()
 
     dev = source(args)
-    count = int(args.seconds*args.fs) if args.seconds else args.blocks*16384
+    count = int(args.seconds*args.fs) if args.seconds else 450*16384
     freqs = None
     try:
         while True:
@@ -97,8 +103,8 @@ def main():
             else:
                 print(f"profiling {len(idx)} signal{'s' if len(idx) > 1 else ''}" + ("" if args.no_blind else
                       " (blind tools on: tens of seconds each where no definition fits)") + "\n")
-                for p in rp.analysis.profile(mem, signals=idx, survey=survey, blocks=args.blocks, blind=not args.no_blind):
-                    print(p, "\n")
+                rp.analysis.profile(mem, signals=idx, survey=survey, seconds=args.seconds, blind=not args.no_blind,
+                                    progress=show)
             if not args.loop:
                 break
     except KeyboardInterrupt:

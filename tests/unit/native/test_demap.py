@@ -54,3 +54,25 @@ def test_native_demap_empty_and_single_symbol(numpy_demap):
     assert a.shape == b.shape == (2, 0)
     a, b = numpy_demap(np.array([[0.3 + 0.2j]]), c)
     np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-4)
+
+
+@pytest.mark.parametrize("shape", [(4, 2), (4, 4), (8, 8), (16, 16)])
+@pytest.mark.parametrize("kw", [{}, {"maxlog": True}, {"noise_var": 0.002}])
+@pytest.mark.parametrize("weighted", [False, True])
+def test_native_demap_of_grid_constellations_equals_numpy(numpy_demap, shape, kw, weighted):
+    """Grids are demapped an axis at a time: rectangular and square, bits of the axes interleaved in the label, weights"""
+    from types import SimpleNamespace
+    rng = np.random.default_rng(shape[0]*shape[1])
+    ni, nq = shape
+    i, q = np.divmod(rng.permutation(ni*nq), nq)
+    points = ((2*i - ni + 1) + 1j*(2*q - nq + 1))/max(shape)
+    code_i, code_q = rng.permutation(ni), rng.permutation(nq)
+    bi, bq = int(np.log2(ni)), int(np.log2(nq))
+    bits = np.concatenate([code_i[i, None] >> np.arange(bi) & 1, code_q[q, None] >> np.arange(bq) & 1], axis=1)
+    bits = bits[:, rng.permutation(bi + bq)]
+    c = SimpleNamespace(points=points, labels=lambda: bits)
+    y = points[rng.integers(0, len(points), (2, 5000))] + 0.03*(rng.normal(size=(2, 5000)) + 1j*rng.normal(size=(2, 5000)))
+    if weighted:
+        kw = {**kw, "weights": rng.choice([0.0, 0.3, 1.0], (2, 5000, 2))}
+    a, b = numpy_demap(y, c, **kw)
+    np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-3)

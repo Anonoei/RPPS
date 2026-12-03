@@ -14,7 +14,10 @@ import itertools
 import numpy as np
 
 from ...result import Hypothesis, Guess, Report, pick
+from ... import settings
+from ...._sentinel import SENTINEL
 from ....math.prob import deviance_z
+from .checks import annihilators, screen
 
 @functools.lru_cache(maxsize=None)
 def patterns(P):
@@ -97,14 +100,14 @@ def _baselines(K, gen, keys):
     k, n = mismatches(K, gen, rows)
     return {key: max(kk/max(nn, 1), 1e-4) for key, kk, nn in zip(((pat.tobytes(), pat.shape, L) for pat, L in keys), k, n)}
 
-def search(streams, periods=range(2, 8), steps=400, confirm=4, codes=None):
+def search(streams, periods=range(2, 8), steps=400, confirm=4, codes=None, least=SENTINEL):
     """Find a rate 1/2 mother code with a puncture pattern in hard bit streams ({tag: bits}). Returns (hypotheses, trials)
 
-    Each (mother, pattern) is screened at every offset on `steps` input bits of each stream; what gets clearly fewer
-    mismatches than on random bits is tried again on `confirm` times as many (at high rates a wrong pattern reproduces
-    random bits fairly well too, so the short screen alone says little), and is a hypothesis if it still stands out.
-    A mother's patterns, streams and offsets decode together (`mismatches`: a batch per length, not a call each), first
-    the screens, then the confirmations of what passed."""
+    Each (mother, pattern) is screened at every offset of each stream by its annihilators (checks.screen: z over
+    `least`, default settings.puncture.SCREEN) over `confirm` x `steps` input bits; what shows is decoded over the same bits and is a hypothesis if it
+    stands out there. A mother's survivors decode together (`mismatches`: a batch per length, not a call each)."""
+    if least is SENTINEL:
+        least = settings.puncture.SCREEN
     codes = codes or mothers()
     hyps, trials = [], 0
     # Streams that are another's bits inverted (a half turn of QPSK): for a mother whose all-ones input encodes to all
@@ -120,28 +123,30 @@ def search(streams, periods=range(2, 8), steps=400, confirm=4, codes=None):
     for (K, gen), mname in codes.items():
         gen_list = [[int(x) for x in r] for r in gen]
         odd = all(int(np.sum(g)) % 2 == 1 for g in gen) # All-ones in, all-ones out: an inverted codeword is one
-        jobs = [] # (P, pattern, tag, start, offset), in the order the hypotheses come
+        long = [] # ((P, pattern, tag, start, offset), its bits), in the order the hypotheses come
         for P in periods:
-            per = steps//P
+            per = confirm*steps//P
             for pat in patterns(P):
                 m = int(pat.sum())
-                for tag, bits in streams.items():
-                    if odd and tag in twin:
-                        continue
+                n = per*m
+                tags = [(tag, bits) for tag, bits in streams.items() if not (odd and tag in twin)]
+                rows = {} # length -> [(tag, bits)]: streams screened together
+                for tag, bits in tags:
+                    L = min(n + m, len(bits) - len(bits)//10)
+                    trials += max(min(m, L - n + 1), 0)
+                    if L >= n:
+                        rows.setdefault(L, []).append((tag, bits))
+                checks = annihilators(gen_list, pat)
+                shown = {}
+                for L, group in rows.items():
+                    seg = np.array([np.asarray(b[len(b)//10:len(b)//10 + L], dtype=np.uint8) for _, b in group])
+                    z_ = screen(seg, checks)
+                    for (tag, b), zr in zip(group, z_):
+                        shown[tag] = [off for off in range(min(m, L - n + 1)) if zr[off] > least]
+                for tag, bits in tags:
                     start = len(bits)//10
-                    offs = [off for off in range(m) if len(bits[start + off:start + off + per*m]) == per*m]
-                    trials += len(offs)
-                    jobs += [(P, pat, tag, start, off) for off in offs]
-        if not jobs:
-            continue
-        seg = lambda j, n: np.asarray(streams[j[2]][j[3] + j[4]:j[3] + j[4] + n*int(j[1].sum())], dtype=np.uint8)
-        ks, ns = mismatches(K, gen, [(j[1], seg(j, steps//j[0])) for j in jobs])
-        base = _baselines(K, gen, list({key(j[1], (steps//j[0])*int(j[1].sum())): (j[1], (steps//j[0])*int(j[1].sum()))
-                                        for j in jobs}.values()))
-        passed = [j for j, k, n in zip(jobs, ks, ns) if k/n < 0.5*base[key(j[1], (steps//j[0])*int(j[1].sum()))]]
-        # Confirmed on a longer stretch
-        long = [(j, seg(j, confirm*steps//j[0])) for j in passed]
-        long = [(j, s_) for j, s_ in long if len(s_) == (confirm*steps//j[0])*int(j[1].sum())]
+                    long += [((P, pat, tag, start, off), np.asarray(bits[start + off:start + off + n], dtype=np.uint8))
+                             for off in shown.get(tag, ())]
         if not long:
             continue
         kc, nc = mismatches(K, gen, [(j[1], s_) for j, s_ in long])

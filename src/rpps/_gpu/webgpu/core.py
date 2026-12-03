@@ -1,0 +1,203 @@
+"""The device and what every operation needs of it: pipelines compiled once, buffers kept and grown
+
+Buffers are kept by name (an operation's own), so a stream of batches of one size allocates once. Threads share a device:
+each has working buffers, bind groups and a staging buffer of its own, so one waiting for the device holds up no other.
+`lock` guards what they do share (pipelines, constants, uniform blocks), never a wait. Whether their operations
+overlap or take turns is by adapter type (`operation`).
+
+A submission costs far more than the work of a small dispatch, and so does a wait: what an operation reads goes in the
+submission of its dispatches (`run(steps, reads=...)`), never in one of its own
+"""
+import threading
+from contextlib import nullcontext
+from functools import wraps
+from pathlib import Path
+
+import numpy as np
+
+from ... import events
+from .. import settings
+
+_DIR = Path(__file__).resolve().parent
+
+
+def operation(fn):
+    """A backend operation: in turn with the other threads' on the adapter types of `settings.webgpu.ONE_AT_A_TIME`"""
+    @wraps(fn)
+    def run(self, *args, **kw):
+        turn = self._turn if self.adapter.get("adapter_type") in settings.webgpu.ONE_AT_A_TIME else nullcontext()
+        with turn:
+            return fn(self, *args, **kw)
+    return run
+
+
+class _Slot(threading.local):
+    """A thread's own: working buffers by name, bind groups, where reads are mapped (dropped when the thread ends)"""
+    def __init__(self):
+        self.buffers, self.binds, self.kept, self.staging, self.generation = {}, {}, {}, None, 0
+
+
+class Core:
+    def __init__(self, wgpu, adapter):
+        self._wgpu = wgpu
+        self.adapter = dict(adapter.info)
+        # (the adapter's own buffer limits: the defaults stop at 128 MiB a binding, a large batch of long codes)
+        want = ("max-buffer-size", "max-storage-buffer-binding-size", "max-compute-workgroup-storage-size")
+        self.device = adapter.request_device_sync(required_limits={k: adapter.limits[k] for k in want})
+        self.queue = self.device.queue
+        self.max_groups = self.device.limits["max-compute-workgroups-per-dimension"]
+        self.max_binding = self.device.limits["max-storage-buffer-binding-size"]
+        self.lock = threading.RLock()
+        self._turn = threading.RLock()
+        self._pipelines, self._constants, self._uniforms = {}, {}, {}
+        self._graphs = {}
+        self._slot = _Slot()
+        self._kept = {} # {id: buffer} of the shared ones kept (a thread's are in its slot). Only the bind groups of kept
+        self._generation = 0 # buffers are cached (an id is reused once freed); a drop makes every thread's stale
+
+    def pipeline(self, source, entry):
+        """The compute pipeline of `entry` in the file `source`.wgsl, compiled once"""
+        p = self._pipelines.get((source, entry))
+        if p is None:
+            with self.lock:
+                p = self._pipelines.get((source, entry))
+                if p is None:
+                    events.report("setup", f"compiling the GPU kernel {source}.{entry}")
+                    module = self.device.create_shader_module(
+                        code=(_DIR / f"{source}.wgsl").read_text(encoding="utf-8"))
+                    p = self._pipelines[(source, entry)] = self.device.create_compute_pipeline(
+                        layout="auto", compute={"module": module, "entry_point": entry})
+        return p
+
+    def _new(self, nbytes, uniform=False):
+        U = self._wgpu.BufferUsage
+        usage = U.UNIFORM | U.COPY_DST if uniform else U.STORAGE | U.COPY_SRC | U.COPY_DST
+        return self.device.create_buffer(size=max(16, (int(nbytes) + 3)//4*4), usage=usage)
+
+    def _keep(self, b):
+        self._kept[id(b)] = b
+        return b
+
+    def _drop(self, cache):
+        """Forget every buffer of `cache` (not destroyed: a step not yet submitted may hold one)"""
+        for b in cache.values():
+            del self._kept[id(b)]
+        cache.clear()
+        self._generation += 1
+
+    def buffer(self, name, nbytes):
+        """This thread's kept buffer `name`, at least `nbytes` long"""
+        slot = self._slot
+        b = slot.buffers.get(name)
+        if b is None or b.size < nbytes:
+            size = max(nbytes, 0 if b is None else 2*b.size)
+            if b is not None:
+                slot.binds.clear()  # (bind groups hold the old one)
+                del slot.kept[id(b)]
+                b.destroy()
+            b = slot.buffers[name] = self._new(size)
+            slot.kept[id(b)] = b
+        return b
+
+    def upload(self, name, a):
+        a = np.ascontiguousarray(a)
+        b = self.buffer(name, a.nbytes)
+        if a.nbytes:
+            self.write(b, a)
+        return b
+
+    def write(self, b, a):
+        a = np.ascontiguousarray(a)
+        if a.nbytes % 4:
+            a = np.concatenate((a.reshape(-1).view(np.uint8), np.zeros(4 - a.nbytes % 4, np.uint8)))
+        self.queue.write_buffer(b, 0, a)
+
+    def constant(self, key, make):
+        """`make()` on the device, once per key"""
+        with self.lock:
+            return self._constant(key, make)
+
+    def _constant(self, key, make):
+        b = self._constants.get(key)
+        if b is None:
+            if len(self._constants) >= settings.webgpu.CONSTANTS_KEPT:
+                self._drop(self._constants)
+                self._graphs.clear()
+            a = np.ascontiguousarray(make())
+            b = self._constants[key] = self._keep(self._new(a.nbytes))
+            self.write(b, a)
+        return b
+
+    def uniform(self, *values):
+        """A uniform block of u32 (ints) and f32 (floats), made once per content"""
+        words = np.zeros(max(4, (len(values) + 3)//4*4), np.uint32)
+        for i, v in enumerate(values):
+            words[i] = np.float32(v).view(np.uint32) if isinstance(v, (float, np.floating)) else np.uint32(v)
+        with self.lock:
+            return self._uniform(words)
+
+    def _uniform(self, words):
+        key = words.tobytes()
+        b = self._uniforms.get(key)
+        if b is None:
+            if len(self._uniforms) >= settings.webgpu.BINDS_KEPT:
+                self._drop(self._uniforms)
+            b = self._uniforms[key] = self._keep(self._new(words.nbytes, uniform=True))
+            self.queue.write_buffer(b, 0, words)
+        return b
+
+    def step(self, source, entry, bindings, groups):
+        """One dispatch for `run`: bindings {binding number: buffer}, groups an int or (x, y)"""
+        p = self.pipeline(source, entry)
+        slot = self._slot
+        if slot.generation != self._generation:
+            slot.binds.clear()
+            slot.generation = self._generation
+        keep = all(self._kept.get(id(b)) is b or slot.kept.get(id(b)) is b for b in bindings.values())
+        key = (source, entry, tuple((i, id(b)) for i, b in bindings.items()))
+        bg = slot.binds.get(key) if keep else None
+        if bg is None:
+            bg = self.device.create_bind_group(layout=p.get_bind_group_layout(0), entries=[
+                {"binding": i, "resource": {"buffer": b}} for i, b in bindings.items()])
+            if keep:
+                if len(slot.binds) >= settings.webgpu.BINDS_KEPT:
+                    slot.binds.clear()
+                slot.binds[key] = bg
+        return p, bg, (groups, 1) if isinstance(groups, int) else groups
+
+    def run(self, steps, clear=(), reads=()):
+        """The dispatches of `steps` in order, after zeroing the buffers of `clear`, as one submission. reads: (buffer,
+        dtype, count) of what to give back, the first `count` items of each as they are after the dispatches (a list of
+        arrays; waits for the device when there is anything to read)"""
+        slot = self._slot
+        enc = self.device.create_command_encoder()
+        for b in clear:
+            enc.clear_buffer(b)
+        if steps:
+            cp = enc.begin_compute_pass()
+            for p, bg, groups in steps:
+                cp.set_pipeline(p)
+                cp.set_bind_group(0, bg)
+                cp.dispatch_workgroups(*groups)
+            cp.end()
+        sizes = [int(count)*np.dtype(dtype).itemsize for _, dtype, count in reads]
+        at = np.cumsum([0] + [(n + 7)//8*8 for n in sizes]).tolist()
+        total = at[-1]
+        if total:
+            if slot.staging is None or slot.staging.size < total:
+                U = self._wgpu.BufferUsage
+                size = max(total, 0 if slot.staging is None else 2*slot.staging.size)
+                slot.staging = self.device.create_buffer(size=size, usage=U.MAP_READ | U.COPY_DST)
+            for (b, _, _), n, a in zip(reads, sizes, at):
+                if n:
+                    enc.copy_buffer_to_buffer(b, 0, slot.staging, a, (n + 3)//4*4)
+        self.queue.submit([enc.finish()])
+        if not total:
+            return [np.zeros(0, dtype) for _, dtype, _ in reads]
+        slot.staging.map_sync(self._wgpu.MapMode.READ, 0, total)
+        try:
+            raw = np.frombuffer(slot.staging.read_mapped(0, total, copy=False), np.uint8)
+            return [raw[a:a + n].view(dtype).copy() for (_, dtype, _), n, a in zip(reads, sizes, at)]
+        finally:
+            raw = None
+            slot.staging.unmap()

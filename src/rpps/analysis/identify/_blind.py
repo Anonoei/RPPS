@@ -1,7 +1,11 @@
 """The blind tools when no definition fits: solve, and the tiers identify runs (rpps.analysis.identify)"""
+import copy
+
 import numpy as np
 
+from .. import settings
 from ...code.coding import puncture_period
+from ... import events
 from ..result import Hypothesis, Report
 from ..code.conv.mother import guess_conv
 from ..framing.bits import scan_hdlc
@@ -13,8 +17,17 @@ from ..code.block import rs as blind_rs, linear as blind_block
 from ...code.scram.scrambler import Feedthrough
 
 from ._scans import detect_fec, scan_rs
+from ._window import digest, keep, upright
 
-def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=None):
+def _solve_block(bits, **kw):
+    """linear.solve_block, kept: a window's blind pass is run again (rpps.sync.AcquireFEC asks twice)"""
+    llr = kw.get("llr")
+    key = ("solve_block", digest(bits), tuple(sorted((k, v) for k, v in kw.items() if k != "llr")),
+           None if llr is None else digest(llr), settings.linear.EXTRA, settings.linear.LOW_RATE)
+    return copy.deepcopy(keep(key, lambda: blind_block.solve_block(bits, **kw))) # (a caller adds to its hypotheses)
+
+
+def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=None, codes=True):
     """Peel unknown layers off bits (a decoder's output): [(hypothesis, Guess or None)], outermost first
 
     1. Reed-Solomon on the bits as they are: a configured one (scan_rs, a Forney interleaver too), else a blind one
@@ -26,6 +39,8 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame
        configured feedthrough scrambler (its structure is algebraic: a scrambler search can't see it)
     frame: bits a frame, when the bits are frames' payloads end to end: what an additive scrambler that restarts with
     each frame needs to be placed (rpps.analysis.sequence.scrambler.additive_search)
+    codes: False skips 1, 2 and 4 on the bits as they are, for bits whose inverse had nothing: the codes there look at
+    both polarities, a scrambler search does not
     Nothing here decodes: a Guess is a definition once it is saved. Empty: nothing found (the bits stay white: another
     layer, or random payload such as encrypted data)."""
 
@@ -37,22 +52,28 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame
         h, t, g = blind_rs.search(b, lengths=rs_lengths, exhaustive=exhaustive)
         if h:
             return [(h[0], g)]
-        return blind_block.solve_block(b) if with_block else []
+        return _solve_block(b) if with_block else []
 
+    events.emit("trying", "blind: Reed-Solomon, block codes and scramblers on the bits")
     bits = np.asarray(bits, dtype=np.uint8)
-    found = code_layer(bits)
+    found = code_layer(bits) if codes else []
     if found:
         return found
     # The whole stream an LFSR sequence (a PRBS, or scramblers over repeating data): that explains every bit, and a
     # feedthrough search would only find a part of it
+    events.emit("trying", "blind: an additive scrambler")
     ha, ta, ga = scrambler.additive_search(bits, frame=frame)
     if ha and ha[0].params["holds"] > 0.95:
         return [(ha[0], ga)]
+    events.emit("trying", "blind: a feedthrough scrambler")
     h, t, g = scrambler.search(bits, max_taps=max_taps)
     if not h and ha: # Not a feedthrough scrambler: an additive one showing through constant stretches
         return [(ha[0], ga)]
+    if not h and not codes:
+        return []
     if not h: # Bits that stay white: maybe RS-coded random payload behind a known scrambler (RS structure is algebraic)
         from ... import code
+        events.emit("trying", "codes behind the configured scramblers")
         for name in code.scram.ls(blind=True).get("feedthrough", []):
             obj = cached_scrambler(f"feedthrough/{name}")
             found = code_layer(Feedthrough.descramble(bits, obj["poly"]), with_block=False)
@@ -96,17 +117,24 @@ def solve_framed(symbols, frame, constellation, **solve_args):
     The unique word says how the frames sit on one another, not how the payload sits on the constellation: that is
     known modulo the constellation's symmetry only (`frames.grid_of`), and a payload turned wrong is another map's bits,
     in which a code or a scrambler does not show. So each turn is tried, the one `frames.cut` gives first, until layers
-    that check themselves decode as they are; else the turn that found most. solve_args: `solve`'s"""
+    that check themselves decode as they are; else the turn that found most. A turn whose bits are another's inverted (a
+    half turn of QPSK) after that one found nothing gets only the scrambler and framing searches (`solve`, codes=False).
+    solve_args: `solve`'s"""
     M = frames.grid_of(constellation)
     cut = frames.cut(symbols, frame, grid=constellation)
     best = None
+    empty = set() # (the bits, either way up, of the turns that found nothing)
     for k in range(M):
         turn = 2*np.pi*k/M
         f = cut*np.exp(1j*turn) if k else cut
         fb = frames.payload_bits(f, frame, constellation)
         n = fb.shape[1]
-        aligned = blind_block.solve_block(fb.ravel(), n=n, offset=0) if len(fb) >= n + 48 else []
-        got = Framed(turn, f, fb.ravel(), aligned, solve(fb.ravel(), frame=n, **solve_args))
+        either = digest(upright(fb.ravel())[0])
+        codes = either not in empty
+        aligned = _solve_block(fb.ravel(), n=n, offset=0) if codes and len(fb) >= n + 48 else []
+        got = Framed(turn, f, fb.ravel(), aligned, solve(fb.ravel(), frame=n, codes=codes, **solve_args))
+        if not got.layers and not got.aligned:
+            empty.add(either)
         if best is None or got._rank() > best._rank():
             best = got
         if got._rank()[:2] == (True, True):
@@ -140,6 +168,7 @@ def _blind(head, c, y=None):
     """With no configured code: a known mother code with a puncture pattern none of them has (then what is inside it), or
     a binary block code, on the channel bits (y: the symbols, for soft values). [(hypothesis, Guess or None)], outermost
     first, or []"""
+    events.emit("trying", "blind: a punctured mother code")
     hyps, trials = puncture.search(head)
     v, g = puncture.best(hyps, trials)
     if v is not None:
@@ -150,6 +179,7 @@ def _blind(head, c, y=None):
         return [(v, g)] + solve(info)
     # A convolutional code no definition has, before block codes: a convolutional code is a linear code over any block
     # length too, and the block search would name it one (scan_conv relabels short periodic checks as linear-block)
+    events.emit("trying", "blind: a convolutional code")
     sub = {k: v for k, v in head.items() if k[0] == "abs"}
     cv = detect_fec(sub, blocks=False, max_offsets=32, llrs=_llrs(y, c, sub) if y is not None else None).verdict
     if cv is not None and cv.kind == "conv":
@@ -163,6 +193,7 @@ def _blind(head, c, y=None):
             return [(cv, g)] + solve(info)
     # Every map: one that swaps the bits within a symbol cuts across codewords of odd length, and can still show weaker
     # structure at a multiple of it, so the shortest code (then the most checks) of all the maps is the one
+    events.emit("trying", "blind: a block code")
     best = None
     for key, bits in _distinct(head, c).items():
         llr = None
@@ -171,7 +202,7 @@ def _blind(head, c, y=None):
             cc = symbol.load_or_generate(c.name)
             cc.set_mapping(key[1])
             llr = cc.llr(y)[:len(bits)]
-        found = blind_block.solve_block(bits, llr=llr)
+        found = _solve_block(bits, llr=llr)
         if found:
             for h, _ in found:
                 h.params["stream"] = key

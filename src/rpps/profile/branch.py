@@ -112,13 +112,17 @@ position, which is where every branch takes it.
 """
 import threading
 
+import numpy as np
+
+from .. import events
 from ..errors import ConfigError
 from ..base import Stage
 from ..base.meta import Stream
 from ..base.rpps import join_weights
 from .control import field_key
 from ..base import control
-from .runner import Runner, Change
+from .runner import Runner, Change, Reporting
+from . import settings
 
 EXIT = "@branches" # The trunk's exit step: what the trunk's controls drive in the branches' place
 
@@ -128,6 +132,9 @@ class Exit(Stage):
     output position from which it holds). Its parameters are "<step id>/<parameter>" of steps in the branches"""
     def __init__(self, params):
         self.CONTROLS = {p: "live" for p in params}
+        self.reset()
+
+    def reset(self):
         self.records, self.cursor, self._pending = [], None, []
 
     WEIGHTS = True # (what it passes keeps its weights)
@@ -310,10 +317,18 @@ class Taken:
     length and the items read"""
     def __init__(self, ranges, unit, every=None):
         self.ranges, self.unit, self.every = ranges, unit, every
+        self.reset()
+
+    def reset(self):
         self.anchors = [] # (branch position, trunk position of the frame's start, frame length, items read)
         self.count = 0    # branch items so far
         self.read = 0     # frames read so far
         self.covered = None # trunk position up to which every frame has been looked at
+
+    def trim(self, keep):
+        """Keep the newest `keep` frames' positions, once there are twice that"""
+        if len(self.anchors) > 2*keep:
+            del self.anchors[:-keep]
 
     def index(self, length):
         return take_index(self.ranges, self.unit, length, self.every)
@@ -322,6 +337,8 @@ class Taken:
         """A frame looked at; idx: the items read (None: not read)"""
         self.read += idx is not None
         if idx is not None and len(idx):
+            if self.anchors and np.array_equal(self.anchors[-1][3], idx):
+                idx = self.anchors[-1][3] # (most frames read the same items: one array for them)
             self.anchors.append((self.count, int(start), int(length), idx))
             self.count += len(idx)
         self.covered = int(start) + int(length)
@@ -330,7 +347,7 @@ class Taken:
         import bisect
         if not self.anchors:
             return b
-        k = max(bisect.bisect_right([a[0] for a in self.anchors], b) - 1, 0)
+        k = max(bisect.bisect_right(self.anchors, b, key=lambda a: a[0]) - 1, 0)
         bp, tp, n, idx = self.anchors[k]
         off = int(round(b - bp))
         if off < 0:
@@ -342,7 +359,7 @@ class Taken:
         import bisect
         if abs(t - round(t)) < 1e-6: # (a position carried through rates: an item, not a hair past it)
             t = round(t)
-        k = bisect.bisect_right([a[1] for a in self.anchors], t) - 1
+        k = bisect.bisect_right(self.anchors, t, key=lambda a: a[1]) - 1
         if k < 0:
             return self.anchors[0][0] if self.anchors else self.count
         bp, tp, n, idx = self.anchors[k]
@@ -391,9 +408,8 @@ class BranchChain(Runner):
 
     def inject_params(self, sid, params, pos, key):
         """A change from the trunk: step sid's parameters from `pos` of this branch's input"""
-        if key in self._keys:
+        if not self._remember(key):
             return
-        self._keys.add(key)
         pos = self.branch_pos(pos)
         slots = {i: dict(params) for i in self._step_slots.get(sid, [])}
         if not slots:
@@ -415,6 +431,9 @@ class _Bus:
     """Publications on their way from a branch's header to the branches after it"""
     def __init__(self, entries, owner):
         self.entries, self.owner = entries, owner # owner: step id -> branch name
+        self.reset()
+
+    def reset(self):
         self.queue = []
         self.frames = [] # The frames [(start, end)] being read, at trunk positions
 
@@ -446,7 +465,7 @@ class _Part:
         return self.fn(data)
 
 
-class BranchRunner:
+class BranchRunner(Reporting):
     """trunk: the runner of the steps before the branch step (None: none), chains: {name: BranchChain} in order"""
     kinds = None # The message kinds handed out (Profile.rx(kinds=...)), None: all
 
@@ -458,10 +477,7 @@ class BranchRunner:
         self.step_id, self.framed = step_id, bool(framed) # framed: frames start where a trunk control drives `frame`
         if self.frame is not None and self.framed:
             raise ConfigError(f"{name}: frames of a fixed `frame` length, or started by a control, not both")
-        self.held = None # Trunk output short of a whole frame
         self._tlock, self._block = threading.Lock(), threading.Lock() # The trunk's state, the branches' (pipelined_parts)
-        self._starts = [] # Frame starts a control gave (trunk output positions), not yet used
-        self._input = (1.0, 0.0, None)
         self.take, self.select = dict(take or {}), dict(select or {})
         self.take_rules = {} # branch -> TakeRule (a signalled `take`)
         self.lengths = bus.entries.get(step_id) # A controls entry of the branch step: each frame's length to the branches
@@ -469,7 +485,7 @@ class BranchRunner:
             raise ConfigError(f"{name}: frame lengths are published by a branch step with `frame`, or frames a control starts")
         self.take_from = {} # branch -> the branch whose step its signalled `take` reads (none: the trunk's)
         self.select_from = {} # (branch, rule's place) -> the branch whose step that `select` rule reads (none: trunk's)
-        self._pending = [] # Trunk changes for branches that read part of the frames, until their frame has been looked at
+        self._start()
         if (self.take or self.select) and self.frame is None and not self.framed:
             raise ConfigError(f"{name}: `take` and `select` read parts of frames: the branch step needs `frame`, or a "
                               f"control that drives its `frame`")
@@ -505,6 +521,27 @@ class BranchRunner:
             for sid in rule.steps:
                 self._source({**rule.spec, "step": sid}, b, "take", self.take_from.setdefault(b, {}), sid)
 
+    def _start(self):
+        self.held = None # Trunk output short of a whole frame
+        self._starts = [] # Frame starts a control gave (trunk output positions), not yet used
+        self._input, self._said = (1.0, 0.0, None), ()
+        self._pending = [] # Trunk changes for branches that read part of the frames, until their frame has been looked at
+
+    def reset(self):
+        """Ready for a new stream: the trunk's and every branch's Runner.reset, and what passes between them dropped"""
+        with self._block, self._tlock:
+            if self.trunk is not None:
+                self.trunk.reset()
+            if self.exit is not None:
+                self.exit.reset()
+            for chain in self.chains.values():
+                chain.reset()
+                if chain.taken is not None:
+                    chain.taken.reset()
+            self.bus.reset()
+            self._start()
+        return self
+
     def _source(self, rule, b, what, found, key):
         """Check the step a `select` or signalled `take` of branch b reads; a branch's is put in `found[key]`"""
         sid, delay = rule["step"], rule.get("delay", 0)
@@ -529,7 +566,7 @@ class BranchRunner:
     def ops(self):
         return list(self.trunk.ops) if self.trunk is not None else []
 
-    def __call__(self, data, fields=None):
+    def _call(self, data, fields=None):
         if fields is not None:
             raise ConfigError(f"{self.name}: fields are for transmitting")
         return self._branches(self._trunk(data))
@@ -537,7 +574,11 @@ class BranchRunner:
     def pipelined_parts(self):
         """The runner in two, for Blocks.pipelined to give each a thread: the trunk, then the branches. The branches read
         what the trunk carries back (positions, its control log) under its lock, once it is done with a block"""
-        return _Part(self, self._trunk, "trunk"), _Part(self, self._branches, "branches")
+        def trunk(data):
+            with events.using(self._listener):
+                return self._trunk(data)
+        branches = lambda item: self._reported(lambda: self._branches(item))
+        return _Part(self, trunk, "trunk"), _Part(self, branches, "branches")
 
     def _trunk(self, data):
         """The trunk's half: its output, and the changes its exit kept for the branches"""
@@ -601,7 +642,7 @@ class BranchRunner:
         self.bus.queue = [q for q in self.bus.queue if q[3] >= data.meta.pos + len(data)] # (kept: positions ahead)
         return out
 
-    def take_messages(self):
+    def _new_messages(self):
         """The frames the trunk and every branch decoded since the last call, placed in the stream given (a branch's
         positions are the trunk's output, carried back through it)"""
         with self._block, self._tlock:
@@ -652,6 +693,7 @@ class BranchRunner:
         if rule is not None:
             sources = [(sid, self.take_from.get(name, {}).get(sid)) for sid in rule.steps]
             fields = self._fields(("take", name), rule.spec, sources, frames, data, subs)
+        t.trim(settings.runner.FRAMES)
         first, pieces, taken = t.count, [], []
         for k, ((f, e), r) in enumerate(zip(frames, read)):
             idx = None
@@ -729,12 +771,13 @@ class BranchRunner:
         sid = rule["step"]
         slot = chain._step_slots[sid][0]
         log = stream.control.log if stream.control is not None else []
-        st["i"] = min(st["i"], len(log)) # (a re-run in that branch rewrites the log's end)
+        dropped = getattr(log, "dropped", 0)
+        i = min(max(st["i"] - dropped, 0), len(log)) # (a re-run in that branch rewrites the log's end)
         out = []
         for k, (start, end) in enumerate(frames, st["frame"]):
             now = {}
-            while st["i"] < len(log):
-                e = log[st["i"]]
+            while i < len(log):
+                e = log[i]
                 if e["step"] == sid:
                     q = chain.trunk_pos(int(round(chain._back(e.get("group", e["at"]), slot, 0))))
                     if q >= end:
@@ -743,8 +786,9 @@ class BranchRunner:
                     st["at"] = k
                     if q >= start:
                         now.update(e["fields"])
-                st["i"] += 1
+                i += 1
             out.append((dict(now if rule.get("fresh") else st["fields"]), st["at"]))
+        st["i"] = dropped + i
         return out
 
     def _trunk_fields(self, rule, frames, data, st):
@@ -753,18 +797,21 @@ class BranchRunner:
         slot = self.trunk._step_slots[sid][0]
         ctl = data.meta.stream.control
         log = ctl.log if ctl is not None else []
+        dropped = getattr(log, "dropped", 0)
+        i = max(st["i"] - dropped, 0)
         out = []
         for k, (start, _) in enumerate(frames, st["frame"]):
             p = self.trunk._back(start, len(self.trunk.slots), slot) # the frame's start at the publisher's input
-            while st["i"] < len(log): # the step's fields published at or before it, the last of each winning
-                e = log[st["i"]]
+            while i < len(log): # the step's fields published at or before it, the last of each winning
+                e = log[i]
                 if e["step"] == sid:
                     if e["at"] > p + 1e-6:
                         break
                     st["fields"].update(e["fields"])
                     st["at"] = k
-                st["i"] += 1
+                i += 1
             out.append((dict(st["fields"]), st["at"]))
+        st["i"] = dropped + i
         return out
 
     def _frames(self, data):

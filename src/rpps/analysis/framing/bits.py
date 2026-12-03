@@ -57,7 +57,7 @@ def scan_hdlc(streams, names=None, min_frames=3):
     streams that have far more than that. Returns (hypotheses, trials).
     """
     from ... import link as encap
-    names = names or encap.ls().get("frame", [])
+    names = names or encap.ls(blind=True).get("frame", [])
     hyps, trials = [], 0
     for name in names:
         h = encap.load(f"frame/{name}").encoder

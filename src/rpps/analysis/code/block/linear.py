@@ -18,9 +18,13 @@ The rank methods need about n + settings.linear.EXTRA rows of n bits with few er
 sqrt(len(bits)), at a bit error rate well below 1/n^2 (after a decoder, or a strong signal). What they find is a Guess:
 decoded once saved.
 """
+import os
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+
+from .... import _accel
 
 from ....math.gf2 import rank, nullspace, pmod, pgcd, porder, berlekamp_massey, lfsr_taps
 from ....math.prob import z_critical
@@ -42,11 +46,20 @@ def deficiency(bits, L, offset=0, segments=3, extra=SENTINEL):
     starts = sorted(set(np.linspace(0, total - W, segments).astype(int))) if segments > 1 else [0]
     return max(L - rank(b[s*L:(s + W)*L].reshape(W, L)) for s in starts)
 
+def _map(fn, items):
+    """[fn(x)] on settings.linear.THREADS threads: each is a rank, whose elimination (the C++ kernel) releases the GIL.
+    In turn without the kernel, or on one core"""
+    threads = min(settings.linear.THREADS, os.cpu_count() or 1, len(items))
+    if threads < 2 or _accel.native is None:
+        return [fn(x) for x in items]
+    with ThreadPoolExecutor(threads) as pool:
+        return list(pool.map(fn, items))
+
 def alignment(bits, n, extra=SENTINEL):
     """(offset, deficiency at each offset): where rows of n bits are shortest of rank"""
     if extra is SENTINEL:
         extra = settings.linear.EXTRA
-    d = np.array([deficiency(bits, n, o, segments=2, extra=extra) or 0 for o in range(n)])
+    d = np.array(_map(lambda o: deficiency(bits, n, o, segments=2, extra=extra) or 0, range(n)))
     return int(np.argmax(d)), d
 
 def find_length(bits, min_len=4, max_len=None, extra=SENTINEL):
@@ -59,12 +72,8 @@ def find_length(bits, min_len=4, max_len=None, extra=SENTINEL):
         extra = settings.linear.EXTRA
     b = np.asarray(bits, dtype=np.uint8)
     max_len = max_len or int(np.sqrt(len(b)/1.2)) - extra
-    defs = {}
-    for L in range(min_len, max_len + 1):
-        d = deficiency(b, L, extra=extra)
-        if d is None:
-            break
-        defs[L] = d
+    lengths = [L for L in range(min_len, max_len + 1) if len(b)//L >= L + extra] # (rows enough for a rank)
+    defs = dict(zip(lengths, _map(lambda L: deficiency(b, L, extra=extra), lengths)))
     hits = [L for L, d in defs.items() if d > 0]
     if not hits or len(hits) > 0.5*len(defs):
         return None, None, defs
@@ -108,7 +117,9 @@ def _longer(b, n, off, max_len, extra):
     d1 = deficiency(b, n, off, extra=extra) or 0
     for m in range(2, max_len//n + 1):
         L = m*n
-        best = max(range(0, L, n), key=lambda o: deficiency(b, L, off + o, segments=2, extra=extra) or 0)
+        starts = range(0, L, n)
+        found = _map(lambda o: deficiency(b, L, off + o, segments=2, extra=extra) or 0, starts)
+        best = starts[int(np.argmax(found))]
         d = deficiency(b, L, off + best, extra=extra)
         if d is None:
             break

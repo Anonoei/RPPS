@@ -1,9 +1,15 @@
 """A signal profile's steps and how sure each is (rpps.analysis.signal_profile)"""
 import json
+import textwrap
 
 import numpy as np
 
 FOUND, GUESS, UNSOLVED = "found", "guess", "unsolved"
+WIDTH = 79 # The longest line str(profile) gives
+
+def _wrap(line, indent):
+    """`line` within WIDTH columns, what runs over indented by `indent`"""
+    return textwrap.fill(line, WIDTH, subsequent_indent=" "*indent, break_on_hyphens=False)
 
 class Step:
     """One processing step. kind: what it does (channel, acquire, timing, carrier, map, fec, align, deinterleave,
@@ -51,12 +57,13 @@ def weights(hyps, top=5):
 
 class SignalProfile:
     """The steps that process one signal (see the module). solved: every step found or guessed, none unsolved"""
-    __slots__ = ("name", "signal", "steps", "fec", "det", "profile_name", "profile_params", "symbols")
+    __slots__ = ("name", "signal", "steps", "fec", "det", "profile_name", "profile_params", "symbols", "seconds")
 
     def __init__(self, name="", signal=None):
         self.name, self.signal = name, signal
         self.steps, self.fec, self.det, self.profile_name, self.symbols = [], None, None, None, 0
         self.profile_params = None # The values of the profile's params that make it (a variant), {} for its defaults
+        self.seconds = 0.0 # Time spent working it out
 
     def add(self, *a, **kw):
         self.steps.append(Step(*a, **kw))
@@ -65,6 +72,12 @@ class SignalProfile:
     @property
     def solved(self):
         return bool(self.steps) and all(s.status != UNSOLVED for s in self.steps)
+
+    @property
+    def carries_data(self):
+        """Whether it is a signal with data to receive: not a raised noise floor, nor a carrier with nothing on it (both
+        are `solved`: nothing about them is unknown)"""
+        return not any(s.kind == "demodulate" and s.what.startswith("nothing") for s in self.steps)
 
     @property
     def unsolved(self):
@@ -79,22 +92,27 @@ class SignalProfile:
 
     def to_dict(self):
         return {"name": self.name, "solved": self.solved, "profile": self.profile_name, "params": self.profile_params,
-                "symbols": self.symbols,
+                "symbols": self.symbols, "seconds": round(self.seconds, 3),
                 "steps": [s.to_dict() for s in self.steps]}
 
     def __str__(self):
+        return self.text()
+
+    def text(self, short=False):
+        """The profile in words, within 80 columns; short: the steps without their notes"""
         mark = {FOUND: " ", GUESS: "?", UNSOLVED: "!"}
         from ..identify import _named
         prof = _named(self.profile_name, self.profile_params) if self.profile_name else None
         head = self.name + (f"  -> {'profile ' + prof if prof else 'solved' if self.solved else 'UNSOLVED'}")
-        out = [head]
+        out = [_wrap(head, 4)]
         w = max([len(s.kind) for s in self.steps] + [4])
         for i, s in enumerate(self.steps, 1):
-            out.append(f"{i:3d}.{mark[s.status]} {s.kind:<{w}}  {s.what}")
-            if s.note:
-                out.append(f"      {'':<{w}}  ({s.note})")
+            at = w + 8 # (where a step's words start)
+            out.append(_wrap(f"{i:3d}.{mark[s.status]} {s.kind:<{w}}  {s.what}", at))
+            if s.note and not short:
+                out.append(_wrap(f"      {'':<{w}}  ({s.note})", at))
             for name, z, wt in s.candidates:
-                out.append(f"      {'':<{w}}  {wt*100:5.1f}%  z={z:6.1f}  {name}")
+                out.append(_wrap(f"      {'':<{w}}  {wt*100:5.1f}%  z={z:6.1f}  {name}", at + 8))
         return "\n".join(out)
 
     __repr__ = __str__

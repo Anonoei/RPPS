@@ -9,9 +9,21 @@ workers read this file. What never changes (a standard's numbers, a value a C++ 
 class linear: # rpps.analysis.code.block.linear
     EXTRA = 48 # Rows beyond the row length
     LOW_RATE = 4 # Codes of rate under 1/LOW_RATE get the looser fill tests
+    THREADS = 4  # Ranks worked out at once (the lengths and offsets tried); 1: in turn
 
 class rs: # rpps.analysis.code.block.rs
     COMMON = (255, 204, 208, 207, 219, 225, 146, 126, 194, 160, 120) # DVB, ATSC, IESS-308/309/310, DSS, CCSDS (255), ...
+
+class checks: # rpps.analysis.code.conv.checks
+    KEEP = 4      # Annihilators used a code: the lightest (a check of weight w holds with a bias (1 - 2p)^w)
+    PERIODS = 3   # Windows tried past the shortest that has a check: a longer one can have lighter checks
+    BASIS = 10    # Basis vectors combined (every subset of them) for lighter checks
+
+class mother: # rpps.analysis.code.conv.mother
+    SCREEN = 2.5  # z the annihilators of a configured code must reach (hard or soft) at an alignment for it to be decoded
+
+class puncture: # rpps.analysis.code.conv.puncture
+    SCREEN = 3.0  # z the annihilators of a (mother, pattern) must reach at an offset for it to be decoded
 
 class tcm: # rpps.analysis.code.conv.tcm
     CODE = 0.6 # A check's bias over the bias a code would have at this noise: more is a code
@@ -81,13 +93,19 @@ class pm: # rpps.analysis.modulation.pm
     PATTERN = 0.8 # sign agreement at some lag up to 64 symbols over this: a pattern of tones, not data
     MIN_SHARE = 0.05 # A carrier line holding less of the power than this is a pilot or a leak, not a PM carrier
 
+class survey: # rpps.analysis.spectrum.signal.survey
+    THREADS = 4 # Signals' symbol rates estimated at once (fewer on a machine with fewer cores): more gains nothing
+
 class run: # rpps.analysis.signal_profile._run
-    DEVICE_BLOCK = 2**22 # Samples a block of the capture holds when the channel bank runs on a GPU (`device`): its batches want many hops at once
+    SHARE = (0.35, 0.40, 0.25) # A signal's work: reading, building its profile, the retries after (progress and time left)
+    GPU_BLOCK = 2**22 # Samples a block of the capture holds when the channel bank runs on a GPU (`device`): its batches want many hops at once
 
 class framed: # rpps.analysis.signal_profile._framed
     EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)
     VERIFIED = 2 # Frames a step's check must pass (and pass a tenth of the time or more) for the step to count as verified
+    NEAR_TRIES = 8 # Profiles holding more than the code found that are run to be proved (identify.near), those adding least first
     REFUTED = 3 # Frames a step's check must fail, passing under a tenth as often, for the step to count against the profile
+    WIDER = 2.0 # On a box a linear chain holds cleanly, no profile whose channel is more than this x the box is tried
 
 class measures: # rpps.analysis.signal_profile._measures
     RATE_WIDTH = 0.85 # A signal narrower than this times its symbol rate wasn't timed at its rate

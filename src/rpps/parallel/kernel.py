@@ -3,11 +3,10 @@
 A region frame is whole, so what an operator does to it is a function of the frame and of the parameters controls gave it: no
 state across calls. A `Kernel` is that function over a batch of frames, one frame per row of an `[N, L]` array:
 
-    batch = kernel.run(xp, batch)
+    batch = kernel.run(batch, gpu)
 
-`xp` is the array module (numpy; cupy on a GPU), so a kernel is written once. A kernel is immutable once built and holds its
-constants (a keystream, a permutation, a code's graph), made once for its parameters, so they can live on a device and be
-exported (`describe`). Rows that cannot be processed are marked in `batch.bad` (with a reason) and carry zeros on: the shape of
+`gpu` is a backend (rpps._gpu) or None (rpps.base.kernel). A kernel is immutable once built and holds its constants (a
+keystream, a permutation, a code's graph), made once for its parameters, so they can be exported (`describe`). Rows that cannot be processed are marked in `batch.bad` (with a reason) and carry zeros on: the shape of
 a batch never changes with the data.
 
 An operator gives one with `op.kernel(params, how)` (params: its controlled parameters; how: `/` decode, `*` encode, `+` stage;
@@ -30,8 +29,6 @@ class LoopKernel(Kernel):
         self.step, self.live, self.direction = step, live, direction
         self.name = f"loop:{step.id}"
 
-    where = "host" # (the operators run on numpy)
-
     def shape(self, n_in):
         return None
 
@@ -50,7 +47,7 @@ class LoopKernel(Kernel):
             d = d + op if how == STAGE else d / op if how == DECODE else d * op
         return d
 
-    def run(self, xp, b):
+    def run(self, b, gpu=None):
         n = len(b)
         outs = [None]*n
         for i in range(n):
@@ -72,6 +69,11 @@ class LoopKernel(Kernel):
             y[outs.index(d)] = a
         for i, d in enumerate(outs):
             if d is not None:
+                ctl = d.meta.stream.control
+                failed = b.code_failed is not None and b.code_failed[i] # (the operators never saw the decoder's verdict)
+                for _, kind, fields, bits, good, _, frame in ([] if ctl is None else ctl.messages):
+                    b.say(i, self.step.id, kind, fields, None if failed else bits, False if failed else good,
+                          None if failed else frame)
                 for k in d.ctx.get(DROPPED, []):
                     b.notes.setdefault(i, []).append({"what": "cut short", "items": int(k), "at": int(b.pos[i] + b.n_in)})
         d0 = ok[0]

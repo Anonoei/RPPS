@@ -157,6 +157,31 @@ def test_bch(rng):
     assert np.array_equal(ref[0], got[0]) and np.array_equal(ref[1], got[1])
     assert list(got[1][:2]) == [5, 12]
 
+@pytest.mark.parametrize("name", ["rs/ccsds_255_223", "rs/ccsds_255_223_dual", "rs/204_188", "rs/p25_24_12",
+                                  "rs/dmr_12_9", "rs/uat_short", "bch/dvbs2_1_4"])
+def test_uncorrectable_words(name, rng):
+    """Words at, just past and far past t errors, and random ones: the kernel refuses (its locator's early reject)
+    exactly what the Python search for roots refuses"""
+    dec = rp.code.load(f"block/{name}").decoder
+    m, t, n = (1, dec.t, dec.den) if name.startswith("bch") else (dec.m, dec.t, dec.den)
+    enc = rp.code.load(f"block/{name}")
+    words = []
+    for n_err, count in ((t, 3), (t + 1, 8), (t + 2, 8), (n//2, 8)):
+        msg = rng.integers(0, 1 << m, dec.num*count)
+        cw = enc.encoder.encode(msg.astype(bool)) if m == 1 else enc.encoder.encode(msg, symbols=True)
+        cw = np.asarray(cw).astype(np.int64).reshape(count, n)
+        for w in cw:
+            w[rng.choice(n, min(n_err, n), replace=False)] ^= rng.integers(1, 1 << m, min(n_err, n))
+        words.append(cw)
+    words.append(rng.integers(0, 1 << m, (40, n)))
+    x = np.concatenate(words).reshape(-1)
+    kw = {} if m == 1 else {"symbols": True}
+    if m == 1:
+        x = x.astype(bool)
+    ref, got = both(lambda: dec.decode(x, status=True, **kw))
+    assert np.array_equal(ref[0], got[0]) and np.array_equal(ref[1], got[1])
+    assert (got[1][:3] >= 0).all()
+
 # --- Polar list decoding: polar_scl against the numpy reference (rpps/code/types/polar.py _scl)
 
 @pytest.mark.parametrize("N,size", [(8, 1), (32, 4), (128, 8), (512, 8), (1024, 16)])
@@ -184,3 +209,42 @@ def test_ldpc_native_matches_numpy(level):
             ref = dec.layered(llr)
     np.testing.assert_array_equal(nat[1], ref[1])
     np.testing.assert_array_equal(nat[0][nat[1]], ref[0][ref[1]])
+
+
+@pytest.mark.parametrize("B, iters, threads", [(4, 1, 1), (7, 20, 1), (33, 20, 2), (64, 12, 1)])
+def test_ldpc_lanes_match_one_codeword_at_a_time(monkeypatch, B, iters, threads):
+    """Min-sum side by side in vector lanes (irregular degrees, words converging at different iterations or never)"""
+    rng = np.random.default_rng(B)
+    n, deg = 200, rng.integers(2, 9, 90).astype(np.int64)
+    var = np.concatenate([rng.choice(n, d, replace=False) for d in deg]).astype(np.int64)
+    cstart = np.concatenate([[0], np.cumsum(deg)[:-1]]).astype(np.int64)
+    rows = rng.permutation(len(deg)).astype(np.int64)
+    llr = rng.choice([1.0, 3.0, 12.0], (B, 1))*(1 + 0.8*rng.standard_normal((B, n)))
+    llr[0, :5] = 0.0 # (ties and zeros)
+    llr[1] = np.round(llr[1])
+    run = lambda: _accel.native.ldpc_minsum(llr, var, cstart, deg, rows, iters, 0.75, threads)
+    monkeypatch.setenv("RPPS_NO_LANES", "1")
+    want = run()
+    monkeypatch.delenv("RPPS_NO_LANES")
+    assert all(np.array_equal(a, b) for a, b in zip(want, run()))
+
+
+@pytest.mark.parametrize("scale", [1.0, 25.0, 400.0])
+def test_polar_scl_mostly_frozen_and_strong_llrs(scale):
+    """Nodes decided without their subtree (all frozen, repetition) give the reference's full tree, and LLRs far above 30
+    decode (nothing is clipped)"""
+    import sys
+    pol = sys.modules["rpps.code.types.polar"]
+    rng = np.random.default_rng(11)
+    N, K = 256, 40
+    frozen = np.ones(N, bool)
+    frozen[pol.pw_order(N)[N - K:]] = False
+    u = np.zeros((16, N), np.uint8)
+    u[:, ~frozen] = rng.integers(0, 2, (16, K))
+    llr = 2*((1 - 2.0*pol.encode_u(u).reshape(16, N)) + 0.8*rng.standard_normal((16, N)))/0.64*scale
+    llr[0, :3] = [np.inf*(1 - 2.0*b) for b in pol.encode_u(u).reshape(16, N)[0, :3]]
+    u1, m1 = _accel.native.polar_scl(llr[1:], frozen, 8)
+    u2, m2 = pol._scl(llr[1:], frozen, 8)
+    assert np.array_equal(u1[:, 0], u2[:, 0]) and np.allclose(m1[:, 0], m2[:, 0], rtol=1e-11, atol=1e-8)
+    assert np.array_equal(u1[:, 0], u[1:])
+    assert np.array_equal(_accel.native.polar_scl(llr[:1], frozen, 8)[0][0, 0], u[0])

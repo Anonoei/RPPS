@@ -32,7 +32,7 @@ A directory's name is the one given, else its folder's; the shipped one is `buil
 ```
 export RPPS_CONFIG="my-hf=/cfg/hf:my-vhf=/cfg/vhf"     # ";" between them on Windows
 python -m rpps ls --path my-hf                         # what a lookup finds in it
-RPPS_CONFIG_BLIND=my-hf python -m rpps profile capture.cf32 --fs 2e6
+RPPS_SELECT_PATHS=my-hf python -m rpps profile capture.cf32 --fs 2e6
 ```
 ```python
 # docs: skip
@@ -51,12 +51,17 @@ vhf = rp.analysis.profile(vhf_capture, paths=["my-vhf"])  # or for one call
 rx = front + rp.sync.AcquireFEC(paths=["my-vhf"])         # or a stage's own, as long as it runs
 ```
 
-`select_paths` narrows only the blind tools: they try the definitions of the selected directories **and whatever those
+`select_paths` narrows only what is searched, by `identify`, `solve`, the survey and `profile` (`blind=False` too): they try the definitions of the selected directories **and whatever those
 use** from any other, so a profile of yours that names a shipped K=7 code, a header's table and a pulse brings them, and
 what they use in turn, along. Everything still loads by name. Select `builtin` too for the broad searches (any CRC, any
 convolutional code, every constellation): a selection that uses none leaves a blind search nothing of that kind to try.
 With `select_tags`, a definition must pass both. A file that overrides a shipped name belongs to the directory a lookup
 finds it in. `save` (and `--dest`) takes a path's name for its directory.
+
+To profile a capture against your own definitions alone, give the directory itself:
+`rp.analysis.profile(source, paths=["my_config"])`, or `rpps profile capture.cf32 --fs 2e6 --config my_config --only`.
+What your definitions use from the shipped ones is still found. `python -m rpps check my_config` checks every file of
+the directory, and `python -m rpps fmt my_config` rewrites old keys.
 
 ## Reading the config once
 Every lookup checks the config's files, so an edit is used at once. That is cheap on an SSD and slow on a hard disk or a
@@ -71,8 +76,9 @@ rp.config_cache(False)              # check every time again (the default)
 ```
 ```
 export RPPS_CONFIG_CACHE=1          # memory only, from the environment ("disk" for both)
-python -m rpps cache                # build the snapshot (and the package's bytecode) ahead
-python -m rpps cache --status       # is it there, and does it match the files? (exit 1 if not); --rebuild, --clear
+python -m rpps cache                # build the snapshot (and the bytecode): used from then on
+python -m rpps cache status         # is it there, and does it match the files? (exit 1 if not)
+python -m rpps cache clear          # stop using it
 ```
 
 - **Memory only** drops the repeated checks: loading every shipped profile again takes 0.27 s of CPU, not 1.3 s; over a
@@ -84,7 +90,7 @@ python -m rpps cache --status       # is it there, and does it match the files? 
   own snapshot, so `add_config_path`, `use_shipped(False)`, `select_paths` and `select_tags` work as without it. With
   `builtin` off only the shipped `tags.json` is kept of its tree.
 - **Edits are not seen** until a refresh: a file changed, added or removed outside RPPS reads as it did first
-  (`--status` lists them). What `save` writes is seen. Leave it off while writing definitions.
+  (`python -m rpps cache status` lists them). What `save` writes is seen. Leave it off while writing definitions.
 
 Within one search (`rp.analysis.profile`) the config is taken as first read in the same way.
 
@@ -98,8 +104,8 @@ switches narrow it:
   (`python -m rpps show <ref>` prints a definition): a profile's codes, tables, pulses and headers, and what any of
   them `extends`. Code that loads a shipped definition by name (the NR grid's polar and LDPC codes, LTE's tables)
   needs it in your directory too. The shipped `tags.json` is still read, so your files can use its tags.
-- **Only some standards, blind**: `RPPS_CONFIG_TAGS=dvb-s2,lte`, or `rp.select_tags(["dvb-s2", "lte"])`
-  (`rp.select_tags(None)` for all again). The blind tools then try only the definitions tagged with one of them, plus
+- **Only some standards, in searches**: `RPPS_SELECT_TAGS=dvb-s2,lte`, or `rp.select_tags(["dvb-s2", "lte"])`
+  (`rp.select_tags(None)` for all again). Searches (`profile` with `blind=False` too) then try only the definitions tagged with one of them, plus
   the untagged generic ones (a CRC-32, the K=7 code, QPSK). Everything still loads by name.
 
 `python -m rpps ls` says when either is on; `python -m rpps ls --blind` lists what the blind tools try.

@@ -60,3 +60,33 @@ def test_turbo_layouts(ref_, params, maxlog, rng):
     finally:
         code.maxlog, code.iters = saved, iters
     same(ref, got, atol=1e-6)
+
+
+@pytest.mark.parametrize("W, wrap, threads", [(4, 0, 1), (11, 0, 1), (16, 24, 2), (9, 7, 1)])
+def test_siso_lanes_match_one_word_at_a_time(monkeypatch, W, wrap, threads):
+    """Max-log on a binary regular trellis, four words side by side in vector lanes, the rest one by one"""
+    from rpps import _accel
+    rng = np.random.default_rng(W)
+    S, T = 8, 120
+    nxt = np.array([[(s*2 + u) % S for u in range(2)] for s in range(S)], np.int32)[None]
+    label = rng.integers(0, 4, (1, S, 2)).astype(np.int32)
+    pred = np.zeros((1, S, 2), np.int32)
+    pred_in = np.zeros((1, S, 2), np.int32)
+    count = [0]*S
+    for s in range(S):
+        for u in range(2):
+            d = nxt[0, s, u]
+            pred[0, d, count[d]], pred_in[0, d, count[d]] = s, u
+            count[d] += 1
+    tab = rng.choice([-1.0, 1.0], (4, 2))
+    x = rng.standard_normal((W, T, 2))*3
+    x[0] = np.round(x[0])
+    alpha = np.full((W, S), -np.inf)
+    alpha[:, 0] = 0
+    beta = np.zeros((W, S))
+    run = lambda: _accel.native.siso(x, tab, 1, 0.5, nxt, label, 4, pred, pred_in, np.zeros(0), alpha, beta, wrap, True,
+                                     False, threads)
+    monkeypatch.setenv("RPPS_NO_LANES", "1")
+    want = run()
+    monkeypatch.delenv("RPPS_NO_LANES")
+    assert all(np.array_equal(a, b) for a, b in zip(want, run()))

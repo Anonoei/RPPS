@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import events
 from .. import _config
 from ..base import Stage
 from ..symbol.mapping import hard_bits
@@ -136,6 +137,8 @@ class AcquireFEC(Stage):
         fec.n = len(win)
         fec.latency = (self.skip + len(win))/det.baud if det.baud else None # Held until the window was in
         meta.stream.est[self.name] = fec
+        events.report("locked" if fec.found else "lost", f"{fec.kind} {fec.name}" if fec.found else "no code fits",
+                      step=type(self).__name__)
         if not fec.found:
             return x
         from .. import symbol
@@ -211,6 +214,7 @@ class AcquireFEC(Stage):
             th1, f1 = fec.correction # y' = conj^f1(y) e^(j th1), then y'' = conj^f2(y') e^(j th2)
             fec.correction = (float((th2 - th1 if f2 else th2 + th1) % (2*np.pi)), bool(f1 ^ f2))
         fec.slips += 1
+        events.report("slip", "the carrier turned or a symbol slipped", step=type(self).__name__)
         if d == 0:
             return 0
         st.shift += d

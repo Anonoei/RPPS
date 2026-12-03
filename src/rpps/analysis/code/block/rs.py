@@ -14,6 +14,7 @@ What is needed: the length n, from `lengths` (hints, the frame period of the bit
 exhaustively; at least `words` + 2 codewords of bits with few errors. Symbol interleaving (depth I: codeword bytes every
 I-th byte) is undone by `depths`.
 """
+import functools
 import math
 
 import numpy as np
@@ -70,20 +71,29 @@ def _mul_tables(EXP, LOG, power):
     e = (LOG[p, by] + (np.arange(255)*power)[None, :, None]) % 255
     return np.where(by == 0, 0, EXP[p, e]).astype(np.uint8)
 
+@functools.lru_cache(maxsize=4)
+def _by_beta(exp, log):
+    """`_mul_tables` at power 1 of the fields with these EXP and LOG (as bytes): kept, a search asks it at every length"""
+    EXP = np.frombuffer(exp, np.int64).reshape(-1, 510)
+    out = _mul_tables(EXP, np.frombuffer(log, np.int64).reshape(len(EXP), 256), 1)
+    out.flags.writeable = False
+    return out
+
 def _count_zeros(V, n, EXP, LOG, words):
     """Zero counts of the sliding transform: (n phases, V variants, P fields, 255 j) for normal and inverted polarity"""
     P = EXP.shape[0]
     Vn, L = V.shape
-    M1 = _mul_tables(EXP, LOG, 1).reshape(-1) # x * beta, flat: [(P*255 + j)*256 + x]
-    MN = _mul_tables(EXP, LOG, n).reshape(-1) # x * beta^n, for the byte leaving the window
+    by_beta = _by_beta(np.asarray(EXP, np.int64).tobytes(), np.asarray(LOG, np.int64).tobytes())
+    M1 = by_beta.reshape(-1) # x * beta, flat: [(P*255 + j)*256 + x]
+    MN = by_beta[:, (np.arange(255)*n) % 255].reshape(-1) # x * beta^n, for the byte leaving the window: beta^n is another beta
     base = ((np.arange(P)[:, None]*255 + np.arange(255)[None, :])*256).astype(np.int32)[None] # (1, P, 255)
     Q = np.zeros((P, 255), dtype=np.int32) # 0xFF * sum_i beta^i (Horner): what inverted bits add
     for _ in range(n):
         Q = np.take(M1, base[0] + Q) ^ 0xFF
     Q = Q.astype(np.uint8)[None]
     from .... import _accel
-    if _accel.native is not None: # The loop below in C++ (rpps._native.rs_count_zeros), the same counts
-        return _accel.native.rs_count_zeros(np.ascontiguousarray(V, dtype=np.uint8), int(n), np.ascontiguousarray(M1),
+    if _accel.native is not None: # The loop below in C++ (rpps._native.rs_zero_counts), the same counts
+        return _accel.native.rs_zero_counts(np.ascontiguousarray(V, dtype=np.uint8), int(n), np.ascontiguousarray(M1),
                                             np.ascontiguousarray(MN), np.ascontiguousarray(Q[0]), int(words))
     V = V.astype(np.int32)
     E = np.zeros((Vn, P, 255), dtype=np.int32)
@@ -141,7 +151,7 @@ def search(bits, lengths=None, hints=(), words=8, depths=(1,), polys=PRIMITIVE, 
         trials += n*V.shape[0]*len(polys)*2
         for invert, z in ((False, z0), (True, z1)):
             hit = z >= need
-            r = hit.sum(axis=3)
+            r = hit.sum(axis=3, dtype=np.uint8) # (255 roots at most; an eighth of the work of an int64 sum)
             cand = (r >= 2) & (r <= n//2)
             # A code fits at one codeword phase. One that fits at several is not one: words of one repeated value (idle,
             # a dead carrier) are zero at the n-th roots of unity wherever the window is

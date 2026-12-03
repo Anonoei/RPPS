@@ -4,6 +4,7 @@ import contextvars
 import copy
 import difflib
 import os
+import threading
 import re
 import sys
 import time
@@ -21,10 +22,10 @@ BYTE_ORDER = ">" if sys.byteorder == "big" else "<"
 # one added with `add_config_path`, is searched first, so a project can add or override definitions.
 # In a checkout that's config/ next to src/; an installed package carries a copy next to its modules (setup.py puts it there)
 # $RPPS_CONFIG_SHIPPED=0 (`use_shipped(False)`) leaves the shipped ones out: only the user's directories are searched.
-# $RPPS_CONFIG_TAGS=dvb-s2,lte (`select_tags`) narrows what the blind tools try (`ls(..., blind=True)`) to those tags.
+# $RPPS_SELECT_TAGS=dvb-s2,lte (`select_tags`) narrows what searches try (`ls(..., blind=True)`) to those tags.
 # Each directory has a name ($RPPS_CONFIG="my-hf=/cfg/hf", else its folder's; the shipped one "builtin"):
 # $RPPS_CONFIG_CACHE=1 (`config_cache`) reads each definition once and looks at the files no more (a changed one is not seen).
-# $RPPS_CONFIG_BLIND=my-hf (`select_paths`) narrows the blind tools to those directories and what their definitions use.
+# $RPPS_SELECT_PATHS=my-hf (`select_paths`) narrows searches to those directories and what their definitions use.
 _HERE = Path(__file__).resolve().parent
 PATH_CONFIG = _HERE.parents[1] / "config" if (_HERE.parents[1] / "config").is_dir() else _HERE / "config"
 BUILTIN = "builtin" # The shipped directory's name
@@ -49,9 +50,9 @@ def _check_name(name):
 
 _EXTRA: list = _env_paths(os.environ.get("RPPS_CONFIG", ""))
 _SHIPPED = os.environ.get("RPPS_CONFIG_SHIPPED", "1").strip().lower() not in ("0", "false", "no", "off")
-_SELECTED = tuple(t.strip().lower() for t in os.environ.get("RPPS_CONFIG_TAGS", "").split(",") if t.strip()) or None
+_SELECTED = tuple(t.strip().lower() for t in os.environ.get("RPPS_SELECT_TAGS", "").split(",") if t.strip()) or None
 _CHECKED = False # The selected tags checked against tags() (an environment variable's are checked at first use)
-_BLIND = tuple(n.strip() for n in os.environ.get("RPPS_CONFIG_BLIND", "").split(",") if n.strip()) or None
+_BLIND = tuple(n.strip() for n in os.environ.get("RPPS_SELECT_PATHS", "").split(",") if n.strip()) or None
 SHIPPED_ONLY = ((), True, None, None, ()) # The `state` (for `restore`) that searches the shipped definitions alone
 
 def add_config_path(path, name=None):
@@ -71,10 +72,11 @@ def config_paths():
     return [(path_name(r), r) for r in roots()]
 
 def select_paths(names=None):
-    """Narrow what the blind tools try (identify, survey, solve, the catalogue: `ls(..., blind=True)`) to the definitions
+    """Narrow what searches try (identify, survey, solve, the catalogue, profile even with blind=False:
+    `ls(..., blind=True)`) to the definitions
     of the named config directories, plus whatever those definitions use from any other (a profile's codes, tables,
     headers and pulses, and what those use): `select_paths(["my-hf"])`. "builtin" is the shipped directory. None: every
-    one again. With `select_tags` too, a definition must pass both ($RPPS_CONFIG_BLIND, comma separated, at start).
+    one again. With `select_tags` too, a definition must pass both ($RPPS_SELECT_PATHS, comma separated, at start).
     Loading by name searches every directory whichever are selected"""
     global _BLIND
     sel = None if names is None else tuple(dict.fromkeys([names] if isinstance(names, str) else names))
@@ -129,7 +131,7 @@ def _tag_tuple(tags):
 def _check_paths(sel):
     have = [n for n, _ in config_paths()]
     if unknown := [n for n in sel if n not in have]:
-        raise ConfigError(f"select_paths: no config path {unknown} ($RPPS_CONFIG_BLIND or rp.select_paths){suggest(unknown[0], have)}; "
+        raise ConfigError(f"select_paths: no config path {unknown} ($RPPS_SELECT_PATHS or rp.select_paths){suggest(unknown[0], have)}; "
                           f"have {list(dict.fromkeys(have))}")
 
 def use_shipped(on: bool = True):
@@ -143,7 +145,7 @@ def use_shipped(on: bool = True):
 def select_tags(tags=None):
     """What the blind tools try (identify, survey, solve, the catalogue: `ls(..., blind=True)`): only the definitions
     carrying one of `tags` (["dvb-s2", "lte"]), plus the untagged generic ones (a CRC-32, a K=7 code). None: every one
-    ($RPPS_CONFIG_TAGS, comma separated, at start). A definition loads by name whichever tags are selected"""
+    ($RPPS_SELECT_TAGS, comma separated, at start). A definition loads by name whichever tags are selected"""
     global _SELECTED, _CHECKED
     sel = None if tags is None else _tag_tuple(tags)
     if sel is not None:
@@ -159,7 +161,7 @@ def selected_tags():
 def _check_tags(sel):
     unknown = sorted(set(sel) - set(tags()))
     if unknown:
-        raise ConfigError(f"select_tags: no tag {unknown} ($RPPS_CONFIG_TAGS or rp.select_tags), have {sorted(tags())}")
+        raise ConfigError(f"select_tags: no tag {unknown} ($RPPS_SELECT_TAGS or rp.select_tags), have {sorted(tags())}")
 
 def restore(saved):
     """Search as a `state()` taken in another process does (a spawned worker starts from the environment alone)"""
@@ -394,15 +396,34 @@ def _save_snapshot(snap):
         pass # (a cache directory that can't be written: the snapshot is this process's alone)
 
 def _snap():
-    """The snapshot of the directories searched while `config_cache(disk=True)` is on (loaded or made at the first look
-    for these directories), else None"""
+    """The snapshot of the directories searched: while `config_cache(disk=True)` is on (loaded or made at the first look
+    for these directories), or when `python -m rpps cache` has built one (`_auto`); else None"""
     if not _DISK:
-        return None
+        return _auto() if _AUTO else None
     roots = tuple(str(r) for r in roots_all())
     snap = _SNAPS.get(roots)
     if snap is None:
         snapshot()
         snap = _SNAPS[roots]
+    return snap
+
+_CHECKING = threading.local() # (set while a snapshot is compared with the files: those are read themselves)
+
+def _auto():
+    """The built snapshot of the directories searched, checked against the files once a process (a stale one is built
+    again), or None when none was built"""
+    if getattr(_CHECKING, "on", False):
+        return None
+    roots = tuple(str(r) for r in roots_all())
+    snap = _SNAPS.get(roots)
+    if snap is None and _snapshot_file(roots).is_file():
+        _CHECKING.on = True
+        try:
+            st = snapshot_status()
+            snapshot(rebuild=any(st[w] for w in ("changed", "added", "removed")))
+        finally:
+            _CHECKING.on = False
+        snap = _SNAPS.get(roots)
     return snap
 
 def _isdir(p):
@@ -422,17 +443,23 @@ def _subdirs(p):
 
 
 IO_THREADS = 32 # Reads and stats of a config tree at once: on slow storage (a disk, the network) each waits on its own round trip
-IO_BATCH = 24 # Fewer than this many are done one after another
+IO_BATCH = 24 # Done one after another and timed, this many at a time
+IO_SLOW = 2e-4 # Seconds an item: past it the rest are waiting on storage, and go IO_THREADS at a time
 
 def _pmap(fn, items):
-    """`fn` over `items`, IO_THREADS at a time (a fresh pool: one made before a fork would not survive it), in order.
-    `fn` must not call this"""
+    """`fn` over `items`, in order: one after another while that is fast (a local disk, the system's cache: a thread
+    pool costs many times what such a call does), the rest IO_THREADS at a time once a batch shows the storage is slow
+    (a fresh pool: one made before a fork would not survive it). `fn` must not call this"""
     items = list(items)
-    if len(items) < IO_BATCH:
-        return [fn(x) for x in items]
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(min(IO_THREADS, len(items)), thread_name_prefix="rpps-io") as ex:
-        return list(ex.map(fn, items))
+    out = []
+    while len(items) - len(out) >= IO_BATCH:
+        start = time.perf_counter()
+        out += [fn(x) for x in items[len(out):len(out) + IO_BATCH]]
+        if time.perf_counter() - start > IO_BATCH*IO_SLOW and len(items) - len(out) >= IO_BATCH:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(min(IO_THREADS, len(items) - len(out)), thread_name_prefix="rpps-io") as ex:
+                return out + list(ex.map(fn, items[len(out):]))
+    return out + [fn(x) for x in items[len(out):]]
 
 def _scan_dir(d):
     """([subdirectories], [.json entries]) of a directory"""
@@ -506,7 +533,18 @@ _NOT_REFS = ("comment", "ref", "title", "tags", "examples", "guess", "signal", "
 
 def _in_selected_paths():
     """str(file) of every definition of a selected directory (the one a lookup finds), and of every definition one of
-    those names, and so on: through each variant its params' choices make, so a name put together from them counts"""
+    those names, and so on: through each variant its params' choices make, so a name put together from them counts.
+    Within a search (`search_memo`) worked out once: the walk that tells whether a file changed is most of a narrowed
+    search's time otherwise"""
+    memo = search_memo()
+    if memo is None:
+        return _selected_used()
+    key = ("selected", state())
+    if key not in memo:
+        memo[key] = _selected_used()
+    return memo[key]
+
+def _selected_used():
     key = (state(), () if _FROZEN else tuple(_fingerprint(r) for r in roots()))
     if (hit := _PATHS_USED.get(key)) is not None:
         return hit
@@ -723,6 +761,7 @@ def search_memo():
 _ENV_CACHE = os.environ.get("RPPS_CONFIG_CACHE", "0").strip().lower()
 _FROZEN = _ENV_CACHE in ("1", "true", "yes", "on", "disk") # `config_cache` is on
 _DISK = _ENV_CACHE == "disk" # ... and keeps the config tree in a file of its own (`_snap`): the files are taken as they were when first read, never looked at again
+_AUTO = "RPPS_CONFIG_CACHE" not in os.environ # A built snapshot is used without being asked for
 _PROCESS: dict = {} # The memo `search_memo` gives outside a search while frozen
 _PROCESS_KEPT = 20000 # Entries it holds before it starts over (a header's values choose the arguments of some)
 _LAYERS: dict = {} # (kind, the directories) -> `layers`' answer, while frozen
@@ -735,9 +774,13 @@ def config_cache(on=True, *, disk=False):
 
     disk: also keep the config tree as one file in a local cache directory (`cache_dir`), which the next process reads
     instead of walking and reading every definition file: a tree on a network disk or a slow one is read once, ever, not
-    at the start of every run. `python -m rpps cache` builds it ahead (and `--rebuild` after a change). $RPPS_CONFIG_CACHE=1
-    turns the memory cache on at start, =disk both. Returns whether it is on"""
-    global _FROZEN, _DISK
+    at the start of every run. $RPPS_CONFIG_CACHE=1 turns the memory cache on at start, =disk both, =0 neither.
+
+    `python -m rpps cache` builds the file ahead, and it is then used without any of these: a process compares it with
+    the files' times at its first look (building it again if they changed) and reads no definition after. A change made
+    while that process runs is not seen. Returns whether it is on"""
+    global _FROZEN, _DISK, _AUTO
+    _AUTO = False # (the program's choice now)
     _drop()
     _FROZEN, _DISK = bool(on), bool(on) and bool(disk)
     return _FROZEN
@@ -1232,7 +1275,7 @@ def _expand(path, _chain, files):
     raw = read_raw(path)
     base = file_base(path)
     if "base" in raw:
-        raise ConfigError(f"{path}: \"base\" is the folder the file is in ({base!r}), take the key out")
+        raise ConfigError(f"{path}: \"base\" is the folder the file is in ({base!r}), take the key out (python -m rpps fmt <config dir> does)")
     obj = {"base": base, **join_comments(raw, str(path))}
     ref = obj.get("extends")
     if ref is None:

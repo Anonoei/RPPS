@@ -68,6 +68,11 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import os
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"): # (one BLAS thread a worker)
+    os.environ.setdefault(_v, "1")
+
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -335,7 +340,7 @@ def main(argv=None):
     ap.add_argument("--frontend", type=float, help="noise through a front-end filter passing this share of Fs")
     ap.add_argument("--min-evidence", type=float, help="detect's min_evidence (abstain below it)")
     ap.add_argument("--min-gap", type=float, help="cumulants.classify's min_gap (abstain below it)")
-    ap.add_argument("--jobs", type=int, default=1)
+    ap.add_argument("--jobs", type=int, default=_bench.default_jobs())
     ap.add_argument("--markdown", action="store_true")
     ap.add_argument("--out", type=Path, help="JSON results")
     _bench.add_args(ap)

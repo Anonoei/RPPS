@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import events
 from ..base import BitStage
 from ..base.control import publish, anchor
 from .checks import build as build_check
@@ -253,4 +254,6 @@ class Align(BitStage):
     def _drop(self, st, n):
         self._consume(st, n)
         st.dropped += n
+        if n > 0 and st.periods > 0 and not st.gap: # (once a stretch: how it is dropped depends on the block cut)
+            events.report("slip", "alignment lost: items dropped", step=type(self).__name__)
         st.gap = st.gap or (n > 0 and st.periods > 0)

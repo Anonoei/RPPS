@@ -30,6 +30,15 @@ def test_a_profile_with_branches_and_controls():
     for said in ("sample rate", "branch slots", "[ccch]", "sch -> ccch_eq.args.tsc = bcc", "Definitions used"):
         assert said in text
 
+def test_the_page_draws_every_step_and_what_it_holds():
+    c = rp.profile.chart("dvbs2/normal")
+    every = list(steps(c.data["steps"]))
+    assert c.data["memory"] == sum(s.get("bytes", 0) for s in every) > 2**16
+    page = c.html()
+    assert page.count('class="node"') == len(every) and "<svg class=\"flow\"" in page and "of arrays as built" in page
+    assert page.count('class="ctl"') and "of arrays as built" in c.text()
+    assert "memory" not in rp.profile.chart("fec/block/rs/204_188").data
+
 def test_params_choose_the_variant():
     c = rp.profile.chart("dvbsh/ofdm", constellation="16qam")
     assert any(s["id"] == "demux" for s in steps(c.data["steps"]))

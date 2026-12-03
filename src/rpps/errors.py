@@ -17,3 +17,6 @@ class NoLock(RPPSError):
     def __init__(self, reason, line=None):
         super().__init__(reason)
         self.reason, self.line = reason, line
+
+class OutOfMemory(RPPSError, MemoryError):
+    """What was asked for can't fit in memory (rpps._memory): raised before allocating it"""

@@ -24,12 +24,15 @@ plans learned and checked: its docstring maps it all).
 """
 import logging
 
+from .. import events
+from .runner import Reporting
+from . import settings
 from ..errors import ConfigError
 
 _log = logging.getLogger("rpps.profile")
 
 
-class BurstRunner:
+class BurstRunner(Reporting):
     """pre: the runner of the steps before the burst step (None when there are none), burst: the rpps.sync.Burst,
     make_post(params=None): a new runner of the steps after it (of the profile loaded with a burst's own `params`).
     `last` is the runner of the last burst (its controls, reports)"""
@@ -38,10 +41,20 @@ class BurstRunner:
     def __init__(self, pre, burst, make_post, name, entry=None):
         self.pre, self.burst, self.make_post, self.name = pre, burst, make_post, name
         self.entry = entry # The controls entry of the burst step: its fields per burst (rpps.sync.Bursts) drive the burst's steps
+        self._start()
+
+    def _start(self):
         self.last = None
         self.bursts = 0
         self.refused = 0 # Bursts passed over: no chain could be loaded with their fields (controls "params")
-        self._msgs, self._input = [], (1.0, 0.0, None)
+        self._msgs, self._input, self._said = [], (1.0, 0.0, None), ()
+
+    def reset(self):
+        """Ready for a new stream (Runner.reset); each burst's runner is made anew as ever"""
+        if self.pre is not None:
+            self.pre.reset()
+        self._start()
+        return self
 
     @property
     def ops(self):
@@ -55,7 +68,7 @@ class BurstRunner:
     def __repr__(self):
         return f"<BurstRunner {self.name}: {self.pre!r} | {self.burst} | per burst>"
 
-    def __call__(self, data, fields=None):
+    def _call(self, data, fields=None):
         if fields is not None:
             raise ConfigError(f"{self.name}: fields are for transmitting")
         self._input = (data.meta.Fs or 1.0, data.meta.cf, data.meta.stream.t0)
@@ -75,6 +88,7 @@ class BurstRunner:
                 continue
             if driven:
                 run.inject(self.entry, fields, b.meta.pos, ("burst", b.meta.pos))
+            events.report("burst", "cut", step=self.name, sample=int(b.meta.pos))
             out.append(run(b))
             if fields and hasattr(self.burst, "feedback"):
                 start = self._preamble_at(run, b)
@@ -85,6 +99,7 @@ class BurstRunner:
                 for m in msgs: # Where the burst was: its carrier, and its place in a plan
                     m.fields.setdefault(key, dict(fields))
             self._msgs += msgs
+            del self._msgs[:-settings.runner.MESSAGES] # (never taken: the newest are kept)
             self.last = run
             self.bursts += 1
         return out
@@ -104,7 +119,7 @@ class BurstRunner:
                 return pos/b.meta.Fs - delay
         return None
 
-    def take_messages(self):
+    def _new_messages(self):
         """The frames decoded since the last call, every burst's, placed in the stream given"""
         Fs, cf, t0 = self._input
         out = list(self.pre.take_messages()) if self.pre is not None else []

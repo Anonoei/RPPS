@@ -4,7 +4,155 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
-## Unreleased
+## 0.9.0 (2026-12-03)
+
+### Breaking
+- `RPPS_SIMD=generic|avx2|avx512` caps the vector paths of every C++ kernel; it replaces `RPPS_SIMD=0`,
+  `RPPS_VITERBI_ISA` and `RPPS_NO_GFNI`. `rpps._native.simd()` returns one of those three names.
+- `rpps._native` functions renamed: `mm` is `symbol_timing`, `om_sums` is `oerder_meyr_sums`, `cpm_psp` is
+  `cpm_mlse`, `find_detect` is `occupied_bins`, `mpower_sum` is `mth_power_sum`, `frame_metric` is
+  `header_word_metric`, `rs_count_zeros` is `rs_zero_counts` and `rs_count_decodes` is `rs_decode_counts`.
+- A long-running receiver keeps only the newest of its history: 65536 entries of `stream.control.log` and
+  `reports` (`log.dropped` counts the rest) and 262144 untaken messages (`rpps.profile.settings.runner`).
+- GPU acceleration is WebGPU (`pip install rpps[gpu]`), not CuPy: no CUDA or ROCm toolkit. The CuPy kernels are
+  removed. `Parallel(xp=...)` is `Parallel(gpu=True)` and a kernel is `run(batch, gpu=None)`, not
+  `run(xp, batch)`.
+- `device` is `gpu` where it meant the GPU: `rp.analysis.profile(gpu=)`, `FFTBank(gpu=)`, a step's `"gpu": true`,
+  and `RPPS_GPU` (`none` or `wgpu`) for `RPPS_DEVICE`, which is no longer read. A radio's `device`
+  (`rp.source.Device`, `--device`) is as it was.
+- `tools/bench_device.py` is `tools/bench_gpu.py`, and `bench_parallel.py --device` and `--front-device` are `--gpu`
+  and `--front-gpu`.
+- `OerderMeyr` and `MPower` have no `device` (nor their profile steps): on a GPU they were slower than the host.
+- `rp.analysis.profile(progress=)` is called with one `SignalEvent`, not `(stage, done, total, left)`; one that raises
+  ends the run. Its arguments after `freq` are keyword-only, `channels` and `prepared` are gone, and `blocks`, `block`
+  and `max_blocks` are deprecated for `seconds` and `max_seconds`.
+- `rpps profile --blocks` is `--seconds`.
+- `rpps cache --status`, `--clear` are `rpps cache status`, `clear`; `--rebuild` is `rpps cache build`.
+- `rpps solve` prints what it finds as a table (`--json` for a program to read).
+- `rpps rx` without `--effort` follows `$RPPS_EFFORT` (it set `balanced`).
+- `$RPPS_CONFIG_BLIND` is `$RPPS_SELECT_PATHS` and `$RPPS_CONFIG_TAGS` is `$RPPS_SELECT_TAGS`, named after
+  `rp.select_paths` and `rp.select_tags`. They narrow what every search tries, `blind=False` too. The old names are not
+  read.
+
+### Added
+
+GPU and machine measurement:
+- GPU acceleration on consumer hardware (`pip install rpps[gpu]`): WebGPU on the graphics driver (Vulkan, else Metal or
+  DirectX 12). Measured on AMD GPUs only, on Linux and Windows.
+- `python -m rpps bench`: reports what each GPU does against the CPU, what `complex128` costs against `complex64`,
+  how fast each I/Q file format converts and what a drive reads and writes. It changes nothing.
+
+Memory:
+- Reading, capturing or collecting more than the free physical memory holds (swap not counted) raises
+  `rpps.errors.OutOfMemory` before allocating, instead of the process being killed. `RPPS_MAX_MEMORY=4G` sets a
+  budget, `0` turns the check off.
+
+Progress and events:
+- A receiver's `reset()` readies it for a new stream without building its operators and codes again (receivers
+  of every kind: serial, parallel, burst, branch, detect).
+- The data path reports as it works, as `rp.events.StreamEvent`: `p.rx(progress=)` (frames, failed checks, sync lock,
+  loss and slips, codes found, bursts), `source(count, progress=)` (samples read and dropped), sinks (samples written)
+  and the first build of a code or GPU kernel.
+- `rp.analysis.profile` reports as it goes: `progress=` gets an `rp.analysis.SignalEvent` (an `rp.Event`) for what is
+  found and tried, with percent done and time left, and each signal's profile once it is final.
+
+Analysis:
+- `rp.analysis.profile(seconds=, max_seconds=, budget=)`; `paths=` takes directories of your own definitions.
+- A profile that holds the code found and more is named when its own checks pass, or listed as possible when it has
+  none. `rp.profile.unreachable(name)` says why a search can never name one.
+- `SignalProfile.seconds`, `.carries_data`, `.text(short=True)`.
+
+Command line:
+- `rpps profile`: live progress, a summary table or `--table` (a line a signal, redrawn in place), `.npy` and SigMF
+  files, a radio (`--device`, `--capture`), `--out` (resumable), `--jobs`, `--freq`, `--seconds`, `--max-seconds`,
+  `--symbols`, `--budget`, `--gpu`, `--timing`, `-v`.
+- `rpps survey`: `--watch` (the signals as they come and go), `--device`, SigMF and `.npy`, `--json`, `--more`,
+  `--no-baud`, `--pfa`.
+- `rpps rx`: SigMF and `.npy`, and `--status` (samples read, messages, failed checks, drops, the last sync change);
+  `rpps tx --status`.
+- `rpps solve`: says what it is trying; `--rs-lengths`, `--exhaustive`, `--max-taps`, `--no-block`, `--frame`, `--json`.
+- `rpps identify`: which code a `.npy` of symbols carries.
+- `rpps check <config directory>` checks every definition in it.
+- Shared options: `--config` and `--effort` on `rx`, `tx`, `survey`, `profile`, `solve` and `identify`; `--only` and
+  `--tags` on the four that search; `--quiet`.
+
+- `python -m rpps graph --html` draws the flow chart (branches, data types, which header drives which step) with each
+  step's details on selection, and lists the steps, detection, capture and the tree of definitions used. `graph` also
+  says how much memory the receiver's arrays take, step by step.
+
+Documentation:
+- A Speed guide: measuring, tuning definitions, speed arguments, environment variables, GPU support and tuning to the
+  machine.
+
+### Changed
+
+Kernels (the same results unless said; rebuild them):
+- LDPC min-sum and max-log SISO run four words side by side on AVX2 (2-5x on one thread); square and rectangular QAM
+  demap an axis at a time (2-21x, 16QAM to 256QAM); binary BCH words with errors in long frames are 7-27x faster.
+- Polar list decoding is much faster: box-plus without `tanh`, and all-frozen and repetition nodes decided without
+  their subtrees. Batch Viterbi of up to four sequences runs four side by side.
+- Also faster: the mixture fit of modulation detection on square and rectangular QAM (1.3-5x), blind CPM detection
+  (2-3x), `matrix_mf` and `despread` (several threads), complex `agc` and `squelch` (up to 7x), LMS equalizer decisions
+  (1.2-1.6x), Reed-Solomon and BCH decoding (most for uncorrectable words), frame sync's preamble correlation
+  (single precision, 1.2-1.8x).
+- The hot loops are built plain and with AVX2 on every compiler. On Windows, which had none of that AVX2, FIR filters,
+  resampling, preamble and header-word correlation and soft demapping are 1.5 to 3 times faster.
+- The sources are laid out like the packages (`csrc/rpps_native/<package>/`) and compiled in a few units: a clean
+  build takes less than half as long. A built `rpps._native` that fails to load warns with the reason instead of
+  silently running the Python loops.
+- `python -m rpps bench` says which CPU extensions the kernels use are available and what each speeds up;
+  `tools/bench_kernels.py` times every kernel and hashes what it gives.
+
+Receiving and decoding:
+- A parallel runner's messages are the serial runner's (kinds, fields, payloads, frames), so `kinds=` and capture
+  rules work with `parallel=`; its region gave one `"frame"` message a frame, without the header's fields (still so for
+  a region with no link step). Its thread executor's workers report their events too.
+- A parallel runner cuts a long call into blocks (`Parallel(block=)`), so its front and region overlap, and runs the
+  front's stages that no header drives on a thread of their own: DVB-S2 up to 50% faster from one call. Its thread and
+  process executors start one worker a core (half the CPU count), not one a thread.
+- A snapshot built by `python -m rpps cache` is used by itself from then on: checked against the files at a process's
+  first look and built again if they changed (`RPPS_CONFIG_CACHE=0`: not used).
+
+Analysis:
+- `rp.analysis.identify` and `profile` try only the selected definitions (`rp.selecting`) in the convolutional, block,
+  Reed-Solomon, interleaver and HDLC scans, and no longer those tagged `example`.
+- `rp.analysis.profile(blind=False)` also leaves out the blind framing, block-code and burst searches, the cyclic
+  spectrum and its second pass, and other readings of a signal.
+- `rp.analysis.profile` tries configured block and product codes on the frames it finds, with `blind=False` too
+  (`rp.analysis.identify.scan_frames`).
+- `rp.analysis.profile(jobs=)` gives each process a batch of the signals, read through one channel bank (its profiles
+  are done a batch at a time).
+- A profile prints within 80 columns, and names its signal by the frequency the survey lists.
+- Faster blind convolutional detection: configured codes and unknown puncture patterns are first screened by syndrome
+  checks (`rpps.analysis.code.conv.checks`), and only what shows goes to the Viterbi decoder. With kernels the punctured
+  search is about 4x faster and the configured scan about 2x, more without them.
+- The blind Reed-Solomon scan is over 2.4x faster with kernels and is not repeated on the same bits.
+- `rp.analysis.identify.solve_framed` is about twice as fast on a payload nothing is found in.
+- Faster `rp.analysis.survey` and `profile` generally: less work repeated across inverted or half-turned streams,
+  signals and lookups; symbol rates estimated in threads; no needless QC-LDPC or fixed-rate profile attempts; DVB-S2
+  style LDPC codes build faster.
+
+### Fixed
+- Kernels built where the compiler targets AVX2 or FMA by default (Ubuntu 26.04's `x86-64-v3`, `-march=native`)
+  gave different last bits on different paths: they are built without fused multiply-adds, but for the resampler's.
+- Long-running receivers, branches, transmit schedules and plan builders no longer grow without limit, and
+  `rp.code.cached` no longer keeps every code for ever: one unused for 120 s goes, 256 at most are kept
+  (`rpps.code.settings.coding`), and the freed memory is handed back (Linux).
+- Polar decoding clipped LLRs to +-30 inside the code tree, so a strong signal could decode far worse than a weak one
+  (a (512, 64) code at LLRs around 200: a third of frames lost). Nothing is clipped now.
+- Threaded kernels asked the system for the core count on every call: 77 us a call in a Linux container (`lxcfs`
+  serves `/sys`). It is asked once.
+- `rp.analysis.profile` ran the PSK trellis-code search on 16QAM and 16APSK, where it cannot hold and could take
+  minutes a signal; it now runs on 8PSK only, and not with `blind=False`.
+- `analysis.framing.frames.find` no longer reports a shorter frame on a stream that repeats (it saw 494 symbols in one
+  repeating every 1482), nor a frame with no payload, and no longer warns on empty, silent or very long input.
+- `sync.detect` on a short input no longer trusts the spectrum's roll-off alone, which reads far high there (0.8.2 took
+  0.5 for 0.35, and read 32QAM as 16APSK more often the cleaner it was).
+- A profile no longer loses a clean lock to notches that repeating data makes in its spectrum.
+- A profile says when the blind tools did not run for too few symbols, and how much capture they need.
+- A product code with an `"offset"` loads.
+- `rpps rx --out` writes the bits as they are received, and Ctrl-C keeps them: from a radio (`--device`) nothing was
+  ever written.
 
 ## 0.8.2 (2026-12-02)
 

@@ -63,9 +63,9 @@ by name (`timing: mm`, `gardner`, `timing: {"method": "tll", "ted": "el"}`, `car
 
 - `time.Known`: timing that is given, not estimated (a loopback, a source whose timing is known); fuses the matched
   filter before it (`timing: known`).
-- On a GPU (`rpps._accel.device()`, CUDA or ROCm/HIP; numpy without one), by `"device": true` in a step's sync settings:
+- On a GPU (`rpps._accel.gpu()`, WebGPU; the host without one), by `"gpu": true` in a step's sync settings:
   `time.MatTrack` (`timing: mat`: the held samples filtered and read at the instants on the device, windows measured a
-  group at a time) and `FrameSync` (`frame`: the preamble metric, and the header words ranked in one matrix product). Both
+  group at a time) and `FrameSync` (`frame`: the preamble metric). Both
   agree with their numpy paths to single-precision rounding: the same frames, the same symbols to 1e-4.
 - `detect`, `Detection`, `rate.find_baud`: the feed-forward estimates `Acquire` runs (rate, timing, modulation, offset,
   phase); blind analysis uses them too.

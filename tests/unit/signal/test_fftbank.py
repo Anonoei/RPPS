@@ -88,12 +88,13 @@ def test_hops_batched_or_one_at_a_time_give_the_same_channels(rng, monkeypatch):
         assert all(len(a) == len(b) and np.allclose(a, b, atol=1e-5) for a, b in zip(ref, got)), (batch, cut)
 
 
-def test_the_bank_on_a_device_gives_the_host_channels(rng):
-    """device=True is the GPU of rpps._accel.device() (CuPy), the host without one: either way the same samples"""
+def test_the_bank_on_a_device_gives_the_host_channels(rng, monkeypatch):
+    """gpu=True is the GPU of rpps._accel.gpu() (the host without one): either way the same samples"""
+    monkeypatch.setattr(rp.signal.settings.fftbank, "GPU_MIN", 0)
     x = (rng.standard_normal(1 << 17) + 1j*rng.standard_normal(1 << 17)).astype(np.complex64)
     chans = [(-2e6, 1.0e6), (1.5e6, 0.8e6)]
     outs = []
     for device in (False, True):
-        bank = rp.signal.FFTBank(8e6, chans, device=device)
+        bank = rp.signal.FFTBank(8e6, chans, gpu=device)
         outs.append([np.concatenate((a, b)) for a, b in zip(bank.step(x), bank.flush())])
     assert all(len(a) == len(b) and np.allclose(a, b, atol=1e-4) for a, b in zip(*outs))

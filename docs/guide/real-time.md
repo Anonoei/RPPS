@@ -1,5 +1,7 @@
 # Real time
 
+For every way to make a chain faster (settings, definitions, environment variables, GPUs), see [Speed](speed.md).
+
 ```python
 # docs: skip
 blocks = rp.source.Device("hackrf", cf=915e6, Fs=10e6)(65536).threaded(drop=True)  # the radio is read in a thread of its own
@@ -30,13 +32,21 @@ print(out.stream.realtime(window=2)) # one number, over the last 2 s of signal: 
 - **Effort.** `rp.set_effort("fast" | "balanced" | "max")`, `with rp.effort(...)`, `RPPS_EFFORT` or
   `rpps rx --effort` trade speed for recovered SNR: decoder iterations, exact or max-log demapping, the timing
   interpolator. The levels and their measured gains are in [`rpps`](../api/rpps.md#rpps._effort).
+- **Memory.** What a receiver keeps stops growing: the newest of its control log, reports and untaken messages stay
+  (`rpps.profile.settings.runner`; `stream.control.log.dropped` counts what went), and a loaded code unused for two
+  minutes is dropped (`rpps.code.settings.coding`). Reading or collecting more than the free physical memory holds
+  raises `rp.errors.OutOfMemory` first ([`RPPS_MAX_MEMORY`](speed.md#environment-variables)). To make sure an
+  unattended receiver never swaps or takes the machine with it, give it a hard limit from outside, as with
+  `systemd-run --user -p MemoryMax=4G -p MemorySwapMax=0 ...`.
 - **Gaps.** Samples the radio lost (an overrun) and blocks `threaded(drop=True)` discarded are counted in `meta.pos`, at
   the source and through every stage, so positions and `meta.time_of(k)` stay true to time across a gap;
   `out.stream.dropped` is how many source samples were lost. `Device` dates the stream from the radio's clock where it
   timestamps its samples (else the host's).
-- **GPUs.** A frame-parallel region's kernels run on any array module: `xp, _ = rpps._accel.device()` gives CuPy
-  (built for CUDA or ROCm/HIP; nothing in RPPS names a vendor) or numpy without a GPU, and
-  `Parallel("thread", xp=xp)` runs the region on it, one upload and one download a batch. How the hand-off works:
+- **Measure the machine.** `python -m rpps bench` reports what each GPU does against its CPU, and what its drive
+  reads and writes ([Measuring the machine](speed.md#measuring-the-machine)).
+- **GPUs.** With `pip install rpps[gpu]` (WebGPU: the graphics driver's Vulkan, DirectX 12 or Metal; no CUDA or ROCm),
+  `Parallel("thread", gpu=True)` decodes a frame-parallel region's LDPC, BCH and demapping on the GPU, and runs on
+  the host without one. How it works:
   [`rpps.parallel`](../api/parallel.md).
 - **Only what you need.** `profile.rx(kinds={...})` builds only the steps the wanted messages need.
 

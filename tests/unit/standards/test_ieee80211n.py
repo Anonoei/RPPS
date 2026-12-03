@@ -360,7 +360,8 @@ def test_ieee80211n_interleaver(nbpsc, ncol, carriers, nrot, rng):
 LDPC_CASES = [(52, "1_2", 0), (208, "3_4", 0), (624, "2_3", 0), (1248, "5_6", 0), (104, "1_2", 1)]
 LDPC_OCTETS = (1, 14, 40, 70, 90, 100, 130, 150, 200, 230, 260, 300, 500, 1000, 2000)
 
-@pytest.mark.parametrize("ncbps,rate,stbc", LDPC_CASES)
+@pytest.mark.parametrize("ncbps,rate,stbc", [pytest.param(*c, marks=pytest.mark.slow) if c[0] == 208 else c
+                                             for c in LDPC_CASES])
 def test_ieee80211n_ldpc_ppdu(ncbps, rate, stbc, rng):
     """The segmented definition sends what the text's PPDU encoding process sends, over every range of table 13, and
     decodes it"""

@@ -96,7 +96,9 @@ What is in each part of RPPS, and what is not yet.
     - [X] Generic operators for amateur, land mobile, HF, satellite and broadcast signals (`python -m rpps ls profile`)
     - [ ] The rest: [Systems without a profile](#systems-without-a-profile)
 - [X] [Parallel](https://github.com/Anonoei/RPPS/tree/main/src/rpps/parallel): a profile's per-frame work on threads or processes, batch kernels
-    - [X] GPU (CUDA or ROCm/HIP through CuPy): LDPC, BCH, demapping, the DVB-S2 region end to end
+    - [X] GPU (WebGPU through wgpu-py): LDPC, BCH, demapping, the front, FFTBank
+    - [ ] CUDA / ROCm backend for compute hardware (the same operations, `rpps._gpu`; the CuPy kernels are in git history before
+      the move to WebGPU)
     - [ ] FPGA backend
 - [X] [Analysis](https://github.com/Anonoei/RPPS/tree/main/src/rpps/analysis): blind survey and identification of unknown signals
     - [X] Signals in a capture (`survey`, `find_signals` read by level, a streaming `Finder`, `measure_band`), symbol rate, modulation (PSK/QAM/APSK, FSK index, CPM/SOQPSK offline), OFDM and its pilots, TDMA bursts, their kinds and their time plan
@@ -148,8 +150,7 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
   audio devices; transmitting packets that cross frames with a pointer inside the data (CCSDS space packets, MPE/ULE
   sections), DVB-S2 with null-packet deletion or ISSY; `projects/` using the library's profiles; `dvbs2/normal` dummy
   frames (received, but reported as having no table row; none transmitted); positions and gaps in the parallel runner's
-  output; MPower and Oerder & Meyr on a GPU a group of windows a launch (each window is a launch and a wait now: slower
-  than the host); an FPGA backend.
+  output; an FPGA backend.
 
 ## Systems without a profile
 

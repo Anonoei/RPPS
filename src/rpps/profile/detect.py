@@ -44,6 +44,9 @@ loaded by name (rp.profile.load).
 """
 import numpy as np
 
+from .. import events
+from .runner import Reporting
+from . import settings
 from .. import _config
 from ..base.control import of
 from ..base.meta import Stream
@@ -107,7 +110,7 @@ class Detect:
         return bool((set(self.params) | learned) - set(given))
 
 
-class DetectRunner:
+class DetectRunner(Reporting):
     """The receive side of a profile with "detect" (see module). profile: the Profile; how: keyword arguments of
     `Profile._receiver` for its candidates' runners"""
     def __init__(self, profile, how, kinds=None):
@@ -118,6 +121,11 @@ class DetectRunner:
             raise ConfigError(f"profile {profile.name}: \"detect\" needs a profile loaded by name (rp.profile.load)")
         self.candidates, self.window = self._candidates()
         self._profiles = {}
+        self.reset()
+
+    def reset(self):
+        """Ready for a new stream: it searches again (the candidates' loaded profiles are kept)"""
+        self._said = ()
         self.found = None       # The params in use, None while searching
         self.chain = None       # The chosen receiver
         self._held = None       # Samples from `_at` not yet run
@@ -128,6 +136,7 @@ class DetectRunner:
         self._start = 0         # Position the chain started at
         self._good = self._misses = 0
         self._msgs = []
+        return self
 
     def __repr__(self):
         return f"<DetectRunner {self.name}: " + (f"{self.found}, {self.chain!r}>" if self.chain else
@@ -261,7 +270,7 @@ class DetectRunner:
 
     # ---- the stream
 
-    def __call__(self, data, fields=None):
+    def _call(self, data, fields=None):
         if fields is not None:
             raise ConfigError(f"{self.name}: fields are for transmitting")
         x = np.asarray(data.data)
@@ -331,10 +340,11 @@ class DetectRunner:
                 self._good += 1
             if self.kinds is None or m.kind in self.kinds:
                 self._msgs.append(m)
+        del self._msgs[:-settings.runner.MESSAGES] # (never taken: the newest are kept)
         self._meta.stream.est.update(self._sub.est)
         return out
 
-    def take_messages(self):
+    def _new_messages(self):
         """The frames the chosen chain decoded since the last call, by position"""
         out, self._msgs = self._msgs, []
         return sorted(out, key=lambda m: m.sample)

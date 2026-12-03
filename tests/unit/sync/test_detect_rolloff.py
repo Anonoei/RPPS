@@ -26,6 +26,15 @@ def test_the_matched_filter_is_the_spectrums_nearest_standard(beta):
     assert det.beta in settings.rate.ROLLOFFS
     assert abs(det.beta - beta) <= 0.05 + 1e-9
 
+def test_a_short_spectrum_reading_high_does_not_decide_alone(monkeypatch):
+    """On 2048 symbols the spectrum reads 0.35 as 0.5 or more in half the draws: the others are still tried"""
+    seen = []
+    real = acquire.track_timing
+    monkeypatch.setattr(acquire, "find_rolloff", lambda *a, **k: (0.54, 0.1))
+    monkeypatch.setattr(acquire, "track_timing", lambda x, sps, beta, *a, **k: (seen.append(beta), real(x, sps, beta, *a, **k))[1])
+    det = sync.detect(qpsk(0.35, n=2048, snr=25), 1.0, ["qpsk"], baud=1/SPS)
+    assert set(seen) == {*settings.acquire.BETAS, 0.5} and det.beta == 0.35
+
 def test_without_a_spectrum_the_fixed_roll_offs_are_tried(monkeypatch):
     seen = []
     real = acquire.track_timing

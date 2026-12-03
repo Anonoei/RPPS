@@ -50,6 +50,11 @@ jobs:
       - name: Fast tests
         run: python -m pytest -q -n auto -m "not slow" --durations=10
 
+      - name: Slow tests
+        # Over 30 s each: left out above so a local run stays quick, and run once here
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: python -m pytest -q -n auto -m slow --durations=10
+
       - name: Oracle tests against scipy
         # scipy is not a dependency; the tests that compare against it (marked `oracle`) use pytest.importorskip, so
         # they skip above and run here
@@ -57,6 +62,36 @@ jobs:
         run: |
           python -m pip install -e ".[oracle]"
           python -m pytest -q -m oracle -rs
+
+  gpu:
+    # The GPU kernels on software adapters: the shaders compile and agree with the host
+    name: GPU kernels (software adapter) on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: # lavapipe's Vulkan on Linux, WARP's DirectX 12 on Windows
+        os: [ubuntu-latest, windows-latest]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        env:
+          RPPS_REQUIRE_NATIVE: "1"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[viz,test,gpu]"
+      - name: Software Vulkan
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+      - name: Device tests
+        env:
+          RPPS_GPU: wgpu
+        run: python -m pytest -q -n 2 tests/unit/parallel tests/unit/sync/test_matrack.py tests/unit/sync/test_front_device.py tests/unit/signal/test_fftbank.py
 
   no-native:
     # The fast tests with the C++ kernels off (the Python loops they replace): several times slower, so a job of its own.

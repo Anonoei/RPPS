@@ -39,3 +39,5 @@ def config_layer(_process_state):
     extra = list(_config._EXTRA)
     yield rp.add_config_path
     _config._EXTRA[:] = extra
+
+os.environ.setdefault("RPPS_CONFIG_CACHE", "0") # (nor on a snapshot it built)

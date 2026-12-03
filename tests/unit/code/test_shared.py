@@ -45,7 +45,7 @@ def test_a_blind_profile_shares_the_codes_it_loads(rng):
         seen.append(rp.code.coding.search_memo() is not None)
         raise KeyboardInterrupt
     with pytest.raises(KeyboardInterrupt):
-        rp.analysis.profile(rp.source.Memory(z, Fs=1e6), blind=False, blocks=2, hint=hint)
+        rp.analysis.profile(rp.source.Memory(z, Fs=1e6), blind=False, seconds=2*16384/1e6, hint=hint)
     assert seen == [True] and rp.code.coding.search_memo() is None
 
 def test_a_search_resolves_the_shipped_profiles_once(monkeypatch):

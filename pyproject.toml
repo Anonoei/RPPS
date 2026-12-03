@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rpps"
-version = "0.8.2"
+version = "0.9.0"
 description = "RF Parameter Processor Suite"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -34,7 +34,8 @@ dependencies = ["numpy>=2.0", "pysdrlib>=0.6.0"]
 
 [project.optional-dependencies]
 viz = ["matplotlib"]
-test = ["pytest", "pytest-xdist", "coverage>=7.10"]
+gpu = ["wgpu>=0.31"]
+test = ["pytest", "pytest-xdist", "coverage>=7.10", "jsonschema"] # jsonschema: the definitions against `rpps schema`
 oracle = ["scipy"] # only the tests that check against it: RPPS itself must not need it
 docs = ["zensical>=0.1.3", "mkdocstrings-python>=2.0"]
 dev = ["rpps[viz,test,oracle,docs]", "twine", "build", "bumpver"]
@@ -54,10 +55,11 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "rpps.source" = ["*.lua"]
+"rpps._gpu.webgpu" = ["*.wgsl"]
 
 
 [tool.bumpver]
-current_version = "0.8.2"
+current_version = "0.9.0"
 version_pattern = "MAJOR.MINOR.PATCH"
 commit_message = "bump version {old_version} -> {new_version}"
 tag_message = "{new_version}"
@@ -96,7 +98,7 @@ testpaths = ["tests/unit"]
 pythonpath = ["src", "tests"]
 addopts = "--strict-markers --strict-config --dist=worksteal"
 markers = [
-    "slow: takes more than a few seconds",
+    "slow: takes over about 30 s; CI runs these in one job",
     "kernels: over a minute with the C++ kernels off (the no-kernel CI pass leaves it out; it runs in the others)",
     "native: compares the C++ kernels with the Python reference (tests/unit/native)",
     "oracle: compares against scipy (pytest.importorskip); CI runs these again with scipy installed",

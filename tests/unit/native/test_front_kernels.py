@@ -42,13 +42,14 @@ def test_native_preamble_metric_equals_the_numpy_one():
     from rpps import _accel
     rng = np.random.default_rng(7)
     for L in (1, 7, 26, 255):
-        y = rng.normal(size=20000) + 1j*rng.normal(size=20000)
+        y = (rng.normal(size=20000) + 1j*rng.normal(size=20000)).astype(np.complex64)
         y[3000:3000 + L] *= 4
-        pre = np.exp(2j*np.pi*rng.random(L))
+        pre = np.exp(2j*np.pi*rng.random(L)).astype(np.complex64)
         c, m = _accel.native.preamble_metric(y, pre, float(np.sum(np.abs(pre)**2)))
-        want_c = np.correlate(y, pre, "valid")
-        cs = np.concatenate(([0.0], np.cumsum(np.abs(y)**2)))
+        wide = y.astype(np.complex128) # (the reference in double: its running sum must not drift)
+        want_c = np.correlate(wide, pre, "valid")
+        cs = np.concatenate(([0.0], np.cumsum(np.abs(wide)**2)))
         e = cs[L:] - cs[:-L]
         want_m = np.abs(want_c)/np.sqrt(np.maximum(e, 1e-30)*np.sum(np.abs(pre)**2))
-        np.testing.assert_allclose(c, want_c, rtol=1e-9, atol=1e-9)
-        np.testing.assert_allclose(m, want_m, rtol=1e-8, atol=1e-9)
+        np.testing.assert_allclose(c, want_c, rtol=1e-5, atol=1e-5*np.sqrt(L)) # (single precision)
+        np.testing.assert_allclose(m, want_m, rtol=1e-5, atol=1e-5)

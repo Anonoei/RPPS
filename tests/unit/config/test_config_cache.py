@@ -154,14 +154,14 @@ def test_a_save_goes_in_the_snapshot_too(root, cache):
 
 def test_the_cache_command(root, cache, capsys):
     from rpps.cli import main
-    assert main(["cache", "--status"]) == 1 # (none yet)
+    assert main(["cache", "status"]) == 1 # (none yet)
     assert main(["cache", "--no-bytecode"]) == 0
     assert "definition files" in capsys.readouterr().out
-    assert main(["cache", "--status"]) == 0
+    assert main(["cache", "status"]) == 0
     write(root, "mine", 9)
-    assert main(["cache", "--status"]) == 1
-    assert main(["cache", "--rebuild", "--no-bytecode"]) == 0
-    assert main(["cache", "--clear"]) == 0
+    assert main(["cache", "status"]) == 1
+    assert main(["cache", "build", "--no-bytecode"]) == 0
+    assert main(["cache", "clear"]) == 0
     assert not list(cache.glob("config-*.json"))
 
 
@@ -235,3 +235,13 @@ def test_the_cache_answers_as_the_files_do(how, tmp_path, monkeypatch):
         assert _observe() == files, "from the snapshot, again"
     finally:
         rp.config_cache(False)
+
+def test_a_built_snapshot_is_used_without_being_asked_for(root, cache, monkeypatch):
+    monkeypatch.setattr(_config, "_AUTO", True)
+    _config._drop()
+    assert _config._snap() is None # (none built)
+    _config.snapshot()
+    write(root, "mine", 9) # (changed since: the next process builds it again)
+    _config._drop()
+    assert poly("mine") == 9
+    assert _config._snap() is not None and not _config.snapshot_status()["changed"]

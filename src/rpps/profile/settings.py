@@ -9,6 +9,15 @@ workers read this file. What never changes (a standard's numbers, a value a C++ 
 class chart: # rpps.profile._chart
     DEPTH = 6 # Definitions used by definitions, followed this far
 
+class chart_render: # rpps.profile._chart_render, the page's flow chart [px]
+    WIDTH = 260  # a step's box
+    HEIGHT = 72
+    GAP = 30     # under a box, for the edge to the next
+    BETWEEN = 48 # between two branches
+    END = 28     # a start or end terminator's height
+    PAD = 14     # inside a branch's frame
+    LINE = 36    # characters of a branch's condition a line
+
 class check: # rpps.profile._check
     BYTES = 4096   # A loopback's data, unless the profile or the caller says
     CHUNK = 64     # Bits of the sent data looked for in what comes out, piece by piece
@@ -22,3 +31,9 @@ class decoder: # rpps.profile.decoder
 class runner: # rpps.profile.runner
     MIN_SEGMENT = 1024 # Items at the re-run span's first step per piece, at least
     MAX_REWINDS = 256  # Re-runs in one call before late changes are only reported
+    # What a long stream would otherwise keep for ever (the oldest go first):
+    KEYS = 16384      # publications remembered, so a re-run doesn't apply one twice
+    LOG = 65536       # entries of the control log and of its reports (`stream.control`)
+    ANCHORS = 65536   # of each step's position map
+    MESSAGES = 262144 # decoded and not yet taken (`take_messages()`)
+    FRAMES = 4096     # frames a branch reading part of them keeps the positions of

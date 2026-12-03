@@ -23,7 +23,7 @@ its page in `zensical.toml`'s nav (the build prints the list).
 ```
 git clone https://github.com/Anonoei/RPPS && cd RPPS
 python tools/builder.py -s        # pip install -e ".[dev]"
-python tools/builder.py -c        # build the C++ kernels in place (C++17 compiler)
+python tools/builder.py -c        # build the C++ kernels in place (C++17; RPPS_BUILD_JOBS files at once)
 python tools/builder.py -t        # pytest
 ```
 
@@ -53,7 +53,7 @@ projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 
 data/                captures (git-ignored)
 tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
                      benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
-                     finder, effort, lte, parallel, device, resample, catalogue), fuzz.py (damaged signals into the tools); each takes --save, --update-baseline and --check
+                     finder, effort, lte, parallel, gpu, resample, catalogue), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
                      (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
 setup.py             builds the native module and copies config/
 ```
@@ -95,11 +95,11 @@ must answer or raise an error they mean to. A failure prints the seed that repea
 
 ## Native kernels
 
-`rpps._native` (C++17, pybind11, `csrc/rpps_native/*.cpp`) holds the per-sample loops and decoders (AGC, Costas, timing,
+`rpps._native` (C++17, pybind11, `csrc/rpps_native/`) holds the per-sample loops and decoders (AGC, Costas, timing,
 equalizers, IIR sections, the one-pole loops of the `loops` packages, Viterbi, BCJR, LDPC, polar list decoding, RS, BCH, demapping, resampling, FIR decimation, carrier and
-frame sync), bit-level work on hard bits (`bits.cpp`: the Hamming distance to a word at every position, bit destuffing;
+frame sync), bit-level work on hard bits (`math/bits.cpp`: the Hamming distance to a word at every position, bit destuffing;
 `rpps.math.bits.distance`, `find`, `unstuff`) and the blind
-tools' slow loops (`analysis.cpp`). Without a compiler the build warns and RPPS runs its Python loops.
+tools' slow loops (`analysis/`). Without a compiler the build warns and RPPS runs its Python loops.
 
 **The Python loop is the reference.** Every kernel's Python version stays in the stage that calls it, and tests compare the
 two (`tests/unit/native/`, `tests/unit/parallel/`): a kernel changes speed, never results beyond rounding.
@@ -111,81 +111,66 @@ Stages look `rpps._accel.native` up when they run, so tests can switch it off.
 | `RPPS_REQUIRE_NATIVE=1` | a failed native build is an error (CI and wheels) |
 | `RPPS_THREADS=n` | threads for kernels and executors that spread work |
 | `RPPS_CONFIG` | extra config directories |
-| `RPPS_VITERBI_ISA=generic\|avx2\|avx512` | the vector path of the batch Viterbi (else the widest the CPU has) |
-| `RPPS_NO_LANES=1` | batch Viterbi one sequence at a time |
-| `RPPS_NO_GFNI=1` | the scalar loop of the blind Reed-Solomon count |
+| `RPPS_SIMD=generic\|avx2\|avx512` | cap the vector paths (never above the CPU's); the shared hot loops take the first value they see |
+| `RPPS_NO_LANES=1` | batch Viterbi, LDPC min-sum and max-log SISO one word at a time |
+| `RPPS_BUILD_JOBS=n` | files the build compiles at once (default: one a CPU) |
 
-**Vector paths.** A kernel with an AVX2, AVX-512 or GFNI path marks it `RPPS_TARGET`, picks it at run time
-(`simd.hpp`) and keeps a portable loop, which is all `CPPFLAGS=-DRPPS_NO_SIMD` builds.
+**Layout.** One folder per package the kernels serve (`signal/`, `sync/`, `wave/`, `symbol/`, `code/`, `math/`,
+`analysis/`), with `core/` (shared helpers, the thread pool, the module) and `simd/`. A kernel file is
+`namespace rpps::<name>` with its functions in an anonymous namespace and a `bind(m)`.
 
-Adding one: write `csrc/rpps_native/<name>.cpp` with `register_<name>(m)`, declare it in `common.hpp`, call it from
-`module.cpp` (`setup.py` globs `*.cpp`); keep the Python fallback behind `_accel.native`; release the GIL for anything long;
-test it against the Python loop.
+**Compile units.** pybind11's headers cost seconds in every file compiled, so `setup.py` compiles `units/*.cpp`, each
+including several kernel files, plus the two builds of the hot loops.
+
+**Vector paths** (`simd/`). A kernel with an AVX2, AVX-512 or GFNI path marks it `RPPS_TARGET`, picks it by
+`simd_level()` (`cpu.hpp`) and keeps a portable loop, which is all `CPPFLAGS=-DRPPS_NO_SIMD` builds. Loops several
+kernels share, or that need compiler vectorisation for AVX2, go in `loops.inl`, built twice (`dispatch.hpp`). Only
+that AVX2 build has the FMA flag, and only `madd8` (the resampler's reads) may use it.
+
+Adding one: write `csrc/rpps_native/<package>/<name>.cpp`, include it in one of `units/*.cpp`, add `<name>` to the list
+in `core/module.cpp`; keep the Python fallback behind `_accel.native`; release the GIL for anything long; test it against
+the Python loop and add a case to `tools/bench_kernels.py`.
 
 **Where a kernel's Python side lives.** A kernel that is a primitive on plain arrays (bits, correlation, interpolation,
 GF(2) elimination) sits behind a wrapper in `rpps.math` or `rpps.signal` that holds the Python reference, and stages call
 the wrapper (`rpps.math.bits.distance` serves FrameSync, HDLC and blind framing). A kernel for one stage's loop stays
 behind that stage until a second caller appears, then moves down to a wrapper. Don't generalize a kernel ahead of
-its second caller. Portable bit helpers (`ctz64`, `popcount64`) are in `common.hpp`.
+its second caller. Portable bit helpers (`ctz64`, `popcount64`) are in `core/common.hpp`.
 
 Pitfalls found the hard way:
 - **`long long` loop and tap indices.** CPython builds with `-fno-strict-overflow`, so `int` indices are not widened: 3x
   slower inside the module.
-- **`target_clones("avx2", "default")` only**, behind `#if` for GCC (MSVC has neither it nor `__builtin_*`; `common.hpp` has
-  portable helpers such as `ctz64`). `"arch=haswell"` made the 4-accumulator dot product 40% slower (FMA lengthens the chain).
+- **A bigger compile unit inlines less.** A helper taking a lambda, called per sample, can stop being inlined (10%
+  on `rotate_line`): mark it `RPPS_FORCE_INLINE`. A shared copy-out helper made `bit_unstuff` 3x slower.
+- **FMA lengthens a dot product's dependency chain:** don't add it without more accumulators and a benchmark.
 - **Size `parallel_for` chunks by work** (about 128k multiply-adds), not items; the pool is persistent and reset after a fork.
 - **Keep BLAS products out of per-block paths:** OpenBLAS spins between calls and slows everything around it
   (`OPENBLAS_NUM_THREADS=1` shows it).
-- **Benchmark best-of-N in one process** (`tools/bench_stages.py`, `bench_parallel.py`, `bench_resample.py`).
+- **Benchmark best-of-N in one process** (`tools/bench_kernels.py`, whose hashes also show a change kept every output bit; `bench_stages.py`,
+  `bench_parallel.py`, `bench_resample.py`).
 
 ## Device kernels (GPU)
 
-A parallel region runs on a GPU through CuPy (`rpps._accel.device()`, `rpps.parallel`), built for CUDA or for ROCm/HIP with
-one API; nothing in RPPS names a vendor. CuPy is not a dependency: keep it in its own environment.
+The GPU is reached through wgpu-py (`pip install -e ".[dev,gpu]"`), which uses the graphics driver's Vulkan, DirectX 12
+or Metal: no CUDA or ROCm. wgpu is an optional extra; nothing imports it until a device is asked for.
 
-```
-pyenv virtualenv 3.12.11 rpps-gpu && pyenv shell rpps-gpu
-pip install -e ".[dev]"
-pip install cupy-cuda12x                                        # NVIDIA: a wheel
-CUPY_INSTALL_USE_HIP=1 ROCM_HOME=/opt/rocm HCC_AMDGPU_TARGET=gfx1152 pip install --no-binary cupy cupy   # AMD: from source
-```
-
-The ROCm build needs hipcub, rocthrust, hiprand/rocrand and hipfft/rocfft installed; `HCC_AMDGPU_TARGET` is the GPU's
-`gfx` name (`rocminfo`). With CuPy present, the tests in `tests/unit/parallel/` run every kernel on the GPU as
-well as on the pretend device (`tests/support/fakedevice.py`, which CI uses); `RPPS_DEVICE=none` leaves the GPU out.
-
-- **Array kernels** use only what numpy and cupy share (`xp`). **Device kernels** of their own (`LdpcDecode`,
-  `BchDecode`, `Demap`) are portable CUDA C that NVRTC and hiprtc both compile (`rpps.base.kernel.device_functions`): no
-  warp intrinsics or warp-width assumptions, no vendor headers. On numpy, or a module without kernels (fakedevice), they
-  run the host decoder, which stays the reference.
-- They compute in float32 (consumer GPUs run float64 at a fraction of the rate): tests compare decisions where the host
-  converges, and frame failures at the waterfall within a margin.
-- Measure with `python tools/bench_device.py` (per kernel, host against device, by batch size) and
-  `python tools/bench_parallel.py 64 4 --device --batch 16` (the DVB-S2 region end to end), on an idle machine: the host
+- **Layout.** `rpps._gpu` documents the operations a backend gives; `rpps/_gpu/webgpu/` is the one backend, a `.wgsl`
+  file beside the Python that runs it. Callers (`rpps.symbol.kernels`, `rpps.code.kernels`, `rpps.sync`,
+  `rpps.signal.fftbank`) keep their host path, the reference.
+- **Single precision** throughout: tests compare decisions where the host converges, frame failures at the waterfall
+  within a margin. WGSL has no 64-bit integers or doubles; instants are two words of 32.32 fixed point. Its `sin` and
+  `cos` are inexact, so twiddles and phase lines come from the host.
+- **Tests** that need a GPU use `tests/support/gpu.py` and skip without one. `RPPS_GPU=none` leaves the GPU out;
+  `RPPS_GPU=wgpu` insists, and takes a software adapter (Mesa's lavapipe).
+- **One submission, one wait:** each costs far more than a small dispatch, so what an operation reads goes in the
+  submission of its dispatches (`Core.run(steps, reads=...)`). Its tuning numbers are in `rpps/_gpu/settings.py`.
+- **Measure a shader change against the old one.** Keeping values in private arrays to avoid recomputing them made the
+  demapper up to three times slower on an integrated GPU.
+- **Bind groups** are cached by buffer identity only for buffers the backend keeps (`Core.step`): a stream's own are
+  freed, and Python reuses their ids.
+- Measure with `python tools/bench_gpu.py` (per kernel, host against device, by batch size) and
+  `python tools/bench_parallel.py 64 4 --gpu --batch 16` (the DVB-S2 region end to end), on an idle machine: the host
   side uses every core, so a busy one flatters the GPU.
-
-Pitfalls found the hard way:
-- **The batch is the fastest axis** in a device kernel's arrays (LDPC's `total[N, B]`, `r[E, B]`): neighbouring threads
-  then touch neighbouring words. Codeword-major, the same kernel was 11-13x slower once the batch outgrew the cache.
-- **Compact what is done.** A wavefront runs while any of its lanes works: LDPC moves the codewords still decoding into
-  a narrower array as others converge, else a few stragglers cost a whole batch every iteration.
-- **No boolean indexing or `bool()` in a device path:** each is a search and a wait for the device. Index with integer
-  constants (`Gather`), and read back once per loop at most.
-- **float64 is slow on consumer GPUs** (the generic array demapper was 3x slower than the C++ one until it had a float32
-  kernel of its own).
-- **An integrated GPU shares the CPU's power:** with every core busy the Radeon 860M held 800-900 MHz of its 3000
-  (158 GFLOP/s SGEMM, 16 GB/s), so a GPU path that wins on an idle machine can tie with the CPU on a loaded one, and a
-  CPU front competes with a GPU region inside one receiver. Check `pp_dpm_sclk` (or `rocm-smi --showclocks`) and the
-  load before trusting a number.
-- **A front stage that tracks window by window waits on the device every window.** `OerderMeyr` and `MPower` with
-  `device=True` measure each window with one reduction and read the sums back before the tracker can place the next
-  window: on the 860M, with 1 ms windows, the DVB-S2 receiver was 1.3x slower with both on the device than with the C++
-  host paths. `MatTrack` (`timing: mat`) measures a group of windows a launch and wins (16%). Batch a group of windows
-  before moving a front stage to a device.
-- **ROCm packages out of step:** a hipcub newer than rocprim fails CuPy's build (`segmented_reduce_config_selector`). Build
-  against the hipcub release that matches rocprim (`HIPCUB_VERSION` = `ROCPRIM_VERSION` in their `*_version.hpp`), for
-  example by pointing `ROCM_HOME` at a copy of `/opt/rocm` made of links with that hipcub's headers in `include/hipcub`.
-
 
 ## Settings
 
@@ -215,7 +200,8 @@ Where a test goes (`policy/test_test_layout.py` holds the folder rules):
 File names are unique across the folders, and say the subject.
 
 ```
-python -m pytest -n auto -m "not slow"                       # the fast tests (CI runs this)
+python -m pytest -n auto -m "not slow"                       # the fast tests (every CI job)
+python -m pytest -n auto -m slow                             # the long ones (one CI job)
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"   # the Python loops
 python -m pytest -m oracle                                   # the scipy comparisons (needs .[oracle])
 python -m pytest tests/unit/sync                             # one package
@@ -229,9 +215,34 @@ one thread (`tests/unit/conftest.py`), so the machine stays usable; `RPPS_TEST_W
 An idle worker takes tests queued on a busy one (`--dist=worksteal`, in `pyproject.toml`): a few tests take most of the
 time.
 
+The analysis tests have a folder for each part of `rpps.analysis`, so a change runs on its own
+(`python -m pytest -n auto tests/unit/analysis/spectrum`):
+
+| Changed in `src/rpps/analysis/` | Run in `tests/unit/analysis/` |
+|---|---|
+| `burst/` | `burst` |
+| `code/` | `code`, `identify`, `signal_profile` |
+| `framing/` | `framing`, `identify`, `signal_profile` |
+| `identify/`, `catalogue.py` | `identify`, `signal_profile` |
+| `modulation/` | `modulation`, `signal_profile` |
+| `sequence/` | `sequence`, `identify`, `signal_profile` |
+| `spectrum/` | `spectrum`, `identify`, `signal_profile` |
+| `signal_profile/` | `signal_profile` |
+
+A change to a C++ kernel the analysis uses also runs `tests/unit/native/test_analysis.py`.
+
+`python tools/check.py` picks the tests and benchmarks for the files changed (`--base dev` for the whole branch, `-n` to
+see the choice) and runs the tests and accuracy benchmarks side by side.
+
+`python tools/compare.py REF <bench>` measures speed against another commit, running the two alternately so that the
+rest of the machine's work falls on both alike.
+
+`python tools/find_regression.py GOOD --test <node id>` (or `--bench <name>`) finds the commit a test or a benchmark got worse
+at, searching by halves in a temporary worktree.
+
 | Marker | Meaning |
 |---|---|
-| `slow` | more than a few seconds even with the kernels; not run in CI |
+| `slow` | over about 30 s with the kernels in a parallel run; left out of the fast tests, run by one CI step (Linux, 3.12) |
 | `kernels` | over a minute without the kernels; left out of the no-kernel run |
 | `native` | everything in `tests/unit/native/` (set by its `conftest.py`); skipped without the kernels |
 | `oracle` | compares against scipy through `pytest.importorskip`; skipped without it |

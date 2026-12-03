@@ -32,7 +32,7 @@ from .. import _config
 from ..base.data import Data
 from ..base.types import Rep
 from ..errors import ConfigError, ConfigWarning
-from .catalogue import info, variants
+from .catalogue import info, unreachable, variants
 from .profile import load
 from . import settings
 
@@ -45,6 +45,7 @@ class Check:
     def __init__(self, ref, file=None):
         self.ref, self.file = ref, file
         self.errors, self.warnings, self.steps = [], [], []
+        self.unreachable = None # Why a blind search never names it (rp.profile.unreachable): not a mistake
         self.transmits, self.variants, self.loopback = None, 0, None
 
     @property
@@ -63,6 +64,8 @@ class Check:
             out.append("transmits: " + ("yes" if self.transmits is True else f"no ({self.transmits})"))
         if self.loopback is not None:
             out += _loop_text(self.loopback)
+        if self.unreachable:
+            out.append(f"note: a blind search never names it: {self.unreachable}")
         for kind, items in (("warning", self.warnings), ("error", self.errors)):
             out += [f"{kind}: {x}" for x in items]
         n = f"{self.variants} variant{'s' if self.variants != 1 else ''}, " if self.variants else ""
@@ -171,6 +174,9 @@ def _check(full, domain, name, file, loopback, n_bytes, params):
                 found.transmits = True
             except Exception as e:
                 found.transmits = str(e)
+    if found.ok:
+        with _noting(found):
+            found.unreachable = unreachable(name)
     if loopback and found.ok:
         if found.transmits is not True:
             found.loopback = {"error": "it does not transmit"}

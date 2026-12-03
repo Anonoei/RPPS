@@ -31,6 +31,11 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import os
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"): # (one BLAS thread a worker)
+    os.environ.setdefault(_v, "1")
+
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -164,7 +169,7 @@ def main(argv=None):
     ap.add_argument("--esn0", type=float, nargs="+", default=[10.0, 6.0, 3.0])
     ap.add_argument("--symbols", type=int, nargs="+", default=[8192, 32768, 131072])
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--jobs", type=int, default=_bench.default_jobs())
     _bench.add_args(ap)
     a = ap.parse_args(argv)
     jobs = [(c, e, n, a.seed) for c in a.cases for e in a.esn0 for n in sorted(a.symbols)]

@@ -1,10 +1,10 @@
 """Scans of hard bits for block / LDPC codes, whiteness and Reed-Solomon (rpps.analysis.identify)"""
 import copy
 import functools
-import hashlib
 
 import numpy as np
 
+from ... import _accel
 from ...math.gf2 import systematic
 from ...math.prob import deviance_z
 from ...code.coding import puncture_period, mismatch, cached
@@ -61,6 +61,76 @@ def scan_block(bits, fails, r, n, name, tag=None, max_offsets=None):
 
 _BLOCKS: dict = {} # (config state, name) -> `config_blocks`' entry, or None
 
+_PARTS: dict = {} # (config state, name) -> `_parts`' entry, or None
+
+def scan_frames(rows, offsets):
+    """The configured block codes (and product codes) whose words start with the frames' payloads
+
+    rows: (frames, bits) hard bits, each frame's payload; offsets: how far into it a first word may start. A code's words
+    are taken end to end from there. A product code is scored on the rows of its words and on their columns, each a check of its
+    own (a whole word of thousands of bits passes only without a bit error), and both must hold. Returns Hypotheses, those
+    that stand out, params["product"] saying which are product codes
+    """
+    from ... import _config
+    from ...math.prob import z_critical
+    rows = np.asarray(rows, dtype=np.uint8)
+    state = _config.state()
+    hyps, trials = [], 0
+    if not rows.size or not 0.1 < rows.mean() < 0.9: # (constant bits, a fill, hold any linear code's checks)
+        return hyps
+    for name in _block_names(state):
+        hint = _length_hint(name, state)
+        if hint is not None and hint > rows.shape[1]:
+            continue
+        if (state, name) not in _PARTS:
+            _PARTS[(state, name)] = _parts(name, state)
+        entry = _PARTS[(state, name)]
+        if entry is None:
+            continue
+        n, r, passes = entry
+        p0 = 2.0**-r
+        for off in offsets:
+            w = (rows.shape[1] - off)//n
+            if w < 1:
+                continue
+            sets = passes(rows[:, off:off + w*n].reshape(-1, n))
+            if min(len(ok) for ok in sets) < settings.scans.SCREEN_WORDS:
+                continue
+            trials += 1
+            frac = min(float(ok.mean()) for ok in sets)
+            if frac >= max(0.4, 8*p0):
+                z = min(float(deviance_z(int(ok.sum()), len(ok), p0)) for ok in sets)
+                hyps.append(Hypothesis("block", name, z, {"n": n, "offset": off, "words_ok": frac, "product": len(sets) > 1},
+                                       ("block", name)))
+    return [h for h in hyps if h.z > z_critical(max(trials, 1))]
+
+def _parts(name, state):
+    """(bits a word, checks a part, words (W, n) -> [bool of each part that passes]) of block code `name`, or None. The
+    part is the word itself; a product code has two sets, its rows and its columns"""
+    from ... import code as coding
+    try:
+        enc = coding.shared(f"block/{name}").encoder
+    except Exception:
+        return None
+    if hasattr(enc, "n1"): # (a product code)
+        H1, H2 = (getattr(c.encoder, "check", None) for c in (enc.rows, enc.cols))
+        if H1 is None or H2 is None:
+            return None
+        H1, H2 = np.asarray(H1, np.uint8), np.asarray(H2, np.uint8)
+        def passes(words):
+            if enc.offset is not None:
+                words = words ^ enc.offset
+            M = words[:, enc.lead:].reshape(len(words), enc.n2, enc.n1)
+            a = ~((M @ H1) % 2).any(axis=2)
+            b = ~((M.transpose(0, 2, 1) @ H2) % 2).any(axis=2)
+            return [a.ravel(), b.ravel()]
+        return enc.den, min(H1.shape[1], H2.shape[1]), passes
+    entry = _load_block(name)
+    if entry is None:
+        return None
+    _, _, _, n, r, fails = entry
+    return n, r, lambda words: [~fails(words)]
+
 
 def _screen(bits, taps, n, words):
     """(n,) how many of the first `words` words at each offset hold every check of `taps` (the index arrays, below n, of the
@@ -115,21 +185,46 @@ def config_blocks(max_n=None):
 @functools.lru_cache(maxsize=4)
 def _block_names(state):
     from ... import code as coding
-    return tuple(coding.names("block"))
+    return tuple(coding.names("block", blind=True))
 
 
 @functools.lru_cache(maxsize=4096)
 def _length_hint(name, state):
-    """The bits a word of block code `name` has, when its definition says so (an "n", or a "length" that is a number), else None"""
+    """At most the bits a word of block code `name` has, when its definition says so without building it (an "n" or a
+    "length" that is a number, or a quasi-cyclic matrix of "shifts" lifted by "z"), else None"""
     from ... import _config, code as coding
     try:
         obj = _config.expand(coding.serial.find(f"block/{name}")) # (a child takes its parent's length)
     except Exception:
         return None
     for key in ("n", "length"):
-        if isinstance(obj.get(key), int) and not isinstance(obj.get(key), bool):
+        if _is_int(obj.get(key)):
             return obj[key]
-    return None
+    return _lifted_length(obj)
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _lifted_length(obj):
+    """The bits sent of a quasi-cyclic code, less those "shorten" and "puncture" take out (what adds bits is left out: a
+    hint may only be short), or None where the definition doesn't say it outright"""
+    shifts, z = obj.get("shifts"), obj.get("z")
+    if not _is_int(z) or not isinstance(shifts, list) or not shifts or not isinstance(shifts[0], list) or "send" in obj:
+        return None
+    n = len(shifts[0])*z
+    for key in ("shorten", "puncture"):
+        v = obj.get(key, [])
+        if key == "shorten" and _is_int(v):
+            n -= v
+        elif isinstance(v, list):
+            n -= len(v)
+        elif isinstance(v, dict) and _is_int(v.get("n")):
+            n -= v["n"]
+        else:
+            return None
+    return n
 
 
 def _load_block(name):
@@ -198,10 +293,16 @@ def detect_fec(streams, ks=range(3, 8), rates=(2, 3), periods=(), blocks=True, d
             if facts is None:
                 facts = whiteness(b)
             llr = (llrs or {}).get(tag) if not dname else None
-            from ._window import digest, keep # (the same stream with the same arguments is asked by each pass over a window: scanned once)
-            h, n = keep(("scan_conv", digest(b), tuple(ks), tuple(rates), tuple(periods), repr(t), None if llr is None else digest(llr)),
+            from ._window import digest, keep, upright
+            # Kept: the same stream with the same arguments is asked by each pass over a window. A stream that is another's
+            # bits inverted (a half turn) is the same scan: a relation fails where it held, its |z| the same, and the soft
+            # weights are |LLR|s
+            h, n = keep(("scan_conv", digest(upright(b)[0]), tuple(ks), tuple(rates), tuple(periods),
+                         None if llr is None else digest(np.abs(llr))),
                         lambda: scan_conv(b, ks, rates, periods, t, llr=llr))
             h = copy.deepcopy(h) # (a caller adds to its hypotheses: `coding`, the profile's params)
+            for hh in h:
+                hh.params["stream"] = t
             hyps += h
             trials += n
             for name, folder, cfg, bn, r, fails in block_codes:
@@ -218,7 +319,7 @@ def _label_configs(hyps):
     """Attach the matching config/fec entry to convolutional hypotheses"""
     from ... import code as coding
     known = {}
-    for name in coding.names("conv"):
+    for name in coding.names("conv", blind=True):
         c = coding.load(f"conv/{name}")
         g = np.asarray(c.encoder.generator, dtype=np.uint8)
         known[name] = {tuple(map(tuple, g)), tuple(map(tuple, g[::-1]))}
@@ -230,15 +331,17 @@ def _label_configs(hyps):
                     h.coding = ("conv", name)
 
 
-def _rs_zero(code, seg, n, phases, words):
+def _rs_zero(code, seg, n, phases, words, need=0, memo=None):
     """Zero-syndrome words among the last `words` whole codewords at each phase of seg: (len(phases),) counts. A random
     word has zero syndromes 256^-nroots of the time"""
     first = (len(seg) - max(phases) - 1)//n - words # Codewords from each phase that fit, less those used
     seg = np.asarray(seg)
+    if (found := _count_native(code, seg, n, phases, first, words, 0, zero=True)) is not None:
+        return found # (the loop below, from one buffer)
     # S_1 of every word first: a word not of the code has it nonzero but for 1/256; all of them only for the rest.
     # Every window's at once (`_s1_zero`): the same as code.syndromes(words, 1)[:, 0] == 0
     starts = (np.asarray(phases)[:, None] + (first + np.arange(words))[None, :]*n).reshape(-1)
-    zero = _s1_zero(code, seg, n)[starts]
+    zero = _s1_zero(code, seg, n, starts, memo)
     rest = np.flatnonzero(zero)
     if len(rest):
         rows = seg[starts[rest, None] + np.arange(n)[None, :]]
@@ -247,35 +350,62 @@ def _rs_zero(code, seg, n, phases, words):
     return zero.reshape(len(phases), words).sum(axis=1)
 
 
-def _s1_zero(code, seg, n):
-    """Whether the first syndrome of the n-symbol window at every start of seg (field elements) is 0: (len(seg) - n + 1,)
-    bool. S_1(p) = sum_k seg[p + k] b^(n - 1 - k), b = alpha^(fcr prim), is b^(n - 1 + p) times the XOR of
-    x_j = seg[j] b^-j over the window: a prefix XOR gives every window's (zero when that XOR is), where the words one
-    by one cost n field products each, at every phase"""
+def _s1_zero(code, seg, n, starts, memo=None):
+    """Whether the first syndrome of the n-symbol window at each of `starts` of seg (field elements) is 0: bool, starts'
+    shape. S_1(p) = sum_k seg[p + k] b^(n - 1 - k), b = alpha^(fcr prim), is b^(n - 1 + p) times the XOR of
+    x_j = seg[j] b^-j over the window: a prefix XOR gives any window's (zero when that XOR is), where the words one
+    by one cost n field products each, at every phase. The prefix depends on seg, the field and b, not on n: memo (a
+    dict that goes with seg) keeps it for the next code"""
     gf = code.gf
     q1 = (1 << code.m) - 1
-    seg = np.asarray(seg, dtype=np.int64)
     step = (code.fcr*code.prim) % q1
-    j = np.arange(len(seg), dtype=np.int64)
-    nz = seg != 0
-    x = np.zeros(len(seg), np.int64)
-    x[nz] = gf.exp[(gf.log[seg[nz]] - j[nz]*step) % q1]
-    P = np.concatenate(([0], np.bitwise_xor.accumulate(x)))
-    return (P[n:] ^ P[:len(seg) - n + 1]) == 0
+    key = (gf.exp[:q1].tobytes(), step)
+    P = None if memo is None else memo.get(key)
+    if P is None:
+        seg = np.asarray(seg, dtype=np.int64)
+        j = np.arange(len(seg), dtype=np.int64)
+        nz = seg != 0
+        x = np.zeros(len(seg), np.int64)
+        x[nz] = gf.exp[(gf.log[seg[nz]] - j[nz]*step) % q1]
+        P = np.concatenate(([0], np.bitwise_xor.accumulate(x)))
+        if memo is not None:
+            memo[key] = P = P.astype(np.uint16) # (field elements)
+    return P[starts + n] == P[starts]
 
-def _rs_ok(code, seg, n, phases, words):
+def _rs_ok(code, seg, n, phases, words, need=0):
     """Words that decode (within the code's t errors, rpps.code: errors >= 0) among the last `words` whole codewords at
     each phase of seg (field elements): (len(phases),) counts. A word of errors decodes as well as a clean one, so a
     code behind a Viterbi at a few errors a word is still seen; a random word decodes 1e-14 of the time (RS(255,223))
-    to 1e-5 (RS(204,188)). The last words: the start of a window is where the sync before it was still settling"""
+    to 1e-5 (RS(204,188)). The last words: the start of a window is where the sync before it was still settling.
+    need: the caller asks only whether a phase has this many: a phase that can no longer reach it is left (its count is
+    then short of the words that decode, and under `need`)"""
     first = (len(seg) - max(phases) - 1)//n - words # Codewords from each phase that fit, less those used
-    rows = np.stack([seg[p + first*n:p + (first + words)*n].reshape(words, n) for p in phases])
-    flat_rows = rows.reshape(-1, n)
-    _, err = code._decode(flat_rows.reshape(-1), symbols=True)
-    ok = (np.asarray(err)[:len(flat_rows)] >= 0).reshape(len(phases), words)
+    if (found := _count_native(code, seg, n, phases, first, words, need)) is not None:
+        return found # (the loop below, from one buffer)
+    rows = seg[(np.asarray(phases)[:, None] + (first + np.arange(words))[None, :]*n)[:, :, None] + np.arange(n)]
     flat = (rows == rows[:, :, :1]).all(axis=2) # One value repeated (idle, a dead carrier) is a codeword of any RS code
-    return (ok & ~flat).sum(axis=1)
 
+    def decodes(r):
+        _, err = code._decode(r.reshape(-1), symbols=True)
+        return np.asarray(err)[:r.shape[0]*r.shape[1]].reshape(r.shape[:2]) >= 0
+
+    head = words if not need else words - need + 1 # Words after which a phase with none can't reach `need`
+    ok = (decodes(rows[:, :head]) & ~flat[:, :head]).sum(axis=1)
+    alive = np.flatnonzero(ok > 0)
+    if head < words and len(alive):
+        ok[alive] += (decodes(rows[alive, head:]) & ~flat[alive, head:]).sum(axis=1)
+    return ok
+
+
+def _count_native(code, seg, n, phases, first, words, need, zero=False):
+    """rpps._native.rs_decode_counts (zero: count only words whose syndromes are zero), or None where it doesn't apply:
+    no kernels, or a code whose sent positions are not one run of its codeword"""
+    sent = code.sent
+    if _accel.native is None or len(sent) != n or sent[-1] - sent[0] != n - 1:
+        return None
+    return _accel.native.rs_decode_counts(np.ascontiguousarray(seg, np.int64), np.asarray(phases, np.int64), first, words,
+                                          need, n, code.n, int(sent[0]), np.asarray(code.puncture, np.int64), code.gf.exp,
+                                          code.gf.log, code.nroots, code.t, code.fcr, code.prim, zero=zero)
 
 def decode_tail(bits, code, fraction=0.5, probe=4000, settle=16384):
     """Viterbi output of the later part of a stream, at the puncture phase that holds there
@@ -338,40 +468,39 @@ def scan_rs(bits, names=None, interleavers=True):
         interleaver (its config name or None), words_ok, decoded (scored on decodes, not zero syndromes)
     """
     from ... import _config, _effort
-    from ...code.coding import search_memo
-    memo = search_memo() # A search scans the same bits again (the blind pass over a window, solve on what it decodes)
-    if memo is not None:
-        bits = np.asarray(bits, dtype=np.uint8)
-        key = ("scan_rs", hashlib.sha1(bits.tobytes()).digest(), len(bits), None if names is None else tuple(names),
-               interleavers, _effort.choice("rs_decode_scan", True), _config.state())
-        if key not in memo:
-            memo[key] = _scan(bits, names, interleavers)
-        return copy.deepcopy(memo[key]) # (a caller adds to its hypotheses' params)
-    return _scan(bits, names, interleavers)
+    from ._window import digest, keep
+    bits = np.asarray(bits, dtype=np.uint8)
+    # The same bits are scanned again (the blind pass over a window, solve on what it decodes): kept, whoever asks
+    key = ("scan_rs", digest(bits), len(bits), None if names is None else tuple(names), interleavers,
+           _effort.choice("rs_decode_scan", True), settings.scans.RS_WORDS, settings.scans.RS_PROBE,
+           settings.scans.RS_DECODE_PROBE, settings.scans.SCAN_BRANCHES, _config.state())
+    return copy.deepcopy(keep(key, lambda: _scan(bits, names, interleavers))) # (a caller adds to its hypotheses' params)
 
 
 def _scan(bits, names, interleavers):
     """`scan_rs` itself"""
     from ..framing.marked import chance
     from ...math.prob import z_critical
+    streams = {} # The bytes behind each deinterleaver, made once for both passes
     hyps, trials, short = _scan_rs(bits, names, interleavers, _rs_zero, lambda code: 256.0**-code.nroots, False,
-                                  settings.scans.RS_PROBE)
+                                  settings.scans.RS_PROBE, streams)
     from ... import _effort
     if _effort.choice("rs_decode_scan", True) and not any(h.z > z_critical(max(trials, 1)) for h in hyps):
-        more, _, _ = _scan_rs(bits, names, interleavers, _rs_ok, chance, True, settings.scans.RS_DECODE_PROBE)
+        more, _, _ = _scan_rs(bits, names, interleavers, _rs_ok, chance, True, settings.scans.RS_DECODE_PROBE, streams)
         hyps += more
     return hyps, trials, short
 
 
-def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
+def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words, streams=None):
     """scan_rs with one word test: count(code, seg, n, phases, words) -> codewords at each phase, chance_of(code) a
-    random word passing it"""
+    random word passing it. streams: a dict that keeps each deinterleaver's output (and what is worked out from it) from
+    one call on the same bits to the next"""
     from ... import code as coding
-    names = names or coding.names("block", "rs")
+    names = names or coding.names("block", "rs", blind=True)
     inters = [(None, None)]
     if interleavers:
         found = {} # (I, M) -> one of the byte interleavers with them, an untrimmed one first (a trimmed copy is the same)
-        for nm in coding.names("interleave"):
+        for nm in coding.names("interleave", blind=True):
             enc = cached(f"interleave/{nm}").encoder # (loaded once a process: scan_rs runs on every decoded stream)
             if hasattr(enc, "I") and hasattr(enc, "M") and getattr(enc, "symbol", 8) == 8:
                 if (enc.I, enc.M) not in found or (found[enc.I, enc.M][1].trim and not enc.trim):
@@ -383,45 +512,73 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words):
     # The search runs on bytes: codes over other fields (P25's GF(64)) don't apply
     codes = [(name, code) for name, code in codes if getattr(code, "m", 8) == 8]
     hyps = {name: [] for name, _ in codes}
+    streams = {} if streams is None else streams # By (polarity, bit offset, byte basis, interleaver): each branch's bytes
     from ... import _config
     wide = any(e is not None and e.I > settings.scans.SCAN_BRANCHES for _, e in inters)
     pairs = _behind(_config.state()) if wide else frozenset()
+    def hypothesis(name, code, pol, off, iname, c, ph, ok):
+        z = float(deviance_z(ok, settings.scans.RS_WORDS, chance_of(code)))
+        # seg[ph] was sent at B[c + ph]
+        return Hypothesis("rs", name, z, {"polarity": pol, "bit_offset": off, "byte_phase": (c + ph) % code.den, "branch": c,
+                          "phase": ph, "interleaver": iname, "words_ok": ok/settings.scans.RS_WORDS, "decoded": decoded},
+                          ("block", name))
+
+    same = {name for name, code in codes if _either_way(code)}
+    seen = {} # (bit offset, name) -> (trials, short, [(interleaver, branch, phase, codewords)]) of the bits as they are
     for pol in (0, 1):
         b = bits ^ pol
         for off in range(8):
             raw = np.packbits(b[off:][:(len(b)-off)//8*8]).astype(np.int64)
-            streams = {} # By (byte basis, interleaver): the bytes from each branch, for the codes tried behind it
             for name, code in codes:
+                if pol and name in same: # The inverted bits decode exactly where the bits as they are do
+                    did, was_short, found_ = seen[off, name]
+                    trials += did
+                    short |= was_short
+                    for iname, c, ph, ok in found_:
+                        hyps[name].append(hypothesis(name, code, pol, off, iname, c, ph, ok))
+                    continue
+                seen[off, name] = [0, False, []]
                 dual = getattr(code, "_from_dual", None) # Bytes in the dual basis (CCSDS): to the field's elements
                 key = None if dual is None else dual.tobytes()
                 n = code.den
-                p0 = chance_of(code)
                 for iname, inter in inters:
                     step = 1 if inter is None or n % inter.I else inter.I
                     if inter is not None and inter.I > settings.scans.SCAN_BRANCHES and n % inter.I \
                             and (iname, name) not in pairs:
                         continue
-                    groups = streams.get((key, iname))
+                    groups = streams.get((pol, off, key, iname))
                     if groups is None:
                         B = raw if dual is None else dual[raw]
                         # Output byte t of a deinterleaver started at B[c] was sent (branch 0, no delay) at B[c + t - delay]
-                        groups = streams[key, iname] = [(0, B)] if inter is None else \
+                        out = [(0, B)] if inter is None else \
                             [(c, inter.decode(B[c:], symbols=True)[inter.delay:]) for c in range(inter.I)]
-                    for c, seg in groups:
+                        # (kept as bytes, an eighth of the memory; the dict beside each keeps `_s1_zero`'s prefixes)
+                        groups = streams[pol, off, key, iname] = [(c, x.astype(np.uint8), {}) for c, x in out]
+                    for c, seg8, memo in groups:
+                        seg = seg8.astype(np.int64)
+                        test = functools.partial(count, memo=memo) if count is _rs_zero else count
                         phases = list(range(0, n, step))
                         if len(seg) < (settings.scans.RS_WORDS + 1)*n:
-                            short = True
+                            short = seen[off, name][1] = True
                             continue
                         trials += len(phases)
-                        probe = count(code, seg, n, phases, probe_words)
+                        seen[off, name][0] += len(phases)
+                        probe = test(code, seg, n, phases, probe_words, 2)
                         for ph in [p for p, k in zip(phases, probe) if k >= 2]:
-                            ok = int(count(code, seg, n, [ph], settings.scans.RS_WORDS)[0])
-                            z = float(deviance_z(ok, settings.scans.RS_WORDS, p0))
-                            # seg[ph] was sent at B[c + ph]
-                            hyps[name].append(Hypothesis("rs", name, z, {"polarity": pol, "bit_offset": off,
-                                "byte_phase": (c + ph) % n, "branch": c, "phase": ph, "interleaver": iname,
-                                "words_ok": ok/settings.scans.RS_WORDS, "decoded": decoded}, ("block", name)))
+                            ok = int(test(code, seg, n, [ph], settings.scans.RS_WORDS)[0])
+                            seen[off, name][2].append((iname, c, ph, ok))
+                            hyps[name].append(hypothesis(name, code, pol, off, iname, c, ph, ok))
     return [h for found in hyps.values() for h in found], trials, short
+
+
+def _either_way(code):
+    """Whether inverting the bits changes nothing for an RS code: a full-length one of which the constant word that
+    inversion adds (in its byte basis) is a codeword"""
+    if code.den != (1 << code.m) - 1:
+        return False
+    dual = getattr(code, "_from_dual", None)
+    flip = 0xFF if dual is None else dual[0xFF] ^ dual[0]
+    return not code.syndromes(np.full((1, code.den), flip, np.int64)).any()
 
 
 def guess_block(bits, n=None, offsets=None, hints=()):

@@ -28,6 +28,8 @@ def test_a_search_scans_the_same_bits_once(monkeypatch, rng):
     bits = rng.integers(0, 2, 8*204*40).astype(np.uint8)
     runs, real = [], _scans._scan_rs
     monkeypatch.setattr(_scans, "_scan_rs", lambda *a: runs.append(a[0].tobytes()) or real(*a))
+    from rpps.analysis.identify._window import forget
+    forget()
     with rp.code.sharing():
         first = _scans.scan_rs(bits, ["rs/204_188"])
         n = len(runs)
@@ -38,6 +40,19 @@ def test_a_search_scans_the_same_bits_once(monkeypatch, rng):
         assert all("pattern" not in h.params for h in again[0])
         _scans.scan_rs(bits ^ 1, ["rs/204_188"])
         assert len(runs) > n
-    _scans.scan_rs(bits, ["rs/204_188"])
-    _scans.scan_rs(bits, ["rs/204_188"])
-    assert len(runs) >= 4*n # (outside a search nothing is kept)
+    m = len(runs)
+    _scans.scan_rs(bits, ["rs/204_188"]) # (outside a search too: the blind pass over a window asks for the same scan)
+    assert len(runs) == m
+
+
+def test_length_hint_is_never_long_for_a_lifted_code():
+    """config_blocks leaves a quasi-cyclic code unbuilt by its length hint: never more than the bits it sends"""
+    from rpps import _config
+    state, seen = _config.state(), 0
+    for name in _scans._block_names(state):
+        obj = _config.expand(rp.code.serial.find(f"block/{name}"))
+        hint = _scans._lifted_length(obj)
+        if hint is not None and (entry := _scans._load_block(name)) is not None:
+            seen += 1
+            assert hint <= entry[3], name
+    assert seen

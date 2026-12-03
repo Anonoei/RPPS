@@ -114,7 +114,7 @@ _fec("nr_polar", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc"
 _fec("polar", {**_N, "order": "str the bit order's sequence", "crc": "str a CRC", "list": "int list size",
                "design_db": "float design SNR", "frozen": "list frozen bits"})
 _fec("product", {"rows": "str! the rows' code", "cols": "str! the columns' code", "iters": "int", "chase": "int", "lead": "int",
-                 "reserved": "int", "offset": "int"})
+                 "reserved": "int", "offset": "str hex, the word's coset"})
 _fec("concat", {"parts": "list! codes in turn"})
 _fec("segmented", {"code": "str! the code", "words": "int! codewords", "length": "int! bits", "coded": "int coded bits"})
 _fec("ratematch", {"length": "int! message bits", "mode": "str! the scheme", "out": "int! bits sent", "rv": "int", "ncb": "int"})

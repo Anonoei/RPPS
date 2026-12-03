@@ -89,7 +89,7 @@ class BranchTxRunner:
         self.items = 0       # items given to the trunk
         self._open = []      # frames encoded and waiting for their items: (k, active branches, fields, items each gave)
         self._encoded = 0
-        self._history = []   # fields of the frames so far, for rules with "delay"
+        self._history = {}   # {frame: its fields}, as far back as a rule with "delay" can still ask
         self._started, self._latched = set(), set()
         self.stream = None   # the trunk's
         self.rate = None     # items a second of a frame
@@ -202,7 +202,12 @@ class BranchTxRunner:
     def _encode(self, blocks, fields):
         k = self._encoded
         self._encoded += 1
-        self._history.append(fields)
+        self._history[k] = fields
+        delays = [r.get("delay", 0) for rules in self.rules.values() for r in rules]
+        delays += [t.spec.get("delay", 0) for t in self.take.values() if isinstance(t, TakeRule)]
+        oldest = (self._open[0][0] if self._open else k) - max(delays, default=0) # (frames not yet assembled ask too)
+        while next(iter(self._history)) < oldest:
+            del self._history[next(iter(self._history))]
         active = []
         for name in self.chains:
             if name in self.rules:

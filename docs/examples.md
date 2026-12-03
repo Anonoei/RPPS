@@ -14,6 +14,7 @@ full.
 | streaming_io.py | Sources and sinks (SigMF), iterating vs by hand (`stream=`, `ctx=`), pipelined threads and their load | [Receiving](guide/receiving.md#sources-sinks-and-carried-state) |
 | profile_loopback.py | A known signal from one definition: a profile transmits with header fields and receives in any block cut | [Profiles](guide/profiles.md#transmit-and-receive) |
 | parallel_rx.py | A profile's frame-parallel region on threads and processes, the same output as the serial runner | [Profiles](guide/profiles.md#more-than-one-core) |
+| own_profile.py | Your own profile found in a capture, with each result as it comes | [Unknown signals](guide/unknown-signals.md#your-own-definitions) |
 | own_definitions.py | A new signal as JSON definitions in your own config directory, one profile extending another | [Definitions](guide/definitions.md#your-own-signal-in-your-own-directory) |
 | profile_variants.py | One profile, several variants (choices and `when`), and an HDLC FCS built from two CRC-8s (a composite check) | [Definitions](guide/definitions.md#variants-choices-and-when) |
 | zc_modes.py | A Zadoff-Chu preamble whose root picks each frame's modulation and code, through a table, frame by frame | [Profiles](guide/profiles.md#a-preamble-that-says-what-follows) |

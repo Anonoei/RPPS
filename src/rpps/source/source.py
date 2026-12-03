@@ -11,12 +11,15 @@ kernels), and a radio is drained while the stages work:
 
     src(16384).threaded(drop=True).pipelined(agc + timing + carrier) >> sink
 """
+import contextvars
 import queue
 import threading
 
 import numpy as np
 
+from .. import _memory
 from .. import base
+from .. import events
 from ..base import Stream, Data
 from ..base.types import Rep
 from ..errors import StreamError
@@ -74,7 +77,8 @@ def _threaded(gen, depth, drop, name):
                 pass
         put(end)
 
-    t = threading.Thread(target=pump, daemon=True, name=name)
+    # (the thread reports to whoever watches here: rpps.events)
+    t = threading.Thread(target=contextvars.copy_context().run, args=(pump,), daemon=True, name=name)
     t.start()
     try:
         while True:
@@ -162,7 +166,13 @@ class Blocks:
     def collect(self):
         """All the output joined into one array"""
         try:
-            parts = [np.asarray(b.data) for b in self._gen]
+            parts, total, check = [], 0, 0
+            for b in self._gen:
+                parts.append(np.asarray(b.data))
+                total += parts[-1].nbytes
+                if total > check: # (each time it doubles: joining them takes as much again)
+                    _memory.need(total, "collect()", "write the blocks to a sink (>>) instead of collecting them")
+                    check = 2*total
         finally:
             _close(self._gen)
         return np.concatenate(parts) if parts else np.zeros(0, dtype=np.complex64)
@@ -216,8 +226,33 @@ class Source:
     def _samples(self, count):
         raise NotImplementedError()
 
-    def __call__(self, count):
-        return Blocks(self._samples(count))
+    def __call__(self, count, progress=None):
+        """Blocks of `count` samples. progress: called with an rp.events.StreamEvent as they are read (`read`) and when
+        samples are lost (`dropped`); without it, whoever is watching (rpps.events)"""
+        return Blocks(self._reported(self._samples(count), None if progress is None else events.sink(progress)))
+
+    def _total(self):
+        """Samples in all, where the source has an end"""
+        return None
+
+    def _reported(self, blocks, keep):
+        tally = events.Tally("read", type(self).__name__, self._total())
+        dropped = 0
+        try:
+            for block in blocks:
+                with events.using(keep):
+                    tally.add(len(block))
+                    lost = block.meta.stream.dropped
+                    if lost != dropped:
+                        events.report("dropped", "samples", step=type(self).__name__, done=int(lost))
+                        dropped = lost
+                    if block.meta.flush:
+                        tally.close()
+                yield block
+            with events.using(keep):
+                tally.close()
+        finally:
+            _close(blocks)
 
     def restart(self):
         """Start the stream over: the stages that ran on it forget their state"""
@@ -247,6 +282,9 @@ class File(Source):
 
     def __str__(self):
         return str(self._f)
+
+    def _total(self):
+        return int(self.max_samp)
 
     max_samp = property(lambda self: self._f.max_samp)
     cur_samp = property(lambda self: self._f.cur_samp)
@@ -280,6 +318,7 @@ class File(Source):
 
     def peek(self, count, start=0):
         """`count` samples from sample `start` (fewer near the end) as an array, leaving the read position where it was"""
+        self._fits(min(int(count), self.max_samp - int(start)))
         pos, was_open = self._f.cur_samp, self._f.f is not None
         self._f.seek(start)
         try:
@@ -293,7 +332,12 @@ class File(Source):
     def read(self, count):
         """The next `count` samples as an array (not a block)"""
         self.open()
+        self._fits(min(int(count), self.max_samp - self.cur_samp))
         return self._writable(self._sense(self._f.next(int(count))))
+
+    @staticmethod
+    def _fits(count):
+        _memory.need(8*count, f"reading {count} samples", "read in blocks: source(block)")
 
     @staticmethod
     def _writable(x):
@@ -314,6 +358,9 @@ class Memory(Source):
     def __str__(self):
         return f"Memory({len(self.samples)} samples at {self.Fs/1e6:g} MS/s, cf {self.cf/1e6:g} MHz)"
 
+    def _total(self):
+        return len(self.samples)
+
     def peek(self, count, start=0):
         """`count` samples from sample `start` (fewer near the end), as an array"""
         return self._sense(self.samples[int(start):int(start) + int(count)].copy())
@@ -329,14 +376,18 @@ class Memory(Source):
         """The next `count` samples of a source (a Device), held: blocks as they come, then nothing more is read. The
         rate and centre are what the source settled on; dropped samples during the capture are in `.dropped`.
         skip: samples to read and throw away first (a radio just tuned can still deliver the old frequency for a while)"""
+        _memory.need(16*int(count), f"capturing {int(count)} samples", "record to a file instead (source(block) >> sink)")
         out, n, thrown = [], 0, 0
+        tally = events.Tally("read", "capture", int(count))
         for blk in source(block):
             if thrown < skip:
                 thrown += len(blk)
                 continue
             out.append(np.asarray(blk.data))
             n += len(out[-1])
+            tally.add(min(len(out[-1]), count - tally.count))
             if n >= count:
+                tally.close()
                 break
         ctx = source.context
         if source.conjugated: # (its blocks came the right way round: the context says so)
@@ -469,6 +520,7 @@ class Sink:
         self.fmt = fmts.get(fmt)
         pysdrlib = fmts.pysdrlib()
         self._sink = pysdrlib.FileSink(path, self.fmt.name, append=append, open=True, clip=clip, scale=scale)
+        self._sent = events.Tally("sent", "Sink")
 
     @property
     def path(self):
@@ -484,10 +536,13 @@ class Sink:
         return self._sink.clipped
 
     def write(self, data):
-        self._sink.write(np.asarray(data.data if isinstance(data, base.data._Data) else data))
+        x = np.asarray(data.data if isinstance(data, base.data._Data) else data)
+        self._sink.write(x)
+        self._sent.add(len(x))
         return self
 
     def close(self):
+        self._sent.close()
         if self._sink.f is not None:
             self._sink.close()
 

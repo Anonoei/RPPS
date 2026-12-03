@@ -11,9 +11,13 @@ definition each one reads (and the definitions those read), where branches take 
 drives which step. A parameter without a default takes its example. Parents ("extends"), the definitions extending
 this one and the ones naming it are listed too.
 """
+import gc
 import json
 import re
+import types
 from pathlib import Path
+
+import numpy as np
 
 from .. import _config
 from ..errors import ConfigError
@@ -23,7 +27,7 @@ from . import settings
 class Chart:
     """A definition charted (see module). data: {"ref", "file", "comment", "standard", "tags", "parents", "children",
     "named_by", "params", "requires", "steps", "left_out", "controls", "kinds", "capture", "detect", "uses",
-    "definitions"}; keys a definition has nothing for are empty"""
+    "definitions"}, and a profile's "parallel" and "memory" (bytes of the arrays its receiving steps hold as built). A step also says its operator, what it takes and gives, and its spec; keys a definition has nothing for are empty"""
     def __init__(self, data):
         self.data = data
 
@@ -210,7 +214,8 @@ def _profile(data, name, obj, values):
         data["error"] = f"{type(e).__name__}: {e}"
         return
     ctx = _steps.context(p.params, p.obj.get("defaults", {}), p._sync)
-    used = []
+    used, counted = [], {}
+    data["memory"] = 0 # (arrays the receiving steps hold as built; what a step makes at first use is not in it)
     def build(specs, rep):
         out, early = [], {}
         for i, s in enumerate(specs):
@@ -221,9 +226,12 @@ def _profile(data, name, obj, values):
                 out.append(_branch(spec, rep, build))
                 break
             st, found = early.get(i) or _recorded(_steps, spec, rep, ctx)
-            rep = st.gives
+            takes, rep = rep, st.gives
             used.extend(found)
-            out.append(_node(st, found))
+            node = _node(st, found, takes, rep)
+            node["bytes"] = _held([op for _, op in st.rx], counted)
+            data["memory"] += node["bytes"]
+            out.append(node)
         return out
     data["steps"] = build(list(p.obj["steps"]), p.steps[0].takes if p.steps else None)
     data["uses"] = list(dict.fromkeys(used))
@@ -246,13 +254,37 @@ def _recorded(_steps, spec, rep, ctx):
         st = _steps.build(spec, Rep.SYMBOLS if rep is None else rep, ctx)
     return st, _others(found)
 
-def _node(st, found):
+def _held(roots, seen):
+    """Bytes of the numpy arrays reachable from `roots` that `seen` ({id: object}, added to) has not counted. The objects
+    are kept there: a freed one's id would be given to another, which would then go uncounted"""
+    total, stack = 0, list(roots)
+    while stack:
+        x = stack.pop()
+        if isinstance(x, np.ndarray):
+            while isinstance(x.base, np.ndarray):
+                x = x.base
+            if id(x) not in seen:
+                seen[id(x)] = x
+                total += x.nbytes
+                if x.dtype == object:
+                    stack.extend(x.ravel().tolist())
+            continue
+        if id(x) in seen or isinstance(x, (type, types.ModuleType, types.FunctionType, str, bytes)):
+            continue
+        seen[id(x)] = x
+        stack.extend(gc.get_referents(x))
+    return total
+
+def _node(st, found, takes, gives):
     obj = st.obj if st.obj is not None else next((op for _, op in st.tx), None)
     doc = (type(obj).__doc__ or "") if obj is not None else ""
     shown = {k: v for k, v in dict.items(st.spec)
                 if k not in (st.category, "id", "comment", "args", "message", "name", "method") and _short(v)}
     return {"category": st.category, "kind": st.kind, "id": st.id, "method": st.spec.get("method", ""),
             "does": _first(doc.strip().split("\n\n")[0], 120), "uses": list(found), "settings": shown,
+            "operator": type(obj).__name__ if obj is not None else "", "about": " ".join(doc.strip().split("\n\n")[0].split()),
+            "takes": getattr(takes, "name", ""), "gives": getattr(gives, "name", ""),
+            "spec": {k: v for k, v in dict.items(st.spec) if k != "comment"}, "comment": str(st.spec.get("comment", "")),
             "receive": bool(st.rx), "transmit": bool(st.tx),
             "message": (st.spec.get("message") or {}).get("kind", "")}
 

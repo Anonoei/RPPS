@@ -8,7 +8,7 @@ place without losing lock:
    absolute input position the fields apply from, `out` where that falls in this call's output, `span` how long they
    hold. A frame sync publishes `{"frame": k}` at each start. A step that drops or inserts items reports
    `rp.base.control.anchor(meta, op, at, out)`. Everything lands in `stream.control` (`log`, `fields(step)`, `reports`,
-   `rerun`, `buffer`).
+   `rerun`, `buffer`); a long stream keeps the newest of the log and reports (`rpps.profile.settings.runner.LOG`).
 2. **Map fields to parameters.** `controls`, keyed by the publishing step's id, says which steps take which parameters,
    usually through a table (below). The loader refuses unknown steps or parameters, ambiguous ids, and parameters a step
    does not declare.
@@ -305,6 +305,12 @@ class PosMap:
 
     def __bool__(self):
         return bool(self.a)
+
+    def trim(self, keep):
+        """Keep the newest `keep` anchors, once there are twice that (positions before them follow the first kept)"""
+        for a in (self.a, self.gaps):
+            if len(a) > 2*keep:
+                del a[:-keep]
 
     def cut(self, i):
         """Forget the anchors after input position i (they came from a pass that is being re-run)"""

@@ -6,6 +6,7 @@ from ...profile.catalogue import lineage
 from ...sync.rolloff import measured_rolloff
 
 import numpy as np
+from ... import events
 from .. import settings
 
 def _load(name, **params):
@@ -124,6 +125,7 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
             prof = _load(name, **params)
         except Exception: # One candidate that doesn't build isn't a reason to lose the others' frames
             continue
+        events.emit("trying", f"{name}: its preamble is there")
         got = _run(prof, zz)
         if got is None: # A profile that can't run on these symbols isn't this signal
             continue
@@ -132,6 +134,8 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
             summary = {k: ([(json.loads(f), n) for f, n in Counter(v).most_common(4)], len(v)) for k, v in heads.items()}
             ids = _header_ids(prof.obj["steps"])
             ver, ref = evidence(chk, _weak(prof))
+            if ver and not ref:
+                events.emit("found", f"{name}: {', '.join(ver)} verify")
             out.append((name, summary, max(len(v) for v in heads.values()), inverted, params, ids,
                         {"verified": ver, "refuted": ref, "checks": chk}))
     # Verified steps first: DVB-S2 normal, ts, ule and mis share the PL header, and the layers past it tell them apart
@@ -285,14 +289,15 @@ def _inherited(name):
         out |= set(_config.read(_config.find("profile", parent)).get("params") or {})
     return out
 
-def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None):
+def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None):
     """The shipped profiles of a fixed rate a signal may be (rp.profile.candidates: its box `width` no wider than their
     channel), each run from its first step on its own channel: the capture's samples x (at Fs) about `mid`, as wide as
     the profile's bandwidth, from one rp.signal.FFTBank for all of them, resampled to its rate (an audio input, FM's,
     ax25/afsk1200, on the channel's real part and on its FM discriminator's output); at most `budget` capture samples, or
     what the profile's min_samples needs. spectra: a dict the same x's spectra are kept in from one call to the next
     (`_centre`). cf: the capture's centre frequency [Hz], when known: with the box's it picks params that say
-    "from": "cf" (rp.profile.matched), as the width does those of "bw". [(name, params, evidence as in framed, with "at"
+    "from": "cf" (rp.profile.matched), as the width does those of "bw". widest: try no profile taking a channel wider
+    than this [Hz] (a box known to be its signal's own). [(name, params, evidence as in framed, with "at"
     and "width": the band decoded, Hz)] of those whose own checks verify, none refuted, the most verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
     are named (FSK and GFSK bursts, pulse position, spread spectrum, OFDM: each profile's own receiver, a cell search,
     a burst's preamble), with nothing kept here per standard; a box may be far narrower than its signal (the survey
@@ -314,6 +319,8 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None):
             continue
         if r["baud"] is None or r["Fs"] is None or r["bw"] is None or abs(mid) + r["bw"]/2 > Fs/2:
             continue # (an open rate is the linear chain's; a channel the capture doesn't hold can't be tried)
+        if widest is not None and r["bw"] > widest:
+            continue
         need = int(min(len(x), max(budget, 2*(r["min_samples"] or 0)*Fs/r["Fs"])))
         tried.append((name, params, r, (r["bw"], need)))
     where = {} # channel -> (its centre [Hz], the width of the band found there or None)
@@ -332,9 +339,10 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None):
     channels = [np.concatenate((a, b)) for a, b in zip(bank.step(x[:n]), bank.flush())]
     out = []
     made, inputs = None, None # The latest inputs made: candidates of one family, side by side, take the same ones
-    for name, params, r, key in tried:
+    for n_try, (name, params, r, key) in enumerate(tried, 1):
         if key not in where:
             continue
+        events.emit("trying", name, done=n_try, total=len(tried))
         at, w = where[key]
         if made != (key, r["Fs"], r["input"]):
             made, inputs = (key, r["Fs"], r["input"]), None
@@ -363,6 +371,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None):
             if ver and not ref:
                 if prof.detect is not None: # With what it searched for and found (left unset: rp.profile.variants)
                     params = {**params, **{k: v for k, v in found.items() if k in prof.detect.params}}
+                events.emit("found", f"{name}: {', '.join(ver)} verify")
                 out.append((name, params, {"verified": ver, "refuted": ref, "checks": got[1], "at": at,
                                            "width": w or width}))
                 break

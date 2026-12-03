@@ -3,28 +3,19 @@
 A region frame is whole, so what an operator does to it is a function of the frame and of the parameters controls gave it: no
 state across calls. A `Kernel` is that function over a batch of frames, one frame per row of an `[N, L]` array:
 
-    batch = kernel.run(xp, batch)
+    batch = kernel.run(batch, gpu)
 
-`xp` is the array module (numpy; cupy on a GPU), so a kernel is written once. A kernel is immutable once built and holds its
-constants (a keystream, a permutation, a code's graph), made once for its parameters, so they can live on a device and be
-exported (`describe`). A constant goes to a device once: `self.const(xp, key, make)` keeps what `make()` gives, as an
-array of `xp`. Rows that cannot be processed are marked in `batch.bad` (with a reason) and carry zeros on: the shape of
-a batch never changes with the data.
-
-Where a batch lives: `b.x` is an array of `xp` (on a device, a device array); `bad`, `why`, `code_failed`, `notes` and
-`pos` stay on the host (small). A kernel that needs numpy says so (`where = "host"`, a C++ decoder, a `LoopKernel`): a
-plan on another array module puts a `ToHost` before it and a `ToDevice` after, so every crossing is in `describe()`.
-Nothing converts implicitly: `to_host(a)` is the one way back.
-
-Most kernels are array code over `xp`. A loop that array code does badly (LDPC's layers, the demapper's sums over points)
-is a device kernel of its own: portable CUDA C that NVRTC and hiprtc compile as it is, built by `device_functions` when
-`has_device_kernels(xp)`; on numpy the kernel runs its host path, the reference.
+A batch lives on the host (numpy). `gpu` is a backend (rpps._gpu) or None: a kernel with work the backend has an operation
+for (LDPC's layers, the demapper's sums over points) hands it over and gets numpy back; the others, and every kernel with
+`gpu` None, run on the host, which is the reference. A kernel is immutable once built and holds its constants (a
+keystream, a permutation, a code's graph), made once for its parameters, so they can be exported (`describe`).
+`self.const(key, make)` keeps what `make()` gives. Rows that cannot be processed are marked in `batch.bad` (with a
+reason) and carry zeros on: the shape of a batch never changes with the data.
 
 An operator gives one with `op.kernel(params, how)` (params: its controlled parameters; how: `/` decode, `*` encode, `+` stage;
 returns None for what it has no kernel for). A step whose operators do not is run by `LoopKernel`: the existing
 per-frame operator, through `Data`. That path is also the oracle every kernel is compared with.
 """
-import threading
 from collections import namedtuple
 from dataclasses import dataclass, field
 
@@ -46,6 +37,7 @@ class Batch:
     why: dict = field(default_factory=dict)
     code_failed: np.ndarray = None # rows the last decoder with a verdict could not decode: dropped when the plan ends
     notes: dict = field(default_factory=dict)
+    messages: dict = field(default_factory=dict) # {row: [(step id, kind or None, fields, bits, ok, (frame, parts) or None)]}
 
     def __post_init__(self):
         if self.bad is None:
@@ -54,48 +46,26 @@ class Batch:
     def __len__(self):
         return len(self.x)
 
+    def say(self, row, step, kind, fields, bits=None, ok=None, frame=None):
+        """A frame the row's step decoded: what rpps.base.control.emit is to an operator run on a stream"""
+        self.messages.setdefault(row, []).append((step, kind, dict(fields), None if bits is None else np.array(bits), ok, frame))
+
     def fail(self, row, why):
         if not self.bad[row]:
             self.bad[row], self.why[row] = True, str(why)
 
-def to_host(a):
-    """A numpy array of `a` (a device array's copy back, `a.get()`; a numpy array as it is)"""
-    if type(a) is np.ndarray:
-        return a
-    get = getattr(a, "get", None)
-    return get() if get is not None else np.asarray(a)
-
-def has_device_kernels(xp):
-    """True when `xp` compiles and launches kernels of its own (CuPy, on CUDA or HIP); not numpy, not a pretend device"""
-    return xp is not np and hasattr(xp, "RawModule") and hasattr(xp, "cuda")
-
-_MODULES, _MODULES_LOCK = {}, threading.Lock()
-
-def device_functions(xp, source, names):
-    """The functions `names` of the device kernel `source` (portable CUDA C: NVRTC or hiprtc compile it as it is), compiled
-    once per process, device and source"""
-    key = (xp.__name__, xp.cuda.Device().id, source)
-    with _MODULES_LOCK:
-        f = _MODULES.get(key)
-        if f is None:
-            mod = xp.RawModule(code=source)
-            f = _MODULES[key] = {n: mod.get_function(n) for n in names}
-    return f
-
 class Kernel:
     """A batch function. Subclasses set `name` and give `run`; `shape` says the output length for an input length (None: not
-    known before running; given None, None), `consts` the arrays it was built with. where: "any" (runs on the `xp` it is
-    given) or "host" (numpy only)"""
+    known before running; given None, None), `consts` the arrays it was built with"""
     name = "kernel"
-    where = "any"
+    step = None # (the id of the profile step it runs: rpps.parallel's plan says)
 
-    def const(self, xp, key, make):
-        """`make()` as an array of `xp`, made and moved once per array module and key (a constant stays on its device)"""
+    def const(self, key, make):
+        """`make()`, made once per key"""
         cache = self.__dict__.setdefault("_consts", {})
-        k = (xp.__name__ if hasattr(xp, "__name__") else id(xp), key)
-        v = cache.get(k)
+        v = cache.get(key)
         if v is None:
-            v = cache[k] = xp.asarray(make())
+            v = cache[key] = make()
         return v
 
     def shape(self, n_in):
@@ -104,7 +74,7 @@ class Kernel:
     def consts(self):
         return {}
 
-    def run(self, xp, b):
+    def run(self, b, gpu=None):
         raise NotImplementedError
 
     def describe(self, n_in):
@@ -114,17 +84,3 @@ class Kernel:
 
     def __repr__(self):
         return f"<{type(self).__name__} {self.name}>"
-
-class ToHost(Kernel):
-    """The batch back to the host (before a kernel that needs numpy)"""
-    name = "to:host"
-    def run(self, xp, b):
-        b.x = to_host(b.x)
-        return b
-
-class ToDevice(Kernel):
-    """The batch onto the device of `xp` (after a kernel that ran on the host)"""
-    name = "to:device"
-    def run(self, xp, b):
-        b.x = xp.asarray(b.x)
-        return b

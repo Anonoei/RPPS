@@ -119,11 +119,20 @@ def requirements(req, values, baud=None, name="profile"):
     return out
 
 def _definition(name):
-    """Profile `name` as its file reads (its "extends" applied, its params not filled in)"""
+    """Profile `name` as its file reads (its "extends" applied, its params not filled in): not to be changed, as a search
+    keeps it (it asks for every signal, and each read is a copy)"""
+    from ..code.coding import search_memo
+    memo = search_memo()
+    key = ("profile definition", name, _config.state())
+    if memo is not None and key in memo:
+        return memo[key]
     file = _config.find("profile", name)
     if file is None:
         raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
-    return _config.read(file)
+    obj = _config.read(file)
+    if memo is not None:
+        memo[key] = obj
+    return obj
 
 def info(name, baud=None, **params):
     """A profile described (ProfileInfo), its requires evaluated with these params (the defaults otherwise) and `baud`"""
@@ -177,6 +186,27 @@ def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None
     return [(n, v) for n in (_names() if names is None else names) for v in variants(n, limit, measured=measured)
             if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, **v) is None]
 
+def unreachable(name):
+    """Why a blind search (rp.analysis.profile) can never name profile `name`: a str, or None when it may. A search
+    names a profile by its codes, found on the symbols; by running it where it finds its own frames by a header's
+    preamble; or by running it at its own rate, when "requires" fixes baud, Fs and bw. Only what the definition makes
+    certain is said: one run either way is still named only when a check of its own passes"""
+    obj = _definition(name)
+    if obj.get("blind") is False:
+        return 'it says "blind": false'
+    def flat(steps):
+        for s in steps:
+            yield s
+            for b in (s.get("branches") or {}).values():
+                yield from flat(b.get("steps", []) if isinstance(b, dict) else b if isinstance(b, list) else [])
+    steps = list(flat(obj.get("steps") or []))
+    if any(s.get("code") in ("conv", "block") or (s.get("sync") == "frame" and s.get("header")) for s in steps):
+        return None
+    r = info(name).requires
+    if all(r[k] is not None for k in ("baud", "Fs", "bw")):
+        return None
+    return 'it has no code to know it by, no frame header to find, and "requires" leaves its rate open'
+
 def rolloffs(names=None):
     """The roll-offs the params "from": "rolloff" choose among, sorted, of profiles `names` (default: those a search
     tries): what to fit a pulse by (rpps.sync.rolloff)"""
@@ -208,7 +238,7 @@ def _names():
 def _searched(name):
     """Whether a search tries a profile: not one marked "blind": false (another that detects its choices covers it)"""
     try:
-        return _config.read(_config.find("profile", name)).get("blind", True)
+        return _definition(name).get("blind", True)
     except Exception: # (one that doesn't read is the candidates' to pass over)
         return True
 

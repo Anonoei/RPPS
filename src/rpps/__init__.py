@@ -23,6 +23,7 @@ Packages follow the categories of `rpps.base`; data goes samples -> symbols -> c
 | `rpps.parallel` | a profile's frame-parallel region: executors, scheduler, batch kernels |
 | `rpps.sequence` | recurrences, Gold sequences, chip codes, words: what scramblers, spreaders and searches share |
 | `rpps.plan` | burst time plans (TDMA, MF-TDMA, hopping, trains): superframes, frames, timeslots, burst types, assignments; from a definition, a forward link's tables (DVB-RCS2) or the bursts themselves |
+| `rpps.events` | what long work tells a `progress` callback as it goes (`rp.Event`) |
 | `rpps.analysis` | outside the data path: spectra, rates, surveys, blind analysis of modulation and FEC; can write definitions |
 | `rpps.base` | `Data`, `Pipe`, `Stage`, `BitStage`, `Pipeline`, `Stream`, `Tee`, `PerChannel`, type tags, control, kernels |
 | `rpps.math`, `rpps.utils`, `rpps.viz` | finite fields and GF(2) algebra; helpers; plots (`pip install rpps[viz]`) |
@@ -39,11 +40,13 @@ with the package (`python -m rpps ls` lists them; `rp.load("<resource>/<name>")`
 Slow storage: `rp.config_cache(True, disk=True)`, `python -m rpps cache`.
 """
 
-__version__ = "0.8.2"
+__version__ = "0.9.0"
 __author__ = "Anonoei <to+dev@an0.us>"
 
 from . import logger
 from . import errors
+from . import events
+from .events import Event
 from . import _config
 from ._config import (add_config_path, use_shipped, select_tags, selected_tags, select_paths, selected_paths, selecting, config_paths,
                       domains, tags, tagged, config_cache)

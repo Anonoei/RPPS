@@ -3,6 +3,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps import _accel
+from support.native import kernels
 from rpps import _config
 from rpps.analysis import identify as F
 from rpps.analysis.code.block import rs as B
@@ -28,6 +30,7 @@ def test_guesses_save_as_definitions_that_load(tmp_path, monkeypatch, hdlc):
     words = np.packbits(bits[:len(bits)//(8*219)*8*219]).reshape(-1, 219).astype(np.int64)
     assert not code.syndromes(words).any()
 
+@pytest.mark.slow
 @pytest.mark.kernels
 def test_solve_peels_scrambler_then_rs(hdlc):
     y = scramble(rs_bits(219, 201, 0x187, 120, 1, words=40, payload=hdlc, phase=0, offset=0), (20, 3))
@@ -35,6 +38,7 @@ def test_solve_peels_scrambler_then_rs(hdlc):
     assert [h.kind for h, g in layers] == ["scrambler", "rs-blind"]
     assert layers[0][1].definition["poly"] == [20, 3] and layers[1][1].definition["k"] == 201
 
+@pytest.mark.slow
 @pytest.mark.kernels
 def test_solve_finds_rs_of_random_payload_behind_a_known_scrambler():
     y = scramble(rs_bits(219, 201, 0x187, 120, 1, words=40, phase=0, offset=0), (20, 3))
@@ -138,6 +142,7 @@ def test_a_prbs_or_noisy_fill_is_not_a_low_rate_code():
     out = B.solve_block(fill ^ flips, n=192, offset=0)
     assert not out or out[0][0].kind == "frame-blind"
 
+@pytest.mark.slow
 @pytest.mark.kernels
 def test_a_code_carrying_random_bits_says_so():
     # Nothing inside a K=7 1/2 code carrying random bits: identify says what the bits are like (random-looking: keyed or
@@ -204,8 +209,8 @@ def test_rs_scan_finds_words_with_errors_by_decoding_them(rng):
 
 def test_pair_z_by_matrix_products_is_each_relation_built():
     """scan_conv's z for every generator pair (mother._pair_z, two matrix products) against the relations built one by
-    one: soft (_soft_z) and hard (the count of relation bits that hold)"""
-    from rpps.analysis.code.conv import mother
+    one: soft (checks.soft_z) and hard (the count of relation bits that hold)"""
+    from rpps.analysis.code.conv import checks, mother
     from rpps.math.prob import deviance_z
     rng = np.random.default_rng(5)
     K, polys = 5, mother._polys(5)
@@ -216,15 +221,18 @@ def test_pair_z_by_matrix_products_is_each_relation_built():
     soft, hard = mother._pair_z(conv, sums)[(0, 1)], mother._pair_z(conv, None)[(0, 1)]
     for ia in range(len(polys)):
         s = conv[0] ^ conv[1][ia]
-        assert np.allclose(soft[:, ia], mother._soft_z(s, sums[0] + sums[1][ia]), rtol=1e-3, atol=1e-3) # (float32 products: a z of 1 to 1e-6)
+        assert np.allclose(soft[:, ia], checks.soft_z(s, sums[0] + sums[1][ia]), rtol=1e-3, atol=1e-3) # (float32 products: a z of 1 to 1e-6)
         assert np.allclose(hard[:, ia], deviance_z(s.sum(axis=1), s.shape[1]))
 
-def test_zero_syndrome_words_at_every_phase_by_prefix_xor():
+@pytest.mark.parametrize("native", [False, True])
+def test_zero_syndrome_words_at_every_phase_by_prefix_xor(native):
     """_rs_zero (every window's first syndrome from one prefix XOR) against the syndromes word by word: random bytes,
     codewords after a stray lead (all 8 at their phase, none elsewhere), one value repeated (no codeword); every
     configured byte-wide RS code, the dual-basis one too"""
     from rpps.analysis.identify import _scans as S
     from rpps.code.coding import cached
+    if native and not _accel.available():
+        pytest.skip("rpps._native is not built, or RPPS_NO_NATIVE is set")
     rng = np.random.default_rng(0)
     for name in rp.code.names("block", "rs"):
         code = cached(f"block/{name}").encoder
@@ -239,4 +247,5 @@ def test_zero_syndrome_words_at_every_phase_by_prefix_xor():
             rows = np.stack([seg[p + first*n:p + (first + 8)*n].reshape(8, n) for p in phases])
             want = (~code.syndromes(rows.reshape(-1, n)).any(axis=1).reshape(n, 8) &
                     ~(rows == rows[:, :, :1]).all(axis=2)).sum(axis=1)
-            assert np.array_equal(S._rs_zero(code, seg, n, phases, 8), want)
+            with kernels(native):
+                assert np.array_equal(S._rs_zero(code, seg, n, phases, 8), want)

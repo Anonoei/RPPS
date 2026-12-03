@@ -220,7 +220,7 @@ def test_oerder_meyr_sums_and_cubic_reads_are_the_python_ones(rng):
     from rpps.sync import track
     x = (rng.normal(size=50000) + 1j*rng.normal(size=50000)).astype(np.complex64)
     line = (0.3, 2*np.pi/4.0007)
-    f, s, e = _accel.native.om_sums(x, *line, 20000)
+    f, s, e = _accel.native.oerder_meyr_sums(x, *line, 20000)
     xd = x.astype(np.complex128)
     p = (xd.real**2 + xd.imag**2)*track.line_phasor(*line, len(x))
     assert np.allclose([f, s, e], [p[:20000].sum(), p[20000:].sum(), np.sum(np.abs(xd)**2)], rtol=1e-10, atol=0)
