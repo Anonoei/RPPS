@@ -17,8 +17,8 @@ CHECKS = {"x25": "crc16_x25", "ccitt": "crc16_ccitt_false"}
 @pytest.fixture
 def mine(tmp_path, monkeypatch):
     """Two profiles with the same K=7 code and QPSK, HDLC frames with a different CRC-16"""
-    monkeypatch.setattr(_config, "_EXTRA", list(_config._EXTRA))
-    monkeypatch.setattr(_config, "_NAMES", dict(_config._NAMES))
+    monkeypatch.setattr(_config.current, "_EXTRA", list(_config.current._EXTRA))
+    monkeypatch.setattr(_config.current, "_NAMES", dict(_config.current._NAMES))
     for tag, crc in CHECKS.items():
         hdlc = json.loads((_config.PATH_CONFIG / "frame" / "hdlc.json").read_text())
         hdlc["fcs"] = crc
@@ -55,8 +55,8 @@ def test_a_first_window_can_follow_the_profiles_loaded(mine, monkeypatch):
     from rpps.analysis.identify import window_symbols
     from rpps.analysis import settings as A
     assert rp.sync.settings.acquire_fec.FROM_CONFIGS is True
-    monkeypatch.setattr(_config, "_SHIPPED", False)
+    monkeypatch.setattr(_config.current, "_SHIPPED", False)
     assert window_symbols(1e6) == 32768
-    monkeypatch.setattr(_config, "_SHIPPED", True)
+    monkeypatch.setattr(_config.current, "_SHIPPED", True)
     assert window_symbols(1e6, most=2**18) > A.streams.MIN_SYMBOLS
     assert window_symbols(1e6, most=2**18) <= 2**18 < window_symbols(1e6)

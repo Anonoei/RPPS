@@ -21,7 +21,7 @@ def codes_table(tmp_path, monkeypatch):
     d.mkdir(parents=True)
     (d / "codes.json").write_text('{"comment": "test", "key": "length", "columns": ["length", "code"], '
                                   '"rows": [[20, "hamming/15_11"]]}')
-    monkeypatch.setattr(rp._config, "_EXTRA", [tmp_path] + list(rp._config._EXTRA))
+    monkeypatch.setattr(rp._config.current, "_EXTRA", [tmp_path] + list(rp._config.current._EXTRA))
 
 def profile(order=("head", "body"), drive="fec", frame=None):
     """head: the BLE advertising header (CRC-24) of the bits; body: a Hamming code over the same bits, its code switched to

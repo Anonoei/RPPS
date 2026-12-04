@@ -29,7 +29,7 @@ def test_the_tests_catch_a_key_a_builder_reads_undeclared(monkeypatch):
         return [], [], rep
     monkeypatch.setitem(steps.REGISTRY["signal"], "sly", builder)
     monkeypatch.setitem(_core.KEYS, ("signal", "sly"), {})
-    assert _config.STRICT
+    assert _config.current.STRICT
     with pytest.raises(AssertionError, match="'hidden'"):
         build({"signal": "sly"})
 

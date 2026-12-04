@@ -21,9 +21,9 @@ def write(root, ref, obj):
 @pytest.fixture
 def hf(tmp_path, monkeypatch):
     """A user directory "my-hf" with a child of the DVB-S profile, searched for one test"""
-    monkeypatch.setattr(_config, "_EXTRA", list(_config._EXTRA))
-    monkeypatch.setattr(_config, "_NAMES", dict(_config._NAMES))
-    monkeypatch.setattr(_config, "_BLIND", None)
+    monkeypatch.setattr(_config.current, "_EXTRA", list(_config.current._EXTRA))
+    monkeypatch.setattr(_config.current, "_NAMES", dict(_config.current._NAMES))
+    monkeypatch.setattr(_config.current, "_BLIND", None)
     root = tmp_path / "hf"
     write(root, "profile/mine/tv", {"extends": "dvbs/qpsk", "comment": "x"})
     rp.add_config_path(root, "my-hf")
@@ -41,7 +41,7 @@ def test_directories_have_names(hf, tmp_path):
             rp.add_config_path(tmp_path, bad)
 
 def test_the_environment_names_them(monkeypatch):
-    monkeypatch.setattr(_config, "_NAMES", {})
+    monkeypatch.setattr(_config.current, "_NAMES", {})
     got = _config._env_paths(os.pathsep.join(["my-hf=/cfg/hf", "/cfg/other", "", "/cfg/a=b"]))
     assert [str(p).replace(os.sep, "/") for p in got] == ["/cfg/hf", "/cfg/other", "/cfg/a=b"]
     assert [_config.path_name(p) for p in got] == ["my-hf", "other", "a=b"]
@@ -73,7 +73,7 @@ def test_a_definition_written_later_counts(hf):
     assert "crc16_x25" in blind("crc")["crc"]
 
 def test_builtin_and_tags_combine(hf, monkeypatch):
-    monkeypatch.setattr(_config, "_SELECTED", None)
+    monkeypatch.setattr(_config.current, "_SELECTED", None)
     rp.select_paths(["builtin"])
     assert "tv" not in blind("profile").get("mine", []) and blind("profile")["dvbs"]
     rp.select_paths("my-hf")
@@ -87,9 +87,9 @@ def test_an_unknown_name(hf):
 def test_another_process_searches_alike(hf, monkeypatch):
     rp.select_paths("my-hf")
     state = _config.state()
-    monkeypatch.setattr(_config, "_NAMES", {})
-    monkeypatch.setattr(_config, "_EXTRA", [])
-    _config._BLIND = None
+    monkeypatch.setattr(_config.current, "_NAMES", {})
+    monkeypatch.setattr(_config.current, "_EXTRA", [])
+    _config.current._BLIND = None
     _config.restore(state)
     assert rp.selected_paths() == ("my-hf",) and rp.config_paths()[0] == ("my-hf", hf)
 

@@ -15,8 +15,8 @@ def off():
 
 @pytest.fixture
 def root(tmp_path, monkeypatch):
-    monkeypatch.setattr(_config, "_EXTRA", list(_config._EXTRA))
-    monkeypatch.setattr(_config, "_NAMES", dict(_config._NAMES))
+    monkeypatch.setattr(_config.current, "_EXTRA", list(_config.current._EXTRA))
+    monkeypatch.setattr(_config.current, "_NAMES", dict(_config.current._NAMES))
     f = tmp_path / "mine" / "crc" / "mine.json"
     f.parent.mkdir(parents=True)
     f.write_text(json.dumps({"width": 8, "poly": 7}))
@@ -111,7 +111,8 @@ def test_a_snapshot_is_read_not_built_by_the_next_run(root, cache, monkeypatch):
     _config.snapshot()
     rp.config_cache(True, disk=True)
     walked = []
-    monkeypatch.setattr(_config, "_walk", lambda r: walked.append(r) or [])
+    monkeypatch.setattr(_config.disk, "_walk", lambda r: walked.append(r) or [])
+    monkeypatch.setattr(_config.files, "_walk", lambda r: walked.append(r) or [])
     poly("mine")
     rp.profile.load("dvbs/qpsk")
     assert walked == [] # (nothing walked or read from the directories)
@@ -203,9 +204,9 @@ SCENARIOS = {
 def test_the_cache_answers_as_the_files_do(how, tmp_path, monkeypatch):
     sc = SCENARIOS[how]
     for name in ("_EXTRA", "_NAMES"):
-        monkeypatch.setattr(_config, name, type(getattr(_config, name))(getattr(_config, name)))
+        monkeypatch.setattr(_config.current, name, type(getattr(_config.current, name))(getattr(_config.current, name)))
     for name in ("_BLIND", "_SELECTED", "_SHIPPED", "_CHECKED"):
-        monkeypatch.setattr(_config, name, getattr(_config, name))
+        monkeypatch.setattr(_config.current, name, getattr(_config.current, name))
     monkeypatch.setenv("RPPS_CACHE_DIR", str(tmp_path / "cache"))
     for name in sc["paths"]:
         root = tmp_path / name
@@ -237,7 +238,7 @@ def test_the_cache_answers_as_the_files_do(how, tmp_path, monkeypatch):
         rp.config_cache(False)
 
 def test_a_built_snapshot_is_used_without_being_asked_for(root, cache, monkeypatch):
-    monkeypatch.setattr(_config, "_AUTO", True)
+    monkeypatch.setattr(_config.current, "_AUTO", True)
     _config._drop()
     assert _config._snap() is None # (none built)
     _config.snapshot()

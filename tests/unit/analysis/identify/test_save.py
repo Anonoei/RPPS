@@ -22,7 +22,7 @@ def guess():
 
 
 def test_a_guess_needs_a_directory_of_the_users(tmp_path, monkeypatch):
-    monkeypatch.setattr(_config, "_EXTRA", [])
+    monkeypatch.setattr(_config.current, "_EXTRA", [])
     with pytest.raises(ConfigError, match="no destination"):
         guess().save("found")
     f = guess().save("found", tmp_path)

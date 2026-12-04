@@ -1,0 +1,62 @@
+"""cache, bench: this machine (rpps.cli)"""
+import os
+from pathlib import Path
+
+def cmd_cache(args):
+    """Build ahead what a run builds at its start: the config tree as one local file, used by itself from then on, and
+    the package's bytecode, so the next runs do not read every definition file or compile a module"""
+    import time
+    import rpps as rp
+    from rpps import _config
+    if args.what == "clear":
+        print(f"Removed {_config.clear_snapshots()} snapshot(s) from {_config.cache_dir()}")
+        return 0
+    if args.what == "status":
+        st = _config.snapshot_status()
+        if not st["exists"]:
+            print(f"No snapshot of these config directories ({st['file']}): python -m rpps cache builds it")
+            return 1
+        used = "used" if os.environ.get("RPPS_CONFIG_CACHE", "disk") == "disk" else "NOT used (RPPS_CONFIG_CACHE)"
+        print(f"{st['file']}: {st['files']} definition files, {st['bytes']/1e6:.2f} MB, built {st['age']/3600:.1f} h ago, {used}")
+        for what in ("changed", "added", "removed"):
+            if st[what]:
+                print(f"  {what} since: {len(st[what])} (e.g. {st[what][0]})")
+        stale = any(st[w] for w in ("changed", "added", "removed"))
+        print("  stale: the next run builds it again" if stale else "  up to date")
+        return 1 if stale else 0
+    t = time.perf_counter()
+    f, n = _config.snapshot(rebuild=True)
+    print(f"Config: {n} definition files of {', '.join(str(r) for r in _config.roots_all())}\n  in {f} ({time.perf_counter() - t:.2f} s)")
+    if not args.no_bytecode:
+        import compileall
+        pkg = Path(rp.__file__).parent
+        t = time.perf_counter()
+        try:
+            ok = compileall.compile_dir(pkg, quiet=2, workers=0)
+            print(f"Bytecode: {pkg} {'compiled' if ok else 'compiled, with errors'} ({time.perf_counter() - t:.2f} s)")
+        except OSError as e:
+            print(f"Bytecode: not written ({e})")
+    print("Used from now on (python -m rpps cache status / clear)")
+    return 0
+
+def cmd_bench(args):
+    """Measure this machine and report: CPU types and I/Q formats, each GPU against the CPU, a drive"""
+    from rpps import _bench
+    if args.what in (None, "compute"):
+        _bench.compute()
+    if args.what in (None, "storage"):
+        _bench.storage(args.path or ".")
+    return 0
+
+def add_cache(sub):
+    p_ca = sub.add_parser("cache", help="build the config snapshot and bytecode ahead, so later runs start faster")
+    p_ca.add_argument("what", nargs="?", choices=["build", "status", "clear"], default="build",
+                      help="build (default): used from then on; status: is it there and current (exit 1 if not); clear")
+    p_ca.add_argument("--no-bytecode", action="store_true", help="only the config snapshot")
+    p_ca.set_defaults(fn=cmd_cache)
+
+def add_bench(sub):
+    p_bench = sub.add_parser("bench", help="measure this machine (CPU, GPUs, storage) and report")
+    p_bench.add_argument("what", nargs="?", choices=["compute", "storage"], help="(default: both)")
+    p_bench.add_argument("--path", help="storage: the directory to measure (default: here)")
+    p_bench.set_defaults(fn=cmd_bench)

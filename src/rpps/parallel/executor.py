@@ -143,7 +143,7 @@ class ProcessExecutor(Executor):
         threads = max(1, (os.cpu_count() or 1)//self.workers)
         with warnings.catch_warnings(): # (3.12 warns about forking a process that has threads, such as a BLAS pool)
             warnings.simplefilter("ignore", DeprecationWarning)
-            self._pool = mp.get_context(method).Pool(self.workers, _child_init, (worker, list(_config._EXTRA), threads))
+            self._pool = mp.get_context(method).Pool(self.workers, _child_init, (worker, list(_config.current._EXTRA), threads))
 
     def submit(self, batch):
         n = min(self.workers, max(1, len(batch)//self.min_rows))

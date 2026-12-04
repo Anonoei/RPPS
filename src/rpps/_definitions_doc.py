@@ -15,7 +15,7 @@ def kinds():
     loaders ("fec", "block")"""
     _config.definition_keys("crc") # (the shipped declarations are read)
     out: dict = {}
-    for (domain, base, type_), keys in _config.DEFINITION_TYPES.items():
+    for (domain, base, type_), keys in _config.current.DEFINITION_TYPES.items():
         out.setdefault((domain, base), {})[type_] = keys
     return dict(sorted(out.items()))
 

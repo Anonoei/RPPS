@@ -1,0 +1,127 @@
+"""What several commands share: arguments, parameters, sources (rpps.cli)"""
+import contextlib
+import json
+import textwrap
+
+# name -> (title, function of the rpps module giving {group: [names]}). Static, so --help needs no import of rpps
+CATEGORIES = {
+    "constellation": ('Constellations  (rp.symbol.load("<group>/<name>"[, "<mapping>"]); shapes: rp.symbol.generate("16QAM"))', lambda rp: rp.symbol.ls()),
+    "pulse": ('Pulses  (rp.signal.filters.load("pulse/<family>/<name>"))', lambda rp: rp._config.ls("pulse")),
+    "filter": ('Filters  (rp.signal.filters.load("<kind>/<family>/<name>"))', lambda rp: rp._config.ls("filter")),
+    "cpm": ('Continuous-phase modulations and precoders  (rp.wave.cpm.load("<group>/<name>"))', lambda rp: rp._config.ls("cpm")),
+    "sequence": ('Sequences  (rp.sequence.load("<name>"))', lambda rp: rp.sequence.ls()),
+    "scramble": ('Scramblers  (rp.code.scram.load("<name>"))', lambda rp: rp.code.scram.ls()),
+    "fec": ('FEC  (rp.code.load("<kind>/<family>/<name>"))', lambda rp: rp._config.ls("fec")),
+    "multilevel": ('Multilevel coded modulations  (rp.symbol.load_multilevel("<group>/<name>", ...))', lambda rp: rp._config.ls("multilevel")),
+    "interleave": ('Interleavers  (rp.code.load("interleave/<type>/<name>"))', lambda rp: rp._config.ls("interleave")),
+    "crc": ('CRCs  (rp.link.load("crc/<name>"))', lambda rp: rp._config.ls("crc")),
+    "frame": ('Frames  (rp.link.load("frame/<name>"))', lambda rp: rp._config.ls("frame")),
+    "compression": ('Packet compression  (rp.link.load("compression/<name>"), {"link": "compression"})', lambda rp: rp._config.ls("compression")),
+    "ofdm": ('OFDM resource maps  (rp.symbol.load_map("<group>/<name>"))', lambda rp: rp._config.ls("ofdm")),
+    "layout": ('Known-symbol layouts  (rp.symbol.load_layout("<group>/<name>"))', lambda rp: rp._config.ls("layout")),
+    "spacetime": ('Space-time block codes  (rp.symbol.load_spacetime("<name>"))', lambda rp: rp._config.ls("spacetime")),
+    "layers": ('Layer maps  (rp.symbol.load_layers("<name>"))', lambda rp: rp._config.ls("layers")),
+    "header": ('Headers  (rp.symbol.load_header("<name>"), rp.link.load("header/<name>"))', lambda rp: rp._config.ls("header")),
+    "alphabet": ('Alphabets  (rp.link.alphabet("<name>"): character codes, {"link": "text"})', lambda rp: rp._config.ls("alphabet")),
+    "table": ('Tables  (rp.profile.table("<family>/<name>"))', lambda rp: rp._config.ls("table")),
+    "profile": ('Profiles  (rp.profile.load("<family>/<mode>"))', lambda rp: rp.profile.ls()),
+    "plan": ('Burst time plans  (rp.plan.load("<family>/<name>"); builders, "base": "builder": rp.plan.builder("<family>/<name>"))', lambda rp: rp.plan.ls()),
+    "linktype": ("Link types  (rp.link.linktype(<name>): packets for Wireshark and interfaces, a profile's \"capture\")",
+                 lambda rp: rp._config.ls("linktype")),
+    "system": ('Systems  (rp.analysis.catalogue.systems(): what catalogue.match scores against)', lambda rp: rp._config.ls("system")),
+    "windows": ("Built-in Windows  (rp.signal.filters.Window.get(<name>))", lambda rp: {"windows": rp.signal.filters.Window.s()}),
+}
+
+def _show(title, groups, width):
+    """Print a title, then one wrapped, aligned line per group"""
+    print(f"\n{title}")
+    if not groups:
+        print("  (none)")
+        return
+    pad = max(len(k) for k in groups)
+    for k, names in groups.items():
+        lead = f"  {k:<{pad}}  "
+        print(textwrap.fill(", ".join(names), width - len(lead), initial_indent=lead, subsequent_indent=" " * len(lead)))
+
+def _params(pairs):
+    """NAME=VALUE pairs: values as JSON where they parse (numbers, lists, true / false), else as names"""
+    out = {}
+    for kv in pairs:
+        k, v = kv.split("=", 1)
+        try:
+            out[k] = json.loads(v)
+        except ValueError:
+            out[k] = v
+    return out
+
+def _configured(rp, args):
+    """Take up --config, --effort, --only and --tags: a context to run the command in (rp.selecting where --only or
+    --tags narrow). ValueError: --only without --config"""
+    only = getattr(args, "only", False)
+    if only and not args.config:
+        raise ValueError("--only takes the directories --config names")
+    for d in args.config or ():
+        rp.add_config_path(d)
+    if args.effort:
+        rp.set_effort(args.effort)
+    narrow = {}
+    if only:
+        from rpps.analysis.signal_profile._run import _path_name
+        narrow["paths"] = [_path_name(d) for d in args.config]
+    if getattr(args, "tags", None):
+        narrow["tags"] = args.tags.split(",")
+    return rp.selecting(**narrow) if narrow else contextlib.nullcontext()
+
+def _json_line(path, obj):
+    """--json: one more line"""
+    if path:
+        with open(path, "a") as f:
+            f.write(json.dumps(obj, default=str) + "\n")
+
+def _capture_args(p, optional=False, radio=False):
+    """The options of a command that reads a capture; radio: or a radio instead (--device)"""
+    p.add_argument("file", **({"nargs": "?"} if optional or radio else {}),
+                   help="capture: raw samples, .npy, or a SigMF recording" + (" (or --device)" if radio else ""))
+    p.add_argument("--fs", type=float, help="sample rate [Hz] (a SigMF recording says its own)")
+    p.add_argument("--fmt", default="cf32", help="sample format, see rp.source.formats.ls() (default: cf32; a gqrx .cs16 is ci16t)")
+    p.add_argument("--cf", type=float, default=0.0, help="centre frequency [Hz] (default: 0)")
+    if radio:
+        p.add_argument("--device", help="read a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL)")
+        p.add_argument("--gain", type=float, default=None, help="--device: receive gain, a fraction 0-1 of its range")
+
+def _options(p, search=False):
+    """The options every command that loads definitions takes; search: it also looks through them"""
+    p.add_argument("--config", action="append", metavar="DIR", help="a directory of definitions of your own (repeatable)")
+    if search:
+        p.add_argument("--only", action="store_true", help="try only --config's definitions (what they use is still found)")
+        p.add_argument("--tags", help="try only definitions with these tags, and untagged ones: dvb-s2,ccsds")
+    p.add_argument("--effort", choices=("fast", "balanced", "max"),
+                   help="speed against recovered SNR (default: $RPPS_EFFORT, else balanced; see rpps._effort)")
+
+def _source(rp, args):
+    """The source of a command: a radio (--device) or the capture file"""
+    if args.device is None:
+        return _capture(rp, args)
+    if args.file is not None:
+        raise ValueError("a capture file or --device, one of them")
+    if args.fs is None:
+        raise ValueError("--device needs --fs")
+    src = rp.source.Device(args.device, cf=args.cf, Fs=args.fs, rx_gain=args.gain)
+    return src, f"{args.device}: {args.fs/1e6:g} MS/s at {args.cf/1e6:g} MHz"
+
+def _capture(rp, args, sps=0.0):
+    """The source `rpps survey`, `profile` and `rx` read from a file, and what it took it to be, in words"""
+    if args.file is None:
+        raise ValueError("a capture file or --device, one of them")
+    name = str(args.file)
+    if name.endswith((".sigmf-meta", ".sigmf-data", ".sigmf")):
+        src = rp.source.SigMF(name, sps=sps)
+        return src, f"{name}: SigMF, {src.Fs/1e6:g} MS/s at {src.cf/1e6:g} MHz, {src.datatype} (its metadata)"
+    if args.fs is None:
+        raise ValueError(f"{name}: give --fs (only a SigMF recording says its own sample rate)")
+    if name.endswith(".npy"):
+        import numpy as np
+        src = rp.source.Memory(np.load(name), Fs=args.fs, cf=args.cf, sps=sps)
+        return src, f"{name}: {len(src.samples)} {src.samples.dtype} samples, {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz"
+    return (rp.source.File(args.fmt, name, Fs=args.fs, cf=args.cf, sps=sps),
+            f"{name}: {args.fmt} (--fmt), {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz (--cf)")

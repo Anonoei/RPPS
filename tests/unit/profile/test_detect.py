@@ -28,7 +28,7 @@ def definitions(tmp_path, monkeypatch):
         ' "fields": [{"name": "kind", "bits": 8}, {"name": "n", "bits": 8}], "crc": "crc16_genibus"}')
     put("profile/test_det/once.json", PROFILE % "")
     put("profile/test_det/again.json", PROFILE % '"lost": {"windows": 2},')
-    monkeypatch.setattr(rp._config, "_EXTRA", [tmp_path] + list(rp._config._EXTRA))
+    monkeypatch.setattr(rp._config.current, "_EXTRA", [tmp_path] + list(rp._config.current._EXTRA))
 
 def stream(parts, rng):
     """Bits of frames [(scrambler, count, kind)]"""

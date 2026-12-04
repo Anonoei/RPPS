@@ -216,7 +216,7 @@ def _sync_method(kind, spec, ctx):
     if keys is not None and (method in METHODS.get(kind, {}) or kind not in METHODS):
         if not ctx.get("cache"): # (a header's changes are the operators' to check)
             _config.validate_keys(chosen, keys, f"sync {kind}" + (f" {method}" if kind in METHODS else ""), COMMON)
-        if _config.STRICT and (kind not in METHODS or (kind, method) in METHOD_KEYS):
+        if _config.current.STRICT and (kind not in METHODS or (kind, method) in METHOD_KEYS):
             chosen.allowed = _allowed(keys)
     ctx.setdefault("method_reads", {}).setdefault(kind, []).append(chosen.read)
     return chosen
@@ -268,7 +268,7 @@ def build(spec, rep, ctx):
     if keys is not None and not (cat == "sync" and kind in MERGED): # (those are checked merged: `_sync_method`)
         if not ctx.get("cache"):
             _config.validate_keys(spec, keys, f"{cat} {kind}", COMMON)
-        if _config.STRICT:
+        if _config.current.STRICT:
             given = spec if isinstance(spec, _config.Keys) else _config.Keys(spec)
             given.allowed = _allowed(keys)
     try:

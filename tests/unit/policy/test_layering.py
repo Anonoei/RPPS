@@ -60,6 +60,17 @@ def test_framing_stands_below_identify(path):
     named = {n.module or "" for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.ImportFrom)}
     assert not any("identify" in n.split(".") for n in named)
 
+def test_config_modules_import_only_those_listed_above_them():
+    """rpps._config's docstring lists its modules from the bottom up"""
+    doc = ast.get_docstring(ast.parse((SRC/"_config"/"__init__.py").read_text(encoding="utf-8")))
+    order = [line.split()[0] for line in doc.splitlines() if line.startswith("    ")]
+    assert set(order) == {p.stem for p in (SRC/"_config").glob("[!_]*.py")}
+    for i, name in enumerate(order):
+        for node in ast.walk(ast.parse((SRC/"_config"/f"{name}.py").read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.level == 1:
+                named = [node.module] if node.module else [a.name for a in node.names]
+                assert all(n in order[:i] for n in named), f"{name} imports {named}"
+
 def test_checker_sees_relative_imports():
     found = dict(_imports(SRC/"sync"/"acquire_fec.py"))
     assert found.get("analysis") is False # imported, inside a function

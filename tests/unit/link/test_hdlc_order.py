@@ -42,7 +42,7 @@ def frames(tmp_path, monkeypatch):
     d.mkdir()
     (d/"msb_test.json").write_text(json.dumps({"extends": "hdlc", "tags": ["example"], "order": "msb"}))
     (d/"msb_nrzi_test.json").write_text(json.dumps({"extends": "hdlc", "tags": ["example"], "order": "msb", "nrzi": True}))
-    monkeypatch.setattr(rp._config, "_EXTRA", [tmp_path, *rp._config._EXTRA])
+    monkeypatch.setattr(rp._config.current, "_EXTRA", [tmp_path, *rp._config.current._EXTRA])
 
 @pytest.mark.parametrize("name,order,nrzi", [("msb_test", "msb", False), ("msb_nrzi_test", "msb", True), ("hdlc", "lsb", False)])
 def test_bit_order_against_a_transmitter(frames, rng, name, order, nrzi):

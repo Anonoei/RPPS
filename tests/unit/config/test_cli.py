@@ -45,7 +45,7 @@ def test_solve_names_a_prbs_in_a_bit_file(tmp_path, capsys):
     assert "PRBS23" in got.out and "scrambler-additive" in got.out and "additive scrambler" in got.err
 
 def test_bits_are_written_as_they_come(tmp_path):
-    from rpps.cli import _BitFile
+    from rpps.cli.streams import _BitFile
     bits = np.random.default_rng(3).integers(0, 2, 1000).astype(bool)
     f = _BitFile(tmp_path/"b.bin")
     for a, b in ((0, 3), (3, 3), (3, 502), (502, 1000)):

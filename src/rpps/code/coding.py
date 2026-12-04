@@ -275,7 +275,7 @@ def _keep(key, code):
         _CODES.popitem(last=False)
     return code
 
-_SHARING = _config._SEARCH # The search's memo within `sharing`, else None (the config reads it too: `_config.search_memo`)
+_SHARING = _config.current._SEARCH # The search's memo within `sharing`, else None (the config reads it too: `_config.search_memo`)
 _SHARED: dict = {} # (file, arguments) -> (what its definition was worked out from, the code)
 
 @contextlib.contextmanager

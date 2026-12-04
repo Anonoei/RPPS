@@ -72,8 +72,8 @@ def test_defaults_are_detects_and_the_extras():
 
 def test_the_config_selection_picks_them(tmp_path, monkeypatch):
     for attr in ("_EXTRA", "_NAMES"):
-        monkeypatch.setattr(_config, attr, type(getattr(_config, attr))(getattr(_config, attr)))
-    monkeypatch.setattr(_config, "_BLIND", None)
+        monkeypatch.setattr(_config.current, attr, type(getattr(_config.current, attr))(getattr(_config.current, attr)))
+    monkeypatch.setattr(_config.current, "_BLIND", None)
     d = tmp_path / "constellation" / "psk"
     d.mkdir(parents=True)
     (d / "tilted.json").write_text(json.dumps({"comment": "two points", "points": [[0, 1], [0, -1]]}))

@@ -9,8 +9,8 @@ from rpps import _config, code
 
 @pytest.fixture
 def root(tmp_path, monkeypatch):
-    monkeypatch.setattr(_config, "_EXTRA", list(_config._EXTRA))
-    monkeypatch.setattr(_config, "_NAMES", dict(_config._NAMES))
+    monkeypatch.setattr(_config.current, "_EXTRA", list(_config.current._EXTRA))
+    monkeypatch.setattr(_config.current, "_NAMES", dict(_config.current._NAMES))
     f = tmp_path / "mine" / "crc" / "mine.json"
     f.parent.mkdir(parents=True)
     f.write_text(json.dumps({"width": 8, "poly": 7}))

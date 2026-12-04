@@ -16,7 +16,7 @@ from rpps.code.types.conv import conv
 from support.blind import _feedthrough, scramble, rs_bits, _qpsk
 
 def test_guesses_save_as_definitions_that_load(tmp_path, monkeypatch, hdlc):
-    monkeypatch.setattr(_config, "_EXTRA", [tmp_path])
+    monkeypatch.setattr(_config.current, "_EXTRA", [tmp_path])
     y = scramble(hdlc, (20, 3))
     g = SC.search(y)[2]
     g.save("found", tmp_path)

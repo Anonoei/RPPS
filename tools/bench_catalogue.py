@@ -93,8 +93,8 @@ def build(dst, only=None):
     rp.select_paths("mine")
     def real(f):
         f = Path(f)
-        if not f.exists() and str(f) in _config._VARIANTS:  # (a variant a parent's rows hold: its parent file)
-            f = _config._VARIANTS[str(f)][0]
+        if not f.exists() and str(f) in _config.current._VARIANTS:  # (a variant a parent's rows hold: its parent file)
+            f = _config.current._VARIANTS[str(f)][0]
         return f
     todo, files = [real(f) for f in sorted(_config._in_selected_paths())], set()
     while todo:  # (and what each extends, whether or not a blind search tries it)

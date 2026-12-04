@@ -18,7 +18,7 @@ def definitions(tmp_path, monkeypatch):
     f.write_text('{"type": "link", "comment": "test", "fields": [{"name": "kind", "bits": 8}], "crc": "crc16_genibus",'
                  ' "fcs": "crc16_xmodem", "payload": "16",'
                  ' "payload_fields": [{"name": "start", "bits": 8}, {"name": "count", "bits": 8}]}')
-    monkeypatch.setattr(rp._config, "_EXTRA", [tmp_path] + list(rp._config._EXTRA))
+    monkeypatch.setattr(rp._config.current, "_EXTRA", [tmp_path] + list(rp._config.current._EXTRA))
 
 def frames(values, rng, bad_head=(), bad_payload=()):
     head = rp.link.load("header/test_publish/sig")

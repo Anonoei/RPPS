@@ -116,12 +116,12 @@ def _root_of(path):
 @contextlib.contextmanager
 def _layer(root):
     """`root` searched first, for the call"""
-    saved = list(_config._EXTRA)
-    _config._EXTRA.insert(0, Path(root))
+    saved = list(_config.current._EXTRA)
+    _config.current._EXTRA.insert(0, Path(root))
     try:
         yield
     finally:
-        _config._EXTRA[:] = saved
+        _config.current._EXTRA[:] = saved
 
 @contextlib.contextmanager
 def _noting(found, tag=""):
