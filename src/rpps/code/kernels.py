@@ -114,6 +114,8 @@ class LdpcDecode(BlockDecode):
     shortened, placed, masked): they are gathered into codewords first. Without a backend, for a code shorter than
     `settings.gpu.LDPC_MIN_N` (the host is faster) and for sum-product (`check` at the effort level) it is `BlockDecode`,
     the host decoder: the reference"""
+    takes_device = True
+
     def __init__(self, coder, block, soft, category, rep, name="block"):
         super().__init__(coder, block, soft, category, rep, name)
         self.name = f"decode:{name}@device"
@@ -135,15 +137,23 @@ class LdpcDecode(BlockDecode):
         from .. import _effort
         c, a = self.graph, self.arrangement
         if gpu is None or c.N < settings.gpu.LDPC_MIN_N or _effort.choice("check", c.check) == "sumproduct":
-            return super().run(b)
+            return super().run(self.host(b))
         R, L = b.x.shape
         n = c.N
         sent = n if a is None else a.den
         used = self._whole(b, sent)
         if used == 0:
             return self._bits(b, np.zeros((R, 0), dtype=bool))
+        soft = b.form.dt == dtype.LLR and self.soft and issubclass(b.form.cls, Mod)
+        if not isinstance(b.x, np.ndarray):
+            if a is None and soft and used == L and used % n == 0: # whole codewords as they lie: decoded where they are
+                y, conv = gpu.ldpc(c, b.x.reshape(-1, n), _effort.scale("iters", c.iters))
+                self._bits(b, y.reshape(R, -1))
+                b.code_failed = (~conv).reshape(R, -1).any(axis=1)
+                return b
+            self.host(b)
         x = b.x[:, :used]
-        if b.form.dt == dtype.LLR and self.soft and issubclass(b.form.cls, Mod):
+        if soft:
             llr = x.astype(np.float32)
         else: # hard bits as +-2, as as_llr
             bits = (x < 0) if b.form.dt == dtype.LLR else x.astype(bool)
@@ -168,11 +178,15 @@ class LdpcDecode(BlockDecode):
 class Identity(Kernel):
     """A code or interleaver that a frame's parameters switch off (`control(name=None)`): the items pass as they are, now
     the code's category, as the operator gives them"""
+    takes_device = True
+
     def __init__(self, category, name="none"):
         self.category = category
         self.name = f"pass:{name}"
 
     def run(self, b, gpu=None):
+        if not b.keep:
+            self.host(b)
         b.form = Form(b.form.cls, self.category, b.form.dt, b.form.rep, *b.form[4:])
         return b
 
@@ -190,9 +204,18 @@ class Permute(BlockDecode):
     def consts(self):
         return {"perm": self.perm}
 
+    takes_device = True
+
     def run(self, b, gpu=None):
         used = self._whole(b, self.block)
         idx = self.const(("perm", used), lambda: (np.arange(0, used, self.block)[:, None] + self.perm[None, :]).reshape(-1))
+        if not isinstance(b.x, np.ndarray):
+            if (gpu is not None and b.form.dt == dtype.LLR and self.soft and issubclass(b.form.cls, Mod)
+                    and used == b.x.shape[1] and len(b)*used <= gpu.max_groups*256):
+                b.x = gpu.permute(b.x, idx)
+                b.form = Form(Mod, self.category, dtype.LLR, self.rep, *b.form[4:])
+                return b if b.keep else self.host(b)
+            self.host(b)
         x = self._in(b, b.x[:, :used])
         b.x = x[:, idx]
         soft = b.x.dtype.kind == "f"

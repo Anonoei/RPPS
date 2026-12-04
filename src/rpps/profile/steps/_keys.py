@@ -146,7 +146,8 @@ for _kind in ("timing", "carrier", "agc", "ofdm"):
 MERGED.update(METHODS)
 
 method("timing",
-       oerder_meyr={"sps": SPS, **WINDOW, "bw": BW, "gate": GATE, "name": NAME, "clock": "float|bool track the clock"},
+       oerder_meyr={"sps": SPS, **WINDOW, "bw": BW, "gate": GATE, "name": NAME, "clock": "float|bool track the clock",
+                    "gpu": "bool on the GPU"},
        mat={"sps": SPS, **WINDOW, "bw": BW, "delta": "float the energy search's step", "grid": "int instants a symbol",
             "gate": GATE, "relock": "int windows off before it acquires again", "group": "int windows a batch",
             "gpu": "bool on the GPU", "name": NAME},
@@ -164,7 +165,7 @@ method("carrier",
        mpower={"order": "int the power", "offset": "float the constellation's angle in it",
                "constellation": "str the definition `offset` comes from", "shape": "str or a generated shape",
                **WINDOW, "bw": BW, "gate": GATE, "relock": "int windows off before it acquires again", "name": NAME,
-               "acquire": "int symbols the acquisition searches"},
+               "acquire": "int symbols the acquisition searches", "group": "int windows a batch", "gpu": "bool on the GPU"},
        dd={"constellation": "str! the points decided on", "window": "int symbols a window", "bw": BW, "name": NAME},
        pilots={**LAYOUT, "data": "int data symbols a frame", "pilots": "any whether the layout's pilots are sent",
                "lead": "float a position before the payload where the phase is 0", "name": NAME, "repeat": "bool the layout repeats",

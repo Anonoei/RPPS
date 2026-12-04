@@ -192,6 +192,29 @@ without a usable one the host runs instead.
   yours with `python -m rpps bench`; `python tools/bench_gpu.py` shows each kernel.
 - **wgpu's own variables** choose the adapter: `WGPU_BACKEND_TYPE`, `WGPUPY_WGPU_ADAPTER_NAME`.
 
+### Many streams of one signal
+
+`rp.parallel.Channels` receives many streams with one profile, in step. Its steps run on the GPU from the first for as
+far as they have a form there, then on the host, a channel at a time; without a GPU all of it is the profile's own
+receiver. `describe()` says where each step runs.
+
+```python
+import numpy as np
+import rpps as rp
+
+p = rp.profile.load("dvbs/qpsk_3_4")
+packets = bytes([0x47] + [0]*187)*100
+x = np.asarray(p.tx()(rp.Data(packets, Fs=1e6, sps=1, flush=True))).reshape(-1)
+
+rx = rp.parallel.Channels(p, channels=2, Fs=4e6, sps=4)
+out = rx(np.stack((x, x)), flush=True)    # one array a channel
+print(rx.describe())
+print(len(rx.take_messages()[0]), "packets")
+```
+
+It pays with many channels: on one machine DVB-S passed an 8-core CPU between 8 and 32 channels, and led it about five
+times at 128. With few channels or small blocks the CPU is faster, so measure.
+
 ## CUDA and ROCm
 
 There is no CUDA or ROCm backend today; the only GPU path is WebGPU above. A backend for compute hardware is on the

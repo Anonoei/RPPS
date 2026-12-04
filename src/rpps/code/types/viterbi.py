@@ -105,11 +105,13 @@ class viterbi(_code):
             out = out[:max(0, len(out)-(self.con-1))]
         return out.astype(bool)
 
-    def decode_batch(self, words, soft=None):
+    def decode_batch(self, words, soft=None, gpu=None):
         """Words (W, L), each decoded as a frame of its own: decisions (W, T), the same as decode() on each row. In C++
-        (rpps._native.viterbi_batch) on several threads; a loop over decode() without the kernels"""
+        (rpps._native.viterbi_batch) on several threads; a loop over decode() without the kernels. gpu: on that backend
+        (rpps._accel.gpu()), in float32, for up to 256 states: hard bits give the same decisions, soft ones but for ties
+        within float32 rounding"""
         words = np.asarray(words)
-        if _accel.native is None or len(words) == 0:
+        if len(words) == 0 or (gpu is None or self.n_states > 256) and _accel.native is None:
             return np.array([self.decode(w, soft) for w in words], dtype=bool).reshape(len(words), -1)
         llr = self._depuncture_batch(as_llr(words, soft)) # (W, T, n)
         if self.invert is not None:
@@ -122,9 +124,13 @@ class viterbi(_code):
             pm0 = np.full(S, np.inf)
             pm0[0] = 0.0
         end = np.full(len(llr), 0 if self.terminated else -1, dtype=np.int64) # -1: the best end state, as decode()'s argmin
-        states, _, _ = _accel.native.viterbi_batch(np.ascontiguousarray(llr, dtype=np.float64), self.patterns, 1, self._pred,
-                                                   self._pat, pm0, end)
-        out = self.prev_in[states]
+        if gpu is not None and S <= 256:
+            masks = (self.patterns.astype(np.int64) @ (1 << np.arange(self.den)))[self._pat]
+            out = gpu.viterbi(llr, self.prev, masks, self.prev_in, pm0, 0 if self.terminated else -1)
+        else:
+            states, _, _ = _accel.native.viterbi_batch(np.ascontiguousarray(llr, dtype=np.float64), self.patterns, 1,
+                                                       self._pred, self._pat, pm0, end)
+            out = self.prev_in[states]
         if self.termination == "tailbiting":
             return out[:, T:2*T].astype(bool)
         if self.terminated:

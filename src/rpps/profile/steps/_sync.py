@@ -23,7 +23,8 @@ def _om(m, rep, ctx):
     """Oerder & Meyr, block estimation tracked across windows (rpps.sync.time.OerderMeyr)."""
     from ... import sync
     return sync.time.OerderMeyr(m.get("sps"), m.get("window", 1e-3), m.get("min_symbols", 2048), m.get("bw", 0.25),
-                                m.get("gate", 2.0), m.get("name", "timing"), m.get("clock", True))
+                                m.get("gate", 2.0), m.get("name", "timing"), m.get("clock", True),
+                                m.get("gpu", False))
 
 @register_sync_method("timing", "mm")
 def _mm(m, rep, ctx):
@@ -88,7 +89,7 @@ def _mpower(m, rep, ctx):
         offset = sync.phase.offset_of(c, order) if c is not None else 0.0
     return sync.phase.MPower(order, offset, m.get("window", 1e-3), m.get("min_symbols", 1024), m.get("bw", 0.25),
                              m.get("gate", 3.0), m.get("relock", 4), m.get("name", "carrier"),
-                             m.get("acquire", 16384))
+                             m.get("acquire", 16384), m.get("group", 16), m.get("gpu", False))
 
 @register_sync_method("carrier", "costas")
 def _costas(m, rep, ctx):

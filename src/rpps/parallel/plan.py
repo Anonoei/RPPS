@@ -4,7 +4,9 @@ A `BatchPlan` is what a worker compiles for a `Frame.key` (the parameters the fr
 on every batch with that key. It chains the region's kernels, checks the lengths between them where they are known, keeps the
 time each spent, and describes itself in a form a device backend can build (`describe`).
 
-A batch stays on the host between kernels; a plan run with a GPU backend hands it to each, and those with work for it use it.
+A plan run with a GPU backend hands it to each kernel, and those with work for it use it. Between a kernel and one that
+takes device rows (`takes_device`) the batch stays on the device, their dispatches in one submission; elsewhere it is on
+the host. A deferred kernel's time shows in the kernel that submits it.
 """
 import time
 
@@ -19,8 +21,9 @@ class BatchPlan:
         self.batches = 0
 
     def run(self, b, gpu=None):
-        for k in self.kernels:
+        for i, k in enumerate(self.kernels):
             t0 = time.perf_counter()
+            b.keep = i + 1 < len(self.kernels) and self.kernels[i + 1].takes_device
             b = k.run(b, gpu)
             self.spent[k.name] += time.perf_counter() - t0
         self.batches += 1

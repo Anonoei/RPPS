@@ -64,14 +64,15 @@ def test_log_counts_what_it_forgot():
     assert list(log) == list(range(15, 20)) and log.dropped == 15
 
 def test_the_overlapped_path_forgets_too(monkeypatch):
-    """A parallel runner whose front is on its own thread does not go through `Runner._call`"""
+    """A parallel runner whose front is on threads of its own does not go through `Runner._call`"""
     from rpps.parallel.runner import ParallelRunner
     seen = []
     monkeypatch.setattr(ParallelRunner, "_forget", lambda self: seen.append(self._stream))
     p = rp.profile.load("dvbs2/normal", sync={"timing": {"method": "known"}, "carrier": {"method": "mpower"}})
     rx = p.rx(parallel=rp.parallel.Parallel("thread", workers=2))
     piece = rp.Data(np.zeros(0, np.complex64), Fs=1e6, sps=4)
-    monkeypatch.setattr(rx, "_first", lambda x: x)
+    rx.ahead = 1
+    monkeypatch.setattr(rx, "_stage", lambda i, x: x)
     monkeypatch.setattr(rx, "_rest", lambda piece, x: x)
     rx._overlapped([piece])
     rx.close()

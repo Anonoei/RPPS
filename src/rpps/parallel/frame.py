@@ -27,6 +27,7 @@ class Frame:
     pos_out: int = 0
     n_out: int = 0
     tags: tuple = ()
+    own: dict = field(default_factory=dict) # parameters of this frame alone (PER_ROW): not part of the key
 
     @property
     def key(self):

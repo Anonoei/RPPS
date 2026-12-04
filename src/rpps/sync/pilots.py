@@ -334,6 +334,7 @@ class PilotPhase(Stage):
     """
     CONTROLS = {"frame": "live", "data": "live", "pilots": "live", "left": "live", "number": "live", "layout": "live"}
     SCOPE = FRAME
+    PER_ROW = ("left",) # differs frame by frame: a parallel region's batch takes it row by row
 
     def __init__(self, layout, data=None, pilots=True, lead=None, name="pilots", left=0.0, repeat=False, search=None):
         from ..symbol.layout import load_layout

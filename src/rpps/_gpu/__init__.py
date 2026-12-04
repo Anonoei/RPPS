@@ -13,5 +13,12 @@ backend knows what it is built on, so another one (CUDA on compute hardware) is 
     gpu.energy / values(held, A, S, counts)                      # reads at instants
     gpu.fft_channels(segs, channels)                             # FFTBank's hops
 
+Operations over rows (a channel each, one shader pass for all of them) take a stream block by block and keep every
+channel's state on the device: `from_wire`, `fir_stream`, `timing_rows`, `carrier_rows`, `demap_rows`, `puncture_rows`,
+`viterbi_rows`, `align_rows`, `delimit_rows`, `gather_rows`, `forney_rows`, `rs_rows`, `scramble_rows`. What passes
+between them is `Rows_`: one array [rows, cap] and a count a row, both on the device. A word of a bit stream is the bit,
+and in bit 1 whether Reed-Solomon failed on its word. Counts that depend on the data size the next dispatch on the
+device (indirect dispatch), so nothing is read between stages. `rpps.parallel.Channels` builds the chain from a profile.
+
 The one backend is `webgpu` (WGSL through wgpu-py: Vulkan, DirectX 12 or Metal, whatever the graphics driver gives).
 """

@@ -198,7 +198,7 @@ class MatTrack(Stage):
         if not tr.started:
             return
         a0, b = win
-        start = a0 if st.m is not None else st.base
+        start = a0 if st.m is not None else max(st.base, a0 - st.W)
         lim = min(b, end - (3 if meta.flush else R + 1))
         if st.m is None:
             st.m = int(np.ceil((start + 1 - track.at(tr, start))/sps))

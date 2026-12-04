@@ -65,8 +65,9 @@ by name (`timing: mm`, `gardner`, `timing: {"method": "tll", "ted": "el"}`, `car
   filter before it (`timing: known`).
 - On a GPU (`rpps._accel.gpu()`, WebGPU; the host without one), by `"gpu": true` in a step's sync settings:
   `time.MatTrack` (`timing: mat`: the held samples filtered and read at the instants on the device, windows measured a
-  group at a time) and `FrameSync` (`frame`: the preamble metric). Both
-  agree with their numpy paths to single-precision rounding: the same frames, the same symbols to 1e-4.
+  group at a time), `FrameSync` (`frame`: the preamble metric), `time.OerderMeyr` (the window sums and the symbols
+  read) and `phase.MPower` (acquisitions, window measurements, turning back). They agree with their host paths to
+  single-precision rounding. A `Parallel(gpu=True)` receiver switches them on in its front.
 - `detect`, `Detection`, `rate.find_baud`: the feed-forward estimates `Acquire` runs (rate, timing, modulation, offset,
   phase); blind analysis uses them too.
 - `quality`: Es/N0, Eb/N0 and EVM of locked symbols, once (`measure`), over a window (`Track`) or on the stream

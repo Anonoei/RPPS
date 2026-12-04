@@ -53,7 +53,8 @@ class PlanWorker:
             raise ValueError(f"a batch holds frames of one key, got {len(keys)}")
         plan = self.plan(frames[0])
         form = Form(*frames[0].tags)
-        b = Batch(np.stack([f.data for f in frames]), form, [f.pos for f in frames], len(frames[0].data))
+        b = Batch(np.stack([f.data for f in frames]), form, [f.pos for f in frames], len(frames[0].data),
+                  own=[f.own for f in frames])
         before = dict(plan.spent)
         b = plan.run(b, self.gpu)
         share = {k: (t - before.get(k, 0.0))/len(frames) for k, t in plan.spent.items() if t > before.get(k, 0.0)}

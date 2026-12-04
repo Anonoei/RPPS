@@ -6,9 +6,35 @@ what to use instead.
 
 ## Unreleased
 
+### Added
+- `rp.parallel.Channels(profile, channels, Fs)`: one profile on many streams at once, its steps on a GPU from the
+  first for as far as they have a form there, each channel on the host from there on; `describe()` says which. All of
+  `dvbs/qpsk` (every code rate) and `ccsds/tm_concat` run on the device, their messages cut from what comes back.
+- Viterbi on a GPU for batches of words: `decode_batch(words, soft, gpu=...)` of a `viterbi` code of up to 256 states, the
+  host's decisions.
+- Block timing (`timing: oerder_meyr`) and carrier (`carrier: mpower`) on a GPU: `"gpu": true` on the step, and by itself
+  in a `Parallel(gpu=True)` receiver. `carrier: mpower` takes `group`, the windows measured together.
+
+### Changed
+- `MPower` measures settled windows in groups against the line held at the group's start (results differ slightly), and
+  `OerderMeyr` sums and interpolates all of a call's windows in one pass.
+- The GPU LDPC decoder keeps one record a check instead of a message an edge (codes of check degree up to 32): up to 1.4x
+  faster, the same bits.
+- A parallel region on a GPU keeps a batch on the device from the PL descrambler through LDPC (`dvbs2/normal`,
+  `dvbs2x/normal`): scrambler rotation, pilot phase, pilot removal, demapping and deinterleaving run there, in one
+  submission, with no readback between them.
+- A parallel receiver's front runs each of its first stages (those no header drives) on a thread of its own, a block
+  apart: it goes at the pace of the slowest stage, not of their sum. With a GPU, the frames of one call also fill
+  batches instead of running block by block.
+
 ### Fixed
 - `rpps profile`: its limit of one BLAS thread a process never took effect (numpy was already loaded), so signals
   profiled at once got in each other's way. About 20% less wall time on a capture of many signals.
+- `OerderMeyr` and `MatTrack`: how many symbols came out before the first lock depended on how the input was cut (now
+  the window before the first that passes, as documented).
+- A parallel region with a frame sync that tracks the carrier (`cfo: "track"`, the DVB-S2 profiles' default) gave every
+  frame its own residual frequency as a plan parameter: no two frames shared a batch, and a plan was built and kept for
+  every frame. The frequency now goes with the frame (an operator's `PER_ROW` parameters).
 
 ## 0.9.0 (2026-12-03)
 

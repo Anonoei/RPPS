@@ -28,6 +28,14 @@ The unit is the **batch**, not the thread: N frames through one program pays on 
   rules work either way. A frame dropped in the region before its header was read is its link step's message with
   `crc_ok` False and no fields. A region with no link step gives a `"frame"` message a frame.
 
+## Many channels (`Channels`)
+
+`rp.parallel.Channels(profile, channels, Fs)` receives many streams of one rate with one profile. Its first steps run
+on a GPU for all of them at once (`device.FORMS`: matched filter, timing, carrier, demapper, puncture sync, Viterbi,
+align, frame delimiter, marker, block and Forney
+deinterleavers, Reed-Solomon, additive descrambler); from the first step without a device form, each
+channel goes on alone on the host. See the class.
+
 ## Devices (GPUs)
 
 WebGPU through wgpu-py (`pip install rpps[gpu]`): Vulkan, else Metal or DirectX 12, from the graphics driver, so
@@ -35,19 +43,21 @@ no vendor toolkit is installed and nothing here names a vendor. `rpps._accel.gpu
 None; `Parallel("thread", gpu=True)` runs the region with it (inline or thread executors only: a GPU does not cross a
 fork), on the host without one.
 
-- **Operations, not arrays.** A batch stays on the host between kernels. A kernel with work for the GPU calls one
-  backend operation (numpy in, numpy out, single precision): the layered min-sum LDPC decoder (`LdpcDecode`: codewords
-  frozen as their parity holds, the done ones leaving the working arrays as they pile up), BCH syndromes (`BchDecode`:
-  words with errors are located on the host) and the soft demapper (`Demap`). The other kernels run on the host. The
-  operations are the seam another backend (CUDA on compute hardware) would implement.
+- **Operations, and what stays between them.** A backend operation takes numpy and gives numpy (single precision),
+  unless the next kernel `takes_device`: then its rows stay on the device (`DeviceArray`) and go in the next
+  operation's submission, so a region's demap, rotate, gather, permute, pilot line and LDPC can run as one chain. The
+  operations are the layered min-sum LDPC decoder (`LdpcDecode`: codewords frozen as their parity holds, the done ones
+  leaving the working arrays as they pile up), BCH syndromes (`BchDecode`: words with errors are located on the host),
+  the soft demapper (`Demap`) and the region's own. The other kernels run on the host. The operations are the seam
+  another backend (CUDA on compute hardware) would implement.
 - **The host is the reference.** Every operation is compared with the host path in the tests, which skip without an
   adapter (`RPPS_GPU=wgpu` takes a software one too).
 - **What stays on the host,** being faster there: LDPC codes shorter than `rpps.code.settings.gpu.LDPC_MIN_N`, short
   frames to demap (`rpps.symbol.settings.gpu`), sum-product decoding.
 - **The front on a device** (`"gpu": true`): frame sync (the preamble's correlation, searches of
   `rpps.sync.settings.frame.GPU_MIN` positions or more) and `timing: mat`; `FFTBank(gpu=True)` from
-  `rpps.signal.settings.fftbank.GPU_MIN`. Oerder & Meyr and MPower run on the host only (a wait a window made the GPU
-  slower). Per-sample loops stay on the CPU.
+  `rpps.signal.settings.fftbank.GPU_MIN`; Oerder & Meyr and MPower, whose block forms measure a call's windows together.
+  Per-sample loops stay on the CPU.
 - Measured on AMD GPUs only (Linux and Windows; Vulkan and DirectX 12), the cutoffs mostly on an integrated one; NVIDIA,
   Intel and Metal are untested.
   `python tools/bench_device.py` measures a machine.
@@ -59,3 +69,4 @@ from .kernel import LoopKernel
 from .plan import BatchPlan, compile
 from .worker import PlanWorker
 from .runner import Parallel, ParallelRunner
+from .channels import Channels

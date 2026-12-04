@@ -1,0 +1,145 @@
+"""A profile on many channels, its first steps on a GPU (rp.parallel.Channels), against the profile's own receiver"""
+import numpy as np
+import pytest
+
+import rpps as rp
+from support.gpu import needs_gpu
+
+def _signals(p, rng, channels, packets=120):
+    sent, out = [], []
+    for c in range(channels):
+        units = rng.integers(0, 256, (packets, 188)).astype(np.uint8)
+        units[:, 0] = 0x47
+        y = np.asarray(p.tx()(rp.Data(units.tobytes(), Fs=1e6, sps=1, flush=True))).astype(np.complex128).reshape(-1)
+        y *= np.exp(1j*(2*np.pi*1e-4*(c - 1)*np.arange(len(y)) + 0.7))/np.sqrt(np.mean(np.abs(y)**2))
+        noise = np.sqrt(4*10**(-14/10)/2)
+        out.append((y + noise*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))).astype(np.complex64))
+        sent.append({u.tobytes() for u in units})
+    n = min(map(len, out))
+    return sent, np.stack([y[:n] for y in out])
+
+def _packets(bits):
+    b = np.packbits(np.asarray(bits, bool))
+    return [b[i:i + 188].tobytes() for i in range(0, len(b) - 187, 188)]
+
+def _run(rx, x, block):
+    got = [[] for _ in x]
+    for a in range(0, x.shape[1], block):
+        for c, y in enumerate(rx(x[:, a:a + block], flush=a + block >= x.shape[1])):
+            got[c].append(y)
+    return [np.concatenate(g) for g in got]
+
+@pytest.fixture(scope="module")
+def dvbs():
+    p = rp.profile.load("dvbs/qpsk_3_4")
+    sent, x = _signals(p, np.random.default_rng(1), 3)
+    return p, sent, x
+
+def test_without_a_gpu_it_is_the_receiver(dvbs):
+    p, _, x = dvbs
+    rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, gpu=False)
+    assert rx.on_device == 0 and "no GPU" in rx.describe()
+    for c, got in enumerate(_run(rx, x, 70_000)):
+        np.testing.assert_array_equal(got, np.asarray(p.rx()(rp.Data(x[c], Fs=4e6, sps=4, flush=True))))
+
+@needs_gpu
+@pytest.mark.parametrize("messages", (False, True))
+def test_dvbs(dvbs, messages):
+    p, sent, x = dvbs
+    rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, block=32768, messages=messages)
+    assert rx.on_device == 11, rx.describe()
+    got = _run(rx, x, 50_000)
+    said = rx.take_messages()
+    for c in range(3):
+        out = _packets(got[c])
+        assert len(out) >= 90 and sum(u in sent[c] for u in out) >= len(out) - 16, (c, len(out))
+        assert (len(said[c]) >= 90) == messages, (c, len(said[c]))
+
+@needs_gpu
+@pytest.mark.parametrize("drop", (2, 5, 7))
+def test_falls_back_where_a_step_has_no_form(dvbs, monkeypatch, drop):
+    """The device stops at the first step without a form: the host takes the symbols, the soft values or the bits"""
+    from rpps.parallel import device
+    p, sent, x = dvbs
+    made, real = [], device.form
+
+    def limited(how, op, i, gpu, rows):
+        made.append(op)
+        return None if len(made) > drop else real(how, op, i, gpu, rows)
+    monkeypatch.setattr(device, "form", limited)
+    rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, messages=False)
+    assert rx.on_device == drop, rx.describe()
+    got = _run(rx, x, 65536)
+    for c in range(3):
+        out = _packets(got[c])
+        assert len(out) >= 90 and sum(u in sent[c] for u in out) >= len(out) - 16, (c, len(out))
+
+@needs_gpu
+def test_a_profile_with_header_controls_stays_on_the_host():
+    p = rp.profile.load("dvbs2/normal")
+    rx = rp.parallel.Channels(p, 2, Fs=4e6, sps=4)
+    assert rx.on_device == 0, rx.describe()
+
+def test_refuses_other_shapes(dvbs):
+    rx = rp.parallel.Channels(dvbs[0], 3, Fs=4e6, sps=4, gpu=False)
+    with pytest.raises(ValueError, match="channels"):
+        rx(np.zeros((2, 10)))
+
+def _ccsds(rng, channels, esn0=12.0, broken=False):
+    """(profile, samples): CCSDS concatenated frames of 5 interleaved RS words; broken: one frame's bytes spoiled
+    before the inner code, beyond what RS corrects"""
+    p = rp.profile.load("ccsds/tm_concat")
+    x = []
+    for c in range(channels):
+        data = rng.integers(0, 256, 8*223*5, dtype=np.uint8)
+        y = np.asarray(p.tx()(rp.Data(data.tobytes(), Fs=1e6, sps=1, flush=True))).astype(np.complex128).reshape(-1)
+        y *= np.exp(1j*(2*np.pi*1e-4*c*np.arange(len(y)) + 0.4))/np.sqrt(np.mean(np.abs(y)**2))
+        noise = np.sqrt(4*10**(-esn0/10)/2)
+        y = y + noise*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))
+        if broken: # (a stretch of noise in the fourth frame)
+            at = int(3.4*len(y)/8)
+            y[at:at + 12_000] = rng.standard_normal(12_000) + 1j*rng.standard_normal(12_000)
+        x.append(y.astype(np.complex64))
+    n = min(map(len, x))
+    return p, np.stack([y[:n] for y in x])
+
+def _said(messages):
+    return [(m.kind, m.payload, m.bits, m.crc_ok, m.fields) for m in messages]
+
+@needs_gpu
+@pytest.mark.parametrize("broken", (False, True))
+def test_ccsds_all_on_the_device(broken):
+    """Samples to transfer frames: the host receiver's bytes and messages, the failed frame too"""
+    p, x = _ccsds(np.random.default_rng(2), 2, broken=broken)
+    rx = rp.parallel.Channels(p, 2, Fs=4e6, sps=4)
+    assert rx.on_device == len(p.rx()), rx.describe()
+    got = _run(rx, x, 60_000)
+    said = rx.take_messages()
+    for c in range(2):
+        host = p.rx()
+        want = np.asarray(host(rp.Data(x[c], Fs=4e6, sps=4, flush=True)))
+        messages = host.take_messages()
+        assert len(messages) >= 6 and len(got[c]) == len(want), (c, len(messages), len(got[c]), len(want))
+        assert [m.crc_ok for m in said[c]] == [m.crc_ok for m in messages], c
+        assert not broken or not all(m.crc_ok for m in messages)
+        for m, w in zip(_said(said[c]), _said(messages)):
+            assert (m == w) if w[3] else (m[0], m[2], m[3]) == (w[0], w[2], w[3]), c
+
+@needs_gpu
+def test_dvbs_messages_are_the_host_runners(dvbs):
+    import copy
+    import pickle
+    p, _, x = dvbs
+    rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4)
+    _run(rx, x, 50_000)
+    said = rx.take_messages()
+    for c in range(3):
+        host = p.rx()
+        host(rp.Data(x[c], Fs=4e6, sps=4, flush=True))
+        want = {m.payload: m for m in host.take_messages() if m.crc_ok}
+        both = [m for m in said[c] if m.crc_ok and m.payload in want]
+        assert len(both) >= 0.9*len(want)
+        for m in both[:20]:
+            assert (m.kind, m.fields, m.bits, m.check) == (want[m.payload].kind, want[m.payload].fields, 1504, m.check)
+        assert copy.copy(both[30]).fields == both[30].fields == pickle.loads(pickle.dumps(both[30])).fields
+        assert type(pickle.loads(pickle.dumps(both[31]))) is rp.profile.message.Message

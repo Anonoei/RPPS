@@ -38,6 +38,8 @@ class Batch:
     code_failed: np.ndarray = None # rows the last decoder with a verdict could not decode: dropped when the plan ends
     notes: dict = field(default_factory=dict)
     messages: dict = field(default_factory=dict) # {row: [(step id, kind or None, fields, bits, ok, (frame, parts) or None)]}
+    own: list = None # per row, what differs frame by frame without making a plan of its own: {step id: {parameter: value}}
+    keep: bool = False # the kernel about to run may leave x on the device (rpps._gpu's DeviceArray): the next takes it
 
     def __post_init__(self):
         if self.bad is None:
@@ -45,6 +47,11 @@ class Batch:
 
     def __len__(self):
         return len(self.x)
+
+    def value(self, step, param, default):
+        """`param` of `step` for every row (an operator's PER_ROW parameters), `default` where a row has none"""
+        own = self.own or [{}]*len(self)
+        return [o.get(step, {}).get(param, default) for o in own]
 
     def say(self, row, step, kind, fields, bits=None, ok=None, frame=None):
         """A frame the row's step decoded: what rpps.base.control.emit is to an operator run on a stream"""
@@ -58,6 +65,7 @@ class Kernel:
     """A batch function. Subclasses set `name` and give `run`; `shape` says the output length for an input length (None: not
     known before running; given None, None), `consts` the arrays it was built with"""
     name = "kernel"
+    takes_device = False # run takes a batch whose x is on the device (and reads it back itself when it can't use it there)
     step = None # (the id of the profile step it runs: rpps.parallel's plan says)
 
     def const(self, key, make):
@@ -76,6 +84,19 @@ class Kernel:
 
     def run(self, b, gpu=None):
         raise NotImplementedError
+
+    def on_device(self, b, gpu):
+        """Whether to leave this kernel's rows on the device: they are there, or the next takes them and the batch is
+        large enough to start there"""
+        if gpu is None or b.x.ndim != 2 or not b.x.shape[1] or not gpu.fits(b.x.shape[0]*b.x.shape[1]):
+            return False
+        return not isinstance(b.x, np.ndarray) or (b.keep and b.x.size >= gpu.region_min)
+
+    def host(self, b):
+        """`b` with its rows on the host"""
+        if not isinstance(b.x, np.ndarray):
+            b.x = b.x.numpy()
+        return b
 
     def describe(self, n_in):
         """A JSON-able description: what a backend (a device kernel library, an HLS generator) needs to build it"""

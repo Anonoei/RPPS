@@ -1,32 +1,40 @@
-"""The decoders' operations: demap.wgsl, ldpc.wgsl, bch.wgsl (the callers: rpps.symbol.kernels, rpps.code.kernels)"""
+"""The decoders' operations: demap.wgsl, demap_rows.wgsl, ldpc.wgsl, bch.wgsl (the callers: rpps.symbol.kernels, rpps.code.kernels)"""
 import numpy as np
 
 from .. import settings
-from .core import operation
+from .core import DeviceArray, operation
+from .loops import Rows_
 
 
 class Decode:
     @operation
-    def demap(self, y, points, labels, maxlog, iters, floor, stride):
+    def demap(self, y, points, labels, maxlog, iters, floor, stride, keep=False):
         """LLRs (rows, L*bps) float32 of rows of symbols: each row's noise by `iters` EM steps over every `stride`-th
-        symbol (all of them: a converged step moves less than the host's stopping tolerance)"""
-        y = np.ascontiguousarray(y, dtype=np.complex64)
+        symbol (all of them: a converged step moves less than the host's stopping tolerance). keep: leave them on the
+        device (a DeviceArray, nothing submitted yet) when the rows fit one dispatch"""
+        device = isinstance(y, DeviceArray)
+        if not device:
+            y = np.ascontiguousarray(y, dtype=np.complex64)
         n, L = y.shape
         P, bps = labels.shape
-        out = np.empty((n, L*bps), np.float32)
+        out = None if keep else np.empty((n, L*bps), np.float32)
         Ls = len(range(0, L, stride))
         # (rows at a time: the dispatch and binding limits)
         most = max(1, min(self.max_groups*256//L, self.max_binding//(4*L*max(bps, 2))))
+        if device and n > most: # (several runs: from the host after all)
+            y, device = y.numpy(), False
         pts = np.ascontiguousarray(points, np.complex64)
         bits = (labels.astype(np.int64) @ (1 << np.arange(bps - 1, -1, -1))).astype(np.uint32)
         key = (pts.tobytes(), bits.tobytes())
         pb = self.constant(("demap_pts", key), lambda: pts)
         lb = self.constant(("demap_lab", key), lambda: bits)
+        if keep and n > most:
+            keep, out = False, np.empty((n, L*bps), np.float32)
         for a in range(0, n, most):
-            x = y[a:a + most]
+            x = y if device else y[a:a + most]
             m = len(x)
             u = self.uniform(P, bps, L, m, Ls, stride, int(maxlog), float(floor))
-            yb = self.upload("demap_y", x)
+            yb = x.buffer if device else self.upload("demap_y", x)
             var, term = self.buffer("demap_var", 4*m), self.buffer("demap_term", 8*m*Ls)
             ob = self.buffer("demap_out", 4*m*L*bps)
             em = self.step("demap", "em", {0: u, 1: yb, 2: pb, 4: var, 5: term}, (m*Ls + 255)//256)
@@ -35,20 +43,70 @@ class Decode:
             for i in range(iters + 1):
                 steps += [em, reduce[min(i, 1)]]
             steps.append(self.step("demap", "llr", {0: u, 1: yb, 2: pb, 3: lb, 4: var, 6: ob}, (m*L + 255)//256))
-            got, = self.run(steps, clear=[var], reads=[(ob, np.float32, m*L*bps)])
+            before, clear = (x.steps, x.clear + [var]) if device else ([], [var])
+            if keep:
+                return DeviceArray(self, ob, (n, L*bps), np.float32, before + steps, clear)
+            got, = self.run(before + steps, clear=clear, reads=[(ob, np.float32, m*L*bps)])
             out[a:a + m] = got.reshape(m, -1)
         return out
 
     @operation
+    def demap_rows(self, symbols, points, labels, maxlog=False, iters=8, floor=1e-6, em=4096):
+        """LLRs of symbols as Rows_, each row its own count: Rows_ of float32 (rows, cap*bps), counts*bps of each meant,
+        a row's noise from its own symbols as rpps.math.demap.llr_rows (so from what this call brings), from at most
+        `em` of them (rpps.math.demap's EM_SYMBOLS). Nothing is submitted yet: it goes with what takes the result"""
+        x = symbols.data
+        rows, cap = x.shape
+        P, bps = labels.shape
+        if rows > self.max_groups or 4*rows*cap*bps > self.max_binding:
+            raise ValueError(f"demap_rows: {rows} rows of {cap} symbols are more than this device binds")
+        pts = np.ascontiguousarray(points, np.complex64)
+        bits = (labels.astype(np.int64) @ (1 << np.arange(bps - 1, -1, -1))).astype(np.uint32)
+        key = (pts.tobytes(), bits.tobytes())
+        pb = self.constant(("demap_pts", key), lambda: pts)
+        lb = self.constant(("demap_lab", key), lambda: bits)
+        var, counts = self.buffer("demap_rows_var", 4*rows), self.buffer("demap_rows_counts", 4*rows)
+        out = self.buffer("demap_rows_out", 4*rows*cap*bps)
+        u = self.uniform(rows, cap, P, bps, int(maxlog), int(iters), int(em), float(floor))
+        steps = list(x.steps)
+        x.steps = []
+        steps.append(self.step("demap_rows", "noise",
+                               {0: u, 1: x.buffer, 2: pb, 4: symbols.counts, 5: var, 7: counts}, rows))
+        steps.append(self.step("demap_rows", "llr", {0: u, 1: x.buffer, 2: pb, 3: lb, 4: symbols.counts, 5: var, 6: out},
+                               self._groups(rows*cap)))
+        return Rows_(self, DeviceArray(self, out, (rows, cap*bps), np.float32, steps, x.clear), counts)
+
+    @operation
+    def permute(self, x, index):
+        """`x` (rows of float32, a DeviceArray, or complex64, either) gathered by `index` along each row, on the device"""
+        x = self._rows(x)
+        n, L = x.shape
+        m = len(index)
+        index = np.ascontiguousarray(index, np.uint32)
+        ib = self.constant(("permute", index.tobytes()), lambda: index)
+        pair = x.dtype.kind == "c"
+        out = self.buffer("gather_out" if pair else "permute_out", x.dtype.itemsize*n*m)
+        entry, src, dst = ("permute2", 4, 5) if pair else ("permute", 1, 3)
+        step = self.step("permute", entry, {0: self.uniform(n, L, m), src: x.buffer, 2: ib, dst: out}, (n*m + 255)//256)
+        return DeviceArray(self, out, (n, m), x.dtype, x.steps + [step], x.clear)
+
+    @operation
     def ldpc(self, graph, llr, iters):
         """(info bits (W, K) bool, converged (W,) bool) of codewords `llr` (W, N) float32, layered min-sum. A codeword
-        is frozen as soon as its parity holds; the done ones leave the working arrays as they pile up"""
-        llr = np.ascontiguousarray(llr, dtype=np.float32)
+        is frozen as soon as its parity holds; the done ones leave the working arrays as they pile up. llr may be a
+        DeviceArray: it is read where it is"""
+        device = isinstance(llr, DeviceArray)
+        if not device:
+            llr = np.ascontiguousarray(llr, dtype=np.float32)
         B, N = llr.shape
         E, M, K = len(graph.var), graph.M, len(graph.info)
         bits = np.empty((B, K), bool)
         conv = np.zeros(B, bool)
         most = max(1, min(self.max_binding//(4*max(E, N)), self.max_groups*256//max(M, N, E)))
+        if device and B > most: # (more than one run of the layers: from the host after all)
+            llr, device = llr.numpy(), False
+        if device:
+            return self._ldpc(graph, llr, iters)
         for a in range(0, B, most):
             bits[a:a + most], conv[a:a + most] = self._ldpc(graph, llr[a:a + most], iters)
         return bits, conv
@@ -71,21 +129,26 @@ class Decode:
         def params(r0, nrows, W, dstW=0):
             return self.uniform(r0, nrows, W, M, alpha, N, K, dstW)
 
+        small = int(graph.deg.max()) <= 32 # (a record a check, not a message an edge)
         full, totals, rs = self.buffer("ldpc_full", 4*N*B), [None, None], [None, None]
         for i in (0, 1):
             totals[i] = self.buffer(f"ldpc_total{i}", 4*N*B)
-            rs[i] = self.buffer(f"ldpc_r{i}", 4*E*B)
+            rs[i] = self.buffer(f"ldpc_r{i}", 16*M*B if small else 4*E*B)
         done, fail = self.buffer("ldpc_done", 4*B), self.buffer("ldpc_fail", 4*B)
         words = self.buffer("ldpc_words", 4*((K + 31)//32)*B)
-        x = self.upload("ldpc_x", llr)
+        device = isinstance(llr, DeviceArray)
+        x = llr.buffer if device else self.upload("ldpc_x", llr)
         # (dispatches wait here for the next look, so everything between two looks is one submission)
         pending = [self.step("ldpc", "transpose", {0: params(0, 0, B), 9: x, 10: totals[0]}, (N*B + 255)//256)]
         clear = [rs[0], done, fail]
+        if device: # (what makes the LLRs goes first, in the same submission)
+            pending, clear = llr.steps + pending, llr.clear + clear
 
-        def move(name, src, dst, srcW, dstW, pairs, nrows):
+        def move(name, src, dst, srcW, dstW, pairs, nrows, records=False):
             pb = self.upload(name, np.ascontiguousarray(pairs, np.uint32)) # (a name each: written before any runs)
-            pending.append(self.step("ldpc", "move_columns", {0: params(len(pairs), nrows, srcW, dstW), 9: src,
-                                                              10: dst, 13: pb}, (nrows*len(pairs) + 255)//256))
+            entry, a, b = ("move_records", 15, 16) if records else ("move_columns", 9, 10)
+            pending.append(self.step("ldpc", entry, {0: params(len(pairs), nrows, srcW, dstW), a: src, b: dst, 13: pb},
+                                     (nrows*len(pairs) + 255)//256))
 
         cols = np.arange(B) # the codeword of each working column
         conv = np.zeros(B, bool)
@@ -96,8 +159,9 @@ class Decode:
             one = []
             for k in range(len(layers)):
                 nr = int(bounds[k + 1] - bounds[k])
-                one.append(self.step("ldpc", "layer", {0: params(int(bounds[k]), nr, W), 1: tw, 2: rw, 3: var, 4: cstart,
-                                                       5: deg, 6: rows, 7: done}, (nr*W + 255)//256))
+                one.append(self.step("ldpc", "layer_small" if small else "layer",
+                                     {0: params(int(bounds[k]), nr, W), 1: tw, 14 if small else 2: rw, 3: var, 4: cstart,
+                                      5: deg, 6: rows, 7: done}, (nr*W + 255)//256))
             one.append(self.step("ldpc", "parity", {0: params(0, 0, W), 1: tw, 3: var, 4: cstart, 5: deg, 7: done,
                                                     8: fail}, (M*W + 255)//256))
             one.append(self.step("ldpc", "settle", {0: params(0, 0, W), 7: done, 8: fail}, (W + 63)//64))
@@ -115,7 +179,7 @@ class Decode:
             move("ldpc_gone", tw, full, W, B, np.stack((gone, cols[gone]), 1), N)
             kept = np.stack((keep, np.arange(len(keep))), 1)
             move("ldpc_kept", tw, totals[1 - at], W, len(keep), kept, N)
-            move("ldpc_kept_r", rw, rs[1 - at], W, len(keep), kept, E)
+            move("ldpc_kept_r", rw, rs[1 - at], W, len(keep), kept, M if small else E, small)
             at, cols = 1 - at, cols[keep]
             clear = [done]
         move("ldpc_last", totals[at], full, len(cols), B, np.stack((np.arange(len(cols)), cols), 1), N)
@@ -125,6 +189,63 @@ class Decode:
         packed, = self.run(pending, reads=[(words, np.uint8, 4*nw*B)])
         packed = packed.reshape(B, 4*nw)
         return np.unpackbits(packed, axis=1, bitorder="little")[:, :K].astype(bool), conv
+
+    @operation
+    def viterbi(self, llr, pred, masks, inputs, pm0, end):
+        """Input bits (W, T) of words of LLRs (W, T, n) float32 through a trellis of S <= 256 states, two branches into
+        each: pred (S, 2) the states before, masks (S, 2) the code bits each branch sends (bit i: output i), inputs (S,)
+        the bit that leads into a state, pm0 (S,) the starting metrics, end: the state paths end in, -1 the best"""
+        llr = np.ascontiguousarray(llr, np.float32)
+        W, T, n = llr.shape
+        S = len(inputs)
+        if not W or not T:
+            return np.zeros((W, T), bool)
+        tw = outw = (T + 31)//32
+        branch = np.ascontiguousarray(np.concatenate((pred, masks), axis=1), np.uint32)
+        first = np.ascontiguousarray(np.stack((np.minimum(pm0, 1e30), inputs), axis=1), np.float32)
+        bb = self.constant(("viterbi_branch", branch.tobytes()), lambda: branch)
+        fb = self.constant(("viterbi_first", first.tobytes()), lambda: first)
+        most = max(1, min(self.max_binding//(4*max(tw*S, T*n)), settings.webgpu.VITERBI_STEPS//T))
+        out = np.empty((W, T), bool)
+        for a in range(0, W, most):
+            m = len(llr[a:a + most])
+            x = self.upload("viterbi_llr", llr[a:a + most])
+            dec, bits = self.buffer("viterbi_dec", 4*m*tw*S), self.buffer("viterbi_bits", 4*m*outw)
+            x_groups = min(m, self.max_groups)
+            u = self.uniform(S, T, n, m, tw, int(end) & 0xffffffff, outw)
+            step = self.step("viterbi", "decode", {0: u, 1: x, 2: bb, 3: fb, 4: dec, 5: bits},
+                             (x_groups, (m + x_groups - 1)//x_groups))
+            got, = self.run([step], reads=[(bits, np.uint8, 4*m*outw)])
+            out[a:a + m] = np.unpackbits(got.reshape(m, 4*outw), axis=1, bitorder="little")[:, :T]
+        return out
+
+    @operation
+    def rs_decode(self, words, exp, log, nroots, fcr, prim):
+        """(words corrected (W, n) uint8, errors (W,) int) of Reed-Solomon words (W, n) of GF(256) field elements, errors
+        only: errors is the symbols changed, -1 where the word could not be corrected (it comes back as it was). exp,
+        log: the field's tables; nroots <= 64"""
+        words = np.ascontiguousarray(words, np.uint32)
+        W, n = words.shape
+        if not (0 < nroots <= 64 and nroots < n <= 255):
+            raise ValueError(f"rs_decode: words of {n} symbols with {nroots} parity are not for this kernel")
+        out, errors = np.empty((W, n), np.uint8), np.empty(W, np.int64)
+        e = np.ascontiguousarray(exp[:255], np.uint32)
+        l = np.ascontiguousarray(log, np.uint32)
+        eb = self.constant(("rs_exp", e.tobytes()), lambda: e)
+        lb = self.constant(("rs_log", l.tobytes()), lambda: l)
+        most = max(1, min(self.max_groups*64, self.max_binding//(4*n)))
+        for a in range(0, W, most):
+            x = words[a:a + most]
+            m = len(x)
+            xb = self.upload("rs_x", x)
+            yb, ab = self.buffer("rs_y", 4*m*n), self.buffer("rs_errors", 4*m)
+            groups = (m + 63)//64
+            gx = min(groups, self.max_groups)
+            u = self.uniform(n, nroots, fcr, prim, m)
+            step = self.step("rs", "decode", {0: u, 1: xb, 2: eb, 3: lb, 4: yb, 5: ab}, (gx, (groups + gx - 1)//gx))
+            y, count = self.run([step], reads=[(yb, np.uint32, m*n), (ab, np.int32, m)])
+            out[a:a + m], errors[a:a + m] = y.reshape(m, n), count
+        return out, errors
 
     @operation
     def bch_syndromes(self, words, exp, nroots):
