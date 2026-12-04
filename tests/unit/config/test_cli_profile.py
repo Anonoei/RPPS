@@ -1,6 +1,7 @@
 """rpps profile on files that say less or more about themselves, its own definitions, and what it writes"""
 import json
 
+import pytest
 import numpy as np
 
 import rpps as rp
@@ -72,3 +73,17 @@ def test_paths_may_name_a_directory(tmp_path, config_layer):
     x, _ = shaped(np.random.default_rng(2), [1, 1j, -1, -1j], 2**14, 4, snr_db=20.0)
     assert rp.analysis.profile(rp.source.Memory(x, Fs=1e6), blind=False, paths=[str(tmp_path/"mine")])
     assert "mine" in dict(rp.config_paths())
+
+@pytest.mark.parametrize("argv,again", ((["profile", "x"], True), (["profile", "x", "--jobs", "1"], False), (["ls"], False)))
+def test_profile_restarts_with_one_blas_thread(monkeypatch, argv, again):
+    """From the command line only, and once: the process started again has the variables"""
+    for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        monkeypatch.setenv(v, "")
+        monkeypatch.delenv(v)
+    ran = []
+    monkeypatch.setattr(cli.os, "execv", lambda *a: ran.append(a))
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    args = cli.parser().parse_args(argv)
+    cli._one_blas_thread(args)
+    cli._one_blas_thread(args)
+    assert len(ran) == (1 if again else 0)

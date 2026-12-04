@@ -4,6 +4,12 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## Unreleased
+
+### Fixed
+- `rpps profile`: its limit of one BLAS thread a process never took effect (numpy was already loaded), so signals
+  profiled at once got in each other's way. About 20% less wall time on a capture of many signals.
+
 ## 0.9.0 (2026-12-03)
 
 ### Breaking

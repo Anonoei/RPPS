@@ -699,9 +699,6 @@ def _totals(profiles):
 
 def cmd_profile(args):
     """Profile every signal (or the chosen ones) of a capture: each step that processes it, what it might be where not"""
-    if args.jobs != 1: # (one BLAS thread a worker; before numpy is loaded)
-        for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-            os.environ.setdefault(v, "1")
     import rpps as rp
     paths = None
     try:
@@ -1270,8 +1267,22 @@ def parser():
     return parser
 
 
+def _one_blas_thread(args):
+    """Run the command again with one BLAS thread a process: workers that run at once, each with a thread a core, get in
+    each other's way. The library reads the variables when numpy is loaded, which importing this package has done, so a
+    new process it is. Nothing where the user set them, or on Windows (no exec; its workers start afresh and read them)"""
+    if args.fn is not cmd_profile or args.jobs == 1:
+        return
+    chosen = any(v in os.environ for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"))
+    for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ.setdefault(v, "1")
+    if not chosen and sys.platform != "win32":
+        os.execv(sys.executable, [sys.executable] + sys.orig_argv[1:])
+
 def main(argv=None):
     args = parser().parse_args(argv)
+    if argv is None: # (the command line's own process: a caller's is never replaced)
+        _one_blas_thread(args)
     return args.fn(args) or 0
 
 
