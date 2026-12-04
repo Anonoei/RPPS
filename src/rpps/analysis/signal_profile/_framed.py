@@ -6,6 +6,8 @@ from ...profile.catalogue import lineage
 from ...sync.rolloff import measured_rolloff
 
 import numpy as np
+
+from ..spectrum.boxes import centre_band
 from ... import events
 from .. import settings
 
@@ -295,7 +297,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None)
     the profile's bandwidth, from one rp.signal.FFTBank for all of them, resampled to its rate (an audio input, FM's,
     ax25/afsk1200, on the channel's real part and on its FM discriminator's output); at most `budget` capture samples, or
     what the profile's min_samples needs. spectra: a dict the same x's spectra are kept in from one call to the next
-    (`_centre`). cf: the capture's centre frequency [Hz], when known: with the box's it picks params that say
+    (`centre_band`). cf: the capture's centre frequency [Hz], when known: with the box's it picks params that say
     "from": "cf" (rp.profile.matched), as the width does those of "bw". widest: try no profile taking a channel wider
     than this [Hz] (a box known to be its signal's own). [(name, params, evidence as in framed, with "at"
     and "width": the band decoded, Hz)] of those whose own checks verify, none refuted, the most verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
@@ -326,7 +328,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None)
     where = {} # channel -> (its centre [Hz], the width of the band found there or None)
     for _, _, _, key in tried:
         if key not in where:
-            c, w = _centre(x[:key[1]], Fs, mid, key[0], spectra=spectra)
+            c, w = centre_band(x[:key[1]], Fs, mid, key[0], spectra=spectra)
             if abs(mid + c) + key[0]/2 <= Fs/2:
                 where[key] = (mid + c, w)
     if not where:
@@ -379,41 +381,6 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None)
         n = sum(p for p, _ in t[2]["checks"].values())
         return (-len(t[2]["verified"]), -n, len(lineage(t[0])))
     return sorted(out, key=key)
-
-def _centre(x, Fs, mid, bw, bins=256, over=6.0, spectra=None):
-    """(where the band holding `mid` is centred, from mid [Hz], within +-bw/2; its width [Hz]): the run of a spectrum's
-    bins (`bins` across 2 bw about mid) over the floor by `over` dB that holds mid, or the strongest bin near it; (0.0,
-    None) with none. A box the survey made of a line inside a wide signal (an LTE carrier's) is off its centre by up to
-    half the signal. spectra: a dict x's spectra are kept in, for the signals of one capture to share"""
-    n = 1 << int(np.ceil(np.log2(max(64, bins*Fs/(2*bw)))))
-    m = len(x)//n
-    if m < 4:
-        return 0.0, None
-    spectra = {} if spectra is None else spectra
-    if (n, m) not in spectra:
-        seg = np.asarray(x[:m*n]).reshape(m, n)*np.hanning(n)
-        spectra[n, m] = np.fft.fftshift(np.mean(np.abs(np.fft.fft(seg, axis=1))**2, axis=0))
-    P = spectra[n, m]
-    f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs)) - mid
-    near = np.abs(f) <= bw
-    if near.sum() < 8:
-        return 0.0, None
-    db = 10*np.log10(P[near] + 1e-30)
-    fn = f[near]
-    on = db > np.percentile(10*np.log10(P + 1e-30), 10) + over
-    k = int(np.argmin(np.abs(fn)))
-    if not on[k]:
-        cand = np.flatnonzero(on & (np.abs(fn) <= bw/2))
-        if not len(cand):
-            return 0.0, None
-        k = int(cand[np.argmax(db[cand])])
-    a = b = k
-    while a > 0 and on[a - 1]:
-        a -= 1
-    while b < len(on) - 1 and on[b + 1]:
-        b += 1
-    c = 0.5*(fn[a] + fn[b])
-    return float(np.clip(c, -bw/2, bw/2)), float(min(fn[b] - fn[a] + (fn[1] - fn[0]), bw))
 
 def preamble_offset(z, preamble, threshold=0.6, top=16, sigmas=3.0):
     """The carrier offset left on symbols z, in radians a symbol (within +-pi), from where a known preamble is: the phase

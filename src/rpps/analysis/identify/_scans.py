@@ -433,7 +433,7 @@ def _decode_tail(bits, code, fraction, probe, settle):
 @functools.lru_cache(maxsize=1)
 def _behind(state):
     """{(interleaver, block code)} the shipped profiles decode together (definition names), for config state `state`"""
-    from ._profiles import _profiles
+    from .._shipped import _profiles
     out = set()
     def steps(node, found):
         if isinstance(node, dict):

@@ -73,7 +73,7 @@ def test_rs_zero_counts_vector_and_scalar_loops_agree(monkeypatch):
         assert all(np.array_equal(a, b) for a, b in zip(ref, got))
 
 def test_find_detect():
-    from rpps.analysis.spectrum import find as F
+    from rpps.analysis.spectrum.boxes import detect as F
     rng = np.random.default_rng(5)
     for _ in range(60):
         n, R, M = int(rng.integers(50, 9000)), int(rng.integers(1, 5)), int(rng.choice([2, 8, 32]))

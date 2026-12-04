@@ -71,8 +71,9 @@ class Pol:
 def spectra(xa, xb, Fs, nfft):
     """(S_aa, S_bb, S_ab, floor_a, floor_b, M): averaged auto and cross spectra (power per Hz, fftshifted) over M
     frames that don't overlap (so the noise's cross term has exactly 1/M of S_aa S_bb), and each feed's noise floor
-    (rp.analysis.spectrum.find's)"""
-    from rpps.analysis.spectrum.find import _hann_win, fit_floor
+    (rp.analysis.spectrum.boxes')"""
+    from rpps.analysis.spectrum.boxes import fit_floor
+    from rpps.analysis.spectrum.boxes.frames import _hann_win
     M = min(len(xa), len(xb))//nfft
     if M < 8:
         raise ValueError(f"{min(len(xa), len(xb))} samples make {M} frames of {nfft}: need 8 or more")

@@ -67,7 +67,7 @@ def test_signal_channel_isolates_and_decimates(rng):
 def test_channel_settle_is_the_start_up_transient(Fs, mid, width):
     """Channel.settle: the first output samples of a new stream, before every filter is full, and no more (a carrier at
     the channel's centre is flat from there on); delay is what meta.delay gains"""
-    from rpps.analysis.spectrum.signal import Signal
+    from rpps.analysis.spectrum.boxes import Signal
     ch = Signal(mid, width, 0, 0, Fs=Fs).channel()
     x = np.exp(2j*np.pi*mid/Fs*np.arange(int(Fs*0.01))).astype(np.complex64)
     out = rp.Data(x, Fs=Fs) + ch.front

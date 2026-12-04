@@ -27,7 +27,7 @@ def test_find_baud_on_noise_is_weak(rng):
     assert rp.sync.find_baud(n, 1e6)[1] < 5
 
 def test_reject_spur_bauds():
-    from rpps.analysis.spectrum.signal import Signal, reject_spur_bauds
+    from rpps.analysis.spectrum.boxes import Signal, reject_spur_bauds
     def sig(width, baud):
         s = Signal(0.0, width, 0.0, 0.0)
         s.baud_est = baud

@@ -1,18 +1,21 @@
-import os
-from concurrent.futures import ThreadPoolExecutor
+"""What the finder gives: Signal, Burst, Survey (and a Signal's way to baseband, Channel)"""
+from collections import namedtuple
 
 import numpy as np
 
-from collections import namedtuple
-
-from .. import settings
-
 Channel = namedtuple("Channel", "front Fs decimation delay settle")
+
 Channel.__doc__ = """What brings a Signal to baseband: `block + channel.front` is the signal at Fs `Fs` (the capture's Fs / `decimation`)
 
 delay: the front's group delay [s] (what a block's `meta.delay` gains through it)
 settle: output samples a new stream starts with before every filter is full of signal (its start-up transient: the
     filters are linear phase, so twice the delay); a display drops these from a stream's first block"""
+
+def _whole(samps):
+    """samps as complex, cut (by under 4%) to a length whose FFT is fast: under 64 times a power of two"""
+    x = np.asarray(samps)
+    s = max(len(x).bit_length() - 6, 0)
+    return x[:(len(x) >> s) << s].astype(np.complex128)
 
 class Signal:
     """A signal found in a spectrum
@@ -31,6 +34,8 @@ class Signal:
     t0/t1, bursts: when it is on
     score: dB over the threshold that found it
     id: its number, kept from survey to survey by `Survey.match`
+    merged: join_boxes': ([(mid, width)] of the boxes joined into this one, their symbol rate or None)
+    refit: refit_boxes': (mid, width) before it was fitted again
     stale, seen: a Finder's: not found in the last block, kept (its hold) as last seen; when it was last found [s]
     Fs, cf, bin_hz: the capture's rates and the spectrum's resolution
     A signal on only part of the time is a Burst.
@@ -58,6 +63,8 @@ class Signal:
         self.bursts = None
         self.over = None         # the signal it stands on (a pedestal, a carrier it jams), or None
         self.score = None        # dB over the threshold that found it
+        self.merged = None       # (join_boxes': what was joined)
+        self.refit = None        # (refit_boxes': the box before)
         self.stale = False       # (a Finder's: not found this block, kept as last seen)
         self.seen = None         # (a Finder's: when it was last found [s from the stream's start])
 
@@ -72,16 +79,16 @@ class Signal:
         the decimation lets through: passband to `guard`*width/2 (the pulse skirts reach past the 99% width).
         Returns Channel(front, Fs, decimation, delay, settle): `block + channel.front`.
         """
-        from ...signal.filters import low_pass_kaiser
-        from ...signal import channelize as _channel
-        from ...base import Pipeline
+        from ....signal.filters import low_pass_kaiser
+        from ....signal import channelize as _channel
+        from ....base import Pipeline
         if self.Fs is None:
             raise ValueError("This signal doesn't know its capture's Fs: build it from rp.analysis.survey or find_signals")
         front, Fs, D = _channel(self.mid, self.width, self.Fs, oversample)
         if self.width*guard < Fs:
             sel = low_pass_kaiser(0.5*self.width*guard, 0.2*self.width, atten_db, Fs)
             front = Pipeline(front, sel)
-        from ...base import Data
+        from ....base import Data
         delay = (Data(np.zeros(1, np.complex64), Fs=self.Fs) + front).meta.delay # (a stream of its own: front holds no state)
         return Channel(front, Fs, D, delay, int(np.ceil(2*delay*Fs)))
 
@@ -114,7 +121,7 @@ class Signal:
         """Fill baud_est from samples of the capture (this signal is channelized first)
 
         spectrum: np.fft.fft of `_whole(samps)`, when the caller has it (a survey: one for all its signals)"""
-        from ...sync.rate import find_baud
+        from ....sync.rate import find_baud
         X = np.fft.fft(_whole(samps)) if spectrum is None else spectrum
         x, Fs = self._baseband(X)
         if len(x) < 512:
@@ -266,7 +273,7 @@ class Survey(list):
 
     def plot(self, ax=None, chosen=None):
         """Draw the spectrum with every signal shaded and numbered. Returns the axes"""
-        from ...viz.plots.survey import survey as _plot
+        from ....viz.plots.survey import survey as _plot
         return _plot(ax, self, chosen)
 
     def choose(self):
@@ -317,171 +324,3 @@ class Survey(list):
 
     def __repr__(self):
         return f"<Survey {len(self)} signals, {self.Fs/1e6:g} MS/s at {self.cf/1e6:g} MHz, {self.bin_hz:.0f} Hz bins>"
-
-def _segments(samps, nfft, overlap):
-    """Windowed periodogram of each segment (rows)"""
-    samps = np.asarray(samps)
-    step = max(1, int(nfft*(1-overlap)))
-    starts = np.arange(0, len(samps) - nfft + 1, step)
-    if len(starts) == 0:
-        raise ValueError(f"Need at least {nfft} samples")
-    win = np.hanning(nfft)
-    return np.stack([np.abs(np.fft.fft(samps[s:s+nfft]*win))**2 for s in starts]), np.sum(win**2)
-
-def welch(samps, Fs: float = 1, nfft: int = 4096, overlap: float = 0.5):
-    """Averaged periodogram (Hann window), fftshifted. Returns (power per bin, number of averages)"""
-    seg, wp = _segments(samps, nfft, overlap)
-    return np.fft.fftshift(seg.sum(axis=0)/(len(seg)*wp*Fs)), len(seg)
-
-def noise_floor(db, iters=4, margin=3.0, start=None):
-    """Robust noise floor [dB]: median, then median of what is within `margin` dB above it (signals drop out)
-
-    start: where to begin instead of the median. A band mostly full of signal has a median inside the signals; starting
-    from a low level makes the floor the quiet part, wherever the signals are
-    """
-    floor = np.median(db) if start is None else start
-    for _ in range(iters):
-        sel = db < floor + margin
-        floor = np.median(db[sel])
-    return floor
-
-
-
-def measure_band(samps, Fs, freq, bw, cf=0.0, nfft=None, edge=0.005):
-    """A band given by hand (a channel plan, a band a user typed) measured as find_signals measures what it finds: a
-    Signal with power, SNR, height, peak and duty filled in, so typed and found signals compare alike
-
-    freq: the band's centre [Hz, absolute: cf + offset], bw: its width [Hz], cf: the capture's centre frequency.
-    The noise is the capture's floor (find's, per bin); the band is cut to the capture's edges (clipped)."""
-    from .find import _nfft_for, fit_floor, spectrogram
-    samps = np.asarray(samps)
-    nfft = _nfft_for(len(samps)) if nfft is None else int(nfft)
-    P, hop = spectrogram(samps, Fs, nfft, 0.5)
-    fit = fit_floor(P, hop, edge)
-    A = P.mean(axis=0, dtype=np.float64)
-    bin_hz = Fs/nfft
-    mid = freq - cf
-    e0 = int(np.clip(np.floor((mid - bw/2)/bin_hz + nfft/2), 0, nfft - 1))
-    e1 = int(np.clip(np.ceil((mid + bw/2)/bin_hz + nfft/2) - 1, e0, nfft - 1))
-    clipped = mid - bw/2 < -Fs/2 or mid + bw/2 > Fs/2
-    z = A[e0:e1+1]/fit.floor[e0:e1+1]
-    n = e1 - e0 + 1
-    snr = 10*np.log10(max(float(np.sum(z - 1.0)), 1e-30)/n)
-    # Duty: the band's power frame by frame over the noise; halfway from the noise to its mean divides on from off. Too
-    # weak or narrow to tell the swing from the estimate's own scatter: no answer
-    on = (P[:, e0:e1+1]/fit.floor[None, e0:e1+1]).mean(axis=1)
-    mean_p = float(on.mean())
-    duty = float(np.mean(on > (1.0 + mean_p)/2)) if mean_p - 1.0 > 4*mean_p*np.sqrt(2/n) else None
-    band = A[e0:e1+1]
-    return Signal(((e0 + e1 + 1)/2 - nfft/2)*bin_hz, n*bin_hz, float(np.median(10*np.log10(fit.floor[e0:e1+1]))),
-                  float(10*np.log10(max(float(z.max()), 1e-30))), float(snr), lo=(e0 - nfft/2)*bin_hz,
-                  hi=(e1 + 1 - nfft/2)*bin_hz, power=float(10*np.log10(band.sum()*bin_hz + 1e-30)),
-                  peak_freq=float((e0 + int(np.argmax(band)) - nfft/2)*bin_hz), duty=duty, resolved=n >= 8,
-                  clipped=clipped, Fs=Fs, cf=cf, bin_hz=bin_hz)
-
-_RETIRED = ("min_snr_db", "gap", "occupied", "min_band_snr_db", "edges", "edge_db", "split_db")
-
-def find_signals(samps, Fs: float = 1, nfft=None, cf=0.0, pfa=1e-3, edge=0.005, drop_db=10.0, min_bins=1,
-                 min_across=8, nested=True, **retired):
-    """The signals in a capture: rpps.analysis.spectrum.find.find (how it works is there), as a Survey of Signal sorted
-    by frequency, ids 0, 1... in that order
-
-    pfa: expected false boxes in a capture of pure noise; nfft: FFT size [N/16, up to 65536]; cf: the capture's centre
-    frequency [Hz], for Signal.freq; edge: fraction of the band at each end not looked at (the receiver's roll-off is
-    also found); drop_db: a carrier's edges are this far under its level (or halfway to what is beside it); min_bins: narrowest signal; min_across: bins across under which its
-    edges aren't trusted (Signal.resolved); nested: keep the boxes that hold other signals (a pedestal, a carrier a
-    narrower one jams: Signal.holds). False: only what stands on them
-    The thresholds of the rules this replaced (min_snr_db, gap, occupied, min_band_snr_db, edges, edge_db, split_db) are taken
-    for one release with a DeprecationWarning, and do nothing: `pfa` sets what the detection lets through."""
-    import warnings
-    from .find import find
-    bad = [k for k in retired if k not in _RETIRED]
-    if bad:
-        raise TypeError(f"find_signals() got unexpected keyword arguments {bad}")
-    if retired:
-        warnings.warn(f"find_signals: {sorted(retired)} no longer do anything (the finder's thresholds come from pfa); "
-                      "they go in the next release", DeprecationWarning, stacklevel=2)
-    sv = find(samps, Fs, cf=cf, nfft=nfft, pfa=pfa, edge=edge, drop_db=drop_db, min_bins=min_bins, min_across=min_across)
-    if not nested:
-        kept = [s for s in sv if not s.holds]
-        for t in kept:
-            if t.over is not None and t.over.holds:
-                t.over = None
-        sv[:] = kept
-        for i, s in enumerate(sv):
-            s.id = i
-    return sv
-
-def _whole(samps):
-    """samps as complex, cut (by under 4%) to a length whose FFT is fast: under 64 times a power of two"""
-    x = np.asarray(samps)
-    s = max(len(x).bit_length() - 6, 0)
-    return x[:(len(x) >> s) << s].astype(np.complex128)
-
-def survey(source, Fs=None, cf=None, samples=2**17, more=2**20, baud=True, **kw):
-    """Look at a source (rp.source.File, Device) or an array, and find the signals in it
-
-    samples: how many samples to read. More means a finer spectrum, so close neighbours stay apart and the edges
-        are right, whatever block size the receive chain will use later
-    more: if some signal is too narrow for its bins, read up to this many (once) and look again
-    baud: also estimate each signal's symbol rate (Signal.baud_est)
-    The rest (pfa, drop_db, ...) is for find_signals. Returns a Survey; Survey.head is what was read.
-    """
-    if hasattr(source, "peek"):
-        Fs = source.Fs if Fs is None else Fs
-        cf = source.cf if cf is None else cf
-        head = source.peek(samples)
-        Fs, cf = (source.Fs if Fs is None else Fs), (source.cf if cf is None else cf) # A device settles on its own
-    else:
-        if Fs is None:
-            raise ValueError("An array needs Fs")
-        head, cf = np.asarray(source), (0.0 if cf is None else cf)
-    sv = find_signals(head, Fs, cf=cf, **kw)
-    if more and hasattr(source, "peek") and len(head) < more and any(not s.resolved for s in sv):
-        bigger = source.peek(more)
-        if len(bigger) > len(head):
-            head = bigger
-            sv = find_signals(head, Fs, cf=cf, **kw)
-    sv.head = head
-    if baud:
-        X = np.fft.fft(_whole(head)) if len(sv) else None
-        def estimate(s):
-            try:
-                s.estimate_baud(head, spectrum=X)
-            except Exception: # No estimate is not a failed survey
-                pass
-        n = min(settings.survey.THREADS, os.cpu_count() or 1, len(sv))
-        if n > 1: # (the filtering and the FFTs release the GIL; each signal fills only its own fields)
-            with ThreadPoolExecutor(n, thread_name_prefix="rpps-survey") as pool:
-                list(pool.map(estimate, sv))
-        else:
-            for s in sv:
-                estimate(s)
-        reject_spur_bauds(sv)
-    return sv
-
-def reject_spur_bauds(signals, tol=0.005, min_count=3, spread=1.5):
-    """Drop baud estimates that are really a line in the capture, not the signal's symbol rate
-
-    A symbol rate above the signal's width can't be (width is at least the symbol rate). A rate found again and again
-    on signals of different widths is a spur of the capture (a clock coupling into every signal's |x|^2); it, and
-    its half multiples, are dropped from every signal of this capture. Signals sharing a rate and width are carriers
-    of one service and keep it.
-    """
-    sigs = [s for s in signals if s.baud_est]
-    for s in sigs:
-        if s.baud_est > 1.1*s.width:
-            s.baud_est = None
-    sigs = [s for s in sigs if s.baud_est]
-    spurs = []
-    for s in sigs:
-        like = [t for t in sigs if abs(t.baud_est - s.baud_est) <= tol*s.baud_est]
-        if len(like) >= min_count and max(t.width for t in like)/min(t.width for t in like) > spread:
-            spurs.append(s.baud_est)
-    if spurs:
-        base = float(np.median(spurs))
-        for s in sigs:
-            n = s.baud_est/(base/2)
-            if abs(n - round(n)) <= 2*tol*n and round(n) >= 1:
-                s.baud_est = None
-    return signals

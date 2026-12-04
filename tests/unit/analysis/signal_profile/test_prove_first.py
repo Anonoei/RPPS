@@ -7,6 +7,7 @@ import pytest
 import rpps.analysis.identify as I
 from rpps.analysis.signal_profile import _chain as C
 from rpps.analysis.signal_profile import _run as R
+from rpps.analysis.signal_profile import _verify as V
 
 def chain(named=None):
     c = object.__new__(C._Chain)
@@ -58,7 +59,7 @@ def test_a_signals_fixed_rate_profiles_are_run_once(monkeypatch):
     from rpps.analysis.signal_profile import _framed
     calls = []
     monkeypatch.setattr(_framed, "shipped", lambda x, Fs, mid, width, **kw: calls.append(mid) or [])
-    look = R._Shipped(SimpleNamespace(Fs=1e6, peek=lambda n: np.zeros(8, np.complex64)))
+    look = V._Shipped(SimpleNamespace(Fs=1e6, peek=lambda n: np.zeros(8, np.complex64)))
     a, b = SimpleNamespace(mid=1.0, width=2.0), SimpleNamespace(mid=3.0, width=2.0)
     assert look(a) == look(a) == look(b) == [] and calls == [1.0, 3.0]
 

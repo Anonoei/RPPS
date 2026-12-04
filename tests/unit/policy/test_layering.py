@@ -54,6 +54,12 @@ def test_lower_packages_do_not_import_upward(path):
     bad = [(name, top) for name, top in _imports(path) if name in UPPER and not (not top and (rel, name) in LAZY_ALLOWED)]
     assert not bad, f"{rel} imports {', '.join(sorted({n for n, _ in bad}))} (analysis, profile and parallel are built on it)"
 
+@pytest.mark.parametrize("path", sorted((SRC/"analysis"/"framing").glob("*.py")), ids=lambda p: p.name)
+def test_framing_stands_below_identify(path):
+    """identify peels layers with the framing tools, so none of them may import it"""
+    named = {n.module or "" for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.ImportFrom)}
+    assert not any("identify" in n.split(".") for n in named)
+
 def test_checker_sees_relative_imports():
     found = dict(_imports(SRC/"sync"/"acquire_fec.py"))
     assert found.get("analysis") is False # imported, inside a function

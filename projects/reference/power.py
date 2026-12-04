@@ -69,7 +69,7 @@ def y_factor(on_dbfs_hz, off_dbfs_hz, enr_db, enr_sigma=0.2, measured_sigma=0.1)
 def floor_dbfs_hz(x, Fs, nfft=4096, middle=0.5):
     """The noise floor [dBFS/Hz] of samples (|x| = 1 full scale) over the `middle` share of the band (past the
     radio's filter roll-off), from rp.analysis's floor fit, which leaves out what stands over it"""
-    from rpps.analysis.spectrum.find import fit_floor, spectrogram
+    from rpps.analysis.spectrum.boxes import fit_floor, spectrogram
     P, hop = spectrogram(np.asarray(x), Fs, nfft, overlap=0.5)
     fl = fit_floor(P, hop).floor
     a, b = int(nfft*(1 - middle)/2), int(nfft*(1 + middle)/2)

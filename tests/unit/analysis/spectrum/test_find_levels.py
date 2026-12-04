@@ -1,11 +1,11 @@
-"""rp.analysis.spectrum.levels: the finder's level reading (find(...)), and the Finder streaming it:
+"""rp.analysis.spectrum.boxes.read: the finder's level reading (find(...)), and the Finder streaming it:
 a region kept from step to step, signals not found again held stale, bursts as Burst"""
 import numpy as np
 import pytest
 
 from rpps.analysis import Burst
-from rpps.analysis.spectrum import levels
-from rpps.analysis.spectrum.find import Finder, _Tail, find
+from rpps.analysis.spectrum.boxes import Finder, find, read
+from rpps.analysis.spectrum.boxes.finder import _Tail
 
 from support.signals import psd_noise, rc
 
@@ -15,7 +15,7 @@ def test_a_line_raised_from_the_floor_reads_carriers_a_pedestal_and_a_hump():
     y = 10*np.log10(1 + 30*rect(1000, 1600) + 300*rect(700, 200) + 300*rect(1300, 200)  # carriers on a pedestal
                     + 100*rect(2300, 150) + 50*rect(2460, 150)                           # side by side, a notch
                     + 3*np.exp(-((x - 2800)/100)**2))                                    # a hump: sides never hold
-    things = levels._read(y, 1.0)
+    things = read._read(y, 1.0)
     spans = np.array(sorted((t["lo"], t["hi"]) for t in things))
     assert spans == pytest.approx(np.array([(200, 1800), (600, 800), (1200, 1400), (2225, 2375), (2385, 2535)]), abs=1.0)
     ped = next(i for i, t in enumerate(things) if round(t["lo"]) == 200)

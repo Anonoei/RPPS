@@ -124,13 +124,13 @@ def test_a_weak_carrier_between_neighbours_is_fitted_above_the_floor():
     """A carrier 7 dB over the noise between two like it 520 kHz away, its box narrow and off to one side: the fit
     stops halfway down to the floor, where the neighbours' gaps are, instead of walking through the noise into them"""
     import copy
-    from rpps.analysis.signal_profile import _refit
+    from rpps.analysis.spectrum.boxes import refit_boxes
     src = _carriers([1.0, 1.0, 1.0], 520e3, 7, seed=4)
     sv = list(rp.analysis.survey(src))
     box = copy.copy(sv[0])
     box.mid, box.width = 60e3, 330e3
     box.lo, box.hi = box.mid - box.width/2, box.mid + box.width/2
-    r = _refit(src, [box])[0]
+    r = refit_boxes(src, [box])[0]
     assert r.refit and 350e3 < r.width < 550e3 and abs(r.mid) < 30e3, (r.mid, r.width)
 
 @pytest.mark.kernels
@@ -160,20 +160,20 @@ def test_a_clean_lock_is_not_cut_at_notches_its_data_makes(tmp_path, monkeypatch
     """Repeating data leaves notches in a carrier's spectrum: pieces of it that lock no better do not replace it"""
     import copy
     from support.signals import shaped
-    from rpps.analysis.signal_profile._chain import _Chain
+    from rpps.analysis.signal_profile import _reading
     rng = np.random.default_rng(1)
     x, _ = shaped(rng, rp.symbol.load("qpsk").points, 40000, 8, esn0_db=30.0)
-    def halves(self, *a, **kw):
-        if self.sig.width < 100e3:
+    def halves(sig, *a, **kw):
+        if sig.width < 100e3:
             return []
         out = []
         for side in (-1, 1):
-            s = copy.copy(self.sig)
-            s.mid, s.width = self.sig.mid + side*self.sig.width/4, self.sig.width/2.5
+            s = copy.copy(sig)
+            s.mid, s.width = sig.mid + side*sig.width/4, sig.width/2.5
             s.lo, s.hi = s.mid - s.width/2, s.mid + s.width/2
             out.append(s)
         return out
-    monkeypatch.setattr(_Chain, "carriers", halves)
+    monkeypatch.setattr(_reading, "carriers_in", halves)
     ps = rp.analysis.profile(rp.source.Memory(x, Fs=2e6), blind=False, seconds=len(x)/2e6)
     assert len(ps) == 1 and not any(s.kind == "split" for s in ps[0].steps)
     assert abs(ps[0].det.baud - 250e3) < 100

@@ -16,9 +16,23 @@ the most general profile when nothing past a shared header tells them apart). Re
 the configured codes, then framed profiles and those of a fixed rate, and the blind tools only where none verified. A step is "found" (a definition covers it), "guess" (a blind find: a definition once saved, see
 rpps.analysis.result.Guess) or "unsolved", which ends the profile with what it might be: hypotheses and their weight, a
 softmax over their z-scores (a clear leader near 100%, close calls shared).
+
+Where it is:
+
+    _run        profile(): its arguments
+    _reading    the driver: the capture read in blocks, each chosen signal's chain run on it, retries
+    _jobs       the same in several processes
+    _chain      one signal's chain over the blocks: channel, Acquire, timing, carrier, the code; other readings
+    _codes      what the code found is, what builds on it, and the searches when nothing fits
+    _frames     frame structure when no code fits
+    _waveforms  what the linear chain does not take: telemetry, bursts, FSK
+    _framed     shipped profiles run on a signal and judged by their own checks; _verify: those of a fixed rate
+    _result, _events, _measures, _receive    what comes out, what is reported, the thresholds, the receiver
+
+Boxes are found and changed in rpps.analysis.spectrum.boxes.
 """
 from ._result import FOUND, GUESS, UNSOLVED, Step, SignalProfile, weights, _guess_steps
 from ._framed import framed, preamble_offset, _header_ids
 from ._measures import esn0_gap, carrier_share, _strong
 from ._events import SignalEvent
-from ._run import profile, _refit
+from ._run import profile

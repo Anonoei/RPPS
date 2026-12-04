@@ -13,10 +13,11 @@ from ._window import digest, keep, upright
 from ..code.block import linear as blind_block
 
 from ._blind import _blind, _llrs, solve
+from ..framing.repeat import repeat_period
 from ._detection import CodeDetection
 from ._profiles import _finish, _profile_codes
 from ._scans import config_blocks, decode_tail, detect_fec, guess_block, scan_block, scan_rs
-from ._streams import _constellation, bit_streams, diff_alphabets, repeat_period
+from ._streams import _constellation, bit_streams, diff_alphabets
 from ... import events
 from .. import settings
 

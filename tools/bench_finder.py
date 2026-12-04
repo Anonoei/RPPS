@@ -237,7 +237,7 @@ KINDS = ("sparse", "dense", "weak", "pedestal", "humps", "bursts", "tones", "edg
 def _finder(level):
     def run(x, Fs):
         import rpps as rp
-        from rpps.analysis.spectrum.find import find
+        from rpps.analysis.spectrum.boxes import find
         with rp.effort(level):
             return list(find(x, Fs))
     run.__name__ = level
@@ -345,7 +345,7 @@ def report(res, finders, kinds):
 def show(kind, seed, finders, N):
     import matplotlib.pyplot as plt
     sc = scene(kind, np.random.default_rng(1000*seed + KINDS.index(kind)), N)
-    from rpps.analysis.spectrum.signal import welch
+    from rpps.analysis.spectrum.boxes import welch
     p, _ = welch(sc.x, sc.Fs, 4096)
     f = (np.arange(4096) - 2048)*sc.Fs/4096
     fig, axes = plt.subplots(len(finders), 1, sharex=True, figsize=(14, 3*len(finders)), squeeze=False)

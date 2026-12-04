@@ -50,7 +50,7 @@ def test_with_no_check_it_is_only_possible(tmp_path, config_layer):
     assert any("possible profiles" in s.what and "own/unframed" in s.what for s in p.steps), str(p)
 
 def test_a_profile_whose_check_never_passed_is_not_listed_as_having_none():
-    from rpps.analysis.signal_profile._chain import _could_check
+    from rpps.analysis.signal_profile._codes import could_check as _could_check
     found = [{"sync": "timing"}, {"code": "conv", "name": "k7_171_133/ccsds_1_2"}]
     assert not _could_check(found + [{"code": "line", "name": "nrzm"}, {"code": "scramble", "name": "feedthrough/v35"}], found)
     for added in ({"link": "frame"}, {"code": "block", "name": "rs/204_188"}, {"sync": "align"}):

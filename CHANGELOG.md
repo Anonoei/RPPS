@@ -6,6 +6,13 @@ what to use instead.
 
 ## Unreleased
 
+### Breaking
+- The finder is one package, `rpps.analysis.spectrum.boxes`: `rpps.analysis.spectrum.find`, `.signal` and `.levels`
+  are gone. Take `find`, `Finder`, `fit_floor`, `spectrogram`, `Signal`, `Survey` and the survey functions from
+  `rpps.analysis.spectrum.boxes`; the `rp.analysis` names are unchanged. Its settings classes are
+  `settings.capture` (was `survey`) and `settings.read` (was `find` and `levels`).
+- `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
+
 ### Added
 - `rp.parallel.Channels(profile, channels, Fs)`: one profile on many streams at once, its steps on a GPU from the
   first for as far as they have a form there, each channel on the host from there on; `describe()` says which;

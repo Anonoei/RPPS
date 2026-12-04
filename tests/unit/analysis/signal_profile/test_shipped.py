@@ -7,6 +7,7 @@ import pytest
 from support.paths import ROOT
 
 import rpps as rp
+from rpps.analysis.spectrum.boxes import centre_band
 from rpps.analysis.signal_profile import _framed as F
 
 def _adsb(rng, n=40):
@@ -56,7 +57,7 @@ def test_the_centre_of_the_band_a_box_sits_in():
     band = (f > 0.5e6) & (f < 4.5e6)
     X[band] = rng.normal(size=band.sum()) + 1j*rng.normal(size=band.sum())
     x = np.fft.ifft(X)*np.sqrt(n) + 0.05*(rng.normal(size=n) + 1j*rng.normal(size=n))
-    c, w = F._centre(x, Fs, 1e6, 9e6)
+    c, w = centre_band(x, Fs, 1e6, 9e6)
     assert abs(c - 1.5e6) < 0.1e6 and abs(w - 4e6) < 0.2e6
 
 def test_candidates_on_one_channel_share_its_samples(monkeypatch, rng):
@@ -102,7 +103,7 @@ def test_a_candidates_channel_holds_its_signal_at_the_profiles_rate(monkeypatch)
         k = np.arange(len(v))
         mid = v[64:-64]
         f = np.angle(np.vdot(mid[:-1], mid[1:]))*Fs/(2*np.pi)
-        centred = F._centre(x, 10e6, 1.5e6, rp.profile.info(name).requires["bw"])[0]
+        centred = centre_band(x, 10e6, 1.5e6, rp.profile.info(name).requires["bw"])[0]
         assert abs(f - (100e3 - centred)) < 200 and abs(np.mean(np.abs(mid)) - 1) < 0.02
 
 def test_boxes_of_one_capture_share_its_spectrum(monkeypatch, rng):
@@ -124,7 +125,7 @@ def test_the_centre_from_a_shared_spectrum_is_the_centre():
     x = np.fft.ifft(X) + 1e-4*(rng.normal(size=n) + 1j*rng.normal(size=n))
     spectra = {}
     for mid in (1e6, 3e6):
-        c, w = F._centre(x, Fs, mid, 9e6, spectra=spectra)
+        c, w = centre_band(x, Fs, mid, 9e6, spectra=spectra)
         assert abs(mid + c - 2.5e6) < 0.15e6 and abs(w - 4e6) < 0.2e6
     assert len(spectra) == 1
 

@@ -219,8 +219,8 @@ def find(x, Fs, cf=0.0, survey=None, widths=(1.0e6, 21e6)):
     """The references the signals in a capture give
 
     Every band `widths` wide (LTE's 1.4 to 20 MHz, `extents` of the survey's boxes) tried as an LTE cell at its middle. x: samples at Fs, centred on `cf` over the air; survey: the
-    boxes (rpps.analysis.spectrum.find) when made already"""
-    from rpps.analysis.spectrum import find as _find
+    boxes (rpps.analysis.spectrum.boxes) when made already"""
+    from rpps.analysis.spectrum import boxes as _find
     boxes = survey if survey is not None else _find.find(x, Fs, cf)
     out = []
     for lo, hi in extents(boxes):

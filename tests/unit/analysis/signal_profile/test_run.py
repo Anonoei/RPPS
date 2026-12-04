@@ -77,7 +77,7 @@ def test_a_profile_only_a_fixed_rate_one_names_is_returned_named(dvbs_capture, m
 def test_a_cleanly_held_signal_is_not_tried_as_a_far_wider_one(held, monkeypatch):
     """_Shipped bounds the channels tried by the signal's box once a linear chain says it holds it"""
     from types import SimpleNamespace
-    from rpps.analysis.signal_profile._run import _Shipped
+    from rpps.analysis.signal_profile._verify import _Shipped
     asked = []
     monkeypatch.setattr(F, "shipped", lambda *a, **kw: asked.append(kw["widest"]) or [])
     look = _Shipped(rp.source.Memory(np.zeros(4096, np.complex64), Fs=8e6))

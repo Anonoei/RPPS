@@ -138,6 +138,7 @@ def test_relock_on_the_unique_word_recovers_the_payload(walk):
     from rpps.analysis.framing import frames
     from rpps.analysis.modulation.quality import gate
     from rpps.analysis.signal_profile._chain import _Chain
+    from rpps.analysis.signal_profile._frames import relock_frames
     rng = np.random.default_rng(1)
     P, U, F = 400, 32, 60
     uw = 1 - 2.0*rng.integers(0, 2, U)
@@ -149,7 +150,7 @@ def test_relock_on_the_unique_word_recovers_the_payload(walk):
     fr = frames.Frame(period=P, uw_start=0, uw_length=U, coherence=1.0, floor=0.0, uw=None, frames=F)
     ch = _Chain.__new__(_Chain)
     ch.near, ch.ch = [x], SimpleNamespace(Fs=4e6)
-    f = ch._relock(fr, np.tile(np.concatenate((uw, np.zeros(P - U))), (F, 1)).astype(complex),
+    f = relock_frames(ch, fr, np.tile(np.concatenate((uw, np.zeros(P - U))), (F, 1)).astype(complex),
                    SimpleNamespace(baud=1e6, beta=0.35, M=2, mod="bpsk"))
     pay = f[:, U:]
     assert len(f) >= F - 4 and gate(pay[:40].ravel(), np.array([1, -1])).ok

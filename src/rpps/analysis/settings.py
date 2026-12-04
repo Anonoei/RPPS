@@ -80,7 +80,6 @@ class streams: # rpps.analysis.identify._streams
     MIN_SYMBOLS = 2**16 # The fewest symbols blind analysis starts on: the blind tools do not run on fewer, and rpps.sync.AcquireFEC's
                         # first window is this many (sync.settings.acquire_fec.WINDOW). A profile that verifies on fewer takes fewer
     CONV_SYMBOLS = 2**15 # Symbols the convolutional and block scans look at (the inner layers use all there are)
-    REPEAT_AGREE = 0.5 # |sum y[n] y*[n+P]| / sum |y|^2 above this: the symbols repeat with period P
 
 class fsk: # rpps.analysis.modulation.fsk
     ENVELOPE = 1.25 # E|x|^4/(E|x|^2)^2 in band over this: not constant envelope (8PSK RRC 0.35 is ~1.3-1.6)
@@ -93,7 +92,7 @@ class pm: # rpps.analysis.modulation.pm
     PATTERN = 0.8 # sign agreement at some lag up to 64 symbols over this: a pattern of tones, not data
     MIN_SHARE = 0.05 # A carrier line holding less of the power than this is a pilot or a leak, not a PM carrier
 
-class survey: # rpps.analysis.spectrum.signal.survey
+class capture: # rpps.analysis.spectrum.boxes.capture
     THREADS = 4 # Signals' symbol rates estimated at once (fewer on a machine with fewer cores): more gains nothing
 
 class run: # rpps.analysis.signal_profile._run
@@ -118,6 +117,9 @@ class measures: # rpps.analysis.signal_profile._measures
     CARRIER_SHARE = 0.01 # Power share of the strongest spectral bin (of 8192) worth a residual-carrier analysis
     SYMS = 2**18 # Tracked symbols kept for rpps.analysis.framing.frames
 
+class repeat: # rpps.analysis.framing.repeat
+    AGREE = 0.5 # |sum y[n] y*[n+P]| / sum |y|^2 above this: the symbols repeat with period P
+
 class result: # rpps.analysis.signal_profile._result
     MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
 
@@ -126,10 +128,8 @@ class cyclic: # rpps.analysis.spectrum.cyclic
     CONSTANT_ENVELOPE = 1.2 # E|x|^4/(E|x|^2)^2 under this: FM, FSK, MSK, CPM (filtered PSK is 1.3 and more)
     REACH = 8
 
-class find: # rpps.analysis.spectrum.find
+class read: # rpps.analysis.spectrum.boxes.read
     TRACK_DB = 0.5 # a region's level moving more than this since it was read: read again
-
-class levels: # rpps.analysis.spectrum.levels
     STEP_K = 3.0       # the line's step [noise deviations of the spectrum read: finer breaks sides on the noise,
                        # coarser misses weak signals]
     STEP_DB = 1.0      # and at least [dB]

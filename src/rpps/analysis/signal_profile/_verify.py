@@ -1,0 +1,70 @@
+"""Shipped profiles of a fixed rate that verify on a signal (rpps.analysis.signal_profile)"""
+import numpy as np
+from ... import events
+from .. import settings
+from ._result import FOUND, SignalProfile, UNSOLVED
+
+class _Shipped:
+    """The shipped profiles of a fixed rate that verify on a signal of `source` (_framed.shipped), each signal's worked
+    out once: the chains ask before their blind tools, `_named` at the end"""
+    def __init__(self, source, samples=2**22):
+        self.source, self.samples = source, samples
+        self._x, self._found, self._spectra = None, {}, {} # (the spectra: shared by the signals, spectrum.boxes.centre_band)
+        self._clean = set() # Signals a linear chain locked onto cleanly
+
+    def clean(self, sig):
+        """A linear chain holds `sig` cleanly: it is that carrier, so no profile taking a channel far wider than its box
+        (settings.framed.WIDER) is tried on it"""
+        self._clean.add((sig.mid, sig.width))
+
+    def __call__(self, sig):
+        """[] too where the signal has no band of its own, or the source can't be looked at from its start"""
+        if sig is None or getattr(sig, "holds", 0) or not getattr(sig, "width", None) or not hasattr(self.source, "peek"):
+            return []
+        key = (sig.mid, sig.width)
+        if key not in self._found:
+            if self._x is None:
+                try:
+                    self._x = np.asarray(self.source.peek(self.samples))
+                except Exception:
+                    return []
+            from ._framed import shipped
+            events.emit("trying", "shipped profiles of a fixed rate")
+            self._found[key] = shipped(self._x, float(self.source.Fs), sig.mid, sig.width, budget=self.samples,
+                                       spectra=self._spectra, cf=getattr(self.source, "cf", None) or None,
+                                       widest=settings.framed.WIDER*sig.width if key in self._clean else None)
+        return self._found[key]
+
+def _named(look, profs):
+    """Each profile no definition named, tried against the shipped profiles of a fixed rate its box may be (`look`, a
+    _Shipped: each on its own channel, named when its own checks verify): a new profile from its channel step on, the
+    one whose checks verified named (the linear chain's reading as a note)"""
+    todo = [k for k, p in enumerate(profs) if not p.profile_name]
+    for k in todo:
+        p = profs[k]
+        try:
+            got = look(p.signal)
+        except Exception as e:
+            p.add("profile", "the shipped profiles of a fixed rate", UNSOLVED, note=f"{type(e).__name__}: {e}")
+            continue
+        if not got:
+            continue
+        name, params, ev = got[0]
+        import copy
+        sig = copy.copy(p.signal) # (the band the profile decoded, which the box may be a piece of)
+        sig.mid, sig.width = float(ev["at"]), float(ev["width"])
+        sig.lo, sig.hi = sig.mid - sig.width/2, sig.mid + sig.width/2
+        q = SignalProfile(p.name, sig)
+        q.symbols, q.det, q.fec = p.symbols, p.det, p.fec
+        q.steps = [st for st in p.steps if st.kind in ("channel", "box", "split")][:3] or p.steps[:1]
+        checked = ", ".join(f"{s} {ps}/{ps + fs}" for s, (ps, fs) in sorted(ev["checks"].items()))
+        others = [t[0] for t in got[1:]]
+        q.add("profile", f"{name}: its own receive, from the capture's samples, verifies ({sig.mid/1e6:+.4f} MHz, "
+                         f"{sig.width/1e3:.0f} kHz: the band it decoded; the box {p.signal.mid/1e6:+.4f} MHz, "
+                         f"{p.signal.width/1e3:.0f} kHz)", FOUND,
+              candidates=[(t, 0.0, 0.0) for t in others],
+              note=f"checks passed: {checked}" + (f"; the linear chain read: {p.unsolved.kind}: {p.unsolved.what}"
+                                                   if p.unsolved is not None else ""))
+        q.profile_name, q.profile_params = name, params
+        profs[k] = q
+    return profs

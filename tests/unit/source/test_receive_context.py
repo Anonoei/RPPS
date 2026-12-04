@@ -104,7 +104,7 @@ def test_the_level_step_reads_the_calibration_from_the_context():
     with a level calibration in the context"""
     from types import SimpleNamespace as NS
     from rpps.analysis.signal_profile._receive import level
-    sig = rp.analysis.spectrum.signal.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
+    sig = rp.analysis.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
     assert sig.cn0 == pytest.approx(80.0) and sig.carrier == pytest.approx(-30.0 + 10*np.log10(100/101))
     src = rp.source.Memory(np.zeros(8, np.complex64), Fs=1e6)
     st = level(sig, NS(esn0=23.0, baud=0.5e6), None, src) # (consistent: 20 dB in 1 MHz is 23 dB at 0.5 MBd)
@@ -114,4 +114,4 @@ def test_the_level_step_reads_the_calibration_from_the_context():
     st = level(sig, NS(esn0=16.0, baud=0.5e6), off, rp.source.Memory(np.zeros(8, np.complex64), Fs=1e6, context=off))
     assert st.detail["dbm"] == pytest.approx(sig.carrier - 60.0) and "+- 2.0 dB at the antenna port" in st.what
     assert "differs by -7.0 dB" in st.note and "LNA 16 dB" in st.note and "writer's scale" not in st.note
-    assert level(rp.analysis.spectrum.signal.Signal(0.0, 1e6, -80.0, 30.0), None, None, src) is None
+    assert level(rp.analysis.Signal(0.0, 1e6, -80.0, 30.0), None, None, src) is None

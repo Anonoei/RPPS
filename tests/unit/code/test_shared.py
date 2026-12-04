@@ -50,10 +50,10 @@ def test_a_blind_profile_shares_the_codes_it_loads(rng):
 
 def test_a_search_resolves_the_shipped_profiles_once(monkeypatch):
     from rpps import _config
-    from rpps.analysis.identify import _profiles
+    from rpps.analysis import _shipped
     with rp.code.sharing():
-        first = list(_profiles._profiles(1e6))
+        first = list(_shipped._profiles(1e6))
         first[0][1]["steps"].clear() # (what a caller changes is its own)
         monkeypatch.setattr(_config, "resolve", lambda *a, **kw: pytest.fail("resolved again"))
-        again = list(_profiles._profiles(1e6))
+        again = list(_shipped._profiles(1e6))
     assert [(n, p) for n, _, p in again] == [(n, p) for n, _, p in first] and again[0][1]["steps"]

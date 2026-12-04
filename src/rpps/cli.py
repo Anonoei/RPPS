@@ -560,9 +560,9 @@ def cmd_survey(args):
 
 
 def _watch(rp, args, src, said, nfft=4096):
-    """`survey --watch`: the signals a rpps.analysis.spectrum.find.Finder holds over about half a second, as the source is read"""
+    """`survey --watch`: the signals a rpps.analysis.spectrum.boxes.Finder holds over about half a second, as the source is read"""
     from rpps._terminal import SignalList
-    from rpps.analysis.spectrum.find import Finder
+    from rpps.analysis.spectrum.boxes import Finder
     finder = Finder(src.Fs, nfft=nfft, frames=max(32, min(256, int(src.Fs/nfft/2))), hold=args.hold,
                                 **({} if args.pfa is None else {"pfa": args.pfa}))
     view = SignalList(cf=float(getattr(src, "cf", 0.0) or 0.0))

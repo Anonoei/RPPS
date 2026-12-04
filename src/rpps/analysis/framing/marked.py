@@ -18,7 +18,7 @@ from ..._sentinel import SENTINEL
 @functools.lru_cache(maxsize=None)
 def _markers(state):
     from ... import sequence
-    from ..identify._profiles import _profiles
+    from .._shipped import _profiles
     out = {}
     for _, obj, _ in _profiles():
         for s in obj.get("steps", []):

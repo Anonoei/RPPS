@@ -93,7 +93,7 @@ milliseconds and its boxes hardly change from one to the next. A signal it no lo
 ```
 
 How it works (the floor, the detector, the levels it reads signals at) is in
-[`rpps.analysis.spectrum.find`](../api/analysis.md).
+[`rpps.analysis.spectrum.boxes`](../api/analysis.md).
 
 ## The blind tools
 

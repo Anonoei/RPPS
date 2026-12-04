@@ -1,11 +1,11 @@
-"""One signal the survey cut into several boxes, profiled as one (rpps.analysis.signal_profile._run._merge): a spread
+"""One signal the survey cut into several boxes, profiled as one (rpps.analysis.spectrum.boxes.join_boxes): a spread
 signal's pieces each show its code's period, an OFDM signal's pieces share a subcarrier grid and a symbol clock; carriers
 side by side stay apart"""
 import numpy as np
 
 import rpps as rp
-from rpps.analysis.signal_profile import _run as R
-from rpps.analysis.spectrum.signal import Signal
+from rpps.analysis.spectrum import boxes as R
+from rpps.analysis.spectrum.boxes import Signal
 
 def _up(v, u):
     n = len(v)
@@ -22,7 +22,7 @@ def _box(lo, hi):
     return Signal((lo + hi)/2, hi - lo, -100.0, 20.0, 15.0)
 
 def _merged(z, Fs, boxes):
-    return R._merge(rp.source.Memory(z.astype(np.complex64), Fs=Fs), [boxes[0]], boxes)
+    return R.join_boxes(rp.source.Memory(z.astype(np.complex64), Fs=Fs), [boxes[0]], boxes)
 
 def test_the_two_halves_of_a_barker_spread_signal_are_one():
     """802.11b-like: 11 Mchip/s, each bit a Barker 11 (it sums to -1: a dip at the centre the survey cuts at). Both halves
@@ -74,7 +74,7 @@ def test_an_ofdm_signal_with_empty_subcarriers_is_one():
     src = rp.source.Memory(_noise(rng, z, 15, 2).astype(np.complex64), Fs=30.72e6)
     sv = list(rp.analysis.survey(src))
     assert len(sv) >= 3
-    got = R._merge(src, [sv[0]], sv)
+    got = R.join_boxes(src, [sv[0]], sv)
     assert len(got) == 1 and got[0].merged and got[0].merged[1] is None
     assert abs(got[0].lo + 0.66e6) < 0.1e6 and abs(got[0].hi - 8.34e6) < 0.1e6
 
@@ -88,4 +88,4 @@ def test_ofdm_carriers_of_their_own_clocks_stay_apart():
         src = rp.source.Memory(z.astype(np.complex64), Fs=46.08e6)
         sv = list(rp.analysis.survey(src))
         assert len(sv) == 2
-        assert not any(getattr(s, "merged", None) for s in R._merge(src, list(sv), sv))
+        assert not any(getattr(s, "merged", None) for s in R.join_boxes(src, list(sv), sv))

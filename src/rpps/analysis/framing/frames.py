@@ -19,7 +19,7 @@ import numpy as np
 
 from ...math.mask import runs
 from .. import settings
-from ..identify._streams import repeat_period
+from .repeat import repeat_period
 
 class Frame:
     """`find`: period (symbols), uw_start (position in the period), uw_length (symbols), coherence (of the unique word,
