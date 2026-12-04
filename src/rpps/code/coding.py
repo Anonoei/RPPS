@@ -2,7 +2,6 @@
 from abc import abstractmethod
 from enum import Enum
 import contextlib
-import contextvars
 import json
 import threading
 import time

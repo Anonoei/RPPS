@@ -223,7 +223,7 @@ def test_samples_that_are_not_finite_are_refused(bad):
     x = np.random.default_rng(0).standard_normal(8192) + 0j
     x[100] = bad
     with pytest.raises(ValueError, match="not all finite"):
-        rp.analysis.find_signals(x, 1e6)
+        rp.analysis.survey(x, 1e6, baud=False)
 
 def test_a_floor_over_a_narrow_usable_band():
     """So few usable bins that the floor has two blocks: the refit once indexed a third"""

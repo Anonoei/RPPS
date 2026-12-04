@@ -41,7 +41,7 @@ import numpy as np
 
 from .. import _config
 from ..base import Digital, dtype
-from ..base.rpps import Pipe, FLUSH, failed_of
+from ..base.rpps import Pipe, failed_of
 from ..base.types import Category, Rep
 from ..base.control import emit, anchor
 from ..errors import ConfigError

@@ -27,7 +27,7 @@ def bursts(ax, check, fold=False, x=None, Fs=None, nfft=256, span=None):
         return _draw(ax, check, x, Fs, nfft, span)
 
 def _draw(ax, check, x, Fs, nfft, span):
-    from matplotlib.patches import Patch, Rectangle
+    from matplotlib.patches import Rectangle
     from matplotlib.collections import PatchCollection
     from matplotlib.colors import to_rgba
     ax = axes(ax, layout="constrained")

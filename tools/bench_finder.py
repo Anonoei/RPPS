@@ -2,7 +2,7 @@
 
     python tools/bench_finder.py                       # every effort level, every scene kind, 8 seeds
     python tools/bench_finder.py --seeds 32 --kinds dense pedestal
-    python tools/bench_finder.py --finders balanced    # one effort level of rp.analysis.find_signals
+    python tools/bench_finder.py --finders balanced    # one effort level of rp.analysis.survey
     python tools/bench_finder.py --show dense 3        # plot one scene with its truth and each level's boxes
 
 A scene is complex noise whose spectrum is the sum of its signals' spectra over the noise floor (one inverse FFT: a

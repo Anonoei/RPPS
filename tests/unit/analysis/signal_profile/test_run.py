@@ -103,16 +103,6 @@ def test_a_progress_that_raises_ends_the_run(dvbs_capture, jobs):
     assert "done" not in seen
 
 @pytest.mark.kernels
-def test_blocks_are_deprecated_and_still_read(dvbs_capture):
-    seen = []
-    with pytest.warns(DeprecationWarning, match="seconds"):
-        rp.analysis.profile(rp.source.File("ci16t", dvbs_capture.path, Fs=8e6), blocks=5, max_blocks=5, blind=False,
-                            progress=seen.append)
-    assert max(e.done for e in seen if e.kind == "read") == 5
-    with pytest.raises(ValueError):
-        rp.analysis.profile(dvbs_capture, blocks=5, seconds=1.0)
-
-@pytest.mark.kernels
 @pytest.mark.parametrize("method", ["fork", "spawn"])
 def test_jobs_profile_the_signals_in_parallel_with_the_same_result(tmp_path, monkeypatch, method):
     """Two carriers in a File: jobs=2 starts two workers (forked, or spawned as on Windows), each seeking back to where

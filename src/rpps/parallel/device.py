@@ -8,7 +8,7 @@ import numpy as np
 
 from .. import _effort
 from ..base.data import Data
-from ..code.coding import Coding, Convolutional, Interleaver, puncture_period
+from ..code.coding import Coding, Convolutional, Interleaver
 from ..code.kernels import permutation_of
 from ..code.marker import Marker
 from ..code.scram.scrambler import Additive

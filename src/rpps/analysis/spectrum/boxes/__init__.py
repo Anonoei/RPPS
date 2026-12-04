@@ -9,12 +9,12 @@ A capture goes through these files, and each imports only those listed above it:
     timing    step 4: when a span is on
     read      steps 5 and 6: levels read into boxes, and kept from step to step (a Finder's)
     finder    find and Finder: the steps in order (how each works is there)
-    capture   survey, find_signals, measure_band
+    capture   survey, measure_band
     fit       a survey's boxes fitted again on a finer spectrum
     join      boxes that are one signal, joined
     part      one box cut into the carriers it holds
 
-Call path: `rp.analysis.survey` -> capture.find_signals -> finder.find -> frames.spectrogram, floor.fit_floor,
+Call path: `rp.analysis.survey` -> capture.survey -> finder.find -> frames.spectrogram, floor.fit_floor,
 finder._find_frames -> detect._Detector (occupied bins), read.boxes (which asks timing) -> a Survey.
 
 `rp.analysis.profile` alone then runs join.join_boxes and fit.refit_boxes on what it is to profile, then part.carriers_in
@@ -24,7 +24,7 @@ from .types import Signal, Burst, Survey, Channel
 from .frames import spectrogram
 from .floor import FloorFit, fit_floor
 from .finder import find, Finder
-from .capture import find_signals, measure_band, survey, welch, noise_floor, reject_spur_bauds
+from .capture import measure_band, survey, welch, noise_floor, reject_spur_bauds
 from .fit import centre_band, refit_boxes
 from .join import join_boxes
 from .part import carriers_in, split_at_rate

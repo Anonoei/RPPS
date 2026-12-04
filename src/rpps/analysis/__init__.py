@@ -2,7 +2,7 @@ r"""Analysis: blind estimation and measurement at any representation, outside th
 analysed, the way config/ and the implementation packages do:
 
  - spectrum: what is in a capture and at what rate. find (the signals' boxes at a false-alarm rate, the streaming
-   Finder), signal (the survey: find_signals, Survey), psd, cyclic (symbol rate and carrier lines with a calibrated
+   Finder), boxes (the survey: survey, Survey), psd, cyclic (symbol rate and carrier lines with a calibrated
    false alarm, the SCF), scf (every cycle frequency, FRESH), pencil (matrix-pencil lines), waveform (tones, OFDM and
    which system, bursts, envelope), ofdm_pilots (an OFDM grid and its pilots), burst (TDMA bursts on a shared preamble),
    separate (two co-channel signals), hopping (frequency hopping)
@@ -103,5 +103,5 @@ from . import result, identify
 from . import signal_profile
 from . import catalogue
 from .signal_profile import profile, SignalProfile, SignalEvent
-from .spectrum.boxes import Signal, Burst, Survey, Channel, find_signals, measure_band, survey, welch, noise_floor
+from .spectrum.boxes import Signal, Burst, Survey, Channel, measure_band, survey, welch, noise_floor
 from .spectrum.psd import psd, vbw, vbw_calc

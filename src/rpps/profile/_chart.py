@@ -15,7 +15,6 @@ import gc
 import json
 import re
 import types
-from pathlib import Path
 
 import numpy as np
 

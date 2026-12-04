@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 
 from ... import _config
-from ..._config import Key, TYPES
+from ..._config import Key
 from ...base.types import Rep
 from ...errors import ConfigError
 

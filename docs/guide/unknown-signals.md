@@ -82,7 +82,7 @@ What a profile needs for a search to name it is in
 
 ## Boxes on the signals
 
-`find_signals` (which `survey` runs) is the box on each signal alone: edges, SNR over what the signal stands on, and
+`survey` is the box on each signal alone: edges, SNR over what the signal stands on, and
 when it is on. Its false boxes are set by a false-alarm rate (`pfa`), not a threshold in dB. `Finder` does the same
 block by block for a display, keeping each signal's id; with about a second of frames held, an update costs a few
 milliseconds and its boxes hardly change from one to the next. A signal it no longer finds stays, `stale`, for its

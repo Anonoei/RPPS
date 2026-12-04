@@ -1,7 +1,7 @@
 """A block made of parts side by side: each a code of its own, or bits sent as they are"""
 import numpy as np
 
-from ._code import _code, register, as_llr
+from ._code import _code, register
 
 @register("concat")
 class concat(_code):

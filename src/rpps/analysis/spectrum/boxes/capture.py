@@ -1,6 +1,5 @@
 """A capture surveyed: its signals found, measured and their symbol rates estimated"""
 import os
-import warnings
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -39,7 +38,7 @@ def noise_floor(db, iters=4, margin=3.0, start=None):
     return floor
 
 def measure_band(samps, Fs, freq, bw, cf=0.0, nfft=None, edge=0.005):
-    """A band given by hand (a channel plan, a band a user typed) measured as find_signals measures what it finds: a
+    """A band given by hand (a channel plan, a band a user typed) measured as survey measures what it finds: a
     Signal with power, SNR, height, peak and duty filled in, so typed and found signals compare alike
 
     freq: the band's centre [Hz, absolute: cf + offset], bw: its width [Hz], cf: the capture's centre frequency.
@@ -69,27 +68,9 @@ def measure_band(samps, Fs, freq, bw, cf=0.0, nfft=None, edge=0.005):
                   peak_freq=float((e0 + int(np.argmax(band)) - nfft/2)*bin_hz), duty=duty, resolved=n >= 8,
                   clipped=clipped, Fs=Fs, cf=cf, bin_hz=bin_hz)
 
-_RETIRED = ("min_snr_db", "gap", "occupied", "min_band_snr_db", "edges", "edge_db", "split_db")
-
-def find_signals(samps, Fs: float = 1, nfft=None, cf=0.0, pfa=1e-3, edge=0.005, drop_db=10.0, min_bins=1,
-                 min_across=8, nested=True, **retired):
-    """The signals in a capture: rpps.analysis.spectrum.boxes.find (how it works is there), as a Survey of Signal sorted
-    by frequency, ids 0, 1... in that order
-
-    pfa: expected false boxes in a capture of pure noise; nfft: FFT size [N/16, up to 65536]; cf: the capture's centre
-    frequency [Hz], for Signal.freq; edge: fraction of the band at each end not looked at (the receiver's roll-off is
-    also found); drop_db: a carrier's edges are this far under its level (or halfway to what is beside it); min_bins: narrowest signal; min_across: bins across under which its
-    edges aren't trusted (Signal.resolved); nested: keep the boxes that hold other signals (a pedestal, a carrier a
-    narrower one jams: Signal.holds). False: only what stands on them
-    The thresholds of the rules this replaced (min_snr_db, gap, occupied, min_band_snr_db, edges, edge_db, split_db) are taken
-    for one release with a DeprecationWarning, and do nothing: `pfa` sets what the detection lets through."""
-    bad = [k for k in retired if k not in _RETIRED]
-    if bad:
-        raise TypeError(f"find_signals() got unexpected keyword arguments {bad}")
-    if retired:
-        warnings.warn(f"find_signals: {sorted(retired)} no longer do anything (the finder's thresholds come from pfa); "
-                      "they go in the next release", DeprecationWarning, stacklevel=2)
-    sv = find(samps, Fs, cf=cf, nfft=nfft, pfa=pfa, edge=edge, drop_db=drop_db, min_bins=min_bins, min_across=min_across)
+def _signals(samps, Fs, cf, nested, kw):
+    """boxes.find on samps, without the boxes that hold others when not `nested`"""
+    sv = find(samps, Fs, cf=cf, **kw)
     if not nested:
         kept = [s for s in sv if not s.holds]
         for t in kept:
@@ -100,14 +81,17 @@ def find_signals(samps, Fs: float = 1, nfft=None, cf=0.0, pfa=1e-3, edge=0.005, 
             s.id = i
     return sv
 
-def survey(source, Fs=None, cf=None, samples=2**17, more=2**20, baud=True, **kw):
+def survey(source, Fs=None, cf=None, samples=2**17, more=2**20, baud=True, nested=True, **kw):
     """Look at a source (rp.source.File, Device) or an array, and find the signals in it
 
     samples: how many samples to read. More means a finer spectrum, so close neighbours stay apart and the edges
         are right, whatever block size the receive chain will use later
     more: if some signal is too narrow for its bins, read up to this many (once) and look again
     baud: also estimate each signal's symbol rate (Signal.baud_est)
-    The rest (pfa, drop_db, ...) is for find_signals. Returns a Survey; Survey.head is what was read.
+    nested: keep the boxes that hold other signals (a pedestal, a carrier a narrower one jams: Signal.holds). False: only
+        what stands on them
+    The rest (nfft, pfa, edge, drop_db, min_bins, min_across) is for boxes.find: how it works is there.
+    Returns a Survey of Signal sorted by frequency, ids 0, 1... in that order; Survey.head is what was read.
     """
     if hasattr(source, "peek"):
         Fs = source.Fs if Fs is None else Fs
@@ -118,12 +102,12 @@ def survey(source, Fs=None, cf=None, samples=2**17, more=2**20, baud=True, **kw)
         if Fs is None:
             raise ValueError("An array needs Fs")
         head, cf = np.asarray(source), (0.0 if cf is None else cf)
-    sv = find_signals(head, Fs, cf=cf, **kw)
+    sv = _signals(head, Fs, cf, nested, kw)
     if more and hasattr(source, "peek") and len(head) < more and any(not s.resolved for s in sv):
         bigger = source.peek(more)
         if len(bigger) > len(head):
             head = bigger
-            sv = find_signals(head, Fs, cf=cf, **kw)
+            sv = _signals(head, Fs, cf, nested, kw)
     sv.head = head
     if baud:
         X = np.fft.fft(_whole(head)) if len(sv) else None

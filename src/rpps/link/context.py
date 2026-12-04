@@ -74,7 +74,6 @@ can't hold, or a compressed packet that would not rebuild the header exactly, is
 needs no rule. Context ids are the free ones in turn, then the least recently used.
 
 Shipped: `vj_ppp` and `vj_slip` (RFC 1144, Van Jacobson TCP/IP)."""
-from .. import _config
 from ..errors import ConfigError
 from .compression import Compression
 

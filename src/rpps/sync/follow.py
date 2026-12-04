@@ -30,7 +30,6 @@ import numpy as np
 from .. import events
 from ..base.control import anchor
 from ..base.rpps import Stage
-from ..math.prob import igamc
 from . import track
 from .pattern_search import PatternSearch, gamma_threshold
 from . import settings

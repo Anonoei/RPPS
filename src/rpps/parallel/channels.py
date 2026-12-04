@@ -4,7 +4,6 @@ import numpy as np
 from .. import _accel
 from ..base.data import Data
 from ..base.rpps import FLUSH
-from ..errors import ConfigError
 from ..profile.runner import Runner
 from . import device
 from .batched import Cutter

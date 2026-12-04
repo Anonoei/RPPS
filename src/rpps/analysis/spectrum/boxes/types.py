@@ -83,7 +83,7 @@ class Signal:
         from ....signal import channelize as _channel
         from ....base import Pipeline
         if self.Fs is None:
-            raise ValueError("This signal doesn't know its capture's Fs: build it from rp.analysis.survey or find_signals")
+            raise ValueError("This signal doesn't know its capture's Fs: build it from rp.analysis.survey")
         front, Fs, D = _channel(self.mid, self.width, self.Fs, oversample)
         if self.width*guard < Fs:
             sel = low_pass_kaiser(0.5*self.width*guard, 0.2*self.width, atten_db, Fs)

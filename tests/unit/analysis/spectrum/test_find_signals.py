@@ -8,7 +8,7 @@ from support.signals import two_bands
 # --- dsp ------------------------------------------------------------------------------------------------
 
 def test_dsp_exports():
-    assert callable(rp.analysis.psd) and callable(rp.sync.find_baud) and callable(rp.analysis.find_signals)
+    assert callable(rp.analysis.psd) and callable(rp.sync.find_baud) and callable(rp.analysis.survey)
     assert not hasattr(rp.utils, "psd") and hasattr(rp.utils, "arg_freq")
 
 def test_psd_peak_at_tone():
@@ -26,7 +26,7 @@ def test_find_signals_locates_a_band(rng):
     spec = np.where(band, rng.normal(size=N) + 1j*rng.normal(size=N), 0)
     sig = np.fft.ifft(spec)*np.sqrt(N)*0.5
     noise = (rng.normal(size=N) + 1j*rng.normal(size=N))*0.05
-    found = rp.analysis.find_signals((sig + noise).astype(np.complex64), Fs)
+    found = rp.analysis.survey((sig + noise).astype(np.complex64), Fs, baud=False)
     assert len(found) == 1
     assert found[0].mid == pytest.approx(200e3, abs=5e3)
     assert found[0].width == pytest.approx(60e3, rel=0.2)
@@ -34,12 +34,12 @@ def test_find_signals_locates_a_band(rng):
 
 def test_find_signals_in_pure_noise(rng):
     n = (rng.normal(size=1 << 17) + 1j*rng.normal(size=1 << 17)).astype(np.complex64)
-    assert rp.analysis.find_signals(n, 1e6) == []
+    assert rp.analysis.survey(n, 1e6, baud=False) == []
 
 def test_find_signals_splits_close_neighbours(rng):
     Fs = 1e6
     x = two_bands(rng, 1 << 14, Fs, -120e3, 20e3, 100e3) # 40 kHz apart, edge to edge, from few samples
-    found = rp.analysis.find_signals(x, Fs)
+    found = rp.analysis.survey(x, Fs, baud=False)
     assert len(found) == 2
     assert found[0].mid == pytest.approx(-120e3, abs=15e3) and found[1].mid == pytest.approx(20e3, abs=15e3)
 
@@ -55,7 +55,7 @@ def shaped(rng, N, Fs, bands, noise=0.05):
 def test_find_signals_in_a_band_mostly_full_of_signal(rng):
     Fs = 1e6 # Two transponders fill 75% of the band: the median is inside them, the noise is the gaps
     x = shaped(rng, 1 << 18, Fs, [(-230e3, 240e3, 0.3), (230e3, 240e3, 0.3)], noise=0.05)
-    found = rp.analysis.find_signals(x, Fs)
+    found = rp.analysis.survey(x, Fs, baud=False)
     assert len(found) == 2
     assert found[0].mid == pytest.approx(-230e3, abs=15e3) and found[1].mid == pytest.approx(230e3, abs=15e3)
     assert found[0].width == pytest.approx(240e3, rel=0.15)
@@ -63,7 +63,7 @@ def test_find_signals_in_a_band_mostly_full_of_signal(rng):
 def test_find_signals_cut_by_band_edge(rng):
     Fs = 1e6 # Reaches into the receiver's roll-off at the top: kept, cut there, and flagged
     x = shaped(rng, 1 << 18, Fs, [(-100e3, 40e3, 0.5), (480e3, 100e3, 0.5)])
-    found = rp.analysis.find_signals(x, Fs)
+    found = rp.analysis.survey(x, Fs, baud=False)
     assert len(found) == 2
     assert not found[0].clipped and found[1].clipped
     assert found[1].hi == pytest.approx(0.495*Fs, abs=2e3) # edge=0.5% of the band at each end
@@ -72,7 +72,7 @@ def test_find_signals_cut_by_band_edge(rng):
 def test_duty_weak_continuous_is_not_bursty(rng):
     Fs = 1e6 # A wide signal a few dB over the noise in every bin (6 dB: processable) stays on throughout
     x = shaped(rng, 1 << 19, Fs, [(0, 200e3, 0.1)], noise=0.05)
-    found = rp.analysis.find_signals(x, Fs)
+    found = rp.analysis.survey(x, Fs, baud=False)
     assert len(found) == 1
     assert found[0].duty is None or found[0].duty > 0.9
 
@@ -81,7 +81,7 @@ def test_duty_sees_bursts(rng):
     x = shaped(rng, N, Fs, [(0, 100e3, 0.5)])
     clean = shaped(rng, N, Fs, [])
     on = np.repeat(np.arange(8) % 2 == 0, N//8) # Whole spectrum segments on or off
-    found = rp.analysis.find_signals(np.where(on, x, clean).astype(np.complex64), Fs)
+    found = rp.analysis.survey(np.where(on, x, clean).astype(np.complex64), Fs, baud=False)
     assert len(found) == 1 and found[0].duty == pytest.approx(0.5, abs=0.15)
 
 def shaped_psd(rng, N, Fs, shape_db, noise=1.0):
@@ -93,22 +93,20 @@ def shaped_psd(rng, N, Fs, shape_db, noise=1.0):
 def test_a_smooth_hill_is_not_a_signal(rng):
     Fs = 100e6 # Passband curvature and bleed-over: 4 dB high, tens of MHz across, no steep edges
     x = shaped_psd(rng, 1 << 20, Fs, lambda f: 4*np.exp(-(f/15e6)**2))
-    assert rp.analysis.find_signals(x, Fs) == []
-    with pytest.warns(DeprecationWarning): # The old rules' thresholds: taken for a release, doing nothing
-        assert rp.analysis.find_signals(x, Fs, edges=False) == []
+    assert rp.analysis.survey(x, Fs, baud=False) == []
 
 def test_square_edged_boxes_are_signals_and_neighbours_stay_apart(rng):
     Fs = 100e6 # Two 6 dB boxes 2 MHz apart, as on a transponder pair (4.7 dB SNR: processable)
     def box(f):
         return 6.0*((np.abs(f + 15e6) < 8e6) | (np.abs(f - 3e6) < 5e6))
-    found = rp.analysis.find_signals(shaped_psd(rng, 1 << 20, Fs, box), Fs)
+    found = rp.analysis.survey(shaped_psd(rng, 1 << 20, Fs, box), Fs, baud=False)
     assert len(found) == 2
     assert found[0].mid == pytest.approx(-15e6, abs=1e6) and found[0].width == pytest.approx(16e6, rel=0.1)
     assert found[1].mid == pytest.approx(3e6, abs=1e6) and found[1].width == pytest.approx(10e6, rel=0.1)
 
 def test_steep_block_cut_by_band_edge_is_flagged(rng):
     Fs = 100e6 # A flat top (6 dB) that runs off the end of the usable band
-    found = rp.analysis.find_signals(shaped_psd(rng, 1 << 20, Fs, lambda f: 6.0*(f > 20e6)), Fs)
+    found = rp.analysis.survey(shaped_psd(rng, 1 << 20, Fs, lambda f: 6.0*(f > 20e6)), Fs, baud=False)
     assert len(found) == 1 and found[0].clipped and found[0].lo == pytest.approx(20e6, abs=1e6)
 
 def test_signal_esn0_from_the_in_band_snr():
@@ -142,7 +140,7 @@ def test_a_carrier_on_a_raised_floor_has_its_snr_over_that_floor():
     assert abs(a.esn0_db(1e6) - 15.0) < 1.0 and abs(b.esn0_db(1e6) - 20.0) < 1.0 # Not 12 dB more, over the thermal floor
     big = max(sv, key=lambda s: s.width)
     assert big.width > 30e6 and big.holds >= 2
-    only = rp.analysis.find_signals(x.astype(np.complex64), Fs, nested=False) # Without the pedestal: just the carriers
+    only = rp.analysis.survey(x.astype(np.complex64), Fs, nested=False, baud=False) # Without the pedestal: just the carriers
     assert only and not any(s.holds for s in only) and all(s.width < 30e6 for s in only)
     assert any(abs(s.mid + 10e6) < 1e6 for s in only) and any(abs(s.mid - 5e6) < 1e6 for s in only)
 
@@ -154,7 +152,7 @@ def test_carriers_narrower_than_the_edge_window_are_not_boxed_with_their_gaps(rn
     lvs = np.array([12.0, 20.0, 12.0, 20.0, 12.0])
     def row(f):
         return ((np.abs(f[:, None] - mids[None, :]) < 192e3)*lvs[None, :]).max(axis=1)
-    found = rp.analysis.find_signals(shaped_psd(rng, 1 << 20, Fs, row), Fs)
+    found = rp.analysis.survey(shaped_psd(rng, 1 << 20, Fs, row), Fs, baud=False)
     for m in mids[lvs == 20]:
         s = min(found, key=lambda s: abs(s.mid - m))
         assert s.mid == pytest.approx(m, abs=60e3) and s.width == pytest.approx(383e3, rel=0.15)
@@ -163,7 +161,7 @@ def test_carriers_narrower_than_the_edge_window_are_not_boxed_with_their_gaps(rn
 def test_a_band_given_by_hand_measures_as_a_found_one(rng):
     Fs = 1e6
     x = two_bands(rng, 1 << 17, Fs, -200e3, 150e3, 60e3)
-    found = rp.analysis.find_signals(x, Fs, cf=100e6)[1]
+    found = rp.analysis.survey(x, Fs, cf=100e6, baud=False)[1]
     typed = rp.analysis.measure_band(x, Fs, 100e6 + 150e3, 60e3, cf=100e6)
     assert typed.power is not None and typed.Fs == Fs and typed.freq == pytest.approx(100e6 + 150e3, abs=1e3)
     assert typed.power == pytest.approx(found.power, abs=0.5) and typed.snr == pytest.approx(found.snr, abs=1.0)

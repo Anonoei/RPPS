@@ -125,7 +125,7 @@ def lock(rng):
 
 def survey(rng):
     x, _ = draw(rng)
-    rp.analysis.find_signals(damage(x, rng), FS)
+    rp.analysis.survey(damage(x, rng), FS, baud=False)
 
 def features(rng):
     x, _ = draw(rng)

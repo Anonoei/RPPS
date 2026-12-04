@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel, _effort
+from ... import _accel
 from ...base import Stage
 from ...math import interp
 from ...math.interp import peak

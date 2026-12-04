@@ -22,7 +22,7 @@ def psd(ax, samps, Fs=1.0, cf=0.0, vbw_hz=None):
     return ln
 
 def psd_signals(ax, samps, signals, Fs=1.0, cf=0.0, vbw_hz=None):
-    """The PSD with a box over each signal found (rpps.analysis.find_signals)"""
+    """The PSD with a box over each signal found (rpps.analysis.survey)"""
     ln = psd(ax, samps, Fs, cf, vbw_hz)
     for signal in signals:
         left = cf + (signal.mid - signal.width/2)

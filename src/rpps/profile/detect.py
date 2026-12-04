@@ -44,7 +44,6 @@ loaded by name (rp.profile.load).
 """
 import numpy as np
 
-from .. import events
 from .runner import Reporting
 from . import settings
 from .. import _config

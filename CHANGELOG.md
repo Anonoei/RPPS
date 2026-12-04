@@ -7,6 +7,11 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- `rp.analysis.find_signals` is gone: `rp.analysis.survey(x, Fs, baud=False)` gives the same signals (`nested=False`
+  is now `survey`'s).
+- The names that warned are gone: `rp.analysis.spectrum.burst.demodulate` (`rp.analysis.burst.demodulate`),
+  `rp.analysis.modulation.cumulants.classify` (`rp.sync.cumulants.classify`), and `rp.analysis.profile`'s `blocks`,
+  `block` and `max_blocks` (`seconds`, `max_seconds`).
 - The finder is one package, `rpps.analysis.spectrum.boxes`: `rpps.analysis.spectrum.find`, `.signal` and `.levels`
   are gone. Take `find`, `Finder`, `fit_floor`, `spectrogram`, `Signal`, `Survey` and the survey functions from
   `rpps.analysis.spectrum.boxes`; the `rp.analysis` names are unchanged. Its settings classes are
@@ -47,6 +52,11 @@ what to use instead.
 ## 0.9.0 (2026-12-03)
 
 ### Breaking
+- `rp.analysis.find_signals` is gone: `rp.analysis.survey(x, Fs, baud=False)` gives the same signals (`nested=False`
+  is now `survey`'s).
+- The names that warned are gone: `rp.analysis.spectrum.burst.demodulate` (`rp.analysis.burst.demodulate`),
+  `rp.analysis.modulation.cumulants.classify` (`rp.sync.cumulants.classify`), and `rp.analysis.profile`'s `blocks`,
+  `block` and `max_blocks` (`seconds`, `max_seconds`).
 - `RPPS_SIMD=generic|avx2|avx512` caps the vector paths of every C++ kernel; it replaces `RPPS_SIMD=0`,
   `RPPS_VITERBI_ISA` and `RPPS_NO_GFNI`. `rpps._native.simd()` returns one of those three names.
 - `rpps._native` functions renamed: `mm` is `symbol_timing`, `om_sums` is `oerder_meyr_sums`, `cpm_psp` is
@@ -243,6 +253,11 @@ Rebuild the kernels (`python tools/builder.py -c`) in a source checkout.
 ## 0.8.1 (2026-12-01)
 
 ### Breaking
+- `rp.analysis.find_signals` is gone: `rp.analysis.survey(x, Fs, baud=False)` gives the same signals (`nested=False`
+  is now `survey`'s).
+- The names that warned are gone: `rp.analysis.spectrum.burst.demodulate` (`rp.analysis.burst.demodulate`),
+  `rp.analysis.modulation.cumulants.classify` (`rp.sync.cumulants.classify`), and `rp.analysis.profile`'s `blocks`,
+  `block` and `max_blocks` (`seconds`, `max_seconds`).
 - Module-level tuning constants moved to a `settings.py` in each package (`analysis`, `code`, `grid`, `math`,
   `profile`, `sequence`, `signal`, `symbol`, `sync`, `wave`), one class a module: `rpps.analysis.modulation.fsk.ENVELOPE`
   is `rpps.analysis.settings.fsk.ENVELOPE`. A leading underscore is dropped, and `_measures`, `_scans` and the like
@@ -315,6 +330,11 @@ Rebuild the kernels (`python tools/builder.py -c`) in a source checkout.
 ## 0.8.0 (2026-11-30)
 
 ### Breaking
+- `rp.analysis.find_signals` is gone: `rp.analysis.survey(x, Fs, baud=False)` gives the same signals (`nested=False`
+  is now `survey`'s).
+- The names that warned are gone: `rp.analysis.spectrum.burst.demodulate` (`rp.analysis.burst.demodulate`),
+  `rp.analysis.modulation.cumulants.classify` (`rp.sync.cumulants.classify`), and `rp.analysis.profile`'s `blocks`,
+  `block` and `max_blocks` (`seconds`, `max_seconds`).
 - Wireshark's dissector is part of the package: `tools/wireshark/rpps.lua` is `rpps/source/rpps.lua`, found with
   `rpps wireshark` (`--install` copies it to Wireshark's plugins folder; `rp.source.pcap.DISSECTOR` its path).
 - Definitions are checked against the keys their kind declares when they load: a value of the wrong type, or a missing
@@ -657,6 +677,11 @@ Rebuild the kernels (`python tools/builder.py -c`) in a source checkout.
 ## 0.7.0 (2026-11-27)
 
 ### Breaking
+- `rp.analysis.find_signals` is gone: `rp.analysis.survey(x, Fs, baud=False)` gives the same signals (`nested=False`
+  is now `survey`'s).
+- The names that warned are gone: `rp.analysis.spectrum.burst.demodulate` (`rp.analysis.burst.demodulate`),
+  `rp.analysis.modulation.cumulants.classify` (`rp.sync.cumulants.classify`), and `rp.analysis.profile`'s `blocks`,
+  `block` and `max_blocks` (`seconds`, `max_seconds`).
 - **pysdrlib 0.5.1 or newer is required** (was 0.5).
 - **`rpps.grid.nr` takes either subcarrier spacing** (15 or 30 kHz), so its pieces changed shape:
   - `NrGrid` gives one frame a subframe (was a slot): `16 + 960 + 14 x Fs / 15 kHz` items, and `nr.unpack(frame)` is
@@ -1210,6 +1235,11 @@ Rebuild the kernels (`python tools/builder.py -c`) in a source checkout.
 ## 0.6.0 (2026-11-22)
 
 ### Breaking
+- `rp.analysis.find_signals` is gone: `rp.analysis.survey(x, Fs, baud=False)` gives the same signals (`nested=False`
+  is now `survey`'s).
+- The names that warned are gone: `rp.analysis.spectrum.burst.demodulate` (`rp.analysis.burst.demodulate`),
+  `rp.analysis.modulation.cumulants.classify` (`rp.sync.cumulants.classify`), and `rp.analysis.profile`'s `blocks`,
+  `block` and `max_blocks` (`seconds`, `max_seconds`).
 - **RPPS is licensed under the GPL, version 3 or later** (GPL-3.0-or-later), from this release; 0.5.0 and earlier stay
   MIT. A program that distributes RPPS, or a work based on it, does so under the GPL's terms.
 - **`stream.dropped` counts source samples**, a radio's overruns and a threaded source's discarded blocks alike (it
@@ -1504,6 +1534,11 @@ Rebuild the kernels (`python tools/builder.py -c`) in a source checkout.
 ## 0.5.0 (2026-11-20)
 
 ### Breaking
+- `rp.analysis.find_signals` is gone: `rp.analysis.survey(x, Fs, baud=False)` gives the same signals (`nested=False`
+  is now `survey`'s).
+- The names that warned are gone: `rp.analysis.spectrum.burst.demodulate` (`rp.analysis.burst.demodulate`),
+  `rp.analysis.modulation.cumulants.classify` (`rp.sync.cumulants.classify`), and `rp.analysis.profile`'s `blocks`,
+  `block` and `max_blocks` (`seconds`, `max_seconds`).
 - **Loaders take one reference**, the path below the resource: `rp.code.load("conv/k7_171_133/3_4")`,
   `rp.link.load("crc/crc32_mpeg2")`, `rp.signal.filters.load("pulse/rrc/0p35")`. A loaded code is named by that path
   (`"rs/204_188"`), not its family folder.
@@ -1587,6 +1622,11 @@ Rebuild the kernels (`python tools/builder.py -c`) in a source checkout.
 ## 0.4.0 (2026-11-13)
 
 ### Breaking
+- `rp.analysis.find_signals` is gone: `rp.analysis.survey(x, Fs, baud=False)` gives the same signals (`nested=False`
+  is now `survey`'s).
+- The names that warned are gone: `rp.analysis.spectrum.burst.demodulate` (`rp.analysis.burst.demodulate`),
+  `rp.analysis.modulation.cumulants.classify` (`rp.sync.cumulants.classify`), and `rp.analysis.profile`'s `blocks`,
+  `block` and `max_blocks` (`seconds`, `max_seconds`).
 - Packages renamed: `serial` is `source`; filters, samples and channel are `signal`; `mod` is `symbol`; `coding` is `code`.
 - `chain` is gone: a whole signal is a profile (`rp.profile.load`), with header-driven control.
 - Sync estimators are block-rate loops, with per-sample loops as the fallback.

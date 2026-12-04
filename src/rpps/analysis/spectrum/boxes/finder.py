@@ -1,6 +1,6 @@
 """Signals in a capture: centre, width, SNR and when they are on, with a false-alarm rate you set
 
-    sv = rp.analysis.spectrum.boxes.find(x, Fs, cf=cf)       # a Survey of Signal (the same types as find_signals)
+    sv = rp.analysis.spectrum.boxes.find(x, Fs, cf=cf)       # a Survey of Signal (the same types as rp.analysis.survey)
     for s in sv: s.lo, s.hi, s.snr, s.t0, s.t1, s.bursts
 
 How it works, each step a known detector:
