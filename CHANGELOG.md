@@ -8,7 +8,8 @@ what to use instead.
 
 ### Added
 - `rp.parallel.Channels(profile, channels, Fs)`: one profile on many streams at once, its steps on a GPU from the
-  first for as far as they have a form there, each channel on the host from there on; `describe()` says which. All of
+  first for as far as they have a form there, each channel on the host from there on; `describe()` says which;
+  `reset()` before new streams once `flush=True` has ended them. All of
   `dvbs/qpsk` (every code rate) and `ccsds/tm_concat` run on the device, their messages cut from what comes back.
 - Viterbi on a GPU for batches of words: `decode_batch(words, soft, gpu=...)` of a `viterbi` code of up to 256 states, the
   host's decisions.

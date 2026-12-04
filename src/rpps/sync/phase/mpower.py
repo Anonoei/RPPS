@@ -4,7 +4,7 @@ import numpy as np
 
 from ... import _accel
 from ...base import Stage
-from .. import track
+from .. import settings, track
 from ...math.interp import peak
 
 class MPower(Stage):
@@ -61,7 +61,6 @@ class MPower(Stage):
         return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, tr=track.new(), snr=0.0, snap=None, gidx=None)
 
     ACQUIRE = 4 # Windows the loop runs wide (bandwidth 0.6) and measures one at a time while it pulls in
-    BATCH = 32 # Windows a device acquisition takes together
 
     @staticmethod
     def _size(n):
@@ -134,7 +133,7 @@ class MPower(Stage):
     def _acquiring(self, st, wins, group, gpu, held, done):
         """Try to acquire on the windows of `wins` in turn, until one does: how many were used"""
         batch = []
-        for a, e in wins[:1 if gpu is None else self.BATCH]:
+        for a, e in wins[:1 if gpu is None else settings.mpower.BATCH]:
             if e - a < 8:
                 break
             batch.append((a, e))

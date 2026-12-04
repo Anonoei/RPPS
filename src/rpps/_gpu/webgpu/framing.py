@@ -4,6 +4,7 @@ bit, or None, flush) gives Rows_ of the same. The host stages are the reference:
 Reed-Solomon and additive scrambler codes"""
 import numpy as np
 
+from .. import settings
 from .core import DeviceArray, operation
 from .loops import Rows_
 
@@ -91,7 +92,7 @@ class RsRows(_BitRows):
         super().__init__(core, rows, incap, F, self.K*8*self.k)
         words = self.rows*self.K
         # (words in a run: a multiple of 64, so each run's part of a buffer starts where a binding may)
-        self.most = min(words, max(64, min(core.max_binding//(4*self.n), 2**16)//64*64))
+        self.most = min(words, max(64, min(core.max_binding//(4*self.n), settings.webgpu.RS_WORDS)//64*64))
         self.runs = -(-words//self.most)
         new = core._new
         self.exp = new(4*255)

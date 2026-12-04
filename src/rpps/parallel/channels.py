@@ -29,11 +29,20 @@ class Channels:
 
     The device's stages differ from the host's in rounding, and its Viterbi decodes in overlapped blocks: the same
     bits where the channel decodes, not at every bit of one that does not. block: the most samples a channel in one
-    pass on the device (longer input is cut)."""
+    pass on the device (longer input is cut).
+
+    flush=True ends the streams: reset() before the next ones."""
     def __init__(self, profile, channels, Fs, sps=None, gpu=True, block=65536, messages=True):
         self.profile, self.channels, self.Fs, self.block = profile, int(channels), float(Fs), int(block)
         self.sps = sps
-        gpu = _accel.gpu() if gpu else None
+        self._use_gpu, self._messages = bool(gpu), bool(messages)
+        self.reset()
+
+    def reset(self):
+        """Ready for new streams, as a new Channels is: what is held, positions and messages not taken are dropped"""
+        profile, sps, messages = self.profile, self.sps, self._messages
+        gpu = _accel.gpu() if self._use_gpu else None
+        self._ended = False
         self._forms, self._device_steps, self._why, self._cutter = [], [], None, None
         runner = profile.rx()
         slots = list(getattr(runner, "slots", ()))
@@ -107,6 +116,9 @@ class Channels:
         samples = np.ascontiguousarray(samples, np.complex64)
         if samples.ndim != 2 or len(samples) != self.channels:
             raise ValueError(f"{self.channels} channels of samples (channels, n), not {samples.shape}")
+        if self._ended:
+            raise ValueError("these streams ended with flush=True: reset() before the next ones")
+        self._ended = bool(flush)
         got = [[] for _ in range(self.channels)]
         if not self._forms:
             for c in range(self.channels):

@@ -80,6 +80,19 @@ def test_a_profile_with_header_controls_stays_on_the_host():
     rx = rp.parallel.Channels(p, 2, Fs=4e6, sps=4)
     assert rx.on_device == 0, rx.describe()
 
+@pytest.mark.parametrize("gpu", (False, pytest.param(True, marks=needs_gpu)))
+def test_reset_starts_new_streams(dvbs, gpu):
+    p, _, x = dvbs
+    rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, gpu=gpu)
+    first = _run(rx, x, 70_000)
+    said = [[(m.payload, m.sample) for m in c] for c in rx.take_messages()]
+    with pytest.raises(ValueError, match="reset"):
+        rx(x[:, :100])
+    rx.reset()
+    for got, want in zip(_run(rx, x, 70_000), first):
+        np.testing.assert_array_equal(got, want)
+    assert [[(m.payload, m.sample) for m in c] for c in rx.take_messages()] == said
+
 def test_refuses_other_shapes(dvbs):
     rx = rp.parallel.Channels(dvbs[0], 3, Fs=4e6, sps=4, gpu=False)
     with pytest.raises(ValueError, match="channels"):

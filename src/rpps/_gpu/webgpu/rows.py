@@ -24,6 +24,8 @@ class FirRows:
 
 
 class Rows:
+    max_fir_taps = MOST_TAPS
+
     def _grid(self, groups):
         """Workgroups as a dispatch of (x, y)"""
         x = min(groups, self.max_groups)

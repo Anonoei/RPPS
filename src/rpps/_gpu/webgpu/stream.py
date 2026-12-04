@@ -4,6 +4,7 @@ bits are the same however the stream is cut; they differ from one continuous Vit
 for the overlap not to settle the path"""
 import numpy as np
 
+from .. import settings
 from .core import DeviceArray, operation
 from .loops import Rows_
 
@@ -48,7 +49,7 @@ class ViterbiRows:
         self.tw = (self.T + 31)//32
         self.llr, self.decided = new(4*words*self.T*n), new(4*words*self.tw)
         # (words in a dispatch: a multiple of 64, so each run's part of a buffer starts where a binding may)
-        most = max(64, min(core.max_binding//(4*self.tw*S), 2**22//self.T)//64*64)
+        most = max(64, min(core.max_binding//(4*self.tw*S), settings.webgpu.VITERBI_STEPS//self.T)//64*64)
         self.most = min(most, words)
         self.scratch = new(4*self.most*self.tw*S)
         self.none = new(4*self.rows)

@@ -36,6 +36,9 @@ class frame: # rpps.sync.frame
     NATIVE_CORRELATION = 256 # Longest preamble (symbols) correlated directly in C++; longer ones go through the FFT
     LONG_WORD = 64 # Delimiter: a longer word is matched by FFT correlation rather than window by window
 
+class mpower: # rpps.sync.phase.mpower
+    BATCH = 32 # Windows a device acquisition takes together (the host takes one at a time)
+
 class pattern_search: # rpps.sync.pattern_search
     ENERGY = 0.98     # Of a waveform's energy, the band it is correlated over
     PADDING = 32      # Samples either side of a cut moved by a fraction of a sample

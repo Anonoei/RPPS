@@ -42,7 +42,7 @@ def _fir(op, i, gpu, rows):
     if i.kind != SAMPLES:
         return None
     taps = np.asarray(op.new_state(Data(np.zeros(1, np.complex64), Fs=i.Fs, sps=i.sps).meta).taps)
-    if not 1 < len(taps) <= 257:
+    if not 1 < len(taps) <= gpu.max_fir_taps:
         return None
     stage = gpu.fir_stream(rows, taps)
     return Form(lambda x, flush: None if x is None else stage.push(x), i)
