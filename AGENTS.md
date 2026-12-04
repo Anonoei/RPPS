@@ -57,7 +57,7 @@ Full design: the `rpps.base` docstring (model, rule, categories, contracts, grey
 | `config/<resource>/` | JSON definitions: constellation, pulse, filter, sequence, scramble, fec, interleave, crc, frame, header, ofdm, linktype, table, plan, profile; `tags.json` |
 | `csrc/rpps_native/` | C++17 kernels (pybind11), a folder per package, compiled via `units/`; the Python loop in the calling stage is the reference |
 | `docs/` | the site: guides (`docs/guide/`), examples index, contributing, roadmap; `docs/api/`, `docs/profiles/` and `docs/llms*.txt` are generated |
-| `tools/` | `builder.py` (setup, kernels, tests, docs, release), `gen_docs.py` (API and profile pages, llms files), benchmarks (`bench_*.py`) |
+| `tools/` | (`tools/README.md` says what each does) `builder.py` (setup, kernels, tests, docs, release), `gen_docs.py` (API and profile pages, llms files), benchmarks (`bench_*.py`) |
 | `examples/` | one self-checking script per recommended usage; the guides embed them and the tests run them |
 | `tests/unit/` | a folder per package, plus `standards/`, `policy/`, `native/`; helpers in `tests/support/` |
 | `projects/` | worked receivers on real signals, each with a README |

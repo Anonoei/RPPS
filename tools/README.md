@@ -1,0 +1,59 @@
+# tools/
+
+Scripts for working on RPPS: none of them is part of the installed package. Run them from the repository root
+(`python tools/<name>.py --help` lists each one's options; its docstring says more).
+
+## Everyday
+
+| Script | What it does |
+|---|---|
+| `builder.py` | the local build helper: `-s` setup, `-c` C++ kernels, `-d` docs, tests, release |
+| `check.py` | the tests and benchmarks of what a change touches, run together |
+| `gen_docs.py` | the generated documentation: API pages, profile pages, the llms files |
+
+## Finding a regression
+
+| Script | What it does |
+|---|---|
+| `compare.py` | speed against another commit, both run side by side |
+| `find_regression.py` | the commit a test or a benchmark got worse at |
+| `fuzz.py` | damaged signals into the blind and receive tools, which must answer or say why not |
+
+## Benchmarks
+
+Each takes `--save`, `--update-baseline`, `--check` (exit 1 on a regression) and `--compare FILE`: `_bench.py` keeps the
+results in `.benchmarks/<name>/` (git-ignored: they are of this machine). Run them on an idle machine.
+
+### Speed
+
+| Script | What it measures |
+|---|---|
+| `bench_stages.py` | stages, Python loops against the C++ kernels; a chain threaded against not |
+| `bench_kernels.py` | every `rpps._native` kernel: time, and a hash showing its output did not change |
+| `bench_profile.py` | where each shipped profile's receive time goes, step by step |
+| `bench_parallel.py` | DVB-S2 frames a second, serial against the parallel runner (`--gpu`) |
+| `bench_wgpu.py` | every GPU against the host: whole receivers by channels, each kernel by batch size |
+| `bench_resample.py` | the fractional polyphase resampler |
+| `bench_lte.py` | real-time factor of the LTE downlink profile |
+
+**Changing a shader or a device stage:** run `bench_wgpu.py --update-baseline` before and `--check` after, on discrete
+and integrated GPUs of more than one machine. Drivers compile the same shader differently, so a change that is free on
+one GPU can slow another.
+
+### Sensitivity and accuracy
+
+| Script | What it measures |
+|---|---|
+| `bench_fec.py` | BER and FER of the main codes; the Eb/N0 each needs |
+| `bench_cpm.py` | the CPM receiver: bit errors against Eb/N0, and speed |
+| `bench_effort.py` | per effort level, the lowest Es/N0 each chain decodes at, and how fast |
+| `bench_modclass.py` | the lowest Es/N0 each modulation detector names each constellation at |
+
+### Blind analysis
+
+| Script | What it measures |
+|---|---|
+| `bench_finder.py` | the signal finders against synthetic scenes: detection, false boxes, placement, SNR, time |
+| `bench_ident.py` | how far `rpps.analysis.profile` gets on each shipped profile's signal |
+| `bench_blind.py` | which codes and scramblers `rpps.analysis.identify` breaks, from how many symbols |
+| `bench_catalogue.py` | which of your own profiles a signal is, with the shipped definitions off |

@@ -23,7 +23,7 @@ Benchmarks in a source checkout:
 | `tools/bench_stages.py` | stages, with and without the kernels |
 | `tools/bench_effort.py` | what each effort level costs and gains |
 | `tools/bench_parallel.py 64 4` | the DVB-S2 parallel region; `--gpu` on a GPU |
-| `tools/bench_gpu.py` | each GPU kernel against the host, by batch size |
+| `tools/bench_wgpu.py` | every GPU against the host: whole receivers by channels, each kernel by batch size |
 
 Measure on an idle machine, since kernels and executors use every core.
 
@@ -189,7 +189,7 @@ without a usable one the host runs instead.
 - **`max` effort decodes LDPC on the host** (sum-product).
 - **Single precision.** The host is the reference.
 - **Tested hardware is limited:** AMD GPUs, on Linux and Windows. NVIDIA, Intel and Metal are untested. Measure
-  yours with `python -m rpps bench`; `python tools/bench_gpu.py` shows each kernel.
+  yours with `python -m rpps bench`; `python tools/bench_wgpu.py` shows each kernel.
 - **wgpu's own variables** choose the adapter: `WGPU_BACKEND_TYPE`, `WGPUPY_WGPU_ADAPTER_NAME`.
 
 ### Many streams of one signal
