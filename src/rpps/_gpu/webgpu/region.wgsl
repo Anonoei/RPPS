@@ -11,11 +11,10 @@ struct Params { rows: u32, L: u32, blocks: u32, length: u32, total: u32, lead: u
 @group(0) @binding(6) var<storage, read_write> means: array<vec2<f32>>;
 @group(0) @binding(7) var<storage, read_write> line: array<vec2<f32>>; // (intercept, slope) a row
 @group(0) @binding(8) var<storage, read> lefts: array<f32>;           // cycles a symbol still on each row
-const TAU: f32 = 6.283185307179586;
 
-fn cmul(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> { return vec2<f32>(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
+//#include common
 fn cis(t: f32) -> vec2<f32> { return vec2<f32>(cos(t), sin(t)); }
-fn wrap(t: f32) -> f32 { return t - TAU*round(t/TAU); }
+fn principal(t: f32) -> f32 { return t - TAU*round(t/TAU); }
 // the frequency left on row k, from `lead_at`
 fn left_at(k: u32, n: u32) -> f32 { return TAU*fract(lefts[k]*(f32(n) - u.lead_at)); }
 
@@ -57,7 +56,7 @@ fn fit(@builtin(workgroup_id) w: vec3<u32>) {
         if (i >= u.lead) {
             let m = means[k*u.blocks + i - u.lead];
             v = atan2(m.y, m.x);
-            if (i > 0u) { v = prev + wrap(v - prev); }
+            if (i > 0u) { v = prev + principal(v - prev); }
         }
         prev = v;
         sum += v;
@@ -78,5 +77,5 @@ fn unturn(@builtin(global_invocation_id) g: vec3<u32>) {
     let l = line[t/u.L];
     var th = l.x + l.y*f32(n);
     if (u.left != 0u) { th += left_at(t/u.L, n); }
-    out[t] = cmul(x[t], cis(-wrap(th)));
+    out[t] = cmul(x[t], cis(-principal(th)));
 }

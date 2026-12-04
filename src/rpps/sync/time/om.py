@@ -3,7 +3,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from ...base import Stage
-from .. import track
+from ...base.device import DeviceForm, DeviceIn, SAMPLES, SYMBOLS
+from .. import settings, track
 from ... import _accel, _effort
 from ...math import interp
 
@@ -67,7 +68,8 @@ class OerderMeyr(Stage):
         W = max(int(round(self.window*meta.Fs)), int(np.ceil(self.min_symbols*sps)))
         wins = list(track.windows(st, x, meta, W))
         end = st.base + len(st.buf) if wins else 0
-        gpu = _accel.gpu() if self.use_gpu and sps >= 4 and wins else None
+        worth = self.use_gpu and sps >= 4 and wins and len(st.buf) >= settings.om.GPU_MIN
+        gpu = _accel.gpu() if worth else None
         held = None if gpu is None else gpu.hold(st.buf)
         # Under 4 samples a symbol |x|^2 reaches past Nyquist and its line at 1/T aliases onto its mirror (at 2 they cancel
         # at some phases): the line is taken at u times the rate, u the least power of 2 to 4 samples a symbol (under 2, a
@@ -164,3 +166,15 @@ class OerderMeyr(Stage):
                               np.array([sps/(1 - r) for *_, r in sets]), np.array([n for _, n, _, _ in sets]))
         t = np.concatenate([(np.arange(m, m + n)*sps + v)/(1 - r) for m, n, v, r in sets])
         return interp.fractional_edge(st.buf, t - st.base, taps).astype(np.complex64)
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: a whole number of 4 or more samples a symbol, windows of whole symbols"""
+        sps = float(self.sps or i.sps or 0)
+        if i.kind != SAMPLES or sps < 4 or sps != int(sps):
+            return None
+        W = max(int(round(self.window*i.Fs)), int(np.ceil(self.min_symbols*sps)))
+        if W % int(sps):
+            return None
+        stage = gpu.timing_rows(rows, int(sps), W, self.gate, self.bw, self.clock, block=i.cap)
+        return DeviceForm(lambda x, flush: stage.push(x) if x is not None or flush else None, # (push(None): the end)
+                          DeviceIn(SYMBOLS, stage.cap, i.Fs/sps, 1))

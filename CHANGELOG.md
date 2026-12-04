@@ -25,8 +25,13 @@ what to use instead.
   `dvbs/qpsk` (every code rate) and `ccsds/tm_concat` run on the device, their messages cut from what comes back.
 - Viterbi on a GPU for batches of words: `decode_batch(words, soft, gpu=...)` of a `viterbi` code of up to 256 states, the
   host's decisions.
-- Block timing (`timing: oerder_meyr`) and carrier (`carrier: mpower`) on a GPU: `"gpu": true` on the step, and by itself
-  in a `Parallel(gpu=True)` receiver. `carrier: mpower` takes `group`, the windows measured together.
+- Block timing (`timing: oerder_meyr`) on a GPU: `"gpu": true` on the step, and by itself in a `Parallel(gpu=True)`
+  receiver. Calls under
+  `rpps.sync.settings.om.GPU_MIN` samples stay on the host.
+- `mat` timing's GPU route stays on the host for calls too small to pay (`rpps.sync.settings.matrack.GPU_MIN`);
+  frame sync's for preambles the host correlates directly (up to 256 symbols with the C++ kernels).
+- `mat` timing on the host no longer slows with large blocks.
+- `carrier: mpower` takes `group`, the windows measured together.
 
 ### Changed
 - `MPower` measures settled windows in groups against the line held at the group's start (results differ slightly), and

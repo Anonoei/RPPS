@@ -157,6 +157,8 @@ or Metal: no CUDA or ROCm. wgpu is an optional extra; nothing imports it until a
 - **Layout.** `rpps._gpu` documents the operations a backend gives; `rpps/_gpu/webgpu/` is the one backend, a `.wgsl`
   file beside the Python that runs it. Callers (`rpps.symbol.kernels`, `rpps.code.kernels`, `rpps.sync`,
   `rpps.signal.fftbank`) keep their host path, the reference.
+- **A step over many channels** (`rpps.parallel.Channels`) runs on the device when its operator declares a
+  `device_form` beside its host code (`rpps.base.device`); a new one needs nothing outside the operator and the backend.
 - **Single precision** throughout: tests compare decisions where the host converges, frame failures at the waterfall
   within a margin. WGSL has no 64-bit integers or doubles; instants are two words of 32.32 fixed point. Its `sin` and
   `cos` are inexact, so twiddles and phase lines come from the host.

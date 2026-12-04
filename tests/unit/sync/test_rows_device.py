@@ -6,25 +6,11 @@ import rpps as rp
 from support.gpu import GPU, needs_gpu
 
 @needs_gpu
-@pytest.mark.parametrize("rows,n,taps", [(1, 1, 1), (3, 1000, 41), (2, 255, 257), (5, 4096, 8), (2, 0, 5)])
-def test_fir_rows(rows, n, taps):
-    rng = np.random.default_rng(n + taps)
-    c = lambda *shape: (rng.standard_normal(shape) + 1j*rng.standard_normal(shape)).astype(np.complex64)
-    x, h, past = c(rows, n), c(taps)/taps, c(rows, taps - 1)
-    for history in (None, past):
-        got = GPU.fir_rows(x, h, history).numpy()
-        before = np.zeros((rows, taps - 1)) if history is None else history
-        want = np.array([np.convolve(np.concatenate((before[r], x[r])).astype(np.complex128), h.astype(np.complex128))
-                         [taps - 1:taps - 1 + n] if n else np.zeros(0) for r in range(rows)])
-        assert got.shape == (rows, n)
-        np.testing.assert_allclose(got, want, rtol=0, atol=1e-5)
-
-@needs_gpu
-def test_fir_rows_refuses():
+def test_fir_stream_refuses():
     with pytest.raises(ValueError, match="taps"):
-        GPU.fir_rows(np.zeros((1, 8)), np.ones(300))
-    with pytest.raises(ValueError, match="history"):
-        GPU.fir_rows(np.zeros((2, 8)), np.ones(3), np.zeros((2, 5)))
+        GPU.fir_stream(1, np.ones(300))
+    with pytest.raises(ValueError, match="rows"):
+        GPU.fir_stream(2, np.ones(3)).push(np.zeros((1, 8)))
 
 def _host(align, bits, windows):
     """(window, offset, flipped, first) as Align acquires: a period dropped after each window that fails"""
@@ -78,16 +64,17 @@ def test_the_host_acquisition(make, values):
     assert _search(align, rows, windows) == [_host(align, r, windows) for r in rows]
 
 @needs_gpu
-@pytest.mark.parametrize("cuts", ((5000,), (7, 1, 900, 333)))
-def test_a_filter_over_a_stream(cuts):
-    """The history stays on the device: any cuts give the one call's samples"""
-    rng = np.random.default_rng(3)
-    x = (rng.standard_normal((3, 5000)) + 1j*rng.standard_normal((3, 5000))).astype(np.complex64)
-    taps = rng.standard_normal(33).astype(np.float32)
-    want = GPU.fir_rows(x, taps).numpy()
-    fir, got, a, i = GPU.fir_stream(3, taps), [], 0, 0
-    while a < x.shape[1]:
+@pytest.mark.parametrize("rows,n,taps,cuts", [(3, 5000, 33, (5000,)), (3, 5000, 33, (7, 1, 900, 333)),
+                                              (3, 1000, 41, (1000,)), (2, 255, 257, (255,)), (5, 4096, 8, (4096,))])
+def test_a_filter_over_a_stream(rows, n, taps, cuts):
+    """The history stays on the device: any cuts give the host's one filter of the whole"""
+    rng = np.random.default_rng(n + taps)
+    c = lambda *shape: (rng.standard_normal(shape) + 1j*rng.standard_normal(shape)).astype(np.complex64)
+    x, h = c(rows, n), c(taps)/taps
+    fir, got, a, i = GPU.fir_stream(rows, h), [], 0, 0
+    while a < n:
         piece = x[:, a:a + cuts[i % len(cuts)]]
         a, i = a + piece.shape[1], i + 1
         got.append(fir.push(piece).numpy())
-    np.testing.assert_allclose(np.concatenate(got, axis=1), want, rtol=0, atol=1e-5)
+    want = [np.convolve(r.astype(np.complex128), h.astype(np.complex128))[:n] for r in x]
+    np.testing.assert_allclose(np.concatenate(got, axis=1), np.array(want), rtol=0, atol=1e-5)

@@ -19,6 +19,7 @@ from .. import events
 from .. import _config
 from ..base import Mod, Digital, dtype
 from ..base.types import Category, Rep
+from ..base.device import DeviceIn, streamed, bits_of, SOFT, BITS
 from ..base.rpps import align, FLUSH, FRAME, STREAM, failed_of
 from ..base.control import of, anchor
 
@@ -203,6 +204,11 @@ class Coding(base.rpps.Pipe):
     def d_rate(self):
         """Return decoding bits/parity rate"""
         return self.d_num/self.d_den
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: its decoder's, when it declares one"""
+        make = getattr(self.decoder, "device_form", None)
+        return None if make is None else make(i, gpu, rows)
 
 
 
@@ -470,6 +476,26 @@ class Convolutional(Coding):
         # erasures, an iterative receiver) still has the soft values
         return (coder.app(x) if hasattr(coder, "app") else coder.decode(x)), None
 
+    def trellis(self):
+        """(pred, masks, inputs, puncture, invert) of a trellis the device decodes, or None"""
+        dec = self.decoder
+        if getattr(dec, "prev", None) is None or getattr(dec, "patterns", None) is None or not getattr(dec, "stream", True):
+            return None
+        prev = np.asarray(dec.prev)
+        if prev.ndim != 2 or prev.shape[1] != 2 or len(prev) > 256 or hasattr(dec, "app"):
+            return None
+        masks = (dec.patterns.astype(np.int64) @ (1 << np.arange(dec.den)))[dec._pat]
+        puncture = np.ones((dec.den, 1), bool) if dec.puncture is None else dec.puncture
+        return prev, masks, dec.prev_in, puncture, None if dec.invert is None else np.asarray(dec.invert)
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: Viterbi"""
+        t = self.trellis() if i.kind == SOFT else None
+        if t is None:
+            return None
+        stage = gpu.viterbi_rows(rows, *t, incap=i.cap)
+        return streamed(stage, DeviceIn(BITS, stage.cap, i.Fs*self.decoder.num/self.decoder.den, 1))
+
 class Interleaver(Coding):
     SCOPE = FRAME # A block interleaver; a Forney one carries delay lines (STREAM, set when loaded)
     kernel = _block_kernel
@@ -514,3 +540,14 @@ class Interleaver(Coding):
         key = (self, enc, "delay")
         ctx[key] = state = dict(ctx.get(key, {})) # The delay lines go on from the previous call
         return (coder.encode(x, state=state) if enc else coder.decode(x, state=state)), None
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: a decoder's own (Forney), else a block's permutation"""
+        if hasattr(self.decoder, "device_form"):
+            return super().device_form(i, gpu, rows)
+        if i.kind != BITS or self.decoder is None:
+            return None
+        from .kernels import permutation_of
+        block = self._block(False)
+        index = permutation_of(self.decoder, block)
+        return None if index is None else bits_of(gpu.gather_rows(rows, block, index, incap=i.cap), i)

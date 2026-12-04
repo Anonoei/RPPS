@@ -3,10 +3,15 @@ import numpy as np
 
 from .. import _accel
 from ..base.data import Data
-from ..base.rpps import FLUSH
+from ..base.device import DeviceIn, BITS, SOFT, SAMPLES
+from ..base.rpps import FLUSH, Stage
 from ..profile.runner import Runner
-from . import device
 from .batched import Cutter
+
+def device_form(how, op, i, gpu, rows):
+    """The device's form (rpps.base.device) of operator `op`, applied by `how`, on `i`, or None"""
+    make = getattr(op, "device_form", None)
+    return make(i, gpu, rows) if make is not None and how == ("+" if isinstance(op, Stage) else "/") else None
 
 class Channels:
     """A profile receiving `channels` streams of one sample rate, in step: the steps from the first that have a form on
@@ -50,12 +55,12 @@ class Channels:
         elif type(runner) is not Runner or runner.entries:
             self._why = "header controls, branches or bursts"
         else:
-            i = device.In(device.SAMPLES, self.block, self.Fs, sps or 1)
+            i = DeviceIn(SAMPLES, self.block, self.Fs, sps or 1)
             for k, slot in enumerate(slots):
                 if messages and k in runner._units and k != len(slots) - 1:
                     self._why = f"{slot.how}{slot.op} cuts the messages"
                     break
-                f = device.form(slot.how, slot.op, i, gpu, self.channels)
+                f = device_form(slot.how, slot.op, i, gpu, self.channels)
                 if f is None:
                     self._why = f"{slot.how}{slot.op} has no device form here"
                     break
@@ -85,8 +90,7 @@ class Channels:
                 slot.index = k
             self._tails.append(Runner(tail, f"{profile.name} rx", r.entries, "rx", profile=profile.name))
         self.gpu = gpu
-        # (whether a device step says which of its words failed)
-        self._checks = any(type(getattr(s.op, "decoder", None)).__name__ == "rs" for s in slots[:n])
+        self._checks = any(f.checks for f in self._forms) # (a device step says which of its words failed)
 
     def _samples(self, x):
         return Data(x, Fs=self.Fs, sps=self.sps)
@@ -136,7 +140,7 @@ class Channels:
 
     def _empty(self, c):
         if self._tails[c] is None:
-            return np.zeros(0, {device.BITS: bool, device.SOFT: np.float32}.get(self._kind, np.complex64))
+            return np.zeros(0, {BITS: bool, SOFT: np.float32}.get(self._kind, np.complex64))
         return np.zeros(0, bool)
 
     def _pass(self, x, flush, got):
@@ -151,7 +155,7 @@ class Channels:
             rows = x.numpy()
         for c, y in enumerate(rows):
             failed = None
-            if self._kind == device.BITS:
+            if self._kind == BITS:
                 # (bit 1: of a word Reed-Solomon could not correct)
                 failed = (y & 2).astype(bool) if self._checks else None
                 y = (y & 1).astype(bool)

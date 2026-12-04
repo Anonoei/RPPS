@@ -121,12 +121,9 @@ class Puncture:
         steps.append(step("list_rows", {7: p.slot, 8: p.listed}, self._groups(p.rows)))
         steps.append(sized(step("cut", {1: a, 2: p.llr, 3: p.state, 4: arrived, 7: p.slot, 9: p.listed, 10: p.turns,
                                         11: p.rank, 12: p.sign}, 1), 0))
-        pipe = self.pipeline("viterbi", "decode")
         entries = [self.uniform(p.S, p.T, p.outs, p.words, p.tw, 0xffffffff, p.tw), p.llr, p.branch, p.first,
                    p.scratch, p.decided_bits]
-        bg = self.device.create_bind_group(layout=pipe.get_bind_group_layout(0), entries=[
-            {"binding": i, "resource": {"buffer": e}} for i, e in enumerate(entries)])
-        steps.append((pipe, bg, (p.sizes, 12)))
+        steps.append(self.step("viterbi", "decode", dict(enumerate(entries)), (p.sizes, 12)))
         steps.append(sized(step("compare", {1: a, 3: p.state, 4: arrived, 7: p.slot, 9: p.listed, 10: p.turns,
                                             11: p.rank, 12: p.sign, 13: p.decided_bits, 14: p.after, 15: p.wrong}, 1), 2))
         steps.append(step("choose", {3: p.state, 4: arrived, 5: p.slot, 11: p.rank, 15: p.wrong, 16: p.counts,

@@ -7,8 +7,9 @@ MOST_TAPS = 257
 
 
 class FirRows:
-    """fir_rows over a stream, the samples before each block kept on the device: push(samples (rows, n)) gives the n
-    outputs of each row, a DeviceArray (nothing submitted yet: it goes with what takes it)"""
+    """Rows (a channel each) of samples filtered by `taps` over a stream, the samples before each block kept on the
+    device: push(samples (rows, n); complex64, or a DeviceArray of them) gives the n outputs of each row, a DeviceArray
+    (nothing submitted yet: it goes with what takes it)"""
     def __init__(self, core, rows, taps):
         self.core, self.rows = core, int(rows)
         self.h = np.ascontiguousarray(taps, np.complex64)
@@ -31,32 +32,6 @@ class Rows:
         x = min(groups, self.max_groups)
         return (x, (groups + x - 1)//x)
 
-    @operation
-    def fir_rows(self, x, taps, history=None):
-        """Rows (rows, n) of samples filtered by `taps` (the first n outputs of each), a DeviceArray. x: complex64, or a
-        DeviceArray of them; history (rows, len(taps) - 1): the samples before each row (a stream's; None: zeros)"""
-        x = self._rows(x) if isinstance(x, DeviceArray) else np.ascontiguousarray(x, np.complex64)
-        rows, n = x.shape
-        h = np.ascontiguousarray(taps, np.complex64)
-        if not 0 < len(h) <= MOST_TAPS:
-            raise ValueError(f"fir_rows: 1 to {MOST_TAPS} taps, not {len(h)}")
-        device = isinstance(x, DeviceArray)
-        out = self.buffer("rows_fir", 8*rows*n)
-        if not rows*n:
-            return DeviceArray(self, out, (rows, n), np.complex64, [])
-        xb = x.buffer if device else self.upload("rows_x", x)
-        past = np.zeros(1, np.complex64)
-        if history is not None and len(h) > 1:
-            past = np.ascontiguousarray(history, np.complex64)
-            if past.shape != (rows, len(h) - 1):
-                raise ValueError(f"fir_rows: history of shape {(rows, len(h) - 1)}, not {past.shape}")
-        pb = self.upload("rows_past", past)
-        hb = self.constant(("rows_taps", h.tobytes()), lambda: h)
-        u = self.uniform(rows, n, len(h), int(history is not None and len(h) > 1))
-        step = self.step("rows", "fir", {0: u, 1: xb, 2: hb, 3: pb, 4: out}, self._grid(rows*((n + 255)//256)))
-        before, clear = (x.steps, x.clear) if device else ([], [])
-        return DeviceArray(self, out, (rows, n), np.complex64, before + [step], clear)
-
     def fir_stream(self, rows, taps):
         """A FirRows"""
         return FirRows(self, rows, taps)
@@ -72,7 +47,7 @@ class Rows:
         out = self.buffer("rows_fir", 8*rows*n)
         taps = len(s.h)
         hb = self.constant(("rows_taps", s.h.tobytes()), lambda: s.h)
-        u = self.uniform(rows, n, taps, 1)
+        u = self.uniform(rows, n, taps)
         past, after = s.past
         s.past = [after, past]
         steps = [self.step("rows", "fir", {0: u, 1: xb, 2: hb, 3: past, 4: out}, self._grid(rows*((n + 255)//256))),

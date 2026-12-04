@@ -14,6 +14,7 @@ import numpy as np
 
 from .. import _accel
 from ..base import Stage, BitStage
+from ..base.device import bits_of, BITS
 from ..math import bits as bitops
 from ..signal.filters.convolve import convolve, correlate
 from ..base.control import publish, anchor
@@ -277,11 +278,12 @@ class FrameSync(Stage):
         a, b = max(lo - L, 0), min(hi + L, len(y) - L + 1)
         seg = y[a:b + L - 1]
         rest = y[a:]
-        gpu = _accel.gpu() if self.use_gpu and b - a >= settings.frame.GPU_MIN else None
+        direct = _accel.native is not None and L <= settings.frame.NATIVE_CORRELATION
+        gpu = _accel.gpu() if self.use_gpu and not direct and b - a >= settings.frame.GPU_MIN else None
         if gpu is not None: # (in float32; the words and the peaks as on the host)
             c, m = gpu.preamble_metric(seg, self.preamble, self._ep)
             cs = None
-        elif _accel.native is not None and L <= settings.frame.NATIVE_CORRELATION: # C++: direct, normalised, threaded
+        elif direct: # C++: direct, normalised, threaded
             c, m = _accel.native.preamble_metric(np.ascontiguousarray(seg, dtype=np.complex64), self.preamble, self._ep)
             cs = None
         else:
@@ -753,3 +755,9 @@ class Delimiter(BitStage):
             for j in np.nonzero((n - bad) <= self.errors)[0]:
                 found.setdefault(int(j), True)
         return [(base + j, flip) for j, flip in sorted(found.items())]
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: frames of a given length after a word of up to 64 bits"""
+        if i.kind != BITS or self.length is None or not (len(self.word) <= 64 and self._total() >= len(self.word)):
+            return None
+        return bits_of(gpu.delimit_rows(rows, self.word, self.length, self.errors, self.polarity, self.keep, incap=i.cap), i)

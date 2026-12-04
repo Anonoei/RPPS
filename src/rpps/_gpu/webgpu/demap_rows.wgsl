@@ -9,7 +9,7 @@ struct Params { rows: u32, cap: u32, P: u32, bps: u32, maxlog: u32, iters: u32, 
 @group(0) @binding(5) var<storage, read_write> variance: array<f32>;
 @group(0) @binding(6) var<storage, read_write> out: array<f32>;
 @group(0) @binding(7) var<storage, read_write> out_count: array<u32>;
-const BIG: f32 = 3.4028234e38;
+//#include demap_common
 var<workgroup> part: array<f32, 256>;
 var<workgroup> shared_n: u32;
 var<workgroup> shared_v: f32;
@@ -43,19 +43,8 @@ fn noise(@builtin(workgroup_id) w: vec3<u32>, @builtin(local_invocation_index) l
         var acc = 0.0;
         for (var k = lane; k < Ls; k += 256u) {
             let s = y[row*u.cap + k*stride];
-            var m = BIG;
-            for (var p = 0u; p < u.P; p++) { let d = s - pts[p]; m = min(m, dot(d, d)); }
-            if (it == 0u) { acc += m; continue; }
-            var sr = 0.0;
-            var srd = 0.0;
-            for (var p = 0u; p < u.P; p++) {
-                let d = s - pts[p];
-                let d2 = dot(d, d);
-                let r = exp(-(d2 - m)*iv);
-                sr += r;
-                srd += r*d2;
-            }
-            acc += srd/sr;
+            let m = nearest(s);
+            if (it == 0u) { acc += m; } else { acc += spread(s, m, iv); }
         }
         let sum = total(lane, acc);
         if (lane == 0u) {
@@ -76,26 +65,5 @@ fn llr(@builtin(workgroup_id) w: vec3<u32>, @builtin(local_invocation_id) l: vec
     if (t % u.cap >= count[row]) { return; }
     let s = y[t];
     let iv = 1.0/max(2.0*variance[row], 2.0*u.floor_);
-    for (var j = 0u; j < u.bps; j++) {
-        let bit = 1u << (u.bps - 1u - j);
-        var m0 = -BIG;
-        var m1 = -BIG;
-        for (var p = 0u; p < u.P; p++) {
-            let d = s - pts[p];
-            let lp = -dot(d, d)*iv;
-            if ((lab[p] & bit) != 0u) { m1 = max(m1, lp); } else { m0 = max(m0, lp); }
-        }
-        var v = m0 - m1;
-        if (u.maxlog == 0u) {
-            var s0 = 0.0;
-            var s1 = 0.0;
-            for (var p = 0u; p < u.P; p++) {
-                let d = s - pts[p];
-                let lp = -dot(d, d)*iv;
-                if ((lab[p] & bit) != 0u) { s1 += exp(lp - m1); } else { s0 += exp(lp - m0); }
-            }
-            v += log(s0) - log(s1);
-        }
-        out[t*u.bps + j] = v;
-    }
+    llrs(s, iv, t*u.bps);
 }

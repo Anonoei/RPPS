@@ -10,6 +10,7 @@ import numpy as np
 from ..base import Mod, dtype
 from ..base.types import Category, Rep
 from ..base.rpps import align, FRAME
+from ..base.device import DeviceForm, DeviceIn, SOFT, SYMBOLS
 from ..errors import ConfigError
 from ..math import demap
 from .. import _effort
@@ -283,6 +284,17 @@ class Constellation(Modulation):
             pts = [point(p) for p in obj["points"]]
         pts = np.asarray(pts, dtype=np.complex128)*np.exp(1j*np.deg2rad(obj.get("rotate", 0.0)))
         return Constellation(list(pts), obj.get("maps"), name=name, normalize=obj.get("normalize", True))
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device"""
+        if i.kind != SYMBOLS:
+            return None
+        labels = self.labels().astype(bool)
+        bps = labels.shape[1]
+        maxlog = _effort.choice("maxlog", self.maxlog)
+        points = np.asarray(self.points)
+        return DeviceForm(lambda x, flush: None if x is None else gpu.demap_rows(x, points, labels, maxlog),
+                          DeviceIn(SOFT, i.cap*bps, i.Fs*bps, 1))
 
 # ---- Generators: the usual point sets
 

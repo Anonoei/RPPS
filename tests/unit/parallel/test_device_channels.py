@@ -59,14 +59,14 @@ def test_dvbs(dvbs, messages):
 @pytest.mark.parametrize("drop", (2, 5, 7))
 def test_falls_back_where_a_step_has_no_form(dvbs, monkeypatch, drop):
     """The device stops at the first step without a form: the host takes the symbols, the soft values or the bits"""
-    from rpps.parallel import device
+    from rpps.parallel import channels
     p, sent, x = dvbs
-    made, real = [], device.form
+    made, real = [], channels.device_form
 
     def limited(how, op, i, gpu, rows):
         made.append(op)
         return None if len(made) > drop else real(how, op, i, gpu, rows)
-    monkeypatch.setattr(device, "form", limited)
+    monkeypatch.setattr(channels, "device_form", limited)
     rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, messages=False)
     assert rx.on_device == drop, rx.describe()
     got = _run(rx, x, 65536)
@@ -156,3 +156,32 @@ def test_dvbs_messages_are_the_host_runners(dvbs):
             assert (m.kind, m.fields, m.bits, m.check) == (want[m.payload].kind, want[m.payload].fields, 1504, m.check)
         assert copy.copy(both[30]).fields == both[30].fields == pickle.loads(pickle.dumps(both[30])).fields
         assert type(pickle.loads(pickle.dumps(both[31]))) is rp.profile.message.Message
+
+@needs_gpu
+@pytest.mark.parametrize("name", ("dvbs/qpsk_3_4", "ccsds/tm_concat"))
+def test_a_pass_stays_on_the_device(name, dvbs, monkeypatch):
+    """A profile with every step on the device: a pass uploads its samples and reads its output, nothing between"""
+    p, x = (dvbs[0], dvbs[2][:2]) if name == "dvbs/qpsk_3_4" else _ccsds(np.random.default_rng(2), 2)
+    rx = rp.parallel.Channels(p, 2, Fs=4e6, sps=4, messages=False)
+    assert rx.on_device == len(p.rx()), rx.describe()
+    block = 16384
+    rx(x[:, :block])    # (makes what is kept: taps, tables)
+    gpu = type(rx.gpu)
+    run, write, uploads, asked = gpu.run, gpu.write, [], []
+
+    def counted_run(self, steps, clear=(), reads=()):
+        if reads:
+            asked.append(len(reads))
+        return run(self, steps, clear, reads)
+
+    def counted_write(self, b, a):
+        uploads.append(np.asarray(a).nbytes)
+        return write(self, b, a)
+    monkeypatch.setattr(gpu, "run", counted_run)
+    monkeypatch.setattr(gpu, "write", counted_write)
+    for k in range(1, 4):
+        uploads.clear()
+        asked.clear()
+        rx(x[:, k*block:(k + 1)*block])
+        assert uploads == [x[:, :block].nbytes], uploads
+        assert asked == [1, 2], asked    # the rows' lengths, then the rows

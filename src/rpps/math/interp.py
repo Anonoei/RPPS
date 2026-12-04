@@ -66,7 +66,20 @@ def fractional_edge(x, t, taps=4):
     t = np.asarray(t, dtype=np.float64)
     if not len(t) or (np.floor(t.min()) - REACH + 1 >= 0 and np.floor(t.max()) + REACH < len(x)):
         return fractional(x, t, taps) # (within x: nothing to pad)
-    return fractional(np.pad(np.asarray(x), REACH), t + REACH, taps)
+    x = np.asarray(x)
+    near = 4*REACH # (samples an end's positions are read from: only these are copied, however long x is)
+    if len(x) <= near:
+        return fractional(np.pad(x, REACH), t + REACH, taps)
+    i = np.floor(t)
+    head, tail = i - REACH + 1 < 0, i + REACH >= len(x)
+    first = len(x) - near
+    parts = [(head, np.pad(x[:near], REACH), t[head] + REACH), (tail, np.pad(x[first:], REACH), t[tail] - first + REACH),
+             (~(head | tail), x, t[~(head | tail)])]
+    got = [(at, fractional(seg, u, taps)) for at, seg, u in parts if len(u)]
+    out = np.empty(len(t), dtype=np.result_type(*(v for _, v in got)))
+    for at, v in got:
+        out[at] = v
+    return out
 
 def fractional(x, t, taps=4):
     """x (complex or real) at the fractional positions t. taps 4: cubic Lagrange through x[i-1 .. i+2], i = floor(t);

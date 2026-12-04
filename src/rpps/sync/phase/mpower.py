@@ -4,6 +4,7 @@ import numpy as np
 
 from ... import _accel
 from ...base import Stage
+from ...base.device import DeviceIn, streamed, SYMBOLS
 from .. import settings, track
 from ...math.interp import peak
 
@@ -30,8 +31,7 @@ class MPower(Stage):
 
     Block based: once the loop has settled (4 windows), windows go in groups of `group` at fixed stream positions, each
     measured against the line held at its group's start, so a group is one batch of work and any block cut gives the same
-    symbols. `gpu`: the measurements, the acquisitions (a batch of the windows held) and the turning back on the GPU of
-    `rpps._accel.gpu()` (the host without one).
+    symbols.
 
     The phase is known modulo 2 pi / M: a preamble, a differential code or a polarity search takes the rest. order: M (a
     profile may change it with the modulation, live). offset: the angle of the constellation's mean point^M (0 for BPSK,
@@ -42,10 +42,10 @@ class MPower(Stage):
 
 
     def __init__(self, order=4, offset=0.0, window=1e-3, min_symbols=1024, bw=0.25, gate=3.0, relock=4, name="carrier",
-                 acquire=16384, group=16, gpu=False):
+                 acquire=16384, group=16):
         self.order, self.offset, self.window, self.min_symbols = int(order), float(offset), window, min_symbols
         self.bw, self.gate, self.relock, self.name = bw, gate, relock, name
-        self.acquire, self.group, self.use_gpu = int(acquire), max(1, int(group)), bool(gpu)
+        self.acquire, self.group = int(acquire), max(1, int(group))
 
     def __str__(self):
         return f"MPower({self.order})"
@@ -67,34 +67,15 @@ class MPower(Stage):
         """The bins of the acquisition FFT of n symbols"""
         return 4*(1 << int(np.ceil(np.log2(max(n, 2)))))
 
-    def _found(self, st, spans, gpu, held):
-        """(frequency in cycles per symbol, sum z, sum |z|) of an acquisition over each span (a, b) of stream positions"""
+    def _found(self, st, a, b):
+        """(frequency in cycles per symbol, sum z, sum |z|) of an acquisition over [a, b) of stream positions"""
         M = self.order
-        out = [None]*len(spans)
-        if gpu is None:
-            for i, (a, b) in enumerate(spans):
-                z = _power(_unit(st.buf[a - st.base:b - st.base].astype(np.complex128)), M)
-                N = self._size(len(z))
-                k, d = peak(np.abs(np.fft.fft(z, N)), circular=True, log=False)
-                f = (((k + d)/N + 0.5) % 1.0 - 0.5)/M
-                s = np.sum(z*np.exp(-2j*np.pi*M*f*(np.arange(a, b) - (a + b)/2)))
-                out[i] = (f, s, float(np.sum(np.abs(z))))
-            return out
-        sizes = {}
-        for i, (a, b) in enumerate(spans):
-            sizes.setdefault(self._size(b - a), []).append(i)
-        for N, which in sizes.items():
-            start = np.array([spans[i][0] - st.base for i in which], np.int64)
-            count = np.array([spans[i][1] - spans[i][0] for i in which], np.int64)
-            f = np.empty(len(which))
-            for n, (k, before, at, after) in enumerate(gpu.acquire_peaks(held, start, count, M, N).astype(np.float64)):
-                den = before - 2*at + after
-                d = float(np.clip(0.5*(before - after)/den, -0.5, 0.5)) if den < 0 else 0.0
-                f[n] = (((k + d)/N + 0.5) % 1.0 - 0.5)/M
-            s, mag = gpu.power_sums(held, start, count, -f*count/2, f, M)
-            for n, i in enumerate(which):
-                out[i] = (float(f[n]), s[n], float(mag[n]))
-        return out
+        z = _power(_unit(st.buf[a - st.base:b - st.base].astype(np.complex128)), M)
+        N = self._size(len(z))
+        k, d = peak(np.abs(np.fft.fft(z, N)), circular=True, log=False)
+        f = (((k + d)/N + 0.5) % 1.0 - 0.5)/M
+        s = np.sum(z*np.exp(-2j*np.pi*M*f*(np.arange(a, b) - (a + b)/2)))
+        return (f, s, float(np.sum(np.abs(z))))
 
     def _take(self, st, found, a, b):
         """Take an acquisition over [a, b) when its line stood out (the tracker set)"""
@@ -114,15 +95,9 @@ class MPower(Stage):
         st.snap, st.gidx = None, None
         return True
 
-    def _sums(self, st, spans, line, gpu, held):
+    def _sums(self, st, spans, line):
         """(sum z, sum |z|) of each span (a, b) turned back by the line `line`"""
-        phi = [track.at(line, a) for a, _ in spans]
-        if gpu is not None:
-            s, mag = gpu.power_sums(held, np.array([a - st.base for a, _ in spans], np.int64),
-                                    np.array([b - a for a, b in spans], np.int64), np.array(phi)/(2*np.pi),
-                                    np.full(len(spans), line.rate/(2*np.pi)), self.order)
-            return list(zip(s, mag))
-        return [_measure(st.buf[a - st.base:b - st.base], p, line.rate, self.order) for (a, b), p in zip(spans, phi)]
+        return [_measure(st.buf[a - st.base:b - st.base], track.at(line, a), line.rate, self.order) for a, b in spans]
 
     def _long(self, st, b, group):
         """The start of the long measurement ending at b, None when b is not where one is made"""
@@ -130,34 +105,19 @@ class MPower(Stage):
             return b - group*st.W
         return None
 
-    def _acquiring(self, st, wins, group, gpu, held, done):
-        """Try to acquire on the windows of `wins` in turn, until one does: how many were used"""
-        batch = []
-        for a, e in wins[:1 if gpu is None else settings.mpower.BATCH]:
-            if e - a < 8:
-                break
-            batch.append((a, e))
-        found = self._found(st, batch, gpu, held)
-        long = {e: (self._long(st, e, group), e) for _, e in batch if self._long(st, e, group) is not None}
-        longs = None
-        if gpu is not None and long:
-            longs = dict(zip(long, self._found(st, list(long.values()), gpu, held)))
-        for n, ((a, e), f) in enumerate(zip(batch, found)):
-            ok = self._take(st, f, a, e)
-            if not ok and e in long:
-                ok = self._take(st, self._found(st, [long[e]], gpu, held)[0] if longs is None else longs[e], *long[e])
-            done(a, e)
-            if ok:
-                return n + 1
-        return len(batch)
+    def _acquiring(self, st, a, b, group):
+        """Try to acquire on the window [a, b), then on the long measurement ending there"""
+        if self._take(st, self._found(st, a, b), a, b):
+            return
+        lo = self._long(st, b, group)
+        if lo is not None:
+            self._take(st, self._found(st, lo, b), lo, b)
 
     def step(self, x, st, meta):
         M = self.order
         W = max(int(round(self.window*meta.Fs)), int(self.min_symbols))
         group = max(1, -(-self.acquire//W)) # windows a long acquisition takes together
         wins = [(a0, b) for a0, b, _ in track.windows(st, x, meta, W)]
-        gpu = _accel.gpu() if self.use_gpu and wins else None
-        held = None if gpu is None else gpu.hold(st.buf)
         lines = [] # each window's correction: (a0, b, phase at a0, rate), zeros before it acquires
         tr = st.tr
 
@@ -172,7 +132,9 @@ class MPower(Stage):
                 i += 1
                 continue
             if not tr.started or tr.missed >= self.relock:
-                i += self._acquiring(st, wins[i:], group, gpu, held, done)
+                self._acquiring(st, a0, b, group)
+                done(a0, b)
+                i += 1
                 continue
             # A run of one group's windows, against the line held at the group's start (one at a time until settled)
             g = (a0//st.W)//self.group if tr.windows >= self.ACQUIRE else None
@@ -185,7 +147,7 @@ class MPower(Stage):
                     break
                 run.append((a, e))
             snap = st.snap
-            for (a, e), (s, mag) in zip(run, self._sums(st, run, snap, gpu, held)):
+            for (a, e), (s, mag) in zip(run, self._sums(st, run, snap)):
                 c = (a + e)/2
                 st.snr = float(np.abs(s)/max(mag, 1e-30)*np.sqrt(e - a))
                 if st.snr >= self.gate:
@@ -196,7 +158,7 @@ class MPower(Stage):
                     lo = self._long(st, e, group)
                     if lo is not None:
                         line = SimpleNamespace(**vars(tr))
-                        (s, mag), = self._sums(st, [(lo, e)], line, gpu, held)
+                        (s, mag), = self._sums(st, [(lo, e)], line)
                         st.snr = float(np.abs(s)/max(mag, 1e-30)*np.sqrt(e - lo))
                         if st.snr >= self.gate:
                             self._update(st, s, line, (lo + e)/2, self.bw)
@@ -208,7 +170,7 @@ class MPower(Stage):
                 i += 1
                 if tr.missed >= self.relock: # (the rest are acquired again)
                     break
-        out = self._turn(st, lines, gpu, held)
+        out = self._turn(st, lines)
         track.keep(st, (st.k - group + 1)*st.W) # (the windows a long acquisition takes with the next)
         W, tr = st.W, st.tr
         meta.stream.est[self.name] = dict(frequency=tr.rate/(2*np.pi) if tr.started else None,
@@ -222,17 +184,21 @@ class MPower(Stage):
         e = track.wrap((np.angle(s) - self.offset)/M, 2*np.pi/M)
         track.update(st.tr, track.at(line, c) + e, c, 2*np.pi/M, bw)
 
-    def _turn(self, st, lines, gpu, held):
+    def _turn(self, st, lines):
         """Every window's symbols turned back by its line"""
         if not lines:
             return np.zeros(0, np.complex64)
-        if gpu is not None:
-            return gpu.turn_back(held, np.array([a - st.base for a, _, _, _ in lines], np.int64),
-                                 np.array([b - a for a, b, _, _ in lines], np.int64),
-                                 np.array([p for _, _, p, _ in lines])/(2*np.pi),
-                                 np.array([r for _, _, _, r in lines])/(2*np.pi))
         return np.concatenate([_turn_back(st.buf[a - st.base:b - st.base], p, r) if p or r else
                                st.buf[a - st.base:b - st.base].astype(np.complex64) for a, b, p, r in lines])
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device"""
+        if i.kind != SYMBOLS or self.group != 16:
+            return None
+        W = max(int(round(self.window*i.Fs)), int(self.min_symbols))
+        stage = gpu.carrier_rows(rows, self.order, self.offset, W, self.gate, self.bw, self.relock, self.acquire,
+                                 incap=i.cap)
+        return streamed(stage, DeviceIn(SYMBOLS, stage.cap, i.Fs, 1))
 
 def _measure(seg, phi0, rate, M):
     """(sum z, sum |z|) of z = unit(seg turned back by the phase line)^M: a window's measurement (one C++ call, or numpy)"""

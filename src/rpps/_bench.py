@@ -35,6 +35,7 @@ def operations():
     from .base.kernel import Batch, Form
     from .parallel.kernel import kernel_of
     from .profile.steps import DECODE
+    from .signal.filters.convolve import correlate
     rng = np.random.default_rng(0)
 
     const = rp.symbol.load("psk/8psk", "dvb-s2")
@@ -61,12 +62,15 @@ def operations():
 
         return (lambda: host._hops(segs, starts, range(8))), device
 
-    pre = _noise(rng, 90)
+    pre = _noise(rng, 512) # (a short preamble is correlated on the host: rpps.sync.settings.frame)
     energy = float(np.sum(np.abs(pre)**2))
 
     def preamble_case(n):
         y = _noise(rng, n)
-        host = (lambda: _accel.native.preamble_metric(y, pre, energy)) if _accel.native is not None else None
+        def host(): # (as FrameSync: by FFT, then normalised by the energy of each window)
+            c = correlate(y, pre)
+            cs = np.concatenate(([0.0], np.cumsum(y.real**2 + y.imag**2)))
+            return np.abs(c)/np.sqrt(np.maximum(cs[len(pre):] - cs[:len(c)], 1e-30)*energy)
         return host, (lambda g: g.preamble_metric(y, pre, energy))
 
     return {

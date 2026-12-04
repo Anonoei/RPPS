@@ -7,6 +7,8 @@ from ...logger import Logger
 from . import base
 from . import _config
 from ...base import Digital, Mod, dtype
+from ...base.data import Data
+from ...base.device import bits_of, BITS
 from ...base.types import Category, Rep
 from ...base.data import expect
 from ...base.rpps import FRAME, FLUSH
@@ -416,6 +418,17 @@ class Additive(Scram):
             seq = _sequence.init(f"{name}/sequence", {"base": "sequence", **ref})
         return type(name, (Additive,), dict(name=name))(seq, obj.get("frame"), obj.get("period"), obj.get("seed_component"),
                                                         obj.get("recover"))
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: a sequence of a known period"""
+        if i.kind != BITS or self.recover is not None:
+            return None
+        n = self.length or (8*self.frame["bytes"] if self.frame is not None else self.period)
+        if not n:
+            return None
+        zero = np.asarray(Data(np.zeros(n, bool), flush=True)/self).astype(bool)
+        one = np.asarray(Data(np.ones(n, bool), flush=True)/self).astype(bool)
+        return bits_of(gpu.scramble_rows(rows, zero, zero ^ one, incap=i.cap), i)
 
 
 def _framed(scr, ctx, key, bits):

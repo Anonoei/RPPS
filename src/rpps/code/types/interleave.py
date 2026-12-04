@@ -3,6 +3,7 @@ import numpy as np
 from ._code import _code, register
 from .permutation import permutation
 from ...errors import ConfigError
+from ...base.device import bits_of, BITS
 from .. import settings
 
 PACKED = 62 # Bits a symbol is packed into one integer up to; a wider one (an interleaving unit) moves as a row of bits
@@ -122,6 +123,12 @@ class forney(_code):
                 state["trim"] = left - cut
             out = out[cut*per:]
         return out, None
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device"""
+        if i.kind != BITS or self.trim:
+            return None
+        return bits_of(gpu.forney_rows(rows, self._undo, self.symbol, incap=i.cap), i)
 
 
 @register("block")

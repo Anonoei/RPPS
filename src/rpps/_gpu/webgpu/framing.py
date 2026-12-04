@@ -51,6 +51,24 @@ class AlignRows(_BitRows):
     def params(self):
         return self.P, self.unit, self.J, self.L, self.misses, int(self.to_pattern), self.windows
 
+    def dispatches(self, step, per_row, flush):
+        core = self.core
+        search = core.uniform(self.F, self.P, self.unit, self.J, self.L, self.flips, self.need, self.windows, self.rows)
+        a, steps = self.fifo[0], []
+
+        def sized(st, which):
+            return st[0], st[1], (self.sizes, 12*which)
+        # (a round locks or tracks: two bring a call up to date, two more after a loss; the end takes more)
+        for _ in range(8 if flush else 4):
+            steps.append(step("align_look", {3: self.state, 7: self.searched, 11: self.sizes, 15: self.starts}, 1))
+            steps.append(sized(core.step("rows", "search", {0: search, 1: a, 2: self.searched, 3: self.allowed,
+                                                            4: self.found, 5: self.starts}, 1), 0))
+            steps.append(sized(step("align_track", {1: a, 3: self.state, 6: self.allowed, 8: self.found}, 1), 1))
+            steps.append(step("align_copies", {3: self.state, 11: self.sizes}, 1))
+            steps.append(sized(step("align_emit", {1: a, 2: self.out, 3: self.state}, 1), 2))
+            steps.append(step("align_next", {3: self.state, 5: self.counts}, per_row))
+        return steps
+
 
 class ForneyRows(_BitRows):
     def __init__(self, core, rows, undo, symbol, incap):
@@ -68,6 +86,11 @@ class ForneyRows(_BitRows):
     def params(self):
         return self.I, self.S, self.history, 0, 0, 0, 0
 
+    def dispatches(self, step, per_row, flush):
+        return [step("forney_plan", {3: self.state}, per_row),
+                step("forney_emit", {1: self.fifo[0], 2: self.out, 3: self.state, 6: self.undo},
+                     self.core._groups(self.rows*self.cap))]
+
 
 class ScrambleRows(_BitRows):
     def __init__(self, core, rows, zero, change, incap):
@@ -79,6 +102,12 @@ class ScrambleRows(_BitRows):
 
     def params(self):
         return self.M, 0, 0, 0, 0, 0, 0
+
+    def dispatches(self, step, per_row, flush):
+        return [step("scramble_plan", {3: self.state}, per_row),
+                step("scramble_emit", {1: self.fifo[0], 2: self.out, 3: self.state, 6: self.table},
+                     self.core._groups(self.rows*self.cap)),
+                step("scramble_settle", {3: self.state}, per_row)]
 
 
 class RsRows(_BitRows):
@@ -109,6 +138,23 @@ class RsRows(_BitRows):
     def params(self):
         return self.n, self.k, self.K, self.most, self.runs, 0, 0
 
+    def dispatches(self, step, per_row, flush):
+        core, a = self.core, self.fifo[0]
+        steps = [step("rs_plan", {3: self.state, 9: self.first, 10: self.word, 11: self.sizes}, 1)]
+        p, bg, _ = step("rs_pack", {1: a, 3: self.state, 9: self.first, 10: self.word, 12: self.symbols, 16: self.dual}, 1)
+        steps.append((p, bg, (self.sizes, 0)))
+        total = self.rows*self.K
+        for q, at in enumerate(range(0, total, self.most)): # (the decoder on a run of words at a time)
+            m = min(self.most, total - at)
+            entries = [core.uniform(self.n, self.n - self.k, self.fcr, self.prim, m),
+                       (self.symbols, 4*at*self.n, 4*m*self.n), self.exp, self.log,
+                       (self.corrected, 4*at*self.n, 4*m*self.n), (self.errors, 4*at, 4*m)]
+            steps.append(core.step("rs", "decode", dict(enumerate(entries)), (self.sizes, 12*(1 + q))))
+        steps.append(step("rs_unpack", {2: self.out, 3: self.state, 9: self.first, 13: self.corrected, 14: self.errors,
+                                        16: self.dual}, core._groups(self.rows*self.cap)))
+        steps.append(step("rs_tally", {3: self.state, 9: self.first, 14: self.errors}, per_row))
+        return steps
+
 
 class GatherRows(_BitRows):
     def __init__(self, core, rows, block, index, incap):
@@ -123,6 +169,11 @@ class GatherRows(_BitRows):
 
     def params(self):
         return self.block, self.out_block, 0, 0, 0, 0, 0
+
+    def dispatches(self, step, per_row, flush):
+        return [step("gather_plan", {3: self.state}, per_row),
+                step("gather_emit", {1: self.fifo[0], 2: self.out, 3: self.state, 6: self.index},
+                     self.core._groups(self.rows*self.cap))]
 
 
 class DelimitRows(_BitRows):
@@ -141,6 +192,14 @@ class DelimitRows(_BitRows):
 
     def params(self):
         return self.n, self.total, self.errors, int(self.polarity), int(self.keep), self.segments_a_row, 0
+
+    def dispatches(self, step, per_row, flush):
+        core, a = self.core, self.fifo[0]
+        return [step("delimit_match", {1: a, 3: self.state, 6: self.word, 17: self.flags},
+                     core._groups(self.rows*self.F)),
+                step("delimit_track", {3: self.state, 17: self.flags, 18: self.segments}, self.rows),
+                step("delimit_emit", {1: a, 2: self.out, 3: self.state, 18: self.segments},
+                     core._groups(self.rows*self.cap))]
 
 
 class Framing:
@@ -189,70 +248,16 @@ class Framing:
         u = self.uniform(s.rows, incap, s.F, s.cap, *s.params(), int(flush))
         per_row = (s.rows + 63)//64
 
-        def step(entry, bind, groups, source="framing"):
-            return self.step(source, entry, {0: u, **bind} if source == "framing" else bind, groups)
-
-        def move():
-            a, b = s.fifo
-            s.fifo = [b, a]
-            return step("move_down", {1: a, 2: b, 3: s.state}, self._groups(s.rows*s.F))
+        def step(entry, bind, groups):
+            return self.step("framing", entry, {0: u, **bind}, groups)
 
         if incap:
             steps.append(step("append", {1: data, 2: s.fifo[0], 3: s.state, 4: arrived}, self._groups(s.rows*incap)))
         steps.append(step("take", {3: s.state, 4: arrived, 5: s.counts}, per_row))
-        if isinstance(s, AlignRows):
-            search = self.uniform(s.F, s.P, s.unit, s.J, s.L, s.flips, s.need, s.windows, s.rows)
-            a = s.fifo[0]
-
-            def sized(st, which):
-                return st[0], st[1], (s.sizes, 12*which)
-            # (a round locks or tracks: two bring a call up to date, two more after a loss; the end takes more)
-            for _ in range(8 if flush else 4):
-                steps.append(step("align_look", {3: s.state, 7: s.searched, 11: s.sizes, 15: s.starts}, 1))
-                steps.append(sized(step("search", {0: search, 1: a, 2: s.searched, 3: s.allowed, 4: s.found, 5: s.starts},
-                                        1, "rows"), 0))
-                steps.append(sized(step("align_track", {1: a, 3: s.state, 6: s.allowed, 8: s.found}, 1), 1))
-                steps.append(step("align_copies", {3: s.state, 11: s.sizes}, 1))
-                steps.append(sized(step("align_emit", {1: a, 2: s.out, 3: s.state}, 1), 2))
-                steps.append(step("align_next", {3: s.state, 5: s.counts}, per_row))
-            steps.append(move())
-            steps.append(step("settle", {3: s.state, 5: s.counts}, per_row))
-        else:
-            a = s.fifo[0]
-            if isinstance(s, GatherRows):
-                steps.append(step("gather_plan", {3: s.state}, per_row))
-                steps.append(step("gather_emit", {1: a, 2: s.out, 3: s.state, 6: s.index}, self._groups(s.rows*s.cap)))
-            elif isinstance(s, DelimitRows):
-                steps.append(step("delimit_match", {1: a, 3: s.state, 6: s.word, 17: s.flags}, self._groups(s.rows*s.F)))
-                steps.append(step("delimit_track", {3: s.state, 17: s.flags, 18: s.segments}, s.rows))
-                steps.append(step("delimit_emit", {1: a, 2: s.out, 3: s.state, 18: s.segments},
-                                  self._groups(s.rows*s.cap)))
-            elif isinstance(s, ForneyRows):
-                steps.append(step("forney_plan", {3: s.state}, per_row))
-                steps.append(step("forney_emit", {1: a, 2: s.out, 3: s.state, 6: s.undo}, self._groups(s.rows*s.cap)))
-            elif isinstance(s, ScrambleRows):
-                steps.append(step("scramble_plan", {3: s.state}, per_row))
-                steps.append(step("scramble_emit", {1: a, 2: s.out, 3: s.state, 6: s.table}, self._groups(s.rows*s.cap)))
-                steps.append(step("scramble_settle", {3: s.state}, per_row))
-            else:
-                steps.append(step("rs_plan", {3: s.state, 9: s.first, 10: s.word, 11: s.sizes}, 1))
-                p, bg, _ = step("rs_pack", {1: a, 3: s.state, 9: s.first, 10: s.word, 12: s.symbols, 16: s.dual}, 1)
-                steps.append((p, bg, (s.sizes, 0)))
-                decode = self.pipeline("rs", "decode")
-                total = s.rows*s.K
-                for q, at in enumerate(range(0, total, s.most)):
-                    m = min(s.most, total - at)
-                    entries = [self.uniform(s.n, s.n - s.k, s.fcr, s.prim, m), (s.symbols, 4*at*s.n, 4*m*s.n), s.exp,
-                               s.log, (s.corrected, 4*at*s.n, 4*m*s.n), (s.errors, 4*at, 4*m)]
-                    bg = self.device.create_bind_group(layout=decode.get_bind_group_layout(0), entries=[
-                        {"binding": i, "resource": {"buffer": e[0], "offset": e[1], "size": e[2]} if isinstance(e, tuple)
-                         else {"buffer": e}} for i, e in enumerate(entries)])
-                    steps.append((decode, bg, (s.sizes, 12*(1 + q))))
-                steps.append(step("rs_unpack", {2: s.out, 3: s.state, 9: s.first, 13: s.corrected, 14: s.errors,
-                                                16: s.dual},
-                                  self._groups(s.rows*s.cap)))
-                steps.append(step("rs_tally", {3: s.state, 9: s.first, 14: s.errors}, per_row))
-            steps.append(move())
-            steps.append(step("settle", {3: s.state, 5: s.counts}, per_row))
+        steps += s.dispatches(step, per_row, flush)
+        a, b = s.fifo # (what is left of a row moves to its front)
+        s.fifo = [b, a]
+        steps.append(step("move_down", {1: a, 2: b, 3: s.state}, self._groups(s.rows*s.F)))
+        steps.append(step("settle", {3: s.state, 5: s.counts}, per_row))
         self.run(steps)
         return Rows_(self, DeviceArray(self, s.out, (s.rows, s.cap), np.uint32, []), s.counts)

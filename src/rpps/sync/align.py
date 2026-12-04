@@ -4,6 +4,7 @@ import numpy as np
 
 from .. import events
 from ..base import BitStage
+from ..base.device import bits_of, BITS
 from ..base.control import publish, anchor
 from .checks import build as build_check
 
@@ -257,3 +258,12 @@ class Align(BitStage):
         if n > 0 and st.periods > 0 and not st.gap: # (once a stretch: how it is dropped depends on the block cut)
             events.report("slip", "alignment lost: items dropped", step=type(self).__name__)
         st.gap = st.gap or (n > 0 and st.periods > 0)
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: a pattern or markers, no check or stride"""
+        if i.kind != BITS or self.check is not None or self.publish or self.stride != 1:
+            return None
+        if not (self.acquire <= 64 and self.length <= 16 and self.unit <= 16 and self.misses <= self.acquire):
+            return None
+        return bits_of(gpu.align_rows(rows, self._allowed, self.period, self.unit, self.acquire, self.threshold, self.misses,
+                                      self.polarity, self.start == "pattern", incap=i.cap), i)

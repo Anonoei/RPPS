@@ -180,12 +180,12 @@ without a usable one the host runs instead.
 | Ask with | What runs on the GPU |
 |---|---|
 | `Parallel("thread", gpu=True)` | the region's layered min-sum LDPC decoding, BCH syndromes and soft demapping |
-| a step's `"gpu": true` | frame sync's preamble correlation, and `mat` timing |
+| a step's `"gpu": true` | frame sync's correlation of a long preamble, `mat` and Oerder & Meyr timing, in calls large enough to pay |
 | `FFTBank(..., gpu=True)` | the channel bank's transforms |
 
 - **Small work stays on the host,** where it is faster: short LDPC codes, small batches to demap, short searches and
   banks. The cutoffs are `settings.gpu.LDPC_MIN_N` (`rpps.code`), `settings.gpu` (`rpps.symbol`),
-  `settings.frame.GPU_MIN` (`rpps.sync`) and `settings.fftbank.GPU_MIN` (`rpps.signal`).
+  `settings.frame`, `matrack` and `om` (`rpps.sync`) and `settings.fftbank.GPU_MIN` (`rpps.signal`).
 - **`max` effort decodes LDPC on the host** (sum-product).
 - **Single precision.** The host is the reference.
 - **Tested hardware is limited:** AMD GPUs, on Linux and Windows. NVIDIA, Intel and Metal are untested. Measure

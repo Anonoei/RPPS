@@ -26,7 +26,7 @@ def _run(stage, x, Fs, sps, cuts):
     return np.concatenate(out)
 
 def _stages(gpu):
-    return (rp.sync.time.OerderMeyr(4, gpu=gpu), 4e6, 4), (rp.sync.phase.MPower(4, np.pi, gpu=gpu), 1e6, 1)
+    return (rp.sync.time.OerderMeyr(4, gpu=gpu), 4e6, 4), (rp.sync.phase.MPower(4, np.pi), 1e6, 1)
 
 @pytest.mark.parametrize("which", (0, 1))
 @pytest.mark.parametrize("esn0", (15.0, 3.0))
@@ -39,12 +39,12 @@ def test_block_cuts(which, esn0):
     np.testing.assert_allclose(cut, whole, atol=1e-5)
 
 @needs_gpu
-@pytest.mark.parametrize("which", (0, 1))
 @pytest.mark.parametrize("esn0", (15.0, 3.0))
-def test_gpu_matches_host(which, esn0):
-    host, Fs, sps = _stages(False)[which]
+def test_gpu_matches_host(esn0, monkeypatch): # (timing: the carrier has no device form)
+    monkeypatch.setattr(rp.sync.settings.om, "GPU_MIN", 0)
+    host, Fs, sps = _stages(False)[0]
     x = _signal(esn0, sps=sps)
     a = _run(host, x, Fs, sps, (30011,))
-    b = _run(_stages(True)[which][0], x, Fs, sps, (30011,))
+    b = _run(_stages(True)[0][0], x, Fs, sps, (30011,))
     assert len(a) == len(b)
     np.testing.assert_allclose(b, a, atol=3e-3)

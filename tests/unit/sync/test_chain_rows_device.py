@@ -36,7 +36,7 @@ def _chain(x, code, block):
                              bit_rotations(c.points, c.mapping.arr, c.bits_per_symbol),
                              period=rp.code.coding.puncture_period(code), incap=carrier.cap*c.bits_per_symbol)
     viterbi = GPU.viterbi_rows(rows, dec.prev, masks, dec.prev_in, puncture, invert, incap=sync.F)
-    history = np.zeros((rows, len(taps) - 1), np.complex64)
+    fir = GPU.fir_stream(rows, taps)
     got = [[] for _ in x]
 
     def take(symbols, flush):
@@ -45,8 +45,7 @@ def _chain(x, code, block):
             got[r].append(bits.astype(bool))
     for a in range(0, n, block):
         piece = x[:, a:a + block]
-        take(timing.push(GPU.fir_rows(piece, taps, history)), False)
-        history = np.concatenate((history, piece), axis=1)[:, -(len(taps) - 1):]
+        take(timing.push(fir.push(piece)), False)
     take(timing.push(None), True)
     return [np.concatenate(g) for g in got]
 

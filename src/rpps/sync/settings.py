@@ -32,12 +32,16 @@ class follow: # rpps.sync.follow
     PULL_IN = 30 # Windows whose period-to-period turns give the frequency before it is measured from window to window
 
 class frame: # rpps.sync.frame
-    GPU_MIN = 32768 # Positions searched from which "gpu" correlates on the GPU (below, the host is faster)
+    GPU_MIN = 32768 # Positions searched from which "gpu" correlates on the GPU, where the host would go through the FFT (a
+                    # preamble the host correlates directly stays there: no size pays on both discrete and integrated GPUs)
     NATIVE_CORRELATION = 256 # Longest preamble (symbols) correlated directly in C++; longer ones go through the FFT
     LONG_WORD = 64 # Delimiter: a longer word is matched by FFT correlation rather than window by window
 
-class mpower: # rpps.sync.phase.mpower
-    BATCH = 32 # Windows a device acquisition takes together (the host takes one at a time)
+class matrack: # rpps.sync.time.matrack
+    GPU_MIN = 49152 # Samples held in a call from which "gpu" filters and reads on the GPU (break-even 32k on 5 AMD GPUs)
+
+class om: # rpps.sync.time.om
+    GPU_MIN = 1 << 19 # Samples held in a call from which "gpu" sums and reads on the GPU (break-even 230k to 500k on 5 AMD GPUs)
 
 class pattern_search: # rpps.sync.pattern_search
     ENERGY = 0.98     # Of a waveform's energy, the band it is correlated over

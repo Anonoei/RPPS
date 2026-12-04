@@ -93,15 +93,11 @@ class Stream:
         p, bg, _ = self.step("stream", "cut", {0: u, 1: a, 2: v.llr, 3: v.state, 5: rank, 6: sign, 10: v.slot,
                                                11: v.word}, 1)
         steps.append((p, bg, (v.sizes, 0)))
-        pipe = self.pipeline("viterbi", "decode")
         for q, at in enumerate(range(0, words, v.most)):
             m = min(v.most, words - at)
             entries = [self.uniform(v.S, v.T, v.n, m, v.tw, 0xffffffff, v.tw),
                        (v.llr, 4*at*v.T*v.n, 4*m*v.T*v.n), branch, first, v.scratch, (v.decided, 4*at*v.tw, 4*m*v.tw)]
-            bg = self.device.create_bind_group(layout=pipe.get_bind_group_layout(0), entries=[
-                {"binding": i, "resource": {"buffer": e[0], "offset": e[1], "size": e[2]} if isinstance(e, tuple)
-                 else {"buffer": e}} for i, e in enumerate(entries)])
-            steps.append((pipe, bg, (v.sizes, 12*(1 + q))))
+            steps.append(self.step("viterbi", "decode", dict(enumerate(entries)), (v.sizes, 12*(1 + q))))
         steps.append(self.step("stream", "gather", {0: u, 3: v.state, 7: v.decided, 8: v.out, 10: v.slot},
                                self._groups(v.rows*v.cap)))
         steps.append(self.step("stream", "move_down", {0: u, 1: a, 2: b, 3: v.state}, self._groups(v.rows*v.F)))

@@ -3,6 +3,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from ...base import Meta, Stage
+from ...base.data import Data
+from ...base.device import DeviceForm, SAMPLES
 from ... import _accel
 from .convolve import convolve, fft_pays
 from .. import settings
@@ -42,3 +44,13 @@ class FIR(Filter):
         out, st.hist = self.stream(samples, st.taps, st.hist)
         meta.delay += (len(st.taps)-1) / 2 / meta.Fs
         return out
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device"""
+        if i.kind != SAMPLES:
+            return None
+        taps = np.asarray(self.new_state(Data(np.zeros(1, np.complex64), Fs=i.Fs, sps=i.sps).meta).taps)
+        if not 1 < len(taps) <= gpu.max_fir_taps:
+            return None
+        stage = gpu.fir_stream(rows, taps)
+        return DeviceForm(lambda x, flush: None if x is None else stage.push(x), i)

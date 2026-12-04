@@ -12,7 +12,7 @@ struct Params { n: u32, rows: u32, span: u32, stride: u32, m: u32, first: u32, k
 @group(0) @binding(6) var<storage, read> ramp: array<vec2<f32>>;
 @group(0) @binding(7) var<storage, read> turn: array<vec2<f32>>;
 
-fn cmul(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> { return vec2<f32>(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
+//#include common
 
 // one stage over every row: butterflies of `span`, rows of n; stride: N/(2 span) in the table; sign: -1 inverse
 @compute @workgroup_size(256)

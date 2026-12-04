@@ -8,6 +8,7 @@ overlap or take turns is by adapter type (`operation`).
 A submission costs far more than the work of a small dispatch, and so does a wait: what an operation reads goes in the
 submission of its dispatches (`run(steps, reads=...)`), never in one of its own
 """
+import re
 import threading
 from contextlib import nullcontext
 from functools import wraps
@@ -19,6 +20,12 @@ from ... import events
 from .. import settings
 
 _DIR = Path(__file__).resolve().parent
+
+
+def _code(source):
+    """The WGSL of `source`.wgsl, a line `//#include name` of it replaced by name.wgsl's"""
+    read = lambda name: (_DIR / f"{name}.wgsl").read_text(encoding="utf-8")
+    return re.sub(r"(?m)^//#include (\w+)$", lambda m: read(m[1]), read(source))
 
 
 def operation(fn):
@@ -93,7 +100,7 @@ class Core:
                 if p is None:
                     events.report("setup", f"compiling the GPU kernel {source}.{entry}")
                     module = self.device.create_shader_module(
-                        code=(_DIR / f"{source}.wgsl").read_text(encoding="utf-8"))
+                        code=_code(source))
                     p = self._pipelines[(source, entry)] = self.device.create_compute_pipeline(
                         layout="auto", compute={"module": module, "entry_point": entry})
         return p
@@ -176,18 +183,21 @@ class Core:
         return b
 
     def step(self, source, entry, bindings, groups):
-        """One dispatch for `run`: bindings {binding number: buffer}, groups an int or (x, y)"""
+        """One dispatch for `run`: bindings {binding number: buffer, or (buffer, offset, size) for a part of one}, groups
+        an int, (x, y), or (buffer, byte offset) for a size the device wrote"""
         p = self.pipeline(source, entry)
         slot = self._slot
         if slot.generation != self._generation:
             slot.binds.clear()
             slot.generation = self._generation
-        keep = all(self._kept.get(id(b)) is b or slot.kept.get(id(b)) is b for b in bindings.values())
-        key = (source, entry, tuple((i, id(b)) for i, b in bindings.items()))
+        parts = [(i, *(b if isinstance(b, tuple) else (b, 0, None))) for i, b in bindings.items()]
+        keep = all(self._kept.get(id(b)) is b or slot.kept.get(id(b)) is b for _, b, _, _ in parts)
+        key = (source, entry, tuple((i, id(b), at, size) for i, b, at, size in parts))
         bg = slot.binds.get(key) if keep else None
         if bg is None:
             bg = self.device.create_bind_group(layout=p.get_bind_group_layout(0), entries=[
-                {"binding": i, "resource": {"buffer": b}} for i, b in bindings.items()])
+                {"binding": i, "resource": {"buffer": b} if size is None else {"buffer": b, "offset": at, "size": size}}
+                for i, b, at, size in parts])
             if keep:
                 if len(slot.binds) >= settings.webgpu.BINDS_KEPT:
                     slot.binds.clear()
