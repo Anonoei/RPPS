@@ -189,4 +189,4 @@ class OerderMeyr(Stage):
             return None
         stage = gpu.timing_rows(rows, int(sps), W, self.gate, self.bw, self.clock, block=i.cap)
         return DeviceForm(lambda x, flush: stage.push(x) if x is not None or flush else None, # (push(None): the end)
-                          DeviceIn(SYMBOLS, stage.cap, i.Fs/sps, 1))
+                          DeviceIn(SYMBOLS, stage.cap, i.Fs/sps, 1), restart=stage.restart)

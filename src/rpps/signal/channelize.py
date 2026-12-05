@@ -50,6 +50,28 @@ def channelize(mid, width, Fs, oversample=3.0, max_taps=401, largest=16):
     from ..base import Pipeline
     return Pipeline(*stages), fs, D
 
+def channelize_rows(gpu, mids, width, Fs, Fs_out=None, oversample=3.0, block=65536):
+    """`channelize`, and a resampling to `Fs_out` after it, for many channels of one width at once on a GPU
+    (rpps._gpu): (rows, the rows' sample rate). rows.push(samples) -> (channels, m) on the device, or None;
+    rows.tune(row, -mid/Fs) and rows.restart(row) give a row another channel. mids: each row's centre [Hz]; block: the
+    most samples a push takes. Each row is what `channelize` and FractionalPolyphase give, but for rounding"""
+    from ..base.meta import Meta
+    from .sample.fractional import FractionalPolyphase
+    pipe, Fs_mid, _ = channelize(0.0, width, Fs, oversample)
+    parts = list(pipe)[1:] # (the shift is each row's own)
+    stages, fs = [], Fs
+    for filt, down in zip(parts[::2], parts[1::2]):
+        stages.append((np.asarray(filt.new_state(Meta(Fs=fs)).taps).real, down.ratio))
+        fs /= down.ratio
+    bank, ratio = None, 1.0
+    if Fs_out is not None and not np.isclose(Fs_out, Fs_mid, rtol=1e-9):
+        ratio = Fs_out/Fs_mid
+        bank = FractionalPolyphase(ratio).bank(Fs_mid)
+    rows = gpu.downconvert_rows(len(mids), stages, bank, ratio, block)
+    for r, mid in enumerate(mids):
+        rows.tune(r, -mid/Fs)
+    return rows, Fs_mid*ratio
+
 class Channelize(Stage):
     """`channelize` as one stage: one channel of the capture to baseband, designed from the stream's sample rate when the
     first block arrives (a profile does not know the capture's rate)

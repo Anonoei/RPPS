@@ -59,7 +59,8 @@ python -m rpps rx signals.json --out out/ --pcap all.pcapng
 `out/<id>_<MHz>_<profile>/` holds each signal's `bits.bin` and `messages.jsonl`, `out/status.jsonl` what was added,
 removed, failed and counted; the pcapng has an interface per signal. Edit the file while it runs: a signal added, or
 given another `demod`, starts there, one removed or skipped stops. The source is the file's (a radio that outruns a
-signal loses its blocks, counted in its status), or give a capture or `--device`.
+signal loses its blocks, counted in its status), or give a capture or `--device`. With `--gpu`, signals of one profile
+are received together on a GPU where they can be ([speed](speed.md#signals-of-one-capture)); `--explain` says which.
 
 ## Following a stream
 

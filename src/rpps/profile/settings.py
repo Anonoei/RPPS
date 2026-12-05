@@ -29,6 +29,12 @@ class decoder: # rpps.profile.decoder
     AUDIO_TRANSITION = 0.2 # The skirt of the channel filter before an FM discriminator, x the channel's width
     EVIDENCE = 10.0 # nats the modulation must lead by before it picks a param (rpps.sync.detect: 10 never named noise)
 
+class group: # rpps.profile.group
+    ROWS = 8        # Signals a group holds at most (a row without one still costs its share of a pass)
+    BLOCK = 131072  # Samples a row of a pass on the device (a pass costs much the same for fewer: output waits this long)
+    RATE = 100e-6   # Symbol rates this close (relative) share a group: the timing loop follows the difference
+    WIDTH = 0.2     # ... and channel widths this close share its filters
+
 class receive: # rpps.profile.receive
     QUEUE = 8          # Blocks waiting for a signal's process, at most (a file)
     LIVE_SECONDS = 4.0 # ... a radio: seconds of 65536-sample blocks, then they are dropped

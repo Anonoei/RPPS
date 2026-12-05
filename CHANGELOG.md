@@ -39,6 +39,13 @@ what to use instead.
   Other profiles are refused.
 - `code try` rejects hypotheses in batch past leading steps they share (LTE's PBCH: about a quarter of its time), and
   checks of a header with a fixed payload.
+- Signals of one profile received together on a GPU: `rpps rx signals.json --gpu`, `rpps monitor --gpu`,
+  `rp.profile.Receiver(gpu=True)` (`rp.profile.group`). One front end on the device gives each signal its channel and
+  every step of the profile runs there for all of them: 4.6 to 13 times as fast as a receiver a signal on the CPU for 8
+  DVB-S or CCSDS signals, measured on AMD only. `--gpu require` refuses what can't be grouped; `rx --explain` says
+  where each signal would run. A grouped signal starts where it joins, without the samples from before.
+- `rp.parallel.Channels.restart(channel)`, and rows already on the device as its input.
+- `tools/bench_wgpu.py --only groups`.
 - Identification says what receives each signal: `SignalID.demod` (also in `to_dict`), which
   `rp.profile.Decoder.from_demod(demod, Fs)` builds a receiver from. `rp.profile.Decoder(..., inverted_spectrum=True)`
   reads a signal whose spectrum is turned over. A param a `detect` with

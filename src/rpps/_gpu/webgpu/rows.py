@@ -23,6 +23,10 @@ class FirRows:
     def push(self, x):
         return self.core._fir_stream(self, x)
 
+    def restart(self, row):
+        """Row `row` as at the start of a stream"""
+        self.core.clear_row(self.past[0], row, 8*(len(self.h) - 1))
+
 
 class Rows:
     max_fir_taps = MOST_TAPS

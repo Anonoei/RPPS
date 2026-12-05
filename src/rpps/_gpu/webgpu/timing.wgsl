@@ -4,7 +4,7 @@
 struct Params { rows: u32, n: u32, F: u32, W: u32, K: u32, cap: u32, sps: u32, held: u32,
                 next: u32, windows: u32, flush: u32, begun: u32, shift: u32, drop: u32, gate: f32, bw: f32,
                 clock: u32, halves: f32 };
-struct State { value: f32, rate: f32, at: f32, windows: u32, m: i32, flags: u32, a: u32, b: u32 };
+struct State { value: f32, rate: f32, at: f32, windows: u32, m: i32, flags: u32, from_: u32, b: u32 };
 @group(0) @binding(0) var<uniform> u: Params;
 @group(0) @binding(1) var<storage, read> src: array<vec2<f32>>;
 @group(0) @binding(2) var<storage, read_write> dst: array<vec2<f32>>;
@@ -44,11 +44,14 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
         value = s.value; rate = s.rate; at = s.at - f32(u.shift); windows = s.windows;
         m = s.m - i32(u.shift/u.sps); flags = s.flags;
     }
+    // a row restarted holds nothing before here
+    var from_ = 0u;
+    if (c < u.rows) { from_ = state[c].from_ - min(state[c].from_, u.shift); }
     var total = 0u;
     for (var k = 0u; k < u.K; k++) {
         let a0 = (u.next + k)*u.W;
         let b = min(u.held, a0 + u.W);
-        let run = c < u.rows && k < u.windows && b > a0;
+        let run = c < u.rows && k < u.windows && b > a0 && a0 >= from_;
         let n = select(0u, b - a0, run);
         var line = vec4<f32>(0.0);
         var energy = 0.0;
@@ -104,7 +107,7 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
             if (run && (flags & 1u) != 0u) {
                 if ((flags & 2u) == 0u) {
                     // the first symbols: from the window before, too
-                    let start = f32(max(i32(a0) - i32(u.W), 0));
+                    let start = f32(max(i32(a0) - i32(u.W), i32(from_)));
                     m = i32(ceil((start + 1.0 - (value + rate*(start - at)))/sps));
                     flags |= 2u;
                 }
@@ -121,7 +124,7 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
     }
     if (lane == 0u && c < u.rows) {
         count[c] = total;
-        state[c] = State(value, rate, at, windows, m, flags, 0u, 0u);
+        state[c] = State(value, rate, at, windows, m, flags, from_, 0u);
     }
 }
 

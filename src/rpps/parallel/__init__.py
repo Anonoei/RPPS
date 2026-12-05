@@ -34,7 +34,8 @@ The unit is the **batch**, not the thread: N frames through one program pays on 
 on a GPU for all of them at once (those whose operator declares a `device_form`, rpps.base.device: matched filter,
 timing, carrier, demapper, puncture sync, Viterbi, align, frame delimiter, marker, block and Forney
 deinterleavers, Reed-Solomon, additive descrambler); from the first step without a device form, each
-channel goes on alone on the host. See the class.
+channel goes on alone on the host. `restart(c)` gives a channel to another signal while the others go on. See the
+class, and rpps.profile.group for the signals of one capture received this way.
 
 ## Devices (GPUs)
 

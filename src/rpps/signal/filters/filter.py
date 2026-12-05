@@ -53,4 +53,4 @@ class FIR(Filter):
         if not 1 < len(taps) <= gpu.max_fir_taps:
             return None
         stage = gpu.fir_stream(rows, taps)
-        return DeviceForm(lambda x, flush: None if x is None else stage.push(x), i)
+        return DeviceForm(lambda x, flush: None if x is None else stage.push(x), i, restart=stage.restart)

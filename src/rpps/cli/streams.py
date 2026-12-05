@@ -17,6 +17,9 @@ def cmd_rx(args):
     `rx signals.json` receives every signal of a signals file instead (_rx_signals)"""
     if _is_signals_file(args.profile):
         return _rx_signals(args)
+    if args.gpu or args.explain:
+        print("rx: --gpu and --explain are for a signals file", file=sys.stderr)
+        return 1
     import numpy as np
     import rpps as rp
     try:
@@ -125,6 +128,8 @@ def _rx_signals(args):
     if given:
         print(f"rx: {', '.join('--' + d.replace('_', '-') for d in given)} not with a signals file", file=sys.stderr)
         return 1
+    if args.explain:
+        return _explain(rp, args)
     if not args.out and not args.pcap:
         print("rx: give --out DIR or --pcap (else nothing comes of it)", file=sys.stderr)
         return 1
@@ -144,7 +149,7 @@ def _rx_signals(args):
     log = None if out is None else open(out/"status.jsonl", "w")
     sink = rp.source.PcapSink(args.pcap, clock=args.pcap_clock) if args.pcap else None
     say = lambda line: print(line, file=sys.stderr, flush=True)
-    rx = rp.profile.Receiver(src.Fs, cf=src.cf, out=out, packets=sink is not None, drop=live)
+    rx = rp.profile.Receiver(src.Fs, cf=src.cf, out=out, packets=sink is not None, drop=live, gpu=args.gpu)
     running, names, silent, said = {}, {}, set(), set()
 
     def note(event, key=None, **more):
@@ -172,7 +177,7 @@ def _rx_signals(args):
                 running[key] = demod
                 names[key] = f"{key} {(src.cf + demod['offset'])/1e6:.4f} MHz {demod['profile']}"
                 note("added", key, **rx.status[key])
-                say(f"+ {names[key]}")
+                say(f"+ {names[key]}{_where(rx.status[key])}")
         for s in f.signals:
             if f.demod(s) is None and not s.get("skip") and s["id"] not in silent:
                 silent.add(s["id"])
@@ -189,7 +194,12 @@ def _rx_signals(args):
     stamp, reported, stopped = path.stat().st_mtime_ns, time.monotonic(), False
     t0 = time.monotonic()
     try:
-        follow(f)
+        try:
+            follow(f)
+        except ValueError as e: # (--gpu require, and a signal that can't be)
+            rx.close()
+            say(f"rx: {e}")
+            return 1
         for block in src(args.block):
             found = rx.feed(block.data)
             if sink is not None:
@@ -230,6 +240,41 @@ def _rx_signals(args):
     air, took = rx.position/rx.Fs, time.monotonic() - t0
     say(f"{air:.3g} s of samples in {took:.3g} s ({air/max(took, 1e-9):.2g}x real time)")
     return 130 if stopped and not live else 0
+
+def _explain(rp, args):
+    """`rx signals.json --explain`: where each signal would run, and why"""
+    from rpps.profile.group import explain
+    path = Path(args.profile)
+    try:
+        _configured(rp, args)
+        f = rp.analysis.SignalFile.load(path)
+        for d in f.config:
+            rp.add_config_path(path.parent/d)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    Fs = args.fs or f.source["Fs"]
+    cf = args.cf or f.source["cf"]
+    demods = {s["id"]: d for s in f.signals if (d := f.demod(s)) is not None}
+    for key, (group, why) in explain(demods, Fs, cf=cf).items():
+        d = demods[key]
+        where = f"GPU group {group}" if group is not None else f"host: {why}"
+        print(f"{key} {((cf or 0.0) + d.get('offset', 0.0))/1e6:.4f} MHz {d['profile']}: {where}")
+    for s in f.signals:
+        if f.demod(s) is None:
+            print(f"{s['id']}: not received ({'skipped' if s.get('skip') else 'no profile'})")
+    return 0
+
+def _where(st):
+    """Where a signal runs, in words, when a GPU was asked for"""
+    if "gpu" in st:
+        return f" (GPU group {st['gpu']})"
+    return f" (host: {st['host']})" if "host" in st else ""
+
+def _gpu_option(p):
+    p.add_argument("--gpu", nargs="?", const=True, default=False, choices=("require",),
+                   help="signals file: receive signals of one profile together on a GPU where they can be; require: "
+                   "refuse any that can't")
 
 def _counts(st):
     """A signal's status in words"""
@@ -431,6 +476,9 @@ def add_rx(sub):
     p_rx.add_argument("--tun", action="append", default=[], metavar="NAME[:LINKTYPE]",
                       help="write packets of this link type (default raw IP) onto a Linux TUN interface (repeatable)")
     p_rx.add_argument("--tap", action="append", default=[], metavar="NAME", help="write Ethernet packets onto a Linux TAP interface")
+    _gpu_option(p_rx)
+    p_rx.add_argument("--explain", action="store_true", help="signals file: say where each signal would run, and why, "
+                      "then stop")
     _options(p_rx)
     p_rx.set_defaults(fn=cmd_rx)
 
@@ -459,7 +507,7 @@ def cmd_monitor(args):
         name = mon.names.get(key, f"signal {key}") if key is not None else "monitor"
         words = {"appeared": lambda: f"appeared at {(src.cf + info['offset'])/1e6:.4f} MHz, {info['width']/1e3:.4g} kHz wide",
                  "identified": lambda: info["profile"] or f"not identified ({info['unsolved']})",
-                 "receiving": lambda: "receiving", "stopped": lambda: _counts(info), "gone": lambda: "gone",
+                 "receiving": lambda: "receiving" + _where(info), "stopped": lambda: _counts(info), "gone": lambda: "gone",
                  "stalled": lambda: "nothing good lately: identifying again", "waiting": lambda: f"waiting: {info['why']}",
                  "pruned": lambda: f"stopped: {info['why']}",
                  "failed": lambda: f"failed: {info['why']}"}
@@ -475,7 +523,7 @@ def cmd_monitor(args):
     try:
         mon = rp.analysis.Monitor(src.Fs, out, cf=src.cf, live=args.device is not None, jobs=args.jobs,
                                   max_signals=args.max, hold=args.hold, capture=args.capture, stale=args.stale,
-                                  packets=sink is not None, report=report, identify=identify)
+                                  packets=sink is not None, report=report, identify=identify, gpu=args.gpu)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
@@ -529,6 +577,7 @@ def add_monitor(sub):
     p.add_argument("--blind", action="store_true", help="also the blind tools where no definition fits (slower)")
     p.add_argument("--block", type=int, default=1 << 16, help="samples per block (default: 65536)")
     p.add_argument("--status", action="store_true", help="each signal's counts as it goes")
+    p.add_argument("--gpu", action="store_true", help="receive signals of one profile together on a GPU where they can be")
     _options(p, search=True)
     p.set_defaults(fn=cmd_monitor)
 

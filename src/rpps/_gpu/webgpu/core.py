@@ -211,6 +211,12 @@ class Core:
         a.steps, a.clear = [], []
         return got.reshape(a.shape)
 
+    def clear_row(self, b, row, size, value=None):
+        """Row `row` of a buffer of rows of `size` bytes: zeros, or `value` (a row's array)"""
+        a = np.zeros(size//4, np.uint32) if value is None else np.ascontiguousarray(value)
+        if a.nbytes:
+            self.queue.write_buffer(b, row*size, a)
+
     def run(self, steps, clear=(), reads=()):
         """The dispatches of `steps` in order, after zeroing the buffers of `clear`, as one submission. reads: (buffer,
         dtype, count) of what to give back, the first `count` items of each as they are after the dispatches (a list of

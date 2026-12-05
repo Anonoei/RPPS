@@ -85,15 +85,35 @@ class Channels:
             # (what the host's own steps give the one after them: the form its tail is handed)
             head = Runner(r.slots[:n], f"{profile.name} rx", r.entries, "rx", profile=profile.name)
             self._templates.append(head(self._samples(np.zeros(0, np.complex64))))
-            tail = r.slots[n:]
-            for k, slot in enumerate(tail):
-                slot.index = k
-            self._tails.append(Runner(tail, f"{profile.name} rx", r.entries, "rx", profile=profile.name))
+            self._tails.append(self._tail())
         self.gpu = gpu
         self._checks = any(f.checks for f in self._forms) # (a device step says which of its words failed)
 
     def _samples(self, x):
         return Data(x, Fs=self.Fs, sps=self.sps)
+
+    def restart(self, c):
+        """Channel c as at the start of a stream, the others going on: another signal takes its place. What it holds and
+        its messages not taken are dropped. Its device stages stay in step with the others (a window grid that began
+        before it did), so its output is not byte for byte a new stream's"""
+        for f in self._forms:
+            if f.restart is not None:
+                f.restart(c)
+        if self._cutter is not None:
+            self._cutter.restart(c)
+        if self._tails[c] is not None:
+            self._tails[c] = self._tail()
+        self._at[c] = 0
+
+    def _tail(self):
+        """A runner of the steps the host runs"""
+        r = self.profile.rx()
+        if not self._forms:
+            return r
+        tail = r.slots[len(self._forms):]
+        for k, slot in enumerate(tail):
+            slot.index = k
+        return Runner(tail, f"{self.profile.name} rx", r.entries, "rx", profile=self.profile.name)
 
     def describe(self):
         """The steps on the device and on the host, and what stopped the device"""
@@ -116,7 +136,13 @@ class Channels:
         return [[] if t is None else t.take_messages() for t in self._tails]
 
     def __call__(self, samples, flush=False):
-        samples = np.ascontiguousarray(samples, np.complex64)
+        """samples (channels, n), or rows already on the GPU (rpps._gpu's DeviceArray, `block` samples at most) where
+        every step runs there"""
+        here = not hasattr(samples, "buffer") or isinstance(samples, np.ndarray)
+        if here:
+            samples = np.ascontiguousarray(samples, np.complex64)
+        elif not self._forms or samples.shape[1] > self.block:
+            raise ValueError(f"rows on the device: for a receiver with device steps, {self.block} samples at most")
         if samples.ndim != 2 or len(samples) != self.channels:
             raise ValueError(f"{self.channels} channels of samples (channels, n), not {samples.shape}")
         if self._ended:
@@ -128,7 +154,7 @@ class Channels:
                 got[c].append(self._host(c, samples[c], flush))
         else:
             for a in range(0, samples.shape[1], self.block):
-                self._pass(samples[:, a:a + self.block], False, got)
+                self._pass(samples[:, a:a + self.block] if here else samples, False, got)
             if flush:
                 self._pass(None, True, got)
                 while any(f.backlog is not None and f.backlog() for f in self._forms):

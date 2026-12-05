@@ -44,6 +44,14 @@ class TimingRows:
     def push(self, x):
         return self.core._timing(self, x)
 
+    def restart(self, row):
+        """Row `row` as a new stream that starts with the next push (it stays in step with the others, and gives nothing
+        from before here)"""
+        self.core.clear_row(self.fifo[0], row, 8*self.F)
+        state = np.zeros(8, np.uint32)
+        state[6] = self.held + self.shift # (where it begins; the next pass takes `shift` off)
+        self.core.clear_row(self.state, row, 32, state)
+
 
 class CarrierRows:
     """The M-th power over rows of symbols (Rows_, each row its own count): push(symbols, flush) gives them turned back,
@@ -73,6 +81,11 @@ class CarrierRows:
 
     def push(self, symbols, flush=False):
         return self.core._carrier(self, symbols, bool(flush))
+
+    def restart(self, row):
+        """Row `row` as at the start of a stream"""
+        self.core.clear_row(self.fifo[0], row, 8*self.F)
+        self.core.clear_row(self.state, row, 64)
 
 
 class Loops:

@@ -2,7 +2,7 @@
 
     python tools/bench_wgpu.py                      # every adapter, then the host
     python tools/bench_wgpu.py --adapter 7900       # adapters whose name holds this
-    python tools/bench_wgpu.py --only chains        # or: kernels
+    python tools/bench_wgpu.py --only chains        # or: groups, kernels
     python tools/bench_wgpu.py --update-baseline    # keep this machine's numbers in .benchmarks/
     python tools/bench_wgpu.py --check              # exit 1 where a number got more than 5% worse
 
@@ -10,6 +10,8 @@ Run it before and after changing a shader or a device stage, on discrete and int
 each driver compiles a shader its own way, and a change that costs nothing on one can slow another.
 
 chains: the profiles whose every step has a device form, by channels, and the filter over rows alone (Msample/s).
+groups: 8 signals of a 20 MS/s stream received together (rp.profile.group), times real time; the host: a
+rp.profile.Decoder a signal, a thread each.
 kernels: a parallel region's kernels by batch size, ms a frame (the LDPC decoder at rates 1/2 and 3/4, Es/N0 a little
 above threshold so it iterates; BCH, clean and with 5 errors; the 8PSK demapper), then FFTBank's hops, frame sync's
 metric and the matched filter's reads (ms). Host: the kernel on numpy (the C++ kernels when built, on all cores).
@@ -101,6 +103,50 @@ def fir_run(gpu, channels, repeat, samples):
         if k:
             best = max(best, blocks*x.size/(time.perf_counter() - t)/1e6)
     return best
+
+WIDE, SIGNALS = 20e6, 8
+OFFSETS = tuple(-5.6e6 + 1.6e6*k for k in range(SIGNALS))
+
+def wide(name, seconds):
+    """`seconds` of a 20 MS/s stream with a signal of the profile (1 MBd) at each of OFFSETS"""
+    from rpps.signal.sample.fractional import FractionalPolyphase
+    n = int(seconds*WIDE)
+    _, y = signal(name, int(seconds*FS) + 4096)
+    y = np.asarray(rp.Data(y, Fs=FS, sps=SPS) + FractionalPolyphase(WIDE/FS))[:n]
+    t = np.arange(n)/WIDE
+    return sum((np.roll(y, 100_003*k)*np.exp(2j*np.pi*f*t)).astype(np.complex64) for k, f in enumerate(OFFSETS))
+
+def group_run(x, name, where, repeat):
+    """Times real time of SIGNALS signals of x"""
+    demods = [{"profile": name, "offset": f, "baud": FS/SPS} for f in OFFSETS]
+    best = 0.0
+    for _ in range(repeat):
+        if where == "host":
+            def one(demod):
+                dec = rp.profile.Decoder.from_demod(demod, WIDE)
+                for a in range(0, len(x), BLOCK):
+                    dec.feed(x[a:a + BLOCK], start=a)
+                dec.close()
+            with ThreadPoolExecutor(min(SIGNALS, _bench.default_jobs())) as pool:
+                t = time.perf_counter()
+                list(pool.map(one, demods))
+        else:
+            from rpps.profile.group import Group, plan
+            group = Group(plan(demods[0], WIDE), WIDE, rows=SIGNALS)
+            for row, d in enumerate(demods):
+                group.add(row, d["offset"])
+            group.feed(x[:len(x)//4]) # (compiles, locks)
+            t = time.perf_counter()
+            for a in range(len(x)//4, len(x), BLOCK):
+                group.feed(x[a:a + BLOCK])
+            best = max(best, (len(x) - len(x)//4)/WIDE/(time.perf_counter() - t))
+            continue
+        best = max(best, len(x)/WIDE/(time.perf_counter() - t))
+    return best
+
+def group_rows(a, where):
+    return [(f"group {name} x{SIGNALS}", group_run(wide(name, 1.0), name, where, a.repeat), "x real time", "higher", None)
+            for name in a.profiles]
 
 def ldpc_case(name, rows, noise, seed=1):
     code = rp.code.load(f"block/ldpc/{name}")
@@ -218,8 +264,8 @@ def kernel_rows(a, where):
     return got
 
 def cases(a, where):
-    return (chain_rows(a, where) if a.only != "kernels" else []) + \
-           (kernel_rows(a, where) if a.only != "chains" else [])
+    run = {"chains": chain_rows, "groups": group_rows, "kernels": kernel_rows}
+    return [row for name, rows in run.items() if a.only in (None, name) for row in rows(a, where)]
 
 def adapters(match):
     """The names of this machine's GPUs (not software ones)"""
@@ -235,7 +281,7 @@ def main(argv=None):
     ap.add_argument("--channels", type=int, nargs="+", default=[1, 8, 32])
     ap.add_argument("--samples", type=int, default=1 << 21, help="samples a channel")
     ap.add_argument("--repeat", type=int, default=3)
-    ap.add_argument("--only", choices=("chains", "kernels"))
+    ap.add_argument("--only", choices=("chains", "groups", "kernels"))
     ap.add_argument("--batches", type=int, nargs="+", default=[1, 4, 16, 64], help="kernels: frames a batch")
     ap.add_argument("--no-host", action="store_true", help="the GPUs only")
     ap.add_argument("--child", help=argparse.SUPPRESS)

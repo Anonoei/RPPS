@@ -25,9 +25,10 @@ class Monitor:
     samples held (None: capture, LEAD and a margin, more when live); packets: `feed` gives the signals' capture packets;
     report(event, id, info): as things happen ("appeared", "identified", "receiving", "stopped", "gone", "stalled",
     "failed", "waiting", "pruned"); identify: more of rp.analysis.identify.signals' arguments (blind: False unless
-    given)"""
+    given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver; one so
+    received starts where it is added, without the samples before)"""
     def __init__(self, Fs, out, cf=0.0, live=False, jobs=2, max_signals=None, hold=None, capture=None, stale=None,
-                 backlog=None, packets=False, report=None, identify=None):
+                 backlog=None, packets=False, report=None, identify=None, gpu=False):
         from ...profile import Receiver
         from ..spectrum.boxes import Finder
         s = settings.monitor
@@ -46,7 +47,7 @@ class Monitor:
         self._broken = False                    # (it can't be read: being edited)
         self.finder = Finder(self.Fs, nfft=s.NFFT, cf=self.cf, frames=max(32, min(256, int(self.Fs/s.NFFT/2))),
                              hold=0.0) # (signals are held here, by id)
-        self.receiver = Receiver(self.Fs, cf=self.cf, out=self.out, packets=packets, drop=live)
+        self.receiver = Receiver(self.Fs, cf=self.cf, out=self.out, packets=packets, drop=live, gpu=gpu)
         self.position = 0
         self.clock = time.monotonic
         self.tracks = Tracks()

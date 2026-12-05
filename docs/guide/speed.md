@@ -210,6 +210,7 @@ without a usable one the host runs instead.
 | `Parallel("thread", gpu=True)` | the region's layered min-sum LDPC decoding, BCH syndromes and soft demapping |
 | a step's `"gpu": true` | frame sync's correlation of a long preamble, `mat` and Oerder & Meyr timing, in calls large enough to pay |
 | `FFTBank(..., gpu=True)` | the channel bank's transforms |
+| `rpps rx signals.json --gpu`, `rpps monitor --gpu`, `Receiver(gpu=True)` | whole receivers of signals sharing a profile |
 
 - **Small work stays on the host,** where it is faster: short LDPC codes, small batches to demap, short searches and
   banks. The cutoffs are `settings.gpu.LDPC_MIN_N` (`rpps.code`), `settings.gpu` (`rpps.symbol`),
@@ -242,6 +243,43 @@ print(len(rx.take_messages()[0]), "packets")
 
 It pays with many channels: on one machine DVB-S passed an 8-core CPU between 8 and 32 channels, and led it about five
 times at 128. With few channels or small blocks the CPU is faster, so measure.
+
+### Signals of one capture
+
+Signals of one profile in one capture can be received together: one front end on the GPU brings each its channel, and
+every step of the profile runs there for all of them (`rp.profile.group`).
+
+```
+python -m rpps rx signals.json --explain                   # which signals would run on the GPU, and why not
+python -m rpps rx signals.json --out out/ --gpu            # group those that can; the others on the host
+python -m rpps rx signals.json --out out/ --gpu require    # refuse any that can't be grouped
+python -m rpps monitor --device hackrf --cf 1250e6 --fs 20e6 --out out/ --gpu
+```
+
+A signal can be grouped when its entry says everything (a symbol rate, no param left to measure) and every step of its
+profile has a device form: today DVB-S and the CCSDS profiles without header control. P25, DVB-S2, ADS-B, BLE and
+others stay on the host. A group holds 8 signals (`settings.group.ROWS`) of one profile and params whose symbol rates
+agree to 100 ppm.
+
+8 signals of 1 MBd in a 20 MS/s capture, times real time (`python tools/bench_wgpu.py --only groups`):
+
+| | DVB-S | CCSDS concatenated |
+|---|---|---|
+| 8-core server CPU (a receiver a signal) | 0.24 | 0.38 |
+| Radeon Pro V620 | 1.7 | 1.8 |
+| Ryzen iGPU (Renoir) | 1.5 | 1.8 |
+| 8-core desktop CPU (7800X3D) | 0.29 | 0.47 |
+| Radeon RX 7900 XTX | 3.8 | 4.3 |
+| Radeon 860M iGPU (laptop) | 2.9 | 3.8 |
+
+What differs from a receiver of its own:
+
+- **A signal starts where it joins.** The monitor hands a receiver of its own the samples from before it was
+  identified; a group can't, so about the first second of each signal is lost, and more of a short capture.
+- **Output comes later:** a pass takes `settings.group.BLOCK` samples of each signal (33 ms at 4 MS/s).
+- **Positions are coarse:** a message's `sample` is where the pass that gave it began, and it has no `time`.
+- **The same frames where the channel decodes,** not byte for byte before lock or where it does not; after a break in
+  the samples the device recovers differently and can lose a few more frames.
 
 ## CUDA and ROCm
 

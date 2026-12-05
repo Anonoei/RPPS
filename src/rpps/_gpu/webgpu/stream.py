@@ -45,6 +45,7 @@ class ViterbiRows:
         start = np.zeros((self.rows, 4), np.uint32)
         start[:, 0] = self.L//P*per # (erasures before the stream: the first block's overlap)
         core.write(self.state, start)
+        self.start = start[0]
         words = self.rows*self.K
         self.tw = (self.T + 31)//32
         self.llr, self.decided = new(4*words*self.T*n), new(4*words*self.tw)
@@ -61,6 +62,11 @@ class ViterbiRows:
 
     def push(self, soft, flush=False):
         return self.core._viterbi_rows(self, soft, bool(flush))
+
+    def restart(self, row):
+        """Row `row` as at the start of a stream"""
+        self.core.clear_row(self.fifo[0], row, 4*self.F)
+        self.core.clear_row(self.state, row, 16, self.start)
 
 
 class Stream:

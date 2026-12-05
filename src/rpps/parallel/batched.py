@@ -67,6 +67,10 @@ class Cutter:
             out.append(m)
         self.at[c] = at + k*n
 
+    def restart(self, c):
+        self.held[c] = (np.zeros(0, bool), np.zeros(0, bool))
+        self.at[c], self.messages[c] = 0, []
+
     def take(self):
         got, self.messages = self.messages, [[] for _ in self.messages]
         return got

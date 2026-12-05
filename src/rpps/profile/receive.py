@@ -1,4 +1,4 @@
-"""Many signals of one stream of samples at once, each a process with its own rp.profile.Decoder
+"""Many signals of one stream of samples at once, each a process with its own rp.profile.Decoder, or in groups on a GPU
 
     with rp.profile.Receiver(Fs, cf=cf, out="out") as rx:
         rx.add(1, {"profile": "dvbs/qpsk", "offset": -2e6, "baud": 1e6}) # (SignalFile.demod, SignalID.demod)
@@ -13,6 +13,11 @@ Each signal writes into out/<key>_<MHz>_<profile>/: bits.bin (the data bits, mos
 profile that can't run at this rate, an error) says so in its status; the others go on. `signals.json` and its changes:
 `rpps rx`.
 
+gpu=True: signals that can be grouped (rp.profile.group: their demod says everything and every step of the profile
+runs on a device) are received together, a process a group; the others as before. A signal's status says which:
+"gpu" the group's number, or "host" why not. gpu="require": `add` refuses a signal that can't be grouped. A grouped
+signal differs from one of its own: no backlog, and its messages' positions are those of the pass that gave them.
+
 Processes start by forkserver where there is one, else spawn (a script needs its `if __name__ == "__main__"` guard).
 """
 import json
@@ -20,6 +25,7 @@ import multiprocessing
 import os
 import queue
 import signal
+import time
 import traceback
 from pathlib import Path
 
@@ -46,55 +52,144 @@ class _Bits:
             self.f.write(np.packbits(self.rest).tobytes())
         self.f.close()
 
-def _work(key, demod, Fs, cf, folder, again, packets, paths, effort, nice, inbox, outbox):
-    """A signal's process: blocks from inbox until None, its files written, packets and status to outbox"""
-    signal.signal(signal.SIGINT, signal.SIG_IGN) # (Ctrl-C is the parent's: it ends the signals, their frames out)
-    bits = log = None
-    try:
-        if nice and hasattr(os, "nice"):
-            os.nice(nice)
-        import rpps as rp
-        for d in paths:
-            rp.add_config_path(d)
-        rp.set_effort(effort)
-        data = None
+class _Output:
+    """What one signal gives: its files, its capture packets, its counts"""
+    def __init__(self, key, folder, again, packets, outbox):
+        self.key, self.packets, self.outbox = key, packets, outbox
+        self.bits = self.log = self.rules = None
         if folder is not None:
             Path(folder).mkdir(parents=True, exist_ok=True)
-            data = bits = _Bits(Path(folder)/"bits.bin", "ab" if again else "wb")
-            log = open(Path(folder)/"messages.jsonl", "a" if again else "w")
-        dec = rp.profile.Decoder.from_demod(demod, Fs, cf=cf, data=data)
-        rules, sent = None, 0
+            self.bits = _Bits(Path(folder)/"bits.bin", "ab" if again else "wb")
+            self.log = open(Path(folder)/"messages.jsonl", "a" if again else "w")
 
-        def take(msgs):
-            nonlocal rules
-            if log is not None and msgs:
-                log.write("".join(json.dumps(m.to_dict()) + "\n" for m in msgs))
-                log.flush()
-            if packets and msgs:
-                if rules is None:
-                    rules = rp.profile.load(dec.name, **dec.params).capture
-                if out := rules.packets(msgs):
-                    outbox.put(("packets", key, out))
+    def take(self, msgs, name, params):
+        if self.log is not None and msgs:
+            self.log.write("".join(json.dumps(m.to_dict()) + "\n" for m in msgs))
+            self.log.flush()
+        if self.packets and msgs:
+            if self.rules is None:
+                from .profile import load
+                self.rules = load(name, **params).capture
+            if out := self.rules.packets(msgs):
+                self.outbox.put(("packets", self.key, out))
+
+    def say(self, kind, counts):
+        self.outbox.put((kind, self.key, counts | {"bits": 0 if self.bits is None else self.bits.count}))
+
+    def close(self):
+        for f in (self.bits, self.log):
+            if f is not None:
+                f.close()
+
+def _setup(paths, effort, nice):
+    """A worker process before its work -> rpps"""
+    signal.signal(signal.SIGINT, signal.SIG_IGN) # (Ctrl-C is the parent's: it ends the signals, their frames out)
+    if nice and hasattr(os, "nice"):
+        os.nice(nice)
+    import rpps as rp
+    for d in paths:
+        rp.add_config_path(d)
+    rp.set_effort(effort)
+    return rp
+
+def _why(e):
+    return {"state": "failed", "why": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()}
+
+def _work(key, demod, Fs, cf, folder, again, packets, paths, effort, nice, inbox, outbox):
+    """A signal's process: blocks from inbox until None, its files written, packets and status to outbox"""
+    out = None
+    try:
+        rp = _setup(paths, effort, nice)
+        out = _Output(key, folder, again, packets, outbox)
+        dec = rp.profile.Decoder.from_demod(demod, Fs, cf=cf, data=out.bits)
+        sent = 0
 
         def counts():
             s = dec.status
-            return {k: s[k] for k in ("state", "why", "messages", "good", "failed", "load")} | \
-                {"bits": 0 if bits is None else bits.count}
+            return {k: s[k] for k in ("state", "why", "messages", "good", "failed", "load")}
 
         while (item := inbox.get()) is not None:
             start, x = item
-            take(dec.feed(x, start=start))
+            out.take(dec.feed(x, start=start), dec.name, dec.params)
             sent += 1
             if sent % settings.receive.STATUS_BLOCKS == 0:
-                outbox.put(("status", key, counts()))
-        take(dec.close())
-        outbox.put(("done", key, counts()))
+                out.say("status", counts())
+        out.take(dec.close(), dec.name, dec.params)
+        out.say("done", counts())
     except Exception as e:
-        outbox.put(("failed", key, {"state": "failed", "why": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()}))
+        outbox.put(("failed", key, _why(e)))
     finally:
-        for f in (bits, log):
-            if f is not None:
-                f.close()
+        if out is not None:
+            out.close()
+
+def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox):
+    """A group's process: from inbox ("add", key, folder, again, packets, offset), ("remove", key), (start, samples) and
+    None for the end"""
+    rows, members = {}, {} # {key: row}, {row: [_Output, counts]}
+    try:
+        _setup(paths, effort, nice)
+        from .group import Group
+        group = Group(plan, Fs, cf=cf)
+        load, sent = None, 0
+
+        def counts(c):
+            state = "locked" if c["good"] or (not c["messages"] and c["any"]) else "searching"
+            return {"state": state, "why": None, **{k: c[k] for k in ("messages", "good", "failed")}, "load": load}
+
+        def take(got):
+            for r, (bits, msgs) in got.items():
+                out, c = members[r]
+                if out.bits is not None:
+                    out.bits(bits)
+                c["any"] |= bool(len(bits))
+                c["messages"] += len(msgs)
+                c["good"] += sum(m.crc_ok is True for m in msgs)
+                c["failed"] += sum(m.crc_ok is False for m in msgs)
+                out.take(msgs, plan.profile, dict(plan.params))
+
+        def done(key):
+            r = rows.pop(key)
+            out, c = members.pop(r)
+            group.remove(r)
+            out.say("done", counts(c))
+            out.close()
+
+        while (item := inbox.get()) is not None:
+            if item[0] == "add":
+                _, key, folder, again, packets, offset = item
+                r = group.free()
+                group.add(r, offset)
+                rows[key] = r
+                members[r] = [_Output(key, folder, again, packets, outbox),
+                              {"messages": 0, "good": 0, "failed": 0, "any": False}]
+            elif item[0] == "remove":
+                done(item[1])
+            else:
+                start, x = item
+                t = time.perf_counter()
+                take(group.feed(x, start=start))
+                span = len(x)/Fs
+                load = (time.perf_counter() - t)/span if load is None else 0.9*load + 0.1*(time.perf_counter() - t)/span
+                sent += 1
+                if sent % settings.receive.STATUS_BLOCKS == 0:
+                    for out, c in members.values():
+                        out.say("status", counts(c))
+        take(group.close())
+        for key in list(rows):
+            done(key)
+    except Exception as e:
+        for key in rows:
+            outbox.put(("failed", key, _why(e)))
+        outbox.put(("group failed", None, _why(e)))
+    finally:
+        for out, _ in members.values():
+            out.close()
+
+class _Group:
+    """The parent's side of a group's process"""
+    def __init__(self, plan, number, process, inbox):
+        self.plan, self.number, self.process, self.inbox = plan, number, process, inbox
+        self.keys = set()
 
 def folder_name(key, demod, cf):
     mhz = ((cf or 0.0) + demod.get("offset", 0.0))/1e6
@@ -106,9 +201,13 @@ class Receiver:
     Fs, cf: the samples'; out: the directory the signals write into (None: nothing written); packets: give the signals'
     capture packets back from `feed`; drop: a signal that is behind loses the block (counted in its status "dropped": a
     radio), instead of `feed` waiting for it (a file), and runs below this process (settings.receive.NICE: the stream is
-    read first)"""
-    def __init__(self, Fs, cf=None, out=None, packets=False, drop=False):
+    read first); gpu: True, group what can be on a GPU; "require", and refuse what can't (see the module)"""
+    def __init__(self, Fs, cf=None, out=None, packets=False, drop=False, gpu=False):
+        if gpu not in (False, True, "require"):
+            raise ValueError(f'gpu: True, False or "require", not {gpu!r}')
         self.Fs, self.cf, self.packets, self.drop = float(Fs), cf, bool(packets), bool(drop)
+        self.gpu = gpu
+        self._groups, self._numbers = [], 0
         self.out = None if out is None else Path(out)
         method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
         self._mp = multiprocessing.get_context(method)
@@ -120,22 +219,52 @@ class Receiver:
 
     def add(self, key, demod, backlog=None):
         """Start receiving a signal from the next block on. demod: what rp.profile.Decoder.from_demod takes; backlog:
-        the samples fed just before, which it is given first (one found late)"""
-        from .._config import current
-        from .._effort import level
+        the samples fed just before, which it is given first (one found late; not by a grouped one)"""
         if key in self._closing: # (its files are still being written)
             self._wait(key)
         if key in self._signals:
             raise ValueError(f"signal {key} is being received: remove it first")
+        plan = None
+        if self.gpu:
+            from .group import plan as group_plan
+            plan = group_plan(demod, self.Fs, cf=self.cf)
+            if isinstance(plan, str) and self.gpu == "require":
+                raise ValueError(f"signal {key} can't be received on a GPU: {plan}")
         folder = None if self.out is None else str(self.out/folder_name(key, demod, self.cf))
+        again = folder in self._folders
+        self._folders.add(folder)
+        self.status[key] = {"state": "starting", "profile": demod["profile"], "folder": folder, "from": self.position,
+                            "dropped": 0}
+        if plan is not None and not isinstance(plan, str):
+            g = self._group(plan)
+            g.keys.add(key)
+            self._signals[key] = (g.process, g.inbox)
+            self.status[key]["gpu"] = g.number
+            self._put(key, g.process, g.inbox, ("add", key, folder, again, self.packets, float(demod.get("offset", 0.0))))
+            return
+        if plan is not None:
+            self.status[key]["host"] = plan
+        inbox = self._inbox()
+        p = self._start(_work, inbox, key, dict(demod), self.Fs, self.cf, folder, again, self.packets)
+        self._signals[key] = (p, inbox)
+        n = 0 if backlog is None else len(backlog)
+        self.status[key]["from"] = self.position - n
+        if n:
+            self._put(key, p, inbox, (self.position - n, np.asarray(backlog, np.complex64)))
+
+    def _inbox(self):
         # (a radio's: room for what comes while a receiver works through its backlog)
-        inbox = self._mp.Queue(max(settings.receive.QUEUE, int(settings.receive.LIVE_SECONDS*self.Fs/65536))
-                               if self.drop else settings.receive.QUEUE)
+        return self._mp.Queue(max(settings.receive.QUEUE, int(settings.receive.LIVE_SECONDS*self.Fs/65536))
+                              if self.drop else settings.receive.QUEUE)
+
+    def _start(self, work, inbox, *args):
+        """A worker process: work(*args, paths, effort, nice, inbox, outbox)"""
+        from .._config import current
+        from .._effort import level
         paths = [str(d) for d in reversed(current._EXTRA)] # (added in code: the workers add them again, in order)
-        p = self._mp.Process(target=_work, daemon=True, args=(key, dict(demod), self.Fs, self.cf, folder,
-                                                              folder in self._folders, self.packets,
-                                                              paths, level(),
-                                                              settings.receive.NICE if self.drop else 0, inbox, self._results))
+        p = self._mp.Process(target=work, daemon=True, args=(*args, paths, level(),
+                                                             settings.receive.NICE if self.drop else 0, inbox,
+                                                             self._results))
         had = {v: os.environ.get(v) for v in THREADS}
         try:
             for v in THREADS: # (a worker a signal: a BLAS thread each. Set where the user has not)
@@ -145,13 +274,21 @@ class Receiver:
             for v, value in had.items():
                 if value is None:
                     os.environ.pop(v, None)
-        self._folders.add(folder)
-        self._signals[key] = (p, inbox)
-        n = 0 if backlog is None else len(backlog)
-        self.status[key] = {"state": "starting", "profile": demod["profile"], "folder": folder, "from": self.position - n,
-                            "dropped": 0}
-        if n:
-            self._put(key, p, inbox, (self.position - n, np.asarray(backlog, np.complex64)))
+        return p
+
+    def _group(self, plan):
+        """A group with a row for a signal of this plan: one running, else a new one"""
+        for g in self._groups:
+            if g.plan.joins(plan) and len(g.keys) < settings.group.ROWS and g.process.is_alive():
+                return g
+        inbox = self._inbox()
+        self._numbers += 1
+        g = _Group(plan, self._numbers, self._start(_work_group, inbox, plan, self.Fs, self.cf), inbox)
+        self._groups.append(g)
+        return g
+
+    def _grouped(self, key):
+        return next((g for g in self._groups if key in g.keys), None)
 
     def __contains__(self, key):
         return key in self._signals
@@ -163,14 +300,18 @@ class Receiver:
         """The next block to every signal -> [(key, [capture packets])] that have come since the last call"""
         x = np.asarray(samples, np.complex64)
         item = (self.position, x)
-        for key, (p, inbox) in list(self._signals.items()):
+        to = {} # {inbox: (process, its signals)}: a group's gets the block once
+        for key, (p, inbox) in self._signals.items():
+            to.setdefault(inbox, (p, []))[1].append(key)
+        for inbox, (p, keys) in to.items():
             if self.drop:
                 try:
                     inbox.put_nowait(item)
                 except queue.Full:
-                    self.status[key]["dropped"] += len(x)
+                    for key in keys:
+                        self.status[key]["dropped"] += len(x)
             else:
-                self._put(key, p, inbox, item)
+                self._put(keys[0], p, inbox, item)
         self.position += len(x)
         return self.poll()
 
@@ -191,6 +332,10 @@ class Receiver:
             p, inbox = self._signals.pop(key)
             inbox.cancel_join_thread()
             self.status[key].update(state="failed", why=f"its process ended ({p.exitcode})")
+            if (g := self._grouped(key)) is not None: # (the others of its group with it)
+                self._groups.remove(g)
+                for other in g.keys - {key}:
+                    self._gone(other)
 
     def _read(self, wait=None):
         """Take what the signals have said"""
@@ -203,10 +348,17 @@ class Receiver:
             if kind == "packets":
                 self._found.append((key, value))
                 continue
+            if kind == "group failed":
+                continue
             self.status[key].update(value)
             if kind == "failed" and key in self._signals:
                 p, inbox = self._signals.pop(key)
                 inbox.cancel_join_thread()
+                if (g := self._grouped(key)) is not None:
+                    g.keys.discard(key)
+                    if g.keys:
+                        continue
+                    self._groups.remove(g)
                 p.join()
             elif kind == "done":
                 self.status[key]["state"] = "done"
@@ -220,31 +372,42 @@ class Receiver:
         return out
 
     def remove(self, key, wait=True):
-        """Stop a signal: what its profile holds comes out, its files close. -> its last packets, as `feed` gives them.
-        wait False: don't wait for it (a radio's loop): its packets and last status come with later calls"""
+        """Stop a signal: what its profile holds comes out, its files close (a grouped one's is dropped). -> its last
+        packets, as `feed` gives them. wait False: don't wait for it (a radio's loop): its packets and last status come
+        with later calls"""
         if key in self._signals:
-            p, inbox = self._signals.pop(key)
-            self._closing[key] = [p, inbox, True]
+            self._end(key)
         if wait and key in self._closing:
             self._wait(key)
         return self.poll()
 
+    def _end(self, key):
+        p, inbox = self._signals.pop(key)
+        g = self._grouped(key)
+        self._closing[key] = [p, inbox, [None] if g is None else [("remove", key)], g]
+        if g is not None:
+            g.keys.discard(key)
+            if not g.keys: # (its last: the process ends)
+                self._groups.remove(g)
+                self._closing[key][2:] = [[("remove", key), None], None]
+
     def _reap(self, key, timeout=0.0):
         """Move a removed signal's end on: send it, and drop the process once it has said it is done"""
-        p, inbox, unsent = self._closing[key]
-        if unsent:
+        p, inbox, unsent, group = self._closing[key]
+        while unsent:
             try:
-                inbox.put(None, timeout=timeout) if timeout else inbox.put_nowait(None)
-                self._closing[key][2] = False
+                inbox.put(unsent[0], timeout=timeout) if timeout else inbox.put_nowait(unsent[0])
+                unsent.pop(0)
             except queue.Full:
-                pass
+                break
         if self.status[key]["state"] not in ("done", "failed") and not p.is_alive():
             self._read(wait=0.2)
             if self.status[key]["state"] not in ("done", "failed"):
                 inbox.cancel_join_thread()
                 self.status[key].update(state="failed", why=f"its process ended ({p.exitcode})")
         if self.status[key]["state"] in ("done", "failed"):
-            p.join()
+            if group is None: # (its process was this signal's own, or ends with it)
+                p.join()
             del self._closing[key]
 
     def _wait(self, key):
@@ -254,10 +417,15 @@ class Receiver:
                 self._read(wait=0.05)
 
     def close(self):
-        """Stop every signal -> the last packets"""
+        """Stop every signal -> the last packets (grouped ones too give out what they hold)"""
+        for g in list(self._groups):
+            keys = [k for k in self._signals if k in g.keys]
+            for i, key in enumerate(keys):
+                p, inbox = self._signals.pop(key)
+                self._closing[key] = [p, inbox, [None] if i == 0 else [], None]
+            self._groups.remove(g)
         for key in list(self._signals):
-            p, inbox = self._signals.pop(key)
-            self._closing[key] = [p, inbox, True]
+            self._end(key)
         for key in list(self._closing):
             self._wait(key)
         return self.poll()

@@ -71,6 +71,11 @@ class PunctureRows:
     def push(self, soft, flush=False):
         return self.core._puncture_rows(self, soft, bool(flush))
 
+    def restart(self, row):
+        """Row `row` as at the start of a stream: undecided"""
+        self.core.clear_row(self.fifo[0], row, 4*self.F)
+        self.core.clear_row(self.state, row, 32)
+
     def backlog(self):
         """Whether values wait for room in the output: after a flush, push(None, True) until none do (a read)"""
         s, = self.core.run([], reads=[(self.state, np.uint32, 8*self.rows)])

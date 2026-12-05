@@ -22,9 +22,15 @@ class _BitRows:
         start = np.zeros((self.rows, 8), np.uint32)
         start[:, 0] = history # (zeros before the stream)
         core.write(self.state, start)
+        self.start = start[0]
 
     def push(self, bits, flush=False):
         return self.core._bit_rows(self, bits, bool(flush))
+
+    def restart(self, row):
+        """Row `row` as at the start of a stream"""
+        self.core.clear_row(self.fifo[0], row, 4*self.F)
+        self.core.clear_row(self.state, row, 32, self.start)
 
     def states(self):
         s, = self.core.run([], reads=[(self.state, np.uint32, 8*self.rows)])

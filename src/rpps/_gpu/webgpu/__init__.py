@@ -1,6 +1,7 @@
 """The WebGPU backend (wgpu-py): `Backend` gathers the operations of the modules here, each with its .wgsl file"""
 from .core import Core
 from .decode import Decode
+from .downconvert import Downconvert
 from .fft import FFT
 from .framing import Framing
 from .front import Front
@@ -13,5 +14,6 @@ from .track import Track
 from .wire import Wire
 
 
-class Backend(Decode, Front, FFT, Region, Track, Wire, Rows, Loops, Stream, Puncture, Framing, Core):
+class Backend(Decode, Front, FFT, Region, Track, Wire, Rows, Loops, Stream, Puncture, Framing,
+              Downconvert, Core):
     name = "wgpu"
