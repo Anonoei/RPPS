@@ -15,6 +15,7 @@ de-interleaving and Reed-Solomon: none of that is here.
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import mhz  # noqa: E402
+from pysdrlib import units
 import sys
 from types import SimpleNamespace
 
@@ -174,7 +175,7 @@ def recover(x, Fs, cf, lower, verbose=True, refine=2, block=BLOCK_FIELDS):
     say = print if verbose else (lambda *a, **k: None)
     f_pilot, over = find_pilot(x, Fs, cf, lower)
     off = f_pilot - (lower + PILOT_OFFSET)
-    say(f"Pilot at {f_pilot/1e6:.6f} MHz: {over:.1f} dB over the data, {off:+.0f} Hz from where it should be "
+    say(f"Pilot at {units.format(f_pilot, 'Hz', precision=6, prefix='M')}: {over:.1f} dB over the data, {off:+.0f} Hz from where it should be "
         f"({off/(lower + PILOT_OFFSET)*1e6:+.1f} ppm; the HackRF's clock and the broadcaster's together)")
     y, lock = to_symbol_rate_signal(x, Fs, cf, f_pilot)
     err = np.array(list(lock.errs)[20:])
@@ -267,7 +268,7 @@ def main():
     a = ap.parse_args()
     Fs, cf, lower = a.fs*1e6, a.cf*1e6, a.lower*1e6
     x = np.fromfile(a.path, np.complex64)
-    print(f"{a.path}: {len(x)/Fs:.2f} s at {Fs/1e6:g} MS/s, centre {cf/1e6:g} MHz, channel {a.lower:g}-{a.lower + 6:g} MHz")
+    print(f"{a.path}: {len(x)/Fs:.2f} s at {units.format(Fs, 'S/s')}, centre {units.format(cf, 'Hz')}, channel {a.lower:g}-{a.lower + 6:g} MHz")
     r = recover(x, Fs, cf, lower)
     if a.plot:
         import matplotlib

@@ -9,6 +9,7 @@ sub-audible (<300 Hz), voice (300-3000 Hz) and high (>3 kHz) bands, the stronges
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import khz, mhz  # noqa: E402
+from pysdrlib import units
 import rpps as rp
 
 import numpy as np
@@ -80,7 +81,7 @@ def main(argv=None):
     if ft is None:
         print("carrier present for less than 1 s"); return
     cts = min(CTCSS, key=lambda t: abs(t - ft["tone"]))
-    print(f"{a.freq:.4f} MHz: carrier present {100*ft['frac']:.0f}% of the time; deviation rms {np.std(dev)/1e3:.2f} kHz")
+    print(f"{a.freq:.4f} MHz: carrier present {100*ft['frac']:.0f}% of the time; deviation rms {units.format(np.std(dev), 'Hz', precision=2, prefix='k')}")
     print(f"  audio energy: <300 Hz {ft['low']:.0f}%, 300-3000 Hz {ft['voice']:.0f}%, >3 kHz {ft['high']:.0f}%; strongest tone below 260 Hz {ft['tone']:.1f} Hz (nearest CTCSS {cts} Hz), {ft['tone_db']:.0f} dB over the band median")
     print(f"  syllabic ratio (2-8 Hz / 8-30 Hz envelope modulation) {ft['syl']:.1f}   (speech is typically > 2; a steady tone or noise is < 1)")
     if a.wav:

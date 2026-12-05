@@ -22,6 +22,7 @@ import wave
 from types import SimpleNamespace
 
 import numpy as np
+from pysdrlib import units
 
 import rpps as rp
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
@@ -250,7 +251,7 @@ def acquire(args):
         return freq
     sig = max(near, key=lambda s: s.snr)
     # The survey's centre is the middle of its occupied band; FM is symmetric so that is the carrier
-    print(f"Locked to {sig.freq/1e6:.4f} MHz ({sig.width/1e3:.0f} kHz wide, SNR {sig.snr:.1f} dB)")
+    print(f"Locked to {units.format(sig.freq, 'Hz', precision=4, prefix='M')} ({units.format(sig.width, 'Hz', precision=0, prefix='k')} wide, SNR {sig.snr:.1f} dB)")
     return sig.freq
 
 # ---------------------------------------------------------------------------------------------- receive
@@ -357,7 +358,7 @@ def run(args):
             now = time.time()
             if now - t_status >= 2.0:
                 pll = pll_now
-                parts = [f"rx {nin/(time.monotonic() - t_mono)/1e6:.3f} MS/s", f"carrier {(cf - fo)/1e6:9.4f} MHz", f"AFC {afc:+6.0f} Hz",
+                parts = [f"rx {units.format(nin/(time.monotonic() - t_mono), 'S/s', precision=3, prefix='M')}", f"carrier {(cf - fo)/1e6:9.4f} MHz", f"AFC {afc:+6.0f} Hz",
                          f"load {busy/(now - t_status)*100:3.0f}%", f"queue {q.qsize():2d}"]
                 if speaker.proc:
                     parts.append(f"buf {speaker.fill*1000:4.0f} ms, {speaker.underruns} underruns, in {speaker.produced/(time.monotonic() - speaker.t_first)*100:6.2f}% of real time")

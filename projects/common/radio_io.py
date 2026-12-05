@@ -20,6 +20,7 @@ import os
 import sys
 
 import numpy as np
+from pysdrlib import units
 import pysdrlib
 
 LADDER = [round(1 - i/12, 4) for i in range(13)] # gain fractions, highest first: the descent the clipping searches take (about 7 dB a rung on a HackRF, 6 on a B210)
@@ -125,7 +126,7 @@ def open_radio(cf=2437e6, fs=20e6, remote=None, driver=None, gain=DEFAULT_GAIN, 
     got = sdr.get_rx_sample_rate()
     if got and abs(got - fs) > 1e-3*fs: # a radio that only has fixed rates (an RX-888) snaps to the nearest: the scripts' filters and timing are for `fs`, so a radio that cannot run at it is the wrong one
         sdr.close()
-        raise RuntimeError(f"{getattr(sdr, 'id', None) or sdr.NAME} runs at {got/1e6:g} MS/s, not the {fs/1e6:g} requested: pick another radio (--radio DRIVER, --serial, --label)")
+        raise RuntimeError(f"{getattr(sdr, 'id', None) or sdr.NAME} runs at {units.format(got, 'S/s')}, not the {fs/1e6:g} requested: pick another radio (--radio DRIVER, --serial, --label)")
     antenna = os.environ.get("RPPS_ANTENNA")
     if antenna:
         sdr.set_rx_antenna(antenna)

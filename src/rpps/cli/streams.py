@@ -8,7 +8,7 @@ from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
 from .common import (_params, _configured, _options, _capture, _capture_args, _device, _hz, _time, _count, _size, _rate,
-                     _hold, _gain)
+                     _hold, _gain, _units)
 
 def cmd_rx(args):
     """Receive a capture (or a radio, --device) with a profile: the data bits out, as bytes (most significant bit first)
@@ -177,7 +177,7 @@ def _rx_signals(args):
             if key not in running:
                 rx.add(key, demod)
                 running[key] = demod
-                names[key] = f"{key} {(src.cf + demod['offset'])/1e6:.4f} MHz {demod['profile']}"
+                names[key] = f"{key} {_units().format((src.cf + demod['offset']), 'Hz', precision=4, prefix='M')} {demod['profile']}"
                 note("added", key, **rx.status[key])
                 say(f"+ {names[key]}{_where(rx.status[key])}")
         for s in f.signals:
@@ -261,7 +261,7 @@ def _explain(rp, args):
     for key, (group, why) in explain(demods, Fs, cf=cf).items():
         d = demods[key]
         where = f"GPU group {group}" if group is not None else f"host: {why}"
-        print(f"{key} {((cf or 0.0) + d.get('offset', 0.0))/1e6:.4f} MHz {d['profile']}: {where}")
+        print(f"{key} {_units().format(((cf or 0.0) + d.get('offset', 0.0)), 'Hz', precision=4, prefix='M')} {d['profile']}: {where}")
     for s in f.signals:
         if f.demod(s) is None:
             print(f"{s['id']}: not received ({'skipped' if s.get('skip') else 'no profile'})")
@@ -297,7 +297,7 @@ def _summary(f):
             continue
         got = c["received"]
         ids = ", ".join(map(str, c["ids"][:6])) + (", ..." if len(c["ids"]) > 6 else "")
-        lines.append(f"{(cf + c['offset'])/1e6:.4f} MHz {c['profile']}: " +
+        lines.append(f"{_units().format((cf + c['offset']), 'Hz', precision=4, prefix='M')} {c['profile']}: " +
                      _counts({"state": "done", **got}) + f" (signal{'s' if len(c['ids']) > 1 else ''} {ids})")
     if unnamed:
         lines.append(f"{unnamed} channel{'s' if unnamed > 1 else ''} not identified")
@@ -381,7 +381,8 @@ def cmd_record(args):
             with status.Status(lambda: said(now[0]) if now[0] else "starting", show=args.status) as line:
                 try:
                     out = pysdrlib.record(sdr, args.out, args.fmt, samples=args.samples, seconds=args.seconds, gain=gain,
-                                          gain_db=db, progress=lambda r: progress(r) or line.update())
+                                          gain_db=db, description=args.description,
+                                          progress=lambda r: progress(r) or line.update())
                 except KeyboardInterrupt: # (the file is closed: what was recorded stands)
                     out = now[0]
         finally:
@@ -466,7 +467,7 @@ def cmd_tx(args):
             sink.close()
         if status is not None:
             status.close()
-    print(f"{args.out or args.device}: {n_out} samples at {enc.Fs:g} Hz ({n_in} bytes"
+    print(f"{args.out or args.device}: {n_out} samples at {_units().format(enc.Fs, 'Hz')} ({n_in} bytes"
           + (f" in {enc.count} packets" if packets else "") + f" through {args.profile})")
     return 0
 
@@ -546,7 +547,7 @@ def cmd_monitor(args):
         log.write(json.dumps({"event": event, "id": key, **info}, default=str) + "\n")
         log.flush()
         name = mon.names.get(key, f"signal {key}") if key is not None else "monitor"
-        words = {"appeared": lambda: f"appeared at {(src.cf + info['offset'])/1e6:.4f} MHz, {info['width']/1e3:.4g} kHz wide",
+        words = {"appeared": lambda: f"appeared at {_units().format((src.cf + info['offset']), 'Hz', precision=4, prefix='M')}, {info['width']/1e3:.4g} kHz wide",
                  "identified": lambda: info["profile"] or f"not identified ({info['unsolved']})",
                  "receiving": lambda: "receiving" + _where(info), "stopped": lambda: _counts(info), "gone": lambda: "gone",
                  "stalled": lambda: "nothing good lately: identifying again", "waiting": lambda: f"waiting: {info['why']}",
@@ -631,6 +632,7 @@ def add_record(sub):
     p.add_argument("--gain", type=_gain, default=None, help="receive gain, a fraction 0-1 of its range, decibels (30dB) "
                    "or auto (default: the radio's own)")
     p.add_argument("--fmt", help="sample format (default: what the output's extension names, else cf32)")
+    p.add_argument("--description", help="what the recording is (SigMF only)")
     p.add_argument("--seconds", type=_time, help="stop after this long")
     p.add_argument("--samples", type=_count, help="stop after this many samples")
     p.add_argument("--until-stopped", action="store_true", help="record until Ctrl-C")

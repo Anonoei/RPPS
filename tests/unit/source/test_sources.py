@@ -157,7 +157,7 @@ def test_an_old_pysdrlib_is_refused_by_name(monkeypatch):
     """A source refuses a pysdrlib older than it needs with the version and the fix, rather than giving samples """
     pysdrlib = pytest.importorskip("pysdrlib")
     monkeypatch.setattr(pysdrlib, "__version__", "0.7.0")
-    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.7\.1, this is 0\.7\.0"):
+    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.7\.2, this is 0\.7\.0"):
         rp.source.formats.get("cf32")
 
 def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path):
@@ -223,4 +223,15 @@ def test_device_finds_its_gain_and_takes_what_was_discovered():
     found = next(d for d in pysdrlib.find("sim", virtual=True))
     src = rp.source.Device(found, cf=1e8, Fs=1e6)
     assert src.sdr.state["open"]
+    src.close()
+
+def test_sigmf_sink_description_and_frequency_edges(tmp_path):
+    pytest.importorskip("pysdrlib")
+    with rp.source.Sink("cf32", tmp_path/"d.sigmf", Fs=2e6, cf=100e6, description="roof", extra={"core:author": "me"}) as sink:
+        sink.write(np.zeros(100, np.complex64))
+        sink.annotate(label="a", start=0, count=10, freq=(99.9e6, 100.1e6))
+    src = rp.source.SigMF(tmp_path/"d.sigmf")
+    assert src.meta.description == "roof"
+    note = src.annotations[0]
+    assert (note["core:freq_lower_edge"], note["core:freq_upper_edge"]) == (99.9e6, 100.1e6)
     src.close()

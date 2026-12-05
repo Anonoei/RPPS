@@ -19,6 +19,7 @@ import sys
 import rpps as rp
 
 import numpy as np
+from pysdrlib import units
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import db, mhz_range, seconds  # noqa: E402
@@ -80,7 +81,7 @@ def tune_band(sdr, lo, hi, seconds=2.0):
     chs, _, _ = channel_watch.channels(x, FS, cf, cf - STEP/2, cf + STEP/2, 12.5e3, 0.02, 8.0, 0.01, 10.0)
     chs = [c for c in chs if not c["spur"] and abs(c["freq"]*1e6 - cf) > 400e3]
     if not chs:
-        return None, f"no signal at {cf/1e6:.1f} MHz to tune on"
+        return None, f"no signal at {units.format(cf, 'Hz', precision=1, prefix='M')} to tune on"
     sig = max(chs, key=lambda c: c["peak"])["freq"]*1e6
     fr, P = gain_search._spectrum(x, FS, cf); pw = 10**(P/10)
     best = None
@@ -94,7 +95,7 @@ def tune_band(sdr, lo, hi, seconds=2.0):
         return None, "no empty band"
     gain, rows = gain_search.search(sdr, cf, FS, (sig - 15e3, sig + 15e3), (best[1], best[1] + 400e3), verbose=False)
     r = max(rows, key=lambda r: r.score)
-    return gain, f"signal {sig/1e6:.4f} MHz, empty {best[1]/1e6:.2f}-{(best[1] + 400e3)/1e6:.2f} MHz: SNR {r.snr:.1f} dB, clip {r.clip:.0e}, {len(r.artifacts)} artifact lines"
+    return gain, f"signal {units.format(sig, 'Hz', precision=4, prefix='M')}, empty {best[1]/1e6:.2f}-{(best[1] + 400e3)/1e6:.2f} MHz: SNR {r.snr:.1f} dB, clip {r.clip:.0e}, {len(r.artifacts)} artifact lines"
 
 
 def main(argv=None):
@@ -136,7 +137,7 @@ def main(argv=None):
                     lab, ft, aud = classify(x, FS, cf, c["freq"]*1e6)
                     line = f"   {c['freq']:9.4f} MHz  duty {100*c['duty']:5.1f}%  +{c['peak']:4.1f} dB  {lab}"
                     if ft:
-                        line += f"   (dev {ft.get('dev', 0)/1e3:.1f} kHz, voice band {ft['voice']:.0f}%, syllabic {ft['syl']:.1f})"
+                        line += f"   (dev {units.format(ft.get('dev', 0), 'Hz', precision=1, prefix='k')}, voice band {ft['voice']:.0f}%, syllabic {ft['syl']:.1f})"
                     if aud is not None and a.wav_dir:
                         path = Path(a.wav_dir)/f"{c['freq']:.4f}_{lab.split()[0].lower()}.wav"; write_wav(path, *aud); line += f"  -> {path}"
                     print(line, flush=True); results.append((c["freq"], lab, c["duty"], c["peak"]))

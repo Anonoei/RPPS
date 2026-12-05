@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import numpy as np
+from pysdrlib import units
 
 RADIO_PPM = 25.0       # A radio's own reference (TCXOs: 0.5-2.5 ppm; HackRF and RTL-SDR crystals 10-50)
 DISCIPLINED_PPM = 0.05 # One locked to an external reference or a GPSDO
@@ -115,7 +116,7 @@ class Calibration:
     def __str__(self):
         out = f"radio reference {self.ppm:+.3f} +- {self.ppm_sigma:.3f} ppm"
         if self.lo_sigma > 0 or self.lo_error:
-            out += f", LO {self.lo_error/1e3:+.3f} +- {self.lo_sigma/1e3:.3f} kHz"
+            out += f", LO {self.lo_error/1e3:+.3f} +- {units.format(self.lo_sigma, 'Hz', precision=3, prefix='k')}"
         out += f" ({len(self.used)} references" + (f", {len(self.ambiguous)} ambiguous" if self.ambiguous else "") + ")"
         return out
 
@@ -143,7 +144,7 @@ def fit(references, context=None, prior=None):
             centre, sd = cal.frequency(r.measured)
             if sd < r.raster/4: # The rest pins it: the raster point it is on
                 resolved.append(FrequencyReference(r.measured, round(centre/r.raster)*r.raster, None, r.sigma,
-                                                   f"{r.what} (on the {r.raster/1e3:g} kHz raster)"))
+                                                   f"{r.what} (on the {units.format(r.raster, 'Hz')} raster)"))
                 done.append(r)
         if not done:
             break
@@ -249,9 +250,9 @@ def main():
     cal = calibrate(src, seconds=a.seconds)
     for r in cal.used:
         print(f"  {r.what}: " + (f"{r.ppm:+.3f} +- {r.sigma:.3f} ppm" if isinstance(r, RateReference) else
-                                f"seen at {r.measured/1e6:.6f} MHz, is at {r.true/1e6:.6f} MHz"))
+                                f"seen at {units.format(r.measured, 'Hz', precision=6, prefix='M')}, is at {units.format(r.true, 'Hz', precision=6, prefix='M')}"))
     for r, could in cal.ambiguous:
-        print(f"  {r.what}: on the {r.raster/1e3:g} kHz raster, but could be any of {', '.join(f'{v/1e6:.4f}' for v in could)} MHz")
+        print(f"  {r.what}: on the {units.format(r.raster, 'Hz')} raster, but could be any of {', '.join(f'{v/1e6:.4f}' for v in could)} MHz")
     if not cal.used:
         print("no references found (an LTE cell 1.4 to 20 MHz wide in the capture)")
         return 1

@@ -17,6 +17,7 @@ import sys
 from types import SimpleNamespace
 
 import numpy as np
+from pysdrlib import units
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import mhz  # noqa: E402
@@ -112,7 +113,7 @@ def main():
     print(f"\nBest: gain {gain:.2f}: SNR {best.snr:.1f} dB, rms {best.rms:.2f}, clip {best.clip:.0e}, "
           f"{len(best.artifacts)} artifact lines")
     if best.common_lines:
-        print("Lines present at most settings (not the gain's doing): " + ", ".join(f"{f/1e6:.3f} MHz" for f in best.common_lines))
+        print("Lines present at most settings (not the gain's doing): " + ", ".join(f"{units.format(f, 'Hz', precision=3, prefix='M')}" for f in best.common_lines))
     print(f"  flag: --gain {gain:.2f}")
 
 if __name__ == "__main__":

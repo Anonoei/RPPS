@@ -23,6 +23,7 @@ import json
 import sys
 
 import numpy as np
+from pysdrlib import units
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import db, mhz, microseconds, seconds  # noqa: E402
@@ -193,7 +194,7 @@ def synth(seed=1, snr_db=0.0, seconds=20.0, fs=50e3, fc=407.6125e6):
     td = np.array(rows["target"]) - off
     sig = np.full(len(rx), crlb_sigma(snr_db, 2000.0, 8000.0, seconds)*10)  # 10x the bound: multipath and calibration are not free
     p, cov, ax, r = locate(rx, td, sig)
-    print(f"{len(rx)} receivers, {seconds:.0f} s at {snr_db:+.0f} dB SNR, fs {fs/1e3:.0f} kS/s")
+    print(f"{len(rx)} receivers, {seconds:.0f} s at {snr_db:+.0f} dB SNR, fs {units.format(fs, 'S/s', precision=0, prefix='k')}")
     print("true delays vs target [ns]:", np.round(true_tdoa(tx, rx)*1e9, 1))
     print("measured, calibrated  [ns]:", np.round(td*1e9, 1), " (offsets removed:", np.round(off*1e9, 0), ")")
     err = np.linalg.norm(p - tx)

@@ -31,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
+from pysdrlib import units
 
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
@@ -351,7 +352,7 @@ class Watch:
             self.dip_at = None; self.dumps += 1
             data = np.concatenate(list(self.ring)); name = HERE.parents[1]/"data"/"atsc"/f"dip_ch{self.ch}_{time.strftime('%H%M%S')}.cf32"
             def save():
-                data.tofile(name); self.mon.log("watch", f"yield dip: {len(data)/FS:.1f} s of raw samples saved to {name} (centre {live.centre(self.ch)/1e6:.3f} MHz, lower edge {live.lower_edge(self.ch)} MHz, {FS/1e6:.0f} MS/s)")
+                data.tofile(name); self.mon.log("watch", f"yield dip: {len(data)/FS:.1f} s of raw samples saved to {name} (centre {units.format(live.centre(self.ch), 'Hz', precision=3, prefix='M')}, lower edge {live.lower_edge(self.ch)} MHz, {units.format(FS, 'S/s', precision=0, prefix='M')})")
             threading.Thread(target=save, daemon=True).start()
 
     def _spectrum(self, b):

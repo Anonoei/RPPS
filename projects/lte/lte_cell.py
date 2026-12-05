@@ -15,6 +15,7 @@ Sample rates: 1.92 MS/s per 1.4 MHz of bandwidth: 1.92 (FFT 128), 3.84 (256), 7.
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import khz, mhz  # noqa: E402
+from pysdrlib import units
 import sys
 
 import numpy as np
@@ -129,7 +130,7 @@ def main(argv=None):
     fs, cf = a.fs*1e6, a.cf*1e6
     nfft = int(round(fs/SCS))
     x = np.fromfile(a.path, np.complex64).astype(np.complex128)
-    print(f"{a.path}: {len(x)/fs:.2f} s at {fs/1e6:g} MS/s, centre {cf/1e6:g} MHz, FFT {nfft}")
+    print(f"{a.path}: {len(x)/fs:.2f} s at {units.format(fs, 'S/s')}, centre {units.format(cf, 'Hz')}, FFT {nfft}")
     nominal = a.carrier*1e6 - cf
     offsets = nominal + np.arange(-a.span*1e3, a.span*1e3 + 1, a.step*1e3)
     t0 = None
@@ -142,7 +143,7 @@ def main(argv=None):
         ratio, off, _ = best_per_root[r]
         print(f"  root {ROOTS[r]} (N_ID2 = {r}): best offset {off/1e3:+8.1f} kHz from the capture centre, ratio {ratio:6.1f}")
     ratio, off, r, fold = res[0]
-    print(f"  -> N_ID2 = {r}, carrier appears {off/1e3:+.1f} kHz from the centre = {(cf + off)/1e6:.4f} MHz "
+    print(f"  -> N_ID2 = {r}, carrier appears {units.format(off, 'Hz', precision=1, prefix='k', sign=True)} from the centre = {units.format((cf + off), 'Hz', precision=4, prefix='M')} "
           f"({(cf + off)/1e6 - a.carrier:+.4f} MHz from the nominal {a.carrier} MHz)")
     n_id2 = r
     # --- timing: occurrences of the PSS every 5 ms, from the fold's peak
@@ -186,7 +187,7 @@ def main(argv=None):
           f"(spread {np.std([d[1] for d in dfs]):.0f}; must be within +-{SCS/2:.0f})")
     off_tot = off + df
     y = x*np.exp(-2j*np.pi*off_tot*t)
-    print(f"  carrier at {(cf + off_tot)/1e6:.5f} MHz; nominal {a.carrier} MHz => {(cf + off_tot - a.carrier*1e6)/1e3:+.2f} kHz "
+    print(f"  carrier at {units.format((cf + off_tot), 'Hz', precision=5, prefix='M')}; nominal {a.carrier} MHz => {units.format((cf + off_tot - a.carrier*1e6), 'Hz', precision=2, prefix='k', sign=True)} "
           f"({(cf + off_tot - a.carrier*1e6)/(a.carrier*1e6)*1e6:+.1f} ppm: the HackRF's clock and the cell's together)")
     # --- stage 3: SSS at each PSS occurrence
     seqs = {(n1, h): sss_sequence(n1, n_id2, h) for n1 in range(168) for h in (0, 1)}

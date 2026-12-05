@@ -91,7 +91,7 @@ def test_tx_writes_what_rx_receives(tmp_path, capsys):
     (tmp_path/"in.bin").write_bytes(payload)
     assert cli.main(["tx", "ble/adv", str(tmp_path/"ble.cf32"), "--rate", "1e6", "--in", str(tmp_path/"in.bin"),
                      "--packet", "20", "--field", "type=2"]) == 0
-    assert "samples at 4e+06 Hz" in capsys.readouterr().out
+    assert "samples at 4 MHz" in capsys.readouterr().out
     x = np.fromfile(tmp_path/"ble.cf32", np.complex64)
     p = rp.profile.load("ble/adv")
     outs = p.rx()(rp.Data(x, Fs=4e6, sps=4, flush=True)) # one per packet (gap_s apart, the first after one too)
@@ -295,8 +295,9 @@ def test_identify_reads_symbols_in_any_sample_format(fmt, tmp_path, capsys):
 def test_record_writes_a_radios_samples(tmp_path, capsys):
     pytest.importorskip("pysdrlib")
     assert cli.main(["record", str(tmp_path/"r.sigmf"), "--device", "sim", "--fs", "2M", "--cf", "100M", "--samples", "10k",
-                     "--gain", "20dB"]) == 0
+                     "--gain", "20dB", "--description", "a test"]) == 0
     src = rp.source.SigMF(tmp_path/"r.sigmf")
+    assert src.meta.description == "a test"
     assert (src.Fs, src.cf, len(src)) == (2e6, 100e6, 10000)
     src.close()
     with pytest.raises(SystemExit, match="--until-stopped"):

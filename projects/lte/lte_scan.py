@@ -28,6 +28,7 @@ import types
 from collections import Counter
 
 import numpy as np
+from pysdrlib import units
 from rpps.signal.sample import resample_poly
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
@@ -426,7 +427,7 @@ def main(argv=None):
         for carrier, cls, run in cands:
             print(f"\n=== {carrier:.1f} MHz, {cls[0]} MHz class ===", flush=True)
             path, fs, cf, g, clip = capture(sdr, carrier, cls, a.seconds, tune=not a.no_tune, keep=a.keep, psd=psd)
-            print(f"  gain {g:.2f}, clipped {clip:.0e}; capture {a.seconds:g} s at {fs/1e6:g} MS/s, centre {cf/1e6:.2f} MHz")
+            print(f"  gain {g:.2f}, clipped {clip:.0e}; capture {a.seconds:g} s at {units.format(fs, 'S/s')}, centre {units.format(cf, 'Hz', precision=2, prefix='M')}")
             info = identify(path, fs, cf, carrier, asn=a.asn)
             print("  " + describe(carrier, info))
             entry = dict(carrier=carrier, bw=cls[0], gain=g, clip=clip)

@@ -1,13 +1,14 @@
 """Sample file formats, as pysdrlib names them: a complex format is named by the bits of its I (or Q) alone, as in SigMF
 
     ci8t ci16t ci32t   complex two's complement integers (8, 16 and 32 bit I and Q)
+    cui8 cui16 cui32   complex unsigned integers
     cf16 cf32 cf64     complex floats (cf32 is two float32: numpy's complex64; cf64 is complex128)
     i8t.. ui8.. f32..  real samples
 `rp.source.formats.ls()` lists them.
 """
 # pysdrlib is imported when a format is first asked for: `import rpps` works without it (codes, profiles, analysis)
 
-NEED = (0, 7, 1) # The oldest pysdrlib sources and sinks take (pyproject.toml)
+NEED = (0, 7, 2) # The oldest pysdrlib sources and sinks take (pyproject.toml)
 
 def pysdrlib():
     """The pysdrlib module, refused (ImportError) when it is older than NEED"""

@@ -7,7 +7,7 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
-- pysdrlib 0.7.1 or newer is required.
+- pysdrlib 0.7.2 or newer is required.
 - `rp.source.SigMFSink` is gone: `rp.source.Sink(fmt, "name.sigmf", Fs=..., cf=..., context=...)`, with
   `sink.annotate(...)` for annotations. The name needs a `.sigmf` suffix.
 - `rp.source.SigMF` reads with pysdrlib: `.meta` is pysdrlib's `Meta`, `.captures` are (first sample, frequency) pairs,
@@ -63,7 +63,8 @@ what to use instead.
   a file or SigMF.
 - The command line takes values with units (`--fs 2.4M`, `--seconds 500ms`), and `--gain` also `30dB` or `auto`.
 - `rp.source.Device` and `DeviceSink` take a `pysdrlib.Radio` or `DeviceInfo`; `rx_gain` also decibels or `"auto"`.
-  `Sink` takes `Fs`, `cf`, `context`, `digital_gain` and `extra`, and its format from the extension.
+  `Sink` takes `Fs`, `cf`, `context`, `digital_gain`, `description` and `extra`, and its format from the extension;
+  `annotate` takes frequency edges. `rpps record --description`.
 - A `code_blocks` code type: a message segmented into code blocks, each with its own check and arguments.
 - An `encapsulation` resource: PDUs in packets that fill frames, fragmented where they do not fit.
 

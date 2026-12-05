@@ -15,6 +15,7 @@ import sys
 from collections import Counter
 
 import numpy as np
+from pysdrlib import units
 import rpps as rp
 from rpps.signal.sample import resample_poly
 from rpps.signal.filters import low_pass
@@ -167,7 +168,7 @@ class Tsbk:
 
     def report(self):
         for i in sorted(self.iden):
-            b, st, k, sl = self.iden[i]; print(f"  channel table {i}: base {b/1e6:.4f} MHz, step {st/1e3:g} kHz {k}" + (f"  <- {sl} slots per carrier (TDMA)" if sl > 1 else ""))
+            b, st, k, sl = self.iden[i]; print(f"  channel table {i}: base {units.format(b, 'Hz', precision=4, prefix='M')}, step {units.format(st, 'Hz')} {k}" + (f"  <- {sl} slots per carrier (TDMA)" if sl > 1 else ""))
         if self.sys:
             f = self.freq(self.sys["ch"]); print(f"  network: WACN {self.sys['wacn']:#x}, system ID {self.sys['sysid']:#x}" + (f", control channel {f:.4f} MHz" if f else ""))
         for sy, rf, si, ch in sorted(self.rfss):

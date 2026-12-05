@@ -554,15 +554,16 @@ class Sink:
     annotation where samples are missing; blocks of two sample rates are refused. `annotate` marks samples of your own.
     scale: samples in [-1, 1) are stored at the format's full scale (FileSink's `scale`, the inverse of File's)
     clip: saturate what is out of range instead of failing (FileSink counts it in `clipped` and warns when closed)
-    digital_gain, extra: SigMF only, FileSink's (samples stored multiplied, which reading divides out; your own
-    "namespace:name" metadata)
+    digital_gain, description, extra: SigMF only, FileSink's (samples stored multiplied, which reading divides out;
+    what the recording is; more global fields: your own "namespace:name", and `core:` ones it doesn't write)
     """
     def __init__(self, fmt, path, scale=True, append=False, clip=True, Fs=None, cf=None, context=None, digital_gain=None,
-                 extra=None):
+                 extra=None, description=None):
         fmt = None if fmt is None else fmts.get(fmt).name
         pysdrlib = fmts.pysdrlib()
         self._sink = pysdrlib.FileSink(path, fmt, append=append, open=True, clip=clip, scale=scale, rate=Fs, freq=cf,
-                                       context=context, digital_gain=digital_gain, extra=extra)
+                                       context=context, digital_gain=digital_gain, extra=extra,
+                                       description=description)
         self.fmt = self._sink.fmt
         from .sigmf import Followed # (sigmf builds on this module)
         self._followed = Followed() if self._sink.sigmf else None
@@ -582,9 +583,9 @@ class Sink:
         """Samples that were saturated"""
         return self._sink.clipped
 
-    def annotate(self, comment=None, start=None, count=None, label=None, **fields):
-        """Mark samples in a SigMF recording's metadata (FileSink.annotate)"""
-        self._sink.annotate(comment, start, count, label, **fields)
+    def annotate(self, comment=None, start=None, count=None, label=None, freq=None, **fields):
+        """Mark samples in a SigMF recording's metadata (FileSink.annotate; freq: (lower, upper) edges on the air, Hz)"""
+        self._sink.annotate(comment, start, count, label, freq=freq, **fields)
         return self
 
     def write(self, data):

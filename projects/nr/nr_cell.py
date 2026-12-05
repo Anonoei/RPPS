@@ -20,6 +20,7 @@ Sample rate: anything; each centre is resampled to 30.72 MS/s (a 30 MHz span) ar
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import khz, mhz, mhz_span, seconds  # noqa: E402
+from pysdrlib import units
 from math import gcd
 
 import numpy as np
@@ -186,8 +187,8 @@ def main(argv=None):
         y = to_rate(x, fs, c)
         for scs in (khz(v)*1e3 for v in a.scs.split(",")):
             groups = cells(pss_search(y, scs))
-            print(f"\ncentre {c/1e6:+.2f} MHz, SCS {scs/1e3:.0f} kHz: "
-                  + (", ".join(f"N_ID2 {n} at {(c + f)/1e6:+.3f} MHz x{len(ts)} ({m:.2f})" for m, f, n, ts in groups[:4]) or "no repeating PSS"))
+            print(f"\ncentre {units.format(c, 'Hz', precision=2, prefix='M', sign=True)}, SCS {units.format(scs, 'Hz', precision=0, prefix='k')}: "
+                  + (", ".join(f"N_ID2 {n} at {units.format((c + f), 'Hz', precision=3, prefix='M', sign=True)} x{len(ts)} ({m:.2f})" for m, f, n, ts in groups[:4]) or "no repeating PSS"))
             for m, f, n, ts in groups:
                 if m < a.min_metric:
                     break
@@ -196,7 +197,7 @@ def main(argv=None):
                 nid1, s1, s2, med = sss_decode(y, scs, n, off, starts)
                 ok = nid1 is not None and s1 > 2*s2 - med and s1 > 0.5
                 found += ok
-                print(f"  SSB at {(c + off)/1e6:+.4f} MHz" + (f" ({a.cf + (c + off)/1e6:.4f} MHz)" if a.cf else "") +
+                print(f"  SSB at {units.format((c + off), 'Hz', precision=4, prefix='M', sign=True)}" + (f" ({units.format(a.cf + (c + off), 'Hz', precision=4, prefix='M')})" if a.cf else "") +
                       f": N_ID2 {n}, {per}, {len(starts)} seen, PSS {fm:.2f}; SSS N_ID1 {nid1} "
                       f"({s1:.2f}, next {s2:.2f}, median {med:.2f}) => " + (f"PCI {3*nid1 + n}" if ok else "no clear SSS"))
     return 0 if found else 1

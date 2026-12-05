@@ -12,6 +12,7 @@ SIB1 lists. A weaker cell may be found and still not decode under a stronger one
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import khz, mhz  # noqa: E402
+from pysdrlib import units
 import pprint
 from collections import Counter
 
@@ -30,7 +31,7 @@ def n_rb_of(fs):
     """The resource blocks that fill the FFT of this sample rate"""
     nfft = int(round(fs/SCS))
     if nfft not in N_RB:
-        raise ValueError(f"{fs/1e6:g} MS/s is not an LTE rate (1.92, 3.84, 7.68, 15.36, 23.04, 30.72)")
+        raise ValueError(f"{units.format(fs, 'S/s')} is not an LTE rate (1.92, 3.84, 7.68, 15.36, 23.04, 30.72)")
     return N_RB[nfft]
 
 def search(x, fs, offset=0.0, span=50e3):
@@ -172,7 +173,7 @@ def main(argv=None):
     print(f"{a.path}: {len(x)/fs:.2f} s at {a.fs:g} MS/s, centre {a.cf:g} MHz")
     found = search(x, fs, offset=offset, span=span)
     for c in found:
-        print(f"  cell {c['pci']:3d}: {c['duplex'].upper()}, carrier {(a.cf*1e6 + c['offset'])/1e6:.5f} MHz, {c['level_db']:+.1f} dB, "
+        print(f"  cell {c['pci']:3d}: {c['duplex'].upper()}, carrier {units.format((a.cf*1e6 + c['offset']), 'Hz', precision=5, prefix='M')}, {c['level_db']:+.1f} dB, "
               f"SSS {c['sss']:.2f}")
     pcis = a.pci or [c["pci"] for c in found]
     if not pcis:

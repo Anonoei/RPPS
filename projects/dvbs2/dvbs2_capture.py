@@ -13,6 +13,7 @@ import sys
 from fractions import Fraction
 
 import numpy as np
+from pysdrlib import units
 import rpps as rp
 
 FILE = "data/capture_100000000.cs16"
@@ -37,7 +38,7 @@ def main():
                             for st in [rp.base.Stream(Fs)] for i, b in zip(range(blocks), src(1024*16))])
         det = rp.sync.detect(x[:2**16], ch.Fs)
         if det is None or det.mod not in ("qpsk", "8psk"):
-            print(f"signal {j}: {s.mid/1e6:+.3f} MHz: not QPSK/8PSK ({det and det.mod})", flush=True)
+            print(f"signal {j}: {units.format(s.mid, 'Hz', precision=3, prefix='M', sign=True)}: not QPSK/8PSK ({det and det.mod})", flush=True)
             continue
         r = Fraction(4*det.baud/ch.Fs).limit_denominator(400) # to 4 samples per symbol, near enough: the timing tracks the rest
         y = np.asarray((rp.Data(x, Fs=ch.Fs, flush=True) + rp.signal.sample.re.Polyphase(r.numerator, r.denominator)).data)
@@ -50,8 +51,8 @@ def main():
         kinds = sorted({(f["modcod"], f["pilots"]) for f in heads})
         bb = est.get("dvbs2_bb", {"frames": 0, "crc_failed": 0})
         tm, cr = est.get("timing", {}), est.get("carrier", {})
-        print(f"signal {j}: {s.mid/1e6:+.3f} MHz, {det.baud/1e6:.4f} MBd, roll-off {beta}: timing {tm.get('ppm', 0) or 0:+.0f} ppm, "
-              f"carrier {(cr.get('frequency') or 0)*det.baud/1e3:+.1f} kHz; {len(heads)} PLHEADERs {kinds}, "
+        print(f"signal {j}: {units.format(s.mid, 'Hz', precision=3, prefix='M', sign=True)}, {units.format(det.baud, 'Bd', precision=4, prefix='M')}, roll-off {beta}: timing {tm.get('ppm', 0) or 0:+.0f} ppm, "
+              f"carrier {units.format((cr.get('frequency') or 0)*det.baud, 'Hz', precision=1, prefix='k', sign=True)}; {len(heads)} PLHEADERs {kinds}, "
               f"{bb['frames']} BBHEADERs with a good CRC, {bb['crc_failed']} bad, {len(out)} data bits", flush=True)
 
 if __name__ == "__main__":

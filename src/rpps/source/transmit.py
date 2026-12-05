@@ -50,7 +50,9 @@ class DeviceSink:
         if isinstance(data, base.data._Data):
             Fs = data.meta.Fs
             if Fs and self.Fs and abs(Fs - self.Fs) > 1e-6*self.Fs:
-                raise ValueError(f"DeviceSink: a block at {Fs:g} Hz, the device transmits at {self.Fs:g} Hz (resample first)")
+                from pysdrlib import units
+                raise ValueError(f"DeviceSink: a block at {units.format(Fs, 'Hz')}, the device transmits at "
+                                 f"{units.format(self.Fs, 'Hz')} (resample first)")
             data = data.data
         x = np.asarray(data, dtype=np.complex64)
         if self.scale != 1.0:

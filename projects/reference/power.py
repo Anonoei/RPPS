@@ -22,6 +22,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from pysdrlib import units
 
 KT0 = -174.0  # dBm/Hz: thermal noise at 290 K
 
@@ -84,7 +85,7 @@ def tone_dbfs(x, Fs, offset=0.0, span=None):
     span = Fs/10 if span is None else span
     near = [s for s in sv if abs(s.peak_freq - offset) <= span and s.carrier is not None]
     if not near:
-        raise ValueError(f"no tone within {span/1e3:g} kHz of {offset/1e3:+g} kHz")
+        raise ValueError(f"no tone within {units.format(span, 'Hz')} of {units.format(offset, 'Hz', sign=True)}")
     return max(s.carrier for s in near)
 
 
@@ -93,7 +94,7 @@ def _report(lv, src):
     print(lv)
     if ctx is not None and ctx.gains:
         at = ", ".join(f"{k} {v:g} dB" for k, v in ctx.gains.items() if v is not None)
-        print(f"  at {at}, {ctx.freq/1e6:.3f} MHz: it holds only there")
+        print(f"  at {at}, {units.format(ctx.freq, 'Hz', precision=3, prefix='M')}: it holds only there")
     print(f"pysdrlib: sdr.set_level_calibration({lv.offset:+.2f}, accuracy={lv.accuracy:.2f})")
 
 

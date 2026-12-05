@@ -12,6 +12,7 @@ the previous one. `--wav` writes the demodulated bursts (silence between) for li
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import db, mhz, milliseconds  # noqa: E402
+from pysdrlib import units
 import rpps as rp
 
 import numpy as np
@@ -81,7 +82,7 @@ def main(argv=None):
         print("no bursts"); return rows
     ms = np.array([r["ms"] for r in rows])
     print(f"{len(rows)} bursts >= {a.min_ms:g} ms in {len(x)/fs0:.0f} s; duration median {np.median(ms):.0f} ms, range {ms.min():.0f}-{ms.max():.0f}; median peak {np.median([r['peak'] for r in rows]):.1f} dB over the channel floor")
-    print(f"envelope cv {st['cv']:.2f}; carrier {a.freq + st['centre']/1e6:.5f} MHz (measured; true ~ /1.000015 for the HackRF clock: {(a.freq + st['centre']/1e6)/1.000015:.5f}); deviation sd {st['dev']/1e3:.2f} kHz; 99% bw {st['bw']/1e3:.1f} kHz")
+    print(f"envelope cv {st['cv']:.2f}; carrier {units.format(a.freq + st['centre'], 'Hz', precision=5, prefix='M')} (measured; true ~ /1.000015 for the HackRF clock: {(a.freq + st['centre']/1e6)/1.000015:.5f}); deviation sd {units.format(st['dev'], 'Hz', precision=2, prefix='k')}; 99% bw {units.format(st['bw'], 'Hz', precision=1, prefix='k')}")
     h, _ = np.histogram(st["fi"], bins=np.arange(-8e3, 8.1e3, 1e3)); print("instantaneous frequency histogram, 1 kHz bins -8..8 kHz:", h.tolist())
     tonal = [r for r in rows if r["q"] > 8]
     print(f"tonal bursts (peak/median > 8): {len(tonal)} of {len(rows)}")

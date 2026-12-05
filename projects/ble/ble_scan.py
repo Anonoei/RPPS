@@ -16,6 +16,7 @@ import time
 from collections import Counter, defaultdict
 
 import numpy as np
+from pysdrlib import units
 
 import rpps as rp
 from rpps.signal.sample import resample_poly
@@ -73,7 +74,7 @@ def main(argv=None):
             for r in pk:
                 r["channel"] = ch
             packets += pk
-            print(f"channel {ch} ({FREQ[ch]/1e6:.0f} MHz): gain {g}, clipped {clip:.0e}, {dur:.1f} s: {len(pk)} packets with a valid CRC-24 ({n_aa} access addresses found)", flush=True)
+            print(f"channel {ch} ({units.format(FREQ[ch], 'Hz', precision=0, prefix='M')}): gain {g}, clipped {clip:.0e}, {dur:.1f} s: {len(pk)} packets with a valid CRC-24 ({n_aa} access addresses found)", flush=True)
     finally:
         if sdr:
             sdr.close()

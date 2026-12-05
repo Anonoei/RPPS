@@ -30,7 +30,9 @@ class Followed:
         if self.Fs is None:
             self.Fs = m.Fs
         elif m.Fs and self.Fs and abs(m.Fs - self.Fs) > 1e-9*self.Fs:
-            raise ValueError(f"a recording has one sample rate, {self.Fs:g} Hz, and this block is at {m.Fs:g} Hz")
+            from pysdrlib import units
+            raise ValueError(f"a recording has one sample rate, {units.format(self.Fs, 'Hz')}, and this block is at "
+                             f"{units.format(m.Fs, 'Hz')}")
         st = m.stream
         if self.context is None and st.rx is not None: # How the source received: kept, and whether its samples were put right
             self.context = st.rx

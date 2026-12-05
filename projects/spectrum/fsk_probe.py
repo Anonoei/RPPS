@@ -12,6 +12,7 @@ Not a decoder: it says whether a decoder for a given 2-FSK system is worth writi
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import khz, mhz, seconds  # noqa: E402
+from pysdrlib import units
 
 import numpy as np
 
@@ -55,7 +56,7 @@ def main(argv=None):
         if r is None:
             print(f"{f:9.4f} MHz: carrier present for under 0.2 s"); continue
         kind = {1: "one bell (analog / noise)", 2: "TWO levels (2-FSK)", 3: "three peaks", 4: "FOUR levels (4-FSK)"}.get(len(r["peaks"]), f"{len(r['peaks'])} peaks")
-        print(f"{f:9.4f} MHz: duty {100*r['duty']:3.0f}%  levels: {kind} at {r['peaks']} Hz, sd {r['sd']/1e3:.2f} kHz  |  strongest baud-rate line {r['f0']:.0f} Hz (+{r['rel']:.0f} dB)"
+        print(f"{f:9.4f} MHz: duty {100*r['duty']:3.0f}%  levels: {kind} at {r['peaks']} Hz, sd {units.format(r['sd'], 'Hz', precision=2, prefix='k')}  |  strongest baud-rate line {r['f0']:.0f} Hz (+{r['rel']:.0f} dB)"
               + (f" ~ {r['known']} baud: {KNOWN[r['known']]}" if r["known"] else ""))
         out[f] = r
     return out
