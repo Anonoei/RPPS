@@ -7,7 +7,7 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
-- pysdrlib 0.7.2 or newer is required.
+- pysdrlib 0.7.3 or newer is required.
 - `rp.source.SigMFSink` is gone: `rp.source.Sink(fmt, "name.sigmf", Fs=..., cf=..., context=...)`, with
   `sink.annotate(...)` for annotations. The name needs a `.sigmf` suffix.
 - `rp.source.SigMF` reads with pysdrlib: `.meta` is pysdrlib's `Meta`, `.captures` are (first sample, frequency) pairs,
@@ -16,6 +16,9 @@ what to use instead.
   (`--cf 409M --fs 4M --span 150k --seconds 500ms`; were MHz and kHz). Centre frequencies and rates under 1 kHz are
   refused. `nr_cell --centres` / `--scs` and `voice_scan --bands` likewise (`118M-174M`).
 - `projects/common/record.py` is `python -m rpps record`.
+- `rp.source.Socket` is UDP only. Raw I/Q over TCP is `rp.source.Device("tcpiq://host:port", Fs=...,
+  sample_format=...)`, which takes pysdrlib's tcpiq layouts, and drops the oldest samples (reported) when read too
+  slowly rather than holding the sender back.
 - The project scripts write captures as `.cf32` (they were named `.cf64`, which means complex128): rename your own.
 - `rpps.link.gse` (`GSE`, `pack`) and the step `{"link": "gse", "protocols": [...]}` are the encapsulation operator and
   its definition: `{"link": "encapsulation", "name": "gse", "keep": {"protocol": [...]}}`, `rp.link.Encapsulation("gse")`,
@@ -59,12 +62,15 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
-- `rpps record <out> --device <radio> --cf <Hz> --fs <Hz> --seconds <s>`: a radio's samples, a pysdrlib server's too, into
-  a file or SigMF.
+- `rpps record <radio> --freq <Hz> --rate <S/s> -t <s> -o <out>`: `pysdrlib record`, with its options: a radio here or a
+  pysdrlib server's into a file or SigMF; with no `-n`, `-t` or `--size`, until Ctrl-C or SIGTERM.
 - The command line takes values with units (`--fs 2.4M`, `--seconds 500ms`), and `--gain` also `30dB` or `auto`.
 - `rp.source.Device` and `DeviceSink` take a `pysdrlib.Radio` or `DeviceInfo`; `rx_gain` also decibels or `"auto"`.
   `Sink` takes `Fs`, `cf`, `context`, `digital_gain`, `description` and `extra`, and its format from the extension;
-  `annotate` takes frequency edges. `rpps record --description`.
+  `annotate` takes frequency edges.
+- The project scripts read their captures through `rp.source`, so any format an extension names, and SigMF, works.
+- The scripts' `--gain` (adsb, channel_watch, fm_rx, p25_monitor) also takes `30dB` or `auto`, and `--serial` /
+  `--label` pick a local radio too.
 - A `code_blocks` code type: a message segmented into code blocks, each with its own check and arguments.
 - An `encapsulation` resource: PDUs in packets that fill frames, fragmented where they do not fit.
 

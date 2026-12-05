@@ -14,6 +14,7 @@ Sample rates: 1.92 MS/s per 1.4 MHz of bandwidth: 1.92 (FFT 128), 3.84 (256), 7.
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import khz, mhz  # noqa: E402
 from pysdrlib import units
 import sys
@@ -129,7 +130,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     fs, cf = a.fs*1e6, a.cf*1e6
     nfft = int(round(fs/SCS))
-    x = np.fromfile(a.path, np.complex64).astype(np.complex128)
+    x = capture_file.load(a.path).astype(np.complex128)
     print(f"{a.path}: {len(x)/fs:.2f} s at {units.format(fs, 'S/s')}, centre {units.format(cf, 'Hz')}, FFT {nfft}")
     nominal = a.carrier*1e6 - cf
     offsets = nominal + np.arange(-a.span*1e3, a.span*1e3 + 1, a.step*1e3)

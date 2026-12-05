@@ -27,6 +27,7 @@ of a period publishes the fields the definition names (`sf`: its place in the cy
 from types import SimpleNamespace
 
 import numpy as np
+from pysdrlib import units
 
 from .. import _config
 from ..base import Stage
@@ -88,13 +89,13 @@ class BeaconDefinition:
         return BeaconDefinition(name, obj)
 
     def __repr__(self):
-        return f"<beacon {self.name}: {self.scs/1e3:g} kHz, variants {list(self.variants)}>"
+        return f"<beacon {self.name}: {units.format(self.scs, 'Hz')}, variants {list(self.variants)}>"
 
     def n_fft(self, fs):
         n = int(round(fs/self.scs))
         if abs(n*self.scs - fs) > 1 or (self.n_ffts and n not in self.n_ffts):
             have = ", ".join(f"{k*self.scs/1e6:g}" for k in self.n_ffts)
-            raise ValueError(f"{self.name}: {fs/1e6:g} MS/s is not a rate of a {self.scs/1e3:g} kHz spacing ({have} MS/s)")
+            raise ValueError(f"{self.name}: {units.format(fs, 'S/s')} is not a rate of a {units.format(self.scs, 'Hz')} spacing ({have} MS/s)")
         return n
 
     def identify(self, primary, secondary):
@@ -477,7 +478,7 @@ class Beacon(Stage):
         self.ident, self.variant = int(ident), variant
 
     def __str__(self):
-        return f"Beacon({self.spec.name}, {self.offset/1e3:+g} kHz{'' if self.ident < 0 else f', cell {self.ident}'})"
+        return f"Beacon({self.spec.name}, {units.format(self.offset, 'Hz', sign=True)}{'' if self.ident < 0 else f', cell {self.ident}'})"
 
     def takes(self, encode=True):
         return {Rep.SAMPLES}

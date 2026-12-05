@@ -32,6 +32,7 @@ from pysdrlib import units
 from rpps.signal.sample import resample_poly
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import gain_search
 import radio_io
@@ -180,7 +181,7 @@ def capture(sdr, carrier_mhz, cls, seconds, tune=True, keep=None, psd=None):
     fr = Fraction(fs/CAPTURE_FS).limit_denominator(1000)
     y = resample_poly(x, fr.numerator, fr.denominator).astype(np.complex64)
     path = Path(keep or "/tmp")/f"lte_{carrier_mhz:.1f}.cf32"
-    y.tofile(path)
+    capture_file.save(path, y, fs)
     return path, fs, cf, g, clip
 
 # ---------------------------------------------------------------------------------------------------------------- identify
@@ -236,7 +237,7 @@ def identify(path, fs, cf, carrier, asn=None, quiet=True):
     receiving it failed). `res` and `x` keep what the traffic stage needs."""
     buf = io.StringIO()
     try:
-        x = np.fromfile(path, np.complex64)
+        x = capture_file.load(path)
         offset = (carrier*1e6 - cf)
         found = lte_sib.search(x, fs, offset=offset, span=150e3)
         if not found:

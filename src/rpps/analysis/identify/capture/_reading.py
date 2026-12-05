@@ -3,6 +3,7 @@ import contextlib
 import functools
 import time
 import numpy as np
+from pysdrlib import units
 from .... import events
 from ....code import sharing
 from ... import settings
@@ -165,7 +166,7 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
     def build(ch):
         s = ch.sig
         j = index.get(id(s))
-        name = f"signal {j if j is not None else '?'}: {(cf + s.mid)/1e6:+.4f} MHz, {s.width/1e3:.0f} kHz wide"
+        name = f"signal {j if j is not None else '?'}: {units.format((cf + s.mid), 'Hz', precision=4, prefix='M', sign=True)}, {units.format(s.width, 'Hz', precision=0, prefix='k')} wide"
         t0 = time.monotonic()
         try:
             with events.on(**_about(ch.tag)), span(ch.tag, share[0], share[0] + share[1]):
@@ -183,12 +184,12 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
             parts, R = s.merged
             why = (f"each shows one rate, {R/1e3:.6g} kHz, far under its width (a spreading code's period)" if R else
                    "OFDM on one subcarrier grid and one symbol clock across them")
-            p.steps.insert(1, Step("box", f"{len(parts)} of the survey's boxes as one signal, {s.width/1e3:.0f} kHz wide: {why}",
-                                   GUESS, note="boxes " + ", ".join(f"{m/1e6:+.3f} MHz {w/1e3:.0f} kHz" for m, w in parts)))
+            p.steps.insert(1, Step("box", f"{len(parts)} of the survey's boxes as one signal, {units.format(s.width, 'Hz', precision=0, prefix='k')} wide: {why}",
+                                   GUESS, note="boxes " + ", ".join(f"{units.format(m, 'Hz', precision=3, prefix='M', sign=True)} {units.format(w, 'Hz', precision=0, prefix='k')}" for m, w in parts)))
         if getattr(s, "refit", None) and p.steps:
             m0, w0 = s.refit
-            p.steps.insert(1, Step("box", f"fitted to the signal: centre {(s.mid - m0)/1e3:+.1f} kHz, {s.width/1e3:.0f} kHz wide "
-                                          f"(the survey's box {w0/1e3:.0f} kHz)", GUESS,
+            p.steps.insert(1, Step("box", f"fitted to the signal: centre {units.format((s.mid - m0), 'Hz', precision=1, prefix='k', sign=True)}, {units.format(s.width, 'Hz', precision=0, prefix='k')} wide "
+                                          f"(the survey's box {units.format(w0, 'Hz', precision=0, prefix='k')})", GUESS,
                                    note="a fine spectrum of the capture (its 95th percentile over time), edges 10 dB under the top"))
         return p
 
@@ -290,7 +291,7 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
                 q.steps.insert(1, Step("split", f"{what} ({why})", GUESS))
             box = out[k].name.split(":")[0] # "signal 16": each carrier in it is "signal 16.1", "signal 16.2"...
             for j, q in enumerate(built):
-                q.name = f"{box}.{j + 1}: {(cf + q.signal.mid)/1e6:+.4f} MHz, {q.signal.width/1e3:.0f} kHz wide"
+                q.name = f"{box}.{j + 1}: {units.format((cf + q.signal.mid), 'Hz', precision=4, prefix='M', sign=True)}, {units.format(q.signal.width, 'Hz', precision=0, prefix='k')} wide"
             best = max(range(len(built)), key=lambda j: _reach(built[j]))
             first = out[k]
             # A box the notches split is not a signal itself, unless it solved as one and no piece did, or it holds a

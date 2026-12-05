@@ -1,5 +1,6 @@
 """A residual carrier or a waveform the linear chain does not take: telemetry, bursts, FSK (rpps.analysis.identify.capture)"""
 import numpy as np
+from pysdrlib import units
 from ._measures import _waveform_detail, carrier_share
 from ._result import FOUND, GUESS, SignalID, Step, UNSOLVED
 from .... import events
@@ -37,14 +38,14 @@ def telemetry_steps(chain, p):
           note=f"the linear chain's reading, not used: {p.steps[1].what}" if len(p.steps) > 1 else None)
     q.add("demodulate", "the phase around the carrier (a narrow loop), data on it and on subcarriers",
           detail={"subcarriers": [[f, h] for f, h in m.subcarriers], "tones": list(m.tones or [])},
-          note=("tones in the phase: " + ", ".join(f"{f/1e3:.3f} kHz" for f in m.tones)) if m.tones else None)
+          note=("tones in the phase: " + ", ".join(f"{units.format(f, 'Hz', precision=3, prefix='k')}" for f in m.tones)) if m.tones else None)
     if not t.subcarriers:
         q.add("subcarrier", "data in the phase", UNSOLVED, note="neither data on the carrier nor a subcarrier stood out")
     for s in t.subcarriers:
         d = {"freq": s.freq, "baud": s.baud, "quality": s.quality, "esn0": s.esn0, "manchester": s.manchester,
              "differential": s.differential, "rate": s.rate, "idle": s.idle}
         if not s.ok:
-            q.add("subcarrier", f"{s.freq/1e3:.3f} kHz", UNSOLVED, detail=d, note=s.why)
+            q.add("subcarrier", f"{units.format(s.freq, 'Hz', precision=3, prefix='k')}", UNSOLVED, detail=d, note=s.why)
             continue
         q.add("subcarrier", s.head(), detail=d)
         if s.idle:
@@ -159,8 +160,8 @@ def burst_steps(chain, q, x):
             q.add("fec", f"the payload of {label}", UNSOLVED, note=f"no block code laid out from its start; the bits are {v.kind}: {v.why}")
             continue
         n, d, key, rows = best
-        units = np.concatenate([r_[o:o + n] for r_ in rows for o in range(0, len(r_) - n + 1, n)])
-        found = solve_block(units, n=n, offset=0)
+        symbols_cut = np.concatenate([r_[o:o + n] for r_ in rows for o in range(0, len(r_) - n + 1, n)])
+        found = solve_block(symbols_cut, n=n, offset=0)
         if found:
             for h, g in found:
                 q.add("fec", f"{h.name} in the payload of {label}", GUESS, detail={"z": h.z, "map": str(key), "n": n},

@@ -19,6 +19,7 @@ Sample rate: anything; each centre is resampled to 30.72 MS/s (a 30 MHz span) ar
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import khz, mhz, mhz_span, seconds  # noqa: E402
 from pysdrlib import units
 from math import gcd
@@ -162,16 +163,10 @@ def burst_period(times):
         out.append(f"{len(near)//max(len(far) + 1, 1) + 1} a burst, {np.median(near):.2f} ms apart")
     return ", ".join(out)
 
-def load(path, fmt, seconds=None, fs=None):
-    if fmt == "cs16":
-        x = np.fromfile(path, np.int16, count=-1 if seconds is None else int(2*seconds*fs))
-        return x.astype(np.float32).view(np.complex64)
-    return np.fromfile(path, np.complex64, count=-1 if seconds is None else int(seconds*fs))
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path")
-    ap.add_argument("--format", choices=("cs16", "cf32"), default="cf32", help="Interleaved int16 or complex64 samples")
+    ap.add_argument("--format", choices=("cs16", "cf32"), help="Interleaved int16 or complex64 samples (default: what the file's name says, else cf32)")
     ap.add_argument("--fs", type=mhz, required=True, help="Sample rate [samples/s, as 8M]")
     ap.add_argument("--cf", type=mhz, default=0.0, help="Capture centre [Hz, as 409M], to print absolute frequencies")
     ap.add_argument("--centres", default="0", help="Comma-separated centres to search around [Hz from the capture centre, as 0,-30M,30M]")
@@ -180,7 +175,7 @@ def main(argv=None):
     ap.add_argument("--min-metric", type=float, default=0.3, help="A PSS group's mean metric to decode (noise stays ~0.15)")
     a = ap.parse_args(argv)
     fs = a.fs*1e6
-    x = load(a.path, a.format, a.seconds, fs)
+    x = capture_file.load(a.path, a.seconds, fs, fmt={"cs16": "ci16t", None: None}.get(a.format, a.format))
     print(f"{a.path}: {len(x)/fs:.3f} s at {a.fs} MS/s")
     found = 0
     for c in (mhz_span(v)*1e6 for v in a.centres.split(",")):

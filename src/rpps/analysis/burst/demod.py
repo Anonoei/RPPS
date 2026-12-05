@@ -1,6 +1,7 @@
 """Each burst acquired on its preamble and demodulated (`acquire`, `retime`, `demodulate`), and the TDMA frame and slots
 the bursts' starts show. See rpps.analysis.burst"""
 import numpy as np
+from pysdrlib import units
 
 from ..framing import frames
 from .preamble import burst_kinds, periodic_word, preamble_symbols, shared_segments
@@ -56,7 +57,7 @@ class Bursts:
         elif self.offsets and len(kinds) == 1 and self.offsets[0]:
             o = self.offsets[0]
             where = f" {o} symbols in" if o > 0 else f" {-o} symbols before the end"
-        s = (f"{len(self.bursts)} bursts ({len(ok)} demodulated), {self.mod} at {self.baud/1e3:.3f} kBd, "
+        s = (f"{len(self.bursts)} bursts ({len(ok)} demodulated), {self.mod} at {units.format(self.baud, 'Bd', precision=3, prefix='k')}, "
              + ("blind (no known symbols they share)" if not kinds else
                 f"{len(kinds[0])} known symbols{where}" if len(kinds) == 1 else
                 f"{len(kinds)} burst kinds (preambles of {', '.join(str(len(p)) for p in kinds)} symbols)"))

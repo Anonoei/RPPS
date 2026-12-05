@@ -16,6 +16,7 @@ import numpy as np
 import rpps as rp
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import p25_sync
 
@@ -93,7 +94,7 @@ def main(argv=None):
     ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="[Hz, as 409M]")
     ap.add_argument("--freq", type=mhz, nargs="+", required=True); ap.add_argument("--seconds", type=seconds, default=20.0)
     a = ap.parse_args(argv)
-    fs = a.fs*1e6; x = np.fromfile(a.file, np.complex64, count=int(fs*a.seconds))
+    fs = a.fs*1e6; x = capture_file.load(a.file, a.seconds, fs)
     for f in a.freq:
         sn, c = p25_sync.symbols(x, fs, a.cf*1e6, f*1e6)
         algs, kids, tgs, n1, n2, rs_ok, fixed = Counter(), Counter(), Counter(), 0, 0, 0, 0

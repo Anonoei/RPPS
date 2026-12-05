@@ -32,6 +32,7 @@ One Decoder for one signal; not thread-safe. A retune, a new sample rate or anot
 import time as _time
 
 import numpy as np
+from pysdrlib import units
 
 from ..errors import NoLock
 from .catalogue import info as _info, matched as _matched, picked as _picked, rolloffs as _rolloffs, searched as _searched
@@ -92,8 +93,8 @@ class Decoder:
         if self._bw is None and "baud" in self._pending.values():
             self.bw = self._widest(self.bw)
         if self.bw is not None and self.bw > self.Fs:
-            raise ValueError(f"{name} needs {self.bw/1e6:g} MHz of channel; samples at {self.Fs/1e6:g} MS/s hold "
-                             f"{self.Fs/1e6:g} MHz")
+            raise ValueError(f"{name} needs {units.format(self.bw, 'Hz')} of channel; samples at {units.format(self.Fs, 'S/s')} hold "
+                             f"{units.format(self.Fs, 'Hz')}")
         if self.req["baud"] is None and self.bw is None:
             self.bw = self.Fs
         self._load = None
@@ -149,7 +150,7 @@ class Decoder:
         Fs_req = req["Fs"]
         bw = self.bw or req["bw"]
         if self.Fs < bw:
-            raise ValueError(f"{self.name} needs {bw/1e6:g} MHz of channel; samples at {self.Fs/1e6:g} MS/s hold {self.Fs/1e6:g} MHz")
+            raise ValueError(f"{self.name} needs {units.format(bw, 'Hz')} of channel; samples at {units.format(self.Fs, 'S/s')} hold {units.format(self.Fs, 'Hz')}")
         front, Fs_mid, _ = signal.channelize(self._shift, bw, self.Fs, oversample=max(Fs_req/bw, 1.0))
         stages = [front]
         if req["input"] == "audio":

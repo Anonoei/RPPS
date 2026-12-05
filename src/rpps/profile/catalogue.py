@@ -49,6 +49,7 @@ dvbt/auto), isn't one of `candidates`' unless named; it loads by name as any doe
 import itertools
 import math
 import re
+from pysdrlib import units
 
 from .. import _config
 from ..errors import ConfigError
@@ -86,7 +87,7 @@ class ProfileInfo:
 
     def __repr__(self):
         r = self.requires
-        rate = "any rate" if r["baud"] is None else f"{r['Fs']/1e6:g} MS/s"
+        rate = "any rate" if r["baud"] is None else f"{units.format(r['Fs'], 'S/s')}"
         return f"<ProfileInfo {self.name}: {rate}, {r['input']}>"
 
 def requirements(req, values, baud=None, name="profile"):

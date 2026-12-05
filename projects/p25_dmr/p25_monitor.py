@@ -554,7 +554,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     fs = a.fs*1e6; mon = Monitor(fs, a.cf*1e6, a.ppm, a.control); stop = threading.Event()
     src = file_source(a.file, fs, stop, a.speed) if a.file else radio_source(a.cf*1e6, fs, a.gain, stop, a.remote)
-    mon.radio = dict(source=("file " + os.path.basename(a.file)) if a.file else ("radio at " + (a.remote or os.environ.get("PYSDRLIB_REMOTE")) if (a.remote or os.environ.get("PYSDRLIB_REMOTE")) else "HackRF"), cf=a.cf, fs=a.fs, usable=0.84*a.fs, gain=a.gain, ppm=a.ppm)
+    mon.radio = dict(source=("file " + os.path.basename(a.file)) if a.file else ("radio at " + (a.remote or os.environ.get("PYSDRLIB_REMOTE")) if (a.remote or os.environ.get("PYSDRLIB_REMOTE")) else "HackRF"), cf=a.cf, fs=a.fs, usable=0.84*a.fs, gain=f"{a.gain[1]:g} dB" if isinstance(a.gain, tuple) else a.gain, ppm=a.ppm)
     threading.Thread(target=run_dsp, args=(mon, src, stop), daemon=True).start()
     page = (HERE/"p25_monitor.html").read_bytes()
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(mon, page)); srv.allow_remote = a.host not in ("127.0.0.1", "localhost", "::1"); srv.daemon_threads = True

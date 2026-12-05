@@ -33,6 +33,7 @@ from types import SimpleNamespace
 import numpy as np
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import atsc_decode as ad
 import atsc_probe as ap
@@ -112,7 +113,7 @@ class Radio:
 class ReplayRadio:
     """No radio: a capture file stands in for one channel's air, paced like a real stream (`speed` x real time), other channels are noise"""
     def __init__(self, path, channel, cf_mhz, speed=1.0):
-        self.x = np.memmap(path, np.complex64, "r")
+        self.src = capture_file.source(path); self.len = self.src.max_samp
         self.channel = channel; self.file_cf = cf_mhz*1e6; self.speed = speed
         self.pos = 0; self.t = time.monotonic(); self.cf = 0.0
         self.gain_matters = False; self.lock = threading.RLock(); self.name = f"replay of {Path(path).name} as channel {channel}"; self.dropped = 0
@@ -127,11 +128,12 @@ class ReplayRadio:
     def _next(self, n):
         if abs(self.cf - self.file_cf) > 1e3:
             return (self.rng.standard_normal(n) + 1j*self.rng.standard_normal(n)).astype(np.complex64)*0.02
-        idx = (self.pos + np.arange(n)) % len(self.x)
-        s = self.pos % len(self.x)
-        out = self.x[s:s + n] if s + n <= len(self.x) else np.asarray(self.x[idx])
-        self.pos += n
-        return np.array(out, np.complex64)
+        out, got = np.empty(n, np.complex64), 0
+        while got < n: # (the capture again from its start when it ends)
+            part = self.src.peek(min(n - got, self.len - self.pos % self.len), self.pos % self.len)
+            out[got:got + len(part)] = part
+            got += len(part); self.pos += len(part)
+        return out
 
     def grab(self, seconds):
         n = int(FS*seconds)

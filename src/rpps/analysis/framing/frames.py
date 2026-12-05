@@ -16,6 +16,7 @@ Coded data under the unique word is random-looking; data that repeats (idle fram
 import math
 
 import numpy as np
+from pysdrlib import units
 
 from ...math.mask import runs
 from .. import settings
@@ -284,7 +285,7 @@ class Hit:
         self.at, self.score, self.baud, self.sps = at, score, baud, sps
 
     def __repr__(self):
-        return f"<word at sample {self.at}, score {self.score:.2f}, {self.baud/1e3:.3f} kBd>"
+        return f"<word at sample {self.at}, score {self.score:.2f}, {units.format(self.baud, 'Bd', precision=3, prefix='k')}>"
 
 def find_word(x, Fs, word, bauds, beta=0.35, segments=8, threshold=0.5, top=16):
     """Where a known symbol word (a preamble, a burst's unique word) is in baseband samples x at Fs: [Hit] best first
@@ -333,7 +334,7 @@ class Burst:
         self.start, self.stop, self.det, self.symbols = start, stop, det, symbols
 
     def __repr__(self):
-        d = f", {self.det.mod} {self.det.baud/1e3:.1f} kBd, Es/N0 {self.det.esn0:.1f} dB" if self.det is not None else ""
+        d = f", {self.det.mod} {units.format(self.det.baud, 'Bd', precision=1, prefix='k')}, Es/N0 {self.det.esn0:.1f} dB" if self.det is not None else ""
         return f"<burst {self.start}-{self.stop}{d}>"
 
 def _segments(F, min_seg, thr):

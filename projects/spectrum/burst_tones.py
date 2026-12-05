@@ -11,6 +11,7 @@ the previous one. `--wav` writes the demodulated bursts (silence between) for li
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import db, mhz, milliseconds  # noqa: E402
 from pysdrlib import units
 import rpps as rp
@@ -75,7 +76,7 @@ def main(argv=None):
     ap.add_argument("--thresh", type=db, default=10.0); ap.add_argument("--min-ms", type=milliseconds, default=6.0)
     ap.add_argument("--list", type=int, default=0, help="print the first N bursts"); ap.add_argument("--wav", help="write the demodulated bursts here")
     a = ap.parse_args(argv)
-    fs0 = a.fs*1e6; x = np.fromfile(a.file, np.complex64)
+    fs0 = a.fs*1e6; x = capture_file.load(a.file)
     z, fs = channel(x, fs0, a.cf*1e6, a.freq*1e6)
     rows, st = analyse(z, fs, a.thresh, a.min_ms)
     if not rows:

@@ -141,7 +141,7 @@ def precision(say=print, size=1 << 18):
 
 def formats(say=print, size=1 << 20):
     """How fast each I/Q file format is read into and written from complex64: {format: {"bytes" (a sample), "read",
-    "write" (Msamples/s)}}; {} without pysdrlib"""
+    "write" (Msamples/s)}}; {} where pysdrlib is too old for sources"""
     try:
         from .source.formats import pysdrlib
         pysdrlib()

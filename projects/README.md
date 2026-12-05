@@ -30,6 +30,7 @@ Any radio pysdrlib supports works. Install RPPS and pysdrlib (and `pw-play` or `
 
 ## common/
 
+- `capture_file.py`: read and write sample files through `rp.source`: the format an extension names, else cf32; SigMF too.
 - `radio_io.py`: open the radio, set gains, grab samples, count clipping, `capture_clean` (the highest non-clipping gain for bursty signals).
 - `gain_search.py`: choose the gain for a band.
 
@@ -41,7 +42,7 @@ Tries gains from 0 to 1 in steps of 0.05 and scores each: in-band SNR, minus a l
 
 ### Recording a capture
 
-    python -m rpps record data/capture.cf32 --device hackrf --cf 507M --fs 20M --seconds 0.6 --gain 0.8
+    python -m rpps record hackrf --freq 507M --rate 20M -t 0.6 --rx-gain 0.8 -o data/capture.cf32
 
 `--device` takes a radio here or on a pysdrlib server (`server/hackrf-0`). `.cf32` is complex64, which the scripts here read (`.cf64` is complex128). A name ending `.sigmf` records SigMF.
 

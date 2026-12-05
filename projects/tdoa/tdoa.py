@@ -26,6 +26,7 @@ import numpy as np
 from pysdrlib import units
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import db, mhz, microseconds, seconds  # noqa: E402
 from rpps.math import least_squares
 from rpps.signal.filters import low_pass
@@ -206,7 +207,7 @@ def synth(seed=1, snr_db=0.0, seconds=20.0, fs=50e3, fc=407.6125e6):
 
 def _channel(path, fs, cf, freq, seconds):
     import burst_tones
-    x = np.fromfile(path, np.complex64, count=int(fs*seconds))
+    x = capture_file.load(path, seconds, fs)
     return burst_tones.channel(x, fs, cf, freq)
 
 

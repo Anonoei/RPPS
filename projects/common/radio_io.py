@@ -18,9 +18,10 @@ That needs the same signal on both inputs (a splitter from one antenna to TX/RX 
 """
 import os
 import sys
+from argparse import Namespace
 
 import numpy as np
-from pysdrlib import units
+from pysdrlib import options, units
 import pysdrlib
 
 LADDER = [round(1 - i/12, 4) for i in range(13)] # gain fractions, highest first: the descent the clipping searches take (about 7 dB a rung on a HackRF, 6 on a B210)
@@ -33,10 +34,6 @@ ERRORS = (pysdrlib.err.Timeout, pysdrlib.err.StreamStalled, pysdrlib.err.Lost, p
           pysdrlib.err.ProtocolError, OSError, RuntimeError)
 
 _driver = None
-
-def _is_target(name):
-    """A pysdrlib target ("hackrf@SERIAL", "server/hackrf-0") rather than a driver name"""
-    return "@" in name or "/" in name
 
 def driver_name(driver=None, remote=None):
     """The radio to use: `driver` (a pysdrlib driver name or target), else $RPPS_RADIO, else the driver of the first radio
@@ -80,13 +77,13 @@ def device(args=None, driver=None):
             _remote_dev = pysdrlib.connect(remote, driver or os.environ.get("RPPS_RADIO"), reuse=True)
         return _remote_dev
     name = driver_name(driver)
-    return pysdrlib.open(name) if _is_target(name) else pysdrlib.device(name)
+    return pysdrlib.open(name) if pysdrlib.targets.is_target(name) else pysdrlib.device(name)
 
 _remote_dev = None
 
 def add_gain_arg(ap, default=DEFAULT_GAIN):
-    """`--gain` for an argparse parser: a fraction 0-1 of the radio's range"""
-    ap.add_argument("--gain", type=float, default=default, help=f"receive gain as a fraction of the radio's range, 0-1 (default {default})")
+    """`--gain` for an argparse parser: a fraction 0-1 of the radio's range, decibels (30dB) or auto (see `set_gain`)"""
+    ap.add_argument("--gain", type=units.parse_gain, default=default, help=f"receive gain: a fraction of the radio's range, 0-1, decibels (30dB) or auto (default {default})")
 
 def describe(sdr, channel=0):
     """The gain in effect as text: the fraction and what it came to in dB (a HackRF rounds to its steps)"""
@@ -96,9 +93,8 @@ def describe(sdr, channel=0):
 
 def add_radio_args(ap):
     """`--radio DRIVER` and `--remote ADDRESS` for an argparse parser: which radio a script uses, so two scripts (or two radios of one script) can each have their own"""
-    ap.add_argument("--radio", metavar="DRIVER", help="pysdrlib driver or target (hackrf@SERIAL, server/hackrf-0) to use (default $RPPS_RADIO, else the first radio found)")
-    ap.add_argument("--serial", help="open the radio with this serial number (a remote server lists them: `pysdrlib client ADDRESS list`)")
-    ap.add_argument("--label", help="open a radio whose label contains this")
+    options.add_device_args(ap, "--radio", dest="radio", settings=False,
+                            help="pysdrlib driver or target (hackrf@SERIAL, server/hackrf-0) to use (default $RPPS_RADIO, else the first radio found)")
     ap.add_argument("--remote", metavar="ADDRESS", help="use a radio hosted by a pysdrlib server, e.g. tcp://HOST:5555 (default $PYSDRLIB_REMOTE, else a local radio)")
 
 def channels_wanted():
@@ -108,16 +104,18 @@ def channels_wanted():
 def open_radio(cf=2437e6, fs=20e6, remote=None, driver=None, gain=DEFAULT_GAIN, program=None, serial=None, label=None, need=None, want=None):
     """Open a radio and tune it. program / serial / label / need / want say who this program is and what it needs, for a remote radio (pysdrlib >= 0.4.3): the server shows `program` next to the radio it has
     taken, `serial` / `label` pick a unit, and `need` (a radio that cannot is never used) / `want` (the nearest wins) are dicts of freq (Hz, or a (low, high) span), rate, bandwidth, channels, tx. With no
-    driver (`driver=`, $RPPS_RADIO) the server chooses the radio. A local radio ignores them. remote: a pysdrlib server address (tcp://host:5555, see `pysdrlib server`) to use a radio on another machine; defaults to the
+    driver (`driver=`, $RPPS_RADIO) the server chooses the radio. A local radio takes serial and label, and ignores the rest. remote: a pysdrlib server address (tcp://host:5555, see `pysdrlib server`) to use a radio on another machine; defaults to the
     PYSDRLIB_REMOTE environment variable, so every script that opens its radio here can be pointed at a remote one without a flag. The returned object has the same
     methods either way (initialize, start_rx, read, set_rx_gain, close...). Start it with `start_rx(sdr)`."""
     remote = remote or os.environ.get("PYSDRLIB_REMOTE")
     driver = driver or os.environ.get("RPPS_RADIO")
-    if driver and _is_target(driver): # a target says where it is itself
+    if driver and pysdrlib.targets.is_target(driver): # a target says where it is itself
         sdr = pysdrlib.open(driver)
     elif remote: # takes over a hosted radio nobody controls, else opens one; no driver: the server chooses. Already open
         choice = {k: v for k, v in dict(serial=serial, label=label, need=need, want=want).items() if v is not None}
         sdr = pysdrlib.connect(remote, driver, reuse=True, program=program, **choice)
+    elif serial or label: # chosen among the radios attached here
+        sdr = options.open_device(Namespace(serial=serial, label=label), driver)
     else:
         sdr = device(driver=driver)
         if not sdr.state["open"]:
@@ -150,8 +148,14 @@ def dual(sdr):
     return len(sdr.rx_channels) > 1
 
 def set_gain(sdr, gain, channel=0, flush=True):
-    """Set a channel's receive gain, a fraction 0-1 of the radio's range. flush: while receiving, the next read starts after the change has settled (pysdrlib discards what came before)"""
-    sdr.set_rx_gain(gain, channel=channel, flush=flush)
+    """Set a channel's receive gain, as `pysdrlib.units.parse_gain` gives it: a fraction 0-1 of the radio's range,
+    ("db", decibels), or "auto" (`find_gain` on the signal there is now). flush: while receiving, the next read starts after the change has settled (pysdrlib discards what came before)"""
+    if isinstance(gain, tuple):
+        sdr.set_rx_gain_db(gain[1], channel=channel, flush=flush)
+    elif gain == "auto":
+        sdr.find_gain(channel=channel)
+    else:
+        sdr.set_rx_gain(gain, channel=channel, flush=flush)
 
 def gain_db(sdr, channel=0):
     """The gain in effect on a channel in dB, the total over its stages (0.0 if the radio does not say)"""

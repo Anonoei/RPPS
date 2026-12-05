@@ -22,6 +22,7 @@ import rpps as rp
 from rpps.signal.sample import resample_poly
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import seconds  # noqa: E402
 import ble_adv
 import ble_parse
@@ -61,13 +62,13 @@ def main(argv=None):
     try:
         for ch in (37, 38, 39):
             if a.files:
-                x = np.fromfile(a.files.format(ch), np.complex64); g = None; clip = 0.0
+                x = capture_file.load(a.files.format(ch)); g = None; clip = 0.0
             else:
                 sdr.set_rx_freq(FREQ[ch], flush=True)
                 x20, g, clip = radio_io.capture_clean(sdr, 20e6, a.seconds, check_seconds=1.0)
                 x = resample_poly(x20.astype(np.complex64), 1, 5).astype(np.complex64)
                 if a.keep:
-                    x.tofile(Path(a.keep)/f"ble_{ch}.cf32")
+                    capture_file.save(Path(a.keep)/f"ble_{ch}.cf32", x)
             pk, n_aa = analyse(x, ch)
             dur = len(x)/4e6
             per_ch[ch] = (len(pk), n_aa, dur, g, clip)

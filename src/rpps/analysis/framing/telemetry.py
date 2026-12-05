@@ -19,6 +19,7 @@ apart from the others. Per subcarrier:
      it, and counters (a field that steps by one every frame)
 """
 import numpy as np
+from pysdrlib import units
 
 from ..modulation import pm as _pm
 from .. import settings
@@ -51,7 +52,7 @@ class Subcarrier:
 
     def head(self):
         """Where, the modulation and line code, without the bits' content"""
-        where = f"subcarrier {self.freq/1e3:.3f} kHz" if self.freq else "on the carrier"
+        where = f"subcarrier {units.format(self.freq, 'Hz', precision=3, prefix='k')}" if self.freq else "on the carrier"
         if not self.ok:
             return where
         code = ", ".join(c for c, on in (("Manchester", self.manchester), ("differential", self.differential)) if on) or "NRZ-L"

@@ -14,6 +14,7 @@ de-interleaving and Reed-Solomon: none of that is here.
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import mhz  # noqa: E402
 from pysdrlib import units
 import sys
@@ -267,7 +268,7 @@ def main():
     ap.add_argument("--plot", metavar="PNG", help="Save a figure")
     a = ap.parse_args()
     Fs, cf, lower = a.fs*1e6, a.cf*1e6, a.lower*1e6
-    x = np.fromfile(a.path, np.complex64)
+    x = capture_file.load(a.path)
     print(f"{a.path}: {len(x)/Fs:.2f} s at {units.format(Fs, 'S/s')}, centre {units.format(cf, 'Hz')}, channel {a.lower:g}-{a.lower + 6:g} MHz")
     r = recover(x, Fs, cf, lower)
     if a.plot:

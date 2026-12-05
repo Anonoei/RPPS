@@ -11,6 +11,7 @@ atsc_probe.recover() gives equalized soft symbols; this is the rest of the recei
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import sys
 import time
@@ -190,9 +191,9 @@ def main():
     ap_.add_argument("--save-soft", metavar="NPY", help="Save the soft symbols (and <name>_meta.npy) for atsc_diag.py and a quick re-run")
     a = ap_.parse_args()
     if a.chunk and not a.soft:
-        n = int(a.chunk*a.fs*1e6); total = Path(a.path).stat().st_size//8; tss = []
+        n = int(a.chunk*a.fs*1e6); total = capture_file.length(a.path); tss = []
         for k in range(0, total - n//4, n):
-            x = np.fromfile(a.path, np.complex64, count=n, offset=k*8)
+            x = capture_file.load(a.path, count=n, start=k)
             r = ap.recover(x, a.fs*1e6, a.cf*1e6, a.lower*1e6)
             if r.fs_seg is None:
                 print(f"\n--- piece at {k/(a.fs*1e6):.1f} s: no field sync, skipped"); continue
@@ -205,7 +206,7 @@ def main():
         if a.soft:
             soft = np.load(a.soft); meta = np.load(meta_path(a.soft)); fs_seg = int(meta[0])
         else:
-            x = np.fromfile(a.path, np.complex64)
+            x = capture_file.load(a.path)
             r = ap.recover(x, a.fs*1e6, a.cf*1e6, a.lower*1e6)
             if r.fs_seg is None:
                 raise SystemExit("No field sync found: not a decodable ATSC capture")

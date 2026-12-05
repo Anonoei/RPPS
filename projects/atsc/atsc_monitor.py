@@ -36,6 +36,7 @@ from pysdrlib import units
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import atsc_live as live  # noqa: E402
 import atsc_rx  # noqa: E402
@@ -352,7 +353,7 @@ class Watch:
             self.dip_at = None; self.dumps += 1
             data = np.concatenate(list(self.ring)); name = HERE.parents[1]/"data"/"atsc"/f"dip_ch{self.ch}_{time.strftime('%H%M%S')}.cf32"
             def save():
-                data.tofile(name); self.mon.log("watch", f"yield dip: {len(data)/FS:.1f} s of raw samples saved to {name} (centre {units.format(live.centre(self.ch), 'Hz', precision=3, prefix='M')}, lower edge {live.lower_edge(self.ch)} MHz, {units.format(FS, 'S/s', precision=0, prefix='M')})")
+                capture_file.save(name, data, FS, live.centre(self.ch)); self.mon.log("watch", f"yield dip: {len(data)/FS:.1f} s of raw samples saved to {name} (centre {units.format(live.centre(self.ch), 'Hz', precision=3, prefix='M')}, lower edge {live.lower_edge(self.ch)} MHz, {units.format(FS, 'S/s', precision=0, prefix='M')})")
             threading.Thread(target=save, daemon=True).start()
 
     def _spectrum(self, b):

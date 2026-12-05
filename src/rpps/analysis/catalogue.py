@@ -29,6 +29,7 @@ or a modulation alone, names nothing. Systems the features can't tell apart are 
 others (pi/4-DQPSK as 8PSK, GMSK as MSK or 2-FSK, C4FM as 4-FSK): systems list what they are seen as too.
 """
 
+from pysdrlib import units
 from .. import _config
 from ..errors import ConfigError
 
@@ -105,7 +106,7 @@ def _agrees(key, want, got, tol):
         return any(fam == w.split("/")[0] for w in wants), f"{got} decodes"
     if key == "frequency":
         ok = any(lo <= got <= hi for lo, hi in want)
-        return ok, f"{got/1e6:.3f} MHz {'in' if ok else 'outside'} its bands"
+        return ok, f"{units.format(got, 'Hz', precision=3, prefix='M')} {'in' if ok else 'outside'} its bands"
     if isinstance(want, tuple):
         lo, hi = want
         ok = lo*(1 - tol) <= got <= hi*(1 + tol)

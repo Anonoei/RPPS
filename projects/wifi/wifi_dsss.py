@@ -12,6 +12,7 @@ differential symbols; the SFD (16 bits, chance 1.5e-5); the header CRC-16 (chanc
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import mhz  # noqa: E402
 import zlib
 
@@ -155,7 +156,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("path"); ap.add_argument("--fs", type=mhz, default=20); ap.add_argument("--channel", type=int, default=0)
     a = ap.parse_args(argv)
-    x = np.fromfile(a.path, np.complex64).astype(np.complex128)
+    x = capture_file.load(a.path).astype(np.complex128)
     fs = a.fs*1e6
     bs = [(b.meta.pos, b.meta.pos + len(b)) for b in rp.Data(x, Fs=fs, flush=True) + BURST]
     print(f"{len(bs)} bursts of >= 150 us")

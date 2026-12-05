@@ -17,6 +17,7 @@ from collections import defaultdict
 import numpy as np
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import seconds  # noqa: E402
 import radio_io
 import rpps as rp
@@ -105,7 +106,7 @@ def main(argv=None):
     ap.add_argument("--keep", help="save the live capture (cf32)")
     a = ap.parse_args(argv)
     if a.file:
-        x = np.fromfile(a.file, np.complex64)
+        x = capture_file.load(a.file)
     else:
         sdr = radio_io.open_radio(cf=1090e6, fs=FS); sdr.start_rx(); time.sleep(0.2)
         try:
@@ -125,7 +126,7 @@ def main(argv=None):
             sdr.close()
         x = x.astype(np.complex64)
         if a.keep:
-            x.tofile(a.keep)
+            capture_file.save(a.keep, x, FS)
     n, ac = decode(x)
     print(f"{n} valid extended-squitter messages from {len(ac)} aircraft in {len(x)/FS:.0f} s")
     for icao, p in sorted(ac.items(), key=lambda kv: -kv[1].n):

@@ -2,6 +2,7 @@
 from collections import namedtuple
 
 import numpy as np
+from pysdrlib import units
 
 Channel = namedtuple("Channel", "front Fs decimation delay settle")
 
@@ -147,7 +148,7 @@ class Signal:
         return x.astype(np.complex64), m*self.Fs/n
 
     def describe(self):
-        bits = [f"{self.freq/1e6:+.4f} MHz", f"{self.width/1e3:.1f} kHz wide"]
+        bits = [f"{units.format(self.freq, 'Hz', precision=4, prefix='M', sign=True)}", f"{units.format(self.width, 'Hz', precision=1, prefix='k')} wide"]
         if self.snr is not None:
             bits.append(f"snr {self.snr:.1f} dB")
             if self.cn0 is not None:
@@ -165,12 +166,12 @@ class Signal:
         if self.holds:
             bits.append(f"holds {self.holds} other signal{'s' if self.holds > 1 else ''}")
         if self.over is not None:
-            bits.append(f"on the {self.over.width/1e3:.0f} kHz signal at {self.over.freq/1e6:+.4f} MHz")
+            bits.append(f"on the {units.format(self.over.width, 'Hz', precision=0, prefix='k')} signal at {units.format(self.over.freq, 'Hz', precision=4, prefix='M', sign=True)}")
         return ", ".join(bits)
 
     def __repr__(self):
         snr = "" if self.snr is None else f", snr {self.snr:.1f} dB"
-        return f"<Signal {self.mid/1e6:+.4f} MHz, {self.width/1e3:.1f} kHz wide{snr}>"
+        return f"<Signal {units.format(self.mid, 'Hz', precision=4, prefix='M', sign=True)}, {units.format(self.width, 'Hz', precision=1, prefix='k')} wide{snr}>"
 
 class Burst(Signal):
     """A Signal on part of the time
@@ -197,7 +198,7 @@ class Burst(Signal):
     def __repr__(self):
         snr = "" if self.snr is None else f", snr {self.snr:.1f} dB"
         duty = "" if self.duty is None else f", {self.duty*100:.0f}% on"
-        return f"<Burst {self.mid/1e6:+.4f} MHz, {self.width/1e3:.1f} kHz wide{snr}{duty}>"
+        return f"<Burst {units.format(self.mid, 'Hz', precision=4, prefix='M', sign=True)}, {units.format(self.width, 'Hz', precision=1, prefix='k')} wide{snr}{duty}>"
 
 class Survey(list):
     """The signals found in a capture (a list of Signal, by frequency), and the spectrum they came from
@@ -323,4 +324,4 @@ class Survey(list):
         return picked[0]
 
     def __repr__(self):
-        return f"<Survey {len(self)} signals, {self.Fs/1e6:g} MS/s at {self.cf/1e6:g} MHz, {self.bin_hz:.0f} Hz bins>"
+        return f"<Survey {len(self)} signals, {units.format(self.Fs, 'S/s')} at {units.format(self.cf, 'Hz')}, {self.bin_hz:.0f} Hz bins>"

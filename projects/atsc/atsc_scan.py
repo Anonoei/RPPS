@@ -15,6 +15,7 @@ import time
 import numpy as np
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import seconds  # noqa: E402
 import atsc_decode
 import atsc_probe as ap
@@ -61,14 +62,14 @@ def main(argv=None):
             mer, g = best
             radio_io.set_gain(sdr, g); time.sleep(0.1)
             x = radio_io.grab(sdr, int(FS*a.seconds)).astype(np.complex64)
-            path = out_dir/f"ch{n}.cf32"; x.tofile(path)
+            path = out_dir/f"ch{n}.cf32"; capture_file.save(path, x, FS)
             print(f"channel {n:2d} ({lo:g}-{lo + 6:g} MHz): locked, gain {radio_io.describe(sdr)}, equalized MER {mer:.1f} dB; decoding {a.seconds:g} s ...", flush=True)
             found.append((n, lo, mer, g, path))
     finally:
         sdr.close()
     for n, lo, mer, g, path in found:
         print(f"\n=== channel {n} ({lo:g}-{lo + 6:g} MHz, MER {mer:.1f} dB)")
-        xx = np.fromfile(path, np.complex64)
+        xx = capture_file.load(path)
         r = ap.recover(xx, FS, (lo + 9)*1e6, lo*1e6, verbose=False)
         tss = []
         if r.fs_seg is not None:

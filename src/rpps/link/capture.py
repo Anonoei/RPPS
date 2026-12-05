@@ -49,6 +49,7 @@ nothing above the link layer is read. No match: the frame goes out whole, as exp
 (`"lte_rrc.bcch_dl_sch"`); the protocol column says the profile and kind, the info column the check and fields.
 """
 import numpy as np
+from pysdrlib import units
 
 from .. import _config
 from ..errors import ConfigError
@@ -205,7 +206,7 @@ class Packet:
         ok = {True: "ok", False: "FAILED", None: "unchecked"}[self.crc_ok]
         parts = [f"{self.profile} {self.kind}", f"{ok}" + (f" ({self.check})" if self.check else "")]
         if self.freq:
-            parts.append(f"freq={self.freq/1e6:.6f} MHz")
+            parts.append(f"freq={units.format(self.freq, 'Hz', precision=6, prefix='M')}")
         q = _quality(self.quality)
         if q is not None:
             parts.append(f"q={q:.1f} dB")

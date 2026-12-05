@@ -17,6 +17,7 @@ import time
 import numpy as np
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import db, khz, mhz, milliseconds, seconds  # noqa: E402
 import radio_io
 
@@ -75,11 +76,11 @@ def main(argv=None):
             sdr.close()
         print(f"captured {a.seconds:g} s at {a.tune:g} MHz, {a.fs:g} MS/s, clipped {radio_io.clipped(x):.1e}")
         if a.keep:
-            x.astype(np.complex64).tofile(a.keep)
+            capture_file.save(a.keep, x, fs, cf)
     else:
         if not a.file or a.cf is None:
             ap.error("file mode needs FILE and --cf")
-        cf = a.cf*1e6; x = np.fromfile(a.file, np.complex64)
+        cf = a.cf*1e6; x = capture_file.load(a.file)
     x = x.astype(np.complex64)
     lo = (a.lo if a.lo is not None else cf/1e6 - a.fs/2)*1e6; hi = (a.hi if a.hi is not None else cf/1e6 + a.fs/2)*1e6
     chs, f, ex = channels(x, fs, cf, lo, hi, a.bin*1e3, a.frame/1e3, a.thresh, a.min_duty)

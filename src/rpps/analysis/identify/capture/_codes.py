@@ -1,5 +1,6 @@
 """The code of locked symbols: what was found, what may be built on it, and the searches when nothing fits (rpps.analysis.identify.capture)"""
 import numpy as np
+from pysdrlib import units
 from ....sync.rolloff import measured_rolloff
 from ._framed import _load, _run, _weak, deeper, evidence, framed, ties
 from ._measures import _strong, esn0_gap
@@ -35,15 +36,15 @@ def linear_steps(chain, name):
     ch = getattr(chain, "ch", None)
     snr = f", SNR {sig.snr:.1f} dB in band" if getattr(sig, "snr", None) is not None else ""
     if ch is None and getattr(sig, "holds", 0):
-        p.add("band", f"{sig.mid/1e6:+.3f} MHz, {sig.width/1e3:.0f} kHz wide, holding {sig.holds} other signals")
+        p.add("band", f"{units.format(sig.mid, 'Hz', precision=3, prefix='M', sign=True)}, {units.format(sig.width, 'Hz', precision=0, prefix='k')} wide, holding {sig.holds} other signals")
         p.add("demodulate", "nothing: a raised noise floor (a satellite transponder's noise and intermodulation) under "
                             "the signals it holds, each profiled on its own")
         return p
     if ch is None:
-        p.add("channel", f"{sig.mid/1e6:+.3f} MHz, {sig.width/1e3:.0f} kHz wide", UNSOLVED,
+        p.add("channel", f"{units.format(sig.mid, 'Hz', precision=3, prefix='M', sign=True)}, {units.format(sig.width, 'Hz', precision=0, prefix='k')} wide", UNSOLVED,
               note=f"{chain.errors[0][0]}: {chain.errors[0][1]}")
         return p
-    p.add("channel", f"shift {-sig.mid/1e6:+.4f} MHz, filter to {sig.width/1e3:.0f} kHz{snr}, decimate /{ch.decimation} "
+    p.add("channel", f"shift {units.format(-sig.mid, 'Hz', precision=4, prefix='M', sign=True)}, filter to {units.format(sig.width, 'Hz', precision=0, prefix='k')}{snr}, decimate /{ch.decimation} "
                      f"-> {ch.Fs/1e6:.4g} MS/s")
     det = chain.stream.det
     p.det = det
@@ -62,7 +63,7 @@ def linear_steps(chain, name):
         rate_doubt.append(f"no symbol-rate line stood out (the strongest {det.line:.1f}x its floor, {chain.acq.lock:g}x "
                           "needed): the rate was taken anyway")
     if sig.width < settings.measures.RATE_WIDTH*det.baud:
-        rate_doubt.append(f"the signal is {sig.width/1e3:.0f} kHz wide, narrower than this rate")
+        rate_doubt.append(f"the signal is {units.format(sig.width, 'Hz', precision=0, prefix='k')} wide, narrower than this rate")
     # The fit: symbols far noisier than the band is strong weren't locked onto this constellation at this rate
     want, gap = esn0_gap(sig, det)
     fit_doubt = []
@@ -75,7 +76,7 @@ def linear_steps(chain, name):
         q += f", carrier drifting {det.drift/1e3:+.3g} kHz/s"
     ro = "" if getattr(det, "rolloff", None) is None else f" (edges {det.rolloff:.2f})"
     p.add("acquire", f"{det.mod.upper()} at {det.baud/1e6:.6g} MBd (sps {det.sps:.4f}), roll-off {det.beta}{ro}, "
-                     f"CFO {det.cfo/1e3:+.2f} kHz{q}",
+                     f"CFO {units.format(det.cfo, 'Hz', precision=2, prefix='k', sign=True)}{q}",
           detail={"mod": det.mod, "baud": det.baud, "sps": det.sps, "beta": det.beta, "rolloff": getattr(det, "rolloff", None),
                   "cfo": det.cfo, "esn0": det.esn0, "drift": getattr(det, "drift", None),
                   "esn0_expected": want, "esn0_gap": gap, "scores": dict(scores), "margin": det.margin},
@@ -93,7 +94,7 @@ def linear_steps(chain, name):
             return p
     p.add("timing", f"matrix matched filter, RRC {det.beta}, symbol instants tracked block by block")
     nth = {1: "1st", 2: "2nd", 3: "3rd"}.get(det.M, f"{det.M}th")
-    p.add("carrier", f"feed-forward: {det.cfo/1e3:+.2f} kHz off, phase by the {nth} power over 64 symbols")
+    p.add("carrier", f"feed-forward: {units.format(det.cfo, 'Hz', precision=2, prefix='k', sign=True)} off, phase by the {nth} power over 64 symbols")
     fec = chain.stream.est.get("fec")
     p.fec = fec
     c = symbol.load_or_generate(det.mod)

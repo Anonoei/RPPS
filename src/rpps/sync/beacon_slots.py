@@ -25,6 +25,7 @@ frame at each) and `blk_start`, `blk_end` (the block's samples within the slot, 
 from types import SimpleNamespace
 
 import numpy as np
+from pysdrlib import units
 
 from ..base.control import anchor, publish
 from ..errors import ConfigError
@@ -47,7 +48,7 @@ def _geo(spec, nfft, mu):
 def _mu(spec, scs):
     mu = int(round(np.log2(float(scs)/spec.slot["scs"])))
     if abs(spec.slot["scs"]*(1 << mu) - scs) > 1 or not 0 <= mu < len(spec.slot["long_every"]):
-        raise ConfigError(f"beacon {spec.name}: subcarrier spacing {scs/1e3:g} kHz")
+        raise ConfigError(f"beacon {spec.name}: subcarrier spacing {units.format(scs, 'Hz')}")
     return mu
 
 def pattern_of(spec, name, mu):
@@ -55,7 +56,7 @@ def pattern_of(spec, name, mu):
     if name == "auto":
         name = spec.auto[str(mu)]
     if spec.patterns.get(name, {}).get("mu") != mu:
-        raise ConfigError(f"beacon {spec.name}: pattern {name!r} at {spec.scs/1e3:g} kHz (have {list(spec.patterns)})")
+        raise ConfigError(f"beacon {spec.name}: pattern {name!r} at {units.format(spec.scs, 'Hz')} (have {list(spec.patterns)})")
     return name
 
 def place(spec, pattern, index):

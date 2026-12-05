@@ -8,6 +8,7 @@ sub-audible (<300 Hz), voice (300-3000 Hz) and high (>3 kHz) bands, the stronges
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import khz, mhz  # noqa: E402
 from pysdrlib import units
 import rpps as rp
@@ -74,7 +75,7 @@ def main(argv=None):
     ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="[Hz, as 409M]")
     ap.add_argument("--freq", type=mhz, required=True); ap.add_argument("--bw", type=khz, default=12.0, help="channel low-pass [Hz, as 12.5k]"); ap.add_argument("--wav")
     a = ap.parse_args(argv)
-    x = np.fromfile(a.file, np.complex64)
+    x = capture_file.load(a.file)
     z, fs1 = baseband(x, a.fs*1e6, a.cf*1e6, a.freq*1e6, a.bw*1e3)
     audio, mask, dev = fm_demod(z, fs1)
     ft = features(audio, mask)

@@ -6,9 +6,8 @@
     i8t.. ui8.. f32..  real samples
 `rp.source.formats.ls()` lists them.
 """
-# pysdrlib is imported when a format is first asked for: `import rpps` works without it (codes, profiles, analysis)
 
-NEED = (0, 7, 2) # The oldest pysdrlib sources and sinks take (pyproject.toml)
+NEED = (0, 7, 3) # The oldest pysdrlib sources and sinks take (pyproject.toml)
 
 def pysdrlib():
     """The pysdrlib module, refused (ImportError) when it is older than NEED"""

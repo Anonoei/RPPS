@@ -15,8 +15,8 @@ import contextvars
 import queue
 import threading
 
-from urllib.parse import urlparse
 import numpy as np
+from pysdrlib import units
 
 from .. import _memory
 from .. import base
@@ -363,7 +363,7 @@ class Memory(Source):
         self.samples = np.asarray(samples)
 
     def __str__(self):
-        return f"Memory({len(self.samples)} samples at {self.Fs/1e6:g} MS/s, cf {self.cf/1e6:g} MHz)"
+        return f"Memory({len(self.samples)} samples at {units.format(self.Fs, 'S/s')}, cf {units.format(self.cf, 'Hz')})"
 
     def _total(self):
         return len(self.samples)
@@ -405,24 +405,17 @@ class Memory(Source):
         mem.dropped = int(getattr(source.stream, "dropped", 0))
         return mem
 
-def _tcpiq(pysdrlib, url, open_args):
-    """The open tcpiq device of "tcpiq://host:port" (connected to) or "tcpiq://:port" (listened on)"""
-    u = urlparse(url)
-    if u.port is None or u.path.strip("/"):
-        raise ValueError(f"{url!r} is not tcpiq://host:port (a sender to connect to) or tcpiq://:port (listen for one)")
-    where = {"host": u.hostname} if u.hostname else {"listen": True}
-    return pysdrlib.open("tcpiq", port=u.port, **where, **open_args)
-
 def split_gain(gain):
-    """A gain as a source or sink takes it -> (fraction or {stage: fraction}, decibels), one of them None; both for
-    "auto" and for None"""
-    if not isinstance(gain, str) or gain == "auto":
-        return (None if gain == "auto" else gain), None
-    fmts.pysdrlib()
-    from pysdrlib import units
-    if not gain.strip().lower().endswith("db"):
-        raise ValueError(f'a gain is a fraction of the range, decibels such as "30dB", or "auto", not {gain!r}')
-    return None, units.parse_db(gain)
+    """A gain as a source or sink takes it (a fraction or {stage: fraction}, or what `pysdrlib.units.parse_gain` reads:
+    "auto", "30dB", ("db", 30.0)) -> (fraction or {stage: fraction}, decibels), one of them None; both for "auto" and
+    for None"""
+    if isinstance(gain, str):
+        fmts.pysdrlib()
+        from pysdrlib import units
+        gain = units.parse_gain(gain)
+    if isinstance(gain, tuple):
+        return None, gain[1]
+    return (None if gain == "auto" else gain), None
 
 def open_device(device, open_args):
     """What a radio source or sink takes -> (device, open_args still to use, whether it was opened here). A target string,
@@ -430,7 +423,7 @@ def open_device(device, open_args):
     name makes a device that is opened when used; a device is given back"""
     pysdrlib = fmts.pysdrlib()
     found = isinstance(device, (pysdrlib.Radio, pysdrlib.DeviceInfo))
-    if found or (isinstance(device, str) and ("@" in device or "/" in device)):
+    if found or pysdrlib.targets.is_target(device):
         return pysdrlib.open(device, **open_args), {}, True
     if isinstance(device, str):
         device = pysdrlib.device(device)
@@ -462,10 +455,7 @@ class Device(Source):
         device's range (the same on any radio), a {stage: fraction} dict, decibels as a string ("30dB"), or "auto"
         (pysdrlib's `find_gain`: the highest that doesn't clip the signal there is when the blocks start)"""
         self.lost = None
-        if isinstance(device, str) and device.startswith("tcpiq://"):
-            device, open_args, self._opened = _tcpiq(fmts.pysdrlib(), device, open_args), {}, True
-        else:
-            device, open_args, self._opened = open_device(device, open_args)
+        device, open_args, self._opened = open_device(device, open_args)
         self.sdr = device
         self.rx_gain = rx_gain
         self._open_args = open_args

@@ -11,6 +11,7 @@ SIB1 lists. A weaker cell may be found and still not decode under a stronger one
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import khz, mhz  # noqa: E402
 from pysdrlib import units
 import pprint
@@ -169,7 +170,7 @@ def main(argv=None):
     ap.add_argument("--no-si", action="store_true", help="with --asn: SIB1 only")
     a = ap.parse_args(argv)
     fs, offset, span = a.fs*1e6, (a.carrier - a.cf)*1e6, a.span*1e3
-    x = np.fromfile(a.path, np.complex64)
+    x = capture_file.load(a.path)
     print(f"{a.path}: {len(x)/fs:.2f} s at {a.fs:g} MS/s, centre {a.cf:g} MHz")
     found = search(x, fs, offset=offset, span=span)
     for c in found:

@@ -130,7 +130,7 @@ the parameters above are verified on one station.
 
 Reproduce:
 
-    python -m rpps record data/atsc19.cf32 --device hackrf --cf 507M --fs 20M --seconds 3 --gain 0.8
+    python -m rpps record hackrf --freq 507M --rate 20M -t 3 --rx-gain 0.8 -o data/atsc19.cf32
     python projects/atsc/atsc_decode.py data/atsc19.cf32 --fs 20M --cf 507M --lower 500M --out ch19.ts --save-soft data/atsc19_soft.npy
     ffplay ch19.ts            # or: ffmpeg -i ch19.ts -map 0:3 -frames:v 1 frame.png
 

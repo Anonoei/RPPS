@@ -1,11 +1,12 @@
 """What the receive chain says about a signal's profile: where it is over the air, its level, and whose inversion the
 spectrum step saw (rpps.analysis.identify.capture)"""
 import math
+from pysdrlib import units
 
 from ._result import FOUND, GUESS, Step
 
 def _hz(v):
-    return f"{v:.0f} Hz" if v < 1e3 else f"{v/1e3:.2f} kHz"
+    return f"{v:.0f} Hz" if v < 1e3 else f"{units.format(v, 'Hz', precision=2, prefix='k')}"
 
 def accuracy(rx, rf):
     """(standard error [Hz] of a carrier read at `rf` over the air, of a rate [ppm], what isn't known) from a receive
@@ -79,15 +80,15 @@ def receive_steps(p, source):
         clock = getattr(rx, "clock_source", None)
         ref = (f"reference {clock}" if clock else "the radio's own reference") + (f", corrected by {ppm:+g} ppm" if ppm else "")
         lo = getattr(getattr(rx, "chain", None), "lo", 0.0)
-        through = f"; through a {lo/1e6:g} MHz LO ({'above' if rx.chain.invert else 'below'} the signal)" if lo else ""
+        through = f"; through a {units.format(lo, 'Hz')} LO ({'above' if rx.chain.invert else 'below'} the signal)" if lo else ""
         if sf is not None:
             sb = det.baud*ppm_acc*1e-6
-            step = Step("frequency", f"carrier {f/1e6:.6f} MHz +- {_hz(sf)} over the air, {det.baud/1e6:.7g} MBd +- {sb:.0f} Bd",
+            step = Step("frequency", f"carrier {units.format(f, 'Hz', precision=6, prefix='M')} +- {_hz(sf)} over the air, {det.baud/1e6:.7g} MBd +- {sb:.0f} Bd",
                         FOUND, detail={"freq": f, "freq_sigma": sf, "baud": det.baud, "baud_sigma": sb, "ppm": ppm,
                                        "ppm_accuracy": ppm_acc, "clock_source": clock},
                         note=f"{ref}, known to {ppm_acc:g} ppm{through}")
         else:
-            step = Step("frequency", f"carrier {f/1e6:.6f} MHz over the air, {det.baud/1e6:.6g} MBd", GUESS,
+            step = Step("frequency", f"carrier {units.format(f, 'Hz', precision=6, prefix='M')} over the air, {det.baud/1e6:.6g} MBd", GUESS,
                         detail={"freq": f, "baud": det.baud, "ppm": ppm, "ppm_accuracy": ppm_acc, "clock_source": clock},
                         note=f"{ref}{through}: {' and '.join(unknown)} not known (pysdrlib set_freq_correction(ppm, accuracy=), a "
                              "chain's lo_accuracy), so neither is what this is worth: tens of ppm is tens of kHz a GHz")

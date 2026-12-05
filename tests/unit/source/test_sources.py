@@ -90,28 +90,14 @@ def test_wav_in_mono_and_iq(tmp_path):
     y = np.concatenate([b.data for b in rp.source.Wav(tmp_path/"iq.wav")(700)])
     assert np.allclose(y, iq, atol=1e-4)
 
-def _serve_tcp(payload, cuts):
-    srv = socket.socket()
-    srv.bind(("127.0.0.1", 0))
-    srv.listen(1)
-    def run():
-        c, _ = srv.accept()
-        i = 0
-        for n in cuts: # odd chunk sizes: samples split across sends
-            c.sendall(payload[i:i + n])
-            i += n
-        c.sendall(payload[i:])
-        c.close()
-        srv.close()
-    threading.Thread(target=run, daemon=True).start()
-    return srv.getsockname()[1]
-
-def test_tcp_source_whole_samples_whatever_the_cut():
+def test_socket_whole_samples_whatever_the_cut():
     x = _tone(5000)
-    port = _serve_tcp(x.tobytes(), [3, 1001, 7, 4096])
-    blocks = list(rp.source.Socket("cf32", f"tcp://127.0.0.1:{port}", Fs=1e6)(1024))
-    y = np.concatenate([b.data for b in blocks])
-    assert np.array_equal(y, x) and [len(b) for b in blocks[:-1]] == [1024]*4 and blocks[-1].flush
+    src = rp.source.Socket("cf32", "udp://127.0.0.1:0", Fs=1e6)
+    raw, left, got = x.tobytes(), b"", []
+    for a, b in zip((0, 3, 1004, 1011, 5107), (3, 1004, 1011, 5107, len(raw))):
+        y, left = src.decode(left + raw[a:b])
+        got.append(y)
+    assert np.array_equal(np.concatenate(got), x) and left == b""
 
 def test_udp_source_ends_on_silence():
     src = rp.source.Socket("ci8t", "udp://127.0.0.1:0", Fs=1e6, timeout=0.5)
@@ -152,12 +138,14 @@ def test_sigmf_samples_count_from_the_files_first(tmp_path):
 def test_bad_urls():
     with pytest.raises(ValueError):
         rp.source.Socket("cf32", "http://x:1")
+    with pytest.raises(ValueError, match="tcpiq://"):
+        rp.source.Socket("cf32", "tcp://x:1")
 
 def test_an_old_pysdrlib_is_refused_by_name(monkeypatch):
     """A source refuses a pysdrlib older than it needs with the version and the fix, rather than giving samples """
     pysdrlib = pytest.importorskip("pysdrlib")
     monkeypatch.setattr(pysdrlib, "__version__", "0.7.0")
-    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.7\.2, this is 0\.7\.0"):
+    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.7\.3, this is 0\.7\.0"):
         rp.source.formats.get("cf32")
 
 def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path):
@@ -204,8 +192,7 @@ def test_a_files_format_from_its_extension(tmp_path):
 def test_socket_centres_unsigned_samples():
     x = _tone(1000)
     raw = (np.round(x.view(np.float32)*127.5 + 127.5)).astype(np.uint8).tobytes()
-    port = _serve_tcp(raw, [])
-    y = np.concatenate([b.data for b in rp.source.Socket("cui8", f"tcp://127.0.0.1:{port}", Fs=1e6)(512)])
+    y, _ = rp.source.Socket("cui8", "udp://127.0.0.1:0", Fs=1e6).decode(raw)
     assert np.allclose(y, x, atol=2/127)
 
 def test_device_finds_its_gain_and_takes_what_was_discovered():

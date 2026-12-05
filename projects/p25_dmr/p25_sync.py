@@ -21,6 +21,7 @@ from rpps.signal.sample import resample_poly
 from rpps.signal.filters import low_pass
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import burst_tones
 
@@ -193,7 +194,7 @@ def main(argv=None):
     ap.add_argument("--corr", type=float, default=0.9)
     ap.add_argument("--tsbk", action="store_true", help="also decode the signalling blocks of TSDU frames and report CRC passes")
     a = ap.parse_args(argv)
-    fs = a.fs*1e6; x = np.fromfile(a.file, np.complex64, count=int(fs*a.seconds))
+    fs = a.fs*1e6; x = capture_file.load(a.file, a.seconds, fs)
     for f in a.freq:
         sn, c = symbols(x, fs, a.cf*1e6, f*1e6)
         hits, r = sync_hits(sn, a.corr)

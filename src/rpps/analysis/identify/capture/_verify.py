@@ -1,5 +1,6 @@
 """Shipped profiles of a fixed rate that verify on a signal (rpps.analysis.identify.capture)"""
 import numpy as np
+from pysdrlib import units
 from .... import events
 from ... import settings
 from ._result import FOUND, GUESS, SignalID, UNSOLVED
@@ -67,9 +68,9 @@ def _named(look, profs):
         checked = ", ".join(f"{s} {ps}/{ps + fs}" for s, (ps, fs) in sorted(ev["checks"].items()))
         others = [t[0] for t in got[1:]]
         did = "verifies" if "syncs" not in ev else "finds its sync word"
-        q.add("profile", f"{name}: its own receive, from the capture's samples, {did} ({sig.mid/1e6:+.4f} MHz, "
-                         f"{sig.width/1e3:.0f} kHz: the band it decoded; the box {p.signal.mid/1e6:+.4f} MHz, "
-                         f"{p.signal.width/1e3:.0f} kHz)", FOUND if "syncs" not in ev else GUESS,
+        q.add("profile", f"{name}: its own receive, from the capture's samples, {did} ({units.format(sig.mid, 'Hz', precision=4, prefix='M', sign=True)}, "
+                         f"{units.format(sig.width, 'Hz', precision=0, prefix='k')}: the band it decoded; the box {units.format(p.signal.mid, 'Hz', precision=4, prefix='M', sign=True)}, "
+                         f"{units.format(p.signal.width, 'Hz', precision=0, prefix='k')})", FOUND if "syncs" not in ev else GUESS,
               candidates=[(t, 0.0, 0.0) for t in others],
               note=(f"checks passed: {checked}" if "syncs" not in ev else
                     f"no check of its passes or fails often enough to say: {ev['syncs'][0]} found {ev['syncs'][1]} frames") + (f"; the linear chain read: {p.unsolved.kind}: {p.unsolved.what}"

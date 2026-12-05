@@ -22,6 +22,7 @@ import numpy as np
 from rpps.signal.sample import resample_poly
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import radio_io
 
@@ -149,13 +150,13 @@ def main(argv=None):
         cfs = [c*1e6 for c in a.cf] if a.files else tiles(a.lo, a.hi)
         for cf in cfs:
             if a.files:
-                x = np.fromfile(a.files.format(f"{cf/1e6:g}"), np.complex64).astype(np.complex128); g = None; clip = 0.0
+                x = capture_file.load(a.files.format(f"{cf/1e6:g}")).astype(np.complex128); g = None; clip = 0.0
             else:
                 sdr.set_rx_freq(cf, flush=True)
                 x, g, clip = radio_io.capture_clean(sdr, FS, a.seconds, check_seconds=0.5)
                 x = x.astype(np.complex64)
                 if a.keep:
-                    x.tofile(Path(a.keep)/f"vhf_{cf/1e6:g}.cf32")
+                    capture_file.save(Path(a.keep)/f"vhf_{cf/1e6:g}.cf32", x, FS, cf)
                 x = x.astype(np.complex128)
             chs = channels_in_tile(x, cf, a.lo, a.hi)
             for c in chs:

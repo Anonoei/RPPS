@@ -6,7 +6,7 @@ RPPS command line interface
     python -m rpps rx <profile> <capture> --fs <Hz> [--out bits.bin] [--messages] [--status]
     python -m rpps tx <profile> <out> --rate <Hz> --in <file> [--status]
     python -m rpps monitor <capture> --fs <Hz> --out out/ [--pcap all.pcapng]
-    python -m rpps record <out> --device <radio> --fs <Hz> --cf <Hz> --seconds <s>
+    python -m rpps record <radio> --freq <Hz> --rate <S/s> -t <s> -o <out>
     python -m rpps survey <capture> --fs <Hz> [--watch]
     python -m rpps identify <capture> --fs <Hz> [--table] [--signals 0,3] [--no-blind] [--json out.jsonl]
     python -m rpps identify <symbols.npy> [--mod qpsk] [--blind]

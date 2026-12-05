@@ -26,6 +26,7 @@ import struct
 import sys
 import time as _time
 from pathlib import Path
+from pysdrlib import units
 
 # pcapng blocks
 SHB, IDB, EPB = 0x0A0D0D0A, 0x00000001, 0x00000006
@@ -122,7 +123,7 @@ class PcapSink:
         i = self._ifs.get(key)
         if i is None:
             i = self._ifs[key] = len(self._ifs)
-            desc = f"RPPS {p.profile} {p.kind}: {p.linktype.name}" + (f" at {p.freq/1e6:.6f} MHz" if p.freq else "")
+            desc = f"RPPS {p.profile} {p.kind}: {p.linktype.name}" + (f" at {units.format(p.freq, 'Hz', precision=6, prefix='M')}" if p.freq else "")
             self._put(idb(dlt, name, desc))
             self.per[name] = self.per.get(name, 0)
         return i

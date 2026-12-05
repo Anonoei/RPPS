@@ -1,4 +1,5 @@
 """Which signals are received: a receiver each for those present that have a profile"""
+from pysdrlib import units
 from .. import settings
 from ..signalfile import RECEIVED
 from .pace import Pace
@@ -101,7 +102,7 @@ class Receivers:
         back = backlog.since(max(track.since - int(settings.monitor.LEAD*self.receiver.Fs), 0))
         self.receiver.add(key, demod, backlog=back)
         track.demod, track.good, track.grew, track.told = demod, 0, position, False
-        self.names[key] = f"{key} {((self.receiver.cf or 0.0) + demod['offset'])/1e6:.4f} MHz {demod['profile']}"
+        self.names[key] = f"{key} {units.format(((self.receiver.cf or 0.0) + demod['offset']), 'Hz', precision=4, prefix='M')} {demod['profile']}"
         self.tell("receiving", key, **self.receiver.status[key])
         return found
 

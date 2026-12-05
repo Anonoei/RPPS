@@ -35,7 +35,7 @@ CATEGORIES = {
 }
 
 def _units():
-    """pysdrlib.units, imported when a value is parsed or printed (`--help` needs no pysdrlib)"""
+    """pysdrlib.units, imported when a value is parsed or printed (not at the top, so `--help` stays quick)"""
     from pysdrlib import units
     return units
 
@@ -55,13 +55,8 @@ _hold = _quantity(lambda u: u.Quantity("a time such as 2 or 500ms, -1 for good",
                                        suffixes=u.parse_time.suffixes)) # (negative allowed)
 
 def _gain(text):
-    """--gain: a fraction 0-1, "auto", or decibels kept as text ("30dB"), as rp.source.Device takes them"""
-    if text == "auto":
-        return text
-    if text.strip().lower().endswith("db"):
-        _quantity("parse_db")(text)
-        return text
-    return float(text)
+    """--gain: a fraction 0-1, "auto" or decibels ("30dB"), as pysdrlib.units.parse_gain reads it"""
+    return _units().parse_gain(text)
 
 def _show(title, groups, width):
     """Print a title, then one wrapped, aligned line per group"""

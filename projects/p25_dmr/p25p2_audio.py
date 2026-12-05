@@ -8,6 +8,7 @@ phase 2 call has been recorded yet). Meant to be upstreamed into RPPS.
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import rpps as rp
 from collections import Counter
@@ -19,7 +20,7 @@ import p25p2_voice
 
 
 def decode_file(path, fs, cf, freq, wacn, sysid, nac, seconds, ppm=15.0):
-    x = np.fromfile(path, np.complex64, count=int(fs*seconds))
+    x = capture_file.load(path, seconds, fs)
     z = p25p2.baseband48(x, fs, cf, freq*(1 + ppm*1e-6))
     off, mag = p25p2.carrier_offset(z)
     z = z*np.exp(-2j*np.pi*off*np.arange(len(z))/48000)

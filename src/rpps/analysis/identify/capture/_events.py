@@ -1,4 +1,5 @@
 """The events rp.analysis.identify.signals gives its `progress` (rpps.events)"""
+from pysdrlib import units
 from ....events import Event
 
 class SignalEvent(Event):
@@ -19,4 +20,4 @@ class SignalEvent(Event):
     def where(self):
         if self.freq is None:
             return ""
-        return f"signal {'?' if self.signal is None else self.signal} ({self.freq/1e6:+.4f} MHz)"
+        return f"signal {'?' if self.signal is None else self.signal} ({units.format(self.freq, 'Hz', precision=4, prefix='M', sign=True)})"

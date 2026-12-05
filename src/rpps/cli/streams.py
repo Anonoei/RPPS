@@ -405,45 +405,6 @@ def _fields(pairs):
             out[k] = v
     return out
 
-def cmd_record(args):
-    """A radio's samples into a file, as it delivers them (pysdrlib.record): any radio --device names, a server's too"""
-    from rpps.source import formats, open_device, split_gain
-    pysdrlib = formats.pysdrlib()
-    from pysdrlib import status, units
-    err = pysdrlib.err
-    if args.samples is None and args.seconds is None and not args.until_stopped:
-        raise SystemExit("record: --seconds, --samples or --until-stopped")
-    fraction, db = split_gain(args.gain)
-    gain = "auto" if args.gain == "auto" else fraction
-    try:
-        sdr, open_args, opened = open_device(args.device, {})
-        try:
-            if not sdr.state["open"]:
-                sdr.open(**open_args)
-                opened = True
-            sdr.initialize(cf=args.cf, Fs=args.fs)
-            said = lambda r: (f"{status.short(r.samples, 'S')}, {r.elapsed:.1f} s, {status.short(r.lost, 'S')} lost, "
-                              f"{r.clipped} clipped")
-            now = [None]
-            def progress(r):
-                now[0] = r
-            with status.Status(lambda: said(now[0]) if now[0] else "starting", show=args.status) as line:
-                try:
-                    out = pysdrlib.record(sdr, args.out, args.fmt, samples=args.samples, seconds=args.seconds, gain=gain,
-                                          gain_db=db, description=args.description,
-                                          progress=lambda r: progress(r) or line.update())
-                except KeyboardInterrupt: # (the file is closed: what was recorded stands)
-                    out = now[0]
-        finally:
-            if opened:
-                sdr.close()
-    except (OSError, ValueError, err.Timeout, err.Lost, err.NoDevice, err.Busy, err.NotSupported, err.InvalidValue,
-            err.RemoteError) as e:
-        raise SystemExit(f"record: {args.device}: {e}") from None
-    if out is not None:
-        print(f"{out.path}: {said(out)}, {units.format(args.fs, 'S/s')} at {units.format(args.cf, 'Hz')}", file=sys.stderr)
-    return 0 if out is not None else 130
-
 def cmd_tx(args):
     """Transmit with a profile: data (a file's bytes, or random) or packets (from a Linux TUN/TAP interface or a pcap, each
     undone by the profile's capture rule) through its transforms to samples, in a file or out of a radio (--device)
@@ -673,20 +634,10 @@ def add_monitor(sub):
     p.set_defaults(fn=cmd_monitor)
 
 def add_record(sub):
-    p = sub.add_parser("record", help="record a radio's samples into a file (or SigMF)")
-    p.add_argument("out", help="the file; a name ending .sigmf records SigMF")
-    p.add_argument("--device", required=True, help="a pysdrlib driver or target (hackrf, hackrf@SERIAL, server/hackrf-0)")
-    p.add_argument("--fs", type=_hz, required=True, help="sample rate [Hz], as 2.4M")
-    p.add_argument("--cf", type=_hz, required=True, help="centre frequency [Hz], as 433.92M")
-    p.add_argument("--gain", type=_gain, default=None, help="receive gain, a fraction 0-1 of its range, decibels (30dB) "
-                   "or auto (default: the radio's own)")
-    p.add_argument("--fmt", help="sample format (default: what the output's extension names, else cf32)")
-    p.add_argument("--description", help="what the recording is (SigMF only)")
-    p.add_argument("--seconds", type=_time, help="stop after this long")
-    p.add_argument("--samples", type=_count, help="stop after this many samples")
-    p.add_argument("--until-stopped", action="store_true", help="record until Ctrl-C")
-    p.add_argument("--status", action=argparse.BooleanOptionalAction, help="progress on stderr (default: on a terminal)")
-    p.set_defaults(fn=cmd_record)
+    """`rpps record` is `pysdrlib record`: its options, and what it does"""
+    from pysdrlib.file import record
+    record.add_arguments(sub)
+    sub.choices["record"].set_defaults(fn=record.run)
 
 def add_tx(sub):
     p_tx = sub.add_parser("tx", help="transmit data or packets with a profile into a sample file or out of a radio")

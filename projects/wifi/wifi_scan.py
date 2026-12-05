@@ -21,6 +21,7 @@ import numpy as np
 import rpps as rp
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
 from quantities import seconds  # noqa: E402
 import radio_io
 import wifi_dsss
@@ -75,11 +76,11 @@ def main(argv=None):
     try:
         for ch in chans:
             if a.files:
-                x = np.fromfile(a.files.format(ch), np.complex64); g = None; clip = 0.0
+                x = capture_file.load(a.files.format(ch)); g = None; clip = 0.0
             else:
                 x, g, clip = capture(sdr, ch, a.seconds, a.band5)
                 if a.keep:
-                    x.tofile(Path(a.keep)/f"wifi_ch{ch}.cf32")
+                    capture_file.save(Path(a.keep)/f"wifi_ch{ch}.cf32", x)
             frames, nb, floor = analyse(x)
             c = Counter()
             for fr in frames:

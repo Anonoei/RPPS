@@ -18,7 +18,6 @@ import subprocess
 import sys
 import threading
 import time
-import wave
 from types import SimpleNamespace
 
 import numpy as np
@@ -73,8 +72,7 @@ class Speaker:
             self._thread.start()
         self.wav = None
         if wav:
-            self.wav = wave.open(wav, "wb")
-            self.wav.setnchannels(2); self.wav.setsampwidth(2); self.wav.setframerate(AUDIO)
+            self.wav = rp.source.WavSink(wav, AUDIO, channels=2)
 
     def _drain(self):
         while True:
@@ -101,8 +99,7 @@ class Speaker:
             self.t_first = time.monotonic()
         self.produced += len(left)/AUDIO
         if self.wav:
-            both = (np.clip(np.stack((left, right), axis=1), -1, 1)*32767).astype("<i2")
-            self.wav.writeframes(both.tobytes())
+            self.wav.write(np.stack((left, right), axis=1))
         if not self.proc:
             return
         if self.proc.poll() is not None:

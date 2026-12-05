@@ -11,6 +11,7 @@ set is the frequencies the dwells visit, clustered; the spacing is the greatest 
 the smallest differences, then refined over all of them).
 """
 import numpy as np
+from pysdrlib import units
 
 from .cyclic import spectrum_floor
 
@@ -35,8 +36,8 @@ class Hops:
     def __str__(self):
         if not self.hopping:
             return f"not hopping ({len(self.channels)} channel(s), {len(self.dwells)} dwell(s))"
-        return (f"hopping: {len(self.channels)} channels {self.spacing/1e3:.3f} kHz apart over "
-                f"{(max(self.channels) - min(self.channels))/1e3:.1f} kHz, dwell {self.dwell*1e3:.3f} ms "
+        return (f"hopping: {len(self.channels)} channels {units.format(self.spacing, 'Hz', precision=3, prefix='k')} apart over "
+                f"{units.format((max(self.channels) - min(self.channels)), 'Hz', precision=1, prefix='k')}, dwell {self.dwell*1e3:.3f} ms "
                 f"({self.rate:.1f} hops/s), {len(self.dwells)} dwells, active {100*self.active:.0f}% of the time")
 
     __repr__ = __str__
