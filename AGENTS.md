@@ -17,6 +17,8 @@ RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"    # the
 python tools/builder.py -d      # docs: API, profile pages + llms files (tools/gen_docs.py), zensical --strict
 python -m rpps ls [resource]    # shipped definitions; also: show, graph, steps, rx, tx, survey, identify, fmt
 python -m rpps check <profile or file.json> [--loopback]    # every mistake of a definition at once
+python -m rpps new <resource>/<name> [--from X | --type T]  # start a definition in your own directory
+python -m rpps docs [name] [--copy DIR]                    # the guides and examples, as the wheel carries them
 python -m rpps cache                # the config as one local file (slow storage); cache status / clear
 python -m rpps bench                # measure this machine and report (CPU, GPUs, storage); changes nothing
 ```

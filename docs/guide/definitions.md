@@ -25,6 +25,31 @@ python -m rpps ls sequence scramble   # some resources
 --8<-- "examples/own_definitions.py"
 ```
 
+## Your first definition
+These guides and the examples come with the package: `python -m rpps docs` lists them, `python -m rpps docs profiles`
+prints one, and `python -m rpps docs --copy rpps-docs` writes them all out.
+
+`rpps new` writes a starting file where it belongs, in your own directory (`--dir`; by default the first of
+`$RPPS_CONFIG`, else `./my_config`).
+
+Most are a variant of one that exists, so start there and write only what differs:
+
+```
+python -m rpps new profile/mine/qpsk --from dvbs/qpsk      # a child ("extends"), checked as it is written
+python -m rpps show profile/dvbs/qpsk                      # what it has, to change
+python -m rpps check my_config/profile/mine/qpsk.json --loopback
+```
+
+For one of a new kind, it writes the required keys as `null` and says what each is:
+
+```
+python -m rpps keys fec/block                              # the kinds there are
+python -m rpps new fec/block/mine --type rs                # n, k to fill in
+python -m rpps check my_config/fec/block/mine.json
+```
+
+Then use it by name: `export RPPS_CONFIG=my_config`, or `rp.add_config_path("my_config")`.
+
 ## Named config paths
 Keep what belongs together in a directory of its own (the signals of an HF station, of a VHF one) and give it a name.
 A directory's name is the one given, else its folder's; the shipped one is `builtin`.
@@ -483,7 +508,7 @@ rate is known) takes the keys it will use when it loads, so they count. The test
 ## Adding
 `python -m rpps check <ref or file>` says everything wrong with one ([Profiles: Checking one](profiles.md#checking-one)).
 
-- **A definition**: drop a JSON in the right folder. A variant of one that exists: a child that `extends` it. A tag it needs: add it to [tags.json](https://github.com/Anonoei/RPPS/blob/main/config/tags.json).
+- **A definition**: `rpps new` ([above](#your-first-definition)), or drop a JSON in the right folder. A variant of one that exists: a child that `extends` it. A tag it needs: add it to [tags.json](https://github.com/Anonoei/RPPS/blob/main/config/tags.json).
 - **Your own**: keep a folder laid out like this one and call `rp.add_config_path(dir)` or set `$RPPS_CONFIG`. It is searched first, so it can also override shipped definitions.
 - **A category**: add the folder (named as the category: the folder says the loader) and `_config.register_domain("<domain>").register("<category>", loader)`, where `loader(name, obj)` builds the object (reading, through `obj`, every key it uses: what it never reads is reported).
 - **A resource**: `_config.register_domain("<name>", {"<base>": loader})`; `_config.ls / find / load` then work on it. [link/serial.py](https://github.com/Anonoei/RPPS/blob/main/src/rpps/link/serial.py) is the smallest example.

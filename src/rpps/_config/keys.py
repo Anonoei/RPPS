@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from ..errors import ConfigError
 from ..errors import ConfigWarning
 from . import current
-from .common import suggest
+from .common import suggest, close
 from .registry import _ensure
 from .definitions import join_comments
 from .params import resolve
@@ -199,7 +199,8 @@ def validate_keys(values, keys, where, common=()):
     wrong = [f"{k!r} {why}" for k, key in keys.items()
              if dict.__contains__(values, k) and (why := key.wrong(dict.__getitem__(values, k)))]
     if missing:
-        near = "".join(suggest(k, missing) for k in dict.keys(values) if k not in keys and k not in common)
+        near = "".join(f"; is {k!r} meant to be {hit[0]!r}?" for k in dict.keys(values)
+                       if k not in keys and k not in common and (hit := close(k, missing)))
         wrong.insert(0, f"needs {', '.join(repr(k) for k in missing)}{near}")
     if wrong:
         raise ConfigError(f"{where}: {'; '.join(wrong)}")

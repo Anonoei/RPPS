@@ -156,7 +156,8 @@ def _code(kind, spec, rep, ctx):
                 op = code.load(f"{folder}/{name}", **args)
             op.load_args = args # (what `control(name=...)` loads the next definition with)
             return op
-        return _pair(make(), make(), Rep.DATA)
+        op = make() # (loaded once: transmit's is an operator of its own over the same code)
+        return _pair(op, op.fresh_copy(), Rep.DATA)
     if kind == "scramble":
         ref = _need(spec, "name", "code scramble")
         def make():

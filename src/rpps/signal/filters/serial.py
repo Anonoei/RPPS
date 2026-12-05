@@ -275,7 +275,8 @@ def _iir_def(name, obj):
 def _shaping_def(name, obj):
     t = obj.get("type")
     if t not in SHAPING_TYPES:
-        raise ConfigError(f"{name}: unknown shaping type {t!r}, have {list(SHAPING_TYPES)}")
+        what = "needs 'type'" if t is None else f"unknown shaping type {t!r}"
+        raise ConfigError(f"{name}: {what}, one of {list(SHAPING_TYPES)}")
     obj.get("kind") # (whether it shapes symbols or a frequency: the profile's shape step reads it from the file)
     gain, beta = obj.get("gain", 1.0), obj.get("beta", 0.35)
     obj = {"type": t, **_take(obj, ("sps", "bt", "span", "taps", "rho", "b", "t1", "t2"))}

@@ -62,6 +62,9 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+- The wheel carries the guides and examples: `rpps docs` lists, prints or copies them.
+- `rpps new <resource>/<name>` starts a definition in your own directory: a child of one there is (`--from`), or the
+  required keys of its kind to fill in (`--type`).
 - `rp.profile.Supervisor` keeps a `Receiver` running what is wanted within the memory free (what `rx signals.json` does).
 - `rp.base.Pipe` declares what runners ask of an operator (`control`, `controllable`, `mark_frame`, `pos_rate`,
   `EMITS`, `BATCH`, `params_snapshot`...), with defaults: a custom operator overrides what applies.
@@ -138,6 +141,7 @@ what to use instead.
 - `carrier: mpower` takes `group`, the windows measured together.
 
 ### Changed
+- A profile loads each code once for receive and transmit (`dvbs2/normal` loads in 22 ms, was 35 ms).
 - `with rp.effort(...)` holds for its own thread (and the threads RPPS starts from it), no longer the whole process;
   `rp.set_effort` is still process wide. A thread of your own started inside the block has the process's level.
 - `rp.signal.channelize` filters only the samples its decimation keeps (`rp.signal.filters.FIRDecimate`, a stage in
@@ -169,6 +173,9 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- A definition file that can't be read (broken JSON, not an object) no longer stops other definitions of its resource from
+  loading. `rpps check <dir>` reports a folder that is no resource's; a misspelt required key and a pulse without a
+  "type" say so.
 - `rp.profile.Decoder` (and so `rpps rx signals.json`) takes a profile whose `requires` leaves out `Fs`, `bw` or
   `min_samples`, instead of failing with a `TypeError`. `rpps check` warns of a profile that says no `Fs` or `bw`.
 - SigMF recordings with a `pysdrlib:gain` read at the wrong level.

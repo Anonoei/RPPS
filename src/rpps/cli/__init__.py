@@ -15,22 +15,23 @@ RPPS command line interface
     python -m rpps cache [build | status | clear]
     python -m rpps wireshark [--install [dir]]
     python -m rpps fmt [--check] [dir]
+    python -m rpps docs [name] [--copy DIR]
 
-A module a family of commands, each with its arguments (add_<command>): common, definitions, streams, analyze, machine.
+A module a family of commands, each with its arguments (add_<command>): common, definitions, streams, analyze, machine, docs.
 """
 import argparse
 import os
 import sys
-from . import definitions, streams, analyze, machine
+from . import definitions, streams, analyze, machine, docs
 
 def parser():
     """The command line's argparse parser"""
     parser = argparse.ArgumentParser(prog="rpps", description="RF Parameter Processor Suite")
     sub = parser.add_subparsers(dest="cmd", required=True)
     for add in (definitions.add_ls, definitions.add_steps, definitions.add_keys, definitions.add_schema, definitions.add_show,
-                definitions.add_check, definitions.add_graph, streams.add_rx, streams.add_tx, streams.add_monitor, streams.add_record, analyze.add_survey,
+                definitions.add_check, definitions.add_new, definitions.add_graph, streams.add_rx, streams.add_tx, streams.add_monitor, streams.add_record, analyze.add_survey,
                 analyze.add_identify, streams.add_wireshark, machine.add_cache,
-                machine.add_bench, definitions.add_fmt):
+                machine.add_bench, definitions.add_fmt, docs.add_docs):
         add(sub)
     return parser
 

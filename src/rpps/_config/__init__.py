@@ -48,6 +48,6 @@ from .keys import (Keys, unused, warn_unused, DEFINITION_KEYS, load_obj, _BadVal
 from .listing import (ls, _ls, _NOT_REFS, _in_selected_paths, _selected_used, _named, 
     in_path, file_tags, map_tags)
 from .loading import (tagged, _RESOLVED_KEPT, resolve_file, load, load_ref)
-from .write import (_FIRST, WIDTH, format_json, _has_bundles, comment_lines, _format_comment, 
+from .write import (new, _FIRST, WIDTH, format_json, _has_bundles, comment_lines, _format_comment, 
     save, _plain, _destination, file_obj, LOG_CODING, LOG_CODING_TYPES, LOG_SCRAM, LOG_MOD, 
     LOG_MOD_CONST)

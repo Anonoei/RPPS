@@ -1,2 +1,5 @@
 graft config
 graft csrc
+graft docs/guide
+graft examples
+global-exclude __pycache__ *.py[cod]

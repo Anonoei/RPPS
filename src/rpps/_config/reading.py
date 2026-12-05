@@ -13,7 +13,10 @@ def read_raw(path):
     v = _variant(path)
     if v is not None:
         return json.loads(json.dumps(v[1]))
-    return _json(path)
+    raw = _json(path)
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{path}: a definition is a JSON object")
+    return raw
 
 def _prefetch(f):
     """Read a file (its time and text) ahead of `_head`, unless `_head` has it already"""
@@ -115,7 +118,12 @@ def _head(f):
     mt = pre[0] if pre is not None else f.stat().st_mtime_ns
     hit = current._HEAD.get(key)
     if hit is None or hit[0] != mt:
-        raw = _json(f, None if pre is None else pre[1])
+        try:
+            raw = _json(f, None if pre is None else pre[1])
+            if not isinstance(raw, dict):
+                raise ConfigError(f"{f}: a definition is a JSON object")
+        except ConfigError: # (every search reads every head: one file's mistake must not stop the others. Loading
+            return {}        # that file, and `rpps check`, say what it is)
         current._RAW[key] = (mt, _copy(raw))
         kids = variants(f, raw)
         for k in current._KIDS.pop(key, ()):

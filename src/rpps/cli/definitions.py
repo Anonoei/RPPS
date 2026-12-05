@@ -1,9 +1,10 @@
-"""ls, steps, keys, schema, show, check, graph, fmt: the definitions (rpps.cli)"""
+"""ls, steps, keys, schema, show, check, new, graph, fmt: the definitions (rpps.cli)"""
 import json
 import shutil
 import sys
 from pathlib import Path
 from .common import (CATEGORIES, _show, _params, _size)
+from .._definitions_doc import rows as _rows
 
 def cmd_ls(args):
     import rpps as rp
@@ -142,6 +143,11 @@ def _check_folder(rp, root):
     bad = 0
     for f in files:
         rel = f.relative_to(root).with_suffix("")
+        if rel.parts[0] not in rp._config.domains():
+            bad += 1
+            print(f"{rel.as_posix()}: error: {rel.parts[0]!r} is not a resource's folder"
+                  f"{rp._config.suggest(rel.parts[0], rp._config.domains())} (python -m rpps keys lists them)")
+            continue
         ref = "/".join(rel.parts[1:]) if rel.parts[0] == "profile" else rel.as_posix()
         try:
             r = rp.profile.check(ref)
@@ -171,6 +177,31 @@ def cmd_check(args):
         return 1
     print(r.text())
     return 0 if r.ok else 1
+
+def cmd_new(args):
+    """Start a definition of your own: a child of one there is (--from), or its required keys to fill in"""
+    import rpps as rp
+    own = [root for name, root in rp.config_paths() if name != rp._config.BUILTIN]
+    dest = args.dir or (own[0] if own else Path("my_config"))
+    try:
+        file, todo = rp._config.new(args.ref, dest, extends=args.parent, type=args.type)
+    except (ValueError, FileExistsError, rp.errors.ConfigError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(f"wrote {file}")
+    if args.parent is not None:
+        r = rp.profile.check(str(file))
+        print(r.text())
+        obj = rp._config.read_raw(file)
+        print(f"Add to it only the keys that differ: python -m rpps show {args.ref.split('/')[0]}/{obj['extends']} prints its parent")
+        status = 0 if r.ok else 1
+    else:
+        for name, kind, required, help_ in _rows(todo):
+            print(f"  {name:16s} {kind:14s} {required:9s} {help_}")
+        print("Fill in the nulls, add what else applies, then: " f"python -m rpps check {file}")
+        status = 0
+    print(f"To use it by name: RPPS_CONFIG={dest}, or rp.add_config_path({str(dest)!r})")
+    return status
 
 def cmd_graph(args):
     """A definition's flow chart (rp.profile.chart): a tree, or --mermaid, --html FILE, --json"""
@@ -266,6 +297,14 @@ def add_check(sub):
     p_ck.add_argument("--bytes", type=_size, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
                       "else 4096)")
     p_ck.set_defaults(fn=cmd_check)
+
+def add_new(sub):
+    p_n = sub.add_parser("new", help="start a definition of your own: crc/mine, profile/mine/mode --from dvbs/qpsk")
+    p_n.add_argument("ref", help="<resource>/[<folder>/]<name> (rpps keys lists the resources and folders)")
+    p_n.add_argument("--from", dest="parent", metavar="NAME", help="a child of this definition (\"extends\")")
+    p_n.add_argument("--type", help="without --from: which kind, where the resource has several")
+    p_n.add_argument("--dir", help="your config directory (default: the first of $RPPS_CONFIG, else ./my_config)")
+    p_n.set_defaults(fn=cmd_new)
 
 def add_graph(sub):
     p_gr = sub.add_parser("graph", help="what a definition does and needs, as a flow chart: gsm/downlink, crc/crc32_ieee")

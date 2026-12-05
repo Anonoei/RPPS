@@ -39,7 +39,7 @@ def test_the_tests_catch_a_key_a_builder_reads_undeclared(monkeypatch):
     ({"wave": "shape", "pulse": "rrc/0p35", "sps": "four"}, "'sps' takes a number, not 'four'"),
     ({"signal": "decimate", "ratio": 2.5}, "'ratio' takes a whole number"),
     ({"wave": "ssb", "sideband": "both"}, "'sideband' is one of usb, lsb"),
-    ({"wave": "shape", "puls": "rrc/0p35"}, "needs 'pulse'; did you mean 'pulse'"),
+    ({"wave": "shape", "puls": "rrc/0p35"}, "needs 'pulse'; is 'puls' meant to be 'pulse'"),
     ({"sync": "carrier", "method": "dd"}, "sync carrier dd: needs 'constellation'"),
     ({"sync": "timing", "window": "long"}, "sync timing oerder_meyr: 'window' takes a number"),
     ({"sync": "tone"}, "needs 'freq'"),

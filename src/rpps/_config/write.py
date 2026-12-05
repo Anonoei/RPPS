@@ -7,7 +7,9 @@ from ..errors import ConfigError
 from . import current
 from .paths import config_paths
 from .disk import _Snap, _save_snapshot, _snap
-from .files import _drop
+from .common import hint, suggest
+from .files import _drop, find
+from .listing import ls
 from .definitions import base_of
 
 _FIRST = ("base", "extends", "abstract", "type", "comment", "ref", "tags") # Header keys, in this order ("base" only in code: a file's folder says it)
@@ -100,6 +102,42 @@ def save(domain, category, ref, obj, dest=None, overwrite=False):
             current._SNAPS[snap.roots] = snap = _Snap(snap.roots, snap.files)
             _save_snapshot(snap)
     return file
+
+def new(ref, dest, extends=None, type=None):
+    """Write a starting definition `ref` ("<resource>/[<folder>/]<name>") into the config directory `dest`, and return
+    (the file, {name: Key} of the keys left to fill in: {} for a child). extends: the definition of the same resource it
+    is a child of; else its required keys are written as null, for a `type` where the resource has several"""
+    domain, *parts = str(ref).strip("/").lower().split("/")
+    if not parts:
+        raise ConfigError(f"{ref!r}: a definition is <resource>/<name>")
+    base = base_of(domain, parts)
+    category = base if base != domain else None
+    name = "/".join(parts[1:] if category else parts)
+    obj, todo = {"comment": "TODO: what it is"}, {}
+    if extends is not None:
+        parent = str(extends).lower().removeprefix(f"{domain}/")
+        parent = parent.removeprefix(f"{category}/") if category else parent
+        if parent == name:
+            raise ConfigError(f"{ref} would be its own parent: give it another name")
+        if find(domain, parent, category) is None:
+            raise ConfigError(f"no {domain} definition {extends!r}{hint(domain, parent, ls(domain))}")
+        obj["extends"] = parent
+    elif domain == "profile":
+        obj["steps"] = []
+    else:
+        kinds = {t: k for (d, b, t), k in current.DEFINITION_TYPES.items() if d == domain and b == base}
+        named = sorted(t for t in kinds if t not in (None, "*"))
+        if type is None and (None in kinds or "*" in kinds):
+            todo = kinds.get(None, kinds.get("*"))
+        elif type in kinds or (type and "*" in kinds):
+            todo, obj["type"] = kinds.get(type, kinds.get("*")), type
+        elif type is None:
+            raise ConfigError(f"{ref}: say which kind with --type: {', '.join(named)}")
+        else:
+            raise ConfigError(f"{ref}: no type {type!r}{suggest(type, named)} (have {', '.join(named)})")
+        todo = dict(sorted(todo.items(), key=lambda kv: not kv[1].required))
+        obj.update({k: None for k, key in todo.items() if key.required})
+    return save(domain, category, name, obj, dest=dest), todo
 
 def _plain(v):
     """A definition made in code as JSON holds it: numpy's arrays and numbers as lists and numbers, tuples and sets as lists"""
