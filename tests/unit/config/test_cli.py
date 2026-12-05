@@ -291,3 +291,13 @@ def test_identify_reads_symbols_in_any_sample_format(fmt, tmp_path, capsys):
     assert "4000 symbols: no code found" in got.out and "read as symbols" in got.err
     assert cli.main(["identify", str(tmp_path/"sym.raw"), "--fmt", fmt, "--as", "bits", "--quiet"]) == 0
     assert "4000 symbols: no frame structure" in capsys.readouterr().out
+
+def test_record_writes_a_radios_samples(tmp_path, capsys):
+    pytest.importorskip("pysdrlib")
+    assert cli.main(["record", str(tmp_path/"r.sigmf"), "--device", "sim", "--fs", "2M", "--cf", "100M", "--samples", "10k",
+                     "--gain", "20dB"]) == 0
+    src = rp.source.SigMF(tmp_path/"r.sigmf")
+    assert (src.Fs, src.cf, len(src)) == (2e6, 100e6, 10000)
+    src.close()
+    with pytest.raises(SystemExit, match="--until-stopped"):
+        cli.main(["record", str(tmp_path/"s.cf32"), "--device", "sim", "--fs", "2M", "--cf", "100M"])

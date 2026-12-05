@@ -6,6 +6,7 @@ RPPS command line interface
     python -m rpps rx <profile> <capture> --fs <Hz> [--out bits.bin] [--messages] [--status]
     python -m rpps tx <profile> <out> --rate <Hz> --in <file> [--status]
     python -m rpps monitor <capture> --fs <Hz> --out out/ [--pcap all.pcapng]
+    python -m rpps record <out> --device <radio> --fs <Hz> --cf <Hz> --seconds <s>
     python -m rpps survey <capture> --fs <Hz> [--watch]
     python -m rpps identify <capture> --fs <Hz> [--table] [--signals 0,3] [--no-blind] [--json out.jsonl]
     python -m rpps identify <symbols.npy> [--mod qpsk] [--blind]
@@ -27,7 +28,7 @@ def parser():
     parser = argparse.ArgumentParser(prog="rpps", description="RF Parameter Processor Suite")
     sub = parser.add_subparsers(dest="cmd", required=True)
     for add in (definitions.add_ls, definitions.add_steps, definitions.add_keys, definitions.add_schema, definitions.add_show,
-                definitions.add_check, definitions.add_graph, streams.add_rx, streams.add_tx, streams.add_monitor, analyze.add_survey,
+                definitions.add_check, definitions.add_graph, streams.add_rx, streams.add_tx, streams.add_monitor, streams.add_record, analyze.add_survey,
                 analyze.add_identify, streams.add_wireshark, machine.add_cache,
                 machine.add_bench, definitions.add_fmt):
         add(sub)

@@ -1,6 +1,7 @@
 """projects/spectrum/sweep_monitor.py: the pieces that keep level steps and artifacts out of the stitched spectrum, on synthetic data, and a whole sweep against a simulated radio"""
 import pathlib
 import sys
+import types
 
 import numpy as np
 import pytest
@@ -111,6 +112,7 @@ class FakeSdr:
     def get_rx_gain_db(self, channel=0): return self.g*self.RANGE_DB
     def get_rx_sample_rate(self): return self.fs
     rx_channels = (0,)
+    caps = types.SimpleNamespace(rates=[]) # no limit known
     def read(self, n, timeout=None):
         t = (self.t0 + np.arange(n))/self.fs; self.t0 += n
         x = self.rng.normal(size=n) + 1j*self.rng.normal(size=n)

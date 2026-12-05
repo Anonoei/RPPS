@@ -18,7 +18,7 @@ def _tone(n=10000):
 def test_a_pickled_source_reads_on_from_where_it_was(tmp_path, kind):
     """As a spawned process gets it (profile(jobs=)): the same position, even from an open file, and no samples inside"""
     x = _tone()
-    with rp.source.SigMFSink(tmp_path/"rec", Fs=2e6, datatype="cf32_le") as s:
+    with rp.source.Sink("cf32", tmp_path/"rec.sigmf", Fs=2e6) as s:
         s.write(x)
     if kind == "file":
         src = rp.source.File("cf32", tmp_path/"rec.sigmf-data", Fs=2e6)
@@ -42,7 +42,8 @@ def test_sigmf_round_trip(tmp_path, datatype):
     x = _tone()
     if datatype.startswith("r"):
         x = x.real.copy()
-    with rp.source.SigMFSink(tmp_path/"rec", Fs=2e6, cf=915e6, datatype=datatype, annotations=[{"core:sample_start": 10, "core:label": "a"}]) as s:
+    with rp.source.Sink(datatype, tmp_path/"rec.sigmf", Fs=2e6, cf=915e6) as s:
+        s.annotate(start=10, label="a")
         for i in range(0, len(x), 3000):
             s.write(x[i:i + 3000])
     meta = json.loads((tmp_path/"rec.sigmf-meta").read_text())
@@ -55,28 +56,28 @@ def test_sigmf_round_trip(tmp_path, datatype):
     assert np.allclose(y, x, atol=tol) and blocks[-1].flush and blocks[0].Fs == 2e6
 
 @pytest.mark.parametrize("datatype", ["cf64_le", "ci16_le"])
-def test_sigmf_closes_its_mapping(tmp_path, datatype):
-    """`with` unmaps the data file (Windows can't delete or replace a mapped file); the blocks are copies, not views of
-    the mapping, and reading after close maps it again"""
+def test_sigmf_closes_its_file(tmp_path, datatype):
+    """`with` closes the data file (Windows can't delete or replace an open one), and reading after close opens it
+    again"""
     x = _tone()
-    with rp.source.SigMFSink(tmp_path/"rec", Fs=2e6, datatype=datatype) as s:
+    with rp.source.Sink(datatype, tmp_path/"rec.sigmf", Fs=2e6) as s:
         s.write(x)
     with rp.source.SigMF(tmp_path/"rec") as src:
         blocks = list(src(4096))
-        assert not any(np.shares_memory(b.data, src._map) for b in blocks)
-    assert src._map is None
+    assert not src._f.is_open
     again = np.concatenate([b.data for b in src(4096)])
     assert np.allclose(again, np.concatenate([b.data for b in blocks]))
     src.close()
-    (tmp_path/"rec.sigmf-data").unlink() # refused on Windows while mapped
-    with rp.source.SigMFSink(tmp_path/"rec", Fs=2e6, datatype=datatype) as s: # and so is replacing it
+    (tmp_path/"rec.sigmf-data").unlink() # refused on Windows while open
+    with rp.source.Sink(datatype, tmp_path/"rec.sigmf", Fs=2e6) as s: # and so is replacing it
         s.write(x[:100])
     with rp.source.SigMF(tmp_path/"rec") as src:
         assert len(src) == 100
 
-def test_sigmf_rejects_unknown_datatypes():
-    with pytest.raises(ValueError):
-        rp.source.sigmf.dtype_of("cq16")
+def test_sigmf_rejects_unknown_datatypes(tmp_path):
+    (tmp_path/"rec.sigmf-meta").write_text(json.dumps({"global": {"core:datatype": "cq16"}, "captures": []}))
+    with pytest.raises(ValueError, match="cq16"):
+        rp.source.SigMF(tmp_path/"rec")
 
 def test_wav_in_mono_and_iq(tmp_path):
     a = np.sin(2*np.pi*440*np.arange(4800)/48000)*0.5
@@ -144,7 +145,7 @@ def test_sigmf_samples_count_from_the_files_first(tmp_path):
     (tmp_path/"part.sigmf-meta").write_text(json.dumps(meta))
     with rp.source.SigMF(tmp_path/"part") as src:
         assert (src.cf, len(src)) == (2e6, 100) and np.array_equal(src.peek(100), tone)
-        assert [(c["core:sample_start"], c["core:frequency"]) for c in src.captures] == [(0, 2e6), (50, 3e6)]
+        assert src.captures == [(0, 2e6), (50, 3e6)]
         assert [(a["core:label"], a["core:sample_start"], a.get("core:sample_count")) for a in src.annotations] == [
             ("across", 0, 20), ("within", 40, None)]
 
@@ -153,15 +154,13 @@ def test_bad_urls():
         rp.source.Socket("cf32", "http://x:1")
 
 def test_an_old_pysdrlib_is_refused_by_name(monkeypatch):
-    """A source refuses a pysdrlib older than it needs with the version and the fix, rather than giving samples (before
-    0.5, "cf32" named two float16s: files read as noise)"""
+    """A source refuses a pysdrlib older than it needs with the version and the fix, rather than giving samples """
     pysdrlib = pytest.importorskip("pysdrlib")
-    monkeypatch.setattr(pysdrlib, "__version__", "0.5.2")
-    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.6, this is 0\.5\.2"):
+    monkeypatch.setattr(pysdrlib, "__version__", "0.7.0")
+    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.7\.1, this is 0\.7\.0"):
         rp.source.formats.get("cf32")
 
-@pytest.mark.parametrize("kind", ["Sink", "SigMFSink"])
-def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path, kind):
+def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path):
     """Rate and frequency from the blocks, a capture at a retune, a note where samples are missing"""
     x = _tone(100)
     s = rp.Data(x, Fs=2e6, cf=915e6)
@@ -170,7 +169,7 @@ def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path, kind):
     retuned = rp.Data(x, Fs=2e6, cf=920e6, stream=s.meta.stream)
     retuned.meta.pos = 250
     path = tmp_path/"rec.sigmf"
-    with (rp.source.Sink("cf32", path) if kind == "Sink" else rp.source.SigMFSink(path)) as sink:
+    with rp.source.Sink("cf32", path) as sink:
         for block in (s, lost, retuned):
             sink.write(block)
     meta = json.loads((tmp_path/"rec.sigmf-meta").read_text())
@@ -183,7 +182,45 @@ def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path, kind):
     src.close()
 
 def test_a_recording_has_one_sample_rate(tmp_path):
-    with rp.source.SigMFSink(tmp_path/"rec") as sink:
+    with rp.source.Sink("cf32", tmp_path/"rec.sigmf") as sink:
         sink.write(rp.Data(_tone(100), Fs=2e6))
         with pytest.raises(ValueError, match="one sample rate"):
             sink.write(rp.Data(_tone(100), Fs=1e6))
+
+def test_a_recording_stored_with_digital_gain_reads_at_the_level_received(tmp_path):
+    x = _tone(1000)*0.01
+    with rp.source.Sink("ci8t", tmp_path/"weak.sigmf", Fs=1e6, digital_gain=50.0) as s:
+        s.write(x)
+    with rp.source.SigMF(tmp_path/"weak") as src:
+        assert np.allclose(src.peek(1000), x, atol=1/127/50*2)
+
+def test_a_files_format_from_its_extension(tmp_path):
+    x = _tone(1000)
+    with rp.source.Sink(None, tmp_path/"a.cs16") as s:
+        s.write(x)
+    src = rp.source.File(None, tmp_path/"a.cs16")
+    assert src.fmt.name == "ci16t" and np.allclose(src.peek(1000), x, atol=1e-4)
+
+def test_socket_centres_unsigned_samples():
+    x = _tone(1000)
+    raw = (np.round(x.view(np.float32)*127.5 + 127.5)).astype(np.uint8).tobytes()
+    port = _serve_tcp(raw, [])
+    y = np.concatenate([b.data for b in rp.source.Socket("cui8", f"tcp://127.0.0.1:{port}", Fs=1e6)(512)])
+    assert np.allclose(y, x, atol=2/127)
+
+def test_device_finds_its_gain_and_takes_what_was_discovered():
+    import pysdrlib
+    sdr = pysdrlib.device("sim", realtime=False)
+    sdr.open()
+    try:
+        next(iter(rp.source.Device(sdr, cf=1e8, Fs=1e6, rx_gain="auto")(4096)))
+        assert 0.0 <= sdr.get_rx_gain() <= 1.0 and not sdr.state["rx"]
+        sdr.start_rx()
+        blk = next(iter(rp.source.Device(sdr, cf=1.2e8, Fs=1e6)(4096)))
+        assert blk.cf == 1.2e8 and sdr.state["rx"] # the caller's stream is left running
+    finally:
+        sdr.close()
+    found = next(d for d in pysdrlib.find("sim", virtual=True))
+    src = rp.source.Device(found, cf=1e8, Fs=1e6)
+    assert src.sdr.state["open"]
+    src.close()

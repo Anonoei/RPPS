@@ -136,7 +136,7 @@ def test_parse_psi_programs_and_names():
 
 import atsc_rx  # noqa: E402
 
-CAPTURE = pathlib.Path(__file__).resolve().parents[2]/"data"/"atsc"/"atsc35_6s.cf64"
+CAPTURE = pathlib.Path(__file__).resolve().parents[2]/"data"/"atsc"/"atsc35_6s.cf32"
 
 
 def test_front_continuity():

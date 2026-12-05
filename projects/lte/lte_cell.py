@@ -1,6 +1,6 @@
 """LTE cell search on a capture: carrier offset, cell ID, frame timing
 
-    python projects/lte/lte_cell.py data/lte_b13.cf64 --fs 15.36 --cf 753 --carrier 750.9
+    python projects/lte/lte_cell.py data/lte_b13.cf32 --fs 15.36M --cf 753M --carrier 750.9M
 
 LTE downlink (3GPP TS 36.211, FDD, normal cyclic prefix). Every 5 ms the central 62 subcarriers of the last OFDM symbol of subframes 0
 and 5 carry the primary synchronization signal (PSS: one of three Zadoff-Chu roots, which names N_ID2 = 0..2), and the symbol before
@@ -13,6 +13,8 @@ it carries the secondary (SSS: two interleaved m-sequences that name N_ID1 = 0..
 Sample rates: 1.92 MS/s per 1.4 MHz of bandwidth: 1.92 (FFT 128), 3.84 (256), 7.68 (512), 15.36 (1024), 23.04 (1536), 30.72 (2048).
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import khz, mhz  # noqa: E402
 import sys
 
 import numpy as np
@@ -118,11 +120,11 @@ def align_slots(y, fs, nfft, approx, window=48):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path")
-    ap.add_argument("--fs", type=float, required=True, help="Sample rate [MS/s]")
-    ap.add_argument("--cf", type=float, required=True, help="Capture centre [MHz]")
-    ap.add_argument("--carrier", type=float, required=True, help="Where the carrier's centre should be [MHz]")
-    ap.add_argument("--span", type=float, default=150.0, help="Search +-this [kHz] around it (default 150: the 100 kHz raster plus a clock error)")
-    ap.add_argument("--step", type=float, default=5.0, help="Frequency step [kHz]")
+    ap.add_argument("--fs", type=mhz, required=True, help="Sample rate [samples/s, as 8M]")
+    ap.add_argument("--cf", type=mhz, required=True, help="Capture centre [Hz, as 409M]")
+    ap.add_argument("--carrier", type=mhz, required=True, help="Where the carrier's centre should be [Hz, as 409M]")
+    ap.add_argument("--span", type=khz, default=150.0, help="Search +-this [Hz, as 12.5k] around it (default 150: the 100 kHz raster plus a clock error)")
+    ap.add_argument("--step", type=khz, default=5.0, help="Frequency step [Hz, as 12.5k]")
     a = ap.parse_args(argv)
     fs, cf = a.fs*1e6, a.cf*1e6
     nfft = int(round(fs/SCS))

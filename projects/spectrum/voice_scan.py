@@ -1,7 +1,7 @@
 """Scan VHF / UHF for voice: step across a range, find the channels that carry something, and say what each is (analog FM voice, AM voice, P25, DMR, other)
 
     python projects/spectrum/voice_scan.py --wav-dir data/voice                      # the default bands (30-88, 118-512, 758-776, 851-870 MHz), gain tuned per band
-    python projects/spectrum/voice_scan.py --bands 450-470 --seconds 20 --no-tune
+    python projects/spectrum/voice_scan.py --bands 450M-470M --seconds 20 --no-tune
 
 Per band the gain is tuned once with gain_search.search (the strongest line of a probe window is the signal, the quietest stretch the empty band); in a window where the tuned gain clips it backs off with
 radio_io.capture_clean. Per window (8 MS/s, 7 MHz stepped): channel_watch.channels() lists the active 12.5 kHz channels (whole-MHz spurs dropped),
@@ -21,6 +21,7 @@ import rpps as rp
 import numpy as np
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import db, mhz_range, seconds  # noqa: E402
 import channel_watch
 import dmr_sync
 import fm_audio
@@ -98,12 +99,12 @@ def tune_band(sdr, lo, hi, seconds=2.0):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--bands", help="MHz ranges, e.g. 118-174,400-470 (default: " + ",".join(f"{l}-{h}" for l, h in BANDS) + ")")
-    ap.add_argument("--seconds", type=float, default=8.0); ap.add_argument("--max", type=int, default=6, help="classify at most this many channels per window")
-    ap.add_argument("--min-peak", type=float, default=10.0, help="channels must reach this many dB over the window median"); ap.add_argument("--wav-dir")
+    ap.add_argument("--bands", help="ranges [Hz], e.g. 118M-174M,400M-470M (default: " + ",".join(f"{l:g}M-{h:g}M" for l, h in BANDS) + ")")
+    ap.add_argument("--seconds", type=seconds, default=8.0); ap.add_argument("--max", type=int, default=6, help="classify at most this many channels per window")
+    ap.add_argument("--min-peak", type=db, default=10.0, help="channels must reach this many dB over the window median"); ap.add_argument("--wav-dir")
     ap.add_argument("--no-tune", action="store_true", help="skip the per-band gain search: highest gain that does not clip, per window")
     a = ap.parse_args(argv)
-    bands = [tuple(float(v) for v in b.split("-")) for b in a.bands.split(",")] if a.bands else BANDS
+    bands = [mhz_range(b) for b in a.bands.split(",")] if a.bands else BANDS
     if a.wav_dir:
         Path(a.wav_dir).mkdir(parents=True, exist_ok=True)
     sdr = radio_io.open_radio(cf=100e6, fs=FS); radio_io.start_rx(sdr)
@@ -142,7 +143,7 @@ def main(argv=None):
                 del x
                 cf += STEP
     finally:
-        sdr.stop_rx(); sdr.close()
+        sdr.close()
     print("\nsummary:")
     for lab in ("FM voice", "AM voice", "P25", "DMR", "other", "carrier"):
         r = sorted(r_ for r_ in results if r_[1] == lab)

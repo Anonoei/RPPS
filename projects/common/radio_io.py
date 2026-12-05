@@ -1,4 +1,4 @@
-"""Shared capture helpers for the scanners and tools (wifi/, ble/, spectrum/, p25_dmr/, lte/, record.py, gain_search.py): open the radio, set its gain, grab samples, count clipping
+"""Shared capture helpers for the scanners and tools (wifi/, ble/, spectrum/, p25_dmr/, lte/, gain_search.py): open the radio, set its gain, grab samples, count clipping
 
     import radio_io as io
     sdr = io.open_radio(); io.start_rx(sdr)
@@ -10,7 +10,7 @@ With `remote=` (or PYSDRLIB_REMOTE=tcp://host:5555) the radio is the one a pysdr
 Gain is a fraction of the radio's own range, as pysdrlib's `set_rx_gain` takes it: 0.0 the least, 1.0 the most (linear in dB). The same fraction is the same place in the range on a
 HackRF (which splits it over amp / LNA / VGA) and on a B210 (0-76 dB), so a ladder is a descent in gain on either. `describe(sdr)` prints what a fraction came to in dB.
 
-A radio with two receive channels (B210) can use the second: with $RPPS_CHANNELS=2 `start_rx` streams both, and `capture_clean` and gain_search.search try two gains at once, one per channel.
+A radio with two receive channels (B210) can use the second: with $RPPS_CHANNELS=2 `start_rx` streams both, `capture_clean` finds each channel's gain, and gain_search.search tries two gains at once, one per channel.
 That needs the same signal on both inputs (a splitter from one antenna to TX/RX and RX2; $RPPS_ANTENNA=name sets channel 0's input, and channel 1's is the other of TX/RX, RX2).
 
 `capture_clean` implements the rule used for bursty signals: take the highest gain that does not clip (pysdrlib's `find_gain`), checked over a window long enough to contain bursts.
@@ -26,32 +26,34 @@ LADDER = [round(1 - i/12, 4) for i in range(13)] # gain fractions, highest first
 GAINS_FINE = [round(0.1*i, 1) for i in range(11)] # the steps a gain search that tries each one takes (a fraction of the range; 8 dB on a HackRF)
 DEFAULT_GAIN = 0.4 # what a script that was not told a gain starts at (a HackRF: about 33 dB)
 
+# what a radio or the link to it raises
+ERRORS = (pysdrlib.err.Timeout, pysdrlib.err.StreamStalled, pysdrlib.err.Lost, pysdrlib.err.NoDevice, pysdrlib.err.Busy,
+          pysdrlib.err.NotOpen, pysdrlib.err.NotStreaming, pysdrlib.err.NotController, pysdrlib.err.RemoteError,
+          pysdrlib.err.ProtocolError, OSError, RuntimeError)
+
 _driver = None
 
-def _server_driver(remote):
-    """The driver to ask a pysdrlib server for: the first type it hosts"""
-    from pysdrlib.remote import Client
-    with Client(remote, 5.0) as c:
-        types = list(c.types())
-    if not types:
-        raise RuntimeError(f"the pysdrlib server at {remote} hosts no radio")
-    return types[0]
+def _is_target(name):
+    """A pysdrlib target ("hackrf@SERIAL", "server/hackrf-0") rather than a driver name"""
+    return "@" in name or "/" in name
 
 def driver_name(driver=None, remote=None):
-    """The pysdrlib driver to use: `driver`, else $RPPS_RADIO, else (for a remote radio) what the server has, else the first radio pysdrlib finds"""
+    """The radio to use: `driver` (a pysdrlib driver name or target), else $RPPS_RADIO, else the driver of the first radio
+    the server `remote` has, else of the first attached here, else the target of the first on $PYSDRLIB_SERVERS"""
     global _driver
     if driver or os.environ.get("RPPS_RADIO"):
         return driver or os.environ["RPPS_RADIO"]
     if remote:
-        return _server_driver(remote)
-    if _driver is None:
-        try:
-            found = [d.driver for d in pysdrlib.find()]
-        except Exception: # a driver whose library is not built must not hide the others
-            found = []
+        errors = []
+        found = pysdrlib.discover(servers=[remote], local=False, errors=errors)
         if not found:
-            raise RuntimeError("no radio found: plug one in, or set RPPS_RADIO to a pysdrlib driver name (or --remote / PYSDRLIB_REMOTE)")
-        _driver = found[0]
+            raise RuntimeError(f"the pysdrlib server at {remote} " + (f"did not answer: {errors[0][1]}" if errors else "has no radio"))
+        return found[0].driver
+    if _driver is None:
+        found = pysdrlib.discover()
+        if not found:
+            raise RuntimeError("no radio found: plug one in, or set RPPS_RADIO to a pysdrlib driver or target (or --remote / PYSDRLIB_REMOTE)")
+        _driver = found[0].driver if found[0].server is None else found[0].target
     return _driver
 
 def rate_limits(sdr=None, driver=None, remote=None):
@@ -60,7 +62,7 @@ def rate_limits(sdr=None, driver=None, remote=None):
     try:
         caps = sdr.caps if sdr is not None else pysdrlib.device(driver_name(driver, remote or os.environ.get("PYSDRLIB_REMOTE"))).caps
         rates = list(caps.rates)
-    except Exception: # no such driver here (a remote radio of a type this machine lacks) or no caps: no limit known
+    except (pysdrlib.err.NoDevice, RuntimeError, ImportError, OSError): # no such driver here (a target, a remote radio of a type this machine lacks) or no radio: no limit known
         rates = []
     if not rates:
         return None, None
@@ -68,15 +70,16 @@ def rate_limits(sdr=None, driver=None, remote=None):
 
 def device(args=None, driver=None):
     """The radio for an `rp.source.Device`: with $PYSDRLIB_REMOTE one a pysdrlib server hosts, connected (the source leaves
-    it open), else a local one, not yet opened (see `driver_name`). `args` is unused (kept for scripts that pass their
-    argparse namespace)"""
+    it open), else a local one, not yet opened (see `driver_name`; a target is opened now). `args` is unused (kept for
+    scripts that pass their argparse namespace)"""
     global _remote_dev
     remote = os.environ.get("PYSDRLIB_REMOTE")
     if remote:
-        if _remote_dev is None: # One connection for the program: a second would ask the server for another radio of the type
-            _remote_dev = pysdrlib.connect(remote, driver or os.environ.get("RPPS_RADIO") or _server_driver(remote), reuse=True)
+        if _remote_dev is None: # One connection for the program: a second would ask the server for another radio
+            _remote_dev = pysdrlib.connect(remote, driver or os.environ.get("RPPS_RADIO"), reuse=True)
         return _remote_dev
-    return pysdrlib.device(driver_name(driver))
+    name = driver_name(driver)
+    return pysdrlib.open(name) if _is_target(name) else pysdrlib.device(name)
 
 _remote_dev = None
 
@@ -92,7 +95,7 @@ def describe(sdr, channel=0):
 
 def add_radio_args(ap):
     """`--radio DRIVER` and `--remote ADDRESS` for an argparse parser: which radio a script uses, so two scripts (or two radios of one script) can each have their own"""
-    ap.add_argument("--radio", metavar="DRIVER", help="pysdrlib driver to use (default $RPPS_RADIO, else the first radio found)")
+    ap.add_argument("--radio", metavar="DRIVER", help="pysdrlib driver or target (hackrf@SERIAL, server/hackrf-0) to use (default $RPPS_RADIO, else the first radio found)")
     ap.add_argument("--serial", help="open the radio with this serial number (a remote server lists them: `pysdrlib client ADDRESS list`)")
     ap.add_argument("--label", help="open a radio whose label contains this")
     ap.add_argument("--remote", metavar="ADDRESS", help="use a radio hosted by a pysdrlib server, e.g. tcp://HOST:5555 (default $PYSDRLIB_REMOTE, else a local radio)")
@@ -103,17 +106,21 @@ def channels_wanted():
 
 def open_radio(cf=2437e6, fs=20e6, remote=None, driver=None, gain=DEFAULT_GAIN, program=None, serial=None, label=None, need=None, want=None):
     """Open a radio and tune it. program / serial / label / need / want say who this program is and what it needs, for a remote radio (pysdrlib >= 0.4.3): the server shows `program` next to the radio it has
-    taken, `serial` / `label` pick a unit, and `need` (a radio that cannot is never used) / `want` (the nearest wins) are dicts of freq (Hz, or a (low, high) span), rate, bandwidth, channels, tx. With any of
-    serial / label / need / want and no driver (`driver=`, $RPPS_RADIO) the server chooses the radio, instead of this taking the first type it hosts. A local radio ignores them. remote: a pysdrlib server address (tcp://host:5555, see `pysdrlib server`) to use a radio on another machine; defaults to the
+    taken, `serial` / `label` pick a unit, and `need` (a radio that cannot is never used) / `want` (the nearest wins) are dicts of freq (Hz, or a (low, high) span), rate, bandwidth, channels, tx. With no
+    driver (`driver=`, $RPPS_RADIO) the server chooses the radio. A local radio ignores them. remote: a pysdrlib server address (tcp://host:5555, see `pysdrlib server`) to use a radio on another machine; defaults to the
     PYSDRLIB_REMOTE environment variable, so every script that opens its radio here can be pointed at a remote one without a flag. The returned object has the same
     methods either way (initialize, start_rx, read, set_rx_gain, close...). Start it with `start_rx(sdr)`."""
     remote = remote or os.environ.get("PYSDRLIB_REMOTE")
-    if remote:
+    driver = driver or os.environ.get("RPPS_RADIO")
+    if driver and _is_target(driver): # a target says where it is itself
+        sdr = pysdrlib.open(driver)
+    elif remote: # takes over a hosted radio nobody controls, else opens one; no driver: the server chooses. Already open
         choice = {k: v for k, v in dict(serial=serial, label=label, need=need, want=want).items() if v is not None}
-        driver = driver or os.environ.get("RPPS_RADIO") or (None if choice else _server_driver(remote))
-        sdr = pysdrlib.connect(remote, driver, reuse=True, program=program, **choice) # takes over a hosted radio of the type nobody controls, else opens one; already open
+        sdr = pysdrlib.connect(remote, driver, reuse=True, program=program, **choice)
     else:
-        sdr = device(driver=driver); sdr.open()
+        sdr = device(driver=driver)
+        if not sdr.state["open"]:
+            sdr.open()
     sdr.initialize(cf=cf, Fs=fs, rx_gain=gain)
     got = sdr.get_rx_sample_rate()
     if got and abs(got - fs) > 1e-3*fs: # a radio that only has fixed rates (an RX-888) snaps to the nearest: the scripts' filters and timing are for `fs`, so a radio that cannot run at it is the wrong one
@@ -176,37 +183,18 @@ def blocks(sdr, n, stop=None, timeout=1.0, meta=False):
 def clipped(x):
     return float(np.mean((np.abs(x.real) > 0.98) | (np.abs(x.imag) > 0.98)))
 
-def capture_clean(sdr, fs, seconds, check_seconds=0.3, limit=2e-5, final_limit=1e-4, ladder=LADDER):
-    """The highest gain whose clipping over `check_seconds` is below `limit` (pysdrlib's `find_gain`); capture `seconds`; if the capture itself clipped more than `final_limit`
-    (a burst the check window missed) step down a ladder rung (1/12 of the range) and capture again. Returns (samples, gain fraction, clipped fraction).
-    With two channels streaming (see `start_rx`, the same signal on both) two `ladder` rungs are checked at a time, one on each channel, so the search takes half as many windows."""
-    if not dual(sdr):
-        g = sdr.find_gain(count=int(fs*check_seconds), max_clip=limit, confirm=0) # the capture below is the longer look
-        while True:
-            x = grab(sdr, int(fs*seconds))
-            c = clipped(x)
-            if c < final_limit or g <= 0:
-                return x, g, c
-            g = max(0.0, round(g - 1/12, 4))
-            set_gain(sdr, g)
-    start = 0
-    for _ in range(len(ladder)):
-        i = start
-        while i < len(ladder):
-            j = min(i + 1, len(ladder) - 1)
-            set_gain(sdr, ladder[i]); set_gain(sdr, ladder[j], channel=1)
-            w = grab2(sdr, int(fs*check_seconds))
-            if clipped(w[0]) < limit:
-                break
-            if clipped(w[1]) < limit:
-                i = j
-                break
-            i += 2
-        start = min(i, len(ladder) - 1)
-        set_gain(sdr, ladder[start])
+def capture_clean(sdr, fs, seconds, check_seconds=0.3, limit=2e-5, final_limit=1e-4):
+    """The highest gain whose clipping over `check_seconds` is below `limit` (pysdrlib's `find_gain`, on both channels when
+    two stream); capture `seconds`; if the capture itself clipped more than `final_limit` (a burst the check window missed)
+    step down a ladder rung (1/12 of the range) and capture again. Returns (samples of channel 0, gain fraction, clipped
+    fraction)"""
+    channel = list(sdr.rx_channels) if dual(sdr) else 0
+    found = sdr.find_gain(channel=channel, count=int(fs*check_seconds), max_clip=limit, confirm=0) # the capture below is the longer look
+    g = found[0] if dual(sdr) else found
+    while True:
         x = grab(sdr, int(fs*seconds))
         c = clipped(x)
-        if c < final_limit or start == len(ladder) - 1:
-            return x, ladder[start], c
-        start += 1
-    return x, ladder[start], c
+        if c < final_limit or g <= 0:
+            return x, g, c
+        g = max(0.0, round(g - 1/12, 4))
+        set_gain(sdr, g)

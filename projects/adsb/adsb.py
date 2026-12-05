@@ -2,7 +2,7 @@
 
     python projects/adsb/adsb.py --tune                           # try gains, keep the one with the most CRC-valid messages
     python projects/adsb/adsb.py --seconds 30 --gain 0.67
-    python projects/adsb/adsb.py data/adsb/a.cf64                 # a saved 2 MS/s capture (cf64 at 1090 MHz)
+    python projects/adsb/adsb.py data/adsb/a.cf32                 # a saved 2 MS/s capture (cf32 at 1090 MHz)
 
 Mode S replies are 8 us of preamble (pulses at 0, 1, 3.5, 4.5 us) and 56 or 112 bits of pulse-position modulation at 1 Mbit/s: a pulse in the first half of a microsecond is a 1, in the second half a 0.
 At 2 MS/s that is two samples per bit. A message counts when its 24-bit CRC (poly 0xFFF409, rpps.link.crc) is zero (DF17 / DF18 extended squitter, DF11 all-call replies carry the interrogator id in the CRC so
@@ -17,6 +17,7 @@ from collections import defaultdict
 import numpy as np
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import seconds  # noqa: E402
 import radio_io
 import rpps as rp
 
@@ -98,10 +99,10 @@ def decode(x):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file", nargs="?", help="saved cf64 capture at 2 MS/s, 1090 MHz")
-    ap.add_argument("--seconds", type=float, default=30.0); ap.add_argument("--tune", action="store_true", help="search the gain for the most valid messages")
+    ap.add_argument("file", nargs="?", help="saved cf32 capture at 2 MS/s, 1090 MHz")
+    ap.add_argument("--seconds", type=seconds, default=30.0); ap.add_argument("--tune", action="store_true", help="search the gain for the most valid messages")
     radio_io.add_gain_arg(ap, 0.67)
-    ap.add_argument("--keep", help="save the live capture (cf64)")
+    ap.add_argument("--keep", help="save the live capture (cf32)")
     a = ap.parse_args(argv)
     if a.file:
         x = np.fromfile(a.file, np.complex64)
@@ -121,7 +122,7 @@ def main(argv=None):
             radio_io.set_gain(sdr, a.gain); time.sleep(0.1)
             x = radio_io.grab(sdr, int(FS*a.seconds))
         finally:
-            sdr.stop_rx(); sdr.close()
+            sdr.close()
         x = x.astype(np.complex64)
         if a.keep:
             x.tofile(a.keep)

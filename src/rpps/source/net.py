@@ -21,7 +21,8 @@ from . import formats as fmts
 class Socket(Source):
     """Raw samples from `url`: udp://host:port (bound and listened on) or tcp://host:port (connected to)
 
-    fmt: pysdrlib format of the samples; scale: integer formats become floats in [-1, 1), as File's do.
+    fmt: pysdrlib format of the samples; scale: integer formats become floats in [-1, 1), as File's do
+    (unsigned ones centred first).
     timeout: seconds of silence that end a UDP stream (None: wait for ever); a TCP stream ends when it is closed"""
     def __init__(self, fmt, url, Fs=1.0, cf=0.0, sps=0.0, scale=True, timeout=None, chunk=1 << 16):
         super().__init__(Fs, cf, sps)
@@ -30,7 +31,7 @@ class Socket(Source):
             raise ValueError(f"Socket: {url!r} is not udp://host:port or tcp://host:port")
         self.url, self.proto, self.addr = url, u.scheme, (u.hostname or "0.0.0.0", u.port)
         self.fmt = fmts.get(fmt)
-        self.scale = (1.0/self.fmt.full_scale) if (scale and self.fmt.integer) else 1.0
+        self.scale = bool(scale)
         self.timeout, self.chunk = timeout, int(chunk)
 
     def __str__(self):
@@ -59,7 +60,7 @@ class Socket(Source):
         n = len(raw)//size
         x = self.fmt.read(io.BytesIO(raw[:n*size]), n) if n else np.zeros(0, np.complex64)
         x = np.asarray(x)
-        return (x*self.scale if self.scale != 1.0 else x), raw[n*size:]
+        return (self.fmt.scale(x) if self.scale and n else x), raw[n*size:]
 
     def _samples(self, count):
         count = int(count)

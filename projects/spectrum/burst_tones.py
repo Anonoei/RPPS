@@ -1,7 +1,7 @@
 """Bursts of one narrowband channel: count, timing, FM statistics, and the tone in each burst
 
-    python projects/spectrum/burst_tones.py data/fed/fed_142.4.cf64 --fs 2 --cf 142.4 --freq 142.8525
-    python projects/spectrum/burst_tones.py CAPTURE --fs 2 --cf 142.4 --freq 142.8525 --list 100 --wav bursts.wav
+    python projects/spectrum/burst_tones.py data/fed/fed_142.4.cf32 --fs 2M --cf 142.4M --freq 142.8525M
+    python projects/spectrum/burst_tones.py CAPTURE --fs 2M --cf 142.4M --freq 142.8525M --list 100 --wav bursts.wav
 
 The channel at --freq is mixed to zero, low-passed and decimated to 50 kS/s; bursts are runs of 2 ms frames more than --thresh dB over the channel's median power (at least --min-ms long).
 Reported: burst count and durations, envelope cv (constant-envelope FM is ~0.05-0.2, voice AM > 0.3), carrier offset from --freq (subtract the ~15 ppm HackRF clock error for the true
@@ -10,6 +10,8 @@ frequency with its peak/median ratio (short bursts give unreliable values; a ton
 the previous one. `--wav` writes the demodulated bursts (silence between) for listening. Meant to be upstreamed into RPPS.
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import db, mhz, milliseconds  # noqa: E402
 import rpps as rp
 
 import numpy as np
@@ -67,9 +69,9 @@ def analyse(z, fs, thresh=10.0, min_ms=6.0):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--fs", type=float, required=True, help="[MS/s]"); ap.add_argument("--cf", type=float, required=True, help="capture centre [MHz]")
-    ap.add_argument("--freq", type=float, required=True, help="channel [MHz]")
-    ap.add_argument("--thresh", type=float, default=10.0); ap.add_argument("--min-ms", type=float, default=6.0)
+    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="capture centre [Hz, as 409M]")
+    ap.add_argument("--freq", type=mhz, required=True, help="channel [Hz, as 409M]")
+    ap.add_argument("--thresh", type=db, default=10.0); ap.add_argument("--min-ms", type=milliseconds, default=6.0)
     ap.add_argument("--list", type=int, default=0, help="print the first N bursts"); ap.add_argument("--wav", help="write the demodulated bursts here")
     a = ap.parse_args(argv)
     fs0 = a.fs*1e6; x = np.fromfile(a.file, np.complex64)

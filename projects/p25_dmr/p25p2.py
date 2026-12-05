@@ -1,6 +1,6 @@
 """APCO P25 phase 2 (two-slot TDMA, H-DQPSK downlink, 6000 baud) channel decoder: symbols, slots, ISCH, DUID, descrambling, MAC messages, ESS and voice frames
 
-    python projects/p25_dmr/p25p2.py data/survey/w852.7.cf64 --fs 4 --cf 852.7 --freq 853.8125 --wacn 0xbee00 --sysid 0x8d0 --nac 0x8d1 --seconds 20
+    python projects/p25_dmr/p25p2.py data/survey/w852.7.cf32 --fs 4M --cf 852.7M --freq 853.8125M --wacn 0xbee00 --sysid 0x8d0 --nac 0x8d1 --seconds 20
 
 Everything follows TIA-102.BBAB (physical layer) and TIA-102.BBAC (MAC layer, Annex E burst bit locations), read from the standards, not from another decoder.
   demod      the channel is mixed to zero, low-passed, resampled to 48 kS/s (8 per symbol) and the carrier offset found (the PSD centre, then the pi/4 fine step: differential phases to the 4th

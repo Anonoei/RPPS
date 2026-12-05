@@ -20,6 +20,12 @@ src(16384) + rx >> rp.source.Sink("cf32", "symbols.iq")       # or straight into
 
 A stage can also be applied by hand to one block: `blk + rp.signal.filters.ShiftFreq(1e3)`.
 
+To keep a radio's samples for later, record them (`--device` takes a radio here or on a pysdrlib server):
+
+    python -m rpps record capture.sigmf --device hackrf --cf 915M --fs 8M --seconds 2 --gain auto
+
+The command line takes values with units: `915M`, `12.5k`, `500ms`.
+
 | Package | Gives |
 |---|---|
 | [`rpps.source`](../api/source.md) | `File`, `SigMF`, `Wav`, `Socket`, `Memory`, `Device` (a radio through pysdrlib); `Sink`; `formats` by pysdrlib's names (`cf32`, `ci16t`, ...) |

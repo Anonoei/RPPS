@@ -1,6 +1,6 @@
 """802.11b (DSSS, 1 and 2 Mbit/s) receiver: bursts in a 20 MS/s capture -> PLCP -> MAC frames
 
-    python projects/wifi/wifi_dsss.py data/wifi_ch11.cf64 --fs 20 --channel 11
+    python projects/wifi/wifi_dsss.py data/wifi_ch11.cf32 --fs 20M --channel 11
 
 IEEE 802.11-2020 clause 16. At 11 Mchip/s each bit (1 Mbit/s DBPSK) or dibit (2 Mbit/s DQPSK) is spread by the 11-chip Barker code +1 -1 +1 +1 -1 +1 +1 +1 -1 -1 -1.
 Long preamble: 128 scrambled ones (SYNC), SFD 0xF3A0, then the PLCP header at 1 Mbit/s: SIGNAL (rate/0.1 Mbit/s: 0x0A = 1, 0x14 = 2),
@@ -11,6 +11,8 @@ Steps per burst (each has a statistic that is chance when wrong): timing from de
 differential symbols; the SFD (16 bits, chance 1.5e-5); the header CRC-16 (chance 1.5e-5); the frame CRC-32 (chance 2e-10).
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz  # noqa: E402
 import zlib
 
 import numpy as np
@@ -151,7 +153,7 @@ def decode_burst(y, s, e, fs=44e6):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("path"); ap.add_argument("--fs", type=float, default=20); ap.add_argument("--channel", type=int, default=0)
+    ap.add_argument("path"); ap.add_argument("--fs", type=mhz, default=20); ap.add_argument("--channel", type=int, default=0)
     a = ap.parse_args(argv)
     x = np.fromfile(a.path, np.complex64).astype(np.complex128)
     fs = a.fs*1e6

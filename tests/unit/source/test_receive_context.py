@@ -38,7 +38,7 @@ def test_a_chain_below_the_signal_changes_nothing():
 def test_a_recording_of_corrected_samples_says_so(tmp_path):
     src = rp.source.Memory(tone(100e3), Fs=1e6, cf=3.9e9, context=CTX)
     blk = next(iter(src(4096)))
-    with rp.source.SigMFSink(tmp_path / "rec", Fs=1e6, cf=3.9e9) as sink:
+    with rp.source.Sink("cf32", tmp_path / "rec.sigmf", Fs=1e6, cf=3.9e9) as sink:
         sink.write(blk)
     back = rp.source.SigMF(tmp_path / "rec")
     assert back.context.undone and back.context.chain == LNB and not back.conjugated # (not conjugated twice)

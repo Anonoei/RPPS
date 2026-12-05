@@ -1,7 +1,7 @@
 """Choose the receive gain (a fraction 0-1 of the radio's range, on any radio) that gets the most signal with the fewest artifacts
 
-    python projects/common/gain_search.py 507 --sig 500.5 505.5 --vac 507.5 512     # tune at 507 MHz, signal 500.5-505.5, empty 507.5-512
-    python projects/common/gain_search.py 98 --fs 2.4 --sig 97.4 97.6 --vac 98.2 98.6
+    python projects/common/gain_search.py 507M --sig 500.5M 505.5M --vac 507.5M 512M     # tune at 507 MHz, signal 500.5-505.5, empty 507.5-512
+    python projects/common/gain_search.py 98M --fs 2.4M --sig 97.4M 97.6M --vac 98.2M 98.6M
 
 Every step of the gain range is captured and scored. What counts against a setting:
   clipping       the ADC saturates (strong signals overload the front end): a large penalty
@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import numpy as np
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz  # noqa: E402
 import radio_io
 
 GAINS = tuple(round(g, 2) for g in np.linspace(0, 1, 21)) # gain fractions tried (about 4 dB apart on a HackRF, 3.8 on a B210)
@@ -95,10 +96,10 @@ def search(sdr, cf, Fs, sig, vac, gains=GAINS, verbose=True):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("freq", type=float, help="Tune to this [MHz]")
-    ap.add_argument("--fs", type=float, default=20.0, help="Sample rate [MS/s] (default 20)")
-    ap.add_argument("--sig", type=float, nargs=2, required=True, metavar=("LO", "HI"), help="The signal's band [MHz]")
-    ap.add_argument("--vac", type=float, nargs=2, required=True, metavar=("LO", "HI"), help="An empty band near it [MHz]")
+    ap.add_argument("freq", type=mhz, help="Tune to this [Hz, as 409M]")
+    ap.add_argument("--fs", type=mhz, default=20.0, help="Sample rate [samples/s, as 8M] (default 20)")
+    ap.add_argument("--sig", type=mhz, nargs=2, required=True, metavar=("LO", "HI"), help="The signal's band [Hz, as 409M]")
+    ap.add_argument("--vac", type=mhz, nargs=2, required=True, metavar=("LO", "HI"), help="An empty band near it [Hz, as 409M]")
     ap.add_argument("--quiet", action="store_true", help="Only print the answer")
     a = ap.parse_args()
     cf, Fs = a.freq*1e6, a.fs*1e6
@@ -106,7 +107,7 @@ def main():
     try:
         gain, rows = search(sdr, cf, Fs, [v*1e6 for v in a.sig], [v*1e6 for v in a.vac], verbose=not a.quiet)
     finally:
-        sdr.stop_rx(); sdr.close()
+        sdr.close()
     best = max(rows, key=lambda r: r.score)
     print(f"\nBest: gain {gain:.2f}: SNR {best.snr:.1f} dB, rms {best.rms:.2f}, clip {best.clip:.0e}, "
           f"{len(best.artifacts)} artifact lines")

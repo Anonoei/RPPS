@@ -1,6 +1,6 @@
 """P25 phase 1 voice to audio, for calls that are not encrypted: LDU frames of one channel -> IMBE decoder (imbe.py) -> a WAV file
 
-    python projects/p25_dmr/p25_audio.py data/lmr/p25_854.cf64 --fs 8 --cf 854 --freq 853.575 --wav data/voice3/853.5625.wav
+    python projects/p25_dmr/p25_audio.py data/lmr/p25_854.cf32 --fs 8M --cf 854M --freq 853.575M --wav data/voice3/853.5625.wav
 
 Per channel: find the P25 frame syncs (p25_sync), take the LDU1 / LDU2 frames, read each LDU2's encryption algorithm (p25_voice: 0x80 = unencrypted) and decode the nine 72-symbol voice frames of every LDU
 with the IMBE decoder. A call (a run of LDUs with gaps under 0.3 s) is decoded only when its LDU2s mostly say unencrypted (at least two, a majority, and no other algorithm twice: one frame can be misread); anything else is reported and skipped (an encrypted frame decodes
@@ -8,6 +8,8 @@ to noise, and no key is used or attempted). Voice frames sit at the symbols (wit
 (imbe.py); the positions were checked against an independent implementation's table. Output: 8 kS/s mono 16-bit WAV, silence between calls, written locally, never uploaded. Meant to be upstreamed into RPPS.
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz, seconds  # noqa: E402
 import rpps as rp
 from collections import Counter
 
@@ -59,8 +61,8 @@ def calls(x, fs, cf, freq, gap=0.3):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--fs", type=float, required=True, help="[MS/s]"); ap.add_argument("--cf", type=float, required=True, help="[MHz]")
-    ap.add_argument("--freq", type=float, required=True); ap.add_argument("--seconds", type=float, default=20.0); ap.add_argument("--wav", help="write the decoded audio here")
+    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="[Hz, as 409M]")
+    ap.add_argument("--freq", type=mhz, required=True); ap.add_argument("--seconds", type=seconds, default=20.0); ap.add_argument("--wav", help="write the decoded audio here")
     a = ap.parse_args(argv)
     fs = a.fs*1e6; x = np.fromfile(a.file, np.complex64, count=int(fs*a.seconds))
     cl = calls(x, fs, a.cf*1e6, a.freq*1e6)

@@ -269,17 +269,18 @@ class Source:
 class File(Source):
     """Samples from a file, in blocks (a short last block is delivered, flushing the stream)
 
-    fmt: pysdrlib format name (see `rp.source.formats.ls()`)
+    fmt: pysdrlib format name (see `rp.source.formats.ls()`); None: what the file's extension (".cs16", ".cu8"...) or
+        SigMF metadata says
     Fs, cf, sps: what the capture was recorded with
     scale: integer formats become floats in [-1, 1), as a device's samples are
     context, correct: how it was received (a pysdrlib `RxContext`) and whether to undo an inverting chain (see Source)
     """
     def __init__(self, fmt, path, Fs=1.0, cf=0.0, sps=0.0, scale=True, context=None, correct=True):
         super().__init__(Fs, cf, sps, context=context, correct=correct)
-        self.fmt = fmts.get(fmt)
-        pysdrlib = fmts.pysdrlib()
-        self._f = pysdrlib.File(path, self.fmt.name, scale=scale)
-        self.path = self._f.get_path()
+        self.fmt = None if fmt is None else fmts.get(fmt)
+        self._f = fmts.pysdrlib().File(path, None if self.fmt is None else self.fmt.name, scale=scale)
+        self.fmt, self.path = self._f.fmt, self._f.get_path()
+        self._start = 0 # The file's sample this source counts from (SigMF: its first capture's)
 
     def __str__(self):
         return str(self._f)
@@ -287,20 +288,20 @@ class File(Source):
     def _total(self):
         return int(self.max_samp)
 
-    max_samp = property(lambda self: self._f.max_samp)
-    cur_samp = property(lambda self: self._f.cur_samp)
+    max_samp = property(lambda self: max(0, self._f.max_samp - self._start))
+    cur_samp = property(lambda self: self._f.cur_samp - self._start)
 
     @property
     def percent(self):
         """Fraction of the file read [0, 1]"""
-        return self._f.percent()
+        return self.cur_samp/self.max_samp if self.max_samp else 0.0
 
     def open(self):
-        if self._f.f is None:
+        if not self._f.is_open:
             self._f.open()
 
     def close(self):
-        if self._f.f is not None:
+        if self._f.is_open:
             self._f.close()
 
     def __enter__(self):
@@ -311,22 +312,22 @@ class File(Source):
         self.close()
 
     def seek(self, samp):
-        self._f.seek(samp)
+        self._f.seek(int(samp) + self._start)
 
     def reset(self):
-        self._f.reset()
+        self.seek(0)
         self.restart()
 
     def peek(self, count, start=0):
         """`count` samples from sample `start` (fewer near the end) as an array, leaving the read position where it was"""
         self._fits(min(int(count), self.max_samp - int(start)))
-        pos, was_open = self._f.cur_samp, self._f.f is not None
-        self._f.seek(start)
+        pos, was_open = self.cur_samp, self._f.is_open
+        self.seek(start)
         try:
             self.open()
             return self._writable(self._sense(self._f.next(int(count), partial=True)))
         finally:
-            self._f.seek(pos)
+            self.seek(pos)
             if not was_open:
                 self.close()
 
@@ -345,9 +346,14 @@ class File(Source):
         return x if x.flags.writeable else x.copy()
 
     def _samples(self, count):
-        with self._f:
+        was_open = self._f.is_open
+        self.open()
+        try:
             for x in self._f.forward(int(count), partial=True): # A short last block at the end
                 yield self._block(self._writable(x), flush=self._f.cur_samp >= self._f.max_samp)
+        finally:
+            if not was_open:
+                self.close()
 
 class Memory(Source):
     """Samples held in memory, in blocks (a short last block flushes the stream): what was captured from a device, for
@@ -407,6 +413,29 @@ def _tcpiq(pysdrlib, url, open_args):
     where = {"host": u.hostname} if u.hostname else {"listen": True}
     return pysdrlib.open("tcpiq", port=u.port, **where, **open_args)
 
+def split_gain(gain):
+    """A gain as a source or sink takes it -> (fraction or {stage: fraction}, decibels), one of them None; both for
+    "auto" and for None"""
+    if not isinstance(gain, str) or gain == "auto":
+        return (None if gain == "auto" else gain), None
+    fmts.pysdrlib()
+    from pysdrlib import units
+    if not gain.strip().lower().endswith("db"):
+        raise ValueError(f'a gain is a fraction of the range, decibels such as "30dB", or "auto", not {gain!r}')
+    return None, units.parse_db(gain)
+
+def open_device(device, open_args):
+    """What a radio source or sink takes -> (device, open_args still to use, whether it was opened here). A target string,
+    a `pysdrlib.Radio` (`pysdrlib.discover`) or a `DeviceInfo` (`pysdrlib.find`) is opened now with `open_args`; a driver
+    name makes a device that is opened when used; a device is given back"""
+    pysdrlib = fmts.pysdrlib()
+    found = isinstance(device, (pysdrlib.Radio, pysdrlib.DeviceInfo))
+    if found or (isinstance(device, str) and ("@" in device or "/" in device)):
+        return pysdrlib.open(device, **open_args), {}, True
+    if isinstance(device, str):
+        device = pysdrlib.device(device)
+    return device, open_args, False
+
 class Device(Source):
     """Samples from a pysdrlib device (RTL-SDR, HackRF, ..., "sim", or "remote"): blocks until the loop is left. A device
     that is open already (pysdrlib.connect gives one) stays open; one this opens is closed when the blocks end
@@ -428,18 +457,15 @@ class Device(Source):
         """device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "shm@rpps.ch3",
         "radiohost/hackrf-0": opened here by `pysdrlib.open`, closed by `close()` or when it is lost), a raw I/Q stream over
         TCP ("tcpiq://host:port" connects to a sender, "tcpiq://:port" listens for one, on every interface; its layout is
-        `sample_format=`, default cf32: pysdrlib's tcpiq), or a device you made
+        `sample_format=`, default cf32: pysdrlib's tcpiq), a `pysdrlib.Radio` or `DeviceInfo`, or a device you made
         (rp.source.Device(pysdrlib.device("sim", realtime=False))). rx_gain: the receive gain as a fraction 0-1 of the
-        device's range (the same on any radio), or a {stage: fraction} dict"""
-        self._opened, self.lost = False, None
-        if isinstance(device, str):
-            pysdrlib = fmts.pysdrlib()
-            if device.startswith("tcpiq://"):
-                device, open_args, self._opened = _tcpiq(pysdrlib, device, open_args), {}, True
-            elif "@" in device or "/" in device:
-                device, open_args, self._opened = pysdrlib.open(device, **open_args), {}, True
-            else:
-                device = pysdrlib.device(device)
+        device's range (the same on any radio), a {stage: fraction} dict, decibels as a string ("30dB"), or "auto"
+        (pysdrlib's `find_gain`: the highest that doesn't clip the signal there is when the blocks start)"""
+        self.lost = None
+        if isinstance(device, str) and device.startswith("tcpiq://"):
+            device, open_args, self._opened = _tcpiq(fmts.pysdrlib(), device, open_args), {}, True
+        else:
+            device, open_args, self._opened = open_device(device, open_args)
         self.sdr = device
         self.rx_gain = rx_gain
         self._open_args = open_args
@@ -458,10 +484,15 @@ class Device(Source):
         if mine:
             sdr.open(**self._open_args)
         try:
-            sdr.initialize(cf=self.cf, Fs=self.Fs, rx_gain=self.rx_gain)
+            if self.cf is not None and sdr.state["rx"]: # Already receiving: skip what is still settling from the tune
+                sdr.set_rx_freq(self.cf, flush=True)
+            fraction, db = split_gain(self.rx_gain)
+            sdr.initialize(cf=self.cf, Fs=self.Fs, rx_gain=fraction, rx_gain_db=db)
+            if self.rx_gain == "auto":
+                sdr.find_gain()
             self.cf, self.Fs = sdr.get_rx_freq(), sdr.get_rx_sample_rate() # What the hardware settled on
             self.stream.src_Fs = self.Fs
-            self.set_context(self._context_of(sdr))
+            self.set_context(sdr.get_rx_context())
             s = self.stream
             base = None
             from pysdrlib import err
@@ -486,7 +517,7 @@ class Device(Source):
                                 self.Fs = float(ev.value)
                             # A new setting: what the stages tracked no longer holds. Positions count from the change
                             self.restart()
-                            self.set_context(self._context_of(sdr))
+                            self.set_context(sdr.get_rx_context())
                             s = self.stream
                             s.src_Fs = self.Fs
                             base = -(m.index + ev.offset)
@@ -508,15 +539,6 @@ class Device(Source):
             if mine and sdr.state["open"]:
                 sdr.close()
 
-    @staticmethod
-    def _context_of(sdr):
-        """The radio's RxContext, None from one that can't say"""
-        from pysdrlib import err
-        try:
-            return sdr.get_rx_context()
-        except (err.NotSupported, err.RemoteError): # a device that doesn't answer it (a server older than 0.5.1): no context
-            return None
-
     def close(self):
         """Close a device this opened from a target string (one opened by name is closed when its blocks end)"""
         if self._opened and self.sdr.state["open"]:
@@ -526,17 +548,25 @@ class Sink:
     """Write blocks to a file with pysdrlib's FileSink: `block >> sink` or `blocks >> sink`
 
     The file is opened when the sink is made. Use it as a context manager (or `close()`) to finish the file.
+    fmt: a format name or SigMF datatype ("cf32", "ci16t", "ci16_le"); None: what the extension names, else cf32.
     A SigMF recording (a path ending .sigmf, .sigmf-data or .sigmf-meta) takes its sample rate, centre frequency and
-    receive context from the blocks, with a capture where cf changes and an annotation where samples are missing
+    receive context from the blocks (or Fs, cf and context here, which win), with a capture where cf changes and an
+    annotation where samples are missing; blocks of two sample rates are refused. `annotate` marks samples of your own.
     scale: samples in [-1, 1) are stored at the format's full scale (FileSink's `scale`, the inverse of File's)
     clip: saturate what is out of range instead of failing (FileSink counts it in `clipped` and warns when closed)
+    digital_gain, extra: SigMF only, FileSink's (samples stored multiplied, which reading divides out; your own
+    "namespace:name" metadata)
     """
-    def __init__(self, fmt, path, scale=True, append=False, clip=True):
-        self.fmt = fmts.get(fmt)
+    def __init__(self, fmt, path, scale=True, append=False, clip=True, Fs=None, cf=None, context=None, digital_gain=None,
+                 extra=None):
+        fmt = None if fmt is None else fmts.get(fmt).name
         pysdrlib = fmts.pysdrlib()
-        self._sink = pysdrlib.FileSink(path, self.fmt.name, append=append, open=True, clip=clip, scale=scale)
+        self._sink = pysdrlib.FileSink(path, fmt, append=append, open=True, clip=clip, scale=scale, rate=Fs, freq=cf,
+                                       context=context, digital_gain=digital_gain, extra=extra)
+        self.fmt = self._sink.fmt
         from .sigmf import Followed # (sigmf builds on this module)
         self._followed = Followed() if self._sink.sigmf else None
+        self._given_cf = cf is not None
         self._sent = events.Tally("sent", "Sink")
 
     @property
@@ -552,6 +582,11 @@ class Sink:
         """Samples that were saturated"""
         return self._sink.clipped
 
+    def annotate(self, comment=None, start=None, count=None, label=None, **fields):
+        """Mark samples in a SigMF recording's metadata (FileSink.annotate)"""
+        self._sink.annotate(comment, start, count, label, **fields)
+        return self
+
     def write(self, data):
         x = np.asarray(data.data if isinstance(data, base.data._Data) else data)
         if self._followed is not None and isinstance(data, base.data._Data):
@@ -564,16 +599,18 @@ class Sink:
         """Put into the SigMF metadata what the block says of the recording"""
         first = self._followed.Fs is None
         retuned, missing = self._followed.take(data)
-        from .sigmf import missing_note
         sink = self._sink
         if first:
-            sink.rate, sink.context = self._followed.Fs, self._followed.context
-            sink.hw = getattr(sink.context, "hw", None)
-            sink.retune(self._followed.cf)
+            if sink.rate is None:
+                sink.rate = self._followed.Fs
+            if not self._given_cf:
+                sink.retune(self._followed.cf)
+            if sink.context is None and self._followed.context is not None:
+                sink.set_context(self._followed.context)
         elif retuned is not None:
             sink.retune(retuned)
         if missing:
-            sink.annotations.append(missing_note(sink.count, missing))
+            sink.annotate(f"{missing} samples missing before")
 
     def close(self):
         self._sent.close()

@@ -160,12 +160,13 @@ class SignalFile:
             dev = sources.Device(s["device"], cf=cf, Fs=Fs, rx_gain=s.get("gain"), **kw)
             return sources.Memory.capture(dev, int(seconds*Fs))
         name = str(self.file)
-        if name.endswith((".sigmf-meta", ".sigmf-data", ".sigmf")):
+        from pysdrlib.file.sigmf import is_sigmf
+        if is_sigmf(name):
             return sources.SigMF(name)
         if name.endswith(".npy"):
             import numpy as np
             return sources.Memory(np.load(name), Fs=Fs, cf=cf)
-        return sources.File(s.get("format") or "cf32", name, Fs=Fs, cf=cf)
+        return sources.File(sources.formats.of(name, s.get("format")), name, Fs=Fs, cf=cf)
 
     # ---- the signals
 

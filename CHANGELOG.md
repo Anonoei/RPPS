@@ -7,6 +7,16 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- pysdrlib 0.7.1 or newer is required.
+- `rp.source.SigMFSink` is gone: `rp.source.Sink(fmt, "name.sigmf", Fs=..., cf=..., context=...)`, with
+  `sink.annotate(...)` for annotations. The name needs a `.sigmf` suffix.
+- `rp.source.SigMF` reads with pysdrlib: `.meta` is pysdrlib's `Meta`, `.captures` are (first sample, frequency) pairs,
+  there is no `.data` memmap, and `scale=False` no longer centres unsigned formats.
+- The `projects/` scripts take frequencies, rates, widths and durations in Hz and seconds, with prefixes
+  (`--cf 409M --fs 4M --span 150k --seconds 500ms`; were MHz and kHz). Centre frequencies and rates under 1 kHz are
+  refused. `nr_cell --centres` / `--scs` and `voice_scan --bands` likewise (`118M-174M`).
+- `projects/common/record.py` is `python -m rpps record`.
+- The project scripts write captures as `.cf32` (they were named `.cf64`, which means complex128): rename your own.
 - `rpps.link.gse` (`GSE`, `pack`) and the step `{"link": "gse", "protocols": [...]}` are the encapsulation operator and
   its definition: `{"link": "encapsulation", "name": "gse", "keep": {"protocol": [...]}}`, `rp.link.Encapsulation("gse")`,
   whose `pack(pdus, size)` takes `(payload, {"protocol": p, "label": b""})` pairs.
@@ -49,6 +59,11 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+- `rpps record <out> --device <radio> --cf <Hz> --fs <Hz> --seconds <s>`: a radio's samples, a pysdrlib server's too, into
+  a file or SigMF.
+- The command line takes values with units (`--fs 2.4M`, `--seconds 500ms`), and `--gain` also `30dB` or `auto`.
+- `rp.source.Device` and `DeviceSink` take a `pysdrlib.Radio` or `DeviceInfo`; `rx_gain` also decibels or `"auto"`.
+  `Sink` takes `Fs`, `cf`, `context`, `digital_gain` and `extra`, and its format from the extension.
 - A `code_blocks` code type: a message segmented into code blocks, each with its own check and arguments.
 - An `encapsulation` resource: PDUs in packets that fill frames, fragmented where they do not fit.
 
@@ -135,6 +150,10 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- SigMF recordings with a `pysdrlib:gain` read at the wrong level.
+- `rp.source.Socket(scale=True)` did not centre unsigned formats (`cui8`).
+- The command line read `.cs16` and `.cu8` files as cf32 without `--fmt`.
+- `projects/reference/polarization.py --record` did not record lost samples.
 - `close()` of a `p.rx(workers=...)` receiver ends every process: all but the first were killed after 2 s each.
 - Message positions (and so times) came early by what a receiver skipped before locking: symbol timing's gated
   windows and the LTE and NR cell searches now report where their first output starts.

@@ -5,7 +5,7 @@ Working notes from bringing up an ATSC decode from a radio capture (UHF ch 19, 5
 | file | what |
 |---|---|
 | `gain_search.py` | pick the gain by SNR, penalising clipping and gain-made spurs |
-| `record.py` | record a capture to complex64 |
+| `rpps record` | record a capture to complex64 (`.cf32`) |
 | `atsc_probe.py` | pilot, carrier and clock offset, symbol clock from segment syncs, equalizer, field syncs. `recover()` returns soft symbols |
 | `atsc_decode.py` | trellis (Viterbi), byte layout, de-interleave, Reed-Solomon, derandomize, transport stream |
 | `atsc_diag.py` | **the diagnostics**: one check per assumption, each prints a number that is ~50% when the assumption is wrong |
@@ -130,8 +130,8 @@ the parameters above are verified on one station.
 
 Reproduce:
 
-    python projects/common/record.py 507 20 3 data/atsc19.cf64 --gain 0.8
-    python projects/atsc/atsc_decode.py data/atsc19.cf64 --fs 20 --cf 507 --lower 500 --out ch19.ts --save-soft data/atsc19_soft.npy
+    python -m rpps record data/atsc19.cf32 --device hackrf --cf 507M --fs 20M --seconds 3 --gain 0.8
+    python projects/atsc/atsc_decode.py data/atsc19.cf32 --fs 20M --cf 507M --lower 500M --out ch19.ts --save-soft data/atsc19_soft.npy
     ffplay ch19.ts            # or: ffmpeg -i ch19.ts -map 0:3 -frames:v 1 frame.png
 
 

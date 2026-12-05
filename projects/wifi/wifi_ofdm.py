@@ -1,6 +1,6 @@
 """802.11a/g OFDM receiver (6-54 Mbit/s): bursts in a 20 MS/s capture -> MAC frames
 
-    python projects/wifi/wifi_ofdm.py data/wifi_ch11.cf64 --fs 20
+    python projects/wifi/wifi_ofdm.py data/wifi_ch11.cf32 --fs 20M
 
 IEEE 802.11-2020 clause 17. 20 MHz channel, 64-point FFT at 20 MS/s (312.5 kHz spacing), 16-sample cyclic prefix, 52 used subcarriers (48 data, 4 pilots at -21 -7 +7 +21).
 Frame: short training field STF (10 x 0.8 us), long training field LTF (32-sample guard + 2 x 64), SIGNAL (one BPSK 1/2 symbol: rate 4, reserved 1, length 12,
@@ -10,6 +10,8 @@ Statistic per step: STF delay-16 autocorrelation (1 for a real STF, ~0.1 noise);
 then the frame's CRC-32 (chance 2e-10).
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz  # noqa: E402
 import zlib
 
 import numpy as np
@@ -201,7 +203,7 @@ BURST = rp.sync.Burst(factor=6.0, win=100, min_s=30e-6, history=1 << 24) # The s
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("path"); ap.add_argument("--fs", type=float, default=20)
+    ap.add_argument("path"); ap.add_argument("--fs", type=mhz, default=20)
     a = ap.parse_args(argv)
     x = np.fromfile(a.path, np.complex64).astype(np.complex128)
     bs = [(b.meta.pos, b.meta.pos + len(b)) for b in rp.Data(x, Fs=FS, flush=True) + BURST]

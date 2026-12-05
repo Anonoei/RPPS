@@ -34,6 +34,35 @@ CATEGORIES = {
     "windows": ("Built-in Windows  (rp.signal.filters.Window.get(<name>))", lambda rp: {"windows": rp.signal.filters.Window.s()}),
 }
 
+def _units():
+    """pysdrlib.units, imported when a value is parsed or printed (`--help` needs no pysdrlib)"""
+    from pysdrlib import units
+    return units
+
+def _quantity(parser):
+    """An argparse type: pysdrlib.units' parser of that name, or the Quantity `parser()` makes"""
+    def parse(text):
+        return (getattr(_units(), parser) if isinstance(parser, str) else parser(_units()))(text)
+    return parse
+
+_hz = _quantity("parse_hz")       # "433.92M", 2e6
+_time = _quantity("parse_time")   # "500ms", "5min", 10
+_count = _quantity("parse_count") # "1M", 65536
+_size = _quantity("parse_size")   # "4KiB", 4096
+_rate = _quantity(lambda u: u.Quantity("a rate such as 250k", minimum=0))
+_baud = _quantity(lambda u: u.Quantity("a symbol rate such as 50k", unit="Bd", minimum=0))
+_hold = _quantity(lambda u: u.Quantity("a time such as 2 or 500ms, -1 for good", prefixes={},
+                                       suffixes=u.parse_time.suffixes)) # (negative allowed)
+
+def _gain(text):
+    """--gain: a fraction 0-1, "auto", or decibels kept as text ("30dB"), as rp.source.Device takes them"""
+    if text == "auto":
+        return text
+    if text.strip().lower().endswith("db"):
+        _quantity("parse_db")(text)
+        return text
+    return float(text)
+
 def _show(title, groups, width):
     """Print a title, then one wrapped, aligned line per group"""
     print(f"\n{title}")
@@ -84,14 +113,15 @@ def _capture_args(p, optional=False, radio=False):
     """The options of a command that reads a capture; radio: or a radio instead (--device)"""
     p.add_argument("file", **({"nargs": "?"} if optional or radio else {}),
                    help="capture: raw samples, .npy, or a SigMF recording" + (" (or --device)" if radio else ""))
-    p.add_argument("--fs", type=float, help="sample rate [Hz] (a SigMF recording says its own)")
+    p.add_argument("--fs", type=_hz, help="sample rate [Hz], as 2.4M (a SigMF recording says its own)")
     p.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// stream, see rp.source.formats.ls() (default: "
-                   "cf32; a gqrx .cs16 is ci16t)")
-    p.add_argument("--cf", type=float, default=0.0, help="centre frequency [Hz] (default: 0)")
+                   "what the extension names, such as .cs16 or .cu8, else cf32)")
+    p.add_argument("--cf", type=_hz, default=0.0, help="centre frequency [Hz], as 433.92M (default: 0)")
     if radio:
         p.add_argument("--device", help="read a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL), "
                        "tcpiq://host:port (a sender of raw I/Q to connect to) or tcpiq://:port (listen for one)")
-        p.add_argument("--gain", type=float, default=None, help="--device: receive gain, a fraction 0-1 of its range")
+        p.add_argument("--gain", type=_gain, default=None, help="--device: receive gain, a fraction 0-1 of its range, "
+                       "decibels (30dB) or auto")
 
 def _options(p, search=False):
     """The options every command that loads definitions takes; search: it also looks through them"""
@@ -108,7 +138,8 @@ def _source(rp, args):
         return _capture(rp, args)
     if args.file is not None:
         raise ValueError("a capture file or --device, one of them")
-    return _device(rp, args), f"{args.device}: {args.fs/1e6:g} MS/s at {args.cf/1e6:g} MHz"
+    u = _units()
+    return _device(rp, args), f"{args.device}: {u.format(args.fs, 'S/s')} at {u.format(args.cf, 'Hz')}"
 
 def _device(rp, args, **kw):
     """The radio --device names. --fmt: the sample format of a tcpiq:// stream, and of nothing else. ValueError: what
@@ -134,15 +165,19 @@ def _capture(rp, args, sps=0.0):
     if args.file is None:
         raise ValueError("a capture file or --device, one of them")
     name = str(args.file)
-    if name.endswith((".sigmf-meta", ".sigmf-data", ".sigmf")):
+    from pysdrlib.file.sigmf import is_sigmf
+    u = _units()
+    if is_sigmf(name):
         src = rp.source.SigMF(name, sps=sps)
-        return src, f"{name}: SigMF, {src.Fs/1e6:g} MS/s at {src.cf/1e6:g} MHz, {src.datatype} (its metadata)"
+        return src, f"{name}: SigMF, {u.format(src.Fs, 'S/s')} at {u.format(src.cf, 'Hz')}, {src.datatype} (its metadata)"
     if args.fs is None:
         raise ValueError(f"{name}: give --fs (only a SigMF recording says its own sample rate)")
     if name.endswith(".npy"):
         import numpy as np
         src = rp.source.Memory(np.load(name), Fs=args.fs, cf=args.cf, sps=sps)
-        return src, f"{name}: {len(src.samples)} {src.samples.dtype} samples, {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz"
-    fmt = args.fmt or "cf32"
+        return src, (f"{name}: {len(src.samples)} {src.samples.dtype} samples, {u.format(args.fs, 'S/s')} (--fs) at "
+                     f"{u.format(args.cf, 'Hz')}")
+    fmt = rp.source.formats.of(name, args.fmt).name
     return (rp.source.File(fmt, name, Fs=args.fs, cf=args.cf, sps=sps),
-            f"{name}: {fmt} (--fmt), {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz (--cf)")
+            f"{name}: {fmt} ({'--fmt' if args.fmt else 'by its name'}), {u.format(args.fs, 'S/s')} (--fs) at "
+            f"{u.format(args.cf, 'Hz')} (--cf)")

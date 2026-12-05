@@ -16,8 +16,8 @@ rate and level are worth from them.
 
 ## frequency.py
 
-    python projects/reference/frequency.py --freq 751 --fs 15.36                      # the radio: RPPS_RADIO, PYSDRLIB_REMOTE
-    python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36 --freq 751
+    python projects/reference/frequency.py --freq 751M --fs 15.36M                      # the radio: RPPS_RADIO, PYSDRLIB_REMOTE
+    python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36M --freq 751M
 
 Finds the LTE cells in the capture (the bands the survey's boxes make up, 1.4 to 20 MHz wide, searched for a PSS and SSS
 at their middle). Each gives two references: its carrier on LTE's 100 kHz raster, and the sample clock against its 5 ms
@@ -41,7 +41,7 @@ On air (2026-11-26): the HackRF at 751 MHz, one LTE cell (PCI 25): -13.941 +- 0.
 
     python projects/reference/polarization.py h.sigmf v.sigmf                    # two recordings, one per feed
     python projects/reference/polarization.py h.sigmf                            # one: the feed its chain names
-    python projects/reference/polarization.py --record cap --freq 11700 --fs 20 --names H V   # two channels of one radio
+    python projects/reference/polarization.py --record cap --freq 11700M --fs 20M --names H V   # two channels of one radio
 
 One feed shows one polarization, so a single capture only says which feed it came through. Two feeds received at the same
 instants (a dual-output LNB on a B210's two channels) say, per carrier: its C/N on each feed against that feed's own floor
@@ -59,9 +59,9 @@ leak reads 24.9–26.4 dB, a −35 dB one (under the noise) 34.5–36.5 dB.
 
 ## power.py
 
-    python projects/reference/power.py floor --nf 8 --freq 751 --fs 10        # no equipment: the input terminated
-    python projects/reference/power.py tone --dbm -60 --freq 751 --fs 10      # a signal generator's tone at the centre
-    python projects/reference/power.py yfactor --enr 15 --on on.sigmf --off off.sigmf --fs 10
+    python projects/reference/power.py floor --nf 8 --freq 751M --fs 10M        # no equipment: the input terminated
+    python projects/reference/power.py tone --dbm -60 --freq 751M --fs 10M      # a signal generator's tone at the centre
+    python projects/reference/power.py yfactor --enr 15 --on on.sigmf --off off.sigmf --fs 10M
 
 Prints dBm at the port = dBFS + offset, and `sdr.set_level_calibration(offset, accuracy=)`. pysdrlib keeps it only for
 the gains and frequency it was set at, and the profile's `level` step then gives each carrier in dBm.

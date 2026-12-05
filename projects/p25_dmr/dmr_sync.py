@@ -1,6 +1,6 @@
 """Look for DMR (ETSI TS 102 361, 4800 baud 4FSK, 12.5 kHz, 2-slot TDMA) bursts in a capture, and read each burst's colour code and data type
 
-    python projects/p25_dmr/dmr_sync.py data/lmr/lmr_462.5.cf64 --fs 8 --cf 462.5 --freq 462.0063 464.4187 --seconds 20
+    python projects/p25_dmr/dmr_sync.py data/lmr/lmr_462.5.cf32 --fs 8M --cf 462.5M --freq 462.0063M 464.4187M --seconds 20
 
 Same front end as p25_sync.py (it imports it): mix the channel to zero, FM demodulate at 10 samples per symbol, re-pick the sampling instant of every burst from its sync, calibrate the levels on the sync's
 +-3 symbols. The 48-bit sync is correlated for the base-station voice / data patterns (BS = from a repeater) and the mobile / direct-mode ones; a hit is a burst of a 264-bit (30 ms) slot.
@@ -16,6 +16,7 @@ from collections import Counter
 import numpy as np
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz, seconds  # noqa: E402
 import p25_sync
 
 _LEV = {1: 3.0, 0: 1.0, 2: -1.0, 3: -3.0}
@@ -40,8 +41,8 @@ def slot_type(fr):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--fs", type=float, required=True, help="[MS/s]"); ap.add_argument("--cf", type=float, required=True, help="[MHz]")
-    ap.add_argument("--freq", type=float, nargs="+", required=True); ap.add_argument("--seconds", type=float, default=10.0); ap.add_argument("--corr", type=float, default=0.9); ap.add_argument("--timeline", action="store_true", help="list the non-CSBK bursts in time order (call headers, terminators, PI headers, voice)")
+    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="[Hz, as 409M]")
+    ap.add_argument("--freq", type=mhz, nargs="+", required=True); ap.add_argument("--seconds", type=seconds, default=10.0); ap.add_argument("--corr", type=float, default=0.9); ap.add_argument("--timeline", action="store_true", help="list the non-CSBK bursts in time order (call headers, terminators, PI headers, voice)")
     a = ap.parse_args(argv)
     fs = a.fs*1e6; x = np.fromfile(a.file, np.complex64, count=int(fs*a.seconds))
     for f in a.freq:

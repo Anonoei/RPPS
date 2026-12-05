@@ -1,8 +1,8 @@
 """Calibrate a receiver's level: what dBFS is in dBm at its antenna port, at the gains and frequency it is set to
 
-    python projects/reference/power.py floor --nf 8 --freq 751 --fs 10           # no equipment: the input terminated
-    python projects/reference/power.py tone --dbm -60 --freq 751 --fs 10         # a signal generator's tone, at the centre
-    python projects/reference/power.py yfactor --enr 15 --on on.sigmf --off off.sigmf --fs 10 --freq 751   # a noise source
+    python projects/reference/power.py floor --nf 8 --freq 751M --fs 10M           # no equipment: the input terminated
+    python projects/reference/power.py tone --dbm -60 --freq 751M --fs 10M         # a signal generator's tone, at the centre
+    python projects/reference/power.py yfactor --enr 15 --on on.sigmf --off off.sigmf --fs 10M --freq 751M   # a noise source
 
 Prints the offset (dBm at the port = dBFS + offset) and the pysdrlib call that keeps it,
 `set_level_calibration(offset, accuracy=)`. RPPS reads it back from the receive context (`RxContext.level_offset`,
@@ -101,17 +101,18 @@ def main():
     import argparse
     import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E401,E402,F401
     import reference_io
+    from quantities import db, dbm, khz
     ap = argparse.ArgumentParser(description="Calibrate a receiver's level: dBFS to dBm at its antenna port")
     sub = ap.add_subparsers(dest="how", required=True)
     p_fl = sub.add_parser("floor", help="the radio's own noise, nothing on its input, and its noise figure")
-    p_fl.add_argument("--nf", type=float, required=True, help="the receiver's noise figure [dB] at these gains (datasheet)")
-    p_fl.add_argument("--nf-sigma", type=float, default=2.0, help="how well the noise figure is known [dB] (default 2)")
+    p_fl.add_argument("--nf", type=db, required=True, help="the receiver's noise figure [dB] at these gains (datasheet)")
+    p_fl.add_argument("--nf-sigma", type=db, default=2.0, help="how well the noise figure is known [dB] (default 2)")
     p_tn = sub.add_parser("tone", help="a known tone at the port")
-    p_tn.add_argument("--dbm", type=float, required=True, help="the tone's power at the port [dBm]")
-    p_tn.add_argument("--sigma", type=float, default=0.5, help="how well that is known [dB] (default 0.5)")
-    p_tn.add_argument("--offset", type=float, default=0.0, help="the tone's offset from the centre [kHz]")
+    p_tn.add_argument("--dbm", type=dbm, required=True, help="the tone's power at the port [dBm]")
+    p_tn.add_argument("--sigma", type=db, default=0.5, help="how well that is known [dB] (default 0.5)")
+    p_tn.add_argument("--offset", type=khz, default=0.0, help="the tone's offset from the centre [Hz, as 12.5k]")
     p_yf = sub.add_parser("yfactor", help="a noise source, on and off")
-    p_yf.add_argument("--enr", type=float, required=True, help="the noise source's ENR at this frequency [dB]")
+    p_yf.add_argument("--enr", type=db, required=True, help="the noise source's ENR at this frequency [dB]")
     p_yf.add_argument("--on", required=True, help="the capture with the source on")
     p_yf.add_argument("--off", required=True, help="the capture with it off")
     for p in (p_fl, p_tn, p_yf):

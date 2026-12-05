@@ -15,15 +15,15 @@ Run from the repo root. Needs a supported SDR, numpy. The radio helpers are in `
 
     python projects/ble/ble_scan.py                       # 6 s per channel
     python projects/ble/ble_scan.py --seconds 30 --keep captures/
-    python projects/ble/ble_scan.py --files "captures/ble_{}.cf64"      # saved captures (4 MS/s complex64 centred on the channel)
+    python projects/ble/ble_scan.py --files "captures/ble_{}.cf32"      # saved captures (4 MS/s complex64 centred on the channel)
     python projects/ble/ble_scan.py --hide-names          # do not print local names (shown by default)
-    python projects/ble/ble_scan.py --addresses           # print full device addresses
-    python projects/ble/ble_adv.py captures/ble_37.cf64 --channel 37
+    python projects/ble/ble_scan.py --hide-addresses      # do not print full device addresses (shown by default)
+    python projects/ble/ble_adv.py captures/ble_37.cf32 --channel 37
 
 **What it prints**: per channel the packets with a valid CRC-24; packet types; the number of distinct advertiser addresses by kind (public, random static, resolvable private, non-resolvable);
 what the advertisers say they are (manufacturer, Apple Continuity message type, known service UUIDs); a table of the strongest advertisers with a 4-hex-digit hash of the address as an id, their address kind,
 packet count, strength (dB over the capture's noise floor, uncalibrated), the channels they were heard on, PDU types, labels and, unless `--hide-names`, the local name.
-Addresses are hashed unless `--addresses`: the table is meant to describe the neighbourhood, not to identify devices.
+The table also gives each full address, unless `--hide-addresses` leaves only the hashed id.
 **Resolvable private addresses rotate about every 15 minutes**, so the count of distinct addresses overestimates the number of devices (phones and earbuds use them).
 
 

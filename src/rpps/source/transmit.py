@@ -10,39 +10,37 @@ or make the sink at the block's rate). Receive with rp.source.Device.
 import numpy as np
 
 from .. import base
-from . import formats as fmts
+from .source import open_device, split_gain
 
 class DeviceSink:
     """Transmit blocks with a pysdrlib device: `block >> sink`, `blocks >> sink`
 
-    device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "radiohost/hackrf-0": opened here, closed
-    by `close()`), or a device you made (left open). cf, Fs: the transmit frequency and rate (None: the device's own).
-    tx_gain: the transmit gain as a fraction 0-1 of the device's range. channel: the transmit channel. scale: multiplies
+    device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "radiohost/hackrf-0"), a
+    `pysdrlib.Radio` or `DeviceInfo` (opened here, closed by `close()`), or a device you made (left open). cf, Fs: the transmit frequency and rate (None: the device's own).
+    tx_gain: the transmit gain as a fraction 0-1 of the device's range, or decibels ("30dB"). channel: the transmit channel. scale: multiplies
     the samples (headroom: clipping at +-1 is the radio's). count: samples queued (fewer than were written when another
     thread closed the device or stopped its transmit stream during a `write`)"""
     def __init__(self, device, cf=None, Fs=None, tx_gain=None, channel=0, scale=1.0, **open_args):
-        self._opened = False
-        if isinstance(device, str):
-            pysdrlib = fmts.pysdrlib()
-            if "@" in device or "/" in device:
-                device, open_args, self._opened = pysdrlib.open(device, **open_args), {}, True
-            else:
-                device = pysdrlib.device(device)
+        device, open_args, self._opened = open_device(device, open_args)
         self.sdr, self.channel, self.scale = device, channel, float(scale)
         if not self.sdr.state["open"]:
             self.sdr.open(**open_args)
             self._opened = True
-        caps = getattr(self.sdr, "caps", None) # (what the device can do as opened: a sim made with transmit=True can)
-        if not (caps.channels.get("tx") if caps is not None else getattr(self.sdr, "CAN_TRANSMIT", True)):
-            name = getattr(type(self.sdr), "NAME", type(self.sdr).__name__)
+        if not self.sdr.caps.channels.get("tx"): # (what the device can do as opened: a sim made with transmit=True can)
+            name = type(self.sdr).NAME
             self.close()
             raise ValueError(f"DeviceSink: {name} can't transmit")
         if cf is not None:
             self.sdr.set_tx_freq(cf, channel=channel)
         if Fs is not None:
             self.sdr.set_tx_sample_rate(Fs, channel=channel)
-        if tx_gain is not None:
-            self.sdr.set_tx_gain(tx_gain, channel=channel)
+        fraction, db = split_gain(tx_gain)
+        if tx_gain == "auto":
+            raise ValueError('DeviceSink: "auto" finds a receive gain; give a fraction or decibels')
+        if fraction is not None:
+            self.sdr.set_tx_gain(fraction, channel=channel)
+        elif db is not None:
+            self.sdr.set_tx_gain_db(db, channel=channel)
         self.cf, self.Fs = self.sdr.get_tx_freq(channel=channel), self.sdr.get_tx_sample_rate(channel=channel)
         self.sdr.start_tx([channel])
         self.count = 0

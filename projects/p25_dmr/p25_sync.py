@@ -1,6 +1,6 @@
 """Look for APCO P25 phase 1 (C4FM, 4800 baud, 12.5 kHz) frame sync in a capture, and read the network ID after each one
 
-    python projects/p25_dmr/p25_sync.py data/fed/fed_407.cf64 --fs 4 --cf 407 --freq 407.6187 406.7437 406.4438 406.1562 --seconds 10
+    python projects/p25_dmr/p25_sync.py data/fed/fed_407.cf32 --fs 4M --cf 407M --freq 407.6187M 406.7437M 406.4438M 406.1562M --seconds 10
 
 Per channel: mix to zero (the channel's strongest line is used as the carrier), 7 kHz low-pass, 48 kS/s (10 samples per symbol), FM demodulate, pick the best of 10 sample phases, scale to
 levels +-1/+-3 and correlate with the 24-symbol frame sync 0x5575F5FF77FF (dibits 01 = +3, 00 = +1, 10 = -1, 11 = -3). Peaks above --corr are sync hits (a random signal never reaches 0.9; noise-free
@@ -20,6 +20,7 @@ from rpps.signal.sample import resample_poly
 from rpps.signal.filters import low_pass
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz, seconds  # noqa: E402
 import burst_tones
 
 DUID = {0x0: "HDU", 0x3: "TDU", 0x5: "LDU1", 0x7: "TSDU", 0xA: "LDU2", 0xC: "PDU", 0xF: "TDULC"}
@@ -186,8 +187,8 @@ class Tsbk:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--fs", type=float, required=True, help="[MS/s]"); ap.add_argument("--cf", type=float, required=True, help="[MHz]")
-    ap.add_argument("--freq", type=float, nargs="+", required=True, help="channels [MHz]"); ap.add_argument("--seconds", type=float, default=10.0)
+    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="[Hz, as 409M]")
+    ap.add_argument("--freq", type=mhz, nargs="+", required=True, help="channels [Hz, as 409M]"); ap.add_argument("--seconds", type=seconds, default=10.0)
     ap.add_argument("--corr", type=float, default=0.9)
     ap.add_argument("--tsbk", action="store_true", help="also decode the signalling blocks of TSDU frames and report CRC passes")
     a = ap.parse_args(argv)

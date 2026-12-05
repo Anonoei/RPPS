@@ -32,25 +32,24 @@ Any radio pysdrlib supports works. Install RPPS and pysdrlib (and `pw-play` or `
 
 - `radio_io.py`: open the radio, set gains, grab samples, count clipping, `capture_clean` (the highest non-clipping gain for bursty signals).
 - `gain_search.py`: choose the gain for a band.
-- `record.py`: capture to a file.
 
 ### gain_search.py
 
-    python projects/common/gain_search.py 507 --sig 500.5 505.5 --vac 508 513    # tune MHz, the signal's band, an empty band
+    python projects/common/gain_search.py 507M --sig 500.5M 505.5M --vac 508M 513M    # tune MHz, the signal's band, an empty band
 
 Tries gains from 0 to 1 in steps of 0.05 and scores each: in-band SNR, minus a large penalty for ADC clipping, minus a penalty for lines in the empty band that most settings don't show (overload and intermodulation the gain caused). A line present at nearly every setting is the band's own, or the radio's spur, and isn't counted. Prints the answer as a `--gain G` flag. Do this for each band: a gain that suits FM is not right for UHF.
 
-### record.py
+### Recording a capture
 
-    python projects/common/record.py 507 20 0.6 data/capture.cf64 --gain 0.8   # MHz, MS/s, seconds, file
+    python -m rpps record data/capture.cf32 --device hackrf --cf 507M --fs 20M --seconds 0.6 --gain 0.8
 
-complex64 (`rp.source.File("cf64", ...)`). Reports peak level and the fraction of clipped samples.
+`--device` takes a radio here or on a pysdrlib server (`server/hackrf-0`). `.cf32` is complex64, which the scripts here read (`.cf64` is complex128). A name ending `.sigmf` records SigMF.
 
 ## Conventions
 
 - **Gain:** tune it for the band to remove artifacts (clipping, the intermodulation lines overload makes), not just to maximise SNR. `gain_search.py` scores both.
 - **Clock error:** a radio's reference is typically tens of ppm off and drifts, so every tool here estimates the carrier offset instead of assuming it.
-- **Captures** are complex64 (`.cf64`) at the stated sample rate, centred so the DC spike misses the signal. Keep them in an untracked `data/`.
+- **Captures** are complex64 (`.cf32`) at the stated sample rate, centred so the DC spike misses the signal. Keep them in an untracked `data/`.
 - **Standards:** each project's README says which parts of which standard were used; when a decode stalls, read the standard.
 - **Imports:** a script starts with a one-line bootstrap that puts every project folder on `sys.path` via `_paths.py`, so any script can import any other module and runs from any directory. Module names are unique across folders.
 - **Tests:** `python -m pytest projects/tests` (every script compiles, imports and answers `--help`; synthetic-signal tests for ADS-B, ATSC and the sweep).

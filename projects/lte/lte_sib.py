@@ -1,7 +1,7 @@
 """LTE system information of every cell on a carrier: cell search -> MIB -> CFI -> DCI (SI-RNTI) -> PDSCH -> SIB1, SI messages
 
-    python projects/lte/lte_sib.py data/lte_b13.cf64 --fs 15.36 --cf 753 --carrier 751.0
-    python projects/lte/lte_sib.py cap.cf64 --fs 30.72 --cf 3589.9 --carrier 3589.9 --pci 179
+    python projects/lte/lte_sib.py data/lte_b13.cf32 --fs 15.36M --cf 753M --carrier 751.0M
+    python projects/lte/lte_sib.py cap.cf32 --fs 30.72M --cf 3589.9M --carrier 3589.9M --pci 179
 
 The receiver is the profile lte/downlink: FDD or TDD, 1, 2 or 4 transmit antenna ports, system
 information scheduled by DCI 1A (localized or distributed) or 1C. This finds the cells on the carrier (`rp.sync.beacons`:
@@ -10,6 +10,8 @@ what it read. SIB1 is sent in subframe 5 of every even radio frame (36.331 5.2.1
 SIB1 lists. A weaker cell may be found and still not decode under a stronger one.
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import khz, mhz  # noqa: E402
 import pprint
 from collections import Counter
 
@@ -157,10 +159,10 @@ def report(r, codec=None, si=True):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path", help="complex64 capture at an LTE rate")
-    ap.add_argument("--fs", type=float, required=True, help="Sample rate [MS/s]")
-    ap.add_argument("--cf", type=float, required=True, help="Capture centre [MHz]")
-    ap.add_argument("--carrier", type=float, required=True, help="Where the carrier's centre should be [MHz]")
-    ap.add_argument("--span", type=float, default=150.0, help="Search +-this [kHz] around it (default 150: the 100 kHz raster plus a clock error)")
+    ap.add_argument("--fs", type=mhz, required=True, help="Sample rate [samples/s, as 8M]")
+    ap.add_argument("--cf", type=mhz, required=True, help="Capture centre [Hz, as 409M]")
+    ap.add_argument("--carrier", type=mhz, required=True, help="Where the carrier's centre should be [Hz, as 409M]")
+    ap.add_argument("--span", type=khz, default=150.0, help="Search +-this [Hz, as 12.5k] around it (default 150: the 100 kHz raster plus a clock error)")
     ap.add_argument("--pci", type=int, action="append", help="receive this cell (repeatable; default: every cell found)")
     ap.add_argument("--asn", help="ASN.1 module built by lte_rrc.py (needs asn1tools): decode the messages and read the SI schedule from SIB1")
     ap.add_argument("--no-si", action="store_true", help="with --asn: SIB1 only")

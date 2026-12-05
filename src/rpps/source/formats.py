@@ -7,12 +7,12 @@
 """
 # pysdrlib is imported when a format is first asked for: `import rpps` works without it (codes, profiles, analysis)
 
-NEED = (0, 6) # The oldest pysdrlib sources and sinks take (pyproject.toml): before 0.5, "cf32" was two float16
+NEED = (0, 7, 1) # The oldest pysdrlib sources and sinks take (pyproject.toml)
 
 def pysdrlib():
     """The pysdrlib module, refused (ImportError) when it is older than NEED"""
     import pysdrlib as lib
-    have = tuple(int(p) for p in lib.__version__.split(".")[:2] if p.isdigit())
+    have = tuple(int(p) for p in lib.__version__.split(".")[:3] if p.isdigit())
     if have < NEED:
         raise ImportError(f"rpps needs pysdrlib >= {'.'.join(map(str, NEED))}, this is {lib.__version__} ({lib.__file__}): "
                           f"pip install -U pysdrlib")
@@ -22,12 +22,14 @@ def ls():
     """The format names pysdrlib knows"""
     return pysdrlib().Formats.ls()
 
+def of(path, fmt=None):
+    """The format of a raw file: `fmt` when given, else what its extension names (".cs16", ".cu8"...), else cf32"""
+    return get(fmt or pysdrlib().Formats.from_extension(path) or "cf32")
+
 def get(fmt):
-    """A pysdrlib Formats member from its name (or a member)"""
+    """A pysdrlib Formats member from its name, its SigMF datatype ("ci16_le"), or a member"""
     Formats = pysdrlib().Formats
-    if isinstance(fmt, Formats):
-        return fmt
     try:
-        return Formats[fmt]
+        return Formats.get(fmt)
     except KeyError:
         raise ValueError(f"Unknown format {fmt!r}, have {ls()}") from None

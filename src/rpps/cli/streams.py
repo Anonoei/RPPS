@@ -1,4 +1,5 @@
 """rx, tx, wireshark: a profile run on samples (rpps.cli)"""
+import argparse
 import json
 import os
 import shutil
@@ -6,7 +7,8 @@ import sys
 from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
-from .common import _params, _configured, _options, _capture, _capture_args, _device
+from .common import (_params, _configured, _options, _capture, _capture_args, _device, _hz, _time, _count, _size, _rate,
+                     _hold, _gain)
 
 def cmd_rx(args):
     """Receive a capture (or a radio, --device) with a profile: the data bits out, as bytes (most significant bit first)
@@ -303,14 +305,14 @@ def _summary(f):
 
 def _signals_source(rp, args, f):
     """(the samples of `rx signals.json`, whether they come from a radio): the capture or --device given, else the file's"""
+    from pysdrlib.file.sigmf import is_sigmf
     s = f.source
     if args.file is None and args.device is None:
         args.file = None if s.get("file") is None else str(f.file)
         args.device = s.get("device")
         args.gain = s.get("gain") if args.gain is None else args.gain
     for name, key in (("fs", "Fs"), ("cf", "cf"), ("fmt", "format")):
-        if getattr(args, name) in (None, 0.0) and not (name == "fs" and str(args.file or "").endswith(
-                (".sigmf-meta", ".sigmf-data", ".sigmf"))):
+        if getattr(args, name) in (None, 0.0) and not (name == "fs" and is_sigmf(str(args.file or ""))):
             setattr(args, name, s.get(key) if s.get(key) is not None else getattr(args, name))
     if args.device is not None:
         if args.file is not None:
@@ -354,6 +356,44 @@ def _fields(pairs):
             out[k] = v
     return out
 
+def cmd_record(args):
+    """A radio's samples into a file, as it delivers them (pysdrlib.record): any radio --device names, a server's too"""
+    from rpps.source import formats, open_device, split_gain
+    pysdrlib = formats.pysdrlib()
+    from pysdrlib import status, units
+    err = pysdrlib.err
+    if args.samples is None and args.seconds is None and not args.until_stopped:
+        raise SystemExit("record: --seconds, --samples or --until-stopped")
+    fraction, db = split_gain(args.gain)
+    gain = "auto" if args.gain == "auto" else fraction
+    try:
+        sdr, open_args, opened = open_device(args.device, {})
+        try:
+            if not sdr.state["open"]:
+                sdr.open(**open_args)
+                opened = True
+            sdr.initialize(cf=args.cf, Fs=args.fs)
+            said = lambda r: (f"{status.short(r.samples, 'S')}, {r.elapsed:.1f} s, {status.short(r.lost, 'S')} lost, "
+                              f"{r.clipped} clipped")
+            now = [None]
+            def progress(r):
+                now[0] = r
+            with status.Status(lambda: said(now[0]) if now[0] else "starting", show=args.status) as line:
+                try:
+                    out = pysdrlib.record(sdr, args.out, args.fmt, samples=args.samples, seconds=args.seconds, gain=gain,
+                                          gain_db=db, progress=lambda r: progress(r) or line.update())
+                except KeyboardInterrupt: # (the file is closed: what was recorded stands)
+                    out = now[0]
+        finally:
+            if opened:
+                sdr.close()
+    except (OSError, ValueError, err.Timeout, err.Lost, err.NoDevice, err.Busy, err.NotSupported, err.InvalidValue,
+            err.RemoteError) as e:
+        raise SystemExit(f"record: {args.device}: {e}") from None
+    if out is not None:
+        print(f"{out.path}: {said(out)}, {units.format(args.fs, 'S/s')} at {units.format(args.cf, 'Hz')}", file=sys.stderr)
+    return 0 if out is not None else 130
+
 def cmd_tx(args):
     """Transmit with a profile: data (a file's bytes, or random) or packets (from a Linux TUN/TAP interface or a pcap, each
     undone by the profile's capture rule) through its transforms to samples, in a file or out of a radio (--device)
@@ -378,7 +418,7 @@ def cmd_tx(args):
     packets = args.from_tun or args.from_tap or args.from_pcap
     from_lt = (args.from_tun or "").partition(":")[2] or ("raw" if args.from_tun else "ethernet" if args.from_tap else None)
     enc = rp.profile.Encoder(p, args.rate, kind=args.kind, fields=_fields(args.field) or None, gap=args.gap,
-                             hop=[float(f) for f in args.hop.split(",")] if args.hop else None, rate_out=args.rate_out,
+                             hop=[_hz(f) for f in args.hop.split(",")] if args.hop else None, rate_out=args.rate_out,
                              linktype=from_lt)
     if not enc.bursts and not (args.packet or packets):
         enc.gap = None # (one stream: no silence after it)
@@ -453,12 +493,13 @@ def add_rx(sub):
     p_rx.add_argument("file", nargs="?", help="capture: raw samples, .npy, or a SigMF recording (or --device)")
     p_rx.add_argument("--device", help="receive from a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL), "
                       "tcpiq://host:port (a sender of raw I/Q to connect to) or tcpiq://:port (listen for one)")
-    p_rx.add_argument("--gain", type=float, default=None, help="--device: receive gain, a fraction 0-1 of its range")
-    p_rx.add_argument("--fs", type=float, help="sample rate [Hz] (a SigMF recording says its own)")
+    p_rx.add_argument("--gain", type=_gain, default=None, help="--device: receive gain, a fraction 0-1 of its range, "
+                      "decibels (30dB) or auto")
+    p_rx.add_argument("--fs", type=_hz, help="sample rate [Hz] (a SigMF recording says its own)")
     p_rx.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// stream (default: cf32)")
-    p_rx.add_argument("--cf", type=float, default=0.0, help="centre frequency [Hz]")
+    p_rx.add_argument("--cf", type=_hz, default=0.0, help="centre frequency [Hz]")
     p_rx.add_argument("--sps", type=float, default=0.0, help="samples per symbol (default: the profile's sps parameter)")
-    p_rx.add_argument("--block", type=int, default=1 << 16, help="samples per block (default: 65536)")
+    p_rx.add_argument("--block", type=_count, default=1 << 16, help="samples per block (default: 65536)")
     p_rx.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
     p_rx.add_argument("--sync", action="append", default=[], metavar="KIND=METHOD", help="a sync method, e.g. timing=known (repeatable)")
     p_rx.add_argument("--out", help="write the bits out as bytes here")
@@ -571,38 +612,54 @@ def add_monitor(sub):
     p.add_argument("--pcap-clock", default="message", choices=("message", "wall"), help="as `rx --pcap-clock`")
     p.add_argument("--jobs", type=int, default=2, help="signals identified at once (default: 2)")
     p.add_argument("--max", type=int, help="most signals received at once, the strongest first (default: no limit)")
-    p.add_argument("--hold", type=float, help="seconds a signal gone stays (default: 2)")
-    p.add_argument("--capture", type=float, help="seconds of a signal it is identified from (default: 1)")
-    p.add_argument("--stale", type=float, help="seconds of nothing good before identifying again, 0: never (default: 10)")
+    p.add_argument("--hold", type=_hold, help="seconds a signal gone stays (default: 2)")
+    p.add_argument("--capture", type=_time, help="seconds of a signal it is identified from (default: 1)")
+    p.add_argument("--stale", type=_time, help="seconds of nothing good before identifying again, 0: never (default: 10)")
     p.add_argument("--blind", action="store_true", help="also the blind tools where no definition fits (slower)")
-    p.add_argument("--block", type=int, default=1 << 16, help="samples per block (default: 65536)")
+    p.add_argument("--block", type=_count, default=1 << 16, help="samples per block (default: 65536)")
     p.add_argument("--status", action="store_true", help="each signal's counts as it goes")
     p.add_argument("--gpu", action="store_true", help="receive signals of one profile together on a GPU where they can be")
     _options(p, search=True)
     p.set_defaults(fn=cmd_monitor)
+
+def add_record(sub):
+    p = sub.add_parser("record", help="record a radio's samples into a file (or SigMF)")
+    p.add_argument("out", help="the file; a name ending .sigmf records SigMF")
+    p.add_argument("--device", required=True, help="a pysdrlib driver or target (hackrf, hackrf@SERIAL, server/hackrf-0)")
+    p.add_argument("--fs", type=_hz, required=True, help="sample rate [Hz], as 2.4M")
+    p.add_argument("--cf", type=_hz, required=True, help="centre frequency [Hz], as 433.92M")
+    p.add_argument("--gain", type=_gain, default=None, help="receive gain, a fraction 0-1 of its range, decibels (30dB) "
+                   "or auto (default: the radio's own)")
+    p.add_argument("--fmt", help="sample format (default: what the output's extension names, else cf32)")
+    p.add_argument("--seconds", type=_time, help="stop after this long")
+    p.add_argument("--samples", type=_count, help="stop after this many samples")
+    p.add_argument("--until-stopped", action="store_true", help="record until Ctrl-C")
+    p.add_argument("--status", action=argparse.BooleanOptionalAction, help="progress on stderr (default: on a terminal)")
+    p.set_defaults(fn=cmd_record)
 
 def add_tx(sub):
     p_tx = sub.add_parser("tx", help="transmit data or packets with a profile into a sample file or out of a radio")
     p_tx.add_argument("profile", help="profile, e.g. ble/adv")
     p_tx.add_argument("out", nargs="?", help="sample file to write (or --device)")
     p_tx.add_argument("--device", help="transmit with a radio instead: a pysdrlib driver or target")
-    p_tx.add_argument("--cf", type=float, default=None, help="--device: transmit frequency [Hz]")
-    p_tx.add_argument("--gain", type=float, default=None, help="--device: transmit gain, a fraction 0-1 of its range")
-    p_tx.add_argument("--rate", type=float, required=True, help="rate of the data at the profile's first step (bits or symbols a second)")
-    p_tx.add_argument("--fmt", default="cf32", help="sample format (default: cf32)")
+    p_tx.add_argument("--cf", type=_hz, default=None, help="--device: transmit frequency [Hz]")
+    p_tx.add_argument("--gain", type=_gain, default=None, help="--device: transmit gain, a fraction 0-1 of its range, or "
+                      "decibels (30dB)")
+    p_tx.add_argument("--rate", type=_rate, required=True, help="rate of the data at the profile's first step (bits or symbols a second)")
+    p_tx.add_argument("--fmt", help="sample format (default: what the output's extension names, else cf32)")
     src = p_tx.add_mutually_exclusive_group(required=True)
     src.add_argument("--in", dest="input", help="the data: this file's bytes")
-    src.add_argument("--random", type=int, help="the data: this many random bytes")
+    src.add_argument("--random", type=_size, help="the data: this many random bytes")
     src.add_argument("--from-tun", metavar="NAME[:LINKTYPE]", help="packets the system sends on a Linux TUN interface")
     src.add_argument("--from-tap", metavar="NAME", help="Ethernet frames the system sends on a Linux TAP interface")
     src.add_argument("--from-pcap", metavar="FILE", help="the packets of a pcap or pcapng capture (a FIFO is read as written)")
     p_tx.add_argument("--kind", help="packets: the message kind whose capture rule they follow (default: the profile's one)")
-    p_tx.add_argument("--timeout", type=float, default=None, help="--from-tun/tap: stop after this many seconds with no packet")
+    p_tx.add_argument("--timeout", type=_time, default=None, help="--from-tun/tap: stop after this many seconds with no packet")
     p_tx.add_argument("--seed", type=int, default=0, help="seed of --random")
-    p_tx.add_argument("--packet", type=int, default=0, help="bytes a packet, each sent as a burst of its own")
-    p_tx.add_argument("--gap", type=float, default=None, help="seconds between packets (a burst profile: its gap_s otherwise)")
+    p_tx.add_argument("--packet", type=_size, default=0, help="bytes a packet, each sent as a burst of its own")
+    p_tx.add_argument("--gap", type=_time, default=None, help="seconds between packets (a burst profile: its gap_s otherwise)")
     p_tx.add_argument("--hop", default="", metavar="F1,F2,...", help="a burst profile: carrier offsets [Hz] cycled burst by burst")
-    p_tx.add_argument("--rate-out", type=float, default=None, help="a burst profile: output sample rate (the bursts' own otherwise)")
+    p_tx.add_argument("--rate-out", type=_hz, default=None, help="a burst profile: output sample rate (the bursts' own otherwise)")
     p_tx.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
     p_tx.add_argument("--field", action="append", default=[], metavar="[STEP.]NAME=VALUE", help="a header field of every frame (repeatable)")
     p_tx.add_argument("--status", action="store_true", help="on stderr as it goes: bytes and packets in, samples out")

@@ -1,9 +1,9 @@
 """Live FM broadcast receiver: HackRF -> RPPS -> speakers, with RDS decoding
 
-    python projects/fm_radio/fm_rx.py 105.1                    # lock to the station and play it (stereo when the pilot is there)
-    python projects/fm_radio/fm_rx.py 105.1 --rds              # also decode RDS (station name, text, clock)
-    python projects/fm_radio/fm_rx.py 105.1 --no-audio --rds   # decode only
-    python projects/fm_radio/fm_rx.py 105.1 --wav out.wav      # record what is played
+    python projects/fm_radio/fm_rx.py 105.1M                    # lock to the station and play it (stereo when the pilot is there)
+    python projects/fm_radio/fm_rx.py 105.1M --rds              # also decode RDS (station name, text, clock)
+    python projects/fm_radio/fm_rx.py 105.1M --no-audio --rds   # decode only
+    python projects/fm_radio/fm_rx.py 105.1M --wav out.wav      # record what is played
     python projects/fm_radio/fm_rx.py --scan                   # list the stations the HackRF can hear, then exit
     python projects/fm_radio/fm_rx.py --scan --rds             # ... and read each one's RDS (name, type, text)
 
@@ -25,6 +25,7 @@ import numpy as np
 
 import rpps as rp
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz, seconds  # noqa: E402
 import radio_io
 from radio_io import device
 from rpps.signal.sample.down import interpolate_stream
@@ -381,17 +382,17 @@ def run(args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("freq", type=float, nargs="?", help="Station [MHz]")
+    ap.add_argument("freq", type=mhz, nargs="?", help="Station [Hz, as 409M]")
     ap.add_argument("--scan", action="store_true", help="List the stations the HackRF can hear, then exit")
     ap.add_argument("--rds", action="store_true", help="Decode RDS (station name, text, clock); with --scan, read it from every station")
-    ap.add_argument("--rds-time", type=float, default=12.0, metavar="S", help="With --scan --rds: longest to listen to one station (default 12 s)")
+    ap.add_argument("--rds-time", type=seconds, default=12.0, metavar="S", help="With --scan --rds: longest to listen to one station (default 12 s)")
     ap.add_argument("--no-audio", action="store_true", help="Don't play the audio")
     ap.add_argument("--mono", action="store_true", help="Never switch to stereo")
     ap.add_argument("--wav", metavar="FILE", help="Also write the audio to a 48 kHz stereo WAV")
     ap.add_argument("--volume", type=float, default=1.8, help="Audio gain (default 1.8: full deviation is about 0.5)")
     ap.add_argument("--tau", type=float, default=75.0, help="De-emphasis [us]: 75 (Americas, Korea), 50 elsewhere")
     ap.add_argument("--no-afc", action="store_true", help="Don't track the carrier")
-    ap.add_argument("--seconds", type=float, help="Stop after this long")
+    ap.add_argument("--seconds", type=seconds, help="Stop after this long")
     radio_io.add_gain_arg(ap, 0.42)
     args = ap.parse_args()
     if args.scan:

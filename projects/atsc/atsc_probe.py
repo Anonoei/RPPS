@@ -1,8 +1,8 @@
 """Look at an ATSC (8VSB) digital TV channel in a capture: is it ATSC, how clean is it, where are its syncs
 
-    python projects/atsc/atsc_probe.py data/atsc19.cf64 --fs 20 --cf 507 --lower 500 [--plot atsc.png]
+    python projects/atsc/atsc_probe.py data/atsc19.cf32 --fs 20M --cf 507M --lower 500M [--plot atsc.png]
 
---lower is the channel's lower edge [MHz] (US UHF channel n spans 470 + 6(n-14) to +6). What it does:
+--lower is the channel's lower edge [Hz, as 500M] (US UHF channel n spans 470 + 6(n-14) to +6). What it does:
   1. finds the pilot (0.309 MHz above the lower edge) and measures the carrier offset
   2. centres the channel, filters it to 6 MHz, and locks to the pilot, leaving the real VSB signal
   3. resamples to 2 samples per symbol (10.762 MBd), RRC matched filter (roll-off 0.1152)
@@ -13,6 +13,8 @@ Only what the capture proves is reported. Decoding the transport stream needs an
 de-interleaving and Reed-Solomon: none of that is here.
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz  # noqa: E402
 import sys
 from types import SimpleNamespace
 
@@ -258,9 +260,9 @@ def recover(x, Fs, cf, lower, verbose=True, refine=2, block=BLOCK_FIELDS):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path")
-    ap.add_argument("--fs", type=float, required=True, help="Sample rate [MS/s]")
-    ap.add_argument("--cf", type=float, required=True, help="Capture centre [MHz]")
-    ap.add_argument("--lower", type=float, required=True, help="Channel's lower edge [MHz]")
+    ap.add_argument("--fs", type=mhz, required=True, help="Sample rate [samples/s, as 8M]")
+    ap.add_argument("--cf", type=mhz, required=True, help="Capture centre [Hz, as 409M]")
+    ap.add_argument("--lower", type=mhz, required=True, help="Channel's lower edge [Hz, as 409M]")
     ap.add_argument("--plot", metavar="PNG", help="Save a figure")
     a = ap.parse_args()
     Fs, cf, lower = a.fs*1e6, a.cf*1e6, a.lower*1e6

@@ -2,8 +2,8 @@
 
     python projects/lte/lte_scan.py --scan                      # sweep the default bands, find carriers, identify each (PCI, MIB, SIB1)
     python projects/lte/lte_scan.py --scan --traffic            # ... and lock to each and measure the load
-    python projects/lte/lte_scan.py --carrier 885.0 --bw 10 --traffic --seconds 2     # skip the sweep: one known carrier
-    python projects/lte/lte_scan.py --scan --range 1930 1995 --keep captures/         # a different range, keep the captures
+    python projects/lte/lte_scan.py --carrier 885.0M --bw 10M --traffic --seconds 2     # skip the sweep: one known carrier
+    python projects/lte/lte_scan.py --scan --range 1930M 1995M --keep captures/         # a different range, keep the captures
 
 Stages (each one prints what it found; every stage after the first needs the one before):
   1. sweep   : 20 MS/s tiles over each range, gain stepped down per tile until nothing clips; stitched power spectrum
@@ -31,6 +31,7 @@ import numpy as np
 from rpps.signal.sample import resample_poly
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz, seconds  # noqa: E402
 import gain_search
 import radio_io
 import lte_sib
@@ -177,7 +178,7 @@ def capture(sdr, carrier_mhz, cls, seconds, tune=True, keep=None, psd=None):
     from fractions import Fraction
     fr = Fraction(fs/CAPTURE_FS).limit_denominator(1000)
     y = resample_poly(x, fr.numerator, fr.denominator).astype(np.complex64)
-    path = Path(keep or "/tmp")/f"lte_{carrier_mhz:.1f}.cf64"
+    path = Path(keep or "/tmp")/f"lte_{carrier_mhz:.1f}.cf32"
     y.tofile(path)
     return path, fs, cf, g, clip
 
@@ -377,17 +378,17 @@ def describe(cand, info):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scan", action="store_true", help="sweep and detect carriers")
-    ap.add_argument("--range", nargs=2, type=float, action="append", metavar=("LO", "HI"), help="sweep this range [MHz] (repeatable; default: bands 12/13, 5, 2, 4)")
-    ap.add_argument("--carrier", type=float, action="append", help="a carrier's centre [MHz]; skips the sweep (repeatable)")
-    ap.add_argument("--bw", type=float, default=10, help="its bandwidth [MHz] (1.4, 3, 5, 10, 15, 20) (default 10)")
+    ap.add_argument("--range", nargs=2, type=mhz, action="append", metavar=("LO", "HI"), help="sweep this range [Hz, as 409M] (repeatable; default: bands 12/13, 5, 2, 4)")
+    ap.add_argument("--carrier", type=mhz, action="append", help="a carrier's centre [Hz, as 409M]; skips the sweep (repeatable)")
+    ap.add_argument("--bw", type=mhz, default=10, help="its bandwidth [Hz] (1.4M, 3M, 5M, 10M, 15M, 20M) (default 10M)")
     ap.add_argument("--traffic", action="store_true", help="lock to each identified cell and measure the load")
-    ap.add_argument("--seconds", type=float, default=1.0, help="capture length per carrier (default 1; 0.5 is enough to identify)")
+    ap.add_argument("--seconds", type=seconds, default=1.0, help="capture length per carrier (default 1; 0.5 is enough to identify)")
     ap.add_argument("--asn", help="ASN.1 module from lte_rrc.py (needs asn1tools) to decode SIB1; without it the front of SIB1 is read by hand")
     ap.add_argument("--keep", help="keep the captures in this directory (default /tmp)")
     ap.add_argument("--no-tune", action="store_true", help="skip the per-carrier gain search (quick gain only)")
     ap.add_argument("--json", help="write the results here")
-    ap.add_argument("--file", help="analyse a saved capture (complex64) instead of using the radio; needs --fs [MS/s], --cf [MHz] and --carrier-nominal")
-    ap.add_argument("--fs", type=float); ap.add_argument("--cf", type=float); ap.add_argument("--carrier-nominal", type=float)
+    ap.add_argument("--file", help="analyse a saved capture (complex64) instead of using the radio; needs --fs, --cf and --carrier-nominal")
+    ap.add_argument("--fs", type=mhz); ap.add_argument("--cf", type=mhz); ap.add_argument("--carrier-nominal", type=mhz)
     a = ap.parse_args(argv)
     if a.file:
         info = identify(a.file, a.fs*1e6, a.cf*1e6, a.carrier_nominal, asn=a.asn)

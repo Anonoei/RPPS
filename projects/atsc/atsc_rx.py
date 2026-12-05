@@ -27,6 +27,7 @@ from rpps.signal.filters import convolve
 
 import os
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz, seconds  # noqa: E402
 import atsc_decode as ad
 import atsc_probe as ap
 import rpps as rp
@@ -508,8 +509,8 @@ def decode_array(x, cf, lower, fs=FS):
 
 def main(argv=None):
     ap_ = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap_.add_argument("path"); ap_.add_argument("--cf", type=float, required=True, help="capture centre [MHz]"); ap_.add_argument("--lower", type=float, required=True, help="channel lower edge [MHz]")
-    ap_.add_argument("--seconds", type=float, default=0); ap_.add_argument("--out", help="write the transport stream here")
+    ap_.add_argument("path"); ap_.add_argument("--cf", type=mhz, required=True, help="capture centre [Hz, as 409M]"); ap_.add_argument("--lower", type=mhz, required=True, help="channel lower edge [Hz, as 409M]")
+    ap_.add_argument("--seconds", type=seconds, default=0); ap_.add_argument("--out", help="write the transport stream here")
     a = ap_.parse_args(argv)
     x = np.memmap(a.path, np.complex64, "r")
     if a.seconds:

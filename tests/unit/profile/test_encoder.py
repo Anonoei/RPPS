@@ -1,5 +1,7 @@
 """Transmitting packets (rpps.profile.Encoder): a capture rule undone, the frame sent, received and captured again to the
 same bytes; and out of a radio (rpps.source.DeviceSink), here a stand-in for a pysdrlib device"""
+import types
+
 import numpy as np
 import pytest
 
@@ -48,8 +50,9 @@ def test_which_kind():
 
 class FakeRadio:
     """What DeviceSink uses of a pysdrlib device"""
-    CAN_TRANSMIT, NAME = True, "fake"
+    NAME, TX = "fake", 1
     def __init__(self):
+        self.caps = types.SimpleNamespace(channels={"rx": 1, "tx": self.TX})
         self.state, self.written, self.calls = {"open": False}, [], []
         self.freq, self.rate = 0.0, 1e6
     def open(self, **kw):
@@ -88,7 +91,7 @@ def test_device_sink():
 
 def test_a_receiver_cannot_be_a_sink():
     class Receiver(FakeRadio):
-        CAN_TRANSMIT = False
+        TX = 0
     with pytest.raises(ValueError, match="can't transmit"):
         rp.source.DeviceSink(Receiver())
 

@@ -1,6 +1,6 @@
 """P25 voice frames (LDU1 / LDU2): the encryption algorithm, key and message indicator, and the call's talkgroup
 
-    python projects/p25_dmr/p25_voice.py data/fed/fed_407.cf64 --fs 4 --cf 407 --freq 406.8375 407.3375 --seconds 20
+    python projects/p25_dmr/p25_voice.py data/fed/fed_407.cf32 --fs 4M --cf 407M --freq 406.8375M 407.3375M --seconds 20
 
 An LDU is 1728 bits (864 symbols incl. status symbols) after its sync: 9 IMBE voice codewords of 144 bits, 24 ten-bit codewords (Hamming(10,6,3)) = 24 hexbits, and 32 bits of low-speed data.
 In an LDU2 the hexbits are the *encryption sync*: message indicator (72 bits), algorithm ID (8 bits; 0x80 = unencrypted), key ID (16 bits), then 8 Reed-Solomon parity hexbits. In an LDU1 they are
@@ -16,6 +16,7 @@ import numpy as np
 import rpps as rp
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz, seconds  # noqa: E402
 import p25_sync
 
 def _ls_bits():
@@ -89,8 +90,8 @@ def ldus(sn, stream):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--fs", type=float, required=True, help="[MS/s]"); ap.add_argument("--cf", type=float, required=True, help="[MHz]")
-    ap.add_argument("--freq", type=float, nargs="+", required=True); ap.add_argument("--seconds", type=float, default=20.0)
+    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="[Hz, as 409M]")
+    ap.add_argument("--freq", type=mhz, nargs="+", required=True); ap.add_argument("--seconds", type=seconds, default=20.0)
     a = ap.parse_args(argv)
     fs = a.fs*1e6; x = np.fromfile(a.file, np.complex64, count=int(fs*a.seconds))
     for f in a.freq:

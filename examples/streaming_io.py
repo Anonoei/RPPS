@@ -8,7 +8,7 @@ each one as it comes; `>>` writes them to a sink. Every block carries the stream
 where the last block left off:
 
     for out in src(4096) + rx: ...             # iterate
-    src(4096) + rx >> rp.source.SigMFSink(..)  # or straight into a file
+    src(4096) + rx >> rp.source.Sink(..)  # or straight into a file
     src(4096).pipelined(rx)                    # each stage of rx in a thread of its own (real time)
 
 Two kinds of state, carried for you when you iterate a source, by hand otherwise:
@@ -32,7 +32,7 @@ def recording(path):
     wave = syms + rp.wave.Shape(Fs/BAUD, rp.signal.filters.load("pulse/rrc/0p35"))
     air = wave + rp.signal.channel.CFO(FO + 900) + rp.signal.channel.AWGN(esn0_db=18, power=None, seed=1)
     x = (0.3*air.data/np.sqrt(np.mean(np.abs(air.data)**2))).astype(np.complex64)
-    with rp.source.SigMFSink(path, datatype="ci16_le", description="streaming_io example") as sink:
+    with rp.source.Sink("ci16_le", path) as sink:
         rp.source.Memory(x, Fs=Fs, cf=915e6)(8192) >> sink # Fs and cf come from the blocks
     return x
 
@@ -46,7 +46,7 @@ def receiver():
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        path = pathlib.Path(tmp)/"capture"
+        path = pathlib.Path(tmp)/"capture.sigmf"
         x = recording(path)
         # Fs, cf and the sample format come from the metadata. `with` unmaps the file when done: Windows can't delete
         # (or overwrite) a file that is still mapped

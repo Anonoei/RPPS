@@ -1,7 +1,7 @@
 """TDOA (time difference of arrival) location of a transmitter from simultaneous captures at several known positions
 
     python projects/tdoa/tdoa.py synth                      # self-test on simulated receivers, clock offsets, drift and noise
-    python projects/tdoa/tdoa.py measure a.cf64 b.cf64 --fs 8 --cf 407 --freq 407.6125 --seconds 30
+    python projects/tdoa/tdoa.py measure a.cf32 b.cf32 --fs 8M --cf 407M --freq 407.6125M --seconds 30
     python projects/tdoa/tdoa.py locate sites.json          # solve a position from measured delays (see below)
 
 Pieces (each importable on its own):
@@ -25,6 +25,7 @@ import sys
 import numpy as np
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import db, mhz, microseconds, seconds  # noqa: E402
 from rpps.math import least_squares
 from rpps.signal.filters import low_pass
 
@@ -211,10 +212,10 @@ def _channel(path, fs, cf, freq, seconds):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("synth"); s.add_argument("--snr", type=float, default=0.0); s.add_argument("--seconds", type=float, default=20.0); s.add_argument("--seed", type=int, default=1)
+    s = sub.add_parser("synth"); s.add_argument("--snr", type=db, default=0.0); s.add_argument("--seconds", type=seconds, default=20.0); s.add_argument("--seed", type=int, default=1)
     m = sub.add_parser("measure", help="delay of file A relative to file B for one channel")
-    m.add_argument("a"); m.add_argument("b"); m.add_argument("--fs", type=float, required=True, help="[MS/s]"); m.add_argument("--cf", type=float, required=True, help="[MHz]")
-    m.add_argument("--freq", type=float, required=True, help="channel [MHz]"); m.add_argument("--seconds", type=float, default=30.0); m.add_argument("--max-delay", type=float, default=200.0, help="[us]")
+    m.add_argument("a"); m.add_argument("b"); m.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); m.add_argument("--cf", type=mhz, required=True, help="[Hz, as 409M]")
+    m.add_argument("--freq", type=mhz, required=True, help="channel [Hz, as 409M]"); m.add_argument("--seconds", type=seconds, default=30.0); m.add_argument("--max-delay", type=microseconds, default=200.0, help="[us]")
     lo = sub.add_parser("locate", help='JSON: {"ref": 0, "receivers": [{"lat":..,"lon":..}], "tdoa_ns": [0, ..], "sigma_ns": [.., ..]}')
     lo.add_argument("file")
     a = ap.parse_args(argv)

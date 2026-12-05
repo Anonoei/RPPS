@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 from rpps._terminal import EventView, ProfileTable, outcome
-from .common import _configured, _json_line, _capture_args, _options, _source
+from .common import (_configured, _json_line, _capture_args, _options, _source, _hz, _time, _count, _hold, _baud)
 
 def cmd_survey(args):
     """Survey a capture or a radio and print each signal found; --watch follows them as it reads"""
@@ -37,7 +37,8 @@ def cmd_survey(args):
         except ValueError as e:
             print(f"survey -o: {e}", file=sys.stderr)
             return 1
-    print(f"{args.file or args.device}: {sv.Fs/1e6:g} MS/s at {sv.cf/1e6:g} MHz, {len(sv)} signals, {sv.bin_hz:.0f} Hz bins, "
+    from pysdrlib import units
+    print(f"{args.file or args.device}: {units.format(sv.Fs, 'S/s')} at {units.format(sv.cf, 'Hz')}, {len(sv)} signals, {sv.bin_hz:.0f} Hz bins, "
           f"floor {sv.floor:.1f} dB")
     for i, sig in enumerate(sv):
         print(f"  {i:>2}  {sig.describe()}")
@@ -373,7 +374,8 @@ def kind(args):
     name = str(args.file or "")
     if name == "-" or name.endswith(".json"):
         return "file"
-    if args.device is not None or args.fs is not None or name.endswith((".sigmf-meta", ".sigmf-data", ".sigmf")):
+    from pysdrlib.file.sigmf import is_sigmf
+    if args.device is not None or args.fs is not None or is_sigmf(name):
         return "signals"
     if args.format is not None:
         return "bits"
@@ -408,14 +410,15 @@ def cmd_identify(args):
     return _watched(args, lambda: (_symbols if what == "symbols" else _bits)(args))
 
 def _read_samples(rp, path, fmt):
-    """Every sample of a file of symbols: a .npy, a SigMF recording, or raw in `fmt` (default cf32)"""
+    """Every sample of a file of symbols: a .npy, a SigMF recording, or raw in `fmt` (default: by its extension, else cf32)"""
     import numpy as np
     if path.endswith(".npy"):
         return np.load(path)
-    if path.endswith((".sigmf-meta", ".sigmf-data", ".sigmf")):
+    from pysdrlib.file.sigmf import is_sigmf
+    if is_sigmf(path):
         src = rp.source.SigMF(path)
     else:
-        src = rp.source.File(fmt or "cf32", path)
+        src = rp.source.File(rp.source.formats.of(path, fmt), path)
     with src:
         return np.array(src.read(src.max_samp))
 
@@ -455,10 +458,11 @@ def _bits(args):
     """What a demodulated stream carries: blind codes, Reed-Solomon, scramblers and PRBS on bits (rpps.analysis.identify.bits,
     scrambler.additive_search); symbols (a complex .npy) are framed first (rpps.analysis.framing.frames)"""
     import numpy as np
+    from pysdrlib.file.sigmf import is_sigmf
     import rpps as rp
     A = rp.analysis
     # (--fmt, or a SigMF recording: complex symbols, to be framed)
-    if args.fmt is not None or args.file.endswith((".sigmf-meta", ".sigmf-data", ".sigmf")):
+    if args.fmt is not None or is_sigmf(args.file):
         x = _read_samples(rp, args.file, args.fmt)
     else:
         x = _read_bits(args.file, args.format or "bits")
@@ -519,13 +523,13 @@ def _bits(args):
 def add_survey(sub):
     p_sv = sub.add_parser("survey", help="find and list the signals in a capture, or watch them")
     _capture_args(p_sv, radio=True)
-    p_sv.add_argument("--samples", type=int, default=2**17, help="samples to read (default: 131072)")
-    p_sv.add_argument("--more", type=int, default=2**20, help="samples read where a narrow signal needs them (default: 1048576)")
+    p_sv.add_argument("--samples", type=_count, default=2**17, help="samples to read (default: 131072)")
+    p_sv.add_argument("--more", type=_count, default=2**20, help="samples read where a narrow signal needs them (default: 1048576)")
     p_sv.add_argument("--no-baud", action="store_true", help="no symbol rate estimates")
     p_sv.add_argument("--pfa", type=float, help="the detector's false-alarm rate (default: 1e-3)")
     p_sv.add_argument("--watch", action="store_true", help="keep reading, the signals redrawn as they are (Ctrl-C stops)")
-    p_sv.add_argument("--seconds", type=float, help="--watch: stop after this much of the source")
-    p_sv.add_argument("--hold", type=float, default=2.0, help="--watch: seconds a signal not found again stays, -1: for good")
+    p_sv.add_argument("--seconds", type=_time, help="--watch: stop after this much of the source")
+    p_sv.add_argument("--hold", type=_hold, default=2.0, help="--watch: seconds a signal not found again stays, -1: for good")
     p_sv.add_argument("--plot", action="store_true", help="show the survey plot (needs matplotlib)")
     p_sv.add_argument("--json", help="also append each signal as a JSON line here")
     p_sv.add_argument("-o", "--out", metavar="FILE", help="write a signals file for `identify` (-: to stdout); one of "
@@ -557,14 +561,14 @@ def add_identify(sub):
     _options(p, search=True)
     p.add_argument("--redo", action="store_true", help="a signals file: also the signals that already have \"demod\"")
     g = p.add_argument_group("signals (a capture)")
-    g.add_argument("--capture", type=float, default=1.0, help="--device: seconds captured, then identified (default: 1)")
-    g.add_argument("--samples", type=int, default=2**17, help="samples the survey reads (default: 131072)")
+    g.add_argument("--capture", type=_time, default=1.0, help="--device: seconds captured, then identified (default: 1)")
+    g.add_argument("--samples", type=_count, default=2**17, help="samples the survey reads (default: 131072)")
     g.add_argument("--signals", help="only these, by survey index (a signals file: by id): 0,3")
-    g.add_argument("--freq", type=float, help="instead, only the one nearest this frequency (Hz from the centre)")
-    g.add_argument("--seconds", type=float, help="how much of the capture each chain runs over (default: 7372800 samples)")
-    g.add_argument("--max-seconds", type=float, help="a signal with no code decided yet reads on up to here "
+    g.add_argument("--freq", type=_hz, help="instead, only the one nearest this frequency (Hz from the centre)")
+    g.add_argument("--seconds", type=_time, help="how much of the capture each chain runs over (default: 7372800 samples)")
+    g.add_argument("--max-seconds", type=_time, help="a signal with no code decided yet reads on up to here "
                    "(default: 8 x --seconds)")
-    g.add_argument("--symbols", type=int, default=2**18, help="... while it has fewer symbols than this (default: 262144)")
+    g.add_argument("--symbols", type=_count, default=2**18, help="... while it has fewer symbols than this (default: 262144)")
     g.add_argument("--jobs", type=int, default=0, help="signals at once, each a process (default: one a signal, up to "
                    "about 60%% of the cores)")
     g.add_argument("--table", action="store_true", help="a row a signal, redrawn in place, instead of each signal's "
@@ -572,12 +576,12 @@ def add_identify(sub):
     g.add_argument("-v", "--verbose", action="store_true", help="each step's notes too")
     g.add_argument("--gpu", action="store_true", help="the channel bank on a GPU")
     g.add_argument("--out", metavar="DIR", help="write each signal here as it finishes; a rerun skips those done")
-    g.add_argument("--budget", type=float, help="seconds of work a signal, then it is left unfinished")
+    g.add_argument("--budget", type=_time, help="seconds of work a signal, then it is left unfinished")
     g.add_argument("--timing", action="store_true", help="after each signal, what took it longest")
     g.add_argument("--no-blind", action="store_true", help="skip the blind tools where no definition fits (faster)")
     g = p.add_argument_group("symbols")
     g.add_argument("--mod", help="their constellation (default: qpsk)")
-    g.add_argument("--baud", type=float, help="the symbol rate, when known")
+    g.add_argument("--baud", type=_baud, help="the symbol rate, when known")
     g.add_argument("--blind", action="store_true", help="also look for what no definition covers (tens of seconds)")
     g = p.add_argument_group("bits (one a byte, packed, or a .npy)")
     g.add_argument("--format", choices=["bits", "bytes", "npy"], help="how the file holds them (default: bits, one a byte)")
@@ -585,5 +589,5 @@ def add_identify(sub):
     g.add_argument("--exhaustive", action="store_true", help="every Reed-Solomon length")
     g.add_argument("--max-taps", type=int, help="feedthrough scrambler taps searched (default: 2)")
     g.add_argument("--no-block", action="store_true", help="no binary block code search")
-    g.add_argument("--frame", type=int, help="bits a frame, for an additive scrambler that restarts with each")
+    g.add_argument("--frame", type=_count, help="bits a frame, for an additive scrambler that restarts with each")
     p.set_defaults(fn=cmd_identify, defaults={d: p.get_default(d) for d in ONLY}, identify_parser=p)

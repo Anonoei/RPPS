@@ -3,7 +3,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
-from .common import CATEGORIES, _show, _params
+from .common import (CATEGORIES, _show, _params, _size)
 
 def cmd_ls(args):
     import rpps as rp
@@ -263,7 +263,7 @@ def add_check(sub):
     p_ck.add_argument("ref", help="a profile's name, <resource>/<name>, a .json file, or a config directory")
     p_ck.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
     p_ck.add_argument("--loopback", action="store_true", help="transmit random bytes through the profile and receive them")
-    p_ck.add_argument("--bytes", type=int, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
+    p_ck.add_argument("--bytes", type=_size, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
                       "else 4096)")
     p_ck.set_defaults(fn=cmd_check)
 

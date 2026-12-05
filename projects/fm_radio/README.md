@@ -6,10 +6,10 @@ Run from the repo root. Difficulty: beginner. Needs a supported SDR and `pw-play
 
     python projects/fm_radio/fm_rx.py --scan                 # what is on the air (88-108 MHz)
     python projects/fm_radio/fm_rx.py --scan --rds           # ... and read each station's RDS (name, type, text, clock)
-    python projects/fm_radio/fm_rx.py 105.1                  # lock to a station and play it
-    python projects/fm_radio/fm_rx.py 105.1 --rds            # ... and decode RDS (name, text, clock)
-    python projects/fm_radio/fm_rx.py 105.1 --no-audio --rds # decode only
-    python projects/fm_radio/fm_rx.py 105.1 --wav out.wav    # record the audio too
+    python projects/fm_radio/fm_rx.py 105.1M                  # lock to a station and play it
+    python projects/fm_radio/fm_rx.py 105.1M --rds            # ... and decode RDS (name, text, clock)
+    python projects/fm_radio/fm_rx.py 105.1M --no-audio --rds # decode only
+    python projects/fm_radio/fm_rx.py 105.1M --wav out.wav    # record the audio too
 
 What it does: surveys around the dial frequency (`rp.analysis.survey`) to find the carrier, tunes 300 kHz below it
 (keeping the radio's DC spike out of the signal), streams at 2.4 MS/s, and channelizes to the 480 kS/s MPX signal.

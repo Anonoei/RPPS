@@ -2,12 +2,13 @@
 
 
 def add_source_args(ap, fs=15.36, seconds=0.6, gain=0.45, freq_required=True):
-    """The arguments `source` reads: --freq, --fs, --file, --fmt, --seconds, --gain"""
-    ap.add_argument("--freq", type=float, required=freq_required, help="centre frequency over the air [MHz]")
-    ap.add_argument("--fs", type=float, default=fs, help=f"sample rate [MS/s] (default {fs:g})")
+    """The arguments `source` reads: --freq, --fs, --file, --fmt, --seconds, --gain (fs: the default in MS/s)"""
+    from quantities import mhz, seconds as time
+    ap.add_argument("--freq", type=mhz, required=freq_required, help="centre frequency over the air [Hz, as 409M]")
+    ap.add_argument("--fs", type=mhz, default=fs, help=f"sample rate [samples/s] (default {fs:g}M)")
     ap.add_argument("--file", help="a capture instead of the radio (a .sigmf brings its receive context)")
     ap.add_argument("--fmt", default="cf32", help="the capture's pysdrlib format (default cf32; not for .sigmf)")
-    ap.add_argument("--seconds", type=float, default=seconds, help=f"seconds to capture (default {seconds:g})")
+    ap.add_argument("--seconds", type=time, default=seconds, help=f"how long to capture (default {seconds:g})")
     ap.add_argument("--gain", type=float, default=gain, help=f"receive gain, a fraction of the radio's range (default {gain:g})")
 
 
@@ -18,7 +19,8 @@ def source(a, file=None):
     Fs, cf = a.fs*1e6, (a.freq or 0.0)*1e6
     path = file or a.file
     if path:
-        if str(path).endswith((".sigmf", ".sigmf-meta", ".sigmf-data")):
+        from pysdrlib.file.sigmf import is_sigmf
+        if is_sigmf(path):
             return rp.source.SigMF(path)
         return rp.source.File(a.fmt, path, Fs=Fs, cf=cf)
     import radio_io

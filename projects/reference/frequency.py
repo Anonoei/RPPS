@@ -1,7 +1,7 @@
 """Measure a receiver's own errors from signals of known frequency or rate: its reference (ppm) and an LNB's LO
 
-    python projects/reference/frequency.py --freq 751 --fs 15.36                 # the radio (RPPS_RADIO, PYSDRLIB_REMOTE)
-    python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36 --freq 751
+    python projects/reference/frequency.py --freq 751M --fs 15.36M                 # the radio (RPPS_RADIO, PYSDRLIB_REMOTE)
+    python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36M --freq 751M
 
 Prints what it measured and the pysdrlib calls that keep it: `set_freq_correction(ppm, accuracy=)` for the radio's
 reference, and a chain's `lo` and `lo_accuracy` (a frontends file entry) for an LNB. RPPS reads them back from the

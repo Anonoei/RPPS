@@ -15,6 +15,7 @@ import time
 import numpy as np
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import seconds  # noqa: E402
 import atsc_decode
 import atsc_probe as ap
 import radio_io
@@ -31,7 +32,7 @@ def lower_edge(n):
 def main(argv=None):
     ap_ = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap_.add_argument("--channels", type=int, nargs="+", default=list(range(7, 14)) + list(range(14, 37)))
-    ap_.add_argument("--seconds", type=float, default=3.0, help="capture length of a locked channel"); ap_.add_argument("--out-dir", default="data/atsc"); ap_.add_argument("--keep", action="store_true", help="keep the 3 s captures (480 MB each)")
+    ap_.add_argument("--seconds", type=seconds, default=3.0, help="capture length of a locked channel"); ap_.add_argument("--out-dir", default="data/atsc"); ap_.add_argument("--keep", action="store_true", help="keep the 3 s captures (480 MB each)")
     a = ap_.parse_args(argv)
     out_dir = Path(a.out_dir); out_dir.mkdir(parents=True, exist_ok=True)
     sdr = radio_io.open_radio(cf=500e6, fs=FS); sdr.start_rx()
@@ -60,11 +61,11 @@ def main(argv=None):
             mer, g = best
             radio_io.set_gain(sdr, g); time.sleep(0.1)
             x = radio_io.grab(sdr, int(FS*a.seconds)).astype(np.complex64)
-            path = out_dir/f"ch{n}.cf64"; x.tofile(path)
+            path = out_dir/f"ch{n}.cf32"; x.tofile(path)
             print(f"channel {n:2d} ({lo:g}-{lo + 6:g} MHz): locked, gain {radio_io.describe(sdr)}, equalized MER {mer:.1f} dB; decoding {a.seconds:g} s ...", flush=True)
             found.append((n, lo, mer, g, path))
     finally:
-        sdr.stop_rx(); sdr.close()
+        sdr.close()
     for n, lo, mer, g, path in found:
         print(f"\n=== channel {n} ({lo:g}-{lo + 6:g} MHz, MER {mer:.1f} dB)")
         xx = np.fromfile(path, np.complex64)

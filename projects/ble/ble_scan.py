@@ -2,12 +2,12 @@
 
     python projects/ble/ble_scan.py                    # capture channels 37, 38, 39 (6 s each) and report
     python projects/ble/ble_scan.py --seconds 20 --keep captures/
-    python projects/ble/ble_scan.py --files "captures/ble_{}.cf64"      # saved captures (4 MS/s, centred on the channel)
-    python projects/ble/ble_scan.py --hide-names --addresses            # hide local names / show full addresses
+    python projects/ble/ble_scan.py --files "captures/ble_{}.cf32"      # saved captures (4 MS/s, centred on the channel)
+    python projects/ble/ble_scan.py --hide-names --hide-addresses       # hide local names / full addresses
 
 A HackRF cannot follow connections (they hop over 37 data channels) but advertising is on three fixed channels: 2402, 2426 and 2480 MHz. Each channel is captured at
 20 MS/s with the highest non-clipping gain (strong Wi-Fi next to channel 38 clips easily) and decimated to 4 MS/s; ble_adv.py finds packets (access address, dewhitening, CRC-24).
-Advertisers are shown by kind of address and a 4-hex-digit hash of the address (the address itself only with --addresses); local names are shown unless --hide-names
+Advertisers are shown by kind of address and a 4-hex-digit hash of the address (and the address itself unless --hide-addresses); local names are shown unless --hide-names
 (they are sometimes people's names). Only advertising traffic is read; nothing is decoded from connections.
 """
 import argparse
@@ -21,6 +21,7 @@ import rpps as rp
 from rpps.signal.sample import resample_poly
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import seconds  # noqa: E402
 import ble_adv
 import ble_parse
 
@@ -45,11 +46,11 @@ def analyse(x, channel, fs=4e6):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--seconds", type=float, default=6.0)
+    ap.add_argument("--seconds", type=seconds, default=6.0)
     ap.add_argument("--files", help="saved captures instead of the radio; {} is replaced by the channel (37/38/39)")
-    ap.add_argument("--keep", help="save the 4 MS/s captures here as ble_<channel>.cf64")
+    ap.add_argument("--keep", help="save the 4 MS/s captures here as ble_<channel>.cf32")
     ap.add_argument("--hide-names", action="store_true", help="do not print local names (shown by default)")
-    ap.add_argument("--hide-addresses", action="store_true", help="print full device addresses")
+    ap.add_argument("--hide-addresses", action="store_true", help="do not print full device addresses (printed by default)")
     a = ap.parse_args(argv)
     sdr = None
     if not a.files:
@@ -65,7 +66,7 @@ def main(argv=None):
                 x20, g, clip = radio_io.capture_clean(sdr, 20e6, a.seconds, check_seconds=1.0)
                 x = resample_poly(x20.astype(np.complex64), 1, 5).astype(np.complex64)
                 if a.keep:
-                    x.tofile(Path(a.keep)/f"ble_{ch}.cf64")
+                    x.tofile(Path(a.keep)/f"ble_{ch}.cf32")
             pk, n_aa = analyse(x, ch)
             dur = len(x)/4e6
             per_ch[ch] = (len(pk), n_aa, dur, g, clip)
@@ -75,7 +76,7 @@ def main(argv=None):
             print(f"channel {ch} ({FREQ[ch]/1e6:.0f} MHz): gain {g}, clipped {clip:.0e}, {dur:.1f} s: {len(pk)} packets with a valid CRC-24 ({n_aa} access addresses found)", flush=True)
     finally:
         if sdr:
-            sdr.stop_rx(); sdr.close()
+            sdr.close()
     if not packets:
         print("no packets"); return
     types = Counter(r["parsed"]["kind"] for r in packets)

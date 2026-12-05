@@ -6,7 +6,7 @@ Run from the repo root. [ATSC.md](ATSC.md) has the full story: the method, the p
 
     python projects/atsc/atsc_monitor.py                                   # then open http://127.0.0.1:8035/
     python projects/atsc/atsc_monitor.py --remote tcp://HOST:5555 --channels 19 20 35
-    python projects/atsc/atsc_monitor.py --replay data/atsc/atsc35_6s.cf64 --replay-channel 35 --replay-cf 604 --replay-speed 0.5   # a capture as the air (it loops: the wrap loses lock once per loop)
+    python projects/atsc/atsc_monitor.py --replay data/atsc/atsc35_6s.cf32 --replay-channel 35 --replay-cf 604M --replay-speed 0.5   # a capture as the air (it loops: the wrap loses lock once per loop)
 
 Like `p25_dmr/p25_monitor.py`: a small HTTP server (127.0.0.1) and one page. The sweep finds the stations (pilot level) and probes each (SNR on the segment syncs, Reed-Solomon yield, PSIP names and streams); pick a program and
 press Watch: the radio goes to that channel, the streaming receiver decodes it in real time, ffmpeg re-encodes the program (deinterlace, H.264 / AAC, fragmented MP4) and the page plays it through Media Source Extensions
@@ -22,7 +22,7 @@ The page plays `/video`; `ffmpeg -i http://127.0.0.1:8035/video out.mp4` while w
     python projects/atsc/atsc_live.py list 19                  # decode a channel, print its virtual channels (PSIP names) and streams
     python projects/atsc/atsc_live.py watch 19 20.1            # play virtual channel 20.1 in ffplay (--player vlc | stdout | file:out.ts)
     python projects/atsc/atsc_live.py --remote tcp://host:5555 ...   # a pysdrlib server's radio (or $PYSDRLIB_REMOTE)
-    python projects/atsc/atsc_live.py --replay data/atsc/atsc35_6s.cf64 --replay-channel 35 --replay-cf 604 list 35   # no radio: a capture as the air
+    python projects/atsc/atsc_live.py --replay data/atsc/atsc35_6s.cf32 --replay-channel 35 --replay-cf 604M list 35   # no radio: a capture as the air
 
 The monitor sweeps the channels (pilot over the data around it: an FFT), then probes each station in worker processes (2 s capture, lock, SNR from the segment syncs, Reed-Solomon yield, PAT / PMT / PSIP) and keeps
 refreshing. Status: OK (>= 90% of codewords corrected), marginal, weak, no lock. `watch` captures continuously, decodes overlapping ~2 s chunks in a process pool, numbers every field from its time so the overlaps are
@@ -34,7 +34,7 @@ Remote radio notes: after a retune the pipeline holds ~0.25 s of the old frequen
 
 ## atsc_probe.py: look at an ATSC (8VSB) TV channel
 
-    python projects/atsc/atsc_probe.py data/atsc19.cf64 --fs 20 --cf 507 --lower 500 --plot atsc.png
+    python projects/atsc/atsc_probe.py data/atsc19.cf32 --fs 20M --cf 507M --lower 500M --plot atsc.png
 
 Finds the pilot (and so the carrier and clock offset), locks to it, recovers the symbol clock from the segment syncs,
 slices the eight levels, finds the field syncs, and trains an equalizer on them. Reports MER before and after the equalizer
@@ -42,7 +42,7 @@ and the slicer error rate. Tune so the radio's DC spike is outside the 6 MHz cha
 
 ## atsc_decode.py / atsc_diag.py: ATSC to a transport stream, and its diagnostics
 
-    python projects/atsc/atsc_decode.py data/atsc19.cf64 --fs 20 --cf 507 --lower 500 --out ch19.ts --save-soft data/atsc19_soft.npy
+    python projects/atsc/atsc_decode.py data/atsc19.cf32 --fs 20M --cf 507M --lower 500M --out ch19.ts --save-soft data/atsc19_soft.npy
     python projects/atsc/atsc_diag.py layout --soft data/atsc19_soft.npy      # one check per assumption: relation, levels, edges, rotation, ...
 
 The decoder runs the trellis (Viterbi), byte layout, de-interleaver, Reed-Solomon (rp.code.RS(207, 187)), derandomizer and

@@ -5,14 +5,14 @@ Run from the repo root. [LTE.md](LTE.md) has the method, every result (cells, SI
 
 ## lte_cell.py: cell search
 
-    python projects/lte/lte_cell.py data/lte_b13.cf64 --fs 15.36 --cf 753 --carrier 751.0
+    python projects/lte/lte_cell.py data/lte_b13.cf32 --fs 15.36M --cf 753M --carrier 751.0M
 
 PSS over a frequency grid, per-occurrence timing (and the sample-clock error), cyclic-prefix offset, then SSS for the cell ID and half-frame.
 **projects/lte/LTE.md** has the method, what went wrong along the way, and the plan.
 
 ## lte_pbch.py: PBCH -> MIB
 
-    python projects/lte/lte_pbch.py data/lte_b13.cf64 --fs 15.36 --cf 753 --carrier 751.0
+    python projects/lte/lte_pbch.py data/lte_b13.cf32 --fs 15.36M --cf 753M --carrier 751.0M
     python projects/lte/lte_pbch.py --selftest
 
 Runs the cell search, then channel estimate from the CRS, 1/2/4-port equalization, descrambling, rate dematching, tail-biting Viterbi and CRC. Band 13: 50 of 50 frames decode,
@@ -20,8 +20,8 @@ Runs the cell search, then channel estimate from the CRS, 1/2/4-port equalizatio
 
 ## lte_sib.py: SIB1 and the SI messages of every cell on a carrier
 
-    python projects/lte/lte_sib.py data/lte_b13.cf64 --fs 15.36 --cf 753 --carrier 751.0
-    python projects/lte/lte_sib.py cap.cf64 --fs 30.72 --cf 2120 --carrier 2120 --pci 25
+    python projects/lte/lte_sib.py data/lte_b13.cf32 --fs 15.36M --cf 753M --carrier 751.0M
+    python projects/lte/lte_sib.py cap.cf32 --fs 30.72M --cf 2120M --carrier 2120M --pci 25
 
 A front end to the profile `lte/downlink`: the cell search lists the cells on the carrier, and each is received: MIB, PCFICH, PDCCH blind decode for the SI-RNTI
 (DCI 1A, localized or distributed, and 1C), PDSCH with 1, 2 or 4 antenna ports, FDD or TDD. With `--asn` (see below) it decodes the messages with the 36.331 ASN.1 and names each
@@ -36,8 +36,8 @@ TDD's special subframe.
 ## lte_scan.py: scan, identify, traffic
 
     python projects/lte/lte_scan.py --scan --traffic --keep captures/          # sweep default bands, identify every cell, measure the load
-    python projects/lte/lte_scan.py --carrier 885.0 --bw 10 --traffic          # one known carrier
-    python projects/lte/lte_scan.py --file cap.cf64 --fs 15.36 --cf 887 --carrier-nominal 885.0 --traffic
+    python projects/lte/lte_scan.py --carrier 885.0M --bw 10M --traffic          # one known carrier
+    python projects/lte/lte_scan.py --file cap.cf32 --fs 15.36M --cf 887M --carrier-nominal 885.0M --traffic
 
 Sweep -> LTE-shaped plateaus -> gain search -> capture (resampled from 20 MS/s to the LTE rate) -> PSS/SSS/MIB/SIB1 -> PRB utilisation, CFI and public-RNTI grant counts. A validity gate rejects PSS
 correlations that are only noise. Aggregates only: no user data, no paging records. See LTE.md.
