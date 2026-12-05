@@ -197,6 +197,7 @@ class FrameOrder(_Cells):
     the steps that need to know how many there are (an interleaver's length). A map with no `frame_rank` leaves the cells as
     they come, and the step still counts them. Receiving only; weights go with their symbols"""
     BATCH = "moves" # (rpps.profile.batch)
+    SAYS_BY_LENGTH = True # what it publishes depends on how much it is given, not on what (rpps.profile.compiled)
     name = "FrameOrder"
 
     def __init__(self, map, **params):

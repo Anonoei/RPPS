@@ -532,7 +532,6 @@ class Profile:
 
     def _branch_rx(self, steps, parallel):
         """The receive side of a profile that ends in branches (rpps.profile.branch)"""
-        import copy
         from .branch import BranchRunner, BranchChain, _Bus, Exit, EXIT
         from .steps import Step, STAGE
         if parallel is not None:
@@ -563,11 +562,10 @@ class Profile:
         for h, e in self.controls.items(): # A trunk header driving branch steps drives the trunk's exit in their place
             outside = {sid: ps for sid, ps in e.drive.items() if sid in owner or sid == bid} # (the branch step: frame starts)
             if h in trunk_ids and outside:
-                e2 = copy.copy(e)
-                e2.drive = {sid: ps for sid, ps in e.drive.items() if sid not in owner}
-                e2.drive[EXIT] = {f"{sid}/{p}": src for sid, ps in outside.items() for p, src in ps.items()}
-                exit_params += list(e2.drive[EXIT])
-                entries[h] = e2
+                drive = {sid: ps for sid, ps in e.drive.items() if sid not in owner}
+                drive[EXIT] = {f"{sid}/{p}": src for sid, ps in outside.items() for p, src in ps.items()}
+                exit_params += list(drive[EXIT])
+                entries[h] = e.driving(drive)
         trunk_steps, exit_op = list(steps[:-1]), None
         if exit_params:
             exit_op = Exit(exit_params)

@@ -85,6 +85,23 @@ def test_a_front_end_row_is_the_host_channel():
         assert np.max(np.abs(got[r] - want)) < 3e-3*np.std(want), r
 
 @needs_gpu
+@pytest.mark.parametrize("gap", [21649, int(0.08*FS)]) # (filled with zeros; and past that, started over)
+def test_samples_lost_while_a_row_is_acquiring(scene, gap):
+    """A block missing early on: the row still decodes, as the Decoder does (settings.group.FILL)"""
+    name, x, host = scene
+    group = Group(plan(_demod(name, 0.0), FS), FS)
+    group.add(0, OFFSETS[0])
+    lost, got = 100_000, []
+    # (a short gap: the samples go on that much later; a long one: here the whole signal again, far on)
+    resume = (lost + gap, x[lost + gap:]) if gap <= 0.05*FS else (10**8, x)
+    for start, part in ((0, x[:lost]), resume):
+        for i in range(0, len(part), 65536):
+            got += [m for _, said in group.feed(part[i:i + 65536], start=start + i).values() for m in said]
+    got += [m for _, said in group.close().values() for m in said]
+    good = {m.payload for m in got if m.crc_ok is not False}
+    assert len(good & host[0]) >= 0.6*len(host[0])
+
+@needs_gpu
 def test_a_group_gives_the_decoders_frames(scene):
     name, x, host = scene
     group = Group(plan(_demod(name, 0.0), FS), FS)

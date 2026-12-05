@@ -41,6 +41,19 @@ def test_lte_messages(n_rb, ports, batch, block, more):
     y, fs = _signal(n_rb, ports, **more)
     _same(_run(y, fs, n_rb, block, batch=batch), _run(y, fs, n_rb, block))
 
+@pytest.mark.parametrize("hows", [({}, {"batch": 20}), ({"batch": 20}, {})])
+def test_receivers_of_one_profile(hows):
+    """A receiver does not change what the next one of the same loaded profile says"""
+    y, fs = _signal(6, frames=6, snr_db=25)
+    p = rp.profile.load("lte/downlink", n_rb=6)
+    got = []
+    for how in hows:
+        rx = p.rx(**how)
+        rx(rp.Data(y, Fs=fs, flush=True))
+        got.append(sorted((m.sample, m.kind) for m in rx.take_messages()))
+    assert {"cfi", "pbch", "pdcch"} <= {kind.split("_")[0] for _, kind in got[0]}
+    assert got[0] == got[1]
+
 def test_two_messages_of_a_kind_in_a_subframe():
     """System information and paging DCIs in one subframe: both, each at its own sample"""
     y, fs = _signal(cfi=3, page=True, frames=6)
@@ -70,6 +83,11 @@ def test_a_fade(block):
 def test_a_profile_it_does_not_take_is_refused():
     with pytest.raises(rp.errors.ConfigError, match="rx\\(batch=\\)"):
         rp.profile.load("ccsds/tm_rs").rx(batch=20)
+
+def test_a_control_by_what_a_branch_reads_is_refused(monkeypatch):
+    monkeypatch.setattr(rp.symbol.FrameOrder, "SAYS_BY_LENGTH", False)
+    with pytest.raises(rp.errors.ConfigError, match="drives later steps"):
+        rp.profile.load("lte/downlink", n_rb=6).rx(batch=20)
 
 NR_FC = 2185e6
 

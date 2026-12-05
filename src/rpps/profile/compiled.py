@@ -15,7 +15,8 @@ taken:
 
 - a trunk of a tracker with `frames`, an `ofdm` with `frames` and an `estimate` of pilot windows, one frame long,
 - branches that read whole frames; `select` by the tracker's fields; controls from the tracker, from earlier branches
-  (from the next frame; from a `try`, or with `"at": "frame"`, from their own) and within a branch,
+  (from the next frame; from a `try`, or with `"at": "frame"`, from their own) and within a branch from a step that
+  says by how much it is given alone (`FrameOrder`),
 
 and a profile that asks for more is refused (ConfigError) when the receiver is made. A trunk of the tracker alone gives
 the branches its frames' samples (each branch its own OFDM); `take` may give a branch a range of each frame by the
@@ -120,6 +121,11 @@ class CompiledRx:
         self.run, self.trunk, self.name = run, trunk, name
         self.cell, self.ofdm, self.est = ops if front else (ops[0], None, None)
         self.branches = [_Branch(n, run.chains[n]) for n in run.order]
+        for b in self.branches: # (what a step says for later ones of its branch is worked out once for each length, `_chain`)
+            for sid in b.inside:
+                if not getattr(b.built[b.ids.index(sid)][1], "SAYS_BY_LENGTH", False):
+                    raise ConfigError(f"profile {name}: rx(batch=): in branch {b.name!r} step {sid!r} drives later steps by "
+                                      f"what it reads (only a step like `FrameOrder`, by how much it is given, can)")
         self.entries = {**trunk.entries, **run.bus.entries}
         self.frames = Frames()
         self.held = [] # blocks of tracked frames not yet read: (samples, fields, positions)
@@ -276,8 +282,8 @@ class CompiledRx:
 
     def _chain(self, b, params, like):
         """The branch's steps under `params`, with what its own steps say for those after them"""
-        key = repr(sorted((k, sorted(v.items(), key=str)) for k, v in params.items() if k in b.ids
-                          and not isinstance(b.built[b.ids.index(k)][1], Try)))
+        key = (len(like), repr(sorted((k, sorted(v.items(), key=str)) for k, v in params.items() if k in b.ids
+                                      and not isinstance(b.built[b.ids.index(k)][1], Try))))
         got = b.chains.get(key)
         if got is None:
             params = dict(params)

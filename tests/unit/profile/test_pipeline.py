@@ -52,6 +52,18 @@ def test_the_processes_decode_what_one_does(name, params, signal, Fs, workers):
     with pytest.raises(RuntimeError, match="closed"):
         rx(next(iter(rp.source.Memory(x, Fs=Fs)(20000))))
 
+@pytest.mark.parametrize("flush", [True, False])
+def test_close_ends_every_process(flush):
+    """Each is told to stop (none is killed), whether or not what they were given is done"""
+    x, Fs = lte_signal(), 1.92e6
+    rx = rp.profile.load("lte/downlink", n_rb=6).rx(workers=3)
+    run(rx, x, Fs)
+    if not flush:
+        rx(rp.Data(x[:60000], Fs=Fs))
+    processes = rx._processes
+    rx.close()
+    assert [p.exitcode for p in processes] == [0, 0, 0]
+
 def test_workers_that_cannot_be():
     p = rp.profile.load("lte/downlink", n_rb=6)
     with pytest.raises(ConfigError, match="in order"):

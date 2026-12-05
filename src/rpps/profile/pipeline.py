@@ -26,6 +26,7 @@ go through shared memory.
 import copy
 import pickle
 import queue
+import time
 import traceback
 import weakref
 import multiprocessing as mp
@@ -209,6 +210,8 @@ class _Worker:
                 packet["messages"].setdefault(name, []).append(m)
         return packet
 
+_STOP = (None, pickle.dumps(None), None) # What ends a process: no slot, no arrays
+
 def _serve(spec, group, last, into, out):
     """A worker process: until None comes. What goes wrong is passed along to the caller. last: its packets go back to
     the caller, which needs only what was decoded"""
@@ -229,6 +232,8 @@ def _serve(spec, group, last, into, out):
             waiting()
             continue
         if packet is None:
+            if not last: # (the next one's turn, behind everything this one passed on)
+                out.work.put(_STOP)
             return
         if worker is None:
             packet = {"error": failed}
@@ -248,11 +253,20 @@ def _end(processes, links):
     """End the processes and give back the shared memory"""
     if processes and processes[0].is_alive():
         try:
-            links[0].work.put((None, pickle.dumps(None), None))
+            links[0].work.put(_STOP)
         except (OSError, ValueError):
             pass
+    until = time.monotonic() + 2
+    while any(p.is_alive() for p in processes) and time.monotonic() < until:
+        try: # (what nobody will take: its slot back, for a process waiting for one)
+            links[-1].free.put(links[-1].work.get(timeout=0.01)[0])
+        except queue.Empty:
+            pass
+        except (OSError, ValueError):
+            break
     for p in processes:
-        p.join(timeout=2)
+        if p.pid is not None:
+            p.join(timeout=0.1)
         if p.is_alive():
             p.kill()
             p.join()

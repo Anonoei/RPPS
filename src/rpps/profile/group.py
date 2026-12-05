@@ -119,6 +119,7 @@ class Group:
                             block=block + 64)
         self._held, self._n = [], 0
         self.position = 0 # Of the samples passed on: where the next pass begins
+        self._next = None # The index the next block starts at
         self._offset = [None]*self.rows
 
     def __len__(self):
@@ -141,15 +142,33 @@ class Group:
 
     def feed(self, samples, start=None):
         """{row: (data bits, [rp.profile.Message])} the samples complete, rows with a signal and something to give.
-        start: the caller's index of samples[0] (None: right after the last)"""
+        start: the caller's index of samples[0] (None: right after the last). Blocks that don't follow on are taken as
+        rp.profile.Decoder takes them: an overlap cut off, a gap up to settings.group.FILL seconds filled with zeros,
+        after a longer one (or a seek back) every row starts over"""
         x = np.asarray(samples, np.complex64)
-        if start is not None:
-            self.position = int(start) - self._n
         if self.plan.inverted:
             x = np.conj(x)
+        got = {}
+        if start is None:
+            start = self._next or 0
+        start = int(start)
+        if self._next is None:
+            self.position = start
+        elif start != self._next:
+            gap = start - self._next
+            if gap < 0 and -gap <= len(x):
+                x, start = x[-gap:], self._next
+            elif 0 < gap <= settings.group.FILL*self.Fs:
+                x, start = np.concatenate((np.zeros(gap, np.complex64), x)), self._next
+            else:
+                self._end(got)
+                self._rx.reset()
+                for row in range(self.rows):
+                    self._front.restart(row)
+                self.position = start
+        self._next = start + len(x)
         self._held.append(x)
         self._n += len(x)
-        got = {}
         if self._n >= self._take:
             x = np.concatenate(self._held)
             whole = len(x)//self._take*self._take
@@ -161,11 +180,15 @@ class Group:
     def close(self):
         """The end of the stream: what every row holds -> as `feed`. The Group takes no more"""
         got = {}
+        self._end(got)
+        return self._joined(got)
+
+    def _end(self, got):
+        """What is held, and what every row holds, out"""
         if self._n:
             self._pass(np.concatenate(self._held), got)
         self._held, self._n = [], 0
         self._collect(self._rx(np.zeros((self.rows, 0), np.complex64), flush=True), got)
-        return self._joined(got)
 
     def _pass(self, x, got):
         rows = self._front.push(x)

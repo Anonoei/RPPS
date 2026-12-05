@@ -89,6 +89,7 @@ A `symbol carriers` step takes "args.<key>" of its resource map, and "map", anot
 convolutional code's "name": the new map's symbol 0 from the position).
 """
 import bisect
+import copy
 import functools
 import re
 
@@ -202,12 +203,23 @@ class Entry:
             raise ConfigError(f"{where}: controls[{header!r}] 'at' is \"frame\", not {obj['at']!r}")
         self.from_frame = obj.get("at") == "frame" # Drives later branches from the frame's start (rpps.profile.branch)
         # The fields `values` can read: every name its sources and definitions say, and the columns its tables are picked by
+        self._ready()
+
+    def _ready(self):
+        """What `values` keeps, for `drive` as it is"""
         said = set(re.findall(r"[A-Za-z_]\w*", repr(self.drive) + repr(self.define)))
         for t in ([self.table] if self.table is not None else []) + self.more:
             said.update(t.key)
             said.update(t.only or ())
         self._reads = tuple(sorted(said))
         self._values = {} # (the fields read, direction) -> what `values` gave
+
+    def driving(self, drive):
+        """This entry with another `drive`: what it works out is its own"""
+        e = copy.copy(self)
+        e.drive = drive
+        e._ready()
+        return e
 
     def __repr__(self):
         return f"<Entry {self.header} -> {sorted(self.drive)}>"

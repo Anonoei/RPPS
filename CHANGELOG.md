@@ -113,6 +113,7 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- `close()` of a `p.rx(workers=...)` receiver ends every process: all but the first were killed after 2 s each.
 - Message positions (and so times) came early by what a receiver skipped before locking: symbol timing's gated
   windows and the LTE and NR cell searches now report where their first output starts.
 - Symbol timing (Oerder & Meyr) could read nothing for a whole stream when a signal began part way into its first
