@@ -49,13 +49,14 @@ class PortEstimator(Stage):
     which turn the channel.
 
     **Pilots only:** windows of `block` symbols (default: the pilots' period), each solved by itself and placed at its
-    centre; a symbol's channel is interpolated between the windows around it, so a window is given once the next is in.
+    centre; a symbol's channel is interpolated between the windows around it, so a window is given once the next is in
+    (`interpolate=False`: each window's own symbols have its channel).
     No phase is followed: a carrier offset must be small over a window.
 
     Symbol 0 is the first the stage sees. Estimates in stream.est[name]: symbols, phase, slope."""
     CSI = True
 
-    def __init__(self, maps, span=None, snr=25.0, neighbors=16, block=None, name="ports", **params):
+    def __init__(self, maps, span=None, snr=25.0, neighbors=16, block=None, name="ports", interpolate=True, **params):
         from ..symbol.resource import load_map
         if isinstance(maps, (str, dict)):
             raise ConfigError("PortEstimator: a list of resource maps, one per transmit port")
@@ -81,6 +82,9 @@ class PortEstimator(Stage):
         self.span = (float(span[0]), float(span[1]))
         self.wiener = _Wiener(m.n_fft, self.span, snr, neighbors, turn_of(m))
         self.block = int(block) if block else max(o.pattern_period() for o in self.maps)
+        self.interpolate = bool(interpolate)
+        self._kept = {} # (places in the maps' cycle -> `_known`)
+        self._where = {} # (places -> `_sends`)
 
     def __str__(self):
         return f"PortEstimator({self.map.name}, {self.P} ports)"
@@ -114,11 +118,19 @@ class PortEstimator(Stage):
         sends = np.real(np.einsum("kpp->kp", G)) > 0
         raw = np.zeros((K, P, R), np.complex128)
         solved = np.zeros((K, P), bool)
-        for pattern in np.unique(sends, axis=0):
-            ports = np.flatnonzero(pattern)
+        codes = sends.astype(np.int64) @ (1 << np.arange(P)) # (the ports each carrier hears, one number)
+        for code in np.unique(codes):
+            ports = np.flatnonzero((code >> np.arange(P)) & 1)
             if not len(ports):
                 continue
-            at = np.flatnonzero((sends == pattern).all(axis=1))
+            at = np.flatnonzero(codes == code)
+            if len(ports) == 1: # (one port: the carriers' own least squares)
+                g = G[at, ports[0], ports[0]].real
+                keep = g > 0
+                at, g = at[keep], g[keep]
+                raw[at, ports[0]] = b[at, ports[0]]/g[:, None]
+                solved[at, ports[0]] = True
+                continue
             A = G[np.ix_(at, ports, ports)]
             ev = np.linalg.eigvalsh(A)
             at, A = at[ev[:, 0] > settings.spatial.RANK*ev[:, -1]], A[ev[:, 0] > settings.spatial.RANK*ev[:, -1]]
@@ -180,9 +192,19 @@ class PortEstimator(Stage):
         """The window in hand solved: the one before it, whose neighbours are both known now, goes out"""
         sums = None
         for l, y in st.win:
-            sums = self._add(sums, y[self.map.bins], l)
-        new = (st.win, self._solve(sums, None if st.prev is None else st.prev[1])) if st.win else None
+            if any(len(o.symbol(l).pilots) for o in self.maps): # (a symbol with no known cell adds nothing)
+                sums = self._add(sums, y[self.map.bins], l)
+        if sums is None and st.win: # (no known cell in the window: what the one before had, or nothing)
+            H = np.zeros((len(self.map.active), st.win[0][1].shape[1], self.P), np.complex128) if st.prev is None else st.prev[1]
+            new = (st.win, H)
+        else:
+            new = (st.win, self._solve(sums, None if st.prev is None else st.prev[1])) if st.win else None
         st.win = []
+        if not self.interpolate: # (no neighbour is waited for: a window goes out as it is solved, so a restart loses none)
+            if new is not None:
+                out.extend((y, new[1]) for _, y in new[0])
+                st.H, st.prev = new[1], new
+            return
         if st.prev is not None:
             symbols, H = st.prev
             before = H if st.H is None else st.H
@@ -190,11 +212,108 @@ class PortEstimator(Stage):
             n = self.block
             for j, (l, y) in enumerate(symbols):
                 t = (j - (n - 1)/2)/n
-                out.append((y, H + t*(H - before) if t < 0 else H + t*(after - H)))
+                out.append((y, H if not self.interpolate else H + t*(H - before) if t < 0 else H + t*(after - H)))
             st.H = H
         st.prev = new
         if last and st.prev is not None:
             self._window(st, True, out)
+
+    def _known(self, places):
+        """For a window of symbols at these places of the maps' cycle: which of them hold known cells, what each port sends
+        in those (symbols, P, K) and their normal matrices (None, None when none does). The same every cycle: kept"""
+        got = self._kept.get(places)
+        if got is None:
+            at = [i for i, l in enumerate(places) if any(len(o.symbol(l).pilots) for o in self.maps)]
+            x = G = None
+            if at:
+                x = np.stack([self._sent(places[i]) for i in at])
+                G = np.einsum("lpk,lqk->kpq", np.conj(x), x)
+            if len(self._kept) >= 1024:
+                self._kept.clear()
+            got = self._kept[places] = (at, x, G)
+        return got
+
+    def _sends(self, places, x):
+        """[(symbol, port, carriers)] where the first of a group of windows' known cells are, kept for its places in the
+        maps' cycle with those of any window of the same normal matrices (the same cells: |x| agrees)"""
+        got = self._where.get(places)
+        if got is None:
+            if len(self._where) >= 1024:
+                self._where.clear()
+            used = (x != 0).any(axis=0) # (symbols, P, K)
+            got = self._where[places] = [(l, p, np.flatnonzero(used[l, p])) for l in range(used.shape[0])
+                                         for p in range(self.P) if used[l, p].any()]
+        return got
+
+    def _together(self, places, x, y, G, old=None):
+        """The channels (W, active carriers, R, P) of W windows of one set of normal matrices G, in one solve: the windows
+        stacked as further antennas. x (W, symbols, P, K): what was sent, y (W, symbols, K, R): what came; places: the
+        first window's; old: the channel before, for a port nothing says anything of"""
+        W, R = len(y), y.shape[-1]
+        # sum_l conj(x[w, l, p, k]) y[w, l, k, r], over the known cells alone: a port sends in few of them
+        rhs = np.zeros((len(G), self.P, W, R), np.complex128)
+        for l, p, k in self._sends(places, x):
+            rhs[k, p] += np.conj(x[:, l, p, k] if k.ndim == 0 else x[:, l, p][:, k]).T[:, :, None] \
+                * y[:, l][:, k].transpose(1, 0, 2)
+        H = self._solve((G, rhs.reshape(len(G), self.P, W*R)), None if old is None else np.tile(old, (1, W, 1)))
+        return np.moveaxis(H.reshape(len(H), W, R, self.P), 1, 0)
+
+    def estimate(self, grid, first):
+        """Whole windows at once, each by itself (pilots only, not interpolated): grid (W, block, n_fft, R), the symbols of
+        each, first: its first symbol's number. The channels (W, active carriers, R, P), one for all of a window's symbols:
+        what `step` gives each of them on the map's bins"""
+        if self.training or self.interpolate:
+            raise ConfigError("PortEstimator.estimate: windows of pilots by themselves (interpolate=False)")
+        W, block, _, R = grid.shape
+        if block != self.block:
+            raise ValueError(f"PortEstimator.estimate: windows of {self.block} symbols, not {block}")
+        T = self.map.cycle_end
+        bins = np.asarray(self.map.bins)
+        phase, which = np.unique(np.asarray(first) % T, return_inverse=True)
+        groups = {} # normal matrices -> [(windows, their place in the cycle)]
+        for i, l in enumerate(phase.tolist()):
+            places = tuple((l + j) % T for j in range(block))
+            at, x, G = self._known(places)
+            if x is None:
+                raise ValueError(f"PortEstimator.estimate: no known cell in the window at symbol {l}")
+            groups.setdefault(G.tobytes(), []).append((np.flatnonzero(which == i), places, at, x, G))
+        H = np.zeros((W, len(self.map.active), R, self.P), np.complex64)
+        for group in groups.values():
+            rows = np.concatenate([g[0] for g in group])
+            x = np.concatenate([np.broadcast_to(g[3], (len(g[0]), *g[3].shape)) for g in group])
+            y = np.concatenate([grid[g[0][:, None, None], np.asarray(g[2])[None, :, None], bins[None, None, :]]
+                                for g in group])
+            H[rows] = self._together(group[0][1], x, y, group[0][4])
+        return H
+
+    def _windows(self, st, wins, out):
+        """Whole windows [[(l, symbol)]] that hold their own (not interpolated), those whose known cells carry the same
+        power together: one set of normal matrices, so one solve with the windows stacked as further antennas"""
+        bins = self.map.bins
+        known = []
+        for w in wins:
+            at, x, G = self._known(tuple(l % self.map.cycle_end for l, _ in w))
+            known.append(None if x is None else (x, np.stack([w[i][1] for i in at])[:, bins], G,
+                                                 tuple(l % self.map.cycle_end for l, _ in w)))
+        i = 0
+        while i < len(wins):
+            j = i + 1
+            if known[i] is None: # (what the one before had, or nothing)
+                R = wins[i][0][1].shape[1]
+                H = np.zeros((len(self.map.active), R, self.P), np.complex128) if st.prev is None else st.prev[1]
+                solved = [H]
+            else:
+                G = known[i][2]
+                while j < len(wins) and known[j] is not None and np.array_equal(known[j][2], G):
+                    j += 1
+                x = np.stack([k[0] for k in known[i:j]]) # (W, symbols, P, K)
+                y = np.stack([k[1] for k in known[i:j]]) # (W, symbols, K, R)
+                old = None if st.prev is None else st.prev[1]
+                solved = list(self._together(known[i][3], x, y, G, old))
+            for w, H in zip(wins[i:j], solved):
+                out.extend((s, H) for _, s in w)
+                st.H, st.prev = H, (w, H)
+            i = j
 
     def step(self, samples, st, meta):
         n = self.map.n_fft
@@ -204,15 +323,21 @@ class PortEstimator(Stage):
         count = len(x)//n
         st.rest = x[count*n:]
         R = x.shape[1]
-        out = []
+        out, wins = [], []
         for y in x[:count*n].reshape(count, n, R):
             if self.training:
                 self._train(st, y, st.l, out)
             else:
                 st.win.append((st.l, y))
                 if len(st.win) == self.block:
-                    self._window(st, False, out)
+                    if self.interpolate:
+                        self._window(st, False, out)
+                    else:
+                        wins.append(st.win)
+                        st.win = []
             st.l += 1
+        if wins:
+            self._windows(st, wins, out)
         if meta.flush:
             if self.training:
                 if st.sums is not None:
@@ -224,14 +349,52 @@ class PortEstimator(Stage):
                 self._window(st, True, out)
         y = np.zeros((len(out)*n, R), np.complex64)
         H = np.zeros((len(out)*n, R, self.P), np.complex64)
-        for i, (row, h) in enumerate(out):
-            y[i*n:(i + 1)*n] = row
-            if h is not None:
-                H[i*n + self.map.bins] = h
+        if out:
+            y[:] = np.concatenate([row for row, _ in out])
+            i = 0
+            while i < len(out): # the symbols that share an estimate (a window that holds its own) at once
+                h, j = out[i][1], i + 1
+                while j < len(out) and out[j][1] is h:
+                    j += 1
+                if h is not None:
+                    H.reshape(len(out), n, R, self.P)[i:j, self.map.bins] = h
+                i = j
         if out:
             meta.stream.est[self.name] = {"symbols": st.l, "phase": st.phase, "slope": st.slope}
         meta.csi = H
         return y[:, 0] if flat else y
+
+class PortSubset(Stage):
+    """The first `ports` of a channel estimate (Data.csi), for a code of fewer ports than it was made for"""
+    BATCH = "moves" # (rpps.profile.batch)
+    CSI = True
+    CONTROLS = {"ports": "live"} # a cell's port count a header says
+
+    def __init__(self, ports):
+        self.ports = int(ports)
+        if self.ports < 1:
+            raise ConfigError("PortSubset: one port or more")
+
+    def control(self, ports=None):
+        if ports is not None:
+            if int(ports) < 1:
+                raise ConfigError("PortSubset: one port or more")
+            self.ports = int(ports)
+
+    def batch_form(self):
+        """For rpps.profile.batch: what of it decides the shape of what it gives"""
+        return self.ports
+
+    def __str__(self):
+        return f"PortSubset({self.ports})"
+
+    def step(self, x, st, meta):
+        if meta.csi is not None:
+            if meta.csi.shape[-1] < self.ports:
+                raise ConfigError(f"PortSubset: {self.ports} ports of an estimate for {meta.csi.shape[-1]}")
+            meta.csi = meta.csi[..., :self.ports]
+        return x
+
 
 class PortTraining(Stage):
     """The channel from each transmit port to each receive antenna over frames of single-carrier symbols, from one

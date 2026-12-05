@@ -1,0 +1,23 @@
+{
+  "comment": [
+    "LTE cell search and half-frame timing (3GPP TS 36.211 6.11):",
+    "the primary synchronization signal (PSS, a Zadoff-Chu root that names N_ID2 = 0..2) repeats every 5 ms with the",
+    "secondary (SSS: two m-sequences that name N_ID1 = 0..167 and which half-frame it is, the first or the second of",
+    "the 10 ms frame) the symbol before it (FDD) or the symbol three before it (TDD). The cell is 3 N_ID1 + N_ID2.",
+    "Where the two are says the duplex mode, so each is a variant of the synchronization map (`ofdm/lte/sync`);",
+    "the PSS is found at 1.92 MS/s whatever the sample rate.",
+    "What comes out are the samples cut into half-frames from a first subframe 0, with the subframe's number in the",
+    "frame as the field `sf`"
+  ],
+  "ref": "3GPP TS 36.211 6.11",
+  "tags": ["lte"],
+  "scs": 15000,
+  "n_ffts": [128, 256, 512, 1024, 1536, 2048],
+  "map": "lte/sync",
+  "layouts": {"fdd": {"duplex": "fdd", "cp_symbols": 70}, "tdd": {"duplex": "tdd", "cp_symbols": 14}},
+  "primary": {"hyp": "n_id2", "values": [0, 1, 2], "args": {"part": "primary"}},
+  "secondary": {"hyp": "n_id1", "values": 168, "args": {"part": "secondary"}},
+  "identity": "3*n_id1 + n_id2",
+  "search": {"fft": 128, "band": 470000.0},
+  "fields": {"index": "sf", "identity": "pci", "variant": "variant"}
+}

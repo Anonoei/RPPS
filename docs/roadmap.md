@@ -24,8 +24,8 @@ What is in each part of RPPS, and what is not yet.
     - [X] Equalizers: block least squares (decision directed or blind), OFDM pilots and cyclic prefix; LMS and CMA as loops
     - [X] Per-burst acquisition (`sync.Burst`: each burst a stream of its own; `sync.Bursts`: many carriers, placed by a time plan), preambles (`sync.Preamble`: known waveform or Schmidl-Cox, carrier offset)
     - [X] Tone / pilot PLL (`sync.ToneLock`: FM stereo, ATSC pilot)
-    - [X] LTE cell search and resource grid (`grid.lte`: PSS/SSS, sample-clock tracking, channel of each antenna port)
-    - [X] NR cell search and SS/PBCH tracking through LEO Doppler and Doppler rate (`grid.nr`)
+    - [X] LTE and NR cell search and tracking by a definition (`sync.Beacon`, `config/beacon`: PSS/SSS as sequences, their places a resource map; LTE half-frames, sample-clock tracking; NR SS/PBCH blocks through LEO Doppler and Doppler rate, the frame placed by a PBCH read)
+    - [X] LTE and NR downlinks to SIB1 by generic steps (`lte/downlink`, `nr/downlink`: resource maps, a port estimator, scramblers, codes, headers, `try` over hypotheses, driven by controls)
     - [X] A snapshot lock for programs that seek and retune (`sync.Lock`: find once, follow any later block, say when stale)
     - [X] Known-symbol layouts: decision feedback and sequence estimation on probes, pilots, training
     - [X] Pattern search over delay, frequency and drift; delay and frequency tracking of continuous codes
@@ -121,8 +121,8 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
 - **Waves and sync:** a burst step in a parallel region; a preamble `offset` with known timing `anchor` (the grid lands
   off); transmitting
   the branch profiles whose branch step has no `"tx"` (OFDM training, difference words and shared symbols, branches
-  after a burst step, GSM's bursts; `dmr/voice`'s link control parity row; the grid profiles, for which `grid.lte.tx`
-  and `grid.nr.tx` are test transmitters); NR in FR2,
+  after a burst step, GSM's bursts; `dmr/voice`'s link control parity row; `lte/downlink` and `nr/downlink`, for which
+  `tests/support/gridref` holds the test transmitters); NR in FR2,
   several code blocks a transport block, multiple antenna ports; LTE beyond SIB1 (unicast DCI formats, multiple code
   blocks, TDD special subframes, extended prefix), cells of one N_ID2 and frame timing on a carrier; `lte/downlink` in
   real time at 15.36 MS/s in short blocks (pipelined, it keeps up from blocks of about 17 ms; the trunk and branches

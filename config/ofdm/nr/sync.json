@@ -1,0 +1,41 @@
+{
+  "comment": [
+    "NR's synchronization signals (38.211 7.4.2): the first and third symbols of an SS/PBCH block, on its 127 central",
+    "subcarriers (subcarriers 56 to 182 of the block's 240, subcarrier 120 at the centre bin), the primary (PSS)",
+    "before the secondary (SSS). The block's other symbols are the PBCH's (config/ofdm/nr/ssb).",
+    "The prefixes are the normal ones: no longer prefix falls among a block's four symbols, wherever it starts.",
+    "`part` leaves one of the two out"
+  ],
+  "ref": "3GPP TS 38.211 7.4.2, 7.4.3.1",
+  "tags": ["nr"],
+  "params": {
+    "n_fft": {"default": 256, "comment": "the FFT at the block's spacing (a multiple of 256)"},
+    "n_id1": {"default": 0, "comment": "the cell group, 0..335"},
+    "n_id2": {"default": 0, "comment": "the cell's identity in its group, 0..2"},
+    "part": {"default": "both", "comment": "primary, secondary or both"}
+  },
+  "n_fft": {"param": "n_fft"},
+  "cp": {"expr": "n_fft*144//2048"},
+  "frame": 4,
+  "carriers": {"from": -120, "to": 119},
+  "cells": [
+    {
+      "role": "pilot",
+      "when": "part != 'secondary'",
+      "symbols": 0,
+      "where": "(k >= -64) & (k <= 62)",
+      "sequence": "nr_pss",
+      "args": {"n_id2": {"calc": "n_id2"}},
+      "index": "i - 56"
+    },
+    {
+      "role": "pilot",
+      "when": "part != 'primary'",
+      "symbols": 2,
+      "where": "(k >= -64) & (k <= 62)",
+      "sequence": "nr_sss",
+      "args": {"n_id1": {"calc": "n_id1"}, "n_id2": {"calc": "n_id2"}},
+      "index": "i - 56"
+    }
+  ]
+}

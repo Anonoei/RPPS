@@ -45,7 +45,7 @@ def _wave(kind, spec, rep, ctx):
             t = symbol.load_map(spec["map"], **(spec.get("args") or {})).timing()
         else:
             t = {"n_fft": spec.get("n_fft", 64), "n_cp": spec.get("n_cp", 16), **_given(spec, ("cps", "frame"))}
-        return [(STAGE, wave.OFDMRx(**t, **_given(spec, ("back",))))], [(STAGE, wave.OFDMTx(**t))], Rep.SYMBOLS
+        return [(STAGE, wave.OFDMRx(**t, **_given(spec, ("back", "carrier", "carrier_period"))))], [(STAGE, wave.OFDMTx(**t))], Rep.SYMBOLS
 
 # ---- symbol, code, link (operators that encode and decode)
 

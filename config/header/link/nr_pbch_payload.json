@@ -1,0 +1,29 @@
+{
+  "type": "link",
+  "comment": [
+    "NR's PBCH payload, deinterleaved and unscrambled (38.212 7.1, 38.331 6.2.2):",
+    "the 24 bits of the MIB (the SFN's six most significant bits in them) and the eight the PBCH adds:",
+    "the SFN's four least significant bits, the half frame and the SS/PBCH block index's most significant bit, two",
+    "reserved"
+  ],
+  "ref": "3GPP TS 38.212 7.1, 38.331 6.2.2",
+  "tags": ["nr"],
+  "order": "msb",
+  "fields": [
+    {"name": "choice", "bits": 1},
+    {"name": "sfn_hi", "bits": 6},
+    {"name": "scs_common", "bits": 1, "enum": {"0": "15/60 kHz", "1": "30/120 kHz"}},
+    {"name": "k_ssb_lsb", "bits": 4},
+    {"name": "dmrs_pos", "bits": 1, "enum": {"0": "pos2", "1": "pos3"}},
+    {"name": "coreset0", "bits": 4},
+    {"name": "ss0", "bits": 4},
+    {"name": "barred", "bits": 1},
+    {"name": "intra_freq", "bits": 1},
+    {"name": "spare", "bits": 1},
+    {"name": "sfn_lo", "bits": 4},
+    {"name": "hrf", "bits": 1},
+    {"name": "k_ssb_msb", "bits": 1},
+    {"name": "reserved", "bits": 2}
+  ],
+  "payload": "0"
+}

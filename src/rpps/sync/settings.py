@@ -57,6 +57,18 @@ class pattern_search: # rpps.sync.pattern_search
     REACH = 5         # Samples either side a wide pattern's peak is looked for along a delay-frequency ridge
     MEDIAN = 256      # Delays a level's median is taken over, at most (evenly spaced among them)
 
+class beacon: # rpps.sync.beacon
+    GEOMETRIES = 16 # Definitions at a sample rate kept (their maps and tables)
+    PEAKS = 3 # Primary peaks of one hypothesis taken from a folded correlation
+    FOLD_MIN = 8.0 # Peak over the median of the fold for a primary candidate (chance is 3-5)
+    SMOOTH = 9 # Bins the channel is smoothed over when a cell's signals are taken out (what other cells put there stays)
+    CANDIDATES = 16 # Primary peaks tried for a cell
+    SECONDARY_MIN = 0.45 # The secondary correlation of a cell (noise, and a primary peak at a wrong offset: about 0.3)
+    SECONDARY_SURE = 0.7 # One no other candidate needs trying against
+    SAME_CARRIER = 5e3 # [Hz] cells sharing a carrier differ by less (base stations are within 0.05 ppm; Doppler)
+    TRACK_FALL = 0.5 # A tracked period whose primary correlation is under this share of the cell's usual is a missed one
+    TRACK_MEAN = 32  # Periods the usual is averaged over
+
 class decided: # rpps.sync.phase.decided
     CHUNK = 1 << 16 # Symbols decided at a time (the distance matrix is symbols x points)
 

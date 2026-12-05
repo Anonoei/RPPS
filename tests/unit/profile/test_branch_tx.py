@@ -222,3 +222,39 @@ def test_encoder(rng):
 def test_receive_only(name):
     with pytest.raises(ConfigError, match="no transmit side"):
         rp.profile.load(name).tx()
+
+# ---- a periodic plan
+
+def test_a_periodic_plan_gives_each_frame_its_branches_and_fields():
+    plan = rp.plan.init("t", {"base": "periodic", "counters": {"sf": "k % 4", "sfn": "k//4"}, "values": {"n": 3},
+                              "rules": [{"branch": "a", "fields": {"h": {"x": {"calc": "sfn*10 + n"}}}},
+                                        {"branch": "b", "only": "sf == 1", "data": "sib", "fields": {"h": {"y": 7}}}]})
+    assert plan.branches == ("a", "b") and plan.data == ("sib",)
+    e = plan.entry(5)
+    assert e.branches == {"a": None, "b": "sib"} and e.fields == {"h": {"x": 13, "y": 7}}
+    assert plan.entry(2).branches == {"a": None}
+    with pytest.raises(ConfigError, match="rule"):
+        rp.plan.init("t", {"base": "periodic", "rules": [{"data": "sib"}]})
+
+@pytest.mark.parametrize("calls", [[9], [2, 3, 4]])
+def test_a_plan_sends_what_the_frames_by_hand_do(calls):
+    plan = {"counters": {"data": "k % 3 != 0"},
+            "rules": [{"branch": "slot", "fields": {"fs": {"word": "bs_voice"}, "slot_type": {"cc": 5, "dt": 1}}},
+                      {"branch": "data", "only": "data", "fields": {"fs": {"word": "bs_data"}, "slot_type": {"dt": 3}}}]}
+    info = {"info": {"info": bytes(range(12))}} # (the same in every data burst: the caller's fields, over the plan's)
+    voice = ({"slot": b""}, {"fs": {"word": "bs_voice"}, "slot_type": {"cc": 5, "dt": 1}})
+    data = ({"slot": b"", "data": b""}, {"fs": {"word": "bs_data"}, "slot_type": {"cc": 5, "dt": 3}, **info})
+    hand = [data if k % 3 else voice for k in range(9)]
+    want = _send("dmr/burst", [h[0] for h in hand], [h[1] for h in hand], 4800)
+    tx = rp.profile.load("dmr/burst").tx(plan=plan)
+    out = [tx(frames=n, fields=info, rate=4800) for n in calls] + [tx.flush()]
+    assert np.array_equal(np.concatenate([np.asarray(o.data) for o in out]).astype(np.complex64), want)
+
+def test_a_plan_s_data_and_branches_are_checked():
+    tx = rp.profile.load("dmr/burst").tx(plan={"rules": [{"branch": "slot", "data": "bits"}]})
+    with pytest.raises(ValueError, match="carries"):
+        tx(frames=1, rate=4800)
+    with pytest.raises(ValueError, match="takes"):
+        tx({"other": b""}, frames=1, rate=4800)
+    with pytest.raises(ConfigError, match="branches"):
+        rp.profile.load("dmr/burst").tx(plan={"rules": [{"branch": "nope"}]})

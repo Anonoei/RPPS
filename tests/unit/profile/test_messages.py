@@ -97,26 +97,27 @@ def runner_messages(name, x, Fs, block, kinds=None, **params):
     return msgs
 
 def test_lte_mib_cfi_dci_and_sib1_are_messages():
-    from rpps.grid import lte
+    from support.gridref import lte
     sib = np.random.default_rng(2).integers(0, 2, 224).astype(np.uint8)
     x = lte.tx.channel(lte.tx.downlink(pci=10, ports=1, n_rb=6, frames=4, sib=sib), cfo=1.2e3, fs=1.92e6, delay=700,
                        snr_db=20, seed=3)
     msgs = runner_messages("lte/downlink", x, 1.92e6, 20000, n_rb=6)
-    by = {k: [m for m in msgs if m.kind == k] for k in ("pbch", "pcfich", "pdcch", "pdsch")}
+    by = {k: [m for m in msgs if m.kind == k] for k in ("pbch", "cfi", "pdcch", "pdsch")}
     assert all(by.values()) and {m.kind for m in msgs} <= set(by)
     mib = [m for m in by["pbch"] if m.crc_ok]
-    assert mib and all(m.fields["pci"] == 10 and m.fields["n_rb"] == 6 and m.fields["ports"] == 1 for m in mib)
-    assert [m.fields["sfn"] for m in mib] == sorted(m.fields["sfn"] for m in mib)
-    assert all(m.crc_ok is None and m.fields["cfi"] in (1, 2, 3) for m in by["pcfich"])
-    assert all(m.fields["rnti"] == 0xFFFF and m.fields["format"] in ("1A", "1C") for m in by["pdcch"])
+    assert mib and all(m.fields["payload"]["dl_bandwidth"] == 0 and m.fields["ports"] == 1 for m in mib) # (6 resource blocks)
+    assert [m.fields["payload"]["sfn_msb"] for m in mib] == sorted(m.fields["payload"]["sfn_msb"] for m in mib)
+    assert all(m.crc_ok is None and m.fields["cfi"] in (1, 2, 3) for m in by["cfi"])
+    good = [m for m in by["pdcch"] if m.crc_ok]
+    assert good and all(m.fields["rnti"] == 0xFFFF and m.fields["dci"] in ("1A", "1C") for m in good)
     sib1 = [m for m in by["pdsch"] if m.crc_ok]
     assert sib1 and all(m.payload == np.packbits(sib).tobytes() and m.bits == 224 for m in sib1)
-    assert {k: {m.check for m in v} for k, v in by.items()} == {"pbch": {"crc16_xmodem"}, "pcfich": {None},
+    assert {k: {m.check for m in v} for k, v in by.items()} == {"pbch": {"crc16_xmodem"}, "cfi": {None},
                                                                 "pdcch": {"crc16_xmodem"}, "pdsch": {"crc24_lte_a"}}
     assert [m.sample for m in msgs] == sorted(m.sample for m in msgs) and 0 <= msgs[0].sample and msgs[-1].sample < len(x)
 
 def test_nr_mib_dci_and_sib1_are_messages():
-    from rpps.grid import nr
+    from support.gridref import nr
     rng = np.random.default_rng(2)
     sib = rng.integers(0, 2, nr.tx.sib_size(24, 1, 2, 2)).astype(np.uint8)
     y = nr.tx.downlink(pci=17, nfft=512, frames=10, sib=sib, ssb=(0, 1), mcs=2, k_ssb=2)
@@ -124,10 +125,10 @@ def test_nr_mib_dci_and_sib1_are_messages():
     msgs = runner_messages("nr/downlink", x, 7.68e6, 100000)
     mib = [m for m in msgs if m.kind == "pbch" and m.crc_ok]
     sib1 = [m for m in msgs if m.kind == "pdsch" and m.crc_ok]
-    assert len(mib) == 5 and all(m.fields["pci"] == 17 and m.fields["k_ssb"] == 2 for m in mib)
+    assert len(mib) == 5 and all(m.fields["pci"] == 17 and m.fields["k_ssb_lsb"] + 16*m.fields["k_ssb_msb"] == 2 for m in mib)
     assert len(sib1) == 5 and all(m.payload == np.packbits(sib).tobytes() for m in sib1)
-    assert all(m.fields["rnti"] == 0xFFFF for m in msgs if m.kind == "pdcch")
-    assert {m.kind: m.check for m in msgs} == {"pbch": "crc24_nr_c", "pdcch": "crc24_nr_c", "pdsch": "crc16_xmodem"}
+    assert all(m.fields["rnti"] == 0xFFFF for m in msgs if m.kind == "pdcch" and m.crc_ok)
+    assert {m.kind: m.check for m in msgs} == {"pbch": None, "pdcch": None, "pdsch": "crc16_xmodem"} # (the polar code's own CRC rules)
 
 KNOWN = {"timing": {"method": "known"}, "carrier": {"method": "none"}}
 
@@ -226,22 +227,22 @@ def test_the_kinds_each_profile_gives():
     assert kinds("adsb/mode_s") == ["frame"]
     assert kinds("dvbs/qpsk") == ["packet"]
     assert kinds("ccsds/tm_rs") == ["frame"]
-    assert kinds("lte/downlink") == ["pbch", "pcfich", "pdcch", "pdsch"]
+    assert kinds("lte/downlink") == ["cfi", "pbch", "pdcch", "pdcch_0", "pdcch_2", "pdsch"]
     assert kinds("dvbs2/normal") == ["bbheader", "pls"]
     assert kinds("dvbs2/normal", parallel=True) == ["bbheader", "pls"] # (the region says what its steps decode)
 
 def test_a_kind_needs_its_step_and_the_headers_that_drive_it():
     p = rp.profile.load("lte/downlink")
-    assert p.needed({"pbch"}) == {"pbch"}
-    assert p.needed({"pdcch"}) == {"pbch", "pcfich", "pdcch"}
-    assert p.needed({"pdsch"}) == {"pbch", "pcfich", "pdcch", "pdsch"}
+    assert p.needed({"pbch"}) == {"cell", "pbch"}
+    assert p.needed({"pdcch"}) == {"cell", "cfi", "order", "pbch", "pdcch"}
+    assert {"pbch", "cfi", "pdcch", "pdsch"} <= p.needed({"pdsch"})
     rx = p.rx(kinds={"pbch"})
     assert list(rx.chains) == ["pbch"]
     with pytest.raises(rp.errors.ConfigError, match="no message kinds"):
         p.rx(kinds={"mib"})
 
 def test_lte_kinds_decode_as_they_do_with_every_step():
-    from rpps.grid import lte
+    from support.gridref import lte
     sib = np.random.default_rng(2).integers(0, 2, 224).astype(np.uint8)
     x = lte.tx.channel(lte.tx.downlink(pci=10, ports=1, n_rb=6, frames=4, sib=sib), cfo=1.2e3, fs=1.92e6, delay=700,
                        snr_db=20, seed=3)

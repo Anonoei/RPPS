@@ -44,3 +44,12 @@ class runner: # rpps.profile.runner
     ANCHORS = 65536   # of each step's position map
     MESSAGES = 262144 # decoded and not yet taken (`take_messages()`)
     FRAMES = 4096     # frames a branch reading part of them keeps the positions of
+
+class pipeline: # rpps.profile.pipeline
+    SLOTS = 3            # Blocks on their way between two processes at once
+    SLOT_BYTES = 8 << 20 # Shared memory a block takes: a larger one goes through the queue itself
+    BACK = 1 << 17        # Items before a block the trunk's positions are still sent for (frames held, headers' starts)
+    POLL = 0.05          # Seconds between looks at whether the other processes still live
+
+class batch: # rpps.profile.batch
+    KEPT = 1024 # lookups kept, and lookups of frames joined

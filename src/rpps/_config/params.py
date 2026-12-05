@@ -2,6 +2,7 @@
 import ast
 import functools
 import math as _math
+import numpy as _np
 from ..errors import ConfigError
 from .common import suggest
 from .files import find
@@ -98,6 +99,14 @@ def _from_table(obj, values, name):
                 values.update({c: v for c, v in zip(columns, row) if c != k and c in values and values[c] is None})
                 break
 
+def _column(table, column):
+    """The values of `column` of a table (config/table), in row order"""
+    if (file := find("table", table)) is None:
+        raise ConfigError(f"column(): no table {table!r}")
+    t = read(file)
+    at = t["columns"].index(column)
+    return [row[at] for row in t["rows"]]
+
 def _choice(choices, value):
     """The key of `choices` (a list, or a dict of bundles) that is `value`: equal, or its text (JSON keys are strings)"""
     for c in choices:
@@ -180,7 +189,10 @@ def _subst(v, values, name):
         return out
     return v
 _FUNCS = {"min": min, "max": max, "abs": abs, "len": len, "ceil": _math.ceil, "floor": _math.floor, "round": round,
-          "log2": _math.log2, "popcount": lambda v: bin(v).count("1")}
+          "log2": _math.log2, "popcount": lambda v: bin(v).count("1"),
+          "arange": lambda n: _np.arange(int(n)), "isin": _np.isin, "choose": _np.where, # (arrays: a resource map's cells)
+          "column": lambda name, col: _column(name, col), # (a table's column, in row order)
+          "atleast": lambda values, x: min(v for v in values if v >= x)} # (the least of the values that is not below x)
 
 def evaluate(expr, values, name="expression"):
     """Value of a small integer expression over `values` (see `resolve`): parsed and checked node by node, then compiled

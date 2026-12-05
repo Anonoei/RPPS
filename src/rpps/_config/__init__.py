@@ -20,7 +20,7 @@ Each module imports only those listed above it:
 from ..errors import ConfigError, ConfigWarning
 from . import common, current, paths, registry, disk, reading, selection, files, definitions, params, keys, listing, loading, write
 from .common import (BYTE_ORDER, _HERE, PATH_CONFIG, BUILTIN, _NAME, KEEP, close, 
-    suggest, LISTED, hint, _parts, _copy)
+    suggest, LISTED, hint, _copy)
 from .current import (_env_paths, _check_name, search_memo, _ENV_CACHE, _PROCESS_KEPT)
 from .paths import (SHIPPED_ONLY, add_config_path, path_name, config_paths, select_paths, 
     _check_paths, use_shipped, roots)
@@ -34,7 +34,7 @@ from .reading import (read_raw, _prefetch, _snap_file, _json, _variant, _exists,
 from .selection import (selected_paths, selecting, _effective, _tag_tuple, select_tags, 
     selected_tags, _check_tags, restore, state, tags)
 from .files import (layers, find_file, find_config, _roots, _files, _resolved, _real, 
-    _index, _lookup, config_cache, frozen, _drop, shared, locate, find)
+    _index, _lookup, _parts, config_cache, frozen, _drop, shared, locate, find)
 from .definitions import (read, _CHOSEN_KEYS, chosen_branches, _branched, _written_out, 
     _NOT_INHERITED, place, base_of, file_base, _parent, merge, STEP_KINDS, step_id, patch_steps, 
     _deep, join_comments, _stamp, expand, _current, stamp, _expand, spliced, _splice, 

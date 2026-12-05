@@ -105,7 +105,7 @@ from . import equalize
 from .squelch import Squelch
 from . import loops
 from .pilots import PilotEqualizer, PilotPhase
-from .spatial import PortEstimator, PortTraining, SpatialEqualizer
+from .spatial import PortEstimator, PortSubset, PortTraining, SpatialEqualizer
 from .frame import FrameSync, Delimiter, word_errors
 from . import inversion
 from .inversion import Inversion
@@ -119,6 +119,7 @@ from .cpm import CPMSync
 from .subtract import cancel, successive, Cancelled
 from .pattern_search import PatternSearch, PatternHit, SearchTx, search
 from .follow import PatternTrack
+from .beacon import Beacon, beacons, load_beacon
 from . import checks
 from .startstop import StartStop, StartStopTx
 from .runs import RunTiming, RunTimingTx

@@ -24,7 +24,7 @@ References:
                          a raster is resolved only once the rest pins the error under a quarter of its step
     RateReference        a clock error measured against a known rate (`rate(measured, nominal)`: ATSC's 10.762238 MBd,
                          an LTE half-frame's 5 ms)
-    lte(x, Fs, offset)   both, from an LTE cell's PSS and SSS (rpps.grid.lte.LteCell): the carrier on its 100 kHz raster,
+    lte(x, Fs, offset)   both, from an LTE cell's PSS and SSS (rp.sync.Beacon, config/beacon/lte): the carrier on its 100 kHz raster,
                          the sample clock against its 5 ms half-frames. The base stations are GPS-locked (0.05 ppm)
     find, calibrate      the references every LTE-wide signal in a capture gives; a source's Calibration from them
 
@@ -180,8 +180,8 @@ def lte(x, Fs, offset=0.0, cf=0.0, seconds=0.4, span=60e3):
     (over the air, so the frequency reference is too). The PSS and SSS (the central 0.93 MHz) at 1.92 MS/s: the
     carrier is moved to the centre and resampled by an exact ratio, which keeps the capture's clock in its timing"""
     from math import gcd
+    from rpps import sync
     from rpps.base import Data
-    from rpps.grid.lte import LteCell
     from rpps.signal.sample.re import Polyphase
     x = np.asarray(x[:int(seconds*Fs)])
     y = (x*np.exp(-2j*np.pi*offset/Fs*np.arange(len(x)))).astype(np.complex64)
@@ -192,12 +192,12 @@ def lte(x, Fs, offset=0.0, cf=0.0, seconds=0.4, span=60e3):
         rs = Polyphase(up//g, down//g)
         y = np.asarray(rs.run(y), dtype=np.complex64)
     d = Data(y, Fs=fs, flush=True)
-    d + LteCell(span=span)
+    d + sync.Beacon("lte", span=span)
     e = d.stream.est.get("cell", {})
-    if not e.get("locked") or e.get("half_frames", 0) < 8:
+    if not e.get("locked") or e.get("periods", 0) < 8:
         return []
-    what = f"LTE PCI {e['pci']}"
-    halves = e["half_frames"]
+    what = f"LTE PCI {e['ident']}"
+    halves = e["periods"]
     return [FrequencyReference(cf + offset + e["cfo"], raster=LTE_RASTER, sigma=50.0, what=what),
             RateReference(e["ppm"], sigma=max(0.3, 40/halves), what=f"{what} half-frames ({halves})")]
 

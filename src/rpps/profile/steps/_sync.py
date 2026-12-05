@@ -307,6 +307,51 @@ def _align(m, ctx):
                       polarity=m.get("polarity", True), name=m.get("name", "align"), start=m.get("start", "any"),
                       publish=m.get("publish", False), **_given(m, ("check", "ok", "acquire", "threshold", "misses", "stride")))
 
+def _confirm(steps):
+    """The function of a beacon's `confirm`: a block's samples (its symbols with their prefixes), the cell's identity and the FFT
+    size to what the profile steps (a PBCH read: an OFDM demodulator and a try, where "$pci", "$nfft", "$back" and "$block" are the identity, the
+    FFT size, the window's start into the prefix and the block's items) say of them: {"i_ssb", "hrf", "scs_common"}, or None"""
+    made = {}
+
+    def substitute(v, values):
+        if isinstance(v, dict):
+            return {k: substitute(x, values) for k, x in dict.items(v)}
+        if isinstance(v, list):
+            return [substitute(x, values) for x in v]
+        return values.get(v, v) if isinstance(v, str) else v
+
+    def confirm(samples, pci, nfft):
+        from ..profile import Profile
+        from ...base.data import Data
+        key = (int(pci), int(nfft))
+        prof = made.get(key)
+        if prof is None:
+            if len(made) >= 64:
+                made.clear()
+            prof = made[key] = Profile("beacon confirm", {"steps": substitute(steps, {"$pci": key[0], "$nfft": key[1], "$back": key[1]//128, "$block": 4*key[1]})})
+        rx = prof.rx()
+        rx(Data(np.asarray(samples, np.complex64), Fs=float(nfft)*15e3, flush=True))
+        for m in rx.take_messages():
+            f = m.fields
+            if m.crc_ok is not False and "hrf" in f:
+                return {"i_ssb": f["v"], "hrf": f["hrf"], "scs_common": 30e3 if f["scs_common"] else 15e3}
+        return None
+    return confirm
+
+@register_step("sync", "beacon")
+def _beacon(kind, spec, rep, ctx):
+    """A known primary that repeats, found and followed (rpps.sync.Beacon, config/beacon): samples cut into periods (or slots)
+    from a first frame of the cell, each frame's number and the cell's identity published; receive only. "confirm": the
+    steps of a read that places the frame (NR's PBCH), over a block's carriers"""
+    from ... import sync
+    if rep is not None and rep != Rep.SAMPLES:
+        raise ConfigError(f"sync beacon: takes samples, not {rep}")
+    params = {"scs": spec["scs"]} if "scs" in spec else {}
+    confirm = _confirm(spec["confirm"]) if "confirm" in spec else None
+    return [(STAGE, sync.Beacon(sync.load_beacon(_need(spec, "name", "sync beacon"), **params), name=spec.get("id", "cell"),
+                                confirm=confirm, **_given(spec, ("offset", "span", "resolution", "acquire", "lose", "gate", "ident",
+                                                                  "variant", "fc", "pattern"))))], [], Rep.SAMPLES
+
 @register_step("sync", "skip")
 @_one
 def _skip(spec, ctx):

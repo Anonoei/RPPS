@@ -79,7 +79,7 @@ def _allowed(keys):
 
 # ---- the registry: what each category's kinds build, and the methods of the sync kinds that have them
 
-REGISTRY = {c: {} for c in ("signal", "sync", "grid", "wave", "symbol", "code", "link")}
+REGISTRY = {c: {} for c in ("signal", "sync", "wave", "symbol", "code", "link")}
 METHODS = {} # sync kind -> {method: builder(m, rep, ctx) -> operator}
 LOADS = {} # (category, kind) -> (the spec key of its load arguments, source(spec) -> the definition's file or None)
 
@@ -285,7 +285,19 @@ def build(spec, rep, ctx):
         controls.update(getattr(op, "CONTROLS", None) or {})
     st = Step(cat, kind, rx, tx, rep, gives, spec, obj, str(spec.get("id", kind)), controls)
     st.loads, st.source = LOADS.get((cat, kind), ("", None))
-    st.rebuild = lambda params: build(_nested(spec, params), rep, {**ctx, "cache": True}) # (loads cached: a header restarts often)
+    built = {}
+    def rebuild(params):
+        """The step again with parameters set over its spec (loads cached: a header restarts often). One built for the same
+        parameters before is given again: operators hold no stream's state (the stream does), and a restart that comes back
+        to what it had (a slot's number, a frame's size) costs nothing"""
+        key = repr(sorted(params.items(), key=lambda kv: kv[0]))
+        got = built.get(key)
+        if got is None:
+            if len(built) >= 512:
+                built.clear()
+            got = built[key] = build(_nested(spec, params), rep, {**ctx, "cache": True})
+        return got
+    st.rebuild = rebuild
     return st
 
 def _nested(spec, params):

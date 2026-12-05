@@ -1,0 +1,34 @@
+{
+  "comment": [
+    "NR cell search and slot timing (3GPP TS 38.211 7.4.2, 38.213 4.1) through the Doppler of a satellite or none:",
+    "the PSS (an m-sequence whose shift names N_ID2) and the SSS two symbols after it (N_ID1) of an SS/PBCH block",
+    "repeat every 20 ms (`period`); the cell is 3 N_ID1 + N_ID2.",
+    "The PSS is found at 256 x the spacing over carrier offsets folded on the period, then each block at the full",
+    "rate. A PSS and the SSS two symbols after it also give the residual offset by the phase between them, less the",
+    "cell's bias in it (NR gives each symbol's carrier a phase of its own, 38.211 5.4:",
+    "a constant for a cell, found against the cyclic prefixes). The PBCH (`confirm`) says which block it is and the",
+    "half frame, which place the slots and the frame"
+  ],
+  "ref": "3GPP TS 38.211 7.4.2-7.4.3, 38.213 4.1",
+  "tags": ["nr"],
+  "params": {"scs": {"default": 15000, "choices": [15000, 30000], "comment": "the block's subcarrier spacing [Hz]"}},
+  "scs": {"param": "scs"},
+  "n_ffts": [256, 512, 768, 1024, 1280, 1536, 1792, 2048, 2304, 2560, 2816, 3072, 3328, 3584, 3840, 4096],
+  "map": "nr/sync",
+  "layouts": {"block": {"cp_symbols": 4}},
+  "primary": {"hyp": "n_id2", "values": [0, 1, 2], "args": {"part": "primary"}},
+  "secondary": {"hyp": "n_id1", "values": 336, "args": {"part": "secondary"}},
+  "identity": "3*n_id1 + n_id2",
+  "period": 0.02,
+  "defaults": {"span": 60000.0, "resolution": {"expr": "4000*(scs//15000)"}, "acquire": 0.065, "lose": 8, "gate": 0.25},
+  "search": {"fft": 256, "band": {"expr": "64*scs"}, "fold_min": 10.0, "peaks": 1, "pool": true},
+  "fields": {"index": "slot", "identity": "pci", "variant": "variant"},
+  "track": "slots",
+  "slot": {"symbols": 14, "scs": 15000, "cp": 144, "long": 16, "ref": 2048, "long_every": [7, 14]},
+  "patterns": {
+    "A": {"mu": 0, "first": [2, 8], "period": 14},
+    "B": {"mu": 1, "first": [4, 8, 16, 20], "period": 28},
+    "C": {"mu": 1, "first": [2, 8], "period": 14}
+  },
+  "auto": {"0": "A", "1": "C"}
+}

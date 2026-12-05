@@ -1,10 +1,11 @@
 {
   "comment": [
     "5G NR downlink (FR1: SS/PBCH block at 15 or 30 kHz subcarriers, control and SIB1 at either, as the MIB says) to",
-    "SIB1, through the Doppler of a LEO satellite (NTN) or none:",
-    "cell search over a wide carrier offset on the PSS, then the SS/PBCH block tracked every 20 ms (the offset and its",
-    "rate, the slot timing and the clock's rate), the grid of every subframe, then three branches reading each in",
-    "turn. The PBCH gives the MIB and the SFN, which place CORESET 0 and the Type0 search space;",
+    "SIB1, through the Doppler of a LEO satellite (NTN) or none, by generic steps:",
+    "the cell search on the PSS and SSS over a wide carrier offset (config/beacon/nr), then the SS/PBCH block tracked",
+    "every 20 ms (the offset and its rate, the slot timing and the clock's rate:",
+    "the PBCH read places the frame), the slots cut and each one's place published; then three branches reading them.",
+    "The PBCH gives the MIB and the SFN, which place CORESET 0 and the Type0 search space;",
     "the PDCCH searches them for a DCI 1_0 to the SI-RNTI, whose allocation the PDSCH decodes (LDPC, the transport",
     "block's CRC): SIB1 and the other SI messages. The sample rate is scs x nfft (15 kHz: 7.68 MS/s at 512; 30 kHz:",
     "15.36 MS/s)"
@@ -28,10 +29,6 @@
         "auto: A or C"
       ]
     },
-    "nfft": {
-      "default": 512,
-      "comment": "the FFT at the block's spacing, a multiple of 256: scs x nfft samples a second"
-    },
     "min_bw": {
       "default": 5,
       "comment": "the band's minimum channel bandwidth [MHz] (5 or 10; 40, e.g. n79): which CORESET 0 table applies"
@@ -43,6 +40,10 @@
         "the phase NR's upconversion gives each symbol (38.211 5.4) is reckoned with it, by the cell search (whether",
         "the cell applies it) and the PDSCH (it tries its symbols with it taken off and without; 0: never)"
       ]
+    },
+    "nfft": {
+      "default": 512,
+      "comment": "the FFT at the block's spacing, a multiple of 256: scs x nfft samples a second"
     }
   },
   "requires": {
@@ -55,58 +56,648 @@
   },
   "steps": [
     {
-      "grid": "nr_cell",
+      "sync": "beacon",
+      "name": "nr",
       "id": "cell",
+      "scs": {"param": "scs"},
       "offset": {"param": "offset"},
       "span": {"param": "span"},
       "fc": {"param": "fc"},
-      "scs": {"param": "scs"},
-      "pattern": {"param": "pattern"}
+      "pattern": {"param": "pattern"},
+      "confirm": [
+        {"wave": "ofdm", "id": "ofdm_b", "map": "nr/ssb", "args": {"n_fft": "$nfft"}, "back": "$back"},
+        {
+          "code": "try",
+          "id": "pbch",
+          "frame": "$block",
+          "hypotheses": [
+            {"ibar": 0, "v": 0, "v2": 0},
+            {"ibar": 0, "v": 0, "v2": 1},
+            {"ibar": 0, "v": 0, "v2": 2},
+            {"ibar": 0, "v": 0, "v2": 3},
+            {"ibar": 1, "v": 1, "v2": 0},
+            {"ibar": 1, "v": 1, "v2": 1},
+            {"ibar": 1, "v": 1, "v2": 2},
+            {"ibar": 1, "v": 1, "v2": 3},
+            {"ibar": 2, "v": 2, "v2": 0},
+            {"ibar": 2, "v": 2, "v2": 1},
+            {"ibar": 2, "v": 2, "v2": 2},
+            {"ibar": 2, "v": 2, "v2": 3},
+            {"ibar": 3, "v": 3, "v2": 0},
+            {"ibar": 3, "v": 3, "v2": 1},
+            {"ibar": 3, "v": 3, "v2": 2},
+            {"ibar": 3, "v": 3, "v2": 3},
+            {"ibar": 4, "v": 0, "v2": 0},
+            {"ibar": 4, "v": 0, "v2": 1},
+            {"ibar": 4, "v": 0, "v2": 2},
+            {"ibar": 4, "v": 0, "v2": 3},
+            {"ibar": 4, "v": 4, "v2": 0},
+            {"ibar": 4, "v": 4, "v2": 1},
+            {"ibar": 4, "v": 4, "v2": 2},
+            {"ibar": 4, "v": 4, "v2": 3},
+            {"ibar": 5, "v": 1, "v2": 0},
+            {"ibar": 5, "v": 1, "v2": 1},
+            {"ibar": 5, "v": 1, "v2": 2},
+            {"ibar": 5, "v": 1, "v2": 3},
+            {"ibar": 5, "v": 5, "v2": 0},
+            {"ibar": 5, "v": 5, "v2": 1},
+            {"ibar": 5, "v": 5, "v2": 2},
+            {"ibar": 5, "v": 5, "v2": 3},
+            {"ibar": 6, "v": 2, "v2": 0},
+            {"ibar": 6, "v": 2, "v2": 1},
+            {"ibar": 6, "v": 2, "v2": 2},
+            {"ibar": 6, "v": 2, "v2": 3},
+            {"ibar": 6, "v": 6, "v2": 0},
+            {"ibar": 6, "v": 6, "v2": 1},
+            {"ibar": 6, "v": 6, "v2": 2},
+            {"ibar": 6, "v": 6, "v2": 3},
+            {"ibar": 7, "v": 3, "v2": 0},
+            {"ibar": 7, "v": 3, "v2": 1},
+            {"ibar": 7, "v": 3, "v2": 2},
+            {"ibar": 7, "v": 3, "v2": 3},
+            {"ibar": 7, "v": 7, "v2": 0},
+            {"ibar": 7, "v": 7, "v2": 1},
+            {"ibar": 7, "v": 7, "v2": 2},
+            {"ibar": 7, "v": 7, "v2": 3}
+          ],
+          "steps": [
+            {
+              "sync": "ports",
+              "map": "nr/ssb",
+              "ports": 1,
+              "args": {"n_fft": "$nfft", "pci": "$pci", "ibar": {"hyp": "ibar"}},
+              "block": 1,
+              "interpolate": false,
+              "span": [-8, 16]
+            },
+            {
+              "symbol": "port_carriers",
+              "map": "nr/ssb",
+              "ports": 1,
+              "args": {"n_fft": "$nfft", "pci": "$pci", "ibar": {"hyp": "ibar"}}
+            },
+            {"symbol": "spacetime", "name": "single"},
+            {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
+            {"code": "scramble", "name": "additive/nr_pbch", "args": {"pci": "$pci", "v": {"hyp": "v"}}},
+            {"code": "block", "name": "polar/nr_pbch"},
+            {"code": "scramble", "name": "additive/nr_pbch_payload", "args": {"pci": "$pci", "v": {"hyp": "v2"}}},
+            {"code": "interleave", "name": "block/nr_pbch_payload"},
+            {
+              "link": "header",
+              "name": "nr_pbch_payload",
+              "where": "(sfn_lo // 2) % 4 == v2",
+              "values": {"v2": {"hyp": "v2"}}
+            }
+          ],
+          "accept": "unfailed"
+        }
+      ]
     },
-    {"grid": "nr_grid"},
     {
       "branch": "channels",
       "order": ["pbch", "pdcch", "pdsch"],
-      "frame": {"expr": "16 + 960 + 14*nfft*scs/15000"},
+      "select": {
+        "pbch": {"step": "cell", "when": "blk_start >= 0"},
+        "pdsch": {"step": "pdcch", "when": "rnti != 0", "fresh": true}
+      },
+      "take": {"pbch": {"step": "cell", "ranges": [{"range": [{"calc": "blk_start"}, {"calc": "blk_end"}]}]}},
       "branches": {
-        "pbch": [{"grid": "nr_pbch", "id": "pbch"}],
-        "pdcch": [{"grid": "nr_pdcch", "id": "pdcch", "rntis": [65535], "min_bw": {"param": "min_bw"}}],
-        "pdsch": [{"grid": "nr_pdsch", "id": "pdsch", "fc": {"param": "fc"}, "min_bw": {"param": "min_bw"}}]
+        "pbch": [
+          {
+            "wave": "ofdm",
+            "id": "ofdm_b",
+            "map": "nr/ssb",
+            "args": {"n_fft": {"param": "nfft"}},
+            "back": {"expr": "nfft//128"}
+          },
+          {
+            "code": "try",
+            "id": "pbch",
+            "frame": {"expr": "4*nfft"},
+            "hypotheses": [
+              {"ibar": 0, "v": 0, "v2": 0},
+              {"ibar": 0, "v": 0, "v2": 1},
+              {"ibar": 0, "v": 0, "v2": 2},
+              {"ibar": 0, "v": 0, "v2": 3},
+              {"ibar": 1, "v": 1, "v2": 0},
+              {"ibar": 1, "v": 1, "v2": 1},
+              {"ibar": 1, "v": 1, "v2": 2},
+              {"ibar": 1, "v": 1, "v2": 3},
+              {"ibar": 2, "v": 2, "v2": 0},
+              {"ibar": 2, "v": 2, "v2": 1},
+              {"ibar": 2, "v": 2, "v2": 2},
+              {"ibar": 2, "v": 2, "v2": 3},
+              {"ibar": 3, "v": 3, "v2": 0},
+              {"ibar": 3, "v": 3, "v2": 1},
+              {"ibar": 3, "v": 3, "v2": 2},
+              {"ibar": 3, "v": 3, "v2": 3},
+              {"ibar": 4, "v": 0, "v2": 0},
+              {"ibar": 4, "v": 0, "v2": 1},
+              {"ibar": 4, "v": 0, "v2": 2},
+              {"ibar": 4, "v": 0, "v2": 3},
+              {"ibar": 4, "v": 4, "v2": 0},
+              {"ibar": 4, "v": 4, "v2": 1},
+              {"ibar": 4, "v": 4, "v2": 2},
+              {"ibar": 4, "v": 4, "v2": 3},
+              {"ibar": 5, "v": 1, "v2": 0},
+              {"ibar": 5, "v": 1, "v2": 1},
+              {"ibar": 5, "v": 1, "v2": 2},
+              {"ibar": 5, "v": 1, "v2": 3},
+              {"ibar": 5, "v": 5, "v2": 0},
+              {"ibar": 5, "v": 5, "v2": 1},
+              {"ibar": 5, "v": 5, "v2": 2},
+              {"ibar": 5, "v": 5, "v2": 3},
+              {"ibar": 6, "v": 2, "v2": 0},
+              {"ibar": 6, "v": 2, "v2": 1},
+              {"ibar": 6, "v": 2, "v2": 2},
+              {"ibar": 6, "v": 2, "v2": 3},
+              {"ibar": 6, "v": 6, "v2": 0},
+              {"ibar": 6, "v": 6, "v2": 1},
+              {"ibar": 6, "v": 6, "v2": 2},
+              {"ibar": 6, "v": 6, "v2": 3},
+              {"ibar": 7, "v": 3, "v2": 0},
+              {"ibar": 7, "v": 3, "v2": 1},
+              {"ibar": 7, "v": 3, "v2": 2},
+              {"ibar": 7, "v": 3, "v2": 3},
+              {"ibar": 7, "v": 7, "v2": 0},
+              {"ibar": 7, "v": 7, "v2": 1},
+              {"ibar": 7, "v": 7, "v2": 2},
+              {"ibar": 7, "v": 7, "v2": 3}
+            ],
+            "steps": [
+              {
+                "sync": "ports",
+                "map": "nr/ssb",
+                "ports": 1,
+                "args": {"n_fft": {"param": "nfft"}, "pci": {"hcalc": "pci"}, "ibar": {"hyp": "ibar"}},
+                "block": 1,
+                "interpolate": false,
+                "span": [-8, 16]
+              },
+              {
+                "symbol": "port_carriers",
+                "map": "nr/ssb",
+                "ports": 1,
+                "args": {"n_fft": {"param": "nfft"}, "pci": {"hcalc": "pci"}, "ibar": {"hyp": "ibar"}}
+              },
+              {"symbol": "spacetime", "name": "single"},
+              {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
+              {"code": "scramble", "name": "additive/nr_pbch", "args": {"pci": {"hcalc": "pci"}, "v": {"hyp": "v"}}},
+              {"code": "block", "name": "polar/nr_pbch"},
+              {
+                "code": "scramble",
+                "name": "additive/nr_pbch_payload",
+                "args": {"pci": {"hcalc": "pci"}, "v": {"hyp": "v2"}}
+              },
+              {"code": "interleave", "name": "block/nr_pbch_payload"},
+              {
+                "link": "header",
+                "name": "nr_pbch_payload",
+                "where": "(sfn_lo // 2) % 4 == v2",
+                "values": {"v2": {"hyp": "v2"}}
+              }
+            ],
+            "accept": "unfailed",
+            "params": ["f", "pci"]
+          }
+        ],
+        "pdcch": [
+          {
+            "wave": "ofdm",
+            "id": "ofdm_c",
+            "map": "nr/slot",
+            "args": {"n_fft": {"param": "nfft"}, "mu": 0},
+            "back": {"expr": "nfft//128"}
+          },
+          {
+            "code": "try",
+            "id": "pdcch",
+            "frame": {"expr": "14*nfft"},
+            "all": true,
+            "hypotheses": [
+              {
+                "L": 4,
+                "cce": 0,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 4,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 8,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 12,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 16,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 20,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 24,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 28,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 32,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 36,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 40,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 4,
+                "cce": 44,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 8,
+                "cce": 0,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 8,
+                "cce": 8,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 8,
+                "cce": 16,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 8,
+                "cce": 24,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 8,
+                "cce": 32,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 8,
+                "cce": 40,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 16,
+                "cce": 0,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 16,
+                "cce": 16,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              },
+              {
+                "L": 16,
+                "cce": 32,
+                "rnti": 65535,
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+              }
+            ],
+            "steps": [
+              {
+                "sync": "ports",
+                "map": "nr/coreset",
+                "ports": 1,
+                "args": {
+                  "n_fft": {"hcalc": "nfft_c"},
+                  "pci": {"hcalc": "pci"},
+                  "slot": {"hcalc": "slot"},
+                  "bin0": {"hcalc": "nfft_c//2 - (120*2**blk + kssb)//2**mc - 12*offset"},
+                  "n_rb": {"hcalc": "n_rb"},
+                  "nsym": {"hcalc": "nsym"},
+                  "first": {"hcalc": "first"},
+                  "cce": {"hyp": "cce"},
+                  "L": {"hyp": "L"}
+                },
+                "block": 1,
+                "interpolate": false,
+                "span": [-8, 16]
+              },
+              {
+                "symbol": "port_carriers",
+                "map": "nr/coreset",
+                "ports": 1,
+                "args": {
+                  "n_fft": {"hcalc": "nfft_c"},
+                  "pci": {"hcalc": "pci"},
+                  "slot": {"hcalc": "slot"},
+                  "bin0": {"hcalc": "nfft_c//2 - (120*2**blk + kssb)//2**mc - 12*offset"},
+                  "n_rb": {"hcalc": "n_rb"},
+                  "nsym": {"hcalc": "nsym"},
+                  "first": {"hcalc": "first"},
+                  "cce": {"hyp": "cce"},
+                  "L": {"hyp": "L"}
+                }
+              },
+              {"symbol": "spacetime", "name": "single"},
+              {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
+              {"code": "scramble", "name": "additive/nr_pdcch", "args": {"pci": {"hcalc": "pci"}}},
+              {
+                "code": "block",
+                "name": "polar/nr_dci",
+                "args": {
+                  "K": {"hcalc": "ceil(log2(n_rb*(n_rb + 1)/2)) + 52"},
+                  "E": {"hcalc": "108*L"},
+                  "mask": {"hyp": "rnti"}
+                }
+              },
+              {"link": "header", "name": "nr_dci_1_0", "args": {"n_rb": {"hcalc": "n_rb"}}}
+            ],
+            "accept": "unfailed",
+            "span": true,
+            "params": ["slot", "f", "pci", "nfft_c", "blk", "mc", "kssb", "offset", "n_rb", "nsym", "first", "n_cce", "n0", "par", "sfn0", "f0", "sib1", "dmrs_pos"]
+          }
+        ],
+        "pdsch": [
+          {
+            "wave": "ofdm",
+            "id": "ofdm_d",
+            "map": "nr/slot",
+            "args": {"n_fft": {"param": "nfft"}, "mu": 0},
+            "back": {"expr": "nfft//128"},
+            "carrier_period": {"expr": "nfft*scs//1000"}
+          },
+          {
+            "sync": "ports",
+            "id": "est_d",
+            "map": "nr/pdsch",
+            "ports": 1,
+            "args": {
+              "n_fft": {"param": "nfft"},
+              "pci": 0,
+              "slot": 0,
+              "bin0": 0,
+              "n_rb": 24,
+              "first": 0,
+              "count": 1,
+              "vrb": 0,
+              "start": 2,
+              "nlen": 12,
+              "dm": [2, 7, 11]
+            },
+            "block": 14,
+            "interpolate": false,
+            "span": [-8, 16]
+          },
+          {
+            "symbol": "port_carriers",
+            "id": "cells_d",
+            "map": "nr/pdsch",
+            "ports": 1,
+            "args": {
+              "n_fft": {"param": "nfft"},
+              "pci": 0,
+              "slot": 0,
+              "bin0": 0,
+              "n_rb": 24,
+              "first": 0,
+              "count": 1,
+              "vrb": 0,
+              "start": 2,
+              "nlen": 12,
+              "dm": [2, 7, 11]
+            }
+          },
+          {"symbol": "spacetime", "name": "single"},
+          {
+            "symbol": "frame_order",
+            "id": "order_d",
+            "map": "nr/pdsch",
+            "args": {
+              "n_fft": {"param": "nfft"},
+              "pci": 0,
+              "slot": 0,
+              "bin0": 0,
+              "n_rb": 24,
+              "first": 0,
+              "count": 1,
+              "vrb": 0,
+              "start": 2,
+              "nlen": 12,
+              "dm": [2, 7, 11]
+            }
+          },
+          {
+            "code": "try",
+            "id": "pdsch",
+            "frame": 1,
+            "span": true,
+            "params": ["n_prb", "tbs", "cells", "rv", "qm", "bg", "kp", "crc", "rnti", "slot", "vfirst", "vrb", "mcs", "pci"],
+            "hypotheses": [{"only": "n_prb > 0 and cells > 0"}],
+            "steps": [
+              {
+                "symbol": "constellation",
+                "name": {"hcalc": "'psk/qpsk' if qm == 2 else ('qam/16qam' if qm == 4 else 'qam/3gpp_64qam')"},
+                "mapping": {"hcalc": "'dvb-s2' if qm == 2 else '3GPP'"}
+              },
+              {
+                "code": "scramble",
+                "name": "additive/nr_pdsch",
+                "args": {"pci": {"hcalc": "pci"}, "rnti": {"hcalc": "rnti"}}
+              },
+              {
+                "code": "block",
+                "name": {"hcalc": "'ldpc/nr_bg1' if bg == 1 else 'ldpc/nr_bg2'"},
+                "args": {
+                  "kp": {"hcalc": "kp"},
+                  "e": {"hcalc": "qm*cells"},
+                  "rv": {"hcalc": "rv"},
+                  "qm": {"hcalc": "qm"}
+                }
+              },
+              {
+                "link": "header",
+                "name": "nr_transport_block",
+                "args": {"tbs": {"hcalc": "tbs"}, "crc": {"hcalc": "crc"}}
+              }
+            ]
+          }
+        ]
       }
     }
   ],
   "controls": {
+    "cell": {
+      "values": {"fc": {"param": "fc"}},
+      "drive": {
+        "channels": {"frame": "frame"},
+        "pbch": {"f": "f", "pci": "pci"},
+        "pdcch": {"slot": "slot", "f": "f", "pci": "pci", "nfft_c": "nfft_c", "frame": {"calc": "14*nfft_c"}},
+        "ofdm_c": {"args.n_fft": "nfft_c", "args.mu": "mu_c"},
+        "ofdm_d": {"args.n_fft": "nfft_c", "args.mu": "mu_c", "carrier": {"calc": "fc*phase"}},
+        "est_d": {
+          "args.slot": "slot",
+          "args.ssb_first": "ssb_first",
+          "args.ssb_end": "ssb_end",
+          "args.ssb_low": "ssb_low",
+          "args.ssb_high": "ssb_high",
+          "args.pci": "pci",
+          "args.n_fft": "nfft_c"
+        },
+        "cells_d": {
+          "args.slot": "slot",
+          "args.ssb_first": "ssb_first",
+          "args.ssb_end": "ssb_end",
+          "args.ssb_low": "ssb_low",
+          "args.ssb_high": "ssb_high",
+          "args.pci": "pci",
+          "args.n_fft": "nfft_c"
+        },
+        "order_d": {
+          "args.slot": "slot",
+          "args.ssb_first": "ssb_first",
+          "args.ssb_end": "ssb_end",
+          "args.ssb_low": "ssb_low",
+          "args.ssb_high": "ssb_high",
+          "args.pci": "pci",
+          "args.n_fft": "nfft_c"
+        },
+        "pdsch": {"pci": "pci"}
+      }
+    },
     "pbch": {
+      "table": ["nr/coreset0_15_15", "nr/coreset0_15_30", "nr/coreset0_30_15", "nr/coreset0_30_30", "nr/coreset0_30_15_40", "nr/coreset0_30_30_40", "nr/type0_fr1"],
+      "values": {"blk": {"expr": "0 if scs == 15000 else 1"}, "wide": {"expr": "1 if min_bw == 40 else 0"}},
       "drive": {
         "pdcch": {
-          "sfn": "sfn",
-          "frame_ref": "frame_ref",
-          "coreset0": "coreset0",
-          "ss0": "ss0",
-          "k_ssb": "k_ssb",
-          "i_ssb": "i_ssb",
-          "dmrs_pos": "dmrs_pos",
-          "barred": "barred"
-        },
-        "pdsch": {"coreset0": "coreset0", "k_ssb": "k_ssb", "dmrs_pos": "dmrs_pos"}
+          "n_rb": "rbs",
+          "nsym": "symbols",
+          "n_cce": {"calc": "rbs*symbols//6"},
+          "kssb": {"calc": "k_ssb_lsb + 16*k_ssb_msb"},
+          "offset": "offset",
+          "blk": {"calc": "blk"},
+          "mc": "scs_common",
+          "first": {"calc": "0 if first == '0' else (0 if v % 2 == 0 else symbols)"},
+          "n0": {"calc": "(o*2**scs_common + floor(v*m)) % (10*2**scs_common)"},
+          "par": {"calc": "((o*2**scs_common + floor(v*m))//(10*2**scs_common)) % 2"},
+          "sfn0": {"calc": "sfn_hi*16 + sfn_lo"},
+          "f0": "f",
+          "sib1": {
+            "calc": "1 if (k_ssb_lsb + 16*k_ssb_msb <= 23 and (120*2**blk + k_ssb_lsb + 16*k_ssb_msb) % 2**scs_common == 0) else 0"
+          },
+          "dmrs_pos": {"calc": "dmrs_pos + 2"}
+        }
       }
     },
     "pdcch": {
+      "at": "frame",
+      "table": ["nr/mcs_pdsch_1", "nr/pdsch_tdra_a"],
+      "define": {
+        "bin0": "nfft_c//2 - (120*2**blk + kssb)//2**mc - 12*offset",
+        "L0": "fdra//n_rb + 1",
+        "S0": "fdra % n_rb",
+        "swap": "S0 + L0 > n_rb",
+        "vfirst": "n_rb - 1 - S0 if swap else S0",
+        "n_prb": "n_rb - L0 + 2 if swap else L0",
+        "r": "rate/1024",
+        "nd": "len(dm)",
+        "ninfo": "min(156, 12*l - 12*nd)*n_prb*r*qm",
+        "nb": "max(3, floor(log2(ninfo)) - 6) if ninfo <= 3824 else floor(log2(ninfo - 24)) - 5",
+        "nq": "max(24, 2**nb*floor(ninfo/2**nb)) if ninfo <= 3824 else max(3840, 2**nb*floor((ninfo - 24)/2**nb + 0.5))",
+        "C": "ceil((nq + 24)/3816) if r <= 0.25 else (ceil((nq + 24)/8424) if nq > 8424 else 1)",
+        "tbs": "atleast(column('nr/tbs', 'tbs'), nq) if ninfo <= 3824 else 8*C*ceil((nq + 24)/(8*C)) - 24",
+        "bg": "2 if (tbs <= 292 or (tbs <= 3824 and r <= 0.67) or r <= 0.25) else 1",
+        "kp": "tbs + (16 if tbs <= 3824 else 24)",
+        "crc": "'crc16_xmodem' if tbs <= 3824 else 'crc24_lte_a'"
+      },
+      "default": {"rnti": 0},
       "drive": {
+        "est_d": {
+          "args.bin0": "bin0",
+          "args.n_rb": "n_rb",
+          "args.first": {"calc": "vfirst"},
+          "args.count": {"calc": "max(n_prb, 1)"},
+          "args.vrb": "vrb",
+          "args.start": "s",
+          "args.nlen": "l",
+          "args.dm": "dm"
+        },
+        "cells_d": {
+          "args.bin0": "bin0",
+          "args.n_rb": "n_rb",
+          "args.first": {"calc": "vfirst"},
+          "args.count": {"calc": "max(n_prb, 1)"},
+          "args.vrb": "vrb",
+          "args.start": "s",
+          "args.nlen": "l",
+          "args.dm": "dm"
+        },
+        "order_d": {
+          "args.bin0": "bin0",
+          "args.n_rb": "n_rb",
+          "args.first": {"calc": "vfirst"},
+          "args.count": {"calc": "max(n_prb, 1)"},
+          "args.vrb": "vrb",
+          "args.start": "s",
+          "args.nlen": "l",
+          "args.dm": "dm"
+        },
         "pdsch": {
-          "fdra": "fdra",
-          "tdra": "tdra",
-          "vrb": "vrb",
-          "mcs": "mcs",
+          "n_prb": {"calc": "0 if rnti == 0 else n_prb"},
+          "tbs": "tbs",
           "rv": "rv",
-          "sii": "sii",
+          "qm": "qm",
+          "bg": "bg",
+          "kp": "kp",
+          "crc": "crc",
           "rnti": "rnti",
-          "aggregation": "aggregation",
-          "cce": "cce",
-          "slot": "slot"
+          "slot": "slot",
+          "vfirst": {"calc": "vfirst"},
+          "vrb": "vrb",
+          "mcs": "mcs"
         }
       }
-    }
+    },
+    "order_d": {"drive": {"pdsch": {"cells": "cells", "frame": {"calc": "cells"}}}}
   },
   "capture": {
     "pbch": {"linktype": "upper_pdu", "dissector": "nr-rrc.bcch.bch"},

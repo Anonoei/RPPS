@@ -102,6 +102,21 @@ class Coding(base.rpps.Pipe):
     _restart = False
     load_args = {} # The arguments its definitions are loaded with (a profile step's "args")
 
+    def batch_key(self, n):
+        """For decoding inputs of `n` soft bits, each a word of its own, many at once (`decode_words`): the operators with
+        the same key may share a call. None: this one takes them one at a time"""
+        coder = self.decoder
+        key = getattr(coder, "batch_key", None)
+        if key is None or self.decision != Decision.SOFT or n % self._block(False):
+            return None
+        key = key(n)
+        return None if key is None else (key, n)
+
+    def decode_words(self, words):
+        """Soft words (W, n) -> (W, m), as decoding each alone gives them (see `batch_key`)"""
+        y = np.asarray(self.decoder.decode_batch(words, True))
+        return y.astype(dtype.LLR.dtype) if y.dtype.kind == "f" else y
+
     def mark_frame(self):
         """A frame starts here: a codeword never spans two"""
         self._restart = True
@@ -132,7 +147,7 @@ class Coding(base.rpps.Pipe):
         return (coder.encode(x), None) if enc else coder.decode(x, status=True)
 
     def _run(self, data, enc):
-        self.log.debug(f"{'Coding' if enc else 'Decoding'} {data}")
+        self.log.debug("%s %s", "Coding" if enc else "Decoding", data) # (the block's text only when something logs it)
         if self.encoder is None: # control(name=None): nothing to do
             return data.derive(data.data, self.CATEGORY, data.DT, type(data), dict(data.ctx), rep=data.REP)
         x = None
@@ -380,6 +395,7 @@ class Block(Coding):
     SCOPE = FRAME # Whole codewords
     """Parent block coding"""
     kernel = _block_kernel
+    BATCH = "anywhere" # (whole codewords: frames joined decode as each does)
 
     @staticmethod
     def load(name, obj, decoder=None):
@@ -497,6 +513,7 @@ class Convolutional(Coding):
         return streamed(stage, DeviceIn(BITS, stage.cap, i.Fs*self.decoder.num/self.decoder.den, 1))
 
 class Interleaver(Coding):
+    BATCH = "moves" # (rpps.profile.batch)
     SCOPE = FRAME # A block interleaver; a Forney one carries delay lines (STREAM, set when loaded)
     kernel = _block_kernel
     """Interleaver: Forney (convolutional: I branches, M symbols of delay increment, state carried along the stream),

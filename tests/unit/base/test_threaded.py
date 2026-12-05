@@ -181,7 +181,7 @@ FS_OF, SPS_OF = {"lte/downlink": 1.92e6, "dmr/burst": 48000}, {"dmr/burst": 10}
 def test_a_profile_that_branches_gives_its_trunk_and_branches_a_thread_each():
     """pipelined(profile.rx()) runs the trunk in one thread and the branches in another: the same output and messages as
     one thread, whatever the threads' timing and however the blocks are cut"""
-    from rpps.grid import lte
+    from support.gridref import lte
     rng = np.random.default_rng(1)
     sib = rng.integers(0, 2, 224).astype(np.uint8)
     x = lte.tx.channel(lte.tx.downlink(pci=77, ports=2, n_rb=6, frames=4, sib=sib), cfo=3.1e3, fs=1.92e6, delay=1234,

@@ -1,0 +1,18 @@
+{
+  "extends": "lte/subframe",
+  "comment": [
+    "The PCFICH's cells of an LTE subframe (36.211 6.7.4): four resource element groups of symbol 0, six subcarriers",
+    "from kbar = 6 (pci mod 2 N_RB) and a quarter of the band apart (round the band's edge), less the reference",
+    "signals of ports 0 and 1, taken in the groups' order: the 16 cells are the data cells, all the others reserved"
+  ],
+  "ref": "3GPP TS 36.211 6.7.4",
+  "cells": [
+    {"role": "reserved"},
+    {
+      "role": "data",
+      "symbols": 0,
+      "where": "(((i - (6*(pci % (2*n_rb)) + (0*n_rb//2)*6) % (12*n_rb)) % (12*n_rb) < 6) | ((i - (6*(pci % (2*n_rb)) + (1*n_rb//2)*6) % (12*n_rb)) % (12*n_rb) < 6) | ((i - (6*(pci % (2*n_rb)) + (2*n_rb//2)*6) % (12*n_rb)) % (12*n_rb) < 6) | ((i - (6*(pci % (2*n_rb)) + (3*n_rb//2)*6) % (12*n_rb)) % (12*n_rb) < 6)) & ((i - pci % 6) % 3 != 0)",
+      "rank": "(i - 6*(pci % (2*n_rb))) % (12*n_rb)"
+    }
+  ]
+}

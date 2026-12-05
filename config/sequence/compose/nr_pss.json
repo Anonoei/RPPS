@@ -1,0 +1,13 @@
+{
+  "type": "compose",
+  "comment": [
+    "NR primary synchronization signal (3GPP TS 38.211 7.4.2.2.1): 127 values, 1 - 2 x((n + 43 N_ID2) mod 127)"
+  ],
+  "ref": "3GPP TS 38.211 7.4.2.2.1",
+  "tags": ["nr"],
+  "params": {"n_id2": {"comment": "the cell's N_ID2, 0..2", "example": 0}},
+  "values": {"n_id2": {"param": "n_id2"}},
+  "parts": {"x": {"sequence": "nr_pss_x", "length": 127}},
+  "length": 127,
+  "symbols": "x[(n + 43*n_id2) % 127]"
+}

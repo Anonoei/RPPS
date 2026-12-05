@@ -165,7 +165,9 @@ class SpaceTime(Modulation):
     groups of T*step items (1: neighbouring items, time or neighbouring carriers; the data cells per OFDM symbol: a block
     over successive OFDM symbols on one carrier). The K symbols of the blocks are taken in the same layout: groups of
     K*step, symbol k of block j at k*step + j. A flush pads the last group (encoding) or drops it (decoding)."""
+    BATCH = "anywhere" # (rpps.profile.batch)
     name = "SpaceTime"
+    CONTROLS = {**getattr(Modulation, "CONTROLS", {}), "name": "restart"} # (the code a cell's port count says)
 
     def __init__(self, code, step=1, **params):
         super().__init__()

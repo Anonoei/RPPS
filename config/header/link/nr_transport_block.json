@@ -1,0 +1,20 @@
+{
+  "type": "link",
+  "comment": [
+    "An NR transport block of `tbs` bits and the CRC it is sent with (38.212 7.2.1):",
+    "16 bits (the CRC-16 of the CCITT polynomial) up to 3824 bits, else 24 (CRC-24A): a frame that is all payload"
+  ],
+  "ref": "3GPP TS 38.212 7.2.1",
+  "tags": ["nr"],
+  "params": {
+    "tbs": {"default": 224, "comment": "bits of the transport block"},
+    "crc": {
+      "default": "crc16_xmodem",
+      "comment": "the CRC's definition: crc16_xmodem (up to 3824 bits) or crc24_lte_a"
+    }
+  },
+  "order": "msb",
+  "fields": [],
+  "payload": {"param": "tbs"},
+  "fcs": {"crc": {"param": "crc"}}
+}

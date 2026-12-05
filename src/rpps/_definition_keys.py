@@ -39,6 +39,19 @@ _of("ofdm", {"n_fft": "int! FFT size", "cp": "int! cyclic prefix", "carriers": "
 _SET = {"rate": "float chips a second", "rotate": "float|list degrees", "map": "str|list how values become symbols",
         "bit_order": "str{msb,lsb} a symbol's bits", "one": "int|float the value of a 1"}
 _of("sequence", {"sequences": "list! recurrences", "skip": "int bits left out at the start"}, "recurrence")
+_of("sequence", {"root": "int! the root", "length": "int! the length", "shift": "int cyclically advanced by",
+                 "drop": "int an element left out"}, "zc")
+_of("sequence", {"length": "int! values", "symbols": "str! the expression", "parts": "dict binary sequences the expression uses",
+                 "values": "dict the numbers it uses", "let": "dict names worked out in order"}, "compose")
+_of("beacon", {"scs": "float! the subcarrier spacing [Hz]", "map": "str! the OFDM map the signals are in",
+               "layouts": "dict! the places the pair can be in: the map's arguments", "primary": "dict! hyp, values, args",
+               "secondary": "dict! hyp, values, args", "n_ffts": "list the FFT sizes it takes", "identity": "str the hypotheses' sum",
+               "search": "dict the primary's search: fft, band", "fields": "dict the published fields' names",
+               "period": "float seconds the primary repeats in, where the map does not hold it",
+               "track": "str{period,slots} cut into periods, or into slots through a Doppler",
+               "slot": "dict a slot's symbols and prefixes (tracking in slots)", "patterns": "dict where the candidate blocks start",
+               "auto": "dict the pattern of each numerology",
+               "defaults": "dict what a stage searches with where it is not told: span, resolution, acquire, lose, gate"})
 _of("sequence", {"word": "int|str! the word", "bits": "int its length", "order": "str{msb,lsb} bit order"}, "word")
 _of("sequence", {**_SET, "chips": "str|list! the chips"}, "chips")
 _of("sequence", {**_SET, "sequences": "list! the waveforms"}, "set")
@@ -55,7 +68,8 @@ _of("sequence", {"carriers": "list! the carriers", "copies": "list! the shifted 
                  "length": "int! samples", "main": "int the main part", "n_fft": "int! FFT size", "scramble": "str its scrambler"},
     "repeated")
 _of("scramble", {"sequence": "str|dict! the sequence XOR'd in", "frame": "dict restarts by frame", "period": "int bits it repeats",
-                 "recover": "any recover the seed", "seed_component": "int which sequence a seed seeds"}, "additive")
+                 "recover": "any recover the seed", "seed_component": "int which sequence a seed seeds",
+                 "pass": "list positions of the period the sequence leaves as they are", "offset": "int where in the sequence it starts"}, "additive")
 _of("scramble", {"poly": "list! the polynomial's exponents", "register": "str!{fibonacci,galois_left,galois_right} the register",
                  "seed": "list|int|str! its start"}, "feedthrough")
 
@@ -93,7 +107,8 @@ _N = {"n": "int! codeword bits", "k": "int! message bits"}
 _fec("bch", {**_N, "m": "int the field GF(2^m)", "poly": "str|int its polynomial", "t": "int! errors corrected"})
 _fec("cyclic", {**_N, "poly": "str|int! the generator", "t": "int errors corrected"})
 _fec("linear", {"n": "int codeword bits", "k": "int message bits", "g": "list generator rows", "h": "list check rows",
-                "p": "list parity part", "parity": "list each parity bit's message bits", "t": "int errors", "poly": "str|int"})
+                "p": "list parity part", "parity": "list each parity bit's message bits", "t": "int errors", "poly": "str|int",
+                "osd": "dict ordered statistics (with \"decoder\": \"osd\")"})
 _fec("repeat", {"count": "int! copies"})
 _fec("rm", {"m": "int! variables", "r": "int! order"})
 _fec("rs", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
@@ -154,7 +169,7 @@ _of("frame", {**_FRAME, "fcs": "str|dict! its check", "stuff": "int ones before 
 _of("frame", {**_FRAME, "escape": "str|int the escape byte", "escaped": "list", "escapes": "dict", "xor": "str|int", "refin": "bool"},
     "bytes")
 _of("header", {"fields": "list! the header's fields", "crc": "str|dict its CRC", "fcs": "str|dict a check over the frame",
-               "framed": "bool fixed frames", "groups": "dict", "length": "int", "order": "str{msb,lsb}", "payload": "str|dict its length",
+               "framed": "bool fixed frames", "groups": "dict", "length": "int", "order": "str{msb,lsb}", "payload": "str|int|dict its length",
                "payload_fields": "list", "payload_order": "str", "preamble": "dict known bits before"}, "link")
 _of("header", {"code": "dict! the short code", "constellation": "str! its points", "fields": "list! the fields", "known": "dict known symbols",
                "cycle": "int", "max_errors": "int", "phase": "int", "rotate": "int|float", "turn": "dict"}, "physical")
@@ -172,3 +187,5 @@ _of("system", {"title": "str its name", "features": "dict what is measured", "pr
 _of("plan", {"clock": "float|int ticks a second", "frame_types": "dict", "sequences": "dict", "tx_types": "dict",
              "assignments": "list|dict"}, base="plan")
 _of("plan", {"clock": "float|int", "reference": "dict", "sections": "dict", "tables": "dict"}, base="builder")
+_of("plan", {"rules": "list! what each frame holds", "counters": "dict from the frame number k",
+             "values": "dict what the expressions read besides"}, base="periodic")

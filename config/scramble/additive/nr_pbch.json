@@ -1,0 +1,16 @@
+{
+  "type": "additive",
+  "comment": [
+    "NR's PBCH scrambling (38.211 7.3.3.1): c(i + v 864) of the Gold sequence of the cell id over the block's 864",
+    "bits; v: the block index's low bits (two where a half frame has four candidates, three above)"
+  ],
+  "ref": "3GPP TS 38.211 7.3.3.1",
+  "tags": ["nr"],
+  "params": {
+    "pci": {"comment": "physical cell id", "example": 17},
+    "v": {"default": 0, "comment": "the block index bits (0-7)"}
+  },
+  "sequence": {"name": "lte_gold", "args": {"c_init": {"param": "pci"}}},
+  "period": 864,
+  "offset": {"expr": "864*v"}
+}

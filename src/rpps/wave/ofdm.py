@@ -84,17 +84,80 @@ class OFDMRx(_Symbols):
 
     cps, frame: as `OFDMTx`'s. back: the FFT window starts this many samples early, inside the prefix, so a timing a few
     samples late takes nothing of the next symbol; the phase that gives each carrier is taken off. A block of several
-    channels (n, C) (receive antennas, one timing) is transformed channel by channel: (m, C) out"""
-    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, back=0, gap=0):
+    channels (n, C) (receive antennas, one timing) is transformed channel by channel: (m, C) out
+
+    carrier, carrier_period: a standard that gives each symbol the phase of the carrier at its start, counted from the start of
+    each `carrier_period` samples (NR's upconversion, 38.211 5.4: from each subframe's): the symbol's values are turned by
+    e^(j 2 pi carrier t), t the useful part's start from there, as seconds of the stream's rate. 0 (default): not (a control
+    sets it: whether the cell applies it is found out while receiving)"""
+    CONTROLS = {"carrier": "live"}
+
+    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, back=0, gap=0, carrier=0.0, carrier_period=None):
         super().__init__(n_fft, n_cp, cps, frame, gap)
+        self.carrier, self.carrier_period = float(carrier), None if carrier_period is None else int(carrier_period)
+        if self.carrier and not self.carrier_period:
+            raise ValueError("OFDMRx: a carrier phase needs the carrier_period (samples) it is counted in")
         self.back = int(back)
         if not 0 <= self.back <= self.n_cp:
             raise ValueError(f"OFDMRx: back is within the prefix, 0..{self.n_cp}")
         k = np.fft.fftfreq(self.n_fft)*self.n_fft
-        self._turn = None if not self.back else np.exp(2j*np.pi*k*self.back/self.n_fft)
+        self._turn = None if not self.back else np.exp(2j*np.pi*k*self.back/self.n_fft).astype(np.complex64)
 
     def new_state(self, meta):
         return SimpleNamespace(held=None, l=0)
+
+    def control(self, carrier=None):
+        if carrier is not None:
+            self.carrier = float(carrier)
+            if self.carrier and not self.carrier_period:
+                raise ValueError("OFDMRx: a carrier phase needs the carrier_period (samples) it is counted in")
+
+    BATCH = "rows" # (rpps.profile.batch: `decode_frames`)
+    placed_rows = True # (`decode_frames` takes each frame's place in the stream: the carrier phase goes by it)
+
+    def decode_frames(self, data, lengths, numbers=None):
+        """Frames of one length joined, each from a frame's first symbol: (their carriers joined, each frame's items)"""
+        n = int(lengths[0])
+        if np.any(lengths != n):
+            raise ValueError("OFDMRx.decode_frames: frames of one length")
+        one = self.alone_symbols(n)
+        x = np.asarray(data.data).reshape(len(lengths), n)
+        y = self.frames(x, one, None if numbers is None else np.asarray(numbers)*n, data.meta.Fs)
+        meta = data.meta.fork()
+        meta.state, meta.op = data.meta.state.copy(), data.meta.state.copy()
+        meta.op.Fs = meta.Fs*self.n_fft/(self.n_fft + self.n_cp)
+        meta.op.sps = meta.state.sps = 1
+        meta.state.Fs = meta.op.Fs
+        out = type(data)(y.reshape(-1), data.CAT, data.DT, dict(data.ctx), meta, data.REP)
+        return out, np.full(len(lengths), one*self.n_fft, np.int64)
+
+    def alone_symbols(self, n):
+        """The symbols `n` samples from a frame's start hold"""
+        if self.frame:
+            whole = sum(self.cp_of(l) + self.n_fft for l in range(self.frame))
+            return n//whole*self.frame
+        return n//(self.n_cp + self.n_fft)
+
+    def frames(self, samples, nsym, first=None, Fs=None):
+        """Whole runs of `nsym` symbols, each from the first symbol of the stage's stream or of a `frame`: samples (F, n)
+        -> carrier values (F, nsym, n_fft), as `step` gives them, all transformed at once. Not with a gap. With a carrier
+        phase, `first` (F,) is each run's first sample's position and `Fs` the sample rate"""
+        if self.gap or self.carrier and (first is None or Fs is None):
+            raise ValueError("OFDMRx.frames: no gap, and a carrier phase only with the runs' positions")
+        if self.frame and nsym % self.frame or not self.frame and self.cps:
+            raise ValueError(f"OFDMRx.frames: {nsym} symbols do not repeat the prefixes' pattern")
+        N, b = self.n_fft, self.back
+        cps = np.array([self.cp_of(l) for l in range(nsym)])
+        starts = np.cumsum(cps + N) - N # the useful parts
+        if samples.shape[1] != starts[-1] + N:
+            raise ValueError(f"OFDMRx.frames: {nsym} symbols are {starts[-1] + N} samples, not {samples.shape[1]}")
+        y = np.fft.fft(samples[:, (starts - b)[:, None] + np.arange(N)], axis=-1, norm="ortho") # (stays single)
+        if self._turn is not None:
+            y = y*self._turn
+        if self.carrier:
+            t = (np.asarray(first)[:, None] + starts) % self.carrier_period
+            y = y*np.exp(2j*np.pi*((self.carrier*t/Fs) % 1.0))[..., None]
+        return y.astype(np.complex64)
 
     def step(self, samples, st, meta):
         N, b = self.n_fft, self.back
@@ -104,7 +167,7 @@ class OFDMRx(_Symbols):
             st.held = np.zeros((b, *ch), samples.dtype)
         base = meta.pos - len(st.held) # x[0]'s position in the stage's input
         x = np.concatenate((st.held, samples))
-        out, at, made = [], b, 0 # at: the next symbol's first sample in x
+        starts, at, made = [], b, 0 # at: the next symbol's first sample in x; starts: each run's useful parts
         while True:
             run = self._regular(st.l)
             cp = self.cp_of(st.l)
@@ -118,17 +181,22 @@ class OFDMRx(_Symbols):
             k = min(fit, 1 if run == 0 else fit if run is None else run)
             if k < 1:
                 break
-            blocks = x[at - b + cp:at - b + cp + (k - 1)*L + N]
-            blocks = np.lib.stride_tricks.sliding_window_view(blocks, N, axis=0)[::L] # (k, [C,] N)
-            y = np.fft.fft(blocks, axis=-1)/np.sqrt(N)
-            y = y if self._turn is None else y*self._turn
-            out.append((np.moveaxis(y, -1, 1) if ch else y).reshape((-1, *ch)))
+            starts.append(at + cp + np.arange(k)*L)
             anchor(meta, self, base + at, made, N/L) # where these symbols are, whatever prefixes came before
             made += k*N
             at += k*L
             st.l += k
+        y = np.zeros((0, *ch), np.complex64)
+        if starts: # every symbol's FFT at once, whatever its prefix
+            useful = np.concatenate(starts)
+            blocks = np.lib.stride_tricks.sliding_window_view(x, N, axis=0)[useful - b] # (k, [C,] N)
+            y = np.fft.fft(blocks, axis=-1, norm="ortho") # (single for single samples)
+            y = y if self._turn is None else y*self._turn
+            if self.carrier: # each symbol's carrier phase, from its useful part's start in its subframe
+                t = (base + useful) % self.carrier_period
+                y = y*np.exp(2j*np.pi*((self.carrier*t/meta.Fs) % 1.0))[(slice(None), *([None]*(y.ndim - 1)))]
+            y = (np.moveaxis(y, -1, 1) if ch else y).reshape((-1, *ch))
         st.held = x[at - b:]
         meta.op.Fs = meta.Fs*N/(N + self.n_cp)
         meta.op.sps = 1
-        y = np.concatenate(out) if out else np.zeros((0, *ch), np.complex64)
         return y.astype(np.complex64)

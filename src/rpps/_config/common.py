@@ -1,7 +1,6 @@
 """Constants and the small helpers every other part uses (rpps._config)"""
 from pathlib import Path
 import difflib
-import functools
 import re
 import sys
 
@@ -46,12 +45,6 @@ def hint(domain, ref, have):
         have = [n if key == domain else f"{key}/{n}" for key, names in have.items() for n in names]
     more = f"; have {have}" if len(have) <= LISTED else f" (python -m rpps ls {domain} lists them)"
     return suggest(ref, have) + more
-
-@functools.lru_cache(maxsize=16384)
-def _parts(hit, root):
-    """The path of definition file `hit` below its layer `root`, without ".json" (pathlib's relative_to is slow, and a
-    load asks for the same files again and again)"""
-    return hit.relative_to(root).with_suffix("").parts
 
 def _copy(v):
     """A definition's own copy: its dicts and lists new, the numbers and strings in them shared (what JSON holds, many

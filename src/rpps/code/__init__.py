@@ -19,6 +19,7 @@ from .uncoded import Uncoded
 from .line import Line
 from .marker import Marker
 from .take import Take
+from .place import Place
 from .words import Words
 from .diversity import Diversity
 from .commutator import Commutator

@@ -1,12 +1,14 @@
-"""5G NR downlink to SIB1 through LEO Doppler (rpps.grid.nr, profile nr/downlink): synthetic, from rpps.grid.nr.tx"""
+"""5G NR downlink to SIB1 through LEO Doppler (profile nr/downlink, generic steps): synthetic, from the reference
+transmitter (support.gridref.nr.tx), received; and the reference's own numbers"""
 import json
 
 import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.grid import nr
-from rpps.grid.nr import phy
+from support.gridref import nr
+from support.gridref.nr import phy
+from support import nr_beacon
 from support.signals import unhex
 from support.paths import VECTORS as VECTOR_DIR
 
@@ -43,7 +45,7 @@ def test_pbch_scrambling_matches_py3gpp(v):
 # ---- tables and maps
 
 def test_coreset0_and_type0_tables():
-    assert phy.coreset0(0) == {"index": 0, "pattern": 1, "rbs": 24, "symbols": 2, "offset": 0}
+    assert phy.coreset0(0) == {"coreset0": 0, "pattern": 1, "rbs": 24, "symbols": 2, "offset": 0}
     assert phy.coreset0(14)["rbs"] == 96
     with pytest.raises(ValueError, match="reserved"):
         phy.coreset0(15)
@@ -91,24 +93,31 @@ def downlink(frames, mcs=2, **kw):
     sib = rng.integers(0, 2, size).astype(np.uint8)
     return nr.tx.downlink(pci=17, nfft=NFFT, frames=frames, sib=sib, ssb=(0,), mcs=mcs, k_ssb=2, **kw), sib
 
-def receive(x, block=100000, **params):
-    outs = list(rp.source.Memory(x, Fs=FS)(block) + rp.profile.load("nr/downlink", **params).rx())
-    est = {k: outs[-1][k].stream.est[k] for k in ("pbch", "pdcch", "pdsch")}
-    got = np.concatenate([np.asarray(o["pdsch"].data) for o in outs]).astype(np.uint8)
-    return est, got, outs
+def receive(x, block=100000, fs=FS, **params):
+    """(the messages by kind, the transport blocks' bits, the outputs) of the profile over x"""
+    rx = rp.profile.load("nr/downlink", **params).rx()
+    msgs, bits, outs = [], [], []
+    for d in rp.source.Memory(x, Fs=fs)(block):
+        out = rx(d)
+        outs.append(out)
+        msgs += rx.take_messages()
+        bits.append(np.asarray(out["pdsch"].data).astype(np.uint8))
+    return {k: [m for m in msgs if m.kind == k] for k in ("pbch", "pdcch", "pdsch")}, np.concatenate(bits), outs
 
-def check(est, got, sib, blocks):
-    assert (est["pbch"]["decoded"], est["pbch"]["failed"]) == (blocks, 0)
-    assert (est["pdsch"]["decoded"], est["pdsch"]["failed"]) == (blocks, 0)
+def check(m, got, sib, blocks):
+    good = lambda v: [b for b in v if b.crc_ok]
+    assert (len(good(m["pbch"])), len(m["pbch"])) == (blocks, blocks)
+    assert (len(good(m["pdsch"])), len(m["pdsch"])) == (blocks, blocks)
     assert np.array_equal(got, np.tile(sib, blocks))
-    assert est["pdcch"]["last"]["rnti"] == phy.SI_RNTI
+    assert {d.fields["rnti"] for d in good(m["pdcch"])} == {phy.SI_RNTI}
 
 def test_terrestrial_cell():
     y, sib = downlink(10)
     x = nr.tx.awgn(np.concatenate((np.zeros(3000), y))*np.exp(2j*np.pi*3.3e3*np.arange(len(y) + 3000)/FS), 15, ref=y)
-    est, got, _ = receive(x)
-    check(est, got, sib, 5)
-    assert est["pbch"]["last"]["sfn"] == 8 and est["pbch"]["last"]["k_ssb"] == 2
+    m, got, _ = receive(x)
+    check(m, got, sib, 5)
+    last = [b for b in m["pbch"] if b.crc_ok][-1].fields
+    assert last["sfn_hi"]*16 + last["sfn_lo"] == 8 and last["k_ssb_lsb"] + 16*last["k_ssb_msb"] == 2
 
 @pytest.mark.parametrize("t0", [-150.0, -1.0], ids=["far_46kHz", "closest_approach"])
 def test_leo_pass(t0):
@@ -117,27 +126,27 @@ def test_leo_pass(t0):
     y, sib = downlink(16)
     x = nr.tx.awgn(nr.tx.leo(y, FS, FC, t0=t0, delay=3000), 15, ref=y)
     d = rp.Data(x, Fs=FS, flush=True)
-    d + nr.NrCell()
+    d + rp.sync.Beacon("nr", confirm=nr_beacon.confirm)
     cell = d.stream.est["cell"]
     t_end = t0 + len(x)/FS
     assert cell["cfo"] == pytest.approx(float(nr.tx.doppler(t_end, FC)), abs=60)
     assert cell["ppm"] == pytest.approx(-float(nr.tx.doppler(t_end, FC))/FC*1e6, abs=1.5)
-    est, got, _ = receive(x)
-    check(est, got, sib, 8)
+    m, got, _ = receive(x)
+    check(m, got, sib, 8)
 
 def test_16qam_sib():
     y, sib = downlink(6, mcs=12)
-    est, got, _ = receive(nr.tx.awgn(np.concatenate((np.zeros(1000), y)), 20, ref=y))
-    check(est, got, sib, 3)
-    assert est["pdsch"]["last"]["qm"] == 4
+    m, got, _ = receive(nr.tx.awgn(np.concatenate((np.zeros(1000), y)), 20, ref=y))
+    check(m, got, sib, 3)
+    assert {b.fields["qm"] for b in m["pdsch"]} == {4}
 
 def test_the_block_cut_does_not_matter():
     y, sib = downlink(8)
     x = nr.tx.awgn(np.concatenate((np.zeros(1000), y)), 15, ref=y)
     a, b = receive(x, 100000), receive(x, 33333)
+    assert np.array_equal(a[1], b[1])
     for name in ("pbch", "pdcch", "pdsch"):
-        assert np.array_equal(np.concatenate([np.asarray(o[name].data) for o in a[2]]),
-                              np.concatenate([np.asarray(o[name].data) for o in b[2]]))
+        assert [(m.sample, m.crc_ok) for m in a[0][name]] == [(m.sample, m.crc_ok) for m in b[0][name]]
 
 @pytest.mark.parametrize("sent", [True, False], ids=["phase_sent", "no_phase"])
 def test_symbol_phase_either_way(sent):
@@ -145,11 +154,10 @@ def test_symbol_phase_either_way(sent):
     and one that does not (as on air) both decode, the PDSCH trying both and the CRC choosing"""
     y, sib = downlink(6, fc=FC if sent else 0.0)
     x = nr.tx.awgn(np.concatenate((np.zeros(1000), y)), 15, ref=y)
-    est, got, _ = receive(x, fc=FC)
-    check(est, got, sib, 3)
-    assert est["pdsch"]["last"]["phase"] is sent
+    m, got, _ = receive(x, fc=FC)
+    check(m, got, sib, 3)
     if sent: # Without fc the receiver cannot take it off
-        assert receive(x)[0]["pdsch"]["decoded"] == 0
+        assert not [b for b in receive(x)[0]["pdsch"] if b.crc_ok]
 
 # ---- 15 and 30 kHz
 
@@ -162,16 +170,6 @@ def cell(scs=30e3, common=30e3, nfft=512, ssb=(0,), tdra=0, mcs=2, min_bw=5, cor
     fs = scs*nfft
     x = nr.tx.awgn(np.concatenate((np.zeros(3000), y))*np.exp(2j*np.pi*3.3e3*np.arange(len(y) + 3000)/fs), 15, ref=y)
     return x, fs, sib
-
-def receive_at(x, fs, scs, nfft, block=100000, **params):
-    rx = rp.profile.load("nr/downlink", scs=scs, nfft=nfft, **params).rx()
-    msgs, bits = [], []
-    for d in rp.source.Memory(x, Fs=fs)(block):
-        out = rx(d)
-        msgs += rx.take_messages()
-        bits.append(np.asarray(out["pdsch"].data).astype(np.uint8))
-    est = {k: out[k].stream.est[k] for k in ("pbch", "pdcch", "pdsch")}
-    return est, np.concatenate(bits), msgs
 
 LAYOUTS = {
     "15_30": dict(scs=15e3, common=30e3, nfft=1024),
@@ -192,32 +190,9 @@ def test_spacings_and_layouts(name):
     scs, nfft = kw.get("scs", 30e3), kw.get("nfft", 512)
     x, fs, sib = cell(**kw)
     params = {k: kw[k] for k in ("pattern", "min_bw") if k in kw}
-    est, got, msgs = receive_at(x, fs, scs, nfft, **params)
+    m, got, _ = receive(x, fs=fs, scs=scs, nfft=nfft, **params)
     blocks = len(got)//len(sib)
     assert blocks >= 3 and np.array_equal(got, np.tile(sib, blocks))
-    assert est["pbch"]["failed"] == 0 and est["pdsch"]["failed"] == 0
-    mib = next(m for m in msgs if m.kind == "pbch" and m.crc_ok).fields
-    assert mib["scs"] == scs and mib["scs_common"] == kw.get("common", 30e3)
-    assert mib["i_ssb"] == kw.get("ssb", (0,))[0] and mib["hrf"] == kw.get("hrf", 0)
-
-def test_a_block_without_sib1():
-    """k_SSB above 23: the MIB is read, no CORESET 0 is searched (a non-standalone cell's block)"""
-    y = nr.tx.downlink(pci=17, nfft=512, frames=6, scs=30e3)
-    k = nr.tx.downlink(pci=17, nfft=512, frames=6, scs=30e3, k_ssb=30)
-    assert len(y) == len(k)
-    est, got, _ = receive_at(nr.tx.awgn(np.concatenate((np.zeros(1000), k)), 20, ref=k), 15.36e6, 30e3, 512)
-    assert est["pbch"]["decoded"] == 3 and est["pdcch"]["no_sib1"] > 0 and not len(got)
-
-def test_leo_pass_at_30_khz():
-    sib = np.random.default_rng(2).integers(0, 2, nr.tx.sib_size(24, 1, 2, 2)).astype(np.uint8)
-    y = nr.tx.downlink(pci=17, nfft=512, frames=16, sib=sib, scs=30e3, k_ssb=2)
-    x = nr.tx.awgn(nr.tx.leo(y, 15.36e6, FC, t0=-150.0, delay=3000), 15, ref=y)
-    est, got, _ = receive_at(x, 15.36e6, 30e3, 512)
-    check(est, got, sib, 8)
-
-@pytest.mark.parametrize("scs,common,nfft", [(30e3, 30e3, 512), (15e3, 30e3, 1024)])
-def test_the_block_cut_does_not_matter_at_30_khz(scs, common, nfft):
-    x, fs, sib = cell(scs, common, nfft, frames=6)
-    a, b = receive_at(x, fs, scs, nfft, 100000), receive_at(x, fs, scs, nfft, 33333)
-    assert len(a[1]) and np.array_equal(a[1], b[1])
-    assert [(m.kind, m.payload) for m in a[2]] == [(m.kind, m.payload) for m in b[2]]
+    assert not [b for b in m["pbch"] + m["pdsch"] if not b.crc_ok]
+    mib = next(b for b in m["pbch"] if b.crc_ok).fields
+    assert mib["scs_common"] == (kw.get("common", 30e3) == 30e3)

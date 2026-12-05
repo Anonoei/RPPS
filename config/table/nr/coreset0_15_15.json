@@ -2,12 +2,15 @@
   "comment": [
     "CORESET 0 from the MIB's controlResourceSetZero, SS/PBCH block and PDCCH both at 15 kHz (bands of 5 or 10 MHz",
     "minimum bandwidth): multiplexing pattern, resource blocks, symbols, and the offset in RBs from the CORESET's",
-    "lowest RB to the common RB of the SS/PBCH block's first (15: reserved)"
+    "lowest RB to the common RB of the SS/PBCH block's first (15:",
+    "reserved) The rows apply where the block's spacing is `blk` (0: 15 kHz, 1:",
+    "30), the PDCCH's is `scs_common` (the MIB's) and, at 30 kHz, the band's minimum channel bandwidth is 40 MHz",
+    "(`wide`) or less"
   ],
   "ref": "3GPP TS 38.213 13, Table 13-1",
   "tags": ["nr"],
-  "key": "index",
-  "columns": ["index", "pattern", "rbs", "symbols", "offset"],
+  "key": "coreset0",
+  "columns": ["coreset0", "pattern", "rbs", "symbols", "offset"],
   "rows": [
     [0, 1, 24, 2, 0],
     [1, 1, 24, 2, 2],
@@ -24,5 +27,6 @@
     [12, 1, 96, 1, 38],
     [13, 1, 96, 2, 38],
     [14, 1, 96, 3, 38]
-  ]
+  ],
+  "only": {"blk": 0, "scs_common": 0}
 }

@@ -144,7 +144,7 @@ from .resource import ResourceMap, load_map
 from .ofdm import Carriers
 from .layout import Layout, Run, Frame, load_layout
 from .frame import Header, Pilots, PhaseScramble, Marker, Puncture, rotating
-from .cells import Interleave, QDelay, Take
+from .cells import FrameOrder, Interleave, QDelay, Take
 from .multilevel import Multilevel
 from .spacetime import SpaceTime, SpaceTimeCode, load_spacetime
 from .layers import Layers, LayerMap, load_layers

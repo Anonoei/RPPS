@@ -74,6 +74,24 @@ def test_a_stage_added_mid_stream_starts_at_its_input():
     out = d2 + rp.signal.sample.down.Decimate(3) + probe
     assert out.meta.pos == 10 and probe.seen == [(10, 10)]
 
+def test_a_block_that_is_not_timed_does_not_leave_a_stale_input_position_behind():
+    """A runner that cuts a block where a change falls hands a stage pieces that are timed and pieces that are not (a cut
+    piece's position is the stream's, not counted by the stage before): the timed piece after a long run of the others is not
+    a block that came after a gap of all that run"""
+    probe = Probe()
+    d = rp.Data(np.zeros(10, np.complex64), Fs=1.0)
+    d.meta.timed = True
+    (d + probe)
+    for start in (10, 20):
+        mid = rp.Data(np.zeros(10, np.complex64), stream=d.stream)
+        mid.meta.pos, mid.meta.timed = start, False
+        mid + probe
+    last = rp.Data(np.zeros(0, np.complex64), stream=d.stream)
+    last.meta.pos, last.meta.timed = 30, True
+    out = last + probe
+    assert out.meta.pos == 30
+
+
 def test_restart_starts_positions_over():
     d = rp.Data(np.zeros(10, np.complex64))
     d + rp.signal.sample.down.Decimate(2)

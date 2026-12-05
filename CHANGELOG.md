@@ -33,6 +33,12 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+
+- `p.rx(batch=n)` for `lte/downlink` and `nr/downlink`: the same messages as `p.rx()`, read `n` subframes (NR: slots)
+  at a time in less time, `n` of them later (LTE: up to `2n`, its front end running a batch ahead in a thread).
+  Other profiles are refused.
+- `code try` rejects hypotheses in batch past leading steps they share (LTE's PBCH: about a quarter of its time), and
+  checks of a header with a fixed payload.
 - Identification says what receives each signal: `SignalID.demod` (also in `to_dict`), which
   `rp.profile.Decoder.from_demod(demod, Fs)` builds a receiver from. `rp.profile.Decoder(..., inverted_spectrum=True)`
   reads a signal whose spectrum is turned over. A param a `detect` with
@@ -81,6 +87,7 @@ what to use instead.
 - `carrier: mpower` takes `group`, the windows measured together.
 
 ### Changed
+- `sync.Beacon`: the cell search takes about 0.4 of the time it did (the primary's templates, not the samples, are turned to each offset); `rp.signal.filters.correlate_bank` correlates many templates of one length
 - Loading a profile is faster: a frame sync's many words are compared directly, and a config cache that was never
   built (`rpps cache`) is looked for once a process; one built while a process runs is used from its next start.
 - Building a receiver whose frame sync has many words is much faster (the steps its templates are made with are
@@ -169,8 +176,28 @@ what to use instead.
 - `$RPPS_CONFIG_BLIND` is `$RPPS_SELECT_PATHS` and `$RPPS_CONFIG_TAGS` is `$RPPS_SELECT_TAGS`, named after
   `rp.select_paths` and `rp.select_tags`. They narrow what every search tries, `blind=False` too. The old names are not
   read.
+- `rpps.grid` (and the `grid` profile steps `lte_cell`, `lte_grid`, `lte_pbch`, `lte_pcfich`, `lte_pdcch`, `lte_pdsch`, `nr_cell`, `nr_grid`,
+  `nr_pbch`, `nr_pdcch`, `nr_pdsch`, `rp.grid.lte.search` and the `tx` modules) are gone. The profiles `lte/downlink` and `nr/downlink`
+  are made of generic steps: a `sync` `beacon` step (`rp.sync.Beacon`, `rp.sync.beacons`; definitions `config/beacon/lte` and `nr`) for
+  the cell search and tracking, `wave ofdm` demodulators, `sync ports`, `symbol port_carriers` over resource maps, scramblers, codes,
+  headers and `try` steps. Their messages changed: LTE's `pcfich` is `cfi`; the PDCCH of a TDD cell's PHICH-size multiplier is `pdcch`,
+  `pdcch_0` or `pdcch_2`; a message's fields are those of the generic step (the MIB's under `payload` for LTE, flat for NR; `dci` for
+  `format`); the channels no longer keep `stream.est[...]` (frames, decoded, failed, last): the messages say it. `est["cell"]` of the
+  search has `ident`, `variant`, `periods` (LTE) or `slots` (NR) for `pci`, `duplex`, `half_frames`. The messages' sample positions are
+  where the samples were received (the old stage left the dropped ones behind).
+  After samples a radio dropped they start over and acquire again.
+  They are slower than the stages they replace, about two to three times the processing: `p.rx(batch=n)` (below) takes about
+  a third to two thirds of that, and `p.rx(workers=...)` spreads one over cores.
+  Instead: `rp.sync.beacons(x, fs, "lte")` lists the cells of a carrier; `rp.profile.load("lte/downlink", paging=True)` also searches
+  the P-RNTI. The synthetic LTE and NR downlinks the tests receive come from the reference transmitters in `tests/support/gridref`; a
+  transmit side of the profiles is not built.
+- A `try` step's hypotheses are conditioned by `only` (the definition format's `when` drops list entries at load).
 
 ### Added
+
+Receivers over several cores:
+- `profile.rx(workers=...)`: a branching receiver's branches in processes of their own, samples through shared memory
+  (`rpps.profile.pipeline`).
 
 GPU and machine measurement:
 - GPU acceleration on consumer hardware (`pip install rpps[gpu]`): WebGPU on the graphics driver (Vulkan, else Metal or
@@ -220,6 +247,59 @@ Documentation:
 - A Speed guide: measuring, tuning definitions, speed arguments, environment variables, GPU support and tuning to the
   machine.
 
+LTE, NR and generic channels:
+- Periodic plans (`"base": "periodic"`, `rpps.plan.PeriodicPlan`): rules over a frame count saying each frame's branches,
+  fields and data, for a profile that ends in branches: `p.tx(plan=...)` or the branch step's `"tx": {"plan"}`, then
+  `tx({name: bits}, frames=n)`.
+- `rp.sync.Beacon` and `rp.sync.beacons`: a repeating known signal found and followed by a definition (`config/beacon`: the
+  OFDM map the primary and secondary synchronization signals are in, their hypotheses, the layouts they can be in, the period).
+  LTE's cell search and tracking (FDD and TDD, several cells on one carrier) is `beacon/lte`; NR's cell search and
+  slot tracking through a LEO pass (the PBCH read places the frame, the slots carry their fields) is `beacon/nr`. A `{"sync": "beacon", "name": "lte"}` profile step cuts the samples into periods from the first frame of the cell
+  and publishes each subframe's number (`sf`), the cell's identity (`pci`) and the layout (`variant`), so the channels after it take
+  them through `controls`. LTE's and NR's PSS and SSS are sequences (`lte_pss`, `lte_sss`, `nr_pss`, `nr_sss`), their places the maps
+  `ofdm/lte/sync` and `ofdm/nr/sync`.
+- A `compose` sequence type: a complex sequence from binary ones (m-sequences) by an expression; a `zc` sequence may leave an
+  element out (`drop`).
+- `wave ofdm` can turn each symbol by the carrier's phase at its start (`carrier`, `carrier_period`: NR's upconversion, 38.211 5.4), a
+  control sets it; a controls entry's constants count for its tables' `only`; CORESET 0's tables are picked by the spacings. A `try`
+  names its check (`check_name`), skips a chain that needs a live value no control has given, and a `port_subset` and a
+  `spacetime` step take their port count and code from controls. `ofdm/nr/slot` is an NR slot's timing, `ofdm/nr/ssb` takes its FFT.
+
+- `rp.sync.PortEstimator` / `{"sync": "ports"}` take `interpolate=False`: each window of pilots holds for its own symbols (a frame
+  that follows one with no pilots in it, TDD's downlink after its uplink).
+- `{"code": "try"}` takes `"accept": "unfailed"` (a chain whose check is a code's own). `scramble/additive/nr_pbch`.
+- An additive scrambler takes `"pass"` (positions of its period it leaves as they are and does not advance over) and `"offset"`
+  as definition keys. NR's PBCH: `ofdm/nr/ssb` (the block's DM-RS and data cells), `scramble/additive/nr_pbch_payload`,
+  `interleave/block/nr_pbch_payload`, `header/link/nr_pbch_payload`.
+- `{"code": "try"}` also takes `"params"` (live parameters controls give; a hypothesis's `"when"` and `{"hcalc"}` read them, its
+  chains are made when a frame needs them) and `"span"`. `rp.symbol.FrameOrder` leaves a map's cells as they are when it has no
+  `frame_rank`, still counting them. `ofdm/lte/pdsch` (an allocation's resource blocks; distributed ones through
+  `table/lte/dvrb`), `header/lte_transport_block`.
+- `{"code": "try"}` also takes `"all"` (every hypothesis that passes gives its frame), a hypothesis's `"slice"` of the frame, and a
+  `frame` a control sets; `{"symbol": "frame_order"}` is `rp.symbol.FrameOrder` as a step.
+- `{"code": "try"}`: a step that reads each frame under several hypotheses (a cell's antenna ports, which quarter of a
+  code word a frame holds), each a chain of ordinary steps, and takes the first whose check passes; it publishes the
+  hypothesis's values for `controls` (`rpps.profile.search`).
+- `rp.code.Place` (`{"code": "place"}`): soft bits of part of a longer code word among erasures. `rp.sync.PortSubset`
+  (`{"sync": "port_subset"}`): the first ports of a channel estimate.
+- A header's FCS takes a `"mask"` (bits XORed onto the check as sent); `header/lte_mib` is LTE's MIB with its port mask.
+- Definitions for LTE's control format indicator: `block/linear/lte_cfi` (the PCFICH's code words, soft decoded),
+  `header/lte_cfi`, and `spacetime/single` (one port: the symbol taken off its channel).
+- Resource maps for an LTE downlink subframe: `ofdm/lte/subframe` (the numerology and a port's cell-specific reference
+  signals), `ofdm/lte/pcfich`, `pbch`, `phich` and `control` (the cells of those channels; the PDCCH's and the PHICH's
+  are resource element groups chosen among those the others leave).
+- `rp.symbol.FrameOrder`: a frame's data cells in a map's `frame_rank` order, publishing how many there are. Permutation rules
+  `cyclic` and `rowcol`; `interleave/block/lte_pdcch_regs` (LTE's REG interleaver and cell shift); `header/lte_dci_1a` and
+  `lte_dci_1c` with their widths from `table/lte/dci`.
+- Definition expressions have `arange`, `isin` and `choose` (numpy's `where`) for arrays.
+- A resource map's sequence group takes `"bits"`: items of that many bits pick a cell's value from `"map"` (a QPSK value
+  from a Gold sequence's bit pair), and `{"calc": ...}` in its `"args"` is worked out for each symbol (a reference signal
+  seeded by its slot and symbol).
+- A resource map's group takes `"units"` (cells counted as units, the units other maps' data cells are in dropped with
+  `except`, a choice among the rest with `keep`) and `"frame_rank"` (the data cells' order across the frame's symbols).
+- A resource map's data group takes `"rank"`, an expression that orders its cells (a standard counting a channel's cells
+  from inside the band and wrapping round).
+
 ### Changed
 
 Kernels (the same results unless said; rebuild them):
@@ -268,6 +348,12 @@ Analysis:
   signals and lookups; symbol rates estimated in threads; no needless QC-LDPC or fixed-rate profile attempts; DVB-S2
   style LDPC codes build faster.
 
+Definitions and steps:
+- Looking up a definition by name is about four times faster once the folders are scanned (a header that changes a
+  scrambler or code each frame loads it again each frame).
+- A scrambler or code step no longer builds its debug log line (the block's text) on every call: a small block through one
+  takes about 10 us less.
+
 ### Fixed
 - Kernels built where the compiler targets AVX2 or FMA by default (Ubuntu 26.04's `x86-64-v3`, `-march=native`)
   gave different last bits on different paths: they are built without fused multiply-adds, but for the resampler's.
@@ -276,8 +362,10 @@ Analysis:
   (`rpps.code.settings.coding`), and the freed memory is handed back (Linux).
 - Polar decoding clipped LLRs to +-30 inside the code tree, so a strong signal could decode far worse than a weak one
   (a (512, 64) code at LLRs around 200: a third of frames lost). Nothing is clipped now.
-- Threaded kernels asked the system for the core count on every call: 77 us a call in a Linux container (`lxcfs`
-  serves `/sys`). It is asked once.
+- Threaded kernels asked the system for the core count on every call: 77 us a call in a Linux container (`lxcfs` serves
+  `/sys`), which slowed an LTE receive there by a third. It is asked once. Rebuild the kernels.
+- A branch whose `select` never holds (LTE's TDD control branches behind an FDD cell) no longer keeps every change made
+  to its steps: they piled up without limit, slowing the receiver the longer it ran.
 - `rp.analysis.profile` ran the PSK trellis-code search on 16QAM and 16APSK, where it cannot hold and could take
   minutes a signal; it now runs on 8PSK only, and not with `blind=False`.
 - `analysis.framing.frames.find` no longer reports a shorter frame on a stream that repeats (it saw 494 symbols in one
@@ -289,6 +377,12 @@ Analysis:
 - A product code with an `"offset"` loads.
 - `rpps rx --out` writes the bits as they are received, and Ctrl-C keeps them: from a radio (`--device`) nothing was
   ever written.
+- An additive scrambler with a `period` and an `offset` started each period at the offset's remainder in the period's own
+  mask, not at that place in the sequence: its `offset` is where in the sequence each period starts.
+- A stage a runner fed blocks that were not all timed (a runner cuts a block where a change falls) read the next timed one as
+  coming after a gap of everything since, and its output positions ran ahead: controls from one branch to another came a
+  block late where a block ended inside a frame.
+- The LTE and NR channel steps count their time in the stream's load figures (`stream.busy`).
 
 ## 0.8.2 (2026-12-02)
 

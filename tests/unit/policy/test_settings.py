@@ -8,7 +8,7 @@ import pytest
 import rpps
 
 SRC = Path(rpps.__file__).resolve().parent
-PACKAGES = ("analysis", "code", "grid", "math", "profile", "sequence", "signal", "symbol", "sync", "wave")
+PACKAGES = ("analysis", "code", "math", "profile", "sequence", "signal", "symbol", "sync", "wave")
 FIXED = { # What stays beside its code: standards, mathematics, number formats, values a C++ kernel or a built table holds
     "analysis/code/block/rs.py": "PRIMITIVE",
     "analysis/framing/frames.py": "RAYLEIGH_MEAN RAYLEIGH_VAR HALF_NORMAL_MEAN HALF_NORMAL_VAR",
@@ -27,14 +27,8 @@ FIXED = { # What stays beside its code: standards, mathematics, number formats, 
     "code/types/ratematch.py": "CONV_PERM TURBO_PERM",
     "code/types/sequential.py": "SCALE",
     "code/types/trellis.py": "LIMIT",
-    "grid/lte/cell.py": "ROOTS",
-    "grid/lte/grid.py": "HEAD",
-    "grid/lte/phy.py": "SCS PHICH_NG SI_RNTI P_RNTI",
-    "grid/lte/tx.py": "TDD_MI",
-    "grid/nr/grid.py": "HEAD BLOCK",
-    "grid/nr/phy.py": "SI_RNTI SI_CORESET_MAX_K_SSB G_TABLE",
     "analysis/signalfile.py": "VERSION",
-    "grid/nr/tx.py": "C_LIGHT R_EARTH MU",
+    "profile/compiled.py": "_POS",
     "math/interp.py": "REACH _PHASES",
     "signal/sample/fractional.py": "_NATIVE",
     "symbol/constellation.py": "_MIN_VAR",

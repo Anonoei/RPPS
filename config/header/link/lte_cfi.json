@@ -1,0 +1,12 @@
+{
+  "type": "link",
+  "comment": [
+    "LTE's control format indicator, the two bits the PCFICH's code word carries (36.211 6.7.4):",
+    "the OFDM symbols of the control region"
+  ],
+  "ref": "3GPP TS 36.211 6.7.4, 36.212 5.3.4",
+  "tags": ["lte"],
+  "order": "msb",
+  "payload": "0",
+  "fields": [{"name": "cfi", "bits": 2}]
+}

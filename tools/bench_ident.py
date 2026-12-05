@@ -6,7 +6,7 @@
     python tools/bench_ident.py --jobs 6 --update-baseline          # keep it in .benchmarks/ (--check compares)
     python tools/bench_ident.py --dump a; ...; python tools/bench_ident.py --against a   # every profile unchanged?
 
-Each profile transmits its own signal, as tools/bench_profile.py makes it (`p.tx()`; LTE and NR from rpps.grid.<x>.tx;
+Each profile transmits its own signal, as tools/bench_profile.py makes it (`p.tx()`; LTE and NR from the reference transmitter, tests/support/gridref;
 P25 and DMR from tests/support/lmr.py, as their tests build them), with a carrier offset, a phase and a timing offset.
 The signal is then placed in a capture `--wide` times its sample rate, `--place` of that capture off its centre, with
 white noise over the whole capture at `--esn0` dB a symbol (the SNR a sample at the signal's own rate for the profiles

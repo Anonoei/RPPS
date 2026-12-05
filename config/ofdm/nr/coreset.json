@@ -1,0 +1,49 @@
+{
+  "comment": [
+    "An NR PDCCH candidate in a slot of a CORESET (38.211 7.3.2): `L` CCEs from CCE `cce`, a CCE six REGs (a block of",
+    "12 subcarriers in an OFDM symbol) that the interleaver (bundles of 6, two rows, shifted by the cell id) puts",
+    "where the bundle numbered by RB and symbol (symbol first) says. In each REG the DM-RS is subcarrier 1 of every 4",
+    "(a QPSK value of the Gold sequence of the slot, symbol and cell), the other eight are data:",
+    "taken symbol after symbol, low carrier first. bin0: the CORESET's lowest bin of the grid (bins from the lowest",
+    "frequency, the grid's n_fft wide)"
+  ],
+  "ref": "3GPP TS 38.211 7.3.2.2, 7.3.2.3, 7.4.1.3",
+  "tags": ["nr"],
+  "params": {
+    "n_fft": {"default": 512, "comment": "bins of the grid (the carriers about 0)"},
+    "pci": {"default": 0, "comment": "physical cell id (the interleaver's shift, the DM-RS)"},
+    "slot": {"default": 0, "comment": "the slot in the frame (the DM-RS's seed)"},
+    "bin0": {"default": 0, "comment": "the CORESET's first bin"},
+    "n_rb": {"default": 24, "comment": "resource blocks of the CORESET (a multiple of 6)"},
+    "nsym": {"default": 2, "comment": "OFDM symbols of the CORESET"},
+    "first": {"default": 0, "comment": "its first symbol in the slot"},
+    "cce": {"default": 0, "comment": "the candidate's first CCE"},
+    "L": {"default": 4, "comment": "its CCEs"},
+    "port": {"default": 0, "comment": "the antenna port (one)"}
+  },
+  "n_fft": {"param": "n_fft"},
+  "cp": 0,
+  "frame": 14,
+  "carriers": {"from": {"expr": "-(n_fft//2)"}, "to": {"expr": "n_fft//2 - 1"}},
+  "cells": [
+    {"role": "reserved"},
+    {
+      "role": "data",
+      "where": "(l >= first) & (l < first + nsym) & (i >= bin0) & (i < bin0 + 12*n_rb) & ((i - bin0) % 4 != 1) & ((2*(((((i - bin0)//12)*nsym + l - first)//6 - pci) % (n_rb*nsym//6) % (n_rb*nsym//12)) + ((((i - bin0)//12)*nsym + l - first)//6 - pci) % (n_rb*nsym//6)//(n_rb*nsym//12)) >= cce) & ((2*(((((i - bin0)//12)*nsym + l - first)//6 - pci) % (n_rb*nsym//6) % (n_rb*nsym//12)) + ((((i - bin0)//12)*nsym + l - first)//6 - pci) % (n_rb*nsym//6)//(n_rb*nsym//12)) < cce + L)"
+    },
+    {
+      "role": "pilot",
+      "where": "(l >= first) & (l < first + nsym) & (i >= bin0) & (i < bin0 + 12*n_rb) & ((i - bin0) % 4 == 1) & ((2*(((((i - bin0)//12)*nsym + l - first)//6 - pci) % (n_rb*nsym//6) % (n_rb*nsym//12)) + ((((i - bin0)//12)*nsym + l - first)//6 - pci) % (n_rb*nsym//6)//(n_rb*nsym//12)) >= cce) & ((2*(((((i - bin0)//12)*nsym + l - first)//6 - pci) % (n_rb*nsym//6) % (n_rb*nsym//12)) + ((((i - bin0)//12)*nsym + l - first)//6 - pci) % (n_rb*nsym//6)//(n_rb*nsym//12)) < cce + L)",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "(131072*(14*slot + l + 1)*(2*pci + 1) + 2*pci) % 2147483648"}},
+      "bits": 2,
+      "index": "(i - bin0)//4",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    }
+  ]
+}

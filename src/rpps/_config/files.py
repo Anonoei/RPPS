@@ -6,7 +6,7 @@ import json
 import os
 from ..errors import ConfigError
 from . import current
-from .common import PATH_CONFIG, _parts
+from .common import PATH_CONFIG
 from .current import search_memo
 from .paths import roots
 from .disk import _fingerprint, _isdir, _pmap, _snap, _walk
@@ -79,9 +79,26 @@ def _index(base, fresh=False):
         for f in files:
             names.setdefault(f.stem.lower(), []).append(f)
         cut = len(base.as_posix()) + 1 # (the names below `base`; relative_to is slow over hundreds of files)
+        below = {f: f.as_posix()[cut:-len(".json")] for f in files}
         current._INDEX[key] = {"stamp": stamp, "files": files, "names": names,
-                       "rel": {f.as_posix()[cut:-len(".json")].lower(): f for f in files}}
+                       "rel": {r.lower(): f for f, r in below.items()},
+                       "parts": {f: tuple(r.split("/")) for f, r in below.items()}}
     return current._INDEX[key]
+
+@functools.lru_cache(maxsize=16384)
+def _parts(hit, root, base=None):
+    """The path of definition file `hit` below its layer `root`, without ".json" (pathlib's relative_to is slow, and a
+    load asks for the same files again and again: the scan of `base`, the folder looked in, has it)"""
+    idx = _index(base) if base is not None else None
+    parts = None if idx is None else idx["parts"].get(hit)
+    if parts is None: # (a file the scan did not list: by its path)
+        return hit.relative_to(root).with_suffix("").parts
+    if root != base: # (below a category's folder: the folders between)
+        above = idx.setdefault("above", {})
+        if root not in above:
+            above[root] = base.relative_to(root).parts
+        parts = above[root] + parts
+    return parts
 
 def _lookup(domain, ref, ref_l, base, fresh):
     idx = _index(base, fresh)
@@ -164,7 +181,7 @@ def locate(domain, ref, category=None, path=None):
         if memo is None and (hit is None or not _exists(hit)): # Not there when the folder was scanned, or gone since (a search: taken as first read)
             hit = _lookup(domain, ref, ref_l, base, True)
         if hit is not None:
-            parts = _parts(hit, root)
+            parts = _parts(hit, root, base)
             current._LOCATED[str(_real(str(hit)))] = (domain, parts)
             if (found := current._RECORDING.get()) is not None:
                 found.append((domain, parts))

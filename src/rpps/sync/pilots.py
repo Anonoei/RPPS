@@ -6,6 +6,8 @@ from ..base import Stage
 from ..base.rpps import FRAME
 from ..base.control import anchor
 
+_SHARED = {} # (n_fft, span's middle and width, noise) -> (solved neighbourhoods, filters kept)
+
 class _Wiener:
     """The channel on target carriers from its observations on others: each from the `neighbors` nearest, by the
     minimum mean square error weights for echoes spread evenly over `span` samples and observations `snr` above noise.
@@ -15,7 +17,9 @@ class _Wiener:
         self.turn = turn
         self.mid, self.wide = (span[0] + span[1])/2, max(span[1] - span[0], 1e-3)
         self.noise = 10**(-snr/10)
-        self._solved, self._kept = {}, {}
+        # what it solved follows from its settings alone: every estimator of the same settings shares it (a chain made again
+        # for a hypothesis or a control starts warm)
+        self._solved, self._kept = _SHARED.setdefault((self.N, self.mid, self.wide, self.noise), ({}, {}))
 
     def __deepcopy__(self, memo):
         return self # (what it remembers follows from its settings: copies share it)
@@ -37,6 +41,8 @@ class _Wiener:
                 k = r.tobytes()
                 v = self._solved.get(k)
                 if v is None:
+                    if len(self._solved) > 50000:
+                        self._solved.clear()
                     R = self._corr(r[:, None] - r[None, :]) + self.noise*np.eye(M)
                     v = np.linalg.solve(R.T, self._corr(-r))
                     # Exact for an echo in the middle of the span (the least squares weights alone shrink toward 0
@@ -44,7 +50,7 @@ class _Wiener:
                     at_mid = v @ np.exp(-2j*np.pi*r*self.mid/self.N)
                     v = self._solved[k] = (v/at_mid if abs(at_mid) > 0.25 else v).astype(np.complex64)
                 w[i] = v
-            if len(self._kept) >= 64:
+            if len(self._kept) >= 256:
                 self._kept.clear()
             hit = self._kept[key] = (idx, w)
         return hit

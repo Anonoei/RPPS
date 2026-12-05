@@ -187,7 +187,7 @@ def test_dvbs_rate_measured_then_decoded():
     assert all(m.payload in rows for m in good[1:])
 
 def test_lte_through_a_resampler():
-    from rpps.grid import lte
+    from support.gridref import lte
     sib = np.random.default_rng(2).integers(0, 2, 224).astype(np.uint8)
     x = lte.tx.channel(lte.tx.downlink(pci=10, ports=1, n_rb=6, frames=4, sib=sib), cfo=0.0, fs=1.92e6, delay=700,
                        snr_db=25, seed=3)

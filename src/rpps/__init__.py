@@ -18,7 +18,6 @@ Packages follow the categories of `rpps.base`; data goes samples -> symbols -> c
 | `rpps.symbol` | `Constellation` (PSK, QAM, APSK, ASK), `Differential`, `Spread`/`Despread`, `Keying`, `Carriers` / `ResourceMap` (OFDM cells), `Header`, `Layout`/`Pilots` (known symbols), `PhaseScramble` |
 | `rpps.code` | FEC, interleaving, rate matching (`code.types`), scramblers (`code.scram`), `Line`, `Marker`, `Uncoded` |
 | `rpps.link` | CRCs, HDLC, `Header` (fields, CRC, payload length) |
-| `rpps.grid` | resource grids of OFDM systems: LTE and 5G NR cell search, grids, physical channels |
 | `rpps.profile` | a whole signal from one config file, both directions: loading, steps, header-driven control, runners |
 | `rpps.parallel` | a profile's frame-parallel region: executors, scheduler, batch kernels |
 | `rpps.sequence` | recurrences, Gold sequences, chip codes, words: what scramblers, spreaders and searches share |

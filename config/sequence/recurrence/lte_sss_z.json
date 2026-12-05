@@ -1,0 +1,11 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "LTE secondary synchronization signal's scrambling sequence z (3GPP TS 36.211 6.11.2.1):",
+    "x(i+5) = x(i+4) + x(i+2) + x(i+1) + x(i) from x(0..4) = 0, 0, 0, 0, 1;",
+    "shifted by the SSS's m0 or m1 mod 8 (config/sequence/compose/lte_sss)"
+  ],
+  "ref": "3GPP TS 36.211 6.11.2.1",
+  "tags": ["lte"],
+  "sequences": [{"length": 5, "taps": [0, 1, 2, 4], "init": [0, 0, 0, 0, 1]}]
+}

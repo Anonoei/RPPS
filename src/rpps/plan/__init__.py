@@ -1,4 +1,10 @@
-"""Burst time plans: when, and on which carrier, each burst of a TDMA / MF-TDMA return link is, and what it is
+"""Plans: what is sent when, and with which fields. Two kinds of definition:
+
+  - a burst time plan ("base": "plan", described below), for TDMA / MF-TDMA bursts;
+  - a periodic plan ("base": "periodic", rpps.plan.periodic): rules over a frame count, for the transmitter of a profile
+    that ends in branches.
+
+Burst time plans: when, and on which carrier, each burst of a TDMA / MF-TDMA return link is, and what it is
 
 A plan is what a network's controller tells its terminals (DVB-RCS2's SCT, FCT2, BCT and TBTP2, ETSI EN 301 545-2
 clause 6.2.2; DVB-RCS's SCT/FCT/TCT/TBTP, EN 301 790): RPPS holds it in that model, whatever it came from.
@@ -335,15 +341,20 @@ class Plan:
 
 
 from .air import Builder # (after Plan: a builder makes one)
+from .periodic import PeriodicPlan
 
-DOMAIN = _config.register_domain("plan", {"plan": Plan.load, "builder": Builder.load})
+DOMAIN = _config.register_domain("plan", {"plan": Plan.load, "builder": Builder.load,
+                                          "periodic": PeriodicPlan.load})
 
 def load(name, **params):
-    """A plan definition by name: `rp.plan.load("demo/mftdma")` (config/plan/<family>/<name>.json)"""
+    """A plan definition by name: `rp.plan.load("demo/mftdma")` (config/plan/<family>/<name>.json), a periodic one
+    (rpps.plan.periodic) from config/plan/periodic/<family>/<name>.json"""
+    if _config.find("plan", name) is None and _config.find("plan", name, "periodic") is not None:
+        return _config.load("plan", name, "periodic", params=params)
     if _config.find("plan", name) is None and _config.find("plan", name, "builder") is not None:
         raise ConfigError(f"plan {name} is a plan builder: rp.plan.builder({name!r})")
     p = _config.load("plan", name, params=params)
-    if not isinstance(p, Plan):
+    if not isinstance(p, (Plan, PeriodicPlan)):
         raise ConfigError(f"plan {name} is a plan builder: rp.plan.builder({name!r})")
     return p
 

@@ -7,8 +7,8 @@
   ],
   "ref": "3GPP TS 38.213 13, Table 13-11",
   "tags": ["nr"],
-  "key": "index",
-  "columns": ["index", "o", "sets", "m", "first"],
+  "key": "ss0",
+  "columns": ["ss0", "o", "sets", "m", "first"],
   "rows": [
     [0, 0, 1, 1, "0"],
     [1, 0, 2, 0.5, "alt"],

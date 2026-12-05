@@ -83,7 +83,6 @@ nav = [
     "api/symbol.md",
     "api/code.md",
     "api/link.md",
-    "api/grid.md",
     "api/profile.md",
     "api/steps.md",
     "api/keys.md",

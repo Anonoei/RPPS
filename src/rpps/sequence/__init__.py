@@ -15,7 +15,9 @@ A config/sequence/<group>/<name>.json is one of:
     {"type": "waveforms" | "tones" | "cyclic" | "walsh" | "phased", ...}   a set of waveforms: rpps.sequence.waveforms
     {"type": "word", "word": "0x1ACFFC1D", "bits": 32}          a fixed word (sync marker, access address): rpps.sequence.word
     {"type": "zc", "root": 25, "length": 63, "shift": 0}       a Zadoff-Chu sequence: `.symbols` (complex)
-    {"type": "pattern", "segments": [...]}                       known waveforms on a time-frequency grid that a search
+    {"type": "compose", "parts": {...}, "symbols": "expr"}     a complex sequence from others by an expression: the
+                                                                   synchronization signals (rpps.sequence.compose)
+    {"type": "pattern", "segments": [...]}                    known waveforms on a time-frequency grid that a search
                                                                    looks for (rpps.sequence.pattern): a Pattern
     {"type": "repeated", "n_fft": 1024, "copies": [...]}        a preamble of frequency-shifted repetitions that carries
                                                                    signalling (rpps.sequence.repeated): a Repeated
@@ -33,6 +35,7 @@ from .word import Word
 from .zc import zadoff_chu, ZadoffChu
 from .pattern import Pattern
 from .repeated import Repeated
+from .compose import Composed
 
 def _load(name, obj):
     t = obj.get("type")
@@ -46,6 +49,8 @@ def _load(name, obj):
         return Word.load(name, obj)
     if t == "zc":
         return ZadoffChu.load(name, obj)
+    if t == "compose":
+        return Composed.load(name, obj)
     if t == "pattern":
         return Pattern.load(name, obj)
     if t == "repeated":

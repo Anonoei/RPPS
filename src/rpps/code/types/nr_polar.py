@@ -136,14 +136,20 @@ class nr_polar(_code):
         """CRC field XOR what the message's CRC is, per row of K bits (..., K): the mask a codeword carries (0: none)"""
         c = np.asarray(c, np.uint8)
         flat = c.reshape(-1, self.K)
-        out = []
-        for w in flat:
-            p = np.asarray(self.crc.field(np.r_[np.ones(self.ones, np.uint8), w[:self.K - self.width]])).astype(np.uint8)
-            r = 0
-            for b in (w[self.K - self.width:] ^ p):
-                r = (r << 1) | int(b)
-            out.append(r)
-        return np.array(out).reshape(c.shape[:-1])
+        const, G = self._checks
+        p = ((flat[:, :self.K - self.width].astype(np.int64) @ G) & 1) ^ const
+        weight = 1 << np.arange(self.width - 1, -1, -1, dtype=np.int64)
+        return ((flat[:, self.K - self.width:] ^ p) @ weight).reshape(c.shape[:-1])
+
+    @functools.cached_property
+    def _checks(self):
+        """(the CRC field of an all-zero message, what each message bit XORs onto it): a CRC is linear, so many words'
+        fields are one product. Both with the `ones` ahead"""
+        n, ahead = self.K - self.width, np.ones(self.ones, np.uint8)
+        def field(m):
+            return np.asarray(self.crc.field(np.r_[ahead, m])).astype(np.int64)
+        const = field(np.zeros(n, np.uint8))
+        return const, np.array([field(e) ^ const for e in np.eye(n, dtype=np.uint8)]).reshape(n, self.width)
 
     def encode(self, bits, mask=None):
         msg = np.asarray(bits).astype(np.uint8)
@@ -206,5 +212,7 @@ class nr_polar(_code):
             pick = np.where(ok, np.argmax(good, axis=1), 0)
         best = c[np.arange(W), pick]
         llr = as_llr(x[:W*self.E], soft).reshape(W, self.E)
-        sent = np.array([self.encode(b[:self.num], self.mask) for b in best]).reshape(W, self.E) if W else np.zeros((0, self.E), bool)
+        sent = np.zeros((W, self.E), bool) # (only a word that checks is encoded again to count its errors)
+        for w in np.flatnonzero(ok):
+            sent[w] = self.encode(best[w, :self.num], self.mask)
         return best[:, :self.num].reshape(-1).astype(bool), word_errors(llr < 0, sent, ok)

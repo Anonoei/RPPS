@@ -1,7 +1,7 @@
 # lte: LTE downlink decoding
 
 Run from the repo root. [LTE.md](LTE.md) has the method, every result (cells, SIB contents, traffic), the traps and the RPPS-promotion list.
-`lte_sib` (cells on a carrier -> SIB1 and SI messages, with `lte_rrc`) and `lte_scan` (scan, identify, traffic) use the library receiver, `rpps.grid.lte`. `lte_cell` (cell search) and `lte_pbch` (MIB) are the same first steps written out on their own, with their statistics.
+`lte_sib` (cells on a carrier -> SIB1 and SI messages, with `lte_rrc`) and `lte_scan` (scan, identify, traffic) use the library receiver, the profile `lte/downlink`. `lte_cell` (cell search) and `lte_pbch` (MIB) are the same first steps written out on their own, with their statistics.
 
 ## lte_cell.py: cell search
 
@@ -23,7 +23,7 @@ Runs the cell search, then channel estimate from the CRS, 1/2/4-port equalizatio
     python projects/lte/lte_sib.py data/lte_b13.cf64 --fs 15.36 --cf 753 --carrier 751.0
     python projects/lte/lte_sib.py cap.cf64 --fs 30.72 --cf 2120 --carrier 2120 --pci 25
 
-A front end to `rpps.grid.lte` (the profile `lte/downlink`): the cell search lists the cells on the carrier, and each is received: MIB, PCFICH, PDCCH blind decode for the SI-RNTI
+A front end to the profile `lte/downlink`: the cell search lists the cells on the carrier, and each is received: MIB, PCFICH, PDCCH blind decode for the SI-RNTI
 (DCI 1A, localized or distributed, and 1C), PDSCH with 1, 2 or 4 antenna ports, FDD or TDD. With `--asn` (see below) it decodes the messages with the 36.331 ASN.1 and names each
 SI message by the window SIB1 schedules it in. Band 13: SIB1 decoded 50/50 (PLMN 311-480, TAC 0x0701, cell identity 0x01D1102 (eNodeB 7441, cell 2), band 13). Not received: PDSCH in
 TDD's special subframe.

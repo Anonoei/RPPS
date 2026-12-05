@@ -4,7 +4,7 @@
     python tools/bench_profile.py --only dvbs2/normal lte/downlink --seconds 0.5
     python tools/bench_profile.py --update-baseline   # keep this machine's numbers in .benchmarks/ (--check compares)
 
-Each profile transmits its own signal (`p.tx()`; LTE and NR from rpps.grid.<x>.tx), with the inputs its tests use (TS
+Each profile transmits its own signal (`p.tx()`; LTE and NR from the reference transmitter, tests/support/gridref), with the inputs its tests use (TS
 packets for DVB-S, AX.25 frames at 1200 baud, Mode S squitters...). The signal goes through a carrier offset, a timing
 offset and AWGN (`--esn0` dB a symbol), and is received in `--block` sample blocks from rp.source.Memory, once to warm
 up (tables, kernels, caches) and once timed. A step's load is its own busy time (rpps.base.meta.timed: what ran inside
@@ -18,6 +18,7 @@ import argparse
 import statistics
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -25,6 +26,8 @@ import rpps as rp
 from rpps.signal import channel as ch
 
 import _bench
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests")) # (support.gridref: the LTE and NR transmitters)
 
 # ---- the signals: (profile, samples, Fs, sps, data bits sent) for each profile
 
@@ -103,13 +106,13 @@ def sig_80211b(name, rng, seconds):
     return p, np.asarray(o.data), o.Fs, o.meta.sps, 8*100*len(pk)
 
 def sig_lte(name, rng, seconds):
-    from rpps.grid import lte
+    from support.gridref import lte
     sib = np.random.default_rng(1).integers(0, 2, 224).astype(np.uint8)
     y = lte.tx.channel(lte.tx.downlink(pci=77, ports=2, n_rb=25, frames=max(4, int(seconds/0.01)), sib=sib), fs=7.68e6)
     return rp.profile.load(name, n_rb=25), np.asarray(y, np.complex64), 7.68e6, None, None
 
 def sig_nr(name, rng, seconds):
-    from rpps.grid import nr
+    from support.gridref import nr
     size = nr.tx.sib_size(24, 1, 2, 2)
     sib = np.random.default_rng(2).integers(0, 2, size).astype(np.uint8)
     y = nr.tx.downlink(pci=17, nfft=512, frames=max(4, int(seconds/0.01)), sib=sib, ssb=(0, 1), mcs=2, k_ssb=2)
@@ -229,6 +232,7 @@ def main(argv=None):
     ap.add_argument("--block", type=int, default=65536, help="samples a block")
     ap.add_argument("--esn0", type=float, default=15.0, help="Es/N0 [dB] of the AWGN (SNR a sample for LTE/NR)")
     ap.add_argument("--top", type=int, default=4, help="steps listed per profile")
+    ap.add_argument("--repeat", type=int, default=1, help="timed receives; the fastest counts")
     _bench.add_args(ap)
     a = ap.parse_args(argv)
     rec = _bench.Record("profile")
@@ -241,7 +245,7 @@ def main(argv=None):
             p, x, Fs, sps, sent = SIGNALS[name](name, rng, a.seconds)
             x = impair(x, Fs, sps, max(a.esn0, ESN0_MIN.get(name, a.esn0)), k)
             run(p, x, Fs, sps, a.block) # (warm up)
-            dt, air, busy, got = run(p, x, Fs, sps, a.block)
+            dt, air, busy, got = min((run(p, x, Fs, sps, a.block) for _ in range(a.repeat)), key=lambda r: r[0])
         except Exception as e:
             print(f"{name:18s} skipped: {type(e).__name__}: {str(e)[:100]}")
             continue

@@ -11,13 +11,13 @@ def _ccsds():
     return p, np.asarray(o.data, np.complex64), o.Fs, o.meta.sps
 
 def _lte():
-    from rpps.grid import lte
+    from support.gridref import lte
     sib = np.random.default_rng(1).integers(0, 2, 224).astype(np.uint8)
     y = lte.tx.channel(lte.tx.downlink(pci=77, ports=2, n_rb=25, frames=8, sib=sib), fs=7.68e6)
     return rp.profile.load("lte/downlink", n_rb=25), np.asarray(y, np.complex64), 7.68e6, 0
 
 def _nr():
-    from rpps.grid import nr
+    from support.gridref import nr
     sib = np.random.default_rng(2).integers(0, 2, nr.tx.sib_size(24, 1, 2, 2)).astype(np.uint8)
     y = nr.tx.downlink(pci=17, nfft=512, frames=8, sib=sib, ssb=(0, 1), mcs=2, k_ssb=2)
     return rp.profile.load("nr/downlink"), np.asarray(y, np.complex64), 7.68e6, 0

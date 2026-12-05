@@ -25,13 +25,15 @@ def zadoff_chu(u, N, shift=0):
 
 class ZadoffChu:
     """A Zadoff-Chu sequence definition: `symbols` (complex, unit magnitude), `fields` ({"root", "shift"})"""
-    def __init__(self, name, root, length, shift=0):
+    def __init__(self, name, root, length, shift=0, drop=None):
         self.name, self.root, self.length, self.shift = name, int(root), int(length), int(shift)
         self.symbols = zadoff_chu(self.root, self.length, self.shift)
+        if drop is not None: # (LTE's PSS leaves out the element that would sit on DC)
+            self.symbols = np.delete(self.symbols, int(drop))
         self.fields = {"root": self.root, "shift": self.shift}
 
     def __len__(self):
-        return self.length
+        return len(self.symbols)
 
     def __repr__(self):
         return f"<ZadoffChu {self.name}: root {self.root} of {self.length}, shift {self.shift}>"
@@ -43,6 +45,6 @@ class ZadoffChu:
             if k not in obj:
                 raise ConfigError(f"sequence {name}: a zc sequence needs {k!r}")
         try:
-            return ZadoffChu(name, obj["root"], obj["length"], obj.get("shift", 0))
+            return ZadoffChu(name, obj["root"], obj["length"], obj.get("shift", 0), obj.get("drop"))
         except ValueError as e:
             raise ConfigError(f"sequence {name}: {e}") from None

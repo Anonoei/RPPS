@@ -1,0 +1,23 @@
+{
+  "type": "link",
+  "comment": [
+    "NR's downlink control information format 1_0 with the SI-RNTI (38.212 7.3.1.2.1), scheduling the SIB1:",
+    "the frequency allocation (a resource indication value over the CORESET 0's resource blocks, `n_rb`), the time",
+    "allocation row, the virtual to physical mapping, the modulation and coding scheme, the redundancy version, the",
+    "system information indicator and the 15 reserved bits (the CRC is the polar code's)"
+  ],
+  "ref": "3GPP TS 38.212 7.3.1.2.1",
+  "tags": ["nr"],
+  "params": {"n_rb": {"default": 24, "comment": "resource blocks of CORESET 0 (the allocation's bandwidth)"}},
+  "order": "msb",
+  "fields": [
+    {"name": "fdra", "bits": {"expr": "ceil(log2(n_rb*(n_rb + 1)/2))"}},
+    {"name": "tdra", "bits": 4},
+    {"name": "vrb", "bits": 1, "enum": {"0": "non-interleaved", "1": "interleaved"}},
+    {"name": "mcs", "bits": 5},
+    {"name": "rv", "bits": 2},
+    {"name": "sii", "bits": 1},
+    {"name": "reserved", "bits": 15}
+  ],
+  "payload": "0"
+}

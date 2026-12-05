@@ -161,3 +161,75 @@ def test_dab_equal_protection_sizes(n, level, units):
     """The sub-channel sizes in capacity units of EN 300 401 table 8"""
     code = rp.code.load("block/uep/dab_eep", n=n, level=level).encoder
     assert (code.num, code.den) == (192*n, 64*units)
+
+
+def ranked(rank, **more):
+    """16 active carriers; the data cells are those with i % 4 == 1 (1, 5, 9, 13), taken in the order `rank` gives"""
+    return {"n_fft": 32, "cp": 4, "carriers": {"from": -8, "to": 7}, "frame": 1,
+            "cells": [{"role": "reserved"}, {"role": "data", "where": "i % 4 == 1", **({"rank": rank} if rank else {}), **more}]}
+
+
+def test_rank_orders_the_data_cells_of_a_symbol():
+    """A standard counts a channel's cells in an order of its own (a REG list that wraps round the band): `rank` says each
+    cell's place, the cells taken in increasing rank, ties by carrier"""
+    assert list(rp.symbol.load_map(ranked(None)).symbol(0).data) == [1, 5, 9, 13]
+    assert list(rp.symbol.load_map(ranked("(i - 9) % 16")).symbol(0).data) == [9, 13, 1, 5]
+    assert list(rp.symbol.load_map(ranked("-i")).symbol(0).data) == [13, 9, 5, 1]
+    assert list(rp.symbol.load_map(ranked("l*0")).symbol(0).data) == [1, 5, 9, 13] # (a single value: no order of its own)
+
+
+def test_rank_moves_the_data_symbols_with_it():
+    """The carriers operator puts data symbol j on the j-th cell of that order, and takes it back from there"""
+    m = rp.symbol.load_map(ranked("(i - 9) % 16"))
+    c = rp.symbol.Carriers(m)
+    syms = np.array([1, 2, 3, 4], np.complex64)
+    grid = np.asarray((rp.Data(syms, sps=1, flush=True) * c).data).reshape(32)
+    at = {int(m.bins[i]): v for i, v in zip(m.symbol(0).data, syms)}
+    assert all(grid[b] == v for b, v in at.items()) and at == {m.bins[9]: 1, m.bins[13]: 2, m.bins[1]: 3, m.bins[5]: 4}
+    back = rp.Data(grid, sps=1, flush=True) / c
+    assert np.array_equal(np.asarray(back.data), syms)
+
+
+QPSK4 = [[1, 1], [1, -1], [-1, 1], [-1, -1]] # (value of the bit pair 00, 01, 10, 11, before the 1/sqrt 2)
+
+
+def test_a_sequence_gives_values_bit_pairs_at_a_time():
+    """`bits`: each cell takes that many of the sequence's bits, from index*bits on, as the number that picks its value from
+    `map` (LTE's reference signals: a pair of the Gold sequence's bits a QPSK value)"""
+    from support.gridref.lte import phy
+    pci, ns, l, n_rb = 77, 6, 4, 6
+    r = 2**-0.5
+    m = rp.symbol.load_map({"n_fft": 128, "cp": 9, "carriers": {"from": -36, "to": 36}, "null": [0], "frame": 1, "cells": [
+        {"role": "pilot", "where": "i % 6 == 0", "sequence": "lte_gold", "args": {"c_init": (1 << 10)*(7*(ns + 1) + l + 1)*(2*pci + 1) + 2*pci + 1},
+         "bits": 2, "index": "i//6 + 110 - 6", "map": [[r*a, r*b] for a, b in QPSK4]}]})
+    c = m.symbol(0)
+    assert np.allclose(c.values[c.pilots], phy.crs_values(pci, ns, l, n_rb))
+
+
+def test_a_sequence_argument_may_follow_the_symbol():
+    """`{"calc": expression}` in a sequence's args is worked out for each symbol, over l, m (the frame of the cycle), s and the
+    params: a reference signal seeded by its slot and symbol (and, with `frames`, by its subframe)"""
+    from support.gridref.lte import phy
+    pci, n_rb = 77, 6
+    r = 2**-0.5
+    m = rp.symbol.load_map({"n_fft": 128, "cp": 9, "carriers": {"from": -36, "to": 36}, "null": [0], "frame": 3, "frames": 4,
+                            "params": {"pci": 77}, "cells": [
+        {"role": "pilot", "where": "i % 6 == 0", "sequence": "lte_gold", "bits": 2, "index": "i//6 + 110 - 6",
+         "args": {"c_init": {"calc": "1024*(7*(2*m + 1) + l + 1)*(2*pci + 1) + 2*pci + 1"}},
+         "map": [[r*a, r*b] for a, b in QPSK4]}]})
+    for sf in range(4):
+        for l in range(3):
+            c = m.symbol(3*sf + l)
+            assert np.allclose(c.values[c.pilots], phy.crs_values(pci, 2*sf, l, n_rb)), (sf, l)
+    assert not np.allclose(m.symbol(0).values, m.symbol(3).values) # (another subframe: other values)
+
+
+def test_bits_need_a_map_of_that_many_values():
+    with pytest.raises(ConfigError, match="bits"):
+        rp.symbol.load_map({"n_fft": 16, "cp": 0, "carriers": [-2, -1, 1, 2], "frame": 1, "cells": [
+            {"role": "pilot", "sequence": "lte_gold", "args": {"c_init": 1}, "bits": 2, "index": "i", "map": [1, -1]}]})
+
+
+def test_rank_is_only_for_cells_with_a_place_in_an_order():
+    with pytest.raises(ConfigError, match="rank is the order of data cells"):
+        rp.symbol.load_map({**ranked(None), "cells": [{"role": "reserved", "rank": "i"}]})

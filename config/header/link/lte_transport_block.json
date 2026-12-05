@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "An LTE transport block of `tbs` bits and the CRC-24A it is sent with (36.212 5.3.2.1):",
+    "a frame that is all payload"
+  ],
+  "ref": "3GPP TS 36.212 5.1.1",
+  "tags": ["lte"],
+  "params": {"tbs": {"default": 224, "comment": "bits of the transport block"}},
+  "order": "msb",
+  "fields": [],
+  "payload": {"param": "tbs"},
+  "fcs": "crc24_lte_a"
+}

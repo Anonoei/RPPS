@@ -56,3 +56,27 @@ def correlate(x, t):
     """sum_i x[n + i] conj(t[i]) at every n where the template t fits in x (len(x) - len(t) + 1 values, as
     np.correlate(x, t, "valid")), by FFT blocks when that is cheaper"""
     return convolve(x, np.conj(np.asarray(t)[::-1]), "valid")
+
+def correlate_bank(x, templates):
+    """`correlate(x, t)` for each row of `templates` (K, n), one at a time: complex64. The samples are transformed once for
+    all of them, so many templates of one length cost about half what correlating each alone does"""
+    x, t = np.asarray(x), np.asarray(templates)
+    nx, nh = len(x), t.shape[1]
+    if not fft_pays(nx, nh):
+        for row in t:
+            yield correlate(x, row).astype(np.complex64)
+        return
+    n = 1 << int(np.ceil(np.log2(8*nh))) # (overlap-save, as `convolve`)
+    step = n - nh + 1
+    nb = -(-(nx + nh - 1)//step)
+    xp = np.zeros((nb - 1)*step + n, np.complex64)
+    xp[nh - 1:nh - 1 + nx] = x
+    X = np.fft.fft(np.lib.stride_tricks.sliding_window_view(xp, n)[::step][:nb], axis=1)
+    group = max(1, settings.convolve.GROUP//n)
+    for row in t:
+        H = np.fft.fft(np.conj(row[::-1]).astype(np.complex64), n)
+        out = np.empty(nb*step, np.complex64)
+        for g in range(0, nb, group):
+            y = np.fft.ifft(X[g:g + group]*H, axis=1)
+            out[g*step:(g + len(y))*step] = y[:, nh - 1:].reshape(-1)
+        yield out[nh - 1:nx]

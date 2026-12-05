@@ -76,6 +76,34 @@ for out in blocks.pipelined(rx):
 `threaded(drop=True)` discards blocks when the stages fall behind, instead of waiting. Longer blocks cost less per
 sample, at a block's latency (`rpps rx --block`, default 65536).
 
+**Many subframes at once.** `lte/downlink` and `nr/downlink` can also read `n` subframes (NR: slots) at a time, in
+much less processing a second of signal than `p.rx()`, on one stream:
+
+```python
+# docs: skip
+rx = rp.profile.load("lte/downlink", n_rb=50).rx(batch=20)
+for block in blocks:
+    rx(block)
+    messages = rx.take_messages()
+```
+
+The messages are those of `p.rx()`, up to `n` subframes later (LTE: up to `2n`, its front end running a batch ahead
+in a thread); a block with `flush` gets the rest. It does not go with `workers` or `parallel`. Finding a cell is not
+batched: with none on air the search is slower than the samples arrive.
+
+**Branches in processes.** A profile whose receiver branches (`lte/downlink`, `nr/downlink`) can run the steps before
+the branches here and each group of branches in a process of its own, so it goes as fast as its slowest part:
+
+```python
+# docs: skip
+with p.rx(workers=[["pbch", "pcfich"], ["pdcch", "pdcch_0", "pdcch_2"], ["pdsch"]]) as rx:
+    for out in blocks + rx:
+        messages = rx.take_messages()
+```
+
+The messages are those of `p.rx()`; output comes a few blocks late (the flush block, or `rx.drain()`, gets the rest).
+`rpps.profile.pipeline` says what else differs.
+
 **Frames in parallel.** A profile that marks its parallel region runs the work after frame sync and the header in
 batches:
 

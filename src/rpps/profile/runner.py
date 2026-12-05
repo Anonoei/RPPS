@@ -130,6 +130,24 @@ class Reporting:
         held, self._said = list(self._said), ()
         return held + self._new_messages()
 
+def _one_width(parts):
+    """Channel estimates of differing port counts (a control changed it within a block), as wide as the widest to be one
+    array: the ports a part has not got are NaN, and `_own_ports` takes them off where the block is cut again"""
+    width = max(c.shape[-1] for c in parts)
+    if all(c.shape[-1] == width for c in parts):
+        return parts
+    return [c if c.shape[-1] == width else
+            np.concatenate((c, np.full((*c.shape[:-1], width - c.shape[-1]), np.nan, c.dtype)), axis=-1) for c in parts]
+
+def _own_ports(c):
+    """A piece of a channel estimate without the trailing ports `_one_width` filled in for all of it"""
+    if c.ndim < 2 or not len(c) or not np.isnan(c[(0,)*(c.ndim - 1) + (-1,)]):
+        return c
+    width = c.shape[-1]
+    while width > 1 and np.isnan(c[..., width - 1]).all():
+        width -= 1
+    return c[..., :width]
+
 def outputs(got, branch=None):
     """The blocks of whatever a runner gave, in order: one block; a list (bursts, a detect's windows); a dict of
     branches, of which `branch` (None: the last) is taken, at whatever depth; KeyError where there is no such branch"""
@@ -324,7 +342,8 @@ class Runner(Reporting):
             elif ch.hop == i and i in ch.fwd:
                 todo.append((ch.pos, ch.seq, ch))
         todo = sorted((int(round(p)), s, ch) for p, s, ch in todo if int(round(p)) < end)
-        cuts = sorted({start, end} | {p for p, _, _ in todo if p > start})
+        idle = self._idle(slot, i, todo)
+        cuts = sorted({start, end} | {p for p, s, _ in todo if p > start and s not in idle})
         segments = list(zip(cuts[:-1], cuts[1:])) or [(start, end)]
         flush = data.flush
         ctx = dict(data.ctx)
@@ -334,9 +353,10 @@ class Runner(Reporting):
             self._retired, restarted = [], False
             while k < len(todo) and todo[k][0] <= a:
                 p, _, ch = todo[k]
-                if p < a and p < slot.in_end:
-                    self._report("late", step=slot.step.id, fields=ch.fields, at=p, applied=a)
-                self._apply(slot, ch.params[i], a)
+                if ch.seq not in idle:
+                    if p < a and p < slot.in_end:
+                        self._report("late", step=slot.step.id, fields=ch.fields, at=p, applied=a)
+                    self._apply(slot, ch.params[i], a)
                 if i in ch.back:
                     del ch.back[i]
                 else:
@@ -351,6 +371,11 @@ class Runner(Reporting):
             out = self._run_op(slot, piece, restarted)
             ctx = dict(out.ctx)
             outs.append(out)
+        for _, _, ch in todo[k:]: # (idle ones past the last cut: done here, so they go on to the slots after)
+            if i in ch.back:
+                del ch.back[i]
+            else:
+                ch.fwd.discard(i)
         out = self._join(outs)
         slot.in_end = max(slot.in_end, end)
         # Changes waiting at this slot's input go on to its output once the slot has read past them
@@ -359,6 +384,20 @@ class Runner(Reporting):
                 ch.pos, ch.hop = (slot.map.before if ch.lead else slot.map.fwd)(ch.pos), i + 1
         unplaced = {id(ch) for ch in self._fresh} # (published in this piece: their back targets are set once it is through)
         self.changes = [ch for ch in self.changes if ch.fwd or ch.back or id(ch) in unplaced]
+        return out
+
+    def _idle(self, slot, i, todo):
+        """The seqs of the changes in `todo` that would do nothing to the slot (no new operator, nothing live to set, no
+        frame to mark): a header that says each frame what it said before does not cut the blocks"""
+        out, touched = set(), set()
+        for _, seq, ch in todo:
+            params = self._given(slot.step, ch.params[i])
+            if params.keys().isdisjoint(touched): # (else an earlier one here changes what it is compared with)
+                build, again, live = self._split(slot, params)
+                if not (again or live or (build and slot.step.controls.get("name") == _ctl.LIVE)):
+                    out.add(seq)
+                    continue
+            touched.update(params)
         return out
 
     def _drop_states(self, slot):
@@ -502,6 +541,18 @@ class Runner(Reporting):
         ch.seq = self._seq
         ch.fwd, ch.hop, ch.pos = set(params), 0, pos
         ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, lead
+        self._add_change(ch)
+
+    def _add_change(self, ch):
+        """A change from outside, waiting for its position. One still untouched at the same place that sets the same
+        parameters of the same slots is dropped: this one sets them all over again (a branch that reads nothing, its
+        `select` never holding, would otherwise keep every frame's)"""
+        for k, old in enumerate(self.changes):
+            if (old.pos == ch.pos and old.origin == -1 and old.hop == 0 and old.at == ch.at and old.lead == ch.lead
+                    and not old.back and old.fwd == ch.fwd and old.params.keys() == ch.params.keys()
+                    and all(old.params[i].keys() == ps.keys() for i, ps in ch.params.items())):
+                del self.changes[k]
+                break
         self.changes.append(ch)
 
     def drive(self, sid, params, pos, key):
@@ -535,7 +586,7 @@ class Runner(Reporting):
         f = failed_of(data)
         out.failed = None if f is None else f[a:b]
         out.weights = None if data.weights is None else data.weights[a:b]
-        out.csi = None if data.csi is None else data.csi[a:b]
+        out.csi = None if data.csi is None else _own_ports(data.csi[a:b])
         return out
 
     @staticmethod
@@ -562,7 +613,7 @@ class Runner(Reporting):
         out.weights = join_weights([(o.weights, len(o)) for o in outs if len(o)])
         known = [o.csi for o in outs if len(o)]
         if known and all(c is not None for c in known):
-            out.csi = np.concatenate(known)
+            out.csi = np.concatenate(_one_width(known))
         return out
 
     # ---- changes
@@ -572,6 +623,10 @@ class Runner(Reporting):
         again, the live parameters to set on the operator it then has)"""
         st = slot.step
         params = self._given(st, params)
+        if not st.loads: # (nothing to build again from arguments: the live ones are set, unless one restarts)
+            how = st.controls
+            if _ctl.RESTART not in map(how.get, params):
+                return {}, False, {p: v for p, v in params.items() if how.get(p) == _ctl.LIVE}
         loaded = any(st.is_load_arg(p) for p in (*slot.params, *params))
         def builds(p):
             how = st.takes_change(p)

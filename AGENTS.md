@@ -52,9 +52,9 @@ Full design: the `rpps.base` docstring (model, rule, categories, contracts, grey
 
 | Path | What |
 |---|---|
-| `src/rpps/<pkg>/` | one package per category: source, signal, sync, wave, symbol, code, link, grid, profile, parallel, sequence, plan, analysis, base, math, utils, viz |
+| `src/rpps/<pkg>/` | one package per category: source, signal, sync, wave, symbol, code, link, profile, parallel, sequence, plan, analysis, base, math, utils, viz |
 | `src/rpps/<pkg>/__init__.py` | **the package's documentation** (its docstring), rendered in the API reference |
-| `config/<resource>/` | JSON definitions: constellation, pulse, filter, sequence, scramble, fec, interleave, crc, frame, header, ofdm, linktype, table, plan, profile; `tags.json` |
+| `config/<resource>/` | JSON definitions: constellation, pulse, filter, sequence, scramble, fec, interleave, crc, frame, header, ofdm, beacon, linktype, table, plan, profile; `tags.json` |
 | `csrc/rpps_native/` | C++17 kernels (pybind11), a folder per package, compiled via `units/`; the Python loop in the calling stage is the reference |
 | `docs/` | the site: guides (`docs/guide/`), examples index, contributing, roadmap; `docs/api/`, `docs/profiles/` and `docs/llms*.txt` are generated |
 | `tools/` | (`tools/README.md` says what each does) `builder.py` (setup, kernels, tests, docs, release), `gen_docs.py` (API and profile pages, llms files), benchmarks (`bench_*.py`) |

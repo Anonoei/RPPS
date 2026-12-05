@@ -1,0 +1,14 @@
+{
+  "type": "additive",
+  "comment": [
+    "NR's PDSCH scrambling (38.211 7.3.1.1): the Gold sequence of the RNTI and the cell id, c_init = RNTI 2^15 + cell",
+    "id (the SI-RNTI is 65535)"
+  ],
+  "ref": "3GPP TS 38.211 7.3.1.1",
+  "tags": ["nr"],
+  "params": {
+    "pci": {"comment": "physical cell id", "example": 17},
+    "rnti": {"default": 65535, "comment": "the RNTI the DCI was addressed to"}
+  },
+  "sequence": {"name": "lte_gold", "args": {"c_init": {"expr": "rnti*32768 + pci"}}}
+}

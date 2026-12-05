@@ -116,11 +116,12 @@ def test_load_arguments_are_checked_on_loading(defs):
         rp.profile.Profile("t", {**RATE, "controls": {"hdr": {"drive": {"rep": {"params.n": "n"}}}}})
 
 def test_a_step_built_again_shares_the_loaded_definition(defs):
-    """The definition's loads are cached, each build an operator of its own, and a new name loads with the step's args"""
+    """A step built again for the same parameters is the one built before, and a new name loads with the step's args"""
     p = rp.profile.Profile("t", {"steps": [{"code": "block", "id": "rep", "name": "test_ctl/rep", "args": {"n": 2}}]})
     step = p.steps[0]
     a, b = step.rebuild({"args.n": 3}), step.rebuild({"args.n": 3})
-    assert a.rx[0][1] is not b.rx[0][1] and a.rx[0][1].decoder is b.rx[0][1].decoder
+    assert a is b and a.rx[0][1] is not step.rx[0][1] # (built again for the same parameters: the one built before)
+    assert step.rebuild({"args.n": 4}).rx[0][1].decoder is not a.rx[0][1].decoder
     assert a.rx[0][1].load_args == {"n": 3} and a.rx[0][1].d_den == 3 and step.rx[0][1].d_den == 2
     op = a.rx[0][1]
     op.control(name="test_ctl/rep")

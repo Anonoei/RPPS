@@ -166,3 +166,42 @@ def test_a_stage_has_its_own_paths(hf, monkeypatch):
         d.meta.stream.det = Detection(mod="qpsk", baud=1e6, sps=1.0)
         d + rp.sync.AcquireFEC(skip=0, paths=paths)
     assert seen == [("my-hf",), ("builtin",), None]
+
+
+# ---- locate: a file's parts come from the scan, not from path arithmetic per call
+
+def test_locate_parts_equal_the_folders_below_the_root():
+    for domain, ref in (("scramble", "additive/lte_pdcch"), ("crc", "crc16_xmodem"), ("profile", "lte/downlink")):
+        file, parts = _config.locate(domain, ref)
+        root = next(r for r in _config.layers(domain) if r in file.parents)
+        assert parts == file.relative_to(root).with_suffix("").parts
+
+
+def test_locate_finds_a_file_written_after_the_first_lookup_and_forgets_it_removed(tmp_path):
+    root = tmp_path / "mine"
+    assert _config.locate("crc", "late_one", path=root) == (None, None)
+    f = write(root, "late_one", {"base": "crc", "comment": "x"})
+    file, parts = _config.locate("crc", "late_one", path=root)
+    assert file == f and parts == ("late_one",)
+    f.unlink()
+    assert _config.locate("crc", "late_one", path=root) == (None, None)
+
+
+def test_locate_ambiguous_bare_name_still_raises(tmp_path):
+    root = tmp_path / "mine"
+    write(root, "a/same", {"comment": "x"})
+    write(root, "b/same", {"comment": "x"})
+    with pytest.raises(ConfigError, match="ambiguous"):
+        _config.locate("crc", "same", path=root)
+    assert _config.locate("crc", "a/same", path=root)[1] == ("a", "same")
+
+
+def test_locate_does_no_path_arithmetic_per_call(monkeypatch):
+    import pathlib
+    _config.locate("scramble", "additive/lte_pdcch")
+    calls = []
+    real = pathlib.PurePath.relative_to
+    monkeypatch.setattr(pathlib.PurePath, "relative_to", lambda self, *a, **k: calls.append(1) or real(self, *a, **k))
+    for _ in range(20):
+        _config.locate("scramble", "additive/lte_pdcch")
+    assert not calls

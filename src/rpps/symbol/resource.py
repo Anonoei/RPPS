@@ -29,6 +29,8 @@ A group says which cells, their role, and what the known ones hold:
      "value": 1 | [re, im],   or "values": [...]  or "phases": [...], "order": 4    (one for each carrier selected)
      or "phases": "an expression", "order": 1024,    each cell's phase by formula (below), in 1/order of a turn
      or "sequence": "name", "args": {...}, "index": "k + 852", "map": [1, -1],      a sequence's items (rpps.sequence)
+     "bits": 2,                                                    items of that many bits (from bit index*bits) pick the
+                                                                   value from "map" (2**bits of them: a QPSK pair)
      "times": [{value keys}, ...],                                 factors (a polarity from one sequence, symbol by symbol)
      "boost": "4/3",                                               amplitude factor (a number or an expression)
      "word": {"header": name, "fields": {field: expression},       a signalling word sent differentially along the
@@ -37,6 +39,14 @@ A group says which cells, their role, and what the known ones hold:
                                                                    params and "values"; its CRC made), one a symbol from
                                                                    symbol 1, a 1 turning the cells' value over from there
                                                                    on (0: no word)
+     "rank": "(i - 462) % 600",    data cells: the order they are taken in, by rank, then carrier (a standard that counts a
+                                   channel's cells from inside the band, wrapping round); a cell with no rank has 0
+     "frame_rank": "i0*14 + l",    data cells: the order across the frame's symbols (`ResourceMap.frame_order`), by rank then as given
+     "units": {"by": "i // 4",     the cells as units (a resource element group): `by` gives a cell's unit, those of a symbol that
+               "except": [maps],   share one make it; the units a listed map's data cells are in are dropped, `keep`
+               "keep": "u % 2 == 0"}   (over u, the unit's number among those that remain in its symbol, n how many remain and
+                                   counts, how many remain in each symbol of the frame) chooses among the rest; i0, the unit's
+                                   first cell's carrier, and q, its `by`, are names for `rank` and `frame_rank`
      "raw": true}                  the group's "carriers" are left as received by the pilot equalizer: their data is read
                                    differentially, and no pilots near enough say their channel (`ResourceMap.raw`)
 
@@ -72,7 +82,7 @@ from . import settings
 DATA, PILOT, TRAINING, RESERVED, NULL = range(5)
 ROLES = ("data", "pilot", "training", "reserved", "null")
 _GROUP_KEYS = {"role", "symbols", "carriers", "where", "value", "values", "phases", "order", "sequence", "args", "index",
-               "map", "times", "boost", "raw", "word", "comment"}
+               "map", "bits", "times", "boost", "raw", "word", "rank", "units", "frame_rank", "comment"}
 _VALUE_KEYS = ("value", "values", "phases", "sequence")
 
 class Cells(NamedTuple):
@@ -166,7 +176,8 @@ class ResourceMap:
             names = {**self.params, "k": self.active, "i": np.arange(len(self.active))}
             degrees = np.broadcast_to(self._eval(turn, names, f"{name} turn"), (len(self.active),))
             self.turn = np.exp(1j*np.pi/180*degrees.astype(float))
-        self._kept, self._sequences, self._words = {}, {}, {}
+        self._kept, self._sequences, self._words, self._frank, self._except = {}, {}, {}, {}, {}
+        self._frame_ranked = False
         for l in range(min(self.cycle_end, 8)): # Mistakes show at load, not mid-stream
             self.symbol(l)
 
@@ -243,46 +254,149 @@ class ResourceMap:
         n = len(self.active)
         roles = np.zeros(n, np.int8)
         values = np.zeros(n, np.complex128)
+        rank, ranked, frank = np.zeros(n), False, np.zeros(n)
         names = {**self.params, "l": l, "m": m, "s": key, "k": self.active, "i": np.arange(n)}
         for j, g in enumerate(self.groups):
             where = f"{self.name} cells {j}"
-            sym = g.get("symbols")
-            if sym is not None:
-                inside = l in (range(int(sym["from"]), int(sym.get("to", 1 << 62)), int(sym.get("step", 1)))
-                               if isinstance(sym, dict) else _span(sym, where, False))
-                if not inside:
-                    continue
-            if "carriers" in g:
-                k = np.array(_span(g["carriers"], where, True), dtype=np.int64)
-                at = np.minimum(np.searchsorted(self.active, k), n - 1)
-                found = self.active[at] == k
-                if not found.all():
-                    if isinstance(g["carriers"], list):
-                        raise ConfigError(f"{where}: carriers {k[~found][:8].tolist()} are not active")
-                    at = at[found] # (a range may step over carriers left out)
+            at = self._candidates(g, l, names, where)
+            if at is None:
+                continue
+            if "units" in g:
+                at, names_at = self._units(j, g, key, l, m, at, names, where)
             else:
-                at = np.arange(n)
-            if "where" in g:
-                keep = np.broadcast_to(self._eval(g["where"], names, where), (n,)).astype(bool)
-                at = at[keep[at]]
+                names_at = names
             role = ROLES.index(g["role"])
             has = any(k in g for k in (*_VALUE_KEYS, "boost", "times")) or bool(g.get("word"))
             if role in (DATA, NULL) and has:
                 raise ConfigError(f"{where}: {g['role']} cells hold no known value")
             if role in (PILOT, TRAINING) and not any(k in g for k in _VALUE_KEYS):
                 raise ConfigError(f"{where}: {g['role']} cells need a value: one of {_VALUE_KEYS}")
+            if "rank" in g:
+                if role != DATA:
+                    raise ConfigError(f"{where}: rank is the order of data cells, not of {g['role']} cells")
+                rank[at] = self._each(g["rank"], at, names_at, where)
+                ranked = True
+            if "frame_rank" in g:
+                if role != DATA:
+                    raise ConfigError(f"{where}: frame_rank is the order of data cells, not of {g['role']} cells")
+                frank[at] = self._each(g["frame_rank"], at, names_at, where)
+                self._frame_ranked = True
             roles[at] = role
             values[at] = self._values(g, at, names, where) if has else 0
             if g.get("word"):
                 values[at] *= self._word(j, g["word"], l, m, where)
         data = np.flatnonzero(roles == DATA)
+        if ranked: # (in increasing rank, equal ranks by carrier)
+            data = data[np.argsort(rank[data], kind="stable")]
         pilots = np.flatnonzero((roles == PILOT) | (roles == TRAINING))
         if np.any(values[pilots] == 0):
             raise ConfigError(f"{self.name} symbol {l}: a pilot cell with the value 0")
         out = Cells(roles, values, data, pilots, np.flatnonzero(roles == TRAINING))
         for a in out:
             a.flags.writeable = False
+        self._frank[key] = frank[data]
         return out
+
+    def _candidates(self, g, l, names, where):
+        """The carriers (indices into the active ones) a group's `symbols`, `carriers` and `where` pick in symbol l, or None
+        when the group is not in this symbol"""
+        n = len(self.active)
+        sym = g.get("symbols")
+        if sym is not None:
+            inside = l in (range(int(sym["from"]), int(sym.get("to", 1 << 62)), int(sym.get("step", 1)))
+                           if isinstance(sym, dict) else _span(sym, where, False))
+            if not inside:
+                return None
+        if "carriers" in g:
+            k = np.array(_span(g["carriers"], where, True), dtype=np.int64)
+            at = np.minimum(np.searchsorted(self.active, k), n - 1)
+            found = self.active[at] == k
+            if not found.all():
+                if isinstance(g["carriers"], list):
+                    raise ConfigError(f"{where}: carriers {k[~found][:8].tolist()} are not active")
+                at = at[found] # (a range may step over carriers left out)
+        else:
+            at = np.arange(n)
+        if "where" in g:
+            keep = np.broadcast_to(self._eval(g["where"], names, where), (n,)).astype(bool)
+            at = at[keep[at]]
+        return at
+
+    def _units(self, j, g, key, l, m, at, names, where):
+        """A group's cells in units (a resource element group of a standard, a bundle): `at`, kept to the units that stay
+        (the `units` of the group, see the module), and the expression names of the cells that stay: u, i0 and n as there"""
+        spec = g["units"]
+        if not isinstance(spec, dict) or set(spec) - {"by", "except", "keep", "comment"} or "by" not in spec:
+            raise ConfigError(f"{where}: units is {{\"by\": expression, \"except\": [maps], \"keep\": expression}}, not {spec!r}")
+        ids, firsts, remain = self._unit_cells(j, g, key, l, at, names, where)
+        counts = None
+        if "counts" in str(spec.get("keep", "")):
+            counts = [len(self._unit_cells(j, g, m*self.frame + q if self.frame else q, q, None, None, where)[2])
+                      for q in range(self.frame or self.cycle_end)]
+        keepers = np.arange(len(remain))
+        if "keep" in spec:
+            unit_names = {**self.params, "l": l, "m": m, "s": key, "u": np.arange(len(remain)), "n": len(remain), "counts": counts}
+            keepers = np.flatnonzero(np.broadcast_to(self._eval(spec["keep"], unit_names, f"{where} units keep"),
+                                                     (len(remain),)).astype(bool))
+        kept = {int(remain[u]): u for u in keepers}
+        stay = np.array([c for c, uid in zip(at, ids) if int(uid) in kept], dtype=np.int64)
+        u_of, i0_of, q_of = (np.zeros(len(self.active), np.int64) for _ in range(3))
+        for c, uid in zip(at, ids):
+            if int(uid) in kept:
+                u_of[c], i0_of[c], q_of[c] = kept[int(uid)], firsts[int(uid)], uid
+        return stay, {**names, "u": u_of, "i0": i0_of, "q": q_of, "n": len(remain)}
+
+    def _unit_cells(self, j, g, key, l, at, names, where):
+        """(unit id of each cell of `at`, first carrier of each unit, the units that remain: those no excepted map's data
+        cell is in), for symbol l. `at` None: the group's cells of that symbol are worked out here"""
+        n = len(self.active)
+        if at is None:
+            lnames = {**self.params, "l": l, "m": key//self.frame if self.frame else 0, "s": key, "k": self.active, "i": np.arange(n)}
+            at = self._candidates(g, l, lnames, where)
+            names = lnames
+            if at is None:
+                return np.zeros(0, np.int64), {}, np.zeros(0, np.int64)
+        by = g["units"]["by"]
+        ids = np.broadcast_to(np.asarray(self._eval(by, names, f"{where} units by")), (n,))[at].astype(np.int64)
+        firsts = {}
+        for c, uid in zip(at, ids):
+            firsts.setdefault(int(uid), int(c))
+        blocked = set()
+        for other in self._excepted(j, g, where):
+            if other.frame != self.frame or other.frames != self.frames:
+                raise ConfigError(f"{where}: units except {other.name!r}, which has another frame structure")
+            theirs = np.zeros(n, bool)
+            theirs[other.symbol(key).data] = True
+            blocked |= {int(uid) for c, uid in zip(at, ids) if theirs[c]}
+        remain = np.array([uid for uid in firsts if uid not in blocked], dtype=np.int64)
+        return ids, firsts, remain
+
+    def _excepted(self, j, g, where):
+        """The maps a group's units are not in (loaded with this map's parameters)"""
+        got = self._except.get(j)
+        if got is None:
+            got = []
+            for ref in g["units"].get("except", ()):
+                if isinstance(ref, str):
+                    file = _config.find("ofdm", ref)
+                    declared = set(_config.read(file).get("params") or {}) if file is not None else set()
+                    got.append(load_map(ref, **{k: v for k, v in self.params.items() if k in declared}))
+                else:
+                    got.append(load_map(ref, **self.params))
+            self._except[j] = got
+        return got
+
+    def frame_order(self, m=0):
+        """How the data cells of frame m of the cycle, symbol after symbol as `Carriers` gives them, are put in the order the
+        map's `frame_rank` says (increasing, ties as they are): an index array over those cells, or None when no group has one"""
+        if not self.frame:
+            return None
+        keys = [m*self.frame + l for l in range(self.frame)]
+        for k in keys:
+            self.symbol(k)
+        if not self._frame_ranked:
+            return None
+        return np.argsort(np.concatenate([self._frank[k] for k in keys]), kind="stable")
 
     @staticmethod
     def _eval(expr, names, where):
@@ -357,10 +471,12 @@ class ResourceMap:
 
     def _sequence(self, g, at, names, where):
         from .. import sequence
-        key = (g["sequence"], repr(g.get("args", {})))
+        args = {k: (int(self._eval(v["calc"], names, f"{where} args {k}")) if isinstance(v, dict) and "calc" in v else v)
+                for k, v in g.get("args", {}).items()} # (a "calc": worked out for this symbol)
+        key = (g["sequence"], repr(args))
         s = self._sequences.get(key)
         if s is None:
-            s = self._sequences[key] = sequence.load(g["sequence"], **g.get("args", {}))
+            s = self._sequences[key] = sequence.load(g["sequence"], **args)
         if "index" not in g:
             raise ConfigError(f"{where}: a sequence needs the `index` of each cell's item")
         index = np.asarray(self._each(g["index"], at, names, where), dtype=np.int64)
@@ -372,11 +488,18 @@ class ResourceMap:
         if hasattr(s, "value"): # A word
             bits = np.asarray(s.bits, np.int64)
             index = index % len(bits)
+            n = 1
         else:
-            bits = np.asarray(s.bits(int(index.max(initial=0)) + 1), np.int64)
+            n = int(g.get("bits", 1))
+            bits = np.asarray(s.bits((int(index.max(initial=0)) + 1)*n), np.int64)
         values = g.get("map", [1, -1])
         values = np.array([complex(*a) if isinstance(a, (list, tuple)) else complex(a) for a in values])
-        return values[bits[index]]
+        if len(values) != 2**n:
+            raise ConfigError(f"{where}: {n} bits a cell pick one of {2**n} values, `map` has {len(values)}")
+        if n == 1:
+            return values[bits[index]]
+        pairs = bits[index[:, None]*n + np.arange(n)] # (cells, n): the first bit the most significant
+        return values[pairs @ (1 << np.arange(n - 1, -1, -1))]
 
     def grid(self, l):
         """The known values of symbol l on all n_fft bins, as sent ("turn"; data and empty cells 0)"""

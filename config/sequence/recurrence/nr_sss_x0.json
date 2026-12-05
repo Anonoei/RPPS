@@ -1,0 +1,10 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "NR secondary synchronization signal's first m-sequence (3GPP TS 38.211 7.4.2.3.1):",
+    "x0(i+7) = x0(i+4) + x0(i) from [x(6) .. x(0)] = 0000001 (config/sequence/compose/nr_sss)"
+  ],
+  "ref": "3GPP TS 38.211 7.4.2.3.1",
+  "tags": ["nr"],
+  "sequences": [{"length": 7, "taps": [0, 4], "init": [1, 0, 0, 0, 0, 0, 0]}]
+}

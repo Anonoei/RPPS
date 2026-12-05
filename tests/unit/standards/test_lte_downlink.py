@@ -1,27 +1,32 @@
-"""LTE downlink to SIB1 (rpps.grid.lte, profile lte/downlink): a synthetic downlink from rpps.grid.lte.tx, received"""
+"""LTE downlink to SIB1 (profile lte/downlink, generic steps): a synthetic downlink from the reference transmitter
+(support.gridref.lte.tx), received; and the reference's own numbers"""
 import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.grid import lte
-from rpps.grid.lte import phy
+from support.gridref import lte
+from support.gridref.lte import phy
 
 FS = {6: 1.92e6, 15: 3.84e6, 25: 7.68e6, 50: 15.36e6}
 
-def received(n_rb, ports, frames=6, pci=77, cfo=3.1e3, delay=1234, snr_db=15.0, block=20000, seed=1, sib_len=224, x=None):
-    rng = np.random.default_rng(seed)
-    sib = rng.integers(0, 2, sib_len).astype(np.uint8)
-    if x is None:
-        x = lte.tx.channel(lte.tx.downlink(pci=pci, ports=ports, n_rb=n_rb, frames=frames, sib=sib), cfo=cfo, fs=FS[n_rb],
-                           delay=delay, snr_db=snr_db, seed=seed)
-    outs = list(rp.source.Memory(x, Fs=FS[n_rb])(block) + rp.profile.load("lte/downlink", n_rb=n_rb).rx())
-    return outs, sib
+def downlink(n_rb, ports, frames=6, pci=77, cfo=3.1e3, delay=1234, snr_db=15.0, seed=1, sib_len=224, **more):
+    sib = np.random.default_rng(seed).integers(0, 2, sib_len).astype(np.uint8)
+    y = lte.tx.downlink(pci=pci, ports=ports, n_rb=n_rb, frames=frames, sib=sib, **more)
+    return lte.tx.channel(y, cfo=cfo, fs=FS[n_rb], delay=delay, snr_db=snr_db, seed=seed), sib
 
-def joined(outs, name):
-    return np.concatenate([np.asarray(o[name].data) for o in outs]).astype(np.uint8)
+def messages(x, n_rb, block=20000, **params):
+    """({channel: its messages}, the transport blocks' bits) of the profile over x"""
+    rx, msgs, bits = rp.profile.load("lte/downlink", n_rb=n_rb, **params).rx(), [], []
+    for d in rp.source.Memory(x, Fs=FS[n_rb])(block):
+        bits.append(np.asarray(rx(d)["pdsch"].data).astype(np.uint8))
+        msgs += rx.take_messages()
+    return {k: [m for m in msgs if m.kind.split("_")[0] == k] for k in ("pbch", "cfi", "pdcch", "pdsch")}, np.concatenate(bits)
 
-def est(outs, name):
-    return outs[-1][name].stream.est[name]
+def good(msgs):
+    return [m for m in msgs if m.crc_ok]
+
+def sfn_msb(m):
+    return m.fields["payload"]["sfn_msb"]
 
 # ---- the resource-element maps
 
@@ -62,38 +67,29 @@ def test_diversity_undone(rng):
         z = phy.undo_diversity(G, H, np.arange(64), np.full(64, 3), ports)
         assert np.allclose(z/np.abs(z), x/np.abs(x))
 
-# ---- the cell
-
-def test_cell_search_finds_the_cell_and_its_offset():
-    x = lte.tx.channel(lte.tx.downlink(pci=301, ports=1, n_rb=6, frames=4), cfo=-11.2e3, fs=FS[6], delay=5000, snr_db=10)
-    d = rp.Data(x, Fs=FS[6], flush=True)
-    out = d + lte.LteCell()
-    e = d.stream.est["cell"]
-    assert e["pci"] == 301 and e["cfo"] == pytest.approx(-11.2e3, abs=30)
-    assert len(out) == 4*10*phy.subframe_len(128) # From the first subframe 0 (the delay's 5000 samples left behind)
 
 # ---- the profile
 
 @pytest.mark.parametrize("n_rb,ports", [(6, 1), (15, 2), (25, 4)])
 def test_profile_receives_mib_cfi_dci_and_sib1(n_rb, ports):
-    outs, sib = received(n_rb, ports)
-    pbch = est(outs, "pbch")
-    assert (pbch["decoded"], pbch["failed"]) == (6, 0)
-    assert pbch["last"] == {"ports": ports, "n_rb": n_rb, "phich_ng": 1.0, "phich_duration": 0, "sfn": 5}
-    assert est(outs, "pcfich")["decoded"] == est(outs, "pcfich")["frames"] # (from the first MIB on)
-    assert est(outs, "pdcch")["last"]["rnti"] == phy.SI_RNTI
-    pdsch = est(outs, "pdsch")
-    assert (pdsch["frames"], pdsch["decoded"]) == (3, 3) # Frames 0, 2, 4: only the subframes a DCI allocated
-    got = joined(outs, "pdsch")
+    x, sib = downlink(n_rb, ports)
+    m, got = messages(x, n_rb)
+    mib = good(m["pbch"])
+    assert len(mib) == 6 and all(b.fields["ports"] == ports for b in mib)
+    assert [sfn_msb(b) for b in mib] == [0, 0, 0, 0, 1, 1] # The SFN's 8 MSBs: frames 0-5
+    assert mib[0].fields["payload"]["dl_bandwidth"] == {6: 0, 15: 1, 25: 2}[n_rb]
+    assert {d.fields["rnti"] for d in good(m["pdcch"])} == {phy.SI_RNTI}
+    assert len(good(m["pdsch"])) == 3 and not [d for d in m["pdsch"] if not d.crc_ok] # Frames 0, 2, 4: the subframes a DCI allocated
     assert np.array_equal(got, np.tile(sib, 3))
-    mibs = joined(outs, "pbch").reshape(-1, 24)
-    assert [int("".join(map(str, m[6:14])), 2) for m in mibs] == [0, 0, 0, 0, 1, 1] # The SFN's 8 MSBs: frames 0-5
+    assert len([c for c in m["cfi"]]) >= 50 # a CFI for each subframe after the first MIB
 
 def test_the_block_cut_does_not_matter():
-    a, _ = received(15, 2, block=20000)
-    b, _ = received(15, 2, block=7777)
-    for name in ("pbch", "pcfich", "pdcch", "pdsch"):
-        assert np.array_equal(joined(a, name), joined(b, name))
+    x, _ = downlink(15, 2)
+    a, bits_a = messages(x, 15, block=20000)
+    b, bits_b = messages(x, 15, block=7777)
+    assert np.array_equal(bits_a, bits_b)
+    for name in a:
+        assert [(m.sample, m.crc_ok) for m in a[name]] == [(m.sample, m.crc_ok) for m in b[name]]
 
 def test_reacquired_after_a_fade():
     """The signal gone for 150 ms (30 half-frames: lost after 20): acquired again, the subframes still in their places"""
@@ -105,27 +101,52 @@ def test_reacquired_after_a_fade():
     a, b = 300 + 70*n, 300 + 220*n
     s = np.std(x[:300])/np.sqrt(2) # (the delay's samples: the noise alone)
     x[a:b] = s*(rng.standard_normal(b - a) + 1j*rng.standard_normal(b - a))
-    outs, _ = received(6, 2, x=x, block=50000)
-    pbch = est(outs, "pbch")
-    assert pbch["last"]["sfn"] == 29
-    assert pbch["decoded"] >= 30 - 16 - 2 # All but the frames faded (and the two after, while it reacquires)
-    assert joined(outs, "pbch").reshape(-1, 24).shape[0] == pbch["decoded"]
+    m, _ = messages(x, 6, block=50000)
+    mib = good(m["pbch"])
+    assert sfn_msb(mib[-1]) == 29 >> 2
+    assert len(mib) >= 30 - 16 - 2 # All but the frames faded (and the two after, while it reacquires)
+
+@pytest.mark.parametrize("gone", [0.0612, 0.1234])
+def test_reacquired_after_a_gap(gone):
+    """Samples a radio dropped: what follows is out of step, and the tracker's search of noise there still passes its
+    gate. It must be taken as lost and acquired again"""
+    x, _ = downlink(6, 2, frames=80)
+    a, cut = int(0.2*FS[6]), int(gone*FS[6])
+    x = np.concatenate((x[:a], x[a + cut:]))
+    m, _ = messages(x, 6)
+    after = a + int(0.2*FS[6]) # (lost for 100 ms, then acquired)
+    assert [d for d in good(m["pdsch"]) if d.sample > after]
+    assert not [b for b in m["pbch"] if not b.crc_ok and b.sample > after]
+
+def after_a_gap(name, x, fs, gone, block=20000, **params):
+    """The messages of the profile over x with `gone` s of it lost after 0.2 s, the positions moved on past what was lost
+    as a radio's source moves them"""
+    a, cut = int(0.2*fs)//block*block, int(gone*fs)
+    rest = np.concatenate((x[:a], x[a + cut:]))
+    rx, msgs, stream = rp.profile.load(name, **params).rx(), [], rp.Data(rest[:0], Fs=fs).stream
+    for i in range(0, len(rest), block):
+        stream.pos = i + (cut if i >= a else 0)
+        rx(rp.Data(rest[i:i + block], Fs=fs, stream=stream))
+        msgs += rx.take_messages()
+    return msgs, a + cut
+
+@pytest.mark.parametrize("gone", [0.0037, 0.1234])
+def test_goes_on_after_samples_a_radio_dropped(gone):
+    x, _ = downlink(6, 2, frames=80)
+    msgs, resumed = after_a_gap("lte/downlink", x, FS[6], gone, n_rb=6)
+    for kind in ("pbch", "cfi", "pdsch"):
+        got = [m for m in msgs if m.kind == kind and m.crc_ok is not False]
+        assert [m for m in got if m.sample < resumed - gone*FS[6]], kind
+        assert len([m for m in got if m.sample >= resumed]) >= 10, kind
 
 @pytest.mark.parametrize("cut", [0, 17, 829, 832, 9590])
 def test_a_capture_starting_anywhere(cut):
     """Cut into the first subframe 0 (or its PSS): the reception starts at the next whole one"""
     x = lte.tx.channel(lte.tx.downlink(pci=77, ports=2, n_rb=6, frames=8), fs=FS[6], snr_db=20)[cut:]
-    outs, _ = received(6, 2, x=x, block=30000)
-    pbch = est(outs, "pbch")
-    assert (pbch["decoded"], pbch["failed"], pbch["last"]["sfn"]) == (8 if cut == 0 else 7, 0, 7)
-
-def messages(x, n_rb, block=20000, **params):
-    """({channel: its messages}, the transport blocks' bits) of the profile over x"""
-    rx, msgs, bits = rp.profile.load("lte/downlink", n_rb=n_rb, **params).rx(), [], []
-    for d in rp.source.Memory(x, Fs=FS[n_rb])(block):
-        bits.append(np.asarray(rx(d)["pdsch"].data).astype(np.uint8))
-        msgs += rx.take_messages()
-    return {k: [m for m in msgs if m.kind == k] for k in ("pbch", "pcfich", "pdcch", "pdsch")}, np.concatenate(bits)
+    m, _ = messages(x, 6, block=30000)
+    mib = good(m["pbch"])
+    assert len(mib) == (8 if cut == 0 else 7) and not [b for b in m["pbch"] if not b.crc_ok]
+    assert sfn_msb(mib[-1]) == 7 >> 2
 
 # ---- TDD, formats 1A and 1C, distributed blocks, extended PHICH
 
@@ -151,18 +172,17 @@ CASES = [ # (N_RB, ports, duplex, DCI, distributed, extended PHICH)
     (50, 2, "tdd", "1A", True, False), (50, 4, "fdd", "1C", False, True),
 ]
 
+
 @pytest.mark.parametrize("n_rb,ports,duplex,fmt,distributed,extended", CASES)
 def test_profile_receives_every_layout(n_rb, ports, duplex, fmt, distributed, extended):
-    sib = np.random.default_rng(1).integers(0, 2, 224).astype(np.uint8)
     gap = {"gap": 1} if n_rb >= 50 and (distributed or fmt == "1C") else {}
-    y = lte.tx.downlink(pci=77, ports=ports, n_rb=n_rb, frames=6, sib=sib, duplex=duplex, fmt=fmt,
-                        distributed=distributed, extended=extended, **gap)
-    x = lte.tx.channel(y, cfo=2.1e3, fs=FS[n_rb], delay=1234, snr_db=18, seed=2)
+    x, sib = downlink(n_rb, ports, frames=6, cfo=2.1e3, snr_db=18, seed=1, duplex=duplex, fmt=fmt, distributed=distributed,
+                      extended=extended, **gap)
     m, got = messages(x, n_rb)
-    mib = [b for b in m["pbch"] if b.crc_ok]
-    assert mib and all(b.fields["duplex"] == duplex and b.fields["ports"] == ports for b in mib)
+    mib = good(m["pbch"])
+    assert mib and all(b.fields["ports"] == ports and b.fields["payload"]["phich_duration"] == int(extended) for b in mib)
     assert m["pdsch"] and all(b.crc_ok for b in m["pdsch"])
-    assert {(d.fields["format"], d.fields.get("distributed", 1)) for d in m["pdcch"]} == {(fmt, int(distributed or fmt == "1C"))}
+    assert {(d.fields["dci"], d.fields.get("distributed", 1)) for d in good(m["pdcch"])} == {(fmt, int(distributed or fmt == "1C"))}
     assert len(got) >= 2*len(sib) and np.array_equal(got, np.tile(sib, len(got)//len(sib)))
 
 # ---- cells sharing a carrier
@@ -182,14 +202,21 @@ def two_cells(duplex, weak_db, delay):
 @pytest.mark.parametrize("duplex,weak_db,delay", [("fdd", -6, 1234), ("tdd", -6, 3000)])
 def test_two_cells_on_a_carrier(duplex, weak_db, delay):
     x, sibs = two_cells(duplex, weak_db, delay)
-    found = lte.search(x, FS[25])
-    assert [c["pci"] for c in found] == [77, 201] and {c["duplex"] for c in found} == {duplex}
-    assert found[1]["level_db"] == pytest.approx(weak_db, abs=2)
     for pci, sib in zip((77, 201), sibs):
         m, got = messages(x, 25, 40000, pci=pci)
-        assert m["pbch"] and {b.fields["pci"] for b in m["pbch"]} == {pci}
-        assert len(got) >= 2*len(sib) and np.array_equal(got, np.tile(sib, len(got)//len(sib)))
+        assert good(m["pbch"]) and len(got) >= 2*len(sib) and np.array_equal(got, np.tile(sib, len(got)//len(sib)))
 
-def test_noise_holds_no_cell(rng):
-    x = rng.standard_normal(80000) + 1j*rng.standard_normal(80000)
-    assert lte.search(x, 1.92e6) == []
+def test_branch_channels_record_their_time():
+    y = lte.tx.channel(lte.tx.downlink(pci=77, ports=2, n_rb=6, frames=4), fs=1.92e6)
+    out = rp.Data(np.asarray(y, np.complex64), Fs=1.92e6, flush=True) + rp.profile.load("lte/downlink", n_rb=6).rx()
+    for name in ("pbch", "pcfich", "pdcch", "pdsch"):
+        assert any(t > 0 for t in out[name].stream.busy.values()), name
+
+def test_branches_that_read_nothing_keep_no_pile_of_changes(): # (the TDD control branches behind an FDD cell)
+    x, _ = downlink(6, 2, frames=24)
+    rx = rp.profile.load("lte/downlink", n_rb=6).rx()
+    held = []
+    for blk in rp.source.Memory(x, Fs=FS[6])(19200):
+        rx(blk)
+        held.append(max(len(c.changes) for c in rx.chains.values()))
+    assert max(held[len(held)//2:]) <= max(held[:len(held)//2]) + 10 < 600

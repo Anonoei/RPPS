@@ -105,6 +105,15 @@ class viterbi(_code):
             out = out[:max(0, len(out)-(self.con-1))]
         return out.astype(bool)
 
+    def batch_key(self, n):
+        """Inputs of `n` soft bits, each one word, of decoders with the same key decode in one `decode_batch`, each as
+        decode() does it (None: not so, a decoder that carries its path from one call to the next)"""
+        if self.termination != "tailbiting":
+            return None
+        return ("viterbi", self.patterns.tobytes(), self._pred.tobytes(), self._pat.tobytes(),
+                None if self.puncture is None else (self.puncture.shape, self.puncture.tobytes()),
+                None if self.invert is None else self.invert.tobytes())
+
     def decode_batch(self, words, soft=None, gpu=None):
         """Words (W, L), each decoded as a frame of its own: decisions (W, T), the same as decode() on each row. In C++
         (rpps._native.viterbi_batch) on several threads; a loop over decode() without the kernels. gpu: on that backend

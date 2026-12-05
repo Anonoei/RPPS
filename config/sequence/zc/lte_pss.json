@@ -1,0 +1,13 @@
+{
+  "type": "zc",
+  "comment": [
+    "LTE primary synchronization signal (3GPP TS 36.211 6.11.1.1): a Zadoff-Chu sequence of length 63, root 25, 29 or",
+    "34 by the cell's N_ID2, without its middle element (it would sit on the DC subcarrier): 62 values"
+  ],
+  "ref": "3GPP TS 36.211 6.11.1.1",
+  "tags": ["lte"],
+  "params": {"n_id2": {"comment": "the cell's N_ID2, 0..2", "example": 0}},
+  "root": {"expr": "[25, 29, 34][n_id2]"},
+  "length": 63,
+  "drop": 31
+}

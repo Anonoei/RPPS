@@ -1,0 +1,6 @@
+{
+  "comment": [
+    "One port and no diversity: each symbol sent as it is, taken off its channel (a cell with one antenna port)"
+  ],
+  "matrix": [["s0"]]
+}

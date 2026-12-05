@@ -1,0 +1,11 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "LTE secondary synchronization signal's m-sequence s (3GPP TS 36.211 6.11.2.1):",
+    "x(i+5) = x(i+2) + x(i) from x(0..4) = 0, 0, 0, 0, 1. Period 31;",
+    "the SSS takes it as 1 - 2 x(i), cyclically shifted (config/sequence/compose/lte_sss)"
+  ],
+  "ref": "3GPP TS 36.211 6.11.2.1",
+  "tags": ["lte"],
+  "sequences": [{"length": 5, "taps": [0, 2], "init": [0, 0, 0, 0, 1]}]
+}

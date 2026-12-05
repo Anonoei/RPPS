@@ -63,6 +63,18 @@ class ratematch(_code):
         n = 3*self.D
         return np.concatenate([w[self.index] for w in x[:len(x)//n*n].reshape(-1, n)]) if len(x) >= n else x[:0]
 
+    def batch_key(self, n):
+        """Inputs of `n` soft bits that are each one word, of coders with the same key, decode in one `decode_batch`
+        (None: not so)"""
+        return ("ratematch", 3*self.D, self.index.tobytes()) if n == self.E else None
+
+    def decode_batch(self, words, soft=None):
+        """Words (W, E) of LLRs -> (W, 3 D), each as decode() gives it"""
+        llr = as_llr(words, soft)
+        W, n = len(llr), 3*self.D
+        at = (self.index[None, :] + n*np.arange(W)[:, None]).reshape(-1)
+        return np.bincount(at, weights=llr.reshape(-1), minlength=n*W).reshape(W, n)
+
     def _decode(self, values, soft=None):
         llr = as_llr(values, soft)
         out = []

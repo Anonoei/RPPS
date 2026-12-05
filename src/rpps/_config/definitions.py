@@ -166,7 +166,7 @@ def merge(parent, child):
         else:
             out[k] = v
     return out
-STEP_KINDS = ("signal", "sync", "wave", "symbol", "code", "link", "grid", "branch") # The keys that say what a step is
+STEP_KINDS = ("signal", "sync", "wave", "symbol", "code", "link", "branch") # The keys that say what a step is
 
 def step_id(step):
     """A profile step's id: its "id", else its kind ({"sync": "timing"}: "timing"), as a profile names it"""

@@ -417,7 +417,7 @@ class Profile:
 
     # ---- runners
 
-    def rx(self, start=Rep.SAMPLES, applied=(), parallel=None, source=None, kinds=None, progress=None):
+    def rx(self, start=Rep.SAMPLES, applied=(), parallel=None, source=None, kinds=None, progress=None, workers=None, batch=None):
         """Receive runner. start: the representation the source gives (a demodulator's timed symbols are SYMBOLS): the steps
         before it are skipped. applied: sync kinds the source has done already (`{"timing"}`): skipped too.
         source: an rp.source.Source, which says both (its REP and APPLIED).
@@ -427,10 +427,25 @@ class Profile:
         steps they need run (`needed`): branches none of them needs are not built, a chain ends at its last needed step
         (the runner's output is that step's). A parallel region runs whole or not at all: not when none of it is needed
         progress: called with an rp.events.StreamEvent as the runner works: frames, sync, codes, bursts (rpps.events)
+        workers: for a receiver that branches: its branches in processes of their own, a number of them or the groups of
+        branch names (rpps.profile.pipeline). `close()` the receiver, or use it in a `with`
 
         A profile with "detect" gives a DetectRunner (rpps.profile.detect), unless `load` was given every param it finds"""
         if source is not None:
             start, applied = source.REP, source.APPLIED
+        if batch is not None:
+            if parallel is not None or progress is not None or workers is not None or self.detect:
+                raise ConfigError(f"profile {self.name}: rx(batch=) does not go with parallel, progress, workers or a "
+                                  f"searching \"detect\"")
+            from .compiled import CompiledRx
+            return CompiledRx(self, batch, kinds, start=start, applied=applied, source=source)
+        if workers is not None:
+            if parallel is not None or progress is not None or (self.detect is not None and self.detect.searching(self.given)):
+                raise ConfigError(f"profile {self.name}: rx(workers=) does not go with parallel, progress or a \"detect\" "
+                                  f"that searches")
+            from .pipeline import PipelineRx
+            how = {"start": start, "applied": tuple(applied), "kinds": None if kinds is None else tuple(kinds)}
+            return PipelineRx(self, workers, how)
         if self.detect is not None and self.detect.searching(self.given):
             if parallel is not None:
                 raise ConfigError(f"profile {self.name}: \"detect\" with a parallel region is not supported (give "
@@ -567,30 +582,33 @@ class Profile:
         return BranchRunner(trunk, chains, f"{self.name} rx", bus, list(nested), spec.get("frame"), exit_op, owner,
                             read(spec.get("take")), read(spec.get("select")), bid, framed)
 
-    def tx(self):
+    def tx(self, plan=None):
         """Transmit runner: the transform steps inverted, in reverse order (most sync and signal steps have no transmit side).
         Call it as `runner(block, fields=...)` to set the fields of the frames that start in the block (see Runner).
         A profile with a burst step gives a burst transmitter (rpps.profile.burst.BurstTxRunner): a call a burst. One
         that ends in branches, where its branch step has "tx", a branch transmitter
-        (rpps.profile.branch_tx.BranchTxRunner): frames of {branch: bits}"""
+        (rpps.profile.branch_tx.BranchTxRunner): frames of {branch: bits}, or of a periodic plan (`plan`, over the branch
+        step's own)"""
         built = self._build()
         k = [i for i, st in enumerate(built) if self._cuts(st)]
         if built[-1].category == "branch" and (k or "tx" not in built[-1].spec):
             raise ConfigError(f"profile {self.name}: no transmit side through its branches" + (
                 " after a burst step" if k else " (a branch step says it has one with \"tx\": rpps.profile.branch_tx)"))
+        if plan is not None and (k or built[-1].category != "branch"):
+            raise ConfigError(f"profile {self.name}: a plan is for a transmitter that ends in branches")
         if k:
             return self._burst_tx(built, k)
         if built[-1].category == "branch":
-            return self._branch_tx(built)
+            out = self._branch_tx(built)
+            if plan is not None:
+                out.use(plan)
+            return out
         return Runner(self._tx_slots(built), f"{self.name} tx", self.controls, "tx", profile=self.name)
 
     def _branch_tx(self, steps):
         """The transmit side of a profile that ends in branches (rpps.profile.branch_tx)"""
         from .branch_tx import BranchTxRunner, _Chain
         br, trunk_steps = steps[-1], steps[:-1]
-        for st in self.flat(steps):
-            if st.category == "grid":
-                raise ConfigError(f"profile {self.name}: transmitting resource grids is not built (receive only)")
         # The runners take their changes from the branch transmitter, each frame's; a header's own publications still
         # drive the steps after it in its chain
         def runner(chain, what):

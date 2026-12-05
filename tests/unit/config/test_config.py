@@ -276,3 +276,10 @@ def test_every_definition_says_what_it_is():
             if tags and _config.EXAMPLE not in tags and not any(c.get("ref") for c in chain):
                 unreferenced.append(name)
     assert not silent and not unreferenced, (silent, unreferenced)
+
+
+def test_expressions_take_a_tables_column_and_the_least_value_not_below_a_number():
+    sizes = _config.evaluate("column('nr/tbs', 'tbs')", {})
+    assert sizes[:3] == [24, 32, 40] and sizes == sorted(sizes)
+    assert _config.evaluate("atleast(column('nr/tbs', 'tbs'), 201)", {}) == 208
+    assert _config.evaluate("atleast([4, 8, 16], 8)", {}) == 8

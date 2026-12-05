@@ -1,0 +1,27 @@
+{
+  "type": "block",
+  "comment": [
+    "What the PDCCH's resource element groups go through (36.211 6.8.5):",
+    "the quadruplets (a group's four symbols, `symbol` 8 bits) permuted by the sub-block interleaver of 32 columns,",
+    "then shifted cyclically by the cell id. length: the groups"
+  ],
+  "ref": "3GPP TS 36.211 6.8.5, 36.212 5.1.4.2.1",
+  "tags": ["lte"],
+  "params": {
+    "length": {"default": 75, "comment": "resource element groups of the control region"},
+    "pci": {"default": 0, "comment": "physical cell id"}
+  },
+  "symbol": 8,
+  "perm": {
+    "kind": "compose",
+    "parts": [
+      {
+        "kind": "rowcol",
+        "length": {"param": "length"},
+        "cols": 32,
+        "col_perm": [1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31, 0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30]
+      },
+      {"kind": "cyclic", "n": {"param": "length"}, "shift": {"param": "pci"}}
+    ]
+  }
+}

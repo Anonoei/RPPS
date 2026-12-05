@@ -110,6 +110,8 @@ class _Data:
             if seen is not None and self.meta.pos > seen:
                 gap = self.meta.pos - seen
             stream.in_pos[stage] = self.meta.pos + len(self)
+        else: # (a block not counted by the stage before, as a runner cuts one: where the stage left off is not known from it)
+            stream.in_pos.pop(stage, None)
         gives = getattr(stage, "GIVES", None) # the Rep of a stage that turns the representation (rp.wave.CPM)
         if gives is None and self.REP in (Rep.CHANNEL, Rep.DATA): # A stage on bits: same class, representation and form
             out_meta = meta.fork()

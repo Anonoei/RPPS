@@ -111,6 +111,30 @@ def test_scattered_pilots_by_windows(rng):
     csi = in_blocks(y, cuts(len(y), rng), lambda d: d + est, sps=1)[2]
     assert np.allclose(csi, grid.csi, atol=1e-5)
 
+def test_a_window_of_pilots_can_hold_for_its_own_symbols(rng):
+    """`interpolate=False`: each window's channel is for its own symbols, not blended with its neighbours' (a frame that
+    follows one with no pilots in it: TDD's downlink after its uplink)"""
+    d = {"n_fft": N, "cp": CP, "carriers": {"from": -26, "to": 26}, "null": [0], "period": 4,
+         "params": {"port": {"default": 0, "type": "int"}},
+         "cells": [{"role": "null", "where": "(k + 26) % 4 == 2*(l % 2)"},
+                   {"role": "pilot", "where": "(k + 26) % 4 == 2*((l + port) % 2)", "sequence": "dvbt_pilot", "index": "k + 26"},
+                   {"role": "null", "where": "(k + 26) % 4 == 2*((l + 1 - port) % 2)"}]}
+    m = [rp.symbol.load_map(d, port=p) for p in range(2)]
+    symbols = 80
+    s = cn(rng, m[0].data_cells(0, symbols)*2).astype(np.complex64)
+    grids = (rp.Data(s, sps=1, flush=True)*rp.symbol.Layers()*rp.PerChannel(*[rp.symbol.Carriers(o) for o in m])).data
+    H = cn(rng, (symbols//4, 2, 2))
+    y = np.einsum("srp,skp->skr", np.repeat(H, 4, axis=0)[:len(grids)//N], grids.reshape(-1, N, 2))
+    y = y.reshape(-1, 2).astype(np.complex64)
+    truth = np.repeat(H, 4, axis=0)[:len(y)//N]
+    errors = {}
+    for hold in (True, False):
+        grid = rp.Data(y, sps=1, flush=True) + rp.sync.PortEstimator(m, span=(-2, TAPS + 1), snr=40, interpolate=not hold)
+        got = grid.csi.reshape(-1, N, 2, 2)[:, m[0].bins]
+        errors[hold] = np.mean(np.abs(got - truth[:, None])[4:-4]**2)
+    assert errors[True] < 1e-3 < errors[False]
+
+
 def test_estimator_before_any_training_erases(rng):
     m = maps("cover")
     y = cn(rng, (N, 2)).astype(np.complex64)
@@ -207,3 +231,24 @@ def test_mmse_weights_are_its_noise(rng):
     out = received(x, h, rng, n0) + rp.sync.SpatialEqualizer("mmse", noise=n0)
     assert np.allclose(np.mean(out.data*np.conj(x), axis=0), 1, atol=0.01) # unbiased
     assert np.allclose(np.mean(np.abs(out.data - x)**2*out.weights, axis=0), n0, rtol=0.03)
+
+
+def test_the_first_ports_of_an_estimate(rng):
+    """`PortSubset(2)`: a four-port estimate as a two-port one, for a code that has two (what a receiver that does not know
+    the cell's ports tries); the symbols go through as they are"""
+    x = cn(rng, 30)
+    h = cn(rng, (30, 1, 4))
+    d = rp.Data(x, sps=1, flush=True)
+    d.csi = h
+    out = d + rp.sync.PortSubset(2)
+    assert np.array_equal(out.csi, h[..., :2]) and np.array_equal(out.data, d.data)
+    with pytest.raises(ConfigError, match="ports"):
+        d + rp.sync.PortSubset(5)
+
+
+def test_windows_without_interpolation_go_out_as_they_are_solved_and_so_a_restart_loses_none():
+    m = rp.symbol.load_map("lte/subframe", n_rb=6, n_fft=128, pci=0, ports=1, port=0)
+    est = rp.sync.PortEstimator([m], block=14, interpolate=False)
+    x = (np.random.default_rng(1).standard_normal(14*128) + 0j).astype(np.complex64)
+    out = rp.Data(x, flush=False, sps=1) + est
+    assert len(out.data) == len(x) # (a subframe's window is out with the subframe, not when the next one is in)

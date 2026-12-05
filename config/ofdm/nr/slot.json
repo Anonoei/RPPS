@@ -1,0 +1,28 @@
+{
+  "comment": [
+    "The time structure of an NR slot (38.211 5.3, 4.3.2): 14 OFDM symbols at spacing 15 kHz x 2^mu, the first of",
+    "every half millisecond with the longer prefix (symbols 0 and 7 at 15 kHz, symbol 0 at 30 kHz).",
+    "No cell is known here: the channels' own maps say what the carriers hold.",
+    "A slot is 15 n_fft samples at either spacing"
+  ],
+  "ref": "3GPP TS 38.211 5.3, 4.3.2",
+  "tags": ["nr"],
+  "params": {
+    "n_fft": {"default": 512, "comment": "the FFT at the slot's spacing (a multiple of 128)"},
+    "mu": {"default": 0, "comment": "the numerology: spacing 15 kHz x 2^mu"}
+  },
+  "n_fft": {"param": "n_fft"},
+  "cp": {"expr": "n_fft*144//2048"},
+  "cps": [
+    {"expr": "n_fft*144//2048 + n_fft*(16*2**mu)//2048"},
+    {"expr": "n_fft*144//2048"},
+    {"expr": "n_fft*144//2048"},
+    {"expr": "n_fft*144//2048"},
+    {"expr": "n_fft*144//2048"},
+    {"expr": "n_fft*144//2048"},
+    {"expr": "n_fft*144//2048"},
+    {"expr": "n_fft*144//2048 + (n_fft*16//2048 if mu == 0 else 0)"}
+  ],
+  "frame": 14,
+  "carriers": {"from": {"expr": "-(n_fft//2)"}, "to": {"expr": "n_fft//2 - 1"}}
+}

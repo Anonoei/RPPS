@@ -64,7 +64,7 @@ def _ls(domain, roots_, all, blind, used=None):
     return {k: sorted(v) for k, v in sorted(out.items())}
 # Keys whose strings name no definition: prose, and words that say what a thing is ("link": "frame", "type": "rect")
 _NOT_REFS = ("comment", "ref", "title", "tags", "examples", "guess", "signal", "sync", "wave", "symbol", "code", "link",
-             "grid", "branch", "type", "kind", "method", "id", "unit", "base", "extends", "order", "mode", "when", "if",
+             "branch", "type", "kind", "method", "id", "unit", "base", "extends", "order", "mode", "when", "if",
              "calc", "expr", "each", "message", "columns")
 
 def _in_selected_paths():

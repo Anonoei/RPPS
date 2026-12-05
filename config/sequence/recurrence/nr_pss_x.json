@@ -1,0 +1,10 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "NR primary synchronization signal's m-sequence (3GPP TS 38.211 7.4.2.2.1): x(i+7) = x(i+4) + x(i) from [x(6) ..",
+    "x(0)] = 1110110. Period 127; the PSS takes 1 - 2 x((n + 43 N_ID2) mod 127) (config/sequence/compose/nr_pss)"
+  ],
+  "ref": "3GPP TS 38.211 7.4.2.2.1",
+  "tags": ["nr"],
+  "sequences": [{"length": 7, "taps": [0, 4], "init": [0, 1, 1, 0, 1, 1, 1]}]
+}

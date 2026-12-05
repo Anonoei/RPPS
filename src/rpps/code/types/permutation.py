@@ -284,7 +284,17 @@ def takeshita_costello(n, k, h=0):
     table[c] = np.roll(c, -1)
     return np.roll(table, -h)
 
-GENERATORS = {"lfsr": lfsr, "congruential": congruential, "bit_reversed": bit_reversed, "polynomial": polynomial,
+def cyclic(n, shift):
+    n = int(n)
+    if n < 1:
+        raise ValueError("cyclic: n of 1 or more")
+    return (np.arange(n, dtype=np.int64) + int(shift)) % n
+
+def rowcol(length, cols, col_perm=None, fill="front", row_perm=None):
+    from .interleave import rowcol as make
+    return make(int(length), int(cols), col_perm, fill, row_perm)
+
+GENERATORS = {"cyclic": cyclic, "rowcol": rowcol, "lfsr": lfsr, "congruential": congruential, "bit_reversed": bit_reversed, "polynomial": polynomial,
               "twist": twist, "concat": concat, "inverse": inverse,
               "rotated": rotated, "row_multiply": row_multiply, "zigzag": zigzag, "diagonal": diagonal, "stepped": stepped,
               "compose": compose, "arp": arp, "welch_costas": welch_costas, "takeshita_costello": takeshita_costello}
