@@ -74,9 +74,10 @@ py::tuple occupied_bins(carray<double> Z, carray<double> hi, carray<double> lo, 
             const long long kw = k/pool;
             const long long n_win = k == 1 ? n - k + 1 : (n - k)/(k/2) + 1; // windows inside the real bins
             const long long h = k == 1 ? 1 : kw/2;
-            Y.assign(n_win, -INFINITY);
+            Y.resize(n_win);
             if (k == 1) {
-                for (long long r = 0; r < R; r++)
+                std::copy(Zx.begin(), Zx.begin() + n_win, Y.begin());
+                for (long long r = 1; r < R; r++)
                     for (long long i = 0; i < n_win; i++) Y[i] = std::max(Y[i], Zx[r*ncur + i]);
             } else {
                 if (nb == 0) { // block sums of h
@@ -95,9 +96,11 @@ py::tuple occupied_bins(carray<double> Z, carray<double> hi, carray<double> lo, 
                     nb = nn;
                     B.resize(R*nb);
                 }
-                for (long long r = 0; r < R; r++)
-                    for (long long i = 0; i < n_win; i++)
-                        Y[i] = std::max(Y[i], (B[r*nb + i] + B[r*nb + i + 1])/static_cast<double>(kw));
+                const double inv = 1.0/static_cast<double>(kw); // (a power of 2: exact)
+                const double *b = B.data();
+                for (long long i = 0; i < n_win; i++) Y[i] = (b[i] + b[i + 1])*inv;
+                for (long long r = 1; r < R; r++)
+                    for (long long i = 0; i < n_win; i++) Y[i] = std::max(Y[i], (b[r*nb + i] + b[r*nb + i + 1])*inv);
             }
             const double th = hi.data()[L], tl = lo.data()[L];
             // Runs over the low threshold holding a seed over the high one, and each run's most

@@ -14,7 +14,7 @@ class _Detector:
         self.p_hi = pfa/max(tests, 1.0)
         self.p_lo = p_lo
         self.sys = sys_db/4.343 # natural-log spread of the floor's own error
-        self._t = {}
+        self._t, self._th = {}, {}
 
     def thresholds(self, k, m):
         key = (k, m)
@@ -52,10 +52,11 @@ class _Detector:
         Zx = np.array(np.atleast_2d(Z), np.float64)
         Zx /= local
         n = Zx.shape[1]
-        ks = [1 << L for L in range(self.levels) if (1 << L) <= n]
-        th = np.array([self.thresholds(k, m) for k in ks], np.float64).reshape(-1, 2)
-        return _accel.native.occupied_bins(Zx, np.ascontiguousarray(th[:, 0]), np.ascontiguousarray(th[:, 1]),
-                                         self.POOL, self.POOL_FROM)
+        th = self._th.get((n, m))
+        if th is None: # (each width's high thresholds, and low: kept, a stream asks again for every group of frames)
+            t = np.array([self.thresholds(1 << L, m) for L in range(self.levels) if (1 << L) <= n], np.float64)
+            th = self._th[(n, m)] = np.ascontiguousarray(t.reshape(-1, 2).T)
+        return _accel.native.occupied_bins(Zx, th[0], th[1], self.POOL, self.POOL_FROM)
 
     def _detect_py(self, Z, m, local=1.0):
         """detect's loop in numpy (the reference the kernel is tested against)"""

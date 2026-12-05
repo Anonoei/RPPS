@@ -96,6 +96,7 @@ class monitor: # rpps.analysis.monitor
     MARGIN = 0.5       # Seconds of samples held past CAPTURE (a file)
     LIVE_MARGIN = 5.0  # ... a radio: what identifying takes
     LEAST = 2**15      # Samples to identify from, at least
+    FILL = 0.05        # The longest gap in the stream held as zeros [s]; at a longer one the samples held before it go
     LEAD = 0.5         # Seconds before a signal was first seen that its receiver starts (the survey sees it a little late)
     KEEP_DB = 3.0      # A signal already seen stays while its band's mean is this far over the floor, boxed or not
     REMEMBER = 300.0   # Seconds one gone, with no answer yet, keeps its id for when it returns
@@ -153,6 +154,9 @@ class cyclic: # rpps.analysis.spectrum.cyclic
     HARMONICS = 12 # The highest harmonic of a rate a line is taken to be (lines weaken; any R has a high one near any f)
     CONSTANT_ENVELOPE = 1.2 # E|x|^4/(E|x|^2)^2 under this: FM, FSK, MSK, CPM (filtered PSK is 1.3 and more)
     REACH = 8
+
+class spectrogram: # rpps.analysis.spectrum.boxes.frames.spectrogram
+    FFT_BINS = 1 << 16 # Bins transformed at once: more and the temporaries leave the cache (2x the time at 2**24)
 
 class read: # rpps.analysis.spectrum.boxes.read
     TRACK_DB = 0.5 # a region's level moving more than this since it was read: read again

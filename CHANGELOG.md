@@ -112,6 +112,10 @@ what to use instead.
 - `carrier: mpower` takes `group`, the windows measured together.
 
 ### Changed
+- `rp.signal.channelize` filters only the samples its decimation keeps (`rp.signal.filters.FIRDecimate`, a stage in
+  its pipeline for each filter and decimation): the same output, up to about 3 times as fast for a narrow channel of a
+  wide capture.
+- `rp.analysis.Finder.step` takes about 0.7 of the time (`find`'s spectrogram about half), for the same boxes.
 - `sync.Beacon`: the cell search takes about 0.4 of the time it did (the primary's templates, not the samples, are turned to each offset); `rp.signal.filters.correlate_bank` correlates many templates of one length
 - Loading a profile is faster: a frame sync's many words are compared directly, and a config cache that was never
   built (`rpps cache`) is looked for once a process; one built while a process runs is used from its next start.

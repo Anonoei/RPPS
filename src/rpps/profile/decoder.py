@@ -171,7 +171,8 @@ class Decoder:
     # ---- feeding
 
     def feed(self, samples, start=None, time=None, flush=False):
-        """The messages the samples complete (rp.profile.Message, in the caller's index and time).
+        """The messages the samples complete (rp.profile.Message, in the caller's index and time). Each call has a cost
+        of its own: blocks of 10 ms or more cost a fraction of what ones of 1 ms do, a sample
 
         start: the caller's index of samples[0] (None: right after the last block); time: its time [s] (a radio's
         timestamp, the host clock), so messages carry it; flush: the stream ends here (frames held come out)"""

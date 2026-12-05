@@ -94,6 +94,19 @@ def test_the_higher_priority_is_the_one_received(tmp_path):
         assert {i.get("why") for e, _, i in events if e in ("waiting", "pruned")} == {"1 received already"}
         assert [k for e, k, _ in events if e == "receiving"][-1] == (1 if first == A else 2)
 
+def test_the_backlog_of_a_stream_with_gaps():
+    """Positions are the stream's: a short gap is zeros, a long one (or a step back) drops what was held"""
+    from rpps.analysis.monitor.backlog import Backlog
+    b, one = Backlog(100, fill=5), np.ones(10, np.complex64)
+    b.add(one)
+    b.add(one, 13)
+    assert np.array_equal(b.since(0), np.r_[one, np.zeros(3), one])
+    assert len(b.since(13)) == 10
+    b.add(one, 100)
+    assert len(b.since(0)) == 10 and len(b.since(105)) == 5
+    b.add(one, 40)
+    assert len(b.since(0)) == 10 and len(b.since(45)) == 5
+
 def test_a_host_that_falls_behind_receives_fewer():
     s, now, pace = rp.analysis.settings.monitor, [0.0], Pace()
     dropped = {1: 0, 2: 0, 3: 0}

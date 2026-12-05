@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import Stage
+from .filters.filter import FIRDecimate
 from .filters.filters import low_pass
 from .filters.shift import ShiftFreq
 
@@ -31,7 +32,6 @@ def channelize(mid, width, Fs, oversample=3.0, max_taps=401, largest=16):
     a 100 kHz signal in a 100 MS/s capture needs a few short filters rather than one of thousands of taps.
     Returns (pipeline, Fs_out, total decimation): `block + pipeline`. State carries across consecutive blocks of a stream.
     """
-    from .sample.down import Decimate  # Late: sample imports filters
     D = max(1, int(Fs/(oversample*width)))
     while D > 1 and max(_factors(D, largest)) > largest:
         D -= 1
@@ -44,8 +44,7 @@ def channelize(mid, width, Fs, oversample=3.0, max_taps=401, largest=16):
         trans = stop - edge
         taps = int(np.ceil(3.3*fs/trans)) | 1 if trans > 0 else max_taps
         taps = int(np.clip(taps, 15, max_taps)) | 1
-        stages.append(low_pass(taps, 0.5*(edge + stop), fs))
-        stages.append(Decimate(f))
+        stages.append(FIRDecimate(low_pass(taps, 0.5*(edge + stop), fs), f))
         fs = out
     from ..base import Pipeline
     return Pipeline(*stages), fs, D
@@ -58,11 +57,10 @@ def channelize_rows(gpu, mids, width, Fs, Fs_out=None, oversample=3.0, block=655
     from ..base.meta import Meta
     from .sample.fractional import FractionalPolyphase
     pipe, Fs_mid, _ = channelize(0.0, width, Fs, oversample)
-    parts = list(pipe)[1:] # (the shift is each row's own)
     stages, fs = [], Fs
-    for filt, down in zip(parts[::2], parts[1::2]):
-        stages.append((np.asarray(filt.new_state(Meta(Fs=fs)).taps).real, down.ratio))
-        fs /= down.ratio
+    for part in list(pipe)[1:]: # (the shift is each row's own)
+        stages.append((part.new_state(Meta(Fs=fs)).taps.real, part.ratio))
+        fs /= part.ratio
     bank, ratio = None, 1.0
     if Fs_out is not None and not np.isclose(Fs_out, Fs_mid, rtol=1e-9):
         ratio = Fs_out/Fs_mid

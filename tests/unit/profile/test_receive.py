@@ -120,16 +120,27 @@ def test_rx_follows_the_file_as_it_changes(two, tmp_path, monkeypatch):
     f.signals[1]["skip"] = True
     f.save(tmp_path/"s.json")
     feed, n = rp.profile.Receiver.feed, [0]
-    def edit(self, samples): # after 3 blocks the second signal is wanted, after 6 the first is not
+    def edit(self, samples, start=None): # after 3 blocks the second signal is wanted, after 6 the first is not
         n[0] += 1
         if n[0] in (3, 6):
             f.signals[1].pop("skip", None)
             f.signals[0]["skip"] = n[0] == 6
             f.save()
-        return feed(self, samples)
+        return feed(self, samples, start)
     monkeypatch.setattr(rp.profile.Receiver, "feed", edit)
     assert main(["rx", str(tmp_path/"s.json"), "--out", str(tmp_path/"out"), "--block", str(BLOCK)]) == 0
     events = [json.loads(line) for line in (tmp_path/"out"/"status.jsonl").read_text().splitlines()]
     assert [(e["event"], e["id"]) for e in events if e["event"] != "status"] == \
         [("added", 1), ("added", 2), ("removed", 1), ("end", 2)]
     assert events[1]["from"] == 3*BLOCK
+
+def test_blocks_are_placed_where_the_caller_says(two, tmp_path):
+    """`feed(start=)`, as a source's `meta.pos` gives it: samples a radio lost are a gap, not a splice"""
+    x, _ = two
+    far = 10**8
+    with rp.profile.Receiver(Fs, out=tmp_path) as rx:
+        rx.add(1, demod(OFFSETS[0]))
+        for i in range(0, len(x), BLOCK):
+            rx.feed(x[i:i + BLOCK], start=far + i)
+        assert rx.position == far + len(x)
+    assert min(m["sample"] for m in messages(next(tmp_path.glob("1_*")))) >= far

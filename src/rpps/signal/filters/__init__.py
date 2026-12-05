@@ -4,7 +4,7 @@ from ... import _config
 
 from .impl import designer
 
-from .filter import Filter, FIR
+from .filter import Filter, FIR, FIRDecimate
 
 from .filters import low_pass, high_pass, band_pass, band_stop, low_pass_kaiser, high_pass_kaiser, kaiser_window, kaiser_params, remez
 from .convolve import convolve, correlate, correlate_bank

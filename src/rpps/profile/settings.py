@@ -40,6 +40,9 @@ class group: # rpps.profile.group
 class receive: # rpps.profile.receive
     QUEUE = 8          # Blocks waiting for a signal's process, at most (a file)
     LIVE_SECONDS = 4.0 # ... a radio: seconds of 65536-sample blocks, then they are dropped
+    SLOT = 65536       # Samples a slot of the shared ring holds at least (and the first block's; a longer block is sent whole)
+    SPARE = 8          # Slots of the shared ring beyond a queue's blocks (a radio's finds none free: the block is dropped)
+    BLOCK = 0.02       # Seconds of samples a signal's process gathers for its decoder, at least
     STATUS_BLOCKS = 16 # Blocks between a signal's counts
     NICE = 5           # A radio's: how far below the process feeding them the signals run (os.nice)
 

@@ -50,7 +50,7 @@ class Monitor:
         self.position = 0
         self.clock = time.monotonic
         self.tracks = Tracks()
-        self.backlog = Backlog(seconds*self.Fs)
+        self.backlog = Backlog(seconds*self.Fs, fill=s.FILL*self.Fs)
         self.identifier = Identifier(self.file, self.tracks, self._tell, self.Fs, self.cf, self.capture, jobs,
                                      {"blind": False, **(identify or {})}, # (the blind tools: only when asked for)
                                      nice=s.NICE if live else 0)
@@ -63,8 +63,9 @@ class Monitor:
 
     # ---- the stream
 
-    def feed(self, samples):
-        """The next block -> [(id, [capture packets])] that have come"""
+    def feed(self, samples, start=None):
+        """The next block -> [(id, [capture packets])] that have come. start: the stream index of samples[0] (a source's
+        `meta.pos`; None: right after the last), so that what a radio lost is a gap and not a splice"""
         x = np.asarray(samples, np.complex64)
         self._unseen.append(x)
         look = self.position - self._updated >= settings.monitor.PERIOD*self.Fs
@@ -82,9 +83,9 @@ class Monitor:
             ids.answers(self.position, self._entry, wait=True)
         self.receivers.keep_pace(self.clock())
         found = self.receivers.follow(self.position, self.backlog, self._entry)
-        found += self.receiver.feed(x)
+        found += self.receiver.feed(x, start=start)
         self.position = self.receiver.position
-        self.backlog.add(x)
+        self.backlog.add(x, self.position - len(x))
         self.receivers.failures()
         if look:
             self._save()

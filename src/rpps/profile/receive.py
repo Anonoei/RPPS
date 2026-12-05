@@ -19,6 +19,8 @@ runs on a device) are received together, a process a group; the others as before
 signal differs from one of its own: its messages' positions are those of the pass that gave them, and a backlog reaches
 back no further than its group has been receiving (a new group: all of it).
 
+A block is written to shared memory once for every process (rpps.profile.ring).
+
 Processes start by forkserver where there is one, else spawn (a script needs its `if __name__ == "__main__"` guard).
 """
 import json
@@ -33,6 +35,7 @@ from pathlib import Path
 import numpy as np
 
 from . import settings
+from .ring import Reader, Ring
 
 THREADS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 
@@ -96,25 +99,45 @@ def _setup(paths, effort, nice):
 def _why(e):
     return {"state": "failed", "why": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()}
 
-def _work(key, demod, Fs, cf, folder, again, packets, paths, effort, nice, inbox, outbox):
-    """A signal's process: blocks from inbox until None, its files written, packets and status to outbox"""
-    out = None
+def _work(key, demod, Fs, cf, folder, again, packets, paths, effort, nice, inbox, outbox, done):
+    """A signal's process: blocks from inbox until None, its files written, packets and status to outbox. done: its
+    counter of the ring's blocks"""
+    out, read = None, Reader(done)
     try:
         rp = _setup(paths, effort, nice)
         out = _Output(key, folder, again, packets, outbox)
         dec = rp.profile.Decoder.from_demod(demod, Fs, cf=cf, data=out.bits)
-        sent = 0
+        said, taken, least = 0, 0, settings.receive.BLOCK*Fs
+        held, at, n = [], 0, 0 # (blocks one after another, for the decoder at once: each call costs, however short)
 
         def counts():
             s = dec.status
             return {k: s[k] for k in ("state", "why", "messages", "good", "failed", "load")}
 
+        def decode():
+            nonlocal said, n
+            if held:
+                out.take(dec.feed(held[0] if len(held) == 1 else np.concatenate(held), start=at), dec.name, dec.params)
+                held.clear()
+                n = 0
+                if taken - said >= settings.receive.STATUS_BLOCKS:
+                    said = taken
+                    out.say("status", counts())
+
         while (item := inbox.get()) is not None:
             start, x = item
-            out.take(dec.feed(x, start=start), dec.name, dec.params)
-            sent += 1
-            if sent % settings.receive.STATUS_BLOCKS == 0:
-                out.say("status", counts())
+            if isinstance(x, tuple):
+                x = read(x)
+            if held and start != at + n: # (what was lost between them is the decoder's to see)
+                decode()
+            if not held:
+                at = start
+            held.append(x)
+            n += len(x)
+            taken += 1
+            if n >= least:
+                decode()
+        decode()
         out.take(dec.close(), dec.name, dec.params)
         out.say("done", counts())
     except Exception as e:
@@ -123,10 +146,11 @@ def _work(key, demod, Fs, cf, folder, again, packets, paths, effort, nice, inbox
         if out is not None:
             out.close()
 
-def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox):
+def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox, done):
     """A group's process: from inbox ("add", key, folder, again, packets, offset, start, backlog or None),
     ("remove", key), (start, samples) and None for the end"""
     rows, members = {}, {} # {key: row}, {row: [_Output, counts]}
+    read = Reader(done)
     try:
         _setup(paths, effort, nice)
         from .group import Group
@@ -148,7 +172,7 @@ def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox):
                 c["failed"] += sum(m.crc_ok is False for m in msgs)
                 out.take(msgs, plan.profile, dict(plan.params))
 
-        def done(key):
+        def finish(key):
             r = rows.pop(key)
             out, c = members.pop(r)
             group.remove(r)
@@ -164,9 +188,11 @@ def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox):
                               {"messages": 0, "good": 0, "failed": 0, "any": False}]
                 take(group.add(r, offset, backlog, start))
             elif item[0] == "remove":
-                done(item[1])
+                finish(item[1])
             else:
                 start, x = item
+                if isinstance(x, tuple):
+                    x = read(x)
                 t = time.perf_counter()
                 take(group.feed(x, start=start))
                 span = len(x)/Fs
@@ -177,7 +203,7 @@ def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox):
                         out.say("status", counts(c))
         take(group.close())
         for key in list(rows):
-            done(key)
+            finish(key)
     except Exception as e:
         for key in rows:
             outbox.put(("failed", key, _why(e)))
@@ -216,6 +242,8 @@ class Receiver:
         self._signals, self.status, self._found = {}, {}, []
         self._closing = {} # key: [process, inbox, whether the end is still to be sent] of one removed without waiting
         self.position = 0
+        self._ring = None
+        self._read_by = {} # {inbox: (its process's counter of the ring's blocks, the process)}
         self._folders = set() # (written in: a signal added again adds to its files)
 
     def add(self, key, demod, backlog=None):
@@ -256,19 +284,24 @@ class Receiver:
         if n:
             self._put(key, p, inbox, (self.position - n, held))
 
+    @property
+    def _depth(self):
+        """Blocks a process's queue holds (a radio's: room for what comes while a receiver works through its backlog)"""
+        s = settings.receive
+        return max(s.QUEUE, int(s.LIVE_SECONDS*self.Fs/65536)) if self.drop else s.QUEUE
+
     def _inbox(self):
-        # (a radio's: room for what comes while a receiver works through its backlog)
-        return self._mp.Queue(max(settings.receive.QUEUE, int(settings.receive.LIVE_SECONDS*self.Fs/65536))
-                              if self.drop else settings.receive.QUEUE)
+        return self._mp.Queue(self._depth)
 
     def _start(self, work, inbox, *args):
         """A worker process: work(*args, paths, effort, nice, inbox, outbox)"""
         from .._config import current
         from .._effort import level
         paths = [str(d) for d in reversed(current._EXTRA)] # (added in code: the workers add them again, in order)
+        done = self._mp.RawValue("q", 0)
         p = self._mp.Process(target=work, daemon=True, args=(*args, paths, level(),
                                                              settings.receive.NICE if self.drop else 0, inbox,
-                                                             self._results))
+                                                             self._results, done))
         had = {v: os.environ.get(v) for v in THREADS}
         try:
             for v in THREADS: # (a worker a signal: a BLAS thread each. Set where the user has not)
@@ -278,6 +311,7 @@ class Receiver:
             for v, value in had.items():
                 if value is None:
                     os.environ.pop(v, None)
+        self._read_by[inbox] = (done, p)
         return p
 
     def _group(self, plan):
@@ -300,24 +334,56 @@ class Receiver:
     def __len__(self):
         return len(self._signals)
 
-    def feed(self, samples):
-        """The next block to every signal -> [(key, [capture packets])] that have come since the last call"""
+    def feed(self, samples, start=None):
+        """The next block to every signal -> [(key, [capture packets])] that have come since the last call. start: the
+        stream index of samples[0] (a source's `meta.pos`; None: right after the last): what was lost before it is a gap
+        to each signal, as rp.profile.Decoder takes one"""
         x = np.asarray(samples, np.complex64)
-        item = (self.position, x)
+        if start is not None:
+            self.position = int(start)
         to = {} # {inbox: (process, its signals)}: a group's gets the block once
         for key, (p, inbox) in self._signals.items():
             to.setdefault(inbox, (p, []))[1].append(key)
+        # (a radio's reader that is behind gets nothing: it holds no slot)
+        if self.drop:
+            for inbox, (p, keys) in list(to.items()):
+                if inbox.full():
+                    del to[inbox]
+                    self._dropped(keys, len(x))
+        item = (self.position, self._shared(x, to))
         for inbox, (p, keys) in to.items():
-            if self.drop:
+            if item[1] is None: # (a radio's, and every slot is being read)
+                self._dropped(keys, len(x))
+            elif self.drop:
                 try:
                     inbox.put_nowait(item)
                 except queue.Full:
-                    for key in keys:
-                        self.status[key]["dropped"] += len(x)
+                    self._dropped(keys, len(x))
             else:
                 self._put(keys[0], p, inbox, item)
         self.position += len(x)
         return self.poll()
+
+    def _dropped(self, keys, n):
+        for key in keys:
+            self.status[key]["dropped"] += n
+
+    def _shared(self, x, to):
+        """x as it is sent to the processes of `to`: a Ref to its place in the ring; itself where it is longer than the
+        ring's slots; None where a radio's finds no slot free (a file's waits for one)"""
+        if not to or not len(x):
+            return x
+        if self._ring is None:
+            # (as many as a process's queue holds, and some for those at work on one)
+            self._ring = Ring(self._depth + settings.receive.SPARE, max(len(x), settings.receive.SLOT))
+        if len(x) > self._ring.size:
+            return x
+        while True:
+            ref = self._ring.put(x, [self._read_by[inbox] for inbox in to])
+            if ref is not None or self.drop:
+                return ref
+            self._read()
+            time.sleep(0.001)
 
     def _put(self, key, p, inbox, item):
         while key in self._signals:
@@ -432,6 +498,9 @@ class Receiver:
             self._end(key)
         for key in list(self._closing):
             self._wait(key)
+        if self._ring is not None:
+            self._ring.close()
+            self._ring = None
         return self.poll()
 
     def __enter__(self):

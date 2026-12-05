@@ -201,7 +201,7 @@ def _rx_signals(args):
             say(f"rx: {e}")
             return 1
         for block in src(args.block):
-            found = rx.feed(block.data)
+            found = rx.feed(block.data, start=block.meta.pos)
             if sink is not None:
                 packets(found)
             failures()
@@ -529,7 +529,7 @@ def cmd_monitor(args):
         return 1
     try:
         for block in src(args.block):
-            found = mon.feed(block.data)
+            found = mon.feed(block.data, start=block.meta.pos)
             if sink is not None:
                 packets(found)
             now = time.monotonic()

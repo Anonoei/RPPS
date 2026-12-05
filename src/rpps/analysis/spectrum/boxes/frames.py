@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ....math.mask import runs
+from ... import settings
 
 @functools.lru_cache(maxsize=1024)
 def _norm_isf(p):
@@ -101,10 +102,14 @@ def spectrogram(x, Fs, nfft, overlap=0.5):
         raise ValueError(f"Need at least {nfft} samples")
     win = _hann_win(nfft)
     frames = np.lib.stride_tricks.as_strided(x, (M, nfft), (x.strides[0]*hop, x.strides[0]))
-    X = np.fft.fft(frames*win, axis=1) # (in double: numpy's complex64 FFT is the slower)
-    P = X.real**2
-    P += X.imag**2
-    P = np.fft.fftshift(P, axes=1).astype(np.float32)
+    P, half = np.empty((M, nfft), np.float32), nfft//2
+    step = max(1, settings.spectrogram.FFT_BINS//nfft) # (in batches: the products and transforms then stay in the cache)
+    for i in range(0, M, step):
+        X = np.fft.fft(frames[i:i + step]*win, axis=1) # (in double: numpy's complex64 FFT is the slower)
+        p = X.real**2
+        p += X.imag**2
+        P[i:i + step, :half] = p[:, nfft - half:] # (fftshift)
+        P[i:i + step, half:] = p[:, :nfft - half]
     P *= np.float32(1/(np.sum(win**2)*Fs))
     return P, hop
 
@@ -134,7 +139,6 @@ class _Spectrum:
     Z: np.ndarray           # the mean spectrum over the floor
     A: np.ndarray           # the mean spectrum
     Pw: np.ndarray          # each frame over the floor (M, nfft)
-    Cw: np.ndarray          # their running sums over bins (None: made at the first `band`)
     floor: np.ndarray
     det: object             # the _Detector
     score: np.ndarray       # per bin: dB over the threshold that marked it
@@ -164,13 +168,4 @@ class _Spectrum:
 
     def band(self, a, b):
         """Each frame's mean over bins a..b of the whitened frames"""
-        if self.Cw is None:
-            self.Cw = _cumbins(self.Pw)
-        return (self.Cw[:, b] - self.Cw[:, a])/max(b - a, 1)
-
-def _cumbins(Pw):
-    """Each frame's running sum over its bins, from 0 (float64: (M, nfft + 1))"""
-    C = np.zeros((len(Pw), Pw.shape[1] + 1))
-    # (not out=C[:, 1:]: numpy 2.3 keeps a reference to a view given as cumsum's out, and C is then never freed)
-    C[:, 1:] = np.cumsum(Pw, axis=1, dtype=np.float64)
-    return C
+        return self.Pw[:, a:b].sum(axis=1, dtype=np.float64)/max(b - a, 1)

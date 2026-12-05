@@ -54,3 +54,35 @@ class FIR(Filter):
             return None
         stage = gpu.fir_stream(rows, taps)
         return DeviceForm(lambda x, flush: None if x is None else stage.push(x), i, stage=stage)
+
+class FIRDecimate(Stage):
+    """A FIR filter and every `ratio`th of its output from the first, only those worked out: what `filt` and then
+    rp.signal.Decimate(ratio) give, at a `ratio`th of the filtering. filt: a FIR (its taps, designed for the stream)"""
+    def __init__(self, filt, ratio):
+        self.filt, self.ratio = filt, int(ratio)
+
+    def __str__(self):
+        return f"FIRDecimate({self.filt}, {self.ratio})"
+
+    def new_state(self, meta: Meta):
+        return SimpleNamespace(taps=np.asarray(self.filt.new_state(meta).taps), hist=None, off=0)
+
+    def step(self, samples, st, meta: Meta):
+        meta.delay += (len(st.taps)-1) / 2 / meta.Fs
+        meta.op.Fs /= self.ratio
+        meta.op.sps /= self.ratio
+        n, D, keep = len(samples), self.ratio, len(st.taps) - 1
+        if not n:
+            return samples
+        if st.hist is None:
+            st.hist = np.zeros(keep, dtype=samples.dtype)
+        buf = np.concatenate((st.hist, samples))
+        st.hist = buf[len(buf)-keep:]
+        off, count = st.off, len(range(st.off, n, D)) # (the next to keep, in this block)
+        st.off = off + count*D - n
+        if not count:
+            return buf[:0].astype(np.result_type(buf, st.taps))
+        if (_accel.native is not None and buf.dtype == np.complex64 and st.taps.dtype.kind == "f"
+                and (len(st.taps) <= D*settings.filter.NATIVE_TAPS or not fft_pays(len(buf), len(st.taps)))):
+            return _accel.native.fir_decimate(buf, np.ascontiguousarray(st.taps, dtype=np.float64), keep + off, D, count)
+        return convolve(buf, st.taps, "valid")[off::D]

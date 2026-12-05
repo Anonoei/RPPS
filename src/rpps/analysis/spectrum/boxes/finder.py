@@ -42,7 +42,7 @@ import numpy as np
 from .... import _effort
 from .detect import _Detector
 from .floor import fit_floor
-from .frames import _Spectrum, _close, _cumbins, _nfft_for, spectrogram
+from .frames import _Spectrum, _close, _nfft_for, spectrogram
 from .read import Memory, boxes
 from .types import Burst, Signal, Survey
 
@@ -76,11 +76,10 @@ def find(x, Fs: float = 1.0, cf=0.0, nfft=None, pfa=1e-3, edge=0.005, drop_db=10
 
 @dataclass
 class _Held:
-    """What a Finder has of the frames P it holds, kept as the stream goes: their mean, the frames over the floor and
-    their running sums over bins; the stream's frame count, and the first held's number in it. refresh: read.boxes'"""
+    """What a Finder has of the frames P it holds, kept as the stream goes: their mean and the frames over the floor;
+    the stream's frame count, and the first held's number in it. refresh: read.boxes'"""
     A: np.ndarray
     Pw: np.ndarray
-    Cw: np.ndarray
     frame: int
     frame0: int
     refresh: int
@@ -92,11 +91,11 @@ def _find_frames(P, hop, x, Fs, cf, fit, pfa, edge, drop_db, min_bins, min_acros
     M, nfft = P.shape
     memory = Memory() if memory is None else memory
     if held is None:
-        A, Pw, Cw = P.mean(axis=0, dtype=np.float64), P/fit.floor[None, :].astype(np.float32), None
+        A, Pw = P.mean(axis=0, dtype=np.float64), P/fit.floor[None, :].astype(np.float32)
         frame = frame0 = 0
         refresh = None
     else:
-        A, Pw, Cw = held.A, held.Pw, held.Cw
+        A, Pw = held.A, held.Pw
         frame, frame0, refresh = held.frame, held.frame0, held.refresh
     groups = [g for g in st["groups"] if g <= M//2]
     det = memory.det
@@ -123,7 +122,7 @@ def _find_frames(P, hop, x, Fs, cf, fit, pfa, edge, drop_db, min_bins, min_acros
     cut = int(np.ceil(max(edge, 0.0)*nfft))
     occ[:cut] = occ[nfft - cut:] = False
 
-    c = _Spectrum(x=x, Z=Z, A=A, Pw=Pw, Cw=Cw, floor=fit.floor, det=det, score=score, nfft=nfft, hop=hop, M=M, Fs=Fs,
+    c = _Spectrum(x=x, Z=Z, A=A, Pw=Pw, floor=fit.floor, det=det, score=score, nfft=nfft, hop=hop, M=M, Fs=Fs,
                   cf=cf, cut=(fit.a, fit.b), drop_db=drop_db, min_bins=min_bins, min_across=min_across)
     out = boxes(c, occ, memory, frame, refresh) # (steps 4-6: read.py)
     t_start = frame0*hop/Fs # (the oldest frame's start)
@@ -154,10 +153,15 @@ def _stream_groups(det, Pw, g, frame0, memory):
     once; the detections of groups gone are forgotten"""
     M, nfft = Pw.shape
     occ, score = np.zeros(nfft, bool), np.full(nfft, -np.inf, np.float32)
-    for j in range(-(-frame0//g), (frame0 + M)//g):
-        r = memory.groups.get((g, j))
-        if r is None:
-            r = memory.groups[(g, j)] = det.detect(Pw[j*g - frame0:(j + 1)*g - frame0].mean(axis=0), g)[:2]
+    held = range(-(-frame0//g), (frame0 + M)//g)
+    new = [j for j in held if (g, j) not in memory.groups]
+    if new: # (they come one after another: their means taken together)
+        a = new[0]*g - frame0
+        means = Pw[a:a + len(new)*g].reshape(len(new), g, nfft).mean(axis=1)
+        for j, Z in zip(new, means):
+            memory.groups[(g, j)] = det.detect(Z, g)[:2]
+    for j in held:
+        r = memory.groups[(g, j)]
         occ |= r[0]
         np.maximum(score, r[1], out=score)
     memory.groups = {key: v for key, v in memory.groups.items() if key[1]*key[0] + key[0] > frame0}
@@ -233,7 +237,6 @@ class Finder:
         self._raw = np.zeros(0, np.complex64) # samples from the next frame's start on
         self._P = _Tail(self.frames, (self.nfft,))
         self._Pw = _Tail(self.frames, (self.nfft,)) # the held frames over the floor
-        self._Cw = _Tail(self.frames, (self.nfft + 1,), np.float64) # their running sums over bins (_Spectrum.band)
         self._sum = np.zeros(self.nfft)       # their sum (the mean spectrum, running)
         self._n = 0                           # frames made so far
         self._fit = None
@@ -247,8 +250,6 @@ class Finder:
         self._fit_held = len(P)
         self._Pw = _Tail(self.frames, (self.nfft,))
         self._Pw.push(P/self._fit.floor[None, :].astype(np.float32))
-        self._Cw = _Tail(self.frames, (self.nfft + 1,), np.float64)
-        self._Cw.push(_cumbins(self._Pw.view))
         self._sum = P.sum(axis=0, dtype=np.float64) # (exact again: no drift from the running sum)
         self._memory = Memory(regions=self._memory.regions) # (the regions' readings carry over)
 
@@ -265,9 +266,7 @@ class Finder:
                 self._sum += take.sum(axis=0, dtype=np.float64) - self._P.view[:drop].sum(axis=0, dtype=np.float64)
             self._P.push(take)
             if self._fit is not None:
-                w = take/self._fit.floor[None, :].astype(np.float32)
-                self._Pw.push(w)
-                self._Cw.push(_cumbins(w[-self.frames:]))
+                self._Pw.push(take/self._fit.floor[None, :].astype(np.float32))
             self._n += len(take)
             held = len(self._P)
             if self._n % self.refit == 0 or self._fit is None or \
@@ -298,7 +297,7 @@ class Finder:
         if len(self._P) < 2 or self._fit is None:
             return None
         M = len(self._P)
-        held = _Held(self._sum/M, self._Pw.view, self._Cw.view, self._n, self._n - M, self.frames if self.track else None)
+        held = _Held(self._sum/M, self._Pw.view, self._n, self._n - M, self.frames if self.track else None)
         sv = _find_frames(self._P.view, self.hop, None, self.Fs, self.cf, self._fit, held=held, memory=self._memory,
                           **self.kw)
         now = self._n*self.hop/self.Fs # (the end of the newest frame [s from the stream's start])
