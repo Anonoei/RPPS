@@ -29,14 +29,30 @@ import numpy as np
 from .. import _config
 from ..base import control
 from ..base.data import Data
+from ..wave.ofdm import OFDMRx
 from ..errors import ConfigError
 from . import settings
 from .batch import Frames, MOVES, alone, apply, kind
+from .control import rate_of
 from .message import Message
 from .search import Try
 from .steps._core import STAGE
 
 _POS = 1 << 20 # Positions a frame has of its own among those messages and publications are placed at
+
+
+def _within(steps, pos):
+    """Where item `pos` of the output of a frame's [(how, operator)] is in their input, counted from the frame's start: back
+    through each one's rate, an OFDM demodulator symbol by symbol (its prefixes differ), as the runner's maps carry it"""
+    p = float(pos)
+    for how, op in reversed(steps):
+        if isinstance(op, OFDMRx):
+            n = op.n_fft
+            s = int(p//n)
+            p = sum(op.cp_of(l) + n for l in range(s)) + (p - s*n)*(op.cp_of(s) + n)/n
+        else:
+            p /= rate_of(op, how) or 1.0
+    return p
 
 
 class _Branch:
@@ -358,7 +374,7 @@ class CompiledRx:
                 return
             d, lengths, starts = self._joined(parts)
         if tr is not None and d is not None:
-            self._try(b, tr, b.ids[last], params, d, starts, lengths, number, sample, found)
+            self._try(b, tr, b.ids[last], chains, params, d, starts, lengths, number, sample, found)
 
     @staticmethod
     def _joined(parts):
@@ -401,7 +417,7 @@ class CompiledRx:
                 self._said.popitem(last=False)
         return got
 
-    def _try(self, b, tr, sid, params, d, starts, lengths, number, sample, found):
+    def _try(self, b, tr, sid, chains, params, d, starts, lengths, number, sample, found):
         """A `try` at the end of a branch: its frames read together"""
         reads, controls = [], []
         for i in range(len(lengths)):
@@ -418,12 +434,17 @@ class CompiledRx:
         data = alone(d, d.data[take], None if d.csi is None else d.csi[take], None if d.weights is None else d.weights[take])
         tr.read_frames(data, [int(lengths[i]) for i in reads], controls, [int(number[i])*_POS for i in reads])
         log = control.of(data.meta.stream)
-        sample_of = {int(number[i]): int(sample[i]) for i in reads}
+        frame_of = {int(number[i]): i for i in reads}
         for op, fields, pos, _, span, _ in log.published:
             # (a `try` publishes at its frame's start: later branches read that frame with it, as the plain receiver's do)
             self._drive(b, op, [(None, tr)], fields, pos//_POS, span, sid, from_start=True)
         for op, kind, fields, bits, ok, pos, frame in log.messages:
-            self._found(found, b, op, [(None, tr)], kind, fields, bits, ok, frame, sample_of[pos//_POS], sid)
+            n, item = divmod(pos, _POS)
+            i, at = frame_of[n], int(sample[frame_of[n]])
+            if item: # (read from within the frame: each its own sample, so two of a kind are two messages)
+                ahead = [] if self.ofdm is None else [(STAGE, self.ofdm)]
+                at += int(round(_within(ahead + chains[i][:len(b.ids) - 1], item)))
+            self._found(found, b, op, [(None, tr)], kind, fields, bits, ok, frame, at, sid)
 
     def _drive(self, b, op, chain, fields, number, span, sid=None, from_start=False):
         """What a step published, to the branches its controls drive"""

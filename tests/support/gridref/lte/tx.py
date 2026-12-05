@@ -85,10 +85,11 @@ def dci_1c(n_rb, first, count, mcs, gap=0):
     return np.array(b + _bits(mcs, 5), np.uint8)
 
 def subframe(pci, sf, sfn, n_rb, ports, cfi=1, phich_ng=1.0, dci=None, sib=None, rv=0, rnti=phy.SI_RNTI, cce=0, L=4,
-             fmt="1A", duplex="fdd", uldl=1, extended=False):
+             fmt="1A", duplex="fdd", uldl=1, extended=False, page=False):
     """(ports, 14, 12 N_RB): what each port sends in a subframe
 
-    fmt: the DCI's format; uldl: TDD's uplink-downlink configuration; extended: the PHICH's duration"""
+    fmt: the DCI's format; uldl: TDD's uplink-downlink configuration; extended: the PHICH's duration;
+    page: the DCI again on the paging RNTI, in CCEs 8..11"""
     nsc = 12*n_rb
     X = np.zeros((ports, 14, nsc), complex)
     kind = TDD_CONFIGS[uldl][sf] if duplex == "tdd" else "D"
@@ -131,6 +132,10 @@ def subframe(pci, sf, sfn, n_rb, ports, cfi=1, phich_ng=1.0, dci=None, sib=None,
         bits[72*cce:72*(cce + L)] = tail_biting_encode(c, 72*L)
         nil = np.ones(8*M, bool)
         nil[72*cce:72*(cce + L)] = False
+        if page:
+            c = np.concatenate((dci, crc_bits(dci, "crc16_xmodem") ^ np.array(_bits(0xFFFE, 16), np.uint8)))
+            bits[72*8:72*12] = tail_biting_encode(c, 72*4)
+            nil[72*8:72*12] = False
         bits ^= phy.gold((sf << 9) + pci, 8*M)
         quads = qpsk(bits).reshape(M, 4)
         quads[nil.reshape(M, 8)[:, 0]] = 0
@@ -166,7 +171,7 @@ def modulate(X, nfft):
     return np.concatenate(out, axis=1)
 
 def downlink(pci=77, ports=2, n_rb=15, frames=4, sib=None, mcs=None, first=None, count=None, cfi=None, phich_ng=1.0,
-             sfn0=0, L=4, fmt="1A", distributed=False, gap=0, rv=0, duplex="fdd", uldl=1, extended=False):
+             sfn0=0, L=4, fmt="1A", distributed=False, gap=0, rv=0, duplex="fdd", uldl=1, extended=False, page=False):
     """(ports, samples) of a downlink at the rate of n_rb's FFT
 
     From subframe 0 of frame sfn0, `frames` radio frames (6 RB: 1.92 MS/s, 15: 3.84, 25: 7.68, 50: 15.36). sib: the
@@ -200,7 +205,7 @@ def downlink(pci=77, ports=2, n_rb=15, frames=4, sib=None, mcs=None, first=None,
         for sf in range(10):
             on = sib is not None and sf == 5 and sfn % 2 == 0
             grids.append(subframe(pci, sf, sfn, n_rb, ports, cfi, phich_ng, dci if on else None, sib if on else None, rv,
-                                  L=L, fmt=fmt, duplex=duplex, uldl=uldl, extended=extended))
+                                  L=L, fmt=fmt, duplex=duplex, uldl=uldl, extended=extended, page=page))
     return modulate(np.concatenate(grids, axis=1), nfft)
 
 def channel(y, gains=None, cfo=0.0, fs=None, delay=0, snr_db=None, seed=0):

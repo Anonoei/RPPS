@@ -14,9 +14,9 @@ def _signal(n_rb=25, ports=2, frames=12, snr_db=None, delay=0, **more):
     y = lte.tx.downlink(pci=77, ports=ports, n_rb=n_rb, frames=frames, sib=sib, **more)
     return np.asarray(lte.tx.channel(y, fs=FS[n_rb], snr_db=snr_db, delay=delay, seed=4), np.complex64), FS[n_rb]
 
-def _run(y, fs, n_rb, block, drop=None, **how):
+def _run(y, fs, n_rb, block, drop=None, load={}, **how):
     """Every message; drop: (a, n) the radio lost n samples at a (positions move on, as a source's do)"""
-    rx = rp.profile.load("lte/downlink", n_rb=n_rb).rx(**how)
+    rx = rp.profile.load("lte/downlink", n_rb=n_rb, **load).rx(**how)
     a, n = drop or (len(y), 0)
     y = np.concatenate((y[:a], y[a + n:]))
     stream, out = rp.Data(y[:0], Fs=fs).stream, []
@@ -40,6 +40,14 @@ def _same(got, want):
 def test_lte_messages(n_rb, ports, batch, block, more):
     y, fs = _signal(n_rb, ports, **more)
     _same(_run(y, fs, n_rb, block, batch=batch), _run(y, fs, n_rb, block))
+
+def test_two_messages_of_a_kind_in_a_subframe():
+    """System information and paging DCIs in one subframe: both, each at its own sample"""
+    y, fs = _signal(cfi=3, page=True, frames=6)
+    load = {"paging": True}
+    want = _run(y, fs, 25, 65536, load=load)
+    assert {m[3].get("rnti") for m in want if m[1] == "pdcch" and m[2]} >= {0xFFFF, 0xFFFE}
+    _same(_run(y, fs, 25, 65536, load=load, batch=20), want)
 
 @pytest.mark.parametrize("gone", [0.0037, 0.1234])
 def test_samples_a_radio_dropped(gone):
