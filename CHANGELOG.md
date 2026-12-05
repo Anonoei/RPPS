@@ -55,7 +55,8 @@ what to use instead.
   `PcapSink.write(interface=)` names the interfaces.
 - `rpps monitor` (`rp.analysis.Monitor`) follows a capture or radio: signals surveyed as it goes, identified in the
   background, received as they come, change and go; at the end, what came of each channel (kept in `signals.json`). A profile
-  already received is tried on a new signal before it is identified.
+  already received is tried on a new signal before it is identified. A radio's host that can't keep up receives fewer;
+  a signal's `"priority"` in `signals.json` says which it keeps.
 - `p25/phase2`: a P25 phase 2 traffic channel's slots and their burst types (signalling and voice not read yet).
   `identify` now counts sync words written in a profile's step, as it does named ones.
 - A profile's `requires` takes `min_bw`, the narrowest a signal of it measures (broadcast and 802.11 OFDM, GSM, LoRa, BLE advertising,

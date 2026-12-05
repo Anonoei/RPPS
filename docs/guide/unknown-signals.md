@@ -80,6 +80,11 @@ folder starts from what it holds. A file is read only as fast as identification 
 signal's `"received"` counts what came of it; at the end the monitor prints them a channel a line
 (`rp.analysis.SignalFile.load(path).summary()`).
 
+When a radio's host can't keep up with everything (a receiver loses samples), the monitor
+receives fewer, and lets them back once it has kept up (`settings.monitor.PACE`, `BEHIND`, `RESUME`). Say which
+matter with `"priority"` on a signal in `out/signals.json`, at any time: the higher are identified and received first
+and given up last (0 where not given). The same order decides under `--max`.
+
 ## Reading a profile
 
 A profile is numbered steps. A step is **found** (a definition covers it), a **guess** (`?`: a blind find), or

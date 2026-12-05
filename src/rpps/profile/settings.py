@@ -33,6 +33,7 @@ class receive: # rpps.profile.receive
     QUEUE = 8          # Blocks waiting for a signal's process, at most (a file)
     LIVE_SECONDS = 4.0 # ... a radio: seconds of 65536-sample blocks, then they are dropped
     STATUS_BLOCKS = 16 # Blocks between a signal's counts
+    NICE = 5           # A radio's: how far below the process feeding them the signals run (os.nice)
 
 class runner: # rpps.profile.runner
     MIN_SEGMENT = 1024 # Items at the re-run span's first step per piece, at least

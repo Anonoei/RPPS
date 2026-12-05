@@ -101,6 +101,10 @@ class monitor: # rpps.analysis.monitor
     REMEMBER = 300.0   # Seconds one gone, with no answer yet, keeps its id for when it returns
     TRIES = 3          # Times a signal no profile was found for is identified, while it stays
     RETRY = 5.0        # Seconds between them
+    NICE = 10          # A radio's identify and trial processes: how far below the stream they run (os.nice)
+    PACE = 2.0         # A radio: seconds between checks that the host keeps up
+    BEHIND = 2         # Checks in a row with a receiver dropping samples before a signal is pruned
+    RESUME = 30.0      # Seconds keeping up before a pruned signal is let back (doubled when that proves too many)
     SKIRT = 3.0        # A box holding one on its centre and at most this many times as wide is that one's skirt
     CENTRED = 0.1      # Of the narrower's width: how far apart two centres are for that
     TRIAL_GOOD = 3     # Messages not failed, more than those failed, for a profile already received to take a new signal

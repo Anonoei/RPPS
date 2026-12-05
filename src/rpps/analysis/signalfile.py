@@ -15,7 +15,8 @@
 source: where the samples came from, `file` (relative to this file) or `device`; format: of a raw file (null: cf32).
 config: directories of definitions. A later survey of the same source keeps a signal's id.
 offset, width: Hz from cf; snr [dB], baud, duty: as measured, for reading (baud null: no clear line). skip: neither
-identified nor received. demod: how to receive it (rpps.analysis.identify, or written by hand); profile null: unknown,
+identified nor received. priority: a number [0]; the higher are identified and received first, and kept longest where
+not all can be (`rpps monitor`). demod: how to receive it (rpps.analysis.identify, or written by hand); profile null: unknown,
 `unsolved` then says the first step that was not found. received: what `rpps monitor` got of it, over every time it
 was received (messages, good, failed, bits, samples dropped). Identifying leaves a signal that has `demod` alone, so hand
 edits stay. Unknown keys are errors.
@@ -28,7 +29,7 @@ from pathlib import Path
 
 VERSION = 1
 SOURCE = ("file", "device", "format", "Fs", "cf", "gain")
-SIGNAL = ("id", "offset", "width", "snr", "baud", "duty", "demod", "skip", "received")
+SIGNAL = ("id", "offset", "width", "snr", "baud", "duty", "demod", "skip", "priority", "received")
 RECEIVED = ("messages", "good", "failed", "bits", "dropped") # Counts `received` holds
 RECEIVE = ("profile", "params", "offset", "baud", "bw", "inverted_spectrum") # What a Decoder takes of `demod`
 DEMOD = (*RECEIVE, "solved", "unsolved")
@@ -65,6 +66,8 @@ def check(obj):
         ids.add(i)
         if not _number(s.get("offset")) or not _number(s.get("width")) or s["width"] <= 0:
             raise ValueError(f"{where}: offset and width [Hz]")
+        if "priority" in s and not _number(s["priority"]):
+            raise ValueError(f"{where}: priority, a number")
         if "received" in s:
             _known(s["received"], RECEIVED, f"{where} received")
             if not all(_number(v) for v in s["received"].values()):
@@ -216,7 +219,7 @@ class SignalFile:
 
         def take(was, entry):
             old.remove(was)
-            found.append({"id": was["id"], **entry, **{k: was[k] for k in ("demod", "skip", "received") if k in was}})
+            found.append({"id": was["id"], **entry, **{k: was[k] for k in ("demod", "skip", "priority", "received") if k in was}})
 
         for sig in sorted(survey, key=lambda s: -(s.snr or 0.0)): # (the strongest choose first)
             same = [s for s in old if _same(s, sig.mid, sig.width)]
@@ -236,7 +239,7 @@ class SignalFile:
             take(was, entry)
         self.found = {s["id"] for s in found}
         covers = [s for s in old if s.get("demod") is not None or s.get("skip")]
-        kept = [s for s in old if s in covers or "received" in s or s["id"] in keep]
+        kept = [s for s in old if s in covers or "received" in s or "priority" in s or s["id"] in keep]
         for entry in sorted(new, key=lambda s: s["offset"]):
             lo, hi = entry["offset"] - entry["width"]/2, entry["offset"] + entry["width"]/2
             if any(lo <= s["offset"] <= hi for s in covers): # (a box over what identify split or fitted another way)

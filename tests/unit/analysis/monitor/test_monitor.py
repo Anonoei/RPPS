@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps.analysis.monitor.monitor import _skirt
+from rpps.analysis.monitor.pace import Pace
 from rpps.cli import main
 
 Fs, A, B = 8e6, -2e6, 2e6
@@ -78,9 +80,48 @@ def test_a_profile_received_is_tried_on_a_new_signal(tmp_path):
     assert name == "ccsds/tm_rs"
     assert [i.get("known") for e, k, i in events if e == "identified" and k == second] == [True]
 
+def test_the_higher_priority_is_the_one_received(tmp_path):
+    a = burst("ccsds/tm_rs", 2.0, 0)
+    y = capture(2.0, [(a, A, 0.0), (burst("ccsds/tm_rs", 2.0, 1), B, 0.0)])
+    for first, offset in ((A, A), (B, B)):
+        out = tmp_path/str(int(first))
+        out.mkdir()
+        rp.analysis.SignalFile({"file": "stream", "Fs": Fs}, [
+            {"id": k + 1, "offset": f, "width": 1.35e6, "priority": int(f == first)} for k, f in enumerate((A, B))]
+        ).save(out/"signals.json")
+        mon, events = follow(y, out, max_signals=1)
+        assert received(mon, events, offset)
+        assert {i.get("why") for e, _, i in events if e in ("waiting", "pruned")} == {"1 received already"}
+        assert [k for e, k, _ in events if e == "receiving"][-1] == (1 if first == A else 2)
+
+def test_a_host_that_falls_behind_receives_fewer():
+    s, now, pace = rp.analysis.settings.monitor, [0.0], Pace()
+    dropped = {1: 0, 2: 0, 3: 0}
+
+    def check(more=0):
+        now[0] += s.PACE
+        dropped[1] += more
+        pace.check(now[0], dict(dropped))
+        return pace.cap
+
+    assert check() is None and check() is None
+    assert check(100) is None                  # (once may be chance)
+    assert check() is None and check(100) is None
+    assert check(100) == 2                     # a receiver losing samples, twice in a row
+    del dropped[3]
+    assert check(100) == 2
+    assert check(100) == 1
+    del dropped[2]
+    assert check(100) == 1 and check(100) == 1 # (the last one stays)
+    for _ in range(int(s.RESUME/s.PACE)):
+        check()
+    assert pace.cap == 2                       # let back
+    dropped[2] = 0
+    check(100)
+    assert check(100) == 1 and pace._resume == 2*s.RESUME # too soon: longer next time
+
 def test_a_skirt_is_not_a_signal_of_its_own():
     from types import SimpleNamespace as Box
-    from rpps.analysis.monitor import _skirt
     carrier = Box(mid=1e5, width=10e3)
     assert _skirt(Box(mid=1e5 + 600, width=25e3), carrier)
     assert not _skirt(Box(mid=1e5 + 5e3, width=25e3), carrier) # (off its centre)
@@ -142,19 +183,43 @@ def test_one_that_returns_unanswered_keeps_its_id(tmp_path):
 def test_blind_only_when_asked_for(tmp_path):
     for given, want in ((None, False), ({"blind": True}, True)):
         with rp.analysis.Monitor(Fs, tmp_path, identify=given) as mon:
-            assert mon.identify["blind"] is want
+            assert mon.identifier.kw["blind"] is want
 
 def test_no_profile_is_tried_again(tmp_path, monkeypatch):
     monkeypatch.setattr(rp.analysis.settings.monitor, "RETRY", 0.4)
     mon = rp.analysis.Monitor(Fs, tmp_path, capture=0.3)
-    mon._pool.shutdown()
-    mon._pool = pool = _Answers({"profile": None, "solved": True},
+    mon.identifier.pool.shutdown()
+    mon.identifier.pool = pool = _Answers({"profile": None, "solved": True},
                                 {"profile": "ccsds/tm_rs", "params": {"depth": 2}, "offset": A, "baud": 1e6})
     y = capture(1.6, [(burst("ccsds/tm_rs", 1.6, 0), A, 0.0)])
     for i in range(0, len(y), 65536):
         mon.feed(y[i:i + 65536])
     mon.close()
     assert pool.asked == 2 and [s["state"] for s in mon.status.values()] == ["done"]
+
+def test_a_failed_trial_is_repeated(tmp_path, monkeypatch):
+    monkeypatch.setattr(rp.analysis.settings.monitor, "RETRY", 0.3)
+    mon = rp.analysis.Monitor(Fs, tmp_path, capture=0.3)
+    ids = mon.identifier
+    for pool in (ids.pool, ids.tries):
+        pool.shutdown()
+    ids.pool = _Answers({"profile": None, "solved": True})
+    asked = []
+
+    class Tries(_Answers):
+        def submit(self, fn, offset, samples, rate, cf, known):
+            asked.append(mon.position/Fs)
+            job = Future()
+            job.set_result(None)
+            return job
+
+    ids.tries = Tries()
+    ids.known = [{"profile": "ccsds/tm_rs"}]
+    y = capture(2.0, [(burst("ccsds/tm_rs", 2.0, 0), A, 0.0)])
+    for i in range(0, len(y), 65536):
+        mon.feed(y[i:i + 65536])
+    mon.close()
+    assert len(asked) == rp.analysis.settings.monitor.TRIES and min(np.diff(asked)) >= 0.3
 
 def test_monitor_command_and_the_file_as_edited(tmp_path, capsys):
     y = capture(1.2, [(burst("ccsds/tm_rs", 1.2, 0), A, 0.0)])

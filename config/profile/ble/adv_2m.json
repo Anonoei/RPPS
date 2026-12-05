@@ -11,5 +11,12 @@
     "rate": {"default": 2000000.0, "type": "float", "choices": [2000000.0]},
     "channel": {"default": 0, "comment": "channel index of the packet (0 to 36 for auxiliary packets)"}
   },
-  "requires": {"baud": "2e6", "Fs": "baud*sps", "bw": "4e6", "min_bw": "bw/4", "min_samples": "Fs*500e-6", "from_cf": {}}
+  "requires": {
+    "baud": "2e6",
+    "Fs": "baud*sps",
+    "bw": "4e6",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*500e-6",
+    "from_cf": {}
+  }
 }

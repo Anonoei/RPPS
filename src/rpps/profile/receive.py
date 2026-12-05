@@ -46,11 +46,13 @@ class _Bits:
             self.f.write(np.packbits(self.rest).tobytes())
         self.f.close()
 
-def _work(key, demod, Fs, cf, folder, again, packets, paths, effort, inbox, outbox):
+def _work(key, demod, Fs, cf, folder, again, packets, paths, effort, nice, inbox, outbox):
     """A signal's process: blocks from inbox until None, its files written, packets and status to outbox"""
     signal.signal(signal.SIGINT, signal.SIG_IGN) # (Ctrl-C is the parent's: it ends the signals, their frames out)
     bits = log = None
     try:
+        if nice and hasattr(os, "nice"):
+            os.nice(nice)
         import rpps as rp
         for d in paths:
             rp.add_config_path(d)
@@ -103,7 +105,8 @@ class Receiver:
 
     Fs, cf: the samples'; out: the directory the signals write into (None: nothing written); packets: give the signals'
     capture packets back from `feed`; drop: a signal that is behind loses the block (counted in its status "dropped": a
-    radio), instead of `feed` waiting for it (a file)"""
+    radio), instead of `feed` waiting for it (a file), and runs below this process (settings.receive.NICE: the stream is
+    read first)"""
     def __init__(self, Fs, cf=None, out=None, packets=False, drop=False):
         self.Fs, self.cf, self.packets, self.drop = float(Fs), cf, bool(packets), bool(drop)
         self.out = None if out is None else Path(out)
@@ -131,7 +134,8 @@ class Receiver:
         paths = [str(d) for d in reversed(current._EXTRA)] # (added in code: the workers add them again, in order)
         p = self._mp.Process(target=_work, daemon=True, args=(key, dict(demod), self.Fs, self.cf, folder,
                                                               folder in self._folders, self.packets,
-                                                              paths, level(), inbox, self._results))
+                                                              paths, level(),
+                                                              settings.receive.NICE if self.drop else 0, inbox, self._results))
         had = {v: os.environ.get(v) for v in THREADS}
         try:
             for v in THREADS: # (a worker a signal: a BLAS thread each. Set where the user has not)

@@ -1,0 +1,209 @@
+"""The stream: its survey into the signals file, and the file itself"""
+import time
+from pathlib import Path
+
+import numpy as np
+
+from .. import settings
+from ..signalfile import SignalFile
+from .backlog import Backlog
+from .ask import Identifier
+from .receive import Receivers
+from .tracks import Tracks
+
+def _skirt(box, other):
+    """Whether `box`, which holds others, is only the skirt of `other`: on its centre, and not much wider"""
+    s = settings.monitor
+    return box is not other and other.width < box.width <= s.SKIRT*other.width \
+        and abs(box.mid - other.mid) <= s.CENTRED*other.width
+
+class Monitor:
+    """Follow a stream (see rpps.analysis.monitor)
+
+    Fs, cf: the stream's; out: the directory written; live: a radio; jobs: signals identified at once; max_signals: most
+    received at once (None: no limit); hold, capture, stale: seconds (None: settings.monitor); backlog: seconds of
+    samples held (None: capture, LEAD and a margin, more when live); packets: `feed` gives the signals' capture packets;
+    report(event, id, info): as things happen ("appeared", "identified", "receiving", "stopped", "gone", "stalled",
+    "failed", "waiting", "pruned"); identify: more of rp.analysis.identify.signals' arguments (blind: False unless
+    given)"""
+    def __init__(self, Fs, out, cf=0.0, live=False, jobs=2, max_signals=None, hold=None, capture=None, stale=None,
+                 backlog=None, packets=False, report=None, identify=None):
+        from ...profile import Receiver
+        from ..spectrum.boxes import Finder
+        s = settings.monitor
+        self.Fs, self.cf, self.live = float(Fs), float(cf or 0.0), bool(live)
+        self.hold = s.HOLD if hold is None else float(hold)
+        self.capture = s.CAPTURE if capture is None else float(capture)
+        seconds = self.capture + s.LEAD + (s.LIVE_MARGIN if live else s.MARGIN) if backlog is None else float(backlog)
+        self.out, self.report = Path(out), report
+        self.out.mkdir(parents=True, exist_ok=True)
+        path = self.out/"signals.json"
+        self.file = SignalFile({"file": "stream", "Fs": self.Fs, "cf": self.cf}, path=None)
+        self.file.path = path
+        if path.exists(): # (an earlier run's: what it knows is taken up again)
+            self.file.signals = SignalFile.load(path).signals
+        self._written, self._stamp = None, None # (what the file last said, and its time then)
+        self._broken = False                    # (it can't be read: being edited)
+        self.finder = Finder(self.Fs, nfft=s.NFFT, cf=self.cf, frames=max(32, min(256, int(self.Fs/s.NFFT/2))),
+                             hold=0.0) # (signals are held here, by id)
+        self.receiver = Receiver(self.Fs, cf=self.cf, out=self.out, packets=packets, drop=live)
+        self.position = 0
+        self.clock = time.monotonic
+        self.tracks = Tracks()
+        self.backlog = Backlog(seconds*self.Fs)
+        self.identifier = Identifier(self.file, self.tracks, self._tell, self.Fs, self.cf, self.capture, jobs,
+                                     {"blind": False, **(identify or {})}, # (the blind tools: only when asked for)
+                                     nice=s.NICE if live else 0)
+        stale = s.STALE if stale is None else float(stale)
+        self.receivers = Receivers(self.receiver, self.file, self.tracks, self._tell, self.identifier.learn,
+                                   max_signals=max_signals, stale=stale*self.Fs, live=self.live)
+        self._updated = -np.inf # where the survey was last looked at
+        self._unseen = []       # blocks the survey has not had
+        self._save()
+
+    # ---- the stream
+
+    def feed(self, samples):
+        """The next block -> [(id, [capture packets])] that have come"""
+        x = np.asarray(samples, np.complex64)
+        self._unseen.append(x)
+        look = self.position - self._updated >= settings.monitor.PERIOD*self.Fs
+        if look: # (a step's boxes cost, as the file's checks do: only for a look)
+            self._edited()
+            if (sv := self.finder.step(np.concatenate(self._unseen))) is not None:
+                self._updated = self.position
+                self._look(sv)
+            self._unseen = []
+        # (identify and the receivers each block: bursts are short)
+        ids = self.identifier
+        ids.answers(self.position, self._entry) # (what is done first: its process is free for the next)
+        ids.ask(self.position, self.backlog, self._entry)
+        if not self.live:
+            ids.answers(self.position, self._entry, wait=True)
+        self.receivers.keep_pace(self.clock())
+        found = self.receivers.follow(self.position, self.backlog, self._entry)
+        found += self.receiver.feed(x)
+        self.position = self.receiver.position
+        self.backlog.add(x)
+        self.receivers.failures()
+        if look:
+            self._save()
+        return found
+
+    def close(self):
+        """The stream's end: what was not identified yet is (from what is held; not a radio's), the receivers finish"""
+        found = []
+        if not self.live:
+            while True:
+                self.identifier.ask(self.position, self.backlog, self._entry, settled=False)
+                if not self.identifier.busy:
+                    break
+                self.identifier.answers(self.position, self._entry, wait=True)
+            found += self.receivers.follow(self.position, self.backlog, self._entry)
+        self.identifier.close(wait=not self.live)
+        found += self.receiver.close()
+        self.receivers.failures()
+        self._edited()
+        self.receivers.count(self._entry)
+        self._written = None # (the counts too, whether or not what it says has changed)
+        self._save()
+        return found
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+    @property
+    def status(self):
+        """{id: its receiver's status} (rp.profile.Receiver.status)"""
+        return self.receiver.status
+
+    @property
+    def names(self):
+        """{id: its name for people} of those received"""
+        return self.receivers.names
+
+    # ---- the survey
+
+    def _look(self, sv):
+        """The survey into the file; what appeared and what is gone"""
+        now, s = self.position, settings.monitor
+        remember = max(s.REMEMBER, self.hold)*self.Fs
+        keep = {k for k, t in self.tracks.items() if t.seen is not None and now - t.seen <= remember}
+        boxes = [b for b in sv if not (b.holds and any(_skirt(b, o) for o in sv))]
+        self.file.update(boxes, near=True, keep=keep) # (one back after a while has its id)
+        for key in self.file.found:
+            self.tracks[key].seen = now
+        here = set()
+        for e in self.file.signals:
+            track = self.tracks.get(e["id"])
+            if track is None or track.seen is None or now - track.seen > self.hold*self.Fs:
+                continue
+            here.add(e["id"])
+            # (weak, or merged into a neighbour's box: not boxed, and still on)
+            level = self.finder.level(e["offset"], e["width"])
+            if level is not None and level >= s.KEEP_DB:
+                track.seen = now
+        for key in here:
+            looks = self.tracks[key].looks
+            looks.append((now, key in self.file.found))
+            while looks[0][0] < now - self.capture*self.Fs:
+                looks.pop(0)
+        for key in sorted(here):
+            if self.tracks[key].since is None:
+                self.tracks[key].since = now
+                e = self._entry(key)
+                self._tell("appeared", key, offset=e["offset"], width=e["width"], snr=e.get("snr"))
+        for key in sorted(k for k, _ in self.tracks.here() if k not in here):
+            self.tracks[key].gone()
+            self._tell("gone", key)
+
+    # ---- the file
+
+    def _entry(self, key):
+        return next((s for s in self.file.signals if s["id"] == key), None)
+
+    def _tell(self, event, key, **info):
+        if self.report is not None:
+            self.report(event, key, {"time": self.position/self.Fs, **info})
+
+    def _edited(self):
+        """Take up the file's edits"""
+        try:
+            if self.file.path.stat().st_mtime_ns == self._stamp:
+                return
+            new = SignalFile.load(self.file.path)
+        except FileNotFoundError: # (taken away: written again)
+            self._written = None
+            return
+        except (OSError, ValueError) as e: # (being edited: what is known stays)
+            if not self._broken:
+                self._broken = True
+                self._tell("failed", None, why=str(e))
+            return
+        self._broken = False
+        old = {s["id"]: s.get("demod") for s in self.file.signals}
+        counts = {s["id"]: s["received"] for s in self.file.signals if "received" in s}
+        for s in new.signals:
+            if s["id"] in counts: # (this one's counts are the newer)
+                s["received"] = counts[s["id"]]
+            if s.get("demod") != old.get(s["id"]) and s["id"] in self.tracks: # (written by hand)
+                self.tracks[s["id"]].made = False
+        self.file.signals = new.signals
+        self._stamp, self._written = self.file.path.stat().st_mtime_ns, self._says()
+
+    def _says(self):
+        return [{k: s.get(k) for k in ("id", "demod", "skip", "priority")} for s in self.file.signals]
+
+    def _save(self):
+        """Write the file when what it says has changed (not for measurements alone: an editor keeps its place)"""
+        says = self._says()
+        if says == self._written or self._broken:
+            return
+        if self._written is not None and self.file.path.stat().st_mtime_ns != self._stamp:
+            return # (edited since: read first)
+        self.receivers.count(self._entry)
+        self.file.save()
+        self._stamp, self._written = self.file.path.stat().st_mtime_ns, says

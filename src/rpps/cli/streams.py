@@ -461,6 +461,7 @@ def cmd_monitor(args):
                  "identified": lambda: info["profile"] or f"not identified ({info['unsolved']})",
                  "receiving": lambda: "receiving", "stopped": lambda: _counts(info), "gone": lambda: "gone",
                  "stalled": lambda: "nothing good lately: identifying again", "waiting": lambda: f"waiting: {info['why']}",
+                 "pruned": lambda: f"stopped: {info['why']}",
                  "failed": lambda: f"failed: {info['why']}"}
         say(f"{info['time']:8.2f} s  {name}: " + words[event]()[:100])
 

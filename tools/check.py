@@ -29,6 +29,7 @@ ANALYSIS = {
     "code": ("code", "identify"),
     "framing": ("framing", "identify"),
     "identify": ("identify",),
+    "monitor": ("monitor",),
     "modulation": ("modulation", "identify"),
     "sequence": ("sequence", "identify"),
     "spectrum": ("spectrum", "identify"),
