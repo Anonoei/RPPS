@@ -8,6 +8,11 @@ import rpps as rp
 
 nl = sys.modules["rpps.code.types.nr_ldpc"] # (the package's name nr_ldpc is the class)
 
+def definition(bg):
+    return rp._config.read(rp._config.find("fec", f"ldpc/nr_bg{bg}", "block"))
+
+SETS = definition(1)["sets"]
+
 def graph(bg):
     return rp._config.read(rp._config.find("fec", f"ldpc/nr_bg{bg}", "block"))["graph"]
 
@@ -25,20 +30,45 @@ def test_base_graphs_are_the_tables(bg, rows, entries, first):
     assert g[0][0] == ([0, 250, 307, 73, 223, 211, 294, 0, 135] if bg == 1 else [0, 9, 174, 0, 72, 3, 156, 143, 145])
 
 @pytest.mark.parametrize("bg", [1, 2])
-@pytest.mark.parametrize("Z", [s[1] for s in nl.SETS]) # One lifting size from each set
+@pytest.mark.parametrize("Z", [s[1] for s in SETS]) # One lifting size from each set
 def test_codewords_satisfy_every_check(bg, Z, rng):
-    ks = nl.SHAPE[bg][2]
+    ks = definition(bg)["systematic"]
     code = rp.code.load(f"block/ldpc/nr_bg{bg}", kp=ks*Z, e=3*ks*Z, z=Z).encoder
     assert code.Z == Z
     c = rng.integers(0, 2, (2, code.K)).astype(np.uint8)
     assert not code.syndrome(code.codeword(c).astype(bool)).any()
 
+def blocks(B, bg=1, G=None):
+    return rp.code.load("block/segmented/nr_transport", B=B, G=G or 2*B, bg=bg).encoder
+
 def test_segmentation():
-    assert nl.segment(8448, 1) == (1, 8448, 8448, 384)
-    assert nl.segment(8449, 1) == (2, 4249, 4576, 208) # ceil((8449 + 48)/2) bits each, 22 Z >= 4249
-    assert nl.segment(100, 2) == (1, 100, 180, 18) # Kb 6: 6 Z >= 100
-    assert nl.segment(3841, 2)[0] == 2
-    assert [nl.base_graph(A, R) for A, R in ((292, 0.9), (3824, 0.6), (3825, 0.6), (10000, 0.2), (10000, 0.5))] == [2, 2, 1, 2, 1]
+    """5.2.2: one block up to 8448 (3840) bits, else ceil(B/(Kcb - 24)) of them with CRC24B each"""
+    one, two = blocks(8448), blocks(8449)
+    assert len(one.blocks) == 1 and one.check is None
+    assert one.blocks[0].encoder.kp == 8448 and one.blocks[0].encoder.Z == 384
+    assert len(two.blocks) == 2 and two.check.width == 24
+    b = two.blocks[0].encoder
+    assert (b.kp, b.K, b.Z) == (4249, 4576, 208) # ceil((8449 + 48)/2) bits each, 22 Z >= 4249
+    assert blocks(100, bg=2).blocks[0].encoder.Z == 18 # Kb 6: 6 Z >= 100
+    assert len(blocks(3841, bg=2).blocks) == 2
+
+def test_the_blocks_share_the_bits_sent_in_whole_symbols():
+    """5.4.2.1: G/qm symbols over C blocks, the last ones taking one more"""
+    code = rp.code.load("block/segmented/nr_transport", B=20000, G=30004, qm=4).encoder
+    e = [n for _, n in code.sizes]
+    assert sum(e) == 30004 and all(v % 4 == 0 for v in e) and e == sorted(e) and e[-1] - e[0] == 4
+
+def test_a_segmented_block_decodes_and_says_which_failed(rng):
+    code = rp.code.load("block/segmented/nr_transport", B=12000, G=24000)
+    m = rng.integers(0, 2, 12000).astype(bool)
+    x = code.encoder.encode(m)
+    assert len(x) == 24000
+    llr = 2*((1 - 2.0*x) + rng.normal(0, 0.5, len(x)))/0.25
+    out, err = code.decoder.decode(llr, status=True)
+    assert np.array_equal(out, m) and list(err >= 0) == [True]
+    llr[:9000] = rng.normal(0, 1, 9000) # (the first block lost)
+    _, err = code.decoder.decode(llr, status=True)
+    assert list(err) == [-1]
 
 def test_rate_matching_skips_the_filler_and_starts_at_k0():
     c = rp.code.load("block/ldpc/nr_bg2", kp=150, e=2000).encoder # Kb 6: Z 26, K = 10 Z = 260: 110 filler bits

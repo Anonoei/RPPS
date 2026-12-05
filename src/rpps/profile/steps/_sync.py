@@ -307,10 +307,15 @@ def _align(m, ctx):
                       polarity=m.get("polarity", True), name=m.get("name", "align"), start=m.get("start", "any"),
                       publish=m.get("publish", False), **_given(m, ("check", "ok", "acquire", "threshold", "misses", "stride")))
 
-def _confirm(steps):
+def _confirm(steps, beacon):
     """The function of a beacon's `confirm`: a block's samples (its symbols with their prefixes), the cell's identity and the FFT
-    size to what the profile steps (a PBCH read: an OFDM demodulator and a try, where "$pci", "$nfft", "$back" and "$block" are the identity, the
-    FFT size, the window's start into the prefix and the block's items) say of them: {"i_ssb", "hrf", "scs_common"}, or None"""
+    size to what the profile steps (a read of the block: NR's PBCH, an OFDM demodulator and a try) say of them, as the beacon
+    definition's "confirm" reads it: {"values": {name: expression of n_fft}, "$name" in the steps (beside "$n_fft" and the
+    identity's, "$pci"); "needs": a field the message that counts has; "result": {"block", "half", "scs": expressions of
+    its fields}}. None where nothing checks"""
+    said = beacon.confirm
+    if said is None:
+        raise ConfigError(f"sync beacon: the definition {beacon.name} has no \"confirm\" to read the steps by")
     made = {}
 
     def substitute(v, values):
@@ -320,21 +325,22 @@ def _confirm(steps):
             return [substitute(x, values) for x in v]
         return values.get(v, v) if isinstance(v, str) else v
 
-    def confirm(samples, pci, nfft):
+    def confirm(samples, ident, n_fft):
         from ..profile import Profile
         from ...base.data import Data
-        key = (int(pci), int(nfft))
+        key = (int(ident), int(n_fft))
         prof = made.get(key)
         if prof is None:
             if len(made) >= 64:
                 made.clear()
-            prof = made[key] = Profile("beacon confirm", {"steps": substitute(steps, {"$pci": key[0], "$nfft": key[1], "$back": key[1]//128, "$block": 4*key[1]})})
+            values = {f"${k}": int(_config.evaluate(e, {"n_fft": key[1]})) for k, e in said.get("values", {}).items()}
+            values.update({f"${beacon.fields['identity']}": key[0], "$n_fft": key[1]})
+            prof = made[key] = Profile("beacon confirm", {"steps": substitute(steps, values)})
         rx = prof.rx()
-        rx(Data(np.asarray(samples, np.complex64), Fs=float(nfft)*15e3, flush=True))
+        rx(Data(np.asarray(samples, np.complex64), Fs=float(n_fft)*beacon.scs, flush=True))
         for m in rx.take_messages():
-            f = m.fields
-            if m.crc_ok is not False and "hrf" in f:
-                return {"i_ssb": f["v"], "hrf": f["hrf"], "scs_common": 30e3 if f["scs_common"] else 15e3}
+            if m.crc_ok is not False and said["needs"] in m.fields:
+                return {k: _config.evaluate(e, dict(m.fields)) for k, e in said["result"].items()}
         return None
     return confirm
 
@@ -347,8 +353,9 @@ def _beacon(kind, spec, rep, ctx):
     if rep is not None and rep != Rep.SAMPLES:
         raise ConfigError(f"sync beacon: takes samples, not {rep}")
     params = {"scs": spec["scs"]} if "scs" in spec else {}
-    confirm = _confirm(spec["confirm"]) if "confirm" in spec else None
-    return [(STAGE, sync.Beacon(sync.load_beacon(_need(spec, "name", "sync beacon"), **params), name=spec.get("id", "cell"),
+    beacon = sync.load_beacon(_need(spec, "name", "sync beacon"), **params)
+    confirm = _confirm(spec["confirm"], beacon) if "confirm" in spec else None
+    return [(STAGE, sync.Beacon(beacon, name=spec.get("id", "cell"),
                                 confirm=confirm, **_given(spec, ("offset", "span", "resolution", "acquire", "lose", "gate", "ident",
                                                                   "variant", "fc", "pattern"))))], [], Rep.SAMPLES
 

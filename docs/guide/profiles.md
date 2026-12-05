@@ -412,7 +412,7 @@ A plan (`rpps.plan`) comes from where the network keeps it:
   plan and the clock of its messages. The builder is a definition too (`config/plan/builder/dvbrcs2/forward.json`): which
   tables, how their fields map onto the plan model both ways, and how the clock references pair with frame starts.
 - **A definition**, `config/plan/<family>/<name>.json`, in the same model: a standard's fixed structure, a test. A
-  sequence's `hop` moves its frames from channel to channel (an expression, or an algorithm by name: `ble_csa1`); a
+  sequence's `hop` moves its frames from channel to channel (an expression); a
   frame's `repeat` and `every` make a train of bursts.
 - **Learned from the bursts**, when the forward link is not heard: `rp.analysis.burst.learn_plan(bursts)` finds
   the BTU, the frame and the slots, and saves a definition (`.save(name, dir)`).

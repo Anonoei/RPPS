@@ -333,9 +333,9 @@ def _symbol_of(o):
     table's systems at that Tu"""
     if not o.comb:
         return o.tu, o.tcp
-    from .waveform import SYSTEMS
+    from .waveform import numerologies
     tu = o.comb*o.tu
-    cps = [cp*1e-6 for _, stu, cp in SYSTEMS if abs(stu*1e-6 - tu)/tu < 0.01]
+    cps = [cp*1e-6 for _, stu, cp in numerologies() if abs(stu*1e-6 - tu)/tu < 0.01]
     if not cps:
         raise ValueError(f"a comb of {o.comb} at {o.tu*1e6:.2f} us, but no system with Tu {tu*1e6:.2f} us: give tcp")
     return tu, min(cps)

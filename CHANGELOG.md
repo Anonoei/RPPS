@@ -7,6 +7,22 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- `rpps.link.gse` (`GSE`, `pack`) and the step `{"link": "gse", "protocols": [...]}` are the encapsulation operator and
+  its definition: `{"link": "encapsulation", "name": "gse", "keep": {"protocol": [...]}}`, `rp.link.Encapsulation("gse")`,
+  whose `pack(pdus, size)` takes `(payload, {"protocol": p, "label": b""})` pairs.
+- The code type `ratematch` is `circular_buffer` (a definition says its streams, sub-block orders, buffer and start;
+  `block/ratematch/lte_conv` and `lte_turbo` give the same bits; `lte_turbo` takes `ncb`).
+- An `nr_ldpc` definition gives `k0`, `sets`, `columns`, `systematic` and `kb` (and no `bg`).
+  `rpps.code.types.nr_ldpc.segment` and `base_graph` are gone: `block/segmented/nr_transport` segments a transport block.
+- A plan hop's `algorithm` (`ble_csa1`) and `rpps.plan.hop_algorithm` are gone: say it in `carrier`, an expression.
+- `rpps gen-ldpc` is `python tools/gen_ldpc.py` (a source checkout).
+- `rpps.analysis.spectrum.waveform.SYSTEMS`, `scrambler.KNOWN_LFSR` and `code.interleave.FORNEY` are tables
+  (`config/table/analysis/`), read by `numerologies()`, `known_lfsr()` and `forney()`.
+- A beacon tracked in slots (`config/beacon/nr`) takes its frame timing (`"frame"`) and how a profile's `confirm`
+  read is run and read (`"confirm"`) from its definition, and the names that were NR's are gone: a `confirm` function
+  returns `block`, `half` and `scs` (were `i_ssb`, `hrf`, `scs_common`); the published fields `ssb_first`, `ssb_end`,
+  `ssb_low`, `ssb_high` are `block_first`, `block_end`, `block_low`, `block_high`; `stream.est`'s `i_ssb`, `n_hf`,
+  `scs_common` are `block`, `half`, `scs_frame`; `$nfft` in a beacon step's `confirm` steps is `$n_fft`.
 - The definition key `"blind": false` (a profile, param or chosen branch identify does not try) is now
   `"identify": false`. An equalizer step's `"blind"` is unchanged.
 - `ieee80211b/long` starts with a `burst` step: `rx` returns a block per packet (each its own stream, its `control`
@@ -33,6 +49,8 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+- A `code_blocks` code type: a message segmented into code blocks, each with its own check and arguments.
+- An `encapsulation` resource: PDUs in packets that fill frames, fragmented where they do not fit.
 
 - `p.rx(batch=n)` for `lte/downlink` and `nr/downlink`: the same messages as `p.rx()`, read `n` subframes (NR: slots)
   at a time in less time, `n` of them later (LTE: up to `2n`, its front end running a batch ahead in a thread).

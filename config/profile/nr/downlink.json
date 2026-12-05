@@ -65,7 +65,7 @@
       "fc": {"param": "fc"},
       "pattern": {"param": "pattern"},
       "confirm": [
-        {"wave": "ofdm", "id": "ofdm_b", "map": "nr/ssb", "args": {"n_fft": "$nfft"}, "back": "$back"},
+        {"wave": "ofdm", "id": "ofdm_b", "map": "nr/ssb", "args": {"n_fft": "$n_fft"}, "back": "$back"},
         {
           "code": "try",
           "id": "pbch",
@@ -125,7 +125,7 @@
               "sync": "ports",
               "map": "nr/ssb",
               "ports": 1,
-              "args": {"n_fft": "$nfft", "pci": "$pci", "ibar": {"hyp": "ibar"}},
+              "args": {"n_fft": "$n_fft", "pci": "$pci", "ibar": {"hyp": "ibar"}},
               "block": 1,
               "interpolate": false,
               "span": [-8, 16]
@@ -134,7 +134,7 @@
               "symbol": "port_carriers",
               "map": "nr/ssb",
               "ports": 1,
-              "args": {"n_fft": "$nfft", "pci": "$pci", "ibar": {"hyp": "ibar"}}
+              "args": {"n_fft": "$n_fft", "pci": "$pci", "ibar": {"hyp": "ibar"}}
             },
             {"symbol": "spacetime", "name": "single"},
             {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
@@ -576,28 +576,28 @@
         "ofdm_d": {"args.n_fft": "nfft_c", "args.mu": "mu_c", "carrier": {"calc": "fc*phase"}},
         "est_d": {
           "args.slot": "slot",
-          "args.ssb_first": "ssb_first",
-          "args.ssb_end": "ssb_end",
-          "args.ssb_low": "ssb_low",
-          "args.ssb_high": "ssb_high",
+          "args.ssb_first": "block_first",
+          "args.ssb_end": "block_end",
+          "args.ssb_low": "block_low",
+          "args.ssb_high": "block_high",
           "args.pci": "pci",
           "args.n_fft": "nfft_c"
         },
         "cells_d": {
           "args.slot": "slot",
-          "args.ssb_first": "ssb_first",
-          "args.ssb_end": "ssb_end",
-          "args.ssb_low": "ssb_low",
-          "args.ssb_high": "ssb_high",
+          "args.ssb_first": "block_first",
+          "args.ssb_end": "block_end",
+          "args.ssb_low": "block_low",
+          "args.ssb_high": "block_high",
           "args.pci": "pci",
           "args.n_fft": "nfft_c"
         },
         "order_d": {
           "args.slot": "slot",
-          "args.ssb_first": "ssb_first",
-          "args.ssb_end": "ssb_end",
-          "args.ssb_low": "ssb_low",
-          "args.ssb_high": "ssb_high",
+          "args.ssb_first": "block_first",
+          "args.ssb_end": "block_end",
+          "args.ssb_low": "block_low",
+          "args.ssb_high": "block_high",
           "args.pci": "pci",
           "args.n_fft": "nfft_c"
         },

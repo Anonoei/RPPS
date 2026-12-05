@@ -29,6 +29,23 @@
       "comment": "also search the paging RNTI (the P-RNTI) in the subframes paging can be in: a PDCCH hypothesis more"
     }
   },
+  "derive": {
+    "fft": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048",
+    "k1a_fdd": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]",
+    "k1a_tdd": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]",
+    "k1c": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"
+  },
+  "define": {
+    "first_rb": {
+      "calc": "(1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - 1 - (riv % (n_rb if dci == '1A' else nvrb))) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv % (n_rb if dci == '1A' else nvrb)))"
+    },
+    "rb_count": {
+      "calc": "0 if L == 0 else (1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - (riv // (n_rb if dci == '1A' else nvrb) + 1) + 2) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv // (n_rb if dci == '1A' else nvrb) + 1))"
+    },
+    "dvrb_gap": {
+      "calc": "2*n_rb + (gap if dci == '1C' else (1 if (distributed == 1 and n_rb >= 50 and ndi == 1) else 0)) if (1 if dci == '1C' else distributed) == 1 else 0"
+    }
+  },
   "requires": {
     "baud": "15e3",
     "Fs": "1.92e6 if n_rb == 6 else 3.84e6 if n_rb == 15 else 7.68e6 if n_rb == 25 else 15.36e6 if n_rb == 50 else 23.04e6 if n_rb == 75 else 30.72e6",
@@ -50,40 +67,22 @@
       "wave": "ofdm",
       "id": "ofdm",
       "map": "lte/subframe",
-      "args": {
-        "n_rb": {"param": "n_rb"},
-        "n_fft": {
-          "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-        },
-        "pci": 0,
-        "ports": 4
-      },
-      "back": {
-        "expr": "(128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048)//128"
-      }
+      "args": {"n_rb": {"param": "n_rb"}, "n_fft": {"param": "fft"}, "pci": 0, "ports": 4},
+      "back": {"expr": "fft//128"}
     },
     {
       "sync": "ports",
       "id": "est",
       "map": "lte/subframe",
       "ports": 4,
-      "args": {
-        "n_rb": {"param": "n_rb"},
-        "n_fft": {
-          "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-        },
-        "pci": 0,
-        "ports": 4
-      },
+      "args": {"n_rb": {"param": "n_rb"}, "n_fft": {"param": "fft"}, "pci": 0, "ports": 4},
       "block": 14,
       "interpolate": false
     },
     {
       "branch": "channels",
       "order": ["pbch", "pcfich", "pdcch", "pdcch_0", "pdcch_2", "pdsch"],
-      "frame": {
-        "expr": "14*(128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048)"
-      },
+      "frame": {"expr": "14*fft"},
       "select": {
         "pdcch_0": {"step": "cell", "when": "variant == 1"},
         "pdcch_2": {"step": "cell", "when": "variant == 1"}
@@ -95,14 +94,7 @@
             "id": "pbch_cells",
             "map": "lte/pbch",
             "ports": 4,
-            "args": {
-              "n_rb": {"param": "n_rb"},
-              "n_fft": {
-                "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-              },
-              "pci": 0,
-              "ports": 4
-            }
+            "args": {"n_rb": {"param": "n_rb"}, "n_fft": {"param": "fft"}, "pci": 0, "ports": 4}
           },
           {
             "code": "try",
@@ -141,14 +133,7 @@
             "symbol": "port_carriers",
             "id": "pf_cells",
             "map": "lte/pcfich",
-            "args": {
-              "n_rb": {"param": "n_rb"},
-              "n_fft": {
-                "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-              },
-              "pci": 0,
-              "ports": 1
-            }
+            "args": {"n_rb": {"param": "n_rb"}, "n_fft": {"param": "fft"}, "pci": 0, "ports": 1}
           },
           {"symbol": "spacetime", "id": "pf_div", "name": "single"},
           {"symbol": "constellation", "id": "pf_qpsk", "name": "psk/qpsk", "mapping": "dvb-s2"},
@@ -164,9 +149,7 @@
             "map": "lte/control",
             "args": {
               "n_rb": {"param": "n_rb"},
-              "n_fft": {
-                "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-              },
+              "n_fft": {"param": "fft"},
               "pci": 0,
               "groups": 1,
               "extended": 0,
@@ -182,9 +165,7 @@
             "map": "lte/control",
             "args": {
               "n_rb": {"param": "n_rb"},
-              "n_fft": {
-                "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-              },
+              "n_fft": {"param": "fft"},
               "pci": 0,
               "groups": 1,
               "extended": 0,
@@ -204,12 +185,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -219,12 +196,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -236,8 +209,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -247,8 +220,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -260,12 +233,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -275,12 +244,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -292,8 +257,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -303,8 +268,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -316,12 +281,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -331,12 +292,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -348,8 +305,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -359,8 +316,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -372,12 +329,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -387,12 +340,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -404,8 +353,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -415,8 +364,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -428,12 +377,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -443,12 +388,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -460,8 +401,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -471,8 +412,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -484,12 +425,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -499,12 +436,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -516,8 +449,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -527,8 +460,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -563,9 +496,7 @@
             "map": "lte/control",
             "args": {
               "n_rb": {"param": "n_rb"},
-              "n_fft": {
-                "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-              },
+              "n_fft": {"param": "fft"},
               "pci": 0,
               "groups": 1,
               "extended": 0,
@@ -581,9 +512,7 @@
             "map": "lte/control",
             "args": {
               "n_rb": {"param": "n_rb"},
-              "n_fft": {
-                "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-              },
+              "n_fft": {"param": "fft"},
               "pci": 0,
               "groups": 1,
               "extended": 0,
@@ -603,12 +532,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -618,12 +543,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -635,8 +556,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -646,8 +567,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -659,12 +580,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -674,12 +591,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -691,8 +604,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -702,8 +615,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -715,12 +628,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -730,12 +639,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -747,8 +652,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -758,8 +663,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -771,12 +676,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -786,12 +687,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -803,8 +700,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -814,8 +711,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -827,12 +724,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -842,12 +735,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -859,8 +748,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -870,8 +759,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -883,12 +772,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -898,12 +783,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -915,8 +796,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -926,8 +807,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -962,9 +843,7 @@
             "map": "lte/control",
             "args": {
               "n_rb": {"param": "n_rb"},
-              "n_fft": {
-                "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-              },
+              "n_fft": {"param": "fft"},
               "pci": 0,
               "groups": 1,
               "extended": 0,
@@ -980,9 +859,7 @@
             "map": "lte/control",
             "args": {
               "n_rb": {"param": "n_rb"},
-              "n_fft": {
-                "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-              },
+              "n_fft": {"param": "fft"},
               "pci": 0,
               "groups": 1,
               "extended": 0,
@@ -1002,12 +879,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -1017,12 +890,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -1034,8 +903,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -1045,8 +914,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -1058,12 +927,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -1073,12 +938,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -1090,8 +951,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -1101,8 +962,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -1114,12 +975,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -1129,12 +986,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -1146,8 +999,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -1157,8 +1010,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -1170,12 +1023,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -1185,12 +1034,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -1202,8 +1047,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65535,
                 "L": 4,
@@ -1213,8 +1058,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 288,
                 "rnti": 65534,
                 "L": 4,
@@ -1226,12 +1071,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -1241,12 +1082,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -1258,8 +1095,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -1269,8 +1106,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -1282,12 +1119,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -1297,12 +1130,8 @@
               {
                 "header": "lte_dci_1a",
                 "dci": "1A",
-                "k_fdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 15 + column('lte/dci', 'spare_fdd')[n_rb - 6]"
-                },
-                "k_tdd": {
-                  "expr": "column('lte/dci', 'riv_1a')[n_rb - 6] + 18 + column('lte/dci', 'spare_tdd')[n_rb - 6]"
-                },
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -1314,8 +1143,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65535,
                 "L": 8,
@@ -1325,8 +1154,8 @@
               {
                 "header": "lte_dci_1c",
                 "dci": "1C",
-                "k_fdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
-                "k_tdd": {"expr": "column('lte/dci', 'gap_1c')[n_rb - 6] + column('lte/dci', 'riv_1c')[n_rb - 6] + 5"},
+                "k_fdd": {"param": "k1c"},
+                "k_tdd": {"param": "k1c"},
                 "E": 576,
                 "rnti": 65534,
                 "L": 8,
@@ -1361,9 +1190,7 @@
             "map": "lte/pdsch",
             "args": {
               "n_rb": {"param": "n_rb"},
-              "n_fft": {
-                "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-              },
+              "n_fft": {"param": "fft"},
               "pci": 0,
               "tdd": 0,
               "symbols": 1,
@@ -1380,9 +1207,7 @@
             "map": "lte/pdsch",
             "args": {
               "n_rb": {"param": "n_rb"},
-              "n_fft": {
-                "expr": "128 if n_rb == 6 else 256 if n_rb == 15 else 512 if n_rb == 25 else 1024 if n_rb == 50 else 1536 if n_rb == 75 else 2048"
-              },
+              "n_fft": {"param": "fft"},
               "pci": 0,
               "tdd": 0,
               "symbols": 1,
@@ -1536,28 +1361,16 @@
       "default": {"L": 0},
       "drive": {
         "cells_d": {
-          "args.first": {
-            "calc": "(1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - 1 - (riv % (n_rb if dci == '1A' else nvrb))) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv % (n_rb if dci == '1A' else nvrb)))"
-          },
-          "args.count": {
-            "calc": "0 if L == 0 else (1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - (riv // (n_rb if dci == '1A' else nvrb) + 1) + 2) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv // (n_rb if dci == '1A' else nvrb) + 1))"
-          },
+          "args.first": {"$use": "first_rb"},
+          "args.count": {"$use": "rb_count"},
           "args.distributed": {"calc": "(1 if dci == '1C' else distributed)"},
-          "args.dvrb": {
-            "calc": "2*n_rb + (gap if dci == '1C' else (1 if (distributed == 1 and n_rb >= 50 and ndi == 1) else 0)) if (1 if dci == '1C' else distributed) == 1 else 0"
-          }
+          "args.dvrb": {"$use": "dvrb_gap"}
         },
         "order_d": {
-          "args.first": {
-            "calc": "(1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - 1 - (riv % (n_rb if dci == '1A' else nvrb))) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv % (n_rb if dci == '1A' else nvrb)))"
-          },
-          "args.count": {
-            "calc": "0 if L == 0 else (1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - (riv // (n_rb if dci == '1A' else nvrb) + 1) + 2) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv // (n_rb if dci == '1A' else nvrb) + 1))"
-          },
+          "args.first": {"$use": "first_rb"},
+          "args.count": {"$use": "rb_count"},
           "args.distributed": {"calc": "(1 if dci == '1C' else distributed)"},
-          "args.dvrb": {
-            "calc": "2*n_rb + (gap if dci == '1C' else (1 if (distributed == 1 and n_rb >= 50 and ndi == 1) else 0)) if (1 if dci == '1C' else distributed) == 1 else 0"
-          }
+          "args.dvrb": {"$use": "dvrb_gap"}
         },
         "scr_d": {"args.rnti": "rnti"},
         "pdsch": {
@@ -1586,28 +1399,16 @@
       "default": {"L": 0},
       "drive": {
         "cells_d": {
-          "args.first": {
-            "calc": "(1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - 1 - (riv % (n_rb if dci == '1A' else nvrb))) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv % (n_rb if dci == '1A' else nvrb)))"
-          },
-          "args.count": {
-            "calc": "0 if L == 0 else (1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - (riv // (n_rb if dci == '1A' else nvrb) + 1) + 2) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv // (n_rb if dci == '1A' else nvrb) + 1))"
-          },
+          "args.first": {"$use": "first_rb"},
+          "args.count": {"$use": "rb_count"},
           "args.distributed": {"calc": "(1 if dci == '1C' else distributed)"},
-          "args.dvrb": {
-            "calc": "2*n_rb + (gap if dci == '1C' else (1 if (distributed == 1 and n_rb >= 50 and ndi == 1) else 0)) if (1 if dci == '1C' else distributed) == 1 else 0"
-          }
+          "args.dvrb": {"$use": "dvrb_gap"}
         },
         "order_d": {
-          "args.first": {
-            "calc": "(1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - 1 - (riv % (n_rb if dci == '1A' else nvrb))) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv % (n_rb if dci == '1A' else nvrb)))"
-          },
-          "args.count": {
-            "calc": "0 if L == 0 else (1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - (riv // (n_rb if dci == '1A' else nvrb) + 1) + 2) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv // (n_rb if dci == '1A' else nvrb) + 1))"
-          },
+          "args.first": {"$use": "first_rb"},
+          "args.count": {"$use": "rb_count"},
           "args.distributed": {"calc": "(1 if dci == '1C' else distributed)"},
-          "args.dvrb": {
-            "calc": "2*n_rb + (gap if dci == '1C' else (1 if (distributed == 1 and n_rb >= 50 and ndi == 1) else 0)) if (1 if dci == '1C' else distributed) == 1 else 0"
-          }
+          "args.dvrb": {"$use": "dvrb_gap"}
         },
         "scr_d": {"args.rnti": "rnti"},
         "pdsch": {
@@ -1636,28 +1437,16 @@
       "default": {"L": 0},
       "drive": {
         "cells_d": {
-          "args.first": {
-            "calc": "(1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - 1 - (riv % (n_rb if dci == '1A' else nvrb))) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv % (n_rb if dci == '1A' else nvrb)))"
-          },
-          "args.count": {
-            "calc": "0 if L == 0 else (1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - (riv // (n_rb if dci == '1A' else nvrb) + 1) + 2) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv // (n_rb if dci == '1A' else nvrb) + 1))"
-          },
+          "args.first": {"$use": "first_rb"},
+          "args.count": {"$use": "rb_count"},
           "args.distributed": {"calc": "(1 if dci == '1C' else distributed)"},
-          "args.dvrb": {
-            "calc": "2*n_rb + (gap if dci == '1C' else (1 if (distributed == 1 and n_rb >= 50 and ndi == 1) else 0)) if (1 if dci == '1C' else distributed) == 1 else 0"
-          }
+          "args.dvrb": {"$use": "dvrb_gap"}
         },
         "order_d": {
-          "args.first": {
-            "calc": "(1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - 1 - (riv % (n_rb if dci == '1A' else nvrb))) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv % (n_rb if dci == '1A' else nvrb)))"
-          },
-          "args.count": {
-            "calc": "0 if L == 0 else (1 if dci == '1A' else step)*(((n_rb if dci == '1A' else nvrb) - (riv // (n_rb if dci == '1A' else nvrb) + 1) + 2) if ((riv % (n_rb if dci == '1A' else nvrb)) + (riv // (n_rb if dci == '1A' else nvrb) + 1) > (n_rb if dci == '1A' else nvrb)) else (riv // (n_rb if dci == '1A' else nvrb) + 1))"
-          },
+          "args.first": {"$use": "first_rb"},
+          "args.count": {"$use": "rb_count"},
           "args.distributed": {"calc": "(1 if dci == '1C' else distributed)"},
-          "args.dvrb": {
-            "calc": "2*n_rb + (gap if dci == '1C' else (1 if (distributed == 1 and n_rb >= 50 and ndi == 1) else 0)) if (1 if dci == '1C' else distributed) == 1 else 0"
-          }
+          "args.dvrb": {"$use": "dvrb_gap"}
         },
         "scr_d": {"args.rnti": "rnti"},
         "pdsch": {

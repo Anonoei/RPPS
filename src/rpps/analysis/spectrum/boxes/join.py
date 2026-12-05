@@ -104,8 +104,8 @@ def _one_ofdm(x, Fs, run, grid=0.05, clock=0.05, bin_s=0.5e-6):
     from different transmitters, their own symbol clock. Not told apart: carriers of one site, time aligned, a gap
     narrower than the gap join_boxes allows between them. A box between two that agree, too narrow to show a prefix, goes
     with them"""
-    from ..waveform import ofdm, SYSTEMS
-    rows = {name: (tu*1e-6, cp*1e-6) for name, tu, cp in SYSTEMS}
+    from ..waveform import ofdm, numerologies
+    rows = {name: (tu*1e-6, cp*1e-6) for name, tu, cp in numerologies()}
     reads = []
     for b in run:
         y, F = _band(x, Fs, b.mid, b.width)

@@ -96,14 +96,12 @@ def waveform_steps(chain, p):
         q.add("demodulate", "nothing: unmodulated carrier" + ("s" if len(w.tones.lines) > 1 else ""))
     elif kind == "ofdm":
         sy = w.ofdm.systems[0][0] if w.ofdm.systems else None
-        hint = (" (projects/lte: cell search, PBCH; projects/nr/nr_cell.py: NR SSB)" if sy and ("LTE" in sy or "NR" in sy)
-                else "")
         if w.ofdm.comb:
             note = (f"a pilot comb, every {w.ofdm.comb} subcarriers: FFT {w.ofdm.comb*w.ofdm.tu*chain.ch.Fs:.0f} at this "
-                    "rate; the cell search tools name the cell" + (f"; {sy}{hint}" if sy else ""))
+                    "rate; the cell search tools name the cell" + (f"; {sy}" if sy else ""))
         else:
             note = (f"no OFDM chain in rp: FFT {w.ofdm.tu*chain.ch.Fs:.0f} at this rate, prefix "
-                    f"{w.ofdm.tcp*chain.ch.Fs:.0f} samples" + (f"; {sy}{hint}" if sy else ""))
+                    f"{w.ofdm.tcp*chain.ch.Fs:.0f} samples" + (f"; {sy}" if sy else ""))
         q.add("demodulate", "OFDM receiver", UNSOLVED, note=note)
     else:
         fsk_steps(chain, q, np.concatenate(chain.near))

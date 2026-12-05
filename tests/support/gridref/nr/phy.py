@@ -463,14 +463,14 @@ def pdcch_res(c0bin, n_rb, symbols, first_symbol, pci, cce, L):
 def ldpc_for(tbs_bits, rate, E, rv, qm):
     """The code block's LDPC code for a transport block of TBS bits (one code block: K' = TBS + its CRC)"""
     from rpps import code
-    from rpps.code.types.nr_ldpc import base_graph, segment
     crc = "crc16_xmodem" if tbs_bits <= 3824 else "crc24_lte_a"
     B = tbs_bits + (16 if tbs_bits <= 3824 else 24)
-    bg = base_graph(tbs_bits, rate)
-    C, kp, K, Z = segment(B, bg)
-    if C != 1:
-        raise ValueError(f"NR PDSCH: {C} code blocks (one is what is covered)")
-    return crc, code.load(f"block/ldpc/nr_bg{bg}", kp=kp, e=E, rv=rv, qm=qm, z=Z)
+    bg = 2 if (tbs_bits <= 292 or (tbs_bits <= 3824 and rate <= 0.67) or rate <= 0.25) else 1 # (38.212 7.2.2)
+    blocks = code.load("block/segmented/nr_transport", B=B, G=E, bg=bg, qm=qm, rv=rv).encoder.blocks
+    if len(blocks) != 1:
+        raise ValueError(f"NR PDSCH: {len(blocks)} code blocks (one is what is covered)")
+    z = blocks[0].encoder.Z
+    return crc, code.load(f"block/ldpc/nr_bg{bg}", kp=B, e=E, rv=rv, qm=qm, z=z)
 
 # ---- modulation (38.211 5.1)
 

@@ -17,7 +17,6 @@ explains them.
 import numpy as np
 
 import rpps as rp
-from rpps.link import gse
 
 N0, DELAY = 10**9, 1e-4 # The NCR when both captures start; the return path's delay, unknown to the receiver [s]
 
@@ -43,11 +42,12 @@ def network(rng, superframes=3, per=5, frames=6):
     hub = rp.plan.builder("dvbrcs2/forward") # (its definition both ways: the tables and NCR packets sent)
     tables = hub.tables(plan, network_id=7, superframes=[(0, s.count + k) for k in range(superframes)])
     fwd = rp.profile.load("dvbs2/normal")
+    gse = rp.link.Encapsulation("gse")
     def send(sof):
         fields = []
         for k in range(frames):
             pdus = ([hub.reference(N0 + 27e6*sof[k - 2]/4e6)] if k >= 2 else []) + tables
-            fields.append(np.unpackbits(np.frombuffer(gse.pack(pdus, dfl//8)[0], np.uint8)).astype(bool))
+            fields.append(np.unpackbits(np.frombuffer(gse.pack([(data, {"protocol": proto}) for proto, data in pdus], dfl//8)[0], np.uint8)).astype(bool))
         return fwd.tx()(rp.Data(np.concatenate(fields), Fs=1e6, sps=1, flush=True), fields=[{"modcod": 4, "pilots": 1}]*frames)
     o = send([0]*frames)
     sof = [o.meta.delay*4e6 + k*(90 + 360*90 + 22*36)*4 for k in range(frames)] # (QPSK, pilots: a frame's samples)

@@ -40,7 +40,7 @@ def test_block_round_trip(name, rng):
     if getattr(code, "levels", None) is not None: # Decoded from the amplitudes it sends
         coded = code.modulate(coded)
     out = np.asarray(code.decode(coded))
-    if type(code).__name__ == "ratematch": # Rate matching gives back summed soft values
+    if type(code).__name__ == "circular_buffer": # Rate matching gives back summed soft values
         out = out < 0
     assert np.array_equal(out.astype(bool), msg)
 

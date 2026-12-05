@@ -1,5 +1,7 @@
 """The command line: listing, showing a definition, receiving a capture"""
+import importlib.util
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -190,7 +192,7 @@ def test_solve_takes_symbols(tmp_path, capsys):
 
 @pytest.fixture
 def generated(tmp_path, capsys):
-    """`rpps gen-ldpc` on a small address table: the config directory it wrote into"""
+    """`tools/gen_ldpc.py` on a small address table: the config directory it wrote into"""
     (tmp_path/"tables.hh").write_text("""struct DVB_S2_TABLE_B5
 {
 \tstatic const int M = 2;
@@ -202,7 +204,10 @@ def generated(tmp_path, capsys):
 };
 """)
     out = tmp_path/"cfg"/"fec"/"block"/"ldpc"
-    assert cli.main(["gen-ldpc", str(tmp_path/"tables.hh"), "B5", "--out", str(out)]) == 0
+    spec = importlib.util.spec_from_file_location("gen_ldpc", Path(__file__).parents[3]/"tools"/"gen_ldpc.py")
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    assert gen.main([str(tmp_path/"tables.hh"), "B5", "--out", str(out)]) == 0
     assert "dvbs2_64800_3_5 rows 2 k 4" in capsys.readouterr().out
     return tmp_path/"cfg"
 

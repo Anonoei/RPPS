@@ -1,4 +1,4 @@
-"""A burst time plan over the air (DVB-RCS2): GSE in BBFRAMEs (rpps.link.gse), the RCS2 tables (header/link/rcs2_table)
+"""A burst time plan over the air (DVB-RCS2): GSE in BBFRAMEs (config/encapsulation/gse), the RCS2 tables (header/link/rcs2_table)
 and the NCR (header/link/rcs2_ncr), plan/builder/dvbrcs2/forward's builder; a whole synthetic network: the forward link tells the plan, the return link's
 bursts are found and named by it"""
 import numpy as np
@@ -6,10 +6,14 @@ import pytest
 
 import rpps as rp
 from rpps.base.types import Rep
-from rpps.link import gse
+
+def pack(pdus, size):
+    """GSE data fields of [(protocol, payload bytes)]"""
+    op = rp.link.Encapsulation("gse")
+    return op.pack([(data, {"protocol": proto}) for proto, data in pdus], size)
 
 def _gse_rx(fields, protocols=(130,), cuts=1):
-    p = rp._config.load_obj("profile", "test/gse", {"base": "profile", "steps": [{"link": "gse", "id": "gse", "protocols": list(protocols)}]})
+    p = rp._config.load_obj("profile", "test/gse", {"base": "profile", "steps": [{"link": "encapsulation", "name": "gse", "id": "gse", "keep": {"protocol": list(protocols)} if protocols else {}}]})
     rx, msgs, out = p.rx(), [], []
     op = rx.slots[0].op
     for i, f in enumerate(fields):
@@ -24,7 +28,7 @@ def _gse_rx(fields, protocols=(130,), cuts=1):
 @pytest.mark.parametrize("cuts", [1, 7])
 def test_gse_fragments_and_crc(rng, cuts):
     pdus = [(0x0082, bytes(rng.integers(0, 256, n).astype(np.uint8))) for n in (40, 300, 1500, 12)] + [(0x0081, bytes(range(6)))]
-    fields = gse.pack(pdus, 400)
+    fields = pack(pdus, 400)
     assert all(len(f) == 400 for f in fields) and len(fields) == 5
     msgs, out = _gse_rx(fields, cuts=cuts)
     got = sorted((m.fields["protocol"], m.payload) for m in msgs if m.kind == "gse" and m.crc_ok is not False) # (whole PDUs: None, no check)
@@ -34,7 +38,7 @@ def test_gse_fragments_and_crc(rng, cuts):
     assert np.packbits(out).tobytes() == b"".join(d for p, d in pdus if p == 0x0082)
 
 def test_gse_bad_fragment_is_a_failed_message(rng):
-    fields = gse.pack([(0x0082, bytes(rng.integers(0, 256, 900).astype(np.uint8)))], 400)
+    fields = pack([(0x0082, bytes(rng.integers(0, 256, 900).astype(np.uint8)))], 400)
     bad = bytearray(fields[1])
     bad[50] ^= 0x10
     msgs, out = _gse_rx([fields[0], bytes(bad), fields[2]])
@@ -121,7 +125,7 @@ def _network(rng, superframes=3, per=5, frames=6):
         data = []
         for k in range(frames):
             pdus = ([hub.reference(N0 + 27e6*sof[k - 2]/4e6)] if k >= 2 else []) + tabs
-            data.append(np.unpackbits(np.frombuffer(gse.pack(pdus, dfl//8)[0], np.uint8)).astype(bool))
+            data.append(np.unpackbits(np.frombuffer(pack(pdus, dfl//8)[0], np.uint8)).astype(bool))
         return fwd.tx()(rp.Data(np.concatenate(data), Fs=1e6, sps=1, flush=True), fields=[{"modcod": 4, "pilots": 1}]*frames)
     o = send([0]*frames)
     sof = [o.meta.delay*4e6 + k*(90 + 360*90 + 22*36)*4 for k in range(frames)]

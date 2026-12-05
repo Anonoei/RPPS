@@ -1,24 +1,25 @@
 """Beacon tracking in slots, through a Doppler: what follows a beacon's acquisition when the frame is not found by the beacon alone
 
-NR's SS/PBCH block repeats every 20 ms, but where in the frame it is, which half frame and which candidate position, the PBCH
-says. After acquiring (rpps.sync.beacon) a lock is finished here:
+A block of synchronization and broadcast symbols (the symbols of the definition's map) repeats, but where in the frame it is,
+which half frame and which candidate position, a read of the block says (NR: the SS/PBCH block, every 20 ms, and its PBCH).
+After acquiring (rpps.sync.beacon) a lock is finished here:
 
 - each block's two measures of the residual carrier offset: the phase from the primary to the secondary (little noise, but moved
-  by the phase 38.211 5.4 gives each symbol, a constant for a cell: the cell's bias) and the cyclic prefixes (few samples: noisy,
+  by a phase of the carrier at each symbol's start where the cell gives one, NR 38.211 5.4: a constant for a cell, its bias) and the cyclic prefixes (few samples: noisy,
   but that phase cannot move them); the bias is their difference, averaged, and with `fc` (the block's absolute frequency) one of
   two: none, or what the upconversion phase gives at `fc`;
 - the clock's rate, from the blocks' positions, and the offset's rate, from their offsets;
-- the block's index and half frame, from `confirm` (a function of the block's samples, four symbols with their prefixes, the
-  cell's identity and the FFT size, giving {"i_ssb", "hrf", "scs_common"}, or None: a profile's PBCH chain), which place the
-  frame by the definition's `patterns`.
+- the block's index and half frame, from `confirm` (a function of the block's samples, its symbols with their prefixes, the
+  cell's identity and the FFT size, giving {"block", "half", "scs"} (`scs`: the other channels' subcarrier spacing), or None:
+  a profile's read of the block), which place the frame by the definition's `patterns` and `frame`.
 
 Tracking: every block, its primary's timing error and its offset (the bias kept up to date) drive two loops of the second order:
 time (the next slot's start and the clock's rate) and frequency (the offset and its rate). Between blocks the offset follows its
 rate, the derotation's phase continuous. With no Doppler the rates stay near zero. Out come whole slots from the start of the frame
 that held the first block, each started at the nearest sample to where the clock puts it, and for each slot of the common spacing
-(the MIB's) the fields `slot` (in its frame), `f` (its frame's count), `pci`, and where the block is among its symbols
-(`ssb_first`, `ssb_end`, `ssb_low`, `ssb_high`, -1 and 0 where none), `phase` (1: the cell gives each symbol the phase of the carrier
-at its start, 38.211 5.4: found against the cyclic prefixes, with `fc`), `frame` (the slot's count: a profile's branches start a
+(the confirm's `scs`) the fields `slot` (in its frame), `f` (its frame's count), the identity, and where the block is among its symbols
+(`block_first`, `block_end`, `block_low`, `block_high`, -1 and 0 where none), `phase` (1: the cell gives each symbol the phase of the carrier
+at its start: found against the cyclic prefixes, with `fc`), `frame` (the slot's count: a profile's branches start a
 frame at each) and `blk_start`, `blk_end` (the block's samples within the slot, -1 where none).
 """
 from types import SimpleNamespace
@@ -57,11 +58,11 @@ def pattern_of(spec, name, mu):
         raise ConfigError(f"beacon {spec.name}: pattern {name!r} at {spec.scs/1e3:g} kHz (have {list(spec.patterns)})")
     return name
 
-def place(spec, pattern, i_ssb):
-    """(slot in the half frame, first symbol in it) of candidate block i_ssb"""
+def place(spec, pattern, index):
+    """(slot in the half frame, first symbol in it) of candidate block `index`"""
     p = spec.patterns[pattern]
     first = p["first"]
-    return divmod(first[i_ssb % len(first)] + p["period"]*(i_ssb//len(first)), spec.slot["symbols"])
+    return divmod(first[index % len(first)] + p["period"]*(index//len(first)), spec.slot["symbols"])
 
 def _snap(raw, span, fc):
     """The cell's bias from its running average: with fc, the nearer of none and the upconversion phase's"""
@@ -73,14 +74,15 @@ def _snap(raw, span, fc):
 
 def measure(y, p, geo, V, h, hyp2, ramp_of=None):
     """At the primary whose useful part starts at y[p]: (the secondary's blind hypothesis, (phase primary-to-secondary, offset
-    from the prefixes, span), the secondary's correlation for `hyp2`, the block's 4 x 240 carriers) or None"""
+    from the prefixes, span), the secondary's correlation for `hyp2`, the block's samples) or None"""
     nfft, cp = geo.n_fft, V.cp
     step = nfft + cp # (no longer prefix falls among a block's symbols, in any pattern)
     early = cp//4
     carriers = V.map.active
     turn = np.exp(2j*np.pi*carriers*early/nfft)
     Y = []
-    for s in range(4):
+    count, apart = V.map.frame, V.s_sym - V.p_sym # (the block's symbols; from the primary to the secondary)
+    for s in range(count):
         a = p + s*step - early
         if a < 0 or a + nfft > len(y):
             return None
@@ -88,19 +90,19 @@ def measure(y, p, geo, V, h, hyp2, ramp_of=None):
     Y = np.array(Y)
     sel = V.pilot_idx
     est = Y[0, sel]*np.conj(V.known[h])
-    z = Y[2, sel]*np.conj(est)
+    z = Y[apart, sel]*np.conj(est)
     norm = np.sqrt(np.sum(np.abs(z)**2)*len(z) + 1e-30)
     blind = int(np.argmax(np.abs(V.table(h) @ z)))
     sss = V.secondary_values(h, hyp2, 0)
     metric = float(np.abs(sss @ z)/norm)
     acc = 0j
-    for k in range(4):
+    for k in range(count):
         u = p + k*step
         acc += np.sum(y[u - cp:u]*np.conj(y[u - cp + nfft:u + nfft]))
     fs = geo.fs
     f_cp = float(-np.angle(acc)/(2*np.pi*nfft/fs))
     ph = float(np.angle(np.sum(z*sss)))
-    return blind//V.cycle, (ph, f_cp, 2*step/fs), metric, y[p - cp:p - cp + 4*step].copy() # (the block's samples, prefixes and all)
+    return blind//V.cycle, (ph, f_cp, apart*step/fs), metric, y[p - cp:p - cp + count*step].copy() # (the block's samples, prefixes and all)
 
 def _bias(meas):
     ph, f_cp, span = meas
@@ -111,7 +113,7 @@ def _offset(meas, bias):
     return float(np.angle(np.exp(1j*ph)*np.conj(bias))/(2*np.pi*span))
 
 def finish(x, fs, geo, V, name, h, hyp2, pos, off, corr, opts, ramp):
-    """The lock of a tracker in slots from the blocks found (see the module), or None where the PBCH is not read"""
+    """The lock of a tracker in slots from the blocks found (see the module), or None where the block is not read"""
     spec = geo.spec
     nfft = geo.n_fft
     mu = _mu(spec, spec.scs)
@@ -126,7 +128,7 @@ def finish(x, fs, geo, V, name, h, hyp2, pos, off, corr, opts, ramp):
     if len(blocks) < 2:
         return None
     sss = float(np.mean([m[2] for _, m in blocks]))
-    if sss < settings.beacon.SECONDARY_MIN: # (no cell: not worth reading its PBCH)
+    if sss < settings.beacon.SECONDARY_MIN: # (no cell: not worth reading its block)
         return None
     p0 = np.array([p for p, _ in blocks], float)
     raw = np.mean([_bias(m[1]) for _, m in blocks])
@@ -140,34 +142,34 @@ def finish(x, fs, geo, V, name, h, hyp2, pos, off, corr, opts, ramp):
     rate = float(np.polyfit(tt, dfs, 1)[0]) if len(blocks) >= 5 else 0.0 # (a few blocks: noise; the loop finds it)
     ident = spec.identify(h, hyp2)
     got = None
-    for _, m in blocks[::-1]: # The last block whose PBCH checks says which block this is, and the MIB
+    for _, m in blocks[::-1]: # The last block whose read checks says which block this is, and the channels' spacing
         got = opts.confirm(m[3], ident, nfft) if opts.confirm is not None else None
         if got is not None:
             break
     if got is None:
         return None
-    i_ssb, n_hf = int(got["i_ssb"]), int(got["hrf"])
-    scs_common = float(got["scs_common"])
+    index, half = int(got["block"]), int(got["half"])
+    scs_frame = float(got["scs"])
     g = _geo(spec, nfft, mu)
-    slot, l0 = place(spec, pattern, i_ssb)
-    slot_of = (5 << mu)*n_hf + slot
+    slot, l0 = place(spec, pattern, index)
+    slot_of = (spec.frame["half"] << mu)*half + slot
     frame0 = p0[0] - g.starts[l0]*scale - slot_of*g.len*scale # The frame start of the first block's frame
     tm = float(np.mean(tt))
     return SimpleNamespace(hyp1=h, hyp2=hyp2, ident=ident, variant=name, f=f0 + rate*(frame0/fs - tm), start=float(frame0),
                            corr=float(np.median(corr)), sss=sss, signals=list(pos),
                            tmpl=V.templates[h], T=float(frame0), scale=scale, rate=rate, phase=0.0, slot=0, miss=0, metric=0.0,
-                           bias=bias, raw=raw, applied=applied, i_ssb=i_ssb, n_hf=n_hf, l0=l0, slot_of=slot_of, pattern=pattern,
-                           scs_common=scs_common, power=0.0, cycle=1, period=Pf)
+                           bias=bias, raw=raw, applied=applied, block_index=index, half=half, l0=l0, slot_of=slot_of, pattern=pattern,
+                           scs_frame=scs_frame, power=0.0, cycle=1, period=Pf)
 
-def block_place(spec, pattern, i_ssb, n_hf, mu_ssb, mu, nfft_ssb, nfft):
-    """Where block i_ssb of half frame n_hf is: its subframe, and the symbols of the channels' grid it overlaps, counted through
+def block_place(spec, pattern, index, half, count, mu_b, mu, nfft_b, nfft):
+    """Where block `index` (of `count` symbols) of half frame `half` is: its subframe, and the symbols of the channels' grid it overlaps, counted through
     the subframe (first, one past the last)"""
-    slot, l0 = place(spec, pattern, i_ssb)
-    slot += (5 << mu_ssb)*n_hf
-    subframe, within = divmod(slot, 1 << mu_ssb)
-    gs = _geo(spec, nfft_ssb, mu_ssb)
+    slot, l0 = place(spec, pattern, index)
+    slot += (spec.frame["half"] << mu_b)*half
+    subframe, within = divmod(slot, 1 << mu_b)
+    gs = _geo(spec, nfft_b, mu_b)
     at = within*gs.len + int(gs.starts[l0])
-    begin, end = at - gs.cp, at + 3*(nfft_ssb + gs.cp) + nfft_ssb # (the block's samples)
+    begin, end = at - gs.cp, at + (count - 1)*(nfft_b + gs.cp) + nfft_b # (the block's samples)
     gc = _geo(spec, nfft, mu)
     st = np.concatenate([s*gc.len + gc.starts for s in range(1 << mu)])
     lead = gc.cp
@@ -270,11 +272,12 @@ def _slots(self, x, st, meta, geo, ramp_of, find):
                 lock.T += per*S*lock.scale
                 lock.f += lock.rate*per*S*lock.scale/fs
             st.lock = lock
-            mu_c = _mu(spec, lock.scs_common)
-            lock.mu_c, lock.nfft_c = mu_c, int(round(fs/lock.scs_common))
-            lock.block = block_place(spec, lock.pattern, lock.i_ssb, lock.n_hf, mu, mu_c, nfft, lock.nfft_c)
-            st.est.update(locked=True, acquired=st.est["acquired"] + 1, pci=lock.ident, i_ssb=lock.i_ssb, n_hf=lock.n_hf,
-                          scs=spec.scs, scs_common=lock.scs_common, pattern=lock.pattern)
+            mu_c = _mu(spec, lock.scs_frame)
+            lock.mu_c, lock.nfft_c = mu_c, int(round(fs/lock.scs_frame))
+            lock.block = block_place(spec, lock.pattern, lock.block_index, lock.half, V.map.frame, mu, mu_c, nfft, lock.nfft_c)
+            lock.low, lock.high = int(V.map.active.min()), int(V.map.active.max()) + 1 # (the block's carriers)
+            st.est.update({spec.fields["identity"]: lock.ident}, locked=True, acquired=st.est["acquired"] + 1,
+                          block=lock.block_index, half=lock.half, scs=spec.scs, scs_frame=lock.scs_frame, pattern=lock.pattern)
         lk = st.lock
         a = int(round(lk.T)) - st.base
         need = a + S + 16
@@ -332,18 +335,21 @@ def _fields(spec, lk, mu, S, at):
     else: # several common slots in this one
         c = 1 << (mu_c - mu)
         parts, span = [(n*c + j, j) for j in range(c)], int(round(S*lk.scale/c))
-    per_sf = int(round(spec.period*1000))
-    half = 120*(1 << mu)//(1 << mu_c)
+    per_sf = int(round(spec.period/spec.frame["subframe"]))
+    per_frame = spec.frame["subframes"]
+    low, high = (v*(1 << mu)//(1 << mu_c) for v in (lk.low, lk.high))
+    names, count = spec.fields, spec.slot["symbols"]
+    slot_len = _geo(spec, nfft_c, mu_c).len
     for cs, j in parts:
         sub, s = divmod(cs, 1 << mu_c)
-        fields = {"slot": cs % (10 << mu_c), "f": cs//(10 << mu_c), "frame": cs, "pci": lk.ident, "phase": 1 if lk.applied else 0, "ssb_first": -1, "ssb_end": -1,
-                  "ssb_low": 0, "ssb_high": 0, "nfft_c": nfft_c, "mu_c": mu_c,
-                  "blk_start": -1, "blk_end": -1}
-        slot_len = 15*nfft_c # (a block lies within one slot of the channels' spacing: its samples there, where the PBCH is read from)
+        fields = {names["index"]: cs % (per_frame << mu_c), "f": cs//(per_frame << mu_c), "frame": cs, names["identity"]: lk.ident,
+                  "phase": 1 if lk.applied else 0, "block_first": -1, "block_end": -1, "block_low": 0, "block_high": 0,
+                  "nfft_c": nfft_c, "mu_c": mu_c, "blk_start": -1, "blk_end": -1}
+        # (a block lies within one slot of the channels' spacing: its samples there, where it is read from)
         if sub % per_sf == subframe and s*slot_len <= b0 and b1 <= (s + 1)*slot_len:
             fields.update(blk_start=b0 - s*slot_len, blk_end=b1 - s*slot_len)
-        if sub % per_sf == subframe and 0 <= first < 14*(s + 1) and end > 14*s:
-            fields.update(ssb_first=first - 14*s, ssb_end=end - 14*s, ssb_low=nfft_c//2 - half, ssb_high=nfft_c//2 + half)
+        if sub % per_sf == subframe and 0 <= first < count*(s + 1) and end > count*s:
+            fields.update(block_first=first - count*s, block_end=end - count*s, block_low=nfft_c//2 + low, block_high=nfft_c//2 + high)
         yield j, fields, at + j*span, span
 
 def _publish(meta, op, st, spec, lk, mu, S, at, made):

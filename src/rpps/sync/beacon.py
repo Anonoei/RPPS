@@ -73,9 +73,11 @@ class BeaconDefinition:
         if self.track == "slots":
             try:
                 self.slot, self.patterns, self.auto = dict(obj["slot"]), dict(obj["patterns"]), dict(obj["auto"])
+                self.frame = {k: obj["frame"][k] for k in ("subframe", "subframes", "half")}
             except KeyError as e:
                 raise ConfigError(f"beacon {name}: tracking in slots needs {e.args[0]!r}") from None
             self.slot["scs"] = float(self.slot.get("scs", 15000.0))
+        self.confirm = dict(obj["confirm"]) if "confirm" in obj else None # (how a profile's read of a block is run and read)
         self.fields = {"index": "sf", "identity": "pci", "variant": "variant", **obj.get("fields", {})}
         for part in (self.primary, self.secondary):
             n = part["values"]
@@ -354,7 +356,7 @@ def _lock(x, fs, geo, candidate, variant, gate, opts=None):
     votes = [(p, v) for p, v in ((p, _vote(y, p, V, h, geo)) for p in pos) if v is not None and v[0] == hyp2]
     if len(votes) < 2:
         return None
-    if spec.track == "slots" and opts is not None and opts.confirm is not None: # (the frame is found from the blocks, by what a PBCH says)
+    if spec.track == "slots" and opts is not None and opts.confirm is not None: # (the frame is found from the blocks, by what a read of the block says)
         from . import beacon_slots
         return beacon_slots.finish(x, fs, geo, V, name, h, hyp2, [p for p, _ in votes], off, corr, opts, ramp)
     # The place in the cycle of each primary: the secondary's label, made to count on (the majority of the agreeing ones decides)

@@ -201,9 +201,9 @@ def _code(kind, spec, rep, ctx):
 
 def _link(kind, spec, rep, ctx):
     from ... import link
-    if kind == "gse": # {"link": "gse", "protocols": [130]}: GSE packets of BBFRAME data fields (rpps.link.gse)
-        from ...link.gse import GSE
-        make = lambda: GSE(spec.get("protocols"), spec.get("id", "gse"))
+    if kind == "encapsulation": # {"link": "encapsulation", "name": "gse"}: PDUs in packets that fill frames
+        ref = _need(spec, "name", "link encapsulation")
+        make = lambda: link.Encapsulation(ref, spec.get("keep"), spec.get("id"))
         return _pair(make(), make(), Rep.PACKETS)
     if kind == "packets": # Packets that cross frames: rpps.link.packets
         from ...link.packets import Packets
@@ -272,6 +272,6 @@ _LOADING = {("wave", "ofdm"): ("args", lambda spec: _source("ofdm", spec, "map")
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
                           ("symbol", _symbol, ("constellation", "take", "qdelay", "multilevel", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
                           ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity", "take")),
-                          ("link", _link, ("crc", "frame", "header", "gse", "packets", "delimited", "reassemble", "text", "compression"))):
+                          ("link", _link, ("crc", "frame", "header", "encapsulation", "packets", "delimited", "reassemble", "text", "compression"))):
     for _k in _kinds:
         register_step(_cat, _k, *_LOADING.get((_cat, _k), ()))(_fn)

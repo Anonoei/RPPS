@@ -1,0 +1,19 @@
+{
+  "comment": [
+    "Forney convolutional interleavers tried by name (rpps.analysis.code.interleave):",
+    "branches I, delay M, bits a symbol"
+  ],
+  "key": ["name"],
+  "columns": ["name", "branches", "delay", "symbol"],
+  "rows": [
+    ["DVB-S/C/T (EN 300 421)", 12, 17, 8],
+    ["ATSC A/53", 52, 4, 8],
+    ["ITU J.83 B (128, 1)", 128, 1, 7],
+    ["ITU J.83 B (64, 2)", 64, 2, 7],
+    ["ITU J.83 B (32, 4)", 32, 4, 7],
+    ["ITU J.83 B (16, 8)", 16, 8, 7],
+    ["ITU J.83 B (8, 16)", 8, 16, 7],
+    ["IESS-308 (8, 4)", 8, 4, 8],
+    ["IESS-308 (4, 8)", 4, 8, 8]
+  ]
+}

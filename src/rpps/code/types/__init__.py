@@ -60,7 +60,8 @@ from .concat import concat
 from .fsm import fsm
 from .turbo import turbo, rsc, qpp
 from .duobinary import turbo_duo
-from .ratematch import ratematch
+from .circular import circular_buffer
+from .code_blocks import code_blocks
 from .nr_polar import nr_polar
 from .nr_ldpc import nr_ldpc
 from .product import product

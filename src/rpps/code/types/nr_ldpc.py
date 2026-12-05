@@ -1,10 +1,13 @@
 """5G NR LDPC code with its rate matching (3GPP TS 38.212 5.2.2, 5.3.2, 5.4.2): one code block, K' bits to E bits
 
-    {"base": "block", "type": "nr_ldpc", "bg": 1,
+    {"base": "block", "type": "nr_ldpc",
+     "columns": 68, "systematic": 22,    the graph's columns, and the systematic ones
+     "sets": [[2, 4, ...], ...],         the lifting sizes of each set (Table 5.3.2-1)
      "graph": [[[column, V(set 0), ..., V(set 7)], ...], ...],   the base graph's rows (Tables 5.3.2-2, 5.3.2-3)
+     "k0": [0, 17, 33, 56],    each redundancy version's x of k0 (Table 5.4.2.1-2)
      "kp": 8448,               K': the code block's bits (CRC included); the rest of its K = 22 Z (BG2: 10 Z) are filler
      "z": 0,                   the lifting size (0: the smallest Z of any set with Kb Z >= K', 5.2.2)
-     "kb": null,               BG2's Kb (default from K' as one block's B: 10 above 640, 9 above 560, 8 above 192, else 6)
+     "kb": 22,                 Kb: the columns Z is picked for
      "e": 25344, "rv": 0,      bits sent and the redundancy version (where the circular buffer is read from)
      "qm": 1,                  the modulation order the bit interleaver groups by (5.4.2.2; 1: none)
      "ncb": null,              the circular buffer (limited buffer rate matching; default N)
@@ -17,8 +20,8 @@ core parity bits through the core's inverse (once per graph and Z), then every e
 identity). Decoding: the punctured bits erased, the filler known, layered min-sum (rpps.code.types.ldpc).
 
 encode(): K' bits a block to E. decode(): E soft bits (positive = 0) a block to K' bits; errors -1 where the checks did
-not all hold (the transport block's CRC is its caller's). `segment(B, bg)` and `base_graph(A, R)` give what a transport
-block's size picks (5.2.2, 7.2.2).
+not all hold (the transport block's CRC is its caller's). A transport block of several code blocks is
+`rpps.code.types.code_blocks` over this one (config/fec/block/segmented/nr_transport).
 """
 import functools
 
@@ -27,67 +30,43 @@ from ...math import gf2
 
 from ._code import register, as_llr, word_errors
 from .ldpc import ldpc
+from .circular import select
 
-SETS = [[2, 4, 8, 16, 32, 64, 128, 256], [3, 6, 12, 24, 48, 96, 192, 384], [5, 10, 20, 40, 80, 160, 320],
-        [7, 14, 28, 56, 112, 224], [9, 18, 36, 72, 144, 288], [11, 22, 44, 88, 176, 352], [13, 26, 52, 104, 208],
-        [15, 30, 60, 120, 240]] # Table 5.3.2-1
-SHAPE = {1: (46, 68, 22), 2: (42, 52, 10)} # Rows, columns, systematic columns of each base graph
-K0 = {1: (0, 17, 33, 56), 2: (0, 13, 25, 43)} # Table 5.4.2.1-2: k0 = floor(x Ncb / (cols - 2) Z) Z
 KNOWN = 1e3
 
-def set_of(Z):
-    return next(i for i, s in enumerate(SETS) if Z in s)
+def set_of(sets, Z):
+    """Which of the lifting sets holds Z"""
+    for i, s in enumerate(sets):
+        if Z in s:
+            return i
+    raise ValueError(f"nr_ldpc: lifting size {Z} is in none of the sets")
 
-def lifting(kp, kb):
+def lifting(sets, kp, kb):
     """The smallest Z of any set with kb Z >= K'"""
-    return min(z for s in SETS for z in s if kb*z >= kp)
-
-def kb_of(bg, B):
-    if bg == 1:
-        return 22
-    return 10 if B > 640 else 9 if B > 560 else 8 if B > 192 else 6
-
-def base_graph(A, R):
-    """The base graph of a transport block of A bits at code rate R (7.2.2)"""
-    return 2 if (A <= 292 or (A <= 3824 and R <= 0.67) or R <= 0.25) else 1
-
-def segment(B, bg):
-    """Code block segmentation (5.2.2) of B bits (the transport block and its CRC): (C blocks, K' bits each with their
-    CRC-24B when C > 1, K bits after the filler, Z)"""
-    kcb = 8448 if bg == 1 else 3840
-    if B <= kcb:
-        C, Bp = 1, B
-    else:
-        C = -(-B//(kcb - 24))
-        Bp = B + 24*C
-    kp = -(-Bp//C)
-    Z = lifting(kp, kb_of(bg, B))
-    return C, kp, SHAPE[bg][2]*Z, Z
+    return min(z for s in sets for z in s if kb*z >= kp)
 
 def _rot(x, s):
     """I(s) x for blocks x (..., Z): the identity shifted right by s, times x: x[(r + s) mod Z]"""
     return np.roll(x, -s, axis=-1)
 
 @functools.lru_cache(maxsize=32)
-def _core_inverse(graph_key, bg, Z):
+def _core_inverse(key, Z):
     """The inverse over GF(2) of the 4Z x 4Z core (rows 0-3, the four columns after the systematic ones)"""
-    graph = _GRAPHS[graph_key]
-    ks = SHAPE[bg][2]
-    ils = set_of(Z)
+    graph, ks, ils = _GRAPHS[key]
     B = np.zeros((4*Z, 4*Z), np.uint8)
     for i in range(4):
         for e in graph[i]:
             j = e[0] - ks
             if 0 <= j < 4:
-                s = e[1 + ils] % Z
+                v = e[1 + ils(Z)] % Z
                 r = np.arange(Z)
-                B[i*Z + r, j*Z + (r + s) % Z] ^= 1
+                B[i*Z + r, j*Z + (r + v) % Z] ^= 1
     n = 4*Z # Gauss-Jordan on [B | I]
     A = np.concatenate((B, np.eye(n, dtype=np.uint8)), axis=1)
     for c in range(n):
         p = c + int(np.argmax(A[c:, c]))
         if not A[p, c]:
-            raise ValueError(f"nr_ldpc: BG{bg} core at Z {Z} is singular")
+            raise ValueError(f"nr_ldpc: the core at Z {Z} is singular")
         if p != c:
             A[[c, p]] = A[[p, c]]
         rows = np.nonzero(A[:, c])[0]
@@ -102,19 +81,20 @@ _GRAPHS = {}
 class nr_ldpc(ldpc):
     """One 5G NR LDPC code block (see the module)"""
 
-    def __init__(self, log, bg, graph, kp, e, z=None, kb=None, rv=0, qm=1, ncb=None, iters=25, alpha=0.8):
-        self.bg, self.kp, self.E, self.rv, self.qm = int(bg), int(kp), int(e), int(rv), int(qm)
-        rows, cols, ks = SHAPE[self.bg]
-        if len(graph) != rows:
-            raise ValueError(f"nr_ldpc: base graph {bg} has {rows} rows, the definition {len(graph)}")
-        self.Z = int(z) if z else lifting(self.kp, int(kb) if kb is not None else kb_of(self.bg, self.kp))
-        Z, ils = self.Z, set_of(self.Z)
+    def __init__(self, log, graph, kp, e, k0, sets, columns, systematic, kb, z=None, rv=0, qm=1, ncb=None, iters=25, alpha=0.8):
+        self.kp, self.E, self.rv, self.qm = int(kp), int(e), int(rv), int(qm)
+        rows, cols, ks = len(graph), int(columns), int(systematic)
+        self.shape = (rows, cols, ks)
+        self.Z = int(z) if z else lifting(sets, self.kp, int(kb))
+        Z = self.Z
+        ils = set_of(sets, Z)
         self.K = ks*Z
         if self.kp > self.K:
             raise ValueError(f"nr_ldpc: K' {self.kp} is more than K = {self.K} (Z {Z})")
         self.graph = [[(int(r[0]), int(r[1 + ils]) % Z) for r in row] for row in graph]
-        key = (self.bg, hash(str(graph)))
-        _GRAPHS.setdefault(key, graph)
+        key = (ks, hash(str(graph)), str(sets))
+        frozen = tuple(tuple(s) for s in sets)
+        _GRAPHS.setdefault(key, (graph, ks, lambda z: set_of(frozen, z)))
         self._key = key
         base = [[-1]*cols for _ in range(rows)]
         for i, row in enumerate(self.graph):
@@ -128,26 +108,14 @@ class nr_ldpc(ldpc):
         self.ncb = self.Nd if ncb is None else min(int(ncb), self.Nd)
         filler = np.zeros(self.Nd, bool)
         filler[self.kp - 2*Z:self.K - 2*Z] = True # (the filler is in the systematic part, past the punctured 2Z)
-        k0 = K0[self.bg][self.rv]*self.ncb//((cols - 2)*Z)*Z
-        sel, j = [], 0
-        while len(sel) < self.E:
-            p = (k0 + j) % self.ncb
-            if not filler[p]:
-                sel.append(p)
-            j += 1
-            if j > self.E + 4*self.ncb:
-                raise ValueError("nr_ldpc: nothing to send in the circular buffer")
-        sel = np.array(sel, np.int64)
-        if self.qm > 1: # 5.4.2.2: f[i + j Qm] = e[i E/Qm + j]
-            if self.E % self.qm:
-                raise ValueError(f"nr_ldpc: E {self.E} is not a multiple of Qm {self.qm}")
-            sel = sel.reshape(self.qm, self.E//self.qm).T.reshape(-1)
+        start = int(k0[self.rv])*self.ncb//((cols - 2)*Z)*Z # (k0: floor(x Ncb / (cols - 2) Z) Z, x the version's)
+        sel = select(np.where(filler, -1, np.arange(self.Nd)), start, self.E, self.ncb, self.qm)
         self.index = sel + 2*Z # Codeword bit of each bit sent
 
     @classmethod
     def from_config(cls, log, obj):
-        code = cls(log, obj["bg"], obj["graph"], obj["kp"], obj["e"], obj.get("z"), obj.get("kb"), obj.get("rv", 0),
-                   obj.get("qm", 1), obj.get("ncb"), obj.get("iters", 25), obj.get("alpha", 0.8))
+        code = cls(log, obj["graph"], obj["kp"], obj["e"], obj["k0"], obj["sets"], obj["columns"], obj["systematic"], obj["kb"],
+                   obj.get("z"), obj.get("rv", 0), obj.get("qm", 1), obj.get("ncb"), obj.get("iters", 25), obj.get("alpha", 0.8))
         code.schedule = obj.get("schedule", "layered")
         code.check = cls.check_of(obj)
         return code
@@ -156,7 +124,7 @@ class nr_ldpc(ldpc):
         """The 68 Z (52 Z) bits of each row of K bits (filler as 0)"""
         c = np.atleast_2d(np.asarray(c, np.uint8))
         W, Z = len(c), self.Z
-        rows, cols, ks = SHAPE[self.bg]
+        rows, cols, ks = self.shape
         x = np.zeros((W, cols, Z), np.uint8)
         x[:, :ks] = c.reshape(W, ks, Z)
         lam = np.zeros((W, 4, Z), np.uint8)
@@ -164,7 +132,7 @@ class nr_ldpc(ldpc):
             for j, s in self.graph[i]:
                 if j < ks:
                     lam[:, i] ^= _rot(x[:, j], s)
-        p = gf2.matmul(lam.reshape(W, 4*Z), _core_inverse(self._key, self.bg, Z).T)
+        p = gf2.matmul(lam.reshape(W, 4*Z), _core_inverse(self._key, Z).T)
         x[:, ks:ks + 4] = p.reshape(W, 4, Z)
         for i in range(4, rows):
             acc = np.zeros((W, Z), np.uint8)

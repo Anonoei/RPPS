@@ -51,6 +51,8 @@ _of("beacon", {"scs": "float! the subcarrier spacing [Hz]", "map": "str! the OFD
                "track": "str{period,slots} cut into periods, or into slots through a Doppler",
                "slot": "dict a slot's symbols and prefixes (tracking in slots)", "patterns": "dict where the candidate blocks start",
                "auto": "dict the pattern of each numerology",
+               "frame": "dict a frame's timing: subframe [s], subframes, half (tracking in slots)",
+               "confirm": "dict how a profile's read of a block is run and read: values, needs, result",
                "defaults": "dict what a stage searches with where it is not told: span, resolution, acquire, lose, gate"})
 _of("sequence", {"word": "int|str! the word", "bits": "int its length", "order": "str{msb,lsb} bit order"}, "word")
 _of("sequence", {**_SET, "chips": "str|list! the chips"}, "chips")
@@ -121,8 +123,9 @@ _fec("ldpc", {"n": "int codeword bits", "k": "int message bits", "table": "list 
               "gallager": "dict a random construction", "alpha": "float min-sum scaling", "iters": "int iterations",
               "osd": "dict ordered statistics", "check": "str a CRC", "schedule": "str{layered,flooding}",
               "systematic": "str where the message is"})
-_fec("nr_ldpc", {"bg": "int! base graph", "z": "int lifting size", "e": "int! bits sent", "graph": "list! the graph",
-                 "kp": "int! message and CRC bits", "kb": "int", "ncb": "int circular buffer", "qm": "int bits a symbol",
+_fec("nr_ldpc", {"sets": "list! the lifting sizes of each set", "columns": "int! the graph's columns",
+                 "systematic": "int! its systematic columns", "z": "int lifting size", "e": "int! bits sent", "graph": "list! the graph", "k0": "list! each redundancy version's start",
+                 "kp": "int! message and CRC bits", "kb": "int! columns Z is picked for", "ncb": "int circular buffer", "qm": "int bits a symbol",
                  "rv": "int redundancy version", "iters": "int", "alpha": "float", "check": "str a CRC", "schedule": "str"})
 _fec("nr_polar", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc": "str the CRC", "nmax": "int largest N as 2^nmax",
                   "list": "int list size", "interleave": "bool", "bil": "bool", "mask": "int CRC mask", "ones": "int ones before"})
@@ -132,7 +135,13 @@ _fec("product", {"rows": "str! the rows' code", "cols": "str! the columns' code"
                  "reserved": "int", "offset": "str hex, the word's coset"})
 _fec("concat", {"parts": "list! codes in turn"})
 _fec("segmented", {"code": "str! the code", "words": "int! codewords", "length": "int! bits", "coded": "int coded bits"})
-_fec("ratematch", {"length": "int! message bits", "mode": "str! the scheme", "out": "int! bits sent", "rv": "int", "ncb": "int"})
+_fec("code_blocks", {"code": "str! each block's code", "length": "int! message bits", "args": "dict every block's",
+                     "per_block": "dict! each block's own: a list per argument", "check": "str a CRC on each block"})
+_fec("circular_buffer", {"length": "int! bits of each stream", "out": "int! bits sent", "streams": "int streams of the input",
+                         "input": "str{interleaved,serial} how they arrive", "columns": "int the sub-block interleaver's",
+                         "orders": "list each stream's column order", "offsets": "list each stream's step past it",
+                         "collect": "list the buffer's groups of streams", "start": "int where reading starts",
+                         "size": "int the soft buffer", "qm": "int bits a symbol"})
 _fec("fsm", {**_N, "next": "list|str! next states", "output": "list|str! outputs", "start": "int", "end": "int", "length": "int message bits",
              "tail": "int", "symbols": "dict"})
 _fec("sequential", {"constraint": "int! length", "generator": "list! polynomials", "length": "int! message bits", "bias": "float",
@@ -180,6 +189,9 @@ _of("compression", {**_COMPRESS, "wrap": "str the stream's wrapper", "end": "boo
 _of("compression", {**_COMPRESS, "given": "str", "max": "int"}, "lzs")
 _of("compression", {"codes": "dict!", "contexts": "int|dict!", "header": "list!", "length": "str|int!", "types": "dict!", "update": "list",
                     "verify": "list", "valid": "str", "lost": "str", "given": "dict", "tx": "dict"}, "context")
+_of("encapsulation", {"header": "list! every packet's fields", "padding": "str! the padding's header", "length": "str! the length field",
+                     "first": "str! a PDU starts", "last": "str! it ends", "id": "dict! the fragments' number", "total": "dict! the PDU's bytes",
+                     "fields": "list! the PDU's own fields", "check": "str a fragmented PDU's CRC", "tx": "dict the header's fields to send"})
 _of("linktype", {"dlt": "int! pcap link type", "arphrd": "int Linux interface type", "dissector": "str Wireshark's",
                  "fcs": "str its check", "from": "dict made of another link type", "proto": "str", "signature": "dict how to know one"})
 _of("table", {"columns": "list! the columns", "rows": "list! the rows", "key": "str|list the columns looked up", "only": "dict"})

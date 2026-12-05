@@ -1,0 +1,32 @@
+{
+  "comment": [
+    "Generic Stream Encapsulation (ETSI TS 102 606-1): PDUs in the data fields of DVB-S2 BBFRAMEs.",
+    "S E LT GSE_Length(12) [Frag_ID(8)] [Total_Length(16)] [Protocol_Type(16) Label(6, 3 or 0 bytes)] data [CRC_32].",
+    "Protocol types below 0x0600 are taken as the PDU's own type, not an extension header (DVB-RCS2's NCR 0x0081 and",
+    "lower layer signalling 0x0082 are used so); extension headers are not read"
+  ],
+  "ref": "ETSI TS 102 606-1",
+  "tags": ["dvb-s2"],
+  "header": [
+    {"name": "s", "bits": 1},
+    {"name": "e", "bits": 1},
+    {"name": "lt", "bits": 2},
+    {"name": "length", "bits": 12}
+  ],
+  "padding": "s == 0 and e == 0 and lt == 0",
+  "length": "length",
+  "first": "s == 1",
+  "last": "e == 1",
+  "id": {"bytes": 1, "when": "first == 0 or last == 0"},
+  "total": {"bytes": 2, "when": "first == 1 and last == 0"},
+  "fields": [
+    {"name": "protocol", "bytes": 2},
+    {"name": "label", "bytes": "[6, 3, 0, 0][lt]", "type": "hex", "reuse": "lt == 3"}
+  ],
+  "check": "crc32_mpeg2",
+  "tx": {
+    "s": "first",
+    "e": "last",
+    "lt": "(0 if label_bytes == 6 else 1 if label_bytes == 3 else 2) if first == 1 else 3"
+  }
+}

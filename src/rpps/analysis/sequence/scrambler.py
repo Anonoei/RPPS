@@ -28,6 +28,7 @@ from ...math.gf2 import pdivmod, berlekamp_massey, lfsr_taps
 from ..result import Hypothesis, Guess
 from ...code.scram.scrambler import Feedthrough
 from ...sequence import Recurrence
+from ... import _config
 
 def structure(bits, lags=4096):
     """How far bits are from white, as z-scores: {"bias", "bytes", "autocorr", "score" (the largest)}
@@ -110,15 +111,10 @@ def search(bits, max_degree=31, max_taps=2, top=20):
 
 # Recurrences s[n] = s[n-a] ^ s[n-b] ^ ... known by name, by their taps (a polynomial and its reciprocal are one sequence
 # read backwards, so both are looked up)
-KNOWN_LFSR = {
-    (7, 6): "PRBS7 (ITU-T O.150, 1+x^6+x^7)", (9, 5): "PRBS9 (ITU-T O.150/O.153, 1+x^5+x^9)",
-    (11, 9): "PRBS11 (ITU-T O.150/O.152, 1+x^9+x^11)", (15, 14): "PRBS15 / DVB energy dispersal (1+x^14+x^15)",
-    (20, 3): "PRBS20 / V.35 polynomial (1+x^3+x^20)", (20, 17): "PRBS20 (ITU-T O.150, 1+x^17+x^20)",
-    (23, 18): "PRBS23 (ITU-T O.150/O.151, 1+x^18+x^23)", (23, 5): "V.32 call / PRBS23 reversed (1+x^5+x^23)",
-    (29, 27): "PRBS29 (1+x^27+x^29)", (31, 28): "PRBS31 (ITU-T O.150, 1+x^28+x^31)",
-    (8, 7, 5, 3): "CCSDS randomizer (1+x^3+x^5+x^7+x^8)", (17, 14): "V.22 / 1+x^14+x^17", (7, 4): "IEEE 802.11 / 1+x^4+x^7",
-    (16, 15, 13, 4): "PRBS16 (1+x^4+x^13+x^15+x^16)", (9, 4): "1+x^4+x^9 (Bluetooth/BLE whitening, ...)",
-}
+@functools.lru_cache(maxsize=None)
+def known_lfsr():
+    """{taps: name} of the recurrences known by name (config/table/analysis/lfsr)"""
+    return {tuple(t): name for t, name in _config.read(_config.find("table", "analysis/lfsr"))["rows"]}
 
 def _poly(taps):
     """1 + sum x^t as an int (bit i: the coefficient of x^i)"""
@@ -137,7 +133,7 @@ def _scrambler_polys():
             out.setdefault(t, f"feedthrough/{name} ({lfsr_name(t)})")
         except Exception: # A definition without a plain tap list isn't one to factor by
             continue
-    for t in KNOWN_LFSR:
+    for t in known_lfsr():
         out.setdefault(t, lfsr_name(t))
     return out
 
@@ -177,7 +173,7 @@ def lfsr_name(taps):
         return "constant"
     L = t[0]
     rec = tuple(sorted([L - a for a in t[1:]] + [L], reverse=True))
-    name = KNOWN_LFSR.get(t) or KNOWN_LFSR.get(rec)
+    name = known_lfsr().get(t) or known_lfsr().get(rec)
     return name or "1 + " + " + ".join(f"x^{a}" for a in sorted(t))
 
 def recurrence_holds(bits, taps):
@@ -266,7 +262,7 @@ def additive_search(bits, window=512, max_len=None, step=None, frame=None):
     best = hyps[0]
     kind = "a bare PRBS (test pattern)" if best.params["prbs"] else "an additive scrambler showing through constant data"
     scr, period, _ = explain(best.params["taps"])
-    if scr and best.name not in KNOWN_LFSR.values():
+    if scr and best.name not in known_lfsr().values():
         # Not a PRBS of its own: known feedthrough scramblers over data that repeats
         names = " then ".join(f"{name} x{k}" if k > 1 else name for _, name, k in scr)
         kind = (f"{names} over data repeating every {period} bits" if period and period > 1 else

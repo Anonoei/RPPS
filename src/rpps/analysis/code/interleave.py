@@ -35,6 +35,7 @@ from ..sequence import recurrence
 from ...code.types.interleave import rowcol
 from ...code.types.permutation import permutation
 from .. import settings
+from ... import _config
 
 def recurrence_z(bits, max_degree=14, n=200000):
     """How much linear code structure bits have: the z of their strongest recurrence of degree up to max_degree (0: none)"""
@@ -120,9 +121,9 @@ def _rule_search(blocks, N, off, max_code, best):
     return best
 
 # (I, M, symbol bits) of standard convolutional interleavers
-FORNEY = {"DVB-S/C/T (EN 300 421)": (12, 17, 8), "ATSC A/53": (52, 4, 8), "ITU J.83 B (128, 1)": (128, 1, 7),
-          "ITU J.83 B (64, 2)": (64, 2, 7), "ITU J.83 B (32, 4)": (32, 4, 7), "ITU J.83 B (16, 8)": (16, 8, 7),
-          "ITU J.83 B (8, 16)": (8, 16, 7), "IESS-308 (8, 4)": (8, 4, 8), "IESS-308 (4, 8)": (4, 8, 8)}
+def forney():
+    """{name: (I, M, symbol)} of the Forney interleavers tried by default (config/table/analysis/forney)"""
+    return {name: (i, m, s) for name, i, m, s in _config.read(_config.find("table", "analysis/forney"))["rows"]}
 
 def forney_undo(bits, I, M, symbol=8):
     """A Forney deinterleaver: symbols of `symbol` bits, branch j (of I, the first symbol on branch 0) delayed by
@@ -138,10 +139,10 @@ def forney_undo(bits, I, M, symbol=8):
     return out.reshape(-1)
 
 def forney_search(bits, candidates=None, score=recurrence_z, n=200000):
-    """Undo each (I, M, symbol) candidate (default FORNEY) at each start (a branch and a bit within the symbol) and score
+    """Undo each (I, M, symbol) candidate (default `forney`) at each start (a branch and a bit within the symbol) and score
     the result. Returns [(score, (I, M, symbol), start bit)], best first"""
     b = np.asarray(bits, dtype=np.uint8)[:n]
-    cands = list(FORNEY.values()) if candidates is None else list(candidates)
+    cands = list(forney().values()) if candidates is None else list(candidates)
     out = []
     for I, M, sym in cands:
         delay = (I - 1)*I*M*sym # start-up bits of the deinterleaver

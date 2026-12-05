@@ -14,7 +14,6 @@ RPPS command line interface
     python -m rpps cache [build | status | clear]
     python -m rpps wireshark [--install [dir]]
     python -m rpps fmt [--check] [dir]
-    python -m rpps gen-ldpc <dvb_s2_tables.hh> [table ids ...] [--out dir]
 
 A module a family of commands, each with its arguments (add_<command>): common, definitions, streams, analyze, machine.
 """
@@ -30,7 +29,7 @@ def parser():
     for add in (definitions.add_ls, definitions.add_steps, definitions.add_keys, definitions.add_schema, definitions.add_show,
                 definitions.add_check, definitions.add_graph, streams.add_rx, streams.add_tx, streams.add_monitor, analyze.add_survey,
                 analyze.add_identify, streams.add_wireshark, machine.add_cache,
-                machine.add_bench, definitions.add_fmt, definitions.add_gen_ldpc):
+                machine.add_bench, definitions.add_fmt):
         add(sub)
     return parser
 

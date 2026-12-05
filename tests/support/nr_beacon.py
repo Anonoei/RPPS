@@ -21,7 +21,7 @@ def confirm(samples, pci, nfft):
     got = nr.phy.read_pbch(cells, pci)
     if got is None:
         return None
-    return {"i_ssb": got["i_ssb"], "hrf": got["hrf"], "scs_common": 30e3 if nr.phy.parse_mib(got["mib"])["scs_common"] else 15e3}
+    return {"block": got["i_ssb"], "half": got["hrf"], "scs": 30e3 if nr.phy.parse_mib(got["mib"])["scs_common"] else 15e3}
 
 
 if "nr_beacon_old_pbch" not in rp.profile.steps.REGISTRY["sync"]:

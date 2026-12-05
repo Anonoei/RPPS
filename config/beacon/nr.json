@@ -24,6 +24,12 @@
   "search": {"fft": 256, "band": {"expr": "64*scs"}, "fold_min": 10.0, "peaks": 1, "pool": true},
   "fields": {"index": "slot", "identity": "pci", "variant": "variant"},
   "track": "slots",
+  "frame": {"subframe": 0.001, "subframes": 10, "half": 5},
+  "confirm": {
+    "values": {"back": "n_fft//128", "block": "4*n_fft"},
+    "needs": "hrf",
+    "result": {"block": "v", "half": "hrf", "scs": "30000 if scs_common else 15000"}
+  },
   "slot": {"symbols": 14, "scs": 15000, "cp": 144, "long": 16, "ref": 2048, "long_every": [7, 14]},
   "patterns": {
     "A": {"mu": 0, "first": [2, 8], "period": 14},

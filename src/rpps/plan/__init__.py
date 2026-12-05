@@ -31,8 +31,10 @@ seconds). Where a plan comes from:
   - a definition, `config/plan/<family>/<name>.json`, of the same model (a standard's fixed structure, a test, a plan
     `rp.analysis.burst` learned from detected bursts): `rp.plan.load("demo/mftdma")`
 
-Hopping: a sequence's `hop` ({"channels": [Hz, ...], "carrier": "(k*hop + f) % 37", "params": {"hop": 7}}, or
-"algorithm": "ble_csa1") moves each frame's centre to a channel, superframe by superframe; a train (bursts at a fixed
+Hopping: a sequence's `hop` ({"channels": [Hz, ...], "carrier": "(k*hop + f) % 37", "params": {"hop": 7}})
+moves each frame's centre to a channel, superframe by superframe (a channel map's remapping is an expression too:
+"((k+1)*hop) % 37 if ((k+1)*hop) % 37 in used else used[(((k+1)*hop) % 37) % len(used)]", Bluetooth LE's selection #1,
+"used" a list among the params); a train (bursts at a fixed
 spacing for a while, then a long pause) is a superframe whose frames start where the train's bursts do: a frame's
 "repeat": n and "every": ticks make n frames that far apart.
 
@@ -123,39 +125,18 @@ class Sequence:
 class Hop:
     """Frequency hopping: each frame's centre moved to one of `channels` (Hz from the sequence's centre), the channel
     an expression of the superframe's index `k` (superframes since the sequence's `count`) and the frame number `f`
-    (`"carrier": "(k*hop) % 37"`, the hop's params in scope), or a registered algorithm (`"algorithm": "ble_csa1"`)"""
-    def __init__(self, channels, carrier=None, algorithm=None, params=None):
+    (`"carrier": "(k*hop) % 37"`, the hop's params in scope)"""
+    def __init__(self, channels, carrier=None, params=None):
         self.channels = [float(c) for c in channels]
-        self.carrier, self.algorithm, self.params = carrier, algorithm, dict(params or {})
-        if not self.channels or (carrier is None) == (algorithm is None):
-            raise ConfigError("plan hop: channels, and a carrier expression or an algorithm (one of the two)")
-        if algorithm is not None and algorithm not in HOPS:
-            raise ConfigError(f"plan hop: no algorithm {algorithm!r} (have {sorted(HOPS)})")
+        self.carrier, self.params = carrier, dict(params or {})
+        if not self.channels or carrier is None:
+            raise ConfigError("plan hop: needs channels and a carrier expression")
 
     def index(self, k, f):
-        if self.algorithm is not None:
-            return int(HOPS[self.algorithm](k, f, len(self.channels), **self.params)) % len(self.channels)
         return int(_config.evaluate(str(self.carrier), {**self.params, "k": int(k), "f": int(f)}, "plan hop")) % len(self.channels)
 
     def offset(self, k, f):
         return self.channels[self.index(k, f)]
-
-HOPS = {}
-
-def hop_algorithm(name):
-    """Register a hopping algorithm: fn(k, f, n_channels, **params) -> channel index"""
-    def deco(fn):
-        HOPS[name] = fn
-        return fn
-    return deco
-
-@hop_algorithm("ble_csa1")
-def _ble_csa1(k, f, n, hop=5, used=None):
-    """Bluetooth LE channel selection #1 (Core Vol 6 Part B 4.5.8.2): unmapped = (k+1)*hop mod 37 for connection event k
-    (the last unmapped channel starting at 0); a channel the map does not use is remapped to used[unmapped mod #used]"""
-    unmapped = ((int(k) + 1)*int(hop)) % 37
-    used = list(range(37)) if used is None else sorted(int(u) for u in used)
-    return unmapped if unmapped in used else used[unmapped % len(used)]
 
 @dataclass
 class Window:
@@ -314,7 +295,9 @@ class Plan:
             hop = None
             if v.get("hop"):
                 h = v["hop"]
-                hop = Hop(h["channels"], h.get("carrier"), h.get("algorithm"), h.get("params"))
+                if set(h) - {"channels", "carrier", "params"}:
+                    raise ConfigError(f"plan {name}: a hop takes channels, carrier and params, not {sorted(set(h) - {'channels', 'carrier', 'params'})}")
+                hop = Hop(h["channels"], h.get("carrier"), h.get("params"))
             seqs[int(k)] = Sequence(int(k), int(round(num(v.get("start", 0), "start"))), int(round(num(v["duration"], "duration"))),
                                     num(v.get("centre", 0), "centre"), int(v.get("count", 0)), frames, hop)
         p = Plan(num(clock, "clock"), tx, fts, seqs, name=name)
@@ -335,7 +318,7 @@ class Plan:
                 "sequences": {str(s.id): {"start": s.start, "duration": s.duration, "centre": s.centre, "count": s.count,
                                           "frames": [{"type": f.type, "start": f.start, "offset": f.offset} for f in s.frames],
                                           **({"hop": {"channels": list(s.hop.channels), "carrier": s.hop.carrier,
-                                                      "algorithm": s.hop.algorithm, "params": dict(s.hop.params)}}
+                                                      "params": dict(s.hop.params)}}
                                              if s.hop is not None else {})}
                               for s in self.sequences.values()}}
 

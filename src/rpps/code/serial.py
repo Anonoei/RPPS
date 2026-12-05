@@ -44,7 +44,9 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   "margin", "seed"
       osd         ordered statistics decoding of any binary linear code ("decoder": "osd"), "osd": {"order": 1..3,
                   "crc", "pad", "margin"}; ldpc's also "feed"
-      ratematch   LTE rate matching: "mode": "conv" | "turbo", "length" (bits per stream), "out" (E), "rv", "ncb"
+      code_blocks  a message segmented into code blocks, each a word with its own check (rpps.code.types.code_blocks)
+      circular_buffer  rate matching: streams through sub-block interleavers into a circular buffer read from "start" for
+                  "out" bits (rpps.code.types.circular)
       uep         one terminated convolutional codeword punctured part by part (unequal error protection): "constraint",
                   "generator", "patterns": {name: puncture rows}, "parts": [{"coded": bits, "puncture": name}], "tail":
                   rows the tail may be punctured with (rpps.code.types.uep)

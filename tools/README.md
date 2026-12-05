@@ -10,6 +10,7 @@ Scripts for working on RPPS: none of them is part of the installed package. Run 
 | `builder.py` | the local build helper: `-s` setup, `-c` C++ kernels, `-d` docs, tests, release |
 | `check.py` | the tests and benchmarks of what a change touches, run together |
 | `gen_docs.py` | the generated documentation: API pages, profile pages, the llms files |
+| `gen_ldpc.py` | DVB-S2 LDPC definitions from xdsopl/LDPC's address tables |
 
 ## Finding a regression
 

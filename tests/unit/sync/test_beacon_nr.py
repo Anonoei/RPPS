@@ -25,7 +25,7 @@ def confirm(cells, pci):
     got = nr.phy.read_pbch(cells, pci)
     if got is None:
         return None
-    return {"i_ssb": got["i_ssb"], "hrf": got["hrf"], "scs_common": 30e3 if nr.phy.parse_mib(got["mib"])["scs_common"] else 15e3}
+    return {"block": got["i_ssb"], "half": got["hrf"], "scs": 30e3 if nr.phy.parse_mib(got["mib"])["scs_common"] else 15e3}
 
 
 @pytest.mark.parametrize("t0", [None, -150.0, -1.0], ids=["terrestrial", "far_46kHz", "closest_approach"])
@@ -36,7 +36,7 @@ def test_the_cell_and_its_loops_are_the_old_stages(t0):
     d = rp.Data(x, Fs=FS, flush=True)
     out = d + rp.sync.Beacon("nr", span=60e3, acquire=0.065, lose=8, gate=0.25, confirm=nr_beacon.confirm, resolution=4e3)
     a, b = old.stream.est["cell"], d.stream.est["cell"]
-    assert (b["pci"], b["i_ssb"], b["n_hf"], b["scs_common"]) == (a["pci"], a["i_ssb"], a["n_hf"], a["scs_common"])
+    assert (b["pci"], b["block"], b["half"], b["scs_frame"]) == (a["pci"], a["i_ssb"], a["n_hf"], a["scs_common"])
     assert b["cfo"] == pytest.approx(a["cfo"], abs=60) and b["ppm"] == pytest.approx(a["ppm"], abs=1.5)
     assert len(out) == len(old_out)
 

@@ -27,7 +27,6 @@ from ... import _effort
 from ._code import _code, register, as_llr, word_errors
 from .polar import encode_u, scl
 
-SUBBLOCK = [0, 1, 2, 4, 3, 5, 6, 7, 8, 16, 9, 17, 10, 18, 11, 19, 12, 20, 13, 21, 14, 22, 15, 23, 24, 25, 26, 28, 27, 29, 30, 31] # Table 5.4.1.1-1
 KNOWN = 1e3 # The LLR of a shortened bit: known to be 0
 
 @functools.lru_cache(maxsize=None)
@@ -56,7 +55,7 @@ def code_size(K, E, nmax):
 def subblock(N):
     """J(n): the coded bit the sub-block interleaver puts at n (5.4.1.1)"""
     n = np.arange(N)
-    return np.array(SUBBLOCK)[32*n//N]*(N//32) + n % (N//32)
+    return np.array(_table("nr/polar_subblock"))[32*n//N]*(N//32) + n % (N//32)
 
 def triangle(E):
     """The coded-bit interleaver (5.4.1.3): f_k = e_order[k]"""
