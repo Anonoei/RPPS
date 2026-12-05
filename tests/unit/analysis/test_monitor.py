@@ -70,6 +70,23 @@ def test_signals_that_come_go_and_return(tmp_path):
     counted = {s["id"]: s["received"]["messages"] for s in f.signals if "received" in s}
     assert counted[second] == len(got) and counted[first] == len(t) # (both of the first's receivers)
 
+def test_a_profile_received_is_tried_on_a_new_signal(tmp_path):
+    a = burst("ccsds/tm_rs", 2.5, 0)
+    y = capture(2.5, [(a, A, 0.0), (burst("ccsds/tm_rs", 1.5, 1), B, 1.0)])
+    mon, events = follow(y, tmp_path, identify={"blind": False})
+    (second, name), = received(mon, events, B)
+    assert name == "ccsds/tm_rs"
+    assert [i.get("known") for e, k, i in events if e == "identified" and k == second] == [True]
+
+def test_a_skirt_is_not_a_signal_of_its_own():
+    from types import SimpleNamespace as Box
+    from rpps.analysis.monitor import _skirt
+    carrier = Box(mid=1e5, width=10e3)
+    assert _skirt(Box(mid=1e5 + 600, width=25e3), carrier)
+    assert not _skirt(Box(mid=1e5 + 5e3, width=25e3), carrier) # (off its centre)
+    assert not _skirt(Box(mid=1e5, width=60e3), carrier)       # (much wider: a signal under it)
+    assert not _skirt(carrier, carrier)
+
 def test_a_signal_that_changes_is_identified_again(tmp_path):
     y = capture(3.0, [(burst("ccsds/tm_rs", 1.2, 0), A, 0.0), (burst("dvbs/qpsk", 1.8, 1), A, 1.2)])
     mon, events = follow(y, tmp_path, stale=0.4)

@@ -54,10 +54,11 @@ what to use instead.
   (`rp.profile.Receiver`), following the file as it is edited. `rp.profile.Decoder(data=)` gives the data bits, and
   `PcapSink.write(interface=)` names the interfaces.
 - `rpps monitor` (`rp.analysis.Monitor`) follows a capture or radio: signals surveyed as it goes, identified in the
-  background, received as they come, change and go; at the end, what came of each channel (kept in `signals.json`).
+  background, received as they come, change and go; at the end, what came of each channel (kept in `signals.json`). A profile
+  already received is tried on a new signal before it is identified.
 - `p25/phase2`: a P25 phase 2 traffic channel's slots and their burst types (signalling and voice not read yet).
   `identify` now counts sync words written in a profile's step, as it does named ones.
-- A profile's `requires` takes `min_bw`, the narrowest a signal of it measures (broadcast and 802.11 OFDM, GSM, LoRa,
+- A profile's `requires` takes `min_bw`, the narrowest a signal of it measures (broadcast and 802.11 OFDM, GSM, LoRa, BLE advertising,
   `dvbrcs2/return_spread`: a quarter of the channel): `identify` runs no wide mode search on a narrow carrier (a
   9 kHz channel given up in 3-4 s, from 11-13 s).
 - Raw I/Q over TCP as a radio: `rp.source.Device("tcpiq://host:port")` connects to a sender, `tcpiq://:port` listens

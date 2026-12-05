@@ -4,9 +4,12 @@
         for block in device(65536):
             mon.feed(block.data)
 
-The survey is a spectrum.boxes.Finder over about half a second. A signal there for `capture` seconds, found again in most
+The survey is a spectrum.boxes.Finder over about half a second, stepped once a look (settings.monitor.PERIOD). A signal there for `capture` seconds, found again in most
 looks of the last `capture` (settings.monitor.PRESENT: not one only held since a momentary box), is identified, in a
-process of its own, from the samples held, again after a while if no profile was found (settings.monitor.TRIES); found, its receiver (rp.profile.Receiver) starts from a little before where
+process of its own, from the samples held, again after a while if no profile was found (settings.monitor.TRIES). Before
+that, and whenever another is first received, the profiles already received are tried on it, in another process:
+one that reads it takes it
+(settings.monitor.TRIAL_GOOD); found, its receiver (rp.profile.Receiver) starts from a little before where
 the signal was first seen (settings.monitor.LEAD), as far back as the samples are held. A signal seen stays while the survey finds it or its band is above the floor (settings.monitor.KEEP_DB);
 one gone for `hold` seconds has its receiver stopped, and takes it up again when it returns, under the same id
 (settings.monitor.REMEMBER for one with no answer yet). One that gives nothing good for `stale` seconds is identified again (its mode may have changed).
@@ -47,6 +50,27 @@ def _identify(entry, samples, Fs, cf, kw):
     f = SignalFile({"file": "stream", "Fs": Fs, "cf": cf}, [entry])
     f.identify(source=Memory(samples, Fs=Fs, cf=cf), save=False, jobs=1, **kw)
     return f.signals
+
+def _try(offset, samples, Fs, cf, known):
+    """The first of the demods `known` that reads the signal at `offset` of the samples, there; None"""
+    from ..profile import Decoder
+    for d in known:
+        d = {**d, "offset": offset}
+        try:
+            dec = Decoder.from_demod(d, Fs, cf=cf)
+            msgs = dec.feed(samples) + dec.close()
+        except Exception: # (one that can't read here is not this signal's: identify says what is)
+            continue
+        good = sum(m.crc_ok is not False for m in msgs)
+        if good >= settings.monitor.TRIAL_GOOD and good > len(msgs) - good:
+            return d
+    return None
+
+def _skirt(box, other):
+    """Whether `box`, which holds others, is only the skirt of `other`: on its centre, and not much wider"""
+    s = settings.monitor
+    return box is not other and other.width < box.width <= s.SKIRT*other.width \
+        and abs(box.mid - other.mid) <= s.CENTRED*other.width
 
 class Monitor:
     """Follow a stream (see the module)
@@ -90,6 +114,9 @@ class Monitor:
         self._last = {}        # id: the same, kept for REMEMBER seconds
         self._tried = {}       # id: (times identified, where it was at the last answer)
         self._looks = {}       # id: [(position, whether the survey found it there)] of the last `capture` seconds
+        self._trials = {}      # id: the future trying the demods already received on it
+        self._tried_known = {} # id: how many of `_known` were tried on it, since it appeared
+        self._known = []       # demods (but their offset) whose receivers have given something good
         self._made = set()     # ids whose demod this made
         self._before = {}      # id: `received` as it was when its receiver started
         self._jobs = {}        # id: the future identifying it
@@ -97,19 +124,22 @@ class Monitor:
         self._told = set()     # said once until it changes: ids waiting, "edit"
         self._failed_with = {} # id: the demod its receiver failed with (not started with it again)
         self._updated = -np.inf
+        self._unseen = []      # blocks the survey has not had
         method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
         had = {v: os.environ.get(v) for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
         for v in had:
             os.environ.setdefault(v, "1")
         try:
-            self._pool = ProcessPoolExecutor(self.jobs, multiprocessing.get_context(method), _start,
-                                             ([str(d) for d in reversed(current._EXTRA)], level()))
+            start = (_start, ([str(d) for d in reversed(current._EXTRA)], level()))
+            self._pool = ProcessPoolExecutor(self.jobs, multiprocessing.get_context(method), *start)
+            self._tries = ProcessPoolExecutor(1, multiprocessing.get_context(method), *start) # (never behind identify)
         finally:
             for v, value in had.items():
                 if value is None:
                     os.environ.pop(v, None)
         for _ in range(self.jobs): # (the processes started, and rpps loaded, before the first signal waits for one)
             self._pool.submit(_ready)
+        self._tries.submit(_ready)
         self._save()
 
     # ---- the stream
@@ -118,11 +148,14 @@ class Monitor:
         """The next block -> [(id, [capture packets])] that have come"""
         x = np.asarray(samples, np.complex64)
         found = []
-        sv = self.finder.step(x)
+        self._unseen.append(x)
         self._edited()
-        if sv is not None and self.position - self._updated >= settings.monitor.PERIOD*self.Fs:
-            self._updated = self.position
-            self._look(sv)
+        if self.position - self._updated >= settings.monitor.PERIOD*self.Fs: # (a step's boxes cost: only for a look)
+            sv = self.finder.step(np.concatenate(self._unseen))
+            self._unseen = []
+            if sv is not None:
+                self._updated = self.position
+                self._look(sv)
         self._ask()
         self._answers(wait=not self.live)
         found += self._follow()
@@ -139,11 +172,12 @@ class Monitor:
         if not self.live:
             while True:
                 self._ask(settled=False)
-                if not self._jobs:
+                if not (self._jobs or self._trials):
                     break
                 self._answers(wait=True)
             found += self._follow()
-        self._pool.shutdown(wait=not self.live, cancel_futures=True)
+        for pool in (self._tries, self._pool):
+            pool.shutdown(wait=not self.live, cancel_futures=True)
         found += self.receiver.close()
         self._failures()
         self._edited()
@@ -188,7 +222,8 @@ class Monitor:
         """The survey into the file; what appeared and what is gone"""
         now, s = self.position, settings.monitor
         self._last = {k: t for k, t in self._last.items() if now - t <= max(s.REMEMBER, self.hold)*self.Fs}
-        self.file.update(sv, near=True, keep=set(self._last)) # (one back after a while has its id)
+        boxes = [b for b in sv if not (b.holds and any(_skirt(b, o) for o in sv))]
+        self.file.update(boxes, near=True, keep=set(self._last)) # (one back after a while has its id)
         self._seen.update(dict.fromkeys(self.file.found, now))
         self._seen = {k: t for k, t in self._seen.items() if now - t <= self.hold*self.Fs}
         for e in self.file.signals: # (weak, or merged into a neighbour's box: not boxed, and still on)
@@ -211,6 +246,7 @@ class Monitor:
             del self._since[key]
             self._looks.pop(key, None)
             self._tried.pop(key, None)
+            self._tried_known.pop(key, None)
             self._told.discard(key)
             self._tell("gone", key)
 
@@ -229,25 +265,49 @@ class Monitor:
         return key in self._made and not e["demod"].get("profile") and 0 < times < settings.monitor.TRIES \
             and self.position - at >= settings.monitor.RETRY*self.Fs
 
+    def _unnamed(self, key, e):
+        """Whether the signal has no demod, or no profile was found for it here"""
+        return e.get("demod") is None or (key in self._made and not e["demod"].get("profile"))
+
     def _ask(self, settled=True):
-        """Identify what is here without a demod, as processes are free"""
+        """Try the demods received on what is here without one, and identify it, as processes are free"""
         want = []
         for key, since in self._since.items():
             e = self._entry(key)
-            if e is None or e.get("skip") or key in self._jobs or not (e.get("demod") is None or self._again(key, e)):
+            if e is None or e.get("skip") or key in self._trials or not self._unnamed(key, e):
                 continue
+            if len(self._known) <= self._tried_known.get(key, 0) and \
+                    (key in self._jobs or not (e.get("demod") is None or self._again(key, e))):
+                continue # (nothing new to try, and not to be identified)
             if not settled or (self.position - since >= self.capture*self.Fs and self._present(key)):
                 want.append(key)
+        n = int(self.capture*self.Fs)
         for key in sorted(self._strongest(want), key=lambda k: self._tried.get(k, (0, 0))[0]): # (the untried first)
-            if len(self._jobs) >= self.jobs:
-                return
-            n = int(self.capture*self.Fs)
+            tried = self._tried_known.get(key, 0)
+            trial = len(self._known) > tried # (what is received here already, tried first: also while identify has it)
+            if not trial and len(self._jobs) >= self.jobs:
+                continue
             x = self._samples(max(self.position - n, 0))
             if len(x) < settings.monitor.LEAST:
+                continue
+            if trial:
+                self._tried_known[key] = len(self._known)
+                self._trials[key] = self._tries.submit(_try, self._entry(key)["offset"], x, self.Fs, self.cf, self._known[tried:])
                 continue
             self._jobs[key] = self._pool.submit(_identify, dict(self._entry(key)), x, self.Fs, self.cf, self.identify)
 
     def _answers(self, wait=False):
+        for key, job in list(self._trials.items()):
+            if not (wait or job.done()):
+                continue
+            del self._trials[key]
+            e = self._entry(key)
+            d = None if job.exception() else job.result()
+            if d is None or e is None or e.get("skip") or not self._unnamed(key, e):
+                continue # (left to identify)
+            e["demod"] = {**d, "solved": True}
+            self._made.add(key)
+            self._tell("identified", key, profile=d["profile"], unsolved=None, known=True)
         for key, job in list(self._jobs.items()):
             if not (wait or job.done()):
                 continue
@@ -292,6 +352,10 @@ class Monitor:
                 want[key] = d
         for key, (good, grew) in list(self._progress.items()):
             st = self.receiver.status.get(key, {})
+            if st.get("good") and key in self._running:
+                d = {k: v for k, v in self._running[key].items() if k != "offset"}
+                if d not in self._known:
+                    self._known.append(d)
             seen = st.get("good", 0) if st.get("messages") else st.get("bits", 0)
             if seen > good:
                 self._progress[key] = (seen, now)
