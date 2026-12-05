@@ -52,6 +52,7 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"): # (one
 import numpy as np
 
 import rpps as rp
+from rpps import _memory
 from rpps.signal import channel as ch
 
 import _bench
@@ -59,6 +60,7 @@ import bench_profile as pb
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests")) # (support.lmr: the P25 and DMR builders)
 
+CASE_BYTES, SAMPLE_BYTES = 2**29, 160 # what a case takes: of its own, and a sample of its capture (measured: 5.5 GB at 35 M)
 PAD = 4000 # the `pad` variant's samples of noise alone either side, at the signal's own rate
 STAGES = ("box", "rate", "code", "named", "family", "receives")
 VARIANTS = ("plain", "inverted", "pad", "neighbour", "drift")
@@ -260,13 +262,25 @@ def _worker(args, conn):
         conn.send({"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc(limit=6)})
     conn.close()
 
+def size(c):
+    """The bytes a case is expected to take: its capture's samples at its profile's rate (one with no fixed rate sends
+    few)"""
+    name, _, _, seconds, wide, *_ = c
+    try:
+        Fs = rp.profile.info(name).requires["Fs"] or 0.0
+    except Exception: # (a signal named other than its profile)
+        Fs = 0.0
+    return CASE_BYTES + SAMPLE_BYTES*int(seconds*Fs*wide)
+
 def run_all(cases, jobs, timeout):
-    """(case, result) as each finishes, each case in a process of its own (forked), `jobs` at once, stopped after
-    `timeout` s"""
+    """(case, result) as each finishes, each case in a process of its own (forked), `jobs` at once and no more than
+    memory holds (a case alone however large), stopped after `timeout` s"""
+    free = _memory.available()
     ctx = mp.get_context("fork")
     todo, live = list(cases), {}
     while todo or live:
-        while todo and len(live) < jobs:
+        while todo and len(live) < jobs and (not live or free is None
+                                             or sum(map(size, live)) + size(todo[0]) <= 0.9*free):
             c = todo.pop(0)
             a, b = ctx.Pipe(False)
             pr = ctx.Process(target=_worker, args=(c, b), daemon=True)

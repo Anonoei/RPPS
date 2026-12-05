@@ -175,11 +175,11 @@ def main(argv=None):
     ap.add_argument("--first-window", choices=("configs", "fixed"), default="configs",
                     help="the symbols the first window holds: what the usable profiles ask, 65536 or more (default; a half of 65536 when "
                          "all ask for less), or always 65536 (sync.settings.acquire_fec.FROM_CONFIGS)")
-    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2)*9//16), help="cases at once")
+    import _bench
+    ap.add_argument("--jobs", type=int, default=_bench.default_jobs(), help="cases at once")
     ap.add_argument("--timeout", type=float, default=300.0, help="seconds a case")
     ap.add_argument("--build", metavar="DIR", help=argparse.SUPPRESS)
     ap.add_argument("-v", "--verbose", action="store_true", help="every case and what it was named as")
-    import _bench
     _bench.add_args(ap)
     a = ap.parse_args(argv)
     if a.build:  # (the catalogue, in a process of its own)

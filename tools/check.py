@@ -103,10 +103,11 @@ def run(name, cmd, logs):
 
 
 def main(argv=None):
+    import _bench # (beside this file: on the path when it is run)
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("paths", nargs="*", help="changed files (default: what git says)")
     ap.add_argument("--base", help="compare with where the branch left this one (default: uncommitted changes)")
-    ap.add_argument("--workers", type=int, default=max(2, (os.cpu_count() or 2)*9//16), help="processes in all")
+    ap.add_argument("--workers", type=int, default=max(2, _bench.default_jobs()), help="processes in all")
     ap.add_argument("--no-bench", action="store_true")
     ap.add_argument("--no-tests", action="store_true")
     ap.add_argument("-n", "--dry-run", action="store_true")

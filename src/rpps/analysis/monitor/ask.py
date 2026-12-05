@@ -5,6 +5,7 @@ import signal
 from concurrent.futures import ProcessPoolExecutor
 
 from .. import settings
+from ..identify.capture._jobs import processes
 from ..signalfile import SignalFile
 from .tracks import ranked
 
@@ -55,7 +56,8 @@ class Identifier:
         from ..._config import current
         from ..._effort import level
         self.file, self.tracks, self.tell = file, tracks, tell
-        self.Fs, self.cf, self.capture, self.jobs, self.kw = Fs, cf, capture, int(jobs), kw
+        self.Fs, self.cf, self.capture, self.kw = Fs, cf, capture, kw
+        self.jobs = processes(int(jobs), capture*Fs)
         self.known = [] # demods (but their offset) whose receivers have given something good
         method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
         had = {v: os.environ.get(v) for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}

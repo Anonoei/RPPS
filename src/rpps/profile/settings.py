@@ -45,6 +45,10 @@ class receive: # rpps.profile.receive
     BLOCK = 0.02       # Seconds of samples a signal's process gathers for its decoder, at least
     STATUS_BLOCKS = 16 # Blocks between a signal's counts
     NICE = 5           # A radio's: how far below the process feeding them the signals run (os.nice)
+    # No process is started that memory doesn't hold (measured: 40 to 110 MB of its own, DVB-S to LTE, before codes it
+    # loads once it locks):
+    PROCESS_BYTES = 3 << 26 # ... what one is taken to need
+    LEFT_BYTES = 1 << 29    # ... and what is left free beyond that
 
 class runner: # rpps.profile.runner
     MIN_SEGMENT = 1024 # Items at the re-run span's first step per piece, at least

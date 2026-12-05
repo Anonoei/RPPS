@@ -122,6 +122,10 @@ class capture: # rpps.analysis.spectrum.boxes.capture
 class run: # rpps.analysis.identify.capture._run
     SHARE = (0.35, 0.40, 0.25) # A signal's work: reading, building its profile, the retries after (progress and time left)
     GPU_BLOCK = 2**22 # Samples a block of the capture holds when the channel bank runs on a GPU (`device`): its batches want many hops at once
+    # What a process that identifies takes, so no more are started than memory holds (measured: 0.5 to 0.9 GB for 4 to
+    # 10 million samples):
+    PROCESS_BYTES = 2**28 # ... of its own
+    SAMPLE_BYTES = 100    # ... a sample it reads
 
 class framed: # rpps.analysis.identify.capture._framed
     EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)

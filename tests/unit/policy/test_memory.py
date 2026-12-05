@@ -43,6 +43,26 @@ def test_sources_check(budget, tmp_path):
     with pytest.raises(OutOfMemory, match="record to a file"):
         rp.source.Memory.capture(src, 1000)
 
+def test_as_many_processes_as_memory_holds(monkeypatch):
+    monkeypatch.delenv("RPPS_MAX_MEMORY", raising=False)
+    monkeypatch.setattr(_memory, "available", lambda: 10_000)
+    assert [_memory.fits(6, each) for each in (1000, 3000, 50_000)] == [6, 3, 1]
+    monkeypatch.setattr(_memory, "available", lambda: None)
+    assert _memory.fits(6, 3000) == 6
+    monkeypatch.setenv("RPPS_MAX_MEMORY", "2K")
+    assert _memory.fits(6, 1000) == 2
+    monkeypatch.setenv("RPPS_MAX_MEMORY", "0")
+    assert _memory.fits(6, 1000) == 6
+
+def test_whether_memory_holds_more(monkeypatch):
+    monkeypatch.delenv("RPPS_MAX_MEMORY", raising=False)
+    monkeypatch.setattr(_memory, "available", lambda: 1000)
+    assert _memory.holds(500, coming=100, spare=400) and not _memory.holds(501, coming=100, spare=400)
+    monkeypatch.setenv("RPPS_MAX_MEMORY", "2K")
+    assert _memory.holds(1048, used=1000) and not _memory.holds(1049, used=1000)
+    monkeypatch.setenv("RPPS_MAX_MEMORY", "0")
+    assert _memory.holds(2**60)
+
 def test_available_is_what_the_tightest_limit_leaves(tmp_path):
     assert _memory.available() is None or _memory.available() > 0
     own = tmp_path/"cgroup"

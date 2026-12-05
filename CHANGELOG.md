@@ -132,6 +132,12 @@ what to use instead.
   its pipeline for each filter and decimation): the same output, up to about 3 times as fast for a narrow channel of a
   wide capture.
 - `rp.analysis.Finder.step` takes about 0.7 of the time (`find`'s spectrogram about half), for the same boxes.
+- Identify (`jobs`, `rpps identify`, `rpps monitor`) starts no more processes than the free memory (or a control
+  group's limit, or `RPPS_MAX_MEMORY`) holds, where the system would kill them.
+- `rp.profile.Receiver` (`rpps monitor`, `rpps rx signals.json`) starts no process memory doesn't hold: `holds(demod)`
+  says, `add` raises `rp.errors.OutOfMemory`, and the monitor and `rx` leave the signal waiting (`rx` reads a capture
+  again for those). `short` says when memory is nearly gone all the same: they then stop the least by priority.
+- `rp.parallel.ProcessExecutor` starts no more workers than memory holds.
 - `sync.Beacon`: the cell search takes about 0.4 of the time it did (the primary's templates, not the samples, are turned to each offset); `rp.signal.filters.correlate_bank` correlates many templates of one length
 - Loading a profile is faster: a frame sync's many words are compared directly, and a config cache that was never
   built (`rpps cache`) is looked for once a process; one built while a process runs is used from its next start.

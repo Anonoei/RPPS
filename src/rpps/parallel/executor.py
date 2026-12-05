@@ -18,6 +18,8 @@ import warnings
 import contextvars
 from concurrent.futures import Future, ThreadPoolExecutor
 
+from .. import _memory
+from . import settings
 from .frame import Result
 
 class Executor:
@@ -126,10 +128,11 @@ class ProcessExecutor(Executor):
     the processes by rows, as in `ThreadExecutor`. No GIL is shared, so what stays Python in a region scales; the native kernels
     each get `cores / workers` threads.
 
-    workers: processes (0: RPPS_THREADS, else half the CPU count). start_method: "fork" where there is one (cheap, and the parent's
+    workers: processes (0: RPPS_THREADS, else half the CPU count), no more than memory holds. start_method: "fork" where there is one (cheap, and the parent's
     config paths come along), else "spawn" (a script then needs its `if __name__ == "__main__"` guard)"""
     def __init__(self, workers=0, capacity=None, min_rows=1, start_method=None):
         n = workers or int(os.environ.get("RPPS_THREADS", 0)) or cores()
+        n = _memory.fits(n, settings.executor.PROCESS_BYTES)
         self.workers, self.min_rows = n, max(1, int(min_rows))
         self.capacity = capacity or 2*n
         self.start_method = start_method

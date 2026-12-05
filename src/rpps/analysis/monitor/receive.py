@@ -16,10 +16,9 @@ class Receivers:
 
     def keep_pace(self, now):
         """now: the clock [s]"""
-        if not self.live:
-            return
+        # (a file's signals drop nothing: only memory prunes them)
         dropped = {k: self.receiver.status[k].get("dropped", 0) for k, _ in self.tracks.running()}
-        if self.pace.check(now, dropped):
+        if self.pace.check(now, dropped, short=self.receiver.short):
             for _, track in self.tracks.here(): # (what still waits is said again)
                 if track.demod is None:
                     track.told = False
@@ -48,6 +47,8 @@ class Receivers:
                 self._waits(key, track, f"received already, as signal {other}")
             elif full:
                 self._waits(key, track, self._why_full())
+            elif not self.receiver.holds(want[key]):
+                self._waits(key, track, "the memory free holds no more")
             else:
                 found += self._start(key, track, want[key], position, backlog, entry)
                 count += 1
@@ -88,7 +89,7 @@ class Receivers:
     def _why_full(self):
         cap = self.pace.cap
         if cap is not None and (self.max_signals is None or cap < self.max_signals):
-            return f"the host keeps up with {cap}"
+            return f"memory holds {cap}" if self.pace.memory else f"the host keeps up with {cap}"
         return f"{self.max_signals} received already"
 
     def _start(self, key, track, demod, position, backlog, entry):

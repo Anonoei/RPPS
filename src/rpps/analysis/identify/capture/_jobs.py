@@ -2,8 +2,13 @@
 from .... import _memory
 from .... import events
 from ....code import sharing
+from ... import settings
 from ._reading import _prepare, _profile
 from ._events import SignalEvent
+
+def processes(wanted, samples):
+    """How many of `wanted` processes, each identifying from `samples` samples, memory holds (rpps._memory.fits)"""
+    return _memory.fits(wanted, settings.run.PROCESS_BYTES + settings.run.SAMPLE_BYTES*int(samples))
 
 def _parallel(source, picked, sv, jobs, kw, index, eff):
     """signals() of `picked` in `jobs` processes (forked, else spawned), results in their order: a box split into
@@ -21,11 +26,16 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
     picked = _prepare(source, picked, sv, index) # (all together, as one process does: a merged box is one signal)
     for s in picked:
         s.index_hint = index.get(id(s))
+    read, blocks, cap = eff
+    total = source._total() if hasattr(source, "_total") else None
+    n = read*blocks if total is None else min(read*blocks, total)
     jobs = max(1, min(jobs, len(picked)))
+    if (held := processes(jobs, n)) < jobs:
+        events.emit("read", f"{held} processes of {jobs}: the memory free holds no more")
+        jobs = held
     gpu = kw.get("gpu") and hasattr(source, "peek") and method == "fork"
     own = {**kw, "prepared": True}
     if gpu:
-        read, blocks, cap = eff
         own.update(blocks=blocks, block=read, max_blocks=cap, gpu=False)
     ctx = mp.get_context(method)
     queue = ctx.Queue() if events.watched() else None

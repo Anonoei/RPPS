@@ -4,6 +4,8 @@ Linux hands out more than it has and kills the process when the pages are used, 
 `need` is called where a size is known before the allocation (a capture read whole), and only for large ones. What
 is available means physical memory: what would only fit by swapping counts as not fitting.
 
+`fits` is how many processes to start: the system kills one that finds no memory, so no more are started than hold.
+
 $RPPS_MAX_MEMORY: a budget of your own in bytes, or with K, M, G ("4G"); 0 turns the checks off.
 """
 import ctypes
@@ -81,6 +83,24 @@ def release():
     trim = getattr(ctypes.CDLL(None), "malloc_trim", None) # (musl has none)
     if trim is not None:
         trim(0)
+
+def fits(wanted, each):
+    """How many of `wanted` things of `each` bytes (processes) can be had at once, of what is available (or of
+    $RPPS_MAX_MEMORY); at least one"""
+    budget = _budget()
+    if budget == 0:
+        return wanted
+    have = available() if budget is None else budget
+    return wanted if have is None else max(1, min(wanted, int(have//max(each, 1))))
+
+def holds(more, used=0, coming=0, spare=0):
+    """Whether `more` bytes can be had: of what is free, with `coming` bytes promised and not yet taken, and `spare`
+    left; under $RPPS_MAX_MEMORY, with the `used` taken of it (what is coming among them)"""
+    budget = _budget()
+    if budget is not None:
+        return budget == 0 or used + more <= budget
+    have = available()
+    return have is None or more + coming + spare <= have
 
 def need(size, what, hint):
     """Raise OutOfMemory when `size` more bytes (for `what`) can't be had; `hint` says what to do instead. Sizes under

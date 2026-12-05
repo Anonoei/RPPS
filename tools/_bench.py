@@ -68,9 +68,11 @@ class Record:
         self.results[name] = {"value": v, "unit": unit, "better": better, "tol": tol}
         return value
 
-def default_jobs():
-    """Processes a benchmark runs its cases in: 9/16 of the cores, so the machine stays usable"""
-    return max(1, (os.cpu_count() or 2)*9//16)
+def default_jobs(each=2**30):
+    """Processes a benchmark runs its cases in: 9/16 of the cores, so the machine stays usable, and no more than memory
+    holds at `each` bytes a process (the system kills what finds none)"""
+    from rpps import _memory
+    return _memory.fits(max(1, (os.cpu_count() or 2)*9//16), each)
 
 def add_args(ap):
     g = ap.add_argument_group("results (.benchmarks/, per machine)")

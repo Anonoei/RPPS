@@ -21,6 +21,10 @@ back no further than its group has been receiving (a new group: all of it).
 
 A block is written to shared memory once for every process (rpps.profile.ring).
 
+No more processes are started than memory holds (the free memory, a control group's limit, or RPPS_MAX_MEMORY): `holds`
+says whether a signal has room, `add` raises rp.errors.OutOfMemory where not. One signal always has. `short` says when
+memory is nearly gone all the same: remove one (`rpps monitor` and `rpps rx` do, the least by priority).
+
 Processes start by forkserver where there is one, else spawn (a script needs its `if __name__ == "__main__"` guard).
 """
 import json
@@ -34,6 +38,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import _memory
+from ..errors import OutOfMemory
 from . import settings
 from .ring import Reader, Ring
 
@@ -246,6 +252,41 @@ class Receiver:
         self._read_by = {} # {inbox: (its process's counter of the ring's blocks, the process)}
         self._folders = set() # (written in: a signal added again adds to its files)
 
+    def holds(self, demod):
+        """Whether memory has room to receive this signal too (a process of its own, or a row of a group running); one
+        signal always is. `add` raises rp.errors.OutOfMemory where not"""
+        return self._fits_process() or self._joins(self._plan(demod)) is not None
+
+    def _fits_process(self):
+        """Whether memory holds another process, with those that have not said anything yet still to take theirs"""
+        if not self._signals:
+            return True
+        of = {} # {inbox: whether none of its signals has said anything}
+        for key, (_, inbox) in self._signals.items():
+            of[inbox] = of.get(inbox, True) and self.status[key]["state"] == "starting"
+        s = settings.receive
+        return _memory.holds(s.PROCESS_BYTES, used=s.PROCESS_BYTES*(len(of) + len(self._closing)),
+                             coming=s.PROCESS_BYTES*sum(of.values()), spare=s.LEFT_BYTES)
+
+    def short(self):
+        """Whether memory is nearly gone with more than one signal being received: processes grew past what was taken
+        for them, or something else took it. Remove the one that matters least, or the system picks one to kill"""
+        return len(self._signals) > 1 and not _memory.holds(0, spare=settings.receive.LEFT_BYTES//2)
+
+    def _plan(self, demod):
+        """With `gpu`: the signal's group plan, or why it has none; else None"""
+        if not self.gpu:
+            return None
+        from .group import plan
+        return plan(demod, self.Fs, cf=self.cf)
+
+    def _joins(self, plan):
+        """A running group with a row for a signal of this plan, or None"""
+        if plan is None or isinstance(plan, str):
+            return None
+        return next((g for g in self._groups
+                     if g.plan.joins(plan) and len(g.keys) < settings.group.ROWS and g.process.is_alive()), None)
+
     def add(self, key, demod, backlog=None):
         """Start receiving a signal from the next block on. demod: what rp.profile.Decoder.from_demod takes; backlog:
         the samples fed just before, which it is given first (one found late)"""
@@ -253,12 +294,12 @@ class Receiver:
             self._wait(key)
         if key in self._signals:
             raise ValueError(f"signal {key} is being received: remove it first")
-        plan = None
-        if self.gpu:
-            from .group import plan as group_plan
-            plan = group_plan(demod, self.Fs, cf=self.cf)
-            if isinstance(plan, str) and self.gpu == "require":
-                raise ValueError(f"signal {key} can't be received on a GPU: {plan}")
+        plan = self._plan(demod)
+        if isinstance(plan, str) and self.gpu == "require":
+            raise ValueError(f"signal {key} can't be received on a GPU: {plan}")
+        if self._joins(plan) is None and not self._fits_process():
+            raise OutOfMemory(f"signal {key}: memory holds no more than the {len(self._signals)} received; remove one, "
+                              "or see RPPS_MAX_MEMORY")
         folder = None if self.out is None else str(self.out/folder_name(key, demod, self.cf))
         again = folder in self._folders
         self._folders.add(folder)
@@ -316,9 +357,8 @@ class Receiver:
 
     def _group(self, plan):
         """A group with a row for a signal of this plan: one running, else a new one"""
-        for g in self._groups:
-            if g.plan.joins(plan) and len(g.keys) < settings.group.ROWS and g.process.is_alive():
-                return g
+        if (g := self._joins(plan)) is not None:
+            return g
         inbox = self._inbox()
         self._numbers += 1
         g = _Group(plan, self._numbers, self._start(_work_group, inbox, plan, self.Fs, self.cf), inbox)

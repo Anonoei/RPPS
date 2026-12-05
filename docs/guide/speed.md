@@ -179,7 +179,7 @@ process compares it with the files once. Or take the config as it is with `rp.co
 | `RPPS_THREADS=n` | threads for kernels and executors that spread work (default: the CPU count) |
 | `RPPS_GPU=none\|wgpu` | `none`: never use a GPU; `wgpu`: require it, a software adapter too |
 | `RPPS_SIMD=generic\|avx2\|avx512` | cap the kernels' vector paths (else the widest the CPU has) |
-| `RPPS_MAX_MEMORY=4G` | the most one large read, capture or `collect()` may take (default: the free physical memory, never swap); `0`: don't check |
+| `RPPS_MAX_MEMORY=4G` | the most one large read, capture or `collect()` may take, and what the processes of identify (`jobs`) and of `rp.profile.Receiver` (one a signal; a signal without room waits) must fit together (default: the free physical memory, never swap); `0`: don't check |
 | `RPPS_BUILD_JOBS=n` | files compiled at once when building the kernels |
 | `RPPS_CONFIG_CACHE=1\|disk` | start with the config cache on (memory, or memory and disk) |
 | `RPPS_CACHE_DIR=dir` | where the disk cache is kept (default: the user's cache directory) |

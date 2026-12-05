@@ -94,6 +94,17 @@ def test_the_higher_priority_is_the_one_received(tmp_path):
         assert {i.get("why") for e, _, i in events if e in ("waiting", "pruned")} == {"1 received already"}
         assert [k for e, k, _ in events if e == "receiving"][-1] == (1 if first == A else 2)
 
+def test_memory_nearly_gone_prunes_at_once():
+    from rpps.analysis.monitor.pace import Pace
+    pace, s = Pace(), rp.analysis.settings.monitor
+    three = {1: 0, 2: 0, 3: 0}
+    pace.check(0.0, three, short=lambda: True) # (the first look: only a mark)
+    pace.check(s.PACE, three, short=lambda: True)
+    assert pace.cap == 2 and pace.memory
+    pace.check(2*s.PACE, {1: 0}, short=lambda: True)
+    assert pace.cap == 2 # (the last one stays)
+    assert pace.check(2*s.PACE + s.RESUME, {1: 0, 2: 0}, short=lambda: False) and pace.cap == 3
+
 def test_the_backlog_of_a_stream_with_gaps():
     """Positions are the stream's: a short gap is zeros, a long one (or a step back) drops what was held"""
     from rpps.analysis.monitor.backlog import Backlog

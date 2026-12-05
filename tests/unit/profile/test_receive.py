@@ -41,6 +41,24 @@ def alone(x, offset):
         out += d.feed(x[i:i + BLOCK])
     return [m.payload.hex() for m in out + d.close()]
 
+def test_no_more_processes_than_memory_holds(monkeypatch):
+    each = rp.profile.settings.receive.PROCESS_BYTES
+    monkeypatch.setenv("RPPS_MAX_MEMORY", str(2*each))
+    with rp.profile.Receiver(Fs) as rx:
+        rx.add(1, demod(OFFSETS[0]))
+        assert rx.holds(demod(OFFSETS[1]))
+        rx.add(2, demod(OFFSETS[1]))
+        assert not rx.holds(demod(0.0))
+        with pytest.raises(rp.errors.OutOfMemory, match="no more than the 2"):
+            rx.add(3, demod(0.0))
+        assert 3 not in rx and 3 not in rx.status
+        rx.remove(1)
+        rx.add(3, demod(0.0))
+    monkeypatch.setenv("RPPS_MAX_MEMORY", "1")
+    with rp.profile.Receiver(Fs) as rx:
+        rx.add(1, demod(OFFSETS[0])) # (one always is)
+        assert not rx.holds(demod(OFFSETS[1]))
+
 def test_each_signal_as_its_own_decoder_gives(two, tmp_path):
     x, sent = two
     with rp.profile.Receiver(Fs, cf=1e9, out=tmp_path, packets=True) as rx:
@@ -111,6 +129,33 @@ def test_rx_of_a_signals_file(two, tmp_path, capsys):
     assert [e["event"] for e in events if e["event"] != "status"] == ["added", "no profile", "end"]
     assert b"1 998.0000 MHz ccsds/tm_rs" in (tmp_path/"a.pcapng").read_bytes()
     assert main(["rx", str(tmp_path/"s.json")]) == 1 # (nothing to write)
+
+def test_rx_says_what_waits_for_memory(two, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("RPPS_MAX_MEMORY", "1")
+    x, _ = two
+    x.tofile(tmp_path/"cap.cf32")
+    rp.analysis.SignalFile({"file": "cap.cf32", "Fs": Fs}, [
+        {"id": k, "offset": f, "width": 1.3e6, "demod": demod(f)} for k, f in enumerate(OFFSETS, 1)]).save(tmp_path/"s.json")
+    assert main(["rx", str(tmp_path/"s.json"), "--out", str(tmp_path/"out")]) == 0
+    said = capsys.readouterr().err
+    assert "2: waiting, the memory free holds no more" in said and "reading the capture again" in said
+    assert said.index("+ 1 ") < said.index("reading") < said.index("+ 2 ")
+    for folder in (tmp_path/"out").glob("?_*"): # (each from the capture's start)
+        assert min(m["sample"] for m in messages(folder)) < 0.2*len(x) and (folder/"bits.bin").stat().st_size
+
+def test_rx_stops_the_least_when_memory_is_nearly_gone(two, tmp_path, capsys, monkeypatch):
+    x, _ = two
+    x.tofile(tmp_path/"cap.cf32")
+    rp.analysis.SignalFile({"file": "cap.cf32", "Fs": Fs}, [
+        {"id": k, "offset": f, "width": 1.3e6, "demod": demod(f), "priority": k} for k, f in enumerate(OFFSETS, 1)]
+    ).save(tmp_path/"s.json")
+    told = iter([True]) # (once)
+    monkeypatch.setattr(rp.profile.Receiver, "short", lambda self: len(self) > 1 and next(told, False))
+    clock = iter(range(0, 10**6, 2)) # (a second and more between any two looks)
+    monkeypatch.setattr(time, "monotonic", lambda: float(next(clock)))
+    assert main(["rx", str(tmp_path/"s.json"), "--out", str(tmp_path/"out")]) == 0
+    said = capsys.readouterr().err
+    assert "- 1 " in said and "1: waiting" in said
 
 def test_rx_follows_the_file_as_it_changes(two, tmp_path, monkeypatch):
     x, _ = two

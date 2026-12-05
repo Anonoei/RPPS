@@ -123,7 +123,9 @@ def _rx_signals(args):
     """Receive every signal of a signals file (rp.analysis.SignalFile) at once, each a process (rp.profile.Receiver):
     --out: a folder per signal (bits.bin, messages.jsonl) and status.jsonl; --pcap: one capture, an interface per signal
     and kind. The file is read again when it changes: a signal added, or whose "demod" changed, starts there; one gone or
-    skipped stops. The source is the file's, unless a capture or --device is given."""
+    skipped stops. The source is the file's, unless a capture or --device is given.
+    A signal memory has no room for waits (a capture is then read again for it); when memory is nearly gone the least
+    by priority stops."""
     import time
     import rpps as rp
     given = [d for d in ONE_PROFILE if getattr(args, d) not in (None, False, [], 0.0)]
@@ -145,6 +147,7 @@ def _rx_signals(args):
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(e, file=sys.stderr)
         return 1
+    from rpps.analysis.monitor.tracks import ranked
     out = None if not args.out else Path(args.out)
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
@@ -152,7 +155,8 @@ def _rx_signals(args):
     sink = rp.source.PcapSink(args.pcap, clock=args.pcap_clock) if args.pcap else None
     say = lambda line: print(line, file=sys.stderr, flush=True)
     rx = rp.profile.Receiver(src.Fs, cf=src.cf, out=out, packets=sink is not None, drop=live, gpu=args.gpu)
-    running, names, silent, said = {}, {}, set(), set()
+    running, names, silent, said, waiting, done = {}, {}, set(), set(), set(), set()
+    wanted = f # (the file as last read: what waits for memory is tried again from it)
 
     def note(event, key=None, **more):
         if log is not None:
@@ -174,7 +178,14 @@ def _rx_signals(args):
             say(f"- {names[key]}: " + _counts(rx.status[key]))
             del running[key]
         for key, demod in want.items():
-            if key not in running:
+            if key not in running and key not in done:
+                if not rx.holds(demod):
+                    if key not in waiting:
+                        waiting.add(key)
+                        note("waiting", key, why="memory")
+                        say(f"  {key}: waiting, the memory free holds no more")
+                    continue
+                waiting.discard(key)
                 rx.add(key, demod)
                 running[key] = demod
                 names[key] = f"{key} {_units().format((src.cf + demod['offset']), 'Hz', precision=4, prefix='M')} {demod['profile']}"
@@ -193,15 +204,28 @@ def _rx_signals(args):
                 note("failed", key, **st)
                 say(f"! {names[key]}: {st['why']}")
 
+    def stop(key, event):
+        found = rx.remove(key)
+        if sink is not None:
+            packets(found)
+        note(event, key, **rx.status[key])
+        say(f"- {names[key]}: " + _counts(rx.status[key]))
+        del running[key]
+
+    def spare():
+        """Memory nearly gone: the signal that matters least stops, and waits"""
+        if rx.short():
+            entries = {s["id"]: s for s in wanted.signals}
+            key = ranked(running, entries.get)[-1]
+            stop(key, "pruned")
+            waiting.add(key)
+            say(f"  {key}: waiting, the memory free holds no more")
+
     stamp, reported, stopped = path.stat().st_mtime_ns, time.monotonic(), False
-    t0 = time.monotonic()
-    try:
-        try:
-            follow(f)
-        except ValueError as e: # (--gpu require, and a signal that can't be)
-            rx.close()
-            say(f"rx: {e}")
-            return 1
+    t0, earlier = time.monotonic(), 0 # (samples of the passes before this one)
+
+    def receive(src):
+        nonlocal wanted, stamp, reported
         for block in src(args.block):
             found = rx.feed(block.data, start=block.meta.pos)
             if sink is not None:
@@ -210,16 +234,41 @@ def _rx_signals(args):
             if (new := path.stat().st_mtime_ns) != stamp:
                 stamp = new
                 try:
-                    follow(rp.analysis.SignalFile.load(path))
+                    wanted = rp.analysis.SignalFile.load(path)
+                    follow(wanted)
                 except ValueError as e: # (being edited: keep on with what runs)
                     say(f"rx: {e}")
             now = time.monotonic()
             if now - reported >= 1.0:
                 reported = now
+                spare()
+                if waiting:
+                    follow(wanted)
                 for key in running:
                     note("status", key, **rx.status[key])
                     if args.status:
                         say(f"  {names[key]}: " + _counts(rx.status[key]))
+
+    try:
+        try:
+            follow(f)
+        except ValueError as e: # (--gpu require, and a signal that can't be)
+            rx.close()
+            say(f"rx: {e}")
+            return 1
+        receive(src)
+        while waiting and not live and args.file != "-": # (a capture is read again for those memory had no room for)
+            for key in list(running):
+                done.add(key)
+                stop(key, "end")
+            waiting.clear()
+            earlier += rx.position
+            rx.position = 0
+            say("rx: reading the capture again for those that waited")
+            follow(wanted)
+            if not running:
+                break
+            receive(_signals_source(rp, args, f)[0])
     except KeyboardInterrupt:
         stopped = True
     except BrokenPipeError:
@@ -239,7 +288,7 @@ def _rx_signals(args):
             log.close()
     for key in running:
         say(f"{names[key]}: " + _counts(rx.status[key]))
-    air, took = rx.position/rx.Fs, time.monotonic() - t0
+    air, took = (earlier + rx.position)/rx.Fs, time.monotonic() - t0
     say(f"{air:.3g} s of samples in {took:.3g} s ({air/max(took, 1e-9):.2g}x real time)")
     return 130 if stopped and not live else 0
 
