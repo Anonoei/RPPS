@@ -130,6 +130,17 @@ class Reporting:
         held, self._said = list(self._said), ()
         return held + self._new_messages()
 
+def outputs(got, branch=None):
+    """The blocks of whatever a runner gave, in order: one block; a list (bursts, a detect's windows); a dict of
+    branches, of which `branch` (None: the last) is taken, at whatever depth; KeyError where there is no such branch"""
+    if isinstance(got, dict):
+        if not got:
+            return []
+        got = got[list(got)[-1] if branch is None else branch]
+    if isinstance(got, (list, tuple)):
+        return [o for g in got for o in outputs(g, branch)]
+    return [got]
+
 class Runner(Reporting):
     """Operators in order, run on a stream of blocks: `out = runner(block)`; transmitting, `runner(block, fields=...)`
 
@@ -189,6 +200,9 @@ class Runner(Reporting):
                         raise ConfigError(f"{name}: step {sid!r} cuts messages inside the re-run span")
                     self._units[idx[-1]] = [spec, None]
         self.stop = len(self.slots) # Slots this runner runs itself: a parallel runner stops where its region starts
+        # What each operator's flags say before a stream (Pipe.STREAM_FLAGS: kept on the operator, not in the stream)
+        self._flags = [(s.op, {k: getattr(s.op, k) for k in getattr(s.op, "STREAM_FLAGS", ()) if hasattr(s.op, k)})
+                       for s in self.slots]
         self._start()
 
     def _start(self):
@@ -214,6 +228,9 @@ class Runner(Reporting):
             _set_attrs(op, attrs)
             self.slots[i].op = op
         self._built = {}
+        for op, flags in self._flags:
+            for k, v in flags.items():
+                setattr(op, k, v)
         for slot in self.slots:
             slot.restart()
         for unit in self._units.values():

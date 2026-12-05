@@ -59,7 +59,7 @@ def test_without_a_default_the_first_branch_and_a_branch_may_be_empty(layer):
 
 def test_a_blind_false_branch_stays_at_its_default(layer):
     obj = json.loads(json.dumps(CHOSEN))
-    obj["steps"][2]["blind"] = False
+    obj["steps"][2]["identify"] = False
     put(layer, "quiet", obj)
     assert rp.profile.variants("test/quiet") == [{}]
 

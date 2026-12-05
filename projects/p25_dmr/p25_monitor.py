@@ -27,8 +27,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 from rpps.signal.filters import FIR, low_pass
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import imbe  # noqa: E402
 import p25_audio  # noqa: E402
 import p25p2  # noqa: E402
@@ -546,7 +547,7 @@ def main(argv=None):
     src = file_source(a.file, fs, stop, a.speed) if a.file else radio_source(a.cf*1e6, fs, a.gain, stop, a.remote)
     mon.radio = dict(source=("file " + os.path.basename(a.file)) if a.file else ("radio at " + (a.remote or os.environ.get("PYSDRLIB_REMOTE")) if (a.remote or os.environ.get("PYSDRLIB_REMOTE")) else "HackRF"), cf=a.cf, fs=a.fs, usable=0.84*a.fs, gain=a.gain, ppm=a.ppm)
     threading.Thread(target=run_dsp, args=(mon, src, stop), daemon=True).start()
-    page = open(os.path.join(HERE, "p25_monitor.html"), "rb").read()
+    page = (HERE/"p25_monitor.html").read_bytes()
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(mon, page)); srv.allow_remote = a.host not in ("127.0.0.1", "localhost", "::1"); srv.daemon_threads = True
     print(f"p25 monitor: http://{a.host}:{a.port}/  ({'file ' + a.file if a.file else 'radio'}, {a.cf:g} MHz, {a.fs:g} MS/s, control {a.control})", flush=True)
     try:

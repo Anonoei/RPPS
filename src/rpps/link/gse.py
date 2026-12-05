@@ -94,6 +94,7 @@ def pack(pdus, size, frag_ids=None):
 
 
 class GSE(Pipe):
+    STREAM_FLAGS = ("_start",)
     CATEGORY = Category.LINK
     CONTROLS = {"frame": "live"} # A data field starts here (a BBHEADER's): what is left of the last is padding
     EMITS = True

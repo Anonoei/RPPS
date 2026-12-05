@@ -11,7 +11,7 @@ VARIANT = {
     "params": {
         "modulation": {"default": "qpsk", "choices": {"qpsk": {"shape": "QPSK"}, "8psk": {"shape": "8PSK"}}},
         "rate": {"default": "1_2", "choices": ["1_2", "3_4"]},
-        "payload": {"default": 32, "choices": [32, 64], "blind": False}},
+        "payload": {"default": 32, "choices": [32, 64], "identify": False}},
     "steps": [
         {"symbol": "constellation", "shape": {"param": "modulation.shape"}},
         {"code": "conv", "name": {"expr": "'k7_171_133/' + rate"}}]}
@@ -65,8 +65,8 @@ def test_a_covered_profile_is_still_loaded_and_tried_by_name():
 
 def test_a_search_leaves_out_a_profile_marked_so(layer, tmp_path):
     f = tmp_path/"profile"/"test"/"variant.json"
-    f.write_text(json.dumps({**VARIANT, "blind": False}))
+    f.write_text(json.dumps({**VARIANT, "identify": False}))
     child = tmp_path/"profile"/"test"/"child.json"
-    child.write_text(json.dumps({"extends": "variant", "blind": True}))
+    child.write_text(json.dumps({"extends": "variant", "identify": True}))
     tried = {n for n, _ in rp.profile.candidates()}
     assert "test/child" in tried and "test/variant" not in tried

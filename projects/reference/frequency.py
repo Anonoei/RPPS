@@ -240,7 +240,7 @@ def calibrate(source, seconds=0.4, references=(), prior=None):
 
 def main():
     import argparse
-    import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E401,E402,F401
+    import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E401,E402,F401
     import reference_io
     ap = argparse.ArgumentParser(description="Measure the radio's reference error (and an LNB's LO) from LTE cells in a capture")
     reference_io.add_source_args(ap)

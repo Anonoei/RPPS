@@ -32,7 +32,7 @@ A directory's name is the one given, else its folder's; the shipped one is `buil
 ```
 export RPPS_CONFIG="my-hf=/cfg/hf:my-vhf=/cfg/vhf"     # ";" between them on Windows
 python -m rpps ls --path my-hf                         # what a lookup finds in it
-RPPS_SELECT_PATHS=my-hf python -m rpps profile capture.cf32 --fs 2e6
+RPPS_SELECT_PATHS=my-hf python -m rpps identify capture.cf32 --fs 2e6
 ```
 ```python
 # docs: skip
@@ -46,12 +46,12 @@ One program can run finders side by side, each with its own selection:
 ```python
 # docs: skip
 with rp.selecting(paths=["my-hf"]):                       # this thread or task, for the code within
-    hf = rp.analysis.profile(hf_capture)
-vhf = rp.analysis.profile(vhf_capture, paths=["my-vhf"])  # or for one call
+    hf = rp.analysis.identify.signals(hf_capture)
+vhf = rp.analysis.identify.signals(vhf_capture, paths=["my-vhf"])  # or for one call
 rx = front + rp.sync.AcquireFEC(paths=["my-vhf"])         # or a stage's own, as long as it runs
 ```
 
-`select_paths` narrows only what is searched, by `identify`, `solve`, the survey and `profile` (`blind=False` too): they try the definitions of the selected directories **and whatever those
+`select_paths` narrows only what is searched, by `identify` and the survey (`blind=False` too): they try the definitions of the selected directories **and whatever those
 use** from any other, so a profile of yours that names a shipped K=7 code, a header's table and a pulse brings them, and
 what they use in turn, along. Everything still loads by name. Select `builtin` too for the broad searches (any CRC, any
 convolutional code, every constellation): a selection that uses none leaves a blind search nothing of that kind to try.
@@ -59,7 +59,7 @@ With `select_tags`, a definition must pass both. A file that overrides a shipped
 finds it in. `save` (and `--dest`) takes a path's name for its directory.
 
 To profile a capture against your own definitions alone, give the directory itself:
-`rp.analysis.profile(source, paths=["my_config"])`, or `rpps profile capture.cf32 --fs 2e6 --config my_config --only`.
+`rp.analysis.identify.signals(source, paths=["my_config"])`, or `rpps identify capture.cf32 --fs 2e6 --config my_config --only`.
 What your definitions use from the shipped ones is still found. `python -m rpps check my_config` checks every file of
 the directory, and `python -m rpps fmt my_config` rewrites old keys.
 
@@ -92,10 +92,10 @@ python -m rpps cache clear          # stop using it
 - **Edits are not seen** until a refresh: a file changed, added or removed outside RPPS reads as it did first
   (`python -m rpps cache status` lists them). What `save` writes is seen. Leave it off while writing definitions.
 
-Within one search (`rp.analysis.profile`) the config is taken as first read in the same way.
+Within one search (`rp.analysis.identify.signals`) the config is taken as first read in the same way.
 
 ## Only your definitions, or only some standards
-The shipped definitions are many, and the blind tools (survey, identify, solve, the catalogue) try every one that fits.
+The shipped definitions are many, and the blind tools (survey, identify, the catalogue) try every one that fits.
 Where most of those signals never appear, that time buys nothing. Besides [selected paths](#named-config-paths), two
 switches narrow it:
 
@@ -208,7 +208,7 @@ much, `"rotate"` in degrees, and uses the points turned while it is chosen: DVB-
 `{"map": [...], "rotate": -22.5, "comment": "DVB-S2"}` on `psk/8psk`, its points at k*45 degrees. Such a map is in the
 constellation's `turned`, not its `maps` (the ones a receiver that does not know the phase tries).
 
-The blind tools try turned maps too. `identify` searches `blind_maps`: `maps`, then every turn and inversion of each
+The blind tools try turned maps too. `identify.symbols` searches `blind_maps`: `maps`, then every turn and inversion of each
 turned map (`R045 DVB-S2`), on symbols a carrier put on the points as defined; the profile it writes names the turned
 map (`"mapping": "DVB-S2"`) and its correction turns the symbols onto those points. Behind a known word the phase is
 absolute, so `FrameSync(classify=[...])` scores each candidate's turned point sets as well and publishes the one that fits
@@ -263,9 +263,9 @@ where its expression holds:
 - Expressions take string literals, so `"when": "modulation == '16qam'"` and `"expr": "... if fec == 'none' else ..."` work.
 - A child's `choices` replace its parent's, so a child can narrow them. A mode a standard names stays a child that pins
   the default (`dvbs/qpsk_1_2`), so the name keeps working.
-- Blind analysis (`rp.analysis.identify`, `rpps solve`, the survey's framed profiles) tries every variant the choices
+- Blind analysis (`rp.analysis.identify`, `rpps identify`, the survey's framed profiles) tries every variant the choices
   make (`rp.profile.variants(name)`, the defaults first) and names the one that fits with its params
-  (`demo/variants (modulation=16qam, rolloff=0.2)`); `"blind": false` on a param (a payload size) keeps it at its default.
+  (`demo/variants (modulation=16qam, rolloff=0.2)`); `"identify": false` on a param (a payload size) keeps it at its default.
 - A profile's param can say what measurement picks it, with `"from"` (see [Measured choices](#measured-choices)).
 - Expressions join strings with `+` (`{"expr": "'k7_171_133/' + rate"}`) and take `min`, `max`, `abs`, `len`, `ceil`,
   `floor`, `round`, `log2` and `popcount`.
@@ -336,7 +336,7 @@ A choice with none of those fields is compared by its name (`"9600"`, `"0p20"`).
 
 **A branch with `"from"`** is a param of the branch's name whose choices are its branches: `load(name, coding="2000000")`
 sets it, and a search tries it like any other. The chosen branch's steps stand where the branch step is, so steps may
-follow it and a branch may be empty. It takes `"default"` (the first branch where not said), `"blind"`, `"comment"`
+follow it and a branch may be empty. It takes `"default"` (the first branch where not said), `"identify"`, `"comment"`
 and `"when"`. A [branch step without `"from"`](profiles.md) is another thing: it runs every branch and ends the chain.
 
 **Who picks.** A blind search tries the one choice picked; where nothing matches, or that was not measured, it tries
@@ -423,7 +423,7 @@ rp.tagged("ccsds")                    # {resource: [refs]}
 
 A definition made up to show a feature (a demo profile, a docs example, a test word) carries `"tags": ["example"]`,
 as its children then do. It loads by name and `ls` lists it, but the blind tools never try it: `identify`, the survey's
-framed profiles, `solve`, the catalogue and the CRC, scrambler, convolutional code and PSK searches all list with
+framed profiles, `identify.bits`, the catalogue and the CRC, scrambler, convolutional code and PSK searches all list with
 `blind=True` (`rp.profile.ls(blind=True)`, `rp.code.names("conv", blind=True)`...). Keep the shipped
 `profile/demo/`, `plan/demo/`, `table/demo/` and `demo_*` definitions that way, so they cost a blind search nothing.
 

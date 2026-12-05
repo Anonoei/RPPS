@@ -66,7 +66,7 @@ the new curves. Run it after touching a decoder or its kernel.
 **Crashes:** `python tools/fuzz.py --cases 1000 --jobs 8` gives damaged signals to the blind and receive tools, which
 must answer or raise an error they mean to. A failure prints the seed that repeats it.
 
-`python -m rpps` has `ls`, `show <ref>`, `check <ref>`, `steps`, `schema`, `rx`, `tx`, `survey`, `profile`, `solve` and
+`python -m rpps` has `ls`, `show <ref>`, `check <ref>`, `steps`, `schema`, `rx`, `tx`, `survey`, `identify` and
 `fmt`. In code,
 `rp.load("<resource>/<name>", **params)` loads any definition.
 
@@ -225,13 +225,12 @@ The analysis tests have a folder for each part of `rpps.analysis`, so a change r
 | Changed in `src/rpps/analysis/` | Run in `tests/unit/analysis/` |
 |---|---|
 | `burst/` | `burst` |
-| `code/` | `code`, `identify`, `signal_profile` |
-| `framing/` | `framing`, `identify`, `signal_profile` |
-| `identify/`, `catalogue.py` | `identify`, `signal_profile` |
-| `modulation/` | `modulation`, `signal_profile` |
-| `sequence/` | `sequence`, `identify`, `signal_profile` |
-| `spectrum/` | `spectrum`, `identify`, `signal_profile` |
-| `signal_profile/` | `signal_profile` |
+| `code/` | `code`, `identify` |
+| `framing/` | `framing`, `identify` |
+| `identify/`, `catalogue.py` | `identify` |
+| `modulation/` | `modulation`, `identify` |
+| `sequence/` | `sequence`, `identify` |
+| `spectrum/` | `spectrum`, `identify` |
 
 A change to a C++ kernel the analysis uses also runs `tests/unit/native/test_analysis.py`.
 

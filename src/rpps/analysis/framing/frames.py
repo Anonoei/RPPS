@@ -210,7 +210,7 @@ def cut(y, fr, M=None, grid=4):
     number: that symmetry, the points as rpps.symbol's PSK and square QAM sit (QPSK at 45 + 90k degrees, BPSK on the
     real axis; 4 on BPSK turns it 45 degrees off its points); 0: not turned. That leaves the payload's
     turn known modulo 360/grid degrees only: which of the grid turns it is, the bits tell
-    (rpps.analysis.identify.solve_framed)."""
+    (rpps.analysis.identify.bits_framed)."""
     y = _normalized(y)
     F = (len(y) - fr.uw_start)//fr.period
     f = y[fr.uw_start:fr.uw_start + F*fr.period].reshape(F, fr.period)

@@ -282,3 +282,20 @@ def test_a_reset_burst_receiver_starts_over(ble):
         runs.append(same(rx.take_messages()))
         assert rx.reset() is rx and rx.bursts == 0
     assert runs[0] and runs[1] == runs[2] == runs[0]
+
+@pytest.mark.parametrize("name", ["p25/tsdu", "dmr/burst"])
+def test_a_reset_receiver_of_branches_reads_the_next_stream_as_a_new_one(name):
+    """A header keeps "a frame starts" on the operator, not in the stream: reset() puts it back"""
+    from rpps import _config
+    from rpps.profile._check import _send
+    spec = _config.read(_config.find("profile", name))["loopback"]
+    parts, _ = _send(name, spec.get("params", {}), spec, rp.profile.info(name).requires["baud"])
+    x = np.concatenate([np.asarray(p.data).reshape(-1) for p in parts])
+    def read(rx):
+        d = rp.Data(x, Fs=parts[0].Fs, sps=parts[0].sps, flush=True)
+        rx(d)
+        return [(m.kind, m.sample, m.fields, m.crc_ok) for m in rx.take_messages()]
+    rx = rp.profile.load(name).rx()
+    first = read(rx)
+    assert first and read(rx.reset()) == first and read(rx.reset()) == first
+

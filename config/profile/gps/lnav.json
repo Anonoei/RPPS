@@ -11,7 +11,7 @@
   "tags": ["gps"],
   "params": {
     "sps": {"default": 20, "type": "int", "min": 4, "comment": "samples per bit"},
-    "acquire": {"default": 2, "type": "int", "min": 1, "blind": false, "comment": "subframes scored to lock"}
+    "acquire": {"default": 2, "type": "int", "min": 1, "identify": false, "comment": "subframes scored to lock"}
   },
   "requires": {"baud": "50", "Fs": "baud*sps", "bw": "100", "min_samples": "Fs*24"},
   "defaults": {

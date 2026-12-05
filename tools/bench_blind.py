@@ -6,7 +6,7 @@
 
 Each case is a synthetic QPSK stream (random data unless the case says otherwise), its symbols turned a quarter turn,
 cut at a random bit, with complex Gaussian noise at the given Es/N0 (unit symbol energy), given to
-`identify(symbols, "qpsk", blind=True)`. A case is broken at (Es/N0, symbols) when what identify reports is the code
+`identify.symbols(x, "qpsk", blind=True)`. A case is broken at (Es/N0, symbols) when what identify reports is the code
 or scrambler that made the stream:
 
   conv_k7_12      K=7 (133,171) rate 1/2: a configured code (fec.name)
@@ -152,11 +152,11 @@ def broken(case, f):
 
 def trial(job):
     case, esn0, n_sym, seed = job
-    from rpps.analysis.identify import identify
+    from rpps.analysis import identify
     s = symbols_of(case, n_sym, esn0, seed)
     t = time.time()
     try:
-        f = identify(s, "qpsk", blind=True)
+        f = identify.symbols(s, "qpsk", blind=True)
         ok = bool(broken(case, f))
     except Exception as e: # A tool that fails is a case not broken, said once
         print(f"  {case} {esn0} dB {n_sym}: {type(e).__name__}: {e}", flush=True)

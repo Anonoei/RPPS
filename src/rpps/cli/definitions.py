@@ -66,11 +66,16 @@ def cmd_keys(args):
     """The keys a resource's definitions take, by type (rpps._config.declare_definition)"""
     import rpps as rp
     from rpps import _definitions_doc as D
+    width = min(shutil.get_terminal_size((100, 20)).columns, 120)
     if args.resource is None:
-        print("Resources (rpps keys <resource> [<type>]):  " + ", ".join(D._title(*k) for k in D.kinds()))
+        print("Resources (rpps keys <resource> [<type>]):  profile, " + ", ".join(D._title(*k) for k in D.kinds()))
+        return 0
+    if args.resource == "profile":
+        from rpps.profile._schema import keys_text
+        print(keys_text(width), end="")
         return 0
     try:
-        print(D.text(args.resource, args.type, min(shutil.get_terminal_size((100, 20)).columns, 120)), end="")
+        print(D.text(args.resource, args.type, width), end="")
     except rp.errors.ConfigError as e:
         print(e, file=sys.stderr)
         return 1

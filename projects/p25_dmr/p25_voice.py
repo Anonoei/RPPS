@@ -8,7 +8,6 @@ the *link control*: opcode, MFID, service options, talkgroup, source unit. Bit p
 Reed-Solomon code is applied (RS(24,12,13) on an LDU1, RS(24,16,9) on an LDU2, rpps definitions): only frames that decode are counted. Meant to be upstreamed into RPPS.
 """
 import argparse
-import os
 import sys
 from collections import Counter
 
@@ -16,7 +15,7 @@ import numpy as np
 
 import rpps as rp
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import p25_sync
 
 def _ls_bits():

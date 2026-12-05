@@ -12,7 +12,6 @@ from their beacons and probe responses (BSSID, SSID, channel, security, standard
 Only access points are listed: client devices' addresses are neither collected nor printed. Strength is uncalibrated (dB over this capture's noise floor).
 """
 import argparse
-import os
 import sys
 import time
 from collections import Counter
@@ -21,7 +20,7 @@ import numpy as np
 
 import rpps as rp
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import radio_io
 import wifi_dsss
 import wifi_mac
@@ -79,7 +78,7 @@ def main(argv=None):
             else:
                 x, g, clip = capture(sdr, ch, a.seconds, a.band5)
                 if a.keep:
-                    x.tofile(os.path.join(a.keep, f"wifi_ch{ch}.cf64"))
+                    x.tofile(Path(a.keep)/f"wifi_ch{ch}.cf64")
             frames, nb, floor = analyse(x)
             c = Counter()
             for fr in frames:

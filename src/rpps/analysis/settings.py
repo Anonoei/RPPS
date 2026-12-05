@@ -87,6 +87,22 @@ class fsk: # rpps.analysis.modulation.fsk
     SPLIT = 2.5 # Width a cluster must shrink by when split for its halves to be two tones
     ISI_GAUSSIAN = 0.06 # Neighbours pulling a symbol this far (tone spacings) off its tone: a pulse longer than a symbol
 
+class monitor: # rpps.analysis.monitor
+    NFFT = 4096        # The survey's FFT
+    PERIOD = 0.1       # Seconds of the stream between looks at the survey
+    HOLD = 2.0         # Seconds a signal not found again stays
+    CAPTURE = 1.0      # Seconds of a signal before it is identified, and identified from
+    STALE = 10.0       # Seconds a receiver may give nothing good before its signal is identified again (0: never)
+    MARGIN = 0.5       # Seconds of samples held past CAPTURE (a file)
+    LIVE_MARGIN = 5.0  # ... a radio: what identifying takes
+    LEAST = 2**15      # Samples to identify from, at least
+    LEAD = 0.5         # Seconds before a signal was first seen that its receiver starts (the survey sees it a little late)
+    KEEP_DB = 3.0      # A signal already seen stays while its band's mean is this far over the floor, boxed or not
+    REMEMBER = 300.0   # Seconds one gone, with no answer yet, keeps its id for when it returns
+    TRIES = 3          # Times a signal no profile was found for is identified, while it stays
+    RETRY = 5.0        # Seconds between them
+    PRESENT = 0.7      # Share of the looks over CAPTURE that must find a signal (not held stale) before it is identified
+
 class pm: # rpps.analysis.modulation.pm
     BIMODAL = 2.5 # mean |soft symbol| over its scatter for data on the carrier (Es/N0 ~8 dB and up)
     PATTERN = 0.8 # sign agreement at some lag up to 64 symbols over this: a pattern of tones, not data
@@ -95,18 +111,20 @@ class pm: # rpps.analysis.modulation.pm
 class capture: # rpps.analysis.spectrum.boxes.capture
     THREADS = 4 # Signals' symbol rates estimated at once (fewer on a machine with fewer cores): more gains nothing
 
-class run: # rpps.analysis.signal_profile._run
+class run: # rpps.analysis.identify.capture._run
     SHARE = (0.35, 0.40, 0.25) # A signal's work: reading, building its profile, the retries after (progress and time left)
     GPU_BLOCK = 2**22 # Samples a block of the capture holds when the channel bank runs on a GPU (`device`): its batches want many hops at once
 
-class framed: # rpps.analysis.signal_profile._framed
+class framed: # rpps.analysis.identify.capture._framed
     EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)
     VERIFIED = 2 # Frames a step's check must pass (and pass a tenth of the time or more) for the step to count as verified
     NEAR_TRIES = 8 # Profiles holding more than the code found that are run to be proved (identify.near), those adding least first
     REFUTED = 3 # Frames a step's check must fail, passing under a tenth as often, for the step to count against the profile
+    SYNCS = 4     # Frames a profile's sync word must be found for, none of its checks saying either way, to be guessed
+    SYNC_BITS = 32 # A shorter sync word is found in noise too often to say anything
     WIDER = 2.0 # On a box a linear chain holds cleanly, no profile whose channel is more than this x the box is tried
 
-class measures: # rpps.analysis.signal_profile._measures
+class measures: # rpps.analysis.identify.capture._measures
     RATE_WIDTH = 0.85 # A signal narrower than this times its symbol rate wasn't timed at its rate
     STRONG = 0.1      # A code re-encoding under this times a wrong code's mismatch confirms the rate it was found at
     ESN0_GAP = 1.5 # dB: a linear carrier, locked, measures the Es/N0 its band's SNR gives to within about 1 dB (carriers on air
@@ -120,7 +138,8 @@ class measures: # rpps.analysis.signal_profile._measures
 class repeat: # rpps.analysis.framing.repeat
     AGREE = 0.5 # |sum y[n] y*[n+P]| / sum |y|^2 above this: the symbols repeat with period P
 
-class result: # rpps.analysis.signal_profile._result
+class result: # rpps.analysis.identify.capture._result
+    CHANNEL = 1.3 # The channel `demod` gives a profile of open rate, x the signal's width (its pulse skirts reach past it)
     MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
 
 class cyclic: # rpps.analysis.spectrum.cyclic

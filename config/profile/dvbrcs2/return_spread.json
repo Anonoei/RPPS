@@ -40,7 +40,7 @@
     "crc": {
       "default": "crc32_mpeg2",
       "choices": ["crc32_mpeg2", "crc16_umts"],
-      "blind": false,
+      "identify": false,
       "comment": "CRC-32 (traffic bursts), CRC-16 (logon and control bursts)"
     },
     "sps": {"default": 4, "comment": "samples a symbol of every carrier's bursts"},
@@ -51,7 +51,7 @@
         "0p10": {"pulse": "rrc/0p10"},
         "0p05": {"pulse": "rrc/0p05"}
       },
-      "blind": false,
+      "identify": false,
       "comment": "the transmission format class's roll-off"
     },
     "plan": {
@@ -60,19 +60,26 @@
     },
     "carriers": {
       "default": [{"freq": 0, "width": 700000.0, "rate": 500000.0}],
-      "blind": false,
+      "identify": false,
       "comment": "the carriers [{freq, width, rate}] when there is no plan"
     },
     "Fs": {"default": 2000000.0, "comment": "the capture's sample rate"},
     "gate": {
       "default": "energy",
       "choices": ["energy", "plan"],
-      "blind": false,
+      "identify": false,
       "comment": "plan: with a plan and its time known, every window is a burst (far under the noise)"
     },
     "span": {"default": 0.004, "comment": "the carrier offset searched, cycles a chip"}
   },
-  "requires": {"baud": "500e3", "Fs": "Fs", "bw": "700e3", "min_samples": "Fs*0.02", "comment": "bursts of 500 kBd"},
+  "requires": {
+    "baud": "500e3",
+    "Fs": "Fs",
+    "bw": "700e3",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*0.02",
+    "comment": "bursts of 500 kBd"
+  },
   "define": {
     "burst_args": {
       "modulation": "pi2bpsk",

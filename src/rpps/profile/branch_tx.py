@@ -27,6 +27,8 @@ What the receiver doesn't say, the branch step's `"tx"` does:
                      (padding), the scrambler's sequence from its start (zeros, scrambled)
            "combine": "overlay"}  branches without `take` share the frame's items, a later one's non-zero items over an
                     earlier's (each its own cells of OFDM symbols, the pilots in both)
+           "receive_only": [branch, ...]}  branches that read again what another sends (DMR's CSBK, among the data
+                    bursts' bits): given no bits, writing nothing
 """
 import numpy as np
 
@@ -36,7 +38,7 @@ from ..errors import ConfigError
 from .runner import Runner
 from .branch import TakeRule, signalled, take_spec, take_index, select_rules
 
-_TX_KEYS = {"frame", "fill", "combine", "comment"}
+_TX_KEYS = {"frame", "fill", "combine", "receive_only", "comment"}
 _FILL_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "args", "if", "comment"}
 
 
@@ -74,6 +76,9 @@ class BranchTxRunner:
         if self.combine not in (None, "overlay"):
             raise ConfigError(f"{name}: \"tx\" \"combine\" is \"overlay\", not {self.combine!r}")
         self.fill = [self._fill(f) for f in tx.get("fill", ())]
+        self.receive_only = set(tx.get("receive_only", ()))
+        if bad := sorted(self.receive_only - set(chains)):
+            raise ConfigError(f"{name}: \"tx\" \"receive_only\" names no branch {bad}")
         self.take, self.rules = {}, {}
         for b, t in (spec.get("take") or {}).items():
             if b not in chains:
@@ -210,6 +215,10 @@ class BranchTxRunner:
             del self._history[next(iter(self._history))]
         active = []
         for name in self.chains:
+            if name in self.receive_only:
+                if name in blocks:
+                    raise ValueError(f"{self.name}: branch {name!r} only receives (\"tx\" \"receive_only\")")
+                continue
             if name in self.rules:
                 if not self._selected(name, k):
                     if name in blocks:

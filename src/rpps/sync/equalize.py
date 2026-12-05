@@ -131,6 +131,7 @@ class BlockLS(Stage):
     follows (a frame word, differential coding).
     est: `mode`, "decided", "blind" or "trained" (the last window's).
     """
+    STREAM_FLAGS = ("_start",)
     def __init__(self, constellation, taps=7, window=1e-3, min_symbols=1024, iters=3, blend=0.5, gate=0.5, name="equalizer",
                  blind=False, blind_iters=8, layout=None, feedback=0, data=None, repeat=False, scramble=None):
         if taps < 1 or taps % 2 == 0:
@@ -380,6 +381,7 @@ class _Probes:
     """What `ProbeDFE` and `ProbeDemap` share: the frames walked, the probes found and the channel solved on each, and the
     segments between them handed to `_segment` once they can be (the module says when). State in a namespace, whose
     arrays are replaced, never written in place, but for `dec` (copied on each call)"""
+    STREAM_FLAGS = ("_start",)
     SCOPE = FRAME
     PAST = 8 # probes before a segment's whose residuals still count toward the noise
     CONTROLS = {"frame": "live", "data": "live", "number": "live"}

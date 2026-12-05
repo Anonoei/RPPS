@@ -1,0 +1,16 @@
+{
+  "type": "crc",
+  "comment": [
+    "DMR control signalling block (CSBK): CRC-CCITT of ETSI TS 102 361-1 B.3.8 (initial remainder 0, inverted), then",
+    "the CSBK data type mask 0xA5A5 of table B.21: together a final XOR of 0x5A5A"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 B.3.8, B.3.12",
+  "tags": ["dmr"],
+  "width": 16,
+  "poly": "0x1021",
+  "init": "0x0",
+  "refin": false,
+  "refout": false,
+  "xorout": "0x5a5a",
+  "check": "0x6b99"
+}

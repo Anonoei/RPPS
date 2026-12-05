@@ -16,7 +16,7 @@ Features (any subset; a tool result fills the ones it measures, `features` maps 
   burst        True for bursts (TDMA, MF-TDMA, packets), False for a continuous carrier
   sync         the synchronisation signal seen: pss_sss (LTE), ssb (NR); ssb_period (s) an NR SSB burst period
   subcarrier, subcarrier_baud    a PM telemetry subcarrier (Hz) and its symbol rate (rp.analysis.framing.telemetry)
-  profile      the shipped profile that decoded it (rp.analysis.profile's profile_name): strong evidence
+  profile      the shipped profile that decoded it (rp.analysis.identify.signals's profile_name): strong evidence
   modulation   cw: an unmodulated carrier or a beacon (the waveform step's tones)
 
 Each system lists values (a number, a list of allowed numbers, a (lo, hi) range, or a set of names) with a relative

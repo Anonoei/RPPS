@@ -287,7 +287,7 @@ _SHARED: dict = {} # (file, arguments) -> (what its definition was worked out fr
 @contextlib.contextmanager
 def sharing():
     """Profiles loaded within build each of their block codes, interleavers and convolutional codes once (`shared`) and
-    share it, each step with an operator of its own: for a search that loads many profiles (rpps.analysis.profile).
+    share it, each step with an operator of its own: for a search that loads many profiles (rpps.analysis.identify.signals).
     Gives the search's memo, a dict dropped at the end (nested: the outer one's), for what else holds while it runs.
     The config is taken as first read within it (`rpps._config.search_memo`: a definition found or resolved once is not
     looked at again)"""

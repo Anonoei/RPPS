@@ -9,8 +9,8 @@ import pytest
 
 import rpps as rp
 from rpps import _config
-from rpps.analysis import signal_profile as SP
-from rpps.analysis.identify import identify, match_profile
+from rpps.analysis.identify import capture as SP
+from rpps.analysis.identify import symbols as identify, match_profile
 
 MEASURED = {
     "comment": "test: PSK of a measured modulation and roll-off",
@@ -60,7 +60,7 @@ def test_a_measured_param_is_tried_once(layer):
 
 def test_a_measurement_picks_even_a_param_a_search_leaves_alone(layer):
     obj = json.loads(json.dumps(MEASURED))
-    obj["params"]["rolloff"]["blind"] = False
+    obj["params"]["rolloff"]["identify"] = False
     put(layer, "quiet", obj)
     assert all("rolloff" not in v for v in rp.profile.variants("test/quiet"))
     assert all(v["rolloff"] == "0p20" for v in rp.profile.variants("test/quiet", measured={"rolloff": 0.2}))
@@ -396,7 +396,7 @@ def test_a_search_works_out_the_roll_offs_asked_for_once(layer, monkeypatch):
     assert len(read) == 2*n # (outside a search: as the files say now)
 
 def test_a_chain_asks_for_what_the_profiles_pick_by(layer):
-    from rpps.analysis.signal_profile._chain import _Chain
+    from rpps.analysis.identify.capture._chain import _Chain
     sig = SimpleNamespace(mid=1e6, width=1.5e6, holds=0)
     c = _Chain(sig, 8e6, False, ch=SimpleNamespace(Fs=4e6), cf=161e6)
     assert 0.2 in c.acq.pulses and c.fec.measured == {"bw": 1.5e6, "cf": 162e6}
@@ -412,6 +412,35 @@ def test_framed_picks_by_the_pulse_fit_and_what_the_chain_knows(layer, monkeypat
 def test_a_fixed_rate_search_picks_by_the_carrier(layer, monkeypatch):
     seen = []
     monkeypatch.setattr(rp.profile, "candidates", lambda *a, **k: seen.append(k) or [])
-    from rpps.analysis.signal_profile._framed import shipped
+    from rpps.analysis.identify.capture._framed import shipped
     shipped(np.zeros(1000, np.complex64), 8e6, 1e6, 1.5e6, cf=161e6)
     assert seen[0]["bw"] == 1.5e6 and seen[0]["measured"] == {"cf": 162e6}
+
+def test_decoder_reads_a_turned_over_spectrum_and_builds_from_what_identify_gives(layer, rng):
+    name = link(layer, default="0p35")
+    x, Fs, baud = capture(name, rng, rolloff="0p35")
+    demod = {"profile": name, "params": {"modulation": "bpsk", "rolloff": "0p35"}, "offset": -OFFSET, "baud": baud,
+             "bw": 1.5*baud, "inverted_spectrum": True}
+    got = fed(rp.profile.Decoder.from_demod(demod, Fs), np.conj(x), block=10007) # (turned over: it sits at -OFFSET)
+    assert sum(m.crc_ok for m in got) >= 6 and got[0].freq is None
+    with pytest.raises(ValueError, match="unknown keys"):
+        rp.profile.Decoder.from_demod({**demod, "sps": 8}, Fs)
+
+def test_decoder_filters_an_fm_channel_before_its_discriminator(rng):
+    """AX.25's audio from an FM channel in samples several times its width: noise outside it would take frames"""
+    p = rp.profile.load("ax25/afsk1200", sps=10)
+    waves, s, tx = [], None, p.tx()
+    for i in range(10):
+        d = rp.Data(bytes(rng.integers(0, 256, 40).astype(np.uint8)), Fs=1200.0, sps=1, stream=s, flush=i == 9)
+        s = d.stream
+        o = tx(d)
+        waves += [np.asarray(o.data), np.zeros(len(o.data)//4, np.complex64)]
+    x = np.concatenate(waves) # (tones about 0: on the air they are about 1700 Hz)
+    Fs = float(o.Fs)
+    audio = np.real(x*np.exp(2j*np.pi*1700/Fs*np.arange(len(x))))
+    fm = np.exp(2j*np.pi*3000/Fs*np.cumsum(audio))
+    y = rp.signal.sample.resample_poly(fm, 4, 1) # 48 kS/s: nearly four times the 12.5 kHz channel
+    var = np.mean(np.abs(y)**2)*(48000/12500)/10 # 10 dB SNR in the channel
+    y = y + np.sqrt(var/2)*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))
+    got = fed(rp.profile.Decoder("ax25/afsk1200", Fs=48000.0), y.astype(np.complex64))
+    assert sum(m.crc_ok for m in got) >= 8

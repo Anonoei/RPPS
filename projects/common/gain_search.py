@@ -13,13 +13,12 @@ Use `search()` from other scripts: the answer is the gain fraction and the table
 (the same signal on both inputs) two settings are measured per capture.
 """
 import argparse
-import os
 import sys
 from types import SimpleNamespace
 
 import numpy as np
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import radio_io
 
 GAINS = tuple(round(g, 2) for g in np.linspace(0, 1, 21)) # gain fractions tried (about 4 dB apart on a HackRF, 3.8 on a B210)

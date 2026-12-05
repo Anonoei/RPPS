@@ -15,7 +15,7 @@
     "plan": {"default": "demo/mftdma", "comment": "the burst time plan (\"\": none, detection only, with `carriers`)"},
     "carriers": {
       "default": [],
-      "blind": false,
+      "identify": false,
       "comment": "the carriers [{freq, width, rate}] when there is no plan (detection only); [] takes the plan's"
     }
   },

@@ -32,6 +32,7 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | modulation (PSK, QAM, APSK), rate, roll-off, offset | `Acquire` (`detect` once, at the standard roll-off the spectrum's stands for, `rate.ROLLOFFS`, scored by one likelihood fit, `math.prob.mixture_fit`; roll-off: `rate.find_rolloff`, `rolloff.fit_rolloff`), `Lock` (a snapshot: `Lock.find`, `lock.update`; contiguous blocks joined: `lock.follow`); `cumulants.classify` | |
 | channel code, bit map, alignment | `AcquireFEC` | |
 | known patterns anywhere in time and frequency (tone arrays, chirps, spreading codes, preambles) | `PatternSearch` (`search`: the detections alone): FFT correlation of a pattern definition's segments over delay, frequency and drift at a false-alarm-controlled threshold, one block per detection, moved to 0 Hz (rpps.sync.pattern_search) | `search` |
+| where a spreading code's symbols start, among chips | `SpreadSync`: the offset despreading is strongest at, block by block | `spread` |
 | a continuous spreading code | `PatternTrack`: found by the search, then delay and frequency tracked, so that despreading follows | `follow` |
 | bursts | `Burst` splits a stream into bursts, `BurstTx` places them; `Bursts` on many carriers, placed in a burst time plan (rpps.plan) whose origin it acquires and tracks, `PlanTx` places them by one; `Preamble` finds each one's preamble (`attach_tx()`: its `PreambleTx`) | `burst`, `preamble` |
 | a pilot tone | `ToneLock` (FM stereo's 19 kHz, a vestigial sideband's carrier; `search`: found within a span first) | `tone` |
@@ -92,6 +93,7 @@ from .rate import find_baud, find_rate
 from .acquire_fec import AcquireFEC
 from .align import Align
 from .skip import Skip
+from .spread import SpreadSync
 from .puncture import Puncture
 
 from . import phase

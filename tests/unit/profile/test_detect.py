@@ -124,3 +124,22 @@ def test_a_reset_receiver_searches_again(rng):
 def _channel(bits):
     d = rp.Data(bits, flush=True)
     return d.derive(d.data, d.CAT, d.DT, rep=Rep.CHANNEL)
+
+def test_rewind_reads_the_windows_a_change_was_in(rng, tmp_path):
+    (tmp_path/"profile/test_det/back.json").write_text(PROFILE % '"lost": {"windows": 2, "rewind": true},')
+    bits = stream([("drm_energy", 30, 1), ("dvbs2_bb", 60, 1)], rng) # (the change at a window's edge: 3 windows in)
+    got = {}
+    for name in ("again", "back"):
+        rx, msgs = run(rp.profile.load(f"test_det/{name}"), bits)
+        assert rx.found["scr"] == "dvbs2_bb"
+        got[name] = [m.sample for m in msgs if m.crc_ok]
+        for most in (50, 3000):
+            _, cut = run(rp.profile.load(f"test_det/{name}"), bits, cuts_of(len(bits), rng, most) + [0])
+            assert [m.sample for m in cut if m.crc_ok] == got[name]
+    assert got["back"] == [k*FRAME for k in range(90)]                 # every frame
+    assert got["again"] == [k*FRAME for k in range(90) if not 30 <= k < 50] # (two windows of ten frames lost)
+
+def test_controls_with_when_and_a_candidates_own_rate():
+    obj = {"params": {"a": {"default": 1, "choices": [1, 2]}}, "controls": {"x": {"when": "a == 2", "drive": {}}, "y": {"drive": {}}}}
+    assert set(rp._config.resolve(obj)["controls"]) == {"y"}
+    assert rp._config.resolve(obj, {"a": 2})["controls"] == {"x": {"drive": {}}, "y": {"drive": {}}}

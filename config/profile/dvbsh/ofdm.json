@@ -23,7 +23,7 @@
         "4k": {"n": 4096, "frames": 4, "tps": 2},
         "8k": {"n": 8192, "frames": 2, "tps": 1}
       },
-      "blind": false
+      "identify": false
     },
     "guard": {
       "default": "1/32",
@@ -33,7 +33,7 @@
         "1/16": {"d": 16, "tps": 1},
         "1/32": {"d": 32, "tps": 0}
       },
-      "blind": false
+      "identify": false
     },
     "constellation": {
       "default": "qpsk",
@@ -41,7 +41,7 @@
         "qpsk": {"demux": [0, 1], "bits": 2, "tps": 0},
         "16qam": {"demux": [0, 2, 1, 3], "bits": 4, "tps": 1}
       },
-      "blind": false
+      "identify": false
     },
     "pattern": {
       "default": 4,
@@ -60,7 +60,7 @@
         "10": {"data": 810, "words": 90},
         "11": {"data": 810, "words": 90}
       },
-      "blind": false
+      "identify": false
     },
     "hierarchy": {
       "default": "none",
@@ -74,7 +74,7 @@
         "2": {"tps": 2},
         "4": {"tps": 3}
       },
-      "blind": false
+      "identify": false
     },
     "pattern_lp": {
       "default": 4,
@@ -93,7 +93,7 @@
         "10": {"data": 810, "words": 90},
         "11": {"data": 810, "words": 90}
       },
-      "blind": false
+      "identify": false
     },
     "start": {
       "default": "input",
@@ -133,6 +133,7 @@
     "baud": null,
     "Fs": "baud*mode.n",
     "bw": "Fs*853/1024",
+    "min_bw": "bw/4",
     "min_samples": "mode.n*600",
     "comment": "baud: the subcarrier spacing (Fs 64/7 MS/s for 8 MHz channels, 40/7 for 5 MHz, 64/35 for 1.7 MHz)"
   },

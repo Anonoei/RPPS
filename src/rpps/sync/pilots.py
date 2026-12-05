@@ -332,6 +332,7 @@ class PilotPhase(Stage):
     its phase (`lead` is not used).
     Estimates in stream.est[name]: the last frame's phase line (phase at the start, per symbol).
     """
+    STREAM_FLAGS = ("_start",)
     CONTROLS = {"frame": "live", "data": "live", "pilots": "live", "left": "live", "number": "live", "layout": "live"}
     SCOPE = FRAME
     PER_ROW = ("left",) # differs frame by frame: a parallel region's batch takes it row by row

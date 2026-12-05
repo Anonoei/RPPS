@@ -117,30 +117,34 @@ class PcapSink:
         if hasattr(self.f, "flush"):
             self.f.flush()
 
-    def _interface(self, p, dlt):
-        key = (p.profile, p.kind, dlt)
+    def _interface(self, p, dlt, name):
+        key = (name, p.profile, p.kind, dlt)
         i = self._ifs.get(key)
         if i is None:
             i = self._ifs[key] = len(self._ifs)
-            name = f"rpps:{p.profile}:{p.kind}"
             desc = f"RPPS {p.profile} {p.kind}: {p.linktype.name}" + (f" at {p.freq/1e6:.6f} MHz" if p.freq else "")
             self._put(idb(dlt, name, desc))
-            self.per[name] = 0
+            self.per[name] = self.per.get(name, 0)
         return i
 
-    def write(self, packets):
-        """Write a Packet or an iterable of them (None items skipped); returns the sink"""
+    def write(self, packets, interface=None):
+        """Write a Packet or an iterable of them (None items skipped); returns the sink
+
+        interface: what their interfaces are named (":<kind>" is added), to tell several signals apart; default
+        "rpps:<profile>"
+        """
         from ..link.capture import Packet
         for p in ([packets] if isinstance(packets, Packet) else packets):
             if p is None:
                 continue
             data, dlt = (rpps_header(p), USER0) if self.rpps else (p.data, p.linktype.dlt)
-            i = self._interface(p, dlt)
+            name = f"{interface or 'rpps:' + str(p.profile)}:{p.kind}"
+            i = self._interface(p, dlt, name)
             t = _time.time() if self.clock == "wall" or p.time is None else p.time
             flags = FLAG_INBOUND | (FLAG_CRC_ERROR if p.crc_ok is False else 0)
             self._put(epb(i, t, data, p.comment(), flags))
             self.count += 1
-            self.per[f"rpps:{p.profile}:{p.kind}"] += 1
+            self.per[name] += 1
         return self
 
     def __rrshift__(self, packets):

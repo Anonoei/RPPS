@@ -1,0 +1,56 @@
+{
+  "extends": "base",
+  "comment": [
+    "A P25 channel of either phase, as a trunked system uses it: phase 1 (C4FM, 4800 symbols a second:",
+    "p25/tsdu's steps) or phase 2 (H-DQPSK, 6000: p25/phase2's), from one call to the next. Only the one found runs:",
+    "both are tried on a window of 0.4 s, and again when a window gives nothing that checks out, from that window on.",
+    "48 kS/s. Receive"
+  ],
+  "ref": "TIA-102.BAAA-A 7, 8, 9",
+  "tags": ["p25", "p25-phase2"],
+  "requires": {
+    "baud": "4800 if phase == '4800' else 6000",
+    "Fs": "48000",
+    "sps": "10 if phase == '4800' else 8",
+    "bw": "12.5e3",
+    "min_samples": "Fs*0.2"
+  },
+  "defaults": {
+    "timing": {
+      "method": "oerder_meyr",
+      "comment": [
+        "block estimation over 256-symbol windows (its square-law line is weak at this roll-off:",
+        "no gate, the phase alone, tracked)"
+      ],
+      "min_symbols": 256,
+      "window": 0,
+      "clock": false,
+      "gate": 0
+    }
+  },
+  "steps": [
+    {
+      "branch": "phase",
+      "from": "baud",
+      "identify": false,
+      "branches": {
+        "4800": [{"$use": {"$use": "fdma", "$with": {"sps": 10}}}],
+        "6000": [{"$use": {"$use": "tdma", "$with": {"sps": 8, "frame_id": "isch"}}}]
+      }
+    }
+  ],
+  "controls": {
+    "nid": {"when": "phase == '4800'", "on": "tx", "default": {"duid": 7}, "drive": {}},
+    "fs": {
+      "when": "phase == '4800'",
+      "drive": {"status": {"frame": "frame"}, "sync": {"frame": "frame"}, "tsdu": {"frame": "frame"}}
+    },
+    "isch": {"when": "phase == '6000'", "drive": {"slots": {"frame": "frame"}}}
+  },
+  "detect": {
+    "params": ["phase"],
+    "window": 19200,
+    "accept": {"est": "frame.frames", "min": 2},
+    "lost": {"windows": 2, "unchecked": true, "rewind": true}
+  }
+}

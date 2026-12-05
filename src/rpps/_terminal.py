@@ -110,7 +110,7 @@ class EventView:
 
 
 def outcome(p):
-    """(the code a SignalProfile names or "-", how it ended)"""
+    """(the code a SignalID names or "-", how it ended)"""
     code = next((s.what.split()[1] if s.what.startswith("conv ") else s.what.split()[-1] for s in p.steps
                  if s.kind == "fec" and s.status != "unsolved" and s.what), "-")
     end = p.profile_name or ("no data" if not p.carries_data else "solved" if p.solved else
@@ -119,7 +119,7 @@ def outcome(p):
 
 
 class ProfileTable:
-    """`rpps profile --table`: a row a signal, redrawn in place on a terminal while the run goes (never taller than it,
+    """`rpps identify --table`: a row a signal, redrawn in place on a terminal while the run goes (never taller than it,
     so nothing scrolls), and `text()` the whole of it at the end"""
     HEAD = f"{'#':>4} {'MHz':>11} {'kHz':>6} {'kBd':>8} {'mod':<7} {'code':<22} state"
 

@@ -22,7 +22,7 @@ def selecting(paths=KEEP, tags=KEEP):
     one finder beside another with its own
 
         with rp.selecting(paths=["my-hf"]):
-            hf = rp.analysis.profile(source)
+            hf = rp.analysis.identify.signals(source)
 
     None: every directory (or tag) within, whatever is selected outside; left out: as outside. Nested, the inner one
     holds. Threads started within start from the program's own selection"""

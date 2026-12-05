@@ -23,7 +23,6 @@ import argparse
 import contextlib
 import io
 import json
-import os
 import sys
 import types
 from collections import Counter
@@ -31,7 +30,7 @@ from collections import Counter
 import numpy as np
 from rpps.signal.sample import resample_poly
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import gain_search
 import radio_io
 import lte_sib
@@ -178,7 +177,7 @@ def capture(sdr, carrier_mhz, cls, seconds, tune=True, keep=None, psd=None):
     from fractions import Fraction
     fr = Fraction(fs/CAPTURE_FS).limit_denominator(1000)
     y = resample_poly(x, fr.numerator, fr.denominator).astype(np.complex64)
-    path = os.path.join(keep or "/tmp", f"lte_{carrier_mhz:.1f}.cf64")
+    path = Path(keep or "/tmp")/f"lte_{carrier_mhz:.1f}.cf64"
     y.tofile(path)
     return path, fs, cf, g, clip
 
@@ -391,7 +390,7 @@ def main(argv=None):
             t = traffic(info)
             report_traffic(t, a.carrier_nominal)
             if a.keep:
-                heatmap(t, os.path.join(a.keep, f"traffic_{a.carrier_nominal:.1f}.png"), f"{a.carrier_nominal:.1f} MHz")
+                heatmap(t, Path(a.keep)/f"traffic_{a.carrier_nominal:.1f}.png", f"{a.carrier_nominal:.1f} MHz")
         return
     if not a.scan and not a.carrier:
         ap.error("give --scan, --carrier or --file")
@@ -431,7 +430,7 @@ def main(argv=None):
                     if t:
                         report_traffic(t, carrier)
                         if a.keep:
-                            hp = os.path.join(a.keep, f"traffic_{carrier:.1f}.png")
+                            hp = Path(a.keep)/f"traffic_{carrier:.1f}.png"
                             heatmap(t, hp, f"{carrier:.1f} MHz, PCI {info['pci']}: PRB power over time")
                             print(f"    heat map: {hp}")
                         entry["traffic"] = dict(util=t["util"], seconds=t["seconds"], cfi=dict(t["cfi"]), grants=dict(t["grants"]))

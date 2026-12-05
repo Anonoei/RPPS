@@ -99,7 +99,7 @@ def _report(lv, src):
 
 def main():
     import argparse
-    import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E401,E402,F401
+    import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E401,E402,F401
     import reference_io
     ap = argparse.ArgumentParser(description="Calibrate a receiver's level: dBFS to dBm at its antenna port")
     sub = ap.add_subparsers(dest="how", required=True)

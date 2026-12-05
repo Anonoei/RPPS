@@ -5,10 +5,11 @@ RPPS command line interface
     python -m rpps steps
     python -m rpps rx <profile> <capture> --fs <Hz> [--out bits.bin] [--messages] [--status]
     python -m rpps tx <profile> <out> --rate <Hz> --in <file> [--status]
+    python -m rpps monitor <capture> --fs <Hz> --out out/ [--pcap all.pcapng]
     python -m rpps survey <capture> --fs <Hz> [--watch]
-    python -m rpps profile <capture> --fs <Hz> [--table] [--signals 0,3] [--no-blind] [--json out.jsonl]
-    python -m rpps solve <bits or symbols file> [--format bits|bytes|npy] [--mod qpsk]
+    python -m rpps identify <capture> --fs <Hz> [--table] [--signals 0,3] [--no-blind] [--json out.jsonl]
     python -m rpps identify <symbols.npy> [--mod qpsk] [--blind]
+    python -m rpps identify <bits file> [--as bits] [--format bits|bytes|npy]
     python -m rpps bench [compute | storage]
     python -m rpps cache [build | status | clear]
     python -m rpps wireshark [--install [dir]]
@@ -27,8 +28,8 @@ def parser():
     parser = argparse.ArgumentParser(prog="rpps", description="RF Parameter Processor Suite")
     sub = parser.add_subparsers(dest="cmd", required=True)
     for add in (definitions.add_ls, definitions.add_steps, definitions.add_keys, definitions.add_schema, definitions.add_show,
-                definitions.add_check, definitions.add_graph, streams.add_rx, streams.add_tx, analyze.add_survey,
-                analyze.add_profile, analyze.add_solve, analyze.add_identify, streams.add_wireshark, machine.add_cache,
+                definitions.add_check, definitions.add_graph, streams.add_rx, streams.add_tx, streams.add_monitor, analyze.add_survey,
+                analyze.add_identify, streams.add_wireshark, machine.add_cache,
                 machine.add_bench, definitions.add_fmt, definitions.add_gen_ldpc):
         add(sub)
     return parser
@@ -37,7 +38,7 @@ def _one_blas_thread(args):
     """Run the command again with one BLAS thread a process: workers that run at once, each with a thread a core, get in
     each other's way. The library reads the variables when numpy is loaded, which importing this package has done, so a
     new process it is. Nothing where the user set them, or on Windows (no exec; its workers start afresh and read them)"""
-    if args.fn is not analyze.cmd_profile or args.jobs == 1:
+    if args.fn is not analyze.cmd_identify or args.jobs == 1 or analyze.kind(args) != "signals":
         return
     chosen = any(v in os.environ for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"))
     for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):

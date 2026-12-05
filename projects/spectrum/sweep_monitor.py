@@ -35,8 +35,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 from rpps.math import percentile_filter
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import radio_io  # noqa: E402
 import wide_survey  # noqa: E402
 
@@ -493,7 +494,7 @@ def main(argv=None):
     sw = Sweeper(a.lo, a.hi, a.remote, a.gain, debug=a.debug_tiles, driver=a.radio, **opts)
     sw.configure(opts)   # validates
     threading.Thread(target=sw.run, daemon=True).start()
-    page = open(os.path.join(HERE, "sweep_monitor.html"), "rb").read()
+    page = (HERE/"sweep_monitor.html").read_bytes()
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(sw, page)); srv.allow_remote = a.host not in ("127.0.0.1", "localhost", "::1"); srv.daemon_threads = True
     print(f"sweep monitor: http://{a.host}:{a.port}/  ({a.lo:g}-{a.hi:g} MHz)", flush=True)
     try:

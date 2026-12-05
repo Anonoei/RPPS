@@ -27,6 +27,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ...base import Stage
+from ...base.control import anchor
 from ...base.types import Category, Rep
 from ...signal.filters import convolve, correlate, low_pass
 from . import phy
@@ -291,6 +292,8 @@ class NrCell(Stage):
                     lk.miss, lk.metric = 0, r[1]
                 else:
                     lk.miss += 1
+            if not st.out_slots: # (what came before gave nothing: positions map past it)
+                anchor(meta, self, st.base + a, 0)
             out.append(seg.astype(np.complex64))
             st.out_slots += 1
             L = S*lk.scale

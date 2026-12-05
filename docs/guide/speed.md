@@ -9,7 +9,7 @@ environment variables there are. Running a radio live (threads, gaps, several si
 |---|---|
 | Which operator is slow? | `out.stream.load()`: each operator's time as a fraction of the signal's (1.0 is real time) |
 | Does it keep up? | `out.stream.realtime(window=2)`: the busiest thread (`<= 1.0` keeps up) |
-| What took a blind search so long? | `rpps profile ... --timing` |
+| What took a blind search so long? | `rpps identify ... --timing` |
 | Are the C++ kernels loaded? | `rpps._accel.available()` |
 
 The largest single factor is usually the native kernels (`rpps._native`): the per-sample loops and decoders run in C++
@@ -129,7 +129,7 @@ process compares it with the files once. Or take the config as it is with `rp.co
 
 ## Blind searches
 
-`rp.analysis.profile` and `rpps profile` do much more work than a known profile. Narrow it:
+`rp.analysis.identify.signals` and `rpps identify` do much more work than a known profile. Narrow it:
 
 | Python | Shell | Effect |
 |---|---|---|

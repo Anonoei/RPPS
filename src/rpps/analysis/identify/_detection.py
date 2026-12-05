@@ -2,7 +2,7 @@
 import numpy as np
 
 class CodeDetection:
-    """Result of `identify`: the code a symbol stream carries, and how to decode it. Stored in stream.est["fec"]
+    """Result of `symbols`: the code a symbol stream carries, and how to decode it. Stored in stream.est["fec"]
 
     found: a code was identified (complete: and nothing more would come of more symbols)
     kind, name: the outer code ("conv", "block", "hdlc") and its config name; inner: hypotheses found inside it (RS: in
@@ -21,12 +21,12 @@ class CodeDetection:
     report: the ranked hypotheses of the tier that decided (none did: of every tier)
     repeat: the period (symbols) the stream repeats with (`repeat_period`), when it does
     profile_ties: (name, params) of the other shipped profiles with the same steps as `profile_name` (siblings the code does not
-        tell apart: what is past it does, `rpps.analysis.signal_profile.deeper`)
+        tell apart: what is past it does, `rpps.analysis.identify.capture.deeper`)
     short_frames: a sync marker repeats in the symbols, but too few times to hold frames: more symbols may show them
     blind_short: the symbols there were, when blind analysis was asked for and not run for having too few
         (settings.streams.MIN_SYMBOLS)
     guesses: with blind, the `Guess`es for what no definition covers (a code, an RS code or a scrambler inside a convolutional
-        code, see `solve`), outermost first; they are in `inner` but never in `steps`: save one to decode with it
+        code, see `bits`), outermost first; they are in `inner` but never in `steps`: save one to decode with it
     """
     __slots__ = ("found", "complete", "mod", "kind", "name", "stream", "equivalent", "offset", "period", "inner",
                  "steps", "profile_name", "profile_params", "target", "correction", "z", "mismatch", "baseline", "report", "guesses", "n",
@@ -71,7 +71,7 @@ class CodeDetection:
         return self.profile().rx(start=Rep.SYMBOLS, applied=("timing", "carrier"))
 
     def definition(self):
-        return {"base": "profile", "comment": f"detected by rp.analysis.identify.identify: {self}", "steps": self.steps}
+        return {"base": "profile", "comment": f"detected by rp.analysis.identify.symbols: {self}", "steps": self.steps}
 
     def save(self, name, dest=None, overwrite=False):
         """Write <dest>/profile/guess/<name>.json, a profile "guess/<name>" that decodes from the timed symbols, and return

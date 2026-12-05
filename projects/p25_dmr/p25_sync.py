@@ -11,7 +11,6 @@ Meant to be upstreamed into RPPS.
 """
 import argparse
 from fractions import Fraction
-import os
 import sys
 from collections import Counter
 
@@ -20,7 +19,7 @@ import rpps as rp
 from rpps.signal.sample import resample_poly
 from rpps.signal.filters import low_pass
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import burst_tones
 
 DUID = {0x0: "HDU", 0x3: "TDU", 0x5: "LDU1", 0x7: "TSDU", 0xA: "LDU2", 0xC: "PDU", 0xF: "TDULC"}

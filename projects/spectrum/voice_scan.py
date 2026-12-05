@@ -15,13 +15,12 @@ A channel that is *encrypted* is still labelled P25 / DMR here: check it with p2
 for you to listen to; nothing is uploaded. A 10 s window sees a channel only if someone transmits in it, so run it again at different times. Meant to be upstreamed into RPPS.
 """
 import argparse
-import os
 import sys
 import rpps as rp
 
 import numpy as np
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import channel_watch
 import dmr_sync
 import fm_audio
@@ -106,7 +105,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     bands = [tuple(float(v) for v in b.split("-")) for b in a.bands.split(",")] if a.bands else BANDS
     if a.wav_dir:
-        os.makedirs(a.wav_dir, exist_ok=True)
+        Path(a.wav_dir).mkdir(parents=True, exist_ok=True)
     sdr = radio_io.open_radio(cf=100e6, fs=FS); radio_io.start_rx(sdr)
     results = []
     try:
@@ -138,7 +137,7 @@ def main(argv=None):
                     if ft:
                         line += f"   (dev {ft.get('dev', 0)/1e3:.1f} kHz, voice band {ft['voice']:.0f}%, syllabic {ft['syl']:.1f})"
                     if aud is not None and a.wav_dir:
-                        path = os.path.join(a.wav_dir, f"{c['freq']:.4f}_{lab.split()[0].lower()}.wav"); write_wav(path, *aud); line += f"  -> {path}"
+                        path = Path(a.wav_dir)/f"{c['freq']:.4f}_{lab.split()[0].lower()}.wav"; write_wav(path, *aud); line += f"  -> {path}"
                     print(line, flush=True); results.append((c["freq"], lab, c["duty"], c["peak"]))
                 del x
                 cf += STEP

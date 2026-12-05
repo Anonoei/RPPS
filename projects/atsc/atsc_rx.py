@@ -25,7 +25,8 @@ from collections import deque
 import numpy as np
 from rpps.signal.filters import convolve
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import os
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import atsc_decode as ad
 import atsc_probe as ap
 import rpps as rp

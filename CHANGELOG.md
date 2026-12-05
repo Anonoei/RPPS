@@ -7,6 +7,20 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- The definition key `"blind": false` (a profile, param or chosen branch identify does not try) is now
+  `"identify": false`. An equalizer step's `"blind"` is unchanged.
+- `ieee80211b/long` starts with a `burst` step: `rx` returns a block per packet (each its own stream, its `control`
+  and estimates on it), and `tx` takes a block or a list per call, a packet each, 20 us apart, ending the output with
+  `flush=True` on the call. Packets are found by their energy: Es/N0 of 12 dB or more, and noise alone for about 1% of the
+  stream, which sets the floor.
+- Identification is one name, a function per input, with no warning release (the old names are gone):
+  `rp.analysis.profile(source)` is `rp.analysis.identify.signals(source)`, `identify.identify(symbols)` is
+  `identify.symbols(x)`, `identify.solve(bits)` is `identify.bits(x)`, `solve_framed` is `bits_framed`.
+  `SignalProfile` is `SignalID` (`rp.analysis.SignalID`), and `rpps.analysis.signal_profile` is
+  `rpps.analysis.identify.capture`.
+- `rpps profile`, `rpps solve` and `rpps identify <symbols>` are `rpps identify`: a capture (a radio, `--fs` or a SigMF
+  recording), symbols (a complex `.npy`, or any sample format with `--fmt`), or bits (`--format`, a real `.npy`); `--as signals|symbols|bits` says it.
+  A raw file of bits now needs `--as bits` or `--format`, and an option its input does not take is an error.
 - `rp.analysis.find_signals` is gone: `rp.analysis.survey(x, Fs, baud=False)` gives the same signals (`nested=False`
   is now `survey`'s).
 - The names that warned are gone: `rp.analysis.spectrum.burst.demodulate` (`rp.analysis.burst.demodulate`),
@@ -19,6 +33,37 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+- Identification says what receives each signal: `SignalID.demod` (also in `to_dict`), which
+  `rp.profile.Decoder.from_demod(demod, Fs)` builds a receiver from. `rp.profile.Decoder(..., inverted_spectrum=True)`
+  reads a signal whose spectrum is turned over. A param a `detect` with
+  `"lost"` searches is not in `demod`: the receiver finds it, and follows it. FSK profiles (BLE, P25) are named on such a signal too: their sync
+  word is found with it turned over.
+- `dmr/burst` reads CSBKs (`csbk` messages) and checks their CRC, so identification can verify DMR. Where nothing a
+  profile carries can be checked, a sync word found frame after frame names it as a guess. A branch step's `"tx"` takes `receive_only` (branches that read again
+  what another sends). `tools/bench_ident.py` scores it (`receives`).
+- `p25/channel`: a P25 channel of either phase, following it from call to call (`detect` runs only the phase on the
+  air). `identify` answers it for P25: `p25/tsdu` and `p25/phase2` are no longer tried.
+- `detect`: `"lost": {"rewind": true}` goes back so a change loses nothing; `"unchecked"`; a candidate with another
+  `requires` baud gets its own samples a symbol. A profile's `controls` entry may say `"when"`, and `requires` may
+  give `sps`. A `Decoder` leaves the params `detect` finds to it.
+- `rpps keys profile` lists a profile's top-level keys, what each is and where it is documented.
+- The signals file: `rpps survey X -o signals.json`, then `rpps identify signals.json` fills in how to receive each
+  signal, written after each one; a later survey keeps ids and what was filled in. `rp.analysis.SignalFile` reads it,
+  and `.demod(signal)` gives what `rp.profile.Decoder.from_demod` takes.
+- `rpps rx signals.json --out out/ --pcap all.pcapng` receives every signal at once, a process each
+  (`rp.profile.Receiver`), following the file as it is edited. `rp.profile.Decoder(data=)` gives the data bits, and
+  `PcapSink.write(interface=)` names the interfaces.
+- `rpps monitor` (`rp.analysis.Monitor`) follows a capture or radio: signals surveyed as it goes, identified in the
+  background, received as they come, change and go; at the end, what came of each channel (kept in `signals.json`).
+- `p25/phase2`: a P25 phase 2 traffic channel's slots and their burst types (signalling and voice not read yet).
+  `identify` now counts sync words written in a profile's step, as it does named ones.
+- A profile's `requires` takes `min_bw`, the narrowest a signal of it measures (broadcast and 802.11 OFDM, GSM, LoRa,
+  `dvbrcs2/return_spread`: a quarter of the channel): `identify` runs no wide mode search on a narrow carrier (a
+  9 kHz channel given up in 3-4 s, from 11-13 s).
+- Raw I/Q over TCP as a radio: `rp.source.Device("tcpiq://host:port")` connects to a sender, `tcpiq://:port` listens
+  for one, `sample_format=` says its layout; `--device` takes the same in `rpps survey`, `identify` and `rx`, with
+  `--fmt`. `--fmt` with any other device is now an error (it was ignored), and a device that can't be opened is one
+  line, not a traceback.
 - `rp.parallel.Channels(profile, channels, Fs)`: one profile on many streams at once, its steps on a GPU from the
   first for as far as they have a form there, each channel on the host from there on; `describe()` says which;
   `reset()` before new streams once `flush=True` has ended them. All of
@@ -34,6 +79,12 @@ what to use instead.
 - `carrier: mpower` takes `group`, the windows measured together.
 
 ### Changed
+- Loading a profile is faster: a frame sync's many words are compared directly, and a config cache that was never
+  built (`rpps cache`) is looked for once a process; one built while a process runs is used from its next start.
+- Building a receiver whose frame sync has many words is much faster (the steps its templates are made with are
+  built once, not once a word), which speeds `detect` and `identify`.
+- `sync.Burst` is much faster on noisy input with short windows: bursts too short or long to keep are dropped
+  together, which shortens `identify`.
 - `MPower` measures settled windows in groups against the line held at the group's start (results differ slightly), and
   `OerderMeyr` sums and interpolates all of a call's windows in one pass.
 - The GPU LDPC decoder keeps one record a check instead of a message an edge (codes of check degree up to 32): up to 1.4x
@@ -46,6 +97,14 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- Message positions (and so times) came early by what a receiver skipped before locking: symbol timing's gated
+  windows and the LTE and NR cell searches now report where their first output starts.
+- Symbol timing (Oerder & Meyr) could read nothing for a whole stream when a signal began part way into its first
+  window: the clock rate taken from a half of noise locked the loop a symbol a window off (`ccsds/tm_rs`,
+  `ccsds/tm_concat`, `dvbs2` after some lengths of noise).
+- `rpps rx` and a `Decoder` with `data` raised on a profile that detects and branches (`drm/am`, `drm/plus`, `dvbt/auto`).
+- A receiver `reset()` and used again raised in a `link header` step (`p25/tsdu`, `dmr/burst`): an operator's
+  "a frame starts" flags are now put back (`Pipe.STREAM_FLAGS`).
 - `rpps profile`: its limit of one BLAS thread a process never took effect (numpy was already loaded), so signals
   profiled at once got in each other's way. About 20% less wall time on a capture of many signals.
 - `OerderMeyr` and `MatTrack`: how many symbols came out before the first lock depended on how the input was cut (now
@@ -53,6 +112,26 @@ what to use instead.
 - A parallel region with a frame sync that tracks the carrier (`cfo: "track"`, the DVB-S2 profiles' default) gave every
   frame its own residual frequency as a plan parameter: no two frames shared a batch, and a plan was built and kept for
   every frame. The frequency now goes with the frame (an operator's `PER_ROW` parameters).
+- `p25/tsdu`, `dmr/burst`, `dmr/voice` and `nxdn/traffic` transmitted 45 % of their deviation (receive was not
+  affected: it scales on the sync word).
+- `p25/tsdu` read TSBKs out of every data unit, so a channel's terminators and packet data counted as CRC failures.
+  It now reads them from TSDUs (DUID 7) alone.
+- `p25/tsdu` decodes weaker signals: its channel filter is 3.5 kHz (from 5.5).
+- `spectrum.boxes.Finder` (a survey followed: `survey --watch`, `monitor`) grew by about 20 bytes a sample on
+  NumPy 2.3, 24 GB over 5 minutes at 4 MS/s.
+- A SigMF recording from `rp.source.Sink` had no sample rate or frequency (read back at 1 Hz), and
+  `rp.source.SigMFSink` took no note of a retune or of lost samples. Both now say the rate, frequency, start time,
+  retunes and gaps (a second sample rate is refused).
+- `ieee80211b/1m` and `2m` despread from wherever the stream started, a sidelobe of the Barker code 21 dB down at ten
+  offsets in eleven: errors from 20 dB. They now find the symbols first (`rp.sync.SpreadSync`, step
+  `{"sync": "spread", "sequence": ...}`).
+- `ieee802154/2450` did not recover its own clean signal without known timing: its codewords were read a chip pair off.
+  It aligns to them first (`SpreadSync(..., pair=True)`, step key `pair`). Without the PHY framing, which half of an
+  octet comes first still depends on where the stream starts.
+- `ieee80211b/long` read little but the first packet of several (headers decoded, payloads not): it now splits the
+  stream into its packets first (see Breaking).
+- `rp.profile.Decoder` filters the channel before demodulating FM for a profile that takes audio (AX.25): noise
+  beside the channel took most frames near the FM threshold.
 
 ## 0.9.0 (2026-12-03)
 

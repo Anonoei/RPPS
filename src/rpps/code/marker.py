@@ -25,6 +25,7 @@ from ..sequence.word import word_bits
 from ..base.control import anchor
 
 class Marker(Pipe):
+    STREAM_FLAGS = ("_start",)
     CATEGORY = Category.CODE
     CONTROLS = {"frame": "live", "sequence": "live"} # A frame starts here (frames of no fixed length): the word goes before it,
     # or is stripped; sequence: another word (a word sequence definition) from here on, as a burst's type says

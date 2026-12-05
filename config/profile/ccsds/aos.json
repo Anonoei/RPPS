@@ -12,7 +12,7 @@
   "params": {
     "header": {
       "default": "ccsds_aos",
-      "blind": false,
+      "identify": false,
       "choices": ["ccsds_aos", "ccsds_aos_fecf", "ccsds_aos_fhec"],
       "comment": "the primary header's definition: plain, with the FECF, or with the (uncorrected) FHEC field"
     }

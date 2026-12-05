@@ -10,14 +10,13 @@ only DF17 / 18 are kept). The ICAO address is the aircraft; type codes 1-4 give 
 19 ground speed and track. ADS-B is a public broadcast meant to be received by anyone. Meant to be upstreamed into RPPS.
 """
 import argparse
-import os
 import sys
 import time
 from collections import defaultdict
 
 import numpy as np
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import radio_io
 import rpps as rp
 

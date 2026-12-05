@@ -66,6 +66,7 @@ def snapshot(rebuild=False):
         snap = _Snap(roots, _read_tree(roots))
         _save_snapshot(snap)
     current._SNAPS[roots] = snap
+    current._UNBUILT.clear()
     return _snapshot_file(roots), len(snap.files)
 
 def snapshot_status():
@@ -119,7 +120,7 @@ def _save_snapshot(snap):
         tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps({"format": SNAPSHOT_FORMAT, "rpps": __version__, "roots": list(snap.roots),
                                    "files": {k: list(v) for k, v in snap.files.items()}}))
-        os.replace(tmp, f)
+        tmp.replace(f)
     except OSError:
         pass # (a cache directory that can't be written: the snapshot is this process's alone)
 
@@ -137,12 +138,16 @@ def _snap():
 
 def _auto():
     """The built snapshot of the directories searched, checked against the files once a process (a stale one is built
-    again), or None when none was built"""
+    again), or None when none was built (found once: one built while the process runs is not seen)"""
     if getattr(current._CHECKING, "on", False):
         return None
     roots = tuple(str(r) for r in roots_all())
     snap = current._SNAPS.get(roots)
-    if snap is None and _snapshot_file(roots).is_file():
+    looked = (roots, os.environ.get("RPPS_CACHE_DIR"))
+    if snap is None and looked not in current._UNBUILT:
+        if not _snapshot_file(roots).is_file():
+            current._UNBUILT.add(looked) # (asked at every definition looked up: the disk once)
+            return None
         current._CHECKING.on = True
         try:
             st = snapshot_status()

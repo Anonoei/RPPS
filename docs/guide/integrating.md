@@ -15,9 +15,9 @@ stage's state) can change.
 | `rp.analysis.survey`, `Survey`, `Signal` | the signals in a capture; `Survey.match` keeps their ids |
 | `rp.analysis.measure_band` | a band given by hand, measured as a found one (a `Signal`) |
 | `Signal.channel()` | the filters that bring a signal to baseband: `front`, `Fs`, `decimation`, `delay`, `settle` (its start-up transient, in output samples) |
-| `rp.analysis.profile`, `rp.source.Memory` | every step that processes a signal, and what it might be where unknown, over a capture held in memory (`Memory.capture(device, n)`) |
+| `rp.analysis.identify.signals`, `rp.source.Memory` | every step that processes a signal, and what it might be where unknown, over a capture held in memory (`Memory.capture(device, n)`) |
 | `rp.Event` | what a `progress` callback is given: `kind`, `what`, `done`, `total`, `elapsed`, `percent`, `remaining`, `profile` |
-| `rp.analysis.SignalEvent` | `rp.analysis.profile`'s: an `Event` with `signal`, `freq`, `signals` |
+| `rp.analysis.SignalEvent` | `rp.analysis.identify.signals`'s: an `Event` with `signal`, `freq`, `signals` |
 | `rp.analysis.spectrum.waveform.classify`, `rp.sync.cumulants.classify`, `rp.analysis.modulation.fsk.analyze` | what kind of waveform (tones, on-off, OFDM, single carrier), which constellation, FSK's tones and deviation |
 | `rp.analysis.spectrum.hopping.track`, `rp.analysis.burst.demodulate` | a hopping signal's dwells; TDMA bursts, each demodulated from its preamble |
 | `rp.analysis.framing.frames`: `find`, `cut`, `coherence`, `periods` | frame structure in symbols: the period, the frames cut at it, how alike they are |

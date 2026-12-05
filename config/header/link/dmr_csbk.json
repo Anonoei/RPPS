@@ -1,0 +1,21 @@
+{
+  "type": "link",
+  "comment": [
+    "DMR control signalling block after its BPTC (196,96) decode: last block, protect flag, opcode, feature set ID, 8",
+    "octets of data and the masked CRC-CCITT over the 10 octets before it, 96 bits"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 9.1.8",
+  "tags": ["dmr"],
+  "order": "msb",
+  "fields": [
+    {"name": "lb", "bits": 1},
+    {"name": "pf", "bits": 1},
+    {"name": "csbko", "bits": 6},
+    {"name": "fid", "bits": 8},
+    {"name": "data", "type": "bytes", "bytes": 8}
+  ],
+  "crc": "crc16_dmr_csbk",
+  "payload": "0",
+  "framed": true,
+  "length": 96
+}

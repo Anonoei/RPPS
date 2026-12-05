@@ -32,7 +32,7 @@ The kinds:
              sequence, or named alternatives / a Zadoff-Chu set; before, length, segments, scale, polarity, classify), delimit (a word among bits:
              word + bits, a word sequence, or a link header's preamble; length, keep, polarity, errors), align (a repeating
              marker; or a `check`: rpps.sync.checks; stride; period and stride controlled), startstop (asynchronous characters), runs (on-off keying timed by
-             its run lengths), skip (count: the first bits left out), puncture, pilots, squelch, quality (Es/N0 and EVM to est), ofdm, inversion (by a header's preamble
+             its run lengths), skip (count: the first bits left out), spread (chips aligned to a spreading code's symbols), puncture, pilots, squelch, quality (Es/N0 and EVM to est), ofdm, inversion (by a header's preamble
              or a complex sequence), cpm (name: config/cpm; timing and coarse frequency), search (a pattern definition
              anywhere in time and frequency: the steps after it per detection), follow (a continuous spreading code tracked),
              tone (a pilot locked and moved to 0 Hz: freq, unit, search); timing "word" (a word every segment), equalize

@@ -104,7 +104,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] Signals in a capture (`survey` read by level, a streaming `Finder`, `measure_band`), symbol rate, modulation (PSK/QAM/APSK, FSK index, CPM/SOQPSK offline), OFDM and its pilots, TDMA bursts, their kinds and their time plan
     - [X] Codes (hard or soft): convolutional (mother code, puncturing, RSC and turbo, TCM), linear block, Reed-Solomon, polar, quasi-cyclic LDPC (generator and sparse checks); scramblers, interleavers, frame markers
     - [X] CRCs: generator, init, xorout and coverage from frames (`framing.crc`); header fields (`framing.fields`); randomness (NIST SP 800-22)
-    - [X] Step by step through a receive chain to a profile, or what is still unsolved (`analysis.profile`, `rpps solve`)
+    - [X] Step by step through a receive chain to a profile, or what is still unsolved (`analysis.profile`, `rpps identify`)
     - [X] Naming by evidence: a profile's own checks verify it, a deeper profile only when its layers do; one signal over
       the survey's pieces (spread spectrum, OFDM); FSK, pulse and OFDM signals by the shipped profile that decodes them;
       other readings of a lock no code fits; a drifting carrier (Doppler rate) measured and taken off
@@ -164,7 +164,7 @@ code family, MIMO or CPM, is fine). Correct first, then measured.
 
 Not checked against the system's text; writing one may show something missing.
 
-- **Land mobile, paging, maritime:** P25 phase 1 voice and phase 2, VDL2, TETRA, MPT1327, DSC, FLEX, FX.25, DECT,
+- **Land mobile, paging, maritime:** P25 phase 1 voice, phase 2 signalling and voice (`p25/phase2` reads the slots), VDL2, TETRA, MPT1327, DSC, FLEX, FX.25, DECT,
   Bluetooth BR and LE Coded.
 - **HF:** MIL-STD-188-110 (the 2400 bit/s short-interleave data layout ships), STANAG 4285, HFDL, ALE 2G and 3G,
   Olivia.

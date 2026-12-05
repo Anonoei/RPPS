@@ -11,7 +11,7 @@ every `hop` input samples one FFT of `n` samples (the hop and `overlap` on each 
 bins around its centre, weighted by a smooth mask (flat to `guard` x width / 2, a raised-cosine skirt `transition` x
 width wide), and an inverse FFT of n / D of them gives its samples decimated by D directly: D the largest power of two
 that keeps `oversample` x width. The bin grid's rounding of the centre is put right with a phase ramp continuous across
-hops, so a channel comes out at exactly `mid`. A signal_profile over twenty channels filters the capture once, where a
+hops, so a channel comes out at exactly `mid`. Identifying twenty channels filters the capture once, where a
 shift and decimation per channel (rp.signal.channelize) went over every sample once a channel.
 
 The mask is zero phase (no delay); `n` is chosen so the skirt spans at least `min_bins` bins (its impulse response

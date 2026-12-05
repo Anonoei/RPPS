@@ -159,3 +159,31 @@ def test_an_old_pysdrlib_is_refused_by_name(monkeypatch):
     monkeypatch.setattr(pysdrlib, "__version__", "0.5.2")
     with pytest.raises(ImportError, match=r"pysdrlib >= 0\.6, this is 0\.5\.2"):
         rp.source.formats.get("cf32")
+
+@pytest.mark.parametrize("kind", ["Sink", "SigMFSink"])
+def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path, kind):
+    """Rate and frequency from the blocks, a capture at a retune, a note where samples are missing"""
+    x = _tone(100)
+    s = rp.Data(x, Fs=2e6, cf=915e6)
+    lost = rp.Data(x, Fs=2e6, cf=915e6, stream=s.meta.stream)
+    lost.meta.pos = 150 # 50 samples after the first block's end
+    retuned = rp.Data(x, Fs=2e6, cf=920e6, stream=s.meta.stream)
+    retuned.meta.pos = 250
+    path = tmp_path/"rec.sigmf"
+    with (rp.source.Sink("cf32", path) if kind == "Sink" else rp.source.SigMFSink(path)) as sink:
+        for block in (s, lost, retuned):
+            sink.write(block)
+    meta = json.loads((tmp_path/"rec.sigmf-meta").read_text())
+    assert meta["global"]["core:sample_rate"] == 2e6
+    assert [(c["core:sample_start"], c.get("core:frequency")) for c in meta["captures"]] == [(0, 915e6), (200, 920e6)]
+    assert meta["captures"][0]["core:datetime"]
+    assert [(a["core:sample_start"], a["core:comment"]) for a in meta["annotations"]] == [(100, "50 samples missing before")]
+    src = rp.source.SigMF(path)
+    assert (src.Fs, src.cf, len(src)) == (2e6, 915e6, 300)
+    src.close()
+
+def test_a_recording_has_one_sample_rate(tmp_path):
+    with rp.source.SigMFSink(tmp_path/"rec") as sink:
+        sink.write(rp.Data(_tone(100), Fs=2e6))
+        with pytest.raises(ValueError, match="one sample rate"):
+            sink.write(rp.Data(_tone(100), Fs=1e6))

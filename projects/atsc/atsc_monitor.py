@@ -32,8 +32,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import atsc_live as live  # noqa: E402
 import atsc_rx  # noqa: E402
 import radio_io  # noqa: E402
@@ -347,8 +348,7 @@ class Watch:
                 self.dip_at = now
         elif now - self.dip_at >= self.AFTER_S:
             self.dip_at = None; self.dumps += 1
-            data = np.concatenate(list(self.ring)); name = os.path.join(os.path.dirname(HERE), "..", "data", "atsc", f"dip_ch{self.ch}_{time.strftime('%H%M%S')}.cf64")
-            name = os.path.normpath(name)
+            data = np.concatenate(list(self.ring)); name = HERE.parents[1]/"data"/"atsc"/f"dip_ch{self.ch}_{time.strftime('%H%M%S')}.cf64"
             def save():
                 data.tofile(name); self.mon.log("watch", f"yield dip: {len(data)/FS:.1f} s of raw samples saved to {name} (centre {live.centre(self.ch)/1e6:.3f} MHz, lower edge {live.lower_edge(self.ch)} MHz, {FS/1e6:.0f} MS/s)")
             threading.Thread(target=save, daemon=True).start()
@@ -501,7 +501,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     radio = live.ReplayRadio(a.replay, a.replay_channel, a.replay_cf, a.replay_speed) if a.replay else live.Radio(a.remote, a.radio, a.channels, a.serial, a.label, "RPPS atsc_monitor")
     mon = Monitor(radio, a.channels or live.CHANNELS, a.probe_every, a.height, a.dump_ts, not a.no_dip_dump)
-    page = lambda: open(os.path.join(HERE, "atsc_monitor.html"), "rb").read() # read per request: a reload picks up edits
+    page = lambda: (HERE/"atsc_monitor.html").read_bytes() # read per request: a reload picks up edits
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(mon, page)); srv.allow_remote = a.host not in ("127.0.0.1", "localhost", "::1"); srv.daemon_threads = True
     print(f"atsc monitor: http://{a.host}:{a.port}/  ({radio.name}, channels {len(mon.channels)})", flush=True)
     try:

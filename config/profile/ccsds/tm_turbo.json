@@ -30,13 +30,13 @@
     },
     "randomizer": {
       "default": "additive/ccsds",
-      "blind": false,
+      "identify": false,
       "choices": ["additive/ccsds", "additive/ccsds_long"],
       "comment": "the 255-bit randomizer (as most spacecraft send) or issue 5's 131071-bit one (additive/ccsds_long)"
     },
     "header": {
       "default": "ccsds_tm_fecf",
-      "blind": false,
+      "identify": false,
       "choices": ["ccsds_tm_fecf", "ccsds_aos_fecf"],
       "comment": "the transfer frame: TM or AOS, with its FECF (mandatory with turbo coding)"
     }

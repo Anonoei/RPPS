@@ -10,6 +10,7 @@ from ..sequence.waveforms import Waveforms
 from .despread import correlate
 
 class Keying(Modulation):
+    STREAM_FLAGS = ("_restart",)
     r"""Each symbol picks one waveform of a set: bits to chips (samples) and back to LLRs, one sample per chip
 
         k = rp.symbol.Keying(rp.sequence.tones(8, 8))            # 8-FSK, 3 bits a symbol

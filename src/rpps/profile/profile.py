@@ -132,7 +132,7 @@ class Profile:
         return Captures(spec, f"profile {self.name}: capture", self.params)
 
     # A profile's keys others read: what it needs to run (rpps.profile.info, the catalogue)
-    READ_ELSEWHERE = ("requires", "detect", "loopback", "blind")
+    READ_ELSEWHERE = ("requires", "detect", "loopback", "identify")
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
     LATER_BRANCH = ("frame", "take", "select", "tx")
@@ -255,11 +255,18 @@ class Profile:
     def _frame_template(self, i, specs, built):
         """A frame sync's preambles: words given as bits through the transmit side (`_symbols`), complex ones as they are"""
         words = _steps.frame_words(built[i].spec, f"profile {self.name}: frame {built[i].id!r}")
-        made = {n: (self._symbols(i, specs, built, v) if kind == "bits" else v, f) for n, kind, v, f in words}
+        make = None
+        made = {}
+        for n, kind, v, f in words:
+            if kind == "bits":
+                make = make or self._symbols(i, specs, built) # (its steps built once, for all the words)
+                v = make(v)
+            made[n] = (v, f)
         built[i].obj.set_template(made[None][0] if None in made else made)
 
-    def _symbols(self, i, specs, built, bits):
-        """Bits as the steps after step i make them on transmit, down to the symbols it takes (a frame sync's words)"""
+    def _symbols(self, i, specs, built):
+        """A function: bits as the steps after step i make them on transmit, down to the symbols it takes (a frame sync's
+        words)"""
         import numpy as np
         from ..base.data import Data
         from .steps import STAGE, ENCODE
@@ -273,12 +280,14 @@ class Profile:
             st = _steps.build(specs[k], rep, ctx)
             rep = st.gives
             fresh.append(st)
-        d = Data(np.asarray(bits, bool), flush=True, sps=1)
-        d = d.derive(d.data, d.CAT, d.DT, rep=Rep.CHANNEL)
-        for st in reversed(fresh):
-            for how, op in st.tx:
-                d = d + op if how == STAGE else d * op if how == ENCODE else d / op
-        return np.asarray(d.data)
+        def make(bits):
+            d = Data(np.asarray(bits, bool), flush=True, sps=1)
+            d = d.derive(d.data, d.CAT, d.DT, rep=Rep.CHANNEL)
+            for st in reversed(fresh):
+                for how, op in st.tx:
+                    d = d + op if how == STAGE else d * op if how == ENCODE else d / op
+            return np.asarray(d.data)
+        return make
 
     def _template(self, i, specs, built):
         """A preamble (or frame) step's waveform: its bits through the transmit side of the steps after it, from the first

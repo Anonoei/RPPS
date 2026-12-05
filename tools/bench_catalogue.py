@@ -16,7 +16,7 @@ definitions they use copied in (their parents too), so a blind search tries thos
 Each signal has at least `rp.analysis.settings.streams.MIN_SYMBOLS` (65536) symbols: the fewest a search decides on, and the
 window AcquireFEC starts with; a signal shorter than that is not what this measures and is at one of two modulations (QPSK, BPSK; DVB-S2: QPSK, 8PSK) and one of three roll-offs (0.20, 0.35, 0.50),
 24 in all, sent through the profile's own transmitter, given a carrier offset, a phase and a timing offset, placed in a capture
-twice its rate with white noise over all of it at `--esn0` dB a symbol, and profiled by `rp.analysis.profile` with no hint
+twice its rate with white noise over all of it at `--esn0` dB a symbol, and profiled by `rp.analysis.identify.signals` with no hint
 (the survey's box nearest where it was placed). A case scores `named` when it names the profile that sent it, and records
 the seconds the profile call took. The builds of the catalogue and the signals use the shipped config of this checkout
 (a source checkout: `config/` next to `src/`).
@@ -158,7 +158,7 @@ def one(args):
     near = [s for s in sv if abs(s.mid - off) <= 0.5*Fs]
     if near:
         t = time.perf_counter()
-        q = rp.analysis.profile(rp.source.Memory(z, Fs=Fc), survey=sv, blind=blind,
+        q = rp.analysis.identify.signals(rp.source.Memory(z, Fs=Fc), survey=sv, blind=blind,
                                 signals=[min(near, key=lambda s: abs(s.mid - off))])[0]
         out["seconds"] = time.perf_counter() - t
         out["got"] = q.profile_name

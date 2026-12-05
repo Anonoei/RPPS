@@ -10,10 +10,10 @@ atsc_probe.recover() gives equalized soft symbols; this is the rest of the recei
   5. derandomize: XOR with a 16-bit PRBS restarted at every field; the 0x47 sync byte goes back on the front
 """
 import argparse
-import os
 import sys
 import time
 from collections import Counter
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -188,7 +188,7 @@ def main():
     ap_.add_argument("--save-soft", metavar="NPY", help="Save the soft symbols (and <name>_meta.npy) for atsc_diag.py and a quick re-run")
     a = ap_.parse_args()
     if a.chunk and not a.soft:
-        n = int(a.chunk*a.fs*1e6); total = os.path.getsize(a.path)//8; tss = []
+        n = int(a.chunk*a.fs*1e6); total = Path(a.path).stat().st_size//8; tss = []
         for k in range(0, total - n//4, n):
             x = np.fromfile(a.path, np.complex64, count=n, offset=k*8)
             r = ap.recover(x, a.fs*1e6, a.cf*1e6, a.lower*1e6)

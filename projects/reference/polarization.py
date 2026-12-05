@@ -266,7 +266,7 @@ def _set_feeds(sdr, names):
 
 def main():
     import argparse
-    import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E401,E402,F401
+    import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E401,E402,F401
     import rpps as rp
     ap = argparse.ArgumentParser(description="Which feed each carrier of a two-feed capture is on")
     ap.add_argument("files", nargs="*", help="one SigMF recording per feed (one: its feed from its receive chain)")

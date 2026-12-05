@@ -3,7 +3,7 @@
 // dropped; the tracked phase is kept within a symbol (the symbol index takes the rest), so a stream may run for ever.
 struct Params { rows: u32, n: u32, F: u32, W: u32, K: u32, cap: u32, sps: u32, held: u32,
                 next: u32, windows: u32, flush: u32, begun: u32, shift: u32, drop: u32, gate: f32, bw: f32,
-                clock: u32 };
+                clock: u32, halves: f32 };
 struct State { value: f32, rate: f32, at: f32, windows: u32, m: i32, flags: u32, a: u32, b: u32 };
 @group(0) @binding(0) var<uniform> u: Params;
 @group(0) @binding(1) var<storage, read> src: array<vec2<f32>>;
@@ -78,7 +78,8 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
                         let tau = -atan2(X.y, X.x)*sps/TAU;
                         if ((flags & 1u) == 0u) {
                             flags |= 1u; value = tau - sps*floor(tau/sps); at = mid; windows = 1u; rate = 0.0;
-                            if (u.clock != 0u && length(first) > 0.0 && length(second) > 0.0) {
+                            let weak = min(length(first), length(second));
+                            if (u.clock != 0u && weak > 0.0 && weak >= u.halves*max(length(first), length(second))) {
                                 let d = vec2<f32>(second.x*first.x + second.y*first.y, second.y*first.x - second.x*first.y);
                                 rate = wrap(-atan2(d.y, d.x)*sps/TAU, sps)/f32(n/2u);
                             }

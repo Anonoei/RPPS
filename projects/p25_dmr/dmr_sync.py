@@ -10,13 +10,12 @@ so the statistics over many bursts are what to trust. Data types: 0 PI header, 1
 Meant to be upstreamed into RPPS.
 """
 import argparse
-import os
 import sys
 from collections import Counter
 
 import numpy as np
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import p25_sync
 
 _LEV = {1: 3.0, 0: 1.0, 2: -1.0, 3: -3.0}

@@ -171,5 +171,6 @@ class _Spectrum:
 def _cumbins(Pw):
     """Each frame's running sum over its bins, from 0 (float64: (M, nfft + 1))"""
     C = np.zeros((len(Pw), Pw.shape[1] + 1))
-    np.cumsum(Pw, axis=1, dtype=np.float64, out=C[:, 1:])
+    # (not out=C[:, 1:]: numpy 2.3 keeps a reference to a view given as cumsum's out, and C is then never freed)
+    C[:, 1:] = np.cumsum(Pw, axis=1, dtype=np.float64)
     return C

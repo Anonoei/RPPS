@@ -70,6 +70,7 @@ from ..errors import ConfigError
 from ..base.control import publish, anchor, emit
 
 class Header(Pipe):
+    STREAM_FLAGS = ("_start",)
     CATEGORY = Category.LINK
     SCOPE, SCOPE_NEEDS = FRAME, ("length",) # A frame's own header and payload, when a control gives its length
     EMITS = True # Every frame, good or failed, is a message (rpps.profile.message)

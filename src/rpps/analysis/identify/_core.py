@@ -12,7 +12,7 @@ from ..framing.marked import layer, layer_info
 from ._window import digest, keep, upright
 from ..code.block import linear as blind_block
 
-from ._blind import _blind, _llrs, solve
+from ._blind import _blind, _llrs, bits
 from ..framing.repeat import repeat_period
 from ._detection import CodeDetection
 from ._profiles import _finish, _profile_codes
@@ -21,7 +21,7 @@ from ._streams import _constellation, bit_streams, diff_alphabets
 from ... import events
 from .. import settings
 
-def identify(symbols, constellation, names=None, blind=False, differential=True, profiles=True, baud=None, prior=None, measured=None):
+def symbols(x, constellation, names=None, blind=False, differential=True, profiles=True, baud=None, prior=None, measured=None):
     """Which code from config/fec timed, carrier-corrected symbols carry, under which map, and how to decode it
 
     In turn, stopping at the first that stands out: configured convolutional codes (any puncture phase), with a Reed-Solomon
@@ -29,19 +29,19 @@ def identify(symbols, constellation, names=None, blind=False, differential=True,
     blind: look for what no definition covers, as `Guess`es only (nothing decodes from a guess). With no configured code: a
         known mother code with an unknown puncture pattern (rpps.analysis.code.conv.puncture) and what is inside it, a binary block code
         on the channel bits (rpps.analysis.code.block.linear), then unknown rate 1/n convolutional codes (detect_fec). Inside a
-        convolutional code with no configured RS behind it: `solve` (RS, block codes, scramblers). Tens of seconds.
-    symbols: the symbols (any gain); constellation: a Constellation or its name (the detected modulation)
+        convolutional code with no configured RS behind it: `bits` (RS, block codes, scramblers). Tens of seconds.
+    x: the symbols (any gain); constellation: a Constellation or its name (the detected modulation)
     names: only these convolutional definitions. baud: the symbol rate, when known: the shipped profile named
     (profile_name) is one whose "requires" admits it (rp.profile.fits). Returns a CodeDetection
     measured: what else was measured of the signal, {"rolloff", "bw", "cf"}, any of them: picks the named profile's params
     that say "from" (rp.profile.matched; the steps found say the constellation, `baud` the rate)
     A stream that repeats (`repeat_period`: fill, a test pattern) has the period in `repeat`, and a code found on it
     stands only when one period shows it too.
-    prior: what identify gave on the start of these same symbols (AcquireFEC's previous, shorter window). The configured
+    prior: what this gave on the start of these same symbols (AcquireFEC's previous, shorter window). The configured
     scans look at the first CONV_SYMBOLS only: when prior saw all of them, its answer there stands (a convolutional code
     found is decoded again on the longer window for what is inside it; nothing found goes straight to the blind tools)
     """
-    y = np.asarray(symbols, dtype=np.complex128)
+    y = np.asarray(x, dtype=np.complex128)
     P = repeat_period(y) if len(y) >= 1024 else None
     out = _identify(y, constellation, names, blind, differential, profiles, baud, prior, measured)
     if P is not None:
@@ -54,9 +54,9 @@ def identify(symbols, constellation, names=None, blind=False, differential=True,
         out.blind_short = len(y) # (said, not left to look as if they had found nothing)
     return out
 
-def _identify(symbols, constellation, names, blind, differential, profiles, baud, prior, measured):
+def _identify(x, constellation, names, blind, differential, profiles, baud, prior, measured):
     c = _constellation(constellation)
-    y = np.asarray(symbols, dtype=np.complex128)
+    y = np.asarray(x, dtype=np.complex128)
     if len(y):
         y = y/np.sqrt(np.mean(np.abs(y)**2))
     blind = blind and len(y) >= settings.streams.MIN_SYMBOLS # (the blind tools decide on no fewer symbols than a search starts with)
@@ -135,7 +135,7 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
             out.steps = steps + fl.steps
             return _finish(out, c, profiles, baud, measured)
         if rs is None and blind:
-            _attach(out, solve(info))
+            _attach(out, bits(info))
             if not out.inner: # Nothing inside: what the bits are like (random-looking: keyed or compressed, no layer)
                 from ..framing.payload import verdict
                 out.payload = verdict(info)
@@ -181,9 +181,9 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
     events.emit("trying", "configured block codes")
     hyps, trials = [], 0
     blocks = config_blocks(max(len(b) for b in head.values())//settings.scans.MIN_WORDS if head else None)
-    for key, bits in head.items():
+    for key, coded in head.items():
         for name, folder, cfg, bn, r, fails in blocks:
-            h, t = scan_block(bits, fails, r, bn, name, key, max_offsets=bn)
+            h, t = scan_block(coded, fails, r, bn, name, key, max_offsets=bn)
             for hh in h:
                 hh.coding = (folder, cfg)
             hyps += h
@@ -196,12 +196,12 @@ def _identify(symbols, constellation, names, blind, differential, profiles, baud
                             offset=v.params["offset"], period=v.params["n"], z=v.z, report=rep, n=len(y))
         out.steps = pre + symbol_steps(out.stream) + [{"code": "block", "name": out.name}]
         if blind: # Its words may be the rows of a product code (a turbo product code): columns of them that are codewords too
-            bits, n1 = head[out.stream], out.period
-            p = blind_block.product(bits, n1, out.offset)
+            coded, n1 = head[out.stream], out.period
+            p = blind_block.product(coded, n1, out.offset)
             found = None
             if p is not None:
-                rows = recover_dual(bits, n1, out.offset, trials=20)
-                found = blind_block._product(bits, n1, rows["k"], rows["H"], p[0], out.offset + p[1]*n1)
+                rows = recover_dual(coded, n1, out.offset, trials=20)
+                found = blind_block._product(coded, n1, rows["k"], rows["H"], p[0], out.offset + p[1]*n1)
             if found is not None:
                 _attach(out, [found])
         return _finish(out, c, profiles, baud, measured)

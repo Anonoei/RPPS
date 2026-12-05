@@ -7,13 +7,12 @@ Pick the gain with gain_search.py first: the right setting depends on the band a
 Read it back with rp.source.File("cf32", path, Fs=..., cf=...).
 """
 import argparse
-import os
 import sys
 
 import numpy as np
 
 import rpps as rp
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import radio_io
 
 def main():

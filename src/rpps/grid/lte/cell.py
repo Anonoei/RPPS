@@ -26,6 +26,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ...base import Stage
+from ...base.control import anchor
 from ...base.types import Category, Rep
 from ...signal.filters import convolve, correlate, low_pass
 from . import phy
@@ -324,7 +325,7 @@ class LteCell(Stage):
         return {Rep.SAMPLES}
 
     def new_state(self, meta):
-        return SimpleNamespace(buf=None, base=0, lock=None, est={"locked": False, "acquired": 0, "lost": 0, "half_frames": 0})
+        return SimpleNamespace(buf=None, base=0, lock=None, out=False, est={"locked": False, "acquired": 0, "lost": 0, "half_frames": 0})
 
     def _acquire(self, x, fs, nfft):
         """The lock from a buffer of samples, or None"""
@@ -335,6 +336,12 @@ class LteCell(Stage):
                 lk.gate = self.gate if self.pci < 0 else min(self.gate, 0.5*lk.corr)
                 return lk
         return None
+
+    def _first(self, st, meta, pos):
+        """The first half-frame given starts at input position pos: what came before gave nothing, positions map past it"""
+        if not st.out:
+            st.out = True
+            anchor(meta, self, pos, 0)
 
     # ---- the stream
 
@@ -373,6 +380,7 @@ class LteCell(Stage):
             need = a + L + pss_off + nfft + 16
             if len(st.buf) < need + 16:
                 if meta.flush and len(st.buf) >= a + L: # The stream's last half-frame: out as it is (no PSS after it to track)
+                    self._first(st, meta, st.base + a)
                     out.append(st.buf[a:a + L]*phy.ramp(L, lk.f*(a + st.base)/fs, lk.f/fs))
                     st.buf, st.base = st.buf[a + L:], st.base + a + L
                     st.est["half_frames"] += 1
@@ -390,6 +398,7 @@ class LteCell(Stage):
             a2 = int(round(lk.start)) - st.base
             o2 = o + (a2 - a)
             half = y[o2:o2 + L] if 0 <= o2 and o2 + L <= len(y) else y[o:o + L]
+            self._first(st, meta, st.base + (a2 if 0 <= o2 and o2 + L <= len(y) else a))
             out.append(half.astype(np.complex64))
             lk.f += 0.5*_cp_offset(y, o2 if 0 <= o2 else o, nfft, fs, CP_SYMBOLS[lk.duplex])
             lk.half ^= 1

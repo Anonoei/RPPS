@@ -9,13 +9,12 @@ decides the gain; a channel that does not lock at any is reported as no station.
 summarised with ts_info.py (the PSIP virtual channel names). Meant to be upstreamed into RPPS.
 """
 import argparse
-import os
 import sys
 import time
 
 import numpy as np
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import atsc_decode
 import atsc_probe as ap
 import radio_io
@@ -34,7 +33,7 @@ def main(argv=None):
     ap_.add_argument("--channels", type=int, nargs="+", default=list(range(7, 14)) + list(range(14, 37)))
     ap_.add_argument("--seconds", type=float, default=3.0, help="capture length of a locked channel"); ap_.add_argument("--out-dir", default="data/atsc"); ap_.add_argument("--keep", action="store_true", help="keep the 3 s captures (480 MB each)")
     a = ap_.parse_args(argv)
-    os.makedirs(a.out_dir, exist_ok=True)
+    out_dir = Path(a.out_dir); out_dir.mkdir(parents=True, exist_ok=True)
     sdr = radio_io.open_radio(cf=500e6, fs=FS); sdr.start_rx()
     found = []
     try:
@@ -61,7 +60,7 @@ def main(argv=None):
             mer, g = best
             radio_io.set_gain(sdr, g); time.sleep(0.1)
             x = radio_io.grab(sdr, int(FS*a.seconds)).astype(np.complex64)
-            path = os.path.join(a.out_dir, f"ch{n}.cf64"); x.tofile(path)
+            path = out_dir/f"ch{n}.cf64"; x.tofile(path)
             print(f"channel {n:2d} ({lo:g}-{lo + 6:g} MHz): locked, gain {radio_io.describe(sdr)}, equalized MER {mer:.1f} dB; decoding {a.seconds:g} s ...", flush=True)
             found.append((n, lo, mer, g, path))
     finally:
@@ -77,10 +76,10 @@ def main(argv=None):
                 tss.append(atsc_decode.ts_from_soft(r.soft, r.fs_seg))
         del xx
         if not a.keep:
-            os.remove(path)
+            path.unlink()
         if not tss:
             print("  no decodable piece"); continue
-        ts = np.concatenate(tss); out = os.path.join(a.out_dir, f"ch{n}.ts"); ts.tofile(out)
+        ts = np.concatenate(tss); out = out_dir/f"ch{n}.ts"; ts.tofile(out)
         print(f"  {len(ts)} transport packets -> {out}")
         ts_info.main([out])
     return found

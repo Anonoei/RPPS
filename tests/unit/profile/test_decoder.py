@@ -66,8 +66,8 @@ def test_fits_narrows_by_what_was_measured():
 def test_candidates_are_the_variants_that_fit():
     every = rp.profile.candidates()
     shipped = {f"{f}/{m}" for f, ms in rp.profile.ls(blind=True).items() for m in ms}
-    covered = shipped - {n for n, _ in every} # Those marked "blind": false: another finds what they would
-    assert covered and all(_config.read(_config.find("profile", n))["blind"] is False for n in covered)
+    covered = shipped - {n for n, _ in every} # Those marked "identify": false: another finds what they would
+    assert covered and all(_config.read(_config.find("profile", n))["identify"] is False for n in covered)
     assert {n for n, _ in every} | covered == shipped
     sat = {n for n, _ in rp.profile.candidates(baud=27.5e6, input="baseband")}
     assert "dvbs2/normal" in sat and "dvbs/qpsk" in sat and "ble/adv" not in sat and "adsb/mode_s" not in sat
@@ -232,3 +232,10 @@ def test_ax25_from_an_fm_channel():
         msgs += dec.feed(y[k:k + 24000])
     msgs += dec.close()
     assert [m.payload for m in msgs if m.crc_ok] == pk
+
+def test_a_signal_narrower_than_min_bw_is_not_it():
+    r = rp.profile.info("dab/auto").requires
+    assert r["min_bw"] == r["bw"]/4
+    assert "at least" in rp.profile.fits("dab/auto", bw=9e3)
+    assert rp.profile.fits("dab/auto", bw=1.4e6) is None
+    assert rp.profile.fits("adsb/mode_s", bw=9e3) is None # (a pulse train may survey as a line)

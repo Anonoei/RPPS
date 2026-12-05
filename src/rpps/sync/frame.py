@@ -236,7 +236,7 @@ class FrameSync(Stage):
             for p in self.pres:
                 v = p[max(s0, 0):max(s1, 0)]
                 for u, k in enumerate(kinds):
-                    sign = next((g for g in (1.0, -1.0) if np.allclose(v, g*k, rtol=0, atol=1e-9)), None)
+                    sign = next((g for g in (1.0, -1.0) if (np.abs(v - g*k) <= 1e-9).all()), None) # (allclose is slow on short ones)
                     if sign is not None:
                         take.append((u, sign))
                         break

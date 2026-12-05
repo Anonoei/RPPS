@@ -161,7 +161,7 @@ def test_framed_symbols_save_a_profile_that_finds_the_frames(tmp_path, config_la
     y = (y*np.exp(1.5j*np.pi)).astype(np.complex64) # (the payload comes out of the unique word turned)
     np.save(tmp_path / "y.npy", y)
     config_layer(tmp_path / "conf")
-    assert main(["solve", str(tmp_path / "y.npy"), "--save", "framed", "--dest", str(tmp_path / "conf")]) == 0
+    assert main(["identify", str(tmp_path / "y.npy"), "--as", "bits", "--save", "framed", "--dest", str(tmp_path / "conf")]) == 0
     out = capsys.readouterr().out
     assert "profile guess/framed loads" in out and "payload turned" in out
     rx = rp.profile.load("guess/framed").rx()
@@ -187,7 +187,7 @@ def test_solve_saves_what_it_finds(tmp_path, config_layer, capsys, hdlc):
     bits = scramble(hdlc[:16000], (20, 3)) # (enough for the scrambler and its frames; the whole stream is minutes of scans)
     bits.astype(np.uint8).tofile(tmp_path / "bits")
     config_layer(tmp_path / "conf")
-    assert main(["solve", str(tmp_path / "bits"), "--save", "found", "--dest", str(tmp_path / "conf")]) == 0
+    assert main(["identify", str(tmp_path / "bits"), "--as", "bits", "--save", "found", "--dest", str(tmp_path / "conf")]) == 0
     out = capsys.readouterr().out
     assert "profile guess/found loads" in out
     got = np.asarray((rp.Data(bits.astype(bool), flush=True) / rp.code.scram.load("feedthrough/guess/found")).data)

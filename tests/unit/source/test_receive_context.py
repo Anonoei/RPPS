@@ -76,7 +76,7 @@ def test_the_profile_places_the_carrier_over_the_air(tmp_path):
     x = (x + 0.05*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
     ctx = dataclasses.replace(CTX, rate=8e6)
     src = rp.source.Memory(np.conj(x), Fs=8e6, cf=3.9e9, context=ctx) # (as the radio gives it: mirrored)
-    p = rp.analysis.profile(src, freq=1.7e6, blind=False)[0]
+    p = rp.analysis.identify.signals(src, freq=1.7e6, blind=False)[0]
     f = next(s for s in p.steps if s.kind == "frequency")
     assert abs(f.detail["freq"] - 3.9017e9) < 2e3 and f.status == "guess" and f.detail["ppm_accuracy"] is None
     assert "the reference's accuracy and the LO's accuracy not known" in f.note
@@ -89,7 +89,7 @@ def test_the_profile_places_the_carrier_over_the_air(tmp_path):
 
 def test_what_a_frequency_is_worth_comes_from_the_context():
     """The reference's accuracy at the carrier's IF, and the LO's, added in quadrature; unknown parts named"""
-    from rpps.analysis.signal_profile._receive import accuracy
+    from rpps.analysis.identify.capture._receive import accuracy
     direct = pysdrlib.RxContext(freq=751e6, ppm=-14.0, ppm_accuracy=0.1)
     sf, ppm_acc, unknown = accuracy(direct, 751e6)
     assert sf == pytest.approx(75.1) and ppm_acc == 0.1 and unknown == []
@@ -103,7 +103,7 @@ def test_the_level_step_reads_the_calibration_from_the_context():
     """C/N0 from Es/N0 and the rate where demodulated (a gap to the spectrum's named), dBFS, and dBm at the port only
     with a level calibration in the context"""
     from types import SimpleNamespace as NS
-    from rpps.analysis.signal_profile._receive import level
+    from rpps.analysis.identify.capture._receive import level
     sig = rp.analysis.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
     assert sig.cn0 == pytest.approx(80.0) and sig.carrier == pytest.approx(-30.0 + 10*np.log10(100/101))
     src = rp.source.Memory(np.zeros(8, np.complex64), Fs=1e6)

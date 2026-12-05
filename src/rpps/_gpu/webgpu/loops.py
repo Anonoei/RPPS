@@ -3,6 +3,7 @@ a stream of any block sizes gives what one call does. The host stages are the re
 rpps.sync.phase.MPower"""
 import numpy as np
 
+from ...sync import settings as sync_settings
 from .core import DeviceArray, operation
 
 REACH = 6 # Samples past a window the host's timing waits for (rpps.math.interp.REACH)
@@ -112,7 +113,8 @@ class Loops:
         a, b = t.fifo
         def u(drop=0, windows=0, held=t.held):
             return self.uniform(t.rows, n, t.F, t.W, t.K, t.cap, t.sps, held, t.next, windows, int(flush),
-                                int(t.dropped != 0), t.shift, drop, t.gate, t.bw, int(t.clock))
+                                int(t.dropped != 0), t.shift, drop, t.gate, t.bw, int(t.clock),
+                                float(sync_settings.om.HALVES))
         if n:
             steps.append(self.step("timing", "append", {0: u(), 1: data, 2: a}, self._groups(t.rows*n)))
             t.held += n

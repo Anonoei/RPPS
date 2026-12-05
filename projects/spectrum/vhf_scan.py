@@ -14,7 +14,6 @@ The HackRF's own spurs at multiples of 20 MHz are removed. Labels come from the 
 aviation band plan): a label says what the frequency is *for*, not what was decoded. Nothing is demodulated for listening or decoded here: only occupancy and modulation type.
 """
 import argparse
-import os
 import sys
 import time
 from collections import defaultdict
@@ -22,7 +21,7 @@ from collections import defaultdict
 import numpy as np
 from rpps.signal.sample import resample_poly
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import radio_io
 
 FS = 20e6; TILE = 16e6; BIN = 12.5e3
@@ -155,7 +154,7 @@ def main(argv=None):
                 x, g, clip = radio_io.capture_clean(sdr, FS, a.seconds, check_seconds=0.5)
                 x = x.astype(np.complex64)
                 if a.keep:
-                    x.tofile(os.path.join(a.keep, f"vhf_{cf/1e6:g}.cf64"))
+                    x.tofile(Path(a.keep)/f"vhf_{cf/1e6:g}.cf64")
                 x = x.astype(np.complex128)
             chs = channels_in_tile(x, cf, a.lo, a.hi)
             for c in chs:

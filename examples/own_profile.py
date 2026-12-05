@@ -49,7 +49,7 @@ def main():
         elif ev.kind != "read":
             print(ev)
 
-    rp.analysis.profile(mem, blind=False, seconds=len(mem.samples)/mem.Fs, progress=progress)
+    rp.analysis.identify.signals(mem, blind=False, seconds=len(mem.samples)/mem.Fs, progress=progress)
     assert [p.profile_name for p in done] == ["mine/telemetry"]
 
 if __name__ == "__main__":

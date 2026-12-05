@@ -4,7 +4,7 @@ import numpy as np
 
 import rpps as rp
 from rpps.analysis import settings as A
-from rpps.analysis.signal_profile import _framed
+from rpps.analysis.identify.capture import _framed
 from rpps.sync import settings as S
 
 
@@ -28,9 +28,9 @@ def test_the_blind_tools_do_not_run_on_fewer(monkeypatch):
     rng = np.random.default_rng(0)
     def noise(n):
         return (rng.choice([-1.0, 1.0], n) + 1j*rng.choice([-1.0, 1.0], n)).astype(np.complex64)
-    identify.identify(noise(A.streams.MIN_SYMBOLS - 1), "qpsk", blind=True)
+    identify.symbols(noise(A.streams.MIN_SYMBOLS - 1), "qpsk", blind=True)
     assert not called
-    identify.identify(noise(A.streams.MIN_SYMBOLS), "qpsk", blind=True)
+    identify.symbols(noise(A.streams.MIN_SYMBOLS), "qpsk", blind=True)
     assert called
 
 

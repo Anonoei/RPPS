@@ -16,7 +16,6 @@ Everything follows TIA-102.BBAB (physical layer) and TIA-102.BBAC (MAC layer, An
 Meant to be upstreamed into RPPS.
 """
 import argparse
-import os
 import sys
 from collections import Counter
 from fractions import Fraction
@@ -27,7 +26,7 @@ from rpps.signal.filters import FIR, low_pass
 
 import rpps as rp
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import burst_tones
 
 BAUD = 6000

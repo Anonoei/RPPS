@@ -1,4 +1,4 @@
-"""Automatic FEC identification: rpps.analysis.identify.identify and the rp.sync.AcquireFEC stage"""
+"""Automatic FEC identification: rpps.analysis.identify.symbols and the rp.sync.AcquireFEC stage"""
 import numpy as np
 import pytest
 
@@ -32,7 +32,7 @@ def test_dvbs_is_identified_down_to_its_profile(dvbs):
     syms, ts = dvbs
     rng = np.random.default_rng(2)
     rx = noisy(np.conj(syms[5:]*np.exp(1j*np.pi/2)), rng) # Unknown alignment, carrier a quarter turn off, spectrum inverted
-    f = F.identify(rx[:2**17], "qpsk")
+    f = F.symbols(rx[:2**17], "qpsk")
     assert f.found and f.complete and f.kind == "conv" and f.name == "k7_171_133/3_4"
     assert [h.name for h in f.inner] == ["rs/204_188"] and f.inner[0].params["interleaver"] == "forney/12_17"
     assert f.profile_name == "dvbs/qpsk_3_4"
@@ -83,7 +83,7 @@ def test_a_stream_that_ends_early_is_decided_on_what_it_holds(dvbs):
     stage = lambda: rp.sync.AcquireFEC(window=2**13, blind=True)
     _, stream = run_stage(x, 4096, stage())
     assert not stream.est["fec"].complete
-    ref = F.identify(x[2048:], "qpsk", blind=True)
+    ref = F.symbols(x[2048:], "qpsk", blind=True)
     for blocks in (777, len(x)):
         _, stream = run_stage(x, blocks, stage(), flush=True)
         f = stream.est["fec"]
@@ -158,7 +158,7 @@ def test_a_code_with_no_profile_gets_one(rng):
     cw = code.encoder.encode(msg)[1:] # Not on a symbol boundary
     q = rp.symbol.load("qpsk")
     rx = noisy(q.modulate(cw[:len(cw)//2*2])*np.exp(-1j*np.pi/2), rng, 0.1)
-    f = F.identify(rx, "qpsk")
+    f = F.symbols(rx, "qpsk")
     assert f.found and f.name == "k7_133_171/1_2" and f.profile_name is None and not f.inner
     u = np.asarray(f.rx()(rp.Data(f.correct(rx), sps=1, Fs=1e6, flush=True)).data).astype(bool)
     assert max(np.mean(u[64:20000] == msg[k + 64:k + 20000]) for k in range(4)) == 1.0 # (after the Viterbi's start)
@@ -170,7 +170,7 @@ def test_differential_coding_is_found(rng):
     ph = rp.symbol.load("qpsk_axes").modulate(code.encoder.encode(msg))
     s = np.asarray((rp.Data(ph, sps=1, Fs=1e6, flush=True) * rp.symbol.Differential()).data)
     rx = noisy(np.conj(s*np.exp(1j*3*np.pi/4)), rng, 0.08) # On the 45 degree grid, a turn off, inverted
-    f = F.identify(rx, "qpsk")
+    f = F.symbols(rx, "qpsk")
     assert f.found and f.differential and f.stream[1] == "qpsk_axes"
     u = np.asarray(f.rx()(rp.Data(f.correct(rx), sps=1, Fs=1e6, flush=True)).data).astype(bool)
     assert max(np.mean(u[64:20000] == msg[k + 64:k + 20000]) for k in range(4)) == 1.0 # (after the Viterbi's start)
@@ -178,7 +178,7 @@ def test_differential_coding_is_found(rng):
 def test_block_code_and_where_its_words_start(rng):
     h = rp.code.load("block/hamming/7_4")
     cw = h.encoder.encode(rng.integers(0, 2, 4*12000).astype(bool))[3:]
-    f = F.identify(noisy(rp.symbol.load("bpsk").modulate(cw), rng, 0.1), "bpsk")
+    f = F.symbols(noisy(rp.symbol.load("bpsk").modulate(cw), rng, 0.1), "bpsk")
     assert f.found and f.kind == "block" and f.name == "hamming/7_4" and f.offset == 4 and f.period == 7
 
 def test_hdlc_framing(rng):
@@ -186,7 +186,7 @@ def test_hdlc_framing(rng):
     frames = [bytes(rng.integers(0, 256, int(rng.integers(20, 60))).astype(np.uint8)) for _ in range(300)]
     bits = np.asarray(fr.encoder.encode(frames)).astype(bool)
     rx = noisy(-rp.symbol.load("bpsk").modulate(bits)[7:], rng, 0.05)
-    f = F.identify(rx, "bpsk")
+    f = F.symbols(rx, "bpsk")
     assert f.found and f.kind == "hdlc"
     got = np.packbits(np.asarray(f.rx()(rp.Data(f.correct(rx), sps=1, Fs=1e6, flush=True)).data).astype(bool)).tobytes()
     assert got == b"".join(frames)
@@ -194,7 +194,7 @@ def test_hdlc_framing(rng):
 @pytest.mark.kernels
 def test_uncoded_symbols_have_no_code(rng):
     q = rp.symbol.load("qpsk")
-    f = F.identify(noisy(q.points[rng.integers(0, 4, 2**15)].astype(np.complex64), rng, 0.1), "qpsk")
+    f = F.symbols(noisy(q.points[rng.integers(0, 4, 2**15)].astype(np.complex64), rng, 0.1), "qpsk")
     assert not f.found and f.complete
     with pytest.raises(ValueError):
         f.profile()
@@ -275,7 +275,7 @@ def test_a_code_on_a_turned_map_is_identified_and_decodes():
     bits = rng.integers(0, 2, 3*40000).astype(bool)
     sym = np.asarray((rp.Data(bits, flush=True) * rp.code.load("conv/k7_171_133/1_2") * rp.symbol.load("psk/8psk", "dvb-s2")).data)
     rx = noisy(np.conj(sym*np.exp(1j*(np.pi/8 + np.pi/2))), rng, 0.05)
-    f = F.identify(rx[:2**16], "psk/8psk")
+    f = F.symbols(rx[:2**16], "psk/8psk")
     assert f.found and f.name == "k7_171_133/1_2"
     assert {"symbol": "constellation", "name": "psk/8psk", "mapping": "DVB-S2"} in f.steps
     out = np.asarray(f.rx()(rp.Data(f.correct(rx), sps=1, Fs=1e6, flush=True)).data).astype(bool)
@@ -284,11 +284,11 @@ def test_a_code_on_a_turned_map_is_identified_and_decodes():
 @pytest.mark.parametrize("wanted", [True, False])
 def test_blind_may_be_asked_whether_to_look(wanted, rng, monkeypatch):
     looked, asked = [], []
-    real = F.identify
+    real = F.symbols
     def identify(*a, **kw):
         looked.append(kw["blind"])
         return real(*a, **{**kw, "blind": False})
-    monkeypatch.setattr(F, "identify", identify)
+    monkeypatch.setattr(F, "symbols", identify)
     z = np.exp(1j*np.pi/4*(2*rng.integers(0, 4, 5000) + 1)).astype(np.complex64)
     stage = rp.sync.AcquireFEC(blind=lambda found, window: asked.append((found.found, len(window))) or wanted)
     d = rp.Data(z, sps=1, Fs=1e6, flush=True)

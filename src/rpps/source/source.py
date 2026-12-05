@@ -15,6 +15,7 @@ import contextvars
 import queue
 import threading
 
+from urllib.parse import urlparse
 import numpy as np
 
 from .. import _memory
@@ -398,6 +399,14 @@ class Memory(Source):
         mem.dropped = int(getattr(source.stream, "dropped", 0))
         return mem
 
+def _tcpiq(pysdrlib, url, open_args):
+    """The open tcpiq device of "tcpiq://host:port" (connected to) or "tcpiq://:port" (listened on)"""
+    u = urlparse(url)
+    if u.port is None or u.path.strip("/"):
+        raise ValueError(f"{url!r} is not tcpiq://host:port (a sender to connect to) or tcpiq://:port (listen for one)")
+    where = {"host": u.hostname} if u.hostname else {"listen": True}
+    return pysdrlib.open("tcpiq", port=u.port, **where, **open_args)
+
 class Device(Source):
     """Samples from a pysdrlib device (RTL-SDR, HackRF, ..., "sim", or "remote"): blocks until the loop is left. A device
     that is open already (pysdrlib.connect gives one) stays open; one this opens is closed when the blocks end
@@ -417,13 +426,17 @@ class Device(Source):
     """
     def __init__(self, device, cf=None, Fs=None, rx_gain=None, sps=0.0, correct=True, **open_args):
         """device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "shm@rpps.ch3",
-        "radiohost/hackrf-0": opened here by `pysdrlib.open`, closed by `close()` or when it is lost), or a device you made
+        "radiohost/hackrf-0": opened here by `pysdrlib.open`, closed by `close()` or when it is lost), a raw I/Q stream over
+        TCP ("tcpiq://host:port" connects to a sender, "tcpiq://:port" listens for one, on every interface; its layout is
+        `sample_format=`, default cf32: pysdrlib's tcpiq), or a device you made
         (rp.source.Device(pysdrlib.device("sim", realtime=False))). rx_gain: the receive gain as a fraction 0-1 of the
         device's range (the same on any radio), or a {stage: fraction} dict"""
         self._opened, self.lost = False, None
         if isinstance(device, str):
             pysdrlib = fmts.pysdrlib()
-            if "@" in device or "/" in device:
+            if device.startswith("tcpiq://"):
+                device, open_args, self._opened = _tcpiq(pysdrlib, device, open_args), {}, True
+            elif "@" in device or "/" in device:
                 device, open_args, self._opened = pysdrlib.open(device, **open_args), {}, True
             else:
                 device = pysdrlib.device(device)
@@ -513,6 +526,8 @@ class Sink:
     """Write blocks to a file with pysdrlib's FileSink: `block >> sink` or `blocks >> sink`
 
     The file is opened when the sink is made. Use it as a context manager (or `close()`) to finish the file.
+    A SigMF recording (a path ending .sigmf, .sigmf-data or .sigmf-meta) takes its sample rate, centre frequency and
+    receive context from the blocks, with a capture where cf changes and an annotation where samples are missing
     scale: samples in [-1, 1) are stored at the format's full scale (FileSink's `scale`, the inverse of File's)
     clip: saturate what is out of range instead of failing (FileSink counts it in `clipped` and warns when closed)
     """
@@ -520,6 +535,8 @@ class Sink:
         self.fmt = fmts.get(fmt)
         pysdrlib = fmts.pysdrlib()
         self._sink = pysdrlib.FileSink(path, self.fmt.name, append=append, open=True, clip=clip, scale=scale)
+        from .sigmf import Followed # (sigmf builds on this module)
+        self._followed = Followed() if self._sink.sigmf else None
         self._sent = events.Tally("sent", "Sink")
 
     @property
@@ -537,9 +554,26 @@ class Sink:
 
     def write(self, data):
         x = np.asarray(data.data if isinstance(data, base.data._Data) else data)
+        if self._followed is not None and isinstance(data, base.data._Data):
+            self._say(data)
         self._sink.write(x)
         self._sent.add(len(x))
         return self
+
+    def _say(self, data):
+        """Put into the SigMF metadata what the block says of the recording"""
+        first = self._followed.Fs is None
+        retuned, missing = self._followed.take(data)
+        from .sigmf import missing_note
+        sink = self._sink
+        if first:
+            sink.rate, sink.context = self._followed.Fs, self._followed.context
+            sink.hw = getattr(sink.context, "hw", None)
+            sink.retune(self._followed.cf)
+        elif retuned is not None:
+            sink.retune(retuned)
+        if missing:
+            sink.annotations.append(missing_note(sink.count, missing))
 
     def close(self):
         self._sent.close()

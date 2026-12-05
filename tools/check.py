@@ -26,13 +26,12 @@ TESTS = "tests/unit"
 # src/rpps/analysis/<part>: the folders of tests/unit/analysis to run (docs/contributing.md has the same table)
 ANALYSIS = {
     "burst": ("burst",),
-    "code": ("code", "identify", "signal_profile"),
-    "framing": ("framing", "identify", "signal_profile"),
-    "identify": ("identify", "signal_profile"),
-    "modulation": ("modulation", "signal_profile"),
-    "sequence": ("sequence", "identify", "signal_profile"),
-    "spectrum": ("spectrum", "identify", "signal_profile"),
-    "signal_profile": ("signal_profile",),
+    "code": ("code", "identify"),
+    "framing": ("framing", "identify"),
+    "identify": ("identify",),
+    "modulation": ("modulation", "identify"),
+    "sequence": ("sequence", "identify"),
+    "spectrum": ("spectrum", "identify"),
 }
 # Packages whose changes the standards' tests see too
 RECEIVE = ("code", "link", "profile", "signal", "symbol", "sync", "wave", "grid", "sequence")

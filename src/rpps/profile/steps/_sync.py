@@ -314,6 +314,14 @@ def _skip(spec, ctx):
     from ... import sync
     return sync.Skip(_need(spec, "count", "sync skip"))
 
+@register_step("sync", "spread")
+@_one
+def _spread(spec, ctx):
+    """Chips aligned to a spreading code's symbols (rpps.sync.SpreadSync): {"sync": "spread", "sequence", "window", "pair"}"""
+    from ... import sync
+    return sync.SpreadSync(_need(spec, "sequence", "sync spread"), window=spec.get("window"),
+                           name=spec.get("id", "spread_sync"), pair=bool(spec.get("pair", False)))
+
 @register_step("sync", "startstop")
 def _startstop(kind, spec, rep, ctx):
     """Asynchronous start-stop characters from real levels (rpps.sync.StartStop): {"sync": "startstop", "data": 5,

@@ -54,6 +54,6 @@ one GPU can slow another.
 | Script | What it measures |
 |---|---|
 | `bench_finder.py` | the signal finders against synthetic scenes: detection, false boxes, placement, SNR, time |
-| `bench_ident.py` | how far `rpps.analysis.profile` gets on each shipped profile's signal |
+| `bench_ident.py` | how far `rpps.analysis.identify.signals` gets on each shipped profile's signal, and whether its result receives it |
 | `bench_blind.py` | which codes and scramblers `rpps.analysis.identify` breaks, from how many symbols |
 | `bench_catalogue.py` | which of your own profiles a signal is, with the shipped definitions off |

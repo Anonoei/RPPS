@@ -17,7 +17,7 @@ A capture goes through these files, and each imports only those listed above it:
 Call path: `rp.analysis.survey` -> capture.survey -> finder.find -> frames.spectrogram, floor.fit_floor,
 finder._find_frames -> detect._Detector (occupied bins), read.boxes (which asks timing) -> a Survey.
 
-`rp.analysis.profile` alone then runs join.join_boxes and fit.refit_boxes on what it is to profile, then part.carriers_in
+`rp.analysis.identify.signals` alone then runs join.join_boxes and fit.refit_boxes on what it is to profile, then part.carriers_in
 and part.split_at_rate on each box's channel, so its boxes can differ from the survey's.
 """
 from .types import Signal, Burst, Survey, Channel

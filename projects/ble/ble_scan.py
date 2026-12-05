@@ -11,7 +11,6 @@ Advertisers are shown by kind of address and a 4-hex-digit hash of the address (
 (they are sometimes people's names). Only advertising traffic is read; nothing is decoded from connections.
 """
 import argparse
-import os
 import sys
 import time
 from collections import Counter, defaultdict
@@ -21,7 +20,7 @@ import numpy as np
 import rpps as rp
 from rpps.signal.sample import resample_poly
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import ble_adv
 import ble_parse
 
@@ -66,7 +65,7 @@ def main(argv=None):
                 x20, g, clip = radio_io.capture_clean(sdr, 20e6, a.seconds, check_seconds=1.0)
                 x = resample_poly(x20.astype(np.complex64), 1, 5).astype(np.complex64)
                 if a.keep:
-                    x.tofile(os.path.join(a.keep, f"ble_{ch}.cf64"))
+                    x.tofile(Path(a.keep)/f"ble_{ch}.cf64")
             pk, n_aa = analyse(x, ch)
             dur = len(x)/4e6
             per_ch[ch] = (len(pk), n_aa, dur, g, clip)

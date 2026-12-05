@@ -103,5 +103,5 @@ def test_the_code_says_the_sense_by_a_standards_map(dvbs, inverted):
     rng = np.random.default_rng(2)
     y = dvbs[5:]*np.exp(1j*np.pi/2) # Unknown alignment, the carrier a quarter turn off
     y = np.conj(y) if inverted else y
-    f = F.identify((y + 0.12*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y))))[:2**17], "qpsk")
+    f = F.symbols((y + 0.12*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y))))[:2**17], "qpsk")
     assert f.profile_name == "dvbs/qpsk_3_4" and f.inverted is inverted

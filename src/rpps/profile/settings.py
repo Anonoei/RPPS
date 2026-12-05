@@ -26,7 +26,13 @@ class catalogue: # rpps.profile.catalogue
     TOL = 0.05 # A measured rate or width this close (relative) to a profile's agrees: blind estimates are good to a percent or so
 
 class decoder: # rpps.profile.decoder
+    AUDIO_TRANSITION = 0.2 # The skirt of the channel filter before an FM discriminator, x the channel's width
     EVIDENCE = 10.0 # nats the modulation must lead by before it picks a param (rpps.sync.detect: 10 never named noise)
+
+class receive: # rpps.profile.receive
+    QUEUE = 8          # Blocks waiting for a signal's process, at most (a file)
+    LIVE_SECONDS = 4.0 # ... a radio: seconds of 65536-sample blocks, then they are dropped
+    STATUS_BLOCKS = 16 # Blocks between a signal's counts
 
 class runner: # rpps.profile.runner
     MIN_SEGMENT = 1024 # Items at the re-run span's first step per piece, at least

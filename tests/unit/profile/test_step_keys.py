@@ -1,5 +1,6 @@
 """Every step kind and sync method declares its keys: checked at load, printed, and written as a JSON Schema"""
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -96,3 +97,11 @@ def test_the_schema(tmp_path):
                 [{"signal": "decimat", "ratio": 2}]):
         assert not v.is_valid({"steps": bad}), bad
     assert v.is_valid({"steps": [{"signal": "decimate", "ratio": {"param": "r"}}]})
+
+def test_every_top_level_key_of_a_profile_is_listed(capsys):
+    from rpps.profile._schema import KEYS
+    have = {k for f in (Path(rp.__file__).parents[2]/"config"/"profile").glob("*/*.json") for k in json.loads(f.read_text())}
+    assert have and have <= set(KEYS)
+    assert main(["keys", "profile"]) == 0
+    said = capsys.readouterr().out
+    assert all(f"  {k} " in said for k in KEYS)

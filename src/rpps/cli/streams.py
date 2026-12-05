@@ -5,13 +5,18 @@ import shutil
 import sys
 from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
-from .common import _params, _configured, _options, _capture
+from rpps.profile.runner import outputs
+from .common import _params, _configured, _options, _capture, _capture_args, _device
 
 def cmd_rx(args):
     """Receive a capture (or a radio, --device) with a profile: the data bits out, as bytes (most significant bit first)
     to --out; --messages: every frame decoded, one JSON line each (rp.profile.Message); --pcap: every frame as a packet of
     its link type (the profile's capture rules), pcapng to a file, a FIFO, "-" (stdout: `| wireshark -k -i -`) or
-    pipe:NAME (a Windows named pipe); --tun / --tap: onto a Linux interface"""
+    pipe:NAME (a Windows named pipe); --tun / --tap: onto a Linux interface
+
+    `rx signals.json` receives every signal of a signals file instead (_rx_signals)"""
+    if _is_signals_file(args.profile):
+        return _rx_signals(args)
     import numpy as np
     import rpps as rp
     try:
@@ -31,16 +36,11 @@ def cmd_rx(args):
     p = rp.profile.load(args.profile, sync=sync or None, **params)
     rx = p.rx(kinds=args.kinds.split(",") if args.kinds else None)
     sps = args.sps or p.params.get("sps", 0.0)
-    if args.device:
-        if args.fs is None:
-            raise SystemExit("rx: --device needs --fs")
-        src = rp.source.Device(args.device, cf=args.cf, Fs=args.fs, rx_gain=args.gain, sps=sps)
-    if args.device is None:
-        try:
-            src, _ = _capture(rp, args, sps=sps)
-        except (ValueError, FileNotFoundError, KeyError) as e:
-            print(e, file=sys.stderr)
-            return 1
+    try:
+        src = _device(rp, args, sps=sps) if args.device else _capture(rp, args, sps=sps)[0]
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
     sinks = []
     if args.pcap:
         sinks.append(rp.source.PcapSink(args.pcap, rpps=args.pcap_rpps, clock=args.pcap_clock))
@@ -70,12 +70,11 @@ def cmd_rx(args):
                     packets = p.capture.packets(msgs)
                     for s in sinks:
                         packets >> s
-            if isinstance(out, dict): # A profile that branches: one branch's output
-                name = args.branch or list(out)[-1]
-                if name not in out:
-                    raise SystemExit(f"{args.profile} has no branch {name!r} (has {', '.join(out)})")
-                out = out[name]
-            for o in out if isinstance(out, list) else [out]: # (a profile with a burst step: one output per burst)
+            try: # (a profile that branches: one branch's output; bursts or a detect's windows: one each)
+                blocks = outputs(out, args.branch)
+            except KeyError:
+                raise SystemExit(f"{args.profile} has no branch {args.branch!r}") from None
+            for o in blocks:
                 x = np.asarray(o.data)
                 out_bits.add(x < 0 if x.dtype.kind == "f" else x.astype(bool))
     except KeyboardInterrupt: # How a radio is stopped: what was received is kept
@@ -102,6 +101,177 @@ def cmd_rx(args):
     if args.out:
         print(f"wrote {args.out}", file=report)
     return 130 if stopped and not args.device else 0 # (a file's run cut short is not done)
+
+def _is_signals_file(name):
+    """Whether rx's first argument is a signals file, not a profile"""
+    if not name.endswith(".json"):
+        return False
+    try:
+        return "rpps_signals" in json.loads(Path(name).read_text())
+    except (OSError, ValueError, TypeError):
+        return False
+
+# What `rx signals.json` takes: the file says what each signal's receiver is
+ONE_PROFILE = ("sps", "param", "sync", "branch", "messages", "kinds", "pcap_rpps", "tun", "tap")
+
+def _rx_signals(args):
+    """Receive every signal of a signals file (rp.analysis.SignalFile) at once, each a process (rp.profile.Receiver):
+    --out: a folder per signal (bits.bin, messages.jsonl) and status.jsonl; --pcap: one capture, an interface per signal
+    and kind. The file is read again when it changes: a signal added, or whose "demod" changed, starts there; one gone or
+    skipped stops. The source is the file's, unless a capture or --device is given."""
+    import time
+    import rpps as rp
+    given = [d for d in ONE_PROFILE if getattr(args, d) not in (None, False, [], 0.0)]
+    if given:
+        print(f"rx: {', '.join('--' + d.replace('_', '-') for d in given)} not with a signals file", file=sys.stderr)
+        return 1
+    if not args.out and not args.pcap:
+        print("rx: give --out DIR or --pcap (else nothing comes of it)", file=sys.stderr)
+        return 1
+    path = Path(args.profile)
+    try:
+        _configured(rp, args)
+        f = rp.analysis.SignalFile.load(path)
+        for d in f.config:
+            rp.add_config_path(path.parent/d)
+        src, live = _signals_source(rp, args, f)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    out = None if not args.out else Path(args.out)
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
+    log = None if out is None else open(out/"status.jsonl", "w")
+    sink = rp.source.PcapSink(args.pcap, clock=args.pcap_clock) if args.pcap else None
+    say = lambda line: print(line, file=sys.stderr, flush=True)
+    rx = rp.profile.Receiver(src.Fs, cf=src.cf, out=out, packets=sink is not None, drop=live)
+    running, names, silent, said = {}, {}, set(), set()
+
+    def note(event, key=None, **more):
+        if log is not None:
+            log.write(json.dumps({"event": event, "id": key, "time": rx.position/rx.Fs, **more}, default=str) + "\n")
+            log.flush()
+
+    def packets(found):
+        for key, some in found:
+            sink.write(some, interface=names[key])
+
+    def follow(f):
+        """Add and remove signals until what runs is what the file says"""
+        want = {s["id"]: f.demod(s) for s in f.signals if f.demod(s) is not None}
+        for key in [k for k in running if want.get(k) != running[k]]:
+            found = rx.remove(key)
+            if sink is not None:
+                packets(found)
+            note("removed", key, **rx.status[key])
+            say(f"- {names[key]}: " + _counts(rx.status[key]))
+            del running[key]
+        for key, demod in want.items():
+            if key not in running:
+                rx.add(key, demod)
+                running[key] = demod
+                names[key] = f"{key} {(src.cf + demod['offset'])/1e6:.4f} MHz {demod['profile']}"
+                note("added", key, **rx.status[key])
+                say(f"+ {names[key]}")
+        for s in f.signals:
+            if f.demod(s) is None and not s.get("skip") and s["id"] not in silent:
+                silent.add(s["id"])
+                note("no profile", s["id"], offset=s["offset"])
+                say(f"  {s['id']}: no profile, not received")
+
+    def failures():
+        for key, st in rx.status.items():
+            if st["state"] == "failed" and key not in said:
+                said.add(key)
+                note("failed", key, **st)
+                say(f"! {names[key]}: {st['why']}")
+
+    stamp, reported, stopped = path.stat().st_mtime_ns, time.monotonic(), False
+    t0 = time.monotonic()
+    try:
+        follow(f)
+        for block in src(args.block):
+            found = rx.feed(block.data)
+            if sink is not None:
+                packets(found)
+            failures()
+            if (new := path.stat().st_mtime_ns) != stamp:
+                stamp = new
+                try:
+                    follow(rp.analysis.SignalFile.load(path))
+                except ValueError as e: # (being edited: keep on with what runs)
+                    say(f"rx: {e}")
+            now = time.monotonic()
+            if now - reported >= 1.0:
+                reported = now
+                for key in running:
+                    note("status", key, **rx.status[key])
+                    if args.status:
+                        say(f"  {names[key]}: " + _counts(rx.status[key]))
+    except KeyboardInterrupt:
+        stopped = True
+    except BrokenPipeError:
+        say("rx: the packet reader closed its end")
+    finally:
+        found = rx.close()
+        if sink is not None:
+            try:
+                packets(found)
+                sink.close()
+            except BrokenPipeError:
+                pass
+        failures()
+        for key in running:
+            note("end", key, **rx.status[key])
+        if log is not None:
+            log.close()
+    for key in running:
+        say(f"{names[key]}: " + _counts(rx.status[key]))
+    air, took = rx.position/rx.Fs, time.monotonic() - t0
+    say(f"{air:.3g} s of samples in {took:.3g} s ({air/max(took, 1e-9):.2g}x real time)")
+    return 130 if stopped and not live else 0
+
+def _counts(st):
+    """A signal's status in words"""
+    if st["state"] == "failed":
+        return f"failed: {st['why']}"
+    text = f"{st.get('messages', 0)} messages ({st.get('failed', 0)} failed), {st.get('bits', 0)} bits"
+    if st.get("dropped"):
+        text += f", {st['dropped']} samples dropped"
+    return text
+
+def _summary(f):
+    """A signals file's channels in words: those with a profile a line each, the others counted"""
+    cf = f.source["cf"]
+    lines, unnamed = [], 0
+    for c in f.summary():
+        if c["profile"] is None:
+            unnamed += 1
+            continue
+        got = c["received"]
+        ids = ", ".join(map(str, c["ids"][:6])) + (", ..." if len(c["ids"]) > 6 else "")
+        lines.append(f"{(cf + c['offset'])/1e6:.4f} MHz {c['profile']}: " +
+                     _counts({"state": "done", **got}) + f" (signal{'s' if len(c['ids']) > 1 else ''} {ids})")
+    if unnamed:
+        lines.append(f"{unnamed} channel{'s' if unnamed > 1 else ''} not identified")
+    return lines
+
+def _signals_source(rp, args, f):
+    """(the samples of `rx signals.json`, whether they come from a radio): the capture or --device given, else the file's"""
+    s = f.source
+    if args.file is None and args.device is None:
+        args.file = None if s.get("file") is None else str(f.file)
+        args.device = s.get("device")
+        args.gain = s.get("gain") if args.gain is None else args.gain
+    for name, key in (("fs", "Fs"), ("cf", "cf"), ("fmt", "format")):
+        if getattr(args, name) in (None, 0.0) and not (name == "fs" and str(args.file or "").endswith(
+                (".sigmf-meta", ".sigmf-data", ".sigmf"))):
+            setattr(args, name, s.get(key) if s.get(key) is not None else getattr(args, name))
+    if args.device is not None:
+        if args.file is not None:
+            raise ValueError("a capture file or --device, one of them")
+        return _device(rp, args), True
+    return _capture(rp, args)[0], False
 
 class _BitFile:
     """`rx --out`: bits written to a file as they come, MSB first, the last byte padded; path None: only counted"""
@@ -232,13 +402,15 @@ def cmd_wireshark(args):
     return 0
 
 def add_rx(sub):
-    p_rx = sub.add_parser("rx", help="receive a capture file with a profile")
-    p_rx.add_argument("profile", help="profile, e.g. dvbs2/normal")
+    p_rx = sub.add_parser("rx", help="receive a capture file with a profile, or every signal of a signals file")
+    p_rx.add_argument("profile", help="profile, e.g. dvbs2/normal; or a signals file (`rpps identify`'s): --out is then a "
+                      "folder, a signal each")
     p_rx.add_argument("file", nargs="?", help="capture: raw samples, .npy, or a SigMF recording (or --device)")
-    p_rx.add_argument("--device", help="receive from a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL)")
+    p_rx.add_argument("--device", help="receive from a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL), "
+                      "tcpiq://host:port (a sender of raw I/Q to connect to) or tcpiq://:port (listen for one)")
     p_rx.add_argument("--gain", type=float, default=None, help="--device: receive gain, a fraction 0-1 of its range")
     p_rx.add_argument("--fs", type=float, help="sample rate [Hz] (a SigMF recording says its own)")
-    p_rx.add_argument("--fmt", default="cf32", help="sample format (default: cf32)")
+    p_rx.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// stream (default: cf32)")
     p_rx.add_argument("--cf", type=float, default=0.0, help="centre frequency [Hz]")
     p_rx.add_argument("--sps", type=float, default=0.0, help="samples per symbol (default: the profile's sps parameter)")
     p_rx.add_argument("--block", type=int, default=1 << 16, help="samples per block (default: 65536)")
@@ -261,6 +433,103 @@ def add_rx(sub):
     p_rx.add_argument("--tap", action="append", default=[], metavar="NAME", help="write Ethernet packets onto a Linux TAP interface")
     _options(p_rx)
     p_rx.set_defaults(fn=cmd_rx)
+
+def cmd_monitor(args):
+    """Follow a capture or a radio (rp.analysis.Monitor): its signals surveyed as it goes, identified in the background
+    and received; --out holds signals.json (edit it as it runs), a folder a signal and status.jsonl"""
+    import time
+    import rpps as rp
+    try:
+        _configured(rp, args)
+        if (args.file is None) == (args.device is None):
+            raise ValueError("a capture file or --device, one of them")
+        src = _device(rp, args) if args.device else _capture(rp, args)[0]
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    log = open(out/"status.jsonl", "w")
+    sink = rp.source.PcapSink(args.pcap, clock=args.pcap_clock) if args.pcap else None
+    say = lambda line: print(line, file=sys.stderr, flush=True)
+
+    def report(event, key, info):
+        log.write(json.dumps({"event": event, "id": key, **info}, default=str) + "\n")
+        log.flush()
+        name = mon.names.get(key, f"signal {key}") if key is not None else "monitor"
+        words = {"appeared": lambda: f"appeared at {(src.cf + info['offset'])/1e6:.4f} MHz, {info['width']/1e3:.4g} kHz wide",
+                 "identified": lambda: info["profile"] or f"not identified ({info['unsolved']})",
+                 "receiving": lambda: "receiving", "stopped": lambda: _counts(info), "gone": lambda: "gone",
+                 "stalled": lambda: "nothing good lately: identifying again", "waiting": lambda: f"waiting: {info['why']}",
+                 "failed": lambda: f"failed: {info['why']}"}
+        say(f"{info['time']:8.2f} s  {name}: " + words[event]()[:100])
+
+    def packets(found):
+        for key, some in found:
+            sink.write(some, interface=mon.names[key])
+
+    stopped, t0, reported = False, time.monotonic(), time.monotonic()
+    identify = {"paths": args.config if args.only else None, "tags": None if not args.tags else args.tags.split(","),
+                "blind": args.blind}
+    try:
+        mon = rp.analysis.Monitor(src.Fs, out, cf=src.cf, live=args.device is not None, jobs=args.jobs,
+                                  max_signals=args.max, hold=args.hold, capture=args.capture, stale=args.stale,
+                                  packets=sink is not None, report=report, identify=identify)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    try:
+        for block in src(args.block):
+            found = mon.feed(block.data)
+            if sink is not None:
+                packets(found)
+            now = time.monotonic()
+            if now - reported >= 1.0:
+                reported = now
+                for key, st in mon.status.items():
+                    log.write(json.dumps({"event": "status", "id": key, "time": mon.position/mon.Fs, **st}, default=str) + "\n")
+                    if args.status and st["state"] != "done":
+                        say(f"  {mon.names[key]}: " + _counts(st))
+    except KeyboardInterrupt:
+        stopped = True
+    except BrokenPipeError:
+        say("monitor: the packet reader closed its end")
+    finally:
+        found = mon.close()
+        if sink is not None:
+            try:
+                packets(found)
+                sink.close()
+            except BrokenPipeError:
+                pass
+        for key, st in mon.status.items():
+            log.write(json.dumps({"event": "end", "id": key, "time": mon.position/mon.Fs, **st}, default=str) + "\n")
+        log.close()
+    for key, st in mon.status.items():
+        if st["state"] == "failed":
+            say(f"{mon.names[key]}: " + _counts(st))
+    for line in _summary(mon.file):
+        say(line)
+    air, took = mon.position/mon.Fs, time.monotonic() - t0
+    say(f"{air:.3g} s of samples in {took:.3g} s ({air/max(took, 1e-9):.2g}x real time)")
+    return 130 if stopped and args.device is None else 0
+
+def add_monitor(sub):
+    p = sub.add_parser("monitor", help="follow a capture or radio: survey, identify and receive its signals as they come")
+    _capture_args(p, radio=True)
+    p.add_argument("--out", required=True, help="the folder: signals.json, a folder a signal, status.jsonl")
+    p.add_argument("--pcap", metavar="TARGET", help="every frame as a packet, as `rx --pcap`")
+    p.add_argument("--pcap-clock", default="message", choices=("message", "wall"), help="as `rx --pcap-clock`")
+    p.add_argument("--jobs", type=int, default=2, help="signals identified at once (default: 2)")
+    p.add_argument("--max", type=int, help="most signals received at once, the strongest first (default: no limit)")
+    p.add_argument("--hold", type=float, help="seconds a signal gone stays (default: 2)")
+    p.add_argument("--capture", type=float, help="seconds of a signal it is identified from (default: 1)")
+    p.add_argument("--stale", type=float, help="seconds of nothing good before identifying again, 0: never (default: 10)")
+    p.add_argument("--blind", action="store_true", help="also the blind tools where no definition fits (slower)")
+    p.add_argument("--block", type=int, default=1 << 16, help="samples per block (default: 65536)")
+    p.add_argument("--status", action="store_true", help="each signal's counts as it goes")
+    _options(p, search=True)
+    p.set_defaults(fn=cmd_monitor)
 
 def add_tx(sub):
     p_tx = sub.add_parser("tx", help="transmit data or packets with a profile into a sample file or out of a radio")

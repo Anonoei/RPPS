@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ...base import Stage
+from ...base.control import anchor
 from ...base.device import DeviceForm, DeviceIn, SAMPLES, SYMBOLS
 from .. import settings, track
 from ... import _accel, _effort
@@ -48,7 +49,8 @@ class OerderMeyr(Stage):
         return "OerderMeyr"
 
     def new_state(self, meta):
-        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), snr=0.0)
+        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), snr=0.0,
+                               begin=None, out=False) # (the stream's first position; whether a symbol has been given)
 
     def _sums(self, st, seg, a0, u, sps):
         """(X, sum of the first half, of the second, sum |x|^2) of p = |x|^2 e^{-j 2 pi n / (sps u)} over the window"""
@@ -66,6 +68,8 @@ class OerderMeyr(Stage):
         if sps < 1:
             raise ValueError(f"OerderMeyr needs a sample a symbol or more, got {sps}")
         W = max(int(round(self.window*meta.Fs)), int(np.ceil(self.min_symbols*sps)))
+        if st.begin is None:
+            st.begin = meta.pos
         wins = list(track.windows(st, x, meta, W))
         end = st.base + len(st.buf) if wins else 0
         worth = self.use_gpu and sps >= 4 and wins and len(st.buf) >= settings.om.GPU_MIN
@@ -86,7 +90,9 @@ class OerderMeyr(Stage):
                     rate = None
                     if not st.tr.started: # The clock's rate to start from: the two halves of the window
                         h = n//2
-                        if abs(first) > 0 and abs(second) > 0: # (a half of zeros, as before a stream starts, says nothing)
+                        weak, strong = sorted((abs(first), abs(second)))
+                        if weak > 0 and weak >= settings.om.HALVES*strong: # (a half of noise or zeros, where a signal
+                            # starts, says nothing: its rate can lock the loop a symbol a window off)
                             rate = track.wrap(-np.angle(second/first)*sps/(2*np.pi), sps)/(h/u)
                     bw = self.bw if st.tr.windows >= self.ACQUIRE else max(self.bw, 0.6) # Wide while it pulls in
                     track.update(st.tr, tau, (a0 + b)/2, sps, bw, rate if self.clock else 0.0)
@@ -98,6 +104,12 @@ class OerderMeyr(Stage):
                 # window gated out has its first symbols there: a frame's preamble)
                 start = a0 if st.m is not None else max(st.base, a0 - st.W)
                 self._wanted(st, start, min(b, end - (3 if meta.flush else R + 1)), sps, sets) # (flushed: zeros after)
+        if sets and not st.out:
+            st.out = True
+            m, _, v, rate = sets[0]
+            first = (m*sps + v)/(1 - rate)
+            if first - st.begin >= 2*sps: # Windows gated out before it gave no symbols: positions map past them
+                anchor(meta, self, int(round(first)), 0)
         out = self._read(st, sets, sps, gpu, held)
         # Keep the window being gathered (until the tracker starts, the one before it too), and what the next symbol's
         # interpolation needs

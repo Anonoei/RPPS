@@ -118,6 +118,7 @@ def frozen():
 def _drop():
     """What a frozen config kept, forgotten (the files are read again at the next look)"""
     current._SNAPS.clear()
+    current._UNBUILT.clear()
     current._PROCESS.clear()
     current._LAYERS.clear()
     for d in (current._EXPANDED, current._HEAD, current._RESOLVED, current._INDEX, current._LS, current._PATHS_USED, current._PRE, current._RAW):

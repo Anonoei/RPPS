@@ -68,6 +68,13 @@ def test_p25(rng, calls):
     assert [bytes([m.fields["lb"] << 7 | m.fields["p"] << 6 | m.fields["opcode"], m.fields["mfid"]])
             + bytes(m.fields["args"]) for m in tsbk] == sent
 
+def test_p25_other_data_units_give_their_nid_alone(rng):
+    frames, fields, sent, _ = p25(rng, (3, 2, 1))
+    fields[1] = {"nid": {"nac": 0x293, "duid": 15}} # (a terminator with link control: it sends no TSBKs)
+    frames[1] = {"nid": rp.code.load("block/bch/p25_nid").encoder.encode(field_bits(0x293 << 4 | 15, 16))}
+    with pytest.raises(ValueError, match="don't select"):
+        _send("p25/tsdu", [{**frames[1], "tsbk": frames[0]["tsbk"]}], [fields[1]], 4800, [1])
+
 # ---- DMR: fixed frames, a branch's `select`, a sync word no branch reads
 
 def dmr(rng, n=16):

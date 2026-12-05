@@ -550,17 +550,22 @@ print(sorted({n for n, _ in rp.profile.candidates(baud=27.5e6)})) # the open-rat
 
 ## When a blind search names your profile
 
-`rp.analysis.profile` names a profile in one of three ways:
+`rp.analysis.identify.signals` names a profile in one of four ways:
 
 | Way | What the profile needs |
 | --- | --- |
 | By its code | the same constellation and codes as were found on the symbols, line codes and markers included |
 | By running it | a constellation and codes that hold what was found and more, and a check of its own that passes (a link layer's CRC, a checked message). With no check it is listed as possible, never named |
 | By finding its frames | a frame sync with a header's preamble, or `"requires"` fixing `baud`, `Fs` and `bw`; and a check that passes |
+| By its sync word (a guess) | an FM profile of a fixed rate with a sync word of 32 bits or more, found frame after frame where none of its checks says either way (DMR voice) |
 
-It is left out when it says `"blind": false`, when `"requires"` rules the signal out (above), or, on a signal a linear
+It is left out when it says `"identify": false`, when `"requires"` rules the signal out (above), or, on a signal a linear
 receiver holds cleanly, when its channel is over twice the signal's width. `rp.profile.unreachable(name)` says why a
 search can never name one, and `python -m rpps check my_config` says so for every profile of a directory.
+
+What identification finds receives the signal from the same samples: `q.demod` is plain values (profile, params, offset,
+and for a profile of open rate its rate and channel width; whether the spectrum is turned over), and
+`rp.profile.Decoder.from_demod(q.demod, Fs)` the receiver for it (None where no profile was named).
 
 ## More than one core
 

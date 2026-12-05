@@ -32,6 +32,7 @@ _LOCAL = contextvars.ContextVar("rpps_selection", default=(KEEP, KEEP)) # (tags,
 _DOMAINS: dict = {}
 _LS: dict = {} # ls's answers, by its arguments, the config state and the files' fingerprint
 _SNAPS: dict = {} # the directories searched -> their `_Snap`
+_UNBUILT: set = set() # (directories searched, $RPPS_CACHE_DIR) found to have no built snapshot: not looked for again
 _CHECKING = threading.local() # (set while a snapshot is compared with the files: those are read themselves)
 _PATHS_USED: dict = {} # (state, the files' fingerprints) -> the files `select_paths` leaves the blind tools
 _INDEX = {} # str(directory) -> its definitions by path and by name

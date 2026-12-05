@@ -32,7 +32,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import atsc_decode as ad
 import atsc_probe as ap
 import atsc_rx
@@ -114,7 +114,7 @@ class ReplayRadio:
         self.x = np.memmap(path, np.complex64, "r")
         self.channel = channel; self.file_cf = cf_mhz*1e6; self.speed = speed
         self.pos = 0; self.t = time.monotonic(); self.cf = 0.0
-        self.gain_matters = False; self.lock = threading.RLock(); self.name = f"replay of {os.path.basename(path)} as channel {channel}"; self.dropped = 0
+        self.gain_matters = False; self.lock = threading.RLock(); self.name = f"replay of {Path(path).name} as channel {channel}"; self.dropped = 0
         self.rng = np.random.default_rng(1)
 
     def tune(self, cf, gain=None):

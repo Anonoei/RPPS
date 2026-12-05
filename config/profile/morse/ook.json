@@ -19,7 +19,7 @@
     "dot_min": {"default": 0.025, "type": "float", "min": 0.005, "comment": "shortest dot looked for, s"},
     "dot_max": {"default": 0.2, "type": "float", "min": 0.01, "comment": "longest, s"},
     "bw": {"default": 200.0, "type": "float", "min": 20.0, "comment": "channel width, Hz"},
-    "max": {"default": 80, "type": "int", "min": 1, "blind": false, "comment": "characters a message"}
+    "max": {"default": 80, "type": "int", "min": 1, "identify": false, "comment": "characters a message"}
   },
   "requires": {"baud": "1/dot", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*4"},
   "loopback": {"data": "text", "bytes": 20},

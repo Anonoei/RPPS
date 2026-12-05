@@ -1,5 +1,5 @@
 """Profile the signals of a live stream: capture from a pysdrlib source, find every signal, pick some, and print each one's
-profile (rp.analysis.profile: every step that processes it, and what it might be where that is unknown)
+profile (rp.analysis.identify.signals: every step that processes it, and what it might be where that is unknown)
 
     python examples/live_profile.py --tcpiq HOST:PORT --format ci16 --cf 1.2e9 --fs 25e6     # raw I/Q over TCP
     python examples/live_profile.py --radio hackrf --cf 851e6 --fs 10e6 --gain 0.6             # a radio here
@@ -103,7 +103,7 @@ def main():
             else:
                 print(f"profiling {len(idx)} signal{'s' if len(idx) > 1 else ''}" + ("" if args.no_blind else
                       " (blind tools on: tens of seconds each where no definition fits)") + "\n")
-                rp.analysis.profile(mem, signals=idx, survey=survey, seconds=args.seconds, blind=not args.no_blind,
+                rp.analysis.identify.signals(mem, signals=idx, survey=survey, seconds=args.seconds, blind=not args.no_blind,
                                     progress=show)
             if not args.loop:
                 break

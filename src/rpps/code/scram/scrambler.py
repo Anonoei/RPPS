@@ -22,6 +22,7 @@ _KEEP = object() # control(): the frame length stays
 
 class Scram(base.rpps.Pipe):
     """Scrambler parent class"""
+    STREAM_FLAGS = ("_restart",)
 
     def __init__(self):
         self.log = Logger().Child("Scram", _config.LOG_SCRAM).Child(type(self).__name__, _config.LOG_SCRAM)

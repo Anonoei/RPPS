@@ -11,13 +11,12 @@ rates, while a real transmitter is a clock-error away (about +15 ppm, so +2 kHz 
 For the details of one bursty signal use burst_tones.py. Meant to be upstreamed into RPPS.
 """
 import argparse
-import os
 import sys
 import time
 
 import numpy as np
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import radio_io
 
 

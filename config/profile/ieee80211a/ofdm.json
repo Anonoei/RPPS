@@ -16,6 +16,7 @@
     "baud": "312.5e3",
     "Fs": "20e6",
     "bw": "16.6e6",
+    "min_bw": "bw/4",
     "min_samples": "Fs*100e-6",
     "comment": "baud: the subcarrier spacing"
   },

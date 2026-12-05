@@ -14,15 +14,15 @@ def _receive(name, x, block):
         msgs += rx.take_messages()
     return msgs
 
-def p25_tsdus(rng, counts=(3, 3, 3, 3, 3), nac=0x293, fill=False):
-    """TSDUs of `counts` TSBKs each; fill: null bits after the last up to the next status symbol"""
+def p25_tsdus(rng, counts=(3, 3, 3, 3, 3), nac=0x293, fill=False, duids=None):
+    """TSDUs of `counts` TSBKs each; fill: null bits after the last up to the next status symbol; duids: what each NID says"""
     crc = rp.link.load("crc/crc16_gsm").encoder
     nid, tre = rp.code.load("block/bch/p25_nid").encoder, rp.code.load("block/trellis/p25_1_2").encoder
     itl, con = rp.code.load("interleave/block/p25_tsbk").encoder, rp.symbol.load("ask/4level")
     fs = np.asarray(rp.sequence.load("p25_fs").bits, bool)
     frames, sent = [], []
-    for count in counts:
-        body = [fs, nid.encode(field_bits(nac << 4 | 7, 16))]
+    for i, count in enumerate(counts):
+        body = [fs, nid.encode(field_bits(nac << 4 | (7 if duids is None else duids[i]), 16))]
         for b in range(count):
             m = rng.integers(0, 256, 10).astype(np.uint8)
             m[0] = (m[0] & 0x3F) | (0x80 if b == count - 1 else 0) # the last block flag
@@ -50,6 +50,22 @@ def test_p25_tsdu(rng, block, counts, fill):
            for m in tsbk]
     assert got == [s[:10] for s in sent]
 
+def test_p25_tsbks_from_tsdus_alone(rng):
+    """Another data unit's bits (here blocks that would pass) are not read as TSBKs: its NID alone comes out"""
+    levels, sent = p25_tsdus(rng, (2, 3, 1), duids=(7, 15, 7))
+    msgs = _receive("p25/tsdu", fm4(levels, 0.25, rng), 4096)
+    assert [m.fields["duid"] for m in msgs if m.kind == "nid"] == [7, 15, 7]
+    assert [m.crc_ok for m in msgs if m.kind == "tsbk"] == [True]*3
+
+@pytest.mark.parametrize("name, outer", [("p25/tsdu", 1800.0), ("dmr/burst", 1944.0), ("dmr/voice", 1944.0)])
+def test_transmitted_deviation(name, outer):
+    """A held +3 level goes out at the standard's outer deviation"""
+    p = rp.profile.load(name)
+    step = next(s for s in p.steps if s.kind == "fm")
+    tx = rp.wave.FM(step.spec["h"], step.spec["step"])
+    x = np.asarray((rp.Data(np.full(200, 3/np.sqrt(5), np.float32), Fs=48000, sps=10) + tx).data)
+    assert abs(np.angle(x[1:]*np.conj(x[:-1])).mean()*48000/(2*np.pi) - outer) < 1
+
 @pytest.mark.parametrize("block", [3000, 1111])
 def test_dmr_bursts(rng, block):
     """Every burst's slot type, across the sync word; only the data bursts' BPTC payloads (select by the sync word)"""
@@ -61,3 +77,79 @@ def test_dmr_bursts(rng, block):
     want = [i for _, i in sent if i is not None]
     assert [np.unpackbits(np.frombuffer(bytes(m.fields["info"]), np.uint8)).astype(bool).tolist() for m in info] == \
            [w.tolist() for w in want]
+
+# ---- P25 phase 2: H-DQPSK, slots found by the information ISCH, their burst types
+
+def p25p2_thirds(rng, duids):
+    """(samples at 8 a symbol, thirds' `slot` fields): 4 slots of 180 symbols a third, the information ISCH of slot
+    0, 4, 8 before each (its second half in the slot), each slot's DUID codeword in its four dibits"""
+    prof = rp.profile.load("p25/phase2")
+    words = next(s for s in prof.obj["steps"] if s.get("sync") == "frame")["sequences"]
+    code = rp.code.load("block/linear/p25p2_duid").encoder
+    bits, slots = [rng.integers(0, 2, 400).astype(bool)], []
+    for n, four in enumerate(duids):
+        slot = 4*(n % 3)
+        third = rng.integers(0, 2, 1440).astype(bool) # 720 symbols from the ISCH's start
+        word = int(words[f"slot{slot}_0"]["word"], 16)
+        third[:40] = [(word >> (39 - i)) & 1 for i in range(40)]
+        for k, duid in enumerate(four):
+            sent = np.asarray(code.encode(np.array([(duid >> (3 - i)) & 1 for i in range(4)], bool)), bool)
+            for d, s in enumerate((10, 47, 132, 169)):
+                a = 2*(10 + 180*k + s)
+                third[a:a + 2] = sent[2*d:2*d + 2]
+        bits.append(third)
+        slots.append(slot)
+    bits = np.concatenate(bits + [rng.integers(0, 2, 400).astype(bool)])
+    step = {(0, 0): 1, (0, 1): 3, (1, 0): -1, (1, 1): -3} # (the dibit as a phase change, in units of pi/4)
+    phase = np.cumsum([step[(int(a), int(b))] for a, b in bits.reshape(-1, 2)])*np.pi/4
+    x = rp.Data(np.exp(1j*phase).astype(np.complex64), Fs=6000, sps=1, flush=True) + \
+        rp.wave.Shape(8, rp.signal.filters.load("pulse/rrc/0p35"))
+    return np.asarray(x.data, np.complex64), slots
+
+@pytest.mark.parametrize("block", [4096, 1777])
+def test_p25_phase2_slots(rng, block):
+    duids = [(0, 9, 0, 3), (6, 15, 12, 0), (9, 0, 3, 6), (0, 0, 9, 3)]
+    x, slots = p25p2_thirds(rng, duids)
+    x = x + 0.05*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x))).astype(np.complex64)
+    rx, msgs = rp.profile.load("p25/phase2").rx(), []
+    for blk in rp.source.Memory(x, Fs=48000, sps=8)(block):
+        blk + rx
+        msgs += rx.take_messages()
+    assert [m.fields["duid"] for m in msgs if m.kind == "duid"] == [d for four in duids for d in four]
+
+@pytest.mark.parametrize("block", [4096, 40000])
+def test_p25_channel_follows_the_phase(rng, block):
+    """Phase 1, then phase 2, then phase 1 on one channel: each is read, and each message once"""
+    one, sent = p25_tsdus(rng, (3,)*30)
+    duids = [(0, 9, 0, 3)]*18
+    two, _ = p25p2_thirds(rng, duids)
+    back, again = p25_tsdus(rng, (3,)*30)
+    x = np.concatenate((fm4(one, 0.25, rng), two, fm4(back, 0.25, rng)))
+    x = (x + 0.02*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    msgs = _receive("p25/channel", x, block)
+    bits = [] # (a Decoder that gives bits out too: the detect's windows are branches' dicts)
+    dec = rp.profile.Decoder("p25/channel", 48000, data=bits.append)
+    got = [m for i in range(0, len(x), block) for m in dec.feed(x[i:i + block])] + dec.close()
+    assert [m.kind for m in got] == [m.kind for m in msgs]
+    tsbk = [bytes([m.fields["lb"] << 7 | m.fields["p"] << 6 | m.fields["opcode"], m.fields["mfid"]]) + bytes(m.fields["args"])
+            for m in msgs if m.kind == "tsbk" and m.crc_ok]
+    assert tsbk == [s[:10] for s in sent + again]
+    assert [m.fields["duid"] for m in msgs if m.kind == "duid"] == [d for four in duids for d in four]
+
+def test_a_followed_param_is_not_written_into_the_demod():
+    """identify found one phase: the receiver is left free to find the other"""
+    from types import SimpleNamespace
+    from rpps.analysis.identify.capture._result import SignalID
+    q = SimpleNamespace(signal=SimpleNamespace(mid=1e3, width=12e3, Fs=1e6), profile_name="p25/channel",
+                        profile_params={"phase": "4800"}, inverted=False, fec=None, det=None)
+    assert SignalID.demod.fget(q)["params"] == {}
+
+def test_a_short_p25_signal_is_still_a_candidate():
+    """identify skips a profile that needs more than there is: a data unit or a few are enough to try"""
+    names = [n for n, _ in rp.profile.candidates(baud=4800, input="baseband", seconds=0.25)]
+    assert "p25/channel" in names
+
+def test_inline_sync_words_count():
+    """identify names a profile by its sync words alone: words written in the step count as named ones do"""
+    from rpps.analysis.identify.capture._framed import _sync_words
+    assert _sync_words(rp.profile.load("p25/phase2").obj["steps"]) == ["frame"]

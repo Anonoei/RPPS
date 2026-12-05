@@ -2,7 +2,7 @@
 
 `rp.analysis` stands outside the data path: it says what a capture holds and what each signal is, so a receiver (often a
 profile) can be built for it. `survey(source)` finds the signals in a capture: where, how wide, how strong, roughly what
-symbol rate. `profile(source)` takes each one through the receive chain step by step and says which steps process it,
+symbol rate. `identify.signals(source)` takes each one through the receive chain step by step and says which steps process it,
 which profile decodes it, and what is still unsolved.
 
 ```python
@@ -12,25 +12,72 @@ which profile decodes it, and what is still unsolved.
 ## From the shell
 
 ```
-python -m rpps profile capture.cf32 --fs 2e6              # raw samples (--fmt, --cf), .npy with --fs, or SigMF
-python -m rpps profile capture.cf32 --fs 2e6 --table      # a line a signal, redrawn in place
-python -m rpps profile capture.sigmf-meta --out results/  # each signal written as it finishes; a rerun skips those done
-python -m rpps profile capture.cf32 --fs 2e6 --config my_config --only   # try your own definitions alone
-python -m rpps profile --device hackrf --cf 433.92e6 --fs 2e6 --capture 2 # a radio: captured, then profiled
+python -m rpps identify capture.cf32 --fs 2e6              # raw samples (--fmt, --cf), .npy with --fs, or SigMF
+python -m rpps identify capture.cf32 --fs 2e6 --table      # a line a signal, redrawn in place
+python -m rpps identify capture.sigmf-meta --out results/  # each signal written as it finishes; a rerun skips those done
+python -m rpps identify capture.cf32 --fs 2e6 --config my_config --only   # try your own definitions alone
+python -m rpps identify --device hackrf --cf 433.92e6 --fs 2e6 --capture 2 # a radio: captured, then identified
 python -m rpps survey capture.cf32 --fs 2e6 --watch                       # the signals as they come and go
 python -m rpps survey --device hackrf --cf 433.92e6 --fs 2e6 --watch      # ... on a radio (Ctrl-C stops)
 python -m rpps identify symbols.npy --mod qpsk                            # which code timed symbols carry
+python -m rpps identify symbols.cs16 --fmt ci16t --as symbols            # ... in any sample format
 ```
 
 It lists the signals, shows what it is trying with the share done and the time left, prints each profile as it
 finishes, then a summary table. With `--table` a signal is one line (its frequency and status, in columns when there are
 many) and the steps aren't printed: `--out` or `--json` keeps them. `-v` adds each step's notes, `--signals 0,3` or `--freq` picks signals, `--timing` says
-what took longest. ``python -m rpps survey`, `identify` and `solve` do one part alone; on a live radio see
+what took longest. `identify` takes a capture, a symbol file or a bit file, going by what it
+is given (`--as signals|symbols|bits` says it); `survey` only finds the signals. On a live radio see
 [examples/live_profile.py](https://github.com/Anonoei/RPPS/blob/main/examples/live_profile.py).
 
 The commands share their options where they apply: `--config DIR` (your definitions), `--only` and `--tags` (search
 those alone), `--effort`, `--json FILE` (a line a result) and `--quiet`. `rx` and `tx` take `--status` for a line of
-counts as they work. `survey`, `profile` and `rx` read raw samples, `.npy` and SigMF recordings alike.
+counts as they work. `survey`, `identify` and `rx` read raw samples, `.npy` and SigMF recordings alike.
+
+## The signals file
+
+One JSON file for what a capture holds and how to receive it:
+
+```
+python -m rpps survey capture.sigmf-data -o signals.json   # where each signal is
+python -m rpps identify signals.json                       # how to receive each: fills in "demod"
+```
+
+`identify` writes the file after every signal and leaves a signal that already has `demod` alone, so an interrupted run
+carries on and your edits stay (`--redo` does them again, `--signals 2,3` picks by id, `--out DIR` keeps each signal's
+report). Set `"skip": true` on a signal to leave it out. A later `survey -o` of the same source keeps ids, `demod` and
+`skip`. `-` pipes it: `rpps survey capture.cf32 --fs 8e6 -o - | rpps identify -`.
+
+`rp.analysis.SignalFile` reads it: its docstring gives the format and how to receive from it.
+
+Then receive every signal at once, each in a process of its own (`rp.profile.Receiver`):
+
+```
+python -m rpps rx signals.json --out out/ --pcap all.pcapng
+```
+
+`out/<id>_<MHz>_<profile>/` holds each signal's `bits.bin` and `messages.jsonl`, `out/status.jsonl` what was added,
+removed, failed and counted; the pcapng has an interface per signal. Edit the file while it runs: a signal added, or
+given another `demod`, starts there, one removed or skipped stops. The source is the file's (a radio that outruns a
+signal loses its blocks, counted in its status), or give a capture or `--device`.
+
+## Following a stream
+
+One command surveys, identifies and receives, and keeps doing so (`rp.analysis.Monitor`):
+
+```
+python -m rpps monitor capture.sigmf-meta --out out/ --pcap all.pcapng
+python -m rpps monitor --device hackrf --cf 433.92e6 --fs 2e6 --out out/
+```
+
+A signal there for `--capture` seconds, found in most looks of it (`settings.monitor.PRESENT`), is identified in the
+background and received from where it appeared. One gone for `--hold` seconds (not found, and its band back down at the
+floor, `settings.monitor.KEEP_DB`) stops, and takes up again when it returns; one that gives nothing good for `--stale`
+seconds is identified again. One no profile was found for is tried again while it stays (`settings.monitor.TRIES`,
+`RETRY`). `out/signals.json` is the state: set `"skip"` or write a `demod` while it runs, and a later run on the same
+folder starts from what it holds. A file is read only as fast as identification allows; a radio is not waited for. Each
+signal's `"received"` counts what came of it; at the end the monitor prints them a channel a line
+(`rp.analysis.SignalFile.load(path).summary()`).
 
 ## Reading a profile
 
@@ -104,18 +151,18 @@ stream.
 
 ## Keeping what was found
 
-What they find can be saved as a definition (`Guess.save`, and `save` on what `identify` found: a profile), in a config
+What they find can be saved as a definition (`Guess.save`, and `save` on what `identify.symbols` found: a profile), in a config
 directory of yours (the first added with `rp.add_config_path` or `$RPPS_CONFIG`, or the one given), never over a file
 unless asked. From the shell:
 
 ```
-python -m rpps solve bits.bin --save mine --dest my_config      # definitions guess/mine, and a profile guess/mine
-python -m rpps profile capture.cf32 --fs 2e6 --save mine --dest my_config   # profiles of the signals no shipped one decodes
+python -m rpps identify bits.bin --as bits --save mine --dest my_config # definitions guess/mine, and a profile guess/mine
+python -m rpps identify capture.cf32 --fs 2e6 --save mine --dest my_config   # profiles of the signals no shipped one decodes
 ```
 
 The profile starts where each layer's words do (`{"sync": "skip", "count": n}`, an inversion, a byte's bits turned
 round, a deinterleaver), and for framed symbols finds the frames by their unique word. A unique word places the frames,
-not the payload's turn on the constellation, so `solve` tries each turn (`rp.analysis.identify.solve_framed`) and the
+not the payload's turn on the constellation, so `identify.bits_framed` tries each turn and the
 saved word is turned to match. An additive scrambler is saved with its sequence, and gets a profile when its start is
 known: the sequence runs on through the constant stretches it shows in, or restarts with each frame of framed symbols.
-Where a layer cannot be run, `solve` writes no profile and says why.
+Where a layer cannot be run, no profile is written, and why is said.

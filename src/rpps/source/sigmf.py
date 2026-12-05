@@ -15,6 +15,8 @@ are listed in `captures`). numpy and json only: no sigmf package needed. How the
 `pysdrlib:rx`: the chain and its LO, whether it inverts, the reference) is the source's `context` (see
 rp.source.Source: an inverting chain is undone as the samples are read).
 """
+import dataclasses
+import datetime
 import json
 from pathlib import Path
 
@@ -60,6 +62,44 @@ def _annotations(annotations, offset):
             a = {**a, "core:sample_count": start + count}
         out.append({**a, "core:sample_start": max(0, start)})
     return out
+
+def now():
+    """The time now as a SigMF core:datetime"""
+    return datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+
+class Followed:
+    """What the blocks written to a recording say of it, block by block: Fs, cf and the receive context from the first,
+    a retune, samples missing between two"""
+    def __init__(self):
+        self.Fs = self.cf = self.context = None
+        self._next = None # (the stream's generation, the position the next block starts at)
+
+    def take(self, data):
+        """A block -> (its cf when that is another than the one before's, else None; samples missing before it)"""
+        m = data.meta
+        if self.Fs is None:
+            self.Fs = m.Fs
+        elif m.Fs and self.Fs and abs(m.Fs - self.Fs) > 1e-9*self.Fs:
+            raise ValueError(f"a recording has one sample rate, {self.Fs:g} Hz, and this block is at {m.Fs:g} Hz")
+        st = m.stream
+        if self.context is None and st.rx is not None: # How the source received: kept, and whether its samples were put right
+            self.context = st.rx
+            if st.rx_conjugated and not getattr(st.rx, "undone", False):
+                self.context = dataclasses.replace(st.rx, undone=True)
+        retuned = None
+        if self.cf is None:
+            self.cf = data.cf
+        elif data.cf != self.cf:
+            retuned = self.cf = data.cf
+        missing = 0
+        if self._next is not None and self._next[0] == st.gen:
+            missing = max(0, int(round(m.pos - self._next[1])))
+        self._next = (st.gen, m.pos + len(data))
+        return retuned, missing
+
+def missing_note(sample, n):
+    """The annotation where samples were lost (as pysdrlib's FileSink words it)"""
+    return {"core:sample_start": sample, "core:comment": f"{n} samples missing before"}
 
 def _context(glob):
     """The recording's pysdrlib RxContext (`pysdrlib:rx`), None when it has none (or pysdrlib can't read it)"""
@@ -149,29 +189,33 @@ class SigMFSink:
     datatype: the SigMF core:datatype written ("cf32_le" default; integer types are scaled from [-1, 1) and clipped).
     Fs, cf: the recording's; else the first block's. annotations: added to the metadata. context: how the samples were
     received (a pysdrlib RxContext, kept as `pysdrlib:rx`); else the first block's stream's (`stream.rx`), marked undone
-    when its source conjugated them"""
+    when its source conjugated them. From blocks (rp.Data) also: a capture where cf changes (a retune), an annotation
+    where samples are missing (a radio's overrun); another sample rate is refused. core:datetime: when the first block
+    was written"""
     def __init__(self, path, Fs=None, cf=None, datatype="cf32_le", description=None, annotations=(), context=None):
         self.meta_path, self.data_path = _paths(path)
         self.datatype, self.Fs, self.cf, self.description = datatype, Fs, cf, description
         self.context = context
         self.dtype, self.complex = dtype_of(datatype)
         self.annotations = list(annotations)
+        self.captures = [] # past the first: (first sample, cf)
         self.count = 0
+        self._followed, self._datetime = Followed(), None
         self._f = open(self.data_path, "wb")
 
     def write(self, data):
         from ..base.data import _Data
+        if self._datetime is None:
+            self._datetime = now()
         if isinstance(data, _Data):
-            if self.Fs is None:
-                self.Fs = data.Fs
-            if self.cf is None:
-                self.cf = data.cf
-            if self.context is None and data.meta.stream.rx is not None: # How the source received: kept, and whether
-                st = data.meta.stream                                     # its samples were put right (`undone`)
-                self.context = st.rx
-                if st.rx_conjugated and not getattr(st.rx, "undone", False):
-                    import dataclasses
-                    self.context = dataclasses.replace(st.rx, undone=True)
+            retuned, missing = self._followed.take(data)
+            self.Fs = self._followed.Fs if self.Fs is None else self.Fs
+            self.cf = self._followed.cf if self.cf is None else self.cf
+            self.context = self._followed.context if self.context is None else self.context
+            if retuned is not None:
+                self.captures.append((self.count, retuned))
+            if missing:
+                self.annotations.append(missing_note(self.count, missing))
         x = np.asarray(data.data if isinstance(data, _Data) else data)
         parts = np.stack((x.real, x.imag), axis=-1).reshape(-1) if self.complex else np.real(x).reshape(-1)
         if self.dtype.kind in "iu":
@@ -194,8 +238,12 @@ class SigMFSink:
             from pysdrlib.file.sigmf import EXTENSION_VERSION
             g["core:extensions"] = [{"name": "pysdrlib", "version": EXTENSION_VERSION, "optional": True}]
             g["pysdrlib:rx"] = self.context.json()
-        meta = {"global": g, "captures": [{"core:sample_start": 0, "core:frequency": float(self.cf or 0.0)}],
-                "annotations": self.annotations}
+        first = {"core:sample_start": 0, "core:frequency": float(self.cf or 0.0)}
+        if self._datetime is not None:
+            first["core:datetime"] = self._datetime
+        captures = [first] + [{"core:sample_start": at, "core:frequency": float(cf)} for at, cf in self.captures]
+        meta = {"global": g, "captures": captures,
+                "annotations": sorted(self.annotations, key=lambda a: a["core:sample_start"])}
         self.meta_path.write_text(json.dumps(meta, indent=2) + "\n")
 
     def __enter__(self):

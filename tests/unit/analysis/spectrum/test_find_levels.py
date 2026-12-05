@@ -1,5 +1,7 @@
 """rp.analysis.spectrum.boxes.read: the finder's level reading (find(...)), and the Finder streaming it:
 a region kept from step to step, signals not found again held stale, bursts as Burst"""
+import tracemalloc
+
 import numpy as np
 import pytest
 
@@ -103,3 +105,30 @@ def test_bursts_are_bursts():
     assert b[0].duty == pytest.approx(0.5, abs=0.1) and len(b[0].bursts) == 8
     assert b[0].last == b[0].bursts[-1] and b[0].period == pytest.approx(2*(N//16)/Fs, rel=0.05)
     assert not any(isinstance(s, Burst) for s in sv if s.mid < 0)
+
+def test_a_followed_stream_does_not_grow():
+    """Every step's arrays are freed (numpy 2.3 kept those whose view was given to cumsum as `out`)"""
+    r = np.random.default_rng(0)
+    x = (r.standard_normal(2**14) + 1j*r.standard_normal(2**14)).astype(np.complex64)
+    f = Finder(1e6, nfft=256, frames=64)
+    for _ in range(20):
+        f.step(x)
+    tracemalloc.start()
+    try:
+        for _ in range(10):
+            f.step(x)
+        had = tracemalloc.get_traced_memory()[0]
+        for _ in range(40):
+            f.step(x)
+        assert tracemalloc.get_traced_memory()[0] - had < 4e6 # (a leak: about 40 MB)
+    finally:
+        tracemalloc.stop()
+
+def test_a_band_s_level_over_the_floor():
+    r = np.random.default_rng(0)
+    n, Fs = 2**18, 1e6
+    x = (r.standard_normal(n) + 1j*r.standard_normal(n)) + 3*np.exp(2j*np.pi*0.2*np.arange(n))
+    f = Finder(Fs, nfft=1024, frames=64)
+    assert f.level(2e5, 1e3) is None
+    f.step(x.astype(np.complex64))
+    assert f.level(2e5, 1e3) > 20 and abs(f.level(-2e5, 2e4)) < 1.5 and abs(f.level(-2e5, 1.0)) < 3

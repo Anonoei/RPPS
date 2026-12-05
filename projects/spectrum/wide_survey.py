@@ -14,14 +14,13 @@ Two antennas, or two times of day, will differ: bursty emitters (Wi-Fi, BLE, int
 """
 import argparse
 import collections
-import os
 import sys
 import time
 
 import numpy as np
 from rpps.math import percentile_filter
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import radio_io
 
 FS = 20e6; STEP = 16e6; NFFT = 2**14
@@ -57,7 +56,7 @@ def sweep(sdr, lo, hi, gain=None):
     return np.concatenate(frs), np.concatenate(dbs)
 
 def do_sweep(prefix, lo, hi, gain=None):
-    os.makedirs(os.path.dirname(os.path.abspath(prefix)), exist_ok=True)
+    Path(prefix).resolve().parent.mkdir(parents=True, exist_ok=True)
     sdr = radio_io.open_radio(cf=100e6); sdr.start_rx()
     try:
         for k, shift in ((1, 0.0), (2, 8.0)):

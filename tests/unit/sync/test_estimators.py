@@ -84,6 +84,20 @@ def test_noise_alone_acquires_nothing():
     _, s = run(np.repeat(x, 4), lambda: [rp.sync.time.OerderMeyr(window=0)])
     assert s.est["timing"]["windows"] <= 2 # (a window can pass the gate by chance)
 
+def test_timing_starts_right_where_a_signal_begins_after_noise():
+    """The window a signal starts in is part noise: a clock rate from a noise half locks the loop a symbol a window off
+    (244 or 488 ppm), and every frame after it fails. Over onsets through a window and 8 seeds, no rate past 60 ppm"""
+    worst = []
+    for seed in range(8):
+        rng = np.random.default_rng(seed)
+        x = qpsk_wave(20000, seed)
+        for onset in range(0, 8192, 1024):
+            noise = 0.05*(rng.normal(size=16384 + onset) + 1j*rng.normal(size=16384 + onset))
+            y = np.concatenate((noise, x)).astype(np.complex64)
+            _, s = run(y, lambda: [rp.signal.filters.load(f"pulse/{RRC}"), rp.sync.time.OerderMeyr(window=0)])
+            worst.append(abs(s.est["timing"]["ppm"]))
+    assert max(worst) < 60
+
 @pytest.mark.parametrize("seed", [0, 3])
 def test_mpower_acquires_from_several_windows_when_one_shows_nothing(seed):
     """8PSK at 8 dB under M = 8: one 1024-symbol window never shows the line (0 of 20 seeds); 16384 symbols together
@@ -235,20 +249,25 @@ def test_80211b_from_raw_samples():
     p = rp.profile.load("ieee80211b/long")
     rng = np.random.default_rng(1)
     packets = [rng.integers(0, 2, 8*n).astype(bool) for n in (300, 120, 500)]
-    tx, s, w = p.tx(), None, []
-    for i, (b, r) in enumerate(zip(packets, [20, 10, 20])):
-        d = rp.Data(b, Fs=1e6, sps=1, stream=s, flush=i == 2)
-        s = d.stream
-        o = tx(d, fields={"signal": r})
-        w.append(o.data)
-    o.data = np.concatenate(w)
+    o = p.tx()([rp.Data(b, Fs=1e6, sps=1) for b in packets], fields=[{"signal": r} for r in (20, 10, 20)], flush=True)
     x = impaired(o, 36e3, 20000) # a HackRF 15 ppm off at 2.4 GHz
-    data = np.concatenate(packets)
-    got, st = receive(p, x, o.Fs)
-    assert len(got) == len(data) and np.array_equal(got[:-2], data[:-2]) # (the stream's end clips its last symbol)
-    assert [f["signal"] for _, f, _ in st.control.fields("plcp") if "bits" in f] == [20, 10, 20]
-    got2, _ = receive(p, x, o.Fs, [9973]*(len(x)//9973) + [len(x) % 9973])
-    assert np.array_equal(got2, got)
+
+    def bursts(cuts): # a block a packet, each a stream of its own
+        r, st, out, i = p.rx(), None, [], 0
+        for k, n in enumerate(cuts):
+            d = rp.Data(x[i:i + n], Fs=o.Fs, sps=4, stream=st, flush=k == len(cuts) - 1)
+            st, i = d.stream, i + n
+            out += r(d)
+        return out
+
+    got = bursts([len(x)])
+    assert len(got) == len(packets)
+    for g, data, r in zip(got, packets, (20, 10, 20)):
+        bits = np.asarray(g.data).astype(bool)
+        assert len(bits) == len(data) and np.array_equal(bits[:-2], data[:-2]) # (a burst's end may clip its last symbol)
+        assert [f["signal"] for _, f, _ in g.stream.control.fields("plcp") if "signal" in f] == [r]
+    cut = bursts([9973]*(len(x)//9973) + [len(x) % 9973])
+    assert len(cut) == len(got) and all(np.array_equal(a.data, b.data) for a, b in zip(cut, got))
 
 def test_find_rate():
     rng = np.random.default_rng(0)

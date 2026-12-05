@@ -15,7 +15,7 @@ python tools/builder.py -c      # build the C++ kernels in place (rpps._native)
 python -m pytest -n auto -m "not slow"                                     # what CI runs
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"    # the Python loops
 python tools/builder.py -d      # docs: API, profile pages + llms files (tools/gen_docs.py), zensical --strict
-python -m rpps ls [resource]    # shipped definitions; also: show, graph, steps, rx, tx, survey, profile, solve, fmt
+python -m rpps ls [resource]    # shipped definitions; also: show, graph, steps, rx, tx, survey, identify, fmt
 python -m rpps check <profile or file.json> [--loopback]    # every mistake of a definition at once
 python -m rpps cache                # the config as one local file (slow storage); cache status / clear
 python -m rpps bench                # measure this machine and report (CPU, GPUs, storage); changes nothing
@@ -73,6 +73,7 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 | What package X holds, and its rules | `src/rpps/X/__init__.py` docstring (`help(rpps.X)`) |
 | Sync methods, feedforward rules | `rpps.sync` |
 | Profile features (bursts, branches, grids, messages, kinds, requires) | `rpps.profile`; header-driven control: `rpps.profile.control` |
+| What else a profile can say (before adding a feature) | the table in `rpps.profile`; `python -m rpps keys profile` |
 | Step kinds a profile can name, and their keys | `rpps.profile.steps`, `python -m rpps steps [category kind method]` |
 | Definition format, names, `extends`, tags, named config paths | `docs/guide/definitions.md` |
 | Which blind tool answers which question | `rpps.analysis` |

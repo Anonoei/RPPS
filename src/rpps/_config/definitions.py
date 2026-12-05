@@ -14,7 +14,7 @@ def read(path):
     if obj.get("abstract"):
         raise ConfigError(f"{path}: abstract (a parent for other definitions to extend), load one of its children")
     return obj
-_CHOSEN_KEYS = ("branch", "from", "default", "blind", "comment", "when", "branches")
+_CHOSEN_KEYS = ("branch", "from", "default", "identify", "comment", "when", "branches")
 
 def chosen_branches(obj, where="definition"):
     """`obj` with each branch step that says "from" written out as what it stands for: a param of the branch's name whose
@@ -24,7 +24,7 @@ def chosen_branches(obj, where="definition"):
         {"branch": "psk", "from": "mod", "default": "qpsk",
          "branches": {"qpsk": [...], "8psk": [...]}}
 
-    "default": the branch taken otherwise (the first where not said); "blind": false: a search leaves it there; "when"
+    "default": the branch taken otherwise (the first where not said); "identify": false: a search leaves it there; "when"
     holds for every step in it. Unlike a branch step without "from" (rpps.profile.branch), which runs them all, it may
     be anywhere in the chain, and a branch may have no steps. Nothing to do: `obj` itself"""
     steps = obj.get("steps")
@@ -71,7 +71,7 @@ def _written_out(step, params, where):
     if default not in chains:
         raise ConfigError(f"{where}: its default {default!r} is not one of the branches {list(chains)}")
     params[name] = {"default": default, "from": step["from"], "choices": {k: {"branch": k} for k in chains},
-                    **{k: step[k] for k in ("blind", "comment") if k in step}}
+                    **{k: step[k] for k in ("identify", "comment") if k in step}}
     out = []
     for choice, chain in chains.items():
         for x in _branched(chain, params, where):

@@ -6,6 +6,11 @@ Each is read where it is used, so a change takes effect at the next call. It hol
 workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
 """
 
+class spread: # rpps.sync.spread
+    WINDOW = 64 # Symbols a window's offset is estimated over
+    GATE = 2.0  # The best offset's despread energy over the median offset's, to count (noise alone: about 1.3 over 64 symbols)
+    HOLD = 1.15 # What it must beat the offset in use by, to move (802.15.4's codes are shifts of each other: 1.28 at 2 off)
+
 class acquire: # rpps.sync.acquire
     FIT_MIN = 12.5     # dB: the fit's winner reading over this is scored by the fit, else by M2M4 (measured: 12 dips at
                        # 8 dB, where the leaning fit over-reads, 14 at 14-16 dB, where M2M4 fades)
@@ -41,6 +46,7 @@ class matrack: # rpps.sync.time.matrack
     GPU_MIN = 49152 # Samples held in a call from which "gpu" filters and reads on the GPU (break-even 32k on 5 AMD GPUs)
 
 class om: # rpps.sync.time.om
+    HALVES = 0.5 # The first window's halves give the clock's starting rate when the weaker line is this share of the stronger
     GPU_MIN = 1 << 19 # Samples held in a call from which "gpu" sums and reads on the GPU (break-even 230k to 500k on 5 AMD GPUs)
 
 class pattern_search: # rpps.sync.pattern_search

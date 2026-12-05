@@ -1,4 +1,4 @@
-"""`save`: what `solve` found, as definitions and, where every layer can be run, a profile"""
+"""`save`: what `bits` found, as definitions and, where every layer can be run, a profile"""
 import numpy as np
 
 from ... import _config
@@ -6,7 +6,7 @@ from ... import _config
 LSB = [7, 6, 5, 4, 3, 2, 1, 0] # A byte's bits, last first
 
 def save(layers, name, dest=None, mod=None, overwrite=False, frames=None):
-    """Save `solve`'s layers [(hypothesis, Guess or None)]: each guessed definition as <folder>/guess/<name> (a second one
+    """Save `bits`'s layers [(hypothesis, Guess or None)]: each guessed definition as <folder>/guess/<name> (a second one
     of a folder <name>_2), and, when every layer can be run, the profile guess/<name> that decodes the bits, with the
     steps that align each layer where its words start (`sync skip`, an inversion, a byte's bits turned round). Returns
     (files, why): the files written, the profile last, and why there is no profile (None when there is one)
@@ -47,7 +47,7 @@ def save(layers, name, dest=None, mod=None, overwrite=False, frames=None):
             if st.get("name") == _LSB_STEP:
                 if not any(f.stem == f"{key}_lsb" for f in files):
                     write("interleave", "interleave", f"block/guess/{key}_lsb",
-                          {"type": "block", "comment": "each byte's bits, last first (found by rpps.analysis.identify.solve)",
+                          {"type": "block", "comment": "each byte's bits, last first (found by rpps.analysis.identify.bits)",
                            "map": "from", "perm": LSB})
                 st = {**st, "name": f"block/guess/{key}_lsb"}
             steps.append(st)
@@ -56,7 +56,7 @@ def save(layers, name, dest=None, mod=None, overwrite=False, frames=None):
     elif not why and len(steps) == front:
         why.append("no layer is a step")
     if not why:
-        obj = {"comment": "found by rpps.analysis.identify.solve: " + ", ".join(h.name for h, _ in layers),
+        obj = {"comment": "found by rpps.analysis.identify.bits: " + ", ".join(h.name for h, _ in layers),
                **({"define": define} if define else {}), "steps": steps}
         write("profile", "profile", f"guess/{key}", obj)
     return files, "; ".join(why) or None

@@ -32,7 +32,7 @@
         "16qam": {"v": 4},
         "64qam": {"v": 6}
       },
-      "blind": false,
+      "identify": false,
       "comment": "learned from the TPS at acquisition, which drives it from then on"
     },
     "rate": {
@@ -44,7 +44,7 @@
         "5/6": {"conv": "k7_171_133/5_6"},
         "7/8": {"conv": "k7_171_133/7_8"}
       },
-      "blind": false,
+      "identify": false,
       "comment": "learned from the TPS at acquisition, which drives it from then on"
     },
     "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
@@ -53,6 +53,7 @@
     "baud": "64e6/7/mode.n",
     "Fs": "64e6/7",
     "bw": "7.61e6",
+    "min_bw": "bw/4",
     "min_samples": "Fs*0.1",
     "comment": "baud: the subcarrier spacing (8 MHz channels)"
   },

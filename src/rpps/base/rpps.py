@@ -108,6 +108,7 @@ class Pipe:
     __array_ufunc__ = None # numpy defers to the operators here instead of broadcasting over the object
     CATEGORY = None # The rpps.base.types.Category of what it does (stages without one count as SIGNAL)
     SCOPE = STREAM  # STREAM or FRAME: where its state lives (see above)
+    STREAM_FLAGS = () # Attributes that say a stream (or frame) is starting: a runner's reset() puts them back as built
     SCOPE_NEEDS = () # FRAME only while a control drives these parameters (a scrambler restarts at a frame start by `length`)
 
     def takes(self, encode):

@@ -71,6 +71,8 @@ def resolve(obj, params=None, name="definition", strict=True):
             raise ConfigError(f"{name}: derive {k!r} is a parameter's name")
         values[k] = evaluate(e, values, f"{name}: derive {k}")
     out = _subst(obj, values, name)
+    if isinstance(out.get("controls"), dict):
+        out = {**out, "controls": _conditional(out["controls"], values, name)}
     if decl: # The filled-in definition says what it was given: `declared` of it gives the values used, not the defaults
         out = dict(out)
         out["params"] = {k: ({**v, "default": values[k]} if isinstance(v, dict) else values[k]) for k, v in obj["params"].items()}
@@ -138,6 +140,11 @@ def chosen(obj, values, name="definition"):
                 if f != "comment":
                     out[f"{k}.{f}"] = v
     return out
+
+def _conditional(entries, values, name):
+    """A profile's "controls" with the entries whose "when" does not hold left out (a chosen branch's)"""
+    return {k: ({a: b for a, b in x.items() if a != "when"} if isinstance(x, dict) else x) for k, x in entries.items()
+            if not (isinstance(x, dict) and "when" in x) or evaluate(x["when"], values, name)}
 
 def _uses_params(v):
     if isinstance(v, dict):

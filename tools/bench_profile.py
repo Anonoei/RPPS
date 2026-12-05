@@ -70,7 +70,7 @@ def sig_dvbs2(name, rng, seconds):
 
 def sig_bits(rate):
     def make(name, rng, seconds):
-        return _stream(name, rng.integers(0, 2, max(8*400, int(seconds*rate)//8*8)).astype(bool))
+        return _stream(name, rng.integers(0, 2, max(8*400, int(seconds*rate)//8*8)).astype(bool), Fs=rate)
     return make
 
 def sig_ccsds(name, rng, seconds):
@@ -96,6 +96,12 @@ def sig_ble(name, rng, seconds):
     o = p.tx()([rp.Data(d, Fs=1e6, sps=1) for d in pdus], fields={"type": 2, "txadd": 1}, flush=True)
     return p, np.asarray(o.data), o.Fs, o.meta.sps, 8*30*len(pdus)
 
+def sig_80211b(name, rng, seconds):
+    p = rp.profile.load(name)
+    pk = [rng.integers(0, 2, 8*100).astype(bool) for _ in range(max(5, int(seconds/1e-3)))] # 192 us PLCP, 400 at 2 Mb/s
+    o = p.tx()([rp.Data(d, Fs=1e6, sps=1) for d in pk], fields={"signal": 20}, flush=True)
+    return p, np.asarray(o.data), o.Fs, o.meta.sps, 8*100*len(pk)
+
 def sig_lte(name, rng, seconds):
     from rpps.grid import lte
     sib = np.random.default_rng(1).integers(0, 2, 224).astype(np.uint8)
@@ -120,7 +126,7 @@ SIGNALS = {
     "dvbs2/normal": sig_dvbs2,
     "dvbs2/ts": sig_dvbs2,
     "ieee80211b/1m": sig_bits(1e6),
-    "ieee80211b/long": sig_bits(1e6),
+    "ieee80211b/long": sig_80211b,
     "ieee802154/2450": sig_bits(250e3),
     "lte/downlink": sig_lte,
     "nr/downlink": sig_nr,

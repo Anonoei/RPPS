@@ -275,6 +275,17 @@ class Finder:
                 if held >= 2:
                     self._refit_now()
 
+    def level(self, offset, width):
+        """The band's mean over the floor [dB] in the frames now held, offset +- width/2 [Hz from the centre]; None
+        before the floor is fitted"""
+        if self._fit is None or not len(self._P):
+            return None
+        df = self.Fs/self.nfft
+        lo = min(max(int(np.ceil((offset - width/2)/df)) + self.nfft//2, 0), self.nfft - 1)
+        hi = max(min(int(np.floor((offset + width/2)/df)) + self.nfft//2 + 1, self.nfft), lo + 1)
+        mean = self._sum[lo:hi]/len(self._P)/self._fit.floor[lo:hi]
+        return float(10*np.log10(max(float(np.mean(mean)), 1e-12)))
+
     def step(self, block):
         """Take a block of samples; the Survey of the frames now held (None while there are fewer than 2)"""
         x = np.asarray(block, np.complex64)

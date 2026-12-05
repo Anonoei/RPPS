@@ -1,6 +1,7 @@
 """What several commands share: arguments, parameters, sources (rpps.cli)"""
 import contextlib
 import json
+import sys
 import textwrap
 
 # name -> (title, function of the rpps module giving {group: [names]}). Static, so --help needs no import of rpps
@@ -66,7 +67,7 @@ def _configured(rp, args):
         rp.set_effort(args.effort)
     narrow = {}
     if only:
-        from rpps.analysis.signal_profile._run import _path_name
+        from rpps.analysis.identify.capture._run import _path_name
         narrow["paths"] = [_path_name(d) for d in args.config]
     if getattr(args, "tags", None):
         narrow["tags"] = args.tags.split(",")
@@ -83,10 +84,12 @@ def _capture_args(p, optional=False, radio=False):
     p.add_argument("file", **({"nargs": "?"} if optional or radio else {}),
                    help="capture: raw samples, .npy, or a SigMF recording" + (" (or --device)" if radio else ""))
     p.add_argument("--fs", type=float, help="sample rate [Hz] (a SigMF recording says its own)")
-    p.add_argument("--fmt", default="cf32", help="sample format, see rp.source.formats.ls() (default: cf32; a gqrx .cs16 is ci16t)")
+    p.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// stream, see rp.source.formats.ls() (default: "
+                   "cf32; a gqrx .cs16 is ci16t)")
     p.add_argument("--cf", type=float, default=0.0, help="centre frequency [Hz] (default: 0)")
     if radio:
-        p.add_argument("--device", help="read a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL)")
+        p.add_argument("--device", help="read a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL), "
+                       "tcpiq://host:port (a sender of raw I/Q to connect to) or tcpiq://:port (listen for one)")
         p.add_argument("--gain", type=float, default=None, help="--device: receive gain, a fraction 0-1 of its range")
 
 def _options(p, search=False):
@@ -104,10 +107,26 @@ def _source(rp, args):
         return _capture(rp, args)
     if args.file is not None:
         raise ValueError("a capture file or --device, one of them")
+    return _device(rp, args), f"{args.device}: {args.fs/1e6:g} MS/s at {args.cf/1e6:g} MHz"
+
+def _device(rp, args, **kw):
+    """The radio --device names. --fmt: the sample format of a tcpiq:// stream, and of nothing else. ValueError: what
+    is wrong, a device that can't be opened too"""
     if args.fs is None:
         raise ValueError("--device needs --fs")
-    src = rp.source.Device(args.device, cf=args.cf, Fs=args.fs, rx_gain=args.gain)
-    return src, f"{args.device}: {args.fs/1e6:g} MS/s at {args.cf/1e6:g} MHz"
+    if args.device.startswith("tcpiq://"):
+        kw["sample_format"] = args.fmt or "cf32"
+    elif args.fmt is not None:
+        raise ValueError(f"--fmt is not for {args.device} (only a file or a tcpiq:// stream has a sample format to say)")
+    from rpps.source import formats
+    err = formats.pysdrlib().err
+    try:
+        src = rp.source.Device(args.device, cf=args.cf, Fs=args.fs, rx_gain=args.gain, **kw)
+    except (OSError, err.NoDevice, err.Busy, err.NotSupported, err.InvalidValue, err.RemoteError) as e:
+        raise ValueError(f"{args.device}: {e}") from None
+    if args.device.startswith("tcpiq://:"):
+        print(f"listening on port {src.sdr.port} for {kw['sample_format']} samples", file=sys.stderr)
+    return src
 
 def _capture(rp, args, sps=0.0):
     """The source `rpps survey`, `profile` and `rx` read from a file, and what it took it to be, in words"""
@@ -123,5 +142,6 @@ def _capture(rp, args, sps=0.0):
         import numpy as np
         src = rp.source.Memory(np.load(name), Fs=args.fs, cf=args.cf, sps=sps)
         return src, f"{name}: {len(src.samples)} {src.samples.dtype} samples, {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz"
-    return (rp.source.File(args.fmt, name, Fs=args.fs, cf=args.cf, sps=sps),
-            f"{name}: {args.fmt} (--fmt), {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz (--cf)")
+    fmt = args.fmt or "cf32"
+    return (rp.source.File(fmt, name, Fs=args.fs, cf=args.cf, sps=sps),
+            f"{name}: {fmt} (--fmt), {args.fs/1e6:g} MS/s (--fs) at {args.cf/1e6:g} MHz (--cf)")

@@ -1,6 +1,6 @@
 """What long work is doing, as it does it: the events a `progress` callback is given
 
-    rp.analysis.profile(source, progress=print)         # a line an event
+    rp.analysis.identify.signals(source, progress=print)         # a line an event
     def progress(ev):
         if ev.kind == "done":
             show(ev.profile)
