@@ -40,7 +40,7 @@ significant bit first), and the arranged code's `num` and `den` are bits.
 """
 import numpy as np
 
-from ._code import _code
+from .code_type import CodeType
 from .ldpc import ldpc
 from .permutation import permutation
 from .rs import rs
@@ -134,7 +134,7 @@ def message_positions(code):
                          "so a message bit cannot be left out")
     return np.arange(k, dtype=np.int64)
 
-class arranged(_code):
+class arranged(CodeType):
     """A block code with check bits appended (`append`, `extend`), bits not sent (`shorten`, `puncture`), bits sent again
     (`repeat`), all placed (`layout`), masked (`xor`) and padded (`pad`) as sent. `inner`: the code (its encoder), `dec`: what decodes it (default: the code
     itself). `num` and `den` are the message bits and the bits sent (whatever the inner code counts). Decode status is

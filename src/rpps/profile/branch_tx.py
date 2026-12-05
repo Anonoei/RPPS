@@ -35,9 +35,9 @@ What the receiver doesn't say, the branch step's `"tx"` does:
 import numpy as np
 
 from .. import _config
-from ..base.data import Data, _Data
+from ..base.data import Data, DataBlock
 from ..errors import ConfigError
-from .runner import Runner
+from . import blocks
 from .branch import TakeRule, signalled, take_spec, take_index, select_rules
 
 _TX_KEYS = {"frame", "fill", "combine", "plan", "receive_only", "comment"}
@@ -161,13 +161,13 @@ class BranchTxRunner:
             each = list(fields) if isinstance(fields, (list, tuple)) else [fields]*len(frames)
             if len(each) != len(frames):
                 raise ValueError(f"{self.name}: {len(frames)} frames, fields for {len(each)}")
-            for blocks, f in zip(frames, each):
-                if not isinstance(blocks, dict) or set(blocks) - set(self.chains):
+            for given, f in zip(frames, each):
+                if not isinstance(given, dict) or set(given) - set(self.chains):
                     raise ValueError(f"{self.name}: a frame is {{branch: bits}} of the branches {list(self.chains)}")
                 f = dict(f or {})
                 if bad := sorted(k for k in f if k not in self._steps and k != self.step_id):
                     raise ValueError(f"{self.name}: fields are {{step id: {{field: value}}}}: no step {bad}")
-                self._encode(blocks, f)
+                self._encode(given, f)
         elif fields is not None:
             raise ValueError(f"{self.name}: fields go with their frames' data ({{}} for a frame of headers alone)")
         if flush: # What each branch's codes still hold
@@ -311,7 +311,7 @@ class BranchTxRunner:
     def _bits(block):
         if block is None:
             block = np.zeros(0, bool)
-        if isinstance(block, _Data):
+        if isinstance(block, DataBlock):
             block = block.bits() if hasattr(block, "bits") else np.asarray(block.data)
         elif isinstance(block, (bytes, bytearray)):
             block = np.unpackbits(np.frombuffer(bytes(block), np.uint8))
@@ -500,7 +500,7 @@ class BranchTxRunner:
             return Data(np.zeros(0, np.complex64), Fs=self._Fs or self.rate or 1.0)
         if len(out) == 1:
             return out[0]
-        return Runner._join(out)
+        return blocks.join(out)
 
     def _through(self, like, x, flush):
         """Items of whole frames through the trunk, `like` a branch's block saying their form"""

@@ -90,8 +90,10 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 - **No aliases:** a rename or move drops the old name and fixes the callers; one name per definition. The one exception
   is the stable API (`docs/guide/integrating.md`): its old name stays one release, warning, then goes.
 - **Be explicit:** fix a caller rather than loosen a contract check.
-- **Keys are declared** in the change that makes them read: a step's in `rpps/profile/steps/_keys.py`, a definition's in
-  `rpps/_definition_keys.py` (`python -m rpps keys <resource>`).
+- **Private stays private:** no `_name` of another class or package, no new package cycle; operator state of a stream
+  never on the operator (`docs/contributing.md`, Design rules).
+- **Keys are declared** beside the code that reads them, in the change that does: a step's at the end of its builder's
+  module (`rpps/profile/steps/`), a definition's beside its loader's `register_domain` (`python -m rpps keys <resource>`).
 - **Python first, then C++:** write the stage in Python with a block-cut test; move hot loops to `csrc/` behind
   `rpps._accel.native`, keeping the Python loop as the reference the tests compare against. A primitive's kernel goes
   behind a `rpps.math`/`rpps.signal` wrapper that stages share; one stage's loop stays in that stage until a second caller.

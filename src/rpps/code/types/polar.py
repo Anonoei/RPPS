@@ -23,7 +23,7 @@ differs from the hard decisions, or -1 when a CRC-aided decoder found no path th
 import numpy as np
 
 from ... import _accel, _effort
-from ._code import _code, register, as_llr, word_errors
+from .code_type import CodeType, register, as_llr, word_errors
 
 def _check_n(N):
     """N is a power of 2 (what `transform` checks, without building G)"""
@@ -157,7 +157,7 @@ def _scl(L, frozen, size):
     return _take(state["u"], order), np.take_along_axis(state["pm"], order, axis=1)
 
 @register("polar")
-class polar(_code):
+class polar(CodeType):
     """A polar code (see the module): `info` the information positions, `crc` the CRC the last bits of the message carry"""
     soft = True
 

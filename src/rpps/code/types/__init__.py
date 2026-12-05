@@ -1,6 +1,6 @@
 """Code types: the FEC encoders and decoders the definitions in config/fec and config/interleave build
 
-A code type subclasses `rpps.code.types._code._code` and defines `_decode(x, ...) -> (output, errors per codeword or
+A code type subclasses `rpps.code.CodeType` and defines `_decode(x, ...) -> (output, errors per codeword or
 None)`, keeping nothing of the call on itself, so one loaded (cached) code decodes on several threads at once. Soft or
 path outputs are methods that return them too (`app` of BCJR and turbo, `paths` of fsm), never attributes.
 
@@ -49,7 +49,7 @@ word is not an accident of the noise (`soft`: the information density, or the me
 
 Taking decoded signals out of the samples, to decode what they cover, is `rpps.sync.cancel`.
 """
-from ._code import REGISTRY, register
+from .code_type import CodeType, REGISTRY, register
 from .bchgf import bchgf
 from .ira import ira_checks, ira_encode
 from .conv import conv

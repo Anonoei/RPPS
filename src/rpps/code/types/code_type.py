@@ -28,7 +28,7 @@ def word_errors(received_hard, decided, ok=None):
         out[~np.asarray(ok, dtype=bool)] = -1
     return out
 
-class _code:
+class CodeType:
     """A code implementation. `decode(x, status=True)` returns the decode's status with its output: per codeword, the
     number of bits (symbols for Reed-Solomon) corrected, or -1 where the word could not be decoded; None for a decoder
     without codewords (Viterbi, BCJR, an interleaver). Nothing of a decode is kept on the code, so one loaded code can

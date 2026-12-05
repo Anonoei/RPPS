@@ -32,6 +32,14 @@ def _load(name, obj):
         return scrambler.Feedthrough.load(name, obj)
     raise ConfigError(f"scramble {name}: no type {t!r} (have additive, feedthrough)")
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("scramble", {"sequence": "str|dict! the sequence XOR'd in", "frame": "dict restarts by frame", "period": "int bits it repeats",
+    "recover": "any recover the seed", "seed_component": "int which sequence a seed seeds",
+    "pass": "list positions of the period the sequence leaves as they are", "offset": "int where in the sequence it starts"}, "additive")
+_config.declare_definition("scramble", {"poly": "list! the polynomial's exponents", "register": "str!{fibonacci,galois_left,galois_right} the register",
+    "seed": "list|int|str! its start"}, "feedthrough")
+
 DOMAIN = _config.register_domain("scramble", {"scramble": _load})
 
 def ls(blind=False):

@@ -57,7 +57,7 @@ class Channels:
         else:
             i = DeviceIn(SAMPLES, self.block, self.Fs, sps or 1)
             for k, slot in enumerate(slots):
-                if messages and k in runner._units and k != len(slots) - 1:
+                if messages and k in runner.units and k != len(slots) - 1:
                     self._why = f"{slot.how}{slot.op} cuts the messages"
                     break
                 f = device_form(slot.how, slot.op, i, gpu, self.channels)
@@ -68,7 +68,7 @@ class Channels:
                 self._device_steps.append(f"{slot.how}{slot.op}")
                 i = f.out
         n = len(self._forms)
-        if messages and n and n == len(slots) and n - 1 in runner._units:
+        if messages and n and n == len(slots) and n - 1 in runner.units:
             self._cutter = Cutter(runner, slots[n - 1], self.channels)
         self._host_steps = [f"{s.how}{s.op}" for s in slots[n:]] if slots else [str(runner)]
         self._kind = self._forms[-1].out.kind if n else None

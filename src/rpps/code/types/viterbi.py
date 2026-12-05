@@ -1,12 +1,12 @@
 import numpy as np
 
 from ... import _accel
-from ._code import _code, register, as_llr
+from .code_type import CodeType, register, as_llr
 from .conv import termination_of, generators_of
 from .trellis import Trellis
 
 @register("viterbi")
-class viterbi(_code):
+class viterbi(CodeType):
     """Viterbi decoder for feed-forward convolutional codes (rate 1/n, any constraint length)
 
     generator: (n, K) taps. `generator[j][i]` multiplies the input delayed by i, the same convention as `conv`

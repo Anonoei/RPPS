@@ -92,8 +92,8 @@ def _configured(rp, args):
         rp.set_effort(args.effort)
     narrow = {}
     if only:
-        from rpps.analysis.identify.capture._run import _path_name
-        narrow["paths"] = [_path_name(d) for d in args.config]
+        from rpps.analysis.identify.capture import config_path_name
+        narrow["paths"] = [config_path_name(d) for d in args.config]
     if getattr(args, "tags", None):
         narrow["tags"] = args.tags.split(",")
     return rp.selecting(**narrow) if narrow else contextlib.nullcontext()

@@ -2,12 +2,12 @@ import numpy as np
 
 from ... import _accel
 from ...base.device import bits_of, BITS
-from ._code import _code, register
+from .code_type import CodeType, register
 from ...math import cyclic
 from ...math.gf import GF
 
 @register("rs")
-class rs(_code):
+class rs(CodeType):
     """Reed-Solomon code over GF(2^m), shortened to (n, k): symbols are bytes for m=8
 
     poly: field polynomial (0x11D). fcr/prim: first consecutive root and primitive element power of the generator

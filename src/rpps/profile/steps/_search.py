@@ -1,7 +1,7 @@
 """The pattern search steps: `{"sync": "search"}` (a block per detection) and `{"sync": "follow"}` (a spreading code)"""
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, register_step, _need, _given
+from ._core import STAGE, register_step, _need, _given, ARGS, BW, BURST_TX, declare_steps
 
 def _patterns(spec, where):
     """The pattern a step names: "sequence" (a pattern definition) with "args"; "indices": {parameter: [values]}, the
@@ -59,3 +59,17 @@ def _follow(kind, spec, rep, ctx):
     except ValueError as e:
         raise ConfigError(f"{where}: {e}") from None
     return [(STAGE, op)], [], Rep.SAMPLES
+
+# ---- the keys these steps take (rpps._config.Key), checked when a profile loads
+
+_PATTERN = {"sequence": "str! the pattern definition", "args": ARGS, "indices": "dict {param: [values]} searched together",
+    "freq": "float|list offset, or [low, high] [Hz]", "step": "float frequency step [Hz]", "pfa": "float false alarms",
+    "window": "int periods integrated"}
+
+declare_steps("sync",
+    search={**_PATTERN, "drift": "float|list frequency drift [Hz/s]", "drift_step": "float", "limit": "int detections",
+    "data": "bool|int data follows", "length": "int the block's length", "guard": "float after it",
+    "derotate": "bool take off offset and drift", "normalize": "bool scale", "rep": "str{samples,symbols} given",
+    **BURST_TX},
+    follow={**_PATTERN, "spacing": "float correlator spacing", "bw": BW, "misses": "int before it searches again",
+    "output": "str{prompt,samples} given", "samples": "int", "sps": "int samples a chip", "carrier": "any carrier loop"})

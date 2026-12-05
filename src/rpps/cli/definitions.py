@@ -70,7 +70,7 @@ def cmd_keys(args):
         print("Resources (rpps keys <resource> [<type>]):  profile, " + ", ".join(D._title(*k) for k in D.kinds()))
         return 0
     if args.resource == "profile":
-        from rpps.profile._schema import keys_text
+        from rpps.profile import keys_text
         print(keys_text(width), end="")
         return 0
     try:

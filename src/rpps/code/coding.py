@@ -7,6 +7,7 @@ import threading
 import time
 import weakref
 from collections import OrderedDict
+import copy
 import numpy as np
 
 from ..logger import Logger
@@ -120,6 +121,12 @@ class Coding(base.rpps.Pipe):
     def mark_frame(self):
         """A frame starts here: a codeword never spans two"""
         self._restart = True
+
+    def fresh_copy(self):
+        """An operator of its own sharing this one's codes, with no frame start pending"""
+        op = copy.copy(self)
+        op._restart = False
+        return op
 
     def _frame_start(self, data, ctx, enc):
         """At a frame start, drop the part of a codeword the last frame left (a frame cut short), and report it"""

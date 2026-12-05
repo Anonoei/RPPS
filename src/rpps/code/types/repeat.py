@@ -1,10 +1,10 @@
 import numpy as np
 
-from ._code import _code, register
+from .code_type import CodeType, register
 
 
 @register("repeat")
-class repeat(_code):
+class repeat(CodeType):
     soft = True
 
     def __init__(self, log, count):

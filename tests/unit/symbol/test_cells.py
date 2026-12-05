@@ -147,14 +147,14 @@ def test_a_stage_hands_weights_on_only_when_it_says_so():
         d + Short()
 
 def test_a_profile_runner_keeps_weights_through_its_cuts():
-    from rpps.profile.runner import Runner
+    from rpps.profile import blocks
     d = rp.Data(cells(20), sps=1)
     d.weights = np.arange(20, dtype=np.float32)
-    a, b = Runner._slice(d, 0, 7, {}, False), Runner._slice(d, 7, 20, {}, False)
-    assert np.array_equal(Runner._join([a, b]).weights, d.weights)
+    a, b = blocks.cut(d, 0, 7, {}, False), blocks.cut(d, 7, 20, {}, False)
+    assert np.array_equal(blocks.join([a, b]).weights, d.weights)
     b.weights = np.stack((b.weights, b.weights), axis=1)
     a.weights = None
-    j = Runner._join([a, b]).weights
+    j = blocks.join([a, b]).weights
     assert j.shape == (20, 2) and (j[:7] == 1).all() and np.array_equal(j[7:], b.weights)
 
 def test_a_profile_names_them_as_class_steps():

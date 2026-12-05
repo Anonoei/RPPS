@@ -67,7 +67,7 @@ T_PROFILE, T_KIND, T_CHECK, T_CRC_OK, T_SAMPLE, T_TIME, T_FREQ, T_QUALITY, T_DLT
 
 def rpps_header(p):
     """RPPS's header for a Packet: TLVs (type 1 byte, length 2 bytes big endian), then the packet's bytes"""
-    from ..link.capture import _quality, _text
+    from ..link.capture import plain_quality, field_text
     def tlv(t, v):
         return struct.pack(">BH", t, len(v)) + v
     out = tlv(T_PROFILE, p.profile.encode()) + tlv(T_KIND, str(p.kind).encode())
@@ -79,14 +79,14 @@ def rpps_header(p):
         out += tlv(T_TIME, struct.pack(">d", float(p.time)))
     if p.freq:
         out += tlv(T_FREQ, struct.pack(">d", float(p.freq)))
-    q = _quality(p.quality)
+    q = plain_quality(p.quality)
     if q is not None:
         out += tlv(T_QUALITY, struct.pack(">d", q))
     out += tlv(T_DLT, struct.pack(">H", p.linktype.dlt))
     if p.linktype.dissector:
         out += tlv(T_DISSECTOR, p.linktype.dissector.encode())
     if p.fields:
-        out += tlv(T_FIELDS, json.dumps({k: _text(v) for k, v in p.fields.items()}).encode())
+        out += tlv(T_FIELDS, json.dumps({k: field_text(v) for k, v in p.fields.items()}).encode())
     return RPPS_MAGIC + struct.pack(">BH", RPPS_VERSION, 7 + len(out)) + out + p.data
 
 class PcapSink:

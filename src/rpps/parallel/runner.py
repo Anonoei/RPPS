@@ -27,6 +27,7 @@ import numpy as np
 
 from ..base.rpps import FLUSH
 from ..errors import StreamError
+from ..profile import blocks
 from ..profile.runner import Runner
 from ..profile.steps import STAGE
 from ..sync.quality import Monitor
@@ -96,9 +97,9 @@ class ParallelRunner(Runner):
         drives and that publish none of the controls, so nothing after them reaches back. 0: none, the front is one"""
         if self.span is not None: # (a re-run takes checkpoints of what every step estimated)
             return 0
-        held = [self.stop, *self._units]
+        held = [self.stop, *self.units]
         held += [self._header_slot(e) for e in self.entries.values()]
-        held += [i for e in self.entries.values() for sid in e.drive for i in self._step_slots.get(sid, [])]
+        held += [i for e in self.entries.values() for sid in e.drive for i in self.step_slots.get(sid, [])]
         # (a message carries the quality measured last: the monitor stays with the steps that emit them)
         held += [i for i, s in enumerate(self.slots) if s.how != STAGE or isinstance(s.op, Monitor)]
         return min(held)
@@ -112,11 +113,11 @@ class ParallelRunner(Runner):
             return super()._call(data, fields)
         # (the last piece takes the rest: none shorter than a block)
         cuts = list(range(0, len(data) - block + 1, block)) + [len(data)]
-        pieces = [self._slice(data, a, b, data.ctx, data.flush and b == len(data)) for a, b in zip(cuts[:-1], cuts[1:])]
+        pieces = [blocks.cut(data, a, b, data.ctx, data.flush and b == len(data)) for a, b in zip(cuts[:-1], cuts[1:])]
         k = self.ahead
         if k and all(ch.hop >= k and min((*ch.fwd, *ch.back), default=k) >= k for ch in self.changes):
-            return self._join(self._overlapped(pieces))
-        return self._join([super(ParallelRunner, self)._call(piece, fields) for piece in pieces])
+            return blocks.join(self._overlapped(pieces))
+        return blocks.join([super(ParallelRunner, self)._call(piece, fields) for piece in pieces])
 
     def _overlapped(self, pieces):
         """Runner._call of each piece, each of the first `ahead` slots on a thread of its own, the others on this one: a
@@ -177,8 +178,8 @@ class ParallelRunner(Runner):
         frame starts. A frame dropped before they could say anything is its link step's, with crc_ok False; a region with
         no link step gives a "frame" message a frame"""
         for step, kind, fields, bits, ok, frame in r.messages:
-            op = self.slots[self._step_slots[step][-1]].op
-            self._message(region, kind or step, fields, bits, ok, r.pos, getattr(op, "check_name", None), frame)
+            op = self.slots[self.step_slots[step][-1]].op
+            self._message(region, kind or step, fields, bits, ok, r.pos, op.check_name, frame)
         if r.messages:
             return
         link = next((s.step.id for s in reversed(self.slots[self.stop:]) if s.step.category == "link"), None)
@@ -229,7 +230,7 @@ class ParallelRunner(Runner):
 
     def _per_row(self, sid):
         """The parameters of step `sid` a frame carries itself: its operators' PER_ROW"""
-        return {n for i in self._step_slots.get(sid, []) for n in getattr(self.slots[i].op, "PER_ROW", ())}
+        return {n for i in self.step_slots.get(sid, []) for n in getattr(self.slots[i].op, "PER_ROW", ())}
 
     def _close(self):
         """The frame being gathered is complete: send it off. Returns the results that came back, in order"""

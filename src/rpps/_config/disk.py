@@ -9,6 +9,7 @@ from . import current
 from . import paths
 from .common import PATH_CONFIG
 from .paths import roots
+from .. import _env
 
 SNAPSHOT_FORMAT = 1
 
@@ -33,7 +34,7 @@ class _Snap:
 def cache_dir():
     """The directory the snapshots are kept in ($RPPS_CACHE_DIR, else the user's cache directory: ~/.cache/rpps,
     $XDG_CACHE_HOME/rpps, %LOCALAPPDATA%/rpps/cache): local, so that the config's own directory may be anywhere"""
-    if v := os.environ.get("RPPS_CACHE_DIR"):
+    if v := _env.get("RPPS_CACHE_DIR"):
         return Path(v)
     if sys.platform == "win32":
         return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "rpps" / "cache"
@@ -143,7 +144,7 @@ def _auto():
         return None
     roots = tuple(str(r) for r in roots_all())
     snap = current._SNAPS.get(roots)
-    looked = (roots, os.environ.get("RPPS_CACHE_DIR"))
+    looked = (roots, _env.get("RPPS_CACHE_DIR"))
     if snap is None and looked not in current._UNBUILT:
         if not _snapshot_file(roots).is_file():
             current._UNBUILT.add(looked) # (asked at every definition looked up: the disk once)

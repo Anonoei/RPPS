@@ -62,6 +62,10 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+- `rp.profile.Supervisor` keeps a `Receiver` running what is wanted within the memory free (what `rx signals.json` does).
+- `rp.base.Pipe` declares what runners ask of an operator (`control`, `controllable`, `mark_frame`, `pos_rate`,
+  `EMITS`, `BATCH`, `params_snapshot`...), with defaults: a custom operator overrides what applies.
+- `rp.code.CodeType`: what a code type of your own subclasses (was the private `rpps.code.types._code._code`).
 - `rpps record <radio> --freq <Hz> --rate <S/s> -t <s> -o <out>`: `pysdrlib record`, with its options: a radio here or a
   pysdrlib server's into a file or SigMF; with no `-n`, `-t` or `--size`, until Ctrl-C or SIGTERM.
 - The command line takes values with units (`--fs 2.4M`, `--seconds 500ms`), and `--gain` also `30dB` or `auto`.
@@ -134,6 +138,8 @@ what to use instead.
 - `carrier: mpower` takes `group`, the windows measured together.
 
 ### Changed
+- `with rp.effort(...)` holds for its own thread (and the threads RPPS starts from it), no longer the whole process;
+  `rp.set_effort` is still process wide. A thread of your own started inside the block has the process's level.
 - `rp.signal.channelize` filters only the samples its decimation keeps (`rp.signal.filters.FIRDecimate`, a stage in
   its pipeline for each filter and decimation): the same output, up to about 3 times as fast for a narrow channel of a
   wide capture.

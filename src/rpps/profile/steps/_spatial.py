@@ -5,7 +5,7 @@ from ... import _config
 from ...errors import ConfigError
 from ...base.rpps import PerChannel
 from ...base.types import Category, Rep
-from ._core import STAGE, DECODE, register_step, _need, _given
+from ._core import STAGE, DECODE, register_step, _need, _given, ARGS, MAP, declare_steps
 from ._transform import constellation, _pair
 
 def _port_maps(spec, where, count=None):
@@ -102,3 +102,19 @@ def _port_carriers(kind, spec, rep, ctx):
     first = _port_maps(spec, "symbol port_carriers", 1)[0]
     each = lambda: [symbol.Carriers(m) for m in _port_maps(spec, "symbol port_carriers")]
     return _pair(symbol.Carriers(first), _Ports(each), Rep.SYMBOLS)
+
+# ---- the keys these steps take (rpps._config.Key), checked when a profile loads
+
+declare_steps("symbol",
+    spacetime={"name": "str! the space-time code", "step": "int symbols apart"},
+    layers={"name": "str the layer mapping", "args": ARGS},
+    spatial_demap={"constellation": "dict! {\"name\" or \"shape\"}", "layers": "int spatial layers",
+    "noise": "float noise variance"},
+    port_carriers={**MAP, "ports": "int transmit ports"})
+
+declare_steps("sync",
+    ports={**MAP, "ports": "int transmit ports", "span": "list channel spread", "snr": "float [dB]",
+    "neighbors": "int pilots a cell reads", "block": "int subframes",
+    "interpolate": "bool the channel blends between windows of pilots (false: each window holds for its own symbols)"},
+    port_training={"layouts": "list! a layout per port", "data": "int data symbols"},
+    spatial={"method": "str{mrc,zf,mmse} the detector", "noise": "float noise variance"})

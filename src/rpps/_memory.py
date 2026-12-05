@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .base import settings
 from .errors import OutOfMemory
+from . import _env
 
 def _meminfo():
     """The physical memory free or reclaimable (swap is not counted); None where it can't be read"""
@@ -56,14 +57,14 @@ def _cgroup(root=Path("/sys/fs/cgroup"), own=Path("/proc/self/cgroup")):
     return left
 
 def _budget():
-    v = os.environ.get("RPPS_MAX_MEMORY", "").strip().upper().removesuffix("B")
+    v = _env.get("RPPS_MAX_MEMORY", "").strip().upper().removesuffix("B")
     if not v:
         return None
     unit = {"K": 2**10, "M": 2**20, "G": 2**30}.get(v[-1], 1)
     try:
         return int(float(v[:-1] if unit > 1 else v)*unit)
     except ValueError:
-        raise ValueError(f"RPPS_MAX_MEMORY is bytes, or with K, M, G (\"4G\"), not {os.environ['RPPS_MAX_MEMORY']!r}") from None
+        raise ValueError(f"RPPS_MAX_MEMORY is bytes, or with K, M, G (\"4G\"), not {_env.get('RPPS_MAX_MEMORY')!r}") from None
 
 def available():
     """Bytes that can still be allocated; None when unknown"""

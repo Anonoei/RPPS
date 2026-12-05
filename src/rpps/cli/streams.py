@@ -155,8 +155,8 @@ def _rx_signals(args):
     sink = rp.source.PcapSink(args.pcap, clock=args.pcap_clock) if args.pcap else None
     say = lambda line: print(line, file=sys.stderr, flush=True)
     rx = rp.profile.Receiver(src.Fs, cf=src.cf, out=out, packets=sink is not None, drop=live, gpu=args.gpu)
-    running, names, silent, said, waiting, done = {}, {}, set(), set(), set(), set()
-    wanted = f # (the file as last read: what waits for memory is tried again from it)
+    names, silent = {}, set()
+    wanted = f # (the file as last read)
 
     def note(event, key=None, **more):
         if log is not None:
@@ -164,62 +164,41 @@ def _rx_signals(args):
             log.flush()
 
     def packets(found):
-        for key, some in found:
-            sink.write(some, interface=names[key])
+        if sink is not None:
+            for key, some in found:
+                sink.write(some, interface=names[key])
+
+    def tell(event, key, status):
+        if event == "waiting":
+            note(event, key, why="memory")
+            say(f"  {key}: waiting, the memory free holds no more")
+            return
+        note(event, key, **status)
+        if event == "added":
+            demod = watch.running[key]
+            names[key] = f"{key} {_units().format((src.cf + demod['offset']), 'Hz', precision=4, prefix='M')} {demod['profile']}"
+            say(f"+ {names[key]}{_where(status)}")
+        elif event == "failed":
+            say(f"! {names[key]}: {status['why']}")
+        else:
+            say(f"- {names[key]}: " + _counts(status))
+            if event == "pruned":
+                say(f"  {key}: waiting, the memory free holds no more")
+
+    def least(running):
+        entries = {s["id"]: s for s in wanted.signals}
+        return ranked(running, entries.get)[-1]
+
+    watch = rp.profile.Supervisor(rx, tell, packets=packets, least=least)
 
     def follow(f):
-        """Add and remove signals until what runs is what the file says"""
-        want = {s["id"]: f.demod(s) for s in f.signals if f.demod(s) is not None}
-        for key in [k for k in running if want.get(k) != running[k]]:
-            found = rx.remove(key)
-            if sink is not None:
-                packets(found)
-            note("removed", key, **rx.status[key])
-            say(f"- {names[key]}: " + _counts(rx.status[key]))
-            del running[key]
-        for key, demod in want.items():
-            if key not in running and key not in done:
-                if not rx.holds(demod):
-                    if key not in waiting:
-                        waiting.add(key)
-                        note("waiting", key, why="memory")
-                        say(f"  {key}: waiting, the memory free holds no more")
-                    continue
-                waiting.discard(key)
-                rx.add(key, demod)
-                running[key] = demod
-                names[key] = f"{key} {_units().format((src.cf + demod['offset']), 'Hz', precision=4, prefix='M')} {demod['profile']}"
-                note("added", key, **rx.status[key])
-                say(f"+ {names[key]}{_where(rx.status[key])}")
+        """Run what the file says"""
+        watch.follow({s["id"]: f.demod(s) for s in f.signals if f.demod(s) is not None})
         for s in f.signals:
             if f.demod(s) is None and not s.get("skip") and s["id"] not in silent:
                 silent.add(s["id"])
                 note("no profile", s["id"], offset=s["offset"])
                 say(f"  {s['id']}: no profile, not received")
-
-    def failures():
-        for key, st in rx.status.items():
-            if st["state"] == "failed" and key not in said:
-                said.add(key)
-                note("failed", key, **st)
-                say(f"! {names[key]}: {st['why']}")
-
-    def stop(key, event):
-        found = rx.remove(key)
-        if sink is not None:
-            packets(found)
-        note(event, key, **rx.status[key])
-        say(f"- {names[key]}: " + _counts(rx.status[key]))
-        del running[key]
-
-    def spare():
-        """Memory nearly gone: the signal that matters least stops, and waits"""
-        if rx.short():
-            entries = {s["id"]: s for s in wanted.signals}
-            key = ranked(running, entries.get)[-1]
-            stop(key, "pruned")
-            waiting.add(key)
-            say(f"  {key}: waiting, the memory free holds no more")
 
     stamp, reported, stopped = path.stat().st_mtime_ns, time.monotonic(), False
     t0, earlier = time.monotonic(), 0 # (samples of the passes before this one)
@@ -227,10 +206,7 @@ def _rx_signals(args):
     def receive(src):
         nonlocal wanted, stamp, reported
         for block in src(args.block):
-            found = rx.feed(block.data, start=block.meta.pos)
-            if sink is not None:
-                packets(found)
-            failures()
+            watch.feed(block.data, start=block.meta.pos)
             if (new := path.stat().st_mtime_ns) != stamp:
                 stamp = new
                 try:
@@ -241,10 +217,8 @@ def _rx_signals(args):
             now = time.monotonic()
             if now - reported >= 1.0:
                 reported = now
-                spare()
-                if waiting:
-                    follow(wanted)
-                for key in running:
+                watch.check()
+                for key in watch.running:
                     note("status", key, **rx.status[key])
                     if args.status:
                         say(f"  {names[key]}: " + _counts(rx.status[key]))
@@ -257,16 +231,11 @@ def _rx_signals(args):
             say(f"rx: {e}")
             return 1
         receive(src)
-        while waiting and not live and args.file != "-": # (a capture is read again for those memory had no room for)
-            for key in list(running):
-                done.add(key)
-                stop(key, "end")
-            waiting.clear()
-            earlier += rx.position
-            rx.position = 0
+        while watch.waiting and not live and args.file != "-": # (a capture is read again for those memory had no room for)
+            earlier += watch.again()
             say("rx: reading the capture again for those that waited")
             follow(wanted)
-            if not running:
+            if not watch.running:
                 break
             receive(_signals_source(rp, args, f)[0])
     except KeyboardInterrupt:
@@ -274,19 +243,19 @@ def _rx_signals(args):
     except BrokenPipeError:
         say("rx: the packet reader closed its end")
     finally:
-        found = rx.close()
+        found = watch.close()
         if sink is not None:
             try:
                 packets(found)
                 sink.close()
             except BrokenPipeError:
                 pass
-        failures()
-        for key in running:
+        watch.failures()
+        for key in watch.running:
             note("end", key, **rx.status[key])
         if log is not None:
             log.close()
-    for key in running:
+    for key in watch.running:
         say(f"{names[key]}: " + _counts(rx.status[key]))
     air, took = (earlier + rx.position)/rx.Fs, time.monotonic() - t0
     say(f"{air:.3g} s of samples in {took:.3g} s ({air/max(took, 1e-9):.2g}x real time)")

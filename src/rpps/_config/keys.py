@@ -185,19 +185,12 @@ def declare_definition(domain, keys, type=None, base=None):
     `type` (its "type", a pulse's "kind"; None: those that say none; "*": any) in the folder `base` (default: the
     resource's own). Checked when one loads: a missing required key or a value of the wrong type is a ConfigError, and
     an unused key's warning suggests from them"""
-    _shipped_keys() # (so a declaration made now goes over a shipped one, not under it)
     current.DEFINITION_TYPES[(domain, base or domain, type)] = {k: Key.of(v) for k, v in keys.items()}
 
 def definition_keys(domain, base=None, type=None):
     """{key: Key} a definition of that resource, folder and type takes, None when that kind is not declared"""
-    _shipped_keys()
     base = base or domain
     return current.DEFINITION_TYPES.get((domain, base, type), current.DEFINITION_TYPES.get((domain, base, "*")))
-
-def _shipped_keys():
-    if not current._DECLARED:
-        current._DECLARED = True
-        from .. import _definition_keys # noqa: F401 (declares the shipped kinds)
 
 def validate_keys(values, keys, where, common=()):
     """The missing required keys and wrong values of a definition or step, all in one ConfigError (values read without

@@ -1,11 +1,11 @@
 import numpy as np
 
 from ... import _accel
-from ._code import _code, register
+from .code_type import CodeType, register
 from .trellis import Trellis
 
 @register("fsm")
-class fsm(_code):
+class fsm(CodeType):
     """Trellis code given as a finite state machine: P25's 1/2 and 3/4 rate trellis codes, ATSC's 8VSB trellis code
 
     Each step takes k input bits (most significant first) in state s, sends the n-bit word `output[s][u]` (most

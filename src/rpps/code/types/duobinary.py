@@ -7,7 +7,7 @@ the next.
 """
 import numpy as np
 
-from ._code import _code, word_errors, as_llr
+from .code_type import CodeType, word_errors, as_llr
 from .trellis import Trellis, siso, bit_llrs
 from .turbo import iterate, in_batches, effort_of, _poly_bits
 
@@ -22,7 +22,7 @@ def _periods(spec, names):
         raise ValueError(f"turbo: puncture of {unknown}: the parity streams are {list(names)}")
     return {n: np.asarray(spec.get(n, [1]), dtype=bool).reshape(-1) for n in names}
 
-class turbo_duo(_code):
+class turbo_duo(CodeType):
     """Duo-binary circular turbo code
 
         length: message bits k = 2 N, sent to the encoder a couple (A, B) at a time, A first

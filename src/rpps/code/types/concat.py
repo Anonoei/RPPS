@@ -1,10 +1,10 @@
 """A block made of parts side by side: each a code of its own, or bits sent as they are"""
 import numpy as np
 
-from ._code import _code, register
+from .code_type import CodeType, register
 
 @register("concat")
-class concat(_code):
+class concat(CodeType):
     """Codes side by side, as one block code: the message is the parts' messages in order, the word their codewords in
     the same order (unequal error protection of different codes: a speech frame's protected class and its uncoded one)
 

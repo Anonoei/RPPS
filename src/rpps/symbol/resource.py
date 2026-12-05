@@ -542,6 +542,14 @@ class ResourceMap:
         return T
 
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("ofdm", {"n_fft": "int! FFT size", "cp": "int! cyclic prefix", "carriers": "dict|list! the carriers used",
+    "cells": "list pilots, preambles, reserved cells", "null": "list empty carriers", "cps": "list each symbol's prefix",
+    "frame": "int symbols a frame", "frames": "int|list frames that differ", "head": "int symbols before",
+    "period": "int a pattern's period", "differential": "str differential cells", "gap": "dict a gap before a frame",
+    "turn": "str the cells' turn"})
+
 DOMAIN = _config.register_domain("ofdm", {"ofdm": lambda name, obj: _load(name, obj)})
 
 _KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "frame", "frames", "head", "period", "differential", "gap", "turn")

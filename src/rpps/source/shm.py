@@ -38,7 +38,7 @@ class ShmSink:
         self.count = 0
 
     def write(self, data):
-        if not isinstance(data, base.data._Data):
+        if not isinstance(data, base.data.DataBlock):
             raise TypeError("ShmSink publishes blocks (rp.Data): their rate, frequency and position go with them")
         x, m = np.asarray(data.data), data.meta
         cols = x.reshape(len(x), -1) if x.ndim > 1 else x[:, None]

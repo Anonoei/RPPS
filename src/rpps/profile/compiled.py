@@ -23,6 +23,7 @@ the branches its frames' samples (each branch its own OFDM); `take` may give a b
 tracker's fields, and `select` read an earlier branch's."""
 import copy
 from collections import OrderedDict
+import contextvars
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -79,7 +80,7 @@ class _Branch:
         got = self.ops.get(key)
         if got is None:
             slot = self.chain.slots[i]
-            self.chain._apply(slot, {**built, **params}, 1 << 60)
+            self.chain.apply_params(slot, {**built, **params}, 1 << 60)
             got = self.ops[key] = copy.copy(slot.op)
             while len(self.ops) > settings.batch.KEPT:
                 self.ops.popitem(last=False)
@@ -203,7 +204,7 @@ class CompiledRx:
             p = params[rows[0]].get(est_id)
             if p and p != self._est_params:
                 slot = self.trunk.slots[2]
-                self.trunk._apply(slot, p, 1 << 60)
+                self.trunk.apply_params(slot, p, 1 << 60)
                 self.est, self._est_params = slot.op, dict(p)
             first = nsym*np.array([said[f][index] for f in rows])
             part = self.est.estimate(grid[rows][..., None], first)
@@ -224,7 +225,7 @@ class CompiledRx:
             return self._read(samples, None, None, said, place, at)
         if self._pool is None:
             self._pool = ThreadPoolExecutor(1, thread_name_prefix="rpps-front")
-        ahead, self._ahead = self._ahead, (self._pool.submit(self._front, samples, said), said, place, at)
+        ahead, self._ahead = self._ahead, (self._pool.submit(contextvars.copy_context().run, self._front, samples, said), said, place, at)
         if ahead is not None:
             self._read(*ahead[0].result(), *ahead[1:])
 
@@ -410,10 +411,7 @@ class CompiledRx:
                 key = None
                 if params.get(sid):
                     op.control(**params[sid])
-            if hasattr(op, "mark_frame"):
-                op.mark_frame()
-            elif "frame" in getattr(op, "CONTROLS", {}):
-                op.control(frame=True)
+            op.mark_frame()
             piece = apply(piece, how, op)
         log = control.of(piece.meta.stream)
         got = (piece, list(log.published), list(log.messages))
@@ -481,7 +479,7 @@ class CompiledRx:
         whole, nw = Message.payload_of(frame[0]) if frame is not None else (None, 0)
         t0 = self._like.meta.stream.t0
         found[b.name, sample, kind] = Message(self.name, kind, fields, payload, n, ok, sample, (t0 or 0.0) + sample/Fs,
-                                              self._like.meta.cf or None, None, getattr(op, "check_name", None), whole, nw,
+                                              self._like.meta.cf or None, None, op.check_name, whole, nw,
                                               frame[1] if frame is not None else None)
 
     def _block(self, values, H, rows):

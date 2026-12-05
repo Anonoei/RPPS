@@ -2,7 +2,7 @@ import functools
 
 import numpy as np
 
-from ..code.types._code import _code
+from ..code.types.code_type import CodeType
 from ..math.bits import reflect
 
 _REV8 = np.array([reflect(i, 8) for i in range(256)], dtype=np.uint8) # Byte with its bits reversed
@@ -20,7 +20,7 @@ def _byte_table(width, poly, mask):
         t.append(c)
     return tuple(t)
 
-class crc(_code):
+class crc(CodeType):
     """Parametrised CRC (Rocksoft model: width, poly, init, refin, refout, xorout), any width from 1 to 64
 
     Two views of the same register:

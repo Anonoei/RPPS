@@ -153,7 +153,7 @@ class PayloadCompression(Compression):
     def control(self, frame=None, length=None, lost=None, reset=None, **given):
         super().control(frame, length, lost, **given)
         if reset:
-            self._events.add("reset")
+            self._events = self._events | {"reset"}
 
     # ---- state: {"h": the algorithm's history, "ok": trusted, "n": the next count, "new": nothing seen yet}
 
@@ -185,7 +185,7 @@ class PayloadCompression(Compression):
         gives = dict(values)
         if not (compressed or raw):
             if "reset" in events:
-                self._events.add("reset") # (for the next packet that is the stream's)
+                self._events = self._events | {"reset"} # (for the next packet that is the stream's)
             return packet, {"type": "pass"}, gives, None
         fields = {"type": "compressed" if compressed else "raw", **fields}
         c = dict(st["state"])

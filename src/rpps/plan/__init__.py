@@ -326,6 +326,14 @@ class Plan:
 from .air import Builder # (after Plan: a builder makes one)
 from .periodic import PeriodicPlan
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("plan", {"clock": "float|int ticks a second", "frame_types": "dict", "sequences": "dict", "tx_types": "dict",
+    "assignments": "list|dict"}, None, "plan")
+_config.declare_definition("plan", {"clock": "float|int", "reference": "dict", "sections": "dict", "tables": "dict"}, None, "builder")
+_config.declare_definition("plan", {"rules": "list! what each frame holds", "counters": "dict from the frame number k",
+    "values": "dict what the expressions read besides"}, None, "periodic")
+
 DOMAIN = _config.register_domain("plan", {"plan": Plan.load, "builder": Builder.load,
                                           "periodic": PeriodicPlan.load})
 

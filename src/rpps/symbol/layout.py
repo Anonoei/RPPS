@@ -279,6 +279,11 @@ def _sequence(spec, n, where):
         return (1.0 - 2.0*bits).astype(np.complex128)
     return np.asarray(c.modulate(bits), np.complex128)
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("layout", {"data": "int data symbols a frame", "runs": "list known symbols' runs", "frames": "list layouts taken in turn",
+    "value": "float|list what runs without values hold", "scramble": "dict the data's turns"})
+
 DOMAIN = _config.register_domain("layout", {"layout": Layout.load})
 
 def load_layout(ref, **params):

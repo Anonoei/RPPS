@@ -67,6 +67,10 @@ def load_system(name, obj):
             "tags": list(obj.get("tags") or []),
             **{k_: _value(k_, v) for k_, v in (obj.get("features") or {}).items()}}
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("system", {"title": "str its name", "features": "dict what is measured", "profile": "str the profile that decodes it"})
+
 DOMAIN = _config.register_domain("system", {"system": load_system})
 
 _SYSTEMS = {}

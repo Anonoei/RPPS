@@ -72,6 +72,9 @@ class beacon: # rpps.sync.beacon
 class decided: # rpps.sync.phase.decided
     CHUNK = 1 << 16 # Symbols decided at a time (the distance matrix is symbols x points)
 
+class pilots: # rpps.sync.pilots
+    SHARED = 32 # Estimator settings whose solved filters are shared, at most (then they start over)
+
 class quality: # rpps.sync.quality
     FLAT = 0.9 # blind: noise eigenvalues flatter than this (geometric / arithmetic mean) are white noise
 

@@ -2,7 +2,7 @@
 transmit, rpps.wave.CPMDemod on receive)"""
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, register_step, _need, _given
+from ._core import STAGE, register_step, _need, _given, SPS, WINDOW, BW, GATE, declare_steps
 
 def _modulation(spec, where):
     from ... import wave
@@ -26,3 +26,17 @@ def _wave_cpm(kind, spec, rep, ctx):
     if sps is None:
         raise ConfigError("wave cpm: needs 'sps' (the step's or the profile's): the transmitter's samples a symbol")
     return [(STAGE, rx)], [(STAGE, wave.CPM(mod, int(sps)))], Rep.CHANNEL
+
+# ---- the keys these steps take (rpps._config.Key), checked when a profile loads
+
+declare_steps("wave",
+    cpm={"name": "str! the modulation (config/cpm)", "sps": SPS, "reduce": "any the receiver's reduced pulse",
+    **WINDOW, "max_symbols": "int the most symbols a window holds", "tail": "int symbols held for the decision",
+    "phase": "bool track the carrier phase", "offset": "float the symbol offset", "bw": BW,
+    "fmax": "float the largest frequency offset, of the symbol rate", "gate": GATE,
+    "relock": "int windows off before it acquires again", "maxlog": "bool max-log soft output"})
+
+declare_steps("sync",
+    cpm={"name": "str! the modulation (config/cpm)", "sps": SPS, "ns": "int samples a symbol used", "window": "int symbols",
+    "bw": BW, "frequency": "bool track frequency", "fmax": "float largest offset", "smooth": "float smoothing",
+    "bandwidth": "float prefilter"})

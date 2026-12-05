@@ -136,7 +136,7 @@ def _taps(name, obj):
 
 PASSES = {"lowpass": True, "highpass": False, "bandpass": False, "bandstop": True} # -> pass_zero
 
-def _windowed(name, obj):
+def windowed_taps(name, obj):
     obj = _take(obj, ("pass", "cutoff", "taps", "window", "transition", "atten_db") + _POST)
     kind = obj.get("pass")
     if kind not in PASSES:
@@ -170,7 +170,7 @@ def _fir(name, obj):
     if obj.get("units", "fs") not in ("fs", "hz"):
         raise ConfigError(f"{name}: units must be fs (fractions of the sample rate) or hz")
     t = obj.get("type", "taps")
-    makers = {"taps": _taps, "windowed": _windowed, "remez": _remez}
+    makers = {"taps": _taps, "windowed": windowed_taps, "remez": _remez}
     if t not in makers:
         raise ConfigError(f"{name}: unknown fir type {t!r}, have {list(FIR_TYPES)}")
     return Designed(name, makers[t](name, obj), obj.get("fs"))
@@ -300,7 +300,31 @@ def _shaping_def(name, obj):
         return cls().pulse
     return Designed(name, build)
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_F = {"units": "str{fs,hz} of its frequencies", "gain": "float gain", "fs": "float the rate it was designed at"}
+
+_config.declare_definition("filter", {}, "*", "window")
+_config.declare_definition("filter", {**_F, "taps": "list! the taps", "taps_imag": "list their imaginary parts", "normalize": "str \"dc\": unit gain at 0"}, "taps", "fir")
+_config.declare_definition("filter", {**_F, "pass": "str! lowpass, highpass, bandpass or bandstop", "cutoff": "float|list the cutoff",
+    "taps": "int length", "window": "str|dict the window", "transition": "float transition width",
+    "atten_db": "float stopband attenuation", "normalize": "str \"dc\": unit gain at 0"}, "windowed", "fir")
+_config.declare_definition("filter", {**_F, "taps": "int! length", "bands": "list! band edges", "desired": "list! each band's gain",
+    "weight": "list weights", "response": "str the response type", "normalize": "str"}, "remez", "fir")
+_config.declare_definition("filter", {**_F, "sos": "list second order sections"}, "sos", "iir")
+_config.declare_definition("filter", {**_F, "b": "list feedforward", "a": "list feedback"}, "ba", "iir")
+_config.declare_definition("filter", {**_F, "z": "list zeros", "p": "list poles", "k": "float gain"}, "zpk", "iir")
+for _t in ("butter", "cheby1", "cheby2"):
+    _config.declare_definition("filter", {**_F, "order": "int order", "pass": "str which pass", "cutoff": "float|list cutoff",
+    "ripple_db": "float passband ripple", "atten_db": "float stopband attenuation"}, _t, "iir")
+_config.declare_definition("filter", {**_F, "shape": "str which biquad", "f0": "float frequency", "q": "float quality", "gain_db": "float gain"}, "biquad", "iir")
+_config.declare_definition("filter", {**_F, "alpha": "float the pole"}, "single_pole", "iir")
+
 DOMAIN = _config.register_domain("filter", {"fir": _fir, "iir": _iir_def, "window": _window_def})
+
+_config.declare_definition("pulse", {k: "float the pulse's parameter" for k in ("beta", "bt", "b", "rho", "t1", "t2", "span", "gain")}
+    | {"sps": "int samples a symbol", "taps": "list written out"}, "*")
+
 PULSES = _config.register_domain("pulse", {"pulse": _shaping_def})
 
 def ls(path=None):

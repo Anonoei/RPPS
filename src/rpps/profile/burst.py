@@ -111,10 +111,10 @@ class BurstRunner(Reporting):
         from ..base.control import of
         log = of(run._stream).log if run._stream is not None else []
         for e in log:
-            slots = run._step_slots.get(e["step"], [])
+            slots = run.step_slots.get(e["step"], [])
             op = run.slots[slots[0]].op if slots else None
             if isinstance(op, FrameSync) and "frame" in e["fields"]:
-                pos = run._back(e["at"], slots[0], 0) # (the burst's input: samples of its carrier's stream)
+                pos = run.back(e["at"], slots[0], 0) # (the burst's input: samples of its carrier's stream)
                 delay = run._stream.est.get(op.name, {}).get("delay", b.meta.delay) # (all the delay before the frame sync)
                 return pos/b.meta.Fs - delay
         return None
@@ -173,8 +173,8 @@ class BurstTxRunner:
         return f"<BurstTxRunner {self.name}: per burst | {self.burst_tx} | {self.pre!r}>"
 
     def __call__(self, data, fields=None, at=None, freq=None, flush=False):
-        from ..base.data import _Data
-        if isinstance(data, _Data):
+        from ..base.data import DataBlock
+        if isinstance(data, DataBlock):
             self._send(data, fields, at, freq)
         else:
             data = list(data)
@@ -191,8 +191,8 @@ class BurstTxRunner:
         return self._take(True)
 
     def _send(self, data, fields, at, freq):
-        from ..base.data import _Data
-        if not isinstance(data, _Data):
+        from ..base.data import DataBlock
+        if not isinstance(data, DataBlock):
             raise TypeError(f"{self.name}: a burst is a Data block (rp.Data(bits, Fs=..., sps=...)), not {type(data).__name__}")
         d = data.derive(data.data, data.CAT, data.DT, rep=data.REP) # A stream of its own, ended: the burst goes out whole
         d.weights, d.csi = data.weights, data.csi

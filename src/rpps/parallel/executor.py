@@ -21,6 +21,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from .. import _memory
 from . import settings
 from .frame import Result
+from .. import _env
 
 class Executor:
     """Runs batches of frames. Subclasses set `capacity` (batches in flight before the scheduler waits)"""
@@ -62,7 +63,7 @@ class ThreadExecutor(Executor):
     """A pool of threads; a batch is split across them (min_rows: frames a run needs at least). workers: threads (0: RPPS_THREADS,
     else one a core, taken as half the CPU count)"""
     def __init__(self, workers=0, capacity=None, min_rows=1):
-        n = workers or int(os.environ.get("RPPS_THREADS", 0)) or cores()
+        n = workers or int(_env.get("RPPS_THREADS", 0)) or cores()
         self.workers, self.min_rows = n, max(1, int(min_rows))
         self.capacity = capacity or 2*n
         self._pool = ThreadPoolExecutor(n, thread_name_prefix="rpps-frame")
@@ -102,8 +103,7 @@ def _child_init(worker, paths, threads):
     """Runs in each worker process: its own copy of the worker (its operators and plans), the config paths of the parent, and
     a share of the cores for the native kernels"""
     global _CHILD
-    import os
-    os.environ["RPPS_THREADS"] = str(threads)
+    _env.put("RPPS_THREADS", threads)
     if paths:
         from .. import _config
         for p in paths:
@@ -131,7 +131,7 @@ class ProcessExecutor(Executor):
     workers: processes (0: RPPS_THREADS, else half the CPU count), no more than memory holds. start_method: "fork" where there is one (cheap, and the parent's
     config paths come along), else "spawn" (a script then needs its `if __name__ == "__main__"` guard)"""
     def __init__(self, workers=0, capacity=None, min_rows=1, start_method=None):
-        n = workers or int(os.environ.get("RPPS_THREADS", 0)) or cores()
+        n = workers or int(_env.get("RPPS_THREADS", 0)) or cores()
         n = _memory.fits(n, settings.executor.PROCESS_BYTES)
         self.workers, self.min_rows = n, max(1, int(min_rows))
         self.capacity = capacity or 2*n

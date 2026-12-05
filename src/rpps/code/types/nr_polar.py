@@ -24,7 +24,7 @@ import functools
 import numpy as np
 
 from ... import _effort
-from ._code import _code, register, as_llr, word_errors
+from .code_type import CodeType, register, as_llr, word_errors
 from .polar import encode_u, scl
 
 KNOWN = 1e3 # The LLR of a shortened bit: known to be 0
@@ -72,7 +72,7 @@ def triangle(E):
 
 
 @register("nr_polar")
-class nr_polar(_code):
+class nr_polar(CodeType):
     """The 5G NR polar code of K bits sent as E (see the module)"""
     soft = True
     CONTROLS = {"mask": "live"}

@@ -20,6 +20,7 @@ decoded once saved.
 """
 import os
 from collections import Counter
+import contextvars
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -53,7 +54,8 @@ def _map(fn, items):
     if threads < 2 or _accel.native is None:
         return [fn(x) for x in items]
     with ThreadPoolExecutor(threads) as pool:
-        return list(pool.map(fn, items))
+        run = contextvars.copy_context()
+        return list(pool.map(lambda x: run.copy().run(fn, x), items))
 
 def alignment(bits, n, extra=SENTINEL):
     """(offset, deficiency at each offset): where rows of n bits are shortest of rank"""

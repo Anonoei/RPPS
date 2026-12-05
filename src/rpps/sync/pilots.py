@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from . import settings
 from ..base import Stage
 from ..base.rpps import FRAME
 from ..base.control import anchor
@@ -19,6 +20,8 @@ class _Wiener:
         self.noise = 10**(-snr/10)
         # what it solved follows from its settings alone: every estimator of the same settings shares it (a chain made again
         # for a hypothesis or a control starts warm)
+        if len(_SHARED) >= settings.pilots.SHARED:
+            _SHARED.clear() # (those holding an entry keep it)
         self._solved, self._kept = _SHARED.setdefault((self.N, self.mid, self.wide, self.noise), ({}, {}))
 
     def __deepcopy__(self, memo):

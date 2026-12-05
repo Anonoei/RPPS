@@ -219,8 +219,8 @@ class Header(Pipe):
         vals = self.payload_values(body, fields) if ok is not False else None
         frame = parts = None
         if held is not None:
-            h = self._wire(held, self.order == "lsb")
-            t = self._wire(tail, self.payload_lsb) if tail is not None and len(tail) else np.zeros(0, bool)
+            h = self.wire_order(held, self.order == "lsb")
+            t = self.wire_order(tail, self.payload_lsb) if tail is not None and len(tail) else np.zeros(0, bool)
             frame = np.concatenate((h, np.asarray(body, bool), t))
             parts = {"header": (0, len(h)), "payload": (len(h), len(body))}
             if len(t):
@@ -232,7 +232,7 @@ class Header(Pipe):
         return bool(_config.evaluate(expr, {**values, **fields}, f"header {self.name} where"))
 
     @staticmethod
-    def _wire(bits, lsb):
+    def wire_order(bits, lsb):
         """Bits sent least significant first in each byte, as bytes most significant bit first (a last part byte kept)"""
         bits = np.asarray(bits).astype(bool)
         if not lsb:

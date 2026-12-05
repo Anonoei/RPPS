@@ -33,8 +33,8 @@ class Cutter:
     """The frames of one message step of `runner`'s slot, of `channels` streams of bits"""
     def __init__(self, runner, slot, channels):
         self.runner, self.slot = runner, slot
-        self.spec = runner._units[slot.index][0]
-        self.n = runner._unit_bits(slot, self.spec)
+        self.spec = runner.units.spec(slot.index)
+        self.n = runner.units.size(slot, self.spec)
         check = self.spec.get("check")
         self.checked, self.check = bool(check), check if isinstance(check, str) else None
         self.kind = self.spec.get("kind") or slot.step.id
@@ -63,7 +63,7 @@ class Cutter:
         for i in range(k):
             m = _Unread(runner.profile, self.kind, None, packed[i].tobytes(), n, bool(ok[i]) if said else None,
                         at + i*n, None, None, None, self.check)
-            m._read = lambda row=frames[i]: runner._unit_fields(slot, spec, row)
+            m._read = lambda row=frames[i]: runner.units.fields(slot, spec, row)
             out.append(m)
         self.at[c] = at + k*n
 

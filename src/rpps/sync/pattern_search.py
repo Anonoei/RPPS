@@ -528,8 +528,8 @@ class PatternSearch(Pipe):
                                est={"windows": 0, "detections": 0})
 
     def __radd__(self, data):
-        from ..base.data import _Data, expect
-        if not isinstance(data, _Data):
+        from ..base.data import DataBlock, expect
+        if not isinstance(data, DataBlock):
             return NotImplemented
         expect(self, data, self.takes(), True)
         return self.split(data)

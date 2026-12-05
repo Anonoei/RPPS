@@ -95,6 +95,12 @@ class Definition:
         return fields, data[at:]
 
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("encapsulation", {"header": "list! every packet's fields", "padding": "str! the padding's header", "length": "str! the length field",
+    "first": "str! a PDU starts", "last": "str! it ends", "id": "dict! the fragments' number", "total": "dict! the PDU's bytes",
+    "fields": "list! the PDU's own fields", "check": "str a fragmented PDU's CRC", "tx": "dict the header's fields to send"})
+
 DOMAIN = _config.register_domain("encapsulation", {"encapsulation": Definition})
 
 def load_encapsulation(name):

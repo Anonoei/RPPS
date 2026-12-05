@@ -24,7 +24,7 @@ signal's, written in its definition (`"derive"` works out rows and buffer sizes 
 """
 import numpy as np
 
-from ._code import _code, register, as_llr
+from .code_type import CodeType, register, as_llr
 
 
 def select(buffer, start, count, size=None, qm=1):
@@ -64,7 +64,7 @@ def sub_block(length, columns, order, offset=0):
 
 
 @register("circular_buffer")
-class circular_buffer(_code):
+class circular_buffer(CodeType):
     """Streams of a coded word to E bits through a circular buffer (see the module)"""
     soft = True
 

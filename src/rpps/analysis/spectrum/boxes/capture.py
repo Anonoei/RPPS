@@ -1,5 +1,6 @@
 """A capture surveyed: its signals found, measured and their symbol rates estimated"""
 import os
+import contextvars
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -119,7 +120,8 @@ def survey(source, Fs=None, cf=None, samples=2**17, more=2**20, baud=True, neste
         n = min(settings.capture.THREADS, os.cpu_count() or 1, len(sv))
         if n > 1: # (the filtering and the FFTs release the GIL; each signal fills only its own fields)
             with ThreadPoolExecutor(n, thread_name_prefix="rpps-survey") as pool:
-                list(pool.map(estimate, sv))
+                run = contextvars.copy_context()
+                list(pool.map(lambda s: run.copy().run(estimate, s), sv))
         else:
             for s in sv:
                 estimate(s)

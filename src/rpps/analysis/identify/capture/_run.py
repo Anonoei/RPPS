@@ -49,13 +49,13 @@ def signals(source, signals=None, freq=None, *, seconds=None, max_seconds=None, 
     if paths is not None or tags is not None:
         from .... import _config
         if paths is not None:
-            paths = [_path_name(p) for p in ([paths] if isinstance(paths, str) else paths)]
+            paths = [config_path_name(p) for p in ([paths] if isinstance(paths, str) else paths)]
         narrowed = _config.selecting(_config.KEEP if paths is None else paths, _config.KEEP if tags is None else tags)
     with narrowed, events.watching(progress, SignalEvent):
         return _profile(source, signals, freq, blocks, block, blind, survey, symbols, max_blocks, jobs, hint, gpu, budget=budget,
                         fan_out=_parallel)
 
-def _path_name(p):
+def config_path_name(p):
     """The config path name `p` stands for: a name, or a directory (added when it is not one yet)"""
     from .... import _config
     names = dict(_config.config_paths())

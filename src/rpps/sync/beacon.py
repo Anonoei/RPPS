@@ -102,6 +102,20 @@ class BeaconDefinition:
         return int(_config.evaluate(self.identity, {self.primary["hyp"]: primary, self.secondary["hyp"]: secondary}))
 
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("beacon", {"scs": "float! the subcarrier spacing [Hz]", "map": "str! the OFDM map the signals are in",
+    "layouts": "dict! the places the pair can be in: the map's arguments", "primary": "dict! hyp, values, args",
+    "secondary": "dict! hyp, values, args", "n_ffts": "list the FFT sizes it takes", "identity": "str the hypotheses' sum",
+    "search": "dict the primary's search: fft, band", "fields": "dict the published fields' names",
+    "period": "float seconds the primary repeats in, where the map does not hold it",
+    "track": "str{period,slots} cut into periods, or into slots through a Doppler",
+    "slot": "dict a slot's symbols and prefixes (tracking in slots)", "patterns": "dict where the candidate blocks start",
+    "auto": "dict the pattern of each numerology",
+    "frame": "dict a frame's timing: subframe [s], subframes, half (tracking in slots)",
+    "confirm": "dict how a profile's read of a block is run and read: values, needs, result",
+    "defaults": "dict what a stage searches with where it is not told: span, resolution, acquire, lose, gate"})
+
 DOMAIN = _config.register_domain("beacon", {"beacon": BeaconDefinition.load})
 
 def load_beacon(name, **params):

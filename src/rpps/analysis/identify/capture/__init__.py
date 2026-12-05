@@ -35,4 +35,4 @@ from ._result import FOUND, GUESS, UNSOLVED, Step, SignalID, weights, _guess_ste
 from ._framed import framed, preamble_offset, _header_ids
 from ._measures import esn0_gap, carrier_share, _strong
 from ._events import SignalEvent
-from ._run import signals
+from ._run import signals, config_path_name

@@ -6,7 +6,7 @@ decoded together (on several threads in the kernels).
 """
 import numpy as np
 
-from ._code import _code, register, word_errors, as_llr
+from .code_type import CodeType, register, word_errors, as_llr
 from .trellis import Trellis, siso
 from ... import _effort
 from .. import settings
@@ -118,7 +118,7 @@ class rsc:
         return z, np.array(tx, np.uint8), np.array(tz, np.uint8)
 
 @register("turbo")
-class turbo(_code):
+class turbo(CodeType):
     """Parallel concatenated (turbo) code, LTE layout (3GPP TS 36.212 5.1.3.2)
 
     Two identical RSC codes (feedback g0, feedforward g1, constraint K), the second fed through a QPP interleaver;
@@ -199,7 +199,7 @@ class turbo(_code):
                                        self.iters, self.scale, self.maxlog) if len(words) else np.zeros((0, K))
         return finals, Ls < 0
 
-class turbo_mux(_code):
+class turbo_mux(CodeType):
     """Parallel concatenated code with its outputs multiplexed bit time by bit time (CCSDS 131.0-B 6): the layout `turbo`
     takes when a definition gives "outputs"
 

@@ -1,6 +1,6 @@
 import numpy as np
 
-from ._code import register
+from .code_type import register
 from .linear import linear
 from ...math.gf2 import parity_to_gh, pmod
 

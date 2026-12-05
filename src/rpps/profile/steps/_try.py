@@ -1,7 +1,7 @@
 """`{"code": "try"}`: frames read under several hypotheses, the first whose check passes taken (rpps.profile.search)"""
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, DECODE, register_step, build
+from ._core import STAGE, DECODE, register_step, build, declare_steps
 
 @register_step("code", "place", keys={"length": "int! items of the word", "offset": "int where the soft bits it is given start"})
 def _place(kind, spec, rep, ctx):
@@ -50,3 +50,15 @@ def _try(kind, spec, rep, ctx):
         return built
     hyps = _hypotheses(spec.get("each"), spec.get("hypotheses") or ())
     return [(STAGE, Try(hyps, prepare, make, spec["frame"], rep, spec.get("id", "try"), spec.get("all", False), spec.get("params") or (), spec.get("span", False), spec.get("accept", "checked")))], [], Rep.DATA
+
+# ---- the keys these steps take (rpps._config.Key), checked when a profile loads
+
+declare_steps("code",
+    **{"try": {"frame": "int! items of a frame", "steps": "list! the chain each hypothesis reads a frame by ({\"hyp\": name} and "
+    "{\"hcalc\": expression} stand for its values)",
+    "each": "dict {name: [values]}: every combination is a hypothesis",
+    "hypotheses": "list hypotheses, as dicts (\"slice\": [a, b] reads items a to b of the frame)",
+    "all": "bool every hypothesis that passes gives its frame, not the first alone",
+    "accept": "str{checked,unfailed} a hypothesis passes by its chain's check (default) or by no frame of it being failed",
+    "span": "bool what it publishes holds for the frame it was read from only (then the controls' defaults)",
+    "params": "list names of live parameters controls give: a hypothesis's \"when\" and \"hcalc\" read them"}})

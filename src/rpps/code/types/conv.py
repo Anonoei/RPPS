@@ -1,7 +1,7 @@
 import numpy as np
 from ...math import gf2
 
-from ._code import _code, register
+from .code_type import CodeType, register
 
 
 TERMINATIONS = ("truncated", "zero", "tailbiting")
@@ -29,7 +29,7 @@ def generators_of(obj):
     return np.array(g, dtype=bool)
 
 @register("conv")
-class conv(_code):
+class conv(CodeType):
     """Convolutional encoder, rate 1/n. See `viterbi` for the conventions
 
     puncture: optional (n, P) 0/1 pattern, 1 = send

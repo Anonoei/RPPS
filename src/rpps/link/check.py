@@ -33,7 +33,7 @@ sends it; for `xor` the first part's conventions apply and every part has its wi
 """
 import numpy as np
 
-from ..code.types._code import _code
+from ..code.types.code_type import CodeType
 from ..errors import ConfigError
 from ..math.bits import reflect
 from .crc import _REV8
@@ -129,7 +129,7 @@ class Part:
         return self.compute(data.tobytes(), earlier)
 
 
-class composite(_code):
+class composite(CodeType):
     """A check from several CRC parts, concatenated or XORed (see the module docstring)"""
     def __init__(self, log, parts, combine="concat", check=None, name="composite"):
         super().__init__(log, None, 1, 1)

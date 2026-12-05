@@ -13,6 +13,7 @@ from .. import _config
 # -----
 from . import types
 from .serial import ls, names, load, init, find, locate
+from .types import CodeType
 
 from .coding import Coding, Block, Convolutional, Interleaver, puncture_period, mismatch, cached, shared, sharing
 from .uncoded import Uncoded

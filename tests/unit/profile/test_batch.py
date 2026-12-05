@@ -16,7 +16,7 @@ def _chain(rx, branch, params):
     out = []
     for slot in runner.slots:
         if slot.step.id in params:
-            runner._apply(slot, params[slot.step.id], 1 << 60)
+            runner.apply_params(slot, params[slot.step.id], 1 << 60)
         out.append((slot.how, slot.op))
     return out
 

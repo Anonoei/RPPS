@@ -341,7 +341,7 @@ class Profile:
         when an operator of it emits (`EMITS`)"""
         if st.spec.get("message"):
             return st.spec["message"].get("kind") or st.id
-        if any(getattr(op, "EMITS", False) for _, op in st.rx):
+        if any(op.EMITS for _, op in st.rx):
             return st.id
         return None
 

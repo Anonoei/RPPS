@@ -39,7 +39,7 @@ class LoopKernel(Kernel):
         cls, cat, dt, rep, Fs, sps, cf, delay = b.form
         live = {**self.live, **(b.own[i].get(self.step.id, {}) if b.own else {})}
         for _, op in self._ops():
-            if live and hasattr(op, "control"):
+            if live:
                 op.control(**live) # a frame starts here
         meta = Meta(Fs, sps, cf, delay, Stream(Fs), b.pos[i])
         meta.flush = True

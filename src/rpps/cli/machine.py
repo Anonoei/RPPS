@@ -1,6 +1,6 @@
 """cache, bench: this machine (rpps.cli)"""
-import os
 from pathlib import Path
+from .. import _env
 
 def cmd_cache(args):
     """Build ahead what a run builds at its start: the config tree as one local file, used by itself from then on, and
@@ -16,7 +16,7 @@ def cmd_cache(args):
         if not st["exists"]:
             print(f"No snapshot of these config directories ({st['file']}): python -m rpps cache builds it")
             return 1
-        used = "used" if os.environ.get("RPPS_CONFIG_CACHE", "disk") == "disk" else "NOT used (RPPS_CONFIG_CACHE)"
+        used = "used" if _env.get("RPPS_CONFIG_CACHE", "disk") == "disk" else "NOT used (RPPS_CONFIG_CACHE)"
         print(f"{st['file']}: {st['files']} definition files, {st['bytes']/1e6:.2f} MB, built {st['age']/3600:.1f} h ago, {used}")
         for what in ("changed", "added", "removed"):
             if st[what]:

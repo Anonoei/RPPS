@@ -43,7 +43,7 @@ from .params import (declared, examples, resolve, _from_table, _choice, _TYPES, 
     chosen, _uses_params, _subst, _FUNCS, evaluate, _Refused, _refuse, _BINS, _UNARY, 
     _CMPS, _GLOBALS, _compile)
 from .keys import (Keys, unused, warn_unused, DEFINITION_KEYS, load_obj, _BadValue, 
-    _bad_definition, TYPES, Key, _is, declare_definition, definition_keys, _shipped_keys, 
+    _bad_definition, TYPES, Key, _is, declare_definition, definition_keys, 
     validate_keys)
 from .listing import (ls, _ls, _NOT_REFS, _in_selected_paths, _selected_used, _named, 
     in_path, file_tags, map_tags)

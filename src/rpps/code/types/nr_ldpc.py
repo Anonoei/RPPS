@@ -28,7 +28,7 @@ import functools
 import numpy as np
 from ...math import gf2
 
-from ._code import register, as_llr, word_errors
+from .code_type import register, as_llr, word_errors
 from .ldpc import ldpc
 from .circular import select
 

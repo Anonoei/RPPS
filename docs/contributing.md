@@ -76,22 +76,52 @@ must answer or raise an error they mean to. A failure prints the seed that repea
 - **A definition** (constellation, code, scrambler, pulse, CRC, sequence, header, table, profile): a JSON file in
   `config/<resource>/` (the folder says what it is) with `type`, `comment` and `ref`; `python -m rpps ls <resource>` to see it,
   `python -m rpps fmt --check` for style.
+- **What runners ask of an operator** is declared on `rpps.base.Pipe` and `Stage` with defaults (`CONTROLS` and
+  `control`, `mark_frame`, `pos_rate`, `EMITS`, `BATCH`, `SCOPE`, `params_snapshot`...): override what applies.
 - **An implementation** (a code type, a sync method): put it in its category's package (`rpps.base`, The rule); subclass
   `Pipe`, `Stage` or `BitStage` with `CATEGORY`, `takes` and `SCOPE`; register its loader and its profile step
   (`rp.profile.steps.register_step`, `register_sync_method`), or name any `Stage` by module path in a profile
-  (`{"signal": "class", "class": "mypkg.Gain", "args": {...}}`). A code type subclasses `code.types._code._code` and defines
+  (`{"signal": "class", "class": "mypkg.Gain", "args": {...}}`). A code type subclasses `code.CodeType` and defines
   `_decode(x, ...) -> (output, errors per codeword or None)`, keeping nothing of the call on itself. Write Python first
   with a block-cut test; move hot loops to C++ after.
-- **A step key** (a new setting a builder reads): declare it (`rpps/profile/steps/_keys.py`: `"<type>[!] help"`, "!" when
-  a step needs it; your own registrations take `keys=`). The tests run strict: a builder reading a key its kind or method
-  does not declare fails them.
-- **A definition key** likewise: `rpps/_definition_keys.py`, with `"!"` only where the loader cannot do without it.
+- **A step key** (a new setting a builder reads): declare it in the same module as the builder, at its end
+  (`declare_steps`, `declare_methods`, `declare_merged`: `"<type>[!] help"`, "!" when a step needs it; your own
+  registrations take `keys=`). The tests run strict: a builder reading a key its kind or method does not declare fails
+  them.
+- **A definition key** likewise: `_config.declare_definition` beside the `register_domain` of its loader, with `"!"`
+  only where the loader cannot do without it.
 - **A sync estimator:** block operations over windows at absolute positions, tracked by `sync.track`. A per-sample loop is
   second class, chosen by name in `defaults`.
 - **A signal:** a profile, which should need no new operator code ([Profiles](guide/profiles.md)).
 - **A source:** subclass `Source`, say what representation and sync it gives, set its rates and each block's position.
 - **Branches:** `data + rp.Tee(a=..., b=...)` runs each branch in its own stream (FM stereo L+R and L-R); profiles stay one chain.
 
+
+### What each addition touches
+
+| Adding | Files |
+|---|---|
+| a definition | `config/<resource>/<name>.json` |
+| a kind of definition, or a key of one | its loader's module (loader, `declare_definition`, `register_domain`) |
+| a code type | `src/rpps/code/types/<name>.py` (`CodeType`, `@register`), its import in `code/types/__init__.py`, its keys in `code/serial.py` |
+| a step kind or sync method | the operator in its package; builder and keys in one `rpps/profile/steps/` module |
+| a kernel | `csrc/rpps_native/<package>/<name>.cpp`, a `units/` include, `core/module.cpp`; the Python loop stays beside its caller (Native kernels) |
+| a device form | the operator (`device_form`) and the backend in `rpps/_gpu/webgpu/` (Device kernels) |
+| something runners ask of operators | a default on `rpps.base.Pipe` or `Stage`, then the overrides |
+
+A stage's block-cut test uses `tests/support/blocks.py` (`run` over `cuts(n)`): the same output for any cut.
+
+## Design rules
+
+For new and changed code. `tests/unit/policy/test_encapsulation.py` checks the first (and that packages don't come to
+need each other), with a list of what broke it when it was written: the list only shrinks.
+
+1. Nothing outside a class reads or writes its `_names`, and nothing outside a package imports its `_names` (the root
+   `rpps._*` helpers are everyone's).
+2. What a caller asks of an operator is declared on `Pipe` or `Stage` with a default, not looked for with `getattr`.
+3. What a stream leaves behind lives in `new_state` or `ctx`, never on the operator.
+4. A key is declared beside the code that reads it where registration allows it (`keys=`).
+5. A function of several phases sharing mutable locals becomes a class.
 
 ## Native kernels
 

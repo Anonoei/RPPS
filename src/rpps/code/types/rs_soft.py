@@ -4,7 +4,7 @@ from itertools import combinations
 import numpy as np
 
 from ... import _accel
-from ._code import register
+from .code_type import register
 from .rs import rs, _int
 from .. import settings
 

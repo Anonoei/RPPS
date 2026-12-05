@@ -23,7 +23,7 @@ payload: the words' corrected bits together, -1 where any of them failed.
 """
 import numpy as np
 
-from ._code import _code, register
+from .code_type import CodeType, register
 from .layout import arranged, message_positions
 
 def _shares(total, words):
@@ -31,7 +31,7 @@ def _shares(total, words):
     return [total//words + (i < total % words) for i in range(words)]
 
 @register("segmented")
-class segmented(_code):
+class segmented(CodeType):
     """A payload over several shortened, punctured and repeated codewords (see the module). `inner`: the mother code's
     encoder, `dec`: what decodes it"""
     own_keys = ("shorten", "puncture", "repeat") # Orders to take from, not what every word leaves out

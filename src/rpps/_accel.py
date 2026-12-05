@@ -18,6 +18,8 @@ graphics driver: Vulkan, else Metal or Direct3D 12, so nothing here names a vend
 import os
 import threading
 
+from . import _env
+
 def _load():
     """rpps._native, or None: silently when it was never built, with a warning saying why when it is there and fails to
     load (another Python or numpy, a missing runtime library), as everything would run many times slower"""
@@ -31,7 +33,7 @@ def _load():
             warnings.warn(f"rpps._native did not load ({e}); rpps uses its Python loops", RuntimeWarning)
         return None
 
-native = None if os.environ.get("RPPS_NO_NATIVE") else _load()
+native = None if _env.get("RPPS_NO_NATIVE") else _load()
 
 def stale(native, src_dir):
     """Why `native` was not built from the C++ sources in src_dir, or None when it was (or there are no sources: an
@@ -70,7 +72,7 @@ _GPU_LOCK = threading.Lock()
 def gpu():
     """The GPU backend of this process (rpps._gpu), or None. RPPS_GPU=none: None; RPPS_GPU=wgpu: that backend, a
     software adapter too, or RuntimeError"""
-    want = os.environ.get("RPPS_GPU", "").strip().lower()
+    want = _env.get("RPPS_GPU", "").strip().lower()
     if want == "none":
         return None
     if want not in ("", "wgpu"):

@@ -32,7 +32,7 @@ MOVES, ANYWHERE, ROWS = "moves", "anywhere", "rows"
 
 def kind(op):
     """MOVES, ANYWHERE, ROWS or None (run frame by frame)"""
-    return getattr(op, "BATCH", None)
+    return op.BATCH
 
 def alone(like, x, csi=None, weights=None):
     """x as a block of its own on a stream of its own, of the form of `like`"""

@@ -1,10 +1,10 @@
 import numpy as np
 
 from ... import _effort
-from ._code import _code, register
+from .code_type import CodeType, register
 
 @register("product")
-class product(_code):
+class product(CodeType):
     """Product code (block product turbo code, BPTC): message in a k2 x k1 matrix, every row encoded with the row
     code (n1, k1), then every column (parity columns too) with the column code (n2, k2); sent row by row
 

@@ -13,7 +13,7 @@ _TYPES = {"int": {"type": "integer"}, "float": {"type": "number"}, "str": {"type
 def kinds():
     """{(resource, folder): {type: {key: Key}}} of every declared kind; folder: the resource's own, or one of its
     loaders ("fec", "block")"""
-    _config.definition_keys("crc") # (the shipped declarations are read)
+    _config.domains() # (each declares its keys beside its loader: the lazy ones are imported too)
     out: dict = {}
     for (domain, base, type_), keys in _config.current.DEFINITION_TYPES.items():
         out.setdefault((domain, base), {})[type_] = keys

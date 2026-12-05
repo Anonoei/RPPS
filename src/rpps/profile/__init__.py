@@ -73,10 +73,11 @@ from .catalogue import ProfileInfo, info, catalogue, variants, matched, rolloffs
 from .decoder import Decoder
 from .encoder import Encoder
 from .receive import Receiver
+from .supervise import Supervisor
 from .runner import Runner
 from .detect import DetectRunner
 from ._check import Check, check
-from ._schema import schema
+from ._schema import schema, keys_text
 from .parallel import Region
 from .steps import Step
 from .control import table, Table

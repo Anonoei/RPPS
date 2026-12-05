@@ -12,6 +12,7 @@ import numpy as np
 
 from . import _accel
 from ._gpu import settings as gpu_settings
+from . import _env
 
 def _best(fn, repeat=None):
     repeat = gpu_settings.bench.REPEAT if repeat is None else repeat
@@ -176,7 +177,7 @@ def extensions(say=print):
         say("C++ kernels: not loaded (the Python loops; no CPU extension is used)")
         return {"level": None, "extensions": {}}
     level, has = _accel.native.simd(), _accel.native.cpu()
-    capped = f" (capped by RPPS_SIMD={os.environ['RPPS_SIMD']})" if os.environ.get("RPPS_SIMD") else ""
+    capped = f" (capped by RPPS_SIMD={_env.get('RPPS_SIMD')})" if _env.get("RPPS_SIMD") else ""
     say(f"C++ kernels: {level} vector paths{capped}")
     if not has:
         say("  no x86-64 extensions here: the kernels are as the compiler vectorizes them")

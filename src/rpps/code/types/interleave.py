@@ -1,6 +1,6 @@
 import numpy as np
 
-from ._code import _code, register
+from .code_type import CodeType, register
 from .permutation import permutation
 from ...errors import ConfigError
 from ...base.device import bits_of, BITS
@@ -9,7 +9,7 @@ from .. import settings
 PACKED = 62 # Bits a symbol is packed into one integer up to; a wider one (an interleaving unit) moves as a row of bits
 
 @register("forney")
-class forney(_code):
+class forney(CodeType):
     """Forney convolutional interleaver: I branches, branch j delays by j*M symbols (deinterleaver: (I-1-j)*M)
 
     "delays": any delay per branch instead of "I" and "M": branch j (of len(delays)) delays by delays[j] of its own
@@ -132,7 +132,7 @@ class forney(_code):
 
 
 @register("block")
-class block_interleaver(_code):
+class block_interleaver(CodeType):
     """Block interleaver: a permutation of each block of `n` items of `symbol` bits (dibits: symbol=2)
 
     perm: the permutation, as a list or {"each": "<expression of i>", "n": N} in the definition, or by rule
@@ -215,7 +215,7 @@ class block_padded(block_interleaver):
         x = x[:len(x)//self.coded_bits*self.coded_bits].reshape(-1, self.coded_bits)[:, :self.block_bits]
         return super()._decode(x.reshape(-1))
 
-class block_shifted(_code):
+class block_shifted(CodeType):
     """A block interleaver whose permutation moves from block to block: block r uses (perm[i] + shift[r % period]) % n,
     in the direction "map" says (a cell interleaver). The block count is the stream's: `state` (a dict) carries it
     between calls; without one the first block given is block 0. A frame start begins it again (rpps.code.Interleaver)

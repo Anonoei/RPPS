@@ -18,7 +18,7 @@ from .meta import Meta, forward, timed
 from .rpps import FLUSH
 from ..errors import StreamError
 
-class _Data:
+class DataBlock:
     __slots__ = (
         "_data",
         "CAT", "REP", "DT", "ctx", "meta", "failed", "errors", "weights", "csi"
@@ -84,7 +84,7 @@ class _Data:
 
     def apply(self, stage):
         """Run a DSP stage on this block: `data + stage`. The stage's state lives in the stream, the rates follow"""
-        takes = stage.takes(True) if hasattr(stage, "takes") else {Rep.SAMPLES, Rep.SYMBOLS}
+        takes = stage.takes(True)
         if self._data is None or (takes is not None and self.REP not in takes):
             names = ", ".join(sorted(r.name for r in takes)) if takes else "nothing"
             raise StreamError(f"{stage} processes {names}, not {self.REP} ({self.name}/{self.DT})")
@@ -93,17 +93,17 @@ class _Data:
         meta.flush = self.flush
         st = meta.state_of(stage)
         stream = meta.stream
-        weighs = getattr(stage, "WEIGHTS", False)
+        weighs = stage.WEIGHTS
         if weighs:
             meta.weights = self.weights # In: the block's; out: the output's, as the step leaves it
-        knows = getattr(stage, "CSI", False)
+        knows = stage.CSI
         if knows:
             meta.csi = self.csi # (likewise)
         out = timed(stream, stage, stage.step, self._data, st, meta)
         out = np.asarray(out)
         if out.dtype in (np.complex128, np.float64): # Samples are single precision throughout
             out = out.astype(np.complex64 if out.dtype.kind == "c" else np.float32)
-        cat = getattr(stage, "CATEGORY", None) or Category.SIGNAL
+        cat = stage.CATEGORY or Category.SIGNAL
         gap = 0 # Items a source lost before this block (a radio's overrun, a dropped block): carried into the outputs
         if self.meta.timed:
             seen = stream.in_pos.get(stage)
@@ -112,7 +112,7 @@ class _Data:
             stream.in_pos[stage] = self.meta.pos + len(self)
         else: # (a block not counted by the stage before, as a runner cuts one: where the stage left off is not known from it)
             stream.in_pos.pop(stage, None)
-        gives = getattr(stage, "GIVES", None) # the Rep of a stage that turns the representation (rp.wave.CPM)
+        gives = stage.GIVES # the Rep of a stage that turns the representation (rp.wave.CPM)
         if gives is None and self.REP in (Rep.CHANNEL, Rep.DATA): # A stage on bits: same class, representation and form
             out_meta = meta.fork()
             start = stream.out_pos.get(stage)
@@ -200,10 +200,10 @@ class _Data:
         out.failed, out.errors, out.weights, out.csi = self.failed, self.errors, self.weights, self.csi
         return out
 
-class Analog(_Data):
+class Analog(DataBlock):
     """Analog data"""
 
-class Mod(_Data):
+class Mod(DataBlock):
     """(De)Modulation data
 
     Symbols (rep SYMBOLS), or demodulated bits (rep CHANNEL, or DATA from a soft-output decoder): either hard bits
@@ -262,7 +262,7 @@ class Mod(_Data):
         """Convert to Digital as bytes"""
         return self.to_digital().as_bytes()
 
-class Digital(_Data):
+class Digital(DataBlock):
     """Digital data"""
     @property
     def bin(self):
@@ -396,7 +396,7 @@ def Data(data, ctx=None, flush=False, Fs=None, sps=None, cf=None, stream=None, d
 def expect(op, data, takes, encode):
     """Refuse `data` an operator does not take: `takes` is the set of representations it accepts (None: anything).
     Raised before any work, with what was expected"""
-    if takes is None or not isinstance(data, _Data):
+    if takes is None or not isinstance(data, DataBlock):
         return
     if data.REP not in takes:
         names = ", ".join(sorted(r.name for r in takes))

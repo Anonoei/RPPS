@@ -17,14 +17,14 @@ import numpy as np
 from ...math import gf2
 
 from ...math.gf2 import fwht
-from ._code import _code, register, as_llr, word_errors
+from .code_type import CodeType, register, as_llr, word_errors
 
 def monomials(r, m):
     """The variable sets of the monomials of degree <= r, in message order"""
     return [s for d in range(r + 1) for s in itertools.combinations(range(m), d)]
 
 @register("rm")
-class rm(_code):
+class rm(CodeType):
     soft = True
 
     def __init__(self, log, r, m):

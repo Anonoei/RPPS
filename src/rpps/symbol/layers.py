@@ -45,6 +45,10 @@ class LayerMap:
     def __repr__(self):
         return f"<LayerMap {self.name}: {self.layers} layers, groups of {self.group}, {list(self.pattern)}>"
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("layers", {"layers": "int! spatial layers", "group": "int symbols a turn", "pattern": "list which layer takes each"})
+
 DOMAIN = _config.register_domain("layers", {"layers": lambda name, obj: _load(name, obj)})
 
 def _load(name, obj):

@@ -132,6 +132,11 @@ class LinkType:
         keys = ("dlt", "arphrd", "proto", "dissector", "fcs", "signature", "from")
         return LinkType(name.split("/")[-1], **{k: obj[k] for k in keys if k in obj})
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("linktype", {"dlt": "int! pcap link type", "arphrd": "int Linux interface type", "dissector": "str Wireshark's",
+    "fcs": "str its check", "from": "dict made of another link type", "proto": "str", "signature": "dict how to know one"})
+
 DOMAIN = _config.register_domain("linktype", {"linktype": LinkType.load})
 _LINKTYPES = {}
 
@@ -207,17 +212,17 @@ class Packet:
         parts = [f"{self.profile} {self.kind}", f"{ok}" + (f" ({self.check})" if self.check else "")]
         if self.freq:
             parts.append(f"freq={units.format(self.freq, 'Hz', precision=6, prefix='M')}")
-        q = _quality(self.quality)
+        q = plain_quality(self.quality)
         if q is not None:
             parts.append(f"q={q:.1f} dB")
         parts.append(f"sample={self.sample}")
-        parts += [f"{k}={_text(v)}" for k, v in self.fields.items()]
+        parts += [f"{k}={field_text(v)}" for k, v in self.fields.items()]
         return ", ".join(parts)
 
     def __repr__(self):
         return f"<Packet {self.linktype.name} {len(self.data)} bytes: {self.comment()}>"
 
-def _quality(q):
+def plain_quality(q):
     if q is None:
         return None
     if isinstance(q, (int, float)):
@@ -228,7 +233,7 @@ def _quality(q):
             return float(v)
     return None
 
-def _text(v):
+def field_text(v):
     if isinstance(v, (bytes, bytearray)):
         return bytes(v).hex()
     if isinstance(v, np.generic):
@@ -517,7 +522,7 @@ class Capture:
 
 def _info(p):
     ok = {True: "ok", False: "FAILED", None: ""}[p.crc_ok]
-    f = " ".join(f"{k}={_text(v)}" for k, v in p.fields.items())
+    f = " ".join(f"{k}={field_text(v)}" for k, v in p.fields.items())
     return " ".join(x for x in (ok + (f" ({p.check})" if p.check and ok else ""), f) if x)
 
 # ---- a profile's rules

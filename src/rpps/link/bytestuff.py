@@ -1,8 +1,8 @@
 import numpy as np
 
-from ..code.types._code import _code
+from ..code.types.code_type import CodeType
 
-class bytestuff(_code):
+class bytestuff(CodeType):
     """Byte-stuffed framing (SLIP, KISS, asynchronous PPP): a flag byte between frames, and an escape byte before any
     flag or escape byte inside one, defined by config (see config/frame)
 

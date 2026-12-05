@@ -15,11 +15,11 @@ where a block did not decode or its check failed.
 import numpy as np
 
 from ... import _config
-from ._code import _code, register
+from .code_type import CodeType, register
 
 
 @register("code_blocks")
-class code_blocks(_code):
+class code_blocks(CodeType):
     """A message over several code blocks (see the module)"""
 
     @classmethod

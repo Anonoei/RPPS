@@ -47,7 +47,7 @@ class DeviceSink:
 
     def write(self, data):
         """Queue a block (rp.Data at the sink's rate, or an array) for transmission; returns the sink"""
-        if isinstance(data, base.data._Data):
+        if isinstance(data, base.data.DataBlock):
             Fs = data.meta.Fs
             if Fs and self.Fs and abs(Fs - self.Fs) > 1e-6*self.Fs:
                 from pysdrlib import units

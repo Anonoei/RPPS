@@ -95,7 +95,74 @@ from . import types as types
 
 KINDS = ("block", "conv", "interleave", "words")
 _LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": coding.Interleaver, "words": Words}
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_ANY = {"append": "list check bits after the word", "extend": "bool an overall parity bit", "shorten": "int|list message bits not sent",
+    "puncture": "list|dict|int codeword positions not sent", "layout": "list|dict where each bit is sent", "xor": "int|list a pattern on the word",
+    "pad": "int 0 bits after the word", "decoder": "str which decoder", "repeat": "int|list bits sent again", "send": "dict|list what is sent"}
+def _fec(type_, keys):
+    _config.declare_definition("fec", {**_ANY, **keys}, type_, "block")
+_N = {"n": "int! codeword bits", "k": "int! message bits"}
+
+_fec("bch", {**_N, "m": "int the field GF(2^m)", "poly": "str|int its polynomial", "t": "int! errors corrected"})
+_fec("cyclic", {**_N, "poly": "str|int! the generator", "t": "int errors corrected"})
+_fec("linear", {"n": "int codeword bits", "k": "int message bits", "g": "list generator rows", "h": "list check rows",
+    "p": "list parity part", "parity": "list each parity bit's message bits", "t": "int errors", "poly": "str|int",
+    "osd": "dict ordered statistics (with \"decoder\": \"osd\")"})
+_fec("repeat", {"count": "int! copies"})
+_fec("rm", {"m": "int! variables", "r": "int! order"})
+_fec("rs", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
+    "basis": "str{conventional,dual} the symbols' basis", "beta": "int the dual basis' element"})
+_fec("rs_soft", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
+    "basis": "str the symbols' basis", "beta": "int", "chase": "int unreliable symbols tried", "factor": "float",
+    "margin": "float", "seed": "int", "trials": "int decodes tried"})
+_fec("ldpc", {"n": "int codeword bits", "k": "int message bits", "table": "list parity addresses", "group": "int bits a group",
+    "checks": "list each check's bits", "h": "list dense checks", "shifts": "list quasi-cyclic shifts", "z": "int their size",
+    "gallager": "dict a random construction", "alpha": "float min-sum scaling", "iters": "int iterations",
+    "osd": "dict ordered statistics", "check": "str a CRC", "schedule": "str{layered,flooding}",
+    "systematic": "str where the message is"})
+_fec("nr_ldpc", {"sets": "list! the lifting sizes of each set", "columns": "int! the graph's columns",
+    "systematic": "int! its systematic columns", "z": "int lifting size", "e": "int! bits sent", "graph": "list! the graph", "k0": "list! each redundancy version's start",
+    "kp": "int! message and CRC bits", "kb": "int! columns Z is picked for", "ncb": "int circular buffer", "qm": "int bits a symbol",
+    "rv": "int redundancy version", "iters": "int", "alpha": "float", "check": "str a CRC", "schedule": "str"})
+_fec("nr_polar", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc": "str the CRC", "nmax": "int largest N as 2^nmax",
+    "list": "int list size", "interleave": "bool", "bil": "bool", "mask": "int CRC mask", "ones": "int ones before"})
+_fec("polar", {**_N, "order": "str the bit order's sequence", "crc": "str a CRC", "list": "int list size",
+    "design_db": "float design SNR", "frozen": "list frozen bits"})
+_fec("product", {"rows": "str! the rows' code", "cols": "str! the columns' code", "iters": "int", "chase": "int", "lead": "int",
+    "reserved": "int", "offset": "str hex, the word's coset"})
+_fec("concat", {"parts": "list! codes in turn"})
+_fec("segmented", {"code": "str! the code", "words": "int! codewords", "length": "int! bits", "coded": "int coded bits"})
+_fec("code_blocks", {"code": "str! each block's code", "length": "int! message bits", "args": "dict every block's",
+    "per_block": "dict! each block's own: a list per argument", "check": "str a CRC on each block"})
+_fec("circular_buffer", {"length": "int! bits of each stream", "out": "int! bits sent", "streams": "int streams of the input",
+    "input": "str{interleaved,serial} how they arrive", "columns": "int the sub-block interleaver's",
+    "orders": "list each stream's column order", "offsets": "list each stream's step past it",
+    "collect": "list the buffer's groups of streams", "start": "int where reading starts",
+    "size": "int the soft buffer", "qm": "int bits a symbol"})
+_fec("fsm", {**_N, "next": "list|str! next states", "output": "list|str! outputs", "start": "int", "end": "int", "length": "int message bits",
+    "tail": "int", "symbols": "dict"})
+_fec("sequential", {"constraint": "int! length", "generator": "list! polynomials", "length": "int! message bits", "bias": "float",
+    "margin": "float", "nodes": "int", "invert": "list", "termination": "str"})
+_fec("turbo", {"constraint": "int length", "g0": "list|str feedback polynomial", "g1": "list|str parity polynomial",
+    "length": "int! message bits", "interleave": "str|dict|list the permutation", "inputs": "list", "outputs": "int|list",
+    "iters": "int", "maxlog": "bool", "scale": "float|bool", "tail": "str|list", "qpp": "list", "qpp_table": "dict",
+    "forward": "dict|list", "swap": "int|bool|list"})
+_fec("uep", {"constraint": "int! length", "generator": "list! polynomials", "parts": "list! each part's pattern",
+    "patterns": "dict named patterns", "tail": "list|str", "termination": "str"})
+_config.declare_definition("fec", {"constraint": "int! length", "generator": "list! polynomials", "puncture": "list the pattern",
+    "invert": "list outputs inverted", "termination": "str how it ends", "decoder": "str", "decode": "str", "encode": "str"}, None, "conv")
+_config.declare_definition("fec", {"k": "int! message bits", "offsets": "list offset words", "parity": "list parity bits", "poly": "str|int",
+    "burst": "int bursts corrected", "invert": "str which bits"}, None, "words")
+
 FEC = _config.register_domain("fec", {"block": coding.Block.load, "conv": coding.Convolutional.load, "words": Words.load})
+
+_config.declare_definition("interleave", {"perm": "list|dict the permutation", "rows": "int", "cols": "int", "row_perm": "list|dict", "col_perm": "list|dict",
+    "map": "str{from,to} which way perm reads", "length": "int", "symbol": "int bits an item", "fill": "str",
+    "pad": "int|list", "period": "int", "shift": "dict from block to block"}, "block")
+_config.declare_definition("interleave", {"I": "int branches", "M": "int a branch's delay step", "delays": "list each branch's delay",
+    "symbol": "int bits an item", "trim": "bool|int take off the delay"}, "forney")
+
 INTERLEAVE = _config.register_domain("interleave", {"interleave": coding.Interleaver.load})
 
 def _domain(kind):

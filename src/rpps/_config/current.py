@@ -3,6 +3,7 @@ from pathlib import Path
 import contextvars
 import os
 import threading
+from .. import _env
 from ..errors import ConfigError
 from .common import BUILTIN, KEEP, _NAME
 
@@ -23,11 +24,11 @@ def _check_name(name):
     if not _NAME.fullmatch(str(name)) or str(name) == BUILTIN:
         raise ConfigError(f"{name!r} is not a config path's name (letters, digits, _ - .; {BUILTIN!r} is the shipped one's)")
     return str(name)
-_EXTRA: list = _env_paths(os.environ.get("RPPS_CONFIG", ""))
-_SHIPPED = os.environ.get("RPPS_CONFIG_SHIPPED", "1").strip().lower() not in ("0", "false", "no", "off")
-_SELECTED = tuple(t.strip().lower() for t in os.environ.get("RPPS_SELECT_TAGS", "").split(",") if t.strip()) or None
+_EXTRA: list = _env_paths(_env.get("RPPS_CONFIG", ""))
+_SHIPPED = _env.get("RPPS_CONFIG_SHIPPED", "1").strip().lower() not in ("0", "false", "no", "off")
+_SELECTED = tuple(t.strip().lower() for t in _env.get("RPPS_SELECT_TAGS", "").split(",") if t.strip()) or None
 _CHECKED = False # The selected tags checked against tags() (an environment variable's are checked at first use)
-_BLIND = tuple(n.strip() for n in os.environ.get("RPPS_SELECT_PATHS", "").split(",") if n.strip()) or None
+_BLIND = tuple(n.strip() for n in _env.get("RPPS_SELECT_PATHS", "").split(",") if n.strip()) or None
 _LOCAL = contextvars.ContextVar("rpps_selection", default=(KEEP, KEEP)) # (tags, paths) of the innermost `selecting`
 _DOMAINS: dict = {}
 _LS: dict = {} # ls's answers, by its arguments, the config state and the files' fingerprint
@@ -50,10 +51,10 @@ def search_memo():
     if len(_PROCESS) > _PROCESS_KEPT:
         _PROCESS.clear()
     return _PROCESS
-_ENV_CACHE = os.environ.get("RPPS_CONFIG_CACHE", "0").strip().lower()
+_ENV_CACHE = _env.get("RPPS_CONFIG_CACHE", "0").strip().lower()
 _FROZEN = _ENV_CACHE in ("1", "true", "yes", "on", "disk") # `config_cache` is on
 _DISK = _ENV_CACHE == "disk" # ... and keeps the config tree in a file of its own (`_snap`): the files are taken as they were when first read, never looked at again
-_AUTO = "RPPS_CONFIG_CACHE" not in os.environ # A built snapshot is used without being asked for
+_AUTO = _env.get("RPPS_CONFIG_CACHE") is None # A built snapshot is used without being asked for
 _PROCESS: dict = {} # The memo `search_memo` gives outside a search while frozen
 _PROCESS_KEPT = 20000 # Entries it holds before it starts over (a header's values choose the arguments of some)
 _LAYERS: dict = {} # (kind, the directories) -> `layers`' answer, while frozen
@@ -66,4 +67,3 @@ _EXPANDED: dict = {} # str(file) -> (what it depends on: the config state and ea
 _RESOLVED: dict = {} # (file, its params) -> (what it was worked out from, the definition resolved)
 DEFINITION_TYPES = {} # (resource, base, type) -> {key: Key}; type "*": every type of that base
 STRICT = False        # The tests' switch: a loader or step builder reading a key its declaration lacks is an error
-_DECLARED = False     # rpps._definition_keys read

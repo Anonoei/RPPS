@@ -9,8 +9,8 @@ ALL = [(k, n) for k, names in rp.code.scram.ls().items() for n in names]
 def test_a_step_does_not_describe_its_data_when_nothing_logs_it(monkeypatch):
     """Every call of a scrambler or a code used to build its debug line (the block's text) whether anyone read it or not"""
     seen = []
-    real = rp.base.data._Data.__str__
-    monkeypatch.setattr(rp.base.data._Data, "__str__", lambda self: seen.append(1) or real(self))
+    real = rp.base.data.DataBlock.__str__
+    monkeypatch.setattr(rp.base.data.DataBlock, "__str__", lambda self: seen.append(1) or real(self))
     d = rp.Data(np.zeros(64, bool))
     d.derive(d.data, d.CAT, d.DT, rep=rp.base.types.Rep.DATA) / rp.code.scram.load("additive/atsc")
     d = rp.Data(np.zeros(60, bool))

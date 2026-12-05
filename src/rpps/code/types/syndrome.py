@@ -4,11 +4,11 @@ from math import comb
 import numpy as np
 from ...math import gf2
 
-from ._code import _code, register
+from .code_type import CodeType, register
 from .. import settings
 
 @register("syndrome")
-class syndrome(_code):
+class syndrome(CodeType):
     """Hard decoder of a linear block code by syndrome lookup: corrects every pattern of up to `t` bit errors
 
     Built from the code (`from_encoder`): the table maps each syndrome to the lightest error pattern that gives it.

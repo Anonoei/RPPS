@@ -579,8 +579,8 @@ class Sink:
         return self
 
     def write(self, data):
-        x = np.asarray(data.data if isinstance(data, base.data._Data) else data)
-        if self._followed is not None and isinstance(data, base.data._Data):
+        x = np.asarray(data.data if isinstance(data, base.data.DataBlock) else data)
+        if self._followed is not None and isinstance(data, base.data.DataBlock):
             self._say(data)
         self._sink.write(x)
         self._sent.add(len(x))

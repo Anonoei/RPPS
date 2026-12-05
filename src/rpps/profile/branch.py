@@ -121,7 +121,8 @@ from ..base.meta import Stream
 from ..base.rpps import join_weights
 from .control import field_key
 from ..base import control
-from .runner import Runner, Change, Reporting
+from .changes import Change
+from .runner import Runner, Reporting
 from . import settings
 
 EXIT = "@branches" # The trunk's exit step: what the trunk's controls drive in the branches' place
@@ -152,9 +153,9 @@ class Exit(Stage):
             sid, _, p = k.partition("/")
             by_step.setdefault(sid, {})[p] = v
         if self.cursor is None: # Before any data: from where the first block starts
-            self._pending.append(by_step)
+            self._pending = [*self._pending, by_step]
         else:
-            self.records.append((self.cursor, by_step))
+            self.records = [*self.records, (self.cursor, by_step)]
 
     def step(self, x, st, meta):
         if self._pending:
@@ -389,7 +390,7 @@ class BranchChain(Runner):
             entry = self.bus.entries[step]
             start = at if group is None else group
             if entry.from_frame:
-                first = self.trunk_pos(int(round(self._back(start, origin, 0)))) # the header's first item
+                first = self.trunk_pos(int(round(self.back(start, origin, 0)))) # the header's first item
                 start_of = self.bus.frame_start(first)
                 self.bus.post(self.branch, entry, fields, start_of)
                 if span: # (holds for the frame it was read from, then goes back to the defaults: the frame's end)
@@ -405,10 +406,10 @@ class BranchChain(Runner):
         """The trunk position from which what step `origin` published at its input position `at` holds in other branches.
         In a branch that reads part of the frames, fields that apply after the header they were read from (`start` before
         `at`) hold from just after the last item read for it, not from this branch's next item (the next frame's)"""
-        b = self._back(at, origin, 0)
+        b = self.back(at, origin, 0)
         t = self.trunk_pos(b)
         if self.taken is not None and start < at: # (the last item read for it, found from the header's own last item:
-            t = min(t, self.trunk_pos(int(self._back(at - 1, origin, 0))) + 1) # a step that drops items may put the
+            t = min(t, self.trunk_pos(int(self.back(at - 1, origin, 0))) + 1) # a step that drops items may put the
             # next one far on)
         return t
 
@@ -417,7 +418,7 @@ class BranchChain(Runner):
         if not self._remember(key):
             return
         pos = self.branch_pos(pos)
-        slots = {i: dict(params) for i in self._step_slots.get(sid, [])}
+        slots = {i: dict(params) for i in self.step_slots.get(sid, [])}
         if not slots:
             return
         ch = Change()
@@ -561,13 +562,13 @@ class BranchRunner(Reporting):
         sid, delay = rule["step"], rule.get("delay", 0)
         if isinstance(delay, bool) or not isinstance(delay, int) or delay < 0:
             raise ConfigError(f"{self.name}: {what} of {b!r}: \"delay\" is a number of frames, 0 or more, not {delay!r}")
-        if self.trunk is not None and sid in self.trunk._step_slots:
+        if self.trunk is not None and sid in self.trunk.step_slots:
             if rule.get("fresh"):
                 raise ConfigError(f"{self.name}: {what} of {b!r}: \"fresh\" is for a branch's step ({sid!r} is the trunk's, "
                                   f"whose fields hold from where they are published)")
             return
         names = list(self.chains)
-        src = next((n for n in names if sid in self.chains[n]._step_slots), None)
+        src = next((n for n in names if sid in self.chains[n].step_slots), None)
         if src is None or names.index(src) >= names.index(b):
             why = "no such step" if src is None else f"in branch {src!r}, which does not run before it (order {names})"
             raise ConfigError(f"{self.name}: {what} of {b!r}: {sid!r}: {why}: a step of the trunk, or of a branch before {b!r}")
@@ -838,20 +839,20 @@ class BranchRunner(Reporting):
     @staticmethod
     def _placed(chain, sid, e):
         """(fields, trunk position) of a log entry of step `sid` of a branch"""
-        slot = chain._step_slots[sid][0]
-        return e["fields"], chain.trunk_pos(int(round(chain._back(e.get("group", e["at"]), slot, 0))))
+        slot = chain.step_slots[sid][0]
+        return e["fields"], chain.trunk_pos(int(round(chain.back(e.get("group", e["at"]), slot, 0))))
 
     def _trunk_fields(self, rule, frames, data, st):
         """What a trunk step published for each frame: last at or before its start, carried back to that step's input"""
         sid = rule["step"]
-        slot = self.trunk._step_slots[sid][0]
+        slot = self.trunk.step_slots[sid][0]
         ctl = data.meta.stream.control
         log = ctl.log if ctl is not None else []
         dropped = getattr(log, "dropped", 0)
         i = max(st["i"] - dropped, 0)
         out = []
         for k, (start, _) in enumerate(frames, st["frame"]):
-            p = self.trunk._back(start, len(self.trunk.slots), slot) # the frame's start at the publisher's input
+            p = self.trunk.back(start, len(self.trunk.slots), slot) # the frame's start at the publisher's input
             while i < len(log): # the step's fields published at or before it, the last of each winning
                 e = log[i]
                 if e["step"] == sid:

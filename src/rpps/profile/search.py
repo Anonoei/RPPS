@@ -108,7 +108,7 @@ class Try(Pipe):
         """The check behind a message's crc_ok: that of the header that ended the first chain made (the chains of a try check alike)"""
         for ops in self._chains.values():
             for _, op in reversed(ops):
-                name = getattr(op, "check_name", None)
+                name = op.check_name
                 if name:
                     return name
         return None
@@ -162,8 +162,8 @@ class Try(Pipe):
         return SimpleNamespace(held=None, recent=[], est={"frames": 0, "decoded": 0, "failed": 0, "tried": 0, "last": None})
 
     def __radd__(self, data):
-        from ..base.data import _Data, expect
-        if not isinstance(data, _Data):
+        from ..base.data import DataBlock, expect
+        if not isinstance(data, DataBlock):
             return NotImplemented
         expect(self, data, self.takes(), True)
         return timed(data.meta.stream, self, self._read, data)
@@ -304,10 +304,7 @@ class Try(Pipe):
     def _quiet(d, how, op):
         """d through a step, or None where the step says something (which only its hypothesis' own run may)"""
         from ..base import control
-        if hasattr(op, "mark_frame"):
-            op.mark_frame()
-        elif "frame" in getattr(op, "CONTROLS", {}):
-            op.control(frame=True)
+        op.mark_frame()
         out = d + op if how == STAGE else d / op if how == DECODE else d * op
         sub = control.of(out.meta.stream)
         return None if sub.published or sub.messages or sub.reports else out
@@ -374,10 +371,7 @@ class Try(Pipe):
             at = next((k for k in range(len(ops) - 1, 0, -1) if keys[k - 1] in done), 0) # the steps already run
             d = self._restart(done[keys[at - 1]]) if at else self._piece(data, part)
             for how, op in ops[at:]: # (a frame starts here, for the steps that take it from a control)
-                if hasattr(op, "mark_frame"):
-                    op.mark_frame()
-                elif "frame" in getattr(op, "CONTROLS", {}):
-                    op.control(frame=True)
+                op.mark_frame()
             for k in range(at, len(ops)):
                 how, op = ops[k]
                 d = d + op if how == STAGE else d / op if how == DECODE else d * op

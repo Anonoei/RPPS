@@ -166,6 +166,10 @@ def field_key(fields):
         return frozenset(v) if isinstance(v, set) else bytes(v) if isinstance(v, bytearray) else v
     return freeze(fields)
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("table", {"columns": "list! the columns", "rows": "list! the rows", "key": "str|list the columns looked up", "only": "dict"})
+
 DOMAIN = _config.register_domain("table", {"table": Table.load})
 
 @functools.lru_cache(maxsize=None)
@@ -425,9 +429,6 @@ class PosMap:
 
 def rate_of(op, how):
     """Output items per input item of an operator, in the direction it runs (how: "+" stage, "/" decode, "*" encode).
-    From the operator's `pos_rate(decode)` when it has one; None when it can't say (the runner measures it)"""
-    f = getattr(op, "pos_rate", None)
-    if f is None:
-        return None
-    r = f(how != "*")
+    From the operator's `pos_rate(decode)`; None when it can't say (the runner measures it)"""
+    r = op.pos_rate(how != "*")
     return None if r is None else float(r)

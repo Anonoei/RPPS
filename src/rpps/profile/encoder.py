@@ -146,7 +146,7 @@ class Encoder:
             from ..link.header import Header
             if not isinstance(op, Header):
                 raise ConfigError(f"Encoder {self.profile.name}: kind {self.kind!r} has no header step to read a header with")
-            sent = op._wire(bits, op.order == "lsb") # (its own inverse: as sent)
+            sent = op.wire_order(bits, op.order == "lsb") # (its own inverse: as sent)
             n = op.need(sent[:op.header_bits or len(sent)])
             values, ok = op.parse(sent[:n])
             if not ok:

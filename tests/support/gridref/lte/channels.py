@@ -113,8 +113,8 @@ class _Channel(Pipe):
         return SimpleNamespace(held=None, F=None, est={"frames": 0, "decoded": 0, "failed": 0, "last": None})
 
     def __radd__(self, data):
-        from rpps.base.data import _Data, expect
-        if not isinstance(data, _Data):
+        from rpps.base.data import DataBlock, expect
+        if not isinstance(data, DataBlock):
             return NotImplemented
         expect(self, data, self.takes(), True)
         return timed(data.meta.stream, self, self._read, data)

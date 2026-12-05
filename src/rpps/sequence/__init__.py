@@ -57,6 +57,31 @@ def _load(name, obj):
         return Repeated.load(name, obj)
     raise ConfigError(f"sequence {name}: no type {t!r} (have recurrence, word, zc, pattern, repeated, {', '.join([*_CODES, *_SETS])})")
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_SET = {"rate": "float chips a second", "rotate": "float|list degrees", "map": "str|list how values become symbols",
+    "bit_order": "str{msb,lsb} a symbol's bits", "one": "int|float the value of a 1"}
+
+_config.declare_definition("sequence", {"sequences": "list! recurrences", "skip": "int bits left out at the start"}, "recurrence")
+_config.declare_definition("sequence", {"root": "int! the root", "length": "int! the length", "shift": "int cyclically advanced by",
+    "drop": "int an element left out"}, "zc")
+_config.declare_definition("sequence", {"length": "int! values", "symbols": "str! the expression", "parts": "dict binary sequences the expression uses",
+    "values": "dict the numbers it uses", "let": "dict names worked out in order"}, "compose")
+_config.declare_definition("sequence", {"word": "int|str! the word", "bits": "int its length", "order": "str{msb,lsb} bit order"}, "word")
+_config.declare_definition("sequence", {**_SET, "chips": "str|list! the chips"}, "chips")
+_config.declare_definition("sequence", {**_SET, "sequences": "list! the waveforms"}, "set")
+_config.declare_definition("sequence", {**_SET, "chips": "list! the code", "phases": "list! the phases", "offsets": "list the offsets"}, "phased")
+_config.declare_definition("sequence", {**_SET, "count": "int! waveforms", "first": "int the first", "spacing": "int|float apart",
+    "length": "int chips"}, "tones")
+_config.declare_definition("sequence", {**_SET, "first": "int the first", "length": "int chips", "shifted": "str|list shifted copies",
+    "step": "int|float a shift", "count": "int how many"}, "cyclic")
+_config.declare_definition("sequence", {**_SET, "sequences": "list! the codes", "select": "dict the code of each value", "length": "int! chips"}, "gold")
+_config.declare_definition("sequence", {"segments": "list! the pattern's parts", "unit": "int|float samples or chips a unit", "rate": "float units a second",
+    "data": "list where data goes", "guard": "dict guard bands", "length": "float units a frame",
+    "period": "int it repeats", "present": "float share present"}, "pattern")
+_config.declare_definition("sequence", {"carriers": "list! the carriers", "copies": "list! the shifted repetitions", "fields": "list what it signals",
+    "length": "int! samples", "main": "int the main part", "n_fft": "int! FFT size", "scramble": "str its scrambler"}, "repeated")
+
 DOMAIN = _config.register_domain("sequence", {"sequence": _load})
 
 def ls():
