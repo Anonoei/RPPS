@@ -23,6 +23,10 @@ class FirRows:
     def push(self, x):
         return self.core._fir_stream(self, x)
 
+    def kept(self):
+        """[(buffer, bytes a row)] of what a row keeps between pushes"""
+        return [(self.past[0], 8*(len(self.h) - 1))]
+
     def restart(self, row):
         """Row `row` as at the start of a stream"""
         self.core.clear_row(self.past[0], row, 8*(len(self.h) - 1))

@@ -23,18 +23,19 @@ class DeviceIn:
 class DeviceForm:
     """push(x, flush) -> what the next form takes: x is the device's rows (the first form: samples (rows, n)), None where
     nothing came and the stream may be ending. backlog(): whether it holds output back for another push. checks: its
-    bits say which words failed (bit 1). restart(row): that row as at the start of a stream (None: the form keeps
-    nothing between pushes)"""
+    bits say which words failed (bit 1). stage: what keeps the rows between pushes (None: nothing does):
+    restart(row) has that row as at the start of a stream, kept() gives [(buffer, bytes a row)] of what a row keeps, and
+    counters() and set_counters(), where it has them, where its rows are all together"""
     push: object
     out: DeviceIn
     backlog: object = None
     checks: bool = False
-    restart: object = None
+    stage: object = None
 
 def streamed(stage, out, **kw):
     """The form of a device stage with push(rows or None, flush): called when something came, or at the end"""
     return DeviceForm(lambda x, flush: None if x is None and not flush else stage.push(x, flush), out,
-                      restart=stage.restart, **kw)
+                      stage=stage, **kw)
 
 def bits_of(stage, i, **kw):
     """The form of a device stage from bits to bits at the same rate"""

@@ -63,6 +63,9 @@ class ViterbiRows:
     def push(self, soft, flush=False):
         return self.core._viterbi_rows(self, soft, bool(flush))
 
+    def kept(self):
+        return [(self.fifo[0], 4*self.F), (self.state, 16)]
+
     def restart(self, row):
         """Row `row` as at the start of a stream"""
         self.core.clear_row(self.fifo[0], row, 4*self.F)

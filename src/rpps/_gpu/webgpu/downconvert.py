@@ -43,6 +43,24 @@ class DownconvertRows:
             c.queue.write_buffer(self.tail[0], 8*row*self.room, np.zeros(self.room, np.complex64))
         self.phase[row] = 0
 
+    def kept(self):
+        rows = [(past, 8*(len(h) - 1)) for (h, _), (past, _) in zip(self.stages, self.past)]
+        return rows + ([] if self.bank is None else [(self.tail[0], 8*self.room)])
+
+    def counters(self):
+        return tuple(self.off), None if self.bank is None else (self.held, self.pos)
+
+    def set_counters(self, counters):
+        off, resampler = counters
+        self.off = list(off)
+        if resampler is not None:
+            self.held, self.pos = resampler
+
+    def take(self, row, other, from_row):
+        """Row `row` as `other`'s row `from_row` is; both at the same counters"""
+        self.core.take_rows(self, row, other, from_row)
+        self.step_[row], self.phase[row] = other.step_[from_row], other.phase[from_row]
+
     def push(self, x):
         return self.core._downconvert(self, np.ascontiguousarray(x, np.complex64))
 

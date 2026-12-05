@@ -102,6 +102,52 @@ def test_samples_lost_while_a_row_is_acquiring(scene, gap):
     assert len(good & host[0]) >= 0.6*len(host[0])
 
 @needs_gpu
+@pytest.mark.parametrize("fed, first", [(0, 700_000), (1_500_000, 0), (1_500_000, 400_123), (100_000, 0)])
+def test_a_row_added_late_starts_from_a_backlog(scene, fed, first):
+    """Samples [first, fed or first) given with the row: it gives what a row there from `first` would. fed 0: the group
+    is new, the backlog its first samples"""
+    name, x, host = scene
+    group = Group(plan(_demod(name, 0.0), FS), FS)
+    got = {}
+    def take(out):
+        for r, (_, said) in out.items():
+            got.setdefault(r, []).extend(m.payload for m in said if m.crc_ok is not False)
+    group.add(0, OFFSETS[0])
+    if fed:
+        for i in range(0, fed, 65536):
+            take(group.feed(x[i:min(i + 65536, fed)], start=i))
+        take(group.add(1, OFFSETS[1], backlog=x[first:fed], start=first))
+    else:
+        group.remove(0)
+        take(group.add(1, OFFSETS[1], backlog=x[:first], start=0))
+    for i in range(fed or first, len(x), 65536):
+        take(group.feed(x[i:i + 65536], start=i))
+    take(group.close())
+    assert set(got[1]) <= host[1]
+    # (it starts where a pass of the group does: at most one after `first`)
+    reached = first + group._take if first else 0
+    assert len(set(got[1])) >= len(host[1])*(1 - reached/len(x)) - 2
+    if fed:
+        assert len(set(got[0]) & host[0]) >= len(host[0]) - 2
+
+@needs_gpu
+def test_two_rows_found_at_once_in_a_new_group(scene):
+    """What a monitor does: both given the samples so far before the group has had any"""
+    name, x, host = scene
+    group = Group(plan(_demod(name, 0.0), FS), FS)
+    got, at = {}, 900_000
+    def take(out):
+        for r, (_, said) in out.items():
+            got.setdefault(r, set()).update(m.payload for m in said if m.crc_ok is not False)
+    for r in (0, 1):
+        take(group.add(r, OFFSETS[r], backlog=x[:at], start=0))
+    for i in range(at, len(x), 65536):
+        take(group.feed(x[i:i + 65536], start=i))
+    take(group.close())
+    for r in (0, 1):
+        assert got[r] <= host[r] and len(got[r]) >= len(host[r]) - 2
+
+@needs_gpu
 def test_a_group_gives_the_decoders_frames(scene):
     name, x, host = scene
     group = Group(plan(_demod(name, 0.0), FS), FS)

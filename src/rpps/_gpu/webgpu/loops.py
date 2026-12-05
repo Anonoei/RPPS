@@ -44,6 +44,16 @@ class TimingRows:
     def push(self, x):
         return self.core._timing(self, x)
 
+    def kept(self):
+        return [(self.fifo[0], 8*self.F), (self.state, 32)]
+
+    def counters(self):
+        """Where the rows are, all together: what the samples pushed so far have made of it"""
+        return self.held, self.next, self.shift, self.dropped
+
+    def set_counters(self, counters):
+        self.held, self.next, self.shift, self.dropped = counters
+
     def restart(self, row):
         """Row `row` as a new stream that starts with the next push (it stays in step with the others, and gives nothing
         from before here)"""
@@ -81,6 +91,9 @@ class CarrierRows:
 
     def push(self, symbols, flush=False):
         return self.core._carrier(self, symbols, bool(flush))
+
+    def kept(self):
+        return [(self.fifo[0], 8*self.F), (self.state, 64)]
 
     def restart(self, row):
         """Row `row` as at the start of a stream"""

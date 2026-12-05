@@ -27,6 +27,9 @@ class _BitRows:
     def push(self, bits, flush=False):
         return self.core._bit_rows(self, bits, bool(flush))
 
+    def kept(self):
+        return [(self.fifo[0], 4*self.F), (self.state, 32)]
+
     def restart(self, row):
         """Row `row` as at the start of a stream"""
         self.core.clear_row(self.fifo[0], row, 4*self.F)

@@ -97,13 +97,38 @@ class Channels:
         its messages not taken are dropped. Its device stages stay in step with the others (a window grid that began
         before it did), so its output is not byte for byte a new stream's"""
         for f in self._forms:
-            if f.restart is not None:
-                f.restart(c)
+            if f.stage is not None:
+                f.stage.restart(c)
         if self._cutter is not None:
             self._cutter.restart(c)
         if self._tails[c] is not None:
             self._tails[c] = self._tail()
         self._at[c] = 0
+
+    def counters(self):
+        """Where the device's stages are, for all channels together: it follows from the samples a channel given so far,
+        in the blocks they came in"""
+        return tuple(f.stage.counters() if hasattr(f.stage, "counters") else None for f in self._forms)
+
+    def set_counters(self, counters):
+        """Take the `counters` of a Channels of this profile and rate: before the first samples, to go on beside it"""
+        for f, c in zip(self._forms, counters, strict=True):
+            if c is not None:
+                f.stage.set_counters(c)
+
+    def take(self, c, other, from_c):
+        """Channel c goes on as `other`'s channel `from_c` would: what it holds and where it is in its stream. Both of one
+        profile and rate, every step on the device, and at the same `counters`"""
+        if any(t is not None for t in (self._tails[c], other._tails[from_c])):
+            raise ValueError("take: channels whose every step runs on the device")
+        if self.counters() != other.counters():
+            raise ValueError("take: the two are not at the same counters")
+        for f, g in zip(self._forms, other._forms, strict=True):
+            if f.stage is not None:
+                self.gpu.take_rows(f.stage, c, g.stage, from_c)
+        if self._cutter is not None:
+            self._cutter.take_from(c, other._cutter, from_c)
+        self._at[c] = other._at[from_c]
 
     def _tail(self):
         """A runner of the steps the host runs"""

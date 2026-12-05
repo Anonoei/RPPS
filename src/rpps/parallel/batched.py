@@ -71,6 +71,10 @@ class Cutter:
         self.held[c] = (np.zeros(0, bool), np.zeros(0, bool))
         self.at[c], self.messages[c] = 0, []
 
+    def take_from(self, c, other, from_c):
+        """Channel c's bits held and its place, from `other`'s channel `from_c`"""
+        self.held[c], self.at[c] = other.held[from_c], other.at[from_c]
+
     def take(self):
         got, self.messages = self.messages, [[] for _ in self.messages]
         return got

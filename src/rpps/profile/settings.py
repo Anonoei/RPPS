@@ -34,6 +34,7 @@ class group: # rpps.profile.group
     BLOCK = 131072  # Samples a row of a pass on the device (a pass costs much the same for fewer: output waits this long)
     RATE = 100e-6   # Symbol rates this close (relative) share a group: the timing loop follows the difference
     WIDTH = 0.2     # ... and channel widths this close share its filters
+    PASSES = 4096   # Passes remembered, for how far back a row added late can start
     FILL = 0.05     # The longest gap in the samples filled with zeros [s] (rp.profile.Decoder's `fill`)
 
 class receive: # rpps.profile.receive

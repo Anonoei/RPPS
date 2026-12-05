@@ -25,8 +25,7 @@ class Monitor:
     samples held (None: capture, LEAD and a margin, more when live); packets: `feed` gives the signals' capture packets;
     report(event, id, info): as things happen ("appeared", "identified", "receiving", "stopped", "gone", "stalled",
     "failed", "waiting", "pruned"); identify: more of rp.analysis.identify.signals' arguments (blind: False unless
-    given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver; one so
-    received starts where it is added, without the samples before)"""
+    given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver)"""
     def __init__(self, Fs, out, cf=0.0, live=False, jobs=2, max_signals=None, hold=None, capture=None, stale=None,
                  backlog=None, packets=False, report=None, identify=None, gpu=False):
         from ...profile import Receiver

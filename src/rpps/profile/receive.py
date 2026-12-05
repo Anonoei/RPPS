@@ -16,7 +16,8 @@ profile that can't run at this rate, an error) says so in its status; the others
 gpu=True: signals that can be grouped (rp.profile.group: their demod says everything and every step of the profile
 runs on a device) are received together, a process a group; the others as before. A signal's status says which:
 "gpu" the group's number, or "host" why not. gpu="require": `add` refuses a signal that can't be grouped. A grouped
-signal differs from one of its own: no backlog, and its messages' positions are those of the pass that gave them.
+signal differs from one of its own: its messages' positions are those of the pass that gave them, and a backlog reaches
+back no further than its group has been receiving (a new group: all of it).
 
 Processes start by forkserver where there is one, else spawn (a script needs its `if __name__ == "__main__"` guard).
 """
@@ -123,8 +124,8 @@ def _work(key, demod, Fs, cf, folder, again, packets, paths, effort, nice, inbox
             out.close()
 
 def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox):
-    """A group's process: from inbox ("add", key, folder, again, packets, offset), ("remove", key), (start, samples) and
-    None for the end"""
+    """A group's process: from inbox ("add", key, folder, again, packets, offset, start, backlog or None),
+    ("remove", key), (start, samples) and None for the end"""
     rows, members = {}, {} # {key: row}, {row: [_Output, counts]}
     try:
         _setup(paths, effort, nice)
@@ -156,12 +157,12 @@ def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox):
 
         while (item := inbox.get()) is not None:
             if item[0] == "add":
-                _, key, folder, again, packets, offset = item
+                _, key, folder, again, packets, offset, start, backlog = item
                 r = group.free()
-                group.add(r, offset)
                 rows[key] = r
                 members[r] = [_Output(key, folder, again, packets, outbox),
                               {"messages": 0, "good": 0, "failed": 0, "any": False}]
+                take(group.add(r, offset, backlog, start))
             elif item[0] == "remove":
                 done(item[1])
             else:
@@ -219,7 +220,7 @@ class Receiver:
 
     def add(self, key, demod, backlog=None):
         """Start receiving a signal from the next block on. demod: what rp.profile.Decoder.from_demod takes; backlog:
-        the samples fed just before, which it is given first (one found late; not by a grouped one)"""
+        the samples fed just before, which it is given first (one found late)"""
         if key in self._closing: # (its files are still being written)
             self._wait(key)
         if key in self._signals:
@@ -235,22 +236,25 @@ class Receiver:
         self._folders.add(folder)
         self.status[key] = {"state": "starting", "profile": demod["profile"], "folder": folder, "from": self.position,
                             "dropped": 0}
+        n = 0 if backlog is None else len(backlog)
+        held = None if not n else np.asarray(backlog, np.complex64)
         if plan is not None and not isinstance(plan, str):
             g = self._group(plan)
             g.keys.add(key)
             self._signals[key] = (g.process, g.inbox)
             self.status[key]["gpu"] = g.number
-            self._put(key, g.process, g.inbox, ("add", key, folder, again, self.packets, float(demod.get("offset", 0.0))))
+            self.status[key]["from"] = self.position - n
+            self._put(key, g.process, g.inbox, ("add", key, folder, again, self.packets, float(demod.get("offset", 0.0)),
+                                                self.position - n, held))
             return
         if plan is not None:
             self.status[key]["host"] = plan
         inbox = self._inbox()
         p = self._start(_work, inbox, key, dict(demod), self.Fs, self.cf, folder, again, self.packets)
         self._signals[key] = (p, inbox)
-        n = 0 if backlog is None else len(backlog)
         self.status[key]["from"] = self.position - n
         if n:
-            self._put(key, p, inbox, (self.position - n, np.asarray(backlog, np.complex64)))
+            self._put(key, p, inbox, (self.position - n, held))
 
     def _inbox(self):
         # (a radio's: room for what comes while a receiver works through its backlog)

@@ -217,6 +217,20 @@ class Core:
         if a.nbytes:
             self.queue.write_buffer(b, row*size, a)
 
+    def copy(self, source, source_at, dest, dest_at, nbytes):
+        """`nbytes` of a buffer into another, after what has been submitted"""
+        enc = self.device.create_command_encoder()
+        enc.copy_buffer_to_buffer(source, source_at, dest, dest_at, nbytes)
+        self.queue.submit([enc.finish()])
+
+    def take_rows(self, stage, row, other, from_row):
+        """What `other`'s row `from_row` keeps (its kept()), into `stage`'s row `row`"""
+        for (dest, n), (source, m) in zip(stage.kept(), other.kept(), strict=True):
+            if n != m:
+                raise ValueError(f"rows of {m} bytes into rows of {n}: {type(stage).__name__}s of other settings")
+            if n:
+                self.copy(source, from_row*n, dest, row*n, n)
+
     def run(self, steps, clear=(), reads=()):
         """The dispatches of `steps` in order, after zeroing the buffers of `clear`, as one submission. reads: (buffer,
         dtype, count) of what to give back, the first `count` items of each as they are after the dispatches (a list of

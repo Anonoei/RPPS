@@ -18,11 +18,13 @@ step of the profile has a device form, and there is a GPU. It shares a group wit
 whose symbol rate and width are near enough (settings.group: the timing loop follows the difference in rate).
 
 A group has `settings.group.ROWS` rows, added to and taken from while it runs; a row added starts at the samples fed
-next. Samples are taken `settings.group.BLOCK` a row at a time, so output comes that much later. Against a
+next, or, given a backlog, earlier: a group of one row goes through those samples in the passes this one took, and its
+row is then copied in (rp.parallel.Channels.take). Samples are taken `settings.group.BLOCK` a row at a time, so output comes that much later. Against a
 rp.profile.Decoder: the same frames where the channel decodes (not byte for byte before lock, after a loss, or where it
 does not), and a message's `sample` is where in the stream the pass that gave it began, later than its frame by what the
 profile holds; `time` is None.
 """
+from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
@@ -120,6 +122,9 @@ class Group:
         self._held, self._n = [], 0
         self.position = 0 # Of the samples passed on: where the next pass begins
         self._next = None # The index the next block starts at
+        self._Fs_rows, self._block = Fs_rows, int(block*self.Fs/plan.Fs)
+        self._past = deque() # (position, front's counters, receiver's counters) where each pass began
+        self._catch = None   # A group of one row, for those that start from samples already passed
         self._offset = [None]*self.rows
 
     def __len__(self):
@@ -129,12 +134,74 @@ class Group:
         """A row without a signal, or None"""
         return next((r for r, o in enumerate(self._offset) if o is None), None)
 
-    def add(self, row, offset):
-        """Row `row` receives the signal `offset` Hz from the samples' centre, from the next pass on"""
+    def add(self, row, offset, backlog=None, start=None):
+        """Row `row` receives the signal `offset` Hz from the samples' centre, from the next pass on.
+
+        backlog: samples from before the next block (a signal found late), `start` the index of the first; the row
+        starts there, as far back as the group's passes are known (settings.group.PASSES), and catches up before this
+        returns: -> {row: (bits, messages)} of them, as `feed` gives"""
+        self._tune(row, offset)
+        got = {}
+        if backlog is not None and len(backlog):
+            if start is None:
+                raise ValueError("a backlog: with the index of its first sample")
+            x = np.asarray(backlog, np.complex64)
+            self._caught_up(row, np.conj(x) if self.plan.inverted else x, int(start), got)
+        return self._joined(got)
+
+    def _tune(self, row, offset):
         self._front.restart(row)
         self._front.tune(row, (offset if self.plan.inverted else -offset)/self.Fs)
         self._rx.restart(row)
         self._offset[row] = float(offset)
+
+    def _caught_up(self, row, x, start, got):
+        """Row `row` from sample `start` (x[0]) to where the group is: a group of its own over those samples, in the
+        passes this one took them in, then its row taken over"""
+        first = not self._past # (nothing has passed: the row alone says where the group's passes begin)
+        if first:
+            if self._next is None:
+                self._next = start + len(x)
+            elif start + len(x) != self._next:
+                return
+            ends = list(range(start + self._take, start + len(x) + 1, self._take))
+            begins = [start, *ends[:-1]] if ends else []
+        else:
+            begins = [p for p, *_ in self._past if p >= start]
+            ends = [*begins[1:], self.position]
+            if not begins or start + len(x) < self.position:
+                return
+        if self._catch is None:
+            self._catch = Group(self.plan, self.Fs, cf=self.cf, rows=1)
+        other = self._catch
+        other._rx.reset()
+        other._front.set_counters(self._front.counters() if first else
+                               next(f for p, f, _ in self._past if p == begins[0]))
+        if not first:
+            other._rx.set_counters(next(r for p, _, r in self._past if p == begins[0]))
+        other._tune(0, self._offset[row])
+        theirs = {}
+        for a, b in zip(begins, ends):
+            other.position = a
+            if first: # (these are this group's passes too)
+                self._past.append((a, other._front.counters(), other._rx.counters()))
+            other._pass(x[a - start:b - start], theirs)
+        if first:
+            end = ends[-1] if ends else start
+            self.position = end
+            self._n = len(x) - (end - start) # (short of a pass: held, for every row)
+            self._held = [x[end - start:]]
+            self._front.set_counters(other._front.counters())
+            self._rx.set_counters(other._rx.counters())
+            for r, offset in enumerate(self._offset): # (rows waiting for the first pass: it begins at the new counters)
+                if offset is not None and r != row:
+                    self._tune(r, offset)
+        self._front.take(row, other._front, 0)
+        self._rx.take(row, other._rx, 0)
+        if 0 in theirs:
+            had = got.setdefault(row, ([], []))
+            had[0].extend(theirs[0][0])
+            had[1].extend(theirs[0][1])
 
     def remove(self, row):
         """Row `row` is free again; what it holds is dropped (`close` first gives it out)"""
@@ -163,6 +230,7 @@ class Group:
             else:
                 self._end(got)
                 self._rx.reset()
+                self._past.clear()
                 for row in range(self.rows):
                     self._front.restart(row)
                 self.position = start
@@ -191,6 +259,9 @@ class Group:
         self._collect(self._rx(np.zeros((self.rows, 0), np.complex64), flush=True), got)
 
     def _pass(self, x, got):
+        self._past.append((self.position, self._front.counters(), self._rx.counters()))
+        while len(self._past) > settings.group.PASSES:
+            self._past.popleft()
         rows = self._front.push(x)
         if rows is not None:
             self._collect(self._rx(rows), got)
