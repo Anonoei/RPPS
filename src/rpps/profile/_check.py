@@ -175,6 +175,10 @@ def _check(full, domain, name, file, loopback, n_bytes, params):
             except Exception as e:
                 found.transmits = str(e)
     if found.ok:
+        req = _config.read(file).get("requires") or {}
+        if left := [k for k in ("Fs", "bw") if req.get(k) is None]:
+            found.warnings.append(f"{full}: requires says no {' or '.join(left)}: rp.profile.Decoder (rx of a signals "
+                                  "file, the monitor) takes it from the samples, which may not be what the profile needs")
         with _noting(found):
             found.unreachable = unreachable(name)
     if loopback and found.ok:

@@ -95,8 +95,8 @@ class Decoder:
         if self.bw is not None and self.bw > self.Fs:
             raise ValueError(f"{name} needs {units.format(self.bw, 'Hz')} of channel; samples at {units.format(self.Fs, 'S/s')} hold "
                              f"{units.format(self.Fs, 'Hz')}")
-        if self.req["baud"] is None and self.bw is None:
-            self.bw = self.Fs
+        if self.bw is None: # No channel said: what the profile's rate holds, or the samples as they are
+            self.bw = min(self.req["Fs"] or self.Fs, self.Fs)
         self._load = None
         self._counts = {"messages": 0, "good": 0, "failed": 0}
         self.reset()
@@ -151,7 +151,8 @@ class Decoder:
         bw = self.bw or req["bw"]
         if self.Fs < bw:
             raise ValueError(f"{self.name} needs {units.format(bw, 'Hz')} of channel; samples at {units.format(self.Fs, 'S/s')} hold {units.format(self.Fs, 'Hz')}")
-        front, Fs_mid, _ = signal.channelize(self._shift, bw, self.Fs, oversample=max(Fs_req/bw, 1.0))
+        front, Fs_mid, _ = signal.channelize(self._shift, bw, self.Fs,
+                                             **({} if Fs_req is None else {"oversample": max(Fs_req/bw, 1.0)}))
         stages = [front]
         if req["input"] == "audio":
             # The channel filtered before the discriminator, which takes whatever else the samples hold as noise
@@ -160,7 +161,9 @@ class Decoder:
             if 0.5*bw + edge < 0.5*Fs_mid:
                 stages.append(signal.filters.low_pass_kaiser(0.5*bw, edge, 50.0, Fs_mid))
             stages.append(FMDemod(gain=1.0)) # The channel's audio (rad/sample: the profile scales it itself)
-        if not np.isclose(Fs_req, Fs_mid, rtol=1e-9):
+        if Fs_req is None: # No rate said: the profile takes what the front end gives
+            Fs_req = Fs_mid
+        elif not np.isclose(Fs_req, Fs_mid, rtol=1e-9):
             stages.append(FractionalPolyphase(Fs_req/Fs_mid))
         from ..base import Pipeline
         self._front = Pipeline(*stages)
@@ -241,7 +244,10 @@ class Decoder:
     def _run(self, x, flush):
         from ..base import Data
         sps = {**{k: v["default"] for k, v in self.info.params.items()}, **self.params}.get("sps") or self.req.get("sps")
-        sps_in = sps*self.Fs/self._Fs_req if sps else 0.0 # (the stages scale it with the rate)
+        if self.req["Fs"] is None: # (no rate said: what the samples hold a symbol, whatever the rate comes to)
+            sps_in = self.Fs/self.req["baud"] if self.req["baud"] else 0.0
+        else:
+            sps_in = sps*self.Fs/self._Fs_req if sps else 0.0 # (the stages scale it with the rate)
         d = Data(x.astype(np.complex64), Fs=self.Fs, sps=sps_in, cf=(self.cf + self.offset) if self.cf is not None else 0.0,
                  stream=self._stream, flush=flush)
         self._stream = d.stream
@@ -301,7 +307,7 @@ class Decoder:
         d = Data(x.astype(np.complex64), Fs=self.Fs, stream=self._meas_stream)
         self._meas_stream = d.stream
         self._meas_x.append(np.asarray((d + self._meas).data))
-        need = int(max(self.req["min_samples"]*self._Fs_meas/self.Fs*4, 16384))
+        need = int(max((self.req["min_samples"] or 0)*self._Fs_meas/self.Fs*4, 16384))
         what = "signal" if self._pending else "symbol rate"
         have = sum(len(a) for a in self._meas_x)
         while self._lock is None: # The oldest window that locks, so that how the stream is cut doesn't say which
@@ -366,7 +372,7 @@ class Decoder:
         elif self._last_good is None:
             state = "searching"
         else:
-            window = max(self.WINDOW*self.req["min_samples"]*self.Fs/self.req["Fs"], self.WINDOW_S*self.Fs)
+            window = max(self.WINDOW*(self.req["min_samples"] or 0)*self.Fs/self._Fs_req, self.WINDOW_S*self.Fs)
             state = "locked" if (self._next or 0) - self._last_good <= window else "lost"
         est = {}
         if self._stream is not None:

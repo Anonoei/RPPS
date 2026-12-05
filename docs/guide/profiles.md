@@ -538,6 +538,15 @@ and `rp.profile.catalogue()` evaluate them, for a program building a menu. `rp.p
 selected signal to the profile: shift and decimation, an FM demodulator for audio, a resampler to `Fs`, a rate measured
 when the standard leaves it open.
 
+You write `"requires"` yourself; nothing works it out, `identify --save` included. For a profile of your own, give at
+least `baud`, and (`rpps check` warns without `Fs` or `bw`):
+
+- `Fs`: left out, the profile gets the samples at the rate the front end gives (about 3 times `bw`), and its samples a
+  symbol follow from `baud`.
+- `bw`: left out, the channel is `Fs` wide. With neither, the samples are taken as they are.
+- `min_samples`: left out, a good message counts as "locked" for 2 s, and no search rules the profile out for a short
+  recording.
+
 They also narrow a blind search. `rp.profile.fits(name, baud=..., bw=..., Fs=..., seconds=..., input=...)` says why a
 signal measured so can't be a profile, and `rp.profile.candidates(...)` lists the variants that may be. A profile whose
 rate is set elsewhere, whose channel is narrower than the signal, or which takes audio, is never built:

@@ -15,4 +15,5 @@ def test_the_reasons(tmp_path, config_layer):
     assert rp.profile.unreachable("own/off") == 'it says "identify": false'
     assert rp.profile.unreachable("dvbs/qpsk_3_4") is None and rp.profile.unreachable("lte/downlink") is None
     r = rp.profile.check("own/open")
-    assert "rate open" in r.unreachable and "never names it" in r.text() and not r.warnings
+    assert "rate open" in r.unreachable and "never names it" in r.text() 
+    assert len(r.warnings) == 1 and "requires says no bw" in r.warnings[0]

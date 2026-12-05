@@ -163,6 +163,8 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- `rp.profile.Decoder` (and so `rpps rx signals.json`) takes a profile whose `requires` leaves out `Fs`, `bw` or
+  `min_samples`, instead of failing with a `TypeError`. `rpps check` warns of a profile that says no `Fs` or `bw`.
 - SigMF recordings with a `pysdrlib:gain` read at the wrong level.
 - `rp.source.Socket(scale=True)` did not centre unsigned formats (`cui8`).
 - The command line read `.cs16` and `.cu8` files as cf32 without `--fmt`.

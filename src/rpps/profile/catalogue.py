@@ -15,6 +15,11 @@ Each profile's "requires" (config/profile, rpps.profile) says, as expressions ov
     rp.profile.info("dvbs2/normal", baud=27.5e6).requires["Fs"]      # 110e6 at 4 samples a symbol
     [i.name for i in rp.profile.catalogue() if i.requires["Fs"] and i.requires["Fs"] <= 20e6]
 
+They are written by hand: nothing works them out. A profile may leave any of them out, and rp.profile.Decoder then makes
+do: without `Fs` the profile takes the samples at the rate the front end gives (about 3 x `bw`), without `bw` its channel
+is `Fs` wide (all the samples hold, without either), without `min_samples` a good message counts as "locked" for the
+Decoder's WINDOW_S and a search holds no length against the signal. A shipped profile says them all.
+
 Any other key is a ConfigError (a misspelt one would otherwise read as "says nothing"), as is an `input` not listed or a
 `from_cf` param the profile doesn't declare.
 
@@ -87,7 +92,7 @@ class ProfileInfo:
 
     def __repr__(self):
         r = self.requires
-        rate = "any rate" if r["baud"] is None else f"{units.format(r['Fs'], 'S/s')}"
+        rate = "any rate" if r["Fs"] is None else f"{units.format(r['Fs'], 'S/s')}"
         return f"<ProfileInfo {self.name}: {rate}, {r['input']}>"
 
 def requirements(req, values, baud=None, name="profile"):
@@ -185,7 +190,7 @@ def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTIN
         return f"it measures at least {r['min_bw']:g} Hz wide, not {float(bw):g}"
     if Fs is not None and r["bw"] is not None and float(Fs) < r["bw"]:
         return f"it needs {r['bw']:g} Hz of channel, samples at {float(Fs):g} hold less"
-    if seconds is not None and r["Fs"] is not None and float(seconds)*r["Fs"] < r["min_samples"]:
+    if seconds is not None and r["Fs"] is not None and r["min_samples"] is not None and float(seconds)*r["Fs"] < r["min_samples"]:
         return f"a message takes {r['min_samples']/r['Fs']:g} s, there are {float(seconds):g}"
     return None
 

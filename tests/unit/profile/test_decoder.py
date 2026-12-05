@@ -158,6 +158,32 @@ def test_a_long_gap_keeps_held_frames_and_reset_forgets_times():
     dec.reset()
     assert dec._anchors == [] and dec.status["state"] == "searching"
 
+@pytest.mark.parametrize("given", [(), ("bw",), ("Fs",), ("min_samples",)])
+def test_requires_may_leave_out_all_but_the_rate(tmp_path, monkeypatch, given):
+    """A profile of your own says what it likes: without Fs it takes the samples' rate, without bw its Fs of channel,
+    and without min_samples a good message counts for WINDOW_S"""
+    own = _config.read(_config.find("profile", "adsb/mode_s"))
+    own.pop("base", None)
+    full = rp.profile.info("adsb/mode_s").requires
+    own["requires"] = {"baud": full["baud"], **{k: full[k] for k in given}}
+    d = tmp_path / "profile" / "demo"
+    d.mkdir(parents=True)
+    (d / "bare.json").write_text(json.dumps(own))
+    monkeypatch.setattr(_config.current, "_EXTRA", [tmp_path])
+    x, payloads, _ = adsb_capture(np.random.default_rng(1))
+    dec = rp.profile.Decoder("demo/bare", Fs=2e6)
+    msgs = []
+    for a in range(0, len(x), 5000):
+        msgs += dec.feed(x[a:a + 5000], start=a)
+        json.dumps(dec.status)
+    msgs += dec.close()
+    assert [m.payload for m in msgs if m.crc_ok] == [np.packbits(b).tobytes() for b in payloads]
+    assert dec.status["state"] == "locked"
+    said = [w for w in rp.profile.check("demo/bare").warnings if "requires says no" in w]
+    assert len(said) == (0 if {"Fs", "bw"} <= set(given) else 1)
+    assert rp.profile.fits("demo/bare", seconds=1.0) is None
+    repr(rp.profile.info("demo/bare"))
+
 def test_a_rate_too_low_is_refused():
     with pytest.raises(ValueError, match="needs"):
         rp.profile.Decoder("ble/adv", Fs=1e6)
