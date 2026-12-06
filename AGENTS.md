@@ -20,6 +20,8 @@ python -m rpps check <profile or file.json> [--loopback]    # every mistake of a
 python -m rpps new <resource>/<name> [--from X | --type T]  # start a definition in your own directory
 python -m rpps docs [name] [--copy DIR]                    # the guides and examples, as the wheel carries them
 python -m rpps cache                # the config as one local file (slow storage); cache status / clear
+python -m rpps monitor <capture or --device> --out DIR [--pcaps | --pcap -]   # every signal found, identified and received into a folder each
+python -m rpps extcap --install     # RPPS and RPPS monitor as Wireshark capture interfaces; rpps wireshark --install: dissector, profile
 python -m rpps info                 # version, kernels and CPU extensions, machine, GPU, libraries, settings (nothing measured)
 python -m rpps bench                # measure this machine and report (CPU, GPUs, storage); changes nothing
 ```

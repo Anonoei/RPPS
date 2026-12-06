@@ -56,6 +56,19 @@ From the shell: `python -m rpps ls` (definitions), `python -m rpps graph ble/adv
 `python -m rpps steps` (what a profile can name),
 `python -m rpps rx ble/adv capture.cf32 --fs 4e6 --param channel=38`.
 
+An unknown or wide capture needs no profile: `rpps monitor` finds every signal in a recording or off a radio, identifies
+each and receives it into a folder of its own (bits, messages, status; `--pcaps` adds a `packets.pcapng` each):
+
+```
+python -m rpps monitor wide.sigmf-meta --out out/                       # or --device hackrf --cf 433.92e6 --fs 2e6
+python -m rpps monitor wide.cf32 --fs 4M --cf 852M --out out/ --pcap - | wireshark -k -i -    # watch them live, an interface each
+python -m rpps extcap --install                                          # RPPS and RPPS monitor in Wireshark's own interface list
+```
+
+Guides: [unknown signals](https://anonoei.github.io/RPPS/guide/unknown-signals/) and
+[Wireshark and interfaces](https://anonoei.github.io/RPPS/guide/wireshark/) (the extcap interfaces, the spectrum in
+Wireshark's I/O Graph).
+
 ## Learn more
 | | |
 |---|---|

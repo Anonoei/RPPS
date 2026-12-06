@@ -32,8 +32,7 @@ fn noise(@builtin(workgroup_id) w: vec3<u32>, @builtin(local_invocation_index) l
         out_count[row] = shared_n*u.bps;
         shared_v = 0.0;
     }
-    let n = workgroupUniformLoad(&shared_n);
-    if (n == 0u) { return; }
+    let n = workgroupUniformLoad(&shared_n); // (no early return for an empty row: every barrier below is reached by every thread)
     let stride = max(1u, (n + u.em - 1u)/u.em);
     let Ls = (n + stride - 1u)/stride;
     for (var it = 0u; it <= u.iters; it++) {
@@ -48,7 +47,7 @@ fn noise(@builtin(workgroup_id) w: vec3<u32>, @builtin(local_invocation_index) l
         }
         let sum = total(lane, acc);
         if (lane == 0u) {
-            let mean = sum/(2.0*f32(Ls));
+            let mean = sum/(2.0*max(f32(Ls), 1.0));
             if (it == 0u) { shared_v = mean + u.floor_; } else { shared_v = max(mean, u.floor_); }
         }
         workgroupBarrier();

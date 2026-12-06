@@ -1,4 +1,5 @@
 """Many signals of one stream, each a process of its own (rp.profile.Receiver), and `rpps rx signals.json`"""
+import itertools
 import json
 import os
 import signal
@@ -152,7 +153,7 @@ def test_rx_stops_the_least_when_memory_is_nearly_gone(two, tmp_path, capsys, mo
     ).save(tmp_path/"s.json")
     told = iter([True]) # (once)
     monkeypatch.setattr(rp.profile.Receiver, "short", lambda self: len(self) > 1 and next(told, False))
-    clock = iter(range(0, 10**6, 2)) # (a second and more between any two looks)
+    clock = itertools.count(0, 2) # (a second and more between any two looks; never runs out, however often a slow machine's threads look)
     monkeypatch.setattr(time, "monotonic", lambda: float(next(clock)))
     assert main(["rx", str(tmp_path/"s.json"), "--out", str(tmp_path/"out")]) == 0
     said = capsys.readouterr().err
