@@ -29,6 +29,8 @@ or a modulation alone, names nothing. Systems the features can't tell apart are 
 others (pi/4-DQPSK as 8PSK, GMSK as MSK or 2-FSK, C4FM as 4-FSK): systems list what they are seen as too.
 """
 
+import functools
+
 from pysdrlib import units
 from .. import _config
 from ..errors import ConfigError
@@ -86,14 +88,15 @@ def systems(fresh=False):
 
 _configured = systems # `match` takes a `systems` argument
 
-ALIASES = {"tone": "cw", "carrier": "cw", "unmodulated": "cw", "fsk/msk": "msk", "gmsk/bt0p25": "gmsk", "gmsk/bt0p3": "gmsk",
-           "gmsk/bt0p5": "gmsk", "gmsk/gsm": "gmsk", "soqpsk/rect": "soqpsk", "soqpsk/tg": "soqpsk", "2-fsk": "2fsk", "4-fsk": "4fsk", "8-fsk": "8fsk", "2-gfsk": "gfsk", "4-gfsk": "4fsk",
-           "pi/4-dqpsk": "pi4dqpsk", "16qam": "16qam", "o-qpsk": "oqpsk"}
+@functools.lru_cache(maxsize=None)
+def aliases():
+    """{name: family} of the modulation names folded to the catalogue's (config/table/analysis/modulation_names)"""
+    return {n: f for n, f in _config.read(_config.find("table", "analysis/modulation_names"))["rows"]}
 
 def family(name):
     """A modulation name from any tool as the catalogue's family name (lower case, aliases folded)"""
     n = str(name).strip().lower()
-    return ALIASES.get(n, n)
+    return aliases().get(n, n)
 
 def _agrees(key, want, got, tol):
     """(agrees, how it reads)"""

@@ -57,13 +57,14 @@ from .interleave import forney, block_interleaver, block_shifted, rowcol
 from .permutation import permutation
 from .uep import uep
 from .concat import concat
+from .chain import chain
 from .fsm import fsm
 from .turbo import turbo, rsc, qpp
 from .duobinary import turbo_duo
 from .circular import circular_buffer
 from .code_blocks import code_blocks
-from .nr_polar import nr_polar
-from .nr_ldpc import nr_ldpc
+from .polar_rm import polar_rm
+from .lifted_ldpc import lifted_ldpc
 from .product import product
 from .ldpc import ldpc, gallager
 from .linear import linear

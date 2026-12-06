@@ -28,7 +28,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
       fsm         trellis code as a state machine: "k", "n", "next", "output" tables, "start", "end", "tail",
                   "symbols": {"bits", "levels"} to decode amplitudes (P25 trellis, ATSC 8VSB) or {"bits", "points"}: [re, im]
                   pairs to decode constellation symbols (trellis-coded modulation)
-      turbo       LTE turbo code: "length", "g0", "g1", "constraint", "qpp" or "qpp_table", "iters", "scale"; or multiplexed
+      turbo       turbo code in three streams (LTE): "length", "g0", "g1", "constraint" 4, "interleave" (a definition) or "qpp" or
+                  "qpp_table", "tail": three lists of four "<output>:<step>", "iters", "scale"; or multiplexed
                   bit time by bit time (CCSDS): "g0", "forward": {"1": g1, ...}, "interleave" (a definition), "outputs",
                   "tail": the tail bits in the order sent, "<output>:<step>" (default: "outputs" go on over the tail); or
                   duo-binary and circular (DVB-RCS, RCS2): "g0", "forward": {"Y": g, "W": g}, "inputs": the adders A and B
@@ -45,6 +46,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
       osd         ordered statistics decoding of any binary linear code ("decoder": "osd"), "osd": {"order": 1..3,
                   "crc", "pad", "margin"}; ldpc's also "feed"
       code_blocks  a message segmented into code blocks, each a word with its own check (rpps.code.types.code_blocks)
+      chain       codes in series, each taking the last one's codeword (a turbo code, then its rate matching): "parts",
+                  "filler" known zeros before the message (rpps.code.types.chain)
       circular_buffer  rate matching: streams through sub-block interleavers into a circular buffer read from "start" for
                   "out" bits (rpps.code.types.circular)
       uep         one terminated convolutional codeword punctured part by part (unequal error protection): "constraint",
@@ -121,17 +124,18 @@ _fec("ldpc", {"n": "int codeword bits", "k": "int message bits", "table": "list 
     "gallager": "dict a random construction", "alpha": "float min-sum scaling", "iters": "int iterations",
     "osd": "dict ordered statistics", "check": "str a CRC", "schedule": "str{layered,flooding}",
     "systematic": "str where the message is"})
-_fec("nr_ldpc", {"sets": "list! the lifting sizes of each set", "columns": "int! the graph's columns",
+_fec("lifted_ldpc", {"sets": "list! the lifting sizes of each set", "columns": "int! the graph's columns",
     "systematic": "int! its systematic columns", "z": "int lifting size", "e": "int! bits sent", "graph": "list! the graph", "k0": "list! each redundancy version's start",
     "kp": "int! message and CRC bits", "kb": "int! columns Z is picked for", "ncb": "int circular buffer", "qm": "int bits a symbol",
     "rv": "int redundancy version", "iters": "int", "alpha": "float", "check": "str a CRC", "schedule": "str"})
-_fec("nr_polar", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc": "str the CRC", "nmax": "int largest N as 2^nmax",
+_fec("polar_rm", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc": "str the CRC", "nmax": "int largest N as 2^nmax",
     "list": "int list size", "interleave": "bool", "bil": "bool", "mask": "int CRC mask", "ones": "int ones before"})
 _fec("polar", {**_N, "order": "str the bit order's sequence", "crc": "str a CRC", "list": "int list size",
     "design_db": "float design SNR", "frozen": "list frozen bits"})
 _fec("product", {"rows": "str! the rows' code", "cols": "str! the columns' code", "iters": "int", "chase": "int", "lead": "int",
     "reserved": "int", "offset": "str hex, the word's coset"})
 _fec("concat", {"parts": "list! codes in turn"})
+_fec("chain", {"parts": "list! codes, each taking the last's codeword", "filler": "int known zeros before the message"})
 _fec("segmented", {"code": "str! the code", "words": "int! codewords", "length": "int! bits", "coded": "int coded bits"})
 _fec("code_blocks", {"code": "str! each block's code", "length": "int! message bits", "args": "dict every block's",
     "per_block": "dict! each block's own: a list per argument", "check": "str a CRC on each block"})
@@ -139,7 +143,7 @@ _fec("circular_buffer", {"length": "int! bits of each stream", "out": "int! bits
     "input": "str{interleaved,serial} how they arrive", "columns": "int the sub-block interleaver's",
     "orders": "list each stream's column order", "offsets": "list each stream's step past it",
     "collect": "list the buffer's groups of streams", "start": "int where reading starts",
-    "size": "int the soft buffer", "qm": "int bits a symbol"})
+    "size": "int the soft buffer", "qm": "int bits a symbol", "known": "dict streams' first bits that are known zeros"})
 _fec("fsm", {**_N, "next": "list|str! next states", "output": "list|str! outputs", "start": "int", "end": "int", "length": "int message bits",
     "tail": "int", "symbols": "dict"})
 _fec("sequential", {"constraint": "int! length", "generator": "list! polynomials", "length": "int! message bits", "bias": "float",

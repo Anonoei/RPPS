@@ -1,4 +1,4 @@
-"""5G NR LDPC code and its rate matching (rpps.code.types.nr_ldpc) against 3GPP TS 38.212 5.2.2, 5.3.2, 5.4.2"""
+"""A lifted LDPC code with rate matching (rpps.code.types.lifted_ldpc) against 3GPP TS 38.212 5.2.2, 5.3.2, 5.4.2"""
 import sys
 
 import numpy as np
@@ -6,7 +6,7 @@ import pytest
 
 import rpps as rp
 
-nl = sys.modules["rpps.code.types.nr_ldpc"] # (the package's name nr_ldpc is the class)
+nl = sys.modules["rpps.code.types.lifted_ldpc"] # (the package's name lifted_ldpc is the class)
 
 def definition(bg):
     return rp._config.read(rp._config.find("fec", f"ldpc/nr_bg{bg}", "block"))

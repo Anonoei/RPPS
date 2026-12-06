@@ -13,7 +13,9 @@ kernels), and a radio is drained while the stages work:
 """
 import contextvars
 import queue
+import sys
 import threading
+from pathlib import Path
 
 import numpy as np
 from pysdrlib import units
@@ -414,14 +416,26 @@ def parse_gain(gain):
         return units.parse_gain(gain)
     return gain
 
+def program_name():
+    """The name a pysdrlib server shows for this program: `rpps <command>` for `python -m rpps <command>`, `rpps <script>`
+    for a script (projects/, examples/), else `rpps`"""
+    argv = sys.argv
+    if not argv or not argv[0] or argv[0] == "-c":
+        return "rpps"
+    script = Path(argv[0])
+    if script.name == "__main__.py" and script.parent.name == "rpps":
+        return f"rpps {argv[1]}" if len(argv) > 1 and not argv[1].startswith("-") else "rpps"
+    return "rpps" if script.stem in ("rpps", "pytest", "__main__") else f"rpps {script.stem}"
+
 def open_device(device, open_args):
     """What a radio source or sink takes -> (device, open_args still to use, whether it was opened here). A target string,
     a `pysdrlib.Radio` (`pysdrlib.discover`) or a `DeviceInfo` (`pysdrlib.find`) is opened now with `open_args`; a driver
-    name makes a device that is opened when used; a device is given back"""
+    name makes a device that is opened when used; a device is given back. A radio opened here is the program's
+    `program_name()` to a server, unless `open_args` has a `program`"""
     pysdrlib = fmts.pysdrlib()
     found = isinstance(device, (pysdrlib.Radio, pysdrlib.DeviceInfo))
     if found or pysdrlib.targets.is_target(device):
-        return pysdrlib.open(device, **open_args), {}, True
+        return pysdrlib.open(device, **{"program": program_name(), **open_args}), {}, True
     if isinstance(device, str):
         device = pysdrlib.device(device)
     return device, open_args, False

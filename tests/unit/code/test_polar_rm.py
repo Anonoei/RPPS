@@ -1,4 +1,4 @@
-"""5G NR polar code and its rate matching (rpps.code.types.nr_polar) against 3GPP TS 38.212 5.3.1, 5.4.1"""
+"""A polar code with rate matching (rpps.code.types.polar_rm) against 3GPP TS 38.212 5.3.1, 5.4.1"""
 import sys
 
 import numpy as np
@@ -6,7 +6,7 @@ import pytest
 
 import rpps as rp
 
-nrp = sys.modules["rpps.code.types.nr_polar"] # (the package's name nr_polar is the class)
+nrp = sys.modules["rpps.code.types.polar_rm"] # (the package's name polar_rm is the class)
 
 def test_tables_are_the_standards():
     q = nrp.sequence(1024)
@@ -33,7 +33,7 @@ def test_triangular_interleaver_is_a_permutation():
 
 @pytest.mark.parametrize("K,E,kind", [(56, 864, "repeat"), (40, 108, "puncture"), (100, 120, "shorten")])
 def test_rate_matching_freezes_what_it_does_not_send(K, E, kind):
-    c = nrp.nr_polar(rp.logger.Logger(), K, E)
+    c = nrp.polar_rm(rp.logger.Logger(), K, E)
     N = c.N
     assert len(c.info) == K and c.frozen.sum() == N - K
     sent = np.zeros(N, bool)
@@ -73,7 +73,7 @@ def test_dci_rnti_mask(K, E, rng):
     assert other.decoder.decode(llr, status=True)[1][0] == -1 # Another RNTI: no path checks
 
 def test_bil_round_trip(rng):
-    c = nrp.nr_polar(rp.logger.Logger(), 30, 200, nmax=10, interleave=False, bil=True,
+    c = nrp.polar_rm(rp.logger.Logger(), 30, 200, nmax=10, interleave=False, bil=True,
                      crc=rp.link.load("crc/crc11_nr").encoder)
     m = rng.integers(0, 2, 19).astype(bool)
     x = c.encode(m)
@@ -99,7 +99,7 @@ def test_polar_matches_py3gpp(v):
     u[np.sort(nrp.sequence(N)[-K:])] = c[pi]
     assert np.array_equal(encode_u(u), unhex(v["d"], N))
     if v["e"] is not None:
-        code = nrp.nr_polar(rp.logger.Logger(), K, v["E"], v["nmax"], v["interleave"])
+        code = nrp.polar_rm(rp.logger.Logger(), K, v["E"], v["nmax"], v["interleave"])
         assert code.N == N and np.array_equal(code.encode(c), unhex(v["e"], v["E"]).astype(bool))
 
 @pytest.mark.parametrize("v", VECTORS["crc"], ids=lambda v: v["poly"])

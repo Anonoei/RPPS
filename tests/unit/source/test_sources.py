@@ -230,3 +230,14 @@ def test_a_replayed_recording_ends_with_a_flush(tmp_path):
     got = [(len(b), b.flush) for b in rp.source.Device(sdr)(4096)]
     sdr.close()
     assert got == [(4096, False), (4096, False), (1808, False), (0, True)]
+
+
+def test_program_name_is_the_command_or_script(monkeypatch):
+    """What a pysdrlib server shows for this program: the rpps command or the script, not `__main__`"""
+    import sys
+    from rpps.source.source import program_name
+    for argv, want in ((["/x/src/rpps/__main__.py", "rx", "p"], "rpps rx"), (["/x/src/rpps/__main__.py", "-h"], "rpps"),
+                       (["projects/atsc/atsc_monitor.py", "--radio", "b210"], "rpps atsc_monitor"), (["-c"], "rpps"),
+                       (["/usr/bin/rpps", "rx"], "rpps")):
+        monkeypatch.setattr(sys, "argv", argv)
+        assert program_name() == want

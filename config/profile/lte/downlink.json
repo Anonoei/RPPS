@@ -1233,10 +1233,9 @@
             "steps": [
               {
                 "code": "block",
-                "name": "ratematch/lte_turbo",
-                "args": {"K": {"hcalc": "tbs + 24"}, "E": {"hcalc": "E"}, "rv": {"hyp": "rv"}}
+                "name": "segmented/lte_transport",
+                "args": {"B": {"hcalc": "tbs + 24"}, "G": {"hcalc": "E"}, "rv": {"hyp": "rv"}}
               },
-              {"code": "block", "name": "turbo/lte", "args": {"K": {"hcalc": "tbs + 24"}}},
               {"link": "header", "name": "lte_transport_block", "args": {"tbs": {"hcalc": "tbs"}}}
             ]
           }

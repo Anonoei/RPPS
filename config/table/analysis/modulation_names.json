@@ -1,0 +1,24 @@
+{
+  "comment": "Modulation names other tools give, as the catalogue's family name (rpps.analysis.catalogue.family)",
+  "key": ["name"],
+  "columns": ["name", "family"],
+  "rows": [
+    ["tone", "cw"],
+    ["carrier", "cw"],
+    ["unmodulated", "cw"],
+    ["fsk/msk", "msk"],
+    ["gmsk/bt0p25", "gmsk"],
+    ["gmsk/bt0p3", "gmsk"],
+    ["gmsk/bt0p5", "gmsk"],
+    ["gmsk/gsm", "gmsk"],
+    ["soqpsk/rect", "soqpsk"],
+    ["soqpsk/tg", "soqpsk"],
+    ["2-fsk", "2fsk"],
+    ["4-fsk", "4fsk"],
+    ["8-fsk", "8fsk"],
+    ["2-gfsk", "gfsk"],
+    ["4-gfsk", "4fsk"],
+    ["pi/4-dqpsk", "pi4dqpsk"],
+    ["o-qpsk", "oqpsk"]
+  ]
+}

@@ -29,7 +29,14 @@ points it could be are listed instead.
 Then keep the result where the radio is described:
 
     sdr.set_freq_correction(-13.941, accuracy=0.066)       # the radio's reference (what it already had, plus the residual)
-    lo = 9750012345, lo_accuracy = 150                     # an LNB's chain in a pysdrlib frontends file (illustrative values)
+
+or, to keep it across runs, in the server's pysdrlib frontends file (`pysdrlib server --frontends FILE`, JSON or TOML;
+pysdrlib 0.8 and newer; illustrative values):
+
+    {"radio": [{"serial": "0123ABCD",                       # picked by driver (or family), serial or label
+                "ppm": -13.941, "ppm_accuracy": 0.066,     # the radio's reference, applied when it opens
+                "chain": [{"direction": "rx", "port": "RX2", "antenna": "ANT500",
+                           "lo": 9750012345, "lo_accuracy": 150}]}]}   # an LNB's LO: the radio tunes RF - lo
 
 The module (`FrequencyReference`, `RateReference`, `rate`, `fit`, `lte`, `find`, `calibrate`) takes other references
 too: a beacon at a known frequency, a symbol rate a standard fixes (ATSC's 10.762238 MBd).

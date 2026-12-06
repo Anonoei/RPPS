@@ -1,5 +1,5 @@
 {
-  "type": "nr_ldpc",
+  "type": "lifted_ldpc",
   "comment": [
     "5G NR LDPC base graph 2: one code block of K' bits (CRC included) to E bits, lifted by Z (default:",
     "the smallest that holds K'), the codeword's first 2Z bits punctured, the rest read from the circular buffer at",

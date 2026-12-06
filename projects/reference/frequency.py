@@ -3,8 +3,9 @@
     python projects/reference/frequency.py --freq 751M --fs 15.36M                 # the radio (RPPS_RADIO, PYSDRLIB_REMOTE)
     python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36M --freq 751M
 
-Prints what it measured and the pysdrlib calls that keep it: `set_freq_correction(ppm, accuracy=)` for the radio's
-reference, and a chain's `lo` and `lo_accuracy` (a frontends file entry) for an LNB. RPPS reads them back from the
+Prints what it measured and where pysdrlib keeps it: a radio's `"ppm"` and `"ppm_accuracy"` in its frontends file entry
+(applied when the radio opens; or `set_freq_correction(ppm, accuracy=)` for the run), and a chain's `"lo"` and
+`"lo_accuracy"` there for an LNB. RPPS reads them back from the
 receive context (`RxContext`: `ppm_accuracy`, `chain.lo_accuracy`); measuring them is this project's, not the library's.
 
 A capture's frequencies are off by the receive chain's errors, which the samples alone can't tell from the signal's:
@@ -260,8 +261,9 @@ def main():
     ctx = getattr(src, "context", None)
     total = (getattr(ctx, "ppm", 0.0) or 0.0) + cal.ppm # (what it measured is on top of the correction already applied)
     print(f"pysdrlib: sdr.set_freq_correction({total:+.3f}, accuracy={cal.ppm_sigma:.3f})")
+    print(f'frontends file, the radio\'s entry: "ppm": {total:.3f}, "ppm_accuracy": {cal.ppm_sigma:.3f}')
     if ctx is not None and ctx.chain is not None and ctx.chain.lo:
-        print(f"frontends chain: lo = {ctx.chain.lo + cal.lo_error:.0f}, lo_accuracy = {max(cal.lo_sigma, 1.0):.0f}")
+        print(f'frontends file, its chain: "lo": {ctx.chain.lo + cal.lo_error:.0f}, "lo_accuracy": {max(cal.lo_sigma, 1.0):.0f}')
     return 0
 
 if __name__ == "__main__":

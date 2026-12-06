@@ -15,7 +15,9 @@
                                     (default every stream alone, in order)
      "start": 130,                  k0: where reading starts (the redundancy version's)
      "size": 0,                     the soft buffer's bits (0 or none: all of it)
-     "qm": 1}                       the bit interleaver after it groups by qm: f[i + j qm] = e[i E/qm + j]
+     "qm": 1,                       the bit interleaver after it groups by qm: f[i + j qm] = e[i E/qm + j]
+     "known": {"streams": [0, 1], "count": 8}}   the first `count` bits of these streams are known zeros (filler):
+                                    not sent, and given back by decode() as certain
 
 <NULL> filler is skipped, and reading wraps round the buffer (repetition) or stops early (puncturing). encode() selects
 the E bits of each word of `streams * length`. decode() takes E LLRs and gives the word's LLRs in the input layout,
@@ -26,6 +28,8 @@ import numpy as np
 
 from .code_type import CodeType, register, as_llr
 
+
+KNOWN = 1e3 # The LLR of a bit known to be 0
 
 def select(buffer, start, count, size=None, qm=1):
     """The `count` entries read round `buffer` (its first `size`) from `start`, the negative ones (<NULL>) skipped, then
@@ -71,10 +75,10 @@ class circular_buffer(CodeType):
     @classmethod
     def from_config(cls, log, obj):
         return cls(log, **{k: obj[k] for k in ("length", "out", "streams", "input", "columns", "orders", "offsets",
-                                               "collect", "start", "size", "qm") if k in obj})
+                                               "collect", "start", "size", "qm", "known") if k in obj})
 
     def __init__(self, log, length, out, streams=1, input="interleaved", columns=None, orders=None, offsets=None,
-                 collect=None, start=0, size=None, qm=1):
+                 collect=None, start=0, size=None, qm=1, known=None):
         D, E, S = int(length), int(out), int(streams)
         if input not in ("interleaved", "serial"):
             raise ValueError(f"circular_buffer: input is \"interleaved\" or \"serial\", not {input!r}")
@@ -83,10 +87,13 @@ class circular_buffer(CodeType):
         offsets = [0]*S if offsets is None else list(offsets)
         if len(orders) != S or len(offsets) != S:
             raise ValueError(f"circular_buffer: \"orders\" and \"offsets\" are one a stream ({S})")
-        parts = []
+        parts, self.certain = [], [] # (the input positions known to be zero)
         for s in range(S):
             p = np.arange(D) if columns is None else sub_block(D, columns, orders[s], offsets[s])
             at = p*S + s if input == "interleaved" else s*D + p
+            if known and s in known["streams"]:
+                p = np.where((p >= 0) & (p < int(known["count"])), -2, p)
+                self.certain.extend(at[p == -2].tolist())
             parts.append(np.where(p >= 0, at, -1))
         groups = [[s] for s in range(S)] if collect is None else collect
         buffer = np.concatenate([np.stack([parts[s] for s in g], axis=1).reshape(-1) for g in groups])
@@ -108,7 +115,9 @@ class circular_buffer(CodeType):
         llr = as_llr(words, soft)
         W, n = len(llr), self.num
         at = (self.index[None, :] + n*np.arange(W)[:, None]).reshape(-1)
-        return np.bincount(at, weights=llr.reshape(-1), minlength=n*W).reshape(W, n)
+        out = np.bincount(at, weights=llr.reshape(-1), minlength=n*W).reshape(W, n)
+        out[:, self.certain] = KNOWN
+        return out
 
     def _decode(self, values, soft=None):
         llr = as_llr(values, soft)
@@ -116,5 +125,6 @@ class circular_buffer(CodeType):
         for w in llr[:len(llr)//self.E*self.E].reshape(-1, self.E):
             acc = np.zeros(self.num)
             np.add.at(acc, self.index, w)
+            acc[self.certain] = KNOWN
             out.append(acc)
         return (np.concatenate(out) if out else np.zeros(0)), None

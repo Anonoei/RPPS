@@ -13,18 +13,20 @@ bits would give it:
                       bytes xored with 0xB6AB31E0, and the next header that length + 4 bytes on
   HDLC / PPP / LAPD   every run of six ones a flag 01111110 (bit stuffing), not half of them
   IPv4                20-byte headers starting 0x45 whose ones-complement checksum holds
-  CCSDS               the attached sync marker 0x1ACFFC1D at a period
-  MPEG-TS             0x47 every 188 bytes (204 with Reed-Solomon parity)
+  sync words          the words of config/table/analysis/sync_words at a period (CCSDS's 0x1ACFFC1D, MPEG-TS's 0x47 every
+                      188 bytes, 204 with Reed-Solomon parity)
   fixed word          any bits constant at a period (frame structure in general, a unique word after demodulation,
                       bit errors and all), the period from the autocorrelation summed over its multiples
 
 `verdict` combines them with the plain statistics: bias, byte distribution, autocorrelation, linear complexity over
 windows (an additive LFSR scrambler shows as complexity much below half a window), and how well zlib compresses.
 """
+import functools
 import zlib
 
 import numpy as np
 
+from ... import _config
 from ...math.prob import deviance_z, z_critical
 
 from ...math.gf2 import berlekamp_massey
@@ -209,24 +211,33 @@ def ipv4(bits, z_min=8.0):
                          expected=len(cand)*2.0**-16, z=float(z), detail=f"{h} with valid checksums")
     return best
 
-def ccsds(bits, z_min=8.0, periods=None):
-    """The attached sync marker 0x1ACFFC1D at a period (any of `periods`, default every multiple of 8 up to 16384 found
-    from its own hits)"""
-    v = _window_bits(bits, 32)
-    idx = np.flatnonzero(v == 0x1ACFFC1D)
-    if len(idx) < 3:
-        return None
-    d = np.diff(idx)
-    P = int(np.bincount(d).argmax())
-    h = int(np.sum(d == P))
-    return Found(name="CCSDS ASM 0x1ACFFC1D", period=P, offset=int(idx[0]), hits=len(idx), expected=len(v)*2.0**-32,
-                 z=float(_z(len(idx), len(v), 2.0**-32)), detail=f"{h} gaps of {P} bits")
+@functools.lru_cache(maxsize=None)
+def known_words():
+    """[(name, word, bits, periods or None)] of the sync words looked for (config/table/analysis/sync_words)"""
+    rows = _config.read(_config.find("table", "analysis/sync_words"))["rows"]
+    return [(n, int(w, 0), int(k), None if per is None else tuple(per)) for n, w, k, per in rows]
 
-def mpeg_ts(bits, z_min=8.0):
-    """0x47 every 188 or 204 bytes"""
+def sync_words(bits, z_min=8.0):
+    """A known sync word (the table) at a period: where it has periods, the best of them; where it has none, its hits'
+    most common gap"""
     best = None
-    for P in (188*8, 204*8):
-        f = _periodic_word(bits, 0x47, 8, (P,), f"MPEG-TS ({P//8}-byte packets)", z_min)
+    for name, word, k, periods in known_words():
+        if periods is None:
+            v = _window_bits(bits, k)
+            idx = np.flatnonzero(v == word)
+            if len(idx) < 3:
+                continue
+            d = np.diff(idx)
+            P = int(np.bincount(d).argmax())
+            h = int(np.sum(d == P))
+            f = Found(name=f"{name} {word:#x}", period=P, offset=int(idx[0]), hits=len(idx), expected=len(v)*2.0**-k,
+                      z=float(_z(len(idx), len(v), 2.0**-k)), detail=f"{h} gaps of {P} bits")
+        else:
+            f = None
+            for P in periods:
+                g = _periodic_word(bits, word, k, (P,), f"{name} (period {P} bits)", z_min)
+                if g is not None and (f is None or g.z > f.z):
+                    f = g
         if f is not None and (best is None or f.z > best.z):
             best = f
     return best
@@ -314,7 +325,7 @@ def fixed_word(bits, max_period=16384, z_min=8.0, min_bits=8, agree=0.75, alpha=
             best = (chance, f)              # fewer frames, or a divisor, where other frames' data dilutes it, makes it less
     return None if best is None else best[1]
 
-TESTS = (e1, t1, atm, gfp, hdlc, ipv4, ccsds, mpeg_ts, fixed_word)
+TESTS = (e1, t1, atm, gfp, hdlc, ipv4, sync_words, fixed_word)
 
 def signatures(bits, z_min=8.0, tests=TESTS, max_bits=2_000_000):
     """Every signature that holds on the bits (see the module), strongest first (on the first `max_bits`)"""

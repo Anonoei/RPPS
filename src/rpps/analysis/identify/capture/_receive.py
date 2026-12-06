@@ -34,7 +34,9 @@ def _full_scale(source):
 
 def level(sig, det, rx, source):
     """The `level` step: the carrier's C/N0 and dBFS, and dBm at the antenna port when the receive context holds a
-    level calibration (pysdrlib's `level_offset`, `level_accuracy`). None when the survey gave no SNR"""
+    level calibration (pysdrlib's `level_offset`, `level_accuracy`, from `set_level_calibration` or a frontends file's `level`
+    table). With a chain between the antenna and the radio whose gain is known (`gain_db`), the level is the antenna's
+    (`RxContext.antenna_level_offset`); without, the radio's connector. None when the survey gave no SNR"""
     if sig is None or getattr(sig, "carrier", None) is None:
         return None
     cn0, how = sig.cn0, "the spectrum"
@@ -43,9 +45,14 @@ def level(sig, det, rx, source):
         cn0, how = esn0 + 10*math.log10(baud), "Es/N0 and the symbol rate"
     dbfs = sig.carrier
     gains = dict(getattr(rx, "gains", None) or {})
-    offset, acc = getattr(rx, "level_offset", None), getattr(rx, "level_accuracy", None)
-    detail = {"cn0": cn0, "cn0_spectrum": sig.cn0, "dbfs": dbfs, "gains": gains, "level_offset": offset,
-              "level_accuracy": acc}
+    connector, acc = getattr(rx, "level_offset", None), getattr(rx, "level_accuracy", None)
+    offset = getattr(rx, "antenna_level_offset", None)
+    where = "the antenna" if offset is not None and getattr(rx, "chain", None) is not None else "the antenna port"
+    if offset is None and connector is not None: # (nothing between: the port is the connector; a chain of unknown gain: not)
+        offset = connector
+        where = "the antenna port" if getattr(rx, "chain", None) is None else "the radio's connector"
+    detail = {"cn0": cn0, "cn0_spectrum": sig.cn0, "dbfs": dbfs, "gains": gains, "level_offset": connector,
+              "antenna_level_offset": getattr(rx, "antenna_level_offset", None), "level_accuracy": acc}
     notes = [f"C/N0 from {how}"]
     if how != "the spectrum" and sig.cn0 is not None and abs(cn0 - sig.cn0) > 1.0:
         notes.append(f"the spectrum's {sig.cn0:.1f} dB-Hz differs by {cn0 - sig.cn0:+.1f} dB")
@@ -58,7 +65,7 @@ def level(sig, det, rx, source):
     if offset is not None:
         dbm = dbfs + offset
         detail["dbm"] = dbm
-        what += f", {dbm:.1f} dBm" + (f" +- {acc:.1f} dB" if acc is not None else "") + " at the antenna port"
+        what += f", {dbm:.1f} dBm" + (f" +- {acc:.1f} dB" if acc is not None else "") + f" at {where}"
     else:
         notes.append("no level calibration in the receive context (pysdrlib set_level_calibration), so no dBm")
     notes.append("EIRP needs the antenna's gain and the path's loss: not known here")

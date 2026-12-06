@@ -1,6 +1,6 @@
-"""5G NR LDPC code with its rate matching (3GPP TS 38.212 5.2.2, 5.3.2, 5.4.2): one code block, K' bits to E bits
+"""A lifted (quasi-cyclic) LDPC code with its rate matching: one code block, K' bits to E bits
 
-    {"base": "block", "type": "nr_ldpc",
+    {"base": "block", "type": "lifted_ldpc",
      "columns": 68, "systematic": 22,    the graph's columns, and the systematic ones
      "sets": [[2, 4, ...], ...],         the lifting sizes of each set (Table 5.3.2-1)
      "graph": [[[column, V(set 0), ..., V(set 7)], ...], ...],   the base graph's rows (Tables 5.3.2-2, 5.3.2-3)
@@ -39,7 +39,7 @@ def set_of(sets, Z):
     for i, s in enumerate(sets):
         if Z in s:
             return i
-    raise ValueError(f"nr_ldpc: lifting size {Z} is in none of the sets")
+    raise ValueError(f"lifted_ldpc: lifting size {Z} is in none of the sets")
 
 def lifting(sets, kp, kb):
     """The smallest Z of any set with kb Z >= K'"""
@@ -66,7 +66,7 @@ def _core_inverse(key, Z):
     for c in range(n):
         p = c + int(np.argmax(A[c:, c]))
         if not A[p, c]:
-            raise ValueError(f"nr_ldpc: the core at Z {Z} is singular")
+            raise ValueError(f"lifted_ldpc: the core at Z {Z} is singular")
         if p != c:
             A[[c, p]] = A[[p, c]]
         rows = np.nonzero(A[:, c])[0]
@@ -77,9 +77,9 @@ def _core_inverse(key, Z):
 _GRAPHS = {}
 
 
-@register("nr_ldpc")
-class nr_ldpc(ldpc):
-    """One 5G NR LDPC code block (see the module)"""
+@register("lifted_ldpc")
+class lifted_ldpc(ldpc):
+    """One lifted LDPC code block (see the module)"""
 
     def __init__(self, log, graph, kp, e, k0, sets, columns, systematic, kb, z=None, rv=0, qm=1, ncb=None, iters=25, alpha=0.8):
         self.kp, self.E, self.rv, self.qm = int(kp), int(e), int(rv), int(qm)
@@ -90,7 +90,7 @@ class nr_ldpc(ldpc):
         ils = set_of(sets, Z)
         self.K = ks*Z
         if self.kp > self.K:
-            raise ValueError(f"nr_ldpc: K' {self.kp} is more than K = {self.K} (Z {Z})")
+            raise ValueError(f"lifted_ldpc: K' {self.kp} is more than K = {self.K} (Z {Z})")
         self.graph = [[(int(r[0]), int(r[1 + ils]) % Z) for r in row] for row in graph]
         key = (ks, hash(str(graph)), str(sets))
         frozen = tuple(tuple(s) for s in sets)

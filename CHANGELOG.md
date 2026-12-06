@@ -34,6 +34,16 @@ what to use instead.
 - An `nr_ldpc` definition gives `k0`, `sets`, `columns`, `systematic` and `kb` (and no `bg`).
   `rpps.code.types.nr_ldpc.segment` and `base_graph` are gone: `block/segmented/nr_transport` segments a transport block.
 - A plan hop's `algorithm` (`ble_csa1`) and `rpps.plan.hop_algorithm` are gone: say it in `carrier`, an expression.
+- The code types `nr_ldpc` and `nr_polar` are `lifted_ldpc` and `polar_rm` (`rpps.code.types.lifted_ldpc`, `polar_rm`);
+  definitions say the same keys.
+- A `turbo` definition (three streams) says where its 12 tail bits go in `"tail"` (three lists of four
+  `"<output>:<step>"`, as the multiplexed form names them; `block/turbo/lte` has LTE's) and may take its interleaver
+  from `"interleave"`, a definition, as the others do. It has no default tail.
+- A text field's `"encoding": "dvb"` is `"prefixed"` (a first byte names the character set), and `link.fields.dvb_text`
+  and `dvb_bytes` are `prefixed_text` and `prefixed_bytes`.
+- `rp.analysis.framing.payload.ccsds` and `mpeg_ts` are one test, `sync_words`, over the table
+  `config/table/analysis/sync_words`; `catalogue.ALIASES` is the table `config/table/analysis/modulation_names`
+  (`catalogue.aliases()`).
 - `rpps gen-ldpc` is `python tools/gen_ldpc.py` (a source checkout).
 - `rpps.analysis.spectrum.waveform.SYSTEMS`, `scrambler.KNOWN_LFSR` and `code.interleave.FORNEY` are tables
   (`config/table/analysis/`), read by `numerologies()`, `known_lfsr()` and `forney()`.
@@ -151,6 +161,18 @@ what to use instead.
 - `carrier: mpower` takes `group`, the windows measured together.
 
 ### Changed
+- The identify `level` step gives dBm at the antenna when the receive context has a chain of known gain
+  (`RxContext.antenna_level_offset`, pysdrlib 0.8), at the radio's connector when the chain's gain is unknown, and at the
+  port with no chain. `projects/reference` says where pysdrlib 0.8 keeps what it measures: a radio's `ppm`,
+  `ppm_accuracy` and `level` table and a chain's `lo`, `lo_accuracy` in the frontends file.
+- A radio RPPS opens on a target (`rp.source.Device`, `DeviceSink`, `rpps rx --device`, the projects) is named to a
+  pysdrlib server by what runs: `rpps rx`, `rpps atsc_monitor` (`rp.source.source.program_name()`), not by the script's
+  name. `program=` in the open arguments says another.
+- `block/segmented/nr_transport` is how `nr/downlink` decodes a PDSCH: several code blocks work in the profile.
+- `block/segmented/lte_transport` segments an LTE transport block into turbo code blocks of two sizes with the filler
+  at the first block's start, and `lte/downlink` decodes through it (several code blocks, filler). It is built from two
+  new generic parts: the code type `chain` (codes in series, with `"filler"`: known zeros before the message), and the
+  circular buffer's `"known"` (the first bits of some streams are known zeros: skipped, and certain on decode).
 - `math.fft.fft` and `ifft`: `np.fft`'s, `out=` included, with a kernel behind them for a power of two points (64 or
   more), single and double precision, several times numpy's rate. rpps uses them throughout.
 - `signal.FFTBank` is 4 to 12 times faster at 100 MS/s (1 to 32 channels), on kernels that use several threads.

@@ -1,6 +1,6 @@
-"""5G NR polar code with its rate matching (3GPP TS 38.212 5.3.1, 5.4.1): K bits, CRC included, to E bits
+"""A polar code with its rate matching: K bits, CRC included, to E bits
 
-    {"base": "block", "type": "nr_polar", "K": 56, "E": 864,
+    {"base": "block", "type": "polar_rm", "K": 56, "E": 864,
      "nmax": 9,                    the largest code, 2^nmax bits (9: downlink, 10: uplink)
      "interleave": true,           the input interleaver of 5.3.1.1 (I_IL: downlink)
      "bil": false,                 the coded-bit interleaver of 5.4.1.3 (I_BIL: uplink)
@@ -42,7 +42,7 @@ def input_pattern(K):
     """Pi(k) of the input interleaver for K bits (5.3.1.1)"""
     p = _table("nr/polar_interleave")
     if K > len(p):
-        raise ValueError(f"nr_polar: the input interleaver takes up to {len(p)} bits, not {K}")
+        raise ValueError(f"polar_rm: the input interleaver takes up to {len(p)} bits, not {K}")
     return np.array([v - (len(p) - K) for v in p if v >= len(p) - K], np.int64)
 
 def code_size(K, E, nmax):
@@ -71,9 +71,9 @@ def triangle(E):
     return np.array(order, np.int64)
 
 
-@register("nr_polar")
-class nr_polar(CodeType):
-    """The 5G NR polar code of K bits sent as E (see the module)"""
+@register("polar_rm")
+class polar_rm(CodeType):
+    """A polar code of K bits sent as E (see the module)"""
     soft = True
     CONTROLS = {"mask": "live"}
 
@@ -82,7 +82,7 @@ class nr_polar(CodeType):
         self.crc, self.ones, self.size, self.mask = crc, int(ones), int(size), int(mask)
         self.width = 0 if crc is None else crc.width
         if self.K > self.E or self.K <= self.width:
-            raise ValueError(f"nr_polar: K {self.K} needs E >= K and more than the {self.width} CRC bits")
+            raise ValueError(f"polar_rm: K {self.K} needs E >= K and more than the {self.width} CRC bits")
         n = code_size(self.K, self.E, self.nmax)
         N = self.N = 1 << n
         self.J = subblock(N)
@@ -102,7 +102,7 @@ class nr_polar(CodeType):
         self.pi = input_pattern(self.K) if interleave else np.arange(self.K)
         self.bil = triangle(self.E) if bil else None
         self.punctured = self.E < N and self.K/self.E <= 7/16
-        super().__init__(log, f"nr_polar_{self.K}_{self.E}", self.K - self.width, self.E)
+        super().__init__(log, f"polar_rm_{self.K}_{self.E}", self.K - self.width, self.E)
 
     @classmethod
     def from_config(cls, log, obj):

@@ -546,10 +546,11 @@
               },
               {
                 "code": "block",
-                "name": {"hcalc": "'ldpc/nr_bg1' if bg == 1 else 'ldpc/nr_bg2'"},
+                "name": "segmented/nr_transport",
                 "args": {
-                  "kp": {"hcalc": "kp"},
-                  "e": {"hcalc": "qm*cells"},
+                  "B": {"hcalc": "kp"},
+                  "G": {"hcalc": "qm*cells"},
+                  "bg": {"hcalc": "bg"},
                   "rv": {"hcalc": "rv"},
                   "qm": {"hcalc": "qm"}
                 }

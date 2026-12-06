@@ -23,6 +23,7 @@ from argparse import Namespace
 import numpy as np
 from pysdrlib import options, units
 import pysdrlib
+from rpps.source.source import program_name
 
 LADDER = [round(1 - i/12, 4) for i in range(13)] # gain fractions, highest first: the descent the clipping searches take (about 7 dB a rung on a HackRF, 6 on a B210)
 GAINS_FINE = [round(0.1*i, 1) for i in range(11)] # the steps a gain search that tries each one takes (a fraction of the range; 8 dB on a HackRF)
@@ -79,10 +80,10 @@ def device(args=None, driver=None):
     remote = os.environ.get("PYSDRLIB_REMOTE")
     if remote:
         if _remote_dev is None: # One connection for the program: a second would ask the server for another radio
-            _remote_dev = pysdrlib.open(_on(remote, driver or os.environ.get("RPPS_RADIO")), reuse=True)
+            _remote_dev = pysdrlib.open(_on(remote, driver or os.environ.get("RPPS_RADIO")), reuse=True, program=program_name())
         return _remote_dev
     name = driver_name(driver)
-    return pysdrlib.open(name) if pysdrlib.targets.is_target(name) else pysdrlib.device(name)
+    return pysdrlib.open(name, program=program_name()) if pysdrlib.targets.is_target(name) else pysdrlib.device(name)
 
 _remote_dev = None
 
@@ -118,10 +119,10 @@ def open_radio(cf=2437e6, fs=20e6, remote=None, driver=None, gain=DEFAULT_GAIN, 
     remote = remote or os.environ.get("PYSDRLIB_REMOTE")
     driver = driver or os.environ.get("RPPS_RADIO")
     if driver and pysdrlib.targets.is_target(driver): # a target says where it is itself
-        sdr = pysdrlib.open(driver)
+        sdr = pysdrlib.open(driver, program=program or program_name())
     elif remote: # takes over a hosted radio nobody controls, else opens one; no driver: the server chooses. Already open
         choice = {k: v for k, v in dict(serial=serial, label=label, need=need, want=want).items() if v is not None}
-        sdr = pysdrlib.open(_on(remote, driver), reuse=True, program=program, **choice)
+        sdr = pysdrlib.open(_on(remote, driver), reuse=True, program=program or program_name(), **choice)
     elif serial or label: # chosen among the radios attached here
         sdr = options.open_device(Namespace(serial=serial, label=label), driver)
     else:

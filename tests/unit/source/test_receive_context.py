@@ -115,3 +115,18 @@ def test_the_level_step_reads_the_calibration_from_the_context():
     assert st.detail["dbm"] == pytest.approx(sig.carrier - 60.0) and "+- 2.0 dB at the antenna port" in st.what
     assert "differs by -7.0 dB" in st.note and "LNA 16 dB" in st.note and "writer's scale" not in st.note
     assert level(rp.analysis.Signal(0.0, 1e6, -80.0, 30.0), None, None, src) is None
+
+def test_the_level_step_gives_dbm_at_the_antenna_through_a_chain():
+    """With a chain between the antenna and the radio the level is the antenna's (`antenna_level_offset`), the radio's
+    connector where the chain's gain isn't known"""
+    from types import SimpleNamespace as NS
+    from rpps.analysis.identify.capture._receive import level
+    sig = rp.analysis.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
+    src = rp.source.Memory(np.zeros(8, np.complex64), Fs=1e6)
+    chain = NS(gain_at=lambda f: 30.0)
+    rx = NS(gains={}, level_offset=-60.0, level_accuracy=2.0, chain=chain, antenna_level_offset=-90.0)
+    st = level(sig, None, rx, src)
+    assert st.detail["dbm"] == pytest.approx(sig.carrier - 90.0) and "at the antenna" in st.what and "port" not in st.what
+    rx = NS(gains={}, level_offset=-60.0, level_accuracy=2.0, chain=chain, antenna_level_offset=None)
+    st = level(sig, None, rx, src)
+    assert st.detail["dbm"] == pytest.approx(sig.carrier - 60.0) and "radio's connector" in st.what

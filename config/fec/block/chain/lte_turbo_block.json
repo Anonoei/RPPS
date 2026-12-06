@@ -1,0 +1,23 @@
+{
+  "type": "chain",
+  "comment": [
+    "One LTE turbo coded code block (36.212 5.1.3, 5.1.4.1): K bits, the first F of them filler (known zeros, not",
+    "sent), turbo coded and rate matched to E bits from redundancy version rv"
+  ],
+  "ref": "3GPP TS 36.212 5.1.2, 5.1.4.1",
+  "tags": ["lte"],
+  "params": {
+    "K": {"comment": "code block size, filler included", "example": 40},
+    "E": {"comment": "bits sent", "example": 132},
+    "F": {"default": 0, "comment": "filler bits"},
+    "rv": {"default": 0, "comment": "redundancy version"}
+  },
+  "filler": {"param": "F"},
+  "parts": [
+    {"code": "block/turbo/lte", "args": {"K": {"param": "K"}}},
+    {
+      "code": "block/ratematch/lte_turbo",
+      "args": {"K": {"param": "K"}, "E": {"param": "E"}, "rv": {"param": "rv"}, "F": {"param": "F"}}
+    }
+  ]
+}

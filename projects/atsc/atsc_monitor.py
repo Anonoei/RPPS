@@ -2,7 +2,7 @@
 
     python projects/atsc/atsc_monitor.py                                    # then open http://127.0.0.1:8035/
     python projects/atsc/atsc_monitor.py --remote tcp://HOST:5555     # the HackRF of a pysdrlib server
-    python projects/atsc/atsc_monitor.py --radio uhd                         # the local B210
+    python projects/atsc/atsc_monitor.py --radio b210                        # the local B210
     python projects/atsc/atsc_monitor.py --channels 19 20 35                # only sweep these
     python projects/atsc/atsc_monitor.py --replay data/atsc/atsc35_6s.cf32 --replay-channel 35 --replay-cf 604M --replay-speed 0.5    # a capture as the air
 
