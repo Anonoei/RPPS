@@ -4,7 +4,7 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
-## 0.10.0 (2026-12-05)
+## 0.10.0 (2026-12-06)
 
 ### Breaking
 - `signal.FFTBank(gpu=)`, and `analysis.identify.signals(gpu=)` with `rpps identify --gpu`, are gone: the host's bank
@@ -79,7 +79,6 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
-- extcap: a list of the radios found here and on the servers you name (refreshable), and a file chooser for the capture; a pysdrlib server's address is refused with how to name the radio
 - `p25/tsdu` and `p25/channel` read voice units too: an LDU1's link control (`lc`), an LDU2's encryption sync (`ess`, checked by
   its Reed-Solomon code, published failed when it does not check) and the nine IMBE voice frames of either (`voice`), beside
   `nid` and `tsbk`; `kinds` chooses which are read. No vocoder is in the library: `projects/p25_dmr/p25_calls.py` decides per
@@ -89,11 +88,10 @@ what to use instead.
   own frames as packets. `--pcap -` still streams all of them, an interface a signal, to Wireshark
   (`rpps monitor ... --pcap - | wireshark -k -i -`).
 - `rpps extcap`: RPPS as a Wireshark capture interface. `rpps extcap --install` puts the program in Wireshark's
-  extcap folder; its dialog takes a profile (or, for the interface `rpps-monitor`, `rpps monitor` on every signal), a
-  capture or radio, rate, frequency and gain, and runs `rpps rx --pcap` into Wireshark's FIFO. The spectrum of what is
-  received is recorded as the interface `rpps:sweep` (a packet four times a second: 4096 levels and, for `rpps-monitor`, the signals found), shown live in Wireshark's Tools > RPPS live spectrum, with the signals RPPS is processing marked under it.
-  `rpps wireshark --install` also writes a Wireshark profile `RPPS` (`wireshark -C RPPS`) that dims those packets and has a
-  button that hides them. `PcapSink.raw` writes any link type.
+  extcap folder; its dialog, in tabs, takes a profile (or, for the interface `rpps-monitor`, `rpps monitor` on every signal), a
+  capture (a file chooser) or a radio (a list of those found here and on the servers you name, refreshable), rate, frequency and gain, and runs `rpps rx --pcap` into Wireshark's FIFO. The spectrum of what is
+  received is recorded as the interface `rpps:sweep` (a packet four times a second: 4096 levels and, for `rpps-monitor`, the signals found), shown live in Wireshark's Tools > RPPS live spectrum, with the signals RPPS is processing marked under it; the monitor's log (a signal appeared, was identified or not and why, is received, is gone) is recorded as `rpps:status`, one packet a line.
+  `rpps wireshark --install` also writes a Wireshark profile `RPPS` (`wireshark -C RPPS`) that dims the spectrum packets and has buttons that hide them (Hide Spectrum) and show only the log (Signal log). `PcapSink.raw` writes any link type.
 - `python -m rpps build`: builds the C++ kernels in place for the Python that runs it (a source checkout), then shows
   `rpps info`; the stale-kernel warning names it. `tools/builder.py -c` runs it.
 - `python -m rpps info [--json]`: the version and where it is, the C++ kernels (loaded or why not, stale, vector level)
@@ -241,6 +239,14 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- `rpps monitor` (and `rp.analysis.Monitor`) at a wide capture rate (16 MS/s): the survey's 4096-point FFT had 3.9 kHz bins, a 9 kHz signal's
+  box came out about 20 kHz wide and identification said `fec: no definition fits` for signals it names at 4 MS/s. The survey's bins are
+  now no wider than `settings.monitor.BIN_HZ` (2 kHz) up to `MAX_NFFT` (8192 points): the same boxes read 12 kHz and 11 of 14 signals
+  were named live. Rates up to 8 MS/s are unchanged.
+- A raw file named for its format (`.ci8t`, `.ci16t`, as a recorder writes it) is read as that format: pysdrlib's extension table has only
+  the common names, and `rpps rx/monitor/survey` read such a file as `cf32`.
+- The GPU noise kernel (`demap_rows.wgsl`) has no early return and no lane-varying loop before its barriers: the Windows shader
+  compiler (FXC) refused it.
 - A signal's folder name takes no character a Windows file name can't have (`<>:"/\|?*` become `-`).
 - An old or missing pysdrlib is refused when `rpps` is imported, naming what to install (it was `cannot import name
   'units'` from the first module that wanted it).

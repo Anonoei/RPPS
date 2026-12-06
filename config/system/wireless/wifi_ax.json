@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "Wi-Fi 802.11ax: what the identifier matches a measured signal against (OFDM, 78.125 kHz subcarrier spacing);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "IEEE 802.11ax-2021",
   "title": "Wi-Fi 802.11ax",
   "features": {

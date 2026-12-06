@@ -189,6 +189,13 @@ def test_a_files_format_from_its_extension(tmp_path):
     src = rp.source.File(None, tmp_path/"a.cs16")
     assert src.fmt.name == "ci16t" and np.allclose(src.peek(1000), x, atol=1e-4)
 
+def test_a_format_names_its_own_files_too():
+    # (pysdrlib's extensions are the common names, .cs16: its own formats' names, what a recorder writes, are read as well)
+    for name in ("ci8t", "ci16t", "cf32", "cui8"):
+        assert rp.source.formats.of(f"capture_2026.{name}").name == name
+    assert rp.source.formats.of("capture.cs8").name == "ci8t" and rp.source.formats.of("capture.bin").name == "cf32"
+    assert rp.source.formats.of("capture.ci8t", "cf32").name == "cf32" # (--fmt wins)
+
 def test_socket_centres_unsigned_samples():
     x = _tone(1000)
     raw = (np.round(x.view(np.float32)*127.5 + 127.5)).astype(np.uint8).tobytes()

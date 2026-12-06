@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "DVB-S2: what the identifier matches a measured signal against (16APSK or 32APSK or 8PSK or QPSK);",
+    "received with the dvbs2/normal profile"
+  ],
   "ref": "ETSI EN 302 307-1",
   "tags": ["dvb-s2"],
   "title": "DVB-S2",

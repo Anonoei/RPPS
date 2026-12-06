@@ -24,19 +24,19 @@ INTERFACE, MONITOR = "rpps", "rpps-monitor"
 USER0 = 147 # (what the capture's link type says before its first packet: pcapng names each interface's own)
 NAME = "rpps_extcap"
 
-# (option, display, type, tooltip): the dialog, in this order; the monitor takes no profile, kinds or parameters
+# (option, display, type, tooltip, tab): the dialog, in this order, a tab a group; the monitor takes no profile, kinds or parameters
 ARGS = [
-    ("profile", "Profile", "selector", "The signal's profile: what is received and decoded"),
-    ("file", "Capture file", "fileselect", "Raw samples, .npy or a SigMF recording (or a radio below)"),
-    ("server", "Radio servers", "string", "pysdrlib servers to look for radios on (10.0.10.35 or tcp://10.0.10.35:5555), comma separated; this machine's are always listed"),
-    ("radio", "Radio", "selector", "The radios found here and on the servers (the refresh button beside it looks again), instead of a capture file"),
-    ("device", "Radio (by name)", "string", "Instead of the list: a driver (hackrf, hackrf@SERIAL), a radio on a pysdrlib server (10.0.10.35/b210) or raw I/Q over TCP (tcpiq://host:port)"),
-    ("fs", "Sample rate [Hz]", "string", "As 2.4M; a SigMF recording says its own"),
-    ("cf", "Centre frequency [Hz]", "string", "As 433.92M"),
-    ("gain", "Gain", "string", "A fraction 0-1 of the radio's range, decibels (30dB) or auto"),
-    ("kinds", "Message kinds", "string", "Only these, comma separated (default: all)"),
-    ("params", "Profile parameters", "string", "NAME=VALUE, comma separated"),
-    ("spectrum", "Record the spectrum", "boolean", "The interface rpps:sweep, a spectrum for Wireshark's Tools > RPPS live spectrum"),
+    ("profile", "Profile", "selector", "The signal's profile: what is received and decoded", "Signal"),
+    ("file", "Capture file", "fileselect", "Raw samples, .npy or a SigMF recording (or a radio below)", "Source"),
+    ("server", "Radio servers", "string", "pysdrlib servers to look for radios on (10.0.10.35 or tcp://10.0.10.35:5555), comma separated; this machine's are always listed", "Source"),
+    ("radio", "Radio", "selector", "The radios found here and on the servers (the refresh button beside it looks again), instead of a capture file", "Source"),
+    ("device", "Radio (by name)", "string", "Instead of the list: a driver (hackrf, hackrf@SERIAL), a radio on a pysdrlib server (10.0.10.35/b210) or raw I/Q over TCP (tcpiq://host:port)", "Source"),
+    ("fs", "Sample rate [Hz]", "string", "As 2.4M; a SigMF recording says its own", "Tuning"),
+    ("cf", "Centre frequency [Hz]", "string", "As 433.92M", "Tuning"),
+    ("gain", "Gain", "string", "A fraction 0-1 of the radio's range, decibels (30dB) or auto", "Tuning"),
+    ("kinds", "Message kinds", "string", "Only these, comma separated (default: all)", "Signal"),
+    ("params", "Profile parameters", "string", "NAME=VALUE, comma separated", "Signal"),
+    ("spectrum", "Record the spectrum", "boolean", "The interface rpps:sweep, a spectrum for Wireshark's Tools > RPPS live spectrum", "Display"),
 ]
 RX_ONLY = {"profile", "kinds", "params"}
 
@@ -45,10 +45,10 @@ def dialog(interface):
     return [a for a in ARGS if interface != MONITOR or a[0] not in RX_ONLY]
 
 def config(interface=INTERFACE):
-    for i, (name, display, kind, tip) in enumerate(dialog(interface)):
+    for i, (name, display, kind, tip, tab) in enumerate(dialog(interface)):
         print(f"arg {{number={i}}}{{call=--{name}}}{{display={display}}}{{type={kind}}}{{tooltip={tip}}}"
               + ("{required=true}" if name == "profile" else "") + ("{default=true}" if kind == "boolean" else "")
-              + ("{mustexist=true}" if kind == "fileselect" else "") + ("{reload=true}{placeholder=Find radios}" if name == "radio" else ""))
+              + ("{mustexist=true}" if kind == "fileselect" else "") + ("{reload=true}{placeholder=Find radios}" if name == "radio" else "") + f"{{group={tab}}}")
         if name == "radio":
             radio_values(i)
         if name == "profile":
@@ -94,7 +94,8 @@ def capture_argv(a):
         raise ValueError("choose a profile")
     a.device = (a.device or a.radio or "").strip() # (the name typed wins over the list)
     if bool(a.file) == bool(a.device):
-        raise ValueError("a capture file or a radio, one of them")
+        what = f" (the dialog has the file {a.file} and the radio {a.device}: Wireshark keeps what was last set, clear one)" if a.file and a.device else ""
+        raise ValueError("a capture file or a radio, one of them" + what)
     if re.fullmatch(r"(tcp|ws|udp)://[^/]*/?", a.device): # (a pysdrlib server's address: it needs the radio on it named)
         raise ValueError(f"{a.device} is a pysdrlib server, not a radio: choose one from the Radio list (set Radio servers, "
                          "then refresh), or name it as 10.0.10.35/b210")
@@ -123,6 +124,7 @@ def capture(a):
     if a.spectrum:
         from .extcap_spectrum import Spectrum
         args.on_block = Spectrum(wall=bool(a.device))
+        args.on_log = args.on_block.log # (the monitor's events: a signal appeared, was identified or not, is received...)
     was = signal.signal(signal.SIGTERM, signal.default_int_handler) # (Wireshark stops a capture with it: what rx does on ^C)
     said, rc = io.StringIO(), 1
     try: # (Wireshark shows anything on stderr as an error: the summaries and numpy's warnings stay unsaid unless it failed)
@@ -143,7 +145,7 @@ def parser():
     for flag in ("interface", "version", "capture-filter", "control-in", "control-out", "reload-option"):
         p.add_argument(f"--extcap-{flag}")
     p.add_argument("--fifo")
-    for name, _, kind, _ in ARGS:
+    for name, _, kind, *_ in ARGS:
         if kind == "boolean": # (Wireshark: --spectrum true|false, or the bare flag)
             p.add_argument(f"--{name}", nargs="?", const=True, default=True, type=lambda s: str(s).lower() not in ("false", "0"))
         else:

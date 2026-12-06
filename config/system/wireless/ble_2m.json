@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "Bluetooth LE 2M: what the identifier matches a measured signal against (2FSK or GFSK or GMSK, 2 MBd, 2 MHz wide);",
+    "received with the ble/adv_2m profile"
+  ],
   "ref": "Bluetooth Core 5.4 vol 6 A",
   "tags": ["ble"],
   "title": "Bluetooth LE 2M",

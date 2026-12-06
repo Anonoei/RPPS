@@ -73,10 +73,12 @@ def _signal_file(rp, args, src, sv):
         f.path = path
     return f.update(sv)
 
-def _watch(rp, args, src, said, nfft=4096):
+def _watch(rp, args, src, said):
     """`survey --watch`: the signals a rpps.analysis.spectrum.boxes.Finder holds over about half a second, as the source is read"""
     from rpps._terminal import SignalList
     from rpps.analysis.spectrum.boxes import Finder
+    from rpps.analysis.monitor.monitor import survey_nfft
+    nfft = survey_nfft(src.Fs)
     finder = Finder(src.Fs, nfft=nfft, frames=max(32, min(256, int(src.Fs/nfft/2))), hold=args.hold,
                                 **({} if args.pfa is None else {"pfa": args.pfa}))
     view = SignalList(cf=float(getattr(src, "cf", 0.0) or 0.0))

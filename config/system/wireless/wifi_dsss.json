@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "Wi-Fi 802.11b (DSSS): what the identifier matches a measured signal against (BPSK or DBPSK or DQPSK or QPSK, 1",
+    "MBd, 11 Mchip/s, 22 MHz wide); received with the ieee80211b/long profile"
+  ],
   "ref": "IEEE 802.11-2020 16",
   "tags": ["ieee-802.11b"],
   "title": "Wi-Fi 802.11b (DSSS)",

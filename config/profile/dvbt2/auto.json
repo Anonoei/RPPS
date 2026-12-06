@@ -8,6 +8,7 @@
     "parameters. `symbols` before it is learned: a short frame, so that the probe reads the first preamble it finds.",
     "dvbt2/base is the same chain with every parameter given. Receive only"
   ],
+  "ref": "ETSI EN 302 755 V1.4.1",
   "identify": true,
   "params": {
     "pilots": {"identify": false},

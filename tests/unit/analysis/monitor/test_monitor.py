@@ -260,3 +260,9 @@ def test_monitor_command_and_the_file_as_edited(tmp_path, capsys):
     f.save()
     assert main(run) == 0 # what an earlier run knows, and what was skipped, hold
     assert not [e for e in lines(out/"status.jsonl") if e["event"] in ("identified", "receiving")]
+
+def test_the_survey_has_bins_no_wider_than_2_khz_up_to_8192_points(tmp_path):
+    # (a 9 kHz signal at 16 MS/s is two 3.9 kHz bins of a 4096-point FFT: its box came out 20 kHz wide and identification failed on it)
+    from rpps.analysis.monitor.monitor import survey_nfft
+    nfft = lambda Fs: rp.analysis.Monitor(Fs, tmp_path/str(int(Fs))).finder.nfft
+    assert [nfft(Fs) for Fs in (1e6, 4e6, 8e6, 16e6, 32e6)] == [survey_nfft(Fs) for Fs in (1e6, 4e6, 8e6, 16e6, 32e6)] == [4096, 4096, 4096, 8192, 8192]

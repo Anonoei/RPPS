@@ -9,6 +9,8 @@
 --
 -- Filters: rpps.crc_ok == 0 (failed checks), rpps.profile == "ble/adv", rpps.kind == "pdu", rpps.check,
 -- rpps.freq, rpps.quality, rpps.field == "type.name=ADV_IND" (each field the capture rule names, as name=value).
+--
+-- The same file shows the spectrum `rpps extcap` records (interface rpps:sweep, further down) and adds Tools > RPPS live spectrum.
 
 local rpps = Proto("rpps", "RPPS decoded frame")
 local f = rpps.fields
@@ -124,9 +126,26 @@ s.sig_received = ProtoField.bool("rpps.spectrum.signal_received", "Signal receiv
 s.sig_id = ProtoField.uint8("rpps.spectrum.signal_id", "Signal id (mod 256)")
 s.sig_profile = ProtoField.string("rpps.spectrum.signal_profile", "Signal profile")
 
+-- Preferences > Protocols > RPPS-SPEC: how the live window draws (a font may lack the braille or block characters, or draw them
+-- wider than a letter: then a row wraps; ASCII always lines up)
+spec.prefs.style = Pref.enum("Live spectrum style", 1, "How the live spectrum window draws the levels",
+                             { { 1, "Blocks (bars in eighths of a row)", 1 }, { 2, "Braille (dots, two a column)", 2 },
+                               { 3, "ASCII (#)", 3 } }, false)
+spec.prefs.columns = Pref.uint("Live spectrum columns", 120, "Characters across the spectrum (a window shows about 150)")
+spec.prefs.rows = Pref.uint("Live spectrum rows", 12, "Lines high")
+
 local HEAD, SIGNAL = 26, 19 -- (bytes: the sweep's header, a signal's fixed part: see rpps.cli.extcap_spectrum)
 
+s.status = ProtoField.string("rpps.status", "Signal status")
+
 function spec.dissector(tvb, pinfo, tree)
+    if tvb:len() > 6 and tvb(0, 4):string() == "RPST" then -- (a line of the monitor's log: the text is the Info column)
+        pinfo.cols.protocol = "RPPS-LOG"
+        local text = tvb(6, tvb:len() - 6):string()
+        tree:add(spec, tvb()):add(s.status, tvb(6, tvb:len() - 6))
+        pinfo.cols.info = text
+        return tvb:len()
+    end
     if tvb:len() < HEAD or tvb(0, 4):string() ~= "RPSW" then return 0 end
     pinfo.cols.protocol = "RPPS-SPEC"
     local n, nsig = tvb(6, 2):uint(), tvb(24, 2):uint()
@@ -160,7 +179,8 @@ encaps:add(W.USER1, spec)
 -- high; y: dB relative to full scale), the frequencies under it, then the signals RPPS has found: [=== profile ===] where each is,
 -- "?" until identified, redrawn as each sweep arrives. A sweep has thousands of bins and the window COLS columns: each column is
 -- the strongest bin it covers (two dots a column). Tools > RPPS live spectrum (zoom) takes a centre and a span [MHz] and shows only that, bin by bin
-local ROWS, COLS = 12, 100
+local ROWS, COLS = 12, 120 -- (spec.prefs: rows and columns, read as a window is drawn)
+local BLOCKS = { " ", "\xE2\x96\x81", "\xE2\x96\x82", "\xE2\x96\x83", "\xE2\x96\x84", "\xE2\x96\x85", "\xE2\x96\x86", "\xE2\x96\x87", "\xE2\x96\x88" } -- (U+2581..U+2588)
 local BRAILLE = { [0] = { [0] = 0x01, 0x02, 0x04, 0x40 }, { [0] = 0x08, 0x10, 0x20, 0x80 } } -- (dot bits of a braille cell, [column][row])
 local function braille(mask) -- (U+2800 + mask in UTF-8: Wireshark's Lua has no utf8 library)
     return string.char(0xE2, 0xA0 + (mask // 64), 0x80 + (mask % 64))
@@ -188,8 +208,10 @@ local function render(sw, view)
     end
     if hi <= lo then hi = lo + 1 end
     local span = hi - lo
-    local NX = COLS * 2 -- (a braille cell is 2 dots wide and 4 high: a trace at twice the columns and four times the rows)
-    local cols = {} -- the strongest bin at each dot column; where bins are wider than the dots, the nearest
+    local style = spec.prefs.style
+    local ROWS, COLS = math.max(4, spec.prefs.rows), math.max(20, spec.prefs.columns)
+    local NX = style == 2 and COLS * 2 or COLS -- (a braille cell is 2 dots wide and 4 high)
+    local cols = {} -- the strongest bin at each column; where bins are wider than the columns, the nearest
     for i = 0, n - 1 do
         local f = (i + 0.5) / n * fs - fs / 2
         if f >= lo and f < hi then
@@ -209,27 +231,32 @@ local function render(sw, view)
     end
     top = math.ceil((top + 1) / 5) * 5 -- (the scale: the peak rounded up, 60 dB down at most)
     bottom = math.max(bottom, top - 60)
-    local H = ROWS * 4
-    local cell = {}
-    for r = 0, ROWS - 1 do cell[r] = {} for c = 0, COLS - 1 do cell[r][c] = 0 end end
-    local function dot(x, y)
-        if x >= 0 and x < NX and y >= 0 and y < H then
-            local r, c = y // 4, x // 2
-            cell[r][c] = cell[r][c] | BRAILLE[x % 2][y % 4]
+    local frac = function(level) return (math.max(level, bottom) - bottom) / (top - bottom) end -- (0 at the bottom, 1 at the top)
+    local rows = {}
+    for r = 0, ROWS - 1 do rows[r] = {} end
+    if style == 2 then
+        local H = ROWS * 4
+        local cell = {}
+        for r = 0, ROWS - 1 do cell[r] = {} for c = 0, COLS - 1 do cell[r][c] = 0 end end
+        for x = 0, NX - 1 do -- (filled to the bottom)
+            for y = math.floor((1 - frac(cols[x])) * (H - 1) + 0.5), H - 1 do
+                cell[y // 4][x // 2] = cell[y // 4][x // 2] | BRAILLE[x % 2][y % 4]
+            end
         end
-    end
-    local function y_of(level)
-        return math.floor((top - math.max(level, bottom)) / (top - bottom) * (H - 1) + 0.5)
-    end
-    for x = 0, NX - 1 do -- (filled to the bottom: a column of dots under each level, the shape of a spectrum)
-        for yy = y_of(cols[x]), H - 1 do dot(x, yy) end
+        for r = 0, ROWS - 1 do for c = 0, COLS - 1 do rows[r][c] = braille(cell[r][c]) end end
+    else
+        for c = 0, COLS - 1 do
+            local h = math.floor(frac(cols[c]) * ROWS * 8 + 0.5) -- (eighths of a row filled, from the bottom)
+            for r = 0, ROWS - 1 do
+                local e = math.max(0, math.min(8, h - (ROWS - 1 - r) * 8))
+                rows[r][c] = style == 3 and (e >= 4 and "#" or " ") or BLOCKS[e + 1]
+            end
+        end
     end
     local out = {}
     for r = 0, ROWS - 1 do
-        local line = {}
-        for c = 0, COLS - 1 do line[#line + 1] = braille(cell[r][c]) end
         local label = (r == 0) and string.format("%4d dB", top) or (r == ROWS - 1 and string.format("%4d dB", bottom) or "       ")
-        out[#out + 1] = label .. " |" .. table.concat(line)
+        out[#out + 1] = label .. " |" .. table.concat(rows[r])
     end
     local f0, f1 = (sw.cf + lo) / 1e6, (sw.cf + hi) / 1e6
     local axis, mid, last = string.format("%.3f MHz", f0), string.format("%.3f MHz", (f0 + f1) / 2), string.format("%.3f MHz", f1)

@@ -1,4 +1,9 @@
 {
+  "comment": [
+    "DVB-T: what the identifier matches a measured signal against (OFDM, 4.46429 kHz, 1.11607 kHz, 3.90625 kHz,",
+    "976.562 Hz, 3.34818 kHz or 837.051 Hz subcarrier spacing); recognised by its features only:",
+    "no profile receives it"
+  ],
   "ref": "ETSI EN 300 744",
   "title": "DVB-T",
   "features": {

@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "FM broadcast: what the identifier matches a measured signal against (FM, 150 kHz to 260 kHz wide);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "ITU-R BS.450",
   "title": "FM broadcast",
   "features": {

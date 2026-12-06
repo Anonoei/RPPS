@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "ACARS: what the identifier matches a measured signal against (2FSK or AM or MSK, 2.4 kBd);",
+    "received with the acars/vhf profile"
+  ],
   "ref": "ARINC 618",
   "title": "ACARS",
   "profile": "acars/vhf",

@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "Bluetooth BR: what the identifier matches a measured signal against (2FSK or GFSK, 1 MBd, 1 MHz wide);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "Bluetooth Core 5.4 vol 2 A",
   "title": "Bluetooth BR",
   "features": {

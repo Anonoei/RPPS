@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "DAB: what the identifier matches a measured signal against (DQPSK or OFDM, 1 kHz, 4 kHz, 8 kHz or 2 kHz",
+    "subcarrier spacing); recognised by its features only: no profile receives it"
+  ],
   "ref": "ETSI EN 300 401",
   "tags": ["dab"],
   "title": "DAB",

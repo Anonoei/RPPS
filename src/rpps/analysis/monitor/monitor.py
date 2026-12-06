@@ -1,4 +1,5 @@
 """The stream: its survey into the signals file, and the file itself"""
+import math
 import time
 from pathlib import Path
 
@@ -16,6 +17,13 @@ def _skirt(box, other):
     s = settings.monitor
     return box is not other and other.width < box.width <= s.SKIRT*other.width \
         and abs(box.mid - other.mid) <= s.CENTRED*other.width
+
+def survey_nfft(Fs):
+    """The FFT size of a live survey of a stream at `Fs`: `settings.monitor.NFFT`, or more where the bins would be wider than BIN_HZ,
+    as many as MAX_NFFT (what `rpps monitor` and `rpps survey --watch` use)"""
+    s = settings.monitor
+    return min(s.MAX_NFFT, max(s.NFFT, 2**math.ceil(math.log2(Fs/s.BIN_HZ))))
+
 
 class Monitor:
     """Follow a stream (see rpps.analysis.monitor)
@@ -44,7 +52,8 @@ class Monitor:
             self.file.signals = SignalFile.load(path).signals
         self._written, self._stamp = None, None # (what the file last said, and its time then)
         self._broken = False                    # (it can't be read: being edited)
-        self.finder = Finder(self.Fs, nfft=s.NFFT, cf=self.cf, frames=max(32, min(256, int(self.Fs/s.NFFT/2))),
+        nfft = survey_nfft(self.Fs)
+        self.finder = Finder(self.Fs, nfft=nfft, cf=self.cf, frames=max(32, min(256, int(self.Fs/nfft/2))),
                              hold=0.0) # (signals are held here, by id)
         self.receiver = Receiver(self.Fs, cf=self.cf, out=self.out, packets=packets, drop=live, gpu=gpu)
         self.position = 0

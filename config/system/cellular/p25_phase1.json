@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "APCO P25 phase 1: what the identifier matches a measured signal against (4FSK or C4FM, 4.8 kBd, 12.5 kHz wide);",
+    "received with the p25/tsdu profile"
+  ],
   "ref": "TIA-102.BAAA",
   "tags": ["p25"],
   "title": "APCO P25 phase 1",

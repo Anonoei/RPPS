@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "DMR: what the identifier matches a measured signal against (4FSK or C4FM, 4.8 kBd, 12.5 kHz wide);",
+    "received with the dmr/burst profile"
+  ],
   "ref": "ETSI TS 102 361-1",
   "tags": ["dmr"],
   "title": "DMR",

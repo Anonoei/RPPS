@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "GPS L1 C/A: what the identifier matches a measured signal against (BPSK, 50 Bd, 1.023 Mchip/s);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "IS-GPS-200",
   "tags": ["gps"],
   "title": "GPS L1 C/A",

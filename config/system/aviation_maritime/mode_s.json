@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "Mode S / ADS-B: what the identifier matches a measured signal against (PPM, 1 MBd);",
+    "received with the adsb/mode_s profile"
+  ],
   "ref": "ICAO Annex 10 vol IV",
   "tags": ["adsb"],
   "title": "Mode S / ADS-B",

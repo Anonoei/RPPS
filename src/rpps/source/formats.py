@@ -18,8 +18,10 @@ def ls():
     return pysdrlib().Formats.ls()
 
 def of(path, fmt=None):
-    """The format of a raw file: `fmt` when given, else what its extension names (".cs16", ".cu8"...), else cf32"""
-    return get(fmt or pysdrlib().Formats.from_extension(path) or "cf32")
+    """The format of a raw file: `fmt` when given, else what its extension names (".cs16", ".cu8"..., or a format's own name:
+    ".ci8t", ".ci16t"), else cf32"""
+    own = str(path).rsplit(".", 1)[-1].lower() # (pysdrlib's extensions are the common names: it does not know its own formats' names)
+    return get(fmt or pysdrlib().Formats.from_extension(path) or (own if own in ls() else None) or "cf32")
 
 def get(fmt):
     """A pysdrlib Formats member from its name, its SigMF datatype ("ci16_le"), or a member"""

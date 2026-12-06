@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "Meteor-M N2-3 / N2-4 LRPT: what the identifier matches a measured signal against (OQPSK, 72 kBd);",
+    "received with the meteor/lrpt_oqpsk profile"
+  ],
   "ref": "SatDump pipelines/Meteor-M",
   "tags": ["ccsds"],
   "title": "Meteor-M N2-3 / N2-4 LRPT",

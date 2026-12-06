@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "LTE: what the identifier matches a measured signal against (OFDM, 15 kHz subcarrier spacing);",
+    "received with the lte/downlink profile"
+  ],
   "ref": "3GPP TS 36.211",
   "tags": ["lte"],
   "title": "LTE",

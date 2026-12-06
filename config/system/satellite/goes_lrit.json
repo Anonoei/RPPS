@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "GOES LRIT (before GOES-R): what the identifier matches a measured signal against (BPSK, 293.883 kBd);",
+    "received with the goes/lrit profile"
+  ],
   "ref": "GOES LRIT receiver specification",
   "tags": ["ccsds"],
   "title": "GOES LRIT (before GOES-R)",

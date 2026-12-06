@@ -88,7 +88,10 @@ class fsk: # rpps.analysis.modulation.fsk
     ISI_GAUSSIAN = 0.06 # Neighbours pulling a symbol this far (tone spacings) off its tone: a pulse longer than a symbol
 
 class monitor: # rpps.analysis.monitor
-    NFFT = 4096        # The survey's FFT
+    NFFT = 4096        # The survey's FFT, at least: a wide capture has more (BIN_HZ)
+    BIN_HZ = 2000.0    # The widest bin of the survey [Hz]: at 16 MS/s a 4096-point FFT has 3.9 kHz bins, a 9 kHz signal is 2 of them and its box
+                       # comes out 20 kHz wide (identification then fails); 8192 points read it as 12 kHz and name it
+    MAX_NFFT = 8192    # ... as large as that gets: 16384 points at 16 MS/s take more than real time
     PERIOD = 0.1       # Seconds of the stream between looks at the survey
     HOLD = 2.0         # Seconds a signal not found again stays
     CAPTURE = 1.0      # Seconds of a signal before it is identified, and identified from

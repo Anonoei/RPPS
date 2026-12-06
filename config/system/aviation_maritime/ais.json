@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "AIS: what the identifier matches a measured signal against (2FSK or GMSK or MSK, 9.6 kBd, 25 kHz wide);",
+    "received with the ais/vhf profile"
+  ],
   "ref": "ITU-R M.1371",
   "title": "AIS",
   "profile": "ais/vhf",

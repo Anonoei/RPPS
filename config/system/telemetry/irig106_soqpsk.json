@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "IRIG 106 SOQPSK-TG: what the identifier matches a measured signal against (OQPSK or QPSK or SOQPSK);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "IRIG 106 ch 2",
   "title": "IRIG 106 SOQPSK-TG",
   "features": {

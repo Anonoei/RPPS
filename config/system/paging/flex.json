@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "FLEX: what the identifier matches a measured signal against (2FSK or 4FSK, 1.6 kBd or 3.2 kBd);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "Motorola FLEX",
   "title": "FLEX",
   "features": {"modulation": ["2fsk", "4fsk"], "baud": [1600, 3200]}

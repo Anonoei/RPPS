@@ -1,6 +1,7 @@
 {
   "type": "crc",
   "comment": "CRC-16/ARC",
+  "ref": "CRC RevEng catalogue (R. Williams / G. Cook): CRC-16/ARC",
   "width": 16,
   "poly": "0x8005",
   "init": "0x0",

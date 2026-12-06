@@ -1,6 +1,7 @@
 {
   "type": "crc",
   "comment": "CRC-32 (Ethernet, HDLC FCS-32, GZIP)",
+  "ref": "IEEE 802.3 3.2.9 (the Ethernet FCS); CRC RevEng catalogue: CRC-32/ISO-HDLC",
   "width": 32,
   "poly": "0x4c11db7",
   "init": "0xffffffff",

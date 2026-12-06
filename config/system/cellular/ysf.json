@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "Yaesu System Fusion (C4FM): what the identifier matches a measured signal against (4FSK, 4.8 kBd, 12.5 kHz wide);",
+    "received with the ysf/dn profile"
+  ],
   "ref": "Yaesu System Fusion",
   "tags": ["ysf"],
   "title": "Yaesu System Fusion (C4FM)",

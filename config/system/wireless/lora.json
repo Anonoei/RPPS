@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "LoRa: what the identifier matches a measured signal against (CSS, 125 kHz, 250 kHz or 500 kHz wide);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "Semtech AN1200.22",
   "title": "LoRa",
   "features": {

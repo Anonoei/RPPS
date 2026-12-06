@@ -1,6 +1,7 @@
 {
   "type": "crc",
   "comment": "CRC-32/BZIP2",
+  "ref": "CRC RevEng catalogue: CRC-32/BZIP2 (also the CRC-32 of AAL5, ITU-T I.363.5)",
   "width": 32,
   "poly": "0x4c11db7",
   "init": "0xffffffff",

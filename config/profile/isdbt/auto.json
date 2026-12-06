@@ -7,6 +7,7 @@
     "partial-reception segment alone were: signals of either kind and mixtures leaning to one of them read.",
     "isdbt/native is the same chain with every parameter given. Receive only"
   ],
+  "ref": "ARIB STD-B31 V2.2-E1",
   "identify": true,
   "params": {
     "partial": {"identify": false},

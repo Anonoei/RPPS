@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "dPMR: what the identifier matches a measured signal against (4FSK, 2.4 kBd, 6.25 kHz wide);",
+    "received with the dpmr/fdma profile"
+  ],
   "ref": "ETSI TS 102 658 V2.6.1",
   "tags": ["dpmr"],
   "title": "dPMR",

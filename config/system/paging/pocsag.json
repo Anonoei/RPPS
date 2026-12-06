@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "POCSAG: what the identifier matches a measured signal against (2FSK, 512 Bd, 1.2 kBd or 2.4 kBd);",
+    "received with the pocsag/paging profile"
+  ],
   "ref": "ITU-R M.584",
   "title": "POCSAG",
   "profile": "pocsag/paging",

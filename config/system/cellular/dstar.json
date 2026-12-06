@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "D-STAR DV: what the identifier matches a measured signal against (GMSK or GFSK or 2FSK, 4.8 kBd, 6.25 kHz wide);",
+    "received with the dstar/dv profile"
+  ],
   "ref": "JARL D-STAR standard",
   "tags": ["dstar"],
   "title": "D-STAR DV",

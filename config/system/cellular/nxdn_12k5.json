@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "NXDN 12.5 kHz: what the identifier matches a measured signal against (4FSK, 4.8 kBd, 12.5 kHz wide);",
+    "received with the nxdn/traffic profile"
+  ],
   "ref": "NXDN TS 1-A",
   "tags": ["nxdn"],
   "title": "NXDN 12.5 kHz",

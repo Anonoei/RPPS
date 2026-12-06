@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "UAT 978: what the identifier matches a measured signal against (2FSK or GFSK, 1.04167 MBd, 1.3 MHz wide);",
+    "received with the uat/adsb profile"
+  ],
   "ref": "RTCA DO-282",
   "tags": ["uat"],
   "title": "UAT 978",

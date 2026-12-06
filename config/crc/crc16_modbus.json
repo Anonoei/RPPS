@@ -1,6 +1,7 @@
 {
   "type": "crc",
   "comment": "CRC-16/MODBUS",
+  "ref": "MODBUS over Serial Line Specification V1.02 6.2.2; CRC RevEng catalogue: CRC-16/MODBUS",
   "width": 16,
   "poly": "0x8005",
   "init": "0xffff",

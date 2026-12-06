@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "GOES-R HRIT/EMWIN: what the identifier matches a measured signal against (BPSK, 927 kBd);",
+    "received with the goes/hrit profile"
+  ],
   "ref": "NOAASIS HRIT/EMWIN reception",
   "tags": ["ccsds"],
   "title": "GOES-R HRIT/EMWIN",

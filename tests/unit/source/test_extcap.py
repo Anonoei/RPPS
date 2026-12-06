@@ -76,7 +76,7 @@ def test_a_capture_goes_into_the_fifo(tmp_path):
     fifo = tmp_path/"wireshark.fifo"
     os.mkfifo(fifo)
     got = []
-    reader = threading.Thread(target=lambda: got.extend(r.data for r in rp.source.Pcap(fifo) if r.data[:4] != b"RPSW"))
+    reader = threading.Thread(target=lambda: got.extend(r.data for r in rp.source.Pcap(fifo) if r.data[:4] not in (b"RPSW", b"RPST")))
     reader.start()
     assert cli.main(["extcap", "--capture", "--extcap-interface", "rpps", "--fifo", str(fifo), "--profile", "ax25/afsk1200",
                      "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "centre=0,sps=10"]) == 0
@@ -155,11 +155,31 @@ function p.init() if not made then made = true; RPPS_SPECTRUM.new(function(t) pr
     assert "99.500 MHz" in axis and "100.000 MHz" in axis # (1 MHz, around 100 MHz)
     column = lambda line: next((i for i, ch in enumerate(line[9:]) if ch not in " \u2800"), None) # (braille cells: a blank one is U+2800)
     top = [column(l) + 9 for l in bars if column(l) is not None]
-    assert top and abs(top[0] - 9 - 64) <= 2 # the tone, 140 kHz up of 100 columns over 1 MHz
+    assert top and abs(top[0] - 9 - 76.8) <= 2 # the tone, 140 kHz up of 120 columns over 1 MHz
     text = "\n".join(marks)
     assert "ax25/afsk1200" in text and "?" in text # the one found and identified, the one found and not
     named = next(l for l in marks if "ax25/afsk1200" in l)
-    assert abs(named.index("ax25") - 9 - 64) <= 10 # (marked where the signal is)
+    assert abs(named.index("ax25") - 9 - 76.8) <= 10 # (marked where the signal is)
+
+def test_the_monitors_log_lines_are_packets_in_the_capture_and_read_in_the_info_column(tmp_path):
+    import subprocess
+    from rpps.cli.extcap_spectrum import Spectrum
+    lines = ["signal 3 99.9400 MHz: appeared at 99.9400 MHz, 8.2 kHz wide", "signal 3 99.9400 MHz: not identified (fec: no definition fits)"]
+    s = Spectrum(every=1e9)
+    with rp.source.PcapSink(tmp_path/"s.pcapng") as sink:
+        for b in tone_blocks(2):
+            for line in lines:
+                s.log(line)
+            s(b, sink)
+            lines = []
+    got = list(rp.source.Pcap(tmp_path/"s.pcapng"))
+    assert [r.data[6:].decode() for r in got if r.data[:4] == b"RPST"] == ["signal 3 99.9400 MHz: appeared at 99.9400 MHz, 8.2 kHz wide",
+                                                                           "signal 3 99.9400 MHz: not identified (fec: no definition fits)"]
+    if shutil.which("tshark"):
+        out = subprocess.run(["tshark", "-X", f"lua_script:{DISSECTOR}", "-r", str(tmp_path/"s.pcapng"), "-Y", 'frame.interface_name == "rpps:status"',
+                              "-T", "fields", "-e", "_ws.col.Info"], check=True, capture_output=True, text=True, encoding="utf-8",
+                             env={**os.environ, "HOME": str(tmp_path), "APPDATA": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path)}).stdout.splitlines()
+        assert out == ["signal 3 99.9400 MHz: appeared at 99.9400 MHz, 8.2 kHz wide", "signal 3 99.9400 MHz: not identified (fec: no definition fits)"]
 
 @pytest.mark.skipif(sys.platform != "win32", reason="named pipes are Windows'")
 def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
@@ -182,7 +202,7 @@ def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
     got = []
     def read():
         k32.ConnectNamedPipe(h, None)
-        got.extend(r.data for r in rp.source.Pcap(open(msvcrt.open_osfhandle(h, 0), "rb")) if r.data[:4] != b"RPSW")
+        got.extend(r.data for r in rp.source.Pcap(open(msvcrt.open_osfhandle(h, 0), "rb")) if r.data[:4] not in (b"RPSW", b"RPST"))
     reader = threading.Thread(target=read)
     reader.start()
     assert cli.main(["extcap", "--capture", "--extcap-interface", "rpps", "--fifo", name, "--profile", "ax25/afsk1200",
@@ -199,5 +219,6 @@ def test_wireshark_install_writes_a_profile_that_dims_and_hides_the_spectrum(tmp
     assert profile.is_dir() and tmp_path in profile.parents and not (profile/"io_graphs").exists()
     rows = list(csv.reader(l for l in (profile/"dfilter_buttons").read_text().splitlines() if not l.startswith("#")))
     # (a UAT writes a quote as \\x22)
-    assert len(rows) == 1 and rows[0][0] == "TRUE" and rows[0][2] == "!(frame.interface_name == \\x22rpps:sweep\\x22)"
+    assert [r[1] for r in rows] == ["Hide Spectrum", "Signal log"] and rows[0][2] == "!(frame.interface_name == \\x22rpps:sweep\\x22)"
+    assert rows[1][2] == "frame.interface_name == \\x22rpps:status\\x22"
     assert 'frame.interface_name == "rpps:sweep"' in (profile/"colorfilters").read_text()

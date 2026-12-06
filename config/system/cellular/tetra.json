@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "TETRA: what the identifier matches a measured signal against (8PSK or DQPSK or pi4dqpsk, 18 kBd, 25 kHz wide);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "ETSI EN 300 392-2",
   "title": "TETRA",
   "features": {
