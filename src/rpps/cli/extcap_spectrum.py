@@ -2,7 +2,7 @@
 
 `Spectrum` is called with each block `rx` and `monitor` receive (and the capture's PcapSink), and writes two interfaces
 (USER1) that RPPS's dissector (`rpps wireshark --install`) shows as fields: `rpps:spectrum`, a row about four times a
-second (the peak, the mean and 16 band levels, `rpps.spectrum.b00`..`b15`, a line each in an I/O Graph), and
+second (the peak, the mean and the power of 16 equal slices of the received bandwidth, `rpps.spectrum.b00`..`b15`, each Fs/16 wide, a line each in an I/O Graph), and
 `rpps:sweep`, which gives a spectrum a time axis: a packet a bin, a millisecond apart (`rpps.spectrum.bin_level` at a
 1 ms interval draws one spectrum across each 128 ms).
 """

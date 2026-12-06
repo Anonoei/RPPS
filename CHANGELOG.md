@@ -79,6 +79,7 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+- extcap: a list of the radios found here and on the servers you name (refreshable), and a file chooser for the capture; a pysdrlib server's address picks its fitting radio
 - `p25/tsdu` and `p25/channel` read voice units too: an LDU1's link control (`lc`), an LDU2's encryption sync (`ess`, checked by
   its Reed-Solomon code, published failed when it does not check) and the nine IMBE voice frames of either (`voice`), beside
   `nid` and `tsbk`; `kinds` chooses which are read. No vocoder is in the library: `projects/p25_dmr/p25_calls.py` decides per
@@ -90,7 +91,7 @@ what to use instead.
 - `rpps extcap`: RPPS as a Wireshark capture interface. `rpps extcap --install` puts the program in Wireshark's
   extcap folder; its dialog takes a profile (or, for the interface `rpps-monitor`, `rpps monitor` on every signal), a
   capture or radio, rate, frequency and gain, and runs `rpps rx --pcap` into Wireshark's FIFO. The spectrum of what is
-  received is recorded as interfaces `rpps:spectrum` (peak, mean, 16 band levels) and `rpps:sweep` (a packet a bin):
+  received is recorded as interfaces `rpps:spectrum` (peak, mean, the power of 16 equal frequency bands) and `rpps:sweep` (a packet a bin):
   fields for Wireshark's I/O Graph (`rpps.lua` shows them), which `rpps wireshark --install` sets up in a
   Wireshark profile `RPPS` (`wireshark -C RPPS`). `PcapSink.raw` writes any link type.
 - `python -m rpps build`: builds the C++ kernels in place for the Python that runs it (a source checkout), then shows

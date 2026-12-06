@@ -27,9 +27,10 @@ dialog (profile, capture file (a file chooser) or radio, sample rate, centre fre
 Start runs `rpps rx --pcap` into the FIFO Wireshark made, and Stop ends it. No pipe to build by hand, and the
 packets are the same ones.
 
-The radio is a pysdrlib driver (`hackrf`, `hackrf@SERIAL`), a radio on a pysdrlib server named by its host
-(`10.0.10.35/b210`: not the server's own `tcp://host:5555`, which says which radios it hosts with
-`python -m pysdrlib client tcp://host:5555 list`), or raw I/Q over TCP (`tcpiq://host:port`); a rate and frequency as
+The **Radio** list shows the radios found on this machine and on the **Radio servers** you name (`10.0.10.35`, comma
+separated; the refresh button beside the list looks again): choose one, no typing. Or type one in **Radio (by name)**: a pysdrlib
+driver (`hackrf`, `hackrf@SERIAL`), a radio on a server (`10.0.10.35/b210`; a bare `tcp://host:5555` takes whichever of its radios
+fits), or raw I/Q over TCP (`tcpiq://host:port`). A rate and frequency are written as
 `16M` and `894M`, and gain a fraction, decibels (`30dB`) or `auto`.
 
 **RPPS monitor** is the other interface: `rpps monitor` on a capture or a radio, every signal it finds identified and
@@ -43,11 +44,13 @@ With the dialog's *Record the spectrum* (on by default), and RPPS's dissector in
 capture has two more interfaces, built from the samples being received. Wireshark has no spectrum view, but its **I/O
 Graph** (Statistics > I/O Graphs) plots any numeric field, so the spectrum is fields. `rpps wireshark --install` also
 writes a Wireshark configuration profile, **RPPS** (`wireshark -C RPPS`, or Edit > Configuration Profiles), whose I/O Graph
-already has them: the sweep's graph is on, and the peak, the mean and the 16 bands are there to tick. Choose the
+already has them: the sweep's graph is on, and the peak, the mean and the 16 frequency bands are there to tick. Choose the
 interval, 1 ms, in the dialog once for the sweep (Wireshark does not keep it):
 
-- **`rpps:spectrum`**, a row about four times a second: `rpps.spectrum.peak`, `.peak_freq`, `.mean`, and 16 band levels
-  `rpps.spectrum.b00` to `b15`, low to high frequency. One graph a band, `AVG` or `MAX` at an interval of 1 s or so,
+- **`rpps:spectrum`**, a row about four times a second: `rpps.spectrum.peak`, `.peak_freq`, `.mean`, and the power of 16
+  bands, `rpps.spectrum.b00` to `b15`: the received bandwidth cut into 16 equal slices, low to high frequency, so each
+  is the sample rate / 16 wide (2.4 MHz: 150 kHz a band). The number is fixed; the width follows the sample rate. They are not
+  boxes on the screen: the number of bins a sweep draws is separate. One graph a band, `AVG` or `MAX` at an interval of 1 s or so,
   is the power of each part of the band over time: a channel-power view.
 - **`rpps:sweep`**, every 2 s: one spectrum as 128 packets a millisecond apart, a packet a bin. The profile's graph plots
   `rpps.spectrum.bin_level` as `MAX` at an interval of 1 ms, and each 128 ms of the x axis is a spectrum, bin by bin

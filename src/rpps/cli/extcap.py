@@ -27,7 +27,9 @@ NAME = "rpps_extcap"
 ARGS = [
     ("profile", "Profile", "selector", "The signal's profile: what is received and decoded"),
     ("file", "Capture file", "fileselect", "Raw samples, .npy or a SigMF recording (or a radio below)"),
-    ("device", "Radio", "string", "Instead of a file: a driver (hackrf, hackrf@SERIAL), a radio on a pysdrlib server (10.0.10.35/b210) or raw I/Q over TCP (tcpiq://host:port)"),
+    ("server", "Radio servers", "string", "pysdrlib servers to look for radios on (10.0.10.35 or tcp://10.0.10.35:5555), comma separated; this machine's are always listed"),
+    ("radio", "Radio", "selector", "The radios found here and on the servers (the refresh button beside it looks again), instead of a capture file"),
+    ("device", "Radio (by name)", "string", "Instead of the list: a driver (hackrf, hackrf@SERIAL), a radio on a pysdrlib server (10.0.10.35/b210) or raw I/Q over TCP (tcpiq://host:port)"),
     ("fs", "Sample rate [Hz]", "string", "As 2.4M; a SigMF recording says its own"),
     ("cf", "Centre frequency [Hz]", "string", "As 433.92M"),
     ("gain", "Gain", "string", "A fraction 0-1 of the radio's range, decibels (30dB) or auto"),
@@ -45,7 +47,9 @@ def config(interface=INTERFACE):
     for i, (name, display, kind, tip) in enumerate(dialog(interface)):
         print(f"arg {{number={i}}}{{call=--{name}}}{{display={display}}}{{type={kind}}}{{tooltip={tip}}}"
               + ("{required=true}" if name == "profile" else "") + ("{default=true}" if kind == "boolean" else "")
-              + ("{mustexist=true}" if kind == "fileselect" else ""))
+              + ("{mustexist=true}" if kind == "fileselect" else "") + ("{reload=true}{placeholder=Find radios}" if name == "radio" else ""))
+        if name == "radio":
+            radio_values(i)
         if name == "profile":
             import rpps as rp
             for group, names in sorted(rp._config.ls("profile").items()):
@@ -53,18 +57,45 @@ def config(interface=INTERFACE):
                     p = f"{group}/{n}" if group else n
                     print(f"value {{arg={i}}}{{value={p}}}{{display={p}}}")
 
+def radios(servers=""):
+    """[(target, label)] of the radios here and on `servers` (comma separated), attached ones first. The vendor libraries write
+    to the process's own stderr, which Wireshark shows as an error: it is kept out. A server that does not answer is skipped"""
+    import tempfile
+    names = [x.strip() for x in (servers or "").split(",") if x.strip()]
+    err = os.dup(2)
+    found = []
+    try:
+        with tempfile.TemporaryFile() as quiet:
+            os.dup2(quiet.fileno(), 2)
+            try:
+                import pysdrlib
+                found = pysdrlib.discover(servers=names or None, timeout=3.0)
+            except Exception: # (pysdrlib or its transport missing: no list, the radio can still be typed)
+                found = []
+            finally:
+                os.dup2(err, 2)
+    finally:
+        os.close(err)
+    found = sorted(found, key=lambda r: r.state != "attached")
+    return [(r.target, f"{r.label} [{r.state}]") for r in found]
+
+def radio_values(number, servers=""):
+    """The radio selector's values: none (a capture file or the name below), then each radio found"""
+    print(f"value {{arg={number}}}{{value=}}{{display=(none)}}{{default=true}}")
+    for target, label in radios(servers):
+        print(f"value {{arg={number}}}{{value={target}}}{{display={label}}}")
+
 def capture_argv(a):
     """The `rpps rx` (or `rpps monitor`) command line of what Wireshark's dialog asked: ValueError: it asks for nothing
     to receive"""
     monitor = a.extcap_interface == MONITOR
     if not monitor and not a.profile:
         raise ValueError("choose a profile")
+    a.device = (a.device or a.radio or "").strip() # (the name typed wins over the list)
     if bool(a.file) == bool(a.device):
         raise ValueError("a capture file or a radio, one of them")
-    if a.device and re.fullmatch(r"(tcp|ws|udp)://[^/]+", a.device.strip()): # (a pysdrlib server's address, not a radio on it)
-        host = a.device.strip().split("://", 1)[1].split(":")[0]
-        raise ValueError(f"{a.device} is a pysdrlib server: name the radio on it, as {host}/b210 "
-                         f"(python -m pysdrlib client {a.device} list says which it hosts), or tcpiq://host:port for raw I/Q")
+    if re.fullmatch(r"(tcp|ws|udp)://[^/]+", a.device): # (a pysdrlib server's address: whichever of its radios fits)
+        a.device += "/"
     argv = ["monitor", *([a.file] if a.file else ["--device", a.device]), "--out", _folder()] if monitor else \
            ["rx", a.profile, *([a.file] if a.file else ["--device", a.device])]
     for flag, value in (("--fs", a.fs), ("--cf", a.cf), ("--gain", a.gain), ("--kinds", a.kinds)):
@@ -124,6 +155,8 @@ def cmd_extcap(args):
         print(f"interface {{value={MONITOR}}}{{display=RPPS monitor: every signal of a capture or radio}}")
     elif args.dlts:
         print(f"dlt {{number={USER0}}}{{name=USER0}}{{display=RPPS packets}}")
+    elif args.config and args.extcap_reload_option == "radio":
+        radio_values(next(i for i, (n, *_) in enumerate(dialog(args.extcap_interface)) if n == "radio"), args.server)
     elif args.config:
         config(args.extcap_interface)
     elif args.capture:

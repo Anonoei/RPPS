@@ -33,7 +33,7 @@ def test_its_dialog_offers_every_profile(capsys):
 def test_the_monitor_has_a_dialog_of_its_own(capsys):
     out = ask(capsys, "--extcap-config", "--extcap-interface", "rpps-monitor")
     calls = [l.split("{call=--")[1].split("}")[0] for l in out if l.startswith("arg ")]
-    assert calls == ["file", "device", "fs", "cf", "gain", "spectrum"] and not any(l.startswith("value ") for l in out)
+    assert calls == ["file", "server", "radio", "device", "fs", "cf", "gain", "spectrum"] and not any(l.startswith("value ") and "{arg=2}" not in l for l in out)
     a = extcap.parser().parse_args(["--capture", "--extcap-interface", "rpps-monitor", "--fifo", "f", "--device", "hackrf",
                                     "--fs", "20M", "--cf", "852M"])
     argv = extcap.capture_argv(a)
@@ -49,12 +49,21 @@ def test_what_the_dialog_asks_is_an_rx_command_line():
         with pytest.raises(ValueError):
             extcap.capture_argv(extcap.parser().parse_args(["--fifo", "f", *bad]))
 
-def test_the_capture_file_is_chosen_with_a_file_dialog_and_a_server_is_not_a_radio(capsys):
+def test_the_capture_file_is_chosen_with_a_file_dialog(capsys):
     out = ask(capsys, "--extcap-config", "--extcap-interface", "rpps-monitor")
     assert "{call=--file}{display=Capture file}{type=fileselect}" in out[0] and "{mustexist=true}" in out[0]
-    a = extcap.parser().parse_args(["--capture", "--extcap-interface", "rpps-monitor", "--fifo", "f", "--device", "tcp://10.0.10.35:5555", "--fs", "16M"])
-    with pytest.raises(ValueError, match="pysdrlib server.*10.0.10.35/b210"):
-        extcap.capture_argv(a)
+
+def test_the_radios_are_listed_and_a_server_address_picks_its_fitting_radio(capsys, monkeypatch):
+    monkeypatch.setattr(extcap, "radios", lambda servers="": [("10.0.10.35/b210@1", "B210 [attached]")] if servers else [])
+    out = ask(capsys, "--extcap-config", "--extcap-interface", "rpps-monitor", "--extcap-reload-option", "radio", "--server", "10.0.10.35")
+    assert out[0].startswith("value {arg=2}{value=}") and "{value=10.0.10.35/b210@1}{display=B210 [attached]}" in out[1]
+    cfg = ask(capsys, "--extcap-config", "--extcap-interface", "rpps-monitor")
+    assert any("{call=--radio}" in l and "{type=selector}" in l and "{reload=true}" in l for l in cfg)
+    parse = lambda *x: extcap.parser().parse_args(["--capture", "--extcap-interface", "rpps-monitor", "--fifo", "f", *x])
+    assert "10.0.10.35/b210@1" in extcap.capture_argv(parse("--radio", "10.0.10.35/b210@1"))
+    assert "tcp://10.0.10.35:5555/" in extcap.capture_argv(parse("--device", "tcp://10.0.10.35:5555"))
+    with pytest.raises(ValueError, match="one of them"):
+        extcap.capture_argv(parse())
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFOs are POSIX; Windows has a named pipe")
 def test_a_capture_goes_into_the_fifo(tmp_path):
