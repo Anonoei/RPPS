@@ -156,11 +156,11 @@ end
 
 encaps:add(W.USER1, spec)
 
--- One spectrum at a time, live: Tools > RPPS live spectrum opens a window that shows the latest sweep as a braille trace (x: frequency, low to
+-- One spectrum at a time, live: Tools > RPPS live spectrum opens a window that shows the latest sweep as braille dots, filled under the levels (x: frequency, low to
 -- high; y: dB relative to full scale), the frequencies under it, then the signals RPPS has found: [=== profile ===] where each is,
 -- "?" until identified, redrawn as each sweep arrives. A sweep has thousands of bins and the window COLS columns: each column is
 -- the strongest bin it covers (two dots a column). Tools > RPPS live spectrum (zoom) takes a centre and a span [MHz] and shows only that, bin by bin
-local ROWS, COLS = 16, 160
+local ROWS, COLS = 12, 100
 local BRAILLE = { [0] = { [0] = 0x01, 0x02, 0x04, 0x40 }, { [0] = 0x08, 0x10, 0x20, 0x80 } } -- (dot bits of a braille cell, [column][row])
 local function braille(mask) -- (U+2800 + mask in UTF-8: Wireshark's Lua has no utf8 library)
     return string.char(0xE2, 0xA0 + (mask // 64), 0x80 + (mask % 64))
@@ -221,12 +221,8 @@ local function render(sw, view)
     local function y_of(level)
         return math.floor((top - math.max(level, bottom)) / (top - bottom) * (H - 1) + 0.5)
     end
-    local px, py
-    for x = 0, NX - 1 do -- (the trace: each dot column joined to the last by a line)
-        local y = y_of(cols[x])
-        local y0 = py or y
-        for yy = math.min(y0, y), math.max(y0, y) do dot(x, yy) end
-        px, py = x, y
+    for x = 0, NX - 1 do -- (filled to the bottom: a column of dots under each level, the shape of a spectrum)
+        for yy = y_of(cols[x]), H - 1 do dot(x, yy) end
     end
     local out = {}
     for r = 0, ROWS - 1 do

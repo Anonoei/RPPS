@@ -151,15 +151,15 @@ function p.init() if not made then made = true; RPPS_SPECTRUM.new(function(t) pr
     env = {**os.environ, "HOME": str(home), "APPDATA": str(home), "XDG_CONFIG_HOME": str(home)}
     out = subprocess.run(["tshark", "-X", f"lua_script:{tmp_path/'view.lua'}", "-r", str(tmp_path/"s.pcapng"), "-q"], check=True,
                          capture_output=True, text=True, encoding="utf-8", env=env).stdout.splitlines()
-    bars, axis, marks = out[:16], out[17], out[18:]
+    bars, axis, marks = out[:12], out[13], out[14:]
     assert "99.500 MHz" in axis and "100.000 MHz" in axis # (1 MHz, around 100 MHz)
     column = lambda line: next((i for i, ch in enumerate(line[9:]) if ch not in " \u2800"), None) # (braille cells: a blank one is U+2800)
     top = [column(l) + 9 for l in bars if column(l) is not None]
-    assert top and abs(top[0] - 9 - 102) <= 2 # the tone, 140 kHz up of 160 columns over 1 MHz
+    assert top and abs(top[0] - 9 - 64) <= 2 # the tone, 140 kHz up of 100 columns over 1 MHz
     text = "\n".join(marks)
     assert "ax25/afsk1200" in text and "?" in text # the one found and identified, the one found and not
     named = next(l for l in marks if "ax25/afsk1200" in l)
-    assert abs(named.index("ax25") - 9 - 102) <= 14 # (marked where the signal is)
+    assert abs(named.index("ax25") - 9 - 64) <= 10 # (marked where the signal is)
 
 @pytest.mark.skipif(sys.platform != "win32", reason="named pipes are Windows'")
 def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
