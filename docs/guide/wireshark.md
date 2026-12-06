@@ -42,9 +42,10 @@ centre frequency and gain. Wireshark names an interface's options with `_` for `
 
 With the dialog's *Record the spectrum* (on by default), and RPPS's dissector installed (`rpps wireshark --install`), the
 capture has two more interfaces, built from the samples being received. Wireshark has no spectrum view, but its **I/O
-Graph** (Statistics > I/O Graphs) plots any numeric field, so the spectrum is fields. `rpps wireshark --install` also
-writes a Wireshark configuration profile, **RPPS** (`wireshark -C RPPS`, or Edit > Configuration Profiles), whose I/O Graph
-already has them: the sweep's graph is on, and the peak, the mean and the 16 frequency bands are there to tick. Choose the
+Graph** (Statistics > I/O Graphs) plots any numeric field, so the spectrum is fields. `rpps wireshark --install` (run it
+once, with no folder) also writes a Wireshark configuration profile, **RPPS**, into `~/.config/wireshark/profiles/RPPS`
+(`%APPDATA%\Wireshark\profiles\RPPS` on Windows). Until it has run, `wireshark -C RPPS` says the profile does not exist. Then
+start with `wireshark -C RPPS`, or pick it in Edit > Configuration Profiles. Its I/O Graph already has them: the sweep's graph is on, and the peak, the mean and the 16 frequency bands are there to tick. Choose the
 interval, 1 ms, in the dialog once for the sweep (Wireshark does not keep it):
 
 - **`rpps:spectrum`**, a row about four times a second: `rpps.spectrum.peak`, `.peak_freq`, `.mean`, and the power of 16
