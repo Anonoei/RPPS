@@ -116,13 +116,31 @@ def _is_signals_file(name):
     except (OSError, ValueError, TypeError):
         return False
 
+class SignalPcaps:
+    """`--pcaps`: a packets.pcapng in each signal's folder (made when its first packet comes), the signal's own packets"""
+    def __init__(self, rp, clock):
+        self.rp, self.clock, self.sinks = rp, clock, {}
+
+    def write(self, found, status, names):
+        """found: (key, packets) pairs; status: {key: the receiver's status, with its folder}; names: {key: interface name}"""
+        for key, some in found:
+            folder = (status.get(key) or {}).get("folder")
+            if folder:
+                if folder not in self.sinks:
+                    self.sinks[folder] = self.rp.source.PcapSink(Path(folder)/"packets.pcapng", clock=self.clock)
+                self.sinks[folder].write(some, interface=names.get(key))
+
+    def close(self):
+        for sink in self.sinks.values():
+            sink.close()
+
 # What `rx signals.json` takes: the file says what each signal's receiver is
 ONE_PROFILE = ("sps", "param", "sync", "branch", "messages", "kinds", "pcap_rpps", "tun", "tap")
 
 def _rx_signals(args):
     """Receive every signal of a signals file (rp.analysis.SignalFile) at once, each a process (rp.profile.Receiver):
     --out: a folder per signal (bits.bin, messages.jsonl) and status.jsonl; --pcap: one capture, an interface per signal
-    and kind. The file is read again when it changes: a signal added, or whose "demod" changed, starts there; one gone or
+    and kind; --pcaps: a packets.pcapng in each signal's folder. The file is read again when it changes: a signal added, or whose "demod" changed, starts there; one gone or
     skipped stops. The source is the file's, unless a capture or --device is given.
     A signal memory has no room for waits (a capture is then read again for it); when memory is nearly gone the least
     by priority stops."""
@@ -154,7 +172,8 @@ def _rx_signals(args):
     log = None if out is None else open(out/"status.jsonl", "w")
     sink = rp.source.PcapSink(args.pcap, clock=args.pcap_clock) if args.pcap else None
     say = lambda line: print(line, file=sys.stderr, flush=True)
-    rx = rp.profile.Receiver(src.Fs, cf=src.cf, out=out, packets=sink is not None, drop=live, gpu=args.gpu)
+    each = SignalPcaps(rp, args.pcap_clock) if args.pcaps and out is not None else None
+    rx = rp.profile.Receiver(src.Fs, cf=src.cf, out=out, packets=sink is not None or each is not None, drop=live, gpu=args.gpu)
     names, silent = {}, set()
     wanted = f # (the file as last read)
 
@@ -164,9 +183,12 @@ def _rx_signals(args):
             log.flush()
 
     def packets(found):
+        found = list(found)
         if sink is not None:
             for key, some in found:
                 sink.write(some, interface=names[key])
+        if each is not None:
+            each.write(found, rx.status, names)
 
     def tell(event, key, status):
         if event == "waiting":
@@ -244,12 +266,15 @@ def _rx_signals(args):
         say("rx: the packet reader closed its end")
     finally:
         found = watch.close()
-        if sink is not None:
+        if sink is not None or each is not None:
             try:
                 packets(found)
-                sink.close()
+                if sink is not None:
+                    sink.close()
             except BrokenPipeError:
                 pass
+            if each is not None:
+                each.close()
         watch.failures()
         for key in watch.running:
             note("end", key, **rx.status[key])
@@ -494,6 +519,8 @@ def add_rx(sub):
     p_rx.add_argument("--pcap-rpps", action="store_true", help="--pcap: every packet in RPPS's header for the dissector `rpps wireshark` names")
     p_rx.add_argument("--pcap-clock", default="message", choices=("message", "wall"),
                       help="--pcap: stamp packets with their message's time (default) or the time they are written")
+    p_rx.add_argument("--pcaps", action="store_true",
+                      help="a signals file with --out: also a packets.pcapng in each signal's folder")
     p_rx.add_argument("--tun", action="append", default=[], metavar="NAME[:LINKTYPE]",
                       help="write packets of this link type (default raw IP) onto a Linux TUN interface (repeatable)")
     p_rx.add_argument("--tap", action="append", default=[], metavar="NAME", help="write Ethernet packets onto a Linux TAP interface")
@@ -520,6 +547,7 @@ def cmd_monitor(args):
     out.mkdir(parents=True, exist_ok=True)
     log = open(out/"status.jsonl", "w")
     sink = rp.source.PcapSink(args.pcap, clock=args.pcap_clock) if args.pcap else None
+    each = SignalPcaps(rp, args.pcap_clock) if args.pcaps else None
     say = lambda line: print(line, file=sys.stderr, flush=True)
 
     def report(event, key, info):
@@ -535,8 +563,12 @@ def cmd_monitor(args):
         say(f"{info['time']:8.2f} s  {name}: " + words[event]()[:100])
 
     def packets(found):
-        for key, some in found:
-            sink.write(some, interface=mon.names[key])
+        found = list(found)
+        if sink is not None:
+            for key, some in found:
+                sink.write(some, interface=mon.names[key])
+        if each is not None:
+            each.write(found, mon.status, mon.names)
 
     stopped, t0, reported = False, time.monotonic(), time.monotonic()
     identify = {"paths": args.config if args.only else None, "tags": None if not args.tags else args.tags.split(","),
@@ -544,14 +576,14 @@ def cmd_monitor(args):
     try:
         mon = rp.analysis.Monitor(src.Fs, out, cf=src.cf, live=args.device is not None, jobs=args.jobs,
                                   max_signals=args.max, hold=args.hold, capture=args.capture, stale=args.stale,
-                                  packets=sink is not None, report=report, identify=identify, gpu=args.gpu)
+                                  packets=sink is not None or each is not None, report=report, identify=identify, gpu=args.gpu)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
     try:
         for block in src(args.block):
             found = mon.feed(block.data, start=block.meta.pos)
-            if sink is not None:
+            if sink is not None or each is not None:
                 packets(found)
             now = time.monotonic()
             if now - reported >= 1.0:
@@ -566,12 +598,15 @@ def cmd_monitor(args):
         say("monitor: the packet reader closed its end")
     finally:
         found = mon.close()
-        if sink is not None:
+        if sink is not None or each is not None:
             try:
                 packets(found)
-                sink.close()
+                if sink is not None:
+                    sink.close()
             except BrokenPipeError:
                 pass
+            if each is not None:
+                each.close()
         for key, st in mon.status.items():
             log.write(json.dumps({"event": "end", "id": key, "time": mon.position/mon.Fs, **st}, default=str) + "\n")
         log.close()
@@ -590,6 +625,7 @@ def add_monitor(sub):
     p.add_argument("--out", required=True, help="the folder: signals.json, a folder a signal, status.jsonl")
     p.add_argument("--pcap", metavar="TARGET", help="every frame as a packet, as `rx --pcap`")
     p.add_argument("--pcap-clock", default="message", choices=("message", "wall"), help="as `rx --pcap-clock`")
+    p.add_argument("--pcaps", action="store_true", help="also a packets.pcapng in each signal's folder (its own frames as packets)")
     p.add_argument("--jobs", type=int, default=2, help="signals identified at once (default: 2)")
     p.add_argument("--max", type=int, help="most signals received at once, the strongest first (default: no limit)")
     p.add_argument("--hold", type=_hold, help="seconds a signal gone stays (default: 2)")

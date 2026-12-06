@@ -79,6 +79,9 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+- `rpps monitor --pcaps` (and `rpps rx signals.json --out DIR --pcaps`): a `packets.pcapng` in each signal's folder, its
+  own frames as packets. `--pcap -` still streams all of them, an interface a signal, to Wireshark
+  (`rpps monitor ... --pcap - | wireshark -k -i -`).
 - `python -m rpps build`: builds the C++ kernels in place for the Python that runs it (a source checkout), then shows
   `rpps info`; the stale-kernel warning names it. `tools/builder.py -c` runs it.
 - `python -m rpps info [--json]`: the version and where it is, the C++ kernels (loaded or why not, stale, vector level)
@@ -224,6 +227,7 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- A signal's folder name takes no character a Windows file name can't have (`<>:"/\|?*` become `-`).
 - An old or missing pysdrlib is refused when `rpps` is imported, naming what to install (it was `cannot import name
   'units'` from the first module that wanted it).
 - `projects/reference/power.py tone` measures its tone from an averaged spectrum: the survey leaves bare tones out.

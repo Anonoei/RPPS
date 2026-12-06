@@ -32,6 +32,7 @@ memory is nearly gone all the same: remove one (`rpps monitor` and `rpps rx` do,
 
 Processes start by forkserver where there is one, else spawn (a script needs its `if __name__ == "__main__"` guard).
 """
+import re
 import json
 import multiprocessing
 import os
@@ -231,9 +232,11 @@ class _Group:
         self.plan, self.number, self.process, self.inbox = plan, number, process, inbox
         self.keys = set()
 
+_NOT_IN_A_NAME = re.compile(r'[<>:"/\\|?*]') # (what a Windows file name can't have)
+
 def folder_name(key, demod, cf):
     mhz = ((cf or 0.0) + demod.get("offset", 0.0))/1e6
-    return f"{key}_{mhz:+.4f}MHz_{demod['profile'].replace('/', '-')}"
+    return f"{key}_{mhz:+.4f}MHz_{_NOT_IN_A_NAME.sub('-', demod['profile'])}"
 
 class Receiver:
     """Receive many signals of a stream (see the module)
