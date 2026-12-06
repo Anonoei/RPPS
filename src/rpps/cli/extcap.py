@@ -117,6 +117,7 @@ def capture(a):
     except ValueError as e:
         print(f"rpps extcap: {e}", file=sys.stderr)
         return 1
+    os.environ.setdefault("PYTHONWARNINGS", "ignore") # (workers it starts inherit it: their warnings are not Wireshark's errors)
     from . import parser as cli_parser
     args = cli_parser().parse_args(argv)
     if a.spectrum:
