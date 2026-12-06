@@ -40,10 +40,13 @@ fn noise(@builtin(workgroup_id) w: vec3<u32>, @builtin(local_invocation_index) l
         var iv = 0.0;
         if (it > 0u) { iv = 0.5/v; }
         var acc = 0.0;
-        for (var k = lane; k < Ls; k += 256u) {
-            let s = y[row*u.cap + k*stride];
-            let m = nearest(s);
-            if (it == 0u) { acc += m; } else { acc += spread(s, m, iv); }
+        for (var j = 0u; j < (Ls + 255u)/256u; j++) { // (a trip count every thread shares: FXC refuses barriers after a loop that varies by lane)
+            let k = j*256u + lane;
+            if (k < Ls) {
+                let s = y[row*u.cap + k*stride];
+                let m = nearest(s);
+                if (it == 0u) { acc += m; } else { acc += spread(s, m, iv); }
+            }
         }
         let sum = total(lane, acc);
         if (lane == 0u) {

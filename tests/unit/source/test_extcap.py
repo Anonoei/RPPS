@@ -140,6 +140,29 @@ def test_wireshark_reads_them_as_fields_for_an_io_graph(tmp_path):
     levels = [int(x) for x in run("-Y", "rpps.spectrum.bin_level", "-T", "fields", "-e", "rpps.spectrum.bin_level")[:128] if x]
     assert len(levels) == 128 and levels.index(max(levels)) in (64 + 17, 64 + 18) # 140 kHz of 1 MHz over 128 bins
 
+@pytest.mark.skipif(shutil.which("tshark") is None, reason="tshark is not installed")
+def test_the_live_spectrum_window_draws_the_latest_sweep_as_bars(tmp_path, monkeypatch):
+    import subprocess
+    from rpps.cli.extcap_spectrum import Spectrum
+    with rp.source.PcapSink(tmp_path/"s.pcapng") as sink:
+        s = Spectrum(every=0.0)
+        for b in tone_blocks(4):
+            s(b, sink)
+    (tmp_path/"view.lua").write_text(f'''dofile([[{DISSECTOR}]])
+local p, made = Proto("rpps_test_view", "test view"), false
+function p.init() if not made then made = true; RPPS_SPECTRUM.new(function(t) print(t) end) end end
+''')
+    home = tmp_path/"home" # (no installed copy of the dissector to clash with)
+    home.mkdir()
+    env = {**os.environ, "HOME": str(home), "APPDATA": str(home), "XDG_CONFIG_HOME": str(home)}
+    out = subprocess.run(["tshark", "-X", f"lua_script:{tmp_path/'view.lua'}", "-r", str(tmp_path/"s.pcapng"), "-q"], check=True,
+                         capture_output=True, text=True, env=env).stdout.splitlines()
+    bars, axis = out[:-2], out[-1]
+    assert len(bars) == 16 and "99.504 MHz" in axis and "100.000 MHz" in axis # (1 MHz of 128 bins, around 100 MHz)
+    column = lambda line: line.index("#") if "#" in line else None
+    top = [column(l) for l in bars if column(l)]
+    assert top and abs(top[0] - 9 - (64 + 17.5)) <= 3 # the tone, 140 kHz up of 128 bins over 1 MHz: the same column as the sweep's
+
 @pytest.mark.skipif(sys.platform != "win32", reason="named pipes are Windows'")
 def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
     """What Wireshark does on Windows: it makes the pipe, the program opens it and writes"""

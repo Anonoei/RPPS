@@ -37,7 +37,17 @@ received, each an interface of its own in the capture (`--pcap`, as above). Its 
 centre frequency and gain. Wireshark names an interface's options with `_` for `-` on tshark's command line:
 `-i rpps-monitor -o extcap.rpps_monitor.device:hackrf`.
 
-### The spectrum, in Wireshark's I/O Graph
+### The spectrum, live
+
+With the dialog's *Record the spectrum* (on by default), the capture has the interface `rpps:sweep`, a spectrum four times a
+second. Open **Tools > RPPS live spectrum** (it comes with the dissector, `rpps wireshark --install`; restart Wireshark after
+installing): a window shows the latest complete sweep as bars, **x** the bins from low to high frequency and **y** the level in
+dB relative to full scale (a tone of amplitude 1 is 0 dB), with the frequencies under it, and redraws as each sweep arrives. It
+shows one spectrum at a time; open it before or during a capture. Its scale is the peak rounded up, 60 dB down at most.
+
+The same sweeps are fields for the I/O Graph, which keeps them over time:
+
+### The spectrum over time, in Wireshark's I/O Graph
 
 Wireshark has no spectrum view, but its **I/O Graph** (Statistics > I/O Graphs) plots any numeric field against time. With the
 dialog's *Record the spectrum* (on by default), the capture has two more interfaces, built from the samples being received,

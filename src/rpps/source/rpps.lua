@@ -130,3 +130,69 @@ function spec.dissector(tvb, pinfo, tree)
 end
 
 encaps:add(W.USER1, spec)
+
+-- One spectrum at a time, live: Tools > RPPS live spectrum opens a window that shows the latest complete sweep as bars
+-- (x: the bins, low to high frequency; y: dB relative to full scale), redrawn as each sweep arrives
+local ROWS = 16
+local sweep = { index = Field.new("rpps.spectrum.bin"), bins = Field.new("rpps.spectrum.bins"),
+                freq = Field.new("rpps.spectrum.bin_freq"), level = Field.new("rpps.spectrum.bin_level") }
+
+local function render(level, freq, n)
+    local top, bottom = -1000, 1000
+    for i = 0, n - 1 do
+        top, bottom = math.max(top, level[i]), math.min(bottom, level[i])
+    end
+    top = math.ceil((top + 1) / 5) * 5 -- (the scale: the peak rounded up, 60 dB down at most)
+    bottom = math.max(bottom, top - 60)
+    local out = {}
+    for r = ROWS, 1, -1 do
+        local cut = bottom + (top - bottom) * (r - 0.5) / ROWS
+        local line = {}
+        for i = 0, n - 1 do
+            line[#line + 1] = level[i] >= cut and "#" or " "
+        end
+        local label = (r == ROWS) and string.format("%4d dB", top) or (r == 1 and string.format("%4d dB", bottom) or "       ")
+        out[#out + 1] = label .. " |" .. table.concat(line)
+    end
+    local lo, hi = freq[0] / 1e6, freq[n - 1] / 1e6
+    local axis = string.format("%.3f MHz", lo)
+    local mid = string.format("%.3f MHz", (lo + hi) / 2)
+    local last = string.format("%.3f MHz", hi)
+    local pad1 = math.max(1, math.floor(n / 2) - #axis - math.floor(#mid / 2))
+    local pad2 = math.max(1, n - #axis - pad1 - #mid - #last)
+    out[#out + 1] = "        +" .. string.rep("-", n)
+    out[#out + 1] = "         " .. axis .. string.rep(" ", pad1) .. mid .. string.rep(" ", pad2) .. last
+    return table.concat(out, "\n")
+end
+
+RPPS_SPECTRUM = {
+    render = render,
+    -- show(text) is called with the latest complete sweep, as each is drawn; returns the listener (:remove() stops it)
+    new = function(show)
+        local tap = Listener.new(nil, "rpps.spectrum.bin_level")
+        local level, freq, shown, shown_f, count = {}, {}, nil, nil, 0
+        function tap.packet()
+            local i, n = sweep.index().value, sweep.bins().value
+            level[i], freq[i] = sweep.level().value, sweep.freq().value
+            count = i == 0 and 1 or count + 1
+            if i == n - 1 and count == n then
+                shown, shown_f = { n = n }, {}
+                for k = 0, n - 1 do shown[k], shown_f[k] = level[k], freq[k] end
+            end
+        end
+        function tap.reset() level, freq, shown, count = {}, {}, nil, 0 end
+        function tap.draw()
+            if shown then show(render(shown, shown_f, shown.n)) end
+        end
+        return tap
+    end,
+}
+
+if gui_enabled() then
+    register_menu("RPPS live spectrum", function()
+        local win = TextWindow.new("RPPS live spectrum")
+        local tap = RPPS_SPECTRUM.new(function(text) win:set(text) end)
+        win:set_atclose(function() tap:remove() end)
+        retap_packets()
+    end, MENU_TOOLS_UNSORTED)
+end
