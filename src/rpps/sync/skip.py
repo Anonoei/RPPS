@@ -6,6 +6,8 @@ from ..base.rpps import BitStage
 class Skip(BitStage):
     """The first `count` bits of the stream left out: where a code's words start, when that is known (a blind find, a
     capture cut mid-word). `bits + rp.sync.Skip(37)`; to find a start, rpps.sync.Align"""
+    FAILED = True
+
     def __init__(self, count):
         if int(count) < 0:
             raise ValueError(f"skip: {count} bits is not a count")
@@ -20,4 +22,6 @@ class Skip(BitStage):
     def step(self, x, st, meta):
         n = min(st.left, len(x))
         st.left -= n
+        if meta.failed is not None:
+            meta.failed = meta.failed[n:]
         return x[n:]

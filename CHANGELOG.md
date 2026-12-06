@@ -188,6 +188,10 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- `rp.profile.variants` raised `TypeError`, not `ConfigError`, for a "from" param whose choices give no number.
+- The blind frame search mistook the length of a Reed-Solomon code with an arranged word (`xor`, `layout`...).
+- Packets Reed-Solomon (or another block code) could not correct were reported as passing their check when an
+  alignment followed the decoder, as in `dvbs/qpsk`: `sync.Align` and `sync.Skip` now keep the failed mask.
 - `rpps monitor` on a radio lost samples while handing a new signal's backlog (hundreds of MB) to its process, which
   stopped every thread for up to a second; large arrays are now sent in pieces.
 - A definition file that can't be read (broken JSON, not an object) no longer stops other definitions of its resource from

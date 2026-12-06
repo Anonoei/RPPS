@@ -38,8 +38,18 @@ def markers():
     from ... import _config
     return dict(_markers(_config.state()))
 
+def _symbols(code):
+    """The Reed-Solomon code itself: of an arranged one (rpps.code.types.layout: its `num` and `den` are bits), the inner"""
+    return getattr(code, "inner", code)
+
+def _word_bytes(code):
+    """Bytes of a code word as sent (GF(256) codes), or None: not whole bytes"""
+    bits = code.den if hasattr(code, "inner") else 8*code.den
+    return None if bits % 8 else bits//8
+
 def chance(code):
     """A random word's chance to decode. Within t of an RS codeword: about C(n, t) (q - 1)^t / q^(2t), q = 2^m"""
+    code = _symbols(code)
     n, k, m = code.den, code.num, getattr(code, "m", 8)
     t = (n - k)//2
     q = 2.0**m
@@ -130,7 +140,7 @@ def _rs_codes():
     out = []
     for name in coding.names("block", "rs", blind=True):
         c = cached(f"block/{name}").encoder
-        if getattr(c, "m", 8) == 8:
+        if getattr(_symbols(c), "m", 8) == 8 and _word_bytes(c) is not None:
             out.append((name, c))
     return out
 
@@ -175,7 +185,7 @@ def _codes_in(body, z_need, codes):
     nbytes = B//8
     best, trials = None, 0
     for name, code in codes:
-        n = code.den
+        n = _word_bytes(code)
         if nbytes % n:
             continue
         p0 = chance(code)

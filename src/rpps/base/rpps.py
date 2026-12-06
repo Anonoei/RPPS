@@ -265,6 +265,8 @@ class Stage(Pipe):
     CSI = False # A stage that estimates or uses the channel: `meta.csi` in and out, as the weights (Data.csi)
     WEIGHTS = False # A stage that knows or keeps its symbols' reliability: `step` finds the input's in `meta.weights`
     # (None: all alike) and leaves the output's there, one per item (Data.weights)
+    FAILED = False # A stage that holds back or drops bits a decoder gave: `step` finds the input's mask in `meta.failed`
+    # (None: nothing failed) and leaves the output's there, one per item (Data.failed)
 
     def new_state(self, meta):
         """Create this stage's carried state"""

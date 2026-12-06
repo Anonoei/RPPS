@@ -86,6 +86,7 @@ class Align(BitStage):
         return f"Align({self.name})"
 
     CONTROLS = {"period": "live", "stride": "live"}
+    FAILED = True # (what a decoder before it could not decode stays with its bits)
 
     def _shape_ok(self, period, stride):
         if period < 1 or stride < 1 or (period*self.unit) % stride:
@@ -105,7 +106,7 @@ class Align(BitStage):
         return self.period*self.unit
 
     def new_state(self, meta):
-        return SimpleNamespace(prev=np.zeros(self._history, bool), pending=None, pend_pos=None, locked=False, flip=False, miss=0, index=0,
+        return SimpleNamespace(prev=np.zeros(self._history, bool), pending=None, bad=None, pend_pos=None, locked=False, flip=False, miss=0, index=0,
                                dropped=0, periods=0, fraction=0.0, boundary=None, locks=0, frames=0,
                                shape=(self.period, self.stride), gap=False)
 
@@ -169,8 +170,11 @@ class Align(BitStage):
                                periods=st.periods, locks=st.locks, frames=st.frames, gap=st.periods > 0)
         if st.pending is None:
             st.pending, st.pend_pos = x[:0], meta.pos
+        if meta.failed is not None or st.bad is not None: # (`bad`: a mask beside `pending`, once anything has failed)
+            had = np.zeros(len(st.pending), bool) if st.bad is None else st.bad
+            st.bad = np.concatenate((had, np.zeros(len(x), bool) if meta.failed is None else meta.failed))
         st.pending = np.concatenate((st.pending, x))
-        P, out = self.span, []
+        P, out, bad = self.span, [], []
         final, look = bool(meta.flush), self._look
         cycles = self.check is not None and self.start == "pattern" and self.length > 1
         while True:
@@ -231,6 +235,7 @@ class Align(BitStage):
                     publish(meta, self, {"frame": st.frames, "bits": P}, at=at, out=n_out + j*P)
                     st.frames += 1
             out.append(chunk[:k*P])
+            bad.append(np.zeros(k*P, bool) if st.bad is None else st.bad[:k*P])
             st.periods += k
             st.index = (st.index + k) % self.length
             self._consume(st, k*P)
@@ -245,12 +250,16 @@ class Align(BitStage):
         meta.stream.est[self.name] = dict(locked=st.locked, boundary=st.boundary, polarity=-1 if st.flip else 1,
                                           fraction=st.fraction, periods=st.periods, dropped=st.dropped, locks=st.locks,
                                           index=st.index)
+        mask = np.concatenate(bad) if bad else None
+        meta.failed = mask if mask is not None and mask.any() else None
         return np.concatenate(out) if out else x[:0]
 
     def _consume(self, st, n):
         if self._history and n:
             st.prev = np.concatenate((st.prev, self._hard(st.pending[:n])))[-self._history:]
         st.pending, st.pend_pos = st.pending[n:], st.pend_pos + n
+        if st.bad is not None:
+            st.bad = st.bad[n:]
 
     def _drop(self, st, n):
         self._consume(st, n)

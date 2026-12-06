@@ -99,6 +99,9 @@ class DataBlock:
         knows = stage.CSI
         if knows:
             meta.csi = self.csi # (likewise)
+        masks = stage.FAILED
+        if masks:
+            meta.failed = self.failed if self.failed is not None and len(self.failed) == len(self) else None
         out = timed(stream, stage, stage.step, self._data, st, meta)
         out = np.asarray(out)
         if out.dtype in (np.complex128, np.float64): # Samples are single precision throughout
@@ -119,7 +122,10 @@ class DataBlock:
             out_meta.pos = meta.pos if start is None else start + gap
             out_meta.timed = True
             stream.out_pos[stage] = out_meta.pos + len(out)
-            return self.derive(out, cat, self.DT, ctx=dict(self.ctx), meta=out_meta, rep=self.REP)
+            res = self.derive(out, cat, self.DT, ctx=dict(self.ctx), meta=out_meta, rep=self.REP)
+            if masks: # (not derive's: as long as the input is not the same items)
+                res.failed = meta.failed
+            return res
         # One value per symbol is symbols: a stage that takes samples to one per symbol (timing recovery, an FFT) gives
         # them, and a stage on symbols keeps them. Real values (a discriminator's levels, an envelope) are symbols too once
         # there is one per symbol; their form stays REAL

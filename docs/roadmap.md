@@ -130,6 +130,8 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
   estimator for staggered signals, fractionally spaced block equalization; joint synchronization of several antennas
   and multi-channel sources; the DVB-S sync bytes, 802.11b SFD and DVB-S2 SOF as `sequence/word`; matched filter
   fused with Oerder & Meyr.
+- **Message positions:** what a bit alignment drops before its first lock is not counted, so such profiles'
+  messages are early by that much (`gps/l1ca`, `dvbs/qpsk`).
 - **Blind analysis:** a rate k/n and K > 7 convolutional scan; payload signatures (GSE, MPE/ULE, Ethernet, CCSDS TM
   / AOS, AX.25) in `framing.payload`; chirp / CSS; the analog and VSB kinds in `waveform.classify`; multipath and ISI
   diagnosis; a symbol map search for block and product codes in `identify`; a duo-binary turbo constituent; Reed-Muller;

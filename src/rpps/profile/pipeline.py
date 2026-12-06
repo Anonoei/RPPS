@@ -93,15 +93,15 @@ def _pack(d):
     """A block of data without its stream"""
     m = d.meta
     return (type(d), d.CAT, d.DT, d.REP, np.ascontiguousarray(d.data), bool(d.ctx.get(FLUSH)), m.state, m.delay, m.pos,
-            m.flush, d.csi, d.weights)
+            m.flush, d.csi, d.weights, d.failed)
 
 def _unpack(packed, stream):
     from .. import Data
-    cls, cat, dt, rep, x, ctx_flush, state, delay, pos, flush, csi, weights = packed
+    cls, cat, dt, rep, x, ctx_flush, state, delay, pos, flush, csi, weights, failed = packed
     meta = Data(np.zeros(0, np.complex64), Fs=state.Fs or 1.0, stream=stream).meta
     meta.state, meta.op, meta.delay, meta.pos, meta.flush = state, state.copy(), delay, pos, flush
     d = cls(x, cat, dt, {FLUSH: ctx_flush}, meta, rep)
-    d.csi, d.weights = csi, weights
+    d.csi, d.weights, d.failed = csi, weights, failed
     return d
 
 def _tails(slots, since):
@@ -420,7 +420,9 @@ class PipelineRx:
                 continue
             x = np.concatenate([p[4] for p in parts]) if len(parts) > 1 else parts[0][4]
             last = parts[-1]
-            joined = (*parts[0][:4], x, any(p[5] for p in parts), *parts[0][6:9], any(p[9] for p in parts), None, None)
+            mask = (np.concatenate([np.zeros(len(p[4]), bool) if p[12] is None else p[12] for p in parts])
+                    if any(p[12] is not None for p in parts) else None)
+            joined = (*parts[0][:4], x, any(p[5] for p in parts), *parts[0][6:9], any(p[9] for p in parts), None, None, mask)
             if len(parts) == 1:
                 joined = last
             out[name] = _unpack(joined, self._streams[name])

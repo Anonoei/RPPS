@@ -55,5 +55,3 @@ Tries gains from 0 to 1 in steps of 0.05 and scores each: in-band SNR, minus a l
 - **Imports:** a script starts with a one-line bootstrap that puts every project folder on `sys.path` via `_paths.py`, so any script can import any other module and runs from any directory. Module names are unique across folders.
 - **Tests:** `python -m pytest projects/tests` (every script compiles, imports and answers `--help`; synthetic-signal tests for ADS-B, ATSC and the sweep).
 - Listen-only: nothing here transmits, and encrypted traffic is not decoded.
-
-See [TODO.md](TODO.md) for what is missing.

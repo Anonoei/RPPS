@@ -282,6 +282,7 @@ def variants(name, limit=64, detected=False, measured=None):
     detected: with the params it detects too, as `check` loads every one. measured: what the signal was measured to be
     (`matched`): a param it picks has that one value, even one marked "identify": false"""
     obj = _definition(name)
+    check_from(obj, f"profile/{name}")
     decl, found = obj.get("params") or {}, set()
     if not detected and (spec := obj.get("detect")):
         learn = spec.get("learn") or []
