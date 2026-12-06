@@ -486,10 +486,8 @@ def _wireshark_plugins():
 
 # Wireshark's I/O Graph records (its `io_graphs` file): the spectrum `rpps extcap` records (docs/guide/wireshark.md)
 IO_GRAPHS = (
-    (True, "RPPS spectrum (sweep: interval 1 ms)", "rpps:sweep", "#1f77b4", "MAX(Y Field)", "rpps.spectrum.bin_level"),
-    (False, "RPPS peak", "rpps:spectrum", "#d62728", "MAX(Y Field)", "rpps.spectrum.peak"),
-    (False, "RPPS mean", "rpps:spectrum", "#2ca02c", "AVG(Y Field)", "rpps.spectrum.mean"),
-) + tuple((False, f"RPPS band {k:02d}", "rpps:spectrum", "#7f7f7f", "AVG(Y Field)", f"rpps.spectrum.b{k:02d}") for k in range(16))
+    (True, "RPPS spectrum (interval 1 ms)", "rpps:sweep", "#1f77b4", "MAX(Y Field)", "rpps.spectrum.bin_level"),
+)
 
 def _wireshark_profile():
     """Wireshark's personal configuration profile RPPS (`wireshark -C RPPS`)"""

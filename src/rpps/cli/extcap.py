@@ -17,6 +17,7 @@ import os
 import re
 import signal
 import sys
+import warnings
 from pathlib import Path
 
 INTERFACE, MONITOR = "rpps", "rpps-monitor"
@@ -35,7 +36,7 @@ ARGS = [
     ("gain", "Gain", "string", "A fraction 0-1 of the radio's range, decibels (30dB) or auto"),
     ("kinds", "Message kinds", "string", "Only these, comma separated (default: all)"),
     ("params", "Profile parameters", "string", "NAME=VALUE, comma separated"),
-    ("spectrum", "Record the spectrum", "boolean", "The interfaces rpps:spectrum and rpps:sweep, for an I/O Graph"),
+    ("spectrum", "Record the spectrum", "boolean", "The interface rpps:sweep, a spectrum for Wireshark's I/O Graph"),
 ]
 RX_ONLY = {"profile", "kinds", "params"}
 
@@ -123,8 +124,9 @@ def capture(a):
         args.on_block = Spectrum(wall=bool(a.device))
     was = signal.signal(signal.SIGTERM, signal.default_int_handler) # (Wireshark stops a capture with it: what rx does on ^C)
     said, rc = io.StringIO(), 1
-    try: # (Wireshark shows anything on stderr as an error: the summaries stay unsaid unless it failed)
-        with open(os.devnull, "w") as quiet, contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(said):
+    try: # (Wireshark shows anything on stderr as an error: the summaries and numpy's warnings stay unsaid unless it failed)
+        with open(os.devnull, "w") as quiet, contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(said), warnings.catch_warnings():
+            warnings.simplefilter("ignore")
             rc = args.fn(args) or 0
     finally:
         signal.signal(signal.SIGTERM, was)
