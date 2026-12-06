@@ -94,8 +94,9 @@ def capture_argv(a):
     a.device = (a.device or a.radio or "").strip() # (the name typed wins over the list)
     if bool(a.file) == bool(a.device):
         raise ValueError("a capture file or a radio, one of them")
-    if re.fullmatch(r"(tcp|ws|udp)://[^/]+", a.device): # (a pysdrlib server's address: whichever of its radios fits)
-        a.device += "/"
+    if re.fullmatch(r"(tcp|ws|udp)://[^/]*/?", a.device): # (a pysdrlib server's address: it needs the radio on it named)
+        raise ValueError(f"{a.device} is a pysdrlib server, not a radio: choose one from the Radio list (set Radio servers, "
+                         "then refresh), or name it as 10.0.10.35/b210")
     argv = ["monitor", *([a.file] if a.file else ["--device", a.device]), "--out", _folder()] if monitor else \
            ["rx", a.profile, *([a.file] if a.file else ["--device", a.device])]
     for flag, value in (("--fs", a.fs), ("--cf", a.cf), ("--gain", a.gain), ("--kinds", a.kinds)):

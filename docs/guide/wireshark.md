@@ -29,8 +29,7 @@ packets are the same ones.
 
 The **Radio** list shows the radios found on this machine and on the **Radio servers** you name (`10.0.10.35`, comma
 separated; the refresh button beside the list looks again): choose one, no typing. Or type one in **Radio (by name)**: a pysdrlib
-driver (`hackrf`, `hackrf@SERIAL`), a radio on a server (`10.0.10.35/b210`; a bare `tcp://host:5555` takes whichever of its radios
-fits), or raw I/Q over TCP (`tcpiq://host:port`). A rate and frequency are written as
+driver (`hackrf`, `hackrf@SERIAL`), a radio on a server (`10.0.10.35/b210`; a server's own `tcp://host:5555` is refused: it needs the radio on it named), or raw I/Q over TCP (`tcpiq://host:port`). A rate and frequency are written as
 `16M` and `894M`, and gain a fraction, decibels (`30dB`) or `auto`.
 
 **RPPS monitor** is the other interface: `rpps monitor` on a capture or a radio, every signal it finds identified and

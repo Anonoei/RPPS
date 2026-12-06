@@ -79,7 +79,7 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
-- extcap: a list of the radios found here and on the servers you name (refreshable), and a file chooser for the capture; a pysdrlib server's address picks its fitting radio
+- extcap: a list of the radios found here and on the servers you name (refreshable), and a file chooser for the capture; a pysdrlib server's address is refused with how to name the radio
 - `p25/tsdu` and `p25/channel` read voice units too: an LDU1's link control (`lc`), an LDU2's encryption sync (`ess`, checked by
   its Reed-Solomon code, published failed when it does not check) and the nine IMBE voice frames of either (`voice`), beside
   `nid` and `tsbk`; `kinds` chooses which are read. No vocoder is in the library: `projects/p25_dmr/p25_calls.py` decides per
