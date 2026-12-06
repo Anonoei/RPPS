@@ -169,6 +169,7 @@ class read: # rpps.analysis.spectrum.boxes.read
     HOLD = 0.05        # a run's sides hold when they move under this of its width (2 points at least) in a step
     FILL = 0.75        # a thing whose sides what comes up out of it fills this much of is only them
     LINE_BINS = 4
+    LINE_HELD = 0.98   # of a narrow box's power in LINE_BINS adjacent bins: a line (a tone holds 0.999 and more)
     MIN_SNR = 3.0      # [dB]
 
 class scf: # rpps.analysis.spectrum.scf

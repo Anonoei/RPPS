@@ -126,16 +126,17 @@ class SignalFile:
             raise ValueError("save: give a path")
         check(self.to_dict())
         # (a name of this writer's own: two never write into one; on the disk before it takes the place)
-        with tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=path.name + ".", suffix=".part", delete=False) as f:
-            part = Path(f.name)
-            try:
+        f = tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=path.name + ".", suffix=".part", delete=False)
+        part = Path(f.name)
+        try:
+            with f:
                 f.write(self.text())
                 f.flush()
                 os.fsync(f.fileno())
-                part.chmod(0o666 & ~_umask()) # (a temporary file is the writer's alone)
-                part.replace(path)
-            finally:
-                part.unlink(missing_ok=True)
+            part.chmod(0o666 & ~_umask()) # (a temporary file is the writer's alone)
+            part.replace(path) # (closed first: Windows renames no file that is open)
+        finally:
+            part.unlink(missing_ok=True)
         self.path = path
 
     # ---- the source

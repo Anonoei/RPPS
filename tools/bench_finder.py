@@ -16,13 +16,13 @@ DC spike). The kinds follow what goes wrong on real satellite spectra:
     pedestal   a 10-20 dB transponder hump tens of MHz wide with carriers on it (slices of it are false boxes)
     humps      two broad humps with a V between them, and a sloped passband (no carriers: every box is false)
     bursts     TDMA bursts at duty 0.05-0.5 and a 20 MHz TDD carrier (slices of it are false boxes)
-    tones      CW lines and a DC spike (the spike is not a signal)
+    tones      CW lines and a DC spike: lines are not signals (every box is false)
     edge       a carrier cut by the band edge (Signal.clipped)
     noise      noise with the passband's shape only (every box is false)
 
 Scores (per finder, per kind):
     Pd by in-band SNR [dB, signal power over the noise in (1+beta) x baud]: a truth is found when a box overlaps it with
-        frequency IoU >= 0.5 (a tone: the box holds it and is under 10 bins + 2% of the band)
+        frequency IoU >= 0.5
     false: boxes matching no truth (boxes over an `ignore` truth, a pedestal or the DC spike, count neither way)
     merged: boxes holding the centres of two or more truths
     centre: |box centre - truth| / truth baud, width: box width / baud (the -10 dB width of an RRC carrier is about
@@ -111,7 +111,7 @@ def synth(rng, N, Fs, truth, extra_psd=None, tilt_db=None):
         S = S + n0*extra_psd(f)
     gated = []
     for t in truth:
-        if t.kind == "tone" or t.ignore: # (an ignored band is drawn by extra_psd, an ignored tone below)
+        if t.kind == "tone" or t.ignore: # (an ignored band is drawn by extra_psd, a tone below)
             continue
         P = 10**(t.snr/10)*n0*t.bw # signal power for its in-band SNR
         shape = rc_psd if t.kind == "rrc" else flat_psd
@@ -216,7 +216,7 @@ def scene(kind, rng, N=1 << 20, Fs=FS):
     elif kind == "tones":
         for c in _place(rng, Fs, [Fs/50]*int(rng.integers(1, 6)), gap=(1, 4)):
             truth.append(Truth(c, 0.0, 0.0, rng.uniform(6, 30), kind="tone"))
-        truth.append(Truth(0.0, 0.0, 0.0, 25.0, kind="tone", ignore=True)) # the DC spike
+        truth.append(Truth(0.0, 0.0, 0.0, 25.0, kind="tone")) # the DC spike
     elif kind == "edge":
         b = _baud(rng, 1e6, 6e6)
         side = rng.choice([-1, 1])
@@ -253,8 +253,6 @@ def _iou(a0, a1, b0, b1):
     return inter/union if union > 0 else 0.0
 
 def _matches(box, t, Fs):
-    if t.kind == "tone":
-        return box.lo - Fs/4096 <= t.f <= box.hi + Fs/4096 and box.width <= 10*Fs/4096 + 0.02*Fs
     lo, hi = max(t.lo, -Fs/2), min(t.hi, Fs/2) # what of it is in the band
     return _iou(box.lo, box.hi, lo, hi) >= 0.5
 
@@ -263,6 +261,8 @@ def score(sc, boxes, T):
     rows, used = [], set()
     # Truths on at the same frequency (bursts of one carrier) are one frequency truth; time is scored per burst
     for t in sc.truth:
+        if t.kind == "tone": # (drawn, never to be found)
+            continue
         cand = [i for i, b in enumerate(boxes) if _matches(b, t, sc.Fs)]
         hit = None
         if cand:
@@ -275,9 +275,9 @@ def score(sc, boxes, T):
             used.update(cand)
         rows.append((t, boxes[hit] if hit is not None else None))
     false = [b for i, b in enumerate(boxes) if i not in used and not any(
-        t.ignore and (_iou(b.lo, b.hi, t.lo, t.hi) > 0.3 or (t.kind == "tone" and b.lo <= t.f <= b.hi)) for t in sc.truth)]
+        t.ignore and t.kind != "tone" and _iou(b.lo, b.hi, t.lo, t.hi) > 0.3 for t in sc.truth)]
     merged = [b for b in boxes if not getattr(b, "holds", 0) and
-              len({round(t.f) for t in sc.truth if not t.ignore and b.lo < t.f < b.hi}) >= 2]
+              len({round(t.f) for t in sc.truth if not t.ignore and t.kind != "tone" and b.lo < t.f < b.hi}) >= 2]
     return rows, false, merged
 
 def _tiou(b, t, T):

@@ -196,6 +196,8 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- `survey` and the finder reported a bare tone that fell between two bins as a signal a few bins wide, and not one on
+  a bin: neither is reported (lines are not signals).
 - `rp.sync.SpreadSync` (the chip alignment in the 802.11b and 802.15.4 profiles) is 3 to 6 times as fast: it correlates
   many windows at once, with a kernel. It had halved those profiles' receive rate.
 - `identify` did not name `lte/downlink` since it became a profile of generic steps: a blind search's misses (no

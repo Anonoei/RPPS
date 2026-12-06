@@ -255,6 +255,10 @@ def _region(c, a, b, r0, r1, min_snr):
             _why(c, "detector", e0, e1)
             sigs.append(None)
             continue
+        if e1 - e0 <= 2*settings.read.LINE_BINS and _is_line(z):
+            _why(c, "line", e0, e1)
+            sigs.append(None)
+            continue
         snr = 10*np.log10(max(float(np.mean(z)) - 1.0, 1e-30))
         if snr < min_snr:
             _why(c, f"snr {snr:.1f} dB", e0, e1)
@@ -280,6 +284,16 @@ def _region(c, a, b, r0, r1, min_snr):
         sg._snr0, sg._excess = sg.snr, float(np.sum(c.Z[b0:b1]/local - 1.0)) # (_remeasure's start)
         sigs.append(sg)
     return [s for s in sigs if s is not None]
+
+def _is_line(z):
+    """Whether a narrow box's power over what it stands on (z, over it) is a line's: all but a little of it in
+    settings.read.LINE_BINS adjacent bins. A tone between two bins leaks into a shape wider than that"""
+    x = np.maximum(z - 1.0, 0.0)
+    n = settings.read.LINE_BINS
+    if len(x) <= n:
+        return True
+    held = np.convolve(x, np.ones(n), "valid").max()
+    return bool(held >= settings.read.LINE_HELD*x.sum())
 
 def _down(k):
     """k rounded down to a grid 2^(1/8) apart (exact under 16)"""
