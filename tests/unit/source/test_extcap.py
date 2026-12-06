@@ -113,7 +113,7 @@ def test_the_spectrum_sees_a_tone_where_it_is():
     import numpy as np
     from rpps.cli.extcap_spectrum import Spectrum
     bins = Spectrum().row(tone_blocks(1)[0].data)
-    assert len(bins) == 512 and bins.argmax() in (256 + 71, 256 + 72) # 140 kHz of 1 MHz over 512 bins, from the middle
+    assert len(bins) == 4096 and bins.argmax() in (2048 + 573, 2048 + 574) # 140 kHz of 1 MHz over 4096 bins, from the middle
     assert bins.max() - np.median(bins) > 40 and -10 < bins.max() < 0 # (amplitude 0.5: about -6 dB of full scale)
 
 def test_a_sweep_is_one_packet_with_the_signals_found():
@@ -129,8 +129,8 @@ def test_a_sweep_is_one_packet_with_the_signals_found():
     got = list(rp.source.Pcap(io.BytesIO(buf.getvalue())))
     assert len(got) == 4 and all(r.data[:4] == b"RPSW" for r in got)
     magic, ver, flags, n, cf, fs, count = struct.unpack_from(SWEEP, got[0].data)
-    assert (n, cf, fs, count) == (128, 100e6, 1e6, 2)
-    assert len(got[0].data) == struct.calcsize(SWEEP) + 128 + (19 + len("ax25/afsk1200")) + 19
+    assert (n, cf, fs, count) == (4096, 100e6, 1e6, 2)
+    assert len(got[0].data) == struct.calcsize(SWEEP) + 4096 + (19 + len("ax25/afsk1200")) + 19
 
 @pytest.mark.skipif(shutil.which("tshark") is None, reason="tshark is not installed")
 def test_the_live_spectrum_window_draws_the_latest_sweep_and_the_signals_found(tmp_path):
@@ -152,14 +152,14 @@ function p.init() if not made then made = true; RPPS_SPECTRUM.new(function(t) pr
     out = subprocess.run(["tshark", "-X", f"lua_script:{tmp_path/'view.lua'}", "-r", str(tmp_path/"s.pcapng"), "-q"], check=True,
                          capture_output=True, text=True, env=env).stdout.splitlines()
     bars, axis, marks = out[:16], out[17], out[18:]
-    assert "99.504 MHz" in axis and "100.000 MHz" in axis # (1 MHz of 128 bins, around 100 MHz)
+    assert "99.500 MHz" in axis and "100.000 MHz" in axis # (1 MHz, around 100 MHz)
     column = lambda line: line.index("#") if "#" in line else None
     top = [column(l) for l in bars if column(l)]
-    assert top and abs(top[0] - 9 - (64 + 17.5)) <= 3 # the tone, 140 kHz up of 128 bins over 1 MHz
+    assert top and abs(top[0] - 9 - 102) <= 2 # the tone, 140 kHz up of 160 columns over 1 MHz
     text = "\n".join(marks)
     assert "ax25/afsk1200" in text and "?" in text # the one found and identified, the one found and not
     named = next(l for l in marks if "ax25/afsk1200" in l)
-    assert abs(named.index("ax25") - 9 - (64 + 17.5)) <= 12 # (marked where the signal is)
+    assert abs(named.index("ax25") - 9 - 102) <= 14 # (marked where the signal is)
 
 @pytest.mark.skipif(sys.platform != "win32", reason="named pipes are Windows'")
 def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):

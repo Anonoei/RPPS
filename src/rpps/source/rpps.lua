@@ -156,10 +156,11 @@ end
 
 encaps:add(W.USER1, spec)
 
--- One spectrum at a time, live: Tools > RPPS live spectrum opens a window that shows the latest sweep as bars (x: the bins, low to
--- high frequency; y: dB relative to full scale), the frequencies under it, then the signals RPPS has found: [=== profile ===]
--- where each is, "?" until identified, redrawn as each sweep arrives
-local ROWS = 16
+-- One spectrum at a time, live: Tools > RPPS live spectrum opens a window that shows the latest sweep as bars (x: frequency, low to
+-- high; y: dB relative to full scale), the frequencies under it, then the signals RPPS has found: [=== profile ===] where each is,
+-- "?" until identified, redrawn as each sweep arrives. A sweep has thousands of bins and the window COLS columns: each column is
+-- the strongest bin it covers. Tools > RPPS live spectrum (zoom) takes a centre and a span [MHz] and shows only that, bin by bin
+local ROWS, COLS = 16, 160
 local sweep = { data = Field.new("rpps.spectrum.data"), bins = Field.new("rpps.spectrum.bins"), cf = Field.new("rpps.spectrum.cf"),
                 fs = Field.new("rpps.spectrum.fs"), offset = Field.new("rpps.spectrum.signal_offset"),
                 width = Field.new("rpps.spectrum.signal_width"), received = Field.new("rpps.spectrum.signal_received"),
@@ -172,11 +173,35 @@ local function values(field)
 end
 
 -- sw: { n, cf, fs, level = {[0..n-1]}, signals = { { offset, width, received, profile }, ... } }
-local function render(sw)
-    local n, level = sw.n, sw.level
-    local top, bottom = -1000, 1000
+-- view: { lo, hi } (offsets from the centre) or { absolute, span } [Hz] the window shows (nil: the whole sweep)
+local function render(sw, view)
+    local n, fs = sw.n, sw.fs
+    local lo, hi = -fs / 2, fs / 2
+    if view then
+        local vlo, vhi = view.lo, view.hi
+        if view.absolute then vlo, vhi = view.absolute - view.span / 2 - sw.cf, view.absolute + view.span / 2 - sw.cf end
+        lo, hi = math.max(lo, vlo), math.min(hi, vhi)
+    end
+    if hi <= lo then hi = lo + 1 end
+    local span = hi - lo
+    local cols = {} -- the strongest bin in each column; where bins are wider than columns, the nearest
+    for c = 0, COLS - 1 do cols[c] = nil end
     for i = 0, n - 1 do
-        top, bottom = math.max(top, level[i]), math.min(bottom, level[i])
+        local f = (i + 0.5) / n * fs - fs / 2
+        if f >= lo and f < hi then
+            local c = math.floor((f - lo) / span * COLS)
+            if cols[c] == nil or sw.level[i] > cols[c] then cols[c] = sw.level[i] end
+        end
+    end
+    for c = 0, COLS - 1 do
+        if cols[c] == nil then
+            local f = lo + (c + 0.5) / COLS * span
+            cols[c] = sw.level[math.max(0, math.min(n - 1, math.floor((f + fs / 2) / fs * n)))]
+        end
+    end
+    local top, bottom = -1000, 1000
+    for c = 0, COLS - 1 do
+        top, bottom = math.max(top, cols[c]), math.min(bottom, cols[c])
     end
     top = math.ceil((top + 1) / 5) * 5 -- (the scale: the peak rounded up, 60 dB down at most)
     bottom = math.max(bottom, top - 60)
@@ -184,65 +209,66 @@ local function render(sw)
     for r = ROWS, 1, -1 do
         local cut = bottom + (top - bottom) * (r - 0.5) / ROWS
         local line = {}
-        for i = 0, n - 1 do
-            line[#line + 1] = level[i] >= cut and "#" or " "
+        for c = 0, COLS - 1 do
+            line[#line + 1] = cols[c] >= cut and "#" or " "
         end
         local label = (r == ROWS) and string.format("%4d dB", top) or (r == 1 and string.format("%4d dB", bottom) or "       ")
         out[#out + 1] = label .. " |" .. table.concat(line)
     end
-    local lo, hi = (sw.cf - sw.fs / 2 + sw.fs / n / 2) / 1e6, (sw.cf + sw.fs / 2 - sw.fs / n / 2) / 1e6
-    local axis, mid, last = string.format("%.3f MHz", lo), string.format("%.3f MHz", (lo + hi) / 2), string.format("%.3f MHz", hi)
-    local pad1 = math.max(1, math.floor(n / 2) - #axis - math.floor(#mid / 2))
-    local pad2 = math.max(1, n - #axis - pad1 - #mid - #last)
-    out[#out + 1] = "        +" .. string.rep("-", n)
+    local f0, f1 = (sw.cf + lo) / 1e6, (sw.cf + hi) / 1e6
+    local axis, mid, last = string.format("%.3f MHz", f0), string.format("%.3f MHz", (f0 + f1) / 2), string.format("%.3f MHz", f1)
+    local pad1 = math.max(1, math.floor(COLS / 2) - #axis - math.floor(#mid / 2))
+    local pad2 = math.max(1, COLS - #axis - pad1 - #mid - #last)
+    out[#out + 1] = "        +" .. string.rep("-", COLS)
     out[#out + 1] = "         " .. axis .. string.rep(" ", pad1) .. mid .. string.rep(" ", pad2) .. last
-    -- the signals: a bracket across the bins each covers, its profile in it (or after it, where there is room), on the first
+    -- the signals: a bracket across the columns each covers, its profile in it (or after it, where there is room), on the first
     -- line it does not touch another
-    local lines = {}
+    local lines, shown = {}, 0
     table.sort(sw.signals, function(a, b) return a.offset < b.offset end)
     for _, sig in ipairs(sw.signals) do
-        local c0 = math.max(0, math.floor((sig.offset - sig.width / 2 + sw.fs / 2) / sw.fs * n))
-        local c1 = math.min(n - 1, math.max(c0, math.ceil((sig.offset + sig.width / 2 + sw.fs / 2) / sw.fs * n) - 1))
-        local name = sig.profile ~= "" and sig.profile or "?"
-        if not sig.received then name = name .. (sig.profile ~= "" and " (waiting)" or "") end
-        local span = c1 - c0 + 1
-        local text = span >= #name + 2 and name or name:sub(1, math.max(0, span - 2))
-        local reach = math.max(c1, c0 + #name + 1) -- (where its name ends, when it does not fit inside)
-        local placed = false
-        for k = 1, 6 do
-            lines[k] = lines[k] or { free = -1, text = {} }
-            if lines[k].free < c0 then
-                local cells = {}
-                for c = c0, c1 do cells[#cells + 1] = (c == c0 and "[") or (c == c1 and "]") or "=" end
-                if span == 1 then cells = { "|" } end
-                local pad = math.floor((span - 2 - #text) / 2)
-                if #text > 0 and span >= 3 then
-                    for j = 1, #text do cells[1 + math.max(pad, 0) + j] = text:sub(j, j) end
+        local s0, s1 = sig.offset - sig.width / 2, sig.offset + sig.width / 2
+        if s1 > lo and s0 < hi then
+            shown = shown + 1
+            local c0 = math.max(0, math.floor((s0 - lo) / span * COLS))
+            local c1 = math.min(COLS - 1, math.max(c0, math.ceil((s1 - lo) / span * COLS) - 1))
+            local name = sig.profile ~= "" and sig.profile or "?"
+            if not sig.received and sig.profile ~= "" then name = name .. " (waiting)" end
+            local w = c1 - c0 + 1
+            local text = w >= #name + 2 and name or name:sub(1, math.max(0, w - 2))
+            local reach = math.max(c1, c0 + #name + 1) -- (where its name ends, when it does not fit inside)
+            for k = 1, 6 do
+                lines[k] = lines[k] or { free = -1, text = {} }
+                if lines[k].free < c0 then
+                    local cells = {}
+                    for c = c0, c1 do cells[#cells + 1] = (c == c0 and "[") or (c == c1 and "]") or "=" end
+                    if w == 1 then cells = { "|" } end
+                    local pad = math.floor((w - 2 - #text) / 2)
+                    if #text > 0 and w >= 3 then
+                        for j = 1, #text do cells[1 + math.max(pad, 0) + j] = text:sub(j, j) end
+                    end
+                    for c = c0, c1 do lines[k].text[c] = cells[c - c0 + 1] end
+                    if w < #name + 2 then
+                        for j = 1, #name do lines[k].text[c1 + 1 + j] = name:sub(j, j) end
+                    end
+                    lines[k].free = reach + 1
+                    break
                 end
-                for c = c0, c1 do lines[k].text[c] = cells[c - c0 + 1] end
-                if span < #name + 2 then
-                    for j = 1, #name do lines[k].text[c1 + 1 + j] = name:sub(j, j) end
-                end
-                lines[k].free = reach + 1
-                placed = true
-                break
             end
         end
-        if not placed then break end
     end
     for _, ln in ipairs(lines) do
         local row = {}
-        for c = 0, n - 1 do row[#row + 1] = ln.text[c] or " " end
+        for c = 0, COLS - 1 do row[#row + 1] = ln.text[c] or " " end
         out[#out + 1] = "         " .. table.concat(row)
     end
-    if #sw.signals == 0 then out[#out + 1] = "         (no signals found)" end
+    if shown == 0 then out[#out + 1] = "         (no signals found" .. (view and " here" or "") .. ")" end
     return table.concat(out, "\n")
 end
 
 RPPS_SPECTRUM = {
     render = render,
     -- show(text) is called with the latest sweep as each is drawn; returns the listener (:remove() stops it)
-    new = function(show)
+    new = function(show, view)
         local tap = Listener.new(nil, "rpps.spectrum.data")
         local latest
         function tap.packet()
@@ -261,17 +287,27 @@ RPPS_SPECTRUM = {
         end
         function tap.reset() latest = nil end
         function tap.draw()
-            if latest then show(render(latest)) end
+            if latest then show(render(latest, view)) end
         end
         return tap
     end,
 }
 
 if gui_enabled() then
-    register_menu("RPPS live spectrum", function()
-        local win = TextWindow.new("RPPS live spectrum")
-        local tap = RPPS_SPECTRUM.new(function(text) win:set(text) end)
+    local function open(title, view)
+        local win = TextWindow.new(title)
+        local tap = RPPS_SPECTRUM.new(function(text) win:set(text) end, view)
         win:set_atclose(function() tap:remove() end)
         retap_packets()
+    end
+    register_menu("RPPS live spectrum", function() open("RPPS live spectrum") end, MENU_TOOLS_UNSORTED)
+    register_menu("RPPS live spectrum (zoom)", function()
+        new_dialog("RPPS live spectrum: zoom", function(centre, span)
+            local c, w = tonumber(centre), tonumber(span)
+            if not (c and w and w > 0) then return end
+            -- (the centre is a frequency in MHz: it is shown as an offset from the capture's centre once a sweep says it)
+            local view = { absolute = c * 1e6, span = w * 1e6 }
+            open(string.format("RPPS live spectrum: %.3f MHz, %.3f MHz span", c, w), view)
+        end, "Centre [MHz]", "Span [MHz]")
     end, MENU_TOOLS_UNSORTED)
 end

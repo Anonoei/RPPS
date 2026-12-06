@@ -44,14 +44,15 @@ packet with the spectrum of what is received and, for the **RPPS monitor** inter
 live spectrum** (it comes with the dissector, `rpps wireshark --install`; restart Wireshark after installing) opens a window
 that shows the latest one and redraws as each arrives:
 
-- the **spectrum** as bars: **x** the bins from low to high frequency (128 of them across the sample rate), **y** the level
-  in dB relative to full scale (a tone of amplitude 1 is 0 dB). The scale is the peak rounded up, 60 dB down at most; the
+- the **spectrum** as bars: **x** frequency, low to high (a sweep has 4096 bins across the sample rate; the window has 160
+  columns, each the strongest bin it covers), **y** the level in dB relative to full scale (a tone of amplitude 1 is 0 dB). The scale is the peak rounded up, 60 dB down at most; the
   frequencies run under it;
 - under that, the **signals RPPS has found**, each a bracket across the bins it covers with the profile it was identified as:
   `[=== dvbs2/normal ===]` is being received, `ax25/afsk1200 (waiting)` is identified but not yet received (the machine
   has no room for more), and `?` is found but not identified yet. A signal too narrow for its name has it after the bracket.
 
-Open it before or during a capture. Its packets are in the capture like any others (`frame.interface_name == "rpps:sweep"`;
+**Tools > RPPS live spectrum (zoom)** asks for a centre and a span in MHz and shows only that, down to single bins: at 16 MHz,
+bins are 3.9 kHz, so a 0.6 MHz span is 160 columns of 4 kHz. Open either before or during a capture. Its packets are in the capture like any others (`frame.interface_name == "rpps:sweep"`;
 `rpps.spectrum.*` fields), and saved with it.
 
 **Hiding them.** Wireshark's profiles cannot set a display filter at start, so the profile **RPPS** that `rpps wireshark

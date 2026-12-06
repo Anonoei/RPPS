@@ -2,7 +2,7 @@
 
 `Spectrum` is called with each block `rx` and `monitor` receive (and the capture's PcapSink, and for `monitor` the signals it
 has found), and writes the interface `rpps:sweep` (USER1): four times a second one packet, the spectrum of the block as
-`bins` int8 dB levels relative to full scale, low to high frequency, and the signals found, each with where it is, its width and
+`out_bins` (4096) int8 dB levels relative to full scale, low to high frequency, and the signals found, each with where it is, its width and
 the profile it was identified as. RPPS's dissector (`rpps wireshark --install`) shows them and draws the window.
 """
 import struct
