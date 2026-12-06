@@ -156,11 +156,15 @@ end
 
 encaps:add(W.USER1, spec)
 
--- One spectrum at a time, live: Tools > RPPS live spectrum opens a window that shows the latest sweep as bars (x: frequency, low to
+-- One spectrum at a time, live: Tools > RPPS live spectrum opens a window that shows the latest sweep as a braille trace (x: frequency, low to
 -- high; y: dB relative to full scale), the frequencies under it, then the signals RPPS has found: [=== profile ===] where each is,
 -- "?" until identified, redrawn as each sweep arrives. A sweep has thousands of bins and the window COLS columns: each column is
--- the strongest bin it covers. Tools > RPPS live spectrum (zoom) takes a centre and a span [MHz] and shows only that, bin by bin
+-- the strongest bin it covers (two dots a column). Tools > RPPS live spectrum (zoom) takes a centre and a span [MHz] and shows only that, bin by bin
 local ROWS, COLS = 16, 160
+local BRAILLE = { [0] = { [0] = 0x01, 0x02, 0x04, 0x40 }, { [0] = 0x08, 0x10, 0x20, 0x80 } } -- (dot bits of a braille cell, [column][row])
+local function braille(mask) -- (U+2800 + mask in UTF-8: Wireshark's Lua has no utf8 library)
+    return string.char(0xE2, 0xA0 + (mask // 64), 0x80 + (mask % 64))
+end
 local sweep = { data = Field.new("rpps.spectrum.data"), bins = Field.new("rpps.spectrum.bins"), cf = Field.new("rpps.spectrum.cf"),
                 fs = Field.new("rpps.spectrum.fs"), offset = Field.new("rpps.spectrum.signal_offset"),
                 width = Field.new("rpps.spectrum.signal_width"), received = Field.new("rpps.spectrum.signal_received"),
@@ -184,35 +188,51 @@ local function render(sw, view)
     end
     if hi <= lo then hi = lo + 1 end
     local span = hi - lo
-    local cols = {} -- the strongest bin in each column; where bins are wider than columns, the nearest
-    for c = 0, COLS - 1 do cols[c] = nil end
+    local NX = COLS * 2 -- (a braille cell is 2 dots wide and 4 high: a trace at twice the columns and four times the rows)
+    local cols = {} -- the strongest bin at each dot column; where bins are wider than the dots, the nearest
     for i = 0, n - 1 do
         local f = (i + 0.5) / n * fs - fs / 2
         if f >= lo and f < hi then
-            local c = math.floor((f - lo) / span * COLS)
+            local c = math.floor((f - lo) / span * NX)
             if cols[c] == nil or sw.level[i] > cols[c] then cols[c] = sw.level[i] end
         end
     end
-    for c = 0, COLS - 1 do
+    for c = 0, NX - 1 do
         if cols[c] == nil then
-            local f = lo + (c + 0.5) / COLS * span
+            local f = lo + (c + 0.5) / NX * span
             cols[c] = sw.level[math.max(0, math.min(n - 1, math.floor((f + fs / 2) / fs * n)))]
         end
     end
     local top, bottom = -1000, 1000
-    for c = 0, COLS - 1 do
+    for c = 0, NX - 1 do
         top, bottom = math.max(top, cols[c]), math.min(bottom, cols[c])
     end
     top = math.ceil((top + 1) / 5) * 5 -- (the scale: the peak rounded up, 60 dB down at most)
     bottom = math.max(bottom, top - 60)
-    local out = {}
-    for r = ROWS, 1, -1 do
-        local cut = bottom + (top - bottom) * (r - 0.5) / ROWS
-        local line = {}
-        for c = 0, COLS - 1 do
-            line[#line + 1] = cols[c] >= cut and "#" or " "
+    local H = ROWS * 4
+    local cell = {}
+    for r = 0, ROWS - 1 do cell[r] = {} for c = 0, COLS - 1 do cell[r][c] = 0 end end
+    local function dot(x, y)
+        if x >= 0 and x < NX and y >= 0 and y < H then
+            local r, c = y // 4, x // 2
+            cell[r][c] = cell[r][c] | BRAILLE[x % 2][y % 4]
         end
-        local label = (r == ROWS) and string.format("%4d dB", top) or (r == 1 and string.format("%4d dB", bottom) or "       ")
+    end
+    local function y_of(level)
+        return math.floor((top - math.max(level, bottom)) / (top - bottom) * (H - 1) + 0.5)
+    end
+    local px, py
+    for x = 0, NX - 1 do -- (the trace: each dot column joined to the last by a line)
+        local y = y_of(cols[x])
+        local y0 = py or y
+        for yy = math.min(y0, y), math.max(y0, y) do dot(x, yy) end
+        px, py = x, y
+    end
+    local out = {}
+    for r = 0, ROWS - 1 do
+        local line = {}
+        for c = 0, COLS - 1 do line[#line + 1] = braille(cell[r][c]) end
+        local label = (r == 0) and string.format("%4d dB", top) or (r == ROWS - 1 and string.format("%4d dB", bottom) or "       ")
         out[#out + 1] = label .. " |" .. table.concat(line)
     end
     local f0, f1 = (sw.cf + lo) / 1e6, (sw.cf + hi) / 1e6

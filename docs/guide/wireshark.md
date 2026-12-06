@@ -58,7 +58,7 @@ bins are 3.9 kHz, so a 0.6 MHz span is 160 columns of 4 kHz. Open either before 
 **Hiding them.** Wireshark's profiles cannot set a display filter at start, so the profile **RPPS** that `rpps wireshark
 --install` writes (once, with no folder: into `~/.config/wireshark/profiles/RPPS`, `%APPDATA%\Wireshark\profiles\RPPS` on
 Windows; until it has run, `wireshark -C RPPS` says the profile does not exist) dims the spectrum's packets in the list, and
-has a button **RPPS packets** in the filter toolbar that hides them. To start with them hidden:
+has a button **Hide Spectrum** in the filter toolbar that hides them. To start with them hidden:
 
     wireshark -C RPPS -Y '!(frame.interface_name == "rpps:sweep")' -k -i rpps-monitor
 
