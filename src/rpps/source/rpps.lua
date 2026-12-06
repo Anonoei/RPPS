@@ -107,3 +107,63 @@ function rpps.dissector(tvb, pinfo, tree)
 end
 
 encaps:add(W.USER0, rpps)
+
+-- The spectrum `rpps extcap` records (USER1): a row of levels (rpps:spectrum), or one bin of a sweep (rpps:sweep).
+-- I/O Graph: rpps.spectrum.peak, .mean, a line each of b00..b15 (16 bands, low to high frequency), or
+-- rpps.spectrum.bin_level at an interval of 1 ms: a packet a bin, a millisecond apart, so each sweep is a spectrum
+local spec = Proto("rpps_spectrum", "RPPS spectrum")
+local s = spec.fields
+s.cf = ProtoField.double("rpps.spectrum.cf", "Centre frequency [Hz]")
+s.fs = ProtoField.double("rpps.spectrum.fs", "Sample rate [Hz]")
+s.nbins = ProtoField.uint16("rpps.spectrum.bins", "Bins")
+s.peak = ProtoField.float("rpps.spectrum.peak", "Peak [dB]")
+s.peak_freq = ProtoField.double("rpps.spectrum.peak_freq", "Peak frequency [Hz]")
+s.mean = ProtoField.float("rpps.spectrum.mean", "Mean [dB]")
+s.data = ProtoField.bytes("rpps.spectrum.data", "Bins (int8 dB, low to high frequency)")
+s.index = ProtoField.uint16("rpps.spectrum.bin", "Bin")
+s.bin_freq = ProtoField.double("rpps.spectrum.bin_freq", "Bin frequency [Hz]")
+s.bin_level = ProtoField.int8("rpps.spectrum.bin_level", "Bin level [dB]")
+local BANDS = 16
+local band = {} -- (spec.fields takes fields only: the bands are listed here)
+for k = 0, BANDS - 1 do
+    local name = string.format("b%02d", k)
+    s[name] = ProtoField.int8("rpps.spectrum." .. name, string.format("Band %d [dB]", k))
+    band[k] = s[name]
+end
+
+function spec.dissector(tvb, pinfo, tree)
+    if tvb:len() < 8 then return 0 end
+    local magic = tvb(0, 4):string()
+    pinfo.cols.protocol = "RPPS-SPEC"
+    local t = tree:add(spec, tvb())
+    if magic == "RPSP" and tvb:len() >= 40 + BANDS then
+        local n = tvb(6, 2):uint()
+        t:add(s.nbins, tvb(6, 2))
+        t:add(s.cf, tvb(8, 8))
+        t:add(s.fs, tvb(16, 8))
+        t:add(s.peak, tvb(24, 4))
+        t:add(s.peak_freq, tvb(28, 8))
+        t:add(s.mean, tvb(36, 4))
+        local bt = t:add("Bands")
+        for k = 0, BANDS - 1 do
+            bt:add(band[k], tvb(40 + k, 1))
+        end
+        local first = 40 + BANDS
+        if tvb:len() >= first + n then
+            t:add(s.data, tvb(first, n))
+        end
+        pinfo.cols.info = string.format("%.3f MHz: peak %.0f dB at %.3f MHz, mean %.0f dB", tvb(8, 8):float() / 1e6,
+                                        tvb(24, 4):float(), tvb(28, 8):float() / 1e6, tvb(36, 4):float())
+        return tvb:len()
+    elseif magic == "RPSB" and tvb:len() >= 19 then
+        t:add(s.index, tvb(6, 2))
+        t:add(s.nbins, tvb(8, 2))
+        t:add(s.bin_freq, tvb(10, 8))
+        t:add(s.bin_level, tvb(18, 1))
+        pinfo.cols.info = string.format("sweep bin %d at %.4f MHz", tvb(6, 2):uint(), tvb(10, 8):float() / 1e6)
+        return tvb:len()
+    end
+    return 0
+end
+
+encaps:add(W.USER1, spec)

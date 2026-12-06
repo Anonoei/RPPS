@@ -18,6 +18,40 @@ tshark -r all.pcapng -Y 'frame.interface_name contains "5 853.8128"' -w one.pcap
 
 --8<-- "examples/wireshark_packets.py"
 
+## From Wireshark's own interface list
+
+`rpps extcap --install` puts a small program in Wireshark's personal extcap folder (`~/.local/lib/wireshark/extcap`,
+`%APPDATA%\Wireshark\extcap`; or `--install DIR`), which runs `rpps extcap` with the Python that installed it. After a
+restart or Capture > Refresh Interfaces, **RPPS** is an interface next to your network cards: its gear icon opens a
+dialog (profile, capture file path or radio, sample rate, centre frequency, gain, message kinds, profile parameters),
+Start runs `rpps rx --pcap` into the FIFO Wireshark made, and Stop ends it. No pipe to build by hand, and the
+packets are the same ones.
+
+**RPPS monitor** is the other interface: `rpps monitor` on a capture or a radio, every signal it finds identified and
+received, each an interface of its own in the capture (`--pcap`, as above). Its dialog takes the capture or radio, rate,
+centre frequency and gain. Wireshark names an interface's options with `_` for `-` on tshark's command line:
+`-i rpps-monitor -o extcap.rpps_monitor.device:hackrf`.
+
+### The spectrum, in Wireshark's own graphs
+
+With the dialog's *Record the spectrum* (on by default), and RPPS's dissector installed (`rpps wireshark --install`), the
+capture has two more interfaces, built from the samples being received. Wireshark has no spectrum view, but its **I/O
+Graph** (Statistics > I/O Graphs) plots any numeric field, so the spectrum is fields. `rpps wireshark --install` also
+writes a Wireshark configuration profile, **RPPS** (`wireshark -C RPPS`, or Edit > Configuration Profiles), whose I/O Graph
+already has them: the sweep's graph is on, and the peak, the mean and the 16 bands are there to tick. Choose the
+interval, 1 ms, in the dialog once for the sweep (Wireshark does not keep it):
+
+- **`rpps:spectrum`**, a row about four times a second: `rpps.spectrum.peak`, `.peak_freq`, `.mean`, and 16 band levels
+  `rpps.spectrum.b00` to `b15`, low to high frequency. One graph a band, `AVG` or `MAX` at an interval of 1 s or so,
+  is the power of each part of the band over time: a channel-power view.
+- **`rpps:sweep`**, every 2 s: one spectrum as 128 packets a millisecond apart, a packet a bin. The profile's graph plots
+  `rpps.spectrum.bin_level` as `MAX` at an interval of 1 ms, and each 128 ms of the x axis is a spectrum, bin by bin
+  (set Mouse to zooms and drag over one; `rpps.spectrum.bin_freq` says each bin's frequency). Filter `frame.interface_name == "rpps:sweep"`.
+
+In the capture they are replayed, saved and filtered like any packets. Levels are dB relative to full scale (a tone of
+amplitude 1 is 0 dB). `frame.interface_name == "rpps:spectrum"` finds the rows; `!(frame.interface_name contains
+"rpps:s")` leaves them out of the packet list.
+
 ## Capture rules
 
 A profile says how each message kind becomes a packet in `"capture"` (the rules and their transforms:

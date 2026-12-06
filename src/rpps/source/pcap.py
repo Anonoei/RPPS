@@ -148,6 +148,16 @@ class PcapSink:
             self.per[name] += 1
         return self
 
+    def raw(self, name, dlt, data, t, description=None):
+        """Write bytes of any link type as a packet of the interface `name` (made on its first): what is not a frame of
+        a profile, such as the spectrum rows `rpps extcap` records (rpps.lua shows them)"""
+        key = ("raw", name, dlt)
+        i = self._ifs.get(key)
+        if i is None:
+            i = self._ifs[key] = len(self._ifs)
+            self._put(idb(dlt, name, description))
+        self._put(epb(i, t, data))
+
     def __rrshift__(self, packets):
         """packets >> sink (a list or generator of Packets)"""
         return self.write(packets)

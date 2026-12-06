@@ -1,0 +1,177 @@
+"""rpps extcap: what Wireshark asks of it (interfaces, link types, options), a capture into a FIFO, and the program it installs"""
+import os
+import shutil
+import sys
+import threading
+
+import pytest
+
+import rpps as rp
+from rpps import cli
+from rpps.source.pcap import DISSECTOR
+from rpps.cli import extcap
+
+def ask(capsys, *argv):
+    assert cli.main(["extcap", *argv]) == 0
+    return capsys.readouterr().out.splitlines()
+
+def test_it_names_its_interface_and_link_type(capsys):
+    out = ask(capsys, "--extcap-interfaces")
+    assert out[0].startswith("extcap {version=") and "interface {value=rpps}" in out[1] and "interface {value=rpps-monitor}" in out[2]
+    assert not any(l.startswith("control ") for l in out) # (no toolbar: the packets and the graphs are the interface)
+    assert ask(capsys, "--extcap-dlts", "--extcap-interface", "rpps") == ["dlt {number=147}{name=USER0}{display=RPPS packets}"]
+
+def test_its_dialog_offers_every_profile(capsys):
+    out = ask(capsys, "--extcap-config", "--extcap-interface", "rpps")
+    args = [l for l in out if l.startswith("arg ")]
+    assert [l.split("{call=--")[1].split("}")[0] for l in args] == [a[0] for a in extcap.dialog("rpps")]
+    assert "{required=true}" in args[0]
+    offered = [l.split("{value=")[1].split("}")[0] for l in out if l.startswith("value {arg=0}")]
+    import rpps as rp
+    assert "ble/adv" in offered and len(offered) == sum(len(v) for v in rp._config.ls("profile").values())
+
+def test_the_monitor_has_a_dialog_of_its_own(capsys):
+    out = ask(capsys, "--extcap-config", "--extcap-interface", "rpps-monitor")
+    calls = [l.split("{call=--")[1].split("}")[0] for l in out if l.startswith("arg ")]
+    assert calls == ["file", "device", "fs", "cf", "gain", "spectrum"] and not any(l.startswith("value ") for l in out)
+    a = extcap.parser().parse_args(["--capture", "--extcap-interface", "rpps-monitor", "--fifo", "f", "--device", "hackrf",
+                                    "--fs", "20M", "--cf", "852M"])
+    argv = extcap.capture_argv(a)
+    assert argv[:3] == ["monitor", "--device", "hackrf"] and "--out" in argv
+    assert argv[-8:] == ["--fs", "20M", "--cf", "852M", "--pcap-clock", "wall", "--pcap", "f"]
+
+def test_what_the_dialog_asks_is_an_rx_command_line():
+    a = extcap.parser().parse_args(["--capture", "--fifo", "f", "--profile", "ble/adv", "--device", "hackrf", "--fs", "4M",
+                                    "--cf", "2.402G", "--params", "a=1,b=2"])
+    assert extcap.capture_argv(a) == ["rx", "ble/adv", "--device", "hackrf", "--fs", "4M", "--cf", "2.402G",
+                                      "--param", "a=1", "--param", "b=2", "--pcap-clock", "wall", "--pcap", "f"]
+    for bad in (["--profile", "ble/adv"], ["--profile", "ble/adv", "--file", "x", "--device", "y"], ["--file", "x"]):
+        with pytest.raises(ValueError):
+            extcap.capture_argv(extcap.parser().parse_args(["--fifo", "f", *bad]))
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFOs are POSIX; Windows has a named pipe")
+def test_a_capture_goes_into_the_fifo(tmp_path):
+    call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
+    frame = call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + b"!4903.50N/07201.75W-"
+    (tmp_path/"in.bin").write_bytes(frame)
+    prm = ["--param", "centre=0", "--param", "sps=10"]
+    assert cli.main(["tx", "ax25/afsk1200", str(tmp_path/"a.cf32"), "--rate", "1200", "--in", str(tmp_path/"in.bin")] + prm) == 0
+    fifo = tmp_path/"wireshark.fifo"
+    os.mkfifo(fifo)
+    got = []
+    reader = threading.Thread(target=lambda: got.extend(r.data for r in rp.source.Pcap(fifo) if r.data[:4] != b"RPSP" and r.data[:4] != b"RPSB"))
+    reader.start()
+    assert cli.main(["extcap", "--capture", "--extcap-interface", "rpps", "--fifo", str(fifo), "--profile", "ax25/afsk1200",
+                     "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "centre=0,sps=10"]) == 0
+    reader.join(30)
+    assert got == [frame]
+
+def test_a_capture_that_asks_for_nothing_says_so(capsys):
+    assert cli.main(["extcap", "--capture", "--fifo", "f"]) == 1
+    assert "choose a profile" in capsys.readouterr().err
+    assert cli.main(["extcap", "--capture"]) == 1
+    assert cli.main(["extcap"]) == 1
+
+def test_it_installs_the_program_wireshark_runs(tmp_path, capsys):
+    assert cli.main(["extcap", "--install", str(tmp_path/"extcap")]) == 0
+    name, text = extcap.shim()
+    f = tmp_path/"extcap"/name
+    assert f.read_bytes() == text.encode() and sys.executable in text and "-m rpps extcap" in text
+    if sys.platform != "win32":
+        assert os.access(f, os.X_OK)
+
+class Block:
+    """What the capture's loop hands the spectrum: samples and where they are"""
+    def __init__(self, data, pos, fs=1e6, cf=100e6):
+        self.data = data
+        self.meta = type("Meta", (), {"pos": pos, "Fs": fs, "cf": cf})()
+
+def tone_blocks(n=8, size=65536, fs=1e6, cf=100e6, offset=140e3):
+    import numpy as np
+    t = np.arange(size * n) / fs
+    x = (0.5 * np.exp(2j * np.pi * offset * t) + 1e-3 * (np.random.default_rng(1).normal(size=t.size) + 0j)).astype(np.complex64)
+    return [Block(x[i*size:(i + 1)*size], i * size, fs, cf) for i in range(n)]
+
+def test_the_spectrum_sees_a_tone_where_it_is():
+    import numpy as np
+    from rpps.cli.extcap_spectrum import Spectrum
+    bins = Spectrum().row(tone_blocks(1)[0].data)
+    assert len(bins) == 512 and bins.argmax() in (256 + 71, 256 + 72) # 140 kHz of 1 MHz over 512 bins, from the middle
+    assert bins.max() - np.median(bins) > 40 and -10 < bins.max() < 0 # (amplitude 0.5: about -6 dB of full scale)
+
+def test_spectrum_rows_and_sweeps_are_in_the_capture(tmp_path):
+    import io, struct
+    from rpps.cli.extcap_spectrum import Spectrum, HEADER, BANDS
+    buf = io.BytesIO()
+    sink = rp.source.PcapSink(buf)
+    s = Spectrum(every=0.0, sweep_every=0.5)
+    for b in tone_blocks(8):
+        s(b, sink)
+    got = list(rp.source.Pcap(io.BytesIO(buf.getvalue())))
+    rows = [r for r in got if r.data[:4] == b"RPSP"]
+    sweeps = [r for r in got if r.data[:4] == b"RPSB"]
+    assert len(rows) >= 4 and len(sweeps) % 128 == 0 and sweeps
+    magic, ver, flags, n, cf, fs, peak, peak_hz, mean = struct.unpack_from(HEADER, rows[0].data)
+    assert (n, cf, fs) == (512, 100e6, 1e6) and abs(peak_hz - 100.14e6) < 3e3 and peak > mean
+    assert len(rows[0].data) == struct.calcsize(HEADER) + BANDS + 512
+
+@pytest.mark.skipif(shutil.which("tshark") is None, reason="tshark is not installed")
+def test_wireshark_reads_them_as_fields_for_an_io_graph(tmp_path):
+    import subprocess
+    from rpps.cli.extcap_spectrum import Spectrum
+    with rp.source.PcapSink(tmp_path/"s.pcapng") as sink:
+        s = Spectrum(every=0.0, sweep_every=0.5)
+        for b in tone_blocks(8):
+            s(b, sink)
+    run = lambda *a: subprocess.run(["tshark", "-X", f"lua_script:{DISSECTOR}", "-r", str(tmp_path/"s.pcapng"), *a], check=True,
+                                    capture_output=True, text=True).stdout.split("\n")
+    peaks = [float(x) for x in run("-Y", "rpps.spectrum.peak", "-T", "fields", "-e", "rpps.spectrum.peak") if x]
+    assert peaks and min(peaks) > -20
+    levels = [int(x) for x in run("-Y", "rpps.spectrum.bin_level", "-T", "fields", "-e", "rpps.spectrum.bin_level")[:128] if x]
+    assert len(levels) == 128 and levels.index(max(levels)) in (64 + 17, 64 + 18) # 140 kHz of 1 MHz over 128 bins
+    band = lambda k: int(run("-Y", "rpps.spectrum.peak", "-T", "fields", "-e", f"rpps.spectrum.b{k:02d}")[0])
+    assert band(10) > band(9) + 20 and band(10) > band(11) + 20 # (140 kHz of 1 MHz is bin 328 of 512: band 10 of 16)
+
+@pytest.mark.skipif(sys.platform != "win32", reason="named pipes are Windows'")
+def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
+    """What Wireshark does on Windows: it makes the pipe, the program opens it and writes"""
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateNamedPipeW.restype = wintypes.HANDLE
+    k32.CreateNamedPipeW.argtypes = [wintypes.LPCWSTR] + [wintypes.DWORD] * 6 + [wintypes.LPVOID]
+    k32.ConnectNamedPipe.argtypes = [wintypes.HANDLE, wintypes.LPVOID]
+    name = r"\\.\pipe\wireshark_extcap_rpps_test"
+    h = k32.CreateNamedPipeW(name, 0x1, 0x0, 1, 1 << 16, 1 << 16, 0, None) # (PIPE_ACCESS_INBOUND)
+    assert h not in (None, wintypes.HANDLE(-1).value)
+    call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
+    frame = call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + b"!4903.50N/07201.75W-"
+    (tmp_path/"in.bin").write_bytes(frame)
+    prm = ["--param", "centre=0", "--param", "sps=10"]
+    assert cli.main(["tx", "ax25/afsk1200", str(tmp_path/"a.cf32"), "--rate", "1200", "--in", str(tmp_path/"in.bin")] + prm) == 0
+    got = []
+    def read():
+        k32.ConnectNamedPipe(h, None)
+        got.extend(r.data for r in rp.source.Pcap(open(msvcrt.open_osfhandle(h, 0), "rb")) if r.data[:4] not in (b"RPSP", b"RPSB"))
+    reader = threading.Thread(target=read)
+    reader.start()
+    assert cli.main(["extcap", "--capture", "--extcap-interface", "rpps", "--fifo", name, "--profile", "ax25/afsk1200",
+                     "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "centre=0,sps=10"]) == 0
+    reader.join(30)
+    assert got == [frame]
+
+def test_wireshark_install_adds_the_spectrums_io_graphs_in_a_profile(tmp_path, monkeypatch):
+    import csv
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: tmp_path))
+    assert cli.main(["wireshark", "--install"]) == 0
+    graphs = cli.streams._wireshark_profile() / "io_graphs"
+    assert graphs.is_file() and tmp_path in graphs.parents
+    rows = list(csv.reader(l for l in graphs.read_text().splitlines() if not l.startswith("#")))
+    assert len(rows) == len(cli.streams.IO_GRAPHS) == 19 and all(len(r) == 10 for r in rows)
+    # (a UAT writes a quote as \x22: Wireshark read the sweep's graph so, in a run of its dialog)
+    assert rows[0][0] == "TRUE" and rows[0][2] == "frame.interface_name == \\x22rpps:sweep\\x22"
+    assert rows[0][6] == "rpps.spectrum.bin_level"
+    assert {r[6] for r in rows} >= {"rpps.spectrum.peak", "rpps.spectrum.mean", "rpps.spectrum.b00", "rpps.spectrum.b15"}
+    assert sum(r[0] == "TRUE" for r in rows) == 1 # (the sweep's: the rest to tick)
