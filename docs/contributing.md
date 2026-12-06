@@ -23,7 +23,7 @@ its page in `zensical.toml`'s nav (the build prints the list).
 ```
 git clone https://github.com/Anonoei/RPPS && cd RPPS
 python tools/builder.py -s        # pip install -e ".[dev]"
-python tools/builder.py -c        # build the C++ kernels in place (C++17; RPPS_BUILD_JOBS files at once)
+python -m rpps build               # build the C++ kernels in place (C++17; RPPS_BUILD_JOBS files at once)
 python tools/builder.py -t        # pytest
 ```
 

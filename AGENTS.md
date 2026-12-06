@@ -11,7 +11,7 @@ signal should be new definitions plus existing operators.
 
 ```
 python tools/builder.py -s      # pip install -e ".[dev]"
-python tools/builder.py -c      # build the C++ kernels in place (rpps._native)
+python -m rpps build            # build the C++ kernels in place (rpps._native), for this Python
 python -m pytest -n auto -m "not slow"                                     # what CI runs
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"    # the Python loops
 python tools/builder.py -d      # docs: API, profile pages + llms files (tools/gen_docs.py), zensical --strict

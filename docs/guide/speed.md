@@ -14,7 +14,7 @@ environment variables there are. Running a radio live (threads, gaps, several si
 
 The largest single factor is usually the native kernels (`rpps._native`): the per-sample loops and decoders run in C++
 and release the GIL. Without them RPPS runs its Python reference loops. They are built with the package; in a source
-checkout, build them with `python tools/builder.py -c`, and rebuild when an import warns that they are stale.
+checkout, build them with `python -m rpps build`, and rebuild when an import warns that they are stale.
 
 Benchmarks in a source checkout:
 

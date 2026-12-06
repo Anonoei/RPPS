@@ -109,7 +109,7 @@ def text(d):
         capped = f", capped by RPPS_SIMD={k['capped_by']}" if k["capped_by"] else ""
         out.append(f"C++ kernels: loaded, {k['level']} vector paths{capped}")
         if k["stale"]:
-            out.append(f"  stale: {k['stale']} (python tools/builder.py -c)")
+            out.append(f"  stale: {k['stale']} (python -m rpps build)")
         have = [n for n, f in k["extensions"].items() if f]
         lack = [n for n, f in k["extensions"].items() if not f]
         out.append("  CPU extensions used: " + (", ".join(have) if have else "none"))

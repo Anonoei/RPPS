@@ -1,4 +1,4 @@
-"""info, cache, bench: this machine (rpps.cli)"""
+"""info, build, cache, bench: this machine (rpps.cli)"""
 from pathlib import Path
 from .. import _env
 
@@ -50,6 +50,22 @@ def cmd_info(args):
         print("\n".join(_info.text(d)))
     return 0
 
+def cmd_build(args):
+    """Build the C++ kernels in place, for the Python that runs this (a source checkout: `csrc/` next to `src/`)"""
+    import subprocess
+    import sys
+    root = Path(__file__).resolve().parents[3]
+    if not (root / "csrc" / "rpps_native").is_dir() or not (root / "setup.py").is_file():
+        print(f"rpps build: no C++ sources next to {Path(__file__).resolve().parents[1]}: the kernels are built from a source "
+              f"checkout (git clone, pip install -e .); an installed package has them prebuilt, or runs the Python loops")
+        return 1
+    for cmd in ([sys.executable, "-m", "pip", "install", "setuptools>=77", "pybind11>=2.12"], # (build_ext runs without isolation)
+                [sys.executable, "setup.py", "build_ext", "-i"]):
+        print("Running", " ".join(cmd), flush=True)
+        if subprocess.run(cmd, cwd=root).returncode:
+            return 1
+    return subprocess.run([sys.executable, "-m", "rpps", "info"]).returncode # (the new build, in a process that loads it)
+
 def cmd_bench(args):
     """Measure this machine and report: CPU types and I/Q formats, each GPU against the CPU, a drive"""
     from rpps import _bench
@@ -63,6 +79,10 @@ def add_info(sub):
     p_info = sub.add_parser("info", help="the version, C++ kernels and CPU extensions, machine, GPU, libraries and settings")
     p_info.add_argument("--json", action="store_true", help="as JSON")
     p_info.set_defaults(fn=cmd_info)
+
+def add_build(sub):
+    p_build = sub.add_parser("build", help="build the C++ kernels in place (a source checkout), for this Python")
+    p_build.set_defaults(fn=cmd_build)
 
 def add_cache(sub):
     p_ca = sub.add_parser("cache", help="build the config snapshot and bytecode ahead, so later runs start faster")

@@ -78,6 +78,8 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+- `python -m rpps build`: builds the C++ kernels in place for the Python that runs it (a source checkout), then shows
+  `rpps info`; the stale-kernel warning names it. `tools/builder.py -c` runs it.
 - `python -m rpps info [--json]`: the version and where it is, the C++ kernels (loaded or why not, stale, vector level)
   and the CPU extensions they use, CPU and memory, GPU adapters, numpy and pysdrlib and the radio drivers, the config
   and its snapshot, the effort level and the `RPPS_*` variables set. Nothing is measured: `rpps bench` does that.
