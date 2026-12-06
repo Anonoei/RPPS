@@ -1,4 +1,4 @@
-"""cache, bench: this machine (rpps.cli)"""
+"""info, cache, bench: this machine (rpps.cli)"""
 from pathlib import Path
 from .. import _env
 
@@ -39,6 +39,17 @@ def cmd_cache(args):
     print("Used from now on (python -m rpps cache status / clear)")
     return 0
 
+def cmd_info(args):
+    """The version, the kernels and CPU extensions, the machine, GPU, libraries, config and settings: nothing measured"""
+    from rpps import _info
+    d = _info.info()
+    if args.json:
+        import json
+        print(json.dumps(d, indent=2, default=str))
+    else:
+        print("\n".join(_info.text(d)))
+    return 0
+
 def cmd_bench(args):
     """Measure this machine and report: CPU types and I/Q formats, each GPU against the CPU, a drive"""
     from rpps import _bench
@@ -47,6 +58,11 @@ def cmd_bench(args):
     if args.what in (None, "storage"):
         _bench.storage(args.path or ".")
     return 0
+
+def add_info(sub):
+    p_info = sub.add_parser("info", help="the version, C++ kernels and CPU extensions, machine, GPU, libraries and settings")
+    p_info.add_argument("--json", action="store_true", help="as JSON")
+    p_info.set_defaults(fn=cmd_info)
 
 def add_cache(sub):
     p_ca = sub.add_parser("cache", help="build the config snapshot and bytecode ahead, so later runs start faster")

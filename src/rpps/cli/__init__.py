@@ -11,6 +11,7 @@ RPPS command line interface
     python -m rpps identify <capture> --fs <Hz> [--table] [--signals 0,3] [--no-blind] [--json out.jsonl]
     python -m rpps identify <symbols.npy> [--mod qpsk] [--blind]
     python -m rpps identify <bits file> [--as bits] [--format bits|bytes|npy]
+    python -m rpps info [--json]
     python -m rpps bench [compute | storage]
     python -m rpps cache [build | status | clear]
     python -m rpps wireshark [--install [dir]]
@@ -30,7 +31,7 @@ def parser():
     sub = parser.add_subparsers(dest="cmd", required=True)
     for add in (definitions.add_ls, definitions.add_steps, definitions.add_keys, definitions.add_schema, definitions.add_show,
                 definitions.add_check, definitions.add_new, definitions.add_graph, streams.add_rx, streams.add_tx, streams.add_monitor, streams.add_record, analyze.add_survey,
-                analyze.add_identify, streams.add_wireshark, machine.add_cache,
+                analyze.add_identify, streams.add_wireshark, machine.add_info, machine.add_cache,
                 machine.add_bench, definitions.add_fmt, docs.add_docs):
         add(sub)
     return parser

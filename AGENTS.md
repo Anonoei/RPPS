@@ -20,6 +20,7 @@ python -m rpps check <profile or file.json> [--loopback]    # every mistake of a
 python -m rpps new <resource>/<name> [--from X | --type T]  # start a definition in your own directory
 python -m rpps docs [name] [--copy DIR]                    # the guides and examples, as the wheel carries them
 python -m rpps cache                # the config as one local file (slow storage); cache status / clear
+python -m rpps info                 # version, kernels and CPU extensions, machine, GPU, libraries, settings (nothing measured)
 python -m rpps bench                # measure this machine and report (CPU, GPUs, storage); changes nothing
 ```
 

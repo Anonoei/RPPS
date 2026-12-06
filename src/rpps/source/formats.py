@@ -7,16 +7,11 @@
 `rp.source.formats.ls()` lists them.
 """
 
-NEED = (0, 8, 0) # The oldest pysdrlib sources and sinks take (pyproject.toml)
+from .. import _pysdrlib
 
 def pysdrlib():
-    """The pysdrlib module, refused (ImportError) when it is older than NEED"""
-    import pysdrlib as lib
-    have = tuple(int(p) for p in lib.__version__.split(".")[:3] if p.isdigit())
-    if have < NEED:
-        raise ImportError(f"rpps needs pysdrlib >= {'.'.join(map(str, NEED))}, this is {lib.__version__} ({lib.__file__}): "
-                          f"pip install -U pysdrlib")
-    return lib
+    """The pysdrlib module, refused (ImportError) when it is older than `rpps._pysdrlib.NEED`"""
+    return _pysdrlib.check()
 
 def ls():
     """The format names pysdrlib knows"""

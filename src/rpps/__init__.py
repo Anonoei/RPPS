@@ -42,6 +42,9 @@ Slow storage: `rp.config_cache(True, disk=True)`, `python -m rpps cache`.
 __version__ = "0.9.0"
 __author__ = "Anonoei <to+dev@an0.us>"
 
+from . import _pysdrlib
+_pysdrlib.check()
+
 from . import logger
 from . import errors
 from . import events

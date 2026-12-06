@@ -79,16 +79,25 @@ def floor_dbfs_hz(x, Fs, nfft=4096, middle=0.5):
     return float(10*np.log10(np.median(fl[a:b])))
 
 
-def tone_dbfs(x, Fs, offset=0.0, span=None):
-    """The power [dBFS] of the strongest signal within `span` Hz of `offset` (default: a tenth of the band), the band's
-    noise taken out (rp.analysis.survey)"""
-    import rpps as rp
-    sv = rp.analysis.survey(np.asarray(x), Fs=Fs, more=0, baud=False)
+def tone_dbfs(x, Fs, offset=0.0, span=None, nfft=1 << 14, margin=10.0):
+    """The power [dBFS] of the strongest tone within `span` Hz of `offset` (default: a tenth of the band), the noise in its
+    bins taken out: an averaged, Hann-windowed spectrum, the peak's bins summed (survey leaves lines out: a bare tone is
+    not a signal). A peak must stand `margin` dB over the median floor, or it is no tone"""
+    x = np.asarray(x)
     span = Fs/10 if span is None else span
-    near = [s for s in sv if abs(s.peak_freq - offset) <= span and s.carrier is not None]
-    if not near:
+    w = np.hanning(nfft)
+    n = len(x)//nfft
+    if n < 1:
+        raise ValueError(f"a tone needs {nfft} samples")
+    P = np.mean(np.abs(np.fft.fft(x[:n*nfft].reshape(n, nfft)*w, axis=1))**2, axis=0)/(nfft*np.sum(w**2)) # (power a bin)
+    f = np.fft.fftfreq(nfft, 1/Fs)
+    floor = float(np.median(P))/np.log(2) # (the mean of an exponential spread: its median is ln 2 of it)
+    near = np.flatnonzero(np.abs(f - offset) <= span)
+    k = int(near[np.argmax(P[near])]) if len(near) else None
+    if k is None or P[k] < floor*10**(margin/10):
         raise ValueError(f"no tone within {units.format(span, 'Hz')} of {units.format(offset, 'Hz', sign=True)}")
-    return max(s.carrier for s in near)
+    bins = (k + np.arange(-3, 4)) % nfft # (a Hann window's main lobe is 4 bins wide)
+    return float(10*np.log10(np.sum(P[bins]) - len(bins)*floor))
 
 
 def _report(lv, src):

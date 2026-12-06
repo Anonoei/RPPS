@@ -78,6 +78,9 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+- `python -m rpps info [--json]`: the version and where it is, the C++ kernels (loaded or why not, stale, vector level)
+  and the CPU extensions they use, CPU and memory, GPU adapters, numpy and pysdrlib and the radio drivers, the config
+  and its snapshot, the effort level and the `RPPS_*` variables set. Nothing is measured: `rpps bench` does that.
 - The wheel carries the guides and examples: `rpps docs` lists, prints or copies them.
 - `rpps new <resource>/<name>` starts a definition in your own directory: a child of one there is (`--from`), or the
   required keys of its kind to fill in (`--type`).
@@ -218,6 +221,9 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- An old or missing pysdrlib is refused when `rpps` is imported, naming what to install (it was `cannot import name
+  'units'` from the first module that wanted it).
+- `projects/reference/power.py tone` measures its tone from an averaged spectrum: the survey leaves bare tones out.
 - `survey` and the finder reported a bare tone that fell between two bins as a signal a few bins wide, and not one on
   a bin: neither is reported (lines are not signals).
 - `rp.sync.SpreadSync` (the chip alignment in the 802.11b and 802.15.4 profiles) is 3 to 6 times as fast: it correlates

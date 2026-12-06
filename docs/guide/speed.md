@@ -132,6 +132,7 @@ Where a GPU pays differs from one machine to the next. `bench` measures yours in
 changes nothing:
 
 ```
+python -m rpps info                           # what is installed: kernels, CPU extensions, GPU, workers (measures nothing)
 python -m rpps bench                          # everything below
 python -m rpps bench compute                  # the CPU and GPUs only
 python -m rpps bench storage --path /data     # one drive only
