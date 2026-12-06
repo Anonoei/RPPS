@@ -1,0 +1,18 @@
+{
+  "type": "additive",
+  "comment": [
+    "NR's PBCH payload scrambling (38.212 7.1.2): the 32 interleaved bits XORed with c(j + v M), M = 29, c the Gold",
+    "sequence of the cell id; the half frame bit and the SFN's 2nd and 3rd LSBs are not scrambled and the sequence",
+    "does not advance over them (positions 0, 6 and 24 of the interleaved word). v: the SFN's 3rd and 2nd LSBs"
+  ],
+  "ref": "3GPP TS 38.212 7.1.2",
+  "tags": ["nr"],
+  "params": {
+    "pci": {"comment": "physical cell id", "example": 17},
+    "v": {"default": 0, "comment": "the SFN's 3rd and 2nd LSBs (0-3)"}
+  },
+  "sequence": {"name": "lte_gold", "args": {"c_init": {"param": "pci"}}},
+  "period": 32,
+  "pass": [0, 6, 24],
+  "offset": {"expr": "29*v"}
+}

@@ -6,12 +6,19 @@ Each profile's "requires" (config/profile, rpps.profile) says, as expressions ov
                   given to the Decoder, or measured
     Fs            the sample rate it receives at
     bw            the bandwidth of the channel it takes
+    min_bw        the narrowest a signal of it measures (optional: broadcast OFDM, which always fills its channel)
+    sps           samples a symbol of its input, where the profile has no `sps` param (its choices differ)
     min_samples   enough samples for one message
     input         "baseband" (complex samples of the channel, default) or "audio" (an FM channel's audio: AX.25)
     from_cf       params that follow from the signal's centre frequency `cf` (BLE's advertising channel, NR's fc)
 
     rp.profile.info("dvbs2/normal", baud=27.5e6).requires["Fs"]      # 110e6 at 4 samples a symbol
     [i.name for i in rp.profile.catalogue() if i.requires["Fs"] and i.requires["Fs"] <= 20e6]
+
+They are written by hand: nothing works them out. A profile may leave any of them out, and rp.profile.Decoder then makes
+do: without `Fs` the profile takes the samples at the rate the front end gives (about 3 x `bw`), without `bw` its channel
+is `Fs` wide (all the samples hold, without either), without `min_samples` a good message counts as "locked" for the
+Decoder's WINDOW_S and a search holds no length against the signal. A shipped profile says them all.
 
 Any other key is a ConfigError (a misspelt one would otherwise read as "says nothing"), as is an `input` not listed or a
 `from_cf` param the profile doesn't declare.
@@ -24,7 +31,7 @@ They narrow a search, too: what a signal was measured to be rules out the profil
 
     baud      the measured symbol rate: a profile whose rate is set takes it within `tol`; an open one takes any
     bw        the measured width: no wider than the profile's channel (`tol` over); narrower is fine (a burst, a pulse
-              that doesn't fill it)
+              that doesn't fill it) down to min_bw, where the profile says one: no wide mode search on a narrow carrier
     Fs        the rate of the samples there are: they must hold the profile's channel (what rp.profile.Decoder needs)
     seconds   how long the samples there are last: at least a message's worth (min_samples). Worst case: a profile
               whose frames vary (DVB-S2's short frames) can decode from less, so a search that may see those leaves it out
@@ -41,12 +48,13 @@ A choice is compared by its field of that name (else "constellation" for a mod, 
 "8psk", 9600, "0p20", "rrc/0p20".
 
 A search also tries no branch twice. The params a profile's "detect" searches or learns are left to it (`variants`: one
-candidate, not one a value), and a profile marked "blind": false, whose signals another finds itself (dvbt/native beside
+candidate, not one a value), and a profile marked "identify": false, whose signals another finds itself (dvbt/native beside
 dvbt/auto), isn't one of `candidates`' unless named; it loads by name as any does.
 """
 import itertools
 import math
 import re
+from pysdrlib import units
 
 from .. import _config
 from ..errors import ConfigError
@@ -55,7 +63,7 @@ from . import settings
 from .._sentinel import SENTINEL
 
 KEYS = ("baud", "Fs", "bw", "min_samples") # Every profile's requires has these, in this order (each may use those before)
-OTHER = ("input", "from_cf", "comment")
+OTHER = ("min_bw", "input", "from_cf", "sps", "comment")
 INPUTS = ("baseband", "audio")
 FIELDS = {"mod": ("mod", "constellation"), "rolloff": ("rolloff", "pulse"), # What a param can be picked by ("from"),
           "baud": ("baud",), "bw": ("bw",), "cf": ("cf",)}                  # and the fields a choice says it in
@@ -84,7 +92,7 @@ class ProfileInfo:
 
     def __repr__(self):
         r = self.requires
-        rate = "any rate" if r["baud"] is None else f"{r['Fs']/1e6:g} MS/s"
+        rate = "any rate" if r["Fs"] is None else f"{units.format(r['Fs'], 'S/s')}"
         return f"<ProfileInfo {self.name}: {rate}, {r['input']}>"
 
 def requirements(req, values, baud=None, name="profile"):
@@ -116,6 +124,14 @@ def requirements(req, values, baud=None, name="profile"):
             val = float(val)
         out[k] = val
         v[k] = val
+    e = req.get("sps") # (samples a symbol of the input, for a profile with no "sps" param)
+    out["sps"] = None if e is None else float(_config.evaluate(e, v, f"{name} requires") if isinstance(e, str) else e)
+    try:
+        e = req.get("min_bw")
+        e = _config.evaluate(e, v, f"{name} requires") if isinstance(e, str) else e
+        out["min_bw"] = None if e is None else float(e)
+    except TypeError: # Waits for a baud not given
+        out["min_bw"] = None
     return out
 
 def _definition(name):
@@ -170,15 +186,17 @@ def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTIN
             r = info(name, baud=baud, **params).requires
     if bw is not None and r["bw"] is not None and float(bw) > r["bw"]*(1 + tol):
         return f"its channel is {r['bw']:g} Hz wide, not {float(bw):g}"
+    if bw is not None and r["min_bw"] is not None and float(bw) < r["min_bw"]:
+        return f"it measures at least {r['min_bw']:g} Hz wide, not {float(bw):g}"
     if Fs is not None and r["bw"] is not None and float(Fs) < r["bw"]:
         return f"it needs {r['bw']:g} Hz of channel, samples at {float(Fs):g} hold less"
-    if seconds is not None and r["Fs"] is not None and float(seconds)*r["Fs"] < r["min_samples"]:
+    if seconds is not None and r["Fs"] is not None and r["min_samples"] is not None and float(seconds)*r["Fs"] < r["min_samples"]:
         return f"a message takes {r['min_samples']/r['Fs']:g} s, there are {float(seconds):g}"
     return None
 
 def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTINEL, limit=64, measured=None):
     """[(name, params)]: each variant (rp.profile.variants) of each profile (`names`, or every blind one but those
-    marked "blind": false) a signal measured so may be (`fits`), in name order, the defaults of each first. `baud` and
+    marked "identify": false) a signal measured so may be (`fits`), in name order, the defaults of each first. `baud` and
     `bw` also pick the params that say so, beside what `measured` gives (`matched`)"""
     if tol is SENTINEL:
         tol = settings.catalogue.TOL
@@ -187,13 +205,13 @@ def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None
             if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, **v) is None]
 
 def unreachable(name):
-    """Why a blind search (rp.analysis.profile) can never name profile `name`: a str, or None when it may. A search
+    """Why a blind search (rp.analysis.identify.signals) can never name profile `name`: a str, or None when it may. A search
     names a profile by its codes, found on the symbols; by running it where it finds its own frames by a header's
     preamble; or by running it at its own rate, when "requires" fixes baud, Fs and bw. Only what the definition makes
     certain is said: one run either way is still named only when a check of its own passes"""
     obj = _definition(name)
-    if obj.get("blind") is False:
-        return 'it says "blind": false'
+    if obj.get("identify") is False:
+        return 'it says "identify": false'
     def flat(steps):
         for s in steps:
             yield s
@@ -231,14 +249,14 @@ def rolloffs(names=None):
     return sorted(out)
 
 def _names():
-    """The profiles a search tries: every blind one (no made-up ones; the selected tags) but those marked "blind": false"""
+    """The profiles a search tries: every blind one (no made-up ones; the selected tags) but those marked "identify": false"""
     names = [f"{family}/{mode}" for family, modes in sorted(ls(blind=True).items()) for mode in modes]
     return [n for n in names if _searched(n)]
 
 def _searched(name):
-    """Whether a search tries a profile: not one marked "blind": false (another that detects its choices covers it)"""
+    """Whether a search tries a profile: not one marked "identify": false (another that detects its choices covers it)"""
     try:
-        return _definition(name).get("blind", True)
+        return _definition(name).get("identify", True)
     except Exception: # (one that doesn't read is the candidates' to pass over)
         return True
 
@@ -259,11 +277,12 @@ def lineage(name):
 
 def variants(name, limit=64, detected=False, measured=None):
     """The param values a blind search tries for a profile: every combination of the choices of its params (but those
-    marked "blind": false, and those its "detect" searches or learns itself: left unset, the profile finds them), the
+    marked "identify": false, and those its "detect" searches or learns itself: left unset, the profile finds them), the
     defaults first, at most `limit` of them; [{}] for a profile with none to try. A variant is `load(name, **v)`.
     detected: with the params it detects too, as `check` loads every one. measured: what the signal was measured to be
-    (`matched`): a param it picks has that one value, even one marked "blind": false"""
+    (`matched`): a param it picks has that one value, even one marked "identify": false"""
     obj = _definition(name)
+    check_from(obj, f"profile/{name}")
     decl, found = obj.get("params") or {}, set()
     if not detected and (spec := obj.get("detect")):
         learn = spec.get("learn") or []
@@ -271,7 +290,7 @@ def variants(name, limit=64, detected=False, measured=None):
                  *(p for rule in ([learn] if isinstance(learn, dict) else learn) for p in rule.get("params") or ())}
     picked = {k: v for k, v in _matched(decl, measured or {}).items() if k not in found}
     axes = [k for k, spec in decl.items() if isinstance(spec, dict) and spec.get("choices")
-            and spec.get("blind", True) and k not in found and k not in picked]
+            and spec.get("identify", True) and k not in found and k not in picked]
     return [{**v, **picked} for v in combinations(decl, axes, limit)]
 
 def matched(name, measured):
@@ -281,6 +300,10 @@ def matched(name, measured):
     obj = _definition(name)
     check_from(obj, f"profile/{name}")
     return _matched(obj.get("params") or {}, measured)
+
+def searched(name):
+    """The params a profile's "detect" finds on the samples (so nothing measured picks them)"""
+    return set((_config.read(_config.find("profile", name)).get("detect") or {}).get("params") or ())
 
 def picked(name):
     """{param: measurement}: the params of profile `name` a measurement picks (those that say "from")"""

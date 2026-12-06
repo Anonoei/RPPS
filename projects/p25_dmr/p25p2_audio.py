@@ -1,12 +1,15 @@
 """P25 phase 2 voice to audio for calls that are not encrypted: one logical channel (slot) of a TDMA carrier -> half-rate vocoder (p25p2_voice.py) -> a WAV file
 
-    python projects/p25_dmr/p25p2_audio.py data/survey/w852.7.cf64 --fs 4 --cf 852.7 --freq 853.5625 --wacn 0xbee00 --sysid 0x8d0 --nac 0x8d1 --wav out.wav
+    python projects/p25_dmr/p25p2_audio.py data/survey/w852.7.cf32 --fs 4M --cf 852.7M --freq 853.5625M --wacn 0xbee00 --sysid 0x8d0 --nac 0x8d1 --wav out.wav
 
 Per carrier: the slots are decoded (p25p2.py), each logical channel's calls are found from the MAC PTT / Group Voice Channel User messages and the ESS, and the voice frames of a call are decoded only when its algorithm
 ID says unencrypted (0x80). Anything else is reported and skipped; no key is used or attempted. Output: 8 kS/s mono 16-bit WAV, written locally. The half-rate decoder has not been verified on speech (no clear
 phase 2 call has been recorded yet). Meant to be upstreamed into RPPS.
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import mhz, seconds  # noqa: E402
 import rpps as rp
 from collections import Counter
 
@@ -17,7 +20,7 @@ import p25p2_voice
 
 
 def decode_file(path, fs, cf, freq, wacn, sysid, nac, seconds, ppm=15.0):
-    x = np.fromfile(path, np.complex64, count=int(fs*seconds))
+    x = capture_file.load(path, seconds, fs)
     z = p25p2.baseband48(x, fs, cf, freq*(1 + ppm*1e-6))
     off, mag = p25p2.carrier_offset(z)
     z = z*np.exp(-2j*np.pi*off*np.arange(len(z))/48000)
@@ -39,9 +42,9 @@ def decode_file(path, fs, cf, freq, wacn, sysid, nac, seconds, ppm=15.0):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--fs", type=float, required=True, help="[MS/s]"); ap.add_argument("--cf", type=float, required=True, help="[MHz]"); ap.add_argument("--freq", type=float, required=True)
+    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="[Hz, as 409M]"); ap.add_argument("--freq", type=mhz, required=True)
     ap.add_argument("--wacn", type=lambda s: int(s, 0), required=True); ap.add_argument("--sysid", type=lambda s: int(s, 0), required=True); ap.add_argument("--nac", type=lambda s: int(s, 0), required=True)
-    ap.add_argument("--seconds", type=float, default=30.0); ap.add_argument("--wav")
+    ap.add_argument("--seconds", type=seconds, default=30.0); ap.add_argument("--wav")
     a = ap.parse_args(argv)
     dec = decode_file(a.file, a.fs*1e6, a.cf*1e6, a.freq*1e6, a.wacn, a.sysid, a.nac, a.seconds)
     print("slots:", dict(dec.stats))

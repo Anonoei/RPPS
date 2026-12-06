@@ -2,7 +2,7 @@
 
     python projects/reference/polarization.py h.sigmf v.sigmf               # two recordings, one per feed
     python projects/reference/polarization.py h.sigmf                       # one: the feed its receive chain names
-    python projects/reference/polarization.py --record cap --freq 1000 --fs 20 --names H V   # two channels of one radio
+    python projects/reference/polarization.py --record cap --freq 1000M --fs 20M --names H V   # two channels of one radio
 
 One feed shows one polarization: what a single capture says about a signal's is only the feed it came through (the
 chain's `polarization`, from pysdrlib's receive context). Two feeds at once (a dual-output LNB on a two-channel radio,
@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 import numpy as np
+from pysdrlib import units
 
 ONE_FEED_DB = 10.0  # a carrier more than this over the other feed's copy is on one feed
 REUSE_COH = 0.5     # on both feeds, less of it coherent than this: two carriers
@@ -71,8 +72,9 @@ class Pol:
 def spectra(xa, xb, Fs, nfft):
     """(S_aa, S_bb, S_ab, floor_a, floor_b, M): averaged auto and cross spectra (power per Hz, fftshifted) over M
     frames that don't overlap (so the noise's cross term has exactly 1/M of S_aa S_bb), and each feed's noise floor
-    (rp.analysis.spectrum.find's)"""
-    from rpps.analysis.spectrum.find import _hann_win, fit_floor
+    (rp.analysis.spectrum.boxes')"""
+    from rpps.analysis.spectrum.boxes import fit_floor
+    from rpps.analysis.spectrum.boxes.frames import _hann_win
     M = min(len(xa), len(xb))//nfft
     if M < 8:
         raise ValueError(f"{min(len(xa), len(xb))} samples make {M} frames of {nfft}: need 8 or more")
@@ -212,9 +214,10 @@ def polarization(a, b, signals=None, Fs=None, cf=None, samples=2**20, nfft=None,
 def record(prefix, freq, Fs, seconds, gain=0.4, names=None):
     """Record channels 0 and 1 of one radio (radio_io: $RPPS_RADIO, PYSDRLIB_REMOTE) into `prefix`.<name>.sigmf, each
     with its channel's receive context. names: the feed on each channel ("H", "V"), set as its chain's polarization"""
-    import rpps as rp
+    import pysdrlib
+    from pysdrlib.file import sigmf
     import radio_io
-    sdr = radio_io.open_radio(cf=freq, fs=Fs, gain=gain)
+    sdr = radio_io.open_radio(cf=freq, fs=Fs)
     try:
         if sdr.caps.channels.get("rx", 1) < 2:
             raise RuntimeError(f"{sdr.NAME} has one receive channel: two feeds need two")
@@ -226,56 +229,36 @@ def record(prefix, freq, Fs, seconds, gain=0.4, names=None):
             radio_io.set_gain(sdr, gain, channel=ch)
         if names:
             _set_feeds(sdr, names)
-        sdr.start_rx(channels=(0, 1))
-        sdr.flush()
-        want, n = int(seconds*Fs), 0
-        tags = names or ("a", "b")
-        paths = [f"{prefix}.{t}.sigmf" for t in tags]
-        sinks = [rp.source.SigMFSink(p, Fs=sdr.get_rx_sample_rate(), cf=sdr.get_rx_freq(), context=sdr.get_rx_context(ch))
-                 for ch, p in enumerate(paths)]
-        try:
-            while n < want:
-                x = sdr.read(min(2**17, want - n), timeout=3.0, channel=(0, 1))
-                for s, row in zip(sinks, x):
-                    s.write(row)
-                n += x.shape[1]
-        finally:
-            for s in sinks:
-                s.close()
-        sdr.stop_rx()
+        done = pysdrlib.record(sdr, f"{prefix}.sigmf", "cf32", samples=int(seconds*Fs), channel=(0, 1), timeout=3.0)
     finally:
         sdr.close()
+    paths = [f"{prefix}.{t}.sigmf" for t in names or ("a", "b")]
+    for part, path in zip(done.channels, paths): # pysdrlib names them by channel: ours by feed
+        for written, wanted in zip(sigmf.paths(part.path), sigmf.paths(path)):
+            written.replace(wanted)
     return paths
 
 
 def _set_feeds(sdr, names):
-    """Each channel gets a chain naming its feed (`Chain(channel=)`: a B210's two channels both call their port RX2),
-    the radio's own chain for that port kept with its polarization set"""
-    import dataclasses
-    from pysdrlib.base import caps
-    chains = list(sdr.get_chains() or [])
-    out = [c for c in chains if c.direction != "rx" or c.channel not in (0, 1)]
+    """Name the feed on each channel: the polarization of the chain it goes through, the rest of the chain kept"""
     for ch, pol in enumerate(names):
-        port = sdr.get_rx_antenna(ch)
-        mine = next((c for c in chains if c.direction == "rx" and c.port in (port, None) and c.channel in (ch, None)), None)
-        out.append(dataclasses.replace(mine, port=port, channel=ch, polarization=pol) if mine else
-                   caps.Chain(direction="rx", port=port, channel=ch, polarization=pol))
-    sdr.set_chains(out)
+        sdr.set_rx_chain(ch, polarization=pol)
 
 
 def main():
     import argparse
-    import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E401,E402,F401
+    import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E401,E402,F401
+    from quantities import count, mhz, seconds
     import rpps as rp
     ap = argparse.ArgumentParser(description="Which feed each carrier of a two-feed capture is on")
     ap.add_argument("files", nargs="*", help="one SigMF recording per feed (one: its feed from its receive chain)")
     ap.add_argument("--names", nargs=2, help="the feeds' names (H V, RHCP LHCP), when the recordings don't say")
-    ap.add_argument("--samples", type=int, default=2**20, help="samples read from each feed (default 1048576)")
+    ap.add_argument("--samples", type=count, default=2**20, help="samples read from each feed (default 1048576)")
     ap.add_argument("--record", metavar="PREFIX", help="record two channels of the radio first (PREFIX.<name>.sigmf)")
-    ap.add_argument("--freq", type=float, help="centre frequency over the air [MHz] (--record)")
-    ap.add_argument("--fs", type=float, default=20.0, help="sample rate [MS/s] (--record, default 20)")
-    ap.add_argument("--seconds", type=float, default=0.5, help="seconds to record (--record, default 0.5)")
-    ap.add_argument("--gain", type=float, default=0.4, help="receive gain, a fraction of the radio's range (--record)")
+    ap.add_argument("--freq", type=mhz, help="centre frequency over the air [Hz, as 409M] (--record)")
+    ap.add_argument("--fs", type=mhz, default=20.0, help="sample rate [samples/s] (--record, default 20M)")
+    ap.add_argument("--seconds", type=seconds, default=0.5, help="how long to record (--record, default 0.5)")
+    ap.add_argument("--gain", type=units.parse_gain, default=0.4, help="receive gain: a fraction of the radio's range, decibels (30dB) or auto (--record)")
     a = ap.parse_args()
     files = list(a.files)
     if a.record:

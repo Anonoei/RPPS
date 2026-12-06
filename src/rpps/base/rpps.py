@@ -108,7 +108,53 @@ class Pipe:
     __array_ufunc__ = None # numpy defers to the operators here instead of broadcasting over the object
     CATEGORY = None # The rpps.base.types.Category of what it does (stages without one count as SIGNAL)
     SCOPE = STREAM  # STREAM or FRAME: where its state lives (see above)
+    STREAM_FLAGS = () # Attributes that say a stream (or frame) is starting: a runner's reset() puts them back as built
     SCOPE_NEEDS = () # FRAME only while a control drives these parameters (a scrambler restarts at a frame start by `length`)
+
+    # --- What runners, profiles and the parallel runner ask of an operator: override what applies ---
+    CONTROLS = {}        # {parameter of `control`: "live" | "restart"} a profile's headers may set
+    EMITS = False        # Its frames are messages (rpps.profile.message)
+    check_name = None    # The check behind a message's crc_ok (Message.check)
+    DECODE_GIVES = None  # The representation decoding gives, when its category doesn't tell (rpps.profile "class" steps)
+    BATCH = None         # How frames share a call: "moves", "anywhere" or "rows" (rpps.profile.batch), None: one at a time
+    # Optional, with no default, as having them is the point: batch_key and decode_words (many words a call), kernel
+    # (rpps.base.kernel, the parallel region) and device_form (rpps.base.device, many channels on a GPU)
+
+    def control(self, **params):
+        """Set parameters of CONTROLS from this point of the stream on; an operator without any ignores it"""
+
+    @property
+    def controllable(self):
+        """Whether `control` does anything"""
+        return type(self).control is not Pipe.control
+
+    def mark_frame(self):
+        """A frame starts here, for an operator that cares"""
+        if "frame" in self.CONTROLS:
+            self.control(frame=True)
+
+    def pos_rate(self, decode):
+        """Output items per input item, decoding (or processing) or encoding; None: it can't say before it runs"""
+        return None
+
+    def params_snapshot(self):
+        """The operator's attributes, for `params_restore` after a re-run. Shallow: `control` and processing must rebind a
+        container they change, or the class override this and `params_restore`"""
+        d = dict(getattr(self, "__dict__", {}))
+        for cls in type(self).__mro__:
+            for k in getattr(cls, "__slots__", ()):
+                if k not in ("__dict__", "__weakref__") and hasattr(self, k):
+                    d.setdefault(k, getattr(self, k))
+        return d
+
+    def stream_flags(self):
+        """The part of a `params_snapshot` that says a stream is starting (STREAM_FLAGS), for a runner's reset()"""
+        return {k: getattr(self, k) for k in self.STREAM_FLAGS if hasattr(self, k)}
+
+    def params_restore(self, saved):
+        """Put back what `params_snapshot` or `stream_flags` gave"""
+        for k, v in saved.items():
+            setattr(self, k, v)
 
     def takes(self, encode):
         """The representations (rpps.base.types.Rep) this accepts to encode (True) or decode (False); None: not checked"""
@@ -188,8 +234,8 @@ class Pipeline(Pipe):
         return self.decode(data)
 
     def __radd__(self, data):
-        from .data import _Data
-        if not isinstance(data, _Data):
+        from .data import DataBlock
+        if not isinstance(data, DataBlock):
             return NotImplemented
         out, split = [data], False
         for it in self.items:
@@ -219,6 +265,8 @@ class Stage(Pipe):
     CSI = False # A stage that estimates or uses the channel: `meta.csi` in and out, as the weights (Data.csi)
     WEIGHTS = False # A stage that knows or keeps its symbols' reliability: `step` finds the input's in `meta.weights`
     # (None: all alike) and leaves the output's there, one per item (Data.weights)
+    FAILED = False # A stage that holds back or drops bits a decoder gave: `step` finds the input's mask in `meta.failed`
+    # (None: nothing failed) and leaves the output's there, one per item (Data.failed)
 
     def new_state(self, meta):
         """Create this stage's carried state"""
@@ -234,8 +282,8 @@ class Stage(Pipe):
         return {Rep.SAMPLES, Rep.SYMBOLS}
 
     def __radd__(self, data):
-        from .data import _Data
-        if not isinstance(data, _Data):
+        from .data import DataBlock
+        if not isinstance(data, DataBlock):
             return NotImplemented
         return data.apply(self)
 
@@ -282,9 +330,9 @@ class Tee(Pipe):
         return "Tee(" + ", ".join(f"{k}={v}" for k, v in self.branches.items()) + ")"
 
     def __radd__(self, data):
-        from .data import _Data
+        from .data import DataBlock
         from .meta import Stream
-        if not isinstance(data, _Data):
+        if not isinstance(data, DataBlock):
             return NotImplemented
         parent = data.meta.stream
         subs = parent.states.get(self)
@@ -316,7 +364,7 @@ class PerChannel(Pipe):
         if not ops:
             raise ValueError("PerChannel needs an operator")
         self.ops = ops
-        self.CATEGORY = getattr(ops[0], "CATEGORY", None)
+        self.CATEGORY = ops[0].CATEGORY
 
     def __str__(self):
         return f"PerChannel({', '.join(str(o) for o in self.ops)})"
@@ -325,8 +373,7 @@ class PerChannel(Pipe):
         return self.ops[0].takes(encode)
 
     def pos_rate(self, decode):
-        f = getattr(self.ops[0], "pos_rate", None)
-        return None if f is None else f(decode)
+        return self.ops[0].pos_rate(decode)
 
     def streams(self, data):
         """The channels' streams in data's stream, None before it ran there"""
@@ -342,9 +389,9 @@ class PerChannel(Pipe):
         return self._each(data, lambda d, op: d / op)
 
     def _each(self, data, apply):
-        from .data import _Data
+        from .data import DataBlock
         from .meta import Stream
-        if not isinstance(data, _Data):
+        if not isinstance(data, DataBlock):
             return NotImplemented
         x = np.asarray(data.data)
         if x.ndim != 2 or (len(self.ops) > 1 and x.shape[1] != len(self.ops)):

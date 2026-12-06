@@ -1,4 +1,10 @@
-"""Burst time plans: when, and on which carrier, each burst of a TDMA / MF-TDMA return link is, and what it is
+"""Plans: what is sent when, and with which fields. Two kinds of definition:
+
+  - a burst time plan ("base": "plan", described below), for TDMA / MF-TDMA bursts;
+  - a periodic plan ("base": "periodic", rpps.plan.periodic): rules over a frame count, for the transmitter of a profile
+    that ends in branches.
+
+Burst time plans: when, and on which carrier, each burst of a TDMA / MF-TDMA return link is, and what it is
 
 A plan is what a network's controller tells its terminals (DVB-RCS2's SCT, FCT2, BCT and TBTP2, ETSI EN 301 545-2
 clause 6.2.2; DVB-RCS's SCT/FCT/TCT/TBTP, EN 301 790): RPPS holds it in that model, whatever it came from.
@@ -25,8 +31,10 @@ seconds). Where a plan comes from:
   - a definition, `config/plan/<family>/<name>.json`, of the same model (a standard's fixed structure, a test, a plan
     `rp.analysis.burst` learned from detected bursts): `rp.plan.load("demo/mftdma")`
 
-Hopping: a sequence's `hop` ({"channels": [Hz, ...], "carrier": "(k*hop + f) % 37", "params": {"hop": 7}}, or
-"algorithm": "ble_csa1") moves each frame's centre to a channel, superframe by superframe; a train (bursts at a fixed
+Hopping: a sequence's `hop` ({"channels": [Hz, ...], "carrier": "(k*hop + f) % 37", "params": {"hop": 7}})
+moves each frame's centre to a channel, superframe by superframe (a channel map's remapping is an expression too:
+"((k+1)*hop) % 37 if ((k+1)*hop) % 37 in used else used[(((k+1)*hop) % 37) % len(used)]", Bluetooth LE's selection #1,
+"used" a list among the params); a train (bursts at a fixed
 spacing for a while, then a long pause) is a superframe whose frames start where the train's bursts do: a frame's
 "repeat": n and "every": ticks make n frames that far apart.
 
@@ -117,39 +125,18 @@ class Sequence:
 class Hop:
     """Frequency hopping: each frame's centre moved to one of `channels` (Hz from the sequence's centre), the channel
     an expression of the superframe's index `k` (superframes since the sequence's `count`) and the frame number `f`
-    (`"carrier": "(k*hop) % 37"`, the hop's params in scope), or a registered algorithm (`"algorithm": "ble_csa1"`)"""
-    def __init__(self, channels, carrier=None, algorithm=None, params=None):
+    (`"carrier": "(k*hop) % 37"`, the hop's params in scope)"""
+    def __init__(self, channels, carrier=None, params=None):
         self.channels = [float(c) for c in channels]
-        self.carrier, self.algorithm, self.params = carrier, algorithm, dict(params or {})
-        if not self.channels or (carrier is None) == (algorithm is None):
-            raise ConfigError("plan hop: channels, and a carrier expression or an algorithm (one of the two)")
-        if algorithm is not None and algorithm not in HOPS:
-            raise ConfigError(f"plan hop: no algorithm {algorithm!r} (have {sorted(HOPS)})")
+        self.carrier, self.params = carrier, dict(params or {})
+        if not self.channels or carrier is None:
+            raise ConfigError("plan hop: needs channels and a carrier expression")
 
     def index(self, k, f):
-        if self.algorithm is not None:
-            return int(HOPS[self.algorithm](k, f, len(self.channels), **self.params)) % len(self.channels)
         return int(_config.evaluate(str(self.carrier), {**self.params, "k": int(k), "f": int(f)}, "plan hop")) % len(self.channels)
 
     def offset(self, k, f):
         return self.channels[self.index(k, f)]
-
-HOPS = {}
-
-def hop_algorithm(name):
-    """Register a hopping algorithm: fn(k, f, n_channels, **params) -> channel index"""
-    def deco(fn):
-        HOPS[name] = fn
-        return fn
-    return deco
-
-@hop_algorithm("ble_csa1")
-def _ble_csa1(k, f, n, hop=5, used=None):
-    """Bluetooth LE channel selection #1 (Core Vol 6 Part B 4.5.8.2): unmapped = (k+1)*hop mod 37 for connection event k
-    (the last unmapped channel starting at 0); a channel the map does not use is remapped to used[unmapped mod #used]"""
-    unmapped = ((int(k) + 1)*int(hop)) % 37
-    used = list(range(37)) if used is None else sorted(int(u) for u in used)
-    return unmapped if unmapped in used else used[unmapped % len(used)]
 
 @dataclass
 class Window:
@@ -308,7 +295,9 @@ class Plan:
             hop = None
             if v.get("hop"):
                 h = v["hop"]
-                hop = Hop(h["channels"], h.get("carrier"), h.get("algorithm"), h.get("params"))
+                if set(h) - {"channels", "carrier", "params"}:
+                    raise ConfigError(f"plan {name}: a hop takes channels, carrier and params, not {sorted(set(h) - {'channels', 'carrier', 'params'})}")
+                hop = Hop(h["channels"], h.get("carrier"), h.get("params"))
             seqs[int(k)] = Sequence(int(k), int(round(num(v.get("start", 0), "start"))), int(round(num(v["duration"], "duration"))),
                                     num(v.get("centre", 0), "centre"), int(v.get("count", 0)), frames, hop)
         p = Plan(num(clock, "clock"), tx, fts, seqs, name=name)
@@ -329,21 +318,34 @@ class Plan:
                 "sequences": {str(s.id): {"start": s.start, "duration": s.duration, "centre": s.centre, "count": s.count,
                                           "frames": [{"type": f.type, "start": f.start, "offset": f.offset} for f in s.frames],
                                           **({"hop": {"channels": list(s.hop.channels), "carrier": s.hop.carrier,
-                                                      "algorithm": s.hop.algorithm, "params": dict(s.hop.params)}}
+                                                      "params": dict(s.hop.params)}}
                                              if s.hop is not None else {})}
                               for s in self.sequences.values()}}
 
 
 from .air import Builder # (after Plan: a builder makes one)
+from .periodic import PeriodicPlan
 
-DOMAIN = _config.register_domain("plan", {"plan": Plan.load, "builder": Builder.load})
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("plan", {"clock": "float|int ticks a second", "frame_types": "dict", "sequences": "dict", "tx_types": "dict",
+    "assignments": "list|dict"}, None, "plan")
+_config.declare_definition("plan", {"clock": "float|int", "reference": "dict", "sections": "dict", "tables": "dict"}, None, "builder")
+_config.declare_definition("plan", {"rules": "list! what each frame holds", "counters": "dict from the frame number k",
+    "values": "dict what the expressions read besides"}, None, "periodic")
+
+DOMAIN = _config.register_domain("plan", {"plan": Plan.load, "builder": Builder.load,
+                                          "periodic": PeriodicPlan.load})
 
 def load(name, **params):
-    """A plan definition by name: `rp.plan.load("demo/mftdma")` (config/plan/<family>/<name>.json)"""
+    """A plan definition by name: `rp.plan.load("demo/mftdma")` (config/plan/<family>/<name>.json), a periodic one
+    (rpps.plan.periodic) from config/plan/periodic/<family>/<name>.json"""
+    if _config.find("plan", name) is None and _config.find("plan", name, "periodic") is not None:
+        return _config.load("plan", name, "periodic", params=params)
     if _config.find("plan", name) is None and _config.find("plan", name, "builder") is not None:
         raise ConfigError(f"plan {name} is a plan builder: rp.plan.builder({name!r})")
     p = _config.load("plan", name, params=params)
-    if not isinstance(p, Plan):
+    if not isinstance(p, (Plan, PeriodicPlan)):
         raise ConfigError(f"plan {name} is a plan builder: rp.plan.builder({name!r})")
     return p
 

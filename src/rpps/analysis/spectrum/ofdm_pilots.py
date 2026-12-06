@@ -38,6 +38,7 @@ per-symbol common phase is taken out against the previous period first).
 import numpy as np
 
 from ...math.interp import interpolate
+from ...math.fft import fft, ifft
 
 class Grid:
     """`grid`: Y (symbols, K) complex cells (kept subcarriers only), k (K,) their FFT bins (0 = the carrier, signed),
@@ -124,7 +125,7 @@ def grid(x, Fs, tu, tcp, floor_db=10.0, off_db=10.0, max_symbols=None):
     win = win[win + N <= len(x)]
     idx = win[:, None] + np.arange(N)[None, :]
     seg = x[idx]*np.exp(-2j*np.pi*f*idx)
-    Y = np.fft.fftshift(np.fft.fft(seg, axis=1), axes=1)/np.sqrt(N)
+    Y = np.fft.fftshift(fft(seg, axis=1), axes=1)/np.sqrt(N)
     bins = np.arange(N) - N//2
     pw_sym = np.mean(np.abs(Y)**2, axis=1)
     on = pw_sym > np.max(pw_sym)*10**(-off_db/10)
@@ -185,10 +186,10 @@ def _lag_scores(Y, on, max_lag):
     T, K = Y.shape
     Z = np.where(on[:, None], Y, 0)
     m = 1 << int(np.ceil(np.log2(2*T)))
-    F = np.fft.fft(Z, m, axis=0)
-    R = np.fft.ifft(np.conj(F)*F, axis=0)[:max_lag + 1] # R[L, k] = sum_t Z[t+L] Z*[t]
-    A = np.fft.fft(np.abs(Z), m, axis=0)
-    Ra = np.real(np.fft.ifft(np.conj(A)*A, axis=0))[:max_lag + 1]
+    F = fft(Z, m, axis=0)
+    R = ifft(np.conj(F)*F, axis=0)[:max_lag + 1] # R[L, k] = sum_t Z[t+L] Z*[t]
+    A = fft(np.abs(Z), m, axis=0)
+    Ra = np.real(ifft(np.conj(A)*A, axis=0))[:max_lag + 1]
     return np.abs(R).sum(axis=1)/np.maximum(Ra.sum(axis=1), 1e-30)
 
 def _common_phase(Y, P, on):
@@ -333,9 +334,9 @@ def _symbol_of(o):
     table's systems at that Tu"""
     if not o.comb:
         return o.tu, o.tcp
-    from .waveform import SYSTEMS
+    from .waveform import numerologies
     tu = o.comb*o.tu
-    cps = [cp*1e-6 for _, stu, cp in SYSTEMS if abs(stu*1e-6 - tu)/tu < 0.01]
+    cps = [cp*1e-6 for _, stu, cp in numerologies() if abs(stu*1e-6 - tu)/tu < 0.01]
     if not cps:
         raise ValueError(f"a comb of {o.comb} at {o.tu*1e6:.2f} us, but no system with Tu {tu*1e6:.2f} us: give tcp")
     return tu, min(cps)

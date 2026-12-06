@@ -1,0 +1,22 @@
+{
+  "comment": "Recurrences s[n] = s[n-a] ^ s[n-b] ^ ... known by name, by their taps (rpps.analysis.sequence.scrambler)",
+  "key": ["name"],
+  "columns": ["taps", "name"],
+  "rows": [
+    [[7, 6], "PRBS7 (ITU-T O.150, 1+x^6+x^7)"],
+    [[9, 5], "PRBS9 (ITU-T O.150/O.153, 1+x^5+x^9)"],
+    [[11, 9], "PRBS11 (ITU-T O.150/O.152, 1+x^9+x^11)"],
+    [[15, 14], "PRBS15 / DVB energy dispersal (1+x^14+x^15)"],
+    [[20, 3], "PRBS20 / V.35 polynomial (1+x^3+x^20)"],
+    [[20, 17], "PRBS20 (ITU-T O.150, 1+x^17+x^20)"],
+    [[23, 18], "PRBS23 (ITU-T O.150/O.151, 1+x^18+x^23)"],
+    [[23, 5], "V.32 call / PRBS23 reversed (1+x^5+x^23)"],
+    [[29, 27], "PRBS29 (1+x^27+x^29)"],
+    [[31, 28], "PRBS31 (ITU-T O.150, 1+x^28+x^31)"],
+    [[8, 7, 5, 3], "CCSDS randomizer (1+x^3+x^5+x^7+x^8)"],
+    [[17, 14], "V.22 / 1+x^14+x^17"],
+    [[7, 4], "IEEE 802.11 / 1+x^4+x^7"],
+    [[16, 15, 13, 4], "PRBS16 (1+x^4+x^13+x^15+x^16)"],
+    [[9, 4], "1+x^4+x^9 (Bluetooth/BLE whitening, ...)"]
+  ]
+}

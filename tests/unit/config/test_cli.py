@@ -1,5 +1,7 @@
 """The command line: listing, showing a definition, receiving a capture"""
+import importlib.util
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -40,12 +42,12 @@ def test_solve_names_a_prbs_in_a_bit_file(tmp_path, capsys):
         s.append(s[-23] ^ s[-18])
     path = tmp_path / "bits.npy"
     np.save(path, np.array(s, np.uint8))
-    assert main(["solve", str(path)]) == 0
+    assert main(["identify", str(path)]) == 0
     got = capsys.readouterr()
     assert "PRBS23" in got.out and "scrambler-additive" in got.out and "additive scrambler" in got.err
 
 def test_bits_are_written_as_they_come(tmp_path):
-    from rpps.cli import _BitFile
+    from rpps.cli.streams import _BitFile
     bits = np.random.default_rng(3).integers(0, 2, 1000).astype(bool)
     f = _BitFile(tmp_path/"b.bin")
     for a, b in ((0, 3), (3, 3), (3, 502), (502, 1000)):
@@ -89,7 +91,7 @@ def test_tx_writes_what_rx_receives(tmp_path, capsys):
     (tmp_path/"in.bin").write_bytes(payload)
     assert cli.main(["tx", "ble/adv", str(tmp_path/"ble.cf32"), "--rate", "1e6", "--in", str(tmp_path/"in.bin"),
                      "--packet", "20", "--field", "type=2"]) == 0
-    assert "samples at 4e+06 Hz" in capsys.readouterr().out
+    assert "samples at 4 MHz" in capsys.readouterr().out
     x = np.fromfile(tmp_path/"ble.cf32", np.complex64)
     p = rp.profile.load("ble/adv")
     outs = p.rx()(rp.Data(x, Fs=4e6, sps=4, flush=True)) # one per packet (gap_s apart, the first after one too)
@@ -99,7 +101,7 @@ def test_tx_writes_what_rx_receives(tmp_path, capsys):
 
 def test_rx_gives_the_branch_asked_for(tmp_path, capsys):
     """A profile that branches (lte/downlink): --branch picks whose bits go out"""
-    from rpps.grid import lte
+    from support.gridref import lte
     sib = np.random.default_rng(2).integers(0, 2, 224).astype(np.uint8)
     x = lte.tx.channel(lte.tx.downlink(pci=10, ports=1, n_rb=6, frames=4, sib=sib), delay=700, snr_db=20)
     x.tofile(tmp_path/"lte.cf32")
@@ -112,26 +114,26 @@ def test_rx_gives_the_branch_asked_for(tmp_path, capsys):
 def test_rx_prints_the_messages(tmp_path, capsys):
     """--messages: every frame decoded, a JSON line each (the MIB, the CFI, the DCI, SIB1 of an LTE cell)"""
     import json
-    from rpps.grid import lte
+    from support.gridref import lte
     sib = np.random.default_rng(2).integers(0, 2, 224).astype(np.uint8)
     x = lte.tx.channel(lte.tx.downlink(pci=10, ports=1, n_rb=6, frames=4, sib=sib), delay=700, snr_db=20)
     x.tofile(tmp_path/"lte.cf32")
     assert cli.main(["rx", "lte/downlink", str(tmp_path/"lte.cf32"), "--fs", "1.92e6", "--param", "n_rb=6", "--messages"]) == 0
     lines = [json.loads(ln) for ln in capsys.readouterr().out.splitlines()]
     kinds = {m["kind"] for m in lines}
-    assert {"pbch", "pcfich", "pdcch", "pdsch"} <= kinds
+    assert {"pbch", "cfi", "pdcch", "pdsch"} <= kinds
     sib1 = [m for m in lines if m["kind"] == "pdsch" and m["crc_ok"]]
     assert sib1 and all(m["payload"] == np.packbits(sib).tobytes().hex() for m in sib1)
 
 def test_rx_only_the_kinds_asked_for(tmp_path, capsys):
     import json
-    from rpps.grid import lte
+    from support.gridref import lte
     x = lte.tx.channel(lte.tx.downlink(pci=10, ports=1, n_rb=6, frames=4), delay=700, snr_db=20)
     x.tofile(tmp_path/"lte.cf32")
     assert cli.main(["rx", "lte/downlink", str(tmp_path/"lte.cf32"), "--fs", "1.92e6", "--param", "n_rb=6", "--messages",
-                     "--kinds", "pbch,pcfich"]) == 0
+                     "--kinds", "pbch,cfi"]) == 0
     kinds = {json.loads(ln)["kind"] for ln in capsys.readouterr().out.splitlines()}
-    assert kinds == {"pbch", "pcfich"}
+    assert kinds == {"pbch", "cfi"}
 
 def test_fmt_takes_out_a_base_the_folder_says(tmp_path, capsys):
     d = tmp_path / "fec" / "block" / "rs"
@@ -164,7 +166,7 @@ def test_survey_and_profile_a_capture(tmp_path, capsys):
     assert cli.main(["survey", *args]) == 0
     out = capsys.readouterr().out
     assert "1 signals" in out and "MS/s" in out
-    assert cli.main(["profile", *args, "--signals", "0", "--seconds", "0.065536", "--no-blind", "--json", str(tmp_path/"p.jsonl")]) == 0
+    assert cli.main(["identify", *args, "--signals", "0", "--seconds", "0.065536", "--no-blind", "--json", str(tmp_path/"p.jsonl")]) == 0
     lines = (tmp_path/"p.jsonl").read_text().splitlines()
     assert len(lines) == 1 and json.loads(lines[0])["file"].endswith("cap.cf32")
     got = capsys.readouterr()
@@ -175,7 +177,7 @@ def test_solve_reads_packed_and_unpacked_bit_files(fmt, tmp_path, capsys):
     bits = np.random.default_rng(1).integers(0, 2, 8000).astype(np.uint8)
     path = tmp_path/"x.bin"
     path.write_bytes((np.packbits(bits) if fmt == "bytes" else bits).tobytes())
-    assert cli.main(["solve", str(path), "--format", fmt]) == 0
+    assert cli.main(["identify", str(path), "--format", fmt]) == 0
     out = capsys.readouterr().out
     assert "8000 bits" in out and "nothing found" in out
 
@@ -184,13 +186,13 @@ def test_solve_takes_symbols(tmp_path, capsys):
     rng = np.random.default_rng(2)
     sym = rp.symbol.load("qpsk").points[rng.integers(0, 4, 4000)]
     np.save(tmp_path/"sym.npy", sym)
-    assert cli.main(["solve", str(tmp_path/"sym.npy")]) == 0
+    assert cli.main(["identify", str(tmp_path/"sym.npy"), "--as", "bits"]) == 0
     out = capsys.readouterr().out
     assert "4000 symbols: no frame structure" in out and "8000 bits" in out
 
 @pytest.fixture
 def generated(tmp_path, capsys):
-    """`rpps gen-ldpc` on a small address table: the config directory it wrote into"""
+    """`tools/gen_ldpc.py` on a small address table: the config directory it wrote into"""
     (tmp_path/"tables.hh").write_text("""struct DVB_S2_TABLE_B5
 {
 \tstatic const int M = 2;
@@ -202,7 +204,10 @@ def generated(tmp_path, capsys):
 };
 """)
     out = tmp_path/"cfg"/"fec"/"block"/"ldpc"
-    assert cli.main(["gen-ldpc", str(tmp_path/"tables.hh"), "B5", "--out", str(out)]) == 0
+    spec = importlib.util.spec_from_file_location("gen_ldpc", Path(__file__).parents[3]/"tools"/"gen_ldpc.py")
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    assert gen.main([str(tmp_path/"tables.hh"), "B5", "--out", str(out)]) == 0
     assert "dvbs2_64800_3_5 rows 2 k 4" in capsys.readouterr().out
     return tmp_path/"cfg"
 
@@ -248,7 +253,7 @@ def test_identify_and_solve_write_tables_and_json(tmp_path, capsys):
     while len(s) < 30000:
         s.append(s[-23] ^ s[-18])
     np.save(tmp_path/"b.npy", np.array(s, np.uint8))
-    assert cli.main(["solve", str(tmp_path/"b.npy"), "--quiet", "--max-taps", "2", "--json", str(tmp_path/"v.jsonl")]) == 0
+    assert cli.main(["identify", str(tmp_path/"b.npy"), "--quiet", "--max-taps", "2", "--json", str(tmp_path/"v.jsonl")]) == 0
     out = capsys.readouterr()
     assert "layer kind" in " ".join(out.out.split()) and not out.err
     assert json.loads((tmp_path/"v.jsonl").read_text())["layers"][0]["name"].startswith("PRBS23")
@@ -266,6 +271,31 @@ def test_profile_captures_from_a_radio(monkeypatch, capsys):
         asked.append((driver, cf, Fs, rx_gain))
         return rp.source.Memory(x, Fs=Fs, cf=cf)
     monkeypatch.setattr(rp.source, "Device", device)
-    assert cli.main(["profile", "--device", "hackrf", "--fs", "1e6", "--cf", "1e9", "--capture", "0.1", "--no-blind",
+    assert cli.main(["identify", "--device", "hackrf", "--fs", "1e6", "--cf", "1e9", "--capture", "0.1", "--no-blind",
                      "--quiet", "--jobs", "1"]) == 0
     assert asked == [("hackrf", 1e9, 1e6, None)] and "0.1 s captured" in capsys.readouterr().out
+
+def test_identify_refuses_what_its_input_does_not_take(tmp_path, capsys):
+    np.save(tmp_path/"b.npy", np.zeros(100, np.uint8))
+    assert cli.main(["identify", str(tmp_path/"b.npy"), "--table"]) == 1
+    assert "--table not for bits" in capsys.readouterr().err
+    assert cli.main(["identify", "--as", "symbols"]) == 1
+
+@pytest.mark.parametrize("fmt", ["cf32", "ci16t"])
+def test_identify_reads_symbols_in_any_sample_format(fmt, tmp_path, capsys):
+    sym = rp.symbol.load("qpsk").points[np.random.default_rng(2).integers(0, 4, 4000)].astype(np.complex64)
+    raw = sym if fmt == "cf32" else np.round(np.stack((sym.real, sym.imag), axis=1)*16384).astype(np.int16)
+    raw.tofile(tmp_path/"sym.raw")
+    assert cli.main(["identify", str(tmp_path/"sym.raw"), "--fmt", fmt, "--quiet"]) == 0
+    got = capsys.readouterr()
+    assert "4000 symbols: no code found" in got.out and "read as symbols" in got.err
+    assert cli.main(["identify", str(tmp_path/"sym.raw"), "--fmt", fmt, "--as", "bits", "--quiet"]) == 0
+    assert "4000 symbols: no frame structure" in capsys.readouterr().out
+
+def test_record_is_pysdrlibs_record(tmp_path, capsys):
+    pytest.importorskip("pysdrlib")
+    assert cli.main(["record", "sim", "--freq", "100M", "--rate", "2M", "-n", "10k", "--rx-gain", "20dB",
+                     "--description", "a test", "-o", str(tmp_path/"r.sigmf")]) == 0
+    src = rp.source.SigMF(tmp_path/"r.sigmf")
+    assert (src.Fs, src.cf, len(src), src.meta.description) == (2e6, 100e6, 10000, "a test")
+    src.close()

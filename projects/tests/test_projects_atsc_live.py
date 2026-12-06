@@ -134,9 +134,10 @@ def test_parse_psi_programs_and_names():
 
 # ---- the streaming receiver (atsc_rx.Front, atsc_rx, rs C, SIMD Viterbi) ------------------------------------------------------------------------------------------------------------
 
-import atsc_rx  # noqa: E402
+import atsc_rx
+import capture_file  # noqa: E402
 
-CAPTURE = pathlib.Path(__file__).resolve().parents[2]/"data"/"atsc"/"atsc35_6s.cf64"
+CAPTURE = pathlib.Path(__file__).resolve().parents[2]/"data"/"atsc"/"atsc35_6s.cf32"
 
 
 def test_front_continuity():
@@ -180,7 +181,7 @@ def test_ts_builder_matches_offline_chain():
 
 @pytest.mark.skipif(not CAPTURE.exists(), reason="the 6 s ch 35 capture is not in data/atsc")
 def test_receiver_decodes_a_real_capture():
-    x = np.asarray(np.memmap(CAPTURE, np.complex64, "r")[:int(20e6*3.0)])
+    x = capture_file.load(CAPTURE, 3.0, 20e6)
     ts, err, st = atsc_rx.decode_array(x, 604e6, 596e6)
     assert st["state"] == "locked" and len(ts) > 15000
     assert np.mean(err >= 0) > 0.85 # the offline receiver gets 97% on this capture
@@ -192,7 +193,7 @@ def test_receiver_decodes_a_real_capture():
 @pytest.mark.skipif(not CAPTURE.exists(), reason="the 6 s ch 35 capture is not in data/atsc")
 def test_threaded_receiver_runs_in_real_time():
     import time
-    x = np.memmap(CAPTURE, np.complex64, "r")
+    x = capture_file.load(CAPTURE, 4.5, 20e6)
     n_ts = []
     rx = atsc_rx.Receiver(604e6, 596e6, on_ts=lambda ts, err: n_ts.append(float(np.mean(err >= 0)))).start()
     try:

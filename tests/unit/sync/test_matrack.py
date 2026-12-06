@@ -59,7 +59,8 @@ def test_the_device_reads_what_the_reference_does(cplx):
     np.testing.assert_allclose(m._energy(dev, sets, 4.0), m._energy(ref, sets, 4.0), rtol=1e-5)
 
 @needs_gpu
-def test_on_the_device_too(s2):
+def test_on_the_device_too(s2, monkeypatch):
+    monkeypatch.setattr(settings.matrack, "GPU_MIN", 0)
     x, o, data = s2
     got, st = receive(x, o, MAT_DEV)
     assert np.array_equal(got, data)
@@ -67,7 +68,8 @@ def test_on_the_device_too(s2):
     assert np.array_equal(cut, got)
 
 @needs_gpu
-def test_front_and_region_on_the_device(s2):
+def test_front_and_region_on_the_device(s2, monkeypatch):
+    monkeypatch.setattr(settings.matrack, "GPU_MIN", 0)
     x, o, data = s2
     got, _ = receive(x, o, MAT_DEV, parallel=rp.parallel.Parallel("thread", workers=2, gpu=True))
     assert np.array_equal(got, data)
@@ -79,6 +81,7 @@ def test_frame_sync_on_the_device_finds_the_frames_the_host_does(s2, monkeypatch
     x, o, data = s2
     found = {}
     monkeypatch.setattr(settings.frame, "GPU_MIN", 0)
+    monkeypatch.setattr(settings.frame, "NATIVE_CORRELATION", 0) # (the host through the FFT: the GPU may take it)
     orig = FrameSync._peaks
     def spy(self, y, lo, hi):
         r = orig(self, y, lo, hi)

@@ -1,0 +1,361 @@
+"""The signals file: what a capture holds and how each signal is received, in one JSON file
+
+`rpps survey X -o signals.json` writes it, `rpps identify signals.json` fills it in.
+
+    f = rp.analysis.SignalFile.load("signals.json")
+    for s in f.signals:
+        if (d := f.demod(s)) is not None:
+            rx = rp.profile.Decoder.from_demod(d, f.source["Fs"], cf=f.source["cf"])
+
+    {"rpps_signals": 1,
+     "source": {"file": "capture.sigmf-data", "device": null, "format": null, "Fs": 20e6, "cf": 1250e6, "gain": null},
+     "config": ["my_config"],
+     "signals": [{"id": 1, "offset": -3.2e6, "width": 1.35e6, "demod": {"profile": "dvbs/qpsk_3_4"}}]}
+
+source: where the samples came from, `file` (relative to this file) or `device`; format: of a raw file (null: cf32).
+config: directories of definitions. A later survey of the same source keeps a signal's id.
+offset, width: Hz from cf; snr [dB], baud, duty: as measured, for reading (baud null: no clear line). skip: neither
+identified nor received. priority: a number [0]; the higher are identified and received first, and kept longest where
+not all can be (`rpps monitor`). demod: how to receive it (rpps.analysis.identify, or written by hand); profile null: unknown,
+`unsolved` then says the first step that was not found. received: what `rpps monitor` got of it, over every time it
+was received (messages, good, failed, bits, samples dropped). Identifying leaves a signal that has `demod` alone, so hand
+edits stay. Unknown keys are errors.
+"""
+import json
+import os
+import tempfile
+import re
+from pathlib import Path
+
+VERSION = 1
+SOURCE = ("file", "device", "format", "Fs", "cf", "gain")
+SIGNAL = ("id", "offset", "width", "snr", "baud", "duty", "demod", "skip", "priority", "received")
+RECEIVED = ("messages", "good", "failed", "bits", "dropped") # Counts `received` holds
+RECEIVE = ("profile", "params", "offset", "baud", "bw", "inverted_spectrum") # What a Decoder takes of `demod`
+DEMOD = (*RECEIVE, "solved", "unsolved")
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+def _known(obj, keys, where):
+    if not isinstance(obj, dict):
+        raise ValueError(f"{where}: an object, not {type(obj).__name__}")
+    if unknown := sorted(set(obj) - set(keys)):
+        raise ValueError(f"{where}: unknown keys {unknown} (known: {', '.join(keys)})")
+
+def check(obj):
+    """ValueError for what is wrong with a signals file's object"""
+    _known(obj, ("rpps_signals", "source", "config", "signals"), "signals file")
+    if obj.get("rpps_signals") != VERSION:
+        raise ValueError(f"signals file: \"rpps_signals\": {VERSION}, not {obj.get('rpps_signals')!r}")
+    source = obj.get("source")
+    _known(source, SOURCE, "source")
+    if (source.get("file") is None) == (source.get("device") is None):
+        raise ValueError("source: a file or a device, one of them")
+    if not _number(source.get("Fs")) or source["Fs"] <= 0:
+        raise ValueError("source: Fs, a sample rate above 0")
+    if not isinstance(obj.get("config", []), list):
+        raise ValueError("config: a list of directories")
+    ids = set()
+    for s in obj.get("signals", []):
+        _known(s, SIGNAL, "signal")
+        i = s.get("id")
+        where = f"signal {i}"
+        if not isinstance(i, int) or i in ids:
+            raise ValueError(f"{where}: id, a whole number no other signal has")
+        ids.add(i)
+        if not _number(s.get("offset")) or not _number(s.get("width")) or s["width"] <= 0:
+            raise ValueError(f"{where}: offset and width [Hz]")
+        if "priority" in s and not _number(s["priority"]):
+            raise ValueError(f"{where}: priority, a number")
+        if "received" in s:
+            _known(s["received"], RECEIVED, f"{where} received")
+            if not all(_number(v) for v in s["received"].values()):
+                raise ValueError(f"{where} received: counts")
+        d = s.get("demod")
+        if d is not None:
+            _known(d, DEMOD, f"{where} demod")
+            if "profile" not in d:
+                raise ValueError(f"{where} demod: profile (null: unknown)")
+            if not isinstance(d.get("params", {}), dict):
+                raise ValueError(f"{where} demod: params, an object")
+
+class SignalFile:
+    """A signals file (see the module): `source`, `config`, `signals` (dicts, as in the file); `path`: where it is,
+    None for one not read from or written to a file"""
+    def __init__(self, source, signals=(), config=(), path=None):
+        self.source = {k: source.get(k) for k in SOURCE} if set(source) <= set(SOURCE) else dict(source)
+        if self.source.get("cf") is None:
+            self.source["cf"] = 0.0
+        self.signals, self.config = [dict(s) for s in signals], [str(c) for c in config]
+        self.path = None if path is None else Path(path)
+        self._high = 0 # (ids given: one is not given again while this object lives)
+        check(self.to_dict())
+
+    @classmethod
+    def from_dict(cls, obj, path=None):
+        check(obj)
+        return cls(obj["source"], obj.get("signals", []), obj.get("config", []), path)
+
+    @classmethod
+    def load(cls, path):
+        path = Path(path)
+        try:
+            obj = json.loads(path.read_text())
+        except json.JSONDecodeError as e:
+            raise ValueError(f"{path}: {e}") from None
+        try:
+            return cls.from_dict(obj, path)
+        except ValueError as e:
+            raise ValueError(f"{path}: {e}") from None
+
+    def to_dict(self):
+        return {"rpps_signals": VERSION, "source": self.source, "config": self.config, "signals": self.signals}
+
+    def text(self):
+        """The file's contents: a signal a line"""
+        lines = ["{", f'  "rpps_signals": {VERSION},', f'  "source": {json.dumps(self.source)},',
+                 f'  "config": {json.dumps(self.config)},', '  "signals": [']
+        lines += [",\n".join(f"    {json.dumps(s)}" for s in self.signals)] if self.signals else []
+        return "\n".join([*lines, "  ]", "}"]) + "\n"
+
+    def save(self, path=None):
+        """Write it (at once: a reader never sees half a file). path: default where it came from"""
+        path = self.path if path is None else Path(path)
+        if path is None:
+            raise ValueError("save: give a path")
+        check(self.to_dict())
+        # (a name of this writer's own: two never write into one; on the disk before it takes the place)
+        f = tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=path.name + ".", suffix=".part", delete=False)
+        part = Path(f.name)
+        try:
+            with f:
+                f.write(self.text())
+                f.flush()
+                os.fsync(f.fileno())
+            part.chmod(0o666 & ~_umask()) # (a temporary file is the writer's alone)
+            part.replace(path) # (closed first: Windows renames no file that is open)
+        finally:
+            part.unlink(missing_ok=True)
+        self.path = path
+
+    # ---- the source
+
+    @property
+    def file(self):
+        """The source's file as a path (relative ones from where this file is), None for a device"""
+        f = self.source.get("file")
+        if f is None:
+            return None
+        f = Path(f)
+        return f if f.is_absolute() or self.path is None else self.path.parent/f
+
+    def open(self, seconds=1.0):
+        """The source as an rp.source Source. A device: `seconds` of it captured first (identifying reads slower than a
+        radio gives)"""
+        from .. import source as sources
+        s = self.source
+        Fs, cf = s["Fs"], s["cf"]
+        if s.get("device") is not None:
+            kw = {"sample_format": s.get("format") or "cf32"} if s["device"].startswith("tcpiq://") else {}
+            dev = sources.Device(s["device"], cf=cf, Fs=Fs, rx_gain=s.get("gain"), **kw)
+            return sources.Memory.capture(dev, int(seconds*Fs))
+        name = str(self.file)
+        from pysdrlib.file.sigmf import is_sigmf
+        if is_sigmf(name):
+            return sources.SigMF(name)
+        if name.endswith(".npy"):
+            import numpy as np
+            return sources.Memory(np.load(name), Fs=Fs, cf=cf)
+        return sources.File(sources.formats.of(name, s.get("format")), name, Fs=Fs, cf=cf)
+
+    # ---- the signals
+
+    def demod(self, signal):
+        """What rp.profile.Decoder.from_demod takes for a signal, None for one skipped or without a profile"""
+        d = signal.get("demod")
+        if signal.get("skip") or not d or not d.get("profile"):
+            return None
+        out = {k: d[k] for k in RECEIVE if d.get(k) is not None}
+        out.setdefault("offset", signal["offset"])
+        return out
+
+    def summary(self):
+        """What the file's signals with a `demod` or `received` come to, a channel each (ids of one profile within half
+        the narrower width are one; ids without a profile join the channel they are on):
+        [{"offset", "profile" (None: not identified), "ids", "received": counts summed}], by offset"""
+        named = lambda s: (s.get("demod") or {}).get("profile")
+        known = [s for s in self.signals if s.get("demod") is not None or "received" in s]
+        channels = []
+        for s in sorted(known, key=lambda s: (named(s) is None, s["id"])): # (those with a profile first)
+            name = named(s)
+            for c in channels:
+                if (name is None or c["profile"] == name) and \
+                        abs(c["offset"] - s["offset"]) <= 0.5*min(c["width"], s["width"]):
+                    break
+            else:
+                c = {"offset": s["offset"], "width": s["width"], "profile": name, "ids": [], "received": {}}
+                channels.append(c)
+            c["ids"].append(s["id"])
+            for k, v in s.get("received", {}).items():
+                c["received"][k] = c["received"].get(k, 0) + v
+        return [{k: c[k] if k != "ids" else sorted(c[k]) for k in ("offset", "profile", "ids", "received")}
+                for c in sorted(channels, key=lambda c: c["offset"])]
+
+    def _next_id(self):
+        self._high = max([self._high, *(s["id"] for s in self.signals)]) + 1
+        return self._high
+
+    def update(self, survey, near=False, keep=()):
+        """Take a survey of the source: a signal found again keeps its id, `demod` and `skip` and gets the new
+        measurements; a new one is added. One not found stays if it has `demod`, `skip` or `received` or is in `keep`
+        (ids), else goes. near: a signal's box whose width fluttered is still it, when its centre is within half the narrower of the
+        two (a stream followed, rp.analysis.Monitor); the narrower reading is then kept. `self.found`: the ids found"""
+        old, found, new, rest = list(self.signals), [], [], []
+
+        def measured(sig):
+            return {"offset": float(sig.mid), "width": float(sig.width),
+                    "snr": None if sig.snr is None else round(float(sig.snr), 1),
+                    "baud": None if sig.baud_est is None else float(sig.baud_est),
+                    "duty": None if sig.duty is None else round(float(sig.duty), 3)}
+
+        def take(was, entry):
+            old.remove(was)
+            found.append({"id": was["id"], **entry, **{k: was[k] for k in ("demod", "skip", "priority", "received") if k in was}})
+
+        for sig in sorted(survey, key=lambda s: -(s.snr or 0.0)): # (the strongest choose first)
+            same = [s for s in old if _same(s, sig.mid, sig.width)]
+            if same:
+                take(min(same, key=lambda s: abs(s["offset"] - sig.mid)), measured(sig))
+            else:
+                rest.append(sig)
+        for sig in rest: # (after every box of about its width has taken its own)
+            entry = measured(sig)
+            close = [s for s in old if near and abs(s["offset"] - sig.mid) <= 0.5*min(s["width"], sig.width)]
+            if not close:
+                new.append(entry)
+                continue
+            was = min(close, key=lambda s: abs(s["offset"] - sig.mid))
+            if entry["width"] > was["width"]:
+                entry.update(offset=was["offset"], width=was["width"])
+            take(was, entry)
+        self.found = {s["id"] for s in found}
+        covers = [s for s in old if s.get("demod") is not None or s.get("skip")]
+        kept = [s for s in old if s in covers or "received" in s or "priority" in s or s["id"] in keep]
+        for entry in sorted(new, key=lambda s: s["offset"]):
+            lo, hi = entry["offset"] - entry["width"]/2, entry["offset"] + entry["width"]/2
+            if any(lo <= s["offset"] <= hi for s in covers): # (a box over what identify split or fitted another way)
+                continue
+            self._high = max([self._high, *(s["id"] for s in self.signals), *(s["id"] for s in found)]) + 1
+            found.append({"id": self._high, **entry})
+            self.found.add(self._high)
+        self.signals = sorted(found + kept, key=lambda s: s["id"])
+        return self
+
+    def identify(self, ids=None, redo=False, samples=2**17, capture=1.0, report=None, save=True, source=None, **kw):
+        """Fill in `demod` (rpps.analysis.identify.signals), the file written after each signal
+
+        What stands on a signal's box (a carrier on a raised floor) is identified with it.
+
+        ids: only these signals; redo: also those that have `demod`; skipped ones are left. samples: the survey's;
+        capture: seconds of a device; report(id, SignalID): each as it is done; save: False leaves the file as it was;
+        source: the samples to use in the file's source's place (an rp.source.Source);
+        kw: identify.signals' own (jobs, seconds, blind, progress, paths, tags, ...).
+        -> {id: SignalID}"""
+        from .. import _config
+        from .identify import signals as run
+        from .spectrum.boxes import Signal, survey
+        for d in self.config:
+            _config.add_config_path(d if self.path is None else str(self.path.parent/d))
+        todo = [s for s in self.signals if not s.get("skip") and (redo or s.get("demod") is None)
+                and (ids is None or s["id"] in ids)]
+        if ids is not None and (missing := sorted(set(ids) - {s["id"] for s in self.signals})):
+            raise ValueError(f"no signal {missing} (have {sorted(s['id'] for s in self.signals)})")
+        if not todo:
+            return {}
+        src = self.open(capture) if source is None else source
+        sv = survey(src, samples=samples)
+        boxes, picked, owner = list(sv), [], {}
+        for s in todo: # The survey's own box where it finds the signal again: it knows more of it (bursts, what it holds)
+            near = [i for i, b in enumerate(boxes) if i not in owner and _same(s, b.mid, b.width)]
+            if near:
+                i = min(near, key=lambda i: abs(boxes[i].mid - s["offset"]))
+            else: # (written by hand, or no longer found: as the file has it)
+                i = len(boxes)
+                boxes.append(Signal(s["offset"], s["width"], sv.floor, 0.0, s.get("snr"), duty=s.get("duty"),
+                                    Fs=src.Fs, cf=self.source["cf"], bin_hz=sv.bin_hz))
+            owner[i] = s["id"]
+            picked.append(i)
+        for i in list(picked): # What stands on a box: it may be only the floor under the signal looked for
+            for j, b in enumerate(boxes):
+                if j not in owner and b.over is boxes[i]:
+                    owner[j] = owner[i]
+                    picked.append(j)
+        done, taken, progress = {}, set(), kw.pop("progress", None)
+
+        def each(ev):
+            if progress is not None:
+                progress(ev)
+            if ev.kind != "done":
+                return
+            p = ev.profile
+            at = re.match(r"signal (\d+)", p.name)
+            if at is None or int(at[1]) not in owner:
+                return
+            i = self._take(owner[int(at[1])], p, taken)
+            done[i] = p
+            if save and self.path is not None:
+                self.save()
+            if report is not None:
+                report(i, p)
+
+        run(src, signals=picked, survey=boxes, progress=each, **kw)
+        return done
+
+    def _take(self, parent, p, taken):
+        """Put what identify made of signal `parent` into the file -> the id it went to"""
+        d = {"profile": None}
+        if p.demod is not None:
+            d = dict(p.demod)
+        d["solved"] = bool(p.solved)
+        if p.unsolved is not None:
+            d["unsolved"] = f"{p.unsolved.kind}: {p.unsolved.what}"
+        sig = p.signal
+        split = "." in p.name.split(":")[0]
+        at = next((n for n, s in enumerate(self.signals) if s["id"] == parent), None)
+        if split and parent in taken: # Another carrier of one box: a signal of its own
+            entry = {"id": self._next_id(), "offset": float(sig.mid), "width": float(sig.width), "demod": d}
+            self.signals.append(entry)
+            return entry["id"]
+        if at is None: # (joined into another signal before its own result came)
+            return parent
+        entry = self.signals[at]
+        if parent in taken: # What stands on a box, and the box: the entry is what has a profile
+            if entry["demod"].get("profile"):
+                if not d.get("profile"):
+                    return parent
+                self.signals.append({"id": self._next_id(), "offset": float(sig.mid), "width": float(sig.width), "demod": d})
+                return self.signals[-1]["id"]
+            if not d.get("profile"):
+                return parent
+            entry["offset"], entry["width"] = float(sig.mid), float(sig.width)
+        entry["demod"] = d
+        taken.add(parent)
+        joined = getattr(sig, "merged", None)
+        if split or joined:
+            entry["offset"], entry["width"] = float(sig.mid), float(sig.width)
+        if joined: # Boxes identify found to be one signal
+            gone = [s for s in self.signals if s["id"] != parent and not s.get("skip")
+                    and any(_same(s, mid, width) for mid, width in joined[0])]
+            for s in gone:
+                self.signals.remove(s)
+        return parent
+
+def _umask():
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+def _same(entry, mid, width):
+    """Whether a box is the file's signal: centre within half its width, widths within 3 to 4"""
+    return abs(entry["offset"] - mid) <= 0.5*width and 0.75 <= width/entry["width"] <= 4/3

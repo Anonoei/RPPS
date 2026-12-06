@@ -2,12 +2,12 @@
 from abc import abstractmethod
 from enum import Enum
 import contextlib
-import contextvars
 import json
 import threading
 import time
 import weakref
 from collections import OrderedDict
+import copy
 import numpy as np
 
 from ..logger import Logger
@@ -20,6 +20,7 @@ from .. import events
 from .. import _config
 from ..base import Mod, Digital, dtype
 from ..base.types import Category, Rep
+from ..base.device import DeviceIn, streamed, bits_of, SOFT, BITS
 from ..base.rpps import align, FLUSH, FRAME, STREAM, failed_of
 from ..base.control import of, anchor
 
@@ -102,9 +103,30 @@ class Coding(base.rpps.Pipe):
     _restart = False
     load_args = {} # The arguments its definitions are loaded with (a profile step's "args")
 
+    def batch_key(self, n):
+        """For decoding inputs of `n` soft bits, each a word of its own, many at once (`decode_words`): the operators with
+        the same key may share a call. None: this one takes them one at a time"""
+        coder = self.decoder
+        key = getattr(coder, "batch_key", None)
+        if key is None or self.decision != Decision.SOFT or n % self._block(False):
+            return None
+        key = key(n)
+        return None if key is None else (key, n)
+
+    def decode_words(self, words):
+        """Soft words (W, n) -> (W, m), as decoding each alone gives them (see `batch_key`)"""
+        y = np.asarray(self.decoder.decode_batch(words, True))
+        return y.astype(dtype.LLR.dtype) if y.dtype.kind == "f" else y
+
     def mark_frame(self):
         """A frame starts here: a codeword never spans two"""
         self._restart = True
+
+    def fresh_copy(self):
+        """An operator of its own sharing this one's codes, with no frame start pending"""
+        op = copy.copy(self)
+        op._restart = False
+        return op
 
     def _frame_start(self, data, ctx, enc):
         """At a frame start, drop the part of a codeword the last frame left (a frame cut short), and report it"""
@@ -132,7 +154,7 @@ class Coding(base.rpps.Pipe):
         return (coder.encode(x), None) if enc else coder.decode(x, status=True)
 
     def _run(self, data, enc):
-        self.log.debug(f"{'Coding' if enc else 'Decoding'} {data}")
+        self.log.debug("%s %s", "Coding" if enc else "Decoding", data) # (the block's text only when something logs it)
         if self.encoder is None: # control(name=None): nothing to do
             return data.derive(data.data, self.CATEGORY, data.DT, type(data), dict(data.ctx), rep=data.REP)
         x = None
@@ -205,6 +227,11 @@ class Coding(base.rpps.Pipe):
         """Return decoding bits/parity rate"""
         return self.d_num/self.d_den
 
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: its decoder's, when it declares one"""
+        make = getattr(self.decoder, "device_form", None)
+        return None if make is None else make(i, gpu, rows)
+
 
 
 def puncture_period(code):
@@ -276,13 +303,13 @@ def _keep(key, code):
         _CODES.popitem(last=False)
     return code
 
-_SHARING = _config._SEARCH # The search's memo within `sharing`, else None (the config reads it too: `_config.search_memo`)
+_SHARING = _config.current._SEARCH # The search's memo within `sharing`, else None (the config reads it too: `_config.search_memo`)
 _SHARED: dict = {} # (file, arguments) -> (what its definition was worked out from, the code)
 
 @contextlib.contextmanager
 def sharing():
     """Profiles loaded within build each of their block codes, interleavers and convolutional codes once (`shared`) and
-    share it, each step with an operator of its own: for a search that loads many profiles (rpps.analysis.profile).
+    share it, each step with an operator of its own: for a search that loads many profiles (rpps.analysis.identify.signals).
     Gives the search's memo, a dict dropped at the end (nested: the outer one's), for what else holds while it runs.
     The config is taken as first read within it (`rpps._config.search_memo`: a definition found or resolved once is not
     looked at again)"""
@@ -375,6 +402,7 @@ class Block(Coding):
     SCOPE = FRAME # Whole codewords
     """Parent block coding"""
     kernel = _block_kernel
+    BATCH = "anywhere" # (whole codewords: frames joined decode as each does)
 
     @staticmethod
     def load(name, obj, decoder=None):
@@ -471,7 +499,28 @@ class Convolutional(Coding):
         # erasures, an iterative receiver) still has the soft values
         return (coder.app(x) if hasattr(coder, "app") else coder.decode(x)), None
 
+    def trellis(self):
+        """(pred, masks, inputs, puncture, invert) of a trellis the device decodes, or None"""
+        dec = self.decoder
+        if getattr(dec, "prev", None) is None or getattr(dec, "patterns", None) is None or not getattr(dec, "stream", True):
+            return None
+        prev = np.asarray(dec.prev)
+        if prev.ndim != 2 or prev.shape[1] != 2 or len(prev) > 256 or hasattr(dec, "app"):
+            return None
+        masks = (dec.patterns.astype(np.int64) @ (1 << np.arange(dec.den)))[dec._pat]
+        puncture = np.ones((dec.den, 1), bool) if dec.puncture is None else dec.puncture
+        return prev, masks, dec.prev_in, puncture, None if dec.invert is None else np.asarray(dec.invert)
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: Viterbi"""
+        t = self.trellis() if i.kind == SOFT else None
+        if t is None:
+            return None
+        stage = gpu.viterbi_rows(rows, *t, incap=i.cap)
+        return streamed(stage, DeviceIn(BITS, stage.cap, i.Fs*self.decoder.num/self.decoder.den, 1))
+
 class Interleaver(Coding):
+    BATCH = "moves" # (rpps.profile.batch)
     SCOPE = FRAME # A block interleaver; a Forney one carries delay lines (STREAM, set when loaded)
     kernel = _block_kernel
     """Interleaver: Forney (convolutional: I branches, M symbols of delay increment, state carried along the stream),
@@ -515,3 +564,14 @@ class Interleaver(Coding):
         key = (self, enc, "delay")
         ctx[key] = state = dict(ctx.get(key, {})) # The delay lines go on from the previous call
         return (coder.encode(x, state=state) if enc else coder.decode(x, state=state)), None
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: a decoder's own (Forney), else a block's permutation"""
+        if hasattr(self.decoder, "device_form"):
+            return super().device_form(i, gpu, rows)
+        if i.kind != BITS or self.decoder is None:
+            return None
+        from .kernels import permutation_of
+        block = self._block(False)
+        index = permutation_of(self.decoder, block)
+        return None if index is None else bits_of(gpu.gather_rows(rows, block, index, incap=i.cap), i)

@@ -20,7 +20,7 @@
     "occupancy": {
       "default": 0,
       "choices": [0],
-      "blind": false,
+      "identify": false,
       "comment": "spectrum occupancy (table 48), learned from the FAC; the probe's must hold the FAC's cells"
     },
     "msc_qam": {
@@ -29,7 +29,7 @@
         "16qam": {"lcm": [6, 28, 3, 4], "den": [8, 46, 6, 10], "x": [[1, 1, 0], [1, 4, 0], [1, 2, 0], [1, 3, 0]], "y": [[6, 2, 1], [4, 7, 1], [3, 3, 1], [2, 4, 1]], "rates": [["1/6", "1/2"], ["1/4", "4/7"], ["1/3", "2/3"], ["1/2", "3/4"]]},
         "4qam": {"lcm": [4, 3, 5, 2], "den": [2, 2, 4, 2], "x": [[1, 0, 0], [1, 0, 0], [2, 0, 0], [1, 0, 0]], "y": [[4, 1, 1], [3, 1, 1], [5, 1, 1], [2, 1, 1]], "rates": [["1/4"], ["1/3"], ["2/5"], ["1/2"]]}
       },
-      "blind": false,
+      "identify": false,
       "comment": "learned from the FAC (MSC mode)"
     },
     "sdc_qam": {
@@ -38,13 +38,13 @@
         "4qam": {"mlc": "drm/4qam", "rates": ["1/2"], "x": [1, 0], "y": [2, 1]},
         "4qam_quarter": {"mlc": "drm/4qam", "rates": ["1/4"], "x": [1, 0], "y": [4, 1]}
       },
-      "blind": false,
+      "identify": false,
       "comment": "learned from the FAC (SDC mode), which drives it"
     },
     "depth": {
       "default": 6,
       "choices": [6],
-      "blind": false,
+      "identify": false,
       "comment": "cell interleaver depth in multiplex frames (1: short), learned from the FAC"
     },
     "protection_a": {

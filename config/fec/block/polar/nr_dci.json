@@ -1,5 +1,5 @@
 {
-  "type": "nr_polar",
+  "type": "polar_rm",
   "comment": [
     "5G NR DCI: a payload of K - 24 bits and its CRC-24C (computed over 24 ones and the payload;",
     "the last 16 CRC bits XORed with the RNTI, `mask`), polar coded with the input interleaver (n_max 9) into the E",
@@ -14,6 +14,7 @@
   },
   "K": {"param": "K"},
   "E": {"param": "E"},
+  "tables": {"sequence": "nr/polar_sequence", "interleaver": "nr/polar_interleave", "subblock": "nr/polar_subblock"},
   "nmax": 9,
   "interleave": true,
   "crc": "crc/crc24_nr_c",

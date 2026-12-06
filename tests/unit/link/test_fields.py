@@ -176,16 +176,16 @@ def test_bcd_mjd_and_time():
     assert np.array_equal(s.build(v), b)
     assert s.fixed_bits == 88
 
-def test_dvb_text_tables():
-    from rpps.link.fields import dvb_text, dvb_bytes
-    assert dvb_text(b"News") == "News"
-    assert dvb_text(b"\x15Caf\xc3\xa9") == "Café"
-    assert dvb_text(b"\x05\xc4\xe9") == "Äé" # 0x05: ISO 8859-9
-    assert dvb_text(b"\x10\x00\x02\xa1") == "Ą" # 0x10 0x00 n: ISO 8859-n
-    assert dvb_text(b"\x11\x04\x14") == "Д" # UCS-2
-    assert dvb_text(b"A\x86B\x87\x8aC") == "AB\nC" # emphasis codes go, 0x8A breaks the line
-    assert dvb_bytes("News") == b"News" and dvb_bytes("Café") == b"\x15Caf\xc3\xa9"
-    s = Schema([{"name": "n", "bits": 8, "tx": "len(name)"}, {"name": "name", "type": "text", "encoding": "dvb", "bytes": "n"}])
+def test_prefixed_text_tables():
+    from rpps.link.fields import prefixed_text, prefixed_bytes
+    assert prefixed_text(b"News") == "News"
+    assert prefixed_text(b"\x15Caf\xc3\xa9") == "Café"
+    assert prefixed_text(b"\x05\xc4\xe9") == "Äé" # 0x05: ISO 8859-9
+    assert prefixed_text(b"\x10\x00\x02\xa1") == "Ą" # 0x10 0x00 n: ISO 8859-n
+    assert prefixed_text(b"\x11\x04\x14") == "Д" # UCS-2
+    assert prefixed_text(b"A\x86B\x87\x8aC") == "AB\nC" # emphasis codes go, 0x8A breaks the line
+    assert prefixed_bytes("News") == b"News" and prefixed_bytes("Café") == b"\x15Caf\xc3\xa9"
+    s = Schema([{"name": "n", "bits": 8, "tx": "len(name)"}, {"name": "name", "type": "text", "encoding": "prefixed", "bytes": "n"}])
     b = s.build({"name": "Café"})
     assert s.parse(b)[0] == {"n": 6, "name": "Café"}
 

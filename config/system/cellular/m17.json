@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "M17: what the identifier matches a measured signal against (4FSK, 4.8 kBd, 9 kHz wide);",
+    "received with the m17/rf profile"
+  ],
   "ref": "M17 Protocol Specification",
   "tags": ["m17"],
   "title": "M17",

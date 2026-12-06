@@ -31,6 +31,7 @@ offset, a longer record); the detector then works on timing and phase difference
 coincide in timing and phase as well is genuinely ambiguous. Signal 0 is the lower carrier.
 """
 import numpy as np
+from ...math.fft import fft
 
 class Params:
     """One signal's: cfo (Hz), tau (s: a symbol centre), gain (complex), line (its x^M line over the spectrum's median)"""
@@ -93,7 +94,7 @@ def estimate(x, Fs, baud, mod="qpsk", beta=0.35, search=None):
     n = len(x)
     nfft = 1 << int(np.ceil(np.log2(n)))
     y = x**M
-    Y = np.fft.fft(y, nfft)
+    Y = fft(y, nfft)
     P = np.abs(Y)**2
     f = np.fft.fftfreq(nfft, 1/Fs)
     search = baud/4 if search is None else search

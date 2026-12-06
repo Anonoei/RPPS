@@ -3,7 +3,6 @@ import numpy as np
 
 from ...symbol.mapping import hard_bits
 from .. import settings
-from ..._sentinel import SENTINEL
 from ._window import digest, keep
 
 
@@ -65,31 +64,3 @@ def bit_streams(symbols, constellation, differential=True, keys=None):
                         r = r/np.maximum(np.abs(r), 1e-12)
                     out[("diff", name, i)] = one(("diff", name, i), lambda d=d, m=m: hard_bits(r, d.points, m.arr))
     return out
-
-# --- One answer: which code a symbol stream carries ------------------------------------------------------
-
-
-def repeat_period(symbols, agree=SENTINEL, periods=3):
-    """The period (symbols) the symbol stream repeats with, or None: fill, a test pattern or one frame sent again and again
-
-    The symbols against themselves P later, |sum y[n] conj(y[n+P])| over the energy: about 1/sqrt(N) on data, the share
-    of signal in signal and noise on a repeating stream, whatever the constellation and through a carrier offset (it
-    turns every product alike). The shortest P whose agreement is over `agree`, seen at least `periods` times over.
-    One period is all the evidence such a stream holds: a code test counted over every copy finds structure that is
-    only the copying (rpps.analysis.identify runs on one period)"""
-    if agree is SENTINEL:
-        agree = settings.streams.REPEAT_AGREE
-    y = np.asarray(symbols, dtype=np.complex128)
-    n = len(y)
-    if n < 4*periods:
-        return None
-    F = np.fft.fft(y - y.mean(), 2*n)
-    ac = np.abs(np.fft.ifft(np.abs(F)**2)[:n//2])
-    ac = ac/np.arange(n, n - len(ac), -1)/(np.mean(np.abs(y - y.mean())**2) + 1e-30) # per overlapping pair
-    # Every multiple too: neighbours alike (symbols read at too high a rate, a narrow filter) agree at one lag only
-    for P in np.nonzero(ac[1:] > agree)[0] + 1:
-        if (periods - 1)*P >= len(ac):
-            break
-        if all(ac[k*P] > agree for k in range(2, periods)):
-            return int(P)
-    return None

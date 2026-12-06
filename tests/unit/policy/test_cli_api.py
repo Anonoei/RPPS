@@ -6,33 +6,34 @@ import inspect
 import pytest
 
 from rpps import cli
-from rpps.analysis import profile, survey
-from rpps.analysis.identify import identify, solve
+from rpps.analysis import survey
+from rpps.analysis import identify
 
-# command -> (its function, {argument: the option's dest}, {argument: why the command has none})
+# function (as `rpps <command>[:kind]`) -> (it, {argument: the option's dest}, {argument: why the command has none})
 COMMANDS = {
     "survey": (survey,
                {"source": "file", "Fs": "fs", "cf": "cf", "samples": "samples", "more": "more", "baud": "no_baud"},
-               {"kw": "the detector's settings: --pfa is the one given"}),
-    "profile": (profile,
+               {"kw": "the detector's settings: --pfa is the one given",
+                "nested": "a display's choice"}),
+    "identify:signals": (identify.signals,
                 {"source": "file", "signals": "signals", "freq": "freq", "seconds": "seconds", "max_seconds": "max_seconds",
                  "blind": "no_blind", "symbols": "symbols", "progress": "quiet", "jobs": "jobs", "paths": "only",
-                 "tags": "tags", "gpu": "gpu", "budget": "budget"},
-                {"survey": "the command makes it (--samples)", "hint": "a Python function",
-                 "blocks": "deprecated", "block": "deprecated", "max_blocks": "deprecated"}),
-    "solve": (solve,
-              {"bits": "file", "rs_lengths": "rs_lengths", "max_taps": "max_taps", "exhaustive": "exhaustive",
+                 "tags": "tags", "budget": "budget"},
+                {"survey": "the command makes it (--samples)", "hint": "a Python function"}),
+    "identify:bits": (identify.bits,
+              {"x": "file", "rs_lengths": "rs_lengths", "max_taps": "max_taps", "exhaustive": "exhaustive",
                "block": "no_block", "frame": "frame"},
               {"codes": "for a caller that has tried the bits inverted"}),
-    "identify": (identify,
-                 {"symbols": "file", "constellation": "mod", "blind": "blind", "baud": "baud"},
+    "identify:symbols": (identify.symbols,
+                 {"x": "file", "constellation": "mod", "blind": "blind", "baud": "baud"},
                  {"names": "narrowed by --config --only and --tags", "differential": "a library caller's economy",
                   "profiles": "a library caller's economy", "prior": "what a streaming caller carries over",
                   "measured": "what a caller measured of the signal"}),
 }
 # Where the command means to differ: {(command, argument): why}
-OWN_DEFAULT = {("profile", "jobs"): "a process a signal from the shell; a library call starts none of its own",
-               ("identify", "constellation"): "a function can ask for it; a command has a usual one"}
+OWN_DEFAULT = {("identify:signals", "jobs"): "a process a signal from the shell; a library call starts none of its own",
+               ("identify:symbols", "constellation"): "a function can ask for it; a command has a usual one",
+               ("identify:bits", "max_taps"): "unset says it was not given, and means the function's"}
 
 def commands():
     sub = next(a for a in cli.parser()._actions if isinstance(a, argparse._SubParsersAction))
@@ -41,16 +42,17 @@ def commands():
 @pytest.mark.parametrize("name", COMMANDS)
 def test_every_argument_is_an_option_or_says_why_not(name):
     fn, mapped, without = COMMANDS[name]
+    command = name.split(":")[0]
     have = set(inspect.signature(fn).parameters)
-    assert have == set(mapped) | set(without), f"rpps {name}: give the new argument an option, or say why not"
+    assert have == set(mapped) | set(without), f"rpps {command}: give the new argument an option, or say why not"
     assert not set(mapped) & set(without)
-    missing = {d for d in mapped.values() if d not in commands()[name]}
-    assert not missing, f"rpps {name} has no {missing}"
+    missing = {d for d in mapped.values() if d not in commands()[command]}
+    assert not missing, f"rpps {command} has no {missing}"
 
 @pytest.mark.parametrize("name", COMMANDS)
 def test_defaults_agree(name):
     fn, mapped, _ = COMMANDS[name]
-    options = commands()[name]
+    options = commands()[name.split(":")[0]]
     for arg, dest in mapped.items():
         default = inspect.signature(fn).parameters[arg].default
         action = options[dest]
@@ -66,12 +68,12 @@ def test_defaults_agree(name):
 def test_the_commands_spell_what_they_share_alike():
     all_ = commands()
     says = lambda a: (tuple(a.option_strings), a.type, a.default, a.choices and tuple(a.choices))
-    for dest, users in {"fs": ("survey", "profile", "rx"), "config": ("survey", "profile", "rx", "tx", "solve", "identify"),
-                        "effort": ("survey", "profile", "rx", "tx", "solve", "identify"),
-                        "only": ("survey", "profile", "solve", "identify"), "tags": ("survey", "profile", "solve", "identify"),
-                        "device": ("survey", "profile"), "gain": ("survey", "profile", "rx")}.items():
+    for dest, users in {"fs": ("survey", "identify", "rx"), "config": ("survey", "identify", "rx", "tx"),
+                        "effort": ("survey", "identify", "rx", "tx"), "only": ("survey", "identify"),
+                        "tags": ("survey", "identify"), "device": ("survey", "identify"),
+                        "gain": ("survey", "identify", "rx")}.items():
         assert len({says(all_[c][dest]) for c in users}) == 1, (dest, {c: says(all_[c][dest]) for c in users})
     for command, options in all_.items():
         for dest, action in options.items():
-            if dest in ("quiet", "json") and command in ("profile", "solve", "identify"):
+            if dest in ("quiet", "json") and command == "identify":
                 assert action.option_strings == [f"--{dest}"]

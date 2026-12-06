@@ -38,7 +38,7 @@
     "crc": {
       "default": "crc32_mpeg2",
       "choices": ["crc32_mpeg2", "crc16_umts"],
-      "blind": false,
+      "identify": false,
       "comment": "CRC-32 (traffic bursts), CRC-16 (logon and control bursts)"
     },
     "sps": {"default": 4, "comment": "samples a symbol of every carrier's bursts"},
@@ -49,7 +49,7 @@
         "0p10": {"pulse": "rrc/0p10"},
         "0p05": {"pulse": "rrc/0p05"}
       },
-      "blind": false,
+      "identify": false,
       "comment": "the transmission format class's roll-off"
     },
     "plan": {
@@ -58,7 +58,7 @@
     },
     "carriers": {
       "default": [{"freq": 0, "width": 700000.0, "rate": 500000.0}],
-      "blind": false,
+      "identify": false,
       "comment": "the carriers [{freq, width, rate}] when there is no plan"
     },
     "Fs": {"default": 2000000.0, "comment": "the capture's sample rate"}

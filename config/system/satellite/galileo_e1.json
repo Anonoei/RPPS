@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "Galileo E1 OS: what the identifier matches a measured signal against (BOC or BPSK, 1.023 Mchip/s);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "Galileo OS SIS ICD",
   "title": "Galileo E1 OS",
   "features": {

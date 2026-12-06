@@ -27,7 +27,7 @@
       "type": "int",
       "min": 0,
       "comment": "bits the 40-bit block start may differ by",
-      "blind": false
+      "identify": false
     }
   },
   "requires": {"baud": "2400", "Fs": "baud*10", "bw": "6e3", "min_samples": "Fs*0.5"},

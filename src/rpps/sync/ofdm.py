@@ -9,6 +9,7 @@ import numpy as np
 from ..base import Stage
 from ..base.control import anchor
 from . import track
+from ..math.fft import fft, ifft
 
 
 class CPSync(Stage):
@@ -381,7 +382,7 @@ class OFDMFrameSync(Stage):
         """|normalized correlation| of the reference at every start in y"""
         L = len(ref)
         n = 1 << int(np.ceil(np.log2(len(y))))
-        c = np.fft.ifft(np.fft.fft(y, n)*np.conj(np.fft.fft(ref, n)))[:len(y) - L + 1]
+        c = ifft(fft(y, n)*np.conj(fft(ref, n)))[:len(y) - L + 1]
         e = np.cumsum(np.r_[0.0, np.abs(y)**2])
         return np.abs(c)/np.sqrt(np.maximum(e[L:] - e[:-L], 1e-30)*np.sum(np.abs(ref)**2))
 

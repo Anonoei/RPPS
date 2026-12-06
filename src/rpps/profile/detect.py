@@ -23,7 +23,9 @@ the receiver tries the candidates on the first samples, takes the one that check
                                           message of a kind (a field's name, or {"calc"} over the fields). A rule after
                                           one that changed a param reads a probe made again with it
       "lost": {"windows": 4, "message": "tps"}      optional: after this many windows in a row without a message that checks
-                                          out (of that kind, else of any), detect again
+                                          out (of that kind, else of any; "unchecked": true counts messages with no check), detect again. "rewind": true: the new chain
+                                          starts back at the last window with a good message (the change may be inside it),
+                                          the search judging the one after it (each window is gone back over once; a good message already handed out is not handed out again, other output of the chain is)
     }
 
 The rules, which make the result independent of how the stream is cut:
@@ -36,6 +38,8 @@ The rules, which make the result independent of how the stream is cut:
   * A param given to `load` is pinned: it is not searched and not learned. With every searched and learned param given, the
     receiver is the plain one.
   * Only with "lost" is the search made again, from a window's boundary (the chain before it is flushed first).
+  * Candidates share the input's sample rate. One whose "requires" gives another "baud" than the profile as loaded is
+    given its own samples a symbol.
   * `tx()` ignores "detect" (it sends the params given, or their defaults). Not with a parallel region.
 
 A call gives a list: the chain's outputs for the pieces it ran ([] while searching). `found` holds the params in use (None
@@ -44,7 +48,6 @@ loaded by name (rp.profile.load).
 """
 import numpy as np
 
-from .. import events
 from .runner import Reporting
 from . import settings
 from .. import _config
@@ -96,7 +99,7 @@ class Detect:
                 raise ConfigError(f"{where} learn: {bad} are not params of the profile")
         self.lost = obj.get("lost")
         if self.lost is not None:
-            _only(self.lost, ("windows", "message"), ("windows",), f"{where} lost")
+            _only(self.lost, ("windows", "message", "unchecked", "rewind"), ("windows",), f"{where} lost")
         self.until = obj.get("until")
         if self.until is not None and self.until not in {st.id for st in steps}:
             raise ConfigError(f"{where}: until {self.until!r}: no such step")
@@ -120,7 +123,7 @@ class DetectRunner(Reporting):
         if not profile._loaded:
             raise ConfigError(f"profile {profile.name}: \"detect\" needs a profile loaded by name (rp.profile.load)")
         self.candidates, self.window = self._candidates()
-        self._profiles = {}
+        self._profiles, self._ratios, self._probes = {}, {}, {}
         self.reset()
 
     def reset(self):
@@ -136,6 +139,12 @@ class DetectRunner(Reporting):
         self._start = 0         # Position the chain started at
         self._good = self._misses = 0
         self._msgs = []
+        self._missed = []       # The windows in a row without a good message ("rewind"), and the one being run
+        self._window = []
+        self._good_window = []  # The last window with a good message: the change may be inside it
+        self._skip = 0          # Samples of it, before the window the next search judges
+        self._handed = {}       # (kind, position) of the messages handed out that a rewind could read again
+        self._done = 0          # Position up to which a lost chain's windows have been gone back over
         return self
 
     def __repr__(self):
@@ -201,10 +210,23 @@ class DetectRunner(Reporting):
 
     # ---- probing
 
-    def _data(self, x, pos, stream, flush):
+    def _sps(self, params):
+        """The profile's samples a symbol over a candidate's: its "requires" baud against the one loaded (1: the same,
+        or none said)"""
+        from .catalogue import info
+        key = tuple(sorted((k, str(v)) for k, v in params.items()))
+        if key not in self._ratios:
+            base = info(self.profile.name, **self.profile.params).requires["baud"]
+            own = info(self.profile.name, **{**self.profile.given, **params}).requires["baud"]
+            self._ratios[key] = float(base)/float(own) if base and own else 1.0
+        return self._ratios[key]
+
+    def _data(self, x, pos, stream, flush, params):
         meta = self._meta.fork()
         meta.pos, meta.stream, meta.gen, meta.flush = pos, stream, stream.gen, bool(flush)
         meta.state, meta.op = self._meta.state.copy(), self._meta.op.copy()
+        if (ratio := self._sps(params)) != 1.0:
+            meta.state.sps = meta.op.sps = self._meta.sps*ratio
         cls, cat, dt, ctx, rep = self._type
         return cls(x, cat, dt, {**ctx, FLUSH: bool(flush)}, meta, rep)
 
@@ -215,9 +237,14 @@ class DetectRunner(Reporting):
 
     def _listen(self, params, x, pos):
         """(messages, stream) of a candidate's probe over a window, run as a stream that ends with it"""
-        run = self._load(params)._receiver(until=self.spec.until, **self.how)
+        prof = self._load(params)
+        run = self._probes.get(prof)
+        if run is None: # (a candidate's built once: building costs more than running it on a window)
+            run = self._probes[prof] = prof._receiver(until=self.spec.until, **self.how)
+        else:
+            run.reset()
         stream = self._stream()
-        run(self._data(x, pos, stream, True))
+        run(self._data(x, pos, stream, True, params))
         return run.take_messages(), stream
 
     def _probe(self, params, x, pos):
@@ -283,13 +310,16 @@ class DetectRunner(Reporting):
         flush, W, out = data.flush, self.window, []
         while True:
             if self.chain is None:
-                n = len(self._held)
-                if n < W and not (flush and n):
+                n, skip = len(self._held), self._skip
+                if n < skip + W and not (flush and n):
                     break
-                window = self._held[:W]
-                params = self._search(window, self._at)
+                if n <= skip:
+                    skip = 0
+                window = self._held[skip:skip + W]
+                params = self._search(window, self._at + skip)
+                self._skip = 0
                 if params is None:
-                    self._advance(len(window))
+                    self._advance(skip + len(window))
                     continue
                 self._begin(params)
             # The chosen chain, window by window
@@ -297,15 +327,32 @@ class DetectRunner(Reporting):
             n = min(len(self._held), edge - self._at)
             last = flush and n == len(self._held)
             if n or last:
+                if (self.spec.lost or {}).get("rewind"):
+                    self._window.append(self._held[:n])
                 out.append(self._run(self._held[:n], last))
                 self._advance(n)
             if last or self._at < edge:
                 break
             if self.spec.lost is not None:
+                if edge <= self._done:
+                    self._missed, self._good_window = [], []
+                elif self._good:
+                    self._missed, self._good_window = [], self._window
+                else:
+                    self._missed += self._window
+                self._window = []
+                oldest = self._at - (int(self.spec.lost["windows"]) + 3)*W
+                self._handed = {k: at for k, at in self._handed.items() if at >= oldest}
                 self._misses = 0 if self._good else self._misses + 1
                 self._good = 0
                 if self._misses >= int(self.spec.lost["windows"]):
                     out.append(self._run(self._held[:0], True))
+                    if self._missed: # (back to the first of them: the next candidate reads them too)
+                        self._done = self._at
+                        self._skip = sum(len(v) for v in self._good_window)
+                        back = np.concatenate(self._good_window + self._missed)
+                        self._held, self._at = np.concatenate((back, self._held)), self._at - len(back)
+                        self._missed, self._good_window = [], []
                     of(self._meta.stream).reports.append({"what": "detect", "params": None, "at": self._at})
                     self.chain = self.found = None
         data.meta.stream.est["detect"] = {"found": self.found is not None, **(self.found or {})}
@@ -333,11 +380,17 @@ class DetectRunner(Reporting):
         of(self._meta.stream).reports.append({"what": "detect", "params": dict(self.found), "at": self._at})
 
     def _run(self, x, flush):
-        out = self.chain(self._data(x, self._at, self._sub, flush))
+        out = self.chain(self._data(x, self._at, self._sub, flush, self.found))
         want = (self.spec.lost or {}).get("message")
+        good = (True, None) if (self.spec.lost or {}).get("unchecked") else (True,)
         for m in self.chain.take_messages():
-            if m.crc_ok is True and (want is None or m.kind == want):
+            if m.crc_ok in good and (want is None or m.kind == want):
                 self._good += 1
+            if (self.spec.lost or {}).get("rewind"):
+                if (m.kind, m.sample) in self._handed:
+                    continue # (read a second time)
+                if m.crc_ok in good: # (one that failed may read well the second time)
+                    self._handed[m.kind, m.sample] = self._at
             if self.kinds is None or m.kind in self.kinds:
                 self._msgs.append(m)
         del self._msgs[:-settings.runner.MESSAGES] # (never taken: the newest are kept)

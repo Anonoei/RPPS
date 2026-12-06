@@ -1,7 +1,7 @@
 """Steps of vestigial sideband signals and their framing: the pilot's lock, the matched filter, timing and equalization
 by a periodic word and a frame's known symbols, and trellis encoders taking the symbols in turn"""
 from ...base.types import Rep
-from ._core import STAGE, DECODE, ENCODE, register_step, register_sync_method, _need, _given
+from ._core import STAGE, DECODE, ENCODE, register_step, register_sync_method, _need, _given, NAME, SPS, BW, GATE, declare_steps, declare_methods
 
 @register_step("sync", "tone")
 def _tone(kind, spec, rep, ctx):
@@ -43,3 +43,29 @@ def _commutator(kind, spec, rep, ctx):
     make = lambda: code.Commutator(code.load(name), _need(spec, "ways", "code commutator"),
                                    **_given(spec, ("period", "advance", "unit", "depth")))
     return [(DECODE, make())], [(ENCODE, make())], Rep.DATA
+
+# ---- the keys these steps take (rpps._config.Key), checked when a profile loads
+
+declare_steps("wave",
+    vsb={"rolloff": "float the Nyquist roll-off", "pilot": "float the pilot's level", "sps": SPS})
+
+declare_steps("code",
+    commutator={"name": "str! the trellis code", "ways": "int! encoders taking turns", "period": "int symbols a segment",
+    "advance": "int encoders skipped between segments", "unit": "int symbols a turn", "depth": "int traceback"})
+
+declare_methods("timing",
+    word={"word": "any! the periodic word", "period": "int! symbols between", "sps": SPS, "window": "int words a window",
+    "acquire": "int words to acquire", "clock": "float the clock's range", "bw": BW, "gate": GATE,
+    "relock": "int misses before it acquires again", "name": NAME})
+
+declare_methods("equalize",
+    frame={"layout": "str|dict! the frame's known symbols", "levels": "list! the real levels", "taps": "int taps",
+    "pre": "int of them early", "blocks": "int frames trained on", "train": "int symbols a pass",
+    "iters": "int passes", "forget": "float how fast old frames are forgotten",
+    "threshold": "float the frame sync's", "misses": "int before it searches again",
+    "ignore": "list positions left out", "data": "int data symbols a frame", "name": NAME})
+
+declare_steps("sync",
+    tone={"freq": "float! the pilot [Hz, or cycles a symbol]", "win": "int samples", "kp": "float loop gain",
+    "ki": "float integral gain", "harmonic": "int locked on", "unit": "str{Hz,baud} of freq and search",
+    "search": "float searched either way", "acquire": "int samples"})

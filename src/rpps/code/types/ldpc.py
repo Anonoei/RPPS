@@ -2,7 +2,7 @@ import numpy as np
 
 from ... import _accel, _effort
 from ...errors import ConfigError
-from ._code import _code, register, word_errors, as_llr
+from .code_type import CodeType, register, word_errors, as_llr
 from ...math.gf2 import systematic, to_checks
 from .sparse import Substitution
 from .osd import osd, options
@@ -66,7 +66,7 @@ def _phi(x):
         return np.where(x < _PHI_SMALL, -np.log(0.5*small) + small*small/24.0, np.interp(x, _PHI_GRID, _PHI_TABLE))
 
 @register("ldpc")
-class ldpc(_code):
+class ldpc(CodeType):
     """Linear code defined by sparse parity checks, decoded by belief propagation (normalised min-sum or sum-product)
 
     n: codeword length
@@ -275,6 +275,8 @@ class ldpc(_code):
         schedule updates a layer at a time, each layer seeing what the ones before it found"""
         key = (self.N, self.M, hash(self.var.tobytes()), hash(self.deg.tobytes()))
         if key not in _LAYERS:
+            if len(_LAYERS) >= settings.ldpc.LAYERS:
+                _LAYERS.clear()
             used, rows = [], []
             for r, c in enumerate(self.checks):
                 vs = set(c.tolist())

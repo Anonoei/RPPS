@@ -92,14 +92,14 @@ def test_ipv4():
     f = P.ipv4(b)
     assert f is not None and f.hits >= 18
 
-def test_ccsds_and_mpeg():
+def test_sync_words():
     rng = np.random.default_rng(6)
     asm = bits_of([0x1A, 0xCF, 0xFC, 0x1D])
     b = np.concatenate([np.concatenate((asm, rbits(rng, 2016))) for _ in range(30)])
-    f = P.ccsds(b)
+    f = P.sync_words(b)
     assert f is not None and f.period == 2048
     ts = np.concatenate([bits_of(np.concatenate(([0x47], rng.integers(0, 256, 187)))) for _ in range(60)])
-    f = P.mpeg_ts(shifted(rng, ts, 5)[0])
+    f = P.sync_words(shifted(rng, ts, 5)[0])
     assert f is not None and f.period == 1504 and f.offset == 5
 
 def test_fixed_word():

@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "Wi-Fi 802.11a/g/n/ac (OFDM): what the identifier matches a measured signal against (OFDM, 312.5 kHz subcarrier",
+    "spacing, 16.6 MHz, 35.6 MHz or 75.8 MHz wide); recognised by its features only: no profile receives it"
+  ],
   "ref": "IEEE 802.11-2020 17",
   "tags": ["ieee-802.11a", "ieee-802.11n"],
   "title": "Wi-Fi 802.11a/g/n/ac (OFDM)",

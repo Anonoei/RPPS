@@ -6,7 +6,9 @@
 #include "simd/dispatch.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace rpps::fir {
 
@@ -27,6 +29,32 @@ py::array_t<cf32> fir_decimate(carray<cf32> x_a, carray<double> h_a, long long s
         py::gil_scoped_release nogil;
         parallel_chunks(count, CHUNK, threads, [&](long long a, long long end) {
             fir_run(x + start + a*step, h, nh, end - a, step, o + a, 1);
+        });
+    }
+    return out;
+}
+
+// fir_decimate of x exp(j (phase0 + w i)), without a rotated copy of the whole block: a piece the cache holds is turned and
+// filtered at a time (what ShiftFreq and FIRDecimate give)
+py::array_t<cf32> shift_decimate(carray<cf32> x_a, carray<double> h_a, double phase0, double w, long long start, long long step,
+                                 long long count, int threads) {
+    const long long S = x_a.size(), nh = h_a.size();
+    if (nh < 1 || step < 1 || count < 0) throw std::invalid_argument("shift_decimate: bad taps, step or count");
+    if (count > 0 && (start - (nh - 1) < 0 || start + (count - 1)*step >= S))
+        throw std::invalid_argument("shift_decimate: instants outside the signal");
+    py::array_t<cf32> out(static_cast<py::ssize_t>(count));
+    cf32 *o = out.mutable_data();
+    const cf32 *x = x_a.data();
+    const double *h = h_a.data();
+    const long long SPAN = std::max(4096LL, 8*nh), CHUNK = std::max(1LL, SPAN/step);
+    {
+        py::gil_scoped_release nogil;
+        parallel_chunks(count, CHUNK, threads, [&](long long a, long long end) {
+            static thread_local std::vector<cf32> turned;
+            const long long lo = start + a*step - (nh - 1), n = start + (end - 1)*step + 1 - lo;
+            if (static_cast<long long>(turned.size()) < n) turned.resize(n);
+            rotate_run(x + lo, n, std::fmod(phase0 + w*static_cast<double>(lo), 6.283185307179586), w, turned.data());
+            fir_run(turned.data() + nh - 1, h, nh, end - a, step, o + a, 1);
         });
     }
     return out;
@@ -60,6 +88,10 @@ void bind(py::module_ &m) {
     m.def("fir_decimate", &fir_decimate,
           "fir_decimate(x complex64, taps float64, start, step, count, threads) -> out[k] = sum_j taps[j] x[start + k*step - j] (complex64)",
           py::arg("x"), py::arg("taps"), py::arg("start"), py::arg("step"), py::arg("count"), py::arg("threads") = 0);
+    m.def("shift_decimate", &shift_decimate,
+          "shift_decimate(x complex64, taps float64, phase0, w, start, step, count, threads) -> fir_decimate of x exp(j (phase0 + w i))",
+          py::arg("x"), py::arg("taps"), py::arg("phase0"), py::arg("w"), py::arg("start"), py::arg("step"), py::arg("count"),
+          py::arg("threads") = 0);
     m.def("fir_interpolate", &fir_interpolate,
           "fir_interpolate(x complex64, phases float64 (R, L), start, count, threads) -> out[k*R + p] = sum_j phases[p, j] x[start + k - j] (complex64)",
           py::arg("x"), py::arg("phases"), py::arg("start"), py::arg("count"), py::arg("threads") = 0);

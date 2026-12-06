@@ -4,7 +4,8 @@ import copy
 from ... import _config
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, DECODE, ENCODE, register_step, _need, _given, _complex, _word
+from ...link import delimited, packets, reassemble
+from ._core import STAGE, DECODE, ENCODE, register_step, _need, _given, _complex, _word, ARGS, SPS, MAP, LAYOUT, declare_steps
 
 def _pulse(name):
     """The pulse resource and whether it is a symbol pulse or a frequency pulse"""
@@ -45,7 +46,7 @@ def _wave(kind, spec, rep, ctx):
             t = symbol.load_map(spec["map"], **(spec.get("args") or {})).timing()
         else:
             t = {"n_fft": spec.get("n_fft", 64), "n_cp": spec.get("n_cp", 16), **_given(spec, ("cps", "frame"))}
-        return [(STAGE, wave.OFDMRx(**t, **_given(spec, ("back",))))], [(STAGE, wave.OFDMTx(**t))], Rep.SYMBOLS
+        return [(STAGE, wave.OFDMRx(**t, **_given(spec, ("back", "carrier", "carrier_period"))))], [(STAGE, wave.OFDMTx(**t))], Rep.SYMBOLS
 
 # ---- symbol, code, link (operators that encode and decode)
 
@@ -150,13 +151,13 @@ def _code(kind, spec, rep, ctx):
             from ...code import coding
             restart = ctx.get("cache") # A restart: the definition as loaded before, in an operator of its own
             if restart or coding.search_memo() is not None or _config.frozen(): # (a search: likewise, rpps.code.sharing; `config_cache`)
-                op = copy.copy((code.cached if restart else code.shared)(f"{folder}/{name}", **args))
-                op._restart = False
+                op = (code.cached if restart else code.shared)(f"{folder}/{name}", **args).fresh_copy()
             else:
                 op = code.load(f"{folder}/{name}", **args)
             op.load_args = args # (what `control(name=...)` loads the next definition with)
             return op
-        return _pair(make(), make(), Rep.DATA)
+        op = make() # (loaded once: transmit's is an operator of its own over the same code)
+        return _pair(op, op.fresh_copy(), Rep.DATA)
     if kind == "scramble":
         ref = _need(spec, "name", "code scramble")
         def make():
@@ -201,9 +202,9 @@ def _code(kind, spec, rep, ctx):
 
 def _link(kind, spec, rep, ctx):
     from ... import link
-    if kind == "gse": # {"link": "gse", "protocols": [130]}: GSE packets of BBFRAME data fields (rpps.link.gse)
-        from ...link.gse import GSE
-        make = lambda: GSE(spec.get("protocols"), spec.get("id", "gse"))
+    if kind == "encapsulation": # {"link": "encapsulation", "name": "gse"}: PDUs in packets that fill frames
+        ref = _need(spec, "name", "link encapsulation")
+        make = lambda: link.Encapsulation(ref, spec.get("keep"), spec.get("id"))
         return _pair(make(), make(), Rep.PACKETS)
     if kind == "packets": # Packets that cross frames: rpps.link.packets
         from ...link.packets import Packets
@@ -272,6 +273,85 @@ _LOADING = {("wave", "ofdm"): ("args", lambda spec: _source("ofdm", spec, "map")
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
                           ("symbol", _symbol, ("constellation", "take", "qdelay", "multilevel", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
                           ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity", "take")),
-                          ("link", _link, ("crc", "frame", "header", "gse", "packets", "delimited", "reassemble", "text", "compression"))):
+                          ("link", _link, ("crc", "frame", "header", "encapsulation", "packets", "delimited", "reassemble", "text", "compression"))):
     for _k in _kinds:
         register_step(_cat, _k, *_LOADING.get((_cat, _k), ()))(_fn)
+
+# ---- the keys these steps take (rpps._config.Key), checked when a profile loads
+
+_CODE = {"name": "str! the definition (null: a header names it)", "args": ARGS}
+_LINK = {"name": "str! the definition", "args": ARGS}
+def _whole(module, keys):
+    """A step its operator reads whole: the operator's own keys, which it checks (see the module)"""
+    return {k: f"any see rpps.link.{module}" for k in sorted(keys - {"link", "id", "comment"})}
+
+declare_steps("wave",
+    shape={"pulse": "str! the pulse definition (config/pulse)", "sps": SPS},
+    stagger={"delay": "float Q's delay in symbols"},
+    fm={"h": "float modulation index (FSK; or deviation)", "sps": SPS, "step": "float the levels' spacing",
+    "deviation": "float analog FM's deviation [Hz]"},
+    am={"alpha": "float the carrier mean's tracking rate (null keeps the mean)"},
+    ssb={"bw": "float audio bandwidth [Hz]", "sideband": "str{usb,lsb} which", "taps": "int the filter's length"},
+    ofdm={"map": "str|dict a resource map's time structure", "args": ARGS, "n_fft": "int FFT size (without a map)",
+    "n_cp": "int cyclic prefix", "cps": "list prefix of each symbol of a slot", "frame": "int|list symbols a frame",
+    "back": "int samples the window starts into the prefix",
+    "carrier": "float [Hz] the carrier phase each symbol is turned by, from the start of each carrier_period (0: none)",
+    "carrier_period": "int samples a carrier phase is counted in (a subframe)"})
+
+declare_steps("symbol",
+    constellation={"name": "str the definition (or shape)", "shape": "str a generated shape (\"16QAM\")",
+    "mapping": "any which bit map: an index or a word of its comment", "params": ARGS},
+    interleave={"name": "str! the interleaver", "args": ARGS},
+    take={"every": "int! out of every this many units", "first": "int from this one", "count": "int this many",
+    "unit": "int symbols a unit"},
+    qdelay={"length": "int! symbols a block", "delay": "int Q's cyclic delay"},
+    multilevel={"name": "str! the multilevel definition", "args": ARGS},
+    differential={"lag": "int symbols apart", "on": "bool off: passes through"},
+    spread={"sequence": "str! the chip sequence", "args": ARGS},
+    keying={"name": "str! the waveform set", "args": ARGS, "phase": "any a constellation the sign is keyed with",
+    "coherent": "bool coherent detection", "noise": "float|str noise variance for soft output, or \"estimate\"",
+    "pair": "bool symbols are chip pairs", "method": "str the detector"},
+    carriers=MAP,
+    header={"name": "str! the physical header", "read": "bool false: only taken off"},
+    pilots={**LAYOUT, "data": "int data symbols a frame", "pilots": "any whether the pilots are sent",
+    "repeat": "bool the layout repeats"},
+    puncture={"every": "int! out of every this many symbols", "at": "list! these are dropped",
+    "value": "float|list the symbol sent there"},
+    marker={"sequence": "str symbols before each frame", "zc": "dict a Zadoff-Chu word: length, root, shift",
+    "length": "int symbols a frame"},
+    scramble={"sequence": "str the scrambling sequence (or phases)", "phases": "list the turns, written out", "args": ARGS,
+    "offsets": "list where the sequence is read", "step": "float degrees a step", "length": "int symbols a frame",
+    "layout": "str|dict known symbols turned apart", "known_step": "float their degrees a step",
+    "data": "int data symbols a frame"})
+
+declare_steps("code",
+    block=_CODE,
+    conv=_CODE,
+    interleave=_CODE,
+    scramble={"name": "str! the scrambler", "args": ARGS, "seed_component": "int which sequence `seed` seeds",
+    "recover": "any recover the seed from known bits", "length": "int bits a frame",
+    "offset": "int the sequence's start", "seed": "any its seed"},
+    words={"name": "str! the check words (config/fec/words)"},
+    diversity={"unit": "int! bits a unit", "step": "int! units an item moves on", "copies": "list! each copy's offset in units",
+    "weight": "any each copy's weight", "fill": "any what fills in", "lead": "int units before the first"},
+    take={"every": "int! out of every this many", "count": "int! this many", "first": "int from this one",
+    "fill": "str a scrambler filling the rest on transmit"},
+    uncoded={},
+    line={"name": "str! invert, nrzi, nrzm, manchester, thomas..."},
+    marker={"sequence": "str the word (or word, bits)", "word": "int|str the word inline", "bits": "int its length",
+    "order": "str{msb,lsb} bit order", "length": "int bits a frame", "restore": "any put back the word not sent"})
+
+declare_steps("link",
+    crc={**_LINK, "scramble": "str a scrambler taken off after the check"},
+    frame=_LINK,
+    compression=_LINK,
+    header={**_LINK, "select": "dict only frames with these field values", "where": "str only frames this holds for",
+    "values": "dict constants `where` names", "length": "int a framed header's frame length",
+    "publish": "any also publish \"failed\" frames or the \"payload\""},
+    encapsulation={"name": "str! the packets' definition (config/encapsulation)", "keep": "dict only the PDUs with these field values"},
+    packets=_whole("packets", packets.KEYS),
+    delimited=_whole("delimited", delimited.KEYS),
+    reassemble=_whole("reassemble", reassemble.KEYS),
+    text={"name": "str! the alphabet (config/alphabet)", "end": "str ends a message", "max": "int the most characters",
+    "error": "str shown for an unknown one", "unshift": "any space returns to letters", "lead": "int transmit",
+    "tail": "int transmit"})

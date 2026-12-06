@@ -70,8 +70,8 @@ class Burst(Pipe):
                                est={"floor": None, "bursts": 0, "short": 0, "long": 0})
 
     def __radd__(self, data):
-        from ..base.data import _Data, expect
-        if not isinstance(data, _Data):
+        from ..base.data import DataBlock, expect
+        if not isinstance(data, DataBlock):
             return NotImplemented
         expect(self, data, self.takes(), True)
         return self.split(data)
@@ -103,15 +103,26 @@ class Burst(Pipe):
             st.est["floor"] = floor
             on = e > self.factor*floor
             d = np.diff(np.r_[int(st.on), on.astype(int)])
-            edges = sorted([(int(i)*win, True) for i in np.nonzero(d == 1)[0]] + [(int(i)*win, False) for i in np.nonzero(d == -1)[0]])
-            for at, rise in edges:
-                if rise:
-                    st.start, st.held, st.n_held, st.long = pos0 + at, [], 0, False
-                    st.on = True
-                else:
-                    end = min(at + self.tail, len(buf))
-                    self._take(st, buf, pos0, end, meta.Fs)
-                    out += self._close(st, data, pos0 + end)
+            rises, falls = np.nonzero(d == 1)[0]*win, np.nonzero(d == -1)[0]*win
+            ends = np.minimum(falls + self.tail, len(buf))
+            if st.on and len(falls): # The burst that was open ends here
+                self._take(st, buf, pos0, int(ends[0]), meta.Fs)
+                out += self._close(st, data, pos0 + int(ends[0]))
+                falls, ends = falls[1:], ends[1:]
+            # Those that open and close in this block: the lengths first, as most are noise too short to keep
+            n = ends - rises[:len(ends)]
+            dur = n/meta.Fs if meta.Fs else n.astype(float)
+            long = np.zeros(len(n), bool) if self.max_s is None else dur > self.max_s
+            short = ~long & (dur < self.min_s)
+            st.est["long"] += int(np.count_nonzero(long))
+            st.est["short"] += int(np.count_nonzero(short))
+            for i in np.nonzero(~long & ~short)[0]:
+                st.start, st.held, st.n_held, st.long = pos0 + int(rises[i]), [], 0, False
+                self._take(st, buf, pos0, int(ends[i]), meta.Fs)
+                out += self._close(st, data, pos0 + int(ends[i]))
+            if len(rises) > len(ends): # One left open
+                st.start, st.held, st.n_held, st.long = pos0 + int(rises[-1]), [], 0, False
+                st.on = True
             if st.on: # Still open at the end of the block: hold what it has so far
                 self._take(st, buf, pos0, used, meta.Fs)
         if data.flush and st.on: # The end of the stream ends the burst

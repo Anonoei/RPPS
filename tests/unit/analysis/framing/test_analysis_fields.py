@@ -92,7 +92,7 @@ def test_the_profile_of_bursts_notes_their_units_and_header():
     x = np.concatenate(xs + [np.zeros(2000, np.complex64)])
     x = x*np.exp(2j*np.pi*150e3/Fs*np.arange(len(x)))
     y = (x + 0.02*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
-    p = min(rp.analysis.profile(rp.source.Memory(y, Fs=Fs)), key=lambda p: abs(p.signal.mid - 150e3))
+    p = min(rp.analysis.identify.signals(rp.source.Memory(y, Fs=Fs)), key=lambda p: abs(p.signal.mid - 150e3))
     units = [s for s in p.steps if s.kind == "frame" and "unit" in s.detail]
     header = [s for s in p.steps if s.kind == "header"]
     assert units and abs(units[0].detail["unit"] - 128) <= 1 and set(units[0].detail["counts"]) == {1, 2, 3}

@@ -17,11 +17,11 @@
     "slots": {
       "default": "equal",
       "choices": ["equal", "integer"],
-      "blind": false,
+      "identify": false,
       "comment": "timeslots of 156.25 symbols each, or the whole-symbol option (157 for timeslots 0 and 4, else 156)"
     }
   },
-  "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_samples": "Fs*0.5"},
+  "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_bw": "bw/4", "min_samples": "Fs*0.5"},
   "derive": {
     "slot_start": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4"
   },

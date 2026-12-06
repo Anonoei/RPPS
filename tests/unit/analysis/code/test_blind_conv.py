@@ -71,7 +71,7 @@ def test_a_ccsds_stream_on_bpsk_is_identified():
     rng = np.random.default_rng(6)
     e = rp.code.load("conv/k7_171_133/ccsds_1_2").encoder.encode(rng.integers(0, 2, 20000).astype(bool))
     y = (1 - 2*e.astype(float)) + 0.3*rng.standard_normal(len(e))
-    out = rp.analysis.identify.identify(y.astype(np.complex64), "bpsk")
+    out = rp.analysis.identify.symbols(y.astype(np.complex64), "bpsk")
     assert out.found and out.name == "k7_171_133/ccsds_1_2"
 
 @pytest.mark.kernels
@@ -81,6 +81,6 @@ def test_an_unknown_convolutional_code_is_not_taken_for_a_block_code():
     rng = np.random.default_rng(6)
     g = [[1, 1, 0, 1, 0, 1], [1, 0, 1, 1, 1, 1]]
     s = _qpsk(conv(Logger().Child("t", 0), 1, 2, g, 6, [[1], [1]]).encode(rng.integers(0, 2, 140000).astype(bool))[1:], rng)
-    f = F.identify(s[:2**16], "qpsk", blind=True) # (the blind tools start on the minimum: settings.streams.MIN_SYMBOLS)
+    f = F.symbols(s[:2**16], "qpsk", blind=True) # (the blind tools start on the minimum: settings.streams.MIN_SYMBOLS)
     assert [h.kind for h in f.inner][:1] == ["conv"]
     assert sorted(map(list, f.guesses[0].definition["generator"])) == sorted(g)

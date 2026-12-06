@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "GSM: what the identifier matches a measured signal against (2FSK or GMSK or MSK, 270.833 kBd, 200 kHz wide);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "3GPP TS 45.004, 45.002",
   "tags": ["gsm"],
   "title": "GSM",

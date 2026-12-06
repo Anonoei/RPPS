@@ -9,7 +9,8 @@
     "the burst is the 54 symbols before it, the sync, and the 54 after, scaled by the sync's +-3.",
     "Every burst's slot type (Golay (20,8), its halves on either side of the sync) gives the colour code and data",
     "type; a data burst's 196 information bits (both sides) are deinterleaved and BPTC (196,96) decoded to 12 octets.",
-    "Out come the slot types and the data bursts' octets as messages;",
+    "A CSBK (the slot type says so) is read again with its fields, its CRC checking it.",
+    "Out come the slot types, the data bursts' octets and the CSBKs as messages;",
     "the CACH between bursts and voice payloads are not read. The capture is the channel at `sps` samples a symbol,",
     "its carrier taken off"
   ],
@@ -38,7 +39,7 @@
   },
   "steps": [
     {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
-    {"wave": "fm", "h": 0.27, "sps": {"param": "sps"}},
+    {"wave": "fm", "h": 0.27, "step": 0.894427191, "sps": {"param": "sps"}},
     {"wave": "shape", "pulse": "rc/0p20_frequency", "sps": {"param": "sps"}},
     {"sync": "timing"},
     {
@@ -65,6 +66,7 @@
       "branch": "burst",
       "frame": 264,
       "tx": {
+        "receive_only": ["csbk"],
         "fill": [
           {"range": [108, 156], "sequence": "dmr_bs_voice", "if": "word == 'bs_voice'"},
           {"range": [108, 156], "sequence": "dmr_bs_data", "if": "word == 'bs_data'"},
@@ -76,12 +78,13 @@
           {"range": [108, 156], "sequence": "dmr_ts2_data", "if": "word == 'ts2_data'"}
         ]
       },
-      "take": {"slot": [[98, 108], [156, 166]], "data": [[0, 98], [166, 264]]},
+      "take": {"slot": [[98, 108], [156, 166]], "data": [[0, 98], [166, 264]], "csbk": [[0, 98], [166, 264]]},
       "select": {
         "data": {
           "step": "fs",
           "when": "word == 'bs_data' or word == 'ms_data' or word == 'ts1_data' or word == 'ts2_data'"
-        }
+        },
+        "csbk": {"step": "slot_type", "when": "dt == 3", "fresh": true}
       },
       "branches": {
         "slot": [
@@ -92,6 +95,11 @@
           {"code": "interleave", "id": "deinterleave", "name": "block/dmr_bptc"},
           {"code": "block", "id": "bptc", "name": "product/dmr_bptc"},
           {"link": "header", "id": "info", "name": "dmr_bptc"}
+        ],
+        "csbk": [
+          {"code": "interleave", "id": "csbk_deinterleave", "name": "block/dmr_bptc"},
+          {"code": "block", "id": "csbk_bptc", "name": "product/dmr_bptc"},
+          {"link": "header", "id": "csbk", "name": "dmr_csbk"}
         ]
       }
     }

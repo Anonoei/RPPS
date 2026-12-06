@@ -1,0 +1,27 @@
+{
+  "type": "link",
+  "comment": [
+    "LTE's master information block as the PBCH carries it (36.331 6.2.2, 36.212 5.3.1):",
+    "24 bits (the downlink bandwidth, the PHICH's duration and resource, the SFN's eight most significant bits, ten",
+    "spare bits) and a CRC-16 whose bits are XORed with a mask that tells the cell's antenna ports:",
+    "all zeros for one, all ones for two, 0101... for four"
+  ],
+  "ref": "3GPP TS 36.212 5.3.1.1 Table 5.3.1.1-1, 36.331 6.2.2",
+  "tags": ["lte"],
+  "params": {"mask": {"default": 0, "comment": "the CRC's mask: 0x0000 (1 port), 0xFFFF (2), 0x5555 (4)"}},
+  "order": "msb",
+  "fields": [],
+  "payload": "24",
+  "payload_fields": [
+    {
+      "name": "dl_bandwidth",
+      "bits": 3,
+      "enum": {"0": "6 RB", "1": "15 RB", "2": "25 RB", "3": "50 RB", "4": "75 RB", "5": "100 RB"}
+    },
+    {"name": "phich_duration", "bits": 1, "enum": {"0": "normal", "1": "extended"}},
+    {"name": "phich_resource", "bits": 2, "enum": {"0": "1/6", "1": "1/2", "2": "1", "3": "2"}},
+    {"name": "sfn_msb", "bits": 8},
+    {"name": "spare", "bits": 10}
+  ],
+  "fcs": {"crc": "crc16_xmodem", "mask": {"param": "mask"}}
+}

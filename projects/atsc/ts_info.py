@@ -9,12 +9,12 @@ symbol rate, modulation); the SDT (PID 0x11) names each service and its provider
 Meant to be upstreamed into RPPS.
 """
 import argparse
-import os
 import sys
 from collections import defaultdict
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import rpps as rp
+from pysdrlib import units
 
 _CRC32 = rp.link.load("crc/crc32_mpeg2").encoder # MPEG-2 sections end in a CRC-32 (not reflected): the CRC over a whole intact section is 0
 
@@ -131,8 +131,8 @@ def dvb_si(data):
         print(f"NIT: network {name!r}, {len(ts)} transport streams")
         for (tsid, onid), d in sorted(ts.items()):
             if "freq_hz" in d:
-                print(f"  ts {tsid} onid {onid} ({d['table']}): {d['freq_hz']/1e6:.2f} MHz {d['pol']} at {d['orbit']}, "
-                      f"{'DVB-S2' if d['s2'] else 'DVB-S'} {d['mod']} {d['symbol_rate']/1e6:.4f} MBd FEC {d['fec']}")
+                print(f"  ts {tsid} onid {onid} ({d['table']}): {units.format(d['freq_hz'], 'Hz', precision=2, prefix='M')} {d['pol']} at {d['orbit']}, "
+                      f"{'DVB-S2' if d['s2'] else 'DVB-S'} {d['mod']} {units.format(d['symbol_rate'], 'Bd', precision=4, prefix='M')} FEC {d['fec']}")
             else:
                 print(f"  ts {tsid} onid {onid}: {d}")
     else:

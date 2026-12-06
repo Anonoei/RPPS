@@ -1,12 +1,14 @@
 """Calibrate a receiver's level: what dBFS is in dBm at its antenna port, at the gains and frequency it is set to
 
-    python projects/reference/power.py floor --nf 8 --freq 751 --fs 10           # no equipment: the input terminated
-    python projects/reference/power.py tone --dbm -60 --freq 751 --fs 10         # a signal generator's tone, at the centre
-    python projects/reference/power.py yfactor --enr 15 --on on.sigmf --off off.sigmf --fs 10 --freq 751   # a noise source
+    python projects/reference/power.py floor --nf 8 --freq 751M --fs 10M           # no equipment: the input terminated
+    python projects/reference/power.py tone --dbm -60 --freq 751M --fs 10M         # a signal generator's tone, at the centre
+    python projects/reference/power.py yfactor --enr 15 --on on.sigmf --off off.sigmf --fs 10M --freq 751M   # a noise source
 
 Prints the offset (dBm at the port = dBFS + offset) and the pysdrlib call that keeps it,
-`set_level_calibration(offset, accuracy=)`. RPPS reads it back from the receive context (`RxContext.level_offset`,
-`level_accuracy`): the signal profile's `level` step then gives each carrier in dBm. It holds only for the gains and
+`set_level_calibration(offset, accuracy=)`, or a `level` entry of the radio in the server's frontends file
+(`{"freq": 751e6, "span": 10e6, "gain_db": 40, "offset_db": -52.5, "accuracy": 1}`; pysdrlib 0.8). RPPS reads it back
+from the receive context (`RxContext.level_offset`, `level_accuracy`, and `antenna_level_offset`, which takes off the
+chain's `gain_db` between the antenna and the radio): the signal profile's `level` step then gives each carrier in dBm. It holds only for the gains and
 frequency it was measured at.
 
 Three ways, by what there is to measure against:
@@ -22,6 +24,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from pysdrlib import units
 
 KT0 = -174.0  # dBm/Hz: thermal noise at 290 K
 
@@ -69,23 +72,32 @@ def y_factor(on_dbfs_hz, off_dbfs_hz, enr_db, enr_sigma=0.2, measured_sigma=0.1)
 def floor_dbfs_hz(x, Fs, nfft=4096, middle=0.5):
     """The noise floor [dBFS/Hz] of samples (|x| = 1 full scale) over the `middle` share of the band (past the
     radio's filter roll-off), from rp.analysis's floor fit, which leaves out what stands over it"""
-    from rpps.analysis.spectrum.find import fit_floor, spectrogram
+    from rpps.analysis.spectrum.boxes import fit_floor, spectrogram
     P, hop = spectrogram(np.asarray(x), Fs, nfft, overlap=0.5)
     fl = fit_floor(P, hop).floor
     a, b = int(nfft*(1 - middle)/2), int(nfft*(1 + middle)/2)
     return float(10*np.log10(np.median(fl[a:b])))
 
 
-def tone_dbfs(x, Fs, offset=0.0, span=None):
-    """The power [dBFS] of the strongest signal within `span` Hz of `offset` (default: a tenth of the band), the band's
-    noise taken out (rp.analysis.survey)"""
-    import rpps as rp
-    sv = rp.analysis.survey(np.asarray(x), Fs=Fs, more=0, baud=False)
+def tone_dbfs(x, Fs, offset=0.0, span=None, nfft=1 << 14, margin=10.0):
+    """The power [dBFS] of the strongest tone within `span` Hz of `offset` (default: a tenth of the band), the noise in its
+    bins taken out: an averaged, Hann-windowed spectrum, the peak's bins summed (survey leaves lines out: a bare tone is
+    not a signal). A peak must stand `margin` dB over the median floor, or it is no tone"""
+    x = np.asarray(x)
     span = Fs/10 if span is None else span
-    near = [s for s in sv if abs(s.peak_freq - offset) <= span and s.carrier is not None]
-    if not near:
-        raise ValueError(f"no tone within {span/1e3:g} kHz of {offset/1e3:+g} kHz")
-    return max(s.carrier for s in near)
+    w = np.hanning(nfft)
+    n = len(x)//nfft
+    if n < 1:
+        raise ValueError(f"a tone needs {nfft} samples")
+    P = np.mean(np.abs(np.fft.fft(x[:n*nfft].reshape(n, nfft)*w, axis=1))**2, axis=0)/(nfft*np.sum(w**2)) # (power a bin)
+    f = np.fft.fftfreq(nfft, 1/Fs)
+    floor = float(np.median(P))/np.log(2) # (the mean of an exponential spread: its median is ln 2 of it)
+    near = np.flatnonzero(np.abs(f - offset) <= span)
+    k = int(near[np.argmax(P[near])]) if len(near) else None
+    if k is None or P[k] < floor*10**(margin/10):
+        raise ValueError(f"no tone within {units.format(span, 'Hz')} of {units.format(offset, 'Hz', sign=True)}")
+    bins = (k + np.arange(-3, 4)) % nfft # (a Hann window's main lobe is 4 bins wide)
+    return float(10*np.log10(np.sum(P[bins]) - len(bins)*floor))
 
 
 def _report(lv, src):
@@ -93,25 +105,26 @@ def _report(lv, src):
     print(lv)
     if ctx is not None and ctx.gains:
         at = ", ".join(f"{k} {v:g} dB" for k, v in ctx.gains.items() if v is not None)
-        print(f"  at {at}, {ctx.freq/1e6:.3f} MHz: it holds only there")
+        print(f"  at {at}, {units.format(ctx.freq, 'Hz', precision=3, prefix='M')}: it holds only there")
     print(f"pysdrlib: sdr.set_level_calibration({lv.offset:+.2f}, accuracy={lv.accuracy:.2f})")
 
 
 def main():
     import argparse
-    import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E401,E402,F401
+    import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E401,E402,F401
     import reference_io
+    from quantities import db, dbm, khz
     ap = argparse.ArgumentParser(description="Calibrate a receiver's level: dBFS to dBm at its antenna port")
     sub = ap.add_subparsers(dest="how", required=True)
     p_fl = sub.add_parser("floor", help="the radio's own noise, nothing on its input, and its noise figure")
-    p_fl.add_argument("--nf", type=float, required=True, help="the receiver's noise figure [dB] at these gains (datasheet)")
-    p_fl.add_argument("--nf-sigma", type=float, default=2.0, help="how well the noise figure is known [dB] (default 2)")
+    p_fl.add_argument("--nf", type=db, required=True, help="the receiver's noise figure [dB] at these gains (datasheet)")
+    p_fl.add_argument("--nf-sigma", type=db, default=2.0, help="how well the noise figure is known [dB] (default 2)")
     p_tn = sub.add_parser("tone", help="a known tone at the port")
-    p_tn.add_argument("--dbm", type=float, required=True, help="the tone's power at the port [dBm]")
-    p_tn.add_argument("--sigma", type=float, default=0.5, help="how well that is known [dB] (default 0.5)")
-    p_tn.add_argument("--offset", type=float, default=0.0, help="the tone's offset from the centre [kHz]")
+    p_tn.add_argument("--dbm", type=dbm, required=True, help="the tone's power at the port [dBm]")
+    p_tn.add_argument("--sigma", type=db, default=0.5, help="how well that is known [dB] (default 0.5)")
+    p_tn.add_argument("--offset", type=khz, default=0.0, help="the tone's offset from the centre [Hz, as 12.5k]")
     p_yf = sub.add_parser("yfactor", help="a noise source, on and off")
-    p_yf.add_argument("--enr", type=float, required=True, help="the noise source's ENR at this frequency [dB]")
+    p_yf.add_argument("--enr", type=db, required=True, help="the noise source's ENR at this frequency [dB]")
     p_yf.add_argument("--on", required=True, help="the capture with the source on")
     p_yf.add_argument("--off", required=True, help="the capture with it off")
     for p in (p_fl, p_tn, p_yf):

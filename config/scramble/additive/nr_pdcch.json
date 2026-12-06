@@ -1,0 +1,11 @@
+{
+  "type": "additive",
+  "comment": [
+    "NR's PDCCH scrambling (38.211 7.3.2.3): the Gold sequence of the cell id (a common search space's RNTI in it is",
+    "0)"
+  ],
+  "ref": "3GPP TS 38.211 7.3.2.3",
+  "tags": ["nr"],
+  "params": {"pci": {"comment": "physical cell id", "example": 17}},
+  "sequence": {"name": "lte_gold", "args": {"c_init": {"param": "pci"}}}
+}

@@ -23,6 +23,7 @@ from ..spectrum.cyclic import comb_rate
 from ..spectrum.waveform import envelope
 from ...wave.fm import discriminate
 from .. import settings
+from ...math.fft import fft, ifft
 
 class FSK:
     """Result of `analyze`. M: tones (None: not FSK). baud (Hz), baud_line (rpps.math.spectral.Line), spacing (Hz between adjacent
@@ -78,7 +79,7 @@ def _band(x, Fs, margin=0.5, nfft=1024):
     n = len(x)
     nfft = int(min(nfft, 2**int(np.log2(max(n//8, 16)))))
     seg = n//nfft
-    S = np.fft.fftshift(np.mean(np.abs(np.fft.fft(x[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0))
+    S = np.fft.fftshift(np.mean(np.abs(fft(x[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0))
     N0 = spectrum_floor(S)
     on = np.flatnonzero(S > 2*N0)
     if len(on) == 0:
@@ -93,7 +94,7 @@ def _band(x, Fs, margin=0.5, nfft=1024):
     G = ((fx >= a) & (fx <= b)).astype(float)
     k = max(3, n//nfft) | 1 # soften the edges over a PSD bin
     G = np.convolve(np.concatenate((G[-(k//2):], G, G[:k//2])), np.ones(k)/k, mode="valid")
-    return np.fft.ifft(np.fft.fft(x)*G)
+    return ifft(fft(x)*G)
 
 def _repeats(v, lev):
     """How often a symbol's tone is the one before's (1/M for independent data)"""

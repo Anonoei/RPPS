@@ -13,7 +13,7 @@
   "tags": ["sitor", "navtex"],
   "params": {
     "sps": {"default": 16, "type": "int", "min": 8, "comment": "samples per bit (1600 S/s: 16)"},
-    "end": {"default": "NNNN", "type": "str", "blind": false, "comment": "what ends a message"}
+    "end": {"default": "NNNN", "type": "str", "identify": false, "comment": "what ends a message"}
   },
   "requires": {"baud": "100", "Fs": "baud*sps", "bw": "400", "min_samples": "Fs*3"},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false}},

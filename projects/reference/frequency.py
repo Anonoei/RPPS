@@ -1,10 +1,11 @@
 """Measure a receiver's own errors from signals of known frequency or rate: its reference (ppm) and an LNB's LO
 
-    python projects/reference/frequency.py --freq 751 --fs 15.36                 # the radio (RPPS_RADIO, PYSDRLIB_REMOTE)
-    python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36 --freq 751
+    python projects/reference/frequency.py --freq 751M --fs 15.36M                 # the radio (RPPS_RADIO, PYSDRLIB_REMOTE)
+    python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36M --freq 751M
 
-Prints what it measured and the pysdrlib calls that keep it: `set_freq_correction(ppm, accuracy=)` for the radio's
-reference, and a chain's `lo` and `lo_accuracy` (a frontends file entry) for an LNB. RPPS reads them back from the
+Prints what it measured and where pysdrlib keeps it: a radio's `"ppm"` and `"ppm_accuracy"` in its frontends file entry
+(applied when the radio opens; or `set_freq_correction(ppm, accuracy=)` for the run), and a chain's `"lo"` and
+`"lo_accuracy"` there for an LNB. RPPS reads them back from the
 receive context (`RxContext`: `ppm_accuracy`, `chain.lo_accuracy`); measuring them is this project's, not the library's.
 
 A capture's frequencies are off by the receive chain's errors, which the samples alone can't tell from the signal's:
@@ -24,7 +25,7 @@ References:
                          a raster is resolved only once the rest pins the error under a quarter of its step
     RateReference        a clock error measured against a known rate (`rate(measured, nominal)`: ATSC's 10.762238 MBd,
                          an LTE half-frame's 5 ms)
-    lte(x, Fs, offset)   both, from an LTE cell's PSS and SSS (rpps.grid.lte.LteCell): the carrier on its 100 kHz raster,
+    lte(x, Fs, offset)   both, from an LTE cell's PSS and SSS (rp.sync.Beacon, config/beacon/lte): the carrier on its 100 kHz raster,
                          the sample clock against its 5 ms half-frames. The base stations are GPS-locked (0.05 ppm)
     find, calibrate      the references every LTE-wide signal in a capture gives; a source's Calibration from them
 
@@ -35,6 +36,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import numpy as np
+from pysdrlib import units
 
 RADIO_PPM = 25.0       # A radio's own reference (TCXOs: 0.5-2.5 ppm; HackRF and RTL-SDR crystals 10-50)
 DISCIPLINED_PPM = 0.05 # One locked to an external reference or a GPSDO
@@ -115,7 +117,7 @@ class Calibration:
     def __str__(self):
         out = f"radio reference {self.ppm:+.3f} +- {self.ppm_sigma:.3f} ppm"
         if self.lo_sigma > 0 or self.lo_error:
-            out += f", LO {self.lo_error/1e3:+.3f} +- {self.lo_sigma/1e3:.3f} kHz"
+            out += f", LO {self.lo_error/1e3:+.3f} +- {units.format(self.lo_sigma, 'Hz', precision=3, prefix='k')}"
         out += f" ({len(self.used)} references" + (f", {len(self.ambiguous)} ambiguous" if self.ambiguous else "") + ")"
         return out
 
@@ -143,7 +145,7 @@ def fit(references, context=None, prior=None):
             centre, sd = cal.frequency(r.measured)
             if sd < r.raster/4: # The rest pins it: the raster point it is on
                 resolved.append(FrequencyReference(r.measured, round(centre/r.raster)*r.raster, None, r.sigma,
-                                                   f"{r.what} (on the {r.raster/1e3:g} kHz raster)"))
+                                                   f"{r.what} (on the {units.format(r.raster, 'Hz')} raster)"))
                 done.append(r)
         if not done:
             break
@@ -180,8 +182,8 @@ def lte(x, Fs, offset=0.0, cf=0.0, seconds=0.4, span=60e3):
     (over the air, so the frequency reference is too). The PSS and SSS (the central 0.93 MHz) at 1.92 MS/s: the
     carrier is moved to the centre and resampled by an exact ratio, which keeps the capture's clock in its timing"""
     from math import gcd
+    from rpps import sync
     from rpps.base import Data
-    from rpps.grid.lte import LteCell
     from rpps.signal.sample.re import Polyphase
     x = np.asarray(x[:int(seconds*Fs)])
     y = (x*np.exp(-2j*np.pi*offset/Fs*np.arange(len(x)))).astype(np.complex64)
@@ -192,12 +194,12 @@ def lte(x, Fs, offset=0.0, cf=0.0, seconds=0.4, span=60e3):
         rs = Polyphase(up//g, down//g)
         y = np.asarray(rs.run(y), dtype=np.complex64)
     d = Data(y, Fs=fs, flush=True)
-    d + LteCell(span=span)
+    d + sync.Beacon("lte", span=span)
     e = d.stream.est.get("cell", {})
-    if not e.get("locked") or e.get("half_frames", 0) < 8:
+    if not e.get("locked") or e.get("periods", 0) < 8:
         return []
-    what = f"LTE PCI {e['pci']}"
-    halves = e["half_frames"]
+    what = f"LTE PCI {e['ident']}"
+    halves = e["periods"]
     return [FrequencyReference(cf + offset + e["cfo"], raster=LTE_RASTER, sigma=50.0, what=what),
             RateReference(e["ppm"], sigma=max(0.3, 40/halves), what=f"{what} half-frames ({halves})")]
 
@@ -219,8 +221,8 @@ def find(x, Fs, cf=0.0, survey=None, widths=(1.0e6, 21e6)):
     """The references the signals in a capture give
 
     Every band `widths` wide (LTE's 1.4 to 20 MHz, `extents` of the survey's boxes) tried as an LTE cell at its middle. x: samples at Fs, centred on `cf` over the air; survey: the
-    boxes (rpps.analysis.spectrum.find) when made already"""
-    from rpps.analysis.spectrum import find as _find
+    boxes (rpps.analysis.spectrum.boxes) when made already"""
+    from rpps.analysis.spectrum import boxes as _find
     boxes = survey if survey is not None else _find.find(x, Fs, cf)
     out = []
     for lo, hi in extents(boxes):
@@ -240,7 +242,7 @@ def calibrate(source, seconds=0.4, references=(), prior=None):
 
 def main():
     import argparse
-    import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E401,E402,F401
+    import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E401,E402,F401
     import reference_io
     ap = argparse.ArgumentParser(description="Measure the radio's reference error (and an LNB's LO) from LTE cells in a capture")
     reference_io.add_source_args(ap)
@@ -249,9 +251,9 @@ def main():
     cal = calibrate(src, seconds=a.seconds)
     for r in cal.used:
         print(f"  {r.what}: " + (f"{r.ppm:+.3f} +- {r.sigma:.3f} ppm" if isinstance(r, RateReference) else
-                                f"seen at {r.measured/1e6:.6f} MHz, is at {r.true/1e6:.6f} MHz"))
+                                f"seen at {units.format(r.measured, 'Hz', precision=6, prefix='M')}, is at {units.format(r.true, 'Hz', precision=6, prefix='M')}"))
     for r, could in cal.ambiguous:
-        print(f"  {r.what}: on the {r.raster/1e3:g} kHz raster, but could be any of {', '.join(f'{v/1e6:.4f}' for v in could)} MHz")
+        print(f"  {r.what}: on the {units.format(r.raster, 'Hz')} raster, but could be any of {', '.join(f'{v/1e6:.4f}' for v in could)} MHz")
     if not cal.used:
         print("no references found (an LTE cell 1.4 to 20 MHz wide in the capture)")
         return 1
@@ -259,8 +261,9 @@ def main():
     ctx = getattr(src, "context", None)
     total = (getattr(ctx, "ppm", 0.0) or 0.0) + cal.ppm # (what it measured is on top of the correction already applied)
     print(f"pysdrlib: sdr.set_freq_correction({total:+.3f}, accuracy={cal.ppm_sigma:.3f})")
+    print(f'frontends file, the radio\'s entry: "ppm": {total:.3f}, "ppm_accuracy": {cal.ppm_sigma:.3f}')
     if ctx is not None and ctx.chain is not None and ctx.chain.lo:
-        print(f"frontends chain: lo = {ctx.chain.lo + cal.lo_error:.0f}, lo_accuracy = {max(cal.lo_sigma, 1.0):.0f}")
+        print(f'frontends file, its chain: "lo": {ctx.chain.lo + cal.lo_error:.0f}, "lo_accuracy": {max(cal.lo_sigma, 1.0):.0f}')
     return 0
 
 if __name__ == "__main__":

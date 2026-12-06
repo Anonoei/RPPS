@@ -8,6 +8,7 @@ overlap or take turns is by adapter type (`operation`).
 A submission costs far more than the work of a small dispatch, and so does a wait: what an operation reads goes in the
 submission of its dispatches (`run(steps, reads=...)`), never in one of its own
 """
+import re
 import threading
 from contextlib import nullcontext
 from functools import wraps
@@ -19,6 +20,12 @@ from ... import events
 from .. import settings
 
 _DIR = Path(__file__).resolve().parent
+
+
+def _code(source):
+    """The WGSL of `source`.wgsl, a line `//#include name` of it replaced by name.wgsl's"""
+    read = lambda name: (_DIR / f"{name}.wgsl").read_text(encoding="utf-8")
+    return re.sub(r"(?m)^//#include (\w+)$", lambda m: read(m[1]), read(source))
 
 
 def operation(fn):
@@ -35,6 +42,35 @@ class _Slot(threading.local):
     """A thread's own: working buffers by name, bind groups, where reads are mapped (dropped when the thread ends)"""
     def __init__(self):
         self.buffers, self.binds, self.kept, self.staging, self.generation = {}, {}, {}, None, 0
+
+
+class DeviceArray:
+    """Rows left on the device for the next operation: a [rows, L] array in `buffer`, with the dispatches that make it
+    (`steps`, after zeroing `clear`) not yet submitted: they go with the next operation's, in its submission. The buffers
+    are the thread's working ones, so it is used by the next operation that takes it, on the same thread, and no later"""
+    def __init__(self, core, buffer, shape, dtype, steps, clear=()):
+        self.core, self.buffer, self.shape, self.dtype = core, buffer, tuple(shape), np.dtype(dtype)
+        self.steps, self.clear = list(steps), list(clear)
+
+    def __len__(self):
+        return self.shape[0]
+
+    @property
+    def ndim(self):
+        return len(self.shape)
+
+    @property
+    def size(self):
+        return int(np.prod(self.shape))
+
+    def reshape(self, *shape):
+        rest = self.size//int(np.prod([n for n in shape if n != -1]))
+        return DeviceArray(self.core, self.buffer, [rest if n == -1 else n for n in shape], self.dtype, self.steps,
+                           self.clear)
+
+    def numpy(self):
+        """The array, on the host"""
+        return self.core.fetch(self)
 
 
 class Core:
@@ -64,14 +100,14 @@ class Core:
                 if p is None:
                     events.report("setup", f"compiling the GPU kernel {source}.{entry}")
                     module = self.device.create_shader_module(
-                        code=(_DIR / f"{source}.wgsl").read_text(encoding="utf-8"))
+                        code=_code(source))
                     p = self._pipelines[(source, entry)] = self.device.create_compute_pipeline(
                         layout="auto", compute={"module": module, "entry_point": entry})
         return p
 
     def _new(self, nbytes, uniform=False):
         U = self._wgpu.BufferUsage
-        usage = U.UNIFORM | U.COPY_DST if uniform else U.STORAGE | U.COPY_SRC | U.COPY_DST
+        usage = U.UNIFORM | U.COPY_DST if uniform else U.STORAGE | U.COPY_SRC | U.COPY_DST | U.INDIRECT
         return self.device.create_buffer(size=max(16, (int(nbytes) + 3)//4*4), usage=usage)
 
     def _keep(self, b):
@@ -147,28 +183,58 @@ class Core:
         return b
 
     def step(self, source, entry, bindings, groups):
-        """One dispatch for `run`: bindings {binding number: buffer}, groups an int or (x, y)"""
+        """One dispatch for `run`: bindings {binding number: buffer, or (buffer, offset, size) for a part of one}, groups
+        an int, (x, y), or (buffer, byte offset) for a size the device wrote"""
         p = self.pipeline(source, entry)
         slot = self._slot
         if slot.generation != self._generation:
             slot.binds.clear()
             slot.generation = self._generation
-        keep = all(self._kept.get(id(b)) is b or slot.kept.get(id(b)) is b for b in bindings.values())
-        key = (source, entry, tuple((i, id(b)) for i, b in bindings.items()))
+        parts = [(i, *(b if isinstance(b, tuple) else (b, 0, None))) for i, b in bindings.items()]
+        keep = all(self._kept.get(id(b)) is b or slot.kept.get(id(b)) is b for _, b, _, _ in parts)
+        key = (source, entry, tuple((i, id(b), at, size) for i, b, at, size in parts))
         bg = slot.binds.get(key) if keep else None
         if bg is None:
             bg = self.device.create_bind_group(layout=p.get_bind_group_layout(0), entries=[
-                {"binding": i, "resource": {"buffer": b}} for i, b in bindings.items()])
+                {"binding": i, "resource": {"buffer": b} if size is None else {"buffer": b, "offset": at, "size": size}}
+                for i, b, at, size in parts])
             if keep:
                 if len(slot.binds) >= settings.webgpu.BINDS_KEPT:
                     slot.binds.clear()
                 slot.binds[key] = bg
         return p, bg, (groups, 1) if isinstance(groups, int) else groups
 
+    @operation
+    def fetch(self, a):
+        """A DeviceArray on the host: what makes it run, then one read"""
+        got, = self.run(a.steps, clear=a.clear, reads=[(a.buffer, a.dtype, a.size)])
+        a.steps, a.clear = [], []
+        return got.reshape(a.shape)
+
+    def clear_row(self, b, row, size, value=None):
+        """Row `row` of a buffer of rows of `size` bytes: zeros, or `value` (a row's array)"""
+        a = np.zeros(size//4, np.uint32) if value is None else np.ascontiguousarray(value)
+        if a.nbytes:
+            self.queue.write_buffer(b, row*size, a)
+
+    def copy(self, source, source_at, dest, dest_at, nbytes):
+        """`nbytes` of a buffer into another, after what has been submitted"""
+        enc = self.device.create_command_encoder()
+        enc.copy_buffer_to_buffer(source, source_at, dest, dest_at, nbytes)
+        self.queue.submit([enc.finish()])
+
+    def take_rows(self, stage, row, other, from_row):
+        """What `other`'s row `from_row` keeps (its kept()), into `stage`'s row `row`"""
+        for (dest, n), (source, m) in zip(stage.kept(), other.kept(), strict=True):
+            if n != m:
+                raise ValueError(f"rows of {m} bytes into rows of {n}: {type(stage).__name__}s of other settings")
+            if n:
+                self.copy(source, from_row*n, dest, row*n, n)
+
     def run(self, steps, clear=(), reads=()):
         """The dispatches of `steps` in order, after zeroing the buffers of `clear`, as one submission. reads: (buffer,
         dtype, count) of what to give back, the first `count` items of each as they are after the dispatches (a list of
-        arrays; waits for the device when there is anything to read)"""
+        arrays; (buffer, dtype, count, at): from item `at`. Waits for the device when there is anything to read)"""
         slot = self._slot
         enc = self.device.create_command_encoder()
         for b in clear:
@@ -178,9 +244,12 @@ class Core:
             for p, bg, groups in steps:
                 cp.set_pipeline(p)
                 cp.set_bind_group(0, bg)
-                cp.dispatch_workgroups(*groups)
+                if isinstance(groups[0], int):
+                    cp.dispatch_workgroups(*groups)
+                else: # (a size the device wrote: (buffer, byte offset))
+                    cp.dispatch_workgroups_indirect(*groups)
             cp.end()
-        sizes = [int(count)*np.dtype(dtype).itemsize for _, dtype, count in reads]
+        sizes = [int(r[2])*np.dtype(r[1]).itemsize for r in reads]
         at = np.cumsum([0] + [(n + 7)//8*8 for n in sizes]).tolist()
         total = at[-1]
         if total:
@@ -188,16 +257,17 @@ class Core:
                 U = self._wgpu.BufferUsage
                 size = max(total, 0 if slot.staging is None else 2*slot.staging.size)
                 slot.staging = self.device.create_buffer(size=size, usage=U.MAP_READ | U.COPY_DST)
-            for (b, _, _), n, a in zip(reads, sizes, at):
+            for (b, dtype, _, *start), n, a in zip(reads, sizes, at):
                 if n:
-                    enc.copy_buffer_to_buffer(b, 0, slot.staging, a, (n + 3)//4*4)
+                    enc.copy_buffer_to_buffer(b, int(start[0])*np.dtype(dtype).itemsize if start else 0, slot.staging, a,
+                                              (n + 3)//4*4)
         self.queue.submit([enc.finish()])
         if not total:
-            return [np.zeros(0, dtype) for _, dtype, _ in reads]
+            return [np.zeros(0, r[1]) for r in reads]
         slot.staging.map_sync(self._wgpu.MapMode.READ, 0, total)
         try:
             raw = np.frombuffer(slot.staging.read_mapped(0, total, copy=False), np.uint8)
-            return [raw[a:a + n].view(dtype).copy() for (_, dtype, _), n, a in zip(reads, sizes, at)]
+            return [raw[a:a + n].view(r[1]).copy() for r, n, a in zip(reads, sizes, at)]
         finally:
             raw = None
             slot.staging.unmap()

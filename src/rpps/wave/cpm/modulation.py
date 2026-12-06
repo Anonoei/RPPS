@@ -298,6 +298,16 @@ class Modulator:
             return np.zeros(0, np.complex64)
         return self._phase(np.zeros(self.mod.L - 1, np.int64))
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("cpm", {"alphabet": "int symbols' levels", "h": "float|str|list modulation index, or several in turn",
+    "pulse": "str! the frequency pulse (config/pulse)", "precoder": "str the precoder", "reduce": "int|any a reduced receiver",
+    "mapping": "any the symbols' bit map"}, "cpm", "cpm")
+_config.declare_definition("cpm", {"alphabet": "int symbols' levels", "h": "float|str|list modulation index, or several in turn",
+    "pulse": "str! the frequency pulse (config/pulse)", "precoder": "str the precoder", "reduce": "int|any a reduced receiver",
+    "mapping": "any the symbols' bit map"}, None, "cpm")
+_config.declare_definition("cpm", {"alphabet": "int levels in", "stages": "list! the precoder's steps"}, "precoder", "precoder")
+
 DOMAIN = _config.register_domain("cpm", {"cpm": Modulation.load, "precoder": Precoder.load})
 
 def load(ref, path=None, **params):

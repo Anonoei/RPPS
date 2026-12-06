@@ -29,12 +29,12 @@ wherever a CRC does: an HDLC or byte-stuffed frame's `fcs`, a link header's `crc
 """
 import numpy as np
 
-from ..code.types._code import _code
+from ..code.types.code_type import CodeType
 from ..errors import ConfigError
 
 ALGORITHMS = ("sum", "internet", "fletcher", "adler", "xor")
 
-class checksum(_code):
+class checksum(CodeType):
     def __init__(self, log, algorithm="sum", width=8, word=8, endian="big", negate=False, xorout=0, refin=False,
                  order="big", check=None, name="checksum", modulus=None):
         super().__init__(log, None, 1, 1)

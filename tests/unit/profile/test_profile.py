@@ -64,7 +64,7 @@ def test_a_source_of_chips_skips_the_wave_and_timing_steps():
     for op in tx_ops:
         d = d * op
     rx = p.rx(start=Rep.SYMBOLS)
-    assert [how for how, _ in rx] == ["/"]*4 and type(rx.ops[0][1]).__name__ == "Spread" # no wave, no timing
+    assert [how for how, _ in rx] == ["+"] + ["/"]*4 and type(rx.ops[1][1]).__name__ == "Spread" # no wave, no timing
     out = rx(rp.Data(d.data, sps=1))
     got, bits = hard(out), np.unpackbits(msg).astype(bool)
     assert np.array_equal(got[8:], bits[8:len(got)])

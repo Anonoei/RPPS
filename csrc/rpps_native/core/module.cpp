@@ -4,7 +4,7 @@
 
 // The kernel files, each `namespace rpps::<name>` with a bind(m) that defines its functions
 #define RPPS_KERNELS(X)                                                                                               \
-    X(iir) X(fir) X(resample) X(loops) X(timing) X(carrier) X(frame) X(mixture) X(bits) X(gf2) X(demap) X(despread)    \
+    X(iir) X(fir) X(fft) X(resample) X(loops) X(timing) X(carrier) X(frame) X(mixture) X(bits) X(gf2) X(demap) X(despread)    \
     X(cpm_rx) X(viterbi) X(siso_fb) X(ldpc) X(cyclic) X(polar) X(osd) X(sequential) X(cpm_blind) X(rs_blind) X(spectrum)
 
 #define RPPS_DECLARE(name) namespace rpps::name { void bind(py::module_ &); }

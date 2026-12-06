@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 
 from ... import _config
-from ..._config import Key, TYPES
+from ..._config import Key
 from ...base.types import Rep
 from ...errors import ConfigError
 
@@ -79,7 +79,7 @@ def _allowed(keys):
 
 # ---- the registry: what each category's kinds build, and the methods of the sync kinds that have them
 
-REGISTRY = {c: {} for c in ("signal", "sync", "grid", "wave", "symbol", "code", "link")}
+REGISTRY = {c: {} for c in ("signal", "sync", "wave", "symbol", "code", "link")}
 METHODS = {} # sync kind -> {method: builder(m, rep, ctx) -> operator}
 LOADS = {} # (category, kind) -> (the spec key of its load arguments, source(spec) -> the definition's file or None)
 
@@ -149,7 +149,7 @@ def _by_method(kind):
         from ...base import Stage
         if not isinstance(st, Stage): # A transform (equalize mlse: probes detected to bits, framed transmitting)
             return [(DECODE, st)], [(ENCODE, table[method](m, rep, ctx))], Rep.CHANNEL
-        return [(STAGE, st)], [], getattr(st, "GIVES", None) or (Rep.SYMBOLS if kind == "timing" else rep)
+        return [(STAGE, st)], [], st.GIVES or (Rep.SYMBOLS if kind == "timing" else rep)
     return builder
 
 def _one(make):
@@ -172,7 +172,7 @@ def _class(path, base, cat):
     if not (isinstance(cls, type) and issubclass(cls, base)):
         raise ConfigError(f"{cat} class step: {path!r} is not a {base.__name__} class (a module path, e.g. "
                           f"{'rpps.signal.DCBlock' if base.__name__ == 'Stage' else 'mypkg.link.MyFrame'})")
-    own = getattr(cls, "CATEGORY", None)
+    own = cls.CATEGORY
     if own is not None and own != Category[cat.upper()]:
         raise ConfigError(f"{cat} class step: {path} does {own}, not {cat}: name it in a {str(own).lower()} step")
     return cls
@@ -191,13 +191,13 @@ def _class_step(kind, spec, rep, ctx):
         tx = []
         if cat == "wave" and spec.get("tx_class"):
             tx = [(STAGE, _class(spec["tx_class"], Stage, cat)(**spec.get("tx_args", args)))]
-        return [(STAGE, st)], tx, getattr(st, "GIVES", None) or rep
+        return [(STAGE, st)], tx, st.GIVES or rep
     cls = _class(path, Pipe, cat)
     if issubclass(cls, Stage): # (a Stage is a Pipe too, but processes rather than encodes and decodes)
         raise ConfigError(f"{cat} class step: {path} is a Stage, not a Pipe that encodes and decodes: name it in a signal, "
                           "sync or wave step")
     rx = cls(**args)
-    return [(DECODE, rx)], [(ENCODE, cls(**args))], getattr(rx, "DECODE_GIVES", None) or _GIVES[cat]
+    return [(DECODE, rx)], [(ENCODE, cls(**args))], rx.DECODE_GIVES or _GIVES[cat]
 
 for _cat in ("signal", "sync", "wave", "symbol", "code", "link"):
     register_step(_cat, "class", loads="args")(_class_step)
@@ -216,7 +216,7 @@ def _sync_method(kind, spec, ctx):
     if keys is not None and (method in METHODS.get(kind, {}) or kind not in METHODS):
         if not ctx.get("cache"): # (a header's changes are the operators' to check)
             _config.validate_keys(chosen, keys, f"sync {kind}" + (f" {method}" if kind in METHODS else ""), COMMON)
-        if _config.STRICT and (kind not in METHODS or (kind, method) in METHOD_KEYS):
+        if _config.current.STRICT and (kind not in METHODS or (kind, method) in METHOD_KEYS):
             chosen.allowed = _allowed(keys)
     ctx.setdefault("method_reads", {}).setdefault(kind, []).append(chosen.read)
     return chosen
@@ -268,7 +268,7 @@ def build(spec, rep, ctx):
     if keys is not None and not (cat == "sync" and kind in MERGED): # (those are checked merged: `_sync_method`)
         if not ctx.get("cache"):
             _config.validate_keys(spec, keys, f"{cat} {kind}", COMMON)
-        if _config.STRICT:
+        if _config.current.STRICT:
             given = spec if isinstance(spec, _config.Keys) else _config.Keys(spec)
             given.allowed = _allowed(keys)
     try:
@@ -282,10 +282,22 @@ def build(spec, rep, ctx):
         rx, tx = [(how, PerChannel(op)) for how, op in rx], [(how, PerChannel(op)) for how, op in tx]
     controls = {}
     for _, op in rx + tx:
-        controls.update(getattr(op, "CONTROLS", None) or {})
+        controls.update(op.CONTROLS)
     st = Step(cat, kind, rx, tx, rep, gives, spec, obj, str(spec.get("id", kind)), controls)
     st.loads, st.source = LOADS.get((cat, kind), ("", None))
-    st.rebuild = lambda params: build(_nested(spec, params), rep, {**ctx, "cache": True}) # (loads cached: a header restarts often)
+    built = {}
+    def rebuild(params):
+        """The step again with parameters set over its spec (loads cached: a header restarts often). One built for the same
+        parameters before is given again: operators hold no stream's state (the stream does), and a restart that comes back
+        to what it had (a slot's number, a frame's size) costs nothing"""
+        key = repr(sorted(params.items(), key=lambda kv: kv[0]))
+        got = built.get(key)
+        if got is None:
+            if len(built) >= 512:
+                built.clear()
+            got = built[key] = build(_nested(spec, params), rep, {**ctx, "cache": True})
+        return got
+    st.rebuild = rebuild
     return st
 
 def _nested(spec, params):
@@ -298,3 +310,51 @@ def _nested(spec, params):
         else:
             out[k] = v
     return out
+
+# ---- declaring many kinds at once, and the keys many of them share (each module declares its own beside its builders)
+
+def declare_steps(category, **kinds):
+    """declare() for several kinds of a category"""
+    for kind, keys in kinds.items():
+        declare(category, kind, keys)
+
+def declare_methods(kind, **methods):
+    """declare() for several methods of a sync kind"""
+    for name, keys in methods.items():
+        declare("sync", kind, keys, name)
+
+def declare_merged(**kinds):
+    """Sync kinds of their own whose settings also come from the profile's defaults and load-time overrides"""
+    for kind, keys in kinds.items():
+        declare("sync", kind, keys)
+        MERGED.add(kind)
+
+ARGS = "dict the definition's params"
+NAME = "str the name its estimates are published under (stream.est)"
+SPS = "float samples a symbol (the profile's `sps` by default)"
+MAP = {"map": "str|dict! the resource map (config/ofdm, or inline)", "args": ARGS}
+LAYOUT = {"layout": "str|dict! the known symbols (config/layout, or inline)", "args": "dict the layout's params"}
+WINDOW = {"window": "float seconds an estimate spans", "min_symbols": "int the fewest symbols a window holds"}
+BW = "float the tracker's bandwidth, of the window rate"
+GATE = "float how clear an estimate must be to move the track"
+BURST_TX = {"Fs": "float transmit: the output sample rate", "gap_s": "float transmit: seconds between bursts",
+    "ramp_s": "float transmit: power ramp, seconds"}
+CLASS = {"class": "str! the class by module path", "args": "dict its arguments"}
+
+declare_steps("signal",
+    **{"class": CLASS})
+
+declare_steps("wave",
+    **{"class": {**CLASS, "tx_class": "str the transmit class", "tx_args": "dict its arguments (default: args)"}})
+
+declare_steps("symbol",
+    **{"class": CLASS})
+
+declare_steps("code",
+    **{"class": CLASS})
+
+declare_steps("link",
+    **{"class": CLASS})
+
+declare_steps("sync",
+    **{"class": CLASS})

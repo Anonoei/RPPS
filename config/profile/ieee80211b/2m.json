@@ -16,6 +16,7 @@
   "steps": [
     {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
     {"sync": "timing"},
+    {"sync": "spread", "sequence": "barker11"},
     {"symbol": "spread", "sequence": "barker11"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "qpsk_axes"},

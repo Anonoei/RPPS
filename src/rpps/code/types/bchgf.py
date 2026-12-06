@@ -4,12 +4,12 @@ import numpy as np
 
 from ... import _accel
 from .. import settings
-from ._code import _code, register
+from .code_type import CodeType, register
 from ...math import cyclic
 from ...math.gf import GF
 
 @register("bch")
-class bchgf(_code):
+class bchgf(CodeType):
     """Binary BCH code over GF(2^m), shortened to (n, k), as in DVB-S2 (m=16, or 14 for short frames)
 
     poly: field polynomial (0x1002D = 1+x^2+x^3+x^5+x^16). t: correctable bit errors. The generator is the product of

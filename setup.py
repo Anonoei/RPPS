@@ -1,4 +1,5 @@
-"""config/ stays at the root of the repo; the built package carries a copy (rpps/config) so `pip install` has the definitions
+"""config/, docs/guide/ and examples/ stay at the root of the repo; the built package carries copies (rpps/config...) so
+`pip install` has the definitions, the guides and the examples
 
 The C++ kernels (csrc/rpps_native -> rpps._native) are optional: without pybind11 or a compiler the build warns and
 rpps runs its pure Python loops. Build them in place with `python setup.py build_ext -i` (tools/builder.py -c).
@@ -17,14 +18,17 @@ from setuptools.command.build_py import build_py
 
 ROOT = Path(__file__).resolve().parent
 
+# What the package carries from the repository's root: the definitions, and what `rpps docs` reads
+CARRIED = ("config", "docs/guide", "examples")
+
 class BuildWithConfig(build_py):
     def run(self):
         super().run()
-        src = ROOT / "config"
-        dst = Path(self.build_lib) / "rpps" / "config"
-        if dst.exists():
-            shutil.rmtree(dst)
-        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
+        for name in CARRIED:
+            dst = Path(self.build_lib) / "rpps" / name
+            if dst.exists():
+                shutil.rmtree(dst)
+            shutil.copytree(ROOT / name, dst, ignore=shutil.ignore_patterns("__pycache__"))
 
 class OptionalBuildExt(build_ext):
     """A failed native build is a warning, not an error: rpps works without rpps._native"""

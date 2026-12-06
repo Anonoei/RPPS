@@ -1,0 +1,9 @@
+{
+  "type": "linear",
+  "comment": "P25 phase 2 data unit ID (8,4,4): the burst type of a slot, sent as four dibits spread over it",
+  "ref": "TIA-102.BBAB Table 5-2",
+  "tags": ["p25-phase2"],
+  "g": [[1, 0, 0, 0, 1, 1, 0, 1], [0, 1, 0, 0, 1, 0, 1, 1], [0, 0, 1, 0, 1, 1, 1, 0], [0, 0, 0, 1, 0, 1, 1, 1]],
+  "h": [[1, 1, 1, 0, 1, 0, 0, 0], [1, 0, 1, 1, 0, 1, 0, 0], [0, 1, 1, 1, 0, 0, 1, 0], [1, 1, 0, 1, 0, 0, 0, 1]],
+  "t": 1
+}

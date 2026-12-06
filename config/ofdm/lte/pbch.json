@@ -1,0 +1,17 @@
+{
+  "extends": "lte/subframe",
+  "comment": [
+    "The PBCH's cells of an LTE subframe 0 (36.211 6.6.4): symbols 0-3 of the second slot, the 72 central subcarriers,",
+    "less the reference signals of the first two symbols (those of four ports, whatever the cell has):",
+    "240 data cells, the rest reserved. No other subframe of the radio frame has any"
+  ],
+  "ref": "3GPP TS 36.211 6.6.4",
+  "cells": [
+    {"role": "reserved"},
+    {
+      "role": "data",
+      "symbols": {"from": 7, "to": 11},
+      "where": "(m == 0) & (i >= 6*n_rb - 36) & (i < 6*n_rb + 36) & ((l >= 9) | ((i - pci % 6) % 3 != 0))"
+    }
+  ]
+}

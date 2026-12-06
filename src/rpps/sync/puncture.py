@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import BitStage
+from ..base.device import DeviceIn, streamed, SOFT
 from ..code.coding import puncture_period, mismatch
 
 class Puncture(BitStage):
@@ -100,3 +101,15 @@ class Puncture(BitStage):
                                           {"perm": list(rot[0]), "flip": list(rot[1])},
                                           rates=None if st.rates is None else [round(float(r), 4) for r in st.rates])
         return out
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: a code whose trellis the device decodes"""
+        trellis = getattr(self.code, "trellis", None)
+        t = trellis() if i.kind == SOFT and trellis is not None else None
+        if t is None:
+            return None
+        rotations = None if self.rotations == [None] else self.rotations
+        stage = gpu.puncture_rows(rows, *t, rotations, period=self.period, window=self.window, max_windows=self.max_windows,
+                                  decisive=self.DECISIVE, equivalent=self.EQUIVALENT, incap=i.cap,
+                                  outcap=i.cap + 2*self.period + 64)
+        return streamed(stage, DeviceIn(SOFT, stage.cap, i.Fs, 1), backlog=stage.backlog)

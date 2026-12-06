@@ -1,6 +1,6 @@
 """LTE broadcast channel: PBCH -> MIB (channel bandwidth, PHICH config, system frame number, antenna-port count)
 
-    python projects/lte/lte_pbch.py data/lte_b13.cf64 --fs 15.36 --cf 753 --carrier 751.0
+    python projects/lte/lte_pbch.py data/lte_b13.cf32 --fs 15.36M --cf 753M --carrier 751.0M
     python projects/lte/lte_pbch.py --selftest
 
 Needs the cell search of lte_cell.py first (it supplies the carrier offset, PCI and frame timing). References: 3GPP TS 36.211 (physical channels,
@@ -16,6 +16,8 @@ Statistic per assumption: the "QPSK-ness" -Re(sum z^4)/sum |z|^4 of the equalize
 when wrong, before any decoding; the final judge is the CRC (1 in 65536 by chance, per mask).
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz  # noqa: E402
 import sys
 from collections import Counter
 
@@ -242,13 +244,13 @@ def selftest():
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path", nargs="?")
-    ap.add_argument("--fs", type=float); ap.add_argument("--cf", type=float); ap.add_argument("--carrier", type=float)
+    ap.add_argument("--fs", type=mhz); ap.add_argument("--cf", type=mhz); ap.add_argument("--carrier", type=mhz)
     ap.add_argument("--n-rb", type=int, default=0, help="Resource blocks (default: from the sample rate: 15.36 MS/s = 50)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args(argv)
     if a.selftest:
         return selftest()
-    cell = lte_cell.main([a.path, "--fs", str(a.fs), "--cf", str(a.cf), "--carrier", str(a.carrier)])
+    cell = lte_cell.main([a.path, "--fs", f"{a.fs}M", "--cf", f"{a.cf}M", "--carrier", f"{a.carrier}M"])
     y, nfft, pci = cell["y"], cell["nfft"], cell["pci"]
     n_rb = a.n_rb or {128: 6, 256: 15, 512: 25, 1024: 50, 1536: 75, 2048: 100}[nfft]
     scale = nfft/2048

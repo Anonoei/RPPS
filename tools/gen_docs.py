@@ -29,10 +29,11 @@ DOCS = ROOT / "docs"
 SITE = "https://anonoei.github.io/RPPS"
 
 # Top-level packages in the order data runs through them (rpps, Where things are), then the support packages
-ORDER = ["source", "signal", "sync", "wave", "symbol", "code", "link", "grid", "profile", "parallel", "sequence", "plan",
+ORDER = ["source", "signal", "sync", "wave", "symbol", "code", "link", "profile", "parallel", "sequence", "plan",
          "analysis", "base", "math", "utils", "viz"]
 # Private modules worth reading: rendered on the rpps page
 ROOT_EXTRA = ["rpps._effort", "rpps.errors"]
+NO_PAGE = ["cli"] # The command line: `rpps --help` and the guides document it, not the API pages
 
 
 def public(name):
@@ -41,7 +42,8 @@ def public(name):
 
 def packages(top=SRC):
     """Public packages directly below `top`"""
-    return sorted(p for p in top.iterdir() if p.is_dir() and public(p.name) and (p / "__init__.py").exists())
+    return sorted(p for p in top.iterdir() if p.is_dir() and public(p.name) and p.name not in NO_PAGE
+                  and (p / "__init__.py").exists())
 
 
 def modname(path):

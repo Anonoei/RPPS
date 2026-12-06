@@ -6,7 +6,7 @@ import numpy as np
 from ...math import gf2
 
 from ... import _accel, _config
-from ._code import _code, register, word_errors, as_llr
+from .code_type import CodeType, register, word_errors, as_llr
 from .soft import accepted
 from ...math.gf2 import pack_rows, unpack_rows, eliminate_packed, rref
 from .. import settings
@@ -43,7 +43,7 @@ def options(obj):
     return {"order": obj.get("order", 2), "check": check, "margin": obj.get("margin")}
 
 @register("osd")
-class osd(_code):
+class osd(CodeType):
     """Ordered statistics decoder of a binary linear block code, nearly maximum likelihood for short codes
 
     Per word: the most reliable positions that determine the codeword (a basis found by Gaussian elimination in order

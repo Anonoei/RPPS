@@ -167,11 +167,6 @@ def test_hop_moves_each_superframe():
     assert freqs == [-3e6, 3e6, 1e6, -1e6, -3e6, 3e6] # (3k mod 4)
     assert sorted(p.carriers()) == [-3e6, -1e6, 1e6, 3e6]
 
-def test_ble_csa1():
-    from rpps.plan import HOPS
-    assert [HOPS["ble_csa1"](k, 0, 37, hop=5) for k in range(4)] == [5, 10, 15, 20]
-    assert HOPS["ble_csa1"](1, 0, 37, hop=5, used=[0, 1, 2, 3]) == 10 % 4 # (an unused channel, remapped)
-
 def test_a_hopping_carrier_round_trip(rng):
     plan = _hopping_plan()
     dur, items = plan.sequences[0].duration, []
@@ -347,3 +342,12 @@ def test_a_carrier_of_one_kind_gives_its_frame():
         r["kind"] = None # (as demodulate gives them: one kind, by length)
     g = B.learn_plan(recs)
     assert g.evidence["frame"] == pytest.approx(15e-3/(1 + 30e-6), rel=1e-5)
+
+def test_a_channel_maps_remapping_is_an_expression():
+    """Bluetooth LE channel selection #1 (Core Vol 6 Part B 4.5.8.2) as a hop's carrier"""
+    used = [0, 5, 9, 20, 36]
+    u = "((k + 1)*hop) % 37"
+    h = rp.plan.Hop(range(37), f"{u} if {u} in used else used[({u}) % len(used)]", {"hop": 7, "used": used})
+    for k in range(80):
+        w = (k + 1)*7 % 37
+        assert h.index(k, 0) == (w if w in used else used[w % len(used)])

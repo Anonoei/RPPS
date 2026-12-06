@@ -2,15 +2,15 @@
 
     python projects/lte/lte_scan.py --scan                      # sweep the default bands, find carriers, identify each (PCI, MIB, SIB1)
     python projects/lte/lte_scan.py --scan --traffic            # ... and lock to each and measure the load
-    python projects/lte/lte_scan.py --carrier 885.0 --bw 10 --traffic --seconds 2     # skip the sweep: one known carrier
-    python projects/lte/lte_scan.py --scan --range 1930 1995 --keep captures/         # a different range, keep the captures
+    python projects/lte/lte_scan.py --carrier 885.0M --bw 10M --traffic --seconds 2     # skip the sweep: one known carrier
+    python projects/lte/lte_scan.py --scan --range 1930M 1995M --keep captures/         # a different range, keep the captures
 
 Stages (each one prints what it found; every stage after the first needs the one before):
   1. sweep   : 20 MS/s tiles over each range, gain stepped down per tile until nothing clips; stitched power spectrum
   2. detect  : LTE carriers are flat plateaus of 4.5 / 9 / 13.5 / 18 MHz (occupied width of 5 / 10 / 15 / 20 MHz carriers) with steep edges; find them
   3. capture : per carrier, the gain search of gain_search.py, then a capture at 20 MS/s resampled to the LTE rate
                (1.92, 3.84, 7.68, 15.36, 23.04 or 30.72 MS/s), with the carrier 2 MHz off the HackRF's centre so its DC spike misses the sync signals
-  4. identify: cell search, MIB and SIB1 of the strongest cell (lte_sib, over rpps.grid.lte): PCI, FDD or TDD, bandwidth, antenna ports, band, PLMN,
+  4. identify: cell search, MIB and SIB1 of the strongest cell (lte_sib, over the profile lte/downlink): PCI, FDD or TDD, bandwidth, antenna ports, band, PLMN,
                tracking area, cell identity; the PCIs of any other cells on the carrier
   5. traffic : lock (carrier offset and subframe timing from the cell search) and, for every subframe of the capture, measure
                - reference-signal power per RE and the power of every PRB's data REs: a PRB is *active* when its data power is above 0.12 x the CRS power
@@ -23,21 +23,23 @@ import argparse
 import contextlib
 import io
 import json
-import os
 import sys
 import types
 from collections import Counter
 
 import numpy as np
+from pysdrlib import units
 from rpps.signal.sample import resample_poly
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import mhz, seconds  # noqa: E402
 import gain_search
 import radio_io
 import lte_sib
 import rpps as rp
-from rpps.grid import lte
-from rpps.grid.lte import phy
+
+P_RNTI = 0xFFFE # the paging RNTI
 
 DEFAULT_RANGES = [(728.0, 756.0), (869.0, 894.0), (1930.0, 1995.0), (2110.0, 2155.0)] # MHz: bands 12/13/17, 5, 2, 4/66 downlink (North America)
 CLASSES = [ # (name, occupied MHz, n_rb, LTE sample rate MHz, nominal bandwidth MHz)
@@ -178,8 +180,8 @@ def capture(sdr, carrier_mhz, cls, seconds, tune=True, keep=None, psd=None):
     from fractions import Fraction
     fr = Fraction(fs/CAPTURE_FS).limit_denominator(1000)
     y = resample_poly(x, fr.numerator, fr.denominator).astype(np.complex64)
-    path = os.path.join(keep or "/tmp", f"lte_{carrier_mhz:.1f}.cf64")
-    y.tofile(path)
+    path = Path(keep or "/tmp")/f"lte_{carrier_mhz:.1f}.cf32"
+    capture_file.save(path, y, fs)
     return path, fs, cf, g, clip
 
 # ---------------------------------------------------------------------------------------------------------------- identify
@@ -235,9 +237,9 @@ def identify(path, fs, cf, carrier, asn=None, quiet=True):
     receiving it failed). `res` and `x` keep what the traffic stage needs."""
     buf = io.StringIO()
     try:
-        x = np.fromfile(path, np.complex64)
+        x = capture_file.load(path)
         offset = (carrier*1e6 - cf)
-        found = lte.search(x, fs, offset=offset, span=150e3)
+        found = lte_sib.search(x, fs, offset=offset, span=150e3)
         if not found:
             return None
         with contextlib.redirect_stdout(buf if quiet else sys.stdout):
@@ -264,36 +266,40 @@ def identify(path, fs, cf, carrier, asn=None, quiet=True):
     return info
 
 # ---------------------------------------------------------------------------------------------------------------- traffic
-def grid_frames(info):
-    """(header, G, H) of every subframe of the identified cell"""
-    d = rp.Data(info["x"], Fs=info["fs"], flush=True)
-    d = d + lte.LteCell(offset=info["offset"], span=10e3, pci=info["pci"]) + lte.LteGrid(info["n_rb"])
-    y = np.asarray(d.data)
-    F = lte.frame_len(info["n_rb"])
-    for i in range(len(y)//F):
-        yield lte.unpack(y[i*F:(i + 1)*F])
+def cell_map(info):
+    """The cell's resource map (subframes of 10 frames' cycle): its timing, its carriers, its reference signals of port 0"""
+    nfft = int(round(info["fs"]/15e3))
+    return rp.symbol.load_map("lte/subframe", n_rb=info["n_rb"], n_fft=nfft, pci=info["pci"], ports=1)
 
-def downlink(G, pci, n_rb, sf):
+def grid_frames(info):
+    """(sf, G) of every subframe of the identified cell: G (14, 12 n_rb), the cell's carriers lowest first, the DC carrier left out"""
+    m = cell_map(info)
+    d = rp.Data(info["x"], Fs=info["fs"], flush=True)
+    d = d + rp.sync.Beacon("lte", offset=info["offset"], span=10e3, ident=info["pci"]) + rp.wave.OFDMRx(**m.timing(), back=m.n_fft//128)
+    y = np.asarray(d.data).reshape(-1, 14, m.n_fft)*np.sqrt(m.n_fft) # (unit-power carriers read as the FFT of the samples)
+    for i, sub in enumerate(y):
+        yield i % 10, sub[:, m.bins]
+
+def downlink(G, m, sf):
     """Whether a subframe carries the cell's reference signals (a TDD cell's uplink subframes do not): neighbouring ones
     agree in phase once their values are taken off"""
-    h = G[0, (phy.crs_shift(0, 2*sf, 0) + pci) % 6::6]*np.conj(phy.crs_values(pci, 2*sf, 0, n_rb))
+    c = m.symbol(14*sf)
+    h = G[0, c.pilots]*np.conj(c.values[c.pilots])
     return abs(np.sum(h[1:]*np.conj(h[:-1])))/max(float(np.sum(np.abs(h)**2)), 1e-30) > 0.4
 
 def traffic(info, seconds=None, threshold=0.12):
     """Lock to the identified cell and measure the load of every downlink subframe in the capture."""
     res = info["res"]
-    pci, n_rb, ports = info["pci"], res["n_rb"], res["ports"]
+    pci, n_rb = info["pci"], res["n_rb"]
     ks = np.arange(12*n_rb)
     crs_mask = (ks - pci % 6) % 3 == 0
     centre_prbs = set(range(n_rb//2 - 3, n_rb//2 + 3))
     k_dc = 6*n_rb - info["offset"]/15e3 # the radio's DC spike sits at the capture centre: a constant fake 'active' PRB if left in
     dc_prbs = {int(k_dc//12) + d for d in (-1, 0, 1)}
-    mib = res["mib"]
-    pcfich = lte.PCFICH(ports=ports)
-    rows, cfis, grants, mi = [], [], Counter(), {}
-    for head, G, H in grid_frames(info):
-        sf = head["sf"]
-        if not downlink(G, pci, n_rb, sf):
+    m = cell_map(info)
+    rows = []
+    for sf, G in grid_frames(info):
+        if not downlink(G, m, sf):
             continue
         P = np.abs(G)**2
         crs = np.mean([P[l][crs_mask] for l in (0, 4, 7, 11)])
@@ -302,18 +308,20 @@ def traffic(info, seconds=None, threshold=0.12):
             vals = []
             for l in range(3, 14):
                 sl = slice(12*q, 12*q + 12)
-                m = ~crs_mask[sl] if l in (4, 7, 8, 11) else np.ones(12, bool)
-                vals.append(P[l][sl][m])
+                mask = ~crs_mask[sl] if l in (4, 7, 8, 11) else np.ones(12, bool)
+                vals.append(P[l][sl][mask])
             prb[q] = np.mean(np.concatenate(vals))
-        # CFI and the grants to public RNTIs (paging can only be in subframes 0, 4, 5, 9 of FDD; 0, 1, 5, 6 of TDD)
-        cfi = pcfich.read(head, G, H)
-        paging = (0, 1, 5, 6) if head["duplex"] == "tdd" else (0, 4, 5, 9)
-        pdcch = lte.PDCCH(rntis=[phy.SI_RNTI] + ([phy.P_RNTI] if sf in paging else []), ports=ports, cfi=cfi,
-                          phich_ng=mib["phich_ng"], phich_duration=mib["phich_duration"])
-        for _, rnti, _ in pdcch.find(head, G, H, mi):
-            grants["paging" if rnti == phy.P_RNTI else "system information"] += 1
-        cfis.append(cfi)
-        rows.append(dict(sf=sf, crs=crs, prb=prb, cfi=cfi))
+        rows.append(dict(sf=sf, crs=crs, prb=prb))
+    # the CFI of each subframe and the grants to public RNTIs, from the profile's messages (paging can only be in subframes 0, 4, 5,
+    # 9 of FDD; 0, 1, 5, 6 of TDD: the profile looks there)
+    msgs = lte_sib.run(info["x"], info["fs"], info["offset"], 10e3, pci, n_rb, paging=True)
+    cfis = [mm.fields["cfi"] for mm in msgs if mm.kind == "cfi" and mm.fields["cfi"] in (1, 2, 3)]
+    grants = Counter()
+    seen = set()
+    for mm in msgs:
+        if mm.kind.startswith("pdcch") and mm.crc_ok and (mm.fields["count"], mm.fields["rnti"]) not in seen:
+            seen.add((mm.fields["count"], mm.fields["rnti"]))
+            grants["paging" if mm.fields["rnti"] == P_RNTI else "system information"] += 1
     if not rows:
         return None
     crs_all = np.array([r["crs"] for r in rows])
@@ -372,17 +380,17 @@ def describe(cand, info):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scan", action="store_true", help="sweep and detect carriers")
-    ap.add_argument("--range", nargs=2, type=float, action="append", metavar=("LO", "HI"), help="sweep this range [MHz] (repeatable; default: bands 12/13, 5, 2, 4)")
-    ap.add_argument("--carrier", type=float, action="append", help="a carrier's centre [MHz]; skips the sweep (repeatable)")
-    ap.add_argument("--bw", type=float, default=10, help="its bandwidth [MHz] (1.4, 3, 5, 10, 15, 20) (default 10)")
+    ap.add_argument("--range", nargs=2, type=mhz, action="append", metavar=("LO", "HI"), help="sweep this range [Hz, as 409M] (repeatable; default: bands 12/13, 5, 2, 4)")
+    ap.add_argument("--carrier", type=mhz, action="append", help="a carrier's centre [Hz, as 409M]; skips the sweep (repeatable)")
+    ap.add_argument("--bw", type=mhz, default=10, help="its bandwidth [Hz] (1.4M, 3M, 5M, 10M, 15M, 20M) (default 10M)")
     ap.add_argument("--traffic", action="store_true", help="lock to each identified cell and measure the load")
-    ap.add_argument("--seconds", type=float, default=1.0, help="capture length per carrier (default 1; 0.5 is enough to identify)")
+    ap.add_argument("--seconds", type=seconds, default=1.0, help="capture length per carrier (default 1; 0.5 is enough to identify)")
     ap.add_argument("--asn", help="ASN.1 module from lte_rrc.py (needs asn1tools) to decode SIB1; without it the front of SIB1 is read by hand")
     ap.add_argument("--keep", help="keep the captures in this directory (default /tmp)")
     ap.add_argument("--no-tune", action="store_true", help="skip the per-carrier gain search (quick gain only)")
     ap.add_argument("--json", help="write the results here")
-    ap.add_argument("--file", help="analyse a saved capture (complex64) instead of using the radio; needs --fs [MS/s], --cf [MHz] and --carrier-nominal")
-    ap.add_argument("--fs", type=float); ap.add_argument("--cf", type=float); ap.add_argument("--carrier-nominal", type=float)
+    ap.add_argument("--file", help="analyse a saved capture (complex64) instead of using the radio; needs --fs, --cf and --carrier-nominal")
+    ap.add_argument("--fs", type=mhz); ap.add_argument("--cf", type=mhz); ap.add_argument("--carrier-nominal", type=mhz)
     a = ap.parse_args(argv)
     if a.file:
         info = identify(a.file, a.fs*1e6, a.cf*1e6, a.carrier_nominal, asn=a.asn)
@@ -391,7 +399,7 @@ def main(argv=None):
             t = traffic(info)
             report_traffic(t, a.carrier_nominal)
             if a.keep:
-                heatmap(t, os.path.join(a.keep, f"traffic_{a.carrier_nominal:.1f}.png"), f"{a.carrier_nominal:.1f} MHz")
+                heatmap(t, Path(a.keep)/f"traffic_{a.carrier_nominal:.1f}.png", f"{a.carrier_nominal:.1f} MHz")
         return
     if not a.scan and not a.carrier:
         ap.error("give --scan, --carrier or --file")
@@ -420,7 +428,7 @@ def main(argv=None):
         for carrier, cls, run in cands:
             print(f"\n=== {carrier:.1f} MHz, {cls[0]} MHz class ===", flush=True)
             path, fs, cf, g, clip = capture(sdr, carrier, cls, a.seconds, tune=not a.no_tune, keep=a.keep, psd=psd)
-            print(f"  gain {g:.2f}, clipped {clip:.0e}; capture {a.seconds:g} s at {fs/1e6:g} MS/s, centre {cf/1e6:.2f} MHz")
+            print(f"  gain {g:.2f}, clipped {clip:.0e}; capture {a.seconds:g} s at {units.format(fs, 'S/s')}, centre {units.format(cf, 'Hz', precision=2, prefix='M')}")
             info = identify(path, fs, cf, carrier, asn=a.asn)
             print("  " + describe(carrier, info))
             entry = dict(carrier=carrier, bw=cls[0], gain=g, clip=clip)
@@ -431,7 +439,7 @@ def main(argv=None):
                     if t:
                         report_traffic(t, carrier)
                         if a.keep:
-                            hp = os.path.join(a.keep, f"traffic_{carrier:.1f}.png")
+                            hp = Path(a.keep)/f"traffic_{carrier:.1f}.png"
                             heatmap(t, hp, f"{carrier:.1f} MHz, PCI {info['pci']}: PRB power over time")
                             print(f"    heat map: {hp}")
                         entry["traffic"] = dict(util=t["util"], seconds=t["seconds"], cfi=dict(t["cfi"]), grants=dict(t["grants"]))

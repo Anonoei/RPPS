@@ -22,7 +22,7 @@ class AcquireFEC(Stage):
 
     Takes timed, carrier-corrected symbols (after `phase.FFCarrier`, with the modulation from `Acquire` in meta.det)
     and gives the same symbols, turned and conjugated so the decoder's map is the right one (the carrier phase has an
-    M-fold ambiguity, and the IQ sense is unknown). Codes are the configured ones (`rpps.analysis.identify.identify`).
+    M-fold ambiguity, and the IQ sense is unknown). Codes are the configured ones (`rpps.analysis.identify.symbols`).
 
     Acquisition: symbols are held until `skip` + `window` have arrived, and the code is identified on those `window`
     (at absolute positions, so the result is the same however the stream was cut). While more symbols could tell more
@@ -45,7 +45,7 @@ class AcquireFEC(Stage):
     names: only these convolutional definitions. blind: also look for unknown codes (a `Guess`, never decoded), unless the
     rate came from a symbol-rate line weaker than `min_line` over its floor (Acquire took it anyway: a guess; None: always)
     blind may be a function of (the CodeDetection of the configured codes, the final window's symbols), asked once whether
-    to look further now (rpps.analysis.profile keeps the window and looks later, where nothing has proven itself)
+    to look further now (rpps.analysis.identify.signals keeps the window and looks later, where nothing has proven itself)
     measured: what else is known of the signal ({"bw", "cf"}: rpps.profile.matched), which with the detection's roll-off
         picks the params of the profile named that say "from"
     paths, tags: the codes tried are narrowed to these config paths / tags (rp.selecting), this stage's own; None: as the
@@ -118,9 +118,9 @@ class AcquireFEC(Stage):
         x = np.concatenate(st.held)
         st.held = [x]
         win = x[self.skip:] if end else x[self.skip:self.skip + st.length] # (at the end: every symbol past `skip`)
-        from ..analysis.identify import identify # (blind analysis, loaded when first needed)
-        prior = st.prior # The previous window's answer: the configured scans saw the same start (identify(prior=))
-        fec = identify(win, det.mod, self.names, blind=False, baud=det.baud, prior=prior, measured=self._measured(det))
+        from ..analysis import identify # (blind analysis, loaded when first needed)
+        prior = st.prior # The previous window's answer: the configured scans saw the same start (symbols(prior=))
+        fec = identify.symbols(win, det.mod, self.names, blind=False, baud=det.baud, prior=prior, measured=self._measured(det))
         st.prior = fec
         last = end or 2*st.length > self.max_wait - self.skip
         if not last and not fec.complete:
@@ -131,7 +131,7 @@ class AcquireFEC(Stage):
         # rate Acquire only guessed (no symbol-rate line of min_line over its floor: symbols at a wrong rate fit no code)
         guessed = self.min_line is not None and getattr(det, "line", None) is not None and det.line < self.min_line
         if self.blind and not guessed and (not callable(self.blind) or self.blind(fec, win)):
-            fec = identify(win, det.mod, self.names, blind=True, baud=det.baud, prior=fec, measured=self._measured(det))
+            fec = identify.symbols(win, det.mod, self.names, blind=True, baud=det.baud, prior=fec, measured=self._measured(det))
         st.done, st.held, st.fec = True, None, fec
         fec.complete = True # Final: this stage looks no further (even if more symbols could have shown more)
         fec.n = len(win)

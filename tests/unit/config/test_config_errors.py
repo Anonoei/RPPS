@@ -91,3 +91,41 @@ def test_close_names():
     have = ["psk/qpsk", "psk/bpsk", "qam/16qam"]
     assert _config.close("qpks", have)[0] == "psk/qpsk"
     assert _config.close("zzzzzz", have) == []
+
+# ---- a user's own files
+
+@pytest.fixture
+def layer(tmp_path, config_layer):
+    """put(path, text): a file of a user layer"""
+    config_layer(tmp_path)
+    def put(path, text):
+        f = tmp_path / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+        return f
+    return put
+
+@pytest.mark.parametrize("text", ['{"width": 16, "poly": "0x1021",}', '[1, 2]'], ids=["syntax", "not an object"])
+def test_a_broken_file_fails_alone(layer, text):
+    layer("crc/broken.json", text)
+    assert rp.load("crc/crc32_mpeg2") is not None
+    assert "crc32_mpeg2" in rp._config.ls("crc")["crc"]
+    with pytest.raises(ConfigError, match="broken.json"):
+        rp.load("crc/broken")
+
+def test_a_misspelt_required_key_says_which_was_meant(layer):
+    layer("crc/mine.json", '{"widht": 16, "poly": "0x1021", "comment": "x"}')
+    with pytest.raises(ConfigError, match="needs 'width'; is 'widht' meant to be 'width'"):
+        rp.load("crc/mine")
+
+def test_check_says_a_folder_is_no_resource(tmp_path, config_layer, capsys):
+    from rpps.cli import main
+    (tmp_path / "crcs").mkdir()
+    (tmp_path / "crcs" / "mine.json").write_text('{"width": 16, "poly": 1}')
+    assert main(["check", str(tmp_path)]) == 1
+    assert "'crcs' is not a resource's folder; did you mean 'crc'" in capsys.readouterr().out
+
+def test_a_pulse_without_a_type_says_it_needs_one(layer):
+    layer("pulse/mine.json", '{"beta": 0.3, "comment": "x"}')
+    with pytest.raises(ConfigError, match="needs 'type'"):
+        rp.load("pulse/mine")

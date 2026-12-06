@@ -26,7 +26,35 @@ class catalogue: # rpps.profile.catalogue
     TOL = 0.05 # A measured rate or width this close (relative) to a profile's agrees: blind estimates are good to a percent or so
 
 class decoder: # rpps.profile.decoder
+    AUDIO_TRANSITION = 0.2 # The skirt of the channel filter before an FM discriminator, x the channel's width
     EVIDENCE = 10.0 # nats the modulation must lead by before it picks a param (rpps.sync.detect: 10 never named noise)
+
+class group: # rpps.profile.group
+    ROWS = 8        # Signals a group holds at most (a row without one still costs its share of a pass)
+    BLOCK = 131072  # Samples a row of a pass on the device (a pass costs much the same for fewer: output waits this long)
+    RATE = 100e-6   # Symbol rates this close (relative) share a group: the timing loop follows the difference
+    WIDTH = 0.2     # ... and channel widths this close share its filters
+    PASSES = 4096   # Passes remembered, for how far back a row added late can start
+    FILL = 0.05     # The longest gap in the samples filled with zeros [s] (rp.profile.Decoder's `fill`)
+
+class receive: # rpps.profile.receive
+    QUEUE = 8          # Blocks waiting for a signal's process, at most (a file)
+    LIVE_SECONDS = 4.0 # ... a radio: seconds of 65536-sample blocks, then they are dropped
+    SLOT = 65536       # Samples a slot of the shared ring holds at least (and the first block's; a longer block is sent whole)
+    SPARE = 8          # Slots of the shared ring beyond a queue's blocks (a radio's finds none free: the block is dropped)
+    BLOCK = 0.02       # Seconds of samples a signal's decoder gathers after its front end (rp.profile.Decoder(gather=))
+    STATUS_BLOCKS = 16 # Blocks between a signal's counts
+    # A wideband stream's channels are cut out once, by a filter bank in the parent (rpps.profile.shared):
+    BANK_D = 8         # ... a signal whose channel can be decimated this much
+    BANK_WIDTH = 8e3   # ... its narrowest channel [Hz]: the bank's transform length is the one whose skirt fits it (80 Fs / n)
+    BANK_SECONDS = 1.0 # ... its thread may be this far behind the stream before a radio's blocks are dropped (a file's waits)
+    BANK_N = None      # ... or this transform length (a power of two) instead
+    PIECE = 1 << 17    # Samples of a large array sent to a process at a time (rpps.profile.ring.InPieces)
+    NICE = 5           # A radio's: how far below the process feeding them the signals run (os.nice)
+    # No process is started that memory doesn't hold (measured: 40 to 110 MB of its own, DVB-S to LTE, before codes it
+    # loads once it locks):
+    PROCESS_BYTES = 3 << 26 # ... what one is taken to need
+    LEFT_BYTES = 1 << 29    # ... and what is left free beyond that
 
 class runner: # rpps.profile.runner
     MIN_SEGMENT = 1024 # Items at the re-run span's first step per piece, at least
@@ -37,3 +65,12 @@ class runner: # rpps.profile.runner
     ANCHORS = 65536   # of each step's position map
     MESSAGES = 262144 # decoded and not yet taken (`take_messages()`)
     FRAMES = 4096     # frames a branch reading part of them keeps the positions of
+
+class pipeline: # rpps.profile.pipeline
+    SLOTS = 3            # Blocks on their way between two processes at once
+    SLOT_BYTES = 8 << 20 # Shared memory a block takes: a larger one goes through the queue itself
+    BACK = 1 << 17        # Items before a block the trunk's positions are still sent for (frames held, headers' starts)
+    POLL = 0.05          # Seconds between looks at whether the other processes still live
+
+class batch: # rpps.profile.batch
+    KEPT = 1024 # lookups kept, and lookups of frames joined

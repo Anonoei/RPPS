@@ -1,12 +1,16 @@
 """Narrowband FM audio from one channel of a capture, with a check for whether it is voice, a sub-audible tone (CTCSS) or just a carrier
 
-    python projects/spectrum/fm_audio.py data/lmr/lmr_462.5.cf64 --fs 8 --cf 462.5 --freq 464.8062 --wav data/lmr/464.8062.wav
+    python projects/spectrum/fm_audio.py data/lmr/lmr_462.5.cf32 --fs 8M --cf 462.5M --freq 464.8062M --wav data/lmr/464.8062.wav
 
 The channel is mixed to zero, low-passed (--bw kHz), FM demodulated, de-emphasised (75 us) and decimated to 16 kS/s. Reported: the frequency deviation (rms and p99), the share of audio energy in
 sub-audible (<300 Hz), voice (300-3000 Hz) and high (>3 kHz) bands, the strongest tone below 260 Hz (CTCSS: 67-254 Hz), and the syllabic rate: speech has its envelope in the 300-3000 Hz band modulated at
 2-8 Hz, a carrier with a tone or hiss does not. `--wav` writes the audio, silent where the carrier is absent. Nothing is decoded and nothing is uploaded. Meant to be upstreamed into RPPS.
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import khz, mhz  # noqa: E402
+from pysdrlib import units
 import rpps as rp
 
 import numpy as np
@@ -68,17 +72,17 @@ def features(audio, mask):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--fs", type=float, required=True, help="[MS/s]"); ap.add_argument("--cf", type=float, required=True, help="[MHz]")
-    ap.add_argument("--freq", type=float, required=True); ap.add_argument("--bw", type=float, default=12.0, help="channel low-pass [kHz]"); ap.add_argument("--wav")
+    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="[Hz, as 409M]")
+    ap.add_argument("--freq", type=mhz, required=True); ap.add_argument("--bw", type=khz, default=12.0, help="channel low-pass [Hz, as 12.5k]"); ap.add_argument("--wav")
     a = ap.parse_args(argv)
-    x = np.fromfile(a.file, np.complex64)
+    x = capture_file.load(a.file)
     z, fs1 = baseband(x, a.fs*1e6, a.cf*1e6, a.freq*1e6, a.bw*1e3)
     audio, mask, dev = fm_demod(z, fs1)
     ft = features(audio, mask)
     if ft is None:
         print("carrier present for less than 1 s"); return
     cts = min(CTCSS, key=lambda t: abs(t - ft["tone"]))
-    print(f"{a.freq:.4f} MHz: carrier present {100*ft['frac']:.0f}% of the time; deviation rms {np.std(dev)/1e3:.2f} kHz")
+    print(f"{a.freq:.4f} MHz: carrier present {100*ft['frac']:.0f}% of the time; deviation rms {units.format(np.std(dev), 'Hz', precision=2, prefix='k')}")
     print(f"  audio energy: <300 Hz {ft['low']:.0f}%, 300-3000 Hz {ft['voice']:.0f}%, >3 kHz {ft['high']:.0f}%; strongest tone below 260 Hz {ft['tone']:.1f} Hz (nearest CTCSS {cts} Hz), {ft['tone_db']:.0f} dB over the band median")
     print(f"  syllabic ratio (2-8 Hz / 8-30 Hz envelope modulation) {ft['syl']:.1f}   (speech is typically > 2; a steady tone or noise is < 1)")
     if a.wav:

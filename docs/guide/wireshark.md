@@ -10,10 +10,74 @@ rpps rx ble/adv capture.cf32 --fs 4e6 --pcap - | wireshark -k -i -          # li
 rpps rx ble/adv --device hackrf --cf 2.402e9 --fs 4e6 --pcap - | wireshark -k -i -    # live, from a radio
 rpps rx ax25/afsk1200 audio.cf32 --fs 48e3 --pcap pipe:rpps                 # Windows: wireshark -k -i \\.\pipe\rpps
 rpps rx ieee802154/frames zigbee.cf32 --fs 8e6 --tun rpps0:ieee802_15_4_nofcs   # Linux: onto an interface
+rpps monitor wide.cf32 --fs 4M --cf 852M --out out --pcap - | wireshark -k -i -   # every signal it finds, an interface each
+rpps monitor wide.cf32 --fs 4M --cf 852M --out out --pcaps                  # or a packets.pcapng in each signal's folder, as well
 rpps tx ieee802154/frames --from-tun rpps1:ieee802_15_4_nofcs --device hackrf --cf 2.405e9 --rate 250e3
+tshark -r all.pcapng -Y 'frame.interface_name contains "5 853.8128"' -w one.pcapng   # one signal out of the stream
 ```
 
 --8<-- "examples/wireshark_packets.py"
+
+## From Wireshark's own interface list
+
+`rpps extcap --install` puts a small program in Wireshark's personal extcap folder (`~/.local/lib/wireshark/extcap`,
+`%APPDATA%\Wireshark\extcap`; or `--install DIR`), which runs `rpps extcap` with the Python that installed it. After a
+restart or Capture > Refresh Interfaces, **RPPS** is an interface next to your network cards: its gear icon opens a
+dialog (profile, capture file (a file chooser) or radio, sample rate, centre frequency, gain, message kinds, profile parameters),
+Start runs `rpps rx --pcap` into the FIFO Wireshark made, and Stop ends it. No pipe to build by hand, and the
+packets are the same ones.
+
+The **Radio** list shows the radios found on this machine and on the **Radio servers** you name (`10.0.10.35`, comma
+separated; the refresh button beside the list looks again): choose one, no typing. Or type one in **Radio (by name)**: a pysdrlib
+driver (`hackrf`, `hackrf@SERIAL`), a radio on a server (`10.0.10.35/b210`; a server's own `tcp://host:5555` is refused: it needs the radio on it named), or raw I/Q over TCP (`tcpiq://host:port`). A rate and frequency are written as
+`16M` and `894M`, and gain a fraction, decibels (`30dB`) or `auto`.
+
+**RPPS monitor** is the other interface: `rpps monitor` on a capture or a radio, every signal it finds identified and
+received, each an interface of its own in the capture (`--pcap`, as above). Its dialog takes the capture or radio, rate,
+centre frequency and gain.
+
+The dialog has tabs: **Signal** (the profile, message kinds and parameters; `rpps` only), **Source** (the capture file, or the
+radio: the list, the servers to look on, or its name), **Tuning** (sample rate, centre frequency, gain) and **Display** (the
+spectrum).
+
+Wireshark **keeps the last values of the dialog** and passes them every time, so choosing a capture file after a radio (or the
+other way round) needs the other cleared first: set the **Radio** list to *(none)* and empty **Radio (by name)**, or empty the
+capture file. Both set is refused, naming both. On the command line only some options can be set with `-o`
+(`-o extcap.rpps_monitor.file:PATH`, `.device:` and `.spectrum:`; the interface's rate, frequency, gain and radio are the saved
+ones): use the dialog.
+
+### The spectrum, live
+
+With the dialog's *Record the spectrum* (on by default), the capture has the interface `rpps:sweep`: four times a second one
+packet with the spectrum of what is received and, for the **RPPS monitor** interface, the signals it has found. **Tools > RPPS
+live spectrum** (it comes with the dissector, `rpps wireshark --install`; restart Wireshark after installing) opens a window
+that shows the latest one and redraws as each arrives:
+
+- the **spectrum** as filled bars: **x** frequency, low to high (a sweep has 4096 bins across the sample rate; the window has
+  120 columns, each the strongest bin it covers), **y** the level in dB relative to full scale (a tone of amplitude 1 is 0 dB).
+  Each row is drawn in eighths with block characters (U+2581 to U+2588). The scale is the peak rounded up, 60 dB down at most;
+  the frequencies run under it. If your font draws them wider than a letter, rows wrap and the plot breaks up: in Edit >
+  Preferences > Protocols > RPPS-SPEC, **Live spectrum style** can be *Braille* (dots, two a column) or *ASCII* (`#`), and the
+  columns and rows can be changed (a window shows about 150 characters across);
+- under that, the **signals RPPS has found**, each a bracket across the bins it covers with the profile it was identified as:
+  `[=== dvbs2/normal ===]` is being received, `ax25/afsk1200 (waiting)` is identified but not yet received (the machine
+  has no room for more), and `?` is found but not identified yet. A signal too narrow for its name has it after the bracket.
+
+**Tools > RPPS live spectrum (zoom)** asks for a centre and a span in MHz and shows only that, down to single bins: at 16 MHz,
+bins are 3.9 kHz, so a 0.5 MHz span is 120 columns of 4 kHz. Open either before or during a capture. Its packets are in the capture like any others (`frame.interface_name == "rpps:sweep"`;
+`rpps.spectrum.*` fields), and saved with it.
+
+**The log.** Beside the spectrum, `rpps:status` carries what the monitor says about each signal as packets whose Info
+column reads it: `signal 5: appeared at 851.3755 MHz, 18.28 kHz wide`, `signal 5: not identified (fec: no definition fits)`,
+`signal 1: p25/channel`, `signal 1 851.2506 MHz p25/channel: receiving`, `signal 5: gone`. A signal that is not identified sends no
+frames, so no packets: its line here says why. The profile's **Signal log** button shows only these.
+
+**Hiding them.** Wireshark's profiles cannot set a display filter at start, so the profile **RPPS** that `rpps wireshark
+--install` writes (once, with no folder: into `~/.config/wireshark/profiles/RPPS`, `%APPDATA%\Wireshark\profiles\RPPS` on
+Windows; until it has run, `wireshark -C RPPS` says the profile does not exist) dims the spectrum's packets in the list, and
+has a button **Hide Spectrum** in the filter toolbar that hides them (and **Signal log**, which shows only the log). To start with them hidden:
+
+    wireshark -C RPPS -Y '!(frame.interface_name == "rpps:sweep")' -k -i rpps-monitor
 
 ## Capture rules
 

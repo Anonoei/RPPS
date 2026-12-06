@@ -24,7 +24,7 @@ def definitions(tmp_path, monkeypatch):
         ' "length": 8, "fields": []}')
     put("table/test_take/counts.json", '{"comment": "test", "key": "kind", "columns": ["kind", "count"],'
         ' "rows": [[1, 1], [2, 2], [3, 3], [9, 40]]}')
-    monkeypatch.setattr(rp._config, "_EXTRA", [tmp_path] + list(rp._config._EXTRA))
+    monkeypatch.setattr(rp._config.current, "_EXTRA", [tmp_path] + list(rp._config.current._EXTRA))
 
 TAKE = {"step": "sig", "table": "test_take/counts", "values": {"unit": 8},
         "ranges": [[{"calc": "start*unit"}, {"calc": "(start + count)*unit"}]]}

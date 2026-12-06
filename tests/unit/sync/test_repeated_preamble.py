@@ -16,7 +16,7 @@ def definitions(tmp_path, monkeypatch):
     f = tmp_path / "sequence/preamble/test_p.json"
     f.parent.mkdir(parents=True)
     f.write_text(json.dumps(DEF))
-    monkeypatch.setattr(rp._config, "_EXTRA", [tmp_path] + list(rp._config._EXTRA))
+    monkeypatch.setattr(rp._config.current, "_EXTRA", [tmp_path] + list(rp._config.current._EXTRA))
 
 def frame_map(kind=2):
     return rp.symbol.ResourceMap(64, 8, {"from": -26, "to": 26}, null=[0], frame=6, name="test",

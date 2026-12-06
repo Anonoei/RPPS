@@ -24,6 +24,7 @@ from ...math import spectral
 from ..spectrum import cyclic
 from ..spectrum.cyclic import comb_rate
 from .. import settings
+from ...math.fft import fft, ifft
 
 class PM:
     """Result of `analyze`. carrier: offset (Hz) of the residual carrier, None if there is none; share: the carrier's part
@@ -83,7 +84,7 @@ def analyze(x, Fs, pfa=1e-6, loop=200.0, lo=None, candidates=4, max_samples=2**2
     if len(x) < 4096:
         return PM(why="too few samples")
     G, _, _ = cyclic.occupied(x, Fs)
-    x = np.fft.ifft(np.fft.fft(x)*G)
+    x = ifft(fft(x)*G)
     # Carrier candidates from a short span (a carrier drifting some Hz over the capture stays in a bin of it; over all of
     # it, it would spread over many fine bins under a steady spur), each judged by the share it holds when tracked
     span = int(min(len(x), max(4096, 2**int(np.log2(4*Fs/loop)))))
@@ -177,11 +178,11 @@ def subcarrier(phi, Fs, fsc, bw):
     """A subcarrier at fsc (Hz) of the phase phi at complex baseband, bw (Hz) wide: rpps.analysis.spectrum.cyclic / detect it"""
     n = np.arange(len(phi))
     z = 2*np.asarray(phi, dtype=np.float64)*np.exp(-2j*np.pi*fsc/Fs*n)
-    Z = np.fft.fft(z)
+    Z = fft(z)
     f = np.abs(np.fft.fftfreq(len(z), 1/Fs))
     # A raised-cosine edge over a fifth of the band: a brick wall would ring, and its edges make lines of their own
     edge = np.clip((f - 0.4*bw)/(0.2*bw), 0, 1)
-    return np.fft.ifft(Z*0.5*(1 + np.cos(np.pi*edge)))
+    return ifft(Z*0.5*(1 + np.cos(np.pi*edge)))
 
 def nrz(phi, Fs, rate, tau):
     """Soft symbols of NRZ data on the carrier: phi integrated over each bit (the matched filter of a rectangular pulse),

@@ -32,6 +32,35 @@ from .compression import Compression
 
 KINDS = ("crc", "frame", "header", "compression")
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_CRC = {"width": "int bits", "poly": "int|str polynomial", "init": "int|str", "xorout": "int|str", "check": "int|str the check value",
+    "refin": "bool", "refout": "bool", "pad": "int", "reject_zero": "bool fail an all zero frame"}
+
+_config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"})
+_config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"}, "crc")
+_config.declare_definition("crc", {"width": "int bits", "algorithm": "str the checksum", "check": "int|str", "endian": "str", "modulus": "int",
+    "negate": "bool", "word": "int bits a word", "xorout": "int|str", "refin": "bool", "order": "str"}, "checksum")
+_config.declare_definition("crc", {"parts": "list! checks over views of the message", "combine": "str concatenated or XORed", "width": "int",
+    "check": "int|str", "xorout": "int|str"}, "composite")
+
+
+_FRAME = {"flag": "str|int the flag", "min_bytes": "int the shortest frame", "fcs": "str|dict its check",
+    "payload_fields": "list fields read of the payload"}
+
+_config.declare_definition("frame", {**_FRAME, "fcs": "str|dict! its check", "stuff": "int ones before a stuffed 0", "nrzi": "bool", "order": "str{msb,lsb}"}, "hdlc")
+_config.declare_definition("frame", {**_FRAME, "escape": "str|int the escape byte", "escaped": "list", "escapes": "dict", "xor": "str|int", "refin": "bool"}, "bytes")
+
+
+_COMPRESS = {"compressed": "str", "count": "str", "length": "str|int", "first": "int", "history": "bool keep a history", "modulo": "int", "raw": "dict",
+    "reset": "str", "tail": "str", "tx": "dict", "check": "dict", "fields": "list"}
+
+_config.declare_definition("compression", {**_COMPRESS, "wrap": "str the stream's wrapper", "end": "bool", "flush": "str", "level": "int", "max": "int",
+    "given": "str", "window": "int"}, "deflate")
+_config.declare_definition("compression", {**_COMPRESS, "given": "str", "max": "int"}, "lzs")
+_config.declare_definition("compression", {"codes": "dict!", "contexts": "int|dict!", "header": "list!", "length": "str|int!", "types": "dict!", "update": "list",
+    "verify": "list", "valid": "str", "lost": "str", "given": "dict", "tx": "dict"}, "context")
+
 DOMAINS = {"crc": _config.register_domain("crc", {"crc": CRC.load}), "frame": _config.register_domain("frame", {"frame": Frame.load}),
            "compression": _config.register_domain("compression", {"compression": Compression.load})}
 
@@ -45,6 +74,13 @@ def _header(name, obj):
         from .header import Header as LinkHeader
         return LinkHeader.load(name, obj)
     raise ConfigError(f"header {name}: type is physical or link, not {t!r}")
+
+
+_config.declare_definition("header", {"fields": "list! the header's fields", "crc": "str|dict its CRC", "fcs": "str|dict a check over the frame",
+    "framed": "bool fixed frames", "groups": "dict", "length": "int", "order": "str{msb,lsb}", "payload": "str|int|dict its length",
+    "payload_fields": "list", "payload_order": "str", "preamble": "dict known bits before"}, "link")
+_config.declare_definition("header", {"code": "dict! the short code", "constellation": "str! its points", "fields": "list! the fields", "known": "dict known symbols",
+    "cycle": "int", "max_errors": "int", "phase": "int", "rotate": "int|float", "turn": "dict"}, "physical")
 
 HEADERS = _config.register_domain("header", {"header": _header}) # One resource for both kinds, whichever package is imported first
 

@@ -2,7 +2,7 @@ r"""Analysis: blind estimation and measurement at any representation, outside th
 analysed, the way config/ and the implementation packages do:
 
  - spectrum: what is in a capture and at what rate. find (the signals' boxes at a false-alarm rate, the streaming
-   Finder), signal (the survey: find_signals, Survey), psd, cyclic (symbol rate and carrier lines with a calibrated
+   Finder), boxes (the survey: survey, Survey), psd, cyclic (symbol rate and carrier lines with a calibrated
    false alarm, the SCF), scf (every cycle frequency, FRESH), pencil (matrix-pencil lines), waveform (tones, OFDM and
    which system, bursts, envelope), ofdm_pilots (an OFDM grid and its pilots), burst (TDMA bursts on a shared preamble),
    separate (two co-channel signals), hopping (frequency hopping)
@@ -18,9 +18,13 @@ analysed, the way config/ and the implementation packages do:
    telemetry (PM telemetry end to end), crc (the CRC frames carry: generator, init, xorout, what it covers), fields
    (what each bit of a header is), marked (frames behind a sync marker, their scrambler and RS code)
  - code/conv/mother, framing/bits: a convolutional mother code's generators; sync markers, frame length and HDLC on bits
- - identify: which code a hard-bit stream carries, peeling layers (`identify`, which rp.sync.AcquireFEC runs, `solve`)
+ - identify: what a signal is and how to receive it, a function an input: `signals(source)`, every step that processes
+   each signal in a capture and what is left unsolved (identify.capture); `symbols(x, mod)`, which code symbols carry
+   (rp.sync.AcquireFEC runs it); `bits(x)`, the layers bits still have
+ - signalfile: `SignalFile`, the JSON file `rpps survey -o` writes and `rpps identify` fills in: each signal's place and
+   how to receive it
+ - monitor: `Monitor`, a stream followed: signals surveyed, identified in the background and received as they come
  - result: what the searches return (Hypothesis, Report, Guess) and `pick`
- - signal_profile: `profile(source)`, every step that processes each signal in a capture, and what is left unsolved
  - catalogue: measured features to named systems (config/system), with the reasons
 Results feed the configured stages (`Guess.save` writes a config/fec definition, a found punctured code as a child of
 its mother code; rp.sync.Detection fills meta.stream.det; `identify.CodeDetection` names the profile that decodes a stream).
@@ -30,7 +34,7 @@ its mother code; rp.sync.Detection fills meta.stream.det; `identify.CodeDetectio
 Tools for signals no definition covers. Each states its statistic and chance level, so "nothing found" is an answer; each
 module's docstring has the method, reference and limits. Numpy only, outside the data path (nothing in the data path
 imports it, except `AcquireFEC` inside the call). Most take baseband at a few times the signal's width (some noise floor
-beside it), locked symbols, or bits. `identify.solve` peels layers off a decoder's output in turn; structure that holds
+beside it), locked symbols, or bits. `identify.bits` peels layers off a decoder's output in turn; structure that holds
 at every alignment (constant bits, idle words) is not taken for a code. Rank methods need about n + 48 clean words of n
 bits; strong codes at low SNR are beyond them on channel bits.
 
@@ -42,12 +46,12 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | every cycle frequency (signals sharing a band) | `spectrum.scf.cycle_frequencies`, `coherence` | FFT-accumulation spectral coherence, conjugate too |
 | which constellation | `rpps.sync.cumulants.classify` | C40 ... C84 against each constellation's; orders within QAM / ASK need the SNR |
 | FSK / MSK / GMSK, CPM index | `modulation.fsk.analyze`, `cpm_index` | instantaneous frequency; h from the phase lattice |
-| GMSK / SOQPSK bits, which pulse | `modulation.cpm.demodulate`, `identify` | per-survivor Viterbi, each survivor its own carrier loop |
+| GMSK / SOQPSK bits, which pulse | `modulation.cpm.demodulate`, `modulation.cpm.identify` | per-survivor Viterbi, each survivor its own carrier loop |
 | OFDM pilot pattern | `spectrum.ofdm_pilots.discover`, `grid` | grid from CP peaks; period from coherent repetition; pilot lattice, boost, empty cells |
 | TDMA bursts, frame and slots | `burst.demodulate` | each burst on its shared preamble, mid-amble or postamble (`shared_segments`), data-aided carrier and phase; its symbol clock followed; LLRs (`Bursts.llrs`); blind when nothing is shared |
 | two co-channel signals of equal power | `spectrum.separate.estimate`, `separate` | each one's carrier, timing and phase; joint sequence estimate |
 | which named system | `catalogue.match`, `features` | measured features against systems from their standards, weighted |
-| which shipped profile | `profile` | each fixed-rate one's receive on its channel; its checks verify |
+| which shipped profile | `identify.signals` | each fixed-rate one's receive on its channel; its checks verify |
 | PM, residual carrier, subcarriers | `modulation.pm.analyze`, `subcarrier`, `nrz` | carrier tracked, phase around it |
 | DSSS | `sequence.spread.period`, `chip_rate`, `code`, `despread` | windowed autocorrelation variance; code from eigenvectors |
 | frequency hopping | `spectrum.hopping.track`, `dehop` | short-time spectrum clustered into channels and dwells |
@@ -94,14 +98,15 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | a burst time plan, and whether one explains the bursts | `burst.learn_plan`, `check_plan` | BTU, frame, slots from the starts; each burst in a slot of its carrier and kind, the plan's origin and clock fitted (`rp.viz.bursts`, `burst_timing`, `plan_evidence` draw them) |
 | a burst's layout, and how many transmitters | `burst.demodulate` with `rp.viz.burst_stack`, `burst_terminals` | the bursts of a kind lined up on their known symbols (where they agree); a cluster per transmitter in offset and power |
 | which CRC, over which bits | `framing.crc.search` | GCD of frame differences (RevEng's method on bit streams); init and xorout from two lengths; config/crc names |
-| framing in decoded bits | `framing.payload.signatures` | E1/T1, ATM, GFP, HDLC, IPv4, CCSDS ASM, MPEG-TS, fixed bits, each against chance |
+| framing in decoded bits | `framing.payload.signatures` | E1/T1, ATM, GFP, HDLC, IPv4, sync words (CCSDS ASM, MPEG-TS), fixed bits, each against chance |
 | structured, scrambled or random | `framing.payload.verdict` | signatures, bias, linear complexity, compressibility |
 | encrypted, or only compressed | `framing.randomness.test` | NIST SP 800-22 frequency, block, runs, serial, approximate entropy, cusum; byte chi-square and entropy |
 """
 from . import spectrum, modulation, sequence, code, framing, burst
 from . import result, identify
-from . import signal_profile
 from . import catalogue
-from .signal_profile import profile, SignalProfile, SignalEvent
-from .spectrum.signal import Signal, Burst, Survey, Channel, find_signals, measure_band, survey, welch, noise_floor
+from .identify import SignalID, SignalEvent
+from .signalfile import SignalFile
+from .monitor import Monitor
+from .spectrum.boxes import Signal, Burst, Survey, Channel, measure_band, survey, welch, noise_floor
 from .spectrum.psd import psd, vbw, vbw_calc

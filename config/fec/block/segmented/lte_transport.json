@@ -1,0 +1,39 @@
+{
+  "type": "code_blocks",
+  "comment": [
+    "LTE transport block over its turbo code blocks (36.212 5.1.2, 5.1.4.1):",
+    "B bits (the transport block and its CRC) to G bits, one layer;",
+    "segmented where B is over 6144, each block then with CRC24B. The blocks are of two sizes (K- then K+, the sizes",
+    "of Table 5.1.3-3) with the filler at the start of the first block, which is not sent"
+  ],
+  "ref": "3GPP TS 36.212 5.1.2, 5.1.4.1",
+  "tags": ["lte"],
+  "params": {
+    "B": {"comment": "transport block and CRC", "example": 20000},
+    "G": {"comment": "bits sent", "example": 30000},
+    "qm": {"default": 2, "comment": "bits a symbol"},
+    "rv": {"default": 0, "comment": "redundancy version"}
+  },
+  "derive": {
+    "C": "1 if B <= 6144 else (B - 24 + 6119)//6120",
+    "L": "24 if C > 1 else 0",
+    "Bp": "B + C*L",
+    "x": "(Bp + C - 1)//C",
+    "st": "8 if x <= 512 else (16 if x <= 1024 else (32 if x <= 2048 else 64))",
+    "Kp": "max(40, (x + st - 1)//st*st)",
+    "sk": "8 if Kp <= 512 else (16 if Kp <= 1024 else (32 if Kp <= 2048 else 64))",
+    "Km": "Kp - sk if C > 1 else 0",
+    "Cm": "(C*Kp - Bp)//(Kp - Km) if C > 1 else 0",
+    "F": "(C - Cm)*Kp + Cm*Km - Bp",
+    "q": "G//qm"
+  },
+  "code": "block/chain/lte_turbo_block",
+  "length": {"param": "B"},
+  "args": {"rv": {"param": "rv"}},
+  "per_block": {
+    "K": {"each": "Km if i < Cm else Kp", "n": {"param": "C"}},
+    "F": {"each": "F if i == 0 else 0", "n": {"param": "C"}},
+    "E": {"each": "qm*(q//C) if i < C - q % C else qm*((q + C - 1)//C)", "n": {"param": "C"}}
+  },
+  "check": "crc24_lte_b"
+}

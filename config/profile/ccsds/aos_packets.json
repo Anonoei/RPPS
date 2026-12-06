@@ -17,7 +17,7 @@
         "0": {"bits": "bits"},
         "1": {"bits": "bits - 32"}
       },
-      "blind": false,
+      "identify": false,
       "comment": "1: a 4-octet operational control field ends the data field (its presence is managed, not signalled)"
     }
   },

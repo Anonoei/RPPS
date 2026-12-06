@@ -3,12 +3,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel, _effort
+from ... import _accel
 from ...base import Stage
 from ...math import interp
 from ...math.interp import peak
 from ...signal.filters.convolve import convolve
-from .. import track
+from .. import settings, track
 
 R = interp.REACH
 
@@ -53,7 +53,7 @@ class MatTrack(Stage):
         taps = np.ones(1) if self.matched is None else np.asarray(self.matched.new_state(meta).taps)
         gpu = _accel.gpu() if self.use_gpu else None
         return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), taps=taps,
-                               gpu=gpu, snap=None, gidx=None, contrast=0.0, y=None, dy=None)
+                               backend=gpu, gpu=None, snap=None, gidx=None, contrast=0.0, y=None, dy=None)
 
     # ---- the matched filter at fractional instants: sets of them, (m0, count, (v, r, at, off)), instant k of a set at
     # ((m0 + k) sps + v - r at)/(1 - r) + off (a tracked line's symbols, moved by off)
@@ -136,6 +136,7 @@ class MatTrack(Stage):
         W = max(int(round(self.window*meta.Fs)), int(np.ceil(self.min_symbols*sps)))
         wins = [(a0, b) for a0, b, _ in track.windows(st, x, meta, W)]
         st.y = st.dy = None # (what was made of the samples held: this call's)
+        st.gpu = st.backend if len(st.buf) >= settings.matrack.GPU_MIN else None
         end = st.base + len(st.buf)
         out = [] # the output symbols, as sets
         tr = st.tr
@@ -198,7 +199,7 @@ class MatTrack(Stage):
         if not tr.started:
             return
         a0, b = win
-        start = a0 if st.m is not None else st.base
+        start = a0 if st.m is not None else max(st.base, a0 - st.W)
         lim = min(b, end - (3 if meta.flush else R + 1))
         if st.m is None:
             st.m = int(np.ceil((start + 1 - track.at(tr, start))/sps))

@@ -13,9 +13,12 @@ kernels), and a radio is drained while the stages work:
 """
 import contextvars
 import queue
+import sys
 import threading
+from pathlib import Path
 
 import numpy as np
+from pysdrlib import units
 
 from .. import _memory
 from .. import base
@@ -268,17 +271,18 @@ class Source:
 class File(Source):
     """Samples from a file, in blocks (a short last block is delivered, flushing the stream)
 
-    fmt: pysdrlib format name (see `rp.source.formats.ls()`)
+    fmt: pysdrlib format name (see `rp.source.formats.ls()`); None: what the file's extension (".cs16", ".cu8"...) or
+        SigMF metadata says
     Fs, cf, sps: what the capture was recorded with
     scale: integer formats become floats in [-1, 1), as a device's samples are
     context, correct: how it was received (a pysdrlib `RxContext`) and whether to undo an inverting chain (see Source)
     """
     def __init__(self, fmt, path, Fs=1.0, cf=0.0, sps=0.0, scale=True, context=None, correct=True):
         super().__init__(Fs, cf, sps, context=context, correct=correct)
-        self.fmt = fmts.get(fmt)
-        pysdrlib = fmts.pysdrlib()
-        self._f = pysdrlib.File(path, self.fmt.name, scale=scale)
-        self.path = self._f.get_path()
+        self.fmt = None if fmt is None else fmts.get(fmt)
+        self._f = fmts.pysdrlib().File(path, None if self.fmt is None else self.fmt.name, scale=scale)
+        self.fmt, self.path = self._f.fmt, self._f.get_path()
+        self._start = 0 # The file's sample this source counts from (SigMF: its first capture's)
 
     def __str__(self):
         return str(self._f)
@@ -286,20 +290,20 @@ class File(Source):
     def _total(self):
         return int(self.max_samp)
 
-    max_samp = property(lambda self: self._f.max_samp)
-    cur_samp = property(lambda self: self._f.cur_samp)
+    max_samp = property(lambda self: max(0, self._f.max_samp - self._start))
+    cur_samp = property(lambda self: self._f.cur_samp - self._start)
 
     @property
     def percent(self):
         """Fraction of the file read [0, 1]"""
-        return self._f.percent()
+        return self.cur_samp/self.max_samp if self.max_samp else 0.0
 
     def open(self):
-        if self._f.f is None:
+        if not self._f.is_open:
             self._f.open()
 
     def close(self):
-        if self._f.f is not None:
+        if self._f.is_open:
             self._f.close()
 
     def __enter__(self):
@@ -310,22 +314,22 @@ class File(Source):
         self.close()
 
     def seek(self, samp):
-        self._f.seek(samp)
+        self._f.seek(int(samp) + self._start)
 
     def reset(self):
-        self._f.reset()
+        self.seek(0)
         self.restart()
 
     def peek(self, count, start=0):
         """`count` samples from sample `start` (fewer near the end) as an array, leaving the read position where it was"""
         self._fits(min(int(count), self.max_samp - int(start)))
-        pos, was_open = self._f.cur_samp, self._f.f is not None
-        self._f.seek(start)
+        pos, was_open = self.cur_samp, self._f.is_open
+        self.seek(start)
         try:
             self.open()
-            return self._writable(self._sense(self._f.next(int(count), partial=True)))
+            return self._writable(self._sense(self._f.read(int(count))))
         finally:
-            self._f.seek(pos)
+            self.seek(pos)
             if not was_open:
                 self.close()
 
@@ -333,7 +337,7 @@ class File(Source):
         """The next `count` samples as an array (not a block)"""
         self.open()
         self._fits(min(int(count), self.max_samp - self.cur_samp))
-        return self._writable(self._sense(self._f.next(int(count))))
+        return self._writable(self._sense(self._f.read(int(count))))
 
     @staticmethod
     def _fits(count):
@@ -344,9 +348,14 @@ class File(Source):
         return x if x.flags.writeable else x.copy()
 
     def _samples(self, count):
-        with self._f:
+        was_open = self._f.is_open
+        self.open()
+        try:
             for x in self._f.forward(int(count), partial=True): # A short last block at the end
                 yield self._block(self._writable(x), flush=self._f.cur_samp >= self._f.max_samp)
+        finally:
+            if not was_open:
+                self.close()
 
 class Memory(Source):
     """Samples held in memory, in blocks (a short last block flushes the stream): what was captured from a device, for
@@ -356,7 +365,7 @@ class Memory(Source):
         self.samples = np.asarray(samples)
 
     def __str__(self):
-        return f"Memory({len(self.samples)} samples at {self.Fs/1e6:g} MS/s, cf {self.cf/1e6:g} MHz)"
+        return f"Memory({len(self.samples)} samples at {units.format(self.Fs, 'S/s')}, cf {units.format(self.cf, 'Hz')})"
 
     def _total(self):
         return len(self.samples)
@@ -398,9 +407,42 @@ class Memory(Source):
         mem.dropped = int(getattr(source.stream, "dropped", 0))
         return mem
 
+def parse_gain(gain):
+    """A gain as a source or sink takes it -> as pysdrlib does: text ("0.5", "30dB", "auto") is read by
+    `pysdrlib.units.parse_gain`; a number, `pysdrlib.units.dB`, a {stage: gain} dict and None are given back"""
+    if isinstance(gain, str):
+        fmts.pysdrlib()
+        from pysdrlib import units
+        return units.parse_gain(gain)
+    return gain
+
+def program_name():
+    """The name a pysdrlib server shows for this program: `rpps <command>` for `python -m rpps <command>`, `rpps <script>`
+    for a script (projects/, examples/), else `rpps`"""
+    argv = sys.argv
+    if not argv or not argv[0] or argv[0] == "-c":
+        return "rpps"
+    script = Path(argv[0])
+    if script.name == "__main__.py" and script.parent.name == "rpps":
+        return f"rpps {argv[1]}" if len(argv) > 1 and not argv[1].startswith("-") else "rpps"
+    return "rpps" if script.stem in ("rpps", "pytest", "__main__") else f"rpps {script.stem}"
+
+def open_device(device, open_args):
+    """What a radio source or sink takes -> (device, open_args still to use, whether it was opened here). A target string,
+    a `pysdrlib.Radio` (`pysdrlib.discover`) or a `DeviceInfo` (`pysdrlib.find`) is opened now with `open_args`; a driver
+    name makes a device that is opened when used; a device is given back. A radio opened here is the program's
+    `program_name()` to a server, unless `open_args` has a `program`"""
+    pysdrlib = fmts.pysdrlib()
+    found = isinstance(device, (pysdrlib.Radio, pysdrlib.DeviceInfo))
+    if found or pysdrlib.targets.is_target(device):
+        return pysdrlib.open(device, **{"program": program_name(), **open_args}), {}, True
+    if isinstance(device, str):
+        device = pysdrlib.device(device)
+    return device, open_args, False
+
 class Device(Source):
     """Samples from a pysdrlib device (RTL-SDR, HackRF, ..., "sim", or "remote"): blocks until the loop is left. A device
-    that is open already (pysdrlib.connect gives one) stays open; one this opens is closed when the blocks end
+    that is open already (pysdrlib.open gives one) stays open; one this opens is closed when the blocks end
 
         for blk in rp.source.Device("hackrf", cf=100e6, Fs=10e6)(8192) + rx: ...
 
@@ -413,20 +455,19 @@ class Device(Source):
     When the device's frequency or rate changes while it streams (a "freq" / "rate" event: another program retuned it, a
     shared-memory publisher retuned), the block is cut there and the stream starts over (`restart`) at the new setting,
     positions counting from the change. When the device is lost (unplugged, a publisher that stopped: pysdrlib's
-    `err.Lost`), the blocks end, the last one flushing, and `lost` says why.
+    `err.Lost`), the blocks end, the last one flushing, and `lost` says why. A recording played back as a device
+    (the "file" driver without `loop`) ends the blocks too, with an empty flushing one.
     """
     def __init__(self, device, cf=None, Fs=None, rx_gain=None, sps=0.0, correct=True, **open_args):
         """device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "shm@rpps.ch3",
-        "radiohost/hackrf-0": opened here by `pysdrlib.open`, closed by `close()` or when it is lost), or a device you made
+        "radiohost/hackrf-0": opened here by `pysdrlib.open`, closed by `close()` or when it is lost), a raw I/Q stream over
+        TCP ("tcpiq://host:port" connects to a sender, "tcpiq://:port" listens for one, on every interface; its layout is
+        `sample_format=`, default cf32: pysdrlib's tcpiq), a `pysdrlib.Radio` or `DeviceInfo`, or a device you made
         (rp.source.Device(pysdrlib.device("sim", realtime=False))). rx_gain: the receive gain as a fraction 0-1 of the
-        device's range (the same on any radio), or a {stage: fraction} dict"""
-        self._opened, self.lost = False, None
-        if isinstance(device, str):
-            pysdrlib = fmts.pysdrlib()
-            if "@" in device or "/" in device:
-                device, open_args, self._opened = pysdrlib.open(device, **open_args), {}, True
-            else:
-                device = pysdrlib.device(device)
+        device's range (the same on any radio), decibels (`pysdrlib.units.dB(30)` or "30dB"), a {stage: gain} dict, or "auto"
+        (pysdrlib's `find_gain`: the highest that doesn't clip the signal there is when the blocks start)"""
+        self.lost = None
+        device, open_args, self._opened = open_device(device, open_args)
         self.sdr = device
         self.rx_gain = rx_gain
         self._open_args = open_args
@@ -441,46 +482,49 @@ class Device(Source):
 
     def _samples(self, count):
         sdr = self.sdr
-        mine = not sdr.state["open"] # A device opened already (pysdrlib.connect) is the caller's: left open
+        mine = not sdr.state["open"] # A device opened already (pysdrlib.open) is the caller's: left open
         if mine:
             sdr.open(**self._open_args)
         try:
-            sdr.initialize(cf=self.cf, Fs=self.Fs, rx_gain=self.rx_gain)
+            if self.cf is not None and sdr.state["rx"]: # Already receiving: skip what is still settling from the tune
+                sdr.set_rx_freq(self.cf, flush=True)
+            sdr.initialize(freq=self.cf, rate=self.Fs, rx_gain=parse_gain(self.rx_gain))
             self.cf, self.Fs = sdr.get_rx_freq(), sdr.get_rx_sample_rate() # What the hardware settled on
             self.stream.src_Fs = self.Fs
-            self.set_context(self._context_of(sdr))
+            self.set_context(sdr.get_rx_context())
             s = self.stream
             base = None
             from pysdrlib import err
             try:
-                with sdr.stream(count, meta=True) as rx: # Exactly `count` samples a block; starts and stops receiving
+                # Exactly `count` samples a block, cut short where the frequency or rate changes; starts and stops receiving
+                with sdr.stream(count, meta=True, cut=True) as rx:
                     for x, m in rx:
-                        if base is None: # pysdrlib counts from this stream's start; ours may have run before
+                        changed = [e for e in m.events if e.kind in ("freq", "rate") and e.offset == 0]
+                        if changed:
+                            for ev in changed:
+                                if ev.kind == "freq":
+                                    self.cf = float(ev.value)
+                                else:
+                                    self.Fs = float(ev.value)
+                            # A new setting: what the stages tracked no longer holds. Positions count from the change
+                            self.restart()
+                            self.set_context(sdr.get_rx_context())
+                            s = self.stream
+                            s.src_Fs = self.Fs
+                            base = -m.index
+                            t = m.hw_time if m.hw_time is not None else m.time
+                            if t is not None and self.Fs:
+                                s.t0 = t
+                        elif base is None: # pysdrlib counts from this stream's start; ours may have run before
                             base = s.pos - m.index
                             t = m.hw_time if m.hw_time is not None else m.time
                             if s.t0 is None and t is not None and self.Fs:
                                 s.t0 = t - s.pos/self.Fs
                         s.pos = max(s.pos, base + m.index) # Samples the radio lost (or discarded settling) are counted
                         s.dropped += m.dropped
-                        at = 0
-                        for ev in sorted((e for e in m.events if e.kind in ("freq", "rate")), key=lambda e: e.offset):
-                            if ev.offset > at:
-                                yield self._block(x[at:ev.offset])
-                            at = max(at, ev.offset)
-                            if ev.kind == "freq":
-                                self.cf = float(ev.value)
-                            else:
-                                self.Fs = float(ev.value)
-                            # A new setting: what the stages tracked no longer holds. Positions count from the change
-                            self.restart()
-                            self.set_context(self._context_of(sdr))
-                            s = self.stream
-                            s.src_Fs = self.Fs
-                            base = -(m.index + ev.offset)
-                            t = m.hw_time if m.hw_time is not None else m.time
-                            if t is not None and self.Fs:
-                                s.t0 = t + ev.offset/self.Fs
-                        yield self._block(x[at:])
+                        yield self._block(x)
+                if getattr(sdr, "eof", False): # A recording played back ran out: what the stages hold comes out
+                    yield self._block(np.zeros(0, np.complex64), flush=True)
             except err.Lost as e: # The device (or a shared-memory publisher) is gone: the stream ends here
                 self.lost = str(e)
                 tail = getattr(e, "samples", None) # (what was there short of a whole block: pysdrlib gives it with the error)
@@ -495,15 +539,6 @@ class Device(Source):
             if mine and sdr.state["open"]:
                 sdr.close()
 
-    @staticmethod
-    def _context_of(sdr):
-        """The radio's RxContext, None from one that can't say"""
-        from pysdrlib import err
-        try:
-            return sdr.get_rx_context()
-        except (err.NotSupported, err.RemoteError): # a device that doesn't answer it (a server older than 0.5.1): no context
-            return None
-
     def close(self):
         """Close a device this opened from a target string (one opened by name is closed when its blocks end)"""
         if self._opened and self.sdr.state["open"]:
@@ -513,13 +548,26 @@ class Sink:
     """Write blocks to a file with pysdrlib's FileSink: `block >> sink` or `blocks >> sink`
 
     The file is opened when the sink is made. Use it as a context manager (or `close()`) to finish the file.
+    fmt: a format name or SigMF datatype ("cf32", "ci16t", "ci16_le"); None: what the extension names, else cf32.
+    A SigMF recording (a path ending .sigmf, .sigmf-data or .sigmf-meta) takes its sample rate, centre frequency and
+    receive context from the blocks (or Fs, cf and context here, which win), with a capture where cf changes and an
+    annotation where samples are missing; blocks of two sample rates are refused. `annotate` marks samples of your own.
     scale: samples in [-1, 1) are stored at the format's full scale (FileSink's `scale`, the inverse of File's)
     clip: saturate what is out of range instead of failing (FileSink counts it in `clipped` and warns when closed)
+    digital_gain, description, extra: SigMF only, FileSink's (samples stored multiplied, which reading divides out;
+    what the recording is; more global fields: your own "namespace:name", and `core:` ones it doesn't write)
     """
-    def __init__(self, fmt, path, scale=True, append=False, clip=True):
-        self.fmt = fmts.get(fmt)
+    def __init__(self, fmt, path, scale=True, append=False, clip=True, Fs=None, cf=None, context=None, digital_gain=None,
+                 extra=None, description=None):
+        fmt = None if fmt is None else fmts.get(fmt).name
         pysdrlib = fmts.pysdrlib()
-        self._sink = pysdrlib.FileSink(path, self.fmt.name, append=append, open=True, clip=clip, scale=scale)
+        self._sink = pysdrlib.FileSink(path, fmt, append=append, open=True, clip=clip, scale=scale, rate=Fs, freq=cf,
+                                       context=context, digital_gain=digital_gain, extra=extra,
+                                       description=description)
+        self.fmt = self._sink.fmt
+        from .sigmf import Followed # (sigmf builds on this module)
+        self._followed = Followed() if self._sink.sigmf else None
+        self._given_cf = cf is not None
         self._sent = events.Tally("sent", "Sink")
 
     @property
@@ -535,11 +583,35 @@ class Sink:
         """Samples that were saturated"""
         return self._sink.clipped
 
+    def annotate(self, comment=None, start=None, count=None, label=None, freq=None, **fields):
+        """Mark samples in a SigMF recording's metadata (FileSink.annotate; freq: (lower, upper) edges on the air, Hz)"""
+        self._sink.annotate(comment, start, count, label, freq=freq, **fields)
+        return self
+
     def write(self, data):
-        x = np.asarray(data.data if isinstance(data, base.data._Data) else data)
+        x = np.asarray(data.data if isinstance(data, base.data.DataBlock) else data)
+        if self._followed is not None and isinstance(data, base.data.DataBlock):
+            self._say(data)
         self._sink.write(x)
         self._sent.add(len(x))
         return self
+
+    def _say(self, data):
+        """Put into the SigMF metadata what the block says of the recording"""
+        first = self._followed.Fs is None
+        retuned, missing = self._followed.take(data)
+        sink = self._sink
+        if first:
+            if sink.rate is None:
+                sink.rate = self._followed.Fs
+            if not self._given_cf:
+                sink.retune(self._followed.cf)
+            if sink.context is None and self._followed.context is not None:
+                sink.set_context(self._followed.context)
+        elif retuned is not None:
+            sink.retune(retuned)
+        if missing:
+            sink.missing(missing)
 
     def close(self):
         self._sent.close()

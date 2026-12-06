@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "IRIG 106 PCM/FM: what the identifier matches a measured signal against (2FSK or FM or GFSK);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "IRIG 106 ch 2",
   "title": "IRIG 106 PCM/FM",
   "features": {

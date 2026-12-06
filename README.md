@@ -11,7 +11,8 @@ RF Parameter Processor Suite: a generic signal processor/generator library.
 python3 -m pip install rpps          # rpps[viz] adds matplotlib for rp.viz
 ```
 Definitions (codes, scramblers, modulations, whole signals) ship with the package. The per-sample loops and decoders run
-in C++ with a Python fallback; from a checkout, `python tools/builder.py -c` builds them (pybind11 and a C++17 compiler).
+in C++ with a Python fallback; from a checkout, `python -m rpps build` builds them (pybind11 and a C++17 compiler). The guides and examples ship
+too: `rpps docs`. To add a definition of your own: `rpps new`, then `rpps check`.
 
 ## Usage
 Everything is driven by operators: `*` encodes / modulates / scrambles, `/` undoes it, `+` runs a DSP stage. The data
@@ -54,6 +55,19 @@ wave = tx.flush()                                                 # and flush th
 From the shell: `python -m rpps ls` (definitions), `python -m rpps graph ble/adv` (what a profile needs and does),
 `python -m rpps steps` (what a profile can name),
 `python -m rpps rx ble/adv capture.cf32 --fs 4e6 --param channel=38`.
+
+An unknown or wide capture needs no profile: `rpps monitor` finds every signal in a recording or off a radio, identifies
+each and receives it into a folder of its own (bits, messages, status; `--pcaps` adds a `packets.pcapng` each):
+
+```
+python -m rpps monitor wide.sigmf-meta --out out/                       # or --device hackrf --cf 433.92e6 --fs 2e6
+python -m rpps monitor wide.cf32 --fs 4M --cf 852M --out out/ --pcap - | wireshark -k -i -    # watch them live, an interface each
+python -m rpps extcap --install                                          # RPPS and RPPS monitor in Wireshark's own interface list
+```
+
+Guides: [unknown signals](https://anonoei.github.io/RPPS/guide/unknown-signals/) and
+[Wireshark and interfaces](https://anonoei.github.io/RPPS/guide/wireshark/) (the extcap interfaces, a live spectrum
+window with the signals found).
 
 ## Learn more
 | | |

@@ -26,6 +26,7 @@ import struct
 import sys
 import time as _time
 from pathlib import Path
+from pysdrlib import units
 
 # pcapng blocks
 SHB, IDB, EPB = 0x0A0D0D0A, 0x00000001, 0x00000006
@@ -66,7 +67,7 @@ T_PROFILE, T_KIND, T_CHECK, T_CRC_OK, T_SAMPLE, T_TIME, T_FREQ, T_QUALITY, T_DLT
 
 def rpps_header(p):
     """RPPS's header for a Packet: TLVs (type 1 byte, length 2 bytes big endian), then the packet's bytes"""
-    from ..link.capture import _quality, _text
+    from ..link.capture import plain_quality, field_text
     def tlv(t, v):
         return struct.pack(">BH", t, len(v)) + v
     out = tlv(T_PROFILE, p.profile.encode()) + tlv(T_KIND, str(p.kind).encode())
@@ -78,14 +79,14 @@ def rpps_header(p):
         out += tlv(T_TIME, struct.pack(">d", float(p.time)))
     if p.freq:
         out += tlv(T_FREQ, struct.pack(">d", float(p.freq)))
-    q = _quality(p.quality)
+    q = plain_quality(p.quality)
     if q is not None:
         out += tlv(T_QUALITY, struct.pack(">d", q))
     out += tlv(T_DLT, struct.pack(">H", p.linktype.dlt))
     if p.linktype.dissector:
         out += tlv(T_DISSECTOR, p.linktype.dissector.encode())
     if p.fields:
-        out += tlv(T_FIELDS, json.dumps({k: _text(v) for k, v in p.fields.items()}).encode())
+        out += tlv(T_FIELDS, json.dumps({k: field_text(v) for k, v in p.fields.items()}).encode())
     return RPPS_MAGIC + struct.pack(">BH", RPPS_VERSION, 7 + len(out)) + out + p.data
 
 class PcapSink:
@@ -117,31 +118,45 @@ class PcapSink:
         if hasattr(self.f, "flush"):
             self.f.flush()
 
-    def _interface(self, p, dlt):
-        key = (p.profile, p.kind, dlt)
+    def _interface(self, p, dlt, name):
+        key = (name, p.profile, p.kind, dlt)
         i = self._ifs.get(key)
         if i is None:
             i = self._ifs[key] = len(self._ifs)
-            name = f"rpps:{p.profile}:{p.kind}"
-            desc = f"RPPS {p.profile} {p.kind}: {p.linktype.name}" + (f" at {p.freq/1e6:.6f} MHz" if p.freq else "")
+            desc = f"RPPS {p.profile} {p.kind}: {p.linktype.name}" + (f" at {units.format(p.freq, 'Hz', precision=6, prefix='M')}" if p.freq else "")
             self._put(idb(dlt, name, desc))
-            self.per[name] = 0
+            self.per[name] = self.per.get(name, 0)
         return i
 
-    def write(self, packets):
-        """Write a Packet or an iterable of them (None items skipped); returns the sink"""
+    def write(self, packets, interface=None):
+        """Write a Packet or an iterable of them (None items skipped); returns the sink
+
+        interface: what their interfaces are named (":<kind>" is added), to tell several signals apart; default
+        "rpps:<profile>"
+        """
         from ..link.capture import Packet
         for p in ([packets] if isinstance(packets, Packet) else packets):
             if p is None:
                 continue
             data, dlt = (rpps_header(p), USER0) if self.rpps else (p.data, p.linktype.dlt)
-            i = self._interface(p, dlt)
+            name = f"{interface or 'rpps:' + str(p.profile)}:{p.kind}"
+            i = self._interface(p, dlt, name)
             t = _time.time() if self.clock == "wall" or p.time is None else p.time
             flags = FLAG_INBOUND | (FLAG_CRC_ERROR if p.crc_ok is False else 0)
             self._put(epb(i, t, data, p.comment(), flags))
             self.count += 1
-            self.per[f"rpps:{p.profile}:{p.kind}"] += 1
+            self.per[name] += 1
         return self
+
+    def raw(self, name, dlt, data, t, description=None):
+        """Write bytes of any link type as a packet of the interface `name` (made on its first): what is not a frame of
+        a profile, such as the spectrum rows `rpps extcap` records (rpps.lua shows them)"""
+        key = ("raw", name, dlt)
+        i = self._ifs.get(key)
+        if i is None:
+            i = self._ifs[key] = len(self._ifs)
+            self._put(idb(dlt, name, description))
+        self._put(epb(i, t, data))
 
     def __rrshift__(self, packets):
         """packets >> sink (a list or generator of Packets)"""

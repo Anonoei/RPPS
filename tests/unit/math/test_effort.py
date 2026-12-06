@@ -1,4 +1,5 @@
 """Effort levels (rpps._effort) and the timing interpolation they choose (rpps.math.interp.fractional)"""
+import threading
 import numpy as np
 import pytest
 
@@ -144,3 +145,16 @@ def test_ldpc_sum_product_at_max():
     with rp.effort("max"):
         assert frame_errors(code, m, llr) == 0
     assert ms >= 2
+
+def test_an_effort_block_holds_for_its_own_thread():
+    inside, done = threading.Event(), threading.Event()
+    def other():
+        with rp.effort("fast"):
+            inside.set()
+            done.wait(10)
+    t = threading.Thread(target=other)
+    t.start()
+    assert inside.wait(10)
+    assert _effort.level() == "balanced"
+    done.set()
+    t.join()

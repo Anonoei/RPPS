@@ -15,6 +15,6 @@ def test_a_changed_value_is_read_at_the_next_call(monkeypatch):
 def test_a_default_argument_follows_its_setting(monkeypatch):
     symbols = np.tile(np.exp(2j*np.pi*np.random.default_rng(2).random(50)), 8)
     assert rp.analysis.identify.repeat_period(symbols) == 50
-    monkeypatch.setattr(rp.analysis.settings.streams, "REPEAT_AGREE", 1.5) # nothing agrees this well
+    monkeypatch.setattr(rp.analysis.settings.repeat, "AGREE", 1.5) # nothing agrees this well
     assert rp.analysis.identify.repeat_period(symbols) is None
     assert rp.analysis.identify.repeat_period(symbols, agree=0.5) == 50

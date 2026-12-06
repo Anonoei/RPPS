@@ -1,4 +1,5 @@
 {
+  "comment": "DVB-S: what the identifier matches a measured signal against (QPSK); received with the dvbs/qpsk profile",
   "ref": "ETSI EN 300 421",
   "tags": ["dvb-s"],
   "title": "DVB-S",

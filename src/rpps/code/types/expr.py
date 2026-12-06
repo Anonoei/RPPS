@@ -1,7 +1,7 @@
 import numpy as np
 from ...math import gf2
 
-from ._code import _code, register, as_llr
+from .code_type import CodeType, register, as_llr
 from .linear import linear
 from ...math.gf2 import rank
 from .. import settings
@@ -32,7 +32,7 @@ def affine(book, k):
     return G, off
 
 @register("expr")
-class expr(_code):
+class expr(CodeType):
     """A small block code whose codeword bits are expressions of the message bits: "k", "bits": one expression per
     codeword bit over m0..m{k-1} and the bits before it (c0, c1...), with ^ & | ~ and constants
 

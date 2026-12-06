@@ -1,6 +1,6 @@
 """Is this channel an FSK data signal, and at what baud rate? For finding EDACS (9600 baud 2-FSK control channels), MDC-1200 / POCSAG / FLEX-like paging, and other unidentified digital channels
 
-    python projects/spectrum/fsk_probe.py data/lmr/p25_854.cf64 --fs 8 --cf 854 --freq 851.425 852.575 853.325
+    python projects/spectrum/fsk_probe.py data/lmr/p25_854.cf32 --fs 8M --cf 854M --freq 851.425M 852.575M 853.325M
 
 Per channel: the channel is mixed to zero and FM demodulated (fm_audio.baseband / fm_demod's discriminator, 15 kHz wide), restricted to the frames where the carrier is present. Reported:
   duty        share of 10 ms frames with the carrier present
@@ -10,6 +10,10 @@ Per channel: the channel is mixed to zero and FM demodulated (fm_audio.baseband 
 Not a decoder: it says whether a decoder for a given 2-FSK system is worth writing. Meant to be upstreamed into RPPS.
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import khz, mhz, seconds  # noqa: E402
+from pysdrlib import units
 
 import numpy as np
 
@@ -43,17 +47,17 @@ def probe(x, fs, cf, freq, bw=15e3):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--fs", type=float, required=True, help="[MS/s]"); ap.add_argument("--cf", type=float, required=True, help="[MHz]")
-    ap.add_argument("--freq", type=float, nargs="+", required=True); ap.add_argument("--seconds", type=float, default=15.0); ap.add_argument("--bw", type=float, default=15.0, help="channel filter [kHz]")
+    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="[Hz, as 409M]")
+    ap.add_argument("--freq", type=mhz, nargs="+", required=True); ap.add_argument("--seconds", type=seconds, default=15.0); ap.add_argument("--bw", type=khz, default=15.0, help="channel filter [Hz, as 12.5k]")
     a = ap.parse_args(argv)
-    fs = a.fs*1e6; x = np.fromfile(a.file, np.complex64, count=int(fs*a.seconds))
+    fs = a.fs*1e6; x = capture_file.load(a.file, a.seconds, fs)
     out = {}
     for f in a.freq:
         r = probe(x, fs, a.cf*1e6, f*1e6, a.bw*1e3)
         if r is None:
             print(f"{f:9.4f} MHz: carrier present for under 0.2 s"); continue
         kind = {1: "one bell (analog / noise)", 2: "TWO levels (2-FSK)", 3: "three peaks", 4: "FOUR levels (4-FSK)"}.get(len(r["peaks"]), f"{len(r['peaks'])} peaks")
-        print(f"{f:9.4f} MHz: duty {100*r['duty']:3.0f}%  levels: {kind} at {r['peaks']} Hz, sd {r['sd']/1e3:.2f} kHz  |  strongest baud-rate line {r['f0']:.0f} Hz (+{r['rel']:.0f} dB)"
+        print(f"{f:9.4f} MHz: duty {100*r['duty']:3.0f}%  levels: {kind} at {r['peaks']} Hz, sd {units.format(r['sd'], 'Hz', precision=2, prefix='k')}  |  strongest baud-rate line {r['f0']:.0f} Hz (+{r['rel']:.0f} dB)"
               + (f" ~ {r['known']} baud: {KNOWN[r['known']]}" if r["known"] else ""))
         out[f] = r
     return out

@@ -1,0 +1,13 @@
+{
+  "comment": [
+    "Sync words looked for at a period in decoded bits (rpps.analysis.framing.payload.sync_words):",
+    "the word (hex, first bit sent most significant), its length in bits, and the periods in bits it repeats at (null:",
+    "any period, taken from the gaps between its own hits)"
+  ],
+  "key": ["name"],
+  "columns": ["name", "word", "bits", "periods"],
+  "rows": [
+    ["CCSDS ASM", "0x1ACFFC1D", 32, null],
+    ["MPEG-TS", "0x47", 8, [1504, 1632]]
+  ]
+}

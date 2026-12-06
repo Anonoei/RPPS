@@ -6,7 +6,7 @@ import pytest
 
 import rpps as rp
 from rpps import symbol
-from rpps.grid.lte import cell
+from support.gridref.lte import cell
 from rpps.sync import quality as Q
 
 from support.signals import shaped

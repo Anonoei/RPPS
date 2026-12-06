@@ -22,6 +22,41 @@ def _kind(category, kind):
                                  "then": {"required": required}}]}
     return rule
 
+_TEXT = {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
+_OBJ = {"type": "object"}
+# A profile's top-level keys: (JSON Schema, what it is and where that is documented). `rpps keys profile` prints them
+KEYS = {
+    "steps": ({"anyOf": [{"$ref": "#/$defs/chain"}, {"type": "object"}]},
+              "the receive chain, in order (rpps.profile; `rpps steps`); a child's changes by step id"),
+    "params": (_OBJ, "what the profile takes: defaults, types, \"choices\" (guide Definitions, Variants)"),
+    "derive": (_OBJ, "values worked out from the params (rpps._config.resolve)"),
+    "define": (_OBJ, "values written once, put in by {\"$use\": name, \"$with\": {...}} (guide Definitions)"),
+    "extends": ({"type": "string"}, "the profile this one changes (guide Definitions, Parents and children)"),
+    "abstract": ({"type": "boolean"}, "only to be extended"),
+    "defaults": (_OBJ, "sync methods and loop settings by step kind (rpps.profile)"),
+    "controls": ({"anyOf": [_OBJ, {"type": "null"}]}, "headers and frames that drive other steps (rpps.profile.control)"),
+    "detect": ({}, "params found on the first samples, again when lost (rpps.profile.detect)"),
+    "requires": (_OBJ, "baud, Fs, bw, min_samples, input, from_cf (rpps.profile.catalogue)"),
+    "capture": (_OBJ, "each message kind as a packet of a link type (rpps.link.capture)"),
+    "parallel": ({}, "the step the parallel region starts at (rpps.profile.parallel)"),
+    "identify": ({"type": "boolean"}, "false: identify does not try it"),
+    "loopback": ({"anyOf": [_OBJ, {"type": "null"}]}, "what `rpps check --loopback` sends (rpps.profile.check)"),
+    "variants": (_OBJ, "param sets to try (rpps.profile.variants)"),
+    "examples": ({}, "example captures or uses"),
+    "guess": ({}, "values not confirmed against the standard"),
+    "comment": (_TEXT, "what it is"),
+    "ref": ({"type": "string"}, "the standard and its clauses"),
+    "tags": ({"type": "array", "items": {"type": "string"}}, "names to select definitions by (guide Definitions, Tags)"),
+}
+
+def keys_text(width=100):
+    """What `rpps keys profile` prints"""
+    import textwrap
+    out = ["profile (a profile's top-level keys; `rpps steps` for a step's, rpps.profile for what they do together)"]
+    for k, (_, said) in KEYS.items():
+        out += textwrap.wrap(said, width, initial_indent=f"  {k:10s} ", subsequent_indent=" "*13)
+    return "\n".join(out) + "\n"
+
 def schema():
     """The JSON Schema (a dict) of a profile definition, with the step kinds registered now"""
     kinds = _steps.kinds()
@@ -34,18 +69,10 @@ def schema():
               "properties": {"branch": {"type": "string"}, "branches": {"type": "object", "additionalProperties": {
                   "anyOf": [{"$ref": "#/$defs/chain"}, {"$ref": "#/$defs/filled"}]}},
                   **{k: {} for k in ("order", "frame", "take", "select", "tx", "id", "comment", "when", "$use", "$with",
-                                         "from", "default", "blind")}}}
+                                         "from", "default", "identify")}}}
     step["not"] = {"required": ["branch"]}
     step["anyOf"] = [*({"required": [c]} for c in kinds), {"required": ["$use"]}]
-    text = {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
-    obj = {"type": "object"}
-    top = {"comment": text, "ref": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}},
-           "extends": {"type": "string"}, "abstract": {"type": "boolean"}, "params": obj, "derive": obj, "define": obj,
-           "defaults": obj, "controls": {"anyOf": [obj, {"type": "null"}]}, "requires": obj, "capture": obj, "detect": {},
-           "parallel": {}, "blind": {"type": "boolean"}, "loopback": {"anyOf": [obj, {"type": "null"}]},
-           "variants": obj, "examples": {}, "guess": {},
-           "steps": {"anyOf": [{"$ref": "#/$defs/chain"}, {"type": "object", "description":
-                     "a child's changes to its parent's steps, by step id: {\"<id>\": {...} or null, \"+end\": [...]}"}]}}
+    top = {k: {**made, "description": said} for k, (made, said) in KEYS.items()}
     return {"$schema": "http://json-schema.org/draft-07/schema#", "title": "RPPS profile", "type": "object",
             "properties": top, "additionalProperties": False,
             "$defs": {"filled": {"type": "object", "anyOf": [{"required": [k]} for k in _FILLED]},

@@ -12,7 +12,13 @@
   "params": {
     "sps": {"default": 64, "type": "int", "min": 20, "comment": "samples per symbol"},
     "freq": {"default": 100.0, "type": "float", "min": 0, "comment": "tone 0 searched within +-freq Hz"},
-    "pfa": {"default": 0.001, "type": "float", "min": 0, "blind": false, "comment": "false alarms per search window"}
+    "pfa": {
+      "default": 0.001,
+      "type": "float",
+      "min": 0,
+      "identify": false,
+      "comment": "false alarms per search window"
+    }
   },
   "requires": {"baud": "6.25", "Fs": "baud*sps", "bw": "50", "min_samples": "Fs*12.7"},
   "loopback": {"bits": 77},

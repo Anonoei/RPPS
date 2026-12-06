@@ -1,0 +1,29 @@
+{
+  "type": "link",
+  "comment": [
+    "LTE's downlink control information format 1C, very compact scheduling (system information, paging, random access",
+    "responses) with a CRC-16 masked by the RNTI (36.212 5.3.3.1.4):",
+    "the gap (50 resource blocks and up), the resource indication in steps of N_RB^step over the first gap's virtual",
+    "blocks, and 5 bits of transport block size"
+  ],
+  "ref": "3GPP TS 36.212 5.3.3.1.4, 36.213 7.1.6.3",
+  "tags": ["lte"],
+  "params": {
+    "n_rb": {"default": 50, "table": "lte/dci", "comment": "resource blocks"},
+    "tdd": {
+      "default": 0,
+      "comment": "1: TDD (format 1C is the same in both; given so a chain reads either duplex alike)"
+    },
+    "riv_1c": {"default": null, "comment": "from the table"},
+    "gap_1c": {"default": null, "comment": "from the table"},
+    "rnti": {"default": 65535, "comment": "the RNTI the CRC is masked with (SI-RNTI 0xFFFF)"}
+  },
+  "order": "msb",
+  "fields": [
+    {"name": "gap", "bits": {"param": "gap_1c"}},
+    {"name": "riv", "bits": {"param": "riv_1c"}},
+    {"name": "mcs", "bits": 5}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "crc16_xmodem", "mask": {"param": "rnti"}}
+}

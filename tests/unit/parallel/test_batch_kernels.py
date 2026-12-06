@@ -12,6 +12,7 @@ from rpps.base.kernel import Form, Batch
 from rpps.code import settings as code_settings
 from rpps.symbol import settings as symbol_settings
 from rpps.parallel.kernel import LoopKernel, kernel_of
+from rpps.parallel.plan import BatchPlan, compile as compile_plan
 from rpps.profile.steps import DECODE, ENCODE, STAGE
 from rpps.base.data import Digital
 from support.gpu import GPU, needs_gpu
@@ -356,3 +357,80 @@ def test_device_ldpc_sending_part_of_its_bits():
         assert not ref.code_failed.any()
         np.testing.assert_array_equal(dev.x, ref.x)
         np.testing.assert_array_equal(dev.code_failed, ref.code_failed)
+
+
+@needs_gpu
+@pytest.mark.parametrize("modcod", [4, 12]) # QPSK (no interleaver) and 8PSK (a column interleaver)
+def test_device_chain(modcod):
+    """demap -> deinterleave -> LDPC in one plan: the rows stay on the device between them, the result is the same"""
+    r = rp.profile.table("dvbs2/modcod").row({"modcod": modcod, "short": 1})
+    c = rp.symbol.load(r["constellation"], r["mapping"])
+    code = rp.code.load(f"block/{r['ldpc']}")
+    steps = [(c, DECODE), (code, DECODE)]
+    if r["interleaver"]:
+        steps.insert(1, (rp.code.load(f"interleave/block/{r['interleaver']}"), DECODE))
+    kernels = [kernel_of(SimpleNamespace(id=str(i), rx=[(how, op)], tx=[], controls={}), {}) for i, (op, how) in enumerate(steps)]
+    n = r["slots"]*90
+    X = noisy_symbols(c, n, 6, 0.25 if modcod == 4 else 0.12, 5)
+    mk = lambda: Batch(np.array(X), form(rp.Category.SYMBOL, rp.dtype.SYMBOLS, rp.Rep.SYMBOLS), [0]*6, n)
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(code_settings.gpu, "LDPC_MIN_N", 0)
+        m.setattr(symbol_settings.gpu, "DEMAP_MIN_ROW", 0)
+        apart = mk()
+        for k in kernels:
+            apart = k.run(apart, GPU)
+        reads = []
+        m.setattr(GPU, "fetch", lambda a, _f=GPU.fetch: reads.append(a) or _f(a))
+        together = BatchPlan(kernels).run(mk(), GPU)
+    assert not reads, "the rows came to the host between kernels"
+    np.testing.assert_array_equal(together.x, apart.x)
+    np.testing.assert_array_equal(together.code_failed, apart.code_failed)
+
+
+
+@needs_gpu
+@pytest.mark.parametrize("modcod,left", [(4, 0.0), (12, 3e-5)])
+def test_device_region(modcod, left):
+    """The DVB-S2 region's kernels up to LDPC in one plan on the device: as each on the host"""
+    r = rp.profile.table("dvbs2/modcod").row({"modcod": modcod, "short": 1})
+    data = r["slots"]*90
+    payload = data + ((r["slots"] - 1)//16)*36
+    p = rp.profile.load("dvbs2/normal")
+    steps = p._build()[p.region.first:]
+    params = {"plscram": {"length": payload}, "phase": {"data": data, "pilots": 1, "left": left},
+              "pilots": {"data": data, "pilots": 1},
+              "map": {"name": r["constellation"], "mapping": r["mapping"], "params": r["params"]},
+              "bitil": {"name": r["interleaver"]}, "ldpc": {"name": r["ldpc"]}}
+    mk_kernels = lambda: [k for k in compile_plan(steps, params).kernels if k.step in params]
+    c = rp.symbol.load(r["constellation"], r["mapping"])
+    X = noisy_symbols(c, payload, 6, 0.25 if modcod == 4 else 0.12, 6)
+    mk = lambda: Batch(np.array(X), form(rp.Category.SYNC, rp.dtype.SYMBOLS, rp.Rep.SYMBOLS), [0]*6, payload)
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(code_settings.gpu, "LDPC_MIN_N", 0)
+        for n in (3, 4, 5): # up to the pilot remover, the demapper, the deinterleaver (LDPC: test_device_chain)
+            host = BatchPlan(mk_kernels()[:n]).run(mk(), None)
+            dev = BatchPlan(mk_kernels()[:n]).run(mk(), GPU)
+            assert isinstance(dev.x, np.ndarray) and dev.x.dtype == host.x.dtype and dev.x.shape == host.x.shape
+            if n == 3:
+                np.testing.assert_allclose(dev.x, host.x, atol=2e-3)
+            else:
+                np.testing.assert_allclose(dev.x, host.x, rtol=2e-2, atol=5e-2)
+
+
+@pytest.mark.parametrize("gpu", [False, pytest.param(True, marks=needs_gpu)])
+def test_pilot_line_left_by_row(gpu):
+    """A batch whose rows have a residual frequency each: as every row alone with its own"""
+    p = rp.profile.load("dvbs2/normal")
+    step = next(s for s in p._build() if s.id == "phase")
+    data, lefts = 8100, [0.0, 3e-5, -7e-5]
+    payload = data + ((data//90 - 1)//16)*36
+    X = noisy_symbols(named("QPSK"), payload, 3, 0.2, 9)
+    f = form(rp.Category.SYNC, rp.dtype.SYMBOLS, rp.Rep.SYMBOLS)
+    kernel = compile_plan([step], {"phase": {"data": data, "pilots": 1}}).kernels[0]
+    batch = Batch(np.array(X), f, [0]*3, payload, own=[{"phase": {"left": v}} for v in lefts])
+    if gpu:
+        batch.x = GPU._rows(batch.x)
+    got = kernel.run(batch, GPU if gpu else None).x
+    for i, v in enumerate(lefts):
+        one = compile_plan([step], {"phase": {"data": data, "pilots": 1, "left": v}}).kernels[0]
+        np.testing.assert_allclose(got[i], one.run(Batch(np.array(X[i:i + 1]), f, [0], payload)).x[0], atol=2e-3)

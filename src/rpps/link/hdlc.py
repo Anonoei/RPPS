@@ -1,11 +1,11 @@
 import numpy as np
 
-from ..code.types._code import _code
+from ..code.types.code_type import CodeType
 from ..math import bits as bitops
 
 _REVERSED = bytes(bitops.reflect(i, 8) for i in range(256)) # Each byte with its bits reversed
 
-class hdlc(_code):
+class hdlc(CodeType):
     """HDLC framing: flags, bit stuffing and an FCS, defined by config (see config/frame)
 
     fcs: a `crc` instance. flag: the flag byte (0x7E). stuff: ones before a zero is inserted (5)

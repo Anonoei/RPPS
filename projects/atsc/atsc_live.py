@@ -4,9 +4,9 @@
     python projects/atsc/atsc_live.py scan                  # one pass over the TV channels: pilot level of each, then exit
     python projects/atsc/atsc_live.py list 35               # decode channel 35 and print its programs (PSIP names, streams)
     python projects/atsc/atsc_live.py watch 35 3.1          # decode live and play virtual channel 3.1 (or a program number) of channel 35 in ffplay
-    python projects/atsc/atsc_live.py watch 35 --player file:ch35.ts      # ... or write the transport stream (--player vlc, --player stdout)
+    python projects/atsc/atsc_live.py --player file:ch35.ts watch 35      # ... or write the transport stream (--player vlc, --player stdout)
     python projects/atsc/atsc_live.py --remote tcp://HOST:5555      # use a pysdrlib server's HackRF (or set PYSDRLIB_REMOTE)
-    python projects/atsc/atsc_live.py --replay data/atsc/atsc35_6s.cf64 --replay-channel 35 --replay-cf 604    # no radio: play a capture as if it were air
+    python projects/atsc/atsc_live.py --replay data/atsc/atsc35_6s.cf32 --replay-channel 35 --replay-cf 604M    # no radio: play a capture as if it were air
 
 How it works. A sweep tunes each channel (lower edge + 8 MHz, 20 MS/s, so the HackRF's DC spike is outside the 6 MHz) and measures the pilot over the data around it (cheap: an FFT).
 Channels with a pilot are probed in background processes: capture ~2 s, `atsc_probe.recover` (pilot lock, clock, equalizer), trellis, `atsc_decode.rs_decode` (all Reed-Solomon codewords in one rpps._native call),
@@ -32,7 +32,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import mhz, seconds  # noqa: E402
 import atsc_decode as ad
 import atsc_probe as ap
 import atsc_rx
@@ -103,18 +105,18 @@ class Radio:
 
     def close(self):
         try:
-            self.sdr.stop_rx(); self.sdr.close()
-        except Exception:
+            self.sdr.close()
+        except radio_io.ERRORS:
             pass
 
 
 class ReplayRadio:
     """No radio: a capture file stands in for one channel's air, paced like a real stream (`speed` x real time), other channels are noise"""
     def __init__(self, path, channel, cf_mhz, speed=1.0):
-        self.x = np.memmap(path, np.complex64, "r")
+        self.src = capture_file.source(path); self.len = self.src.max_samp
         self.channel = channel; self.file_cf = cf_mhz*1e6; self.speed = speed
         self.pos = 0; self.t = time.monotonic(); self.cf = 0.0
-        self.gain_matters = False; self.lock = threading.RLock(); self.name = f"replay of {os.path.basename(path)} as channel {channel}"; self.dropped = 0
+        self.gain_matters = False; self.lock = threading.RLock(); self.name = f"replay of {Path(path).name} as channel {channel}"; self.dropped = 0
         self.rng = np.random.default_rng(1)
 
     def tune(self, cf, gain=None):
@@ -126,11 +128,12 @@ class ReplayRadio:
     def _next(self, n):
         if abs(self.cf - self.file_cf) > 1e3:
             return (self.rng.standard_normal(n) + 1j*self.rng.standard_normal(n)).astype(np.complex64)*0.02
-        idx = (self.pos + np.arange(n)) % len(self.x)
-        s = self.pos % len(self.x)
-        out = self.x[s:s + n] if s + n <= len(self.x) else np.asarray(self.x[idx])
-        self.pos += n
-        return np.array(out, np.complex64)
+        out, got = np.empty(n, np.complex64), 0
+        while got < n: # (the capture again from its start when it ends)
+            part = self.src.peek(min(n - got, self.len - self.pos % self.len), self.pos % self.len)
+            out[got:got + len(part)] = part
+            got += len(part); self.pos += len(part)
+        return out
 
     def grab(self, seconds):
         n = int(FS*seconds)
@@ -782,20 +785,20 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     radio_io.add_radio_args(p)
     p.add_argument("--replay", metavar="CF64", help="use a capture file as the air instead of a radio (complex64, 20 MS/s)")
-    p.add_argument("--replay-channel", type=int, default=35); p.add_argument("--replay-cf", type=float, default=604.0, help="the capture's centre [MHz]")
+    p.add_argument("--replay-channel", type=int, default=35); p.add_argument("--replay-cf", type=mhz, default=604.0, help="the capture's centre [Hz, as 409M]")
     p.add_argument("--replay-speed", type=float, default=1.0, help="x real time (0: as fast as it is asked for)")
     p.add_argument("--workers", type=int, help="decoder processes (default: cores - 2, at most 12)")
     p.add_argument("--channels", type=int, nargs="+", help="channels to sweep (default: VHF 7-13 and UHF 14-36)")
     p.add_argument("--player", default="ffplay", help="ffplay, vlc, stdout or file:PATH")
-    p.add_argument("--chunk", type=float, default=2.0, help="seconds of air per decode chunk when watching")
-    p.add_argument("--delay", type=float, default=2.0, help="extra seconds of buffer before the first packet goes to the player")
-    p.add_argument("--probe-every", type=float, default=90.0, help="seconds between probes of a station in the monitor")
+    p.add_argument("--chunk", type=seconds, default=2.0, help="seconds of air per decode chunk when watching")
+    p.add_argument("--delay", type=seconds, default=2.0, help="extra seconds of buffer before the first packet goes to the player")
+    p.add_argument("--probe-every", type=seconds, default=90.0, help="seconds between probes of a station in the monitor")
     p.add_argument("--all", action="store_true", help="monitor: show every channel, not only those with a pilot")
     p.add_argument("--plain", action="store_true", help="monitor: print lines instead of the curses screen")
-    p.add_argument("--seconds", type=float, default=0, help="stop after this long (monitor --plain, watch)")
+    p.add_argument("--seconds", type=seconds, default=0, help="stop after this long (monitor --plain, watch)")
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("scan", help="pilot level of every channel, once")
-    s = sub.add_parser("list", help="decode channels and list their programs"); s.add_argument("channel", type=int, nargs="+"); s.add_argument("--seconds", type=float, default=2.5)
+    s = sub.add_parser("list", help="decode channels and list their programs"); s.add_argument("channel", type=int, nargs="+"); s.add_argument("--seconds", type=seconds, default=2.5)
     s = sub.add_parser("watch", help="play a channel live"); s.add_argument("channel", type=int); s.add_argument("program", nargs="?", help="virtual channel N.M or program number (default: the first with video)")
     sub.add_parser("monitor", help="the live table (default)")
     a = p.parse_args(argv)

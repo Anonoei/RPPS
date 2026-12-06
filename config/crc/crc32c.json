@@ -1,6 +1,7 @@
 {
   "type": "crc",
   "comment": "CRC-32C/Castagnoli (iSCSI, SCTP)",
+  "ref": "RFC 3720 12.1 (iSCSI), RFC 4960 appendix B (SCTP); CRC RevEng catalogue: CRC-32/ISCSI",
   "width": 32,
   "poly": "0x1edc6f41",
   "init": "0xffffffff",

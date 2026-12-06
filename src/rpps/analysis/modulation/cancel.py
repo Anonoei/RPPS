@@ -21,6 +21,7 @@ found: the strong one taken off, survey the rest.
 import numpy as np
 
 from ..spectrum.cyclic import spectrum_floor
+from ...math.fft import fft, ifft
 
 class Cancelled:
     """Result of `cancel`. residual: x less the regenerated signal; model: the regenerated signal; excess_db: residual
@@ -108,7 +109,7 @@ def _fit(x, A, block_n, widely):
 def _psd(x, nfft):
     seg = len(x)//nfft
     w = np.hanning(nfft)
-    return np.fft.fftshift(np.mean(np.abs(np.fft.fft(x[:seg*nfft].reshape(seg, nfft)*w, axis=1))**2, axis=0))/np.sum(w**2)
+    return np.fft.fftshift(np.mean(np.abs(fft(x[:seg*nfft].reshape(seg, nfft)*w, axis=1))**2, axis=0))/np.sum(w**2)
 
 def cancel(x, Fs, symbols, sps, tau=0.0, span=6, block=256, widely=False, cfo=None, nfft=1024):
     """Regenerate the signal from its symbols and take it off x (see the module). symbols: complex symbol values, symbol k
@@ -156,7 +157,7 @@ def cancel(x, Fs, symbols, sps, tau=0.0, span=6, block=256, widely=False, cfo=No
         for a in range(0, n - block_n + 1, block_n):
             seg = r[a:a + block_n]
             # The residual is not only in band; filter it to the band through the PSD bins
-            S = np.fft.fftshift(np.fft.fft(seg*np.hanning(len(seg))))
+            S = np.fft.fftshift(fft(seg*np.hanning(len(seg))))
             k = np.linspace(0, nfft, len(S), endpoint=False).astype(int)
             pin = np.sum(np.abs(S[band[k]])**2)/np.sum(np.hanning(len(seg))**2)
             prof.append(10*np.log10(max(pin*dof, 1e-300)/(N0*frac*len(seg))))
@@ -176,7 +177,7 @@ def align(x, symbols, sps, search=None, span=6):
     m = min(len(s), 2000)
     probe = regressors(int(m*sps) + int(2*span*sps), s[:m], sps, 0.0, span)[:, 2*span]
     N = 1 << int(np.ceil(np.log2(n + len(probe))))
-    c = np.fft.ifft(np.fft.fft(x, N)*np.conj(np.fft.fft(probe, N)))
+    c = ifft(fft(x, N)*np.conj(fft(probe, N)))
     hi = n//4 if search is None else search
     cand = np.concatenate((c[:hi], c[N - int(2*sps):])) # tau a little negative too (symbol 0 before x starts)
     lags = np.concatenate((np.arange(hi), np.arange(-int(2*sps), 0)))

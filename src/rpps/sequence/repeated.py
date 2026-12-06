@@ -18,6 +18,7 @@ the sign over from the carrier before, from +1) and scrambled (a 1 of the scramb
 import numpy as np
 
 from ..errors import ConfigError
+from ..math.fft import ifft
 
 class Repeated:
     """A definition's preamble (see the module): `waveform` makes it, `decode` reads its signalling"""
@@ -87,7 +88,7 @@ class Repeated:
         N = self.n_fft
         grid = np.zeros(N, np.complex128)
         grid[self.carriers % N] = self.modulate(values)
-        a = np.fft.ifft(grid)*N/np.sqrt(len(self.carriers))
+        a = ifft(grid)*N/np.sqrt(len(self.carriers))
         out = np.zeros(self.length, np.complex128)
         out[self.main:self.main + N] = a
         for at, of, n, shift in self.copies:

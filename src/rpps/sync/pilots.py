@@ -2,9 +2,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from . import settings
 from ..base import Stage
 from ..base.rpps import FRAME
 from ..base.control import anchor
+
+_SHARED = {} # (n_fft, span's middle and width, noise) -> (solved neighbourhoods, filters kept)
 
 class _Wiener:
     """The channel on target carriers from its observations on others: each from the `neighbors` nearest, by the
@@ -15,7 +18,11 @@ class _Wiener:
         self.turn = turn
         self.mid, self.wide = (span[0] + span[1])/2, max(span[1] - span[0], 1e-3)
         self.noise = 10**(-snr/10)
-        self._solved, self._kept = {}, {}
+        # what it solved follows from its settings alone: every estimator of the same settings shares it (a chain made again
+        # for a hypothesis or a control starts warm)
+        if len(_SHARED) >= settings.pilots.SHARED:
+            _SHARED.clear() # (those holding an entry keep it)
+        self._solved, self._kept = _SHARED.setdefault((self.N, self.mid, self.wide, self.noise), ({}, {}))
 
     def __deepcopy__(self, memo):
         return self # (what it remembers follows from its settings: copies share it)
@@ -37,6 +44,8 @@ class _Wiener:
                 k = r.tobytes()
                 v = self._solved.get(k)
                 if v is None:
+                    if len(self._solved) > 50000:
+                        self._solved.clear()
                     R = self._corr(r[:, None] - r[None, :]) + self.noise*np.eye(M)
                     v = np.linalg.solve(R.T, self._corr(-r))
                     # Exact for an echo in the middle of the span (the least squares weights alone shrink toward 0
@@ -44,7 +53,7 @@ class _Wiener:
                     at_mid = v @ np.exp(-2j*np.pi*r*self.mid/self.N)
                     v = self._solved[k] = (v/at_mid if abs(at_mid) > 0.25 else v).astype(np.complex64)
                 w[i] = v
-            if len(self._kept) >= 64:
+            if len(self._kept) >= 256:
                 self._kept.clear()
             hit = self._kept[key] = (idx, w)
         return hit
@@ -332,8 +341,10 @@ class PilotPhase(Stage):
     its phase (`lead` is not used).
     Estimates in stream.est[name]: the last frame's phase line (phase at the start, per symbol).
     """
+    STREAM_FLAGS = ("_start",)
     CONTROLS = {"frame": "live", "data": "live", "pilots": "live", "left": "live", "number": "live", "layout": "live"}
     SCOPE = FRAME
+    PER_ROW = ("left",) # differs frame by frame: a parallel region's batch takes it row by row
 
     def __init__(self, layout, data=None, pilots=True, lead=None, name="pilots", left=0.0, repeat=False, search=None):
         from ..symbol.layout import load_layout

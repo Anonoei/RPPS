@@ -9,49 +9,22 @@ Each test is cheap and says why it holds:
   ofdm: the cyclic prefix repeats the end of each symbol, so the signal correlates with itself at the useful symbol length
       Tu (1/subcarrier spacing), about Tcp/(Tu+Tcp) of its power; x(t)x*(t+Tu) then pulses once a symbol, at 1/(Tu+Tcp).
       Many subcarriers add up to a Gaussian (E|x|^4/E|x|^2^2 near 2), which tells OFDM from a single carrier whose frame
-      repeats (a preamble and pilots correlate at the frame length too). (Tu, Tcp) names the system: `SYSTEMS`
+      repeats (a preamble and pilots correlate at the frame length too). (Tu, Tcp) names the system: `numerologies`
   bursts: the power switches on and off; the period of the switching (a TDD frame, a TDMA slot)
   envelope: E|x|^4/E|x|^2^2: 1 for a constant envelope (FM, FSK, CPM, a carrier), 1.3-1.7 for filtered PSK, 2 for noise
       or OFDM
 """
+import functools
+
 import numpy as np
 from .. import settings
+from ... import _config
+from ...math.fft import fft, ifft
 
-# (name, useful symbol us, cyclic prefix us): one row per prefix length of a system
-SYSTEMS = []
-
-def _add(name, tu, cps):
-    for label, cp in cps:
-        SYSTEMS.append((f"{name}{label}", tu, cp))
-
-_add("LTE / NR 15 kHz", 1e3/15, [(", normal CP", 144/2048*1e3/15), (", extended CP", 512/2048*1e3/15)])
-_add("LTE MBSFN 7.5 kHz", 1e3/7.5, [(", extended CP", 1024/4096*1e3/7.5)])
-_add("NR 30 kHz", 1e3/30, [(", normal CP", 144/2048*1e3/30)])
-_add("NR 60 kHz", 1e3/60, [(", normal CP", 144/2048*1e3/60), (", extended CP", 512/2048*1e3/60)])
-_add("NR 120 kHz", 1e3/120, [(", normal CP", 144/2048*1e3/120)])
-_add("Wi-Fi 802.11a/g/n/ac (312.5 kHz)", 3.2, [(", long GI", 0.8), (", short GI", 0.4)])
-_add("Wi-Fi 802.11ax (78.125 kHz)", 12.8, [(", GI 0.8 us", 0.8), (", GI 1.6 us", 1.6), (", GI 3.2 us", 3.2)])
-_add("WiMAX (10.94 kHz)", 1e3/10.9375, [(f", CP {n}", 1e3/10.9375*f) for n, f in (("1/4", 1/4), ("1/8", 1/8), ("1/16", 1/16), ("1/32", 1/32))])
-_add("DAB mode I", 1000, [("", 246)])
-_add("DAB mode II", 250, [("", 62)])
-_add("DAB mode III", 125, [("", 31)])
-_add("DAB mode IV", 500, [("", 123)])
-for _bw, _T in ((8, 7/64), (7, 1/8), (6, 7/48), (5, 7/40)): # DVB-T/T2: elementary period by channel width (MHz)
-    for _k in (1, 2, 4, 8, 16, 32):
-        _tu = 1024*_k*_T
-        if _k in (2, 8):
-            _add(f"DVB-T/T2 {_bw} MHz {_k}k", _tu, [(f", CP {n}", _tu*f) for n, f in (("1/4", 1/4), ("1/8", 1/8), ("1/16", 1/16),
-                                                                                    ("1/32", 1/32), ("19/128", 19/128), ("19/256", 19/256), ("1/128", 1/128))])
-        else:
-            _add(f"DVB-T2 {_bw} MHz {_k}k", _tu, [(f", CP {n}", _tu*f) for n, f in (("1/4", 1/4), ("1/8", 1/8), ("1/16", 1/16), ("1/32", 1/32),
-                                                                                 ("19/128", 19/128), ("19/256", 19/256), ("1/128", 1/128))])
-for _m, _tu in ((1, 252), (2, 504), (3, 1008)): # ISDB-T, 6 MHz
-    _add(f"ISDB-T mode {_m}", _tu, [(f", CP {n}", _tu*f) for n, f in (("1/4", 1/4), ("1/8", 1/8), ("1/16", 1/16), ("1/32", 1/32))])
-for _k in (8, 16, 32): # ATSC 3.0, 6 MHz (6.912 MS/s)
-    _add(f"ATSC 3.0 {_k}k", _k*1024/6.912, [(f", GI {g} samples", g/6.912) for g in (192, 384, 512, 768, 1024, 1536, 2048, 2432,
-                                                                                      3072, 3648, 4096, 4864)])
-_add("DOCSIS 3.1 (50 kHz)", 20, [(f", CP {n}/4096", 20*n/4096) for n in (192, 256, 512, 768, 1024)])
-_add("DOCSIS 3.1 (25 kHz)", 40, [(f", CP {n}/8192", 40*n/8192) for n in (192, 256, 512, 768, 1024)])
+@functools.lru_cache(maxsize=None)
+def numerologies():
+    """(name, useful symbol us, cyclic prefix us), one a prefix length of a system (config/table/analysis/ofdm_numerologies)"""
+    return [(name, tu, cp) for name, tu, cp in _config.read(_config.find("table", "analysis/ofdm_numerologies"))["rows"]]
 
 def envelope(x):
     """E|x|^4/E|x|^2^2, the envelope's kurtosis.
@@ -64,8 +37,8 @@ def envelope(x):
 def autocorr(x):
     """|sum x(n+L) x*(n)| / sum |x|^2 for every lag L >= 0 (by FFT)"""
     n = len(x)
-    X = np.fft.fft(x, 2*n)
-    r = np.fft.ifft(np.abs(X)**2)[:n]
+    X = fft(x, 2*n)
+    r = ifft(np.abs(X)**2)[:n]
     return np.abs(r)/np.real(r[0])
 
 class Tones:
@@ -92,7 +65,7 @@ def tones(x, Fs, share=0.9, max_lines=4, width_bins=2):
     n = len(x)
     if n < 256:
         return None
-    P = np.abs(np.fft.fft(x*np.hanning(n)))**2
+    P = np.abs(fft(x*np.hanning(n)))**2
     total = P.sum()
     f = np.fft.fftfreq(n, 1/Fs)
     left, lines = P.copy(), []
@@ -176,7 +149,7 @@ def ofdm(x, Fs, tu_min=2e-6, tu_max=5e-3, min_ratio=8.0, min_envelope=1.8, max_s
     Li = int(round(L))
     g = x[Li:]*np.conj(x[:-Li])
     m = 4*len(g)
-    G = np.abs(np.fft.fft(g - g.mean(), m))
+    G = np.abs(fft(g - g.mean(), m))
     G = G + G[(-np.arange(m)) % m]
     f = np.fft.fftfreq(m, 1/Fs)
     band = np.nonzero((f > 1/(1.5*tu)) & (f < 1/(1.003*tu)))[0]
@@ -192,7 +165,7 @@ def ofdm(x, Fs, tu_min=2e-6, tu_max=5e-3, min_ratio=8.0, min_envelope=1.8, max_s
     comb = None
     if 2*Li + 2 < n and r[2*Li - 2:2*Li + 3].max() > settings.waveform.COMB*peak:
         for m in range(2, 9):
-            if any(abs(stu*1e-6 - m*tu)/(m*tu) < 0.01 for _, stu, _ in SYSTEMS):
+            if any(abs(stu*1e-6 - m*tu)/(m*tu) < 0.01 for _, stu, _ in numerologies()):
                 comb = m
                 break
         else:
@@ -200,7 +173,7 @@ def ofdm(x, Fs, tu_min=2e-6, tu_max=5e-3, min_ratio=8.0, min_envelope=1.8, max_s
     if comb is None and not 0.005 < tcp/tu < 0.4: # Not a prefix: a frame that repeats
         return None
     sy = []
-    for name, stu, scp in SYSTEMS:
+    for name, stu, scp in numerologies():
         if comb:
             e = abs(stu*1e-6 - comb*tu)/(comb*tu)
             if e < 0.01:

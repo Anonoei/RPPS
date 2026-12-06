@@ -1,6 +1,6 @@
 """Decode an ATSC (8VSB) channel from a capture to an MPEG transport stream
 
-    python projects/atsc/atsc_decode.py data/atsc19.cf64 --fs 20 --cf 507 --lower 500 --out ch19.ts
+    python projects/atsc/atsc_decode.py data/atsc19.cf32 --fs 20M --cf 507M --lower 500M --out ch19.ts
 
 atsc_probe.recover() gives equalized soft symbols; this is the rest of the receiver (ATSC A/53 part 2):
   1. trellis: 12 interleaved 4-state encoders, 2 bits per symbol. Viterbi decoding on the soft levels.
@@ -10,10 +10,13 @@ atsc_probe.recover() gives equalized soft symbols; this is the rest of the recei
   5. derandomize: XOR with a 16-bit PRBS restarted at every field; the 0x47 sync byte goes back on the front
 """
 import argparse
-import os
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import mhz, seconds  # noqa: E402
 import sys
 import time
 from collections import Counter
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -178,19 +181,19 @@ def ts_from_soft(soft, fs_seg):
 def main():
     ap_ = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap_.add_argument("path")
-    ap_.add_argument("--fs", type=float, required=True, help="Sample rate [MS/s]")
-    ap_.add_argument("--cf", type=float, required=True, help="Capture centre [MHz]")
-    ap_.add_argument("--lower", type=float, required=True, help="Channel's lower edge [MHz]")
+    ap_.add_argument("--fs", type=mhz, required=True, help="Sample rate [samples/s, as 8M]")
+    ap_.add_argument("--cf", type=mhz, required=True, help="Capture centre [Hz, as 409M]")
+    ap_.add_argument("--lower", type=mhz, required=True, help="Channel's lower edge [Hz, as 409M]")
     ap_.add_argument("--out", metavar="TS", help="Write the transport stream here")
-    ap_.add_argument("--chunk", type=float, metavar="SECONDS", help="Decode the capture in pieces of this length and join the streams. No longer needed for quality (the equalizer now tracks the channel in blocks of "
+    ap_.add_argument("--chunk", type=seconds, metavar="SECONDS", help="Decode the capture in pieces of this length and join the streams. No longer needed for quality (the equalizer now tracks the channel in blocks of "
                      "atsc_probe.BLOCK_FIELDS fields); only to bound memory on very long captures")
     ap_.add_argument("--soft", metavar="NPY", help="Use these soft symbols (cached from a previous run) instead of demodulating")
     ap_.add_argument("--save-soft", metavar="NPY", help="Save the soft symbols (and <name>_meta.npy) for atsc_diag.py and a quick re-run")
     a = ap_.parse_args()
     if a.chunk and not a.soft:
-        n = int(a.chunk*a.fs*1e6); total = os.path.getsize(a.path)//8; tss = []
+        n = int(a.chunk*a.fs*1e6); total = capture_file.length(a.path); tss = []
         for k in range(0, total - n//4, n):
-            x = np.fromfile(a.path, np.complex64, count=n, offset=k*8)
+            x = capture_file.load(a.path, count=n, start=k)
             r = ap.recover(x, a.fs*1e6, a.cf*1e6, a.lower*1e6)
             if r.fs_seg is None:
                 print(f"\n--- piece at {k/(a.fs*1e6):.1f} s: no field sync, skipped"); continue
@@ -203,7 +206,7 @@ def main():
         if a.soft:
             soft = np.load(a.soft); meta = np.load(meta_path(a.soft)); fs_seg = int(meta[0])
         else:
-            x = np.fromfile(a.path, np.complex64)
+            x = capture_file.load(a.path)
             r = ap.recover(x, a.fs*1e6, a.cf*1e6, a.lower*1e6)
             if r.fs_seg is None:
                 raise SystemExit("No field sync found: not a decodable ATSC capture")

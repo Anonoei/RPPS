@@ -8,6 +8,7 @@ A line is significant when P_fa is under `pfa`. The floor is the local median ov
 import numpy as np
 
 from .interp import parabolic_offset
+from ..math.fft import fft
 
 class Line:
     """A spectral line of a nonlinearity of the signal. kind: one of KINDS. freq: where it is (Hz; for x^M, M times the
@@ -52,7 +53,7 @@ def lines(z, Fs, lo, hi, pfa=1e-3, top=4, pad=2, width=None, exclude=None):
     w = np.hanning(n)
     z = (z - np.mean(z))*w if np.isrealobj(z) else z*w
     N = pad*n
-    P = np.abs(np.fft.fft(z, N))**2/np.sum(w**2)
+    P = np.abs(fft(z, N))**2/np.sum(w**2)
     f = np.fft.fftfreq(N, 1/Fs)
     order = np.argsort(f)
     P, f = P[order], f[order]

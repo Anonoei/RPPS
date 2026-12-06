@@ -32,10 +32,10 @@ def scope_of(step, driven=()):
     ops = [op for _, op in step.rx]
     why = []
     for op in ops:
-        if getattr(op, "SCOPE", None) != FRAME:
+        if op.SCOPE != FRAME:
             why.append(f"{type(op).__name__} keeps state across frames")
         else:
-            needs = list(getattr(op, "SCOPE_NEEDS", ()))
+            needs = list(op.SCOPE_NEEDS)
             if needs and not any(p in driven for p in needs):
                 why.append(f"{type(op).__name__} restarts at a frame start only when a control drives one of {needs}")
     return ("stream", why) if why else ("frame", [])

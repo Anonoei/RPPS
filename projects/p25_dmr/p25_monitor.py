@@ -1,8 +1,8 @@
 """Live P25 monitor (phase 1 voice and phase 2 signalling and voice): one HackRF (or a recording played back in real time) -> control-channel decoding, voice channels followed from the grants, unencrypted voice to the browser
 
-    python projects/p25_dmr/p25_monitor.py --cf 409.0 --fs 8 --control 407.6125 --gain 0.7            # then open http://127.0.0.1:8025/
-    python projects/p25_dmr/p25_monitor.py --cf 409.0 --fs 4 --control 407.6125 --remote tcp://HOST:5555    # the HackRF of a pysdrlib server
-    python projects/p25_dmr/p25_monitor.py --file data/survey/w409.0.cf64 --cf 409.0 --fs 8 --control 407.6125   # replay a recording as if live
+    python projects/p25_dmr/p25_monitor.py --cf 409.0M --fs 8M --control 407.6125M --gain 0.7            # then open http://127.0.0.1:8025/
+    python projects/p25_dmr/p25_monitor.py --cf 409.0M --fs 4M --control 407.6125M --remote tcp://HOST:5555    # the HackRF of a pysdrlib server
+    python projects/p25_dmr/p25_monitor.py --file data/survey/w409.0.cf32 --cf 409.0M --fs 8M --control 407.6125M   # replay a recording as if live
 
 Pipeline (all streaming, nothing is read twice): the radio's samples go through one FFT channelizer (overlap-save; the channel is cut out of the spectrum, turned into 48 kS/s baseband with
 phase continuity kept across blocks), then per channel the 7 kHz low-pass, FM discriminator and the same sync / NID / TSBK / LDU code as p25_sync.py, p25_voice.py and p25_audio.py. The control
@@ -27,8 +27,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 from rpps.signal.filters import FIR, low_pass
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz  # noqa: E402
+import radio_io  # noqa: E402
 import imbe  # noqa: E402
 import p25_audio  # noqa: E402
 import p25p2  # noqa: E402
@@ -172,7 +175,7 @@ class Monitor:
             for ch in chans:
                 ch.push(self.chz.extract(X, n_b, ch.kc))
         self.housekeeping()
-        clip = float(np.mean((np.abs(blk.real) > 0.98) | (np.abs(blk.imag) > 0.98))); rms = float(np.mean(blk.real**2 + blk.imag**2))
+        clip = radio_io.clipped(blk); rms = float(np.mean(blk.real**2 + blk.imag**2))
         self.stats["clip"] = 0.9*self.stats.get("clip", 0.0) + 0.1*clip; self.stats["rms_db"] = 10*np.log10(0.9*10**(self.stats.get("rms_db", -40.0)/10) + 0.1*rms + 1e-12)
         dt = time.perf_counter() - t0; self.stats["samples"] += len(blk)
         self.stats["load"] = 0.9*self.stats["load"] + 0.1*dt/(len(blk)/self.fs)
@@ -418,29 +421,31 @@ class Monitor:
 
 # ---- sources -----------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-def radio_source(cf, fs, gain, stop, remote=None):
-    import radio_io
-    sdr = radio_io.open_radio(cf, fs, remote=remote); radio_io.set_gain(sdr, gain); sdr.start_rx()
+def radio_source(cf, fs, gain, stop, remote=None, driver=None, serial=None, label=None):
+    sdr = radio_io.open_radio(cf, fs, remote=remote, driver=driver, serial=serial, label=label); radio_io.set_gain(sdr, gain); sdr.start_rx()
     try:
         yield from radio_io.blocks(sdr, 2**16, stop)
     finally:
         try:
-            sdr.stop_rx(); sdr.close()  # releases the radio (for a remote one: the server's device)
-        except Exception:
+            sdr.close()  # releases the radio (for a remote one: the server's device)
+        except radio_io.ERRORS:
             pass
 
 
 def file_source(path, fs, stop, speed=1.0, loop=True):
-    x = np.memmap(path, np.complex64, "r"); n = int(fs*0.05); i = 0; t0 = time.monotonic(); k = 0
-    while not stop.is_set():
-        if i + n > len(x):
-            if not loop:
-                return
-            i = 0
-        yield np.array(x[i:i + n]); i += n; k += 1
-        wait = t0 + k*0.05/speed - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
+    """A recording received like a radio (pysdrlib's "file" driver), 50 ms a block, `speed` times as fast as it was made"""
+    import pysdrlib
+    from pysdrlib.file.sigmf import is_sigmf
+    import rpps as rp
+    fmt = None if is_sigmf(path) else rp.source.formats.of(path).name
+    sdr = pysdrlib.open("file", path=str(path), fmt=fmt, rate=fs*speed, loop=loop)
+    n = int(fs*0.05)
+    try:
+        sdr.initialize()
+        with sdr.stream(n, stop=stop) as rx: # ends where the recording does (loop=False)
+            yield from rx
+    finally:
+        sdr.close()
 
 
 def run_dsp(mon, source, stop):
@@ -532,21 +537,20 @@ def make_handler(mon, page):
 
 
 def main(argv=None):
-    import radio_io
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--cf", type=float, required=True, help="centre of the capture [MHz]"); ap.add_argument("--fs", type=float, default=8.0, help="[MS/s]")
-    ap.add_argument("--control", type=float, nargs="+", required=True, help="control channel(s) [MHz], inside the capture span")
+    ap.add_argument("--cf", type=mhz, required=True, help="centre of the capture [Hz, as 409M]"); ap.add_argument("--fs", type=mhz, default=8.0, help="[samples/s, as 8M]")
+    ap.add_argument("--control", type=mhz, nargs="+", required=True, help="control channel(s) [Hz, as 409M], inside the capture span")
     radio_io.add_gain_arg(ap, 0.7)
     ap.add_argument("--ppm", type=float, default=15.0, help="the radio's clock error: signals appear at f*(1+ppm/1e6) (see the HackRF clock note)")
-    ap.add_argument("--remote", metavar="ADDRESS", help="use the HackRF of a pysdrlib server, e.g. tcp://HOST:5555 (default: the PYSDRLIB_REMOTE environment variable, else a local radio)")
-    ap.add_argument("--file", help="play a .cf64 recording instead of the radio"); ap.add_argument("--speed", type=float, default=1.0, help="playback speed for --file")
+    radio_io.add_radio_args(ap)
+    ap.add_argument("--file", help="play a recording (.cf32, .cs16, SigMF...) instead of the radio"); ap.add_argument("--speed", type=float, default=1.0, help="playback speed for --file")
     ap.add_argument("--host", default="127.0.0.1"); ap.add_argument("--port", type=int, default=8025)
     a = ap.parse_args(argv)
     fs = a.fs*1e6; mon = Monitor(fs, a.cf*1e6, a.ppm, a.control); stop = threading.Event()
-    src = file_source(a.file, fs, stop, a.speed) if a.file else radio_source(a.cf*1e6, fs, a.gain, stop, a.remote)
-    mon.radio = dict(source=("file " + os.path.basename(a.file)) if a.file else ("radio at " + (a.remote or os.environ.get("PYSDRLIB_REMOTE")) if (a.remote or os.environ.get("PYSDRLIB_REMOTE")) else "HackRF"), cf=a.cf, fs=a.fs, usable=0.84*a.fs, gain=a.gain, ppm=a.ppm)
+    src = file_source(a.file, fs, stop, a.speed) if a.file else radio_source(a.cf*1e6, fs, a.gain, stop, a.remote, a.radio, a.serial, a.label)
+    mon.radio = dict(source=("file " + os.path.basename(a.file)) if a.file else ("radio at " + (a.remote or os.environ.get("PYSDRLIB_REMOTE")) if (a.remote or os.environ.get("PYSDRLIB_REMOTE")) else a.radio or os.environ.get("RPPS_RADIO") or "radio"), cf=a.cf, fs=a.fs, usable=0.84*a.fs, gain=f"{a.gain[1]:g} dB" if isinstance(a.gain, tuple) else a.gain, ppm=a.ppm)
     threading.Thread(target=run_dsp, args=(mon, src, stop), daemon=True).start()
-    page = open(os.path.join(HERE, "p25_monitor.html"), "rb").read()
+    page = (HERE/"p25_monitor.html").read_bytes()
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(mon, page)); srv.allow_remote = a.host not in ("127.0.0.1", "localhost", "::1"); srv.daemon_threads = True
     print(f"p25 monitor: http://{a.host}:{a.port}/  ({'file ' + a.file if a.file else 'radio'}, {a.cf:g} MHz, {a.fs:g} MS/s, control {a.control})", flush=True)
     try:

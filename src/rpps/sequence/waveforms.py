@@ -37,6 +37,7 @@ per entry). `method` picks one ("matrix", "fft"); None takes the cheaper.
 import numpy as np
 
 from ..errors import ConfigError
+from ..math.fft import fft, ifft
 
 class Waveforms:
     """A set of `count` waveforms of `length` samples each (see the module)
@@ -108,10 +109,10 @@ class Waveforms:
             raise ValueError(f"method is matrix or fft, not {method!r}")
         if self._tones is not None:
             mixer, bins = self._tones
-            return np.fft.fft(blocks*mixer, axis=1)[:, bins]
+            return fft(blocks*mixer, axis=1)[:, bins]
         if self._cyclic is not None:
             ref, lags = self._cyclic
-            return np.fft.ifft(np.fft.fft(blocks, axis=1)*ref, axis=1)[:, lags]
+            return ifft(fft(blocks, axis=1)*ref, axis=1)[:, lags]
         raise ValueError(f"{self.name}: this set has no FFT backend (tones and cyclic sets do)")
 
     def __repr__(self):
@@ -169,7 +170,7 @@ def cyclic(base, step=1, count=None, name="cyclic", first=0, **kw):
         raise ValueError(f"cyclic: {count} shifts of {step} in {N} samples repeat")
     shifts = step*np.arange(count)
     s = Waveforms(name, base[(np.arange(N) + shifts[:, None]) % N], **kw)
-    s._cyclic = (np.conj(np.fft.fft(base)), (-shifts) % N)
+    s._cyclic = (np.conj(fft(base)), (-shifts) % N)
     return s
 
 def walsh(length, count=None, name="walsh", **kw):

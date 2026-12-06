@@ -1,6 +1,6 @@
 """5G NR cell search on a capture: SSB positions, subcarrier spacing, N_ID2 by the PSS, N_ID1 by the SSS, the cell ID
 
-    python projects/nr/nr_cell.py capture.cs16 --format cs16 --fs 100 --centres -30,0,30
+    python projects/nr/nr_cell.py capture.cs16 --format cs16 --fs 100M --centres=-30M,0,30M
 
 NR (3GPP TS 38.211 7.4.2) sends its synchronization signals in SS/PBCH blocks (SSB): 240 subcarriers, 4 OFDM symbols,
 repeated every 5-160 ms (20 ms is the default a UE assumes). The PSS (symbol 0) and SSS (symbol 2) take the 127 central
@@ -18,6 +18,10 @@ The SSB sits on the sync raster, not at the carrier's centre, so the search cove
 Sample rate: anything; each centre is resampled to 30.72 MS/s (a 30 MHz span) around it.
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import khz, mhz, mhz_span, seconds  # noqa: E402
+from pysdrlib import units
 from math import gcd
 
 import numpy as np
@@ -159,33 +163,27 @@ def burst_period(times):
         out.append(f"{len(near)//max(len(far) + 1, 1) + 1} a burst, {np.median(near):.2f} ms apart")
     return ", ".join(out)
 
-def load(path, fmt, seconds=None, fs=None):
-    if fmt == "cs16":
-        x = np.fromfile(path, np.int16, count=-1 if seconds is None else int(2*seconds*fs))
-        return x.astype(np.float32).view(np.complex64)
-    return np.fromfile(path, np.complex64, count=-1 if seconds is None else int(seconds*fs))
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path")
-    ap.add_argument("--format", choices=("cs16", "cf32"), default="cf32", help="Interleaved int16 or complex64 samples")
-    ap.add_argument("--fs", type=float, required=True, help="Sample rate [MS/s]")
-    ap.add_argument("--cf", type=float, default=0.0, help="Capture centre [MHz], to print absolute frequencies")
-    ap.add_argument("--centres", default="0", help="Comma-separated centres to search around [MHz from the capture centre]")
-    ap.add_argument("--scs", default="15,30", help="Subcarrier spacings to try [kHz]")
-    ap.add_argument("--seconds", type=float, default=None, help="Read only this much")
+    ap.add_argument("--format", choices=("cs16", "cf32"), help="Interleaved int16 or complex64 samples (default: what the file's name says, else cf32)")
+    ap.add_argument("--fs", type=mhz, required=True, help="Sample rate [samples/s, as 8M]")
+    ap.add_argument("--cf", type=mhz, default=0.0, help="Capture centre [Hz, as 409M], to print absolute frequencies")
+    ap.add_argument("--centres", default="0", help="Comma-separated centres to search around [Hz from the capture centre, as 0,-30M,30M]")
+    ap.add_argument("--scs", default="15k,30k", help="Subcarrier spacings to try [Hz]")
+    ap.add_argument("--seconds", type=seconds, default=None, help="Read only this much")
     ap.add_argument("--min-metric", type=float, default=0.3, help="A PSS group's mean metric to decode (noise stays ~0.15)")
     a = ap.parse_args(argv)
     fs = a.fs*1e6
-    x = load(a.path, a.format, a.seconds, fs)
+    x = capture_file.load(a.path, a.seconds, fs, fmt={"cs16": "ci16t", None: None}.get(a.format, a.format))
     print(f"{a.path}: {len(x)/fs:.3f} s at {a.fs} MS/s")
     found = 0
-    for c in (float(v)*1e6 for v in a.centres.split(",")):
+    for c in (mhz_span(v)*1e6 for v in a.centres.split(",")):
         y = to_rate(x, fs, c)
-        for scs in (float(v)*1e3 for v in a.scs.split(",")):
+        for scs in (khz(v)*1e3 for v in a.scs.split(",")):
             groups = cells(pss_search(y, scs))
-            print(f"\ncentre {c/1e6:+.2f} MHz, SCS {scs/1e3:.0f} kHz: "
-                  + (", ".join(f"N_ID2 {n} at {(c + f)/1e6:+.3f} MHz x{len(ts)} ({m:.2f})" for m, f, n, ts in groups[:4]) or "no repeating PSS"))
+            print(f"\ncentre {units.format(c, 'Hz', precision=2, prefix='M', sign=True)}, SCS {units.format(scs, 'Hz', precision=0, prefix='k')}: "
+                  + (", ".join(f"N_ID2 {n} at {units.format((c + f), 'Hz', precision=3, prefix='M', sign=True)} x{len(ts)} ({m:.2f})" for m, f, n, ts in groups[:4]) or "no repeating PSS"))
             for m, f, n, ts in groups:
                 if m < a.min_metric:
                     break
@@ -194,7 +192,7 @@ def main(argv=None):
                 nid1, s1, s2, med = sss_decode(y, scs, n, off, starts)
                 ok = nid1 is not None and s1 > 2*s2 - med and s1 > 0.5
                 found += ok
-                print(f"  SSB at {(c + off)/1e6:+.4f} MHz" + (f" ({a.cf + (c + off)/1e6:.4f} MHz)" if a.cf else "") +
+                print(f"  SSB at {units.format((c + off), 'Hz', precision=4, prefix='M', sign=True)}" + (f" ({units.format(a.cf + (c + off), 'Hz', precision=4, prefix='M')})" if a.cf else "") +
                       f": N_ID2 {n}, {per}, {len(starts)} seen, PSS {fm:.2f}; SSS N_ID1 {nid1} "
                       f"({s1:.2f}, next {s2:.2f}, median {med:.2f}) => " + (f"PCI {3*nid1 + n}" if ok else "no clear SSS"))
     return 0 if found else 1

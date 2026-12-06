@@ -1,7 +1,7 @@
 """Live wideband sweep in the browser: where the radio is looking, the stitched spectrum, and a spectrogram of the sweeps
 
-    python projects/spectrum/sweep_monitor.py --lo 30 --hi 2000                          # then open http://127.0.0.1:8026/
-    python projects/spectrum/sweep_monitor.py --remote tcp://HOST:5555 --lo 400 --hi 900
+    python projects/spectrum/sweep_monitor.py --lo 30M --hi 2000M                          # then open http://127.0.0.1:8026/
+    python projects/spectrum/sweep_monitor.py --remote tcp://HOST:5555 --lo 400M --hi 900M
 
 The HackRF steps through tiles (16 MHz wide at 20 MS/s by default, as wide_survey.py; the width, sample rate, dwell and settle time are settings): per tile the gain is stepped down its ladder until nothing clips, the spectrum is averaged into 50 kHz bins, the DC spike of
 the tile masked, and the level is corrected by the gain used so tiles measured at different gains stitch together (units: dB relative to the antenna input at 0 dB gain, not calibrated). A sweep is one
@@ -35,8 +35,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 from rpps.math import percentile_filter
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import gain_fraction, count, db, mhz, mhz_span, seconds  # noqa: E402
 import radio_io  # noqa: E402
 import wide_survey  # noqa: E402
 
@@ -252,8 +254,8 @@ class Sweeper:
                 self.error = f"{type(e).__name__}: {e}"
                 try:
                     if self.sdr is not None:
-                        self.sdr.stop_rx(); self.sdr.close()
-                except Exception:
+                        self.sdr.close()
+                except radio_io.ERRORS:
                     pass
                 self.sdr = None; time.sleep(3)
 
@@ -273,7 +275,7 @@ class Sweeper:
         remote = self.remote or os.environ.get("PYSDRLIB_REMOTE")
         try:
             name = radio_io.driver_name(self.driver, remote)
-        except Exception as e:
+        except (*radio_io.ERRORS, ImportError) as e:
             return f"no radio ({e})"
         return f"{name} " + (f"at {remote}" if remote else "(local)")
 
@@ -472,15 +474,15 @@ def make_handler(sw, page):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--lo", type=float, default=30.0, help="[MHz]"); ap.add_argument("--hi", type=float, default=2000.0, help="[MHz]")
-    ap.add_argument("--gain", type=float, help="fixed gain (a fraction 0-1 of the radio's range) instead of the highest non-clipping rung per tile")
+    ap.add_argument("--lo", type=mhz, default=30.0, help="[Hz, as 409M]"); ap.add_argument("--hi", type=mhz, default=2000.0, help="[Hz, as 409M]")
+    ap.add_argument("--gain", type=gain_fraction, help="fixed gain (a fraction 0-1 of the radio's range) instead of the highest non-clipping rung per tile")
     radio_io.add_radio_args(ap)
-    ap.add_argument("--tile", type=float, default=16.0, help="tile width [MHz] (1-20); the sample rate follows unless --fs is given")
-    ap.add_argument("--fs", type=float, default=0.0, help="sample rate [MS/s] (within the radio's rates, default: tile / 0.8)")
-    ap.add_argument("--dwell-samples", type=int, help="samples averaged per tile (default 524288)"); ap.add_argument("--dwell-seconds", type=float, help="time averaged per tile, instead of --dwell-samples")
-    ap.add_argument("--settle", type=float, default=0.0, help="extra wait after each retune, beyond the radio's own settling that pysdrlib skips [s] (default 0)")
+    ap.add_argument("--tile", type=mhz, default=16.0, help="tile width [Hz, as 409M] (1-20); the sample rate follows unless --fs is given")
+    ap.add_argument("--fs", type=mhz_span, default=0.0, help="sample rate [samples/s, as 8M] (within the radio's rates, default: tile / 0.8)")
+    ap.add_argument("--dwell-samples", type=count, help="samples averaged per tile (default 524288)"); ap.add_argument("--dwell-seconds", type=seconds, help="time averaged per tile, instead of --dwell-samples")
+    ap.add_argument("--settle", type=seconds, default=0.0, help="extra wait after each retune, beyond the radio's own settling that pysdrlib skips [s] (default 0)")
     ap.add_argument("--headroom", type=float, default=0.5, help="auto gain: the largest peak amplitude allowed, as a fraction of full scale (0.1-1; lower keeps overload products out)")
-    ap.add_argument("--peak-decay", type=float, default=0.25, help="peak hold falls by this many dB per sweep (0 holds for ever)")
+    ap.add_argument("--peak-decay", type=db, default=0.25, help="peak hold falls by this many dB per sweep (0 holds for ever)")
     ap.add_argument("--no-alt-fs", action="store_true", help="do not alternate the sample rate between sweeps (the artifact test then only has the shifted grid)")
     ap.add_argument("--no-alt-gain", action="store_true", help="do not run the odd sweeps at a slightly lower gain (the test for overload and intermodulation products of the front end)")
     ap.add_argument("--no-flatten", action="store_true", help="do not subtract the shape the tiles have in common")
@@ -493,7 +495,7 @@ def main(argv=None):
     sw = Sweeper(a.lo, a.hi, a.remote, a.gain, debug=a.debug_tiles, driver=a.radio, **opts)
     sw.configure(opts)   # validates
     threading.Thread(target=sw.run, daemon=True).start()
-    page = open(os.path.join(HERE, "sweep_monitor.html"), "rb").read()
+    page = (HERE/"sweep_monitor.html").read_bytes()
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(sw, page)); srv.allow_remote = a.host not in ("127.0.0.1", "localhost", "::1"); srv.daemon_threads = True
     print(f"sweep monitor: http://{a.host}:{a.port}/  ({a.lo:g}-{a.hi:g} MHz)", flush=True)
     try:

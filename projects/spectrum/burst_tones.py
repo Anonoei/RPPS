@@ -1,7 +1,7 @@
 """Bursts of one narrowband channel: count, timing, FM statistics, and the tone in each burst
 
-    python projects/spectrum/burst_tones.py data/fed/fed_142.4.cf64 --fs 2 --cf 142.4 --freq 142.8525
-    python projects/spectrum/burst_tones.py CAPTURE --fs 2 --cf 142.4 --freq 142.8525 --list 100 --wav bursts.wav
+    python projects/spectrum/burst_tones.py data/fed/fed_142.4.cf32 --fs 2M --cf 142.4M --freq 142.8525M
+    python projects/spectrum/burst_tones.py CAPTURE --fs 2M --cf 142.4M --freq 142.8525M --list 100 --wav bursts.wav
 
 The channel at --freq is mixed to zero, low-passed and decimated to 50 kS/s; bursts are runs of 2 ms frames more than --thresh dB over the channel's median power (at least --min-ms long).
 Reported: burst count and durations, envelope cv (constant-envelope FM is ~0.05-0.2, voice AM > 0.3), carrier offset from --freq (subtract the ~15 ppm HackRF clock error for the true
@@ -10,6 +10,10 @@ frequency with its peak/median ratio (short bursts give unreliable values; a ton
 the previous one. `--wav` writes the demodulated bursts (silence between) for listening. Meant to be upstreamed into RPPS.
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import db, mhz, milliseconds  # noqa: E402
+from pysdrlib import units
 import rpps as rp
 
 import numpy as np
@@ -67,19 +71,19 @@ def analyse(z, fs, thresh=10.0, min_ms=6.0):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--fs", type=float, required=True, help="[MS/s]"); ap.add_argument("--cf", type=float, required=True, help="capture centre [MHz]")
-    ap.add_argument("--freq", type=float, required=True, help="channel [MHz]")
-    ap.add_argument("--thresh", type=float, default=10.0); ap.add_argument("--min-ms", type=float, default=6.0)
+    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="capture centre [Hz, as 409M]")
+    ap.add_argument("--freq", type=mhz, required=True, help="channel [Hz, as 409M]")
+    ap.add_argument("--thresh", type=db, default=10.0); ap.add_argument("--min-ms", type=milliseconds, default=6.0)
     ap.add_argument("--list", type=int, default=0, help="print the first N bursts"); ap.add_argument("--wav", help="write the demodulated bursts here")
     a = ap.parse_args(argv)
-    fs0 = a.fs*1e6; x = np.fromfile(a.file, np.complex64)
+    fs0 = a.fs*1e6; x = capture_file.load(a.file)
     z, fs = channel(x, fs0, a.cf*1e6, a.freq*1e6)
     rows, st = analyse(z, fs, a.thresh, a.min_ms)
     if not rows:
         print("no bursts"); return rows
     ms = np.array([r["ms"] for r in rows])
     print(f"{len(rows)} bursts >= {a.min_ms:g} ms in {len(x)/fs0:.0f} s; duration median {np.median(ms):.0f} ms, range {ms.min():.0f}-{ms.max():.0f}; median peak {np.median([r['peak'] for r in rows]):.1f} dB over the channel floor")
-    print(f"envelope cv {st['cv']:.2f}; carrier {a.freq + st['centre']/1e6:.5f} MHz (measured; true ~ /1.000015 for the HackRF clock: {(a.freq + st['centre']/1e6)/1.000015:.5f}); deviation sd {st['dev']/1e3:.2f} kHz; 99% bw {st['bw']/1e3:.1f} kHz")
+    print(f"envelope cv {st['cv']:.2f}; carrier {units.format(a.freq + st['centre'], 'Hz', precision=5, prefix='M')} (measured; true ~ /1.000015 for the HackRF clock: {(a.freq + st['centre']/1e6)/1.000015:.5f}); deviation sd {units.format(st['dev'], 'Hz', precision=2, prefix='k')}; 99% bw {units.format(st['bw'], 'Hz', precision=1, prefix='k')}")
     h, _ = np.histogram(st["fi"], bins=np.arange(-8e3, 8.1e3, 1e3)); print("instantaneous frequency histogram, 1 kHz bins -8..8 kHz:", h.tolist())
     tonal = [r for r in rows if r["q"] > 8]
     print(f"tonal bursts (peak/median > 8): {len(tonal)} of {len(rows)}")

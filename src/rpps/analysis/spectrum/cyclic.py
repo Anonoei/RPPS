@@ -30,6 +30,7 @@ import numpy as np
 from ...math import spectral
 from .. import settings
 from .waveform import envelope
+from ...math.fft import fft, ifft
 
 KINDS = ("|x|^2", "x", "x^2", "x^4", "x^8", "|d|^2")
 ORDER_NAMES = {1: "a residual carrier / pilot", 2: "BPSK / ASK (2-fold)", 4: "QPSK / QAM / APSK (4-fold)",
@@ -86,7 +87,7 @@ def occupied(x, Fs, nfft=1024):
     n = len(x)
     nfft = int(min(nfft, 2**int(np.log2(max(n//8, 16)))))
     seg = n//nfft
-    S = np.mean(np.abs(np.fft.fft(x[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0)
+    S = np.mean(np.abs(fft(x[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0)
     S = np.convolve(np.concatenate((S[-2:], S, S[:2])), np.ones(5)/5, mode="valid") # a little smoothing, circular
     N0 = spectrum_floor(S)
     sig = np.maximum(S - N0, 0)
@@ -247,7 +248,7 @@ def _features(x, Fs, lo, hi, pfa, orders, mask):
     if mask and n >= 1024:
         G, bw, edges = occupied(x, Fs)
         if bw > 0:
-            x = np.fft.ifft(np.fft.fft(x)*G)
+            x = ifft(fft(x)*G)
     out = dict(lines=[], carrier={}, envelope=env, bandwidth=bw, pfa=pfa)
     if n < 256:
         return Features(**out)
@@ -325,7 +326,7 @@ def scf(x, Fs, nfft=64, frames=None, hop=None):
     if (P - 1)*hop + nfft > len(x):
         raise ValueError("Too few samples for the frames asked")
     idx = np.arange(nfft)[None, :] + hop*np.arange(P)[:, None]
-    X = np.fft.fftshift(np.fft.fft(x[idx]*np.hamming(nfft), axis=1), axes=1) # P x nfft channels
+    X = np.fft.fftshift(fft(x[idx]*np.hamming(nfft), axis=1), axes=1) # P x nfft channels
     k = np.arange(-nfft//2, nfft//2)
     X = X*np.exp(-2j*np.pi*k[None, :]*hop*np.arange(P)[:, None]/nfft) # Each channel to baseband (its time reference)
     w = np.hamming(P)[:, None]
@@ -334,7 +335,7 @@ def scf(x, Fs, nfft=64, frames=None, hop=None):
     ff, aa, ss = [], [], []
     for a in range(nfft):
         prod = X[:, a:a + 1]*np.conj(X)*w # pairs (a, b) for every b
-        Z = np.fft.fftshift(np.fft.fft(prod, axis=0), axes=0)/P # Q x nfft
+        Z = np.fft.fftshift(fft(prod, axis=0), axes=0)/P # Q x nfft
         q = np.arange(-Q//2, Q//2)*Fs/(hop*P)
         alpha = fk[a] - fk[None, :] + q[:, None]
         f = (fk[a] + fk[None, :])/2 + 0*q[:, None]

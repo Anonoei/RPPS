@@ -16,7 +16,7 @@ Features (any subset; a tool result fills the ones it measures, `features` maps 
   burst        True for bursts (TDMA, MF-TDMA, packets), False for a continuous carrier
   sync         the synchronisation signal seen: pss_sss (LTE), ssb (NR); ssb_period (s) an NR SSB burst period
   subcarrier, subcarrier_baud    a PM telemetry subcarrier (Hz) and its symbol rate (rp.analysis.framing.telemetry)
-  profile      the shipped profile that decoded it (rp.analysis.profile's profile_name): strong evidence
+  profile      the shipped profile that decoded it (rp.analysis.identify.signals's profile_name): strong evidence
   modulation   cw: an unmodulated carrier or a beacon (the waveform step's tones)
 
 Each system lists values (a number, a list of allowed numbers, a (lo, hi) range, or a set of names) with a relative
@@ -29,6 +29,9 @@ or a modulation alone, names nothing. Systems the features can't tell apart are 
 others (pi/4-DQPSK as 8PSK, GMSK as MSK or 2-FSK, C4FM as 4-FSK): systems list what they are seen as too.
 """
 
+import functools
+
+from pysdrlib import units
 from .. import _config
 from ..errors import ConfigError
 
@@ -66,6 +69,10 @@ def load_system(name, obj):
             "tags": list(obj.get("tags") or []),
             **{k_: _value(k_, v) for k_, v in (obj.get("features") or {}).items()}}
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("system", {"title": "str its name", "features": "dict what is measured", "profile": "str the profile that decodes it"})
+
 DOMAIN = _config.register_domain("system", {"system": load_system})
 
 _SYSTEMS = {}
@@ -81,14 +88,15 @@ def systems(fresh=False):
 
 _configured = systems # `match` takes a `systems` argument
 
-ALIASES = {"tone": "cw", "carrier": "cw", "unmodulated": "cw", "fsk/msk": "msk", "gmsk/bt0p25": "gmsk", "gmsk/bt0p3": "gmsk",
-           "gmsk/bt0p5": "gmsk", "gmsk/gsm": "gmsk", "soqpsk/rect": "soqpsk", "soqpsk/tg": "soqpsk", "2-fsk": "2fsk", "4-fsk": "4fsk", "8-fsk": "8fsk", "2-gfsk": "gfsk", "4-gfsk": "4fsk",
-           "pi/4-dqpsk": "pi4dqpsk", "16qam": "16qam", "o-qpsk": "oqpsk"}
+@functools.lru_cache(maxsize=None)
+def aliases():
+    """{name: family} of the modulation names folded to the catalogue's (config/table/analysis/modulation_names)"""
+    return {n: f for n, f in _config.read(_config.find("table", "analysis/modulation_names"))["rows"]}
 
 def family(name):
     """A modulation name from any tool as the catalogue's family name (lower case, aliases folded)"""
     n = str(name).strip().lower()
-    return ALIASES.get(n, n)
+    return aliases().get(n, n)
 
 def _agrees(key, want, got, tol):
     """(agrees, how it reads)"""
@@ -105,7 +113,7 @@ def _agrees(key, want, got, tol):
         return any(fam == w.split("/")[0] for w in wants), f"{got} decodes"
     if key == "frequency":
         ok = any(lo <= got <= hi for lo, hi in want)
-        return ok, f"{got/1e6:.3f} MHz {'in' if ok else 'outside'} its bands"
+        return ok, f"{units.format(got, 'Hz', precision=3, prefix='M')} {'in' if ok else 'outside'} its bands"
     if isinstance(want, tuple):
         lo, hi = want
         ok = lo*(1 - tol) <= got <= hi*(1 + tol)

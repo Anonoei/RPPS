@@ -31,7 +31,17 @@ from .constellation import Constellation, PSK, QAM, APSK, ASK
 from .frame import Header
 from .multilevel import Multilevel
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("constellation", {"points": "list the points (or rings)", "rings": "list rings of points (PSK, APSK)",
+    "rotate": "float degrees every point is turned", "maps": "list bit maps",
+    "normalize": "bool unit mean power"})
+
 DOMAIN = _config.register_domain("constellation", {"constellation": Constellation.load})
+
+_config.declare_definition("multilevel", {"constellation": "str! the point set", "levels": "list! each level's code", "cells": "int cells",
+    "iterations": "int decoding passes", "order": "list|str the levels' order"})
+
 MULTILEVEL = _config.register_domain("multilevel", {"multilevel": Multilevel.load})
 
 def load_multilevel(ref: str, **params) -> Multilevel:

@@ -32,6 +32,7 @@ receive and transmit is in `rpps.wave`.
 
 | Feature | Says | Where |
 |---|---|---|
+| Written once | `"define"` and `{"$use": name, "$with": {...}}` (fragments of steps or controls, text filled in); `"extends"` (a child inherits them and changes steps by id). Every top-level key: `python -m rpps keys profile` | `rpps._config.spliced`, guide "Definitions" |
 | Variants | a param's `"choices"` (each a bundle of fields: `{"param": "modulation.shape"}`), a step's `"when"`; `"from"` (`mod`, `rolloff`, `baud`, `bw`, `cf`): the measured signal picks the choice (blind search, `Decoder`) | `rpps._config.resolve`, guide "Definitions" |
 | Header-driven control | `"controls"`: a header's fields drive other steps' parameters from a position on, without losing lock | `rpps.profile.control`, `rpps.base.control`, `rpps.profile.runner` |
 | Load arguments, seeds | a control sets any argument of a definition a step loads (`args.<key>`, `params.<key>`), an additive scrambler's `offset` and `seed` | `rpps.profile.control`, `rpps.code.scram` |
@@ -42,8 +43,7 @@ receive and transmit is in `rpps.wave`.
 | Chosen branches | `{"branch": ..., "from": "mod", "branches": {...}}`: a param picking the branch whose steps stand there | `rpps._config.chosen_branches` |
 | Branches transmitted | a branch step's `"tx"`: `rp.profile.load("p25/tsdu").tx()` sends frames of {branch: bits}, placed by `take` and `select`, driven by the controls, filled where no branch reads | `rpps.profile.branch_tx` |
 | Branches | a last `{"branch": ...}` step fans the chain out; a header in one branch drives the branches after it, `frame` makes them read whole frames, `take` only parts of each (a code split around a sync word, or the ranges a header signalled), `select` only the frames a trunk step's or an earlier branch's step's fields accept, and the branch step's own `controls` entry gives each frame's length | `rpps.profile.branch` |
-| Resource grids | `grid` steps take an OFDM system's samples to frames of its grid; its channels are branches (`lte/downlink`, `nr/downlink`) | `rpps.grid` |
-| Params found at acquisition | `"detect"`: candidate values of params (an FFT size and guard) tried on the first samples, the one that checks out taken, others learned from its signalling. A blind search leaves them to it, one candidate (`rp.profile.variants`); `"blind": false` on a profile another covers keeps it out of the search | `rpps.profile.detect` |
+| Params found at acquisition | `"detect"`: candidate values of params (an FFT size and guard) tried on the first samples, the one that checks out taken, others learned from its signalling. A blind search leaves them to it, one candidate (`rp.profile.variants`); `"identify": false` on a profile another covers keeps it out of the search. Limits: one input sample rate and `sps` for every candidate, one `controls` for all, and a `Decoder` pins a param a `"from"` measures, which is then not searched | `rpps.profile.detect` |
 | Parallel region | `"parallel": "<step id>"`: the per-frame rest of the chain on threads or processes | `rpps.parallel`, `rpps.profile.parallel` |
 | Messages | every frame is also a `Message` (kind, fields, payload, `crc_ok`, where it starts), from `runner.take_messages()` | `rpps.profile.message` |
 | Only some kinds | `profile.kinds()`, `profile.rx(kinds={"pbch"})`: hands out only those and builds only the steps they need (`profile.needed`) | `rpps.profile.profile` |
@@ -72,10 +72,12 @@ from .message import Message
 from .catalogue import ProfileInfo, info, catalogue, variants, matched, rolloffs, fits, candidates, lineage, unreachable
 from .decoder import Decoder
 from .encoder import Encoder
+from .receive import Receiver
+from .supervise import Supervisor
 from .runner import Runner
 from .detect import DetectRunner
 from ._check import Check, check
-from ._schema import schema
+from ._schema import schema, keys_text
 from .parallel import Region
 from .steps import Step
 from .control import table, Table

@@ -1,0 +1,34 @@
+{
+  "type": "link",
+  "comment": [
+    "LTE's downlink control information format 1A, compact scheduling of one codeword, with a CRC-16 masked by the",
+    "RNTI (36.212 5.3.3.1.3, 5.3.3.2): the fields of a localized or distributed allocation (the downlink assignment",
+    "index is TDD's), padded to format 0's size and past the sizes taken for another.",
+    "n_rb picks the widths (config/table/lte/dci)"
+  ],
+  "ref": "3GPP TS 36.212 5.3.3.1.3",
+  "tags": ["lte"],
+  "params": {
+    "n_rb": {"default": 50, "table": "lte/dci", "comment": "resource blocks"},
+    "riv_1a": {"default": null, "comment": "from the table"},
+    "spare_fdd": {"default": null, "comment": "from the table"},
+    "spare_tdd": {"default": null, "comment": "from the table"},
+    "tdd": {"default": 0, "comment": "1: TDD (a fourth HARQ bit and the downlink assignment index)"},
+    "rnti": {"default": 65535, "comment": "the RNTI the CRC is masked with (SI-RNTI 0xFFFF)"}
+  },
+  "order": "msb",
+  "fields": [
+    {"name": "flag", "bits": 1},
+    {"name": "distributed", "bits": 1},
+    {"name": "riv", "bits": {"param": "riv_1a"}},
+    {"name": "mcs", "bits": 5},
+    {"name": "harq", "bits": {"expr": "3 + tdd"}},
+    {"name": "ndi", "bits": 1},
+    {"name": "rv", "bits": 2},
+    {"name": "tpc", "bits": 2},
+    {"name": "dai", "bits": {"expr": "2*tdd"}},
+    {"name": "spare", "bits": {"expr": "spare_tdd if tdd == 1 else spare_fdd"}}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "crc16_xmodem", "mask": {"param": "rnti"}}
+}

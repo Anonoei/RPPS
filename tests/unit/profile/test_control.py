@@ -199,3 +199,16 @@ def test_delimiter_finds_frames_and_publishes():
     log = out.stream.control.published
     assert [(f["frame"], at) for _, f, at, *_ in log] == [(0, 66), (1, 112)]
     assert np.array_equal(out.data, np.concatenate((stream[66:96], stream[112:])))
+
+
+def test_an_entry_with_several_tables_takes_a_row_of_each_by_its_own_key():
+    e = control.Entry("pbch", {"table": ["nr/coreset0_15_15", "nr/type0_fr1"], "drive": {"x": {"a": "rbs", "b": "o"}}}, "t")
+    vals, row = e.values({"coreset0": 6, "ss0": 4})
+    assert vals == {"x": {"a": 48, "b": 5}} and row["rbs"] == 48
+    assert e.values({"coreset0": 6})[0] == {"x": {"a": 48}} # (no row of the second: what it drives is left alone)
+
+
+def test_an_entry_defines_names_in_order_for_its_calcs_and_leaves_what_a_missing_field_decides():
+    e = control.Entry("h", {"define": {"a": "x + 1", "b": "a*2", "c": "y + 1"}, "drive": {"s": {"p": {"calc": "b + 1"}, "q": {"calc": "c"}}}}, "t")
+    assert e.values({"x": 1})[0] == {"s": {"p": 5}} # (no y: c is not worked out, and q is left alone)
+    assert e.values({"x": 1, "y": 7})[0] == {"s": {"p": 5, "q": 8}}

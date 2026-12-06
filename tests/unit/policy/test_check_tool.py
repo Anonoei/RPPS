@@ -20,7 +20,7 @@ def test_every_analysis_part_has_a_row():
 
 
 def test_a_change_picks_its_own():
-    tests, accuracy, speed = CHECK["plan"](["src/rpps/analysis/spectrum/find.py"])
-    assert tests == [f"tests/unit/analysis/{p}" for p in ("identify", "signal_profile", "spectrum")]
+    tests, accuracy, speed = CHECK["plan"](["src/rpps/analysis/spectrum/boxes/finder.py"])
+    assert tests == [f"tests/unit/analysis/{p}" for p in ("identify", "spectrum")]
     assert "ident" in accuracy and not speed
-    assert CHECK["plan"](["src/rpps/_config.py", "src/rpps/sync/costas.py"])[0] == ["tests/unit"]
+    assert CHECK["plan"](["src/rpps/_config/paths.py", "src/rpps/sync/costas.py"])[0] == ["tests/unit"]

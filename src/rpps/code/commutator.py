@@ -29,7 +29,6 @@ import copy
 
 import numpy as np
 
-from .. import _config
 from ..base import Digital, Mod, dtype
 from ..base.rpps import Pipe, align, FLUSH
 from ..base.types import Category, Rep

@@ -12,9 +12,21 @@
     "prn": {"default": 1, "type": "int", "min": 1, "max": 32, "comment": "satellite PRN signal number"},
     "sps": {"default": 2, "type": "int", "min": 1, "comment": "samples per chip"},
     "doppler": {"default": 6000.0, "type": "float", "min": 0, "comment": "carrier searched within +-doppler Hz"},
-    "carrier": {"default": 1575420000.0, "type": "float", "min": 1, "blind": false, "comment": "L1, for the code rate"},
-    "periods": {"default": 10, "type": "int", "min": 1, "blind": false, "comment": "code periods the search adds up"},
-    "acquire": {"default": 2, "type": "int", "min": 1, "blind": false, "comment": "subframes scored to lock"}
+    "carrier": {
+      "default": 1575420000.0,
+      "type": "float",
+      "min": 1,
+      "identify": false,
+      "comment": "L1, for the code rate"
+    },
+    "periods": {
+      "default": 10,
+      "type": "int",
+      "min": 1,
+      "identify": false,
+      "comment": "code periods the search adds up"
+    },
+    "acquire": {"default": 2, "type": "int", "min": 1, "identify": false, "comment": "subframes scored to lock"}
   },
   "requires": {"baud": "1023000", "Fs": "baud*sps", "bw": "2046000", "min_samples": "Fs*24"},
   "defaults": {

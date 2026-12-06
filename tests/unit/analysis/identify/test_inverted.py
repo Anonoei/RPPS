@@ -34,9 +34,9 @@ def test_half_turns_of_nothing_skip_the_code_searches(monkeypatch):
     y = _framed(rng.integers(0, 2, 40*1008).astype(np.uint8), rng)
     fr = frames.find(y)
     asked = []
-    monkeypatch.setattr(_blind, "solve", lambda bits, frame=None, codes=True: asked.append(codes) or [])
+    monkeypatch.setattr(_blind, "bits", lambda x, frame=None, codes=True: asked.append(codes) or [])
     monkeypatch.setattr(_blind, "_solve_block", lambda *a, **k: [])
-    _blind.solve_framed(y, fr, "qpsk")
+    _blind.bits_framed(y, fr, "qpsk")
     assert asked == [True, True, False, False]
 
 def test_threaded_ranks_find_the_same_length(monkeypatch):

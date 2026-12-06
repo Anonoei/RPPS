@@ -1,0 +1,355 @@
+"""A stream followed: signals that come, change and go (rp.analysis.Monitor, `rpps monitor`)"""
+import json
+from concurrent.futures import Future
+
+import numpy as np
+import pytest
+
+import rpps as rp
+from rpps.analysis.monitor.monitor import _skirt
+from rpps.analysis.monitor.pace import Pace
+from rpps.cli import main
+
+Fs, A, B = 8e6, -2e6, 2e6
+
+def burst(name, seconds, seed):
+    """`seconds` of a 1 MBd signal at unit power, 8 samples a symbol"""
+    r = np.random.default_rng(seed)
+    p = rp.profile.load(name, sps=8, **({"depth": 2} if name == "ccsds/tm_rs" else {}))
+    if name == "ccsds/tm_rs":
+        bits = r.integers(0, 2, 8*223*2*(int(seconds*1e6/4080) + 3)).astype(bool)
+    else:
+        pk = r.integers(0, 256, (int(seconds*1e6*2/1632) + 2, 188)).astype(np.uint8)
+        pk[:, 0] = 0x47
+        bits = np.unpackbits(pk.ravel()).astype(bool)
+    x = np.asarray(p.tx()(rp.Data(bits, Fs=1e6, sps=1, flush=True)).data, np.complex64)[:int(seconds*Fs)]
+    assert len(x) == int(seconds*Fs)
+    return x/np.sqrt(np.mean(np.abs(x)**2))
+
+def capture(seconds, parts):
+    """Noise with the (signal, offset, start [s]) parts on it"""
+    r = np.random.default_rng(2)
+    n = int(seconds*Fs)
+    y = (0.05*(r.standard_normal(n) + 1j*r.standard_normal(n))).astype(np.complex64)
+    for x, f, t0 in parts:
+        a = int(t0*Fs)
+        y[a:a + len(x)] += x*np.exp(2j*np.pi*f/Fs*np.arange(a, a + len(x))).astype(np.complex64)
+    return y
+
+def lines(path):
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+def follow(y, out, **kw):
+    events = []
+    mon = rp.analysis.Monitor(Fs, out, capture=0.3, jobs=1, report=lambda e, k, i: events.append((e, k, i)), **kw)
+    for i in range(0, len(y), 65536):
+        mon.feed(y[i:i + 65536])
+    mon.close()
+    return mon, events
+
+def received(mon, events, offset):
+    """(id, profile) of each time a receiver started on a signal at `offset`, in order"""
+    near = lambda k: abs(float(mon.names[k].split()[1])*1e6 - offset) < 5e4
+    return [(k, i["profile"]) for e, k, i in events if e == "receiving" and near(k)]
+
+def test_signals_that_come_go_and_return(tmp_path):
+    a = burst("ccsds/tm_rs", 0.8, 0)
+    y = capture(3.0, [(a, A, 0.0), (a, A, 2.2), (burst("ccsds/tm_rs", 2.0, 1), B, 1.0)])
+    mon, events = follow(y, tmp_path, hold=0.5)
+    (first, name), (again, _) = received(mon, events, A)
+    assert name == "ccsds/tm_rs" and again == first
+    assert [k for e, k, _ in events if e == "identified" and k == first] == [first] # (not identified a second time)
+    assert ("gone", first) in [(e, k) for e, k, _ in events]
+    (second, _), = received(mon, events, B)
+    folder = next(tmp_path.glob(f"{second}_*"))
+    got = lines(folder/"messages.jsonl")
+    assert len(got) > 300 and all(m["crc_ok"] is not False for m in got) # (243 a second)
+    assert min(m["sample"] for m in got) < 1.1*Fs # (from where it appeared, not from when it was identified)
+    t = np.array([m["sample"] for m in lines(next(tmp_path.glob(f"{first}_*"))/"messages.jsonl")])/Fs
+    assert (t < 0.8).sum() > 100 and (t > 2.2).sum() > 100 # both times, in one file
+    f = rp.analysis.SignalFile.load(tmp_path/"signals.json")
+    assert f.demod(next(s for s in f.signals if s["id"] == second))["profile"] == "ccsds/tm_rs"
+    counted = {s["id"]: s["received"]["messages"] for s in f.signals if "received" in s}
+    assert counted[second] == len(got) and counted[first] == len(t) # (both of the first's receivers)
+
+def test_a_profile_received_is_tried_on_a_new_signal(tmp_path):
+    a = burst("ccsds/tm_rs", 2.5, 0)
+    y = capture(2.5, [(a, A, 0.0), (burst("ccsds/tm_rs", 1.5, 1), B, 1.0)])
+    mon, events = follow(y, tmp_path, identify={"blind": False})
+    (second, name), = received(mon, events, B)
+    assert name == "ccsds/tm_rs"
+    assert [i.get("known") for e, k, i in events if e == "identified" and k == second] == [True]
+
+def test_the_higher_priority_is_the_one_received(tmp_path):
+    a = burst("ccsds/tm_rs", 2.0, 0)
+    y = capture(2.0, [(a, A, 0.0), (burst("ccsds/tm_rs", 2.0, 1), B, 0.0)])
+    for first, offset in ((A, A), (B, B)):
+        out = tmp_path/str(int(first))
+        out.mkdir()
+        rp.analysis.SignalFile({"file": "stream", "Fs": Fs}, [
+            {"id": k + 1, "offset": f, "width": 1.35e6, "priority": int(f == first)} for k, f in enumerate((A, B))]
+        ).save(out/"signals.json")
+        mon, events = follow(y, out, max_signals=1)
+        assert received(mon, events, offset)
+        assert {i.get("why") for e, _, i in events if e in ("waiting", "pruned")} == {"1 received already"}
+        assert [k for e, k, _ in events if e == "receiving"][-1] == (1 if first == A else 2)
+
+def test_memory_nearly_gone_prunes_at_once():
+    from rpps.analysis.monitor.pace import Pace
+    pace, s = Pace(), rp.analysis.settings.monitor
+    three = {1: 0, 2: 0, 3: 0}
+    pace.check(0.0, three, short=lambda: True) # (the first look: only a mark)
+    pace.check(s.PACE, three, short=lambda: True)
+    assert pace.cap == 2 and pace.memory
+    pace.check(2*s.PACE, {1: 0}, short=lambda: True)
+    assert pace.cap == 2 # (the last one stays)
+    assert pace.check(2*s.PACE + s.RESUME, {1: 0, 2: 0}, short=lambda: False) and pace.cap == 3
+
+def test_the_backlog_of_a_stream_with_gaps():
+    """Positions are the stream's: a short gap is zeros, a long one (or a step back) drops what was held"""
+    from rpps.analysis.monitor.backlog import Backlog
+    b, one = Backlog(100, fill=5), np.ones(10, np.complex64)
+    b.add(one)
+    b.add(one, 13)
+    assert np.array_equal(b.since(0), np.r_[one, np.zeros(3), one])
+    assert len(b.since(13)) == 10
+    b.add(one, 100)
+    assert len(b.since(0)) == 10 and len(b.since(105)) == 5
+    b.add(one, 40)
+    assert len(b.since(0)) == 10 and len(b.since(45)) == 5
+
+def test_a_host_that_falls_behind_receives_fewer():
+    s, now, pace = rp.analysis.settings.monitor, [0.0], Pace()
+    dropped = {1: 0, 2: 0, 3: 0}
+
+    def check(more=0):
+        now[0] += s.PACE
+        dropped[1] += more
+        pace.check(now[0], dict(dropped))
+        return pace.cap
+
+    assert check() is None and check() is None
+    assert check(100) is None                  # (once may be chance)
+    assert check() is None and check(100) is None
+    assert check(100) == 2                     # a receiver losing samples, twice in a row
+    del dropped[3]
+    assert check(100) == 2
+    assert check(100) == 1
+    del dropped[2]
+    assert check(100) == 1 and check(100) == 1 # (the last one stays)
+    for _ in range(int(s.RESUME/s.PACE)):
+        check()
+    assert pace.cap == 2                       # let back
+    dropped[2] = 0
+    check(100)
+    assert check(100) == 1 and pace._resume == 2*s.RESUME # too soon: longer next time
+
+def test_a_skirt_is_not_a_signal_of_its_own():
+    from types import SimpleNamespace as Box
+    carrier = Box(mid=1e5, width=10e3)
+    assert _skirt(Box(mid=1e5 + 600, width=25e3), carrier)
+    assert not _skirt(Box(mid=1e5 + 5e3, width=25e3), carrier) # (off its centre)
+    assert not _skirt(Box(mid=1e5, width=60e3), carrier)       # (much wider: a signal under it)
+    assert not _skirt(carrier, carrier)
+
+def test_a_signal_that_changes_is_identified_again(tmp_path):
+    y = capture(3.0, [(burst("ccsds/tm_rs", 1.2, 0), A, 0.0), (burst("dvbs/qpsk", 1.8, 1), A, 1.2)])
+    mon, events = follow(y, tmp_path, stale=0.4)
+    assert [p for _, p in received(mon, events, A)] == ["ccsds/tm_rs", "dvbs/qpsk"]
+    assert "stalled" in [e for e, _, _ in events]
+
+def test_a_momentary_box_is_not_identified(tmp_path):
+    r = np.random.default_rng(3)
+    blip = (r.standard_normal(int(0.02*Fs)) + 1j*r.standard_normal(int(0.02*Fs))).astype(np.complex64)
+    blip = np.convolve(blip, np.ones(80)/80, "same").astype(np.complex64)*20 # (~100 kHz of noise, 20 ms)
+    mon, events = follow(capture(2.0, [(blip, A, 0.5)]), tmp_path, hold=1.0) # held 1 s: past `capture`
+    said = [e for e, _, _ in events]
+    assert "appeared" in said and "identified" not in said
+
+class _Answers:
+    """An identify pool that gives these demods, one a call"""
+    def __init__(self, *demods):
+        self.demods, self.asked = list(demods), 0
+
+    def submit(self, fn, entry, samples, rate, cf, kw, shift):
+        from rpps.analysis.monitor.ask import _shifted
+        job = Future()
+        job.set_result([_shifted({**entry, "demod": self.demods[min(self.asked, len(self.demods) - 1)]}, shift)]) # (as `_identify` answers)
+        self.asked += 1
+        return job
+
+    def shutdown(self, **kw):
+        pass
+
+def test_one_not_boxed_stays_while_its_band_is_up(tmp_path, monkeypatch):
+    from rpps.analysis.spectrum.boxes import Finder, Survey
+    step, done = Finder.step, [0]
+
+    def lost(self, x): # (after half a second the survey no longer boxes anything)
+        sv = step(self, x)
+        done[0] += len(x)
+        if sv is not None and done[0] > 0.5*Fs:
+            sv[:] = []
+        return sv
+
+    monkeypatch.setattr(Finder, "step", lost)
+    mon, events = follow(capture(2.0, [(burst("ccsds/tm_rs", 1.4, 0), A, 0.0)]), tmp_path, hold=0.2)
+    gone = [i["time"] for e, k, i in events if e == "gone" and k == received(mon, events, A)[0][0]]
+    assert len(gone) == 1 and 1.4 < gone[0] < 2.0 # (when it ends, not when the boxes did)
+
+def test_one_that_returns_unanswered_keeps_its_id(tmp_path):
+    r = np.random.default_rng(3)
+    blip = (r.standard_normal(int(0.02*Fs)) + 1j*r.standard_normal(int(0.02*Fs))).astype(np.complex64)
+    blip = np.convolve(blip, np.ones(80)/80, "same").astype(np.complex64)*20
+    mon, events = follow(capture(3.0, [(blip, A, 0.3), (blip, A, 2.0)]), tmp_path, hold=0.5)
+    ids = [k for e, k, i in events if e == "appeared" and abs(i["offset"] - A) < 1e5]
+    assert len(ids) == 2 and ids[0] == ids[1]
+
+def test_blind_only_when_asked_for(tmp_path):
+    for given, want in ((None, False), ({"blind": True}, True)):
+        with rp.analysis.Monitor(Fs, tmp_path, identify=given) as mon:
+            assert mon.identifier.kw["blind"] is want
+
+def test_no_profile_is_tried_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(rp.analysis.settings.monitor, "RETRY", 0.4)
+    mon = rp.analysis.Monitor(Fs, tmp_path, capture=0.3)
+    mon.identifier.pool.shutdown()
+    mon.identifier.pool = pool = _Answers({"profile": None, "solved": True},
+                                {"profile": "ccsds/tm_rs", "params": {"depth": 2}, "offset": A, "baud": 1e6})
+    y = capture(1.6, [(burst("ccsds/tm_rs", 1.6, 0), A, 0.0)])
+    for i in range(0, len(y), 65536):
+        mon.feed(y[i:i + 65536])
+    mon.close()
+    assert pool.asked == 2 and [s["state"] for s in mon.status.values()] == ["done"]
+
+def test_a_failed_trial_is_repeated(tmp_path, monkeypatch):
+    monkeypatch.setattr(rp.analysis.settings.monitor, "RETRY", 0.3)
+    mon = rp.analysis.Monitor(Fs, tmp_path, capture=0.3)
+    ids = mon.identifier
+    for pool in (ids.pool, ids.tries):
+        pool.shutdown()
+    ids.pool = _Answers({"profile": None, "solved": True})
+    asked = []
+
+    class Tries(_Answers):
+        def submit(self, fn, offset, samples, rate, cf, known, shift):
+            asked.append(mon.position/Fs)
+            job = Future()
+            job.set_result(None)
+            return job
+
+    ids.tries = Tries()
+    ids.known = [{"profile": "ccsds/tm_rs"}]
+    y = capture(2.0, [(burst("ccsds/tm_rs", 2.0, 0), A, 0.0)])
+    for i in range(0, len(y), 65536):
+        mon.feed(y[i:i + 65536])
+    mon.close()
+    assert len(asked) == rp.analysis.settings.monitor.TRIES and min(np.diff(asked)) >= 0.3
+
+def test_monitor_command_and_the_file_as_edited(tmp_path, capsys):
+    y = capture(1.2, [(burst("ccsds/tm_rs", 1.2, 0), A, 0.0)])
+    y.tofile(tmp_path/"cap.cf32")
+    out = tmp_path/"out"
+    run = ["monitor", str(tmp_path/"cap.cf32"), "--fs", str(Fs), "--cf", "1e9", "--out", str(out), "--capture", "0.3"]
+    assert main([*run, "--pcap", str(tmp_path/"a.pcapng")]) == 0
+    said = capsys.readouterr().err
+    assert "real time" in said and "998.0" in said and "MHz ccsds/tm_rs: " in said
+    assert b"ccsds/tm_rs" in (tmp_path/"a.pcapng").read_bytes() and list(out.glob("*ccsds-tm_rs"))
+    f = rp.analysis.SignalFile.load(out/"signals.json")
+    for s in f.signals:
+        s["skip"] = True
+    f.save()
+    assert main(run) == 0 # what an earlier run knows, and what was skipped, hold
+    assert not [e for e in lines(out/"status.jsonl") if e["event"] in ("identified", "receiving")]
+
+def test_the_survey_has_bins_no_wider_than_2_khz_up_to_32768_points(tmp_path):
+    # (a 9 kHz signal at 16 MS/s is two 3.9 kHz bins of a 4096-point FFT: its box came out 20 kHz wide and identification failed on it)
+    from rpps.analysis.monitor.monitor import survey_nfft
+    nfft = lambda Fs: rp.analysis.Monitor(Fs, tmp_path/str(int(Fs))).finder.nfft
+    assert [nfft(Fs) for Fs in (1e6, 4e6, 8e6, 16e6, 32e6, 100e6)] == [survey_nfft(Fs) for Fs in (1e6, 4e6, 8e6, 16e6, 32e6, 100e6)] == [4096, 4096, 4096, 8192, 16384, 32768]
+
+# ---- each signal cut out of the stream, the survey reads the newest frames only
+
+@pytest.fixture
+def wide(monkeypatch):
+    from rpps.analysis import settings as a
+    from rpps.profile import settings as p
+    monkeypatch.setattr(p.receive, "BANK_D", 2)
+    monkeypatch.setattr(p.receive, "BANK_WIDTH", 2e5)
+
+def test_a_wide_stream_gives_identify_each_signals_own_channel_and_the_answer_is_the_streams(tmp_path, wide):
+    a = burst("ccsds/tm_rs", 1.5, 0)
+    y = capture(3.0, [(a, A, 0.0), (burst("ccsds/tm_rs", 2.0, 1), B, 0.5)])
+    sent = []
+    from rpps.analysis.monitor import ask
+    real = ask.Identifier.ask
+    def spy(self, position, backlog, entry, settled=True):
+        n = len(sent)
+        real(self, position, backlog, entry, settled)
+        sent.extend((k, t.job) for k, t in self.tracks.items() if t.job is not None and (k, t.job) not in sent)
+        return None
+    ask.Identifier.ask = spy
+    try:
+        mon, events = follow(y, tmp_path)
+    finally:
+        ask.Identifier.ask = real
+    for offset in (A, B):
+        got = received(mon, events, offset)
+        assert got and got[0][1] == "ccsds/tm_rs", got
+    assert {round(e["demod"]["offset"]/1e5) for e in mon.file.signals if e.get("demod", {}).get("profile")} == {round(A/1e5), round(B/1e5)}
+
+def test_the_survey_reads_the_newest_frames_of_a_look_only(tmp_path, wide):
+    mon = rp.analysis.Monitor(Fs, tmp_path)
+    assert mon._need == mon.finder.need() # (8 MS/s: a look is under the budget, all of it is read)
+    seen = []
+    real = mon.finder.step
+    mon.finder.step = lambda x: (seen.append(len(x)), real(x))[1]
+    y = capture(1.0, [(burst("ccsds/tm_rs", 0.8, 0), A, 0.0)])
+    for i in range(0, len(y), 65536):
+        mon.feed(y[i:i + 65536])
+    mon.close()
+    assert seen and max(seen) <= mon._need
+
+def test_a_backlog_gives_its_blocks_cut_at_a_position_and_how_many_it_holds():
+    from rpps.analysis.monitor.backlog import Backlog
+    b = Backlog(100)
+    for i in range(4):
+        b.add(np.arange(i*30, i*30 + 30).astype(np.complex64))
+    assert (b.count(0), b.count(10), b.count(90), b.count(500)) == (120, 110, 30, 0) # (whole blocks held: the first has gone)
+    got = np.concatenate(b.pieces(70))
+    assert got.real.astype(int).tolist() == list(range(70, 120)) and np.array_equal(got, b.since(70))
+
+def test_channels_cut_a_tone_to_baseband_at_a_lower_rate():
+    from rpps.analysis.monitor.backlog import Backlog
+    from rpps.analysis.monitor.channels import narrow
+    fs, f = 40e6, 7.3e6
+    t = np.arange(int(0.1*fs))
+    x = (np.exp(2j*np.pi*(f + 3e3)/fs*t) + 0.3*np.exp(2j*np.pi*-9e6/fs*t)).astype(np.complex64)
+    b = Backlog(len(x))
+    for i in range(0, len(x), 1 << 20):
+        b.add(x[i:i + (1 << 20)])
+    got = narrow(fs, b.pieces(0), {1: (f, 40e3), 2: (-9e6, 40e3), 3: (0.0, fs/4)}) # (the third is a quarter of the stream wide)
+    assert set(got) == {1, 2, 3}
+    rate, y = got[1]
+    assert rate <= fs/32 and len(y) >= int(0.1*rate) - 8
+    spec = np.abs(np.fft.fft(y[len(y)//4:-len(y)//4]))
+    peak = np.fft.fftfreq(len(spec), 1/rate)[np.argmax(spec)]
+    assert abs(peak - 3e3) < 2*rate/len(spec) + 50
+
+@pytest.mark.parametrize("rate", [16e6, 32e6, 100e6])
+def test_a_narrow_signals_box_stays_near_its_width_at_every_rate(rate):
+    # (a 10 kHz signal read 20 kHz wide at 16 MS/s once, and was not identified: the box width is what the survey gives identify)
+    from rpps.analysis.monitor.monitor import survey_nfft
+    from rpps.analysis.spectrum.boxes import Finder
+    n = 1 << 22
+    r = np.random.default_rng(0)
+    w = r.standard_normal(n) + 1j*r.standard_normal(n)
+    f = np.fft.fftfreq(n, 1/rate)
+    sig = np.fft.ifft(np.fft.fft(w)*(np.abs(f - 1.3e6) < 5e3))
+    x = (0.15*w + 8*sig*0.5*3/np.sqrt(np.mean(np.abs(sig)**2))).astype(np.complex64)
+    finder = Finder(rate, nfft=survey_nfft(rate), frames=64, hold=0.0)
+    sv = None
+    for i in range(4):
+        finder.gap()
+        sv = finder.step(x[i*400_000:i*400_000 + finder.need()]) or sv
+    assert len(sv) == 1 and abs(sv[0].mid - 1.3e6) < 10e3 and 5e3 <= sv[0].width <= 20e3, [(b.mid, b.width) for b in sv]

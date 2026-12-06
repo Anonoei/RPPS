@@ -1,11 +1,13 @@
-"""rp.analysis.spectrum.levels: the finder's level reading (find(...)), and the Finder streaming it:
+"""rp.analysis.spectrum.boxes.read: the finder's level reading (find(...)), and the Finder streaming it:
 a region kept from step to step, signals not found again held stale, bursts as Burst"""
+import tracemalloc
+
 import numpy as np
 import pytest
 
 from rpps.analysis import Burst
-from rpps.analysis.spectrum import levels
-from rpps.analysis.spectrum.find import Finder, _Tail, find
+from rpps.analysis.spectrum.boxes import Finder, find, read
+from rpps.analysis.spectrum.boxes.finder import _Tail
 
 from support.signals import psd_noise, rc
 
@@ -15,7 +17,7 @@ def test_a_line_raised_from_the_floor_reads_carriers_a_pedestal_and_a_hump():
     y = 10*np.log10(1 + 30*rect(1000, 1600) + 300*rect(700, 200) + 300*rect(1300, 200)  # carriers on a pedestal
                     + 100*rect(2300, 150) + 50*rect(2460, 150)                           # side by side, a notch
                     + 3*np.exp(-((x - 2800)/100)**2))                                    # a hump: sides never hold
-    things = levels._read(y, 1.0)
+    things = read._read(y, 1.0)
     spans = np.array(sorted((t["lo"], t["hi"]) for t in things))
     assert spans == pytest.approx(np.array([(200, 1800), (600, 800), (1200, 1400), (2225, 2375), (2385, 2535)]), abs=1.0)
     ped = next(i for i, t in enumerate(things) if round(t["lo"]) == 200)
@@ -103,3 +105,30 @@ def test_bursts_are_bursts():
     assert b[0].duty == pytest.approx(0.5, abs=0.1) and len(b[0].bursts) == 8
     assert b[0].last == b[0].bursts[-1] and b[0].period == pytest.approx(2*(N//16)/Fs, rel=0.05)
     assert not any(isinstance(s, Burst) for s in sv if s.mid < 0)
+
+def test_a_followed_stream_does_not_grow():
+    """Every step's arrays are freed (numpy 2.3 kept those whose view was given to cumsum as `out`)"""
+    r = np.random.default_rng(0)
+    x = (r.standard_normal(2**14) + 1j*r.standard_normal(2**14)).astype(np.complex64)
+    f = Finder(1e6, nfft=256, frames=64)
+    for _ in range(20):
+        f.step(x)
+    tracemalloc.start()
+    try:
+        for _ in range(10):
+            f.step(x)
+        had = tracemalloc.get_traced_memory()[0]
+        for _ in range(40):
+            f.step(x)
+        assert tracemalloc.get_traced_memory()[0] - had < 4e6 # (a leak: about 40 MB)
+    finally:
+        tracemalloc.stop()
+
+def test_a_band_s_level_over_the_floor():
+    r = np.random.default_rng(0)
+    n, Fs = 2**18, 1e6
+    x = (r.standard_normal(n) + 1j*r.standard_normal(n)) + 3*np.exp(2j*np.pi*0.2*np.arange(n))
+    f = Finder(Fs, nfft=1024, frames=64)
+    assert f.level(2e5, 1e3) is None
+    f.step(x.astype(np.complex64))
+    assert f.level(2e5, 1e3) > 20 and abs(f.level(-2e5, 2e4)) < 1.5 and abs(f.level(-2e5, 1.0)) < 3

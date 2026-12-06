@@ -142,7 +142,7 @@
               }
             ]
           },
-          {"name": "network_name", "type": "text", "encoding": "dvb", "bytes": "*", "if": "tag == 64"},
+          {"name": "network_name", "type": "text", "encoding": "prefixed", "bytes": "*", "if": "tag == 64"},
           {
             "name": "services",
             "if": "tag == 65",
@@ -235,7 +235,7 @@
             },
             "if": "tag in (67, 68)"
           },
-          {"name": "bouquet_name", "type": "text", "encoding": "dvb", "bytes": "*", "if": "tag == 71"},
+          {"name": "bouquet_name", "type": "text", "encoding": "prefixed", "bytes": "*", "if": "tag == 71"},
           {
             "name": "service_type",
             "bits": 8,
@@ -254,7 +254,7 @@
           {
             "name": "provider_name",
             "type": "text",
-            "encoding": "dvb",
+            "encoding": "prefixed",
             "bytes": "provider_name_length",
             "if": "tag == 72"
           },
@@ -262,15 +262,21 @@
           {
             "name": "service_name",
             "type": "text",
-            "encoding": "dvb",
+            "encoding": "prefixed",
             "bytes": "service_name_length",
             "if": "tag == 72"
           },
           {"name": "language", "type": "text", "bytes": 3, "if": "tag == 77"},
           {"name": "event_name_length", "bits": 8, "tx": "len(event_name)", "if": "tag == 77"},
-          {"name": "event_name", "type": "text", "encoding": "dvb", "bytes": "event_name_length", "if": "tag == 77"},
+          {
+            "name": "event_name",
+            "type": "text",
+            "encoding": "prefixed",
+            "bytes": "event_name_length",
+            "if": "tag == 77"
+          },
           {"name": "text_length", "bits": 8, "tx": "len(text)", "if": "tag == 77"},
-          {"name": "text", "type": "text", "encoding": "dvb", "bytes": "text_length", "if": "tag == 77"},
+          {"name": "text", "type": "text", "encoding": "prefixed", "bytes": "text_length", "if": "tag == 77"},
           {"name": "component_tag", "bits": 8, "if": "tag == 82"},
           {
             "name": "offsets",

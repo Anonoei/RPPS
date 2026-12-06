@@ -2,6 +2,7 @@
 import numpy as np
 
 from ..base import axes, styled, subplots
+from ...math.fft import fft
 
 # Tx types: categorical hues, in order (none of the status hues); a burst's place: status hues, each with its own hatch
 TX = ["#3987e5", "#199e70", "#d55181", "#9085e9", "#5598e7", "#3fc1c9", "#e87ba4", "#8b8b8b"]
@@ -27,7 +28,7 @@ def bursts(ax, check, fold=False, x=None, Fs=None, nfft=256, span=None):
         return _draw(ax, check, x, Fs, nfft, span)
 
 def _draw(ax, check, x, Fs, nfft, span):
-    from matplotlib.patches import Patch, Rectangle
+    from matplotlib.patches import Rectangle
     from matplotlib.collections import PatchCollection
     from matplotlib.colors import to_rgba
     ax = axes(ax, layout="constrained")
@@ -193,7 +194,7 @@ def _spectrogram(ax, x, Fs, nfft, cf, xlim, ylim, cols=1600):
     for i in range(0, n, 4096): # (in pieces: a long capture)
         j = np.arange(i, min(i + 4096, n))
         seg = x[a + j[:, None]*hop + np.arange(nfft)]*win
-        p[j] = np.abs(np.fft.fftshift(np.fft.fft(seg, axis=1), axes=1))**2
+        p[j] = np.abs(np.fft.fftshift(fft(seg, axis=1), axes=1))**2
     m = max(1, n//cols)
     p = p[:(n//m)*m].reshape(-1, m, nfft).mean(axis=1)
     z = 10*np.log10(p + 1e-30)

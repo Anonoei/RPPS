@@ -1,4 +1,4 @@
-"""Blind identification measured end to end: how far rpps.analysis.profile gets on each shipped profile's signal
+"""Blind identification measured end to end: how far rpps.analysis.identify.signals gets on each shipped profile's signal
 
     python tools/bench_ident.py                                    # every profile, Es/N0 15 and 8 dB, 3 seeds
     python tools/bench_ident.py --only dvbs/qpsk_3_4 ccsds/tm_rs --esn0 15 10 6 --seeds 1
@@ -6,12 +6,12 @@
     python tools/bench_ident.py --jobs 6 --update-baseline          # keep it in .benchmarks/ (--check compares)
     python tools/bench_ident.py --dump a; ...; python tools/bench_ident.py --against a   # every profile unchanged?
 
-Each profile transmits its own signal, as tools/bench_profile.py makes it (`p.tx()`; LTE and NR from rpps.grid.<x>.tx;
+Each profile transmits its own signal, as tools/bench_profile.py makes it (`p.tx()`; LTE and NR from the reference transmitter, tests/support/gridref;
 P25 and DMR from tests/support/lmr.py, as their tests build them), with a carrier offset, a phase and a timing offset.
 The signal is then placed in a capture `--wide` times its sample rate, `--place` of that capture off its centre, with
 white noise over the whole capture at `--esn0` dB a symbol (the SNR a sample at the signal's own rate for the profiles
 with no symbol rate: LTE, NR). That is what a recording looks like: noise on either side of the signal, which the
-survey needs to find its edges. `analysis.profile(blind=True)` then profiles the signal nearest where it was placed,
+survey needs to find its edges. `analysis.identify.signals(blind=True)` then identifies the signal nearest where it was placed,
 with no hint.
 
 Variants (`--variants`, each a case set of its own):
@@ -27,6 +27,9 @@ Each case records the stages it got through, each 1 or 0:
   rate    the symbol rate within 0.1% (only the linear single-carrier profiles, whose rate is Fs/sps)
   code    the code found (rp.sync.AcquireFEC), or a framed profile of the right family named (a wrong name is not)
   named   the profile named is the one that sent it (`family`: one of the same family, as dvbs2/ts for dvbs2/normal)
+  receives  what identify says receives it: rp.profile.Decoder.from_demod(result.demod) on the capture, the share of the
+          messages the profile's receive of its clean signal gives that come back with their check not failed (0 when
+          nothing is named; not scored for a profile that gives no messages)
 along with the Es/N0 error of the acquisition (dB, linear profiles), the signals the survey found, the seconds it took,
 and where the profile stopped (its first unsolved step, tallied over the cases). Each case runs over `--seeds` draws:
 its stages are the share of the draws that passed. The cases without a tool yet stay in the bench, so the work that
@@ -49,6 +52,7 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"): # (one
 import numpy as np
 
 import rpps as rp
+from rpps import _memory
 from rpps.signal import channel as ch
 
 import _bench
@@ -56,8 +60,9 @@ import bench_profile as pb
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests")) # (support.lmr: the P25 and DMR builders)
 
+CASE_BYTES, SAMPLE_BYTES = 2**29, 160 # what a case takes: of its own, and a sample of its capture (measured: 5.5 GB at 35 M)
 PAD = 4000 # the `pad` variant's samples of noise alone either side, at the signal's own rate
-STAGES = ("box", "rate", "code", "named", "family")
+STAGES = ("box", "rate", "code", "named", "family", "receives")
 VARIANTS = ("plain", "inverted", "pad", "neighbour", "drift")
 
 # ---- the signals bench_profile.py doesn't make
@@ -108,7 +113,7 @@ def _lmr(name, rng, seconds):
     x = fm4(levels, 0.27 if name == "dmr/burst" else 0.25, rng, noise=0.0)
     return rp.profile.load(name), np.asarray(x, np.complex64), 48000.0, 10, None
 
-SIGNALS = {**pb.SIGNALS, "dvbs2/mis": sig_mis, "ccsds/tm_packets": sig_tm_packets, "p25/tsdu": _lmr, "dmr/burst": _lmr}
+SIGNALS = {**pb.SIGNALS, "dvbs2/mis": sig_mis, "ccsds/tm_packets": sig_tm_packets, "p25/channel": _lmr, "dmr/burst": _lmr}
 
 # The profiles whose symbol rate is the sample rate over sps (linear, single carrier, one symbol rate): their rate and
 # Es/N0 are scored. The others (FSK, PPM, DSSS chips, OFDM) are scored on the box, the code and the name
@@ -154,22 +159,61 @@ def place(x, Fs, sps, esn0, wide, at, seed, variant="plain", other=None):
     z += np.sqrt(var/2)*(rng.standard_normal(m) + 1j*rng.standard_normal(m))
     return z.astype(np.complex64), Fc, off
 
+def on_air(name, p, x, Fs, sps):
+    """(what the profile's own receive takes, what is on the air). They differ for AX.25, which takes an FM channel's
+    audio: tx puts its tones about 0, so they are moved to the receiver's 1700 Hz, and FM modulated (3 kHz deviation)"""
+    if name != "ax25/afsk1200":
+        return x, x
+    audio = np.real(x*np.exp(2j*np.pi*1700/Fs*np.arange(len(x)))).astype(np.complex64)
+    return audio, np.exp(2j*np.pi*3000/Fs*np.cumsum(audio.real)).astype(np.complex64)
+
+def good(messages):
+    return Counter((m.kind, m.payload) for m in messages if m.crc_ok is not False and m.payload is not None)
+
+def reference(name, x, Fs, sps, p):
+    """The messages the profile's own receive gives of its clean signal"""
+    if name == "ax25/afsk1200":
+        p = rp.profile.load(name, sps=sps)
+        y = np.concatenate((np.zeros(2000), x, np.zeros(2000))).astype(np.complex64)
+    else:
+        y = pb.impair(x, Fs, sps, 40.0, 0)
+    rx = p.rx()
+    rx(rp.Data(y, Fs=Fs, sps=sps or 0, flush=True))
+    return good(rx.take_messages())
+
+def received(demod, z, Fs, ref):
+    """The share of `ref` that the Decoder identify's `demod` builds reads from the capture z"""
+    try:
+        dec = rp.profile.Decoder.from_demod(demod, Fs)
+        out = []
+        for i in range(0, len(z), 65536):
+            out += dec.feed(z[i:i + 65536])
+        out += dec.close()
+    except Exception as e:
+        return 0.0, f"{type(e).__name__}: {e}"
+    return sum((ref & good(out)).values())/sum(ref.values()), ""
+
 def case(name, esn0, variant, seconds, wide, at, seed):
     """One profile's signal through the survey and the profile: a dict of what it got"""
     rng = np.random.default_rng(seed)
     p, x, Fs, sps, _ = SIGNALS[name](name, rng, seconds)
     other = SIGNALS[name](name, np.random.default_rng(seed + 1000), seconds)[1] if variant == "neighbour" else None
+    clean, x = on_air(name, p, x, Fs, sps)
+    if other is not None:
+        other = on_air(name, p, other, Fs, sps)[1]
+    ref = reference(name, clean, Fs, sps, p)
     z, Fc, off = place(x, Fs, sps, esn0, wide, at, seed, variant, other)
     t = time.perf_counter()
     sv = list(rp.analysis.survey(rp.source.Memory(z, Fs=Fc)))
     out = {"signals": len(sv), "box": 0, "rate": None, "code": 0, "named": 0, "family": 0, "esn0_err": None,
-           "named_as": None, "stop": "", "stop_kind": "box"}
+           "named_as": None, "stop": "", "stop_kind": "box",
+           "receives": 0.0 if ref else None, "receive_error": ""}
     covers = lambda s: abs(s.mid - off) <= max(s.width/2, 0.05*Fs)
     # The survey's box nearest where it was placed, within the signal's band (a piece of a signal the survey split: the
     # profile may take the pieces together); `box` is whether the box profiled covers it
     near = [s for s in sv if abs(s.mid - off) <= 0.5*Fs]
     if near:
-        q = rp.analysis.profile(rp.source.Memory(z, Fs=Fc), survey=sv,
+        q = rp.analysis.identify.signals(rp.source.Memory(z, Fs=Fc), survey=sv,
                                 signals=[min(near, key=lambda s: abs(s.mid - off))], blind=True)[0]
         if covers(q.signal):
             out["box"], out["stop_kind"] = 1, ""
@@ -186,6 +230,8 @@ def case(name, esn0, variant, seconds, wide, at, seed):
         out["named"] = int(named == name)
         out["family"] = int(family)
         out["named_as"] = named
+        if ref and q.demod:
+            out["receives"], out["receive_error"] = received(q.demod, z, Fc, ref)
         u = q.unsolved
         if u is not None:
             out["stop"] = f"{u.kind}: {u.what}" + (f" ({u.note})" if u.note else "")
@@ -216,13 +262,25 @@ def _worker(args, conn):
         conn.send({"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc(limit=6)})
     conn.close()
 
+def size(c):
+    """The bytes a case is expected to take: its capture's samples at its profile's rate (one with no fixed rate sends
+    few)"""
+    name, _, _, seconds, wide, *_ = c
+    try:
+        Fs = rp.profile.info(name).requires["Fs"] or 0.0
+    except Exception: # (a signal named other than its profile)
+        Fs = 0.0
+    return CASE_BYTES + SAMPLE_BYTES*int(seconds*Fs*wide)
+
 def run_all(cases, jobs, timeout):
-    """(case, result) as each finishes, each case in a process of its own (forked), `jobs` at once, stopped after
-    `timeout` s"""
+    """(case, result) as each finishes, each case in a process of its own (forked), `jobs` at once and no more than
+    memory holds (a case alone however large), stopped after `timeout` s"""
+    free = _memory.available()
     ctx = mp.get_context("fork")
     todo, live = list(cases), {}
     while todo or live:
-        while todo and len(live) < jobs:
+        while todo and len(live) < jobs and (not live or free is None
+                                             or sum(map(size, live)) + size(todo[0]) <= 0.9*free):
             c = todo.pop(0)
             a, b = ctx.Pipe(False)
             pr = ctx.Process(target=_worker, args=(c, b), daemon=True)
@@ -289,7 +347,9 @@ def main(argv=None):
             print(f"  {tag:44s} " + (f"ERROR {r['error']}\n{r.get('trace', '')}" if "error" in r else
                   " ".join(f"{k}{'+' if r[k] else '-'}" for k in STAGES[:4] if r[k] is not None) +
                   f"  {r['seconds']:.1f} s" + (f"  as {r['named_as']}" if r["named_as"] and not r["named"] else "") +
-                  (f"\n      stopped at {r['stop']}" if r["stop"] else "")))
+                  (f"  receives {r['receives']:.2f}" if r["receives"] is not None else "") +
+                  (f"\n      stopped at {r['stop']}" if r["stop"] else "") +
+                  (f"\n      receive: {r['receive_error']}" if r["receive_error"] else "")))
     if a.verbose:
         print()
     rec = _bench.Record("ident")
@@ -304,14 +364,14 @@ def main(argv=None):
         for k in STAGES:
             if share[k] is not None:
                 totals[k] += [r[k] for r in ok]
-        marks = " ".join(f"{k} {share[k]:.2f}" for k in STAGES[:4] if share[k] is not None)
+        marks = " ".join(f"{k} {share[k]:.2f}" for k in STAGES if k != "family" and share[k] is not None)
         secs = np.median([r["seconds"] for r in ok]) if ok else None
         es = [r["esn0_err"] for r in ok if r["esn0_err"] is not None]
         errs += es
         as_ = Counter(r["named_as"] for r in ok if r["named_as"] and not r["named"])
         stop = Counter(r["stop_kind"] for r in ok if r["stop_kind"])
         stops.update(stop)
-        print(f"{key:40s} {marks:42s}" + (f" {secs:6.1f} s" if secs is not None else "") +
+        print(f"{key:40s} {marks:56s}" + (f" {secs:6.1f} s" if secs is not None else "") +
               (f"  Es/N0 {np.median(es):+.1f} dB" if es else "") +
               (f"  as {', '.join(f'{k} x{c}' for k, c in as_.items())}" if as_ else "") +
               (f"  stops {', '.join(f'{k} x{c}' for k, c in stop.items())}" if stop else "") +
@@ -325,7 +385,7 @@ def main(argv=None):
     print()
     for k in STAGES:
         if totals[k]:
-            print(f"  {k:7s} {sum(totals[k]):4d} / {len(totals[k])}")
+            print(f"  {k:8s} {sum(totals[k]):6.1f} / {len(totals[k])}")
             rec.add(f"total {k}", sum(totals[k])/len(totals[k]), "share", "higher", tol=0.02)
     if errs:
         print(f"  Es/N0 error: median {np.median(errs):+.2f} dB, worst {max(errs, key=abs):+.2f} dB")

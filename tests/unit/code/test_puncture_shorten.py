@@ -110,7 +110,7 @@ def test_punctured_ldpc_corrects_noise(rng):
 
 @pytest.mark.parametrize("name,extra", [("cyclic", {"n": 23, "k": 12, "poly": "0xC75", "puncture": [22]}),
                                         ("bch", {"n": 63, "k": 16, "m": 6, "poly": "0x43", "t": 11, "shorten": 4}),
-                                        ("turbo", {"length": 40, "qpp": [3, 10], "shorten": 5, "puncture": [100, 101]}),
+                                        ("turbo", {"length": 40, "qpp": [3, 10], "tail": [["0a:0", "1a:1", "0b:0", "1b:1"], ["1a:0", "0a:2", "1b:0", "0b:2"], ["0a:1", "1a:2", "0b:1", "1b:2"]], "shorten": 5, "puncture": [100, 101]}),
                                         ("repeat", {"count": 3, "puncture": [1]})])
 def test_any_block_code(rng, name, extra):
     code = serial.init("c", {"base": "block", "type": name, **extra})

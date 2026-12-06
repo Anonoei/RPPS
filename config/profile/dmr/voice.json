@@ -17,7 +17,7 @@
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
   "steps": [
     {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
-    {"wave": "fm", "h": 0.27, "sps": {"param": "sps"}},
+    {"wave": "fm", "h": 0.27, "step": 0.894427191, "sps": {"param": "sps"}},
     {"wave": "shape", "pulse": "rc/0p20_frequency", "sps": {"param": "sps"}},
     {"sync": "timing"},
     {

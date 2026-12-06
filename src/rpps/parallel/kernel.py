@@ -37,9 +37,10 @@ class LoopKernel(Kernel):
 
     def _row(self, b, i):
         cls, cat, dt, rep, Fs, sps, cf, delay = b.form
+        live = {**self.live, **(b.own[i].get(self.step.id, {}) if b.own else {})}
         for _, op in self._ops():
-            if self.live and hasattr(op, "control"):
-                op.control(**self.live) # a frame starts here
+            if live:
+                op.control(**live) # a frame starts here
         meta = Meta(Fs, sps, cf, delay, Stream(Fs), b.pos[i])
         meta.flush = True
         d = cls(b.x[i], cat, dt, {FLUSH: True}, meta, rep)

@@ -7,7 +7,8 @@
     "chips, the carrier by the 4th power: every chip is on an axis), self-synchronizing scrambler, RRC 0.35 for the",
     "spectral mask. Receiving, the header is read after the demapper has demapped the PSDU at the old rate, so the",
     "runner re-runs that span from its buffer; transmitting, SIGNAL comes from the caller's fields, else the `signal`",
-    "parameter"
+    "parameter. Each packet is a burst, received on its own. It is found by its energy, which wants 12 dB of Es/N0",
+    "and, for the noise floor, about 1% of the stream to be noise alone"
   ],
   "ref": "IEEE 802.11-2020 16.2, 16.4",
   "tags": ["ieee-802.11b"],
@@ -25,10 +26,13 @@
     "min_samples": "Fs*400e-6",
     "comment": "chips at 11 Mchip/s"
   },
+  "loopback": {"bytes": 100, "frames": 4},
   "steps": [
+    {"sync": "burst", "factor": 2.0, "win": 88, "min_s": 0.00015, "gap_s": 2e-05, "tail": 88},
     {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
     {"sync": "timing"},
     {"sync": "carrier", "order": 4},
+    {"sync": "spread", "sequence": "barker11"},
     {"symbol": "keying", "id": "map", "name": "barker11", "phase": "bpsk", "noise": "estimate"},
     {"code": "scramble", "name": "feedthrough/ieee80211b"},
     {"sync": "delimit", "id": "sfd", "header": "ieee80211b_plcp"},

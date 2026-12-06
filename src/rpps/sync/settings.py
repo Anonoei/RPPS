@@ -6,6 +6,12 @@ Each is read where it is used, so a change takes effect at the next call. It hol
 workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
 """
 
+class spread: # rpps.sync.spread
+    WINDOW = 64 # Symbols a window's offset is estimated over
+    GATE = 2.0  # The best offset's despread energy over the median offset's, to count (noise alone: about 1.3 over 64 symbols)
+    HOLD = 1.15 # What it must beat the offset in use by, to move (802.15.4's codes are shifts of each other: 1.28 at 2 off)
+    LAGS = 2**13 # Chip offsets correlated in one matrix product: bounded memory
+
 class acquire: # rpps.sync.acquire
     FIT_MIN = 12.5     # dB: the fit's winner reading over this is scored by the fit, else by M2M4 (measured: 12 dips at
                        # 8 dB, where the leaning fit over-reads, 14 at 14-16 dB, where M2M4 fades)
@@ -32,9 +38,17 @@ class follow: # rpps.sync.follow
     PULL_IN = 30 # Windows whose period-to-period turns give the frequency before it is measured from window to window
 
 class frame: # rpps.sync.frame
-    GPU_MIN = 32768 # Positions searched from which "gpu" correlates on the GPU (below, the host is faster)
+    GPU_MIN = 32768 # Positions searched from which "gpu" correlates on the GPU, where the host would go through the FFT (a
+                    # preamble the host correlates directly stays there: no size pays on both discrete and integrated GPUs)
     NATIVE_CORRELATION = 256 # Longest preamble (symbols) correlated directly in C++; longer ones go through the FFT
     LONG_WORD = 64 # Delimiter: a longer word is matched by FFT correlation rather than window by window
+
+class matrack: # rpps.sync.time.matrack
+    GPU_MIN = 49152 # Samples held in a call from which "gpu" filters and reads on the GPU (break-even 32k on 5 AMD GPUs)
+
+class om: # rpps.sync.time.om
+    HALVES = 0.5 # The first window's halves give the clock's starting rate when the weaker line is this share of the stronger
+    GPU_MIN = 1 << 19 # Samples held in a call from which "gpu" sums and reads on the GPU (break-even 230k to 500k on 5 AMD GPUs)
 
 class pattern_search: # rpps.sync.pattern_search
     ENERGY = 0.98     # Of a waveform's energy, the band it is correlated over
@@ -44,8 +58,23 @@ class pattern_search: # rpps.sync.pattern_search
     REACH = 5         # Samples either side a wide pattern's peak is looked for along a delay-frequency ridge
     MEDIAN = 256      # Delays a level's median is taken over, at most (evenly spaced among them)
 
+class beacon: # rpps.sync.beacon
+    GEOMETRIES = 16 # Definitions at a sample rate kept (their maps and tables)
+    PEAKS = 3 # Primary peaks of one hypothesis taken from a folded correlation
+    FOLD_MIN = 8.0 # Peak over the median of the fold for a primary candidate (chance is 3-5)
+    SMOOTH = 9 # Bins the channel is smoothed over when a cell's signals are taken out (what other cells put there stays)
+    CANDIDATES = 16 # Primary peaks tried for a cell
+    SECONDARY_MIN = 0.45 # The secondary correlation of a cell (noise, and a primary peak at a wrong offset: about 0.3)
+    SECONDARY_SURE = 0.7 # One no other candidate needs trying against
+    SAME_CARRIER = 5e3 # [Hz] cells sharing a carrier differ by less (base stations are within 0.05 ppm; Doppler)
+    TRACK_FALL = 0.5 # A tracked period whose primary correlation is under this share of the cell's usual is a missed one
+    TRACK_MEAN = 32  # Periods the usual is averaged over
+
 class decided: # rpps.sync.phase.decided
     CHUNK = 1 << 16 # Symbols decided at a time (the distance matrix is symbols x points)
+
+class pilots: # rpps.sync.pilots
+    SHARED = 32 # Estimator settings whose solved filters are shared, at most (then they start over)
 
 class quality: # rpps.sync.quality
     FLAT = 0.9 # blind: noise eigenvalues flatter than this (geometric / arithmetic mean) are white noise

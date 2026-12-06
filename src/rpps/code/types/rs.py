@@ -1,12 +1,13 @@
 import numpy as np
 
 from ... import _accel
-from ._code import _code, register
+from ...base.device import bits_of, BITS
+from .code_type import CodeType, register
 from ...math import cyclic
 from ...math.gf import GF
 
 @register("rs")
-class rs(_code):
+class rs(CodeType):
     """Reed-Solomon code over GF(2^m), shortened to (n, k): symbols are bytes for m=8
 
     poly: field polynomial (0x11D). fcr/prim: first consecutive root and primitive element power of the generator
@@ -230,6 +231,14 @@ class rs(_code):
             return None
         word[:] = fixed
         return int(np.count_nonzero(values))
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: errors only, in GF(256) (a subclass decodes otherwise: no form)"""
+        if type(self) is not rs or i.kind != BITS or self.m != 8 or len(self.puncture) \
+                or not (self.den - self.num <= 64 and self.den <= 255):
+            return None
+        return bits_of(gpu.rs_rows(rows, self.gf.exp, self.gf.log, self.den, self.num, self.fcr, self.prim, incap=i.cap,
+                                   from_dual=self._from_dual, to_dual=self._to_dual), i, checks=True)
 
 def _int(v):
     return int(v, 0) if isinstance(v, str) else v

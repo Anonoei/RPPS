@@ -1,6 +1,6 @@
 """Bluetooth LE advertising-channel receiver (1 Mbit/s GFSK): bursts in a capture -> link-layer packets -> advertising PDUs
 
-    python projects/ble/ble_adv.py data/ble_37.cf64 --channel 37          # complex64 at 4 MS/s centred on the channel
+    python projects/ble/ble_adv.py data/ble_37.cf32 --channel 37          # complex64 at 4 MS/s centred on the channel
 
 Bluetooth Core Specification v6.0, Vol 6 Part B (link layer): 1 Msym/s GFSK, modulation index 0.5 (+-250 kHz), a bit 1 is the higher frequency. Packet on air:
 preamble (0x55 here, 8 bits), access address 0x8E89BED6 (32 bits), PDU (2-byte header + payload), CRC-24; all fields LSB first. PDU and CRC are whitened with
@@ -13,6 +13,9 @@ Advertising PDU header: type (4 bits: 0 ADV_IND, 1 ADV_DIRECT_IND, 2 ADV_NONCONN
 ChSel (bit 5), TxAdd (bit 6: 0 public / 1 random address), RxAdd (bit 7), length (8 bits).
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import mhz  # noqa: E402
 
 import numpy as np
 
@@ -91,9 +94,9 @@ def decode_burst(seg, channel, fs=FS):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("path"); ap.add_argument("--channel", type=int, required=True, choices=(37, 38, 39)); ap.add_argument("--fs", type=float, default=4.0)
+    ap.add_argument("path"); ap.add_argument("--channel", type=int, required=True, choices=(37, 38, 39)); ap.add_argument("--fs", type=mhz, default=4.0)
     a = ap.parse_args(argv)
-    x = np.fromfile(a.path, np.complex64).astype(np.complex128)
+    x = capture_file.load(a.path).astype(np.complex128)
     fs = a.fs*1e6
     bs = [(b.meta.pos, b.meta.pos + len(b)) for b in rp.Data(x, Fs=fs, flush=True) + BURST]
     res = []

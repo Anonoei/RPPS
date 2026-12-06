@@ -14,6 +14,8 @@ class PilotLine(Kernel):
     block (and through `lead`, a position where it is known to be 0), per row. Symbols past the frame pass unchanged, a frame cut
     short as it is. `blocks`: ((start, values), ...) of a frame (rpps.symbol.layout), `total`: its length with them; `left`: a
     frequency (cycles a symbol) taken off from `lead` first (PilotPhase's)"""
+    takes_device = True
+
     def __init__(self, blocks, total, lead, name="pilot_line", left=0.0):
         self.starts = np.asarray([s for s, _ in blocks], np.int64)
         self.lengths = tuple(len(v) for _, v in blocks)
@@ -43,14 +45,19 @@ class PilotLine(Kernel):
 
     def run(self, b, gpu=None):
         N, L = b.x.shape
+        left = np.asarray(b.value(self.step, "left", self.left), np.float64)
         b.form = Form(Analog, Category.SYNC, dtype.SYMBOLS, Rep.SYMBOLS, *b.form[4:]) # (what a stage gives)
+        if self.on_device(b, gpu) and L >= self.total and len(self.pos) > 1 and len(set(self.lengths)) == 1:
+            ref = self.const("device_ref", lambda: np.conj(np.stack([v for _, v in self.blocks])).astype(np.complex64))
+            b.x = gpu.pilot_line(b.x, self.starts, ref, self.pos, self.total, self.lead, left)
+            return b if b.keep else self.host(b)
+        self.host(b)
         if L < self.total or not len(self.pos):
             b.x = b.x.astype(np.complex64) # (a frame cut short is left as it came; with nothing to measure the symbols pass)
             return b
         Y = b.x[:, :self.total].astype(np.complex128)
-        w = 2*np.pi*self.left
-        if w and len(self.starts):
-            Y = Y*np.exp(-1j*w*(np.arange(self.total) - (self.lead or 0.0)))[None, :]
+        if left.any() and len(self.starts):
+            Y = Y*np.exp(-2j*np.pi*left[:, None]*(np.arange(self.total) - (self.lead or 0.0))[None, :])
         ph = np.zeros((N, len(self.pos)))
         k = 1 if self.lead is not None else 0
         if len(self.starts):

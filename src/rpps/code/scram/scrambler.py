@@ -7,6 +7,8 @@ from ...logger import Logger
 from . import base
 from . import _config
 from ...base import Digital, Mod, dtype
+from ...base.data import Data
+from ...base.device import bits_of, BITS
 from ...base.types import Category, Rep
 from ...base.data import expect
 from ...base.rpps import FRAME, FLUSH
@@ -20,6 +22,7 @@ _KEEP = object() # control(): the frame length stays
 
 class Scram(base.rpps.Pipe):
     """Scrambler parent class"""
+    STREAM_FLAGS = ("_restart",)
 
     def __init__(self):
         self.log = Logger().Child("Scram", _config.LOG_SCRAM).Child(type(self).__name__, _config.LOG_SCRAM)
@@ -32,7 +35,7 @@ class Scram(base.rpps.Pipe):
     def _run(self, data, enc):
         """Scramble or descramble. The generator state lives in the stream (data.ctx): new data starts at the seed.
         LLRs stay LLRs through a scrambler that can (SOFT), so a decoder after it still gets the soft values"""
-        self.log.debug(f"{'Scrambling' if enc else 'Descrambling'} {data}")
+        self.log.debug("%s %s", "Scrambling" if enc else "Descrambling", data) # (the block's text only when something logs it)
         ctx = dict(data.ctx)
         soft = self.SOFT and not enc and data.DT == dtype.LLR
         y = self._stream(ctx, (self, enc), np.asarray(data.data, dtype=np.float64) if soft else data.bits(), enc)
@@ -185,6 +188,8 @@ class Additive(Scram):
     encode(bits, start) and decode (the same) XOR the sequence from position `start`; soft(llr, start) flips LLRs instead.
     As an operator (`bits * scr`, `bits / scr`) its position carries along the stream, and restarts:
         period: every `period` bits (an LTE PBCH over four radio frames, a P25 phase 2 superframe)
+        pass: positions of the period the sequence leaves as they are and does not advance over (NR's PBCH payload: three
+            of 32 bits), with `offset` (definition key too): where in the sequence the period starts
         frame: packet structure for byte streams, as in DVB energy dispersal:
             bytes: restart period; sync_period/sync_bytes: leading bytes of each packet the sequence skips over (it
             still advances, those bytes just aren't touched); skip_first: bytes before it starts (default sync_bytes);
@@ -205,17 +210,30 @@ class Additive(Scram):
         (a recurrence of one component, at least its register's bits; soft input is decided to read them). Those first bits
         wait until all of them are in. Transmitting is unchanged: the definition's seed
     """
+    BATCH = "moves" # (rpps.profile.batch)
     SOFT = True
     offset = 0
     recover = None
 
-    def __init__(self, sequence, frame=None, period=None, seed_component=None, recover=None):
+    def __init__(self, sequence, frame=None, period=None, seed_component=None, recover=None, passes=None, offset=None):
         super().__init__()
         self.seq = self._unseeded = sequence
         self.frame = frame
         self.period = None if period is None else int(period)
+        self.passes = None
+        if passes:
+            if not self.period or frame is not None:
+                raise ConfigError(f"scramble {sequence.name}: `pass` is positions of a `period`")
+            self.passes = sorted({int(p) for p in passes})
+            if self.passes[0] < 0 or self.passes[-1] >= self.period or len(self.passes) == self.period:
+                raise ConfigError(f"scramble {sequence.name}: `pass` positions inside the period {self.period}, not all of them")
+            self._rank = np.full(self.period, -1, np.int64)
+            keep = np.setdiff1d(np.arange(self.period), self.passes)
+            self._rank[keep] = np.arange(len(keep))
+        if offset is not None:
+            self.offset = int(offset)
         self.marker = None if frame is None else frame.get("marker")
-        self._mask = None
+        self._mask, self._mask_at = None, None
         self._seeded = None # A sequence with a new seed, waiting for a frame start
         self.seed_from(seed_component)
         if recover is not None:
@@ -323,8 +341,9 @@ class Additive(Scram):
 
     def mask(self):
         """Bits XOR'd onto one frame (frame bytes * 8), or onto one period"""
-        if self._mask is None:
-            self._mask = self._make_mask() if self.frame is not None else self.seq.bits(self.period)
+        if self._mask is None or (self.frame is None and self._mask_at != self.offset):
+            self._mask = self._make_mask() if self.frame is not None else self.seq.bits(self.period, self.offset)
+            self._mask_at = self.offset
         return self._mask
 
     def _make_mask(self):
@@ -340,6 +359,15 @@ class Additive(Scram):
         return mask.reshape(-1)
 
     def _bits(self, n, start):
+        if self.passes is not None: # (the sequence runs over the positions not passed, from `offset`, period after period)
+            at = start + np.arange(n)
+            rank = self._rank[at % self.period]
+            scrambled = rank >= 0
+            index = self.offset + rank # (each period starts the sequence again)
+            out = np.zeros(n, np.uint8)
+            if scrambled.any():
+                out[scrambled] = np.asarray(self.seq.bits(int(index[scrambled].max()) + 1), np.uint8)[index[scrambled]]
+            return out
         if self.frame is None and self.period is None:
             return self.seq.bits(n, start)
         m = self.mask()
@@ -351,6 +379,16 @@ class Additive(Scram):
         return (bits ^ self._bits(len(bits), start)).astype(bool)
 
     decode = encode
+
+    def batch_key(self, n):
+        """For descrambling words of `n` soft bits many at once (`decode_words`; see rpps.code.coding), each a frame of its
+        own; None where a word does not start where every frame does"""
+        if self.frame is not None or self.recover or self.passes or (self.length or n) < n or (self.period or n) < n:
+            return None
+        return ("xor", self._bits(n, self.offset).tobytes())
+
+    def decode_words(self, words):
+        return (words*(1.0 - 2.0*self._bits(words.shape[1], self.offset))).astype(np.float32)
 
     def soft(self, llr, start=0):
         """Descramble LLRs (positive = 0): the sign flips where the sequence is 1"""
@@ -390,7 +428,7 @@ class Additive(Scram):
         if self.length:
             return _framed(self, ctx, key, bits)
         start = ctx.get(key, 0)
-        out = self._apply(bits, self.offset + start)
+        out = self._apply(bits, start if (self.passes is not None or self.period) else self.offset + start) # (a period's mask starts at the offset)
         if self.marker is not None and len(bits): # The first byte of each frame: the marker as sent, the sync byte as read
             pos = (start + np.arange(len(bits))) % len(self.mask())
             first = pos < 8
@@ -415,7 +453,18 @@ class Additive(Scram):
         else: # The sequence's definition itself (a scrambler `solve` guessed)
             seq = _sequence.init(f"{name}/sequence", {"base": "sequence", **ref})
         return type(name, (Additive,), dict(name=name))(seq, obj.get("frame"), obj.get("period"), obj.get("seed_component"),
-                                                        obj.get("recover"))
+                                                        obj.get("recover"), obj.get("pass"), obj.get("offset"))
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: a sequence of a known period"""
+        if i.kind != BITS or self.recover is not None:
+            return None
+        n = self.length or (8*self.frame["bytes"] if self.frame is not None else self.period)
+        if not n:
+            return None
+        zero = np.asarray(Data(np.zeros(n, bool), flush=True)/self).astype(bool)
+        one = np.asarray(Data(np.ones(n, bool), flush=True)/self).astype(bool)
+        return bits_of(gpu.scramble_rows(rows, zero, zero ^ one, incap=i.cap), i)
 
 
 def _framed(scr, ctx, key, bits):

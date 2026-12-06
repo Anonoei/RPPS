@@ -8,7 +8,7 @@ import rpps as rp
 from rpps import _config
 from rpps.errors import ConfigError
 
-DOMAINS = sorted(d for d in _config._DOMAINS if d != "profile") # (profiles check their steps: test_check)
+DOMAINS = sorted(d for d in _config.current._DOMAINS if d != "profile") # (profiles check their steps: test_check)
 
 
 def refs(node, pre=""):

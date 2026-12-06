@@ -18,7 +18,10 @@ import warnings
 import contextvars
 from concurrent.futures import Future, ThreadPoolExecutor
 
+from .. import _memory
+from . import settings
 from .frame import Result
+from .. import _env
 
 class Executor:
     """Runs batches of frames. Subclasses set `capacity` (batches in flight before the scheduler waits)"""
@@ -60,7 +63,7 @@ class ThreadExecutor(Executor):
     """A pool of threads; a batch is split across them (min_rows: frames a run needs at least). workers: threads (0: RPPS_THREADS,
     else one a core, taken as half the CPU count)"""
     def __init__(self, workers=0, capacity=None, min_rows=1):
-        n = workers or int(os.environ.get("RPPS_THREADS", 0)) or cores()
+        n = workers or int(_env.get("RPPS_THREADS", 0)) or cores()
         self.workers, self.min_rows = n, max(1, int(min_rows))
         self.capacity = capacity or 2*n
         self._pool = ThreadPoolExecutor(n, thread_name_prefix="rpps-frame")
@@ -100,8 +103,7 @@ def _child_init(worker, paths, threads):
     """Runs in each worker process: its own copy of the worker (its operators and plans), the config paths of the parent, and
     a share of the cores for the native kernels"""
     global _CHILD
-    import os
-    os.environ["RPPS_THREADS"] = str(threads)
+    _env.put("RPPS_THREADS", threads)
     if paths:
         from .. import _config
         for p in paths:
@@ -126,10 +128,11 @@ class ProcessExecutor(Executor):
     the processes by rows, as in `ThreadExecutor`. No GIL is shared, so what stays Python in a region scales; the native kernels
     each get `cores / workers` threads.
 
-    workers: processes (0: RPPS_THREADS, else half the CPU count). start_method: "fork" where there is one (cheap, and the parent's
+    workers: processes (0: RPPS_THREADS, else half the CPU count), no more than memory holds. start_method: "fork" where there is one (cheap, and the parent's
     config paths come along), else "spawn" (a script then needs its `if __name__ == "__main__"` guard)"""
     def __init__(self, workers=0, capacity=None, min_rows=1, start_method=None):
-        n = workers or int(os.environ.get("RPPS_THREADS", 0)) or cores()
+        n = workers or int(_env.get("RPPS_THREADS", 0)) or cores()
+        n = _memory.fits(n, settings.executor.PROCESS_BYTES)
         self.workers, self.min_rows = n, max(1, int(min_rows))
         self.capacity = capacity or 2*n
         self.start_method = start_method
@@ -143,7 +146,7 @@ class ProcessExecutor(Executor):
         threads = max(1, (os.cpu_count() or 1)//self.workers)
         with warnings.catch_warnings(): # (3.12 warns about forking a process that has threads, such as a BLAS pool)
             warnings.simplefilter("ignore", DeprecationWarning)
-            self._pool = mp.get_context(method).Pool(self.workers, _child_init, (worker, list(_config._EXTRA), threads))
+            self._pool = mp.get_context(method).Pool(self.workers, _child_init, (worker, list(_config.current._EXTRA), threads))
 
     def submit(self, batch):
         n = min(self.workers, max(1, len(batch)//self.min_rows))

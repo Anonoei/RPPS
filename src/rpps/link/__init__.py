@@ -22,6 +22,9 @@ Compression (`rpps.link.compression`, `{"link": "compression", "name": "vj_ppp"}
 contexts (`rpps.link.context`), payloads decompressed alone or with a history (`rpps.link.payload`; DEFLATE, LZS in
 `rpps.link.lzs`); decoding decompresses, encoding compresses, and a packet that can't be rebuilt is dropped and counted.
 
+Encapsulations (`rpps.link.encapsulation`, config/encapsulation): PDUs in variable length packets that fill frames,
+fragmented where they don't fit (`{"link": "encapsulation", "name": "gse"}`).
+
 Captures (`rpps.link.capture`): a profile's messages as packets of a link type (config/linktype), for Wireshark and
 interfaces (rpps.source.PcapSink, rpps.source.Tun), each rule with its inverse for transmitting.
 """
@@ -39,4 +42,5 @@ from .payload import PayloadCompression
 from .serial import ls, load, root
 from .text import Alphabet, Text, alphabet
 from . import capture
+from .encapsulation import Encapsulation, load_encapsulation
 from .capture import LinkType, linktype, Capture, Captures, Packet

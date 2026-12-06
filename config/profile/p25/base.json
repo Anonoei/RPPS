@@ -1,0 +1,154 @@
+{
+  "abstract": true,
+  "comment": [
+    "P25's two air interfaces, written once: \"fdma\" (phase 1, C4FM) and \"tdma\" (phase 2, H-DQPSK), for p25/tsdu,",
+    "p25/phase2 and p25/channel to put in; \"{sps}\" is the samples a symbol"
+  ],
+  "ref": "TIA-102.BAAA-A 7, 8, 9",
+  "define": {
+    "fdma": [
+      {"signal": "lowpass", "cutoff": 3500.0, "transition": 3000.0, "atten_db": 40},
+      {"wave": "fm", "h": 0.25, "step": 0.894427191, "sps": "{sps}"},
+      {"wave": "shape", "pulse": "rc/0p20_frequency", "sps": "{sps}"},
+      {"sync": "timing"},
+      {
+        "sync": "frame",
+        "id": "fs",
+        "sequence": "p25_fs",
+        "scale": true,
+        "polarity": false,
+        "threshold": 0.8,
+        "max_length": 864
+      },
+      {
+        "symbol": "puncture",
+        "id": "status",
+        "every": 36,
+        "at": [35],
+        "value": -0.4472136,
+        "comment": "transmit: status 10 (unknown, inbound or outbound): level -1 of the unit-power four"
+      },
+      {"symbol": "constellation", "id": "map", "name": "ask/4level"},
+      {"code": "marker", "id": "sync", "sequence": "p25_fs"},
+      {
+        "branch": "tsdu",
+        "take": {
+          "nid": [[0, 64]],
+          "tsbk": {"ranges": [[64, null]], "unit": 196},
+          "lc": [[352, 392], [536, 576], [720, 760], [904, 944], [1088, 1128], [1272, 1312]],
+          "ess": [[352, 392], [536, 576], [720, 760], [904, 944], [1088, 1128], [1272, 1312]],
+          "voice": [
+            [64, 208],
+            [208, 352],
+            [392, 536],
+            [576, 720],
+            [760, 904],
+            [944, 1088],
+            [1128, 1272],
+            [1312, 1456],
+            [1488, 1632]
+          ]
+        },
+        "tx": {},
+        "select": {
+          "tsbk": {"step": "nid", "when": "duid == 7"},
+          "lc": {"step": "nid", "when": "duid == 5"},
+          "ess": {"step": "nid", "when": "duid == 10"},
+          "voice": {"step": "nid", "when": "duid == 5 or duid == 10"}
+        },
+        "branches": {
+          "nid": [
+            {"code": "block", "id": "nid_bch", "name": "bch/p25_nid"},
+            {"link": "header", "id": "nid", "name": "p25_nid"}
+          ],
+          "tsbk": [
+            {"code": "interleave", "id": "deinterleave", "name": "block/p25_tsbk"},
+            {"code": "block", "id": "trellis", "name": "trellis/p25_1_2"},
+            {"link": "header", "id": "tsbk", "name": "p25_tsbk"}
+          ],
+          "lc": [
+            {"code": "block", "id": "lc_hamming", "name": "hamming/p25_10_6"},
+            {"code": "block", "id": "lc_rs", "name": "rs/p25_24_12"},
+            {"link": "header", "id": "lc", "name": "p25_lc"}
+          ],
+          "ess": [
+            {"code": "block", "id": "ess_hamming", "name": "hamming/p25_10_6"},
+            {"code": "block", "id": "ess_rs", "name": "rs/p25_24_16"},
+            {"link": "header", "id": "ess", "name": "p25_ess"}
+          ],
+          "voice": [{"link": "header", "id": "voice", "name": "p25_voice"}]
+        }
+      }
+    ],
+    "tdma": [
+      {"signal": "lowpass", "cutoff": 6500.0, "transition": 3000.0, "atten_db": 40},
+      {"wave": "shape", "pulse": "rrc/0p35", "sps": "{sps}"},
+      {"sync": "timing"},
+      {"symbol": "differential"},
+      {
+        "sync": "frame",
+        "id": "{frame_id}",
+        "sequences": {
+          "slot0_0": {"word": "0x184229D461", "bits": 40, "fields": {"slot": 0, "free": 0, "count": 0}},
+          "slot0_1": {"word": "0x18761451F6", "bits": 40, "fields": {"slot": 0, "free": 0, "count": 1}},
+          "slot0_2": {"word": "0x181AE27E2F", "bits": 40, "fields": {"slot": 0, "free": 0, "count": 2}},
+          "slot0_3": {"word": "0x182EDFFBB8", "bits": 40, "fields": {"slot": 0, "free": 0, "count": 3}},
+          "slot0_4": {"word": "0x18DF8A7510", "bits": 40, "fields": {"slot": 0, "free": 1, "count": 0}},
+          "slot0_5": {"word": "0x18EBB7F087", "bits": 40, "fields": {"slot": 0, "free": 1, "count": 1}},
+          "slot0_6": {"word": "0x188741DF5E", "bits": 40, "fields": {"slot": 0, "free": 1, "count": 2}},
+          "slot0_7": {"word": "0x18B37C5AC9", "bits": 40, "fields": {"slot": 0, "free": 1, "count": 3}},
+          "slot4_0": {"word": "0x1146A44F13", "bits": 40, "fields": {"slot": 4, "free": 0, "count": 0}},
+          "slot4_1": {"word": "0x117299CA84", "bits": 40, "fields": {"slot": 4, "free": 0, "count": 1}},
+          "slot4_2": {"word": "0x111E6FE55D", "bits": 40, "fields": {"slot": 4, "free": 0, "count": 2}},
+          "slot4_3": {"word": "0x112A5260CA", "bits": 40, "fields": {"slot": 4, "free": 0, "count": 3}},
+          "slot4_4": {"word": "0x11DB07EE62", "bits": 40, "fields": {"slot": 4, "free": 1, "count": 0}},
+          "slot4_5": {"word": "0x11EF3A6BF5", "bits": 40, "fields": {"slot": 4, "free": 1, "count": 1}},
+          "slot4_6": {"word": "0x1183CC442C", "bits": 40, "fields": {"slot": 4, "free": 1, "count": 2}},
+          "slot4_7": {"word": "0x11B7F1C1BB", "bits": 40, "fields": {"slot": 4, "free": 1, "count": 3}},
+          "slot8_0": {"word": "0x1A4A2A239E", "bits": 40, "fields": {"slot": 8, "free": 0, "count": 0}},
+          "slot8_1": {"word": "0x1A7E17A609", "bits": 40, "fields": {"slot": 8, "free": 0, "count": 1}},
+          "slot8_2": {"word": "0x1A12E189D0", "bits": 40, "fields": {"slot": 8, "free": 0, "count": 2}},
+          "slot8_3": {"word": "0x1A26DC0C47", "bits": 40, "fields": {"slot": 8, "free": 0, "count": 3}},
+          "slot8_4": {"word": "0x1AD78982EF", "bits": 40, "fields": {"slot": 8, "free": 1, "count": 0}},
+          "slot8_5": {"word": "0x1AE3B40778", "bits": 40, "fields": {"slot": 8, "free": 1, "count": 1}},
+          "slot8_6": {"word": "0x1A8F4228A1", "bits": 40, "fields": {"slot": 8, "free": 1, "count": 2}},
+          "slot8_7": {"word": "0x1ABB7FAD36", "bits": 40, "fields": {"slot": 8, "free": 1, "count": 3}}
+        },
+        "length": 720,
+        "polarity": false,
+        "threshold": 0.75
+      },
+      {"symbol": "constellation", "id": "map", "name": "psk/qpsk"},
+      {
+        "branch": "slots",
+        "take": {
+          "duid": [
+            [40, 42],
+            [114, 116],
+            [284, 286],
+            [358, 360],
+            [400, 402],
+            [474, 476],
+            [644, 646],
+            [718, 720],
+            [760, 762],
+            [834, 836],
+            [1004, 1006],
+            [1078, 1080],
+            [1120, 1122],
+            [1194, 1196],
+            [1364, 1366],
+            [1438, 1440]
+          ]
+        },
+        "branches": {
+          "duid": [
+            {"code": "block", "id": "duid_code", "name": "linear/p25p2_duid"},
+            {"link": "header", "id": "duid", "name": "p25p2_duid"}
+          ]
+        }
+      }
+    ]
+  },
+  "steps": []
+}

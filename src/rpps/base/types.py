@@ -62,7 +62,7 @@ class dtype(Enum):
         return self.value[1]
 
 # The representation a form has when nothing says otherwise: bits from the user are data bits, demodulated bits are
-# channel bits. A code transform says which side of the decoder its bits are on (see `_Data.derive`)
+# channel bits. A code transform says which side of the decoder its bits are on (see `DataBlock.derive`)
 REP_OF = {
     dtype.SAMPLES: Rep.SAMPLES, dtype.REAL: Rep.SAMPLES, dtype.SYMBOLS: Rep.SYMBOLS,
     dtype.MAPPED: Rep.CHANNEL, dtype.MAPPED_HARD: Rep.CHANNEL, dtype.LLR: Rep.CHANNEL,

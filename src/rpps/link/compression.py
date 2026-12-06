@@ -75,7 +75,7 @@ class Compression(Pipe):
         if frame is not None or length is not None:
             self._start = True
         if lost:
-            self._events.add("lost")
+            self._events = self._events | {"lost"}
 
     def _ev(self, expr, scope):
         if isinstance(expr, int):

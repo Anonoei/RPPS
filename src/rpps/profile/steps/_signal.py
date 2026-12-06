@@ -1,7 +1,7 @@
 """signal steps (receive only)"""
 from ... import _config
 from ...errors import ConfigError
-from ._core import STAGE, register_step, _one, _need, _given
+from ._core import STAGE, register_step, _one, _need, _given, declare_steps
 
 
 @register_step("signal", "filter")
@@ -62,11 +62,33 @@ def _channelize(spec, ctx):
 def _designed_fir(kind, spec, rep, ctx):
     """A windowed FIR designed in Hz from the stream's sample rate: {"signal": "lowpass", "cutoff": 100e3, "taps": 101} or
     {"signal": "bandpass", "cutoff": [50e3, 150e3], "transition": 20e3, "atten_db": 60} (a Kaiser window meeting that)"""
-    from ...signal.filters.serial import _windowed, Designed
+    from ...signal.filters.serial import windowed_taps, Designed
     obj = _config.Keys({k: v for k, v in dict.items(spec) if k != "signal"}, read=getattr(spec, "read", None)) # (what the
     obj["pass"], obj["units"] = kind, "hz"                                                                         # design reads is the step's)
     _need(obj, "cutoff", f"signal {kind}")
-    return [(STAGE, Designed(kind, _windowed(kind, obj)))], [], rep
+    return [(STAGE, Designed(kind, windowed_taps(kind, obj)))], [], rep
 
 for _k in ("lowpass", "highpass", "bandpass", "bandstop"):
     register_step("signal", _k)(_designed_fir)
+
+# ---- the keys these steps take (rpps._config.Key), checked when a profile loads
+
+_FIR = {"cutoff": "float|list! the cutoff [Hz], [low, high] for a band", "taps": "int the filter's length",
+    "window": "str|dict the window `taps` are designed with", "transition": "float transition width [Hz] (with atten_db)",
+    "atten_db": "float stopband attenuation [dB] (with transition)", "normalize": "str \"dc\": unit gain at 0 Hz",
+    "gain": "float gain"}
+
+declare_steps("signal",
+    filter={"name": "str! the filter definition (\"fir/...\", \"iir/...\")"},
+    lowpass=_FIR,
+    highpass=_FIR,
+    bandpass=_FIR,
+    bandstop=_FIR,
+    decimate={"ratio": "int! keep one sample in this many", "offset": "int the first kept"},
+    resample={"up": "int! interpolation", "down": "int! decimation", "taps": "int|list the polyphase filter"},
+    channelize={"freq": "float the channel's centre [Hz]", "width": "float! its width [Hz]",
+    "oversample": "float output rate, in widths"},
+    shift={"freq": "float frequency shift [Hz] (or cycles)", "cycles": "float turns a sample (or freq)"},
+    conjugate={},
+    dc_block={"r": "float the pole's radius"},
+    deemphasis={"tau": "float time constant [s]"})

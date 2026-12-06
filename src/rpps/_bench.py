@@ -12,6 +12,8 @@ import numpy as np
 
 from . import _accel
 from ._gpu import settings as gpu_settings
+from . import _env
+from .math.fft import fft
 
 def _best(fn, repeat=None):
     repeat = gpu_settings.bench.REPEAT if repeat is None else repeat
@@ -35,6 +37,7 @@ def operations():
     from .base.kernel import Batch, Form
     from .parallel.kernel import kernel_of
     from .profile.steps import DECODE
+    from .signal.filters.convolve import correlate
     rng = np.random.default_rng(0)
 
     const = rp.symbol.load("psk/8psk", "dvb-s2")
@@ -47,31 +50,19 @@ def operations():
         return (lambda: demap.run(mk())), (lambda g: g.demap(x, demap.points, demap.labels, False, demap.iters,
                                                              demap.floor, max(1, n//4096)))
 
-    channels = [(f, 200e3) for f in np.linspace(-8e6, 8e6, 8)]
-
-    def fft_case(samples):
-        host = rp.signal.FFTBank(20e6, channels)
-        hops = max(1, samples//host.n)
-        segs, starts = _noise(rng, hops*host.n).reshape(hops, -1), np.arange(hops)*host.hop - host.overlap
-
-        def device(g):
-            bank = rp.signal.FFTBank(20e6, channels)
-            bank.gpu = g
-            return bank._hops(segs, starts, range(8))
-
-        return (lambda: host._hops(segs, starts, range(8))), device
-
-    pre = _noise(rng, 90)
+    pre = _noise(rng, 512) # (a short preamble is correlated on the host: rpps.sync.settings.frame)
     energy = float(np.sum(np.abs(pre)**2))
 
     def preamble_case(n):
         y = _noise(rng, n)
-        host = (lambda: _accel.native.preamble_metric(y, pre, energy)) if _accel.native is not None else None
+        def host(): # (as FrameSync: by FFT, then normalised by the energy of each window)
+            c = correlate(y, pre)
+            cs = np.concatenate(([0.0], np.cumsum(y.real**2 + y.imag**2)))
+            return np.abs(c)/np.sqrt(np.maximum(cs[len(pre):] - cs[:len(c)], 1e-30)*energy)
         return host, (lambda g: g.preamble_metric(y, pre, energy))
 
     return {
         "demap": ((1024, 4096, 16384, 65536), demap_case),
-        "channel bank": ((1 << 16, 1 << 18, 1 << 19, 1 << 20, 1 << 21), fft_case),
         "frame sync": ((8192, 32768, 131072, 524288), preamble_case),
     }
 
@@ -126,7 +117,7 @@ def precision(say=print, size=1 << 18):
     out = {}
     for t in (np.complex64, np.complex128):
         a, h = x.astype(t), taps.astype(np.dtype(t).char.lower())
-        for name, fn in (("multiply", lambda: a*a), ("FFT 4096", lambda: np.fft.fft(a.reshape(-1, 4096), axis=1)),
+        for name, fn in (("multiply", lambda: a*a), ("FFT 4096", lambda: fft(a.reshape(-1, 4096), axis=1)),
                          ("filter, 127 taps", lambda: rp.signal.filters.convolve(a, h))):
             out.setdefault(name, {})[t.__name__] = round(size/_best(fn)/1e6, 1)
     for name, r in out.items():
@@ -137,11 +128,11 @@ def precision(say=print, size=1 << 18):
 
 def formats(say=print, size=1 << 20):
     """How fast each I/Q file format is read into and written from complex64: {format: {"bytes" (a sample), "read",
-    "write" (Msamples/s)}}; {} without pysdrlib"""
+    "write" (Msamples/s)}}; {} where pysdrlib is too old for sources"""
     try:
         from .source.formats import pysdrlib
         pysdrlib()
-        from pysdrlib.base.convert import sample_format
+        from pysdrlib import sample_format
     except ImportError:
         return {}
     x = (_noise(np.random.default_rng(3), size)*np.float32(0.2)).astype(np.complex64)
@@ -172,7 +163,7 @@ def extensions(say=print):
         say("C++ kernels: not loaded (the Python loops; no CPU extension is used)")
         return {"level": None, "extensions": {}}
     level, has = _accel.native.simd(), _accel.native.cpu()
-    capped = f" (capped by RPPS_SIMD={os.environ['RPPS_SIMD']})" if os.environ.get("RPPS_SIMD") else ""
+    capped = f" (capped by RPPS_SIMD={_env.get('RPPS_SIMD')})" if _env.get("RPPS_SIMD") else ""
     say(f"C++ kernels: {level} vector paths{capped}")
     if not has:
         say("  no x86-64 extensions here: the kernels are as the compiler vectorizes them")

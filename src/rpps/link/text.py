@@ -41,7 +41,7 @@ import numpy as np
 
 from .. import _config
 from ..base import Digital, dtype
-from ..base.rpps import Pipe, FLUSH, failed_of
+from ..base.rpps import Pipe, failed_of
 from ..base.types import Category, Rep
 from ..base.control import emit, anchor
 from ..errors import ConfigError
@@ -115,6 +115,13 @@ class Alphabet:
     def load(name, obj):
         t = obj.get("type")
         return Alphabet(name, {k: obj[k] for k in ("type", *KEYS.get(t, ("codes",))) if k in obj})
+
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("alphabet", {"bits": "int! bits a character", "codes": "dict! characters by code", "shifts": "dict shift characters",
+    "fold": "str case characters are folded to", "start": "str the shift it starts in"}, "fixed")
+_config.declare_definition("alphabet", {"codes": "dict! characters by code", "separator": "int|str the gap between them", "gap": "dict longer gaps",
+    "fold": "str case folding"}, "prefix")
 
 DOMAIN = _config.register_domain("alphabet", {"alphabet": Alphabet.load})
 

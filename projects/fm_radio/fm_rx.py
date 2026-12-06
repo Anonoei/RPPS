@@ -1,9 +1,9 @@
 """Live FM broadcast receiver: HackRF -> RPPS -> speakers, with RDS decoding
 
-    python projects/fm_radio/fm_rx.py 105.1                    # lock to the station and play it (stereo when the pilot is there)
-    python projects/fm_radio/fm_rx.py 105.1 --rds              # also decode RDS (station name, text, clock)
-    python projects/fm_radio/fm_rx.py 105.1 --no-audio --rds   # decode only
-    python projects/fm_radio/fm_rx.py 105.1 --wav out.wav      # record what is played
+    python projects/fm_radio/fm_rx.py 105.1M                    # lock to the station and play it (stereo when the pilot is there)
+    python projects/fm_radio/fm_rx.py 105.1M --rds              # also decode RDS (station name, text, clock)
+    python projects/fm_radio/fm_rx.py 105.1M --no-audio --rds   # decode only
+    python projects/fm_radio/fm_rx.py 105.1M --wav out.wav      # record what is played
     python projects/fm_radio/fm_rx.py --scan                   # list the stations the HackRF can hear, then exit
     python projects/fm_radio/fm_rx.py --scan --rds             # ... and read each one's RDS (name, type, text)
 
@@ -18,13 +18,14 @@ import subprocess
 import sys
 import threading
 import time
-import wave
 from types import SimpleNamespace
 
 import numpy as np
+from pysdrlib import units
 
 import rpps as rp
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz, seconds  # noqa: E402
 import radio_io
 from radio_io import device
 from rpps.signal.sample.down import interpolate_stream
@@ -71,8 +72,7 @@ class Speaker:
             self._thread.start()
         self.wav = None
         if wav:
-            self.wav = wave.open(wav, "wb")
-            self.wav.setnchannels(2); self.wav.setsampwidth(2); self.wav.setframerate(AUDIO)
+            self.wav = rp.source.WavSink(wav, AUDIO, channels=2)
 
     def _drain(self):
         while True:
@@ -99,8 +99,7 @@ class Speaker:
             self.t_first = time.monotonic()
         self.produced += len(left)/AUDIO
         if self.wav:
-            both = (np.clip(np.stack((left, right), axis=1), -1, 1)*32767).astype("<i2")
-            self.wav.writeframes(both.tobytes())
+            self.wav.write(np.stack((left, right), axis=1))
         if not self.proc:
             return
         if self.proc.poll() is not None:
@@ -249,7 +248,7 @@ def acquire(args):
         return freq
     sig = max(near, key=lambda s: s.snr)
     # The survey's centre is the middle of its occupied band; FM is symmetric so that is the carrier
-    print(f"Locked to {sig.freq/1e6:.4f} MHz ({sig.width/1e3:.0f} kHz wide, SNR {sig.snr:.1f} dB)")
+    print(f"Locked to {units.format(sig.freq, 'Hz', precision=4, prefix='M')} ({units.format(sig.width, 'Hz', precision=0, prefix='k')} wide, SNR {sig.snr:.1f} dB)")
     return sig.freq
 
 # ---------------------------------------------------------------------------------------------- receive
@@ -356,7 +355,7 @@ def run(args):
             now = time.time()
             if now - t_status >= 2.0:
                 pll = pll_now
-                parts = [f"rx {nin/(time.monotonic() - t_mono)/1e6:.3f} MS/s", f"carrier {(cf - fo)/1e6:9.4f} MHz", f"AFC {afc:+6.0f} Hz",
+                parts = [f"rx {units.format(nin/(time.monotonic() - t_mono), 'S/s', precision=3, prefix='M')}", f"carrier {(cf - fo)/1e6:9.4f} MHz", f"AFC {afc:+6.0f} Hz",
                          f"load {busy/(now - t_status)*100:3.0f}%", f"queue {q.qsize():2d}"]
                 if speaker.proc:
                     parts.append(f"buf {speaker.fill*1000:4.0f} ms, {speaker.underruns} underruns, in {speaker.produced/(time.monotonic() - speaker.t_first)*100:6.2f}% of real time")
@@ -381,17 +380,17 @@ def run(args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("freq", type=float, nargs="?", help="Station [MHz]")
+    ap.add_argument("freq", type=mhz, nargs="?", help="Station [Hz, as 409M]")
     ap.add_argument("--scan", action="store_true", help="List the stations the HackRF can hear, then exit")
     ap.add_argument("--rds", action="store_true", help="Decode RDS (station name, text, clock); with --scan, read it from every station")
-    ap.add_argument("--rds-time", type=float, default=12.0, metavar="S", help="With --scan --rds: longest to listen to one station (default 12 s)")
+    ap.add_argument("--rds-time", type=seconds, default=12.0, metavar="S", help="With --scan --rds: longest to listen to one station (default 12 s)")
     ap.add_argument("--no-audio", action="store_true", help="Don't play the audio")
     ap.add_argument("--mono", action="store_true", help="Never switch to stereo")
     ap.add_argument("--wav", metavar="FILE", help="Also write the audio to a 48 kHz stereo WAV")
     ap.add_argument("--volume", type=float, default=1.8, help="Audio gain (default 1.8: full deviation is about 0.5)")
     ap.add_argument("--tau", type=float, default=75.0, help="De-emphasis [us]: 75 (Americas, Korea), 50 elsewhere")
     ap.add_argument("--no-afc", action="store_true", help="Don't track the carrier")
-    ap.add_argument("--seconds", type=float, help="Stop after this long")
+    ap.add_argument("--seconds", type=seconds, help="Stop after this long")
     radio_io.add_gain_arg(ap, 0.42)
     args = ap.parse_args()
     if args.scan:

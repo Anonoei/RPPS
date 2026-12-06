@@ -1,0 +1,45 @@
+{
+  "comment": [
+    "An NR SS/PBCH block (38.211 7.4.3.1): four OFDM symbols of 240 subcarriers:",
+    "the PSS and SSS in symbol 0 (and the SSS's sides) are reserved here;",
+    "the PBCH's DM-RS every fourth subcarrier from the cell id's remainder (v = pci mod 4) in symbols 1 to 3, a QPSK",
+    "value from the Gold sequence of the cell and the block index (i_SSB-bar, `ibar`);",
+    "the PBCH's data cells are the others, symbol after symbol (symbol 2 only at its sides, 48 subcarriers each).",
+    "Symbols are n_fft bins wide with the block's carriers about the centre"
+  ],
+  "ref": "3GPP TS 38.211 7.4.3.1, 7.4.1.4",
+  "tags": ["nr"],
+  "params": {
+    "pci": {"default": 0, "comment": "physical cell id"},
+    "ibar": {"default": 0, "comment": "i_SSB-bar: the block's index bits the DM-RS carries (0-7)"},
+    "port": {"default": 0, "comment": "the antenna port (one)"},
+    "n_fft": {"default": 256, "comment": "the FFT at the block's spacing (a multiple of 256)"}
+  },
+  "n_fft": {"param": "n_fft"},
+  "cp": {"expr": "n_fft*144//2048"},
+  "frame": 4,
+  "carriers": {"from": -120, "to": 119},
+  "cells": [
+    {"role": "reserved"},
+    {
+      "role": "data",
+      "symbols": {"from": 1, "to": 4},
+      "where": "((i - pci % 4) % 4 != 0) & ((l != 2) | (i < 48) | (i >= 192))"
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 1, "to": 4},
+      "where": "((i - pci % 4) % 4 == 0) & ((l != 2) | (i < 48) | (i >= 192))",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"expr": "2048*(ibar + 1)*(pci//4 + 1) + 64*(ibar + 1) + pci % 4"}},
+      "bits": 2,
+      "index": "choose(l == 1, (i - pci % 4)//4, choose(l == 2, choose(i < 48, 60 + (i - pci % 4)//4, 24 + (i - pci % 4)//4), 84 + (i - pci % 4)//4))",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    }
+  ]
+}

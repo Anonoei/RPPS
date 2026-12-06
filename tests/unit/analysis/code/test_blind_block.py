@@ -91,7 +91,7 @@ def test_an_odd_length_block_code_on_qpsk_is_found_at_its_length():
     # structure at 126; of every map's find, the shortest code is the one
     rng = np.random.default_rng(7)
     b = bchgf(Logger().Child("t", 0), 63, 51, 6, 0x43, 2).encode(rng.integers(0, 2, 51*2300).astype(bool))[5:]
-    f = F.identify(_qpsk(b, rng)[:2**16], "qpsk", blind=True) # (the blind tools start on settings.streams.MIN_SYMBOLS)
+    f = F.symbols(_qpsk(b, rng)[:2**16], "qpsk", blind=True) # (the blind tools start on settings.streams.MIN_SYMBOLS)
     h = f.inner[0]
     assert (h.params["n"], h.params["k"]) == (63, 51) and f.guesses[0].definition["type"] == "bch"
 
@@ -107,7 +107,7 @@ def test_soft_scoring_finds_a_configured_code_hard_bits_cannot():
     s = q.modulate(np.asarray(b[:len(b)//2*2], np.uint8))*1j
     sigma = np.sqrt(0.5*10**(-3/10))
     s = (s + sigma*(rng.standard_normal(len(s)) + 1j*rng.standard_normal(len(s)))).astype(np.complex64)
-    f = F.identify(s[:2**15], "qpsk")
+    f = F.symbols(s[:2**15], "qpsk")
     assert f.found and f.kind == "conv" and f.name.endswith("/1_2")
     head = F.bit_streams(s[:2**15], q, True)
     hard, _ = M.scan_defined_conv(head)

@@ -232,7 +232,7 @@ function renderExtras(st) {
   if (r.cf != null) {
     add("source", r.source); add("centre", r.cf.toFixed(3) + " MHz"); add("sample rate", r.fs + " MS/s");
     add("decodable span", (r.cf - r.usable / 2).toFixed(2) + " to " + (r.cf + r.usable / 2).toFixed(2) + " MHz");
-    add("gain", r.gain.toFixed(2)); add("clock correction", "+" + r.ppm + " ppm");
+    add("gain", typeof r.gain === "number" ? r.gain.toFixed(2) : r.gain); add("clock correction", "+" + r.ppm + " ppm");
   }
   const c = st.control || {}; add("control blocks", c.ok + " good, " + c.bad + " bad");
   const ops = Object.entries(c.ops || {}).map(([k, v]) => k + " " + v).join(", "); if (ops) add("messages", ops);

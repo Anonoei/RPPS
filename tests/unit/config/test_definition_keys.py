@@ -49,15 +49,15 @@ def test_a_missing_key_and_a_misspelt_one(crc, tmp_path):
     f = tmp_path / "sequence" / "mine" / "w.json"
     f.parent.mkdir(parents=True)
     f.write_text(json.dumps({"type": "word", "comment": "x", "wrod": "0x47", "bits": 8}))
-    with pytest.raises(ConfigError, match="needs 'word'; did you mean 'word'"):
+    with pytest.raises(ConfigError, match="needs 'word'; is 'wrod' meant to be 'word'"):
         rp.sequence.load("mine/w")
     crc(refni=True)
     with pytest.warns(ConfigWarning, match="did you mean 'refin'"):
         rp.link.load("crc/mine")
 
 def test_your_own_kind_declares_too(monkeypatch):
-    monkeypatch.setattr(_config, "DEFINITION_TYPES", dict(_config.DEFINITION_TYPES))
-    monkeypatch.setattr(_config, "_DOMAINS", dict(_config._DOMAINS))
+    monkeypatch.setattr(_config.current, "DEFINITION_TYPES", dict(_config.current.DEFINITION_TYPES))
+    monkeypatch.setattr(_config.current, "_DOMAINS", dict(_config.current._DOMAINS))
     _config.register_domain("gain", {"gain": lambda name, obj: obj["k"]})
     _config.declare_definition("gain", {"k": "float! the gain"})
     with pytest.raises(ConfigError, match="needs 'k'"):

@@ -1,0 +1,31 @@
+{
+  "type": "link",
+  "comment": [
+    "P25 phase 1 encryption sync of an LDU2 after its Hamming and Reed-Solomon decode (fec block/rs/p25_24_16):",
+    "the message indicator, the algorithm ID (0x80: unencrypted) and the key ID, 96 bits a frame.",
+    "A frame whose Reed-Solomon code did not check is published failed: its algorithm is not to be believed"
+  ],
+  "ref": "TIA-102.BAAA-A 5.4, Figure 5-5",
+  "tags": ["p25"],
+  "order": "msb",
+  "fields": [
+    {"name": "mi", "type": "bytes", "bytes": 9},
+    {
+      "name": "algid",
+      "bits": 8,
+      "enum": {
+        "128": "unencrypted",
+        "129": "DES-OFB",
+        "131": "3DES",
+        "132": "AES-256",
+        "133": "AES-128",
+        "159": "DES-XL",
+        "170": "ADP (RC4)"
+      }
+    },
+    {"name": "kid", "bits": 16}
+  ],
+  "payload": "0",
+  "framed": true,
+  "length": 96
+}

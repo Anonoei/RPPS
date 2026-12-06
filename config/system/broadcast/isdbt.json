@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "ISDB-T: what the identifier matches a measured signal against (OFDM, 3.96825 kHz, 1.98413 kHz or 992.063 Hz",
+    "subcarrier spacing); recognised by its features only: no profile receives it"
+  ],
   "ref": "ARIB STD-B31",
   "title": "ISDB-T",
   "features": {

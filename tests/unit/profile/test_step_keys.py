@@ -1,5 +1,6 @@
 """Every step kind and sync method declares its keys: checked at load, printed, and written as a JSON Schema"""
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -29,7 +30,7 @@ def test_the_tests_catch_a_key_a_builder_reads_undeclared(monkeypatch):
         return [], [], rep
     monkeypatch.setitem(steps.REGISTRY["signal"], "sly", builder)
     monkeypatch.setitem(_core.KEYS, ("signal", "sly"), {})
-    assert _config.STRICT
+    assert _config.current.STRICT
     with pytest.raises(AssertionError, match="'hidden'"):
         build({"signal": "sly"})
 
@@ -38,7 +39,7 @@ def test_the_tests_catch_a_key_a_builder_reads_undeclared(monkeypatch):
     ({"wave": "shape", "pulse": "rrc/0p35", "sps": "four"}, "'sps' takes a number, not 'four'"),
     ({"signal": "decimate", "ratio": 2.5}, "'ratio' takes a whole number"),
     ({"wave": "ssb", "sideband": "both"}, "'sideband' is one of usb, lsb"),
-    ({"wave": "shape", "puls": "rrc/0p35"}, "needs 'pulse'; did you mean 'pulse'"),
+    ({"wave": "shape", "puls": "rrc/0p35"}, "needs 'pulse'; is 'puls' meant to be 'pulse'"),
     ({"sync": "carrier", "method": "dd"}, "sync carrier dd: needs 'constellation'"),
     ({"sync": "timing", "window": "long"}, "sync timing oerder_meyr: 'window' takes a number"),
     ({"sync": "tone"}, "needs 'freq'"),
@@ -96,3 +97,11 @@ def test_the_schema(tmp_path):
                 [{"signal": "decimat", "ratio": 2}]):
         assert not v.is_valid({"steps": bad}), bad
     assert v.is_valid({"steps": [{"signal": "decimate", "ratio": {"param": "r"}}]})
+
+def test_every_top_level_key_of_a_profile_is_listed(capsys):
+    from rpps.profile._schema import KEYS
+    have = {k for f in (Path(rp.__file__).parents[2]/"config"/"profile").glob("*/*.json") for k in json.loads(f.read_text())}
+    assert have and have <= set(KEYS)
+    assert main(["keys", "profile"]) == 0
+    said = capsys.readouterr().out
+    assert all(f"  {k} " in said for k in KEYS)

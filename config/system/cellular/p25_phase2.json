@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "APCO P25 phase 2: what the identifier matches a measured signal against (4FSK or 8PSK or HCPM or HDQPSK or",
+    "pi4dqpsk, 6 kBd, 12.5 kHz wide); recognised by its features only: no profile receives it"
+  ],
   "ref": "TIA-102.BBAB",
   "tags": ["p25-phase2"],
   "title": "APCO P25 phase 2",

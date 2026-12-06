@@ -72,7 +72,7 @@ def test_a_disciplined_reference_is_trusted():
 
 def stretched_lte(ppm, cf, fs=1.92e6, frames=50, seed=1):
     """An LTE cell at cf exactly, received by a radio whose clock runs ppm fast: tuned cf (1 + ppm), sampled fs (1 + ppm)"""
-    from rpps.grid import lte
+    from support.gridref import lte
     from rpps.math.interp import interpolate
     x = lte.tx.channel(lte.tx.downlink(pci=179, ports=1, n_rb=6, frames=frames), fs=fs, delay=3000, snr_db=10, seed=seed)
     k = np.arange(int(len(x)*(1 + ppm*1e-6)) - 32)

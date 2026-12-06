@@ -1,4 +1,4 @@
-"""The blind tools when no definition fits: solve, and the tiers identify runs (rpps.analysis.identify)"""
+"""The blind tools when no definition fits: bits, and the tiers symbols runs (rpps.analysis.identify)"""
 import copy
 
 import numpy as np
@@ -27,8 +27,8 @@ def _solve_block(bits, **kw):
     return copy.deepcopy(keep(key, lambda: blind_block.solve_block(bits, **kw))) # (a caller adds to its hypotheses)
 
 
-def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=None, codes=True):
-    """Peel unknown layers off bits (a decoder's output): [(hypothesis, Guess or None)], outermost first
+def bits(x, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=None, codes=True):
+    """Peel unknown layers off the bits x (a decoder's output): [(hypothesis, Guess or None)], outermost first
 
     1. Reed-Solomon on the bits as they are: a configured one (scan_rs, a Forney interleaver too), else a blind one
        (rpps.analysis.code.block.rs.search over `rs_lengths`, or every length with `exhaustive`)
@@ -55,18 +55,18 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame
         return _solve_block(b) if with_block else []
 
     events.emit("trying", "blind: Reed-Solomon, block codes and scramblers on the bits")
-    bits = np.asarray(bits, dtype=np.uint8)
-    found = code_layer(bits) if codes else []
+    x = np.asarray(x, dtype=np.uint8)
+    found = code_layer(x) if codes else []
     if found:
         return found
     # The whole stream an LFSR sequence (a PRBS, or scramblers over repeating data): that explains every bit, and a
     # feedthrough search would only find a part of it
     events.emit("trying", "blind: an additive scrambler")
-    ha, ta, ga = scrambler.additive_search(bits, frame=frame)
+    ha, ta, ga = scrambler.additive_search(x, frame=frame)
     if ha and ha[0].params["holds"] > 0.95:
         return [(ha[0], ga)]
     events.emit("trying", "blind: a feedthrough scrambler")
-    h, t, g = scrambler.search(bits, max_taps=max_taps)
+    h, t, g = scrambler.search(x, max_taps=max_taps)
     if not h and ha: # Not a feedthrough scrambler: an additive one showing through constant stretches
         return [(ha[0], ga)]
     if not h and not codes:
@@ -76,14 +76,14 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame
         events.emit("trying", "codes behind the configured scramblers")
         for name in code.scram.ls(blind=True).get("feedthrough", []):
             obj = cached_scrambler(f"feedthrough/{name}")
-            found = code_layer(Feedthrough.descramble(bits, obj["poly"]), with_block=False)
+            found = code_layer(Feedthrough.descramble(x, obj["poly"]), with_block=False)
             if found:
                 return [(Hypothesis("scrambler", f"feedthrough/{name}", found[0][0].z, {"taps": list(obj["poly"]), "config": name}),
                          None)] + found
         return []
     out = [(h[0], g)]
     taps = h[0].params["taps"]
-    d = Feedthrough.descramble(bits, taps) if taps else bits
+    d = Feedthrough.descramble(x, taps) if taps else x
     if taps:
         found = code_layer(d)
         if found:
@@ -97,9 +97,9 @@ def solve(bits, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame
 _DECODES = ("rs", "rs-blind", "block-blind", "hdlc") # Layers whose own checks say the bits are the right ones
 
 class Framed:
-    """`solve_framed`: turn (radians the payload was turned from `frames.cut`'s), frames (frames x period symbols so
+    """`bits_framed`: turn (radians the payload was turned from `frames.cut`'s), frames (frames x period symbols so
     turned, unique word first), bits (their payloads end to end), aligned [(hypothesis, Guess)] block codes one frame
-    long, layers: `solve`'s"""
+    long, layers: `bits`'s"""
     __slots__ = ("turn", "frames", "bits", "aligned", "layers")
     def __init__(self, turn, frames, bits, aligned, layers):
         self.turn, self.frames, self.bits, self.aligned, self.layers = turn, frames, bits, aligned, layers
@@ -111,15 +111,15 @@ class Framed:
         return (bool(decoded), bool(decoded) and not any(h.params.get("polarity") for h in decoded), len(real),
                 max((h.z for h, _ in self.layers + self.aligned), default=0.0))
 
-def solve_framed(symbols, frame, constellation, **solve_args):
-    """`solve` on the payload of framed symbols (frame: rpps.analysis.framing.frames.find's). A Framed
+def bits_framed(symbols, frame, constellation, **solve_args):
+    """`bits` on the payload of framed symbols (frame: rpps.analysis.framing.frames.find's). A Framed
 
     The unique word says how the frames sit on one another, not how the payload sits on the constellation: that is
     known modulo the constellation's symmetry only (`frames.grid_of`), and a payload turned wrong is another map's bits,
     in which a code or a scrambler does not show. So each turn is tried, the one `frames.cut` gives first, until layers
     that check themselves decode as they are; else the turn that found most. A turn whose bits are another's inverted (a
-    half turn of QPSK) after that one found nothing gets only the scrambler and framing searches (`solve`, codes=False).
-    solve_args: `solve`'s"""
+    half turn of QPSK) after that one found nothing gets only the scrambler and framing searches (`bits`, codes=False).
+    solve_args: `bits`'s"""
     M = frames.grid_of(constellation)
     cut = frames.cut(symbols, frame, grid=constellation)
     best = None
@@ -132,7 +132,7 @@ def solve_framed(symbols, frame, constellation, **solve_args):
         either = digest(upright(fb.ravel())[0])
         codes = either not in empty
         aligned = _solve_block(fb.ravel(), n=n, offset=0) if codes and len(fb) >= n + 48 else []
-        got = Framed(turn, f, fb.ravel(), aligned, solve(fb.ravel(), frame=n, codes=codes, **solve_args))
+        got = Framed(turn, f, fb.ravel(), aligned, bits(fb.ravel(), frame=n, codes=codes, **solve_args))
         if not got.layers and not got.aligned:
             empty.add(either)
         if best is None or got._rank() > best._rank():
@@ -173,10 +173,10 @@ def _blind(head, c, y=None):
     v, g = puncture.best(hyps, trials)
     if v is not None:
         code = puncture._code(v.params["K"], v.params["generator"], np.asarray(v.params["puncture"], dtype=bool))
-        bits = np.asarray(head[v.params["stream"]][v.params["offset"]:], dtype=np.uint8)
+        coded = np.asarray(head[v.params["stream"]][v.params["offset"]:], dtype=np.uint8)
         m = puncture_period(code)
-        info = code.decoder.decode(bits[:len(bits)//m*m]).astype(np.uint8)
-        return [(v, g)] + solve(info)
+        info = code.decoder.decode(coded[:len(coded)//m*m]).astype(np.uint8)
+        return [(v, g)] + bits(info)
     # A convolutional code no definition has, before block codes: a convolutional code is a linear code over any block
     # length too, and the block search would name it one (scan_conv relabels short periodic checks as linear-block)
     events.emit("trying", "blind: a convolutional code")
@@ -188,21 +188,21 @@ def _blind(head, c, y=None):
             from ...code import Conv
             p = cv.params
             gens = np.asarray([p["g"][i] for i in sorted(p["g"])], dtype=np.uint8).reshape(p["n"], p["K"])
-            bits = np.asarray(head[p["stream"]][p["offset"]:], dtype=np.uint8)
-            info = Conv(gens).decoder.decode(bits[:len(bits)//p["n"]*p["n"]]).astype(np.uint8)
-            return [(cv, g)] + solve(info)
+            coded = np.asarray(head[p["stream"]][p["offset"]:], dtype=np.uint8)
+            info = Conv(gens).decoder.decode(coded[:len(coded)//p["n"]*p["n"]]).astype(np.uint8)
+            return [(cv, g)] + bits(info)
     # Every map: one that swaps the bits within a symbol cuts across codewords of odd length, and can still show weaker
     # structure at a multiple of it, so the shortest code (then the most checks) of all the maps is the one
     events.emit("trying", "blind: a block code")
     best = None
-    for key, bits in _distinct(head, c).items():
+    for key, coded in _distinct(head, c).items():
         llr = None
         if y is not None: # Soft values on this map: the cleanest words are the ones a sparse check search uses
             from ... import symbol
             cc = symbol.load_or_generate(c.name)
             cc.set_mapping(key[1])
-            llr = cc.llr(y)[:len(bits)]
-        found = _solve_block(bits, llr=llr)
+            llr = cc.llr(y)[:len(coded)]
+        found = _solve_block(coded, llr=llr)
         if found:
             for h, _ in found:
                 h.params["stream"] = key

@@ -4,7 +4,7 @@ import numpy as np
 from ... import _config
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, register_step, register_sync_method, _by_method, _sync_method, _need, _given, _complex, _word, _one
+from ._core import STAGE, register_step, register_sync_method, _by_method, _sync_method, _need, _given, _complex, _word, _one, ARGS, NAME, SPS, MAP, LAYOUT, WINDOW, BW, GATE, BURST_TX, declare, declare_steps, declare_methods, declare_merged
 
 def _layout_source(spec):
     """The layout file of an equalizer step (its load arguments' definition), None when the step names none"""
@@ -23,7 +23,8 @@ def _om(m, rep, ctx):
     """Oerder & Meyr, block estimation tracked across windows (rpps.sync.time.OerderMeyr)."""
     from ... import sync
     return sync.time.OerderMeyr(m.get("sps"), m.get("window", 1e-3), m.get("min_symbols", 2048), m.get("bw", 0.25),
-                                m.get("gate", 2.0), m.get("name", "timing"), m.get("clock", True))
+                                m.get("gate", 2.0), m.get("name", "timing"), m.get("clock", True),
+                                m.get("gpu", False))
 
 @register_sync_method("timing", "mm")
 def _mm(m, rep, ctx):
@@ -88,7 +89,7 @@ def _mpower(m, rep, ctx):
         offset = sync.phase.offset_of(c, order) if c is not None else 0.0
     return sync.phase.MPower(order, offset, m.get("window", 1e-3), m.get("min_symbols", 1024), m.get("bw", 0.25),
                              m.get("gate", 3.0), m.get("relock", 4), m.get("name", "carrier"),
-                             m.get("acquire", 16384))
+                             m.get("acquire", 16384), m.get("group", 16))
 
 @register_sync_method("carrier", "costas")
 def _costas(m, rep, ctx):
@@ -306,12 +307,72 @@ def _align(m, ctx):
                       polarity=m.get("polarity", True), name=m.get("name", "align"), start=m.get("start", "any"),
                       publish=m.get("publish", False), **_given(m, ("check", "ok", "acquire", "threshold", "misses", "stride")))
 
+def _confirm(steps, beacon):
+    """The function of a beacon's `confirm`: a block's samples (its symbols with their prefixes), the cell's identity and the FFT
+    size to what the profile steps (a read of the block: NR's PBCH, an OFDM demodulator and a try) say of them, as the beacon
+    definition's "confirm" reads it: {"values": {name: expression of n_fft}, "$name" in the steps (beside "$n_fft" and the
+    identity's, "$pci"); "needs": a field the message that counts has; "result": {"block", "half", "scs": expressions of
+    its fields}}. None where nothing checks"""
+    said = beacon.confirm
+    if said is None:
+        raise ConfigError(f"sync beacon: the definition {beacon.name} has no \"confirm\" to read the steps by")
+    made = {}
+
+    def substitute(v, values):
+        if isinstance(v, dict):
+            return {k: substitute(x, values) for k, x in dict.items(v)}
+        if isinstance(v, list):
+            return [substitute(x, values) for x in v]
+        return values.get(v, v) if isinstance(v, str) else v
+
+    def confirm(samples, ident, n_fft):
+        from ..profile import Profile
+        from ...base.data import Data
+        key = (int(ident), int(n_fft))
+        prof = made.get(key)
+        if prof is None:
+            if len(made) >= 64:
+                made.clear()
+            values = {f"${k}": int(_config.evaluate(e, {"n_fft": key[1]})) for k, e in said.get("values", {}).items()}
+            values.update({f"${beacon.fields['identity']}": key[0], "$n_fft": key[1]})
+            prof = made[key] = Profile("beacon confirm", {"steps": substitute(steps, values)})
+        rx = prof.rx()
+        rx(Data(np.asarray(samples, np.complex64), Fs=float(n_fft)*beacon.scs, flush=True))
+        for m in rx.take_messages():
+            if m.crc_ok is not False and said["needs"] in m.fields:
+                return {k: _config.evaluate(e, dict(m.fields)) for k, e in said["result"].items()}
+        return None
+    return confirm
+
+@register_step("sync", "beacon")
+def _beacon(kind, spec, rep, ctx):
+    """A known primary that repeats, found and followed (rpps.sync.Beacon, config/beacon): samples cut into periods (or slots)
+    from a first frame of the cell, each frame's number and the cell's identity published; receive only. "confirm": the
+    steps of a read that places the frame (NR's PBCH), over a block's carriers"""
+    from ... import sync
+    if rep is not None and rep != Rep.SAMPLES:
+        raise ConfigError(f"sync beacon: takes samples, not {rep}")
+    params = {"scs": spec["scs"]} if "scs" in spec else {}
+    beacon = sync.load_beacon(_need(spec, "name", "sync beacon"), **params)
+    confirm = _confirm(spec["confirm"], beacon) if "confirm" in spec else None
+    return [(STAGE, sync.Beacon(beacon, name=spec.get("id", "cell"),
+                                confirm=confirm, **_given(spec, ("offset", "span", "resolution", "acquire", "lose", "gate", "ident",
+                                                                  "variant", "fc", "pattern"))))], [], Rep.SAMPLES
+
 @register_step("sync", "skip")
 @_one
 def _skip(spec, ctx):
     """The first "count" bits left out: where a code's words start, when known (rpps.sync.Skip)"""
     from ... import sync
     return sync.Skip(_need(spec, "count", "sync skip"))
+
+@register_step("sync", "spread")
+@_one
+def _spread(spec, ctx):
+    """Chips aligned to a spreading code's symbols (rpps.sync.SpreadSync): {"sync": "spread", "sequence", "window", "pair"}"""
+    from ... import sync
+    return sync.SpreadSync(_need(spec, "sequence", "sync spread"), window=spec.get("window"),
+                           name=spec.get("id", "spread_sync"), pair=bool(spec.get("pair", False)))
 
 @register_step("sync", "startstop")
 def _startstop(kind, spec, rep, ctx):
@@ -604,3 +665,139 @@ def _delimit(m, ctx):
         word, bits, order = _word(m, "sync delimit")
     return sync.Delimiter(word, bits, order, m.get("errors", 0), m.get("name", m.get("id", "delimiter")), m.get("length"),
                           m.get("keep", False), m.get("polarity", False))
+
+# ---- the keys these steps take (rpps._config.Key), checked when a profile loads
+
+_PROBES = {"constellation": "str! the data's constellation", "mapping": "any its bit map", **LAYOUT,
+    "scramble": "dict what data symbols are turned by", "channel": "int channel taps", "pre": "int of them early",
+    "forward": "int forward taps", "data": "int data symbols a frame", "repeat": "bool the layout repeats",
+    "alone": "bool each frame on its own", "smooth": "int channel estimates averaged", "noise": "float noise variance",
+    "ridge": "float regularization", "name": NAME}
+_GAIN = {"target": "float the output level", "log": "bool track the gain in dB", "min_gain": "float smallest gain",
+    "max_gain": "float largest gain"}
+_WORD = {"sequence": "str the word (config/sequence)", "word": "int|str the word inline", "bits": "int its length",
+    "order": "str{msb,lsb} bit order"}
+
+declare("sync", "equalize", {"args": "dict the layout's params"})
+
+for _kind in ("timing", "carrier", "agc", "ofdm"):
+    declare("sync", _kind, {})
+
+declare_methods("timing",
+    oerder_meyr={"sps": SPS, **WINDOW, "bw": BW, "gate": GATE, "name": NAME, "clock": "float|bool track the clock",
+    "gpu": "bool on the GPU"},
+    mat={"sps": SPS, **WINDOW, "bw": BW, "delta": "float the energy search's step", "grid": "int instants a symbol",
+    "gate": GATE, "relock": "int windows off before it acquires again", "group": "int windows a batch",
+    "gpu": "bool on the GPU", "name": NAME},
+    known={"sps": SPS, "anchor": "str the preamble step whose find starts the grid"},
+    fixed={"sps": SPS, "offset": "int the first sample taken"},
+    mm={"alpha": "float loop gain", "interp": "int interpolation", "biphase": "bool Manchester symbols"},
+    gardner={"alpha": "float loop gain"},
+    tll={"sps": SPS, "bw": "float loop bandwidth, of the symbol rate", "damping": "float damping", "name": NAME,
+    "ted": "str{zx,el} the detector"})
+
+declare_methods("carrier",
+    mpower={"order": "int the power", "offset": "float the constellation's angle in it",
+    "constellation": "str the definition `offset` comes from", "shape": "str or a generated shape",
+    **WINDOW, "bw": BW, "gate": GATE, "relock": "int windows off before it acquires again", "name": NAME,
+    "acquire": "int symbols the acquisition searches", "group": "int windows a batch"},
+    dd={"constellation": "str! the points decided on", "window": "int symbols a window", "bw": BW, "name": NAME},
+    pilots={**LAYOUT, "data": "int data symbols a frame", "pilots": "any whether the layout's pilots are sent",
+    "lead": "float a position before the payload where the phase is 0", "name": NAME, "repeat": "bool the layout repeats",
+    "search": "any search for the frame start"},
+    ff={"window": "int symbols"},
+    costas={"bw": "float loop bandwidth, of the symbol rate", "order": "int 2, 4 or 8"},
+    none={})
+
+declare_methods("equalize",
+    ls={"constellation": "str! the points decided on", "taps": "int taps", **WINDOW, "iters": "int passes a window",
+    "blend": "float how much of a new window's taps", "gate": GATE, "name": NAME,
+    "blind": "bool constant modulus until the eye opens", "blind_iters": "int its passes",
+    "scramble": "dict what data symbols are turned by", "layout": "str|dict known symbols to train on",
+    "args": "dict the layout's params", "feedback": "int decision feedback taps", "data": "int data symbols a frame",
+    "repeat": "bool the layout repeats"},
+    dfe=_PROBES,
+    mlse={**_PROBES, "maxlog": "bool max-log soft output", "detector": "str{mlse,dfe} the detector"},
+    lms={"taps": "int taps", "mu": "float step size", "constellation": "str decisions after training",
+    "training": "str|list|dict the first outputs"},
+    cma={"taps": "int taps", "mu": "float step size"})
+
+declare_methods("agc",
+    agc={**_GAIN, "window": "float seconds an estimate spans", "mu": "any refused: the loop's setting"},
+    loop={**_GAIN, "mu": "float the loop's rate"},
+    peak={"target": "float the output level", "decay": "float how the peak falls"})
+
+declare_methods("ofdm",
+    cp={"map": "str|dict the resource map (or n_fft, n_cp)", "args": ARGS, "n_fft": "int FFT size", "n_cp": "int prefix",
+    **WINDOW, "snr": "float assumed SNR [dB]", "bw": BW, "gate": GATE, "name": NAME},
+    pilots={**MAP, "shifts": "int subcarriers searched either way", "window": "int symbols", "gate": GATE, "name": NAME},
+    frame={**MAP, "symbol": "int the reference symbol", "shifts": "int subcarriers searched", "gate": GATE,
+    "track": "int samples tracked either way", "bw": BW, "misses": "int before it searches again", "name": NAME},
+    preamble={**MAP, "shifts": "int subcarriers searched", "gate": GATE, "match": "float the signalling's match",
+    "track": "int samples tracked", "misses": "int before it searches again",
+    "select": "any which signalling is taken", "name": NAME},
+    word={**MAP, "words": "any! the words sent, frame by frame", "at": "int symbol", "frame": "int symbols a frame",
+    "gate": GATE, "start": "str the word frames start with", "name": NAME, "where": "any the cells",
+    "span": "int symbols a word", "values": "any the words' values"})
+
+declare_merged(
+    frame={"header": "str the physical header whose preamble", "layout": "str|dict or a layout's known symbols",
+    "args": "dict the layout's params", "template": "str{preamble,frame} the layout's part",
+    "scramble": "dict how the layout's frame is turned", **_WORD, "word": "int|str|list the word inline",
+    "sequences": "dict or named alternatives", "zc": "dict or a Zadoff-Chu set: length, roots, shifts",
+    "cpm": "str the modulation words are sent with", "sps": SPS, "trim": "int symbols cut off a CPM word",
+    "words": "bool publish the header's words", "gpu": "bool on the GPU", "name": NAME,
+    "threshold": "float the correlation a frame needs", "max_length": "int the longest frame",
+    "before": "int symbols of the frame before the word", "length": "int symbols a frame",
+    "segments": "int|str|list parts correlated apart (\"auto\", or where each ends)", "scale": "bool scale the symbols by the word",
+    "polarity": "bool match the inverted word too", "cfo": "any take off a frequency offset",
+    "classify": "list constellations told apart", "margin": "float how much better the best must be",
+    "min_symbols": "int to classify with", "count": "int frames published", "overlap": "bool a word inside a frame starts one",
+    "period": "int symbols between words", "slack": "int around the period", "first": "int the first symbol searched",
+    "best": "bool the best in each period", "search": "any carrier offsets searched", "confirm": "any frames to confirm"},
+    delimit={"header": "str the link header whose preamble word", **_WORD, "errors": "int bit errors allowed",
+    "name": NAME, "length": "int bits a frame", "keep": "bool give the word too",
+    "polarity": "bool match the inverted word too"},
+    align={"period": "int! items between markers", "markers": "any the markers", "pattern": "any or a pattern",
+    "unit": "int items a unit", "polarity": "bool find inverted ones too", "name": NAME,
+    "start": "str which marker starts", "publish": "any publish the frames", "check": "str|dict a check instead",
+    "ok": "float the share that must pass", "acquire": "int periods to lock", "threshold": "float match needed",
+    "misses": "int before it searches again", "stride": "int items between tries"},
+    puncture={"conv": "str! the punctured code", "window": "int bits a decision", "rotations": "bool try the turns"},
+    pilots={**MAP, "span": "list [early, late] channel spread", "snr": "float assumed SNR [dB]",
+    "neighbors": "int pilots a cell reads", "name": NAME},
+    squelch={"threshold_db": "float opens above", "hysteresis_db": "float closes this far below", "alpha": "float smoothing"},
+    quality={"constellation": "str the points (default: the detected)", "bits": "int bits a symbol",
+    "rate": "float code rate", "history": "int symbols kept", "minimum": "int needed", "name": NAME},
+    inversion={"header": "str a physical header's preamble", "sequence": "str or a complex sequence", "window": "int symbols",
+    "threshold": "float match needed", "evidence": "float to decide", "hold": "int symbols held", "name": NAME},
+    startstop={"sps": SPS, "data": "int data bits", "parity": "str parity", "stop": "float stop bits", "mark": "float mark level",
+    "name": NAME, "lead": "float transmit", "tail": "float transmit"},
+    runs={"unit": "list [shortest, longest] dot [s]", "on": "list mark lengths", "off": "list space lengths",
+    "smooth": "float smoothing", "window": "float seconds", "gate": GATE, "group": "int runs a step",
+    "history": "int runs kept", "name": NAME, "sps": SPS, "ramp": "float transmit ramp"})
+
+declare_steps("sync",
+    burst={"factor": "float detection over the floor", "win": "int samples smoothed", "min_s": "float shortest [s]",
+    "max_s": "float longest [s]", "percentile": "float the floor's", "history": "int samples kept",
+    "settle": "int samples before", "quiet": "float end of a burst", "tail": "int samples after",
+    "hop": "list transmit: carrier offsets cycled", **BURST_TX, "carriers": "list [{freq, width}]",
+    "plan": "str|dict the burst time plan", "gate": "str{energy,plan} what finds bursts", "origin": "float ticks",
+    "tol": "float timing tolerance [s]", "lock": "int bursts to lock", "margin": "float seconds around a slot",
+    "oversample": "float rate, in widths", "sps": "float samples a symbol", "pad": "float seconds kept around",
+    "cf": "float the plan's centre [Hz]"},
+    preamble={"sequence": "str the word", "word": "int|str inline", "bits": "int its length", "order": "str{msb,lsb} bit order",
+    "lead": "list bits before it", "repeat": "int samples it repeats with", "window": "int samples",
+    "search": "int|list samples searched", "gate": GATE, "offset": "int samples to the frame",
+    "correct": "bool take off the carrier offset", "name": NAME, "attach": "bool transmit it",
+    "map": "str|dict a resource map's symbols", "args": ARGS, "symbols": "int|list which of them"},
+    skip={"count": "int! bits left out at the start"},
+    beacon={"name": "str! the beacon definition (config/beacon)", "offset": "float carrier offset [Hz]",
+    "span": "float searched [Hz]", "resolution": "float step [Hz]", "acquire": "float seconds",
+    "lose": "int misses before it searches again", "gate": "float the primary's correlation a period needs",
+    "ident": "int the cell wanted (-1: the strongest)", "variant": "str the layout (auto: the secondary says)",
+    "scs": "float the subcarrier spacing [Hz], where the definition takes it",
+    "fc": "float the block's absolute frequency [Hz], where known", "pattern": "str the candidate blocks' pattern",
+    "confirm": "list the steps of the read that places the frame (\"$pci\", \"$nfft\", \"$back\", \"$block\": the cell's identity, the FFT size, the window's start, the block's items)"},
+    spread={"sequence": "str! a chip sequence or waveform set", "window": "int symbols an estimate takes",
+    "pair": "bool chips even on I, odd on Q (complex chips at half rate)"})

@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "DECT: what the identifier matches a measured signal against (2FSK or GFSK or GMSK, 1.152 MBd, 1.728 MHz wide);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "ETSI EN 300 175-2",
   "title": "DECT",
   "features": {

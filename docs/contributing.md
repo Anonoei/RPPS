@@ -23,7 +23,7 @@ its page in `zensical.toml`'s nav (the build prints the list).
 ```
 git clone https://github.com/Anonoei/RPPS && cd RPPS
 python tools/builder.py -s        # pip install -e ".[dev]"
-python tools/builder.py -c        # build the C++ kernels in place (C++17; RPPS_BUILD_JOBS files at once)
+python -m rpps build               # build the C++ kernels in place (C++17; RPPS_BUILD_JOBS files at once)
 python tools/builder.py -t        # pytest
 ```
 
@@ -53,7 +53,7 @@ projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 
 data/                captures (git-ignored)
 tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
                      benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
-                     finder, effort, lte, parallel, gpu, resample, catalogue), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
+                     finder, effort, lte, parallel, wgpu, resample, catalogue), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
                      (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
 setup.py             builds the native module and copies config/
 ```
@@ -66,7 +66,7 @@ the new curves. Run it after touching a decoder or its kernel.
 **Crashes:** `python tools/fuzz.py --cases 1000 --jobs 8` gives damaged signals to the blind and receive tools, which
 must answer or raise an error they mean to. A failure prints the seed that repeats it.
 
-`python -m rpps` has `ls`, `show <ref>`, `check <ref>`, `steps`, `schema`, `rx`, `tx`, `survey`, `profile`, `solve` and
+`python -m rpps` has `ls`, `show <ref>`, `check <ref>`, `steps`, `schema`, `rx`, `tx`, `survey`, `identify` and
 `fmt`. In code,
 `rp.load("<resource>/<name>", **params)` loads any definition.
 
@@ -76,22 +76,52 @@ must answer or raise an error they mean to. A failure prints the seed that repea
 - **A definition** (constellation, code, scrambler, pulse, CRC, sequence, header, table, profile): a JSON file in
   `config/<resource>/` (the folder says what it is) with `type`, `comment` and `ref`; `python -m rpps ls <resource>` to see it,
   `python -m rpps fmt --check` for style.
+- **What runners ask of an operator** is declared on `rpps.base.Pipe` and `Stage` with defaults (`CONTROLS` and
+  `control`, `mark_frame`, `pos_rate`, `EMITS`, `BATCH`, `SCOPE`, `params_snapshot`...): override what applies.
 - **An implementation** (a code type, a sync method): put it in its category's package (`rpps.base`, The rule); subclass
   `Pipe`, `Stage` or `BitStage` with `CATEGORY`, `takes` and `SCOPE`; register its loader and its profile step
   (`rp.profile.steps.register_step`, `register_sync_method`), or name any `Stage` by module path in a profile
-  (`{"signal": "class", "class": "mypkg.Gain", "args": {...}}`). A code type subclasses `code.types._code._code` and defines
+  (`{"signal": "class", "class": "mypkg.Gain", "args": {...}}`). A code type subclasses `code.CodeType` and defines
   `_decode(x, ...) -> (output, errors per codeword or None)`, keeping nothing of the call on itself. Write Python first
   with a block-cut test; move hot loops to C++ after.
-- **A step key** (a new setting a builder reads): declare it (`rpps/profile/steps/_keys.py`: `"<type>[!] help"`, "!" when
-  a step needs it; your own registrations take `keys=`). The tests run strict: a builder reading a key its kind or method
-  does not declare fails them.
-- **A definition key** likewise: `rpps/_definition_keys.py`, with `"!"` only where the loader cannot do without it.
+- **A step key** (a new setting a builder reads): declare it in the same module as the builder, at its end
+  (`declare_steps`, `declare_methods`, `declare_merged`: `"<type>[!] help"`, "!" when a step needs it; your own
+  registrations take `keys=`). The tests run strict: a builder reading a key its kind or method does not declare fails
+  them.
+- **A definition key** likewise: `_config.declare_definition` beside the `register_domain` of its loader, with `"!"`
+  only where the loader cannot do without it.
 - **A sync estimator:** block operations over windows at absolute positions, tracked by `sync.track`. A per-sample loop is
   second class, chosen by name in `defaults`.
 - **A signal:** a profile, which should need no new operator code ([Profiles](guide/profiles.md)).
 - **A source:** subclass `Source`, say what representation and sync it gives, set its rates and each block's position.
 - **Branches:** `data + rp.Tee(a=..., b=...)` runs each branch in its own stream (FM stereo L+R and L-R); profiles stay one chain.
 
+
+### What each addition touches
+
+| Adding | Files |
+|---|---|
+| a definition | `config/<resource>/<name>.json` |
+| a kind of definition, or a key of one | its loader's module (loader, `declare_definition`, `register_domain`) |
+| a code type | `src/rpps/code/types/<name>.py` (`CodeType`, `@register`), its import in `code/types/__init__.py`, its keys in `code/serial.py` |
+| a step kind or sync method | the operator in its package; builder and keys in one `rpps/profile/steps/` module |
+| a kernel | `csrc/rpps_native/<package>/<name>.cpp`, a `units/` include, `core/module.cpp`; the Python loop stays beside its caller (Native kernels) |
+| a device form | the operator (`device_form`) and the backend in `rpps/_gpu/webgpu/` (Device kernels) |
+| something runners ask of operators | a default on `rpps.base.Pipe` or `Stage`, then the overrides |
+
+A stage's block-cut test uses `tests/support/blocks.py` (`run` over `cuts(n)`): the same output for any cut.
+
+## Design rules
+
+For new and changed code. `tests/unit/policy/test_encapsulation.py` checks the first (and that packages don't come to
+need each other), with a list of what broke it when it was written: the list only shrinks.
+
+1. Nothing outside a class reads or writes its `_names`, and nothing outside a package imports its `_names` (the root
+   `rpps._*` helpers are everyone's).
+2. What a caller asks of an operator is declared on `Pipe` or `Stage` with a default, not looked for with `getattr`.
+3. What a stream leaves behind lives in `new_state` or `ctx`, never on the operator.
+4. A key is declared beside the code that reads it where registration allows it (`keys=`).
+5. A function of several phases sharing mutable locals becomes a class.
 
 ## Native kernels
 
@@ -155,8 +185,10 @@ The GPU is reached through wgpu-py (`pip install -e ".[dev,gpu]"`), which uses t
 or Metal: no CUDA or ROCm. wgpu is an optional extra; nothing imports it until a device is asked for.
 
 - **Layout.** `rpps._gpu` documents the operations a backend gives; `rpps/_gpu/webgpu/` is the one backend, a `.wgsl`
-  file beside the Python that runs it. Callers (`rpps.symbol.kernels`, `rpps.code.kernels`, `rpps.sync`,
-  `rpps.signal.fftbank`) keep their host path, the reference.
+  file beside the Python that runs it. Callers (`rpps.symbol.kernels`, `rpps.code.kernels`, `rpps.sync`) keep
+  their host path, the reference.
+- **A step over many channels** (`rpps.parallel.Channels`) runs on the device when its operator declares a
+  `device_form` beside its host code (`rpps.base.device`); a new one needs nothing outside the operator and the backend.
 - **Single precision** throughout: tests compare decisions where the host converges, frame failures at the waterfall
   within a margin. WGSL has no 64-bit integers or doubles; instants are two words of 32.32 fixed point. Its `sin` and
   `cos` are inexact, so twiddles and phase lines come from the host.
@@ -165,10 +197,12 @@ or Metal: no CUDA or ROCm. wgpu is an optional extra; nothing imports it until a
 - **One submission, one wait:** each costs far more than a small dispatch, so what an operation reads goes in the
   submission of its dispatches (`Core.run(steps, reads=...)`). Its tuning numbers are in `rpps/_gpu/settings.py`.
 - **Measure a shader change against the old one.** Keeping values in private arrays to avoid recomputing them made the
-  demapper up to three times slower on an integrated GPU.
+  demapper up to three times slower on an integrated GPU, and dropping a branch that was always taken from the filter
+  made a whole chain 6-12% slower on another. `python tools/bench_wgpu.py --check` times the whole receivers on every GPU
+  of the machine; run it on discrete and integrated GPUs of more than one.
 - **Bind groups** are cached by buffer identity only for buffers the backend keeps (`Core.step`): a stream's own are
   freed, and Python reuses their ids.
-- Measure with `python tools/bench_gpu.py` (per kernel, host against device, by batch size) and
+- Measure with `python tools/bench_wgpu.py` (whole receivers and each kernel, host against device) and
   `python tools/bench_parallel.py 64 4 --gpu --batch 16` (the DVB-S2 region end to end), on an idle machine: the host
   side uses every core, so a busy one flatters the GPU.
 
@@ -221,13 +255,12 @@ The analysis tests have a folder for each part of `rpps.analysis`, so a change r
 | Changed in `src/rpps/analysis/` | Run in `tests/unit/analysis/` |
 |---|---|
 | `burst/` | `burst` |
-| `code/` | `code`, `identify`, `signal_profile` |
-| `framing/` | `framing`, `identify`, `signal_profile` |
-| `identify/`, `catalogue.py` | `identify`, `signal_profile` |
-| `modulation/` | `modulation`, `signal_profile` |
-| `sequence/` | `sequence`, `identify`, `signal_profile` |
-| `spectrum/` | `spectrum`, `identify`, `signal_profile` |
-| `signal_profile/` | `signal_profile` |
+| `code/` | `code`, `identify` |
+| `framing/` | `framing`, `identify` |
+| `identify/`, `catalogue.py` | `identify` |
+| `modulation/` | `modulation`, `identify` |
+| `sequence/` | `sequence`, `identify` |
+| `spectrum/` | `spectrum`, `identify` |
 
 A change to a C++ kernel the analysis uses also runs `tests/unit/native/test_analysis.py`.
 

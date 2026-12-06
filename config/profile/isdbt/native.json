@@ -15,7 +15,7 @@
   ],
   "ref": "ARIB STD-B31 V2.2-E1",
   "tags": ["isdb-t"],
-  "blind": false,
+  "identify": false,
   "params": {
     "mode": {
       "default": "3",
@@ -49,7 +49,7 @@
     "partial_differential": {"default": false, "type": "bool", "comment": "the partial-reception segment is DQPSK"},
     "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
   },
-  "requires": {"baud": "512e6/63/mode.n", "Fs": "512e6/63", "bw": "5.575e6", "min_samples": "Fs*0.7"},
+  "requires": {"baud": "512e6/63/mode.n", "Fs": "512e6/63", "bw": "5.575e6", "min_bw": "bw/4", "min_samples": "Fs*0.7"},
   "define": {
     "grid_args": {
       "cp": {"expr": "mode.n//guard.d"},

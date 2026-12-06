@@ -2,9 +2,9 @@
 
     python projects/atsc/atsc_monitor.py                                    # then open http://127.0.0.1:8035/
     python projects/atsc/atsc_monitor.py --remote tcp://HOST:5555     # the HackRF of a pysdrlib server
-    python projects/atsc/atsc_monitor.py --radio uhd                         # the local B210
+    python projects/atsc/atsc_monitor.py --radio b210                        # the local B210
     python projects/atsc/atsc_monitor.py --channels 19 20 35                # only sweep these
-    python projects/atsc/atsc_monitor.py --replay data/atsc/atsc35_6s.cf64 --replay-channel 35 --replay-cf 604 --replay-speed 0.5    # a capture as the air
+    python projects/atsc/atsc_monitor.py --replay data/atsc/atsc35_6s.cf32 --replay-channel 35 --replay-cf 604M --replay-speed 0.5    # a capture as the air
 
 What it does. A sweep tunes each TV channel (lower edge + 8 MHz, 20 MS/s) and measures the pilot; channels with a pilot are probed: a 2.5 s capture goes through the streaming receiver (atsc_rx.py) and the
 page shows each station's SNR (on the segment syncs), the share of Reed-Solomon codewords it corrects, and its virtual channels (PSIP names, streams from the PAT / PMT). "Watch" gives the radio to one channel:
@@ -31,9 +31,13 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
+from pysdrlib import units
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import mhz, seconds  # noqa: E402
 import atsc_live as live  # noqa: E402
 import atsc_rx  # noqa: E402
 import radio_io  # noqa: E402
@@ -347,10 +351,9 @@ class Watch:
                 self.dip_at = now
         elif now - self.dip_at >= self.AFTER_S:
             self.dip_at = None; self.dumps += 1
-            data = np.concatenate(list(self.ring)); name = os.path.join(os.path.dirname(HERE), "..", "data", "atsc", f"dip_ch{self.ch}_{time.strftime('%H%M%S')}.cf64")
-            name = os.path.normpath(name)
+            data = np.concatenate(list(self.ring)); name = HERE.parents[1]/"data"/"atsc"/f"dip_ch{self.ch}_{time.strftime('%H%M%S')}.cf32"
             def save():
-                data.tofile(name); self.mon.log("watch", f"yield dip: {len(data)/FS:.1f} s of raw samples saved to {name} (centre {live.centre(self.ch)/1e6:.3f} MHz, lower edge {live.lower_edge(self.ch)} MHz, {FS/1e6:.0f} MS/s)")
+                capture_file.save(name, data, FS, live.centre(self.ch)); self.mon.log("watch", f"yield dip: {len(data)/FS:.1f} s of raw samples saved to {name} (centre {units.format(live.centre(self.ch), 'Hz', precision=3, prefix='M')}, lower edge {live.lower_edge(self.ch)} MHz, {units.format(FS, 'S/s', precision=0, prefix='M')})")
             threading.Thread(target=save, daemon=True).start()
 
     def _spectrum(self, b):
@@ -491,17 +494,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     live.radio_io.add_radio_args(ap)
     ap.add_argument("--replay", metavar="CF64", help="a capture file as the air instead of a radio (complex64, 20 MS/s)")
-    ap.add_argument("--replay-channel", type=int, default=35); ap.add_argument("--replay-cf", type=float, default=604.0, help="the capture's centre [MHz]"); ap.add_argument("--replay-speed", type=float, default=1.0)
+    ap.add_argument("--replay-channel", type=int, default=35); ap.add_argument("--replay-cf", type=mhz, default=604.0, help="the capture's centre [Hz, as 409M]"); ap.add_argument("--replay-speed", type=float, default=1.0)
     ap.add_argument("--channels", type=int, nargs="+", help="channels to sweep (default: VHF 7-13 and UHF 14-36)")
     ap.add_argument("--height", type=int, default=720, help="video height after the re-encode")
     ap.add_argument("--dump-ts", metavar="FILE", help="write the transport packets fed to ffmpeg to FILE (debugging; overwritten at each watch)")
-    ap.add_argument("--no-dip-dump", action="store_true", help="do not save raw samples (data/atsc/dip_*.cf64, 4 s before and 2 s after a dip of the Reed-Solomon yield; at most 3 per watch)")
-    ap.add_argument("--probe-every", type=float, default=120.0)
+    ap.add_argument("--no-dip-dump", action="store_true", help="do not save raw samples (data/atsc/dip_*.cf32, 4 s before and 2 s after a dip of the Reed-Solomon yield; at most 3 per watch)")
+    ap.add_argument("--probe-every", type=seconds, default=120.0)
     ap.add_argument("--host", default="127.0.0.1"); ap.add_argument("--port", type=int, default=8035)
     a = ap.parse_args(argv)
     radio = live.ReplayRadio(a.replay, a.replay_channel, a.replay_cf, a.replay_speed) if a.replay else live.Radio(a.remote, a.radio, a.channels, a.serial, a.label, "RPPS atsc_monitor")
     mon = Monitor(radio, a.channels or live.CHANNELS, a.probe_every, a.height, a.dump_ts, not a.no_dip_dump)
-    page = lambda: open(os.path.join(HERE, "atsc_monitor.html"), "rb").read() # read per request: a reload picks up edits
+    page = lambda: (HERE/"atsc_monitor.html").read_bytes() # read per request: a reload picks up edits
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(mon, page)); srv.allow_remote = a.host not in ("127.0.0.1", "localhost", "::1"); srv.daemon_threads = True
     print(f"atsc monitor: http://{a.host}:{a.port}/  ({radio.name}, channels {len(mon.channels)})", flush=True)
     try:

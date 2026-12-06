@@ -24,8 +24,8 @@ What is in each part of RPPS, and what is not yet.
     - [X] Equalizers: block least squares (decision directed or blind), OFDM pilots and cyclic prefix; LMS and CMA as loops
     - [X] Per-burst acquisition (`sync.Burst`: each burst a stream of its own; `sync.Bursts`: many carriers, placed by a time plan), preambles (`sync.Preamble`: known waveform or Schmidl-Cox, carrier offset)
     - [X] Tone / pilot PLL (`sync.ToneLock`: FM stereo, ATSC pilot)
-    - [X] LTE cell search and resource grid (`grid.lte`: PSS/SSS, sample-clock tracking, channel of each antenna port)
-    - [X] NR cell search and SS/PBCH tracking through LEO Doppler and Doppler rate (`grid.nr`)
+    - [X] LTE and NR cell search and tracking by a definition (`sync.Beacon`, `config/beacon`: PSS/SSS as sequences, their places a resource map; LTE half-frames, sample-clock tracking; NR SS/PBCH blocks through LEO Doppler and Doppler rate, the frame placed by a PBCH read)
+    - [X] LTE and NR downlinks to SIB1 by generic steps (`lte/downlink`, `nr/downlink`: resource maps, a port estimator, scramblers, codes, headers, `try` over hypotheses, driven by controls)
     - [X] A snapshot lock for programs that seek and retune (`sync.Lock`: find once, follow any later block, say when stale)
     - [X] Known-symbol layouts: decision feedback and sequence estimation on probes, pilots, training
     - [X] Pattern search over delay, frequency and drift; delay and frequency tracking of continuous codes
@@ -96,15 +96,15 @@ What is in each part of RPPS, and what is not yet.
     - [X] Generic operators for amateur, land mobile, HF, satellite and broadcast signals (`python -m rpps ls profile`)
     - [ ] The rest: [Systems without a profile](#systems-without-a-profile)
 - [X] [Parallel](https://github.com/Anonoei/RPPS/tree/main/src/rpps/parallel): a profile's per-frame work on threads or processes, batch kernels
-    - [X] GPU (WebGPU through wgpu-py): LDPC, BCH, demapping, the front, FFTBank
+    - [X] GPU (WebGPU through wgpu-py): LDPC, BCH, demapping, the front
     - [ ] CUDA / ROCm backend for compute hardware (the same operations, `rpps._gpu`; the CuPy kernels are in git history before
       the move to WebGPU)
     - [ ] FPGA backend
 - [X] [Analysis](https://github.com/Anonoei/RPPS/tree/main/src/rpps/analysis): blind survey and identification of unknown signals
-    - [X] Signals in a capture (`survey`, `find_signals` read by level, a streaming `Finder`, `measure_band`), symbol rate, modulation (PSK/QAM/APSK, FSK index, CPM/SOQPSK offline), OFDM and its pilots, TDMA bursts, their kinds and their time plan
+    - [X] Signals in a capture (`survey` read by level, a streaming `Finder`, `measure_band`), symbol rate, modulation (PSK/QAM/APSK, FSK index, CPM/SOQPSK offline), OFDM and its pilots, TDMA bursts, their kinds and their time plan
     - [X] Codes (hard or soft): convolutional (mother code, puncturing, RSC and turbo, TCM), linear block, Reed-Solomon, polar, quasi-cyclic LDPC (generator and sparse checks); scramblers, interleavers, frame markers
     - [X] CRCs: generator, init, xorout and coverage from frames (`framing.crc`); header fields (`framing.fields`); randomness (NIST SP 800-22)
-    - [X] Step by step through a receive chain to a profile, or what is still unsolved (`analysis.profile`, `rpps solve`)
+    - [X] Step by step through a receive chain to a profile, or what is still unsolved (`analysis.profile`, `rpps identify`)
     - [X] Naming by evidence: a profile's own checks verify it, a deeper profile only when its layers do; one signal over
       the survey's pieces (spread spectrum, OFDM); FSK, pulse and OFDM signals by the shipped profile that decodes them;
       other readings of a lock no code fits; a drifting carrier (Doppler rate) measured and taken off
@@ -121,8 +121,8 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
 - **Waves and sync:** a burst step in a parallel region; a preamble `offset` with known timing `anchor` (the grid lands
   off); transmitting
   the branch profiles whose branch step has no `"tx"` (OFDM training, difference words and shared symbols, branches
-  after a burst step, GSM's bursts; `dmr/voice`'s link control parity row; the grid profiles, for which `grid.lte.tx`
-  and `grid.nr.tx` are test transmitters); NR in FR2,
+  after a burst step, GSM's bursts; `dmr/voice`'s link control parity row; `lte/downlink` and `nr/downlink`, for which
+  `tests/support/gridref` holds the test transmitters); NR in FR2,
   several code blocks a transport block, multiple antenna ports; LTE beyond SIB1 (unicast DCI formats, multiple code
   blocks, TDD special subframes, extended prefix), cells of one N_ID2 and frame timing on a carrier; `lte/downlink` in
   real time at 15.36 MS/s in short blocks (pipelined, it keeps up from blocks of about 17 ms; the trunk and branches
@@ -130,6 +130,8 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
   estimator for staggered signals, fractionally spaced block equalization; joint synchronization of several antennas
   and multi-channel sources; the DVB-S sync bytes, 802.11b SFD and DVB-S2 SOF as `sequence/word`; matched filter
   fused with Oerder & Meyr.
+- **Message positions:** what a bit alignment drops before its first lock is not counted, so such profiles'
+  messages are early by that much (`gps/l1ca`, `dvbs/qpsk`).
 - **Blind analysis:** a rate k/n and K > 7 convolutional scan; payload signatures (GSE, MPE/ULE, Ethernet, CCSDS TM
   / AOS, AX.25) in `framing.payload`; chirp / CSS; the analog and VSB kinds in `waveform.classify`; multipath and ISI
   diagnosis; a symbol map search for block and product codes in `identify`; a duo-binary turbo constituent; Reed-Muller;
@@ -164,7 +166,7 @@ code family, MIMO or CPM, is fine). Correct first, then measured.
 
 Not checked against the system's text; writing one may show something missing.
 
-- **Land mobile, paging, maritime:** P25 phase 1 voice and phase 2, VDL2, TETRA, MPT1327, DSC, FLEX, FX.25, DECT,
+- **Land mobile, paging, maritime:** P25 phase 1 voice, phase 2 signalling and voice (`p25/phase2` reads the slots), VDL2, TETRA, MPT1327, DSC, FLEX, FX.25, DECT,
   Bluetooth BR and LE Coded.
 - **HF:** MIL-STD-188-110 (the 2400 bit/s short-interleave data layout ships), STANAG 4285, HFDL, ALE 2G and 3G,
   Olivia.

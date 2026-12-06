@@ -130,7 +130,7 @@ jobs:
       - run: python -m pip install --upgrade pip build
       - name: Build sdist, then the wheel from the sdist
         run: python -m build
-      - name: Wheel carries the definitions
+      - name: Wheel carries the definitions, guides and examples
         run: |
           python - <<'PY'
           import glob, zipfile, tarfile
@@ -140,6 +140,8 @@ jobs:
               n = sum(1 for f in files if "config/" in f and f.endswith(".json"))
               print(name, n, "definitions")
               assert n > 40, f"{name} is missing config/"
+              for want in ("docs/guide/definitions.md", "examples/quickstart.py"):
+                  assert any(f.endswith(want) for f in files), f"{name} is missing {want}"
           PY
       - name: Install into a clean environment and run the examples
         run: |
@@ -149,6 +151,8 @@ jobs:
           /tmp/clean/bin/python "$GITHUB_WORKSPACE/examples/quickstart.py"
           /tmp/clean/bin/python "$GITHUB_WORKSPACE/examples/list_definitions.py" > /dev/null
           /tmp/clean/bin/python -c "import rpps, sys; assert 'matplotlib' not in sys.modules"
+          /tmp/clean/bin/rpps docs definitions > /dev/null
+          /tmp/clean/bin/rpps new crc/mine --from crc32_mpeg2 --dir /tmp/mine
 
   docs:
     # Same build as deploy-docs (strict), so a broken docstring cross-reference or snippet path fails the pull request

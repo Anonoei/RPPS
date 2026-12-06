@@ -70,6 +70,7 @@ from ..errors import ConfigError
 from ..base.control import publish, anchor, emit
 
 class Header(Pipe):
+    STREAM_FLAGS = ("_start",)
     CATEGORY = Category.LINK
     SCOPE, SCOPE_NEEDS = FRAME, ("length",) # A frame's own header and payload, when a control gives its length
     EMITS = True # Every frame, good or failed, is a message (rpps.profile.message)
@@ -88,16 +89,26 @@ class Header(Pipe):
         self.crc = None if crc is None else _crc(crc)
         self.fcs_if = None # An expression over the fields: the frames that carry the FCS (None: all)
         self.fcs_header = True # The FCS covers the header too
+        mask = None # Bits XORed onto the FCS as sent (a check that says something by it: LTE's PBCH tells its ports so)
         if isinstance(fcs, dict):
-            if set(fcs) - {"crc", "if", "over"} or "crc" not in fcs or fcs.get("over", "frame") not in ("frame", "payload"):
+            if set(fcs) - {"crc", "if", "over", "mask"} or "crc" not in fcs or fcs.get("over", "frame") not in ("frame", "payload"):
                 raise ConfigError(f"header {name}: fcs is a crc name or {{\"crc\": ..., \"if\": ..., "
-                                  f"\"over\": \"frame\" | \"payload\"}}, not {fcs}")
+                                  f"\"over\": \"frame\" | \"payload\", \"mask\": bits or a number}}, not {fcs}")
+            mask = fcs.get("mask")
             self.fcs_header = fcs.get("over", "frame") == "frame"
             if framed and fcs.get("if") is not None:
                 raise ConfigError(f"header {name}: a framed header's FCS is on every frame")
             fcs, self.fcs_if = fcs["crc"], fcs.get("if")
         self.fcs = None if fcs is None else _crc(fcs)
         self.fcs_bits = 0 if self.fcs is None else self.fcs.width
+        self._affine = {} # (message bits -> the FCS as a matrix, `passes`)
+        self.fcs_mask = None
+        if mask is not None:
+            w = self.fcs_bits
+            bits = [(int(mask) >> (w - 1 - i)) & 1 for i in range(w)] if isinstance(mask, int) else list(mask)
+            if len(bits) != w:
+                raise ConfigError(f"header {name}: the fcs mask is {w} bits (as long as the check), not {len(bits)}")
+            self.fcs_mask = np.array(bits, bool)
         self.check_name = fcs or crc # The check behind a message's crc_ok (Message.check)
         self.payload = payload
         self.framed = bool(framed)
@@ -208,8 +219,8 @@ class Header(Pipe):
         vals = self.payload_values(body, fields) if ok is not False else None
         frame = parts = None
         if held is not None:
-            h = self._wire(held, self.order == "lsb")
-            t = self._wire(tail, self.payload_lsb) if tail is not None and len(tail) else np.zeros(0, bool)
+            h = self.wire_order(held, self.order == "lsb")
+            t = self.wire_order(tail, self.payload_lsb) if tail is not None and len(tail) else np.zeros(0, bool)
             frame = np.concatenate((h, np.asarray(body, bool), t))
             parts = {"header": (0, len(h)), "payload": (len(h), len(body))}
             if len(t):
@@ -221,7 +232,7 @@ class Header(Pipe):
         return bool(_config.evaluate(expr, {**values, **fields}, f"header {self.name} where"))
 
     @staticmethod
-    def _wire(bits, lsb):
+    def wire_order(bits, lsb):
         """Bits sent least significant first in each byte, as bytes most significant bit first (a last part byte kept)"""
         bits = np.asarray(bits).astype(bool)
         if not lsb:
@@ -259,12 +270,43 @@ class Header(Pipe):
         scope = {**fields, "length": self.length} if self.length is not None else fields
         return int(_config.evaluate(self.payload, scope, f"header {self.name}"))
 
+    def _masked(self, check):
+        """The FCS as sent: the check sequence with the mask XORed on"""
+        check = np.asarray(check, bool)
+        return check if self.fcs_mask is None else check ^ self.fcs_mask
+
     def frame_fcs(self, fields):
         """The FCS bits this frame carries (`fcs` with an "if": only some frames do)"""
         if self.fcs is None or (self.fcs_if is not None and not _config.evaluate(
                 self.fcs_if, {k: v for k, v in fields.items() if not isinstance(v, (list, dict))}, f"header {self.name}")):
             return 0
         return self.fcs_bits
+
+    def screens(self, n):
+        """Whether `passes` says of n bits, a frame each, which could check: a header of fixed size and its FCS, nothing
+        after them but a payload of fixed size, the check over both (or all payload)"""
+        p = self._fixed_payload()
+        return (self.fcs is not None and self.fcs_if is None and self.crc is None and not self.framed and not len(self.preamble)
+                and self.header_bits is not None and p is not None and not self.payload_lsb
+                and (not p or self.fcs_header or not self.header_bits) and n == self.header_bits + p + self.fcs_bits)
+
+    def _fixed_payload(self):
+        """The payload's bits where the definition says a number of them, else None"""
+        v = str(self.payload)
+        return int(v) if v.isdigit() else None
+
+    def passes(self, rows):
+        """Of rows of bits (W, n; `screens(n)`), which have the FCS their message asks for"""
+        k = self.header_bits + self._fixed_payload()
+        got = self._affine.get(k)
+        if got is None: # (a CRC is affine in its message: its check of no bits, and what each bit adds to it)
+            zero = np.asarray(self.fcs.field(np.zeros(k, bool)), bool)
+            G = np.array([np.asarray(self.fcs.field(row), bool) ^ zero for row in np.eye(k, dtype=bool)], np.float32)
+            got = self._affine[k] = (G, zero)
+        G, zero = got
+        rows = np.asarray(rows).astype(bool)
+        check = ((rows[:, :k].astype(np.float32) @ G).astype(np.int64) & 1).astype(bool) ^ zero
+        return (self._masked(check) == rows[:, k:]).all(axis=1)
 
     # ---- receive
 
@@ -394,7 +436,7 @@ class Header(Pipe):
                 if len(st.tail) < st.fb:
                     break
                 covered = np.concatenate((st.held, st.body)) if self.fcs_header else st.body
-                good = np.array_equal(self.fcs.field(covered), st.tail)
+                good = np.array_equal(self._masked(self.fcs.field(covered)), st.tail)
                 body = self._bytes_order(st.body) # (the FCS is over the bits as sent)
                 if good:
                     out.append(body)
@@ -452,7 +494,7 @@ class Header(Pipe):
             hdr = self.build(v)
             head = np.concatenate((self.preamble, hdr))
             covered = np.concatenate((hdr, payload)) if self.fcs_header else payload
-            tail = np.zeros(0, bool) if not self.frame_fcs(v) else self.fcs.field(covered)
+            tail = np.zeros(0, bool) if not self.frame_fcs(v) else self._masked(self.fcs.field(covered))
             anchor(data.meta, self, at, n_out)
             publish(data.meta, self, {**v, "bits": len(payload)}, at=at, out=n_out + len(head), span=len(payload))
             whole = len(hdr) + len(payload) + len(tail) + len(pad)

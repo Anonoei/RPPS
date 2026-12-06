@@ -11,7 +11,7 @@ A schema is a list of fields, read in order from the bits (most significant bit 
                                                                "*": the group's whole bytes left; on build, the value's);
                                                                "reverse": true for an address sent low octet first
     {"name": "call", "type": "text", "bytes": 6, "shift": 1}   ASCII, each byte shifted right `shift` bits (AX.25), stripped;
-                                                               "encoding": "dvb": EN 300 468 annex A (a table byte first);
+                                                               "encoding": "prefixed": a first byte names the character set (EN 300 468 annex A);
                                                                "order": "lsb" on a bytes or text field: each byte sent
                                                                least significant bit first (the field's own key only)
     {"name": "freq", "type": "bcd", "bits": 32, "scale": 10}   BCD digits, then scale/offset; "mjd": a date ("2026-11-26"),
@@ -81,8 +81,8 @@ class Schema:
                 raise ConfigError(f"{name}: field {f['name']} needs 'bits'")
             if kind in ("time", "mjd") and ("scale" in f or "offset" in f or "enum" in f):
                 raise ConfigError(f"{name}: field {f['name']} ({kind}) takes no scale, offset or enum")
-            if f.get("encoding", "ascii") not in ("ascii", "dvb") or ("encoding" in f and kind != "text"):
-                raise ConfigError(f"{name}: field {f['name']}: encoding (ascii or dvb) is a text field's")
+            if f.get("encoding", "ascii") not in ("ascii", "prefixed") or ("encoding" in f and kind != "text"):
+                raise ConfigError(f"{name}: field {f['name']}: encoding (ascii or prefixed) is a text field's")
             if kind not in BITS_KINDS and "bytes" not in f and "fields" not in f:
                 raise ConfigError(f"{name}: field {f['name']} ({kind}) needs 'bytes'")
             if f.get("order", order) not in ("msb", "lsb"):
@@ -215,8 +215,8 @@ class Schema:
                 data = np.packbits(seg.astype(np.uint8), bitorder="little" if f.get("order") == "lsb" else "big").tobytes()
                 if kind == "bytes":
                     vals[name] = data[::-1] if f.get("reverse") else data
-                elif f.get("encoding") == "dvb":
-                    vals[name] = dvb_text(data).rstrip(" \0")
+                elif f.get("encoding") == "prefixed":
+                    vals[name] = prefixed_text(data).rstrip(" \0")
                 else:
                     sh = int(f.get("shift", 0))
                     vals[name] = bytes(c >> sh for c in data).decode("ascii", "replace").rstrip(" \0")
@@ -292,8 +292,8 @@ class Schema:
                 out.append(np.array([(raw >> int(i)) & 1 for i in idx], dtype=bool))
                 scope[name] = v
             else:
-                if kind == "text" and f.get("encoding") == "dvb":
-                    data, pad = (v if isinstance(v, bytes) else dvb_bytes(str(v))), b"\0"
+                if kind == "text" and f.get("encoding") == "prefixed":
+                    data, pad = (v if isinstance(v, bytes) else prefixed_bytes(str(v))), b"\0"
                 elif kind == "text":
                     sh = int(f.get("shift", 0))
                     data, pad = bytes((c << sh) & 0xFF for c in str(v).encode("ascii")), bytes([(32 << sh) & 0xFF])
@@ -319,9 +319,9 @@ class Schema:
         """What a field's "tx" sees: the fields so far, the group's values given (lists too), its groups' lists (empty when
         not given) and its sized groups' bytes"""
         env = {**{k: v for k, v in values.items() if not isinstance(v, dict)}, **scope, "left": 0}
-        for g in fields: # (a DVB text's bytes, for its length)
-            if g.get("encoding") == "dvb" and isinstance(values.get(g["name"]), str):
-                env[g["name"]] = dvb_bytes(values[g["name"]])
+        for g in fields: # (a prefixed text's bytes, for its length)
+            if g.get("encoding") == "prefixed" and isinstance(values.get(g["name"]), str):
+                env[g["name"]] = prefixed_bytes(values[g["name"]])
         for g in fields:
             if "fields" not in g or ("if" in g and not _config.evaluate(g["if"], env, self.name)):
                 continue
@@ -373,8 +373,8 @@ def mjd_of(date):
     import datetime
     return (datetime.date.fromisoformat(date) - datetime.date(1858, 11, 17)).days
 
-def dvb_text(data):
-    """A DVB string (EN 300 468 annex A): a first byte below 0x20 names its table (latin-1 stands in for ISO 6937, the
+def prefixed_text(data):
+    """A prefixed string (as EN 300 468 annex A): a first byte below 0x20 names its table (latin-1 stands in for ISO 6937, the
     default); emphasis codes go, 0x8A is a line break"""
     data = bytes(data)
     if not data:
@@ -396,8 +396,8 @@ def dvb_text(data):
     except LookupError:
         return data.decode("latin-1")
 
-def dvb_bytes(text):
-    """A DVB string's bytes: as they are when printable ASCII, else UTF-8 after its table byte (0x15)"""
+def prefixed_bytes(text):
+    """A prefixed string's bytes: as they are when printable ASCII, else UTF-8 after its table byte (0x15)"""
     if all(0x20 <= ord(c) < 0x7F for c in text):
         return text.encode("ascii")
     return b"\x15" + text.encode("utf-8")

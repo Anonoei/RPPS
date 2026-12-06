@@ -61,7 +61,9 @@ Other decoding behaviour worth knowing:
   aliased onto its mirror); it times from 1 sample a symbol.
 """
 import contextlib
-import os
+from contextvars import ContextVar
+
+from . import _env
 
 LEVELS = ("fast", "balanced", "max")
 
@@ -82,47 +84,50 @@ def _check(level):
         raise ValueError(f"effort is one of {LEVELS}, not {level!r}")
     return level
 
-_level = _check(os.environ.get("RPPS_EFFORT", "balanced"))
+_level = _check(_env.get("RPPS_EFFORT", "balanced"))
+
+_local = ContextVar("rpps_effort", default=None) # The level of the innermost `effort` block of this context
 
 def level():
-    """The effort level in force"""
-    return _level
+    """The effort level in force: that of the `effort` block this runs in, else the process's"""
+    return _local.get() or _level
 
 def set_effort(level):
-    """Set the effort level from now on: "fast", "balanced" or "max". Returns the level it replaces"""
+    """Set the process's effort level from now on: "fast", "balanced" or "max". Returns the level it replaces. An
+    `effort` block holds over it while it lasts"""
     global _level
     old, _level = _level, _check(level)
     return old
 
 @contextlib.contextmanager
 def effort(level):
-    """The effort level for a `with` block"""
-    old = set_effort(level)
+    """The effort level for a `with` block: of this thread, and of the threads RPPS starts from it"""
+    token = _local.set(_check(level))
     try:
         yield
     finally:
-        set_effort(old)
+        _local.reset(token)
 
 def get(name):
     """A setting at the level in force"""
-    return SETTINGS[name][_level]
+    return SETTINGS[name][level()]
 
 def interp_taps(sps):
     """Taps of the timing interpolation at the level in force for `sps` samples per symbol: balanced keeps cubic (4) from 4
     samples a symbol, where its error (-49 dB) is under the pulse's own truncation, takes 8 under it (cubic: -26 dB at 2),
     and 12 under 2 samples a symbol (a band-limited signal sampled close to its width: 8 taps lose a few dB there)"""
-    v = SETTINGS["interp_taps"][_level]
+    v = SETTINGS["interp_taps"][level()]
     return v if v is not None else (4 if sps >= 4 else 8 if sps >= 2 else 12)
 
 def scale(name, base):
     """A count at the level in force ("iters", "list"): its own (`base`) scaled, at least 1"""
-    return max(1, int(round(base*SETTINGS[name][_level])))
+    return max(1, int(round(base*SETTINGS[name][level()])))
 
 def shift(name, base):
     """A count at the level in force ("chase"): its own (`base`) plus the level's step, at least 1"""
-    return max(1, int(base) + SETTINGS[name][_level])
+    return max(1, int(base) + SETTINGS[name][level()])
 
 def choice(name, base):
     """A choice at the level in force ("maxlog", "check"): the level's, else the operator's own (`base`)"""
-    v = SETTINGS[name][_level]
+    v = SETTINGS[name][level()]
     return base if v is None else v

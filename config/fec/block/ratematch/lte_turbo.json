@@ -1,14 +1,31 @@
 {
-  "type": "ratematch",
+  "type": "circular_buffer",
   "comment": [
     "LTE rate matching for turbo coded channels (36.212 5.1.4.1): input d0 | d1 | d2 of K + 4 bits each;",
-    "E bits out from redundancy version rv; ncb: soft buffer size (default: all of it)"
+    "E bits out from redundancy version rv; ncb: soft buffer size (0: all of it).",
+    "d2 is read one step past the others' order; the buffer is d0, then d1 and d2 bit by bit"
   ],
   "ref": "3GPP TS 36.212 5.1.4.1",
   "tags": ["lte"],
-  "params": {"K": {"example": 40}, "E": {"example": 132}, "rv": {"default": 0}},
-  "mode": "turbo",
+  "params": {
+    "K": {"example": 40},
+    "E": {"example": 132},
+    "rv": {"default": 0},
+    "ncb": {"default": 0},
+    "F": {"default": 0, "comment": "filler bits of the first code block (known zeros in d0 and d1, not sent)"}
+  },
+  "derive": {"R": "(K + 4 + 31)//32", "n": "ncb if ncb else 96*R"},
   "length": {"expr": "K + 4"},
   "out": {"param": "E"},
-  "rv": {"param": "rv"}
+  "streams": 3,
+  "input": "serial",
+  "columns": 32,
+  "orders": [
+    [0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30, 1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31]
+  ],
+  "offsets": [0, 0, 1],
+  "collect": [[0], [1, 2]],
+  "start": {"expr": "R*(2*((n + 8*R - 1)//(8*R))*rv + 2)"},
+  "size": {"param": "ncb"},
+  "known": {"streams": [0, 1], "count": {"param": "F"}}
 }

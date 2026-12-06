@@ -25,7 +25,10 @@ from collections import deque
 import numpy as np
 from rpps.signal.filters import convolve
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import os
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import mhz, seconds  # noqa: E402
 import atsc_decode as ad
 import atsc_probe as ap
 import rpps as rp
@@ -507,14 +510,12 @@ def decode_array(x, cf, lower, fs=FS):
 
 def main(argv=None):
     ap_ = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap_.add_argument("path"); ap_.add_argument("--cf", type=float, required=True, help="capture centre [MHz]"); ap_.add_argument("--lower", type=float, required=True, help="channel lower edge [MHz]")
-    ap_.add_argument("--seconds", type=float, default=0); ap_.add_argument("--out", help="write the transport stream here")
+    ap_.add_argument("path"); ap_.add_argument("--cf", type=mhz, required=True, help="capture centre [Hz, as 409M]"); ap_.add_argument("--lower", type=mhz, required=True, help="channel lower edge [Hz, as 409M]")
+    ap_.add_argument("--seconds", type=seconds, default=0); ap_.add_argument("--out", help="write the transport stream here")
     a = ap_.parse_args(argv)
-    x = np.memmap(a.path, np.complex64, "r")
-    if a.seconds:
-        x = x[:int(a.seconds*FS)]
+    x = capture_file.load(a.path, a.seconds or None, FS)
     t = time.time()
-    ts, err, st = decode_array(np.asarray(x), a.cf*1e6, a.lower*1e6)
+    ts, err, st = decode_array(x, a.cf*1e6, a.lower*1e6)
     dt = time.time() - t
     print(f"{len(x)/FS:.1f} s of air in {dt:.1f} s ({len(x)/FS/dt:.2f}x real time): {len(ts)} packets, Reed-Solomon ok {100*np.mean(err >= 0) if len(err) else 0:.1f}%, SNR {st['snr']}, clock {st['clock_ppm']} ppm, state {st['state']}")
     if a.out:

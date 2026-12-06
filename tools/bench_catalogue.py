@@ -16,7 +16,7 @@ definitions they use copied in (their parents too), so a blind search tries thos
 Each signal has at least `rp.analysis.settings.streams.MIN_SYMBOLS` (65536) symbols: the fewest a search decides on, and the
 window AcquireFEC starts with; a signal shorter than that is not what this measures and is at one of two modulations (QPSK, BPSK; DVB-S2: QPSK, 8PSK) and one of three roll-offs (0.20, 0.35, 0.50),
 24 in all, sent through the profile's own transmitter, given a carrier offset, a phase and a timing offset, placed in a capture
-twice its rate with white noise over all of it at `--esn0` dB a symbol, and profiled by `rp.analysis.profile` with no hint
+twice its rate with white noise over all of it at `--esn0` dB a symbol, and profiled by `rp.analysis.identify.signals` with no hint
 (the survey's box nearest where it was placed). A case scores `named` when it names the profile that sent it, and records
 the seconds the profile call took. The builds of the catalogue and the signals use the shipped config of this checkout
 (a source checkout: `config/` next to `src/`).
@@ -93,8 +93,8 @@ def build(dst, only=None):
     rp.select_paths("mine")
     def real(f):
         f = Path(f)
-        if not f.exists() and str(f) in _config._VARIANTS:  # (a variant a parent's rows hold: its parent file)
-            f = _config._VARIANTS[str(f)][0]
+        if not f.exists() and str(f) in _config.current._VARIANTS:  # (a variant a parent's rows hold: its parent file)
+            f = _config.current._VARIANTS[str(f)][0]
         return f
     todo, files = [real(f) for f in sorted(_config._in_selected_paths())], set()
     while todo:  # (and what each extends, whether or not a blind search tries it)
@@ -158,7 +158,7 @@ def one(args):
     near = [s for s in sv if abs(s.mid - off) <= 0.5*Fs]
     if near:
         t = time.perf_counter()
-        q = rp.analysis.profile(rp.source.Memory(z, Fs=Fc), survey=sv, blind=blind,
+        q = rp.analysis.identify.signals(rp.source.Memory(z, Fs=Fc), survey=sv, blind=blind,
                                 signals=[min(near, key=lambda s: abs(s.mid - off))])[0]
         out["seconds"] = time.perf_counter() - t
         out["got"] = q.profile_name
@@ -175,11 +175,11 @@ def main(argv=None):
     ap.add_argument("--first-window", choices=("configs", "fixed"), default="configs",
                     help="the symbols the first window holds: what the usable profiles ask, 65536 or more (default; a half of 65536 when "
                          "all ask for less), or always 65536 (sync.settings.acquire_fec.FROM_CONFIGS)")
-    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2)*9//16), help="cases at once")
+    import _bench
+    ap.add_argument("--jobs", type=int, default=_bench.default_jobs(), help="cases at once")
     ap.add_argument("--timeout", type=float, default=300.0, help="seconds a case")
     ap.add_argument("--build", metavar="DIR", help=argparse.SUPPRESS)
     ap.add_argument("-v", "--verbose", action="store_true", help="every case and what it was named as")
-    import _bench
     _bench.add_args(ap)
     a = ap.parse_args(argv)
     if a.build:  # (the catalogue, in a process of its own)
@@ -191,6 +191,8 @@ def main(argv=None):
         os.environ.update(RPPS_CONFIG=cfg, RPPS_CONFIG_SHIPPED="0", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
         import numpy as np
         import rpps as rp
+        rp.add_config_path(cfg)  # (rpps may be imported already, by _bench's job count: the environment is read at import)
+        rp.use_shipped(False)
         work = [(c, e, not a.closed, a.seed, a.first_window == "configs") for e in a.esn0 for c in cases(a.only, a.mods)]
         print(f"native={rp._accel.available()}  {n} definition files, shipped off, {len(work)} signals, "
               f"{'closed set (blind off)' if a.closed else 'blind'}, {a.jobs} at once\n")
@@ -201,6 +203,8 @@ def main(argv=None):
                 try:
                     rows.append(r.get(a.timeout))
                 except Exception as e:
+                    if a.verbose:
+                        import traceback; traceback.print_exception(e)
                     rows.append({"name": w[0][0], "params": w[0][1], "esn0": w[1], "got": f"{type(e).__name__}", "seconds": None, "named": False})
         rec = _bench.Record("catalogue")
         if a.verbose:

@@ -4,7 +4,7 @@ import heapq
 import numpy as np
 
 from ... import _accel
-from ._code import _code, register, as_llr
+from .code_type import CodeType, register, as_llr
 from .conv import conv, generators_of, termination_of
 from .viterbi import viterbi
 from .soft import HARD_LLR, information
@@ -13,7 +13,7 @@ from .. import settings
 SCALE = 1024     # Metric units per bit: the search adds integers, so the C++ kernel takes the same path
 
 @register("sequential")
-class sequential(_code):
+class sequential(CodeType):
     """Stack (Zigangirov-Jelinek) decoder of a rate 1/n convolutional code of constraint length up to 64: the code tree
     is walked best path first, its states made as they are reached, so the work depends on the noise and not on 2^K
 

@@ -9,7 +9,7 @@
   ],
   "ref": "ETSI EN 300 744 V1.6.2",
   "tags": ["dvb-t"],
-  "blind": false,
+  "identify": false,
   "params": {
     "mode": {
       "default": "2k",
@@ -51,6 +51,7 @@
     "baud": "64e6/7/mode.n",
     "Fs": "64e6/7",
     "bw": "7.61e6",
+    "min_bw": "bw/4",
     "min_samples": "Fs*0.1",
     "comment": "baud: the subcarrier spacing (8 MHz channels)"
   },

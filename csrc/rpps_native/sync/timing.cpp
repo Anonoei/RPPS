@@ -116,7 +116,29 @@ py::tuple oerder_meyr_sums(carray<C> x_a, double phi0, double rate, long long ha
 
 } // namespace
 
+// rpps.sync.SpreadSync's correlations: at every lag of x, the strongest row's energy (the Python loop is _energies there).
+// w: (rows, length), what each chip is multiplied by
+py::array_t<float> spread_power(carray<cf32> x_a, carray<cf32> w_a) {
+    if (w_a.ndim() != 2 || w_a.shape(0) < 1 || w_a.shape(1) < 1)
+        throw std::invalid_argument("spread_power: w must be (rows, length)");
+    const long long M = w_a.shape(0), N = w_a.shape(1), total = x_a.size(), n = std::max(0LL, total - N + 1);
+    auto out = empty<float>(static_cast<std::size_t>(n));
+    float *o = out.mutable_data();
+    const cf32 *x = x_a.data(), *w = w_a.data();
+    {
+        py::gil_scoped_release nogil;
+        std::vector<float> xr(total), xi(total), wr(M*N), wi(M*N);
+        bool real = true;
+        for (long long k = 0; k < total; k++) { xr[k] = x[k].real(); xi[k] = x[k].imag(); }
+        for (long long k = 0; k < M*N; k++) { wr[k] = w[k].real(); wi[k] = w[k].imag(); real = real && wi[k] == 0.0f; }
+        if (n)
+            hot().despread_power(xr.data(), xi.data(), wr.data(), real ? nullptr : wi.data(), M, N, n, o);
+    }
+    return out;
+}
+
 void bind(py::module_ &m) {
+    m.def("spread_power", &spread_power, "spread_power(x, w) -> max over the rows of |sum_j x[l+j] w[row, j]|^2 at every lag l", py::arg("x"), py::arg("w"));
     const char *om_doc = "oerder_meyr_sums(x, phi0, rate, half) -> (sum of |x|^2 e^-j(phi0 + rate n) over n < half, over the rest, sum |x|^2)";
     m.def("oerder_meyr_sums", &oerder_meyr_sums<cf32>, om_doc, py::arg("x").noconvert(), py::arg("phi0"), py::arg("rate"), py::arg("half"));
     m.def("oerder_meyr_sums", &oerder_meyr_sums<cf64>, om_doc, py::arg("x"), py::arg("phi0"), py::arg("rate"), py::arg("half"));

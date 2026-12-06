@@ -19,6 +19,7 @@ import numpy as np
 from ..errors import ConfigError
 from .recurrence import _Component
 from .waveforms import Waveforms, options
+from ..math.fft import fft, ifft
 
 class Code(Waveforms):
     """A set of spreading sequences, a Waveforms of +/-1. `chips` is (count, length); `rate` the chip rate in chips/s if the
@@ -52,13 +53,13 @@ class Code(Waveforms):
     def autocorrelation(self, index=0):
         """Periodic autocorrelation of a sequence (integer lags 0..length-1)"""
         c = self.chips[index]
-        f = np.fft.fft(c)
-        return np.rint(np.fft.ifft(f * np.conj(f)).real).astype(int)
+        f = fft(c)
+        return np.rint(ifft(f * np.conj(f)).real).astype(int)
 
     def crosscorrelation(self, a, b):
         """Periodic cross-correlation of sequences a and b"""
-        fa, fb = np.fft.fft(self.chips[a]), np.fft.fft(self.chips[b])
-        return np.rint(np.fft.ifft(fa * np.conj(fb)).real).astype(int)
+        fa, fb = fft(self.chips[a]), fft(self.chips[b])
+        return np.rint(ifft(fa * np.conj(fb)).real).astype(int)
 
 def _to_chips(bits, one):
     return np.where(np.asarray(bits) == 1, float(one), -float(one))

@@ -25,9 +25,9 @@ import numpy as np
 from ..base.rpps import FLUSH, STREAM
 from ..errors import ConfigError
 from .coding import Coding
-from .types._code import _code, as_llr
+from .types.code_type import CodeType, as_llr
 
-class _diversity(_code):
+class _diversity(CodeType):
     soft = True
 
     def __init__(self, log, unit, step, copies, weight=None, fill=None, lead=0):

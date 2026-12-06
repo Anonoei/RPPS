@@ -1,0 +1,37 @@
+{
+  "type": "compose",
+  "comment": [
+    "LTE secondary synchronization signal (3GPP TS 36.211 6.11.2.1): 62 values from two cyclic shifts of one",
+    "m-sequence (m0 and m1, from N_ID1), scrambled by the N_ID2's shift of another and, on the odd values, by a shift",
+    "of a third; the two shifts swap in the subframe 5 (half 1)"
+  ],
+  "ref": "3GPP TS 36.211 6.11.2.1",
+  "tags": ["lte"],
+  "params": {
+    "n_id1": {"comment": "the cell group, 0..167", "example": 0},
+    "n_id2": {"comment": "the cell's identity in its group, 0..2", "example": 0},
+    "half": {"comment": "0: subframe 0, 1: subframe 5", "example": 0}
+  },
+  "values": {"n_id1": {"param": "n_id1"}, "n_id2": {"param": "n_id2"}, "half": {"param": "half"}},
+  "parts": {
+    "s": {"sequence": "lte_sss_s", "length": 31},
+    "c": {"sequence": "lte_sss_c", "length": 31},
+    "z": {"sequence": "lte_sss_z", "length": 31}
+  },
+  "length": 62,
+  "let": {
+    "k": "n // 2",
+    "qp": "n_id1 // 30",
+    "q": "(n_id1 + qp*(qp + 1)//2) // 30",
+    "mp": "n_id1 + q*(q + 1)//2",
+    "m0": "mp % 31",
+    "m1": "(m0 + mp//31 + 1) % 31",
+    "s0": "s[(k + m0) % 31]",
+    "s1": "s[(k + m1) % 31]",
+    "c0": "c[(k + n_id2) % 31]",
+    "c1": "c[(k + n_id2 + 3) % 31]",
+    "z0": "z[(k + m0 % 8) % 31]",
+    "z1": "z[(k + m1 % 8) % 31]"
+  },
+  "symbols": "choose(n % 2 == 0, choose(half == 0, s0, s1)*c0, c1*choose(half == 0, s1*z0, s0*z1))"
+}

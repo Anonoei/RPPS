@@ -185,7 +185,7 @@ def main(argv=None):
         rec.add(f"{name} python", py/1e6, "MS/s")
         rec.add(f"{name} native", None if np.isnan(nat) else nat/1e6, "MS/s")
     if not _accel.available():
-        print("rpps._native is not built: python tools/builder.py -c")
+        print("rpps._native is not built: python -m rpps build")
         return _bench.finish(a, rec)
     print(f"\nchain (FIR 129 + AGC + OerderMeyr + MPower), blocks of {a.block}")
     for how in ("one thread", "pipelined"):

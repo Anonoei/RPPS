@@ -32,7 +32,7 @@ left open for the next frame. A frame lost (its channel's count skips: `modulo`)
 the pointer, drops only the packets that crossed it (`est[id]`: "lost", "misaligned"); the stream picks up again at
 the next pointer. A pointer the open packet does end at is counted `est[id]["aligned"]`: the packets' own lengths
 meeting the frames' pointers is the layer's check (random data's lengths run past them), which blind identification
-reads to tell a packet layer that is there from one that isn't (rpps.analysis.signal_profile). A control starts a frame, but for one that sets only "standing" params (`"standing": ["want"]`): values that hold
+reads to tell a packet layer that is there from one that isn't (rpps.analysis.identify.capture). A control starts a frame, but for one that sets only "standing" params (`"standing": ["want"]`): values that hold
 whenever they come, from a step that has nothing to do with the frames (the record another table asks for, which `idle`
 compares with). Bits left before a pointer that are fewer than a header are filler (no packet fits there). A
 packet's length of zero or over `max` bits (default 65536*8) is taken as lost sync.
@@ -105,6 +105,7 @@ class Framed(Pipe):
     """A link step over frames that controls start: `frame` (one starts here), `length` (its bits) and the `params` a
     header before it gives. What Packets and Reassemble (rpps.link.reassemble) share: those, expressions over them, and a
     channel's frame count"""
+    STREAM_FLAGS = ("_start",)
     CATEGORY = Category.LINK
     EMITS = True
     KIND = "framed"

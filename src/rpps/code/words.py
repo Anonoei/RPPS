@@ -33,12 +33,12 @@ from .. import _config
 from ..base.rpps import STREAM
 from ..errors import ConfigError
 from .coding import Coding, _impl
-from .types._code import _code
+from .types.code_type import CodeType
 
 def _int(v):
     return int(v, 0) if isinstance(v, str) else int(v)
 
-class wordcode(_code):
+class wordcode(CodeType):
     """The code of a words definition (see module)"""
     def __init__(self, log, k, poly=None, parity=None, invert=None, offsets=None, burst=0, name="words"):
         k = int(k)

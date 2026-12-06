@@ -1,0 +1,29 @@
+{
+  "type": "code_blocks",
+  "comment": [
+    "5G NR transport block over its code blocks (38.212 5.2.2, 5.4.2.1, 5.5):",
+    "B bits (the transport block and its CRC) to G bits, one layer;",
+    "segmented where B is over the base graph's largest block, each block then with CRC24B"
+  ],
+  "ref": "3GPP TS 38.212 5.2.2, 5.4.2.1",
+  "tags": ["nr"],
+  "params": {
+    "B": {"comment": "transport block and CRC", "example": 20000},
+    "G": {"comment": "bits sent", "example": 30000},
+    "bg": {"default": 1, "comment": "base graph"},
+    "qm": {"default": 2, "comment": "bits a symbol"},
+    "rv": {"default": 0, "comment": "redundancy version"}
+  },
+  "derive": {
+    "kcb": "8448 if bg == 1 else 3840",
+    "C": "1 if B <= kcb else (B + kcb - 25)//(kcb - 24)",
+    "kp": "(B + (24*C if C > 1 else 0) + C - 1)//C",
+    "kb": "22 if bg == 1 else (10 if B > 640 else 9 if B > 560 else 8 if B > 192 else 6)",
+    "q": "G//qm"
+  },
+  "code": {"expr": "'block/ldpc/nr_bg1' if bg == 1 else 'block/ldpc/nr_bg2'"},
+  "length": {"param": "B"},
+  "args": {"kp": {"param": "kp"}, "kb": {"param": "kb"}, "rv": {"param": "rv"}, "qm": {"param": "qm"}},
+  "per_block": {"e": {"each": "qm*(q//C) if i < C - q % C else qm*((q + C - 1)//C)", "n": {"param": "C"}}},
+  "check": "crc24_lte_b"
+}

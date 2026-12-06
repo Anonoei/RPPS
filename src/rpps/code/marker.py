@@ -18,12 +18,14 @@ bits (and counts what differs in nothing). It needs `length`.
 import numpy as np
 
 from ..base import Mod, Digital, dtype
+from ..base.device import bits_of, BITS
 from ..base.rpps import Pipe, align, failed_of
 from ..base.types import Category, Rep
 from ..sequence.word import word_bits
 from ..base.control import anchor
 
 class Marker(Pipe):
+    STREAM_FLAGS = ("_start",)
     CATEGORY = Category.CODE
     CONTROLS = {"frame": "live", "sequence": "live"} # A frame starts here (frames of no fixed length): the word goes before it,
     # or is stripped; sequence: another word (a word sequence definition) from here on, as a burst's type says
@@ -127,3 +129,9 @@ class Marker(Pipe):
         if self.restore:
             out.failed = failed
         return out
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: a marker of a fixed spacing taken off"""
+        if i.kind != BITS or self.restore or self.length is None:
+            return None
+        return bits_of(gpu.gather_rows(rows, self.n + self.length, np.arange(self.n, self.n + self.length), incap=i.cap), i)

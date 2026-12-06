@@ -243,7 +243,7 @@ def main(argv=None):
     ap.add_argument("--floor", type=float, default=2e-5, help="Eb/N0 rises until the BER is under this (default 2e-5)")
     ap.add_argument("--quick", action="store_true", help="a tenth of the bits and failures")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2)*9//16), help="codes at once")
+    ap.add_argument("--jobs", type=int, default=_bench.default_jobs(), help="codes at once")
     ap.add_argument("--seconds", type=float, default=1800.0, help="give up on a code after this long")
     ap.add_argument("--db", type=float, default=0.1, help="a threshold this much higher [dB] is a regression (default 0.1)")
     _bench.add_args(ap)

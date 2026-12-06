@@ -1,0 +1,58 @@
+{
+  "comment": [
+    "The PDSCH of a slot a DCI 1_0 in CORESET 0 allocated (38.211 7.3.1, 7.4.1.1; 38.214 5.1):",
+    "`count` virtual resource blocks from `first` (non-interleaved: the physical ones from the CORESET's lowest,",
+    "`bin0`; interleaved: through the table of the VRB to PRB mapping, `inv`), in the symbols `start` for `nlen` of",
+    "the slot, less the DM-RS symbols `dm` (single symbol, type 1:",
+    "every other subcarrier of the allocation, a QPSK value of the Gold sequence of the slot, symbol and cell) and the",
+    "SS/PBCH block's cells (`ssb_*`: its symbols and bins). The data cells are taken symbol after symbol, by virtual",
+    "block"
+  ],
+  "ref": "3GPP TS 38.211 7.3.1, 7.4.1.1.2",
+  "tags": ["nr"],
+  "params": {
+    "n_fft": {"default": 512, "comment": "bins of the grid (the carriers about 0)"},
+    "pci": {"default": 0, "comment": "physical cell id (the DM-RS)"},
+    "port": {"default": 0, "comment": "the antenna port (one)"},
+    "slot": {"default": 0, "comment": "the slot in the frame (the DM-RS's seed)"},
+    "bin0": {"default": 0, "comment": "CORESET 0's first bin (the allocation's blocks count from it)"},
+    "n_rb": {"default": 24, "table": "nr/vrb", "comment": "resource blocks of CORESET 0"},
+    "inv": {"default": null, "comment": "from the table: the virtual block of each physical one"},
+    "first": {"default": 0, "comment": "the first virtual resource block of the allocation"},
+    "count": {"default": 0, "comment": "virtual resource blocks of it (0: none)"},
+    "vrb": {"default": 0, "comment": "1: the virtual blocks are interleaved onto the physical ones"},
+    "start": {"default": 2, "comment": "the first symbol of the allocation"},
+    "nlen": {"default": 12, "comment": "its symbols"},
+    "dm": {"default": [2, 11], "comment": "the slot's DM-RS symbols"},
+    "ssb_first": {"default": -1, "comment": "the first symbol of an SS/PBCH block in the slot (-1: none)"},
+    "ssb_end": {"default": -1, "comment": "the symbol past its last"},
+    "ssb_low": {"default": 0, "comment": "the block's first bin"},
+    "ssb_high": {"default": 0, "comment": "the bin past its last"}
+  },
+  "n_fft": {"param": "n_fft"},
+  "cp": 0,
+  "frame": 14,
+  "carriers": {"from": {"expr": "-(n_fft//2)"}, "to": {"expr": "n_fft//2 - 1"}},
+  "cells": [
+    {"role": "reserved"},
+    {
+      "role": "data",
+      "where": "(count > 0) & (l >= start) & (l < start + nlen) & (~isin(l, dm)) & (i >= bin0) & (i < bin0 + 12*n_rb) & (choose(vrb == 1, inv[((i - bin0)//12) % n_rb], (i - bin0)//12) >= first) & (choose(vrb == 1, inv[((i - bin0)//12) % n_rb], (i - bin0)//12) < first + count) & (~((l >= ssb_first) & (l < ssb_end) & (i >= ssb_low) & (i < ssb_high)))",
+      "rank": "choose(vrb == 1, inv[((i - bin0)//12) % n_rb], (i - bin0)//12)*12 + (i - bin0) % 12"
+    },
+    {
+      "role": "pilot",
+      "where": "(count > 0) & (l >= start) & (l < start + nlen) & isin(l, dm) & (i >= bin0) & (i < bin0 + 12*n_rb) & ((i - bin0) % 2 == 0) & (choose(vrb == 1, inv[((i - bin0)//12) % n_rb], (i - bin0)//12) >= first) & (choose(vrb == 1, inv[((i - bin0)//12) % n_rb], (i - bin0)//12) < first + count)",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "(131072*(14*slot + l + 1)*(2*pci + 1) + 2*pci) % 2147483648"}},
+      "bits": 2,
+      "index": "(i - bin0)//2",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    }
+  ]
+}

@@ -11,7 +11,7 @@ struct Params { a: u32, b: u32, c: u32, f: f32 };
 @group(0) @binding(6) var<storage, read> starts_: array<u32>;        // each set's first item, one more than the sets
 var<workgroup> part: array<f32, 256>;
 
-fn cmul(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> { return vec2<f32>(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
+//#include common
 
 // the high and low words of a 32 x 32 product
 fn wide(a: u32, b: u32) -> vec2<u32> {

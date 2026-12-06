@@ -1,29 +1,10 @@
 """What the command line shows while it works (rpps.cli): lines redrawn in place on a terminal, plain lines elsewhere"""
-import os
 import re
 import shutil
 import sys
 import time
 
-
-def redraws(stream):
-    """Whether lines already written to `stream` can be redrawn: a terminal that takes ANSI cursor codes. A Windows
-    console does once told to (Windows Terminal already does); one that can't be gets the plain output"""
-    if not stream.isatty():
-        return False
-    if os.name != "nt":
-        return True
-    try:
-        import ctypes
-        import msvcrt
-        from ctypes import wintypes
-        kernel32 = ctypes.windll.kernel32
-        handle, mode = wintypes.HANDLE(msvcrt.get_osfhandle(stream.fileno())), wintypes.DWORD()
-        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
-            return False
-        return bool(kernel32.SetConsoleMode(handle, mode.value | 0x0004)) # ENABLE_VIRTUAL_TERMINAL_PROCESSING
-    except (ImportError, OSError, ValueError):
-        return False
+from pysdrlib import status as _status
 
 
 class Redraw:
@@ -31,7 +12,7 @@ class Redraw:
     replaced: `draw` and `clear` do nothing, and the caller writes its own plain lines"""
     def __init__(self, stream=None):
         self.stream = stream or sys.stderr
-        self.tty = redraws(self.stream)
+        self.tty = _status.redraws(self.stream)
         self.drawn = 0
 
     def size(self):
@@ -110,7 +91,7 @@ class EventView:
 
 
 def outcome(p):
-    """(the code a SignalProfile names or "-", how it ended)"""
+    """(the code a SignalID names or "-", how it ended)"""
     code = next((s.what.split()[1] if s.what.startswith("conv ") else s.what.split()[-1] for s in p.steps
                  if s.kind == "fec" and s.status != "unsolved" and s.what), "-")
     end = p.profile_name or ("no data" if not p.carries_data else "solved" if p.solved else
@@ -119,7 +100,7 @@ def outcome(p):
 
 
 class ProfileTable:
-    """`rpps profile --table`: a row a signal, redrawn in place on a terminal while the run goes (never taller than it,
+    """`rpps identify --table`: a row a signal, redrawn in place on a terminal while the run goes (never taller than it,
     so nothing scrolls), and `text()` the whole of it at the end"""
     HEAD = f"{'#':>4} {'MHz':>11} {'kHz':>6} {'kBd':>8} {'mod':<7} {'code':<22} state"
 
@@ -212,35 +193,19 @@ class ProfileTable:
 
 
 
-class Status:
-    """One line of counts as work goes: on a terminal redrawn, else a line now and then. A subclass says `line`"""
+class Status(_status.Status):
+    """pysdrlib's status line, shown from when it is made until `close`: warnings and log records meanwhile get lines of
+    their own. A subclass says `line`"""
     def __init__(self, stream=None, every=5.0):
-        self.out = Redraw(stream)
-        self.every, self.last = every, 0.0
+        super().__init__(self.line, show=True, stream=stream, every=every)
+        self.__enter__()
 
     def line(self):
         raise NotImplementedError
 
-    def update(self):
-        if time.monotonic() - self.last >= (0.2 if self.out.tty else self.every):
-            self.draw()
-
-    def draw(self):
-        if self.out.tty:
-            self.out.draw([self.line()])
-        else:
-            print(self.line(), file=self.out.stream, flush=True)
-        self.last = time.monotonic()
-
-    def clear(self):
-        """Before something else is written: the line comes back after it"""
-        if self.out.drawn:
-            self.out.clear()
-            self.last = 0.0
-
     def close(self):
-        self.draw()
-        self.out.keep()
+        """Draw how it ended, and leave the line there"""
+        self.__exit__(None, None, None)
 
 
 class RxStatus(Status):
@@ -273,7 +238,7 @@ class RxStatus(Status):
             out += f"  {100*percent:3.0f}%"
         out += f"  {self.messages} messages, {self.failed} failed checks"
         if self.dropped:
-            out += f", {self.dropped} samples dropped"
+            out += f", {_status.short(self.dropped, '')} samples dropped"
         return out + (f"  ({self.sync})" if self.sync else "")
 
 

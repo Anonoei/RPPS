@@ -26,19 +26,19 @@ TESTS = "tests/unit"
 # src/rpps/analysis/<part>: the folders of tests/unit/analysis to run (docs/contributing.md has the same table)
 ANALYSIS = {
     "burst": ("burst",),
-    "code": ("code", "identify", "signal_profile"),
-    "framing": ("framing", "identify", "signal_profile"),
-    "identify": ("identify", "signal_profile"),
-    "modulation": ("modulation", "signal_profile"),
-    "sequence": ("sequence", "identify", "signal_profile"),
-    "spectrum": ("spectrum", "identify", "signal_profile"),
-    "signal_profile": ("signal_profile",),
+    "code": ("code", "identify"),
+    "framing": ("framing", "identify"),
+    "identify": ("identify",),
+    "monitor": ("monitor",),
+    "modulation": ("modulation", "identify"),
+    "sequence": ("sequence", "identify"),
+    "spectrum": ("spectrum", "identify"),
 }
 # Packages whose changes the standards' tests see too
 RECEIVE = ("code", "link", "profile", "signal", "symbol", "sync", "wave", "grid", "sequence")
 # Everything depends on these: the whole suite
 EVERYTHING = ("pyproject.toml", "setup.py", "tests/unit/conftest.py", "tests/support/", "src/rpps/base/",
-              "src/rpps/_config.py", "src/rpps/__init__.py", "src/rpps/_accel.py", "csrc/rpps_native/core/")
+              "src/rpps/_config/", "src/rpps/__init__.py", "src/rpps/_accel.py", "csrc/rpps_native/core/")
 
 ACCURACY = {"blind": ("analysis",), "catalogue": ("analysis",), "ident": ("analysis",), "modclass": ("sync", "analysis"),
             "fec": ("code",)}
@@ -103,10 +103,11 @@ def run(name, cmd, logs):
 
 
 def main(argv=None):
+    import _bench # (beside this file: on the path when it is run)
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("paths", nargs="*", help="changed files (default: what git says)")
     ap.add_argument("--base", help="compare with where the branch left this one (default: uncommitted changes)")
-    ap.add_argument("--workers", type=int, default=max(2, (os.cpu_count() or 2)*9//16), help="processes in all")
+    ap.add_argument("--workers", type=int, default=max(2, _bench.default_jobs()), help="processes in all")
     ap.add_argument("--no-bench", action="store_true")
     ap.add_argument("--no-tests", action="store_true")
     ap.add_argument("-n", "--dry-run", action="store_true")

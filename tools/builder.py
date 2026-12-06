@@ -2,7 +2,7 @@
 """Local build helper. Dependencies, extras and tool versions live in pyproject.toml; this only runs the steps.
 
     python tools/builder.py -s            install the package and the dev extras (editable)
-    python tools/builder.py -c            build the C++ kernels in place
+    python tools/builder.py -c            build the C++ kernels in place (python -m rpps build)
     python tools/builder.py -t            run the tests
     python tools/builder.py -d            build the docs into site/ (API pages and llms files first)
     python tools/builder.py -b            build the sdist and wheel into dist/
@@ -43,8 +43,7 @@ def cmd_setup(args) -> None:
 
 
 def cmd_compile(args) -> None:
-    py("pip", "install", "setuptools>=77", "pybind11>=2.12")  # build_ext runs without build isolation
-    run(sys.executable, "setup.py", "build_ext", "-i")
+    py("rpps", "build")
 
 
 def cmd_local(args) -> None:

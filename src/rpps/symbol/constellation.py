@@ -10,6 +10,7 @@ import numpy as np
 from ..base import Mod, dtype
 from ..base.types import Category, Rep
 from ..base.rpps import align, FRAME
+from ..base.device import DeviceForm, DeviceIn, SOFT, SYMBOLS
 from ..errors import ConfigError
 from ..math import demap
 from .. import _effort
@@ -39,6 +40,7 @@ class Constellation(Modulation):
         maps a receiver that does not know the carrier phase or the IQ sense has to try. No maps: the points in order, 0, 1, 2...
     mapping: which map to use: an index into `maps`, words of its comment ("R090", "R090 inverted"), a Mapping, or labels
     """
+    BATCH = "rows" # (rpps.profile.batch: `decode_frames`)
     name = "Constellation"
     maxlog = False # Max-log LLRs (nearest point) instead of the exact sum. The noise level is always estimated from the symbols
 
@@ -207,6 +209,26 @@ class Constellation(Modulation):
                else np.zeros(0, dtype=dtype.LLR.dtype))
         return data.derive(llr, Category.SYMBOL, dtype.LLR, Mod, rep=Rep.CHANNEL)
 
+    def decode_frames(self, data, lengths):
+        """Frames one after another (their `lengths`), each demapped as `decode` does it alone, those of one length
+        together: (data, each frame's length there)"""
+        syms = np.asarray(data.data)
+        weights = None if data.weights is None else np.asarray(data.weights)
+        lengths = np.asarray(lengths, dtype=np.int64)
+        starts = np.concatenate(([0], np.cumsum(lengths)))
+        made = lengths*self.bits_per_symbol
+        ends = np.concatenate(([0], np.cumsum(made)))
+        llr = np.zeros(int(ends[-1]), dtype=dtype.LLR.dtype)
+        lab = self.labels().astype(bool)
+        masks, maxlog = demap.mask_matrix(lab), _effort.choice("maxlog", self.maxlog)
+        for n in np.unique(lengths[lengths > 0]):
+            which = np.flatnonzero(lengths == n)
+            at = starts[which, None] + np.arange(n)
+            rows = demap.llr_rows(np, syms[at].astype(np.complex128), self.points, lab, masks, None, maxlog,
+                                  floor=_MIN_VAR, weights=None if weights is None else weights[at])
+            llr[ends[which, None] + np.arange(n*self.bits_per_symbol)] = rows.reshape(len(which), -1)
+        return data.derive(llr, Category.SYMBOL, dtype.LLR, Mod, rep=Rep.CHANNEL), made
+
     def estimate_noise(self, syms, iters=8):
         """Noise variance E|n|^2 of received symbols (assumes the constellation has unit mean power and the gain is right)
 
@@ -283,6 +305,17 @@ class Constellation(Modulation):
             pts = [point(p) for p in obj["points"]]
         pts = np.asarray(pts, dtype=np.complex128)*np.exp(1j*np.deg2rad(obj.get("rotate", 0.0)))
         return Constellation(list(pts), obj.get("maps"), name=name, normalize=obj.get("normalize", True))
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device"""
+        if i.kind != SYMBOLS:
+            return None
+        labels = self.labels().astype(bool)
+        bps = labels.shape[1]
+        maxlog = _effort.choice("maxlog", self.maxlog)
+        points = np.asarray(self.points)
+        return DeviceForm(lambda x, flush: None if x is None else gpu.demap_rows(x, points, labels, maxlog),
+                          DeviceIn(SOFT, i.cap*bps, i.Fs*bps, 1))
 
 # ---- Generators: the usual point sets
 

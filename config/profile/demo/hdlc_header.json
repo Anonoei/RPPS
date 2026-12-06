@@ -5,6 +5,7 @@
     "protocol), stripped by a link header step after the frame step:",
     "the frame step publishes each good frame's start and length, which drive the header"
   ],
+  "ref": "AX.25 v2.2 3.1-3.9; Bell 202 / TAPR TNC-2 (the base profile); the 3-byte header is the demo's own",
   "tags": ["example"],
   "loopback": {"params": {"centre": 0}, "bytes": 20},
   "steps": {

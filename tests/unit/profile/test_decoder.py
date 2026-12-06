@@ -47,7 +47,7 @@ def test_requires_takes_only_its_keys(tmp_path, monkeypatch):
     d.mkdir(parents=True)
     (d / "stray.json").write_text(json.dumps({"params": {"sps": 2},
                                               "requires": {"baud": "1e6", "from_cf": {"chan": "cf"}}, "steps": []}))
-    monkeypatch.setattr(_config, "_EXTRA", [tmp_path])
+    monkeypatch.setattr(_config.current, "_EXTRA", [tmp_path])
     with pytest.raises(ConfigError, match="from_cf sets \\['chan'\\]"):
         rp.profile.info("demo/stray")
 
@@ -66,8 +66,8 @@ def test_fits_narrows_by_what_was_measured():
 def test_candidates_are_the_variants_that_fit():
     every = rp.profile.candidates()
     shipped = {f"{f}/{m}" for f, ms in rp.profile.ls(blind=True).items() for m in ms}
-    covered = shipped - {n for n, _ in every} # Those marked "blind": false: another finds what they would
-    assert covered and all(_config.read(_config.find("profile", n))["blind"] is False for n in covered)
+    covered = shipped - {n for n, _ in every} # Those marked "identify": false: another finds what they would
+    assert covered and all(_config.read(_config.find("profile", n))["identify"] is False for n in covered)
     assert {n for n, _ in every} | covered == shipped
     sat = {n for n, _ in rp.profile.candidates(baud=27.5e6, input="baseband")}
     assert "dvbs2/normal" in sat and "dvbs/qpsk" in sat and "ble/adv" not in sat and "adsb/mode_s" not in sat
@@ -116,6 +116,22 @@ def test_adsb_at_another_rate_and_offset():
     assert st["state"] == "locked" and st["good"] == 3 and st["Fs"] == 2e6 and st["load"] is not None
     json.dumps(st)
 
+def test_gathering_after_the_front_end_gives_the_same():
+    x, payloads, _ = adsb_capture(np.random.default_rng(1), frames=6)
+    y = foreign(x, 2e6, 1.2, 150e3)
+    got = {}
+    for gather in (0.0, 0.003, 10.0):
+        dec = rp.profile.Decoder("adsb/mode_s", Fs=2.4e6, offset=150e3, gather=gather)
+        msgs = []
+        for a in range(0, len(y), 700):
+            msgs += dec.feed(y[a:a + 700], start=a)
+        assert gather < 1 or not msgs # (held to the end)
+        got[gather] = [(m.sample, m.payload) for m in msgs + dec.close() if m.crc_ok]
+    assert len(got[0.0]) == len(payloads)
+    for gather in (0.003, 10.0):
+        assert [p for _, p in got[gather]] == [p for _, p in got[0.0]]
+        assert [s for s, _ in got[gather]] == pytest.approx([s for s, _ in got[0.0]], abs=1)
+
 def test_blocks_with_gaps_and_overlaps():
     """A display's reads: overlapping blocks are cut, a short gap filled, a long one starts over; frames clear of them all
     decode, placed in the caller's index"""
@@ -158,6 +174,32 @@ def test_a_long_gap_keeps_held_frames_and_reset_forgets_times():
     dec.reset()
     assert dec._anchors == [] and dec.status["state"] == "searching"
 
+@pytest.mark.parametrize("given", [(), ("bw",), ("Fs",), ("min_samples",)])
+def test_requires_may_leave_out_all_but_the_rate(tmp_path, monkeypatch, given):
+    """A profile of your own says what it likes: without Fs it takes the samples' rate, without bw its Fs of channel,
+    and without min_samples a good message counts for WINDOW_S"""
+    own = _config.read(_config.find("profile", "adsb/mode_s"))
+    own.pop("base", None)
+    full = rp.profile.info("adsb/mode_s").requires
+    own["requires"] = {"baud": full["baud"], **{k: full[k] for k in given}}
+    d = tmp_path / "profile" / "demo"
+    d.mkdir(parents=True)
+    (d / "bare.json").write_text(json.dumps(own))
+    monkeypatch.setattr(_config.current, "_EXTRA", [tmp_path])
+    x, payloads, _ = adsb_capture(np.random.default_rng(1))
+    dec = rp.profile.Decoder("demo/bare", Fs=2e6)
+    msgs = []
+    for a in range(0, len(x), 5000):
+        msgs += dec.feed(x[a:a + 5000], start=a)
+        json.dumps(dec.status)
+    msgs += dec.close()
+    assert [m.payload for m in msgs if m.crc_ok] == [np.packbits(b).tobytes() for b in payloads]
+    assert dec.status["state"] == "locked"
+    said = [w for w in rp.profile.check("demo/bare").warnings if "requires says no" in w]
+    assert len(said) == (0 if {"Fs", "bw"} <= set(given) else 1)
+    assert rp.profile.fits("demo/bare", seconds=1.0) is None
+    repr(rp.profile.info("demo/bare"))
+
 def test_a_rate_too_low_is_refused():
     with pytest.raises(ValueError, match="needs"):
         rp.profile.Decoder("ble/adv", Fs=1e6)
@@ -187,7 +229,7 @@ def test_dvbs_rate_measured_then_decoded():
     assert all(m.payload in rows for m in good[1:])
 
 def test_lte_through_a_resampler():
-    from rpps.grid import lte
+    from support.gridref import lte
     sib = np.random.default_rng(2).integers(0, 2, 224).astype(np.uint8)
     x = lte.tx.channel(lte.tx.downlink(pci=10, ports=1, n_rb=6, frames=4, sib=sib), cfo=0.0, fs=1.92e6, delay=700,
                        snr_db=25, seed=3)
@@ -232,3 +274,10 @@ def test_ax25_from_an_fm_channel():
         msgs += dec.feed(y[k:k + 24000])
     msgs += dec.close()
     assert [m.payload for m in msgs if m.crc_ok] == pk
+
+def test_a_signal_narrower_than_min_bw_is_not_it():
+    r = rp.profile.info("dab/auto").requires
+    assert r["min_bw"] == r["bw"]/4
+    assert "at least" in rp.profile.fits("dab/auto", bw=9e3)
+    assert rp.profile.fits("dab/auto", bw=1.4e6) is None
+    assert rp.profile.fits("adsb/mode_s", bw=9e3) is None # (a pulse train may survey as a line)

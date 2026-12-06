@@ -25,18 +25,22 @@ What the receiver doesn't say, the branch step's `"tx"` does:
                      fields}, ...]    items no branch reads: a sync word among them (zeros without an entry)
                    or {"after": branch, "scramble": name, "args": {...}}: from the branch's last item to the frame's end
                      (padding), the scrambler's sequence from its start (zeros, scrambled)
+           "plan": a periodic plan (rpps.plan.periodic), its name or its definition: `tx({name: bits}, frames=n)`
+                    sends the next n frames of it, the bits those it names
            "combine": "overlay"}  branches without `take` share the frame's items, a later one's non-zero items over an
                     earlier's (each its own cells of OFDM symbols, the pilots in both)
+           "receive_only": [branch, ...]}  branches that read again what another sends (DMR's CSBK, among the data
+                    bursts' bits): given no bits, writing nothing
 """
 import numpy as np
 
 from .. import _config
-from ..base.data import Data, _Data
+from ..base.data import Data, DataBlock
 from ..errors import ConfigError
-from .runner import Runner
+from . import blocks
 from .branch import TakeRule, signalled, take_spec, take_index, select_rules
 
-_TX_KEYS = {"frame", "fill", "combine", "comment"}
+_TX_KEYS = {"frame", "fill", "combine", "plan", "receive_only", "comment"}
 _FILL_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "args", "if", "comment"}
 
 
@@ -74,6 +78,12 @@ class BranchTxRunner:
         if self.combine not in (None, "overlay"):
             raise ConfigError(f"{name}: \"tx\" \"combine\" is \"overlay\", not {self.combine!r}")
         self.fill = [self._fill(f) for f in tx.get("fill", ())]
+        self.plan = None
+        if tx.get("plan") is not None:
+            self.use(tx["plan"])
+        self.receive_only = set(tx.get("receive_only", ()))
+        if bad := sorted(self.receive_only - set(chains)):
+            raise ConfigError(f"{name}: \"tx\" \"receive_only\" names no branch {bad}")
         self.take, self.rules = {}, {}
         for b, t in (spec.get("take") or {}).items():
             if b not in chains:
@@ -100,6 +110,36 @@ class BranchTxRunner:
         return f"<BranchTxRunner {self.name}: " + ", ".join(f"{k}: {c.runner!r}" for k, c in self.chains.items()) + \
             f" | {self.trunk!r}>"
 
+    def use(self, plan):
+        """Take frames from `plan`: a periodic plan (rpps.plan.PeriodicPlan), its name, or its definition"""
+        from .. import plan as _plan
+        if isinstance(plan, str):
+            plan = _plan.load(plan)
+        elif isinstance(plan, dict):
+            plan = _plan.init(f"{self.name} tx plan", {"base": "periodic", **plan})
+        if not isinstance(plan, _plan.PeriodicPlan):
+            raise ConfigError(f"{self.name}: a branch transmitter takes a periodic plan, not {plan!r}")
+        if bad := sorted(set(plan.branches) - set(self.chains)):
+            raise ConfigError(f"{self.name}: the plan names branches {bad}, not of {list(self.chains)}")
+        self.plan = plan
+
+    def _planned(self, data, count, fields):
+        """The `count` frames of the plan from where the transmitter is: [{branch: bits}], their fields"""
+        if self.plan is None:
+            raise ConfigError(f"{self.name}: frames= counts the frames of a plan (\"tx\": {{\"plan\"}}, or tx(plan=))")
+        data = dict(data or {})
+        if bad := sorted(set(data) - set(self.plan.data)):
+            raise ValueError(f"{self.name}: the plan takes {list(self.plan.data)}, not {bad}")
+        frames, each = [], []
+        for k in range(self._encoded, self._encoded + int(count)):
+            e = self.plan.entry(k)
+            if missing := sorted({n for n in e.branches.values() if n is not None and n not in data}):
+                raise ValueError(f"{self.name}: frame {k} carries {missing}: give them by name")
+            frames.append({b: None if n is None else data[n] for b, n in e.branches.items()})
+            given = dict(fields or {})
+            each.append({s: {**e.fields.get(s, {}), **given.get(s, {})} for s in {*e.fields, *given}})
+        return frames, each
+
     @property
     def ops(self):
         return [op for c in self.chains.values() for op in c.runner.ops] + \
@@ -110,21 +150,24 @@ class BranchTxRunner:
 
     # ---- one call
 
-    def __call__(self, data=None, fields=None, rate=None, flush=False):
+    def __call__(self, data=None, fields=None, rate=None, flush=False, frames=None):
+        """frames: send that many frames of the plan, `data` then {name: bits} of what it carries"""
         if rate is not None:
             self.rate = float(rate)
+        if frames is not None:
+            data, fields = self._planned(data, frames, fields)
         if data is not None:
             frames = [data] if isinstance(data, dict) else list(data)
             each = list(fields) if isinstance(fields, (list, tuple)) else [fields]*len(frames)
             if len(each) != len(frames):
                 raise ValueError(f"{self.name}: {len(frames)} frames, fields for {len(each)}")
-            for blocks, f in zip(frames, each):
-                if not isinstance(blocks, dict) or set(blocks) - set(self.chains):
+            for given, f in zip(frames, each):
+                if not isinstance(given, dict) or set(given) - set(self.chains):
                     raise ValueError(f"{self.name}: a frame is {{branch: bits}} of the branches {list(self.chains)}")
                 f = dict(f or {})
                 if bad := sorted(k for k in f if k not in self._steps and k != self.step_id):
                     raise ValueError(f"{self.name}: fields are {{step id: {{field: value}}}}: no step {bad}")
-                self._encode(blocks, f)
+                self._encode(given, f)
         elif fields is not None:
             raise ValueError(f"{self.name}: fields go with their frames' data ({{}} for a frame of headers alone)")
         if flush: # What each branch's codes still hold
@@ -210,6 +253,10 @@ class BranchTxRunner:
             del self._history[next(iter(self._history))]
         active = []
         for name in self.chains:
+            if name in self.receive_only:
+                if name in blocks:
+                    raise ValueError(f"{self.name}: branch {name!r} only receives (\"tx\" \"receive_only\")")
+                continue
             if name in self.rules:
                 if not self._selected(name, k):
                     if name in blocks:
@@ -264,7 +311,7 @@ class BranchTxRunner:
     def _bits(block):
         if block is None:
             block = np.zeros(0, bool)
-        if isinstance(block, _Data):
+        if isinstance(block, DataBlock):
             block = block.bits() if hasattr(block, "bits") else np.asarray(block.data)
         elif isinstance(block, (bytes, bytearray)):
             block = np.unpackbits(np.frombuffer(bytes(block), np.uint8))
@@ -453,7 +500,7 @@ class BranchTxRunner:
             return Data(np.zeros(0, np.complex64), Fs=self._Fs or self.rate or 1.0)
         if len(out) == 1:
             return out[0]
-        return Runner._join(out)
+        return blocks.join(out)
 
     def _through(self, like, x, flush):
         """Items of whole frames through the trunk, `like` a branch's block saying their form"""

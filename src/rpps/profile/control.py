@@ -35,9 +35,12 @@ What operators call (`publish`, `anchor`, both directions) is rpps.base.control.
 The profile side (`"controls"` in a profile, keyed by the header step's id):
 
     "controls": {
-      "pls": {"table": "dvbs2/modcod", "key": "modcod",           a table resource: one row per key value
+      "pls": {"table": "dvbs2/modcod", "key": "modcod",           a table resource: one row per key value (a list of
+                                                                    tables: the fields pick a row of each, the first's wins)
               "default": {"modcod": 4, "pilots": 1},              field values before any header, and after a span
               "values": {"cells": {"expr": "mode.cells"}},        constants a "calc" may name too (the fields win)
+              "define": {"rate": "rate/1024", "ninfo": "n*rate"},  names worked out from the fields and row, in order (each may
+                                                                    use those before it), for a "calc" to use
               "schedule": [{"modcod": 4}, {"modcod": 12}],        transmit: the fields of each frame in turn
               "frame": {"calc": "kbch - 80"},                     transmit: items at the first step per frame
               "reach": 64,                                        how far back (header input items) a field can apply
@@ -86,7 +89,9 @@ A `symbol carriers` step takes "args.<key>" of its resource map, and "map", anot
 convolutional code's "name": the new map's symbol 0 from the position).
 """
 import bisect
+import copy
 import functools
+import re
 
 from .. import _config
 from ..errors import ConfigError
@@ -141,8 +146,16 @@ class Table:
 def _norm(v):
     return int(v) if isinstance(v, bool) else v
 
+_PLAIN = frozenset((int, str, bool, float, type(None)))
+
 def field_key(fields):
     """Field values as a hashable key (what has been published once): a repeated or nested group's lists and dicts too"""
+    if type(fields) is dict: # (almost always: plain values by name, which need no walk)
+        for v in fields.values():
+            if type(v) not in _PLAIN:
+                break
+        else:
+            return tuple(sorted(fields.items()))
     def freeze(v):
         if isinstance(v, dict):
             return tuple((k, freeze(v[k])) for k in sorted(v, key=str))
@@ -152,6 +165,10 @@ def field_key(fields):
             return tuple(freeze(x) for x in v)
         return frozenset(v) if isinstance(v, set) else bytes(v) if isinstance(v, bytearray) else v
     return freeze(fields)
+
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("table", {"columns": "list! the columns", "rows": "list! the rows", "key": "str|list the columns looked up", "only": "dict"})
 
 DOMAIN = _config.register_domain("table", {"table": Table.load})
 
@@ -170,7 +187,11 @@ class Entry:
         self.header = header
         if not isinstance(obj, dict) or ("drive" not in obj and "params" not in obj):
             raise ConfigError(f"{where}: controls[{header!r}] needs 'drive': {{step id: {{parameter: source}}}}")
-        self.table = table(obj["table"]) if obj.get("table") else None
+        names = obj.get("table") or []
+        tables = [table(n) for n in ([names] if isinstance(names, str) else names)]
+        self.table = tables[0] if tables else None
+        self.more = tables[1:] # (tables of other keys: the fields pick a row of each)
+        self.define = dict(obj.get("define", {})) # {name: expression}, in order: each may use the ones before it
         self.defaults = dict(obj.get("default", {}))
         self.constants = dict(obj.get("values", {}))
         self.schedule = [dict(f) for f in obj.get("schedule", [])]
@@ -185,6 +206,24 @@ class Entry:
         if obj.get("at") not in (None, "frame"):
             raise ConfigError(f"{where}: controls[{header!r}] 'at' is \"frame\", not {obj['at']!r}")
         self.from_frame = obj.get("at") == "frame" # Drives later branches from the frame's start (rpps.profile.branch)
+        # The fields `values` can read: every name its sources and definitions say, and the columns its tables are picked by
+        self._ready()
+
+    def _ready(self):
+        """What `values` keeps, for `drive` as it is"""
+        said = set(re.findall(r"[A-Za-z_]\w*", repr(self.drive) + repr(self.define)))
+        for t in ([self.table] if self.table is not None else []) + self.more:
+            said.update(t.key)
+            said.update(t.only or ())
+        self._reads = tuple(sorted(said))
+        self._values = {} # (the fields read, direction) -> what `values` gave
+
+    def driving(self, drive):
+        """This entry with another `drive`: what it works out is its own"""
+        e = copy.copy(self)
+        e.drive = drive
+        e._ready()
+        return e
 
     def __repr__(self):
         return f"<Entry {self.header} -> {sorted(self.drive)}>"
@@ -192,13 +231,33 @@ class Entry:
     def names(self, fields):
         """The entry's constants, fields and the columns of their row, fields first; and the row (None without a table or
         a key)"""
-        row = self.table.row(fields) if self.table is not None else None
-        return {**self.constants, **(row or {}), **fields}, row
+        known = {**self.constants, **fields} # (the constants say which rows a table's `only` allows, as fields do)
+        row = self.table.row(known) if self.table is not None else None
+        rows = {}
+        for t in self.more:
+            rows.update(t.row(known) or {})
+        names = {**self.constants, **rows, **(row or {}), **fields}
+        for k, expr in self.define.items():
+            try:
+                names[k] = _config.evaluate(expr, names, f"controls {self.header} define {k}")
+            except (ConfigError, TypeError, IndexError, KeyError, ValueError, ArithmeticError):
+                pass # (a name it needs is not among these fields: what uses it is left alone)
+        return names, row
 
     def values(self, fields, direction=None):
         """{step id: {parameter: value}} these fields set, and the row they picked (None: none). A parameter whose source
         the fields don't give is left alone, so a change that carries only some fields changes only what they drive; so is
-        one whose source drives only the other direction ({"calc": ..., "on": "tx"})"""
+        one whose source drives only the other direction ({"calc": ..., "on": "tx"})
+
+        Worked out once for each set of values of the fields it reads (a header says the same few over and over): what is
+        given is shared, to be copied before it is changed"""
+        try:
+            at = (direction, tuple((k, type(v), v) for k in self._reads if (v := fields.get(k, _NA)) is not _NA))
+            got = self._values.get(at)
+        except TypeError: # (a list among them)
+            at = got = None
+        if got is not None:
+            return got
         names, row = self.names(fields)
         out = {}
         for sid, ps in self.drive.items():
@@ -208,6 +267,10 @@ class Entry:
                 v = self._value(src, names, fields)
                 if v is not _NA:
                     out.setdefault(sid, {})[p] = v
+        if at is not None:
+            if len(self._values) >= 4096:
+                self._values.clear()
+            self._values[at] = (out, row)
         return out, row
 
     def load_values(self, fields):
@@ -366,9 +429,6 @@ class PosMap:
 
 def rate_of(op, how):
     """Output items per input item of an operator, in the direction it runs (how: "+" stage, "/" decode, "*" encode).
-    From the operator's `pos_rate(decode)` when it has one; None when it can't say (the runner measures it)"""
-    f = getattr(op, "pos_rate", None)
-    if f is None:
-        return None
-    r = f(how != "*")
+    From the operator's `pos_rate(decode)`; None when it can't say (the runner measures it)"""
+    r = op.pos_rate(how != "*")
     return None if r is None else float(r)

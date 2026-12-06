@@ -17,7 +17,7 @@
   "ref": "3GPP TS 45.001, 45.002, 45.003, 45.004; TS 44.018 9.1.30a",
   "tags": ["gsm"],
   "params": {"sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"}},
-  "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_samples": "Fs*0.2"},
+  "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_bw": "bw/4", "min_samples": "Fs*0.2"},
   "steps": [
     {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
     {

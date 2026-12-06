@@ -133,6 +133,10 @@ class SpaceTimeCode:
                 g[:, k] += abs(coef)**2*power[p]
         return z, g
 
+# ---- the keys these definitions take (rpps._config.Key), checked when one loads
+
+_config.declare_definition("spacetime", {"matrix": "list! slots by ports, of symbols and conjugates", "normalize": "bool unit power"})
+
 DOMAIN = _config.register_domain("spacetime", {"spacetime": lambda name, obj: _load(name, obj)})
 
 def _load(name, obj):
@@ -165,7 +169,9 @@ class SpaceTime(Modulation):
     groups of T*step items (1: neighbouring items, time or neighbouring carriers; the data cells per OFDM symbol: a block
     over successive OFDM symbols on one carrier). The K symbols of the blocks are taken in the same layout: groups of
     K*step, symbol k of block j at k*step + j. A flush pads the last group (encoding) or drops it (decoding)."""
+    BATCH = "anywhere" # (rpps.profile.batch)
     name = "SpaceTime"
+    CONTROLS = {**Modulation.CONTROLS, "name": "restart"} # (the code a cell's port count says)
 
     def __init__(self, code, step=1, **params):
         super().__init__()

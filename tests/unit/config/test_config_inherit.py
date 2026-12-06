@@ -84,7 +84,7 @@ def test_tagged_lists_across_resources(layer):
         _config.tagged("no-such-tag-anywhere")
 
 def test_save_needs_a_destination(monkeypatch):
-    monkeypatch.setattr(_config, "_EXTRA", [])
+    monkeypatch.setattr(_config.current, "_EXTRA", [])
     with pytest.raises(ConfigError, match="destination"):
         _config.save("crc", "crc", "x", {"base": "crc"})
 
@@ -189,7 +189,7 @@ def test_only_the_users_definitions(layer, monkeypatch):
     layer("crc/mine_only", {"comment": "mine", "width": 8, "poly": 7, "init": 0, "refin": False, "refout": False, "xorout": 0})
     layer("profile/mine/beacon", {"comment": "mine", "steps": [{"symbol": "constellation", "name": "mine_bpsk"}]})
     layer("constellation/psk/mine_bpsk", {"comment": "mine", "rings": [{"n": 2, "pha": 0}]})
-    monkeypatch.setattr(_config, "_SHIPPED", False)
+    monkeypatch.setattr(_config.current, "_SHIPPED", False)
     assert rp.link.ls()["crc"] == ["mine_only"] and rp.profile.ls() == {"mine": ["beacon"]}
     assert rp.symbol.ls() == {"psk": ["mine_bpsk"]} and rp.link.load("crc/mine_only") is not None
     with pytest.raises(Exception):
@@ -199,7 +199,7 @@ def test_only_the_users_definitions(layer, monkeypatch):
 
 def test_selected_tags_narrow_what_the_blind_tools_try(monkeypatch):
     from rpps.profile.catalogue import candidates
-    monkeypatch.setattr(_config, "_SELECTED", None)
+    monkeypatch.setattr(_config.current, "_SELECTED", None)
     every = {n for n, _ in candidates()}
     rp.select_tags(["dvb-s2"])
     try:

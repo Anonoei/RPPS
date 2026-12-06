@@ -22,6 +22,7 @@ import numpy as np
 
 from ..spectrum.cyclic import spectrum_floor
 from ...sync.quality import fit_scale, decide
+from ...math.fft import fft
 
 
 class Amplifier:
@@ -144,7 +145,7 @@ def neighbours(x, Fs, nfft=1024, margin_db=3.0):
     x = np.asarray(x, dtype=np.complex128)
     nfft = int(min(nfft, 2**int(np.log2(max(len(x)//8, 16)))))
     seg = len(x)//nfft
-    S = np.fft.fftshift(np.mean(np.abs(np.fft.fft(x[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0))
+    S = np.fft.fftshift(np.mean(np.abs(fft(x[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0))
     S = np.convolve(S, np.ones(5)/5, mode="same")
     f = (np.arange(nfft) - nfft//2)*Fs/nfft
     N0 = spectrum_floor(S)

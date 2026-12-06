@@ -1,7 +1,7 @@
 import numpy as np
 from ...math import gf2
 
-from ._code import _code, register
+from .code_type import CodeType, register
 from ...math.gf2 import parity_to_gh
 
 def parity_rows(parity, n, k):
@@ -26,7 +26,7 @@ def extended(G, H):
 
 
 @register("linear")
-class linear(_code):
+class linear(CodeType):
     """Linear block code from its matrices, systematic with the message first. Own decoder: single-error syndrome
     correction (the `trellis` decoder is the default, `syndrome` corrects up to t errors)"""
     t = None # Errors a syndrome decoder should correct; None: from the minimum distance

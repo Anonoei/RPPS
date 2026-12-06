@@ -128,7 +128,7 @@ def test_a_definition_with_its_own_sequence(tmp_path, monkeypatch, rng):
     """Context variables and "require": a gap in a link sequence distrusts that context only, until a full packet"""
     (tmp_path/"compression").mkdir()
     (tmp_path/"compression"/"demo_sequence.json").write_text(json.dumps(SEQUENCE))
-    monkeypatch.setattr(rp._config, "_EXTRA", [tmp_path, *rp._config._EXTRA])
+    monkeypatch.setattr(rp._config.current, "_EXTRA", [tmp_path, *rp._config.current._EXTRA])
     pk = [b"\x01" + (300*k - 40*(k % 3)).to_bytes(2, "big") + bytes([k//5, k % 2]) + bytes([k])*3 for k in range(20)]
     sent, _, _ = feed(rp.link.load("compression/demo_sequence"), [(p, {}) for p in pk], decode=False)
     wire = [w for w, _ in sent]
@@ -155,7 +155,7 @@ def test_profile_step_ppp_over_hdlc(tmp_path, monkeypatch, rng):
             "frame": {"on": "rx", "drive": {"hdr": {"frame": "frame", "length": "frame_bits"}}},
             "hdr": {"on": "rx", "drive": {"vj": {"frame": "bits", "length": "bits", "ppp": "protocol"}}},
             "vj": {"on": "tx", "drive": {"hdr": {"protocol": "ppp"}}}}}))
-    monkeypatch.setattr(rp._config, "_EXTRA", [tmp_path, *rp._config._EXTRA])
+    monkeypatch.setattr(rp._config.current, "_EXTRA", [tmp_path, *rp._config.current._EXTRA])
     pk, sent = compressed("vj_ppp", rng)
     pk, sent = pk[:12], sent[:12]
     fr = rp.link.load("frame/hdlc")

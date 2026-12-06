@@ -1,11 +1,11 @@
 import numpy as np
 
 from .modulation import Modulation
-from .resource import ResourceMap, load_map, DATA
+from .resource import load_map, DATA
 from ..errors import StreamError
 from ..base import Mod, dtype
 from ..base.types import Category, Rep
-from ..base.rpps import align, align_csi, align_weighted, FLUSH
+from ..base.rpps import align_csi, align_weighted, FLUSH
 from ..base.control import anchor
 
 class Carriers(Modulation):
@@ -30,6 +30,7 @@ class Carriers(Modulation):
     of a first data cell is a known cell (a phase reference symbol, a pilot carrier) of unit amplitude.
 
     Symbol 0 is the first the stream gives (frame sync starts a stream, or a burst, on a frame's first symbol)."""
+    BATCH = "moves" # (rpps.profile.batch)
     name = "Carriers"
     CONTROLS = {"map": "restart"} # A header naming another map: built again, the new map's symbol 0 from there
 
@@ -57,6 +58,12 @@ class Carriers(Modulation):
     @property
     def data_per_symbol(self):
         return self.map.data_per_symbol
+
+    def batch_at(self, before, n):
+        """For rpps.profile.batch: where a frame of n items falls in the map's cycle after `before` frames like it, and
+        the stream's state there (receiving)"""
+        l = before*(n//self.map.n_fft) % self.map.cycle_end
+        return l, {(self, "rx"): (l, None, 0, None)}
 
     # ---- transmit
 

@@ -3,7 +3,7 @@
 Locate a transmitter from simultaneous captures at three or more known positions. Framework only: tested on simulated captures, not yet on real radios.
 
     python projects/tdoa/tdoa.py synth --snr 0 --seconds 20      # self-test: 4 receivers, start offsets, ppm clock error and drift, noise
-    python projects/tdoa/tdoa.py measure a.cf64 b.cf64 --fs 8 --cf 407 --freq 407.6125 --seconds 30
+    python projects/tdoa/tdoa.py measure a.cf32 b.cf32 --fs 8M --cf 407M --freq 407.6125M --seconds 30
     python projects/tdoa/tdoa.py locate sites.json
 
 `locate` reads `{"ref": 0, "receivers": [{"lat": .., "lon": ..}, ..], "tdoa_ns": [0, ..], "sigma_ns": [.., ..]}`, delays relative to receiver `ref` after calibration.

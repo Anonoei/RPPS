@@ -1,6 +1,7 @@
 {
   "type": "crc",
   "comment": "CRC-8/SMBUS (the plain CRC-8, poly x^8+x^2+x+1)",
+  "ref": "SMBus 3.0 specification (the packet error code); CRC RevEng catalogue: CRC-8/SMBUS",
   "width": 8,
   "poly": "0x07",
   "init": "0x0",

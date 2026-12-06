@@ -18,9 +18,9 @@ Run from the repo root. Needs a supported SDR, numpy. `wifi_scan.py` uses the sh
     python projects/wifi/wifi_scan.py                                  # 2.4 GHz channels 1-13, 2 s each
     python projects/wifi/wifi_scan.py --channels 1 6 11 --seconds 5 --keep captures/
     python projects/wifi/wifi_scan.py --band5 --channels 36 40 44 48 149 153 157 161
-    python projects/wifi/wifi_scan.py --files "captures/wifi_ch{}.cf64"   # analyse saved captures (no radio)
-    python projects/wifi/wifi_dsss.py capture.cf64 --fs 20             # one receiver on one file
-    python projects/wifi/wifi_ofdm.py capture.cf64 --fs 20
+    python projects/wifi/wifi_scan.py --files "captures/wifi_ch{}.cf32"   # analyse saved captures (no radio)
+    python projects/wifi/wifi_dsss.py capture.cf32 --fs 20M             # one receiver on one file
+    python projects/wifi/wifi_ofdm.py capture.cf32 --fs 20M
 
 Captures are complex64 at 20 MS/s centred on the channel (2407 + 5 x ch MHz; 5000 + 5 x ch MHz on 5 GHz).
 

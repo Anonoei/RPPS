@@ -16,14 +16,13 @@ What it does, section by section of the standard:
 Verification is limited: there is no reference decoder or reference audio here. The tables are checked for consistency (imbe_tables.py), the prioritization against the spec's own example, and the output
 for plausibility (pitch track, voicing, level, spectrum); the speech quality itself has not been compared with another decoder. Meant to be upstreamed into RPPS.
 """
-import os
 import sys
 
 import numpy as np
 
 import rpps as rp
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import imbe_tables as T
 
 N = 160 # samples per frame (20 ms at 8 kS/s)

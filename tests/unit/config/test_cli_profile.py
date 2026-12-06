@@ -1,6 +1,7 @@
-"""rpps profile on files that say less or more about themselves, its own definitions, and what it writes"""
+"""rpps identify on files that say less or more about themselves, its own definitions, and what it writes"""
 import json
 
+import pytest
 import numpy as np
 
 import rpps as rp
@@ -16,7 +17,7 @@ def capture(path):
 
 def test_npy_summary_out_and_a_rerun(tmp_path, capsys, config_layer):
     f = capture(tmp_path/"c.npy")
-    args = ["profile", f, "--fs", "1e6", "--no-blind", "--quiet", "--timing", "--out", str(tmp_path/"out")]
+    args = ["identify", f, "--fs", "1e6", "--no-blind", "--quiet", "--timing", "--out", str(tmp_path/"out")]
     assert cli.main(args) == 0
     got = capsys.readouterr().out
     assert "(--fs)" in got and "profiles, " in got
@@ -27,7 +28,7 @@ def test_npy_summary_out_and_a_rerun(tmp_path, capsys, config_layer):
 
 def test_table_is_a_row_a_signal_and_no_steps(tmp_path, capsys):
     f = capture(tmp_path/"c.npy")
-    assert cli.main(["profile", f, "--fs", "1e6", "--no-blind", "--table", "--jobs", "1"]) == 0
+    assert cli.main(["identify", f, "--fs", "1e6", "--no-blind", "--table", "--jobs", "1"]) == 0
     got = capsys.readouterr().out
     table = got[got.index("   #"):got.index("\n\n", got.index("   #"))].split("\n")
     assert len(table) >= 2 and "qpsk" in table[1] and "waiting" not in got and "channel" not in got
@@ -51,9 +52,11 @@ def test_columns_keep_the_order_and_count_what_is_left_out():
 
 def test_only_needs_config_and_fs_is_needed(tmp_path, capsys):
     f = capture(tmp_path/"c.npy")
-    assert cli.main(["profile", f, "--fs", "1e6", "--only"]) == 1
-    assert cli.main(["profile", f]) == 1
+    assert cli.main(["identify", f, "--fs", "1e6", "--only"]) == 1
+    assert cli.main(["identify", f, "--as", "signals"]) == 1
     assert "give --fs" in capsys.readouterr().err
+    assert cli.main(["identify", f, "--quiet"]) == 0 # (a complex .npy with nothing saying capture: symbols, and said)
+    assert "read as symbols" in capsys.readouterr().err
 
 def test_check_takes_a_folder(tmp_path, capsys, config_layer):
     d = tmp_path/"cfg"/"profile"/"own"
@@ -64,11 +67,25 @@ def test_check_takes_a_folder(tmp_path, capsys, config_layer):
 
 def test_a_budget_leaves_a_signal_unfinished(tmp_path):
     x, _ = shaped(np.random.default_rng(1), [1, 1j, -1, -1j], 2**15, 4, snr_db=20.0)
-    p = rp.analysis.profile(rp.source.Memory(x, Fs=1e6), blind=False, budget=1e-6)[0]
+    p = rp.analysis.identify.signals(rp.source.Memory(x, Fs=1e6), blind=False, budget=1e-6)[0]
     assert not p.solved and p.steps[-1].kind == "budget"
 
 def test_paths_may_name_a_directory(tmp_path, config_layer):
     (tmp_path/"mine"/"profile").mkdir(parents=True)
     x, _ = shaped(np.random.default_rng(2), [1, 1j, -1, -1j], 2**14, 4, snr_db=20.0)
-    assert rp.analysis.profile(rp.source.Memory(x, Fs=1e6), blind=False, paths=[str(tmp_path/"mine")])
+    assert rp.analysis.identify.signals(rp.source.Memory(x, Fs=1e6), blind=False, paths=[str(tmp_path/"mine")])
     assert "mine" in dict(rp.config_paths())
+
+@pytest.mark.parametrize("argv,again", ((["identify", "x"], True), (["identify", "x", "--jobs", "1"], False), (["ls"], False)))
+def test_profile_restarts_with_one_blas_thread(monkeypatch, argv, again):
+    """From the command line only, and once: the process started again has the variables"""
+    for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        monkeypatch.setenv(v, "")
+        monkeypatch.delenv(v)
+    ran = []
+    monkeypatch.setattr(cli.os, "execv", lambda *a: ran.append(a))
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    args = cli.parser().parse_args(argv)
+    cli._one_blas_thread(args)
+    cli._one_blas_thread(args)
+    assert len(ran) == (1 if again else 0)

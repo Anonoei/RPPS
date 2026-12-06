@@ -21,6 +21,7 @@
     {"wave": "stagger", "delay": 0.5},
     {"wave": "shape", "pulse": "halfsine/halfsine", "sps": {"param": "sps"}},
     {"sync": "timing"},
+    {"sync": "spread", "sequence": "ieee802154_2450", "pair": true},
     {"symbol": "keying", "name": "ieee802154_2450", "pair": true},
     {"code": "interleave", "name": "block/lsb_first"}
   ]

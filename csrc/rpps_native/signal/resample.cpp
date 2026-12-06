@@ -68,14 +68,7 @@ double rotate_into(carray<cf32> x_a, py::array_t<cf32, py::array::c_style> out_a
         py::gil_scoped_release nogil;
         parallel_chunks(n, CHUNK, threads, [&](long long a, long long b) {
             const double ph = std::fmod(phase0 + w*static_cast<double>(a), TWO_PI); // the chunk's own start: no drift between chunks
-            double pr = std::cos(ph), pi = std::sin(ph);
-            const double rr = std::cos(w), ri = std::sin(w);
-            for (long long i = a; i < b; i++) {
-                const float xr = x[i].real(), xi = x[i].imag();
-                o[i] = cf32(static_cast<float>(xr*pr - xi*pi), static_cast<float>(xr*pi + xi*pr));
-                const double nr = pr*rr - pi*ri, ni = pr*ri + pi*rr;
-                pr = nr; pi = ni;
-            }
+            rotate_run(x + a, b - a, ph, w, o + a);
         });
     }
     double end = std::fmod(phase0 + w*static_cast<double>(n), TWO_PI);

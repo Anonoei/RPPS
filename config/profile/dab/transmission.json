@@ -21,7 +21,7 @@
   "params": {
     "mode": {
       "default": 1,
-      "blind": false,
+      "identify": false,
       "comment": "set by the child",
       "choices": {
         "1": {"map": "dab/mode1", "m": 2048, "fic": 9216, "cifs": 4, "items": 230400, "info": 768, "blocks": 21, "baud": 1000.0},
@@ -44,6 +44,7 @@
     "baud": "mode.baud",
     "Fs": "2.048e6",
     "bw": "1.537e6",
+    "min_bw": "bw/4",
     "min_samples": "Fs*0.5",
     "comment": "baud: the subcarrier spacing"
   },

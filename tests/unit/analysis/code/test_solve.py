@@ -16,7 +16,7 @@ from rpps.code.types.conv import conv
 from support.blind import _feedthrough, scramble, rs_bits, _qpsk
 
 def test_guesses_save_as_definitions_that_load(tmp_path, monkeypatch, hdlc):
-    monkeypatch.setattr(_config, "_EXTRA", [tmp_path])
+    monkeypatch.setattr(_config.current, "_EXTRA", [tmp_path])
     y = scramble(hdlc, (20, 3))
     g = SC.search(y)[2]
     g.save("found", tmp_path)
@@ -34,7 +34,7 @@ def test_guesses_save_as_definitions_that_load(tmp_path, monkeypatch, hdlc):
 @pytest.mark.kernels
 def test_solve_peels_scrambler_then_rs(hdlc):
     y = scramble(rs_bits(219, 201, 0x187, 120, 1, words=40, payload=hdlc, phase=0, offset=0), (20, 3))
-    layers = F.solve(y, rs_lengths=(219,))
+    layers = F.bits(y, rs_lengths=(219,))
     assert [h.kind for h, g in layers] == ["scrambler", "rs-blind"]
     assert layers[0][1].definition["poly"] == [20, 3] and layers[1][1].definition["k"] == 201
 
@@ -42,7 +42,7 @@ def test_solve_peels_scrambler_then_rs(hdlc):
 @pytest.mark.kernels
 def test_solve_finds_rs_of_random_payload_behind_a_known_scrambler():
     y = scramble(rs_bits(219, 201, 0x187, 120, 1, words=40, phase=0, offset=0), (20, 3))
-    layers = F.solve(y, rs_lengths=(219,))
+    layers = F.bits(y, rs_lengths=(219,))
     assert layers[0][0].params.get("config") == "v35" and layers[1][1].definition["n"] == 219
 
 def _repeated(sym, times, rng, sigma=0.2, cfo=1e-3):
@@ -62,7 +62,7 @@ def test_fill_is_tested_on_one_period():
     # 1000 fixed symbols again and again: the copies make any test on them hold; one period is too short to tell
     rng = np.random.default_rng(7)
     q = rp.symbol.load("qpsk")
-    f = F.identify(_repeated(q.modulate(rng.integers(0, 2, 2000).astype(bool)), 16, rng), "qpsk", blind=True)
+    f = F.symbols(_repeated(q.modulate(rng.integers(0, 2, 2000).astype(bool)), 16, rng), "qpsk", blind=True)
     assert not f.found and f.repeat == 1000 and f.complete
 
 @pytest.mark.kernels
@@ -70,13 +70,13 @@ def test_a_code_over_a_long_repeating_frame_is_still_found():
     rng = np.random.default_rng(8)
     code = rp.code.load("conv/k7_133_171/1_2")
     cw = code.encoder.encode(rng.integers(0, 2, 8000).astype(bool))[:16000]
-    f = F.identify(_repeated(rp.symbol.load("qpsk").modulate(cw), 5, rng, sigma=0.1, cfo=0), "qpsk")
+    f = F.symbols(_repeated(rp.symbol.load("qpsk").modulate(cw), 5, rng, sigma=0.1, cfo=0), "qpsk")
     assert f.repeat == 8000 and f.found and f.name in ("k7_133_171/1_2", "k7_171_133/1_2") # (I and Q swapped)
 
 def test_an_unmodulated_carrier_is_not_a_code():
     rng = np.random.default_rng(4)
     s = (np.ones(40000) + 0.3*(rng.standard_normal(40000) + 1j*rng.standard_normal(40000))).astype(np.complex64)
-    assert not F.identify(s, "bpsk").found
+    assert not F.symbols(s, "bpsk").found
 
 def test_bpsk_read_as_qpsk_is_not_a_code_with_equal_generators():
     # I == Q makes (c_a * g) ^ (c_b * g) = 0 for every g: a relation of the bits, not a code
@@ -105,7 +105,7 @@ def test_blind_identify_peels_a_punctured_code_and_the_bch_inside():
     outer = conv(log, 1, 2, [[1, 0, 1, 1, 0, 1, 1], [1, 1, 1, 1, 0, 0, 1]], 7, [[1, 1, 1, 1], [1, 0, 0, 0]]).encode(inner.astype(bool))[5:]
     q = rp.symbol.load("qpsk")
     s = (q.modulate(outer[:len(outer)//2*2])*1j + 0.12*(rng.standard_normal(len(outer)//2) + 1j*rng.standard_normal(len(outer)//2))).astype(np.complex64)
-    f = F.identify(s, "qpsk", blind=True)
+    f = F.symbols(s, "qpsk", blind=True)
     assert not f.found and [h.kind for h in f.inner] == ["conv-punctured", "block-blind"]
     assert f.guesses[1].definition["type"] == "bch"
 
@@ -150,10 +150,10 @@ def test_a_code_carrying_random_bits_says_so():
     rng = np.random.default_rng(8)
     g = [[1, 0, 1, 1, 0, 1, 1], [1, 1, 1, 1, 0, 0, 1]]
     enc = lambda d: conv(Logger().Child("t", 0), 1, 2, g, 7, [[1], [1]]).encode(np.asarray(d, bool))[2:]
-    f = F.identify(_qpsk(enc(rng.integers(0, 2, 140000)), rng)[:2**16], "qpsk", blind=True)
+    f = F.symbols(_qpsk(enc(rng.integers(0, 2, 140000)), rng)[:2**16], "qpsk", blind=True)
     assert f.found and not f.inner and f.payload.kind == "random-looking"
     word = rng.integers(0, 2, 24).astype(np.uint8)
-    f = F.identify(_qpsk(enc(_feedthrough(np.tile(word, 3200), (23, 18))), rng)[:2**16], "qpsk", blind=True)
+    f = F.symbols(_qpsk(enc(_feedthrough(np.tile(word, 3200), (23, 18))), rng)[:2**16], "qpsk", blind=True)
     assert f.found and any(h.kind.startswith("scrambler") for h in f.inner) and f.payload is None
 
 def test_a_code_laid_out_from_each_frames_start():

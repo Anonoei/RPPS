@@ -23,7 +23,7 @@
       "transition": {"expr": "0.6*symbol_rate"},
       "atten_db": 40
     },
-    {"wave": "fm", "h": {"expr": "700/symbol_rate"}, "sps": {"param": "sps"}},
+    {"wave": "fm", "h": {"expr": "700/symbol_rate"}, "step": 0.894427191, "sps": {"param": "sps"}},
     {"wave": "shape", "pulse": "rrc/0p20", "sps": {"param": "sps"}},
     {"sync": "timing"},
     {"sync": "frame", "id": "fs", "sequence": "nxdn_fsw", "length": 192, "scale": true, "threshold": 0.9},

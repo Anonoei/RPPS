@@ -1,0 +1,73 @@
+{
+  "comment": [
+    "LTE's synchronization signals (36.211 6.11), normal cyclic prefix, the timing of its subframes:",
+    "the primary (PSS) and secondary (SSS) on the 62 central subcarriers (the DC one left out) of two symbols a",
+    "half-frame. FDD: the last two symbols of the first slot of subframes 0 and 5, the SSS before the PSS; TDD:",
+    "the PSS in the third symbol of subframes 1 and 6, the SSS in the last symbol of subframes 0 and 5.",
+    "The SSS of the second half-frame is another one. `part` leaves one of the two out (a cell search correlates each",
+    "of them alone)"
+  ],
+  "ref": "3GPP TS 36.211 6.11",
+  "tags": ["lte"],
+  "params": {
+    "n_fft": {"default": 128, "comment": "the FFT (128 at 1.92 MS/s, up to 2048 at 30.72)"},
+    "duplex": {"default": "fdd", "comment": "fdd or tdd: where the signals are"},
+    "n_id1": {"default": 0, "comment": "the cell group, 0..167"},
+    "n_id2": {"default": 0, "comment": "the cell's identity in its group, 0..2"},
+    "part": {"default": "both", "comment": "primary, secondary or both"}
+  },
+  "n_fft": {"param": "n_fft"},
+  "cp": {"expr": "9*n_fft//128"},
+  "cps": [
+    {"expr": "10*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "10*n_fft//128"}
+  ],
+  "frame": 14,
+  "frames": 10,
+  "carriers": {"from": -36, "to": 36},
+  "null": [0],
+  "cells": [
+    {
+      "role": "pilot",
+      "when": "duplex == 'fdd' and part != 'secondary'",
+      "symbols": 6,
+      "where": "(m % 5 == 0) & (abs(k) <= 31)",
+      "sequence": "lte_pss",
+      "args": {"n_id2": {"calc": "n_id2"}},
+      "index": "i - 5"
+    },
+    {
+      "role": "pilot",
+      "when": "duplex == 'fdd' and part != 'primary'",
+      "symbols": 5,
+      "where": "(m % 5 == 0) & (abs(k) <= 31)",
+      "sequence": "lte_sss",
+      "args": {"n_id1": {"calc": "n_id1"}, "n_id2": {"calc": "n_id2"}, "half": {"calc": "m // 5"}},
+      "index": "i - 5"
+    },
+    {
+      "role": "pilot",
+      "when": "duplex == 'tdd' and part != 'secondary'",
+      "symbols": 2,
+      "where": "(m % 5 == 1) & (abs(k) <= 31)",
+      "sequence": "lte_pss",
+      "args": {"n_id2": {"calc": "n_id2"}},
+      "index": "i - 5"
+    },
+    {
+      "role": "pilot",
+      "when": "duplex == 'tdd' and part != 'primary'",
+      "symbols": 13,
+      "where": "(m % 5 == 0) & (abs(k) <= 31)",
+      "sequence": "lte_sss",
+      "args": {"n_id1": {"calc": "n_id1"}, "n_id2": {"calc": "n_id2"}, "half": {"calc": "m // 5"}},
+      "index": "i - 5"
+    }
+  ]
+}

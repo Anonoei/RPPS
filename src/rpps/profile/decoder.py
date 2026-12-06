@@ -18,20 +18,26 @@ longer one, or a step back of more than the block, is a seek: the frames the pro
 stream starts over (a measured rate is kept). Work is about proportional to the samples fed (and
 the zeros of a filled gap); `status["load"]` is the time a feed took over the time its samples span.
 
+A signal whose spectrum is turned over (a high-side mix, I and Q swapped) takes `inverted_spectrum=True`.
+
 A param that says "from" (rpps.profile.matched) and isn't given takes the choice that matches, the default where none
 does. "bw", "cf" and a "baud" given pick at once (the width and carrier only when the Decoder is told them); the
 modulation, the roll-off (the pulse's fit among the profile's: rpps.sync.rolloff) and a rate not given are measured
 first, as an open rate is. A stream that ends sooner is measured on what there is.
+
+From identification (rpps.analysis.identify.signals): `Decoder.from_demod(q.demod, Fs)`.
 
 One Decoder for one signal; not thread-safe. A retune, a new sample rate or another signal: `reset()` or a new Decoder.
 """
 import time as _time
 
 import numpy as np
+from pysdrlib import units
 
 from ..errors import NoLock
-from .catalogue import info as _info, matched as _matched, picked as _picked, rolloffs as _rolloffs
+from .catalogue import info as _info, matched as _matched, picked as _picked, rolloffs as _rolloffs, searched as _searched
 from .message import _plain
+from .runner import outputs
 from ..sync import settings as sync_settings
 from . import settings
 
@@ -43,13 +49,22 @@ class Decoder:
     baud: the symbol rate, for a profile that leaves it open; bw: the channel's width when there is no rate to work it out
     from (for measuring one: the selected signal's width); sync: the profile's sync settings; fill: the longest gap filled
     with zeros [s]; kinds: the message kinds wanted (ProfileInfo.kinds), None for all: only the steps they need run
-    (Profile.rx), and `status` counts only those; params: the profile's params (those `cf` would give, given here, win)
+    (Profile.rx), and `status` counts only those; data: called with the data bits (bool) as they come out of the profile
+    (one that branches: its last branch's; with a burst step: a call a burst);
+    inverted_spectrum: the signal's spectrum is turned over in these samples (they are conjugated first; `offset` stays
+    where the signal is in them); gather: seconds of samples the front end collects before the profile runs on them: each
+    run of a profile costs however short, so many short blocks (a wideband stream's) cost much less with 0.02 or so, and
+    their messages come that much later (a flush gives what is held); params: the profile's params (those `cf` would give, given here, win)
     Raises ValueError when Fs can't hold what the profile needs, ConfigError for a kind it doesn't give.
     """
     WINDOW = 2.0 # A good message within this many messages' worth of samples (min_samples)...
     WINDOW_S = 2.0 # ...or seconds, whichever is longer, is "locked" (a bursty signal: squitters, advertisements)
 
-    def __init__(self, name, Fs, offset=0.0, cf=None, baud=None, bw=None, sync=None, fill=0.05, kinds=None, **params):
+    def __init__(self, name, Fs, offset=0.0, cf=None, baud=None, bw=None, sync=None, fill=0.05, kinds=None,
+                 inverted_spectrum=False, data=None, gather=0.0, **params):
+        self.data = data
+        self.gather = float(gather)
+        self.inverted_spectrum = bool(inverted_spectrum)
         self.name, self.Fs, self.offset, self.cf = name, float(Fs), float(offset), cf
         self.sync, self.fill = sync, float(fill)
         self.kinds = None if kinds is None else frozenset(kinds)
@@ -57,7 +72,7 @@ class Decoder:
         self._baud, self._bw = baud, None if bw is None else float(bw)
         # The params measurements pick ("from"), but those given. What the Decoder is told picks now; the modulation, the
         # roll-off and a rate not given are measured before the receiver is built (self._pending)
-        wanted = {k: what for k, what in _picked(name).items() if k not in params}
+        wanted = {k: what for k, what in _picked(name).items() if k not in params and k not in _searched(name)}
         told = {"baud": baud, "bw": self._bw, "cf": None if cf is None else float(cf) + self.offset}
         if wanted:
             picks = _matched(name, told)
@@ -81,10 +96,10 @@ class Decoder:
         if self._bw is None and "baud" in self._pending.values():
             self.bw = self._widest(self.bw)
         if self.bw is not None and self.bw > self.Fs:
-            raise ValueError(f"{name} needs {self.bw/1e6:g} MHz of channel; samples at {self.Fs/1e6:g} MS/s hold "
-                             f"{self.Fs/1e6:g} MHz")
-        if self.req["baud"] is None and self.bw is None:
-            self.bw = self.Fs
+            raise ValueError(f"{name} needs {units.format(self.bw, 'Hz')} of channel; samples at {units.format(self.Fs, 'S/s')} hold "
+                             f"{units.format(self.Fs, 'Hz')}")
+        if self.bw is None: # No channel said: what the profile's rate holds, or the samples as they are
+            self.bw = min(self.req["Fs"] or self.Fs, self.Fs)
         self._load = None
         self._counts = {"messages": 0, "good": 0, "failed": 0}
         self.reset()
@@ -98,6 +113,22 @@ class Decoder:
                     bw = w
         return bw
 
+    @classmethod
+    def from_demod(cls, demod, Fs, cf=None, **kwargs):
+        """The Decoder for what rpps.analysis.identify says receives a signal (SignalID.demod, or the same read back from
+        JSON): {"profile", "params", "offset", "baud", "bw", "inverted_spectrum"}, offset from the centre of samples at
+        Fs. cf: that centre's frequency [Hz]; kwargs: more of the Decoder's own (fill, kinds, sync)"""
+        d = dict(demod)
+        name, params = d.pop("profile"), d.pop("params", {})
+        if unknown := sorted(set(d) - {"offset", "baud", "bw", "inverted_spectrum"}):
+            raise ValueError(f"demod: unknown keys {unknown}")
+        return cls(name, Fs, cf=cf, **d, **kwargs, **params)
+
+    @property
+    def _shift(self):
+        """Where the signal is in the samples the front end takes: the other side when they are conjugated"""
+        return -self.offset if self.inverted_spectrum else self.offset
+
     # ---- the stream
 
     def reset(self):
@@ -106,6 +137,7 @@ class Decoder:
         dropped: `close()` first to have them"""
         self._anchors, self._last_good = [], None
         self._front = self._rx = self._stream = None
+        self._gathered = []    # The front end's output the profile has not run on yet
         self._next = None      # The caller's index the next sample should have
         self._seg = None       # The caller's index of the profile stream's first sample
         self._held, self._held_at, self._why = [], None, None
@@ -122,12 +154,20 @@ class Decoder:
         Fs_req = req["Fs"]
         bw = self.bw or req["bw"]
         if self.Fs < bw:
-            raise ValueError(f"{self.name} needs {bw/1e6:g} MHz of channel; samples at {self.Fs/1e6:g} MS/s hold {self.Fs/1e6:g} MHz")
-        front, Fs_mid, _ = signal.channelize(self.offset, bw, self.Fs, oversample=max(Fs_req/bw, 1.0))
+            raise ValueError(f"{self.name} needs {units.format(bw, 'Hz')} of channel; samples at {units.format(self.Fs, 'S/s')} hold {units.format(self.Fs, 'Hz')}")
+        front, Fs_mid, _ = signal.channelize(self._shift, bw, self.Fs,
+                                             **({} if Fs_req is None else {"oversample": max(Fs_req/bw, 1.0)}))
         stages = [front]
         if req["input"] == "audio":
+            # The channel filtered before the discriminator, which takes whatever else the samples hold as noise
+            # (channelize filters only as far as it decimates)
+            edge = settings.decoder.AUDIO_TRANSITION*bw
+            if 0.5*bw + edge < 0.5*Fs_mid:
+                stages.append(signal.filters.low_pass_kaiser(0.5*bw, edge, 50.0, Fs_mid))
             stages.append(FMDemod(gain=1.0)) # The channel's audio (rad/sample: the profile scales it itself)
-        if not np.isclose(Fs_req, Fs_mid, rtol=1e-9):
+        if Fs_req is None: # No rate said: the profile takes what the front end gives
+            Fs_req = Fs_mid
+        elif not np.isclose(Fs_req, Fs_mid, rtol=1e-9):
             stages.append(FractionalPolyphase(Fs_req/Fs_mid))
         from ..base import Pipeline
         self._front = Pipeline(*stages)
@@ -139,7 +179,8 @@ class Decoder:
     # ---- feeding
 
     def feed(self, samples, start=None, time=None, flush=False):
-        """The messages the samples complete (rp.profile.Message, in the caller's index and time).
+        """The messages the samples complete (rp.profile.Message, in the caller's index and time). Each call has a cost
+        of its own: blocks of 10 ms or more cost a fraction of what ones of 1 ms do, a sample
 
         start: the caller's index of samples[0] (None: right after the last block); time: its time [s] (a radio's
         timestamp, the host clock), so messages carry it; flush: the stream ends here (frames held come out)"""
@@ -147,6 +188,8 @@ class Decoder:
         x = np.asarray(samples)
         if x.ndim != 1:
             raise ValueError("samples: one channel, a 1-D array")
+        if self.inverted_spectrum:
+            x = np.conj(x)
         if start is None:
             start = self._next if self._next is not None else 0
         start = int(start)
@@ -195,6 +238,7 @@ class Decoder:
         out = self._run(np.zeros(0, np.complex64), True) if self._rx is not None else []
         keep = not self._pending and (self._rx is not None or self.req["baud"] is not None)
         self._front = self._rx = self._stream = None
+        self._gathered = []
         self._next = self._seg = None
         self._held, self._held_at = [], None
         self._anchors, self._last_good = [], None
@@ -204,19 +248,51 @@ class Decoder:
 
     def _run(self, x, flush):
         from ..base import Data
-        sps = {**{k: v["default"] for k, v in self.info.params.items()}, **self.params}.get("sps")
-        sps_in = sps*self.Fs/self._Fs_req if sps else 0.0 # (the stages scale it with the rate)
+        sps = {**{k: v["default"] for k, v in self.info.params.items()}, **self.params}.get("sps") or self.req.get("sps")
+        if self.req["Fs"] is None: # (no rate said: what the samples hold a symbol, whatever the rate comes to)
+            sps_in = self.Fs/self.req["baud"] if self.req["baud"] else 0.0
+        else:
+            sps_in = sps*self.Fs/self._Fs_req if sps else 0.0 # (the stages scale it with the rate)
         d = Data(x.astype(np.complex64), Fs=self.Fs, sps=sps_in, cf=(self.cf + self.offset) if self.cf is not None else 0.0,
                  stream=self._stream, flush=flush)
         self._stream = d.stream
         y = d + self._front
         if self._delay is None and len(y):
             self._delay = y.meta.delay
-        self._rx(y)
+        if self.gather:
+            y = self._collect(y, flush)
+            if y is None:
+                return []
+        got = self._rx(y)
+        if self.data is not None:
+            self._give(got)
         out = []
         for m in self._rx.take_messages():
             out.append(self._place(m))
         return out
+
+    def _collect(self, y, flush):
+        """The front end's output, held until there is `gather` seconds of it or the stream ends: one block of them all,
+        or None"""
+        if len(y):
+            self._gathered.append(y)
+        if not flush and sum(len(a) for a in self._gathered) < self.gather*self._Fs_req:
+            return None
+        if len(self._gathered) > 1:
+            first = self._gathered[0]
+            y = first.derive(np.concatenate([np.asarray(a.data) for a in self._gathered]), first.CAT, first.DT)
+        elif self._gathered:
+            y = self._gathered[0]
+        y.flush = flush
+        self._gathered = []
+        return y
+
+    def _give(self, got):
+        """The runner's output to `data`, as hard bits"""
+        for o in outputs(got):
+            x = np.asarray(o.data)
+            if len(x):
+                self.data(x < 0 if x.dtype.kind == "f" else x.astype(bool))
 
     def _place(self, m):
         """A message from the profile's stream (its rate, from its start) in the caller's index and time"""
@@ -248,7 +324,7 @@ class Decoder:
         from ..sync.rolloff import fit_rolloff
         if self._held_at is None:
             self._held_at = start
-            self._meas, self._Fs_meas, _ = signal.channelize(self.offset, self.bw, self.Fs, oversample=4.0)
+            self._meas, self._Fs_meas, _ = signal.channelize(self._shift, self.bw, self.Fs, oversample=4.0)
             self._meas_stream, self._meas_x = None, []
             self._lock = self._failed = None # (the lock, kept while a roll-off's longer look fills; why the last failed)
         self._held.append(x)
@@ -256,7 +332,7 @@ class Decoder:
         d = Data(x.astype(np.complex64), Fs=self.Fs, stream=self._meas_stream)
         self._meas_stream = d.stream
         self._meas_x.append(np.asarray((d + self._meas).data))
-        need = int(max(self.req["min_samples"]*self._Fs_meas/self.Fs*4, 16384))
+        need = int(max((self.req["min_samples"] or 0)*self._Fs_meas/self.Fs*4, 16384))
         what = "signal" if self._pending else "symbol rate"
         have = sum(len(a) for a in self._meas_x)
         while self._lock is None: # The oldest window that locks, so that how the stream is cut doesn't say which
@@ -321,7 +397,7 @@ class Decoder:
         elif self._last_good is None:
             state = "searching"
         else:
-            window = max(self.WINDOW*self.req["min_samples"]*self.Fs/self.req["Fs"], self.WINDOW_S*self.Fs)
+            window = max(self.WINDOW*(self.req["min_samples"] or 0)*self.Fs/self._Fs_req, self.WINDOW_S*self.Fs)
             state = "locked" if (self._next or 0) - self._last_good <= window else "lost"
         est = {}
         if self._stream is not None:

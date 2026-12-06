@@ -4,6 +4,7 @@ import numpy as np
 
 from ..math.interp import parabolic_offset
 from . import settings
+from ..math.fft import fft, ifft
 
 def find_baud(x, Fs, lo=None, hi=None, pad=4):
     """Find the symbol rate from IQ samples using the |x|^2 cyclostationary line
@@ -20,11 +21,11 @@ def find_baud(x, Fs, lo=None, hi=None, pad=4):
         return 0.0, 0.0
     got = _line(x, Fs, Fs/16 if lo is None else lo, Fs/2.5 if hi is None else hi, pad)
     if hi is None and got[1] < settings.rate.CLEAR_LINE:
-        X = np.fft.fft(np.asarray(x, dtype=np.complex128))
+        X = fft(np.asarray(x, dtype=np.complex128))
         h = n//2
         Z = np.zeros(2*n, np.complex128)
         Z[:h], Z[2*n - (n - h):] = X[:h], X[h:]
-        up = _line(np.fft.ifft(Z), 2*Fs, Fs/2.5, Fs/1.5, pad)
+        up = _line(ifft(Z), 2*Fs, Fs/2.5, Fs/1.5, pad)
         # Clear on its own (a weak true line beats noise up there), and a signal as wide as such a rate: a narrow one
         # shows lines at Fs/2 that are no rate of its (a channel's own filtering)
         if up[1] >= settings.rate.CLEAR_LINE and up[1] > got[1] and _width(X, Fs) >= 0.7*up[0]:
@@ -90,7 +91,7 @@ def find_rolloff(x, Fs, baud, cfo=0.0, nfft=None, grid=ROLLOFF_GRID):
     if n == 0:
         return None, None
     w = np.hanning(nfft)
-    P = np.mean(np.abs(np.fft.fft(x[:n].reshape(-1, nfft)*w, axis=1))**2, axis=0)
+    P = np.mean(np.abs(fft(x[:n].reshape(-1, nfft)*w, axis=1))**2, axis=0)
     f = np.fft.fftfreq(nfft, 1/Fs) - cfo
     f = (f + Fs/2) % Fs - Fs/2
     use = np.abs(f) < min(0.8*baud, 0.5*Fs) # the signal and its edges, with a little floor

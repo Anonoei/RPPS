@@ -3,7 +3,9 @@ from types import SimpleNamespace
 import numpy as np
 
 from ...base import Stage
-from .. import track
+from ...base.control import anchor
+from ...base.device import DeviceForm, DeviceIn, SAMPLES, SYMBOLS
+from .. import settings, track
 from ... import _accel, _effort
 from ...math import interp
 
@@ -24,16 +26,22 @@ class OerderMeyr(Stage):
     between bursts). Symbols are interpolated from the samples (cubic, or a windowed sinc under 4 samples a symbol:
     rpps._effort.interp_taps); any sps from 1, fractional too (under 2: a 30 MBd carrier in 50 MS/s), and any block cut.
 
+    Block based: every window a call completes is summed first, then the loop runs over the sums, then all their symbols
+    are interpolated in one pass. `gpu`: the sums and the interpolation on the GPU of `rpps._accel.gpu()` (the host
+    without one, and under 4 samples a symbol).
+
     Latency: a window, as `latency` (seconds) in stream.est[name] with the phase, the rate (ppm) and the line's SNR.
     Nothing comes out before the first window that passes the gate. The
-    tracking is the host's, window by window (under 4 samples a symbol the upsampled window is made on the host).
+    loop itself is the host's (under 4 samples a symbol the upsampled window is made on the host too).
     """
     CONTROLS = {}
     ACQUIRE = 4 # Windows the loop runs wide (bandwidth 0.6) while it pulls in, then `bw`
 
 
-    def __init__(self, sps=None, window=1e-3, min_symbols=2048, bw=0.25, gate=2.0, name="timing", clock=True):
+    def __init__(self, sps=None, window=1e-3, min_symbols=2048, bw=0.25, gate=2.0, name="timing", clock=True,
+                 gpu=False):
         self.sps, self.window, self.min_symbols, self.bw, self.gate, self.name = sps, window, min_symbols, bw, gate, name
+        self.use_gpu = bool(gpu)
         self.clock = bool(clock) # False: the phase only, no clock rate (a burst a few windows long: two windows' phases
         # say nothing of the clock, and a rate taken from them slips symbols)
 
@@ -41,7 +49,8 @@ class OerderMeyr(Stage):
         return "OerderMeyr"
 
     def new_state(self, meta):
-        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), snr=0.0)
+        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), snr=0.0,
+                               begin=None, out=False) # (the stream's first position; whether a symbol has been given)
 
     def _sums(self, st, seg, a0, u, sps):
         """(X, sum of the first half, of the second, sum |x|^2) of p = |x|^2 e^{-j 2 pi n / (sps u)} over the window"""
@@ -58,28 +67,32 @@ class OerderMeyr(Stage):
         sps = float(self.sps or meta.sps)
         if sps < 1:
             raise ValueError(f"OerderMeyr needs a sample a symbol or more, got {sps}")
-        out = []
         W = max(int(round(self.window*meta.Fs)), int(np.ceil(self.min_symbols*sps)))
-        for a0, b, seg in track.windows(st, x, meta, W):
-            end = st.base + len(st.buf)
-            if len(seg) >= 16*sps:
-                # Under 4 samples a symbol |x|^2 reaches past Nyquist and its line at 1/T aliases onto its mirror (at 2 they
-                # cancel at some phases): the line is taken at u times the rate, u the least power of 2 to 4 samples a symbol
-                # (under 2, a 30 MBd carrier in 50 MS/s: the samples hold the signal, its square wants more of them)
-                u = 1 if sps >= 4 else 1 << int(np.ceil(np.log2(4/sps)))
-                if u == 1:
-                    if _accel.native is None: # (C++ sums single precision samples in double as they are)
-                        seg = seg.astype(np.complex128) # (held as it came, single precision; the line is summed in double)
-                else: # x at 1/u samples, band limited, from what the window holds (so any block cut gives the same)
-                    seg = interp.upsampled(st.buf, a0, b, st.base, u)
-                X, first, second, energy = self._sums(st, seg, a0, u, sps)
-                st.snr = float(np.abs(X)/max(energy, 1e-30)*np.sqrt(len(seg)/u))
+        if st.begin is None:
+            st.begin = meta.pos
+        wins = list(track.windows(st, x, meta, W))
+        end = st.base + len(st.buf) if wins else 0
+        worth = self.use_gpu and sps >= 4 and wins and len(st.buf) >= settings.om.GPU_MIN
+        gpu = _accel.gpu() if worth else None
+        held = None if gpu is None else gpu.hold(st.buf)
+        # Under 4 samples a symbol |x|^2 reaches past Nyquist and its line at 1/T aliases onto its mirror (at 2 they cancel
+        # at some phases): the line is taken at u times the rate, u the least power of 2 to 4 samples a symbol (under 2, a
+        # 30 MBd carrier in 50 MS/s: the samples hold the signal, its square wants more of them)
+        u = 1 if sps >= 4 else 1 << int(np.ceil(np.log2(4/sps)))
+        sets = [] # the symbols wanted, a line each: (first symbol, count, value - rate at, rate)
+        for (a0, b, seg), found in zip(wins, self._all_sums(st, wins, u, sps, gpu, held)):
+            if found is not None:
+                n = len(seg)*u
+                X, first, second, energy = found
+                st.snr = float(np.abs(X)/max(energy, 1e-30)*np.sqrt(n/u))
                 if st.snr >= self.gate:
                     tau = (-np.angle(X)*sps/(2*np.pi)) % sps
                     rate = None
                     if not st.tr.started: # The clock's rate to start from: the two halves of the window
-                        h = len(seg)//2
-                        if abs(first) > 0 and abs(second) > 0: # (a half of zeros, as before a stream starts, says nothing)
+                        h = n//2
+                        weak, strong = sorted((abs(first), abs(second)))
+                        if weak > 0 and weak >= settings.om.HALVES*strong: # (a half of noise or zeros, where a signal
+                            # starts, says nothing: its rate can lock the loop a symbol a window off)
                             rate = track.wrap(-np.angle(second/first)*sps/(2*np.pi), sps)/(h/u)
                     bw = self.bw if st.tr.windows >= self.ACQUIRE else max(self.bw, 0.6) # Wide while it pulls in
                     track.update(st.tr, tau, (a0 + b)/2, sps, bw, rate if self.clock else 0.0)
@@ -89,8 +102,15 @@ class OerderMeyr(Stage):
                     track.miss(st.tr, (a0 + b)/2)
             if st.tr.started: # The first time from what is held: the window before, too (a signal that starts part way into a
                 # window gated out has its first symbols there: a frame's preamble)
-                start = a0 if st.m is not None else st.base
-                out.append(self._symbols(st, start, min(b, end - (3 if meta.flush else R + 1)), sps)) # (flushed: zeros after the end)
+                start = a0 if st.m is not None else max(st.base, a0 - st.W)
+                self._wanted(st, start, min(b, end - (3 if meta.flush else R + 1)), sps, sets) # (flushed: zeros after)
+        if sets and not st.out:
+            st.out = True
+            m, _, v, rate = sets[0]
+            first = (m*sps + v)/(1 - rate)
+            if first - st.begin >= 2*sps: # Windows gated out before it gave no symbols: positions map past them
+                anchor(meta, self, int(round(first)), 0)
+        out = self._read(st, sets, sps, gpu, held)
         # Keep the window being gathered (until the tracker starts, the one before it too), and what the next symbol's
         # interpolation needs
         keep = st.k*st.W if st.tr.started else (st.k - 1)*st.W
@@ -102,7 +122,7 @@ class OerderMeyr(Stage):
                                           snr=st.snr, windows=tr.windows, missed=tr.missed, latency=W/meta.Fs)
         meta.op.Fs = meta.Fs/sps
         meta.op.sps = 1
-        return np.concatenate(out).astype(np.complex64) if out else np.zeros(0, np.complex64)
+        return out
 
     @staticmethod
     def _time(st, m, sps):
@@ -110,20 +130,63 @@ class OerderMeyr(Stage):
         tr = st.tr
         return (m*sps + tr.value - tr.rate*tr.at)/(1 - tr.rate)
 
-    def _symbols(self, st, a, b, sps):
-        """The symbols whose instants fall before b (the window's end, or what the interpolation can reach)"""
+    def _all_sums(self, st, wins, u, sps, gpu, held):
+        """(X, first half, second half, energy) of every window long enough to say anything, None for the others"""
+        long = [len(seg) >= 16*sps for _, _, seg in wins]
+        out = [None]*len(wins)
+        if gpu is not None:
+            some = [i for i, ok in enumerate(long) if ok]
+            first, second, energy = gpu.line_sums(held, np.array([wins[i][0] - st.base for i in some], np.int64),
+                                                  np.array([len(wins[i][2]) for i in some], np.int64),
+                                                  np.array([(wins[i][0] % sps)/sps for i in some]),
+                                                  np.full(len(some), 1/sps))
+            for i, f, g, e in zip(some, first, second, energy):
+                out[i] = (f + g, f, g, float(e))
+            return out
+        for i, ((a0, b, seg), ok) in enumerate(zip(wins, long)):
+            if not ok:
+                continue
+            if u == 1:
+                if _accel.native is None: # (C++ sums single precision samples in double as they are)
+                    seg = seg.astype(np.complex128) # (held as it came, single precision; the line is summed in double)
+            else: # x at 1/u samples, band limited, from what the window holds (so any block cut gives the same)
+                seg = interp.upsampled(st.buf, a0, b, st.base, u)
+            out[i] = self._sums(st, seg, a0, u, sps)
+        return out
+
+    def _wanted(self, st, a, b, sps, sets):
+        """Add to `sets` the symbols whose instants fall before b (the window's end, or what the interpolation can reach),
+        by the line as it is now"""
         tr = st.tr
         if st.m is None:
             st.m = int(np.ceil((a + 1 - track.at(tr, a))/sps))
-        hi = (b*(1 - tr.rate) - tr.value + tr.rate*tr.at)/sps # m*sps < b(1 - r) - v + r*c
-        m = np.arange(st.m, max(int(np.ceil(hi)), st.m))
-        if not len(m):
-            return np.zeros(0, np.complex128)
-        t = self._time(st, m, sps)
-        ok = t - 1 >= st.base # (only before the first window, never after; samples before the stream are zeros)
-        m, t = m[ok], t[ok]
-        st.m = int(m[-1]) + 1 if len(m) else st.m
-        if not len(t):
-            return np.zeros(0, np.complex128)
+        hi = int(np.ceil((b*(1 - tr.rate) - tr.value + tr.rate*tr.at)/sps)) # m*sps < b(1 - r) - v + r*c
+        lo = st.m
+        while lo < hi and self._time(st, lo, sps) - 1 < st.base: # (only before the first window, never after; samples
+            lo += 1                                              # before the stream are zeros)
+        if lo < hi:
+            sets.append((lo, hi - lo, tr.value - tr.rate*tr.at, tr.rate))
+            st.m = hi
+
+    def _read(self, st, sets, sps, gpu, held):
+        """The symbols of every set, in one pass"""
+        if not sets:
+            return np.zeros(0, np.complex64)
         taps = _effort.interp_taps(sps)
-        return interp.fractional_edge(st.buf, t - st.base, taps)
+        if gpu is not None and taps == 4:
+            return gpu.values(held, np.array([(m*sps + v)/(1 - r) - st.base for m, _, v, r in sets]),
+                              np.array([sps/(1 - r) for *_, r in sets]), np.array([n for _, n, _, _ in sets]))
+        t = np.concatenate([(np.arange(m, m + n)*sps + v)/(1 - r) for m, n, v, r in sets])
+        return interp.fractional_edge(st.buf, t - st.base, taps).astype(np.complex64)
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: a whole number of 4 or more samples a symbol, windows of whole symbols"""
+        sps = float(self.sps or i.sps or 0)
+        if i.kind != SAMPLES or sps < 4 or sps != int(sps):
+            return None
+        W = max(int(round(self.window*i.Fs)), int(np.ceil(self.min_symbols*sps)))
+        if W % int(sps):
+            return None
+        stage = gpu.timing_rows(rows, int(sps), W, self.gate, self.bw, self.clock, block=i.cap)
+        return DeviceForm(lambda x, flush: stage.push(x) if x is not None or flush else None, # (push(None): the end)
+                          DeviceIn(SYMBOLS, stage.cap, i.Fs/sps, 1), stage=stage)

@@ -14,11 +14,13 @@ import numpy as np
 
 from .. import _accel
 from ..base import Stage, BitStage
+from ..base.device import bits_of, BITS
 from ..math import bits as bitops
 from ..signal.filters.convolve import convolve, correlate
 from ..base.control import publish, anchor
 from . import track
 from . import settings
+from ..math.fft import fft
 
 def word_errors(n_bits, false_alarm=1e-6, positions=1, polarity=False):
     """The most bit errors a match of an `n_bits` word may have while random bits stay under `false_alarm` matches over
@@ -235,7 +237,7 @@ class FrameSync(Stage):
             for p in self.pres:
                 v = p[max(s0, 0):max(s1, 0)]
                 for u, k in enumerate(kinds):
-                    sign = next((g for g in (1.0, -1.0) if np.allclose(v, g*k, rtol=0, atol=1e-9)), None)
+                    sign = next((g for g in (1.0, -1.0) if (np.abs(v - g*k) <= 1e-9).all()), None) # (allclose is slow on short ones)
                     if sign is not None:
                         take.append((u, sign))
                         break
@@ -277,11 +279,12 @@ class FrameSync(Stage):
         a, b = max(lo - L, 0), min(hi + L, len(y) - L + 1)
         seg = y[a:b + L - 1]
         rest = y[a:]
-        gpu = _accel.gpu() if self.use_gpu and b - a >= settings.frame.GPU_MIN else None
+        direct = _accel.native is not None and L <= settings.frame.NATIVE_CORRELATION
+        gpu = _accel.gpu() if self.use_gpu and not direct and b - a >= settings.frame.GPU_MIN else None
         if gpu is not None: # (in float32; the words and the peaks as on the host)
             c, m = gpu.preamble_metric(seg, self.preamble, self._ep)
             cs = None
-        elif _accel.native is not None and L <= settings.frame.NATIVE_CORRELATION: # C++: direct, normalised, threaded
+        elif direct: # C++: direct, normalised, threaded
             c, m = _accel.native.preamble_metric(np.ascontiguousarray(seg, dtype=np.complex64), self.preamble, self._ep)
             cs = None
         else:
@@ -345,7 +348,7 @@ class FrameSync(Stage):
         L = self.L
         n = 1 << int(np.ceil(np.log2(4*L)))
         z = y[None, :]*np.conj(self.pres)
-        Z = np.abs(np.fft.fft(z, n, axis=1))/np.sqrt(self._eps[:, None])
+        Z = np.abs(fft(z, n, axis=1))/np.sqrt(self._eps[:, None])
         m = int(np.ceil(self.search*n))
         bins = np.arange(-m, m + 1) % n
         k, j = np.unravel_index(int(np.argmax(Z[:, bins])), (len(self.pres), len(bins)))
@@ -753,3 +756,9 @@ class Delimiter(BitStage):
             for j in np.nonzero((n - bad) <= self.errors)[0]:
                 found.setdefault(int(j), True)
         return [(base + j, flip) for j, flip in sorted(found.items())]
+
+    def device_form(self, i, gpu, rows):
+        """rpps.base.device: frames of a given length after a word of up to 64 bits"""
+        if i.kind != BITS or self.length is None or not (len(self.word) <= 64 and self._total() >= len(self.word)):
+            return None
+        return bits_of(gpu.delimit_rows(rows, self.word, self.length, self.errors, self.polarity, self.keep, incap=i.cap), i)

@@ -1,0 +1,260 @@
+{
+  "comment": [
+    "LTE downlink subframe, normal cyclic prefix: 14 symbols of 12 N_RB subcarriers (the DC carrier left out) and the",
+    "cell-specific reference signals of one of the cell's antenna ports (36.211 6.10.1):",
+    "a QPSK value from the Gold sequence of the cell and the slot for each, on every sixth subcarrier of its symbols,",
+    "shifted by the cell id. The other ports' reference signals are null cells here (what a channel estimator needs:",
+    "ports apart); the channels' own cells are other definitions (config/ofdm/lte/pcfich, pbch)."
+  ],
+  "ref": "3GPP TS 36.211 6.10.1, 6.12",
+  "tags": ["lte"],
+  "params": {
+    "n_rb": {"default": 50, "comment": "resource blocks: 6, 15, 25, 50, 75, 100"},
+    "n_fft": {"default": 1024, "comment": "the FFT: 128, 256, 512, 1024, 1536, 2048 for those resource blocks"},
+    "pci": {"default": 0, "comment": "physical cell id"},
+    "ports": {"default": 1, "comment": "the cell's antenna ports (1, 2, 4)"},
+    "port": {"default": 0, "comment": "the port whose reference signals are the pilots"}
+  },
+  "n_fft": {"param": "n_fft"},
+  "cp": {"expr": "9*n_fft//128"},
+  "cps": [
+    {"expr": "10*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "10*n_fft//128"}
+  ],
+  "frame": 14,
+  "frames": 10,
+  "carriers": {"from": {"expr": "-6*n_rb"}, "to": {"expr": "6*n_rb"}},
+  "null": [0],
+  "cells": [
+    {
+      "role": "pilot",
+      "when": "port == 0",
+      "symbols": 0,
+      "where": "(i - ((0 + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 0 + 1) + 0 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - ((0 + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {"role": "null", "when": "port != 0 and ports > 0", "symbols": 0, "where": "(i - ((0 + pci) % 6)) % 6 == 0"},
+    {
+      "role": "pilot",
+      "when": "port == 0",
+      "symbols": 4,
+      "where": "(i - ((3 + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 0 + 1) + 4 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - ((3 + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {"role": "null", "when": "port != 0 and ports > 0", "symbols": 4, "where": "(i - ((3 + pci) % 6)) % 6 == 0"},
+    {
+      "role": "pilot",
+      "when": "port == 0",
+      "symbols": 7,
+      "where": "(i - ((0 + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 1 + 1) + 0 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - ((0 + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {"role": "null", "when": "port != 0 and ports > 0", "symbols": 7, "where": "(i - ((0 + pci) % 6)) % 6 == 0"},
+    {
+      "role": "pilot",
+      "when": "port == 0",
+      "symbols": 11,
+      "where": "(i - ((3 + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 1 + 1) + 4 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - ((3 + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {"role": "null", "when": "port != 0 and ports > 0", "symbols": 11, "where": "(i - ((3 + pci) % 6)) % 6 == 0"},
+    {
+      "role": "pilot",
+      "when": "port == 1",
+      "symbols": 0,
+      "where": "(i - ((3 + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 0 + 1) + 0 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - ((3 + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {"role": "null", "when": "port != 1 and ports > 1", "symbols": 0, "where": "(i - ((3 + pci) % 6)) % 6 == 0"},
+    {
+      "role": "pilot",
+      "when": "port == 1",
+      "symbols": 4,
+      "where": "(i - ((0 + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 0 + 1) + 4 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - ((0 + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {"role": "null", "when": "port != 1 and ports > 1", "symbols": 4, "where": "(i - ((0 + pci) % 6)) % 6 == 0"},
+    {
+      "role": "pilot",
+      "when": "port == 1",
+      "symbols": 7,
+      "where": "(i - ((3 + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 1 + 1) + 0 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - ((3 + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {"role": "null", "when": "port != 1 and ports > 1", "symbols": 7, "where": "(i - ((3 + pci) % 6)) % 6 == 0"},
+    {
+      "role": "pilot",
+      "when": "port == 1",
+      "symbols": 11,
+      "where": "(i - ((0 + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 1 + 1) + 4 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - ((0 + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {"role": "null", "when": "port != 1 and ports > 1", "symbols": 11, "where": "(i - ((0 + pci) % 6)) % 6 == 0"},
+    {
+      "role": "pilot",
+      "when": "port == 2",
+      "symbols": 1,
+      "where": "(i - (((3*((2*m + 0) % 2)) + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 0 + 1) + 1 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - (((3*((2*m + 0) % 2)) + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {
+      "role": "null",
+      "when": "port != 2 and ports > 2",
+      "symbols": 1,
+      "where": "(i - (((3*((2*m + 0) % 2)) + pci) % 6)) % 6 == 0"
+    },
+    {
+      "role": "pilot",
+      "when": "port == 2",
+      "symbols": 8,
+      "where": "(i - (((3*((2*m + 1) % 2)) + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 1 + 1) + 1 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - (((3*((2*m + 1) % 2)) + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {
+      "role": "null",
+      "when": "port != 2 and ports > 2",
+      "symbols": 8,
+      "where": "(i - (((3*((2*m + 1) % 2)) + pci) % 6)) % 6 == 0"
+    },
+    {
+      "role": "pilot",
+      "when": "port == 3",
+      "symbols": 1,
+      "where": "(i - (((3 + 3*((2*m + 0) % 2)) + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 0 + 1) + 1 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - (((3 + 3*((2*m + 0) % 2)) + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {
+      "role": "null",
+      "when": "port != 3 and ports > 3",
+      "symbols": 1,
+      "where": "(i - (((3 + 3*((2*m + 0) % 2)) + pci) % 6)) % 6 == 0"
+    },
+    {
+      "role": "pilot",
+      "when": "port == 3",
+      "symbols": 8,
+      "where": "(i - (((3 + 3*((2*m + 1) % 2)) + pci) % 6)) % 6 == 0",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"calc": "1024*(7*(2*m + 1 + 1) + 1 + 1)*(2*pci + 1) + 2*pci + 1"}},
+      "bits": 2,
+      "index": "(i - (((3 + 3*((2*m + 1) % 2)) + pci) % 6))//6 + 110 - n_rb",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    },
+    {
+      "role": "null",
+      "when": "port != 3 and ports > 3",
+      "symbols": 8,
+      "where": "(i - (((3 + 3*((2*m + 1) % 2)) + pci) % 6)) % 6 == 0"
+    }
+  ]
+}

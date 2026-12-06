@@ -4,19 +4,32 @@ demapping (rpps.symbol). A step of single-channel operators says "per_channel": 
 from ... import _config
 from ...errors import ConfigError
 from ...base.rpps import PerChannel
-from ...base.types import Rep
-from ._core import STAGE, register_step, _need, _given
+from ...base.types import Category, Rep
+from ._core import STAGE, DECODE, register_step, _need, _given, ARGS, MAP, declare_steps
 from ._transform import constellation, _pair
 
-def _port_maps(spec, where):
+def _port_maps(spec, where, count=None):
     """The resource maps of the transmit ports: one definition with a "port" parameter, loaded for each of "ports" (the
-    step's own, else the map's argument "ports", which a header may set: "args.ports")"""
+    step's own, else the map's argument "ports", which a header may set: "args.ports"). count: only the first so many"""
     from ... import symbol
     ref, args = _need(spec, "map", where), spec.get("args") or {}
     n = spec.get("ports", args.get("ports"))
     if n is None:
         raise ConfigError(f"{where}: needs \"ports\" (or the map's argument \"ports\")")
-    return [symbol.load_map(ref, **args, port=p) for p in range(int(n))]
+    return [symbol.load_map(ref, **args, port=p) for p in range(int(n) if count is None else min(int(n), count))]
+
+class _Ports(PerChannel):
+    """The transmit ports' operators, made when first used: a receiver whose headers change the map builds the step again
+    and again, and needs none of them"""
+    def __init__(self, make):
+        self._make, self._ops = make, None
+        self.CATEGORY = Category.SYMBOL
+
+    @property
+    def ops(self):
+        if self._ops is None:
+            self._ops = tuple(self._make())
+        return self._ops
 
 def _map_source(spec):
     ref = spec.get("map")
@@ -28,8 +41,14 @@ def _ports(kind, spec, rep, ctx):
     "span", "snr", "block"}"""
     from ... import sync
     maps = _port_maps(spec, "sync ports")
-    st = sync.PortEstimator(maps, name=spec.get("id", "ports"), **_given(spec, ("span", "snr", "neighbors", "block")))
+    st = sync.PortEstimator(maps, name=spec.get("id", "ports"), **_given(spec, ("span", "snr", "neighbors", "block", "interpolate")))
     return [(STAGE, st)], [], rep
+
+@register_step("sync", "port_subset", keys={"ports": "int! the first this many ports of the channel estimate"})
+def _port_subset(kind, spec, rep, ctx):
+    """{"sync": "port_subset", "ports": 2}: an estimate for more ports as one for the first few"""
+    from ... import sync
+    return [(STAGE, sync.PortSubset(_need(spec, "ports", "sync port_subset")))], [], rep
 
 @register_step("sync", "port_training")
 def _training(kind, spec, rep, ctx):
@@ -66,10 +85,36 @@ def _spatial_demap(kind, spec, rep, ctx):
     make = lambda: symbol.SpatialDemap(constellation(c), **_given(spec, ("layers", "noise")))
     return _pair(make(), make(), Rep.CHANNEL)
 
+@register_step("symbol", "frame_order", "args", _map_source, keys={"map": "str|dict! the resource map whose `frame_rank` orders the cells",
+                                                                  "args": "dict the map's params"})
+def _frame_order(kind, spec, rep, ctx):
+    """{"symbol": "frame_order", "map": "lte/control", "args": {...}}: a frame's data cells in the map's `frame_rank` order,
+    publishing how many there are (rpps.symbol.FrameOrder); receiving only"""
+    from ... import symbol
+    from ...base.types import Rep as _Rep
+    return [(DECODE, symbol.FrameOrder(_need(spec, "map", "symbol frame_order"), **(spec.get("args") or {})))], [], _Rep.SYMBOLS
+
 @register_step("symbol", "port_carriers", "args", _map_source)
 def _port_carriers(kind, spec, rep, ctx):
     """{"symbol": "port_carriers", "map", "ports" (or "args": {"ports": 2}), "args"}: OFDM carriers of several antennas. Receiving, the data cells of
     each antenna (all the ports' maps have the same); transmitting, each port's layer on its own map's grid"""
     from ... import symbol
-    maps = _port_maps(spec, "symbol port_carriers")
-    return _pair(symbol.Carriers(maps[0]), PerChannel(*[symbol.Carriers(m) for m in maps]), Rep.SYMBOLS)
+    first = _port_maps(spec, "symbol port_carriers", 1)[0]
+    each = lambda: [symbol.Carriers(m) for m in _port_maps(spec, "symbol port_carriers")]
+    return _pair(symbol.Carriers(first), _Ports(each), Rep.SYMBOLS)
+
+# ---- the keys these steps take (rpps._config.Key), checked when a profile loads
+
+declare_steps("symbol",
+    spacetime={"name": "str! the space-time code", "step": "int symbols apart"},
+    layers={"name": "str the layer mapping", "args": ARGS},
+    spatial_demap={"constellation": "dict! {\"name\" or \"shape\"}", "layers": "int spatial layers",
+    "noise": "float noise variance"},
+    port_carriers={**MAP, "ports": "int transmit ports"})
+
+declare_steps("sync",
+    ports={**MAP, "ports": "int transmit ports", "span": "list channel spread", "snr": "float [dB]",
+    "neighbors": "int pilots a cell reads", "block": "int subframes",
+    "interpolate": "bool the channel blends between windows of pilots (false: each window holds for its own symbols)"},
+    port_training={"layouts": "list! a layout per port", "data": "int data symbols"},
+    spatial={"method": "str{mrc,zf,mmse} the detector", "noise": "float noise variance"})

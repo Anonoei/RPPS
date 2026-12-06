@@ -15,7 +15,6 @@ import gc
 import json
 import re
 import types
-from pathlib import Path
 
 import numpy as np
 
@@ -354,7 +353,7 @@ def _left_out(specs, values, obj):
                 except ConfigError:
                     keep = True
                 if not keep:
-                    cat = next((k for k in s if k in ("signal", "sync", "grid", "wave", "symbol", "code", "link")), "step")
+                    cat = next((k for k in s if k in ("signal", "sync", "wave", "symbol", "code", "link")), "step")
                     out.append({"step": f"{cat} {s.get(cat, '')}".strip(), "id": s.get("id", s.get(cat, "")), "when": s["when"]})
                     continue
             for chain in (s.get("branches") or {}).values():

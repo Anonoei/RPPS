@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "Iridium: what the identifier matches a measured signal against (BPSK or DQPSK or QPSK, 25 kBd, 41.667 kHz wide);",
+    "recognised by its features only: no profile receives it"
+  ],
   "ref": "Iridium (ITU filings)",
   "title": "Iridium",
   "features": {

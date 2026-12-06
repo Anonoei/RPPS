@@ -187,6 +187,51 @@ class Take(_Cells):
         at = (np.arange(len(x)//total)[:, None]*total + np.arange(a, a + n)).reshape(-1)
         return x[at], None if w is None else w[at]
 
+class FrameOrder(_Cells):
+    """A frame's data cells in the order a resource map's `frame_rank` gives (rpps.symbol.resource): the cells `Carriers`
+    gives symbol after symbol, put in the order a standard counts them (a control region's groups, time first)
+
+        ordered = symbols / rp.symbol.FrameOrder("lte/control", **params)
+
+    Frames are what the map's first frame of its cycle holds. Each is published as `{"cells": n}` from its first cell, for
+    the steps that need to know how many there are (an interleaver's length). A map with no `frame_rank` leaves the cells as
+    they come, and the step still counts them. Receiving only; weights go with their symbols"""
+    BATCH = "moves" # (rpps.profile.batch)
+    SAYS_BY_LENGTH = True # what it publishes depends on how much it is given, not on what (rpps.profile.compiled)
+    name = "FrameOrder"
+
+    def __init__(self, map, **params):
+        super().__init__()
+        from .resource import load_map
+        self.map = load_map(map, **params)
+        if not self.map.frame:
+            raise ConfigError(f"FrameOrder: map {self.map.name} has no frames")
+        order = self.map.frame_order()
+        if order is None: # (no group has a frame_rank: the cells stay as they come, and the step still counts them)
+            order = np.arange(self.map.data_cells(0, self.map.frame))
+        self.order, self.width = order, max(len(order), 1) # (a map with no cells in its frame, no allocation: nothing comes)
+
+    def __str__(self):
+        return f"FrameOrder:{self.map.name}"
+
+    def encode(self, data):
+        raise ConfigError("symbol FrameOrder only receives")
+
+    def decode(self, data):
+        from ..base.control import publish
+        if not len(self.order):
+            return data.derive(np.zeros(0, np.complex64), Category.SYMBOL, dtype.SYMBOLS, Mod, dict(data.ctx), rep=Rep.SYMBOLS)
+        held = len(data.ctx.get((self, False), ()))
+        out = super().decode(data)
+        for j in range(len(out)//self.width):
+            publish(data.meta, self, {"cells": self.width}, at=data.meta.pos - held + j*self.width, out=j*self.width)
+        return out
+
+    def _move(self, x, w, ctx, enc):
+        n = len(x)//self.width*self.width
+        at = (np.arange(n).reshape(-1, self.width)[:, self.order]).reshape(-1)
+        return x[at], None if w is None else w[at]
+
 class QDelay(_Cells):
     """The cyclic Q delay of a rotated constellation: in each block of `length` symbols, Q goes `delay` symbols later
 

@@ -3,7 +3,7 @@
     python projects/wifi/wifi_scan.py                       # channels 1-13 of 2.4 GHz, 2 s each
     python projects/wifi/wifi_scan.py --channels 1 6 11 --seconds 5
     python projects/wifi/wifi_scan.py --band5 --channels 36 40 44 48   # 5 GHz (OFDM only)
-    python projects/wifi/wifi_scan.py --files data/wifi_ch{}.cf64      # analyse saved captures (channel number substituted)
+    python projects/wifi/wifi_scan.py --files data/wifi_ch{}.cf32      # analyse saved captures (channel number substituted)
 
 For each channel: the highest gain that does not clip over 0.3 s (bursty traffic: the SNR-against-an-empty-band search of gain_search.py has nothing to
 measure), a 2 s capture at 20 MS/s, burst detection, then both receivers: 802.11b DSSS (wifi_dsss.py: 1 and 2 Mbit/s, beacons are sent at 1 Mbit/s by most
@@ -12,7 +12,6 @@ from their beacons and probe responses (BSSID, SSID, channel, security, standard
 Only access points are listed: client devices' addresses are neither collected nor printed. Strength is uncalibrated (dB over this capture's noise floor).
 """
 import argparse
-import os
 import sys
 import time
 from collections import Counter
@@ -21,7 +20,9 @@ import numpy as np
 
 import rpps as rp
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import seconds  # noqa: E402
 import radio_io
 import wifi_dsss
 import wifi_mac
@@ -62,9 +63,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--channels", type=int, nargs="+", help="channel numbers (default: 2.4 GHz 1-13)")
     ap.add_argument("--band5", action="store_true", help="channels are 5 GHz channels")
-    ap.add_argument("--seconds", type=float, default=2.0)
+    ap.add_argument("--seconds", type=seconds, default=2.0)
     ap.add_argument("--files", help="saved captures instead of the radio; {} is replaced by the channel number")
-    ap.add_argument("--keep", help="save the captures here as wifi_ch<N>.cf64")
+    ap.add_argument("--keep", help="save the captures here as wifi_ch<N>.cf32")
     a = ap.parse_args(argv)
     chans = a.channels or list(range(1, 14))
     sdr = None
@@ -75,11 +76,11 @@ def main(argv=None):
     try:
         for ch in chans:
             if a.files:
-                x = np.fromfile(a.files.format(ch), np.complex64); g = None; clip = 0.0
+                x = capture_file.load(a.files.format(ch)); g = None; clip = 0.0
             else:
                 x, g, clip = capture(sdr, ch, a.seconds, a.band5)
                 if a.keep:
-                    x.tofile(os.path.join(a.keep, f"wifi_ch{ch}.cf64"))
+                    capture_file.save(Path(a.keep)/f"wifi_ch{ch}.cf32", x)
             frames, nb, floor = analyse(x)
             c = Counter()
             for fr in frames:
@@ -105,7 +106,7 @@ def main(argv=None):
             print(f"ch {ch:3d} ({freq_mhz(ch, a.band5)} MHz): gain {g}, {nb} DSSS-length bursts, {len(frames)} frames with a valid FCS: {dict(c)}", flush=True)
     finally:
         if sdr:
-            sdr.stop_rx(); sdr.close()
+            sdr.close()
     print(f"\n{len(aps)} access points (strength = dB over the capture's noise floor, uncalibrated):")
     print(f"  {'BSSID':17s} {'ch':>3s} {'heard on':>8s} {'dB':>5s}  {'security':28s} {'standards':14s} SSID")
     for b, v in sorted(aps.items(), key=lambda kv: -kv[1]["snr"]):

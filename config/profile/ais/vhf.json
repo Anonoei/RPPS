@@ -17,7 +17,7 @@
     "training": {
       "default": true,
       "choices": [true, false],
-      "blind": false,
+      "identify": false,
       "comment": "each burst starts with the training sequence: take the carrier offset from it"
     }
   },

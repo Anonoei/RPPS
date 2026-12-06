@@ -32,6 +32,7 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | modulation (PSK, QAM, APSK), rate, roll-off, offset | `Acquire` (`detect` once, at the standard roll-off the spectrum's stands for, `rate.ROLLOFFS`, scored by one likelihood fit, `math.prob.mixture_fit`; roll-off: `rate.find_rolloff`, `rolloff.fit_rolloff`), `Lock` (a snapshot: `Lock.find`, `lock.update`; contiguous blocks joined: `lock.follow`); `cumulants.classify` | |
 | channel code, bit map, alignment | `AcquireFEC` | |
 | known patterns anywhere in time and frequency (tone arrays, chirps, spreading codes, preambles) | `PatternSearch` (`search`: the detections alone): FFT correlation of a pattern definition's segments over delay, frequency and drift at a false-alarm-controlled threshold, one block per detection, moved to 0 Hz (rpps.sync.pattern_search) | `search` |
+| where a spreading code's symbols start, among chips | `SpreadSync`: the offset despreading is strongest at, block by block | `spread` |
 | a continuous spreading code | `PatternTrack`: found by the search, then delay and frequency tracked, so that despreading follows | `follow` |
 | bursts | `Burst` splits a stream into bursts, `BurstTx` places them; `Bursts` on many carriers, placed in a burst time plan (rpps.plan) whose origin it acquires and tracks, `PlanTx` places them by one; `Preamble` finds each one's preamble (`attach_tx()`: its `PreambleTx`) | `burst`, `preamble` |
 | a pilot tone | `ToneLock` (FM stereo's 19 kHz, a vestigial sideband's carrier; `search`: found within a span first) | `tone` |
@@ -65,8 +66,11 @@ by name (`timing: mm`, `gardner`, `timing: {"method": "tll", "ted": "el"}`, `car
   filter before it (`timing: known`).
 - On a GPU (`rpps._accel.gpu()`, WebGPU; the host without one), by `"gpu": true` in a step's sync settings:
   `time.MatTrack` (`timing: mat`: the held samples filtered and read at the instants on the device, windows measured a
-  group at a time) and `FrameSync` (`frame`: the preamble metric). Both
-  agree with their numpy paths to single-precision rounding: the same frames, the same symbols to 1e-4.
+- On a GPU (`rpps._accel.gpu()`, WebGPU; the host without one), by `"gpu": true` in a step's sync settings:
+  `time.MatTrack` (`timing: mat`: the held samples filtered and read at the instants on the device, windows measured a
+  group at a time), `FrameSync` (`frame`: the preamble metric) and `time.OerderMeyr` (the window sums and the symbols
+  read). Each stays on the host for calls too small to pay (`rpps.sync.settings`: `matrack`, `om`, `frame`). They agree
+  with their host paths to single-precision rounding. A `Parallel(gpu=True)` receiver switches them on in its front.
 - `detect`, `Detection`, `rate.find_baud`: the feed-forward estimates `Acquire` runs (rate, timing, modulation, offset,
   phase); blind analysis uses them too.
 - `quality`: Es/N0, Eb/N0 and EVM of locked symbols, once (`measure`), over a window (`Track`) or on the stream
@@ -89,6 +93,7 @@ from .rate import find_baud, find_rate
 from .acquire_fec import AcquireFEC
 from .align import Align
 from .skip import Skip
+from .spread import SpreadSync
 from .puncture import Puncture
 
 from . import phase
@@ -100,7 +105,7 @@ from . import equalize
 from .squelch import Squelch
 from . import loops
 from .pilots import PilotEqualizer, PilotPhase
-from .spatial import PortEstimator, PortTraining, SpatialEqualizer
+from .spatial import PortEstimator, PortSubset, PortTraining, SpatialEqualizer
 from .frame import FrameSync, Delimiter, word_errors
 from . import inversion
 from .inversion import Inversion
@@ -114,6 +119,7 @@ from .cpm import CPMSync
 from .subtract import cancel, successive, Cancelled
 from .pattern_search import PatternSearch, PatternHit, SearchTx, search
 from .follow import PatternTrack
+from .beacon import Beacon, beacons, load_beacon
 from . import checks
 from .startstop import StartStop, StartStopTx
 from .runs import RunTiming, RunTimingTx

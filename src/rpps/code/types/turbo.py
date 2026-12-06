@@ -6,7 +6,7 @@ decoded together (on several threads in the kernels).
 """
 import numpy as np
 
-from ._code import _code, register, word_errors, as_llr
+from .code_type import CodeType, register, word_errors, as_llr
 from .trellis import Trellis, siso
 from ... import _effort
 from .. import settings
@@ -118,13 +118,17 @@ class rsc:
         return z, np.array(tx, np.uint8), np.array(tz, np.uint8)
 
 @register("turbo")
-class turbo(_code):
-    """Parallel concatenated (turbo) code, LTE layout (3GPP TS 36.212 5.1.3.2)
+class turbo(CodeType):
+    """Parallel concatenated (turbo) code in three streams (LTE's layout, 3GPP TS 36.212 5.1.3.2)
 
-    Two identical RSC codes (feedback g0, feedforward g1, constraint K), the second fed through a QPP interleaver;
-    each terminated by m tail steps. Output: three streams d0 (systematic), d1 (parity 1), d2 (parity 2) of length+4
-    each, one after the other, with the 12 tail bits placed as 5.1.3.2.2 does.
-        length: block size; qpp: [f1, f2], or qpp_table: {"<length>": [f1, f2], ...}
+    Two identical RSC codes (feedback g0, feedforward g1, constraint 4), the second fed through an interleaver; each
+    terminated by m = 3 tail steps. Output: three streams d0 (systematic), d1 (parity 1), d2 (parity 2) of length+4
+    each, one after the other, the 12 tail bits where `tail` puts them.
+        length: block size
+        interleave: an interleaver definition ("qpp" with args), or qpp: [f1, f2], or qpp_table: {"<length>": [f1, f2]}
+        tail: the four last bits of each stream, three lists of four entries "<output>:<step>" (the names of the
+            multiplexed form: "0a" the systematic bits of the first encoder, "1a" its parity, "0b" and "1b" the
+            second's; step 0..2 the tail step the bit is of)
         iters: decoder iterations, scale: extrinsic scaling (max-log), maxlog: max-log-MAP (default) or log-MAP
     decode() takes LLRs (positive = 0) of the 3 (length + 4) bits and returns the length message bits; app() gives the
     final a-posteriori LLRs of the message bits instead (decode's bits are app() < 0). Status (status=True): systematic
@@ -139,21 +143,45 @@ class turbo(_code):
             return turbo_duo.from_config(log, obj)
         if "outputs" in obj:
             return turbo_mux.from_config(log, obj)
+        from ..serial import load
         K = int(obj["length"])
         f = obj.get("qpp") or (obj.get("qpp_table") or {}).get(str(K))
-        if f is None:
-            raise ValueError(f"No QPP parameters for block size {K}")
-        return cls(log, K, obj.get("g0", "0o13"), obj.get("g1", "0o15"), obj.get("constraint", 4), f,
+        if "interleave" in obj:
+            il = obj["interleave"]
+            name, args = (il, {}) if isinstance(il, str) else (il["name"], il.get("args", {}))
+            perm = load(f"interleave/{name}", **args).encoder.src
+        elif f is not None:
+            perm = qpp(K, *f)
+        else:
+            raise ValueError(f"turbo: no interleaver for block size {K} (\"interleave\", \"qpp\" or \"qpp_table\")")
+        if "tail" not in obj:
+            raise ValueError("turbo: \"tail\" says where the 12 tail bits go: three lists of four \"<output>:<step>\"")
+        return cls(log, K, obj.get("g0", "0o13"), obj.get("g1", "0o15"), obj.get("constraint", 4), perm, obj["tail"],
                    obj.get("iters", 8), obj.get("scale", 0.75), obj.get("maxlog", True))
 
-    def __init__(self, log, length, g0, g1, constraint, qpp_f, iters=8, scale=0.75, maxlog=True):
+    def __init__(self, log, length, g0, g1, constraint, perm, tail, iters=8, scale=0.75, maxlog=True):
         self.code = rsc(g0, g1, constraint)
         if self.code.m != 3:
-            raise ValueError("The LTE tail layout needs constraint length 4")
+            raise ValueError("turbo: the three-stream layout needs constraint length 4")
         super().__init__(log, None, length, 3*(length + 4))
         self.Kb = length
-        self.pi = qpp(length, *qpp_f)
+        self.pi = np.asarray(perm, dtype=np.int64)
+        if len(self.pi) != length or not np.array_equal(np.sort(self.pi), np.arange(length)):
+            raise ValueError(f"turbo: the interleaver is not a permutation of {length}")
         self.inv = np.argsort(self.pi)
+        # where = {output: (streams, columns) of tail steps 0..2}
+        names = {"0a", "1a", "0b", "1b"}
+        where = {n: [None]*3 for n in names}
+        if len(tail) != 3 or any(len(r) != 4 for r in tail):
+            raise ValueError("turbo: \"tail\" is three lists of four entries")
+        for s, row in enumerate(tail):
+            for c, entry in enumerate(row):
+                o, _, step = str(entry).partition(":")
+                if o not in names or not step.isdigit() or int(step) > 2 or where[o][int(step)] is not None:
+                    raise ValueError(f"turbo: tail {entry!r}: \"<output>:<step>\", once each, an output of {sorted(names)} "
+                                     f"and a step 0..2")
+                where[o][int(step)] = (s, c)
+        self.tail_at = {o: (tuple(w[0] for w in v), tuple(w[1] for w in v)) for o, v in where.items()}
         self.iters, self.scale, self.maxlog = iters, scale, maxlog
 
     def encode(self, bits):
@@ -165,9 +193,9 @@ class turbo(_code):
             z2, x2, zt2 = self.code.encode(blk[self.pi])
             d = np.zeros((3, K + 4), dtype=np.uint8)
             d[0, :K], d[1, :K], d[2, :K] = blk, z, z2
-            d[:, K:] = [[x[0], zt[1], x2[0], zt2[1]],    # 5.1.3.2.2
-                        [zt[0], x[2], zt2[0], x2[2]],
-                        [x[1], zt[2], x2[1], zt2[2]]]
+            for o, v in (("0a", x), ("1a", zt), ("0b", x2), ("1b", zt2)):
+                ss, cc = self.tail_at[o]
+                d[ss, [K + c for c in cc]] = v[:3]
             out.append(d.reshape(-1))
         return np.concatenate(out).astype(bool) if out else np.zeros(0, bool)
 
@@ -191,15 +219,14 @@ class turbo(_code):
         K = self.Kb
         d = words.reshape(len(words), 3, K + 4)
         Ls, L1, L2 = d[:, 0, :K], d[:, 1, :K], d[:, 2, :K]
-        t = d[:, :, K:] # 5.1.3.2.2: where each encoder's tail bits went
-        t1s, t1p = t[:, (0, 2, 1), (0, 0, 1)], t[:, (1, 0, 2), (0, 1, 1)]
-        t2s, t2p = t[:, (0, 2, 1), (2, 2, 3)], t[:, (1, 0, 2), (2, 3, 3)]
+        t = d[:, :, K:] # where each encoder's tail bits went
+        t1s, t1p, t2s, t2p = (t[:, self.tail_at[o][0], self.tail_at[o][1]] for o in ("0a", "1a", "0b", "1b"))
         par = lambda L, tail: np.concatenate((L, tail), axis=1)[:, :, None]
         finals = parallel_concatenated(self.code.trellis, Ls, par(L1, t1p), par(L2, t2p), t1s, t2s, self.pi, self.inv,
                                        self.iters, self.scale, self.maxlog) if len(words) else np.zeros((0, K))
         return finals, Ls < 0
 
-class turbo_mux(_code):
+class turbo_mux(CodeType):
     """Parallel concatenated code with its outputs multiplexed bit time by bit time (CCSDS 131.0-B 6): the layout `turbo`
     takes when a definition gives "outputs"
 

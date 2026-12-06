@@ -3,7 +3,7 @@
     python examples/unknown_signal.py
 
 `rp.analysis` stands outside the data path. `survey(source)` finds the signals in a capture: where, how wide, how
-strong, roughly what symbol rate. `profile(source)` then takes each one through the receive chain step by step
+strong, roughly what symbol rate. `identify.signals(source)` then takes each one through the receive chain step by step
 (channel, acquisition, timing, carrier, the bit map, codes, framing, scrambling), trying the shipped definitions at
 each step. A signal whose every step is known names the profile that receives it; where nothing fits, the profile ends
 with an UNSOLVED step and what it might be. `blind=True` also runs the blind tools there (codes, scramblers and frames
@@ -51,7 +51,7 @@ def main():
     assert len(survey) == 2
 
     t = time.perf_counter()
-    profiles = rp.analysis.profile(mem, survey=survey, blind=False)
+    profiles = rp.analysis.identify.signals(mem, survey=survey, blind=False)
     for p in profiles:
         print(f"\n{p}")
     print(f"\n({time.perf_counter() - t:.0f} s)")

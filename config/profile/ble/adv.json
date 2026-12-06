@@ -23,6 +23,7 @@
     "baud": "1e6",
     "Fs": "baud*sps",
     "bw": "2e6",
+    "min_bw": "bw/4",
     "min_samples": "Fs*500e-6",
     "from_cf": {
       "channel": "37 if abs(cf - 2402e6) < 1e6 else 38 if abs(cf - 2426e6) < 1e6 else 39 if abs(cf - 2480e6) < 1e6 else channel"

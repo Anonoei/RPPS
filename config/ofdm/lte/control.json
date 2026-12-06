@@ -1,0 +1,31 @@
+{
+  "extends": "lte/subframe",
+  "comment": [
+    "The PDCCH's cells of an LTE subframe (36.211 6.8.1): the resource element groups of the control region's first",
+    "`symbols` symbols that neither the PCFICH nor the PHICH use, in order of their first subcarrier and then their",
+    "symbol (time first), as `frame_rank` gives them"
+  ],
+  "ref": "3GPP TS 36.211 6.8.1",
+  "params": {
+    "groups": {"default": 1, "comment": "PHICH groups: ceil(Ng N_RB/8), times m_i in TDD (36.211 6.9, Table 6.9-1)"},
+    "extended": {
+      "default": 0,
+      "comment": "1: the PHICH's duration is extended (three symbols; two in TDD's short subframes)"
+    },
+    "short": {"default": 0, "comment": "1: TDD subframes 1 and 6, whose extended PHICH is two symbols (Table 6.9.3-1)"},
+    "symbols": {
+      "default": 1,
+      "comment": "OFDM symbols of the control region: the CFI, one more at 10 resource blocks or fewer"
+    }
+  },
+  "cells": [
+    {"role": "reserved"},
+    {
+      "role": "data",
+      "symbols": {"from": 0, "to": {"param": "symbols"}},
+      "where": "(not (l == 0 or (l == 1 and ports == 4)) or ((i - pci % 6) % 3 != 0))",
+      "units": {"by": "i // (6 if (l == 0 or (l == 1 and ports == 4)) else 4)", "except": ["lte/pcfich", "lte/phich"]},
+      "frame_rank": "q*(6 if (l == 0 or (l == 1 and ports == 4)) else 4)*14 + l"
+    }
+  ]
+}

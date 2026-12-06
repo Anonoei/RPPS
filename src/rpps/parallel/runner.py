@@ -19,13 +19,15 @@ its ratio; not done here yet), and a dropped frame gives no items and no gap. La
 """
 import contextvars
 import copy
-from concurrent.futures import ThreadPoolExecutor
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
 
 from ..base.rpps import FLUSH
 from ..errors import StreamError
+from ..profile import blocks
 from ..profile.runner import Runner
 from ..profile.steps import STAGE
 from ..sync.quality import Monitor
@@ -38,7 +40,8 @@ from .worker import PlanWorker
 class Parallel:
     """How a parallel region runs: executor ("inline", "thread", or an Executor), its keyword arguments, and batching:
     frames that arrive in one call (up to max_batch, of one key) run as one batch. gpu: the kernels use the GPU of
-    `rpps._accel.gpu()` (the host without one), with the inline or thread executor: a GPU does not cross a fork.
+    `rpps._accel.gpu()` (the host without one), in the region and in the front's stages that have device work (block
+    timing and carrier, frame sync), with the inline or thread executor: a GPU does not cross a fork.
     block: the samples the front takes at a time from a longer call (None: `settings.runner.BLOCK`, or `GPU_BLOCK`
     with a GPU; 0: all of it); the
     inline executor runs nothing beside the front, so takes all unless a block is given"""
@@ -64,7 +67,12 @@ class ParallelRunner(Runner):
         self.sched = Scheduler(parallel.executor, PlanWorker(make_steps, direction, parallel.gpu), parallel.max_batch, False,
                                **(parallel.kw or {}))
         self.block, self.gpu = parallel.block, parallel.gpu
-        self.ahead, self._thread = self._ahead(), None
+        if self.gpu: # (the front's stages that have device work: block timing and carrier, frame sync)
+            for slot in self.slots[:self.stop]:
+                if hasattr(slot.op, "use_gpu"):
+                    slot.op.use_gpu = True
+        self.ahead, self._threads = self._ahead(), []
+        self._more = False # more blocks of this call follow: a GPU's batches go on filling
 
     def _start(self):
         super()._start()
@@ -79,19 +87,19 @@ class ParallelRunner(Runner):
         return super().reset()
 
     def close(self):
-        if self._thread is not None:
-            self._thread.shutdown()
-            self._thread = None
+        for t in self._threads:
+            t.shutdown()
+        self._threads = []
         self.sched.close()
 
     def _ahead(self):
-        """How many of the front's first slots can run on their own thread, ahead of the others: stages that no header
+        """How many of the front's first slots can run on threads of their own, ahead of the others: stages that no header
         drives and that publish none of the controls, so nothing after them reaches back. 0: none, the front is one"""
         if self.span is not None: # (a re-run takes checkpoints of what every step estimated)
             return 0
-        held = [self.stop, *self._units]
+        held = [self.stop, *self.units]
         held += [self._header_slot(e) for e in self.entries.values()]
-        held += [i for e in self.entries.values() for sid in e.drive for i in self._step_slots.get(sid, [])]
+        held += [i for e in self.entries.values() for sid in e.drive for i in self.step_slots.get(sid, [])]
         # (a message carries the quality measured last: the monitor stays with the steps that emit them)
         held += [i for i, s in enumerate(self.slots) if s.how != STAGE or isinstance(s.op, Monitor)]
         return min(held)
@@ -105,40 +113,54 @@ class ParallelRunner(Runner):
             return super()._call(data, fields)
         # (the last piece takes the rest: none shorter than a block)
         cuts = list(range(0, len(data) - block + 1, block)) + [len(data)]
-        pieces = [self._slice(data, a, b, data.ctx, data.flush and b == len(data)) for a, b in zip(cuts[:-1], cuts[1:])]
+        pieces = [blocks.cut(data, a, b, data.ctx, data.flush and b == len(data)) for a, b in zip(cuts[:-1], cuts[1:])]
         k = self.ahead
         if k and all(ch.hop >= k and min((*ch.fwd, *ch.back), default=k) >= k for ch in self.changes):
-            return self._join(self._overlapped(pieces))
-        return self._join([super(ParallelRunner, self)._call(piece, fields) for piece in pieces])
+            return blocks.join(self._overlapped(pieces))
+        return blocks.join([super(ParallelRunner, self)._call(piece, fields) for piece in pieces])
 
     def _overlapped(self, pieces):
-        """Runner._call of each piece, the first `ahead` slots on their own thread: they work on the next piece while
-        the others work on this one"""
+        """Runner._call of each piece, each of the first `ahead` slots on a thread of its own, the others on this one: a
+        pipeline, so the front goes at the pace of its slowest stage and not of their sum. A slot takes the pieces in order;
+        at most one piece a thread is in flight"""
         self._stream = pieces[0].meta.stream
         self._forget() # (before the front's thread starts: nothing reads what is dropped)
-        if self._thread is None:
-            self._thread = ThreadPoolExecutor(1, thread_name_prefix="rpps-front")
-        # (the front's thread reports to whoever watches here: rpps.events)
-        first = lambda piece: self._thread.submit(contextvars.copy_context().run, self._first, piece)
-        outs, running = [], first(pieces[0])
+        if not self._threads:
+            self._threads = [ThreadPoolExecutor(1, thread_name_prefix=f"rpps-front-{i}") for i in range(self.ahead)]
+
+        def start(piece):
+            f = piece
+            for i, t in enumerate(self._threads):
+                # (a stage's thread reports to whoever watches here: rpps.events)
+                f = t.submit(contextvars.copy_context().run, self._stage, i, f)
+            return f
+
+        outs, flying, n = [], deque(), 0
         try:
-            for n, piece in enumerate(pieces):
-                x = running.result()
-                if n + 1 < len(pieces):
-                    running = first(pieces[n + 1])
+            for k, piece in enumerate(pieces):
+                while n < len(pieces) and n <= k + self.ahead:
+                    flying.append(start(pieces[n]))
+                    n += 1
+                x = flying.popleft().result()
+                self._more = k + 1 < len(pieces)
                 outs.append(self._rest(piece, x))
         finally:
-            running.exception() # (never left running past the call)
+            self._more = False
+            for f in flying:
+                f.exception() # (never left running past the call)
         return outs
 
-    def _first(self, data):
-        for slot in self.slots[:self.ahead]:
-            start = data.meta.pos
-            end = start + len(data)
-            if slot.in_end is None:
-                slot.in_end = start
-            data = self._run_op(slot, data)
-            slot.in_end = max(slot.in_end, end)
+    def _stage(self, i, data):
+        """Front slot i on a piece (the piece, or the future of the slot before's output)"""
+        if isinstance(data, Future):
+            data = data.result()
+        slot = self.slots[i]
+        start = data.meta.pos
+        end = start + len(data)
+        if slot.in_end is None:
+            slot.in_end = start
+        data = self._run_op(slot, data)
+        slot.in_end = max(slot.in_end, end)
         return data
 
     def _rest(self, piece, data):
@@ -156,8 +178,8 @@ class ParallelRunner(Runner):
         frame starts. A frame dropped before they could say anything is its link step's, with crc_ok False; a region with
         no link step gives a "frame" message a frame"""
         for step, kind, fields, bits, ok, frame in r.messages:
-            op = self.slots[self._step_slots[step][-1]].op
-            self._message(region, kind or step, fields, bits, ok, r.pos, getattr(op, "check_name", None), frame)
+            op = self.slots[self.step_slots[step][-1]].op
+            self._message(region, kind or step, fields, bits, ok, r.pos, op.check_name, frame)
         if r.messages:
             return
         link = next((s.step.id for s in reversed(self.slots[self.stop:]) if s.step.category == "link"), None)
@@ -193,7 +215,8 @@ class ParallelRunner(Runner):
             if not ch.fwd and not ch.back:
                 self.changes.remove(ch)
         self._take(arr, start, cur, end)
-        results += self.sched.kick() # the frames of this call run now, as batches
+        if not (self.gpu and self._more):
+            results += self.sched.kick() # the frames of this call run now, as batches
         if D.flush:
             results += self._close()
             results += self.sched.flush()
@@ -205,12 +228,20 @@ class ParallelRunner(Runner):
                 self._pend_pos = a
             self._pend.append(arr[a - start:b - start])
 
+    def _per_row(self, sid):
+        """The parameters of step `sid` a frame carries itself: its operators' PER_ROW"""
+        return {n for i in self.step_slots.get(sid, []) for n in getattr(self.slots[i].op, "PER_ROW", ())}
+
     def _close(self):
         """The frame being gathered is complete: send it off. Returns the results that came back, in order"""
         if not self._pend:
             return []
         data = np.concatenate(self._pend)
-        f = Frame(self._fseq, data, copy.deepcopy(self._cur), pos=self._pend_pos, tags=self._tags)
+        params, own = copy.deepcopy(self._cur), {}
+        for sid, values in params.items():
+            for name in [n for n in values if n in self._per_row(sid)]:
+                own.setdefault(sid, {})[name] = values.pop(name)
+        f = Frame(self._fseq, data, params, pos=self._pend_pos, tags=self._tags, own=own)
         self._pend, self._pend_pos = [], None
         self._fseq += 1
         self.frames += 1

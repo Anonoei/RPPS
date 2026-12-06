@@ -21,7 +21,7 @@ def test_the_folder_says_the_base():
     for f in _config.PATH_CONFIG.glob("*/**/*.json"): # Definitions are in a resource folder; config/tags.json is the tag list
         assert "base" not in json.loads(f.read_text()), f
         domain = f.relative_to(_config.PATH_CONFIG).parts[0]
-        assert _config.file_base(f) in _config._DOMAINS[domain].loaders, f
+        assert _config.file_base(f) in _config.current._DOMAINS[domain].loaders, f
     assert _config.file_base(_config.find("fec", "rs/204_188", "block")) == "block"
     assert _config.file_base(_config.find("plan", "dvbrcs2/forward", "builder")) == "builder"
     assert _config.file_base(_config.find("plan", "demo/mftdma")) == "plan"
@@ -213,7 +213,7 @@ def test_a_comment_list_loads_as_one_string(tmp_path, config_layer):
 def test_loading_again_sees_a_changed_file(tmp_path, monkeypatch):
     """Loads are kept (resolved definitions, resource maps): a file changed or added is read again, and what one load
     gives can be changed without changing the next"""
-    monkeypatch.setattr(_config, "_EXTRA", [tmp_path])
+    monkeypatch.setattr(_config.current, "_EXTRA", [tmp_path])
     file = tmp_path / "ofdm" / "mine.json"
     file.parent.mkdir()
     file.write_text(json.dumps({"params": {"cp": 4}, "n_fft": 16, "cp": {"param": "cp"}, "carriers": [-2, -1, 1, 2]}))
@@ -248,7 +248,7 @@ def test_define_and_use():
             _config.resolve({"define": {}, **bad})
 
 def test_children_use_and_replace_a_parents_define(tmp_path, monkeypatch):
-    monkeypatch.setattr(_config, "_EXTRA", [tmp_path])
+    monkeypatch.setattr(_config.current, "_EXTRA", [tmp_path])
     d = tmp_path / "profile" / "mine"
     d.mkdir(parents=True)
     (d / "base.json").write_text(json.dumps({"define": {"low": {"signal": "lowpass", "cutoff": 1.0}}, "steps": [{"$use": "low", "id": "one"}]}))
@@ -276,3 +276,10 @@ def test_every_definition_says_what_it_is():
             if tags and _config.EXAMPLE not in tags and not any(c.get("ref") for c in chain):
                 unreferenced.append(name)
     assert not silent and not unreferenced, (silent, unreferenced)
+
+
+def test_expressions_take_a_tables_column_and_the_least_value_not_below_a_number():
+    sizes = _config.evaluate("column('nr/tbs', 'tbs')", {})
+    assert sizes[:3] == [24, 32, 40] and sizes == sorted(sizes)
+    assert _config.evaluate("atleast(column('nr/tbs', 'tbs'), 201)", {}) == 208
+    assert _config.evaluate("atleast([4, 8, 16], 8)", {}) == 8

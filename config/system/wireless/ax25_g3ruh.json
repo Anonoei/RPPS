@@ -1,4 +1,8 @@
 {
+  "comment": [
+    "AX.25 packet radio, 9600 bit/s G3RUH: what the identifier matches a measured signal against (2FSK or GFSK, 9.6",
+    "kBd, 20 kHz wide); received with the ax25/g3ruh9600 profile"
+  ],
   "ref": "AX.25 v2.2; J. Miller G3RUH, 9600 Baud Packet Radio Modem Design",
   "tags": ["ax.25"],
   "title": "AX.25 packet radio, 9600 bit/s G3RUH",

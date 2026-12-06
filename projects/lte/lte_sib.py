@@ -1,36 +1,47 @@
 """LTE system information of every cell on a carrier: cell search -> MIB -> CFI -> DCI (SI-RNTI) -> PDSCH -> SIB1, SI messages
 
-    python projects/lte/lte_sib.py data/lte_b13.cf64 --fs 15.36 --cf 753 --carrier 751.0
-    python projects/lte/lte_sib.py cap.cf64 --fs 30.72 --cf 3589.9 --carrier 3589.9 --pci 179
+    python projects/lte/lte_sib.py data/lte_b13.cf32 --fs 15.36M --cf 753M --carrier 751.0M
+    python projects/lte/lte_sib.py cap.cf32 --fs 30.72M --cf 3589.9M --carrier 3589.9M --pci 179
 
-The receiver is rpps.grid.lte (the profile lte/downlink): FDD or TDD, 1, 2 or 4 transmit antenna ports, system
-information scheduled by DCI 1A (localized or distributed) or 1C. This finds the cells on the carrier (`rp.grid.lte.search`:
+The receiver is the profile lte/downlink: FDD or TDD, 1, 2 or 4 transmit antenna ports, system
+information scheduled by DCI 1A (localized or distributed) or 1C. This finds the cells on the carrier (`rp.sync.beacons`:
 each one's synchronization signals are subtracted before the next is looked for), runs the profile on each and reports
 what it read. SIB1 is sent in subframe 5 of every even radio frame (36.331 5.2.1.2); the other messages in the windows
 SIB1 lists. A weaker cell may be found and still not decode under a stronger one.
 """
 import argparse
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import khz, mhz  # noqa: E402
+from pysdrlib import units
 import pprint
 from collections import Counter
 
 import numpy as np
 
 import rpps as rp
-from rpps.grid import lte
-from rpps.grid.lte import phy
 
 BLOCK = 262144
+SCS = 15e3
+N_RB = {128: 6, 256: 15, 512: 25, 1024: 50, 1536: 75, 2048: 100} # FFT size -> resource blocks
+BANDWIDTH = {0: 6, 1: 15, 2: 25, 3: 50, 4: 75, 5: 100} # the MIB's dl-Bandwidth
+PHICH_NG = (1/6, 1/2, 1.0, 2.0) # the MIB's phich-Resource
+SI_RNTI = 0xFFFF
 
 def n_rb_of(fs):
     """The resource blocks that fill the FFT of this sample rate"""
-    nfft = int(round(fs/phy.SCS))
-    if nfft not in phy.N_RB:
-        raise ValueError(f"{fs/1e6:g} MS/s is not an LTE rate (1.92, 3.84, 7.68, 15.36, 23.04, 30.72)")
-    return phy.N_RB[nfft]
+    nfft = int(round(fs/SCS))
+    if nfft not in N_RB:
+        raise ValueError(f"{units.format(fs, 'S/s')} is not an LTE rate (1.92, 3.84, 7.68, 15.36, 23.04, 30.72)")
+    return N_RB[nfft]
 
-def run(x, fs, offset, span, pci, n_rb):
+def search(x, fs, offset=0.0, span=50e3):
+    """The cells on a carrier, strongest first: dicts of pci, duplex, offset [Hz from the centre], level_db, sss"""
+    return [{**c, "pci": c["ident"], "duplex": c["variant"], "sss": c["strength"]} for c in rp.sync.beacons(x, fs, "lte", offset=offset, span=span)]
+
+def run(x, fs, offset, span, pci, n_rb, **params):
     """The messages of lte/downlink on one cell"""
-    rx = rp.profile.load("lte/downlink", n_rb=n_rb, offset=offset, span=span, pci=pci).rx()
+    rx = rp.profile.load("lte/downlink", n_rb=n_rb, offset=offset, span=span, pci=pci, **params).rx()
     msgs = []
     for d in rp.source.Memory(x, Fs=fs)(BLOCK):
         rx(d)
@@ -44,8 +55,8 @@ def receive(x, fs, offset=0.0, span=50e3, pci=-1):
     n_rb = n_rb_of(fs)
     msgs = run(x, fs, offset, span, pci, n_rb)
     good = [m for m in msgs if m.kind == "pbch" and m.crc_ok]
-    if good and good[0].fields["n_rb"] not in (None, n_rb): # a narrower carrier than the rate holds
-        n_rb = good[0].fields["n_rb"]
+    if good and BANDWIDTH[good[0].fields["payload"]["dl_bandwidth"]] not in (None, n_rb): # a narrower carrier than the rate holds
+        n_rb = BANDWIDTH[good[0].fields["payload"]["dl_bandwidth"]]
         msgs = run(x, fs, offset, span, pci, n_rb)
         good = [m for m in msgs if m.kind == "pbch" and m.crc_ok]
     tried = [m for m in msgs if m.kind == "pbch"]
@@ -56,26 +67,28 @@ def receive(x, fs, offset=0.0, span=50e3, pci=-1):
     if not good:
         return out
     first = good[0]
-    out.update(duplex=first.fields["duplex"], ports=first.fields["ports"], n_rb=n_rb, sfn=first.fields["sfn"], mib=first.fields)
-    frame0 = first.fields["subframe"]//10
-    cfi = {m.fields["subframe"]: m.fields["cfi"] for m in msgs if m.kind == "pcfich"}
-    blocks = {m.fields["subframe"]: m for m in msgs if m.kind == "pdsch"}
+    mib = first.fields["payload"]
+    mib = {**mib, "phich_ng": PHICH_NG[mib["phich_resource"]]}
+    sfn0 = 4*mib["sfn_msb"] + first.fields["quarter"] # (the frame of the 40 ms the quarter of the code word is of)
+    out.update(duplex="tdd" if first.fields["tdd"] else "fdd", ports=first.fields["ports"], n_rb=n_rb, sfn=sfn0, mib=mib)
+    subframe = fs/1000 # (samples of a subframe: the radio frames between the PBCH and a DCI follow from where they are)
+    blocks = {m.fields["count"]: m for m in msgs if m.kind == "pdsch"}
     seen = {}
     for m in msgs:
-        s = m.fields.get("subframe")
-        if m.kind != "pdcch" or s in seen: # (the first DCI of a subframe is the one received)
+        c = m.fields.get("count")
+        if not m.kind.startswith("pdcch") or not m.crc_ok or c in seen: # (the first DCI of a subframe is the one received)
             continue
-        b = blocks.get(s)
-        sfn = (first.fields["sfn"] + s//10 - frame0) % 1024
-        seen[s] = {"sfn": sfn, "sf": m.fields["sf"], "cfi": cfi.get(s), "dci": m.fields,
+        b = blocks.get(c)
+        seen[c] = {"sfn": (sfn0 + int(round((m.sample - m.fields["sf"]*subframe - first.sample)/(10*subframe)))) % 1024, "sf": m.fields["sf"], "cfi": m.fields.get("cfi"),
+                   "dci": {**m.fields, "format": m.fields["dci"]},
                    "tbs": None if b is None else b.fields["tbs"], "payload": b.payload if b is not None and b.crc_ok else None}
-    out["subframes"] = [seen[s] for s in sorted(seen)]
+    out["subframes"] = [seen[c] for c in sorted(seen)]
     payloads = Counter(r["payload"] for r in out["subframes"] if r["payload"] and is_sib1(r))
     out["sib1"] = [p for p, _ in payloads.most_common()]
     return out
 
 def special(r, s):
-    """A DCI of TDD's special subframe 1, whose PDSCH rpps.grid.lte does not receive"""
+    """A DCI of TDD's special subframe 1, whose PDSCH lte/downlink does not receive"""
     return r["duplex"] == "tdd" and s["sf"] == 1
 
 def is_sib1(r):
@@ -148,20 +161,20 @@ def report(r, codec=None, si=True):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path", help="complex64 capture at an LTE rate")
-    ap.add_argument("--fs", type=float, required=True, help="Sample rate [MS/s]")
-    ap.add_argument("--cf", type=float, required=True, help="Capture centre [MHz]")
-    ap.add_argument("--carrier", type=float, required=True, help="Where the carrier's centre should be [MHz]")
-    ap.add_argument("--span", type=float, default=150.0, help="Search +-this [kHz] around it (default 150: the 100 kHz raster plus a clock error)")
+    ap.add_argument("--fs", type=mhz, required=True, help="Sample rate [samples/s, as 8M]")
+    ap.add_argument("--cf", type=mhz, required=True, help="Capture centre [Hz, as 409M]")
+    ap.add_argument("--carrier", type=mhz, required=True, help="Where the carrier's centre should be [Hz, as 409M]")
+    ap.add_argument("--span", type=khz, default=150.0, help="Search +-this [Hz, as 12.5k] around it (default 150: the 100 kHz raster plus a clock error)")
     ap.add_argument("--pci", type=int, action="append", help="receive this cell (repeatable; default: every cell found)")
     ap.add_argument("--asn", help="ASN.1 module built by lte_rrc.py (needs asn1tools): decode the messages and read the SI schedule from SIB1")
     ap.add_argument("--no-si", action="store_true", help="with --asn: SIB1 only")
     a = ap.parse_args(argv)
     fs, offset, span = a.fs*1e6, (a.carrier - a.cf)*1e6, a.span*1e3
-    x = np.fromfile(a.path, np.complex64)
+    x = capture_file.load(a.path)
     print(f"{a.path}: {len(x)/fs:.2f} s at {a.fs:g} MS/s, centre {a.cf:g} MHz")
-    found = lte.search(x, fs, offset=offset, span=span)
+    found = search(x, fs, offset=offset, span=span)
     for c in found:
-        print(f"  cell {c['pci']:3d}: {c['duplex'].upper()}, carrier {(a.cf*1e6 + c['offset'])/1e6:.5f} MHz, {c['level_db']:+.1f} dB, "
+        print(f"  cell {c['pci']:3d}: {c['duplex'].upper()}, carrier {units.format((a.cf*1e6 + c['offset']), 'Hz', precision=5, prefix='M')}, {c['level_db']:+.1f} dB, "
               f"SSS {c['sss']:.2f}")
     pcis = a.pci or [c["pci"] for c in found]
     if not pcis:

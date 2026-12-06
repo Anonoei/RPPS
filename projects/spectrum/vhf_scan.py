@@ -1,9 +1,9 @@
 """VHF / UHF narrowband channel scanner (108-470 MHz): which channels are in use, how busy, AM or FM, and what service they belong to
 
     python projects/spectrum/vhf_scan.py                       # 108-470 MHz, 3 s per 16 MHz tile
-    python projects/spectrum/vhf_scan.py --lo 118 --hi 137 --seconds 10     # aviation voice band, longer
-    python projects/spectrum/vhf_scan.py --lo 144 --hi 148 --keep captures/ # amateur 2 m; keep the tile captures
-    python projects/spectrum/vhf_scan.py --files "captures/vhf_{}.cf64" --lo 144 --hi 160 --cf 152   # analyse a saved tile
+    python projects/spectrum/vhf_scan.py --lo 118M --hi 137M --seconds 10     # aviation voice band, longer
+    python projects/spectrum/vhf_scan.py --lo 144M --hi 148M --keep captures/ # amateur 2 m; keep the tile captures
+    python projects/spectrum/vhf_scan.py --files "captures/vhf_{}.cf32" --lo 144M --hi 160M --cf 152M   # analyse a saved tile
 
 For each 16 MHz tile (20 MS/s, the HackRF's DC spike masked, tile edges dropped) the gain is the highest on a ladder that does not clip. The capture is turned into a spectrogram with
 12.5 kHz channel bins and 10 ms frames; per channel bin: the noise floor is the median power over all bins and frames of the tile, a frame is *active* when the bin is more than 8 dB above it,
@@ -14,7 +14,6 @@ The HackRF's own spurs at multiples of 20 MHz are removed. Labels come from the 
 aviation band plan): a label says what the frequency is *for*, not what was decoded. Nothing is demodulated for listening or decoded here: only occupancy and modulation type.
 """
 import argparse
-import os
 import sys
 import time
 from collections import defaultdict
@@ -22,7 +21,9 @@ from collections import defaultdict
 import numpy as np
 from rpps.signal.sample import resample_poly
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+import capture_file  # noqa: E402
+from quantities import mhz, seconds  # noqa: E402
 import radio_io
 
 FS = 20e6; TILE = 16e6; BIN = 12.5e3
@@ -134,11 +135,11 @@ def modulation(x, cf, freq, frames_active, frame_s=0.01):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--lo", type=float, default=108.0); ap.add_argument("--hi", type=float, default=470.0)
-    ap.add_argument("--seconds", type=float, default=3.0, help="dwell per tile")
-    ap.add_argument("--keep", help="save each tile's capture here as vhf_<centre MHz>.cf64")
-    ap.add_argument("--files", help="analyse saved tiles (pattern with {} for the centre in MHz, e.g. captures/vhf_{}.cf64); needs --lo --hi to match the tiles")
-    ap.add_argument("--cf", type=float, action="append", help="with --files: tile centre(s) in MHz")
+    ap.add_argument("--lo", type=mhz, default=108.0); ap.add_argument("--hi", type=mhz, default=470.0)
+    ap.add_argument("--seconds", type=seconds, default=3.0, help="dwell per tile")
+    ap.add_argument("--keep", help="save each tile's capture here as vhf_<centre MHz>.cf32")
+    ap.add_argument("--files", help="analyse saved tiles (pattern with {} for the centre in MHz, e.g. captures/vhf_{}.cf32); needs --lo --hi to match the tiles")
+    ap.add_argument("--cf", type=mhz, action="append", help="with --files: tile centre(s) [Hz, as 409M]")
     ap.add_argument("--min-duty", type=float, default=0.02, help="list channels active at least this fraction of the time (default 0.02)")
     a = ap.parse_args(argv)
     sdr = None
@@ -149,13 +150,13 @@ def main(argv=None):
         cfs = [c*1e6 for c in a.cf] if a.files else tiles(a.lo, a.hi)
         for cf in cfs:
             if a.files:
-                x = np.fromfile(a.files.format(f"{cf/1e6:g}"), np.complex64).astype(np.complex128); g = None; clip = 0.0
+                x = capture_file.load(a.files.format(f"{cf/1e6:g}")).astype(np.complex128); g = None; clip = 0.0
             else:
                 sdr.set_rx_freq(cf, flush=True)
                 x, g, clip = radio_io.capture_clean(sdr, FS, a.seconds, check_seconds=0.5)
                 x = x.astype(np.complex64)
                 if a.keep:
-                    x.tofile(os.path.join(a.keep, f"vhf_{cf/1e6:g}.cf64"))
+                    capture_file.save(Path(a.keep)/f"vhf_{cf/1e6:g}.cf32", x, FS, cf)
                 x = x.astype(np.complex128)
             chs = channels_in_tile(x, cf, a.lo, a.hi)
             for c in chs:
@@ -165,7 +166,7 @@ def main(argv=None):
             print(f"tile {cf/1e6:6.1f} MHz: gain {g}, clipped {clip:.0e}, {len(chs)} active channels", flush=True)
     finally:
         if sdr:
-            sdr.stop_rx(); sdr.close()
+            sdr.close()
     by = defaultdict(list)
     for c in found:
         key = c["label"] if c["label"].split(" ch ")[0] in ("marine", "NOAA weather radio") or c["label"] in ("FRS / GMRS", "MURS") else next((n for lo, hi, n in SERVICES if lo <= c["freq"] < hi), "other")

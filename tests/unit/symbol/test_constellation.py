@@ -290,7 +290,7 @@ def test_qam_definitions_are_the_generated_shapes():
         assert np.allclose(d.points, g.points) and d.mapping.arr.tolist() == g.mapping.arr.tolist()
 
 def test_16qam_3gpp_map_is_38_211():
-    from rpps.grid.nr import phy
+    from support.gridref.nr import phy
     bits = np.random.default_rng(1).integers(0, 2, 4000)
     c = rp.symbol.load("qam/16qam", "3GPP")
     assert c.mapping.tags == ["lte", "nr"] and np.allclose(c.modulate(bits), phy.qam(bits, 4), atol=1e-6)

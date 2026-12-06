@@ -179,3 +179,22 @@ def test_rotated_shifts_each_copy():
     assert len(permutation({"kind": "rotated", "of": [1, 0], "shift": [0], "count": 0})) == 0
     with pytest.raises(ValueError, match="period"):
         permutation({"kind": "rotated", "of": [1, 0], "shift": [0], "count": 2, "period": 2})
+
+
+def test_cyclic_shifts_every_place():
+    assert permutation({"kind": "cyclic", "n": 5, "shift": 2}).tolist() == [2, 3, 4, 0, 1]
+    assert permutation({"kind": "cyclic", "n": 5, "shift": -1}).tolist() == [4, 0, 1, 2, 3]
+    assert permutation({"kind": "cyclic", "n": 4, "shift": 9}).tolist() == [1, 2, 3, 0]
+
+
+def test_rowcol_is_the_row_column_interleaver_as_a_rule():
+    """LTE's sub-block interleaver (36.212 5.1.4.2.1) as a rule, and composed with a cyclic shift (36.211 6.8.5: what the
+    PDCCH's quadruplets go through)"""
+    from support.gridref.lte import phy
+    col = [1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31, 0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30]
+    for n in (40, 75, 100, 250):
+        p = permutation({"kind": "rowcol", "length": n, "cols": 32, "col_perm": col})
+        assert np.array_equal(p, phy.subblock_perm(n))
+        q = permutation({"kind": "compose", "parts": [{"kind": "rowcol", "length": n, "cols": 32, "col_perm": col},
+                                                      {"kind": "cyclic", "n": n, "shift": 77}]})
+        assert np.array_equal(q, np.asarray(phy.subblock_perm(n))[(np.arange(n) + 77) % n])

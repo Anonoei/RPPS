@@ -1,0 +1,15 @@
+{
+  "type": "link",
+  "comment": [
+    "P25 phase 1 link control of an LDU1 after its Hamming and Reed-Solomon decode (fec block/rs/p25_24_12):",
+    "the link control format (0: group voice channel user, whose arguments are the service options, a reserved octet,",
+    "the talkgroup and the source unit), the manufacturer ID, and the 56 bits of arguments, 72 bits a frame"
+  ],
+  "ref": "TIA-102.BAAA-A 5.5, Figure 5-6; TIA-102.AABF-B",
+  "tags": ["p25"],
+  "order": "msb",
+  "fields": [{"name": "lcf", "bits": 8}, {"name": "mfid", "bits": 8}, {"name": "args", "type": "bytes", "bytes": 7}],
+  "payload": "0",
+  "framed": true,
+  "length": 72
+}

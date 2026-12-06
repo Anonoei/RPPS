@@ -18,6 +18,7 @@ class interleave: # rpps.code.types.interleave
 
 class ldpc: # rpps.code.types.ldpc
     DENSE = 1 << 19 # Largest (n - k) n encoded through a dense generator matrix; past it by sparse substitution (sparse.py)
+    LAYERS = 128 # Codes whose check layers are kept, at most (then they start over)
 
 class osd: # rpps.code.types.osd
     MAX_N = 4096          # Longest code: an elimination of k x n bits per word

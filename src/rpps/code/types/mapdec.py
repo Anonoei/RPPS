@@ -8,7 +8,7 @@ import numpy as np
 from ...math import gf2
 
 from ... import _effort
-from ._code import _code, register, word_errors, as_llr
+from .code_type import CodeType, register, word_errors, as_llr
 from .trellis import Trellis, siso
 from .viterbi import viterbi
 from .conv import termination_of, generators_of
@@ -50,7 +50,7 @@ class bcjr_conv(viterbi):
         return self.app(bits, soft) < 0, None
 
 @register("trellis")
-class trellis(_code):
+class trellis(CodeType):
     """Maximum a-posteriori decoder for a linear block code, on its syndrome trellis
 
     Corrects what the code can correct (a single error for Hamming) from hard bits, and uses LLRs when given.

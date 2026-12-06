@@ -1,8 +1,8 @@
 """Wideband RF survey with a HackRF: sweep, confirm, group by allocation, compare runs
 
     python projects/spectrum/wide_survey.py sweep runs/a            # 30 MHz - 6 GHz, two passes (tile grid shifted 8 MHz): runs/a_1.npz, runs/a_2.npz (~3.5 min)
-    python projects/spectrum/wide_survey.py sweep runs/b --lo 700 --hi 900
-    python projects/spectrum/wide_survey.py sweep runs/c --lo 1390 --hi 1530 --gain 0.4   # fixed lower gain: where the HackRF's own tune-following plateaus show up
+    python projects/spectrum/wide_survey.py sweep runs/b --lo 700M --hi 900M
+    python projects/spectrum/wide_survey.py sweep runs/c --lo 1390M --hi 1530M --gain 0.4   # fixed lower gain: where the HackRF's own tune-following plateaus show up
     python projects/spectrum/wide_survey.py report runs/a                  # confirmed emitters grouped by what is allocated there
     python projects/spectrum/wide_survey.py report runs/b --compare runs/a  # what is new, what is gone, what is in both
 
@@ -14,14 +14,15 @@ Two antennas, or two times of day, will differ: bursty emitters (Wi-Fi, BLE, int
 """
 import argparse
 import collections
-import os
 import sys
 import time
 
 import numpy as np
+from pysdrlib import units
 from rpps.math import percentile_filter
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E402,F401
+import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from quantities import mhz  # noqa: E402
 import radio_io
 
 FS = 20e6; STEP = 16e6; NFFT = 2**14
@@ -40,24 +41,23 @@ def label(f):
 
 def sweep(sdr, lo, hi, gain=None):
     frs, dbs = [], []
+    cfs = []
     cf = lo + STEP/2
     while cf - STEP/2 < hi:
-        sdr.set_rx_freq(cf, flush=True)
-        if gain is not None:
-            radio_io.set_gain(sdr, gain) # a fixed, lower gain: at the ladder's high gains the HackRF makes broad plateaus around its tuned frequency that follow the tuning
-        else:
-            sdr.find_gain(count=2**18, max_clip=1e-4, confirm=0) # the highest gain that doesn't clip
-        x = radio_io.grab(sdr, 2**21)
+        cfs.append(cf); cf += STEP
+
+    # "auto": the highest gain that doesn't clip, per tile. A fixed, lower gain is for where, at high gains, the HackRF makes broad
+    # plateaus around its tuned frequency that follow the tuning
+    for cf, x in sdr.sweep(cfs, count=2**21, gain="auto" if gain is None else gain):
         seg = x[:len(x)//NFFT*NFFT].reshape(-1, NFFT)*np.hanning(NFFT)
         P = np.mean(np.abs(np.fft.fftshift(np.fft.fft(seg, axis=1), axes=1))**2, 0)
         fr = np.fft.fftshift(np.fft.fftfreq(NFFT, 1/FS)) + cf
         keep = (np.abs(fr - cf) < STEP/2) & (np.abs(fr - cf) > 150e3)
         frs.append(fr[keep]); dbs.append(10*np.log10(P[keep] + 1e-20))
-        cf += STEP
     return np.concatenate(frs), np.concatenate(dbs)
 
 def do_sweep(prefix, lo, hi, gain=None):
-    os.makedirs(os.path.dirname(os.path.abspath(prefix)), exist_ok=True)
+    Path(prefix).resolve().parent.mkdir(parents=True, exist_ok=True)
     sdr = radio_io.open_radio(cf=100e6); sdr.start_rx()
     try:
         for k, shift in ((1, 0.0), (2, 8.0)):
@@ -70,7 +70,7 @@ def do_sweep(prefix, lo, hi, gain=None):
                 print(f"pass {k}: up to {b:.0f} MHz, {time.time() - t0:.0f} s", flush=True)
             np.savez(f"{prefix}_{k}.npz", fr=np.concatenate(frs), db=np.concatenate(dbs))
     finally:
-        sdr.stop_rx(); sdr.close()
+        sdr.close()
 
 def binned(path, bw=50e3):
     d = np.load(path); fr, db = d["fr"], d["db"]
@@ -130,7 +130,7 @@ def do_report(prefix, compare):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("sweep"); s.add_argument("prefix"); s.add_argument("--lo", type=float, default=30); s.add_argument("--hi", type=float, default=6000); s.add_argument("--gain", type=float, help="fixed gain (a fraction 0-1 of the radio's range) instead of the highest non-clipping rung (use a low one where tune-following plateaus show up)")
+    s = sub.add_parser("sweep"); s.add_argument("prefix"); s.add_argument("--lo", type=mhz, default=30); s.add_argument("--hi", type=mhz, default=6000); s.add_argument("--gain", type=units.parse_gain, help="fixed gain (a fraction 0-1 of the radio's range, or decibels as 30dB) instead of the highest non-clipping rung (use a low one where tune-following plateaus show up)")
     r = sub.add_parser("report"); r.add_argument("prefix"); r.add_argument("--compare")
     a = ap.parse_args(argv)
     if a.cmd == "sweep":

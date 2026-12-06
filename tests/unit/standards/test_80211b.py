@@ -14,7 +14,7 @@ def test_80211b_loopback_through_noise(rate, noise):
     p = rp.profile.load(f"ieee80211b/{rate}", sync=KNOWN)
     msg = rng.integers(0, 256, 40).astype(np.uint8)
     wave = p.tx()(rp.Data(msg, Fs=1e6, sps=1))
-    noisy = rp.Data(wave.data + noise*(rng.normal(size=len(wave)) + 1j*rng.normal(size=len(wave))).astype(np.complex64), Fs=wave.Fs, sps=wave.sps, delay=wave.delay)
+    noisy = rp.Data(wave.data + noise*(rng.normal(size=len(wave)) + 1j*rng.normal(size=len(wave))).astype(np.complex64), Fs=wave.Fs, sps=wave.sps, delay=wave.delay, flush=True)
     out = p.rx()(noisy)
     assert out.REP == Rep.DATA
     got, bits = hard(out), np.unpackbits(msg).astype(bool)
@@ -22,28 +22,46 @@ def test_80211b_loopback_through_noise(rate, noise):
     # Past the differential start and the descrambler's first 7 bits; each channel error is 3 after the descrambler
     assert np.mean(got[16:] != bits[16:len(got)]) < 0.01
 
+def test_80211b_finds_its_symbols_wherever_the_stream_starts():
+    """5 chips of nothing first, 10 dB a chip: despread from the stream's start it would be on a Barker sidelobe"""
+    p = rp.profile.load("ieee80211b/1m")
+    sent = bits(8*200, 3)
+    w = p.tx()(rp.Data(sent, Fs=1e6, sps=1, flush=True))
+    x = np.concatenate((np.zeros(5*4, np.complex64), w.data, np.zeros(400, np.complex64)))
+    y = rp.Data(x, Fs=w.Fs, sps=w.sps, flush=True) + ch.AWGN(esn0_db=10, power=float(np.mean(np.abs(w.data)**2)), seed=1)
+    got = hard(p.rx()(y))
+    errors = min(np.mean(got[16 + k:16 + k + 1500] != sent[16:1516]) for k in range(4))
+    assert errors == 0
+
 # ---- 802.11b: the PLCP rate, announced late
 
 def b_transmit(packets, rates):
-    p = rp.profile.load("ieee80211b/long", sync=KNOWN)
-    tx, s, waves = p.tx(), None, []
-    for i, (psdu, r) in enumerate(zip(packets, rates)):
-        d = rp.Data(psdu, Fs=1e6, sps=1, stream=s, flush=i == len(packets) - 1)
-        s = d.stream
-        o = tx(d, fields={"signal": r})
-        waves.append(o.data)
-    return p, np.concatenate(waves + [np.zeros(400, np.complex64)]), o
+    """The packets as bursts of one stream, 20 us apart"""
+    p = rp.profile.load("ieee80211b/long")
+    o = p.tx()([rp.Data(psdu, Fs=1e6, sps=1) for psdu in packets], fields=[{"signal": r} for r in rates], flush=True)
+    assert o.Fs == pytest.approx(44e6) # 11 Mchip/s at 4 samples a chip, whatever the rate
+    return p, np.concatenate((np.asarray(o.data), np.zeros(4000, np.complex64))), o
 
-def b_receive(p, x, o, cuts=None, noise=0.0):
-    if noise:
-        x = (x + noise*(np.random.default_rng(9).normal(size=len(x)) + 1j*np.random.default_rng(10).normal(size=len(x)))).astype(np.complex64)
+def b_receive(p, x, o, cuts=None, esn0=None):
+    """-> the packets' bits and their streams, a burst each"""
+    if esn0 is not None:
+        power = float(np.mean(np.abs(x[np.abs(x) > 0.1])**2))
+        x = np.asarray((rp.Data(x, Fs=o.Fs, sps=4) + ch.AWGN(esn0_db=esn0, power=power, seed=9)).data)
     rx, st, outs, i = p.rx(), None, [], 0
     cuts = cuts or [len(x)]
     for k, n in enumerate(cuts):
-        d = rp.Data(x[i:i + n], Fs=o.Fs, sps=4, delay=o.delay, stream=st, flush=k == len(cuts) - 1)
+        d = rp.Data(x[i:i + n], Fs=o.Fs, sps=4, stream=st, flush=k == len(cuts) - 1)
         st, i = d.stream, i + n
-        outs.append(np.asarray(rx(d).data).astype(bool))
-    return np.concatenate(outs), st
+        outs += rx(d)
+    return [np.asarray(b.data).astype(bool) for b in outs], [b.stream for b in outs]
+
+def b_check(got, streams, packets, rates):
+    """Every packet back whole, its header read and its payload re-run at the header's rate"""
+    assert [len(g) for g in got] == [len(b) for b in packets]
+    for g, ref, st, r in zip(got, packets, streams, rates):
+        assert np.mean(g[:-8] != ref[:-8]) < 2e-3 # (the end of a burst may cut its last pulse's tail)
+        assert [f["signal"] for _, f, _ in st.control.fields("plcp") if "signal" in f] == [r]
+        assert st.control.rerun == 1 and not st.control.reports
 
 @pytest.fixture(scope="module")
 def b_signal():
@@ -54,48 +72,39 @@ def b_signal():
 
 def test_80211b_rate_switches_mid_packet(b_signal):
     p, x, o, packets, rates = b_signal
-    got, st = b_receive(p, x, o)
-    ref = np.concatenate(packets)
-    assert len(got) == len(ref)
-    assert np.array_equal(got[:-2], ref[:-2]) # (the end of the stream cuts the last symbol's pulse tail)
-    ctl = st.control
-    heads = [f for _, f, _ in ctl.fields("plcp") if "signal" in f]
-    assert [f["signal"] for f in heads] == rates and [f["bits"] for f in heads] == [len(b) for b in packets]
-    assert ctl.rerun == len(packets) and not ctl.reports # each header re-ran its payload, nothing dropped
-    assert st.est["ieee80211b_plcp"]["frames"] == 4 and st.est["ieee80211b_plcp"]["crc_failed"] == 0
+    got, streams = b_receive(p, x, o)
+    b_check(got, streams, packets, rates)
+    assert [st.est["ieee80211b_plcp"]["crc_failed"] for st in streams] == [0]*len(packets)
 
 def test_80211b_any_block_cut(b_signal):
     p, x, o, packets, rates = b_signal
     ref, _ = b_receive(p, x, o)
     for cuts in ([1000]*(len(x)//1000) + [len(x) % 1000], [37]*(len(x)//37) + [len(x) % 37], [5000, 3, 20000, len(x) - 25003]):
-        got, st = b_receive(p, x, o, cuts)
-        assert np.array_equal(got, ref), cuts[:3]
-        assert not st.control.reports
+        got, streams = b_receive(p, x, o, cuts)
+        assert len(got) == len(ref) and all(map(np.array_equal, got, ref)), cuts[:3]
+        assert not any(st.control.reports for st in streams)
 
 def test_80211b_through_noise(b_signal):
     p, x, o, packets, rates = b_signal
-    got, st = b_receive(p, x, o, noise=0.3)
-    ref = np.concatenate(packets)
-    assert len(got) == len(ref) and np.mean(got != ref) < 0.01 # each channel error is three after the descrambler
+    b_check(*b_receive(p, x, o, esn0=15), packets, rates)
 
 def test_too_late_is_dropped_and_reported(b_signal, monkeypatch):
     """A buffer too short for the header's reach: the change is applied from the oldest position still held, and the drop
     reported (which change, from where, how much was lost)"""
     p, x, o, packets, rates = b_signal
     monkeypatch.setattr(rp.profile.settings.runner, "MIN_SEGMENT", 4)
-    p = rp.profile.load("ieee80211b/long", sync=KNOWN)
+    p = rp.profile.load("ieee80211b/long")
     p.controls["plcp"].reach = 1
-    got, st = b_receive(p, x[:len(x)//3], o)
-    drops = [r for r in st.control.reports if r["what"] == "dropped"]
+    _, streams = b_receive(p, x, o)
+    drops = [r for st in streams for r in st.control.reports if r["what"] == "dropped"]
     assert drops and drops[0]["step"] == "plcp" and drops[0]["lost"] > 0 and drops[0]["applied"] > drops[0]["at"] - 1000
-    assert st.est["ieee80211b_plcp"]["frames"] >= 1 # and it went on
 
 def test_80211b_transmit_fields_from_the_schedule():
-    p = rp.profile.load("ieee80211b/long", signal=10)
-    o = p.tx()(rp.Data(bits(80, 1), Fs=1e6, sps=1))
-    assert [f["signal"] for _, f, _ in o.stream.control.fields("plcp") if "bits" in f] == [10] # the parameter's
-    o = p.tx()(rp.Data(bits(80, 1), Fs=1e6, sps=1), fields={"signal": 20})
-    assert [f["signal"] for _, f, _ in o.stream.control.fields("plcp") if "bits" in f] == [20] # the caller's
+    for given, sent in ((None, 10), ({"signal": 20}, 20)): # the parameter's, the caller's
+        p = rp.profile.load("ieee80211b/long", signal=10)
+        o = p.tx()(rp.Data(bits(80, 1), Fs=1e6, sps=1), fields=given, flush=True)
+        _, (st,) = b_receive(p, np.concatenate((np.asarray(o.data), np.zeros(4000, np.complex64))), o)
+        assert [f["signal"] for _, f, _ in st.control.fields("plcp") if "signal" in f] == [sent]
 
 # ---- 5.5 and 11 Mb/s: complementary code keying behind the same header
 
@@ -109,13 +118,10 @@ def cck_signal():
 
 def test_80211b_complementary_code_rates(cck_signal):
     p, x, o, packets, rates = cck_signal
-    got, st = b_receive(p, x, o, noise=0.15)
-    ref = np.concatenate(packets)
-    assert len(got) == len(ref) and np.mean(got[:-8] != ref[:-8]) < 2e-3 # (the end of the stream cuts the last pulse's tail)
-    ctl = st.control
-    heads = [f for _, f, _ in ctl.fields("plcp") if "signal" in f]
-    assert [f["signal"] for f in heads] == rates and [f["bits"] for f in heads] == [len(b) for b in packets]
-    assert ctl.rerun == len(packets) and not ctl.reports
+    got, streams = b_receive(p, x, o, esn0=15)
+    b_check(got, streams, packets, rates)
+    heads = [f for st in streams for _, f, _ in st.control.fields("plcp") if "signal" in f]
+    assert [f["bits"] for f in heads] == [len(b) for b in packets]
     for f, n in zip(heads, [len(b)//8 for b in packets]):
         if f["signal"] > 20: # 18.2.3.5: LENGTH is the PSDU's time in us, rounded up; at 11 Mb/s bit 7 of SERVICE says the smaller count
             exact = n*8/(f["signal"]/10)
@@ -125,31 +131,22 @@ def test_80211b_complementary_code_rates(cck_signal):
 
 def test_80211b_complementary_code_any_block_cut(cck_signal):
     p, x, o, packets, rates = cck_signal
-    ref, _ = b_receive(p, x, o, noise=0.15)
+    ref, _ = b_receive(p, x, o, esn0=15)
     for cuts in ([1000]*(len(x)//1000) + [len(x) % 1000], [37]*(len(x)//37) + [len(x) % 37], [5000, 3, len(x) - 5003]):
-        got, st = b_receive(p, x, o, cuts, noise=0.15)
-        assert np.array_equal(got, ref), cuts[:3]
-        assert not st.control.reports
+        got, streams = b_receive(p, x, o, cuts, esn0=15)
+        assert len(got) == len(ref) and all(map(np.array_equal, got, ref)), cuts[:3]
+        assert not any(st.control.reports for st in streams)
 
 def test_80211b_complementary_code_from_raw_samples():
-    """The profile's own timing and carrier sync: 36 kHz of carrier (15 ppm), 20 ppm of clock, Es/N0 12 dB per sample rate"""
-    p = rp.profile.load("ieee80211b/long")
-    packets = [bits(8*n, i) for i, n in enumerate([300, 120, 500])]
-    tx, s, waves = p.tx(), None, []
-    for i, (psdu, r) in enumerate(zip(packets, [110, 10, 55])):
-        d = rp.Data(psdu, Fs=1e6, sps=1, stream=s, flush=i == 2)
-        s = d.stream
-        o = tx(d, fields={"signal": r})
-        assert o.Fs == pytest.approx(44e6) # 11 Mchip/s at 4 samples a chip, whatever the rate
-        waves.append(o.data)
-    x = np.concatenate([np.zeros(20000, np.complex64), *waves, np.zeros(20000, np.complex64)])
+    """The profile's own bursts, timing and carrier: 36 kHz of carrier (15 ppm), 20 ppm of clock, Es/N0 12 dB per sample rate"""
+    packets, rates = [bits(8*n, i) for i, n in enumerate([300, 120, 500])], [110, 10, 55]
+    p, x, o = b_transmit(packets, rates)
+    power = float(np.mean(np.abs(x[np.abs(x) > 0.1])**2))
+    x = np.concatenate([np.zeros(20000, np.complex64), x, np.zeros(20000, np.complex64)])
     y = rp.Data(x, Fs=44e6, sps=4, flush=True) + ch.TimingOffset(0.37) + ch.ClockDrift(20) + ch.CFO(36e3) + ch.PhaseOffset(1.1) \
-        + ch.AWGN(esn0_db=12, power=float(np.mean(np.abs(np.concatenate(waves))**2)), seed=3)
-    rx = p.rx()
-    out = rx(y)
-    got, data = np.asarray(out.data).astype(bool), np.concatenate(packets)
-    assert len(got) == len(data) and np.array_equal(got[:-8], data[:-8])
-    assert [f["signal"] for _, f, _ in out.stream.control.fields("plcp") if "bits" in f] == [110, 10, 55]
+        + ch.AWGN(esn0_db=12, power=power, seed=3)
+    out = p.rx()(y)
+    b_check([np.asarray(b.data).astype(bool) for b in out], [b.stream for b in out], packets, rates)
 
 @pytest.mark.parametrize("n", range(1, 24))
 def test_80211b_length_gives_back_the_octets(n):

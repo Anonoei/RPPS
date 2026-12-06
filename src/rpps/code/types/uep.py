@@ -1,12 +1,12 @@
 """Unequal error protection: one terminated convolutional codeword, punctured part by part"""
 import numpy as np
 
-from ._code import _code, register, as_llr
+from .code_type import CodeType, register, as_llr
 from .conv import conv, generators_of
 from .viterbi import viterbi
 
 @register("uep")
-class uep(_code):
+class uep(CodeType):
     """A mother convolutional code, terminated (or, "termination": "tailbiting", circular, with no tail), whose output is punctured with another pattern over each part of the
     codeword: unequal error protection, as a block code of `num` message bits and `den` coded bits
 

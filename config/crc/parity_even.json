@@ -1,6 +1,7 @@
 {
   "type": "crc",
   "comment": "One even parity bit over the message (a CRC of width 1, x + 1)",
+  "ref": "Even parity: a CRC of width 1, polynomial x + 1",
   "width": 1,
   "poly": "0x1",
   "init": "0x0",

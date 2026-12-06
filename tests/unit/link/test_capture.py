@@ -206,12 +206,12 @@ def test_wireshark_reads_the_captures(tmp_path):
                delay=o.delay, flush=True))
     out += a.capture.packets(rx.take_messages())
     # 802.11b data frame with its FCS
-    w = rp.profile.load("ieee80211b/long", sync={"timing": {"method": "known"}, "carrier": {"method": "none"}})
+    w = rp.profile.load("ieee80211b/long")
     mpdu = bytes.fromhex("0802") + bytes(2) + bytes.fromhex("ffffffffffff020000000001020000000002") + bytes(2) + b"hello"
     mpdu += struct.pack("<I", zlib.crc32(mpdu))
-    o = w.tx()(rp.Data(mpdu, Fs=1e6, sps=1, flush=True), fields={"signal": 20})
+    o = w.tx()(rp.Data(mpdu, Fs=1e6, sps=1), fields={"signal": 20}, flush=True)
     rx = w.rx()
-    rx(rp.Data(np.concatenate((np.zeros(100, np.complex64), o.data, np.zeros(400, np.complex64))), Fs=o.Fs, sps=o.sps,
+    rx(rp.Data(np.concatenate((np.zeros(4000, np.complex64), o.data, np.zeros(4000, np.complex64))), Fs=o.Fs, sps=o.sps,
                delay=o.delay, flush=True))
     out += w.capture.packets(rx.take_messages())
     with rp.source.PcapSink(tmp_path/"c.pcapng") as s:

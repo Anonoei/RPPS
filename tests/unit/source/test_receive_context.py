@@ -38,7 +38,7 @@ def test_a_chain_below_the_signal_changes_nothing():
 def test_a_recording_of_corrected_samples_says_so(tmp_path):
     src = rp.source.Memory(tone(100e3), Fs=1e6, cf=3.9e9, context=CTX)
     blk = next(iter(src(4096)))
-    with rp.source.SigMFSink(tmp_path / "rec", Fs=1e6, cf=3.9e9) as sink:
+    with rp.source.Sink("cf32", tmp_path / "rec.sigmf", Fs=1e6, cf=3.9e9) as sink:
         sink.write(blk)
     back = rp.source.SigMF(tmp_path / "rec")
     assert back.context.undone and back.context.chain == LNB and not back.conjugated # (not conjugated twice)
@@ -76,7 +76,7 @@ def test_the_profile_places_the_carrier_over_the_air(tmp_path):
     x = (x + 0.05*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
     ctx = dataclasses.replace(CTX, rate=8e6)
     src = rp.source.Memory(np.conj(x), Fs=8e6, cf=3.9e9, context=ctx) # (as the radio gives it: mirrored)
-    p = rp.analysis.profile(src, freq=1.7e6, blind=False)[0]
+    p = rp.analysis.identify.signals(src, freq=1.7e6, blind=False)[0]
     f = next(s for s in p.steps if s.kind == "frequency")
     assert abs(f.detail["freq"] - 3.9017e9) < 2e3 and f.status == "guess" and f.detail["ppm_accuracy"] is None
     assert "the reference's accuracy and the LO's accuracy not known" in f.note
@@ -89,7 +89,7 @@ def test_the_profile_places_the_carrier_over_the_air(tmp_path):
 
 def test_what_a_frequency_is_worth_comes_from_the_context():
     """The reference's accuracy at the carrier's IF, and the LO's, added in quadrature; unknown parts named"""
-    from rpps.analysis.signal_profile._receive import accuracy
+    from rpps.analysis.identify.capture._receive import accuracy
     direct = pysdrlib.RxContext(freq=751e6, ppm=-14.0, ppm_accuracy=0.1)
     sf, ppm_acc, unknown = accuracy(direct, 751e6)
     assert sf == pytest.approx(75.1) and ppm_acc == 0.1 and unknown == []
@@ -103,8 +103,8 @@ def test_the_level_step_reads_the_calibration_from_the_context():
     """C/N0 from Es/N0 and the rate where demodulated (a gap to the spectrum's named), dBFS, and dBm at the port only
     with a level calibration in the context"""
     from types import SimpleNamespace as NS
-    from rpps.analysis.signal_profile._receive import level
-    sig = rp.analysis.spectrum.signal.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
+    from rpps.analysis.identify.capture._receive import level
+    sig = rp.analysis.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
     assert sig.cn0 == pytest.approx(80.0) and sig.carrier == pytest.approx(-30.0 + 10*np.log10(100/101))
     src = rp.source.Memory(np.zeros(8, np.complex64), Fs=1e6)
     st = level(sig, NS(esn0=23.0, baud=0.5e6), None, src) # (consistent: 20 dB in 1 MHz is 23 dB at 0.5 MBd)
@@ -114,4 +114,19 @@ def test_the_level_step_reads_the_calibration_from_the_context():
     st = level(sig, NS(esn0=16.0, baud=0.5e6), off, rp.source.Memory(np.zeros(8, np.complex64), Fs=1e6, context=off))
     assert st.detail["dbm"] == pytest.approx(sig.carrier - 60.0) and "+- 2.0 dB at the antenna port" in st.what
     assert "differs by -7.0 dB" in st.note and "LNA 16 dB" in st.note and "writer's scale" not in st.note
-    assert level(rp.analysis.spectrum.signal.Signal(0.0, 1e6, -80.0, 30.0), None, None, src) is None
+    assert level(rp.analysis.Signal(0.0, 1e6, -80.0, 30.0), None, None, src) is None
+
+def test_the_level_step_gives_dbm_at_the_antenna_through_a_chain():
+    """With a chain between the antenna and the radio the level is the antenna's (`antenna_level_offset`), the radio's
+    connector where the chain's gain isn't known"""
+    from types import SimpleNamespace as NS
+    from rpps.analysis.identify.capture._receive import level
+    sig = rp.analysis.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
+    src = rp.source.Memory(np.zeros(8, np.complex64), Fs=1e6)
+    chain = NS(gain_at=lambda f: 30.0)
+    rx = NS(gains={}, level_offset=-60.0, level_accuracy=2.0, chain=chain, antenna_level_offset=-90.0)
+    st = level(sig, None, rx, src)
+    assert st.detail["dbm"] == pytest.approx(sig.carrier - 90.0) and "at the antenna" in st.what and "port" not in st.what
+    rx = NS(gains={}, level_offset=-60.0, level_accuracy=2.0, chain=chain, antenna_level_offset=None)
+    st = level(sig, None, rx, src)
+    assert st.detail["dbm"] == pytest.approx(sig.carrier - 60.0) and "radio's connector" in st.what

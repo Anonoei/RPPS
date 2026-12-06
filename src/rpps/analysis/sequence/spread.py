@@ -23,6 +23,7 @@ import numpy as np
 
 from ...math import spectral
 from ..spectrum import cyclic
+from ...math.fft import fft, ifft
 
 class Period:
     """Result of `period`: lag (samples), fine (the lag between samples, from the peak's shape), seconds, chips (when
@@ -52,9 +53,9 @@ def fluctuations(x, max_lag, window):
     N = 1 << int(np.ceil(np.log2(window + max_lag)))
     for i in range(nw):
         seg = x[i*window:i*window + window + max_lag]
-        a = np.fft.fft(seg[:window], N)
-        b = np.fft.fft(seg, N)
-        r = np.fft.ifft(np.conj(a)*b)[:max_lag + 1] # sum_t x*(t) x(t + tau) over the window
+        a = fft(seg[:window], N)
+        b = fft(seg, N)
+        r = ifft(np.conj(a)*b)[:max_lag + 1] # sum_t x*(t) x(t + tau) over the window
         p2 += np.abs(r)**2
         m += r
     nw = max(nw, 1)

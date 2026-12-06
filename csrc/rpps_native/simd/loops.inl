@@ -11,12 +11,19 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <utility>
 #ifdef __AVX2__
 #include <immintrin.h>
 #endif
 
 namespace rpps {
 namespace RPPS_HOT {
+
+#if defined(_MSC_VER)
+#define RPPS_INLINE __forceinline
+#else
+#define RPPS_INLINE inline __attribute__((always_inline))
+#endif
 
 // Eight floats added and multiplied lane by lane: AVX2, else the compiler's vector types (SSE2, NEON), else an array. The
 // reductions are written once on it, so every compiler vectorises them and folds the lanes in one order (floating point
@@ -25,16 +32,19 @@ namespace RPPS_HOT {
 // low: lane by lane through memory costs more than the multiplies of a short filter
 #if defined(__AVX2__)
 typedef __m256 v8f;
-static inline v8f zero8() { return _mm256_setzero_ps(); }
-static inline v8f ld(const float *p) { return _mm256_loadu_ps(p); }
-static inline v8f add8(v8f a, v8f b) { return _mm256_add_ps(a, b); }
-static inline v8f mul8(v8f a, v8f b) { return _mm256_mul_ps(a, b); }
+static RPPS_INLINE v8f zero8() { return _mm256_setzero_ps(); }
+static RPPS_INLINE v8f ld(const float *p) { return _mm256_loadu_ps(p); }
+static RPPS_INLINE v8f add8(v8f a, v8f b) { return _mm256_add_ps(a, b); }
+static RPPS_INLINE v8f sub8(v8f a, v8f b) { return _mm256_sub_ps(a, b); }
+static RPPS_INLINE v8f all8(float a) { return _mm256_set1_ps(a); }
+static RPPS_INLINE v8f mul8(v8f a, v8f b) { return _mm256_mul_ps(a, b); }
 #if defined(__FMA__) || defined(_MSC_VER) // (MSVC's /arch:AVX2 includes it and defines no macro)
+static RPPS_INLINE v8f max8(v8f a, v8f b) { return _mm256_max_ps(a, b); }
 static inline v8f madd8(v8f sum, v8f a, v8f b) { return _mm256_fmadd_ps(a, b, sum); }
 #else
 static inline v8f madd8(v8f sum, v8f a, v8f b) { return add8(sum, mul8(a, b)); }
 #endif
-static inline void store8(float *p, v8f a) { _mm256_storeu_ps(p, a); }
+static RPPS_INLINE void store8(float *p, v8f a) { _mm256_storeu_ps(p, a); }
 static inline float fold8(v8f a, float *odd) {
     __m128 w = _mm_add_ps(_mm256_castps256_ps128(a), _mm256_extractf128_ps(a, 1));
     w = _mm_add_ps(w, _mm_movehl_ps(w, w));
@@ -44,12 +54,15 @@ static inline float fold8(v8f a, float *odd) {
 #elif defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wpsabi" // (passed only between this file's inlined helpers)
 typedef float v8f __attribute__((vector_size(32), may_alias));
-static inline v8f zero8() { return v8f{}; }
-static inline v8f ld(const float *p) { v8f v; __builtin_memcpy(&v, p, sizeof v); return v; }
-static inline v8f add8(v8f a, v8f b) { return a + b; }
-static inline v8f mul8(v8f a, v8f b) { return a*b; }
+static RPPS_INLINE v8f zero8() { return v8f{}; }
+static RPPS_INLINE v8f ld(const float *p) { v8f v; __builtin_memcpy(&v, p, sizeof v); return v; }
+static RPPS_INLINE v8f add8(v8f a, v8f b) { return a + b; }
+static RPPS_INLINE v8f sub8(v8f a, v8f b) { return a - b; }
+static RPPS_INLINE v8f all8(float a) { return v8f{a, a, a, a, a, a, a, a}; }
+static RPPS_INLINE v8f mul8(v8f a, v8f b) { return a*b; }
 static inline v8f madd8(v8f sum, v8f a, v8f b) { return sum + a*b; }
-static inline void store8(float *p, v8f a) { __builtin_memcpy(p, &a, sizeof a); }
+static RPPS_INLINE v8f max8(v8f a, v8f b) { return a > b ? a : b; }
+static RPPS_INLINE void store8(float *p, v8f a) { __builtin_memcpy(p, &a, sizeof a); }
 static inline float fold8(v8f a, float *odd) {
     typedef float v4f __attribute__((vector_size(16)));
     v4f w = {a[0], a[1], a[2], a[3]}; const v4f u = {a[4], a[5], a[6], a[7]};
@@ -59,12 +72,15 @@ static inline float fold8(v8f a, float *odd) {
 }
 #else
 struct v8f { float v[8]; };
-static inline v8f zero8() { return v8f{}; }
-static inline v8f ld(const float *p) { v8f r; for (int i = 0; i < 8; i++) r.v[i] = p[i]; return r; }
-static inline v8f add8(v8f a, v8f b) { for (int i = 0; i < 8; i++) a.v[i] += b.v[i]; return a; }
-static inline v8f mul8(v8f a, v8f b) { for (int i = 0; i < 8; i++) a.v[i] *= b.v[i]; return a; }
+static RPPS_INLINE v8f zero8() { return v8f{}; }
+static RPPS_INLINE v8f ld(const float *p) { v8f r; for (int i = 0; i < 8; i++) r.v[i] = p[i]; return r; }
+static RPPS_INLINE v8f add8(v8f a, v8f b) { for (int i = 0; i < 8; i++) a.v[i] += b.v[i]; return a; }
+static RPPS_INLINE v8f sub8(v8f a, v8f b) { for (int i = 0; i < 8; i++) a.v[i] -= b.v[i]; return a; }
+static RPPS_INLINE v8f all8(float a) { v8f r; for (int i = 0; i < 8; i++) r.v[i] = a; return r; }
+static RPPS_INLINE v8f mul8(v8f a, v8f b) { for (int i = 0; i < 8; i++) a.v[i] *= b.v[i]; return a; }
 static inline v8f madd8(v8f sum, v8f a, v8f b) { return add8(sum, mul8(a, b)); }
-static inline void store8(float *p, v8f a) { for (int i = 0; i < 8; i++) p[i] = a.v[i]; }
+static RPPS_INLINE v8f max8(v8f a, v8f b) { for (int i = 0; i < 8; i++) a.v[i] = a.v[i] > b.v[i] ? a.v[i] : b.v[i]; return a; }
+static RPPS_INLINE void store8(float *p, v8f a) { for (int i = 0; i < 8; i++) p[i] = a.v[i]; }
 static inline float fold8(v8f a, float *odd) {
     const float *l = a.v;
     *odd = (l[1] + l[5]) + (l[3] + l[7]);
@@ -140,6 +156,309 @@ static void correlate_run(const float *y, const float *pre, long long L, long lo
         }
         c[2*j] = cr; c[2*j + 1] = ci;
     }
+}
+
+// power[l] = max over the M rows of |sum_{j < N} x[l+j] w[m, j]|^2 at the lags l < n: x as its real and imaginary parts
+// (n+N-1 each), w as wr, wi (M by N), wi null for real rows. Eight lags at a time, each adding its terms in the order one
+// alone would
+static void despread_power(const float *xr, const float *xi, const float *wr, const float *wi, long long M, long long N,
+                           long long n, float *power) {
+    long long l = 0;
+    for (; l + 8 <= n; l += 8) {
+        v8f best = zero8();
+        for (long long m = 0; m < M; m++) {
+            v8f ar = zero8(), ai = zero8();
+            const float *a = wr + m*N;
+            if (wi) {
+                const float *b = wi + m*N;
+                for (long long j = 0; j < N; j++) {
+                    const v8f r = ld(xr + l + j), i = ld(xi + l + j), c = all8(a[j]), d = all8(b[j]);
+                    ar = madd8(madd8(ar, r, c), i, all8(-b[j]));
+                    ai = madd8(madd8(ai, i, c), r, d);
+                }
+            } else {
+                for (long long j = 0; j < N; j++) {
+                    const v8f c = all8(a[j]);
+                    ar = madd8(ar, ld(xr + l + j), c);
+                    ai = madd8(ai, ld(xi + l + j), c);
+                }
+            }
+            best = max8(best, madd8(mul8(ar, ar), ai, ai));
+        }
+        store8(power + l, best);
+    }
+    for (; l < n; l++) {
+        float best = 0.0f;
+        for (long long m = 0; m < M; m++) {
+            float ar = 0.0f, ai = 0.0f;
+            for (long long j = 0; j < N; j++) {
+                const float r = xr[l + j], i = xi[l + j], c = wr[m*N + j], d = wi ? wi[m*N + j] : 0.0f;
+                ar += r*c - i*d;
+                ai += i*c + r*d;
+            }
+            const float p = ar*ar + ai*ai;
+            best = p > best ? p : best;
+        }
+        power[l] = best;
+    }
+}
+
+// out[i] = x[i] exp(j (ph + w i)), i < n. Eight phasors in turn, each stepping 8 w, so that the compiler takes them together
+static void rotate_run(const float *x, long long n, double ph, double w, float *out) {
+    double pr[8], pi[8];
+    for (int l = 0; l < 8; l++) { pr[l] = cos(ph + w*l); pi[l] = sin(ph + w*l); }
+    const double rr = cos(8*w), ri = sin(8*w);
+    long long i = 0;
+    for (; i + 8 <= n; i += 8) {
+        float t[16];
+        for (int l = 0; l < 8; l++) {
+            const double xr = x[2*(i + l)], xi = x[2*(i + l) + 1];
+            t[2*l] = static_cast<float>(xr*pr[l] - xi*pi[l]);
+            t[2*l + 1] = static_cast<float>(xr*pi[l] + xi*pr[l]);
+        }
+        for (int l = 0; l < 16; l++) out[2*i + l] = t[l];
+        for (int l = 0; l < 8; l++) {
+            const double nr = pr[l]*rr - pi[l]*ri, ni = pr[l]*ri + pi[l]*rr;
+            pr[l] = nr; pi[l] = ni;
+        }
+    }
+    for (int l = 0; i < n; i++, l++) {
+        const double xr = x[2*i], xi = x[2*i + 1];
+        out[2*i] = static_cast<float>(xr*pr[l] - xi*pi[l]);
+        out[2*i + 1] = static_cast<float>(xr*pi[l] + xi*pr[l]);
+    }
+}
+
+// Eight doubles, as two of four (AVX2), else an array
+#ifdef __AVX2__
+struct v8d { __m256d a, b; };
+static RPPS_INLINE v8d ld(const double *p) { return {_mm256_loadu_pd(p), _mm256_loadu_pd(p + 4)}; }
+static RPPS_INLINE void store8(double *p, v8d v) { _mm256_storeu_pd(p, v.a); _mm256_storeu_pd(p + 4, v.b); }
+static RPPS_INLINE v8d add8(v8d x, v8d y) { return {_mm256_add_pd(x.a, y.a), _mm256_add_pd(x.b, y.b)}; }
+static RPPS_INLINE v8d sub8(v8d x, v8d y) { return {_mm256_sub_pd(x.a, y.a), _mm256_sub_pd(x.b, y.b)}; }
+static RPPS_INLINE v8d mul8(v8d x, v8d y) { return {_mm256_mul_pd(x.a, y.a), _mm256_mul_pd(x.b, y.b)}; }
+static RPPS_INLINE v8d all8(double x) { return {_mm256_set1_pd(x), _mm256_set1_pd(x)}; }
+#else
+struct v8d { double v[8]; };
+static RPPS_INLINE v8d ld(const double *p) { v8d r; for (int i = 0; i < 8; i++) r.v[i] = p[i]; return r; }
+static RPPS_INLINE void store8(double *p, v8d a) { for (int i = 0; i < 8; i++) p[i] = a.v[i]; }
+static RPPS_INLINE v8d add8(v8d a, v8d b) { for (int i = 0; i < 8; i++) a.v[i] += b.v[i]; return a; }
+static RPPS_INLINE v8d sub8(v8d a, v8d b) { for (int i = 0; i < 8; i++) a.v[i] -= b.v[i]; return a; }
+static RPPS_INLINE v8d mul8(v8d a, v8d b) { for (int i = 0; i < 8; i++) a.v[i] *= b.v[i]; return a; }
+static RPPS_INLINE v8d all8(double x) { v8d r; for (int i = 0; i < 8; i++) r.v[i] = x; return r; }
+#endif
+template <class T> struct Wide;
+template <> struct Wide<float> { typedef v8f type; };
+template <> struct Wide<double> { typedef v8d type; };
+
+// One transform of n = 8 M = 2^k >= 64 points in eight lanes (four-step): lane l holds x[8 i + l], which is x as it lies in
+// memory. (1) an M-point transform of every lane at once: Stockham, no bit reversal; radix 4, the first pass reading x
+// itself, then one pass of radix 8, 4 or 2 with no twiddles. (2) eight bins k at a time, turned into columns, times
+// exp(-2 pi j l k/n), then an 8-point transform across the lanes, whose results lie contiguous: X[k + M r].
+// tw: for each radix-4 pass of length m > 8, (w^p, w^2p, w^3p), p < m/4, w = exp(-2 pi j/m), as re, im; join: for each
+// block of eight k, for l = 1 .. 7, eight cosines and eight sines of -2 pi l (k + 0 .. 7)/n. work: 4 n floats (best
+// aligned to 64 bytes). Inverse (scaled 1/n): re and im swapped going in and coming out.
+// An element of the transform is eight lanes of re and of im (C8), 16 numbers in work: a cache line of floats, two of doubles. v8f for floats, v8d for doubles. No multiply is
+// fused with an add, so every build gives the same bits
+template <class V> struct C8 { V r, i; };
+template <class V> static RPPS_INLINE C8<V> operator+(C8<V> a, C8<V> b) { return {add8(a.r, b.r), add8(a.i, b.i)}; }
+template <class V> static RPPS_INLINE C8<V> operator-(C8<V> a, C8<V> b) { return {sub8(a.r, b.r), sub8(a.i, b.i)}; }
+template <class V> static RPPS_INLINE C8<V> turn(C8<V> a, V wr, V wi) { return {sub8(mul8(a.r, wr), mul8(a.i, wi)), add8(mul8(a.r, wi), mul8(a.i, wr))}; }
+template <class T> static RPPS_INLINE C8<typename Wide<T>::type> load_c(const T *p) { return {ld(p), ld(p + 8)}; }
+template <class T, class V> static RPPS_INLINE void store_c(T *p, C8<V> a) { store8(p, a.r); store8(p + 8, a.i); }
+
+// x[0 .. 15] (eight complex) to lanes of re and of im (swap: the other way round), and back
+static RPPS_INLINE C8<v8f> split(const float *x, bool swap) {
+    v8f re, im;
+#ifdef __AVX2__
+    const __m256 a = _mm256_loadu_ps(x), b = _mm256_loadu_ps(x + 8);
+    const __m256 lo = _mm256_permute2f128_ps(a, b, 0x20), hi = _mm256_permute2f128_ps(a, b, 0x31);
+    re = _mm256_shuffle_ps(lo, hi, 0x88);
+    im = _mm256_shuffle_ps(lo, hi, 0xDD);
+#else
+    float r[8], i[8];
+    for (int l = 0; l < 8; l++) { r[l] = x[2*l]; i[l] = x[2*l + 1]; }
+    re = ld(r); im = ld(i);
+#endif
+    return swap ? C8<v8f>{im, re} : C8<v8f>{re, im};
+}
+static RPPS_INLINE void join_up(v8f re, v8f im, float *x) {
+#ifdef __AVX2__
+    const __m256 lo = _mm256_unpacklo_ps(re, im), hi = _mm256_unpackhi_ps(re, im);
+    _mm256_storeu_ps(x, _mm256_permute2f128_ps(lo, hi, 0x20));
+    _mm256_storeu_ps(x + 8, _mm256_permute2f128_ps(lo, hi, 0x31));
+#else
+    float r[8], i[8];
+    store8(r, re); store8(i, im);
+    for (int l = 0; l < 8; l++) { x[2*l] = r[l]; x[2*l + 1] = i[l]; }
+#endif
+}
+
+// lane j of r[l] becomes lane l of r[j]
+static RPPS_INLINE void transpose(v8f *r) {
+#ifdef __AVX2__
+    __m256 t[8], u[8];
+    for (int i = 0; i < 4; i++) { t[2*i] = _mm256_unpacklo_ps(r[2*i], r[2*i + 1]); t[2*i + 1] = _mm256_unpackhi_ps(r[2*i], r[2*i + 1]); }
+    for (int i = 0; i < 2; i++) {
+        u[4*i] = _mm256_shuffle_ps(t[4*i], t[4*i + 2], 0x44); u[4*i + 1] = _mm256_shuffle_ps(t[4*i], t[4*i + 2], 0xEE);
+        u[4*i + 2] = _mm256_shuffle_ps(t[4*i + 1], t[4*i + 3], 0x44); u[4*i + 3] = _mm256_shuffle_ps(t[4*i + 1], t[4*i + 3], 0xEE);
+    }
+    for (int i = 0; i < 4; i++) { r[i] = _mm256_permute2f128_ps(u[i], u[i + 4], 0x20); r[i + 4] = _mm256_permute2f128_ps(u[i], u[i + 4], 0x31); }
+#else
+    float in[8][8], out[8][8];
+    for (int i = 0; i < 8; i++) store8(in[i], r[i]);
+    for (int l = 0; l < 8; l++)
+        for (int j = 0; j < 8; j++) out[l][j] = in[j][l];
+    for (int i = 0; i < 8; i++) r[i] = ld(out[i]);
+#endif
+}
+
+static RPPS_INLINE C8<v8d> split(const double *x, bool swap) {
+    v8d re, im;
+#ifdef __AVX2__
+    for (int h = 0; h < 2; h++) {
+        const __m256d a = _mm256_loadu_pd(x + 8*h), b = _mm256_loadu_pd(x + 8*h + 4);
+        const __m256d lo = _mm256_permute2f128_pd(a, b, 0x20), hi = _mm256_permute2f128_pd(a, b, 0x31);
+        (h ? re.b : re.a) = _mm256_unpacklo_pd(lo, hi);
+        (h ? im.b : im.a) = _mm256_unpackhi_pd(lo, hi);
+    }
+#else
+    for (int l = 0; l < 8; l++) { re.v[l] = x[2*l]; im.v[l] = x[2*l + 1]; }
+#endif
+    return swap ? C8<v8d>{im, re} : C8<v8d>{re, im};
+}
+static RPPS_INLINE void join_up(v8d re, v8d im, double *x) {
+#ifdef __AVX2__
+    for (int h = 0; h < 2; h++) {
+        const __m256d r = h ? re.b : re.a, i = h ? im.b : im.a;
+        const __m256d lo = _mm256_unpacklo_pd(r, i), hi = _mm256_unpackhi_pd(r, i);
+        _mm256_storeu_pd(x + 8*h, _mm256_permute2f128_pd(lo, hi, 0x20));
+        _mm256_storeu_pd(x + 8*h + 4, _mm256_permute2f128_pd(lo, hi, 0x31));
+    }
+#else
+    for (int l = 0; l < 8; l++) { x[2*l] = re.v[l]; x[2*l + 1] = im.v[l]; }
+#endif
+}
+static RPPS_INLINE void transpose(v8d *r) {
+#ifdef __AVX2__
+    __m256d q[2][2][4]; // [rows half][columns half]: four by four, each turned over
+    for (int h = 0; h < 2; h++)
+        for (int w = 0; w < 2; w++) {
+            __m256d m[4];
+            for (int i = 0; i < 4; i++) m[i] = w ? r[4*h + i].b : r[4*h + i].a;
+            const __m256d t0 = _mm256_unpacklo_pd(m[0], m[1]), t1 = _mm256_unpackhi_pd(m[0], m[1]);
+            const __m256d t2 = _mm256_unpacklo_pd(m[2], m[3]), t3 = _mm256_unpackhi_pd(m[2], m[3]);
+            q[h][w][0] = _mm256_permute2f128_pd(t0, t2, 0x20); q[h][w][1] = _mm256_permute2f128_pd(t1, t3, 0x20);
+            q[h][w][2] = _mm256_permute2f128_pd(t0, t2, 0x31); q[h][w][3] = _mm256_permute2f128_pd(t1, t3, 0x31);
+        }
+    for (int h = 0; h < 2; h++)
+        for (int i = 0; i < 4; i++) { r[4*h + i].a = q[0][h][i]; r[4*h + i].b = q[1][h][i]; }
+#else
+    v8d out[8];
+    for (int l = 0; l < 8; l++)
+        for (int j = 0; j < 8; j++) out[l].v[j] = r[j].v[l];
+    for (int i = 0; i < 8; i++) r[i] = out[i];
+#endif
+}
+
+template <class V> static RPPS_INLINE void dft4(C8<V> a, C8<V> b, C8<V> c, C8<V> d, C8<V> &y0, C8<V> &y1, C8<V> &y2, C8<V> &y3) {
+    const C8<V> apc = a + c, amc = a - c, bpd = b + d, bmd = b - d;
+    y0 = apc + bpd; y2 = apc - bpd;
+    y1 = {add8(amc.r, bmd.i), sub8(amc.i, bmd.r)};
+    y3 = {sub8(amc.r, bmd.i), add8(amc.i, bmd.r)};
+}
+template <class T, class V> static RPPS_INLINE void dft8(const C8<V> *z, C8<V> *o) { // o[r] = sum_l z[l] exp(-2 pi j l r/8)
+    C8<V> e0, e1, e2, e3, f0, f1, f2, f3;
+    dft4(z[0], z[2], z[4], z[6], e0, e1, e2, e3);
+    dft4(z[1], z[3], z[5], z[7], f0, f1, f2, f3);
+    const V h = all8(static_cast<T>(0.7071067811865476)), mh = all8(static_cast<T>(-0.7071067811865476));
+    const C8<V> g1 = {mul8(h, add8(f1.r, f1.i)), mul8(h, sub8(f1.i, f1.r))};
+    const C8<V> g3 = {mul8(h, sub8(f3.i, f3.r)), mul8(mh, add8(f3.r, f3.i))};
+    o[0] = e0 + f0; o[4] = e0 - f0;
+    o[1] = e1 + g1; o[5] = e1 - g1;
+    o[2] = {add8(e2.r, f2.i), sub8(e2.i, f2.r)};
+    o[6] = {sub8(e2.r, f2.i), add8(e2.i, f2.r)};
+    o[3] = e3 + g3; o[7] = e3 - g3;
+}
+
+template <class T>
+static void fft_any(const T *x, long long n, const T *tw, const T *join, bool inverse, T *work, T *out) {
+    typedef typename Wide<T>::type V;
+    const long long M = n/8;
+    T *a = work, *b = work + 16*M;
+    long long m = M, s = 1;
+    if (m > 8) { // the first pass reads x
+        const long long q = m/4;
+        for (long long p = 0; p < q; p++, tw += 6) {
+            C8<V> y0, y1, y2, y3;
+            dft4(split(x + 16*p, inverse), split(x + 16*(p + q), inverse), split(x + 16*(p + 2*q), inverse),
+                 split(x + 16*(p + 3*q), inverse), y0, y1, y2, y3);
+            T *o = b + 64*p;
+            store_c(o, y0);
+            store_c(o + 16, turn(y1, all8(tw[0]), all8(tw[1])));
+            store_c(o + 32, turn(y2, all8(tw[2]), all8(tw[3])));
+            store_c(o + 48, turn(y3, all8(tw[4]), all8(tw[5])));
+        }
+        std::swap(a, b);
+        m /= 4; s = 4;
+    } else {
+        for (long long i = 0; i < M; i++) store_c(a + 16*i, split(x + 16*i, inverse));
+    }
+    for (; m > 8; m /= 4, s *= 4) {
+        const long long q = m/4, step = 16*s;
+        for (long long p = 0; p < q; p++, tw += 6) {
+            const V w1r = all8(tw[0]), w1i = all8(tw[1]), w2r = all8(tw[2]), w2i = all8(tw[3]), w3r = all8(tw[4]), w3i = all8(tw[5]);
+            const T *i0 = a + step*p, *i1 = i0 + step*q, *i2 = i1 + step*q, *i3 = i2 + step*q;
+            T *o = b + 4*step*p;
+            for (long long j = 0; j < step; j += 16) {
+                C8<V> y0, y1, y2, y3;
+                dft4(load_c(i0 + j), load_c(i1 + j), load_c(i2 + j), load_c(i3 + j), y0, y1, y2, y3);
+                store_c(o + j, y0);
+                store_c(o + step + j, turn(y1, w1r, w1i));
+                store_c(o + 2*step + j, turn(y2, w2r, w2i));
+                store_c(o + 3*step + j, turn(y3, w3r, w3i));
+            }
+        }
+        std::swap(a, b);
+    }
+    // the last pass, with no twiddles: m is 8, 4 or 2
+    for (long long j = 0, step = 16*s; j < step; j += 16) {
+        if (m == 8) {
+            C8<V> z[8], o[8];
+            for (int l = 0; l < 8; l++) z[l] = load_c(a + j + step*l);
+            dft8<T>(z, o);
+            for (int l = 0; l < 8; l++) store_c(b + j + step*l, o[l]);
+        } else if (m == 4) {
+            C8<V> y0, y1, y2, y3;
+            dft4(load_c(a + j), load_c(a + j + step), load_c(a + j + 2*step), load_c(a + j + 3*step), y0, y1, y2, y3);
+            store_c(b + j, y0); store_c(b + j + step, y1); store_c(b + j + 2*step, y2); store_c(b + j + 3*step, y3);
+        } else {
+            const C8<V> u = load_c(a + j), v = load_c(a + j + step);
+            store_c(b + j, u + v); store_c(b + j + step, u - v);
+        }
+    }
+    const V scale = all8(inverse ? static_cast<T>(1)/static_cast<T>(n) : static_cast<T>(1));
+    for (long long k = 0; k < M; k += 8) {
+        V re[8], im[8];
+        for (int v = 0; v < 8; v++) { re[v] = ld(b + 16*(k + v)); im[v] = ld(b + 16*(k + v) + 8); }
+        transpose(re);
+        transpose(im);
+        C8<V> z[8], o[8];
+        z[0] = {re[0], im[0]};
+        for (int l = 1; l < 8; l++, join += 16) z[l] = turn(C8<V>{re[l], im[l]}, ld(join), ld(join + 8));
+        dft8<T>(z, o);
+        for (int r = 0; r < 8; r++) {
+            const V yr = mul8(o[r].r, scale), yi = mul8(o[r].i, scale);
+            join_up(inverse ? yi : yr, inverse ? yr : yi, out + 2*(k + M*r));
+        }
+    }
+}
+
+static void fft_lanes(const float *x, long long n, const float *tw, const float *join, bool inverse, float *work, float *out) {
+    fft_any(x, n, tw, join, inverse, work, out);
+}
+static void fft_lanes_d(const double *x, long long n, const double *tw, const double *join, bool inverse, double *work, double *out) {
+    fft_any(x, n, tw, join, inverse, work, out);
 }
 
 constexpr double PI_ = 3.141592653589793; // (not core/math.hpp: no library inline functions here)
@@ -418,6 +737,7 @@ extern const Hot RPPS_HOT_TABLE = {
 #endif
     RPPS_HOT::fir_run, RPPS_HOT::correlate_run, RPPS_HOT::mmf_row, RPPS_HOT::mmf_dot<float>, RPPS_HOT::mmf_dot<double>,
     RPPS_HOT::em_step, RPPS_HOT::tile_distances, RPPS_HOT::tile_distances_w, RPPS_HOT::tile_terms, RPPS_HOT::read_complex,
-    RPPS_HOT::read_real, RPPS_HOT::best_word};
+    RPPS_HOT::read_real, RPPS_HOT::best_word, RPPS_HOT::rotate_run, RPPS_HOT::fft_lanes,
+    RPPS_HOT::fft_lanes_d, RPPS_HOT::despread_power};
 
 } // namespace rpps
