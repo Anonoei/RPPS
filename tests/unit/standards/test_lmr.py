@@ -121,7 +121,7 @@ def test_p25_phase2_slots(rng, block):
 def test_p25_channel_follows_the_phase(rng, block):
     """Phase 1, then phase 2, then phase 1 on one channel: each is read, and each message once"""
     one, sent = p25_tsdus(rng, (3,)*30)
-    duids = [(0, 9, 0, 3)]*18
+    duids = [(0, 9, 0, 3)]*19
     two, _ = p25p2_thirds(rng, duids)
     back, again = p25_tsdus(rng, (3,)*30)
     x = np.concatenate((fm4(one, 0.25, rng), two, fm4(back, 0.25, rng)))
@@ -134,7 +134,8 @@ def test_p25_channel_follows_the_phase(rng, block):
     tsbk = [bytes([m.fields["lb"] << 7 | m.fields["p"] << 6 | m.fields["opcode"], m.fields["mfid"]]) + bytes(m.fields["args"])
             for m in msgs if m.kind == "tsbk" and m.crc_ok]
     assert tsbk == [s[:10] for s in sent + again]
-    assert [m.fields["duid"] for m in msgs if m.kind == "duid"] == [d for four in duids for d in four]
+    # (the last data unit of phase 1 is read on to the next sync, up to a voice unit's length: the first third after it goes with it)
+    assert [m.fields["duid"] for m in msgs if m.kind == "duid"] == [d for four in duids[1:] for d in four]
 
 def test_a_followed_param_is_not_written_into_the_demod():
     """identify found one phase: the receiver is left free to find the other"""

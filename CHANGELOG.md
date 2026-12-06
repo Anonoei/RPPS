@@ -79,6 +79,11 @@ what to use instead.
 - `rp.analysis.settings.streams.REPEAT_AGREE` is `settings.repeat.AGREE`.
 
 ### Added
+- `p25/tsdu` and `p25/channel` read voice units too: an LDU1's link control (`lc`), an LDU2's encryption sync (`ess`, checked by
+  its Reed-Solomon code, published failed when it does not check) and the nine IMBE voice frames of either (`voice`), beside
+  `nid` and `tsbk`; `kinds` chooses which are read. No vocoder is in the library: `projects/p25_dmr/p25_calls.py` decides per
+  call whether it is in the clear (encrypted calls are never decoded) and decodes the rest to a WAV a call and RTP for
+  Wireshark (`--pcap`).
 - `rpps monitor --pcaps` (and `rpps rx signals.json --out DIR --pcaps`): a `packets.pcapng` in each signal's folder, its
   own frames as packets. `--pcap -` still streams all of them, an interface a signal, to Wireshark
   (`rpps monitor ... --pcap - | wireshark -k -i -`).
@@ -170,6 +175,8 @@ what to use instead.
 - `carrier: mpower` takes `group`, the windows measured together.
 
 ### Changed
+- A P25 phase 1 data unit is read to the next frame sync up to 864 symbols (was 360), so voice units fit: the last unit of a
+  call runs on into what follows it, so `p25/channel` spends the first phase 2 third after a phase 1 call on it.
 - The identify `level` step gives dBm at the antenna when the receive context has a chain of known gain
   (`RxContext.antenna_level_offset`, pysdrlib 0.8), at the radio's connector when the chain's gain is unknown, and at the
   port with no chain. `projects/reference` says where pysdrlib 0.8 keeps what it measures: a radio's `ppm`,

@@ -18,7 +18,7 @@
         "scale": true,
         "polarity": false,
         "threshold": 0.8,
-        "max_length": 360
+        "max_length": 864
       },
       {
         "symbol": "puncture",
@@ -32,9 +32,30 @@
       {"code": "marker", "id": "sync", "sequence": "p25_fs"},
       {
         "branch": "tsdu",
-        "take": {"nid": [[0, 64]], "tsbk": {"ranges": [[64, null]], "unit": 196}},
+        "take": {
+          "nid": [[0, 64]],
+          "tsbk": {"ranges": [[64, null]], "unit": 196},
+          "lc": [[352, 392], [536, 576], [720, 760], [904, 944], [1088, 1128], [1272, 1312]],
+          "ess": [[352, 392], [536, 576], [720, 760], [904, 944], [1088, 1128], [1272, 1312]],
+          "voice": [
+            [64, 208],
+            [208, 352],
+            [392, 536],
+            [576, 720],
+            [760, 904],
+            [944, 1088],
+            [1128, 1272],
+            [1312, 1456],
+            [1488, 1632]
+          ]
+        },
         "tx": {},
-        "select": {"tsbk": {"step": "nid", "when": "duid == 7"}},
+        "select": {
+          "tsbk": {"step": "nid", "when": "duid == 7"},
+          "lc": {"step": "nid", "when": "duid == 5"},
+          "ess": {"step": "nid", "when": "duid == 10"},
+          "voice": {"step": "nid", "when": "duid == 5 or duid == 10"}
+        },
         "branches": {
           "nid": [
             {"code": "block", "id": "nid_bch", "name": "bch/p25_nid"},
@@ -44,7 +65,18 @@
             {"code": "interleave", "id": "deinterleave", "name": "block/p25_tsbk"},
             {"code": "block", "id": "trellis", "name": "trellis/p25_1_2"},
             {"link": "header", "id": "tsbk", "name": "p25_tsbk"}
-          ]
+          ],
+          "lc": [
+            {"code": "block", "id": "lc_hamming", "name": "hamming/p25_10_6"},
+            {"code": "block", "id": "lc_rs", "name": "rs/p25_24_12"},
+            {"link": "header", "id": "lc", "name": "p25_lc"}
+          ],
+          "ess": [
+            {"code": "block", "id": "ess_hamming", "name": "hamming/p25_10_6"},
+            {"code": "block", "id": "ess_rs", "name": "rs/p25_24_16"},
+            {"link": "header", "id": "ess", "name": "p25_ess"}
+          ],
+          "voice": [{"link": "header", "id": "voice", "name": "p25_voice"}]
         }
       }
     ],

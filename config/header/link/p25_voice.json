@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "P25 phase 1 voice of a logical link data unit: its nine IMBE voice frames of 144 bits as received (the codeword",
+    "interleaved and unprotected by this layer: a vocoder takes them whole), 1296 bits a frame, kept as the payload"
+  ],
+  "ref": "TIA-102.BAAA-A 8.2.2, Figures 8-3 and 8-4; TIA-102.BABA 7",
+  "tags": ["p25"],
+  "order": "msb",
+  "fields": [],
+  "payload": "length",
+  "framed": true,
+  "length": 1296
+}
