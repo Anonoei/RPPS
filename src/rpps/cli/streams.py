@@ -706,7 +706,8 @@ def add_tx(sub):
     p_tx.set_defaults(fn=cmd_tx)
 
 def add_wireshark(sub):
-    p_ws = sub.add_parser("wireshark", help="where RPPS's Wireshark dissector is (rpps rx --pcap-rpps), or install it")
+    p_ws = sub.add_parser("wireshark", help="where RPPS's Wireshark dissector is (rpps rx --pcap-rpps), or install it with the profile RPPS "
+                             "(the spectrum's I/O graphs of `rpps extcap`)")
     p_ws.add_argument("--install", nargs="?", const="", metavar="DIR", help="copy it into Wireshark's personal Lua "
-                      "plugins folder (or DIR)")
+                      "plugins folder (or DIR), and without DIR write the profile RPPS (`wireshark -C RPPS`)")
     p_ws.set_defaults(fn=cmd_wireshark)

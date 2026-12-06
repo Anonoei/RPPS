@@ -1,6 +1,7 @@
 """Signal sources and sinks: files, radios and memory (on pysdrlib), sockets, SigMF recordings, WAV, channels in shared
 memory (`ShmSink`; received with `Device("shm@...")`); and packets: pcapng for Wireshark, live or in a file (`PcapSink`,
-read back with `Pcap`), and a Linux TUN/TAP interface both ways (`Tun`).
+read back with `Pcap`; `rpps extcap` makes it an interface of Wireshark's own, and `PcapSink.raw` writes the spectrum it
+records), and a Linux TUN/TAP interface both ways (`Tun`).
 
 `Sink` writes a file or, for a name ending .sigmf, a SigMF recording that `SigMF` reads back. `Device` takes a driver
 name, a target ("hackrf@SERIAL", "server/hackrf-0", "tcpiq://host:port"), a `pysdrlib.Radio` or a device."""
