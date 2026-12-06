@@ -10,6 +10,7 @@ class spread: # rpps.sync.spread
     WINDOW = 64 # Symbols a window's offset is estimated over
     GATE = 2.0  # The best offset's despread energy over the median offset's, to count (noise alone: about 1.3 over 64 symbols)
     HOLD = 1.15 # What it must beat the offset in use by, to move (802.15.4's codes are shifts of each other: 1.28 at 2 off)
+    LAGS = 2**13 # Chip offsets correlated in one matrix product: bounded memory
 
 class acquire: # rpps.sync.acquire
     FIT_MIN = 12.5     # dB: the fit's winner reading over this is scored by the fit, else by M2M4 (measured: 12 dips at

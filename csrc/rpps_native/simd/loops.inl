@@ -39,6 +39,7 @@ static RPPS_INLINE v8f sub8(v8f a, v8f b) { return _mm256_sub_ps(a, b); }
 static RPPS_INLINE v8f all8(float a) { return _mm256_set1_ps(a); }
 static RPPS_INLINE v8f mul8(v8f a, v8f b) { return _mm256_mul_ps(a, b); }
 #if defined(__FMA__) || defined(_MSC_VER) // (MSVC's /arch:AVX2 includes it and defines no macro)
+static RPPS_INLINE v8f max8(v8f a, v8f b) { return _mm256_max_ps(a, b); }
 static inline v8f madd8(v8f sum, v8f a, v8f b) { return _mm256_fmadd_ps(a, b, sum); }
 #else
 static inline v8f madd8(v8f sum, v8f a, v8f b) { return add8(sum, mul8(a, b)); }
@@ -60,6 +61,7 @@ static RPPS_INLINE v8f sub8(v8f a, v8f b) { return a - b; }
 static RPPS_INLINE v8f all8(float a) { return v8f{a, a, a, a, a, a, a, a}; }
 static RPPS_INLINE v8f mul8(v8f a, v8f b) { return a*b; }
 static inline v8f madd8(v8f sum, v8f a, v8f b) { return sum + a*b; }
+static RPPS_INLINE v8f max8(v8f a, v8f b) { return a > b ? a : b; }
 static RPPS_INLINE void store8(float *p, v8f a) { __builtin_memcpy(p, &a, sizeof a); }
 static inline float fold8(v8f a, float *odd) {
     typedef float v4f __attribute__((vector_size(16)));
@@ -77,6 +79,7 @@ static RPPS_INLINE v8f sub8(v8f a, v8f b) { for (int i = 0; i < 8; i++) a.v[i] -
 static RPPS_INLINE v8f all8(float a) { v8f r; for (int i = 0; i < 8; i++) r.v[i] = a; return r; }
 static RPPS_INLINE v8f mul8(v8f a, v8f b) { for (int i = 0; i < 8; i++) a.v[i] *= b.v[i]; return a; }
 static inline v8f madd8(v8f sum, v8f a, v8f b) { return add8(sum, mul8(a, b)); }
+static RPPS_INLINE v8f max8(v8f a, v8f b) { for (int i = 0; i < 8; i++) a.v[i] = a.v[i] > b.v[i] ? a.v[i] : b.v[i]; return a; }
 static RPPS_INLINE void store8(float *p, v8f a) { for (int i = 0; i < 8; i++) p[i] = a.v[i]; }
 static inline float fold8(v8f a, float *odd) {
     const float *l = a.v;
@@ -152,6 +155,51 @@ static void correlate_run(const float *y, const float *pre, long long L, long lo
             ci += yi*pr - yr*pi;
         }
         c[2*j] = cr; c[2*j + 1] = ci;
+    }
+}
+
+// power[l] = max over the M rows of |sum_{j < N} x[l+j] w[m, j]|^2 at the lags l < n: x as its real and imaginary parts
+// (n+N-1 each), w as wr, wi (M by N), wi null for real rows. Eight lags at a time, each adding its terms in the order one
+// alone would
+static void despread_power(const float *xr, const float *xi, const float *wr, const float *wi, long long M, long long N,
+                           long long n, float *power) {
+    long long l = 0;
+    for (; l + 8 <= n; l += 8) {
+        v8f best = zero8();
+        for (long long m = 0; m < M; m++) {
+            v8f ar = zero8(), ai = zero8();
+            const float *a = wr + m*N;
+            if (wi) {
+                const float *b = wi + m*N;
+                for (long long j = 0; j < N; j++) {
+                    const v8f r = ld(xr + l + j), i = ld(xi + l + j), c = all8(a[j]), d = all8(b[j]);
+                    ar = madd8(madd8(ar, r, c), i, all8(-b[j]));
+                    ai = madd8(madd8(ai, i, c), r, d);
+                }
+            } else {
+                for (long long j = 0; j < N; j++) {
+                    const v8f c = all8(a[j]);
+                    ar = madd8(ar, ld(xr + l + j), c);
+                    ai = madd8(ai, ld(xi + l + j), c);
+                }
+            }
+            best = max8(best, madd8(mul8(ar, ar), ai, ai));
+        }
+        store8(power + l, best);
+    }
+    for (; l < n; l++) {
+        float best = 0.0f;
+        for (long long m = 0; m < M; m++) {
+            float ar = 0.0f, ai = 0.0f;
+            for (long long j = 0; j < N; j++) {
+                const float r = xr[l + j], i = xi[l + j], c = wr[m*N + j], d = wi ? wi[m*N + j] : 0.0f;
+                ar += r*c - i*d;
+                ai += i*c + r*d;
+            }
+            const float p = ar*ar + ai*ai;
+            best = p > best ? p : best;
+        }
+        power[l] = best;
     }
 }
 
@@ -690,6 +738,6 @@ extern const Hot RPPS_HOT_TABLE = {
     RPPS_HOT::fir_run, RPPS_HOT::correlate_run, RPPS_HOT::mmf_row, RPPS_HOT::mmf_dot<float>, RPPS_HOT::mmf_dot<double>,
     RPPS_HOT::em_step, RPPS_HOT::tile_distances, RPPS_HOT::tile_distances_w, RPPS_HOT::tile_terms, RPPS_HOT::read_complex,
     RPPS_HOT::read_real, RPPS_HOT::best_word, RPPS_HOT::rotate_run, RPPS_HOT::fft_lanes,
-    RPPS_HOT::fft_lanes_d};
+    RPPS_HOT::fft_lanes_d, RPPS_HOT::despread_power};
 
 } // namespace rpps

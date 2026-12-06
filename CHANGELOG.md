@@ -188,6 +188,10 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- `rp.sync.SpreadSync` (the chip alignment in the 802.11b and 802.15.4 profiles) is 3 to 6 times as fast: it correlates
+  many windows at once, with a kernel. It had halved those profiles' receive rate.
+- `identify` did not name `lte/downlink` since it became a profile of generic steps: a blind search's misses (no
+  control message in a subframe) counted as failed checks.
 - `rp.profile.variants` raised `TypeError`, not `ConfigError`, for a "from" param whose choices give no number.
 - The blind frame search mistook the length of a Reed-Solomon code with an arranged word (`xor`, `layout`...).
 - Packets Reed-Solomon (or another block code) could not correct were reported as passing their check when an

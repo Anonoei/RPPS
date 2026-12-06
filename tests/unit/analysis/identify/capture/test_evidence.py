@@ -103,3 +103,11 @@ def test_a_floor_and_a_bare_carrier_are_solved_but_carry_no_data():
     p.add("channel", "x")
     p.add("demodulate", "OFDM receiver", SP.UNSOLVED)
     assert p.carries_data
+
+def test_a_searchs_misses_refute_nothing():
+    """LTE's PDCCH search: no control message for this identity in most subframes"""
+    chk = {"pbch": (20, 0), "pdcch": (0, 200)}
+    assert F.evidence(chk) == (["pbch"], ["pdcch"])
+    lte = rp.profile.load("lte/downlink")
+    assert "pdcch" in F._searches(lte)
+    assert F.evidence(chk, searches=F._searches(lte)) == (["pbch"], [])

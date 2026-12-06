@@ -2,7 +2,7 @@
 import numpy as np
 from pysdrlib import units
 from ....sync.rolloff import measured_rolloff
-from ._framed import _load, _run, _weak, deeper, evidence, framed, ties
+from ._framed import _load, _run, _searches, _weak, deeper, evidence, framed, ties
 from ._measures import _strong, esn0_gap
 from ._result import FOUND, GUESS, SignalID, UNSOLVED, _code_steps, _guess_steps, weights
 from .... import events
@@ -278,7 +278,8 @@ def near_profile(chain, p, fec, det, c):
             continue
         if got is None:
             continue
-        ver, ref = evidence(got[1], _weak(_load(name, **(params or {}))))
+        prof = _load(name, **(params or {}))
+        ver, ref = evidence(got[1], _weak(prof), _searches(prof))
         if ver and not ref:
             events.emit("found", f"{name}: {', '.join(ver)} verify")
             checked = ", ".join(f"{k} {ps}/{ps + fs}" for k, (ps, fs) in sorted(got[1].items()))

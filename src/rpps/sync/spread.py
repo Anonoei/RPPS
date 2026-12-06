@@ -22,8 +22,8 @@ Estimates in stream.est[name]: offset (chips), metric (E_o over the median, the 
 from types import SimpleNamespace
 
 import numpy as np
-from numpy.lib.stride_tricks import sliding_window_view
 
+from .. import _accel
 from ..base.rpps import Stage
 from . import settings
 
@@ -55,16 +55,34 @@ class SpreadSync(Stage):
         # buf: the chips from N before the next window (zeros before the stream)
         return SimpleNamespace(buf=np.zeros(self.length, np.complex64), offset=0, found=False, windows=0, moves=0, metric=0.0)
 
-    def _estimate(self, x, st):
-        """Take the offset the chips x (from a window's first on) point to"""
+    def _energies(self, x, windows, symbols):
+        """(windows, N): the energy despread at every offset, over each of `windows` runs of `symbols` symbols from x on"""
         N = self.length
-        n = min(self.window, (len(x) - N + 1)//N) # Whole symbols at every offset
-        if n < 1:
-            return
-        r = sliding_window_view(x[:n*N + N - 1], N) @ np.conj(self.waveforms).T # (every lag at once: m N + o)
-        E = (r.real**2 + r.imag**2).max(axis=1).reshape(n, N).sum(axis=0, dtype=np.float64)
+        lags = windows*symbols*N
+        W = np.conj(self.waveforms)
+        if _accel.native is not None:
+            E = _accel.native.spread_power(x[:lags + N - 1], W)
+            return E.reshape(windows, symbols, N).sum(axis=1, dtype=np.float64)
+        parts = (x,)
+        if not np.any(W.imag): # Real waveforms: each rail on its own, half the multiplications
+            parts, W = (x.real, x.imag), W.real
+        E = np.empty(lags, np.float32)
+        for a in range(0, lags, settings.spread.LAGS):
+            n = min(settings.spread.LAGS, lags - a)
+            power = 0.0
+            for part in parts:
+                chips = np.empty((N, n), part.dtype) # (chip j of every lag in row j: contiguous for the product and the max)
+                for j in range(N):
+                    chips[j] = part[a + j:a + j + n]
+                r = W @ chips
+                power = power + (r*r if r.dtype == np.float32 else r.real*r.real + r.imag*r.imag)
+            E[a:a + n] = power.max(axis=0)
+        return E.reshape(windows, symbols, N).sum(axis=1, dtype=np.float64)
+
+    def _take(self, st, E, median):
+        """Take the offset a window's energies point to"""
         best = int(np.argmax(E))
-        st.metric = float(E[best]/max(np.median(E), 1e-30))
+        st.metric = float(E[best]/max(median, 1e-30))
         if st.metric >= settings.spread.GATE and (not st.found or best == st.offset or E[best] >= settings.spread.HOLD*E[st.offset]):
             st.moves += st.found and best != st.offset
             st.offset, st.found = best, True
@@ -74,6 +92,8 @@ class SpreadSync(Stage):
         N = self.length
         shift = st.offset - N if st.offset > N//2 else st.offset
         y = st.buf[N + shift:N + shift + count]
+        if len(y) == count:
+            return y
         return np.concatenate((y, np.zeros(count - len(y), np.complex64)))
 
     def step(self, x, st, meta):
@@ -81,14 +101,20 @@ class SpreadSync(Stage):
         L = self.window*N
         st.buf = np.concatenate((st.buf, np.asarray(x, np.complex64)))
         out = []
-        while len(st.buf) - N >= L + N - 1:
-            self._estimate(st.buf[N:N + L + N - 1], st)
-            out.append(self._moved(st, L))
-            st.windows += 1
-            st.buf = st.buf[L:]
+        whole = max(0, (len(st.buf) - 2*N + 1)//L) # Windows whose every offset is here, taken together
+        if whole:
+            E = self._energies(st.buf[N:], whole, self.window)
+            for e, median in zip(E, np.median(E, axis=1)):
+                self._take(st, e, median)
+                out.append(self._moved(st, L))
+                st.windows += 1
+                st.buf = st.buf[L:]
         if meta.flush:
             while len(st.buf) > N:
-                self._estimate(st.buf[N:], st)
+                symbols = min(self.window, (len(st.buf) - 2*N + 1)//N) # Whole symbols at every offset
+                if symbols >= 1:
+                    E = self._energies(st.buf[N:], 1, symbols)[0]
+                    self._take(st, E, np.median(E))
                 n = min(L, len(st.buf) - N)
                 out.append(self._moved(st, n))
                 st.windows += 1
