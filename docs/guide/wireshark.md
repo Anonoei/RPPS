@@ -23,9 +23,14 @@ tshark -r all.pcapng -Y 'frame.interface_name contains "5 853.8128"' -w one.pcap
 `rpps extcap --install` puts a small program in Wireshark's personal extcap folder (`~/.local/lib/wireshark/extcap`,
 `%APPDATA%\Wireshark\extcap`; or `--install DIR`), which runs `rpps extcap` with the Python that installed it. After a
 restart or Capture > Refresh Interfaces, **RPPS** is an interface next to your network cards: its gear icon opens a
-dialog (profile, capture file path or radio, sample rate, centre frequency, gain, message kinds, profile parameters),
+dialog (profile, capture file (a file chooser) or radio, sample rate, centre frequency, gain, message kinds, profile parameters),
 Start runs `rpps rx --pcap` into the FIFO Wireshark made, and Stop ends it. No pipe to build by hand, and the
 packets are the same ones.
+
+The radio is a pysdrlib driver (`hackrf`, `hackrf@SERIAL`), a radio on a pysdrlib server named by its host
+(`10.0.10.35/b210`: not the server's own `tcp://host:5555`, which says which radios it hosts with
+`python -m pysdrlib client tcp://host:5555 list`), or raw I/Q over TCP (`tcpiq://host:port`); a rate and frequency as
+`16M` and `894M`, and gain a fraction, decibels (`30dB`) or `auto`.
 
 **RPPS monitor** is the other interface: `rpps monitor` on a capture or a radio, every signal it finds identified and
 received, each an interface of its own in the capture (`--pcap`, as above). Its dialog takes the capture or radio, rate,

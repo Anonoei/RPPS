@@ -14,6 +14,7 @@ import argparse
 import contextlib
 import io
 import os
+import re
 import signal
 import sys
 from pathlib import Path
@@ -25,8 +26,8 @@ NAME = "rpps_extcap"
 # (option, display, type, tooltip): the dialog, in this order; the monitor takes no profile, kinds or parameters
 ARGS = [
     ("profile", "Profile", "selector", "The signal's profile: what is received and decoded"),
-    ("file", "Capture file", "string", "Path of raw samples, .npy or a SigMF recording (or a radio)"),
-    ("device", "Radio", "string", "A pysdrlib driver or target instead of a file: hackrf, hackrf@SERIAL, tcpiq://host:port"),
+    ("file", "Capture file", "fileselect", "Raw samples, .npy or a SigMF recording (or a radio below)"),
+    ("device", "Radio", "string", "Instead of a file: a driver (hackrf, hackrf@SERIAL), a radio on a pysdrlib server (10.0.10.35/b210) or raw I/Q over TCP (tcpiq://host:port)"),
     ("fs", "Sample rate [Hz]", "string", "As 2.4M; a SigMF recording says its own"),
     ("cf", "Centre frequency [Hz]", "string", "As 433.92M"),
     ("gain", "Gain", "string", "A fraction 0-1 of the radio's range, decibels (30dB) or auto"),
@@ -43,7 +44,8 @@ def dialog(interface):
 def config(interface=INTERFACE):
     for i, (name, display, kind, tip) in enumerate(dialog(interface)):
         print(f"arg {{number={i}}}{{call=--{name}}}{{display={display}}}{{type={kind}}}{{tooltip={tip}}}"
-              + ("{required=true}" if name == "profile" else "") + ("{default=true}" if kind == "boolean" else ""))
+              + ("{required=true}" if name == "profile" else "") + ("{default=true}" if kind == "boolean" else "")
+              + ("{mustexist=true}" if kind == "fileselect" else ""))
         if name == "profile":
             import rpps as rp
             for group, names in sorted(rp._config.ls("profile").items()):
@@ -59,6 +61,10 @@ def capture_argv(a):
         raise ValueError("choose a profile")
     if bool(a.file) == bool(a.device):
         raise ValueError("a capture file or a radio, one of them")
+    if a.device and re.fullmatch(r"(tcp|ws|udp)://[^/]+", a.device.strip()): # (a pysdrlib server's address, not a radio on it)
+        host = a.device.strip().split("://", 1)[1].split(":")[0]
+        raise ValueError(f"{a.device} is a pysdrlib server: name the radio on it, as {host}/b210 "
+                         f"(python -m pysdrlib client {a.device} list says which it hosts), or tcpiq://host:port for raw I/Q")
     argv = ["monitor", *([a.file] if a.file else ["--device", a.device]), "--out", _folder()] if monitor else \
            ["rx", a.profile, *([a.file] if a.file else ["--device", a.device])]
     for flag, value in (("--fs", a.fs), ("--cf", a.cf), ("--gain", a.gain), ("--kinds", a.kinds)):

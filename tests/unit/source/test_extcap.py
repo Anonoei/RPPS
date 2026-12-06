@@ -49,6 +49,13 @@ def test_what_the_dialog_asks_is_an_rx_command_line():
         with pytest.raises(ValueError):
             extcap.capture_argv(extcap.parser().parse_args(["--fifo", "f", *bad]))
 
+def test_the_capture_file_is_chosen_with_a_file_dialog_and_a_server_is_not_a_radio(capsys):
+    out = ask(capsys, "--extcap-config", "--extcap-interface", "rpps-monitor")
+    assert "{call=--file}{display=Capture file}{type=fileselect}" in out[0] and "{mustexist=true}" in out[0]
+    a = extcap.parser().parse_args(["--capture", "--extcap-interface", "rpps-monitor", "--fifo", "f", "--device", "tcp://10.0.10.35:5555", "--fs", "16M"])
+    with pytest.raises(ValueError, match="pysdrlib server.*10.0.10.35/b210"):
+        extcap.capture_argv(a)
+
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFOs are POSIX; Windows has a named pipe")
 def test_a_capture_goes_into_the_fifo(tmp_path):
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
