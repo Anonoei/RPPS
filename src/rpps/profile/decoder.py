@@ -52,15 +52,18 @@ class Decoder:
     (Profile.rx), and `status` counts only those; data: called with the data bits (bool) as they come out of the profile
     (one that branches: its last branch's; with a burst step: a call a burst);
     inverted_spectrum: the signal's spectrum is turned over in these samples (they are conjugated first; `offset` stays
-    where the signal is in them); params: the profile's params (those `cf` would give, given here, win)
+    where the signal is in them); gather: seconds of samples the front end collects before the profile runs on them: each
+    run of a profile costs however short, so many short blocks (a wideband stream's) cost much less with 0.02 or so, and
+    their messages come that much later (a flush gives what is held); params: the profile's params (those `cf` would give, given here, win)
     Raises ValueError when Fs can't hold what the profile needs, ConfigError for a kind it doesn't give.
     """
     WINDOW = 2.0 # A good message within this many messages' worth of samples (min_samples)...
     WINDOW_S = 2.0 # ...or seconds, whichever is longer, is "locked" (a bursty signal: squitters, advertisements)
 
     def __init__(self, name, Fs, offset=0.0, cf=None, baud=None, bw=None, sync=None, fill=0.05, kinds=None,
-                 inverted_spectrum=False, data=None, **params):
+                 inverted_spectrum=False, data=None, gather=0.0, **params):
         self.data = data
+        self.gather = float(gather)
         self.inverted_spectrum = bool(inverted_spectrum)
         self.name, self.Fs, self.offset, self.cf = name, float(Fs), float(offset), cf
         self.sync, self.fill = sync, float(fill)
@@ -134,6 +137,7 @@ class Decoder:
         dropped: `close()` first to have them"""
         self._anchors, self._last_good = [], None
         self._front = self._rx = self._stream = None
+        self._gathered = []    # The front end's output the profile has not run on yet
         self._next = None      # The caller's index the next sample should have
         self._seg = None       # The caller's index of the profile stream's first sample
         self._held, self._held_at, self._why = [], None, None
@@ -234,6 +238,7 @@ class Decoder:
         out = self._run(np.zeros(0, np.complex64), True) if self._rx is not None else []
         keep = not self._pending and (self._rx is not None or self.req["baud"] is not None)
         self._front = self._rx = self._stream = None
+        self._gathered = []
         self._next = self._seg = None
         self._held, self._held_at = [], None
         self._anchors, self._last_good = [], None
@@ -254,6 +259,10 @@ class Decoder:
         y = d + self._front
         if self._delay is None and len(y):
             self._delay = y.meta.delay
+        if self.gather:
+            y = self._collect(y, flush)
+            if y is None:
+                return []
         got = self._rx(y)
         if self.data is not None:
             self._give(got)
@@ -261,6 +270,22 @@ class Decoder:
         for m in self._rx.take_messages():
             out.append(self._place(m))
         return out
+
+    def _collect(self, y, flush):
+        """The front end's output, held until there is `gather` seconds of it or the stream ends: one block of them all,
+        or None"""
+        if len(y):
+            self._gathered.append(y)
+        if not flush and sum(len(a) for a in self._gathered) < self.gather*self._Fs_req:
+            return None
+        if len(self._gathered) > 1:
+            first = self._gathered[0]
+            y = first.derive(np.concatenate([np.asarray(a.data) for a in self._gathered]), first.CAT, first.DT)
+        elif self._gathered:
+            y = self._gathered[0]
+        y.flush = flush
+        self._gathered = []
+        return y
 
     def _give(self, got):
         """The runner's output to `data`, as hard bits"""

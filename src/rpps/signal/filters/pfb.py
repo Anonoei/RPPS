@@ -4,6 +4,7 @@ import numpy as np
 
 from ...base import Stage
 from .impl.designer import designer
+from ...math.fft import ifft
 
 class Channelizer(Stage):
     """Polyphase filter bank: splits a wideband signal into `channels` equal bands, each at Fs/channels
@@ -35,7 +36,7 @@ class Channelizer(Stage):
         ends = (L - 1) + M*np.arange(frames) # Index of the newest sample of each window
         win = np.lib.stride_tricks.sliding_window_view(buf, L)[ends - (L - 1)][:, ::-1] # x[n - i], i = 0..L-1
         folded = (win * self.h).reshape(frames, L//M, M).sum(axis=1)
-        out = np.fft.ifft(folded, axis=1)*M # y_k = sum_m s[m] e^{+j 2 pi k m / M}
+        out = ifft(folded, axis=1)*M # y_k = sum_m s[m] e^{+j 2 pi k m / M}
         st.buf = buf[ends[-1] + M - (L - 1):] # From where the next window starts
         meta.delay += (L - 1)/2/(meta.Fs)
         return out.astype(np.complex64)

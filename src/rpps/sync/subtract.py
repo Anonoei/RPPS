@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from . import settings
+from ..math.fft import fft, ifft
 
 @dataclass
 class Cancelled:
@@ -58,11 +59,11 @@ def cancel(samples, reference, start=0, search=0, cfo=0.0, cfo_span=0.0, window=
     frac = start - whole
     # The reference delayed by frac, on the grid of samples from whole - settings.subtract.PAD
     M = 1 << int(np.ceil(np.log2(L + 2*settings.subtract.PAD)))
-    spectrum = np.fft.fft(np.concatenate((np.zeros(settings.subtract.PAD), r, np.zeros(M - L - settings.subtract.PAD))))
+    spectrum = fft(np.concatenate((np.zeros(settings.subtract.PAD), r, np.zeros(M - L - settings.subtract.PAD))))
     k = np.fft.fftfreq(M)
     def delayed(d, derivative=0):
         S = spectrum*np.exp(-2j*np.pi*k*d)
-        return np.fft.ifft(S*(-2j*np.pi*k)**derivative)
+        return ifft(S*(-2j*np.pi*k)**derivative)
     first = whole - settings.subtract.PAD
     a, b = max(0, first), min(len(y), first + L + 2*settings.subtract.PAD)
     if b - a <= 0:
@@ -136,7 +137,7 @@ def successive(samples, find, limit=32, min_removed=0.0):
 def _smooth(x, h):
     """x convolved with the window h, the part aligned with x (by FFT)"""
     N = 1 << int(np.ceil(np.log2(len(x) + len(h))))
-    full = np.fft.ifft(np.fft.fft(x, N)*np.fft.fft(h, N))
+    full = ifft(fft(x, N)*fft(h, N))
     a = (len(h) - 1)//2
     return full[a:a + len(x)]
 
@@ -167,7 +168,7 @@ def _coarse(y, r, total, start, search, cfo, span):
         if span:
             padded = np.zeros(N, dtype=np.complex128)
             padded[a:b] = z
-            power = np.abs(np.fft.fft(padded)[bins])**2
+            power = np.abs(fft(padded)[bins])**2
             i = int(np.argmax(power))
             value, freq = float(power[i]), float(f[bins[i]])
         else:

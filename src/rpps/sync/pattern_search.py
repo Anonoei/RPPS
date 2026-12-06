@@ -75,6 +75,7 @@ from ..math.prob import igamc
 from ..sequence.pattern import Pattern
 from .burst import BurstTx
 from . import settings
+from ..math.fft import fft, ifft
 
 
 class PatternHit(SimpleNamespace):
@@ -146,7 +147,7 @@ class _Searcher:
         for name, (p, fields) in patterns.items():
             r = _Ref()
             r.name, r.pattern, r.fields = name, p, fields
-            r.bands = [_band(np.fft.fft(w, guess)) for w in p.waves]
+            r.bands = [_band(fft(w, guess)) for w in p.waves]
             self.refs.append(r)
             occupied += [b for _, b in r.bands]
         self.M = min(guess, _pow2(2*max(occupied)))
@@ -175,7 +176,7 @@ class _Searcher:
             self.drifts, self.drift_step = np.zeros(1), 0.0
         for r in self.refs:
             p = r.pattern
-            r.S = [np.fft.fft(w, N) for w in p.waves]
+            r.S = [fft(w, N) for w in p.waves]
             r.bands = [_band(S) for S in r.S]
             r.E = np.array([np.sum(np.abs(w)**2) for w in p.waves])
             r.weights = np.array([v for _, _, v in p.segments])
@@ -223,7 +224,7 @@ class _Searcher:
             else:
                 Q = np.zeros((len(m), M), np.complex64)
                 Q[:, k % M] = part
-            c = np.fft.ifft(Q, axis=1)
+            c = ifft(Q, axis=1)
             out[i:i + len(m)] = c.real**2 + c.imag**2
         at = np.flatnonzero(valid)
         return out, np.median(out[:, at[::max(1, len(at)//settings.pattern_search.MEDIAN)]], axis=1)/np.log(2)
@@ -247,7 +248,7 @@ class _Searcher:
         none; candidate starts `first` to `count` samples into the window; end: the samples seg has, from the window's
         start. Gives [PatternHit-like dicts], strongest first, positions from the window's start"""
         S, M0 = self.stride, self.margin//self.stride
-        X = np.fft.fft(seg, self.N).astype(np.complex64)
+        X = fft(seg, self.N).astype(np.complex64)
         j0, j1 = (first + S - 1)//S, min(self.J, (count + S - 1)//S)
         found = []
         for r in self.refs:
@@ -382,7 +383,7 @@ class _Searcher:
         def at(frac):
             if frac not in moved:
                 k = np.fft.fftfreq(len(seg))
-                moved[frac] = np.fft.ifft(np.fft.fft(seg)*np.exp(2j*np.pi*k*frac))
+                moved[frac] = ifft(fft(seg)*np.exp(2j*np.pi*k*frac))
             return moved[frac]
         def climb(x):
             d, f = int(round(h["start"])), h["freq"]
@@ -642,7 +643,7 @@ class PatternSearch(Pipe):
             return None
         x = self._cut(st, whole - s.pad, whole + top + s.pad)
         if abs(frac) > 1e-3:
-            x = np.fft.ifft(np.fft.fft(x)*np.exp(2j*np.pi*np.fft.fftfreq(len(x))*frac))
+            x = ifft(fft(x)*np.exp(2j*np.pi*np.fft.fftfreq(len(x))*frac))
         parts = []
         for a, n, shift in pieces:
             n = min(n, top - a)

@@ -15,33 +15,28 @@ from ._verify import _Shipped, _named
 
 @sharing() # (the profiles a search loads share their codes)
 def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18, max_blocks=None,
-             jobs=1, hint=None, gpu=False, channels=None, prepared=False, budget=None, fan_out=None):
-    """`profile`, the reading in blocks. channels, prepared: what a worker of `_parallel` is given: the channel samples each
-    signal's box comes to, and the signals as `_prepare` made them (merged, refitted). fan_out: what profiles them in
-    `jobs` processes (_jobs._parallel)"""
+             jobs=1, hint=None, prepared=False, budget=None, fan_out=None):
+    """`profile`, the reading in blocks. prepared: what a worker of `_parallel` is given, the signals as `_prepare` made them
+    (merged, refitted). fan_out: what profiles them in `jobs` processes (_jobs._parallel)"""
     sv, picked = _choose(source, signals, freq, survey)
     index = {id(s): i for i, s in enumerate(sv)}
     cap = max(blocks, max_blocks if max_blocks is not None else 8*blocks)
-    # (a GPU bank wants many hops at once: bigger blocks, the same samples read)
-    step = max(1, settings.run.GPU_BLOCK//block) if gpu else 1
-    read, blocks_n, cap_n = block*step, -(-blocks//step), -(-cap//step)
     if not prepared:
         events.emit("survey", f"{len(sv)} signals, profiling {len(picked)}", signals=list(sv))
         if events.watched():
             events.emit("trying", _will_try())
         events.check()
-    if jobs > 1 and len(picked) > 1 and channels is None:
+    if jobs > 1 and len(picked) > 1:
         return fan_out(source, picked, sv, jobs, dict(blocks=blocks, block=block, blind=blind, symbols=symbols,
-                                                        max_blocks=max_blocks, hint=hint, gpu=gpu, budget=budget), index,
-                         (read, blocks_n, cap_n))
-    if prepared: # (made by the process that gave the channels: its names, its boxes)
+                                                        max_blocks=max_blocks, hint=hint, budget=budget), index,
+                         (block, blocks, cap))
+    if prepared: # (made by the process that dealt them out: its names, its boxes)
         for s in picked:
             index.setdefault(id(s), getattr(s, "index_hint", None))
     else:
         events.emit("trying", "fitting the survey's boxes to their signals")
         picked = _prepare(source, picked, sv, index)
-    reading = _Reading(source, picked, index, read, blocks_n, cap_n, blind=blind, symbols=symbols, hint=hint, gpu=gpu,
-                       channels=channels, budget=budget)
+    reading = _Reading(source, picked, index, block, blocks, cap, blind=blind, symbols=symbols, hint=hint, budget=budget)
     return reading.solve()
 
 def _choose(source, signals, freq, survey):
@@ -65,11 +60,10 @@ def _choose(source, signals, freq, survey):
 class _Reading:
     """One process's reading of a capture: the picked signals' chains fed from it, their profiles built, retried and
     finished. read: samples a block; blocks, cap: how many every chain reads, and the most one short of a decided code does"""
-    def __init__(self, source, picked, index, read, blocks, cap, *, blind, symbols, hint, gpu, channels, budget):
+    def __init__(self, source, picked, index, read, blocks, cap, *, blind, symbols, hint, budget):
         self.source, self.picked, self.index = source, picked, index
         self.read, self.blocks, self.cap = read, blocks, cap
-        self.blind, self.symbols, self.hint, self.gpu = blind, symbols, hint, gpu
-        self.channels, self.budget = channels, budget
+        self.blind, self.symbols, self.hint, self.budget = blind, symbols, hint, budget
         self.cf = float(getattr(source, "cf", 0.0) or 0.0)
         self.look = _Shipped(source)
         self.far = {} # How far each signal is, 0-1 of settings.run.SHARE's stages: the run's percent is their mean
@@ -78,21 +72,16 @@ class _Reading:
 
     def chains_for(self, sigs, bauds, mods=None, owners=None):
         """Chains for these signals, their channels from one rp.signal.FFTBank (one FFT of the capture a hop for all
-        of them), and which bank channel each reads (an index; a worker's, a key of `channels`: its channels came with
-        it); mods: the constellations each one's Acquire tries (None: all)"""
+        of them), and which bank channel each reads (its index); mods: the constellations each one's Acquire tries (None: all)"""
         from ....signal import FFTBank
         from ...spectrum.boxes import Channel
-        given = lambda s: self.channels is not None and (s.mid, s.width) in self.channels
-        live = [s for s in sigs if not getattr(s, "holds", 0) and not given(s)]
-        bank = FFTBank(self.source.Fs, [(s.mid, s.width) for s in live], gpu=self.gpu) if live else None
+        live = [s for s in sigs if not getattr(s, "holds", 0)]
+        bank = FFTBank(self.source.Fs, [(s.mid, s.width) for s in live]) if live else None
         slot, out, nbank = {}, [], 0
         for s, b, m, own in zip(sigs, bauds, mods or [None]*len(sigs), owners or [None]*len(sigs)):
             ch, key = None, None
             if getattr(s, "holds", 0):
                 pass
-            elif given(s):
-                Fs_out, D, _ = self.channels[(s.mid, s.width)]
-                ch, key = Channel(None, Fs_out, D, 0.0, 0), (s.mid, s.width)
             elif bank is not None:
                 ch, key, nbank = Channel(None, bank.Fs_out[nbank], bank.D[nbank], 0.0, 0), nbank, nbank + 1
             h = (self.hint(s) if self.hint is not None else None) or {}
@@ -139,27 +128,6 @@ class _Reading:
                 with events.on(**_about(fed[0].tag)) if len(fed) == 1 else contextlib.nullcontext():
                     events.emit("read", what if len(fed) == 1 else f"{what}, {len(fed)} signals", done=i + 1, total=total)
             events.check()
-        given = [ch for ch in fed if isinstance(slot[id(ch)], tuple)] # (a worker's: the bank's output, made before it)
-        if given:
-            cuts = {slot[id(ch)]: self.channels[slot[id(ch)]][2] for ch in given} # each input block's samples, then the flush's
-            n = max(len(v) for v in cuts.values()) - 1
-            for i in range(n):
-                if i >= self.cap:
-                    break
-                if i >= self.blocks: # (as below)
-                    for ch in [ch for ch in fed if not ch.wants(self.symbols)]:
-                        give(ch, np.zeros(0, np.complex64), last=True)
-                        fed.remove(ch)
-                    if not fed:
-                        return
-                for ch in fed:
-                    v = cuts[slot[id(ch)]]
-                    give(ch, v[i] if i < len(v) - 1 else np.zeros(0, np.complex64))
-                read_one(i)
-            for ch in fed:
-                v = cuts[slot[id(ch)]]
-                give(ch, v[-1], last=True)
-            return
         if bank is None:
             return
         for i, blk in enumerate(self.source(self.read)):

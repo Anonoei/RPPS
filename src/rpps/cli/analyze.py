@@ -236,7 +236,7 @@ def _signals(args):
         rp.analysis.identify.signals(src, signals=idx, freq=args.freq, survey=sv, seconds=args.seconds, blind=not args.no_blind,
                             jobs=jobs, progress=progress, paths=paths, budget=args.budget,
                             tags=None if not args.tags else args.tags.split(","), max_seconds=args.max_seconds,
-                            symbols=args.symbols, gpu=args.gpu)
+                            symbols=args.symbols)
         if shown:
             if table is not None:
                 if table.out.tty: # (the last frame stays: nothing more that would scroll it away)
@@ -312,7 +312,7 @@ def _signal_file_identify(args):
         done = f.identify(ids=ids, redo=args.redo, samples=args.samples, capture=args.capture, report=report,
                           progress=progress, jobs=args.jobs or max(1, min(count, (os.cpu_count() or 1)*9//16)),
                           seconds=args.seconds, max_seconds=args.max_seconds, symbols=args.symbols, budget=args.budget,
-                          blind=not args.no_blind, gpu=args.gpu, paths=args.config if args.only else None,
+                          blind=not args.no_blind, paths=args.config if args.only else None,
                           tags=None if not args.tags else args.tags.split(","))
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(e, file=sys.stderr)
@@ -359,7 +359,7 @@ def _watched(args, work):
 
 # The options only some kinds of input take: dest -> kinds (the others: every kind)
 ONLY = {**{d: ("signals",) for d in ("fs", "cf", "device", "gain", "capture", "samples", "signals", "freq",
-                                     "seconds", "jobs", "table", "verbose", "max_seconds", "symbols", "gpu", "out",
+                                     "seconds", "jobs", "table", "verbose", "max_seconds", "symbols", "out",
                                      "budget", "timing", "no_blind")},
         **{d: ("symbols",) for d in ("blind", "baud")},
         **{d: ("bits",) for d in ("format", "rs_lengths", "exhaustive", "max_taps", "no_block", "frame")},
@@ -574,7 +574,6 @@ def add_identify(sub):
     g.add_argument("--table", action="store_true", help="a row a signal, redrawn in place, instead of each signal's "
                    "steps (--out and --json keep those)")
     g.add_argument("-v", "--verbose", action="store_true", help="each step's notes too")
-    g.add_argument("--gpu", action="store_true", help="the channel bank on a GPU")
     g.add_argument("--out", metavar="DIR", help="write each signal here as it finishes; a rerun skips those done")
     g.add_argument("--budget", type=_time, help="seconds of work a signal, then it is left unfinished")
     g.add_argument("--timing", action="store_true", help="after each signal, what took it longest")

@@ -20,6 +20,7 @@ from ..signal.filters.convolve import convolve, correlate
 from ..base.control import publish, anchor
 from . import track
 from . import settings
+from ..math.fft import fft
 
 def word_errors(n_bits, false_alarm=1e-6, positions=1, polarity=False):
     """The most bit errors a match of an `n_bits` word may have while random bits stay under `false_alarm` matches over
@@ -347,7 +348,7 @@ class FrameSync(Stage):
         L = self.L
         n = 1 << int(np.ceil(np.log2(4*L)))
         z = y[None, :]*np.conj(self.pres)
-        Z = np.abs(np.fft.fft(z, n, axis=1))/np.sqrt(self._eps[:, None])
+        Z = np.abs(fft(z, n, axis=1))/np.sqrt(self._eps[:, None])
         m = int(np.ceil(self.search*n))
         bins = np.arange(-m, m + 1) % n
         k, j = np.unravel_index(int(np.argmax(Z[:, bins])), (len(self.pres), len(bins)))

@@ -1,16 +1,11 @@
-// FFTBank's transforms (rpps.signal.fftbank): Stockham autosort over rows of a power-of-two length (radix 4, a last
+// FFTs of rows (fft.py): Stockham autosort over rows of a power-of-two length (radix 4, a last
 // radix 2 for the odd powers), a table of
-// twiddles (computed on the host: a shader's sin and cos are not accurate enough), the gather of a channel's bins under
-// its mask, and the crop and turn of its samples.
+// twiddles (computed on the host: a shader's sin and cos are not accurate enough).
 struct Params { n: u32, rows: u32, span: u32, stride: u32, m: u32, first: u32, keep: u32, sign: f32, at: u32 };
 @group(0) @binding(0) var<uniform> u: Params;
 @group(0) @binding(1) var<storage, read> src: array<vec2<f32>>;
 @group(0) @binding(2) var<storage, read_write> dst: array<vec2<f32>>;
 @group(0) @binding(3) var<storage, read> twiddle: array<vec2<f32>>;   // exp(-2 pi j k / N), k < N
-@group(0) @binding(4) var<storage, read> bins: array<u32>;
-@group(0) @binding(5) var<storage, read> mask: array<f32>;
-@group(0) @binding(6) var<storage, read> ramp: array<vec2<f32>>;
-@group(0) @binding(7) var<storage, read> turn: array<vec2<f32>>;
 
 //#include common
 
@@ -61,23 +56,4 @@ fn stage4(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) 
     dst[o + u.span] = b + jd;
     dst[o + 2u*u.span] = a - c;
     dst[o + 3u*u.span] = b - jd;
-}
-
-// rows of n into rows of m, written from `at`: bin i of a row is the row's bin bins[i] times mask[i]
-@compute @workgroup_size(256)
-fn gather(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3<u32>) {
-    let t = g.y*wg.x*256u + g.x;
-    if (t >= u.m*u.rows) { return; }
-    let i = t % u.m;
-    dst[u.at + t] = src[(t/u.m)*u.n + bins[i]]*mask[i];
-}
-
-// the samples first .. first + keep of each row of m (the rows from `stride`), turned: ramp[j] turn[row]
-@compute @workgroup_size(256)
-fn crop(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3<u32>) {
-    let t = g.y*wg.x*256u + g.x;
-    if (t >= u.keep*u.rows) { return; }
-    let j = t % u.keep;
-    let row = t/u.keep;
-    dst[u.at + t] = cmul(src[u.stride + row*u.m + u.first + j], cmul(ramp[j], turn[row]));
 }

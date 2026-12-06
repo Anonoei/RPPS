@@ -19,6 +19,7 @@ import functools
 import numpy as np
 from .. import settings
 from ... import _config
+from ...math.fft import fft, ifft
 
 @functools.lru_cache(maxsize=None)
 def numerologies():
@@ -36,8 +37,8 @@ def envelope(x):
 def autocorr(x):
     """|sum x(n+L) x*(n)| / sum |x|^2 for every lag L >= 0 (by FFT)"""
     n = len(x)
-    X = np.fft.fft(x, 2*n)
-    r = np.fft.ifft(np.abs(X)**2)[:n]
+    X = fft(x, 2*n)
+    r = ifft(np.abs(X)**2)[:n]
     return np.abs(r)/np.real(r[0])
 
 class Tones:
@@ -64,7 +65,7 @@ def tones(x, Fs, share=0.9, max_lines=4, width_bins=2):
     n = len(x)
     if n < 256:
         return None
-    P = np.abs(np.fft.fft(x*np.hanning(n)))**2
+    P = np.abs(fft(x*np.hanning(n)))**2
     total = P.sum()
     f = np.fft.fftfreq(n, 1/Fs)
     left, lines = P.copy(), []
@@ -148,7 +149,7 @@ def ofdm(x, Fs, tu_min=2e-6, tu_max=5e-3, min_ratio=8.0, min_envelope=1.8, max_s
     Li = int(round(L))
     g = x[Li:]*np.conj(x[:-Li])
     m = 4*len(g)
-    G = np.abs(np.fft.fft(g - g.mean(), m))
+    G = np.abs(fft(g - g.mean(), m))
     G = G + G[(-np.arange(m)) % m]
     f = np.fft.fftfreq(m, 1/Fs)
     band = np.nonzero((f > 1/(1.5*tu)) & (f < 1/(1.003*tu)))[0]

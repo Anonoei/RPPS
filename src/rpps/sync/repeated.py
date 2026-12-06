@@ -5,6 +5,7 @@ import numpy as np
 
 from ..base import Stage
 from ..base.control import anchor, publish, emit
+from ..math.fft import fft
 
 class RepeatedPreambleSync(Stage):
     """Frames that begin with a preamble of frequency-shifted repetitions: samples in, whole frames out, from each
@@ -96,7 +97,7 @@ class RepeatedPreambleSync(Stage):
         else:
             nu = -np.angle(sums[0][i])/(2*np.pi*d[0])
         A = seg[i + p.main:i + p.main + p.n_fft]
-        Y = np.fft.fft(A*np.exp(-2j*np.pi*nu*np.arange(p.n_fft)))
+        Y = fft(A*np.exp(-2j*np.pi*nu*np.arange(p.n_fft)))
         best = None
         for s in range(-self.shifts, self.shifts + 1):
             fields, match = p.decode(Y, s)

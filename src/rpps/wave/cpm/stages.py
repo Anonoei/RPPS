@@ -9,6 +9,7 @@ from ...code.types import siso, bit_llrs
 from ...math.interp import parabolic_offset
 from ...sync import track
 from .modulation import Modulation, Modulator, load
+from ...math.fft import fft
 
 def _modulation(mod):
     return mod if isinstance(mod, Modulation) else load(mod)
@@ -204,7 +205,7 @@ class CPMDemod(Stage):
                     break
                 # The residual line of the decisions: the peak of their spectrum (within what one try can have got
                 # wrong), then its phase
-                Z = np.fft.fft(z, 16*len(z))
+                Z = fft(z, 16*len(z))
                 m = max(int(np.ceil(step*2*len(Z))), 1)
                 near = np.arange(-m, m + 1)
                 P = np.abs(Z[near])**2

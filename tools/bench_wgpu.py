@@ -13,7 +13,7 @@ chains: the profiles whose every step has a device form, by channels, and the fi
 groups: 8 signals of a 20 MS/s stream received together (rp.profile.group), times real time; the host: a
 rp.profile.Decoder a signal, a thread each.
 kernels: a parallel region's kernels by batch size, ms a frame (the LDPC decoder at rates 1/2 and 3/4, Es/N0 a little
-above threshold so it iterates; BCH, clean and with 5 errors; the 8PSK demapper), then FFTBank's hops, frame sync's
+above threshold so it iterates; BCH, clean and with 5 errors; the 8PSK demapper), then frame sync's
 metric and the matched filter's reads (ms). Host: the kernel on numpy (the C++ kernels when built, on all cores).
 
 An adapter runs in its own process (rpps._accel picks one a process). Each number is the best of --repeat runs after
@@ -177,18 +177,10 @@ def demap_case(rows, seed=2):
     return c, X.astype(np.complex64), Form(Mod, rp.Category.SYMBOL, rp.dtype.SYMBOLS, rp.Rep.SYMBOLS, 1e6, 1, 0.0, 0.0)
 
 def front_cases(gpu, repeat, host):
-    """(label, size, host seconds, device seconds) of the operations that are not kernels: FFTBank's hops, frame sync's
+    """(label, size, host seconds, device seconds) of the operations that are not kernels: frame sync's
     metric and the matched filter's reads (host None: no like-for-like host path)"""
-    from rpps.signal import settings as signal_settings
     rng = np.random.default_rng(4)
     noise = lambda n: (rng.normal(size=n) + 1j*rng.normal(size=n)).astype(np.complex64)
-    signal_settings.fftbank.GPU_MIN = 0
-    channels = [(f, 200e3) for f in np.linspace(-8e6, 8e6, 8)]
-    for hops in (4, 32):
-        bank = rp.signal.FFTBank(20e6, channels, gpu=gpu is not None)
-        segs, starts = noise(hops*bank.n).reshape(hops, bank.n), np.arange(hops)*bank.hop - bank.overlap
-        t = best(lambda: bank._hops(segs, starts, range(8)), repeat)
-        yield "fftbank 8ch", hops, t if host else None, None if host else t
     pre = noise(90)
     ep = float(np.sum(np.abs(pre)**2))
     for n in (32768, 262144):

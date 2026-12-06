@@ -2,6 +2,7 @@
 import copy
 
 import numpy as np
+from ....math.fft import fft
 
 def refit_boxes(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0.08, widths=(0.8, 1.3)):
     """The survey's boxes fitted to their signals in a fine spectrum of the capture: `samples` read once (source.peek),
@@ -29,7 +30,7 @@ def refit_boxes(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0
     w = np.hanning(n).astype(np.float32)
     P = np.empty((len(seg), n), np.float32)
     for j, v in enumerate(seg):
-        P[j] = np.fft.fftshift(np.abs(np.fft.fft(v*w))**2)
+        P[j] = np.fft.fftshift(np.abs(fft(v*w))**2)
     pk = 10*np.log10(np.percentile(P, q, axis=0) + 1e-30)
     del P
     f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs))
@@ -89,7 +90,7 @@ def centre_band(x, Fs, mid, bw, bins=256, over=6.0, spectra=None):
     spectra = {} if spectra is None else spectra
     if (n, m) not in spectra:
         seg = np.asarray(x[:m*n]).reshape(m, n)*np.hanning(n)
-        spectra[n, m] = np.fft.fftshift(np.mean(np.abs(np.fft.fft(seg, axis=1))**2, axis=0))
+        spectra[n, m] = np.fft.fftshift(np.mean(np.abs(fft(seg, axis=1))**2, axis=0))
     P = spectra[n, m]
     f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs)) - mid
     near = np.abs(f) <= bw

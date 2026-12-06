@@ -37,6 +37,7 @@ from ..errors import ConfigError
 from ..signal.filters import convolve, correlate, correlate_bank, low_pass
 from ..symbol.resource import load_map
 from . import settings
+from ..math.fft import fft, ifft
 
 
 def ramp(n, start, step):
@@ -169,7 +170,7 @@ class _Variant:
         for h, m in self.maps.items():
             X = np.zeros(n_fft, complex)
             X[self.bins] = self.known[h]
-            self.templates[h] = np.fft.ifft(X)
+            self.templates[h] = ifft(X)
 
     def _map(self, part, hyps):
         extra = {k: v for k, v in self.args.items() if k != "cp_symbols"}
@@ -271,7 +272,7 @@ def _vote(y, p, V, h, geo):
     t5 = t6 - V.gap
     if t5 < 0 or t5 + n > len(y) or t6 + n > len(y):
         return None
-    Y6, Y5 = np.fft.fft(y[t6:t6 + n])[V.bins], np.fft.fft(y[t5:t5 + n])[V.bins]
+    Y6, Y5 = fft(y[t6:t6 + n])[V.bins], fft(y[t5:t5 + n])[V.bins]
     est = Y6/V.known[h]
     # Y5 matched to the channel times each hypothesis, normalized: 1 where Y5 is that times it, whatever the channel's shape
     m = np.abs(V.table(h) @ (Y5*np.conj(est)))/np.sqrt(max(np.sum(np.abs(Y5)**2)*np.sum(np.abs(est)**2), 1e-30))
@@ -401,11 +402,11 @@ def _cancel(x, fs, geo, lk):
             if at - cp < 0 or at + nfft > len(x):
                 continue
             turn = ramp(nfft + cp, lk.f*(at - cp)/fs, lk.f/fs)
-            W = np.fft.fft(x[at:at + nfft]*turn[cp:])
+            W = fft(x[at:at + nfft]*turn[cp:])
             h = np.convolve(W[V.bins]*np.conj(seq)/np.abs(seq)**2, smooth, "same")/norm
             S = np.zeros(nfft, complex)
             S[V.bins] = h*seq
-            x[at - cp:at + nfft] -= np.fft.ifft(S)[idx]*np.conj(turn)
+            x[at - cp:at + nfft] -= ifft(S)[idx]*np.conj(turn)
             power.append(float(np.mean(np.abs(h)**2)))
     return x, (float(np.mean(power)) if power else 0.0)
 

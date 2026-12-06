@@ -8,6 +8,7 @@ from .. import events
 from ..base.rpps import Stage
 from ..math.interp import parabolic_offset
 from .track import line_phasor
+from ..math.fft import fft
 
 
 class ToneLock(Stage):
@@ -62,7 +63,7 @@ class ToneLock(Stage):
         it, True"""
         n = len(x)
         size = 4 << int(np.ceil(np.log2(max(n, 2))))
-        X = np.fft.fft(x*np.hanning(n), size)
+        X = fft(x*np.hanning(n), size)
         f = 2*np.pi*np.fft.fftfreq(size)
         nominal = st.nominal
         near = np.flatnonzero(np.abs((f - nominal + np.pi) % (2*np.pi) - np.pi) <= st.span)

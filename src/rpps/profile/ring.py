@@ -16,6 +16,32 @@ from typing import NamedTuple
 
 import numpy as np
 
+from . import settings
+
+
+class _Piece:
+    def __init__(self, x):
+        self.x = x
+
+    def __reduce__(self): # (Python code, which is where the pickler can hand the interpreter to another thread)
+        return (_same, (self.x,))
+
+def _same(x):
+    return x
+
+class InPieces:
+    """An array to send to a process (a queue, a pool's argument), where it arrives as the array. A queue's thread pickles
+    what is sent holding the interpreter's lock: an array of hundreds of megabytes (a backlog) would stop every other
+    thread for as long, a radio's reader with them"""
+    def __init__(self, x):
+        self.x = x
+
+    def __len__(self):
+        return len(self.x)
+
+    def __reduce__(self):
+        return (np.concatenate, ([_Piece(self.x[a:a + settings.receive.PIECE])
+                                 for a in range(0, max(len(self.x), 1), settings.receive.PIECE)],))
 
 class Ref(NamedTuple):
     """A block in shared memory, as it is sent"""

@@ -33,6 +33,7 @@ from ..base.rpps import Stage
 from . import track
 from .pattern_search import PatternSearch, gamma_threshold
 from . import settings
+from ..math.fft import fft, ifft
 
 
 def _cubic(x, at):
@@ -46,7 +47,7 @@ def _cubic(x, at):
 def _half_width(w):
     """Samples from the peak of a waveform's autocorrelation to half its height"""
     n = len(w)
-    r = np.abs(np.fft.ifft(np.abs(np.fft.fft(w))**2))
+    r = np.abs(ifft(np.abs(fft(w))**2))
     r = r/r[0]
     k = int(np.argmax(r < 0.5)) if np.any(r < 0.5) else n//2
     if k <= 0:

@@ -25,6 +25,7 @@ done here.)
 """
 import numpy as np
 from .. import settings
+from ...math.fft import fft
 
 def coherence(x, Fs, nfft=64, frames=None, hop=None, conjugate=False):
     """Spectral coherence by the FFT accumulation method (as rpps.analysis.spectrum.cyclic.scf): (f Hz, alpha Hz, |coherence|) over
@@ -40,7 +41,7 @@ def coherence(x, Fs, nfft=64, frames=None, hop=None, conjugate=False):
     if (P - 1)*hop + nfft > len(x):
         raise ValueError("too few samples for the frames asked")
     idx = np.arange(nfft)[None, :] + hop*np.arange(P)[:, None]
-    X = np.fft.fftshift(np.fft.fft(x[idx]*np.hamming(nfft), axis=1), axes=1)
+    X = np.fft.fftshift(fft(x[idx]*np.hamming(nfft), axis=1), axes=1)
     k = np.arange(-nfft//2, nfft//2)
     X = X*np.exp(-2j*np.pi*k[None, :]*hop*np.arange(P)[:, None]/nfft)
     w = np.hamming(P)[:, None]
@@ -52,7 +53,7 @@ def coherence(x, Fs, nfft=64, frames=None, hop=None, conjugate=False):
     ff, aa, cc = [], [], []
     for a in range(nfft):
         prod = X[:, a:a + 1]*(X if conjugate else np.conj(X))*w # X(f1) X(f2): alpha = f1 + f2; X(f1) X*(f2): f1 - f2
-        Z = np.fft.fftshift(np.fft.fft(prod, axis=0), axes=0)/np.sum(w)
+        Z = np.fft.fftshift(fft(prod, axis=0), axes=0)/np.sum(w)
         Z = Z[keep]
         alpha = fk[a] + (fk[None, :] if conjugate else -fk[None, :]) + q[keep][:, None]
         f = (fk[a] + (-fk[None, :] if conjugate else fk[None, :]))/2 + 0*q[keep][:, None]

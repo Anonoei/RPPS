@@ -13,6 +13,7 @@ import numpy as np
 from . import _accel
 from ._gpu import settings as gpu_settings
 from . import _env
+from .math.fft import fft
 
 def _best(fn, repeat=None):
     repeat = gpu_settings.bench.REPEAT if repeat is None else repeat
@@ -49,20 +50,6 @@ def operations():
         return (lambda: demap.run(mk())), (lambda g: g.demap(x, demap.points, demap.labels, False, demap.iters,
                                                              demap.floor, max(1, n//4096)))
 
-    channels = [(f, 200e3) for f in np.linspace(-8e6, 8e6, 8)]
-
-    def fft_case(samples):
-        host = rp.signal.FFTBank(20e6, channels)
-        hops = max(1, samples//host.n)
-        segs, starts = _noise(rng, hops*host.n).reshape(hops, -1), np.arange(hops)*host.hop - host.overlap
-
-        def device(g):
-            bank = rp.signal.FFTBank(20e6, channels)
-            bank.gpu = g
-            return bank._hops(segs, starts, range(8))
-
-        return (lambda: host._hops(segs, starts, range(8))), device
-
     pre = _noise(rng, 512) # (a short preamble is correlated on the host: rpps.sync.settings.frame)
     energy = float(np.sum(np.abs(pre)**2))
 
@@ -76,7 +63,6 @@ def operations():
 
     return {
         "demap": ((1024, 4096, 16384, 65536), demap_case),
-        "channel bank": ((1 << 16, 1 << 18, 1 << 19, 1 << 20, 1 << 21), fft_case),
         "frame sync": ((8192, 32768, 131072, 524288), preamble_case),
     }
 
@@ -131,7 +117,7 @@ def precision(say=print, size=1 << 18):
     out = {}
     for t in (np.complex64, np.complex128):
         a, h = x.astype(t), taps.astype(np.dtype(t).char.lower())
-        for name, fn in (("multiply", lambda: a*a), ("FFT 4096", lambda: np.fft.fft(a.reshape(-1, 4096), axis=1)),
+        for name, fn in (("multiply", lambda: a*a), ("FFT 4096", lambda: fft(a.reshape(-1, 4096), axis=1)),
                          ("filter, 127 taps", lambda: rp.signal.filters.convolve(a, h))):
             out.setdefault(name, {})[t.__name__] = round(size/_best(fn)/1e6, 1)
     for name, r in out.items():

@@ -1,6 +1,7 @@
 """The measures that decide which of the chain's steps to take (rpps.analysis.identify.capture)"""
 import numpy as np
 from ... import settings
+from ....math.fft import fft
 
 def esn0_gap(sig, det):
     """(expected Es/N0, gap) in dB: what the survey's in-band SNR (over the noise beside the signal) gives at the acquired
@@ -24,7 +25,7 @@ def carrier_share(x, nfft=8192):
     k = len(x)//nfft
     if k < 1:
         return 0.0
-    P = np.mean(np.abs(np.fft.fft(x[:k*nfft].reshape(k, nfft), axis=1))**2, axis=0)
+    P = np.mean(np.abs(fft(x[:k*nfft].reshape(k, nfft)))**2, axis=0)
     return float(P.max()/P.sum())
 
 def _waveform_detail(w):

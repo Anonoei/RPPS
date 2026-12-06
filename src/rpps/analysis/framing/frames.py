@@ -21,6 +21,7 @@ from pysdrlib import units
 from ...math.mask import runs
 from .. import settings
 from .repeat import repeat_period
+from ...math.fft import fft, ifft
 
 class Frame:
     """`find`: period (symbols), uw_start (position in the period), uw_length (symbols), coherence (of the unique word,
@@ -101,8 +102,8 @@ def periods(y, max_lag=20000, min_lag=16, top=32):
     n = len(y)
     if min(max_lag, n//4) <= min_lag:
         return []
-    Y = np.fft.fft(y, 1 << int(np.ceil(np.log2(2*n))))
-    za = np.abs(np.fft.ifft(np.abs(Y)**2)[:n])/np.sqrt(n - np.arange(n)) # (unit-power symbols: noise sd sqrt(n - lag))
+    Y = fft(y, 1 << int(np.ceil(np.log2(2*n))))
+    za = np.abs(ifft(np.abs(Y)**2)[:n])/np.sqrt(n - np.arange(n)) # (unit-power symbols: noise sd sqrt(n - lag))
     return comb_lags(za, min_lag, max_lag, top)
 
 def coherence(y, period):
@@ -306,11 +307,11 @@ def find_word(x, Fs, word, bauds, beta=0.35, segments=8, threshold=0.5, top=16):
             continue
         edges = np.linspace(0, L, segments + 1).astype(int)
         acc = np.zeros(n - L + 1)
-        X = np.fft.fft(x, n + L)
+        X = fft(x, n + L)
         for a, b in zip(edges[:-1], edges[1:]):
             seg = np.zeros(L, dtype=np.complex128)
             seg[a:b] = w[a:b]
-            c = np.fft.ifft(X*np.conj(np.fft.fft(seg, n + L)))[:n - L + 1] # sum x[t+i] conj(seg[i])
+            c = ifft(X*np.conj(fft(seg, n + L)))[:n - L + 1] # sum x[t+i] conj(seg[i])
             win = e[np.arange(n - L + 1) + b] - e[np.arange(n - L + 1) + a]
             acc += np.abs(c)/np.sqrt(np.maximum(win, 1e-30)*np.sum(np.abs(w[a:b])**2))
         acc /= segments
@@ -437,7 +438,7 @@ def occupied(x, Fs, nfft=1024, share=0.9):
     k = len(x)//n
     if k == 0:
         return Fs
-    S = np.fft.fftshift(np.mean(np.abs(np.fft.fft(x[:k*n].reshape(k, n)*np.hanning(n), axis=1))**2, axis=0))
+    S = np.fft.fftshift(np.mean(np.abs(fft(x[:k*n].reshape(k, n)*np.hanning(n), axis=1))**2, axis=0))
     floor = np.percentile(S, 10)
     e = np.maximum(S - 2*floor, 0)
     if e.sum() <= 0:
@@ -491,7 +492,7 @@ def centroid(x, Fs, nfft=1024):
     k = len(x)//n
     if k == 0:
         return 0.0
-    S = np.fft.fftshift(np.mean(np.abs(np.fft.fft(x[:k*n].reshape(k, n)*np.hanning(n), axis=1))**2, axis=0))
+    S = np.fft.fftshift(np.mean(np.abs(fft(x[:k*n].reshape(k, n)*np.hanning(n), axis=1))**2, axis=0))
     f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs))
     e = np.maximum(S - 2*np.percentile(S, 10), 0)
     return float(np.sum(f*e)/np.sum(e)) if e.sum() > 0 else 0.0
@@ -502,7 +503,7 @@ def tone_pair(x, Fs, sep, tol=0.02, min_snr=20.0):
     cannot tell from the lines themselves. Lines are taken over the floor (median of the spectrum), both `min_snr` over it"""
     x = np.asarray(x, dtype=np.complex128)
     n = 1 << int(np.ceil(np.log2(max(len(x), 64))))
-    X = np.abs(np.fft.fftshift(np.fft.fft(x*np.hanning(len(x)), 2*n)))**2
+    X = np.abs(np.fft.fftshift(fft(x*np.hanning(len(x)), 2*n)))**2
     f = np.fft.fftshift(np.fft.fftfreq(2*n, 1/Fs))
     floor = np.median(X) + 1e-30
     df = f[1] - f[0]

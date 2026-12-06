@@ -167,7 +167,6 @@ process compares it with the files once. Or take the config as it is with `rp.co
 | `blind=False` | `--no-blind` | no blind searches or other readings of a signal: only the definitions are tried |
 | `budget=` | `--budget` | seconds of work a signal, then it is left unfinished |
 | `tags=` | | only definitions with these tags |
-| `gpu=True` | | the channel bank on a GPU |
 
 `rp.select_tags` and `rp.select_paths` narrow what every blind tool tries.
 
@@ -209,12 +208,11 @@ without a usable one the host runs instead.
 |---|---|
 | `Parallel("thread", gpu=True)` | the region's layered min-sum LDPC decoding, BCH syndromes and soft demapping |
 | a step's `"gpu": true` | frame sync's correlation of a long preamble, `mat` and Oerder & Meyr timing, in calls large enough to pay |
-| `FFTBank(..., gpu=True)` | the channel bank's transforms |
 | `rpps rx signals.json --gpu`, `rpps monitor --gpu`, `Receiver(gpu=True)` | whole receivers of signals sharing a profile |
 
 - **Small work stays on the host,** where it is faster: short LDPC codes, small batches to demap, short searches and
   banks. The cutoffs are `settings.gpu.LDPC_MIN_N` (`rpps.code`), `settings.gpu` (`rpps.symbol`),
-  `settings.frame`, `matrack` and `om` (`rpps.sync`) and `settings.fftbank.GPU_MIN` (`rpps.signal`).
+  `settings.frame`, `matrack` and `om` (`rpps.sync`).
 - **`max` effort decodes LDPC on the host** (sum-product).
 - **Single precision.** The host is the reference.
 - **Tested hardware is limited:** AMD GPUs, on Linux and Windows. NVIDIA, Intel and Metal are untested. Measure

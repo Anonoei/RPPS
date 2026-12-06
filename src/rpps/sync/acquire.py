@@ -37,6 +37,7 @@ from .time.mat import matrix_mf, centres_in, best_tau
 from .quality import measure, decide, errors, summary, m2m4
 from . import settings
 from .._sentinel import SENTINEL
+from ..math.fft import fft
 
 class Detection:
     """Result of `detect`. Acquire stamps it on its blocks: meta.det
@@ -167,7 +168,7 @@ def carrier_line(z, nfft):
     """The strongest line of z, cycles a sample.
 
     z: an M-th power (the modulation taken off). -0.5 .. 0.5, from a Hann-windowed FFT of nfft points"""
-    k, d = peak(np.abs(np.fft.fft(z*np.hanning(len(z)), nfft)), circular=True)
+    k, d = peak(np.abs(fft(z*np.hanning(len(z)), nfft)), circular=True)
     f = (k + d)/nfft
     return f - (1 if f > 0.5 else 0)
 

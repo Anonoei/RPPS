@@ -3,6 +3,7 @@ from math import gcd
 
 import numpy as np
 
+from ... import _accel
 from ..filters.impl.designer import designer
 from .. import settings
 
@@ -59,6 +60,10 @@ def resample_poly(x, up, down, window=("kaiser", 5.0)):
         gr = np.where((idx >= 0) & (idx <= 2*c), h[np.clip(idx, 0, len(h) - 1)], 0).astype(h.dtype)
         i0 = (u*down)//up
         nt = -(-(nout - u)//up)
+        if work == np.complex64 and _accel.native is not None: # (the same sums, complex, on several threads)
+            taps = np.ascontiguousarray(gr[::-1], np.float64)
+            out[u::up] = _accel.native.fir_decimate(xp, taps, i0 + K - 1, down, nt)
+            continue
         rows = win[i0:i0 + nt*down:down][:nt]
         step = max(settings.resample.CHUNK//K, 1)
         for a in range(0, nt, step):

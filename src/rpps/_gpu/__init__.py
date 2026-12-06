@@ -11,7 +11,6 @@ backend knows what it is built on, so another one (CUDA on compute hardware) is 
     gpu.preamble_metric(y, preamble, energy)                     # a preamble's correlation at every position
     held = gpu.hold(x); gpu.fir(x, taps)                         # samples on the device, for:
     gpu.energy / values(held, A, S, counts)                      # reads at instants
-    gpu.fft_channels(segs, channels)                             # FFTBank's hops
 
 Operations over rows (a channel each, one shader pass for all of them) take a stream block by block and keep every
 channel's state on the device: `from_wire`, `fir_stream`, `timing_rows`, `carrier_rows`, `demap_rows`, `puncture_rows`,

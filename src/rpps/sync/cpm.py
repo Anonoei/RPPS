@@ -7,6 +7,7 @@ from .. import _effort
 from ..base import Stage
 from ..math import interp
 from . import track
+from ..math.fft import fft
 
 R = interp.REACH
 
@@ -120,7 +121,7 @@ class CPMSync(Stage):
         """(timing in samples, 2 fc in cycles a sample, strength) from the squared signal's lines over [a, b)"""
         z = self._filtered(st, a, b)**2
         nfft = 2*(1 << int(np.ceil(np.log2(len(z)))))
-        F = np.fft.fft(z, nfft)
+        F = fft(z, nfft)
         shift = nfft/(2*st.sps) # half a symbol rate, in bins
         reach = max(int(2*self.fmax/st.sps*nfft), 1) if self.frequency else 0
         k = np.arange(-reach, reach + 1)

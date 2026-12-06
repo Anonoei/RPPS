@@ -10,6 +10,7 @@ from ..signal.filters.filter import FIR
 from ..signal.filters.impl.designer import designer
 from .fm import discriminate
 from . import settings
+from ..math.fft import fft, ifft
 
 class AMDemod(Stage):
     """Envelope detector: |x| with the carrier (DC) removed by a slow running mean (alpha: how fast the mean follows, the
@@ -81,10 +82,10 @@ def _band(x, Fs, lo, hi):
     all of them"""
     if lo <= -Fs/2 and hi >= Fs/2:
         return x
-    X = np.fft.fft(x)
+    X = fft(x)
     f = np.fft.fftfreq(len(x), 1/Fs)
     X[(f < lo) | (f > hi)] = 0
-    return np.fft.ifft(X)
+    return ifft(X)
 
 def _band_real(a, Fs, hi):
     """Real a with only the frequencies up to hi Hz kept (as _band, on the half spectrum); a itself when that is all"""

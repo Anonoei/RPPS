@@ -78,6 +78,7 @@ import numpy as np
 from .. import _config
 from ..errors import ConfigError
 from . import settings
+from ..math.fft import ifft
 
 DATA, PILOT, TRAINING, RESERVED, NULL = range(5)
 ROLES = ("data", "pilot", "training", "reserved", "null")
@@ -509,7 +510,7 @@ class ResourceMap:
 
     def waveform(self, l):
         """Symbol l's samples (prefix included) from its known values alone, as rp.wave.OFDMTx sends them"""
-        t = np.fft.ifft(self.grid(l))*np.sqrt(self.n_fft)
+        t = ifft(self.grid(l))*np.sqrt(self.n_fft)
         return t[(np.arange(self.length(l)) - self.cp_of(l)) % self.n_fft].astype(np.complex64)
 
     @property

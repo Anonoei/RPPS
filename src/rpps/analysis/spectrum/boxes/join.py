@@ -2,14 +2,15 @@
 import copy
 
 import numpy as np
+from ....math.fft import fft, ifft
 
 def _band(x, Fs, mid, width):
     """x shifted by -mid, filtered to `width` (in frequency) and decimated to about 1.3 x width: (samples, their rate)"""
     y = x*np.exp(-2j*np.pi*mid/Fs*np.arange(len(x)))
-    Y = np.fft.fft(y)
+    Y = fft(y)
     Y[np.abs(np.fft.fftfreq(len(y), 1/Fs)) > width/2] = 0
     D = max(1, int(Fs/(1.3*width)))
-    return np.fft.ifft(Y)[::D], Fs/D
+    return ifft(Y)[::D], Fs/D
 
 def join_boxes(source, sigs, sv, samples=2**20, gap=0.25, same=0.01, spread=2.0, ofdm_gap=0.5):
     """One spread signal the survey cut into several boxes, profiled as one: the run of adjacent boxes (of the survey `sv`:
@@ -119,7 +120,7 @@ def _one_ofdm(x, Fs, run, grid=0.05, clock=0.05, bin_s=0.5e-6):
         sys_ = rows.get(o.systems[0][0]) if o.systems else None
         tu, tcp = sys_ if sys_ is not None and abs(sys_[0]/o.tu - 1) < 0.005 else (o.tu, o.tcp)
         f = np.fft.fftfreq(len(y), 1/F)
-        later = np.fft.ifft(np.fft.fft(y)*np.exp(2j*np.pi*f*tu)) # y(t + Tu)
+        later = ifft(fft(y)*np.exp(2j*np.pi*f*tu)) # y(t + Tu)
         c = (y*np.conj(later))[:len(y) - int(np.ceil(tu*F))]
         off = (-np.angle(np.sum(c))/(2*np.pi*tu) + b.mid) % (1/tu)
         C = max(1, int(round(tcp*F)))

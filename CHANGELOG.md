@@ -7,6 +7,8 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- `signal.FFTBank(gpu=)`, and `analysis.identify.signals(gpu=)` with `rpps identify --gpu`, are gone: the host's bank
+  is now faster than the GPU's.
 - pysdrlib 0.7.3 or newer is required.
 - `rp.source.SigMFSink` is gone: `rp.source.Sink(fmt, "name.sigmf", Fs=..., cf=..., context=...)`, with
   `sink.annotate(...)` for annotations. The name needs a `.sigmf` suffix.
@@ -141,6 +143,19 @@ what to use instead.
 - `carrier: mpower` takes `group`, the windows measured together.
 
 ### Changed
+- `math.fft.fft` and `ifft`: `np.fft`'s, `out=` included, with a kernel behind them for a power of two points (64 or
+  more), single and double precision, several times numpy's rate. rpps uses them throughout.
+- `signal.FFTBank` is 4 to 12 times faster at 100 MS/s (1 to 32 channels), on kernels that use several threads.
+- `signal.filters.convolve` of complex samples is about 3 times faster (5 on Windows).
+- `profile.Receiver` (and `rpps rx`, `rpps monitor`) cuts the channels of a stream of 40 MS/s or more once, in one filter
+  bank all signals share (8 signals at 100 MS/s: 0.51 to 0.98 times real time on an 8-thread machine). A status says
+  `decimated`; such a signal's message samples are on a grid of that many, and its filtering differs a little from a
+  `Decoder`'s own. `signal.FFTBank` takes channels while it runs (`n=`, `add`, `remove`, `tail`).
+- `signal.sample.resample_poly` of complex64 is 2 to 70 times faster (on the FIR kernel).
+- Wideband receiving costs less: `signal.channelize` shifts and decimates in cache-sized pieces
+  (`signal.filters.ShiftDecimate`), and each of `Receiver`'s processes gathers samples after the front end, not before
+  (`Decoder(gather=)`). At 100 MS/s on 8 threads, 4 signals went from 0.6x to 1.1x real time, and a signal's process
+  from about 190 to 70 MB.
 - A profile loads each code once for receive and transmit (`dvbs2/normal` loads in 22 ms, was 35 ms).
 - `with rp.effort(...)` holds for its own thread (and the threads RPPS starts from it), no longer the whole process;
   `rp.set_effort` is still process wide. A thread of your own started inside the block has the process's level.
@@ -173,6 +188,8 @@ what to use instead.
   batches instead of running block by block.
 
 ### Fixed
+- `rpps monitor` on a radio lost samples while handing a new signal's backlog (hundreds of MB) to its process, which
+  stopped every thread for up to a second; large arrays are now sent in pieces.
 - A definition file that can't be read (broken JSON, not an object) no longer stops other definitions of its resource from
   loading. `rpps check <dir>` reports a folder that is no resource's; a misspelt required key and a pulse without a
   "type" say so.

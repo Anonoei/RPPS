@@ -7,6 +7,7 @@ from ...base import Stage
 from ...base.device import DeviceIn, streamed, SYMBOLS
 from .. import settings, track
 from ...math.interp import peak
+from ...math.fft import fft
 
 class MPower(Stage):
     """Carrier frequency and phase of M-fold symmetric symbols by the M-th power, block estimation tracked across windows
@@ -72,7 +73,7 @@ class MPower(Stage):
         M = self.order
         z = _power(_unit(st.buf[a - st.base:b - st.base].astype(np.complex128)), M)
         N = self._size(len(z))
-        k, d = peak(np.abs(np.fft.fft(z, N)), circular=True, log=False)
+        k, d = peak(np.abs(fft(z, N)), circular=True, log=False)
         f = (((k + d)/N + 0.5) % 1.0 - 0.5)/M
         s = np.sum(z*np.exp(-2j*np.pi*M*f*(np.arange(a, b) - (a + b)/2)))
         return (f, s, float(np.sum(np.abs(z))))

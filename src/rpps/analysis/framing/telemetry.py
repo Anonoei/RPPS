@@ -24,6 +24,7 @@ from pysdrlib import units
 from ..modulation import pm as _pm
 from .. import settings
 from ..._sentinel import SENTINEL
+from ...math.fft import fft, ifft
 
 class TelemetryFrame:
     """period (bits), fixed (bits constant over the frames), frames (how many folded), counters [(bit, width, step)]"""
@@ -149,8 +150,8 @@ def period(bits, min_lag=SENTINEL, top=12):
     n = len(s)
     if n < 3*min_lag:
         return None, 0.0, 0.0
-    S = np.fft.fft(s, 2*n)
-    r = np.fft.ifft(np.abs(S)**2).real[:n]
+    S = fft(s, 2*n)
+    r = ifft(np.abs(S)**2).real[:n]
     r = r/(n - np.arange(n))/max(r[0]/n, 1e-12)
     lags = np.arange(min_lag, n//3 + 1)
     if not len(lags):
@@ -277,7 +278,7 @@ def symmetry(x, Fs, carrier, nfft=4096, band=None, snr_db=None):
     if k < 1:
         return 0.0, 0.0
     w = np.hanning(nfft).astype(np.float32)
-    P = np.fft.fftshift(np.mean(np.abs(np.fft.fft(x[:k*nfft].reshape(k, nfft)*w, axis=1))**2, axis=0))
+    P = np.fft.fftshift(np.mean(np.abs(fft(x[:k*nfft].reshape(k, nfft)*w, axis=1))**2, axis=0))
     if band and snr_db is not None:
         f = (np.arange(nfft) - nfft//2)*Fs/nfft
         nf = float(np.mean(P[np.abs(f) < band/2]))/(1 + 10**(snr_db/10))

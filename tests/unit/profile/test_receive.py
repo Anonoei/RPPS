@@ -10,6 +10,7 @@ import pytest
 
 import rpps as rp
 from rpps.cli import main
+from rpps.profile import settings, shared
 
 Fs, OFFSETS, BLOCK = 8e6, (-2e6, 2e6), 65536
 
@@ -189,3 +190,94 @@ def test_blocks_are_placed_where_the_caller_says(two, tmp_path):
             rx.feed(x[i:i + BLOCK], start=far + i)
         assert rx.position == far + len(x)
     assert min(m["sample"] for m in messages(next(tmp_path.glob("1_*")))) >= far
+
+@pytest.mark.parametrize("n", [0, 1, 5, 1 << 17, (3 << 17) + 7])
+def test_an_array_sent_in_pieces_arrives_as_the_array(n):
+    import pickle
+    from rpps.profile.ring import InPieces
+    x = np.arange(n, dtype=np.complex64)
+    y = pickle.loads(pickle.dumps(InPieces(x)))
+    assert y.dtype == x.dtype and np.array_equal(x, y)
+
+# ---- a wideband stream's channels cut out once (rpps.profile.shared)
+
+@pytest.fixture
+def low(monkeypatch):
+    """The bank for the tests' 8 MS/s (a signal of 1 MBd: decimated by 4 or less)"""
+    monkeypatch.setattr(settings.receive, "BANK_RATE", 1e6)
+    monkeypatch.setattr(settings.receive, "BANK_D", 1)
+    monkeypatch.setattr(settings.receive, "BANK_N", 1 << 12)
+    monkeypatch.setattr(settings.receive, "BLOCK", 0.002)
+
+def tones(n):
+    return np.exp(2j*np.pi*(1.01e6/Fs)*np.arange(n)).astype(np.complex64)
+
+def joined(parts):
+    """[(index, samples)] -> (first index, samples), each following the last"""
+    at, out = parts[0][0], []
+    for i, y in parts:
+        assert i == at + sum(len(a) for a in out)
+        out.append(y)
+    return at, np.concatenate(out)
+
+def test_a_channel_added_late_continues_from_its_backlog(low):
+    x = tones(200_000)
+    c = shared.Cut(1e6, 200e3, 8, 1 << 12)
+    whole = shared.Shared(Fs)
+    whole.add(1, c)
+    parts = [whole.feed(x[i:i + 7000], i) for i in range(0, len(x), 7000)] + [whole.flush()]
+    first, want = joined([p[1] for p in parts if 1 in p])
+    assert first == 0 and len(want) == -(-len(x)//c.D)
+
+    late, join = shared.Shared(Fs), 15*7000
+    late.add(0, shared.Cut(-1e6, 200e3, 8, 1 << 12))
+    for i in range(0, join, 7000):
+        late.feed(x[i:i + 7000], i)
+    end = late.add(1, c)
+    start = 33_333
+    parts = [shared.backlog(Fs, c, x[start:join], start, late.origin, end)]
+    parts += [p[1] for i in range(join, len(x), 7000) if 1 in (p := late.feed(x[i:i + 7000], i))]
+    parts.append(late.remove(1))
+    first, got = joined([p for p in parts if len(p[1])])
+    assert start//c.D - 100 <= first <= start//c.D
+    skip = 2000 # (the filter's start)
+    np.testing.assert_allclose(got[skip:], want[first + skip:first + len(got)], atol=2e-3)
+
+def test_signals_through_the_bank_as_their_own_decoders_give(two, low, tmp_path): 
+    x, _ = two
+    with rp.profile.Receiver(Fs, out=tmp_path) as rx:
+        for key, f in enumerate(OFFSETS, 1):
+            rx.add(key, demod(f))
+            assert rx.status[key]["decimated"] >= 1
+        for i in range(0, len(x), BLOCK):
+            rx.feed(x[i:i + BLOCK])
+        rx.close()
+    for key, f in enumerate(OFFSETS, 1):
+        st = rx.status[key]
+        assert st["state"] == "done" and st["failed"] == 0 and st["dropped"] == 0
+        got = messages(tmp_path/f"{key}_{f/1e6:+.4f}MHz_ccsds-tm_rs")
+        assert [m["payload"] for m in got] == alone(x, f)
+
+def test_narrow_slow_and_unknown_signals_stay_on_their_own():
+    assert shared.cut(demod(0.0), 8e6) is None                      # a slow stream
+    assert shared.cut(demod(0.0) | {"baud": 1e3}, 100e6) is None    # too narrow for the bank
+    assert shared.cut({"profile": "ccsds/tm_rs"}, 100e6) is None    # no rate
+    assert shared.cut(demod(0.0), 100e6).D >= settings.receive.BANK_D
+
+def test_a_gap_starts_the_bank_over_and_a_removed_signal_leaves_the_others(two, low, tmp_path): 
+    x, _ = two
+    with rp.profile.Receiver(Fs, out=tmp_path) as rx:
+        for key, f in enumerate(OFFSETS, 1):
+            rx.add(key, demod(f))
+        half = len(x)//2//BLOCK*BLOCK
+        for i in range(0, half, BLOCK):
+            rx.feed(x[i:i + BLOCK])
+        rx.remove(2)
+        for i in range(half, len(x), BLOCK): # (a gap of a second of stream)
+            rx.feed(x[i:i + BLOCK], start=i + int(Fs))
+        rx.close()
+    one = messages(tmp_path/f"1_{OFFSETS[0]/1e6:+.4f}MHz_ccsds-tm_rs")
+    two_ = messages(tmp_path/f"2_{OFFSETS[1]/1e6:+.4f}MHz_ccsds-tm_rs")
+    assert rx.status[1]["state"] == rx.status[2]["state"] == "done"
+    assert two_ and max(m["sample"] for m in two_) < half
+    assert any(m["sample"] > int(Fs) + half and m["crc_ok"] is not False for m in one)

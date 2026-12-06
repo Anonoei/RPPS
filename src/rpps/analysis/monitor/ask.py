@@ -5,6 +5,7 @@ import signal
 from concurrent.futures import ProcessPoolExecutor
 
 from .. import settings
+from ...profile.ring import InPieces
 from ..identify.capture._jobs import processes
 from ..signalfile import SignalFile
 from .tracks import ranked
@@ -143,10 +144,10 @@ class Identifier:
                 return
             if todo:
                 track.tried, track.trials, track.tried_at = len(self.known), track.trials + 1, position
-                track.trial = self.tries.submit(_try, e["offset"], samples, self.Fs, self.cf, todo)
+                track.trial = self.tries.submit(_try, e["offset"], InPieces(samples), self.Fs, self.cf, todo)
                 trying = True
             else:
-                track.job = self.pool.submit(_identify, dict(e), samples, self.Fs, self.cf, self.kw)
+                track.job = self.pool.submit(_identify, dict(e), InPieces(samples), self.Fs, self.cf, self.kw)
                 asked += 1
 
     def answers(self, position, entry, wait=False):

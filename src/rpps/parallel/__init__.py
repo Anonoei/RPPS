@@ -56,8 +56,7 @@ fork), on the host without one.
 - **What stays on the host,** being faster there: LDPC codes shorter than `rpps.code.settings.gpu.LDPC_MIN_N`, short
   frames to demap (`rpps.symbol.settings.gpu`), sum-product decoding.
 - **The front on a device** (`"gpu": true`): frame sync (the preamble's correlation, searches of
-  `rpps.sync.settings.frame.GPU_MIN` positions or more, for a preamble the host would not correlate directly) and `timing: mat` (from `settings.matrack.GPU_MIN` samples a call); `FFTBank(gpu=True)` from
-  `rpps.signal.settings.fftbank.GPU_MIN`; Oerder & Meyr from
+  `rpps.sync.settings.frame.GPU_MIN` positions or more, for a preamble the host would not correlate directly) and `timing: mat` (from `settings.matrack.GPU_MIN` samples a call); Oerder & Meyr from
   `settings.om.GPU_MIN`. Carrier estimation and per-sample loops stay on the CPU.
 - Measured on AMD GPUs only (Linux and Windows; Vulkan and DirectX 12), the cutoffs mostly on an integrated one; NVIDIA,
   Intel and Metal are untested.

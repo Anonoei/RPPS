@@ -15,8 +15,8 @@ class convolve: # rpps.signal.filters.convolve
     GROUP = 1 << 18    # Samples per FFT call: the blocks of that many go through together
 
 class fftbank: # rpps.signal.fftbank
-    GPU_MIN = 1 << 19 # Samples of a batch of hops (hops x n) from which gpu=True transforms on the GPU
     BATCH = 128 # Hops transformed together (one 2-D FFT, each channel's bins of all of them at once): the numpy calls are per batch, not per hop and channel
+    HELD = 1 << 23     # The most samples of those transforms a bank holds between calls (64 MB); a larger batch's are new each time
 
 class filter: # rpps.signal.filters.filter
     NATIVE_TAPS = 256 # Up to this many taps the native direct filter is faster than FFT blocks at any block length

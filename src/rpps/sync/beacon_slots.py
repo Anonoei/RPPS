@@ -30,6 +30,7 @@ from pysdrlib import units
 from ..base.control import anchor, publish
 from ..errors import ConfigError
 from . import settings
+from ..math.fft import fft
 
 
 def _geo(spec, nfft, mu):
@@ -87,7 +88,7 @@ def measure(y, p, geo, V, h, hyp2, ramp_of=None):
         a = p + s*step - early
         if a < 0 or a + nfft > len(y):
             return None
-        Y.append(np.fft.fft(y[a:a + nfft])[V.map.bins]*turn)
+        Y.append(fft(y[a:a + nfft])[V.map.bins]*turn)
     Y = np.array(Y)
     sel = V.pilot_idx
     est = Y[0, sel]*np.conj(V.known[h])

@@ -24,6 +24,15 @@ inline const double *flat(const cf64 *x) { return reinterpret_cast<const double 
 inline void fir_run(const cf32 *x, const double *h, long long nh, long long count, long long step, cf32 *out, long long stride) {
     hot().fir_run(flat(x), h, nh, count, step, reinterpret_cast<float *>(out), stride);
 }
+inline void rotate_run(const cf32 *x, long long n, double ph, double w, cf32 *out) {
+    hot().rotate_run(flat(x), n, ph, w, reinterpret_cast<float *>(out));
+}
+inline void fft_lanes(const cf32 *x, long long n, const float *tw, const float *join, bool inverse, float *work, cf32 *out) {
+    hot().fft_lanes(flat(x), n, tw, join, inverse, work, reinterpret_cast<float *>(out));
+}
+inline void fft_lanes(const cf64 *x, long long n, const double *tw, const double *join, bool inverse, double *work, cf64 *out) {
+    hot().fft_lanes_d(flat(x), n, tw, join, inverse, work, reinterpret_cast<double *>(out));
+}
 inline void correlate_run(const cf32 *y, const cf32 *pre, long long L, long long n, cf32 *c) {
     hot().correlate_run(flat(y), flat(pre), L, n, reinterpret_cast<float *>(c));
 }

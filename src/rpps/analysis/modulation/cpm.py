@@ -38,6 +38,7 @@ from ...math.interp import interpolate
 from ...wave.cpm import Modulation, load
 
 from ... import _accel
+from ...math.fft import fft
 
 SCHEMES = ("fsk/msk", "gmsk/bt0p25", "gmsk/bt0p3", "gmsk/bt0p5", "gmsk/gsm", "soqpsk/rect", "soqpsk/tg")
 _LOADED = {}
@@ -160,7 +161,7 @@ def square_lines(x, Fs, baud=None, min_ratio=10.0, top=12):
     x = np.asarray(x, dtype=np.complex128)
     nfft = min(1 << int(np.ceil(np.log2(max(len(x), 1024)))), 1 << 22)
     y = x[:nfft]**2
-    P = np.abs(np.fft.fft(y*np.hanning(len(y)), nfft))**2
+    P = np.abs(fft(y*np.hanning(len(y)), nfft))**2
     f = np.fft.fftfreq(nfft, 1/Fs)
     med = float(np.median(P))
     if baud is not None:

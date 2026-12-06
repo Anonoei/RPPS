@@ -3,6 +3,7 @@ import numpy as np
 
 from ..._sentinel import SENTINEL
 from .. import settings
+from ...math.fft import fft, ifft
 
 def repeat_period(symbols, agree=SENTINEL, periods=3):
     """The period (symbols) the symbol stream repeats with, or None: fill, a test pattern or one frame sent again and again
@@ -18,8 +19,8 @@ def repeat_period(symbols, agree=SENTINEL, periods=3):
     n = len(y)
     if n < 4*periods:
         return None
-    F = np.fft.fft(y - y.mean(), 2*n)
-    ac = np.abs(np.fft.ifft(np.abs(F)**2)[:n//2])
+    F = fft(y - y.mean(), 2*n)
+    ac = np.abs(ifft(np.abs(F)**2)[:n//2])
     ac = ac/np.arange(n, n - len(ac), -1)/(np.mean(np.abs(y - y.mean())**2) + 1e-30) # per overlapping pair
     # Every multiple too: neighbours alike (symbols read at too high a rate, a narrow filter) agree at one lag only
     for P in np.nonzero(ac[1:] > agree)[0] + 1:

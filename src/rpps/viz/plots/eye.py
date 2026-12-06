@@ -1,5 +1,6 @@
 import numpy as np
 from ..base import axes
+from ...math.fft import fft
 
 def get_eye(syms, sps):
     N = len(syms)
@@ -70,7 +71,7 @@ def lock_phase(mesh, order):
     k = np.arange(len(c))
     z = c**order # The data is gone, a tone is left: its frequency (peak of a padded FFT) and phase are the carrier's
     n = 8*len(z)
-    f = np.fft.fftfreq(n)[np.argmax(np.abs(np.fft.fft(z, n)))] # Cycles per symbol, of the order'th power
+    f = np.fft.fftfreq(n)[np.argmax(np.abs(fft(z, n)))] # Cycles per symbol, of the order'th power
     a = np.angle(np.sum(z*np.exp(-2j*np.pi*f*k)))
     return mesh * np.exp(-1j*(a + 2*np.pi*f*k)/order)[:, None]
 

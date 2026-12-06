@@ -116,6 +116,22 @@ def test_adsb_at_another_rate_and_offset():
     assert st["state"] == "locked" and st["good"] == 3 and st["Fs"] == 2e6 and st["load"] is not None
     json.dumps(st)
 
+def test_gathering_after_the_front_end_gives_the_same():
+    x, payloads, _ = adsb_capture(np.random.default_rng(1), frames=6)
+    y = foreign(x, 2e6, 1.2, 150e3)
+    got = {}
+    for gather in (0.0, 0.003, 10.0):
+        dec = rp.profile.Decoder("adsb/mode_s", Fs=2.4e6, offset=150e3, gather=gather)
+        msgs = []
+        for a in range(0, len(y), 700):
+            msgs += dec.feed(y[a:a + 700], start=a)
+        assert gather < 1 or not msgs # (held to the end)
+        got[gather] = [(m.sample, m.payload) for m in msgs + dec.close() if m.crc_ok]
+    assert len(got[0.0]) == len(payloads)
+    for gather in (0.003, 10.0):
+        assert [p for _, p in got[gather]] == [p for _, p in got[0.0]]
+        assert [s for s, _ in got[gather]] == pytest.approx([s for s, _ in got[0.0]], abs=1)
+
 def test_blocks_with_gaps_and_overlaps():
     """A display's reads: overlapping blocks are cut, a short gap filled, a long one starts over; frames clear of them all
     decode, placed in the caller's index"""

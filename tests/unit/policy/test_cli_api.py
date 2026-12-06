@@ -18,7 +18,7 @@ COMMANDS = {
     "identify:signals": (identify.signals,
                 {"source": "file", "signals": "signals", "freq": "freq", "seconds": "seconds", "max_seconds": "max_seconds",
                  "blind": "no_blind", "symbols": "symbols", "progress": "quiet", "jobs": "jobs", "paths": "only",
-                 "tags": "tags", "gpu": "gpu", "budget": "budget"},
+                 "tags": "tags", "budget": "budget"},
                 {"survey": "the command makes it (--samples)", "hint": "a Python function"}),
     "identify:bits": (identify.bits,
               {"x": "file", "rs_lengths": "rs_lengths", "max_taps": "max_taps", "exhaustive": "exhaustive",

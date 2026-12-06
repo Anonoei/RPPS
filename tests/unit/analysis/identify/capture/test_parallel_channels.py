@@ -27,14 +27,14 @@ def capture():
 
 
 @pytest.mark.slow
-def test_the_workers_given_their_channels_profile_as_a_serial_run_does():
+def test_processes_profile_as_a_serial_run_does():
     cap = capture()
     src = rp.source.Memory(cap, Fs=4e6)
     sv = list(rp.analysis.survey(src))
     assert len(sv) >= 2
     two = [0, len(sv) - 1] # (a carrier each side)
     serial = rp.analysis.identify.signals(src, survey=sv, signals=two, blind=False)
-    shared = rp.analysis.identify.signals(rp.source.Memory(cap, Fs=4e6), survey=sv, signals=two, blind=False, jobs=2, gpu=True)
+    shared = rp.analysis.identify.signals(rp.source.Memory(cap, Fs=4e6), survey=sv, signals=two, blind=False, jobs=2)
     assert len(serial) == len(shared) == 2
     for a, b in zip(serial, shared):
         assert (a.profile_name, a.solved) == (b.profile_name, b.solved)

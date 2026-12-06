@@ -8,7 +8,7 @@ from ._jobs import _parallel
 from ._reading import _profile
 
 def signals(source, signals=None, freq=None, *, seconds=None, max_seconds=None, blind=True, survey=None, symbols=2**18,
-            progress=None, jobs=1, hint=None, paths=None, tags=None, gpu=False, budget=None):
+            progress=None, jobs=1, hint=None, paths=None, tags=None, budget=None):
     """Identify the signals in a capture: [SignalID], in the order chosen
 
     source: an rp.source Source (File, Memory: a live device is best captured into Memory first, as the chains run slower
@@ -36,11 +36,7 @@ def signals(source, signals=None, freq=None, *, seconds=None, max_seconds=None, 
         path may be a directory not added yet: it is added (rp.add_config_path), and stays so. What those definitions
         use from others is still found
     budget: seconds of work a signal: once spent it is not read further, nor read other ways, and says it is unfinished
-        (a step under way is finished first)
-    gpu: the channel bank (every signal's baseband from one FFT per hop) on the GPU of rpps._accel.gpu() (the host
-        without one), with blocks of settings.run.GPU_BLOCK samples. The first call in
-        a process compiles the GPU's kernels, seconds. With `jobs` the bank runs once, in this process, and each worker is
-        given its signals' channel samples (no worker reads the capture through a bank)"""
+        (a step under way is finished first)"""
     block = 16384
     count = lambda t: max(1, int(np.ceil(t*source.Fs/block - 1e-9)))
     blocks = 450 if seconds is None else count(seconds)
@@ -52,7 +48,7 @@ def signals(source, signals=None, freq=None, *, seconds=None, max_seconds=None, 
             paths = [config_path_name(p) for p in ([paths] if isinstance(paths, str) else paths)]
         narrowed = _config.selecting(_config.KEEP if paths is None else paths, _config.KEEP if tags is None else tags)
     with narrowed, events.watching(progress, SignalEvent):
-        return _profile(source, signals, freq, blocks, block, blind, survey, symbols, max_blocks, jobs, hint, gpu, budget=budget,
+        return _profile(source, signals, freq, blocks, block, blind, survey, symbols, max_blocks, jobs, hint, budget=budget,
                         fan_out=_parallel)
 
 def config_path_name(p):

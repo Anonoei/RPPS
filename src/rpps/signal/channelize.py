@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import Stage
-from .filters.filter import FIRDecimate
+from .filters.filter import FIRDecimate, ShiftDecimate
 from .filters.filters import low_pass
 from .filters.shift import ShiftFreq
 
@@ -25,18 +25,12 @@ def _factors(D, largest=16):
             stages.append(q)
     return sorted(stages, reverse=True)
 
-def channelize(mid, width, Fs, oversample=3.0, max_taps=401, largest=16):
-    """Filter stages that bring a signal to baseband at about `oversample` times its width
-
-    Decimates in several stages, each with an anti-alias filter just sharp enough for its own rate, so
-    a 100 kHz signal in a 100 MS/s capture needs a few short filters rather than one of thousands of taps.
-    Returns (pipeline, Fs_out, total decimation): `block + pipeline`. State carries across consecutive blocks of a stream.
-    """
+def _decimators(width, Fs, oversample, max_taps, largest):
+    """([(filter, ratio)] of `channelize`'s decimation, Fs_out, total decimation)"""
     D = max(1, int(Fs/(oversample*width)))
     while D > 1 and max(_factors(D, largest)) > largest:
         D -= 1
-    stages = [ShiftFreq(-mid)]
-    fs = Fs
+    stages, fs = [], Fs
     edge = 0.5*width*1.05 # Passband edge
     for f in _factors(D, largest):
         out = fs/f
@@ -44,8 +38,20 @@ def channelize(mid, width, Fs, oversample=3.0, max_taps=401, largest=16):
         trans = stop - edge
         taps = int(np.ceil(3.3*fs/trans)) | 1 if trans > 0 else max_taps
         taps = int(np.clip(taps, 15, max_taps)) | 1
-        stages.append(FIRDecimate(low_pass(taps, 0.5*(edge + stop), fs), f))
+        stages.append((low_pass(taps, 0.5*(edge + stop), fs), f))
         fs = out
+    return stages, fs, D
+
+def channelize(mid, width, Fs, oversample=3.0, max_taps=401, largest=16):
+    """Filter stages that bring a signal to baseband at about `oversample` times its width
+
+    Decimates in several stages, each with an anti-alias filter just sharp enough for its own rate, so
+    a 100 kHz signal in a 100 MS/s capture needs a few short filters rather than one of thousands of taps.
+    Returns (pipeline, Fs_out, total decimation): `block + pipeline`. State carries across consecutive blocks of a stream.
+    """
+    parts, fs, D = _decimators(width, Fs, oversample, max_taps, largest)
+    stages = [ShiftDecimate(-mid, *parts[0])] if parts else [ShiftFreq(-mid)]
+    stages += [FIRDecimate(*part) for part in parts[1:]]
     from ..base import Pipeline
     return Pipeline(*stages), fs, D
 
@@ -56,11 +62,11 @@ def channelize_rows(gpu, mids, width, Fs, Fs_out=None, oversample=3.0, block=655
     most samples a push takes. Each row is what `channelize` and FractionalPolyphase give, but for rounding"""
     from ..base.meta import Meta
     from .sample.fractional import FractionalPolyphase
-    pipe, Fs_mid, _ = channelize(0.0, width, Fs, oversample)
+    parts, Fs_mid, _ = _decimators(width, Fs, oversample, 401, 16) # (the shift is each row's own)
     stages, fs = [], Fs
-    for part in list(pipe)[1:]: # (the shift is each row's own)
-        stages.append((part.new_state(Meta(Fs=fs)).taps.real, part.ratio))
-        fs /= part.ratio
+    for filt, ratio in parts:
+        stages.append((filt.new_state(Meta(Fs=fs)).taps.real, ratio))
+        fs /= ratio
     bank, ratio = None, 1.0
     if Fs_out is not None and not np.isclose(Fs_out, Fs_mid, rtol=1e-9):
         ratio = Fs_out/Fs_mid

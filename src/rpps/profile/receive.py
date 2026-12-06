@@ -19,6 +19,11 @@ runs on a device) are received together, a process a group; the others as before
 signal differs from one of its own: its messages' positions are those of the pass that gave them, and a backlog reaches
 back no further than its group has been receiving (a new group: all of it).
 
+A stream of settings.receive.BANK_RATE or more is split once (rpps.profile.shared): a signal whose channel can be cut
+out BANK_D times narrower is sent its channel alone, from a filter bank all of them share; its status says
+"decimated". Its messages' samples are still of the stream fed, on a grid of that many; its filtering differs a little
+from a Decoder's own.
+
 A block is written to shared memory once for every process (rpps.profile.ring).
 
 No more processes are started than memory holds (the free memory, a control group's limit, or RPPS_MAX_MEMORY): `holds`
@@ -41,7 +46,7 @@ import numpy as np
 from .. import _memory
 from ..errors import OutOfMemory
 from . import settings
-from .ring import Reader, Ring
+from .ring import InPieces, Reader, Ring
 
 THREADS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 
@@ -105,46 +110,48 @@ def _setup(paths, effort, nice):
 def _why(e):
     return {"state": "failed", "why": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()}
 
-def _work(key, demod, Fs, cf, folder, again, packets, paths, effort, nice, inbox, outbox, done):
+def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, inbox, outbox, done):
     """A signal's process: blocks from inbox until None, its files written, packets and status to outbox. done: its
-    counter of the ring's blocks"""
+    counter of the ring's blocks. cut: None where the blocks are the stream's; else its channel's alone
+    (rpps.profile.shared), and ("backlog", samples, start, origin, end) for what came before"""
     out, read = None, Reader(done)
     try:
         rp = _setup(paths, effort, nice)
         out = _Output(key, folder, again, packets, outbox)
-        dec = rp.profile.Decoder.from_demod(demod, Fs, cf=cf, data=out.bits)
-        said, taken, least = 0, 0, settings.receive.BLOCK*Fs
-        held, at, n = [], 0, 0 # (blocks one after another, for the decoder at once: each call costs, however short)
+        D = 1
+        if cut is not None: # The channel, at its centre
+            from . import shared
+            D, rate = cut.D, Fs
+            Fs, cf = Fs/D, None if cf is None else cf + cut.offset
+            demod = demod | {"offset": 0.0}
+        dec = rp.profile.Decoder.from_demod(demod, Fs, cf=cf, data=out.bits, gather=settings.receive.BLOCK)
+        said, taken = 0, 0
+
+        def take(msgs):
+            for m in msgs: # (placed in the stream fed, not the channel)
+                m.sample *= D
+            out.take(msgs, dec.name, dec.params)
 
         def counts():
             s = dec.status
             return {k: s[k] for k in ("state", "why", "messages", "good", "failed", "load")}
 
-        def decode():
-            nonlocal said, n
-            if held:
-                out.take(dec.feed(held[0] if len(held) == 1 else np.concatenate(held), start=at), dec.name, dec.params)
-                held.clear()
-                n = 0
-                if taken - said >= settings.receive.STATUS_BLOCKS:
-                    said = taken
-                    out.say("status", counts())
-
         while (item := inbox.get()) is not None:
-            start, x = item
-            if isinstance(x, tuple):
-                x = read(x)
-            if held and start != at + n: # (what was lost between them is the decoder's to see)
-                decode()
-            if not held:
-                at = start
-            held.append(x)
-            n += len(x)
+            if item[0] == "backlog":
+                _, x, start, origin, end = item
+                start, x = shared.backlog(rate, cut, x, start, origin, end)
+                if not len(x): # (the bank still holds all of it)
+                    continue
+            else:
+                start, x = item
+                if isinstance(x, tuple):
+                    x = read(x)
+            take(dec.feed(x, start=start)) # (what was lost before it is the decoder's to see)
             taken += 1
-            if n >= least:
-                decode()
-        decode()
-        out.take(dec.close(), dec.name, dec.params)
+            if taken - said >= settings.receive.STATUS_BLOCKS:
+                said = taken
+                out.say("status", counts())
+        take(dec.close())
         out.say("done", counts())
     except Exception as e:
         outbox.put(("failed", key, _why(e)))
@@ -249,6 +256,7 @@ class Receiver:
         self._closing = {} # key: [process, inbox, whether the end is still to be sent] of one removed without waiting
         self.position = 0
         self._ring = None
+        self._bank = None # rpps.profile.shared.Shared, once a signal's channel is cut out here
         self._read_by = {} # {inbox: (its process's counter of the ring's blocks, the process)}
         self._folders = set() # (written in: a signal added again adds to its files)
 
@@ -306,7 +314,7 @@ class Receiver:
         self.status[key] = {"state": "starting", "profile": demod["profile"], "folder": folder, "from": self.position,
                             "dropped": 0}
         n = 0 if backlog is None else len(backlog)
-        held = None if not n else np.asarray(backlog, np.complex64)
+        held = None if not n else InPieces(np.asarray(backlog, np.complex64))
         if plan is not None and not isinstance(plan, str):
             g = self._group(plan)
             g.keys.add(key)
@@ -318,11 +326,24 @@ class Receiver:
             return
         if plan is not None:
             self.status[key]["host"] = plan
-        inbox = self._inbox()
-        p = self._start(_work, inbox, key, dict(demod), self.Fs, self.cf, folder, again, self.packets)
+        from . import shared
+        cut = shared.cut(demod, self.Fs)
+        s = settings.receive # (a channel's blocks are settings.receive.BLOCK long: so many fewer wait)
+        inbox = self._inbox(None if cut is None or not self.drop else max(s.QUEUE, int(s.LIVE_SECONDS/s.BLOCK)))
+        p = self._start(_work, inbox, key, dict(demod), self.Fs, self.cf, cut, folder, again, self.packets)
         self._signals[key] = (p, inbox)
         self.status[key]["from"] = self.position - n
-        if n:
+        if cut is not None:
+            if self._bank is None:
+                self._bank = shared.Shared(self.Fs)
+                self._bank._start(self.position)
+            elif not len(self._bank): # (nothing was fed to it while it had no signal)
+                self._bank._start(self.position)
+            end = self._bank.add(key, cut)
+            self.status[key]["decimated"] = cut.D
+            if n: # (up to where the bank takes over, which is a little before here: its held samples)
+                self._put(key, p, inbox, ("backlog", held, self.position - n, self._bank.origin, end))
+        elif n:
             self._put(key, p, inbox, (self.position - n, held))
 
     @property
@@ -331,8 +352,8 @@ class Receiver:
         s = settings.receive
         return max(s.QUEUE, int(s.LIVE_SECONDS*self.Fs/65536)) if self.drop else s.QUEUE
 
-    def _inbox(self):
-        return self._mp.Queue(self._depth)
+    def _inbox(self, depth=None):
+        return self._mp.Queue(depth or self._depth)
 
     def _start(self, work, inbox, *args):
         """A worker process: work(*args, paths, effort, nice, inbox, outbox)"""
@@ -382,7 +403,16 @@ class Receiver:
         if start is not None:
             self.position = int(start)
         to = {} # {inbox: (process, its signals)}: a group's gets the block once
+        banked = self._bank is not None and len(self._bank)
+        if banked:
+            for key in self._bank.keys():
+                if key not in self._signals: # (one that failed)
+                    self._bank.remove(key)
+            for key, item in self._bank.feed(x, self.position).items():
+                self._channel(key, item)
         for key, (p, inbox) in self._signals.items():
+            if banked and key in self._bank:
+                continue
             to.setdefault(inbox, (p, []))[1].append(key)
         # (a radio's reader that is behind gets nothing: it holds no slot)
         if self.drop:
@@ -403,6 +433,19 @@ class Receiver:
                 self._put(keys[0], p, inbox, item)
         self.position += len(x)
         return self.poll()
+
+    def _channel(self, key, item):
+        """Samples of its channel (index, samples) to a signal's process"""
+        if key not in self._signals:
+            return
+        p, inbox = self._signals[key]
+        if self.drop:
+            try:
+                inbox.put_nowait(item)
+            except queue.Full:
+                self._dropped([key], len(item[1])*self.status[key]["decimated"])
+        else:
+            self._put(key, p, inbox, item)
 
     def _dropped(self, keys, n):
         for key in keys:
@@ -492,6 +535,11 @@ class Receiver:
         return self.poll()
 
     def _end(self, key):
+        if self._bank is not None and key in self._bank:
+            if len((item := self._bank.remove(key))[1]):
+                self._channel(key, item)
+        if key not in self._signals: # (its process ended just now)
+            return
         p, inbox = self._signals.pop(key)
         g = self._grouped(key)
         self._closing[key] = [p, inbox, [None] if g is None else [("remove", key)], g]
@@ -534,6 +582,10 @@ class Receiver:
                 p, inbox = self._signals.pop(key)
                 self._closing[key] = [p, inbox, [None] if i == 0 else [], None]
             self._groups.remove(g)
+        if self._bank is not None:
+            for key, item in self._bank.flush().items():
+                self._channel(key, item)
+            self._bank = None
         for key in list(self._signals):
             self._end(key)
         for key in list(self._closing):

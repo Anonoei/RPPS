@@ -10,6 +10,7 @@ from .finder import find
 from .floor import fit_floor
 from .frames import _nfft_for, spectrogram
 from .types import Signal, _whole
+from ....math.fft import fft
 
 def _segments(samps, nfft, overlap):
     """Windowed periodogram of each segment (rows)"""
@@ -19,7 +20,7 @@ def _segments(samps, nfft, overlap):
     if len(starts) == 0:
         raise ValueError(f"Need at least {nfft} samples")
     win = np.hanning(nfft)
-    return np.stack([np.abs(np.fft.fft(samps[s:s+nfft]*win))**2 for s in starts]), np.sum(win**2)
+    return np.stack([np.abs(fft(samps[s:s+nfft]*win))**2 for s in starts]), np.sum(win**2)
 
 def welch(samps, Fs: float = 1, nfft: int = 4096, overlap: float = 0.5):
     """Averaged periodogram (Hann window), fftshifted. Returns (power per bin, number of averages)"""
@@ -111,7 +112,7 @@ def survey(source, Fs=None, cf=None, samples=2**17, more=2**20, baud=True, neste
             sv = _signals(head, Fs, cf, nested, kw)
     sv.head = head
     if baud:
-        X = np.fft.fft(_whole(head)) if len(sv) else None
+        X = fft(_whole(head)) if len(sv) else None
         def estimate(s):
             try:
                 s.estimate_baud(head, spectrum=X)

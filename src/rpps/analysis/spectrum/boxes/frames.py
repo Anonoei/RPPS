@@ -4,8 +4,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ....math.fft import kernel_takes
+
 from ....math.mask import runs
 from ... import settings
+from ....math.fft import fft
 
 @functools.lru_cache(maxsize=1024)
 def _norm_isf(p):
@@ -39,7 +42,7 @@ def _window_terms(nfft, hop):
     win = np.hanning(nfft)
     w2 = win**2
     e2 = w2.sum()
-    rb = np.abs(np.fft.fft(w2)[1:8])**2/e2**2
+    rb = np.abs(fft(w2)[1:8])**2/e2**2
     lt = np.arange(1, int(np.ceil(nfft/hop)))
     rt = np.array([(win[j*hop:]*win[:nfft - j*hop]).sum()**2/e2**2 for j in lt])
     return rb, rt
@@ -101,11 +104,13 @@ def spectrogram(x, Fs, nfft, overlap=0.5):
     if M < 1:
         raise ValueError(f"Need at least {nfft} samples")
     win = _hann_win(nfft)
+    # (in single precision where the kernel takes it; else in double: numpy's complex64 FFT is the slower)
+    taper = win.astype(np.float32) if kernel_takes(nfft) else win
     frames = np.lib.stride_tricks.as_strided(x, (M, nfft), (x.strides[0]*hop, x.strides[0]))
     P, half = np.empty((M, nfft), np.float32), nfft//2
     step = max(1, settings.spectrogram.FFT_BINS//nfft) # (in batches: the products and transforms then stay in the cache)
     for i in range(0, M, step):
-        X = np.fft.fft(frames[i:i + step]*win, axis=1) # (in double: numpy's complex64 FFT is the slower)
+        X = fft(frames[i:i + step]*taper)
         p = X.real**2
         p += X.imag**2
         P[i:i + step, :half] = p[:, nfft - half:] # (fftshift)

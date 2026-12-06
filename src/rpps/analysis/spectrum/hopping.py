@@ -14,6 +14,7 @@ import numpy as np
 from pysdrlib import units
 
 from .cyclic import spectrum_floor
+from ...math.fft import fft
 
 class Dwell:
     __slots__ = ("start", "end", "freq", "power")
@@ -45,7 +46,7 @@ class Hops:
 def _spectrogram(x, nfft, hop):
     n = (len(x) - nfft)//hop + 1
     idx = np.arange(nfft)[None, :] + hop*np.arange(n)[:, None]
-    S = np.abs(np.fft.fftshift(np.fft.fft(x[idx]*np.hanning(nfft), axis=1), axes=1))**2
+    S = np.abs(np.fft.fftshift(fft(x[idx]*np.hanning(nfft), axis=1), axes=1))**2
     return S
 
 def track(x, Fs, nfft=256, hop=None, snr_db=6.0, merge=None, width=None):

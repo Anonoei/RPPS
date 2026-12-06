@@ -47,6 +47,7 @@ from ..math.prob import mixture_fit
 from ..base import Stage
 from . import settings
 from .._sentinel import SENTINEL
+from ..math.fft import fft, ifft
 
 class Quality:
     """Es/N0, Eb/N0 and friends of a set of symbols (see `measure`)
@@ -147,7 +148,7 @@ def from_sequence(y, ref, periodic=True, guard=2, sps=1.0):
     if periodic:
         if 2*guard + 1 >= N//2:
             raise ValueError(f"guard {guard} leaves too few noise lags in {N}")
-        c = np.fft.ifft(np.fft.fft(y)*np.conj(np.fft.fft(ref))) # c[k] = mean_n y[n] conj(ref[n - k])
+        c = ifft(fft(y)*np.conj(fft(ref))) # c[k] = mean_n y[n] conj(ref[n - k])
         p = np.abs(c)**2
         k = int(np.argmax(p))
         taps = (k + np.arange(-guard, guard + 1)) % N
@@ -177,7 +178,7 @@ def _shifted_spectra(x, sps, nseg):
     hop = nseg//2
     K = (len(x) - nseg)//hop + 1
     idx = np.arange(nseg)[None, :] + hop*np.arange(K)[:, None]
-    U, V = np.fft.fft(u[idx]*w, axis=1), np.fft.fft(v[idx]*w, axis=1)
+    U, V = fft(u[idx]*w, axis=1), fft(v[idx]*w, axis=1)
     return (np.fft.fftfreq(nseg)*sps, np.mean(np.abs(U)**2, axis=0), np.mean(np.abs(V)**2, axis=0),
             np.mean(U*np.conj(V), axis=0), K)
 
@@ -185,14 +186,14 @@ def _shifted_spectra(x, sps, nseg):
 def _templates(nseg, sps):
     """The correlation |E U V*|^2 at Es = 1 for each roll-off, after the window's smoothing, on the bins |f| < 1/2T"""
     M = nseg*_OVER
-    kernel = np.abs(np.fft.fft(np.hanning(nseg), M))**2
-    kernel = np.fft.fft(kernel/kernel.sum())
+    kernel = np.abs(fft(np.hanning(nseg), M))**2
+    kernel = fft(kernel/kernel.sum())
     ff = np.fft.fftfreq(M)*sps
     band = np.abs(np.fft.fftfreq(nseg)*sps) < 0.5
     out = []
     for b in _BETAS:
         c = np.where(np.abs(ff) < b/2, np.cos(np.pi*ff/b)/2, 0.0)
-        c = np.real(np.fft.ifft(np.fft.fft(c)*kernel))[::_OVER][band] # smoothed, back on the bins
+        c = np.real(ifft(fft(c)*kernel))[::_OVER][band] # smoothed, back on the bins
         out.append(c**2)
     return band, np.array(out)
 

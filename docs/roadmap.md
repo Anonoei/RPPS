@@ -96,7 +96,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] Generic operators for amateur, land mobile, HF, satellite and broadcast signals (`python -m rpps ls profile`)
     - [ ] The rest: [Systems without a profile](#systems-without-a-profile)
 - [X] [Parallel](https://github.com/Anonoei/RPPS/tree/main/src/rpps/parallel): a profile's per-frame work on threads or processes, batch kernels
-    - [X] GPU (WebGPU through wgpu-py): LDPC, BCH, demapping, the front, FFTBank
+    - [X] GPU (WebGPU through wgpu-py): LDPC, BCH, demapping, the front
     - [ ] CUDA / ROCm backend for compute hardware (the same operations, `rpps._gpu`; the CuPy kernels are in git history before
       the move to WebGPU)
     - [ ] FPGA backend

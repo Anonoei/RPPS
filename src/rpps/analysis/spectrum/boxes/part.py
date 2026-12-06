@@ -4,6 +4,7 @@ import copy
 import numpy as np
 
 from .capture import survey
+from ....math.fft import fft
 
 def carriers_in(sig, samples, Fs, depth=4.0, q=95, bins=400, min_frac=1/40, ripple=4.0, edge=15.0):
     """The carriers in box `sig` that a fine spectrum of `samples` (its channel: centred on it, at `Fs`) shows apart: the box's
@@ -25,7 +26,7 @@ def carriers_in(sig, samples, Fs, depth=4.0, q=95, bins=400, min_frac=1/40, ripp
     seg = x[:len(x)//n*n].reshape(-1, n)[:256]
     if len(seg)*(1 - q/100) < 8: # (the percentile from a row or two: a bin's spread is +-5 dB, notches on noise)
         return []
-    P = np.abs(np.fft.fftshift(np.fft.fft(seg*np.hanning(n), axis=1), axes=1))**2
+    P = np.abs(np.fft.fftshift(fft(seg*np.hanning(n), axis=1), axes=1))**2
     f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs))
     inb = np.abs(f) <= sig.width/2 # (the channel is centred on the box)
     raw = 10*np.log10(np.percentile(P[:, inb], q, axis=0) + 1e-30)

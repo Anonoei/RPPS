@@ -14,9 +14,7 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
     """signals() of `picked` in `jobs` processes (forked, else spawned), results in their order: a box split into
     carriers gives more, listed after. A task is a batch of signals read through one channel bank, a batch a process (a
     task a signal would read and transform the whole capture once for each), the signals dealt out widest last so the
-    batches cost alike. With `gpu` the capture goes through the GPU bank once, here, after
-    the workers are forked (a fork copies the GPU runtime's mappings, which is slow), and each worker is given its
-    signal's channel samples; else each worker reads the capture through a bank of its signal's channel"""
+    batches cost alike"""
     import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor
     from .... import _config, _effort
@@ -33,34 +31,20 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
     if (held := processes(jobs, n)) < jobs:
         events.emit("read", f"{held} processes of {jobs}: the memory free holds no more")
         jobs = held
-    gpu = kw.get("gpu") and hasattr(source, "peek") and method == "fork"
     own = {**kw, "prepared": True}
-    if gpu:
-        own.update(blocks=blocks, block=read, max_blocks=cap, gpu=False)
     ctx = mp.get_context(method)
     queue = ctx.Queue() if events.watched() else None
     job = (source, start, sv, own) # (forked: inherited; spawned: pickled)
     with ProcessPoolExecutor(jobs, mp_context=ctx, initializer=_parallel_init,
                              initargs=(job, _config.state(), _effort.level(), queue)) as ex:
-        channels = {}
-        if gpu:
-            ex.submit(int).result() # (the workers forked before the GPU is touched)
-            events.emit("read", f"the capture on the GPU, {len(picked)} signals")
-            channels = _extract(source, picked, read, cap)
         if start is not None and hasattr(source, "seek"):
             source.seek(start)
-        # The longest first (what a signal costs follows its channel's samples; without them, a narrow one reads longest)
-        # so the workers are never left with one slow signal
-        key = lambda s: (s.mid, s.width)
-        cost = lambda s: sum(len(a) for a in channels[key(s)][2]) if key(s) in channels else -(s.width or 0)
-        # (each signal's share of the run: by its channel's samples, else equal)
-        weight = [max(cost(s), 0) or 1 for s in picked] if channels else [1]*len(picked)
+        # The narrowest first (it reads longest), so the workers are never left with one slow signal; equal shares of the run
+        weight = [1]*len(picked)
         at = {id(s): k for k, s in enumerate(picked)}
-        order = sorted(picked, key=cost, reverse=True)
-        # (with the bank's output made here, a task has nothing to share: one a signal, the longest first)
-        batches = [[s] for s in order] if channels else [b for b in (order[i::jobs] for i in range(jobs)) if b]
-        asked = [ex.submit(_parallel_part, k, b, {key(s): channels[key(s)] for s in b if key(s) in channels} or None)
-                 for k, b in enumerate(batches)]
+        order = sorted(picked, key=lambda s: s.width or 0)
+        batches = [b for b in (order[i::jobs] for i in range(jobs)) if b]
+        asked = [ex.submit(_parallel_part, k, b) for k, b in enumerate(batches)]
         weight = [sum(weight[at[id(s)]] for s in b) for b in batches]
         try:
             _wait(asked, queue, weight)
@@ -103,27 +87,6 @@ def _wait(futures, queue, weight):
             events.forward(ev)
             events.check()
 
-def _extract(source, sigs, read, cap):
-    """{(mid, width): (Fs_out, D, [the channel's samples from each block of the capture, then from the flush])} of the signals
-    with a channel, from one bank (on the GPU), over the stretch `profile` plans to read"""
-    from ....signal import FFTBank
-    live = [s for s in sigs if not getattr(s, "holds", 0)]
-    if not live:
-        return {}
-    bank = FFTBank(source.Fs, [(s.mid, s.width) for s in live], gpu=True)
-    n, total = read*cap, source._total() if hasattr(source, "_total") else None
-    _memory.need(8*sum(bank.Fs_out)/source.Fs*(n if total is None else min(n, total)),
-                 f"the channels of {len(live)} signals", "profile fewer signals or seconds at once, or gpu=False")
-    cuts = [[] for _ in live]
-    for i, blk in enumerate(source(read)):
-        if i >= cap:
-            break
-        for j, o in enumerate(bank.step(blk.data)):
-            cuts[j].append(o)
-    for j, o in enumerate(bank.flush()):
-        cuts[j].append(o)
-    return {(s.mid, s.width): (bank.Fs_out[j], bank.D[j], cuts[j]) for j, s in enumerate(live)}
-
 def _parallel_init(job, config, effort, queue):
     """In each of signals()'s processes: its job, and the parent's definitions and effort (a spawned one starts without)"""
     global _JOB, _MEMO, _QUEUE
@@ -136,14 +99,14 @@ def _parallel_init(job, config, effort, queue):
     _MEMO = sharing()
     _MEMO.__enter__()
 
-def _parallel_part(k, sigs, channels):
-    """A batch of signals (already merged and fitted), and with `channels` their channel samples"""
+def _parallel_part(k, sigs):
+    """A batch of signals (already merged and fitted)"""
     source, start, sv, kw = _JOB
     if start is not None and hasattr(source, "seek"):
         source.seek(start)
     try:
         with events.watching(None if _QUEUE is None else lambda ev: _QUEUE.put((k, ev)), SignalEvent):
-            return _profile(source, sigs, survey=sv, channels=channels, **kw)
+            return _profile(source, sigs, survey=sv, **kw)
     finally:
         if _QUEUE is not None:
             _QUEUE.put(None)

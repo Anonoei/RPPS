@@ -42,8 +42,13 @@ class receive: # rpps.profile.receive
     LIVE_SECONDS = 4.0 # ... a radio: seconds of 65536-sample blocks, then they are dropped
     SLOT = 65536       # Samples a slot of the shared ring holds at least (and the first block's; a longer block is sent whole)
     SPARE = 8          # Slots of the shared ring beyond a queue's blocks (a radio's finds none free: the block is dropped)
-    BLOCK = 0.02       # Seconds of samples a signal's process gathers for its decoder, at least
+    BLOCK = 0.02       # Seconds of samples a signal's decoder gathers after its front end (rp.profile.Decoder(gather=))
     STATUS_BLOCKS = 16 # Blocks between a signal's counts
+    # A wideband stream's channels are cut out once, by a filter bank in the parent (rpps.profile.shared):
+    BANK_RATE = 40e6   # ... a stream of at least this rate [S/s]
+    BANK_D = 8         # ... a signal whose channel can be decimated this much
+    BANK_N = 1 << 15   # ... the bank's transform length (the narrowest channel: 80 Fs / BANK_N Hz)
+    PIECE = 1 << 17    # Samples of a large array sent to a process at a time (rpps.profile.ring.InPieces)
     NICE = 5           # A radio's: how far below the process feeding them the signals run (os.nice)
     # No process is started that memory doesn't hold (measured: 40 to 110 MB of its own, DVB-S to LTE, before codes it
     # loads once it locks):

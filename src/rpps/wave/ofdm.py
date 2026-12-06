@@ -2,8 +2,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
+
 from ..base import Stage
 from ..base.control import anchor
+from ..math.fft import fft, ifft
 
 class _Symbols(Stage):
     """The time structure of OFDM symbols: n_fft samples and a cyclic prefix of n_cp, the first symbols (of every frame, when
@@ -55,7 +57,7 @@ class OFDMTx(_Symbols):
         N = self.n_fft
         n = len(x)//N
         st.held = x[n*N:]
-        time = np.fft.ifft(x[:n*N].reshape(n, N), axis=1)*np.sqrt(N)
+        time = ifft(x[:n*N].reshape(n, N))*np.sqrt(N)
         out, i = [], 0
         while i < n:
             run = self._regular(st.l)
@@ -151,7 +153,7 @@ class OFDMRx(_Symbols):
         starts = np.cumsum(cps + N) - N # the useful parts
         if samples.shape[1] != starts[-1] + N:
             raise ValueError(f"OFDMRx.frames: {nsym} symbols are {starts[-1] + N} samples, not {samples.shape[1]}")
-        y = np.fft.fft(samples[:, (starts - b)[:, None] + np.arange(N)], axis=-1, norm="ortho") # (stays single)
+        y = fft(samples[:, (starts - b)[:, None] + np.arange(N)])*samples.real.dtype.type(1/np.sqrt(N)) # (stays single)
         if self._turn is not None:
             y = y*self._turn
         if self.carrier:
@@ -190,7 +192,7 @@ class OFDMRx(_Symbols):
         if starts: # every symbol's FFT at once, whatever its prefix
             useful = np.concatenate(starts)
             blocks = np.lib.stride_tricks.sliding_window_view(x, N, axis=0)[useful - b] # (k, [C,] N)
-            y = np.fft.fft(blocks, axis=-1, norm="ortho") # (single for single samples)
+            y = fft(blocks)*blocks.real.dtype.type(1/np.sqrt(blocks.shape[-1])) # (single for single samples)
             y = y if self._turn is None else y*self._turn
             if self.carrier: # each symbol's carrier phase, from its useful part's start in its subframe
                 t = (base + useful) % self.carrier_period

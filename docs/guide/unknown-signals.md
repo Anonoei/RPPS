@@ -121,7 +121,6 @@ The blind tools start on at least 65536 symbols (`rpps.analysis.settings.streams
 | `seconds=` | how much of the capture each signal is run over |
 | `blind=False` | no blind searches or other readings of a signal: only the definitions are tried |
 | `budget=` | seconds of work a signal, then it is left unfinished |
-| `gpu=True` | the channel bank on a GPU ([Device kernels](../contributing.md#device-kernels-gpu)) |
 
 Where the config is on slow storage, see [Reading the config once](definitions.md#reading-the-config-once).
 

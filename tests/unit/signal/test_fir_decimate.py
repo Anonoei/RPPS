@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.signal.filters import FIRDecimate, low_pass
+from rpps.signal.filters import FIRDecimate, ShiftDecimate, ShiftFreq, low_pass
 from rpps.signal.sample.down import Decimate
 from tests.support.blocks import run
 
@@ -22,4 +22,20 @@ def test_what_a_filter_then_decimate_give_however_it_is_cut(ntaps, ratio, comple
     blocks.append(len(x) - sum(blocks))
     cut = run(lambda: FIRDecimate(filt, ratio), x, blocks, Fs=1e6)
     np.testing.assert_allclose(cut, want.data, atol=1e-5)
+    assert cut.dtype == got.data.dtype
+
+@pytest.mark.parametrize("ntaps,ratio", [(11, 2), (49, 12), (401, 7), (15, 9000)])
+@pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
+def test_a_shift_a_filter_and_decimate_however_it_is_cut(ntaps, ratio, dtype):
+    rng = np.random.default_rng(2)
+    x = (rng.standard_normal(60000) + 1j*rng.standard_normal(60000)).astype(dtype)
+    filt = low_pass(ntaps, 4e4, 1e6)
+    want = rp.Data(x, Fs=1e6, cf=1e9) + ShiftFreq(-123456.7) + FIRDecimate(filt, ratio)
+    got = rp.Data(x, Fs=1e6, cf=1e9) + ShiftDecimate(-123456.7, filt, ratio)
+    np.testing.assert_allclose(got.data, want.data, atol=2e-5)
+    assert got.meta.delay == want.meta.delay and got.meta.op.Fs == want.meta.op.Fs and got.meta.op.cf == want.meta.op.cf
+    blocks = [0, 1, 3, 0, 4990, 31001]
+    blocks.append(len(x) - sum(blocks))
+    cut = run(lambda: ShiftDecimate(-123456.7, filt, ratio), x, blocks, Fs=1e6)
+    np.testing.assert_allclose(cut, want.data, atol=2e-5)
     assert cut.dtype == got.data.dtype

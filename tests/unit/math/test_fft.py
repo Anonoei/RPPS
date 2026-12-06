@@ -1,0 +1,96 @@
+"""rpps.math.fft against numpy"""
+import numpy as np
+import pytest
+
+from rpps.math import fft
+
+@pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
+@pytest.mark.parametrize("n", [1, 8, 64, 128, 256, 512, 4096, 8192, 32768])
+@pytest.mark.parametrize("rows", [1, 3, 19])
+@pytest.mark.parametrize("name", ["fft", "ifft"])
+def test_as_numpy(n, rows, name, dtype):
+    rng = np.random.default_rng(n + rows)
+    x = (rng.standard_normal((rows, n)) + 1j*rng.standard_normal((rows, n))).astype(dtype)
+    run, ref = getattr(fft, name), getattr(np.fft, name)
+    got, want = run(x), ref(x)
+    assert got.dtype == want.dtype == dtype
+    np.testing.assert_allclose(got, want, atol=(1e-5 if dtype is np.complex64 else 1e-13)*np.abs(want).max())
+    np.testing.assert_array_equal(run(x[-1]), got[-1]) # (alone, or among others)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.complex64, np.complex128, np.int16, np.bool_])
+@pytest.mark.parametrize("n,axis", [(None, 0), (None, 1), (256, -1), (64, 0), (100, 1), (512, -2)])
+@pytest.mark.parametrize("norm", [None, "ortho", "forward"])
+def test_numpys_arguments(rng, dtype, n, axis, norm):
+    x = (100*rng.standard_normal((128, 300, 2))).astype(dtype)[..., 0]
+    if np.iscomplexobj(x):
+        x = x + 1j*x[::-1]
+    for name in ("fft", "ifft"):
+        got, want = getattr(fft, name)(x, n, axis, norm), getattr(np.fft, name)(x, n, axis, norm)
+        assert got.dtype == want.dtype and got.shape == want.shape
+        np.testing.assert_allclose(got, want, atol=(1e-5 if want.dtype == np.complex64 else 1e-12)*np.abs(want).max())
+
+
+def test_what_numpy_refuses_is_refused():
+    for bad in (lambda f: f.fft(np.zeros(0)), lambda f: f.fft(np.zeros(64), 0), lambda f: f.ifft(np.zeros(64), norm="no")):
+        with pytest.raises(ValueError):
+            bad(fft)
+
+
+@pytest.mark.parametrize("n,hop,rows", [(64, 48, 1), (512, 384, 7), (96, 80, 3), (256, 192, 0)])
+def test_fft_hops_is_fft_rows_of_the_hops(rng, n, hop, rows):
+    x = (rng.normal(size=1000*4) + 1j*rng.normal(size=1000*4)).astype(np.complex64)
+    want = np.stack([x[r*hop:r*hop + n] for r in range(rows)]) if rows else np.zeros((0, n), np.complex64)
+    np.testing.assert_allclose(fft.fft_hops(x, n, hop, rows), fft.fft(want) if rows else want, atol=1e-3)
+
+
+@pytest.mark.parametrize("m", [32, 64, 512])
+def test_ifft_bins_against_numpy(rng, m):
+    n, rows, first, keep = 1024, 5, m//8, m//2
+    cplx = lambda *shape: (rng.normal(size=shape) + 1j*rng.normal(size=shape)).astype(np.complex64)
+    X, ramp, turn = cplx(rows, n), cplx(keep), cplx(rows)
+    bins, mask = rng.integers(0, n, m), rng.random(m).astype(np.float32)
+    want = np.fft.ifft(X[:, bins]*mask, axis=-1)[:, first:first + keep]*ramp[None, :]*turn[:, None]
+    got = fft.ifft_bins(X, bins, mask, first, ramp, turn)
+    assert got.dtype == np.complex64
+    np.testing.assert_allclose(got, want, atol=1e-4*np.max(np.abs(want)))
+
+@pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
+@pytest.mark.parametrize("shape,axis", [((3, 256), -1), ((256, 3), 0), ((2, 100), -1), ((512,), -1)])
+@pytest.mark.parametrize("norm", [None, "ortho"])
+def test_out_takes_the_result(dtype, shape, axis, norm):
+    rng = np.random.default_rng(0)
+    x = (rng.standard_normal(shape) + 1j*rng.standard_normal(shape)).astype(dtype)
+    for f in (fft.fft, fft.ifft):
+        want = f(x, axis=axis, norm=norm)
+        out = np.empty(want.shape, want.dtype)
+        assert f(x, axis=axis, norm=norm, out=out) is out
+        np.testing.assert_array_equal(out, want)
+        over = x.copy() # (onto the input itself)
+        f(over, axis=axis, norm=norm, out=over)
+        np.testing.assert_array_equal(over, want)
+        strided = np.empty(want.shape[:-1] + (2*want.shape[-1],), want.dtype)[..., ::2]
+        f(x, axis=axis, norm=norm, out=strided)
+        np.testing.assert_array_equal(strided, want)
+
+def test_out_of_another_shape_or_dtype_is_refused():
+    x = np.ones(256, np.complex64)
+    for out in (np.empty(128, np.complex64), np.empty(256, np.complex128)):
+        with pytest.raises(ValueError):
+            fft.fft(x, out=out)
+
+@pytest.mark.parametrize("n", [32, 256]) # (numpy, kernel)
+def test_hops_and_bins_into_a_held_array(n):
+    rng = np.random.default_rng(0)
+    c64 = lambda *s: (rng.standard_normal(s) + 1j*rng.standard_normal(s)).astype(np.complex64)
+    x = c64(4*n)
+    X = fft.fft_hops(x, n, n//2, 5)
+    out = np.empty_like(X)
+    assert fft.fft_hops(x, n, n//2, 5, out=out) is not None
+    np.testing.assert_array_equal(out, X)
+    args = X, np.arange(n//2, dtype=np.int64)*2, np.ones(n//2, np.float32), 3, c64(n//4), c64(5)
+    if fft.kernel_takes(n//2) or n == 32:
+        want = fft.ifft_bins(*args)
+        got = np.empty_like(want)
+        fft.ifft_bins(*args, out=got)
+        np.testing.assert_array_equal(got, want)

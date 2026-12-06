@@ -3,6 +3,7 @@ from collections import namedtuple
 
 import numpy as np
 from pysdrlib import units
+from ....math.fft import fft, ifft
 
 Channel = namedtuple("Channel", "front Fs decimation delay settle")
 
@@ -123,7 +124,7 @@ class Signal:
 
         spectrum: np.fft.fft of `_whole(samps)`, when the caller has it (a survey: one for all its signals)"""
         from ....sync.rate import find_baud
-        X = np.fft.fft(_whole(samps)) if spectrum is None else spectrum
+        X = fft(_whole(samps)) if spectrum is None else spectrum
         x, Fs = self._baseband(X)
         if len(x) < 512:
             return None
@@ -144,7 +145,7 @@ class Signal:
         passed = 0.55*self.width # `channel`'s selection: half the amplitude at 0.65 widths, over a 0.2 width transition
         stop = max(min(0.75*self.width, 0.5*m*self.Fs/n), passed + 1e-9)
         w = 0.5*(1 + np.cos(np.pi*np.clip((np.abs(f) - passed)/(stop - passed), 0.0, 1.0)))
-        x = np.fft.ifft(X[(k0 + off).astype(np.int64) % n]*w)*(m/n)
+        x = ifft(X[(k0 + off).astype(np.int64) % n]*w)*(m/n)
         return x.astype(np.complex64), m*self.Fs/n
 
     def describe(self):
