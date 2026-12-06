@@ -1,7 +1,7 @@
 """A stream followed: its signals surveyed as it goes, identified in the background, and received
 
     with rp.analysis.Monitor(Fs, "out", cf=cf, live=True) as mon:   # `rpps monitor`
-        for block in device(65536):
+        for block in device(65536).threaded(drop=True):   # (reading apart from the processing)
             mon.feed(block.data)
 
 Which file does what: `monitor` (the stream, the survey into the signals file), `ask` (what each signal is),
@@ -22,6 +22,15 @@ may have been quiet).
 **Received.** Each signal with a profile has a receiver (rp.profile.Receiver), which starts from a little before where
 the signal was first seen (LEAD), as far back as the samples are held, and stops when it is gone. One that gives nothing
 good for `stale` seconds is identified again (its mode may have changed).
+
+**Any rate, to 100 MS/s.** Reading is a thread of its own (`rpps monitor`: QUEUE seconds ahead, then a radio's blocks are
+dropped and counted, not waited for), blocks are BLOCK seconds long. The survey (in a thread too) reads the newest
+SURVEY_SAMPLES samples of each look and holds the frames of several; its FFT size follows BIN_HZ up to MAX_NFFT (32768 points
+at 100 MS/s, 3 kHz bins). Identify is given each signal cut out of the backlog (`channels.narrow`: one FFT bank pass for
+all asked at a time, in a thread; the signal at baseband, at its own rate, `shift` putting the answer back where the
+stream has it). Receivers are cut from the stream by one bank of the Receiver's (rpps.profile.shared, in a thread of its
+own, BANK_WIDTH narrowest), and are given what came before their signal was identified up to BACKLOG_SAMPLES (a wide
+stream's is a transform of all of it).
 
 **Which, when not all can be.** No more than `max_signals` are received. A radio's receivers run below its stream, and
 identify below them (NICE, settings.receive.NICE); while receivers lose samples anyway, one fewer is received (PACE,

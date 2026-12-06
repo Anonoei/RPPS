@@ -274,6 +274,14 @@ class Finder:
                 if held >= 2:
                     self._refit_now()
 
+    def gap(self):
+        """Samples were left out here: the next ones start a new frame"""
+        self._raw = np.zeros(0, np.complex64)
+
+    def need(self):
+        """The newest samples that make all the frames held: what a step needs of a longer stretch"""
+        return (self.frames - 1)*self.hop + self.nfft
+
     def level(self, offset, width):
         """The band's mean over the floor [dB] in the frames now held, offset +- width/2 [Hz from the centre]; None
         before the floor is fitted"""

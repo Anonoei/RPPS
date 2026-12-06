@@ -86,6 +86,13 @@ receives fewer, and lets them back once it has kept up (`settings.monitor.PACE`,
 matter with `"priority"` on a signal in `out/signals.json`, at any time: the higher are identified and received first
 and given up last (0 where not given). The same order decides under `--max`.
 
+The stream is read in a thread of its own, so a radio is never waiting for the processing (up to 100 MS/s); the end of a
+run says how many samples were lost, if any. Each signal is cut out of the stream for identify and for its receiver, so
+what a process gets is the signal's own few hundred kilosamples a second. A receiver is given what came before its
+signal was identified only up to `settings.monitor.BACKLOG_SAMPLES` (a second of 100 MS/s is 800 MB): a wide stream's
+receivers start nearer to now. The survey reads at most `SURVEY_SAMPLES` of each look, which at 100 MS/s a signal that is on only
+briefly can fall between; one that is on most of the time is found as at any rate.
+
 ## Reading a profile
 
 A profile is numbered steps. A step is **found** (a definition covers it), a **guess** (`?`: a blind find), or

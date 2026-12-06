@@ -99,7 +99,7 @@ class Receivers:
             found = self.receiver.remove(key)
             self.count(entry)
         track.before = dict((entry(key) or {}).get("received", {}))
-        back = backlog.since(max(track.since - int(settings.monitor.LEAD*self.receiver.Fs), 0))
+        back = backlog.since(max(track.since - int(settings.monitor.LEAD*self.receiver.Fs), position - settings.monitor.BACKLOG_SAMPLES, 0))
         self.receiver.add(key, demod, backlog=back)
         track.demod, track.good, track.grew, track.told = demod, 0, position, False
         self.names[key] = f"{key} {units.format(((self.receiver.cf or 0.0) + demod['offset']), 'Hz', precision=4, prefix='M')} {demod['profile']}"

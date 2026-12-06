@@ -19,7 +19,7 @@ runs on a device) are received together, a process a group; the others as before
 signal differs from one of its own: its messages' positions are those of the pass that gave them, and a backlog reaches
 back no further than its group has been receiving (a new group: all of it).
 
-A stream of settings.receive.BANK_RATE or more is split once (rpps.profile.shared): a signal whose channel can be cut
+A stream is split once (rpps.profile.shared): a signal whose channel can be cut
 out BANK_D times narrower is sent its channel alone, from a filter bank all of them share; its status says
 "decimated". Its messages' samples are still of the stream fed, on a grid of that many; its filtering differs a little
 from a Decoder's own.
@@ -338,7 +338,7 @@ class Receiver:
         self.status[key]["from"] = self.position - n
         if cut is not None:
             if self._bank is None:
-                self._bank = shared.Shared(self.Fs)
+                self._bank = shared.Banked(self.Fs)
                 self._bank._start(self.position)
             elif not len(self._bank): # (nothing was fed to it while it had no signal)
                 self._bank._start(self.position)
@@ -411,8 +411,11 @@ class Receiver:
             for key in self._bank.keys():
                 if key not in self._signals: # (one that failed)
                     self._bank.remove(key)
-            for key, item in self._bank.feed(x, self.position).items():
+            items, lost = self._bank.feed(x, self.position, drop=self.drop)
+            for key, item in items:
                 self._channel(key, item)
+            if lost: # (a radio's: the bank is behind; its signals lose the block, and the bank starts over where it goes on)
+                self._dropped(self._bank.keys(), len(x))
         for key, (p, inbox) in self._signals.items():
             if banked and key in self._bank:
                 continue
@@ -539,7 +542,7 @@ class Receiver:
 
     def _end(self, key):
         if self._bank is not None and key in self._bank:
-            if len((item := self._bank.remove(key))[1]):
+            for item in self._bank.remove(key):
                 self._channel(key, item)
         if key not in self._signals: # (its process ended just now)
             return
@@ -586,8 +589,9 @@ class Receiver:
                 self._closing[key] = [p, inbox, [None] if i == 0 else [], None]
             self._groups.remove(g)
         if self._bank is not None:
-            for key, item in self._bank.flush().items():
+            for key, item in self._bank.flush():
                 self._channel(key, item)
+            self._bank.close()
             self._bank = None
         for key in list(self._signals):
             self._end(key)

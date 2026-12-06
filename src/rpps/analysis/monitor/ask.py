@@ -2,12 +2,13 @@
 import multiprocessing
 import os
 import signal
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
 
 from .. import settings
 from ...profile.ring import InPieces
 from ..identify.capture._jobs import processes
 from ..signalfile import SignalFile
+from .channels import narrow
 from .tracks import ranked
 
 # ---- in the processes
@@ -25,14 +26,24 @@ def _start(paths, effort, nice):
 def _ready():
     from .. import identify # noqa: F401
 
-def _identify(entry, samples, Fs, cf, kw):
-    """One signal of the samples -> the signals file's entries for it (split carriers: several)"""
+def _shifted(entry, shift):
+    """The entry with its frequencies [Hz from the centre] `shift` more: it was read in a channel of the stream"""
+    if not shift:
+        return entry
+    out = {**entry, "offset": entry["offset"] + shift}
+    if isinstance(entry.get("demod"), dict) and "offset" in entry["demod"]:
+        out["demod"] = {**entry["demod"], "offset": entry["demod"]["offset"] + shift}
+    return out
+
+def _identify(entry, samples, Fs, cf, kw, shift=0.0):
+    """One signal of the samples -> the signals file's entries for it (split carriers: several). The samples may be the
+    signal's channel of the stream (Fs, cf its own), `entry` and the answer then differ by `shift` from the stream's"""
     from ...source import Memory
     f = SignalFile({"file": "stream", "Fs": Fs, "cf": cf}, [entry])
     f.identify(source=Memory(samples, Fs=Fs, cf=cf), save=False, jobs=1, **kw)
-    return f.signals
+    return [_shifted(s, shift) for s in f.signals]
 
-def _try(offset, samples, Fs, cf, known):
+def _try(offset, samples, Fs, cf, known, shift=0.0):
     """The first of the demods `known` that reads the signal at `offset` of the samples, there; None"""
     from ...profile import Decoder
     for d in known:
@@ -44,8 +55,17 @@ def _try(offset, samples, Fs, cf, known):
             continue
         good = sum(m.crc_ok is not False for m in msgs)
         if good >= settings.monitor.TRIAL_GOOD and good > len(msgs) - good:
-            return d
+            return {**d, "offset": d["offset"] + shift}
     return None
+
+def _pass(job, future):
+    """The result of `job` is `future`'s too"""
+    if job.cancelled():
+        future.cancel()
+    elif (err := job.exception()) is not None:
+        future.set_exception(err)
+    else:
+        future.set_result(job.result())
 
 # ---- in the monitor
 
@@ -60,6 +80,7 @@ class Identifier:
         self.Fs, self.cf, self.capture, self.kw = Fs, cf, capture, kw
         self.jobs = processes(int(jobs), capture*Fs)
         self.known = [] # demods (but their offset) whose receivers have given something good
+        self.cutter = ThreadPoolExecutor(1, "rpps-cut") # (the channels asked are cut apart from the stream, one burst at a time)
         method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
         had = {v: os.environ.get(v) for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
         for v in had:
@@ -128,7 +149,7 @@ class Identifier:
             return
         trying = any(t.trial is not None for t in self.tracks.values())
         asked = sum(t.job is not None for t in self.tracks.values())
-        samples = None
+        go = [] # (id, the demods to try on it): what is asked now
         order = sorted(ranked(want, entry), key=lambda k: (self.tracks[k].answers, self.tracks[k].trials)) # (the untried first)
         for key in order:
             track, e, todo = self.tracks[key], entry(key), want[key]
@@ -138,17 +159,43 @@ class Identifier:
                 todo = []
             if not todo and (asked >= self.jobs or not self._due(track, e, position)):
                 continue
-            if samples is None:
-                samples = backlog.since(max(position - int(self.capture*self.Fs), 0))
-            if len(samples) < settings.monitor.LEAST:
-                return
+            go.append((key, todo))
             if todo:
-                track.tried, track.trials, track.tried_at = len(self.known), track.trials + 1, position
-                track.trial = self.tries.submit(_try, e["offset"], InPieces(samples), self.Fs, self.cf, todo)
                 trying = True
             else:
-                track.job = self.pool.submit(_identify, dict(e), InPieces(samples), self.Fs, self.cf, self.kw)
                 asked += 1
+        start = max(position - int(self.capture*self.Fs), 0)
+        if not go or backlog.count(start) < settings.monitor.LEAST:
+            return
+        items = []
+        for key, todo in go:
+            track, e = self.tracks[key], entry(key)
+            if todo:
+                track.tried, track.trials, track.tried_at = len(self.known), track.trials + 1, position
+            items.append((key, todo, dict(e), Future())) # (answered when its channel is cut: the stream goes on)
+            if todo:
+                track.trial = items[-1][3]
+            else:
+                track.job = items[-1][3]
+        self.cutter.submit(self._send, items, backlog.pieces(start))
+
+    def _send(self, items, blocks):
+        """Send each of the items (id, the demods to try, its entry, its future) to a process: its own channel of the blocks"""
+        try:
+            cut = narrow(self.Fs, blocks, {k: (e["offset"], e["width"]) for k, _, e, _ in items})
+            for key, todo, e, future in items:
+                Fs, y = cut[key]
+                cf, shift, samples = self.cf + e["offset"], e["offset"], InPieces(y)
+                e = _shifted(e, -shift)
+                if todo:
+                    job = self.tries.submit(_try, e["offset"], samples, Fs, cf, todo, shift)
+                else:
+                    job = self.pool.submit(_identify, e, samples, Fs, cf, self.kw, shift)
+                job.add_done_callback(lambda j, f=future: _pass(j, f))
+        except BaseException as err:
+            for _, _, _, future in items:
+                if not future.done():
+                    future.set_exception(err)
 
     def answers(self, position, entry, wait=False):
         """Take what has been found into the file (wait: all that was asked)"""
@@ -191,5 +238,7 @@ class Identifier:
             self.tell("identified", mine, profile=s["demod"].get("profile"), unsolved=s["demod"].get("unsolved"))
 
     def close(self, wait):
+        if self.cutter is not None:
+            self.cutter.shutdown(wait=wait, cancel_futures=True)
         for pool in (self.tries, self.pool):
             pool.shutdown(wait=wait, cancel_futures=True)

@@ -24,6 +24,10 @@ class Backlog:
         while self._blocks and self._held - len(self._blocks[0]) >= self.keep:
             self._held -= len(self._blocks.popleft())
 
+    def count(self, position):
+        """How many samples from stream position `position` on are held"""
+        return max(min(self._held, self._end - position), 0)
+
     def since(self, position):
         """The samples from stream position `position` on (what is still held of them); only their blocks are copied"""
         n = max(min(self._held, self._end - position), 0)
@@ -36,3 +40,18 @@ class Backlog:
         if not blocks:
             return np.zeros(0, np.complex64)
         return np.concatenate(blocks[::-1])[have - n:]
+
+    def pieces(self, position):
+        """[the blocks] that hold the samples from stream position `position` on, in order, the first cut at it (nothing joined, nothing
+        copied: a list to work on while the stream goes on)"""
+        n = max(min(self._held, self._end - position), 0)
+        blocks, have = [], 0
+        for x in reversed(self._blocks):
+            if have >= n:
+                break
+            blocks.append(x)
+            have += len(x)
+        blocks = blocks[::-1]
+        if blocks:
+            blocks[0] = blocks[0][have - n:]
+        return blocks

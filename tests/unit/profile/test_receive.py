@@ -205,7 +205,6 @@ def test_an_array_sent_in_pieces_arrives_as_the_array(n):
 @pytest.fixture
 def low(monkeypatch):
     """The bank for the tests' 8 MS/s (a signal of 1 MBd: decimated by 4 or less)"""
-    monkeypatch.setattr(settings.receive, "BANK_RATE", 1e6)
     monkeypatch.setattr(settings.receive, "BANK_D", 1)
     monkeypatch.setattr(settings.receive, "BANK_N", 1 << 12)
     monkeypatch.setattr(settings.receive, "BLOCK", 0.002)
@@ -243,6 +242,47 @@ def test_a_channel_added_late_continues_from_its_backlog(low):
     assert start//c.D - 100 <= first <= start//c.D
     skip = 2000 # (the filter's start)
     np.testing.assert_allclose(got[skip:], want[first + skip:first + len(got)], atol=2e-3)
+
+def test_the_bank_in_its_thread_gives_what_the_bank_gives_a_gap_and_a_removal_included(low):
+    x = tones(200_000)
+    cs = {1: shared.Cut(1e6, 200e3, 8, 1 << 12), 2: shared.Cut(-1e6, 200e3, 8, 1 << 12)}
+    plain, threaded = shared.Shared(Fs), shared.Banked(Fs)
+    for b in (plain, threaded):
+        for k, c in cs.items():
+            b.add(k, c)
+    got = {id(b): {1: [], 2: []} for b in (plain, threaded)}
+
+    def take(b, items):
+        for key, (at, y) in items:
+            got[id(b)][key].append((at, y))
+    for i in range(0, 100_000, 7000):
+        take(plain, plain.feed(x[i:i + 7000], i).items())
+        take(threaded, threaded.feed(x[i:i + 7000], i)[0])
+    tail = [(1, plain.remove(1))], [(1, item) for item in threaded.remove(1)]
+    take(plain, tail[0])
+    take(threaded, tail[1])
+    for i in range(100_000, 200_000, 7000): # (a gap before the first: the bank starts over)
+        take(plain, plain.feed(x[i:i + 7000], i + 70_000).items())
+        take(threaded, threaded.feed(x[i:i + 7000], i + 70_000)[0])
+    take(plain, plain.flush().items())
+    take(threaded, threaded.flush())
+    threaded.close()
+    for key in (1, 2):
+        want, have = got[id(plain)][key], got[id(threaded)][key]
+        assert [a for a, _ in joined_runs(want)] == [a for a, _ in joined_runs(have)]
+        for (_, w), (_, h) in zip(joined_runs(want), joined_runs(have)):
+            np.testing.assert_array_equal(w, h)
+
+def joined_runs(parts):
+    """[(index, samples)] with the runs that follow each other joined"""
+    out = []
+    for at, y in parts:
+        if len(y):
+            if out and out[-1][0] + len(out[-1][1]) == at:
+                out[-1] = (out[-1][0], np.concatenate((out[-1][1], y)))
+            else:
+                out.append((at, y))
+    return out
 
 def test_signals_through_the_bank_as_their_own_decoders_give(two, low, tmp_path): 
     x, _ = two

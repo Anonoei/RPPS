@@ -45,9 +45,10 @@ class receive: # rpps.profile.receive
     BLOCK = 0.02       # Seconds of samples a signal's decoder gathers after its front end (rp.profile.Decoder(gather=))
     STATUS_BLOCKS = 16 # Blocks between a signal's counts
     # A wideband stream's channels are cut out once, by a filter bank in the parent (rpps.profile.shared):
-    BANK_RATE = 40e6   # ... a stream of at least this rate [S/s]
     BANK_D = 8         # ... a signal whose channel can be decimated this much
-    BANK_N = 1 << 15   # ... the bank's transform length (the narrowest channel: 80 Fs / BANK_N Hz)
+    BANK_WIDTH = 8e3   # ... its narrowest channel [Hz]: the bank's transform length is the one whose skirt fits it (80 Fs / n)
+    BANK_SECONDS = 1.0 # ... its thread may be this far behind the stream before a radio's blocks are dropped (a file's waits)
+    BANK_N = None      # ... or this transform length (a power of two) instead
     PIECE = 1 << 17    # Samples of a large array sent to a process at a time (rpps.profile.ring.InPieces)
     NICE = 5           # A radio's: how far below the process feeding them the signals run (os.nice)
     # No process is started that memory doesn't hold (measured: 40 to 110 MB of its own, DVB-S to LTE, before codes it

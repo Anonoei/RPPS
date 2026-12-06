@@ -558,6 +558,15 @@ def add_rx(sub):
     _options(p_rx)
     p_rx.set_defaults(fn=cmd_rx)
 
+def _read(src, block, mon):
+    """The blocks of a source, read in a thread of their own: the processing is never what the source waits for. A radio's queue
+    holds settings.monitor.QUEUE seconds, and drops what comes past that (counted in the stream's `dropped`); a file's waits"""
+    from rpps.analysis import settings
+    s = settings.monitor
+    n = int(block or max(1 << 16, 4096*round(s.BLOCK*src.Fs/4096)))
+    return src(n).threaded(depth=max(2, int(s.QUEUE*src.Fs/n)), drop=mon.live)
+
+
 def cmd_monitor(args):
     """Follow a capture or a radio (rp.analysis.Monitor): its signals surveyed as it goes, identified in the background
     and received; --out holds signals.json (edit it as it runs), a folder a signal and status.jsonl"""
@@ -614,7 +623,7 @@ def cmd_monitor(args):
         return 1
     try:
         on_block = getattr(args, "on_block", None) # (what `rpps extcap` sets: the spectrum)
-        for block in src(args.block):
+        for block in _read(src, args.block, mon):
             found = mon.feed(block.data, start=block.meta.pos)
             if on_block is not None:
                 on_block(block, sink, mon.present)
@@ -652,6 +661,8 @@ def cmd_monitor(args):
         say(line)
     air, took = mon.position/mon.Fs, time.monotonic() - t0
     say(f"{air:.3g} s of samples in {took:.3g} s ({air/max(took, 1e-9):.2g}x real time)")
+    if (lost := src.stream.dropped) and mon.position:
+        say(f"{lost:,} samples lost ({lost/(lost + mon.position):.2%}): the radio's, or blocks the processing was too far behind to take")
     return 130 if stopped and args.device is None else 0
 
 def add_monitor(sub):
@@ -667,7 +678,7 @@ def add_monitor(sub):
     p.add_argument("--capture", type=_time, help="seconds of a signal it is identified from (default: 1)")
     p.add_argument("--stale", type=_time, help="seconds of nothing good before identifying again, 0: never (default: 10)")
     p.add_argument("--blind", action="store_true", help="also the blind tools where no definition fits (slower)")
-    p.add_argument("--block", type=_count, default=1 << 16, help="samples per block (default: 65536)")
+    p.add_argument("--block", type=_count, default=None, help="samples per block (default: settings.monitor.BLOCK seconds of the stream, 65536 samples at least)")
     p.add_argument("--status", action="store_true", help="each signal's counts as it goes")
     p.add_argument("--gpu", action="store_true", help="receive signals of one profile together on a GPU where they can be")
     _options(p, search=True)

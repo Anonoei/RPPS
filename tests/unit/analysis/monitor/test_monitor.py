@@ -171,9 +171,10 @@ class _Answers:
     def __init__(self, *demods):
         self.demods, self.asked = list(demods), 0
 
-    def submit(self, fn, entry, *a):
+    def submit(self, fn, entry, samples, rate, cf, kw, shift):
+        from rpps.analysis.monitor.ask import _shifted
         job = Future()
-        job.set_result([{**entry, "demod": self.demods[min(self.asked, len(self.demods) - 1)]}])
+        job.set_result([_shifted({**entry, "demod": self.demods[min(self.asked, len(self.demods) - 1)]}, shift)]) # (as `_identify` answers)
         self.asked += 1
         return job
 
@@ -231,7 +232,7 @@ def test_a_failed_trial_is_repeated(tmp_path, monkeypatch):
     asked = []
 
     class Tries(_Answers):
-        def submit(self, fn, offset, samples, rate, cf, known):
+        def submit(self, fn, offset, samples, rate, cf, known, shift):
             asked.append(mon.position/Fs)
             job = Future()
             job.set_result(None)
@@ -261,8 +262,94 @@ def test_monitor_command_and_the_file_as_edited(tmp_path, capsys):
     assert main(run) == 0 # what an earlier run knows, and what was skipped, hold
     assert not [e for e in lines(out/"status.jsonl") if e["event"] in ("identified", "receiving")]
 
-def test_the_survey_has_bins_no_wider_than_2_khz_up_to_8192_points(tmp_path):
+def test_the_survey_has_bins_no_wider_than_2_khz_up_to_32768_points(tmp_path):
     # (a 9 kHz signal at 16 MS/s is two 3.9 kHz bins of a 4096-point FFT: its box came out 20 kHz wide and identification failed on it)
     from rpps.analysis.monitor.monitor import survey_nfft
     nfft = lambda Fs: rp.analysis.Monitor(Fs, tmp_path/str(int(Fs))).finder.nfft
-    assert [nfft(Fs) for Fs in (1e6, 4e6, 8e6, 16e6, 32e6)] == [survey_nfft(Fs) for Fs in (1e6, 4e6, 8e6, 16e6, 32e6)] == [4096, 4096, 4096, 8192, 8192]
+    assert [nfft(Fs) for Fs in (1e6, 4e6, 8e6, 16e6, 32e6, 100e6)] == [survey_nfft(Fs) for Fs in (1e6, 4e6, 8e6, 16e6, 32e6, 100e6)] == [4096, 4096, 4096, 8192, 16384, 32768]
+
+# ---- each signal cut out of the stream, the survey reads the newest frames only
+
+@pytest.fixture
+def wide(monkeypatch):
+    from rpps.analysis import settings as a
+    from rpps.profile import settings as p
+    monkeypatch.setattr(p.receive, "BANK_D", 2)
+    monkeypatch.setattr(p.receive, "BANK_WIDTH", 2e5)
+
+def test_a_wide_stream_gives_identify_each_signals_own_channel_and_the_answer_is_the_streams(tmp_path, wide):
+    a = burst("ccsds/tm_rs", 1.5, 0)
+    y = capture(3.0, [(a, A, 0.0), (burst("ccsds/tm_rs", 2.0, 1), B, 0.5)])
+    sent = []
+    from rpps.analysis.monitor import ask
+    real = ask.Identifier.ask
+    def spy(self, position, backlog, entry, settled=True):
+        n = len(sent)
+        real(self, position, backlog, entry, settled)
+        sent.extend((k, t.job) for k, t in self.tracks.items() if t.job is not None and (k, t.job) not in sent)
+        return None
+    ask.Identifier.ask = spy
+    try:
+        mon, events = follow(y, tmp_path)
+    finally:
+        ask.Identifier.ask = real
+    for offset in (A, B):
+        got = received(mon, events, offset)
+        assert got and got[0][1] == "ccsds/tm_rs", got
+    assert {round(e["demod"]["offset"]/1e5) for e in mon.file.signals if e.get("demod", {}).get("profile")} == {round(A/1e5), round(B/1e5)}
+
+def test_the_survey_reads_the_newest_frames_of_a_look_only(tmp_path, wide):
+    mon = rp.analysis.Monitor(Fs, tmp_path)
+    assert mon._need == mon.finder.need() # (8 MS/s: a look is under the budget, all of it is read)
+    seen = []
+    real = mon.finder.step
+    mon.finder.step = lambda x: (seen.append(len(x)), real(x))[1]
+    y = capture(1.0, [(burst("ccsds/tm_rs", 0.8, 0), A, 0.0)])
+    for i in range(0, len(y), 65536):
+        mon.feed(y[i:i + 65536])
+    mon.close()
+    assert seen and max(seen) <= mon._need
+
+def test_a_backlog_gives_its_blocks_cut_at_a_position_and_how_many_it_holds():
+    from rpps.analysis.monitor.backlog import Backlog
+    b = Backlog(100)
+    for i in range(4):
+        b.add(np.arange(i*30, i*30 + 30).astype(np.complex64))
+    assert (b.count(0), b.count(10), b.count(90), b.count(500)) == (120, 110, 30, 0) # (whole blocks held: the first has gone)
+    got = np.concatenate(b.pieces(70))
+    assert got.real.astype(int).tolist() == list(range(70, 120)) and np.array_equal(got, b.since(70))
+
+def test_channels_cut_a_tone_to_baseband_at_a_lower_rate():
+    from rpps.analysis.monitor.backlog import Backlog
+    from rpps.analysis.monitor.channels import narrow
+    fs, f = 40e6, 7.3e6
+    t = np.arange(int(0.1*fs))
+    x = (np.exp(2j*np.pi*(f + 3e3)/fs*t) + 0.3*np.exp(2j*np.pi*-9e6/fs*t)).astype(np.complex64)
+    b = Backlog(len(x))
+    for i in range(0, len(x), 1 << 20):
+        b.add(x[i:i + (1 << 20)])
+    got = narrow(fs, b.pieces(0), {1: (f, 40e3), 2: (-9e6, 40e3), 3: (0.0, fs/4)}) # (the third is a quarter of the stream wide)
+    assert set(got) == {1, 2, 3}
+    rate, y = got[1]
+    assert rate <= fs/32 and len(y) >= int(0.1*rate) - 8
+    spec = np.abs(np.fft.fft(y[len(y)//4:-len(y)//4]))
+    peak = np.fft.fftfreq(len(spec), 1/rate)[np.argmax(spec)]
+    assert abs(peak - 3e3) < 2*rate/len(spec) + 50
+
+@pytest.mark.parametrize("rate", [16e6, 32e6, 100e6])
+def test_a_narrow_signals_box_stays_near_its_width_at_every_rate(rate):
+    # (a 10 kHz signal read 20 kHz wide at 16 MS/s once, and was not identified: the box width is what the survey gives identify)
+    from rpps.analysis.monitor.monitor import survey_nfft
+    from rpps.analysis.spectrum.boxes import Finder
+    n = 1 << 22
+    r = np.random.default_rng(0)
+    w = r.standard_normal(n) + 1j*r.standard_normal(n)
+    f = np.fft.fftfreq(n, 1/rate)
+    sig = np.fft.ifft(np.fft.fft(w)*(np.abs(f - 1.3e6) < 5e3))
+    x = (0.15*w + 8*sig*0.5*3/np.sqrt(np.mean(np.abs(sig)**2))).astype(np.complex64)
+    finder = Finder(rate, nfft=survey_nfft(rate), frames=64, hold=0.0)
+    sv = None
+    for i in range(4):
+        finder.gap()
+        sv = finder.step(x[i*400_000:i*400_000 + finder.need()]) or sv
+    assert len(sv) == 1 and abs(sv[0].mid - 1.3e6) < 10e3 and 5e3 <= sv[0].width <= 20e3, [(b.mid, b.width) for b in sv]

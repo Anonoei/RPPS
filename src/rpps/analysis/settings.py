@@ -91,7 +91,15 @@ class monitor: # rpps.analysis.monitor
     NFFT = 4096        # The survey's FFT, at least: a wide capture has more (BIN_HZ)
     BIN_HZ = 2000.0    # The widest bin of the survey [Hz]: at 16 MS/s a 4096-point FFT has 3.9 kHz bins, a 9 kHz signal is 2 of them and its box
                        # comes out 20 kHz wide (identification then fails); 8192 points read it as 12 kHz and name it
-    MAX_NFFT = 8192    # ... as large as that gets: 16384 points at 16 MS/s take more than real time
+    MAX_NFFT = 32768   # ... as large as that gets: a look takes the frames it holds only (SURVEY_SAMPLES), so 100 MS/s costs 0.3 of real time
+    SURVEY_SAMPLES = 1 << 20 # A look reads this many samples at most, the newest (about 30 ms of work: at 100 MS/s 10 ms of the 100 a look has, at
+                       # 8 MS/s all of them); the survey holds the frames of several looks
+    CHANNEL = 2.0      # A signal is cut out of the stream for identify as this many times the box's width (a box is no more than the signal's skirt)
+    MAX_BANK = 1 << 21 # ... with a bank of transforms this long at most
+    BACKLOG_SAMPLES = 1 << 24 # The most a receiver is given of what came before its signal was identified (it is sent as it is: a second of
+                       # 100 MS/s is 800 MB, and a transform of all of it); a signal's own channel is cut for identify, whatever the rate
+    BLOCK = 0.02       # Seconds of samples a block of the stream holds, at least (a block of 65536 is 0.7 ms at 100 MS/s)
+    QUEUE = 2.0        # Seconds of the stream the reader may be ahead of the processing (a radio is read whatever the processing does)
     PERIOD = 0.1       # Seconds of the stream between looks at the survey
     HOLD = 2.0         # Seconds a signal not found again stays
     CAPTURE = 1.0      # Seconds of a signal before it is identified, and identified from

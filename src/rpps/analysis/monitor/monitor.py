@@ -1,6 +1,7 @@
 """The stream: its survey into the signals file, and the file itself"""
 import math
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -42,7 +43,8 @@ class Monitor:
         self.Fs, self.cf, self.live = float(Fs), float(cf or 0.0), bool(live)
         self.hold = s.HOLD if hold is None else float(hold)
         self.capture = s.CAPTURE if capture is None else float(capture)
-        seconds = self.capture + s.LEAD + (s.LIVE_MARGIN if live else s.MARGIN) if backlog is None else float(backlog)
+        # (identify takes `capture` seconds, cut to the signal; a receiver is given what came before it, as much as settings.monitor.BACKLOG_SAMPLES)
+        seconds = self.capture + s.MARGIN + min(s.LEAD + (s.LIVE_MARGIN if live else 0.0), s.BACKLOG_SAMPLES/self.Fs) if backlog is None else float(backlog)
         self.out, self.report = Path(out), report
         self.out.mkdir(parents=True, exist_ok=True)
         path = self.out/"signals.json"
@@ -55,6 +57,7 @@ class Monitor:
         nfft = survey_nfft(self.Fs)
         self.finder = Finder(self.Fs, nfft=nfft, cf=self.cf, frames=max(32, min(256, int(self.Fs/nfft/2))),
                              hold=0.0) # (signals are held here, by id)
+        self._need = min(self.finder.need(), max(s.SURVEY_SAMPLES, nfft)) # (a look reads this much: the window is filled over several)
         self.receiver = Receiver(self.Fs, cf=self.cf, out=self.out, packets=packets, drop=live, gpu=gpu)
         self.position = 0
         self.clock = time.monotonic
@@ -68,6 +71,9 @@ class Monitor:
                                    max_signals=max_signals, stale=stale*self.Fs, live=self.live)
         self._updated = -np.inf # where the survey was last looked at
         self._unseen = []       # blocks the survey has not had
+        self._unseen_n, self._skipped = 0, False
+        self._pending = None    # the survey being made in its thread
+        self._thread = ThreadPoolExecutor(1, "rpps-survey") # (the survey is made apart from the stream, at any rate; a file's is waited for)
         self._save()
 
     # ---- the stream
@@ -77,13 +83,11 @@ class Monitor:
         `meta.pos`; None: right after the last), so that what a radio lost is a gap and not a splice"""
         x = np.asarray(samples, np.complex64)
         self._unseen.append(x)
-        look = self.position - self._updated >= settings.monitor.PERIOD*self.Fs
-        if look: # (a step's boxes cost, as the file's checks do: only for a look)
-            self._edited()
-            if (sv := self.finder.step(np.concatenate(self._unseen))) is not None:
-                self._updated = self.position
-                self._look(sv)
-            self._unseen = []
+        self._unseen_n += len(x)
+        while len(self._unseen) > 1 and self._unseen_n - len(self._unseen[0]) >= self._need: # (the older would not be held)
+            self._unseen_n -= len(self._unseen.pop(0))
+            self._skipped = True
+        look = self._survey()
         # (identify and the receivers each block: bursts are short)
         ids = self.identifier
         ids.answers(self.position, self._entry) # (what is done first: its process is free for the next)
@@ -100,9 +104,37 @@ class Monitor:
             self._save()
         return found
 
+    def _survey(self):
+        """Take up a survey that has finished, and start one when it is time -> whether the file was looked at. A live wide
+        stream's survey runs in a thread of its own (the stream is not stood still for it); a file's is waited for"""
+        looked = self._survey_done(wait=False)
+        if self.position - self._updated < settings.monitor.PERIOD*self.Fs or self._pending is not None:
+            return looked
+        self._edited() # (a step's boxes cost, as the file's checks do: only for a look)
+        seen = np.concatenate(self._unseen)
+        if self._skipped or len(seen) > self._need:
+            seen = seen[-self._need:]
+            self.finder.gap()
+        self._unseen, self._unseen_n, self._skipped = [], 0, False
+        self._pending, self._updated = self._thread.submit(self.finder.step, seen), self.position
+        if not self.live: # (a file: what the survey finds does not depend on how fast the machine is)
+            return self._survey_done() or looked
+        return looked
+
+    def _survey_done(self, wait=True):
+        """Take up the survey made, if it is (wait: it is waited for) -> whether the file was looked at"""
+        if self._pending is None or not (wait or self._pending.done()):
+            return False
+        sv, self._pending = self._pending.result(), None
+        if sv is None:
+            return False
+        self._look(sv)
+        return True
+
     def close(self):
         """The stream's end: what was not identified yet is (from what is held; not a radio's), the receivers finish"""
         found = []
+        self._thread.shutdown(wait=True)
         if not self.live:
             while True:
                 self.identifier.ask(self.position, self.backlog, self._entry, settled=False)

@@ -180,6 +180,15 @@ what to use instead.
 - `carrier: mpower` takes `group`, the windows measured together.
 
 ### Changed
+- `rpps monitor` works up to 100 MS/s, one way at every rate. The stream is read in a thread of its own, apart from the
+  processing (`--block` is 0.02 s of the stream unless given; a radio's blocks are dropped and counted only when the
+  processing is `settings.monitor.QUEUE` seconds behind, and the end says how many samples were lost). The survey runs in
+  a thread and reads the newest `SURVEY_SAMPLES` samples of each look (FFT size follows `BIN_HZ`, up to 32768 points).
+  Identify and trials are given each signal's own channel (`monitor.channels`), not the stream: it was 800 MB a second of a
+  100 MS/s stream to each process. A receiver is given at most `BACKLOG_SAMPLES` of what came before. The receiver's shared
+  filter bank (`profile.shared`) serves every signal whose channel is `BANK_D` times narrower (no `BANK_RATE`), runs in a
+  thread of its own, and is sized for channels down to `settings.receive.BANK_WIDTH` (8 kHz; `BANK_N` is the old fixed
+  length, now optional): signals narrower than 244 kHz were not cut at 100 MS/s before and each took the whole stream.
 - A P25 phase 1 data unit is read to the next frame sync up to 864 symbols (was 360), so voice units fit: the last unit of a
   call runs on into what follows it, so `p25/channel` spends the first phase 2 third after a phase 1 call on it.
 - The identify `level` step gives dBm at the antenna when the receive context has a chain of known gain

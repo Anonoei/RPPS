@@ -2,6 +2,9 @@
 the parent, each signal's process given its own channel alone
 
 A channel's sample j is the input's sample j D (`Cut.D`), so a signal's messages are placed in the stream fed by D."""
+import queue
+import threading
+from concurrent.futures import Future
 from typing import NamedTuple
 
 import numpy as np
@@ -19,12 +22,17 @@ class Cut(NamedTuple):
     n: int
 
 
-def cut(demod, Fs):
-    """The channel of a signal the bank serves (what rp.profile.Decoder.from_demod takes), or None: a stream below
-    BANK_RATE, a channel decimated less than BANK_D times or too narrow for the bank, or one only a Decoder can tell"""
+def length(Fs):
+    """The transform length of the bank of a stream at `Fs`: settings.receive.BANK_N, or the power of two whose narrowest
+    channel is BANK_WIDTH (at most 2^21: a narrower one is not cut)"""
     s = settings.receive
-    if Fs < s.BANK_RATE:
-        return None
+    return int(s.BANK_N or min(1 << 21, 1 << max(12, int(np.ceil(np.log2(80*Fs/s.BANK_WIDTH))))))
+
+
+def cut(demod, Fs):
+    """The channel of a signal the bank serves (what rp.profile.Decoder.from_demod takes), or None: a channel decimated less than
+    BANK_D times or too narrow for the bank, or one only a Decoder can tell"""
+    s = settings.receive
     try:
         req = info(demod["profile"], baud=demod.get("baud"), **demod.get("params", {})).requires
     except Exception: # (the signal's own process says what is wrong with it)
@@ -32,7 +40,7 @@ def cut(demod, Fs):
     if req["baud"] is None or (demod.get("bw") is None and req["bw"] is None):
         return None
     width = max(demod.get("bw") or 0.0, req["bw"] or 0.0, (req["Fs"] or 0.0)/4)
-    bank = FFTBank(Fs, [], n=s.BANK_N)
+    bank = FFTBank(Fs, [], n=length(Fs))
     if width < bank.narrowest or width >= Fs:
         return None
     offset = float(demod.get("offset", 0.0))
@@ -50,7 +58,7 @@ class Shared:
     def _start(self, position):
         """A bank whose sample 0 is the stream's sample `origin`, a multiple of every decimation, holding nothing"""
         had = list(self._keys.items())
-        self.bank = FFTBank(self.Fs, [], n=settings.receive.BANK_N)
+        self.bank = FFTBank(self.Fs, [], n=length(self.Fs))
         self.origin = position - position % (self.bank.n//8)
         self._new = [np.zeros(position - self.origin, np.complex64)] if position > self.origin else []
         self._held = sum(len(a) for a in self._new)
@@ -110,6 +118,120 @@ class Shared:
             if len(got[k]):
                 out[key] = ((out[key][0], np.concatenate((out[key][1], got[k]))) if key in out else (at[key], got[k]))
         return out
+
+
+class Banked:
+    """`Shared` in a thread of its own: its transforms are most of the work of a wide stream (0.7 of its time at 100 MS/s), and the
+    thread that reads the stream does not wait for them. The same calls: `feed` gives back what the bank has finished since the
+    last call (in order, as `Shared.feed`'s), the rest wait for the thread where they need its answer (`add`, `remove`, `flush`)"""
+    def __init__(self, Fs):
+        self.bank = Shared(Fs)
+        self._keys = set()           # (here: the thread's own are the bank's)
+        self._in, self._out = queue.Queue(), queue.SimpleQueue()
+        self._ready = {}              # {key: [(index, samples)]}: finished, not given yet
+        self._thread = threading.Thread(target=self._run, daemon=True, name="rpps-bank")
+        self._thread.start()
+
+    def _run(self):
+        while (cmd := self._in.get()) is not None:
+            fn, args, future = cmd
+            try:
+                got = fn(*args)
+            except BaseException as e:
+                if future is None:
+                    self._out.put(e)
+                else:
+                    future.set_exception(e)
+                continue
+            if future is not None:
+                future.set_result(got)
+            elif got:
+                self._out.put(got)
+
+    def _ask(self, fn, *args):
+        future = Future()
+        self._in.put((fn, args, future))
+        return future.result()
+
+    def _collect(self):
+        while True:
+            try:
+                got = self._out.get_nowait()
+            except queue.Empty:
+                return
+            if isinstance(got, BaseException):
+                raise got
+            for key, item in got.items():
+                self._ready.setdefault(key, []).append(item)
+
+    @staticmethod
+    def _join(parts):
+        """[(index, samples)] in order, the runs that follow each other joined"""
+        out = []
+        for index, y in parts:
+            if not len(y):
+                continue
+            if out and out[-1][0] + len(out[-1][1]) == index:
+                out[-1] = (out[-1][0], np.concatenate((out[-1][1], y)))
+            else:
+                out.append((index, y))
+        return out
+
+    def _given(self):
+        out = [(key, item) for key, parts in self._ready.items() for item in self._join(parts)]
+        self._ready = {}
+        return out
+
+    @property
+    def origin(self):
+        return self.bank.origin
+
+    def __len__(self):
+        return len(self._keys)
+
+    def __contains__(self, key):
+        return key in self._keys
+
+    def keys(self):
+        return list(self._keys)
+
+    def _start(self, position):
+        self._ask(self.bank._start, position)
+
+    def add(self, key, c):
+        self._keys.add(key)
+        return self._ask(self.bank.add, key, c)
+
+    def remove(self, key):
+        """-> [(index, samples)]: what the channel finished and has not been given, and what it still held"""
+        self._keys.discard(key)
+        item = self._ask(self.bank.remove, key)
+        self._collect()
+        return self._join(self._ready.pop(key, []) + [item])
+
+    def feed(self, x, position, drop=False):
+        """The next samples (queued: a file's waits where the thread is more than BANK_SECONDS of blocks behind; drop: they
+        are not taken then) -> ([(key, (index, samples))] finished, whether x was dropped)"""
+        room = max(settings.receive.QUEUE, int(settings.receive.BANK_SECONDS*self.bank.Fs/max(len(x), 1)))
+        while self._in.qsize() > room and self._thread.is_alive():
+            self._collect()
+            if drop:
+                return self._given(), True
+            threading.Event().wait(0.002)
+        self._in.put((self.bank.feed, (x, position), None))
+        self._collect()
+        return self._given(), False
+
+    def flush(self):
+        got = self._ask(self.bank.flush)
+        self._collect()
+        for key, item in got.items():
+            self._ready.setdefault(key, []).append(item)
+        return self._given()
+
+    def close(self):
+        self._in.put(None)
+        self._thread.join(timeout=5.0)
 
 
 def backlog(Fs, c, x, start, origin, end):
