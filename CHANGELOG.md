@@ -9,7 +9,11 @@ what to use instead.
 ### Breaking
 - `signal.FFTBank(gpu=)`, and `analysis.identify.signals(gpu=)` with `rpps identify --gpu`, are gone: the host's bank
   is now faster than the GPU's.
-- pysdrlib 0.7.3 or newer is required.
+- pysdrlib 0.8.0 or newer is required, with its changes: a USRP B2xx is the `b210` driver, shared-memory channels
+  (`ShmSink`) and pysdrlib servers need the same release on both ends, and a gain in decibels is `units.dB(30)`.
+- `radio_io.capture_clean` (projects) has one clipping limit, `limit`, for the search and the capture; `final_limit`
+  is gone.
+- `radio_io.blocks` (projects) has no `timeout`: it is pysdrlib's `stream(stop=)`.
 - `rp.source.SigMFSink` is gone: `rp.source.Sink(fmt, "name.sigmf", Fs=..., cf=..., context=...)`, with
   `sink.annotate(...)` for annotations. The name needs a `.sigmf` suffix.
 - `rp.source.SigMF` reads with pysdrlib: `.meta` is pysdrlib's `Meta`, `.captures` are (first sample, frequency) pairs,
@@ -80,6 +84,10 @@ what to use instead.
 - The project scripts read their captures through `rp.source`, so any format an extension names, and SigMF, works.
 - The scripts' `--gain` (adsb, channel_watch, fm_rx, p25_monitor) also takes `30dB` or `auto`, and `--serial` /
   `--label` pick a local radio too.
+- `rp.source.Device(rx_gain=)` and `DeviceSink(tx_gain=)` take `pysdrlib.units.dB(30)`.
+- The project scripts' `--remote` is pysdrlib's: a host, `host:port` or an endpoint.
+- `--gain` of the reference tools, wide_survey and `examples/live_profile.py` also takes `30dB` or `auto`;
+  p25_monitor takes `--radio`, `--serial` and `--label`.
 - A `code_blocks` code type: a message segmented into code blocks, each with its own check and arguments.
 - An `encapsulation` resource: PDUs in packets that fill frames, fragmented where they do not fit.
 
@@ -203,9 +211,12 @@ what to use instead.
   "type" say so.
 - `rp.profile.Decoder` (and so `rpps rx signals.json`) takes a profile whose `requires` leaves out `Fs`, `bw` or
   `min_samples`, instead of failing with a `TypeError`. `rpps check` warns of a profile that says no `Fs` or `bw`.
+- `rp.source.Device` on a recording played back (pysdrlib's `file` driver) ends with a flushing block, so what the
+  stages hold comes out.
 - SigMF recordings with a `pysdrlib:gain` read at the wrong level.
 - `rp.source.Socket(scale=True)` did not centre unsigned formats (`cui8`).
 - The command line read `.cs16` and `.cu8` files as cf32 without `--fmt`.
+- The reference tools read a `--file` as cf32 whatever its extension said.
 - `projects/reference/polarization.py --record` did not record lost samples.
 - `close()` of a `p.rx(workers=...)` receiver ends every process: all but the first were killed after 2 s each.
 - Message positions (and so times) came early by what a receiver skipped before locking: symbol timing's gated

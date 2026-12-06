@@ -22,11 +22,18 @@ def khz(text):
 
 def mhz_range(text):
     """"118M-174M" -> (118.0, 174.0)"""
-    lo, hi = text.split("-")
-    return mhz(lo), mhz(hi)
+    lo, hi = units.parse_range(text, parse=_tuned)
+    return lo/1e6, hi/1e6
 
 seconds = units.parse_time                 # "20", "500ms", "5min"
 count = units.parse_count                  # "1M"
+
+def gain_fraction(text):
+    """A gain as a fraction of the radio's range, 0-1, for a tool that works in fractions alone (no dB, no auto)"""
+    g = units.parse_gain(text)
+    if not isinstance(g, float):
+        raise units.UnitError(f"expected a fraction of the gain range (0 to 1), not {text!r}")
+    return g
 db = units.parse_db                        # "10", "10dB"
 dbm = units.Quantity("a level such as -30 or -30dBm", "dBm", prefixes={})
 

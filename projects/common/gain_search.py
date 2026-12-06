@@ -24,7 +24,6 @@ from quantities import mhz  # noqa: E402
 import radio_io
 
 GAINS = tuple(round(g, 2) for g in np.linspace(0, 1, 21)) # gain fractions tried (about 4 dB apart on a HackRF, 3.8 on a B210)
-CLIP = 0.98 # |I| or |Q| above this is saturated
 NFFT = 2**14
 
 def _spectrum(x, Fs, cf):
@@ -56,7 +55,7 @@ def measure_x(x, cf, Fs, sig, vac):
     mv = (fr >= vac[0]) & (fr < vac[1]) & ~dc
     ps, pv = 10**(P[ms]/10), 10**(P[mv]/10)
     snr = 10*np.log10(max(ps.mean() - pv.mean(), 1e-12)/pv.mean())
-    clip = float(np.mean((np.abs(x.real) > CLIP) | (np.abs(x.imag) > CLIP)))
+    clip = radio_io.clipped(x)
     return SimpleNamespace(snr=float(snr), clip=clip, rms=float(np.std(x)), lines=_lines(fr, P, mv))
 
 def search(sdr, cf, Fs, sig, vac, gains=GAINS, verbose=True):

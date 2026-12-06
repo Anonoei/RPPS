@@ -604,9 +604,8 @@ def add_monitor(sub):
 
 def add_record(sub):
     """`rpps record` is `pysdrlib record`: its options, and what it does"""
-    from pysdrlib.file import record
-    record.add_arguments(sub)
-    sub.choices["record"].set_defaults(fn=record.run)
+    from pysdrlib import options
+    options.add_record_command(sub).set_defaults(fn=lambda args: args.run(args))
 
 def add_tx(sub):
     p_tx = sub.add_parser("tx", help="transmit data or packets with a profile into a sample file or out of a radio")

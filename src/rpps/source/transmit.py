@@ -10,14 +10,15 @@ or make the sink at the block's rate). Receive with rp.source.Device.
 import numpy as np
 
 from .. import base
-from .source import open_device, split_gain
+from .source import open_device, parse_gain
 
 class DeviceSink:
     """Transmit blocks with a pysdrlib device: `block >> sink`, `blocks >> sink`
 
     device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "radiohost/hackrf-0"), a
     `pysdrlib.Radio` or `DeviceInfo` (opened here, closed by `close()`), or a device you made (left open). cf, Fs: the transmit frequency and rate (None: the device's own).
-    tx_gain: the transmit gain as a fraction 0-1 of the device's range, or decibels ("30dB"). channel: the transmit channel. scale: multiplies
+    tx_gain: the transmit gain as a fraction 0-1 of the device's range, or decibels
+    (`pysdrlib.units.dB(30)` or "30dB"). channel: the transmit channel. scale: multiplies
     the samples (headroom: clipping at +-1 is the radio's). count: samples queued (fewer than were written when another
     thread closed the device or stopped its transmit stream during a `write`)"""
     def __init__(self, device, cf=None, Fs=None, tx_gain=None, channel=0, scale=1.0, **open_args):
@@ -34,13 +35,11 @@ class DeviceSink:
             self.sdr.set_tx_freq(cf, channel=channel)
         if Fs is not None:
             self.sdr.set_tx_sample_rate(Fs, channel=channel)
-        fraction, db = split_gain(tx_gain)
-        if tx_gain == "auto":
+        gain = parse_gain(tx_gain)
+        if isinstance(gain, str):
             raise ValueError('DeviceSink: "auto" finds a receive gain; give a fraction or decibels')
-        if fraction is not None:
-            self.sdr.set_tx_gain(fraction, channel=channel)
-        elif db is not None:
-            self.sdr.set_tx_gain_db(db, channel=channel)
+        if gain is not None:
+            self.sdr.set_tx_gain(gain, channel=channel)
         self.cf, self.Fs = self.sdr.get_tx_freq(channel=channel), self.sdr.get_tx_sample_rate(channel=channel)
         self.sdr.start_tx([channel])
         self.count = 0

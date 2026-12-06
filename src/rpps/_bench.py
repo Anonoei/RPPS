@@ -132,7 +132,7 @@ def formats(say=print, size=1 << 20):
     try:
         from .source.formats import pysdrlib
         pysdrlib()
-        from pysdrlib.base.convert import sample_format
+        from pysdrlib import sample_format
     except ImportError:
         return {}
     x = (_noise(np.random.default_rng(3), size)*np.float32(0.2)).astype(np.complex64)

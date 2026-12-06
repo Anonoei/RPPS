@@ -145,7 +145,7 @@ def test_an_old_pysdrlib_is_refused_by_name(monkeypatch):
     """A source refuses a pysdrlib older than it needs with the version and the fix, rather than giving samples """
     pysdrlib = pytest.importorskip("pysdrlib")
     monkeypatch.setattr(pysdrlib, "__version__", "0.7.0")
-    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.7\.3, this is 0\.7\.0"):
+    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.8\.0, this is 0\.7\.0"):
         rp.source.formats.get("cf32")
 
 def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path):
@@ -222,3 +222,11 @@ def test_sigmf_sink_description_and_frequency_edges(tmp_path):
     note = src.annotations[0]
     assert (note["core:freq_lower_edge"], note["core:freq_upper_edge"]) == (99.9e6, 100.1e6)
     src.close()
+
+def test_a_replayed_recording_ends_with_a_flush(tmp_path):
+    pysdrlib = pytest.importorskip("pysdrlib")
+    np.zeros(10000, np.complex64).tofile(tmp_path/"a.cf32")
+    sdr = pysdrlib.open("file", path=str(tmp_path/"a.cf32"), rate=1e6, realtime=False)
+    got = [(len(b), b.flush) for b in rp.source.Device(sdr)(4096)]
+    sdr.close()
+    assert got == [(4096, False), (4096, False), (1808, False), (0, True)]

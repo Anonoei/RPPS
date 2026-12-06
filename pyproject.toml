@@ -30,7 +30,7 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
 ]
 keywords = ["anonoei", "dsp", "sdr"]
-dependencies = ["numpy>=2.0", "pysdrlib>=0.7.3"]
+dependencies = ["numpy>=2.0", "pysdrlib>=0.8.0"]
 
 [project.optional-dependencies]
 viz = ["matplotlib"]

@@ -24,8 +24,8 @@ def source(args):
     if args.tcpiq:
         return rp.source.Device(f"tcpiq://{args.tcpiq}", cf=args.cf, Fs=args.fs, sample_format=args.format)
     if args.remote: # The server picks a radio that can tune and sample as asked (or the --radio kind)
-        sdr = pysdrlib.connect(args.remote, args.radio, reuse=True, program="rpps live_profile",
-                               need={"freq": args.cf, "rate": args.fs})
+        on = pysdrlib.targets.format_target(pysdrlib.targets.endpoint(args.remote), args.radio)
+        sdr = pysdrlib.open(on, reuse=True, program="rpps live_profile", need={"freq": args.cf, "rate": args.fs})
         return rp.source.Device(sdr, cf=args.cf, Fs=args.fs, rx_gain=args.gain)
     if args.radio is None:
         found = pysdrlib.discover() # attached here, then on $PYSDRLIB_SERVERS
@@ -75,7 +75,7 @@ def main():
                     help="--tcpiq sample format, SigMF's name (default ci16: int16 I and Q)")
     ap.add_argument("--cf", type=units.parse_hz, required=True, help="centre frequency [Hz], as 851M (for --tcpiq: what the stream is)")
     ap.add_argument("--fs", type=units.parse_hz, required=True, help="sample rate [samples/s], as 10M")
-    ap.add_argument("--gain", type=float, default=None, help="receive gain, a fraction 0-1 of the radio's range")
+    ap.add_argument("--gain", type=units.parse_gain, default=None, help="receive gain: a fraction 0-1 of the radio's range, decibels (30dB) or auto")
     ap.add_argument("--seconds", type=units.parse_time, default=None,
                     help="how much to capture and profile (default: what the profile reads, 7372800 samples)")
     ap.add_argument("--settle", type=units.parse_time, default=0.5,

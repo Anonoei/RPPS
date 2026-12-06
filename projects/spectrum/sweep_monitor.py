@@ -38,7 +38,7 @@ from rpps.math import percentile_filter
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
-from quantities import count, db, mhz, mhz_span, seconds  # noqa: E402
+from quantities import gain_fraction, count, db, mhz, mhz_span, seconds  # noqa: E402
 import radio_io  # noqa: E402
 import wide_survey  # noqa: E402
 
@@ -475,7 +475,7 @@ def make_handler(sw, page):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--lo", type=mhz, default=30.0, help="[Hz, as 409M]"); ap.add_argument("--hi", type=mhz, default=2000.0, help="[Hz, as 409M]")
-    ap.add_argument("--gain", type=float, help="fixed gain (a fraction 0-1 of the radio's range) instead of the highest non-clipping rung per tile")
+    ap.add_argument("--gain", type=gain_fraction, help="fixed gain (a fraction 0-1 of the radio's range) instead of the highest non-clipping rung per tile")
     radio_io.add_radio_args(ap)
     ap.add_argument("--tile", type=mhz, default=16.0, help="tile width [Hz, as 409M] (1-20); the sample rate follows unless --fs is given")
     ap.add_argument("--fs", type=mhz_span, default=0.0, help="sample rate [samples/s, as 8M] (within the radio's rates, default: tile / 0.8)")

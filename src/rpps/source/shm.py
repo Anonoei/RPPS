@@ -63,11 +63,11 @@ class ShmSink:
         cur = self._out.get(n)
         if cur is None:
             info = {k: v for k, v in self._info(n, m, parent).items() if v is not None}
-            out = ShmStream(self.full[n], Fs=Fs, cf=cf, capacity=self.capacity, directory=self.dir, **info)
+            out = ShmStream(self.full[n], rate=Fs, freq=cf, capacity=self.capacity, directory=self.dir, **info)
             cur = self._out[n] = [out, (Fs, cf), m.pos, m.stream.gen]
         elif cur[1] != (Fs, cf) or m.pos < cur[0].head + cur[2] or m.stream.gen != cur[3]:
             # A retune, or a stream that started over: a new generation, its indices from its first sample
-            cur[0].retune(Fs=Fs, cf=cf, **self._info(n, m, parent))
+            cur[0].retune(rate=Fs, freq=cf, **self._info(n, m, parent))
             cur[1:] = [(Fs, cf), m.pos, m.stream.gen]
         if len(x):
             cur[0].publish(np.ascontiguousarray(x, dtype=np.complex64), int(m.pos - cur[2]))

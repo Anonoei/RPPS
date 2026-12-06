@@ -18,6 +18,7 @@ import sys
 import time
 
 import numpy as np
+from pysdrlib import units
 from rpps.math import percentile_filter
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
@@ -45,17 +46,9 @@ def sweep(sdr, lo, hi, gain=None):
     while cf - STEP/2 < hi:
         cfs.append(cf); cf += STEP
 
-    def tiles():
-        if gain is not None:
-            radio_io.set_gain(sdr, gain) # a fixed, lower gain: at the ladder's high gains the HackRF makes broad plateaus around its tuned frequency that follow the tuning
-            yield from sdr.sweep(cfs, count=2**21)
-            return
-        for cf in cfs:
-            sdr.set_rx_freq(cf, flush=True)
-            sdr.find_gain(count=2**18, max_clip=1e-4, confirm=0) # the highest gain that doesn't clip
-            yield cf, radio_io.grab(sdr, 2**21)
-
-    for cf, x in tiles():
+    # "auto": the highest gain that doesn't clip, per tile. A fixed, lower gain is for where, at high gains, the HackRF makes broad
+    # plateaus around its tuned frequency that follow the tuning
+    for cf, x in sdr.sweep(cfs, count=2**21, gain="auto" if gain is None else gain):
         seg = x[:len(x)//NFFT*NFFT].reshape(-1, NFFT)*np.hanning(NFFT)
         P = np.mean(np.abs(np.fft.fftshift(np.fft.fft(seg, axis=1), axes=1))**2, 0)
         fr = np.fft.fftshift(np.fft.fftfreq(NFFT, 1/FS)) + cf
@@ -137,7 +130,7 @@ def do_report(prefix, compare):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("sweep"); s.add_argument("prefix"); s.add_argument("--lo", type=mhz, default=30); s.add_argument("--hi", type=mhz, default=6000); s.add_argument("--gain", type=float, help="fixed gain (a fraction 0-1 of the radio's range) instead of the highest non-clipping rung (use a low one where tune-following plateaus show up)")
+    s = sub.add_parser("sweep"); s.add_argument("prefix"); s.add_argument("--lo", type=mhz, default=30); s.add_argument("--hi", type=mhz, default=6000); s.add_argument("--gain", type=units.parse_gain, help="fixed gain (a fraction 0-1 of the radio's range, or decibels as 30dB) instead of the highest non-clipping rung (use a low one where tune-following plateaus show up)")
     r = sub.add_parser("report"); r.add_argument("prefix"); r.add_argument("--compare")
     a = ap.parse_args(argv)
     if a.cmd == "sweep":

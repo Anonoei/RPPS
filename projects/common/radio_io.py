@@ -13,7 +13,7 @@ HackRF (which splits it over amp / LNA / VGA) and on a B210 (0-76 dB), so a ladd
 A radio with two receive channels (B210) can use the second: with $RPPS_CHANNELS=2 `start_rx` streams both, `capture_clean` finds each channel's gain, and gain_search.search tries two gains at once, one per channel.
 That needs the same signal on both inputs (a splitter from one antenna to TX/RX and RX2; $RPPS_ANTENNA=name sets channel 0's input, and channel 1's is the other of TX/RX, RX2).
 
-`capture_clean` implements the rule used for bursty signals: take the highest gain that does not clip (pysdrlib's `find_gain`), checked over a window long enough to contain bursts.
+`capture_clean` implements the rule used for bursty signals: take the highest gain that does not clip (pysdrlib's `find_gain`), checked over a window long enough to contain bursts and over the capture.
 `blocks` reads a running stream in fixed blocks for the live monitors.
 """
 import os
@@ -55,12 +55,17 @@ def driver_name(driver=None, remote=None):
     return _driver
 
 def rate_limits(sdr=None, driver=None, remote=None):
-    """(lowest, highest) sample rate in MS/s the radio supports, from pysdrlib's device caps (`caps.rates`). An open radio is asked directly; else the driver's class caps (no hardware needed).
-    None for a bound the caps do not give."""
+    """(lowest, highest) sample rate in MS/s the radio supports, from pysdrlib's device caps (`caps.rates`). An open radio
+    is asked directly; else `pysdrlib.capabilities` (nothing is opened; a server's radio with `remote`). None for a bound
+    the caps do not give."""
     try:
-        caps = sdr.caps if sdr is not None else pysdrlib.device(driver_name(driver, remote or os.environ.get("PYSDRLIB_REMOTE"))).caps
-        rates = list(caps.rates)
-    except (pysdrlib.err.NoDevice, RuntimeError, ImportError, OSError): # no such driver here (a target, a remote radio of a type this machine lacks) or no radio: no limit known
+        if sdr is None:
+            remote = remote or os.environ.get("PYSDRLIB_REMOTE")
+            name = driver_name(driver, remote)
+            if remote and not pysdrlib.targets.is_target(name):
+                name = _on(remote, name)
+        rates = list((sdr.caps if sdr is not None else pysdrlib.capabilities(name)).rates)
+    except (pysdrlib.err.Error, RuntimeError, ImportError, OSError): # no such driver or radio: no limit known
         rates = []
     if not rates:
         return None, None
@@ -74,12 +79,16 @@ def device(args=None, driver=None):
     remote = os.environ.get("PYSDRLIB_REMOTE")
     if remote:
         if _remote_dev is None: # One connection for the program: a second would ask the server for another radio
-            _remote_dev = pysdrlib.connect(remote, driver or os.environ.get("RPPS_RADIO"), reuse=True)
+            _remote_dev = pysdrlib.open(_on(remote, driver or os.environ.get("RPPS_RADIO")), reuse=True)
         return _remote_dev
     name = driver_name(driver)
     return pysdrlib.open(name) if pysdrlib.targets.is_target(name) else pysdrlib.device(name)
 
 _remote_dev = None
+
+def _on(remote, driver=None):
+    """The target of `driver` (None: the server's choice) on the pysdrlib server `remote`"""
+    return pysdrlib.targets.format_target(pysdrlib.targets.endpoint(remote), driver)
 
 def add_gain_arg(ap, default=DEFAULT_GAIN):
     """`--gain` for an argparse parser: a fraction 0-1 of the radio's range, decibels (30dB) or auto (see `set_gain`)"""
@@ -92,10 +101,9 @@ def describe(sdr, channel=0):
     return f"{g:.2f}" if g is not None and db is None else f"{g:.2f} ({db:.0f} dB)"
 
 def add_radio_args(ap):
-    """`--radio DRIVER` and `--remote ADDRESS` for an argparse parser: which radio a script uses, so two scripts (or two radios of one script) can each have their own"""
+    """`--radio DRIVER`, `--remote SERVER`, `--serial` and `--label` for an argparse parser: which radio a script uses, so two scripts (or two radios of one script) can each have their own"""
     options.add_device_args(ap, "--radio", dest="radio", settings=False,
                             help="pysdrlib driver or target (hackrf@SERIAL, server/hackrf-0) to use (default $RPPS_RADIO, else the first radio found)")
-    ap.add_argument("--remote", metavar="ADDRESS", help="use a radio hosted by a pysdrlib server, e.g. tcp://HOST:5555 (default $PYSDRLIB_REMOTE, else a local radio)")
 
 def channels_wanted():
     """1, or 2 when $RPPS_CHANNELS asks for both channels of a two-channel radio"""
@@ -113,14 +121,14 @@ def open_radio(cf=2437e6, fs=20e6, remote=None, driver=None, gain=DEFAULT_GAIN, 
         sdr = pysdrlib.open(driver)
     elif remote: # takes over a hosted radio nobody controls, else opens one; no driver: the server chooses. Already open
         choice = {k: v for k, v in dict(serial=serial, label=label, need=need, want=want).items() if v is not None}
-        sdr = pysdrlib.connect(remote, driver, reuse=True, program=program, **choice)
+        sdr = pysdrlib.open(_on(remote, driver), reuse=True, program=program, **choice)
     elif serial or label: # chosen among the radios attached here
         sdr = options.open_device(Namespace(serial=serial, label=label), driver)
     else:
         sdr = device(driver=driver)
         if not sdr.state["open"]:
             sdr.open()
-    sdr.initialize(cf=cf, Fs=fs, rx_gain=gain)
+    sdr.initialize(freq=cf, rate=fs, rx_gain=gain)
     got = sdr.get_rx_sample_rate()
     if got and abs(got - fs) > 1e-3*fs: # a radio that only has fixed rates (an RX-888) snaps to the nearest: the scripts' filters and timing are for `fs`, so a radio that cannot run at it is the wrong one
         sdr.close()
@@ -149,13 +157,9 @@ def dual(sdr):
 
 def set_gain(sdr, gain, channel=0, flush=True):
     """Set a channel's receive gain, as `pysdrlib.units.parse_gain` gives it: a fraction 0-1 of the radio's range,
-    ("db", decibels), or "auto" (`find_gain` on the signal there is now). flush: while receiving, the next read starts after the change has settled (pysdrlib discards what came before)"""
-    if isinstance(gain, tuple):
-        sdr.set_rx_gain_db(gain[1], channel=channel, flush=flush)
-    elif gain == "auto":
-        sdr.find_gain(channel=channel)
-    else:
-        sdr.set_rx_gain(gain, channel=channel, flush=flush)
+    `units.dB(30)`, or "auto" (`find_gain` on the signal there is now). flush: while receiving, the next read starts after
+    the change has settled (pysdrlib discards what came before)"""
+    sdr.set_rx_gain(gain, channel=channel, flush=flush)
 
 def gain_db(sdr, channel=0):
     """The gain in effect on a channel in dB, the total over its stages (0.0 if the radio does not say)"""
@@ -174,32 +178,24 @@ def grab2(sdr, n):
     sdr.flush()
     return sdr.read(n, channel=sdr.rx_channels)
 
-def blocks(sdr, n, stop=None, timeout=1.0, meta=False):
-    """Blocks of `n` samples (channel 0) from the running stream, in order, until `stop` (a threading.Event) is set. A wait of `timeout`
-    seconds with nothing arriving only checks `stop` again; a radio that stops delivering raises pysdrlib's StreamStalled (or Lost).
+def blocks(sdr, n, stop=None, meta=False):
+    """Blocks of `n` samples (channel 0) from the running stream, in order from what is queued, until `stop` (a
+    threading.Event) is set (pysdrlib's `stream`); a radio that stops delivering raises StreamStalled (or Lost).
     meta: yield (samples, RxMeta) pairs (`m.dropped`: samples lost before or inside the block)"""
-    while stop is None or not stop.is_set():
-        try:
-            x, m = sdr.read(n, timeout=timeout, meta=True)
-        except pysdrlib.err.Timeout:
-            continue
-        yield (x, m) if meta else x
+    with sdr.stream(n, stop=stop, meta=meta, flush=False) as rx:
+        yield from rx
 
 def clipped(x):
-    return float(np.mean((np.abs(x.real) > 0.98) | (np.abs(x.imag) > 0.98)))
+    """The fraction of samples with I or Q at 0.98 of full scale or beyond (pysdrlib's `clip_fraction`)"""
+    return pysdrlib.clip_fraction(np.ravel(x))
 
-def capture_clean(sdr, fs, seconds, check_seconds=0.3, limit=2e-5, final_limit=1e-4):
-    """The highest gain whose clipping over `check_seconds` is below `limit` (pysdrlib's `find_gain`, on both channels when
-    two stream); capture `seconds`; if the capture itself clipped more than `final_limit` (a burst the check window missed)
-    step down a ladder rung (1/12 of the range) and capture again. Returns (samples of channel 0, gain fraction, clipped
-    fraction)"""
+def capture_clean(sdr, fs, seconds, check_seconds=0.3, limit=2e-5):
+    """`seconds` of samples at the highest gain whose clipping, over `check_seconds` and then over the capture itself, is
+    at most `limit` (pysdrlib's `find_gain`, on both channels when two stream). Returns (samples of channel 0, gain
+    fraction, clipped fraction)"""
     channel = list(sdr.rx_channels) if dual(sdr) else 0
-    found = sdr.find_gain(channel=channel, count=int(fs*check_seconds), max_clip=limit, confirm=0) # the capture below is the longer look
-    g = found[0] if dual(sdr) else found
-    while True:
-        x = grab(sdr, int(fs*seconds))
-        c = clipped(x)
-        if c < final_limit or g <= 0:
-            return x, g, c
-        g = max(0.0, round(g - 1/12, 4))
-        set_gain(sdr, g)
+    g, x = sdr.find_gain(channel=channel, count=int(fs*check_seconds), max_clip=limit, confirm=0, # the capture is the longer look
+                         capture=int(fs*seconds))
+    if dual(sdr):
+        g, x = g[0], x[0]
+    return x, g, clipped(x)

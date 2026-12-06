@@ -7,7 +7,7 @@
 `rp.source.formats.ls()` lists them.
 """
 
-NEED = (0, 7, 3) # The oldest pysdrlib sources and sinks take (pyproject.toml)
+NEED = (0, 8, 0) # The oldest pysdrlib sources and sinks take (pyproject.toml)
 
 def pysdrlib():
     """The pysdrlib module, refused (ImportError) when it is older than NEED"""
