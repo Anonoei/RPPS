@@ -191,6 +191,8 @@ def main(argv=None):
         os.environ.update(RPPS_CONFIG=cfg, RPPS_CONFIG_SHIPPED="0", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
         import numpy as np
         import rpps as rp
+        rp.add_config_path(cfg)  # (rpps may be imported already, by _bench's job count: the environment is read at import)
+        rp.use_shipped(False)
         work = [(c, e, not a.closed, a.seed, a.first_window == "configs") for e in a.esn0 for c in cases(a.only, a.mods)]
         print(f"native={rp._accel.available()}  {n} definition files, shipped off, {len(work)} signals, "
               f"{'closed set (blind off)' if a.closed else 'blind'}, {a.jobs} at once\n")
@@ -201,6 +203,8 @@ def main(argv=None):
                 try:
                     rows.append(r.get(a.timeout))
                 except Exception as e:
+                    if a.verbose:
+                        import traceback; traceback.print_exception(e)
                     rows.append({"name": w[0][0], "params": w[0][1], "esn0": w[1], "got": f"{type(e).__name__}", "seconds": None, "named": False})
         rec = _bench.Record("catalogue")
         if a.verbose:
