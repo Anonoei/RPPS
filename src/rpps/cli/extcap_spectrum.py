@@ -1,9 +1,9 @@
-"""The spectrum `rpps extcap` records in the capture, for Wireshark's I/O Graph
+"""The spectrum `rpps extcap` records in the capture, for Wireshark's live spectrum window (Tools > RPPS live spectrum)
 
-`Spectrum` is called with each block `rx` and `monitor` receive (and the capture's PcapSink), and writes the interface
-`rpps:sweep` (USER1), which RPPS's dissector (`rpps wireshark --install`) shows as fields. Wireshark's I/O Graph has only
-time for an x axis, so a spectrum is laid on it as a sweep: 128 packets a millisecond apart, a packet a bin, low frequency
-first (`rpps.spectrum.bin_level` at a 1 ms interval draws one spectrum across each 128 ms), four times a second.
+`Spectrum` is called with each block `rx` and `monitor` receive (and the capture's PcapSink, and for `monitor` the signals it
+has found), and writes the interface `rpps:sweep` (USER1): four times a second one packet, the spectrum of the block as
+`bins` int8 dB levels relative to full scale, low to high frequency, and the signals found, each with where it is, its width and
+the profile it was identified as. RPPS's dissector (`rpps wireshark --install`) shows them and draws the window.
 """
 import struct
 import time
@@ -12,18 +12,19 @@ from rpps._sentinel import SENTINEL
 from . import settings
 
 USER1 = 148
-SWEEP = ">4sBBHHdb" # a sweep's packet: magic "RPSB", version, flags, index, bins, frequency, level
+SWEEP = ">4sBBHddH" # a sweep: magic "RPSW", version, flags, bins, centre, rate, signals; then `bins` int8 dB levels, then each signal:
+SIGNAL = ">ddBBB" # offset [Hz], width [Hz], flags (1: received), id, the profile's length; then the profile's UTF-8 bytes
 
 class Spectrum:
     """The spectrum of what is received: called with each block and the capture's PcapSink (or None)
 
     Written to the capture as the interface rpps:sweep: every `every` seconds of the stream, the block's spectrum (`bins` bins
     averaged, relative to full scale) cut to `sweep_bins` int8 dB levels (the strongest of each group), a packet each, 1 ms apart"""
-    def __init__(self, bins=SENTINEL, every=SENTINEL, wall=False, sweep_bins=SENTINEL):
+    def __init__(self, bins=SENTINEL, every=SENTINEL, wall=False, out_bins=SENTINEL):
         st = settings.extcap_spectrum
         pick = lambda v, default: default if v is SENTINEL else v
-        self.bins, self.every, self.sweep_bins = pick(bins, st.BINS), pick(every, st.EVERY), pick(sweep_bins, st.SWEEP_BINS)
-        self.wall, self.cf, self.fs = wall, 0.0, 0.0
+        self.bins, self.every, self.out_bins = pick(bins, st.BINS), pick(every, st.EVERY), pick(out_bins, st.OUT_BINS)
+        self.wall = wall
         self.window = np.hanning(self.bins).astype(np.float32)
         self._written = -1e9
 
@@ -37,7 +38,7 @@ class Spectrum:
         db = 10 * np.log10(np.fft.fftshift(psd) + 1e-20)
         return np.clip(np.round(db), -128, 127).astype(np.int8)
 
-    def __call__(self, block, sink):
+    def __call__(self, block, sink, signals=None):
         meta = block.meta
         t = meta.pos / meta.Fs
         if sink is None or t - self._written < self.every:
@@ -46,14 +47,14 @@ class Spectrum:
         if row is None:
             return
         self._written = t
-        self.cf, self.fs = float(meta.cf), float(meta.Fs)
-        stamp = time.time() if self.wall else t
-        for i, packet in enumerate(self.sweep(row)):
-            sink.raw("rpps:sweep", USER1, packet, stamp + i*1e-3,
-                     description="RPPS spectrum, a packet a bin, 1 ms apart: I/O graph rpps.spectrum.bin_level")
+        sink.raw("rpps:sweep", USER1, self.packet(row, float(meta.cf), float(meta.Fs), signals or ()), time.time() if self.wall else t,
+                 description="RPPS spectrum: Tools > RPPS live spectrum")
 
-    def sweep(self, row):
-        """The packets of one sweep: the row cut to `sweep_bins` (the strongest of each group), a packet a bin"""
-        low = row.reshape(self.sweep_bins, -1).max(axis=1)
-        n = self.sweep_bins
-        return [struct.pack(SWEEP, b"RPSB", 1, 0, i, n, self.cf + (i - n/2 + 0.5) * self.fs / n, int(low[i])) for i in range(n)]
+    def packet(self, row, cf, fs, signals=()):
+        """The packet of one sweep: the row cut to `out_bins` levels (the strongest of each group), then the signals"""
+        levels = row.reshape(self.out_bins, -1).max(axis=1).astype(np.int8)
+        out = [struct.pack(SWEEP, b"RPSW", 1, 0, self.out_bins, cf, fs, len(signals)), levels.tobytes()]
+        for sig in signals:
+            name = (sig.get("profile") or "").encode()[:60]
+            out.append(struct.pack(SIGNAL, sig["offset"], sig["width"], 1 if sig.get("receiving") else 0, sig["id"] & 0xFF, len(name)) + name)
+        return b"".join(out)

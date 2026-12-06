@@ -4,7 +4,7 @@ Wireshark runs each program in its extcap folder (`rpps extcap --install` puts o
 link types and options, and to capture: the program writes pcap or pcapng into a FIFO (a named pipe on Windows) it
 names. Here that is `rpps rx --pcap` (interface `rpps`: a profile) or `rpps monitor --pcap` (interface `rpps-monitor`:
 every signal of a capture or radio) with the options of Wireshark's dialog, so every packet decoded shows up live, each
-(profile, kind) an interface of its own. The spectrum of what is received is recorded too, for Wireshark's I/O Graph
+(profile, kind) an interface of its own. The spectrum of what is received is recorded too, for Wireshark's live spectrum window
 (extcap_spectrum).
 
 Wireshark calls the program on every start and refresh: the listing calls answer at once. The protocol:
@@ -36,7 +36,7 @@ ARGS = [
     ("gain", "Gain", "string", "A fraction 0-1 of the radio's range, decibels (30dB) or auto"),
     ("kinds", "Message kinds", "string", "Only these, comma separated (default: all)"),
     ("params", "Profile parameters", "string", "NAME=VALUE, comma separated"),
-    ("spectrum", "Record the spectrum", "boolean", "The interface rpps:sweep, a spectrum for Wireshark's I/O Graph"),
+    ("spectrum", "Record the spectrum", "boolean", "The interface rpps:sweep, a spectrum for Wireshark's Tools > RPPS live spectrum"),
 ]
 RX_ONLY = {"profile", "kinds", "params"}
 

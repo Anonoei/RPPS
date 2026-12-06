@@ -91,9 +91,9 @@ what to use instead.
 - `rpps extcap`: RPPS as a Wireshark capture interface. `rpps extcap --install` puts the program in Wireshark's
   extcap folder; its dialog takes a profile (or, for the interface `rpps-monitor`, `rpps monitor` on every signal), a
   capture or radio, rate, frequency and gain, and runs `rpps rx --pcap` into Wireshark's FIFO. The spectrum of what is
-  received is recorded as the interface `rpps:sweep` (a spectrum as 128 packets, a packet a bin, 1 ms apart, four times a second), shown live in Wireshark's Tools > RPPS live spectrum:
-  fields for Wireshark's I/O Graph (`rpps.lua` shows them), which `rpps wireshark --install` sets up in a
-  Wireshark profile `RPPS` (`wireshark -C RPPS`). `PcapSink.raw` writes any link type.
+  received is recorded as the interface `rpps:sweep` (a packet four times a second: 128 levels and, for `rpps-monitor`, the signals found), shown live in Wireshark's Tools > RPPS live spectrum, with the signals RPPS is processing marked under it.
+  `rpps wireshark --install` also writes a Wireshark profile `RPPS` (`wireshark -C RPPS`) that dims those packets and has a
+  button that hides them. `PcapSink.raw` writes any link type.
 - `python -m rpps build`: builds the C++ kernels in place for the Python that runs it (a source checkout), then shows
   `rpps info`; the stale-kernel warning names it. `tools/builder.py -c` runs it.
 - `python -m rpps info [--json]`: the version and where it is, the C++ kernels (loaded or why not, stale, vector level)

@@ -66,8 +66,8 @@ python -m rpps extcap --install                                          # RPPS 
 ```
 
 Guides: [unknown signals](https://anonoei.github.io/RPPS/guide/unknown-signals/) and
-[Wireshark and interfaces](https://anonoei.github.io/RPPS/guide/wireshark/) (the extcap interfaces, the spectrum in
-Wireshark's I/O Graph).
+[Wireshark and interfaces](https://anonoei.github.io/RPPS/guide/wireshark/) (the extcap interfaces, a live spectrum
+window with the signals found).
 
 ## Learn more
 | | |

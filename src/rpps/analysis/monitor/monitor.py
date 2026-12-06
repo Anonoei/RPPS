@@ -122,6 +122,14 @@ class Monitor:
         return self.receiver.status
 
     @property
+    def present(self):
+        """The signals there now, [{"id", "offset" (from the centre) [Hz], "width" [Hz], "profile" (None until identified),
+        "receiving"}]: what a display of the spectrum marks"""
+        here = {k for k, _ in self.tracks.here()}
+        return [{"id": e["id"], "offset": e["offset"], "width": e["width"], "profile": (e.get("demod") or {}).get("profile"),
+                 "receiving": self.tracks[e["id"]].demod is not None} for e in self.file.signals if e["id"] in here]
+
+    @property
     def names(self):
         """{id: its name for people} of those received"""
         return self.receivers.names

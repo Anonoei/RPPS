@@ -76,7 +76,7 @@ def test_a_capture_goes_into_the_fifo(tmp_path):
     fifo = tmp_path/"wireshark.fifo"
     os.mkfifo(fifo)
     got = []
-    reader = threading.Thread(target=lambda: got.extend(r.data for r in rp.source.Pcap(fifo) if r.data[:4] != b"RPSB"))
+    reader = threading.Thread(target=lambda: got.extend(r.data for r in rp.source.Pcap(fifo) if r.data[:4] != b"RPSW"))
     reader.start()
     assert cli.main(["extcap", "--capture", "--extcap-interface", "rpps", "--fifo", str(fifo), "--profile", "ax25/afsk1200",
                      "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "centre=0,sps=10"]) == 0
@@ -116,38 +116,32 @@ def test_the_spectrum_sees_a_tone_where_it_is():
     assert len(bins) == 512 and bins.argmax() in (256 + 71, 256 + 72) # 140 kHz of 1 MHz over 512 bins, from the middle
     assert bins.max() - np.median(bins) > 40 and -10 < bins.max() < 0 # (amplitude 0.5: about -6 dB of full scale)
 
-def test_sweeps_are_in_the_capture():
-    import io
-    from rpps.cli.extcap_spectrum import Spectrum
+def test_a_sweep_is_one_packet_with_the_signals_found():
+    import io, struct
+    from rpps.cli.extcap_spectrum import Spectrum, SWEEP
     buf = io.BytesIO()
     sink = rp.source.PcapSink(buf)
     s = Spectrum(every=0.0)
-    for b in tone_blocks(8):
-        s(b, sink)
+    signals = [{"id": 3, "offset": 140e3, "width": 20e3, "profile": "ax25/afsk1200", "receiving": True},
+               {"id": 4, "offset": -300e3, "width": 10e3, "profile": None, "receiving": False}]
+    for b in tone_blocks(4):
+        s(b, sink, signals)
     got = list(rp.source.Pcap(io.BytesIO(buf.getvalue())))
-    assert got and len(got) % 128 == 0 and all(r.data[:4] == b"RPSB" for r in got)
+    assert len(got) == 4 and all(r.data[:4] == b"RPSW" for r in got)
+    magic, ver, flags, n, cf, fs, count = struct.unpack_from(SWEEP, got[0].data)
+    assert (n, cf, fs, count) == (128, 100e6, 1e6, 2)
+    assert len(got[0].data) == struct.calcsize(SWEEP) + 128 + (19 + len("ax25/afsk1200")) + 19
 
 @pytest.mark.skipif(shutil.which("tshark") is None, reason="tshark is not installed")
-def test_wireshark_reads_them_as_fields_for_an_io_graph(tmp_path):
+def test_the_live_spectrum_window_draws_the_latest_sweep_and_the_signals_found(tmp_path):
     import subprocess
     from rpps.cli.extcap_spectrum import Spectrum
-    with rp.source.PcapSink(tmp_path/"s.pcapng") as sink:
-        s = Spectrum(every=0.0)
-        for b in tone_blocks(8):
-            s(b, sink)
-    run = lambda *a: subprocess.run(["tshark", "-X", f"lua_script:{DISSECTOR}", "-r", str(tmp_path/"s.pcapng"), *a], check=True,
-                                    capture_output=True, text=True).stdout.split("\n")
-    levels = [int(x) for x in run("-Y", "rpps.spectrum.bin_level", "-T", "fields", "-e", "rpps.spectrum.bin_level")[:128] if x]
-    assert len(levels) == 128 and levels.index(max(levels)) in (64 + 17, 64 + 18) # 140 kHz of 1 MHz over 128 bins
-
-@pytest.mark.skipif(shutil.which("tshark") is None, reason="tshark is not installed")
-def test_the_live_spectrum_window_draws_the_latest_sweep_as_bars(tmp_path, monkeypatch):
-    import subprocess
-    from rpps.cli.extcap_spectrum import Spectrum
+    signals = [{"id": 3, "offset": 140e3, "width": 80e3, "profile": "ax25/afsk1200", "receiving": True},
+               {"id": 4, "offset": -300e3, "width": 10e3, "profile": None, "receiving": False}]
     with rp.source.PcapSink(tmp_path/"s.pcapng") as sink:
         s = Spectrum(every=0.0)
         for b in tone_blocks(4):
-            s(b, sink)
+            s(b, sink, signals)
     (tmp_path/"view.lua").write_text(f'''dofile([[{DISSECTOR}]])
 local p, made = Proto("rpps_test_view", "test view"), false
 function p.init() if not made then made = true; RPPS_SPECTRUM.new(function(t) print(t) end) end end
@@ -157,11 +151,15 @@ function p.init() if not made then made = true; RPPS_SPECTRUM.new(function(t) pr
     env = {**os.environ, "HOME": str(home), "APPDATA": str(home), "XDG_CONFIG_HOME": str(home)}
     out = subprocess.run(["tshark", "-X", f"lua_script:{tmp_path/'view.lua'}", "-r", str(tmp_path/"s.pcapng"), "-q"], check=True,
                          capture_output=True, text=True, env=env).stdout.splitlines()
-    bars, axis = out[:-2], out[-1]
-    assert len(bars) == 16 and "99.504 MHz" in axis and "100.000 MHz" in axis # (1 MHz of 128 bins, around 100 MHz)
+    bars, axis, marks = out[:16], out[17], out[18:]
+    assert "99.504 MHz" in axis and "100.000 MHz" in axis # (1 MHz of 128 bins, around 100 MHz)
     column = lambda line: line.index("#") if "#" in line else None
     top = [column(l) for l in bars if column(l)]
-    assert top and abs(top[0] - 9 - (64 + 17.5)) <= 3 # the tone, 140 kHz up of 128 bins over 1 MHz: the same column as the sweep's
+    assert top and abs(top[0] - 9 - (64 + 17.5)) <= 3 # the tone, 140 kHz up of 128 bins over 1 MHz
+    text = "\n".join(marks)
+    assert "ax25/afsk1200" in text and "?" in text # the one found and identified, the one found and not
+    named = next(l for l in marks if "ax25/afsk1200" in l)
+    assert abs(named.index("ax25") - 9 - (64 + 17.5)) <= 12 # (marked where the signal is)
 
 @pytest.mark.skipif(sys.platform != "win32", reason="named pipes are Windows'")
 def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
@@ -184,7 +182,7 @@ def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
     got = []
     def read():
         k32.ConnectNamedPipe(h, None)
-        got.extend(r.data for r in rp.source.Pcap(open(msvcrt.open_osfhandle(h, 0), "rb")) if r.data[:4] != b"RPSB")
+        got.extend(r.data for r in rp.source.Pcap(open(msvcrt.open_osfhandle(h, 0), "rb")) if r.data[:4] != b"RPSW")
     reader = threading.Thread(target=read)
     reader.start()
     assert cli.main(["extcap", "--capture", "--extcap-interface", "rpps", "--fifo", name, "--profile", "ax25/afsk1200",
@@ -192,15 +190,14 @@ def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
     reader.join(30)
     assert got == [frame]
 
-def test_wireshark_install_adds_the_spectrums_io_graphs_in_a_profile(tmp_path, monkeypatch):
+def test_wireshark_install_writes_a_profile_that_dims_and_hides_the_spectrum(tmp_path, monkeypatch):
     import csv
     monkeypatch.setenv("APPDATA", str(tmp_path))
     monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: tmp_path))
     assert cli.main(["wireshark", "--install"]) == 0
-    graphs = cli.streams._wireshark_profile() / "io_graphs"
-    assert graphs.is_file() and tmp_path in graphs.parents
-    rows = list(csv.reader(l for l in graphs.read_text().splitlines() if not l.startswith("#")))
-    assert len(rows) == len(cli.streams.IO_GRAPHS) == 1 and all(len(r) == 10 for r in rows)
-    # (a UAT writes a quote as \x22: Wireshark read the sweep's graph so, in a run of its dialog)
-    assert rows[0][0] == "TRUE" and rows[0][2] == "frame.interface_name == \\x22rpps:sweep\\x22"
-    assert rows[0][6] == "rpps.spectrum.bin_level"
+    profile = cli.streams._wireshark_profile()
+    assert profile.is_dir() and tmp_path in profile.parents and not (profile/"io_graphs").exists()
+    rows = list(csv.reader(l for l in (profile/"dfilter_buttons").read_text().splitlines() if not l.startswith("#")))
+    # (a UAT writes a quote as \\x22)
+    assert len(rows) == 1 and rows[0][0] == "TRUE" and rows[0][2] == "!(frame.interface_name == \\x22rpps:sweep\\x22)"
+    assert 'frame.interface_name == "rpps:sweep"' in (profile/"colorfilters").read_text()

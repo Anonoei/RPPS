@@ -39,44 +39,27 @@ centre frequency and gain. Wireshark names an interface's options with `_` for `
 
 ### The spectrum, live
 
-With the dialog's *Record the spectrum* (on by default), the capture has the interface `rpps:sweep`, a spectrum four times a
-second. Open **Tools > RPPS live spectrum** (it comes with the dissector, `rpps wireshark --install`; restart Wireshark after
-installing): a window shows the latest complete sweep as bars, **x** the bins from low to high frequency and **y** the level in
-dB relative to full scale (a tone of amplitude 1 is 0 dB), with the frequencies under it, and redraws as each sweep arrives. It
-shows one spectrum at a time; open it before or during a capture. Its scale is the peak rounded up, 60 dB down at most.
+With the dialog's *Record the spectrum* (on by default), the capture has the interface `rpps:sweep`: four times a second one
+packet with the spectrum of what is received and, for the **RPPS monitor** interface, the signals it has found. **Tools > RPPS
+live spectrum** (it comes with the dissector, `rpps wireshark --install`; restart Wireshark after installing) opens a window
+that shows the latest one and redraws as each arrives:
 
-The same sweeps are fields for the I/O Graph, which keeps them over time:
+- the **spectrum** as bars: **x** the bins from low to high frequency (128 of them across the sample rate), **y** the level
+  in dB relative to full scale (a tone of amplitude 1 is 0 dB). The scale is the peak rounded up, 60 dB down at most; the
+  frequencies run under it;
+- under that, the **signals RPPS has found**, each a bracket across the bins it covers with the profile it was identified as:
+  `[=== dvbs2/normal ===]` is being received, `ax25/afsk1200 (waiting)` is identified but not yet received (the machine
+  has no room for more), and `?` is found but not identified yet. A signal too narrow for its name has it after the bracket.
 
-### The spectrum over time, in Wireshark's I/O Graph
+Open it before or during a capture. Its packets are in the capture like any others (`frame.interface_name == "rpps:sweep"`;
+`rpps.spectrum.*` fields), and saved with it.
 
-Wireshark has no spectrum view, but its **I/O Graph** (Statistics > I/O Graphs) plots any numeric field against time. With the
-dialog's *Record the spectrum* (on by default), the capture has two more interfaces, built from the samples being received,
-and RPPS's dissector turns them into fields. Its x axis is **time, not frequency**: the sweep below puts a spectrum's
-frequency axis onto a short stretch of time, so each spectrum is a 128 ms window of the graph.
+**Hiding them.** Wireshark's profiles cannot set a display filter at start, so the profile **RPPS** that `rpps wireshark
+--install` writes (once, with no folder: into `~/.config/wireshark/profiles/RPPS`, `%APPDATA%\Wireshark\profiles\RPPS` on
+Windows; until it has run, `wireshark -C RPPS` says the profile does not exist) dims the spectrum's packets in the list, and
+has a button **RPPS packets** in the filter toolbar that hides them. To start with them hidden:
 
-**Setup, once**
-
-1. `python -m rpps wireshark --install` (no folder): the dissector, and the Wireshark configuration profile **RPPS** in
-   `~/.config/wireshark/profiles/RPPS` (`%APPDATA%\Wireshark\profiles\RPPS` on Windows). Until it has run,
-   `wireshark -C RPPS` says the profile does not exist.
-2. Start Wireshark with `wireshark -C RPPS`, or choose it in Edit > Configuration Profiles. Capture from the RPPS interface
-   with *Record the spectrum* ticked.
-3. Statistics > I/O Graphs. The profile's graph **RPPS spectrum (sweep: interval 1 ms)** is on. Set the **Interval** under the
-   graph to **1 ms** (Wireshark does not keep it), and the mouse mode to *zooms*.
-
-**Reading the sweep**
-
-- `rpps:sweep` records a spectrum four times a second as **128 packets, 1 ms apart, one per frequency bin**, low frequency first. The
-  graph plots `rpps.spectrum.bin_level` (dB relative to full scale; a tone of amplitude 1 is 0 dB) as `MAX` per 1 ms.
-- So a spectrum is the 128 ms of graph from one sweep's start: **x = bin number** (1 ms a bin), **y = level**. Drag a box over
-  one sweep to zoom in on it; at a wider zoom they are a dense band of 128 ms spectra, a quarter of a second apart.
-- A bin's frequency is `rpps.spectrum.bin_freq` (add it as a column, or click a packet). Bin `i` of 128 is centred on
-  `cf + (i - 63.5) * Fs/128`: at 16 MHz and 854 MHz, 125 kHz a bin, from 846.06 to 861.94 MHz. Each bin is the strongest of
-  the 4 bins of the 512-bin row it is cut from.
-- Filter `frame.interface_name == "rpps:sweep"` for the sweep packets alone.
-
-In the capture the sweeps are replayed, saved and filtered like any packets. `!(frame.interface_name == "rpps:sweep")` leaves
-them out of the packet list.
+    wireshark -C RPPS -Y '!(frame.interface_name == "rpps:sweep")' -k -i rpps-monitor
 
 ## Capture rules
 

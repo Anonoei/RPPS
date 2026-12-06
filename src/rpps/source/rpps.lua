@@ -108,36 +108,72 @@ end
 
 encaps:add(W.USER0, rpps)
 
--- The spectrum `rpps extcap` records (USER1): one bin of a sweep (rpps:sweep).
--- I/O Graph: rpps.spectrum.bin_level at an interval of 1 ms: a packet a bin, a millisecond apart, so each sweep is a spectrum
+-- The spectrum `rpps extcap` records (USER1, interface rpps:sweep): a packet four times a second, `bins` levels (int8 dB relative
+-- to full scale, low to high frequency) and the signals `rpps monitor` has found, each with its offset, width and profile.
+-- Tools > RPPS live spectrum shows the latest one: the levels as bars, the signals marked under them
 local spec = Proto("rpps_spectrum", "RPPS spectrum")
 local s = spec.fields
 s.nbins = ProtoField.uint16("rpps.spectrum.bins", "Bins")
-s.index = ProtoField.uint16("rpps.spectrum.bin", "Bin")
-s.bin_freq = ProtoField.double("rpps.spectrum.bin_freq", "Bin frequency [Hz]")
-s.bin_level = ProtoField.int8("rpps.spectrum.bin_level", "Bin level [dB]")
+s.cf = ProtoField.double("rpps.spectrum.cf", "Centre frequency [Hz]")
+s.fs = ProtoField.double("rpps.spectrum.fs", "Sample rate [Hz]")
+s.nsig = ProtoField.uint16("rpps.spectrum.signals", "Signals found")
+s.data = ProtoField.bytes("rpps.spectrum.data", "Levels (int8 dB, low to high frequency)")
+s.sig_offset = ProtoField.double("rpps.spectrum.signal_offset", "Signal offset from the centre [Hz]")
+s.sig_width = ProtoField.double("rpps.spectrum.signal_width", "Signal width [Hz]")
+s.sig_received = ProtoField.bool("rpps.spectrum.signal_received", "Signal received")
+s.sig_id = ProtoField.uint8("rpps.spectrum.signal_id", "Signal id (mod 256)")
+s.sig_profile = ProtoField.string("rpps.spectrum.signal_profile", "Signal profile")
+
+local HEAD, SIGNAL = 26, 19 -- (bytes: the sweep's header, a signal's fixed part: see rpps.cli.extcap_spectrum)
 
 function spec.dissector(tvb, pinfo, tree)
-    if tvb:len() < 19 or tvb(0, 4):string() ~= "RPSB" then return 0 end
+    if tvb:len() < HEAD or tvb(0, 4):string() ~= "RPSW" then return 0 end
     pinfo.cols.protocol = "RPPS-SPEC"
+    local n, nsig = tvb(6, 2):uint(), tvb(24, 2):uint()
     local t = tree:add(spec, tvb())
-    t:add(s.index, tvb(6, 2))
-    t:add(s.nbins, tvb(8, 2))
-    t:add(s.bin_freq, tvb(10, 8))
-    t:add(s.bin_level, tvb(18, 1))
-    pinfo.cols.info = string.format("sweep bin %d at %.4f MHz", tvb(6, 2):uint(), tvb(10, 8):float() / 1e6)
+    t:add(s.nbins, tvb(6, 2))
+    t:add(s.cf, tvb(8, 8))
+    t:add(s.fs, tvb(16, 8))
+    t:add(s.nsig, tvb(24, 2))
+    if tvb:len() < HEAD + n then return 0 end
+    t:add(s.data, tvb(HEAD, n))
+    local at, names = HEAD + n, {}
+    for _ = 1, nsig do
+        if tvb:len() < at + SIGNAL then break end
+        local len = tvb(at + 18, 1):uint()
+        local st = t:add(tvb(at, SIGNAL + len), "Signal")
+        st:add(s.sig_offset, tvb(at, 8))
+        st:add(s.sig_width, tvb(at + 8, 8))
+        st:add(s.sig_received, tvb(at + 16, 1))
+        st:add(s.sig_id, tvb(at + 17, 1))
+        st:add(s.sig_profile, tvb(at + SIGNAL, len))
+        names[#names + 1] = len > 0 and tvb(at + SIGNAL, len):string() or "?"
+        at = at + SIGNAL + len
+    end
+    pinfo.cols.info = string.format("%.3f MHz, %d bins, %d signals %s", tvb(8, 8):float() / 1e6, n, nsig, table.concat(names, " "))
     return tvb:len()
 end
 
 encaps:add(W.USER1, spec)
 
--- One spectrum at a time, live: Tools > RPPS live spectrum opens a window that shows the latest complete sweep as bars
--- (x: the bins, low to high frequency; y: dB relative to full scale), redrawn as each sweep arrives
+-- One spectrum at a time, live: Tools > RPPS live spectrum opens a window that shows the latest sweep as bars (x: the bins, low to
+-- high frequency; y: dB relative to full scale), the frequencies under it, then the signals RPPS has found: [=== profile ===]
+-- where each is, "?" until identified, redrawn as each sweep arrives
 local ROWS = 16
-local sweep = { index = Field.new("rpps.spectrum.bin"), bins = Field.new("rpps.spectrum.bins"),
-                freq = Field.new("rpps.spectrum.bin_freq"), level = Field.new("rpps.spectrum.bin_level") }
+local sweep = { data = Field.new("rpps.spectrum.data"), bins = Field.new("rpps.spectrum.bins"), cf = Field.new("rpps.spectrum.cf"),
+                fs = Field.new("rpps.spectrum.fs"), offset = Field.new("rpps.spectrum.signal_offset"),
+                width = Field.new("rpps.spectrum.signal_width"), received = Field.new("rpps.spectrum.signal_received"),
+                profile = Field.new("rpps.spectrum.signal_profile") }
 
-local function render(level, freq, n)
+local function values(field)
+    local out = {}
+    for _, fi in ipairs({ field() }) do out[#out + 1] = fi.value end
+    return out
+end
+
+-- sw: { n, cf, fs, level = {[0..n-1]}, signals = { { offset, width, received, profile }, ... } }
+local function render(sw)
+    local n, level = sw.n, sw.level
     local top, bottom = -1000, 1000
     for i = 0, n - 1 do
         top, bottom = math.max(top, level[i]), math.min(bottom, level[i])
@@ -154,35 +190,78 @@ local function render(level, freq, n)
         local label = (r == ROWS) and string.format("%4d dB", top) or (r == 1 and string.format("%4d dB", bottom) or "       ")
         out[#out + 1] = label .. " |" .. table.concat(line)
     end
-    local lo, hi = freq[0] / 1e6, freq[n - 1] / 1e6
-    local axis = string.format("%.3f MHz", lo)
-    local mid = string.format("%.3f MHz", (lo + hi) / 2)
-    local last = string.format("%.3f MHz", hi)
+    local lo, hi = (sw.cf - sw.fs / 2 + sw.fs / n / 2) / 1e6, (sw.cf + sw.fs / 2 - sw.fs / n / 2) / 1e6
+    local axis, mid, last = string.format("%.3f MHz", lo), string.format("%.3f MHz", (lo + hi) / 2), string.format("%.3f MHz", hi)
     local pad1 = math.max(1, math.floor(n / 2) - #axis - math.floor(#mid / 2))
     local pad2 = math.max(1, n - #axis - pad1 - #mid - #last)
     out[#out + 1] = "        +" .. string.rep("-", n)
     out[#out + 1] = "         " .. axis .. string.rep(" ", pad1) .. mid .. string.rep(" ", pad2) .. last
+    -- the signals: a bracket across the bins each covers, its profile in it (or after it, where there is room), on the first
+    -- line it does not touch another
+    local lines = {}
+    table.sort(sw.signals, function(a, b) return a.offset < b.offset end)
+    for _, sig in ipairs(sw.signals) do
+        local c0 = math.max(0, math.floor((sig.offset - sig.width / 2 + sw.fs / 2) / sw.fs * n))
+        local c1 = math.min(n - 1, math.max(c0, math.ceil((sig.offset + sig.width / 2 + sw.fs / 2) / sw.fs * n) - 1))
+        local name = sig.profile ~= "" and sig.profile or "?"
+        if not sig.received then name = name .. (sig.profile ~= "" and " (waiting)" or "") end
+        local span = c1 - c0 + 1
+        local text = span >= #name + 2 and name or name:sub(1, math.max(0, span - 2))
+        local reach = math.max(c1, c0 + #name + 1) -- (where its name ends, when it does not fit inside)
+        local placed = false
+        for k = 1, 6 do
+            lines[k] = lines[k] or { free = -1, text = {} }
+            if lines[k].free < c0 then
+                local cells = {}
+                for c = c0, c1 do cells[#cells + 1] = (c == c0 and "[") or (c == c1 and "]") or "=" end
+                if span == 1 then cells = { "|" } end
+                local pad = math.floor((span - 2 - #text) / 2)
+                if #text > 0 and span >= 3 then
+                    for j = 1, #text do cells[1 + math.max(pad, 0) + j] = text:sub(j, j) end
+                end
+                for c = c0, c1 do lines[k].text[c] = cells[c - c0 + 1] end
+                if span < #name + 2 then
+                    for j = 1, #name do lines[k].text[c1 + 1 + j] = name:sub(j, j) end
+                end
+                lines[k].free = reach + 1
+                placed = true
+                break
+            end
+        end
+        if not placed then break end
+    end
+    for _, ln in ipairs(lines) do
+        local row = {}
+        for c = 0, n - 1 do row[#row + 1] = ln.text[c] or " " end
+        out[#out + 1] = "         " .. table.concat(row)
+    end
+    if #sw.signals == 0 then out[#out + 1] = "         (no signals found)" end
     return table.concat(out, "\n")
 end
 
 RPPS_SPECTRUM = {
     render = render,
-    -- show(text) is called with the latest complete sweep, as each is drawn; returns the listener (:remove() stops it)
+    -- show(text) is called with the latest sweep as each is drawn; returns the listener (:remove() stops it)
     new = function(show)
-        local tap = Listener.new(nil, "rpps.spectrum.bin_level")
-        local level, freq, shown, shown_f, count = {}, {}, nil, nil, 0
+        local tap = Listener.new(nil, "rpps.spectrum.data")
+        local latest
         function tap.packet()
-            local i, n = sweep.index().value, sweep.bins().value
-            level[i], freq[i] = sweep.level().value, sweep.freq().value
-            count = i == 0 and 1 or count + 1
-            if i == n - 1 and count == n then
-                shown, shown_f = { n = n }, {}
-                for k = 0, n - 1 do shown[k], shown_f[k] = level[k], freq[k] end
+            local n = sweep.bins().value
+            local bytes = sweep.data().range:bytes()
+            local sw = { n = n, cf = sweep.cf().value, fs = sweep.fs().value, level = {}, signals = {} }
+            for i = 0, n - 1 do
+                local v = bytes:get_index(i)
+                sw.level[i] = v > 127 and v - 256 or v
             end
+            local off, wid, rec, prof = values(sweep.offset), values(sweep.width), values(sweep.received), values(sweep.profile)
+            for k = 1, #off do
+                sw.signals[k] = { offset = off[k], width = wid[k], received = rec[k], profile = prof[k] or "" }
+            end
+            latest = sw
         end
-        function tap.reset() level, freq, shown, count = {}, {}, nil, 0 end
+        function tap.reset() latest = nil end
         function tap.draw()
-            if shown then show(render(shown, shown_f, shown.n)) end
+            if latest then show(render(latest)) end
         end
         return tap
     end,
