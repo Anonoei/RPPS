@@ -1,6 +1,9 @@
 """A polar code with its rate matching: K bits, CRC included, to E bits
 
     {"base": "block", "type": "polar_rm", "K": 56, "E": 864,
+     "tables": {"sequence": "nr/polar_sequence",    the reliability sequence, the input interleaver (used when
+                "interleaver": "nr/polar_interleave",   "interleave" is true) and the 32-part sub-block interleaver:
+                "subblock": "nr/polar_subblock"},       config tables of one column of indices
      "nmax": 9,                    the largest code, 2^nmax bits (9: downlink, 10: uplink)
      "interleave": true,           the input interleaver of 5.3.1.1 (I_IL: downlink)
      "bil": false,                 the coded-bit interleaver of 5.4.1.3 (I_BIL: uplink)
@@ -34,13 +37,13 @@ def _table(name):
     from ... import _config
     return [r[1] for r in _config.read(_config.find("table", name))["rows"]]
 
-def sequence(N):
-    """Bit indices below N from least to most reliable (5.3.1.2)"""
-    return np.array([q for q in _table("nr/polar_sequence") if q < N], np.int64)
+def sequence(N, table):
+    """Bit indices below N from least to most reliable (5.3.1.2), from the table `table`"""
+    return np.array([q for q in _table(table) if q < N], np.int64)
 
-def input_pattern(K):
-    """Pi(k) of the input interleaver for K bits (5.3.1.1)"""
-    p = _table("nr/polar_interleave")
+def input_pattern(K, table):
+    """Pi(k) of the input interleaver for K bits (5.3.1.1), from the table `table`"""
+    p = _table(table)
     if K > len(p):
         raise ValueError(f"polar_rm: the input interleaver takes up to {len(p)} bits, not {K}")
     return np.array([v - (len(p) - K) for v in p if v >= len(p) - K], np.int64)
@@ -52,10 +55,10 @@ def code_size(K, E, nmax):
     n2 = int(np.ceil(np.log2(8*K)))
     return max(min(n1, n2, nmax), 5)
 
-def subblock(N):
-    """J(n): the coded bit the sub-block interleaver puts at n (5.4.1.1)"""
+def subblock(N, table):
+    """J(n): the coded bit the sub-block interleaver puts at n (5.4.1.1), the 32 parts of the table `table`"""
     n = np.arange(N)
-    return np.array(_table("nr/polar_subblock"))[32*n//N]*(N//32) + n % (N//32)
+    return np.array(_table(table))[32*n//N]*(N//32) + n % (N//32)
 
 def triangle(E):
     """The coded-bit interleaver (5.4.1.3): f_k = e_order[k]"""
@@ -77,7 +80,7 @@ class polar_rm(CodeType):
     soft = True
     CONTROLS = {"mask": "live"}
 
-    def __init__(self, log, K, E, nmax=9, interleave=True, bil=False, crc=None, ones=0, size=8, mask=0):
+    def __init__(self, log, K, E, tables, nmax=9, interleave=True, bil=False, crc=None, ones=0, size=8, mask=0):
         self.K, self.E, self.nmax = int(K), int(E), int(nmax)
         self.crc, self.ones, self.size, self.mask = crc, int(ones), int(size), int(mask)
         self.width = 0 if crc is None else crc.width
@@ -85,8 +88,8 @@ class polar_rm(CodeType):
             raise ValueError(f"polar_rm: K {self.K} needs E >= K and more than the {self.width} CRC bits")
         n = code_size(self.K, self.E, self.nmax)
         N = self.N = 1 << n
-        self.J = subblock(N)
-        Q = sequence(N)
+        self.J = subblock(N, tables["subblock"])
+        Q = sequence(N, tables["sequence"])
         frozen_tmp = set()
         if self.E < N:
             if self.K/self.E <= 7/16: # Puncturing
@@ -99,7 +102,7 @@ class polar_rm(CodeType):
         self.info = np.sort(np.array(info, np.int64))
         self.frozen = np.ones(N, bool)
         self.frozen[self.info] = False
-        self.pi = input_pattern(self.K) if interleave else np.arange(self.K)
+        self.pi = input_pattern(self.K, tables["interleaver"]) if interleave else np.arange(self.K)
         self.bil = triangle(self.E) if bil else None
         self.punctured = self.E < N and self.K/self.E <= 7/16
         super().__init__(log, f"polar_rm_{self.K}_{self.E}", self.K - self.width, self.E)
@@ -110,7 +113,10 @@ class polar_rm(CodeType):
         if obj.get("crc"):
             from ... import _config
             crc = _config.load_ref(obj["crc"]).encoder
-        return cls(log, obj["K"], obj["E"], obj.get("nmax", 9), obj.get("interleave", True), obj.get("bil", False), crc,
+        tables = obj.get("tables") or {}
+        if set(tables) != {"sequence", "interleaver", "subblock"}:
+            raise ValueError("polar_rm: \"tables\" names the \"sequence\", \"interleaver\" and \"subblock\" tables")
+        return cls(log, obj["K"], obj["E"], tables, obj.get("nmax", 9), obj.get("interleave", True), obj.get("bil", False), crc,
                    obj.get("ones", 0), obj.get("list", 8), obj.get("mask", 0))
 
     def control(self, mask=None):

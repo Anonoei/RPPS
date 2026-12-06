@@ -35,7 +35,8 @@ what to use instead.
   `rpps.code.types.nr_ldpc.segment` and `base_graph` are gone: `block/segmented/nr_transport` segments a transport block.
 - A plan hop's `algorithm` (`ble_csa1`) and `rpps.plan.hop_algorithm` are gone: say it in `carrier`, an expression.
 - The code types `nr_ldpc` and `nr_polar` are `lifted_ldpc` and `polar_rm` (`rpps.code.types.lifted_ldpc`, `polar_rm`);
-  definitions say the same keys.
+  definitions say the same keys. A `polar_rm` definition names its `"tables"` (`sequence`, `interleaver`, `subblock`),
+  which were NR's, built in.
 - A `turbo` definition (three streams) says where its 12 tail bits go in `"tail"` (three lists of four
   `"<output>:<step>"`, as the multiplexed form names them; `block/turbo/lte` has LTE's) and may take its interleaver
   from `"interleave"`, a definition, as the others do. It has no default tail.

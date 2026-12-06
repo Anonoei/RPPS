@@ -6,15 +6,16 @@ import pytest
 
 import rpps as rp
 
+TABLES = {"sequence": "nr/polar_sequence", "interleaver": "nr/polar_interleave", "subblock": "nr/polar_subblock"}
 nrp = sys.modules["rpps.code.types.polar_rm"] # (the package's name polar_rm is the class)
 
 def test_tables_are_the_standards():
-    q = nrp.sequence(1024)
+    q = nrp.sequence(1024, TABLES["sequence"])
     assert sorted(q) == list(range(1024)) and q[:8].tolist() == [0, 1, 2, 4, 8, 16, 32, 3] and q[-1] == 1023
-    assert nrp.sequence(8).tolist() == [0, 1, 2, 4, 3, 5, 6, 7] # The order below N kept
-    pi = nrp.input_pattern(164)
+    assert nrp.sequence(8, TABLES["sequence"]).tolist() == [0, 1, 2, 4, 3, 5, 6, 7] # The order below N kept
+    pi = nrp.input_pattern(164, TABLES["interleaver"])
     assert sorted(pi) == list(range(164)) and pi[:6].tolist() == [0, 2, 4, 7, 9, 14]
-    assert sorted(nrp.input_pattern(56)) == list(range(56)) # A shorter message: the entries >= 164 - K, less 164 - K
+    assert sorted(nrp.input_pattern(56, TABLES["interleaver"])) == list(range(56)) # A shorter message: the entries >= 164 - K, less 164 - K
 
 @pytest.mark.parametrize("K,E,nmax,n", [(56, 864, 9, 9), (40, 108, 9, 7), (63, 432, 9, 9), (12, 20, 10, 5), (100, 120, 9, 7),
                                         (30, 290, 10, 8)])
@@ -23,7 +24,7 @@ def test_code_size(K, E, nmax, n):
     assert nrp.code_size(K, E, nmax) == n
 
 def test_subblock_interleaver():
-    J = nrp.subblock(64) # 32 sub-blocks of 2
+    J = nrp.subblock(64, TABLES["subblock"]) # 32 sub-blocks of 2
     assert J[:8].tolist() == [0, 1, 2, 3, 4, 5, 8, 9] and sorted(J) == list(range(64))
 
 def test_triangular_interleaver_is_a_permutation():
@@ -33,7 +34,7 @@ def test_triangular_interleaver_is_a_permutation():
 
 @pytest.mark.parametrize("K,E,kind", [(56, 864, "repeat"), (40, 108, "puncture"), (100, 120, "shorten")])
 def test_rate_matching_freezes_what_it_does_not_send(K, E, kind):
-    c = nrp.polar_rm(rp.logger.Logger(), K, E)
+    c = nrp.polar_rm(rp.logger.Logger(), K, E, TABLES)
     N = c.N
     assert len(c.info) == K and c.frozen.sum() == N - K
     sent = np.zeros(N, bool)
@@ -73,7 +74,7 @@ def test_dci_rnti_mask(K, E, rng):
     assert other.decoder.decode(llr, status=True)[1][0] == -1 # Another RNTI: no path checks
 
 def test_bil_round_trip(rng):
-    c = nrp.polar_rm(rp.logger.Logger(), 30, 200, nmax=10, interleave=False, bil=True,
+    c = nrp.polar_rm(rp.logger.Logger(), 30, 200, TABLES, nmax=10, interleave=False, bil=True,
                      crc=rp.link.load("crc/crc11_nr").encoder)
     m = rng.integers(0, 2, 19).astype(bool)
     x = c.encode(m)
@@ -94,12 +95,12 @@ def test_polar_matches_py3gpp(v):
     from rpps.code.types.polar import encode_u
     K, N = v["K"], v["N"]
     c = unhex(v["c"], K)
-    pi = nrp.input_pattern(K) if v["interleave"] else np.arange(K)
+    pi = nrp.input_pattern(K, TABLES["interleaver"]) if v["interleave"] else np.arange(K)
     u = np.zeros(N, np.uint8)
-    u[np.sort(nrp.sequence(N)[-K:])] = c[pi]
+    u[np.sort(nrp.sequence(N, TABLES["sequence"])[-K:])] = c[pi]
     assert np.array_equal(encode_u(u), unhex(v["d"], N))
     if v["e"] is not None:
-        code = nrp.polar_rm(rp.logger.Logger(), K, v["E"], v["nmax"], v["interleave"])
+        code = nrp.polar_rm(rp.logger.Logger(), K, v["E"], TABLES, v["nmax"], v["interleave"])
         assert code.N == N and np.array_equal(code.encode(c), unhex(v["e"], v["E"]).astype(bool))
 
 @pytest.mark.parametrize("v", VECTORS["crc"], ids=lambda v: v["poly"])

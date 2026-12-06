@@ -8,6 +8,7 @@
   "tags": ["nr"],
   "K": 56,
   "E": 864,
+  "tables": {"sequence": "nr/polar_sequence", "interleaver": "nr/polar_interleave", "subblock": "nr/polar_subblock"},
   "nmax": 9,
   "interleave": true,
   "crc": "crc/crc24_nr_c",

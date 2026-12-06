@@ -436,6 +436,14 @@ constituent's polynomials, the second encoder's couple order (`"interleave"`, an
 (B, A)), puncturing patterns of each parity and the order sent. `turbo/dvbrcs` (`couples`, `rate`, `order`) and
 `turbo/dvbrcs2` (a waveform's `couples`, `p`, `q`, `y`, `w`) are written this way.
 
+The three-stream layout says where its 12 tail bits go in `"tail"` (three lists of four `"<output>:<step>"`) and takes its
+interleaver as `"interleave"`, a definition, or `"qpp"` / `"qpp_table"`: `turbo/lte` is the example.
+
+A code that is several codes in turn is a `chain` (`block/chain/lte_turbo_block`: turbo coding, then rate matching), and
+a rate matching that skips known zeros (filler) says so in `"known"` (`ratematch/lte_turbo`'s `F`). A transport block of
+several code blocks is `code_blocks` over such a code: `segmented/lte_transport` and `segmented/nr_transport` work out
+the blocks' sizes, filler and bits sent from the block's size in expressions.
+
 ## Tags
 `"tags": ["dvb-s2"]` says which standards or systems use a definition. The folders say what a thing is; tags say who uses
 it; `ref` cites the clause. Tags come from [tags.json](https://github.com/Anonoei/RPPS/blob/main/config/tags.json) (a tag not listed there fails the tests), and children
