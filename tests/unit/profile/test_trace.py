@@ -103,3 +103,33 @@ def test_a_branch_cut_leaves_out_what_names_a_step_cut_away():
     cut = _cut_branch(obj, spec["steps"], 2, "one", 1)
     assert [s["id"] for s in cut["steps"][1]["branches"]["one"]] == ["p"] and "select" in cut["steps"][1] and not cut["steps"][1]["select"]
     assert cut["controls"] == {"p": {"drive": {"a": {}}}} and "capture" not in cut
+
+
+def test_trace_sets_a_step_key_for_one_run_and_shows_messages():
+    import json
+    from pathlib import Path
+    path = Path(rp.__file__).parents[2] / "config/profile/btbr/acl.json"
+    before = path.read_text()
+    t = rp.profile.trace("btbr/acl", loopback=True, set={"ac_wave.gate": 0.2}, show=1, bytes=5)
+    assert t.messages["acl"][0] > 0 and len(t.shown["acl"]) == 1 and "lt_addr" in t.shown["acl"][0] and "acl" in t.text()
+    assert path.read_text() == before
+    with pytest.raises(rp.errors.ConfigError, match="no step 'zz'"):
+        rp.profile.trace("btbr/acl", loopback=True, set={"zz.gate": 1})
+
+
+def test_the_capture_and_spec_table_tools(tmp_path):
+    import sys, zipfile
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).parents[3] / "tools"))
+    import capture, spec_table
+    out = tmp_path / "x.npy"
+    assert capture.main(["support.bluetooth:acl", *[f"--arg={k}={v}" for k, v in dict(lt_addr=1, type_=4, flow=0, arqn=0, seqn=0, uap=0, clk=0, data="[1,2,3]").items()], "--out", str(out), "--snr", "30"]) == 0
+    import numpy as np
+    assert np.load(out).dtype == np.complex64
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    xml = (f'<w:document xmlns:w="{ns}"><w:body><w:p><w:r><w:t>Table 1-1</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc>'
+           f'<w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>')
+    d = tmp_path / "s.docx"
+    with zipfile.ZipFile(d, "w") as z:
+        z.writestr("word/document.xml", xml)
+    assert spec_table.tables(d)[0][1:] == ("Table 1-1", [["a", "b"]])
+    assert spec_table.main([str(d), "--table", "0", "--json"]) == 0

@@ -64,6 +64,7 @@ class Trace:
     name: str
     rows: list = field(default_factory=list) # [{"id", "kind", "items", "unit", "note"}]
     messages: dict = field(default_factory=dict) # {kind: (found, checked)} of the whole profile
+    shown: dict = field(default_factory=dict) # {kind: [fields of its first messages]} (`show`)
     out: object = None # what the last step run gave
     match: list = field(default_factory=list) # `align`'s best matches of the last step's bits with the bits expected
 
@@ -90,6 +91,9 @@ class Trace:
                 out.append(f"  (as they are: {e2} errors in {n2})")
         if self.messages:
             out.append("  messages: " + ", ".join(f"{k} {n} ({ok} passed)" for k, (n, ok) in self.messages.items()))
+        for kind, shown in self.shown.items():
+            for m in shown:
+                out.append(f"    {kind}: " + ", ".join(f"{k}={str(v)[:40]}" for k, v in m.items()))
         return "\n".join(out)
 
 def _size(got):
@@ -111,11 +115,13 @@ def _hard(got):
     x = np.asarray(got.data).reshape(-1)
     return (x < 0).astype(np.uint8) if x.dtype.kind == "f" else x.astype(np.uint8) & 1
 
-def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-3, expect=None, **params):
+def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-3, expect=None, set=None, show=0, **params):
     """Run the profile up to each of its steps (or `until`), on the samples `x` at `Fs` (and `sps` a symbol) or on what it
     transmits (`loopback`: its definition's "loopback" says what to send). `expect`: bits a standard's sample data gives
     (a 0/1 string, 0x hexadecimal or a list): the last step's output is matched against them, shifted, inverted or in
-    another bit order, which names the mistake (Trace.match). Returns a Trace"""
+    another bit order, which names the mistake (Trace.match). `set`: {"step.key": value} changes a key of a step for this run
+    alone ({"ac_wave.gate": 0.2}: try a setting without editing the profile). `show`: how many of the last step's messages
+    of each kind to keep, with their fields (Trace.shown). Returns a Trace"""
     from .profile import Profile, load
     from . import _check
     p = load(name, **params)
@@ -139,6 +145,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     if Fs is None:
         raise ConfigError("trace: the sample rate Fs")
     t = Trace(name)
+    specs = _set(specs, set or {})
     targets = _targets(p, specs)
     names = [tg["label"] for tg in targets]
     if until is not None:
@@ -169,6 +176,8 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
                     for m in msgs:
                         n, ok = t.messages.get(m.kind, (0, 0))
                         t.messages[m.kind] = (n + 1, ok + (m.crc_ok is not False))
+                        if show and len(t.shown.setdefault(m.kind, [])) < show:
+                            t.shown[m.kind].append({"sample": m.sample, "crc_ok": m.crc_ok, **{k: v for k, v in m.fields.items()}})
             row["items"], row["unit"] = _size(got)
             if k == last and expect is not None:
                 t.match = align(_hard(got), expected(expect))
@@ -179,6 +188,24 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
         except Exception as e:
             row["note"] = f"{type(e).__name__}: {str(e)[:70]}"
     return t
+
+def _set(specs, changes):
+    """The steps with `changes` ({"id.key": value}) made to the step that has that id (trunk or branch), on a copy"""
+    specs = copy.deepcopy(specs)
+    def steps(lst):
+        for st in lst:
+            yield st
+            for sub in (st.get("branches") or {}).values():
+                yield from steps(sub)
+    for target, value in changes.items():
+        sid, _, key = target.rpartition(".")
+        if not sid:
+            raise ConfigError(f"trace set: {target!r} is step_id.key")
+        hit = [st for st in steps(specs) if st.get("id") == sid]
+        if len(hit) != 1:
+            raise ConfigError(f"trace set: {'no' if not hit else 'several'} step {sid!r}")
+        hit[0][key] = value
+    return specs
 
 def _targets(p, specs):
     """[{"label", "id", "kind", "branch", "cut"}] of what trace runs in turn: each trunk step (the profile cut after it), and

@@ -73,7 +73,11 @@ assert r.ok and r.loopback["recovered"][0] == r.loopback["recovered"][1]
 python -m rpps trace mine/mode --loopback                    # what it transmits itself, read step by step
 python -m rpps trace mine/mode capture.cf32 --fs 4e6 --sps 4 # a capture
 python -m rpps trace mine/mode --loopback --until delimit --expect 0x475c58cc73345e72
+python -m rpps trace mine/mode --loopback --set ac_wave.gate=0.2 --messages 2   # a step key for this run only; the first messages' fields
+python -m rpps trace mine/mode --loopback --sweep ac_wave.search=100,200,400    # one run per value (a param or STEP.KEY), the messages each gave
 ```
+
+`tools/capture.py` writes a test transmitter's samples to a file for these commands; `tools/spec_table.py` reads a table out of a standard's .docx.
 
 `rpps trace` (`rp.profile.trace`) runs the profile up to each step in turn (a profile with branches, LTE or NR, through each branch's steps too, as `pdsch/order_d`: the branch is cut there, the others run whole) and says how much each gave, and the first that gave
 nothing: look there, at what the step before it gave. `--until STEP` stops at a step (`Trace.out` is what it gave), and

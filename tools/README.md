@@ -10,6 +10,8 @@ Scripts for working on RPPS: none of them is part of the installed package. Run 
 | `builder.py` | the local build helper: `-s` setup, `-c` C++ kernels, `-d` docs, tests, release |
 | `check.py` | the tests and benchmarks of what a change touches, run together |
 | `gen_docs.py` | the generated documentation: API pages, profile pages, the llms files (the nav's lists are rewritten when a family is new) |
+| `capture.py` | a test transmitter's samples (`support.mod:function --arg k=v`) written to a file the CLI can run on |
+| `spec_table.py` | a table out of a standard's .docx (`--find`, `--table N --json`), for a config table |
 | `register.py` | what a new profile still needs: tags, a CHANGELOG line, a roadmap row, a test (`--fix`: format, nav, docs) |
 | `gen_ldpc.py` | DVB-S2 LDPC definitions from xdsopl/LDPC's address tables |
 

@@ -189,12 +189,30 @@ def cmd_trace(args):
         x = np.load(f) if f.suffix == ".npy" else np.fromfile(f, np.complex64 if args.fmt == "cf32" else np.float32 if args.fmt == "f32" else np.int16)
         if args.fmt == "ci16t" and x.dtype == np.int16:
             x = (x[0::2] + 1j*x[1::2]).astype(np.complex64)/32768
-    try:
-        t = rp.profile.trace(args.ref, x, Fs=args.fs, sps=args.sps, loopback=args.loopback, until=args.until, expect=args.expect, **_params(args.param))
-    except (FileNotFoundError, rp.errors.ConfigError) as e:
-        print(e, file=sys.stderr)
-        return 1
-    print(t.text())
+    def jv(text):
+        try:
+            return json.loads(text)
+        except ValueError:
+            return text
+    sets = {k: jv(v) for k, _, v in (a.partition("=") for a in args.set)}
+    runs = [(None, {})]
+    if args.sweep:
+        name, _, values = args.sweep.partition("=")
+        runs = [(f"{name}={v}", {name: jv(v)}) for v in values.split(",")]
+    for label, over in runs:
+        params, steps = _params(args.param), dict(sets)
+        for k, v in over.items():
+            (steps if "." in k else params)[k] = v
+        try:
+            t = rp.profile.trace(args.ref, x, Fs=args.fs, sps=args.sps, loopback=args.loopback, until=args.until, expect=args.expect,
+                                 set=steps, show=args.messages, **params)
+        except (FileNotFoundError, rp.errors.ConfigError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        if label is None:
+            print(t.text())
+        else:
+            print(f"{label:24s} " + (", ".join(f"{k} {n} ({ok} passed)" for k, (n, ok) in t.messages.items()) or "no messages"))
     return 0
 
 def cmd_new(args):
@@ -333,6 +351,11 @@ def add_trace(sub):
     p_t.add_argument("--until", metavar="STEP", help="stop after this step (its id)")
     p_t.add_argument("--expect", metavar="BITS", help="bits from the standard's sample data (0/1 or 0x hex): the last step's output is matched "
                      "against them, naming a shift, an inversion or a bit order that is wrong")
+    p_t.add_argument("--set", action="append", default=[], metavar="STEP.KEY=VALUE", help="change a key of a step for this run (JSON value), "
+                     "without editing the profile (repeatable)")
+    p_t.add_argument("--sweep", metavar="NAME=A,B,C", help="run once for each value of a parameter, or of STEP.KEY, and say what messages "
+                     "each gave (values are JSON)")
+    p_t.add_argument("--messages", type=int, default=0, metavar="N", help="show the fields of the first N messages of each kind")
     p_t.set_defaults(fn=cmd_trace)
 
 def add_new(sub):
