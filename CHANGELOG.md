@@ -11,6 +11,7 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- A DCI to an RNTI nobody gave: a link header's `fcs` takes `"free": "rnti"` (the mask is read from the CRC as that field) with `"valid"` (an expression over the fields, and `"with"` numbers) saying when the frame counts; `header/link/lte_dci_1a_any` and `lte/downlink` param `blind` use them, the PDSCH's CRC confirming each RNTI.
 - `rpps trace` runs a profile's branches step by step (`pdsch/order_d`; `--until` takes that or a unique id), and says how many messages a step that gives no bits (a header) gave.
 - NR user data: `nr/downlink` takes `rnti`, a C-RNTI, TC-RNTI or RA-RNTI to follow as well as the system information: its DCI 1_0 in CORESET 0 (`header/link/nr_dci_1_0_c`, any slot) and the PDSCH it schedules in QPSK, 16QAM or 64QAM by MCS table 1, over one or several code blocks. 64QAM maps by 3GPP's labelling (an ambiguous mapping name had stopped it).
 - LTE user data: `lte/downlink` takes `rnti`, a C-RNTI to follow as well as the system information: its DCI 1A (common search space) and the PDSCH it allocates, in QPSK, 16QAM or 64QAM by the MCS, of the size 36.213's full transport block table gives (`config/table/lte/tbs` now holds N_PRB 1-110) over one or several code blocks. A resource map's `frame_order` step takes `say`, names of the map's params published with each frame (`lte/pdsch`'s `qm`); expressions have `row(table, key)`.

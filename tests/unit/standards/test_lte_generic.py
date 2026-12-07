@@ -174,3 +174,14 @@ def test_a_c_rnti_is_not_followed_unless_it_is_given():
     assert not [m for m in msgs if m.kind == "pdsch" and m.crc_ok]
     other = receive(rp.profile.load("lte/downlink", n_rb=6, rnti=C_RNTI + 1).rx(), x, 6)
     assert not [m for m in other if m.kind == "pdsch" and m.crc_ok]
+
+
+@pytest.mark.parametrize("n_rb, mcs, count", [(6, 12, 3), (25, 16, 20)])
+def test_blind_finds_a_c_rnti_nobody_gave_by_what_its_pdsch_says(n_rb, mcs, count):
+    """The DCI's CRC mask is read as the RNTI; false DCIs fail their PDSCH's CRC, so the good ones are the UE's"""
+    x, tb = user_signal(n_rb, mcs, count)
+    msgs = receive(rp.profile.load("lte/downlink", n_rb=n_rb, blind=True).rx(), x, n_rb)
+    assert C_RNTI in {d.fields["rnti"] for d in msgs if d.kind == "pdcch" and d.crc_ok}
+    good = [m for m in msgs if m.kind == "pdsch" and m.crc_ok]
+    assert len(good) >= 3 and all(np.array_equal(np.asarray(g.payload), tb) or bytes(g.payload) == np.packbits(tb).tobytes() for g in good)
+    assert {g.fields.get("rnti", C_RNTI) for g in good} == {C_RNTI}

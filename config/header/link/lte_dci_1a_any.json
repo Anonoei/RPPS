@@ -1,0 +1,18 @@
+{
+  "extends": "lte_dci_1a",
+  "comment": [
+    "LTE's DCI format 1A to an RNTI not known beforehand (a UE's C-RNTI seen on the air):",
+    "the CRC's mask is read as the field `rnti`, and the frame is good where the fields are plausible:",
+    "a downlink assignment (the format flag 1), localized, an allocation the resource indication value can mean, an",
+    "MCS that is not a retransmission's, and an RNTI of the C-RNTI range (36.321 7.1).",
+    "About one candidate in seven of noise passes: what the PDSCH it allocates gives (its CRC-24A) is what confirms an",
+    "RNTI"
+  ],
+  "fcs": {
+    "crc": "crc16_xmodem",
+    "free": "rnti",
+    "valid": "flag == 1 and distributed == 0 and riv < limit and mcs < 29 and rnti > 60 and rnti < 65534",
+    "mask": null,
+    "with": {"limit": {"expr": "n_rb*(n_rb + 1)//2"}}
+  }
+}

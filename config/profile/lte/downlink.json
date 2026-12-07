@@ -35,6 +35,14 @@
         "its PDSCH, QPSK, 16QAM or 64QAM, any size a code block chain holds); -1:",
         "the system information and paging alone"
       ]
+    },
+    "blind": {
+      "default": false,
+      "comment": [
+        "also look for DCIs 1A to any C-RNTI in the common search space (the CRC's mask is the RNTI, read, and",
+        "plausible fields make a DCI): the PDSCH's CRC then says which are real;",
+        "many false DCIs cost time, so a known `rnti` is far cheaper"
+      ]
     }
   },
   "derive": {
@@ -549,6 +557,72 @@
                 "start": 8,
                 "slice": [576, 1152],
                 "when": "rnti >= 0"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 0,
+                "slice": [0, 288],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 4,
+                "slice": [288, 576],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 8,
+                "slice": [576, 864],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 12,
+                "slice": [864, 1152],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 576,
+                "L": 8,
+                "start": 0,
+                "slice": [0, 576],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 576,
+                "L": 8,
+                "start": 8,
+                "slice": [576, 1152],
+                "when": "blind"
               }
             ],
             "steps": [
@@ -561,7 +635,11 @@
               {
                 "link": "header",
                 "name": {"hyp": "header"},
-                "args": {"n_rb": {"param": "n_rb"}, "rnti": {"hyp": "rnti"}, "tdd": {"hcalc": "tdd"}}
+                "args": {
+                  "n_rb": {"param": "n_rb"},
+                  "rnti": {"hcalc": "0 if header == 'lte_dci_1a_any' else rnti"},
+                  "tdd": {"hcalc": "tdd"}
+                }
               }
             ],
             "span": true,
@@ -968,6 +1046,72 @@
                 "start": 8,
                 "slice": [576, 1152],
                 "when": "rnti >= 0"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 0,
+                "slice": [0, 288],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 4,
+                "slice": [288, 576],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 8,
+                "slice": [576, 864],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 12,
+                "slice": [864, 1152],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 576,
+                "L": 8,
+                "start": 0,
+                "slice": [0, 576],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 576,
+                "L": 8,
+                "start": 8,
+                "slice": [576, 1152],
+                "when": "blind"
               }
             ],
             "steps": [
@@ -980,7 +1124,11 @@
               {
                 "link": "header",
                 "name": {"hyp": "header"},
-                "args": {"n_rb": {"param": "n_rb"}, "rnti": {"hyp": "rnti"}, "tdd": {"hcalc": "tdd"}}
+                "args": {
+                  "n_rb": {"param": "n_rb"},
+                  "rnti": {"hcalc": "0 if header == 'lte_dci_1a_any' else rnti"},
+                  "tdd": {"hcalc": "tdd"}
+                }
               }
             ],
             "span": true,
@@ -1387,6 +1535,72 @@
                 "start": 8,
                 "slice": [576, 1152],
                 "when": "rnti >= 0"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 0,
+                "slice": [0, 288],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 4,
+                "slice": [288, 576],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 8,
+                "slice": [576, 864],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 288,
+                "L": 4,
+                "start": 12,
+                "slice": [864, 1152],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 576,
+                "L": 8,
+                "start": 0,
+                "slice": [0, 576],
+                "when": "blind"
+              },
+              {
+                "header": "lte_dci_1a_any",
+                "dci": "1A",
+                "k_fdd": {"param": "k1a_fdd"},
+                "k_tdd": {"param": "k1a_tdd"},
+                "E": 576,
+                "L": 8,
+                "start": 8,
+                "slice": [576, 1152],
+                "when": "blind"
               }
             ],
             "steps": [
@@ -1399,7 +1613,11 @@
               {
                 "link": "header",
                 "name": {"hyp": "header"},
-                "args": {"n_rb": {"param": "n_rb"}, "rnti": {"hyp": "rnti"}, "tdd": {"hcalc": "tdd"}}
+                "args": {
+                  "n_rb": {"param": "n_rb"},
+                  "rnti": {"hcalc": "0 if header == 'lte_dci_1a_any' else rnti"},
+                  "tdd": {"hcalc": "tdd"}
+                }
               }
             ],
             "span": true,

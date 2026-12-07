@@ -53,3 +53,22 @@ def test_a_mask_as_a_number_is_the_same_bits(rng):
 def test_a_mask_is_as_long_as_the_check():
     with pytest.raises(ConfigError, match="mask"):
         header([1, 0, 1])
+
+
+def test_a_free_mask_is_read_from_the_check_as_a_field_and_valid_says_when_it_counts(rng):
+    """An RNTI: the mask is the field the FCS says, and the frame is good where `valid` holds of the fields"""
+    payload = rng.integers(0, 2, 24).astype(bool)
+    frame = send(header([0, 1]*8), payload)
+    h = header(None, free="rnti")
+    ok, bits = receive(h, frame)
+    assert ok == [True] and np.array_equal(bits, payload)
+    msgs = rp.Data(frame, flush=True)
+    out = msgs.derive(msgs.data, msgs.CAT, msgs.DT, rep=Rep.DATA) / header(None, free="rnti")
+    assert out.meta.stream.control.messages[0][2]["rnti"] == 0x5555
+    strict = header(None, free="rnti", valid="rnti < 100")
+    assert receive(strict, frame)[0] == [False]
+    assert receive(header(None, free="rnti", valid="rnti == limit", **{"with": {"limit": 0x5555}}), frame)[0] == [True]
+    with pytest.raises(ConfigError, match="free"):
+        header([1]*16, free="rnti")
+    with pytest.raises(ConfigError, match="valid"):
+        header(None, valid="1")
