@@ -12,6 +12,9 @@
             every code of the family: {"component": 1, "stages": {"param": "prn"}, "table": {"1": [2, 6], ...}}
             XORs the register stages the table lists for that value (stage k, 1 = first, is the output k-1 chips ahead of
             the last stage, which is the output itself).
+        weil     {"base": "sequence", "type": "weil", "prime": 10223, "expansion": "0110100", "select": {"stages": {"param": "prn"},
+            "table": {"1": [w, p], ...}}}      a Legendre sequence of a prime length added to a shift of itself (Weil index w),
+            then `expansion` inserted before value p (GPS L1C)
     Any of them may carry "rate": the chip rate in chips/s, and "period": chips per code period (default the length), and
     a waveform set's "map", "bit_order" and "rotate".
 """
@@ -128,4 +131,36 @@ def ovsf(sf, k):
 def _ovsf(name, obj):
     return Code(name, ovsf(obj["sf"], obj.get("k", 0)), **options(obj))
 
-LOADERS = {"chips": _fixed, "set": _pnset, "gold": _gold, "ovsf": _ovsf}
+def legendre(prime):
+    """The Legendre sequence of a prime length: 1 where t is a nonzero square modulo the prime, else 0 (0 at t = 0)"""
+    prime = int(prime)
+    if prime < 3 or any(prime % d == 0 for d in range(2, int(prime ** 0.5) + 1)):
+        raise ValueError(f"legendre: {prime} is not an odd prime")
+    out = np.zeros(prime, dtype=np.uint8)
+    out[(np.arange(1, prime, dtype=np.int64) ** 2) % prime] = 1
+    return out
+
+def weil(prime, w, p, expansion=""):
+    """The Weil code L(t) xor L((t + w) mod prime) of a prime length, `expansion` (a bit string) inserted before value p
+    (1 based; 0 leaves it out): 0/1 bits"""
+    leg = legendre(prime)
+    code = leg ^ np.roll(leg, -int(w))
+    if not expansion:
+        return code
+    ins = np.array([int(c) for c in expansion], dtype=np.uint8)
+    p = int(p)
+    if not 1 <= p <= len(code):
+        raise ValueError(f"weil: insertion index {p} is not in 1..{len(code)}")
+    return np.concatenate((code[:p - 1], ins, code[p - 1:]))
+
+def _weil(name, obj):
+    sel = obj["select"]
+    key = str(sel["stages"])
+    table = sel["table"]
+    if key not in table:
+        raise ConfigError(f"{name}: {key!r} is not in the table, have {sorted(table, key=lambda s: int(s) if s.isdigit() else s)}")
+    w, p = table[key]
+    bits = weil(obj["prime"], w, p, obj.get("expansion", ""))
+    return Code(name, _to_chips(bits, int(obj.get("one", -1))), **options(obj))
+
+LOADERS = {"chips": _fixed, "set": _pnset, "gold": _gold, "ovsf": _ovsf, "weil": _weil}

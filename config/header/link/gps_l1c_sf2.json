@@ -1,0 +1,23 @@
+{
+  "type": "link",
+  "comment": [
+    "GPS L1C CNAV-2 subframe 2 (clock and ephemeris): 600 bits after the LDPC code:",
+    "the week number, interval time of week, prediction epoch, L1C health and ephemeris accuracy index, ephemeris",
+    "epoch, then 527 bits of orbit and clock parameters and the CRC-24Q over the 576 bits before it"
+  ],
+  "ref": "IS-GPS-800J 3.5.3, Figure 3.5-1",
+  "tags": ["gps"],
+  "order": "msb",
+  "fields": [
+    {"name": "wn", "bits": 13},
+    {"name": "itow", "bits": 8},
+    {"name": "top", "bits": 11},
+    {"name": "l1c_health", "bits": 1},
+    {"name": "ura_ed", "bits": 5},
+    {"name": "toe", "bits": 11}
+  ],
+  "fcs": "crc24_lte_a",
+  "payload": "length - 24 - 49",
+  "framed": true,
+  "length": 600
+}

@@ -1,0 +1,38 @@
+{
+  "comment": [
+    "GPS L1C civil navigation messages from the data component's prompt correlations, one a 10 ms message symbol (code",
+    "and Doppler tracked before: profile gps/l1c does): the carrier's phase taken off, the 1800-symbol frames, 18 s",
+    "each, found by their code (the TOI's BCH, the LDPC subframes and their interleaver all decode:",
+    "either polarity), read as the standard's chain (`concat/gps_l1c_frame`) and cut into the TOI, subframe 2 (clock,",
+    "ephemeris) and subframe 3 (a page), each a message with its CRC-24Q. Lock takes one frame (18 s)"
+  ],
+  "ref": "IS-GPS-800J 3.2, 3.3, 3.5",
+  "tags": ["gps"],
+  "requires": {"baud": "100", "Fs": "baud", "bw": "100", "min_samples": "Fs*40"},
+  "defaults": {"carrier": {"method": "costas", "order": 2, "bw": 0.1}},
+  "steps": [
+    {"sync": "carrier"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {
+      "sync": "align",
+      "id": "frames",
+      "period": 1800,
+      "unit": 1,
+      "acquire": 1,
+      "polarity": true,
+      "check": {"block": "concat/gps_l1c_frame", "errors": 100}
+    },
+    {"code": "block", "id": "frame", "name": "concat/gps_l1c_frame"},
+    {
+      "branch": "subframes",
+      "frame": 883,
+      "order": ["toi", "sf2", "sf3"],
+      "take": {"toi": [[0, 9]], "sf2": [[9, 609]], "sf3": [[609, 883]]},
+      "branches": {
+        "toi": [{"link": "header", "id": "toi", "name": "gps_l1c_toi"}],
+        "sf2": [{"link": "header", "id": "sf2", "name": "gps_l1c_sf2"}],
+        "sf3": [{"link": "header", "id": "sf3", "name": "gps_l1c_sf3"}]
+      }
+    }
+  ]
+}

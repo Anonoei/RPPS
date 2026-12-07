@@ -12,6 +12,15 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- `gps/l1c` and `gps/cnav2`: GPS L1C civil navigation (CNAV-2) from samples or prompts: the data component's BOC(1,1) code followed (`pattern/gps_l1cd`),
+  the 1800-symbol frame found by its own code and read as the standard's chain (`concat/gps_l1c_frame`: TOI as BCH (51, 8) `linear/gps_l1c_toi`, the LDPC
+  subframes `ldpc/gps_l1c_sf2`, `gps_l1c_sf3`, the 38 x 46 block interleaver as the block's layout), then TOI, subframe 2 and subframe 3
+  (`header/gps_l1c_toi`, `gps_l1c_sf2`, `gps_l1c_sf3`, CRC-24Q). The ranging codes `weil/gps_l1cp`, `gps_l1cd` (PRN 1 to 63) and the overlay
+  `recurrence/gps_l1co` (PRN 1 to 210) are tested against IS-GPS-800J's first and last chips.
+- Sequences: the `weil` type (a Legendre sequence of a prime length added to a shifted copy, an expansion inserted: `rp.sequence.code.weil`);
+  a pattern segment's `subcarrier` (a square wave of c cycles a chip on a spread code: BOC).
+- Align checks: `{"block": name, "errors": n}`, a codeword of a block code (its decoder converges with at most n bits changed): a frame found by the code
+  that spans it.
 - Bluetooth BR: `btbr/dv` (data and voice packets) and AUX1 in `btbr/acl`; `btbr/edr` takes `packet: ev` (2-EV3 to 3-EV5) and a clock not given.
 - Link headers: `payload_valid` (an expression over the header's and the payload's fields: a frame it fails is failed) and an FCS's
   `skip` (payload bits the check leaves out).

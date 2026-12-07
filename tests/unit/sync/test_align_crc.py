@@ -96,3 +96,20 @@ def test_a_marker_on_a_stride(rng):
         x[16 + 64*k:24 + 64*k] = np.unpackbits(np.array([0x47], np.uint8)).astype(bool)
     got, stream = run(rp.sync.Align(period=8, stride=16, markers=[0x47], acquire=4, polarity=False), x, [len(x)])
     assert stream.est["align"]["boundary"] == 16 and np.array_equal(got, x[16:16 + len(got)])
+
+# ---- a code word of a block code
+
+def test_block_check_finds_a_word_of_the_code_with_some_symbols_wrong(rng):
+    """{"block": ...}: the code's decoder converges on the bits as they are (GPS L1C's frame: TOI, two LDPC subframes)"""
+    code = rp.code.load("block/concat/gps_l1c_frame")
+    word = code.encoder.encode(rng.integers(0, 2, 883).astype(bool))
+    stream = np.concatenate((rng.integers(0, 2, 411).astype(bool), word, rng.integers(0, 2, 300).astype(bool)))
+    ks = np.arange(0, len(stream) - 1800)
+    check = build({"block": "concat/gps_l1c_frame", "errors": 20})
+    assert check.reach == 1800 and np.flatnonzero(check.score(stream, ks)[0] > 0.5).tolist() == [411]
+    wrong = stream.copy()
+    wrong[411 + rng.choice(1800, 8, replace=False)] ^= True
+    assert np.flatnonzero(check.score(wrong, ks)[0] > 0.5).tolist() == [411]
+    assert not build({"block": "concat/gps_l1c_frame"}).score(wrong, ks)[0].any() # no errors allowed
+    with pytest.raises(ConfigError):
+        build({"block": "concat/gps_l1c_frame", "bogus": 1})

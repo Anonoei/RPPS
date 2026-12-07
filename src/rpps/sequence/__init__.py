@@ -77,6 +77,8 @@ _config.declare_definition("sequence", {**_SET, "count": "int! waveforms", "firs
 _config.declare_definition("sequence", {**_SET, "first": "int the first", "length": "int chips", "shifted": "str|list shifted copies",
     "step": "int|float a shift", "count": "int how many"}, "cyclic")
 _config.declare_definition("sequence", {**_SET, "sequences": "list! the codes", "select": "dict the code of each value", "length": "int! chips"}, "gold")
+_config.declare_definition("sequence", {**_SET, "prime": "int! the length before the expansion (a prime)", "expansion": "str bits inserted",
+    "select": "dict! the shift and insertion point of each value: {stages, table: {value: [w, p]}}"}, "weil")
 _config.declare_definition("sequence", {**_SET, "sf": "int! the spreading factor (a power of two)", "k": "int the code number (0 to sf - 1)"}, "ovsf")
 _config.declare_definition("sequence", {"segments": "list! the pattern's parts", "unit": "int|float samples or chips a unit", "rate": "float units a second",
     "data": "list where data goes", "guard": "dict guard bands", "length": "float units a frame",

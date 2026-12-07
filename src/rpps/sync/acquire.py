@@ -144,6 +144,8 @@ def turned_candidates(names):
                 pts = c._base*np.exp(1j*m.turn) if m is not None else c._base
                 pts = np.asarray(pts, dtype=np.complex128)/np.sqrt(np.mean(np.abs(pts)**2))
                 pts.flags.writeable = False
+                if any(np.allclose(np.sort_complex(pts), np.sort_complex(q), atol=1e-9) for q in hit.values()):
+                    continue # (the same points under another map's labels: symbols alone cannot tell them apart)
                 hit[(name, None if m is None else m._comment)] = pts
             _CANDIDATES[(where, name, "turned")] = hit
         out.update(hit)

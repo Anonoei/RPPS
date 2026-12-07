@@ -1,0 +1,32 @@
+{
+  "type": "pattern",
+  "comment": [
+    "GPS L1C data component (weil/gps_l1cd) of one satellite as a search finds it:",
+    "BOC(1,1), the 10230-chip code a 10 ms symbol, `periods` of them with their powers added (the message turns the",
+    "symbol's sign), `sps` samples a chip"
+  ],
+  "ref": "IS-GPS-800J 3.3",
+  "tags": ["gps"],
+  "params": {
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 63, "comment": "satellite PRN signal number"},
+    "sps": {
+      "default": 4,
+      "type": "int",
+      "min": 4,
+      "comment": "samples per chip (4 at 4.092 MS/s: the code tracker needs 4 for the half-chip subcarrier)"
+    },
+    "periods": {"default": 4, "type": "int", "min": 1, "comment": "code periods added up"}
+  },
+  "rate": {"expr": "sps*1023000"},
+  "unit": {"expr": "sps*10230"},
+  "period": 1,
+  "segments": [
+    {
+      "at": {"count": {"param": "periods"}},
+      "sequence": "weil/gps_l1cd",
+      "args": {"prn": {"param": "prn"}},
+      "sps": {"param": "sps"},
+      "subcarrier": 1
+    }
+  ]
+}
