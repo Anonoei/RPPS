@@ -103,3 +103,33 @@ def test_pdsch_is_read_only_in_the_slots_a_dci_allocated():
     msgs = receive(rp.profile.load("nr/downlink").rx(), x)
     tried = [m for m in msgs if m.kind == "pdsch"]
     assert len(tried) == len([m for m in msgs if m.kind == "pdcch" and m.crc_ok]) and all(m.crc_ok for m in tried)
+
+
+# ---- A UE's data: a DCI 1_0 to a C-RNTI in CORESET 0 and the PDSCH it schedules, in any slot (38.212 7.3.1.2.2, 38.214 5.1)
+
+C_RNTI = 0x4601
+
+
+def user_signal(mcs, count, slots=(1, 3), snr=25.0, **kw):
+    """(samples, the transport block): the TBS the allocation carries, sent to C_RNTI in `slots` of every frame"""
+    size = nr.tx.sib_size(count, kw.get("tdra", 0) + 1, 2, mcs)
+    tb = np.random.default_rng(5).integers(0, 2, size).astype(np.uint8)
+    y = nr.tx.downlink(nfft=NFFT, frames=6, sib=tb, mcs=mcs, count=count, rnti=C_RNTI, slots=slots, k_ssb=2, **kw)
+    return nr.tx.awgn(np.concatenate((np.zeros(3000), y))*np.exp(2j*np.pi*3.3e3*np.arange(len(y) + 3000)/FS), snr, ref=y), tb
+
+
+@pytest.mark.parametrize("mcs, count", [(2, 24), (9, 12), (16, 24), (20, 24), (27, 24)])
+def test_a_c_rnti_gets_its_transport_block_in_any_modulation_and_in_several_code_blocks(mcs, count):
+    """QPSK (MCS 0-9), 16QAM (10-16), 64QAM (17-27) by table 1; over 24 RB MCS 20 and 27 are 2 code blocks each"""
+    x, tb = user_signal(mcs, count)
+    msgs = receive(rp.profile.load("nr/downlink", rnti=C_RNTI).rx(), x)
+    assert {m.fields["rnti"] for m in msgs if m.kind == "pdcch" and m.crc_ok} >= {C_RNTI}
+    got = [np.asarray(m.payload) for m in msgs if m.kind == "pdsch" and m.crc_ok and m.fields["rnti"] == C_RNTI]
+    assert len(got) >= 6 and all(np.array_equal(g, tb) or bytes(g) == np.packbits(tb).tobytes() for g in got)
+
+
+def test_a_c_rnti_is_not_followed_unless_it_is_given():
+    x, _ = user_signal(2, 24)
+    for rnti in ({}, {"rnti": C_RNTI + 1}):
+        msgs = receive(rp.profile.load("nr/downlink", **rnti).rx(), x)
+        assert not [m for m in msgs if m.kind == "pdsch" and m.crc_ok]

@@ -44,6 +44,14 @@
     "nfft": {
       "default": 512,
       "comment": "the FFT at the block's spacing, a multiple of 256: scs x nfft samples a second"
+    },
+    "rnti": {
+      "default": -1,
+      "comment": [
+        "a C-RNTI, TC-RNTI or RA-RNTI to follow as well as the system information:",
+        "a DCI 1_0 to it in CORESET 0, in any slot (the CORESET's first symbol as the SS/PBCH block's pattern gives),",
+        "and the PDSCH it schedules in the same slot; -1: the system information alone"
+      ]
     }
   },
   "requires": {
@@ -279,127 +287,316 @@
                 "L": 4,
                 "cce": 0,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 4,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 8,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 12,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 16,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 20,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 24,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 28,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 32,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 36,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 40,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 4,
                 "cce": 44,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 8,
                 "cce": 0,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 8,
                 "cce": 8,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 8,
                 "cce": 16,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 8,
                 "cce": 24,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 8,
                 "cce": 32,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 8,
                 "cce": 40,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 16,
                 "cce": 0,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 16,
                 "cce": 16,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
               },
               {
                 "L": 16,
                 "cce": 32,
                 "rnti": 65535,
-                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))"
+                "only": "cce + L <= n_cce and sib1 and (((slot == n0 or slot == n0 + 1) and (sfn0 + f - f0) % 2 == par) or (slot + 9 == n0 and (sfn0 + f - f0 - 1) % 2 == par))",
+                "header": "nr_dci_1_0"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 0,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 4,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 8,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 12,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 16,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 20,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 24,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 28,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 32,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 36,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 40,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 4,
+                "cce": 44,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 8,
+                "cce": 0,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 8,
+                "cce": 8,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 8,
+                "cce": 16,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 8,
+                "cce": 24,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 8,
+                "cce": 32,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 8,
+                "cce": 40,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 16,
+                "cce": 0,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 16,
+                "cce": 16,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
+              },
+              {
+                "header": "nr_dci_1_0_c",
+                "L": 16,
+                "cce": 32,
+                "rnti": {"param": "rnti"},
+                "when": "rnti >= 0",
+                "only": "cce + L <= n_cce"
               }
             ],
             "steps": [
@@ -450,7 +647,7 @@
                   "mask": {"hyp": "rnti"}
                 }
               },
-              {"link": "header", "name": "nr_dci_1_0", "args": {"n_rb": {"hcalc": "n_rb"}}}
+              {"link": "header", "name": {"hyp": "header"}, "args": {"n_rb": {"hcalc": "n_rb"}}}
             ],
             "accept": "unfailed",
             "span": true,
@@ -537,7 +734,7 @@
               {
                 "symbol": "constellation",
                 "name": {"hcalc": "'psk/qpsk' if qm == 2 else ('qam/16qam' if qm == 4 else 'qam/3gpp_64qam')"},
-                "mapping": {"hcalc": "'dvb-s2' if qm == 2 else '3GPP'"}
+                "mapping": {"hcalc": "'dvb-s2' if qm == 2 else ('3GPP' if qm == 4 else 'R000 3GPP Normal')"}
               },
               {
                 "code": "scramble",

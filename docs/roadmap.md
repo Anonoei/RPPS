@@ -25,7 +25,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] Per-burst acquisition (`sync.Burst`: each burst a stream of its own; `sync.Bursts`: many carriers, placed by a time plan), preambles (`sync.Preamble`: known waveform or Schmidl-Cox, carrier offset)
     - [X] Tone / pilot PLL (`sync.ToneLock`: FM stereo, ATSC pilot)
     - [X] LTE and NR cell search and tracking by a definition (`sync.Beacon`, `config/beacon`: PSS/SSS as sequences, their places a resource map; LTE half-frames, sample-clock tracking; NR SS/PBCH blocks through LEO Doppler and Doppler rate, the frame placed by a PBCH read)
-    - [X] LTE and NR downlinks to SIB1 by generic steps (`lte/downlink`, `nr/downlink`: resource maps, a port estimator, scramblers, codes, headers, `try` over hypotheses, driven by controls)
+    - [X] LTE and NR downlinks to SIB1, and a given C-RNTI's data, by generic steps (`lte/downlink`, `nr/downlink`: resource maps, a port estimator, scramblers, codes, headers, `try` over hypotheses, driven by controls)
     - [X] A snapshot lock for programs that seek and retune (`sync.Lock`: find once, follow any later block, say when stale)
     - [X] Known-symbol layouts: decision feedback and sequence estimation on probes, pilots, training
     - [X] Pattern search over delay, frequency and drift; delay and frequency tracking of continuous codes
@@ -138,7 +138,7 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
   the branch profiles whose branch step has no `"tx"` (OFDM training, difference words and shared symbols, branches
   after a burst step, GSM's bursts; `dmr/voice`'s link control parity row; `lte/downlink` and `nr/downlink`, for which
   `tests/support/gridref` holds the test transmitters); NR in FR2,
-  several code blocks a transport block, multiple antenna ports; LTE beyond SIB1 (DCI 1A to a given C-RNTI is built; the
+  multiple antenna ports, a C-RNTI not given, UE-specific search spaces and DCI formats past 1_0; LTE beyond SIB1 (DCI 1A to a given C-RNTI is built; the
   other unicast formats, a C-RNTI not given, TDD special subframes, extended prefix), cells of one N_ID2 and frame timing on a carrier; `lte/downlink` in
   real time at 15.36 MS/s in short blocks (pipelined, it keeps up from blocks of about 17 ms; the trunk and branches
   share the GIL, so two threads gain about 8% over one; `nr/downlink` keeps up at 7.68 MS/s); a first-class carrier

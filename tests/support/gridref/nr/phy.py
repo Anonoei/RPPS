@@ -472,6 +472,19 @@ def ldpc_for(tbs_bits, rate, E, rv, qm):
     z = blocks[0].encoder.Z
     return crc, code.load(f"block/ldpc/nr_bg{bg}", kp=B, e=E, rv=rv, qm=qm, z=z)
 
+def ldpc_encode(tb, rate, E, rv, qm):
+    """(the CRC's name, the E bits sent) of a transport block: its CRC, segmented where it needs to be (38.212 5.2.2, 5.1, 5.2.3
+    for one block, 5.2.2 for several), each LDPC coded and rate matched, joined"""
+    from rpps import code, link
+    tb = np.asarray(tb, np.uint8)
+    tbs = len(tb)
+    crc = "crc16_xmodem" if tbs <= 3824 else "crc24_lte_a"
+    B = tbs + (16 if tbs <= 3824 else 24)
+    bg = 2 if (tbs <= 292 or (tbs <= 3824 and rate <= 0.67) or rate <= 0.25) else 1
+    coded = code.load("block/segmented/nr_transport", B=B, G=E, bg=bg, qm=qm, rv=rv).encoder
+    bits = np.r_[tb, np.asarray(link.load(f"crc/{crc}").encoder.field(tb)).astype(np.uint8)]
+    return crc, np.asarray(coded.encode(bits)).astype(np.uint8)
+
 # ---- modulation (38.211 5.1)
 
 def qam(bits, qm):
