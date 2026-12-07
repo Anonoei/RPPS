@@ -6,6 +6,8 @@ what to use instead.
 
 ## Unreleased
 
+## 0.10.1 (2026-12-07)
+
 ### Breaking
 - `sequence/word/ieee802154g_fsk_start` is gone: `ieee802154g/fsk` builds the frame start from its `sfd` parameter.
 - `cyclic/lora_ldro` and `interleave/block/lora_ldro` are `cyclic/lora` and `interleave/block/lora` with `reduced`, `sf` and
