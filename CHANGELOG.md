@@ -11,6 +11,7 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- `btbr/sco`: Bluetooth BR voice packets HV1 (1/3 FEC), HV2 (2/3 FEC) and HV3 (`bytes` 10, 20, 30); header `bt_br_hv`, code `concat/bt_br_hv1`.
 - `btbr/fhs`: Bluetooth BR FHS packets (the sender's address, class of device and clock), rate 2/3 FEC, whitened, CRC-16; header `bt_br_fhs`.
 - `rpps trace --set STEP.KEY=VALUE` (a step key for one run, the profile untouched), `--sweep NAME=A,B,C` (one run per value of a param or step key) and `--messages N` (the first messages' fields); `tools/capture.py` (a test transmitter's samples to a file) and `tools/spec_table.py` (a table out of a standard's .docx).
 - Bluetooth BR multi-slot and FEC packets: `btbr/acl` (it replaces `btbr/dh1`, which is its `packet=dh1`), `header/link/bt_br_acl_long`, `fec/block/concat/bt_br_dm`, `fec/block/hamming/bt_15_10` (the (15,10) shortened Hamming code); a `concat` coded part takes `"fill"`, zero tail bits that complete its last word. The test builder `support.bluetooth.acl` writes the packets from the standard's text, the FEC by its LFSR.

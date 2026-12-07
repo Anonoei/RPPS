@@ -1,0 +1,101 @@
+{
+  "comment": [
+    "Bluetooth BR (1 Mb/s) synchronous voice packets HV1 (`bytes` 10, 1/3 FEC), HV2 (20, 2/3 FEC), HV3 (30, none) (Vol",
+    "2 Part B 6.5.2): the access code and header as btbr/header, then 10, 20 or 30 bytes of voice, whitened with",
+    "CLK6-1 (`clk`). Out come the packets: the header's fields and `payload.data` (a packet has no CRC, so every",
+    "packet is passed: `lap`, `uap` and `clk` are what say it is this piconet's, by the HEC)"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.3, 6.5.2, 6.6, 7.1.1, 7.2, 7.4, 7.5",
+  "tags": ["bluetooth"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per bit (4 MS/s: 4)"},
+    "lap": {
+      "default": 10390323,
+      "type": "int",
+      "min": 0,
+      "max": 16777215,
+      "comment": "the piconet master's LAP (0x9E8B33 is the general inquiry access code)"
+    },
+    "uap": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 255,
+      "comment": "the master's UAP (0 for the inquiry access codes' DCI)"
+    },
+    "rate": {"default": 1000000.0, "type": "float", "choices": [1000000.0], "comment": "bit/s"},
+    "clk": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 63,
+      "comment": "the master clock's CLK6-1, the whitening's seed"
+    },
+    "bytes": {
+      "default": 30,
+      "type": "int",
+      "comment": [
+        "voice bytes: 10 is an HV1 packet (1/3 FEC), 20 an HV2 (2/3 FEC), 30 an HV3 (no FEC) (only these three:",
+        "check --loopback sends 30; give data_bytes for the others)"
+      ],
+      "min": 10,
+      "max": 30,
+      "identify": false
+    }
+  },
+  "derive": {
+    "pn": "bitrev(0x3F2A33DD69B121C1, 64)",
+    "x": "lap | ((19 if (lap >> 23) & 1 else 44) << 24)",
+    "xt": "x ^ (pn >> 34)",
+    "s": "((xt << 34) | gf2mod(xt << 34, 0x585713DA9)) ^ pn",
+    "access": "((10 if s & 1 else 5) << 68) | (bitrev(s, 64) << 4) | (5 if (s >> 63) & 1 else 10)",
+    "tail": "access & 0xFFFFFFFFFFFFFFFFF",
+    "ptype": "5 if bytes == 10 else (6 if bytes == 20 else 7)",
+    "pbits": "80 if bytes == 10 else (160 if bytes == 20 else 240)"
+  },
+  "requires": {"baud": "1e6", "Fs": "baud*sps", "bw": "2e6", "min_bw": "bw/4", "min_samples": "Fs*300e-6"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
+    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.0003},
+    {"wave": "fm", "h": 0.32, "sps": {"param": "sps"}},
+    {
+      "sync": "preamble",
+      "id": "ac_wave",
+      "name": "ac_wave",
+      "gate": 0.3,
+      "search": 400,
+      "correct": true,
+      "word": {"expr": "access"},
+      "bits": 72
+    },
+    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "ac_wave"},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"sync": "delimit", "id": "ac", "errors": 6, "keep": true, "word": {"expr": "tail"}, "bits": 68},
+    {"code": "marker", "id": "sync", "word": {"expr": "tail"}, "bits": 68},
+    {
+      "code": "try",
+      "id": "sco",
+      "frame": 294,
+      "partial": false,
+      "steps": [
+        {
+          "code": "block",
+          "name": {
+            "expr": "'concat/bt_br_hv1' if bytes == 10 else ('concat/bt_br_dm' if bytes == 20 else 'concat/bt_br_acl')"
+          },
+          "args": {"bits": {"expr": "pbits"}}
+        },
+        {"code": "scramble", "name": "additive/bt_whiten", "args": {"clk": {"param": "clk"}}},
+        {
+          "link": "header",
+          "name": "bt_br_hv",
+          "args": {"uap": {"param": "uap"}, "bytes": {"expr": "bytes"}, "ptype": {"param": "ptype"}}
+        }
+      ],
+      "each": {"n": [0]},
+      "tx": 0
+    }
+  ],
+  "loopback": {"bytes": 30, "frames": 3}
+}

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.bluetooth import SPS, access_code, acl, crc16, dh1, fec23, fhs, gfsk, header, hec, whiten
+from support.bluetooth import SPS, access_code, acl, crc16, dh1, fec23, fhs, hv, gfsk, header, hec, whiten
 from support.radio_tx import lsb
 
 def receive(x, block=1 << 20, **params):
@@ -170,3 +170,19 @@ def test_an_fhs_packet_and_the_profile_that_transmits_it():
     assert not [m for m in rx2.take_messages() if m.crc_ok]
     c = rp.profile.check("btbr/fhs", loopback=True)
     assert c.ok and c.loopback["messages"] == {"fhs": (3, 3)}
+
+
+@pytest.mark.parametrize("packet, n, type_", [("hv1", 10, 5), ("hv2", 20, 6), ("hv3", 30, 7)])
+def test_a_voice_packet_and_the_profile_that_transmits_it(packet, n, type_):
+    """HV1 (1/3 FEC), HV2 (2/3), HV3 (none): 10, 20 or 30 voice bytes after the header, no payload header and no CRC"""
+    data = [(53*i + 9) % 256 for i in range(n)]
+    x = gfsk(access_code(0x123456) + hv(2, 0, 1, 1, 0x47, 21, data, packet), cfo=-12e3)
+    rx = rp.profile.load("btbr/sco", lap=0x123456, uap=0x47, clk=21, bytes=n).rx()
+    rx(rp.Data(x, Fs=1e6*SPS, sps=SPS, flush=True))
+    got = [m for m in rx.take_messages() if m.crc_ok]
+    assert len(got) == 1 and got[0].fields["type"] == type_ and list(got[0].fields["payload"]["data"]) == data
+    rx = rp.profile.load("btbr/sco", lap=0x123456, uap=0x47, clk=21, bytes=30 if n != 30 else 20).rx()
+    rx(rp.Data(x, Fs=1e6*SPS, sps=SPS, flush=True))
+    assert not [m for m in rx.take_messages() if m.crc_ok]
+    c = rp.profile.check("btbr/sco", loopback=True, bytes=n, data_bytes=n)
+    assert c.ok and c.loopback["messages"] == {"sco": (3, 3)}

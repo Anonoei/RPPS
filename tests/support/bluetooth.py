@@ -95,3 +95,14 @@ def fhs(lt_addr, flow, arqn, seqn, uap, clk, lap, nap, cod, parity, clk27, psm=0
     body += crc16(body, uap)
     bits = whiten(h + body, clk)
     return [b for bit in bits[:18] for b in (bit,)*3] + fec23(bits[18:])
+
+
+def hv(lt_addr, flow, arqn, seqn, uap, clk, data, packet):
+    """The 54 header bits and the 240 payload bits of an HV1 (10 bytes, each bit sent three times), HV2 (20 bytes, the 2/3 FEC) or
+    HV3 (30 bytes, none) packet (6.5.2): the voice bytes least significant bit first, whitened with the header"""
+    type_ = {"hv1": 5, "hv2": 6, "hv3": 7}[packet]
+    h = lsb(lt_addr, 3) + lsb(type_, 4) + [flow, arqn, seqn]
+    h += hec(h, uap)
+    bits = whiten(h + [b for byte in data for b in lsb(byte, 8)], clk)
+    payload = {"hv1": lambda b: [x for x in b for _ in range(3)], "hv2": fec23, "hv3": list}[packet](bits[18:])
+    return [b for bit in bits[:18] for b in (bit,)*3] + payload
