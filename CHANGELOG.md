@@ -11,6 +11,7 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- Guides for writing a profile: `docs/guide/profiles.md` gains "Where a profile loses the signal" (`rpps trace`) and "From a standard to a profile" (templates, sample data, `derive`, `try` hypotheses, `tools/register.py`); `docs/guide/definitions.md` names `--template`, `concat` `times` and `register.py`.
 - More for writing a profile: `rpps trace --expect BITS` matches a step's output against a standard's sample bits and names a shift, an inversion
     or a bit order that is wrong; `rpps new profile/<family>/<mode> --template gfsk_burst` starts from a working GFSK packet profile
     (`template/gfsk_burst`, `header/link/template_pdu`); a `try` step's `"each"` takes `{"range": [first, end, step]}` and `"calc"` works out more values

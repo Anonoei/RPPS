@@ -67,6 +67,20 @@ r = rp.profile.check("ax25/afsk1200", loopback=True)
 assert r.ok and r.loopback["recovered"][0] == r.loopback["recovered"][1]
 ```
 
+### Where a profile loses the signal
+
+```
+python -m rpps trace mine/mode --loopback                    # what it transmits itself, read step by step
+python -m rpps trace mine/mode capture.cf32 --fs 4e6 --sps 4 # a capture
+python -m rpps trace mine/mode --loopback --until delimit --expect 0x475c58cc73345e72
+```
+
+`rpps trace` (`rp.profile.trace`) runs the profile up to each step in turn and says how much each gave, and the first that gave
+nothing: look there, at what the step before it gave. `--until STEP` stops at a step (`Trace.out` is what it gave), and
+`--expect` matches that step's bits against bits from the standard's sample data (a string of 0 and 1, or `0x` hexadecimal): an exact
+match is a right step, and a near one names what is wrong, *shifted 1 bits*, *inverted*, *expected taken reversed* or *each byte
+reversed*. Most first attempts are a bit order, a polarity or an off-by-one; this finds which.
+
 ## Writing one
 
 [Profile steps](../api/steps.md) lists every kind and method with the keys it takes; a missing key or a value of the
@@ -119,6 +133,29 @@ I into Q while Q is half a symbol late.
   [`rpps.profile.control`](../api/profile.md).
 - Bursts, preambles, branches, resource grids and the parallel region are each a step or a key:
   [`rpps.profile`](../api/profile.md) lists them and where each is documented.
+
+### From a standard to a profile
+
+1. **Start from something that works.** `python -m rpps new profile/mine/mode --template gfsk_burst` copies a GFSK packet profile
+   (bursts, discriminator, sync word, link header; `rpps ls profile` lists `template/*`) that passes `rpps check --loopback` as it
+   is: change its modulation, its sync word and its header one at a time, checking after each. Or `--from` a close profile: a child
+   writes only what differs.
+2. **Take the standard's sample data first.** Most standards have an appendix of worked examples (an access code, a header with its
+   check bits, a whitening sequence). Write a test from each before the profile: it settles every bit order. Build the test's
+   transmitter from the standard's text with `tests/support/radio_tx.py` (fields, CRCs, LFSRs, GFSK, PSK, spreading, OFDM, impairments),
+   not from the profile: a profile's loopback proves it agrees with itself, not with the standard.
+3. **Derive what the standard derives.** A parameter the standard works out (a sync word from an address, a code from a cell number)
+   is `derive` or an expression in the profile (`gf2mod(x, g)`, the remainder of a polynomial over GF(2); `bitrev(x, n)`), not a
+   pasted constant: the profile then takes the standard's own parameter.
+4. **Find where it breaks.** `rpps trace`, above.
+5. **Unknown values are hypotheses.** A clock, a length, a cell number you do not know: a `code try` step reads each frame under
+   every hypothesis and takes the first whose check passes (`rpps.profile.search`).
+   `"each": {"n": {"range": [0, 28]}}` makes them, `"calc": {"slice": "[0, 54 + 8*(1 + n)]"}` works out more values for each
+   (a `slice` reads part of the frame), `"partial": true` reads the last, short frame of a burst (packets of any length), and
+   `"all": true` gives every hypothesis that passes. Two that read one place give one message each only if they name a different
+   `"kind"`. Transmitting, the step sends by its first hypothesis (`"tx": n` picks another).
+6. **Register it.** `python tools/register.py` says what a new profile still lacks (tags, a CHANGELOG line, a roadmap row, a test that
+   builds its own packets); `--fix` formats the files and writes the nav and the docs.
 
 A new signal should need no new operator code. `examples/own_definitions.py` ([Definitions](definitions.md)) writes one
 from scratch in a directory of your own.

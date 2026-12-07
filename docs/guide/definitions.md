@@ -36,6 +36,7 @@ Most are a variant of one that exists, so start there and write only what differ
 
 ```
 python -m rpps new profile/mine/qpsk --from dvbs/qpsk      # a child ("extends"), checked as it is written
+python -m rpps new profile/mine/pkt --template gfsk_burst  # a copy of a working packet profile, to change step by step
 python -m rpps show profile/dvbs/qpsk                      # what it has, to change
 python -m rpps check my_config/profile/mine/qpsk.json --loopback
 ```
@@ -407,6 +408,8 @@ is still a definition. Any block code (`fec/block`) takes, after its own keys:
   gives one of these a meaning of its own keeps it (`rs` punctures symbols, `cyclic` shortens in its matrices).
 - `"layout"`: where each bit left is sent, a list of positions or `{"message": [...], "parity": "rest"}`.
 - `"xor"`: a pattern on the word sent (a number of n bits, or a list), for inverted or masked parity.
+- `concat` (codes side by side): `{"code": "block/repeat/3", "times": 18}` is that code eighteen times in turn, `{"uncoded": 40}` bits as
+  they are (Bluetooth's header sent three times, then its payload plain).
 - `"pad"`: a count of 0 bits sent after the word, which decoding drops unread: a codeword filled up to the size its frame
   wants.
 
@@ -515,6 +518,8 @@ were for the method it named, and are not reported. A loader that designs someth
 rate is known) takes the keys it will use when it loads, so they count. The tests turn the warning into an error.
 
 ## Adding
+`python -m rpps trace <profile>` shows where a profile loses a signal, `python -m rpps fmt <file>` formats one file, and
+`python tools/register.py` lists what a new profile still lacks (tags, CHANGELOG, roadmap, tests).
 `python -m rpps check <ref or file>` says everything wrong with one ([Profiles: Checking one](profiles.md#checking-one)).
 
 - **A definition**: `rpps new` ([above](#your-first-definition)), or drop a JSON in the right folder. A variant of one that exists: a child that `extends` it. A tag it needs: add it to [tags.json](https://github.com/Anonoei/RPPS/blob/main/config/tags.json).
