@@ -12,6 +12,10 @@
   "params": {
     "sf": {"default": 0, "comment": "the subframe of the frame (what the sync signals and the PBCH leave out)"},
     "tdd": {"default": 0, "comment": "1: TDD"},
+    "qm": {
+      "default": 2,
+      "comment": "bits a symbol of the modulation (2, 4, 6): not the cells, what a frame's size in bits follows"
+    },
     "symbols": {"default": 1, "comment": "OFDM symbols of the control region"},
     "first": {"default": 0, "comment": "the first virtual resource block of the allocation"},
     "count": {"default": 0, "comment": "virtual resource blocks of it (0: none)"},

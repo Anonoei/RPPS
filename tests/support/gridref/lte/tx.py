@@ -46,6 +46,41 @@ def diversity(x, ports):
         y[p2, q::4], y[p2, q + 1::4] = -s*np.conj(b), s*np.conj(a)
     return y
 
+def qam(bits, qm):
+    """QPSK, 16QAM and 64QAM as 36.211 7.1.2-7.1.4 write them: b0 the sign of I, b1 the sign of Q, b2.. the sizes"""
+    b = 1 - 2*np.asarray(bits, float).reshape(-1, qm)
+    if qm == 2:
+        return (b[:, 0] + 1j*b[:, 1])/np.sqrt(2)
+    if qm == 4:
+        return (b[:, 0]*(2 - b[:, 2]) + 1j*b[:, 1]*(2 - b[:, 3]))/np.sqrt(10)
+    return (b[:, 0]*(4 - b[:, 2]*(2 - b[:, 4])) + 1j*b[:, 1]*(4 - b[:, 3]*(2 - b[:, 5])))/np.sqrt(42)
+
+TURBO_K = (*range(40, 513, 8), *range(528, 1025, 16), *range(1056, 2049, 32), *range(2112, 6145, 64)) # (Table 5.1.3-3's sizes)
+
+def transport(tb, G, qm=2, rv=0):
+    """The G bits of a transport block on the PDSCH (36.212 5.1): CRC-24A, segmented in blocks of the K sizes with CRC-24B where
+    there are several, each turbo coded and rate matched to its share of G, then joined (one layer; LTE's sizes need no filler)"""
+    c = np.concatenate((tb, crc_bits(tb, "crc24_lte_a"))).astype(np.uint8)
+    B = len(c)
+    C = 1 if B <= 6144 else -(-(B - 24)//(6144 - 24))
+    Bp = B + (24*C if C > 1 else 0)
+    Kp = min(k for k in TURBO_K if C*k >= Bp)
+    Km = max((k for k in TURBO_K if k < Kp), default=0)
+    Cm = 0 if C == 1 else (C*Kp - Bp)//(Kp - Km)
+    sizes = [Km]*Cm + [Kp]*(C - Cm)
+    assert sum(sizes) == Bp, "this transport block needs filler bits"
+    g = G//qm
+    out, at = [], 0
+    for r, K in enumerate(sizes):
+        blk = c[at:at + K - (24 if C > 1 else 0)]
+        at += len(blk)
+        if C > 1:
+            blk = np.concatenate((blk, crc_bits(blk, "crc24_lte_b")))
+        E = qm*(g//C) if r < C - g % C else qm*(-(-g//C))
+        d = np.asarray(_turbo(K).encode(blk)).astype(np.uint8)
+        out.append(np.asarray(_turbo_rm(K, E, rv).encode(d)).astype(np.uint8))
+    return np.concatenate(out)
+
 def riv(first, count, n_rb):
     """The resource indication value of a contiguous allocation (36.213 7.1.6.3)"""
     if count - 1 <= n_rb//2:
@@ -85,9 +120,10 @@ def dci_1c(n_rb, first, count, mcs, gap=0):
     return np.array(b + _bits(mcs, 5), np.uint8)
 
 def subframe(pci, sf, sfn, n_rb, ports, cfi=1, phich_ng=1.0, dci=None, sib=None, rv=0, rnti=phy.SI_RNTI, cce=0, L=4,
-             fmt="1A", duplex="fdd", uldl=1, extended=False, page=False):
+             fmt="1A", duplex="fdd", uldl=1, extended=False, page=False, qm=2):
     """(ports, 14, 12 N_RB): what each port sends in a subframe
 
+    qm: bits a symbol of the PDSCH (2, 4, 6)
     fmt: the DCI's format; uldl: TDD's uplink-downlink configuration; extended: the PHICH's duration;
     page: the DCI again on the paging RNTI, in CCEs 8..11"""
     nsc = 12*n_rb
@@ -146,13 +182,9 @@ def subframe(pci, sf, sfn, n_rb, ports, cfi=1, phich_ng=1.0, dci=None, sib=None,
         d = phy.parse_1c(dci, n_rb) if fmt == "1C" else phy.parse_1a(dci, n_rb, duplex)
         blocks, _ = phy.allocation({**d, "format": fmt}, n_rb)
         k, l = phy.pdsch_res(blocks, phy.control_symbols(cfi, n_rb), pci, sf, n_rb, ports, duplex)
-        tb = np.asarray(sib, np.uint8)
-        c = np.concatenate((tb, crc_bits(tb, "crc24_lte_a")))
-        K = len(c)
-        d = np.asarray(_turbo(K).encode(c)).astype(np.uint8)
-        e = np.asarray(_turbo_rm(K, 2*len(k), rv).encode(d)).astype(np.uint8)
+        e = transport(np.asarray(sib, np.uint8), qm*len(k), qm, rv)
         e ^= phy.gold((rnti << 14) + (sf << 9) + pci, len(e))
-        put(qpsk(e), k, l)
+        put(qam(e, qm), k, l)
     return X
 
 def modulate(X, nfft):
@@ -171,20 +203,26 @@ def modulate(X, nfft):
     return np.concatenate(out, axis=1)
 
 def downlink(pci=77, ports=2, n_rb=15, frames=4, sib=None, mcs=None, first=None, count=None, cfi=None, phich_ng=1.0,
-             sfn0=0, L=4, fmt="1A", distributed=False, gap=0, rv=0, duplex="fdd", uldl=1, extended=False, page=False):
+             sfn0=0, L=4, fmt="1A", distributed=False, gap=0, rv=0, duplex="fdd", uldl=1, extended=False, page=False,
+             rnti=phy.SI_RNTI):
     """(ports, samples) of a downlink at the rate of n_rb's FFT
 
     From subframe 0 of frame sfn0, `frames` radio frames (6 RB: 1.92 MS/s, 15: 3.84, 25: 7.68, 50: 15.36). sib: the
     transport block in subframe 5 of every even frame: its length a TBS of the 1A table at N_PRB^1A 2, or of the 1C table
     with fmt "1C" (the mcs is found for it), on `count` virtual blocks from `first` (distributed 1A and 1C: distributed
     ones, over gap `gap`), redundancy version rv (a 1C does not say it); its DCI at aggregation L. cfi: default the smallest
-    whose control region holds L CCEs. duplex, uldl, extended: see `subframe`"""
+    whose control region holds L CCEs. duplex, uldl, extended: see `subframe`
+
+    rnti: a C-RNTI (fmt "1A": the block's length is the table's TBS of the mcs's I_TBS over `count` blocks, 2, 4 or 6 bits a symbol
+    by the mcs, 36.213 7.1.7) sends `sib` as that UE's data"""
     if cfi is None:
         mi = TDD_MI[uldl][5] if duplex == "tdd" else 1
         cfi = next(c for c in ((3,) if extended else (1, 2, 3))
                    if len(phy.control_regs(pci, n_rb, phy.control_symbols(c, n_rb), phy.phich_groups(phich_ng, n_rb, mi),
                                            ports, extended)) >= 9*L)
     nfft = {v: k for k, v in phy.N_RB.items()}[n_rb]
+    user = rnti not in (phy.SI_RNTI, 0xFFFE)
+    qm = (2 if mcs < 10 else 4 if mcs < 17 else 6) if user and mcs is not None else 2
     dci = None
     if sib is not None:
         step = phy.step_1c(n_rb) if fmt == "1C" else 1
@@ -205,7 +243,7 @@ def downlink(pci=77, ports=2, n_rb=15, frames=4, sib=None, mcs=None, first=None,
         for sf in range(10):
             on = sib is not None and sf == 5 and sfn % 2 == 0
             grids.append(subframe(pci, sf, sfn, n_rb, ports, cfi, phich_ng, dci if on else None, sib if on else None, rv,
-                                  L=L, fmt=fmt, duplex=duplex, uldl=uldl, extended=extended, page=page))
+                                  L=L, fmt=fmt, duplex=duplex, uldl=uldl, extended=extended, page=page, rnti=rnti, qm=qm))
     return modulate(np.concatenate(grids, axis=1), nfft)
 
 def channel(y, gains=None, cfo=0.0, fs=None, delay=0, snr_db=None, seed=0):

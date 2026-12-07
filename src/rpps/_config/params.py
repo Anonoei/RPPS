@@ -107,6 +107,17 @@ def _column(table, column):
     at = t["columns"].index(column)
     return [row[at] for row in t["rows"]]
 
+def _row(table, key):
+    """The values of the row of a table (config/table) whose key column is `key`, the key itself left out"""
+    if (file := find("table", table)) is None:
+        raise ConfigError(f"row(): no table {table!r}")
+    t = read(file)
+    at = t["columns"].index(t["key"])
+    for r in t["rows"]:
+        if r[at] == key:
+            return r[:at] + r[at + 1:]
+    raise ConfigError(f"row(): table {table!r} has no row {key!r}")
+
 def _choice(choices, value):
     """The key of `choices` (a list, or a dict of bundles) that is `value`: equal, or its text (JSON keys are strings)"""
     for c in choices:
@@ -203,6 +214,7 @@ _FUNCS = {"min": min, "max": max, "abs": abs, "len": len, "ceil": _math.ceil, "f
           "gf2mod": _gf2mod, "bitrev": _bitrev,
           "arange": lambda n: _np.arange(int(n)), "isin": _np.isin, "choose": _np.where, # (arrays: a resource map's cells)
           "column": lambda name, col: _column(name, col), # (a table's column, in row order)
+          "row": lambda name, key: _row(name, key), # (a table's row by its key, the key left out)
           "atleast": lambda values, x: min(v for v in values if v >= x)} # (the least of the values that is not below x)
 
 def evaluate(expr, values, name="expression"):

@@ -159,6 +159,14 @@ def test_expression_functions():
     with pytest.raises(ConfigError):
         _config.evaluate("open('x')", v)
 
+def test_expression_row_of_a_table_by_key():
+    """row() is a table's row by its key (the key left out): LTE's TBS of I_TBS 6 over N_PRB 1, 2, ..., 110"""
+    r = _config.evaluate("row('lte/tbs', 6)", {})
+    assert len(r) == 110 and r[:3] == [88, 176, 256] and r[-1] == 11448
+    assert _config.evaluate("row('lte/tbs', 26)[49]", {}) == 36696 # (I_TBS 26 over 50 RB: 36.213's table)
+    with pytest.raises(_config.ConfigError):
+        _config.evaluate("row('lte/tbs', 99)", {})
+
 def test_expression_polynomial_helpers():
     """gf2mod is the remainder over GF(2) (x^5 by x^3 + x + 1), bitrev reverses the low n bits"""
     assert _config.evaluate("gf2mod(0b100000, 0b1011)", {}) == 0b111 # x^5 mod (x^3 + x + 1) = x^2 + x + 1

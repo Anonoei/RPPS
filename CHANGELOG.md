@@ -11,6 +11,7 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- LTE user data: `lte/downlink` takes `rnti`, a C-RNTI to follow as well as the system information: its DCI 1A (common search space) and the PDSCH it allocates, in QPSK, 16QAM or 64QAM by the MCS, of the size 36.213's full transport block table gives (`config/table/lte/tbs` now holds N_PRB 1-110) over one or several code blocks. A resource map's `frame_order` step takes `say`, names of the map's params published with each frame (`lte/pdsch`'s `qm`); expressions have `row(table, key)`.
 - Guides for writing a profile: `docs/guide/profiles.md` gains "Where a profile loses the signal" (`rpps trace`) and "From a standard to a profile" (templates, sample data, `derive`, `try` hypotheses, `tools/register.py`); `docs/guide/definitions.md` names `--template`, `concat` `times` and `register.py`.
 - More for writing a profile: `rpps trace --expect BITS` matches a step's output against a standard's sample bits and names a shift, an inversion
     or a bit order that is wrong; `rpps new profile/<family>/<mode> --template gfsk_burst` starts from a working GFSK packet profile

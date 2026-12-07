@@ -86,13 +86,14 @@ def _spatial_demap(kind, spec, rep, ctx):
     return _pair(make(), make(), Rep.CHANNEL)
 
 @register_step("symbol", "frame_order", "args", _map_source, keys={"map": "str|dict! the resource map whose `frame_rank` orders the cells",
-                                                                  "args": "dict the map's params"})
+                                                                  "args": "dict the map's params",
+                                                                  "say": "list names of the map's params published with each frame"})
 def _frame_order(kind, spec, rep, ctx):
     """{"symbol": "frame_order", "map": "lte/control", "args": {...}}: a frame's data cells in the map's `frame_rank` order,
     publishing how many there are (rpps.symbol.FrameOrder); receiving only"""
     from ... import symbol
     from ...base.types import Rep as _Rep
-    return [(DECODE, symbol.FrameOrder(_need(spec, "map", "symbol frame_order"), **(spec.get("args") or {})))], [], _Rep.SYMBOLS
+    return [(DECODE, symbol.FrameOrder(_need(spec, "map", "symbol frame_order"), say=spec.get("say", ()), **(spec.get("args") or {})))], [], _Rep.SYMBOLS
 
 @register_step("symbol", "port_carriers", "args", _map_source)
 def _port_carriers(kind, spec, rep, ctx):

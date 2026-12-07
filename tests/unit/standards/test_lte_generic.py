@@ -139,3 +139,38 @@ def test_a_block_cut_inside_a_subframe_gives_the_same_messages(block):
     whole = [(m.sample, m.fields["cfi"]) for m in receive(p.rx(), x, 6) if m.kind == "cfi"]
     cut = [(m.sample, m.fields["cfi"]) for m in receive(p.rx(), x, 6, block) if m.kind == "cfi"]
     assert len(whole) >= 60 and cut == whole
+
+
+# ---- A UE's data: a DCI 1A to a C-RNTI, its PDSCH in QPSK, 16QAM or 64QAM over one or several code blocks (36.213 7.1.7)
+
+C_RNTI = 0x1234
+
+def itbs(mcs):
+    """Table 7.1.7.1-1: the TBS index of an MCS (QPSK to 9, 16QAM from 10 sharing 9, 64QAM from 17 sharing 15)"""
+    return mcs - (0 if mcs < 10 else 1 if mcs < 17 else 2)
+
+def user_signal(n_rb, mcs, count, snr=25.0, **more):
+    """(samples, the transport block): the table's TBS of the MCS over `count` RBs, sent to C_RNTI"""
+    tbs = lte.phy.tbs_table()[itbs(mcs)][count - 1] # (36.213's table, not the profile's row())
+    tb = np.random.default_rng(3).integers(0, 2, tbs).astype(np.uint8)
+    x = lte.tx.downlink(pci=77, ports=2, n_rb=n_rb, frames=6, sib=tb, mcs=mcs, first=1, count=count, rnti=C_RNTI, **more)
+    return lte.tx.channel(x, cfo=3.1e3, fs=FS[n_rb], delay=1234, snr_db=snr, seed=1), tb
+
+
+@pytest.mark.parametrize("n_rb, mcs, count", [(6, 0, 2), (6, 9, 4), (6, 12, 3), (6, 20, 4), (25, 16, 20), (50, 22, 40)])
+def test_a_c_rnti_gets_its_transport_block_in_any_modulation_and_in_several_code_blocks(n_rb, mcs, count):
+    """The MCS says the modulation (QPSK, 16QAM, 64QAM) and, with the allocation, the block's size; over 6144 bits it is
+    segmented (25 RB and MCS 16: 2 blocks, 50 RB and MCS 22: 3)"""
+    x, tb = user_signal(n_rb, mcs, count)
+    msgs = receive(rp.profile.load("lte/downlink", n_rb=n_rb, rnti=C_RNTI).rx(), x, n_rb)
+    assert {d.fields["rnti"] for d in msgs if d.kind == "pdcch" and d.crc_ok} == {C_RNTI}
+    got = [np.asarray(m.payload) for m in msgs if m.kind == "pdsch" and m.crc_ok]
+    assert len(got) >= 3 and all(np.array_equal(g, tb) or bytes(g) == np.packbits(tb).tobytes() for g in got)
+
+
+def test_a_c_rnti_is_not_followed_unless_it_is_given():
+    x, _ = user_signal(6, 12, 3)
+    msgs = receive(rp.profile.load("lte/downlink", n_rb=6).rx(), x, 6)
+    assert not [m for m in msgs if m.kind == "pdsch" and m.crc_ok]
+    other = receive(rp.profile.load("lte/downlink", n_rb=6, rnti=C_RNTI + 1).rx(), x, 6)
+    assert not [m for m in other if m.kind == "pdsch" and m.crc_ok]

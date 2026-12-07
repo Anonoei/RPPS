@@ -83,7 +83,7 @@ What is in each part of RPPS, and what is not yet.
 - [ ] [Profiles](https://github.com/Anonoei/RPPS/tree/main/config/profile)
     - [X] DVB-S, DVB-S2 (normal and short frames, APSK), IEEE 802.11b, IEEE 802.15.4, Bluetooth LE advertising, Mode S / ADS-B, AX.25 AFSK, CCSDS telemetry (Reed-Solomon)
     - [X] CCSDS concatenated (convolutional + Reed-Solomon)
-    - [X] LTE downlink to SIB1 (`lte/downlink`: FDD and TDD, MIB, CFI, DCI 1A / 1C, PDSCH, several cells on a carrier; branches driving one another)
+    - [X] LTE downlink to SIB1 (`lte/downlink`: FDD and TDD, MIB, CFI, DCI 1A / 1C, PDSCH, a given C-RNTI's data in QPSK to 64QAM and several code blocks, several cells on a carrier; branches driving one another)
     - [X] 5G NR downlink to SIB1 at 15 and 30 kHz, through LEO satellite Doppler (`nr/downlink`: SS/PBCH, MIB, CORESET 0, DCI 1_0, PDSCH)
     - [X] DVB-S2 multiple input streams (`dvbs2/mis`)
     - [X] Params found at acquisition (`"detect"`); DVB-T by its TPS (`dvbt/auto`); DRM and DRM+ to FAC, SDC and MSC multiplex frames (`drm/am`, `drm/plus`; synthetic tests only); ISDB-T's mode, guard and differential segments (`isdbt/auto`), DVB-T2's frame parameters (`dvbt2/auto`), DAB's mode (`dab/auto`)
@@ -138,8 +138,8 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
   the branch profiles whose branch step has no `"tx"` (OFDM training, difference words and shared symbols, branches
   after a burst step, GSM's bursts; `dmr/voice`'s link control parity row; `lte/downlink` and `nr/downlink`, for which
   `tests/support/gridref` holds the test transmitters); NR in FR2,
-  several code blocks a transport block, multiple antenna ports; LTE beyond SIB1 (unicast DCI formats, multiple code
-  blocks, TDD special subframes, extended prefix), cells of one N_ID2 and frame timing on a carrier; `lte/downlink` in
+  several code blocks a transport block, multiple antenna ports; LTE beyond SIB1 (DCI 1A to a given C-RNTI is built; the
+  other unicast formats, a C-RNTI not given, TDD special subframes, extended prefix), cells of one N_ID2 and frame timing on a carrier; `lte/downlink` in
   real time at 15.36 MS/s in short blocks (pipelined, it keeps up from blocks of about 17 ms; the trunk and branches
   share the GIL, so two threads gain about 8% over one; `nr/downlink` keeps up at 7.68 MS/s); a first-class carrier
   estimator for staggered signals, fractionally spaced block equalization; joint synchronization of several antennas
