@@ -144,6 +144,15 @@ def test_fmt_takes_out_a_base_the_folder_says(tmp_path, capsys):
     assert "base" not in json.loads((d / "a.json").read_text())
     assert "folder says 'block'" in capsys.readouterr().err and "base" in json.loads((d / "b.json").read_text())
 
+def test_fmt_takes_one_file(tmp_path, capsys):
+    d = tmp_path / "crc"
+    d.mkdir()
+    (d / "a.json").write_text('{"type":"crc","comment":"x","width":8,"poly":"0x07"}')
+    (d / "b.json").write_text('{"type":"crc","comment":"y","width":8,"poly":"0x07"}')
+    assert cli.main(["fmt", "--check", str(d / "a.json")]) == 1 and "a.json" in capsys.readouterr().out
+    assert cli.main(["fmt", str(d / "a.json")]) == 0
+    assert (d / "a.json").read_text().startswith('{\n  "type"') and (d / "b.json").read_text().startswith('{"type"') # (the other is left)
+
 def test_ls_tags_and_abstract_parents_and_steps(capsys):
     assert cli.main(["ls", "--tags"]) == 0
     out = capsys.readouterr().out

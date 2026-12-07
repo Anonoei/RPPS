@@ -1,5 +1,7 @@
 """Transmitters written without rpps, for the tests of profiles read from standards: bit fields, convolutional encoding,
-CRCs, block codes by polynomial division, pulse-shaped FSK, and receiving a capture with a profile in blocks"""
+CRCs, block codes by polynomial division, whiteners, pulse-shaped FSK and Gaussian FSK bursts, and receiving a capture with a profile
+in blocks. Write the transmitter of a test from the standard's text with these; a profile that transmits (`rpps check --loopback`)
+tests nothing against the standard, only against itself"""
 import numpy as np
 
 import rpps as rp
@@ -7,6 +9,10 @@ import rpps as rp
 def field(v, n):
     """v as n bits, most significant first"""
     return np.array([(v >> (n - 1 - i)) & 1 for i in range(n)], np.uint8)
+
+def lsb(v, n):
+    """v as n bits, least significant first (the order most link layers send fields in)"""
+    return [(v >> i) & 1 for i in range(n)]
 
 def value(bits):
     return int("".join(str(int(b)) for b in bits), 2)
@@ -72,6 +78,31 @@ def fsk(levels, sps, rate, deviation, pulse=None, esn0=None, seed=0, phase=0.4):
     sigma = 1e-3 if esn0 is None else np.sqrt(sps/10**(esn0/10)/2)
     rng = np.random.default_rng(seed)
     return (x + sigma*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+
+def gfsk(bits, sps, h, bt=0.5, rate=1e6, lead=60, tail=60, noise=0.03, cfo=0.0, seed=0):
+    """A Gaussian-filtered FSK burst of `bits` (a 1 the higher frequency; modulation index h; Gaussian BT bt) at sps samples a
+    bit, `lead` and `tail` bits of silence round it, a carrier offset cfo [Hz] and noise: what a packet radio's burst is"""
+    nrz = np.repeat(2.0*np.asarray(bits) - 1, sps)
+    t = np.arange(-2*sps, 2*sps + 1)/sps
+    g = np.exp(-t**2/(2*(np.sqrt(np.log(2))/(2*np.pi*bt))**2))
+    phase = np.pi*h*np.cumsum(np.convolve(nrz, g/g.sum(), "same"))/sps
+    x = np.concatenate((np.zeros(lead*sps, complex), np.exp(1j*phase), np.zeros(tail*sps, complex)))
+    x *= np.exp(2j*np.pi*cfo*np.arange(len(x))/(rate*sps))
+    rng = np.random.default_rng(seed)
+    return (x + noise*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+
+def whitener(bits, taps, state):
+    """A Galois LFSR's output XORed on bits: `state` the register's positions (a list of 0/1) and `taps` the positions that
+    take the output bit back in besides position 0; the last position is the output (the shape of Bluetooth's and most link
+    layers' x^n + ... + 1 whiteners)"""
+    reg, out = list(state), []
+    for b in bits:
+        o = reg[-1]
+        out.append(int(b) ^ o)
+        reg = [o] + reg[:-1]
+        for k in taps:
+            reg[k] ^= o
+    return out
 
 def receive(profile, x, rate, sps, block=None, **params):
     """The messages `profile` reads from x (at rate*sps samples a second), given in blocks of `block` samples"""

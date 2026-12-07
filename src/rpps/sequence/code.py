@@ -6,7 +6,8 @@
     set     {"base": "sequence", "type": "set", "sequences": ["1101...", ...], "one": 1}   one per symbol value (802.15.4)
     gold    {"base": "sequence", "type": "gold", "length": 1023, "sequences": [component, component], ...}
             register sequences XOR'd (GPS C/A); a component is the recurrence of rpps.sequence.recurrence
-            ({"length": 10, "taps": [0, 7], "init": 1023}).
+            ({"length": 10, "taps": [0, 7], "init": 1023}); "cycle": n: it starts again after its first n outputs (a short
+            cycled register: GPS L5's XA of 8190 of its 8191).
             "select": the component whose output is read at a delay chosen by a parameter, so one definition covers
             every code of the family: {"component": 1, "stages": {"param": "prn"}, "table": {"1": [2, 6], ...}}
             XORs the register stages the table lists for that value (stage k, 1 = first, is the output k-1 chips ahead of
@@ -104,7 +105,27 @@ def _gold(name, obj):
         for o in offsets:
             if not 0 <= o < c.L:
                 raise ConfigError(f"{name}: stage out of range for a {c.L}-stage register")
-            bits ^= c.first(n + o)[o:o + n]
+            cycle = obj["sequences"][k].get("cycle")
+            if cycle: # (short cycled: its first `cycle` outputs again and again: GPS L5's XA)
+                bits ^= np.resize(c.first(int(cycle) + o)[o:o + int(cycle)], n)
+            else:
+                bits ^= c.first(n + o)[o:o + n]
     return Code(name, _to_chips(bits, one), **options(obj))
 
-LOADERS = {"chips": _fixed, "set": _pnset, "gold": _gold}
+def ovsf(sf, k):
+    """The orthogonal variable spreading factor code C(sf, k), a row of +/-1: C(2n, 2j) = (C(n, j), C(n, j)),
+    C(2n, 2j + 1) = (C(n, j), -C(n, j)) (3GPP TS 25.213 4.3.1.1)"""
+    sf, k = int(sf), int(k)
+    if sf < 1 or sf & (sf - 1):
+        raise ValueError(f"ovsf: the spreading factor is a power of two, not {sf}")
+    if not 0 <= k < sf:
+        raise ValueError(f"ovsf: code numbers 0..{sf - 1} at spreading factor {sf}, not {k}")
+    c = np.ones(1)
+    for level in range(sf.bit_length() - 1): # the tree from its root down: k's bits from the most significant
+        c = np.concatenate((c, -c if (k >> (sf.bit_length() - 2 - level)) & 1 else c))
+    return c
+
+def _ovsf(name, obj):
+    return Code(name, ovsf(obj["sf"], obj.get("k", 0)), **options(obj))
+
+LOADERS = {"chips": _fixed, "set": _pnset, "gold": _gold, "ovsf": _ovsf}

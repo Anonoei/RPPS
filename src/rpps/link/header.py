@@ -16,13 +16,19 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
                 ...],                                         fields (an expression, as "expr" takes, worked out per frame);
                                                               else the controlled value, its "default", or 0
      "crc": "crc16_genibus",                              a crc definition over the field bits, sent after them
+                                                          ({"crc": ..., "args": {...}}: with the definition's params)
      "fcs": "crc24_ble",                                  a crc definition over header and payload, sent after the payload;
                                                           {"crc": ..., "if": "ssi == 1"}: only on frames whose fields say so;
+                                                          "args": {...}: the definition's params (a connection's CRC init);
                                                           "over": "payload": over the payload alone (an 802.11 SERVICE
                                                           field before the checked frame)
      "payload": "length*signal//10",                      receive: payload bits after the header, from the fields (and
                                                           `length`, a framed header's frame length: "length - 48 - 32*ocf")
-     "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16},   transmit: sent before the header (in `order`)
+     "whiten": "lora_whiten",                             a sequence XORed onto the payload alone (not the header or the FCS), from
+                                                          its first bit: the payload is whitened as sent, the FCS is over the plain one;
+                                                          {"name": "ble_whiten", "args": {"channel": 37}} loads it with arguments
+     "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16},   transmit: sent before the header (in `order`); "sequence": a
+                                                          word definition of any length, its bits as they are (after the rest)
      "framed": true,                                      frames of `length` bits (a controlled parameter: DVB-S2 Kbch),
                                                           the payload padded to fill them
      "length": 96}                                        framed: the frame length until a control sets one (fixed blocks)
@@ -76,30 +82,40 @@ class Header(Pipe):
     EMITS = True # Every frame, good or failed, is a message (rpps.profile.message)
 
     def __init__(self, name, fields, order="msb", crc=None, payload=None, preamble=None, framed=False, fcs=None,
-                 payload_order="msb", payload_fields=None, groups=None):
+                 payload_order="msb", payload_fields=None, groups=None, whiten=None):
         from .fields import Schema
         self.name = name
         if payload_order not in ("msb", "lsb"):
             raise ConfigError(f"header {name}: payload_order is msb or lsb, not {payload_order!r}")
         self.payload_lsb = payload_order == "lsb"
+        self.whiten = None
+        if whiten is not None:
+            from .. import sequence
+            self.whiten = sequence.load(whiten) if isinstance(whiten, str) else sequence.load(whiten["name"], **whiten.get("args", {}))
         self.schema = Schema(fields, order, f"header {name}", groups) # (rpps.link.fields: optional, repeated, sized by expression)
         self.fields = self.schema.fields
         self.payload_schema = None if not payload_fields else Schema(payload_fields, "msb", f"header {name} payload", groups)
         self.order = order
-        self.crc = None if crc is None else _crc(crc)
+        if isinstance(crc, dict): # {"crc": name, "args": {...}}: the definition's params, as the FCS takes them
+            if set(crc) - {"crc", "args"} or "crc" not in crc:
+                raise ConfigError(f"header {name}: crc is a crc name or {{\"crc\": ..., \"args\": {{...}}}}, not {crc}")
+            crc = _crc(crc["crc"], crc.get("args"))
+        self.crc = None if crc is None else crc if not isinstance(crc, str) else _crc(crc)
         self.fcs_if = None # An expression over the fields: the frames that carry the FCS (None: all)
         self.fcs_header = True # The FCS covers the header too
+        fcs_args = None
         mask = None # Bits XORed onto the FCS as sent (a check that says something by it: LTE's PBCH tells its ports so)
         if isinstance(fcs, dict):
-            if set(fcs) - {"crc", "if", "over", "mask"} or "crc" not in fcs or fcs.get("over", "frame") not in ("frame", "payload"):
-                raise ConfigError(f"header {name}: fcs is a crc name or {{\"crc\": ..., \"if\": ..., "
+            if set(fcs) - {"crc", "args", "if", "over", "mask"} or "crc" not in fcs or fcs.get("over", "frame") not in ("frame", "payload"):
+                raise ConfigError(f"header {name}: fcs is a crc name or {{\"crc\": ..., \"args\": ..., \"if\": ..., "
                                   f"\"over\": \"frame\" | \"payload\", \"mask\": bits or a number}}, not {fcs}")
+            fcs_args = fcs.get("args")
             mask = fcs.get("mask")
             self.fcs_header = fcs.get("over", "frame") == "frame"
             if framed and fcs.get("if") is not None:
                 raise ConfigError(f"header {name}: a framed header's FCS is on every frame")
             fcs, self.fcs_if = fcs["crc"], fcs.get("if")
-        self.fcs = None if fcs is None else _crc(fcs)
+        self.fcs = None if fcs is None else _crc(fcs, fcs_args)
         self.fcs_bits = 0 if self.fcs is None else self.fcs.width
         self._affine = {} # (message bits -> the FCS as a matrix, `passes`)
         self.fcs_mask = None
@@ -117,9 +133,11 @@ class Header(Pipe):
         self.header_bits = None if self.field_bits is None else self.field_bits + self.crc_bits
         if framed and self.header_bits is None:
             raise ConfigError(f"header {name}: a framed header has fields of fixed size")
+        from .. import sequence
         self.preamble = np.zeros(0, dtype=bool) if not preamble else np.concatenate((
             np.ones(int(preamble.get("ones", 0)), dtype=bool),
-            self._value_bits(preamble["word"], int(preamble["bits"])) if "word" in preamble else np.zeros(0, bool)))
+            self._value_bits(preamble["word"], int(preamble["bits"])) if "word" in preamble else np.zeros(0, bool),
+            np.asarray(sequence.load(preamble["sequence"]).bits, dtype=bool) if "sequence" in preamble else np.zeros(0, bool)))
         self.values = {f["name"]: f.get("default", 0) for f in self.fields}
         self.length = None
         self.select = None # {field: value}: the frames kept (see the module)
@@ -246,6 +264,13 @@ class Header(Pipe):
         if self.crc is not None:
             bits = np.concatenate((bits, self.crc.field(bits)))
         return bits
+
+    def _white(self, bits, at):
+        """Bits XORed with the whitening sequence from payload bit `at` (the payload as sent, and plain: its own inverse)"""
+        bits = np.asarray(bits).astype(bool)
+        if self.whiten is None or not len(bits):
+            return bits
+        return bits ^ np.asarray(self.whiten.bits(len(bits), at)).astype(bool)
 
     def _bytes_order(self, bits):
         """The payload between the order it is sent in and bytes most significant bit first (its own inverse); a last
@@ -411,13 +436,14 @@ class Header(Pipe):
                     self._after(data.meta, st, self._bytes_order(st.body), True, pos0 + i, n_out)
             elif st.mode == "payload":
                 take = min(st.left, len(x) - i)
+                chunk = self._white(x[i:i + take], len(st.body)) # (plain from here on)
                 if not st.fb: # (with an FCS: held until it says the frame is good)
-                    part = np.concatenate((st.part, x[i:i + take])) if self.payload_lsb else x[i:i + take]
+                    part = np.concatenate((st.part, chunk)) if self.payload_lsb else chunk
                     give = len(part)//8*8 if self.payload_lsb and st.left > take else len(part) # whole bytes, then the rest
                     out.append(self._bytes_order(part[:give]))
                     n_out += give
                     st.part = part[give:]
-                st.body = np.concatenate((st.body, x[i:i + take]))
+                st.body = np.concatenate((st.body, chunk))
                 i += take
                 st.left -= take
                 self._used(st, take)
@@ -499,7 +525,7 @@ class Header(Pipe):
             publish(data.meta, self, {**v, "bits": len(payload)}, at=at, out=n_out + len(head), span=len(payload))
             whole = len(hdr) + len(payload) + len(tail) + len(pad)
             publish(data.meta, self, {"frame_bits": whole}, at=at, out=n_out + len(self.preamble), span=None, group=at) # (no end: the next frame start ends it)
-            out.append(np.concatenate((head, payload, tail, pad)))
+            out.append(np.concatenate((head, self._white(payload, 0), tail, pad)))
             n_out += len(head) + len(payload) + len(tail) + len(pad)
         # One frame per call, from a frame start: no frame length, or one that leaves a payload no room
         if not self.framed or not self.length or self.length == self.header_bits + self.fcs_bits:
@@ -532,13 +558,13 @@ class Header(Pipe):
             raise ConfigError(f"header {name}: needs 'fields'")
         h = Header(name, obj["fields"], obj.get("order", "msb"), obj.get("crc"), obj.get("payload"), obj.get("preamble"),
                    obj.get("framed", False), obj.get("fcs"), obj.get("payload_order", "msb"), obj.get("payload_fields"),
-                   obj.get("groups"))
+                   obj.get("groups"), obj.get("whiten"))
         if obj.get("length") is not None: # A framed header's frame length until a control says another
             if not h.framed:
                 raise ConfigError(f"header {name}: `length` is the frame length of a framed header (\"framed\": true)")
             h.length = int(obj["length"])
         return h
 
-def _crc(name):
+def _crc(name, args=None):
     from .serial import load
-    return load(f"crc/{name}").encoder
+    return load(f"crc/{name}", **(args or {})).encoder

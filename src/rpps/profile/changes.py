@@ -231,7 +231,7 @@ class ChangeControl:
             return
         group = (origin, at if group is None else group)
         made = [self._make(entry, origin, fields, at, out, key, group)]
-        if span: # (a span of nothing holds nothing to go back from: a header with no payload)
+        if span and not entry.hold: # (a span of nothing holds nothing to go back from: a header with no payload)
             r = self.slots[origin].map.rate_at(at) if origin >= 0 else 1.0
             made.append(self._make(entry, origin, entry.revert(fields), at + span,
                                    None if out is None else out + span*r, key + ("until",), group))
@@ -284,6 +284,12 @@ class ChangeControl:
         if ch.fwd and ch.pos is None:
             ch.fwd = set() # The publisher said none of its output is affected
         ch.group = group
+        later = entry.delayed(fields) if "until" not in key else None
+        if later is not None: # The steps around the header change at a point of the frame, not at its payload's start
+            if origin >= 0:
+                ch.at = group[1] + later
+            elif ch.pos is not None:
+                ch.pos = at + later
         ch.btargets = sorted((i for i in params if i < origin), reverse=True)
         ch.back, ch.s0, ch.lead = {}, None, False
         if not ch.fwd and not ch.btargets:

@@ -11,7 +11,7 @@ class concat(CodeType):
         {"base": "block", "type": "concat", "parts": [{"code": "block/uep/gsm_tch_fs"}, {"uncoded": 78}]}
 
     parts: {"code": <block definition>} (one codeword of it, "args": its parameters), or {"uncoded": n}, n message bits
-    sent unchanged (decided by sign on soft input). Soft when every coded part is; the status per word is the bits the
+    sent unchanged; either `"times": m` over (m of them in turn) (decided by sign on soft input). Soft when every coded part is; the status per word is the bits the
     parts corrected together, -1 where one failed (None while no part reports one).
     """
     @classmethod
@@ -19,9 +19,10 @@ class concat(CodeType):
         from ..serial import load
         parts = []
         for p in obj["parts"]:
-            if not isinstance(p, dict) or set(p) - {"code", "uncoded", "args", "comment"} or ("code" in p) == ("uncoded" in p):
+            if not isinstance(p, dict) or set(p) - {"code", "uncoded", "args", "times", "comment"} or ("code" in p) == ("uncoded" in p):
                 raise ValueError(f"concat: a part is {{\"code\": <block definition>}} or {{\"uncoded\": n}}, not {p}")
-            parts.append(load(p["code"], **p.get("args", {})) if "code" in p else int(p["uncoded"]))
+            one = load(p["code"], **p.get("args", {})) if "code" in p else int(p["uncoded"])
+            parts += [one]*int(p.get("times", 1))
         return cls(log, parts)
 
     def __init__(self, log, parts):

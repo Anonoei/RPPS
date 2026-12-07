@@ -4,6 +4,28 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## Unreleased
+
+### Added
+- Tools for writing a profile: `python -m rpps trace <profile> [capture] [--loopback] [--until STEP]` (`rp.profile.trace`) runs a profile up to
+    each step and says how much each gave, and where nothing came out; `rpps fmt` takes one file; `tools/register.py` lists what a new profile still
+    needs (tags, CHANGELOG, roadmap, test) and `--fix` formats and writes the docs; `tools/gen_docs.py` writes the nav's lists when a family is new;
+    a `code try` step transmits by its first hypothesis (`"tx"` picks another), so a profile with unknown parameters tried on receive loops back;
+    the log says when hypotheses of one `all` read share a place and kind (one message each is kept). Test helpers: `radio_tx.lsb`, `whitener`,
+    `gfsk`; `rpps.profile._check.send` is `send`. The guide "A standard, start to finish" is in docs/contributing.md.
+- A recurrence sequence's `"group"` turns its outputs round within each group of that many (a byte the register makes least significant bit first, sent
+  most significant first: `sequence/ieee802154g_pn9`).
+- A preamble's template counts its symbols, not its bits, in a profile whose symbols carry more than one bit (a `span` shorter than the template raised).
+- A link header's `"preamble"` takes a `"sequence"` (a word definition of any length).
+- A burst preamble's negative `"offset"` keeps the symbols before the template: the known-timing grid goes back to the stream's start.
+- `sync burst` takes `"lead"` (samples kept before a burst's first window above the threshold): a known preamble's
+  correlation needs the pulse's start, which the window's edge can cut.
+- A controls entry's `"delay"` (the change reaches the steps around a header a number of items after its frame's start, not at
+  its payload's: a header that shares a block with the payload) and `"hold"` (no change at the end of the payload).
+- A link header's `"whiten"`: a sequence XORed onto the payload alone, so the header and the FCS stay plain.
+- The checksum algorithm `parity` (`"taps"`: the message bits each check bit is the XOR of, any message length); the
+  composite check transform `tail` (the last n bytes).
+
 ## 0.10.0 (2026-12-06)
 
 ### Breaking

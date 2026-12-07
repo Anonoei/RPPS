@@ -24,6 +24,7 @@ A transform is a name or {"op": name, ...args}:
     {"op": "xor", "value": ...} XORed with a byte, or a list of bytes repeated over the message
     {"op": "skip", "n": 2}      the message without its first n bytes
     {"op": "take", "n": 4}      the first n bytes (a negative n: all but the last -n)
+    {"op": "tail", "n": 2}      the last n bytes
 outputs: reflect (the value's bits reversed over the part's width), invert (all ones XORed on).
 
 `register(name)` adds a transform from Python, `fn(data: np.ndarray[uint8], **args) -> np.ndarray[uint8]`, which a definition
@@ -75,6 +76,10 @@ def _skip(d, n):
 @register("take")
 def _take(d, n):
     return d[:int(n)]
+
+@register("tail")
+def _tail(d, n):
+    return d[len(d) - int(n):] if int(n) <= len(d) else d
 
 OUTPUTS = ("reflect", "invert")
 
@@ -148,6 +153,7 @@ class composite(CodeType):
                 raise ConfigError(f"{name}: \"previous\" covers earlier fields in whole bytes, not widths "
                                   f"{[q.width for q in parts[:i]]}")
         self.parts, self.combine = parts, combine
+        self.refin = bool(getattr(parts[0].crc, "refin", False)) # (the first part's: the bytes a message's bits are read as)
         self.width = sum(p.width for p in parts) if combine == "concat" else parts[0].width
         self.mask = (1 << self.width) - 1
         self.check = check

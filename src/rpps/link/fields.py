@@ -16,6 +16,7 @@ A schema is a list of fields, read in order from the bits (most significant bit 
                                                                least significant bit first (the field's own key only)
     {"name": "freq", "type": "bcd", "bits": 32, "scale": 10}   BCD digits, then scale/offset; "mjd": a date ("2026-11-26"),
                                                                "time": BCD pairs ("12:34:56", 16 bits "12:34")
+    {"name": "interval", "bits": 16, "endian": "little"}       the bytes sent low first (a multiple of 8 bits)
     {"name": "pid", "bits": 8, "if": "(control & 1) == 0"}     only if the expression holds over the fields before (per
                                                                frame; a definition's "when" is decided at load, by params)
     {"name": "pcr", "from": 48, "bits": 33}                    at a bit position (from the start of the schema or group)
@@ -50,7 +51,7 @@ class Short(Exception):
     """The bits ended before the schema did"""
 
 KEYS = {"name", "bits", "from", "order", "signed", "scale", "offset", "enum", "type", "bytes", "reverse", "shift",
-        "if", "fields", "repeat", "until", "default", "tx", "align", "comment", "group", "encoding", "pick"}
+        "if", "fields", "repeat", "until", "default", "tx", "align", "comment", "group", "encoding", "pick", "endian"}
 BITS_KINDS = ("uint", "bcd", "mjd", "time") # Sized in bits (the others in bytes)
 
 class Schema:
@@ -194,6 +195,8 @@ class Schema:
             seg = b[at:at + n]
             at += n
             if kind in BITS_KINDS:
+                if f.get("endian") == "little": # (bytes sent low first: the integer's own order within each)
+                    seg = seg.reshape(-1, 8)[::-1].reshape(-1)
                 order = f.get("order", self.order)
                 w = 1 << (np.arange(n, dtype=object) if order == "lsb" else np.arange(n - 1, -1, -1, dtype=object))
                 raw = int(sum(int(x)*int(y) for x, y in zip(seg, w)))
@@ -289,7 +292,8 @@ class Schema:
                         raw = _to_bcd(raw)
                 raw &= (1 << n) - 1
                 idx = np.arange(n) if f.get("order", self.order) == "lsb" else np.arange(n - 1, -1, -1)
-                out.append(np.array([(raw >> int(i)) & 1 for i in idx], dtype=bool))
+                bits = np.array([(raw >> int(i)) & 1 for i in idx], dtype=bool)
+                out.append(bits.reshape(-1, 8)[::-1].reshape(-1) if f.get("endian") == "little" else bits)
                 scope[name] = v
             else:
                 if kind == "text" and f.get("encoding") == "prefixed":

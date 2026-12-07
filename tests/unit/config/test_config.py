@@ -159,6 +159,12 @@ def test_expression_functions():
     with pytest.raises(ConfigError):
         _config.evaluate("open('x')", v)
 
+def test_expression_polynomial_helpers():
+    """gf2mod is the remainder over GF(2) (x^5 by x^3 + x + 1), bitrev reverses the low n bits"""
+    assert _config.evaluate("gf2mod(0b100000, 0b1011)", {}) == 0b111 # x^5 mod (x^3 + x + 1) = x^2 + x + 1
+    assert _config.evaluate("gf2mod(0b1011, 0b1011)", {}) == 0 and _config.evaluate("gf2mod(5, 0b1011)", {}) == 5
+    assert _config.evaluate("bitrev(0b0011, 4)", {}) == 0b1100 and _config.evaluate("bitrev(1, 8)", {}) == 128
+
 @pytest.mark.parametrize("family", sorted(rp.profile.ls()))
 def test_every_variant_of_every_profile_loads(family):
     """Each combination of a shipped profile's choices loads and builds its receiver, with no key nothing reads

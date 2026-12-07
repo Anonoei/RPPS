@@ -20,6 +20,10 @@ flowchart or an HTML page. Any definition can be charted by its path (`fec/block
 `rp.profile.check("mine/mode", loopback=True)` (`python -m rpps check`) loads every variant, lists every failed step and
 unused key at once, and can transmit random data and receive it, saying how far it got.
 
+A profile that finds nothing is run by `rp.profile.trace("mine/mode", x, Fs=...)` (`python -m rpps trace mine/mode capture.cf32
+--fs ...`, or `--loopback` for its own transmission): the profile up to each step in turn, how much each gave, and the first
+that gave nothing. `until="step"` keeps what that step gave (`Trace.out`).
+
 ## One list of steps, in receive order
 
 A transform step names a pair, runs as written on receive and inverted, in reverse, on transmit; a sync step is skipped on
@@ -77,6 +81,7 @@ from .supervise import Supervisor
 from .runner import Runner
 from .detect import DetectRunner
 from ._check import Check, check
+from ._trace import Trace, trace
 from ._schema import schema, keys_text
 from .parallel import Region
 from .steps import Step

@@ -246,6 +246,18 @@ def check_nav():
     return ok
 
 
+def fix_nav():
+    """zensical.toml's Profiles and API lists written as they should be (a new profile family is a page the nav must list)"""
+    path = ROOT / "zensical.toml"
+    text = path.read_text()
+    for section, want in (("Profiles", ["profiles/index.md"] + [f"profiles/{n}.md" for n in families()]),
+                          ("API", ["api/index.md", "api/rpps.md"] + [f"api/{n}.md" for n in api_order()])):
+        m = re.search(r'(\{ "%s" = \[\n)(.*?)(  \] \})' % section, text, re.S)
+        if m:
+            text = text[:m.start(2)] + "".join(f'    "{p}",\n' for p in want) + text[m.start(3):]
+    path.write_text(text)
+
+
 # ---- llms files
 
 def signature(node):
@@ -356,7 +368,10 @@ def main(argv=None):
     profile_pages()
     llms()
     if not check_nav():
-        sys.exit(1)
+        fix_nav() # (a new family: its page is listed in order)
+        print("zensical.toml nav rewritten")
+        if not check_nav():
+            sys.exit(1)
     print(f"wrote {DOCS / 'api'}, {DOCS / 'profiles'}, {DOCS / 'llms.txt'}, {DOCS / 'llms-full.txt'}")
 
 

@@ -135,7 +135,7 @@ _fec("polar", {**_N, "order": "str the bit order's sequence", "crc": "str a CRC"
     "design_db": "float design SNR", "frozen": "list frozen bits"})
 _fec("product", {"rows": "str! the rows' code", "cols": "str! the columns' code", "iters": "int", "chase": "int", "lead": "int",
     "reserved": "int", "offset": "str hex, the word's coset"})
-_fec("concat", {"parts": "list! codes in turn"})
+_fec("concat", {"parts": "list! codes in turn ({\"code\": ..., \"times\": n} or {\"uncoded\": bits})"})
 _fec("chain", {"parts": "list! codes, each taking the last's codeword", "filler": "int known zeros before the message"})
 _fec("segmented", {"code": "str! the code", "words": "int! codewords", "length": "int! bits", "coded": "int coded bits"})
 _fec("code_blocks", {"code": "str! each block's code", "length": "int! message bits", "args": "dict every block's",

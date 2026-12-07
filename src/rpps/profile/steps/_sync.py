@@ -224,7 +224,7 @@ def _sync_one(kind):
 @register_step("sync", "burst")
 def _burst(kind, spec, rep, ctx):
     """Per-burst demodulation (rpps.profile.burst): the stream cut into its bursts, the steps after this one built anew for
-    each. {"sync": "burst", "factor": 6, "win": 8, "min_s": 60e-6, "max_s": 3e-3, "tail": 0} (rpps.sync.Burst's settings).
+    each. {"sync": "burst", "factor": 6, "win": 8, "min_s": 60e-6, "max_s": 3e-3, "tail": 0, "lead": 0} (rpps.sync.Burst's settings).
     Transmitting (rpps.profile.burst.BurstTxRunner, rpps.sync.BurstTx): "gap_s" between bursts, "ramp_s" power ramps,
     "Fs" the output rate (null: the bursts' own), "hop" carrier offsets [Hz] cycled burst by burst"""
     from ... import sync
@@ -234,7 +234,7 @@ def _burst(kind, spec, rep, ctx):
         return _bursts(spec)
     op = sync.Burst(spec.get("factor", 6.0), spec.get("win", 100), spec.get("min_s", 0.0), spec.get("max_s"),
                     spec.get("percentile", 20), spec.get("history", 1 << 17), spec.get("settle", 512), spec.get("quiet", 3.0),
-                    spec.get("tail", 0))
+                    spec.get("tail", 0), spec.get("lead", 0))
     hop = spec.get("hop")
     if hop is not None and (not isinstance(hop, list) or not hop):
         raise ConfigError("sync burst: hop is a list of carrier offsets [Hz]")
@@ -531,7 +531,7 @@ def frame_words(m, where="sync frame"):
                     parts.append(v)
             return (name, "symbols", np.concatenate(parts), fields)
         if "sequence" in spec:
-            s = sequence.load(spec["sequence"])
+            s = sequence.load(spec["sequence"], **(spec.get("args") or {}))
             if hasattr(s, "symbols"):
                 return (name, "symbols", np.asarray(s.symbols), {**getattr(s, "fields", {}), **fields})
             if not hasattr(s, "bits") or not hasattr(s, "value"):
@@ -542,7 +542,7 @@ def frame_words(m, where="sync frame"):
         return (name, "bits", np.asarray(word_bits(w, bits, order), bool), fields)
     out = []
     if "sequence" in m or "word" in m:
-        out.append(one(None, {k: m[k] for k in ("sequence", "word", "bits", "order") if k in m}))
+        out.append(one(None, {k: m[k] for k in ("sequence", "args", "word", "bits", "order") if k in m}))
     for name, spec in (m.get("sequences") or {}).items():
         out.append(one(str(name), spec))
     if m.get("zc"):
@@ -581,7 +581,7 @@ def _frame(m, ctx):
     (rpps.profile.Profile._template), so any rotation of the constellation is resolved by the word. Also `before`,
     `length`, `overlap`, `period`, `slack`, `first`, `best`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
     An alternative may be `parts` one after another, each a physical header's symbols ({"header", "values"}) or a complex
-    sequence. `search`, `confirm`: a long preamble far under the noise, its carrier offset searched (rpps.sync.FrameSync).
+    sequence. `search`, `confirm`: a long preamble far under the noise, its carrier offset searched (rpps.sync.FrameSync). `args` also give a `sequence`'s params.
     `layout` (with "args"): the preamble is the known symbols the layout's first frame starts with (its `data` set), or,
     "template": "frame", the layout's whole first frame, its data unknown (zero): pilots spread over a burst whose
     preamble alone is too short; "scramble" (as an equalizer's) turns it as it is sent. With `search` and `segments`
@@ -742,7 +742,7 @@ declare_methods("ofdm",
 
 declare_merged(
     frame={"header": "str the physical header whose preamble", "layout": "str|dict or a layout's known symbols",
-    "args": "dict the layout's params", "template": "str{preamble,frame} the layout's part",
+    "args": "dict the layout or sequence params", "template": "str{preamble,frame} the layout's part",
     "scramble": "dict how the layout's frame is turned", **_WORD, "word": "int|str|list the word inline",
     "sequences": "dict or named alternatives", "zc": "dict or a Zadoff-Chu set: length, roots, shifts",
     "cpm": "str the modulation words are sent with", "sps": SPS, "trim": "int symbols cut off a CPM word",
@@ -780,7 +780,7 @@ declare_merged(
 declare_steps("sync",
     burst={"factor": "float detection over the floor", "win": "int samples smoothed", "min_s": "float shortest [s]",
     "max_s": "float longest [s]", "percentile": "float the floor's", "history": "int samples kept",
-    "settle": "int samples before", "quiet": "float end of a burst", "tail": "int samples after",
+    "settle": "int samples before", "quiet": "float end of a burst", "tail": "int samples after", "lead": "int samples before the first window above the threshold",
     "hop": "list transmit: carrier offsets cycled", **BURST_TX, "carriers": "list [{freq, width}]",
     "plan": "str|dict the burst time plan", "gate": "str{energy,plan} what finds bursts", "origin": "float ticks",
     "tol": "float timing tolerance [s]", "lock": "int bursts to lock", "margin": "float seconds around a slot",

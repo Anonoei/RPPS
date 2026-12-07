@@ -39,7 +39,7 @@ class Preamble(Stage):
     first: the template's sample at its first symbol's peak; span: its samples up to the tail its pulses leave (its symbols
     times the samples a symbol; None: all of it); pending: the template comes later (`set_template`: a profile makes it
     from its own transmit side). `attach_tx()`: the transmit side, which sends this template (PreambleTx).
-    Estimates in stream.est[name]: found, pos (absolute), metric, cfo [Hz] (with repeat), and where the symbols are:
+    Estimates in stream.est[name]: found, pos (absolute), start (where the output begins), metric, cfo [Hz] (with repeat), and where the symbols are:
     first (the absolute sample of the first symbol's peak), delay and Fs (the group delay and rate there; known timing
     with an `anchor` places its grid by them)."""
     CONTROLS = {}
@@ -175,6 +175,7 @@ class Preamble(Stage):
             st.level = st.est["level"] if self.correct else 0.0
         st.start = st.base + max(i + self.offset, 0) # (a start before the stream's first sample is clamped)
         st.w = 2*np.pi*st.est.get("cfo", 0.0)/meta.Fs if self.correct else 0.0
+        st.est["start"] = st.start # (where the output begins: before the template's match with a negative `offset`)
         meta.stream.est[self.name] = dict(st.est)
         buf, st.buf = st.buf[st.start - st.base:], None
         meta.stream.out_pos[self] = st.start # Data.apply places the output at the preamble, not at the block

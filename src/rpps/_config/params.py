@@ -29,7 +29,7 @@ def resolve(obj, params=None, name="definition", strict=True):
         {..., "when": "modulation == '16qam'"}                  in a list: the item only where the expression holds
     ("each" lists and "when" are applied even in a definition without parameters.)
     An expression may use + - * // % ** << >> & | ^ ~, comparisons, `a if c else b`, and/or, number, string and list
-    literals, indexing, min / max / abs / len / ceil / floor / round / log2 / popcount (ones of an integer): no calls beyond those, no attributes but a
+    literals, indexing, min / max / abs / len / ceil / floor / round / log2 / popcount (ones of an integer) / gf2mod (a polynomial's remainder over GF(2)) / bitrev (bits reversed): no calls beyond those, no attributes but a
     choice's fields.
 
     "derive": {name: expression, ...} names values worked out from the parameters, in order (each may use those before
@@ -188,8 +188,19 @@ def _subst(v, values, name):
             out.append(_subst(x, values, name))
         return out
     return v
+def _gf2mod(x, g):
+    """Remainder of the polynomial `x` divided by `g` over GF(2) (bit i is the coefficient of D^i): a block code's parity"""
+    x, g = int(x), int(g)
+    dg = g.bit_length()
+    while x.bit_length() >= dg:
+        x ^= g << (x.bit_length() - dg)
+    return x
+def _bitrev(x, n):
+    """The low `n` bits of `x` in reverse order"""
+    return int(format(int(x), f"0{int(n)}b")[::-1], 2)
 _FUNCS = {"min": min, "max": max, "abs": abs, "len": len, "ceil": _math.ceil, "floor": _math.floor, "round": round,
           "log2": _math.log2, "popcount": lambda v: bin(v).count("1"),
+          "gf2mod": _gf2mod, "bitrev": _bitrev,
           "arange": lambda n: _np.arange(int(n)), "isin": _np.isin, "choose": _np.where, # (arrays: a resource map's cells)
           "column": lambda name, col: _column(name, col), # (a table's column, in row order)
           "atleast": lambda values, x: min(v for v in values if v >= x)} # (the least of the values that is not below x)

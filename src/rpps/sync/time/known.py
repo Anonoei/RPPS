@@ -18,7 +18,8 @@ class Known(Stage):
     nothing to fuse
 
     anchor: the name of a preamble (rpps.sync.Preamble) in the stream's estimates: the grid starts at its first symbol's
-    peak, moved by the group delay added since (a burst's own timing; until the preamble is found nothing comes out)"""
+    peak, moved by the group delay added since (a burst's own timing; until the preamble is found nothing comes out), and
+    goes back from there by the whole symbols before the template that the preamble's negative `offset` kept"""
     def __init__(self, sps, anchor=None):
         self.sps = sps
         self.anchor = anchor
@@ -46,6 +47,9 @@ class Known(Stage):
             r = meta.Fs/est["Fs"]
             first = int(round(est["first"]*r + (delay - est["delay"])*meta.Fs)) # where the preamble put it, delayed since
             st.next = first if first >= meta.pos else first + -(-(meta.pos - first)//sps)*sps
+            back = int((est["pos"] - est.get("start", est["pos"]))*r)//sps*sps # (a preamble `offset` kept symbols before its template)
+            if back and st.next - back >= meta.pos:
+                st.next -= back
         if st.next is None:
             first = int(round(delay*meta.Fs)) # absolute index of the first symbol's peak
             st.next = first if first >= meta.pos else first + -(-(meta.pos - first)//sps)*sps

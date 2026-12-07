@@ -40,7 +40,8 @@ _CRC = {"width": "int bits", "poly": "int|str polynomial", "init": "int|str", "x
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"})
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"}, "crc")
 _config.declare_definition("crc", {"width": "int bits", "algorithm": "str the checksum", "check": "int|str", "endian": "str", "modulus": "int",
-    "negate": "bool", "word": "int bits a word", "xorout": "int|str", "refin": "bool", "order": "str"}, "checksum")
+    "negate": "bool", "word": "int bits a word", "xorout": "int|str", "refin": "bool", "order": "str",
+    "taps": "list parity: message bit positions per check bit"}, "checksum")
 _config.declare_definition("crc", {"parts": "list! checks over views of the message", "combine": "str concatenated or XORed", "width": "int",
     "check": "int|str", "xorout": "int|str"}, "composite")
 
@@ -78,7 +79,8 @@ def _header(name, obj):
 
 _config.declare_definition("header", {"fields": "list! the header's fields", "crc": "str|dict its CRC", "fcs": "str|dict a check over the frame",
     "framed": "bool fixed frames", "groups": "dict", "length": "int", "order": "str{msb,lsb}", "payload": "str|int|dict its length",
-    "payload_fields": "list", "payload_order": "str", "preamble": "dict known bits before"}, "link")
+    "payload_fields": "list", "payload_order": "str", "preamble": "dict known bits before",
+    "whiten": "str|dict a sequence XORed onto the payload alone"}, "link")
 _config.declare_definition("header", {"code": "dict! the short code", "constellation": "str! its points", "fields": "list! the fields", "known": "dict known symbols",
     "cycle": "int", "max_errors": "int", "phase": "int", "rotate": "int|float", "turn": "dict"}, "physical")
 

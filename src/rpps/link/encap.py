@@ -81,7 +81,7 @@ class CRC(Encap):
             i_code = checksum(log, obj.get("algorithm", "sum"), obj.get("width", 8), obj.get("word", 8), obj.get("endian", "big"),
                               obj.get("negate", False), _int(obj, "xorout"), obj.get("refin", False), obj.get("order", "big"),
                               _int(obj, "check") if "check" in obj else None, f"crc {name}",
-                              _int(obj, "modulus") if "modulus" in obj else None)
+                              _int(obj, "modulus") if "modulus" in obj else None, obj.get("taps"))
         else:
             i_code = _crc_code(log, obj["width"], _int(obj, "poly"), _int(obj, "init"), obj.get("refin", False),
                                obj.get("refout", False), _int(obj, "xorout"), _int(obj, "check") if "check" in obj else None,

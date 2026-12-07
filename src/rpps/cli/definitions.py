@@ -178,6 +178,25 @@ def cmd_check(args):
     print(r.text())
     return 0 if r.ok else 1
 
+def cmd_trace(args):
+    """A profile run step by step on a capture, or on what it transmits (--loopback): how much each step gave, and the first
+    that gave nothing (rpps.profile.trace)"""
+    import numpy as np
+    import rpps as rp
+    x = None
+    if args.file:
+        f = Path(args.file)
+        x = np.load(f) if f.suffix == ".npy" else np.fromfile(f, np.complex64 if args.fmt == "cf32" else np.float32 if args.fmt == "f32" else np.int16)
+        if args.fmt == "ci16t" and x.dtype == np.int16:
+            x = (x[0::2] + 1j*x[1::2]).astype(np.complex64)/32768
+    try:
+        t = rp.profile.trace(args.ref, x, Fs=args.fs, sps=args.sps, loopback=args.loopback, until=args.until, **_params(args.param))
+    except (FileNotFoundError, rp.errors.ConfigError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(t.text())
+    return 0
+
 def cmd_new(args):
     """Start a definition of your own: a child of one there is (--from), or its required keys to fill in"""
     import rpps as rp
@@ -228,8 +247,12 @@ def cmd_fmt(args):
     import rpps # noqa: F401 (registers every resource's loaders)
     from rpps._config import PATH_CONFIG, format_json, join_comments, domains, file_obj
     root = Path(args.dir) if args.dir else PATH_CONFIG
+    files = None
+    if root.is_file(): # (one file: its config directory is the nearest folder above it that is a resource's)
+        files, one = [root.resolve()], root.resolve()
+        root = next((a for a in one.parents if (a/one.relative_to(a).parts[0]).is_dir() and one.relative_to(a).parts[0] in domains()), one.parent)
     changed, bad, why = [], [], {}
-    for f in sorted(root.rglob("*.json")):
+    for f in (files if files is not None else sorted(root.rglob("*.json"))):
         obj = json.loads(f.read_text())
         rel = f.relative_to(root).with_suffix("").parts
         if isinstance(obj, dict) and "base" in obj and len(rel) > 1 and rel[0] in domains():
@@ -298,6 +321,18 @@ def add_check(sub):
                       "else 4096)")
     p_ck.set_defaults(fn=cmd_check)
 
+def add_trace(sub):
+    p_t = sub.add_parser("trace", help="run a profile step by step on a capture or its own transmission: where does the signal get lost")
+    p_t.add_argument("ref", help="a profile's name")
+    p_t.add_argument("file", nargs="?", help="a capture: raw cf32 (--fmt), or .npy")
+    p_t.add_argument("--fs", type=float, help="the capture's sample rate [Hz]")
+    p_t.add_argument("--sps", type=float, help="samples per symbol of the capture (default: the profile's)")
+    p_t.add_argument("--fmt", default="cf32", choices=["cf32", "ci16t", "f32"], help="the capture's format")
+    p_t.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    p_t.add_argument("--loopback", action="store_true", help="instead of a capture, what the profile transmits (its \"loopback\")")
+    p_t.add_argument("--until", metavar="STEP", help="stop after this step (its id)")
+    p_t.set_defaults(fn=cmd_trace)
+
 def add_new(sub):
     p_n = sub.add_parser("new", help="start a definition of your own: crc/mine, profile/mine/mode --from dvbs/qpsk")
     p_n.add_argument("ref", help="<resource>/[<folder>/]<name> (rpps keys lists the resources and folders)")
@@ -318,6 +353,6 @@ def add_graph(sub):
 
 def add_fmt(sub):
     p_fmt = sub.add_parser("fmt", help="rewrite config json files in one style")
-    p_fmt.add_argument("dir", nargs="?", help="config directory (default: the shipped config)")
+    p_fmt.add_argument("dir", nargs="?", help="config directory (default: the shipped config), or one file of one")
     p_fmt.add_argument("--check", action="store_true", help="only list files that would change, exit 1 if any")
     p_fmt.set_defaults(fn=cmd_fmt)
