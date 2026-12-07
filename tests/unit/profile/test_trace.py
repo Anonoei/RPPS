@@ -80,3 +80,26 @@ def test_a_template_starts_a_working_profile(tmp_path):
     made = json.loads((tmp_path/"profile"/"mine"/"pkt.json").read_text())
     assert made["comment"][0].startswith("TODO") and "tags" not in made and made["steps"]
     assert main(["new", "header/link/x", "--template", "gfsk_burst", "--dir", str(tmp_path)]) == 1
+
+
+def test_trace_runs_a_profiles_branches_step_by_step():
+    """LTE's PBCH branch: each of its steps after the trunk's, as branch/step; the others run whole; an unknown id is refused"""
+    from support.gridref import lte
+    x = lte.tx.channel(lte.tx.downlink(pci=77, ports=2, n_rb=6, frames=10), cfo=3e3, fs=1.92e6, delay=1234, snr_db=25, seed=1)
+    t = rp.profile.trace("lte/downlink", x, Fs=1.92e6, n_rb=6, until="pbch/pbch")
+    ids = [r["id"] for r in t.rows]
+    assert ids == ["cell", "ofdm", "est", "pbch/pbch_cells", "pbch/pbch"] and t.first_empty is None
+    assert t.rows[-1]["items"] > 0 and t.out is not None and t.messages["pbch"][1] > 0
+    with pytest.raises(rp.errors.ConfigError, match="no step 'nope'"):
+        rp.profile.trace("lte/downlink", x, Fs=1.92e6, n_rb=6, until="nope")
+
+
+def test_a_branch_cut_leaves_out_what_names_a_step_cut_away():
+    from rpps.profile._trace import _cut_branch
+    spec = {"steps": [{"sync": "x", "id": "a"}, {"branch": "channels", "branches": {"one": [{"code": "c", "id": "p"}, {"code": "c", "id": "q"}]},
+                                                  "select": {"one": {"step": "q"}}}],
+            }
+    obj = {"controls": {"q": {"drive": {"p": {}}}, "p": {"drive": {"q": {}, "a": {}}}}, "capture": {"q": {}}}
+    cut = _cut_branch(obj, spec["steps"], 2, "one", 1)
+    assert [s["id"] for s in cut["steps"][1]["branches"]["one"]] == ["p"] and "select" in cut["steps"][1] and not cut["steps"][1]["select"]
+    assert cut["controls"] == {"p": {"drive": {"a": {}}}} and "capture" not in cut

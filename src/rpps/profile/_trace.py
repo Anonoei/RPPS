@@ -4,6 +4,10 @@ A receiver that finds nothing gives nothing, and the step that lost the signal i
 profile up to each step in turn and says how much each gave: the first that gives none is where to look. `until` stops at a
 step (its id); the output of that step is returned too (`Trace.out`), for a look at the samples or bits themselves.
 
+A profile with branches (LTE, NR) is traced through each branch's steps too, as `branch/step` (`until="pdsch/order_d"`, or the
+id alone where it is the only one): the branch is cut after the step and the others run whole, since a branch is driven by the
+others' messages. A step that gives messages and no bits (a header) says how many.
+
     t = rp.profile.trace("ble/adv", x, Fs=4e6, sps=4)         # a capture
     t = rp.profile.trace("btbr/header", loopback=True, clk=5)  # what it transmits
     print(t.text())
@@ -116,8 +120,6 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     from . import _check
     p = load(name, **params)
     specs = list(p.obj["steps"])
-    if until is not None and until not in [s.id for s in p.steps]:
-        raise ConfigError(f"profile {name}: no step {until!r} (its steps: {', '.join(s.id for s in p.steps)})")
     if loopback:
         spec = dict(_config.read(_config.find("profile", name)).get("loopback") or {})
         baud = _check.info(name, **params).requires.get("baud")
@@ -137,17 +139,19 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     if Fs is None:
         raise ConfigError("trace: the sample rate Fs")
     t = Trace(name)
-    last = len(p.steps)
+    targets = _targets(p, specs)
+    names = [tg["label"] for tg in targets]
     if until is not None:
-        last = [s.id for s in p.steps].index(until) + 1
-    for k in range(1, last + 1):
-        st = p.steps[k - 1]
-        row = {"id": st.id, "kind": f"{st.category} {st.kind}", "items": None, "unit": "", "note": ""}
+        hits = [i for i, tg in enumerate(targets) if until in (tg["label"], tg["id"])]
+        if len(hits) != 1:
+            raise ConfigError(f"profile {name}: {'no' if not hits else 'several'} step {until!r} (its steps: {', '.join(names)})")
+        last = hits[0] + 1
+    else:
+        last = len(targets)
+    for k, tg in enumerate(targets[:last], 1):
+        row = {"id": tg["label"], "kind": tg["kind"], "items": None, "unit": "", "note": ""}
         t.rows.append(row)
-        obj = copy.copy(dict(p.obj))
-        obj["steps"] = specs[:k]
-        for key in ("controls", "capture", "parallel"): # (they name steps that may be cut off)
-            obj.pop(key, None) if k < len(p.steps) else None
+        obj = tg["cut"](copy.copy(dict(p.obj)), k == len(targets))
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", ConfigWarning)
@@ -157,19 +161,74 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
                 d = Data(np.asarray(x), Fs=Fs, sps=sps or 1, flush=True)
                 rep = Rep.SAMPLES if takes is None or Rep.SAMPLES in takes else d.REP
                 got = rx(d.derive(d.data, d.CAT, d.DT, rep=rep))
+                if tg["branch"] is not None and isinstance(got, dict):
+                    got = got.get(tg["branch"], got)
+                msgs = rx.take_messages() if hasattr(rx, "take_messages") else []
                 if k == last:
                     t.out = got
-                    if hasattr(rx, "take_messages"):
-                        for m in rx.take_messages():
-                            n, ok = t.messages.get(m.kind, (0, 0))
-                            t.messages[m.kind] = (n + 1, ok + (m.crc_ok is not False))
+                    for m in msgs:
+                        n, ok = t.messages.get(m.kind, (0, 0))
+                        t.messages[m.kind] = (n + 1, ok + (m.crc_ok is not False))
             row["items"], row["unit"] = _size(got)
             if k == last and expect is not None:
                 t.match = align(_hard(got), expected(expect))
-            if k == last and not row["items"] and t.messages:
-                row["note"] = f"(no data bits: {sum(n for n, _ in t.messages.values())} messages)" # (a header alone)
+            if not row["items"] and msgs: # (a header alone gives messages, no bits)
+                row["note"] = f"(no data bits: {len(msgs)} messages)"
         except ConfigError as e:
-            row["note"] = "(made with the step after it)" # (a step that needs one after it: a preamble's waveform)
+            row["note"] = f"(made with the step after it)" if tg["branch"] is None else f"ConfigError: {str(e)[:70]}"
         except Exception as e:
             row["note"] = f"{type(e).__name__}: {str(e)[:70]}"
     return t
+
+def _targets(p, specs):
+    """[{"label", "id", "kind", "branch", "cut"}] of what trace runs in turn: each trunk step (the profile cut after it), and
+    each step of each branch (that branch cut after it, the others whole: a branch is driven by the others' messages).
+    `cut(obj, whole)` gives the definition with the steps after it left out, and what named them with them"""
+    out = []
+    for k, st in enumerate(p.steps, 1):
+        spec = specs[k - 1]
+        if "branch" in spec and isinstance(spec.get("branches"), dict):
+            for bname, bsteps in spec["branches"].items():
+                for j, bs in enumerate(bsteps, 1):
+                    if "id" not in bs:
+                        continue
+                    kind = next((f"{c} {bs[c]}" for c in ("sync", "wave", "symbol", "code", "link", "signal") if c in bs), "step")
+                    out.append({"label": f"{bname}/{bs['id']}", "id": bs["id"], "kind": kind, "branch": bname,
+                                "cut": lambda obj, whole, k=k, bname=bname, j=j: _cut_branch(obj, specs, k, bname, j)})
+            continue
+        out.append({"label": st.id, "id": st.id, "kind": f"{st.category} {st.kind}", "branch": None,
+                    "cut": lambda obj, whole, k=k, n=len(p.steps): _cut_trunk(obj, specs, k, n)})
+    return out
+
+def _cut_trunk(obj, specs, k, n):
+    obj["steps"] = specs[:k]
+    for key in ("controls", "capture", "parallel"): # (they name steps that may be cut off)
+        if k < n:
+            obj.pop(key, None)
+    return obj
+
+def _cut_branch(obj, specs, k, bname, j):
+    """The definition with branch `bname` cut after its step j, and the controls, selections and captures that name a step cut away
+    left out"""
+    steps = copy.deepcopy(specs[:k])
+    br = steps[k - 1]
+    cut = br["branches"][bname][j:]
+    br["branches"][bname] = br["branches"][bname][:j]
+    gone = {s["id"] for s in cut if "id" in s}
+    for key in ("select", "take"):
+        if key in br:
+            br[key] = {b: v for b, v in br[key].items() if not (isinstance(v, dict) and v.get("step") in gone)}
+    obj["steps"] = steps
+    if gone:
+        obj.pop("capture", None)
+        obj.pop("parallel", None)
+        ctl = {}
+        for head, c in (obj.get("controls") or {}).items():
+            if head in gone:
+                continue
+            c = copy.deepcopy(c)
+            if isinstance(c.get("drive"), dict):
+                c["drive"] = {t: v for t, v in c["drive"].items() if t not in gone}
+            ctl[head] = c
+        obj["controls"] = ctl
+    return obj

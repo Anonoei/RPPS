@@ -75,7 +75,7 @@ python -m rpps trace mine/mode capture.cf32 --fs 4e6 --sps 4 # a capture
 python -m rpps trace mine/mode --loopback --until delimit --expect 0x475c58cc73345e72
 ```
 
-`rpps trace` (`rp.profile.trace`) runs the profile up to each step in turn and says how much each gave, and the first that gave
+`rpps trace` (`rp.profile.trace`) runs the profile up to each step in turn (a profile with branches, LTE or NR, through each branch's steps too, as `pdsch/order_d`: the branch is cut there, the others run whole) and says how much each gave, and the first that gave
 nothing: look there, at what the step before it gave. `--until STEP` stops at a step (`Trace.out` is what it gave), and
 `--expect` matches that step's bits against bits from the standard's sample data (a string of 0 and 1, or `0x` hexadecimal): an exact
 match is a right step, and a near one names what is wrong, *shifted 1 bits*, *inverted*, *expected taken reversed* or *each byte
