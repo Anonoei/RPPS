@@ -123,6 +123,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] Naming by evidence: a profile's own checks verify it, a deeper profile only when its layers do; one signal over
       the survey's pieces (spread spectrum, OFDM); FSK, pulse and OFDM signals by the shipped profile that decodes them;
       other readings of a lock no code fits; a drifting carrier (Doppler rate) measured and taken off
+- [X] Starting points for a new profile (`rpps new --template`): `template/gfsk_burst`, `template/psk_burst`, `template/ofdm_burst`
 - [X] [Viz](https://github.com/Anonoei/RPPS/tree/main/src/rpps/viz): time, frequency, eye, constellation, spectrogram, survey, bursts and plans
 
 ## Not yet built

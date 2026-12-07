@@ -100,7 +100,7 @@ must answer or raise an error they mean to. A failure prints the seed that repea
 ### A standard, start to finish
 
 ```
-python -m rpps new profile/<family>/<mode> --from <a close profile>   # a child; --template gfsk_burst: a working copy to change step by step
+python -m rpps new profile/<family>/<mode> --from <a close profile>   # a child; --template gfsk_burst|psk_burst|ofdm_burst: a working copy to change step by step
 python -m rpps check <family>/<mode> --loopback        # loads, lists every mistake at once, transmits and receives itself
 python -m rpps trace <family>/<mode> --loopback        # how much each step gave: the first that gave nothing is where to look
 python -m rpps trace <family>/<mode> --loopback --until <step> --expect 0x475c58cc...   # the step's bits against the standard's sample: names a shift, an inversion or a bit order

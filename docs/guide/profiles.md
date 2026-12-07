@@ -141,7 +141,8 @@ I into Q while Q is half a symbol late.
 ### From a standard to a profile
 
 1. **Start from something that works.** `python -m rpps new profile/mine/mode --template gfsk_burst` copies a GFSK packet profile
-   (bursts, discriminator, sync word, link header; `rpps ls profile` lists `template/*`) that passes `rpps check --loopback` as it
+   (bursts, discriminator, sync word, link header; `--template psk_burst` a QPSK one, `--template ofdm_burst` an OFDM one with its
+   own resource map `ofdm/template/ofdm_burst`; `rpps ls profile` lists `template/*`) that passes `rpps check --loopback` as it
    is: change its modulation, its sync word and its header one at a time, checking after each. Or `--from` a close profile: a child
    writes only what differs.
 2. **Take the standard's sample data first.** Most standards have an appendix of worked examples (an access code, a header with its

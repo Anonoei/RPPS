@@ -11,6 +11,7 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- `template/psk_burst` and `template/ofdm_burst` (`rpps new --template psk_burst`, `ofdm_burst`): a working QPSK burst profile and an OFDM burst profile (with its resource map `ofdm/template/ofdm_burst`) to change step by step.
 - `btbr/ev`: Bluetooth BR extended synchronous packets EV3, EV4 (2/3 FEC) and EV5, the length found by the CRC; header `bt_br_ev`. `rpps trace --set/--sweep` name a step by its kind (`burst.factor`) where it has no id.
 - `btbr/sco`: Bluetooth BR voice packets HV1 (1/3 FEC), HV2 (2/3 FEC) and HV3 (`bytes` 10, 20, 30); header `bt_br_hv`, code `concat/bt_br_hv1`.
 - `btbr/fhs`: Bluetooth BR FHS packets (the sender's address, class of device and clock), rate 2/3 FEC, whitened, CRC-16; header `bt_br_fhs`.

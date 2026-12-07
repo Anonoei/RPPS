@@ -36,7 +36,7 @@ Most are a variant of one that exists, so start there and write only what differ
 
 ```
 python -m rpps new profile/mine/qpsk --from dvbs/qpsk      # a child ("extends"), checked as it is written
-python -m rpps new profile/mine/pkt --template gfsk_burst  # a copy of a working packet profile, to change step by step
+python -m rpps new profile/mine/pkt --template gfsk_burst|psk_burst|ofdm_burst  # a copy of a working packet profile, to change step by step
 python -m rpps show profile/dvbs/qpsk                      # what it has, to change
 python -m rpps check my_config/profile/mine/qpsk.json --loopback
 ```

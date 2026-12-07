@@ -79,6 +79,10 @@ def test_a_template_starts_a_working_profile(tmp_path):
     assert main(["new", "profile/mine/pkt", "--template", "gfsk_burst", "--dir", str(tmp_path)]) == 0
     made = json.loads((tmp_path/"profile"/"mine"/"pkt.json").read_text())
     assert made["comment"][0].startswith("TODO") and "tags" not in made and made["steps"]
+    for name, key in (("template/psk_burst", "pdu"), ("template/ofdm_burst", "pdu")):
+        c = rp.profile.check(name, loopback=True)
+        assert c.ok and c.loopback["messages"][key][0] == c.loopback["messages"][key][1] > 0
+        assert main(["new", f"profile/mine/{name}", "--template", name.split("/")[1], "--dir", str(tmp_path)]) == 0
     assert main(["new", "header/link/x", "--template", "gfsk_burst", "--dir", str(tmp_path)]) == 1
 
 

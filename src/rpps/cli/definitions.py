@@ -363,7 +363,7 @@ def add_new(sub):
     p_n.add_argument("ref", help="<resource>/[<folder>/]<name> (rpps keys lists the resources and folders)")
     p_n.add_argument("--from", dest="parent", metavar="NAME", help="a child of this definition (\"extends\")")
     p_n.add_argument("--template", metavar="NAME", help="a profile: start from a copy of a working template (rpps ls profile lists "
-                     "template/*: gfsk_burst), to change step by step")
+                     "template/*: gfsk_burst, psk_burst, ofdm_burst), to change step by step")
     p_n.add_argument("--type", help="without --from: which kind, where the resource has several")
     p_n.add_argument("--dir", help="your config directory (default: the first of $RPPS_CONFIG, else ./my_config)")
     p_n.set_defaults(fn=cmd_new)
