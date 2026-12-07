@@ -1,15 +1,16 @@
 {
   "comment": [
-    "Bluetooth EDR (Enhanced Data Rate) ACL payloads, `mod` 2 (pi/4-DQPSK, 2 Mb/s:",
-    "2-DH1, 2-DH3, 2-DH5) or 3 (8DPSK, 3 Mb/s: 3-DH1, 3-DH3, 3-DH5).",
+    "Bluetooth EDR (Enhanced Data Rate) payloads, `mod` 2 (pi/4-DQPSK, 2 Mb/s) or 3 (8DPSK, 3 Mb/s), `packet` acl",
+    "(2-DH1, 2-DH3, 2-DH5, 3-DH1, 3-DH3, 3-DH5: a 2-byte payload header, its length, data and the CRC-16) or ev",
+    "(2-EV3, 2-EV5, 3-EV3, 3-EV5: data and the CRC-16, a length every one of 0 to `limit` is tried for).",
     "A packet is the GFSK access code and header (btbr/header reads them) and, after a guard time, the DPSK",
     "synchronization sequence, the payload and two trailer symbols at 1 Msym/s, root raised cosine, roll-off 0.4.",
     "This profile reads the DPSK part alone: the burst step cuts the packet, the synchronization sequence (an 11",
     "symbol pattern, made here from the bits the standard gives for it) is found in it and places the symbols and the",
     "carrier, and the differential decoder gives the payload's bits, whitened with the master's clock `clk` on from",
-    "the header's 18 bits, a 2-byte payload header, LENGTH bytes of data and the CRC-16 from `uap`.",
+    "the header's 18 bits (-1: each of the 64 is tried and the payload's CRC-16, from `uap`, says which).",
     "Out come the packets: the payload header's fields and the data.",
-    "Transmitting sends the DPSK part alone (no access code or header).",
+    "Transmitting sends the DPSK part alone (no access code or header), `bytes` of data.",
     "The capture is one channel at `sps` samples per symbol (4 MS/s: 4)"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part A 3.2, Part B 6.1.2, 6.6",
@@ -20,14 +21,43 @@
     "uap": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the master's UAP (the CRC's start)"},
     "rate": {"default": 1000000.0, "type": "float", "choices": [1000000.0], "comment": "symbols/s"},
     "clk": {
-      "default": 0,
+      "default": -1,
+      "type": "int",
+      "min": -1,
+      "max": 63,
+      "comment": "the master clock's CLK6-1, the whitening's seed (-1: try all 64)"
+    },
+    "packet": {
+      "default": "acl",
+      "type": "str",
+      "choices": ["acl", "ev"],
+      "comment": "the payload: ACL (2-byte payload header with the length) or eSCO (no header, a length tried)"
+    },
+    "limit": {
+      "default": 60,
+      "type": "int",
+      "min": 1,
+      "max": 540,
+      "identify": false,
+      "comment": "ev: the longest data a receiver tries (2-EV3 60, 3-EV3 90, 2-EV5 360, 3-EV5 540)"
+    },
+    "bytes": {
+      "default": 20,
       "type": "int",
       "min": 0,
-      "max": 63,
-      "comment": "the master clock's CLK6-1, the whitening's seed"
+      "max": 540,
+      "identify": false,
+      "comment": "data bytes transmitted"
     }
   },
-  "derive": {"sync": "0x777d5 if mod == 2 else 0x175d7e92", "syncbits": "20 if mod == 2 else 30"},
+  "derive": {
+    "sync": "0x777d5 if mod == 2 else 0x175d7e92",
+    "syncbits": "20 if mod == 2 else 30",
+    "ev": "1 if packet == 'ev' else 0",
+    "lo": "clk if clk >= 0 else 0",
+    "hi": "clk + 1 if clk >= 0 else 64",
+    "full": "8*(2 + 1021) + 16"
+  },
   "requires": {"baud": "1e6", "Fs": "baud*sps", "bw": "1.4e6", "min_bw": "bw/4", "min_samples": "Fs*100e-6"},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
@@ -67,8 +97,38 @@
       "bits": {"expr": "syncbits"}
     },
     {"code": "marker", "id": "start", "word": {"expr": "sync"}, "bits": {"expr": "syncbits"}},
-    {"code": "scramble", "name": "additive/bt_whiten", "args": {"clk": {"param": "clk"}}, "offset": 18},
-    {"link": "header", "id": "payload", "name": "bt_edr_acl", "args": {"uap": {"param": "uap"}}}
+    {
+      "code": "try",
+      "id": "edr",
+      "when": "ev == 0",
+      "frame": {"expr": "full"},
+      "partial": true,
+      "tx": 0,
+      "steps": [
+        {"code": "scramble", "name": "additive/bt_whiten", "args": {"clk": {"hyp": "clk"}}, "offset": 18},
+        {"link": "header", "id": "payload", "name": "bt_edr_acl", "args": {"uap": {"param": "uap"}}}
+      ],
+      "each": {"clk": {"range": [{"expr": "lo"}, {"expr": "hi"}]}}
+    },
+    {
+      "code": "try",
+      "id": "edr_ev",
+      "when": "ev == 1",
+      "frame": {"expr": "8*limit + 16"},
+      "partial": true,
+      "tx": {"param": "bytes"},
+      "steps": [
+        {"code": "scramble", "name": "additive/bt_whiten", "args": {"clk": {"hyp": "clk"}}, "offset": 18},
+        {
+          "link": "header",
+          "id": "payload_ev",
+          "name": "bt_edr_ev",
+          "args": {"uap": {"param": "uap"}, "bytes": {"hyp": "n"}}
+        }
+      ],
+      "each": {"clk": {"range": [{"expr": "lo"}, {"expr": "hi"}]}, "n": {"range": [0, {"expr": "limit + 1"}]}},
+      "calc": {"slice": "[0, 8*n + 16]"}
+    }
   ],
-  "loopback": {"bytes": 20, "frames": 2}
+  "loopback": {"bytes": 20, "frames": 2, "params": {"bytes": 20}}
 }

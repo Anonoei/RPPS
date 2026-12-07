@@ -251,3 +251,60 @@ def test_one_capture_gives_the_header_and_the_edr_payload():
     head = receive(x, lap=lap, uap=uap, clk=clk)
     assert head and head[0].fields["type"] == 4 and head[0].fields["lt_addr"] == 2
     assert [m.payload for m in receive_edr(x, uap=uap, clk=clk) if m.crc_ok] == [data]
+
+from support.bluetooth import edr_ev_payload
+
+@pytest.mark.parametrize("mod", [2, 3])
+def test_edr_a_blind_clock_is_found_by_the_crc(mod):
+    data = bytes(range(5, 55))
+    for clk in (0, 31, 63):
+        x = edr_burst(access_code(0x654321) + header(1, 4, 0, 0, 0, 0x21, clk), edr_payload(0x21, clk, data), mod)
+        assert [m.payload for m in receive_edr(x, mod=mod, uap=0x21) if m.crc_ok] == [data]
+
+@pytest.mark.parametrize("mod,limit,n", [(2, 60, 1), (2, 60, 60), (3, 90, 45), (3, 90, 90), (2, 360, 200)])
+def test_an_edr_esco_payload_of_any_length(mod, limit, n):
+    data = bytes(np.random.default_rng(n).integers(0, 256, n, dtype=np.uint8))
+    uap, clk = 0x5A, 22
+    x = edr_burst(access_code(0x111111) + header(1, 7 if mod == 3 else 6, 0, 0, 0, uap, clk), edr_ev_payload(uap, clk, data), mod, noise=0.05, seed=n)
+    got = [m for m in receive_edr(x, mod=mod, uap=uap, clk=clk, packet="ev", limit=limit) if m.crc_ok]
+    assert [m.payload for m in got] == [data]
+
+from support.bluetooth import aux1
+
+@pytest.mark.parametrize("n", [0, 1, 13, 29])
+def test_an_aux1_packet_has_no_crc_and_is_taken_by_its_length(n):
+    data = list(range(100, 100 + n))
+    lap, uap, clk = 0x9E8B33, 0x47, 21
+    x = gfsk(access_code(lap) + aux1(1, 0, 1, 0, uap, clk, data))
+    got = receive_dh1(x, lap=lap, uap=uap, clk=clk, packet="aux1")
+    ok = [m for m in got if m.crc_ok]
+    assert len(ok) == 1 and list(ok[0].fields["payload"]["data"]) == data and ok[0].fields["type"] == 9
+
+from support.bluetooth import dv
+
+@pytest.mark.parametrize("n", [0, 1, 5, 9])
+@pytest.mark.parametrize("block", [1 << 20, 1009])
+def test_a_dv_packet_has_voice_and_a_data_field_of_its_own(n, block):
+    lap, uap, clk = 0x123456, 0x47, 21
+    voice, data = list(range(200, 210)), list(range(70, 70 + n))
+    x = gfsk(access_code(lap) + dv(1, 0, 1, 0, uap, clk, voice, data), cfo=10e3)
+    rx, st, msgs = rp.profile.load("btbr/dv", lap=lap, uap=uap, clk=clk).rx(), None, []
+    for i in range(0, len(x), block):
+        d = rp.Data(x[i:i + block], Fs=1e6*SPS, sps=SPS, stream=st, flush=i + block >= len(x))
+        st = d.stream
+        rx(d)
+        msgs += rx.take_messages()
+    got = [m for m in msgs if m.crc_ok]
+    assert len(got) == 1
+    f = got[0].fields
+    assert f["type"] == 8 and f["payload"]["length"] == n and list(f["payload"]["data"]) == data and list(f["payload"]["voice"]) == voice
+
+def test_a_dv_voice_field_is_not_checked():
+    lap, uap, clk = 0x123456, 0x47, 21
+    bits = access_code(lap) + dv(1, 0, 1, 0, uap, clk, list(range(10)), [1, 2, 3])
+    bits[72 + 54 + 10] ^= 1 # a voice bit
+    x = gfsk(bits)
+    rx = rp.profile.load("btbr/dv", lap=lap, uap=uap, clk=clk).rx()
+    rx(rp.Data(x, Fs=1e6*SPS, sps=SPS, flush=True))
+    got = [m for m in rx.take_messages() if m.crc_ok]
+    assert len(got) == 1 and list(got[0].fields["payload"]["data"]) == [1, 2, 3]

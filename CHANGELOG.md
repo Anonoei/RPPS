@@ -12,6 +12,9 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- Bluetooth BR: `btbr/dv` (data and voice packets) and AUX1 in `btbr/acl`; `btbr/edr` takes `packet: ev` (2-EV3 to 3-EV5) and a clock not given.
+- Link headers: `payload_valid` (an expression over the header's and the payload's fields: a frame it fails is failed) and an FCS's
+  `skip` (payload bits the check leaves out).
 - `btbr/edr`: Bluetooth EDR ACL payloads (pi/4-DQPSK and 8DPSK after the GFSK header) from the synchronization sequence; `rrc/0p40`,
   the 8PSK `bluetooth` map and the `bt_edr_acl` payload header.
 - `rpps.math.aes`: AES, CTR, CMAC and CCM for a key the caller supplies (the base of BLE, 802.15.4, CCMP and LoRaWAN security),

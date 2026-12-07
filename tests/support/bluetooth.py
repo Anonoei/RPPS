@@ -151,3 +151,29 @@ def edr_burst(header_bits, payload, mod=2, guard_us=5, lead=60, tail=60, noise=0
     x *= np.exp(2j*np.pi*cfo*np.arange(len(x))/(1e6*SPS))
     rng = np.random.default_rng(seed)
     return (x + noise*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+
+def edr_ev_payload(uap, clk, data):
+    """The bits after the packet header of a 2-EV3, 3-EV3, 2-EV5 or 3-EV5 packet (6.5.3): the data and the CRC-16, no payload
+    header, whitened on from the header's 18 bits"""
+    body = [b for byte in data for b in lsb(byte, 8)]
+    body += crc16(body, uap)
+    return whiten([0]*18 + body, clk)[18:]
+
+def aux1(lt_addr, flow, arqn, seqn, uap, clk, data, l_ch=2, pflow=1):
+    """The 54 header bits and the payload bits of an AUX1 packet (6.5.4.7): the 1-byte payload header and the data, no CRC, no FEC"""
+    h = lsb(lt_addr, 3) + lsb(9, 4) + [flow, arqn, seqn]
+    h += hec(h, uap)
+    body = lsb(l_ch, 2) + [pflow] + lsb(len(data), 5) + [b for byte in data for b in lsb(byte, 8)]
+    bits = whiten(h + body, clk)
+    return [b for bit in bits[:18] for b in (bit,)*3] + bits[18:]
+
+def dv(lt_addr, flow, arqn, seqn, uap, clk, voice, data, l_ch=2, pflow=1):
+    """The 54 header bits and the payload bits of a DV packet (6.5.2.4): the 80 voice bits, then the data field (the payload header, the
+    data and the CRC-16 over it alone) in the 2/3 FEC, the voice and data whitened with the header as one run"""
+    h = lsb(lt_addr, 3) + lsb(8, 4) + [flow, arqn, seqn]
+    h += hec(h, uap)
+    field = lsb(l_ch, 2) + [pflow] + lsb(len(data), 5) + [b for byte in data for b in lsb(byte, 8)]
+    field += crc16(field, uap)
+    v = [b for byte in voice for b in lsb(byte, 8)]
+    bits = whiten(h + v + field, clk)
+    return [b for bit in bits[:18] for b in (bit,)*3] + bits[18:98] + fec23(bits[98:])
