@@ -1,0 +1,16 @@
+{
+  "comment": [
+    "IEEE 802.15.4g MR-FSK recursive systematic convolutional code: rate 1/2, constraint 4, feedback 1 + x + x^2 + x^3",
+    "(the systematic bit), parity 1 + x^2 + x^3, the parity bit sent first.",
+    "The frame ends with the three tail bits that zero the register, then the pad bits (a pattern 01011 0000 1011, the",
+    "first 13 or 5) that make its input a multiple of 16"
+  ],
+  "ref": "IEEE 802.15.4-2020 20.2.3.4",
+  "tags": ["ieee-802.15.4g"],
+  "constraint": 4,
+  "generator": [[1, 0, 1, 1], [1, 1, 1, 1]],
+  "feedback": 1,
+  "termination": "zero",
+  "pad": {"to": 16, "bits": [0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1]},
+  "decoder": "viterbi"
+}

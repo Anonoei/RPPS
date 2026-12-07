@@ -3,12 +3,19 @@
     "IEEE 802.15.4g MR-FSK PHY (Wi-SUN FAN's PHY): filtered 2-FSK (a 1 the higher frequency, modulation index `h`,",
     "Gaussian BT 0.5), frames of a preamble, the 16-bit SFD, the PHR (mode switch, FCS type, data whitening, length)",
     "and the PSDU, whitened with PN9 (`ieee802154g_phr`) or not (`ieee802154g_phr_plain`: the `phr` param).",
-    "Uncoded SFD, no FEC, no mode switch. Each PSDU (the MAC frame with its FCS) is a message, captured for Wireshark",
-    "as 802.15.4 with FCS. The capture is one channel at `sps` samples per bit (400 kS/s at 50 kbit/s: 8)"
+    "Uncoded SFDs (`sfd` 0: 0x904E, 1: 0x7A0E), no FEC (ieee802154g/fsk_coded), no mode switch.",
+    "Each PSDU (the MAC frame with its FCS) is a message, captured for Wireshark as 802.15.4 with FCS.",
+    "The capture is one channel at `sps` samples per bit (400 kS/s at 50 kbit/s: 8)"
   ],
   "ref": "IEEE 802.15.4-2020 20",
   "tags": ["ieee-802.15.4g"],
   "params": {
+    "sfd": {
+      "default": 0,
+      "type": "int",
+      "choices": [0, 1],
+      "comment": "which set of start frame delimiters (phyMRFSKSFD)"
+    },
     "sps": {"default": 8, "type": "int", "comment": "samples per bit"},
     "rate": {
       "default": 50000.0,
@@ -23,6 +30,7 @@
       "comment": "the header: whitened or not"
     }
   },
+  "derive": {"start": "(0x55555555 << 16) | (0x904E if sfd == 0 else 0x7A0E)"},
   "requires": {
     "baud": "rate",
     "Fs": "baud*sps",
@@ -44,15 +52,16 @@
       "sync": "preamble",
       "id": "start_wave",
       "name": "start_wave",
-      "sequence": "ieee802154g_fsk_start",
+      "word": {"expr": "start"},
+      "bits": 48,
       "gate": 0.5,
       "correct": true
     },
     {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
     {"sync": "timing", "method": "known", "anchor": "start_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"sync": "delimit", "id": "sfd", "sequence": "ieee802154g_fsk_start", "errors": 2, "keep": true},
-    {"code": "marker", "id": "start", "sequence": "ieee802154g_fsk_start"},
+    {"sync": "delimit", "id": "sfd", "word": {"expr": "start"}, "bits": 48, "errors": 2, "keep": true},
+    {"code": "marker", "id": "start", "word": {"expr": "start"}, "bits": 48},
     {"link": "header", "id": "phr", "name": {"param": "phr"}}
   ],
   "controls": {

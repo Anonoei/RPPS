@@ -7,10 +7,15 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- `sequence/word/ieee802154g_fsk_start` is gone: `ieee802154g/fsk` builds the frame start from its `sfd` parameter.
 - `cyclic/lora_ldro` and `interleave/block/lora_ldro` are `cyclic/lora` and `interleave/block/lora` with `reduced`, `sf` and
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- `ieee802154g/fsk_coded`: IEEE 802.15.4g MR-FSK with its FEC (RSC and NRNSC, `conv/ieee802154g_rsc`, `ieee802154g_nrnsc`, the
+  interleaver `interleave/block/ieee802154g_fec`, the coded SFDs); `ieee802154g/fsk` takes `sfd` (both uncoded sets).
+- Convolutional codes: `feedback` (a recursive systematic code: the number of the generator that is the input itself) and
+  `pad` (after the tail, the first bits of a pattern that make the frame's input a multiple of N).
 - Block codes (LDPC included): `"shorten"` and `"puncture"` take `{"head": n}` or `{"tail": n}`, the first or the last n message
   bits (shorten) or codeword bits (puncture).
 - `sigfox/uplink` reads the replicas (the second and third transmissions: the frame after its type through the rate-one codes X^2 + 1 and X^2 + X + 1, `conv/sigfox_replica_N`); a convolutional code's `lead` (bits sent as they are before it starts).

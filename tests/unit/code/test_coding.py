@@ -231,3 +231,29 @@ def test_a_conv_codes_lead_goes_through_as_it_is_in_any_block_cut():
             d1 = coder(rp.Data(x[:cut]))
             d2 = coder(rp.Data(x[cut:], flush=True, ctx=d1.ctx, stream=d1.stream))
             assert (np.concatenate((np.asarray(d1.data), np.asarray(d2.data))).astype(bool) == y).all(), (cut, coder)
+
+
+@pytest.mark.parametrize("name", ["conv/ieee802154g_rsc", "conv/ieee802154g_nrnsc"])
+def test_a_recursive_or_padded_conv_code_is_the_same_in_any_block_cut(name):
+    """`feedback` (the input divided by a generator), the tail that zeroes the register and the `pad` after it: the frame's
+    end is made when it is flushed, and the decoder gives the input back, in any cut"""
+    code = rp.code.load(name)
+    u = np.random.default_rng(6).integers(0, 2, 8*18).astype(bool)
+    whole = np.asarray((rp.Data(u, flush=True)*code).data).astype(bool)
+    assert len(whole) == 2*(len(u) + 3 + 13)
+    for cut in (1, 7, 40, 143):
+        d1 = rp.Data(u[:cut])*code
+        d2 = rp.Data(u[cut:], flush=True, ctx=d1.ctx, stream=d1.stream)*code
+        assert np.array_equal(np.concatenate((np.asarray(d1.data), np.asarray(d2.data))).astype(bool), whole), cut
+        d3 = rp.Data(whole[:2*cut + 1])/code
+        d4 = rp.Data(whole[2*cut + 1:], flush=True, ctx=d3.ctx, stream=d3.stream)/code
+        back = np.concatenate((np.asarray(d3.data), np.asarray(d4.data))).astype(bool)
+        assert np.array_equal(back[:len(u)], u), cut
+
+@pytest.mark.parametrize("obj,why", [
+    ({"feedback": 2}, "number of a generator"), ({"feedback": 0, "lead": 2, "generator": [[1, 0, 1, 1]]}, "not with"),
+    ({"pad": {"to": 0}}, "multiple of N"), ({"termination": "tailbiting", "pad": {"to": 8, "bits": [0]*7}}, "tail-biting")])
+def test_conv_feedback_and_pad_are_checked(obj, why):
+    base = {"base": "conv", "constraint": 4, "generator": [[1, 0, 1, 1], [1, 1, 1, 1]]}
+    with pytest.raises(Exception, match=why):
+        rp.code.init("c", {**base, **obj})

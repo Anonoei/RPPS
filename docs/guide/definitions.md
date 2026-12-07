@@ -406,6 +406,9 @@ is still a definition. Any block code (`fec/block`) takes, after its own keys:
 - `"shorten"`: message bits fixed to 0 and not sent (a count: the first ones, `{"tail": 3}`: the last ones, or a list); `"puncture"`: codeword
   positions not sent (a list, or `{"tail": 512}`, `{"head": 512}`: that many at an end), which the decoder takes as erasures (`ldpc/ccsds_ar4ja_1024_1_2` drops its last 512). A code that
   gives one of these a meaning of its own keeps it (`rs` punctures symbols, `cyclic` shortens in its matrices).
+- A convolutional code takes `"feedback": i` (generator i is the input itself: the code is recursive and systematic, as the other
+  generators divided by it) and `"pad": {"to": 16, "bits": [...]}` (after its `"termination": "zero"` tail, the first bits of the pattern
+  that make the frame's input a multiple of 16: `conv/ieee802154g_rsc`).
 - `"layout"`: where each bit left is sent, a list of positions or `{"message": [...], "parity": "rest"}`.
 - `"xor"`: a pattern on the word sent (a number of n bits, or a list), for inverted or masked parity.
 - `concat` (codes side by side): `{"code": "block/repeat/3", "times": 18}` is that code eighteen times in turn, `{"uncoded": 40}` bits as

@@ -435,6 +435,71 @@ class Block(Coding):
         out.folder = "block"
         return out
 
+class _FrameEnd:
+    """What a convolutional definition's `feedback` (the generator that is the code's input back again: a recursive
+    systematic code, divided by it) and `pad` ({"to": N, "bits": [...]}: after the tail, the first bits of this pattern
+    that make the frame's input a multiple of N) say, as the one rate 1/n feedforward code sees them: the input u is
+    divided by the feedback polynomial (v = u / g, so g*v = u is the systematic output), the code works on v, and the tail
+    is the u that holds v at zero (so a feedforward code's is zeros)"""
+    def __init__(self, name, K, generator, feedback, pad, tail):
+        self.K, self.tail = int(K), bool(tail)
+        if feedback is not None:
+            if not isinstance(feedback, int) or isinstance(feedback, bool) or not 0 <= feedback < len(generator):
+                raise ConfigError(f"{name}: feedback is the number of a generator (0..{len(generator) - 1})")
+            g = generator[feedback]
+            if not g[0]:
+                raise ConfigError(f"{name}: the feedback generator must tap the current input")
+            self.taps = [k for k in range(1, self.K) if g[k]] # v[i-k] taps of the feedback
+        else:
+            self.taps = []
+        self.mask = sum(1 << (k - 1) for k in self.taps)
+        self.every, self.fill = 1, []
+        if pad is not None:
+            if not isinstance(pad, dict) or set(pad) - {"to", "bits"} or not isinstance(pad.get("to"), int) or pad["to"] < 1:
+                raise ConfigError(f"{name}: pad is {{\"to\": N, \"bits\": [...]}}: the frame's input bits a multiple of N")
+            self.every, self.fill = pad["to"], [int(b) for b in pad.get("bits", [])]
+        self.top = (1 << (self.K - 1)) - 1
+
+    def _divide(self, u, st):
+        """v = u / g from the register `st["reg"]` (bit k-1: v[i-k])"""
+        reg = st.get("reg", 0)
+        v = np.empty(len(u), dtype=bool)
+        mask, top = self.mask, self.top
+        for i, b in enumerate(u.tolist()):
+            b ^= (reg & mask).bit_count() & 1
+            v[i] = b
+            reg = ((reg << 1) | b) & top
+        st["reg"] = reg
+        return v
+
+    def encode(self, u, st, final):
+        """(the input as sent with its end, v)"""
+        st["n"] = st.get("n", 0) + len(u)
+        v = self._divide(u, st)
+        if not final:
+            return u, v
+        tail, reg = [], st["reg"]
+        if self.tail:
+            for _ in range(self.K - 1): # u that makes v zero
+                tail.append((reg & self.mask).bit_count() & 1)
+                reg = (reg << 1) & self.top
+        more = (-(st["n"] + len(tail))) % self.every
+        if more > len(self.fill):
+            raise ConfigError(f"pad: {more} bits to fill, {len(self.fill)} in the pattern")
+        end = np.array(tail + self.fill[:more], dtype=bool)
+        return np.concatenate((u, end)), np.concatenate((v, self._divide(end, st)))
+
+    def decode(self, v, st):
+        """The input back from the code's decisions: u = g * v (the history of the decisions goes on)"""
+        h = self.K - 1
+        hist = st.get("hist")
+        ext = np.concatenate((np.zeros(h, dtype=bool) if hist is None else hist, v))
+        u = v.copy()
+        for k in self.taps:
+            u ^= ext[h - k:h - k + len(v)]
+        st["hist"] = ext[len(ext) - h:] if h else ext[:0]
+        return u
+
 class Convolutional(Coding):
     """Parent convolutional coding: separate encoder ("encode") and decoder ("decode") implementations"""
     CONTROLS = {"name": "restart"} # The path metrics belong to the old trellis
@@ -450,16 +515,28 @@ class Convolutional(Coding):
                               "not separate encode / decode blocks")
         if "generator" not in obj:
             raise ConfigError(f"{name}: a convolutional code needs 'generator' (and 'constraint')")
-        keys = {k: v for k, v in obj.items() if k not in ("base", "type", "comment", "ref", "tags", "params", "decoder", "lead")}
+        keys = {k: v for k, v in obj.items() if k not in ("base", "type", "comment", "ref", "tags", "params", "decoder", "lead",
+                                                          "feedback", "pad")}
         keys.setdefault("num", 1)
         keys.setdefault("den", len(obj["generator"]))
         lead = int(obj.get("lead", 0))
         if lead and (keys["den"] != 1 or obj.get("puncture") is not None):
             raise ConfigError(f"{name}: `lead` (bits sent as they are before the code starts) is for a rate one code, not punctured")
+        feedback, pad = obj.get("feedback"), obj.get("pad")
+        recursive = feedback is not None or pad is not None
+        if recursive:
+            if lead or keys["num"] != 1 or obj.get("puncture") is not None and feedback is not None:
+                raise ConfigError(f"{name}: `feedback` and `pad` are for a rate 1/n code, not with `lead` or a puncture pattern")
+            if keys.get("termination", "truncated") == "tailbiting":
+                raise ConfigError(f"{name}: `feedback` and `pad` end the frame themselves, not tail-biting")
+        tail = recursive and keys.get("termination") == "zero"
+        if tail:
+            keys["termination"] = "truncated" # (the frame's end is made here: its tail, then its pad)
         e = {**keys, "type": "conv"}
         d = {**keys, "type": decoder or obj.get("decoder", "viterbi")}
         code = _impl(Convolutional, name)(_code_of(e).from_config(log, e), _code_of(d).from_config(log, d))
         code.lead = lead
+        code.ends = _FrameEnd(name, keys["constraint"], code.encoder.generator, feedback, pad, tail) if recursive else None
         return code
 
     def pos_rate(self, decode):
@@ -482,6 +559,8 @@ class Convolutional(Coding):
         `lead` bits first go through as they are (decoded: hard)"""
         key = (self, enc, "state")
         final = bool(ctx.get(FLUSH))
+        if getattr(self, "ends", None) is not None:
+            return self._process_recursive(coder, x, ctx, enc, key, final)
         lead = getattr(self, "lead", 0)
         if lead:
             lk = (self, enc, "lead")
@@ -496,6 +575,23 @@ class Convolutional(Coding):
             y, none = self._process_coded(coder, x[n:], ctx, enc, key, final)
             return np.concatenate((head, y)), none
         return self._process_coded(coder, x, ctx, enc, key, final)
+
+    def _process_recursive(self, coder, x, ctx, enc, key, final):
+        """A recursive and / or padded code: the input as the feedforward code's (`ends.recursed`), the frame's end after
+        it (the tail that zeroes the register, the pad); decoded, the feedforward code's decisions back as the input"""
+        ends, rk = self.ends, (self, enc, "recursive")
+        st = dict(ctx.get(rk, {}))
+        if enc:
+            u, v = ends.encode(np.asarray(x).astype(bool), st, final)
+            y, none = self._process_coded(coder, v, ctx, enc, key, final)
+        else:
+            v, none = self._process_coded(coder, x, ctx, enc, key, final)
+            y = ends.decode(np.asarray(v).astype(bool), st)
+        if final:
+            ctx.pop(rk, None)
+        else:
+            ctx[rk] = st
+        return y, none
 
     def _process_coded(self, coder, x, ctx, enc, key, final):
         if getattr(coder, "stream", True):
@@ -524,6 +620,8 @@ class Convolutional(Coding):
     def trellis(self):
         """(pred, masks, inputs, puncture, invert) of a trellis the device decodes, or None"""
         dec = self.decoder
+        if getattr(self, "ends", None) is not None:
+            return None
         if getattr(dec, "prev", None) is None or getattr(dec, "patterns", None) is None or not getattr(dec, "stream", True):
             return None
         prev = np.asarray(dec.prev)
