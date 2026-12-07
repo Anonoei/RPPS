@@ -106,3 +106,15 @@ def hv(lt_addr, flow, arqn, seqn, uap, clk, data, packet):
     bits = whiten(h + [b for byte in data for b in lsb(byte, 8)], clk)
     payload = {"hv1": lambda b: [x for x in b for _ in range(3)], "hv2": fec23, "hv3": list}[packet](bits[18:])
     return [b for bit in bits[:18] for b in (bit,)*3] + payload
+
+
+def ev(lt_addr, flow, arqn, seqn, uap, clk, data, packet):
+    """The 54 header bits and the payload bits of an EV3 (up to 30 bytes), EV4 (up to 120, the 2/3 FEC) or EV5 (up to 180) packet (6.5.2.4-6):
+    the data and the CRC-16 with no payload header, whitened as one run"""
+    type_ = {"ev3": 7, "ev4": 12, "ev5": 13}[packet]
+    h = lsb(lt_addr, 3) + lsb(type_, 4) + [flow, arqn, seqn]
+    h += hec(h, uap)
+    body = [b for byte in data for b in lsb(byte, 8)]
+    body += crc16(body, uap)
+    bits = whiten(h + body, clk)
+    return [b for bit in bits[:18] for b in (bit,)*3] + (fec23(bits[18:]) if packet == "ev4" else bits[18:])

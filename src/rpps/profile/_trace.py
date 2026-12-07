@@ -189,8 +189,11 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
             row["note"] = f"{type(e).__name__}: {str(e)[:70]}"
     return t
 
+_CATEGORIES = ("signal", "sync", "wave", "symbol", "code", "link", "source", "sink")
+
 def _set(specs, changes):
-    """The steps with `changes` ({"id.key": value}) made to the step that has that id (trunk or branch), on a copy"""
+    """The steps with `changes` ({"id.key": value}) made to the step that has that id (its kind where it has none: `burst.factor`;
+    trunk or branch), on a copy"""
     specs = copy.deepcopy(specs)
     def steps(lst):
         for st in lst:
@@ -201,7 +204,7 @@ def _set(specs, changes):
         sid, _, key = target.rpartition(".")
         if not sid:
             raise ConfigError(f"trace set: {target!r} is step_id.key")
-        hit = [st for st in steps(specs) if st.get("id") == sid]
+        hit = [st for st in steps(specs) if (st.get("id") or next((v for k, v in st.items() if k in _CATEGORIES and isinstance(v, str)), None)) == sid]
         if len(hit) != 1:
             raise ConfigError(f"trace set: {'no' if not hit else 'several'} step {sid!r}")
         hit[0][key] = value

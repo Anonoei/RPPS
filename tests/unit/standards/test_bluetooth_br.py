@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.bluetooth import SPS, access_code, acl, crc16, dh1, fec23, fhs, hv, gfsk, header, hec, whiten
+from support.bluetooth import SPS, access_code, acl, crc16, dh1, fec23, ev, fhs, hv, gfsk, header, hec, whiten
 from support.radio_tx import lsb
 
 def receive(x, block=1 << 20, **params):
@@ -186,3 +186,21 @@ def test_a_voice_packet_and_the_profile_that_transmits_it(packet, n, type_):
     assert not [m for m in rx.take_messages() if m.crc_ok]
     c = rp.profile.check("btbr/sco", loopback=True, bytes=n, data_bytes=n)
     assert c.ok and c.loopback["messages"] == {"sco": (3, 3)}
+
+
+@pytest.mark.parametrize("packet, most", [("ev3", 30), ("ev4", 120), ("ev5", 180)])
+@pytest.mark.parametrize("size", ["some", "most"])
+def test_an_extended_synchronous_packet_and_the_profile_that_transmits_it(packet, most, size):
+    """EV3, EV4 (the 2/3 FEC) and EV5: the data and CRC with no payload header, the length found by the CRC; another type is not read"""
+    n = 11 if size == "some" else most
+    data = [(29*i + 7) % 256 for i in range(n)]
+    x = gfsk(access_code(0x123456) + ev(1, 1, 0, 1, 0x47, 21, data, packet), cfo=9e3)
+    rx = rp.profile.load("btbr/ev", lap=0x123456, uap=0x47, clk=21, packet=packet).rx()
+    rx(rp.Data(x, Fs=1e6*SPS, sps=SPS, flush=True))
+    got = [m for m in rx.take_messages() if m.crc_ok]
+    assert len(got) == 1 and got[0].fields["type.name"] in ("HV3", "EV3", "EV4", "EV5") and list(got[0].fields["payload"]["data"]) == data
+    rx = rp.profile.load("btbr/ev", lap=0x123456, uap=0x47, clk=21, packet="ev5" if packet != "ev5" else "ev3").rx()
+    rx(rp.Data(x, Fs=1e6*SPS, sps=SPS, flush=True))
+    assert not [m for m in rx.take_messages() if m.crc_ok]
+    c = rp.profile.check("btbr/ev", loopback=True, packet=packet, bytes=15)
+    assert c.ok and c.loopback["messages"] == {"ev": (3, 3)}
