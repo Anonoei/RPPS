@@ -3,8 +3,9 @@
     "Sigfox uplink (the radio protocol, as reverse engineered and checked against the network):",
     "DBPSK at 100 (Europe) or 600 baud (the Americas, Asia), a 20-bit preamble (1010 five times), a 12-bit frame type,",
     "the packet (flags, sequence number, device ID, payload, MAC tag) and a CRC-16.",
-    "One transmission, the frame types of the first ; the replicas (1 and 2:",
-    "the frame after its type through a rate-one convolutional code) are not read.",
+    "One transmission, or its replicas (the second and third transmissions:",
+    "the frame after its type through a rate-one convolutional code, X^2 + 1 and X^2 + X + 1):",
+    "each class of length and each transmission is tried, and the one whose CRC and frame type agree gives the packet.",
     "The MAC is shown, not checked (it needs the device's key).",
     "Each frame is a message carrying the device ID, the sequence number and the payload. Receive only.",
     "The capture is one 100 Hz or 600 Hz channel at `sps` samples per symbol:",
@@ -42,7 +43,21 @@
     {"code": "line", "name": "nrzi"},
     {"sync": "delimit", "id": "pre", "sequence": "sigfox_ul_preamble", "errors": 2, "keep": true},
     {"code": "marker", "id": "start", "sequence": "sigfox_ul_preamble"},
-    {"link": "header", "id": "uplink", "name": "sigfox_ul"}
+    {
+      "code": "try",
+      "id": "uplink",
+      "frame": 188,
+      "partial": true,
+      "each": {"cls": [0, 1, 2, 3, 4], "replica": [0, 1, 2]},
+      "calc": {
+        "ftype": "[[0x06b, 0x6e0, 0x034], [0x08d, 0x0d2, 0x302], [0x35f, 0x598, 0x5a3], [0x611, 0x6bf, 0x72c], [0x94c, 0x971, 0x997]][cls][replica]",
+        "slice": "[0, 28 + 8*[8, 9, 12, 16, 20][cls]]"
+      },
+      "steps": [
+        {"code": "conv", "name": {"hcalc": "'sigfox_replica_%d' % replica"}},
+        {"link": "header", "name": "sigfox_ul", "args": {"ftype": {"hyp": "ftype"}}}
+      ]
+    }
   ],
   "controls": {"pre": {"drive": {"start": {"frame": "frame"}}}},
   "defaults": {

@@ -69,7 +69,7 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   parity may depend on the word before, offset words in a cycle (rpps.code.words)
     conv        {"base": "conv", "constraint": K, "generator": den rows of K bits, "puncture": den rows, "decoder": "viterbi"}
                   one set of keys for the encoder and its decoder ("viterbi", or "bcjr": soft output; also "maxlog",
-                  "hard_llr", "termination", "invert"). A mother code is a file (fec/conv/k7_171_133.json); its punctured
+                  "hard_llr", "termination", "invert", "lead": the first bits sent as they are, a rate one code after a type field). A mother code is a file (fec/conv/k7_171_133.json); its punctured
                   rates extend it with their "puncture" (fec/conv/k7_171_133/3_4.json)
     interleave  {"base": "interleave", "type": "forney", "I": 12, "M": 17, "symbol": 8}   or "delays": [d0, d1, ...]
                   in place of "I" and "M": each branch's delay in its own symbols
@@ -156,7 +156,7 @@ _fec("turbo", {"constraint": "int length", "g0": "list|str feedback polynomial",
 _fec("uep", {"constraint": "int! length", "generator": "list! polynomials", "parts": "list! each part's pattern",
     "patterns": "dict named patterns", "tail": "list|str", "termination": "str"})
 _config.declare_definition("fec", {"constraint": "int! length", "generator": "list! polynomials", "puncture": "list the pattern",
-    "invert": "list outputs inverted", "termination": "str how it ends", "decoder": "str", "decode": "str", "encode": "str"}, None, "conv")
+    "invert": "list outputs inverted", "termination": "str how it ends", "lead": "int bits sent as they are before the code starts", "decoder": "str", "decode": "str", "encode": "str"}, None, "conv")
 _config.declare_definition("fec", {"k": "int! message bits", "offsets": "list offset words", "parity": "list parity bits", "poly": "str|int",
     "burst": "int bursts corrected", "invert": "str which bits"}, None, "words")
 

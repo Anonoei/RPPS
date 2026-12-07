@@ -100,7 +100,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] IEEE 802.15.4g MR-FSK, uncoded (`ieee802154g/fsk`; whitened or plain PSDU; synthetic tests only, written from the standard as the common transceivers implement it)
     - [X] GPS L2C and L5 civil navigation (`gps/l2c`, `gps/l5`, `gps/cnav`, `gps/cnav_l5`; the L2C sample-level receiver is tested at 44 dB-Hz, the L5 one only from prompts; written from IS-GPS-200 and IS-GPS-705)
     - [X] Z-Wave R1, R2 and R3 (`zwave/r1`, `zwave/r2`, `zwave/r3`; synthetic tests only, written from ITU-T G.9959)
-    - [X] Sigfox uplink, first transmissions (`sigfox/uplink`; written from the reverse-engineered radio protocol, synthetic tests only; replicas, MAC check and downlink not read)
+    - [X] Sigfox uplink, first transmissions and replicas (`sigfox/uplink`; written from the reverse-engineered radio protocol, synthetic tests only, with the replicas; MAC check and downlink not read)
     - [X] Bluetooth LE data channels (`ble/data`: connection parameters given; CONNECT_IND parsed in `ble/adv`; no session learning or hop plans; synthetic tests only)
     - [X] Bluetooth LE Coded advertising, S=8 and S=2 (`ble/coded`: FEC blocks, pattern mapper, coding indicator switching the despreading; transmits S=8; synthetic tests only, written from the Core spec)
     - [X] Bursts (`{"sync": "burst"}`, preambles) received and transmitted (placed, ramped, hopping); branches driving one another

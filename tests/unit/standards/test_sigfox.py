@@ -9,6 +9,7 @@ import rpps as rp
 SPS = 8
 RATE = 100.0
 FIRST = {"A": 0x06b, "B": 0x08d, "C": 0x35f, "D": 0x611, "E": 0x94c}
+REPLICA = {1: {"A": 0x6e0, "B": 0x0d2, "C": 0x598, "D": 0x6bf, "E": 0x971}, 2: {"A": 0x034, "B": 0x302, "C": 0x5a3, "D": 0x72c, "E": 0x997}}
 MAXPAY = {"B": 1, "C": 4, "D": 8, "E": 12}
 
 def crc16(data):
@@ -33,9 +34,16 @@ def packet(payload, sn, dev, mac_key=0x5A, single=None, downlink=False):
     head = ((flags << 12) | sn).to_bytes(2, "big") + dev.to_bytes(4, "little")
     return cls, head + body + mac
 
-def frame(cls, pkt):
+def frame(cls, pkt, replica=0):
+    """The bits: preamble, frame type, then packet and CRC, which a replica (1: G1 = X^2 + 1, 2: G2 = X^2 + X + 1, by the polynomial
+    product over GF(2) truncated to the frame, renard-spec's Transmission Repetitions) sends as that product"""
     crc = ~crc16(pkt) & 0xFFFF
-    return bits_of(b"\xaa\xaa\xa0")[:20] + [(FIRST[cls] >> (11 - i)) & 1 for i in range(12)] + bits_of(pkt) + [(crc >> (15 - i)) & 1 for i in range(16)]
+    u = bits_of(pkt) + [(crc >> (15 - i)) & 1 for i in range(16)]
+    if replica:
+        taps = (0, 2) if replica == 1 else (0, 1, 2)
+        u = [sum(u[i - t] for t in taps if i - t >= 0) & 1 for i in range(len(u))]
+    ftype = FIRST[cls] if not replica else REPLICA[replica][cls]
+    return bits_of(b"\xaa\xaa\xa0")[:20] + [(ftype >> (11 - i)) & 1 for i in range(12)] + u
 
 def dbpsk(bits, cfo=0.0, lead=24, noise=0.02, seed=0, rate=RATE):
     bits = [1] + list(bits) + [1, 1] # The sender's ramp bits
@@ -106,3 +114,21 @@ def test_600_baud_and_its_carrier_offset():
     cls, pkt = packet(b"600 baud ok", 9, 0x77)
     got = [m for m in receive(dbpsk(frame(cls, pkt), cfo=40.0, noise=0.1, rate=600.0), rate=600.0) if m.crc_ok]
     assert len(got) == 1 and got[0].fields["payload"]["data"] == b"600 baud ok"
+
+
+@pytest.mark.parametrize("replica", [1, 2])
+@pytest.mark.parametrize("payload", [b"\x01", b"abcd", b"12345678", b"hello, sigfox"])
+def test_a_replica_is_the_frame_through_the_convolutional_code(replica, payload):
+    """The second and third transmissions: the same packet in the other frame types, its bits after the type through X^2 + 1 or X^2 + X + 1"""
+    payload = payload[:12]
+    cls, pkt = packet(payload, 0x155, 0x00ABCDEF)
+    got = [m for m in receive(dbpsk(frame(cls, pkt, replica))) if m.payload is not None and m.crc_ok]
+    assert len(got) == 1
+    f = got[0].fields
+    assert f["replica"] == replica and f["payload"]["data"] == payload and f["payload"]["device_id"] == 0x00ABCDEF
+
+def test_a_replica_with_a_first_transmissions_type_is_not_read():
+    cls, pkt = packet(b"abcd", 1, 5)
+    bits = frame(cls, pkt, 1)
+    bits[20:32] = [(FIRST[cls] >> (11 - i)) & 1 for i in range(12)]
+    assert not [m for m in receive(dbpsk(bits)) if m.payload is not None and m.crc_ok]

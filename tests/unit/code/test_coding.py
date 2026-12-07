@@ -217,3 +217,17 @@ def test_turbo_product_code_iterations_do_not_hurt():
         fer.append(e.any(axis=1).mean())
     assert ber[1] < 0.5*ber[0] and ber[2] < 0.5*ber[1] + 1e-5
     assert fer[0] >= fer[1] >= fer[2]
+
+
+def test_a_conv_codes_lead_goes_through_as_it_is_in_any_block_cut():
+    """`lead` bits first sent unchanged, then the rate one code from a zero register (Sigfox's replicas): the same in any cut"""
+    u = np.random.default_rng(5).integers(0, 2, 60).astype(bool)
+    code = rp.code.load("conv/sigfox_replica_2")
+    want = u.copy()
+    for i in range(12, 60):
+        want[i] = sum(u[i - t] for t in (0, 1, 2) if i - t >= 12) & 1
+    for cut in (60, 7, 12, 13, 25):
+        for coder, x, y in ((lambda d: d * code, u, want), (lambda d: d / code, want, u)):
+            d1 = coder(rp.Data(x[:cut]))
+            d2 = coder(rp.Data(x[cut:], flush=True, ctx=d1.ctx, stream=d1.stream))
+            assert (np.concatenate((np.asarray(d1.data), np.asarray(d2.data))).astype(bool) == y).all(), (cut, coder)

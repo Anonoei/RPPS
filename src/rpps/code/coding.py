@@ -450,12 +450,17 @@ class Convolutional(Coding):
                               "not separate encode / decode blocks")
         if "generator" not in obj:
             raise ConfigError(f"{name}: a convolutional code needs 'generator' (and 'constraint')")
-        keys = {k: v for k, v in obj.items() if k not in ("base", "type", "comment", "ref", "tags", "params", "decoder")}
+        keys = {k: v for k, v in obj.items() if k not in ("base", "type", "comment", "ref", "tags", "params", "decoder", "lead")}
         keys.setdefault("num", 1)
         keys.setdefault("den", len(obj["generator"]))
+        lead = int(obj.get("lead", 0))
+        if lead and (keys["den"] != 1 or obj.get("puncture") is not None):
+            raise ConfigError(f"{name}: `lead` (bits sent as they are before the code starts) is for a rate one code, not punctured")
         e = {**keys, "type": "conv"}
         d = {**keys, "type": decoder or obj.get("decoder", "viterbi")}
-        return _impl(Convolutional, name)(_code_of(e).from_config(log, e), _code_of(d).from_config(log, d))
+        code = _impl(Convolutional, name)(_code_of(e).from_config(log, e), _code_of(d).from_config(log, d))
+        code.lead = lead
+        return code
 
     def pos_rate(self, decode):
         p = getattr(self.encoder, "puncture", None)
@@ -473,9 +478,26 @@ class Convolutional(Coding):
         return coder.num*p.shape[1] if enc else int(p.sum())
 
     def _process(self, coder, x, ctx, enc):
-        """The register / path metrics go on from the previous call; a flush ends the frame (terminated code: its tail)"""
+        """The register / path metrics go on from the previous call; a flush ends the frame (terminated code: its tail).
+        `lead` bits first go through as they are (decoded: hard)"""
         key = (self, enc, "state")
         final = bool(ctx.get(FLUSH))
+        lead = getattr(self, "lead", 0)
+        if lead:
+            lk = (self, enc, "lead")
+            done = ctx.get(lk, 0)
+            n = min(max(lead - done, 0), len(x))
+            head = np.asarray(x[:n])
+            head = (head < 0) if head.dtype.kind == "f" else head.astype(bool)
+            if final:
+                ctx.pop(lk, None)
+            else:
+                ctx[lk] = done + n
+            y, none = self._process_coded(coder, x[n:], ctx, enc, key, final)
+            return np.concatenate((head, y)), none
+        return self._process_coded(coder, x, ctx, enc, key, final)
+
+    def _process_coded(self, coder, x, ctx, enc, key, final):
         if getattr(coder, "stream", True):
             st = dict(ctx.get(key, {}))
             y = coder.encode(x, st, final) if enc else coder.decode(x, state=st, final=final)
