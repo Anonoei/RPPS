@@ -160,4 +160,6 @@ def test_the_coded_profile_receives_what_it_transmits():
     out = p.tx()([rp.Data(np.unpackbits(np.frombuffer(t, np.uint8)).astype(bool), Fs=RATE, sps=1) for t in psdus], flush=True)
     x = np.asarray(out.data)
     x = np.concatenate((np.zeros(2048, x.dtype), x, np.zeros(2048, x.dtype)))
+    r = np.random.default_rng(5) # (the channel's own noise, also where the transmitter is silent: an exactly silent one has no noise floor to measure)
+    x = (x + 3e-3*(r.standard_normal(len(x)) + 1j*r.standard_normal(len(x)))).astype(x.dtype)
     assert [m.payload for m in receive(x, "ieee802154g/fsk_coded")] == psdus

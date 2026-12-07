@@ -103,10 +103,15 @@ def test_noise_and_carrier_offset(seed):
     got = [m for m in receive(dbpsk(frame(cls, pkt), cfo=-9.0 + 6*seed, noise=0.12, seed=seed)) if m.payload is not None and m.crc_ok]
     assert len(got) == 1 and got[0].fields["payload"]["device_id"] == 0xC0FFEE00 + seed
 
+def hiss(n):
+    """The channel's own noise between frames (an exactly silent gap has no noise floor to measure)"""
+    r = np.random.default_rng(9)
+    return (1e-3*(r.standard_normal(n) + 1j*r.standard_normal(n))).astype(np.complex64)
+
 def test_two_frames_apart():
     a = packet(b"first", 1, 5)
     b = packet(b"second!", 2, 6)
-    x = np.concatenate((dbpsk(frame(*a), seed=1), np.zeros(80*SPS, np.complex64), dbpsk(frame(*b), seed=2)))
+    x = np.concatenate((dbpsk(frame(*a), seed=1), hiss(80*SPS), dbpsk(frame(*b), seed=2)))
     got = [m for m in receive(x) if m.payload is not None and m.crc_ok]
     assert [m.fields["payload"]["sequence"] for m in got] == [1, 2]
 
