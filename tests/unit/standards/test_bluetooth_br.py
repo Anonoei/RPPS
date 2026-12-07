@@ -204,3 +204,50 @@ def test_an_extended_synchronous_packet_and_the_profile_that_transmits_it(packet
     assert not [m for m in rx.take_messages() if m.crc_ok]
     c = rp.profile.check("btbr/ev", loopback=True, packet=packet, bytes=15)
     assert c.ok and c.loopback["messages"] == {"ev": (3, 3)}
+
+
+# ---- EDR (btbr/edr): the DPSK part of a packet, built from Part A tables 3.3 and 3.4 and Part B 6.6.1
+
+from support.bluetooth import edr_burst, edr_payload
+
+def receive_edr(x, block=1 << 20, **params):
+    rx, st, msgs = rp.profile.load("btbr/edr", **params).rx(), None, []
+    for i in range(0, len(x), block):
+        d = rp.Data(x[i:i + block], Fs=1e6*SPS, sps=SPS, stream=st, flush=i + block >= len(x))
+        st = d.stream
+        rx(d)
+        msgs += rx.take_messages()
+    return msgs
+
+@pytest.mark.parametrize("mod", [2, 3])
+@pytest.mark.parametrize("block", [1 << 20, 997])
+def test_an_edr_payload(mod, block):
+    data = bytes(range(20, 20 + 41))
+    lap, uap, clk = 0x123456, 0x47, 37
+    x = edr_burst(access_code(lap) + header(1, 4, 0, 1, 0, uap, clk), edr_payload(uap, clk, data), mod)
+    got = [m for m in receive_edr(x, block=block, mod=mod, uap=uap, clk=clk) if m.payload is not None]
+    assert len(got) == 1 and got[0].payload == data
+
+@pytest.mark.parametrize("mod", [2, 3])
+@pytest.mark.parametrize("n", [0, 1, 2, 27, 54, 100])
+def test_edr_lengths_with_noise_and_a_carrier_offset(mod, n):
+    rng = np.random.default_rng(n + mod)
+    data = bytes(rng.integers(0, 256, n, dtype=np.uint8))
+    lap, uap, clk = 0x9E8B33, 0xC3, 5
+    x = edr_burst(access_code(lap) + header(3, 11, 1, 0, 1, uap, clk), edr_payload(uap, clk, data), mod, noise=0.05, cfo=15e3, seed=n)
+    got = [m for m in receive_edr(x, mod=mod, uap=uap, clk=clk) if m.crc_ok]
+    assert [m.payload for m in got] == [data]
+
+def test_edr_a_wrong_uap_or_clock_is_not_a_packet():
+    data = bytes(range(30))
+    x = edr_burst(access_code(1) + header(1, 4, 0, 0, 0, 7, 9), edr_payload(7, 9, data))
+    assert [m.payload for m in receive_edr(x, uap=7, clk=9) if m.crc_ok] == [data]
+    assert not [m for m in receive_edr(x, uap=8, clk=9) if m.crc_ok]
+    assert not [m for m in receive_edr(x, uap=7, clk=10) if m.crc_ok]
+
+def test_one_capture_gives_the_header_and_the_edr_payload():
+    lap, uap, clk, data = 0x123456, 0x47, 37, bytes(range(60, 90))
+    x = edr_burst(access_code(lap) + header(2, 4, 0, 1, 1, uap, clk), edr_payload(uap, clk, data))
+    head = receive(x, lap=lap, uap=uap, clk=clk)
+    assert head and head[0].fields["type"] == 4 and head[0].fields["lt_addr"] == 2
+    assert [m.payload for m in receive_edr(x, uap=uap, clk=clk) if m.crc_ok] == [data]

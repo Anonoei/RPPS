@@ -1,4 +1,5 @@
 """Bluetooth BR/EDR packets built from the Core spec Vol 2 Part B text (access code, HEC, whitening, header), for the tests"""
+import numpy as np
 from . import radio_tx
 from .radio_tx import lsb, whitener
 
@@ -118,3 +119,35 @@ def ev(lt_addr, flow, arqn, seqn, uap, clk, data, packet):
     body += crc16(body, uap)
     bits = whiten(h + body, clk)
     return [b for bit in bits[:18] for b in (bit,)*3] + (fec23(bits[18:]) if packet == "ev4" else bits[18:])
+
+
+SYNC_BITS = { # Part B 6.6.1: the bits that generate the synchronization sequence through the modulator
+    2: [0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1],
+    3: [0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0]}
+PHASE = { # Part A tables 3.3 and 3.4: the bits of a symbol and its phase change, in units of pi/4
+    2: {(0, 0): 1, (0, 1): 3, (1, 1): -3, (1, 0): -1},
+    3: {(0, 0, 0): 0, (0, 0, 1): 1, (0, 1, 1): 2, (0, 1, 0): 3, (1, 1, 0): 4, (1, 1, 1): -3, (1, 0, 1): -2, (1, 0, 0): -1}}
+
+def edr_payload(uap, clk, data, l_ch=2, pflow=1):
+    """The bits after the packet header of an EDR ACL packet (Part B 6.6.2): the 2-byte payload header, the data and the CRC-16,
+    whitened on from the header's 18 bits (the header here only to run the whitening on)"""
+    body = lsb(l_ch, 2) + [pflow] + lsb(len(data), 10) + [0, 0, 0] + [b for byte in data for b in lsb(byte, 8)]
+    body += crc16(body, uap)
+    return whiten([0]*18 + body, clk)[18:]
+
+def edr_burst(header_bits, payload, mod=2, guard_us=5, lead=60, tail=60, noise=0.03, cfo=0.0, seed=0, phase=0.7):
+    """A Bluetooth EDR packet at SPS samples a symbol: the GFSK bits (access code and header), a guard time of the carrier held,
+    the DPSK synchronization sequence and `payload` bits (zero padded to whole symbols) and two zero trailer symbols, differentially
+    encoded from a reference symbol of `phase` and shaped by a root raised cosine of roll-off 0.4"""
+    gf = radio_tx.gfsk(header_bits, SPS, 0.32, lead=0, tail=0, noise=0)
+    guard = np.full(guard_us*SPS, gf[-1])
+    n = mod + 0
+    bits = SYNC_BITS[mod] + list(payload)
+    bits += [0]*(-len(bits) % n) + [0]*(2*n)
+    step = np.array([PHASE[mod][tuple(bits[i:i + n])] for i in range(0, len(bits), n)])*np.pi/4
+    sym = np.exp(1j*(phase + np.concatenate(([0], np.cumsum(step)))))
+    dp = radio_tx.linear(sym, SPS, radio_tx.rrc(0.4, SPS))
+    x = np.concatenate((np.zeros(lead*SPS, complex), gf, guard, dp*gf[-1]/abs(gf[-1]), np.zeros(tail*SPS, complex)))
+    x *= np.exp(2j*np.pi*cfo*np.arange(len(x))/(1e6*SPS))
+    rng = np.random.default_rng(seed)
+    return (x + noise*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)

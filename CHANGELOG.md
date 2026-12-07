@@ -12,6 +12,8 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- `btbr/edr`: Bluetooth EDR ACL payloads (pi/4-DQPSK and 8DPSK after the GFSK header) from the synchronization sequence; `rrc/0p40`,
+  the 8PSK `bluetooth` map and the `bt_edr_acl` payload header.
 - `rpps.math.aes`: AES, CTR, CMAC and CCM for a key the caller supplies (the base of BLE, 802.15.4, CCMP and LoRaWAN security),
   tested against the FIPS 197, RFC 4493 and RFC 3610 vectors.
 - `ieee802154g/fsk_coded`: IEEE 802.15.4g MR-FSK with its FEC (RSC and NRNSC, `conv/ieee802154g_rsc`, `ieee802154g_nrnsc`, the

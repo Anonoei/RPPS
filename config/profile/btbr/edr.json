@@ -1,0 +1,74 @@
+{
+  "comment": [
+    "Bluetooth EDR (Enhanced Data Rate) ACL payloads, `mod` 2 (pi/4-DQPSK, 2 Mb/s:",
+    "2-DH1, 2-DH3, 2-DH5) or 3 (8DPSK, 3 Mb/s: 3-DH1, 3-DH3, 3-DH5).",
+    "A packet is the GFSK access code and header (btbr/header reads them) and, after a guard time, the DPSK",
+    "synchronization sequence, the payload and two trailer symbols at 1 Msym/s, root raised cosine, roll-off 0.4.",
+    "This profile reads the DPSK part alone: the burst step cuts the packet, the synchronization sequence (an 11",
+    "symbol pattern, made here from the bits the standard gives for it) is found in it and places the symbols and the",
+    "carrier, and the differential decoder gives the payload's bits, whitened with the master's clock `clk` on from",
+    "the header's 18 bits, a 2-byte payload header, LENGTH bytes of data and the CRC-16 from `uap`.",
+    "Out come the packets: the payload header's fields and the data.",
+    "Transmitting sends the DPSK part alone (no access code or header).",
+    "The capture is one channel at `sps` samples per symbol (4 MS/s: 4)"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part A 3.2, Part B 6.1.2, 6.6",
+  "tags": ["bluetooth"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per symbol (4 MS/s: 4)"},
+    "mod": {"default": 2, "type": "int", "choices": [2, 3], "comment": "2: pi/4-DQPSK (2 Mb/s), 3: 8DPSK (3 Mb/s)"},
+    "uap": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the master's UAP (the CRC's start)"},
+    "rate": {"default": 1000000.0, "type": "float", "choices": [1000000.0], "comment": "symbols/s"},
+    "clk": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 63,
+      "comment": "the master clock's CLK6-1, the whitening's seed"
+    }
+  },
+  "derive": {"sync": "0x777d5 if mod == 2 else 0x175d7e92", "syncbits": "20 if mod == 2 else 30"},
+  "requires": {"baud": "1e6", "Fs": "baud*sps", "bw": "1.4e6", "min_bw": "bw/4", "min_samples": "Fs*100e-6"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "factor": 6.0,
+      "win": 64,
+      "min_s": 6e-05,
+      "max_s": 0.0035,
+      "gap_s": 0.0003,
+      "lead": 8,
+      "tail": 64
+    },
+    {
+      "sync": "preamble",
+      "id": "sync_wave",
+      "name": "sync_wave",
+      "gate": 0.3,
+      "correct": true,
+      "word": {"expr": "sync"},
+      "bits": {"expr": "syncbits"}
+    },
+    {"wave": "shape", "pulse": "rrc/0p40", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "sync_wave"},
+    {"symbol": "differential"},
+    {
+      "symbol": "constellation",
+      "name": {"expr": "'psk/qpsk' if mod == 2 else 'psk/8psk'"},
+      "mapping": {"expr": "0 if mod == 2 else 'bluetooth'"}
+    },
+    {
+      "sync": "delimit",
+      "id": "sync",
+      "errors": 2,
+      "keep": true,
+      "word": {"expr": "sync"},
+      "bits": {"expr": "syncbits"}
+    },
+    {"code": "marker", "id": "start", "word": {"expr": "sync"}, "bits": {"expr": "syncbits"}},
+    {"code": "scramble", "name": "additive/bt_whiten", "args": {"clk": {"param": "clk"}}, "offset": 18},
+    {"link": "header", "id": "payload", "name": "bt_edr_acl", "args": {"uap": {"param": "uap"}}}
+  ],
+  "loopback": {"bytes": 20, "frames": 2}
+}
