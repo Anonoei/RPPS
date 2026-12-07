@@ -12,6 +12,8 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- `rpps.math.aes`: AES, CTR, CMAC and CCM for a key the caller supplies (the base of BLE, 802.15.4, CCMP and LoRaWAN security),
+  tested against the FIPS 197, RFC 4493 and RFC 3610 vectors.
 - `ieee802154g/fsk_coded`: IEEE 802.15.4g MR-FSK with its FEC (RSC and NRNSC, `conv/ieee802154g_rsc`, `ieee802154g_nrnsc`, the
   interleaver `interleave/block/ieee802154g_fec`, the coded SFDs); `ieee802154g/fsk` takes `sfd` (both uncoded sets).
 - Convolutional codes: `feedback` (a recursive systematic code: the number of the generator that is the input itself) and
