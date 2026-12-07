@@ -9,7 +9,9 @@
      "bil": false,                 the coded-bit interleaver of 5.4.1.3 (I_BIL: uplink)
      "crc": "crc/crc24_nr_c",      the CRC the last bits of the K carry (the list decoder picks the path it checks)
      "ones": 24,                   the CRC computed over that many ones before the message (a DCI's)
-     "list": 8}
+     "list": 8,
+     "free": false}                the mask is not known (an RNTI nobody gave): the best path is the word, and the mask its CRC
+                                   carries comes out as 16 more bits after the message (encode takes them there)
 
 N = 2^n from E and K (5.3.1); the K information positions are the most reliable of the polar sequence (config table
 nr/polar_sequence) below N, past those the rate matching punctures or shortens (5.4.1.1); the N coded bits go through the
@@ -80,10 +82,13 @@ class polar_rm(CodeType):
     soft = True
     CONTROLS = {"mask": "live"}
 
-    def __init__(self, log, K, E, tables, nmax=9, interleave=True, bil=False, crc=None, ones=0, size=8, mask=0):
+    def __init__(self, log, K, E, tables, nmax=9, interleave=True, bil=False, crc=None, ones=0, size=8, mask=0, free=False):
         self.K, self.E, self.nmax = int(K), int(E), int(nmax)
         self.crc, self.ones, self.size, self.mask = crc, int(ones), int(size), int(mask)
         self.width = 0 if crc is None else crc.width
+        self.free = bool(free)
+        if self.free and crc is None:
+            raise ValueError("polar_rm: a free mask is the CRC's: it needs a crc")
         if self.K > self.E or self.K <= self.width:
             raise ValueError(f"polar_rm: K {self.K} needs E >= K and more than the {self.width} CRC bits")
         n = code_size(self.K, self.E, self.nmax)
@@ -105,7 +110,7 @@ class polar_rm(CodeType):
         self.pi = input_pattern(self.K, tables["interleaver"]) if interleave else np.arange(self.K)
         self.bil = triangle(self.E) if bil else None
         self.punctured = self.E < N and self.K/self.E <= 7/16
-        super().__init__(log, f"polar_rm_{self.K}_{self.E}", self.K - self.width, self.E)
+        super().__init__(log, f"polar_rm_{self.K}_{self.E}", self.K - self.width + (16 if self.free else 0), self.E)
 
     @classmethod
     def from_config(cls, log, obj):
@@ -117,7 +122,7 @@ class polar_rm(CodeType):
         if set(tables) != {"sequence", "interleaver", "subblock"}:
             raise ValueError("polar_rm: \"tables\" names the \"sequence\", \"interleaver\" and \"subblock\" tables")
         return cls(log, obj["K"], obj["E"], tables, obj.get("nmax", 9), obj.get("interleave", True), obj.get("bil", False), crc,
-                   obj.get("ones", 0), obj.get("list", 8), obj.get("mask", 0))
+                   obj.get("ones", 0), obj.get("list", 8), obj.get("mask", 0), obj.get("free", False))
 
     def control(self, mask=None):
         if mask is not None:
@@ -160,6 +165,8 @@ class polar_rm(CodeType):
         msg = np.asarray(bits).astype(np.uint8)
         out = []
         for m in msg[:len(msg)//self.num*self.num].reshape(-1, self.num):
+            if self.free: # (the last 16 bits are the mask)
+                m, mask = m[:-16], int("".join(map(str, m[-16:])), 2)
             c = self.attach(m, mask)
             u = np.zeros(self.N, np.uint8)
             u[self.info] = c[self.pi]
@@ -209,7 +216,7 @@ class polar_rm(CodeType):
             return np.zeros(0, bool), np.zeros(0, int)
         c, _ = self.paths(x, soft)
         W = len(c)
-        if self.crc is None:
+        if self.crc is None or self.free:
             pick, ok = np.zeros(W, np.int64), np.ones(W, bool)
         else:
             good = self.residue(c) == self.mask
@@ -218,6 +225,14 @@ class polar_rm(CodeType):
         best = c[np.arange(W), pick]
         llr = as_llr(x[:W*self.E], soft).reshape(W, self.E)
         sent = np.zeros((W, self.E), bool) # (only a word that checks is encoded again to count its errors)
+        msg = self.K - self.width
+        if self.free:
+            rnti = self.residue(best)
+            bits = (rnti[:, None] >> np.arange(15, -1, -1)) & 1
+            words = np.concatenate((best[:, :msg], bits.astype(np.uint8)), axis=1)
+            for w in range(W):
+                sent[w] = self.encode(words[w], self.mask)
+            return words.reshape(-1).astype(bool), word_errors(llr < 0, sent, ok)
         for w in np.flatnonzero(ok):
             sent[w] = self.encode(best[w, :self.num], self.mask)
         return best[:, :self.num].reshape(-1).astype(bool), word_errors(llr < 0, sent, ok)

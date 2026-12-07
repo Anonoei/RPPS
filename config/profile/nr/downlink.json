@@ -52,6 +52,14 @@
         "a DCI 1_0 to it in CORESET 0, in any slot (the CORESET's first symbol as the SS/PBCH block's pattern gives),",
         "and the PDSCH it schedules in the same slot; -1: the system information alone"
       ]
+    },
+    "blind": {
+      "default": false,
+      "comment": [
+        "also look for DCIs 1_0 to any C-RNTI in CORESET 0 (the polar code's CRC mask is read as the RNTI, plausible",
+        "fields make a DCI): the PDSCH's CRC then says which are real;",
+        "false DCIs cost time, so a known `rnti` is far cheaper"
+      ]
     }
   },
   "requires": {
@@ -597,7 +605,28 @@
                 "rnti": {"param": "rnti"},
                 "when": "rnti >= 0",
                 "only": "cce + L <= n_cce"
-              }
+              },
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 0, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 4, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 8, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 12, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 16, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 20, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 24, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 28, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 32, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 36, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 40, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 4, "cce": 44, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 8, "cce": 0, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 8, "cce": 8, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 8, "cce": 16, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 8, "cce": 24, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 8, "cce": 32, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 8, "cce": 40, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 16, "cce": 0, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 16, "cce": 16, "when": "blind", "only": "cce + L <= n_cce"},
+              {"header": "nr_dci_1_0_c_any", "L": 16, "cce": 32, "when": "blind", "only": "cce + L <= n_cce"}
             ],
             "steps": [
               {
@@ -644,7 +673,8 @@
                 "args": {
                   "K": {"hcalc": "ceil(log2(n_rb*(n_rb + 1)/2)) + 52"},
                   "E": {"hcalc": "108*L"},
-                  "mask": {"hyp": "rnti"}
+                  "mask": {"hcalc": "0 if header == 'nr_dci_1_0_c_any' else rnti"},
+                  "free": {"hcalc": "header == 'nr_dci_1_0_c_any'"}
                 }
               },
               {"link": "header", "name": {"hyp": "header"}, "args": {"n_rb": {"hcalc": "n_rb"}}}

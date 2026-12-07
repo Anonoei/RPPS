@@ -10,7 +10,14 @@
   "params": {
     "K": {"comment": "payload bits + 24", "example": 63},
     "E": {"comment": "bits of the PDCCH candidate: 108 x aggregation level", "example": 432},
-    "mask": {"default": 0, "comment": "the RNTI on the CRC (SI-RNTI 65535)"}
+    "mask": {"default": 0, "comment": "the RNTI on the CRC (SI-RNTI 65535)"},
+    "free": {
+      "default": false,
+      "comment": [
+        "the mask is not known: the best path is the word, and the mask its CRC carries (the RNTI) comes after the",
+        "message as 16 bits"
+      ]
+    }
   },
   "K": {"param": "K"},
   "E": {"param": "E"},
@@ -20,5 +27,6 @@
   "crc": "crc/crc24_nr_c",
   "ones": 24,
   "mask": {"param": "mask"},
-  "list": 8
+  "list": 8,
+  "free": {"param": "free"}
 }

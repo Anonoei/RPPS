@@ -11,6 +11,7 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- NR blind C-RNTI: `block/polar/nr_dci` (`polar_rm`) takes `free` (the best path is the word, its CRC's mask comes out as 16 more bits), a link header takes `valid` (an expression over its fields) and `with`; `header/link/nr_dci_1_0_c_any` and `nr/downlink` param `blind` use them.
 - A DCI to an RNTI nobody gave: a link header's `fcs` takes `"free": "rnti"` (the mask is read from the CRC as that field) with `"valid"` (an expression over the fields, and `"with"` numbers) saying when the frame counts; `header/link/lte_dci_1a_any` and `lte/downlink` param `blind` use them, the PDSCH's CRC confirming each RNTI.
 - `rpps trace` runs a profile's branches step by step (`pdsch/order_d`; `--until` takes that or a unique id), and says how many messages a step that gives no bits (a header) gave.
 - NR user data: `nr/downlink` takes `rnti`, a C-RNTI, TC-RNTI or RA-RNTI to follow as well as the system information: its DCI 1_0 in CORESET 0 (`header/link/nr_dci_1_0_c`, any slot) and the PDSCH it schedules in QPSK, 16QAM or 64QAM by MCS table 1, over one or several code blocks. 64QAM maps by 3GPP's labelling (an ambiguous mapping name had stopped it).

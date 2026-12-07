@@ -31,6 +31,8 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
      "whiten": "lora_whiten",                             a sequence XORed onto the payload alone (not the header or the FCS), from
                                                           its first bit: the payload is whitened as sent, the FCS is over the plain one;
                                                           {"name": "ble_whiten", "args": {"channel": 37}} loads it with arguments
+     "valid": "mcs < 29", "with": {"limit": 10},          a header whose fields the expression does not hold for failed (a mask
+                                                          or a code that says nothing: an RNTI read, not known)
      "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16},   transmit: sent before the header (in `order`); "sequence": a
                                                           word definition of any length, its bits as they are (after the rest)
      "framed": true,                                      frames of `length` bits (a controlled parameter: DVB-S2 Kbch),
@@ -109,6 +111,7 @@ class Header(Pipe):
         self.fcs_header = True # The FCS covers the header too
         fcs_args = None
         self.fcs_with = {}
+        self.valid, self.valid_with = None, {} # An expression over the fields: a header whose fields it does not hold for failed
         self.fcs_free = self.fcs_valid = None # A mask that is a field (an RNTI): read from the FCS, and the frame good where `valid` holds
         mask = None # Bits XORed onto the FCS as sent (a check that says something by it: LTE's PBCH tells its ports so)
         if isinstance(fcs, dict):
@@ -226,6 +229,9 @@ class Header(Pipe):
         ok = True
         if self.crc is not None:
             ok = bool(np.array_equal(self.crc.field(bits[:i]), bits[i:i + self.crc.width])) # (a definition's "pad" too)
+        if ok and self.valid is not None:
+            ok = bool(_config.evaluate(self.valid, {**self.valid_with, **{k: v for k, v in out.items() if not isinstance(v, (list, dict))}},
+                                       f"header {self.name} valid"))
         return out, ok
 
     def payload_values(self, payload, fields=None):
@@ -587,6 +593,7 @@ class Header(Pipe):
         h = Header(name, obj["fields"], obj.get("order", "msb"), obj.get("crc"), obj.get("payload"), obj.get("preamble"),
                    obj.get("framed", False), obj.get("fcs"), obj.get("payload_order", "msb"), obj.get("payload_fields"),
                    obj.get("groups"), obj.get("whiten"))
+        h.valid, h.valid_with = obj.get("valid"), dict(obj.get("with") or {})
         if obj.get("length") is not None: # A framed header's frame length until a control says another
             if not h.framed:
                 raise ConfigError(f"header {name}: `length` is the frame length of a framed header (\"framed\": true)")
