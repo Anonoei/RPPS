@@ -87,7 +87,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] 5G NR downlink to SIB1 at 15 and 30 kHz, through LEO satellite Doppler (`nr/downlink`: SS/PBCH, MIB, CORESET 0, DCI 1_0, PDSCH)
     - [X] DVB-S2 multiple input streams (`dvbs2/mis`)
     - [X] Params found at acquisition (`"detect"`); DVB-T by its TPS (`dvbt/auto`); DRM and DRM+ to FAC, SDC and MSC multiplex frames (`drm/am`, `drm/plus`; synthetic tests only); ISDB-T's mode, guard and differential segments (`isdbt/auto`), DVB-T2's frame parameters (`dvbt2/auto`), DAB's mode (`dab/auto`)
-    - [X] Bluetooth BR access code, packet header and DH1 packets (`btbr/header`, `btbr/dh1`; tests from the standard's sample data; the DM, DH3/5 and EDR packets are not read)
+    - [X] Bluetooth BR access code, packet header and ACL packets DH1, DM1, DH3, DM3, DH5 and DM5 (`btbr/header`, `btbr/acl`; tests from the standard's sample data and text; the HV, EV, FHS and EDR packets are not read)
     - [X] cdma2000 1x forward Sync Channel message (`cdma2000/sync`; one path, synthetic tests only; no paging or traffic channels)
     - [X] UMTS downlink primary CCPCH to the BCH block (`umts/pccpch`; one path, synthetic tests only; no rake, no data channels)
     - [X] IEEE 802.11be EHT headers (`ieee80211be/u_sig`: L-SIG and U-SIG from a 20 MHz channel; synthetic tests only; the EHT-SIG and data are not read)

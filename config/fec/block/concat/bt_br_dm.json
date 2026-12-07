@@ -1,0 +1,16 @@
+{
+  "extends": "bt_br_acl",
+  "comment": [
+    "Bluetooth BR/EDR packet after the access code with a rate 2/3 payload (DM1, DM3, DM5, the FHS packet):",
+    "the 18 header bits each sent three times, then the payload (payload header, data and CRC-16:",
+    "`bits` of them) in (15,10) shortened Hamming blocks, the last block completed with zero tail bits (7.5)"
+  ],
+  "parts": [
+    {"code": "block/repeat/3", "times": 18},
+    {
+      "code": "block/hamming/bt_15_10",
+      "times": {"expr": "(bits + 9)//10"},
+      "fill": {"expr": "(bits + 9)//10*10 - bits"}
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "extends": "bt_br_dh1",
+  "comment": [
+    "Bluetooth BR ACL packet of 3 or 5 slots (DH3, DH5, and with the 2/3 FEC DM3, DM5; Core spec Vol 2 Part B 6.6.2):",
+    "as bt_br_dh1 with the 2-byte payload header (L_CH, FLOW, a 10-bit LENGTH and 3 reserved bits), so up to 339 data",
+    "bytes. Like the one-byte header's, the payload's bytes are read from the top:",
+    "LENGTH low bits, FLOW, L_CH, then the reserved bits and the high LENGTH bits"
+  ],
+  "params": {
+    "bytes": {
+      "default": 5,
+      "type": "int",
+      "min": 0,
+      "max": 1021,
+      "comment": "data bytes of the payload (DH3 carries up to 183, DH5 339, DM3 121, DM5 224)"
+    }
+  },
+  "payload": {"expr": "8*(2 + bytes)"},
+  "payload_fields": [
+    {"name": "length_low", "bits": 5},
+    {"name": "pflow", "bits": 1},
+    {
+      "name": "l_ch",
+      "bits": 2,
+      "enum": {"0": "undefined", "1": "continuation", "2": "start of an L2CAP message", "3": "LMP"}
+    },
+    {"name": "reserved", "bits": 3},
+    {"name": "length_high", "bits": 5},
+    {"name": "data", "type": "bytes", "bytes": "length_low + 32*length_high"}
+  ]
+}

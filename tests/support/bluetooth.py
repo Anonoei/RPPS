@@ -53,6 +53,32 @@ def dh1(lt_addr, type_, flow, arqn, seqn, uap, clk, data, l_ch=2, pflow=1, white
     bits = whiten(h + body, clk) if whitened else h + body
     return [b for bit in bits[:18] for b in (bit,)*3] + bits[18:]
 
+def fec23(bits):
+    """Figure 7.11 and 7.5: the (15,10) shortened Hamming code by its LFSR (g = D^5 + D^4 + D^2 + 1), the information bits fed in
+    first bit first and the five parity bits shifted out after them; zero tail bits bring the payload to a multiple of 10"""
+    bits = list(bits) + [0]*(-len(bits) % 10)
+    out = []
+    for k in range(0, len(bits), 10):
+        reg = [0]*5 # (D^0 .. D^4's inputs; S1, S2 in position 1: the feedback is the input and the last cell)
+        for b in bits[k:k + 10]:
+            fb = b ^ reg[4]
+            reg = [fb, reg[0], reg[1] ^ fb, reg[2], reg[3] ^ fb] # (taps at D^0, D^2, D^4)
+        out += bits[k:k + 10] + reg[::-1]
+    return out
+
+def acl(lt_addr, type_, flow, arqn, seqn, uap, clk, data, long=False, fec=False, l_ch=2, pflow=1):
+    """The 54 header bits and the payload bits of a DH1/DH3/DH5 (or, with `fec`, DM1/DM3/DM5) packet: the 1-byte payload header
+    (`long` False: LENGTH 5 bits) or the 2-byte one (Figure 6.13: LENGTH 10 bits, 3 reserved), the data and the CRC-16,
+    whitened as one run, the payload header and data in the 2/3 FEC if `fec`"""
+    h = lsb(lt_addr, 3) + lsb(type_, 4) + [flow, arqn, seqn]
+    h += hec(h, uap)
+    body = lsb(l_ch, 2) + [pflow] + (lsb(len(data), 10) + [0, 0, 0] if long else lsb(len(data), 5))
+    body += [b for byte in data for b in lsb(byte, 8)]
+    body += crc16(body, uap)
+    bits = whiten(h + body, clk)
+    payload = fec23(bits[18:]) if fec else bits[18:]
+    return [b for bit in bits[:18] for b in (bit,)*3] + payload
+
 def gfsk(bits, **kw):
     """The burst of bits at SPS samples a bit, modulation index 0.32"""
     return radio_tx.gfsk(bits, SPS, 0.32, **kw)

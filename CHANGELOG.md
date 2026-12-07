@@ -11,6 +11,7 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- Bluetooth BR multi-slot and FEC packets: `btbr/acl` (it replaces `btbr/dh1`, which is its `packet=dh1`), `header/link/bt_br_acl_long`, `fec/block/concat/bt_br_dm`, `fec/block/hamming/bt_15_10` (the (15,10) shortened Hamming code); a `concat` coded part takes `"fill"`, zero tail bits that complete its last word. The test builder `support.bluetooth.acl` writes the packets from the standard's text, the FEC by its LFSR.
 - NR blind C-RNTI: `block/polar/nr_dci` (`polar_rm`) takes `free` (the best path is the word, its CRC's mask comes out as 16 more bits), a link header takes `valid` (an expression over its fields) and `with`; `header/link/nr_dci_1_0_c_any` and `nr/downlink` param `blind` use them.
 - A DCI to an RNTI nobody gave: a link header's `fcs` takes `"free": "rnti"` (the mask is read from the CRC as that field) with `"valid"` (an expression over the fields, and `"with"` numbers) saying when the frame counts; `header/link/lte_dci_1a_any` and `lte/downlink` param `blind` use them, the PDSCH's CRC confirming each RNTI.
 - `rpps trace` runs a profile's branches step by step (`pdsch/order_d`; `--until` takes that or a unique id), and says how many messages a step that gives no bits (a header) gave.
@@ -22,7 +23,7 @@ what to use instead.
     (`template/gfsk_burst`, `header/link/template_pdu`); a `try` step's `"each"` takes `{"range": [first, end, step]}` and `"calc"` works out more values
     for each hypothesis; `rpps check --loopback` says it shows a profile agrees with itself; `tools/register.py` says when a profile's tests have no
     transmitter of their own. Test helpers: `radio_tx.psk`, `linear`, `spread`, `ofdm`, `impair`.
-- `btbr/dh1`: Bluetooth BR ACL packets of one slot with an unprotected payload (DH1): the access code and header as `btbr/header`, then the payload
+- `btbr/acl`: Bluetooth BR ACL packets, `packet` DH1, DM1, DH3, DM3, DH5 or DM5 (DM: the rate 2/3 FEC; DH3/5 and DM3/5: the 2-byte payload header, 10-bit length); a packet of another TYPE is not read. Of one slot with an unprotected payload (DH1): the access code and header as `btbr/header`, then the payload
     header, data (0 to 27 bytes, each length tried) and the CRC-16 over them, whitened with the master clock's CLK6-1 as one run, from the clock
     and the UAP; checked against the standard's sample packet, HEC and CRC, with a transmitter written from the text. New: `crc/crc16_bt`,
     `header/link/bt_br_dh1`, `fec/block/concat/bt_br_acl`. `concat` parts take `"times"`; a link header's `crc` takes `{"crc": ..., "args": ...}`

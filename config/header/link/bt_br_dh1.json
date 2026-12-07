@@ -24,6 +24,16 @@
       "min": 0,
       "max": 27,
       "comment": "data bytes of the payload (DH1 carries up to 27)"
+    },
+    "ptype": {
+      "default": 4,
+      "type": "int",
+      "min": 0,
+      "max": 15,
+      "comment": [
+        "the TYPE the packet has (DH1 4, DM1 3, DM3 10, DH3 11, DM5 14, DH5 15):",
+        "another type is not this packet (the same bits can be one of several lengths)"
+      ]
     }
   },
   "order": "lsb",
@@ -50,7 +60,8 @@
         "13": "EV5",
         "14": "DM5",
         "15": "DH5"
-      }
+      },
+      "default": {"param": "ptype"}
     },
     {"name": "flow", "bits": 1},
     {"name": "arqn", "bits": 1},
@@ -68,5 +79,7 @@
     },
     {"name": "data", "type": "bytes", "bytes": "length"}
   ],
-  "fcs": {"crc": "crc16_bt", "args": {"init": {"param": "uap"}}, "over": "payload"}
+  "fcs": {"crc": "crc16_bt", "args": {"init": {"param": "uap"}}, "over": "payload"},
+  "with": {"want": {"param": "ptype"}},
+  "valid": "type == want"
 }

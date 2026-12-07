@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.bluetooth import SPS, access_code, crc16, dh1, gfsk, header, hec, whiten
+from support.bluetooth import SPS, access_code, acl, crc16, dh1, fec23, gfsk, header, hec, whiten
 from support.radio_tx import lsb
 
 def receive(x, block=1 << 20, **params):
@@ -69,7 +69,7 @@ def test_a_wrong_uap_gives_no_header():
 
 
 def receive_dh1(x, block=1 << 20, **params):
-    rx, st, msgs = rp.profile.load("btbr/dh1", **params).rx(), None, []
+    rx, st, msgs = rp.profile.load("btbr/acl", **params).rx(), None, []
     for i in range(0, len(x), block):
         d = rp.Data(x[i:i + block], Fs=1e6*SPS, sps=SPS, stream=st, flush=i + block >= len(x))
         st = d.stream
@@ -109,5 +109,44 @@ def test_a_dh1_packet_of_another_piconet_or_clock_is_not_read():
     assert not [m for m in receive_dh1(x, lap=0x123456, uap=0x47, clk=22) if m.crc_ok]
 
 def test_the_dh1_profile_transmits_what_it_receives():
-    c = rp.profile.check("btbr/dh1", loopback=True, bytes=9, clk=33)
+    c = rp.profile.check("btbr/acl", loopback=True, bytes=9, clk=33)
+    assert c.ok and c.loopback["messages"] == {"acl": (3, 3)}
+
+
+PACKETS = [("dm1", 3, 17, False, True), ("dh3", 11, 183, True, False), ("dm3", 10, 121, True, True), ("dh5", 15, 339, True, False),
+           ("dm5", 14, 224, True, True)]
+
+@pytest.mark.parametrize("packet, type_, most, long, fec", PACKETS)
+@pytest.mark.parametrize("size", ["some", "most"])
+def test_a_multi_slot_or_fec_acl_packet(packet, type_, most, long, fec, size):
+    """DM1 (the 2/3 FEC), DH3 and DH5 (the 2-byte payload header), DM3 and DM5 (both), built from the spec's text: the payload
+    header's length of up to 10 bits, the FEC's LFSR, the tail bits"""
+    n = 7 if size == "some" else most
+    data = [(37*i + 5) % 256 for i in range(n)]
+    x = gfsk(access_code(0x123456) + acl(3, type_, 1, 0, 1, 0x47, 21, data, long, fec), cfo=15e3)
+    got = [m for m in receive_dh1(x, lap=0x123456, uap=0x47, clk=21, packet=packet) if m.crc_ok]
+    assert len(got) == 1
+    p = got[0].fields["payload"]
+    assert got[0].fields["type.name"] == packet.upper() and list(p["data"]) == data and p["l_ch"] == 2
+    if long:
+        assert p["length_low"] + 32*p["length_high"] == n
+
+def test_the_2_3_fec_is_the_figures_lfsr_and_corrects_a_bit_in_each_block():
+    """Figure 7.11's register against the code definition, and one flipped bit a (15,10) block is corrected"""
+    bits = list(np.random.default_rng(3).integers(0, 2, 40))
+    code = rp.code.load("block/hamming/bt_15_10")
+    sent = np.asarray(code.encoder.encode(np.array(bits, bool))).astype(int)
+    assert list(sent) == fec23(bits)
+    bad = sent.copy()
+    bad[[3, 22, 41, 59]] ^= 1
+    assert list(np.asarray(code.decoder.decode(bad.astype(bool))).astype(int)) == bits
+
+def test_a_multi_slot_packet_of_another_type_is_not_read():
+    x = gfsk(access_code(0x123456) + acl(3, 11, 1, 0, 1, 0x47, 21, [1, 2, 3], True, False))
+    assert not [m for m in receive_dh1(x, lap=0x123456, uap=0x47, clk=21, packet="dh1") if m.crc_ok]
+    assert not [m for m in receive_dh1(x, lap=0x123456, uap=0x47, clk=21, packet="dm3") if m.crc_ok]
+
+@pytest.mark.parametrize("packet, bytes_", [("dm1", 12), ("dh3", 100), ("dm3", 60), ("dh5", 300), ("dm5", 200)])
+def test_the_acl_profile_transmits_what_it_receives_in_every_packet_type(packet, bytes_):
+    c = rp.profile.check("btbr/acl", loopback=True, packet=packet, bytes=bytes_, clk=33)
     assert c.ok and c.loopback["messages"] == {"acl": (3, 3)}

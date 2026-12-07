@@ -22,7 +22,9 @@ def changed():
     out = subprocess.run(["git", "status", "--porcelain", "--", "config/profile"], cwd=ROOT, capture_output=True, text=True).stdout
     names = set()
     for line in out.splitlines():
-        path = Path(line[3:].strip())
+        path = Path(line[3:].strip().split(" -> ")[-1]) # (a rename shows "old -> new": the new)
+        if line.startswith("D ") or line[1:2] == "D" or not (ROOT/path).exists():
+            continue
         if path.suffix == ".json":
             names.add("/".join(path.relative_to("config/profile").with_suffix("").parts))
         elif path.suffix == "" and (ROOT/path).is_dir():
