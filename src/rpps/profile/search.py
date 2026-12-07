@@ -34,15 +34,25 @@ from ..logger import Logger
 from .steps._core import STAGE, DECODE
 
 
-def _hypotheses(each=None, listed=()):
-    """The hypotheses a step names: the combinations of `each` ({name: values}), then those listed, as dicts"""
+def _hypotheses(each=None, listed=(), calc=None):
+    """The hypotheses a step names: the combinations of `each` ({name: values}; values a list or {"range": [first, end, step]}),
+    then those listed, as dicts; `calc` ({name: expression over the values before it}) gives each one more values"""
     out = []
     if each:
         names = list(each)
-        out += [dict(zip(names, combo)) for combo in itertools.product(*(each[n] for n in names))]
+        def values(v):
+            if isinstance(v, dict):
+                if set(v) != {"range"}:
+                    raise ConfigError(f"try: an each value is a list or {{\"range\": [first, end, step]}}, not {v}")
+                return list(range(*map(int, v["range"])))
+            return v
+        out += [dict(zip(names, combo)) for combo in itertools.product(*(values(each[n]) for n in names))]
     out += [dict(h) for h in listed]
     if not out:
         raise ConfigError("try: needs hypotheses (\"each\" or \"hypotheses\")")
+    for h in out:
+        for name, expr in (calc or {}).items():
+            h[name] = _config.evaluate(expr, dict(h), f"try calc {name}")
     return out
 
 

@@ -11,6 +11,11 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- More for writing a profile: `rpps trace --expect BITS` matches a step's output against a standard's sample bits and names a shift, an inversion
+    or a bit order that is wrong; `rpps new profile/<family>/<mode> --template gfsk_burst` starts from a working GFSK packet profile
+    (`template/gfsk_burst`, `header/link/template_pdu`); a `try` step's `"each"` takes `{"range": [first, end, step]}` and `"calc"` works out more values
+    for each hypothesis; `rpps check --loopback` says it shows a profile agrees with itself; `tools/register.py` says when a profile's tests have no
+    transmitter of their own. Test helpers: `radio_tx.psk`, `linear`, `spread`, `ofdm`, `impair`.
 - `btbr/dh1`: Bluetooth BR ACL packets of one slot with an unprotected payload (DH1): the access code and header as `btbr/header`, then the payload
     header, data (0 to 27 bytes, each length tried) and the CRC-16 over them, whitened with the master clock's CLK6-1 as one run, from the clock
     and the UAP; checked against the standard's sample packet, HEC and CRC, with a transmitter written from the text. New: `crc/crc16_bt`,

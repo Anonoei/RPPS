@@ -1,0 +1,53 @@
+{
+  "comment": [
+    "A starting point for a packet radio on GFSK (`python -m rpps new profile/<family>/<mode> --template gfsk_burst`),",
+    "and a profile that works as it is: bursts cut from the capture, the discriminator, the sync word found in its",
+    "output (which places the bit timing and takes the carrier offset off), then among the bits, then a link header:",
+    "length, payload, CRC-16. Change, in this order: `rate`, `h` and the pulse's BT (the modulation), `word` (the",
+    "preamble and sync word, `word_bits` of them, first bit sent the most significant), the header definition (the",
+    "standard's fields, its checks and its bit order), then `requires` and `loopback`.",
+    "Run `python -m rpps check <it> --loopback`, and `python -m rpps trace <it> --loopback` when a step gives nothing"
+  ],
+  "ref": "docs/contributing.md (A standard, start to finish)",
+  "tags": ["template"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per bit (4 MS/s at 1 Mbit/s: 4)"},
+    "rate": {"default": 1000000.0, "type": "float", "comment": "bit/s"},
+    "h": {"default": 0.5, "type": "float", "comment": "modulation index (deviation = h*rate/2)"},
+    "word": {
+      "default": 11333076,
+      "type": "int",
+      "comment": "preamble and sync word as one integer (0xACAF54: 24 bits, an alternating preamble then a sync word)"
+    },
+    "word_bits": {"default": 24, "type": "int", "comment": "its length"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "2*rate", "min_bw": "bw/4", "min_samples": "Fs*300e-6"},
+  "loopback": {"bytes": 20, "frames": 3},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
+    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.004, "gap_s": 0.0003},
+    {"wave": "fm", "h": {"param": "h"}, "sps": {"param": "sps"}},
+    {
+      "sync": "preamble",
+      "id": "ac_wave",
+      "name": "ac_wave",
+      "gate": 0.5,
+      "correct": true,
+      "word": {"param": "word"},
+      "bits": {"param": "word_bits"}
+    },
+    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "ac_wave"},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {
+      "sync": "delimit",
+      "id": "ac",
+      "errors": 2,
+      "keep": true,
+      "word": {"param": "word"},
+      "bits": {"param": "word_bits"}
+    },
+    {"code": "marker", "id": "sync", "word": {"param": "word"}, "bits": {"param": "word_bits"}},
+    {"link": "header", "id": "pdu", "name": "template_pdu"}
+  ]
+}

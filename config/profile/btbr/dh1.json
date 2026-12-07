@@ -77,41 +77,13 @@
       "frame": 294,
       "partial": true,
       "tx": {"param": "bytes"},
-      "hypotheses": [
-        {"n": 0, "slice": [0, 78]},
-        {"n": 1, "slice": [0, 86]},
-        {"n": 2, "slice": [0, 94]},
-        {"n": 3, "slice": [0, 102]},
-        {"n": 4, "slice": [0, 110]},
-        {"n": 5, "slice": [0, 118]},
-        {"n": 6, "slice": [0, 126]},
-        {"n": 7, "slice": [0, 134]},
-        {"n": 8, "slice": [0, 142]},
-        {"n": 9, "slice": [0, 150]},
-        {"n": 10, "slice": [0, 158]},
-        {"n": 11, "slice": [0, 166]},
-        {"n": 12, "slice": [0, 174]},
-        {"n": 13, "slice": [0, 182]},
-        {"n": 14, "slice": [0, 190]},
-        {"n": 15, "slice": [0, 198]},
-        {"n": 16, "slice": [0, 206]},
-        {"n": 17, "slice": [0, 214]},
-        {"n": 18, "slice": [0, 222]},
-        {"n": 19, "slice": [0, 230]},
-        {"n": 20, "slice": [0, 238]},
-        {"n": 21, "slice": [0, 246]},
-        {"n": 22, "slice": [0, 254]},
-        {"n": 23, "slice": [0, 262]},
-        {"n": 24, "slice": [0, 270]},
-        {"n": 25, "slice": [0, 278]},
-        {"n": 26, "slice": [0, 286]},
-        {"n": 27, "slice": [0, 294]}
-      ],
       "steps": [
         {"code": "block", "name": "concat/bt_br_acl", "args": {"bits": {"hcalc": "8*(1 + n) + 16"}}},
         {"code": "scramble", "name": "additive/bt_whiten", "args": {"clk": {"param": "clk"}}},
         {"link": "header", "name": "bt_br_dh1", "args": {"uap": {"param": "uap"}, "bytes": {"hyp": "n"}}}
-      ]
+      ],
+      "each": {"n": {"range": [0, 28]}},
+      "calc": {"slice": "[0, 54 + 8*(1 + n) + 16]"}
     }
   ],
   "loopback": {"bytes": 5, "frames": 3, "params": {"bytes": 5}}

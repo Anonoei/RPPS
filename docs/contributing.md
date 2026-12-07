@@ -100,9 +100,10 @@ must answer or raise an error they mean to. A failure prints the seed that repea
 ### A standard, start to finish
 
 ```
-python -m rpps new profile/<family>/<mode> --from <a close profile>   # or --type, for a blank one
+python -m rpps new profile/<family>/<mode> --from <a close profile>   # a child; --template gfsk_burst: a working copy to change step by step
 python -m rpps check <family>/<mode> --loopback        # loads, lists every mistake at once, transmits and receives itself
 python -m rpps trace <family>/<mode> --loopback        # how much each step gave: the first that gave nothing is where to look
+python -m rpps trace <family>/<mode> --loopback --until <step> --expect 0x475c58cc...   # the step's bits against the standard's sample: names a shift, an inversion or a bit order
 python -m rpps trace <family>/<mode> capture.cf32 --fs 4e6 --until timing   # the same on a capture, stopping at a step
 python tools/register.py --fix                         # what is missing (tags, CHANGELOG, roadmap, test); formats, writes the nav and docs
 ```
@@ -115,8 +116,10 @@ python tools/register.py --fix                         # what is missing (tags, 
 3. Write the profile's steps in receive order. Transmitting comes with it for every transform; a `try` step (hypotheses) sends
    by its first hypothesis (`"tx"` picks another), so `--loopback` exercises the whole chain.
 4. Write the test's transmitter from the standard's text with `tests/support/radio_tx.py` (`lsb`, `whitener`, `crc`,
-   `remainder`, `gfsk`, `receive`), not with the profile: a profile's loopback proves it agrees with itself only.
-5. Messages are kept one for a place and kind; hypotheses that read the same place and can all check (an unknown clock)
+   `remainder`, `gfsk`, `psk`, `linear`, `spread`, `ofdm`, `impair`, `receive`), not with the profile: a profile's loopback proves it agrees with itself only.
+   `tools/register.py` says when a profile's tests have no transmitter of their own.
+5. Hypotheses (`code try`) over a number are `"each": {"n": {"range": [0, 28]}}` and `"calc": {"slice": "[0, 54 + 8*(1 + n)]"}`.
+   Messages are kept one for a place and kind; hypotheses that read the same place and can all check (an unknown clock)
    name their `"kind"`s, or the runner warns that one was dropped.
 
 ### What each addition touches

@@ -15,6 +15,10 @@
     "atsc": {"comment": "ATSC 1.0 8VSB digital television", "ref": "ATSC A/53"},
     "ax.25": {"comment": "AX.25 amateur packet radio", "ref": "AX.25 v2.2"},
     "ble": {"comment": "Bluetooth Low Energy", "ref": "Bluetooth Core Vol 6"},
+    "template": {
+      "comment": "Working starting points for new profiles (rpps new --template)",
+      "ref": "docs/contributing.md"
+    },
     "bluetooth": {"comment": "Bluetooth BR/EDR (classic)", "ref": "Bluetooth Core Vol 2"},
     "ccsds": {"comment": "CCSDS space data link and channel coding", "ref": "CCSDS 131.0-B"},
     "dab": {"comment": "Digital Audio Broadcasting", "ref": "ETSI EN 300 401"},

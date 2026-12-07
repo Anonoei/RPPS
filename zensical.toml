@@ -77,6 +77,7 @@ nav = [
     "profiles/rtty.md",
     "profiles/sigfox.md",
     "profiles/sitor.md",
+    "profiles/template.md",
     "profiles/tetra.md",
     "profiles/uat.md",
     "profiles/umts.md",

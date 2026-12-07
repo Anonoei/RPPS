@@ -190,7 +190,7 @@ def cmd_trace(args):
         if args.fmt == "ci16t" and x.dtype == np.int16:
             x = (x[0::2] + 1j*x[1::2]).astype(np.complex64)/32768
     try:
-        t = rp.profile.trace(args.ref, x, Fs=args.fs, sps=args.sps, loopback=args.loopback, until=args.until, **_params(args.param))
+        t = rp.profile.trace(args.ref, x, Fs=args.fs, sps=args.sps, loopback=args.loopback, until=args.until, expect=args.expect, **_params(args.param))
     except (FileNotFoundError, rp.errors.ConfigError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -203,7 +203,7 @@ def cmd_new(args):
     own = [root for name, root in rp.config_paths() if name != rp._config.BUILTIN]
     dest = args.dir or (own[0] if own else Path("my_config"))
     try:
-        file, todo = rp._config.new(args.ref, dest, extends=args.parent, type=args.type)
+        file, todo = rp._config.new(args.ref, dest, extends=args.parent, type=args.type, template=args.template)
     except (ValueError, FileExistsError, rp.errors.ConfigError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -331,12 +331,16 @@ def add_trace(sub):
     p_t.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
     p_t.add_argument("--loopback", action="store_true", help="instead of a capture, what the profile transmits (its \"loopback\")")
     p_t.add_argument("--until", metavar="STEP", help="stop after this step (its id)")
+    p_t.add_argument("--expect", metavar="BITS", help="bits from the standard's sample data (0/1 or 0x hex): the last step's output is matched "
+                     "against them, naming a shift, an inversion or a bit order that is wrong")
     p_t.set_defaults(fn=cmd_trace)
 
 def add_new(sub):
     p_n = sub.add_parser("new", help="start a definition of your own: crc/mine, profile/mine/mode --from dvbs/qpsk")
     p_n.add_argument("ref", help="<resource>/[<folder>/]<name> (rpps keys lists the resources and folders)")
     p_n.add_argument("--from", dest="parent", metavar="NAME", help="a child of this definition (\"extends\")")
+    p_n.add_argument("--template", metavar="NAME", help="a profile: start from a copy of a working template (rpps ls profile lists "
+                     "template/*: gfsk_burst), to change step by step")
     p_n.add_argument("--type", help="without --from: which kind, where the resource has several")
     p_n.add_argument("--dir", help="your config directory (default: the first of $RPPS_CONFIG, else ./my_config)")
     p_n.set_defaults(fn=cmd_new)

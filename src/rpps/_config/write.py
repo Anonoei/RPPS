@@ -11,6 +11,7 @@ from .common import hint, suggest
 from .files import _drop, find
 from .listing import ls
 from .definitions import base_of
+from .reading import read_raw
 
 _FIRST = ("base", "extends", "abstract", "type", "comment", "ref", "tags") # Header keys, in this order ("base" only in code: a file's folder says it)
 WIDTH = 120 # Columns a line of a definition file fills before what is on it is spread over several
@@ -103,10 +104,11 @@ def save(domain, category, ref, obj, dest=None, overwrite=False):
             _save_snapshot(snap)
     return file
 
-def new(ref, dest, extends=None, type=None):
+def new(ref, dest, extends=None, type=None, template=None):
     """Write a starting definition `ref` ("<resource>/[<folder>/]<name>") into the config directory `dest`, and return
     (the file, {name: Key} of the keys left to fill in: {} for a child). extends: the definition of the same resource it
-    is a child of; else its required keys are written as null, for a `type` where the resource has several"""
+    is a child of; else its required keys are written as null, for a `type` where the resource has several.
+    template: a profile (`template/gfsk_burst`) copied whole to start from, as the file of a new profile of its own"""
     domain, *parts = str(ref).strip("/").lower().split("/")
     if not parts:
         raise ConfigError(f"{ref!r}: a definition is <resource>/<name>")
@@ -114,6 +116,18 @@ def new(ref, dest, extends=None, type=None):
     category = base if base != domain else None
     name = "/".join(parts[1:] if category else parts)
     obj, todo = {"comment": "TODO: what it is"}, {}
+    if template is not None:
+        if domain != "profile":
+            raise ConfigError(f"{ref}: a template starts a profile, not a {domain} definition")
+        tname = str(template).lower().removeprefix("profile/")
+        tname = tname if "/" in tname else f"template/{tname}"
+        file = find("profile", tname)
+        if file is None:
+            raise ConfigError(f"no template {template!r}{hint('profile', tname, ls('profile'))}")
+        src = read_raw(file)
+        obj = {**{k: v for k, v in src.items() if k not in ("comment", "tags", "extends")},
+               "comment": ["TODO: what it is (started from " + tname + ", whose comment follows)", *([src["comment"]] if isinstance(src.get("comment"), str) else src.get("comment", []))]}
+        return save(domain, category, name, obj, dest=dest), {}
     if extends is not None:
         parent = str(extends).lower().removeprefix(f"{domain}/")
         parent = parent.removeprefix(f"{category}/") if category else parent

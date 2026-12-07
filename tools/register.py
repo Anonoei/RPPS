@@ -8,11 +8,15 @@ Prints what is missing and, with --fix, does what can be done by itself: `rpps f
 """
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# What a test written from a standard has: its own packet builder, or the helpers that make one
+INDEPENDENT = re.compile(r"from support[. ]|import support|def (access_code|packet|frame|burst|encode|build|tx|transmit|gfsk|modulate)\w*\(")
 
 def changed():
     out = subprocess.run(["git", "status", "--porcelain", "--", "config/profile"], cwd=ROOT, capture_output=True, text=True).stdout
@@ -41,7 +45,7 @@ def main(argv=None):
     tags = set(rp.tags())
     changelog = (ROOT/"CHANGELOG.md").read_text()
     roadmap = (ROOT/"docs/roadmap.md").read_text()
-    tests = "\n".join(f.read_text() for f in (ROOT/"tests").rglob("*.py"))
+    test_files = [(f, f.read_text()) for f in (ROOT/"tests").rglob("*.py")]
     bad = 0
     for name in names:
         obj = json.loads((ROOT/f"config/profile/{name}.json").read_text())
@@ -54,8 +58,12 @@ def main(argv=None):
             lacks.append("no `CHANGELOG.md` line naming it (under Unreleased, Added)")
         if f"`{name}`" not in roadmap:
             lacks.append("no docs/roadmap.md row naming it")
-        if f'"{name}"' not in tests and f"/{name.split('/')[0]}" not in tests and name.split("/")[0] not in tests:
+        mine = [t for t in test_files if f'"{name}"' in t[1] or f"'{name}'" in t[1]]
+        if not mine:
             lacks.append("no test mentions it")
+        elif not any(INDEPENDENT.search(t[1]) for t in mine):
+            lacks.append("its tests have no transmitter written from the standard (a loopback proves a profile agrees with itself): "
+                         "build the packets in the test with tests/support/radio_tx.py from the standard's text or sample data")
         print(f"{name}: " + ("ok" if not lacks else "") + "".join(f"\n  - {x}" for x in lacks))
         bad += bool(lacks)
     if a.fix:

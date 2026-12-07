@@ -339,4 +339,6 @@ def _loop_text(b):
     if b["recovered"]:
         got, of = b["recovered"]
         out.append(f"  sent data found in the output: {got} of {of} pieces")
+    out.append("  (a loopback shows the profile agrees with itself, not with the standard: test it against packets written from the "
+               "standard's text or sample data)")
     return out
