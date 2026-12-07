@@ -1,0 +1,17 @@
+{
+  "extends": "gps/cnav",
+  "comment": [
+    "GPS L5 civil navigation messages from the I5-code's prompt correlations, one a millisecond (code and Doppler",
+    "tracked before: rpps.sync.PatternTrack, as profile gps/l5 does): each 100 symbol/s symbol is ten prompts under",
+    "the Neuman-Hofman code NH10, found and taken off (rpps.sync.SpreadSync), then the message as profile gps/cnav",
+    "receives it (the same 300-bit message and rate 1/2 code as L2C's, at twice the symbol rate: 6 s a message)"
+  ],
+  "ref": "IS-GPS-705J 3.3.3, 20.3",
+  "requires": {"baud": "1000", "Fs": "baud", "bw": "1000", "min_samples": "Fs*30"},
+  "steps": {
+    "+start": [
+      {"sync": "spread", "sequence": "chips/gps_nh10", "id": "nh_sync"},
+      {"symbol": "spread", "sequence": "chips/gps_nh10", "id": "nh"}
+    ]
+  }
+}

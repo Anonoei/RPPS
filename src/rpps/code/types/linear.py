@@ -36,6 +36,13 @@ class linear(CodeType):
         super().__init__(log, None, generator.shape[0], generator.shape[1])
         self.generator = generator
         self.check = np.transpose(check)
+        self._pick = None # A generator that does not carry the message first: the codeword columns that do, and the inverse there
+        k = generator.shape[0]
+        if not np.array_equal(generator[:, :k] % 2, np.eye(k, dtype=generator.dtype)):
+            rows, piv = gf2.rref(generator, pivot_cols=generator.shape[1])
+            piv = np.asarray(piv[:k])
+            inv, _ = gf2.rref(np.concatenate((generator[:, piv] % 2, np.eye(k, dtype=np.uint8)), axis=1), pivot_cols=k)
+            self._pick = (piv, inv[:, k:].astype(np.uint8))
     @classmethod
     def from_config(cls, log, obj):
         """One of: "g" + "h" (the matrices), "p" (the k rows of the parity block, n and k) or "parity" (each of the n-k
@@ -84,4 +91,7 @@ class linear(CodeType):
                     continue
                 blocks[b, i] ^= 1
                 errors[b] = 1
+        if self._pick is not None:
+            piv, inv = self._pick
+            return (gf2.matmul(blocks[:, piv], inv)).reshape(-1).astype(bool), errors
         return blocks[:, 0:self.num].reshape(-1).astype(bool), errors

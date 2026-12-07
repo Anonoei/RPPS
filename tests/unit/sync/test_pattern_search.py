@@ -159,3 +159,13 @@ def test_refusals():
         rp.sync.PatternSearch({"a": p, "b": rp.sequence.load("pattern/gps_l1ca")}).searcher(1.0)
     with pytest.raises(ConfigError, match="not a pattern"):
         rp.profile.load("ft8/standard").__class__("x", {"steps": [{"sync": "search", "sequence": "barker11"}]})
+
+
+def test_a_subcarrier_makes_each_chip_a_pair_of_halves():
+    """"subcarrier": cycles a chip, a square wave in sine phase: BOC(1,1) is +1 then -1 over a chip"""
+    p = rp.sequence.init("t", {"base": "sequence", "type": "pattern", "unit": 8, "segments": [{"sequence": "barker11", "sps": 4, "subcarrier": 1}]})
+    chips = rp.sequence.load("barker11").chips[0]
+    want = np.repeat(chips, 4)*np.tile([1, 1, -1, -1], 11)
+    assert np.array_equal(p.waves[0].real, want)
+    with pytest.raises(ConfigError, match="samples a chip"):
+        rp.sequence.init("t", {"base": "sequence", "type": "pattern", "segments": [{"sequence": "barker11", "sps": 1, "subcarrier": 1}]})

@@ -26,6 +26,12 @@ def dci_10_si(n_rb, first, count, tdra=0, mcs=0, rv=0, sii=0, vrb=0):
     w = int(np.ceil(np.log2(n_rb*(n_rb + 1)/2)))
     return np.array(_bits(phy.riv(first, count, n_rb), w) + _bits(tdra, 4) + [vrb] + _bits(mcs, 5) + _bits(rv, 2) + [sii] + [0]*15, np.uint8)
 
+def dci_10_c(n_rb, first, count, tdra=0, mcs=0, rv=0, vrb=0, ndi=1, harq=0):
+    """DCI format 1_0 to a C-RNTI in a common search space (38.212 7.3.1.2.2): the SI-RNTI's size, 28 bits and the allocation's"""
+    w = int(np.ceil(np.log2(n_rb*(n_rb + 1)/2)))
+    return np.array([1] + _bits(phy.riv(first, count, n_rb), w) + _bits(tdra, 4) + [vrb] + _bits(mcs, 5) + [ndi] + _bits(rv, 2)
+                    + _bits(harq, 4) + [0, 0] + _bits(1, 2) + _bits(0, 3) + _bits(1, 3), np.uint8)
+
 def sib_size(n_rb_alloc, tdra_row, dmrs_pos, mcs):
     """The TBS of an allocation (what a DCI with these fields carries)"""
     t = phy.tdra(tdra_row - 1, dmrs_pos)
@@ -35,14 +41,17 @@ def sib_size(n_rb_alloc, tdra_row, dmrs_pos, mcs):
 
 def downlink(pci=17, nfft=512, frames=4, sib=None, ssb=(0,), coreset0=0, ss0=0, k_ssb=0, dmrs_pos=2, mcs=2, first=0,
              count=None, tdra=0, L=4, cce=0, sfn0=0, fc=0.0, scs=15e3, scs_common=None, pattern=None, lmax=None, hrf=0,
-             vrb=0, min_bw=5):
+             vrb=0, min_bw=5, rnti=None, slots=(1,)):
     """Samples of a downlink, scs x nfft a second
 
     From slot 0 of frame sfn0, `frames` radio frames. sib: the transport block (its length: the TBS the allocation carries,
     `sib_size`). fc: the SS/PBCH block centre's absolute frequency, for the phase NR's upconversion gives each symbol (38.211
     5.4; 0: none). scs, scs_common (default: scs): the block's subcarrier spacing and the other channels'; pattern: "A", "B"
     or "C" (default A at 15 kHz, C at 30); lmax: candidate blocks in a half frame, 4 or 8 (default 4 at 15 kHz, 8 at 30);
-    hrf: the half frame the blocks are in; vrb: interleaved virtual blocks"""
+    hrf: the half frame the blocks are in; vrb: interleaved virtual blocks
+
+    rnti: a C-RNTI: `sib` is then that UE's data, a DCI 1_0 to it (CORESET 0, the first block's first symbol) and its PDSCH in
+    each of the slots `slots` of every frame (not the SIB1 occasions); the TBS the allocation carries as `sib_size` says"""
     from rpps import code, link
     mu = phy.mu_of(scs)
     mu_c = mu if scs_common is None else phy.mu_of(scs_common)
@@ -93,40 +102,47 @@ def downlink(pci=17, nfft=512, frames=4, sib=None, ssb=(0,), coreset0=0, ss0=0, 
                     held.setdefault(f*per_c + s, []).append((int(hit[0]), int(hit[-1]) + 1, nfft_c//2 - half, nfft_c//2 + half))
     if sib is not None:
         done = set()
+        occasions = []
         for f in range(frames):
             sfn = (sfn0 + f) % 1024
+            if rnti is not None:
+                occasions += [(f*per_c + n, n, phy.type0_slots(ss0, ssb[0], nsym, mu_c)[2]) for n in slots]
+                continue
             for i in ssb: # SIB1 in slot n0 of every block's Type0 occasion
                 (n0, _), parity, fsym = phy.type0_slots(ss0, i, nsym, mu_c)
-                at = f*per_c + n0
-                if sfn % 2 != parity or at in done:
-                    continue
-                done.add(at)
-                s, G = n0, Gc[at]
-                dci = dci_10_si(n_rb, first, count, tdra, mcs, vrb=vrb)
-                K = len(dci) + 24
-                c = code.load("block/polar/nr_dci", K=K, E=108*L, mask=phy.SI_RNTI).encoder
-                bits = c.encode(dci).astype(np.uint8) ^ phy.gold(pci, 108*L)
-                (db, ds), (mb, ms, mi) = phy.pdcch_res(c0bin, n_rb, nsym, fsym, pci, cce, L)
-                G[ds, db] = phy.qam(bits, 2)
-                for sym in np.unique(ms):
-                    seq = phy.pdcch_dmrs(pci, s, sym, 3*n_rb)
-                    sel = ms == sym
-                    G[sym, mb[sel]] = seq[mi[sel]]
-                t = phy.tdra(tdra, dmrs_pos)
-                prbs = np.arange(first, first + count)
-                if vrb:
-                    prbs = phy.vrb_interleaver(n_rb)[prbs]
-                (pb, ps), (qb, qs, qi) = phy.pdsch_res(c0bin, prbs, t["s"], t["l"], t["mapping"], dmrs_pos, held.get(at, ()))
-                qm, rate = phy.mcs(mcs)
-                tb = np.asarray(sib, np.uint8)
-                crc, ldpc = phy.ldpc_for(len(tb), rate, qm*len(pb), 0, qm)
-                cw = ldpc.encoder.encode(np.r_[tb, np.asarray(link.load(f"crc/{crc}").encoder.field(tb)).astype(np.uint8)])
-                bits = cw.astype(np.uint8) ^ phy.gold((phy.SI_RNTI << 15) + pci, len(cw))
-                G[ps, pb] = phy.qam(bits, qm)
-                for sym in np.unique(qs):
-                    seq = phy.pdsch_dmrs(pci, s, sym, int(qi.max()) + 1)
-                    sel = qs == sym
-                    G[sym, qb[sel]] = seq[qi[sel]]
+                if sfn % 2 == parity:
+                    occasions.append((f*per_c + n0, n0, fsym))
+        who = phy.SI_RNTI if rnti is None else rnti
+        for at, s, fsym in occasions:
+            if at in done:
+                continue
+            done.add(at)
+            G = Gc[at]
+            dci = (dci_10_si(n_rb, first, count, tdra, mcs, vrb=vrb) if rnti is None
+                   else dci_10_c(n_rb, first, count, tdra, mcs, vrb=vrb))
+            K = len(dci) + 24
+            c = code.load("block/polar/nr_dci", K=K, E=108*L, mask=who).encoder
+            bits = c.encode(dci).astype(np.uint8) ^ phy.gold(pci, 108*L)
+            (db, ds), (mb, ms, mi) = phy.pdcch_res(c0bin, n_rb, nsym, fsym, pci, cce, L)
+            G[ds, db] = phy.qam(bits, 2)
+            for sym in np.unique(ms):
+                seq = phy.pdcch_dmrs(pci, s, sym, 3*n_rb)
+                sel = ms == sym
+                G[sym, mb[sel]] = seq[mi[sel]]
+            t = phy.tdra(tdra, dmrs_pos)
+            prbs = np.arange(first, first + count)
+            if vrb:
+                prbs = phy.vrb_interleaver(n_rb)[prbs]
+            (pb, ps), (qb, qs, qi) = phy.pdsch_res(c0bin, prbs, t["s"], t["l"], t["mapping"], dmrs_pos, held.get(at, ()))
+            qm, rate = phy.mcs(mcs)
+            tb = np.asarray(sib, np.uint8)
+            crc, cw = phy.ldpc_encode(tb, rate, qm*len(pb), 0, qm)
+            bits = cw.astype(np.uint8) ^ phy.gold((who << 15) + pci, len(cw))
+            G[ps, pb] = phy.qam(bits, qm)
+            for sym in np.unique(qs):
+                seq = phy.pdsch_dmrs(pci, s, sym, int(qi.max()) + 1)
+                sel = qs == sym
+                G[sym, qb[sel]] = seq[qi[sel]]
     if fc:
         for G, n, m in ((Gb, nfft, mu), (Gc, nfft_c, mu_c)):
             for s in range(len(G)):

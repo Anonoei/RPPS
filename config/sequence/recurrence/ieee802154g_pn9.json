@@ -1,0 +1,12 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "IEEE 802.15.4g PSDU whitening, PN9: x^9 + x^5 + 1 from all ones, 255 255 (0xFF, 0xE1, 0x1D, 0x9A, ...) when its",
+    "bytes are read least significant bit first; the PSDU is sent most significant bit first, so the sequence is as",
+    "sent"
+  ],
+  "ref": "IEEE 802.15.4-2020 20.2.3 (the byte sequence as the common 802.15.4g transceivers produce it)",
+  "tags": ["ieee-802.15.4g"],
+  "sequences": [{"length": 9, "taps": [0, 5], "init": [1, 1, 1, 1, 1, 1, 1, 1, 1]}],
+  "group": 8
+}

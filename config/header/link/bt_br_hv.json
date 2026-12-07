@@ -1,0 +1,65 @@
+{
+  "type": "link",
+  "comment": [
+    "Bluetooth BR synchronous voice packet HV1, HV2 or HV3 (Core spec Vol 2 Part B 6.5.2.1-3):",
+    "the header, then 10, 20 or 30 bytes of voice data with no payload header and no CRC, the payload's bytes sent",
+    "least significant bit first (the FEC and the whitening are the profile's)"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.5.2, 6.6.2, 7.1",
+  "tags": ["bluetooth"],
+  "params": {
+    "uap": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 255,
+      "comment": "the master's UAP (the HEC's and CRC's start)"
+    },
+    "ptype": {
+      "default": 7,
+      "type": "int",
+      "min": 0,
+      "max": 15,
+      "comment": [
+        "the TYPE the packet has (DH1 4, DM1 3, DM3 10, DH3 11, DM5 14, DH5 15):",
+        "another type is not this packet (the same bits can be one of several lengths)"
+      ]
+    },
+    "bytes": {"default": 30, "type": "int", "min": 10, "max": 30, "comment": "voice bytes (HV1 10, HV2 20, HV3 30)"}
+  },
+  "order": "lsb",
+  "fields": [
+    {"name": "lt_addr", "bits": 3},
+    {
+      "name": "type",
+      "bits": 4,
+      "enum": {
+        "0": "NULL",
+        "1": "POLL",
+        "2": "FHS",
+        "3": "DM1",
+        "4": "DH1",
+        "5": "HV1",
+        "6": "HV2",
+        "7": "HV3",
+        "8": "DV",
+        "9": "AUX1",
+        "10": "DM3",
+        "11": "DH3",
+        "12": "EV4",
+        "13": "EV5",
+        "14": "DM5",
+        "15": "DH5"
+      },
+      "default": {"param": "ptype"}
+    },
+    {"name": "flow", "bits": 1},
+    {"name": "arqn", "bits": 1},
+    {"name": "seqn", "bits": 1}
+  ],
+  "crc": {"crc": "crc8_bt_hec", "args": {"init": {"param": "uap"}}},
+  "payload": {"expr": "8*bytes"},
+  "payload_fields": [{"name": "data", "type": "bytes", "bytes": "*", "order": "lsb"}],
+  "with": {"want": {"param": "ptype"}},
+  "valid": "type == want"
+}

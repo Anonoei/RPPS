@@ -1,0 +1,16 @@
+{
+  "type": "crc",
+  "comment": [
+    "CRC-16, polynomial 0x1021, start 0, with the input reflected:",
+    "a part of crc/lora_payload, which turns the bytes round first"
+  ],
+  "ref": "gr-lora_sdr lib/crc_verif_impl.cc",
+  "tags": ["lora"],
+  "width": 16,
+  "poly": "0x1021",
+  "init": "0x0000",
+  "refin": true,
+  "refout": false,
+  "xorout": "0x0000",
+  "check": "0x9184"
+}

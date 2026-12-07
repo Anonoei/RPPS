@@ -1,0 +1,12 @@
+{
+  "type": "word",
+  "comment": [
+    "DECT S-field of the fixed part (RFP): the 16-bit preamble and the 16-bit packet synchronization word, s0 first",
+    "(the PP's is the RFP's inverted)"
+  ],
+  "ref": "ETSI EN 300 175-2 4.6",
+  "tags": ["dect"],
+  "word": "0xAAAAE98A",
+  "bits": 32,
+  "order": "msb"
+}

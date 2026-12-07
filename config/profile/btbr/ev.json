@@ -1,0 +1,108 @@
+{
+  "comment": [
+    "Bluetooth BR (1 Mb/s) extended synchronous packets EV3 (1 slot, up to 30 bytes), EV4 (3 slots, up to 120 bytes,",
+    "2/3 FEC) and EV5 (3 slots, up to 180 bytes), `packet` ev3, ev4, ev5 (Vol 2 Part B 6.5.2.4-6):",
+    "the access code and header as btbr/header, then the data and its CRC-16, whitened with the master clock's CLK6-1",
+    "(`clk`). The data's length is not sent, so each length the packet type allows is tried and the one whose CRC",
+    "checks gives the packet. `uap` starts the HEC and the CRC. Out come the packets:",
+    "the header's fields and `payload.data`. Transmitting sends `bytes` of data"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.3, 6.5.2, 6.6, 7.1.1, 7.2, 7.4, 7.5",
+  "tags": ["bluetooth"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per bit (4 MS/s: 4)"},
+    "lap": {
+      "default": 10390323,
+      "type": "int",
+      "min": 0,
+      "max": 16777215,
+      "comment": "the piconet master's LAP (0x9E8B33 is the general inquiry access code)"
+    },
+    "uap": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 255,
+      "comment": "the master's UAP (0 for the inquiry access codes' DCI)"
+    },
+    "rate": {"default": 1000000.0, "type": "float", "choices": [1000000.0], "comment": "bit/s"},
+    "clk": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 63,
+      "comment": "the master clock's CLK6-1, the whitening's seed"
+    },
+    "bytes": {
+      "default": 10,
+      "type": "int",
+      "min": 0,
+      "max": 180,
+      "identify": false,
+      "comment": "data bytes transmitted (a receiver tries every length)"
+    },
+    "packet": {
+      "default": "ev3",
+      "type": "str",
+      "choices": ["ev3", "ev4", "ev5"],
+      "comment": "the extended synchronous packet type"
+    }
+  },
+  "derive": {
+    "pn": "bitrev(0x3F2A33DD69B121C1, 64)",
+    "x": "lap | ((19 if (lap >> 23) & 1 else 44) << 24)",
+    "xt": "x ^ (pn >> 34)",
+    "s": "((xt << 34) | gf2mod(xt << 34, 0x585713DA9)) ^ pn",
+    "access": "((10 if s & 1 else 5) << 68) | (bitrev(s, 64) << 4) | (5 if (s >> 63) & 1 else 10)",
+    "tail": "access & 0xFFFFFFFFFFFFFFFFF",
+    "slots": "1 if packet == 'ev3' else 3",
+    "fec": "1 if packet == 'ev4' else 0",
+    "hdr": "0",
+    "limit": "30 if packet == 'ev3' else (120 if packet == 'ev4' else 180)",
+    "ptype": "7 if packet == 'ev3' else (12 if packet == 'ev4' else 13)"
+  },
+  "requires": {"baud": "1e6", "Fs": "baud*sps", "bw": "2e6", "min_bw": "bw/4", "min_samples": "Fs*300e-6"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
+    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.0003},
+    {"wave": "fm", "h": 0.32, "sps": {"param": "sps"}},
+    {
+      "sync": "preamble",
+      "id": "ac_wave",
+      "name": "ac_wave",
+      "gate": 0.3,
+      "search": 150,
+      "correct": true,
+      "word": {"expr": "access"},
+      "bits": 72
+    },
+    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "ac_wave"},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"sync": "delimit", "id": "ac", "errors": 6, "keep": true, "word": {"expr": "tail"}, "bits": 68},
+    {"code": "marker", "id": "sync", "word": {"expr": "tail"}, "bits": 68},
+    {
+      "code": "try",
+      "id": "ev",
+      "frame": {"expr": "54 + (15*((8*limit + 16 + 9)//10) if fec == 1 else 8*limit + 16)"},
+      "partial": true,
+      "tx": {"param": "bytes"},
+      "steps": [
+        {
+          "code": "block",
+          "name": {"expr": "'concat/bt_br_dm' if fec == 1 else 'concat/bt_br_acl'"},
+          "args": {"bits": {"hcalc": "bits"}}
+        },
+        {"code": "scramble", "name": "additive/bt_whiten", "args": {"clk": {"param": "clk"}}},
+        {
+          "link": "header",
+          "name": "bt_br_ev",
+          "args": {"uap": {"param": "uap"}, "bytes": {"hyp": "n"}, "ptype": {"param": "ptype"}}
+        }
+      ],
+      "each": {"n": {"range": [0, {"expr": "limit + 1"}]}, "fec": [{"param": "fec"}]},
+      "calc": {"bits": "8*n + 16", "slice": "[0, 54 + (15*((bits + 9)//10) if fec == 1 else bits)]"}
+    }
+  ],
+  "loopback": {"bytes": 10, "frames": 3, "params": {"bytes": 10}}
+}

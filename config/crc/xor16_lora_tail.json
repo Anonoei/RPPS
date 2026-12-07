@@ -1,0 +1,13 @@
+{
+  "type": "checksum",
+  "comment": "The last two bytes as one big-endian 16-bit word, sent low byte first",
+  "ref": "gr-lora_sdr lib/crc_verif_impl.cc",
+  "tags": ["lora"],
+  "algorithm": "xor",
+  "width": 16,
+  "word": 16,
+  "endian": "big",
+  "order": "little",
+  "refin": true,
+  "check": "0x3908"
+}

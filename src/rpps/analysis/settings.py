@@ -160,6 +160,10 @@ class measures: # rpps.analysis.identify.capture._measures
 class repeat: # rpps.analysis.framing.repeat
     AGREE = 0.5 # |sum y[n] y*[n+P]| / sum |y|^2 above this: the symbols repeat with period P
 
+class replica: # rpps.analysis.framing.replica
+    MAX_DEGREE = 8 # The longest filter (taps before the bit itself) a copy is tried through
+    MIN_CHECKS = 24 # Equations a start must keep beyond the unknown taps: a relation over fewer proves nothing (2^-24 a start)
+
 class result: # rpps.analysis.identify.capture._result
     CHANNEL = 1.3 # The channel `demod` gives a profile of open rate, x the signal's width (its pulse skirts reach past it)
     MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into

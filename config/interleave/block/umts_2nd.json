@@ -1,0 +1,14 @@
+{
+  "type": "block",
+  "comment": [
+    "UMTS 2nd interleaver of a physical channel (3GPP TS 25.212 4.2.11):",
+    "the radio frame's bits written row by row into a matrix of 30 columns, the columns permuted (Table 7), read",
+    "column by column; the primary CCPCH's 270 bits are 9 rows"
+  ],
+  "ref": "3GPP TS 25.212 4.2.11, Table 7",
+  "tags": ["umts"],
+  "params": {"length": {"default": 270, "comment": "bits of a radio frame on the physical channel"}},
+  "length": {"param": "length"},
+  "cols": 30,
+  "col_perm": [0, 20, 10, 5, 15, 25, 3, 13, 23, 8, 18, 28, 1, 11, 21, 6, 16, 26, 4, 14, 24, 19, 9, 29, 12, 2, 7, 22, 27, 17]
+}

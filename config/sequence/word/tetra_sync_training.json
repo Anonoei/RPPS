@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "TETRA synchronization training sequence y1..y38 of the downlink synchronization burst, y1 first",
+  "ref": "ETSI EN 300 392-2 9.4.4.3.4",
+  "tags": ["tetra"],
+  "word": "0x30673a7067",
+  "bits": 38,
+  "order": "msb"
+}

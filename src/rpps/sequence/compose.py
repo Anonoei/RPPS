@@ -8,6 +8,8 @@
      "let": {"n": "arange(62)", "m0": "n_id1 % 31"},                          in order, each seeing the ones before it
      "symbols": "choose(n % 2 == 0, s[(n//2 + m0) % 31], 1)"}                  the sequence, over the same names
 
+"imag": an expression added as the quadrature part (symbols + j imag): UMTS's scrambling code is two real sequences.
+
 `n` (0..length-1) is always there. Expressions are those of every definition (rpps._config.evaluate) over numpy arrays:
 a part indexes by an array, `choose(c, a, b)` picks item by item. The result is complex: `.symbols`, and `.fields`.
 """
@@ -42,6 +44,8 @@ class Composed:
         for k, expr in obj.get("let", {}).items():
             env[k] = _config.evaluate(expr, env, f"sequence {name}: {k}")
         symbols = np.asarray(_config.evaluate(obj["symbols"], env, f"sequence {name}"), dtype=np.complex128)
+        if "imag" in obj: # (the quadrature part's own expression: a definition has no imaginary constant)
+            symbols = symbols + 1j*np.asarray(_config.evaluate(obj["imag"], env, f"sequence {name}: imag"), dtype=np.float64)
         if symbols.shape != (n,):
             raise ConfigError(f"sequence {name}: the expression gives {symbols.shape}, not {n} symbols")
         return Composed(name, symbols, {k: obj["values"][k] for k in obj.get("values", {})})

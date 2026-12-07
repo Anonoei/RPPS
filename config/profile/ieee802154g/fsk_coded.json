@@ -1,0 +1,88 @@
+{
+  "comment": [
+    "IEEE 802.15.4g MR-FSK PHY with its FEC (Wi-SUN FAN's coded modes):",
+    "as ieee802154g/fsk, but the PHR and PSDU are convolutionally coded (`scheme` rsc:",
+    "the recursive systematic code, interleaved or not; nrnsc:",
+    "the non-recursive non-systematic code, always interleaved), three tail bits and the pad bits that fill the last",
+    "16, so 2 coded bits a data bit, and the coded SFDs (`sfd` 0: 0x6F4E, 1: 0x632D).",
+    "Whitened coded bits (PHR data whitening set) are not read: the standard's text for that order was not at hand.",
+    "Each PSDU (the MAC frame with its FCS) is a message, captured for Wireshark as 802.15.4 with FCS.",
+    "2-FSK at `sps` samples per bit (400 kS/s at 50 kbit/s: 8)"
+  ],
+  "ref": "IEEE 802.15.4-2020 20.2",
+  "tags": ["ieee-802.15.4g"],
+  "params": {
+    "sfd": {
+      "default": 0,
+      "type": "int",
+      "choices": [0, 1],
+      "comment": "which set of start frame delimiters (phyMRFSKSFD)"
+    },
+    "scheme": {
+      "default": "rsc",
+      "type": "str",
+      "choices": ["rsc", "nrnsc"],
+      "comment": "the convolutional code (phyFSKFECScheme: 1, 0)"
+    },
+    "interleave": {
+      "default": 1,
+      "type": "int",
+      "choices": [0, 1],
+      "comment": "interleaving of the RSC code (phyFSKFECInterleavingRSC; the other code always is)"
+    },
+    "sps": {"default": 8, "type": "int", "comment": "samples per bit"},
+    "rate": {"default": 50000.0, "type": "float", "comment": "bit/s (mode 1: 50 kbit/s, h 1)"},
+    "h": {"default": 1.0, "type": "float", "comment": "modulation index (the two frequencies are h*rate apart)"}
+  },
+  "derive": {
+    "start": "(0x55555555 << 16) | (0x6F4E if sfd == 0 else 0x632D)",
+    "spread": "1 if scheme == 'nrnsc' else interleave"
+  },
+  "requires": {
+    "baud": "rate",
+    "Fs": "baud*sps",
+    "bw": "rate*(1 + h) + rate",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*2e-3"
+  },
+  "loopback": {"bytes": 12, "frames": 3},
+  "steps": [
+    {
+      "signal": "lowpass",
+      "cutoff": {"expr": "h*rate/2 + 0.6*rate"},
+      "transition": {"expr": "0.5*rate"},
+      "atten_db": 40
+    },
+    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.0008, "max_s": 0.4, "gap_s": 0.001, "lead": 16},
+    {"wave": "fm", "h": {"param": "h"}, "sps": {"param": "sps"}},
+    {
+      "sync": "preamble",
+      "id": "start_wave",
+      "name": "start_wave",
+      "word": {"expr": "start"},
+      "bits": 48,
+      "gate": 0.5,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "start_wave"},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"sync": "delimit", "id": "sfd", "word": {"expr": "start"}, "bits": 48, "errors": 2, "keep": true},
+    {"code": "marker", "id": "start", "word": {"expr": "start"}, "bits": 48},
+    {"code": "interleave", "name": "block/ieee802154g_fec", "when": "spread == 1"},
+    {"code": "conv", "name": {"expr": "'ieee802154g_rsc' if scheme == 'rsc' else 'ieee802154g_nrnsc'"}},
+    {"link": "header", "id": "phr", "name": "ieee802154g_phr_plain"}
+  ],
+  "controls": {
+    "phr": {
+      "on": "tx",
+      "default": {"fcs_type": 1},
+      "drive": {
+        "phr": {"fcs_type": "fcs_type"},
+        "start": {"frame": {"calc": "2*(frame_bits + 3 + (13 if (frame_bits//8) % 2 == 0 else 5))"}}
+      }
+    },
+    "sfd": {"drive": {"start": {"frame": "frame"}}}
+  },
+  "capture": {"phr": {"linktype": "ieee802_15_4", "include": ["payload"], "fields": ["frame_length"]}}
+}

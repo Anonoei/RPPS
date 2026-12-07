@@ -16,13 +16,29 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
                 ...],                                         fields (an expression, as "expr" takes, worked out per frame);
                                                               else the controlled value, its "default", or 0
      "crc": "crc16_genibus",                              a crc definition over the field bits, sent after them
+                                                          ({"crc": ..., "args": {...}}: with the definition's params)
      "fcs": "crc24_ble",                                  a crc definition over header and payload, sent after the payload;
                                                           {"crc": ..., "if": "ssi == 1"}: only on frames whose fields say so;
+                                                          "args": {...}: the definition's params (a connection's CRC init);
                                                           "over": "payload": over the payload alone (an 802.11 SERVICE
-                                                          field before the checked frame)
+                                                          field before the checked frame; "skip": 80: leaving out its
+                                                          first 80 bits, a DV packet's voice field);
+                                                          "mask": bits XORed onto the check as sent; "free": "rnti": the mask is not
+                                                          known, but read from the FCS as the field `rnti`, and the frame is good
+                                                          where "valid" (an expression over the fields and "with": {name: number})
+                                                          holds (LTE's DCI to a C-RNTI nobody gave)
      "payload": "length*signal//10",                      receive: payload bits after the header, from the fields (and
                                                           `length`, a framed header's frame length: "length - 48 - 32*ocf")
-     "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16},   transmit: sent before the header (in `order`)
+     "whiten": "lora_whiten",                             a sequence XORed onto the payload alone (not the header or the FCS), from
+                                                          its first bit: the payload is whitened as sent, the FCS is over the plain one;
+                                                          {"name": "ble_whiten", "args": {"channel": 37}} loads it with arguments
+     "valid": "mcs < 29", "with": {"limit": 10},          a header whose fields the expression does not hold for failed (a mask
+                                                          or a code that says nothing: an RNTI read, not known)
+     "payload_valid": "length == bytes",                   an expression over the fields, the payload's fields and "with"'s numbers, held
+                                                          by a good frame: a payload that says what the header cannot (a length
+                                                          field the profile tried, with no FCS to say which)
+     "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16},   transmit: sent before the header (in `order`); "sequence": a
+                                                          word definition of any length, its bits as they are (after the rest)
      "framed": true,                                      frames of `length` bits (a controlled parameter: DVB-S2 Kbch),
                                                           the payload padded to fill them
      "length": 96}                                        framed: the frame length until a control sets one (fixed blocks)
@@ -76,30 +92,55 @@ class Header(Pipe):
     EMITS = True # Every frame, good or failed, is a message (rpps.profile.message)
 
     def __init__(self, name, fields, order="msb", crc=None, payload=None, preamble=None, framed=False, fcs=None,
-                 payload_order="msb", payload_fields=None, groups=None):
+                 payload_order="msb", payload_fields=None, groups=None, whiten=None):
         from .fields import Schema
         self.name = name
         if payload_order not in ("msb", "lsb"):
             raise ConfigError(f"header {name}: payload_order is msb or lsb, not {payload_order!r}")
         self.payload_lsb = payload_order == "lsb"
+        self.whiten = None
+        if whiten is not None:
+            from .. import sequence
+            self.whiten = sequence.load(whiten) if isinstance(whiten, str) else sequence.load(whiten["name"], **whiten.get("args", {}))
         self.schema = Schema(fields, order, f"header {name}", groups) # (rpps.link.fields: optional, repeated, sized by expression)
         self.fields = self.schema.fields
         self.payload_schema = None if not payload_fields else Schema(payload_fields, "msb", f"header {name} payload", groups)
         self.order = order
-        self.crc = None if crc is None else _crc(crc)
+        if isinstance(crc, dict): # {"crc": name, "args": {...}}: the definition's params, as the FCS takes them
+            if set(crc) - {"crc", "args"} or "crc" not in crc:
+                raise ConfigError(f"header {name}: crc is a crc name or {{\"crc\": ..., \"args\": {{...}}}}, not {crc}")
+            crc = _crc(crc["crc"], crc.get("args"))
+        self.crc = None if crc is None else crc if not isinstance(crc, str) else _crc(crc)
         self.fcs_if = None # An expression over the fields: the frames that carry the FCS (None: all)
         self.fcs_header = True # The FCS covers the header too
+        self.fcs_skip = 0
+        fcs_args = None
+        self.fcs_with = {}
+        self.pvalid = None # An expression over the payload's fields too: a frame it does not hold for failed
+        self.valid, self.valid_with = None, {} # An expression over the fields: a header whose fields it does not hold for failed
+        self.fcs_free = self.fcs_valid = None # A mask that is a field (an RNTI): read from the FCS, and the frame good where `valid` holds
         mask = None # Bits XORed onto the FCS as sent (a check that says something by it: LTE's PBCH tells its ports so)
         if isinstance(fcs, dict):
-            if set(fcs) - {"crc", "if", "over", "mask"} or "crc" not in fcs or fcs.get("over", "frame") not in ("frame", "payload"):
-                raise ConfigError(f"header {name}: fcs is a crc name or {{\"crc\": ..., \"if\": ..., "
-                                  f"\"over\": \"frame\" | \"payload\", \"mask\": bits or a number}}, not {fcs}")
+            if set(fcs) - {"crc", "args", "if", "over", "skip", "mask", "free", "valid", "with"} or "crc" not in fcs or fcs.get("over", "frame") not in ("frame", "payload"):
+                raise ConfigError(f"header {name}: fcs is a crc name or {{\"crc\": ..., \"args\": ..., \"if\": ..., "
+                                  f"\"over\": \"frame\" | \"payload\", \"mask\": bits or a number, \"free\": a field name, \"valid\": an expression, \"with\": {name: number it may use}}}, not {fcs}")
+            fcs_args = fcs.get("args")
             mask = fcs.get("mask")
+            free, self.fcs_valid = fcs.get("free"), fcs.get("valid")
+            if free is not None and (mask is not None or not isinstance(free, str)):
+                raise ConfigError(f"header {name}: fcs \"free\" names the field the mask is read into (and takes no \"mask\")")
+            if self.fcs_valid is not None and free is None:
+                raise ConfigError(f"header {name}: fcs \"valid\" says when a free mask is plausible: it needs \"free\"")
+            self.fcs_free = free
+            self.fcs_with = dict(fcs.get("with") or {})
             self.fcs_header = fcs.get("over", "frame") == "frame"
+            self.fcs_skip = int(fcs.get("skip", 0)) # Bits at the start of the payload the check leaves out (a DV packet's voice field)
+            if self.fcs_skip < 0 or (self.fcs_skip and self.fcs_header):
+                raise ConfigError(f"header {name}: fcs \"skip\" is a count of payload bits, for a check \"over\": \"payload\"")
             if framed and fcs.get("if") is not None:
                 raise ConfigError(f"header {name}: a framed header's FCS is on every frame")
             fcs, self.fcs_if = fcs["crc"], fcs.get("if")
-        self.fcs = None if fcs is None else _crc(fcs)
+        self.fcs = None if fcs is None else _crc(fcs, fcs_args)
         self.fcs_bits = 0 if self.fcs is None else self.fcs.width
         self._affine = {} # (message bits -> the FCS as a matrix, `passes`)
         self.fcs_mask = None
@@ -117,9 +158,11 @@ class Header(Pipe):
         self.header_bits = None if self.field_bits is None else self.field_bits + self.crc_bits
         if framed and self.header_bits is None:
             raise ConfigError(f"header {name}: a framed header has fields of fixed size")
+        from .. import sequence
         self.preamble = np.zeros(0, dtype=bool) if not preamble else np.concatenate((
             np.ones(int(preamble.get("ones", 0)), dtype=bool),
-            self._value_bits(preamble["word"], int(preamble["bits"])) if "word" in preamble else np.zeros(0, bool)))
+            self._value_bits(preamble["word"], int(preamble["bits"])) if "word" in preamble else np.zeros(0, bool),
+            np.asarray(sequence.load(preamble["sequence"]).bits, dtype=bool) if "sequence" in preamble else np.zeros(0, bool)))
         self.values = {f["name"]: f.get("default", 0) for f in self.fields}
         self.length = None
         self.select = None # {field: value}: the frames kept (see the module)
@@ -195,7 +238,20 @@ class Header(Pipe):
         ok = True
         if self.crc is not None:
             ok = bool(np.array_equal(self.crc.field(bits[:i]), bits[i:i + self.crc.width])) # (a definition's "pad" too)
+        if ok and self.valid is not None:
+            ok = bool(_config.evaluate(self.valid, {**self.valid_with, **{k: v for k, v in out.items() if not isinstance(v, (list, dict))}},
+                                       f"header {self.name} valid"))
         return out, ok
+
+    def payload_ok(self, fields, body):
+        """False where `payload_valid` does not hold of the frame's fields and its payload's"""
+        if self.pvalid is None:
+            return True
+        vals = self.payload_values(body, fields)
+        if vals is None:
+            return False
+        scope = {**self.valid_with, **{k: v for k, v in {**fields, **vals}.items() if not isinstance(v, (list, dict))}}
+        return bool(_config.evaluate(self.pvalid, scope, f"header {self.name} payload_valid"))
 
     def payload_values(self, payload, fields=None):
         """What `payload_fields` reads of a payload (bytes most significant bit first), the header's `fields` in scope;
@@ -247,6 +303,13 @@ class Header(Pipe):
             bits = np.concatenate((bits, self.crc.field(bits)))
         return bits
 
+    def _white(self, bits, at):
+        """Bits XORed with the whitening sequence from payload bit `at` (the payload as sent, and plain: its own inverse)"""
+        bits = np.asarray(bits).astype(bool)
+        if self.whiten is None or not len(bits):
+            return bits
+        return bits ^ np.asarray(self.whiten.bits(len(bits), at)).astype(bool)
+
     def _bytes_order(self, bits):
         """The payload between the order it is sent in and bytes most significant bit first (its own inverse); a last
         part byte, which a byte-wise payload never has, stays as it is"""
@@ -270,9 +333,13 @@ class Header(Pipe):
         scope = {**fields, "length": self.length} if self.length is not None else fields
         return int(_config.evaluate(self.payload, scope, f"header {self.name}"))
 
-    def _masked(self, check):
-        """The FCS as sent: the check sequence with the mask XORed on"""
+    def _masked(self, check, fields=None):
+        """The FCS as sent: the check sequence with the mask XORed on (a free mask: the field's value)"""
         check = np.asarray(check, bool)
+        if self.fcs_free is not None:
+            w = len(check)
+            v = int((fields or {}).get(self.fcs_free, 0))
+            return check ^ np.array([(v >> (w - 1 - i)) & 1 for i in range(w)], bool)
         return check if self.fcs_mask is None else check ^ self.fcs_mask
 
     def frame_fcs(self, fields):
@@ -287,7 +354,7 @@ class Header(Pipe):
         after them but a payload of fixed size, the check over both (or all payload)"""
         p = self._fixed_payload()
         return (self.fcs is not None and self.fcs_if is None and self.crc is None and not self.framed and not len(self.preamble)
-                and self.header_bits is not None and p is not None and not self.payload_lsb
+                and self.fcs_free is None and not self.fcs_skip and self.header_bits is not None and p is not None and not self.payload_lsb
                 and (not p or self.fcs_header or not self.header_bits) and n == self.header_bits + p + self.fcs_bits)
 
     def _fixed_payload(self):
@@ -401,6 +468,7 @@ class Header(Pipe):
                 whole = hb + n + fb
                 said = {**fields, "bits": n, **({"ok": True} if "failed" in self.publishes else {})}
                 publish(data.meta, self, said, at=at, out=n_out, span=n, group=st.start)
+                st.said_at = (at, n) # (a free mask is published here when the FCS has said it)
                 publish(data.meta, self, {"frame_bits": whole}, at=st.start, out=None, span=whole, group=st.start)
                 anchor(data.meta, self, at, n_out)
                 st.mode, st.left, st.body, st.fields, st.part = "payload", n, np.zeros(0, bool), fields, np.zeros(0, bool)
@@ -411,13 +479,14 @@ class Header(Pipe):
                     self._after(data.meta, st, self._bytes_order(st.body), True, pos0 + i, n_out)
             elif st.mode == "payload":
                 take = min(st.left, len(x) - i)
+                chunk = self._white(x[i:i + take], len(st.body)) # (plain from here on)
                 if not st.fb: # (with an FCS: held until it says the frame is good)
-                    part = np.concatenate((st.part, x[i:i + take])) if self.payload_lsb else x[i:i + take]
+                    part = np.concatenate((st.part, chunk)) if self.payload_lsb else chunk
                     give = len(part)//8*8 if self.payload_lsb and st.left > take else len(part) # whole bytes, then the rest
                     out.append(self._bytes_order(part[:give]))
                     n_out += give
                     st.part = part[give:]
-                st.body = np.concatenate((st.body, x[i:i + take]))
+                st.body = np.concatenate((st.body, chunk))
                 i += take
                 st.left -= take
                 self._used(st, take)
@@ -426,8 +495,9 @@ class Header(Pipe):
                     st.tail = np.zeros(0, bool)
                     if not st.fb:
                         body = self._bytes_order(st.body)
-                        self._emit(data.meta, st.fields, body, True if self.crc is not None else None, st.start, st.held)
-                        self._after(data.meta, st, body, True, pos0 + i, n_out)
+                        good = self.payload_ok(st.fields, body)
+                        self._emit(data.meta, st.fields, body, good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
+                        self._after(data.meta, st, body, good, pos0 + i, n_out)
             elif st.mode == "fcs": # The frame check sequence over header and payload
                 take = min(st.fb - len(st.tail), len(x) - i)
                 st.tail = np.concatenate((st.tail, x[i:i + take]))
@@ -435,9 +505,20 @@ class Header(Pipe):
                 self._used(st, take)
                 if len(st.tail) < st.fb:
                     break
-                covered = np.concatenate((st.held, st.body)) if self.fcs_header else st.body
-                good = np.array_equal(self._masked(self.fcs.field(covered)), st.tail)
+                covered = np.concatenate((st.held, st.body)) if self.fcs_header else st.body[self.fcs_skip:]
+                if self.fcs_free is not None: # (the mask is a field: the check says nothing but where `valid` holds)
+                    mask = np.asarray(self.fcs.field(covered), bool) ^ st.tail
+                    st.fields[self.fcs_free] = int("".join("1" if b else "0" for b in mask), 2)
+                    if getattr(st, "said_at", None) is not None:
+                        at, n = st.said_at
+                        publish(data.meta, self, {self.fcs_free: st.fields[self.fcs_free]}, at=at, out=n_out, span=n, group=st.start)
+                    good = self.fcs_valid is None or bool(_config.evaluate(
+                        self.fcs_valid, {**self.fcs_with, **{k: v for k, v in st.fields.items() if not isinstance(v, (list, dict))}},
+                        f"header {self.name}"))
+                else:
+                    good = np.array_equal(self._masked(self.fcs.field(covered)), st.tail)
                 body = self._bytes_order(st.body) # (the FCS is over the bits as sent)
+                good = good and self.payload_ok(st.fields, body)
                 if good:
                     out.append(body)
                     n_out += len(body)
@@ -493,13 +574,13 @@ class Header(Pipe):
                 pad = np.zeros(self.length - self.header_bits - self.fcs_bits - len(payload), bool)
             hdr = self.build(v)
             head = np.concatenate((self.preamble, hdr))
-            covered = np.concatenate((hdr, payload)) if self.fcs_header else payload
-            tail = np.zeros(0, bool) if not self.frame_fcs(v) else self._masked(self.fcs.field(covered))
+            covered = np.concatenate((hdr, payload)) if self.fcs_header else payload[self.fcs_skip:]
+            tail = np.zeros(0, bool) if not self.frame_fcs(v) else self._masked(self.fcs.field(covered), v)
             anchor(data.meta, self, at, n_out)
             publish(data.meta, self, {**v, "bits": len(payload)}, at=at, out=n_out + len(head), span=len(payload))
             whole = len(hdr) + len(payload) + len(tail) + len(pad)
             publish(data.meta, self, {"frame_bits": whole}, at=at, out=n_out + len(self.preamble), span=None, group=at) # (no end: the next frame start ends it)
-            out.append(np.concatenate((head, payload, tail, pad)))
+            out.append(np.concatenate((head, self._white(payload, 0), tail, pad)))
             n_out += len(head) + len(payload) + len(tail) + len(pad)
         # One frame per call, from a frame start: no frame length, or one that leaves a payload no room
         if not self.framed or not self.length or self.length == self.header_bits + self.fcs_bits:
@@ -532,13 +613,15 @@ class Header(Pipe):
             raise ConfigError(f"header {name}: needs 'fields'")
         h = Header(name, obj["fields"], obj.get("order", "msb"), obj.get("crc"), obj.get("payload"), obj.get("preamble"),
                    obj.get("framed", False), obj.get("fcs"), obj.get("payload_order", "msb"), obj.get("payload_fields"),
-                   obj.get("groups"))
+                   obj.get("groups"), obj.get("whiten"))
+        h.valid, h.valid_with = obj.get("valid"), dict(obj.get("with") or {})
+        h.pvalid = obj.get("payload_valid")
         if obj.get("length") is not None: # A framed header's frame length until a control says another
             if not h.framed:
                 raise ConfigError(f"header {name}: `length` is the frame length of a framed header (\"framed\": true)")
             h.length = int(obj["length"])
         return h
 
-def _crc(name):
+def _crc(name, args=None):
     from .serial import load
-    return load(f"crc/{name}").encoder
+    return load(f"crc/{name}", **(args or {})).encoder

@@ -1,0 +1,15 @@
+{
+  "type": "compose",
+  "comment": [
+    "cdma2000 pilot PN sequence (3GPP2 C.S0002-E 3.1.3.1.19), one period of 32768 chips, I + jQ, a 0 as +1 and a 1 as",
+    "-1: the m-sequences of fourteen zeros made fifteen (the zero inserted at the end), the first chip the 1 after",
+    "them. A base station sends it from its pilot PN offset (units of 64 chips), the same sequence for every one"
+  ],
+  "ref": "3GPP2 C.S0002-E 3.1.3.1.19",
+  "tags": ["cdma2000"],
+  "parts": {"pi": {"sequence": "cdma2000_pn_i", "length": 32767}, "pq": {"sequence": "cdma2000_pn_q", "length": 32767}},
+  "length": 32768,
+  "let": {"k": "(n + 14) % 32767", "ci": "choose(n == 32767, 1, pi[k])", "cq": "choose(n == 32767, 1, pq[k])"},
+  "symbols": "ci",
+  "imag": "cq"
+}

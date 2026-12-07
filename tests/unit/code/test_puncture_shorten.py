@@ -137,6 +137,23 @@ def test_refusals(extra, why):
     with pytest.raises(ValueError, match=why):
         serial.init("c", {**H15, **extra})
 
+@pytest.mark.parametrize("keys,listed", [
+    ({"shorten": {"tail": 2}}, {"shorten": [2, 3]}), ({"shorten": {"head": 2}}, {"shorten": 2}),
+    ({"puncture": {"tail": 2}}, {"puncture": [5, 6]}), ({"puncture": {"head": 1}}, {"puncture": [0]}),
+    ({"shorten": {"tail": 1}, "puncture": {"tail": 1}}, {"shorten": [3], "puncture": [-1]})])
+def test_head_and_tail_counts_are_the_lists_they_name(rng, keys, listed):
+    a = serial.init("a", {**H15, **keys}).encoder
+    b = serial.init("b", {**H15, **listed}).encoder
+    assert (a.num, a.den) == (b.num, b.den)
+    u = messages(rng, a.num, 20).reshape(-1)
+    assert np.array_equal(a.encode(u), b.encode(u))
+
+@pytest.mark.parametrize("extra,why", [({"puncture": {"tail": 8}}, "count of 0"), ({"puncture": {"tail": 1, "head": 1}}, "one of"),
+                                       ({"shorten": {"tail": 4}}, "message bits"), ({"shorten": {"tail": -1}}, "count of 0")])
+def test_head_and_tail_refusals(extra, why):
+    with pytest.raises(ValueError, match=why):
+        serial.init("c", {**H15, **extra})
+
 def test_shorten_needs_a_systematic_code():
     with pytest.raises(ValueError, match="symbols"):
         serial.init("r", {"base": "block", "type": "rs", "n": 20, "k": 12, "shorten": 2})

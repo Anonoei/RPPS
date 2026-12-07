@@ -1,0 +1,25 @@
+{
+  "type": "link",
+  "comment": [
+    "Bluetooth EDR extended synchronous payload (2-EV3, 3-EV3, 2-EV5, 3-EV5, Core spec Vol 2 Part B 6.5.3):",
+    "`bytes` bytes of data and the CRC-16 over them from the master's UAP, no payload header, every byte least",
+    "significant bit first. The length is set when the link is, so a receiver tries each and the CRC says which"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.5.3, 6.6.1, 7.1",
+  "tags": ["bluetooth"],
+  "params": {
+    "uap": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the master's UAP (the CRC's start)"},
+    "bytes": {
+      "default": 30,
+      "type": "int",
+      "min": 0,
+      "max": 540,
+      "comment": "data bytes (2-EV3 up to 60, 3-EV3 90, 2-EV5 360, 3-EV5 540)"
+    }
+  },
+  "order": "lsb",
+  "payload_order": "lsb",
+  "fields": [],
+  "payload": {"expr": "8*bytes"},
+  "fcs": {"crc": "crc16_bt", "args": {"init": {"param": "uap"}}, "over": "payload"}
+}

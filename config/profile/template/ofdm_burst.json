@@ -1,0 +1,38 @@
+{
+  "comment": [
+    "A starting point for an OFDM packet radio (`python -m rpps new profile/<family>/<mode> --template ofdm_burst`),",
+    "and a profile that works as it is: bursts cut from the capture, the carrier offset and timing from the training",
+    "symbol sent twice (the map's symbols 0 and 1), the channel from it and the pilots, the data cells in QPSK, then a",
+    "link header: length, payload, CRC-16. Change, in this order: the resource map (`ofdm/template/ofdm_burst`:",
+    "FFT size, prefix, carriers, training values, pilots), `requires`, the `symbol constellation` step (and an",
+    "interleaver and code between it and the header, if the standard has them), the header definition, then",
+    "`loopback`. Run `python -m rpps check <it> --loopback`, and `python -m rpps trace <it> --loopback` when a step",
+    "gives nothing"
+  ],
+  "ref": "docs/contributing.md (A standard, start to finish)",
+  "tags": ["template"],
+  "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
+  "requires": {"baud": "312.5e3", "Fs": "20e6", "bw": "16.6e6", "min_bw": "bw/4", "min_samples": "Fs*100e-6"},
+  "loopback": {"bytes": 40, "frames": 1},
+  "steps": [
+    {"sync": "burst", "factor": {"param": "factor"}, "win": 80, "tail": 80, "min_s": 2e-05, "settle": 64},
+    {
+      "sync": "preamble",
+      "id": "ltf",
+      "name": "ltf",
+      "map": "template/ofdm_burst",
+      "symbols": [0, 1],
+      "repeat": 64,
+      "window": 64,
+      "search": 600,
+      "gate": 0.4,
+      "correct": true
+    },
+    {"wave": "ofdm", "map": "template/ofdm_burst", "back": 4},
+    {"sync": "pilots", "map": "template/ofdm_burst", "span": [-4, 14]},
+    {"symbol": "carriers", "map": "template/ofdm_burst"},
+    {"symbol": "constellation", "name": "psk/qpsk"},
+    {"code": "uncoded"},
+    {"link": "header", "id": "pdu", "name": "template_pdu"}
+  ]
+}

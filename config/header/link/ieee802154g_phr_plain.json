@@ -1,0 +1,19 @@
+{
+  "type": "link",
+  "comment": [
+    "IEEE 802.15.4g MR-FSK PHY header: mode switch, two reserved bits, the FCS type (0: four octets, 1:",
+    "two), data whitening (set: the PSDU is whitened with PN9), the PSDU's length in octets (11 bits), most",
+    "significant bit first; then the PSDU (the MAC frame with its FCS), not whitened.",
+    "The FCS is the MAC's, inside the PSDU: a capture hands it to Wireshark"
+  ],
+  "ref": "IEEE 802.15.4-2020 20.2.2, 20.2.3",
+  "tags": ["ieee-802.15.4g"],
+  "fields": [
+    {"name": "mode_switch", "bits": 1},
+    {"name": "reserved", "bits": 2},
+    {"name": "fcs_type", "bits": 1, "enum": {"0": "4-octet FCS", "1": "2-octet FCS"}},
+    {"name": "whitening", "bits": 1, "tx": "0"},
+    {"name": "frame_length", "bits": 11, "tx": "bits//8"}
+  ],
+  "payload": "frame_length*8"
+}

@@ -1,0 +1,41 @@
+{
+  "extends": "gps/cnav_l5",
+  "comment": [
+    "GPS L5 civil navigation messages of one satellite from complex samples:",
+    "the I5-code found over delay and Doppler (pattern/gps_l5i), delay and frequency tracked and each 1 ms period",
+    "despread (rpps.sync.PatternTrack), then the message as profile gps/cnav_l5 receives it.",
+    "The capture is at sps x 10.23 MHz (20.46 MS/s at 2), the carrier within `doppler` of 0. One satellite a runner"
+  ],
+  "params": {
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 63, "comment": "satellite PRN signal number"},
+    "sps": {"default": 2, "type": "int", "min": 1, "comment": "samples per chip"},
+    "doppler": {"default": 6000.0, "type": "float", "min": 0, "comment": "carrier searched within +-doppler Hz"},
+    "carrier": {
+      "default": 1176450000.0,
+      "type": "float",
+      "min": 1,
+      "identify": false,
+      "comment": "L5, for the code rate"
+    },
+    "periods": {
+      "default": 10,
+      "type": "int",
+      "min": 1,
+      "identify": false,
+      "comment": "code periods the search adds up"
+    }
+  },
+  "requires": {"baud": "10230000", "Fs": "baud*sps", "bw": "20.46e6", "min_samples": "Fs*30"},
+  "steps": {
+    "+start": [
+      {
+        "sync": "follow",
+        "sequence": "pattern/gps_l5i",
+        "args": {"prn": {"param": "prn"}, "sps": {"param": "sps"}, "periods": {"param": "periods"}},
+        "freq": {"param": "doppler"},
+        "carrier": {"param": "carrier"},
+        "sps": 1
+      }
+    ]
+  }
+}

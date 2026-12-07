@@ -113,3 +113,107 @@ def test_transmit():
     assert np.abs(np.sum(got*want.conj(), axis=1)).min() > 127.9
     x = np.concatenate((y, np.zeros(600))) + 0.1*(rng.standard_normal(len(y) + 600) + 1j*rng.standard_normal(len(y) + 600))
     assert [m.payload for m in receive(x.astype(np.complex64), 7)] == [payload]
+
+# ---- the explicit header: an encoder written here from gr-lora_sdr (header, add_crc, hamming_enc, interleaver)
+
+def crc_nibbles(payload):
+    crc = 0
+    for byte in payload[:-2]:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021 if crc & 0x8000 else crc << 1) & 0xFFFF
+    crc ^= payload[-1] ^ (payload[-2] << 8)
+    return [crc & 15, crc >> 4 & 15, crc >> 8 & 15, crc >> 12]
+
+def header_nibbles(length, cr, has_crc):
+    h = [length >> 4, length & 15, (cr << 1) | has_crc]
+    b = lambda i, m: int((h[i] & m) != 0)
+    c4 = b(0, 8) ^ b(0, 4) ^ b(0, 2) ^ b(0, 1)
+    c3 = b(0, 8) ^ b(1, 8) ^ b(1, 4) ^ b(1, 2) ^ b(2, 1)
+    c2 = b(0, 4) ^ b(1, 8) ^ b(1, 1) ^ b(2, 8) ^ b(2, 2)
+    c1 = b(0, 2) ^ b(1, 4) ^ b(1, 1) ^ b(2, 4) ^ b(2, 2) ^ b(2, 1)
+    c0 = b(0, 1) ^ b(1, 2) ^ b(2, 8) ^ b(2, 4) ^ b(2, 2) ^ b(2, 1)
+    return h + [c4, c3 << 3 | c2 << 2 | c1 << 1 | c0]
+
+def codeword(nibble, cr):
+    d = [(nibble >> i) & 1 for i in range(4)]
+    if cr == 1:
+        return d + [d[0] ^ d[1] ^ d[2] ^ d[3]]
+    return (d + [d[0] ^ d[1] ^ d[2], d[1] ^ d[2] ^ d[3], d[0] ^ d[1] ^ d[3], d[0] ^ d[2] ^ d[3]])[:4 + cr]
+
+def explicit_symbols(payload, sf, cr, has_crc, ldro):
+    white = [b ^ w for b, w in zip(payload, whitening(len(payload)))]
+    nibbles = header_nibbles(len(payload), cr, has_crc) + [v for b in white for v in (b & 15, b >> 4)]
+    if has_crc:
+        nibbles += crc_nibbles(list(payload))
+    out, at, first = [], 0, True
+    while at < len(nibbles):
+        reduced = first or ldro
+        s, k = sf - 2*reduced, 4 if first else cr
+        words = [codeword(n, k) for n in nibbles[at:at + s]]
+        words += [[0]*(4 + k)]*(s - len(words))
+        at += s
+        for i in range(4 + k):
+            bits = [words[(i - j - 1) % s][i] for j in range(s)]
+            if reduced:
+                bits += [sum(bits) % 2, 0]
+            v = int("".join(map(str, bits)), 2)
+            gray, shift = v, 1
+            while v >> shift:
+                gray ^= v >> shift
+                shift += 1
+            out.append((gray + 1) % (1 << sf))
+        first = False
+    return out
+
+def explicit_capture(seed, sf, length, cr, has_crc, ldro, snr=20.0):
+    rng = np.random.default_rng(seed)
+    payload = bytes(rng.integers(0, 256, length).tolist())
+    up = symbol(0, sf)
+    head = [up]*8 + [symbol(8, sf), symbol(16, sf), up.conj(), up.conj(), up[:len(up)//4].conj()]
+    w = np.concatenate(head + [symbol(s, sf) for s in explicit_symbols(payload, sf, cr, has_crc, ldro)] + [np.zeros(64)])
+    n = 300 + len(w) + 80*(1 << sf) # (the search reads `max_length` bytes of frame: noise to fill it)
+    x = 10**(-snr/20)*(rng.standard_normal(n) + 1j*rng.standard_normal(n))/np.sqrt(2)
+    x[300:300 + len(w)] += w
+    return x.astype(np.complex64), payload
+
+def receive_explicit(x, sf, cuts=None, **params):
+    rx, st, messages, i = rp.profile.load("lora/explicit", sf=sf, **params).rx(), None, [], 0
+    sizes = [len(x)] if cuts is None else [cuts]*(len(x)//cuts) + [len(x) % cuts]
+    for k, n in enumerate(sizes):
+        d = rp.Data(x[i:i + n], Fs=BW, stream=st, flush=k == len(sizes) - 1)
+        st, i = d.stream, i + n
+        rx(d)
+        messages += rx.take_messages()
+    return messages
+
+@pytest.mark.parametrize("sf, cr, has_crc, ldro, length", [(7, 4, 1, 0, 16), (7, 1, 0, 0, 9), (8, 2, 1, 0, 12), (9, 3, 1, 0, 20),
+                                                        (7, 4, 1, 1, 10), (10, 4, 0, 1, 7),
+                                                        pytest.param(12, 1, 1, 0, 6, marks=pytest.mark.slow)])
+def test_explicit_frames(sf, cr, has_crc, ldro, length):
+    x, payload = explicit_capture(sf*100 + cr, sf, length, cr, has_crc, ldro)
+    got = receive_explicit(x, sf, ldro=ldro, max_length=24)
+    assert [m.payload for m in got if m.payload is not None and len(m.payload)] == [payload], got
+
+def test_explicit_in_blocks_and_noise():
+    """Cut anywhere, the frames come out the same; in noise 10 dB below the signal (SF7) the header and payload hold"""
+    x, payload = explicit_capture(5, 7, 14, 2, 1, 0)
+    a = receive_explicit(x, 7, max_length=24)
+    b = receive_explicit(x, 7, cuts=777, max_length=24)
+    assert [m.payload for m in a] == [payload] == [m.payload for m in b]
+    good = 0
+    for seed in range(4):
+        y, payload = explicit_capture(seed, 7, 14, 4, 1, 0, snr=-4.0)
+        good += [m.payload for m in receive_explicit(y, 7, max_length=24) if m.crc_ok] == [payload]
+    assert good >= 3
+
+def test_a_corrupt_payload_fails_its_crc():
+    """Two symbols of one block wrong: two bit errors in each codeword, past what 4/8 corrects"""
+    x, payload = explicit_capture(9, 7, 12, 4, 1, 0)
+    syms = explicit_symbols(payload, 7, 4, 1, 0)
+    w = x.copy()
+    for k in (9, 10):
+        at = 300 + 1568 + 128*k
+        w[at:at + 128] += symbol((syms[k] + 37) % 128, 7) - symbol(syms[k], 7)
+    got = receive_explicit(w, 7, max_length=24)
+    assert got and not any(m.crc_ok and m.payload == payload for m in got)

@@ -1,0 +1,118 @@
+{
+  "comment": [
+    "Bluetooth BR (1 Mb/s) ACL packets of one, three or five slots, `packet` DH1, DH3, DH5 (no FEC on the payload) or",
+    "DM1, DM3, DM5 (its rate 2/3 FEC) or AUX1 (test mode: no CRC, so a length is accepted where the payload header",
+    "says it): the access code and header as btbr/header, then the payload header, data and CRC-16 over it, all",
+    "whitened with the master clock's CLK6-1 (`clk`, which a payload's CRC makes worth knowing:",
+    "the header alone checks under the clock and its complement).",
+    "The payload's length is in its header, after the header's decode, so each length the packet type allows is tried",
+    "and the one whose CRC checks gives the packet. `uap` starts the HEC and the CRC. Out come the packets:",
+    "the header's fields and the payload's (`payload.l_ch`, `payload.length`, `payload.data`;",
+    "the multi-slot payload header's length is `payload.length_low` + 32 `payload.length_high`).",
+    "Transmitting sends `bytes` of data"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.3, 6.4, 6.6, 7.1.1, 7.2, 7.4, 7.5",
+  "tags": ["bluetooth"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per bit (4 MS/s: 4)"},
+    "lap": {
+      "default": 10390323,
+      "type": "int",
+      "min": 0,
+      "max": 16777215,
+      "comment": "the piconet master's LAP (0x9E8B33 is the general inquiry access code)"
+    },
+    "uap": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 255,
+      "comment": "the master's UAP (0 for the inquiry access codes' DCI)"
+    },
+    "rate": {"default": 1000000.0, "type": "float", "choices": [1000000.0], "comment": "bit/s"},
+    "clk": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 63,
+      "comment": "the master clock's CLK6-1, the whitening's seed"
+    },
+    "bytes": {
+      "default": 5,
+      "type": "int",
+      "min": 0,
+      "max": 339,
+      "identify": false,
+      "comment": "data bytes transmitted (a receiver tries every length)"
+    },
+    "packet": {
+      "default": "dh1",
+      "type": "str",
+      "choices": ["dh1", "dm1", "dh3", "dm3", "dh5", "dm5", "aux1"],
+      "comment": "the ACL packet type"
+    }
+  },
+  "derive": {
+    "pn": "bitrev(0x3F2A33DD69B121C1, 64)",
+    "x": "lap | ((19 if (lap >> 23) & 1 else 44) << 24)",
+    "xt": "x ^ (pn >> 34)",
+    "s": "((xt << 34) | gf2mod(xt << 34, 0x585713DA9)) ^ pn",
+    "access": "((10 if s & 1 else 5) << 68) | (bitrev(s, 64) << 4) | (5 if (s >> 63) & 1 else 10)",
+    "tail": "access & 0xFFFFFFFFFFFFFFFFF",
+    "slots": "1 if packet in ['dh1', 'dm1', 'aux1'] else (3 if packet in ['dh3', 'dm3'] else 5)",
+    "fec": "1 if packet in ['dm1', 'dm3', 'dm5'] else 0",
+    "hdr": "1 if slots == 1 else 2",
+    "limit": "27 if packet == 'dh1' else (29 if packet == 'aux1' else (17 if packet == 'dm1' else (183 if packet == 'dh3' else (121 if packet == 'dm3' else (339 if packet == 'dh5' else 224)))))",
+    "ptype": "9 if packet == 'aux1' else (4 if packet == 'dh1' else (3 if packet == 'dm1' else (11 if packet == 'dh3' else (10 if packet == 'dm3' else (15 if packet == 'dh5' else 14)))))",
+    "cb": "0 if packet == 'aux1' else 16"
+  },
+  "requires": {"baud": "1e6", "Fs": "baud*sps", "bw": "2e6", "min_bw": "bw/4", "min_samples": "Fs*300e-6"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
+    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.0003},
+    {"wave": "fm", "h": 0.32, "sps": {"param": "sps"}},
+    {
+      "sync": "preamble",
+      "id": "ac_wave",
+      "name": "ac_wave",
+      "gate": 0.3,
+      "search": 400,
+      "correct": true,
+      "word": {"expr": "access"},
+      "bits": 72
+    },
+    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "ac_wave"},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"sync": "delimit", "id": "ac", "errors": 6, "keep": true, "word": {"expr": "tail"}, "bits": 68},
+    {"code": "marker", "id": "sync", "word": {"expr": "tail"}, "bits": 68},
+    {
+      "code": "try",
+      "id": "acl",
+      "frame": {"expr": "54 + (15*((8*(hdr + limit) + cb + 9)//10) if fec == 1 else 8*(hdr + limit) + cb)"},
+      "partial": true,
+      "tx": {"param": "bytes"},
+      "steps": [
+        {
+          "code": "block",
+          "name": {"expr": "'concat/bt_br_dm' if fec == 1 else 'concat/bt_br_acl'"},
+          "args": {"bits": {"hcalc": "bits"}}
+        },
+        {"code": "scramble", "name": "additive/bt_whiten", "args": {"clk": {"param": "clk"}}},
+        {
+          "link": "header",
+          "name": {"expr": "'bt_br_aux1' if packet == 'aux1' else ('bt_br_dh1' if hdr == 1 else 'bt_br_acl_long')"},
+          "args": {"uap": {"param": "uap"}, "bytes": {"hyp": "n"}, "ptype": {"param": "ptype"}}
+        }
+      ],
+      "each": {
+        "n": {"range": [0, {"expr": "limit + 1"}]},
+        "hdr": [{"param": "hdr"}],
+        "fec": [{"param": "fec"}],
+        "cb": [{"param": "cb"}]
+      },
+      "calc": {"bits": "8*(hdr + n) + cb", "slice": "[0, 54 + (15*((bits + 9)//10) if fec == 1 else bits)]"}
+    }
+  ],
+  "loopback": {"bytes": 5, "frames": 3, "params": {"bytes": 5}}
+}

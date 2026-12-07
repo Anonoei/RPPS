@@ -1,0 +1,15 @@
+{
+  "type": "crc",
+  "comment": [
+    "DECT R-CRC: g(x) = x^16 + x^10 + x^8 + x^7 + x^3 + 1 over the A-field's 48 bits, the last check bit inverted"
+  ],
+  "ref": "ETSI EN 300 175-3 6.2.5.2",
+  "tags": ["dect"],
+  "width": 16,
+  "poly": "0x0589",
+  "init": "0x0",
+  "refin": false,
+  "refout": false,
+  "xorout": "0x1",
+  "check": "0x7e"
+}

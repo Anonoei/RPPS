@@ -16,6 +16,8 @@ CHECK = {
 @pytest.mark.parametrize("name", rp.link.ls()["crc"])
 def test_crc_loads_and_self_checks(name):
     crc = rp.link.load(f"crc/{name}").encoder # A wrong definition raises on load (its own check value)
+    if crc.check is None:
+        pytest.skip("a CRC with a parameter has no one check value")
     assert crc.compute(b"123456789") == crc.check
 
 @pytest.mark.parametrize("name,value", CHECK.items())
@@ -26,7 +28,7 @@ def test_crc_catalogue_values(name, value):
 @pytest.mark.parametrize("n", [8*40, 37, 1])
 def test_crc_append_and_detect(name, n, rng):
     crc = rp.link.load(f"crc/{name}").encoder
-    if isinstance(crc, rp.link.checksum) and n % 8:
+    if isinstance(crc, (rp.link.checksum, rp.link.check.composite)) and n % 8:
         pytest.skip("a checksum is over whole bytes")
     msg = bits(rng, n)
     coded = crc.encode(msg)
@@ -34,7 +36,7 @@ def test_crc_append_and_detect(name, n, rng):
     out, status = crc.decode(coded, status=True)
     assert np.array_equal(out, msg) and status[0] == 0
     bad = coded.copy()
-    bad[min(17, len(bad) - 1)] ^= True
+    bad[min(3 if getattr(crc, "taps", None) else 17, len(bad) - 1)] ^= True # (a parity check covers only the bits it taps)
     assert crc.decode(bad, status=True)[1][0] == -1
 
 def _serial(bits, width, poly, init=0, xorout=0):

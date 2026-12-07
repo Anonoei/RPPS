@@ -1,0 +1,16 @@
+{
+  "type": "crc",
+  "comment": [
+    "CRC-30 of the cdma2000 Sync Channel and other common channels' PDUs (3GPP2 C.S0004-E 2.1.1.5.1.2):",
+    "x^30 + x^29 + x^21 + x^20 + x^15 + x^13 + x^12 + x^11 + x^8 + x^7 + x^6 + x^2 + x + 1, the register started at",
+    "all ones and the remainder sent inverted"
+  ],
+  "ref": "3GPP2 C.S0004-E 2.1.1.5.1.2",
+  "tags": ["cdma2000"],
+  "width": 30,
+  "poly": "0x2030b9c7",
+  "init": "0x3fffffff",
+  "refin": false,
+  "refout": false,
+  "xorout": "0x3fffffff"
+}

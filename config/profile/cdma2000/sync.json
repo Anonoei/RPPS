@@ -1,0 +1,58 @@
+{
+  "comment": [
+    "cdma2000 forward link (3GPP2 C.S0002-E), the Sync Channel of one carrier (1.2288 Mchip/s, spreading rate 1) and",
+    "so the cell's pilot timing: the capture is filtered by the standard's baseband filter (4 samples a chip);",
+    "the pilot, the pilot PN sequence (the same 32768 chips, 26.67 ms, for every base station, each at its own offset",
+    "of 64 chips), finds the frame and the channel, the carrier offset searched;",
+    "the chips are descrambled, spread by Walsh 32 (four times 64 chips a symbol), BPSK, de-interleaved (128 symbols,",
+    "bit reversal), halved (each code symbol was sent twice) and Viterbi decoded (K=9 rate 1/2, one running code, no",
+    "tail). A frame is 32 bits: a start-of-message bit, then 31 of a message capsule, MSG_LENGTH first;",
+    "the capsule that passes its CRC-30 is the Sync Channel Message:",
+    "protocol revision, system and network ids, the base station's pilot PN offset and the system time. One path.",
+    "Receive only"
+  ],
+  "ref": "3GPP2 C.S0002-E 3.1.3.3, 3GPP2 C.S0004-E 2.1.1.5, 3GPP2 C.S0005-E 3.7.2.3.2.26",
+  "tags": ["cdma2000"],
+  "params": {
+    "sps": {"default": 4, "type": "int", "comment": "samples a chip (4: 4.9152 MS/s, what the baseband filter is for)"}
+  },
+  "requires": {"baud": "1.2288e6", "Fs": "baud*sps", "bw": "1.5e6", "min_samples": "Fs*0.12"},
+  "steps": [
+    {"signal": "filter", "id": "baseband", "name": "fir/taps/cdma2000_baseband"},
+    {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 2000, "gate": 0, "clock": false},
+    {
+      "sync": "frame",
+      "id": "frame",
+      "sequence": "cdma2000_pn",
+      "length": 32768,
+      "threshold": 0.1,
+      "search": 0.006,
+      "segments": 384
+    },
+    {"symbol": "scramble", "id": "descramble", "sequence": "cdma2000_pn"},
+    {"symbol": "spread", "id": "despread", "sequence": "cdma2000_sync_walsh"},
+    {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R000"},
+    {"code": "interleave", "id": "deinterleave", "name": "block/cdma2000_sync"},
+    {"code": "block", "id": "halve", "name": "repeat/2"},
+    {"code": "conv", "id": "viterbi", "name": "k9_753_561/1_2"},
+    {"code": "take", "id": "som", "every": 32, "first": 1, "count": 31},
+    {
+      "code": "try",
+      "id": "capsule",
+      "frame": 496,
+      "hypotheses": [
+        {"slice": [0, 496], "frame": 0},
+        {"slice": [31, 496], "frame": 1},
+        {"slice": [62, 496], "frame": 2},
+        {"slice": [93, 496], "frame": 3},
+        {"slice": [124, 496], "frame": 4},
+        {"slice": [155, 496], "frame": 5},
+        {"slice": [186, 496], "frame": 6},
+        {"slice": [217, 496], "frame": 7},
+        {"slice": [248, 496], "frame": 8}
+      ],
+      "all": true,
+      "steps": [{"link": "header", "name": "cdma2000_sync"}]
+    }
+  ]
+}

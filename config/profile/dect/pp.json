@@ -1,0 +1,12 @@
+{
+  "extends": "rfp",
+  "comment": [
+    "DECT portable part (PP) transmissions: the RFP's packets with the inverted S-field (a 0 the higher frequency of",
+    "the preamble's first bit)"
+  ],
+  "steps": {
+    "sync_wave": {"sequence": "dect_pp_sync"},
+    "s_field": {"sequence": "dect_pp_sync"},
+    "start": {"sequence": "dect_pp_sync"}
+  }
+}

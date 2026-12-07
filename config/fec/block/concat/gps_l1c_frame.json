@@ -1,0 +1,17 @@
+{
+  "type": "concat",
+  "comment": [
+    "GPS L1C CNAV-2 frame of 1800 symbols (IS-GPS-800 3.2.3): the 9-bit TOI as BCH (51, 8) (subframe 1:",
+    "52 symbols), the 600 bits of subframe 2 and the 274 of subframe 3 each LDPC coded (1200 and 548 symbols), the",
+    "last 1748 symbols block interleaved (written row by row into 38 rows of 46 columns, sent column by column,",
+    "3.2.3.5). The message is the three in order: 9 + 600 + 274 bits, the CRCs in the subframes' last 24 bits"
+  ],
+  "ref": "IS-GPS-800J 3.2.3",
+  "tags": ["gps"],
+  "parts": [
+    {"code": "block/linear/gps_l1c_toi"},
+    {"code": "block/ldpc/gps_l1c_sf2"},
+    {"code": "block/ldpc/gps_l1c_sf3"}
+  ],
+  "layout": {"each": "i if i < 52 else 52 + ((i - 52) % 46)*38 + (i - 52)//46", "n": 1800}
+}

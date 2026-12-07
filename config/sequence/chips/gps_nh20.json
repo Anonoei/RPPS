@@ -1,0 +1,11 @@
+{
+  "type": "chips",
+  "comment": [
+    "GPS L5 20-bit Neuman-Hofman code, clocked at 1 kHz, a 1 is -1 (a 0 symbol is 00000100110101001110;",
+    "IS-GPS-705 3.3.2.3)"
+  ],
+  "ref": "IS-GPS-705J 3.3.2.3",
+  "tags": ["gps"],
+  "rate": 1000.0,
+  "chips": [1, 1, 1, 1, 1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, -1, -1, -1, 1]
+}

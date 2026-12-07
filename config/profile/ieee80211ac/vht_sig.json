@@ -1,0 +1,115 @@
+{
+  "comment": [
+    "IEEE 802.11ac VHT PPDUs' headers, 20 MHz at 20 MS/s (any bandwidth's:",
+    "the legacy fields and VHT-SIG-A are sent in each 20 MHz of it, so one 20 MHz channel of an 80 MHz PPDU reads):",
+    "each burst found and synchronised by the legacy training fields, then L-SIG and VHT-SIG-A (two symbols, BPSK then",
+    "BPSK turned 90 degrees, BPSK 1/2 code, CRC-8) read. A burst whose VHT-SIG-A reads is a VHT PPDU:",
+    "its bandwidth, streams, guard interval, coding and MCS are the message's fields;",
+    "a failed one is something else (a legacy or HT burst: `ieee80211n/ht_mixed`). The data is not read. Receive only"
+  ],
+  "ref": "IEEE 802.11ac-2013 22.3.8.3",
+  "tags": ["ieee-802.11ac", "ieee-802.11a"],
+  "params": {
+    "factor": {"default": 3.0, "comment": "a burst's power over the noise floor"},
+    "antennas": {
+      "default": 1,
+      "type": "int",
+      "min": 1,
+      "max": 16,
+      "comment": "receive antennas the input has: streams up to that many are read"
+    }
+  },
+  "requires": {
+    "baud": "312.5e3",
+    "Fs": "20e6",
+    "bw": "17.8e6",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*100e-6",
+    "comment": "baud: the subcarrier spacing"
+  },
+  "steps": [
+    {"sync": "burst", "factor": {"param": "factor"}, "win": 80, "tail": 80, "min_s": 2e-05, "settle": 64},
+    {
+      "sync": "preamble",
+      "id": "stf",
+      "name": "stf",
+      "repeat": 16,
+      "window": 96,
+      "search": 600,
+      "gate": 0.5,
+      "offset": -64,
+      "correct": true
+    },
+    {
+      "sync": "preamble",
+      "id": "ltf",
+      "name": "ltf",
+      "map": "ieee80211a/20mhz",
+      "symbols": [1, 2],
+      "repeat": 64,
+      "window": 64,
+      "search": 600,
+      "gate": 0.4,
+      "correct": true
+    },
+    {
+      "branch": "fields",
+      "frame": 131072,
+      "take": {"lsig": [[0, 400]], "vhtsig": [[0, 560]]},
+      "order": ["lsig", "vhtsig"],
+      "branches": {
+        "lsig": [
+          {"wave": "ofdm", "id": "lsig_ofdm", "map": "ieee80211a/20mhz", "args": {"signal_data": 1}, "back": 4},
+          {
+            "sync": "ports",
+            "id": "lsig_ch",
+            "map": "ieee80211a/20mhz",
+            "args": {"signal_data": 1},
+            "ports": 1,
+            "span": [-8, 14]
+          },
+          {
+            "symbol": "port_carriers",
+            "id": "lsig_cells",
+            "map": "ieee80211a/20mhz",
+            "args": {"signal_data": 1},
+            "ports": 1
+          },
+          {"sync": "spatial", "id": "lsig_eq", "method": "zf"},
+          {"symbol": "constellation", "id": "lsig_map", "name": "psk/bpsk", "mapping": "R180"},
+          {"code": "interleave", "id": "lsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "conv", "id": "lsig_conv", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
+        ],
+        "vhtsig": [
+          {"wave": "ofdm", "id": "vhtsig_ofdm", "map": "ieee80211a/20mhz", "args": {"signal_data": 0}, "back": 4},
+          {
+            "sync": "ports",
+            "id": "vhtsig_ch",
+            "map": "ieee80211a/20mhz",
+            "args": {"signal_data": 0},
+            "ports": 1,
+            "span": [-8, 14]
+          },
+          {
+            "symbol": "port_carriers",
+            "id": "vhtsig_cells",
+            "map": "ieee80211a/20mhz",
+            "args": {"signal_data": 0},
+            "ports": 1
+          },
+          {"sync": "spatial", "id": "vhtsig_eq", "method": "zf"},
+          {
+            "symbol": "scramble",
+            "id": "vhtsig_turn",
+            "phases": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90]
+          },
+          {"symbol": "constellation", "id": "vhtsig_map", "name": "psk/bpsk", "mapping": "R180"},
+          {"code": "interleave", "id": "vhtsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "conv", "id": "vhtsig_conv", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "vhtsiga", "name": "ieee80211ac_vhtsiga", "publish": ["failed"]}
+        ]
+      }
+    }
+  ]
+}

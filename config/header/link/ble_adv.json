@@ -43,6 +43,61 @@
       ]
     },
     {
+      "name": "adv_a",
+      "type": "bytes",
+      "bytes": 6,
+      "reverse": true,
+      "if": "type == 5",
+      "comment": "AdvA of a CONNECT_IND (the initiator's InitA is the field before)"
+    },
+    {
+      "name": "access_address",
+      "bits": 32,
+      "endian": "little",
+      "if": "type == 5",
+      "comment": "the connection's access address: ble/data's `aa`"
+    },
+    {
+      "name": "crc_init",
+      "bits": 24,
+      "endian": "little",
+      "if": "type == 5",
+      "comment": "the connection's CRCInit: ble/data's `crc_init`"
+    },
+    {"name": "win_size", "bits": 8, "if": "type == 5", "comment": "transmit window size, 1.25 ms units"},
+    {
+      "name": "win_offset",
+      "bits": 16,
+      "endian": "little",
+      "if": "type == 5",
+      "comment": "transmit window offset, 1.25 ms units"
+    },
+    {
+      "name": "interval",
+      "bits": 16,
+      "endian": "little",
+      "if": "type == 5",
+      "comment": "connection interval, 1.25 ms units"
+    },
+    {"name": "latency", "bits": 16, "endian": "little", "if": "type == 5"},
+    {
+      "name": "timeout",
+      "bits": 16,
+      "endian": "little",
+      "if": "type == 5",
+      "comment": "supervision timeout, 10 ms units"
+    },
+    {
+      "name": "channel_map",
+      "type": "bytes",
+      "bytes": 5,
+      "reverse": true,
+      "if": "type == 5",
+      "comment": "used data channels, channel 0 the least significant bit"
+    },
+    {"name": "sca", "bits": 3, "if": "type == 5", "comment": "sleep clock accuracy class"},
+    {"name": "hop", "bits": 5, "if": "type == 5", "comment": "channel selection algorithm 1's hop increment (5 to 16)"},
+    {
       "name": "ad",
       "repeat": "*",
       "if": "type == 0 or type == 2 or type == 4 or type == 6",

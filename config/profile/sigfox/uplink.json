@@ -1,0 +1,73 @@
+{
+  "comment": [
+    "Sigfox uplink (the radio protocol, as reverse engineered and checked against the network):",
+    "DBPSK at 100 (Europe) or 600 baud (the Americas, Asia), a 20-bit preamble (1010 five times), a 12-bit frame type,",
+    "the packet (flags, sequence number, device ID, payload, MAC tag) and a CRC-16.",
+    "One transmission, or its replicas (the second and third transmissions:",
+    "the frame after its type through a rate-one convolutional code, X^2 + 1 and X^2 + X + 1):",
+    "each class of length and each transmission is tried, and the one whose CRC and frame type agree gives the packet.",
+    "The MAC is shown, not checked (it needs the device's key).",
+    "Each frame is a message carrying the device ID, the sequence number and the payload. Receive only.",
+    "The capture is one 100 Hz or 600 Hz channel at `sps` samples per symbol:",
+    "find the carrier first (`rpps monitor` cuts one out), its frequency offset is estimated here"
+  ],
+  "ref": "Jeija/renard-spec (Sigfox radio protocol, reverse engineered); ETSI TR 103 435 V1.1.1; IETF draft-zuniga-lpwan-sigfox-system-description",
+  "tags": ["sigfox"],
+  "params": {
+    "sps": {"default": 8, "type": "int", "comment": "samples per symbol"},
+    "rate": {
+      "default": 100.0,
+      "type": "float",
+      "choices": [100.0, 600.0],
+      "comment": "baud (100: Europe, 600: the Americas and Asia)"
+    }
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "rate*2", "min_bw": "bw/4", "min_samples": "Fs*0.2"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "0.75*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
+    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.1, "max_s": 3.0, "gap_s": 0.05, "lead": 24},
+    {
+      "sync": "preamble",
+      "id": "training",
+      "name": "training",
+      "repeat": {"expr": "4*sps"},
+      "window": {"expr": "12*sps"},
+      "search": {"expr": "40*sps"},
+      "gate": 0.5,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "rect/symbol", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"sync": "carrier", "method": "costas", "order": 2, "bw": 0.2},
+    {"symbol": "constellation", "name": "bpsk"},
+    {"code": "line", "name": "nrzi"},
+    {"sync": "delimit", "id": "pre", "sequence": "sigfox_ul_preamble", "errors": 2, "keep": true},
+    {"code": "marker", "id": "start", "sequence": "sigfox_ul_preamble"},
+    {
+      "code": "try",
+      "id": "uplink",
+      "frame": 188,
+      "partial": true,
+      "each": {"cls": [0, 1, 2, 3, 4], "replica": [0, 1, 2]},
+      "calc": {
+        "ftype": "[[0x06b, 0x6e0, 0x034], [0x08d, 0x0d2, 0x302], [0x35f, 0x598, 0x5a3], [0x611, 0x6bf, 0x72c], [0x94c, 0x971, 0x997]][cls][replica]",
+        "slice": "[0, 28 + 8*[8, 9, 12, 16, 20][cls]]"
+      },
+      "steps": [
+        {"code": "conv", "name": {"hcalc": "'sigfox_replica_%d' % replica"}},
+        {"link": "header", "name": "sigfox_ul", "args": {"ftype": {"hyp": "ftype"}}}
+      ]
+    }
+  ],
+  "controls": {"pre": {"drive": {"start": {"frame": "frame"}}}},
+  "defaults": {
+    "timing": {
+      "method": "oerder_meyr",
+      "comment": "one window over a transmission, no gate: the phase alone",
+      "min_symbols": 64,
+      "window": 0,
+      "clock": false,
+      "gate": 0
+    }
+  }
+}

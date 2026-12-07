@@ -224,7 +224,7 @@ def _data(kind, n, rng):
         raise ConfigError(f"loopback data is random, ts or text, not {kind!r}")
     return np.unpackbits(x)[:n].astype(bool)
 
-def _send(name, params, spec, baud):
+def send(name, params, spec, baud):
     """(the transmitted blocks, the bits sent, in the runs a receiver gives back)"""
     rng = np.random.default_rng(1)
     tx = load(name, **params).tx()
@@ -256,7 +256,7 @@ def _loopback(name, params, spec):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ConfigWarning)
             baud = info(name, **params).requires.get("baud")
-            parts, sent = _send(name, params, spec, baud)
+            parts, sent = send(name, params, spec, baud)
             if not parts:
                 out["error"] = "nothing was transmitted (give more data)"
                 return out
@@ -339,4 +339,6 @@ def _loop_text(b):
     if b["recovered"]:
         got, of = b["recovered"]
         out.append(f"  sent data found in the output: {got} of {of} pieces")
+    out.append("  (a loopback shows the profile agrees with itself, not with the standard: test it against packets written from the "
+               "standard's text or sample data)")
     return out

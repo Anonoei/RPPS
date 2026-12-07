@@ -11,6 +11,9 @@ def test_checks_of_a_shipped_code_hold_on_it_and_at_its_alignment_only(name):
     code = rp.code.cached(f"conv/{name}")
     enc = code.encoder
     found = C.annihilators(enc.generator, enc.puncture, enc.invert)
+    if len(enc.generator) == 1: # (a rate-one code is its input: nothing in the output to check)
+        assert found is None
+        return
     assert found is not None
     rng = np.random.default_rng(1)
     stream = {} if enc.termination == "tailbiting" else {"state": {}, "final": False} # (a tail-biting code: whole frames)

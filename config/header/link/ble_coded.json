@@ -1,0 +1,20 @@
+{
+  "type": "link",
+  "comment": [
+    "Bluetooth LE Coded PHY FEC block 1 as decoded: the access address, the 2-bit coding indicator (which pattern",
+    "block 2 uses: 0, S=8; 1, S=2) and TERM1 (three zero bits), every field least significant bit first..",
+    "Its payload is read as far as the longest PDU goes (257 bytes, the CRC and TERM2 make 2096 bits) or the packet",
+    "ends FEC block 2 follows as the payload: the PDU, CRC and TERM2, whitened from the PDU on"
+  ],
+  "ref": "Bluetooth Core 5.4 Vol 6 Part B 2.2",
+  "tags": ["ble"],
+  "order": "lsb",
+  "fields": [
+    {"name": "access_address", "bits": 32, "tx": "2391391958", "default": 2391391958},
+    {"name": "ci", "bits": 2, "enum": {"0": "S=8", "1": "S=2"}},
+    {"name": "term1", "bits": 3}
+  ],
+  "params": {"channel": {"default": 37, "comment": "channel index 0..39: seeds the whitening"}},
+  "whiten": {"name": "ble_whiten", "args": {"channel": {"param": "channel"}}},
+  "payload": 2096
+}

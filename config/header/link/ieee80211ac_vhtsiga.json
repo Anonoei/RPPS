@@ -1,0 +1,34 @@
+{
+  "type": "link",
+  "comment": [
+    "IEEE 802.11ac VHT-SIG-A (VHT-SIG-A1 then VHT-SIG-A2, 24 bits each, after the Viterbi decode), fields sent least",
+    "significant bit first: the CRC-8 is over the 34 bits before it (A1 and A2's first ten), the six tail bits that",
+    "follow are not read. bw: 0 to 3 for 20, 40, 80 and 160 (or 80+80) MHz; stbc:",
+    "space-time block coding on all streams; group_id: 0 or 63 for a single user, a multi-user group's otherwise;",
+    "nsts_aid: for one user, the space-time streams less one (3 bits) and the 9-bit partial AID, for several, 3 bits a",
+    "user (up to four); short_gi, gi_ambiguous (the symbol count is 9 mod 10); coding: 0 BCC, 1 LDPC (user 0's);",
+    "ldpc_extra: LDPC adds an OFDM symbol; mcs: 0 to 9 (a user's, else in VHT-SIG-B); beamformed.",
+    "The bits marked reserved are sent as 1"
+  ],
+  "ref": "IEEE 802.11ac-2013 22.3.8.3.3 (Table 22-12), as laid out in the QCA hardware header vht_sig_a_info.h",
+  "tags": ["ieee-802.11ac"],
+  "order": "lsb",
+  "fields": [
+    {"name": "bw", "bits": 2},
+    {"name": "reserved", "bits": 1, "default": 1},
+    {"name": "stbc", "bits": 1},
+    {"name": "group_id", "bits": 6},
+    {"name": "nsts_aid", "bits": 12},
+    {"name": "txop_ps_not_allowed", "bits": 1},
+    {"name": "reserved2", "bits": 1, "default": 1},
+    {"name": "short_gi", "bits": 1},
+    {"name": "gi_ambiguous", "bits": 1},
+    {"name": "coding", "bits": 1},
+    {"name": "ldpc_extra", "bits": 1},
+    {"name": "mcs", "bits": 4},
+    {"name": "beamformed", "bits": 1},
+    {"name": "reserved3", "bits": 1, "default": 1}
+  ],
+  "crc": "crc8_ieee80211n",
+  "payload": "0"
+}

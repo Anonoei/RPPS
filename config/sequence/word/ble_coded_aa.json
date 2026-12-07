@@ -1,0 +1,13 @@
+{
+  "type": "word",
+  "comment": [
+    "Bluetooth LE Coded PHY access address block before the pattern mapper:",
+    "the advertising access address 0x8E89BED6, sent least significant bit first, through the FEC encoder from its",
+    "zero state: 64 bits, the first sent first. The preamble (ble_coded_preamble) comes before it"
+  ],
+  "ref": "Bluetooth Core 5.4 Vol 6 Part B 2.2, 3.3",
+  "tags": ["ble"],
+  "word": "0x35d27a5b90bf8a8f",
+  "bits": 64,
+  "order": "msb"
+}

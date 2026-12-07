@@ -62,11 +62,12 @@ def _load(name, obj):
 _SET = {"rate": "float chips a second", "rotate": "float|list degrees", "map": "str|list how values become symbols",
     "bit_order": "str{msb,lsb} a symbol's bits", "one": "int|float the value of a 1"}
 
-_config.declare_definition("sequence", {"sequences": "list! recurrences", "skip": "int bits left out at the start"}, "recurrence")
+_config.declare_definition("sequence", {"sequences": "list! recurrences", "skip": "int bits left out at the start", "group": "int outputs reversed within each group of this many"}, "recurrence")
 _config.declare_definition("sequence", {"root": "int! the root", "length": "int! the length", "shift": "int cyclically advanced by",
     "drop": "int an element left out"}, "zc")
 _config.declare_definition("sequence", {"length": "int! values", "symbols": "str! the expression", "parts": "dict binary sequences the expression uses",
-    "values": "dict the numbers it uses", "let": "dict names worked out in order"}, "compose")
+    "values": "dict the numbers it uses", "let": "dict names worked out in order",
+    "imag": "str the quadrature part's expression"}, "compose")
 _config.declare_definition("sequence", {"word": "int|str! the word", "bits": "int its length", "order": "str{msb,lsb} bit order"}, "word")
 _config.declare_definition("sequence", {**_SET, "chips": "str|list! the chips"}, "chips")
 _config.declare_definition("sequence", {**_SET, "sequences": "list! the waveforms"}, "set")
@@ -76,6 +77,9 @@ _config.declare_definition("sequence", {**_SET, "count": "int! waveforms", "firs
 _config.declare_definition("sequence", {**_SET, "first": "int the first", "length": "int chips", "shifted": "str|list shifted copies",
     "step": "int|float a shift", "count": "int how many"}, "cyclic")
 _config.declare_definition("sequence", {**_SET, "sequences": "list! the codes", "select": "dict the code of each value", "length": "int! chips"}, "gold")
+_config.declare_definition("sequence", {**_SET, "prime": "int! the length before the expansion (a prime)", "expansion": "str bits inserted",
+    "select": "dict! the shift and insertion point of each value: {stages, table: {value: [w, p]}}"}, "weil")
+_config.declare_definition("sequence", {**_SET, "sf": "int! the spreading factor (a power of two)", "k": "int the code number (0 to sf - 1)"}, "ovsf")
 _config.declare_definition("sequence", {"segments": "list! the pattern's parts", "unit": "int|float samples or chips a unit", "rate": "float units a second",
     "data": "list where data goes", "guard": "dict guard bands", "length": "float units a frame",
     "period": "int it repeats", "present": "float share present"}, "pattern")

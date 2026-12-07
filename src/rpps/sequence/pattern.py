@@ -14,7 +14,9 @@ a segment a tone, a spreading code a segment a period, a preamble one segment. S
                                                                    "shift": samples advanced cyclically, "samples": cut
         {"at": {"count": 10}, "sequence": "gps_ca", "args": {"prn": 3}, "sps": 2},    a sequence's chips, `sps` samples
                                                                    each; "secondary": [1, -1, ...] copies of it, signed,
-                                                                   as one segment (a secondary code: coherent over it)
+                                                                   as one segment (a secondary code: coherent over it);
+                                                                   "subcarrier": c, a square wave of c cycles a chip
+                                                                   (sine phase) on every chip: BOC(1,1) is 1 (`sps` 2 or more)
         {"at": 0, "waveform": [1, [0, 1], ...], "weight": 2}],     samples written out
      "length": 79,               units the whole frame takes (default: up to the last segment's end)
      "data": [{"at": {"from": 7, "count": 1}, "length": 29}, ...],  where the frame's data is: what a search hands on;
@@ -166,7 +168,13 @@ def _wave(spec, unit):
             w = 1.0 - 2.0*s.bits
         else:
             raise ValueError(f"sequence {spec['sequence']!r} has no samples (a code, a set, a word or symbols)")
-        w = np.repeat(np.asarray(w), int(spec.get("sps", 1)))
+        sps = int(spec.get("sps", 1))
+        w = np.repeat(np.asarray(w), sps)
+        if "subcarrier" in spec:
+            cycles = float(spec["subcarrier"])
+            if cycles <= 0 or sps < 2*cycles:
+                raise ValueError(f"a subcarrier of {cycles:g} cycles a chip takes {2*cycles:g} samples a chip or more, not sps {sps}")
+            w = w*np.tile(np.where(np.sin(2*np.pi*cycles*(np.arange(sps) + 0.5)/sps) >= 0, 1.0, -1.0), len(w)//sps)
         if "secondary" in spec:
             w = (np.asarray(spec["secondary"], float)[:, None]*w[None, :]).reshape(-1)
         return w
@@ -180,7 +188,7 @@ def _load(name, obj):
     segments = []
     for spec in obj["segments"]:
         unknown = set(spec) - {"at", "tones", "spacing", "chirp", "shift", "samples", "sequence", "args", "sps", "index",
-                               "secondary", "waveform", "weight"}
+                               "secondary", "subcarrier", "waveform", "weight"}
         if unknown:
             raise ValueError(f"a segment takes no {sorted(unknown)}")
         w = _wave(spec, unit)

@@ -1,0 +1,12 @@
+{
+  "type": "cyclic",
+  "comment": [
+    "Bluetooth's rate 2/3 FEC, a (15,10) shortened Hamming code: g(D) = (D + 1)(D^4 + D + 1) = D^5 + D^4 + D^2 + 1",
+    "(octal 65), the 10 information bits first (the first one the highest power) and the 5 parity bits after them"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 7.5",
+  "tags": ["bluetooth"],
+  "n": 15,
+  "k": 10,
+  "poly": "0x35"
+}

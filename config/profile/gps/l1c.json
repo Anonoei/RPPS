@@ -1,0 +1,43 @@
+{
+  "extends": "gps/cnav2",
+  "comment": [
+    "GPS L1C civil navigation messages of one satellite from complex samples:",
+    "the data component's BOC(1,1) code (pattern/gps_l1cd) found over delay and Doppler, delay and frequency tracked",
+    "and each 10 ms period, which is one 100 symbol/s message symbol, despread (rpps.sync.PatternTrack), then the",
+    "messages as profile gps/cnav2 receives them. The capture is at sps x 1.023 MHz (4.092 MS/s at 4), the carrier",
+    "within `doppler` of 0. One satellite a runner"
+  ],
+  "ref": "IS-GPS-800J 3.2, 3.3, 3.5",
+  "tags": ["gps"],
+  "params": {
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 63, "comment": "satellite PRN signal number"},
+    "sps": {
+      "default": 4,
+      "type": "int",
+      "min": 4,
+      "comment": "samples per chip (the code tracker needs 4 for the half-chip subcarrier)"
+    },
+    "doppler": {"default": 6000.0, "type": "float", "min": 0, "comment": "carrier searched within +-doppler Hz"},
+    "carrier": {
+      "default": 1575420000.0,
+      "type": "float",
+      "min": 1,
+      "identify": false,
+      "comment": "L1, for the code rate"
+    },
+    "periods": {"default": 4, "type": "int", "min": 1, "identify": false, "comment": "code periods the search adds up"}
+  },
+  "requires": {"baud": "1023000", "Fs": "baud*sps", "bw": "4092000", "min_samples": "Fs*40"},
+  "steps": {
+    "+start": [
+      {
+        "sync": "follow",
+        "sequence": "pattern/gps_l1cd",
+        "args": {"prn": {"param": "prn"}, "sps": {"param": "sps"}, "periods": {"param": "periods"}},
+        "freq": {"param": "doppler"},
+        "carrier": {"param": "carrier"},
+        "sps": 1
+      }
+    ]
+  }
+}

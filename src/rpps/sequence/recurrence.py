@@ -3,7 +3,9 @@ with a second one (a Gold sequence), from a seed that is often a load-time param
 
     {"base": "sequence", "type": "recurrence",
      "sequences": [component, ...],     XOR'd together (two for a Gold sequence)
-     "skip": 1600}                      outputs dropped before the first one used (LTE's Nc)
+     "skip": 1600,                      outputs dropped before the first one used (LTE's Nc)
+     "group": 8}                        outputs sent in reverse within each group of this many: bytes the register
+                                        makes least significant bit first, sent most significant first (802.15.4g's PN9)
 
 A component is a recurrence s[t+L] = XOR of s[t+j] over `taps`, output s[t]:
     {"length": 31, "taps": [0, 3], "init": 1, "init_order": "lsb"}
@@ -111,8 +113,11 @@ def _component(obj):
 class Recurrence:
     """A binary sequence: its components XOR'd, `skip` outputs dropped first. `bits(n, start)` are its bits from position
     `start` (0 = the first after `skip`); the sequence runs on as far as it is asked"""
-    def __init__(self, name, components, skip=0):
+    def __init__(self, name, components, skip=0, group=0):
         self.name = name
+        self.group = int(group)
+        if self.group < 0:
+            raise ValueError(f"{name}: a group is 0 or more outputs")
         self.specs = [dict(c) for c in components]
         self.components = [_component(c) for c in self.specs]
         self.advance = [int(c.get("advance", 0)) for c in self.specs] # outputs each component starts after (a Gold code's n)
@@ -132,7 +137,7 @@ class Recurrence:
         if not np.ndim(seed) and int(seed) < 0:
             raise ValueError(f"{self.name}: a seed is not negative")
         specs[component] = obj
-        return Recurrence(self.name, specs, self.skip)
+        return Recurrence(self.name, specs, self.skip, self.group)
 
     def starting_with(self, bits):
         """This recursion from the outputs `bits` on (the first `register` of them set it: what a receiver reads where it
@@ -143,7 +148,7 @@ class Recurrence:
         if len(bits) < c.L:
             raise ValueError(f"{self.name}: {len(bits)} bits for a register of {c.L}")
         spec = {"length": int(c.L), "taps": [int(t) for t in c.taps], "init": [int(b) for b in bits[:c.L]]}
-        return Recurrence(self.name, [spec], 0)
+        return Recurrence(self.name, [spec], 0, self.group)
 
     @property
     def register(self):
@@ -152,6 +157,15 @@ class Recurrence:
 
     def bits(self, n, start=0):
         """n bits from position `start`, as 0/1"""
+        g = self.group
+        if g > 1: # (whole groups of the sequence, turned round, then the span asked)
+            lo = start//g*g
+            hi = -(-(start + n)//g)*g
+            whole = self._outputs(hi - lo, lo)
+            return whole.reshape(-1, g)[:, ::-1].reshape(-1)[start - lo:start - lo + n]
+        return self._outputs(n, start)
+
+    def _outputs(self, n, start):
         out = np.zeros(start + n, dtype=np.uint8)
         for c, a in zip(self.components, self.advance):
             out ^= c.first(a + self.skip + start + n)[a + self.skip:]
@@ -162,4 +176,4 @@ class Recurrence:
 
     @staticmethod
     def load(name, obj):
-        return Recurrence(name, obj["sequences"], obj.get("skip", 0))
+        return Recurrence(name, obj["sequences"], obj.get("skip", 0), obj.get("group", 0))

@@ -1,0 +1,16 @@
+{
+  "type": "link",
+  "comment": [
+    "GPS L1C CNAV-2 subframe 3 (page by page): 274 bits after the LDPC code:",
+    "the transmitting satellite's PRN, the page number, 236 bits of the page and the CRC-24Q over the 250 bits before",
+    "it"
+  ],
+  "ref": "IS-GPS-800J 3.5.4, Figures 3.5-2 to 3.5-9",
+  "tags": ["gps"],
+  "order": "msb",
+  "fields": [{"name": "prn", "bits": 8}, {"name": "page", "bits": 6}],
+  "fcs": "crc24_lte_a",
+  "payload": "length - 24 - 14",
+  "framed": true,
+  "length": 274
+}

@@ -12,7 +12,10 @@ reads the frame once for each guess and keeps the one whose check holds:
 `frame` items at a time (a partial frame waits). The first hypothesis whose chain emits a frame that checks gives the step's
 output, its message (the hypothesis's values in its fields) and what it published, the values besides, for a profile's
 `controls`; a frame none passes gives a failed message. A chain reads a frame alone (a stream of its own, flushed), with
-the frame's channel estimates (`csi`) and weights."""
+the frame's channel estimates (`csi`) and weights.
+With `all`, hypotheses that read one place give one message each only when they name different message kinds
+(`"kind"` in a hypothesis: the runner hands out one message a place and kind): a header whose whitening is not known
+checks under several of them, and each is shown."""
 from types import SimpleNamespace
 
 import itertools
@@ -27,18 +30,29 @@ from ..base.data import Digital
 from ..base.control import publish, emit
 from ..base.meta import timed, Stream
 from ..errors import ConfigError
+from ..logger import Logger
 from .steps._core import STAGE, DECODE
 
 
-def _hypotheses(each=None, listed=()):
-    """The hypotheses a step names: the combinations of `each` ({name: values}), then those listed, as dicts"""
+def _hypotheses(each=None, listed=(), calc=None):
+    """The hypotheses a step names: the combinations of `each` ({name: values}; values a list or {"range": [first, end, step]}),
+    then those listed, as dicts; `calc` ({name: expression over the values before it}) gives each one more values"""
     out = []
     if each:
         names = list(each)
-        out += [dict(zip(names, combo)) for combo in itertools.product(*(each[n] for n in names))]
+        def values(v):
+            if isinstance(v, dict):
+                if set(v) != {"range"}:
+                    raise ConfigError(f"try: an each value is a list or {{\"range\": [first, end, step]}}, not {v}")
+                return list(range(*map(int, v["range"])))
+            return v
+        out += [dict(zip(names, combo)) for combo in itertools.product(*(values(each[n]) for n in names))]
     out += [dict(h) for h in listed]
     if not out:
         raise ConfigError("try: needs hypotheses (\"each\" or \"hypotheses\")")
+    for h in out:
+        for name, expr in (calc or {}).items():
+            h[name] = _config.evaluate(expr, dict(h), f"try calc {name}")
     return out
 
 
@@ -66,7 +80,7 @@ class Try(Pipe):
     EMITS = True # Every frame is a message (rpps.profile.message)
     RECENT = 8 # The hypotheses tried first: the last that checked
 
-    def __init__(self, hypotheses, prepare, make, frame, rep, name="try", every=False, params=(), span=False, accept="checked"):
+    def __init__(self, hypotheses, prepare, make, frame, rep, name="try", every=False, params=(), span=False, accept="checked", partial=False):
         """hypotheses: [dict]; prepare(values) -> the chain's steps for a hypothesis's values (and the live ones), make(steps) ->
         [(how, operator)]: a chain is made once for steps that are the same, whatever the values that made them"""
         self.hypotheses, self.prepare, self.make, self.frame, self.rep, self.name, self.every = hypotheses, prepare, make, int(frame), rep, name, bool(every)
@@ -74,6 +88,7 @@ class Try(Pipe):
             raise ConfigError(f"try {name}: accept is \"checked\" (a frame whose check passes: the default) or \"unfailed\" (one that was not "
                               f"failed, for a chain with no check of its own after a code's), not {accept!r}")
         self.accept = accept
+        self.partial = bool(partial) # the last, short frame of a stream that ends is read too (hypotheses `slice` what it holds)
         self.span = bool(span) # what it publishes holds for the frame it was read from, then goes back to the defaults
         if self.frame < 1:
             raise ConfigError(f"try {name}: a frame of 1 item or more")
@@ -188,6 +203,11 @@ class Try(Pipe):
                 out.append(got)
                 made += len(got)
         cut = n*self.frame
+        if self.partial and (meta.flush or data.ctx.get(FLUSH)) and len(items[0]) > cut: # (a stream's end: a frame shorter than `frame`, as a packet is)
+            got = self._frame(data, [None if x is None else x[cut:] for x in items], pos0 + cut, meta, made)
+            if got is not None:
+                out.append(got)
+            cut = len(items[0])
         st.held = [None if x is None else x[cut:] for x in items]
         meta.stream.est[self.name] = dict(st.est)
         y = np.concatenate(out) if out else np.zeros(0, bool)
@@ -404,8 +424,12 @@ class Try(Pipe):
             emit(meta, self, None, {}, None, False, pos)
             return None
         publish(meta, self, {**found[0][0], **found[0][1]}, at=pos, out=n_out, span=len(frame[0]) if self.span else None)
+        if self.every and len({(f[0].get("kind"), f[0].get("slice", (0,))[0]) for f in found}) < len(found):
+            Logger().Child("try").warn(f"{self.name}: {len(found)} hypotheses read one frame and some share a place and a message kind: "
+                                          f"the runner keeps one message a place and kind (give each hypothesis a \"kind\" to keep them all)")
         for hyp, _, fields, bits in found:
-            emit(meta, self, None, {**hyp, **fields}, bits, True, pos + hyp.get("slice", (0, 0))[0]) # (where it was read from)
+            emit(meta, self, hyp.get("kind"), {k: v for k, v in {**hyp, **fields}.items() if k != "kind"}, bits, True,
+                 pos + hyp.get("slice", (0, 0))[0]) # (where it was read from; a hypothesis's "kind" names its message: a frame read two ways at one place is two)
         st.est["decoded"] += len(found)
         st.est["last"] = dict(found[0][0])
         return np.concatenate(out)

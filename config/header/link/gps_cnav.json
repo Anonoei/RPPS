@@ -1,0 +1,22 @@
+{
+  "type": "link",
+  "comment": [
+    "A GPS L2C civil navigation (CNAV) message of 300 bits after the convolutional code:",
+    "the preamble 10001011, the PRN, the message type ID (1 to 63), the time of week count (6 s units:",
+    "the message's end), the alert flag, 238 bits of message and the CRC-24Q over the 276 bits before it"
+  ],
+  "ref": "IS-GPS-200N 30.3.1, 30.3.3",
+  "tags": ["gps"],
+  "order": "msb",
+  "fields": [
+    {"name": "preamble", "bits": 8, "default": 139},
+    {"name": "prn", "bits": 6},
+    {"name": "msg_type", "bits": 6},
+    {"name": "tow", "bits": 17},
+    {"name": "alert", "bits": 1}
+  ],
+  "fcs": "crc24_lte_a",
+  "payload": "length - 62",
+  "framed": true,
+  "length": 300
+}

@@ -1,0 +1,12 @@
+{
+  "extends": "k4_17_13",
+  "comment": [
+    "Bluetooth LE Coded PHY forward error correction: rate 1/2, G0 = 1 + x + x^2 + x^3 sent first, G1 = 1 + x^2 + x^3",
+    "the encoder starts at zero; TERM1 is three zero data bits of the access address block, TERM2 is the encoder's",
+    "flush after the CRC"
+  ],
+  "ref": "Bluetooth Core 5.4 Vol 6 Part B 3.3.1",
+  "tags": ["ble"],
+  "puncture": [[1], [1]],
+  "termination": "zero"
+}

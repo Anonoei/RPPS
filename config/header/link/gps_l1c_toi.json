@@ -1,0 +1,13 @@
+{
+  "type": "link",
+  "comment": [
+    "GPS L1C CNAV-2 subframe 1: the 9-bit time of interval, the count of 18 s frames since the start of the two-hour",
+    "period (0 to 399)"
+  ],
+  "ref": "IS-GPS-800J 3.5.2",
+  "tags": ["gps"],
+  "order": "msb",
+  "fields": [{"name": "toi", "bits": 9}],
+  "framed": true,
+  "length": 9
+}

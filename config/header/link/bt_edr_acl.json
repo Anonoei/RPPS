@@ -1,0 +1,28 @@
+{
+  "type": "link",
+  "comment": [
+    "Bluetooth EDR ACL payload (2-DH1, 3-DH1, 2-DH3, ..., Core spec Vol 2 Part B 6.6.2):",
+    "the 2-byte payload header (L_CH, FLOW, a 10-bit LENGTH, 3 reserved bits), LENGTH bytes of data and the CRC-16",
+    "over them from the master's UAP, every field least significant bit first.",
+    "It follows the synchronization sequence; the length is in the header, so no length is tried"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.6.2, 7.1",
+  "tags": ["bluetooth"],
+  "params": {
+    "uap": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the master's UAP (the CRC's start)"}
+  },
+  "order": "lsb",
+  "payload_order": "lsb",
+  "fields": [
+    {
+      "name": "l_ch",
+      "bits": 2,
+      "enum": {"0": "undefined", "1": "continuation", "2": "start of an L2CAP message", "3": "LMP"}
+    },
+    {"name": "pflow", "bits": 1},
+    {"name": "length", "bits": 10, "tx": "bits//8"},
+    {"name": "reserved", "bits": 3}
+  ],
+  "payload": "8*length",
+  "fcs": {"crc": "crc16_bt", "args": {"init": {"param": "uap"}}, "over": "frame"}
+}

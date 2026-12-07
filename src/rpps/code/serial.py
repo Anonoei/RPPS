@@ -69,7 +69,10 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   parity may depend on the word before, offset words in a cycle (rpps.code.words)
     conv        {"base": "conv", "constraint": K, "generator": den rows of K bits, "puncture": den rows, "decoder": "viterbi"}
                   one set of keys for the encoder and its decoder ("viterbi", or "bcjr": soft output; also "maxlog",
-                  "hard_llr", "termination", "invert"). A mother code is a file (fec/conv/k7_171_133.json); its punctured
+                  "hard_llr", "termination", "invert", "lead": the first bits sent as they are, a rate one code after a type field; "feedback": the number of the
+                  generator that is the input itself, so a recursive systematic code (the feedforward code of the other generators
+                  runs on the input divided by it); "pad": {"to": N, "bits": [...]}, after the tail the first bits of the pattern
+                  that make the frame's input a multiple of N). A mother code is a file (fec/conv/k7_171_133.json); its punctured
                   rates extend it with their "puncture" (fec/conv/k7_171_133/3_4.json)
     interleave  {"base": "interleave", "type": "forney", "I": 12, "M": 17, "symbol": 8}   or "delays": [d0, d1, ...]
                   in place of "I" and "M": each branch's delay in its own symbols
@@ -100,7 +103,7 @@ KINDS = ("block", "conv", "interleave", "words")
 _LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": coding.Interleaver, "words": Words}
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
-_ANY = {"append": "list check bits after the word", "extend": "bool an overall parity bit", "shorten": "int|list message bits not sent",
+_ANY = {"append": "list check bits after the word", "extend": "bool an overall parity bit", "shorten": "int|dict|list message bits not sent (a count, head/tail, or a list)",
     "puncture": "list|dict|int codeword positions not sent", "layout": "list|dict where each bit is sent", "xor": "int|list a pattern on the word",
     "pad": "int 0 bits after the word", "decoder": "str which decoder", "repeat": "int|list bits sent again", "send": "dict|list what is sent"}
 def _fec(type_, keys):
@@ -129,13 +132,13 @@ _fec("lifted_ldpc", {"sets": "list! the lifting sizes of each set", "columns": "
     "kp": "int! message and CRC bits", "kb": "int! columns Z is picked for", "ncb": "int circular buffer", "qm": "int bits a symbol",
     "rv": "int redundancy version", "iters": "int", "alpha": "float", "check": "str a CRC", "schedule": "str"})
 _fec("polar_rm", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc": "str the CRC", "nmax": "int largest N as 2^nmax",
-    "list": "int list size", "interleave": "bool", "bil": "bool", "mask": "int CRC mask", "ones": "int ones before",
+    "list": "int list size", "interleave": "bool", "bil": "bool", "mask": "int CRC mask", "free": "bool the mask is read, not known", "ones": "int ones before",
     "tables": "dict! the sequence, interleaver and subblock tables"})
 _fec("polar", {**_N, "order": "str the bit order's sequence", "crc": "str a CRC", "list": "int list size",
     "design_db": "float design SNR", "frozen": "list frozen bits"})
 _fec("product", {"rows": "str! the rows' code", "cols": "str! the columns' code", "iters": "int", "chase": "int", "lead": "int",
     "reserved": "int", "offset": "str hex, the word's coset"})
-_fec("concat", {"parts": "list! codes in turn"})
+_fec("concat", {"parts": "list! codes in turn ({\"code\": ..., \"times\": n} or {\"uncoded\": bits})"})
 _fec("chain", {"parts": "list! codes, each taking the last's codeword", "filler": "int known zeros before the message"})
 _fec("segmented", {"code": "str! the code", "words": "int! codewords", "length": "int! bits", "coded": "int coded bits"})
 _fec("code_blocks", {"code": "str! each block's code", "length": "int! message bits", "args": "dict every block's",
@@ -156,7 +159,9 @@ _fec("turbo", {"constraint": "int length", "g0": "list|str feedback polynomial",
 _fec("uep", {"constraint": "int! length", "generator": "list! polynomials", "parts": "list! each part's pattern",
     "patterns": "dict named patterns", "tail": "list|str", "termination": "str"})
 _config.declare_definition("fec", {"constraint": "int! length", "generator": "list! polynomials", "puncture": "list the pattern",
-    "invert": "list outputs inverted", "termination": "str how it ends", "decoder": "str", "decode": "str", "encode": "str"}, None, "conv")
+    "invert": "list outputs inverted", "termination": "str how it ends", "lead": "int bits sent as they are before the code starts",
+    "feedback": "int the generator that is the input again (a recursive systematic code)",
+    "pad": "dict {to, bits} the frame's input padded to a multiple, after its tail", "decoder": "str", "decode": "str", "encode": "str"}, None, "conv")
 _config.declare_definition("fec", {"k": "int! message bits", "offsets": "list offset words", "parity": "list parity bits", "poly": "str|int",
     "burst": "int bursts corrected", "invert": "str which bits"}, None, "words")
 

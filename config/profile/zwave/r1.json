@@ -1,0 +1,26 @@
+{
+  "extends": "r2",
+  "comment": [
+    "Z-Wave R1 (ITU-T G.9959): 9.6 kbit/s FSK, Manchester coded (19.2 kbaud), the two frequencies 40 kHz apart, frames",
+    "of preamble, SOF 0xF0 and the MPDU with its 8-bit XOR checksum (the EOF violations are not read).",
+    "The capture is one channel at `sps` samples per symbol (153.6 kS/s: 8)"
+  ],
+  "params": {
+    "rate": {
+      "default": 19200.0,
+      "type": "float",
+      "choices": [19200.0],
+      "comment": "baud (9.6 kbit/s Manchester coded)"
+    }
+  },
+  "steps": {
+    "sof_wave": {"sequence": "zwave_sof_r1"},
+    "sof": {"sequence": "zwave_sof_r1", "errors": 3, "keep": false},
+    "+after:sof": [{"code": "line", "name": "manchester"}],
+    "burst": {"max_s": 0.1, "gap_s": 0.01},
+    "start": null,
+    "mpdu": {"name": "zwave_r1"}
+  },
+  "loopback": {"bytes": 12, "frames": 3, "rate": 9600},
+  "controls": {"sof": null, "mpdu": {"drive": {"start": null}}}
+}

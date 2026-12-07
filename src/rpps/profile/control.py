@@ -44,6 +44,11 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
               "schedule": [{"modcod": 4}, {"modcod": 12}],        transmit: the fields of each frame in turn
               "frame": {"calc": "kbch - 80"},                     transmit: items at the first step per frame
               "reach": 64,                                        how far back (header input items) a field can apply
+              "hold": true,                                       no change at the end of the payload: the values stay until the
+                                                                  next header says others (a change there may fall inside a block)
+              "delay": {"calc": "4*(sf - 2)"},                    steps before the header change this many header-input
+                                                                  items after the frame's start, not at its payload's
+                                                                  (LoRa: the header shares its first block with the payload)
               "on_change": true,                                  drive only when a value differs from the last driven
                                                                   (at first: from the one the step is built with)
               "at": "frame",                                      later branches take it from their frame's start
@@ -199,6 +204,8 @@ class Entry:
         self.reach = obj.get("reach")
         self.on = obj.get("on", "both")
         self.on_change = bool(obj.get("on_change", False))
+        self.hold = bool(obj.get("hold", False))
+        self.delay = obj.get("delay") # items after a frame's start at which a change reaches the steps before the header
         if self.on not in ("rx", "tx", "both"):
             raise ConfigError(f"{where}: controls[{header!r}] 'on' is rx, tx or both, not {self.on!r}")
         self.drive = {sid: dict(ps) for sid, ps in obj.get("drive", {}).items()}
@@ -289,6 +296,15 @@ class Entry:
             except (ConfigError, TypeError, IndexError, KeyError, ValueError, ArithmeticError):
                 return _NA # A name it needs is not among these fields, or a value no row or list has
         return src # A constant
+
+    def delayed(self, fields):
+        """Where after its frame's start the change is made, in the header's input items (None: at the payload's start)"""
+        if self.delay is None:
+            return None
+        v = self._value(self.delay, self.names(fields)[0], fields)
+        if v is _NA or v is None:
+            raise ConfigError(f"controls[{self.header!r}]: delay {self.delay} not given by fields {fields}")
+        return int(v)
 
     def frame_items(self, fields):
         """Transmit: items of the first step one frame takes, from `frame` (None: one frame per call)"""

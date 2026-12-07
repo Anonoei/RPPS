@@ -43,8 +43,8 @@
       "pfa": {"param": "pfa"},
       "rep": "symbols"
     },
-    {"symbol": "keying", "name": "cyclic/lora_ldro", "args": {"sf": {"param": "sf"}}, "noise": "estimate"},
-    {"code": "interleave", "name": "block/lora_ldro", "args": {"sf": {"param": "sf"}}},
+    {"symbol": "keying", "name": "cyclic/lora", "args": {"sf": {"param": "sf"}, "reduced": 1}, "noise": "estimate"},
+    {"code": "interleave", "name": "block/lora", "args": {"sf": {"param": "sf"}, "cr": 4, "reduced": 1}},
     {"code": "block", "name": "hamming/lora_8_4"},
     {"code": "scramble", "id": "whiten", "name": "additive/lora"},
     {"code": "interleave", "name": "block/lsb_first", "message": {"bits": {"expr": "8*length"}, "kind": "payload"}}

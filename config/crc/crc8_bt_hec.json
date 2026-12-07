@@ -1,0 +1,19 @@
+{
+  "type": "crc",
+  "comment": [
+    "Bluetooth BR/EDR header error check (Core spec Vol 2 Part B 7.1.1): g(D) = D^8 + D^7 + D^5 + D^2 + D + 1, the",
+    "register loaded with the piconet master's UAP (UAP0 in position 0), the 10 header bits shifted in least",
+    "significant bit first (transmit order), the register read out from position 7 first.",
+    "The initial value is the UAP; the default check initialisation (DCI) is 0 for inquiry responses. No check value:",
+    "the register's start is the UAP's"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 7.1.1",
+  "tags": ["bluetooth"],
+  "params": {"init": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the UAP (or DCI, 0)"}},
+  "width": 8,
+  "poly": "0xa7",
+  "init": {"param": "init"},
+  "refin": false,
+  "refout": false,
+  "xorout": "0x0"
+}

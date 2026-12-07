@@ -1,0 +1,11 @@
+{
+  "extends": "tetra_rcpc",
+  "comment": [
+    "TETRA rate 2/3 (the block code's 76 bits and four tail bits, 120 bits out):",
+    "of the eight mother bits of two inputs the first, second and fifth are sent"
+  ],
+  "ref": "ETSI EN 300 392-2 8.2.3.1.1, 8.2.3.1.2",
+  "tags": ["tetra"],
+  "puncture": [[1, 1], [1, 0], [0, 0], [0, 0]],
+  "termination": "zero"
+}

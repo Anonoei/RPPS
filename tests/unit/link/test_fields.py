@@ -21,6 +21,12 @@ def test_values_signed_scaled_enum_order():
     assert np.array_equal(s.build({"a": -2, "b": 200, "t": 2}), bits_of((0b1110, 4), (48, 8), (0b0100, 4)))
     assert s.fixed_bits == 16
 
+def test_little_endian_whole_bytes():
+    s = Schema([{"name": "a", "bits": 24, "endian": "little"}, {"name": "b", "bits": 8}])
+    v, used = s.parse(bits_of((0x010203, 24), (0x7F, 8)))
+    assert v == {"a": 0x030201, "b": 0x7F} and used == 32
+    assert np.array_equal(s.build({"a": 0x030201, "b": 0x7F}), bits_of((0x010203, 24), (0x7F, 8)))
+
 def test_when_bytes_text_and_expression_sizes():
     s = Schema([{"name": "n", "bits": 8}, {"name": "flag", "bits": 1}, {"name": "x", "bits": 7, "if": "flag == 1"},
                 {"name": "data", "type": "bytes", "bytes": "n - 1"},

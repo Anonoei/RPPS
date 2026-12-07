@@ -1,0 +1,12 @@
+{
+  "comment": [
+    "Sigfox uplink replica 1: the frame after its type through G1 = X^2 + 1 (5 octal) with the register starting at",
+    "zero, the output as long as the frame; the 12 bits of the type first go through as they are (`lead`)"
+  ],
+  "ref": "Jeija/renard-spec (Sigfox radio protocol, reverse engineered), uplink, Transmission Repetitions",
+  "tags": ["sigfox"],
+  "constraint": 3,
+  "generator": [5],
+  "lead": 12,
+  "decoder": "viterbi"
+}

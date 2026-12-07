@@ -1,0 +1,11 @@
+{
+  "type": "linear",
+  "comment": [
+    "LoRa coding rate 4/6: a nibble (least significant bit first) then the first 2 of the 4/8 code's parity bits"
+  ],
+  "ref": "gr-lora_sdr lib/hamming_enc_impl.cc",
+  "tags": ["lora"],
+  "n": 6,
+  "k": 4,
+  "parity": [[0, 1, 2], [1, 2, 3]]
+}

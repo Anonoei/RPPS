@@ -222,6 +222,8 @@ def _lifted_length(obj):
             n -= len(v)
         elif isinstance(v, dict) and _is_int(v.get("n")):
             n -= v["n"]
+        elif isinstance(v, dict) and len(v) == 1 and _is_int(v.get("head", v.get("tail"))):
+            n -= v.get("head", v.get("tail"))
         else:
             return None
     return n

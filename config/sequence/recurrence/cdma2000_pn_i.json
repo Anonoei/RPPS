@@ -1,0 +1,12 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "cdma2000 pilot PN sequence, I (3GPP2 C.S0002-E 3.1.3.1.19): PI(x) = x^15 + x^13 + x^9 + x^8 + x^7 + x^5 + 1, i(n)",
+    "= i(n-15) + i(n-10) + i(n-8) + i(n-7) + i(n-6) + i(n-2). Period 2^15 - 1:",
+    "the zero that makes it 2^15 and the start are in config/sequence/compose/cdma2000_pilot_pn.",
+    "Starts from the run of fourteen zeros"
+  ],
+  "ref": "3GPP2 C.S0002-E 3.1.3.1.19",
+  "tags": ["cdma2000"],
+  "sequences": [{"length": 15, "taps": [0, 5, 7, 8, 9, 13], "init": 16384}]
+}

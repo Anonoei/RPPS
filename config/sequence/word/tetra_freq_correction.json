@@ -1,0 +1,12 @@
+{
+  "type": "word",
+  "comment": [
+    "TETRA frequency correction field: eight ones, 64 zeros, eight ones (a tone 2.25 kHz above the carrier between two",
+    "short ones below it)"
+  ],
+  "ref": "ETSI EN 300 392-2 9.4.4.3.1",
+  "tags": ["tetra"],
+  "word": "0xff0000000000000000ff",
+  "bits": 80,
+  "order": "msb"
+}

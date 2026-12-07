@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "A starting header for a packet profile (`rpps new profile/<family>/<mode> --template gfsk_burst`):",
+    "an 8-bit length, that many payload bytes and a CRC-16 (CCITT, from 0xFFFF) over both.",
+    "Replace its fields with the standard's"
+  ],
+  "ref": "docs/contributing.md (A standard, start to finish)",
+  "tags": ["template"],
+  "order": "msb",
+  "fields": [{"name": "length", "bits": 8, "tx": "bits//8"}],
+  "payload": "length*8",
+  "fcs": {"crc": "crc16_ccitt_false"}
+}

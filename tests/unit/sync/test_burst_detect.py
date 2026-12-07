@@ -53,6 +53,17 @@ def test_any_block_cut_gives_the_same_bursts(rng, block):
     for a, b in zip(cut, whole):
         assert np.array_equal(a.data, b.data) and np.array_equal(a.data, x[a.meta.pos:a.meta.pos + len(a)])
 
+@pytest.mark.parametrize("block", [777, 4096, 65536])
+def test_a_lead_keeps_the_samples_before_each_burst_whatever_the_cut(rng, block):
+    x = capture(rng, SENT)
+    plain = rp.Data(x, Fs=FS, flush=True) + rp.sync.Burst()
+    whole = rp.Data(x, Fs=FS, flush=True) + rp.sync.Burst(lead=80)
+    assert [(b.meta.pos, b.meta.pos + len(b)) for b in whole] == [(max(a - 80, 0), c) for a, c in spans(plain)]
+    cut = list(rp.source.Memory(x, Fs=FS)(block) + rp.sync.Burst(lead=80))
+    assert spans(cut) == spans(whole)
+    for a, b in zip(cut, whole):
+        assert np.array_equal(a.data, b.data) and np.array_equal(a.data, x[a.meta.pos:a.meta.pos + len(a)])
+
 def test_limits_and_estimates(rng):
     x = capture(rng, SENT)
     data = rp.Data(x, Fs=FS, flush=True)

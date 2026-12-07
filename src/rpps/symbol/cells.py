@@ -194,16 +194,21 @@ class FrameOrder(_Cells):
         ordered = symbols / rp.symbol.FrameOrder("lte/control", **params)
 
     Frames are what the map's first frame of its cycle holds. Each is published as `{"cells": n}` from its first cell, for
-    the steps that need to know how many there are (an interleaver's length). A map with no `frame_rank` leaves the cells as
+    the steps that need to know how many there are (an interleaver's length). `say` names parameters of the map to publish
+    with it (a PDSCH's bits a symbol, which a frame's size in bits follows). A map with no `frame_rank` leaves the cells as
     they come, and the step still counts them. Receiving only; weights go with their symbols"""
     BATCH = "moves" # (rpps.profile.batch)
     SAYS_BY_LENGTH = True # what it publishes depends on how much it is given, not on what (rpps.profile.compiled)
     name = "FrameOrder"
 
-    def __init__(self, map, **params):
+    def __init__(self, map, say=(), **params):
         super().__init__()
         from .resource import load_map
         self.map = load_map(map, **params)
+        absent = [k for k in say if k not in self.map.params]
+        if absent:
+            raise ConfigError(f"FrameOrder: map {self.map.name} has no parameter {absent} to say (has {sorted(self.map.params)})")
+        self.says = {k: self.map.params[k] for k in say}
         if not self.map.frame:
             raise ConfigError(f"FrameOrder: map {self.map.name} has no frames")
         order = self.map.frame_order()
@@ -224,7 +229,7 @@ class FrameOrder(_Cells):
         held = len(data.ctx.get((self, False), ()))
         out = super().decode(data)
         for j in range(len(out)//self.width):
-            publish(data.meta, self, {"cells": self.width}, at=data.meta.pos - held + j*self.width, out=j*self.width)
+            publish(data.meta, self, {"cells": self.width, **self.says}, at=data.meta.pos - held + j*self.width, out=j*self.width)
         return out
 
     def _move(self, x, w, ctx, enc):

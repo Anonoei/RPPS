@@ -1,0 +1,33 @@
+{
+  "comment": [
+    "A starting resource map for an OFDM packet radio (`python -m rpps new profile/<family>/<mode> --template",
+    "ofdm_burst`; see profile/template/ofdm_burst): 64 carriers at 20 MS/s, 52 used (DC empty), a long training symbol",
+    "sent twice behind a 32-sample prefix (symbols 0 and 1:",
+    "the receiver's timing and channel), then data symbols with four pilots (-21 -7 7 21) whose polarity is a",
+    "sequence. Replace its numbers with the standard's: `n_fft`, `cp`, `carriers`, `null`, the training `values`, the",
+    "pilots' `carriers` and `values`; `rpps keys ofdm` lists what else a map says"
+  ],
+  "ref": "docs/contributing.md (A standard, start to finish)",
+  "tags": ["template"],
+  "n_fft": 64,
+  "cp": 16,
+  "carriers": {"from": -26, "to": 26},
+  "null": [0],
+  "cps": [32, 0],
+  "head": 2,
+  "period": 127,
+  "cells": [
+    {
+      "role": "training",
+      "symbols": [0, 1],
+      "values": [1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 2},
+      "carriers": [-21, -7, 7, 21],
+      "values": [1, 1, 1, -1],
+      "times": [{"sequence": "ieee80211a_ofdm", "index": "(l - 2) % 127", "map": [1, -1]}]
+    }
+  ]
+}

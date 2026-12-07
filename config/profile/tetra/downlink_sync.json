@@ -1,0 +1,34 @@
+{
+  "comment": [
+    "TETRA downlink synchronization burst (ETSI EN 300 392-2): 18 ksym/s pi/4-DQPSK, root raised cosine 0.35, 255",
+    "symbols of training, a frequency correction tone, the scrambled synchronization block (the BSCH, SYNC PDU) and a",
+    "second block. The synchronization training sequence places the symbols, the frequency correction word the BSCH",
+    "after it. The BSCH is scrambled, interleaved, rate 2/3 punctured convolutional coded and CRC checked;",
+    "its fields are read. Receive only: the burst's other fields are not transmitted.",
+    "The capture is one channel at `sps` samples per symbol"
+  ],
+  "ref": "ETSI EN 300 392-2 5, 8.2, 9.4.4",
+  "tags": ["tetra"],
+  "params": {"sps": {"default": 8, "type": "int", "comment": "samples per symbol (18 ksym/s at 144 kS/s: 8)"}},
+  "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*30e-3"},
+  "steps": [
+    {
+      "sync": "preamble",
+      "id": "train_wave",
+      "name": "train_wave",
+      "sequence": "tetra_sync_training",
+      "gate": 0.5,
+      "correct": true,
+      "offset": {"expr": "-107*sps"}
+    },
+    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "train_wave"},
+    {"symbol": "differential"},
+    {"symbol": "constellation", "name": "qpsk"},
+    {"sync": "delimit", "id": "sync", "sequence": "tetra_freq_correction", "errors": 2, "length": 120},
+    {"code": "scramble", "name": "additive/tetra_bsch"},
+    {"code": "interleave", "name": "block/tetra_bsch"},
+    {"code": "conv", "name": "tetra_rcpc/2_3"},
+    {"link": "header", "id": "bsch", "name": "tetra_sync"}
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "type": "link",
+  "comment": [
+    "NR's downlink control information format 1_0 with a C-RNTI, TC-RNTI or RA-RNTI in a common search space (38.212",
+    "7.3.1.2.2), scheduling a PDSCH: the identifier (1: a downlink DCI), the frequency allocation (a resource",
+    "indication value over the CORESET 0's resource blocks, `n_rb`), the time allocation row, the virtual to physical",
+    "mapping, the modulation and coding scheme, the new data indicator, the redundancy version, the HARQ process, the",
+    "downlink assignment index, the TPC command, the PUCCH resource and the HARQ feedback timing:",
+    "28 bits and the allocation's, the size of the SI-RNTI's format (the CRC is the polar code's)"
+  ],
+  "ref": "3GPP TS 38.212 7.3.1.2.1",
+  "tags": ["nr"],
+  "params": {"n_rb": {"default": 24, "comment": "resource blocks of CORESET 0 (the allocation's bandwidth)"}},
+  "order": "msb",
+  "fields": [
+    {"name": "identifier", "bits": 1},
+    {"name": "fdra", "bits": {"expr": "ceil(log2(n_rb*(n_rb + 1)/2))"}},
+    {"name": "tdra", "bits": 4},
+    {"name": "vrb", "bits": 1, "enum": {"0": "non-interleaved", "1": "interleaved"}},
+    {"name": "mcs", "bits": 5},
+    {"name": "ndi", "bits": 1},
+    {"name": "rv", "bits": 2},
+    {"name": "harq", "bits": 4},
+    {"name": "dai", "bits": 2},
+    {"name": "tpc", "bits": 2},
+    {"name": "pucch", "bits": 3},
+    {"name": "harq_timing", "bits": 3}
+  ],
+  "payload": "0"
+}

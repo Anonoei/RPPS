@@ -1,0 +1,28 @@
+{
+  "extends": "nr_dci_1_0_c",
+  "comment": [
+    "NR's DCI format 1_0 to an RNTI nobody gave (a UE's C-RNTI seen on the air):",
+    "the polar code's CRC mask comes out of its decoder as the 16 bits `rnti` after the fields (`polar/nr_dci` with",
+    "\"free\"), and the header holds where the fields are plausible:",
+    "a downlink assignment (the identifier 1), an allocation the resource indication value can mean, a time allocation",
+    "row the table has, an MCS that is not reserved and an RNTI of the C-RNTI range.",
+    "What the PDSCH it schedules gives (its CRC) is what confirms an RNTI"
+  ],
+  "with": {"limit": {"expr": "n_rb*(n_rb + 1)//2"}},
+  "valid": "identifier == 1 and fdra < limit and tdra < 15 and mcs < 28 and rnti > 0 and rnti < 65519",
+  "fields": [
+    {"name": "identifier", "bits": 1},
+    {"name": "fdra", "bits": {"expr": "ceil(log2(n_rb*(n_rb + 1)/2))"}},
+    {"name": "tdra", "bits": 4},
+    {"name": "vrb", "bits": 1, "enum": {"0": "non-interleaved", "1": "interleaved"}},
+    {"name": "mcs", "bits": 5},
+    {"name": "ndi", "bits": 1},
+    {"name": "rv", "bits": 2},
+    {"name": "harq", "bits": 4},
+    {"name": "dai", "bits": 2},
+    {"name": "tpc", "bits": 2},
+    {"name": "pucch", "bits": 3},
+    {"name": "harq_timing", "bits": 3},
+    {"name": "rnti", "bits": 16}
+  ]
+}

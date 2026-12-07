@@ -40,6 +40,8 @@ class Burst(Pipe):
     win: samples per window (the time resolution of the burst edges)
     tail: samples kept after a burst's last window above the threshold (at most win): a window the signal fills only in
         part may fall below it, and what a burst's last symbol needs is in it
+    lead: samples kept before a burst's first window above the threshold (as many as the stream has): a window the signal
+        fills only in part may fall below it, and what a known preamble's correlation needs is the pulse's start
     min_s, max_s: shortest and longest burst kept [s] (max_s None: any length); a longer one is dropped, and its samples
         are not held past max_s
     percentile: of the noise windows' powers, the noise floor; quiet: how far above their mean a window may be and still
@@ -50,7 +52,7 @@ class Burst(Pipe):
     CATEGORY = Category.SYNC
 
     def __init__(self, factor=6.0, win=100, min_s=0.0, max_s=None, percentile=20, history=1 << 17, settle=512, quiet=3.0,
-                 tail=0):
+                 tail=0, lead=0):
         if win < 1 or factor <= 0 or quiet <= 2:
             raise ValueError("Burst: win is at least 1 sample, factor positive, quiet above 2 (below it the floor sinks to 0)")
         self.factor, self.win, self.min_s, self.max_s = float(factor), int(win), float(min_s), max_s
@@ -58,6 +60,9 @@ class Burst(Pipe):
         if not 0 <= int(tail) <= self.win:
             raise ValueError("Burst: tail is within a window, 0..win")
         self.tail = int(tail)
+        if int(lead) < 0:
+            raise ValueError("Burst: lead is not negative")
+        self.lead = int(lead)
 
     def __str__(self):
         return f"Burst(x{self.factor:g}, {self.win})"
@@ -66,7 +71,7 @@ class Burst(Pipe):
         return {Rep.SAMPLES}
 
     def new_state(self, meta):
-        return SimpleNamespace(pos=None, rest=None, hist=np.zeros(0), new=0, floor=None, on=False, start=None, held=[], n_held=0, long=False,
+        return SimpleNamespace(pos=None, rest=None, back=np.zeros(0), hist=np.zeros(0), new=0, floor=None, on=False, start=None, held=[], n_held=0, long=False,
                                est={"floor": None, "bursts": 0, "short": 0, "long": 0})
 
     def __radd__(self, data):
@@ -82,7 +87,7 @@ class Burst(Pipe):
         st = meta.state_of(self)
         x = np.asarray(data.data)
         if st.pos is None:
-            st.pos, st.rest = meta.pos, x[:0]
+            st.pos, st.rest, st.back = meta.pos, x[:0], x[:0]
         buf = np.concatenate((st.rest, x)) if len(st.rest) else x
         pos0, win = st.pos, self.win # buf[0] is at absolute position pos0, a window boundary
         nw = len(buf)//win
@@ -93,6 +98,8 @@ class Burst(Pipe):
         st.rest = buf[used:] if not data.flush else buf[:0] # (a partial window at the end of the stream is dropped)
         st.pos = pos0 + used
         out = []
+        off = len(st.back) # (the `lead` samples before buf, which a burst starting at its start may take)
+        ext = np.concatenate((st.back, buf)) if off else buf
         if nw:
             e = (np.abs(buf[:used].astype(np.complex128))**2).reshape(nw, -1).mean(axis=1) # (all channels' together)
             st.hist = np.concatenate((st.hist, e))[-self.history:]
@@ -106,7 +113,7 @@ class Burst(Pipe):
             rises, falls = np.nonzero(d == 1)[0]*win, np.nonzero(d == -1)[0]*win
             ends = np.minimum(falls + self.tail, len(buf))
             if st.on and len(falls): # The burst that was open ends here
-                self._take(st, buf, pos0, int(ends[0]), meta.Fs)
+                self._take(st, ext, pos0 - off, off + int(ends[0]), meta.Fs, off)
                 out += self._close(st, data, pos0 + int(ends[0]))
                 falls, ends = falls[1:], ends[1:]
             # Those that open and close in this block: the lengths first, as most are noise too short to keep
@@ -117,14 +124,15 @@ class Burst(Pipe):
             st.est["long"] += int(np.count_nonzero(long))
             st.est["short"] += int(np.count_nonzero(short))
             for i in np.nonzero(~long & ~short)[0]:
-                st.start, st.held, st.n_held, st.long = pos0 + int(rises[i]), [], 0, False
-                self._take(st, buf, pos0, int(ends[i]), meta.Fs)
+                st.start, st.held, st.n_held, st.long = max(pos0 + int(rises[i]) - self.lead, pos0 - off), [], 0, False
+                self._take(st, ext, pos0 - off, off + int(ends[i]), meta.Fs, off)
                 out += self._close(st, data, pos0 + int(ends[i]))
             if len(rises) > len(ends): # One left open
-                st.start, st.held, st.n_held, st.long = pos0 + int(rises[-1]), [], 0, False
+                st.start, st.held, st.n_held, st.long = max(pos0 + int(rises[-1]) - self.lead, pos0 - off), [], 0, False
                 st.on = True
             if st.on: # Still open at the end of the block: hold what it has so far
-                self._take(st, buf, pos0, used, meta.Fs)
+                self._take(st, ext, pos0 - off, off + used, meta.Fs, off)
+        st.back = ext[:off + used][-self.lead:] if self.lead else ext[:0]
         if data.flush and st.on: # The end of the stream ends the burst
             out += self._close(st, data, st.pos)
         meta.stream.est["burst"] = dict(st.est)
@@ -150,9 +158,9 @@ class Burst(Pipe):
             m = m2
         return float(np.percentile(np.r_[np.zeros(zeros), s[:n]], self.percentile))
 
-    def _take(self, st, buf, pos0, end, Fs):
+    def _take(self, st, buf, pos0, end, Fs, off=0):
         """Hold the open burst's samples up to buf[end] (nothing more once it is past max_s)"""
-        a = max(st.start - pos0, 0)
+        a = max(st.start - pos0, 0) if not st.n_held else off # (a burst on from the block before takes the new part only)
         if st.long or end <= a:
             return
         st.held.append(buf[a:end])

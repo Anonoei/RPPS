@@ -1,0 +1,23 @@
+{
+  "type": "gold",
+  "comment": [
+    "GPS L2 CL-code (IS-GPS-200 3.2.1, 3.3.2.4): the 27-stage modular generator of 1 + X^3 + X^4 + X^5 + X^6 + X^9 +",
+    "X^11 + X^13 + X^16 + X^19 + X^21 + X^24 + X^27 (1112225171 octal) from the PRN's initial state (Table 3-IIa), the",
+    "first output the first chip, short cycled at 767250 chips: 511.5 kchip/s, a 1 is -1"
+  ],
+  "ref": "IS-GPS-200N 3.2.1.4, 3.3.2.4, Table 3-IIa",
+  "tags": ["gps"],
+  "rate": 511500.0,
+  "length": 767250,
+  "params": {"prn": {"default": 1, "type": "int", "min": 1, "max": 37, "comment": "satellite PRN signal number"}},
+  "sequences": [
+    {
+      "register": "galois",
+      "length": 27,
+      "taps": [3, 6, 8, 11, 14, 16, 18, 21, 22, 23, 24],
+      "state": {
+        "expr": "[105958394, 85659890, 37871630, 119671876, 313061, 11282134, 111846078, 35170815, 3598076, 96904254, 5039957, 20970792, 102407405, 802531, 10132341, 115774353, 102106256, 720007, 89450281, 47886325, 1827267, 84310382, 126865187, 104249814, 131015440, 121876284, 117613091, 38465203, 23849668, 127513765, 17400118, 45429710, 75457473, 121392834, 38475911, 96773831, 42178107][prn - 1]"
+      }
+    }
+  ]
+}

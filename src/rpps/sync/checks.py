@@ -14,12 +14,15 @@ A check says, for every bit offset, how well a block starting there fits. A defi
     {"code": "rds"}                             a check word of a config/fec/words code (rpps.code.words): its parity
                                                 holds; a code with a cycle of offset words says which block it is, so
                                                 the cycle's phase is found too
+    {"block": "concat/gps_l1c_frame"}            a codeword of a block code (config/fec/block): its decoder, given the bits as they are,
+                                                converges on a word, with at most "errors" (0) of the bits changed (a frame
+                                                found by the code that spans it: GPS L1C's TOI, LDPC subframes and their interleaver)
     {"all": [check, ...]}                       every part: their scores multiplied (a part that fails, 0)
     {"any": [check, ...]}                       the best part
     {"majority": [0, 49, 98], "check": check}   the check of the bit-by-bit majority of the copies at these offsets
                                                 (an odd number: a word sent three times over)
 
-`word`, `weight`, `same`, `crc` and `code` take "at": [offsets] from the block's start (default [0]); the score is the
+`word`, `weight`, `same`, `crc`, `block` and `code` take "at": [offsets] from the block's start (default [0]); the score is the
 fraction of them that fit. Offsets are in bits, and may reach past the period: `Align` waits for those bits.
 
 `build(spec)` gives the Check, whose `score(bits, ks)` is [cycle position, offset] -> 0..1.
@@ -120,6 +123,21 @@ class CrcCheck(_Unit):
             reg = rev
         return (got == ((reg ^ np.uint64(c.xorout)) & mask)) & (any_ | field.any(axis=1))
 
+class BlockCheck(_Unit):
+    def __init__(self, block, errors=0, at=None):
+        from ..code.serial import load
+        name = block if "/" in str(block) and str(block).startswith("block/") else f"block/{block}"
+        self.code = load(name).decoder
+        e = load(name).encoder
+        self.errors = int(errors)
+        super().__init__(e.den*e.unit, at)
+
+    def fits(self, b, starts):
+        words = _take(b, starts, self.bits)
+        llr = np.where(words, -1.0, 1.0).reshape(-1)
+        _, status = self.code.decode(llr, status=True)
+        return (status >= 0) & (status <= self.errors)
+
 class CodeCheck(Check):
     def __init__(self, code, at=None):
         from ..code.words import load_words
@@ -184,6 +202,7 @@ class MajorityCheck(Check):
 
 _KEYS = {"word": ("word", "bits", "order", "errors", "at"), "weight": ("weight", "bits", "at"), "same": ("same", "bits", "at"),
          "crc": ("crc", "over", "field", "at"),
+         "block": ("block", "errors", "at"),
          "code": ("code", "at"), "all": ("all",), "any": ("any",), "majority": ("majority", "check")}
 
 def build(spec):
@@ -209,6 +228,8 @@ def build(spec):
             return SameCheck(**args)
         if kind == "crc":
             return CrcCheck(**args)
+        if kind == "block":
+            return BlockCheck(**args)
         if kind == "code":
             return CodeCheck(**args)
         if kind == "majority":

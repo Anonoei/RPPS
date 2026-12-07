@@ -1,0 +1,49 @@
+{
+  "type": "link",
+  "comment": [
+    "Sigfox uplink frame after its preamble: the 12-bit frame type (it says the class of the packet's length, A to E,",
+    "and whether the frame is the first transmission or a replica:",
+    "`ftype`, the type that class and transmission have, which the profile tries), then the packet:",
+    "4 flag bits, the 12-bit sequence number, the 32-bit device ID (the least significant byte first), the payload and",
+    "the MAC tag, then the CRC-16 (CRC-16/GSM: poly 0x1021, start 0, inverted) over the packet.",
+    "Classes A to E carry a bit, 1, 4, 8 or 12 octets at most;",
+    "the top two flag bits are N, the MAC (2 + N octets) taking what the payload leaves, or on a single-bit frame (A)",
+    "a 1 and the bit. The MAC is a keyed AES-based tag: it is not checked, only shown.",
+    "The frame type is not checked by the CRC: a frame whose type is not `ftype` is not this class's"
+  ],
+  "ref": "Jeija/renard-spec (Sigfox radio protocol, reverse engineered), uplink 2.2 and 2.5; ETSI TR 103 435",
+  "tags": ["sigfox"],
+  "order": "msb",
+  "fields": [{"name": "frame_type", "bits": 12, "default": {"param": "ftype"}}],
+  "payload": "8*[8, 9, 12, 16, 20][((frame_type in (0x08d, 0x0d2, 0x302)) + 2*(frame_type in (0x35f, 0x598, 0x5a3)) + 3*(frame_type in (0x611, 0x6bf, 0x72c)) + 4*(frame_type in (0x94c, 0x971, 0x997)))]",
+  "fcs": {"crc": "crc16_gsm", "over": "payload"},
+  "payload_fields": [
+    {"name": "flags", "bits": 4},
+    {"name": "sequence", "bits": 12},
+    {"name": "device_id", "bits": 32, "endian": "little"},
+    {
+      "name": "data",
+      "type": "bytes",
+      "bytes": "[0, 1, 4, 8, 12][((frame_type in (0x08d, 0x0d2, 0x302)) + 2*(frame_type in (0x35f, 0x598, 0x5a3)) + 3*(frame_type in (0x611, 0x6bf, 0x72c)) + 4*(frame_type in (0x94c, 0x971, 0x997)))] - ((flags >> 2) if ((frame_type in (0x08d, 0x0d2, 0x302)) + 2*(frame_type in (0x35f, 0x598, 0x5a3)) + 3*(frame_type in (0x611, 0x6bf, 0x72c)) + 4*(frame_type in (0x94c, 0x971, 0x997))) else 0)"
+    },
+    {
+      "name": "mac",
+      "type": "bytes",
+      "bytes": "2 + ((flags >> 2) if ((frame_type in (0x08d, 0x0d2, 0x302)) + 2*(frame_type in (0x35f, 0x598, 0x5a3)) + 3*(frame_type in (0x611, 0x6bf, 0x72c)) + 4*(frame_type in (0x94c, 0x971, 0x997))) else 0)"
+    }
+  ],
+  "params": {
+    "ftype": {
+      "default": 107,
+      "type": "int",
+      "min": 0,
+      "max": 4095,
+      "comment": [
+        "the frame type of that class and transmission (first: 06b 08d 35f 611 94c; replica 1: 6e0 0d2 598 6bf 971;",
+        "replica 2: 034 302 5a3 72c 997)"
+      ]
+    }
+  },
+  "valid": "frame_type == ftype",
+  "with": {"ftype": {"param": "ftype"}}
+}

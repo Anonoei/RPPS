@@ -1,0 +1,12 @@
+{
+  "type": "block",
+  "comment": [
+    "IEEE 802.15.4g MR-FSK FEC interleaver: blocks of 32 coded bits, i.e.",
+    "16 pairs (the two bits one data bit gives), pair k of a block sent as pair 15 - 4*(k mod 4) - k div 4"
+  ],
+  "ref": "IEEE 802.15.4-2020 20.2.3.5",
+  "tags": ["ieee-802.15.4g"],
+  "symbol": 2,
+  "map": "to",
+  "perm": {"each": "15 - 4*(i % 4) - i//4", "n": 16}
+}

@@ -1,0 +1,13 @@
+{
+  "type": "word",
+  "comment": [
+    "Sigfox uplink start as DBPSK symbols, before the differential decode:",
+    "the ramp-up symbol and the reference symbol (1 1), then the preamble's 1 -1 -1 1 1 -1 -1 ... ending 1:",
+    "22 symbols as the real signals are found by (a 1 is the symbol +1)"
+  ],
+  "ref": "Jeija/renard-spec (Sigfox radio protocol, reverse engineered), uplink 2.2.2; renard-phy uplink/demodulate.py",
+  "tags": ["sigfox"],
+  "word": "0x399999",
+  "bits": 22,
+  "order": "msb"
+}

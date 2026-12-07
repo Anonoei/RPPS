@@ -110,3 +110,15 @@ def test_crcs_match_py3gpp(v):
     width = rp.link.load(f"crc/{name}").encoder.width
     got = np.asarray(rp.link.load(f"crc/{name}").encoder.field(m)).astype(np.uint8)
     assert np.array_equal(got, unhex(v["c"], v["n"] + width)[v["n"]:])
+
+
+def test_a_free_mask_comes_out_as_16_bits_after_the_message():
+    """An RNTI nobody gave: encoding takes the mask after the message, decoding gives the best path's message and the mask its CRC carries"""
+    msg = np.random.default_rng(1).integers(0, 2, 39).astype(bool)
+    rnti = np.array([int(b) for b in format(0x4601, "016b")], bool)
+    free = rp.code.load("block/polar/nr_dci", K=63, E=432, free=True)
+    known = rp.code.load("block/polar/nr_dci", K=63, E=432, mask=0x4601)
+    sent = free.encoder.encode(np.r_[msg, rnti])
+    assert np.array_equal(sent, known.encoder.encode(msg))
+    got = np.asarray(free.decoder.decode(np.where(sent, -4.0, 4.0))).astype(bool)
+    assert len(got) == 55 and np.array_equal(got, np.r_[msg, rnti])

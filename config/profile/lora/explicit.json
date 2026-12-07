@@ -1,0 +1,94 @@
+{
+  "comment": [
+    "A LoRa-like chirp frame with the explicit header: the payload's length, coding rate (4/5 to 4/8) and CRC flag",
+    "come from the header, which sits in the first interleaver block (8 symbols at coding rate 4/8, reduced rate) with",
+    "the payload's first nibbles. The rest of the payload follows at the header's coding rate in blocks of sf bits a",
+    "symbol, or sf-2 with the low data rate optimization (`ldro`: mandatory at 125 kHz for SF11 and SF12).",
+    "The header changes the symbol keying, interleaver and Hamming code from the end of that first block.",
+    "Frames found by their preamble over time and frequency as in lora/implicit, the symbols dechirped, deinterleaved,",
+    "Hamming decoded; the header step then dewhitens the payload and checks its CRC.",
+    "The search reads `max_length` bytes of payload (symbols past a shorter frame are dropped).",
+    "The capture is at one sample per chip (the sample rate the bandwidth) Transmitting, a frame is `max_length` bytes",
+    "at coding rate 4/8 with a CRC (the pattern has a fixed length);",
+    "the header's fields come from `cr` and `crc` Receive only: the transmit side is not worked out (a frame's data",
+    "symbols are a fixed count in the search pattern, and the header changes the code mid-frame)"
+  ],
+  "ref": "gr-lora_sdr (J. Tapparel, EPFL): modulate, interleaver, gray_demap, hamming_enc, whitening; Semtech AN1200.22 (LoRa modulation basics)",
+  "tags": ["lora"],
+  "params": {
+    "sf": {"default": 7, "type": "int", "min": 7, "max": 12, "comment": "spreading factor"},
+    "bw": {"default": 125000.0, "type": "float", "min": 1, "comment": "bandwidth, Hz"},
+    "ldro": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 1,
+      "comment": "low data rate optimization (payload at sf-2 bits a symbol)"
+    },
+    "max_length": {
+      "default": 32,
+      "type": "int",
+      "min": 1,
+      "max": 255,
+      "comment": "the longest payload searched for, bytes"
+    },
+    "sync1": {"default": 8, "type": "int", "min": 0, "comment": "first sync symbol (sync word 0x12: 8; 0x34: 24)"},
+    "sync2": {"default": 16, "type": "int", "min": 0, "comment": "second sync symbol (sync word 0x12: 16; 0x34: 32)"},
+    "freq": {"default": 10000.0, "type": "float", "min": 0, "comment": "carrier offset searched, +-Hz"},
+    "pfa": {
+      "default": 0.001,
+      "type": "float",
+      "min": 0,
+      "identify": false,
+      "comment": "false alarms per search window"
+    }
+  },
+  "requires": {"baud": "bw/2**sf", "Fs": "bw", "bw": "bw", "min_bw": "bw/4", "min_samples": "20*2**sf"},
+  "steps": [
+    {
+      "sync": "search",
+      "sequence": "pattern/lora",
+      "args": {
+        "sf": {"param": "sf"},
+        "sync1": {"param": "sync1"},
+        "sync2": {"param": "sync2"},
+        "symbols": {"expr": "8 + 8*((2*max_length + 9 - (sf - 2) + sf - 2*ldro - 1)//(sf - 2*ldro))"},
+        "bw": {"param": "bw"}
+      },
+      "freq": {"param": "freq"},
+      "pfa": {"param": "pfa"},
+      "rep": "symbols"
+    },
+    {
+      "symbol": "keying",
+      "id": "keying",
+      "name": "cyclic/lora",
+      "args": {"sf": {"param": "sf"}, "reduced": 1},
+      "noise": "estimate"
+    },
+    {
+      "code": "interleave",
+      "id": "interleave",
+      "name": "block/lora",
+      "args": {"sf": {"param": "sf"}, "cr": 4, "reduced": 1}
+    },
+    {"code": "block", "id": "hamming", "name": "hamming/lora_8_4"},
+    {"link": "header", "id": "hdr", "name": "lora_phdr"}
+  ],
+  "controls": {
+    "hdr": {
+      "values": {"sf": {"param": "sf"}, "ldro": {"param": "ldro"}},
+      "delay": {"calc": "4*(sf - 2)"},
+      "drive": {
+        "keying": {"args.reduced": {"calc": "ldro"}},
+        "interleave": {"args.cr": "cr", "args.reduced": {"calc": "ldro"}},
+        "hamming": {
+          "name": {
+            "calc": "'hamming/lora_5_4' if cr == 1 else 'hamming/lora_6_4' if cr == 2 else 'hamming/lora_7_4' if cr == 3 else 'hamming/lora_8_4'"
+          }
+        }
+      },
+      "hold": true
+    }
+  }
+}

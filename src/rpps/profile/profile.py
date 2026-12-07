@@ -315,11 +315,14 @@ class Profile:
         d = Data(bits, flush=True, sps=1) # (one sample a symbol: the transmit side's shaping takes it up to the stream's)
         d = d.derive(d.data, d.CAT, d.DT, rep=Rep.CHANNEL)
         from .steps import STAGE, ENCODE
+        n = len(bits) # (the symbols: the last length before the shaping, when a symbol is more than a bit)
         for st in reversed(fresh):
             for how, op in st.tx:
                 d = d + op if how == STAGE else d * op if how == ENCODE else d / op
+                if d.REP == Rep.SYMBOLS and (d.meta.sps or 1) == 1:
+                    n = len(d.data)
         x = np.asarray(d.data)
-        built[i].obj.set_template(x, int(round(d.meta.delay*d.meta.Fs)), int(round(len(bits)*(d.meta.sps or 1))))
+        built[i].obj.set_template(x, int(round(d.meta.delay*d.meta.Fs)), int(round(n*(d.meta.sps or 1))))
 
     @staticmethod
     def _fuse(steps):

@@ -1,10 +1,13 @@
 """Checksums that are not CRCs: sums, ones' complement (Internet), Fletcher, Adler, XOR (LRC)
 
-    {"base": "crc", "type": "checksum", "algorithm": "internet",   sum | internet | fletcher | adler | xor
+    {"base": "crc", "type": "checksum", "algorithm": "internet",   sum | internet | fletcher | adler | xor | parity
      "width": 16,                                                   bits of the value (sum, xor: 8, 16 or 32; a sum
                                                                     with a `modulus` also any narrower, its field
                                                                     sent in that many bits: DMR's 5, mod 31)
      "word": 16, "endian": "big",                                   sum, xor: the message read as words of this many bits
+     "taps": [[0, 1], [1, 2]],                                      parity: one list of message bit positions (first bit sent
+                                                                    is 0) per check bit, most significant first; the check
+                                                                    bit is their XOR; `width` is their number; any message length
      "modulus": 256,                                                sum, fletcher: the sums are taken mod this (default:
                                                                     sum 2**width; fletcher 2**(width/2) - 1)
      "negate": false,                                               the check bytes that bring the sums over message +
@@ -23,6 +26,8 @@
               with sums c0, c1, first -(c0 + c1) then c1, both mod the modulus (value first << width/2 | second)
               (`crc/fletcher16_mod256`: Orbcomm and Inmarsat-C packets)
     adler     Adler-32 (zlib): sums of bytes mod 65521, value s2 << 16 | s1
+    parity    each check bit the XOR of chosen message bits (LoRa's 5-bit header checksum), over a message of any
+              number of bits
 
 It has the `crc` interface (width, compute, compute_bits, to_bytes, to_bits, field, syndrome, encode, decode), so it goes
 wherever a CRC does: an HDLC or byte-stuffed frame's `fcs`, a link header's `crc` or `fcs`, a composite check's part.
@@ -32,12 +37,19 @@ import numpy as np
 from ..code.types.code_type import CodeType
 from ..errors import ConfigError
 
-ALGORITHMS = ("sum", "internet", "fletcher", "adler", "xor")
+ALGORITHMS = ("sum", "internet", "fletcher", "adler", "xor", "parity")
 
 class checksum(CodeType):
     def __init__(self, log, algorithm="sum", width=8, word=8, endian="big", negate=False, xorout=0, refin=False,
-                 order="big", check=None, name="checksum", modulus=None):
+                 order="big", check=None, name="checksum", modulus=None, taps=None):
         super().__init__(log, None, 1, 1)
+        if (algorithm == "parity") != (taps is not None):
+            raise ConfigError(f"{name}: taps go with the parity algorithm, and only with it")
+        if algorithm == "parity":
+            taps = [[int(i) for i in t] for t in taps]
+            if not taps or any(i < 0 for t in taps for i in t):
+                raise ConfigError(f"{name}: parity taps are lists of message bit positions, one per check bit")
+            width = len(taps)
         if algorithm not in ALGORITHMS:
             raise ConfigError(f"{name}: algorithm is one of {ALGORITHMS}, not {algorithm!r}")
         if algorithm == "internet":
@@ -61,6 +73,7 @@ class checksum(CodeType):
         self.modulus = modulus
         self.algorithm, self.width, self.word, self.endian, self.negate = algorithm, width, word, endian, negate
         self.xorout, self.refin, self.order = xorout, refin, order
+        self.taps = taps
         self.mask = (1 << width) - 1
         self.check = check
         if check is not None and self.compute(b"123456789") != check:
@@ -75,6 +88,8 @@ class checksum(CodeType):
         """The checksum of bytes"""
         data = bytes(data)
         a = self.algorithm
+        if a == "parity":
+            return self.compute_bits(np.unpackbits(np.frombuffer(data, np.uint8), bitorder="little" if self.refin else "big"))
         if a == "sum":
             v = sum(self._words(data, self.word)) % self.modulus
             v = -v % self.modulus if self.negate else v
@@ -108,6 +123,11 @@ class checksum(CodeType):
     def compute_bits(self, bits):
         """The checksum of a bit stream in the order sent: whole bytes, each least significant bit first with `refin`"""
         bits = np.asarray(bits, dtype=np.uint8).reshape(-1)
+        if self.algorithm == "parity": # (bit positions: no bytes)
+            v = 0
+            for t in self.taps:
+                v = v << 1 | (int(np.bitwise_xor.reduce(bits[[i for i in t if i < len(bits)]])) if any(i < len(bits) for i in t) else 0)
+            return (v ^ self.xorout) & self.mask
         if len(bits) % 8:
             raise ValueError(f"{len(bits)} bits: a checksum is over whole bytes")
         return self.compute(np.packbits(bits, bitorder="little" if self.refin else "big").tobytes())

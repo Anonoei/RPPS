@@ -1,0 +1,17 @@
+{
+  "extends": "bt_br_acl",
+  "comment": [
+    "Bluetooth BR DV packet after the access code (Core spec Vol 2 Part B 6.5.2.4):",
+    "the 18 header bits each sent three times, the 80 voice bits as they are, then the data field (payload header,",
+    "data and CRC-16: `bits` of them) in (15,10) shortened Hamming blocks, the last completed with zero tail bits"
+  ],
+  "parts": [
+    {"code": "block/repeat/3", "times": 18},
+    {"uncoded": 80},
+    {
+      "code": "block/hamming/bt_15_10",
+      "times": {"expr": "(bits + 9)//10"},
+      "fill": {"expr": "(bits + 9)//10*10 - bits"}
+    }
+  ]
+}

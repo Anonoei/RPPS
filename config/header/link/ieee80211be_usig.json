@@ -1,0 +1,31 @@
+{
+  "type": "link",
+  "comment": [
+    "IEEE 802.11be U-SIG (U-SIG-1 then U-SIG-2, 26 bits each, after the Viterbi decode), fields sent least significant",
+    "bit first. version: the PHY version (0 is EHT); bw: 0 to 5 for 20, 40, 80, 160, 320-1 and 320-2 MHz; ul_dl;",
+    "bss_color; txop; disregard and validate: bits the standard leaves to the version; ppdu_type:",
+    "the PPDU type and compression mode (0 EHT MU, 1 TB or the SU, by version); punctured:",
+    "the punctured channel information; sig_mcs: the EHT-SIG's MCS (0 to 3); sig_symbols: its symbols less one.",
+    "The CRC-4 (as HE-SIG-A's) covers the 42 bits before it; the six tail bits are not read"
+  ],
+  "ref": "IEEE 802.11be-2024 36.3.12.7 (Table 36-26 and 36-27), as laid out in the Linux iwlwifi RX_PHY_DATA masks",
+  "tags": ["ieee-802.11be"],
+  "order": "lsb",
+  "fields": [
+    {"name": "version", "bits": 3},
+    {"name": "bw", "bits": 3},
+    {"name": "ul_dl", "bits": 1},
+    {"name": "bss_color", "bits": 6},
+    {"name": "txop", "bits": 7},
+    {"name": "disregard", "bits": 5},
+    {"name": "validate", "bits": 1},
+    {"name": "ppdu_type", "bits": 2},
+    {"name": "validate2", "bits": 1},
+    {"name": "punctured", "bits": 5},
+    {"name": "validate3", "bits": 1},
+    {"name": "sig_mcs", "bits": 2},
+    {"name": "sig_symbols", "bits": 5}
+  ],
+  "crc": "crc4_ieee80211ax",
+  "payload": "0"
+}

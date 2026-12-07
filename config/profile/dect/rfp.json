@@ -1,0 +1,45 @@
+{
+  "comment": [
+    "DECT fixed part (RFP) transmissions (ETSI EN 300 175): 1.152 Mbit/s GFSK (BT 0.5, a 1 the higher frequency, +-288",
+    "kHz), each slot a burst of S-field (preamble and synchronization word) and D-field.",
+    "The sync word finds the packet and the A-field (header, 40-bit tail, R-CRC) is read; the B-field after it is not.",
+    "Transmits the short packet (S-field and A-field). The capture is one channel at `sps` samples per bit (4.608",
+    "MS/s: 4)"
+  ],
+  "ref": "ETSI EN 300 175-2 4, 5; EN 300 175-3 6, 7",
+  "tags": ["dect"],
+  "params": {
+    "sps": {"default": 4, "type": "int", "comment": "samples per bit (1.152 Mbit/s at 4.608 MS/s: 4)"},
+    "rate": {"default": 1152000.0, "type": "float", "choices": [1152000.0], "comment": "bit/s"},
+    "deviation": {"default": 288000.0, "type": "float", "comment": "Hz either side"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "1.728e6", "min_bw": "bw/4", "min_samples": "Fs*400e-6"},
+  "loopback": {"bytes": 5, "frames": 3},
+  "controls": {
+    "s_field": {"drive": {"start": {"frame": "frame"}}},
+    "a_field": {
+      "on": "tx",
+      "default": {"ta": 4, "q1": 0, "ba": 7, "q2": 0},
+      "drive": {"a_field": {"ta": "ta", "q1": "q1", "ba": "ba", "q2": "q2"}, "start": {"frame": "frame_bits"}}
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "0.9*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
+    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 5e-05, "max_s": 0.0012, "gap_s": 2e-05, "lead": 16},
+    {"wave": "fm", "h": {"expr": "2*deviation/rate"}, "sps": {"param": "sps"}},
+    {
+      "sync": "preamble",
+      "id": "sync_wave",
+      "name": "sync_wave",
+      "sequence": "dect_rfp_sync",
+      "gate": 0.4,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "sync_wave"},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"sync": "delimit", "id": "s_field", "sequence": "dect_rfp_sync", "errors": 2, "keep": true},
+    {"code": "marker", "id": "start", "sequence": "dect_rfp_sync"},
+    {"link": "header", "id": "a_field", "name": "dect_a"}
+  ]
+}
