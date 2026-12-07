@@ -11,6 +11,7 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- `btbr/fhs`: Bluetooth BR FHS packets (the sender's address, class of device and clock), rate 2/3 FEC, whitened, CRC-16; header `bt_br_fhs`.
 - `rpps trace --set STEP.KEY=VALUE` (a step key for one run, the profile untouched), `--sweep NAME=A,B,C` (one run per value of a param or step key) and `--messages N` (the first messages' fields); `tools/capture.py` (a test transmitter's samples to a file) and `tools/spec_table.py` (a table out of a standard's .docx).
 - Bluetooth BR multi-slot and FEC packets: `btbr/acl` (it replaces `btbr/dh1`, which is its `packet=dh1`), `header/link/bt_br_acl_long`, `fec/block/concat/bt_br_dm`, `fec/block/hamming/bt_15_10` (the (15,10) shortened Hamming code); a `concat` coded part takes `"fill"`, zero tail bits that complete its last word. The test builder `support.bluetooth.acl` writes the packets from the standard's text, the FEC by its LFSR.
 - NR blind C-RNTI: `block/polar/nr_dci` (`polar_rm`) takes `free` (the best path is the word, its CRC's mask comes out as 16 more bits), a link header takes `valid` (an expression over its fields) and `with`; `header/link/nr_dci_1_0_c_any` and `nr/downlink` param `blind` use them.

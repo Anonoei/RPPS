@@ -1,0 +1,79 @@
+{
+  "type": "link",
+  "comment": [
+    "Bluetooth BR/EDR FHS packet (Core spec Vol 2 Part B 6.5.1.4):",
+    "the header (TYPE 2), then the 144-bit payload (the sender's parity bits and LAP, EIR, SR, UAP, NAP, class of",
+    "device, the LT_ADDR it gives, CLK27-2, page scan mode) and the CRC-16 over it, every field least significant bit",
+    "first"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.5.1.4, 6.6.2, 7.1",
+  "tags": ["bluetooth"],
+  "params": {
+    "uap": {
+      "default": 0,
+      "type": "int",
+      "min": 0,
+      "max": 255,
+      "comment": "the master's UAP (the HEC's and CRC's start)"
+    },
+    "ptype": {
+      "default": 2,
+      "type": "int",
+      "min": 0,
+      "max": 15,
+      "comment": [
+        "the TYPE the packet has (DH1 4, DM1 3, DM3 10, DH3 11, DM5 14, DH5 15):",
+        "another type is not this packet (the same bits can be one of several lengths)"
+      ]
+    }
+  },
+  "order": "lsb",
+  "fields": [
+    {"name": "lt_addr", "bits": 3},
+    {
+      "name": "type",
+      "bits": 4,
+      "enum": {
+        "0": "NULL",
+        "1": "POLL",
+        "2": "FHS",
+        "3": "DM1",
+        "4": "DH1",
+        "5": "HV1",
+        "6": "HV2",
+        "7": "HV3",
+        "8": "DV",
+        "9": "AUX1",
+        "10": "DM3",
+        "11": "DH3",
+        "12": "EV4",
+        "13": "EV5",
+        "14": "DM5",
+        "15": "DH5"
+      },
+      "default": {"param": "ptype"}
+    },
+    {"name": "flow", "bits": 1},
+    {"name": "arqn", "bits": 1},
+    {"name": "seqn", "bits": 1}
+  ],
+  "crc": {"crc": "crc8_bt_hec", "args": {"init": {"param": "uap"}}},
+  "payload": 144,
+  "payload_fields": [
+    {"name": "parity", "bits": 34, "order": "lsb"},
+    {"name": "lap", "bits": 24, "order": "lsb"},
+    {"name": "eir", "bits": 1, "order": "lsb"},
+    {"name": "undefined", "bits": 1, "order": "lsb"},
+    {"name": "sr", "bits": 2, "order": "lsb"},
+    {"name": "reserved", "bits": 2, "order": "lsb"},
+    {"name": "uap", "bits": 8, "order": "lsb"},
+    {"name": "nap", "bits": 16, "order": "lsb"},
+    {"name": "cod", "bits": 24, "order": "lsb"},
+    {"name": "lt_addr", "bits": 3, "order": "lsb"},
+    {"name": "clk", "bits": 26, "order": "lsb"},
+    {"name": "psm", "bits": 3, "order": "lsb"}
+  ],
+  "fcs": {"crc": "crc16_bt", "args": {"init": {"param": "uap"}}, "over": "payload"},
+  "with": {"want": {"param": "ptype"}},
+  "valid": "type == want"
+}

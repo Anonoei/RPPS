@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.bluetooth import SPS, access_code, acl, crc16, dh1, fec23, gfsk, header, hec, whiten
+from support.bluetooth import SPS, access_code, acl, crc16, dh1, fec23, fhs, gfsk, header, hec, whiten
 from support.radio_tx import lsb
 
 def receive(x, block=1 << 20, **params):
@@ -150,3 +150,23 @@ def test_a_multi_slot_packet_of_another_type_is_not_read():
 def test_the_acl_profile_transmits_what_it_receives_in_every_packet_type(packet, bytes_):
     c = rp.profile.check("btbr/acl", loopback=True, packet=packet, bytes=bytes_, clk=33)
     assert c.ok and c.loopback["messages"] == {"acl": (3, 3)}
+
+
+def test_an_fhs_packet_and_the_profile_that_transmits_it():
+    """The FHS packet's fields (Table 6.2) from the text: the sender's address and clock come out; another type or UAP is not read"""
+    kw = dict(lt_addr=5, flow=0, arqn=1, seqn=0, uap=0, clk=17, lap=0x123456, nap=0xBEEF, cod=0x5A020C, parity=0x2ABCDEF01, clk27=0x2345678, psm=1)
+    x = gfsk(access_code(0x9E8B33) + fhs(**kw), cfo=10e3)
+    rx = rp.profile.load("btbr/fhs", lap=0x9E8B33, uap=0, clk=17).rx()
+    d = rp.Data(x, Fs=1e6*SPS, sps=SPS, flush=True)
+    rx(d)
+    got = [m for m in rx.take_messages() if m.crc_ok]
+    assert len(got) == 1
+    f = got[0].fields
+    p = f["payload"]
+    assert f["type.name"] == "FHS" and (p["lap"], p["nap"], p["cod"], p["lt_addr"], p["clk"], p["psm"], p["parity"]) == (
+        0x123456, 0xBEEF, 0x5A020C, 5, 0x2345678, 1, 0x2ABCDEF01)
+    rx2 = rp.profile.load("btbr/fhs", lap=0x9E8B33, uap=1, clk=17).rx()
+    rx2(rp.Data(x, Fs=1e6*SPS, sps=SPS, flush=True))
+    assert not [m for m in rx2.take_messages() if m.crc_ok]
+    c = rp.profile.check("btbr/fhs", loopback=True)
+    assert c.ok and c.loopback["messages"] == {"fhs": (3, 3)}

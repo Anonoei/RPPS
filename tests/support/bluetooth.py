@@ -82,3 +82,16 @@ def acl(lt_addr, type_, flow, arqn, seqn, uap, clk, data, long=False, fec=False,
 def gfsk(bits, **kw):
     """The burst of bits at SPS samples a bit, modulation index 0.32"""
     return radio_tx.gfsk(bits, SPS, 0.32, **kw)
+
+
+def fhs(lt_addr, flow, arqn, seqn, uap, clk, lap, nap, cod, parity, clk27, psm=0, sr=0, eir=0, hdr_lt=0):
+    """The 54 header bits and the 240 payload bits of an FHS packet (6.5.1.4, Table 6.2's field order): the header's TYPE is 2, the payload's
+    144 bits (parity, LAP, EIR, undefined, SR, reserved, UAP, NAP, class of device, LT_ADDR, CLK27-2, page scan mode) and the CRC-16,
+    whitened as one run and the payload in the 2/3 FEC"""
+    h = lsb(hdr_lt, 3) + lsb(2, 4) + [flow, arqn, seqn]
+    h += hec(h, uap)
+    body = lsb(parity, 34) + lsb(lap, 24) + [eir, 0] + lsb(sr, 2) + [0, 0] + lsb(uap, 8) + lsb(nap, 16) + lsb(cod, 24) + lsb(lt_addr, 3)
+    body += lsb(clk27, 26) + lsb(psm, 3)
+    body += crc16(body, uap)
+    bits = whiten(h + body, clk)
+    return [b for bit in bits[:18] for b in (bit,)*3] + fec23(bits[18:])
