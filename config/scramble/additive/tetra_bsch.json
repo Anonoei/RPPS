@@ -1,0 +1,9 @@
+{
+  "type": "additive",
+  "comment": [
+    "TETRA synchronization block scrambling (the extended colour code all zeros), the sequence XORed onto the 120 bits"
+  ],
+  "ref": "ETSI EN 300 392-2 8.2.5",
+  "tags": ["tetra"],
+  "sequence": {"name": "tetra_scramble"}
+}

@@ -1,0 +1,12 @@
+{
+  "type": "word",
+  "comment": [
+    "IEEE 802.15.4g MR-FSK frame start as sent: four preamble octets (01010101) and the 16-bit SFD 0x904E (uncoded,",
+    "phyMRFSKSFD 0), most significant bit first. A longer preamble ends the same way"
+  ],
+  "ref": "IEEE 802.15.4-2020 20.2.1, 20.2.2",
+  "tags": ["ieee-802.15.4g"],
+  "word": "0x55555555904E",
+  "bits": 48,
+  "order": "msb"
+}

@@ -1,0 +1,18 @@
+{
+  "comment": [
+    "UMTS (WCDMA) FDD downlink: a 3.84 Mchip/s QPSK signal in a 5 MHz channel, 10 ms frames of 15 slots;",
+    "received with umts/pccpch (the primary CCPCH of a cell, its primary scrambling code given)"
+  ],
+  "ref": "3GPP TS 25.211, 25.213",
+  "tags": ["umts"],
+  "title": "UMTS (WCDMA) downlink",
+  "profile": "umts/pccpch",
+  "features": {
+    "modulation": ["qpsk"],
+    "chip_rate": 3840000.0,
+    "bandwidth": 4700000.0,
+    "frame": 0.01,
+    "slots": 15,
+    "burst": false
+  }
+}

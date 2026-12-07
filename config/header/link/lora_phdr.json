@@ -1,0 +1,24 @@
+{
+  "type": "link",
+  "comment": [
+    "LoRa explicit header, sent a nibble at a time, each least significant bit first:",
+    "the payload length in bytes (high nibble, then low), the CRC flag and the coding rate (1 to 4:",
+    "4/5 to 4/8) of one nibble, then a nibble holding the checksum's top bit and one with its other four.",
+    "The payload follows, whitened, with its CRC (crc/lora_payload) when the flag says;",
+    "those bytes are least significant bit first as well"
+  ],
+  "ref": "gr-lora_sdr lib/header_impl.cc, crc_verif_impl.cc, dewhitening_impl.cc",
+  "tags": ["lora"],
+  "order": "lsb",
+  "payload_order": "lsb",
+  "whiten": "lora_whiten",
+  "fields": [
+    {"name": "len_hi", "bits": 4, "tx": "bits//8//16"},
+    {"name": "len_lo", "bits": 4, "tx": "bits//8%16"},
+    {"name": "has_crc", "bits": 1},
+    {"name": "cr", "bits": 3}
+  ],
+  "crc": "parity8_lora_header",
+  "fcs": {"crc": "lora_payload", "over": "payload", "if": "has_crc == 1"},
+  "payload": "(len_hi*16 + len_lo)*8"
+}

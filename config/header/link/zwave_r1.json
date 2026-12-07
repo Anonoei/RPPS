@@ -1,0 +1,9 @@
+{
+  "extends": "zwave_r2",
+  "comment": [
+    "Z-Wave R1 MPDU: as `zwave_r2`, transmitted behind its frame start (`zwave_r2_start`:",
+    "10 preamble bytes and the SOF), which goes through the Manchester code with the rest;",
+    "a receiver finds the frame by that code's start (`zwave_sof_r1`)"
+  ],
+  "preamble": {"sequence": "zwave_r2_start"}
+}

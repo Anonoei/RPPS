@@ -1,0 +1,10 @@
+{
+  "type": "checksum",
+  "comment": "Z-Wave's R1 and R2 frame check: the XOR of the bytes from 0xFF (an odd checksum)",
+  "ref": "ITU-T G.9959 8.1.3.8",
+  "tags": ["zwave"],
+  "algorithm": "xor",
+  "width": 8,
+  "xorout": "0xff",
+  "check": "0xce"
+}

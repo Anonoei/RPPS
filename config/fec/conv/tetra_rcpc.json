@@ -1,0 +1,12 @@
+{
+  "abstract": true,
+  "comment": [
+    "TETRA mother code: 16 states, rate 1/4, K=5, generators G1 = 1 + D + D^4, G2 = 1 + D^2 + D^3 + D^4, G3 = 1 + D +",
+    "D^2 + D^4, G4 = 1 + D + D^3 + D^4; the rates are in tetra_rcpc/"
+  ],
+  "ref": "ETSI EN 300 392-2 8.2.3.1",
+  "tags": ["tetra"],
+  "constraint": 5,
+  "generator": [[1, 1, 0, 0, 1], [1, 0, 1, 1, 1], [1, 1, 1, 0, 1], [1, 1, 0, 1, 1]],
+  "decoder": "viterbi"
+}

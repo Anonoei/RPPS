@@ -1,0 +1,13 @@
+{
+  "type": "crc",
+  "comment": "CRC-16/AUG-CCITT: the CCITT polynomial from 0x1D0F, Z-Wave's R3 frame check",
+  "ref": "ITU-T G.9959 8.1.3.9",
+  "tags": ["zwave"],
+  "width": 16,
+  "poly": "0x1021",
+  "init": "0x1d0f",
+  "refin": false,
+  "refout": false,
+  "xorout": "0x0",
+  "check": "0xe5cc"
+}

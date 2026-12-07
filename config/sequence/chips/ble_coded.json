@@ -1,0 +1,12 @@
+{
+  "type": "chips",
+  "comment": [
+    "Bluetooth LE Coded PHY pattern mapper: S=8 sends each coded bit as four symbols, 0 as 0011 and 1 as 1100 (chips 1",
+    "1 -1 -1: the bit's sign over two and two); S=2 sends it as itself"
+  ],
+  "ref": "Bluetooth Core 5.4 Vol 6 Part B 3.3.2",
+  "tags": ["ble"],
+  "params": {"s": {"default": 8, "type": "int", "choices": [2, 8], "comment": "symbols a data bit: 8 or 2"}},
+  "rate": 1000000.0,
+  "chips": {"each": "1 if (i // 2) % 2 == 0 else -1", "n": {"expr": "s // 2"}}
+}

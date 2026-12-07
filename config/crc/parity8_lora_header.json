@@ -1,0 +1,16 @@
+{
+  "type": "checksum",
+  "comment": [
+    "LoRa explicit header checksum as sent in its last two nibbles:",
+    "c4, three zeros, then c0..c3, each nibble least significant bit first.",
+    "The parity bits c4..c0 are over the header's first 12 bits, here in the order sent (nibble 0 bits 0-3, then 4-7,",
+    "8-11)"
+  ],
+  "ref": "gr-lora_sdr lib/header_impl.cc",
+  "tags": ["lora"],
+  "algorithm": "parity",
+  "width": 8,
+  "refin": true,
+  "taps": [[3, 7, 6, 5, 8], [2, 7, 4, 11, 9], [1, 6, 4, 10, 9, 8], [0, 5, 11, 10, 9, 8], [], [], [], [0, 1, 2, 3]],
+  "check": "0x91"
+}

@@ -1,0 +1,26 @@
+{
+  "type": "pattern",
+  "comment": [
+    "GPS L5 in-phase code (gold/gps_l5i) of one satellite as a search finds it:",
+    "`periods` code periods of 1 ms, each coherent, their powers added (the 10 ms symbol is covered by a Neuman-Hofman",
+    "code and the data, which turn any of them), `sps` samples a chip"
+  ],
+  "ref": "IS-GPS-705J 3.3.2",
+  "tags": ["gps"],
+  "params": {
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 63, "comment": "satellite PRN signal number"},
+    "sps": {"default": 2, "type": "int", "min": 1, "comment": "samples per chip (2 at 20.46 MS/s)"},
+    "periods": {"default": 10, "type": "int", "min": 1, "comment": "code periods added up"}
+  },
+  "rate": {"expr": "sps*10230000"},
+  "unit": {"expr": "sps*10230"},
+  "period": 1,
+  "segments": [
+    {
+      "at": {"count": {"param": "periods"}},
+      "sequence": "gold/gps_l5i",
+      "args": {"prn": {"param": "prn"}},
+      "sps": {"param": "sps"}
+    }
+  ]
+}

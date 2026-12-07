@@ -1,0 +1,43 @@
+{
+  "type": "link",
+  "comment": [
+    "DECT MAC A-field: the header (tail identification, Q1/BCK, B-field identification, Q2), the 40-bit tail (a8",
+    "first) and the R-CRC over the 48 bits before it, sent a0 first"
+  ],
+  "ref": "ETSI EN 300 175-3 7.1, 7.2, 6.2.5.2",
+  "tags": ["dect"],
+  "fields": [
+    {
+      "name": "ta",
+      "bits": 3,
+      "enum": {
+        "0": "CT0",
+        "1": "CT1",
+        "2": "NT connectionless",
+        "3": "NT",
+        "4": "QT",
+        "5": "escape",
+        "6": "MT",
+        "7": "PT"
+      }
+    },
+    {"name": "q1", "bits": 1},
+    {
+      "name": "ba",
+      "bits": 3,
+      "enum": {
+        "0": "U-type 0",
+        "1": "U-type 1",
+        "2": "E-type CF 0",
+        "3": "E-type CF 1",
+        "4": "E-type 0",
+        "5": "E-type 1",
+        "6": "E-type MAC control",
+        "7": "no B-field"
+      }
+    },
+    {"name": "q2", "bits": 1}
+  ],
+  "fcs": "crc16_dect",
+  "payload": 40
+}

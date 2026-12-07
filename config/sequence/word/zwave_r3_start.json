@@ -1,0 +1,12 @@
+{
+  "type": "word",
+  "comment": [
+    "Z-Wave R3 frame start as sent: 40 preamble bytes (01010101) and the start-of-frame byte 0xF0, most significant",
+    "bit first (the least a frame carries: the receiver finds it by `zwave_sof`, its last five bytes)"
+  ],
+  "ref": "ITU-T G.9959 7.1.3.2, 7.1.3.3, Table 7-10",
+  "tags": ["zwave"],
+  "word": "0x55555555555555555555555555555555555555555555555555555555555555555555555555555555F0",
+  "bits": 328,
+  "order": "msb"
+}

@@ -1,0 +1,12 @@
+{
+  "extends": "crc24_ble",
+  "type": "crc",
+  "comment": [
+    "CRC-24/BLE with the CRCInit of a connection (a 24-bit value its CONNECT_IND sends, least significant bit first",
+    "into the register): advertising's is 0x555555 (crc24_ble). Its check value is for 0x555555 only, so none here"
+  ],
+  "ref": "Bluetooth Core spec Vol 6 Part B 3.1.1",
+  "params": {"init": {"default": 5592405, "type": "int", "comment": "CRCInit (0x555555 until a connection gives one)"}},
+  "init": {"param": "init"},
+  "check": null
+}

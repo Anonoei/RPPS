@@ -1,0 +1,32 @@
+{
+  "comment": [
+    "GPS L2C civil navigation messages from the CM-code's prompt correlations, one a 20 ms symbol (code and Doppler",
+    "Carrier phase (a per-symbol Costas loop: a prompt a symbol is too few for block estimates, and the tracker's",
+    "frequency wobbles), which pair of symbols starts a bit and G2 133, G2 inverted).",
+    "Carrier phase, which pair of symbols starts a bit and the polarity are found, the code decoded, and messages",
+    "found by their preamble (inverted too) and CRC-24Q, each a message: PRN, type, time of week, 238 bits of data.",
+    "Lock takes 600 symbols (12 s)"
+  ],
+  "ref": "IS-GPS-200N 3.3.3.1.1, 30.3",
+  "tags": ["gps"],
+  "requires": {"baud": "50", "Fs": "baud", "bw": "50", "min_samples": "Fs*30"},
+  "defaults": {"carrier": {"method": "costas", "order": 2, "bw": 0.1}},
+  "steps": [
+    {"sync": "carrier"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {"sync": "puncture", "conv": "k7_171_133/ccsds_1_2", "window": 600},
+    {"code": "conv", "name": "k7_171_133/ccsds_1_2"},
+    {
+      "sync": "align",
+      "id": "messages",
+      "period": 300,
+      "unit": 1,
+      "acquire": 2,
+      "threshold": 0.7,
+      "misses": 4,
+      "polarity": true,
+      "check": {"all": [{"word": "0x8B", "bits": 8}, {"crc": "crc24_lte_a", "over": [0, 276]}]}
+    },
+    {"link": "header", "id": "cnav", "name": "gps_cnav"}
+  ]
+}

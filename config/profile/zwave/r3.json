@@ -1,0 +1,19 @@
+{
+  "extends": "r2",
+  "comment": [
+    "Z-Wave R3 (ITU-T G.9959): 100 kbit/s GFSK (BT 0.6), NRZ, the two frequencies 58 kHz apart (a 0 the higher),",
+    "frames of preamble (40 bytes), SOF 0xF0 and the MPDU with its CRC-16.",
+    "The capture is one channel at `sps` samples per bit (800 kS/s: 8)"
+  ],
+  "params": {
+    "rate": {"default": 100000.0, "type": "float", "choices": [100000.0], "comment": "bit/s"},
+    "sep": {"default": 58000.0, "type": "float", "comment": "Hz between the two frequencies (58 kHz, 20% either way)"}
+  },
+  "steps": {
+    "shape": {"pulse": "gaussian/bt0p6"},
+    "mpdu": {"name": "zwave_r3"},
+    "sof": {"sequence": "zwave_r3_start", "errors": 2},
+    "start": {"sequence": "zwave_r3_start"},
+    "sof_wave": {"offset": {"expr": "-288*sps"}}
+  }
+}

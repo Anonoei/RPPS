@@ -1,0 +1,8 @@
+{
+  "type": "rrc",
+  "comment": "Root-raised-cosine, roll-off 0.22 (UMTS chip pulse, 3GPP TS 25.104 6.8.1)",
+  "ref": "3GPP TS 25.104 6.8.1",
+  "tags": ["umts"],
+  "kind": "symbol",
+  "beta": 0.22
+}

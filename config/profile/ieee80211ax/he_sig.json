@@ -1,0 +1,102 @@
+{
+  "comment": [
+    "IEEE 802.11ax HE PPDU headers, 20 MHz at 20 MS/s (any bandwidth's:",
+    "the legacy fields, RL-SIG and HE-SIG-A are sent in each 20 MHz of it):",
+    "each burst found and synchronised by the legacy training fields, then L-SIG (RL-SIG, its repetition, is set",
+    "apart) and HE-SIG-A (two symbols of 52 carriers, BPSK 1/2 code, CRC-4) read.",
+    "A burst whose HE-SIG-A reads is an HE PPDU: its bandwidth, MCS, guard interval, coding and BSS colour are the",
+    "message's fields. The data is not read. Receive only"
+  ],
+  "ref": "IEEE 802.11ax-2021 27.3.11",
+  "tags": ["ieee-802.11ax", "ieee-802.11a"],
+  "params": {
+    "factor": {"default": 3.0, "comment": "a burst's power over the noise floor"},
+    "antennas": {
+      "default": 1,
+      "type": "int",
+      "min": 1,
+      "max": 16,
+      "comment": "receive antennas the input has: streams up to that many are read"
+    }
+  },
+  "requires": {
+    "baud": "312.5e3",
+    "Fs": "20e6",
+    "bw": "17.8e6",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*100e-6",
+    "comment": "baud: the subcarrier spacing"
+  },
+  "steps": [
+    {"sync": "burst", "factor": {"param": "factor"}, "win": 80, "tail": 80, "min_s": 2e-05, "settle": 64},
+    {
+      "sync": "preamble",
+      "id": "stf",
+      "name": "stf",
+      "repeat": 16,
+      "window": 96,
+      "search": 600,
+      "gate": 0.5,
+      "offset": -64,
+      "correct": true
+    },
+    {
+      "sync": "preamble",
+      "id": "ltf",
+      "name": "ltf",
+      "map": "ieee80211a/20mhz",
+      "symbols": [1, 2],
+      "repeat": 64,
+      "window": 64,
+      "search": 600,
+      "gate": 0.4,
+      "correct": true
+    },
+    {
+      "branch": "fields",
+      "frame": 131072,
+      "take": {"lsig": [[0, 400]], "hesig": [[0, 640]]},
+      "order": ["lsig", "hesig"],
+      "branches": {
+        "lsig": [
+          {"wave": "ofdm", "id": "lsig_ofdm", "map": "ieee80211a/20mhz", "args": {"signal_data": 1}, "back": 4},
+          {
+            "sync": "ports",
+            "id": "lsig_ch",
+            "map": "ieee80211a/20mhz",
+            "args": {"signal_data": 1},
+            "ports": 1,
+            "span": [-8, 14]
+          },
+          {
+            "symbol": "port_carriers",
+            "id": "lsig_cells",
+            "map": "ieee80211a/20mhz",
+            "args": {"signal_data": 1},
+            "ports": 1
+          },
+          {"sync": "spatial", "id": "lsig_eq", "method": "zf"},
+          {"symbol": "constellation", "id": "lsig_map", "name": "psk/bpsk", "mapping": "R180"},
+          {"code": "interleave", "id": "lsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
+          {"code": "conv", "id": "lsig_conv", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
+        ],
+        "hesig": [
+          {"wave": "ofdm", "id": "hesig_ofdm", "map": "ieee80211ax/he_sig_a", "args": {}, "back": 4},
+          {"sync": "ports", "id": "hesig_ch", "map": "ieee80211ax/he_sig_a", "args": {}, "ports": 1, "span": [-8, 14]},
+          {"symbol": "port_carriers", "id": "hesig_cells", "map": "ieee80211ax/he_sig_a", "args": {}, "ports": 1},
+          {"sync": "spatial", "id": "hesig_eq", "method": "zf"},
+          {"symbol": "constellation", "id": "hesig_map", "name": "psk/bpsk", "mapping": "R180"},
+          {
+            "code": "interleave",
+            "id": "hesig_il",
+            "name": "block/ieee80211n_ht",
+            "args": {"ncbps": 52, "nbpsc": 1, "nss": 1}
+          },
+          {"code": "conv", "id": "hesig_conv", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "hesiga", "name": "ieee80211ax_hesiga", "publish": ["failed"]}
+        ]
+      }
+    }
+  ]
+}

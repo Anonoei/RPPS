@@ -1,0 +1,66 @@
+{
+  "comment": [
+    "Bluetooth LE Coded PHY (LE 1M modulation, forward error correction and a pattern mapper), advertising access",
+    "address: GFSK, BT 0.5, modulation index 0.5. Received packet by packet as ble/adv is, then the sync word (the",
+    "preamble and the coded access address, `ble_coded_aa`) places the symbols and the packet.",
+    "Each coded bit is despread over four symbols (S=8, 0011 and 1100), the rate 1/2 code decoded;",
+    "FEC block 1 gives the access address and the coding indicator, which says whether FEC block 2 is S=8 or S=2 (the",
+    "despreading changes there, at the start of block 2), and the PDU, CRC and TERM2 follow, whitened from the PDU on.",
+    "Out come the advertising PDU payloads whose CRC checks. It transmits S=8 packets (a control inside a burst drives",
+    "receive only); the data rate in is a quarter of the symbol rate (250 kb/s of coded bits at 1 MS/s).",
+    "The capture is one channel at `sps` samples per symbol (4 MS/s: 4)"
+  ],
+  "ref": "Bluetooth Core 5.4 Vol 6 Part B 2.2, 3.1-3.3",
+  "tags": ["ble"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per bit (4 MS/s: 4)"},
+    "channel": {"default": 37, "comment": "advertising channel index (37, 38, 39): seeds the whitening"},
+    "rate": {"default": 1000000.0, "type": "float", "choices": [1000000.0], "comment": "bit/s: ble/adv_2m is LE 2M's"}
+  },
+  "requires": {
+    "baud": "1e6",
+    "Fs": "baud*sps",
+    "bw": "2e6",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*500e-6",
+    "from_cf": {
+      "channel": "37 if abs(cf - 2402e6) < 1e6 else 38 if abs(cf - 2426e6) < 1e6 else 39 if abs(cf - 2480e6) < 1e6 else channel"
+    },
+    "comment": "the advertising channel follows from the carrier: 2402, 2426, 2480 MHz"
+  },
+  "loopback": {"bytes": 20, "frames": 3, "rate": 250000},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
+    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.018, "gap_s": 0.001, "lead": 80},
+    {"wave": "fm", "h": 0.5, "sps": {"param": "sps"}},
+    {"sync": "preamble", "id": "aa_wave", "name": "aa_wave", "sequence": "ble_coded_aa", "gate": 0.6, "correct": true},
+    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "aa_wave"},
+    {"symbol": "marker", "id": "preamble", "sequence": "ble_coded_preamble"},
+    {"symbol": "spread", "id": "pattern", "sequence": "ble_coded", "args": {"s": 8}},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"code": "conv", "name": "k4_17_13/1_2"},
+    {"link": "header", "id": "coding", "name": "ble_coded", "args": {"channel": {"param": "channel"}}},
+    {"link": "header", "id": "pdu", "name": "ble_adv"}
+  ],
+  "controls": {
+    "coding": {
+      "default": {"ci": 0},
+      "delay": {"calc": "37"},
+      "hold": true,
+      "drive": {"pattern": {"args.s": {"calc": "8 if ci == 0 else 2"}}},
+      "on_change": true
+    }
+  },
+  "capture": {
+    "pdu": {
+      "linktype": "ble_ll_phdr",
+      "include": ["header", "payload", "fcs"],
+      "transform": [
+        {"prefix": "0x8E89BED6", "bytes": 4, "order": "little"},
+        {"header": "ble_phdr", "channel": "channel"}
+      ],
+      "fields": ["type.name", "txadd", "rxadd", "length"]
+    }
+  }
+}

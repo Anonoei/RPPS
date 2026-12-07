@@ -1,0 +1,62 @@
+{
+  "comment": [
+    "UMTS (WCDMA) FDD downlink, the primary CCPCH of one cell (3GPP TS 25.211, 25.212, 25.213):",
+    "chips at 3.84 Mchip/s, root-raised-cosine 0.22. The cell's frame is found by the primary CPICH (the known",
+    "scrambling code, all ones spread by C(256, 0)), the carrier offset searched;",
+    "the chips are descrambled, the primary CCPCH despread (C(256, 1), spreading factor 256, 9 of every 10 symbols:",
+    "the synchronisation channel takes the first 256 chips of a slot), QPSK, 2nd interleaved (30 columns), and the BCH",
+    "decoded over its 20 ms TTI (1st interleaved in two columns, K=9 rate 1/2 code, 8 tail bits, CRC-16):",
+    "the 246 bit transport block (the MIB, not parsed). One path, no transmit diversity.",
+    "`primary` is the cell's primary scrambling code (0 to 511)"
+  ],
+  "ref": "3GPP TS 25.211 5.3.3.1, 25.212 4.2, 25.213 5.2.2",
+  "tags": ["umts"],
+  "params": {
+    "primary": {"default": 0, "type": "int", "min": 0, "max": 511, "comment": "the cell's primary scrambling code"},
+    "sps": {"default": 4, "comment": "samples a chip (4: 15.36 MS/s)"}
+  },
+  "requires": {"baud": "3.84e6", "Fs": "baud*sps", "bw": "4.7e6", "min_samples": "Fs*0.04"},
+  "steps": [
+    {"wave": "shape", "id": "rrc", "pulse": "rrc/0p22", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 2000, "gate": 0, "clock": false},
+    {
+      "sync": "frame",
+      "id": "frame",
+      "sequence": "umts_cpich",
+      "args": {"primary": {"param": "primary"}},
+      "length": 38400,
+      "threshold": 0.1,
+      "search": 0.002,
+      "segments": 128
+    },
+    {"symbol": "scramble", "id": "descramble", "sequence": "umts_scramble", "args": {"primary": {"param": "primary"}}},
+    {"symbol": "spread", "id": "despread", "sequence": "umts_ovsf", "args": {"sf": 256, "k": 1}},
+    {"symbol": "take", "id": "slot", "every": 10, "first": 1, "count": 9},
+    {"symbol": "constellation", "id": "map", "name": "psk/qpsk", "mapping": "DVB-S2"},
+    {"code": "interleave", "id": "deint2", "name": "block/umts_2nd"},
+    {
+      "code": "try",
+      "id": "tti",
+      "frame": 3240,
+      "hypotheses": [
+        {"slice": [0, 540], "tti": 0},
+        {"slice": [270, 810], "tti": 1},
+        {"slice": [540, 1080], "tti": 2},
+        {"slice": [810, 1350], "tti": 3},
+        {"slice": [1080, 1620], "tti": 4},
+        {"slice": [1350, 1890], "tti": 5},
+        {"slice": [1620, 2160], "tti": 6},
+        {"slice": [1890, 2430], "tti": 7},
+        {"slice": [2160, 2700], "tti": 8},
+        {"slice": [2430, 2970], "tti": 9},
+        {"slice": [2700, 3240], "tti": 10}
+      ],
+      "all": true,
+      "steps": [
+        {"code": "interleave", "name": "block/umts_1st"},
+        {"code": "conv", "name": "k9_561_753/1_2"},
+        {"link": "header", "name": "umts_bch"}
+      ]
+    }
+  ]
+}

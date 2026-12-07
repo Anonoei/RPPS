@@ -1,0 +1,28 @@
+{
+  "type": "pattern",
+  "comment": [
+    "GPS L2 CM-code of one satellite (gold/gps_l2cm) as a search finds it:",
+    "the 20 ms period carries one data symbol (a 25 bit/s message at rate 1/2), so `periods` periods are added by",
+    "power, not coherently. L2C time-multiplexes the CL-code chip by chip with it;",
+    "here a CM chip is `sps` samples, half of them the CL-code's, which the search takes as noise (3 dB of the CM",
+    "code's power lost)"
+  ],
+  "ref": "IS-GPS-200N 3.2.2, 3.3.2.4",
+  "tags": ["gps"],
+  "params": {
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 37, "comment": "satellite PRN signal number"},
+    "sps": {"default": 4, "type": "int", "min": 1, "comment": "samples per CM chip (4 at 2.046 MS/s)"},
+    "periods": {"default": 2, "type": "int", "min": 1, "comment": "code periods added up"}
+  },
+  "rate": {"expr": "sps*511500"},
+  "unit": {"expr": "sps*10230"},
+  "period": 1,
+  "segments": [
+    {
+      "at": {"count": {"param": "periods"}},
+      "sequence": "gold/gps_l2cm",
+      "args": {"prn": {"param": "prn"}},
+      "sps": {"param": "sps"}
+    }
+  ]
+}

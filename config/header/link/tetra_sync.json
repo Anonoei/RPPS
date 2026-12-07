@@ -1,0 +1,25 @@
+{
+  "type": "link",
+  "comment": [
+    "TETRA BSCH SYNC PDU (60 bits): system code, colour code, time slot, frame and multiframe number, sharing mode,",
+    "reserved frames, discontinuous transmission flags and the 29-bit TM-SDU;",
+    "then the block code's 16 bits (CRC-16/GENIBUS, the CCITT polynomial from all ones, sent inverted)"
+  ],
+  "ref": "ETSI EN 300 392-2 21.4.4.2, 8.2.3.2",
+  "tags": ["tetra"],
+  "fields": [
+    {"name": "system_code", "bits": 4},
+    {"name": "colour_code", "bits": 6},
+    {"name": "timeslot", "bits": 2},
+    {"name": "frame", "bits": 5},
+    {"name": "multiframe", "bits": 6},
+    {"name": "sharing_mode", "bits": 2},
+    {"name": "ts_reserved_frames", "bits": 3},
+    {"name": "u_plane_dtx", "bits": 1},
+    {"name": "frame18_extension", "bits": 1},
+    {"name": "reserved", "bits": 1},
+    {"name": "tm_sdu", "bits": 29}
+  ],
+  "fcs": "crc16_genibus",
+  "payload": 0
+}

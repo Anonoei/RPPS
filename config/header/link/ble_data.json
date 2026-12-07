@@ -1,0 +1,31 @@
+{
+  "type": "link",
+  "comment": [
+    "Bluetooth LE data channel PDU: a 16-bit header (LLID, NESN, SN, MD, CP, two reserved bits, then the payload",
+    "length in bytes), the payload (the MIC included when encrypted, which shows as data), and a CRC-24 over header",
+    "and payload from the connection's CRCInit, every field least significant bit first.",
+    "A packet carrying a CTE has CP set and an extra field after the header, which is not read.",
+    "On air the packet is preamble and access address (the connection's), then this, whitened with the data channel's",
+    "sequence"
+  ],
+  "ref": "Bluetooth Core 6.0 Vol 6 Part B 2.4, 3.1",
+  "tags": ["ble"],
+  "params": {"crc_init": {"default": 5592405, "type": "int", "comment": "the connection's CRCInit"}},
+  "order": "lsb",
+  "payload_order": "lsb",
+  "fields": [
+    {
+      "name": "llid",
+      "bits": 2,
+      "enum": {"0": "reserved", "1": "continuation or empty", "2": "start of an L2CAP message", "3": "LL control"}
+    },
+    {"name": "nesn", "bits": 1},
+    {"name": "sn", "bits": 1},
+    {"name": "md", "bits": 1},
+    {"name": "cp", "bits": 1},
+    {"name": "rfu", "bits": 2},
+    {"name": "length", "bits": 8, "tx": "bits//8"}
+  ],
+  "fcs": {"crc": "crc24_ble_conn", "args": {"init": {"param": "crc_init"}}},
+  "payload": "length*8"
+}

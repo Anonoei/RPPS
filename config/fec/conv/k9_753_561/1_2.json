@@ -1,0 +1,8 @@
+{
+  "extends": "k9_753_561",
+  "comment": [
+    "cdma2000 rate 1/2, K=9: g0 = 753, g1 = 561 octal, output g0 then g1;",
+    "the Sync Channel's state is never reset (a continuous stream)"
+  ],
+  "tags": ["cdma2000"]
+}

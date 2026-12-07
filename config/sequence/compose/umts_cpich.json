@@ -1,0 +1,19 @@
+{
+  "type": "compose",
+  "comment": [
+    "UMTS primary CPICH chips (3GPP TS 25.211 5.3.3.1, 25.213): the scrambling code times the CPICH symbol (1 + j),",
+    "spread by C(256, 0), all ones: the cell's known frame, 38400 chips, which a receiver finds the frame and the",
+    "channel by"
+  ],
+  "ref": "3GPP TS 25.211 5.3.3.1",
+  "tags": ["umts"],
+  "params": {"primary": {"comment": "the primary scrambling code, 0..511 (code number 16 x it)", "example": 0}},
+  "values": {"code": {"expr": "16*primary"}},
+  "parts": {
+    "x": {"sequence": "umts_scramble_x", "length": 262143},
+    "y": {"sequence": "umts_scramble_y", "length": 262143}
+  },
+  "length": 38400,
+  "symbols": "x[(n + code) % 262143]*y[n] - x[(n + code + 131072) % 262143]*y[(n + 131072) % 262143]",
+  "imag": "x[(n + code) % 262143]*y[n] + x[(n + code + 131072) % 262143]*y[(n + 131072) % 262143]"
+}

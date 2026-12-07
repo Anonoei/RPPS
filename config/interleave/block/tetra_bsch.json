@@ -1,0 +1,11 @@
+{
+  "type": "block",
+  "comment": [
+    "TETRA (120,11) block interleaver of the synchronization block (BSCH): bit i (from 1) of the coded block is bit 1",
+    "+ (11 i mod 120) of the interleaved one"
+  ],
+  "ref": "ETSI EN 300 392-2 8.2.4.1",
+  "tags": ["tetra"],
+  "map": "to",
+  "perm": {"n": 120, "each": "(11*(i + 1)) % 120"}
+}

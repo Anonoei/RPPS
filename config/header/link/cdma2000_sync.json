@@ -1,0 +1,33 @@
+{
+  "type": "link",
+  "comment": [
+    "cdma2000 Sync Channel message capsule (3GPP2 C.S0004-E 2.1.1.5.1, C.S0005-E 3.7.2.3.2.26), the 31-bit fragments",
+    "of a capsule's frames strung together: MSG_LENGTH (octets of the length, the message and the CRC-30), the message",
+    "(MSG_TYPE 1, then P_REV, MIN_P_REV, SID, NID, PILOT_PN (units of 64 chips), LC_STATE, SYS_TIME (units of 80 ms),",
+    "LP_SEC, LTM_OFF, DAYLT, PRAT and the frequency assignment; the later fields, the paging and broadcast channel",
+    "parameters, are left as `rest`), then the CRC-30 over the length and the message"
+  ],
+  "ref": "3GPP2 C.S0004-E 2.1.1.5.1, 3GPP2 C.S0005-E 3.7.2.3.2.26",
+  "tags": ["cdma2000"],
+  "order": "msb",
+  "fields": [{"name": "msg_length", "bits": 8}],
+  "payload": "msg_length*8 - 8 - 30",
+  "fcs": "crc30_cdma2000",
+  "payload_fields": [
+    {"name": "msg_type", "bits": 8},
+    {"name": "p_rev", "bits": 8},
+    {"name": "min_p_rev", "bits": 8},
+    {"name": "sid", "bits": 15},
+    {"name": "nid", "bits": 16},
+    {"name": "pilot_pn", "bits": 9},
+    {"name": "lc_state", "bits": 42},
+    {"name": "sys_time", "bits": 36},
+    {"name": "lp_sec", "bits": 8},
+    {"name": "ltm_off", "bits": 6},
+    {"name": "daylt", "bits": 1},
+    {"name": "prat", "bits": 2},
+    {"name": "cdma_freq", "bits": 11},
+    {"name": "ext_cdma_freq", "bits": 11},
+    {"name": "rest", "bits": "msg_length*8 - 8 - 30 - 181"}
+  ]
+}

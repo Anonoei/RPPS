@@ -1,0 +1,13 @@
+{
+  "type": "word",
+  "comment": [
+    "Sigfox uplink start after the DBPSK decode: the 1 that the ramp-up symbol gives (a sender begins with one), then",
+    "the 20-bit preamble, 0b1010 five times: 21 bits. A receiver that finds only the preamble can slip by two bits (it",
+    "repeats)"
+  ],
+  "ref": "Jeija/renard-spec (Sigfox radio protocol, reverse engineered), uplink 2.2.2; renard-phy uplink/demodulate.py",
+  "tags": ["sigfox"],
+  "word": "0x1AAAAA",
+  "bits": 21,
+  "order": "msb"
+}

@@ -1,0 +1,18 @@
+{
+  "type": "crc",
+  "comment": [
+    "Bluetooth BR/EDR payload CRC (Core spec Vol 2 Part B 7.1.2): g(D) = D^16 + D^12 + D^5 + 1 (CRC-CCITT), the",
+    "register's first 8 positions loaded with the master's UAP, the data shifted in least significant bit first, the",
+    "register read out from position 15 first. Sample: UAP 0x47 over 4e 01 02 ..",
+    "09 gives 6d d2 (each byte sent least significant bit first)"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 7.1.2, Vol 2 Part G 5",
+  "tags": ["bluetooth"],
+  "params": {"init": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the UAP"}},
+  "width": 16,
+  "poly": "0x1021",
+  "init": {"param": "init"},
+  "refin": false,
+  "refout": false,
+  "xorout": "0x0"
+}

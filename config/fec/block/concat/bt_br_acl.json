@@ -1,0 +1,19 @@
+{
+  "type": "concat",
+  "comment": [
+    "Bluetooth BR/EDR packet after the access code: the 18 header bits each sent three times (1/3 FEC), then the",
+    "payload (payload header, data and CRC-16: `bits` of them) sent as they are, as a DH1, DH3 or DH5 packet's (the DM",
+    "packets' 2/3 FEC is not here)"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.4, 6.5.4, 7.4",
+  "tags": ["bluetooth"],
+  "params": {
+    "bits": {
+      "default": 40,
+      "type": "int",
+      "min": 1,
+      "comment": "payload bits sent after the header (payload header, data, CRC)"
+    }
+  },
+  "parts": [{"code": "block/repeat/3", "times": 18}, {"uncoded": {"param": "bits"}}]
+}

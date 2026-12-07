@@ -1,0 +1,67 @@
+{
+  "comment": [
+    "IEEE 802.15.4g MR-FSK PHY (Wi-SUN FAN's PHY): filtered 2-FSK (a 1 the higher frequency, modulation index `h`,",
+    "Gaussian BT 0.5), frames of a preamble, the 16-bit SFD, the PHR (mode switch, FCS type, data whitening, length)",
+    "and the PSDU, whitened with PN9 (`ieee802154g_phr`) or not (`ieee802154g_phr_plain`: the `phr` param).",
+    "Uncoded SFD, no FEC, no mode switch. Each PSDU (the MAC frame with its FCS) is a message, captured for Wireshark",
+    "as 802.15.4 with FCS. The capture is one channel at `sps` samples per bit (400 kS/s at 50 kbit/s: 8)"
+  ],
+  "ref": "IEEE 802.15.4-2020 20",
+  "tags": ["ieee-802.15.4g"],
+  "params": {
+    "sps": {"default": 8, "type": "int", "comment": "samples per bit"},
+    "rate": {
+      "default": 50000.0,
+      "type": "float",
+      "comment": "bit/s (mode 1: 50 kbit/s, h 1; Wi-SUN FAN modes 1a: h 0.5, 2a: 100 kbit/s, 3: 150 kbit/s)"
+    },
+    "h": {"default": 1.0, "type": "float", "comment": "modulation index (the two frequencies are h*rate apart)"},
+    "phr": {
+      "default": "ieee802154g_phr",
+      "type": "str",
+      "choices": ["ieee802154g_phr", "ieee802154g_phr_plain"],
+      "comment": "the header: whitened or not"
+    }
+  },
+  "requires": {
+    "baud": "rate",
+    "Fs": "baud*sps",
+    "bw": "rate*(1 + h) + rate",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*2e-3"
+  },
+  "loopback": {"bytes": 12, "frames": 3},
+  "steps": [
+    {
+      "signal": "lowpass",
+      "cutoff": {"expr": "h*rate/2 + 0.6*rate"},
+      "transition": {"expr": "0.5*rate"},
+      "atten_db": 40
+    },
+    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.0008, "max_s": 0.4, "gap_s": 0.001, "lead": 16},
+    {"wave": "fm", "h": {"param": "h"}, "sps": {"param": "sps"}},
+    {
+      "sync": "preamble",
+      "id": "start_wave",
+      "name": "start_wave",
+      "sequence": "ieee802154g_fsk_start",
+      "gate": 0.5,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "start_wave"},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"sync": "delimit", "id": "sfd", "sequence": "ieee802154g_fsk_start", "errors": 2, "keep": true},
+    {"code": "marker", "id": "start", "sequence": "ieee802154g_fsk_start"},
+    {"link": "header", "id": "phr", "name": {"param": "phr"}}
+  ],
+  "controls": {
+    "phr": {
+      "on": "tx",
+      "default": {"fcs_type": 1},
+      "drive": {"phr": {"fcs_type": "fcs_type"}, "start": {"frame": "frame_bits"}}
+    },
+    "sfd": {"drive": {"start": {"frame": "frame"}}}
+  },
+  "capture": {"phr": {"linktype": "ieee802_15_4", "include": ["payload"], "fields": ["frame_length"]}}
+}

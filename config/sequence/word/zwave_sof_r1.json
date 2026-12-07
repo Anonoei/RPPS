@@ -1,0 +1,12 @@
+{
+  "type": "word",
+  "comment": [
+    "Z-Wave R1 synchronization as it goes to the air: `zwave_sof` through the Manchester code (0 as 10, 1 as 01 with a",
+    "1 the lower frequency): four preamble bytes and the SOF, 80 symbols"
+  ],
+  "ref": "ITU-T G.9959 7.1.2.4, 7.1.3.2",
+  "tags": ["zwave"],
+  "word": "0x999999999999999955aa",
+  "bits": 80,
+  "order": "msb"
+}

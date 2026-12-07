@@ -1,0 +1,13 @@
+{
+  "abstract": true,
+  "comment": [
+    "cdma2000 (and IS-95) mother code K=9, generators 753 then 561 octal (3GPP2 C.S0002-E 3.1.3.1.5.1.4):",
+    "c0 by 753 first, state not terminated by a tail"
+  ],
+  "ref": "3GPP2 C.S0002-E 3.1.3.1.5.1.4",
+  "tags": ["cdma2000"],
+  "constraint": 9,
+  "generator": [[1, 1, 1, 1, 0, 1, 0, 1, 1], [1, 0, 1, 1, 1, 0, 0, 0, 1]],
+  "termination": "truncated",
+  "decoder": "viterbi"
+}

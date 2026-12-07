@@ -1,0 +1,15 @@
+{
+  "type": "block",
+  "comment": [
+    "UMTS 1st interleaver of a transport channel (3GPP TS 25.212 4.2.5, Table 4):",
+    "the TTI's bits written row by row into columns (1, 2, 4 or 8 for a TTI of 10, 20, 40 or 80 ms), the columns",
+    "permuted, read column by column; the radio frames are the successive tenths of what is read. length:",
+    "the bits of the TTI (the BCH's 20 ms is 540)"
+  ],
+  "ref": "3GPP TS 25.212 4.2.5, Table 4",
+  "tags": ["umts"],
+  "params": {"length": {"default": 540, "comment": "bits of a TTI"}},
+  "length": {"param": "length"},
+  "cols": 2,
+  "col_perm": [0, 1]
+}

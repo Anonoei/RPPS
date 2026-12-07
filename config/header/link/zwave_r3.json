@@ -1,0 +1,27 @@
+{
+  "type": "link",
+  "comment": [
+    "Z-Wave MPDU (ITU-T G.9959 channel configurations 1 and 2), R3: a CRC-16:",
+    "the HomeID, source NodeID, the frame control (routed, ack request, low power, speed modified, header type;",
+    "beaming information, sequence number), the MPDU length in bytes (HomeID to check), the destination NodeID, the"
+  ],
+  "ref": "ITU-T G.9959 8.1.3",
+  "tags": ["zwave"],
+  "fields": [
+    {"name": "home_id", "bits": 32},
+    {"name": "src", "bits": 8},
+    {"name": "routed", "bits": 1},
+    {"name": "ack_req", "bits": 1},
+    {"name": "low_power", "bits": 1},
+    {"name": "speed_modified", "bits": 1},
+    {"name": "header_type", "bits": 4, "enum": {"1": "singlecast", "2": "multicast", "3": "ack"}},
+    {"name": "reserved", "bits": 1},
+    {"name": "beam", "bits": 2},
+    {"name": "reserved2", "bits": 1},
+    {"name": "seq", "bits": 4},
+    {"name": "length", "bits": 8, "tx": "bits//8 + 11"},
+    {"name": "dst", "bits": 8}
+  ],
+  "fcs": "crc16_aug_ccitt",
+  "payload": "(length - 11)*8"
+}

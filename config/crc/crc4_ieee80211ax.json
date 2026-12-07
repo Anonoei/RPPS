@@ -1,0 +1,16 @@
+{
+  "type": "crc",
+  "comment": [
+    "IEEE 802.11ax HE-SIG-A CRC: x^4+x+1 over the 42 bits before it as sent, register started at all ones, sent",
+    "inverted, C3 first"
+  ],
+  "ref": "IEEE 802.11ax-2021 27.3.11.7.3",
+  "tags": ["ieee-802.11ax"],
+  "width": 4,
+  "poly": "0x3",
+  "init": "0xF",
+  "refin": false,
+  "refout": false,
+  "xorout": "0xF",
+  "check": "0xB"
+}

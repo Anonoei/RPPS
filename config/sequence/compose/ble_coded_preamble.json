@@ -1,0 +1,11 @@
+{
+  "type": "compose",
+  "comment": [
+    "Bluetooth LE Coded PHY preamble: 80 symbols, '00111100' ten times (bit 0 as -1, bit 1 as +1:",
+    "the polarity the profile's BPSK mapping gives)"
+  ],
+  "ref": "Bluetooth Core 5.4 Vol 6 Part B 2.2.1",
+  "tags": ["ble"],
+  "length": 80,
+  "symbols": "choose((n % 8 >= 2) & (n % 8 <= 5), 1, -1)"
+}

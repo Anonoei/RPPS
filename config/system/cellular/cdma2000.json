@@ -1,0 +1,17 @@
+{
+  "comment": [
+    "cdma2000 (CDMA 1x) forward link: a 1.2288 Mchip/s carrier in a 1.25 MHz channel, 26.67 ms frames of the pilot PN",
+    "sequence; received with cdma2000/sync (the Sync Channel message)"
+  ],
+  "ref": "3GPP2 C.S0002-E",
+  "tags": ["cdma2000"],
+  "title": "cdma2000 1x forward",
+  "profile": "cdma2000/sync",
+  "features": {
+    "modulation": ["qpsk"],
+    "chip_rate": 1228800.0,
+    "bandwidth": 1250000.0,
+    "frame": 0.02666666666666667,
+    "burst": false
+  }
+}

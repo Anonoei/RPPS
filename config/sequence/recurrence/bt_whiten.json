@@ -1,0 +1,15 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "Bluetooth BR/EDR data whitening (Core spec Vol 2 Part B 7.2): the LFSR x^7 + x^4 + 1 loaded with CLK6-1 of the",
+    "master's clock (CLK1 in position 0) and a one in position 6, run over the packet header and payload without a",
+    "reload between them. Whitening and de-whitening are the same. `clk` is CLK6-1, 0 to 63 (the clock's bits 1 to 6;",
+    "the slot's number modulo 32 and a half-slot bit)"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 7.2",
+  "tags": ["bluetooth"],
+  "params": {"clk": {"default": 0, "type": "int", "min": 0, "max": 63, "comment": "CLK6-1"}},
+  "sequences": [
+    {"register": "galois", "length": 7, "taps": [4], "state": {"each": "1 if i == 6 else (clk >> i) & 1", "n": 7}}
+  ]
+}

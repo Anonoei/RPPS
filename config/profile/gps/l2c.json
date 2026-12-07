@@ -1,0 +1,37 @@
+{
+  "extends": "gps/cnav",
+  "comment": [
+    "GPS L2C civil navigation messages of one satellite from complex samples:",
+    "the CM-code found over delay and Doppler (pattern/gps_l2c), delay and frequency tracked and each 20 ms period",
+    "despread (rpps.sync.PatternTrack), then the 25 bit/s message at rate 1/2 as profile gps/cnav receives it.",
+    "The capture is at sps x 511.5 kHz (2.046 MS/s at 4:",
+    "the CM chips share the 1.023 Mchip/s with the CL-code's), the carrier within `doppler` of 0.",
+    "One satellite a runner"
+  ],
+  "params": {
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 37, "comment": "satellite PRN signal number"},
+    "sps": {"default": 4, "type": "int", "min": 1, "comment": "samples per CM chip"},
+    "doppler": {"default": 6000.0, "type": "float", "min": 0, "comment": "carrier searched within +-doppler Hz"},
+    "carrier": {
+      "default": 1227600000.0,
+      "type": "float",
+      "min": 1,
+      "identify": false,
+      "comment": "L2, for the code rate"
+    },
+    "periods": {"default": 2, "type": "int", "min": 1, "identify": false, "comment": "code periods the search adds up"}
+  },
+  "requires": {"baud": "511500", "Fs": "baud*sps", "bw": "1.023e6", "min_samples": "Fs*30"},
+  "steps": {
+    "+start": [
+      {
+        "sync": "follow",
+        "sequence": "pattern/gps_l2c",
+        "args": {"prn": {"param": "prn"}, "sps": {"param": "sps"}, "periods": {"param": "periods"}},
+        "freq": {"param": "doppler"},
+        "carrier": {"param": "carrier"},
+        "sps": 1
+      }
+    ]
+  }
+}

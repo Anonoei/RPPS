@@ -6,22 +6,91 @@ what to use instead.
 
 ## Unreleased
 
+### Breaking
+- `cyclic/lora_ldro` and `interleave/block/lora_ldro` are `cyclic/lora` and `interleave/block/lora` with `reduced`, `sf` and
+  (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
+
 ### Added
+- `btbr/dh1`: Bluetooth BR ACL packets of one slot with an unprotected payload (DH1): the access code and header as `btbr/header`, then the payload
+    header, data (0 to 27 bytes, each length tried) and the CRC-16 over them, whitened with the master clock's CLK6-1 as one run, from the clock
+    and the UAP; checked against the standard's sample packet, HEC and CRC, with a transmitter written from the text. New: `crc/crc16_bt`,
+    `header/link/bt_br_dh1`, `fec/block/concat/bt_br_acl`. `concat` parts take `"times"`; a link header's `crc` takes `{"crc": ..., "args": ...}`
+    as `fcs` does; `code try` takes `"partial"`: a stream's last frame, shorter than `frame`, is read when the stream ends (packets of any length).
 - Tools for writing a profile: `python -m rpps trace <profile> [capture] [--loopback] [--until STEP]` (`rp.profile.trace`) runs a profile up to
     each step and says how much each gave, and where nothing came out; `rpps fmt` takes one file; `tools/register.py` lists what a new profile still
     needs (tags, CHANGELOG, roadmap, test) and `--fix` formats and writes the docs; `tools/gen_docs.py` writes the nav's lists when a family is new;
     a `code try` step transmits by its first hypothesis (`"tx"` picks another), so a profile with unknown parameters tried on receive loops back;
     the log says when hypotheses of one `all` read share a place and kind (one message each is kept). Test helpers: `radio_tx.lsb`, `whitener`,
     `gfsk`; `rpps.profile._check.send` is `send`. The guide "A standard, start to finish" is in docs/contributing.md.
+- `btbr/header`: Bluetooth BR (classic, 1 Mb/s) access code and packet header: GFSK (index 0.32); the sync word is worked out from the piconet's
+    LAP (the (64,30) block code and PN overlay, checked against the standard's sample access codes), found among the bits, then the header's
+    three-fold repetition, whitening (CLK6-1, or all 64 tried: a header checks under the clock and its complement, both come out as messages
+    `clk0` to `clk63`), LT_ADDR, TYPE, FLOW, ARQN, SEQN and the HEC from the UAP. Receive only, headers only (no payloads); synthetic tests from
+    the standard (HEC, whitening and access code vectors). New: `crc/crc8_bt_hec`, `sequence/bt_whiten`, `scramble/additive/bt_whiten`,
+    `header/link/bt_br_header`. Expressions gain `gf2mod(x, g)` (a polynomial's remainder over GF(2)) and `bitrev(x, n)`. A `try` hypothesis may
+    name its message `kind`, so that several hypotheses reading one place each give a message.
+- `cdma2000/sync`: cdma2000 1x forward Sync Channel: found by the pilot PN sequence (32768 chips, the carrier offset searched to +-7 kHz),
+    descrambled, Walsh 32, BPSK, de-interleaved, the K=9 rate 1/2 code decoded as one running stream, the capsule's CRC-30 checked: the
+    Sync Channel Message (protocol revision, SID, NID, PILOT_PN, system time; the later fields are left raw). One path; synthetic tests only (no
+    cdma2000 carrier on air here). New: `sequence/cdma2000_pn`, `cdma2000_sync_walsh`, `fec/conv/k9_753_561`, `crc/crc30_cdma2000`,
+    `interleave/block/cdma2000_sync`, `header/cdma2000_sync`, `filter/fir/taps/cdma2000_baseband`, `system/cellular/cdma2000`. The comment of
+    `k9_561_753/1_2` no longer says it is IS-95's (its generators come in the other order).
+- `umts/pccpch`: UMTS (WCDMA) FDD downlink, the primary CCPCH of a cell given its primary scrambling code: found by the primary CPICH (the known
+    scrambling code times the pilot, a frame long, the carrier offset searched to +-7.6 kHz), descrambled, despread (SF 256), QPSK, 2nd and 1st
+    interleaved, the BCH's K=9 code decoded in either TTI alignment, CRC-16 checked: the 246-bit MIB block (not parsed). One path (a second path
+    is not combined), no transmit diversity; synthetic tests only (no cell on air here). New definitions: `sequence/umts_scramble`, `umts_cpich`
+    (complex scrambling codes, `compose` gains `imag`), `umts_ovsf` (a `chips` kind: `ovsf`, the code tree), `interleave/block/umts_1st`,
+    `umts_2nd`, `header/umts_bch`, `pulse/rrc/0p22`, `system/cellular/umts`. `symbol scramble` turns by a complex sequence's phases; `sync frame`
+    passes `args` to a `sequence`.
+- `ieee80211be/u_sig`: IEEE 802.11be EHT PPDU headers: L-SIG and U-SIG (PHY version, bandwidth to 320 MHz, BSS colour, TXOP, PPDU type, punctured channels,
+    EHT-SIG size), read from one 20 MHz channel; the EHT-SIG and data are not read. Synthetic tests only (no EHT AP on air here; the same scan on HE
+    captures finds only the CRC-4's chance passes, none repeating).
+- `ieee80211ax/he_sig`: IEEE 802.11ax HE PPDU headers: L-SIG and HE-SIG-A (format, MCS, bandwidth, guard interval and HE-LTF, coding, BSS colour, TXOP),
+    read from one 20 MHz channel of a PPDU of any bandwidth; the data is not read yet. Checked on air (80 MHz HE PPDUs at 5 GHz pass the CRC-4 with
+    a steady BSS colour) and on bursts built from the field layout (`header/ieee80211ax_hesiga`, `crc/crc4_ieee80211ax`, `ofdm/ieee80211ax/he_sig_a`).
+- `ieee80211ac/vht_sig`: IEEE 802.11ac VHT PPDU headers: L-SIG and VHT-SIG-A (bandwidth, streams, guard interval, coding, MCS), read from one 20 MHz
+    channel of a PPDU of any bandwidth; the data is not read yet. Checked on air (80 MHz PPDUs at 5 GHz pass the CRC-8) and on bursts built from
+    the field layout (`header/ieee80211ac_vhtsiga`).
+- `sigfox/uplink`: Sigfox uplink frames (DBPSK at 100 or 600 baud): the 20-bit preamble, frame type, packet (flags, sequence number, device ID, payload, MAC tag)
+    and the CRC-16, each frame a message; the first transmission of each (not the replicas), the MAC shown but not checked. Written from the
+    reverse-engineered radio protocol (`renard-spec`), tested on frames built from it; no real capture yet.
+- `ble/data`: Bluetooth LE data channel packets of a connection whose access address and CRCInit are known (`aa`, `crc_init`, `channel` params; LL
+    data PDU header, length, CRC-24 from `crc24_ble_conn`), and a CONNECT_IND's LLData parsed in `ble/adv` (access address, CRCInit, window, interval,
+    latency, timeout, channel map, hop, SCA). A field takes `"endian": "little"` (whole bytes); a header's `fcs` takes `args` (CRC params).
+- `gps/cnav`, `gps/l2c`, `gps/cnav_l5`, `gps/l5`: GPS civil navigation messages (CNAV): from the prompt correlations of L2C's CM-code (one a 20 ms symbol) or
+  L5's I5-code (a millisecond, the Neuman-Hofman code taken off), the rate 1/2 code with G2 inverted decoded, messages found by preamble and CRC-24Q
+  (`header/gps_cnav`); `gps/l2c` and `gps/l5` find and follow the code in samples. The L2 CM and CL codes, the I5 and Q5 codes and the Neuman-Hofman
+  codes (`sequence/gold/gps_l2cm`, `gps_l2cl`, `gps_l5i`, `gps_l5q`, `chips/gps_nh10`, `gps_nh20`) are checked against the specification's
+  tables. A gold sequence's component takes `"cycle"` (a short cycled register).
+- `ieee802154g/fsk`: IEEE 802.15.4g MR-FSK (Wi-SUN FAN's FSK PHY), received and transmitted: filtered 2-FSK at any rate and modulation index, the preamble
+  and SFD, the PHR (`header/ieee802154g_phr`, whitened with PN9; `_plain` not) and the PSDU, each a message captured for Wireshark. Tested against
+  frames written from the standard. No FEC, mode switch, 4-FSK or the other SFDs yet.
 - A recurrence sequence's `"group"` turns its outputs round within each group of that many (a byte the register makes least significant bit first, sent
   most significant first: `sequence/ieee802154g_pn9`).
+- `tetra/downlink_sync`: TETRA downlink synchronization bursts (pi/4-DQPSK, 18 ksym/s), received: the training sequence places the symbols, the
+  frequency correction field the BSCH, which is descrambled, deinterleaved, decoded (rate 2/3 punctured K=5 code `fec/conv/tetra_rcpc/2_3`) and checked
+  (`header/tetra_sync`: the SYNC PDU's fields; `crc/crc16_genibus`). Tested against a burst written from EN 300 392-2.
 - A preamble's template counts its symbols, not its bits, in a profile whose symbols carry more than one bit (a `span` shorter than the template raised).
+- `dect/rfp`, `dect/pp`: DECT packets (GFSK 1.152 Mbit/s), received and transmitted: the S-field finds the packet, the A-field (header, 40-bit tail, R-CRC)
+  is read (`header/dect_a`, `crc/crc16_dect`). Tested against packets written from EN 300 175.
+- `zwave/r1`, `zwave/r2`, `zwave/r3`: Z-Wave (ITU-T G.9959) frames, received and transmitted: R1's Manchester FSK at 9.6 kbit/s, R2's FSK at 40 kbit/s,
+  R3's GFSK at 100 kbit/s; the MPDU with its XOR checksum or CRC-16 (`header/zwave_r2`, `zwave_r3`; `crc/crc16_aug_ccitt`,
+  `crc/xor8_zwave`). Tested against frames written from the Recommendation, with noise and a carrier offset.
 - A link header's `"preamble"` takes a `"sequence"` (a word definition of any length).
 - A burst preamble's negative `"offset"` keeps the symbols before the template: the known-timing grid goes back to the stream's start.
+- `ble/coded`: Bluetooth LE Coded advertising packets (receive S=8 and S=2, transmit S=8): the rate 1/2 K=4 code (`fec/conv/k4_17_13`), the
+  pattern mapper as a spread step, FEC block 1 as a header (`header/link/ble_coded`) whose coding indicator switches the
+  despreading where block 2 starts. Tested against an encoder written from the Core spec.
 - `sync burst` takes `"lead"` (samples kept before a burst's first window above the threshold): a known preamble's
   correlation needs the pulse's start, which the window's edge can cut.
+- `lora/explicit`: LoRa frames with the explicit header (receive): the payload length, coding rate 4/5 to 4/8 and CRC flag read from
+  the header, the rest of the frame decoded at that rate (and with `ldro`), the payload dewhitened and its CRC checked.
+  Tested against an encoder written from gr-lora_sdr.
 - A controls entry's `"delay"` (the change reaches the steps around a header a number of items after its frame's start, not at
   its payload's: a header that shares a block with the payload) and `"hold"` (no change at the end of the payload).
+- LoRa explicit header and payload (`header/lora_phdr`): the five header nibbles with their checksum, the payload
+  whitened as sent, and its CRC (`crc/lora_payload`), checked against gr-lora_sdr's arithmetic. Coding rates 4/5 to 4/7
+  (`fec/block/hamming/lora_5_4`, `lora_6_4`, `lora_7_4`).
 - A link header's `"whiten"`: a sequence XORed onto the payload alone, so the header and the FCS stay plain.
 - The checksum algorithm `parity` (`"taps"`: the message bits each check bit is the XOR of, any message length); the
   composite check transform `tail` (the last n bytes).

@@ -1,0 +1,13 @@
+{
+  "type": "link",
+  "comment": [
+    "UMTS broadcast transport channel block (3GPP TS 25.212 4.2.1): 246 bits, the MIB (RRC, not parsed), then its 16",
+    "bit CRC (x^16 + x^12 + x^5 + 1, from zero, not inverted: CRC-16/XMODEM)"
+  ],
+  "ref": "3GPP TS 25.212 4.2.1.1, 3GPP TS 25.331",
+  "tags": ["umts"],
+  "order": "msb",
+  "fields": [],
+  "payload": "246",
+  "fcs": {"crc": "crc16_xmodem", "over": "payload"}
+}

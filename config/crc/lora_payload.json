@@ -1,0 +1,18 @@
+{
+  "type": "composite",
+  "comment": [
+    "LoRa payload CRC: the CRC-16 (polynomial 0x1021, start 0, over each byte's value most significant bit first) of",
+    "all but the last two payload bytes, XORed with those two bytes as a 16-bit word (the first of them the high",
+    "byte), sent low byte first; over the payload as it was before whitening.",
+    "The payload is read as sent, each byte least significant bit first (the bytes reversed, then the register's own",
+    "input reflection undoes it)"
+  ],
+  "ref": "gr-lora_sdr lib/crc_verif_impl.cc, add_crc_impl.cc",
+  "tags": ["lora"],
+  "combine": "xor",
+  "parts": [
+    {"crc": "xor16_lora_tail", "input": [{"op": "tail", "n": 2}]},
+    {"crc": "crc16_lora_body", "input": [{"op": "take", "n": -2}, "reverse_bits"]}
+  ],
+  "check": "0xbeef"
+}

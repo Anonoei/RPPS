@@ -1,0 +1,39 @@
+{
+  "type": "link",
+  "comment": [
+    "IEEE 802.11ax HE-SIG-A (HE-SIG-A1 then HE-SIG-A2, 26 bits each, after the Viterbi decode), fields sent least",
+    "significant bit first, as an HE SU PPDU lays them out (format 1 and the user's own:",
+    "the other formats' bits are the same 42 under the same CRC-4, over the 42 bits before it;",
+    "the six tail bits that follow are not read). format: 1 SU, 0 trigger-based; beam_change; ul_dl; mcs: 0 to 11;",
+    "dcm; bss_color; spatial_reuse; bw: 0 to 3 for 20, 40, 80 and 160 MHz; gi_ltf: the guard and HE-LTF pair; nsts:",
+    "the streams less one (or the midamble period); txop; coding: 0 BCC, 1 LDPC; ldpc_extra; stbc; beamformed;",
+    "pre_fec: the pre-FEC padding factor; pe_disambiguity; doppler"
+  ],
+  "ref": "IEEE 802.11ax-2021 27.3.11.7 (Table 27-18), as laid out in the Realtek sniffer header halbb_snif_ex.h",
+  "tags": ["ieee-802.11ax"],
+  "order": "lsb",
+  "fields": [
+    {"name": "format", "bits": 1},
+    {"name": "beam_change", "bits": 1},
+    {"name": "ul_dl", "bits": 1},
+    {"name": "mcs", "bits": 4},
+    {"name": "dcm", "bits": 1},
+    {"name": "bss_color", "bits": 6},
+    {"name": "reserved", "bits": 1, "default": 1},
+    {"name": "spatial_reuse", "bits": 4},
+    {"name": "bw", "bits": 2},
+    {"name": "gi_ltf", "bits": 2},
+    {"name": "nsts", "bits": 3},
+    {"name": "txop", "bits": 7},
+    {"name": "coding", "bits": 1},
+    {"name": "ldpc_extra", "bits": 1},
+    {"name": "stbc", "bits": 1},
+    {"name": "beamformed", "bits": 1},
+    {"name": "pre_fec", "bits": 2},
+    {"name": "pe_disambiguity", "bits": 1},
+    {"name": "reserved2", "bits": 1, "default": 1},
+    {"name": "doppler", "bits": 1}
+  ],
+  "crc": "crc4_ieee80211ax",
+  "payload": "0"
+}

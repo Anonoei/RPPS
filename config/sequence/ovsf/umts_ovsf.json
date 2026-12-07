@@ -1,0 +1,16 @@
+{
+  "type": "ovsf",
+  "comment": [
+    "UMTS channelisation code C(sf, k) (3GPP TS 25.213 4.3.1.1): the OVSF tree, C(2n, 2k) = (C(n, k), C(n, k)) and",
+    "C(2n, 2k + 1) = (C(n, k), -C(n, k)). The CPICH takes C(256, 0), the primary CCPCH C(256, 1)"
+  ],
+  "ref": "3GPP TS 25.213 4.3.1.1",
+  "tags": ["umts"],
+  "rate": 3840000.0,
+  "params": {
+    "sf": {"default": 256, "type": "int", "comment": "the spreading factor, a power of two"},
+    "k": {"default": 0, "type": "int", "comment": "the code number, 0 to sf - 1"}
+  },
+  "sf": {"param": "sf"},
+  "k": {"param": "k"}
+}

@@ -1,0 +1,48 @@
+{
+  "type": "link",
+  "comment": [
+    "Bluetooth BR/EDR packet header (Core spec Vol 2 Part B 6.4):",
+    "LT_ADDR (3 bits), TYPE (4), FLOW, ARQN, SEQN and the 8-bit HEC from the piconet master's UAP, every field least",
+    "significant bit first. The 18 bits are whitened with the master clock's CLK6-1 and repeated three times on air",
+    "(54 bits). The types are those of an ACL link (1 Mb/s);",
+    "the control types (NULL, POLL, FHS, DM1) hold on every link"
+  ],
+  "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.4, 6.5, 7.1.1",
+  "tags": ["bluetooth"],
+  "params": {
+    "uap": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the master's UAP (the HEC's start)"}
+  },
+  "order": "lsb",
+  "fields": [
+    {"name": "lt_addr", "bits": 3},
+    {
+      "name": "type",
+      "bits": 4,
+      "enum": {
+        "0": "NULL",
+        "1": "POLL",
+        "2": "FHS",
+        "3": "DM1",
+        "4": "DH1",
+        "5": "HV1",
+        "6": "HV2",
+        "7": "HV3",
+        "8": "DV",
+        "9": "AUX1",
+        "10": "DM3",
+        "11": "DH3",
+        "12": "EV4",
+        "13": "EV5",
+        "14": "DM5",
+        "15": "DH5"
+      }
+    },
+    {"name": "flow", "bits": 1},
+    {"name": "arqn", "bits": 1},
+    {"name": "seqn", "bits": 1}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "crc8_bt_hec", "args": {"init": {"param": "uap"}}},
+  "framed": true,
+  "length": 18
+}

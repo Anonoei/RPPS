@@ -1,0 +1,11 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "UMTS downlink scrambling code's m-sequence x (3GPP TS 25.213 5.2.2):",
+    "x(i+18) = x(i+7) + x(i) from x(0) = 1, x(1..17) = 0. Period 2^18 - 1;",
+    "code n takes it from i + n (config/sequence/compose/umts_scramble)"
+  ],
+  "ref": "3GPP TS 25.213 5.2.2",
+  "tags": ["umts"],
+  "sequences": [{"length": 18, "taps": [0, 7], "init": 1}]
+}

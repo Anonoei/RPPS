@@ -1,0 +1,30 @@
+{
+  "type": "link",
+  "comment": [
+    "Sigfox uplink frame after its preamble: the 12-bit frame type (the class of the packet's length:",
+    "`replica` 0, the first transmission, the replicas' go through a convolutional code and are not read), then the",
+    "packet: 4 flag bits, the 12-bit sequence number, the 32-bit device ID (the least significant byte first), the",
+    "payload and the MAC tag, then the CRC-16 (CRC-16/GSM: poly 0x1021, start 0, inverted) over the packet.",
+    "Classes A to E carry a bit, 1, 4, 8 or 12 octets at most;",
+    "the top two flag bits are N, the MAC (2 + N octets) taking what the payload leaves, or on a single-bit frame (A)",
+    "a 1 and the bit. The MAC is a keyed AES-based tag: it is not checked, only shown.",
+    "The frame type is not checked by the CRC; one that is not a type of the first transmission sends no packet"
+  ],
+  "ref": "Jeija/renard-spec (Sigfox radio protocol, reverse engineered), uplink 2.2 and 2.5; ETSI TR 103 435",
+  "tags": ["sigfox"],
+  "order": "msb",
+  "fields": [{"name": "frame_type", "bits": 12}],
+  "payload": "8*(8*(frame_type == 0x06b) + 9*(frame_type == 0x08d) + 12*(frame_type == 0x35f) + 16*(frame_type == 0x611) + 20*(frame_type == 0x94c))",
+  "fcs": {"crc": "crc16_gsm", "over": "payload"},
+  "payload_fields": [
+    {"name": "flags", "bits": 4},
+    {"name": "sequence", "bits": 12},
+    {"name": "device_id", "bits": 32, "endian": "little"},
+    {
+      "name": "data",
+      "type": "bytes",
+      "bytes": "(1*(frame_type == 0x08d) + 4*(frame_type == 0x35f) + 8*(frame_type == 0x611) + 12*(frame_type == 0x94c)) - ((flags >> 2) if (frame_type != 0x06b) else 0)"
+    },
+    {"name": "mac", "type": "bytes", "bytes": "2 + ((flags >> 2) if (frame_type != 0x06b) else 0)"}
+  ]
+}

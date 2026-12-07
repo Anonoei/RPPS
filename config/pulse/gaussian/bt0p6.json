@@ -1,0 +1,9 @@
+{
+  "type": "gaussian",
+  "comment": "Gaussian frequency pulse, BT 0.6, 4 symbols (Z-Wave R3 GFSK)",
+  "ref": "ITU-T G.9959 7.1.2.4",
+  "tags": ["zwave"],
+  "kind": "frequency",
+  "bt": 0.6,
+  "span": 4
+}

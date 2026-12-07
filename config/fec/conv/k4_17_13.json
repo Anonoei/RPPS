@@ -1,0 +1,9 @@
+{
+  "abstract": true,
+  "comment": [
+    "Mother code K=4, generators 17, 13 octal (1 + x + x^2 + x^3 and 1 + x^2 + x^3), its rates are in k4_17_13/"
+  ],
+  "constraint": 4,
+  "generator": [[1, 1, 1, 1], [1, 0, 1, 1]],
+  "decoder": "viterbi"
+}
