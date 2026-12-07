@@ -403,8 +403,8 @@ is still a definition. Any block code (`fec/block`) takes, after its own keys:
 
 - `"append": [[14, 15]]`: check bits after the codeword, each the XOR of the codeword bits listed (P25's NID: BCH (63,16)
   and a 64th bit that is S1 xor S0 of the DUID, `bch/p25_nid`). `"extend": true` is the overall parity bit.
-- `"shorten"`: message bits fixed to 0 and not sent (a count: the first ones, or a list); `"puncture"`: codeword
-  positions not sent, which the decoder takes as erasures (`ldpc/ccsds_ar4ja_1024_1_2` drops its last 512). A code that
+- `"shorten"`: message bits fixed to 0 and not sent (a count: the first ones, `{"tail": 3}`: the last ones, or a list); `"puncture"`: codeword
+  positions not sent (a list, or `{"tail": 512}`, `{"head": 512}`: that many at an end), which the decoder takes as erasures (`ldpc/ccsds_ar4ja_1024_1_2` drops its last 512). A code that
   gives one of these a meaning of its own keeps it (`rs` punctures symbols, `cyclic` shortens in its matrices).
 - `"layout"`: where each bit left is sent, a list of positions or `{"message": [...], "parity": "rest"}`.
 - `"xor"`: a pattern on the word sent (a number of n bits, or a list), for inverted or masked parity.

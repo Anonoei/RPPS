@@ -11,6 +11,8 @@ what to use instead.
   (the interleaver) `cr` arguments: `{"args": {"sf": 7, "reduced": 1}}` is the old pair.
 
 ### Added
+- Block codes (LDPC included): `"shorten"` and `"puncture"` take `{"head": n}` or `{"tail": n}`, the first or the last n message
+  bits (shorten) or codeword bits (puncture).
 - `sigfox/uplink` reads the replicas (the second and third transmissions: the frame after its type through the rate-one codes X^2 + 1 and X^2 + X + 1, `conv/sigfox_replica_N`); a convolutional code's `lead` (bits sent as they are before it starts).
 - `template/psk_burst` and `template/ofdm_burst` (`rpps new --template psk_burst`, `ofdm_burst`): a working QPSK burst profile and an OFDM burst profile (with its resource map `ofdm/template/ofdm_burst`) to change step by step.
 - `btbr/ev`: Bluetooth BR extended synchronous packets EV3, EV4 (2/3 FEC) and EV5, the length found by the CRC; header `bt_br_ev`. `rpps trace --set/--sweep` name a step by its kind (`burst.factor`) where it has no id.

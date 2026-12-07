@@ -100,7 +100,7 @@ KINDS = ("block", "conv", "interleave", "words")
 _LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": coding.Interleaver, "words": Words}
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
-_ANY = {"append": "list check bits after the word", "extend": "bool an overall parity bit", "shorten": "int|list message bits not sent",
+_ANY = {"append": "list check bits after the word", "extend": "bool an overall parity bit", "shorten": "int|dict|list message bits not sent (a count, head/tail, or a list)",
     "puncture": "list|dict|int codeword positions not sent", "layout": "list|dict where each bit is sent", "xor": "int|list a pattern on the word",
     "pad": "int 0 bits after the word", "decoder": "str which decoder", "repeat": "int|list bits sent again", "send": "dict|list what is sent"}
 def _fec(type_, keys):

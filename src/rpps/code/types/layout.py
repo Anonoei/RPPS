@@ -6,12 +6,13 @@ block definition
               inner decode: a mismatch is one more error, a failure past the code's `t`
     "extend": an overall parity bit, of every bit before it (an extended code); a code with matrices (linear, cyclic,
               expr) builds it into them, any other gets it appended here
-    "shorten": message bits fixed to 0 and not sent: a count s (the first s message bits) or a list of message bit
-              indices ({"each": ..., "n": N}). k and n drop by that many. The code's message bits must be codeword bits
+    "shorten": message bits fixed to 0 and not sent: a count s (the first s message bits), {"head": s} (the same),
+              {"tail": s} (the last s message bits) or a list of message bit indices ({"each": ..., "n": N}). k and n drop by that many. The code's message bits must be codeword bits
               (systematic: an LDPC code's "systematic" positions, else the first k, which is checked). The decoder is
               given them as known (a strong LLR); a word decoded with one of them 1 is a failure
     "puncture": codeword positions not sent (codeword order, appended bits included; negative counts from the end): a
-              list, or {"each": "i + 2048", "n": 512}. The decoder is given them as erasures (LLR 0), hard input
+              list, {"each": "i + 2048", "n": 512}, or a count from one end, {"tail": 400} (the last 400 bits) or
+              {"head": 400}. The decoder is given them as erasures (LLR 0), hard input
               included, so it should be a soft one (a hard decoder takes them as 0s, which count against its t). The
               errors of a punctured code's word are the sent bits that differ from the codeword decoded
     "repeat": codeword positions sent once more (a list, or {"each": ...}; a position listed twice is sent twice more;
@@ -75,8 +76,23 @@ def xor_mask(spec, n):
         raise ValueError(f"xor: {len(m)} bits for a {n}-bit word")
     return m
 
+def _from_end(key, spec, n):
+    """The positions 0..n-1 a {"head": c} or {"tail": c} spec names (the first or the last c), or None for any other"""
+    if not isinstance(spec, dict) or not set(spec) & {"head", "tail"}:
+        return None
+    if set(spec) - {"head", "tail", "comment"} or len(set(spec) & {"head", "tail"}) != 1:
+        raise ValueError(f"{key}: give one of \"head\" and \"tail\" (a count), not {sorted(spec)}")
+    side = "head" if "head" in spec else "tail"
+    c = spec[side]
+    if not isinstance(c, (int, np.integer)) or isinstance(c, bool) or not 0 <= c <= n:
+        raise ValueError(f"{key}: {side} is a count of 0..{n} bits, not {c!r}")
+    return np.arange(c, dtype=np.int64) if side == "head" else np.arange(n - c, n, dtype=np.int64)
+
 def punctured_positions(spec, n):
     """The sorted codeword positions of a "puncture" list for an n-bit word (negative from the end)"""
+    ends = _from_end("puncture", spec, n)
+    if ends is not None:
+        return ends
     p = [int(v) for v in ([] if spec is None else spec)]
     if any(not -n <= v < n for v in p):
         raise ValueError(f"puncture: positions of the {n}-bit codeword ({-n}..{n - 1})")
@@ -110,6 +126,11 @@ def shortened_bits(spec, k):
     """The sorted message bit indices of a "shorten" key (a count: the first that many) for a k-bit message"""
     if spec is None:
         return np.zeros(0, dtype=np.int64)
+    ends = _from_end("shorten", spec, k)
+    if ends is not None:
+        if len(ends) >= k:
+            raise ValueError(f"shorten: {len(ends)} of {k} message bits")
+        return ends
     if isinstance(spec, (int, np.integer)):
         if not 0 <= spec < k:
             raise ValueError(f"shorten: {spec} of {k} message bits")
