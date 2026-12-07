@@ -1,8 +1,5 @@
 {
-  "comment": [
-    "GPS L1 C/A: what the identifier matches a measured signal against (BPSK, 50 Bd, 1.023 Mchip/s);",
-    "recognised by its features only: no profile receives it"
-  ],
+  "comment": "GPS L1 C/A: what the identifier matches a measured signal against (BPSK, 50 Bd, 1.023 Mchip/s);",
   "ref": "IS-GPS-200",
   "tags": ["gps"],
   "title": "GPS L1 C/A",
@@ -12,5 +9,6 @@
     "code_length": 1023,
     "baud": 50,
     "frequency": [[1575000000.0, 1576000000.0]]
-  }
+  },
+  "profile": "gps/l1ca"
 }

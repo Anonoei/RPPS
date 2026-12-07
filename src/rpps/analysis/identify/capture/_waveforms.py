@@ -103,7 +103,12 @@ def waveform_steps(chain, p):
         else:
             note = (f"no OFDM chain in rp: FFT {w.ofdm.tu*chain.ch.Fs:.0f} at this rate, prefix "
                     f"{w.ofdm.tcp*chain.ch.Fs:.0f} samples" + (f"; {sy}" if sy else ""))
-        q.add("demodulate", "OFDM receiver", UNSOLVED, note=note)
+        prof = _ofdm_profile(sy)
+        if prof:
+            note += f"; the catalogue's profile for it: {prof} (run it on the {chain.ch.Fs/1e6:g} MS/s capture, or one 20 MHz channel of it)"
+            q.add("demodulate", f"OFDM: {sy}", GUESS, detail={"profile": prof}, note=note)
+        else:
+            q.add("demodulate", "OFDM receiver", UNSOLVED, note=note)
     else:
         fsk_steps(chain, q, np.concatenate(chain.near))
     return q
@@ -152,8 +157,11 @@ def burst_steps(chain, q, x):
         if best is None: # no code laid out: the first map's bits
             key = next(iter(_distinct(bit_streams(pays[0], c, differential=False), c)))
             rows = [bit_streams(y, c, differential=False, keys=[key])[key] for y in pays]
-        header_fields(chain, q, label, [[bit_streams(y, c, differential=False, keys=[k])[k] for y in pays]
-                                for k in _distinct(bit_streams(pays[0], c, differential=False), c)])
+        maps = [[bit_streams(y, c, differential=False, keys=[k])[k] for y in pays]
+                for k in _distinct(bit_streams(pays[0], c, differential=False), c)]
+        header_fields(chain, q, label, maps)
+        frame_checks(q, label, maps + [[bit_streams(y, c, differential=True, keys=[k])[k] for y in pays]
+                                       for k in _distinct(bit_streams(pays[0], c, differential=True), c)])
         if best is None:
             bits = np.concatenate(rows)
             v = verdict(bits)
@@ -172,6 +180,74 @@ def burst_steps(chain, q, x):
     if ok and not looked: # Demodulated, but no kind with bursts enough to look for a code in: not solved
         q.add("fec", "the bursts' payload", UNSOLVED,
               note=f"{len(ok)} of {len(r.bursts)} bursts demodulated, under 4 of any one kind: too few to look for a code in")
+
+def _ofdm_profile(name):
+    """The profile of the catalogue system whose name starts the OFDM table's `name` (or None)"""
+    if not name:
+        return None
+    from ...catalogue import systems
+    for d in systems():
+        if d.get("profile") and str(name).startswith(d["name"]):
+            return d["profile"]
+    return None
+
+def frame_checks(q, label, maps, min_frames=6):
+    """A CRC the bursts' bits carry (framing.crc.search), and a burst that is another's bits through a filter
+    (framing.replica.search: a repeat sent again), noted; the profile whose header checks that CRC is named. maps: the
+    bit rows under each of the constellation's distinct bit maps"""
+    from ...framing import crc, replica
+    for rows in maps:
+        rows = [np.asarray(r, dtype=np.uint8) for r in rows if len(r) >= 24]
+        if len(rows) < min_frames:
+            continue
+        try:
+            fit = crc.search(rows)
+        except Exception:
+            fit = None
+        if fit is None or fit.hits < max(min_frames, fit.frames//2) or fit.log10_chance > -6:
+            continue
+        named = _profiles_with_crc(fit.names)
+        q.add("check", f"{fit.width}-bit CRC in {label}" + (f": {fit.name}" if fit.name else ""), GUESS,
+              detail={"width": fit.width, "poly": fit.poly, "init": fit.init, "xorout": fit.xorout, "names": list(fit.names or []),
+                      "hits": fit.hits, "frames": fit.frames, "profiles": named},
+              note=f"rpps.analysis.framing.crc.search: {fit}" + (f"; headers using it are in {', '.join(named)}" if named else ""))
+        longest = {}
+        for r in rows:
+            longest.setdefault(len(r), []).append(r)
+        same = max(longest.values(), key=len)
+        if len(same) >= 2:
+            try:
+                rep = replica.search(same[0], same[1])
+            except ValueError:
+                rep = None
+            if rep is not None:
+                q.add("replica", f"a burst of {label} is another's bits through a filter: {rep}", GUESS,
+                      note="rpps.analysis.framing.replica.search")
+        return
+
+def _profiles_with_crc(names):
+    """The profiles whose headers check one of these crc definitions"""
+    import json
+    from .... import _config
+    out = set()
+    if not names:
+        return []
+    try:
+        heads = [h for hs in _config.ls("header").values() for h in hs]
+        used = {}
+        for h in heads:
+            obj = _config.read(_config.find("header", "link/" + h)) if _config.find("header", "link/" + h) else None
+            if obj and any(f'"{n}"' in json.dumps(obj) for n in names):
+                used[h] = True
+        for fam, modes in _config.ls("profile").items():
+            for m in modes:
+                obj = _config.read(_config.find("profile", f"{fam}/{m}"))
+                text = json.dumps(obj)
+                if any(f'"{h}"' in text or f'/{h}"' in text for h in used):
+                    out.add(f"{fam}/{m}")
+    except Exception:
+        return []
+    return sorted(out)[:4]
 
 def header_fields(chain, q, label, maps, bits=256, min_frames=8):
     """What the first `bits` of the bursts' payloads hold (rpps.analysis.framing.fields: constants, counters, enums,

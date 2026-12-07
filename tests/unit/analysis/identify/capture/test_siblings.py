@@ -32,7 +32,7 @@ def mine(tmp_path, monkeypatch):
 
 
 def capture(name, esn0=15.0):
-    parts, _ = _check._send(name, {}, {"frames": 6, "bytes": 200}, 1e6)
+    parts, _ = _check.send(name, {}, {"frames": 6, "bytes": 200}, 1e6)
     x = np.concatenate([np.asarray(p.data).reshape(-1) for p in parts])
     rng = np.random.default_rng(3)
     z = np.concatenate((np.zeros(4000), x, np.zeros(4000))).astype(np.complex64)

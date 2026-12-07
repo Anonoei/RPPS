@@ -1,7 +1,6 @@
 {
   "comment": [
-    "Wi-Fi 802.11ax: what the identifier matches a measured signal against (OFDM, 78.125 kHz subcarrier spacing);",
-    "recognised by its features only: no profile receives it"
+    "Wi-Fi 802.11ax: what the identifier matches a measured signal against (OFDM, 78.125 kHz subcarrier spacing);"
   ],
   "ref": "IEEE 802.11ax-2021",
   "title": "Wi-Fi 802.11ax",
@@ -10,5 +9,6 @@
     "scs": 78125.0,
     "cp": [8e-07, 1.6e-06, 3.2e-06],
     "frequency": [[2400000000.0, 2500000000.0], [5150000000.0, 7125000000.0]]
-  }
+  },
+  "profile": "ieee80211ax/he_sig"
 }

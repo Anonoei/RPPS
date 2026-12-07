@@ -29,6 +29,11 @@ what to use instead.
     the standard (HEC, whitening and access code vectors). New: `crc/crc8_bt_hec`, `sequence/bt_whiten`, `scramble/additive/bt_whiten`,
     `header/link/bt_br_header`. Expressions gain `gf2mod(x, g)` (a polynomial's remainder over GF(2)) and `bitrev(x, n)`. A `try` hypothesis may
     name its message `kind`, so that several hypotheses reading one place each give a message.
+- `rpps identify` on bursts looks for a CRC in their bits (every bit map, differential too) and a replica between two, and names the profiles whose header
+    checks that CRC; an OFDM waveform whose system the catalogue gives a profile names it.
+- `analysis.framing.replica.search`: one burst's bits as another's through a short filter over GF(2) (a repeat as sent, a copy through taps, a ratio of
+    two filters for a copy of a copy), with where the relation starts and its chance: finds the replica coding of repeated transmissions blind.
+- Systems for the identifier: `wireless/sigfox`; `wifi_ofdm`, `wifi_ax`, `lora`, `dect`, `tetra` and `gps_l1ca` now name the profiles that receive them.
 - `cdma2000/sync`: cdma2000 1x forward Sync Channel: found by the pilot PN sequence (32768 chips, the carrier offset searched to +-7 kHz),
     descrambled, Walsh 32, BPSK, de-interleaved, the K=9 rate 1/2 code decoded as one running stream, the capsule's CRC-30 checked: the
     Sync Channel Message (protocol revision, SID, NID, PILOT_PN, system time; the later fields are left raw). One path; synthetic tests only (no
