@@ -18,6 +18,7 @@ With `all`, hypotheses that read one place give one message each only when they 
 checks under several of them, and each is shown."""
 from types import SimpleNamespace
 
+import copy
 import itertools
 import re
 
@@ -103,6 +104,17 @@ class Try(Pipe):
         if not params: # (chains that nothing live decides are made now, and any mistake shows when the profile loads)
             for hyp in hypotheses:
                 self._chain(hyp)
+
+    def __deepcopy__(self, memo):
+        """Another receiver's copy (a burst's, rpps.profile.burst): live values of its own; the hypotheses (read only) and
+        the chains made for them shared, as `make` shares them (a chain holds no stream's state). Copied, the chains
+        were made again: `_made` is keyed by the hypotheses' ids, and a burst profile's copy took tens of ms"""
+        new = self.__class__.__new__(self.__class__)
+        memo[id(self)] = new
+        shared = ("hypotheses", "prepare", "make", "_made", "_chains", "_screen")
+        for k, v in self.__dict__.items():
+            new.__dict__[k] = v if k in shared else copy.deepcopy(v, memo)
+        return new
 
     @property
     def chains(self):

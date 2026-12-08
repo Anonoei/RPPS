@@ -1,5 +1,7 @@
 """Symbol rate estimates: the |x|^2 cyclostationary line on samples (`find_baud`), the rate of symbols (`find_rate`), the
 pulse's roll-off from the spectrum (`find_rolloff`)"""
+from functools import lru_cache
+
 import numpy as np
 
 from ..math.interp import parabolic_offset
@@ -42,7 +44,7 @@ def _line(x, Fs, lo, hi, pad):
     """find_baud's search over [lo, hi] Hz: (baud, strength)"""
     n = len(x)
     z = np.abs(x)**2
-    z = (z - z.mean()) * np.hanning(n)
+    z = (z - z.mean()) * _hann(n)
     N = 1 << int(np.ceil(np.log2(pad*n))) # (padded `pad` times or a little more: a power of two transforms fastest)
     spec = np.abs(np.fft.rfft(z, N))
     freq = np.fft.rfftfreq(N, 1/Fs)
@@ -53,6 +55,13 @@ def _line(x, Fs, lo, hi, pad):
     k = int(np.argmax(band))
     d = parabolic_offset(*np.log(spec[k-1:k+2] + 1e-30)) if 0 < k < len(spec)-1 else 0.0
     return (k + d)*Fs/N, float(band[k])
+
+@lru_cache(maxsize=64)
+def _hann(n):
+    """np.hanning(n), kept: a survey's boxes come in a few lengths"""
+    w = np.hanning(n)
+    w.flags.writeable = False
+    return w
 
 def _box(v, k):
     """The mean of the k points (odd) centred on each of v's, those past its ends zero (np.convolve with a box of k,

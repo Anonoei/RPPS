@@ -133,6 +133,8 @@ class capture: # rpps.analysis.spectrum.boxes.capture
     FRAMES = 32       # ... cut into frames of SAMPLES/FRAMES (unless nfft is given): 16 splits more of those boxes, but a
                       # frame of 4 ms (2**19 at 8 MS/s) dilutes a BLE advertisement under the burst detector
     THREADS = 4 # Signals' symbol rates estimated at once (fewer on a machine with fewer cores): more gains nothing
+    ONE_PASS = 3.0 # A box's channel this many times its width or more: its rate is searched under Fs/2.5 alone (no
+                   # rate a box holds lies over it)
 
 class run: # rpps.analysis.identify.capture._run
     SHARE = (0.35, 0.40, 0.25) # A signal's work: reading, building its profile, the retries after (progress and time left)

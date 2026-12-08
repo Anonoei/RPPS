@@ -137,6 +137,13 @@ what to use instead.
   each box: 7 to 60 times faster (4 s to 0.5 s on a 100 MS/s capture with 50 boxes).
 - `rp.sync.rate.find_baud` (the survey's symbol rates) is 2.5 times faster: its spectrum is padded to a power of two
   and its floor is a running mean. The rates it gives agree with the earlier ones to 3e-5.
+- A burst profile with a `try` step copies its receiver for each burst without copying the chains made for the
+  hypotheses: they are shared, as the step's builder shares them, so they are no longer made again each burst. A copy
+  of `btbr/acl` takes 0.6 ms, not 18 to 75. identify of an OFDM piece of an LTE carrier, on which the Bluetooth
+  profiles cut thousands of bursts, takes 10 s, not 81, with the same result.
+- A survey's symbol rates take a third less time, so a 100 MS/s survey takes 92 ms, not 126 (median). A box cut to a
+  channel 3 or more times its width (`settings.capture.ONE_PASS`) is searched for a rate under Fs/2.5 only: no rate it
+  holds lies above that, and the estimates are the same.
 - The survey's level reading (`spectrum.boxes.read`) follows each level's runs in arrays: the same boxes, `find` 14%
   faster on 2**21 samples of 100 MS/s.
 - `identify` profiles a box that others stand on when it shows an OFDM cyclic prefix itself (`join_boxes`): LTE's

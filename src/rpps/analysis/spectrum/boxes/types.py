@@ -4,6 +4,7 @@ from collections import namedtuple
 import numpy as np
 from pysdrlib import units
 from ....math.fft import fft, ifft
+from ... import settings
 
 Channel = namedtuple("Channel", "front Fs decimation delay settle")
 
@@ -130,7 +131,9 @@ class Signal:
         x, Fs = self._baseband(X)
         if len(x) < 512:
             return None
-        baud, strength = find_baud(x, Fs)
+        # (a channel far wider than the box holds its rate under Fs/2.5: find_baud's pass above it is skipped)
+        hi = Fs/2.5 if Fs >= settings.capture.ONE_PASS*self.width else None
+        baud, strength = find_baud(x, Fs, hi=hi)
         self.baud_strength = strength
         self.baud_est = baud if strength >= min_strength else None
         return self.baud_est
