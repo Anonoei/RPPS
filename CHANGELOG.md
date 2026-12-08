@@ -20,6 +20,11 @@ what to use instead.
 - `dmr/voice` receiving: each burst's vocoder bits are the `voice` message's payload (`header/dmr_voice`), not a `voice`
   field; the embedded LC is one BPTC (`fec/block/product/dmr_emb_lc`, step `bptc` in place of `rows`), its parity row
   checked, and `header/dmr_embedded_lc` and `interleave/block/dmr_emb_lc_order` are its 77 bits (no parity row's 11).
+- Branch steps describe the whole frame, and transmit with no `"tx"`: a branch transmitter's `"tx"` `"fill"` is the
+  branch step's `"known"` (its sync word may be `{"step": id}`, the frame sync's word for the frame), and branches only
+  a transmitter sends are ordinary branches the step's `"transmit_only"` names. The branch profiles that can't transmit
+  yet say so (`"receive_only"`: OFDM training and reference signals, 802.11n/ac/ax/be training fields, GSM traffic
+  timeslots alone).
 - `gsm/downlink` receiving: a control block's 23 octets are the `block` message's payload (`header/gsm_xcch`, its Fire
   code an FCS), not an `l2` field.
 
@@ -78,15 +83,20 @@ what to use instead.
   LCSS; short LCs, null unless `slc` gives them) and the other slot's idle bursts. Both match ETSI TS 102 361-1's text
   sample by sample; a `"loopback"`.
 - Branch transmitters: `"tx"` `"keyed"`, a transmitter on for parts of a frame alone (power ramps, off between: a TDMA
-  mobile); `"tx"` `"branches"` (with `"take"`, `"select"`), branches only the transmitter has; a `"tx"` `"fields"`
-  list sends the header once a value in the frame, and its expressions read the `fields` given.
-- `gsm/downlink` transmits a base station's whole broadcast carrier (`tx({"block": [23 octets, ...]}, frames=n,
+  mobile); a `"tx"` `"fields"` list sends the header once a value in the frame, and its expressions read the `fields`
+  given.
+- `gsm/downlink` transmits a base station's whole broadcast carrier (`tx({"ccch": [23 octets, ...]}, frames=n,
   rate=1625e3/6)`, params `bcc`, `ncc`, `fn0`): the 51-multiframe's FCCH, SCH and BCCH/CCCH blocks on timeslot 0,
   dummy bursts in its idle frame and on timeslots 1 to 7, as GMSK; matching TS 45.002/45.003's text sample by sample,
   and a `"loopback"`.
-- Branch transmitters: `"tx"` `"trunk"` (the transmitter's own trunk: a modulator where the receiver reads an
-  approximation), a fill's `"points"` (its bits as symbols), `"take"`/`"select"` for a receive branch too, and a plan's
-  data given as a list (an item each frame that names it). The `rpps check` loopback's `"plan"`.
+- Branch steps: `"unit"` (trunk items a frame item: `frame`, `take` and `known` count symbols where the receiver reads
+  samples), `"points"` (known bits as symbols); a frame's length on transmit is the period of the sync step that starts
+  the frames, where nothing else says it.
+- The `wave cpm` step's `"receive": "laurent"`: the samples turned back by the modulation's rotation (pi h a symbol), for
+  a linear receiver after it, and the modulator on transmit (`gsm/downlink`, `gsm/tch_fs` in place of their shift).
+- Branch transmitters with a plan: a branch the plan doesn't place is in the frames its `select` holds for, and a list
+  given by a branch's name is drawn on whenever its frames take more than it has made, kept from call to call (GSM's
+  `tx({"ccch": [blocks]}, frames=n)`: a plan of counters and fields alone). The `rpps check` loopback's `"plan"`.
 - `rp.wave.CPM` takes a binary modulation's symbols (+1 a 0, -1 a 1). Codes: `"pad"` as `{"bits", "value": 1}` (ones:
   GSM's stealing flags, now 1 on its control channels).
 - DMR: `header/dmr_tact`, `dmr_short_lc`, `fec/block/product/dmr_short_lc`, `interleave/block/dmr_short_lc`;

@@ -46,13 +46,6 @@
     {
       "branch": "frames",
       "frame": 384,
-      "tx": {
-        "fill": [
-          {"range": [0, 16], "sequence": "m17_lsf", "if": "word == 'lsf'"},
-          {"range": [0, 16], "sequence": "m17_stream", "if": "word == 'stream'"},
-          {"range": [0, 16], "sequence": "m17_packet", "if": "word == 'packet'"}
-        ]
-      },
       "take": {"lsf": [[16, 384]], "lich": [[16, 112]], "stream": [[112, 384]], "packet": [[16, 384]]},
       "select": {
         "lsf": {"step": "fs", "when": "word == 'lsf'"},
@@ -60,6 +53,7 @@
         "stream": {"step": "fs", "when": "word == 'stream'"},
         "packet": {"step": "fs", "when": "word == 'packet'"}
       },
+      "known": [{"range": [0, 16], "sequence": {"step": "fs"}}],
       "branches": {
         "lsf": [
           {"code": "block", "id": "lsf_code", "name": "uep/m17_lsf"},

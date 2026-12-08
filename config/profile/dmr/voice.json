@@ -82,7 +82,33 @@
           [2988, 2996],
           [3028, 3036]
         ],
-        "lc": [[692, 724], [1268, 1300], [1844, 1876], [2420, 2452]]
+        "lc": [[692, 724], [1268, 1300], [1844, 1876], [2420, 2452]],
+        "tact": {
+          "ranges": [[264, 265], [268, 269], [272, 273], [276, 277], [278, 279], [282, 283], [286, 287]],
+          "every": 288
+        },
+        "slc": {
+          "ranges": [[265, 268], [269, 272], [273, 276], [277, 278], [279, 282], [283, 286], [287, 288]],
+          "every": 288
+        },
+        "idle_slot": {"ranges": [[386, 396], [444, 454]], "every": 576},
+        "idle_info": {"ranges": [[288, 386], [454, 552]], "every": 576}
+      },
+      "known": [
+        {"range": [108, 156], "sequence": {"step": "fs"}},
+        {"range": [396, 444], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"},
+        {"range": [972, 1020], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"},
+        {"range": [1548, 1596], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"},
+        {"range": [2124, 2172], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"},
+        {"range": [2700, 2748], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"},
+        {"range": [3276, 3324], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"}
+      ],
+      "transmit_only": ["tact", "slc", "idle_slot", "idle_info"],
+      "select": {
+        "tact": {"step": "fs", "when": "word == 'bs_voice'"},
+        "slc": {"step": "fs", "when": "word == 'bs_voice'"},
+        "idle_slot": {"step": "fs", "when": "word == 'bs_voice'"},
+        "idle_info": {"step": "fs", "when": "word == 'bs_voice'"}
       },
       "branches": {
         "voice": [{"code": "uncoded", "id": "raw"}, {"link": "header", "id": "voice", "name": "dmr_voice"}],
@@ -92,60 +118,28 @@
           {"code": "block", "id": "bptc", "name": "product/dmr_emb_lc"},
           {"code": "interleave", "id": "order", "name": "block/dmr_emb_lc_order"},
           {"link": "header", "id": "lc", "name": "dmr_embedded_lc"}
+        ],
+        "tact": [
+          {"code": "block", "id": "tact_code", "name": "hamming/dmr_7_4"},
+          {"link": "header", "id": "tact", "name": "dmr_tact"}
+        ],
+        "slc": [
+          {"code": "interleave", "id": "slc_interleave", "name": "block/dmr_short_lc"},
+          {"code": "block", "id": "slc_bptc", "name": "product/dmr_short_lc"},
+          {"link": "header", "id": "slc", "name": "dmr_short_lc"}
+        ],
+        "idle_slot": [
+          {"code": "block", "id": "idle_golay", "name": "golay/20_8"},
+          {"link": "header", "id": "idle_slot", "name": "dmr_slot_type"}
+        ],
+        "idle_info": [
+          {"code": "interleave", "id": "idle_interleave", "name": "block/dmr_bptc"},
+          {"code": "block", "id": "idle_bptc", "name": "product/dmr_bptc"},
+          {"link": "header", "id": "idle_info", "name": "dmr_bptc"}
         ]
       },
       "tx": {
         "frame": 3456,
-        "fill": [
-          {"range": [108, 156], "sequence": "dmr_bs_voice", "if": "word == 'bs_voice'"},
-          {"range": [108, 156], "sequence": "dmr_ms_voice", "if": "word == 'ms_voice'"},
-          {"range": [108, 156], "sequence": "dmr_ts1_voice", "if": "word == 'ts1_voice'"},
-          {"range": [108, 156], "sequence": "dmr_ts2_voice", "if": "word == 'ts2_voice'"},
-          {"range": [396, 444], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"},
-          {"range": [972, 1020], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"},
-          {"range": [1548, 1596], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"},
-          {"range": [2124, 2172], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"},
-          {"range": [2700, 2748], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"},
-          {"range": [3276, 3324], "sequence": "dmr_bs_data", "if": "word == 'bs_voice'"}
-        ],
-        "branches": {
-          "tact": [
-            {"code": "block", "id": "tact_code", "name": "hamming/dmr_7_4"},
-            {"link": "header", "id": "tact", "name": "dmr_tact"}
-          ],
-          "slc": [
-            {"code": "interleave", "id": "slc_interleave", "name": "block/dmr_short_lc"},
-            {"code": "block", "id": "slc_bptc", "name": "product/dmr_short_lc"},
-            {"link": "header", "id": "slc", "name": "dmr_short_lc"}
-          ],
-          "idle_slot": [
-            {"code": "block", "id": "idle_golay", "name": "golay/20_8"},
-            {"link": "header", "id": "idle_slot", "name": "dmr_slot_type"}
-          ],
-          "idle_info": [
-            {"code": "interleave", "id": "idle_interleave", "name": "block/dmr_bptc"},
-            {"code": "block", "id": "idle_bptc", "name": "product/dmr_bptc"},
-            {"link": "header", "id": "idle_info", "name": "dmr_bptc"}
-          ]
-        },
-        "take": {
-          "tact": {
-            "ranges": [[264, 265], [268, 269], [272, 273], [276, 277], [278, 279], [282, 283], [286, 287]],
-            "every": 288
-          },
-          "slc": {
-            "ranges": [[265, 268], [269, 272], [273, 276], [277, 278], [279, 282], [283, 286], [287, 288]],
-            "every": 288
-          },
-          "idle_slot": {"ranges": [[386, 396], [444, 454]], "every": 576},
-          "idle_info": {"ranges": [[288, 386], [454, 552]], "every": 576}
-        },
-        "select": {
-          "tact": {"step": "fs", "when": "word == 'bs_voice'"},
-          "slc": {"step": "fs", "when": "word == 'bs_voice'"},
-          "idle_slot": {"step": "fs", "when": "word == 'bs_voice'"},
-          "idle_info": {"step": "fs", "when": "word == 'bs_voice'"}
-        },
         "fields": {
           "emb": {"lcss": "[1, 3, 3, 2, 0]"},
           "tact": {"at": "[0, 1]*6", "tc": {"expr": "[2 - slot, slot - 1]*6"}, "lcss": "[1, 3, 3, 2]*3"},

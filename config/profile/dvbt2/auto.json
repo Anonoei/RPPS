@@ -9,7 +9,7 @@
     "dvbt2/base is the same chain with every parameter given. Receive only"
   ],
   "ref": "ETSI EN 302 755 V1.4.1",
-  "receive_only": "it finds the L1 parameters: dvbt2/base, given them, transmits",
+  "receive_only": "it finds the L1 parameters: dvbt2/base is given them",
   "identify": true,
   "params": {
     "pilots": {"identify": false},

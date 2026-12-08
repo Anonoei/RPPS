@@ -13,6 +13,7 @@
   ],
   "ref": "IEEE 802.11-05/1102r4 (the IEEE 802.11n joint proposal), IEEE Std 802.11a-1999 clause 17",
   "tags": ["ieee-802.11n", "ieee-802.11a"],
+  "receive_only": "its HT training fields (HT-STF, HT-LTF) are not built to transmit",
   "params": {
     "factor": {"default": 3.0, "comment": "a burst's power over the noise floor"},
     "antennas": {

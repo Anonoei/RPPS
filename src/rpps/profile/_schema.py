@@ -72,7 +72,8 @@ def schema():
     branch = {"type": "object", "required": ["branch", "branches"], "additionalProperties": False,
               "properties": {"branch": {"type": "string"}, "branches": {"type": "object", "additionalProperties": {
                   "anyOf": [{"$ref": "#/$defs/chain"}, {"$ref": "#/$defs/filled"}]}},
-                  **{k: {} for k in ("order", "frame", "take", "select", "tx", "id", "comment", "when", "$use", "$with",
+                  **{k: {} for k in ("order", "frame", "take", "select", "tx", "unit", "known", "points", "transmit_only", "id",
+                                         "comment", "when", "$use", "$with",
                                          "from", "default", "identify")}}}
     step["not"] = {"required": ["branch"]}
     step["anyOf"] = [*({"required": [c]} for c in kinds), {"required": ["$use"]}]

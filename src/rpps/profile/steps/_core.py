@@ -29,7 +29,7 @@ class Step:
     rebuild: object = None
     loads: str = ""
     source: object = None
-    tx_branches: dict = field(default_factory=dict) # A branch step's branches only the transmitter runs ("tx" "branches")
+    tx_branches: dict = field(default_factory=dict) # A branch step's branches only the transmitter runs ("transmit_only")
 
     def is_load_arg(self, p):
         """Whether parameter p is a load argument of the step's definition ("args.k")"""

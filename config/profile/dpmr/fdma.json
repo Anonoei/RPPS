@@ -68,6 +68,12 @@
         "cc": {"step": "fs", "when": "word == 'superframe'"},
         "end": {"step": "fs", "when": "word == 'end'"}
       },
+      "known": [
+        {"range": [0, 48], "word": "0x57FF5F75D577", "bits": 48, "if": "word == 'header'"},
+        {"range": [0, 48], "word": "0xFD55F5DF7FDD", "bits": 48, "if": "word == 'packet_header'"},
+        {"range": [0, 24], "sequence": "dpmr_fs2", "if": "word == 'superframe'"},
+        {"range": [0, 24], "sequence": "dpmr_fs3", "if": "word == 'end'"}
+      ],
       "branches": {
         "header": [
           {"code": "scramble", "id": "header_white", "name": "additive/dpmr", "args": {"period": 120}},
@@ -114,12 +120,6 @@
       },
       "tx": {
         "frame": {"calc": "312 if word == 'header' or word == 'packet_header' else 96 if word == 'end' else 768"},
-        "fill": [
-          {"range": [0, 48], "word": "0x57FF5F75D577", "bits": 48, "if": "word == 'header'"},
-          {"range": [0, 48], "word": "0xFD55F5DF7FDD", "bits": 48, "if": "word == 'packet_header'"},
-          {"range": [0, 24], "sequence": "dpmr_fs2", "if": "word == 'superframe'"},
-          {"range": [0, 24], "sequence": "dpmr_fs3", "if": "word == 'end'"}
-        ],
         "receive_only": ["ids"]
       }
     }

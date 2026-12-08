@@ -220,7 +220,7 @@ def test_encoder(rng):
 
 @pytest.mark.parametrize("name", ["ieee80211n/ht_mixed", "drm/am", "lte/downlink"])
 def test_receive_only(name):
-    with pytest.raises(ConfigError, match="no transmit side"):
+    with pytest.raises(ConfigError, match="receives only: its .* not built to transmit"):
         rp.profile.load(name).tx()
 
 # ---- a periodic plan
@@ -258,3 +258,16 @@ def test_a_plan_s_data_and_branches_are_checked():
         tx({"other": b""}, frames=1, rate=4800)
     with pytest.raises(ConfigError, match="branches"):
         rp.profile.load("dmr/burst").tx(plan={"rules": [{"branch": "nope"}]})
+
+def test_a_branch_draws_on_a_list_kept_from_call_to_call():
+    """A plan that leaves a branch to its `select`: the branch's list is drawn on when its frames want more (GSM's CCCH:
+    a block every fourth frame of it), what is left kept for the next call"""
+    tx = rp.profile.load("gsm/downlink").tx()
+    with pytest.raises(ValueError, match="a branch's data is a list"):
+        tx({"ccch": bytes(23)}, frames=1, rate=1625e3/6)
+    tx({"ccch": [bytes(23)]*3}, frames=7, rate=1625e3/6) # (FCCH, SCH, then CCCH: blocks drawn at frames 2 and 6)
+    assert len(tx.chains["ccch"].queue) == 1 and tx.chains["ccch"].claimed == 5*148
+    tx(frames=5) # (frames 7 to 11: the second block's last bursts, FCCH, SCH)
+    assert len(tx.chains["ccch"].queue) == 1
+    tx(frames=1)
+    assert len(tx.chains["ccch"].queue) == 0 # (frame 12 starts the third)

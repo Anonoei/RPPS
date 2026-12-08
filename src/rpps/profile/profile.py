@@ -135,7 +135,7 @@ class Profile:
     READ_ELSEWHERE = ("requires", "detect", "loopback", "identify", "receive_only", "idle") # (the last two: by tx())
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
-    LATER_BRANCH = ("frame", "take", "select", "tx")
+    LATER_BRANCH = ("frame", "take", "select", "tx", "unit", "known", "points", "transmit_only")
 
     def _check_keys(self):
         """A ConfigWarning for each key of the profile, its steps, its sync defaults and the load-time `sync` nothing read"""
@@ -196,13 +196,14 @@ class Profile:
         branches = spec.get("branches")
         if not isinstance(branches, dict) or not branches:
             raise ConfigError(f"{where}: needs 'branches': {{name: [steps]}}")
-        order = list(spec.get("order", branches))
-        if sorted(order) != sorted(branches):
-            raise ConfigError(f"{where}: order {order} is not the branches {sorted(branches)}")
-        sent = (spec.get("tx") or {}).get("branches") or {} # (only transmitted: what this receiver doesn't read)
-        if not isinstance(sent, dict) or (both := sorted(set(sent) & set(branches))):
-            raise ConfigError(f"{where}: \"tx\" \"branches\" is {{name: [steps]}} of branches the receiver doesn't have, "
-                              f"not {both if isinstance(sent, dict) else sent!r}")
+        only = spec.get("transmit_only", [])
+        if not isinstance(only, list) or (bad := sorted(set(only) - set(branches))):
+            raise ConfigError(f"{where}: \"transmit_only\" is a list of its branches, not {bad if isinstance(only, list) else only!r}")
+        read = [b for b in branches if b not in only]
+        order = list(spec.get("order", read))
+        if sorted(order) != sorted(read):
+            raise ConfigError(f"{where}: order {order} is not the branches read {sorted(read)}")
+        sent = {name: branches[name] for name in only} # (built to transmit: what a receiver doesn't read)
         nested, tx_only, failed = {}, {}, []
         for into, chains in ((nested, {name: branches[name] for name in order}), (tx_only, sent)):
             for name, chain in chains.items():
@@ -541,7 +542,7 @@ class Profile:
 
     def _branch_rx(self, steps, parallel):
         """The receive side of a profile that ends in branches (rpps.profile.branch)"""
-        from .branch import BranchRunner, BranchChain, _Bus, Exit, EXIT
+        from .branch import BranchRunner, BranchChain, _Bus, Exit, EXIT, in_items
         from .steps import Step, STAGE
         if parallel is not None:
             raise ConfigError(f"profile {self.name}: branches and a parallel region together are not supported")
@@ -584,10 +585,11 @@ class Profile:
         chains = {name: BranchChain(self._slots(chain), f"{self.name} rx {name}", self.controls, name, bus, profile=self.name)
                   for name, chain in nested.items()}
         spec = steps[-1].spec
-        every = set(spec.get("order", spec.get("branches", {})))
+        every = set(spec.get("branches", {}))
         read = lambda d: {k: v for k, v in (d or {}).items() if k in nested or k not in every} # (not those left out: kinds)
-        return BranchRunner(trunk, chains, f"{self.name} rx", bus, list(nested), spec.get("frame"), exit_op, owner,
-                            read(spec.get("take")), read(spec.get("select")), bid, framed)
+        frame, take = in_items(spec, f"profile {self.name}: branch {spec['branch']!r}")
+        return BranchRunner(trunk, chains, f"{self.name} rx", bus, list(nested), frame, exit_op, owner,
+                            read(take), read(spec.get("select")), bid, framed)
 
     def tx(self, plan=None):
         """Transmit runner: the transform steps inverted, in reverse order (most sync and signal steps have no transmit side).
@@ -600,9 +602,6 @@ class Profile:
             raise ConfigError(f"profile {self.name}: receives only: {why}")
         built = self._build()
         k = [i for i, st in enumerate(built) if self._cuts(st)]
-        if built[-1].category == "branch" and "tx" not in built[-1].spec:
-            raise ConfigError(f"profile {self.name}: no transmit side through its branches (a branch step says it has "
-                              "one with \"tx\": rpps.profile.branch_tx)")
         if plan is not None and (k or built[-1].category != "branch"):
             raise ConfigError(f"profile {self.name}: a plan is for a transmitter that ends in branches")
         if k:
@@ -622,7 +621,7 @@ class Profile:
         """The transmit side of a profile that ends in branches (rpps.profile.branch_tx)"""
         from .branch_tx import BranchTxRunner, _Chain
         br, trunk_steps = steps[-1], steps[:-1]
-        named = list(trunk_steps) # (the steps a frame's fields may name: the receiver's, whatever trunk is sent)
+        named = list(trunk_steps) # (the steps a frame's fields may name)
         # The runners take their changes from the branch transmitter, each frame's; a header's own publications still
         # drive the steps after it in its chain
         def runner(chain, what):
@@ -631,14 +630,15 @@ class Profile:
             run = Runner(self._tx_slots(chain), f"{self.name} tx {what}".rstrip(), entries, "tx", profile=self.name)
             run.framers = {}
             return run
-        if (sent := (br.spec.get("tx") or {}).get("trunk")) is not None: # A transmitter's own trunk (a modulator)
-            if not isinstance(sent, list):
-                raise ConfigError(f"profile {self.name}: \"tx\" \"trunk\" is [steps], in receive order")
-            trunk_steps = self._chain(list(sent), Rep.SAMPLES, self._ctx, "\"tx\" \"trunk\" ")[0]
-            named += [st for st in trunk_steps if st.id not in {s.id for s in named}]
         trunk = runner(trunk_steps, "") if any(st.tx for st in trunk_steps) else None
         chains = {name: _Chain(runner(chain, name), chain) for name, chain in [*br.obj.items(), *br.tx_branches.items()]}
-        return BranchTxRunner(trunk, chains, f"{self.name} tx", br.spec, br.id, dict(self.controls), named)
+        # A frame's length where neither the branch step nor its "tx" says one: the period of the sync step that starts
+        # its frames, in frame items
+        period = next((st.spec.get("period") for st in steps[:-1] for h, e in self.controls.items()
+                       if h == st.id and "frame" in (e.drive.get(br.id) or {})), None)
+        unit = br.spec.get("unit", 1)
+        period = int(period)//unit if isinstance(period, (int, float)) and period % unit == 0 else None
+        return BranchTxRunner(trunk, chains, f"{self.name} tx", br.spec, br.id, dict(self.controls), named, period)
 
     @staticmethod
     def _tx_slots(steps):

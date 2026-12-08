@@ -6,7 +6,7 @@ import pytest
 import rpps as rp
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
-from rpps.profile.branch import Taken, take_index
+from rpps.profile.branch import Taken, take_index, in_items
 from rpps.profile.profile import Profile
 from support.signals import hard as bits_of
 
@@ -57,14 +57,40 @@ def test_a_branch_cannot_drive_one_that_ran_before_it(framed):
     with pytest.raises(ConfigError, match="runs before it"):
         profile(order=("body", "head")).rx()
 
-def test_branch_step_is_last_and_transmits_only_with_tx():
+def test_branch_step_is_last_and_its_frame_transmits():
     with pytest.raises(ConfigError, match="the last"):
         Profile("t", {"steps": [{"branch": "b", "branches": {"a": [{"code": "uncoded"}]}}, {"code": "uncoded"}]})
-    with pytest.raises(ConfigError, match="no transmit side"):
-        profile().tx()
+    assert type(profile().tx()).__name__ == "BranchTxRunner" # (the branch step describes the frame: no "tx" needed)
     with pytest.raises(ConfigError, match="several branches"):
         Profile("t", {"steps": [{"branch": "b", "branches": {"a": [{"code": "uncoded", "id": "u"}],
                                                            "c": [{"code": "uncoded", "id": "u"}]}}]})
+
+def test_a_unit_counts_the_frame_in_its_items():
+    """`frame` and fixed `take` ranges count frame items (symbols), the receiver reads `unit` trunk items each"""
+    spec = {"frame": 10, "unit": 4, "take": {"a": [[0, 3], [5, None]], "b": {"ranges": [[0, 1]], "every": 2, "unit": 1}}}
+    assert in_items(spec, "t") == (40, {"a": [[0, 12], [20, None]], "b": {"ranges": [[0, 4]], "every": 8, "unit": 4}})
+    assert in_items({"take": {"a": [[0, 3]]}}, "t") == (None, {"a": [[0, 3]]})
+    with pytest.raises(ConfigError, match="fixed ranges"):
+        in_items({"unit": 2, "take": {"a": {"step": "h", "ranges": [[0, 1]]}}}, "t")
+    with pytest.raises(ConfigError, match="whole number"):
+        in_items({"unit": 1.5}, "t")
+
+def test_transmit_only_branches_are_built_to_transmit_alone():
+    spec = lambda only, order=None: Profile("t", {"steps": [{"branch": "b", "transmit_only": only,
+        **({"order": order} if order else {}), "branches": {"a": [{"code": "uncoded", "id": "u"}],
+                                                            "c": [{"code": "uncoded", "id": "v"}]}}]})
+    p = spec(["c"])
+    assert list(p.rx().chains) == ["a"] and set(p.tx().chains) == {"a", "c"}
+    with pytest.raises(ConfigError, match="transmit_only"):
+        spec(["x"])
+    with pytest.raises(ConfigError, match="branches read"):
+        spec(["c"], ["a", "c"])
+
+def test_a_known_word_from_a_step_names_one_that_has_words():
+    p = Profile("t", {"steps": [{"branch": "b", "known": [{"range": [0, 4], "sequence": {"step": "u"}}],
+                                 "branches": {"a": [{"code": "uncoded", "id": "u"}]}}]})
+    with pytest.raises(ConfigError, match="names a step with"):
+        p.tx()
 
 def test_controls_name_steps_inside_branches():
     with pytest.raises(ConfigError, match="no such step"):

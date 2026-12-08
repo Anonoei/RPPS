@@ -11,6 +11,7 @@
   ],
   "ref": "3GPP TS 45.002, 45.003 3.1, 45.004",
   "tags": ["gsm"],
+  "receive_only": "one traffic timeslot: the carrier's other timeslots and multiframe are not described to transmit",
   "params": {
     "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
     "timeslot": {"default": 2, "type": "int", "min": 1, "max": 7, "comment": "the traffic channel's timeslot"},
@@ -41,7 +42,7 @@
       "threshold": 0.7,
       "cfo": true
     },
-    {"signal": "shift", "freq": -67708.33333333333},
+    {"wave": "cpm", "name": "gmsk/gsm", "sps": {"param": "sps"}, "receive": "laurent"},
     {
       "branch": "slots",
       "id": "slots",

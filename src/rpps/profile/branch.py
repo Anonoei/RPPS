@@ -59,6 +59,24 @@ header, read every tenth frame): "(t2 + age) % 13 != 12". A select's "start", a 
 back until the first frame where both hold, from which "when" alone decides: so a code whose blocks span frames starts
 at a block's first (an interleaver over four bursts: "start": "(t2 + age) % 13 % 4 == 0").
 
+**The whole frame.** A branch step describes the frame as it is sent, so its transmitter (rpps.profile.branch_tx)
+needs no description of its own: what the branches read, and what they don't:
+
+    {"branch": "slots", "unit": {"param": "sps"},     trunk items a frame item (samples a symbol): `frame`, `take`
+                                                      and `known` count frame items (symbols), whatever the trunk reads
+     "points": [1, -1],                               a frame of symbols: known bits sent as these (a 0's, a 1's)
+     "known": [{"range": [0, 48], "sequence": {"step": "fs"}},    the frame sync's word for the frame (the one its
+                                                                  field `word` names of its `sequences`, or its own)
+               {"range": [148, 157], "word": "0x1ff", "bits": 9},  any word or sequence ("if": over the fields)
+               {"after": "data", "scramble": "additive/dvbs2_bb"}], from a branch's last item to the frame's end
+     "transmit_only": ["cach"],                       branches a receiver doesn't read (a repeater's CACH), given
+                                                      `take` and `select` as the others are, built only to transmit
+     ...}
+
+A known region's entry: "range" or "after", one of "sequence" (a name, or {"step": id}), "word" (with "bits"; "order"
+lsb: sent least significant first) and "scramble" (its sequence over zeros, from the region's start; "args"), and
+"if", an expression over the frame's fields. Items in no range and no known region are zeros.
+
 **Signalled ranges.** A `take` that names a step reads the ranges that step's fields say, frame by frame (a multiplex's
 sub-channel, a physical layer pipe):
 
@@ -196,6 +214,28 @@ def take_spec(spec, where):
 
 _TAKE_KEYS = {"step", "ranges", "within", "values", "table", "unit", "fresh", "delay", "comment"}
 _EVAL_ERRORS = (ConfigError, TypeError, ValueError, ArithmeticError, IndexError, KeyError)
+
+def in_items(spec, where):
+    """(frame, {branch: take}) of a branch step in the trunk's items: its `frame` and fixed `take` ranges, counted in
+    frame items, times its "unit" (trunk items a frame item: samples a symbol)"""
+    unit, take = spec.get("unit", 1), dict(spec.get("take") or {})
+    if not isinstance(unit, int) or isinstance(unit, bool) or unit < 1:
+        raise ConfigError(f"{where}: \"unit\" is a whole number of the trunk's items a frame item, not {unit!r}")
+    frame = spec.get("frame")
+    if unit == 1:
+        return frame, take
+    def ranges(rs):
+        return [[a*unit, None if e is None else e*unit] for a, e in rs]
+    out = {}
+    for b, t in take.items():
+        if signalled(t):
+            raise ConfigError(f"{where}: take of {b!r}: a \"unit\" scales fixed ranges, not those a step says")
+        if isinstance(t, dict):
+            out[b] = {**t, "ranges": ranges(t.get("ranges", ())), "unit": t.get("unit", 1)*unit,
+                      **({"every": t["every"]*unit} if t.get("every") is not None else {})}
+        else:
+            out[b] = ranges(t)
+    return None if frame is None else int(frame)*unit, out
 
 def select_rules(rule):
     """A `select` rule and those its "and" adds, each to hold"""

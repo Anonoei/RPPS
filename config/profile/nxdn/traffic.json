@@ -61,6 +61,17 @@
         "voice": {"step": "lich", "fresh": true, "when": "rfct != 0 and usc != 1 and (option == 2 or option == 3)"},
         "voice_2": {"step": "lich", "fresh": true, "when": "rfct != 0 and usc != 1 and (option == 1 or option == 3)"}
       },
+      "known": [
+        {"range": [0, 20], "sequence": {"step": "fs"}},
+        {"range": [21, 22], "word": "1", "bits": 1},
+        {"range": [23, 24], "word": "1", "bits": 1},
+        {"range": [25, 26], "word": "1", "bits": 1},
+        {"range": [27, 28], "word": "1", "bits": 1},
+        {"range": [29, 30], "word": "1", "bits": 1},
+        {"range": [31, 32], "word": "1", "bits": 1},
+        {"range": [33, 34], "word": "1", "bits": 1},
+        {"range": [35, 36], "word": "1", "bits": 1}
+      ],
       "branches": {
         "lich": [{"link": "header", "id": "lich", "name": "nxdn_lich"}],
         "sacch": [
@@ -100,20 +111,7 @@
         "voice": [{"link": "header", "id": "voice", "name": "nxdn_voice"}],
         "voice_2": [{"link": "header", "id": "voice_2", "name": "nxdn_voice"}]
       },
-      "tx": {
-        "fill": [
-          {"range": [0, 20], "sequence": "nxdn_fsw"},
-          {"range": [21, 22], "word": "1", "bits": 1},
-          {"range": [23, 24], "word": "1", "bits": 1},
-          {"range": [25, 26], "word": "1", "bits": 1},
-          {"range": [27, 28], "word": "1", "bits": 1},
-          {"range": [29, 30], "word": "1", "bits": 1},
-          {"range": [31, 32], "word": "1", "bits": 1},
-          {"range": [33, 34], "word": "1", "bits": 1},
-          {"range": [35, 36], "word": "1", "bits": 1}
-        ],
-        "receive_only": ["superframe"]
-      }
+      "tx": {"receive_only": ["superframe"]}
     }
   ],
   "controls": {

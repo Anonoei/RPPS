@@ -111,17 +111,6 @@
     {
       "branch": "frame",
       "id": "split",
-      "tx": {
-        "frame": {"expr": "frame_cus*2016"},
-        "fill": [
-          {
-            "range": [0, 288],
-            "word": "0xF3484536B855DF1B6FD32468F368BC5A6CD02627074CB0A41197970508F31EDDACCF9E4F",
-            "bits": 288
-          },
-          {"after": "data", "scramble": "additive/dvbs2_bb"}
-        ]
-      },
       "take": {
         "signalling": [[288, 6048]],
         "data": {
@@ -130,6 +119,7 @@
           "ranges": [[6048, {"calc": "6048 + (frame_width_cus - 3)//codeword*codeword*2016"}]]
         }
       },
+      "known": [{"range": [0, 288], "sequence": {"step": "frame"}}, {"after": "data", "scramble": "additive/dvbs2_bb"}],
       "branches": {
         "signalling": [
           {"code": "block", "id": "sfturbo", "name": "turbo/dvbsh_signalling"},
@@ -154,7 +144,8 @@
           },
           {"link": "header", "id": "packet", "name": "dvbsh_up"}
         ]
-      }
+      },
+      "tx": {"frame": {"expr": "frame_cus*2016"}}
     }
   ],
   "controls": {

@@ -291,3 +291,17 @@ def test_profiles(name):
     rx = p.rx()(rp.Data(tx.data, Fs=tx.Fs, sps=tx.sps, flush=True))
     got = rx.bits()
     assert len(got) >= len(b) - 16 and np.sum(got[32:len(b) - 32] != b[32:len(got)][:len(b) - 64]) == 0
+
+def test_a_step_read_on_its_laurent_approximation():
+    """`"receive": "laurent"` turns the samples back pi h a symbol (GMSK: a quarter turn) and transmits the modulator"""
+    from rpps.profile.profile import Profile
+    from rpps.errors import ConfigError
+    p = Profile("t", {"steps": [{"wave": "cpm", "name": "gmsk/gsm", "sps": 4, "receive": "laurent"}]})
+    x = (np.ones(64)*np.exp(1j*np.pi/2*np.arange(64)/4)).astype(np.complex64)
+    y = p.rx()(rp.Data(x, Fs=4.0, sps=4, flush=True))
+    assert np.allclose(y.data, 1, atol=1e-5)
+    bits = np.random.default_rng(0).integers(0, 2, 40).astype(bool)
+    sent = p.tx()(rp.Data(bits, Fs=1.0, flush=True))
+    assert np.array_equal(sent.data, (rp.Data(bits, Fs=1.0, flush=True) + rp.wave.CPM("gmsk/gsm", 4)).data)
+    with pytest.raises(ConfigError, match="binary modulation of one index"):
+        Profile("t", {"steps": [{"wave": "cpm", "name": "multih/artm", "sps": 4, "receive": "laurent"}]}).rx()

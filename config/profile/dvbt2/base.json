@@ -15,6 +15,7 @@
   ],
   "ref": "ETSI EN 302 755 V1.4.1",
   "tags": ["dvb-t2"],
+  "receive_only": "its P1 and P2 symbols and the frame's pilots are not built to transmit",
   "identify": false,
   "params": {
     "bandwidth": {

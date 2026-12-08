@@ -8,7 +8,7 @@
     "isdbt/native is the same chain with every parameter given. Receive only"
   ],
   "ref": "ARIB STD-B31 V2.2-E1",
-  "receive_only": "it finds the mode, guard and which segments are differential: isdbt/native, given them, transmits",
+  "receive_only": "it finds the mode, guard and which segments are differential: isdbt/native is given them",
   "identify": true,
   "params": {
     "partial": {"identify": false},

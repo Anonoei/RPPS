@@ -17,29 +17,27 @@ every branch of it has enough, so a code that spans frames, or payloads that don
 ones waiting for more (or for the end). A selected branch given no bits sends what its headers make of none (a
 signalling field).
 
-What the receiver doesn't say, the branch step's `"tx"` does:
+The frame is the branch step's: its `take` and `select`, its `known` regions (sync words, guards, padding: items no
+branch reads), its `points` and its `transmit_only` branches (rpps.profile.branch, "The whole frame"), all counted in
+frame items, before the receiver's `unit` scales them. A frame is `frame` items, or, where the receiver's frames start
+where a sync step drives them, that step's `period`; else it ends where its ranges do (an open one after the bits it
+was given).
 
-    "tx": {"frame": items of a frame, a number or {"calc": over the fields}, where the receiver's frames have no fixed
-                    `frame` (without it a frame ends where its ranges do, an open one after the bits it was given; null:
-                    so even where the receiver's `frame` is a cap, 802.11's)
-           "fill": [{"range": [a, b], "sequence": name | "word": "0xF628", "bits": 16, "if": expression over the
-                     fields, "points": [a 0's item, a 1's]}, ...]    items no branch reads: a sync word among them
-                     (zeros without an entry), its bits as `points` where the frame is of symbols (GSM's FCCH)
-                   or {"after": branch, "scramble": name, "args": {...}}: from the branch's last item to the frame's end
-                     (padding), the scrambler's sequence from its start (zeros, scrambled)
+What a receiver can't say, the branch step's `"tx"` does (a modulation a receiver reads on an approximation is named
+as it is, the receiver's way a method of its step: `{"wave": "cpm", "name": "gmsk/gsm", "receive": "laurent"}`):
+
+    "tx": {"frame": items of a frame, a number or {"calc": over the fields}, before the receiver's `frame` (frames of
+                    several lengths where the receiver reads up to one; a TDMA frame past the last burst it reads; null:
+                    open frames even where the receiver's `frame` is a cap, 802.11's)
            "plan": a periodic plan (rpps.plan.periodic), its name or its definition: `tx({name: bits}, frames=n)`
-                    sends the next n frames of it, the bits those it names (a list: one item each frame naming it)
+                    sends the next n frames of it, the bits those it names. A branch the plan doesn't place is in
+                    the frames its `select` holds for; a list given by a branch's name is what it draws on, an item
+                    whenever its frames take more than it has made (a block of four bursts every fourth frame of it),
+                    kept from call to call
            "fields": {step id: {field: expression}}: a header's field worked out from the bits each branch is given
                     (named by the branch: 802.11's LENGTH "(data + 32)//8") and the fields given (`fields["emb"]["cc"]`),
                     unless the caller gives it; a list, a value each time the header is sent in the frame (DMR's EMB
                     LCSS: "[1, 3, 3, 2, 0]")
-           "branches": {name: [steps]}, "take": {name: ranges}, "select": {name: rule}
-                    branches only the transmitter has, built and placed as the receiver's are: what a transmitter sends
-                    that this receiver doesn't read (a DMR repeater's CACH and its other slot's idle bursts); `take`
-                    and `select` here may also name a receive branch, for where it goes when transmitted
-           "trunk": [steps]  in receive order, the trunk a transmitter has instead of the receiver's inverted: where the
-                    receiver reads a modulation on an approximation (GSM's GMSK as filtered BPSK), the modulator
-                    ([{"wave": "cpm", "name": "gmsk/gsm"}])
            "combine": "overlay"}  branches without `take` share the frame's items, a later one's non-zero items over an
                     earlier's (each its own cells of OFDM symbols, the pilots in both)
            "receive_only": [branch, ...]}  branches that read again what another sends (DMR's CSBK, among the data
@@ -59,14 +57,13 @@ from ..errors import ConfigError
 from . import blocks
 from .branch import TakeRule, signalled, take_spec, take_index, select_rules
 
-_TX_KEYS = {"frame", "fill", "combine", "plan", "receive_only", "fields", "keyed", "branches", "take", "select", "trunk",
-            "comment"}
+_TX_KEYS = {"frame", "combine", "plan", "receive_only", "fields", "keyed", "comment"}
 _KEYED_KEYS = {"on", "ramp", "if", "comment"}
-_FILL_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "args", "if", "points", "comment"}
+_KNOWN_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "args", "if", "comment"}
 
 
 class _Fill:
-    """One entry of "tx" "fill": where (range, or after a branch), when, and items(n) it puts there"""
+    """One known region of the frame: where (range, or after a branch), when, and items(n, fields) it puts there"""
     __slots__ = ("range", "after", "when", "items")
 
 
@@ -80,12 +77,14 @@ class _Chain:
         self.given = 0     # output items so far
         self.like = None   # a block of its output (the form of the frames)
         self.read = 0      # frames it was in
+        self.claimed = 0   # output items the frames it was in take (where their takes say)
+        self.queue = []    # what it is given to draw on, an item when its frames want more
 
 
 class BranchTxRunner:
     """trunk: the runner of the trunk's steps inverted (None: none); chains: {name: _Chain} in receive order"""
 
-    def __init__(self, trunk, chains, name, spec, step_id, entries, steps):
+    def __init__(self, trunk, chains, name, spec, step_id, entries, steps, period=None):
         self.trunk, self.chains, self.name = trunk, chains, name
         self.step_id, self.entries = step_id, entries
         self._trunk_ids = {st.id for st in steps}
@@ -98,9 +97,14 @@ class BranchTxRunner:
         self.length, self.combine = tx.get("frame"), tx.get("combine")
         if "frame" in tx and tx["frame"] is None: # The receiver's `frame` a cap, not a length: open frames
             self.frame = None
+        elif "frame" not in tx and self.frame is None: # (frames a sync step starts: its period)
+            self.length = period
         if self.combine not in (None, "overlay"):
             raise ConfigError(f"{name}: \"tx\" \"combine\" is \"overlay\", not {self.combine!r}")
-        self.fill = [self._fill(f) for f in tx.get("fill", ())]
+        self.points = None if spec.get("points") is None else np.asarray(spec["points"], np.complex64)
+        if self.points is not None and self.points.shape != (2,):
+            raise ConfigError(f"{name}: \"points\" is [a 0's item, a 1's], not {spec['points']!r}")
+        self.fill = [self._fill(f) for f in spec.get("known", ())]
         self.derive = dict(tx.get("fields") or {})
         if bad := sorted(set(self.derive) - set(self._steps)):
             raise ConfigError(f"{name}: \"tx\" \"fields\" names no step {bad}")
@@ -114,17 +118,15 @@ class BranchTxRunner:
         self.receive_only = set(tx.get("receive_only", ()))
         if bad := sorted(self.receive_only - set(chains)):
             raise ConfigError(f"{name}: \"tx\" \"receive_only\" names no branch {bad}")
-        if bad := sorted((set(tx.get("take") or ()) | set(tx.get("select") or ())) - set(chains)):
-            raise ConfigError(f"{name}: \"tx\" \"take\" and \"select\" name no branch {bad}")
         self.take, self.rules = {}, {}
-        for b, t in {**(spec.get("take") or {}), **(tx.get("take") or {})}.items():
+        for b, t in (spec.get("take") or {}).items():
             if b not in chains:
                 continue
             if signalled(t):
                 self.take[b] = TakeRule(t, f"{name}: take of {b!r}")
             else:
                 self.take[b] = take_spec(t, f"{name}: take of {b!r}")
-        for b, first in {**(spec.get("select") or {}), **(tx.get("select") or {})}.items():
+        for b, first in (spec.get("select") or {}).items():
             if b in chains:
                 self.rules[b] = select_rules(first)
         self.frames = 0      # frames sent
@@ -160,22 +162,19 @@ class BranchTxRunner:
         if self.plan is None:
             raise ConfigError(f"{self.name}: frames= counts the frames of a plan (\"tx\": {{\"plan\"}}, or tx(plan=))")
         data = dict(data or {})
+        for b in [n for n in data if n in self.chains and n not in self.plan.data]: # A branch's: drawn on as needed
+            if not isinstance(data[b], list):
+                raise ValueError(f"{self.name}: a branch's data is a list, drawn on as its frames want it, not {data[b]!r}")
+            self.chains[b].queue += data.pop(b)
         if bad := sorted(set(data) - set(self.plan.data)):
-            raise ValueError(f"{self.name}: the plan takes {list(self.plan.data)}, not {bad}")
+            raise ValueError(f"{self.name}: the plan takes {list(self.plan.data)} (and a list for a branch "
+                             f"{list(self.chains)}), not {bad}")
         frames, each = [], []
-        turns = {n: iter(v) for n, v in data.items() if isinstance(v, list)} # (a list: an item each frame naming it)
-        def item(n, k):
-            if n not in turns:
-                return data[n]
-            got = next(turns[n], None)
-            if got is None:
-                raise ValueError(f"{self.name}: frame {k} carries {n!r}: the {len(data[n])} given are used up")
-            return got
         for k in range(self._encoded, self._encoded + int(count)):
             e = self.plan.entry(k)
             if missing := sorted({n for n in e.branches.values() if n is not None and n not in data}):
                 raise ValueError(f"{self.name}: frame {k} carries {missing}: give them by name")
-            frames.append({b: None if n is None else item(n, k) for b, n in e.branches.items()})
+            frames.append({b: None if n is None else data[n] for b, n in e.branches.items()})
             given = dict(fields or {})
             each.append({s: {**e.fields.get(s, {}), **given.get(s, {})} for s in {*e.fields, *given}})
         return frames, each
@@ -330,13 +329,29 @@ class BranchTxRunner:
             elif name not in blocks and name not in self.take:
                 continue # (a branch that reads whole frames is in those it is given bits for)
             active.append(name)
-        gave = {}
+        gave, blocks = {}, dict(blocks)
         for name in active:
             c = self.chains[name]
+            need = self._need(name, fields, active)
+            if name not in blocks and c.queue and (need is None or c.given - c.claimed < need):
+                blocks[name] = c.queue.pop(0) # (what it was given to draw on: its frames want more than it has made)
+            c.claimed += need or 0
             before = c.given
             self._run(name, blocks.get(name), fields, k)
             gave[name] = c.given - before
         self._open.append((k, active, fields, gave))
+
+    def _need(self, name, fields, active):
+        """The items a frame takes of branch `name` where its fixed ranges say (None: where they don't)"""
+        t = self.take.get(name)
+        if t is None or isinstance(t, TakeRule):
+            return None
+        ranges, unit, every = t
+        length = self._length(fields, active)
+        if length is None and (every is not None or any(e is None for _, e in ranges)):
+            return None
+        idx = take_index(ranges, unit, length if length is not None else max(e for _, e in ranges), every)
+        return None if idx is None else len(idx)
 
     def _run(self, name, block, fields, k):
         """Branch `name` on frame k's bits, its controls and its headers' fields applied from where they go in"""
@@ -468,7 +483,7 @@ class BranchTxRunner:
                 a, b = int(idx.max()) + 1, length
             b = min(b, length)
             if a < b:
-                frame[a:b] = self._filled(f.items(b - a), frame.dtype)
+                frame[a:b] = self._filled(f.items(b - a, fields), frame.dtype)
         for name, idx in parts.items():
             c = self.chains[name]
             n = len(idx)
@@ -498,9 +513,9 @@ class BranchTxRunner:
     # ---- fill
 
     def _fill(self, spec):
-        where = f"{self.name}: \"tx\" \"fill\""
+        where = f"{self.name}: \"known\""
         given = [k for k in ("sequence", "word", "scramble") if isinstance(spec, dict) and k in spec]
-        if not isinstance(spec, dict) or set(spec) - _FILL_KEYS or ("range" in spec) == ("after" in spec) or len(given) != 1:
+        if not isinstance(spec, dict) or set(spec) - _KNOWN_KEYS or ("range" in spec) == ("after" in spec) or len(given) != 1:
             raise ConfigError(f"{where}: {{\"range\": [a, b] or \"after\": branch, one of \"sequence\", \"word\" "
                               f"(with \"bits\") and \"scramble\", \"if\"}}, not {spec!r}")
         out = _Fill()
@@ -511,32 +526,60 @@ class BranchTxRunner:
         if "scramble" in spec:
             from .. import code
             ref, args = spec["scramble"], spec.get("args") or {}
-            def items(n):
+            def scrambled(n, fields):
                 op = code.scram.load(ref, **args) # (from its start each time)
                 return np.asarray((Data(np.zeros(n, bool), flush=True) * op).data).astype(bool)
-            out.items = items
+            out.items = scrambled
             return out
+        if isinstance(spec.get("sequence"), dict): # A sync step's word: the one it finds in (and so sends for) the frame
+            sid = spec["sequence"].get("step")
+            st = self._steps.get(sid)
+            if set(spec["sequence"]) != {"step"} or st is None or not {"sequences", "sequence", "word"} & set(st.spec):
+                raise ConfigError(f"{where}: {{\"step\": id}} names a step with a \"sequences\", \"sequence\" or "
+                                  f"\"word\", not {spec['sequence']!r}")
+            words = {}
+            def word(fields):
+                if "sequences" in st.spec:
+                    w = self._fields_of(sid, fields).get("word")
+                    if w not in st.spec["sequences"]:
+                        raise ValueError(f"{self.name}: step {sid!r}'s field \"word\" is one of "
+                                         f"{sorted(st.spec['sequences'])}, not {w!r}")
+                    ref = {"sequence": st.spec["sequences"][w]}
+                else:
+                    ref = {k: st.spec[k] for k in ("sequence", "word", "bits") if k in st.spec}
+                key = str(sorted(ref.items()))
+                if key not in words:
+                    words[key] = self._word(ref, where, out.range)
+                return words[key]
+            out.items = lambda n, fields: self._cut(word(fields), n, where)
+            return out
+        held = self._word(spec, where, out.range)
+        out.items = lambda n, fields: self._cut(held, n, where)
+        return out
+
+    @staticmethod
+    def _word(spec, where, at):
+        """A known region's items: a sequence's bits (or symbols), or a word's bits (`bits` of them, else its hex digits')"""
         if "sequence" in spec:
             from .. import sequence
             s = sequence.load(spec["sequence"], **(spec.get("args") or {}))
             held = np.asarray(s.bits if hasattr(s, "bits") else s.symbols)
         else:
             from ..sequence.word import word_bits
-            held = np.asarray(word_bits(spec["word"], spec["bits"], spec.get("order", "msb")))
-        if "points" in spec: # Bits put in a frame of symbols, each as its point (GSM's +1 for a 0)
-            pts = np.asarray(spec["points"], np.complex64)
-            if pts.shape != (2,) or held.dtype.kind not in "bui":
-                raise ConfigError(f"{where}: \"points\" is [a 0's item, a 1's], of a word's or a sequence's bits")
-            held = pts[held.astype(int)]
-        if out.range is not None and len(held) != out.range[1] - out.range[0]:
-            raise ConfigError(f"{where}: range {list(out.range)} holds {out.range[1] - out.range[0]} items, its word "
-                              f"{len(held)}")
-        def items(n):
-            if n > len(held):
-                raise ConfigError(f"{where}: {n} items to fill from {len(held)}")
-            return held[:n]
-        out.items = items
-        return out
+            w = str(spec["word"])
+            bits = spec.get("bits", 4*len(w[2:]) if w.lower().startswith("0x") else None)
+            if bits is None:
+                raise ConfigError(f"{where}: word {w!r} needs \"bits\"")
+            held = np.asarray(word_bits(w, bits, spec.get("order", "msb")))
+        if at is not None and len(held) != at[1] - at[0]:
+            raise ConfigError(f"{where}: range {list(at)} holds {at[1] - at[0]} items, its word {len(held)}")
+        return held
+
+    @staticmethod
+    def _cut(held, n, where):
+        if n > len(held):
+            raise ConfigError(f"{where}: {n} items to fill from {len(held)}")
+        return held[:n]
 
     def _fill_holds(self, when, fields):
         scope = {}
@@ -549,7 +592,10 @@ class BranchTxRunner:
 
     def _filled(self, items, kind):
         if kind.kind == "c" and items.dtype.kind != "c":
-            raise ConfigError(f"{self.name}: \"tx\" \"fill\": the frame holds symbols: fill them from a sequence with symbols")
+            if self.points is None:
+                raise ConfigError(f"{self.name}: \"known\": the frame holds symbols: give the branch step \"points\" "
+                                  "(what a 0 and a 1 are sent as), or a sequence of symbols")
+            items = self.points[np.asarray(items).astype(int)]
         return items.astype(kind)
 
     # ---- the trunk

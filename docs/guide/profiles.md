@@ -356,11 +356,14 @@ table's row, and constants under `"values"`); `"delay": 1` is signalling that de
 
 ### Transmitting frames
 
-A branch step with `"tx"` also transmits. A call sends frames, each `{branch: bits}`; the fields, `{step id: {field:
-value}}`, are the headers' as sent and what the receiver's sync steps would say of the frame, which `select` reads to
-know the frame's branches. `take` places each branch's items, the controls drive the steps as they do on receive, and
-`"tx"` fills what no branch reads (DMR's sync word) and gives the frame's length where the receiver has none
-([`rpps.profile.branch_tx`](../api/profile.md)):
+A branch step describes the whole frame, so it also transmits. A call sends frames, each `{branch: bits}`; the fields,
+`{step id: {field: value}}`, are the headers' as sent and what the receiver's sync steps would say of the frame, which
+`select` reads to know the frame's branches. `take` places each branch's items, the controls drive the steps as they do
+on receive, and `known` puts in what no branch reads: DMR's sync word, `{"range": [108, 156], "sequence": {"step":
+"fs"}}`, the frame sync's word for the frame. `unit` counts the frame in symbols where the receiver reads samples,
+`points` sends known bits as symbols, and `transmit_only` names branches a receiver doesn't read (a repeater's CACH).
+What a receiver can't say goes in `"tx"`: a plan of frames, fields worked out from the data, a modulator where the
+receiver reads an approximation ([`rpps.profile.branch_tx`](../api/profile.md)):
 
 ```python
 import numpy as np

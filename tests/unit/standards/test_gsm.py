@@ -253,7 +253,7 @@ def test_a_base_station_sends_its_broadcast_carrier(rng):
     starts = lambda a, b: sum((fn0 + k) % 51 % 10 in (2, 6) for k in range(a, b)) # (blocks that start in frames a to b)
     blocks = [bytes(rng.integers(0, 256, 23).astype(np.uint8)) for _ in range(starts(0, frames))]
     p = rp.profile.load("gsm/downlink", bcc=bcc, ncc=ncc, fn0=fn0)
-    y = np.asarray(p.tx()({"block": blocks}, frames=frames, rate=1625e3/6).data)
+    y = np.asarray(p.tx()({"ccch": blocks}, frames=frames, rate=1625e3/6).data)
     x = modulate(c0_bursts(frames, fn0, bcc, ncc, blocks), slots="integer")
     assert len(y) == len(x)
     lag = 2*SPS
@@ -266,11 +266,9 @@ def test_a_base_station_sends_its_broadcast_carrier(rng):
     assert {(m.fields["ncc"], m.fields["bcc"]) for m in sch} == {(ncc, bcc)}
     got = [bytes(m.payload) for m in msgs if m.kind == "block" and m.crc_ok]
     assert len(got) >= 9 and got == blocks[:len(got)]
-    tx, parts, at = p.tx(), [], 0
-    for n in [1, 9, 0, 30, 30]:
-        given = blocks[starts(0, at):starts(0, at + n)]
-        parts.append(np.asarray(tx({"block": given} if given else None, frames=n, rate=1625e3/6).data))
-        at += n
+    tx, parts = p.tx(), []
+    for n, given in [(1, blocks[:3]), (9, []), (0, blocks[3:5]), (30, []), (30, blocks[5:])]: # (drawn on when wanted)
+        parts.append(np.asarray(tx({"ccch": given} if given else None, frames=n, rate=1625e3/6).data))
     assert np.array_equal(np.concatenate(parts), y)
 
 # ---- the pieces

@@ -40,13 +40,6 @@
     },
     {
       "branch": "frames",
-      "tx": {
-        "fill": [
-          {"range": [0, 72], "word": "0xAAAAAAAAAAAAAAAAAA", "bits": 72, "if": "word == 'header'"},
-          {"range": [72, 96], "sequence": "dstar_header", "if": "word == 'header'"},
-          {"range": [72, 96], "sequence": "dstar_data", "if": "word == 'data'"}
-        ]
-      },
       "take": {
         "voice": [
           [0, 72],
@@ -100,6 +93,10 @@
         "slow": {"step": "fs", "when": "word == 'data'"},
         "voice": {"step": "fs", "when": "word == 'data'"}
       },
+      "known": [
+        {"range": [0, 72], "word": "0xAAAAAAAAAAAAAAAAAA", "bits": 72, "if": "word == 'header'"},
+        {"range": [72, 96], "sequence": {"step": "fs"}}
+      ],
       "branches": {
         "header": [
           {"code": "scramble", "id": "header_white", "name": "additive/dstar"},

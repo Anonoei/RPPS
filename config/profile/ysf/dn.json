@@ -53,6 +53,7 @@
         "voice_vd2": {"step": "fich", "fresh": true, "when": "fi == 1 and dt == 2"},
         "voice_fr": {"step": "fich", "fresh": true, "when": "fi == 1 and dt == 3"}
       },
+      "known": [{"range": [0, 40], "sequence": {"step": "fs"}}],
       "branches": {
         "fich": [
           {"code": "interleave", "id": "fich_il", "name": "block/ysf_fich"},
@@ -102,8 +103,7 @@
           {"code": "uncoded", "id": "voice_fr_raw"},
           {"link": "header", "id": "voice_fr", "name": "ysf_voice_fr"}
         ]
-      },
-      "tx": {"fill": [{"range": [0, 40], "sequence": "ysf_sync"}]}
+      }
     }
   ]
 }

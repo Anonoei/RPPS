@@ -231,8 +231,8 @@
       "id": "split",
       "when": "hierarchy == 'none'",
       "frame": 1645056,
-      "tx": {"fill": [{"after": "data", "scramble": "additive/dvbs2_bb"}]},
       "take": {"data": [[0, {"expr": "pattern.data*2016"}]]},
+      "known": [{"after": "data", "scramble": "additive/dvbs2_bb"}],
       "branches": {
         "data": [
           {"code": "block", "id": "turbo", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern"}}},

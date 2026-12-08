@@ -18,7 +18,8 @@ profile says what a transmission of its own takes in "loopback" (random bytes, 4
                  "data": "ts",                random (default), "ts" (188-byte packets behind 0x47) or "text" (letters)
                  "fields": {"df": 17},        every send's header fields
                  "branches": {"data": 1496},  a profile that transmits frames of branches: each branch's bits a send
-                 "plan": {"block": 184},      or of its plan: `frames` of it in one send, each item it names n bits
+                 "plan": {"ccch": 184},       or of its plan: `frames` of it in one send, each item it names (or
+                                              a branch draws on) n bits
                  "rate": 4800}                with it: the data's rate
 
 What `check` is given (params, `data_bytes`) goes over what the profile says.
@@ -236,9 +237,10 @@ def send(name, params, spec, baud):
     parts, sent = [], []
     if (named := spec.get("plan")) is not None: # (one send of `frames` frames of the transmitter's plan)
         uses = [n for k in range(frames) for n in tx.plan.entry(k).branches.values() if n is not None]
-        data = {n: [_data(kind, int(b), rng) for _ in range(uses.count(n))] for n, b in named.items()}
-        sent += [x for v in data.values() for x in v]
+        data = {n: [_data(kind, int(b), rng) for _ in range(uses.count(n) if n in tx.plan.data else frames)]
+                for n, b in named.items()} # (a branch's: as many as it may draw on)
         parts.append(tx(data, frames=frames, rate=spec.get("rate", baud or 1.0), **fields))
+        sent += [x for n, v in data.items() for x in v[:len(v) - len(tx.chains[n].queue if n in tx.chains else ())]]
         frames = 0
     for k in range(frames):
         if branches:

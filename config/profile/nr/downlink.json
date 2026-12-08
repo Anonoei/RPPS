@@ -12,6 +12,7 @@
   ],
   "ref": "3GPP TS 38.211 7.3-7.4, 38.212 7.1, 7.3, 38.213 13, 38.214 5.1; TR 38.811 (NTN)",
   "tags": ["nr"],
+  "receive_only": "its reference and synchronization signals are not built to transmit",
   "params": {
     "offset": {
       "default": 0.0,
