@@ -337,7 +337,7 @@ def _inherited(name):
         out |= set(_config.read(_config.find("profile", parent)).get("params") or {})
     return out
 
-def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None, synced=None):
+def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None, synced=None, done=None):
     """The shipped profiles of a fixed rate a signal may be (rp.profile.candidates: its box `width` no wider than their
     channel), each run from its first step on its own channel: the capture's samples x (at Fs) about `mid`, as wide as
     the profile's bandwidth, from one rp.signal.FFTBank for all of them, resampled to its rate (an audio input, FM's,
@@ -354,7 +354,11 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
 
     synced: a list that takes the same tuples for profiles none of whose checks passed or failed to the point of refuting
     them, but whose sync word was found settings.framed.SYNCS times or more, the most found first (evidence "syncs":
-    (step id, frames))"""
+    (step id, frames))
+
+    done: a dict each profile's run is kept in from one call to the next (the same x): a profile run on a band it already
+    ran on (the same centre and width found there, the same samples: another box of the same signal) gives what it gave
+    then, and is not run again"""
     from fractions import Fraction
     from .... import profile, signal
     from ....signal.sample import resample_poly
@@ -382,20 +386,29 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
             c, w = centre_band(x[:key[1]], Fs, mid, key[0], spectra=spectra)
             if abs(mid + c) + key[0]/2 <= Fs/2:
                 where[key] = (mid + c, w)
-    if not where:
-        return []
-    keys = list(where)
+    done = {} if done is None else done
+    ran = lambda name, params, key: (name, json.dumps(params, sort_keys=True, default=repr), key, *where[key])
+    out, todo = [], []
+    for t in tried:
+        if t[3] not in where:
+            continue
+        if (k := ran(t[0], t[1], t[3])) in done:
+            _given(done[k], out, synced, width)
+        else:
+            todo.append(t)
+    keys = list(dict.fromkeys(t[3] for t in todo))
+    if not keys:
+        return _ranked(out, synced)
     # Cut at the bandwidth's edges: a receiver with no filter of its own (pulse position) loses frames to a gentle skirt,
     # which lets in noise that folds back when it is resampled
     bank = signal.FFTBank(Fs, [(where[k][0], k[0]) for k in keys], guard=1.0, transition=settings.framed.EDGE)
     n = max(need for _, need in keys)
     channels = [np.concatenate((a, b)) for a, b in zip(bank.step(x[:n]), bank.flush())]
-    out = []
     made, inputs = None, None # The latest inputs made: candidates of one family, side by side, take the same ones
-    for n_try, (name, params, r, key) in enumerate(tried, 1):
-        if key not in where:
-            continue
-        events.emit("trying", name, done=n_try, total=len(tried))
+    for n_try, (name, params, r, key) in enumerate(todo, 1):
+        events.emit("trying", name, done=n_try, total=len(todo))
+        k_ran = ran(name, params, key)
+        done[k_ran] = None # (what it gives, once run: nothing, a verified or a synced tuple)
         at, w = where[key]
         if made != (key, r["Fs"], r["input"]):
             made, inputs = (key, r["Fs"], r["input"]), None
@@ -432,16 +445,31 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
                 if prof.detect is not None: # With what it searched for and found (left unset: rp.profile.variants)
                     params = {**params, **{k: v for k, v in found.items() if k in prof.detect.params}}
                 events.emit("found", f"{name}: {', '.join(ver)} verify")
-                out.append((name, params, {"verified": ver, "refuted": ref, "checks": got[1], "at": at,
-                                           "width": w or width, "inverted": inverted}))
+                done[k_ran] = ("verified", (name, params, {"verified": ver, "refuted": ref, "checks": got[1], "at": at,
+                                                           "width": w, "inverted": inverted}))
+                _given(done[k_ran], out, synced, width)
                 break
             for k, frames in syncs.items():
                 if not ref and frames >= settings.framed.SYNCS and (best is None or frames > best[0]):
                     best = (frames, k, inverted, got[1])
         else:
-            if best is not None and synced is not None:
-                synced.append((name, params, {"verified": [], "refuted": [], "checks": best[3], "at": at, "width": w or width,
-                                              "inverted": best[2], "syncs": (best[1], best[0])}))
+            if best is not None:
+                done[k_ran] = ("synced", (name, params, {"verified": [], "refuted": [], "checks": best[3], "at": at,
+                                                         "width": w, "inverted": best[2], "syncs": (best[1], best[0])}))
+                _given(done[k_ran], out, synced, width)
+    return _ranked(out, synced)
+
+def _given(ran, out, synced, width):
+    """A profile's run (`shipped`'s `done`) put where this box's results go: its band's width this box's where none was
+    found"""
+    if ran is None or (ran[0] == "synced" and synced is None):
+        return
+    name, params, ev = ran[1]
+    (out if ran[0] == "verified" else synced).append((name, params, {**ev, "width": ev["width"] or width}))
+
+def _ranked(out, synced):
+    """`shipped`'s results in order: the most verified first, then the most checks passed, then the most general; the
+    synced ones the most found first"""
     def key(t):
         n = sum(p for p, _ in t[2]["checks"].values())
         return (-len(t[2]["verified"]), -n, len(lineage(t[0])))

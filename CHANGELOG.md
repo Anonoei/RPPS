@@ -150,6 +150,9 @@ what to use instead.
   reference signals, read as narrow boxes on the carrier's, are the carrier's own, not signals on a raised floor. Such a
   box was skipped before. A transponder's raised floor shows no prefix and is still skipped. `Signal.merged` gains a
   third item, why the boxes were joined.
+- `identify` runs each shipped profile of a fixed rate once a band: boxes of one signal (pulses or bursts the survey
+  cuts into pieces) that find the same band for a profile are given what its run there gave, not run again. Results
+  are the same; identify of a 100 MS/s capture takes 10 to 25% less time.
 
 ### Fixed
 - A link header sent a frame of its fields alone when the first block reaching it was empty (data still on its way).

@@ -86,6 +86,22 @@ def test_the_centre_of_the_band_a_box_sits_in():
     c, w = centre_band(x, Fs, 1e6, 9e6)
     assert abs(c - 1.5e6) < 0.1e6 and abs(w - 4e6) < 0.2e6
 
+def test_a_profile_is_run_once_a_band_whatever_box_asks(monkeypatch):
+    """Two boxes of one signal (the survey cuts a pulse train into pieces) find the same band for adsb/mode_s: the
+    second is given what the first run gave, nothing run again, and the same as it would get on its own"""
+    rng = np.random.default_rng(0)
+    x, Fs = _adsb(rng)
+    z, Fc = _capture(x, Fs, 0.125, rng)
+    alone = F.shipped(z, Fc, 0.125*Fc + 1e3, 2e3)
+    runs, real = [], F._run
+    monkeypatch.setattr(F, "_run", lambda prof, *a, **kw: runs.append(prof.name) or real(prof, *a, **kw))
+    done = {}
+    first = F.shipped(z, Fc, 0.125*Fc, 2e3, done=done)
+    n = len(runs)
+    again = F.shipped(z, Fc, 0.125*Fc + 1e3, 2e3, done=done)
+    assert first and first[0][0] == "adsb/mode_s" and n
+    assert len(runs) == n and again == alone
+
 def test_candidates_on_one_channel_share_its_samples(monkeypatch, rng):
     from rpps.signal import sample
     first = rp.profile.variants("ble/adv")[0]

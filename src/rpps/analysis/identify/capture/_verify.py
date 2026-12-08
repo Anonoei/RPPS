@@ -12,6 +12,7 @@ class _Shipped:
         self.source, self.samples = source, samples
         self._synced = {}
         self._x, self._found, self._spectra = None, {}, {} # (the spectra: shared by the signals, spectrum.boxes.centre_band)
+        self._done = {} # Each profile's run on a band (_framed.shipped): another box on the same band gives the same
         self._clean = set() # Signals a linear chain locked onto cleanly
 
     def clean(self, sig):
@@ -36,7 +37,7 @@ class _Shipped:
             self._found[key] = shipped(self._x, float(self.source.Fs), sig.mid, sig.width, budget=self.samples,
                                        spectra=self._spectra, cf=getattr(self.source, "cf", None) or None,
                                        widest=settings.framed.WIDER*sig.width if key in self._clean else None,
-                                       synced=self._synced[key])
+                                       synced=self._synced[key], done=self._done)
         return self._found[key]
 
     def synced(self, sig):
