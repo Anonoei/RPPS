@@ -43,15 +43,23 @@ def _line(x, Fs, lo, hi, pad):
     n = len(x)
     z = np.abs(x)**2
     z = (z - z.mean()) * np.hanning(n)
-    spec = np.abs(np.fft.rfft(z, pad*n))
-    freq = np.fft.rfftfreq(pad*n, 1/Fs)
-    k = min(pad*64+1, len(spec)//2*2 - 1)
-    floor = np.convolve(spec, np.ones(k)/k, mode="same")[:len(spec)]
+    N = 1 << int(np.ceil(np.log2(pad*n))) # (padded `pad` times or a little more: a power of two transforms fastest)
+    spec = np.abs(np.fft.rfft(z, N))
+    freq = np.fft.rfftfreq(N, 1/Fs)
+    k = min(int(64*N/n)//2*2 + 1, len(spec)//2*2 - 1) # (the floor: a mean over 64 bins of the unpadded spectrum)
+    floor = _box(spec, k)
     ratio = spec/(floor + 1e-30)
     band = np.where((freq >= lo) & (freq <= hi), ratio, 0.0)
     k = int(np.argmax(band))
     d = parabolic_offset(*np.log(spec[k-1:k+2] + 1e-30)) if 0 < k < len(spec)-1 else 0.0
-    return (k + d)*Fs/(pad*n), float(band[k])
+    return (k + d)*Fs/N, float(band[k])
+
+def _box(v, k):
+    """The mean of the k points (odd) centred on each of v's, those past its ends zero (np.convolve with a box of k,
+    "same"), by a running sum"""
+    h = k//2
+    c = np.concatenate(([0.0], np.cumsum(np.concatenate((np.zeros(h), v, np.zeros(h))))))
+    return (c[k:] - c[:-k])/k
 
 def find_rate(syms):
     """Find symbol rate (as a fraction of the sample rate) from IQ samples"""

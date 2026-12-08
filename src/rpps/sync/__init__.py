@@ -19,7 +19,7 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | channel | `equalize.BlockLS`: least squares per window against decisions; `blind=True`: constant modulus by least squares until the eye opens; `layout`: known symbols as targets, `feedback`: decision feedback | `equalize: ls` (default), `"blind": true`, `"layout"`, `"feedback"` |
 | fading channel from known probes (a `rp.symbol.Layout`) | `equalize.ProbeDFE` (soft symbols), `equalize.ProbeDemap` (LLRs: maximum-likelihood sequence estimation, or the DFE): the channel solved on each probe and interpolated between them (`rpps.sync.equalize`) | `equalize: dfe`, `mlse` |
 | OFDM timing and frequency | `CPSync`: from the cyclic prefix (`cp_modes`: which size and prefix) | `ofdm` |
-| OFDM offset in whole subcarriers, pilot pattern phase; frames | `PilotAlign`: a resource map's pilot cells; `OFDMFrameSync`: a symbol known whole, frame by frame; `OFDMWordSync`: words sent differentially on some carriers | `ofdm: pilots`, `frame`, `word` |
+| OFDM offset in whole subcarriers, pilot pattern phase; frames | `PilotAlign`: a resource map's pilot cells; `OFDMFrameSync`: a symbol known whole, frame by frame (`find_symbol`: in a capture, which identities, where: a cell search); `OFDMWordSync`: words sent differentially on some carriers | `ofdm: pilots`, `frame`, `word` |
 | Frames behind a preamble of shifted repetitions | `RepeatedPreambleSync`: found by the repetitions, its signalling read | `ofdm: preamble` |
 | OFDM channel, with each cell's reliability | `PilotEqualizer`: a map's preamble (training) and pilots, or scattered pilots interpolated in time and frequency; gives `Data.weights` | `pilots` |
 | multi-antenna channels, port by port | `PortEstimator` (a resource map per port, orthogonal in time, frequency or by a cover over training symbols), `PortTraining` (a layout per port): `Data.csi`; `SpatialEqualizer` (MRC, ZF, MMSE) takes it off, giving the layers with weights | `ports`, `port_training`, `spatial` |
@@ -109,7 +109,7 @@ from .spatial import PortEstimator, PortSubset, PortTraining, SpatialEqualizer
 from .frame import FrameSync, Delimiter, word_errors
 from . import inversion
 from .inversion import Inversion
-from .ofdm import CPSync, PilotAlign, OFDMFrameSync, cp_modes, OFDMWordSync
+from .ofdm import CPSync, PilotAlign, OFDMFrameSync, cp_modes, OFDMWordSync, find_symbol, SymbolHit
 from .repeated import RepeatedPreambleSync
 from .burst import Burst, BurstTx
 from .tone import ToneLock

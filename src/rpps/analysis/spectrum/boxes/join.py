@@ -1,16 +1,26 @@
-"""Boxes that are one signal, joined: a spread signal the finder cut at its dips, an OFDM signal cut into blocks"""
+"""Boxes that are one signal, joined: a spread signal the finder cut at its dips, an OFDM signal cut into blocks, an
+OFDM signal whose pilots stand out of it"""
 import copy
 
 import numpy as np
 from ....math.fft import fft, ifft
 
-def _band(x, Fs, mid, width):
-    """x shifted by -mid, filtered to `width` (in frequency) and decimated to about 1.3 x width: (samples, their rate)"""
-    y = x*np.exp(-2j*np.pi*mid/Fs*np.arange(len(x)))
-    Y = fft(y)
-    Y[np.abs(np.fft.fftfreq(len(y), 1/Fs)) > width/2] = 0
+def _band(X, Fs, mid, width):
+    """The capture's spectrum X (one FFT of it, shared by every box) cut to `width` about `mid` [Hz] and brought to about
+    1.3 x width: (samples centred on mid, their rate). Its bins nearest mid are kept and transformed back, the part of a
+    bin left over taken out after: the same as shifting the samples by -mid, filtering and decimating, at the cost of
+    the box's bins, not the capture's"""
+    n = len(X)
     D = max(1, int(Fs/(1.3*width)))
-    return ifft(Y)[::D], Fs/D
+    m = -(-n//D)
+    k0 = int(round(mid*n/Fs))
+    off = np.fft.fftfreq(m)*m # (the bins about the centre, in IFFT order)
+    f = off*Fs/n + (k0*Fs/n - mid)
+    sel = X[(k0 + off).astype(np.int64) % n]*(np.abs(f) <= width/2)
+    F = m*Fs/n
+    y = ifft(sel)*(m/n)
+    y *= np.exp(-2j*np.pi*(mid - k0*Fs/n)/F*np.arange(m))
+    return y, F
 
 def join_boxes(source, sigs, sv, samples=2**20, gap=0.25, same=0.01, spread=2.0, ofdm_gap=0.5):
     """One spread signal the survey cut into several boxes, profiled as one: the run of adjacent boxes (of the survey `sv`:
@@ -21,9 +31,11 @@ def join_boxes(source, sigs, sv, samples=2**20, gap=0.25, same=0.01, spread=2.0,
     narrower than a piece). Carriers side by side at one rate each fill their own box, and stay apart. Returns `sigs`, a
     signal in such a run as a copy over the union (`merged`: the boxes' (mid, width) and the rate), once. Or OFDM on
     one subcarrier grid and symbol clock (`_one_ofdm`; gaps up to `ofdm_gap` of the wider: subcarriers left empty;
-    `merged` then holds no rate)"""
+    `merged` then holds no rate). Or a box others stand on that is OFDM itself (`_ofdm_holders`: what stands on it is
+    its own); `merged`'s third item says which"""
     if not sigs or not hasattr(source, "peek") or len(sv) < 2:
         return list(sigs)
+    holders = [s for s in sigs if getattr(s, "holds", 0) and getattr(s, "width", None)]
     boxes = sorted((s for s in sv if getattr(s, "width", None) and not getattr(s, "holds", 0)), key=lambda s: s.mid)
     def cut(bs, g, of=min):
         out, cur = [], bs[:1]
@@ -37,7 +49,7 @@ def join_boxes(source, sigs, sv, samples=2**20, gap=0.25, same=0.01, spread=2.0,
         return out + ([cur] if cur else [])
     keys = {(s.mid, s.width) for s in sigs}
     runs = [r for r in cut(boxes, ofdm_gap, max) if len(r) > 1 and any((q.mid, q.width) in keys for q in r)]
-    if not runs:
+    if not runs and not holders:
         return list(sigs)
     try:
         x = np.asarray(source.peek(samples), dtype=np.complex128)
@@ -46,22 +58,27 @@ def join_boxes(source, sigs, sv, samples=2**20, gap=0.25, same=0.01, spread=2.0,
     if len(x) < 8192:
         return list(sigs)
     Fs = float(source.Fs)
+    X = fft(x) # (once: each box is cut from it)
     union = {}
+    _ofdm_holders(X, Fs, holders, sv, union)
+    runs = [[b for b in r if (b.mid, b.width) not in union] for r in runs] # (a holder's own: taken)
     for r in runs:
-        got = _one_ofdm(x, Fs, r)
+        if len(r) < 2:
+            continue
+        got = _one_ofdm(X, Fs, r)
         if got is not None:
             for part in got:
                 m = copy.copy(max(part, key=lambda b: getattr(b, "snr", None) or 0.0))
                 m.lo, m.hi = min(b.lo for b in part), max(b.hi for b in part)
                 m.mid, m.width = (m.lo + m.hi)/2, m.hi - m.lo
-                m.merged = ([(b.mid, b.width) for b in part], None)
+                m.merged = ([(b.mid, b.width) for b in part], None, "OFDM on one subcarrier grid and one symbol clock across them")
                 for b in part:
                     union[(b.mid, b.width)] = m
             continue
         for r in cut(r, gap):
             if len(r) < 2:
                 continue
-            _spread(x, Fs, r, same, spread, union)
+            _spread(X, Fs, r, same, spread, union)
     out, seen = [], set()
     for s in sigs:
         m = union.get((s.mid, s.width))
@@ -72,12 +89,12 @@ def join_boxes(source, sigs, sv, samples=2**20, gap=0.25, same=0.01, spread=2.0,
             out.append(m)
     return out
 
-def _spread(x, Fs, r, same, spread, union):
+def _spread(X, Fs, r, same, spread, union):
     """join_boxes's spread-spectrum test on a run of boxes: into `union` when they show one rate far under their widths"""
     from ..cyclic import features
     rates = []
     for b in r:
-        y, F = _band(x, Fs, b.mid, b.width)
+        y, F = _band(X, Fs, b.mid, b.width)
         try:
             f = features(y, F)
         except ValueError:
@@ -90,12 +107,43 @@ def _spread(x, Fs, r, same, spread, union):
         m = copy.copy(max(r, key=lambda b: getattr(b, "snr", None) or 0.0))
         m.lo, m.hi = min(b.lo for b in r), max(b.hi for b in r)
         m.mid, m.width = (m.lo + m.hi)/2, m.hi - m.lo
-        m.merged = ([(b.mid, b.width) for b in r], R)
+        m.merged = ([(b.mid, b.width) for b in r], R, f"each shows one rate, {R/1e3:.6g} kHz, far under its width (a "
+                                                    "spreading code's period)")
         for b in r:
             union[(b.mid, b.width)] = m
 
-def _one_ofdm(x, Fs, run, grid=0.05, clock=0.05, bin_s=0.5e-6):
-    """The runs of `run` (adjacent boxes, in order) that are one OFDM signal: [[boxes]] of two or more, None when no two
+def _ofdm_holders(X, Fs, holders, sv, union):
+    """join_boxes's test on boxes others stand on: into `union`, with all that stands on it, one that is OFDM itself (a
+    cyclic prefix over its whole band, rpps.analysis.spectrum.waveform.ofdm). An OFDM signal's pilots (LTE's
+    reference signals, every 45 kHz) or a centre boosted over the rest (its sync and broadcast channels) stand out of
+    it as narrower boxes; a raised floor (a transponder's noise and intermodulation) has no prefix. The outermost that
+    shows one is the signal"""
+    from ..waveform import ofdm
+    def chain(b):
+        o = getattr(b, "over", None)
+        while o is not None:
+            yield o
+            o = getattr(o, "over", None)
+    for h in sorted(holders, key=lambda b: sum(1 for _ in chain(b))): # (the outermost first)
+        if (h.mid, h.width) in union:
+            continue
+        y, F = _band(X, Fs, h.mid, h.width)
+        try:
+            o = ofdm(y, F)
+        except Exception:
+            o = None
+        if o is None or not o.tcp or len(y) < 4*o.tu*F:
+            continue
+        on = [b for b in sv if any(a is h for a in chain(b))]
+        m = copy.copy(h)
+        m.holds = 0
+        m.merged = ([(b.mid, b.width) for b in [h] + on], None,
+                    f"OFDM (a cyclic prefix, Tu {o.tu*1e6:.4g} us) under the {len(on)} boxes on it: they are its own")
+        for b in [h] + on:
+            union[(b.mid, b.width)] = m
+
+def _one_ofdm(X, Fs, run, grid=0.05, clock=0.05, bin_s=0.5e-6):
+    """The runs of `run` (adjacent boxes, in order; X: the capture's spectrum) that are one OFDM signal: [[boxes]] of two or more, None when no two
     are. Each box's cyclic prefix (rpps.analysis.spectrum.waveform.ofdm) gives its Tu (a system's, when one fits), and
     its correlation at Tu (an exact lag: a phase ramp in frequency) the subcarriers' offset, modulo their spacing, from
     the capture's centre (the box's shift added back), and when its symbols start: that correlation's magnitude pulses
@@ -109,7 +157,7 @@ def _one_ofdm(x, Fs, run, grid=0.05, clock=0.05, bin_s=0.5e-6):
     rows = {name: (tu*1e-6, cp*1e-6) for name, tu, cp in numerologies()}
     reads = []
     for b in run:
-        y, F = _band(x, Fs, b.mid, b.width)
+        y, F = _band(X, Fs, b.mid, b.width)
         try:
             o = ofdm(y, F)
         except Exception:

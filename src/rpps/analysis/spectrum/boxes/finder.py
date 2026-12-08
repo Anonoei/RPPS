@@ -131,6 +131,8 @@ def _find_frames(P, hop, x, Fs, cf, fit, pfa, edge, drop_db, min_bins, min_acros
             s_.t0, s_.t1 = s_.t0 + t_start, s_.t1 + t_start
             if s_.bursts:
                 s_.bursts = [(u + t_start, v + t_start) for u, v in s_.bursts]
+    lines = sorted((s_ for s_ in out if s_.line), key=lambda s_: s_.mid) # (seen, not signals: Survey.lines)
+    out = [s_ for s_ in out if not s_.line]
     # (a box half inside another, not standing on it: a skirt measured from a span of its own)
     if len(out) > 1:
         lo, hi = np.array([s.lo for s in out]), np.array([s.hi for s in out])
@@ -146,6 +148,7 @@ def _find_frames(P, hop, x, Fs, cf, fit, pfa, edge, drop_db, min_bins, min_acros
     sv = Survey(out, Fs, cf, nfft, M, c.freq, 10*np.log10(A + 1e-30),
                 float(np.median(10*np.log10(fit.floor[fit.a:fit.b]))))
     sv.floor_db = 10*np.log10(fit.floor)
+    sv.lines = lines
     return sv
 
 def _stream_groups(det, Pw, g, frame0, memory):

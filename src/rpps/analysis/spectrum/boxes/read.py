@@ -9,8 +9,10 @@ move in at every step: it is none) and is not only what comes up out of it (sett
 carriers side by side come up as one run and part at the notch; a carrier's top comes up out of it); what stands on a
 pedestal leaves most of it. Its top is the middle of its own points over where its sides last held (not those of what
 stands on it), its sides where it stands halfway up from where it came up (or drop_db under its top). Lines
-(settings.read.LINE_BINS wide or less) are taken out first (a median over twice that): no signal. A box passes the
-detector at its width and has an SNR of settings.read.MIN_SNR or more.
+(settings.read.LINE_BINS wide or less) are taken out first (a median over twice that). A box passes the detector at
+its width and has an SNR of settings.read.MIN_SNR or more. One as narrow as a line, or whose power is one's (`_is_line`:
+a tone, an unmodulated carrier, a spur), is marked a line (Signal.line): seen, not a signal to process (find puts it in
+Survey.lines, not among the signals).
 
 In a Finder each region's reading is kept from step to step: one whose span and level hold keeps its things, measured
 again, and is read again when they move or once a window (see boxes).
@@ -52,50 +54,111 @@ def _read(y, step, drop_db=10.0):
     """The things in y (dB over the floor at points), the line raised `step` dB at a time: dicts lo, hi (sides,
     points), top, base (dB: where it came up), over (index of the thing it stands on, or None); what others stand on
     before them"""
-    things = []
-    open_ = [] # (the things going on up: their run's sides, the index in things)
-    L = step
+    LB, HOLD = settings.read.LINE_BINS, settings.read.HOLD
     top_y = float(np.max(y)) if len(y) else 0.0
+    # Every level at once: the line's heights, then each one's runs (wide ones only: a run as narrow as a line is
+    # noise or a line, nothing to follow)
+    Ls = []
+    L = step
     while L < top_y:
-        s0, s1 = runs(y > L)
-        wide = (s1 - s0) > settings.read.LINE_BINS # (a run as narrow as a line is noise or a line: nothing to follow)
-        us = np.array([u for (u, v, t) in open_], int)
-        new_open = []
-        for a, b in zip(s0[wide].tolist(), s1[wide].tolist()):
-            # (the thing this run came up in, or out of: the open one holding it; the open runs are apart, in order)
-            j = int(np.searchsorted(us, a, side="right")) - 1
-            k = open_[j][2] if j >= 0 and b <= open_[j][1] else None
-            if k is not None:
-                t = things[k]
-                tol = max(2, settings.read.HOLD*(t["s1"] - t["s0"]))
-                if abs(a - t["s0"]) <= tol and abs(b - t["s1"]) <= tol: # (its sides hold: it goes on up)
-                    t["held"] += 1
-                    t["s0"], t["s1"], t["at"] = a, b, L
-                    new_open.append((a, b, k))
-                    continue
-            # (a new thing, come up out of the thing k or the floor)
-            things.append(dict(s0=a, s1=b, lo0=a, hi0=b, base=L - step, at=L, over=k, held=0))
-            new_open.append((a, b, len(things) - 1))
-        open_ = new_open
+        Ls.append(L)
         L += step
-    # Which are things: held a step or more, and not only what comes up out of them
-    keep = [False]*len(things)
-    for i in reversed(range(len(things))): # (a thing's kids come up after it: judged first)
+    if not Ls:
+        return []
+    over = y[None, :] > np.array(Ls)[:, None]
+    d = np.diff(over.view(np.int8), axis=1, prepend=0, append=0)
+    rs, cs = np.nonzero(d == 1)
+    _, ce = np.nonzero(d == -1) # (row-major: the stops pair with the starts in order)
+    wide = (ce - cs) > LB
+    rs, cs, ce = rs[wide], cs[wide], ce[wide]
+    cut = np.searchsorted(rs, np.arange(len(Ls) + 1))
+    # The things, as columns (at most one a run): s0, s1 (the sides now), lo0, hi0 (the sides it came up at), base, at,
+    # over (-1: the floor), held
+    cap = len(cs)
+    S0, S1, LO0, HI0, PAR, HELD = (np.empty(cap, np.int64) for _ in range(6))
+    BASE, AT = np.empty(cap), np.empty(cap)
+    n_th = 0
+    ou = oe = ok = np.zeros(0, np.int64) # the open runs' starts, ends, and the thing each is
+    for li, L in enumerate(Ls):
+        a, b = cs[cut[li]:cut[li + 1]], ce[cut[li]:cut[li + 1]]
+        n = len(a)
+        if n == 0:
+            ou = oe = ok = np.zeros(0, np.int64)
+            continue
+        # (the thing each run came up in, or out of: the open one holding it; the open runs are apart, in order)
+        if len(ou):
+            j = np.searchsorted(ou, a, side="right") - 1
+            jj = np.maximum(j, 0)
+            k = np.where((j >= 0) & (b <= oe[jj]), ok[jj], -1)
+        else:
+            k = np.full(n, -1)
+        hold = np.zeros(n, bool)
+        idx = np.flatnonzero(k >= 0)
+        if len(idx):
+            kk = k[idx]
+            if len(idx) == 1 or (kk[1:] != kk[:-1]).all(): # (each thing holds one run at most: all at once)
+                tol = np.maximum(2, HOLD*(S1[kk] - S0[kk]))
+                h = (np.abs(a[idx] - S0[kk]) <= tol) & (np.abs(b[idx] - S1[kk]) <= tol)
+                hold[idx] = h
+                r, q = idx[h], kk[h]
+                HELD[q] += 1
+                S0[q], S1[q], AT[q] = a[r], b[r], L
+            else:
+                for r in idx: # (runs in one thing are taken in order: one that holds moves its sides)
+                    q = k[r]
+                    t = max(2, HOLD*(S1[q] - S0[q]))
+                    if abs(a[r] - S0[q]) <= t and abs(b[r] - S1[q]) <= t:
+                        hold[r] = True
+                        HELD[q] += 1
+                        S0[q], S1[q], AT[q] = a[r], b[r], L
+        new = np.flatnonzero(~hold) # (new things, come up out of the thing k or the floor)
+        ids = np.arange(n_th, n_th + len(new))
+        S0[ids], S1[ids], LO0[ids], HI0[ids] = a[new], b[new], a[new], b[new]
+        BASE[ids], AT[ids], PAR[ids], HELD[ids] = L - step, L, k[new], 0
+        n_th += len(new)
+        thing = k.copy()
+        thing[new] = ids
+        ou, oe, ok = a, b, thing
+    # Which are things: held a step or more, and not only what comes up out of them. Only one that held, or one under
+    # it, can be either: the rest (most of them, short runs of a rough top) are none and hold none
+    cand = set(np.flatnonzero(HELD[:n_th] >= 1).tolist())
+    for i in list(cand):
+        q = int(PAR[i])
+        while q >= 0 and q not in cand:
+            cand.add(q)
+            q = int(PAR[q])
+    things = {i: dict(s0=int(S0[i]), s1=int(S1[i]), lo0=int(LO0[i]), hi0=int(HI0[i]), base=float(BASE[i]),
+                      at=float(AT[i]), over=None if PAR[i] < 0 else int(PAR[i]), held=int(HELD[i])) for i in cand}
+    kids_of = {i: [] for i in cand}
+    for i in cand:
+        if things[i]["over"] is not None and things[i]["held"] >= 1:
+            kids_of[things[i]["over"]].append(i)
+    keep = {}
+    for i in sorted(cand, reverse=True): # (a thing's kids come up after it: judged first)
         t = things[i]
-        kids = [u for j, u in enumerate(things) if u["over"] == i and keep[j]]
+        kin = [j for j in kids_of[i] if keep[j] and things[j]["over"] == i]
+        kids = [things[j] for j in kin]
         if kids and sum(u["hi0"] - u["lo0"] for u in kids) >= settings.read.FILL*(t["s1"] - t["s0"]):
             # (it is only what comes up out of it: things side by side, or its own top; they take its place)
             l, r = min(u["lo0"] for u in kids), max(u["hi0"] for u in kids)
-            for u in kids:
+            for jj in kin:
+                u = things[jj]
                 u["over"], u["base"] = t["over"], t["base"]
+                if t["over"] is not None:
+                    kids_of[t["over"]].append(jj)
                 if u["lo0"] == l:
                     u["lo0"] = min(u["lo0"], t["lo0"])
                 if u["hi0"] == r:
                     u["hi0"] = max(u["hi0"], t["hi0"])
             t["held"] = -1
         keep[i] = t["held"] >= 1
+    final_kids = {i: [] for i in cand}
+    for j in cand:
+        if keep[j] and things[j]["over"] is not None:
+            final_kids[things[j]["over"]].append(j)
     out, ids = [], {}
-    for i, t in enumerate(things):
+    for i in sorted(cand):
+        t = things[i]
         if not keep[i]:
             continue
         over = t["over"]
@@ -104,9 +167,9 @@ def _read(y, step, drop_db=10.0):
         # (its top: the middle of its own points over where its sides last held, not those of what stands on it)
         seg = y[t["lo0"]:t["hi0"]]
         own = seg > t["at"]
-        for j, u in enumerate(things):
-            if keep[j] and u["over"] == i:
-                own[max(0, u["lo0"] - t["lo0"]):max(0, u["hi0"] - t["lo0"])] = False
+        for j in final_kids[i]:
+            u = things[j]
+            own[max(0, u["lo0"] - t["lo0"]):max(0, u["hi0"] - t["lo0"])] = False
         top = float(np.median(seg[own])) if own.any() else t["at"]
         thr = max(top - drop_db, 0.5*(top + t["base"]))
         pk = t["lo0"] + int(np.argmax(np.where(own, seg, -np.inf))) if own.any() else t["lo0"] + int(np.argmax(seg))
@@ -149,7 +212,11 @@ def boxes(c, occ, memory, frame=0, refresh=None, min_snr=None):
     if min_snr is None:
         min_snr = settings.read.MIN_SNR
     s0, s1 = runs(occ)
-    keep = (s1 - s0) >= max(c.min_bins, settings.read.LINE_BINS)
+    # (a run as narrow as a line, or whose power is one's: a line, marked, not read)
+    lb = settings.read.LINE_BINS
+    lines = [(a, b) for a, b in zip(s0.tolist(), s1.tolist()) if b - a < lb or (b - a <= 2*lb and _is_line(c.Z[a:b]))]
+    taken = {a for a, _ in lines}
+    keep = ((s1 - s0) >= max(c.min_bins, lb)) & ~np.isin(s0, list(taken))
     s0, s1 = s0[keep], s1[keep]
     if len(s0) > 1: # (spans a gap of under a quarter of the narrower apart: one region)
         gap = s0[1:] - s1[:-1]
@@ -177,6 +244,10 @@ def boxes(c, occ, memory, frame=0, refresh=None, min_snr=None):
         kept.append(Region(a, b, lvl, sigs, frame + wait))
         out += _copies(sigs)
     memory.regions = kept
+    for a, b in lines:
+        g = _box(c, a, b, 1.0, None, min_snr, line=True)
+        if g is not None:
+            out.append(g)
     return out
 
 def _same(regions, a, b, lvl):
@@ -233,57 +304,64 @@ def _region(c, a, b, r0, r1, min_snr):
     # (a point's deviation: the median of 2 settings.read.LINE_BINS + 1 is 1.15 times a mean of as many, measured on
     # noise)
     sd1 = 1.15*4.343/np.sqrt(_dof(c.nfft, c.hop, Mon, 2*settings.read.LINE_BINS + 1))
-    things = _read(y, max(settings.read.STEP_DB, settings.read.STEP_K*sd1), c.drop_db)
+    step = max(settings.read.STEP_DB, settings.read.STEP_K*sd1)
+    things = _read(y, step, c.drop_db)
     sigs = []
     for t in things:
         e0, e1 = r0 + t["lo"], r0 + t["hi"]
-        if e1 - e0 < max(c.min_bins, settings.read.LINE_BINS):
-            _why(c, "line", e0, e1)
+        narrow = e1 - e0 < settings.read.LINE_BINS
+        if not narrow and e1 - e0 < c.min_bins:
+            _why(c, "narrow", e0, e1)
             sigs.append(None)
             continue
-        b0 = int(np.clip(np.floor(e0 + 0.5), 0, c.nfft - 1))
-        b1 = int(np.clip(np.ceil(e1 + 0.5), b0 + 1, c.nfft))
         over = sigs[t["over"]] if t["over"] is not None else None
         local = 10**(things[t["over"]]["top"]/10) if over is not None else 1.0 # (what it stands on)
-        on_k, bursts_k, duty_k = _on(c, b0, b1, local)
-        sel = on_k if on_k is not None else slice(None)
-        bp = c.band(b0, b1)[sel]
-        m = max(1, int(bp.sum()**2/max(np.sum(bp**2), 1e-30)))
-        z = (c.Pw[on_k, b0:b1].mean(axis=0) if on_k is not None else c.Z[b0:b1])/local
-        hi_t, _ = c.det.thresholds(_down(len(z)), _down(m))
-        if float(np.mean(z)) <= hi_t:
-            _why(c, "detector", e0, e1)
-            sigs.append(None)
-            continue
-        if e1 - e0 <= 2*settings.read.LINE_BINS and _is_line(z):
-            _why(c, "line", e0, e1)
-            sigs.append(None)
-            continue
-        snr = 10*np.log10(max(float(np.mean(z)) - 1.0, 1e-30))
-        if snr < min_snr:
-            _why(c, f"snr {snr:.1f} dB", e0, e1)
-            sigs.append(None)
-            continue
-        lo, hi = (e0 - c.nfft//2)*c.bin_hz, (e1 - c.nfft//2)*c.bin_hz
-        band = c.A[b0:b1]
-        a_use, b_use = c.cut
-        d = int(np.clip((b1 - b0)//32, 1, 8))
-        sg = Signal(0.5*(lo + hi), hi - lo, float(np.median(10*np.log10(c.floor[b0:b1]))) + 10*np.log10(local),
-                    float(10*np.log10(max(float(z.max()), 1e-30))), float(snr), lo=lo, hi=hi,
-                    power=float(10*np.log10(band.sum()*c.bin_hz + 1e-30)),
-                    peak_freq=float(c.freq[b0 + int(np.argmax(band))]), duty=duty_k, resolved=(e1 - e0) >= c.min_across,
-                    Fs=c.Fs, cf=c.cf, bin_hz=c.bin_hz, clipped=e0 <= a_use + d + 1 or e1 >= b_use - d - 1)
-        sg.bursts = bursts_k
-        sg.over = over
-        if over is not None:
-            over.holds = (over.holds or 0) + 1
-        sg.holds = 0
-        sg.t0, sg.t1 = (bursts_k[0][0], bursts_k[-1][1]) if bursts_k else (0.0, c.T)
-        sg.score = float(np.max(c.score[b0:b1]))
-        sg._range = (b0, b1, b0, b1, local)
-        sg._snr0, sg._excess = sg.snr, float(np.sum(c.Z[b0:b1]/local - 1.0)) # (_remeasure's start)
-        sigs.append(sg)
+        sigs.append(_box(c, e0, e1, local, None if over is not None and over.line else over, min_snr,
+                         line=True if narrow else None))
     return [s for s in sigs if s is not None]
+
+def _box(c, e0, e1, local, over, min_snr, line=None):
+    """The Signal of bins e0..e1 of spectrum c over `local` (what it stands on, `over`; 1: the floor), or None when the
+    detector at its width does not pass it or its SNR is under min_snr. line: True, it is a line; None: one when its
+    power is a line's (_is_line). A line is marked (Signal.line), not a signal: it holds nothing to process, and what it
+    stands on does not hold it"""
+    b0 = int(np.clip(np.floor(e0 + 0.5), 0, c.nfft - 1))
+    b1 = int(np.clip(np.ceil(e1 + 0.5), b0 + 1, c.nfft))
+    on_k, bursts_k, duty_k = _on(c, b0, b1, local)
+    sel = on_k if on_k is not None else slice(None)
+    bp = c.band(b0, b1)[sel]
+    m = max(1, int(bp.sum()**2/max(np.sum(bp**2), 1e-30)))
+    z = (c.Pw[on_k, b0:b1].mean(axis=0) if on_k is not None else c.Z[b0:b1])/local
+    hi_t, _ = c.det.thresholds(_down(len(z)), _down(m))
+    if float(np.mean(z)) <= hi_t:
+        _why(c, "detector", e0, e1)
+        return None
+    if line is None:
+        line = e1 - e0 <= 2*settings.read.LINE_BINS and _is_line(z)
+    snr = 10*np.log10(max(float(np.mean(z)) - 1.0, 1e-30))
+    if snr < min_snr:
+        _why(c, f"snr {snr:.1f} dB", e0, e1)
+        return None
+    lo, hi = (e0 - c.nfft//2)*c.bin_hz, (e1 - c.nfft//2)*c.bin_hz
+    band = c.A[b0:b1]
+    a_use, b_use = c.cut
+    d = int(np.clip((b1 - b0)//32, 1, 8))
+    sg = Signal(0.5*(lo + hi), hi - lo, float(np.median(10*np.log10(c.floor[b0:b1]))) + 10*np.log10(local),
+                float(10*np.log10(max(float(z.max()), 1e-30))), float(snr), lo=lo, hi=hi,
+                power=float(10*np.log10(band.sum()*c.bin_hz + 1e-30)),
+                peak_freq=float(c.freq[b0 + int(np.argmax(band))]), duty=duty_k, resolved=(e1 - e0) >= c.min_across,
+                Fs=c.Fs, cf=c.cf, bin_hz=c.bin_hz, clipped=e0 <= a_use + d + 1 or e1 >= b_use - d - 1)
+    sg.line = bool(line)
+    sg.bursts = bursts_k
+    sg.over = over
+    if over is not None and not sg.line:
+        over.holds = (over.holds or 0) + 1
+    sg.holds = 0
+    sg.t0, sg.t1 = (bursts_k[0][0], bursts_k[-1][1]) if bursts_k else (0.0, c.T)
+    sg.score = float(np.max(c.score[b0:b1]))
+    sg._range = (b0, b1, b0, b1, local)
+    sg._snr0, sg._excess = sg.snr, float(np.sum(c.Z[b0:b1]/local - 1.0)) # (_remeasure's start)
+    return sg
 
 def _is_line(z):
     """Whether a narrow box's power over what it stands on (z, over it) is a line's: all but a little of it in

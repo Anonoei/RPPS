@@ -1,4 +1,5 @@
-"""A bare tone is a line, not a signal, wherever it falls between two bins (rpps.analysis.spectrum.boxes.read)"""
+"""A bare tone is a line, not a signal, wherever it falls between two bins (rpps.analysis.spectrum.boxes.read): seen, in
+Survey.lines"""
 import numpy as np
 import pytest
 
@@ -12,4 +13,6 @@ def test_a_bare_tone_is_no_signal(off, snr_db):
     rng = np.random.default_rng(0)
     noise = (rng.standard_normal(L) + 1j*rng.standard_normal(L))*np.sqrt(0.5)
     x = 10**(snr_db/20)*np.exp(2j*np.pi*(512 + off)/nfft*np.arange(L)) + noise
-    assert list(rp.analysis.survey(x.astype(np.complex64), Fs=1e6, baud=False)) == []
+    sv = rp.analysis.survey(x.astype(np.complex64), Fs=1e6, baud=False)
+    assert list(sv) == []
+    assert len(sv.lines) == 1 and sv.lines[0].line and sv.lines[0].lo <= (512 + off)/nfft*1e6 <= sv.lines[0].hi

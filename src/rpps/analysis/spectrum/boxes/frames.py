@@ -134,8 +134,9 @@ def _run_min(v, w):
     i = np.arange(n)
     return np.minimum(suf[i], pre[i + W - 1])
 
-def _nfft_for(N):
-    return 1 << int(np.clip(np.floor(np.log2(max(N//16, 64))), 6, 16))
+def _nfft_for(N, frames=16):
+    """The FFT size for N samples: a power of two N/frames or under (64 to 65536)"""
+    return 1 << int(np.clip(np.floor(np.log2(max(N//frames, 64))), 6, 16))
 
 @dataclass
 class _Spectrum:

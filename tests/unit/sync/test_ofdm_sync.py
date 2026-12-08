@@ -82,3 +82,29 @@ def test_noise_alone_is_gated():
 def test_profile_step():
     st = steps.build({"sync": "ofdm", "n_fft": 128, "n_cp": 32}, rp.Rep.SAMPLES, steps.context())
     assert isinstance(st.rx[0][1], rp.sync.CPSync) and st.rx[0][1].N == 128
+
+def _cell(seed, pss=True, snr=-12.0, Fs=7.68e6):
+    """40 ms at Fs: LTE's primary sync of N_ID2 1 every 5 ms from sample 1234, snr dB over noise in its symbols, the
+    carrier 1.002 MHz off the centre"""
+    m = rp.symbol.load_map("lte/sync", n_fft=512, n_id2=1, part="primary")
+    l = max(range(m.frame), key=lambda j: (len(m.symbol(j).pilots), -j))
+    ref = m.waveform(l).astype(complex)
+    rng = np.random.default_rng(seed)
+    n = int(0.04*Fs)
+    x = (rng.normal(size=n) + 1j*rng.normal(size=n))*np.sqrt(np.mean(np.abs(ref)**2)/10**(snr/10)/2)
+    if pss:
+        for a in range(1234, n - len(ref), 38400):
+            x[a:a + len(ref)] += ref
+    return x*np.exp(2j*np.pi*1.002e6/Fs*np.arange(n))
+
+def test_find_symbol_names_the_cell_and_where_it_is():
+    """A cell search (find_symbol) over three identities and 40 offsets: the right identity, the offset to the grid's
+    step, the start to a sample at the map's 1.92 MS/s; at -12 dB it scores 21 or more (20 seeds), noise alone 5.1 at
+    most (40 seeds)"""
+    offs = np.arange(0.9e6, 1.1e6, 5e3)
+    kw = dict(ids={"n_id2": range(3)}, period=5e-3, part="primary")
+    for seed in range(3):
+        h = rp.sync.find_symbol(_cell(seed), 7.68e6, "lte/sync", 15e3, offs, **kw)[0]
+        assert h.params == {"n_id2": 1} and abs(h.offset - 1.002e6) <= 2.5e3
+        assert abs(h.start - 1234/7.68e6) < 1/1.92e6 and h.score > 12
+        assert rp.sync.find_symbol(_cell(seed, pss=False), 7.68e6, "lte/sync", 15e3, offs, **kw)[0].score < 8

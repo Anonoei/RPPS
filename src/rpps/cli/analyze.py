@@ -4,6 +4,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from rpps._sentinel import SENTINEL
 from rpps._terminal import EventView, ProfileTable, outcome
 from .common import (_configured, _json_line, _capture_args, _options, _source, _hz, _time, _count, _hold, _baud)
 
@@ -44,6 +45,10 @@ def cmd_survey(args):
         print(f"  {i:>2}  {sig.describe()}")
         _json_line(args.json, {"file": args.file or args.device, "index": i, "mid": sig.mid, "freq": sv.cf + sig.mid,
                                "width": sig.width, "snr": sig.snr, "baud": sig.baud_est})
+    if getattr(sv, "lines", None):
+        print(f"  lines (not signals): {len(sv.lines)}")
+        for g in sv.lines:
+            print(f"   -  {g.describe()}")
     if args.plot:
         try:
             import matplotlib.pyplot as plt
@@ -525,7 +530,7 @@ def _bits(args):
 def add_survey(sub):
     p_sv = sub.add_parser("survey", help="find and list the signals in a capture, or watch them")
     _capture_args(p_sv, radio=True)
-    p_sv.add_argument("--samples", type=_count, default=2**17, help="samples to read (default: 131072)")
+    p_sv.add_argument("--samples", type=_count, default=SENTINEL, help="samples to read (default: 524288, settings.capture.SAMPLES)")
     p_sv.add_argument("--more", type=_count, default=2**20, help="samples read where a narrow signal needs them (default: 1048576)")
     p_sv.add_argument("--no-baud", action="store_true", help="no symbol rate estimates")
     p_sv.add_argument("--pfa", type=float, help="the detector's false-alarm rate (default: 1e-3)")
@@ -564,7 +569,7 @@ def add_identify(sub):
     p.add_argument("--redo", action="store_true", help="a signals file: also the signals that already have \"demod\"")
     g = p.add_argument_group("signals (a capture)")
     g.add_argument("--capture", type=_time, default=1.0, help="--device: seconds captured, then identified (default: 1)")
-    g.add_argument("--samples", type=_count, default=2**17, help="samples the survey reads (default: 131072)")
+    g.add_argument("--samples", type=_count, default=SENTINEL, help="samples the survey reads (default: 524288, settings.capture.SAMPLES)")
     g.add_argument("--signals", help="only these, by survey index (a signals file: by id): 0,3")
     g.add_argument("--freq", type=_hz, help="instead, only the one nearest this frequency (Hz from the centre)")
     g.add_argument("--seconds", type=_time, help="how much of the capture each chain runs over (default: 7372800 samples)")

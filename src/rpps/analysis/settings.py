@@ -128,6 +128,10 @@ class pm: # rpps.analysis.modulation.pm
     MIN_SHARE = 0.05 # A carrier line holding less of the power than this is a pilot or a leak, not a PM carrier
 
 class capture: # rpps.analysis.spectrum.boxes.capture
+    SAMPLES = 1 << 19 # A survey's read (unless given): 2**17 misses more, and splits fewer of the
+                      # boxes that held two; this costs about 25 ms more at 100 MS/s
+    FRAMES = 32       # ... cut into frames of SAMPLES/FRAMES (unless nfft is given): 16 splits more of those boxes, but a
+                      # frame of 4 ms (2**19 at 8 MS/s) dilutes a BLE advertisement under the burst detector
     THREADS = 4 # Signals' symbol rates estimated at once (fewer on a machine with fewer cores): more gains nothing
 
 class run: # rpps.analysis.identify.capture._run

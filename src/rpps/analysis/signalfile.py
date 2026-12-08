@@ -27,6 +27,8 @@ import tempfile
 import re
 from pathlib import Path
 
+from .._sentinel import SENTINEL
+
 VERSION = 1
 SOURCE = ("file", "device", "format", "Fs", "cf", "gain")
 SIGNAL = ("id", "offset", "width", "snr", "baud", "duty", "demod", "skip", "priority", "received")
@@ -252,12 +254,12 @@ class SignalFile:
         self.signals = sorted(found + kept, key=lambda s: s["id"])
         return self
 
-    def identify(self, ids=None, redo=False, samples=2**17, capture=1.0, report=None, save=True, source=None, **kw):
+    def identify(self, ids=None, redo=False, samples=SENTINEL, capture=1.0, report=None, save=True, source=None, **kw):
         """Fill in `demod` (rpps.analysis.identify.signals), the file written after each signal
 
         What stands on a signal's box (a carrier on a raised floor) is identified with it.
 
-        ids: only these signals; redo: also those that have `demod`; skipped ones are left. samples: the survey's;
+        ids: only these signals; redo: also those that have `demod`; skipped ones are left. samples: the survey's [settings.capture.SAMPLES];
         capture: seconds of a device; report(id, SignalID): each as it is done; save: False leaves the file as it was;
         source: the samples to use in the file's source's place (an rp.source.Source);
         kw: identify.signals' own (jobs, seconds, blind, progress, paths, tags, ...).

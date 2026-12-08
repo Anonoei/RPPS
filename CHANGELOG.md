@@ -119,6 +119,30 @@ what to use instead.
 - Controls on transmit: a framer a layer (each counting its frames where its `"frame_step"` reads; then
   `fields={header: fields}`), `"frame": "call"` (a frame a call); a framer's own fields its header lacks drive the steps
   after the header (a section's PID).
+- `rp.sync.find_symbol`: a cell search. It looks for a resource map's known symbol in a whole capture, over the
+  identities it may carry and a grid of carrier offsets, folded on how often it comes: LTE's primary sync (`lte/sync`,
+  `n_id2`, every 5 ms) or NR's (`nr/sync`). It returns `SymbolHit`s (identities, offset, start, score), best first.
+- A survey keeps the lines it sees, where before it dropped them: tones, unmodulated carriers and spurs, in
+  `Survey.lines` (each a `Signal` with `line` set). They are not among the signals, so identify and the monitor don't
+  process them. `rpps survey` lists them after the signals.
+
+### Changed
+- `rp.analysis.survey`, `SignalFile.identify`, `rpps survey` and `rpps identify` read 2**19 samples by default, not
+  2**17 (`settings.capture.SAMPLES`), in frames of a 32nd of them (`settings.capture.FRAMES`; `find` keeps its 16th).
+  The survey finds more of the signals
+  and splits more of the boxes that held two; short bursts (BLE advertising) are found as before or better. A survey of 100 MS/s with symbol
+  rates takes about 60 ms more. A spectrum this fine can show an OFDM carrier's empty centre subcarrier, so the survey
+  can return that carrier as two boxes; identify joins them again (`join_boxes`).
+- `identify`'s `join_boxes` cuts each box from one FFT of the capture instead of transforming the whole capture for
+  each box: 7 to 60 times faster (4 s to 0.5 s on a 100 MS/s capture with 50 boxes).
+- `rp.sync.rate.find_baud` (the survey's symbol rates) is 2.5 times faster: its spectrum is padded to a power of two
+  and its floor is a running mean. The rates it gives agree with the earlier ones to 3e-5.
+- The survey's level reading (`spectrum.boxes.read`) follows each level's runs in arrays: the same boxes, `find` 14%
+  faster on 2**21 samples of 100 MS/s.
+- `identify` profiles a box that others stand on when it shows an OFDM cyclic prefix itself (`join_boxes`): LTE's
+  reference signals, read as narrow boxes on the carrier's, are the carrier's own, not signals on a raised floor. Such a
+  box was skipped before. A transponder's raised floor shows no prefix and is still skipped. `Signal.merged` gains a
+  third item, why the boxes were joined.
 
 ### Fixed
 - A link header sent a frame of its fields alone when the first block reaching it was empty (data still on its way).

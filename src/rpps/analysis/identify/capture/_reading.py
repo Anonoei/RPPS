@@ -165,9 +165,7 @@ class _Reading:
         self.reach(ch.tag, self.share[0] + self.share[1])
         receive_steps(p, self.source)
         if getattr(s, "merged", None) and p.steps:
-            parts, R = s.merged
-            why = (f"each shows one rate, {R/1e3:.6g} kHz, far under its width (a spreading code's period)" if R else
-                   "OFDM on one subcarrier grid and one symbol clock across them")
+            parts, _, why = s.merged
             p.steps.insert(1, Step("box", f"{len(parts)} of the survey's boxes as one signal, {units.format(s.width, 'Hz', precision=0, prefix='k')} wide: {why}",
                                    GUESS, note="boxes " + ", ".join(f"{units.format(m, 'Hz', precision=3, prefix='M', sign=True)} {units.format(w, 'Hz', precision=0, prefix='k')}" for m, w in parts)))
         if getattr(s, "refit", None) and p.steps:

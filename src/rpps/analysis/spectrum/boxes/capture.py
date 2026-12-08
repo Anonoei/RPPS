@@ -10,6 +10,7 @@ from .finder import find
 from .floor import fit_floor
 from .frames import _nfft_for, spectrogram
 from .types import Signal, _whole
+from ...._sentinel import SENTINEL
 from ....math.fft import fft
 
 def _segments(samps, nfft, overlap):
@@ -71,7 +72,9 @@ def measure_band(samps, Fs, freq, bw, cf=0.0, nfft=None, edge=0.005):
                   clipped=clipped, Fs=Fs, cf=cf, bin_hz=bin_hz)
 
 def _signals(samps, Fs, cf, nested, kw):
-    """boxes.find on samps, without the boxes that hold others when not `nested`"""
+    """boxes.find on samps (in frames of a settings.capture.FRAMES-th of them, unless kw has nfft), without the boxes
+    that hold others when not `nested`"""
+    kw = {"nfft": _nfft_for(len(samps), settings.capture.FRAMES), **kw}
     sv = find(samps, Fs, cf=cf, **kw)
     if not nested:
         kept = [s for s in sv if not s.holds]
@@ -83,18 +86,21 @@ def _signals(samps, Fs, cf, nested, kw):
             s.id = i
     return sv
 
-def survey(source, Fs=None, cf=None, samples=2**17, more=2**20, baud=True, nested=True, **kw):
+def survey(source, Fs=None, cf=None, samples=SENTINEL, more=2**20, baud=True, nested=True, **kw):
     """Look at a source (rp.source.File, Device) or an array, and find the signals in it
 
-    samples: how many samples to read. More means a finer spectrum, so close neighbours stay apart and the edges
-        are right, whatever block size the receive chain will use later
+    samples: how many samples to read [settings.capture.SAMPLES]. More means a finer spectrum, so close neighbours stay
+        apart and the edges are right, whatever block size the receive chain will use later
     more: if some signal is too narrow for its bins, read up to this many (once) and look again
     baud: also estimate each signal's symbol rate (Signal.baud_est)
     nested: keep the boxes that hold other signals (a pedestal, a carrier a narrower one jams: Signal.holds). False: only
         what stands on them
-    The rest (nfft, pfa, edge, drop_db, min_bins, min_across) is for boxes.find: how it works is there.
+    nfft: the FFT size [a power of two, samples/settings.capture.FRAMES or under: short bursts stay over the detector]
+    The rest (pfa, edge, drop_db, min_bins, min_across) is for boxes.find: how it works is there.
     Returns a Survey of Signal sorted by frequency, ids 0, 1... in that order; Survey.head is what was read.
     """
+    if samples is SENTINEL:
+        samples = settings.capture.SAMPLES
     if hasattr(source, "peek"):
         Fs = source.Fs if Fs is None else Fs
         cf = source.cf if cf is None else cf

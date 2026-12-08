@@ -102,7 +102,9 @@ def test_a_tone_is_no_signal():
     rng = np.random.default_rng(7)
     Fs, N = 1e6, 1 << 18
     x = (rng.standard_normal(N) + 1j*rng.standard_normal(N))/np.sqrt(2) + 0.3*np.exp(2j*np.pi*123.4e3/Fs*np.arange(N))
-    assert len(find(x.astype(np.complex64), Fs)) == 0 # (a line holds no symbols: nothing to process)
+    sv = find(x.astype(np.complex64), Fs)
+    assert len(sv) == 0 # (a line holds no symbols: nothing to process)
+    assert [round(g.mid/1e3) for g in sv.lines] == [123] # (seen, marked)
 
 @pytest.mark.parametrize("centred", [True, False])
 def test_a_carriers_own_lines_are_not_signals(centred):

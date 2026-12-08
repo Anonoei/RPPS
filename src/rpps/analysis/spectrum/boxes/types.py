@@ -33,10 +33,11 @@ class Signal:
     baud_est / baud_strength: symbol rate from the |x|^2 line of the channelized signal (None: no clear line)
     holds: how many other signals stand on it (a transponder's pedestal, or a carrier with a narrower signal on it: which
         one, the spectrum can't tell; its own symbol-rate line can). over: the one it stands on, when it stands on one
+    line: a line (a tone, an unmodulated carrier, a spur): seen, not a signal to process (find: in Survey.lines)
     t0/t1, bursts: when it is on
     score: dB over the threshold that found it
     id: its number, kept from survey to survey by `Survey.match`
-    merged: join_boxes': ([(mid, width)] of the boxes joined into this one, their symbol rate or None)
+    merged: join_boxes': ([(mid, width)] of the boxes joined into this one, their symbol rate or None, why: text)
     refit: refit_boxes': (mid, width) before it was fitted again
     stale, seen: a Finder's: not found in the last block, kept (its hold) as last seen; when it was last found [s]
     Fs, cf, bin_hz: the capture's rates and the spectrum's resolution
@@ -60,6 +61,7 @@ class Signal:
         self.baud_est = None
         self.baud_strength = 0.0
         self.holds = 0
+        self.line = False        # a line (a tone, an unmodulated carrier, a spur): seen, not a signal to process
         self.id = None
         self.t0 = self.t1 = None # when it is on [s from the capture's start]; bursts: [(t0, t1)], None when steady
         self.bursts = None
@@ -164,6 +166,8 @@ class Signal:
             bits.append("unresolved")
         if self.clipped:
             bits.append("cut by band edge")
+        if self.line:
+            bits.append("a line (a tone, an unmodulated carrier or a spur): not a signal to process")
         if self.holds:
             bits.append(f"holds {self.holds} other signal{'s' if self.holds > 1 else ''}")
         if self.over is not None:
@@ -207,12 +211,14 @@ class Survey(list):
     Fs, cf: the capture's rates. nfft, K, bin_hz: the spectrum's size, averages and resolution
     freq, db: the spectrum [Hz from the centre, dB], floor: its noise floor [dB]
     head: the samples the survey looked at (a Device can't rewind: feed these first)
+    lines: the lines seen (Signal.line: a tone, an unmodulated carrier, a spur), by frequency: not among the signals
     """
     def __init__(self, signals=(), Fs=1.0, cf=0.0, nfft=0, K=0, freq=None, db=None, floor=0.0, head=None):
         super().__init__(signals)
         self.Fs, self.cf, self.nfft, self.K = Fs, cf, nfft, K
         self.bin_hz = Fs/nfft if nfft else 0.0
         self.freq, self.db, self.floor, self.head = freq, db, floor, head
+        self.lines = []      # [Signal]: the lines seen, not signals
         self.lost = []       # [(Signal, surveys since seen)]: what `match` remembers of signals that went missing
         self.next_id = None  # The id `match` gives the next new signal (ids are never reused)
 
