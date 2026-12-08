@@ -6,6 +6,122 @@ what to use instead.
 
 ## Unreleased
 
+### Breaking
+- `atsc/8vsb` transmitting: the output starts after a warm-up (the interleaver filled with null packets, that output
+  dropped) and ends on a whole field of null packets, as a continuous transmitter's would.
+- `header/uat_basic`, `uat_long`: the bytes after the address are the payload, not a `data` field.
+- `header/uat_uplink`: the ground station's header is its fields (`lat`, `lon`, `position_valid`, `utc_coupled`,
+  `app_data_valid`, `slot_id`, `tisb_site_id`, two reserved) and the 424 bytes of application data its payload, in place of
+  one 432-byte `data` field.
+- A transmitter given `fields` that no header's controls take raises a ConfigError (they were dropped); a header field
+  worked out on transmit (`"tx"`) that does not fit its bits raises (it was cut: an 802.15.4 PSDU of 200 octets).
+- `gps/lnav`, `gps/l1ca` transmitting: words 2 and 10 of every subframe end in the bits that make their parity's last two
+  zero (IS-GPS-200 20.3.5.2), whatever the data gave there.
+- `dmr/voice` receiving: each burst's vocoder bits are the `voice` message's payload (`header/dmr_voice`), not a `voice`
+  field; the embedded LC is one BPTC (`fec/block/product/dmr_emb_lc`, step `bptc` in place of `rows`), its parity row
+  checked, and `header/dmr_embedded_lc` and `interleave/block/dmr_emb_lc_order` are its 77 bits (no parity row's 11).
+- `gsm/downlink` receiving: a control block's 23 octets are the `block` message's payload (`header/gsm_xcch`, its Fire
+  code an FCS), not an `l2` field.
+
+### Added
+- Profiles: `"receive_only"`, why a profile has no transmit side (`tx()` refuses, saying it; `rpps check` shows it), set on
+  those whose transmitter would not be a real one's (`cdma2000/sync`, `ccsds/tc_pm`, `lora/explicit`, `tetra/downlink_sync`,
+  `umts/pccpch`, `gps/l2c`, `gps/l5`, `gps/l1c`, `dvbsh/tdm_auto`, `p25/channel`, `dvbrcs2/forward`).
+- Profiles: `"idle"`, a continuous transmitter's filler (`rpps.profile.idle`): units of null packets warm it up (their output
+  dropped), pad its end to a whole frame, and `tx.idle(n)` sends n of them. `atsc/8vsb` has it.
+- `rpps.sync.FollowTx`: a `follow` step transmits, each value times a period of its code (`gps/l1ca` sends the C/A signal,
+  checked sample by sample against IS-GPS-200).
+- Words codes: `"solve"`, data bits set so that parity bits come out zero (`words/gps_lnav`'s t bits).
+- The `signal shift` step's `phase` (turns at the first sample); one by `cycles` is a known rotation and transmits
+  (`dvbrcs2/return`, `return_spread`: pi/2-BPSK, checked against the standard's bursts).
+- Branches after a burst step transmit: each burst a frame of `{branch: bits}` (`tx(frame, fields=..., rate=...)`).
+  `ieee80211a/ofdm` transmits, sample by sample the standard's annex G packet (its FCS corrected): LENGTH worked out
+  from the data, SERVICE, FCS, tail and pad bits, the tail cleared after scrambling, the seed a field (`scr`).
+- Branch transmitters: `"tx"` `"fields"` (a header's field from the bits each branch is given) and `"frame": null`
+  (open frames where the receiver's `frame` is a cap); a frame's fields drive any of its steps that take controls.
+- Link headers: `"trailer"` (zeros after the frame, transmitting) and the `pad_to` control (on to a multiple).
+- Additive scramblers: `clear` (a step's `"clear": n` bits zeroed after scrambling, from where a control says).
+- `table/ieee80211a/rate`: `ndbps`, data bits an OFDM symbol.
+- `uat/adsb` transmits (a burst `{"long" or "basic": the bits after the address}`, bit-exact against dump978's
+  codewords); `gps/cnav2` transmits (a frame `{"toi": [], "sf2": ..., "sf3": ...}`, symbol-exact against IS-GPS-800's
+  chain); `dvbt/auto`, `isdbt/auto`, `dvbt2/auto` and `dab/auto` say they receive only (their siblings given the
+  parameters transmit).
+- `uat/uplink`, `demo/mftdma`, `dvbrcs2/return_spread`, `sigfox/uplink`, `ieee802154/frames`, `gps/l1ca`, `dvbsh/tdm`,
+  `dvbsh/ofdm` have a `"loopback"` that round-trips; `uat/uplink` sends its synchronization word.
+- `link reassemble` transmits: a message cut to fragments, its check appended, each fragment's fields from their `"tx"`
+  (over `i`, `n`, `bits`), checked against the receiver's index, segments, first and last. The step's `"tx"`: `split`
+  (data bits a fragment), `head` (a first fragment of fields alone), `cycle` (a message a frame, one segment of it in
+  turn: M17's LICH), `fill` (a fragment where no message's is), `place` (where a first fragment may go), `frame`.
+- `pocsag/paging` transmits (a page a call, `fields={"address", "function"}`): preamble, batches with their sync word,
+  each address codeword in its frame, idle codewords between, matching the recommendation's sample by sample; a
+  `"loopback"`.
+- A transmitter given fields and no data sends a frame of the fields alone (a tone-only page), in place, before the next.
+- `dstar/dv` transmits (a frame a call: the header, or a superframe's 1512 voice bits and a 20-byte text): preamble,
+  header, superframes with the text's blocks and filler in their slow data, the end pattern (MMDVM's), matching the
+  standard's chain bit for bit; each frame's voice bits are now a `voice` message (`header/dstar_voice`); a `"loopback"`.
+- `dpmr/fdma` transmits (a frame a call: header, payload or end frame): preamble, frame syncs, header copies, control
+  channels, payloads and colour codes, matching the specification's chain; receiving, each payload is a `payload`
+  message and the colour codes `cc`/`header_cc` messages (`header/dpmr_payload`, `dpmr_cc`); a `"loopback"`.
+- Branch transmitters: a `"tx"` `"frame"` comes before the receiver's `frame` (frames of several lengths).
+- `nxdn/traffic` transmits (a frame a call: LICH, SACCH, FACCH1 or voice in either half, UDCH): the LICH's parity and
+  dibits, the frame sync, through NXDN's transmit filter, matching MMDVMHost's chain sample by sample; receiving, the
+  voice halves are `voice`/`voice_2` messages (`header/nxdn_voice`); a `"loopback"`.
+- Pulses: `"inverse_sinc"` (x / sin x below a band: a transmit filter for an integrating receiver),
+  `pulse/rrc/0p20_inverse_sinc`; the `wave shape` step's `"tx_pulse"` (a transmit filter of its own).
+- `ysf/dn` transmits (a frame a call: FICH, the header's or data channels, each mode's voice), matching MMDVMHost's
+  chain sample by sample; receiving, the voice channels are `voice_vd1`, `voice_vd2`, `voice_fr` messages, a vocoder
+  frame each (`header/ysf_voice_*`); a `"loopback"`.
+- `dmr/voice` transmits (a superframe a call, `{"voice": its six bursts' 1296 vocoder bits}`, fields `fs.word`, `emb.cc`,
+  `lc`): burst A's voice sync, the EMB (LCSS 1, 3, 3, 2, 0) and the embedded LC with its parity row in bursts B to E,
+  burst F's null embedded message. A mobile (`ms_voice`, `ts1_voice`, `ts2_voice`) keys each burst on alone, ramping in
+  its guard time; a base station (`bs_voice`, in slot `slot`) sends the CACH between bursts (the TACT's AT, TC and
+  LCSS; short LCs, null unless `slc` gives them) and the other slot's idle bursts. Both match ETSI TS 102 361-1's text
+  sample by sample; a `"loopback"`.
+- Branch transmitters: `"tx"` `"keyed"`, a transmitter on for parts of a frame alone (power ramps, off between: a TDMA
+  mobile); `"tx"` `"branches"` (with `"take"`, `"select"`), branches only the transmitter has; a `"tx"` `"fields"`
+  list sends the header once a value in the frame, and its expressions read the `fields` given.
+- `gsm/downlink` transmits a base station's whole broadcast carrier (`tx({"block": [23 octets, ...]}, frames=n,
+  rate=1625e3/6)`, params `bcc`, `ncc`, `fn0`): the 51-multiframe's FCCH, SCH and BCCH/CCCH blocks on timeslot 0,
+  dummy bursts in its idle frame and on timeslots 1 to 7, as GMSK; matching TS 45.002/45.003's text sample by sample,
+  and a `"loopback"`.
+- Branch transmitters: `"tx"` `"trunk"` (the transmitter's own trunk: a modulator where the receiver reads an
+  approximation), a fill's `"points"` (its bits as symbols), `"take"`/`"select"` for a receive branch too, and a plan's
+  data given as a list (an item each frame that names it). The `rpps check` loopback's `"plan"`.
+- `rp.wave.CPM` takes a binary modulation's symbols (+1 a 0, -1 a 1). Codes: `"pad"` as `{"bits", "value": 1}` (ones:
+  GSM's stealing flags, now 1 on its control channels).
+- DMR: `header/dmr_tact`, `dmr_short_lc`, `fec/block/product/dmr_short_lc`, `interleave/block/dmr_short_lc`;
+  `fec/block/linear/parity_8_7`, `parity_4_3` (single even parity).
+- `rpps.code.Surround`, the transmit-only `code surround` step: a preamble before a transmission and an end word after it.
+- `wave shape`'s `"held"`: a symbol pulse scaled so that a held level keeps its value (an FSK's levels before FM, whose
+  deviation it is); `pulse/rrc/0p50_span8`.
+- `m17/rf` transmits: preamble, link setup, stream frames with the LICH's sixths of the link setup, or a packet's frames,
+  and the EOT, matching the specification's transmitter; a `"loopback"`.
+- `link packets` transmits `frame_fields` (the M_PDU's first header pointer, built and put in at each frame's start)
+  and a channel (one a stream), and `"pad"` fills the last frame with an idle packet. `ccsds/tm_packets`,
+  `ccsds/aos_packets`, `goes/hrit`, `goes/lrit`, `meteor/lrpt` and `meteor/lrpt_oqpsk` transmit a stream of space
+  packets (`fields={"vcid", "scid"}`), frame by frame as CCSDS 132.0-B-3 and 732.0-B-4 build them.
+- Controls: `"counts"`, fields that count the frames on transmit (a virtual channel's frame count).
+- `sync carrier` `mpower`'s `"max_frequency"`: the acquisition searches only so far.
+- `link packets` frames the stream itself on transmit (`"frames"`): transport packets with a pointer field only where a
+  section starts, 0xFF stuffing where one would start past its reach or the PID changes, a continuity counter a PID.
+  `dvbs2/si`, `dvbs/si`, `dvbs2/mpe` and `dvbs2/ule` transmit (a section, datagram or PDU a call, with its header's
+  fields and PID), the transport packets ISO/IEC 13818-1 2.4.4.2 makes of them, sample for sample.
+- Controls on transmit: a framer a layer (each counting its frames where its `"frame_step"` reads; then
+  `fields={header: fields}`), `"frame": "call"` (a frame a call); a framer's own fields its header lacks drive the steps
+  after the header (a section's PID).
+
+### Fixed
+- A link header sent a frame of its fields alone when the first block reaching it was empty (data still on its way).
+- `meteor/lrpt_oqpsk` took its carrier, for some data, from the line offset QPSK's 4th power has at half the sample
+  rate (nothing then decoded); it searches within 0.06 cycles a sample.
+- `rpps.wave.cpm.stages.CPMDemod` searches again when the signal arrives part way through its first window (ARTM locked
+  to noise on a wrong frequency and symbol offset), following the best few of each offset.
+- A header that is not framed and has a field named `length` takes a control's `length` as that field (802.11's
+  SIGNAL), not as a frame length.
+- `rpps.sync.PlanTx`: a burst whose fields name no window says which of superframe, frame and slot is missing.
+- `code marker` of a fixed length places each frame's data where it starts (positions after it no longer drift by the
+  words taken off).
+
 ## 0.10.1 (2026-12-07)
 
 ### Breaking

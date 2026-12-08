@@ -1,4 +1,4 @@
-"""signal steps (receive only)"""
+"""signal steps (receive only, but a known rotation: shift by `cycles`)"""
 from ... import _config
 from ...errors import ConfigError
 from ._core import STAGE, register_step, _one, _need, _given, declare_steps
@@ -28,14 +28,17 @@ def _deemphasis(spec, ctx):
     return signal.Deemphasis(**_given(spec, ("tau",)))
 
 @register_step("signal", "shift")
-@_one
-def _shift(spec, ctx):
+def _shift(kind, spec, rep, ctx):
+    """A frequency shift; one of `cycles` is a known rotation a sample (pi/2-BPSK's, whatever the rate), which the
+    transmitter applies: its exact inverse, from `phase` turns at the first sample"""
     from ... import signal
     if ("freq" in spec) == ("cycles" in spec):
         raise ConfigError("signal shift: `freq` [Hz] or `cycles` (turns a sample), one of the two")
-    if "cycles" in spec: # (whatever the rate: a rotation per symbol taken off)
-        return signal.filters.ShiftFreqIdx(spec["cycles"])
-    return signal.filters.ShiftFreq(spec["freq"])
+    phase = spec.get("phase", 0.0)
+    if "cycles" in spec:
+        c = spec["cycles"]
+        return [(STAGE, signal.filters.ShiftFreqIdx(c, phase))], [(STAGE, signal.filters.ShiftFreqIdx(-c, -phase))], rep
+    return [(STAGE, signal.filters.ShiftFreq(spec["freq"], phase))], [], rep
 
 @register_step("signal", "conjugate")
 @_one
@@ -88,7 +91,8 @@ declare_steps("signal",
     resample={"up": "int! interpolation", "down": "int! decimation", "taps": "int|list the polyphase filter"},
     channelize={"freq": "float the channel's centre [Hz]", "width": "float! its width [Hz]",
     "oversample": "float output rate, in widths"},
-    shift={"freq": "float frequency shift [Hz] (or cycles)", "cycles": "float turns a sample (or freq)"},
+    shift={"freq": "float frequency shift [Hz] (or cycles)", "cycles": "float turns a sample (or freq): transmitted too",
+           "phase": "float turns at the first sample"},
     conjugate={},
     dc_block={"r": "float the pole's radius"},
     deemphasis={"tau": "float time constant [s]"})

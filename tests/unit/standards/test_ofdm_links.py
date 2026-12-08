@@ -2,6 +2,7 @@
 transmitted and received through echoes, a carrier offset and noise, however the samples are cut (the transmitters and
 the channel are examples/ofdm_links.py's)"""
 import runpy
+import zlib
 
 import numpy as np
 import pytest
@@ -42,6 +43,32 @@ def test_80211a_annex_packet():
     got = cells[m.bins[m.symbol(4).data]]
     want = np.array(FIRST_SYMBOL.split(), float).reshape(-1, 2) @ [1, 1j]
     assert np.allclose(got, want, atol=1e-3)
+
+
+def profile_burst(psdu, rate, seed=None):
+    """The profile's own transmitter: one burst of the PSDU (less its FCS, which the header adds)"""
+    tx = rp.profile.load("ieee80211a/ofdm").tx()
+    fields = {"signal": {"rate": rate}, **({"scr": {"seed": seed}} if seed is not None else {})}
+    body = np.unpackbits(np.frombuffer(psdu[:-4], np.uint8)).astype(bool)
+    parts = [o for o in (tx({"data": body}, fields=fields, rate=20e6*64/80), tx.flush()) if o is not None and len(o.data)]
+    assert all(o.Fs == 20e6 for o in parts) # (the rate of the carriers' values in, of the samples out)
+    x = np.concatenate([np.asarray(o.data) for o in parts])
+    on = np.flatnonzero(x) # (the burst, without the gap the burst step leaves around it)
+    return x[on[0]:on[-1] + 1]
+
+
+def test_80211a_profile_transmits_the_annex_packet():
+    """tx(): the SIGNAL's LENGTH from the data, SERVICE, the FCS, tail and pad bits, the scrambler's seed as a field"""
+    x = profile_burst(PSDU, 13)/8
+    assert len(x) == 880
+    for at, want in SAMPLES.items():
+        if at < 800: # (the last symbol carries the FCS, and the 1999 annex's, DA5799ED, is not its message's CRC-32)
+            assert np.allclose(x[at:at + 6], want, atol=0.0016), at
+    fixed = PSDU[:-4] + zlib.crc32(PSDU[:-4]).to_bytes(4, "little")
+    assert np.allclose(x, LINKS["wifi_burst"](fixed, 36, seed=127)/8, atol=1e-6)
+    for mbps in (6, 54):
+        row = next(r for r in rp.profile.table("ieee80211a/rate").rows.values() if r["mbps"] == mbps)
+        assert np.allclose(profile_burst(PSDU, row["rate"], 93), LINKS["wifi_burst"](fixed, mbps, 93), atol=1e-5)
 
 
 def keys(messages):

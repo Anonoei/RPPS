@@ -13,7 +13,7 @@
     {"name": "usc", "bits": 2},
     {"name": "option", "bits": 2},
     {"name": "direction", "bits": 1},
-    {"name": "parity", "bits": 1}
+    {"name": "parity", "bits": 1, "tx": "1 if rfct == 2 and usc == 0 or rfct == 2 and usc == 3 else 0"}
   ],
   "payload": "0",
   "framed": true,

@@ -4,7 +4,7 @@
     "GOES LRIT as broadcast before GOES-R (1691 MHz, 293883 Bd BPSK, roll-off 0.5):",
     "as goes/hrit with the data bits not differential (NRZ-L): the delimiter puts the 180 degree ambiguity right by",
     "the marker's sense. The rate is goestools'; the transmitter specification gives 292.7 to 293 kBd.",
-    "Receive only (its packet step)"
+    "Transmits as ccsds/aos_packets"
   ],
   "ref": "GOES LRIT transmitter and receiver specifications 9.4, 9.5; goestools",
   "params": {"depth": {"default": 4, "comment": "Reed-Solomon interleaving depth"}},

@@ -8,6 +8,7 @@
     "the CM chips share the 1.023 Mchip/s with the CL-code's), the carrier within `doppler` of 0.",
     "One satellite a runner"
   ],
+  "receive_only": "the CL code is not sent (L2C alternates CM and CL chips at 1.023 Mchip/s; the pattern is CM's alone)",
   "params": {
     "prn": {"default": 1, "type": "int", "min": 1, "max": 37, "comment": "satellite PRN signal number"},
     "sps": {"default": 4, "type": "int", "min": 1, "comment": "samples per CM chip"},

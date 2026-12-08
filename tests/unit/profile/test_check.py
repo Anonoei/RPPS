@@ -61,7 +61,7 @@ def test_a_loopback_gets_the_data_back(name, params, n):
 
 def _looped():
     return [f"{fam}/{m}" for fam, modes in rp.profile.ls().items() for m in modes
-            if "loopback" in rp._config.read(rp._config.find("profile", f"{fam}/{m}"))]
+            if rp._config.read(rp._config.find("profile", f"{fam}/{m}")).get("loopback")]
 
 @pytest.mark.parametrize("name", _looped())
 def test_every_profiles_own_loopback_works(name):

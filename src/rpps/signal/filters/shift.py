@@ -11,13 +11,14 @@ def _cdtype(samples):
     return np.result_type(samples.dtype, np.complex64)
 
 class ShiftFreq(Filter):
-    """Shift the spectrum by `fo` Hz. The oscillator phase carries across blocks"""
-    __slots__ = ("fo")
-    def __init__(self, fo):
-        self.fo = fo
+    """Shift the spectrum by `fo` Hz, the oscillator at `phase` turns at the stream's first sample. Its phase carries
+    across blocks"""
+    __slots__ = ("fo", "phase")
+    def __init__(self, fo, phase=0.0):
+        self.fo, self.phase = fo, float(phase)
 
     def new_state(self, meta):
-        return SimpleNamespace(phase=0.0)
+        return SimpleNamespace(phase=2*np.pi*self.phase)
 
     def run(self, samples, Fs=1.0):
         """One-shot (stateless) shift; Fs 1: fo is in cycles per sample"""

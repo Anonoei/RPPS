@@ -118,7 +118,7 @@ from .plan import Bursts, PlanTx
 from .cpm import CPMSync
 from .subtract import cancel, successive, Cancelled
 from .pattern_search import PatternSearch, PatternHit, SearchTx, search
-from .follow import PatternTrack
+from .follow import PatternTrack, FollowTx
 from .beacon import Beacon, beacons, load_beacon
 from . import checks
 from .startstop import StartStop, StartStopTx

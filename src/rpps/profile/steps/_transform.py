@@ -1,5 +1,6 @@
 """wave, symbol, code and link steps: transmit / receive pairs"""
 import copy
+import numpy as np
 
 from ... import _config
 from ...base.types import Rep
@@ -21,7 +22,8 @@ def _wave(kind, spec, rep, ctx):
     sps = spec.get("sps", ctx["params"].get("sps")) if kind in ("shape", "fm") else None
     if kind == "shape":
         make, pulse_kind = _pulse(_need(spec, "pulse", "wave shape"))
-        tx = [(STAGE, wave.Shape(int(_need({"sps": sps}, "sps", "wave shape")), make()))]
+        sent = _pulse(spec["tx_pulse"])[0] if spec.get("tx_pulse") else make # (a transmit filter of its own: NXDN's)
+        tx = [(STAGE, wave.Shape(int(_need({"sps": sps}, "sps", "wave shape")), sent(), spec.get("held", False)))]
         rx = [(STAGE, wave.Matched(make()))] if pulse_kind == "symbol" else [] # (a frequency pulse has no matched filter)
         return rx, tx, Rep.SAMPLES
     if kind == "stagger":
@@ -170,6 +172,10 @@ def _code(kind, spec, rep, ctx):
                 if not hasattr(op, "recover_from"):
                     raise ConfigError(f"code scramble {ref}: `recover` is an additive scrambler's")
                 op.recover_from(spec["recover"])
+            if "clear" in spec:
+                if "clear" not in op.CONTROLS:
+                    raise ConfigError(f"code scramble {ref}: `clear` is an additive scrambler's, without `frame` or `period`")
+                op.clear_bits = int(spec["clear"])
             # length: frames of a fixed length from the first bit, the sequence restarting at each (a CCSDS frame)
             start = {k: spec[k] for k in ("length", "offset", "seed") if k in spec}
             if start:
@@ -199,6 +205,15 @@ def _code(kind, spec, rep, ctx):
         word, bits, order = _word(spec, "code marker")
         make = lambda: code.Marker(word, bits, spec.get("length"), order, spec.get("restore", False))
         return _pair(make(), make(), Rep.DATA)
+    if kind == "surround": # Transmit only: a preamble before the first frame, an end word after the last (rpps.code.surround)
+        from ...sequence.word import word_bits
+        def ends(key):
+            m = spec.get(key)
+            if m is None:
+                return None
+            word, bits, order = _word(m, f"code surround {key}")
+            return np.tile(word_bits(word, bits, order), int(m.get("repeat", 1)))
+        return [], [(ENCODE, code.Surround(ends("lead"), ends("tail")))], Rep.CHANNEL
 
 def _link(kind, spec, rep, ctx):
     from ... import link
@@ -272,7 +287,7 @@ _LOADING = {("wave", "ofdm"): ("args", lambda spec: _source("ofdm", spec, "map")
 
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
                           ("symbol", _symbol, ("constellation", "take", "qdelay", "multilevel", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
-                          ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity", "take")),
+                          ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity", "take", "surround")),
                           ("link", _link, ("crc", "frame", "header", "encapsulation", "packets", "delimited", "reassemble", "text", "compression"))):
     for _k in _kinds:
         register_step(_cat, _k, *_LOADING.get((_cat, _k), ()))(_fn)
@@ -286,7 +301,9 @@ def _whole(module, keys):
     return {k: f"any see rpps.link.{module}" for k in sorted(keys - {"link", "id", "comment"})}
 
 declare_steps("wave",
-    shape={"pulse": "str! the pulse definition (config/pulse)", "sps": SPS},
+    shape={"pulse": "str! the pulse definition (config/pulse)", "sps": SPS,
+    "held": "bool transmit: a held level comes out as it is (a symbol pulse before FM)",
+    "tx_pulse": "str transmit: this pulse instead (one that makes up for the receiver's, NXDN's x / sin x)"},
     stagger={"delay": "float Q's delay in symbols"},
     fm={"h": "float modulation index (FSK; or deviation)", "sps": SPS, "step": "float the levels' spacing",
     "deviation": "float analog FM's deviation [Hz]"},
@@ -330,7 +347,8 @@ declare_steps("code",
     interleave=_CODE,
     scramble={"name": "str! the scrambler", "args": ARGS, "seed_component": "int which sequence `seed` seeds",
     "recover": "any recover the seed from known bits", "length": "int bits a frame",
-    "offset": "int the sequence's start", "seed": "any its seed"},
+    "offset": "int the sequence's start", "seed": "any its seed",
+    "clear": "int bits zeroed on transmit after scrambling, from where a control's `clear` says"},
     words={"name": "str! the check words (config/fec/words)"},
     diversity={"unit": "int! bits a unit", "step": "int! units an item moves on", "copies": "list! each copy's offset in units",
     "weight": "any each copy's weight", "fill": "any what fills in", "lead": "int units before the first"},
@@ -339,7 +357,9 @@ declare_steps("code",
     uncoded={},
     line={"name": "str! invert, nrzi, nrzm, manchester, thomas..."},
     marker={"sequence": "str the word (or word, bits)", "word": "int|str the word inline", "bits": "int its length",
-    "order": "str{msb,lsb} bit order", "length": "int bits a frame", "restore": "any put back the word not sent"})
+    "order": "str{msb,lsb} bit order", "length": "int bits a frame", "restore": "any put back the word not sent"},
+    surround={"lead": "dict transmit: a word before the first frame (word, bits or sequence; repeat)",
+    "tail": "dict transmit: a word after the last (word, bits or sequence; repeat)"})
 
 declare_steps("link",
     crc={**_LINK, "scramble": "str a scrambler taken off after the check"},

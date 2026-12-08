@@ -9,6 +9,7 @@
   ],
   "ref": "ETSI EN 300 392-2 5, 8.2, 9.4.4",
   "tags": ["tetra"],
+  "receive_only": "the burst's other fields (training, frequency correction, the second block) are not sent",
   "params": {"sps": {"default": 8, "type": "int", "comment": "samples per symbol (18 ksym/s at 144 kS/s: 8)"}},
   "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*30e-3"},
   "steps": [

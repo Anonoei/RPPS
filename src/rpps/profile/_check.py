@@ -18,6 +18,7 @@ profile says what a transmission of its own takes in "loopback" (random bytes, 4
                  "data": "ts",                random (default), "ts" (188-byte packets behind 0x47) or "text" (letters)
                  "fields": {"df": 17},        every send's header fields
                  "branches": {"data": 1496},  a profile that transmits frames of branches: each branch's bits a send
+                 "plan": {"block": 184},      or of its plan: `frames` of it in one send, each item it names n bits
                  "rate": 4800}                with it: the data's rate
 
 What `check` is given (params, `data_bytes`) goes over what the profile says.
@@ -183,7 +184,7 @@ def _check(full, domain, name, file, loopback, n_bytes, params):
             found.unreachable = unreachable(name)
     if loopback and found.ok:
         if found.transmits is not True:
-            found.loopback = {"error": "it does not transmit"}
+            found.loopback = {"error": f"it does not transmit ({found.transmits})"}
         else:
             spec = _config.read(file).get("loopback") or {}
             if bad := sorted(set(spec) - LOOPBACK):
@@ -208,7 +209,7 @@ def _steps_of(p):
 
 # ---- loopback
 
-LOOPBACK = {"params", "bytes", "bits", "frames", "data", "fields", "branches", "rate", "comment"}
+LOOPBACK = {"params", "bytes", "bits", "frames", "data", "fields", "branches", "plan", "rate", "comment"}
 
 def _data(kind, n, rng):
     """n bits to send: random, MPEG transport packets, or text"""
@@ -233,6 +234,12 @@ def send(name, params, spec, baud):
     branches = spec.get("branches")
     bits = int(spec["bits"]) if "bits" in spec else 8*int(spec.get("bytes", settings.check.BYTES))
     parts, sent = [], []
+    if (named := spec.get("plan")) is not None: # (one send of `frames` frames of the transmitter's plan)
+        uses = [n for k in range(frames) for n in tx.plan.entry(k).branches.values() if n is not None]
+        data = {n: [_data(kind, int(b), rng) for _ in range(uses.count(n))] for n, b in named.items()}
+        sent += [x for v in data.values() for x in v]
+        parts.append(tx(data, frames=frames, rate=spec.get("rate", baud or 1.0), **fields))
+        frames = 0
     for k in range(frames):
         if branches:
             data = {b: _data(kind, int(n), rng) for b, n in branches.items()}

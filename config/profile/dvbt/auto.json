@@ -8,6 +8,7 @@
   ],
   "ref": "ETSI EN 300 744 V1.6.2",
   "tags": ["dvb-t"],
+  "receive_only": "it finds the mode, guard, constellation and code rate: dvbt/native, given them, transmits",
   "params": {
     "mode": {
       "default": "2k",

@@ -3,11 +3,13 @@
   "comment": [
     "Meteor-M N2-3 and N2-4 LRPT at 72 kBd: offset QPSK (Q half a symbol late) and differential (NRZ-M) data bits",
     "undone after the convolutional code; otherwise meteor/lrpt. The carrier comes off the staggered samples (4th",
-    "power, to a quarter turn) before the rails are realigned.",
+    "power, to a quarter turn) before the rails are realigned, searched within 0.06 cycles a sample (17 kHz at 4",
+    "samples a symbol): offset QPSK's 4th power has a line at half the sample rate too.",
     "Half the quarter turns decode with `quadrature` 0, the other half (the rails exchanged) only with 1:",
     "nothing here finds which by itself, so try the other when no frame comes.",
     "As SatDump's M2-x pipeline decodes it, unchecked on air. The 80 kBd interleaved mode is not covered.",
-    "Receive only (its packet step)"
+    "Its own transmit is checked against the AOS frames in tests/unit/standards/test_ccsds_aos.py:",
+    "no loopback, as which quadrature the receiver lands on goes with the noise"
   ],
   "ref": "SatDump pipelines/Meteor-M",
   "params": {
@@ -22,11 +24,20 @@
   },
   "steps": {
     "+before:shape": [
-      {"sync": "carrier", "id": "staggered", "order": 4, "constellation": "qpsk", "min_symbols": 4096, "gate": 0},
+      {
+        "sync": "carrier",
+        "id": "staggered",
+        "order": 4,
+        "constellation": "qpsk",
+        "min_symbols": 4096,
+        "gate": 0,
+        "max_frequency": 0.06
+      },
       {"wave": "stagger", "delay": 0.5}
     ],
     "carrier": null,
     "constellation": {"mapping": {"param": "quadrature.mapping"}},
     "+after:conv": [{"code": "line", "name": "nrzm"}]
-  }
+  },
+  "loopback": null
 }

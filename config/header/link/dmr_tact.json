@@ -1,0 +1,15 @@
+{
+  "type": "link",
+  "comment": [
+    "DMR CACH TDMA access channel type (TACT) after its Hamming (7,4) decode:",
+    "access type (the inbound slot TC names busy), TDMA channel of the outbound burst that follows (0:",
+    "channel 1), and the CACH payload's LC start/stop"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 9.1.4, 9.3.8, 9.3.9",
+  "tags": ["dmr"],
+  "order": "msb",
+  "fields": [{"name": "at", "bits": 1}, {"name": "tc", "bits": 1}, {"name": "lcss", "bits": 2}],
+  "payload": "0",
+  "framed": true,
+  "length": 4
+}

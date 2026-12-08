@@ -7,6 +7,7 @@
     "no carrier estimator, and no search for where its 32-chip symbols start (the samples start on a symbol)"
   ],
   "ref": "IEEE 802.15.4-2020 12.1",
+  "loopback": {"bytes": 100, "frames": 3, "comment": "PSDUs of 100 octets (127 at most)"},
   "steps": {
     "interleave": null,
     "+end": [

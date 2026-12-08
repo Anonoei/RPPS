@@ -6,6 +6,8 @@
     "units in QPSK). Receive only; dvbsh/tdm is the same chain with both given, and transmits. Synthetic tests only"
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.6, table 5.12",
+  "loopback": null,
+  "receive_only": "it finds the modulation and the frame's length: dvbsh/tdm, given both, transmits",
   "identify": true,
   "detect": {
     "params": ["modulation"],

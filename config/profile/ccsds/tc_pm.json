@@ -8,6 +8,7 @@
     "ccsds/tc's CLTU bits, modulated by the caller)"
   ],
   "ref": "CCSDS 401.0-B 2.2, CCSDS 231.0-B-4",
+  "receive_only": "the residual carrier and subcarrier are not made: send ccsds/tc's CLTU bits, modulated by the caller",
   "params": {
     "sps": {"default": 64, "comment": "samples per symbol (128 kS/s at 2000 baud)"},
     "baud": {"default": 2000, "comment": "symbol rate"},

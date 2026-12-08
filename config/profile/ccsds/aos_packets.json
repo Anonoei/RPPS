@@ -6,7 +6,8 @@
     "packet zones (rpps.link.packets). Idle frames (virtual channel 63), frames of idle data only (pointer 2046) and",
     "idle packets are passed over; a frame lost (the virtual channel frame count skips) drops only the packets that",
     "crossed it. Each space packet is a message, captured for Wireshark as exported PDU to its CCSDS dissector.",
-    "Receive only"
+    "Transmitting, a stream of space packets fills the frames of one virtual channel (`vcid`, `scid` as fields), the",
+    "frame count counting, the last frame filled with an idle packet"
   ],
   "ref": "CCSDS 732.0-B-4 4.1.4.2, CCSDS 133.0-B-2 4.1",
   "params": {
@@ -49,19 +50,28 @@
           {"name": "length", "bits": 16}
         ],
         "length": "8*(length + 7)",
-        "idle": "apid == 2047"
+        "idle": "apid == 2047",
+        "tx": {"fhp": "pointer//8 if start else 2047"},
+        "pad": {"fields": {"apid": "2047", "seq_flags": "3", "length": "bits//8 - 7"}}
       }
     ]
   },
   "controls": {
     "aos": {
-      "on": "rx",
+      "default": {"bits": {"expr": "8*223*depth - 48"}, "vcid": 1, "scid": 0},
+      "values": {"zone": {"param": "insert"}},
+      "define": {"data": {"param": "ocf.bits"}},
+      "frame": {"calc": "data - 16 - zone"},
+      "counts": {"vc_count": 16777216},
       "drive": {
-        "space": {
-          "frame": "vc_count",
-          "length": {"calc": {"param": "ocf.bits"}},
-          "vcid": "vcid",
-          "vc_count": "vc_count"
+        "space": {"frame": "vc_count", "length": "data", "vcid": "vcid", "vc_count": "vc_count"},
+        "aos": {
+          "scid": {"calc": "scid", "on": "tx"},
+          "vcid": {"calc": "vcid", "on": "tx"},
+          "vc_count": {"calc": "vc_count", "on": "tx"},
+          "replay": {"calc": "replay", "on": "tx"},
+          "cycle_use": {"calc": "cycle_use", "on": "tx"},
+          "cycle": {"calc": "cycle", "on": "tx"}
         }
       }
     }
@@ -73,5 +83,6 @@
       "include": ["header", "payload"],
       "fields": ["channel", "apid", "seq_count"]
     }
-  }
+  },
+  "loopback": {"bytes": 3000}
 }

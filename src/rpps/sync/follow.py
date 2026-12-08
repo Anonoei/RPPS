@@ -234,3 +234,33 @@ class PatternTrack(Stage):
             st.est["locked"] = False
             events.report("lost", "the pattern", step=type(self).__name__, sample=int(new_at))
         return True
+
+
+class FollowTx(Stage):
+    """The transmit side of a PatternTrack: each value (a period's prompt) times one period of the code, so the output is
+    the code at its own rate, carrying the data a period at a time (`pattern` a rp.sequence.Pattern that repeats)
+
+        chips = prompts + rp.sync.FollowTx(rp.sequence.load("pattern/gps_l1ca", prn=3, sps=2))   # 1 kHz in, 2.046 MS/s out
+    """
+    def __init__(self, pattern, name="follow"):
+        if pattern.period is None:
+            raise ValueError(f"FollowTx: {pattern.name} does not repeat")
+        self.wave = np.asarray(pattern.waves[pattern.segments[0][1]], np.complex64)
+        if len(self.wave) != pattern.period:
+            raise ValueError("FollowTx: a pattern's first segment is one period of its code")
+        self.rate, self.name = pattern.rate, name
+
+    def __str__(self):
+        return f"FollowTx({self.name})"
+
+    def new_state(self, meta):
+        return SimpleNamespace()
+
+    def step(self, x, st, meta):
+        n = len(self.wave)
+        y = (np.asarray(x, np.complex64)[:, None]*self.wave[None, :]).reshape(-1)
+        Fs = (meta.Fs or 1.0)*n
+        if self.rate is not None and abs(Fs - self.rate) > 1e-6*self.rate:
+            raise ValueError(f"FollowTx({self.name}): a value a code period is {self.rate/n:g}/s, not {meta.Fs:g}")
+        meta.op.Fs, meta.op.sps = Fs, (meta.sps or 1)*n
+        return y

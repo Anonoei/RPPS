@@ -46,19 +46,20 @@ def _search(kind, spec, rep, ctx):
 def _follow(kind, spec, rep, ctx):
     """A continuous spreading code found and followed (rpps.sync.PatternTrack): {"sync": "follow", "sequence", "args",
     "indices", "freq", "step", "pfa", "window", "spacing", "bw", "misses", "output": "prompt" | "samples", "samples",
-    "sps", "carrier"}. Receive only"""
+    "sps", "carrier"}. Transmitting (rpps.sync.FollowTx): each prompt times a period of the (first) pattern's code"""
     from ... import sync
     where = "sync follow"
     if rep is not None and rep != Rep.SAMPLES:
         raise ConfigError(f"{where}: follows samples, not {rep}")
-    patterns, _ = _patterns(spec, where)
+    patterns, first = _patterns(spec, where)
     try:
         op = sync.PatternTrack(patterns, **_given(spec, ("freq", "step", "pfa", "window", "spacing", "bw", "misses",
                                                          "output", "samples", "sps", "carrier")),
                                name=spec.get("id", "follow"))
     except ValueError as e:
         raise ConfigError(f"{where}: {e}") from None
-    return [(STAGE, op)], [], Rep.SAMPLES
+    tx = [] if spec.get("output", "prompt") != "prompt" else [(STAGE, sync.FollowTx(first, spec.get("id", "follow")))]
+    return [(STAGE, op)], tx, Rep.SAMPLES
 
 # ---- the keys these steps take (rpps._config.Key), checked when a profile loads
 

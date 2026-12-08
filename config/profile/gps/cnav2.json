@@ -4,12 +4,21 @@
     "and Doppler tracked before: profile gps/l1c does): the carrier's phase taken off, the 1800-symbol frames, 18 s",
     "each, found by their code (the TOI's BCH, the LDPC subframes and their interleaver all decode:",
     "either polarity), read as the standard's chain (`concat/gps_l1c_frame`) and cut into the TOI, subframe 2 (clock,",
-    "ephemeris) and subframe 3 (a page), each a message with its CRC-24Q. Lock takes one frame (18 s)"
+    "ephemeris) and subframe 3 (a page), each a message with its CRC-24Q. Lock takes one frame (18 s).",
+    "Transmitting, a frame is {\"toi\": [], \"sf2\": 527 bits, \"sf3\":",
+    "236 bits} with their fields, at 50 symbols a second"
   ],
   "ref": "IS-GPS-800J 3.2, 3.3, 3.5",
   "tags": ["gps"],
   "requires": {"baud": "100", "Fs": "baud", "bw": "100", "min_samples": "Fs*40"},
   "defaults": {"carrier": {"method": "costas", "order": 2, "bw": 0.1}},
+  "loopback": {
+    "branches": {"toi": 0, "sf2": 527, "sf3": 236},
+    "frames": 3,
+    "rate": 50,
+    "fields": {"toi": {"toi": 100}, "sf3": {"prn": 5, "page": 1}},
+    "comment": "frames of subframe 2's and 3's payloads (the TOI its field alone)"
+  },
   "steps": [
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},
@@ -25,6 +34,7 @@
     {"code": "block", "id": "frame", "name": "concat/gps_l1c_frame"},
     {
       "branch": "subframes",
+      "tx": {},
       "frame": 883,
       "order": ["toi", "sf2", "sf3"],
       "take": {"toi": [[0, 9]], "sf2": [[9, 609]], "sf3": [[609, 883]]},

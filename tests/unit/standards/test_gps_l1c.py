@@ -158,3 +158,17 @@ def test_gps_l1c_from_samples():
     assert any("page" in m.fields and m.crc_ok and m.fields["prn"] == 11 for m in got)
     assert any("wn" in m.fields and m.crc_ok for m in got) and any("toi" in m.fields for m in got)
     assert st.est["follow"]["locked"] and abs(st.est["follow"]["freq"] - doppler) < 3
+
+def test_the_profile_transmits_the_standards_frame():
+    """gps/cnav2's tx(): the TOI's BCH, subframes 2 and 3 with their CRC-24Q, LDPC and the interleaver, as written here"""
+    rng = np.random.default_rng(4)
+    sf2, sf3 = subframes(rng, 23, 4)
+    h2 = rp.link.load("header/gps_l1c_sf2")
+    fields2, ok = h2.parse(np.array(sf2[:49], bool))
+    tx = rp.profile.load("gps/cnav2").tx()
+    frame = {"toi": np.zeros(0, bool), "sf2": np.array(sf2[49:576], bool), "sf3": np.array(sf3[14:250], bool)}
+    fields = {"toi": {"toi": 123}, "sf2": dict(fields2), "sf3": {"prn": 23, "page": 4}}
+    parts = [tx(frame, fields=fields, rate=50), tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in parts if o is not None and len(o.data)])
+    want = np.array(frame_symbols(123, sf2, sf3), bool)
+    assert len(x) >= 1800 and np.array_equal(np.real(x[:1800]) < 0, want)

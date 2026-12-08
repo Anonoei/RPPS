@@ -229,3 +229,24 @@ def test_gps_l1ca_from_samples(seed):
         msgs += rx.take_messages()
     check_gps(msgs, sent)
     assert st.est["follow"]["locked"] and abs(st.est["follow"]["freq"] - doppler) < 3
+
+def _value(bits):
+    return int("".join(map(str, bits)), 2)
+
+def test_the_l1ca_transmitter_sends_the_icds_signal():
+    """The profile's transmitter: subframes of the fields and payload given, every word's parity, the t bits solved
+    (20.3.5.2), each bit 20 periods of the C/A code at 2 samples a chip: the samples written here from IS-GPS-200"""
+    sent, bits = subframes(2, 3)
+    fields = [{"preamble": _value(d[0][:8]), "tlm_message": _value(d[0][8:22]), "integrity": d[0][22], "reserved": d[0][23],
+               "tow": _value(d[1][:17]), "alert": d[1][17], "anti_spoof": d[1][18], "subframe": _value(d[1][19:22])}
+              for d in sent]
+    payload = np.concatenate([np.concatenate(d[2:]) for d in sent]).astype(bool)
+    tx = rp.profile.load("gps/l1ca", prn=7).tx()
+    out = tx(rp.Data(payload, Fs=50, sps=1, flush=True), fields=fields)
+    assert out.Fs == 2.046e6
+    code = rp.sequence.load("gps_ca", prn=7)[0]
+    n = np.arange(len(bits)*40920)
+    want = np.repeat(1.0 - 2.0*bits, 40920)*code[(n//2) % 1023]
+    y = np.asarray(out.data)
+    assert len(y) >= len(want) and not np.any(y[len(want):]) # (then the pulse's tail, at the flush)
+    assert np.allclose(y[:len(want)]/y[0]*want[0], want, atol=1e-5)

@@ -1,0 +1,11 @@
+{
+  "type": "link",
+  "comment": "A YSF frame's voice channel in voice FR mode: each block's 144 vocoder bits, as sent",
+  "ref": "g4klx MMDVMHost YSFPayload.cpp",
+  "tags": ["ysf"],
+  "order": "msb",
+  "fields": [],
+  "payload": "144",
+  "framed": true,
+  "length": 144
+}

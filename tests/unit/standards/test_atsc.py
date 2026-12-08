@@ -55,10 +55,14 @@ def test_packets_through_echoes_offsets_and_noise(rng, echoes, snr, cut):
         out.append(rx(d).data)
         messages += rx.take_messages()
     got = np.packbits(np.concatenate(out)).reshape(-1, 188)
-    # Fields 3 and 4 are whole and the interleaver's start-up is behind them: all but the deinterleaver's 52 segments
-    assert len(got) >= 312*2 - 60
+    # Fields 3 and 4 are whole and the interleaver's start-up is behind them; after them, the transmitter's null
+    # packets to the end of a field (its tail: the interleaver emptied)
     first = 312*2 # the first packet of the first whole field received
-    assert np.array_equal(got, packets[first:first + len(got)])
+    data, after = got[:312*4 - first], got[312*4 - first:]
+    assert np.array_equal(data, packets[first:])
+    null = np.full(188, 255, np.uint8)
+    null[:4] = [0x47, 0x1F, 0xFF, 0x10]
+    assert len(after) >= 312 - 60 and (after == null).all()
     assert len(messages) == len(got) and all(m.crc_ok for m in messages)
     assert messages[0].fields["pid"] == ((int(packets[first, 1]) & 31) << 8 | int(packets[first, 2]))
     assert abs(st.est["timing"]["ppm"] - 18) < 1 and st.est["equalizer"]["lost"] == 0

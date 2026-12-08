@@ -20,28 +20,49 @@ signalling field).
 What the receiver doesn't say, the branch step's `"tx"` does:
 
     "tx": {"frame": items of a frame, a number or {"calc": over the fields}, where the receiver's frames have no fixed
-                    `frame` (without it a frame ends where its ranges do, an open one after the bits it was given)
+                    `frame` (without it a frame ends where its ranges do, an open one after the bits it was given; null:
+                    so even where the receiver's `frame` is a cap, 802.11's)
            "fill": [{"range": [a, b], "sequence": name | "word": "0xF628", "bits": 16, "if": expression over the
-                     fields}, ...]    items no branch reads: a sync word among them (zeros without an entry)
+                     fields, "points": [a 0's item, a 1's]}, ...]    items no branch reads: a sync word among them
+                     (zeros without an entry), its bits as `points` where the frame is of symbols (GSM's FCCH)
                    or {"after": branch, "scramble": name, "args": {...}}: from the branch's last item to the frame's end
                      (padding), the scrambler's sequence from its start (zeros, scrambled)
            "plan": a periodic plan (rpps.plan.periodic), its name or its definition: `tx({name: bits}, frames=n)`
-                    sends the next n frames of it, the bits those it names
+                    sends the next n frames of it, the bits those it names (a list: one item each frame naming it)
+           "fields": {step id: {field: expression}}: a header's field worked out from the bits each branch is given
+                    (named by the branch: 802.11's LENGTH "(data + 32)//8") and the fields given (`fields["emb"]["cc"]`),
+                    unless the caller gives it; a list, a value each time the header is sent in the frame (DMR's EMB
+                    LCSS: "[1, 3, 3, 2, 0]")
+           "branches": {name: [steps]}, "take": {name: ranges}, "select": {name: rule}
+                    branches only the transmitter has, built and placed as the receiver's are: what a transmitter sends
+                    that this receiver doesn't read (a DMR repeater's CACH and its other slot's idle bursts); `take`
+                    and `select` here may also name a receive branch, for where it goes when transmitted
+           "trunk": [steps]  in receive order, the trunk a transmitter has instead of the receiver's inverted: where the
+                    receiver reads a modulation on an approximation (GSM's GMSK as filtered BPSK), the modulator
+                    ([{"wave": "cpm", "name": "gmsk/gsm"}])
            "combine": "overlay"}  branches without `take` share the frame's items, a later one's non-zero items over an
                     earlier's (each its own cells of OFDM symbols, the pilots in both)
            "receive_only": [branch, ...]}  branches that read again what another sends (DMR's CSBK, among the data
                     bursts' bits): given no bits, writing nothing
+           "keyed": {"on": [[a, b], ...], "ramp": items, "if": expression over the fields}
+                    a transmitter keyed on for parts of a frame alone (a TDMA mobile's bursts): the carrier is on over
+                    the symbols of those items, its amplitude ramping up and down (raised cosine) over `ramp` items
+                    outside them, and off (zero samples) elsewhere, before the first frame too. A frame `if` doesn't hold
+                    for is on throughout. The output is held back by the ramp, for the next frame's to reach
 """
 import numpy as np
 
 from .. import _config
 from ..base.data import Data, DataBlock
+from ..base.types import Category
 from ..errors import ConfigError
 from . import blocks
 from .branch import TakeRule, signalled, take_spec, take_index, select_rules
 
-_TX_KEYS = {"frame", "fill", "combine", "plan", "receive_only", "comment"}
-_FILL_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "args", "if", "comment"}
+_TX_KEYS = {"frame", "fill", "combine", "plan", "receive_only", "fields", "keyed", "branches", "take", "select", "trunk",
+            "comment"}
+_KEYED_KEYS = {"on", "ramp", "if", "comment"}
+_FILL_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "args", "if", "points", "comment"}
 
 
 class _Fill:
@@ -75,24 +96,35 @@ class BranchTxRunner:
         if set(tx) - _TX_KEYS:
             raise ConfigError(f"{name}: the branch step's \"tx\" takes {sorted(_TX_KEYS)}, not {sorted(set(tx) - _TX_KEYS)}")
         self.length, self.combine = tx.get("frame"), tx.get("combine")
+        if "frame" in tx and tx["frame"] is None: # The receiver's `frame` a cap, not a length: open frames
+            self.frame = None
         if self.combine not in (None, "overlay"):
             raise ConfigError(f"{name}: \"tx\" \"combine\" is \"overlay\", not {self.combine!r}")
         self.fill = [self._fill(f) for f in tx.get("fill", ())]
+        self.derive = dict(tx.get("fields") or {})
+        if bad := sorted(set(self.derive) - set(self._steps)):
+            raise ConfigError(f"{name}: \"tx\" \"fields\" names no step {bad}")
         self.plan = None
         if tx.get("plan") is not None:
             self.use(tx["plan"])
+        self.keyed = None if tx.get("keyed") is None else self._keyed_spec(tx["keyed"])
+        self._on = []        # keyed: (first, end) items of the frames sent where the carrier is on
+        self._out = None     # keyed: samples out of the trunk not given yet, and the index of the first
+        self._out_at = 0
         self.receive_only = set(tx.get("receive_only", ()))
         if bad := sorted(self.receive_only - set(chains)):
             raise ConfigError(f"{name}: \"tx\" \"receive_only\" names no branch {bad}")
+        if bad := sorted((set(tx.get("take") or ()) | set(tx.get("select") or ())) - set(chains)):
+            raise ConfigError(f"{name}: \"tx\" \"take\" and \"select\" name no branch {bad}")
         self.take, self.rules = {}, {}
-        for b, t in (spec.get("take") or {}).items():
+        for b, t in {**(spec.get("take") or {}), **(tx.get("take") or {})}.items():
             if b not in chains:
                 continue
             if signalled(t):
                 self.take[b] = TakeRule(t, f"{name}: take of {b!r}")
             else:
                 self.take[b] = take_spec(t, f"{name}: take of {b!r}")
-        for b, first in (spec.get("select") or {}).items():
+        for b, first in {**(spec.get("select") or {}), **(tx.get("select") or {})}.items():
             if b in chains:
                 self.rules[b] = select_rules(first)
         self.frames = 0      # frames sent
@@ -131,11 +163,19 @@ class BranchTxRunner:
         if bad := sorted(set(data) - set(self.plan.data)):
             raise ValueError(f"{self.name}: the plan takes {list(self.plan.data)}, not {bad}")
         frames, each = [], []
+        turns = {n: iter(v) for n, v in data.items() if isinstance(v, list)} # (a list: an item each frame naming it)
+        def item(n, k):
+            if n not in turns:
+                return data[n]
+            got = next(turns[n], None)
+            if got is None:
+                raise ValueError(f"{self.name}: frame {k} carries {n!r}: the {len(data[n])} given are used up")
+            return got
         for k in range(self._encoded, self._encoded + int(count)):
             e = self.plan.entry(k)
             if missing := sorted({n for n in e.branches.values() if n is not None and n not in data}):
                 raise ValueError(f"{self.name}: frame {k} carries {missing}: give them by name")
-            frames.append({b: None if n is None else data[n] for b, n in e.branches.items()})
+            frames.append({b: None if n is None else item(n, k) for b, n in e.branches.items()})
             given = dict(fields or {})
             each.append({s: {**e.fields.get(s, {}), **given.get(s, {})} for s in {*e.fields, *given}})
         return frames, each
@@ -164,7 +204,7 @@ class BranchTxRunner:
             for given, f in zip(frames, each):
                 if not isinstance(given, dict) or set(given) - set(self.chains):
                     raise ValueError(f"{self.name}: a frame is {{branch: bits}} of the branches {list(self.chains)}")
-                f = dict(f or {})
+                f = self._derived(given, dict(f or {}))
                 if bad := sorted(k for k in f if k not in self._steps and k != self.step_id):
                     raise ValueError(f"{self.name}: fields are {{step id: {{field: value}}}}: no step {bad}")
                 self._encode(given, f)
@@ -187,6 +227,30 @@ class BranchTxRunner:
         return self(flush=True)
 
     # ---- a frame's branches
+
+    def _derived(self, given, fields):
+        """fields with what "tx" "fields" works out from the bits each branch is given (the caller's stand)"""
+        if not self.derive:
+            return fields
+        bits = {b: len(self._bits(given.get(b))) if not isinstance(given.get(b), list)
+                else sum(len(self._bits(x)) for x in given[b]) for b in self.chains}
+        bits["fields"] = {sid: dict(v) for sid, v in fields.items() if isinstance(v, dict)} # (as the caller gave them)
+        for sid, exprs in self.derive.items():
+            given = fields.get(sid) or {}
+            if isinstance(given, list): # (the caller's headers one by one: theirs)
+                continue
+            mine, each = dict(given), None
+            for k, e in exprs.items():
+                if k not in mine:
+                    v = _config.evaluate(e, {**bits, **mine}, f"{self.name} tx fields {sid}.{k}")
+                    if isinstance(v, (list, tuple)): # A value a header: the header sent that many times a frame
+                        if each is not None and len(each) != len(v):
+                            raise ConfigError(f"{self.name}: \"tx\" \"fields\" {sid}: lists of {len(each)} and {len(v)}")
+                        each = [{**(each[i] if each else {}), k: x} for i, x in enumerate(v)]
+                    else:
+                        mine[k] = v
+            fields[sid] = mine if each is None else [{**mine, **e} for e in each]
+        return fields
 
     def _fields_of(self, sid, fields):
         """The fields of step `sid` for a frame: what its header holds unless told, the controls entry's defaults, the
@@ -302,6 +366,13 @@ class BranchTxRunner:
         for sid, g in headers.items():
             if sid != first:
                 c.runner.drive(sid, {"frame": k, **g[0]}, c.pos, ("tx", sid, k))
+        for st in c.steps: # Other steps the frame's fields name: what they take as controls (802.11's scrambler seed)
+            given = fields.get(st.id)
+            if st.id not in headers and isinstance(given, dict) and given and st.tx:
+                ops = [op for _, op in st.tx]
+                if bad := sorted(set(given) - set().union(*(set(op.CONTROLS) for op in ops))):
+                    raise ValueError(f"{self.name}: step {st.id!r} takes no {bad} as a frame's field")
+                c.runner.drive(st.id, dict(given), c.pos, ("tx", st.id, k))
         for i, (values, bits) in enumerate(zip(many, blocks)):
             if first in headers:
                 c.runner.drive(first, {"frame": k, **values}, c.pos, ("tx", first, k, i))
@@ -415,10 +486,8 @@ class BranchTxRunner:
         return like, frame, fields
 
     def _length(self, fields, active):
-        if self.frame is not None:
+        if self.length is None: # ("tx" "frame" first: frames of several lengths where the receiver reads up to one)
             return self.frame
-        if self.length is None:
-            return None
         if not isinstance(self.length, dict):
             return int(self.length)
         scope = {}
@@ -454,6 +523,11 @@ class BranchTxRunner:
         else:
             from ..sequence.word import word_bits
             held = np.asarray(word_bits(spec["word"], spec["bits"], spec.get("order", "msb")))
+        if "points" in spec: # Bits put in a frame of symbols, each as its point (GSM's +1 for a 0)
+            pts = np.asarray(spec["points"], np.complex64)
+            if pts.shape != (2,) or held.dtype.kind not in "bui":
+                raise ConfigError(f"{where}: \"points\" is [a 0's item, a 1's], of a word's or a sequence's bits")
+            held = pts[held.astype(int)]
         if out.range is not None and len(held) != out.range[1] - out.range[0]:
             raise ConfigError(f"{where}: range {list(out.range)} holds {out.range[1] - out.range[0]} items, its word "
                               f"{len(held)}")
@@ -493,14 +567,64 @@ class BranchTxRunner:
                     if header in fields or header in self._trunk_ids:
                         self.trunk.inject(entry, {**self._fields_of(header, fields), "frame": k}, self.items, (header, k),
                                           lead=True)
+            if self.keyed is not None:
+                on, _, when = self.keyed
+                ranges = on if when is None or self._fill_holds(when, fields) else [(0, len(x))]
+                self._on += [(self.items + a, self.items + min(b, len(x))) for a, b in ranges if a < len(x)]
             out.append(self._through(like, x, last))
         if flush and not frames and self.stream is not None:
             out.append(self._through(self._like, self._like.data[:0], True))
         if not out:
             return Data(np.zeros(0, np.complex64), Fs=self._Fs or self.rate or 1.0)
-        if len(out) == 1:
-            return out[0]
-        return blocks.join(out)
+        out = out[0] if len(out) == 1 else blocks.join(out)
+        return out if self.keyed is None else self._key(out, flush)
+
+    # ---- keyed on and off
+
+    def _keyed_spec(self, spec):
+        where = f"{self.name}: \"tx\" \"keyed\""
+        if not isinstance(spec, dict) or set(spec) - _KEYED_KEYS or "on" not in spec:
+            raise ConfigError(f"{where}: {{\"on\": [[a, b], ...], \"ramp\": items, \"if\": expression}}, not {spec!r}")
+        on = [tuple(int(v) for v in r) for r in spec["on"]]
+        if any(len(r) != 2 or r[0] >= r[1] for r in on):
+            raise ConfigError(f"{where}: \"on\" holds [first, end] ranges of a frame's items, not {spec['on']!r}")
+        ramp = float(spec.get("ramp", 0))
+        if ramp < 0:
+            raise ConfigError(f"{where}: \"ramp\" is items, not {ramp}")
+        return sorted(on), ramp, spec.get("if")
+
+    def _items_a_symbol(self):
+        """Frame items a symbol of the output: through the trunk's code and symbol steps (2 bits a 4-level symbol)"""
+        rate = 1.0
+        for _, op in (self.trunk.ops if self.trunk is not None else ()):
+            if op.CATEGORY in (Category.CODE, Category.SYMBOL):
+                r = op.pos_rate(False)
+                if r is None:
+                    raise ConfigError(f"{self.name}: \"tx\" \"keyed\": {op} can't say its items a symbol")
+                rate *= r
+        return 1.0/rate
+
+    def _key(self, out, flush):
+        """The trunk's samples keyed on and off: those the next frame's ramp can't reach any more given, the rest held"""
+        x = np.asarray(out.data)
+        held = x if self._out is None else np.concatenate((self._out, x))
+        first = self._out_at
+        Fs, sps, delay = out.meta.Fs, out.meta.sps or 1, out.meta.delay or 0.0
+        per = self._items_a_symbol()
+        # Item time of each sample: symbol k (items per*k on) centred at per*k, so its items span per*k -+ per/2
+        when = lambda i: ((first + i)/Fs - delay)*(Fs/sps)*per + per/2
+        u = when(np.arange(len(held)))
+        _, ramp, _ = self.keyed
+        env = np.zeros(len(held))
+        for a, b in self._on:
+            env = np.maximum(env, _window(u, a, b, ramp))
+        n = len(held) if flush else int(np.searchsorted(u, self.items - ramp))
+        self._out, self._out_at = held[n:], first + n
+        lo = when(n) # (the next sample's, held or still in the trunk)
+        self._on = [(a, b) for a, b in self._on if b + ramp > lo]
+        meta = out.meta.fork()
+        meta.pos = first
+        return type(out)((held[:n]*env[:n]).astype(held.dtype), out.CAT, out.DT, dict(out.ctx), meta, out.REP)
 
     def _through(self, like, x, flush):
         """Items of whole frames through the trunk, `like` a branch's block saying their form"""
@@ -514,3 +638,14 @@ class BranchTxRunner:
         out = self.trunk(d) if self.trunk is not None else d
         self._Fs = out.meta.Fs
         return out
+
+
+def _window(u, a, b, ramp):
+    """1 over items [a, b), a raised cosine from 0 over the `ramp` items before a and down to 0 over those after b"""
+    w = ((u >= a) & (u < b)).astype(float)
+    if ramp > 0:
+        up = (u >= a - ramp) & (u < a)
+        w[up] = 0.5 - 0.5*np.cos(np.pi*(u[up] - (a - ramp))/ramp)
+        down = (u >= b) & (u < b + ramp)
+        w[down] = 0.5 + 0.5*np.cos(np.pi*(u[down] - b)/ramp)
+    return w

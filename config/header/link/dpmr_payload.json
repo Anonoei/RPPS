@@ -1,0 +1,11 @@
+{
+  "type": "link",
+  "comment": "A dPMR payload frame's 288 traffic channel bits (four 72-bit vocoder frames, or data), as sent",
+  "ref": "ETSI TS 102 658 V2.6.1 5",
+  "tags": ["dpmr"],
+  "order": "msb",
+  "fields": [],
+  "payload": "288",
+  "framed": true,
+  "length": 288
+}

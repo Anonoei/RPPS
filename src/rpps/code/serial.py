@@ -12,6 +12,7 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   bit sent, in order (or a permutation of them, part of every block kept);
                   "layout": the sent position of each bit left, or {"message": [...], "parity": [...] | "rest"}; "xor": a
                   pattern on the sent word (inverted parity, a coset); "pad": 0 bits after the word, dropped unread
+                  ({"bits": 8, "value": 1}: ones)
       linear      "n", "k" and "p": parity block rows (one per message bit)    or    "parity": one list per parity bit of the
                   message bits it XORs, as standards write P0 = I0 + I1 + I3    or    "g": generator rows, "h": check
                   rows; "extend" (decoded on its syndrome "trellis" when small)
@@ -65,7 +66,7 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   or "gallager": {...}; optional "k" + "systematic": "head" | "tail" | [positions], "iters": 50, "alpha": 0.8,
                   "schedule": "layered" | "flooding", "osd" (an order or {...} as above): decode with ordered
                   statistics what belief propagation does not
-    words       {"k": data bits of a word, "poly" | "parity", "invert", "offsets", "burst"}: a stream of check words whose
+    words       {"k": data bits of a word, "poly" | "parity", "invert", "offsets", "burst", "solve"}: a stream of check words whose
                   parity may depend on the word before, offset words in a cycle (rpps.code.words)
     conv        {"base": "conv", "constraint": K, "generator": den rows of K bits, "puncture": den rows, "decoder": "viterbi"}
                   one set of keys for the encoder and its decoder ("viterbi", or "bcjr": soft output; also "maxlog",
@@ -105,7 +106,7 @@ _LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": c
 
 _ANY = {"append": "list check bits after the word", "extend": "bool an overall parity bit", "shorten": "int|dict|list message bits not sent (a count, head/tail, or a list)",
     "puncture": "list|dict|int codeword positions not sent", "layout": "list|dict where each bit is sent", "xor": "int|list a pattern on the word",
-    "pad": "int 0 bits after the word", "decoder": "str which decoder", "repeat": "int|list bits sent again", "send": "dict|list what is sent"}
+    "pad": "int|dict 0 bits after the word ({\"bits\", \"value\": 1}: ones)", "decoder": "str which decoder", "repeat": "int|list bits sent again", "send": "dict|list what is sent"}
 def _fec(type_, keys):
     _config.declare_definition("fec", {**_ANY, **keys}, type_, "block")
 _N = {"n": "int! codeword bits", "k": "int! message bits"}
@@ -163,7 +164,8 @@ _config.declare_definition("fec", {"constraint": "int! length", "generator": "li
     "feedback": "int the generator that is the input again (a recursive systematic code)",
     "pad": "dict {to, bits} the frame's input padded to a multiple, after its tail", "decoder": "str", "decode": "str", "encode": "str"}, None, "conv")
 _config.declare_definition("fec", {"k": "int! message bits", "offsets": "list offset words", "parity": "list parity bits", "poly": "str|int",
-    "burst": "int bursts corrected", "invert": "str which bits"}, None, "words")
+    "burst": "int bursts corrected", "invert": "str which bits",
+    "solve": "dict data bits set to zero parity bits, transmitting"}, None, "words")
 
 FEC = _config.register_domain("fec", {"block": coding.Block.load, "conv": coding.Convolutional.load, "words": Words.load})
 

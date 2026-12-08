@@ -10,10 +10,9 @@
   "fields": [
     {"name": "mdb_type", "bits": 5},
     {"name": "address_qualifier", "bits": 3},
-    {"name": "address", "bits": 24},
-    {"name": "data", "type": "bytes", "bytes": 14}
+    {"name": "address", "bits": 24}
   ],
-  "payload": "0",
+  "payload": "length - 32",
   "framed": true,
   "length": 144
 }

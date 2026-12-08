@@ -1,6 +1,7 @@
 """DVB SI and MPEG PSI sections (header/link/dvb_si): each table read from sections built byte by byte from the standards,
 built back, and received out of transport streams over DVB-S2 (dvbs2/si) and DVB-S (dvbs/si) however they are cut"""
 import collections
+import itertools
 import shutil
 import subprocess
 
@@ -155,6 +156,65 @@ def test_dvbs2_service_information_however_cut():
     assert tdt.fields["payload"]["tdt"]["utc_time"] == "12:34:56"
     _, msgs = T.through_dvbs2(rp.profile.load("dvbs2/si", sync=KNOWN), tsx) # Without the PMT's PID: no PMT
     assert ("PMT", True) not in tables(msgs) and tables(msgs)[("NIT", True)] == 2
+
+def transmitted(p, sections, fields=None):
+    """Sections sent by a profile's transmitter, a call a section with its header's fields and PID; `fields`: those of
+    the other controls that frame (then each's under its header: {"si": ..., "pls": ...})"""
+    si, tx, st, outs = rp.link.load("header/dvb_si"), p.tx(), None, []
+    for k, (section, pid) in enumerate(sections):
+        bits = as_bits(section)
+        f, _ = si.parse(bits)
+        hb, n = si.need(bits), si.payload_bits(f)
+        own = {k: x for k, x in f.items() if k != "section_length" and "." not in k and not isinstance(x, (dict, list))}
+        d = rp.Data(bits[hb:hb + n], Fs=1e6, sps=1, flush=k == len(sections) - 1, stream=st)
+        st = d.stream
+        mine = {**own, "pid": pid}
+        outs.append(tx(d, fields={"si": mine, **fields} if fields else mine))
+    return outs[-1].derive(np.concatenate([o.data for o in outs]), outs[-1].CAT, outs[-1].DT)
+
+def ts_of(sections):
+    """The transport packets ISO/IEC 13818-1 2.4.4.2 puts sections in, each run of one PID's in packets of its own"""
+    out, cc, k = [], collections.Counter(), 0
+    while k < len(sections):
+        pid = sections[k][1]
+        run = [s for s, _ in itertools.takewhile(lambda x: x[1] == pid, sections[k:])]
+        packets = T.ts_packets(run, pid, None, cc[pid])
+        out += packets
+        cc[pid] = (cc[pid] + len(packets)) % 16
+        k += len(run)
+    return out
+
+def big_sdt(n):
+    return T.sdt(1, 2, [(100 + i, 4, [T.service(1, b"Prov", b"Service %d" % i)]) for i in range(n)])
+
+def test_dvbs2_transmits_service_information():
+    """Sections of several PIDs sent with their fields: the transport packets the standard makes of them (a pointer
+    field where one starts, stuffing where the next PID's begin or a section would start past the pointer's reach)"""
+    stuffed = T.long_section(0x42, 1, bytes(366 - 12)) # (ends where the next would start at the payload's last byte)
+    sections = [(SECTIONS["PAT"], 0), (SECTIONS["NIT"], 0x10), (big_sdt(20), 0x11), (stuffed, 0x11),
+                (SECTIONS["SDT"], 0x11), (SECTIONS["TDT"], 0x14), (SECTIONS["TOT"], 0x14), (SECTIONS["PAT"], 0)]
+    p = rp.profile.load("dvbs2/si", pids=[0x100], sync=KNOWN)
+    ts = rp.profile.load("dvbs2/ts").tx()
+    want = ts(rp.Data(as_bits(b"".join(ts_of(sections))), Fs=1e6, sps=1, flush=True), fields={"modcod": 4, "pilots": 1})
+    assert ts_of([(stuffed, 0x11), (SECTIONS["SDT"], 0x11)])[1][-1:] == b"\xff"
+    w = transmitted(p, sections, {"pls": {"modcod": 4, "pilots": 1}})
+    assert len(w.data) == len(want.data) and np.allclose(w.data, want.data, atol=1e-5)
+    _, msgs = T.receive_ts(p, w)
+    got = [m for m in msgs if m.kind == "si"]
+    body = lambda s: s[8:-4] if s[1] & 0x80 else s[3:-4] if s[0] == 0x73 else s[3:] # (a TOT has a CRC too)
+    assert [bytes(m.payload) for m in got] == [body(s) for s, _ in sections] and all(m.crc_ok is not False for m in got)
+
+SENT = lambda: [(SECTIONS["PAT"], 0), (SECTIONS["NIT"], 0x10), (big_sdt(20), 0x11), (SECTIONS["SDT"], 0x11),
+                (SECTIONS["TDT"], 0x14), (SECTIONS["PMT"], 0x100)]
+
+def test_dvbs_transmits_service_information():
+    """dvbs/si sends sections in the transport packets the standard makes of them, over DVB-S"""
+    sections = SENT()
+    p = rp.profile.load("dvbs/si", pids=[0x100], sync={**KNOWN, "carrier": {"method": "none"}})
+    want = rp.profile.load("dvbs/qpsk").tx()(rp.Data(np.frombuffer(b"".join(ts_of(sections)), np.uint8), Fs=1e6, sps=1,
+                                                     flush=True))
+    w = transmitted(p, sections)
+    assert len(w.data) == len(want.data) and np.allclose(w.data, want.data, atol=1e-5)
 
 def test_a_broken_section_crc_is_told():
     rng = np.random.default_rng(12)

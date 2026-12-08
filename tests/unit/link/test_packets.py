@@ -13,6 +13,7 @@ from rpps import _config
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
 from rpps.link.packets import Packets
+from support.ccsds import transmit_frames
 from support.ts import ts_stream, receive_ts, ts_packets, mux, through_dvbs2
 
 TSHARK = shutil.which("tshark")
@@ -34,7 +35,8 @@ def frames_for(packets, vcid, ocf=False):
     while pos < len(stream):
         chunk = stream[pos:pos + dfl]
         firsts = [s - pos for s in starts if pos <= s < pos + dfl]
-        if len(chunk) < dfl:
+        if len(chunk) < dfl: # (the idle packet is a packet: the pointer finds it when none other starts here)
+            firsts.append(len(chunk))
             chunk += space_packet(2047, 0, bytes(dfl - len(chunk) - 6))
         hdr = struct.pack(">HBBH", (42 << 4) | (vcid << 1) | ocf, k, k, (3 << 11) | (firsts[0] if firsts else 2047))
         out.append(hdr + chunk + (b"OCF!" if ocf else b""))
@@ -81,6 +83,24 @@ def test_space_packets_across_frames(tm):
         # Each pointer after the first of a channel met by the packets' lengths (the layer's check), none missed
         assert st.est["space"]["aligned"] >= 5 and st.est["space"]["misaligned"] == 0
         assert all(m.parts == {"header": (0, 48), "payload": (48, 8*len(m.payload) - 48)} for m in space)
+
+def test_tm_transmits_space_packets_as_the_standard_does(tm):
+    """A virtual channel's space packets transmitted: CCSDS 132.0-B-3's transfer frames (the first header pointer, the
+    frame counts, the last frame filled with an idle packet), however the stream is cut"""
+    a, _, fa, _ = tm
+    p = rp.profile.load("ccsds/tm_packets", depth=1)
+    want = transmit_frames(p, fa, Fs=1e6).data
+    bits = np.unpackbits(np.frombuffer(b"".join(a), np.uint8)).astype(bool)
+    for cuts in ([len(bits)], [7, 1000, 0, 1, 9000, len(bits)]):
+        tx, st, i, ys = p.tx(), None, 0, []
+        for n in cuts:
+            n = min(n, len(bits) - i)
+            d = rp.Data(bits[i:i + n], Fs=1e6, sps=1, flush=i + n >= len(bits), stream=st)
+            st, i = d.stream, i + n
+            ys.append(tx(d, fields={"vcid": 1, "scid": 42}))
+            if i >= len(bits):
+                break
+        assert np.array_equal(np.concatenate([y.data for y in ys]), want)
 
 def test_a_lost_frame_drops_only_what_crossed_it(tm):
     a, b, fa, frames = tm
@@ -291,6 +311,32 @@ def test_ip_over_transport_streams(kind, tmp_path):
         rows = subprocess.run([TSHARK, "-r", str(tmp_path/"ip.pcapng"), "-T", "fields", "-e", "ip.len", "-e",
                                "ip.checksum.status"], capture_output=True, text=True, check=True).stdout.split("\n")
         assert [r.split("\t")[0] for r in rows if r] == [str(len(ip)) for ip in ips]
+
+@pytest.mark.parametrize("kind", ["mpe", "ule"])
+def test_ip_over_transport_streams_transmitted(kind):
+    """Datagrams sent a call each, with their section's or SNDU's fields: the transport packets ISO/IEC 13818-1 2.4.4.2
+    makes of them (EN 301 192 7.1, RFC 4326 4), over DVB-S2; received back"""
+    rng = np.random.default_rng(8)
+    ips = [ipv4(rng, int(rng.integers(0, 600))) for _ in range(10)]
+    units = [mpe_section(ip, k) for k, ip in enumerate(ips)] if kind == "mpe" else [ule_sndu(ip) for ip in ips]
+    ts = rp.profile.load("dvbs2/ts").tx()
+    want = ts(rp.Data(np.unpackbits(np.frombuffer(b"".join(ts_packets(units, 0x100, None)), np.uint8)).astype(bool), Fs=1e6,
+                      sps=1, flush=True), fields={"modcod": 4, "pilots": 1})
+    p = rp.profile.load(f"dvbs2/{kind}", pid=0x100, sync={"timing": {"method": "known"}})
+    tx, st, outs = p.tx(), None, []
+    for k, ip in enumerate(ips):
+        d = rp.Data(np.unpackbits(np.frombuffer(ip, np.uint8)).astype(bool), Fs=1e6, sps=1, flush=k == len(ips) - 1, stream=st)
+        st = d.stream
+        own = {"mac_6": 2, "mac_5": 0, "section_number": k, "mac_4_1": 0x5E01} if kind == "mpe" else {"d": 1, "type": 0x800}
+        outs.append(tx(d, fields={kind: own, "pls": {"modcod": 4, "pilots": 1}}))
+    w = outs[-1].derive(np.concatenate([o.data for o in outs]), outs[-1].CAT, outs[-1].DT)
+    assert len(w.data) == len(want.data) and np.allclose(w.data, want.data, atol=1e-5)
+    _, msgs = receive_ts(p, w)
+    got = [m for m in msgs if m.kind == kind]
+    assert [m.payload for m in got] == ips and all(m.crc_ok for m in got)
+    with pytest.raises(ConfigError, match="needs a channel"): # (which PID: the profile's, or the fields')
+        rp.profile.load(f"dvbs2/{kind}").tx()(rp.Data(np.zeros(160, bool), Fs=1e6, sps=1, flush=True),
+                                              fields={"pls": {"modcod": 4, "pilots": 1}})
 
 # ---- packets cut at offsets
 

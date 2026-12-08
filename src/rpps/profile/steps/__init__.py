@@ -55,7 +55,8 @@ The kinds:
              control), words (config/fec/words: check words with offsets or chained parity), diversity
              (unit, step, copies: copies sent apart combined), commutator (name, ways, period, advance, unit: trellis encoders
              taking the symbols in turn; marker's "restore": the word the channel does not carry, put back), take
-             (every, count, first, fill: some items of every block, padding off), uncoded
+             (every, count, first, fill: some items of every block, padding off), surround (transmit only: lead, tail: a
+             preamble and an end word round the transmission), uncoded
     link     crc, frame (HDLC), header (fields, crc, fcs, payload; select: the frames with those field values; where, values: those an
              expression holds for; publish:
              "failed", "payload": rpps.link.header), packets (rpps.link.packets), delimited (rpps.link.delimited), reassemble (rpps.link.reassemble), gse

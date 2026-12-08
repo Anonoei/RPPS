@@ -12,12 +12,34 @@
     "configuration, SDCCH and SACCH), whose training sequence is the BCC the SCH gives. Out come both as messages:",
     "sch (bsic, t1, t2, t3') and block (the 23 octets of layer 2, the Fire code checked).",
     "The capture is the carrier at `sps` samples a symbol, within about 3 kHz of it (the synchronization bursts",
-    "measure what is left)"
+    "measure what is left). Transmit: the base station's whole C0 carrier from TDMA frame `fn0`, in the 51-multiframe",
+    "of the non-combined configuration (45.002 6.5.1, 7): timeslot 0 the FCCH, the SCH (the BSIC from `ncc` and `bcc`,",
+    "the frame number counted on) and the BCCH and CCCH blocks, `tx({\"block\":",
+    "[23 octets, ...]}, frames=n, rate=1625e3/6)` one a block, its four bursts on the training sequence `bcc`,",
+    "stealing flags 1; a dummy burst in the idle frame and in every frame of timeslots 1 to 7, guard periods of ones",
+    "(the standard leaves them open), timeslots 0 and 4 157 symbols and the rest 156;",
+    "GMSK itself (the receiver's linear approximation is not what is sent)"
   ],
   "ref": "3GPP TS 45.001, 45.002, 45.003, 45.004; TS 44.018 9.1.30a",
   "tags": ["gsm"],
-  "params": {"sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"}},
+  "params": {
+    "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
+    "bcc": {
+      "default": 0,
+      "choices": [0, 1, 2, 3, 4, 5, 6, 7],
+      "identify": false,
+      "comment": "transmit: the base station colour code (the SCH's, and the training sequence of the blocks)"
+    },
+    "ncc": {
+      "default": 0,
+      "choices": [0, 1, 2, 3, 4, 5, 6, 7],
+      "identify": false,
+      "comment": "transmit: the network colour code"
+    },
+    "fn0": {"default": 0, "identify": false, "comment": "transmit: the TDMA frame number of the first frame"}
+  },
   "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_bw": "bw/4", "min_samples": "Fs*0.2"},
+  "loopback": {"plan": {"block": 184}, "frames": 102, "comment": "two 51-multiframes from frame 0"},
   "steps": [
     {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
     {
@@ -76,6 +98,80 @@
           {"code": "block", "id": "xcch", "name": "uep/gsm_xcch"},
           {"link": "header", "id": "block", "name": "gsm_xcch"}
         ]
+      },
+      "tx": {
+        "frame": 1250,
+        "trunk": [{"wave": "cpm", "name": "gmsk/gsm", "sps": {"param": "sps"}}],
+        "take": {"sch": [[0, 148]], "ccch": [[0, 148]]},
+        "fill": [
+          {
+            "range": [0, 148],
+            "word": "0x0",
+            "bits": 148,
+            "points": [1, -1],
+            "if": "t3 % 10 == 0 and t3 < 50",
+            "comment": "the frequency correction burst: zeros"
+          },
+          {
+            "range": [0, 148],
+            "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50",
+            "bits": 148,
+            "points": [1, -1],
+            "if": "t3 == 50",
+            "comment": "the idle frame: a dummy burst (45.002 5.2.6)"
+          },
+          {
+            "range": [148, 157],
+            "word": "0x1ff",
+            "bits": 9,
+            "points": [1, -1],
+            "comment": "guard periods: ones (the standard leaves them open); timeslots 1 to 7: dummy bursts"
+          },
+          {"range": [157, 305], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148, "points": [1, -1]},
+          {"range": [305, 313], "word": "0xff", "bits": 8, "points": [1, -1]},
+          {"range": [313, 461], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148, "points": [1, -1]},
+          {"range": [461, 469], "word": "0xff", "bits": 8, "points": [1, -1]},
+          {"range": [469, 617], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148, "points": [1, -1]},
+          {"range": [617, 625], "word": "0xff", "bits": 8, "points": [1, -1]},
+          {"range": [625, 773], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148, "points": [1, -1]},
+          {"range": [773, 782], "word": "0x1ff", "bits": 9, "points": [1, -1]},
+          {"range": [782, 930], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148, "points": [1, -1]},
+          {"range": [930, 938], "word": "0xff", "bits": 8, "points": [1, -1]},
+          {"range": [938, 1086], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148, "points": [1, -1]},
+          {"range": [1086, 1094], "word": "0xff", "bits": 8, "points": [1, -1]},
+          {"range": [1094, 1242], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148, "points": [1, -1]},
+          {"range": [1242, 1250], "word": "0xff", "bits": 8, "points": [1, -1]}
+        ],
+        "plan": {
+          "values": {"bcc": {"param": "bcc"}, "ncc": {"param": "ncc"}, "fn0": {"param": "fn0"}},
+          "counters": {
+            "fn": "(fn0 + k) % 2715648",
+            "t1": "fn // 1326",
+            "t2": "fn % 26",
+            "t3": "fn % 51",
+            "tp": "(t3 - 1) // 10"
+          },
+          "rules": [
+            {
+              "fields": {
+                "fs": {"t3": {"calc": "t3"}, "since": {"calc": "(t3 - 1) % 10 if t3 > 0 else 10"}},
+                "sch": {
+                  "t1h": {"calc": "t1 // 512"},
+                  "bcc": {"calc": "bcc"},
+                  "ncc": {"calc": "ncc"},
+                  "t1m": {"calc": "(t1 // 2) % 256"},
+                  "t3h": {"calc": "tp // 2"},
+                  "t2": {"calc": "t2"},
+                  "t1l": {"calc": "t1 % 2"},
+                  "t3l": {"calc": "tp % 2"}
+                }
+              }
+            },
+            {"branch": "sch", "only": "t3 % 10 == 1"},
+            {"branch": "ccch", "only": "t3 % 10 == 2 or t3 % 10 == 6", "data": "block"},
+            {"branch": "ccch", "only": "t3 % 10 > 2 and t3 % 10 != 6"}
+          ]
+        }
       }
     }
   ],

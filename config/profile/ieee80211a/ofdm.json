@@ -5,13 +5,15 @@
     "long training field, the channel from it (its phase and slope followed by the four pilots).",
     "The SIGNAL symbol (BPSK 1/2: rate, length, parity) sets the constellation, interleaver, puncturing and length of",
     "the DATA symbols; the descrambler's state is read from the seven zero bits that open the SERVICE field.",
-    "Out come the SIGNAL fields and each PSDU, its CRC-32 checked. Receive only:",
-    "a profile's branches have no transmit side (examples/ofdm_links.py builds the transmitter from the same",
-    "operators)"
+    "Out come the SIGNAL fields and each PSDU, its CRC-32 checked. Transmitting, a burst is {\"data\":",
+    "the PSDU's bits less its FCS} at rate= 16e6 (the carriers' values), fields {\"signal\": {\"rate\": R}, \"scr\":",
+    "{\"seed\": s}}: LENGTH from the data, SERVICE, the FCS, tail and pad bits made, the tail cleared after scrambling",
+    "(17.3.5)"
   ],
   "ref": "IEEE Std 802.11a-1999 clause 17",
   "tags": ["ieee-802.11a"],
   "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
+  "loopback": {"branches": {"data": 768}, "frames": 3, "rate": 16000000.0, "fields": {"signal": {"rate": 13}}},
   "requires": {
     "baud": "312.5e3",
     "Fs": "20e6",
@@ -21,7 +23,15 @@
     "comment": "baud: the subcarrier spacing"
   },
   "steps": [
-    {"sync": "burst", "factor": {"param": "factor"}, "win": 80, "tail": 80, "min_s": 2e-05, "settle": 64},
+    {
+      "sync": "burst",
+      "factor": {"param": "factor"},
+      "win": 80,
+      "tail": 80,
+      "min_s": 2e-05,
+      "settle": 64,
+      "gap_s": 3.4e-05
+    },
     {
       "sync": "preamble",
       "id": "stf",
@@ -50,6 +60,7 @@
     {"symbol": "carriers", "map": "ieee80211a/20mhz"},
     {
       "branch": "fields",
+      "tx": {"frame": null, "fields": {"signal": {"length": "(data + 32)//8"}}},
       "frame": 131072,
       "take": {"signal": [[0, 48]], "data": [[48, null]]},
       "select": {"data": {"step": "signal", "when": "length > 0", "fresh": true}},
@@ -65,7 +76,7 @@
           {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "deint", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
           {"code": "conv", "id": "inner", "name": "k7_133_171/1_2"},
-          {"code": "scramble", "id": "scr", "name": "additive/ieee80211a_ofdm", "recover": 7},
+          {"code": "scramble", "id": "scr", "name": "additive/ieee80211a_ofdm", "recover": 7, "clear": 6},
           {"link": "header", "id": "psdu", "name": "ieee80211a_psdu"}
         ]
       }
@@ -80,7 +91,8 @@
         "map": {"name": "constellation", "mapping": "mapping"},
         "deint": {"args.ncbps": "ncbps", "args.nbpsc": "nbpsc"},
         "inner": {"name": "conv"},
-        "psdu": {"length": {"calc": "8*length - 32"}}
+        "psdu": {"length": {"calc": "8*length - 32"}, "pad_to": "ndbps"},
+        "scr": {"clear": {"calc": "16 + 8*length"}}
       }
     }
   },

@@ -10,6 +10,7 @@
   ],
   "ref": "ETSI EN 301 545-2 V1.2.1 6.2, 6.4",
   "tags": ["dvb-rcs2"],
+  "receive_only": "GSE packets never cross a BBFRAME, so a PDU's fragments follow each frame's size, which the PL header after it sets frame by frame: transmit by the step's pack(pdus, size) and dvbs2/normal",
   "steps": {
     "+end": [
       {"link": "encapsulation", "name": "gse", "id": "gse", "keep": {"protocol": [130]}},

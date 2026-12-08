@@ -185,7 +185,7 @@ def test_downlink_sch_and_control_blocks(rng, slots, snr, cfo):
     sch = [m for m in msgs if m.kind == "sch" and m.crc_ok]
     assert [sch_fn(m.fields) for m in sch] == [26*51*7 + 51*3 + k for k in (1, 11, 21, 31, 41, 52)]
     assert {(m.fields["ncc"], m.fields["bcc"]) for m in sch} == {(2, 5)}
-    got = [bytes(m.fields["l2"]) for m in msgs if m.kind == "block" and m.crc_ok]
+    got = [bytes(m.payload) for m in msgs if m.kind == "block" and m.crc_ok]
     assert got == blocks and len(blocks) >= 9
 
 def _speech(m):
@@ -217,8 +217,61 @@ def test_output_does_not_depend_on_the_blocks(rng):
         stream = d.stream
         d + rx
         msgs += rx.take_messages()
-    key = lambda ms: [(m.kind, m.sample, m.crc_ok, m.payload, m.fields.get("l2")) for m in ms]
-    assert key(msgs) == key(whole) and [bytes(m.fields["l2"]) for m in msgs if m.kind == "block" and m.crc_ok] == blocks
+    key = lambda ms: [(m.kind, m.sample, m.crc_ok, m.payload) for m in ms]
+    assert key(msgs) == key(whole) and [bytes(m.payload) for m in msgs if m.kind == "block" and m.crc_ok] == blocks
+
+# ---- the base station
+
+# TS 45.002 5.2.6: the dummy burst's mixed bits, BN3 to BN144
+MIXED = ("1111101101110110000010100100111000001001000100000001111100011100010111000101110001010111010010100011001100111001"
+         "111010011111000100101111101010")
+
+def c0_bursts(frames, fn0, bcc, ncc, blocks):
+    """The broadcast carrier written from 45.002 6.5.1 and 7 (table 5, non-combined): timeslot 0's FCCH, SCH and
+    BCCH/CCCH blocks in the 51-multiframe, a dummy burst in its idle frame and in every other timeslot"""
+    dummy, tsc, train, q, cur, out = [0]*3 + bits(MIXED) + [0]*3, bits(TSC[bcc]), bits(TRAIN), list(blocks), None, []
+    for F in range(frames):
+        fn = fn0 + F
+        t3 = fn % 51
+        s = [dummy]*8
+        if t3 % 10 == 1:
+            s[0] = sb(sch_bits(ncc, bcc, fn), train)
+        elif t3 % 10 == 0:
+            s[0] = [0]*148 if t3 < 50 else dummy
+        else:
+            if (t3 - 2) % 10 in (0, 4):
+                cur = xcch_bursts(list(q.pop(0)))
+            s[0] = nb(cur[(t3 - 2) % 10 % 4], tsc)
+        out.append(s)
+    return out
+
+def test_a_base_station_sends_its_broadcast_carrier(rng):
+    """gsm/downlink's transmitter against the one written here: every timeslot of every frame (the modulators' first
+    two symbols aside), a continuous GMSK 2 symbols behind (its pulse starts at its symbol); received again; and one call
+    gives what several do"""
+    fn0, bcc, ncc, frames = 26*51*7 + 51*3 + 40, 5, 2, 70
+    starts = lambda a, b: sum((fn0 + k) % 51 % 10 in (2, 6) for k in range(a, b)) # (blocks that start in frames a to b)
+    blocks = [bytes(rng.integers(0, 256, 23).astype(np.uint8)) for _ in range(starts(0, frames))]
+    p = rp.profile.load("gsm/downlink", bcc=bcc, ncc=ncc, fn0=fn0)
+    y = np.asarray(p.tx()({"block": blocks}, frames=frames, rate=1625e3/6).data)
+    x = modulate(c0_bursts(frames, fn0, bcc, ncc, blocks), slots="integer")
+    assert len(y) == len(x)
+    lag = 2*SPS
+    a, b = y[lag + 2*SPS:], x[2*SPS:len(x) - lag] # (the modulators start differently)
+    a = a*np.exp(-1j*np.angle(np.vdot(b, a)))
+    assert np.abs(a - b).max() < 2e-3 # (the reference's pulse is cut at 4 symbols)
+    msgs = receive(rp.profile.load("gsm/downlink"), np.concatenate((np.zeros(3000, np.complex64), y)), 7001)
+    sch = [m for m in msgs if m.kind == "sch" and m.crc_ok]
+    assert [sch_fn(m.fields) - fn0 for m in sch] == [k for k in range(frames) if (fn0 + k) % 51 % 10 == 1]
+    assert {(m.fields["ncc"], m.fields["bcc"]) for m in sch} == {(ncc, bcc)}
+    got = [bytes(m.payload) for m in msgs if m.kind == "block" and m.crc_ok]
+    assert len(got) >= 9 and got == blocks[:len(got)]
+    tx, parts, at = p.tx(), [], 0
+    for n in [1, 9, 0, 30, 30]:
+        given = blocks[starts(0, at):starts(0, at + n)]
+        parts.append(np.asarray(tx({"block": given} if given else None, frames=n, rate=1625e3/6).data))
+        at += n
+    assert np.array_equal(np.concatenate(parts), y)
 
 # ---- the pieces
 

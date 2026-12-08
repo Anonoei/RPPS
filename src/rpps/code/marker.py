@@ -115,8 +115,14 @@ class Marker(Pipe):
                     y = head[self.n:]
                     anchor(data.meta, self, data.meta.pos + self.n - len(held), 0) # The first bit after the word
         else:
+            held = ctx.get((self, "rx"))
+            at = data.meta.pos - (0 if held is None else len(held)) # (where the first whole frame's word starts)
             x = align(ctx, (self, "rx"), x, self.n + self.length, pad=False)
             frames = x.reshape(-1, self.n + self.length)
+            for j in range(len(frames)): # Each frame's word, and its first bit after it, are where its data starts
+                a = at + j*(self.n + self.length)
+                anchor(data.meta, self, a, j*self.length)
+                anchor(data.meta, self, a + self.n, j*self.length, rate=1.0)
             head = frames[:, :self.n]
             hard = head < 0 if soft else head
             errors = np.count_nonzero(hard != self.word[None, :], axis=1)

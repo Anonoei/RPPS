@@ -19,7 +19,8 @@ taps when a stream starts, from its `Fs` and `sps` (`stage.taps(Fs=..., sps=...)
              "type": "biquad"    "shape": lowpass | highpass | bandpass | notch | allpass | peaking | lowshelf | highshelf,
                                  "f0", "q", "gain_db"                                                  (RBJ audio-EQ cookbook)
              "type": "single_pole"  "alpha": y[n] = alpha x[n] + (1 - alpha) y[n-1]
-    pulse    "type": "rrc" | "rc"    "beta": 0.35, "span": 25 (symbols) or "taps": n, "sps": override the stream's
+    pulse    "type": "rrc" | "rc"    "beta": 0.35, "span": 25 (symbols) or "taps": n, "sps": override the stream's,
+                                 "inverse_sinc": 0.7 (x / sin x up to that many symbol rates: NXDN's transmit filter)
              "type": "sinc" | "rect" "taps", "sps"           "type": "biphase"   Manchester matched filter
              "type": "lrc"           "span": L symbols        "type": "wsrc"      "rho", "b", "t1", "t2" (IRIG 106)
                                      the finite frequency pulses of a continuous-phase modulation (with gaussian and
@@ -279,7 +280,9 @@ def _shaping_def(name, obj):
         raise ConfigError(f"{name}: {what}, one of {list(SHAPING_TYPES)}")
     obj.get("kind") # (whether it shapes symbols or a frequency: the profile's shape step reads it from the file)
     gain, beta = obj.get("gain", 1.0), obj.get("beta", 0.35)
-    obj = {"type": t, **_take(obj, ("sps", "bt", "span", "taps", "rho", "b", "t1", "t2"))}
+    obj = {"type": t, **_take(obj, ("sps", "bt", "span", "taps", "rho", "b", "t1", "t2", "inverse_sinc"))}
+    if "inverse_sinc" in obj and t not in ("rrc", "rc"):
+        raise ConfigError(f"{name}: inverse_sinc is for an rrc or rc pulse")
     for k in {"lrc": ("span",), "wsrc": ("rho", "b", "t1", "t2")}.get(t, ()):
         if k not in obj:
             raise ConfigError(f"{name}: a {t} pulse needs `{k}`")
@@ -298,7 +301,8 @@ def _shaping_def(name, obj):
         n = obj.get("taps") or (int(round(sps)) if t == "rect" else _shaping._default_taps(sps, obj.get("span", 25)))
         cls = {"rrc": lambda: _shaping.ShapingRRC(n, sps, beta, gain), "rc": lambda: _shaping.ShapingRC(n, sps, beta, gain),
                "sinc": lambda: _shaping.ShapingSinc(n, sps, gain), "rect": lambda: _shaping.ShapingRect(n, sps, gain)}[t]
-        return cls().pulse
+        h = cls().pulse
+        return h if "inverse_sinc" not in obj else _shaping.inverse_sinc(h, sps, float(obj["inverse_sinc"]))
     return Designed(name, build)
 
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
@@ -324,7 +328,8 @@ _config.declare_definition("filter", {**_F, "alpha": "float the pole"}, "single_
 DOMAIN = _config.register_domain("filter", {"fir": _fir, "iir": _iir_def, "window": _window_def})
 
 _config.declare_definition("pulse", {k: "float the pulse's parameter" for k in ("beta", "bt", "b", "rho", "t1", "t2", "span", "gain")}
-    | {"sps": "int samples a symbol", "taps": "list written out"}, "*")
+    | {"sps": "int samples a symbol", "taps": "list written out",
+       "inverse_sinc": "float x / sin x up to this many symbol rates (a transmit filter for an integrating receiver)"}, "*")
 
 PULSES = _config.register_domain("pulse", {"pulse": _shaping_def})
 

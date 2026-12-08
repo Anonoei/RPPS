@@ -132,7 +132,7 @@ class Profile:
         return Captures(spec, f"profile {self.name}: capture", self.params)
 
     # A profile's keys others read: what it needs to run (rpps.profile.info, the catalogue)
-    READ_ELSEWHERE = ("requires", "detect", "loopback", "identify")
+    READ_ELSEWHERE = ("requires", "detect", "loopback", "identify", "receive_only", "idle") # (the last two: by tx())
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
     LATER_BRANCH = ("frame", "take", "select", "tx")
@@ -199,20 +199,26 @@ class Profile:
         order = list(spec.get("order", branches))
         if sorted(order) != sorted(branches):
             raise ConfigError(f"{where}: order {order} is not the branches {sorted(branches)}")
-        nested, failed = {}, []
-        for name in order:
-            try:
-                nested[name] = self._chain(list(branches[name]), rep, ctx, f"branch {name!r} ", known)[0]
-            except _StepErrors as e:
-                failed += e.errors
+        sent = (spec.get("tx") or {}).get("branches") or {} # (only transmitted: what this receiver doesn't read)
+        if not isinstance(sent, dict) or (both := sorted(set(sent) & set(branches))):
+            raise ConfigError(f"{where}: \"tx\" \"branches\" is {{name: [steps]}} of branches the receiver doesn't have, "
+                              f"not {both if isinstance(sent, dict) else sent!r}")
+        nested, tx_only, failed = {}, {}, []
+        for into, chains in ((nested, {name: branches[name] for name in order}), (tx_only, sent)):
+            for name, chain in chains.items():
+                try:
+                    into[name] = self._chain(list(chain), rep, ctx, f"branch {name!r} ", known)[0]
+                except _StepErrors as e:
+                    failed += e.errors
         if failed:
             raise _StepErrors(self.name, failed)
-        ids = [st.id for chain in nested.values() for st in chain]
+        ids = [st.id for chain in [*nested.values(), *tx_only.values()] for st in chain]
         dup = sorted({i for i in ids if ids.count(i) > 1})
         if dup:
             raise ConfigError(f"{where}: step ids {dup} are in several branches (a control names one step)")
         return Step("branch", str(spec["branch"]), [], [], rep, rep, spec, nested, str(spec.get("id", spec["branch"])),
-                    {"frame": "live"} if "frame" not in spec else {}) # (frames a control starts, when it has no fixed length)
+                    {"frame": "live"} if "frame" not in spec else {}, # (frames a control starts, when it has no fixed length)
+                    tx_branches=tx_only)
 
     def _chain(self, specs, rep, ctx, where="", known=None):
         """(the steps, built in order from `rep`; the representation the last gives, where a step says it). Every step that
@@ -589,12 +595,14 @@ class Profile:
         A profile with a burst step gives a burst transmitter (rpps.profile.burst.BurstTxRunner): a call a burst. One
         that ends in branches, where its branch step has "tx", a branch transmitter
         (rpps.profile.branch_tx.BranchTxRunner): frames of {branch: bits}, or of a periodic plan (`plan`, over the branch
-        step's own)"""
+        step's own). A profile that says "receive_only" (why) has none"""
+        if why := dict.get(self.obj, "receive_only"):
+            raise ConfigError(f"profile {self.name}: receives only: {why}")
         built = self._build()
         k = [i for i, st in enumerate(built) if self._cuts(st)]
-        if built[-1].category == "branch" and (k or "tx" not in built[-1].spec):
-            raise ConfigError(f"profile {self.name}: no transmit side through its branches" + (
-                " after a burst step" if k else " (a branch step says it has one with \"tx\": rpps.profile.branch_tx)"))
+        if built[-1].category == "branch" and "tx" not in built[-1].spec:
+            raise ConfigError(f"profile {self.name}: no transmit side through its branches (a branch step says it has "
+                              "one with \"tx\": rpps.profile.branch_tx)")
         if plan is not None and (k or built[-1].category != "branch"):
             raise ConfigError(f"profile {self.name}: a plan is for a transmitter that ends in branches")
         if k:
@@ -604,23 +612,33 @@ class Profile:
             if plan is not None:
                 out.use(plan)
             return out
-        return Runner(self._tx_slots(built), f"{self.name} tx", self.controls, "tx", profile=self.name)
+        run = Runner(self._tx_slots(built), f"{self.name} tx", self.controls, "tx", profile=self.name)
+        if idle := dict.get(self.obj, "idle"): # A continuous transmitter: filler, warmed up, ending on a frame
+            from .idle import IdleTxRunner
+            return IdleTxRunner(run, idle, f"profile {self.name} tx")
+        return run
 
     def _branch_tx(self, steps):
         """The transmit side of a profile that ends in branches (rpps.profile.branch_tx)"""
         from .branch_tx import BranchTxRunner, _Chain
         br, trunk_steps = steps[-1], steps[:-1]
+        named = list(trunk_steps) # (the steps a frame's fields may name: the receiver's, whatever trunk is sent)
         # The runners take their changes from the branch transmitter, each frame's; a header's own publications still
         # drive the steps after it in its chain
         def runner(chain, what):
             ids = {st.id for st in chain}
             entries = {h: e for h, e in self.controls.items() if h in ids and set(e.drive) & ids}
             run = Runner(self._tx_slots(chain), f"{self.name} tx {what}".rstrip(), entries, "tx", profile=self.name)
-            run.framer = None
+            run.framers = {}
             return run
+        if (sent := (br.spec.get("tx") or {}).get("trunk")) is not None: # A transmitter's own trunk (a modulator)
+            if not isinstance(sent, list):
+                raise ConfigError(f"profile {self.name}: \"tx\" \"trunk\" is [steps], in receive order")
+            trunk_steps = self._chain(list(sent), Rep.SAMPLES, self._ctx, "\"tx\" \"trunk\" ")[0]
+            named += [st for st in trunk_steps if st.id not in {s.id for s in named}]
         trunk = runner(trunk_steps, "") if any(st.tx for st in trunk_steps) else None
-        chains = {name: _Chain(runner(chain, name), chain) for name, chain in br.obj.items()}
-        return BranchTxRunner(trunk, chains, f"{self.name} tx", br.spec, br.id, dict(self.controls), trunk_steps)
+        chains = {name: _Chain(runner(chain, name), chain) for name, chain in [*br.obj.items(), *br.tx_branches.items()]}
+        return BranchTxRunner(trunk, chains, f"{self.name} tx", br.spec, br.id, dict(self.controls), named)
 
     @staticmethod
     def _tx_slots(steps):
@@ -641,6 +659,8 @@ class Profile:
         def make_post(params=None):
             p = self.variant(params, entry)
             post = p._build()[k + 1:]
+            if post and post[-1].category == "branch": # A burst's frame: {branch: bits} (rpps.profile.branch_tx)
+                return p._branch_tx(post)
             return Runner(p._tx_slots(post), f"{self.name} tx (burst)", p.controls, "tx", profile=self.name)
         return BurstTxRunner(make_post, built[k].tx[0][1], pre, f"{self.name} tx", entry)
 

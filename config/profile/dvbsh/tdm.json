@@ -17,6 +17,18 @@
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.6; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
   "identify": false,
+  "loopback": {
+    "params": {"frame_cus": 24, "sps": 2},
+    "branches": {"signalling": 1034, "data": 23936},
+    "frames": 12,
+    "rate": 1.0,
+    "fields": {
+      "signalling": {"frame_width_cus": 24, "punct_pat_id": 10, "common_multiplier": 1, "late_taps": 48, "slices": 1}
+    },
+    "comment": [
+      "short SH frames (24 capacity units), the signalling field saying them; the time interleaver fills first"
+    ]
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "pulse": {"default": "rrc/0p35", "comment": "rrc/0p35, rrc/0p25 or rrc/0p15 (the roll-offs)"},

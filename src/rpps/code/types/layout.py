@@ -195,10 +195,15 @@ class arranged(CodeType):
         n = len(word)
         if not n:
             raise ValueError("puncture: nothing is sent")
+        value = 0
+        if isinstance(pad, dict): # (ones: {"bits": 8, "value": 1}, GSM's stealing flags on a control channel)
+            if set(pad) - {"bits", "value", "comment"} or pad.get("value", 0) not in (0, 1):
+                raise ValueError(f"pad: a count of bits, or {{\"bits\": n, \"value\": 0 or 1}}, not {pad}")
+            pad, value = pad.get("bits", 0), pad.get("value", 0)
         if int(pad) < 0:
             raise ValueError(f"pad: a count of bits, not {pad}")
         super().__init__(log, getattr(inner, "name", None), k0 - len(short), n + int(pad))
-        self.pad = int(pad)
+        self.pad, self.pad_value = int(pad), bool(value)
         self.inner, self.eqs = inner, eqs
         self.dec = inner if dec is None else dec
         self.soft = getattr(self.dec, "soft", False)
@@ -254,7 +259,7 @@ class arranged(CodeType):
         if self.mask is not None:
             out = out ^ self.mask
         if self.pad:
-            out = np.concatenate((out, np.zeros((len(out), self.pad), dtype=bool)), axis=1)
+            out = np.concatenate((out, np.full((len(out), self.pad), self.pad_value)), axis=1)
         return out.reshape(-1)
 
     def encode_batch(self, bits):

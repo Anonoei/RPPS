@@ -140,7 +140,7 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
 - **Waves and sync:** a burst step in a parallel region; a preamble `offset` with known timing `anchor` (the grid lands
   off); transmitting
   the branch profiles whose branch step has no `"tx"` (OFDM training, difference words and shared symbols, branches
-  after a burst step, GSM's bursts; `dmr/voice`'s link control parity row; `lte/downlink` and `nr/downlink`, for which
+  after a burst step, GSM's traffic and EDGE bursts (`gsm/tch_fs`, `edge_mcs5`); `lte/downlink` and `nr/downlink`, for which
   `tests/support/gridref` holds the test transmitters); NR in FR2,
   multiple antenna ports, a C-RNTI not given, UE-specific search spaces and DCI formats past 1_0; LTE beyond SIB1 (DCI 1A to a given C-RNTI is built; the
   other unicast formats, a C-RNTI not given, TDD special subframes, extended prefix), cells of one N_ID2 and frame timing on a carrier; `lte/downlink` in
@@ -148,7 +148,8 @@ Reviewed 2026-11-19 against errorcorrectionzoo.org's realized codes, AFF3CT, liq
   share the GIL, so two threads gain about 8% over one; `nr/downlink` keeps up at 7.68 MS/s); a first-class carrier
   estimator for staggered signals, fractionally spaced block equalization; joint synchronization of several antennas
   and multi-channel sources; the DVB-S sync bytes, 802.11b SFD and DVB-S2 SOF as `sequence/word`; matched filter
-  fused with Oerder & Meyr.
+  fused with Oerder & Meyr; timing over a keyed transmitter's bursts with noise between them (`dmr/voice` from a
+  mobile: every 256-symbol window holds a gap, whose discriminator noise buries the square-law line).
 - **Message positions:** what a bit alignment drops before its first lock is not counted, so such profiles'
   messages are early by that much (`gps/l1ca`, `dvbs/qpsk`).
 - **Blind analysis:** a rate k/n and K > 7 convolutional scan; payload signatures (GSE, MPE/ULE, Ethernet, CCSDS TM
@@ -204,7 +205,7 @@ Not checked against the system's text; writing one may show something missing.
 | DVB-S2X (`dvbs2x/vlsnr`) | One profile for VL-SNR and other frames in a carrier, carrier offsets past 0.004 of the symbol rate, phase noise (one phase line a frame), timing after a long lead of noise; tested synthetically only |
 | DVB-RCS2 return | CPM, other spreading sequences, custom 8PSK / 16QAM formats against a real network, layer 2 |
 | DVB-SH (`dvbsh/tdm`, `dvbsh/ofdm`) | The low latency extension (a second time interleaver and its multiplexer; deferred), a physical service picked from the SHIP by itself (it is read, the service's EFRAMEs given as params), the TPS read beyond the frame start (its parity unchecked), SHIP's CRC-32 unchecked and its transmission |
-| GSM, EDGE | Other traffic and control channels, uplink bursts, other coding schemes, the USF, TS 44.060's header fields, incremental redundancy |
+| GSM, EDGE | Other traffic and control channels (the base station sends the non-combined C0 alone: no SDCCH, no traffic, no LAPDm fill frames for blocks not given), uplink bursts, other coding schemes, the USF, TS 44.060's header fields, incremental redundancy |
 | Bluetooth LE Coded (`ble/coded`) | Transmit at S=2 (a control inside a burst drives receive only), the data channels (a connection's access address and hop sequence), the 2M PHY's coded variant does not exist; no real capture |
 | DECT (`dect/rfp`, `dect/pp`) | The B-field (scrambling, X-CRC, the voice codec), the tail messages' fields, the multi-carrier and multi-slot structure, other modulations (pi/2-DBPSK and above), the prolonged preamble; no real capture |
 | TETRA (`tetra/downlink_sync`) | The other logical channels (AACH, SCH/F, SCH/HD, BNCH: the colour code scrambling beyond the BSCH's), the burst's other fields, uplink bursts, pi/8-D8PSK and the QAM modulations, TMO/DMO direct mode, the voice codec and encryption, transmit; no real capture |

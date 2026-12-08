@@ -37,16 +37,19 @@ class MPower(Stage):
     The phase is known modulo 2 pi / M: a preamble, a differential code or a polarity search takes the rest. order: M (a
     profile may change it with the modulation, live). offset: the angle of the constellation's mean point^M (0 for BPSK,
     8PSK, and DVB-S2's pi/2-BPSK under M = 8; pi for QPSK at 45 degrees under M = 4).
+    max_frequency: the acquisition searches |f| up to it only (cycles per symbol; None: all it can tell), where the M-th
+    power has other lines (offset QPSK's samples before the rails are realigned: one at the sample rate's half).
     Until it acquires, symbols pass unchanged. Estimates in stream.est[name]: frequency (cycles per symbol), phase, SNR,
     latency (seconds)."""
     CONTROLS = {"order": "live"}
 
 
     def __init__(self, order=4, offset=0.0, window=1e-3, min_symbols=1024, bw=0.25, gate=3.0, relock=4, name="carrier",
-                 acquire=16384, group=16):
+                 acquire=16384, group=16, max_frequency=None):
         self.order, self.offset, self.window, self.min_symbols = int(order), float(offset), window, min_symbols
         self.bw, self.gate, self.relock, self.name = bw, gate, relock, name
         self.acquire, self.group = int(acquire), max(1, int(group))
+        self.max_frequency = None if max_frequency is None else float(max_frequency)
 
     def __str__(self):
         return f"MPower({self.order})"
@@ -73,7 +76,10 @@ class MPower(Stage):
         M = self.order
         z = _power(_unit(st.buf[a - st.base:b - st.base].astype(np.complex128)), M)
         N = self._size(len(z))
-        k, d = peak(np.abs(fft(z, N)), circular=True, log=False)
+        mag = np.abs(fft(z, N))
+        if self.max_frequency is not None: # (bins past the search: out)
+            mag[np.abs(np.fft.fftfreq(N))/M > self.max_frequency] = 0.0
+        k, d = peak(mag, circular=True, log=False)
         f = (((k + d)/N + 0.5) % 1.0 - 0.5)/M
         s = np.sum(z*np.exp(-2j*np.pi*M*f*(np.arange(a, b) - (a + b)/2)))
         return (f, s, float(np.sum(np.abs(z))))
@@ -194,7 +200,7 @@ class MPower(Stage):
 
     def device_form(self, i, gpu, rows):
         """rpps.base.device"""
-        if i.kind != SYMBOLS or self.group != 16:
+        if i.kind != SYMBOLS or self.group != 16 or self.max_frequency is not None:
             return None
         W = max(int(round(self.window*i.Fs)), int(self.min_symbols))
         stage = gpu.carrier_rows(rows, self.order, self.offset, W, self.gate, self.bw, self.relock, self.acquire,

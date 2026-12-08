@@ -10,6 +10,7 @@ from ...math.interp import parabolic_offset
 from ...sync import track
 from .modulation import Modulation, Modulator, load
 from ...math.fft import fft
+from .. import settings
 
 def _modulation(mod):
     return mod if isinstance(mod, Modulation) else load(mod)
@@ -23,7 +24,8 @@ class CPM(Stage):
     mod: a modulation, by name (config/cpm) or a `rp.wave.cpm.Modulation`. The sample rate out is `sps` times the bits'
     Fs, which is the symbol rate (as for bits a constellation maps; for a binary modulation that is the bit rate). With
     more than one bit a symbol, bits short of one wait for the next block. A flush adds the L - 1 symbol times in which
-    the last pulses finish"""
+    the last pulses finish. A binary modulation also takes its antipodal symbols, +1 a 0 and -1 a 1 (what a burst's
+    layout puts its known bits in as: GSM's)"""
     GIVES = Rep.SAMPLES
 
     def __init__(self, mod, sps=8):
@@ -35,14 +37,18 @@ class CPM(Stage):
         return f"CPM({self.mod.name}, {self.sps})"
 
     def takes(self, encode=True):
-        return {Rep.CHANNEL, Rep.DATA}
+        return {Rep.SYMBOLS, Rep.CHANNEL, Rep.DATA} if self.mod.bits_per_symbol == 1 else {Rep.CHANNEL, Rep.DATA}
 
     def new_state(self, meta):
         return SimpleNamespace(m=Modulator(self.mod, self.sps), rest=np.zeros(0, np.uint8))
 
     def step(self, bits, st, meta):
         x = np.asarray(bits)
-        if x.dtype.kind == "f":
+        if x.dtype.kind == "c":
+            if self.mod.bits_per_symbol != 1 or (x.size and np.abs(x - np.where(x.real < 0, -1, 1)).max() > 1e-3):
+                raise ValueError(f"CPM: symbols are a binary modulation's +1 (a 0) and -1 (a 1), not of {self.mod.name}")
+            x = x.real < 0
+        elif x.dtype.kind == "f":
             x = x < 0 # (LLRs: their hard decisions)
         elif x.dtype != bool and x.size and x.max() > 1:
             raise ValueError("CPM takes bits")
@@ -77,8 +83,9 @@ class CPMDemod(Stage):
     decisions add up most coherently wins. Then each window's residual phase comes from the correlations with what was
     sent, averaged over its posteriors, and a block-rate loop (rpps.sync.track, bandwidth `bw`) carries phase and
     frequency on. Only the turn the trellis cannot take up is tracked (its `ambiguity`). When the fit falls under
-    `gate` of its running level for `relock` windows, the search runs again. phase False: the samples are coherent
-    already.
+    `gate` of its running level for `relock` windows, the search runs again; so it does when a window holds
+    `settings.cpm_demod.ARRIVAL` times the power of the one last searched (the signal came part way through the search's
+    window, whose noise can make a false lock). phase False: the samples are coherent already.
 
     reduce: the symbols of the frequency pulse the trellis spans (the modulation's default; its L: the full trellis).
     maxlog: max-log-MAP (the default; False: log-MAP). Estimates in stream.est[name]: phase (rad), frequency (cycles a
@@ -117,7 +124,8 @@ class CPMDemod(Stage):
         if self.offset is not None:
             off = int(self.offset) % T
         return SimpleNamespace(rx=rx, W=W, D=D, buf=np.zeros(0, np.complex64), base=0, k=0, off=off,
-                               tr=track.new(), alpha=None, gain=None, fit=0.0, level=None, bad=0, windows=0, shift=0)
+                               tr=track.new(), alpha=None, gain=None, fit=0.0, level=None, bad=0, windows=0, shift=0,
+                               searched=None)
 
     # ---- one window
 
@@ -195,9 +203,12 @@ class CPMDemod(Stage):
                     z = self._try(st, c, off, n, ph, fr)
                     found.append((self._fit(st, z, rows), off, ph + float(np.angle(np.sum(z))), fr))
         found.sort(key=lambda t: -t[0])
+        # The best few of each first symbol: the short look can rank them by noise alone (a signal that begins part way
+        # through it), and the symbols of a period are told apart only by the whole window
+        keep = [h for off in offs for h in [t for t in found if t[1] == off][:self.KEEP if self.phase else 1]]
         best = None
         n = np.arange(count) - (count - 1)/2
-        for _, off, ph, fr in found[:self.KEEP if self.phase else len(offs)]:
+        for _, off, ph, fr in keep:
             c, rows = self._hypothesis(st, off, count)
             for it in range(4 if self.phase else 1):
                 z = self._try(st, c, off, n, ph, fr)
@@ -228,6 +239,7 @@ class CPMDemod(Stage):
         if found is None:
             return
         fit, off, ph, fr = found
+        st.searched = self._power(st, count, off)
         if st.level is not None and fit < self.gate*st.level:
             st.level *= 0.99 # (a signal back weaker than it left is taken in the end)
             st.gain = gain
@@ -239,6 +251,20 @@ class CPMDemod(Stage):
             n = min(count, (len(st.buf) + st.base - st.rx.delay)//st.rx.ns - st.k*st.W - off)
             track.update(st.tr, ph, st.k*st.W + (n - 1)/2, rate=fr)
         st.level = st.fit = fit
+
+    def _power(self, st, count, off=None):
+        """The mean power of the next window's first `count` symbols (the first of them `off`, else the receiver's)"""
+        ns, off = st.rx.ns, st.off if off is None else off
+        a = (off + st.k*st.W)*ns + st.rx.delay - st.base
+        x = st.buf[max(a, 0):a + max(1, count)*ns]
+        return float(np.mean(np.abs(x)**2)) if len(x) else 0.0
+
+    def _arrived(self, st, count):
+        """The signal came after the last search: this window holds ARRIVAL times its power (that search saw mostly
+        noise, and what it chose, the symbol first among a period's above all, can be wrong)"""
+        if st.searched is None or st.off is None or count < 8:
+            return False
+        return self._power(st, count) > settings.cpm_demod.ARRIVAL*max(st.searched, 1e-30)
 
     def _window(self, st, count, tail):
         """The LLRs of the next window: `count` symbols, `tail` more beyond it"""
@@ -292,7 +318,7 @@ class CPMDemod(Stage):
                 break
             if ready <= 0:
                 break
-            if st.windows == 0 or (self.phase and st.bad >= self.relock):
+            if st.windows == 0 or (self.phase and st.bad >= self.relock) or self._arrived(st, min(W, ready, 512)):
                 self._acquire(st, min(W, 512))
                 if st.off is None:
                     st.off = 0

@@ -131,13 +131,24 @@ class Runner(ChangeControl, Rerun, Reporting):
         for s in self.slots:
             self.step_slots.setdefault(s.step.id, []).append(s.index)
         self.entries = {h: e for h, e in self.entries.items() if h in self.step_slots and e.on in ("both", direction)}
-        # Transmit: the entry whose fields the runner publishes, frame by frame
-        self.framer = None
+        # Transmit: the entries whose fields the runner publishes, frame by frame, each counting its frames where its
+        # `frame_step` reads (the first step): one a layer (a section's header, then the BBFRAMEs its packets fill)
+        self.framers = {}
         if direction == "tx":
             framers = [e for e in self.entries.values() if e.schedule or e.frame is not None] or list(self.entries.values())
-            if len(framers) > 1:
-                raise ConfigError(f"{name}: several controls could frame the transmit side: {[e.header for e in framers]}")
-            self.framer = framers[0] if framers else None
+            if len(framers) > 1 and any(e.frame is None and not e.schedule for e in framers):
+                raise ConfigError(f"{name}: several controls could frame the transmit side: {[e.header for e in framers]} "
+                                  f"(one of several says its \"frame\": items, or \"call\")")
+            for e in framers:
+                if e.frame_step is not None and e.frame_step not in self.step_slots:
+                    raise ConfigError(f"{name}: controls[{e.header!r}] frame_step {e.frame_step!r} is no step "
+                                      f"({sorted(self.step_slots)})")
+                at = self.step_slots[e.frame_step][0] if e.frame_step is not None else 0
+                if at in self.framers.values():
+                    raise ConfigError(f"{name}: controls {[h for h, a in self.framers.items() if a == at] + [e.header]} "
+                                      f"both frame step {self.slots[at].step.id!r} on transmit")
+                self.framers[e.header] = at
+        self._frame_fields = {}
         # Receive: the re-run span, from the earliest step a header drives that comes before the header
         self.span = None
         if direction == "rx":
@@ -219,8 +230,12 @@ class Runner(ChangeControl, Rerun, Reporting):
             ctx[FLUSH] = data.ctx.get(FLUSH, False)
             given, data = data, data.derive(data.data, data.CAT, data.DT, ctx=ctx, rep=data.REP)
             data.weights, data.csi = given.weights, given.csi # (the same items: their reliability stays with them)
-        if self.framer is not None:
-            self._frames(data, fields)
+        if len(self.framers) > 1 and fields and (not isinstance(fields, dict) or set(fields) - set(self.framers)):
+            raise ConfigError(f"{self.name}: several controls frame the transmit side: fields are {{header: fields}} of "
+                              f"{sorted(self.framers)}, not {fields}")
+        self._frame_fields = {h: (fields.get(h) if len(self.framers) > 1 else fields) for h in self.framers}
+        if fields and not self.framers:
+            raise ConfigError(f"{self.name}: given fields {fields}, but no header's controls take them on transmit")
         s0 = self.span if self.span is not None else self.stop
         for i in range(s0):
             data = self._run_slot(i, data)
@@ -254,6 +269,9 @@ class Runner(ChangeControl, Rerun, Reporting):
     def _run_slot(self, i, data):
         """Slot i on a block: split where changes for it fall, apply them in between, then carry the others' positions on"""
         slot = self.slots[i]
+        for h, at in self.framers.items(): # (framed where the first step it drives reads)
+            if at == i:
+                self._frames(self.entries[h], data, self._frame_fields.pop(h, None))
         start = data.meta.pos
         end = start + len(data)
         if slot.in_end is None:
@@ -264,7 +282,10 @@ class Runner(ChangeControl, Rerun, Reporting):
                 todo.append((ch.back[i], ch.seq, ch))
             elif ch.hop == i and i in ch.fwd:
                 todo.append((ch.pos, ch.seq, ch))
-        todo = sorted((int(round(p)), s, ch) for p, s, ch in todo if int(round(p)) < end)
+        # (one at the end waits for the next block; transmitting, an empty block takes those at its place: a frame of fields
+        # alone, before the next frame's at the same place)
+        here = self.direction == "tx" and start == end
+        todo = sorted((int(round(p)), s, ch) for p, s, ch in todo if int(round(p)) < end or here and int(round(p)) == end)
         idle = self._idle(slot, i, todo)
         cuts = sorted({start, end} | {p for p, s, _ in todo if p > start and s not in idle})
         segments = list(zip(cuts[:-1], cuts[1:])) or [(start, end)]
@@ -304,7 +325,9 @@ class Runner(ChangeControl, Rerun, Reporting):
         # Changes waiting at this slot's input go on to its output once the slot has read past them
         for ch in self.changes:
             if ch.hop == i and i not in ch.fwd and ch.fwd and ch.pos < slot.in_end:
-                ch.pos, ch.hop = (slot.map.before if ch.lead else slot.map.fwd)(ch.pos), i + 1
+                lead = ch.lead or (ch.origin < 0 and self.direction == "tx" and getattr(slot.op, "LEADS_FRAME", False))
+                ch.pos, ch.hop = (slot.map.before if lead else slot.map.fwd)(ch.pos), i + 1 # (lead: ahead of what the
+                # step puts in at the frame's start, its own fields)
         unplaced = {id(ch) for ch in self._fresh} # (published in this piece: their back targets are set once it is through)
         self.changes = [ch for ch in self.changes if ch.fwd or ch.back or id(ch) in unplaced]
         return out

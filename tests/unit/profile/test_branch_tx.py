@@ -218,7 +218,7 @@ def test_encoder(rng):
     out = [enc.bits(rng.integers(0, 2, 32208 - 80).astype(bool)) for _ in range(2)] + [enc.flush()]
     assert enc.Fs == 4e6 and sum(len(o) for o in out) > 2*4*32400//2
 
-@pytest.mark.parametrize("name", ["ieee80211a/ofdm", "drm/am", "lte/downlink"])
+@pytest.mark.parametrize("name", ["ieee80211n/ht_mixed", "drm/am", "lte/downlink"])
 def test_receive_only(name):
     with pytest.raises(ConfigError, match="no transmit side"):
         rp.profile.load(name).tx()

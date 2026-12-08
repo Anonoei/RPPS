@@ -404,6 +404,8 @@ class PlanTx(BurstTx):
         """(at [s], freq [Hz from the centre], window) of a burst whose fields name its window"""
         p = self.plan
         f = dict(fields or {})
+        if missing := [k for k in ("superframe", "frame", "slot") if k not in f]:
+            raise ValueError(f"PlanTx: a burst's fields name its window in {p.name}: no {', '.join(missing)} in {f}")
         seq = int(f.get("sequence", next(iter(p.sequences))))
         s = p.sequences[seq]
         count = int(f["superframe"])

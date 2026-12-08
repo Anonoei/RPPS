@@ -16,7 +16,11 @@ A definition, config/fec/words/<name>.json:
                   "by": [1, 4]},                [word of the cycle, its data bit from 0], which says which one is sent
                  "0x1B4"],                      (decoding, when that word did not decode, either is accepted; the
                                                 encoder sends any other list's first)
-     "burst": 5}                                decoding corrects an error burst up to this long (0: detects only)
+     "burst": 5,                                decoding corrects an error burst up to this long (0: detects only)
+     "solve": {"words": [1, 9], "cycle": 10,    encoding, the data bits `bits` of these words (from 0, of every `cycle`
+               "bits": ["d23", "d24"],          words) are set so that the parity bits `zero` (as "pN", of the word) are
+               "zero": ["p29", "p30"]}}         0: what is given there is not sent (GPS's "t" bits, so the next word
+                                                and subframe start uninverted)
 
 The word before the first is taken as zeros. `data / code` takes whole words from wherever it starts: the word and
 cycle position of the first bit are the first of the cycle (`rpps.sync.Align` with {"check": {"code": name}} finds
@@ -40,7 +44,7 @@ def _int(v):
 
 class wordcode(CodeType):
     """The code of a words definition (see module)"""
-    def __init__(self, log, k, poly=None, parity=None, invert=None, offsets=None, burst=0, name="words"):
+    def __init__(self, log, k, poly=None, parity=None, invert=None, offsets=None, burst=0, solve=None, name="words"):
         k = int(k)
         if (poly is None) == (parity is None):
             raise ConfigError(f"{name}: give the parity as \"poly\" or as \"parity\" lists, one of them")
@@ -113,6 +117,7 @@ class wordcode(CodeType):
             self.offsets.append(vals)
             self.by.append(None if by is None else (int(by[0]), int(by[1])))
         self.cycle = len(self.offsets)
+        self.solve = None if solve is None else self._solver(solve, name)
         # Syndrome of every single burst up to `burst` bits: what to flip
         self.burst = int(burst)
         self.errors_of = {}
@@ -129,6 +134,32 @@ class wordcode(CodeType):
                     if s and (s not in self.errors_of or e.sum() < self.errors_of[s].sum()):
                         self.errors_of[s] = e
 
+    def _solver(self, solve, name):
+        """(words, cycle, data bit indices, parity rows, inverse over GF(2)) of a "solve" (see module)"""
+        if not isinstance(solve, dict) or set(solve) - {"words", "cycle", "bits", "zero"} or "bits" not in solve or "zero" not in solve:
+            raise ConfigError(f"{name}: solve is {{\"words\", \"cycle\", \"bits\": [\"dN\", ...], \"zero\": [\"pN\", ...]}}")
+        bits, rows = [], []
+        for t in solve["bits"]:
+            kind, i = self._term(t, name)
+            if kind != "d" or not 1 <= i <= self.k:
+                raise ConfigError(f"{name}: solve's bits are data bits d1..d{self.k}, not {t!r}")
+            bits.append(i - 1)
+        for t in solve["zero"]:
+            kind, i = self._term(t, name)
+            if kind != "p" or not self.k < i <= self.n:
+                raise ConfigError(f"{name}: solve zeroes parity bits p{self.k + 1}..p{self.n}, not {t!r}")
+            rows.append(i - 1 - self.k)
+        M = self.A[np.ix_(rows, bits)]
+        if len(bits) != len(rows) or gf2.rank(M) < len(bits):
+            raise ConfigError(f"{name}: solve's bits do not set its parity bits (as many of each, independent)")
+        cycle = int(solve.get("cycle", 1))
+        words = sorted({int(w) for w in solve.get("words", range(cycle))})
+        if cycle < 1 or any(not 0 <= w < cycle for w in words):
+            raise ConfigError(f"{name}: solve's words are 0..{cycle - 1} of its cycle")
+        n = len(bits)
+        inv = gf2.rref(np.concatenate((M, np.eye(n, dtype=np.uint8)), axis=1), n)[0][:, n:] # [M | I] -> [I | M^-1]
+        return words, cycle, np.array(bits), np.array(rows), inv
+
     @staticmethod
     def _term(t, name):
         t = str(t)
@@ -141,7 +172,7 @@ class wordcode(CodeType):
         if "k" not in obj:
             raise ConfigError(f"{name}: a words code needs \"k\", its data bits")
         return cls(log, obj["k"], obj.get("poly"), obj.get("parity"), obj.get("invert"), obj.get("offsets"),
-                   obj.get("burst", 0), name)
+                   obj.get("burst", 0), obj.get("solve"), name)
 
     def syndromes(self, bits, starts):
         """The syndrome (an int: the offset word of an error-free block) of the words at `starts`, each with `history` bits
@@ -152,7 +183,7 @@ class wordcode(CodeType):
 
     @staticmethod
     def new_stream():
-        return SimpleNamespace(prev=None, index=0, data=[])
+        return SimpleNamespace(prev=None, index=0, data=[], count=0)
 
     def encode(self, bits, state=None):
         """Words of the data bits (a whole number of k); `state` (`new_stream()`) goes on from the last call"""
@@ -171,12 +202,21 @@ class wordcode(CodeType):
             st.data.append(word.copy())
             vals = self.offsets[p]
             off = vals[0] if self.by[p] is None else vals[int(st.data[self.by[p][0]][self.by[p][1]])]
-            par = ((self.A @ word) + (self.B @ prev) + ((int(off) >> np.arange(self.r - 1, -1, -1)) & 1)) & 1
+            offbits = (int(off) >> np.arange(self.r - 1, -1, -1)) & 1
+            if self.solve is not None and getattr(st, "count", 0) % self.solve[1] in self.solve[0]:
+                _, _, at, rows, inv = self.solve
+                word = word.copy()
+                word[at] = 0
+                rest = ((self.A @ word) + (self.B @ prev) + offbits)[rows] & 1
+                word[at] = (inv @ rest) & 1 # A[rows, at] @ x = rest: those parity bits 0
+                st.data[-1] = word.copy()
+            par = ((self.A @ word) + (self.B @ prev) + offbits) & 1
             sent = word if self.invert is None else word ^ prev[self.invert - 1 - (self.n - h)]
             out[i, :self.k], out[i, self.k:] = sent, par
             if h:
                 prev = np.concatenate((prev, out[i]))[-h:]
             st.index = (p + 1) % self.cycle
+            st.count = getattr(st, "count", 0) + 1
         st.prev = prev
         return out.reshape(-1).astype(bool)
 

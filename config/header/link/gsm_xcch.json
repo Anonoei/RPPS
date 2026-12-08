@@ -7,9 +7,10 @@
   "ref": "3GPP TS 45.003 4.1, TS 44.004 7.10",
   "tags": ["gsm"],
   "order": "msb",
-  "fields": [{"name": "l2", "type": "bytes", "bytes": 23, "order": "lsb"}],
-  "crc": "crc40_gsm",
-  "payload": "0",
+  "fields": [],
+  "fcs": "crc40_gsm",
+  "payload": "184",
+  "payload_order": "lsb",
   "framed": true,
   "length": 224
 }

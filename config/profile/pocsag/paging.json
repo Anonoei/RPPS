@@ -10,7 +10,9 @@
     "`address` (21 bits, its low three the frame the address was sent in), `function`, its payload the message",
     "codewords' 20 bits each (numeric: 4-bit digits, alphanumeric:",
     "7-bit characters, each least significant bit first); none: tone only.",
-    "A codeword the BCH fails keeps its 20 bits and marks the page failed. Receive only.",
+    "A codeword the BCH fails keeps its 20 bits and marks the page failed. Transmit:",
+    "a page a call, its message codewords' bits with fields {\"page\": {\"address\", \"function\"}}:",
+    "the preamble, then batches, each address codeword in its frame, idle codewords elsewhere and after each page.",
     "Narrow-band systems of another deviation: `deviation`"
   ],
   "ref": "ITU-R M.584-2 Annex 1",
@@ -21,26 +23,44 @@
     "deviation": {"default": 4500.0, "type": "float", "min": 1000.0, "comment": "Hz either side"}
   },
   "requires": {"baud": "bit_rate", "Fs": "baud*sps", "bw": "2*deviation + 2*baud", "min_samples": "Fs*1088/baud"},
+  "loopback": {"bits": 100, "frames": 3, "fields": {"address": 1234567, "function": 3}},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 512, "window": 0, "clock": false}},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "deviation + 1500"}, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "h": {"expr": "2*deviation/bit_rate"}, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rect/frequency", "sps": {"param": "sps"}},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk"},
-    {"sync": "delimit", "id": "batch", "sequence": "pocsag_sync", "errors": 2, "length": 512},
+    {"code": "surround", "lead": {"word": "0xAAAAAAAA", "bits": 32, "repeat": 18}},
+    {"sync": "delimit", "id": "batch", "sequence": "pocsag_sync", "errors": 2, "length": 512, "keep": true},
+    {"code": "marker", "sequence": "pocsag_sync", "length": 512},
     {"code": "block", "id": "bch", "name": "bch/pocsag"},
     {
       "link": "reassemble",
       "id": "page",
       "unit": 21,
-      "fields": [{"name": "flag", "bits": 1}, {"name": "code", "bits": 20}],
+      "params": ["address", "function"],
+      "fields": [
+        {"name": "flag", "bits": 1, "tx": "0 if i == 0 else 1"},
+        {"name": "code", "bits": 20, "tx": "(address >> 3 << 2 | function) if i == 0 else 0"}
+      ],
       "data": {"from": "1", "bits": "20*flag"},
       "end": "flag == 0 and code == 1003832",
       "first": "flag == 0",
       "set": {"address": "8*(code >> 2) + slot//2", "function": "code & 3"},
       "decoder": "bch/pocsag",
-      "failed": "keep"
+      "failed": "keep",
+      "tx": {
+        "split": 20,
+        "head": true,
+        "fill": {"fields": {"flag": 0, "code": 1003832}},
+        "place": "slot//2 == address % 8",
+        "frame": 336
+      }
     }
   ],
-  "controls": {"batch": {"drive": {"page": {"frame": "frame", "length": 336}}}}
+  "controls": {
+    "batch": {"drive": {"page": {"frame": "frame", "length": 336}}},
+    "page": {"on": "tx", "drive": {"page": {"address": "address", "function": "function"}}}
+  }
 }

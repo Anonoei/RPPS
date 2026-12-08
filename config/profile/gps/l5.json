@@ -6,6 +6,7 @@
     "despread (rpps.sync.PatternTrack), then the message as profile gps/cnav_l5 receives it.",
     "The capture is at sps x 10.23 MHz (20.46 MS/s at 2), the carrier within `doppler` of 0. One satellite a runner"
   ],
+  "receive_only": "the Q5 pilot (its own code and 20-bit Neuman-Hofman code, in quadrature) is not sent",
   "params": {
     "prn": {"default": 1, "type": "int", "min": 1, "max": 63, "comment": "satellite PRN signal number"},
     "sps": {"default": 2, "type": "int", "min": 1, "comment": "samples per chip"},

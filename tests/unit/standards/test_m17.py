@@ -99,3 +99,55 @@ def test_m17(block):
 def test_m17_noise(seed):
     x, *sent = signal(seed, esn0=20)
     check(receive("m17/rf", x, 4800, 10, 3000), *sent)
+
+# ---- the transmitter
+
+def sent(frames, fields):
+    import rpps as rp
+    tx = rp.profile.load("m17/rf").tx()
+    outs = [tx(frames, fields=fields, rate=4800), tx.flush()]
+    assert outs[0].meta.Fs == 48000
+    return np.concatenate([np.asarray(o.data) for o in outs if o is not None])
+
+def alike(x, frames):
+    """x's instantaneous frequency is that of this file's transmission of the frames (preamble to EOT, no quiet)"""
+    ref = fsk(np.concatenate((np.tile([3.0, -3.0], 96), levels(frames), np.tile(levels([field(0x555D, 16)]), 24))),
+              10, 4800, 800.0, rrc(0.5, 10))
+    a, b = (np.angle(v[1:]*np.conj(v[:-1])) for v in (x, ref))
+    lag = int(np.argmax(np.correlate(a, b, "full"))) - (len(b) - 1)
+    assert 0 <= lag and len(a) - lag - len(b) < 100 # (no more than the pulse's tails)
+    a = a[lag:lag + len(b)]
+    assert np.linalg.norm(a - b) < 0.01*np.linalg.norm(b)
+
+def setup(seed):
+    rng = np.random.default_rng(seed)
+    head = bytes(rng.integers(0, 256, 28, dtype=np.uint8))
+    fields = {"dst": int.from_bytes(head[:6], "big"), "src": int.from_bytes(head[6:12], "big"),
+              "type": int.from_bytes(head[12:14], "big"), "meta": head[14:]}
+    return rng, head + m17_crc(head), fields
+
+def test_the_transmitter_sends_the_specifications_stream():
+    """Preamble, link setup frame, stream frames whose LICH carries the link setup a sixth at a time, the EOT"""
+    rng, lsf, lsd = setup(3)
+    voice = [bytes(rng.integers(0, 256, 16, dtype=np.uint8)) for _ in range(14)]
+    frames = [{"lsf": np.zeros(0, bool)}] + [{"stream": np.zeros(0, bool)}]*len(voice)
+    fields = [{"fs": {"word": "lsf"}, "lsf": lsd}] + [
+        {"fs": {"word": "stream"}, "lsd": lsd, "stream": {"fn": k, "eos": int(k == len(voice) - 1), "stream": v}}
+        for k, v in enumerate(voice)]
+    x = sent(frames, fields)
+    alike(x, [lsf_frame(lsf)] + stream_frames(lsf, voice))
+    msgs = receive("m17/rf", np.concatenate((np.zeros(999, np.complex64), x)), 4800, 10)
+    assert [bytes(m.fields["stream"]) for m in msgs if m.kind == "stream"] == voice
+    assert [m.crc_ok for m in msgs if m.kind == "lich"] == [True, True]
+
+def test_the_transmitter_sends_the_specifications_packet():
+    """The packet and its CRC in 25-byte chunks, the last's count its bytes"""
+    rng, lsf, lsd = setup(4)
+    packet = bytes(rng.integers(0, 256, 61, dtype=np.uint8))
+    bits = np.unpackbits(np.frombuffer(packet, np.uint8)).astype(bool)
+    frames = [{"lsf": np.zeros(0, bool)}, {"packet": bits}] + [{"packet": np.zeros(0, bool)}]*2
+    fields = [{"fs": {"word": "lsf"}, "lsf": lsd}] + [{"fs": {"word": "packet"}}]*3
+    x = sent(frames, fields)
+    alike(x, [lsf_frame(lsf)] + packet_frames(packet))
+    msgs = receive("m17/rf", np.concatenate((np.zeros(999, np.complex64), x)), 4800, 10)
+    assert [(m.crc_ok, m.payload) for m in msgs if m.kind == "packet"] == [(True, packet)]

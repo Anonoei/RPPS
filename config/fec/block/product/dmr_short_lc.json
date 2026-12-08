@@ -1,0 +1,12 @@
+{
+  "type": "product",
+  "comment": [
+    "DMR short LC BPTC (ETSI TS 102 361-1 V2.6.1 B.2.3): the 28 LC bits and the 8-bit CRC in a 3 x 12 matrix, rows",
+    "Hamming (17,12,3), and a fourth row of even parity down each column.",
+    "Interleaving is interleave/block/dmr_short_lc"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 B.2.3, figures B.5, B.6",
+  "tags": ["dmr"],
+  "rows": "hamming/dmr_17_12",
+  "cols": "linear/parity_4_3"
+}

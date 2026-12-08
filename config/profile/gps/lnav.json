@@ -36,5 +36,26 @@
     },
     {"code": "words", "name": "gps_lnav"},
     {"link": "header", "name": "gps_lnav_subframe"}
-  ]
+  ],
+  "controls": {
+    "header": {
+      "on": "tx",
+      "frame": 192,
+      "drive": {
+        "header": {
+          "preamble": "preamble",
+          "tlm_message": "tlm_message",
+          "integrity": "integrity",
+          "reserved": "reserved",
+          "tow": "tow",
+          "alert": "alert",
+          "anti_spoof": "anti_spoof",
+          "subframe": "subframe"
+        }
+      },
+      "comment": [
+        "transmitting, each subframe's telemetry and handover words (the preamble 0x8B unless given), over 192 bits"
+      ]
+    }
+  }
 }

@@ -89,7 +89,7 @@ def _mpower(m, rep, ctx):
         offset = sync.phase.offset_of(c, order) if c is not None else 0.0
     return sync.phase.MPower(order, offset, m.get("window", 1e-3), m.get("min_symbols", 1024), m.get("bw", 0.25),
                              m.get("gate", 3.0), m.get("relock", 4), m.get("name", "carrier"),
-                             m.get("acquire", 16384), m.get("group", 16))
+                             m.get("acquire", 16384), m.get("group", 16), m.get("max_frequency"))
 
 @register_sync_method("carrier", "costas")
 def _costas(m, rep, ctx):
@@ -700,7 +700,8 @@ declare_methods("carrier",
     mpower={"order": "int the power", "offset": "float the constellation's angle in it",
     "constellation": "str the definition `offset` comes from", "shape": "str or a generated shape",
     **WINDOW, "bw": BW, "gate": GATE, "relock": "int windows off before it acquires again", "name": NAME,
-    "acquire": "int symbols the acquisition searches", "group": "int windows a batch"},
+    "acquire": "int symbols the acquisition searches", "group": "int windows a batch",
+    "max_frequency": "float the acquisition's search, cycles per symbol"},
     dd={"constellation": "str! the points decided on", "window": "int symbols a window", "bw": BW, "name": NAME},
     pilots={**LAYOUT, "data": "int data symbols a frame", "pilots": "any whether the layout's pilots are sent",
     "lead": "float a position before the payload where the phase is 0", "name": NAME, "repeat": "bool the layout repeats",

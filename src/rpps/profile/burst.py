@@ -154,6 +154,7 @@ class BurstTxRunner:
         self.entry = entry # The controls entry of the burst step: a plan's fields of the burst's window drive its steps
         self.last = None
         self.bursts = 0
+        self.rate = None # (a frame of branches: items a second, as rpps.profile.branch_tx takes it)
         burst_tx.reset()
 
     @property
@@ -172,9 +173,11 @@ class BurstTxRunner:
     def __repr__(self):
         return f"<BurstTxRunner {self.name}: per burst | {self.burst_tx} | {self.pre!r}>"
 
-    def __call__(self, data, fields=None, at=None, freq=None, flush=False):
+    def __call__(self, data, fields=None, at=None, freq=None, flush=False, rate=None):
         from ..base.data import DataBlock
-        if isinstance(data, DataBlock):
+        if rate is not None:
+            self.rate = float(rate)
+        if isinstance(data, (DataBlock, dict)):
             self._send(data, fields, at, freq)
         else:
             data = list(data)
@@ -192,6 +195,8 @@ class BurstTxRunner:
 
     def _send(self, data, fields, at, freq):
         from ..base.data import DataBlock
+        if isinstance(data, dict): # Steps after the burst step that end in branches: a frame of {branch: bits} a burst
+            return self._send_branches(data, fields, at, freq)
         if not isinstance(data, DataBlock):
             raise TypeError(f"{self.name}: a burst is a Data block (rp.Data(bits, Fs=..., sps=...)), not {type(data).__name__}")
         d = data.derive(data.data, data.CAT, data.DT, rep=data.REP) # A stream of its own, ended: the burst goes out whole
@@ -213,6 +218,20 @@ class BurstTxRunner:
             run.inject(self.entry, {**w.fields(self.burst_tx.plan), **(fields or {})}, d.meta.pos, ("burst", self.bursts))
         out = run(d, fields=fields)
         if w is not None: # The plan's burst start is its first symbol's: the samples before it (a pulse's tail) go earlier
+            at -= out.meta.delay or 0.0
+        self.burst_tx.add(out, at, freq)
+        self.last = run
+        self.bursts += 1
+
+    def _send_branches(self, frame, fields, at, freq):
+        if self.rate is None:
+            raise ValueError(f"{self.name}: rate= the items a second of a burst's frame (its branch step's)")
+        w = None
+        if at is None and freq is None and hasattr(self.burst_tx, "where"):
+            at, freq, w = self.burst_tx.where(fields)
+        run = self.make_post()
+        out = run(frame, fields=fields, rate=self.rate, flush=True)
+        if w is not None:
             at -= out.meta.delay or 0.0
         self.burst_tx.add(out, at, freq)
         self.last = run

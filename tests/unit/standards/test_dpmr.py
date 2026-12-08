@@ -77,3 +77,54 @@ def test_dpmr(block):
 def test_dpmr_noise(seed):
     x, *sent = signal(seed, esn0=18)
     check(receive("dpmr/fdma", x, 2400, 10, 3000), *sent)
+
+# ---- the transmitter
+
+def test_the_transmitter_sends_the_specifications_frames():
+    """Preamble, header frame (its copies, colour code), payload frames (control channels with the identity halves,
+    payloads, colour code), end frame: what this file's transmitter sends, sample by sample"""
+    import rpps as rp
+    rng = np.random.default_rng(7)
+    r = lambda n: rng.integers(0, 2, n).astype(np.uint8)
+    called, own, cc = 0x123456, 0xABCDEF, r(24)
+    info = dict(type=0, called=called, own=own, mode=5, version=1, format=2, emergency=0, pm=1, mi=0x2A5)
+    header = np.concatenate([field(info[k], n) for k, n in (("type", 4), ("called", 24), ("own", 24), ("mode", 3),
+                             ("version", 2), ("format", 2), ("emergency", 1), ("pm", 1), ("mi", 11))])
+    crc8 = crc(header, 8, 0x07, 0xFF)
+    hi = coded(header, 8, 0xFF, 0x07)
+    halves = (called >> 12, called & 0xFFF, own >> 12, own & 0xFFF)
+    cchs = [dict(fn=fn, id=halves[fn], mode=0, version=0, format=1, emergency=0, reserved=0,
+                 slow_data=int(rng.integers(0, 1 << 18))) for fn in range(4)]
+    infos = [np.concatenate((field(c["fn"], 2), field(c["id"], 12), field(0, 3), field(0, 2), field(1, 2), field(0, 2),
+                             field(c["slow_data"], 18))) for c in cchs]
+    payloads = [r(576) for _ in range(2)]
+    end = np.concatenate((field(0, 2), field(1, 2), field(3, 4), field(17, 5), field(0, 4)))
+    two = coded(end, il=False)
+    want = [np.concatenate((FS1, hi, cc, hi))]
+    want += [np.concatenate((FS2, coded(infos[fn]), p[:288], cc, coded(infos[fn + 1]), p[288:]))
+             for fn, p in zip((0, 2), payloads)]
+    want.append(np.concatenate((FS3, scramble(np.concatenate((two, two))))))
+    bits = np.concatenate(want)
+    levels = np.array([LEVEL[tuple(map(int, q))] for q in np.concatenate((np.tile(field(0x5F, 8), 9), bits)).reshape(-1, 2)],
+                      float)
+    ref = fsk(levels, 10, 2400, 350.0, rrc(0.2, 10, span=25)) # (the pulse as long as the profile's)
+    cc_f = {"cc": int("".join(map(str, cc)), 2)}
+    frames = [{"header": np.zeros(0, bool), "header_cc": np.zeros(0, bool)}]
+    each = [{"fs": {"word": "header"}, "header": [{**info, "crc8": crc8}]*2, "header_cc": cc_f}]
+    for k, p in enumerate(payloads):
+        frames.append({"payload": p.astype(bool)})
+        each.append({"fs": {"word": "superframe"}, "cch": cchs[2*k:2*k + 2], "cc": cc_f})
+    frames.append({"end": np.zeros(0, bool)})
+    each.append({"fs": {"word": "end"}, "end": [{"end_type": 0, "arq": 1, "tx_wait": 3, "status": 17}]*2})
+    tx = rp.profile.load("dpmr/fdma").tx()
+    outs = [tx(frames, fields=each, rate=2400), tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in outs if o is not None])
+    a, b = (np.angle(v[1:]*np.conj(v[:-1])) for v in (x, ref))
+    lag = int(np.argmax(np.correlate(a, b, "full"))) - (len(b) - 1) # (the pulse's delay)
+    assert 0 <= lag and len(a) - lag - len(b) <= 260
+    assert np.linalg.norm(a[lag:lag + len(b)] - b) < 0.02*np.linalg.norm(b)
+    msgs = receive("dpmr/fdma", np.concatenate((np.zeros(999, np.complex64), x, np.zeros(2400, np.complex64))), 2400, 10)
+    assert [bytes(m.payload) for m in msgs if m.kind == "payload"] == \
+           [np.packbits(p[a:a + 288]).tobytes() for p in payloads for a in (0, 288)]
+    assert [m.fields["cc"] for m in msgs if m.kind in ("cc", "header_cc")] == [cc_f["cc"]]*3
+    assert [(m.fields["called"], m.fields["own"]) for m in msgs if m.kind == "ids"] == [(called, own)]

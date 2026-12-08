@@ -44,7 +44,7 @@ class ChangeControl:
         self._last = {} # {(header, step, parameter): value} an "on_change" entry drove last
         self._fresh = []
         self._retired = [] # Operators a restart replaced, whose state is still to be dropped
-        self.next_frame, self._sched, self._queue = None, 0, []
+        self._framing = {} # {framer's header: {"next", "sched", "queue", "counted"}}
 
     def _header_slot(self, entry):
         return self.step_slots[entry.header][-1]
@@ -226,7 +226,7 @@ class ChangeControl:
         while len(self._logent) > settings.runner.KEYS:
             self._logent.popitem(last=False)
         _control.of(self._stream).log.append(entry_log)
-        entry = self.entries.get(step) if origin >= 0 else self.framer
+        entry = self.entries.get(step)
         if entry is None:
             return
         group = (origin, at if group is None else group)
@@ -270,8 +270,14 @@ class ChangeControl:
             for i in self.step_slots.get(sid, []):
                 if i == origin or (origin >= 0 and self.slots[i].step is self.slots[origin].step):
                     continue # A step never drives itself
-                if self.direction == "tx" and ((origin < 0 and i > h) or (origin >= 0 and i < origin)):
-                    continue # Transmitting, the runner drives up to the header, the header what follows
+                if self.direction == "tx" and origin >= 0 and i < origin:
+                    continue # Transmitting, the runner drives up to the header, the header what follows (but for the
+                if self.direction == "tx" and origin < 0 and i > h: # framer's own fields the header hasn't: a PID)
+                    own = set(getattr(self.slots[h].op, "values", ()))
+                    ps = {p: v for p, v in ps.items()
+                          if (nm := _ctl.source_names(entry.drive[sid][p])) and nm <= set(fields) and not nm & own}
+                    if not ps:
+                        continue
                 params[i] = dict(ps)
         if not params or not self._news(entry, params):
             return None
@@ -279,8 +285,9 @@ class ChangeControl:
         ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(fields), origin, at, params, entry.header
         self._seq += 1
         ch.seq = self._seq
-        ch.fwd = {i for i in params if i > origin}
-        ch.hop, ch.pos = origin + 1, (at if origin < 0 else out)
+        first = self.framers[entry.header] if origin < 0 else origin + 1 # (a framer's: where its frames are counted)
+        ch.fwd = {i for i in params if i >= first}
+        ch.hop, ch.pos = first, (at if origin < 0 else out)
         if ch.fwd and ch.pos is None:
             ch.fwd = set() # The publisher said none of its output is affected
         ch.group = group
@@ -362,31 +369,35 @@ class ChangeControl:
         if r is not None and r != slot.map.rate_at(pos):
             slot.map.add(int(round(pos)), slot.map.fwd(pos), r)
 
-    def _frames(self, data, fields):
-        entry = self.framer
+    def _frames(self, entry, data, fields):
+        """A framer's frames over a block its first step reads: each frame's fields published at its start"""
+        st = self._framing.setdefault(entry.header, {"next": None, "sched": 0, "queue": [], "counted": 0})
         if isinstance(fields, (list, tuple)):
-            self._queue += [dict(f) for f in fields]
+            st["queue"] += [dict(f) for f in fields]
             fields = None
         start, end = data.meta.pos, data.meta.pos + len(data)
-        if self.next_frame is None:
-            self.next_frame = start
-        if entry.frame is None: # One frame per call
-            if len(data):
-                self._accept(-1, self._next_fields(entry, fields), start, start, None, entry.header)
-                self.next_frame = end
+        if st["next"] is None:
+            st["next"] = start
+        if entry.frame in (None, "call"): # One frame per call (with no data, given fields: a frame of them alone)
+            if len(data) or fields:
+                self._accept(-1, self._next_fields(entry, st, fields), start, start, None, entry.header)
+                st["next"] = end
             return
-        while self.next_frame < end:
-            f = self._next_fields(entry, fields)
-            self._accept(-1, f, self.next_frame, self.next_frame, None, entry.header)
-            self.next_frame += entry.frame_items(f)
+        while st["next"] < end:
+            f = self._next_fields(entry, st, fields)
+            self._accept(-1, f, st["next"], st["next"], None, entry.header)
+            st["next"] += entry.frame_items(f)
 
-    def _next_fields(self, entry, fields):
+    @staticmethod
+    def _next_fields(entry, st, fields):
         f = {k: v for k, v in entry.defaults.items() if v is not None}
+        f.update({k: st["counted"] % m for k, m in entry.counts.items()})
+        st["counted"] += 1
         if entry.schedule:
-            f.update(entry.schedule[self._sched % len(entry.schedule)])
-            self._sched += 1
-        if self._queue:
-            f.update(self._queue.pop(0))
+            f.update(entry.schedule[st["sched"] % len(entry.schedule)])
+            st["sched"] += 1
+        if st["queue"]:
+            f.update(st["queue"].pop(0))
         elif fields:
             f.update(fields)
         return f

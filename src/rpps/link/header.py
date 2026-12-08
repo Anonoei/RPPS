@@ -37,6 +37,8 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
      "payload_valid": "length == bytes",                   an expression over the fields, the payload's fields and "with"'s numbers, held
                                                           by a good frame: a payload that says what the header cannot (a length
                                                           field the profile tried, with no FCS to say which)
+     "trailer": 6,                                        transmitting, zero bits after the frame (802.11's tail); a
+                                                          `pad_to` control pads them on to a multiple (its symbols)
      "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16},   transmit: sent before the header (in `order`); "sequence": a
                                                           word definition of any length, its bits as they are (after the rest)
      "framed": true,                                      frames of `length` bits (a controlled parameter: DVB-S2 Kbch),
@@ -84,6 +86,8 @@ from ..base.rpps import Pipe, FRAME, failed_of
 from ..base.types import Category, Rep
 from ..errors import ConfigError
 from ..base.control import publish, anchor, emit
+
+FIRST = object() # (the start at the stream's start: truthy)
 
 class Header(Pipe):
     STREAM_FLAGS = ("_start",)
@@ -168,8 +172,9 @@ class Header(Pipe):
         self.select = None # {field: value}: the frames kept (see the module)
         self.where = None  # (expression, values): the frames it holds for are kept
         self.publishes = frozenset() # What more it publishes receiving: "failed", "payload" (see the module)
-        self._start = True
-        self.CONTROLS = {"frame": "live", "length": "live", **{f["name"]: "live" for f in self.fields}}
+        self._start = FIRST
+        self.trailer, self.pad_to = 0, None # Transmitting: zeros after the frame, then to a multiple of pad_to bits
+        self.CONTROLS = {"frame": "live", "length": "live", "pad_to": "live", **{f["name"]: "live" for f in self.fields}}
 
     def __str__(self):
         return f"Header:{self.name}"
@@ -186,13 +191,18 @@ class Header(Pipe):
 
     # ---- control
 
-    def control(self, frame=None, length=None, **fields):
-        """A frame starts here (receive and transmit); length: its bits, framed; fields: transmit values"""
+    def control(self, frame=None, length=None, pad_to=None, **fields):
+        """A frame starts here (receive and transmit); length: its bits, framed; pad_to: transmitting, the frame and its
+        trailer padded with zeros to a multiple of this; fields: transmit values"""
+        if length is not None and "length" in self.values and not self.framed: # (a field of that name: 802.11's SIGNAL)
+            fields["length"], length = length, None
         unknown = set(fields) - set(self.values)
         if unknown:
             raise ConfigError(f"header {self.name}: no field {sorted(unknown)}")
         if length is not None:
             self.length = int(length)
+        if pad_to is not None:
+            self.pad_to = int(pad_to)
         self.values = {**self.values, **{k: v for k, v in fields.items() if v is not None}}
         self._start = True
 
@@ -324,6 +334,10 @@ class Header(Pipe):
         for f in self.fields:
             if "tx" in f:
                 v[f["name"]] = int(_config.evaluate(f["tx"], {**v, "bits": nbits}, f"header {self.name}"))
+                w = f.get("bits")
+                if isinstance(w, int) and not 0 <= v[f["name"]] < 1 << w:
+                    raise ValueError(f"header {self.name}: a payload of {nbits} bits makes {f['name']} "
+                                     f"{v[f['name']]}, more than its {w} bits hold")
         return v
 
     def payload_bits(self, fields):
@@ -578,14 +592,17 @@ class Header(Pipe):
             tail = np.zeros(0, bool) if not self.frame_fcs(v) else self._masked(self.fcs.field(covered), v)
             anchor(data.meta, self, at, n_out)
             publish(data.meta, self, {**v, "bits": len(payload)}, at=at, out=n_out + len(head), span=len(payload))
+            if self.trailer or self.pad_to: # (zeros after the frame: a tail, then to a whole number of units)
+                n = len(hdr) + len(payload) + len(tail) + len(pad) + self.trailer
+                pad = np.concatenate((pad, np.zeros(self.trailer + (-n % self.pad_to if self.pad_to else 0), bool)))
             whole = len(hdr) + len(payload) + len(tail) + len(pad)
             publish(data.meta, self, {"frame_bits": whole}, at=at, out=n_out + len(self.preamble), span=None, group=at) # (no end: the next frame start ends it)
             out.append(np.concatenate((head, self._white(payload, 0), tail, pad)))
             n_out += len(head) + len(payload) + len(tail) + len(pad)
         # One frame per call, from a frame start: no frame length, or one that leaves a payload no room
         if not self.framed or not self.length or self.length == self.header_bits + self.fcs_bits:
-            if self._start or len(x):
-                self._start = False
+            if len(x) or (self._start and (self._start is not FIRST or data.flush)): # (an empty block makes a frame of
+                self._start = False # fields alone where a control starts one, or the stream ends: at its start, it waits)
                 frame(x, pos)
         else:
             if self._start:
@@ -616,6 +633,7 @@ class Header(Pipe):
                    obj.get("groups"), obj.get("whiten"))
         h.valid, h.valid_with = obj.get("valid"), dict(obj.get("with") or {})
         h.pvalid = obj.get("payload_valid")
+        h.trailer = int(obj.get("trailer", 0)) # Transmitting: zeros after the frame (a tail)
         if obj.get("length") is not None: # A framed header's frame length until a control says another
             if not h.framed:
                 raise ConfigError(f"header {name}: `length` is the frame length of a framed header (\"framed\": true)")

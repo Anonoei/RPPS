@@ -168,7 +168,12 @@ def test_representations():
     with pytest.raises(StreamError):
         llr + rp.wave.CPMDemod("fsk/msk")
     with pytest.raises(StreamError):
+        rp.Data(np.zeros(64, np.complex64), Fs=8.0, sps=8) + rp.wave.CPM("fsk/msk")
+    with pytest.raises(ValueError, match="symbols"): # (a binary modulation's symbols are +1 and -1)
         rp.Data(np.zeros(8, np.complex64), sps=1) + rp.wave.CPM("fsk/msk")
+    bits = np.random.default_rng(0).integers(0, 2, 40).astype(bool)
+    sym = rp.Data(np.where(bits, -1, 1).astype(np.complex64), Fs=1.0, sps=1, flush=True) + rp.wave.CPM("fsk/msk")
+    assert np.array_equal(sym.data, (rp.Data(bits, Fs=1.0, flush=True) + rp.wave.CPM("fsk/msk")).data)
 
 # ---- the receiver
 
@@ -242,6 +247,24 @@ def test_comes_back_after_a_dropout(name):
     llr, _ = run(x, 8, rp.wave.CPMDemod(mod, offset=0))
     tail = len(b)*2//3
     assert np.sum((llr[tail:len(b) - 16] < 0) != b[tail:len(b) - 16]) < 10
+
+@pytest.mark.kernels
+@pytest.mark.parametrize("lead", [256, 301, 384])
+def test_a_signal_that_begins_part_way_through_the_first_window(lead):
+    """Noise, then ARTM CPM part way into the first search's 512 symbols: what the noise made the search choose (a
+    frequency the trellis follows by slipping symbols, the other symbol of the period first) is searched again when the
+    signal arrives"""
+    mod = load("multih/artm")
+    b = bits_of(12, 4000*mod.bits_per_symbol)
+    x = received(mod, b, 8, 20.0, seed=4, delay=0.0)
+    rng = np.random.default_rng(5)
+    s = np.sqrt(8/mod.bits_per_symbol/2/10**(20.0/10))
+    noise = (s*(rng.standard_normal(lead*8) + 1j*rng.standard_normal(lead*8))).astype(np.complex64)
+    llr, last = run(np.concatenate((noise, x)), 8, rp.wave.CPMDemod(mod))
+    got = llr[lead*mod.bits_per_symbol:] < 0
+    skip = 1024*mod.bits_per_symbol # (the first windows: what was decoded before the search ran again)
+    assert errors(got, b, mod, skip=skip, shifts=[0]) == 0
+    assert last.stream.est["cpm"]["fit"] > 0.95
 
 # ---- soft output into a decoder
 

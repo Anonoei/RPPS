@@ -1,0 +1,11 @@
+{
+  "type": "link",
+  "comment": "A dPMR colour code, 24 bits as sent (12 symbols: the channel's code)",
+  "ref": "ETSI TS 102 658 V2.6.1 5",
+  "tags": ["dpmr"],
+  "order": "msb",
+  "fields": [{"name": "cc", "bits": 24}],
+  "payload": "0",
+  "framed": true,
+  "length": 24
+}

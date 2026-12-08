@@ -7,7 +7,8 @@
     "the frame after its type through a rate-one convolutional code, X^2 + 1 and X^2 + X + 1):",
     "each class of length and each transmission is tried, and the one whose CRC and frame type agree gives the packet.",
     "The MAC is shown, not checked (it needs the device's key).",
-    "Each frame is a message carrying the device ID, the sequence number and the payload. Receive only.",
+    "Each frame is a message carrying the device ID, the sequence number and the payload.",
+    "Transmitting sends the first hypothesis: a class A first transmission (an 8-byte packet, no payload).",
     "The capture is one 100 Hz or 600 Hz channel at `sps` samples per symbol:",
     "find the carrier first (`rpps monitor` cuts one out), its frequency offset is estimated here"
   ],
@@ -23,6 +24,7 @@
     }
   },
   "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "rate*2", "min_bw": "bw/4", "min_samples": "Fs*0.2"},
+  "loopback": {"bytes": 8, "frames": 3},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.75*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
     {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.1, "max_s": 3.0, "gap_s": 0.05, "lead": 24},

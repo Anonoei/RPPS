@@ -149,3 +149,26 @@ def test_noise_before_and_after_and_a_clock_off():
         msgs, _ = receive(np.asarray(y.data))
         good = [m for m in msgs if m.crc_ok]
         check(good)
+
+# ---- the transmitter
+
+def sent(pages, rate=1200):
+    """The profile's transmission of the pages, one a call ({"address", "function"} its fields)"""
+    tx, st, out = rp.profile.load("pocsag/paging", bit_rate=rate).tx(), None, []
+    for address, function, groups in pages + [(None, None, [])]:
+        bits = np.array([b for g in groups for b in g], bool) if address is not None else np.zeros(0, bool)
+        d = rp.Data(bits, Fs=rate, sps=1, stream=st, flush=address is None)
+        st = d.stream
+        y = tx(d, fields={"address": address, "function": function} if address is not None else None)
+        out.append(np.asarray(y.data))
+    return np.concatenate(out)
+
+@pytest.mark.parametrize("rate", [512, 2400])
+def test_the_transmitter_sends_the_recommendations_batches(rate):
+    """Preamble, batches of sync and codewords, each address codeword in its frame (a tone-only page too), an idle after
+    each page and to the batch's end: what this file's transmitter sends, sample by sample"""
+    x, ref = sent(PAGES, rate), modulate(stream(batches(PAGES)), rate, tail=0)
+    a, b = (np.angle(v[1:]*np.conj(v[:-1])) for v in (x, ref))
+    assert 0 <= len(a) - len(b) <= 32 and np.abs(a[:len(b)] - b).max() < 0.02
+    msgs, _ = receive(np.concatenate((x, np.zeros(64*32, np.complex64))), rate=rate)
+    check(msgs)

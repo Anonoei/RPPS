@@ -59,6 +59,16 @@ class ShapingRRC(ShapingFilter):
         taps = _default_taps(sps) if taps is None else int(taps)
         self.pulse = gain/sps*rrc_pulse(_centred(taps, sps), beta)
 
+def inverse_sinc(pulse, sps, band):
+    """The pulse with x / sin x over |f| < band symbol rates (the rest as it is), its length kept: a transmit filter that
+    makes up for the receiver's integration over a symbol (NXDN's)"""
+    pulse = np.asarray(pulse, np.float64)
+    n = max(4096, 1 << int(np.ceil(np.log2(8*len(pulse)))))
+    f = np.fft.fftfreq(n, 1/sps)
+    spec = np.fft.fft(np.roll(np.pad(pulse, (0, n - len(pulse))), -(len(pulse)//2)))
+    h = np.fft.fftshift(np.fft.ifft(spec/np.where(np.abs(f) < band, np.sinc(f), 1.0)).real)
+    return h[n//2 - len(pulse)//2:n//2 - len(pulse)//2 + len(pulse)]
+
 class ShapingRC(ShapingFilter):
     def __init__(self, taps, sps, beta=0.35, gain=1.0):
         """Raised Cosine shaping

@@ -30,6 +30,11 @@ def test_round_trip_and_blocks(name, k):
     x = np.random.default_rng(1).integers(0, 2, k*80).astype(bool)
     sent = np.asarray((rp.Data(x, Fs=1, sps=1)*code).data)
     back = rp.Data(sent, Fs=1, sps=1)/code
+    if name == "gps_lnav": # (words 2 and 10 of every ten end in the bits the encoder solves for: not the data's)
+        mine = np.zeros((80, k), bool)
+        mine[1::10, 22:] = mine[9::10, 22:] = True
+        x = np.where(mine.reshape(-1), back.data, x)
+        assert not np.asarray(sent).reshape(80, 30)[1::10, 28:].any() and not np.asarray(sent).reshape(80, 30)[9::10, 28:].any()
     assert np.array_equal(back.data, x) and not back.errors.any() and back.failed is None
     assert np.array_equal(blocks(code, x, "*", 2)[0], sent)
     got, errors = blocks(code, sent, "/", 3)

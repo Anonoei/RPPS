@@ -6,7 +6,7 @@
     "CADUs (marker, a randomized block of four interleaved RS(255,223) codewords in the conventional basis) holding",
     "AOS frames with a 2-byte insert zone and M_PDU space packets (the imager on virtual channel 5).",
     "The carrier's quarter turns are put right by the puncture sync (the code's pairs) and the marker's sense.",
-    "As SatDump decodes it; there is no public specification here. Receive only (its packet step)"
+    "As SatDump decodes it; there is no public specification here. Transmits as ccsds/aos_packets"
   ],
   "ref": "SatDump pipelines/Meteor-M, meteor_lrpt_decoder; CCSDS 131.0-B-5, 732.0-B-4",
   "params": {

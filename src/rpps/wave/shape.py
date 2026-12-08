@@ -17,13 +17,24 @@ from ..signal.filters.filter import FIR
 from ..signal.sample.up import Interpolate
 
 class Shape(Interpolate):
-    """Symbols to `sps` samples a symbol, each carrying `pulse` (an FIR stage, a pulse definition)"""
-    __slots__ = ()
-    def __init__(self, sps, pulse):
+    """Symbols to `sps` samples a symbol, each carrying `pulse` (an FIR stage, a pulse definition)
+
+    held: the pulse scaled so that a level held for symbols comes out as it is (its taps summing to sps), as a frequency
+    pulse is: a symbol pulse (root-raised-cosine) that filters an FSK's levels before FM (M17, C4FM), where the level is
+    the deviation sent. Otherwise a symbol pulse keeps its unit energy"""
+    __slots__ = ("held",)
+    def __init__(self, sps, pulse, held=False):
         super().__init__(int(sps), pulse)
+        self.held = bool(held)
 
     def __str__(self):
-        return f"Shape({self.ratio}, {self.filt})"
+        return f"Shape({self.ratio}, {self.filt}{', held' if self.held else ''})"
+
+    def new_state(self, meta):
+        st = super().new_state(meta)
+        if self.held:
+            st.phases = st.phases*(self.ratio/st.phases.sum())
+        return st
 
 class Matched(FIR):
     """The matched filter of `pulse` (an FIR stage): its taps reversed and conjugated, divided by sum |h|^2 when `unit`

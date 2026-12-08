@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.ccsds import impair, receive, aos_frames, transmit_frames
+from support.ccsds import impair, receive, aos_frames, transmit_frames, space_packet
 
 def link(name, frames=12, seed=0, **params):
     """(waveform, frames, packets) of a profile's own frame size"""
@@ -27,6 +27,53 @@ def test_round_trip(name, esn0):
         w, sent, packets = link(name, seed=seed)
         x = impair(w.data, w.sps, esn0, cfo=0.001, phase=0.4 + 1.7*seed, tau=0.7*seed, seed=seed)
         check(receive(rp.profile.load(name), x, w.Fs, w.sps), sent, packets)
+
+def send(p, stream, cuts=None, **fields):
+    """The bytes of a packet stream through the profile's whole transmit side, in blocks of the `cuts` lengths (bits)"""
+    bits = np.unpackbits(np.frombuffer(stream, np.uint8)).astype(bool)
+    tx, st, i, ys = p.tx(), None, 0, []
+    for n in [*(cuts or ()), len(bits)]:
+        n = min(n, len(bits) - i)
+        d = rp.Data(bits[i:i + n], Fs=4e6, sps=1, flush=i + n >= len(bits), stream=st)
+        st, i = d.stream, i + n
+        ys.append(tx(d, fields=fields))
+        if i >= len(bits):
+            return ys[-1].derive(np.concatenate([y.data for y in ys]), ys[-1].CAT, ys[-1].DT)
+
+@pytest.mark.parametrize("name", ["ccsds/aos_packets", "goes/hrit", "goes/lrit", "meteor/lrpt", "meteor/lrpt_oqpsk"])
+def test_the_transmitter_packs_space_packets_as_the_standard_does(name):
+    """A stream of space packets transmitted: the AOS frames of CCSDS 732.0-B-4 (the M_PDU's first header pointer, the
+    frame count), however the stream is cut"""
+    meteor = name.startswith("meteor")
+    size, insert = (892 if meteor or name.startswith("goes") else 1115), (2 if meteor else 0)
+    frames, _ = aos_frames(np.random.default_rng(7), 5, size, insert=insert, first=0)
+    stream = b"".join(f[6 + insert + 2:] for f in frames)
+    p = rp.profile.load(name)
+    want = transmit_frames(p, frames).data
+    for cuts in (None, (5, 3000, 1, 0, 20000)):
+        assert np.array_equal(send(p, stream, cuts, vcid=5, scid=0x5A).data, want)
+
+def test_the_last_frame_is_filled_with_an_idle_packet():
+    rng = np.random.default_rng(8)
+    packets = [space_packet(rng, 64, k, int(rng.integers(20, 700))) for k in range(9)]
+    p = rp.profile.load("ccsds/aos_packets")
+    w = send(p, b"".join(packets), vcid=5, scid=0x5A)
+    got = receive(p, impair(w.data, w.sps, phase=1.0), w.Fs, w.sps)
+    assert [m.payload for m in got if m.kind == "space"] == packets
+    aos = [m for m in got if m.kind == "aos"]
+    assert [m.fields["vc_count"] for m in aos] == list(range(len(aos)))
+    fill = aos[-1].payload[2 + (sum(map(len, packets)) - (len(aos) - 1)*1107):]
+    assert fill[:2] == bytes([0x07, 0xFF]) and fill[4:6] == (len(fill) - 7).to_bytes(2, "big") # apid 2047, its length
+
+@pytest.mark.parametrize("seed", range(4))
+def test_meteor_oqpsk_takes_the_carrier_not_the_staggers_line(seed):
+    """Offset QPSK's 4th power has a line at half the sample rate too: whatever the data, the carrier is taken"""
+    rng = np.random.default_rng(seed)
+    w = rp.profile.load("meteor/lrpt_oqpsk").tx()(rp.Data(rng.integers(0, 256, 12000).astype(np.uint8), Fs=72e3, sps=1,
+                                                          flush=True))
+    got = [receive(rp.profile.load("meteor/lrpt_oqpsk", quadrature=q), impair(w.data, w.sps, lead=2048), w.Fs, w.sps)
+           for q in (0, 1)]
+    assert max(sum(m.kind == "aos" for m in g) for g in got) == 14
 
 @pytest.mark.parametrize("phase", [0.0, 0.4, 1.2, 2.0, 2.8, 3.6, 4.4, 5.2])
 def test_meteor_oqpsk(phase):

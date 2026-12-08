@@ -1,0 +1,8 @@
+{
+  "type": "linear",
+  "comment": "Single even parity: three bits and their sum mod 2 (the columns of DMR's short LC BPTC)",
+  "ref": "ETSI TS 102 361-1 V2.6.1 B.2.3",
+  "n": 4,
+  "k": 3,
+  "p": [[1], [1], [1]]
+}
