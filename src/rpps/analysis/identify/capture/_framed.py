@@ -401,7 +401,9 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
         return _ranked(out, synced)
     # Cut at the bandwidth's edges: a receiver with no filter of its own (pulse position) loses frames to a gentle skirt,
     # which lets in noise that folds back when it is resampled
-    bank = signal.FFTBank(Fs, [(where[k][0], k[0]) for k in keys], guard=1.0, transition=settings.framed.EDGE)
+    # (its length from every band of the box, run or given: a band's samples are then the same however many are left)
+    bank = signal.FFTBank(Fs, [(where[k][0], k[0]) for k in keys], guard=1.0, transition=settings.framed.EDGE,
+                          n=signal.FFTBank.size(Fs, [k[0] for k in where], transition=settings.framed.EDGE))
     n = max(need for _, need in keys)
     channels = [np.concatenate((a, b)) for a, b in zip(bank.step(x[:n]), bank.flush())]
     made, inputs = None, None # The latest inputs made: candidates of one family, side by side, take the same ones

@@ -15,9 +15,10 @@ from ._verify import _Shipped, _named
 
 @sharing() # (the profiles a search loads share their codes)
 def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18, max_blocks=None,
-             jobs=1, hint=None, prepared=False, budget=None, fan_out=None):
+             jobs=1, hint=None, prepared=False, budget=None, fan_out=None, bank_n=None):
     """`profile`, the reading in blocks. prepared: what a worker of `_parallel` is given, the signals as `_prepare` made them
-    (merged, refitted). fan_out: what profiles them in `jobs` processes (_jobs._parallel)"""
+    (merged, refitted), and bank_n, the channel bank's length all of them take (`bank_length`). fan_out: what profiles them
+    in `jobs` processes (_jobs._parallel)"""
     sv, picked = _choose(source, signals, freq, survey)
     index = {id(s): i for i, s in enumerate(sv)}
     cap = max(blocks, max_blocks if max_blocks is not None else 8*blocks)
@@ -36,8 +37,16 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
     else:
         events.emit("trying", "fitting the survey's boxes to their signals")
         picked = _prepare(source, picked, sv, index)
-    reading = _Reading(source, picked, index, block, blocks, cap, blind=blind, symbols=symbols, hint=hint, budget=budget)
+        bank_n = bank_length(source.Fs, picked)
+    reading = _Reading(source, picked, index, block, blocks, cap, blind=blind, symbols=symbols, hint=hint, budget=budget,
+                       bank_n=bank_n)
     return reading.solve()
+
+def bank_length(Fs, signals):
+    """The channel bank's length for these signals together (rp.signal.FFTBank.size; None: none has a band to read)"""
+    from ....signal import FFTBank
+    widths = [s.width for s in signals if not getattr(s, "holds", 0) and s.width]
+    return FFTBank.size(Fs, widths) if widths else None
 
 def _choose(source, signals, freq, survey):
     """(the survey, the signals of it to profile)"""
@@ -60,8 +69,8 @@ def _choose(source, signals, freq, survey):
 class _Reading:
     """One process's reading of a capture: the picked signals' chains fed from it, their profiles built, retried and
     finished. read: samples a block; blocks, cap: how many every chain reads, and the most one short of a decided code does"""
-    def __init__(self, source, picked, index, read, blocks, cap, *, blind, symbols, hint, budget):
-        self.source, self.picked, self.index = source, picked, index
+    def __init__(self, source, picked, index, read, blocks, cap, *, blind, symbols, hint, budget, bank_n=None):
+        self.source, self.picked, self.index, self.bank_n = source, picked, index, bank_n
         self.read, self.blocks, self.cap = read, blocks, cap
         self.blind, self.symbols, self.hint, self.budget = blind, symbols, hint, budget
         self.cf = float(getattr(source, "cf", 0.0) or 0.0)
@@ -76,7 +85,10 @@ class _Reading:
         from ....signal import FFTBank
         from ...spectrum.boxes import Channel
         live = [s for s in sigs if not getattr(s, "holds", 0)]
-        bank = FFTBank(self.source.Fs, [(s.mid, s.width) for s in live]) if live else None
+        # (the length every reading of this capture takes, or more for carriers narrower than all its boxes: a signal's
+        # channel is then the same whichever others share the bank, so whatever the jobs)
+        n = None if self.bank_n is None or not live else max(self.bank_n, FFTBank.size(self.source.Fs, [s.width for s in live]))
+        bank = FFTBank(self.source.Fs, [(s.mid, s.width) for s in live], n=n) if live else None
         slot, out, nbank = {}, [], 0
         for s, b, m, own in zip(sigs, bauds, mods or [None]*len(sigs), owners or [None]*len(sigs)):
             ch, key = None, None

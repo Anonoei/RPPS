@@ -165,6 +165,11 @@ what to use instead.
 - `rpps.sync.PlanTx`: a burst whose fields name no window says which of superframe, frame and slot is missing.
 - `code marker` of a fixed length places each frame's data where it starts (positions after it no longer drift by the
   words taken off).
+- `identify` read a signal through a channel bank as long as its batch's narrowest signal needed, so what it found could
+  change with `jobs` (a burst count, a burst's length near a threshold). Every batch's bank now takes the length all the
+  signals need together (`rp.signal.FFTBank.size`, new), and `jobs=1` and `jobs=4` give the same results. A shipped
+  profile's band is cut by a bank as long as all the box's bands need, so a band run once (`shipped`'s cache) gives
+  what it would give run again.
 
 ## 0.10.1 (2026-12-07)
 

@@ -3,7 +3,7 @@ from .... import _memory
 from .... import events
 from ....code import sharing
 from ... import settings
-from ._reading import _prepare, _profile
+from ._reading import _prepare, _profile, bank_length
 from ._events import SignalEvent
 
 def processes(wanted, samples):
@@ -31,7 +31,7 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
     if (held := processes(jobs, n)) < jobs:
         events.emit("read", f"{held} processes of {jobs}: the memory free holds no more")
         jobs = held
-    own = {**kw, "prepared": True}
+    own = {**kw, "prepared": True, "bank_n": bank_length(source.Fs, picked)} # (one length for every batch: _Reading)
     ctx = mp.get_context(method)
     queue = ctx.Queue() if events.watched() else None
     job = (source, start, sv, own) # (forked: inherited; spawned: pickled)

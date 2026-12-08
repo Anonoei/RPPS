@@ -39,3 +39,17 @@ def test_processes_profile_as_a_serial_run_does():
     for a, b in zip(serial, shared):
         assert (a.profile_name, a.solved) == (b.profile_name, b.solved)
         assert [st.kind for st in a.steps] == [st.kind for st in b.steps]
+
+
+def test_a_batch_reads_through_a_bank_as_long_as_all_the_signals_take():
+    """A process given some of the signals cuts their channels as a run of all of them does: the bank's length is all
+    of theirs (bank_length), not its batch's, so a signal's reading doesn't depend on `jobs`"""
+    from rpps.analysis.identify.capture._reading import _Reading, bank_length
+    from rpps.analysis.spectrum.boxes import Signal
+    Fs = 8e6
+    wide, narrow = Signal(1e6, 200e3, 0.0, 10.0, 10.0), Signal(-2e6, 10e3, 0.0, 10.0, 10.0)
+    src = rp.source.Memory(np.zeros(2**16, np.complex64), Fs=Fs)
+    n = bank_length(Fs, [wide, narrow])
+    r = _Reading(src, [wide], {}, 16384, 4, 4, blind=False, symbols=0, hint=None, budget=None, bank_n=n)
+    _, bank, _ = r.chains_for([wide], [None])
+    assert bank.n == n > rp.signal.FFTBank(Fs, [(wide.mid, wide.width)]).n
