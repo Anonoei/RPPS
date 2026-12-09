@@ -37,6 +37,7 @@ import numpy as np
 from ....math.mask import runs
 from ... import settings
 from ....math.spectral import periodogram_dof
+from .frames import _run_min
 from .timing import _on
 from .types import Signal
 
@@ -203,25 +204,25 @@ def _read(y, step, drop_db=10.0, ends=(False, False), hold=1.0):
         t["over"] = re[t["over"]] if t["over"] is not None else None
     return out
 
-def _erode(v, r):
-    """The least of v over r points either side of each (the ends padded with themselves)"""
-    return np.min(np.lib.stride_tricks.sliding_window_view(np.pad(v, r, mode="edge"), 2*r + 1), axis=1)
-
 def _valleys(x, prom):
     """Where in x the valleys are (the middle of a flat one) whose prominence, the lower of the highest points before and
     after it up to something lower than it, over it, is prom or more: the ends are not valleys"""
     d = np.flatnonzero(np.diff(x) != 0) + 1
     st = np.concatenate(([0], d))
     v = x[st]
+    if len(v) < 3:
+        return []
+    mn = np.flatnonzero((v[1:-1] < v[:-2]) & (v[1:-1] < v[2:])) + 1
+    # (the highest points on each side bound the prominence: a valley under prom of them is not one)
+    cand = mn[np.minimum(np.maximum.accumulate(v)[mn - 1], np.maximum.accumulate(v[::-1])[::-1][mn + 1]) - v[mn] >= prom]
     out = []
-    for i in range(1, len(v) - 1):
-        if v[i] < v[i - 1] and v[i] < v[i + 1]:
-            lo, hi = np.flatnonzero(v[:i] < v[i]), np.flatnonzero(v[i + 1:] < v[i])
-            left = v[(lo[-1] + 1 if len(lo) else 0):i].max()
-            right = v[i + 1:(i + 1 + hi[0] if len(hi) else len(v))].max()
-            if min(left, right) - v[i] >= prom:
-                end = st[i + 1] if i + 1 < len(st) else len(x)
-                out.append(int((st[i] + end - 1)//2))
+    for i in cand.tolist():
+        lo, hi = np.flatnonzero(v[:i] < v[i]), np.flatnonzero(v[i + 1:] < v[i])
+        left = v[(lo[-1] + 1 if len(lo) else 0):i].max()
+        right = v[i + 1:(i + 1 + hi[0] if len(hi) else len(v))].max()
+        if min(left, right) - v[i] >= prom:
+            end = st[i + 1] if i + 1 < len(st) else len(x)
+            out.append(int((st[i] + end - 1)//2))
     return out
 
 def _merge(v, gap):
@@ -246,7 +247,7 @@ def _cut(c, y, things, r0, r1):
         a0, a1 = max(0, r0 - far - n), min(c.nfft, r1 + far + n)
         m = 10*np.log10(np.convolve(np.pad(c.A[a0:a1], n//2, mode="edge"), np.ones(n)/n, "valid") + 1e-30)
         prom = S.CUT_K*4.343*np.sqrt(2/periodogram_dof(c.nfft, c.hop, c.M, 1))/np.sqrt(n)
-        lines.append((0.5*(_erode(m, near) + _erode(m, far)), prom, a0, n))
+        lines.append((0.5*(_run_min(m, near) + _run_min(m, far)), prom, a0, n))
     held = {t["over"] for t in things if t["over"] is not None} # (what others stand on is read by them)
     out, first = [], {}
     for i, t in enumerate(things):
@@ -499,13 +500,17 @@ def _region(c, a, b, r0, r1, min_snr):
         blk = np.median(spec[:nb*mult].reshape(nb, mult), axis=1)
         pad = np.concatenate((np.full(h, blk[0]), blk, np.full(h, blk[-1])))
         y2 = 10*np.log10(np.maximum(np.median(np.lib.stride_tricks.sliding_window_view(pad, 2*h + 1), axis=1), 1e-30))
+        seen = np.zeros(nb*mult, bool) # (what a finer reading made things of is not read again: the floor to it)
+        for u in things:
+            seen[max(0, int(u["lo"])):max(0, int(u["hi"]))] = True
+        y2[seen.reshape(nb, mult).any(axis=1)] = 0.0
         step2 = settings.read.STEP_K*1.15*4.343/np.sqrt(periodogram_dof(c.nfft, c.hop, Mon, (2*h + 1)*mult))
         for t in _read(y2, step2, c.drop_db, ends, min(1.0, step2/step)): # (a side is held within what moves in a step)
             lo, hi = t["lo"]*mult, t["hi"]*mult
             # (a carrier's sides fall within a third of its width (settings.read.LONG), a hump's over more)
             sd = _sides(y2, 0, len(y2), t["lo"], t["hi"], step2)
             hump = any(q is not None and q[0] >= settings.read.LONG*(t["hi"] - t["lo"]) for q in sd)
-            if not hump and hi - lo > (2*h + 1)*mult and not any(u["lo"] < hi and u["hi"] > lo for u in things):
+            if not hump and hi - lo > (2*h + 1)*mult:
                 things.append(dict(t, lo=lo, hi=hi, over=None))
     sigs = []
     for t in things:
