@@ -212,9 +212,9 @@ def _code(kind, spec, rep, ctx):
         _need(spec, "unit", "code diversity"), _need(spec, "step", "code diversity"), _need(spec, "copies", "code diversity")
         make = lambda: code.Diversity(**_given(spec, ("unit", "step", "copies", "weight", "fill", "lead")))
         return _pair(make(), make(), Rep.DATA)
-    if kind == "take": # {"code": "take", "every": n, "count": m, "first": 0, "fill": a scrambler}: rpps.code.Take
+    if kind == "take": # {"code": "take", "every": n, "count": m, "first": 0, "fill": a scrambler, "start": bits}: rpps.code.Take
         _need(spec, "every", "code take"), _need(spec, "count", "code take")
-        make = lambda: code.Take(spec["every"], spec["count"], **_given(spec, ("first", "fill")))
+        make = lambda: code.Take(spec["every"], spec["count"], **_given(spec, ("first", "fill", "start")))
         return _pair(make(), make(), Rep.DATA)
     if kind == "uncoded":
         return _pair(code.Uncoded(), code.Uncoded(), Rep.DATA)
@@ -277,6 +277,8 @@ def _link(kind, spec, rep, ctx):
                 if not op.framed:
                     raise ConfigError(f"link header {name}: `length` is a framed header's frame length")
                 op.length = int(spec["length"])
+            if kind == "header" and spec.get("pad_to") is not None: # Transmitting, each frame padded to a multiple
+                op.pad_to = int(spec["pad_to"])
             if kind == "frame" and spec.get("lead"): # Transmitting, flags before the first frame
                 op.lead = int(np.ceil(float(spec["lead"])))
             if kind == "header" and spec.get("publish"): # (what more it publishes: rpps.link.header)
@@ -381,7 +383,8 @@ declare_steps("code",
     diversity={"unit": "int! bits a unit", "step": "int! units an item moves on", "copies": "list! each copy's offset in units",
     "weight": "any each copy's weight", "fill": "any what fills in", "lead": "int units before the first"},
     take={"every": "int! out of every this many", "count": "int! this many", "first": "int from this one",
-    "fill": "str a scrambler filling the rest on transmit"},
+    "fill": "str a scrambler filling the rest on transmit",
+    "start": "list transmit: the rest's bits in a block a frame starts in (a start-of-message flag)"},
     uncoded={},
     line={"name": "str! invert, nrzi, nrzm, manchester, thomas..."},
     marker={"sequence": "str the word (or word, bits)", "word": "int|str the word inline", "bits": "int its length",
@@ -396,7 +399,8 @@ declare_steps("link",
     compression=_LINK,
     header={**_LINK, "select": "dict only frames with these field values", "where": "str only frames this holds for",
     "values": "dict constants `where` names", "length": "int a framed header's frame length",
-    "publish": "any also publish \"failed\" frames or the \"payload\""},
+    "publish": "any also publish \"failed\" frames or the \"payload\"",
+    "pad_to": "int transmit: each frame padded with zeros to a multiple of this many bits (a superframe)"},
     encapsulation={"name": "str! the packets' definition (config/encapsulation)", "keep": "dict only the PDUs with these field values"},
     packets=_whole("packets", packets.KEYS),
     delimited=_whole("delimited", delimited.KEYS),

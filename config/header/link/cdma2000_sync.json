@@ -10,7 +10,14 @@
   "ref": "3GPP2 C.S0004-E 2.1.1.5.1, 3GPP2 C.S0005-E 3.7.2.3.2.26",
   "tags": ["cdma2000"],
   "order": "msb",
-  "fields": [{"name": "msg_length", "bits": 8}],
+  "fields": [
+    {
+      "name": "msg_length",
+      "bits": 8,
+      "tx": "(bits + 38)//8",
+      "comment": "C.S0004-E 3.1.2.4.1.2: (the PDU's bits + 38)/8"
+    }
+  ],
   "payload": "msg_length*8 - 8 - 30",
   "fcs": "crc30_cdma2000",
   "payload_fields": [

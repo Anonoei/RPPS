@@ -44,12 +44,13 @@ def capsule(rng, rest=5):
     return body + crc30(body), f
 
 def frames(n, rng):
-    """32-bit frames: a start-of-message bit, then 31 bits of a capsule (padded to a frame)"""
+    """32-bit frames: a start-of-message bit, then 31 bits of a capsule, padded to a superframe's end (three frames:
+    a capsule begins only in a superframe's first, C.S0004-E 2.1.1.4)"""
     out, sent = [], []
     while len(out) < n:
         cap, f = capsule(rng)
         sent.append(f)
-        cap += [0]*(-len(cap) % 31)
+        cap += [0]*(-len(cap) % 93)
         out += [[int(i == 0)] + cap[i:i + 31] for i in range(0, len(cap), 31)]
     return out[:n], sent
 
@@ -142,3 +143,20 @@ def test_the_transmit_side_sends_the_pilot_through_the_baseband_filter():
     k = int(np.argmax(np.abs(np.correlate(y[:4000], want[:2000], "valid")))) # (the shape's own delay)
     assert np.allclose(y[k:k + len(want) - 200]/np.vdot(want[:4000], y[k:k + 4000])*np.vdot(want[:4000], want[:4000]),
                        want[:len(want) - 200], atol=1e-3)
+
+def test_the_transmitter_sends_capsules_on_superframes_with_their_start_bits():
+    """Each message a call: MSG_LENGTH worked out, the CRC-30 added, padded to a superframe, the first frame's
+    start-of-message bit 1 (C.S0004-E 3.1.2.4.1.2); read back by those bits, every message"""
+    rng = np.random.default_rng(8)
+    caps = [capsule(rng) for _ in range(3)]
+    tx, stream, parts = rp.profile.load("cdma2000/sync").tx(), None, []
+    for k, (cap, _) in enumerate(caps):
+        d = rp.Data(np.array(cap[8:-30], bool), Fs=1200.0, sps=1, flush=k == len(caps) - 1, stream=stream)
+        stream = d.stream
+        parts.append(np.asarray(tx(d).data))
+    y = np.concatenate(parts)
+    y = np.concatenate((np.zeros(SPS*32768, np.complex64), y/np.sqrt(np.mean(np.abs(y)**2)))) # (a lead to find it in)
+    got = receive(y)
+    assert len(got) == 3
+    check(got, [f for _, f in caps])
+    assert [m.fields["msg_length"] for m in got] == [len(c)//8 for c, _ in caps]

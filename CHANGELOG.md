@@ -58,8 +58,15 @@ what to use instead.
 - `sync frame` takes a `pilot` for its transmit side: the pilot its frames are found by, added beside the channel
   (`rp.sync.PilotTx`; a `Pilot` may be complex, a quadrature PN pair, with a `gain`; a profile's `pilot` says
   `level_db`, its power over the channel's). `wave shape` takes a `filter` in place of a `pulse`: a standard's baseband
-  filter given as taps (`cdma2000/sync` uses its own, so its transmit side upsamples). `cdma2000/sync` transmits its pilot and the Sync Channel's chips; it stays receive only until the
-  start-of-message bits and capsules on superframes are built.
+  filter given as taps (`cdma2000/sync` uses its own, so its transmit side upsamples).
+- `cdma2000/sync` transmits: the pilot, and each Sync Channel Message a capsule (MSG_LENGTH worked out, the CRC-30)
+  starting a superframe, padded to its end, the start-of-message bit 1 in its first frame (C.S0004-E 3.1.2.4.1.2);
+  receiving, a capsule is read from each frame whose start-of-message bit is 1 (it tried nine starts in every 16
+  frames, and lost a capsule across them), three times as fast.
+- `code take`'s `start`: transmitting, the items not taken in a block a frame starts in (a start-of-message flag, the
+  rest `fill`); receiving, a block that begins with them publishes `{"start": 1}` from its first item taken, for the
+  controls to start a frame there. The `link header` step's `pad_to`: transmitting, each frame padded with zeros to a
+  multiple of that many bits (a superframe).
 - `rpps check --loopback`: `"data": "space"` sends CCSDS space packets (whole primary headers); `ccsds/tm_packets`,
   `aos_packets` and the GOES and Meteor profiles extending it loop them back whole (13 of 13 packets, every piece).
 - A link header's payload may end at a unit (`"payload": {"until": "c == 3 or c == 23", "max": 222, "unit": 8,
@@ -87,7 +94,7 @@ what to use instead.
 - Block codes: a `frame` control (transmitting, the frame's length: its last codeword is completed where it ends) and
   the definition key `fill` (the bits that complete it, repeated; zeros without it).
 - Profiles: `"receive_only"`, why a profile has no transmit side (`tx()` refuses, saying it; `rpps check` shows it), set on
-  those whose transmitter would not be a real one's (`cdma2000/sync`, `lora/explicit`, `tetra/downlink_sync`,
+  those whose transmitter would not be a real one's (`lora/explicit`, `tetra/downlink_sync`,
   `umts/pccpch`, `gps/l1c`, `dvbsh/tdm_auto`, `p25/channel`, `dvbrcs2/forward`).
 - Profiles: `"idle"`, a continuous transmitter's filler (`rpps.profile.idle`): units of null packets warm it up (their output
   dropped), pad its end to a whole frame, and `tx.idle(n)` sends n of them. `atsc/8vsb` has it.
@@ -242,6 +249,9 @@ what to use instead.
   are the same; identify of a 100 MS/s capture takes 10 to 25% less time.
 
 ### Fixed
+- `rp.code.Marker` of frames by control and `rp.code.Take` keep where a stream's frame starts in the stream (its ctx),
+  not on the operator: one serves streams apart, a marker's each beginning with the word, and a frame start is begun
+  once in each.
 - `sync align` with a check locks at the stream's end on what it holds: a capture whose last frame has less than a
   period after it (one frame alone) reads it. Before, acquisition waited for a period more that never came.
 - `gps/cnav2` (and `gps/l1c`) take the carrier by block estimation (`mpower`, 1 s windows, the search within 0.01

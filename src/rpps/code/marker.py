@@ -28,11 +28,10 @@ from ..sequence.word import word_bits
 from ..base.control import anchor
 
 class Marker(Pipe):
-    STREAM_FLAGS = ("_start",)
     CATEGORY = Category.CODE
     CONTROLS = {"frame": "live", "sequence": "live"} # A frame starts here (frames of no fixed length): the word goes before it,
     # or is stripped; sequence: another word (a word sequence definition) from here on, as a burst's type says
-    _start = True
+    _starts = 0 # Frame starts the controls gave (a stream's first frame starts with it); a stream's ctx keeps those it began
 
     def __init__(self, word, bits=None, length=None, order="msb", restore=False, tail=None):
         self.word = word_bits(word, bits, order)
@@ -58,7 +57,14 @@ class Marker(Pipe):
                 raise ValueError(f"Marker: {sequence!r} is not a word")
             self.word = np.asarray(w.bits, bool)
             self.n = len(self.word)
-        self._start = True
+        self._starts += 1
+
+    def _starting(self, ctx):
+        """Whether a frame starts here that the stream has not begun (and now has)"""
+        if ctx.get((self, "begun")) == self._starts:
+            return False
+        ctx[(self, "begun")] = self._starts
+        return True
 
     def takes(self, encode):
         return {Rep.DATA, Rep.CHANNEL}
@@ -78,8 +84,7 @@ class Marker(Pipe):
             return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
         if self.length is None: # One frame per call (from a frame start): the word, then the bits (none yet: the word waits);
             parts = []              # the tail of the frame before goes first, the last one's at the end
-            if len(x) and self._start:
-                self._start = False
+            if len(x) and self._starting(ctx):
                 if ctx.pop((self, "open"), False):
                     parts.append(self.tail)
                 anchor(data.meta, self, data.meta.pos, len(self.tail)*bool(parts) + self.n) # Its first bit follows the word
@@ -112,8 +117,7 @@ class Marker(Pipe):
                 failed = None
         elif self.length is None: # The word at each frame start is stripped (held while it is not all in yet)
             key = (self, "strip")
-            if self._start:
-                self._start = False
+            if self._starting(ctx):
                 ctx[key] = np.zeros(0, dtype=x.dtype)
             held = ctx.pop(key, None)
             y = x
