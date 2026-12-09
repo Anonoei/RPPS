@@ -4,19 +4,20 @@ import pytest
 
 import rpps as rp
 from rpps.analysis.spectrum.boxes import Finder, find
-from rpps.analysis.spectrum.boxes.frames import _gamma_isf, _norm_isf, _run_min
+from rpps.analysis.spectrum.boxes.frames import _run_min
+from rpps.math.prob import gamma_isf, norm_isf
 
 from support.signals import shaped
 from support.signals import psd_noise, rc
 
 def test_statistics():
-    assert _norm_isf(0.5) == pytest.approx(0.0, abs=1e-9)
-    assert _norm_isf(0.025) == pytest.approx(1.959964, abs=1e-5)
-    assert _norm_isf(1e-6) == pytest.approx(4.753424, abs=1e-4)
+    assert norm_isf(0.5) == pytest.approx(0.0, abs=1e-9)
+    assert norm_isf(0.025) == pytest.approx(1.959964, abs=1e-5)
+    assert norm_isf(1e-6) == pytest.approx(4.753424, abs=1e-4)
     rng = np.random.default_rng(0) # Wilson-Hilferty against a sampled Gamma(n, 1/n)
     for n in (8, 64):
         x = rng.gamma(n, 1/n, 400000)
-        assert np.mean(x > _gamma_isf(1e-3, n)) == pytest.approx(1e-3, rel=0.25)
+        assert np.mean(x > gamma_isf(1e-3, n)) == pytest.approx(1e-3, rel=0.25)
 
 def test_running_minimum():
     rng = np.random.default_rng(1)

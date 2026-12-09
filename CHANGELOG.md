@@ -55,6 +55,23 @@ what to use instead.
   code an FCS), not an `l2` field.
 
 ### Added
+- `rp.analysis.burst.find`, `BurstFinder`, `Inventory`: every burst of a capture at every frequency in one pass (a short-time
+  spectrum, each bin's floor from its quiet frames, connected cells by union-find; time, frequency, width, SNR, level;
+  the radio's LO, band edges and a strong burst's keying marked as artifacts; the same under any block cut; about 20 MS/s).
+  `group` / `Inventory.groups()`: bursts of one system (one width, one channel grid, never two at once and moving between
+  channels: a hopper's channels, spacing, dwell). `trial`: what a group is (FSK rate and tones, on-off keying, linear by
+  `burst.demodulate`, LoRa chirps: bandwidth, spreading factor, sync word), the bits the bursts share and their CRC, and the
+  shipped profiles that fit run on them, naming the group by a passed check or a frame in most bursts. `rpps bursts
+  <capture>` prints it (`--list`, `--json`, `--nfft` for narrow signals). `tools/bench_bursts.py`, `examples/bursts.py`.
+  It stands beside the survey's burst times, `sync.Burst`, `waveform.on_off` and `hopping.track`. The chirp systems it
+  tries (profile, sync word, bandwidths) are a table, `config/table/analysis/chirp_systems.json`; a frame's sync word is
+  read off its chirps, so one not in the table is still found. A group's bursts under `MIN_FRAMES` frames are left out.
+  `rpps bursts --device` keeps `--seconds` of the radio for the trials.
+- `rpps identify` names a box by the burst tooling when no shipped profile verifies on it (`Z-Wave R3`, `802.15.4g` FSK
+  and LoRa now named in `tools/bench_ident.py`; 0.6-1.4 s each); narrow boxes get a frame as long as 1/width.
+- `rp.analysis.spectrum.hopping.spacing(channels)`: the greatest common step of channel frequencies (`track` uses it).
+- `rp.math.prob.norm_isf`, `gamma_isf` and `rp.math.spectral.periodogram_dof` (the Hann periodogram's degrees of
+  freedom), moved out of the survey's `boxes.frames` for the burst finder to share.
 - `sync frame` takes a `pilot` for its transmit side: the pilot its frames are found by, added beside the channel
   (`rp.sync.PilotTx`; a `Pilot` may be complex, a quadrature PN pair, with a `gain`; a profile's `pilot` says
   `level_db`, its power over the channel's). `wave shape` takes a `filter` in place of a `pulse`: a standard's baseband
@@ -263,6 +280,8 @@ what to use instead.
   are the same; identify of a 100 MS/s capture takes 10 to 25% less time.
 
 ### Fixed
+- `rpps identify --out` on a SigMF recording named by its stem (`cap.sigmf`): it reads the `-data` file (pysdrlib's
+  `sigmf.paths`) and a rerun skips the signals it wrote.
 - `rp.code.Marker` of frames by control and `rp.code.Take` keep where a stream's frame starts in the stream (its ctx),
   not on the operator: one serves streams apart, a marker's each beginning with the word, and a frame start is begun
   once in each.

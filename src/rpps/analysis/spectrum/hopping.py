@@ -49,6 +49,20 @@ def _spectrogram(x, nfft, hop):
     S = np.abs(np.fft.fftshift(fft(x[idx]*np.hanning(nfft), axis=1), axes=1))**2
     return S
 
+def spacing(channels):
+    """The greatest common step of channel frequencies (Hz): the smallest difference as a start, then the step that puts
+    every channel a whole number of steps from the first, by least squares; 0 for fewer than two channels"""
+    channels = np.sort(np.asarray(channels, dtype=float))
+    if len(channels) < 2:
+        return 0.0
+    diffs = np.diff(channels)
+    s0 = float(np.median(diffs[diffs < 1.5*np.min(diffs)])) # the smallest step, as a start
+    if s0 <= 0:
+        return 0.0
+    steps = np.round((channels - channels[0])/s0) # every channel a whole number of steps from the first
+    ok = steps > 0
+    return float(np.sum((channels[ok] - channels[0])*steps[ok])/np.sum(steps[ok]**2)) if ok.any() else s0
+
 def track(x, Fs, nfft=256, hop=None, snr_db=6.0, merge=None, width=None):
     """Dwells of a frequency-hopping signal (see the module). nfft: frame length (shorter than a dwell, bins narrower than
     the channel spacing), hop: frame step (default nfft/2). snr_db: a frame's peak over its median bin to count.
@@ -82,19 +96,13 @@ def track(x, Fs, nfft=256, hop=None, snr_db=6.0, merge=None, width=None):
             chans.append([fq])
     chans = [c for c in chans if len(c) >= 2] # a frame alone is noise or a transition
     channels = [float(np.median(c)) for c in chans]
-    spacing = 0.0
-    if len(channels) > 1:
-        diffs = np.diff(channels)
-        s0 = float(np.median(diffs[diffs < 1.5*np.min(diffs)])) # the smallest step, as a start
-        steps = np.round((np.array(channels) - channels[0])/s0) # every channel a whole number of steps from the first
-        ok = steps > 0
-        spacing = float(np.sum((np.array(channels)[ok] - channels[0])*steps[ok])/np.sum(steps[ok]**2)) if ok.any() else s0
+    spacing_ = spacing(channels)
     # 2: every active frame to its nearest channel; a dwell is a run of frames on one channel
     ch = np.full(len(S), -1)
     if channels:
         cf = np.array(channels)
         near = np.argmin(np.abs(fr[:, None] - cf[None, :]), axis=1)
-        close = np.abs(fr - cf[near]) < max(merge, 0.4*spacing if spacing else merge)
+        close = np.abs(fr - cf[near]) < max(merge, 0.4*spacing_ if spacing_ else merge)
         ch = np.where(on & close, near, -1)
     dwells = []
     i = 0
@@ -118,7 +126,7 @@ def track(x, Fs, nfft=256, hop=None, snr_db=6.0, merge=None, width=None):
         if on.any() else wide_bins
     narrow = frame_bins < 0.5*wide_bins
     hopping = len(channels) > 1 and len(dwells) >= 4 and dwell < T/4 and narrow
-    return Hops(dwells=dwells, dwell=dwell, rate=1/dwell if dwell else 0.0, channels=channels, spacing=spacing,
+    return Hops(dwells=dwells, dwell=dwell, rate=1/dwell if dwell else 0.0, channels=channels, spacing=spacing_,
                 active=float(np.mean(on)), hopping=hopping)
 
 def dehop(x, Fs, hops, guard=0.0):

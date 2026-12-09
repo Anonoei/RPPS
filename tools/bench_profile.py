@@ -105,6 +105,16 @@ def sig_80211b(name, rng, seconds):
     o = p.tx()([rp.Data(d, Fs=1e6, sps=1) for d in pk], fields={"signal": 20}, flush=True)
     return p, np.asarray(o.data), o.Fs, o.meta.sps, 8*100*len(pk)
 
+def sig_burst(nbytes, count, **params):
+    """Frames of `nbytes` octets sent one burst each (the sub-GHz profiles: Z-Wave, 802.15.4g, Sigfox), a gap of a quarter
+    of a frame between them"""
+    def make(name, rng, seconds):
+        p = rp.profile.load(name, **params)
+        pk = [bytes(rng.integers(0, 256, nbytes).astype(np.uint8)) for _ in range(count)]
+        x, o = _frames(p, pk, float(rp.profile.info(name, **params).requires["baud"]))
+        return p, x, o.Fs, o.meta.sps, 8*nbytes*count
+    return make
+
 def sig_lte(name, rng, seconds):
     from support.gridref import lte
     sib = np.random.default_rng(1).integers(0, 2, 224).astype(np.uint8)
@@ -131,6 +141,11 @@ SIGNALS = {
     "ieee80211b/1m": sig_bits(1e6),
     "ieee80211b/long": sig_80211b,
     "ieee802154/2450": sig_bits(250e3),
+    "ieee802154g/fsk": sig_burst(24, 16),
+    "sigfox/uplink": sig_burst(12, 4),
+    "zwave/r1": sig_burst(16, 16),
+    "zwave/r2": sig_burst(16, 16),
+    "zwave/r3": sig_burst(16, 16),
     "lte/downlink": sig_lte,
     "nr/downlink": sig_nr,
 }

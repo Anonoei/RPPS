@@ -20,8 +20,13 @@ with that many zeros is one burst). For one flushed block of a whole capture thi
 A stream's first `settle` windows are decided together, once they are all in (or the stream ends): a floor taken from the
 first few windows alone would be a burst's own level.
 
+This gates one channel of a stream, as a receiver must (the data path may not import rpps.analysis). The bursts of a whole
+capture at every frequency, grouped into systems and tried, are rpps.analysis.burst.find, group and trial (its floor, too, is
+each bin's level in its quiet frames, so a burst longer than the history does not become it).
+
 The rest of the burst code: rpps.sync.plan (bursts on many carriers, placed in a time plan), rpps.profile.burst (a
-profile's burst step), rpps.analysis.burst (bursts demodulated blind; plans learned and checked: its docstring maps it all).
+profile's burst step), rpps.analysis.burst (bursts found, grouped and tried; demodulated blind; plans learned and checked:
+its docstring maps it all).
 """
 from types import SimpleNamespace
 

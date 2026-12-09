@@ -10,57 +10,6 @@ from ....math.mask import runs
 from ... import settings
 from ....math.fft import fft
 
-@functools.lru_cache(maxsize=1024)
-def _norm_isf(p):
-    """z with P(N(0,1) > z) = p (Acklam's rational approximation, ~1e-9)"""
-    p = float(np.clip(p, 1e-300, 1 - 1e-16))
-    a = (-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02,
-         -3.066479806614716e+01, 2.506628277459239e+00)
-    b = (-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01,
-         -1.328068155288572e+01)
-    c = (-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00,
-         4.374664141464968e+00, 2.938163982698783e+00)
-    d = (7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00)
-    q = min(p, 1 - p)
-    if q < 0.02425:
-        r = np.sqrt(-2*np.log(q))
-        z = (((((c[0]*r + c[1])*r + c[2])*r + c[3])*r + c[4])*r + c[5])/((((d[0]*r + d[1])*r + d[2])*r + d[3])*r + 1)
-    else:
-        r = q - 0.5
-        s = r*r
-        z = (((((a[0]*s + a[1])*s + a[2])*s + a[3])*s + a[4])*s + a[5])*r/(((((b[0]*s + b[1])*s + b[2])*s + b[3])*s + b[4])*s + 1)
-    return -z if p <= 0.5 else z # z above is the lower quantile of q
-
-def _gamma_isf(p, n):
-    """x with P(X > x) = p for X the mean of n unit exponentials (Gamma(n, 1/n)): Wilson-Hilferty"""
-    v = 1/(9*float(n))
-    return max(1 - v + _norm_isf(p)*np.sqrt(v), 1e-3)**3
-
-@functools.lru_cache(maxsize=64)
-def _window_terms(nfft, hop):
-    """The Hann window's correlation between bins (lags 1..7) and between frames hop apart (lags 1, 2, ...)"""
-    win = np.hanning(nfft)
-    w2 = win**2
-    e2 = w2.sum()
-    rb = np.abs(fft(w2)[1:8])**2/e2**2
-    lt = np.arange(1, int(np.ceil(nfft/hop)))
-    rt = np.array([(win[j*hop:]*win[:nfft - j*hop]).sum()**2/e2**2 for j in lt])
-    return rb, rt
-
-@functools.lru_cache(maxsize=4096)
-def _dof_cached(nfft, hop, M, k):
-    rb, rt = _window_terms(nfft, hop)
-    lags = np.arange(1, min(k, 8))
-    cb = 1 + 2*np.sum((1 - lags/k)*rb[:len(lags)]) if len(lags) else 1.0
-    lt = np.arange(1, min(M, len(rt) + 1))
-    ct = 1 + 2*np.sum((1 - lt/M)*rt[:len(lt)]) if len(lt) else 1.0
-    return k*M/(cb*ct)
-
-def _dof(nfft, hop, M, k):
-    """Degrees of freedom of the mean of k adjacent bins over M frames of a Hann periodogram (unit-mean exponential bins,
-    correlated: neighbours through the window's spectrum, overlapping frames through its overlap)"""
-    return _dof_cached(int(nfft), int(hop), int(max(M, 1)), int(max(k, 1)))
-
 def _box(z, k):
     """Centred mean of k bins (same length; the ends average what they have)"""
     k = int(k)

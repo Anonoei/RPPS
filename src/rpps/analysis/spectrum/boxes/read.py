@@ -24,7 +24,7 @@ import numpy as np
 
 from ....math.mask import runs
 from ... import settings
-from .frames import _dof
+from ....math.spectral import periodogram_dof
 from .timing import _on
 from .types import Signal
 
@@ -303,7 +303,7 @@ def _region(c, a, b, r0, r1, min_snr):
     y = 10*np.log10(np.maximum(ys, 1e-30))
     # (a point's deviation: the median of 2 settings.read.LINE_BINS + 1 is 1.15 times a mean of as many, measured on
     # noise)
-    sd1 = 1.15*4.343/np.sqrt(_dof(c.nfft, c.hop, Mon, 2*settings.read.LINE_BINS + 1))
+    sd1 = 1.15*4.343/np.sqrt(periodogram_dof(c.nfft, c.hop, Mon, 2*settings.read.LINE_BINS + 1))
     step = max(settings.read.STEP_DB, settings.read.STEP_K*sd1)
     things = _read(y, step, c.drop_db)
     sigs = []

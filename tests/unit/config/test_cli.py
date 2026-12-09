@@ -181,6 +181,22 @@ def test_survey_and_profile_a_capture(tmp_path, capsys):
     got = capsys.readouterr()
     assert "signal 0:" in got.out and "read" in got.err and "done" not in got.err
 
+def test_identify_out_takes_a_sigmf_stem_and_skips_what_it_wrote(tmp_path, capsys):
+    """A SigMF recording named by its stem (cap.sigmf: no such file, its -data and -meta beside): --out keys its run on
+    the data file read, and a rerun skips the signals written"""
+    import rpps as rp
+    rng = np.random.default_rng(0)
+    x, _ = shaped(rng, [1, 1j, -1, -1j], 2**15, 4, snr_db=20.0)
+    with rp.source.Sink("cf32", str(tmp_path/"cap.sigmf"), Fs=1e6, cf=915e6) as sink:
+        rp.Data(x.astype(np.complex64), Fs=1e6) >> sink
+    args = ["identify", str(tmp_path/"cap.sigmf"), "--signals", "0", "--seconds", "0.065536", "--no-blind", "--quiet",
+            "--out", str(tmp_path/"out")]
+    assert cli.main(args) == 0
+    assert (tmp_path/"out"/"signal_0.json").exists()
+    capsys.readouterr()
+    assert cli.main(args) == 0
+    assert "already in" in capsys.readouterr().out
+
 @pytest.mark.parametrize("fmt", ["bytes", "bits"])
 def test_solve_reads_packed_and_unpacked_bit_files(fmt, tmp_path, capsys):
     bits = np.random.default_rng(1).integers(0, 2, 8000).astype(np.uint8)
@@ -310,3 +326,20 @@ def test_record_is_pysdrlibs_record(tmp_path, capsys):
     src = rp.source.SigMF(tmp_path/"r.sigmf")
     assert (src.Fs, src.cf, len(src), src.meta.description) == (2e6, 100e6, 10000, "a test")
     src.close()
+
+def test_bursts_lists_the_groups_of_a_capture(tmp_path, capsys):
+    """rpps bursts: the inventory line, then each group and what the trial made of it"""
+    import rpps as rp
+    from support.bursts import scene
+    x, Fs, _ = scene(np.random.default_rng(1), seconds=0.6, snr_db=0.0, lora=False)
+    with rp.source.Sink("cf32", str(tmp_path/"cap.sigmf"), Fs=Fs, cf=915e6) as sink:
+        rp.Data(x, Fs=Fs) >> sink
+    assert cli.main(["bursts", str(tmp_path/"cap.sigmf"), "--json", str(tmp_path/"b.jsonl")]) == 0
+    out = capsys.readouterr().out
+    assert "bursts in" in out and "on-off keying" in out and "qpsk at 49." in out
+    assert (tmp_path/"b.jsonl").read_text().count("\n") >= 2
+    assert cli.main(["bursts", str(tmp_path/"cap.sigmf"), "--no-trial", "--list"]) == 0
+    assert " ms  " in capsys.readouterr().out
+
+def test_bursts_from_a_radio_needs_seconds(capsys):
+    assert cli.main(["bursts", "--device", "tcpiq://:1", "--fs", "1M"]) == 1

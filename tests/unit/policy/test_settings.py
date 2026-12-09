@@ -11,6 +11,8 @@ SRC = Path(rpps.__file__).resolve().parent
 PACKAGES = ("analysis", "code", "math", "profile", "sequence", "signal", "symbol", "sync", "wave")
 FIXED = { # What stays beside its code: standards, mathematics, number formats, values a C++ kernel or a built table holds
     "math/aes.py": "_SHIFT",
+    "analysis/burst/inventory.py": "CENTRE EDGE SPLATTER _HANN_VAR",
+    "analysis/burst/trials.py": "LORA_BW",
     "analysis/code/block/rs.py": "PRIMITIVE",
     "analysis/framing/frames.py": "RAYLEIGH_MEAN RAYLEIGH_VAR HALF_NORMAL_MEAN HALF_NORMAL_VAR",
     "analysis/identify/_profiles.py": "PROBE",

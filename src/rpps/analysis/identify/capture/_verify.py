@@ -13,6 +13,7 @@ class _Shipped:
         self._synced = {}
         self._x, self._found, self._spectra = None, {}, {} # (the spectra: shared by the signals, spectrum.boxes.centre_band)
         self._done = {} # Each profile's run on a band (_framed.shipped): another box on the same band gives the same
+        self._burst_named, self._inventory = {}, {} # What the burst tooling made of each box, and its inventory
         self._clean = set() # Signals a linear chain locked onto cleanly
 
     def clean(self, sig):
@@ -40,6 +41,47 @@ class _Shipped:
                                        synced=self._synced[key], done=self._done)
         return self._found[key]
 
+    def bursts(self, sig):
+        """Where nothing else names `sig`: the burst tooling (rpps.analysis.burst) on the capture, the group of bursts that
+        sit in the box tried (`trial`), its shipped profile named when a check of it passes or a frame is found in most
+        bursts: [(name, params, evidence)] as `__call__` gives, [] if none"""
+        if sig is None or getattr(sig, "holds", 0) or not getattr(sig, "width", None) or not hasattr(self.source, "peek"):
+            return []
+        key = (sig.mid, sig.width)
+        if key in self._burst_named:
+            return self._burst_named[key]
+        self._burst_named[key] = []
+        from ... import burst
+        try:
+            if self._x is None:
+                self._x = np.asarray(self.source.peek(self.samples))
+            cf = float(getattr(self.source, "cf", 0.0) or 0.0)
+            # (frames as long as 1/width where the box is narrower than the default frame's bins)
+            Fs = float(self.source.Fs)
+            nfft = burst.inventory.frame_for(Fs, sig.width)
+            if nfft not in self._inventory:
+                events.emit("trying", "bursts of the capture")
+                inv = burst.find(self._x, Fs, cf, **({} if nfft is None else {"nfft": nfft}))
+                self._inventory[nfft] = (inv, inv.groups())
+            inv, groups = self._inventory[nfft]
+            where = cf + sig.mid
+            mine = [g for g in groups if min(abs(np.asarray(g.channels) - where)) <= max(sig.width, g.width)]
+            if not mine:
+                return []
+            g = max(mine, key=len)
+            t = burst.trial(g, self._x)
+        except Exception:
+            return []
+        if not t.named:
+            return []
+        name, params, a, b, n = next(q for q in t.profiles if q[0] == t.named)
+        ev = {"at": float(g.channels[int(np.argmin(np.abs(np.asarray(g.channels) - where)))] - cf), "width": float(g.width),
+              "inverted": False, "checks": {"bursts": (a, b)} if a or b else {}}
+        if not ev["checks"]:
+            ev["syncs"] = (name, n)
+        self._burst_named[key] = [(name, params, ev)]
+        return self._burst_named[key]
+
     def synced(self, sig):
         """Where nothing verifies on `sig` (asked first): the profiles whose sync word is found on it again and again"""
         return [] if self(sig) else self._synced.get((sig.mid, sig.width), [])
@@ -52,7 +94,7 @@ def _named(look, profs):
     for k in todo:
         p = profs[k]
         try:
-            got = look(p.signal) or look.synced(p.signal)
+            got = look(p.signal) or look.synced(p.signal) or look.bursts(p.signal)
         except Exception as e:
             p.add("profile", "the shipped profiles of a fixed rate", UNSOLVED, note=f"{type(e).__name__}: {e}")
             continue

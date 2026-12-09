@@ -83,6 +83,41 @@ class streams: # rpps.analysis.identify._streams
                         # first window is this many (sync.settings.acquire_fec.WINDOW). A profile that verifies on fewer takes fewer
     CONV_SYMBOLS = 2**15 # Symbols the convolutional and block scans look at (the inner layers use all there are)
 
+class burst: # rpps.analysis.burst.find, .group, .trial
+    FRAME = 25e-6      # find: frames about this long [s] (a power of two samples): shorter than the shortest burst wanted
+    MIN_NFFT = 32      # ... at least this many samples (bins no wider than Fs/32)
+    MAX_NFFT = 4096    # ... at most
+    MAX_LONG_NFFT = 2**20  # ... at most, for a frame chosen for a narrow signal (frame_for)
+    BINS = 3           # find: bins a cell's power is averaged over before it is tested
+    PFA = 1e-9         # find: false alarms a cell, for a burst's strongest cell (at 20 MS/s about one false burst in 50 s)
+    PFA_LO = 1e-2      # ... for the rest of its cells (the burst's extent)
+    SEGMENT = 256      # find: frames whose noise level a bin is taken over at once
+    HISTORY = 8        # ... the median of the last this many segments' (a bin a burst fills most of a segment keeps its level)
+    QUANTILE = 20      # ... a segment's level: this percentile of the bin's quiet frames (under the low threshold)
+    MIN_QUIET = 0.2    # ... a bin with fewer quiet frames than this share keeps the level it had (a long burst in it)
+    STUCK = 1.0        # ... for this long at most [s] (then its level moved: a gain step, a carrier that stays on)
+    MIN_CELLS = 4      # find: cells (frames x bins) a burst covers at least
+    EDGE = 0.04        # find: a burst within this share of Fs of a band edge is the anti-alias filter's (an artifact)
+    SPLATTER_FRAMES = 3  # find: a burst this many frames long or less ...
+    SPLATTER_DB = 10   # ... that starts or ends within a frame of one this many dB stronger is that one's keying (an artifact)
+    CENTRE_BINS = 2    # find: a burst this many bins of the centre and no wider than twice that is the LO's (an artifact)
+    JOIN = 1e-3        # group: bursts on one frequency less than this apart [s] are one (an OOK packet's pulses)
+    WIDTH_TOL = 0.25   # group: bursts of one system are this close in width (a share of it)
+    MIN_FRAMES = 3     # group: bursts at least this many frames long (shorter ones are noise pulses and keying)
+    MIN_BURSTS = 4     # group: bursts a group has at least
+    GRID_TOL = 0.12    # group: a channel this close to the grid (a share of the spacing) is on it
+    OVERSAMPLE = 8     # trial: a burst is cut to baseband at this many times its width, at least (a whole decimation)
+    TRIAL_BURSTS = 64  # trial: bursts of a group looked at, the strongest, spread over its channels
+    CONSTANT = 1.1     # trial: a burst's envelope kurtosis, noise taken out, under this is constant (FSK, CPM, chirps;
+                       #   RRC 0.35 QPSK is 1.2-1.3)
+    OOK = 2.2          # ... over this, with an envelope that falls to the noise within the burst: on-off keying
+    CHIRP_SHARE = 0.6  # trial: share of a burst's frequency steps at one slope (wrapping at the band) for a chirp
+    OVERLAP = 0.1      # group: share of two channels' bursts that may overlap one on the other and still be one hopper
+    LORA_FRAMES = 12   # trial: LoRa frames the profile is run on at most
+    LORA_PAD = 24      # ... symbols of noise after a frame (the search reads its longest frame's length)
+    LORA_PROBE = 3     # ... the sync word is chosen on this many (each word tried on them), the rest read with it
+    TAIL = 0.35        # trial: share of a burst (its end: past the preamble) an FSK burst's rate is measured on
+
 class fsk: # rpps.analysis.modulation.fsk
     ENVELOPE = 1.25 # E|x|^4/(E|x|^2)^2 in band over this: not constant envelope (8PSK RRC 0.35 is ~1.3-1.6)
     REPEAT = 0.2 # A tone the same as the one before this much more often than 1/M: sampled at twice the rate

@@ -48,6 +48,9 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | FSK / MSK / GMSK, CPM index | `modulation.fsk.analyze`, `cpm_index` | instantaneous frequency; h from the phase lattice |
 | GMSK / SOQPSK bits, which pulse | `modulation.cpm.demodulate`, `modulation.cpm.identify` | per-survivor Viterbi, each survivor its own carrier loop |
 | OFDM pilot pattern | `spectrum.ofdm_pilots.discover`, `grid` | grid from CP peaks; period from coherent repetition; pilot lattice, boost, empty cells |
+| every burst of a capture, at every frequency | `burst.find` | a short-time spectrum (25 us frames), each bin's floor from its quiet frames, cells over two false-alarm thresholds joined (union-find): time, frequency, width, SNR, level; the radio's own and a burst's keying marked; the same under any block cut |
+| which bursts are one system | `burst.group`, `Inventory.groups` | one width, one channel grid, never two at once and moving between channels (hopping): channels, spacing, lengths, period, duty |
+| what a group of bursts is | `burst.trial` | FSK (rate, tones, shared bits, CRC), on-off keying, linear (`burst.demodulate`), LoRa chirps (bandwidth, SF from the slope, sync word); the shipped profiles that fit run on them: named by a passed check or a frame in most bursts |
 | TDMA bursts, frame and slots | `burst.demodulate` | each burst on its shared preamble, mid-amble or postamble (`shared_segments`), data-aided carrier and phase; its symbol clock followed; LLRs (`Bursts.llrs`); blind when nothing is shared |
 | two co-channel signals of equal power | `spectrum.separate.estimate`, `separate` | each one's carrier, timing and phase; joint sequence estimate |
 | which named system | `catalogue.match`, `features` | measured features against systems from their standards, weighted |

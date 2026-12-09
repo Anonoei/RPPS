@@ -2,7 +2,9 @@
 import numpy as np
 
 from ....math.mask import runs
-from .frames import _dof, _gamma_isf, _norm_isf, _paint
+from ....math.prob import gamma_isf, norm_isf
+from ....math.spectral import periodogram_dof
+from .frames import _paint
 
 class _Detector:
     """Thresholds and detection on a whitened spectrum (the module's step 3)"""
@@ -24,9 +26,9 @@ class _Detector:
         return t
 
     def _thresholds(self, k, m):
-        n = _dof(self.nfft, self.hop, m, k)
-        hi = _gamma_isf(self.p_hi, n)*np.exp(_norm_isf(self.p_hi)*self.sys)
-        lo = _gamma_isf(self.p_lo, n)*np.exp(_norm_isf(self.p_lo)*self.sys)
+        n = periodogram_dof(self.nfft, self.hop, m, k)
+        hi = gamma_isf(self.p_hi, n)*np.exp(norm_isf(self.p_hi)*self.sys)
+        lo = gamma_isf(self.p_lo, n)*np.exp(norm_isf(self.p_lo)*self.sys)
         return float(hi), float(lo)
 
     POOL, POOL_FROM = 16, 64 # widths of POOL_FROM bins and more are tested on means of POOL bins

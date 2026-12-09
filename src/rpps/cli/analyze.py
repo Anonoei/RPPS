@@ -59,6 +59,63 @@ def cmd_survey(args):
         plt.show()
     return 0
 
+def cmd_bursts(args):
+    """Every burst of a capture or a radio, grouped into systems and tried: the width, channels, rate, modulation"""
+    import rpps as rp
+    try:
+        configured = _configured(rp, args)
+        src, said = _source(rp, args)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    from rpps.analysis import burst
+    name = args.file or args.device
+    kw = {} if args.nfft is None else {"nfft": args.nfft}
+    with configured:
+        if args.device is not None: # (a radio can't be read again for the trial: --seconds of it are kept in memory)
+            if args.seconds is None:
+                print("bursts --device needs --seconds (kept in memory for the trials)", file=sys.stderr)
+                return 1
+            import numpy as np
+            fs, cf = float(src.Fs), float(getattr(src, "cf", 0.0) or 0.0)
+            blocks, want = [], int(args.seconds*fs)
+            for b in src(1 << 20):
+                blocks.append(np.asarray(getattr(b, "data", b)))
+                if sum(len(q) for q in blocks) >= want:
+                    break
+            if hasattr(src, "close"):
+                src.close()
+            held = np.concatenate(blocks)[:want] if blocks else np.zeros(0, np.complex64)
+            src, kw = held, {**kw, "Fs": fs, "cf": cf}
+        try:
+            inv = burst.find(src, seconds=args.seconds, **kw)
+        except ValueError as e:
+            print(f"{name}: {getattr(src, 'lost', None) or e}", file=sys.stderr)
+            return 1
+        print(f"{name}: {inv}")
+        if args.list:
+            for i, r in enumerate(inv.rows()):
+                print(f"  {i:>5}  {r['t0']*1e3:12.3f} ms  {r['t1'] - r['t0']:.6f} s  {r['freq']/1e6:11.5f} MHz  "
+                      f"{r['width']/1e3:8.1f} kHz  {r['snr']:5.1f} dB  {r['level']:6.1f} dBFS" +
+                      ("" if not r["artifact"] else f"  artifact {r['artifact']}"))
+                _json_line(args.json, {"file": name, "burst": i, **r})
+        extra = {} if args.min_bursts is None else {"min_bursts": args.min_bursts}
+        groups = inv.groups(**extra)
+        if not groups:
+            print("  no group of bursts")
+        for i, g in enumerate(groups):
+            print(f"  {i:>2}  {g}")
+            t = None
+            if not args.no_trial:
+                try:
+                    t = burst.trial(g, src, **({} if args.max_bursts is None else {"max_bursts": args.max_bursts}))
+                except (ValueError, OSError) as e:
+                    print(f"      trial: {e}")
+                else:
+                    print(f"      {t}")
+            _json_line(args.json, {"file": name, "group": i, **g.describe(), **({} if t is None else {"trial": t.describe()})})
+    return 0
+
 def _signal_file(rp, args, src, sv):
     """The SignalFile of a survey: -o's, with its ids and what was filled in kept when it is of the same source"""
     path = None if args.out == "-" else Path(args.out)
@@ -178,8 +235,10 @@ def _signals(args):
         kept = Path(args.out)
         kept.mkdir(parents=True, exist_ok=True)
         # (what makes a signal's profile: a rerun with the same of these skips those written)
-        stat = Path(args.file).stat()
-        run = [str(Path(args.file).resolve()), stat.st_size, stat.st_mtime_ns, args.fs, args.fmt, args.cf, args.seconds,
+        from pysdrlib.file import sigmf
+        read = sigmf.paths(args.file)[0] if sigmf.is_sigmf(args.file) else Path(args.file) # (a recording: its data)
+        stat = read.stat()
+        run = [str(read.resolve()), stat.st_size, stat.st_mtime_ns, args.fs, args.fmt, args.cf, args.seconds,
                args.no_blind, args.config, args.only, args.budget, args.max_seconds, args.symbols, args.tags, args.effort,
                rp.__version__]
         idx = list(range(len(sv))) if idx is None else idx
@@ -543,6 +602,20 @@ def add_survey(sub):
                       "the same source keeps its ids and what was filled in")
     _options(p_sv, search=True)
     p_sv.set_defaults(fn=cmd_survey)
+
+def add_bursts(sub):
+    p = sub.add_parser("bursts", help="every burst of a capture, grouped into systems (width, channels, hopping) and tried "
+                       "(modulation, rate, LoRa SF, a shipped profile)")
+    _capture_args(p, radio=True)
+    p.add_argument("--seconds", type=_time, help="read this much of the source (default: all of a file)")
+    p.add_argument("--nfft", type=_count, help="frame length [samples] (default: about 25 us; a narrower signal wants a longer one: 1/width)")
+    p.add_argument("--list", action="store_true", help="list every burst too")
+    p.add_argument("--min-bursts", type=_count, help="bursts a group has at least (default: settings.burst.MIN_BURSTS)")
+    p.add_argument("--max-bursts", type=_count, help="bursts of a group each trial reads (default: settings.burst.TRIAL_BURSTS)")
+    p.add_argument("--no-trial", action="store_true", help="the groups only: no modulation tried")
+    p.add_argument("--json", help="also append each burst (--list) and group as a JSON line here")
+    _options(p)
+    p.set_defaults(fn=cmd_bursts)
 
 def add_identify(sub):
     p = sub.add_parser("identify", help="how to receive a capture's signals, and what is unknown; what a symbol or bit "

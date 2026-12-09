@@ -155,6 +155,26 @@ milliseconds and its boxes hardly change from one to the next. A signal it no lo
 How it works (the floor, the detector, the levels it reads signals at) is in
 [`rpps.analysis.spectrum.boxes`](../api/analysis.md).
 
+## Bursts
+
+A capture of short transmissions (a meter network, a hopper, LoRa, a remote control) is many bursts of few systems.
+`rpps bursts capture.sigmf` lists them in three steps: `find` reads every burst at every frequency in one pass, `group`
+puts the bursts of one system together (one width, one channel grid, one burst at a time: a hopper's channels, its
+dwell), and `trial` says what a group is: FSK with its rate and tones, on-off keying, a linear modulation read by
+`burst.demodulate`, LoRa chirps (bandwidth, spreading factor, sync word), the leading bits the bursts share, and the
+shipped profile that reads them. A profile names a group when a check passes on most of its bursts, or (a profile whose
+frames carry none) a frame is found in most of them.
+
+```python
+--8<-- "examples/bursts.py"
+```
+
+A signal narrower than the frame's bins (Sigfox is 100 Hz wide) needs a longer frame: `rpps bursts --nfft 4096`, about
+1 / width. The finder's floor is each bin's level in its quiet frames, so a burst longer than a few segments (a LoRa
+frame of 180 ms) stays one burst, and a carrier that comes on and stays is a burst for `settings.burst.STUCK` seconds,
+then the floor. This stands beside the survey's burst times and `hopping.track`, which read one signal; it is for
+a whole capture. How it works is in [`rpps.analysis.burst`](../api/analysis.md).
+
 ## The blind tools
 
 Each blind tool states its statistic and chance level, so "nothing found" is an answer. Which tool answers which question

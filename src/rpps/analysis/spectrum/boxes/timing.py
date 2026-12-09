@@ -2,7 +2,9 @@
 import numpy as np
 
 from ....math.mask import runs
-from .frames import _dof, _gamma_isf, spectrogram
+from ....math.prob import gamma_isf
+from ....math.spectral import periodogram_dof
+from .frames import spectrogram
 
 def _on(c, a, b, local, fine=True):
     """Step 4: the frames a span is on (None: continuous, or too weak a frame to tell), its bursts [(t0, t1)] and duty.
@@ -28,7 +30,7 @@ def _on(c, a, b, local, fine=True):
             c.fine[nt] = Pt/ft[None, :].astype(np.float32)
         Zt = c.fine[nt]
         ta, tb = a//r, max(a//r + 1, -(-b//r))
-        hi_t, lo_t = (_gamma_isf(c.det.p_hi, _dof(nt, nt, 1, tb - ta)), _gamma_isf(c.det.p_lo, _dof(nt, nt, 1, tb - ta)))
+        hi_t, lo_t = (gamma_isf(c.det.p_hi, periodogram_dof(nt, nt, 1, tb - ta)), gamma_isf(c.det.p_lo, periodogram_dof(nt, nt, 1, tb - ta)))
         bt = Zt[:, ta:tb].mean(axis=1)/_mean(local, a, b)
         on_t = _gate(bt, hi_t, lo_t)
         gap = np.flatnonzero(~on_t[1:-1] & on_t[:-2] & on_t[2:]) + 1 # (a frame's dip inside a burst)

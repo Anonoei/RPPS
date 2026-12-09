@@ -3,7 +3,9 @@ import numpy as np
 
 from ....math.mask import runs
 from .detect import _Detector
-from .frames import _box, _dof, _gamma_isf, _paint, _run_min
+from ....math.prob import gamma_isf
+from ....math.spectral import periodogram_dof
+from .frames import _box, _paint, _run_min
 
 class _Floor:
     """The noise floor per bin, fitted block by block over the usable bins a..b (the module's step 2)"""
@@ -121,7 +123,7 @@ def fit_floor(P, hop, edge=0.005, blocks=64, sys_db=None):
         s0, s1 = runs(occ)
         grow = np.clip((s1 - s0)//2, fl.bs//8, 2*fl.bs) # (at most two blocks: past that the passband's ripple misleads)
         occ = _paint(nfft, s0 - grow, s1 + grow)[0]
-        lone = Z > _gamma_isf(1e-3, _dof(nfft, hop, M, 1)) # lines a box mean leaves
+        lone = Z > gamma_isf(1e-3, periodogram_dof(nfft, hop, M, 1)) # lines a box mean leaves
         floor = fl.fit(~occ & ~lone)
     sys = (sys_db or 0.0)/4.343
     if sys_db is None: # what the noise bins scatter beyond chance, over a quarter block
@@ -132,5 +134,5 @@ def fit_floor(P, hop, edge=0.005, blocks=64, sys_db=None):
         r = 10*np.log10(_box(Z, kr) + 1e-30)[noise]
         if len(r) > 8*kr:
             emp = 1.4826*np.median(np.abs(r - np.median(r)))
-            sys = np.sqrt(max(0.0, emp**2 - (4.343/np.sqrt(_dof(nfft, hop, M, kr)))**2))/4.343
+            sys = np.sqrt(max(0.0, emp**2 - (4.343/np.sqrt(periodogram_dof(nfft, hop, M, kr)))**2))/4.343
     return FloorFit(floor, a_use, b_use, float(sys), busy)

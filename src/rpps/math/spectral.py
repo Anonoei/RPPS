@@ -5,6 +5,8 @@ happens with probability exp(-r); over K bins searched, the chance noise alone g
 P_fa = 1 - (1 - exp(-r))^K; the floor is itself estimated from about m bins, which makes the tail (1 + r/m)^-m instead.
 A line is significant when P_fa is under `pfa`. The floor is the local median over ln 2 (robust to the lines).
 """
+import functools
+
 import numpy as np
 
 from .interp import parabolic_offset
@@ -83,3 +85,27 @@ def lines(z, Fs, lo, hi, pfa=1e-3, top=4, pad=2, width=None, exclude=None):
         rb[np.abs(f[idx] - f[k]) < exclude] = 0
     return out
 
+@functools.lru_cache(maxsize=64)
+def _window_terms(nfft, hop):
+    """The Hann window's correlation between bins (lags 1..7) and between frames hop apart (lags 1, 2, ...)"""
+    win = np.hanning(nfft)
+    w2 = win**2
+    e2 = w2.sum()
+    rb = np.abs(fft(w2)[1:8])**2/e2**2
+    lt = np.arange(1, int(np.ceil(nfft/hop)))
+    rt = np.array([(win[j*hop:]*win[:nfft - j*hop]).sum()**2/e2**2 for j in lt])
+    return rb, rt
+
+@functools.lru_cache(maxsize=4096)
+def _dof_cached(nfft, hop, M, k):
+    rb, rt = _window_terms(nfft, hop)
+    lags = np.arange(1, min(k, 8))
+    cb = 1 + 2*np.sum((1 - lags/k)*rb[:len(lags)]) if len(lags) else 1.0
+    lt = np.arange(1, min(M, len(rt) + 1))
+    ct = 1 + 2*np.sum((1 - lt/M)*rt[:len(lt)]) if len(lt) else 1.0
+    return k*M/(cb*ct)
+
+def periodogram_dof(nfft, hop, M, k):
+    """Degrees of freedom of the mean of k adjacent bins over M frames of a Hann periodogram (unit-mean exponential bins,
+    correlated: neighbours through the window's spectrum, overlapping frames through its overlap)"""
+    return _dof_cached(int(nfft), int(hop), int(max(M, 1)), int(max(k, 1)))
