@@ -252,6 +252,16 @@ class read: # rpps.analysis.spectrum.boxes.read
     LONG = 0.33        # and its long side this much of its width or more, and no more than all of it (802.11b's
                        # sidelobes 0.57, 802.15.4's outer lobes 0.4; carriers in a row 0.05 to 0.2 of theirs)
     MIRROR = 2.0       # a piece's sides' slopes and its width alike to its mirror's to this ratio
+    CUT_K = 8.0        # a thing is cut at a valley of its line (CUT_NEAR_HZ and CUT_FAR_HZ) that this many noise deviations
+                       # of the smoothed spectrum deep or more (carriers side by side with a notch between; lower cuts
+                       # more true carriers apart, and adds false boxes)
+    CUT_NEAR_HZ = (3e3, 6e3, 12e3, 24e3) # the scales a thing's line is read at: its core is the mean of the spectrum eroded over
+                       # this half-width and over CUT_FAR times it (a notch between neighbours shows as a valley), the
+                       # spectrum smoothed over this and a bin (8 bins and 4 times it: a carrier of 150 kHz; 49 kHz
+                       # carriers of a comb need the finer ones)
+    COARSE = (4, 16)   # a region is read again with the line's smoothing this many times wider (weak wide carriers; the step
+                       # follows the noise left), what it finds where no finer reading found a thing added
+    CUT_FAR = 4        # (the far erosion over this many times the near)
     CLIP = 0.2         # a thing at an end of the spectrum has one side to show: it falls over this much of the thing's
                        # width or more is a hump (a filter's skirt, a band edge's ripple), not a carrier clipped (carriers there
                        # fall less than humps do)

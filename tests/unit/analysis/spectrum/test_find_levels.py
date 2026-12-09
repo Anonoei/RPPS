@@ -132,3 +132,13 @@ def test_a_band_s_level_over_the_floor():
     assert f.level(2e5, 1e3) is None
     f.step(x.astype(np.complex64))
     assert f.level(2e5, 1e3) > 20 and abs(f.level(-2e5, 2e4)) < 1.5 and abs(f.level(-2e5, 1.0)) < 3
+
+def test_a_weak_wide_carrier_is_found_on_a_coarser_reading():
+    # 2 MHz wide, in-band SNR -1 dB (2.5 dB over the floor, under a step of the fine line): the fine reading makes no thing
+    # of it, the coarser smoothing (settings.read.COARSE) does; 5 of 6 draws (the current tree: 0 of 6)
+    Fs, hit = 50e6, 0
+    for seed in range(6):
+        rng = np.random.default_rng(seed)
+        sv = find(psd_noise(rng, 1 << 20, Fs, lambda f: 1 + 10**(-1/10)*rc(f - 4e6, 2e6)), Fs)
+        hit += any(abs(s.mid - 4e6) < 0.15*2.7e6 and 0.5 <= s.width/2.7e6 <= 2 for s in sv)
+    assert hit >= 5
