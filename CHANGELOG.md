@@ -72,7 +72,7 @@ what to use instead.
 ### Added
 - `wmbus/t1`, `c1_a`, `c1_b`: Wireless M-Bus T1 and C1 (100 kchip/s 2-FSK, 3-out-of-6 or NRZ, frame formats A and B), received and
   transmitted. Built from the standard's published chip sequences and the open CRC catalogue; the chip rate, nominal deviation (T1 ±50 kHz,
-  C1 ±45 kHz) and sync words agree with TI AN121 and rtl_433; the pulse is an assumption and a chip 1 the higher frequency. S1 and R2 (Manchester, 32.768 and 4.8 kchip/s) are not there.
+  C1 ±45 kHz) and sync words agree with TI AN121 and rtl_433; the pulse is an assumption. Checked on real telegrams (rtl-wmbus's RTL-SDR captures): chip 1 the higher frequency, the T1 and C1 format A frames and CRCs; the chips are timed by a loop (a meter's chip rate wanders up to 0.5% within a frame) and the start word is matched to 2 errors. S1 and R2 (Manchester, 32.768 and 4.8 kchip/s) are not there.
 - `link header` takes `blocks`: a payload of data blocks each followed by its CRC (`{"crc": ..., "bytes": [16]}`, the last size repeated),
   checked per block, the CRCs taken out on receive and put in on transmit; the message's `blocks_ok` says which failed. `header/wmbus_a` and
   `wmbus_b` (Wireless M-Bus frame formats A and B) and `crc/crc16_en13757` use it.

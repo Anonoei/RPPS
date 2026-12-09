@@ -89,6 +89,18 @@ def test_noise_and_a_carrier_offset(name, fmt, n, seed):
     x = noisy(fsk(chips_of(blocks(octets, fmt), name)), seed, 0.12, np.random.default_rng(seed).uniform(-6e3, 6e3))
     assert [m.payload for m in receive(f"wmbus/{name}", x) if m.crc_ok] == [octets]
 
+@pytest.mark.parametrize("name, fmt", [("t1", "a"), ("c1_a", "a")])
+@pytest.mark.parametrize("drift", [(0.005, 0.005), (-0.005, -0.005), (0.005, -0.005), (-0.004, 0.004)])
+def test_a_chip_rate_that_wanders_within_the_frame(name, fmt, drift):
+    """A meter's chip clock is a few tenths of a percent off and moves during the frame (the standard allows 1.5%; real T1
+    telegrams measured 100.09 then 99.63 kchip/s within one frame): timed from the preamble alone, a long frame slips chips"""
+    octets = bytes(np.random.default_rng(1).integers(0, 256, 100, dtype=np.uint8))
+    x = fsk(chips_of(blocks(octets, fmt), name))
+    n = np.arange(len(x))
+    t = n*(1 + drift[0] + (drift[1] - drift[0])*n/len(x)/2) # (the chip rate's change, linear: the time at sample n)
+    x = (np.interp(t, n, x.real) + 1j*np.interp(t, n, x.imag)).astype(np.complex64)
+    assert [m.payload for m in receive(f"wmbus/{name}", x) if m.crc_ok] == [octets]
+
 def test_a_corrupt_block_fails_the_frame():
     octets = bytes(range(40))
     frame = bytearray(blocks(octets, "a"))
