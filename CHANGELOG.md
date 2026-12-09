@@ -271,7 +271,8 @@ what to use instead.
 - The survey cuts each box at the valleys of the spectrum between flush carriers (a row of carriers read as one, a notch
   under a carrier's skirt): the mean eroded over a half-width and over four times it is the line, read at each scale of
   `settings.read.CUT_NEAR_HZ` (3 to 24 kHz: combs of 49 kHz carriers as well as 150 kHz ones), a valley standing
-  `settings.read.CUT_K` noise deviations over it cuts. A thing something stands on (a pedestal) is not cut.
+  `settings.read.CUT_K` noise deviations over it cuts. A thing others stand on (a pedestal) is cut where none stands
+  when few stand on it and they cover a share of it (`settings.read.CUT_HELD`: a comb under a carrier), and not when many do.
 - The survey reads each region again on a coarser smoothing (`settings.read.COARSE`, blocks of 4 and 16 bins), its step
   following the noise left: a weak wide carrier (1-3 dB over the floor, 2 MHz) that the fine line never lifts a step is
   found; what it finds is added where no finer reading found a thing, and a thing whose sides fall over a third of its

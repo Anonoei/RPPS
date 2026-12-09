@@ -259,6 +259,8 @@ class read: # rpps.analysis.spectrum.boxes.read
                        # this half-width and over CUT_FAR times it (a notch between neighbours shows as a valley), the
                        # spectrum smoothed over this and a bin (8 bins and 4 times it: a carrier of 150 kHz; 49 kHz
                        # carriers of a comb need the finer ones)
+    CUT_HELD = (5, 0.1) # a thing others stand on is cut (where none stands) when it holds this many or fewer, covering this share
+                       # of it or more (a comb flush beside a carrier)
     COARSE = (4, 16)   # a region is read again with the line's smoothing this many times wider (weak wide carriers; the step
                        # follows the noise left), what it finds where no finer reading found a thing added
     CUT_FAR = 4        # (the far erosion over this many times the near)

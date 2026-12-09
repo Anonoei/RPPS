@@ -235,7 +235,8 @@ def _merge(v, gap):
 
 def _cut(c, y, things, r0, r1):
     """Things cut at the valleys of their line (settings.read.CUT_K); same order and indices as _read's, a cut thing's pieces
-    in place of it (one something stands on is not cut). The line is read at each scale of settings.read.CUT_NEAR_HZ (a
+    in place of it (one that few things stand on, covering a share of it, settings.read.CUT_HELD, is cut where none stands:
+    a comb under a carrier; one under many is a signal with lines on it). The line is read at each scale of settings.read.CUT_NEAR_HZ (a
     carrier's core and its notches show at the scale of the carrier), the valleys of every scale together"""
     S = settings.read
     scales = sorted({max(1, int(round(h/c.bin_hz))) for h in S.CUT_NEAR_HZ})
@@ -248,21 +249,27 @@ def _cut(c, y, things, r0, r1):
         m = 10*np.log10(np.convolve(np.pad(c.A[a0:a1], n//2, mode="edge"), np.ones(n)/n, "valid") + 1e-30)
         prom = S.CUT_K*4.343*np.sqrt(2/periodogram_dof(c.nfft, c.hop, c.M, 1))/np.sqrt(n)
         lines.append((0.5*(_run_min(m, near) + _run_min(m, far)), prom, a0, n))
-    held = {t["over"] for t in things if t["over"] is not None} # (what others stand on is read by them)
-    out, first = [], {}
+    kids = {}
+    for t in things:
+        if t["over"] is not None:
+            kids.setdefault(t["over"], []).append(t) # (what others stand on is cut where none stands)
+    out, first, piece = [], {}, {}
     for i, t in enumerate(things):
         a, b = int(round(t["lo"])), int(round(t["hi"]))
         cuts = []
-        if i not in held:
+        kmax, kfrac = S.CUT_HELD
+        if i not in kids or (len(kids[i]) <= kmax and sum(k["hi"] - k["lo"] for k in kids[i]) >= kfrac*(b - a)):
             for line, prom, a0, n in lines:
                 if b - a > 2*n:
                     cuts += [a + j for j in _valleys(line[r0 - a0 + a:r0 - a0 + b], prom)]
-        cuts = [j - a for j in _merge(sorted(cuts), settings.read.LINE_BINS)]
+        cuts = [j for j in _merge(sorted(cuts), S.LINE_BINS) if not any(k["lo"] < j < k["hi"] for k in kids.get(i, ()))]
+        cuts = [j - a for j in cuts]
         edges = [a] + [a + j for j in cuts] + [b]
         first[i] = len(out)
         for e0, e1 in zip(edges[:-1], edges[1:]):
             if e1 - e0 < 2:
                 continue
+            piece.setdefault(i, []).append((e0, e1, len(out)))
             if len(edges) == 2:
                 out.append(t)
             else:
@@ -270,7 +277,9 @@ def _cut(c, y, things, r0, r1):
                                 top=float(np.median(y[e0:e1]))))
     for t in out:
         if t["over"] is not None:
-            t["over"] = first[t["over"]]
+            ps = piece.get(t["over"])
+            m = 0.5*(t["lo"] + t["hi"])
+            t["over"] = next((k for e0, e1, k in ps if e0 <= m < e1), first[t["over"]]) if ps else first[t["over"]]
     return out
 
 def _spread(y, things, step):
