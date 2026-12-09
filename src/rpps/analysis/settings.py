@@ -165,11 +165,17 @@ class pm: # rpps.analysis.modulation.pm
     MIN_SHARE = 0.05 # A carrier line holding less of the power than this is a pilot or a leak, not a PM carrier
 
 class capture: # rpps.analysis.spectrum.boxes.capture
-    SAMPLES = 1 << 19 # A survey's read (unless given): 2**17 misses more, and splits fewer of the
-                      # boxes that held two; this costs about 25 ms more at 100 MS/s
-    FRAMES = 32       # ... cut into frames of SAMPLES/FRAMES (unless nfft is given): 16 splits more of those boxes, but a
-                      # frame of 4 ms (2**19 at 8 MS/s) dilutes a BLE advertisement under the burst detector
+    BIN_HZ = 100e6/65536 # A survey's bins [Hz] (1525.88), whatever the rate: the same capture at 25, 50 or 100 MS/s gives the
+                         # same boxes. 3 kHz bins find fewer signals
+    MIN_BINS = 4096 # ... and at least this many bins across the band: BIN_HZ holds from 6.25 MS/s up; a narrower capture is
+                    # read finer (a 12.5 kHz LMR channel in a 96 kHz capture is 8 bins of 1.5 kHz: a line)
+    FRAMES = 32 # ... and frames of it read at least (unless samples or nfft is given): a frame is 1/BIN_HZ (0.33 ms),
+                # short enough for a BLE advertisement over the burst detector
+    SAMPLES = 1 << 20 # ... and samples at least: 32 frames at 100 MS/s, longer at a lower rate (0.5 s at 2 MS/s), where
+                      # reading is cheap and a few bursts between long silences are still caught
     THREADS = 4 # Signals' symbol rates estimated at once (fewer on a machine with fewer cores): more gains nothing
+    BAUD_SAMPLES = 1 << 18 # A box's channel samples its rate is estimated on, at most: the rates all of them give, at 2/3
+                           # the time (2^17 loses some)
     ONE_PASS = 3.0 # A box's channel this many times its width or more: its rate is searched under Fs/2.5 alone (no
                    # rate a box holds lies over it)
 
@@ -224,12 +230,31 @@ class read: # rpps.analysis.spectrum.boxes.read
     TRACK_DB = 0.5 # a region's level moving more than this since it was read: read again
     STEP_K = 3.0       # the line's step [noise deviations of the spectrum read: finer breaks sides on the noise,
                        # coarser misses weak signals]
-    STEP_DB = 1.0      # and at least [dB]
+    STEP_DB = 0.75     # and at least [dB] (higher misses signals, lower adds false boxes)
     HOLD = 0.05        # a run's sides hold when they move under this of its width (2 points at least) in a step
-    FILL = 0.75        # a thing whose sides what comes up out of it fills this much of is only them
-    LINE_BINS = 4
+    PROMINENT = 10     # a peak this many steps over where it meets another is a thing though its sides never held (a
+                       # rounded hump: 802.11b's sidelobe stands 7 dB over its null)
+    FILL = 0.5         # a thing what stands on it fills this much of is only them (carriers side by side, a skirt, a
+                       # signal's own hump: 4FSK's fills 0.61 of it). True
+                       # carriers on a pedestal take 0.0 (median) to 0.7 (90%) of it
+    LINE_BINS = 8      # a line is this wide or less [bins: 12 kHz at capture.BIN_HZ]; a median over twice as many takes
+                       # them out of what is read (narrower leaves more fragments)
     LINE_HELD = 0.98   # of a narrow box's power in LINE_BINS adjacent bins: a line (a tone holds 0.999 and more)
-    MIN_SNR = 3.0      # [dB]
+    MIN_SNR = -3.0     # [dB, in its band] the detector passed it at its width: under this is no signal anyway (3 dB dropped
+                       # 49 right boxes 1-3 dB over the floor, 1 MHz wide, for no fewer false ones)
+    # One spread signal (DSSS: 802.11b, 802.15.4) reads as things side by side split at its spectrum's nulls; it is a
+    # palindrome whose outer pieces are lopsided (a long slope outside, a sharp null inside), where carriers side by side
+    # have steep sides alike (a roll-off's). A piece's side: its width from a third of its fall to all of it, the fall
+    # this many dB or what it has (to its null or the floor)
+    EDGE_DB = 9.0
+    LOPSIDED = 1.5     # an outer piece's steep side's slope over its long one's (802.11b 2.9 to 4.6, 802.15.4 8 to 20; a
+                       # carrier's 1 to 2)
+    LONG = 0.33        # and its long side this much of its width or more, and no more than all of it (802.11b's
+                       # sidelobes 0.57, 802.15.4's outer lobes 0.4; carriers in a row 0.05 to 0.2 of theirs)
+    MIRROR = 2.0       # a piece's sides' slopes and its width alike to its mirror's to this ratio
+    CLIP = 0.2         # a thing at an end of the spectrum has one side to show: it falls over this much of the thing's
+                       # width or more is a hump (a filter's skirt, a band edge's ripple), not a carrier clipped (carriers there
+                       # fall less than humps do)
 
 class scf: # rpps.analysis.spectrum.scf
     TAIL = 1.15

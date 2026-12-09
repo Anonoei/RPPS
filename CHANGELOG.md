@@ -7,6 +7,20 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- `rp.analysis.survey` reads its spectrum at a fixed bin width, `settings.capture.BIN_HZ` (1.53 kHz, or `bin_hz=`),
+  whatever the sample rate: the same signals give the same boxes at 25, 50 or 100 MS/s. It reads at least
+  `settings.capture.FRAMES` frames and `settings.capture.SAMPLES` samples (now a least, not the read). Things
+  `settings.read.LINE_BINS` (8) bins wide or less (12 kHz) are lines, not boxes.
+- `survey(more=)` (`rpps survey --more`) defaults to 0: no second, finer look (it split rough wide signals into
+  specks); given, it reads up to that many samples, at most twice the first read.
+- The survey's boxes are read from the top down: a line lowered from each peak to the floor, a thing what holds its
+  sides a step or more (carriers on a pedestal that shows only in their notches come up as themselves).
+- The survey's reading takes four more settings, each a setting:
+  `settings.read.PROMINENT` (a peak standing that many steps over where it meets another is a thing), the spread-signal
+  palindrome (`EDGE_DB`, `LOPSIDED`, `LONG`, `MIRROR`: 802.11b and 802.15.4 read as one box, not their lobes) and `CLIP`
+  (a thing clipped by the end of the spectrum that falls over a fifth of its width is a hump, not a carrier). `MIN_SNR`
+  is -3 dB, `STEP_DB` 0.75, `FILL` 0.5, `LINE_BINS` 8. identify no longer runs `refit_boxes`, `carriers_in` or
+  `split_at_rate` (they stay in `rpps.analysis.spectrum.boxes`).
 - RPPS needs pysdrlib 0.9.0. Format names are pysdrlib's common ones: `ci8`, `ci16`, `ci32`, `cu8` (not `ci8t`, `ci16t`,
   `ci32t`, `cui8`), from `pysdrlib.Formats` (`rp.source.formats` keeps no names of its own).
 - `rp.source.Socket` is gone: raw I/Q in UDP datagrams is a radio, `rp.source.Device("udpiq://:5004", sample_format=...)`
@@ -252,6 +266,9 @@ what to use instead.
   2-3-5-smooth stretch (`rp.math.fft.fast_length`, new; numpy's FFT is ~13x slower at a length with a large prime factor).
 - Identify looks at continuous frames' payloads as at bursts': a CRC they carry and the fields at their start
   (`framing.crc.search`, `framing.fields.map`), from up to 3 symbols into the unique word, where no code was found.
+- identify's join_boxes and cyclic_rate ask the cyclic features for the symbol rate alone (no carrier lines): join_boxes
+  in half the time, cyclic_rate in a third; a box's rate is estimated on at most `settings.capture.BAUD_SAMPLES` of
+  its channel (the same rates, two thirds the time).
 - `rp.analysis.survey`, `SignalFile.identify`, `rpps survey` and `rpps identify` read 2**19 samples by default, not
   2**17 (`settings.capture.SAMPLES`), in frames of a 32nd of them (`settings.capture.FRAMES`; `find` keeps its 16th).
   The survey finds more of the signals
@@ -282,6 +299,10 @@ what to use instead.
 ### Fixed
 - `rpps identify --out` on a SigMF recording named by its stem (`cap.sigmf`): it reads the `-data` file (pysdrlib's
   `sigmf.paths`) and a rerun skips the signals it wrote.
+- The survey's floor keeps its last fit where a refit would follow a signal (a wide carrier read as the floor), and
+  divides its first guess's bias: a hump over a flat floor stays a hump.
+- The survey's groups of frames, tested together, grew a detection over the low threshold of their most: on a long read
+  (thousands of groups) one carrier marked the whole band and narrow carriers were lost. It grows at p_lo/groups.
 - `rp.code.Marker` of frames by control and `rp.code.Take` keep where a stream's frame starts in the stream (its ctx),
   not on the operator: one serves streams apart, a marker's each beginning with the word, and a frame start is begun
   once in each.

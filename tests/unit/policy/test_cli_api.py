@@ -12,7 +12,8 @@ from rpps.analysis import identify
 # function (as `rpps <command>[:kind]`) -> (it, {argument: the option's dest}, {argument: why the command has none})
 COMMANDS = {
     "survey": (survey,
-               {"source": "file", "Fs": "fs", "cf": "cf", "samples": "samples", "more": "more", "baud": "no_baud"},
+               {"source": "file", "Fs": "fs", "cf": "cf", "samples": "samples", "more": "more", "baud": "no_baud",
+                "bin_hz": "bin_hz"},
                {"kw": "the detector's settings: --pfa is the one given",
                 "nested": "a display's choice"}),
     "identify:signals": (identify.signals,

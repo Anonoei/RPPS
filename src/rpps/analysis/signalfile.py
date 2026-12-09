@@ -260,7 +260,7 @@ class SignalFile:
 
         What stands on a signal's box (a carrier on a raised floor) is identified with it.
 
-        ids: only these signals; redo: also those that have `demod`; skipped ones are left. samples: the survey's [settings.capture.SAMPLES];
+        ids: only these signals; redo: also those that have `demod`; skipped ones are left. samples: the survey's [settings.capture.FRAMES frames of settings.capture.BIN_HZ, settings.capture.SAMPLES at least];
         capture: seconds of a device; report(id, SignalID): each as it is done; save: False leaves the file as it was;
         source: the samples to use in the file's source's place (an rp.source.Source);
         kw: identify.signals' own (jobs, seconds, blind, progress, paths, tags, ...).

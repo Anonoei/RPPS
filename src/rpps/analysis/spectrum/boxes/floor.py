@@ -10,8 +10,9 @@ from .frames import _box, _paint, _run_min
 class _Floor:
     """The noise floor per bin, fitted block by block over the usable bins a..b (the module's step 2)"""
 
-    def __init__(self, A, a, b, nblocks):
-        self.A, self.a, self.b = A, a, b
+    def __init__(self, A, a, b, nblocks, dof=None):
+        self.A, self.a, self.b, self.dof = A, a, b, dof
+        self.prev = None # (the floor the last pass gave)
         self.nb = int(max(2, min(nblocks, (b - a)//8)))
         self.edges = a + np.linspace(0, b - a, self.nb + 1).astype(int)
         self.centres = 0.5*(self.edges[:-1] + self.edges[1:] - 1)
@@ -21,8 +22,8 @@ class _Floor:
         """Block levels (dB, NaN: unknown) to a floor per bin: interpolated between block centres, constant past the
         first and last"""
         ok = np.isfinite(lv)
-        if not ok.any():
-            return np.full(len(self.A), np.median(self.A[self.a:self.b]))
+        if not ok.any(): # (no block with noise left: the floor it had; the spectrum's median sits in a row of carriers)
+            return self.prev if self.prev is not None else np.full(len(self.A), np.median(self.A[self.a:self.b]))
         return 10**(np.interp(np.arange(len(self.A)), self.centres[ok], lv[ok])/10)
 
     def first(self):
@@ -47,7 +48,10 @@ class _Floor:
             if (new == keep).all():
                 break
             keep = new
-        return self._spread(np.where(keep, lv, fit))
+        fl = self._spread(np.where(keep, lv, fit))
+        # (a block's 2nd percentile of noise is this far under its mean: left there, noise itself stands 1.5 dB over the
+        # guess and the refit finds no block of noise)
+        return fl if self.dof is None else fl/gamma_isf(0.98, self.dof)
 
     def _blocks(self, v):
         """v's blocks as rows (each block's first `bs` bins: the blocks differ by a bin at most)"""
@@ -108,7 +112,7 @@ def fit_floor(P, hop, edge=0.005, blocks=64, sys_db=None):
     cut = int(np.ceil(max(edge, 0.0)*nfft))
     fl = _Floor(A, cut, nfft - cut, blocks)
     a_use, b_use = _rolloff(A, cut, fl.bs)
-    fl = _Floor(A, a_use, b_use, blocks)
+    fl = _Floor(A, a_use, b_use, blocks, periodogram_dof(nfft, hop, M, 1))
     floor = fl.first()
     # Only what is clearly signal is cut out of the fit: narrow lines and carriers (the finest widths), and levels
     # 1.5 dB over the floor over an eighth of a block (0.1 dB of scatter). What the coarse widths find at a fraction of
@@ -124,6 +128,7 @@ def fit_floor(P, hop, edge=0.005, blocks=64, sys_db=None):
         grow = np.clip((s1 - s0)//2, fl.bs//8, 2*fl.bs) # (at most two blocks: past that the passband's ripple misleads)
         occ = _paint(nfft, s0 - grow, s1 + grow)[0]
         lone = Z > gamma_isf(1e-3, periodogram_dof(nfft, hop, M, 1)) # lines a box mean leaves
+        fl.prev = floor
         floor = fl.fit(~occ & ~lone)
     sys = (sys_db or 0.0)/4.343
     if sys_db is None: # what the noise bins scatter beyond chance, over a quarter block

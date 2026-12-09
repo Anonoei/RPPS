@@ -24,7 +24,7 @@ def cmd_survey(args):
         return _watch(rp, args, src, said)
     try:
         with configured:
-            sv = rp.analysis.survey(src, samples=args.samples, more=args.more, baud=not args.no_baud,
+            sv = rp.analysis.survey(src, samples=args.samples, more=args.more, baud=not args.no_baud, bin_hz=args.bin_hz,
                                     **({} if args.pfa is None else {"pfa": args.pfa}))
     except ValueError as e: # (too few samples: a short file, a device lost before it gave any)
         print(f"{args.file or args.device}: {getattr(src, 'lost', None) or e}", file=sys.stderr)
@@ -589,8 +589,9 @@ def _bits(args):
 def add_survey(sub):
     p_sv = sub.add_parser("survey", help="find and list the signals in a capture, or watch them")
     _capture_args(p_sv, radio=True)
-    p_sv.add_argument("--samples", type=_count, default=SENTINEL, help="samples to read (default: 524288, settings.capture.SAMPLES)")
-    p_sv.add_argument("--more", type=_count, default=2**20, help="samples read where a narrow signal needs them (default: 1048576)")
+    p_sv.add_argument("--samples", type=_count, default=SENTINEL, help="samples to read (default: settings.capture.FRAMES frames of settings.capture.BIN_HZ bins or settings.capture.SAMPLES, the more: 2**20 at 100 MS/s)")
+    p_sv.add_argument("--bin-hz", type=float, default=SENTINEL, help="the spectrum's bin width [Hz] (default: settings.capture.BIN_HZ, 3.05 kHz, whatever the rate)")
+    p_sv.add_argument("--more", type=_count, default=0, help="samples read at most (up to twice the first read) where a narrow signal needs finer bins (default 0: never)")
     p_sv.add_argument("--no-baud", action="store_true", help="no symbol rate estimates")
     p_sv.add_argument("--pfa", type=float, help="the detector's false-alarm rate (default: 1e-3)")
     p_sv.add_argument("--watch", action="store_true", help="keep reading, the signals redrawn as they are (Ctrl-C stops)")
@@ -642,7 +643,7 @@ def add_identify(sub):
     p.add_argument("--redo", action="store_true", help="a signals file: also the signals that already have \"demod\"")
     g = p.add_argument_group("signals (a capture)")
     g.add_argument("--capture", type=_time, default=1.0, help="--device: seconds captured, then identified (default: 1)")
-    g.add_argument("--samples", type=_count, default=SENTINEL, help="samples the survey reads (default: 524288, settings.capture.SAMPLES)")
+    g.add_argument("--samples", type=_count, default=SENTINEL, help="samples the survey reads (default: settings.capture.FRAMES frames of settings.capture.BIN_HZ bins or settings.capture.SAMPLES, the more: 2**20 at 100 MS/s)")
     g.add_argument("--signals", help="only these, by survey index (a signals file: by id): 0,3")
     g.add_argument("--freq", type=_hz, help="instead, only the one nearest this frequency (Hz from the centre)")
     g.add_argument("--seconds", type=_time, help="how much of the capture each chain runs over (default: 7372800 samples)")

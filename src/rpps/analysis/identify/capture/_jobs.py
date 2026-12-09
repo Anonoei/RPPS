@@ -20,7 +20,6 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
     from .... import _config, _effort
     method = "fork" if "fork" in mp.get_all_start_methods() else "spawn"
     start = getattr(source, "cur_samp", None)
-    events.emit("trying", "fitting the survey's boxes to their signals")
     picked = _prepare(source, picked, sv, index) # (all together, as one process does: a merged box is one signal)
     for s in picked:
         s.index_hint = index.get(id(s))

@@ -22,14 +22,17 @@ How it works, each step a known detector:
    low one grows it (hysteresis, LAD's double threshold); what a width finds is excised before the next (CLEAN).
 4. When it is on: each span's band power frame by frame, gated by the same two thresholds (bursts timed on frames 32
    bins of the span wide); a bursty span is measured on the frames it is on.
-5. The signals, read by level (read.py): in each region the detector marked, a line is raised
-   from the floor a step of a few noise deviations at a time. What comes up and holds its sides from one step to the
-   next is a signal; one that comes up out of a wider one stands on it (`over`; the wider `holds` it: a pedestal, or a
-   carrier under a narrower signal); a hump's sides never hold. Two carriers side by side come up as one run and part
-   at the notch: the run is only them. Lines (a few bins wide: tones, spurs) are taken out first: no signal.
+5. The signals, read by level (read.py): in each region the detector marked, a line is lowered from the top a step
+   of a few noise deviations at a time. A peak that holds its sides as the line comes down is a signal; where it meets
+   a neighbour or widens onto something under it, it is done, and what it stands on goes on (`over`; the wider `holds`
+   it: a pedestal, or a carrier under a narrower signal); a hump's sides never hold, and a peak standing well over
+   where it meets another is a thing, held or not. Carriers side by side are only themselves, not a row. Pieces side
+   by side that mirror each other (a spread signal split at its spectrum's nulls: 802.11b, 802.15.4) are one signal.
+   Lines (a few bins wide: tones, spurs) are taken out first: no signal.
 6. Each signal's edges: where it falls `drop_db` under its top, or halfway to where it came up (the floor, a notch, a
-   pedestal) when that is less; it passes the detector at its own width and has an SNR of 3 dB or more (what can't be
-   processed is no signal). A Finder keeps each region's reading while it holds (measured again each step).
+   pedestal) when that is less; it passes the detector at its own width and has an SNR of `settings.read.MIN_SNR` or more
+   (what can't be processed is no signal; one clipped by an end of the spectrum, with a long slope for its one side, is
+   a hump, not a carrier). A Finder keeps each region's reading while it holds (measured again each step).
 
 Effort (rp.set_effort): fast skips frame overlap and tests bursts only in groups of 8 frames; balanced and max overlap
 frames by half and test groups of 2 and 8. Every level tests widths up to a quarter of the band: capped

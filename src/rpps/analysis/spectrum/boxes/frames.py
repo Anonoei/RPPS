@@ -83,6 +83,32 @@ def _run_min(v, w):
     i = np.arange(n)
     return np.minimum(suf[i], pre[i + W - 1])
 
+@functools.lru_cache(maxsize=1)
+def _smooth():
+    """The 5-smooth sizes (2^a 3^b 5^c) up to 2^18, sorted: FFTs of these are fast"""
+    out, p2 = [], 1
+    while p2 <= 1 << 18:
+        p3 = p2
+        while p3 <= 1 << 18:
+            p5 = p3
+            while p5 <= 1 << 18:
+                out.append(p5)
+                p5 *= 5
+            p3 *= 3
+        p2 *= 2
+    return np.array(sorted(out))
+
+def _nfft_at(Fs, bin_hz, N=None, frames=1):
+    """The FFT size for bins of bin_hz at Fs: the 5-smooth size nearest Fs/bin_hz, settings.capture.MIN_BINS at least
+    (a narrow capture is read finer), 64 to 2^18; at most N/frames, the 5-smooth size under it (a capture too short for
+    that width is read coarser)"""
+    from ... import settings
+    sm = _smooth()
+    n = int(sm[np.argmin(np.abs(sm - max(Fs/bin_hz, settings.capture.MIN_BINS)))])
+    if N is not None:
+        n = min(n, int(sm[sm <= max(64, N//frames)][-1]))
+    return int(np.clip(n, 64, 1 << 18))
+
 def _nfft_for(N, frames=16):
     """The FFT size for N samples: a power of two N/frames or under (64 to 65536)"""
     return 1 << int(np.clip(np.floor(np.log2(max(N//frames, 64))), 6, 16))

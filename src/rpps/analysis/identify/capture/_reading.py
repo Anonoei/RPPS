@@ -7,18 +7,19 @@ from pysdrlib import units
 from .... import events
 from ....code import sharing
 from ... import settings
-from ...spectrum.boxes import carriers_in, join_boxes, refit_boxes, split_at_rate
 from ._receive import receive_steps
 from ._chain import _Chain
 from ._result import GUESS, SignalID, Step, UNSOLVED
+from ...spectrum.boxes import join_boxes
 from ._verify import _Shipped, _named
 
 @sharing() # (the profiles a search loads share their codes)
 def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18, max_blocks=None,
              jobs=1, hint=None, prepared=False, budget=None, fan_out=None, bank_n=None):
-    """`profile`, the reading in blocks. prepared: what a worker of `_parallel` is given, the signals as `_prepare` made them
-    (merged, refitted), and bank_n, the channel bank's length all of them take (`bank_length`). fan_out: what profiles them
-    in `jobs` processes (_jobs._parallel)"""
+    """`profile`, the reading in blocks: the survey's boxes, one spread signal the survey cut into several merged
+    (`_prepare`). prepared: what a worker of `_parallel` is given, the signals as `_prepare` made them, and bank_n, the
+    channel bank's length all of them take (`bank_length`). fan_out: what profiles them in `jobs` processes
+    (_jobs._parallel)"""
     sv, picked = _choose(source, signals, freq, survey)
     index = {id(s): i for i, s in enumerate(sv)}
     cap = max(blocks, max_blocks if max_blocks is not None else 8*blocks)
@@ -35,7 +36,6 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
         for s in picked:
             index.setdefault(id(s), getattr(s, "index_hint", None))
     else:
-        events.emit("trying", "fitting the survey's boxes to their signals")
         picked = _prepare(source, picked, sv, index)
         bank_n = bank_length(source.Fs, picked)
     reading = _Reading(source, picked, index, block, blocks, cap, blind=blind, symbols=symbols, hint=hint, budget=budget,
@@ -194,78 +194,30 @@ class _Reading:
         self.run(chains, bank, slot)
         out = [None]*len(chains)
         # A signal at a time: its profile, and where the chain found no rate (or a doubtful one) and the cyclic spectrum sees
-        # one, what a second pass takes; the rest are finished at once
-        again, parts, extra = {}, {}, []
-        notched = set() # Boxes split at notches a fine spectrum shows: carriers, each listed
+        # another, a second pass at that rate; the rest are finished at once
+        again = {}
         for k, ch in enumerate(chains):
             p = out[k] = self.build(ch)
             events.check()
-            subs = carriers_in(ch.sig, ch.samples(), ch.ch.Fs) if not ch.dead and not getattr(ch.sig, "merged", None) else [] # (a merged box: its dips are its own)
-            if subs:
-                parts[k] = [(s, None) for s in subs]
-                notched.add(k)
-                continue
             baud = ch.cyclic_rate(p) if not p.solved else None
-            if baud:
-                subs = split_at_rate(ch.sig, ch.samples(), ch.ch.Fs, baud) # A box holding carriers side by side: each of them on its own (its rate acquired
-                if len(subs) > 1 or (subs and subs[0].width < 0.7*ch.sig.width): # alone in its channel: the box's line
-                    parts[k] = [(s, None) for s in subs] # can be a beat between them), or the one carrier a too-wide box holds
-                    continue
-                if not (ch.stream.det is not None and abs(baud - ch.stream.det.baud) < 0.01*baud): # (not the same again)
-                    again[k] = (ch.sig, baud)
-                    continue
+            if baud and not (ch.stream.det is not None and abs(baud - ch.stream.det.baud) < 0.01*baud): # (not the same again)
+                again[k] = (ch.sig, baud)
+                continue
             out[k] = self.finish(self.retry(k, p), ch.tag)
-        todo = list(again.values()) + [sb for v in parts.values() for sb in v]
-        if todo:
-            self.second_pass(todo, chains, out, again, parts, notched, extra)
-        out += [self.finish(q, tag) for q, tag in extra]
+        if again:
+            self.second_pass(chains, out, again)
         events.advance(100)
         return out
 
-    def second_pass(self, todo, chains, out, again, parts, notched, extra):
-        """The signals to read again (`again`: at another rate; `parts`: a box as several carriers), put into out and extra"""
-        owners = [chains[k].tag[0] for k in again] + [chains[k].tag[0] for k, v in parts.items() for _ in v]
-        redo, bank2, slot2 = self.chains_for([sb[0] for sb in todo], [sb[1] for sb in todo], owners=owners)
+    def second_pass(self, chains, out, again):
+        """The signals to read again at another rate (`again`: {chain: (signal, rate)}), put into out"""
+        owners = [chains[k].tag[0] for k in again]
+        redo, bank2, slot2 = self.chains_for([v[0] for v in again.values()], [v[1] for v in again.values()], owners=owners)
         for k, (_, baud) in again.items():
             with events.on(**_about(chains[k].tag)):
                 events.emit("trying", f"{baud/1e3:.6g} kBd from the cyclic spectrum: a second pass")
-        for k, v in parts.items():
-            with events.on(**_about(chains[k].tag)):
-                events.emit("trying", f"its box as {len(v)} carrier{'s'*(len(v) > 1)}: a second pass")
         self.run(redo, bank2, slot2, what="a second pass")
-        split_chains = redo[len(again):]
-        second = dict(zip(again, redo[:len(again)]))
-        i = 0
-        for k, subs in parts.items():
-            mine = split_chains[i:i + len(subs)]
-            i += len(subs)
-            built = [self.build(c) for c in mine]
-            what = (f"one of {len(subs)} carriers the survey's box held side by side" if len(subs) > 1 else
-                    "the one carrier in a survey box wider than it")
-            why = ("a fine spectrum of the box shows notches between them" if k in notched else
-                   "its cyclic spectrum's rate needs well under the box")
-            for q, c in zip(built, mine):
-                q.steps.insert(1, Step("split", f"{what} ({why})", GUESS))
-            box = out[k].name.split(":")[0] # "signal 16": each carrier in it is "signal 16.1", "signal 16.2"...
-            for j, q in enumerate(built):
-                q.name = f"{box}.{j + 1}: {units.format((self.cf + q.signal.mid), 'Hz', precision=4, prefix='M', sign=True)}, {units.format(q.signal.width, 'Hz', precision=0, prefix='k')} wide"
-            best = max(range(len(built)), key=lambda j: _reach(built[j]))
-            first = out[k]
-            # A box the notches split is not a signal itself, unless it solved as one and no piece did, or it holds a
-            # clean lock and no two pieces do (notches in one carrier's spectrum: repeating data makes them)
-            whole = k in notched and ((first.solved and not any(q.solved for q in built)) or
-                                      (chains[k].locked and sum(c.locked for c in mine) < 2))
-            cut = k in notched and not whole
-            if cut or (_further(built[best], first) and (not whole or (built[best].solved and not first.solved))):
-                out[k] = built[best]
-            # The rest, where they solved or went further than the box did (a piece that got nowhere is a lump of a
-            # carrier's spectrum, or one the box's own profile already said as much of)
-            # (carriers a notch separates are each a signal: all listed)
-            more = [q for j, q in enumerate(built) if out[k] is not q and
-                    (cut or q.solved or (not whole and _further(q, first)))]
-            extra += [(q, (chains[k].tag[0], self.cf + q.signal.mid)) for q in more]
-            out[k] = self.finish(out[k], chains[k].tag)
-        for k, ch in second.items():
+        for k, ch in zip(again, redo):
             q = self.build(ch)
             if _further(q, out[k]):
                 q.steps.insert(1, Step("rate", f"{ch.baud/1e3:.6g} kBd from the cyclic spectrum (rpps.analysis.spectrum.cyclic)",
@@ -340,17 +292,14 @@ def _headline(p):
 _JOB = None # What a forked worker of `_parallel` profiles (inherited, not pickled)
 
 def _prepare(source, picked, sv, index):
-    """The signals as `profile` runs them: one spread signal the survey cut into boxes merged, each box fitted to its signal; `index`
-    gets the survey place of the new ones (their names)"""
-    merged = join_boxes(source, picked, sv) # (one spread signal over several boxes: their union)
+    """The signals as `profile` runs them: one spread signal the survey cut into boxes (a spreading code's spectrum has
+    notches: 802.11b's Barker code is 21 dB down at its centre) merged; `index` gets the survey place of the merged ones
+    (their names). The survey's boxes are otherwise what it reads"""
+    merged = join_boxes(source, picked, sv)
     for m in merged:
         if getattr(m, "merged", None) and id(m) not in index:
             index[id(m)] = min((i for i, b in enumerate(sv) if (b.mid, b.width) in m.merged[0]), default=None)
-    refit = refit_boxes(source, merged) # (each process its own: the survey's boxes are what it is given)
-    for old, new in zip(merged, refit):
-        if new is not old:
-            index[id(new)] = index.get(id(old))
-    return refit
+    return merged
 
 _MEMO = None # (the worker's search memo, kept open)
 _QUEUE = None # (where its events go)

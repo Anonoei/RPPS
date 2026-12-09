@@ -131,6 +131,7 @@ class Signal:
         x, Fs = self._baseband(X)
         if len(x) < 512:
             return None
+        x = x[:settings.capture.BAUD_SAMPLES]
         # (a channel far wider than the box holds its rate under Fs/2.5: find_baud's pass above it is skipped)
         hi = Fs/2.5 if Fs >= settings.capture.ONE_PASS*self.width else None
         baud, strength = find_baud(x, Fs, hi=hi)

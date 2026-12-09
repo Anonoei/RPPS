@@ -66,7 +66,7 @@ def test_find_signals_cut_by_band_edge(rng):
     found = rp.analysis.survey(x, Fs, baud=False)
     assert len(found) == 2
     assert not found[0].clipped and found[1].clipped
-    assert found[1].hi == pytest.approx(0.495*Fs, abs=2e3) # edge=0.5% of the band at each end
+    assert found[1].hi == pytest.approx(0.495*Fs, abs=2*found.bin_hz) # edge=0.5% of the band at each end, to a bin or two
     assert "cut by band edge" in found[1].describe()
 
 def test_duty_weak_continuous_is_not_bursty(rng):
@@ -104,10 +104,38 @@ def test_square_edged_boxes_are_signals_and_neighbours_stay_apart(rng):
     assert found[0].mid == pytest.approx(-15e6, abs=1e6) and found[0].width == pytest.approx(16e6, rel=0.1)
     assert found[1].mid == pytest.approx(3e6, abs=1e6) and found[1].width == pytest.approx(10e6, rel=0.1)
 
+def spread_psd(f):
+    """A DSSS signal's spectrum (802.15.4's): lobes split by narrow nulls at 0 and +-0.5 MHz, the outer ones flat by
+    the null and sloping out to the floor [dB]"""
+    a = np.abs(f)
+    db = np.where(a < 0.65e6, 12.0, 12.0 - 12.0*(a - 0.65e6)/0.35e6)
+    for c in (-0.5e6, 0.0, 0.5e6):
+        db = db - 16.0*np.maximum(0.0, 1.0 - np.abs(f - c)/60e3)
+    return np.maximum(db, 0.0)
+
+def test_a_spread_signal_split_at_its_nulls_is_one_box(rng):
+    Fs = 10e6 # Read top-down it is four things; their row is a palindrome whose outer pieces are lopsided
+    found = rp.analysis.survey(shaped_psd(rng, 1 << 20, Fs, spread_psd), Fs, baud=False)
+    assert len(found) == 1
+    assert found[0].mid == pytest.approx(0.0, abs=50e3) and found[0].width == pytest.approx(1.75e6, rel=0.1)
+
+def test_carriers_side_by_side_with_a_tight_roll_off_stay_apart(rng):
+    Fs = 10e6 # Three alike carriers in a row are a palindrome too, but each one's sides are alike: not one signal
+    def row(f):
+        return 12.0*((np.abs(f + 1e6) < 0.45e6) | (np.abs(f) < 0.45e6) | (np.abs(f - 1e6) < 0.45e6))
+    found = rp.analysis.survey(shaped_psd(rng, 1 << 20, Fs, row), Fs, baud=False)
+    assert [round(s.mid/1e6) for s in found] == [-1, 0, 1]
+
 def test_steep_block_cut_by_band_edge_is_flagged(rng):
     Fs = 100e6 # A flat top (6 dB) that runs off the end of the usable band
     found = rp.analysis.survey(shaped_psd(rng, 1 << 20, Fs, lambda f: 6.0*(f > 20e6)), Fs, baud=False)
     assert len(found) == 1 and found[0].clipped and found[0].lo == pytest.approx(20e6, abs=1e6)
+
+def test_a_slope_rising_to_the_band_edge_is_a_hump_not_a_clipped_signal(rng):
+    Fs = 100e6 # A filter's skirt (10 dB up over 20 MHz) ending at the usable band's end has one side, and a long one
+    hump = lambda f: np.clip((f - 20e6)/2e6, 0.0, 10.0)
+    found = rp.analysis.survey(shaped_psd(rng, 1 << 20, Fs, hump), Fs, baud=False)
+    assert not [s for s in found if s.clipped and s.width > 5e6], [(s.lo, s.hi) for s in found]
 
 def test_signal_esn0_from_the_in_band_snr():
     s = rp.analysis.Signal(0.0, 3.0e6, -100.0, 20.0, 9.6)
@@ -143,6 +171,17 @@ def test_a_carrier_on_a_raised_floor_has_its_snr_over_that_floor():
     only = rp.analysis.survey(x.astype(np.complex64), Fs, nested=False, baud=False) # Without the pedestal: just the carriers
     assert only and not any(s.holds for s in only) and all(s.width < 30e6 for s in only)
     assert any(abs(s.mid + 10e6) < 1e6 for s in only) and any(abs(s.mid - 5e6) < 1e6 for s in only)
+
+def test_a_strong_carrier_in_many_groups_of_frames_grows_only_over_itself(rng):
+    # Thousands of groups tested together (a long read at a low rate): the most of them is over the low threshold of one
+    # in some group of every bin, so growth over it would mark the whole band from one carrier
+    from rpps.analysis.spectrum.boxes.detect import _Detector
+    nfft, g, R = 648, 2, 1600
+    Z = rng.gamma(g, 1/g, (R, nfft)) # (groups of g frames of noise, frames apart: means of g unit exponentials, by bin)
+    Z[:, 300:303] *= 30
+    det = _Detector(nfft, nfft, g*R, 1e-3, nfft//4, R)
+    for occ, _s, _k in (det.detect(Z, g), det._detect_py(Z, g)):
+        assert occ[300:303].all() and occ.sum() < 12
 
 def test_carriers_narrower_than_the_edge_window_are_not_boxed_with_their_gaps(rng):
     # 383 kHz carriers 750 kHz apart at 100 MS/s, strong and weak by turns: narrower than the edge step's +-w (0.5% of

@@ -18,17 +18,21 @@ class _Detector:
         self.sys = sys_db/4.343 # natural-log spread of the floor's own error
         self._t, self._th = {}, {}
 
-    def thresholds(self, k, m):
-        key = (k, m)
+    def thresholds(self, k, m, rows=1):
+        """(high, low) for a mean of k bins of m frames; rows: groups tested together, their most compared, so the low
+        threshold is at p_lo/rows (the most of many rows is over p_lo's in some row of every window: a seed would grow
+        over the whole band). The high one counts every row already (n_groups)"""
+        key = (k, m, rows)
         t = self._t.get(key)
         if t is None:
-            t = self._t[key] = self._thresholds(k, m)
+            t = self._t[key] = self._thresholds(k, m, rows)
         return t
 
-    def _thresholds(self, k, m):
+    def _thresholds(self, k, m, rows):
         n = periodogram_dof(self.nfft, self.hop, m, k)
+        p_lo = self.p_lo/rows
         hi = gamma_isf(self.p_hi, n)*np.exp(norm_isf(self.p_hi)*self.sys)
-        lo = gamma_isf(self.p_lo, n)*np.exp(norm_isf(self.p_lo)*self.sys)
+        lo = gamma_isf(p_lo, n)*np.exp(norm_isf(p_lo)*self.sys)
         return float(hi), float(lo)
 
     POOL, POOL_FROM = 16, 64 # widths of POOL_FROM bins and more are tested on means of POOL bins
@@ -53,11 +57,11 @@ class _Detector:
             return self._detect_py(Z, m, local)
         Zx = np.array(np.atleast_2d(Z), np.float64)
         Zx /= local
-        n = Zx.shape[1]
-        th = self._th.get((n, m))
+        R, n = Zx.shape
+        th = self._th.get((n, m, R))
         if th is None: # (each width's high thresholds, and low: kept, a stream asks again for every group of frames)
-            t = np.array([self.thresholds(1 << L, m) for L in range(self.levels) if (1 << L) <= n], np.float64)
-            th = self._th[(n, m)] = np.ascontiguousarray(t.reshape(-1, 2).T)
+            t = np.array([self.thresholds(1 << L, m, R) for L in range(self.levels) if (1 << L) <= n], np.float64)
+            th = self._th[(n, m, R)] = np.ascontiguousarray(t.reshape(-1, 2).T)
         return _accel.native.occupied_bins(Zx, th[0], th[1], self.POOL, self.POOL_FROM)
 
     def _detect_py(self, Z, m, local=1.0):
@@ -101,7 +105,7 @@ class _Detector:
                 Y = Y.max(axis=0)
             else:
                 Y = Y[0]
-            hi, lo = self.thresholds(k, m)
+            hi, lo = self.thresholds(k, m, R)
             seed = Y > hi
             if not seed.any():
                 continue

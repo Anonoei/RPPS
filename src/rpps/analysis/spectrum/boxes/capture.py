@@ -8,7 +8,7 @@ import numpy as np
 from ... import settings
 from .finder import find
 from .floor import fit_floor
-from .frames import _nfft_for, spectrogram
+from .frames import _nfft_at, _nfft_for, spectrogram
 from .types import Signal, _whole
 from ...._sentinel import SENTINEL
 from ....math.fft import fft
@@ -71,10 +71,10 @@ def measure_band(samps, Fs, freq, bw, cf=0.0, nfft=None, edge=0.005):
                   peak_freq=float((e0 + int(np.argmax(band)) - nfft/2)*bin_hz), duty=duty, resolved=n >= 8,
                   clipped=clipped, Fs=Fs, cf=cf, bin_hz=bin_hz)
 
-def _signals(samps, Fs, cf, nested, kw):
-    """boxes.find on samps (in frames of a settings.capture.FRAMES-th of them, unless kw has nfft), without the boxes
-    that hold others when not `nested`"""
-    kw = {"nfft": _nfft_for(len(samps), settings.capture.FRAMES), **kw}
+def _signals(samps, Fs, cf, nested, kw, bin_hz):
+    """boxes.find on samps (in bins of bin_hz, at least settings.capture.FRAMES frames: coarser when samps is short;
+    unless kw has nfft), without the boxes that hold others when not `nested`"""
+    kw = {"nfft": _nfft_at(Fs, bin_hz, len(samps), settings.capture.FRAMES), **kw}
     sv = find(samps, Fs, cf=cf, **kw)
     if not nested:
         kept = [s for s in sv if not s.holds]
@@ -86,36 +86,42 @@ def _signals(samps, Fs, cf, nested, kw):
             s.id = i
     return sv
 
-def survey(source, Fs=None, cf=None, samples=SENTINEL, more=2**20, baud=True, nested=True, **kw):
+def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested=True, bin_hz=SENTINEL, **kw):
     """Look at a source (rp.source.File, Device) or an array, and find the signals in it
 
-    samples: how many samples to read [settings.capture.SAMPLES]. More means a finer spectrum, so close neighbours stay
-        apart and the edges are right, whatever block size the receive chain will use later
-    more: if some signal is too narrow for its bins, read up to this many (once) and look again
+    bin_hz: the spectrum's bins [settings.capture.BIN_HZ]: the same at every sample rate, so a capture gives the same
+        boxes whatever rate it was recorded at
+    samples: how many samples to read [settings.capture.FRAMES frames of bin_hz or settings.capture.SAMPLES, the more: 2**20
+        at 100 MS/s and under]; under FRAMES frames, the bins are coarser; an array is taken whole
+    more: if some signal is too narrow for its bins, read up to `more` samples (at most twice as many) and look again in
+        bins as much finer [0: never; finer bins split a rough wide signal into specks, and find no more signals]
     baud: also estimate each signal's symbol rate (Signal.baud_est)
     nested: keep the boxes that hold other signals (a pedestal, a carrier a narrower one jams: Signal.holds). False: only
         what stands on them
-    nfft: the FFT size [a power of two, samples/settings.capture.FRAMES or under: short bursts stay over the detector]
+    nfft: the FFT size instead [the 5-smooth size nearest Fs/bin_hz, samples/settings.capture.FRAMES or under]
     The rest (pfa, edge, drop_db, min_bins, min_across) is for boxes.find: how it works is there.
     Returns a Survey of Signal sorted by frequency, ids 0, 1... in that order; Survey.head is what was read.
     """
-    if samples is SENTINEL:
-        samples = settings.capture.SAMPLES
+    if bin_hz is SENTINEL:
+        bin_hz = settings.capture.BIN_HZ
     if hasattr(source, "peek"):
         Fs = source.Fs if Fs is None else Fs
         cf = source.cf if cf is None else cf
+        if samples is SENTINEL:
+            samples = max(settings.capture.FRAMES*_nfft_at(Fs, bin_hz), settings.capture.SAMPLES)
         head = source.peek(samples)
         Fs, cf = (source.Fs if Fs is None else Fs), (source.cf if cf is None else cf) # A device settles on its own
     else:
         if Fs is None:
             raise ValueError("An array needs Fs")
         head, cf = np.asarray(source), (0.0 if cf is None else cf)
-    sv = _signals(head, Fs, cf, nested, kw)
-    if more and hasattr(source, "peek") and len(head) < more and any(not s.resolved for s in sv):
-        bigger = source.peek(more)
+    sv = _signals(head, Fs, cf, nested, kw, bin_hz)
+    cap = min(2*len(head), more or 0)
+    if cap > len(head) and hasattr(source, "peek") and any(not s.resolved for s in sv):
+        bigger = source.peek(cap)
         if len(bigger) > len(head):
+            sv = _signals(bigger, Fs, cf, nested, kw, bin_hz*len(head)/len(bigger))
             head = bigger
-            sv = _signals(head, Fs, cf, nested, kw)
     sv.head = head
     if baud:
         X = fft(_whole(head)) if len(sv) else None

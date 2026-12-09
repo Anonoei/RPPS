@@ -96,7 +96,7 @@ def _spread(X, Fs, r, same, spread, union):
     for b in r:
         y, F = _band(X, Fs, b.mid, b.width)
         try:
-            f = features(y, F)
+            f = features(y, F, orders=()) # (only the rate: no carrier lines)
         except ValueError:
             f = None
         rates.append(None if f is None else f.baud)

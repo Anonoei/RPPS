@@ -19,8 +19,8 @@ finder._find_frames -> detect._Detector (occupied bins), read.boxes (which asks 
 A line (a tone, an unmodulated carrier, a spur) is seen and marked, not a signal: it is in Survey.lines, not among the
 signals, so nothing after the survey processes it.
 
-`rp.analysis.identify.signals` alone then runs join.join_boxes and fit.refit_boxes on what it is to profile, then part.carriers_in
-and part.split_at_rate on each box's channel, so its boxes can differ from the survey's.
+`rp.analysis.identify.signals` alone then runs join.join_boxes on what it is to profile (and reads a box's cyclic rate to
+join or part it), so its boxes can differ from the survey's.
 """
 from .types import Signal, Burst, Survey, Channel
 from .frames import spectrogram

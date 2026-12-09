@@ -166,7 +166,7 @@ class _Chain:
             return None
         from ...spectrum import cyclic
         try:
-            f = cyclic.features(np.concatenate(self.near)[:2**18], self.ch.Fs)
+            f = cyclic.features(np.concatenate(self.near)[:2**18], self.ch.Fs, orders=()) # (only the rate)
         except Exception:
             return None
         if not f.linear:

@@ -1,14 +1,22 @@
-"""The finder's steps 4-6 (rpps.analysis.spectrum.boxes): a line raised from the floor; a signal comes up and holds
-its sides
+"""The finder's steps 4-6 (rpps.analysis.spectrum.boxes): a line lowered from the top; a signal is what holds its sides
+as the line comes down
 
-In a region the detector marked, a line is raised from the floor a step at a time (settings.read.STEP_K noise
-deviations, at least settings.read.STEP_DB), and at each the runs over it are found. A run whose sides hold from one
-step to the next (to settings.read.HOLD of its width) is one thing going on up; a run that comes up out of a wider
-one, or out of the floor, is a new thing standing on it. A thing is what held its sides for a step or more (a hump's
-move in at every step: it is none) and is not only what comes up out of it (settings.read.FILL of it or more: two
-carriers side by side come up as one run and part at the notch; a carrier's top comes up out of it); what stands on a
-pedestal leaves most of it. Its top is the middle of its own points over where its sides last held (not those of what
-stands on it), its sides where it stands halfway up from where it came up (or drop_db under its top). Lines
+In a region the detector marked, a line is lowered from its top to the floor a step at a time (settings.read.STEP_K
+noise deviations, at least settings.read.STEP_DB; the levels are multiples of the step over the floor, whatever the
+top). At each level the runs over it are matched to the runs of the level above (those nest in them): a run with none
+in it is a new peak; one whose single thing's sides hold (to settings.read.HOLD of its width, wider than
+settings.read.LINE_BINS) is that thing, a step more held; otherwise each thing in it that has held is done there (it
+merges with a neighbour, or widens onto what it stands on: that level is its base) and a new thing starts on the run
+under them. What never held is absorbed (a rough top's bumps, a speck of noise beside a carrier). A thing is what held
+a step or more (a hump's sides move at every step: it is none), and not only what stands on it (settings.read.FILL of
+it or more: carriers side by side, a carrier's skirt; they take its base and outer sides). A peak standing
+settings.read.PROMINENT steps over where it meets another, or the floor, is a thing without having held (a rounded lobe
+beside a null). Things side by side that mirror each other, each outer piece lopsided (a long slope outside, a sharp null
+inside), are one spread signal split at its spectrum's nulls: 802.11b, 802.15.4 (`_spread`, settings.read.EDGE_DB,
+LOPSIDED, LONG, MIRROR). A thing at an end of the spectrum has one side to show: if it falls over settings.read.CLIP of
+its width or more it is a hump (a filter's skirt, a band edge's ripple), not a carrier clipped. Carriers on a row show apart
+from the top down, each before the row they stand on. Its top is the middle of its own points over where it first held
+(not those of what stands on it), its sides where it stands halfway up from its base (or drop_db under its top). Lines
 (settings.read.LINE_BINS wide or less) are taken out first (a median over twice that). A box passes the detector at
 its width and has an SNR of settings.read.MIN_SNR or more. One as narrow as a line, or whose power is one's (`_is_line`:
 a tone, an unmodulated carrier, a spur), is marked a line (Signal.line): seen, not a signal to process (find puts it in
@@ -50,132 +58,138 @@ def _why(c, reason, a, b):
     if DEBUG is not None:
         DEBUG.append((reason, (a - c.nfft//2)*c.bin_hz, (b - c.nfft//2)*c.bin_hz))
 
-def _read(y, step, drop_db=10.0):
-    """The things in y (dB over the floor at points), the line raised `step` dB at a time: dicts lo, hi (sides,
-    points), top, base (dB: where it came up), over (index of the thing it stands on, or None); what others stand on
-    before them"""
-    LB, HOLD = settings.read.LINE_BINS, settings.read.HOLD
+def _runs(y, L):
+    """The runs of y over L: (starts, ends)"""
+    over = y > L
+    d = np.diff(over.view(np.int8), prepend=0, append=0)
+    return np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+
+def _read(y, step, drop_db=10.0, ends=(False, False)):
+    """The things in y (dB over the floor at points), the line lowered `step` dB at a time from the top: dicts lo, hi
+    (sides, points), top, base (dB: where it is done), over (index of the thing it stands on, or None); what others stand
+    on before them"""
+    LB, HOLD, FILL = settings.read.LINE_BINS, settings.read.HOLD, settings.read.FILL
+    prom = settings.read.PROMINENT*step
     top_y = float(np.max(y)) if len(y) else 0.0
-    # Every level at once: the line's heights, then each one's runs (wide ones only: a run as narrow as a line is
-    # noise or a line, nothing to follow)
     Ls = []
     L = step
-    while L < top_y:
+    while L < top_y: # (multiples of the step over the floor: the same levels whatever the top)
         Ls.append(L)
         L += step
     if not Ls:
         return []
-    over = y[None, :] > np.array(Ls)[:, None]
-    d = np.diff(over.view(np.int8), axis=1, prepend=0, append=0)
-    rs, cs = np.nonzero(d == 1)
-    _, ce = np.nonzero(d == -1) # (row-major: the stops pair with the starts in order)
-    wide = (ce - cs) > LB
-    rs, cs, ce = rs[wide], cs[wide], ce[wide]
-    cut = np.searchsorted(rs, np.arange(len(Ls) + 1))
-    # The things, as columns (at most one a run): s0, s1 (the sides now), lo0, hi0 (the sides it came up at), base, at,
-    # over (-1: the floor), held
-    cap = len(cs)
-    S0, S1, LO0, HI0, PAR, HELD = (np.empty(cap, np.int64) for _ in range(6))
-    BASE, AT = np.empty(cap), np.empty(cap)
-    n_th = 0
-    ou = oe = ok = np.zeros(0, np.int64) # the open runs' starts, ends, and the thing each is
-    for li, L in enumerate(Ls):
-        a, b = cs[cut[li]:cut[li + 1]], ce[cut[li]:cut[li + 1]]
-        n = len(a)
-        if n == 0:
-            ou = oe = ok = np.zeros(0, np.int64)
+    T = [] # the things: s0, s1 (sides now), held (steps), at (the level it first held at), born (the level it showed
+           # at), base, kids, parent, dead
+    def new(a, b, L, kids=()):
+        T.append(dict(s0=int(a), s1=int(b), held=0, at=None, born=L, base=None, kids=list(kids), parent=None,
+                      dead=False))
+        for k in kids:
+            T[k]["parent"] = len(T) - 1
+        return len(T) - 1
+    def absorb(q, into):
+        T[q]["dead"] = True
+        for k in T[q]["kids"]:
+            T[k]["parent"] = into
+            T[into]["kids"].append(k)
+    ou = np.zeros(0, np.int64)
+    ok = []
+    for L in reversed(Ls):
+        a_s, b_s = _runs(y, L)
+        i0s, i1s = np.searchsorted(ou, a_s, "left"), np.searchsorted(ou, b_s, "left")
+        nk = []
+        for a, b, i0, i1 in zip(a_s.tolist(), b_s.tolist(), i0s.tolist(), i1s.tolist()):
+            Q = ok[i0:i1] # (the things of the level above inside this run: runs over a higher line nest in it)
+            if not Q:
+                nk.append(new(a, b, L))
+                continue
+            if len(Q) > 1: # (a peak standing settings.read.PROMINENT steps over where it meets another, or the floor, is
+                # a thing, held or not: a rounded hump beside a null, 802.11b's sidelobe, a slope; a rough top's bumps
+                # stand a step or two)
+                for r in Q:
+                    if T[r]["held"] < 1 and T[r]["born"] - L >= prom:
+                        T[r]["held"], T[r]["at"] = 1, T[r]["born"] - prom
+            H = [q for q in Q if T[q]["held"] >= 1]
+            # (what goes on: the one that held, else the widest; what never held beside it is absorbed whatever happens: a
+            # speck of noise is nothing to part from)
+            q = H[0] if len(H) == 1 else max(Q, key=lambda r: T[r]["s1"] - T[r]["s0"]) if not H else None
+            holds = False
+            if q is not None:
+                t = T[q]
+                tol = max(2, HOLD*(t["s1"] - t["s0"]))
+                holds = (b - a > LB and abs(a - t["s0"]) <= tol and abs(b - t["s1"]) <= tol)
+            if holds or (q is not None and not H):
+                for r in Q:
+                    if r != q:
+                        absorb(r, q)
+                if holds:
+                    t["held"] += 1
+                    if t["at"] is None:
+                        t["at"] = L
+                t["s0"], t["s1"] = a, b
+            else: # (one that held moved, or several held: they are done here, and a new thing starts under them)
+                for h in H:
+                    T[h]["base"] = L
+                q = new(a, b, L, H)
+                for r in Q:
+                    if r not in H:
+                        absorb(r, q)
+            nk.append(q)
+        ou, ok = a_s, nk
+    for q in ok:
+        T[q]["base"] = 0.0
+        if T[q]["held"] < 1 and T[q]["born"] - Ls[0] >= prom: # (the floor is what it meets: a slope standing alone)
+            T[q]["held"], T[q]["at"] = 1, T[q]["born"] - prom
+    # Which are things: held a step or more, and not only what stands on them (in the order made: kids first)
+    keep = [False]*len(T)
+    vis = [[] for _ in T] # (each one's kids as seen from it: the kept, and what stands on those not kept)
+    for i, t in enumerate(T):
+        if t["dead"]:
             continue
-        # (the thing each run came up in, or out of: the open one holding it; the open runs are apart, in order)
-        if len(ou):
-            j = np.searchsorted(ou, a, side="right") - 1
-            jj = np.maximum(j, 0)
-            k = np.where((j >= 0) & (b <= oe[jj]), ok[jj], -1)
-        else:
-            k = np.full(n, -1)
-        hold = np.zeros(n, bool)
-        idx = np.flatnonzero(k >= 0)
-        if len(idx):
-            kk = k[idx]
-            if len(idx) == 1 or (kk[1:] != kk[:-1]).all(): # (each thing holds one run at most: all at once)
-                tol = np.maximum(2, HOLD*(S1[kk] - S0[kk]))
-                h = (np.abs(a[idx] - S0[kk]) <= tol) & (np.abs(b[idx] - S1[kk]) <= tol)
-                hold[idx] = h
-                r, q = idx[h], kk[h]
-                HELD[q] += 1
-                S0[q], S1[q], AT[q] = a[r], b[r], L
-            else:
-                for r in idx: # (runs in one thing are taken in order: one that holds moves its sides)
-                    q = k[r]
-                    t = max(2, HOLD*(S1[q] - S0[q]))
-                    if abs(a[r] - S0[q]) <= t and abs(b[r] - S1[q]) <= t:
-                        hold[r] = True
-                        HELD[q] += 1
-                        S0[q], S1[q], AT[q] = a[r], b[r], L
-        new = np.flatnonzero(~hold) # (new things, come up out of the thing k or the floor)
-        ids = np.arange(n_th, n_th + len(new))
-        S0[ids], S1[ids], LO0[ids], HI0[ids] = a[new], b[new], a[new], b[new]
-        BASE[ids], AT[ids], PAR[ids], HELD[ids] = L - step, L, k[new], 0
-        n_th += len(new)
-        thing = k.copy()
-        thing[new] = ids
-        ou, oe, ok = a, b, thing
-    # Which are things: held a step or more, and not only what comes up out of them. Only one that held, or one under
-    # it, can be either: the rest (most of them, short runs of a rough top) are none and hold none
-    cand = set(np.flatnonzero(HELD[:n_th] >= 1).tolist())
-    for i in list(cand):
-        q = int(PAR[i])
-        while q >= 0 and q not in cand:
-            cand.add(q)
-            q = int(PAR[q])
-    things = {i: dict(s0=int(S0[i]), s1=int(S1[i]), lo0=int(LO0[i]), hi0=int(HI0[i]), base=float(BASE[i]),
-                      at=float(AT[i]), over=None if PAR[i] < 0 else int(PAR[i]), held=int(HELD[i])) for i in cand}
-    kids_of = {i: [] for i in cand}
-    for i in cand:
-        if things[i]["over"] is not None and things[i]["held"] >= 1:
-            kids_of[things[i]["over"]].append(i)
-    keep = {}
-    for i in sorted(cand, reverse=True): # (a thing's kids come up after it: judged first)
-        t = things[i]
-        kin = [j for j in kids_of[i] if keep[j] and things[j]["over"] == i]
-        kids = [things[j] for j in kin]
-        if kids and sum(u["hi0"] - u["lo0"] for u in kids) >= settings.read.FILL*(t["s1"] - t["s0"]):
-            # (it is only what comes up out of it: things side by side, or its own top; they take its place)
-            l, r = min(u["lo0"] for u in kids), max(u["hi0"] for u in kids)
-            for jj in kin:
-                u = things[jj]
-                u["over"], u["base"] = t["over"], t["base"]
-                if t["over"] is not None:
-                    kids_of[t["over"]].append(jj)
-                if u["lo0"] == l:
-                    u["lo0"] = min(u["lo0"], t["lo0"])
-                if u["hi0"] == r:
-                    u["hi0"] = max(u["hi0"], t["hi0"])
-            t["held"] = -1
-        keep[i] = t["held"] >= 1
-    final_kids = {i: [] for i in cand}
-    for j in cand:
-        if keep[j] and things[j]["over"] is not None:
-            final_kids[things[j]["over"]].append(j)
+        for k in t["kids"]:
+            vis[i] += [k] if keep[k] else vis[k]
+        if t["held"] < 1:
+            continue
+        kids = [T[k] for k in vis[i]]
+        if kids and sum(u["s1"] - u["s0"] for u in kids) >= FILL*(t["s1"] - t["s0"]):
+            # (it is only what stands on it: carriers side by side, a carrier's skirt; they take its base and sides)
+            l, r = min(u["s0"] for u in kids), max(u["s1"] for u in kids)
+            for u in kids:
+                u["base"] = t["base"]
+                if u["s0"] == l:
+                    u["s0"] = min(u["s0"], t["s0"])
+                if u["s1"] == r:
+                    u["s1"] = max(u["s1"], t["s1"])
+            continue
+        keep[i] = True
+    def over_of(i):
+        p = T[i]["parent"]
+        while p is not None and not keep[p]:
+            p = T[p]["parent"]
+        return p
     out, ids = [], {}
-    for i in sorted(cand):
-        t = things[i]
+    for i, t in enumerate(T):
         if not keep[i]:
             continue
-        over = t["over"]
-        while over is not None and not keep[over]:
-            over = things[over]["over"]
-        # (its top: the middle of its own points over where its sides last held, not those of what stands on it)
-        seg = y[t["lo0"]:t["hi0"]]
+        # (its top: the middle of its own points over where it first held, not those of what stands on it)
+        seg = y[t["s0"]:t["s1"]]
         own = seg > t["at"]
-        for j in final_kids[i]:
-            u = things[j]
-            own[max(0, u["lo0"] - t["lo0"]):max(0, u["hi0"] - t["lo0"])] = False
+        for j in vis[i]:
+            u = T[j]
+            own[max(0, u["s0"] - t["s0"]):max(0, u["s1"] - t["s0"])] = False
         top = float(np.median(seg[own])) if own.any() else t["at"]
         thr = max(top - drop_db, 0.5*(top + t["base"]))
-        pk = t["lo0"] + int(np.argmax(np.where(own, seg, -np.inf))) if own.any() else t["lo0"] + int(np.argmax(seg))
-        lo, hi = _side(y, pk, t["lo0"] - 1, -1, thr), _side(y, pk, t["hi0"], 1, thr)
+        pk = t["s0"] + int(np.argmax(np.where(own, seg, -np.inf))) if own.any() else t["s0"] + int(np.argmax(seg))
+        lo, hi = _side(y, pk, t["s0"] - 1, -1, thr), _side(y, pk, t["s1"], 1, thr)
+        at0, at1 = lo <= LB and ends[0], hi >= len(y) - LB and ends[1]
+        if at0 or at1:
+            # (clipped by the end of the spectrum, it has one side to show: a carrier's is steep, a hump's (a filter's
+            # skirt, a band edge's ripple) falls over settings.read.CLIP of its width or more)
+            sd = _sides(y, 0, len(y), lo, hi, step)[1 if at0 else 0]
+            if sd is not None and sd[0] >= settings.read.CLIP*(hi - lo):
+                keep[i] = False
+                continue
         ids[i] = len(out)
-        out.append(dict(lo=lo, hi=hi, top=top, base=t["base"], over=over))
+        out.append(dict(lo=lo, hi=hi, top=top, base=t["base"], over=over_of(i)))
     for t in out:
         t["over"] = ids.get(t["over"]) if t["over"] is not None else None
     order = sorted(range(len(out)), key=lambda i: _depth(out, i)) # (what others stand on first)
@@ -184,6 +198,103 @@ def _read(y, step, drop_db=10.0):
     for t in out:
         t["over"] = re[t["over"]] if t["over"] is not None else None
     return out
+
+def _spread(y, things, step):
+    """Things side by side (on the same one, each under the narrower's width apart) that are one spread signal split
+    at its spectrum's nulls made one: the widest run of them that is a palindrome (_palindrome). Same order and indices
+    as _read's"""
+    by = {}
+    for i, t in enumerate(things):
+        by.setdefault(t["over"], []).append(i)
+    gone, into = set(), {}
+    for sib in by.values():
+        if len(sib) < 2:
+            continue
+        sib.sort(key=lambda i: things[i]["lo"])
+        lo = [things[i]["lo"] for i in sib]
+        hi = [things[i]["hi"] for i in sib]
+        bound = [0.0] + [0.5*(hi[k] + lo[k + 1]) for k in range(len(sib) - 1)] + [float(len(y))]
+        sides = [_sides(y, int(bound[k]), int(np.ceil(bound[k + 1])), lo[k], hi[k], step) for k in range(len(sib))]
+        width = [h - l for l, h in zip(lo, hi)]
+        k = 0
+        while k < len(sib) - 1:
+            best = None
+            for j in range(k + 1, len(sib)):
+                if lo[j] - hi[j - 1] > max(4, min(width[j - 1], width[j])): # (apart: no run goes on past it)
+                    break
+                if _palindrome(sides[k:j + 1], width[k:j + 1]):
+                    best = j
+            if best is None:
+                k += 1
+                continue
+            keep = sib[k]
+            t = things[keep]
+            run = [things[i] for i in sib[k:best + 1]]
+            t["hi"] = hi[best]
+            t["top"] = max(u["top"] for u in run)
+            t["base"] = min(u["base"] for u in run)
+            for i in sib[k + 1:best + 1]:
+                gone.add(i)
+                into[i] = keep
+            k = best + 1
+    if not gone:
+        return things
+    new = {}
+    for i in range(len(things)):
+        if i not in gone:
+            new[i] = len(new)
+    out = []
+    for i, t in enumerate(things):
+        if i in gone:
+            continue
+        o = t["over"]
+        if o is not None:
+            o = new[into.get(o, o)]
+        out.append(dict(t, over=o))
+    return out
+
+def _palindrome(sides, width):
+    """Whether pieces side by side (their _sides, widths) read the same mirrored: each piece's widths and slopes those
+    of its mirror's, mirrored (settings.read.MIRROR: sides compared by slope, so a floor uneven under them does not
+    matter); and the outer two lopsided, a long gentle slope outside and a steep one into the null inside
+    (settings.read.LOPSIDED), the long one LONG of the piece or more and inside it: carriers side by side have both sides
+    alike, steep, a small part of each"""
+    S = settings.read
+    def alike(a, b, slack=0.0):
+        return a is not None and b is not None and max(a, b) <= S.MIRROR*min(a, b) + slack
+    n = len(sides)
+    for p in range(n//2 + n % 2):
+        q = n - 1 - p
+        (lp, rp), (lq, rq) = sides[p], sides[q]
+        if None in (lp, rp, lq, rq):
+            return False
+        if not (alike(lp[1], rq[1]) and alike(rp[1], lq[1]) and alike(width[p], width[q], 4)):
+            return False
+    (l0, r0), (l1, r1) = sides[0], sides[-1]
+    return (r0[1] >= S.LOPSIDED*l0[1] and S.LONG*width[0] <= l0[0] <= width[0]
+            and l1[1] >= S.LOPSIDED*r1[1] and S.LONG*width[-1] <= r1[0] <= width[-1])
+
+def _sides(y, a, b, lo, hi, step):
+    """A piece y[a:b] (the thing at lo..hi in it)'s sides, (left, right), walked out from its peak: each (width
+    [points], slope [dB a point]) from a third of its fall under its top (the 75th percentile of lo..hi) to all of it;
+    its fall settings.read.EDGE_DB, or to a step over the lowest the walk reaches (a null between pieces, the floor) if
+    that is less; None where it falls under two steps"""
+    own = y[int(lo):int(np.ceil(hi))]
+    if len(own) < 3:
+        return None, None
+    top = float(np.percentile(own, 75))
+    v = y[a:b]
+    pk = int(lo) - a + int(np.argmax(own))
+    def side(w):
+        if not len(w):
+            return None
+        D = min(settings.read.EDGE_DB, top - float(w.min()) - step)
+        if D < 2*step:
+            return None
+        k = int(np.argmax(w < top - D))
+        n = k - int(np.argmax(w[:k + 1] < top - D/3))
+        return n, (2*D/3)/(n + 2) # (+2: a null a point or two wide is as steep as the bins show)
+    return side(v[:pk + 1][::-1]), side(v[pk:])
 
 def _depth(things, i):
     d = 0
@@ -305,7 +416,7 @@ def _region(c, a, b, r0, r1, min_snr):
     # noise)
     sd1 = 1.15*4.343/np.sqrt(periodogram_dof(c.nfft, c.hop, Mon, 2*settings.read.LINE_BINS + 1))
     step = max(settings.read.STEP_DB, settings.read.STEP_K*sd1)
-    things = _read(y, step, c.drop_db)
+    things = _spread(y, _read(y, step, c.drop_db, (r0 <= c.cut[0], r1 >= c.cut[1])), step)
     sigs = []
     for t in things:
         e0, e1 = r0 + t["lo"], r0 + t["hi"]
