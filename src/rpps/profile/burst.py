@@ -100,6 +100,9 @@ class BurstRunner(Reporting):
                     m.fields.setdefault(key, dict(fields))
             self._msgs += msgs
             del self._msgs[:-settings.runner.MESSAGES] # (never taken: the newest are kept)
+            release = getattr(self.last, "release", None) # (the runner before is kept as `last` until the next is made)
+            if release is not None:
+                release(self.last)
             self.last = run
             self.bursts += 1
         return out

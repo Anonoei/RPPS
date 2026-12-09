@@ -265,6 +265,9 @@ what to use instead.
   process them. `rpps survey` lists them after the signals.
 
 ### Changed
+- Faster identify on bursts and CRCs: a burst's runner is reset and used again for the next burst (a copy of every operator
+  per burst was most of a BLE capture's time), the blind CRC search's polynomial GCDs run in a C++ kernel (`rpps.math.gf2.pgcd_ends`,
+  the Python loop its reference; a 802.15.4g capture took 77 s, now 20), and its shipped-CRC list and x^n tables are kept.
 - The survey cuts each box at the valleys of the spectrum between flush carriers (a row of carriers read as one, a notch
   under a carrier's skirt): the mean eroded over a half-width and over four times it is the line, read at each scale of
   `settings.read.CUT_NEAR_HZ` (3 to 24 kHz: combs of 49 kHz carriers as well as 150 kHz ones), a valley standing

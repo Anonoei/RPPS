@@ -29,11 +29,14 @@ Limits: frames must be error free (decoded, or a CRC would not be there to find)
 turn (`trials`), so some bad frames are tolerated. A per-frame value XORed onto the field (LTE's RNTI mask) looks like
 a varying xorout and is not found. Needs four frames of one length and a few more to confirm.
 """
+import functools
+
 import numpy as np
 
 from ...math import gf2
 from ...math.bits import reflect
 from ..result import Guess
+from ... import _config
 
 class CRCFit:
     """What `search` found: a CRC's parameters and where it sits
@@ -102,26 +105,24 @@ def _value(bits):
         v = (v << 1) | int(b)
     return v
 
-def _poly(bits):
-    """Bits (first = highest power) as a GF(2) polynomial, a Python int"""
-    b = np.asarray(bits).astype(np.uint8)
-    return int.from_bytes(np.packbits(b).tobytes(), "big") >> ((-len(b)) % 8) if len(b) else 0
-
 def _xpow(P, w, n):
-    """x^j mod P for j < n, uint64"""
+    """x^j mod P for j < n, uint64 (a search asks again for every end and start: the longest made for a generator is kept)"""
+    have = _XPOW.get((P, w))
+    if have is None or len(have) < n:
+        have = _XPOW[P, w] = _xpow_of(P, w, max(n, 64, 2*(0 if have is None else len(have))))
+    return have[:max(n, 1)]
+
+_XPOW = {}
+
+def _xpow_of(P, w, n):
     out = np.zeros(max(n, 1), dtype=np.uint64)
-    c, top, m, p = 1, 1 << w, (1 << w) - 1, P & ((1 << w) - 1)
+    c, top, p = 1, 1 << w, P & ((1 << w) - 1)
     for j in range(n):
         out[j] = c
         c <<= 1
         if c & top:
             c = (c ^ top) ^ p
     return out
-
-def _strip_x(g):
-    while g and not g & 1:
-        g >>= 1
-    return g
 
 def _frames(frames):
     out = []
@@ -143,6 +144,12 @@ def _log10_binom_tail(n, h, w):
 
 def _catalogue(w, p):
     """Shipped config/crc definitions of this width and generator: [(name, init, xorout, refin, refout)]"""
+    return [c[1:] for c in _shipped(_config.state()) if c[0] == (w, p)]
+
+@functools.lru_cache(maxsize=4)
+def _shipped(state):
+    """Every shipped config/crc definition as ((width, poly), name, init, xorout, refin, refout), read once for a
+    configuration (`state`): a search asks for each candidate generator"""
     from ... import link
     out = []
     for name in link.ls(blind=True)["crc"]:
@@ -150,9 +157,9 @@ def _catalogue(w, p):
             c = link.load(f"crc/{name}").encoder
         except Exception: # a definition that does not load is not a candidate
             continue
-        if getattr(c, "width", None) == w and getattr(c, "poly", None) == p and hasattr(c, "init"):
-            out.append((name, c.init, c.xorout, c.refin, c.refout))
-    return out
+        if hasattr(c, "width") and hasattr(c, "poly") and hasattr(c, "init"):
+            out.append(((c.width, c.poly), name, c.init, c.xorout, c.refin, c.refout))
+    return tuple(out)
 
 def _keys(B, P, w, E, starts):
     """K = field XOR r0 for every frame (rows of B, all E + tail long) and every start: (len(B), len(starts)) uint64"""
@@ -166,6 +173,15 @@ def _mode(col):
     v, c = np.unique(col, return_counts=True)
     i = int(np.argmax(c))
     return v[i], int(c[i])
+
+def _top_counts(K):
+    """How often the most common value of each column of K (rows: frames) occurs: _mode(K[:, a])[1] for every a at once"""
+    n = len(K)
+    S = np.sort(K, axis=0)
+    idx = np.arange(n)[:, None]
+    new = np.concatenate((np.ones((1, S.shape[1]), bool), S[1:] != S[:-1]))
+    first = np.maximum.accumulate(np.where(new, idx, 0), axis=0) # (where each run began)
+    return (idx - first + 1).max(axis=0)
 
 def _plain(w):
     return (0, (1 << w) - 1)
@@ -201,6 +217,11 @@ def _small_irreducibles(max_deg=8):
 _SMALL = _small_irreducibles()
 
 def _reductions(g, widths, depth=3):
+    """`_reduced` of widths as a set (kept: the same generators come back at every end and every set of frames)"""
+    return _reduced(g, frozenset(widths), depth)
+
+@functools.lru_cache(maxsize=4096)
+def _reduced(g, widths, depth):
     """g and g with up to `depth` small irreducible factors divided out, of a degree in widths: a GCD of a few
     differences keeps the factors they happen to share besides the generator"""
     seen, todo = {g}, [g]
@@ -214,15 +235,12 @@ def _reductions(g, widths, depth=3):
                         seen.add(q)
                         nxt.append(q)
         todo = nxt
-    return sorted((h for h in seen if h.bit_length() - 1 in widths), key=lambda h: -h.bit_length())
+    return tuple(sorted((h for h in seen if h.bit_length() - 1 in widths), key=lambda h: -h.bit_length()))
 
 def _gcd_ends(D, widths, min_end):
     """(GCD with powers of x stripped, e) of difference rows D (full frames of bits), cut at each end from the last back,
     where some reduction of it has a degree in widths"""
-    for e in range(D.shape[1], min_end - 1, -1):
-        g = _strip_x(gf2.pgcd(*[_poly(r[:e]) for r in D]))
-        if g.bit_length() - 1 >= min(widths):
-            yield g, e
+    yield from ((g, e) for e, g in gf2.pgcd_ends(D, min_end, min(widths)))
 
 def _cancel_leading(D, e, keep=5):
     """Rows of D combined to vanish on as many leading columns as possible (cut at e): the last rows of its RREF"""
@@ -267,7 +285,8 @@ def search(frames, widths=range(3, 65), trials=8, false_alarm=1e-3, seed=0):
         if (best is None or best.hits < best.frames) and len(B) >= 8: # an uncovered header that varies: cancel it first
             for e in range(L, min(widths), -1):
                 D = _cancel_leading(B[1:] ^ B[0], e)
-                if D is not None and consider(_strip_x(gf2.pgcd(*[_poly(r) for r in D])), e, B, L, len(D) + 1):
+                found = [] if D is None else gf2.pgcd_ends(D, e, min(widths))
+                if found and consider(found[0][1], e, B, L, len(D) + 1):
                     break
         if best is not None:
             break
@@ -296,7 +315,7 @@ def _verify_end(F, B, P, L, e, used):
     tail = L - e
     starts = np.arange(0, e - w)
     K = _keys(B, P, w, e, starts)
-    score = np.array([_mode(K[:, a])[1] for a in range(len(starts))])
+    score = _top_counts(K)
     top = score.max()
     if top < min(len(B), 3):
         return None

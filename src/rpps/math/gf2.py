@@ -185,9 +185,10 @@ def systematic(h):
 
 def pmod(a, b):
     """a(x) mod b(x) over GF(2), polynomials as Python ints (bit i: the coefficient of x^i)"""
-    db = b.bit_length()
-    while a.bit_length() >= db:
-        a ^= b << (a.bit_length() - db)
+    db, da = b.bit_length(), a.bit_length()
+    while da >= db:
+        a ^= b << (da - db)
+        da = a.bit_length()
     return a
 
 def pdivmod(a, b):
@@ -218,6 +219,28 @@ def pgcd(*polys):
             a, b = b, pmod(a, b)
         g = a
     return g
+
+def pgcd_ends(D, min_end, min_deg):
+    """[(e, g)] for e from the rows' length down to min_end: g the GCD (powers of x stripped) of the rows of D (R, L bits,
+    the first bit the highest power) cut at e, where its degree is at least min_deg. The C++ kernel (gf2_pgcd_ends) gives
+    the same; the loop below is its reference"""
+    from .. import _accel
+    D = np.ascontiguousarray(D, dtype=np.uint8)
+    if _accel.native is not None and D.ndim == 2 and len(D):
+        return [(e, int.from_bytes(g, "big")) for e, g in _accel.native.gf2_pgcd_ends(D, int(min_end), int(min_deg))]
+    out = []
+    for e in range(D.shape[1], min_end - 1, -1):
+        g = 0
+        for r in D:
+            b = r[:e]
+            g = pgcd(g, int.from_bytes(np.packbits(b).tobytes(), "big") >> ((-len(b)) % 8))
+            if g.bit_length() <= min_deg: # (the GCD only shrinks, and stripping x only lowers its degree)
+                break
+        while g and not g & 1:
+            g >>= 1
+        if g.bit_length() - 1 >= min_deg:
+            out.append((e, g))
+    return out
 
 def porder(g, limit=1 << 17):
     """Smallest N with x^N = 1 mod g(x) (the period of the recurrence g gives, the length of the cyclic code it

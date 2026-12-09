@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <vector>
 #include <pybind11/stl.h>
 
@@ -101,9 +102,78 @@ std::vector<long long> gf2_eliminate(py::array_t<uint64_t, py::array::c_style> A
     return piv;
 }
 
+using Poly = std::vector<uint64_t>; // bit k of the words (little-endian): the coefficient of x^k
+
+long long degree(const Poly &a) {
+    for (long long w = static_cast<long long>(a.size()) - 1; w >= 0; w--)
+        if (a[w]) return w*64 + 63 - __builtin_clzll(a[w]);
+    return -1;
+}
+
+// a ^= b x^s
+void xor_shifted(Poly &a, const Poly &b, long long s) {
+    const long long ws = s >> 6, bs = s & 63, nb = static_cast<long long>(b.size());
+    for (long long i = 0; i < nb; i++) {
+        if (!b[i]) continue;
+        if (i + ws < static_cast<long long>(a.size())) a[i + ws] ^= b[i] << bs;
+        if (bs && i + ws + 1 < static_cast<long long>(a.size())) a[i + ws + 1] ^= b[i] >> (64 - bs);
+    }
+}
+
+// The greatest common divisor over GF(2): Euclid's, a step a degree at a time (the loop of rpps.math.gf2.pgcd)
+Poly gcd(Poly a, Poly b) {
+    long long da = degree(a), db = degree(b);
+    while (db >= 0) {
+        if (da < db) { std::swap(a, b); std::swap(da, db); }
+        xor_shifted(a, b, da - db);
+        da = degree(a);
+        if (da < 0) return b;
+        if (da < db) { std::swap(a, b); std::swap(da, db); }
+    }
+    return a;
+}
+
+// rpps.math.gf2.pgcd_ends: for each end e from L down to min_end, the GCD of the rows of D (R, L) cut at e (a row's bits
+// first = highest power), with its powers of x stripped, when its degree is at least min_deg: (e, the GCD's bytes, big-endian)
+py::list gf2_pgcd_ends(py::array_t<uint8_t, py::array::c_style> D, long long min_end, long long min_deg) {
+    check_shape(D, {-1, -1}, "D");
+    const long long R = D.shape(0), L = D.shape(1);
+    const uint8_t *d = D.data();
+    std::vector<std::pair<long long, std::string>> found;
+    {
+        py::gil_scoped_release nogil;
+        for (long long e = L; e >= min_end; e--) {
+            const long long nw = (e + 63)/64 + 1;
+            Poly g;
+            for (long long r = 0; r < R; r++) {
+                Poly p(nw, 0);
+                for (long long i = 0; i < e; i++)
+                    if (d[r*L + i]) { const long long k = e - 1 - i; p[k >> 6] |= 1ULL << (k & 63); }
+                g = r == 0 ? p : gcd(g, p);
+                if (degree(g) < min_deg) break; // (the GCD only shrinks, and stripping x only lowers its degree)
+            }
+            long long dg = degree(g);
+            if (dg < 0) continue;
+            long long tz = 0; // (powers of x stripped)
+            while (!((g[tz >> 6] >> (tz & 63)) & 1)) tz++;
+            if (dg - tz < min_deg) continue;
+            const long long nbits = dg - tz + 1, nbytes = (nbits + 7)/8;
+            std::string out(nbytes, '\0');
+            for (long long k = 0; k < nbits; k++)
+                if ((g[(k + tz) >> 6] >> ((k + tz) & 63)) & 1) out[nbytes - 1 - (k >> 3)] |= static_cast<char>(1 << (k & 7));
+            found.emplace_back(e, std::move(out));
+        }
+    }
+    py::list res;
+    for (auto &f : found) res.append(py::make_tuple(f.first, py::bytes(f.second)));
+    return res;
+}
+
 } // namespace
 
 void bind(py::module_ &m) {
+    m.def("gf2_pgcd_ends", &gf2_pgcd_ends, "gf2_pgcd_ends(D (R, L) uint8, min_end, min_deg) -> [(e, gcd bytes)]",
+          py::arg("D"), py::arg("min_end"), py::arg("min_deg"));
     m.def("gf2_eliminate", &gf2_eliminate, "gf2_eliminate(A (R, words) uint64 in place, ncols, threads) -> pivot columns",
           py::arg("A"), py::arg("ncols"), py::arg("threads") = 0);
 }

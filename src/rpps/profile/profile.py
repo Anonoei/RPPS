@@ -529,18 +529,23 @@ class Profile:
             raise ConfigError(f"{where}: one burst step")
         pre = Runner(self._slots(steps[:k]), f"{self.name} rx", self.controls, "rx", profile=self.name) if k else None
         entry = self.controls.get(steps[k].id)
-        made = {}
+        made, idle = {}, {}
         def make_post(params=None):
             """The steps after the burst step, a copy of them built once (once per set of the burst's own `params`): a
             burst's controls change its own operators, and copying is many times cheaper than building from the
-            definitions (a burst can be a millisecond)"""
+            definitions (a burst can be a millisecond). A runner given back (`release`, a burst's runner once the next
+            one is made) is reset and used again: a copy of the operators is many times dearer than a reset"""
             p = self.variant(params, entry)
             if p not in made:
                 made[p] = build(p)[k + 1:]
+            if idle.get(p):
+                return idle[p].pop().reset()
             post = copy.deepcopy(made[p])
             if post and post[-1].category == "branch": # Every burst's own trunk and branches
                 return p._branch_rx(post, None)
-            return Runner(p._slots(post), f"{self.name} rx (burst)", p.controls, "rx", profile=self.name)
+            run = Runner(p._slots(post), f"{self.name} rx (burst)", p.controls, "rx", profile=self.name)
+            run.release = idle.setdefault(p, []).append
+            return run
         return BurstRunner(pre, steps[k].obj, make_post, f"{self.name} rx", entry)
 
     def _branch_rx(self, steps, parallel):
