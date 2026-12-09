@@ -86,7 +86,7 @@ class CRCFit:
         xp = _xpow(P, self.width, E)
         r0 = int(np.bitwise_xor.reduce(np.where(b[self.start:E - self.width], xp[E - 1 - np.arange(self.start, E - self.width)], 0)))
         n = E - self.width - self.start
-        return _value(b[E - self.width:E]) == r0 ^ gf2.pmod(self.init << n, P) ^ self._xstar()
+        return _value(b[E - self.width:E]) == r0 ^ _shifted(self.init, n, P, self.width) ^ self._xstar()
 
     def __str__(self):
         nm = f" ({' = '.join(self.names)})" if self.names else ""
@@ -113,6 +113,17 @@ def _xpow(P, w, n):
     return have[:max(n, 1)]
 
 _XPOW = {}
+
+def _shifted(I, n, P, w):
+    """I x^n mod P (a register I of w bits, n bits on): gf2.pmod(I << n, P) from the table of x^j, a step a set bit of I
+    and not a step a bit of n"""
+    xp, r, j = _xpow(P, w, n + I.bit_length()), 0, n
+    while I:
+        if I & 1:
+            r ^= int(xp[j])
+        I >>= 1
+        j += 1
+    return r
 
 def _xpow_of(P, w, n):
     out = np.zeros(max(n, 1), dtype=np.uint64)
@@ -191,7 +202,7 @@ def _solve_init(K1, n1, K2, n2, P, w):
     shares a factor with x^n1 + x^n2: x + 1 always does), or None when the lengths disagree"""
     basis, null = {}, [] # pivot bit: (image, I)
     for j in range(w):
-        img, I = gf2.pmod(1 << (j + n1), P) ^ gf2.pmod(1 << (j + n2), P), 1 << j
+        img, I = _shifted(1 << j, n1, P, w) ^ _shifted(1 << j, n2, P, w), 1 << j
         for b in sorted(basis, reverse=True):
             if img >> b & 1:
                 img, I = img ^ basis[b][0], I ^ basis[b][1]
@@ -362,7 +373,7 @@ def _init_xorout(Ks, P, w, tail, a, cat):
         return None
     n = {L: L - tail - w - a for L in Ks}
     def passing(I, X):
-        return sum(c for L, (v, c, tot) in Ks.items() if gf2.pmod(I << n[L], P) ^ X == v)
+        return sum(c for L, (v, c, tot) in Ks.items() if _shifted(I, n[L], P, w) ^ X == v)
     total = sum(tot for _, _, tot in Ks.values())
     full = sum(c for _, c, _ in Ks.values())
     match = [(name, I, reflect(xo, w) if refout else xo, refin, refout) for name, I, xo, refin, refout in cat]
@@ -383,13 +394,13 @@ def _init_xorout(Ks, P, w, tail, a, cat):
                 for i, v in enumerate(null):
                     if m >> i & 1:
                         I ^= v
-                X = Ks[Ls[0]][0] ^ gf2.pmod(I << n[Ls[0]], P)
+                X = Ks[Ls[0]][0] ^ _shifted(I, n[Ls[0]], P, w)
                 choices.append((passing(I, X), I in _plain(w) and X in _plain(w), -m, I, X))
             h, _, _, I, X = max(choices)
             return I, X, [], False, False, bool(null), h, total
     K, nL = Ks[Ls[0]][0], n[Ls[0]]
     for I in _plain(w):
-        X = K ^ gf2.pmod(I << nL, P)
+        X = K ^ _shifted(I, nL, P, w)
         if X in _plain(w):
             return I, X, [], False, False, len(Ks) < 2, passing(I, X), total
     return 0, K, [], False, False, len(Ks) < 2, passing(0, K), total
