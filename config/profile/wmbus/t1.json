@@ -4,7 +4,8 @@
     "first), frames of nineteen 01 pairs, the sync word 0000111101 and frame format A (link header `wmbus_a`:",
     "blocks of data each with a CRC-16). The frequencies are `sep` apart (the standard's deviation is a range;",
     "100 kHz, +-50 kHz, is the usual meter's). The pulse shaping is not set by the standard: Gaussian BT 0.5 here.",
-    "Not checked against a standard's text or real telegrams. The capture is one channel at `sps` samples per chip",
+    "Chip rate, +-50 kHz nominal deviation (+-40 to +-80), 3-out-of-6 and the 0x3D sync agree with TI AN121 and rtl_433; the",
+    "chip polarity and the Gaussian shaping are not checked against the standard's text or real telegrams. The capture is one channel at `sps` samples per chip",
     "(800 kS/s: 8)"
   ],
   "ref": "EN 13757-4",

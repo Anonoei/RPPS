@@ -7,6 +7,7 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- pysdrlib 0.9.1 is the oldest RPPS takes (`rx_rates`, which `projects/common/radio_io.rate_limits` reads: a radio now receives at rates below and between its hardware's). The RX-888's sample scale changed in 0.9.1 (a full-scale tone is amplitude 1 at any model and rate), so a level calibration made on an RX-888 before it is off: run `projects/reference/power.py` again.
 - `rp.analysis.survey` reads its spectrum at a fixed bin width, `settings.capture.BIN_HZ` (1.53 kHz, or `bin_hz=`),
   whatever the sample rate: the same signals give the same boxes at 25, 50 or 100 MS/s. It reads at least
   `settings.capture.FRAMES` frames and `settings.capture.SAMPLES` samples (now a least, not the read). Things
@@ -70,8 +71,8 @@ what to use instead.
 
 ### Added
 - `wmbus/t1`, `c1_a`, `c1_b`: Wireless M-Bus T1 and C1 (100 kchip/s 2-FSK, 3-out-of-6 or NRZ, frame formats A and B), received and
-  transmitted. Built from the standard's published chip sequences and the open CRC catalogue; the FSK deviation (100 kHz apart) and pulse
-  are assumptions, a chip 1 the higher frequency. S1 and R2 (Manchester, 32.768 and 4.8 kchip/s) are not there.
+  transmitted. Built from the standard's published chip sequences and the open CRC catalogue; the chip rate, nominal deviation (T1 ±50 kHz,
+  C1 ±45 kHz) and sync words agree with TI AN121 and rtl_433; the pulse is an assumption and a chip 1 the higher frequency. S1 and R2 (Manchester, 32.768 and 4.8 kchip/s) are not there.
 - `link header` takes `blocks`: a payload of data blocks each followed by its CRC (`{"crc": ..., "bytes": [16]}`, the last size repeated),
   checked per block, the CRCs taken out on receive and put in on transmit; the message's `blocks_ok` says which failed. `header/wmbus_a` and
   `wmbus_b` (Wireless M-Bus frame formats A and B) and `crc/crc16_en13757` use it.

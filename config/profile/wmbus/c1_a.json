@@ -3,8 +3,11 @@
   "comment": [
     "Wireless M-Bus C1 (EN 13757-4), frame format A: as T1 in the air (100 kchip/s 2-FSK, the same first 48 chips) but",
     "NRZ, each chip a bit: the T-mode start, 01010100 and 11001101 (the format), then frame format A (link header",
-    "`wmbus_a`). The 2011 edition's sync word; the 2019 edition's may differ. Not checked against real telegrams"
+    "`wmbus_a`). Deviation +-45 kHz nominal (range 33.75 to 56.25), sync words 0x543D54CD (A) and 0x543D543D (B) as in TI AN121 and",
+    "rtl_433. The 2019 edition's may differ; chip polarity and the shaping are not checked against the standard's text or real",
+    "telegrams"
   ],
+  "params": {"sep": {"default": 90000.0}},
   "steps": {
     "sync_wave": {"sequence": "wmbus_c_a_start"},
     "sync": {"sequence": "wmbus_c_a_start"},

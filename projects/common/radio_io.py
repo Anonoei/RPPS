@@ -44,7 +44,7 @@ def driver_name(driver=None, remote=None):
     return request(driver, remote).target or os.environ.get("PYSDRLIB_RADIO") or "the first radio found"
 
 def rate_limits(sdr=None, driver=None, remote=None):
-    """(lowest, highest) sample rate in MS/s the radio supports, from pysdrlib's device caps (`caps.rates`). An open radio
+    """(lowest, highest) sample rate in MS/s the radio supports, from pysdrlib's device caps (`caps.rx_rates`: what it can receive at, below and between the hardware's own rates too). An open radio
     is asked directly; else `pysdrlib.capabilities` of the radio named (nothing is opened). None for a bound the caps do
     not give, or a radio not named (a server's choice)."""
     try:
@@ -52,7 +52,7 @@ def rate_limits(sdr=None, driver=None, remote=None):
             name = request(driver, remote).target or os.environ.get("PYSDRLIB_RADIO")
             if not name or name.endswith("/"):
                 return None, None
-        rates = list((sdr.caps if sdr is not None else pysdrlib.capabilities(name)).rates)
+        rates = list((sdr.caps if sdr is not None else pysdrlib.capabilities(name)).rx_rates)
     except (pysdrlib.err.Error, RuntimeError, ImportError, OSError, ValueError): # no such driver or radio: no limit known
         rates = []
     if not rates:
@@ -95,7 +95,7 @@ def open_radio(cf=2437e6, fs=20e6, remote=None, driver=None, gain=DEFAULT_GAIN, 
     sdr = request(driver, remote, serial, label).open(need=need, want=want, program=program or program_name())
     sdr.initialize(freq=cf, rate=fs, rx_gain=gain)
     got = sdr.get_rx_sample_rate()
-    if got and abs(got - fs) > 1e-3*fs: # a radio that only has fixed rates (an RX-888) snaps to the nearest: the scripts' filters and timing are for `fs`, so a radio that cannot run at it is the wrong one
+    if got and abs(got - fs) > 1e-3*fs: # a radio that cannot make the rate (past its `rx_rates`) snaps to the nearest: the scripts' filters and timing are for `fs`, so a radio that cannot run at it is the wrong one
         sdr.close()
         raise RuntimeError(f"{getattr(sdr, 'id', None) or sdr.NAME} runs at {units.format(got, 'S/s')}, not the {fs/1e6:g} requested: pick another radio (--radio DRIVER, --serial, --label)")
     return sdr

@@ -1,7 +1,7 @@
 """The pysdrlib RPPS needs, checked when `rpps` is imported: an old or missing one fails here, saying so, not in the
 first module that wants something it lacks (`cannot import name 'units'`)"""
 
-NEED = (0, 9, 0) # The oldest pysdrlib RPPS takes (pyproject.toml)
+NEED = (0, 9, 1) # The oldest pysdrlib RPPS takes (pyproject.toml)
 
 def check():
     """The pysdrlib module; ImportError saying what to install when it is missing or older than NEED"""
