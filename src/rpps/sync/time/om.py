@@ -96,9 +96,10 @@ class OerderMeyr(Stage):
                 st.snr = float(np.abs(X)/max(energy, 1e-30)*np.sqrt(n/u))
                 weak, strong = sorted((abs(first), abs(second)))
                 steady = weak > 0 and weak >= settings.om.HALVES*strong # (the line in both halves: its rate says something)
-                e1, e2 = self._halves(seg)
-                whole = steady or (min(e1, e2) > 0 and min(e1, e2) >= settings.om.HALVES*max(e1, e2)) # (the signal in
-                # the whole window: where it starts or ends, a few symbols' line)
+                whole = steady # (the signal in the whole window: where it starts or ends, a few symbols' line)
+                if not whole: # (the halves' energies only where the line's differ: the common window is steady)
+                    e1, e2 = self._halves(seg)
+                    whole = min(e1, e2) > 0 and min(e1, e2) >= settings.om.HALVES*max(e1, e2)
                 ends = not whole and abs(first) > abs(second) # (where it ends, its line in the first half, noise
                 # having none; a burst's next starting part way into a window is timed by it)
                 if st.tr.started and ends: # A window the signal ends part way into does not move the loop: it would

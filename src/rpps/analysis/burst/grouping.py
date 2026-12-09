@@ -206,17 +206,28 @@ def group(inv, width_tol=SENTINEL, min_bursts=SENTINEL, grid_tol=SENTINEL, join=
             out.append([mem[take], centres[keep], (grid_step(centres[keep]) or sp) if len(keep) > 1 else 0.0, width])
             mem, freqs = mem[~take], freqs[~take]
     # A system taken apart by width (a packet's joined pulses measure wider than one pulse, some of a hopper's bursts
-    # narrower): a group with its channels on a bigger one's, its width within twice that one's, is part of it
+    # narrower): a burst on a bigger group's channel, its group's width within twice that one's, is part of it. One at a
+    # time: a smaller group can hold bursts of two systems (a hopper's narrow ones and a carrier's joined pulses on a
+    # channel of the hopper's grid), each going to its own
     out.sort(key=lambda c: -len(c[0]))
-    for i in range(len(out) - 1, -1, -1):
+    for i in range(len(out) - 1, 0, -1):
         idx, ch, _, w = out[i]
+        moved = np.zeros(len(idx), bool)
         for j in range(i):
-            jdx, jch, _, jw = out[j]
-            reach = max(w, jw)/2
-            if all(np.min(np.abs(np.asarray(jch) - c)) <= reach for c in ch) and abs(np.log(w/jw)) <= np.log(2):
-                out[j][0] = np.concatenate((jdx, idx))
-                del out[i]
-                break
+            jch, jw = out[j][1], out[j][3]
+            if abs(np.log(w/jw)) > np.log(2):
+                continue
+            near = np.min(np.abs(inv.mid[idx][:, None] - np.asarray(jch)[None, :]), axis=1) <= max(w, jw)/2
+            if (near & ~moved).any():
+                out[j][0] = np.concatenate((out[j][0], idx[near & ~moved]))
+                moved |= near
+        if moved.all():
+            del out[i]
+        elif moved.any():
+            idx = idx[~moved]
+            keep = np.unique(np.argmin(np.abs(inv.mid[idx][:, None] - np.asarray(ch)[None, :]), axis=1))
+            ch = np.asarray(ch)[keep]
+            out[i][:3] = [idx, ch, (grid_step(ch) or out[i][2]) if len(ch) > 1 else 0.0]
     groups = []
     for idx, ch, sp, _ in out:
         if len(idx) < min_bursts:

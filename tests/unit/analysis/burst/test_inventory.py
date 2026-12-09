@@ -19,8 +19,9 @@ def noise(rng, n):
     return ((rng.standard_normal(n) + 1j*rng.standard_normal(n))*np.sqrt(0.5)).astype(np.complex64)
 
 def test_the_scene_bursts_are_found():
-    """Over 8 seeds (0.3 s, 0 dB: 12 to 30 dB in a bin) at least 0.85 of each system's bursts are in the inventory
-    (measured at worst: hopper 0.88, QPSK 1.0, OOK 0.75 as pulses joined, chirps 1.0)"""
+    """Seeds 0 to 3 (0.3 s, 0 dB: 12 to 30 dB in a bin): at least 0.75 of each system's bursts are in the inventory. Measured
+    over 300 seeds, in 75 sets of four: the worst set had hopper 0.87, QPSK 1.0, OOK 0.81 (as pulses joined; one seed alone 0.67),
+    chirps 1.0, and 4 of the 75 OOK sets were under 0.85"""
     got = {"gfsk": [0, 0], "qpsk": [0, 0], "ook": [0, 0], "chirp": [0, 0]}
     for seed in range(4):
         x, Fs, truth = scene(np.random.default_rng(seed), seconds=0.3, snr_db=0.0)
@@ -29,7 +30,7 @@ def test_the_scene_bursts_are_found():
             a, b = hits(inv, truth, k)
             got[k][0] += a
             got[k][1] += b
-    assert all(a >= 0.85*b for a, b in got.values()), got
+    assert all(a >= 0.75*b for a, b in got.values()), got
 
 def test_any_cut_into_blocks_gives_the_same_bursts():
     x, Fs, _ = scene(np.random.default_rng(3), seconds=0.25, snr_db=0.0)
