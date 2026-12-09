@@ -19,7 +19,7 @@ def repeat_period(symbols, agree=SENTINEL, periods=3):
     n = len(y)
     if n < 4*periods:
         return None
-    F = fft(y - y.mean(), 2*n)
+    F = fft(y - y.mean(), 1 << int(np.ceil(np.log2(2*n)))) # (a power of two: the kernel's, the same correlation)
     ac = np.abs(ifft(np.abs(F)**2)[:n//2])
     ac = ac/np.arange(n, n - len(ac), -1)/(np.mean(np.abs(y - y.mean())**2) + 1e-30) # per overlapping pair
     # Every multiple too: neighbours alike (symbols read at too high a rate, a narrow filter) agree at one lag only

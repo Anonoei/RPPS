@@ -10,6 +10,7 @@ import numpy as np
 from ....math.prob import deviance_z
 from ....math import gf2
 from ....math.gf2 import pgcd
+from ....math.fft import fast_length
 from ....code.coding import puncture_period, mismatch, mismatch_batch, cached
 from ...result import Hypothesis, Guess
 from ... import settings
@@ -83,7 +84,9 @@ def _period(s, z_min=7.0):
     """Strongest periodic structure in a 0/1 relation sequence: (period, z) or None.
 
     A convolutional relation holds uniformly over time. A block code's holds with a pattern that repeats with the block.
+    Over the longest `fast_length` stretch (len - K + 1 has a large prime factor as often as not)
     """
+    s = s[:fast_length(len(s))]
     x = s.astype(np.float64) - s.mean()
     spec = np.abs(np.fft.rfft(x))
     spec[:3] = 0

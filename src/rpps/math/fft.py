@@ -63,6 +63,23 @@ def _transform(a, n, axis, norm, inverse, out):
             return out
     return _given((np.fft.ifft if inverse else np.fft.fft)(a, n, axis, norm), out)
 
+def fast_length(n):
+    """The longest length up to n whose only prime factors are 2, 3 and 5: numpy transforms it several times faster than
+    a length with a large prime factor (65530 = 2 5 6553: 13x). A statistic that needs a long enough stretch, not every
+    sample, cuts to it"""
+    n = int(n)
+    best, p2 = min(n, 1), 1
+    while p2 <= n:
+        p3 = p2
+        while p3 <= n:
+            p5 = p3
+            while p5 <= n:
+                best = max(best, p5)
+                p5 *= 5
+            p3 *= 3
+        p2 *= 2
+    return best
+
 def fft(a, n=None, axis=-1, norm=None, out=None):
     """np.fft.fft"""
     return _transform(a, n, axis, norm, False, out)

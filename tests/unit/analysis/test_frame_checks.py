@@ -37,3 +37,31 @@ def test_random_bits_name_no_crc():
 def test_an_ofdm_system_names_its_catalogue_profile():
     assert _ofdm_profile("Wi-Fi 802.11ax (78.125 kHz), GI 0.8 us") == "ieee80211ax/he_sig"
     assert _ofdm_profile("nothing like it") is None
+
+def test_framed_symbols_payload_crc_and_header_are_found():
+    """Continuous frames (a unique word, then uncoded payload: a constant, a counter, data and a CRC): identify's framed
+    step looks at the payloads as the burst step does (`_frames.payload_checks`)"""
+    from types import SimpleNamespace
+    from rpps.analysis.framing import frames
+    from rpps.analysis.identify.capture._frames import payload_checks
+    from rpps import symbol
+    rng = np.random.default_rng(5)
+    c = symbol.load_or_generate("qpsk")
+    pts = np.asarray(c.points)/np.sqrt(np.mean(np.abs(c.points)**2))
+    lab = np.asarray(c.mapping.arr)
+    to_sym = {int(v): pts[i] for i, v in enumerate(lab)}
+    uw = pts[rng.integers(0, 4, 48)]
+    out = []
+    for i in range(40):
+        pkt = bytes([0x47, 0x1F]) + i.to_bytes(2, "big") + bytes(int(v) for v in rng.integers(0, 256, 60))
+        b = np.unpackbits(np.frombuffer(pkt + crc16(pkt).to_bytes(2, "big"), np.uint8))
+        out += [uw, np.array([to_sym[int(2*b[k] + b[k + 1])] for k in range(0, len(b), 2)])]
+    y = np.concatenate(out)*np.exp(1j*0.3)
+    y = y + 0.15*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))
+    fr = frames.find(y, "qpsk")
+    assert fr is not None and fr.period == 48 + 264
+    q = SignalID("x", None)
+    payload_checks(None, q, frames.cut(y, fr, grid="qpsk"), fr, SimpleNamespace(mod="qpsk"))
+    kinds = {s.kind: s for s in q.steps}
+    assert "check" in kinds and "16-bit CRC" in kinds["check"].what
+    assert "header" in kinds and "counter" in kinds["header"].what

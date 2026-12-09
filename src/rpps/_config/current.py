@@ -39,6 +39,7 @@ _PATHS_USED: dict = {} # (state, the files' fingerprints) -> the files `select_p
 _INDEX = {} # str(directory) -> its definitions by path and by name
 _LOCATED: dict = {} # str(resolved file) -> (domain, parts): where `locate` found it, for files below a `path` given to it
 _RECORDING = contextvars.ContextVar("rpps_definitions_looked_up", default=None)
+_WATCHING = contextvars.ContextVar("rpps_definition_files_looked_up", default=None) # (`watching`)
 _SEARCH = contextvars.ContextVar("rpps_search_memo", default=None) # The memo of the search (rpps.code.sharing) running, else None
 
 def search_memo():

@@ -1,6 +1,6 @@
 """Frames found on timed symbols by a shipped profile, and a preamble's offset (rpps.analysis.identify.capture)"""
 import json
-from collections import Counter
+from collections import Counter, OrderedDict
 
 from ....profile.catalogue import lineage
 from ....sync.rolloff import measured_rolloff
@@ -11,18 +11,33 @@ from ...spectrum.boxes import centre_band
 from .... import events
 from ... import settings
 
+_BUILT: OrderedDict = OrderedDict() # (config state, name, params) -> (`_config.seen` of its definitions, the profile)
+
 def _load(name, **params):
     """`profile.load`, once a search: the profiles a search tries (a candidate, its variants, the next signal) are built once
-    (rpps.code.sharing's memo, so the profile is not kept past the search). A profile that doesn't build is not kept"""
+    (rpps.code.sharing's memo). Kept past the search too, the settings.framed.BUILT last used, while every definition
+    it was built from is unchanged (`_config.unchanged`): the next identify (a monitor's next look) builds none of them
+    again. A profile that doesn't build is not kept"""
     from .... import _config, profile
     from ....code.coding import search_memo
     memo = search_memo()
     if memo is None:
         return profile.load(name, **params)
     key = ("profile", _config.state(), name, json.dumps(params, sort_keys=True, default=repr))
-    if key not in memo:
-        memo[key] = profile.load(name, **params)
-    return memo[key]
+    if key in memo:
+        return memo[key]
+    hit = _BUILT.get(key)
+    if hit is not None and _config.unchanged(hit[0]):
+        _BUILT.move_to_end(key)
+        prof = hit[1]
+    else:
+        with _config.watching() as files:
+            prof = profile.load(name, **params)
+        _BUILT[key] = (_config.seen(files), prof)
+        while len(_BUILT) > settings.framed.BUILT:
+            _BUILT.popitem(last=False)
+    memo[key] = prof
+    return prof
 
 def checks(messages, est=None):
     """{step id: (passed, failed)} of messages. Those with crc_ok True or False (None: no check); est: a stream's

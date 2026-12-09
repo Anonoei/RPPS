@@ -37,6 +37,8 @@ class bits: # rpps.analysis.framing.bits
 
 class frames: # rpps.analysis.framing.frames
     PLAIN_TOP = 8 # Lags `comb_lags` also takes by their own correlation alone
+    FOLD_WIDTHS = (32, 64, 128, 256) # `fold`'s box widths: a short word stands out at the narrow, a long one at the wide
+    FOLD_OVER = 2.0 # `find` takes `fold`'s word over the per-position run's where its length x coherence over the floor is this much more
 
 class marked: # rpps.analysis.framing.marked
     MAX_ERRORS = 2 # Bit errors a marker may have and still be one
@@ -150,6 +152,7 @@ class framed: # rpps.analysis.identify.capture._framed
     REFUTED = 3 # Frames a step's check must fail, passing under a tenth as often, for the step to count against the profile
     SYNCS = 4     # Frames a profile's sync word must be found for, none of its checks saying either way, to be guessed
     SYNC_BITS = 32 # A shorter sync word is found in noise too often to say anything
+    BUILT = 128 # Profiles identify keeps built from one search to the next (the last used), while their definitions are unchanged
     WIDER = 2.0 # On a box a linear chain holds cleanly, no profile whose channel is more than this x the box is tried
 
 class measures: # rpps.analysis.identify.capture._measures

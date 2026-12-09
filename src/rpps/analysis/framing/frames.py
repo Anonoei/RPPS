@@ -7,7 +7,9 @@
 A modem that frames its symbols (a unique word ahead of each block of coded data: TPC and LDPC SCPC modems, TDM framing,
 a TDMA burst's preamble) sends the same few symbols every P symbols. The product y[n] conj(y[n+P]) is then coherent at
 those positions and random elsewhere: averaged over many frames, it stands out where the unique word is, and P is the
-lag whose average stands out most (`find`). The carrier phase may differ frame to frame by a multiple of 360/M degrees
+lag whose average stands out most (`find`). A word too weak to stand out a position at a time stands out as a stretch:
+`fold` sums the positions of each box of 32 to 256 before judging (a 256-symbol word over 32 frames at -6 dB Es/N0,
+where each position alone needs 3 dB). The carrier phase may differ frame to frame by a multiple of 360/M degrees
 (the M-fold ambiguity of a feed-forward carrier, or a slip), which the unique word itself resolves (`cut`).
 
 Coded data under the unique word is random-looking; data that repeats (idle frames, fill) makes whole frames equal, and
@@ -106,18 +108,110 @@ def periods(y, max_lag=20000, min_lag=16, top=32):
     za = np.abs(ifft(np.abs(Y)**2)[:n])/np.sqrt(n - np.arange(n)) # (unit-power symbols: noise sd sqrt(n - lag))
     return comb_lags(za, min_lag, max_lag, top)
 
+def _sums(y, period):
+    """(F, E, m) of unit-power symbols y at a period: per position the complex sum and the sum of |c|^2 over the m frame
+    pairs of the products c[n] = y[n] conj(y[n + period]), each over 3 times their rms clipped (one loud sample can't
+    stand for a word); None under one pair. What `coherence` and `fold` read"""
+    P = int(period)
+    m = len(y)//P - 1
+    if m < 1:
+        return None
+    c = y[:m*P]*np.conj(y[P:(m + 1)*P])
+    e = c.real**2 + c.imag**2
+    lim2 = 9*np.mean(e)
+    big = e > lim2
+    if big.any():
+        c[big] *= np.sqrt(lim2/e[big])
+        e[big] = lim2
+    return c.reshape(m, P).sum(axis=0), e.reshape(m, P).sum(axis=0), m
+
 def coherence(y, period):
     """Per position in the period: |mean over frames of y[n] conj(y[n+period])| over their rms, 1 where every frame has the
     same symbol. A product over 3 times the rms is clipped there, so one loud sample can't stand for a word; by chance (m
     frames) a position reaches c with probability about exp(-m c^2)"""
-    y = _normalized(y)
-    c = y[:-period]*np.conj(y[period:])
-    m = len(c)//period
-    c = c[:m*period]
-    mag = np.abs(c)
-    lim = 3*np.sqrt(np.mean(mag**2))
-    c = c*np.minimum(1.0, lim/np.maximum(mag, 1e-30))
-    return np.abs(c.reshape(m, period).mean(axis=0))/np.sqrt(max(np.mean(np.abs(c)**2), 1e-300))
+    return _coherence(_sums(_normalized(y), period), period)
+
+def _coherence(sums, period):
+    if sums is None:
+        return np.zeros(int(period))
+    F, E, m = sums
+    return np.abs(F)/m/np.sqrt(max(float(E.sum())/(m*len(F)), 1e-300))
+
+def fold(y, period, widths=None):
+    """The strongest stretch of `period` positions that repeats every frame, a word's length unknown: (statistic, start,
+    width), or None with under 2 frames
+
+    The products c[n] = y[n] conj(y[n + period]) folded at the period (a complex sum and a sum of |c|^2 per position),
+    then summed over each circular box of `widths` positions: |sum c|^2 / sum |c|^2 is about Exp(1) where nothing repeats,
+    and grows with the word's length times the frames where one does. Where `coherence` judges each position on its own,
+    a box adds a word's positions before judging (a 256-symbol word at -6 dB over 32 frames, where the
+    per-position run needs 3 dB). A carrier offset turns every product of a position alike, so needs no correction.
+    widths: the box widths (default settings.frames.FOLD_WIDTHS, those under the period); products over 3 times the rms
+    clipped, as `coherence` does"""
+    return _fold(_sums(_normalized(y), period), widths)
+
+def _fold(sums, widths=None):
+    if sums is None:
+        return None
+    F, E, _ = sums
+    P = len(F)
+    best = None
+    for W in (settings.frames.FOLD_WIDTHS if widths is None else widths):
+        W = int(W)
+        if W >= P:
+            continue
+        Fc = np.concatenate(([0], np.cumsum(np.concatenate((F, F[:W - 1])))))
+        Ec = np.concatenate(([0], np.cumsum(np.concatenate((E, E[:W - 1])))))
+        stat = np.abs(Fc[W:W + P] - Fc[:P])**2/np.maximum(Ec[W:W + P] - Ec[:P], 1e-30)
+        a = int(np.argmax(stat))
+        if best is None or stat[a] > best[0]:
+            best = (float(stat[a]), a, W)
+    return best
+
+def _folded_word(sums, start, W):
+    """(start, length) of a word `fold` found in the box [start, start + W) (circular). Every position of the word
+    folds to the same phase (the carrier's turn over one period), so the folded sums along the box's phase stand at the
+    word's level inside it and about 0 elsewhere: the word is the stretch about the box's middle whose sum, less half
+    that level a position, is largest (a step's two edges, each to within a few positions however noisy each is)"""
+    F, _, _ = sums
+    P = len(F)
+    box = (start + np.arange(W)) % P
+    r = (F*np.exp(-1j*np.angle(np.sum(F[box])))).real
+    d = r - 0.5*float(np.mean(r[box]))
+    mid = int(box[W//2])
+    reach = (P - 1)//2 # (the word under the period: each side at most half of it)
+    right = np.cumsum(d[(mid + np.arange(reach)) % P])
+    left = np.cumsum(d[(mid - 1 - np.arange(reach)) % P])
+    b = int(np.argmax(right)) + 1 # positions mid .. mid + b - 1
+    a = int(np.argmax(left)) + 1 if left.max() > 0 else 0 # and mid - a .. mid - 1
+    return (mid - a) % P, a + b
+
+def _run_word(prof, m, L, cands, independent, threshold, min_coherence, false_alarm):
+    """`find`'s word at one period by positions: (start, length) of the longest run of coherent positions, or None where
+    there is none, it is the whole period, or chance could have made it"""
+    hot = prof > max(min_coherence, min(threshold, np.sqrt(4/m))) # (with many frames, lower: a weak signal's word is
+    # lower too, and the run's own test below keeps chance out; never under min_coherence: a word is in every frame,
+    # not a structure a few percent of them share, which many frames make significant)
+    if not hot.any():
+        return None
+    # The longest run of coherent positions (circular: the word may straddle the fold)
+    h = np.concatenate((hot, hot))
+    found, start = [], None
+    for i, v in enumerate(h):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            found.append((start, i - start))
+            start = None
+    if start is not None:
+        found.append((start, len(h) - start))
+    s0, ln = max(found, key=lambda t: t[1])
+    if ln >= L: # The whole period: no payload, so no word marking one
+        return None
+    s0 %= L
+    if L*cands*_chance(independent, prof[(s0 + np.arange(ln)) % L]) > false_alarm: # Chance could have made it
+        return None
+    return s0, ln
 
 def _chance(m, word):
     """How likely chance makes `word`'s coherences over m frames: each position reaches c with p about exp(-m c^2), and the
@@ -146,40 +240,32 @@ def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e
     # Frames that repeat (fill, a superframe) correlate most at the repeat: the frame is a divisor of it
     cands |= {L//k for L in list(cands) for k in range(2, 17) if L % k == 0 and L//k >= 16}
     best = None
-    for L in sorted(cands):
-        m = len(y)//L - 1 # (frame pairs the coherence averages)
-        if m + 1 < min_frames:
-            continue
-        prof = coherence(y, L)
-        floor = float(np.median(prof))
+    # (`fold`'s chance: every position of every candidate, at each width)
+    folds = sum(L*sum(1 for W in settings.frames.FOLD_WIDTHS if W < L) for L in cands)
+    looks = [(L, len(y)//L - 1) for L in sorted(cands) if len(y)//L >= min_frames] # (frame pairs the coherence averages)
+    looks = [(L, m, sums, prof, float(np.median(prof))) for L, m in looks
+             for sums in (_sums(y, L),) for prof in (_coherence(sums, L),)]
+    # A stream that repeats (whole frames sent again: most positions coherent at some lag) holds coherence at lags that
+    # aren't its frame too, beyond what `fold`'s chance allows for independent frames: no fold there
+    repeating = repeat is not None or any(floor > threshold for *_, floor in looks)
+    for L, m, sums, prof, floor in looks:
         if floor > threshold: # Most positions coherent: data repeating, no word to single out
             continue
-        hot = prof > max(min_coherence, min(threshold, np.sqrt(4/m))) # (with many frames, lower: a weak signal's word is
-        # lower too, and the run's own test below keeps chance out; never under min_coherence: a word is in every frame,
-        # not a structure a few percent of them share, which many frames make significant)
-        if not hot.any():
-            continue
-        # The longest run of coherent positions (circular: the word may straddle the fold)
-        h = np.concatenate((hot, hot))
-        runs, start = [], None
-        for i, v in enumerate(h):
-            if v and start is None:
-                start = i
-            elif not v and start is not None:
-                runs.append((start, i - start))
-                start = None
-        if start is not None:
-            runs.append((start, len(h) - start))
-        s0, ln = max(runs, key=lambda t: t[1])
-        if ln >= L: # The whole period: no payload, so no word marking one
-            continue
-        s0 %= L
-        word = prof[(s0 + np.arange(ln)) % L]
         # A stream repeating every `repeat` symbols, looked at a lag that is not a multiple of it, averages only
         # repeat/gcd different products over and over: that many frames' evidence, not m
         independent = min(m, repeat//math.gcd(L, repeat)) if repeat and L % repeat else m
-        if L*len(cands)*_chance(independent, word) > false_alarm: # Chance could have made it
+        found = _run_word(prof, m, L, len(cands), independent, threshold, min_coherence, false_alarm)
+        if not repeating: # A word weak a position at a time: `fold` adds its positions first. Where the run found
+            fo = _fold(sums)  # some of it too, the fold's word where far stronger (a run in a weak word is its scrap)
+            if fo is not None and fo[0] > math.log(max(folds, 1)/false_alarm):
+                fw = _folded_word(sums, fo[1], fo[2])
+                strength = lambda w: w[1]*(float(np.mean(prof[(w[0] + np.arange(w[1])) % L])) - floor)
+                if fw[1] < L and (found is None or strength(fw) > settings.frames.FOLD_OVER*strength(found)):
+                    found = fw
+        if found is None:
             continue
+        s0, ln = found
+        word = prof[(s0 + np.arange(ln)) % L]
         coh = float(np.mean(word))
         f = Frame(period=L, uw_start=int(s0), uw_length=int(ln), coherence=coh, floor=floor,
                   uw=y[s0:s0 + ln].copy(), frames=len(y)//L)

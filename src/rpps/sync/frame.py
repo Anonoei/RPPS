@@ -16,7 +16,7 @@ from .. import _accel
 from ..base import Stage, BitStage
 from ..base.device import bits_of, BITS
 from ..math import bits as bitops
-from ..signal.filters.convolve import convolve, correlate
+from ..signal.filters.convolve import convolve, correlate, fft_pays, CorrelationBank
 from ..base.control import publish, anchor
 from . import track
 from . import settings
@@ -245,6 +245,16 @@ class FrameSync(Stage):
                     kinds.append(v)
                     take.append((len(kinds) - 1, 1.0))
             self._parts.append((kinds, take))
+        # Every segment's distinct patterns as one bank (each at the segment's start), for streams long enough that FFT
+        # blocks pay; per alternative, the bank's rows it adds with their signs
+        temps, offs, rows = [], [], np.zeros((len(self.pres), sum(len(k) for k, _ in self._parts)))
+        for (s0, _), (kinds, take) in zip(self._segs, self._parts):
+            for k, (u, sign) in enumerate(take):
+                rows[k, len(temps) + u] += sign
+            temps += kinds
+            offs += [max(s0, 0)]*len(kinds)
+        self._bank = CorrelationBank(temps, offs)
+        self._rows = rows.astype(np.float32)
         self._search_threshold()
 
     def _search_threshold(self):
@@ -335,13 +345,10 @@ class FrameSync(Stage):
         e = np.maximum(cs[L:L + npos] - cs[:npos], 1e-30)
         mags = np.zeros((len(self.pres), npos))
         tots = np.zeros((len(self.pres), npos), np.complex128)
-        for (s0, s1), (kinds, take) in zip(self._segs, self._parts):
-            part = seg[s0:s0 + npos + (s1 - s0) - 1]
-            cseg = [correlate(part, v)[:npos] for v in kinds]
-            for k, (u, sign) in enumerate(take):
-                c = cseg[u] if sign > 0 else -cseg[u]
-                mags[k] += np.abs(c) if self.polarity else np.maximum(c.real, 0.0) # (the phase known: in phase only)
-                tots[k] += c
+        if fft_pays(npos, self._bank.l):
+            self._bank_sums(seg, npos, mags, tots)
+        else:
+            self._direct_sums(seg, npos, mags, tots)
         mags /= np.sqrt(e*self._eps[:len(self.pres), None])
         best_a = np.argmax(mags, axis=0)
         best_m = mags[best_a, np.arange(npos)]
@@ -359,6 +366,29 @@ class FrameSync(Stage):
                     if found is not None:
                         out.append((i, *found))
         return out
+
+    def _bank_sums(self, seg, npos, mags, tots):
+        """`_peaks_alt`'s sums from the segments' CorrelationBank: one transform of the stream for all of them"""
+        W = self._rows
+        for at, C in self._bank.correlate(seg, npos):
+            m = C.shape[1]
+            if self.polarity:
+                mags[:, at:at + m] = np.abs(W) @ np.abs(C)
+            else: # (in phase only: a row taken inverted adds its negative real part)
+                re = C.real
+                mags[:, at:at + m] = np.maximum(W, 0) @ np.maximum(re, 0) + np.maximum(-W, 0) @ np.maximum(-re, 0)
+            if self.search is None: # (the phase of the frame; `search` measures it again, whole)
+                tots[:, at:at + m] = W @ C
+
+    def _direct_sums(self, seg, npos, mags, tots):
+        """`_peaks_alt`'s sums segment by segment (short streams: `correlate` directly)"""
+        for (s0, s1), (kinds, take) in zip(self._segs, self._parts):
+            part = seg[s0:s0 + npos + (s1 - s0) - 1]
+            cseg = [correlate(part, v)[:npos] for v in kinds]
+            for k, (u, sign) in enumerate(take):
+                c = cseg[u] if sign > 0 else -cseg[u]
+                mags[k] += np.abs(c) if self.polarity else np.maximum(c.real, 0.0) # (the phase known: in phase only)
+                tots[k] += c
 
     def _whole(self, y):
         """`search`: (phase, metric, alternative, frequency in radians a symbol) of the preamble that starts y: the

@@ -1,4 +1,5 @@
 """A definition put together: inheritance (`extends`), values written once (`$use`), branches (rpps._config)"""
+import contextlib
 from pathlib import Path
 from ..errors import ConfigError
 from . import current
@@ -274,6 +275,29 @@ def stamp(file):
     still holds (the config state, each file of its "extends" chain and its time)"""
     read(file)
     return current._EXPANDED[str(file)][0]
+
+@contextlib.contextmanager
+def watching():
+    """The definition files looked up within (`locate`, a search's memo hits too), as a list: `seen(files)` of it is a
+    token that `unchanged` later compares, to keep something built from them (a profile) past the search that built it.
+    A file added since in a layer that would now be found first is not seen"""
+    files: list = []
+    token = current._WATCHING.set(files)
+    try:
+        yield files
+    finally:
+        current._WATCHING.reset(token)
+
+def seen(files):
+    """What the definitions in `files` are worked out from now (`stamp` of each): for `unchanged`"""
+    return tuple((str(f), stamp(f)) for f in dict.fromkeys(str(f) for f in files))
+
+def unchanged(token):
+    """Whether every definition of a `seen` token is as it was (the config state, each file of its chain, their times)"""
+    try:
+        return all(stamp(f) == s for f, s in token)
+    except Exception: # (a file gone, or no longer a definition)
+        return False
 
 def _expand(path, _chain, files):
     files.append((str(path), _stamp(path)))

@@ -53,3 +53,4 @@ class gpu: # rpps.code.kernels
 class coding: # rpps.code.coding
     KEPT = 256 # Loaded codes `cached` holds, the longest unused going first (every shipped one fits: about 0.5 GB)
     IDLE = 120.0 # Seconds without use after which one goes too
+    REMEMBER = 4096 # Soft inputs this long or longer: a search decodes each once (`remembered`)

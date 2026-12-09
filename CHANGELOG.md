@@ -221,6 +221,20 @@ what to use instead.
   process them. `rpps survey` lists them after the signals.
 
 ### Changed
+- `rp.sync.FrameSync` with `segments` or alternatives correlates every segment from one transform of the stream
+  (`rp.signal.filters.CorrelationBank`, new): the same frames, 2.3x-2.7x faster (a 32768-chip cdma2000 pilot in 384
+  segments, 38400-chip UMTS CPICH in 128, DMR-like alternatives), so identify tries those profiles on a box in less time.
+- Identify decodes a word once however many profiles it tries read it (`rp.code.coding.remembered`, within
+  `rp.code.sharing`: soft decoders, `settings.coding.REMEMBER` items or more): DVB-S2's variants share the PL frame and
+  the LDPC, and a DVB-S2 identify takes about a third of the time. Profiles built in one identify are kept for the
+  next while their definitions are unchanged (`settings.framed.BUILT`): a monitor's later looks build none again.
+- `rp.analysis.framing.frames.find` finds a unique word too weak to stand out a position at a time (new `fold`: the
+  positions of a box summed first): 8 frames at 0 dB Es/N0 with a 256-symbol word, 10 of 10 found (0 before); 32 frames at
+  -6 dB, 10 of 10 (0 before); a weak word is given whole, where its longest coherent run was a scrap. `find` is also
+  about twice as fast (the products formed once a period). Its blind conv scan's period test reads the longest
+  2-3-5-smooth stretch (`rp.math.fft.fast_length`, new; numpy's FFT is ~13x slower at a length with a large prime factor).
+- Identify looks at continuous frames' payloads as at bursts': a CRC they carry and the fields at their start
+  (`framing.crc.search`, `framing.fields.map`), from up to 3 symbols into the unique word, where no code was found.
 - `rp.analysis.survey`, `SignalFile.identify`, `rpps survey` and `rpps identify` read 2**19 samples by default, not
   2**17 (`settings.capture.SAMPLES`), in frames of a 32nd of them (`settings.capture.FRAMES`; `find` keeps its 16th).
   The survey finds more of the signals

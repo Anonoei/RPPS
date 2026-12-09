@@ -89,7 +89,7 @@ bits; strong codes at low SNR are beyond them on channel bits.
 
 | Question | Tool | How |
 |---|---|---|
-| frame period and unique word on symbols | `framing.frames.find`, `cut`, `bursts` | coherence per position over candidate periods |
+| frame period and unique word on symbols | `framing.frames.find`, `fold`, `cut`, `bursts` | coherence per position over candidate periods; a weak word's positions summed first (`fold`) |
 | sync markers, frame length, HDLC | `framing.bits.find_sync`, `frame_length`, `scan_hdlc` | hits at a period, autocorrelation, flags and FCS against chance |
 | frames behind a sync marker, their scrambler and code | `framing.marked.layer` | a marker at one period; scramblers restarted per frame; RS words decoding at each depth, against chance |
 | PM telemetry end to end | `framing.telemetry.analyze` | BPSK per subcarrier, line code, frame period, counters |

@@ -57,3 +57,26 @@ def test_a_search_resolves_the_shipped_profiles_once(monkeypatch):
         monkeypatch.setattr(_config, "resolve", lambda *a, **kw: pytest.fail("resolved again"))
         again = list(_shipped._profiles(1e6))
     assert [(n, p) for n, _, p in again] == [(n, p) for n, _, p in first] and again[0][1]["steps"]
+
+def test_a_search_decodes_the_same_input_once():
+    """Within a search (sharing), a soft decoder given the same input again (profiles that share their first steps)
+    gives what it gave, without decoding; outside one, and for another input, it decodes"""
+    from rpps.code.coding import remembered
+    calls = []
+    class Coder:
+        soft = True
+        def decode(self, x, status=False):
+            calls.append(len(x))
+            return (x < 0).astype(np.uint8), np.zeros(1, int)
+    c, x = Coder(), np.random.default_rng(0).standard_normal(8192)
+    with rp.code.sharing():
+        a, b = remembered(c, x), remembered(c, x.copy())
+        remembered(c, -x)
+    assert len(calls) == 2 and np.array_equal(a[0], b[0]) and a[0] is not b[0]
+    remembered(c, x)
+    assert len(calls) == 3
+    class Interleaver(Coder):
+        remember = False
+    with rp.code.sharing():
+        remembered(Interleaver(), x), remembered(Interleaver(), x)
+    assert len(calls) == 5

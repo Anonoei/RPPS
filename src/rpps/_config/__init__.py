@@ -37,7 +37,7 @@ from .files import (layers, find_file, find_config, _roots, _files, _resolved, _
     _index, _lookup, _parts, config_cache, frozen, _drop, shared, locate, find)
 from .definitions import (read, _CHOSEN_KEYS, chosen_branches, _branched, _written_out, 
     _NOT_INHERITED, place, base_of, file_base, _parent, merge, STEP_KINDS, step_id, patch_steps, 
-    _deep, join_comments, _stamp, expand, _current, stamp, _expand, spliced, _splice, 
+    _deep, join_comments, _stamp, expand, _current, stamp, watching, seen, unchanged, _expand, spliced, _splice, 
     _use, _filled)
 from .params import (declared, examples, resolve, _from_table, _choice, _TYPES, typed, 
     chosen, _uses_params, _subst, _FUNCS, evaluate, _Refused, _refuse, _BINS, _UNARY, 

@@ -150,3 +150,19 @@ def test_a_preamble_among_bursts_barely_long_enough(shortest):
     B = [SimpleNamespace(symbols=np.concatenate((pre, q[rng.integers(0, 4, n - 48)]))) for n in (shortest, 200, 200)]
     n, steps, offs = FR.preamble(B)
     assert 44 <= n <= 50 and len(offs) == 3
+
+
+@pytest.mark.parametrize("frames_, esn0", [(8, 0.0), (32, -6.0)])
+def test_a_long_word_too_weak_a_position_at_a_time_is_found(frames_, esn0):
+    """A 256-symbol word under data and noise where each position's coherence is in the noise: `fold` adds the word's
+    positions first (the per-position run alone finds none here), and gives the period and the word"""
+    rng = np.random.default_rng(int(frames_ - esn0))
+    q = lambda n: np.exp(1j*(np.pi/2*rng.integers(0, 4, n) + np.pi/4))
+    word = q(256)
+    lead = 700
+    y = np.concatenate([q(lead)] + [np.concatenate((word, q(8192))) for _ in range(frames_)])
+    y = y*np.exp(1j*(2*np.pi*3e-4*np.arange(len(y)) + 1.0))
+    y = y + 10**(-esn0/20)/np.sqrt(2)*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))
+    fr = FR.find(y, max_lag=20000, min_frames=2)
+    assert fr is not None and fr.period == 256 + 8192
+    assert abs(fr.uw_start - lead) <= 16 and 200 <= fr.uw_length <= 320

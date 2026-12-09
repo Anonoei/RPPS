@@ -2,6 +2,7 @@
 import numpy as np
 
 from .. import settings
+from ..._sentinel import SENTINEL
 from ...math.fft import fft, ifft
 
 def fft_pays(nx, nh):
@@ -66,6 +67,77 @@ def correlate(x, t):
     """sum_i x[n + i] conj(t[i]) at every n where the template t fits in x (len(x) - len(t) + 1 values, as
     np.correlate(x, t, "valid")), by FFT blocks when that is cheaper"""
     return convolve(x, np.conj(np.asarray(t)[::-1]), "valid")
+
+class CorrelationBank:
+    """Many short templates, each at its own offset, correlated with one signal: c_j[n] = sum_i x[n + offsets[j] + i]
+    conj(templates[j][i]) (a long word correlated in segments: template j its segment j, offset j where that starts)
+
+        bank = CorrelationBank([t0, t1, ...], [0, 85, ...])
+        for start, C in bank.correlate(x, count):   # C: (templates, m) complex64, the outputs start .. start + m - 1
+            ...
+
+    Overlap-save: the signal's blocks are transformed once for every template (a matrix of blocks x bins), each template's
+    spectrum is kept from when the bank is made, and each chunk of outputs takes one inverse FFT over the templates x
+    blocks products. A template whose offset is q blocks and r samples in reads the blocks q on: the templates sorted by
+    q, those of one q multiply one slice of the blocks (no gather); each one's outputs go to its row through a strided view
+    of the row shifted back by r (no copy of the inverse's valid parts, no reordering). Templates shorter than the
+    longest are padded at their end (the same sums). complex64."""
+    def __init__(self, templates, offsets=None, block=SENTINEL):
+        temps = [np.asarray(t).reshape(-1) for t in templates]
+        if not temps or min(len(t) for t in temps) == 0:
+            raise ValueError("CorrelationBank: one template at least, none empty")
+        off = np.zeros(len(temps), int) if offsets is None else np.asarray(offsets, int).reshape(-1)
+        if len(off) != len(temps) or (off < 0).any():
+            raise ValueError("CorrelationBank: an offset >= 0 for each template")
+        block = settings.convolve.BANK_BLOCK if block is SENTINEL else block
+        self.l = l = max(len(t) for t in temps)
+        self.n = n = 1 << int(np.ceil(np.log2(max(2, block*l))))
+        self.step = s = n - l + 1
+        self.offsets = off
+        q, r = off//s, off % s
+        self._order = order = np.argsort(q, kind="stable")
+        self._r = [int(v) for v in r[order]]
+        self._row = [int(v) for v in order]
+        qs = q[order]
+        edges = np.flatnonzero(np.diff(qs)) + 1
+        self._groups = [(int(qs[a]), int(a), int(b)) for a, b in zip(np.r_[0, edges], np.r_[edges, len(qs)])]
+        self._qmax = int(qs[-1])
+        H = np.zeros((len(temps), n), np.complex64)
+        for row, j in zip(H, self._order):
+            t = temps[j]
+            row[l - len(t):l] = np.conj(t[::-1]) # (the filter of template j padded at its end: zeros ahead of it, reversed)
+        self._H = fft(H)
+
+    def __len__(self):
+        return len(self._H)
+
+    def correlate(self, x, count):
+        """(start, C) chunks of the outputs 0 .. count - 1: C (templates, m) in the templates' order, a view of an array
+        the next chunk writes over (use it, or copy it, before asking for the next). x past its end reads as zeros (an
+        output whose sums reach past it is partial)"""
+        x = np.asarray(x)
+        S, n, s, l = len(self._H), self.n, self.step, self.l
+        if count <= 0:
+            return
+        k = max(1, min(64, settings.convolve.BANK_CHUNK//(S*n) - 1)) # output blocks a chunk
+        out_blocks = -(-count//s)
+        nb = out_blocks + self._qmax + k + 1 # (the last chunk's blocks, the furthest template's included)
+        xp = np.zeros((nb - 1)*s + n, np.complex64)
+        m = min(len(x), len(xp))
+        xp[:m] = x[:m]
+        X = fft(np.lib.stride_tricks.sliding_window_view(xp, n)[::s][:nb]) # (blocks, bins): once for every template
+        P = np.empty((S, k + 1, n), np.complex64) # (the products, then their inverse in place)
+        buf = np.empty((S, s + (k + 1)*s), np.complex64) # (a block's width ahead: a row shifted back by r < s starts there)
+        it = buf.itemsize
+        for b in range(0, out_blocks, k):
+            for q, a, z in self._groups: # (templates sorted by q: each group one slice of the blocks)
+                np.multiply(X[None, q + b:q + b + k + 1], self._H[a:z, None, :], out=P[a:z])
+            Y = ifft(P, out=P)
+            for i, (j, r) in enumerate(zip(self._row, self._r)): # output p of template j is its correlation's sample p + r
+                view = np.lib.stride_tricks.as_strided(buf[j, s - r:], shape=(k + 1, s), strides=(s*it, it))
+                view[...] = Y[i, :, l - 1:]
+            e = min(count - b*s, k*s)
+            yield b*s, buf[:, s:s + e]
 
 def correlate_bank(x, templates):
     """`correlate(x, t)` for each row of `templates` (K, n), one at a time: complex64. The samples are transformed once for

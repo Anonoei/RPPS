@@ -176,7 +176,9 @@ class Coding(base.rpps.Pipe):
         decoder's errors per codeword, or None)"""
         if not len(x):
             return np.zeros(0, dtype=bool), None
-        return (coder.encode(x), None) if enc else coder.decode(x, status=True)
+        if enc:
+            return coder.encode(x), None
+        return remembered(coder, x)
 
     def _run(self, data, enc):
         self.log.debug("%s %s", "Coding" if enc else "Decoding", data) # (the block's text only when something logs it)
@@ -351,6 +353,25 @@ def sharing():
 def search_memo():
     """The memo of the `sharing` this runs within, or None"""
     return _SHARING.get()
+
+def remembered(coder, x):
+    """coder.decode(x, status=True), given again within a search (`sharing`) for the same coder and input: the profiles a
+    search tries that share their first steps (DVB-S2's variants share the PL frame and the LDPC) decode each word once.
+    Only for decoders that make use of soft input (`soft`, not an interleaver's pass-through: `remember` False) and
+    inputs of settings.coding.REMEMBER items or more, where hashing them is nothing beside decoding; a decode keeps
+    nothing on the code (CodeType), so its output depends on these alone"""
+    memo = _SHARING.get()
+    x = np.asarray(x)
+    if memo is None or not getattr(coder, "remember", getattr(coder, "soft", False)) or x.size < settings.coding.REMEMBER:
+        return coder.decode(x, status=True)
+    import hashlib
+    key = ("decoded", id(coder), x.dtype.str, x.shape, hashlib.blake2b(np.ascontiguousarray(x).data, digest_size=16).digest())
+    hit = memo.get(key)
+    if hit is None:
+        y, errs = coder.decode(x, status=True)
+        hit = memo[key] = (coder, np.array(y, copy=True), None if errs is None else np.array(errs, copy=True)) # (the coder
+    _, y, errs = hit                                                                        # kept: its id stays its own)
+    return y.copy(), None if errs is None else errs.copy()
 
 def shared(ref, **args):
     """`cached`, but built again when a file of its definition or the config directories change (`rpps._config.stamp`)"""

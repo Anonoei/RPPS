@@ -94,3 +94,16 @@ def test_hops_and_bins_into_a_held_array(n):
         got = np.empty_like(want)
         fft.ifft_bins(*args, out=got)
         np.testing.assert_array_equal(got, want)
+
+
+def test_fast_length_is_the_longest_2_3_5_smooth_up_to_n():
+    from rpps.math.fft import fast_length
+    def smooth(n):
+        for p in (2, 3, 5):
+            while n % p == 0:
+                n //= p
+        return n == 1
+    for n in (1, 2, 7, 97, 1000, 65530, 65531, 43686):
+        m = fast_length(n)
+        assert m <= n and smooth(m) and not any(smooth(k) for k in range(m + 1, n + 1)), n
+    assert fast_length(0) == 0

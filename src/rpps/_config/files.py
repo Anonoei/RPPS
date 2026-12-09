@@ -173,6 +173,8 @@ def locate(domain, ref, category=None, path=None):
             current._LOCATED[str(_real(str(hit)))] = (domain, parts)
             if (found := current._RECORDING.get()) is not None:
                 found.append((domain, parts))
+            if (files := current._WATCHING.get()) is not None:
+                files.append(hit)
             return got
     ref_l = ref.lower().strip("/")
     for root in _roots(domain, path):
@@ -185,6 +187,8 @@ def locate(domain, ref, category=None, path=None):
             current._LOCATED[str(_real(str(hit)))] = (domain, parts)
             if (found := current._RECORDING.get()) is not None:
                 found.append((domain, parts))
+            if (files := current._WATCHING.get()) is not None:
+                files.append(hit)
             if memo is not None:
                 memo[key] = (hit, parts)
             return hit, parts

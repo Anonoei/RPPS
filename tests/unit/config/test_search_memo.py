@@ -74,3 +74,21 @@ def test_a_shared_profile_runs_as_a_fresh_one(rng):
             run(name) # (the first builds what the second shares)
             shared = run(name)
         assert np.array_equal(fresh, shared)
+
+
+def test_watching_tells_a_changed_definition(root):
+    """What a search builds from definitions is kept past it while they are unchanged (`watching`, `seen`, `unchanged`)"""
+    import os
+    with code.sharing():
+        with _config.watching() as files:
+            _config.resolve_file(_config.find("crc", "mine"))
+    token = _config.seen(files)
+    assert [f for f, _ in token] == [str(root / "crc" / "mine.json")]
+    assert _config.unchanged(token)
+    f = root / "crc" / "mine.json"
+    f.write_text(json.dumps({"width": 8, "poly": 5}))
+    st = f.stat()
+    os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))
+    assert not _config.unchanged(token)
+    f.unlink()
+    assert not _config.unchanged(token)

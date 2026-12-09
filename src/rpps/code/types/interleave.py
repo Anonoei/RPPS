@@ -25,6 +25,7 @@ class forney(CodeType):
     after it gets the soft values a soft-output inner decoder gives, for its erasures.
     """
     soft = True
+    remember = False # (LLRs moved about: nothing to keep a search from doing again)
     @classmethod
     def from_config(cls, log, obj):
         if "delays" in obj:
@@ -152,6 +153,7 @@ class block_interleaver(CodeType):
     encode() interleaves, decode() undoes it, on bits, symbols or soft values (any dtype), whole blocks at a time.
     """
     soft = True # LLRs go through as LLRs, for the decoder after it
+    remember = False # (nothing to keep a search from doing again)
     @classmethod
     def from_config(cls, log, obj):
         sym = obj.get("symbol", 1)
@@ -221,6 +223,7 @@ class block_shifted(CodeType):
     between calls; without one the first block given is block 0. A frame start begins it again (rpps.code.Interleaver)
     """
     soft = True
+    remember = False # (LLRs moved about: nothing to keep a search from doing again)
     restarts = True # A frame start clears its state
 
     def __init__(self, log, perm, shift, mapping="from", symbol=1, period=None):
