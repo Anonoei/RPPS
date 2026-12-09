@@ -128,22 +128,11 @@ def precision(say=print, size=1 << 18):
 
 def formats(say=print, size=1 << 20):
     """How fast each I/Q file format is read into and written from complex64: {format: {"bytes" (a sample), "read",
-    "write" (Msamples/s)}}; {} where pysdrlib is too old for sources"""
-    try:
-        from .source.formats import pysdrlib
-        pysdrlib()
-        from pysdrlib import sample_format
-    except ImportError:
-        return {}
-    x = (_noise(np.random.default_rng(3), size)*np.float32(0.2)).astype(np.complex64)
-    out = {}
-    for name in ("ci8t", "ci16t", "ci32t", "cf16", "cf32", "cf64"):
-        f = sample_format(name)
-        raw = f.from_complex64(x)
-        read, write = _best(lambda: f.to_complex64(raw)), _best(lambda: f.from_complex64(x))
-        out[name] = {"bytes": f.bytes_per_sample, "read": round(size/read/1e6), "write": round(size/write/1e6)}
-        say(f"{name}: {f.bytes_per_sample} bytes a sample, into complex64 at {out[name]['read']} Msamples/s, "
-            f"from it at {out[name]['write']}")
+    "write" (Msamples/s)}}, as pysdrlib times them (`pysdrlib.bench.formats`)"""
+    from pysdrlib import bench
+    out = bench.formats(say=lambda *a, **k: None, size=size, names=("ci8", "ci16", "ci32", "cf16", "cf32", "cf64"))
+    for name, r in out.items():
+        say(f"{name}: {r['bytes']} bytes a sample, into complex64 at {r['read']:.0f} Msamples/s, from it at {r['write']:.0f}")
     return out
 
 

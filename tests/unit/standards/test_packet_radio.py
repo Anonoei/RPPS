@@ -187,7 +187,7 @@ def test_ax25_any_block_cut(ax25_signal):
 
 def test_ax25_audio_centre_shifts_the_tones():
     p = rp.profile.load("ax25/afsk1200")
-    assert p.rx().ops[0][1].fo == -1700 and p.params == {"sps": 40, "centre": 1700}
+    assert p.rx().ops[0][1].fo == -1700 and p.params == {"sps": 40, "centre": 1700, "txdelay": 0.3}
 
 # ---- CCSDS telemetry with Reed-Solomon
 

@@ -24,8 +24,8 @@ class Rows_:
 
 
 class TimingRows:
-    """Oerder & Meyr over rows of samples: push(samples (rows, n), n <= block) gives symbols as Rows_; push(None): the
-    rest, the stream's end"""
+    """Oerder & Meyr over rows of samples: push(samples (rows, n), n <= block) gives symbols as Rows_; flush (or
+    push(None)): the rest too, the stream's end"""
     def __init__(self, core, rows, sps, window, gate, bw, clock, block):
         if int(sps) != sps or sps < 4 or window % int(sps):
             raise ValueError(f"timing_rows: an integer 4 or more samples a symbol, windows of whole symbols, not {sps} "
@@ -37,15 +37,15 @@ class TimingRows:
         self.cap = self.K*self.W//self.sps + 8
         new = core._new
         self.fifo = [new(8*self.rows*self.F), new(8*self.rows*self.F)]
-        self.state, self.rec = new(32*self.rows), new(16*self.rows*self.K)
+        self.state, self.rec = new(48*self.rows), new(16*self.rows*self.K)
         self.counts, self.out = new(4*self.rows), new(8*self.rows*self.cap)
         self.held = self.next = self.shift = self.dropped = 0
 
-    def push(self, x):
-        return self.core._timing(self, x)
+    def push(self, x, flush=False):
+        return self.core._timing(self, x, flush)
 
     def kept(self):
-        return [(self.fifo[0], 8*self.F), (self.state, 32)]
+        return [(self.fifo[0], 8*self.F), (self.state, 48)]
 
     def counters(self):
         """Where the rows are, all together: what the samples pushed so far have made of it"""
@@ -58,9 +58,9 @@ class TimingRows:
         """Row `row` as a new stream that starts with the next push (it stays in step with the others, and gives nothing
         from before here)"""
         self.core.clear_row(self.fifo[0], row, 8*self.F)
-        state = np.zeros(8, np.uint32)
+        state = np.zeros(12, np.uint32)
         state[6] = self.held + self.shift # (where it begins; the next pass takes `shift` off)
-        self.core.clear_row(self.state, row, 32, state)
+        self.core.clear_row(self.state, row, 48, state)
 
 
 class CarrierRows:
@@ -72,7 +72,7 @@ class CarrierRows:
         self.group = max(1, -(-int(acquire)//self.W))
         self.incap = int(incap)
         self.F = (self.group + 2)*self.W + self.incap
-        self.K = (self.incap + self.W)//self.W + 1
+        self.K = (self.incap + self.W)//self.W + 2 # (and a window held before the carrier is acquired)
         self.Lb = self.K//self.group + 1
         size = lambda n: 4*(1 << int(np.ceil(np.log2(max(n, 2)))))
         self.NF, self.NL = size(self.W), size(self.group*self.W)
@@ -121,11 +121,11 @@ class Loops:
         return Rows_(self, DeviceArray(self, data, (rows, cap), x.dtype, []), n)
 
     @operation
-    def _timing(self, t, x):
-        flush = x is None
+    def _timing(self, t, x, flush=False):
+        flush = flush or x is None
         steps = []
         n = 0
-        if not flush:
+        if x is not None:
             if isinstance(x, DeviceArray):
                 steps += x.steps
                 data, (rows, n) = x.buffer, x.shape

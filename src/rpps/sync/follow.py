@@ -241,20 +241,22 @@ class FollowTx(Stage):
     the code at its own rate, carrying the data a period at a time (`pattern` a rp.sequence.Pattern that repeats)
 
         chips = prompts + rp.sync.FollowTx(rp.sequence.load("pattern/gps_l1ca", prn=3, sps=2))   # 1 kHz in, 2.046 MS/s out
-    """
-    def __init__(self, pattern, name="follow"):
+
+    pilot: a component with no data sent with it (rp.sync.Pilot: GPS L5's Q5, L2C's CL code), from the stream's first
+    sample (a code epoch)"""
+    def __init__(self, pattern, name="follow", pilot=None):
         if pattern.period is None:
             raise ValueError(f"FollowTx: {pattern.name} does not repeat")
         self.wave = np.asarray(pattern.waves[pattern.segments[0][1]], np.complex64)
         if len(self.wave) != pattern.period:
             raise ValueError("FollowTx: a pattern's first segment is one period of its code")
-        self.rate, self.name = pattern.rate, name
+        self.rate, self.name, self.pilot = pattern.rate, name, pilot
 
     def __str__(self):
         return f"FollowTx({self.name})"
 
     def new_state(self, meta):
-        return SimpleNamespace()
+        return SimpleNamespace(at=0)
 
     def step(self, x, st, meta):
         n = len(self.wave)
@@ -263,4 +265,62 @@ class FollowTx(Stage):
         if self.rate is not None and abs(Fs - self.rate) > 1e-6*self.rate:
             raise ValueError(f"FollowTx({self.name}): a value a code period is {self.rate/n:g}/s, not {meta.Fs:g}")
         meta.op.Fs, meta.op.sps = Fs, (meta.sps or 1)*n
+        if self.pilot is not None:
+            y = self.pilot.add(y, st.at)
+        st.at += len(y)
+        return y
+
+
+class Pilot:
+    """A component a transmitter sends with no data, beside the one that carries it: `code` (+-1 chips, `sps` samples
+    each) over and over, each of its periods times the next of `overlay`'s chips (a Neuman-Hofman code; None: none),
+    turned `turn` degrees. mode "add": summed with the data's samples (in quadrature: GPS L5's Q5, lagging by 90 degrees,
+    turn -90); "alternate": in the second half of each of its chips, the data in the first (GPS L2C's CL chips between
+    the CM ones). The code may be complex (a quadrature PN pair: cdma2000's pilot); `gain` its amplitude"""
+    def __init__(self, code, sps, overlay=None, turn=0.0, mode="add", gain=1.0):
+        code = np.asarray(code).reshape(-1)
+        self.code = code.astype(np.complex64 if np.iscomplexobj(code) else np.float32)
+        self.overlay = None if overlay is None else np.asarray(overlay, np.float32).reshape(-1)
+        self.sps, self.mode = int(sps), mode
+        self.factor = np.complex64(float(gain)*np.exp(1j*np.pi/180*float(turn)))
+        if mode not in ("add", "alternate") or self.sps < 1 or (mode == "alternate" and self.sps % 2):
+            raise ValueError(f"Pilot: mode is \"add\" or \"alternate\" (an even sps), not {mode!r} with sps {sps}")
+
+    def add(self, y, at):
+        """y, whose first sample is the stream's `at`-th, with the pilot (a piece at a time: a long y's indices are not
+        all held at once)"""
+        n = settings.follow.PILOT_PIECE
+        if len(y) > n:
+            return np.concatenate([self._add(y[a:a + n], at + a) for a in range(0, len(y), n)])
+        return self._add(y, at)
+
+    def _add(self, y, at):
+        i = at + np.arange(len(y))
+        j = i//self.sps # (the pilot's chips)
+        v = self.code[j % len(self.code)]
+        if self.overlay is not None:
+            v = v*self.overlay[(j//len(self.code)) % len(self.overlay)]
+        v = v*self.factor
+        if self.mode == "add":
+            return (y + v).astype(np.complex64)
+        return np.where(i % self.sps >= self.sps//2, v, y).astype(np.complex64)
+
+
+class PilotTx(Stage):
+    """A transmitter's pilot beside what it is given (rpps.sync.Pilot), from the stream's first item: the transmit side
+    of a sync step that finds frames by it (cdma2000's and UMTS's pilots under the channels they carry)
+
+        chips = scrambled + rp.sync.PilotTx(rp.sync.Pilot(pn, 1, gain=2.8))"""
+    def __init__(self, pilot, name="pilot"):
+        self.pilot, self.name = pilot, name
+
+    def __str__(self):
+        return f"PilotTx({self.name})"
+
+    def new_state(self, meta):
+        return SimpleNamespace(at=0)
+
+    def step(self, x, st, meta):
+        y = self.pilot.add(np.asarray(x, np.complex64), st.at)
+        st.at += len(y)
         return y

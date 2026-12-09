@@ -11,7 +11,7 @@ def _layout_source(spec):
     ref = dict.get(spec, "layout")
     return _config.find("layout", ref) if isinstance(ref, str) else None
 
-for _kind in ("timing", "carrier", "equalize", "agc"):
+for _kind in ("timing", "carrier", "equalize", "agc", "squelch"):
     register_step("sync", _kind, *(("args", _layout_source) if _kind == "equalize" else ()))(_by_method(_kind))
 
 def _sps(m, ctx, where):
@@ -211,11 +211,12 @@ def _cma(m, rep, ctx):
     from ... import sync
     return sync.loops.CMA(m.get("taps", 11), m.get("mu", 0.01))
 
-def _sync_one(kind):
-    """A sync kind with a single way to do it: make(m, ctx) -> the stage"""
+def _sync_one(kind, tx=None):
+    """A sync kind with a single way to do it: make(m, ctx) -> the stage; tx(m) -> its transmit stages ([] none)"""
     def deco(make):
         def builder(_, spec, rep, ctx):
-            return [(STAGE, make(_sync_method(kind, spec, ctx), ctx))], [], rep
+            m = _sync_method(kind, spec, ctx)
+            return [(STAGE, make(m, ctx))], (tx(m) if tx is not None else []), rep
         builder.__doc__ = make.__doc__
         register_step("sync", kind)(builder)
         return make
@@ -449,10 +450,17 @@ def _peak_agc(m, rep, ctx):
     from ... import sync
     return sync.PeakAGC(m.get("target", 1.0), m.get("decay", 0.999))
 
-@_sync_one("squelch")
-def _squelch(m, ctx):
+@register_sync_method("squelch", "power")
+def _squelch(m, rep, ctx):
+    """Silence while the power is under a threshold (rpps.sync.Squelch)"""
     from ... import sync
     return sync.Squelch(**_given(m, ("threshold_db", "hysteresis_db", "alpha")))
+
+@register_sync_method("squelch", "noise")
+def _noise_squelch(m, rep, ctx):
+    """Silence an FM discriminator's output while it is noise: its power above `cutoff` [Hz] (rpps.sync.NoiseSquelch)"""
+    from ... import sync
+    return sync.NoiseSquelch(**_given(m, ("cutoff", "threshold_db", "hysteresis_db", "span")))
 
 @_sync_one("quality")
 def _quality(m, ctx):
@@ -571,7 +579,15 @@ def _modulated(m, words):
         raise ConfigError("sync frame: `cpm` modulates a word (`sequence`, `word` and `bits`, `sequences`)")
     return out
 
-@_sync_one("frame")
+def _frame_tx(m):
+    """A frame step's transmit side: the pilot its frames are found by, sent beside the channel (`pilot`)"""
+    if m.get("pilot") is None:
+        return []
+    from ... import sync
+    from ._search import _pilot
+    return [(STAGE, sync.PilotTx(_pilot(m["pilot"], "sync frame"), m.get("id", "frame")))]
+
+@_sync_one("frame", tx=_frame_tx)
 def _frame(m, ctx):
     """Frames by a known preamble among symbols: the one a physical header definition starts with ("header"); a
     `sequence` (a word, or complex symbols: a Zadoff-Chu definition) or a `word` given as bits; or alternatives, named
@@ -589,7 +605,9 @@ def _frame(m, ctx):
     `cpm` (a modulation, config/cpm, with `sps`): the step runs on oversampled samples, before any timing: its words (bits)
     are modulated and `trim` symbols (default 2) cut off each end, where the pulses of the unknown neighbours reach, so
     the template starts (trim - (L + 1)/2) symbols after the first word bit's own instant (L: the pulse's symbols);
-    `before`, `length` and `period` are then in samples"""
+    `before`, `length` and `period` are then in samples.
+    Transmitting, the step sends nothing of its own, or with `pilot` ({"sequence", "args", "sps", "level_db", "turn"}) the
+    pilot its frames are found by, added beside the channel from the stream's start (rpps.sync.PilotTx: cdma2000's)"""
     from ... import sync, symbol
     if "layout" in m:
         if {"header", "sequence", "word", "sequences", "zc", "cpm"} & set(m):
@@ -680,7 +698,7 @@ _WORD = {"sequence": "str the word (config/sequence)", "word": "int|str the word
 
 declare("sync", "equalize", {"args": "dict the layout's params"})
 
-for _kind in ("timing", "carrier", "agc", "ofdm"):
+for _kind in ("timing", "carrier", "agc", "ofdm", "squelch"):
     declare("sync", _kind, {})
 
 declare_methods("timing",
@@ -723,6 +741,12 @@ declare_methods("equalize",
     "training": "str|list|dict the first outputs"},
     cma={"taps": "int taps", "mu": "float step size"})
 
+declare_methods("squelch",
+    power={"threshold_db": "float opens above", "hysteresis_db": "float closes this far below", "alpha": "float smoothing"},
+    noise={"cutoff": "float the level is measured above [Hz] (default: 1.5 symbol rates)",
+    "threshold_db": "float opens under (dB re the deviation squared)", "hysteresis_db": "float closes this far over",
+    "span": "float symbols the level is averaged over"})
+
 declare_methods("agc",
     agc={**_GAIN, "window": "float seconds an estimate spans", "mu": "any refused: the loop's setting"},
     loop={**_GAIN, "mu": "float the loop's rate"},
@@ -748,6 +772,7 @@ declare_merged(
     "sequences": "dict or named alternatives", "zc": "dict or a Zadoff-Chu set: length, roots, shifts",
     "cpm": "str the modulation words are sent with", "sps": SPS, "trim": "int symbols cut off a CPM word",
     "words": "bool publish the header's words", "gpu": "bool on the GPU", "name": NAME,
+    "pilot": "dict transmit: the pilot the frames are found by, beside the channel (sequence, sps, level_db, turn)",
     "threshold": "float the correlation a frame needs", "max_length": "int the longest frame",
     "before": "int symbols of the frame before the word", "length": "int symbols a frame",
     "segments": "int|str|list parts correlated apart (\"auto\", or where each ends)", "scale": "bool scale the symbols by the word",
@@ -767,7 +792,6 @@ declare_merged(
     puncture={"conv": "str! the punctured code", "window": "int bits a decision", "rotations": "bool try the turns"},
     pilots={**MAP, "span": "list [early, late] channel spread", "snr": "float assumed SNR [dB]",
     "neighbors": "int pilots a cell reads", "name": NAME},
-    squelch={"threshold_db": "float opens above", "hysteresis_db": "float closes this far below", "alpha": "float smoothing"},
     quality={"constellation": "str the points (default: the detected)", "bits": "int bits a symbol",
     "rate": "float code rate", "history": "int symbols kept", "minimum": "int needed", "name": NAME},
     inversion={"header": "str a physical header's preamble", "sequence": "str or a complex sequence", "window": "int symbols",

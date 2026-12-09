@@ -141,10 +141,11 @@ def main(argv=None):
     ap.add_argument("--files", help="analyse saved tiles (pattern with {} for the centre in MHz, e.g. captures/vhf_{}.cf32); needs --lo --hi to match the tiles")
     ap.add_argument("--cf", type=mhz, action="append", help="with --files: tile centre(s) [Hz, as 409M]")
     ap.add_argument("--min-duty", type=float, default=0.02, help="list channels active at least this fraction of the time (default 0.02)")
+    radio_io.add_radio_args(ap, channels=True)
     a = ap.parse_args(argv)
     sdr = None
     if not a.files:
-        sdr = radio_io.open_radio(cf=100e6); radio_io.start_rx(sdr)
+        sdr = radio_io.open_radio(cf=100e6, **radio_io.chosen(a)); radio_io.start_rx(sdr, a.rx_channels)
     found = []
     try:
         cfs = [c*1e6 for c in a.cf] if a.files else tiles(a.lo, a.hi)

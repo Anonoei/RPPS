@@ -106,7 +106,8 @@ _LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": c
 
 _ANY = {"append": "list check bits after the word", "extend": "bool an overall parity bit", "shorten": "int|dict|list message bits not sent (a count, head/tail, or a list)",
     "puncture": "list|dict|int codeword positions not sent", "layout": "list|dict where each bit is sent", "xor": "int|list a pattern on the word",
-    "pad": "int|dict 0 bits after the word ({\"bits\", \"value\": 1}: ones)", "decoder": "str which decoder", "repeat": "int|list bits sent again", "send": "dict|list what is sent"}
+    "pad": "int|dict 0 bits after the word ({\"bits\", \"value\": 1}: ones)", "decoder": "str which decoder", "repeat": "int|list bits sent again", "send": "dict|list what is sent",
+    "fill": "list transmitting: the bits completing a frame's last codeword, repeated (zeros without it)"}
 def _fec(type_, keys):
     _config.declare_definition("fec", {**_ANY, **keys}, type_, "block")
 _N = {"n": "int! codeword bits", "k": "int! message bits"}

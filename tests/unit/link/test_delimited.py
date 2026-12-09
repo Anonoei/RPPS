@@ -73,3 +73,21 @@ def test_definitions_checked():
     for bad in ({**SPEC, "what": 1}, {k: v for k, v in SPEC.items() if k != "length"}, {**SPEC, "order": "x"}):
         with pytest.raises(ConfigError):
             Delimited(bad)
+
+def test_transmits_a_record_as_it_reads(rng):
+    """encode: the skipped bits, the delimiter (its length from the record, the mark its default), the record, its
+    check, the trailer and the pad; what it sends reads back"""
+    spec = {**SPEC, "delimiter": {**SPEC["delimiter"], "after": [{"name": "mark", "bits": 8, "default": 165}]},
+            "trailer": 6}
+    data = rng.integers(0, 256, 9, np.uint8).tobytes()
+    op = Delimited(spec)
+    op.control(pad_to=24)
+    d = rp.Data(packed(data))
+    y = np.asarray((d.derive(d.data, d.CAT, d.DT, rep=Rep.PACKETS) * op).bits())
+    want = np.concatenate((np.zeros(4, bool), record(data)[:8*(3 + 11)]))
+    assert np.array_equal(y[:len(want)], want) and not y[len(want):].any() and len(y) % 24 == 0
+    assert len(y) - len(want) >= 6
+    _, got, _ = run(Delimited(spec), y)
+    assert got == [(data, True, 0)]
+    with pytest.raises(ConfigError, match="match"): # (a mark of 0 by default)
+        d.derive(d.data, d.CAT, d.DT, rep=Rep.PACKETS) * Delimited(SPEC)

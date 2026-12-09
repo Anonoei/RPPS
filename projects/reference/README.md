@@ -12,11 +12,11 @@ rate and level are worth from them.
 | [power.py](power.py) | dBFS to dBm at the antenna port | `set_level_calibration(offset, accuracy=)` | the profile's `level` step |
 
 `reference_io.py` holds what they share: a capture from a file (a `.sigmf` brings its receive context) or the radio
-(`--freq`, `--fs`, `--seconds`, `--gain`; `RPPS_RADIO`, `PYSDRLIB_REMOTE`).
+(`--freq`, `--fs`, `--seconds`, `--gain`; `PYSDRLIB_RADIO`).
 
 ## frequency.py
 
-    python projects/reference/frequency.py --freq 751M --fs 15.36M                      # the radio: RPPS_RADIO, PYSDRLIB_REMOTE
+    python projects/reference/frequency.py --freq 751M --fs 15.36M                      # the radio: PYSDRLIB_RADIO
     python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36M --freq 751M
 
 Finds the LTE cells in the capture (the bands the survey's boxes make up, 1.4 to 20 MHz wide, searched for a PSS and SSS

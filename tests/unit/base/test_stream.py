@@ -110,7 +110,7 @@ def test_blocks_flow_through_pipelines(tmp_path, x):
 def test_sink_round_trip(tmp_path, x):
     src = tmp_path / "a.iq"
     (x[:3000]*0.2).astype(np.complex64).tofile(src)
-    for fmt, tol in (("ci16t", 1/32768), ("ci8t", 1/128), ("cf32", 1e-7)):
+    for fmt, tol in (("ci16", 1/32768), ("ci8", 1/128), ("cf32", 1e-7)):
         out = tmp_path / f"b.{fmt}"
         with rp.source.Sink(fmt, out) as sink:
             rp.source.File("cf32", src)(1000) >> sink

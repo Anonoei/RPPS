@@ -6,9 +6,10 @@
     "despread (rpps.sync.PatternTrack), then the 25 bit/s message at rate 1/2 as profile gps/cnav receives it.",
     "The capture is at sps x 511.5 kHz (2.046 MS/s at 4:",
     "the CM chips share the 1.023 Mchip/s with the CL-code's), the carrier within `doppler` of 0.",
-    "One satellite a runner"
+    "One satellite a runner (a message is 12 s: the loopback sends three).",
+    "Transmitting, each CM chip's second half is the CL-code's (its 1.5 s period from the stream's start, a week's",
+    "epoch)"
   ],
-  "receive_only": "the CL code is not sent (L2C alternates CM and CL chips at 1.023 Mchip/s; the pattern is CM's alone)",
   "params": {
     "prn": {"default": 1, "type": "int", "min": 1, "max": 37, "comment": "satellite PRN signal number"},
     "sps": {"default": 4, "type": "int", "min": 1, "comment": "samples per CM chip"},
@@ -23,6 +24,7 @@
     "periods": {"default": 2, "type": "int", "min": 1, "identify": false, "comment": "code periods the search adds up"}
   },
   "requires": {"baud": "511500", "Fs": "baud*sps", "bw": "1.023e6", "min_samples": "Fs*30"},
+  "loopback": {"bits": 714, "rate": 50, "comment": "three messages' payload, given at the symbol rate (as gps/cnav)"},
   "steps": {
     "+start": [
       {
@@ -31,7 +33,14 @@
         "args": {"prn": {"param": "prn"}, "sps": {"param": "sps"}, "periods": {"param": "periods"}},
         "freq": {"param": "doppler"},
         "carrier": {"param": "carrier"},
-        "sps": 1
+        "sps": 1,
+        "pilot": {
+          "sequence": "gold/gps_l2cl",
+          "args": {"prn": {"param": "prn"}},
+          "sps": {"param": "sps"},
+          "mode": "alternate",
+          "comment": "IS-GPS-200 3.2.3: CM's chip first at the week's epoch, then CL's"
+        }
       }
     ]
   }

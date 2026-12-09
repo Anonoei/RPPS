@@ -23,10 +23,10 @@ Order within a level does not matter. `common/` holds the helpers every project 
 
 Any radio pysdrlib supports works. Install RPPS and pysdrlib (and `pw-play` or `paplay` for sound).
 
-- **Which radio:** `RPPS_RADIO=<pysdrlib driver>`, or `--radio`; unset uses the first radio pysdrlib finds.
-- **Remote radio:** `PYSDRLIB_REMOTE=tcp://host:5555` (a `pysdrlib server` on the machine with the radio); every script that opens the radio through `common/radio_io.py` uses it. The monitors also take `--remote`.
+- **Which radio:** `--radio` (with `--remote`, `--serial`, `--label`: pysdrlib's options), else `PYSDRLIB_RADIO=<pysdrlib driver or target>`; unset uses the first radio pysdrlib finds.
+- **Remote radio:** `PYSDRLIB_RADIO=host/` (a `pysdrlib server` on the machine with the radio: it picks one that can tune and sample as asked; `host/b210` names one), or `PYSDRLIB_SERVERS` to look on several; every script that opens the radio through `common/radio_io.py` uses it.
 - **Gain** is one number everywhere (`--gain`, the ladders): a fraction 0-1 of the radio's own range (pysdrlib `set_rx_gain`), so the same fraction is the same place in the range on any radio.
-- **Two receive channels:** `RPPS_CHANNELS=2` makes `wifi_scan`, `ble_scan`, `vhf_scan`, `voice_scan`, `lte_scan` and `gain_search.py` test two gains per capture on a radio with two receive channels; it needs the same signal on both inputs. `RPPS_ANTENNA` picks channel 0's input.
+- **Two receive channels:** `--rx-channels 2` makes `wifi_scan`, `ble_scan`, `vhf_scan`, `voice_scan`, `lte_scan` and `gain_search.py` test two gains per capture on a radio with two receive channels; it needs the same signal on both inputs. pysdrlib picks each channel's port by the frequency (its frontends file says which antenna is on which port).
 
 ## common/
 
@@ -42,7 +42,7 @@ Tries gains from 0 to 1 in steps of 0.05 and scores each: in-band SNR, minus a l
 
 ### Recording a capture
 
-    python -m rpps record hackrf --freq 507M --rate 20M -t 0.6 --rx-gain 0.8 -o data/capture.cf32
+    python -m rpps record hackrf --freq 507M --rate 20M -t 0.6 --gain 0.8 -o data/capture.cf32
 
 `--device` takes a radio here or on a pysdrlib server (`server/hackrf-0`). `.cf32` is complex64, which the scripts here read (`.cf64` is complex128). A name ending `.sigmf` records SigMF.
 

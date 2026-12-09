@@ -131,6 +131,8 @@ class MatTrack(Stage):
 
     def step(self, x, st, meta):
         sps = float(self.sps or meta.sps)
+        if meta.flush and len(st.taps) > 1: # (a fused matched filter gives its delay at the end, as Matched does)
+            x = np.concatenate((x, np.zeros((len(st.taps) - 1)//2, np.asarray(x).dtype)))
         delta = self.delta if self.delta is not None else sps/4
         nh = len(st.taps)
         W = max(int(round(self.window*meta.Fs)), int(np.ceil(self.min_symbols*sps)))

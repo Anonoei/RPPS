@@ -47,8 +47,11 @@ CLASSES = [ # (name, occupied MHz, n_rb, LTE sample rate MHz, nominal bandwidth 
 CAPTURE_FS = 20e6
 
 # ---------------------------------------------------------------------------------------------------------------- the radio
+RADIO = {}       # the radio the options choose (radio_io.chosen)
+RX_CHANNELS = 1  # receive channels (--rx-channels)
+
 def open_radio():
-    return radio_io.open_radio(cf=100e6, fs=CAPTURE_FS)
+    return radio_io.open_radio(cf=100e6, fs=CAPTURE_FS, **RADIO)
 
 set_gain, grab, clipped = radio_io.set_gain, radio_io.grab, radio_io.clipped
 
@@ -59,7 +62,7 @@ def quick_gain(sdr):
 def sweep(sdr, lo, hi, step=16e6, nfft=2**14):
     """Stitched power spectrum (Hz, dB) of lo..hi [Hz]; the DC spike of every tile masked"""
     frs, dbs, gains = [], [], []
-    radio_io.start_rx(sdr)
+    radio_io.start_rx(sdr, RX_CHANNELS)
     cf = lo + step/2
     while cf - step/2 < hi:
         sdr.set_rx_freq(cf, flush=True)
@@ -165,7 +168,7 @@ def capture(sdr, carrier_mhz, cls, seconds, tune=True, keep=None, psd=None):
     fs = cls[3]*1e6
     cf, vac = pick_geometry(carrier_mhz, cls, psd)
     sig = (carrier_mhz*1e6 - cls[1]*1e6/2*0.9, carrier_mhz*1e6 + cls[1]*1e6/2*0.9)
-    radio_io.start_rx(sdr)
+    radio_io.start_rx(sdr, RX_CHANNELS)
     try:
         sdr.set_rx_freq(cf, flush=True)
         if tune:
@@ -391,7 +394,10 @@ def main(argv=None):
     ap.add_argument("--json", help="write the results here")
     ap.add_argument("--file", help="analyse a saved capture (complex64) instead of using the radio; needs --fs, --cf and --carrier-nominal")
     ap.add_argument("--fs", type=mhz); ap.add_argument("--cf", type=mhz); ap.add_argument("--carrier-nominal", type=mhz)
+    radio_io.add_radio_args(ap, channels=True)
     a = ap.parse_args(argv)
+    global RX_CHANNELS
+    RADIO.update(radio_io.chosen(a)); RX_CHANNELS = a.rx_channels
     if a.file:
         info = identify(a.file, a.fs*1e6, a.cf*1e6, a.carrier_nominal, asn=a.asn)
         print(describe(a.carrier_nominal, info))

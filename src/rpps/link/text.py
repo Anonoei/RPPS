@@ -29,7 +29,8 @@ Texts longer than one character (a prosign, "<SK>") are decoded, not encoded; th
 **Decoding** (`Text`) gives the text's UTF-8 bytes as they are read. Text is also gathered into messages
 (rpps.profile.message): one ends after the `end` string, at `max` characters, or at a flush; fields "text" and
 "errors" (unknown codes, and characters a decoder before marked failed: shown as `error`), from where its first
-character starts. With `unshift`, receiving that text puts the shift back to the first ("unshift on space").
+character starts. With `unshift`, receiving that text puts the shift back to the first ("unshift on space"). A
+separator code's character ends at its separator: one still open when the stream ends was cut (or is noise), not read.
 
 **Encoding** sends the bytes' text: a fixed code's shift code where the shift changes (always before the first
 character that has one shift only), a prefix code's characters each followed by its separator; `lead` and `tail` zero
@@ -234,9 +235,11 @@ class Text(Pipe):
                 i = one
                 end = s.find(sep, one)
                 if end < 0:
-                    if data.flush:
-                        end = len(s.rstrip("0"))
-                    elif len(s) - one > 4*a.longest: # no separator in sight: not this code
+                    if data.flush: # (a character ends at its separator: one the stream ends in was cut, or is noise)
+                        st["zeros"] += len(s) - one
+                        i = len(s)
+                        break
+                    if len(s) - one > 4*a.longest: # no separator in sight: not this code
                         say(self.error, one, True)
                         st["zeros"], st["some"], st["skip"] = 0, True, True
                         continue

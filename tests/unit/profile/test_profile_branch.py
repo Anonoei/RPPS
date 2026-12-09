@@ -6,7 +6,7 @@ import pytest
 import rpps as rp
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
-from rpps.profile.branch import Taken, take_index, in_items
+from rpps.profile.branch import Taken, Counters, take_index, in_items
 from rpps.profile.profile import Profile
 from support.signals import hard as bits_of
 
@@ -91,6 +91,24 @@ def test_a_known_word_from_a_step_names_one_that_has_words():
                                  "branches": {"a": [{"code": "uncoded", "id": "u"}]}}]})
     with pytest.raises(ConfigError, match="names a step with"):
         p.tx()
+
+def test_counters_count_both_ways():
+    """One counter from a step's fields and their age on receive, from k on transmit; the rest worked out from it"""
+    c = Counters({"fn": {"step": "h", "rx": "10*n", "tx": "f0 + k", "mod": 26, "values": {"f0": 3}}, "half": "fn // 13"}, "t")
+    assert c.step == "h" and c.names == ["fn", "half"]
+    assert c.receive({"n": 2, "age": 3}) == {"fn": 23, "half": 1} and c.receive({"n": 2, "age": 4}) == {"fn": 24, "half": 1}
+    assert c.receive({"n": 2, "age": 6}) == {"fn": 0, "half": 0} # (mod 26)
+    assert c.receive({}) == {} and c.receive({"m": 1, "age": 0}) == {} # (nothing published yet, or not its fields)
+    assert [c.transmit(k)["fn"] for k in (0, 22, 23)] == [3, 25, 0]
+    with pytest.raises(ConfigError, match="the first is the one counted"):
+        Counters({"half": "fn // 13", "fn": {"step": "h", "rx": "n", "tx": "k"}}, "t")
+    with pytest.raises(ConfigError, match="takes"):
+        Counters({"fn": {"step": "h", "rx": "n"}}, "t")
+
+def test_a_select_names_the_branch_step_for_its_counters():
+    with pytest.raises(ConfigError, match="has no \"counters\""):
+        Profile("t", {"steps": [{"branch": "b", "frame": 8, "select": {"a": {"step": "b", "when": "fn > 1"}},
+                                 "branches": {"a": [{"code": "uncoded"}]}}]}).rx()
 
 def test_controls_name_steps_inside_branches():
     with pytest.raises(ConfigError, match="no such step"):

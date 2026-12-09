@@ -135,7 +135,7 @@ class Profile:
     READ_ELSEWHERE = ("requires", "detect", "loopback", "identify", "receive_only", "idle") # (the last two: by tx())
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
-    LATER_BRANCH = ("frame", "take", "select", "tx", "unit", "known", "points", "transmit_only")
+    LATER_BRANCH = ("frame", "take", "select", "tx", "unit", "known", "points", "transmit_only", "counters")
 
     def _check_keys(self):
         """A ConfigWarning for each key of the profile, its steps, its sync defaults and the load-time `sync` nothing read"""
@@ -384,6 +384,8 @@ class Profile:
         need = set(need)
         br = self.steps[-1] if self.steps[-1].category == "branch" else None
         chains = [self.steps[:-1], *br.obj.values()] if br else [self.steps]
+        counter = next((c["step"] for c in (br.spec.get("counters") or {}).values() if isinstance(c, dict)), None) \
+            if br else None # (a select over the branch step's counters reads their step's fields)
         grew = True
         while grew:
             before = len(need)
@@ -398,7 +400,8 @@ class Profile:
                         for rule in select_rules(rules):
                             if name in read and isinstance(rule, dict) and "step" in rule:
                                 sid = rule["step"]
-                                need.update([sid] if isinstance(sid, str) else sid)
+                                sid = [sid] if isinstance(sid, str) else sid
+                                need.update(counter if x == br.id and counter else x for x in sid)
             grew = len(need) > before
         return need
 
@@ -542,7 +545,7 @@ class Profile:
 
     def _branch_rx(self, steps, parallel):
         """The receive side of a profile that ends in branches (rpps.profile.branch)"""
-        from .branch import BranchRunner, BranchChain, _Bus, Exit, EXIT, in_items
+        from .branch import BranchRunner, BranchChain, _Bus, Exit, EXIT, in_items, Counters
         from .steps import Step, STAGE
         if parallel is not None:
             raise ConfigError(f"profile {self.name}: branches and a parallel region together are not supported")
@@ -587,9 +590,11 @@ class Profile:
         spec = steps[-1].spec
         every = set(spec.get("branches", {}))
         read = lambda d: {k: v for k, v in (d or {}).items() if k in nested or k not in every} # (not those left out: kinds)
-        frame, take = in_items(spec, f"profile {self.name}: branch {spec['branch']!r}")
+        where = f"profile {self.name}: branch {spec['branch']!r}"
+        frame, take = in_items(spec, where)
+        counters = None if spec.get("counters") is None else Counters(spec["counters"], where)
         return BranchRunner(trunk, chains, f"{self.name} rx", bus, list(nested), frame, exit_op, owner,
-                            read(take), read(spec.get("select")), bid, framed)
+                            read(take), read(spec.get("select")), bid, framed, counters)
 
     def tx(self, plan=None):
         """Transmit runner: the transform steps inverted, in reverse order (most sync and signal steps have no transmit side).
@@ -610,12 +615,29 @@ class Profile:
             out = self._branch_tx(built)
             if plan is not None:
                 out.use(plan)
+            if idle := dict.get(self.obj, "idle"): # (a running transmitter's filler, into one branch at the end)
+                out.idle(idle)
             return out
-        run = Runner(self._tx_slots(built), f"{self.name} tx", self.controls, "tx", profile=self.name)
-        if idle := dict.get(self.obj, "idle"): # A continuous transmitter: filler, warmed up, ending on a frame
-            from .idle import IdleTxRunner
-            return IdleTxRunner(run, idle, f"profile {self.name} tx")
-        return run
+        idle = dict.get(self.obj, "idle")
+        if not idle:
+            return Runner(self._tx_slots(built), f"{self.name} tx", self.controls, "tx", profile=self.name)
+        # A continuous transmitter: filler, warmed up, ending on a frame; its units the transmit output of step `at`
+        # (the steps from it on make them: sections in transport packets), else its input
+        from .idle import IdleTxRunner
+        k = 0
+        if (at := idle.get("at")) is not None:
+            k = next((i for i, st in enumerate(built) if st.id == at), None)
+            if k is None:
+                raise ConfigError(f"profile {self.name}: \"idle\" \"at\" {at!r} is no step ({[st.id for st in built]})")
+            after = {st.id for st in built[k:]}
+            for e in self.controls.values(): # (a header on one side of `at`, a step it drives on the other)
+                sides = {e.header in after} | {sid in after for sid in e.drive}
+                if e.on in ("both", "tx") and e.drive and len(sides) > 1:
+                    raise ConfigError(f"profile {self.name}: controls[{e.header!r}] drives across \"idle\" \"at\" {at!r}")
+        run = Runner(self._tx_slots(built[:k] if k else built), f"{self.name} tx", self.controls, "tx", profile=self.name)
+        units = Runner(self._tx_slots(built[k:]), f"{self.name} tx (units)", self.controls, "tx", profile=self.name) \
+            if k else None
+        return IdleTxRunner(run, idle, f"profile {self.name} tx", units)
 
     def _branch_tx(self, steps):
         """The transmit side of a profile that ends in branches (rpps.profile.branch_tx)"""

@@ -6,6 +6,7 @@
     FFTBank     many signals of one capture to baseband at once, each at its own width, from one FFT per hop
     channel     the simulated medium between transmitter and receiver: AWGN, offsets, multipath, fading
     DCBlock, Deemphasis, Conjugate   conditioning: DC removal, FM de-emphasis, spectral inversion
+    Subcarrier  phase modulation by a sine subcarrier (PCM/PSK/PM), a `signal subcarrier` step's transmit side
     loops       second class: DCBlock and Deemphasis as per-sample loops (the same output; C++ kernels)
 """
 from . import filters
@@ -13,5 +14,5 @@ from . import sample
 from . import channel
 from .channelize import channelize, baseband, Channelize
 from .fftbank import FFTBank
-from .condition import DCBlock, Deemphasis, Conjugate
+from .condition import DCBlock, Deemphasis, Conjugate, Subcarrier
 from . import loops

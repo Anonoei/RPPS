@@ -21,7 +21,7 @@ The page plays `/video`; `ffmpeg -i http://127.0.0.1:8035/video out.mp4` while w
     python projects/atsc/atsc_live.py scan                     # pilot level of every channel, once
     python projects/atsc/atsc_live.py list 19                  # decode a channel, print its virtual channels (PSIP names) and streams
     python projects/atsc/atsc_live.py watch 19 20.1            # play virtual channel 20.1 in ffplay (--player vlc | stdout | file:out.ts)
-    python projects/atsc/atsc_live.py --remote tcp://host:5555 ...   # a pysdrlib server's radio (or $PYSDRLIB_REMOTE)
+    python projects/atsc/atsc_live.py --remote tcp://host:5555 ...   # a pysdrlib server's radio (or PYSDRLIB_RADIO=host/)
     python projects/atsc/atsc_live.py --replay data/atsc/atsc35_6s.cf32 --replay-channel 35 --replay-cf 604M list 35   # no radio: a capture as the air
 
 The monitor sweeps the channels (pilot over the data around it: an FFT), then probes each station in worker processes (2 s capture, lock, SNR from the segment syncs, Reed-Solomon yield, PAT / PMT / PSIP) and keeps

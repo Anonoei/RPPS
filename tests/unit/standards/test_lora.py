@@ -217,3 +217,16 @@ def test_a_corrupt_payload_fails_its_crc():
         w[at:at + 128] += symbol((syms[k] + 37) % 128, 7) - symbol(syms[k], 7)
     got = receive_explicit(w, 7, max_length=24)
     assert got and not any(m.crc_ok and m.payload == payload for m in got)
+
+@pytest.mark.parametrize("noise", [1e-1, 1e-2, 1e-4])
+def test_a_clean_frame_is_found_where_it_starts(noise):
+    """At a high SNR a frame fills its search window with correlation energy, raising that window's level: a partial
+    match in the quieter window before it (4 symbols early) must not win over it"""
+    rng = np.random.default_rng(3)
+    payload = bytes(rng.integers(0, 256, 16).tolist())
+    bits = np.unpackbits(np.frombuffer(payload, np.uint8)).astype(bool)
+    y = np.asarray(rp.profile.load("lora/implicit").tx()(rp.Data(bits, Fs=BW, sps=1, flush=True), flush=True).data)
+    x = np.concatenate((np.zeros(2048), y, np.zeros(2048)))
+    x = x + noise*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
+    got = receive(x.astype(np.complex64), 7)
+    assert [(m.payload, m.sample) for m in got] == [(payload, 2048 + 1567)]

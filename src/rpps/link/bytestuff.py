@@ -48,8 +48,9 @@ class bytestuff(CodeType):
         out.append(self.flag)
         return bytes(out)
 
-    def encode(self, frames, idle=0):
-        return self._bits(bytes([self.flag])*idle + b"".join(self.frame(f) for f in frames)).astype(bool)
+    def encode(self, frames, idle=0, lead=0):
+        """Bits of the frames, `idle` + `lead` flags before them"""
+        return self._bits(bytes([self.flag])*(idle + lead) + b"".join(self.frame(f) for f in frames)).astype(bool)
 
     def _flags(self, raw):
         return np.nonzero(np.frombuffer(raw, np.uint8) == self.flag)[0]

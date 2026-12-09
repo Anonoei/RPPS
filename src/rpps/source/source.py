@@ -1,6 +1,6 @@
 """Sources and sinks of signal blocks
 
-    src = rp.source.File("ci16t", "capture.cs16", Fs=2e6, cf=100e6)
+    src = rp.source.File("ci16", "capture.cs16", Fs=2e6, cf=100e6)
     for out in src(4096) + (lpf + dec):          # blocks flow through the pipeline, its state carried along
         ...
     src(4096) + (lpf + dec) >> rp.source.Sink("cf32", "out.iq")   # or straight into a sink
@@ -407,15 +407,6 @@ class Memory(Source):
         mem.dropped = int(getattr(source.stream, "dropped", 0))
         return mem
 
-def parse_gain(gain):
-    """A gain as a source or sink takes it -> as pysdrlib does: text ("0.5", "30dB", "auto") is read by
-    `pysdrlib.units.parse_gain`; a number, `pysdrlib.units.dB`, a {stage: gain} dict and None are given back"""
-    if isinstance(gain, str):
-        fmts.pysdrlib()
-        from pysdrlib import units
-        return units.parse_gain(gain)
-    return gain
-
 def program_name():
     """The name a pysdrlib server shows for this program: `rpps <command>` for `python -m rpps <command>`, `rpps <script>`
     for a script (projects/, examples/), else `rpps`"""
@@ -428,21 +419,25 @@ def program_name():
     return "rpps" if script.stem in ("rpps", "pytest", "__main__") else f"rpps {script.stem}"
 
 def open_device(device, open_args):
-    """What a radio source or sink takes -> (device, open_args still to use, whether it was opened here). A target string,
-    a `pysdrlib.Radio` (`pysdrlib.discover`) or a `DeviceInfo` (`pysdrlib.find`) is opened now with `open_args`; a driver
-    name makes a device that is opened when used; a device is given back. A radio opened here is the program's
-    `program_name()` to a server, unless `open_args` has a `program`"""
+    """What a radio source or sink takes -> (device, open_args still to use, whether it was opened here). A driver name,
+    target string or stream URL is opened now as pysdrlib's options open one (`pysdrlib.options.request`: `open_args`
+    its `--arg`s), a `pysdrlib.Radio` (`pysdrlib.discover`) or `DeviceInfo` (`pysdrlib.find`) by `pysdrlib.open`; a
+    device is given back. A radio opened here is the program's `program_name()` to a server, unless `open_args` has a
+    `program`"""
     pysdrlib = fmts.pysdrlib()
-    found = isinstance(device, (pysdrlib.Radio, pysdrlib.DeviceInfo))
-    if found or pysdrlib.targets.is_target(device):
-        return pysdrlib.open(device, **{"program": program_name(), **open_args}), {}, True
+    program = open_args.pop("program", None) or program_name()
+    if isinstance(device, (pysdrlib.Radio, pysdrlib.DeviceInfo)):
+        return pysdrlib.open(device, program=program, **open_args), {}, True
     if isinstance(device, str):
-        device = pysdrlib.device(device)
+        req = pysdrlib.options.request({}, device)
+        req.open_args.update(open_args)
+        return req.open(program=program), {}, True
     return device, open_args, False
 
 class Device(Source):
     """Samples from a pysdrlib device (RTL-SDR, HackRF, ..., "sim", or "remote"): blocks until the loop is left. A device
-    that is open already (pysdrlib.open gives one) stays open; one this opens is closed when the blocks end
+    that is open already (pysdrlib.open gives one) stays open; one this opens (from a name) is closed by `close()`, or
+    when it is lost; one made but not opened is opened for the blocks and closed when they end
 
         for blk in rp.source.Device("hackrf", cf=100e6, Fs=10e6)(8192) + rx: ...
 
@@ -460,9 +455,10 @@ class Device(Source):
     """
     def __init__(self, device, cf=None, Fs=None, rx_gain=None, sps=0.0, correct=True, **open_args):
         """device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "shm@rpps.ch3",
-        "radiohost/hackrf-0": opened here by `pysdrlib.open`, closed by `close()` or when it is lost), a raw I/Q stream over
-        TCP ("tcpiq://host:port" connects to a sender, "tcpiq://:port" listens for one, on every interface; its layout is
-        `sample_format=`, default cf32: pysdrlib's tcpiq), a `pysdrlib.Radio` or `DeviceInfo`, or a device you made
+        "radiohost/hackrf-0", "radiohost/": the server picks), a raw I/Q stream ("tcpiq://host:port" connects to a sender,
+        "tcpiq://:port" listens for one; "udpiq://:port" takes datagrams; its layout is `sample_format=`, default cf32),
+        all opened here (`open_args`: what the device's open takes) and closed by `close()` or when it is lost; a
+        `pysdrlib.Radio` or `DeviceInfo`, or a device you made
         (rp.source.Device(pysdrlib.device("sim", realtime=False))). rx_gain: the receive gain as a fraction 0-1 of the
         device's range (the same on any radio), decibels (`pysdrlib.units.dB(30)` or "30dB"), a {stage: gain} dict, or "auto"
         (pysdrlib's `find_gain`: the highest that doesn't clip the signal there is when the blocks start)"""
@@ -488,7 +484,8 @@ class Device(Source):
         try:
             if self.cf is not None and sdr.state["rx"]: # Already receiving: skip what is still settling from the tune
                 sdr.set_rx_freq(self.cf, flush=True)
-            sdr.initialize(freq=self.cf, rate=self.Fs, rx_gain=parse_gain(self.rx_gain))
+            gain = self.rx_gain
+            sdr.initialize(freq=self.cf, rate=self.Fs, rx_gain=units.parse_gain(gain) if isinstance(gain, str) else gain)
             self.cf, self.Fs = sdr.get_rx_freq(), sdr.get_rx_sample_rate() # What the hardware settled on
             self.stream.src_Fs = self.Fs
             self.set_context(sdr.get_rx_context())
@@ -548,7 +545,7 @@ class Sink:
     """Write blocks to a file with pysdrlib's FileSink: `block >> sink` or `blocks >> sink`
 
     The file is opened when the sink is made. Use it as a context manager (or `close()`) to finish the file.
-    fmt: a format name or SigMF datatype ("cf32", "ci16t", "ci16_le"); None: what the extension names, else cf32.
+    fmt: a format name or SigMF datatype ("cf32", "ci16", "ci16_le"); None: what the extension names, else cf32.
     A SigMF recording (a path ending .sigmf, .sigmf-data or .sigmf-meta) takes its sample rate, centre frequency and
     receive context from the blocks (or Fs, cf and context here, which win), with a capture where cf changes and an
     annotation where samples are missing; blocks of two sample rates are refused. `annotate` marks samples of your own.

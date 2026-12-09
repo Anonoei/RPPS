@@ -41,6 +41,7 @@ diagram, page = c.mermaid(), c.html()
 
 ```
 python -m rpps check my_config/profile/mine/mode.json --loopback --bytes 200
+python -m rpps check my_config/profile/mine/mode.json --air --snr 20   # the loopback over the air too, in blocks
 python -m rpps show profile/mine/mode --param mod=16qam        # one variant, its params filled in
 ```
 
@@ -49,7 +50,10 @@ says everything wrong at once: each failed step, each key nothing reads, in ever
 lists the steps with the representation each takes and gives, and whether the profile transmits. `--loopback`
 transmits random bytes and receives them: how many items each step read (the first that read none is where it stops),
 the messages and how many passed their checks, and how much of what was sent came out. It is a smoke test on a clean
-signal. A profile says in `"loopback"` what a transmission of its own takes, which `check` then uses; yours should too:
+signal. `--air` sends it through a pysdrlib air too (`pysdrlib.air`): after quiet of several lengths and once
+ending with the signal, read in blocks of 4096 samples, with noise (`--snr`) and the transmitter off frequency
+(`--offset`) if you ask; a run that finds less than the plain loopback is a warning, as a receiver's output must not
+depend on where a signal starts or how the samples are cut. A profile says in `"loopback"` what a transmission of its own takes, which `check` then uses; yours should too:
 
 ```json
 "loopback": {"params": {"centre": 0}, "bytes": 20, "frames": 3}

@@ -77,6 +77,20 @@ A known region's entry: "range" or "after", one of "sequence" (a name, or {"step
 lsb: sent least significant first) and "scramble" (its sequence over zeros, from the region's start; "args"), and
 "if", an expression over the frame's fields. Items in no range and no known region are zeros.
 
+**Frame counters.** A frame number that headers carry now and then (a TDMA frame number in a synchronization burst) is
+counted on, and what is worked out from it named once, for both sides:
+
+    "counters": {"fn": {"step": "sch",                              its fields give it on receive, counted on by `age`
+                        "rx": "51*((t3 - t2) % 26) + t3 + 1326*t1",  (an expression over them)
+                        "tx": "fn0 + k",                            k: the frames sent
+                        "mod": 2715648, "values": {"fn0": {"param": "fn0"}}},
+                 "t2": "fn % 26", "t3": "fn % 51"}                  the rest: expressions over those before
+
+They are the branch step's own fields: a `select` or signalled `take` names the branch step's id ({"step": "slots",
+"when": "t3 % 10 >= 2"}), read for a frame once the step has published (before, as for any step: "missing"), and on
+transmit each frame has them, for `select`, `known` regions' "if" and "tx" "fields" (an SCH's fields from `fn`). A
+branch reading them must run after the one whose step gives them.
+
 **Signalled ranges.** A `take` that names a step reads the ranges that step's fields say, frame by frame (a multiplex's
 sub-channel, a physical layer pipe):
 
@@ -132,7 +146,7 @@ import threading
 
 import numpy as np
 
-from .. import events
+from .. import _config, events
 from ..errors import ConfigError
 from ..base import Stage
 from ..base.meta import Stream
@@ -236,6 +250,52 @@ def in_items(spec, where):
         else:
             out[b] = ranges(t)
     return None if frame is None else int(frame)*unit, out
+
+_COUNTER_KEYS = {"step", "rx", "tx", "mod", "values", "comment"}
+
+class Counters:
+    """A branch step's frame counters, both ways (see the module, "Frame counters"): one counted from a step's fields on
+    receive and from the frame count `k` on transmit, and those worked out from it"""
+
+    def __init__(self, spec, where):
+        self.where = f"{where}: counters"
+        if not isinstance(spec, dict) or not spec:
+            raise ConfigError(f"{self.where}: {{name: {{\"step\", \"rx\", \"tx\", \"mod\"}} for the one counted, then "
+                              f"name: expression for those worked out from it}}, not {spec!r}")
+        base = [(n, c) for n, c in spec.items() if isinstance(c, dict)]
+        if len(base) != 1 or next(iter(spec)) != base[0][0]:
+            raise ConfigError(f"{self.where}: the first is the one counted ({{\"step\", \"rx\", \"tx\"}}), the rest "
+                              f"expressions over it, not {list(spec)}")
+        self.name, c = base[0]
+        if set(c) - _COUNTER_KEYS or not {"step", "rx", "tx"} <= set(c):
+            raise ConfigError(f"{self.where}: {self.name!r} takes \"step\" (whose fields count it on receive), \"rx\" "
+                              f"(its value from them), \"tx\" (from k, the frames sent), \"mod\" and \"values\", not {c!r}")
+        self.step, self.rx, self.tx = str(c["step"]), str(c["rx"]), str(c["tx"])
+        self.mod = None if c.get("mod") is None else int(c["mod"])
+        self.values = dict(c.get("values") or {})
+        self.derived = [(n, str(e)) for n, e in spec.items() if n != self.name]
+        self.names = [self.name] + [n for n, _ in self.derived]
+
+    def _from(self, value):
+        value = int(value)
+        out = {self.name: value % self.mod if self.mod else value}
+        for n, e in self.derived:
+            out[n] = _config.evaluate(e, {**self.values, **out}, f"{self.where} {n}")
+        return out
+
+    def receive(self, fields):
+        """The counters of a frame from what `step` published for it ({}: nothing yet): counted on by its `age`"""
+        if not fields:
+            return {}
+        try:
+            return self._from(_config.evaluate(self.rx, {**self.values, **fields}, f"{self.where} {self.name}")
+                              + fields.get("age", 0))
+        except _EVAL_ERRORS:
+            return {}
+
+    def transmit(self, k):
+        """The counters of frame k sent"""
+        return self._from(_config.evaluate(self.tx, {**self.values, "k": int(k)}, f"{self.where} {self.name}"))
 
 def select_rules(rule):
     """A `select` rule and those its "and" adds, each to hold"""
@@ -520,11 +580,12 @@ class BranchRunner(Reporting):
     kinds = None # The message kinds handed out (Profile.rx(kinds=...)), None: all
 
     def __init__(self, trunk, chains, name, bus, order, frame=None, exit=None, owner=None, take=None, select=None,
-                 step_id=None, framed=False):
+                 step_id=None, framed=False, counters=None):
         self.trunk, self.chains, self.name, self.bus, self.order = trunk, chains, name, bus, order
         self.exit, self.owner = exit, owner or {} # The trunk's Exit (None: no control of the trunk drives a branch)
         self.frame = None if frame is None else int(frame)
         self.step_id, self.framed = step_id, bool(framed) # framed: frames start where a trunk control drives `frame`
+        self.counters = counters # Counters: the frame counters, the branch step's own fields
         if self.frame is not None and self.framed:
             raise ConfigError(f"{name}: frames of a fixed `frame` length, or started by a control, not both")
         self._tlock, self._block = threading.Lock(), threading.Lock() # The trunk's state, the branches' (pipelined_parts)
@@ -600,6 +661,10 @@ class BranchRunner(Reporting):
     def _source(self, rule, b, what, found, key):
         """Check the step a `select` or signalled `take` of branch b reads; a branch's is put in `found[key]`"""
         sid, delay = rule["step"], rule.get("delay", 0)
+        if sid == self.step_id: # (its counters: from the step that gives them)
+            if self.counters is None:
+                raise ConfigError(f"{self.name}: {what} of {b!r}: the branch step {sid!r} has no \"counters\"")
+            sid = self.counters.step
         if isinstance(delay, bool) or not isinstance(delay, int) or delay < 0:
             raise ConfigError(f"{self.name}: {what} of {b!r}: \"delay\" is a number of frames, 0 or more, not {delay!r}")
         if self.trunk is not None and sid in self.trunk.step_slots:
@@ -823,14 +888,21 @@ class BranchRunner(Reporting):
         [(step id, the branch it is in, None: the trunk's)], several's fields taken together (their age: the stalest's)"""
         each = []
         for sid, src in sources:
+            counted = sid == self.step_id and self.counters is not None
+            if counted: # The branch step's counters: worked out from what their step published, and its age
+                sid = self.counters.step
             # A cursor into the log, the frames counted, and the frame of the last publication
             at = data.meta.stream.states.setdefault((self, *key, sid), {"i": 0, "fields": {}, "frame": 0, "at": 0})
             one = {**rule, "step": sid}
             if src is not None:
-                each.append(self._branch_fields(one, self.chains[src], frames, subs[src], at))
+                rows = self._branch_fields(one, self.chains[src], frames, subs[src], at)
             else:
                 with self._tlock: # (the trunk's maps and log, as far as it has come: past every frame here)
-                    each.append(self._trunk_fields(one, frames, data, at))
+                    rows = self._trunk_fields(one, frames, data, at)
+            if counted:
+                rows = [(self.counters.receive({**f, "age": k - a}) if f else {}, a)
+                        for k, (f, a) in enumerate(rows, at["frame"])]
+            each.append(rows)
             at["frame"] += len(frames)
         out = [({k: v for f, _ in row for k, v in f.items()}, min(a for _, a in row)) if all(f for f, _ in row) else ({}, 0)
                for row in zip(*each)]

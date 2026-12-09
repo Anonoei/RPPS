@@ -212,7 +212,7 @@ def polarization(a, b, signals=None, Fs=None, cf=None, samples=2**20, nfft=None,
 
 
 def record(prefix, freq, Fs, seconds, gain=0.4, names=None):
-    """Record channels 0 and 1 of one radio (radio_io: $RPPS_RADIO, PYSDRLIB_REMOTE) into `prefix`.<name>.sigmf, each
+    """Record channels 0 and 1 of one radio (radio_io: $PYSDRLIB_RADIO) into `prefix`.<name>.sigmf, each
     with its channel's receive context. names: the feed on each channel ("H", "V"), set as its chain's polarization"""
     import pysdrlib
     from pysdrlib.file import sigmf

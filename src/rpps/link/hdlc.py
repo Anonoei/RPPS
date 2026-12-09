@@ -14,7 +14,7 @@ class hdlc(CodeType):
     are whole bytes: one that isn't counts as an abort.
     min_bytes: shortest frame (including the FCS) accepted.
 
-    encode(frames) takes a list of bytes. decode(bits) returns the frames whose FCS checks out (status=True: also 0 or -1
+    encode(frames, lead=0) takes a list of bytes (lead: more flags before them). decode(bits) returns the frames whose FCS checks out (status=True: also 0 or -1
     per frame found, by its FCS); deframe(bits) gives every frame with its FCS verdict, and the aborts.
     """
     def __init__(self, log, fcs, flag=0x7E, stuff=5, nrzi=False, min_bytes=4, order="lsb"):
@@ -44,8 +44,9 @@ class hdlc(CodeType):
         body += self.fcs.to_bytes(self.fcs.compute(body))
         return np.concatenate((self.flag_bits, self._stuffed(self._bits(body)), self.flag_bits))
 
-    def encode(self, frames, idle=2):
-        bits = np.concatenate([np.tile(self.flag_bits, idle)] + [self.frame(f) for f in frames] + [np.tile(self.flag_bits, idle)])
+    def encode(self, frames, idle=2, lead=0):
+        """Bits of the frames, `idle` flags either side and `lead` more before (a transmitter's TXDELAY)"""
+        bits = np.concatenate([np.tile(self.flag_bits, idle + lead)] + [self.frame(f) for f in frames] + [np.tile(self.flag_bits, idle)])
         if self.nrzi:
             bits = np.cumsum(1 - bits) % 2 # 0: toggle
         return bits.astype(bool)

@@ -280,6 +280,8 @@ def test_profile_captures_from_a_radio(monkeypatch, capsys):
         asked.append((driver, cf, Fs, rx_gain))
         return rp.source.Memory(x, Fs=Fs, cf=cf)
     monkeypatch.setattr(rp.source, "Device", device)
+    from rpps.cli import common
+    monkeypatch.setattr(common, "_radio", lambda args, want=None: args.device) # (the radio as pysdrlib's options open it)
     assert cli.main(["identify", "--device", "hackrf", "--fs", "1e6", "--cf", "1e9", "--capture", "0.1", "--no-blind",
                      "--quiet", "--jobs", "1"]) == 0
     assert asked == [("hackrf", 1e9, 1e6, None)] and "0.1 s captured" in capsys.readouterr().out
@@ -290,7 +292,7 @@ def test_identify_refuses_what_its_input_does_not_take(tmp_path, capsys):
     assert "--table not for bits" in capsys.readouterr().err
     assert cli.main(["identify", "--as", "symbols"]) == 1
 
-@pytest.mark.parametrize("fmt", ["cf32", "ci16t"])
+@pytest.mark.parametrize("fmt", ["cf32", "ci16"])
 def test_identify_reads_symbols_in_any_sample_format(fmt, tmp_path, capsys):
     sym = rp.symbol.load("qpsk").points[np.random.default_rng(2).integers(0, 4, 4000)].astype(np.complex64)
     raw = sym if fmt == "cf32" else np.round(np.stack((sym.real, sym.imag), axis=1)*16384).astype(np.int16)
@@ -303,7 +305,7 @@ def test_identify_reads_symbols_in_any_sample_format(fmt, tmp_path, capsys):
 
 def test_record_is_pysdrlibs_record(tmp_path, capsys):
     pytest.importorskip("pysdrlib")
-    assert cli.main(["record", "sim", "--freq", "100M", "--rate", "2M", "-n", "10k", "--rx-gain", "20dB",
+    assert cli.main(["record", "sim", "--freq", "100M", "--rate", "2M", "-n", "10k", "--gain", "20dB",
                      "--description", "a test", "-o", str(tmp_path/"r.sigmf")]) == 0
     src = rp.source.SigMF(tmp_path/"r.sigmf")
     assert (src.Fs, src.cf, len(src), src.meta.description) == (2e6, 100e6, 10000, "a test")

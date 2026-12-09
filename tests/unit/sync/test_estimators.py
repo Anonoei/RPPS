@@ -139,6 +139,23 @@ def test_oerder_meyr_times_under_two_samples_a_symbol(down):
     pts = np.exp(1j*np.pi/4*np.array([1, 3, 5, 7]))
     assert 10*np.log10(np.mean(np.min(np.abs(y[:, None] - pts[None, :]), axis=1)**2)) < -30
 
+@pytest.mark.parametrize("cuts", [None, [1000]*12, [333, 4096, 7571]])
+def test_mpower_corrects_a_signal_that_starts_late_in_a_window(cuts):
+    """100 symbols at the end of a window of silence are too few to show the line: the next window acquires it, and they
+    are corrected by it too (a frame's sync word there was read turned)"""
+    rng = np.random.default_rng(3)
+    n, quiet = 12000, 4*1024 - 100
+    s = np.exp(1j*(np.pi/2*rng.integers(0, 4, n) + np.pi/4))
+    s[:quiet] = 0
+    x = s*np.exp(1j*(2*np.pi*1e-4*np.arange(n) + 0.3))
+    x = (x + 0.01*(rng.standard_normal(n) + 1j*rng.standard_normal(n))).astype(np.complex64)
+    y, _ = run(x, lambda: [rp.sync.phase.MPower(4, offset=np.pi, window=0, min_symbols=1024)],
+               cuts and cuts + [n - sum(cuts)], sps=1, Fs=1e6)
+    assert len(y) == n
+    r = y[quiet:]/s[quiet:]
+    r = r*np.exp(-1j*np.angle(np.mean(r))) # (the phase is known to a quarter turn: one for all of them)
+    assert np.max(np.abs(np.angle(r))) < 0.1
+
 def test_carrier_order_is_controlled_live():
     c = rp.sync.phase.MPower(4)
     c.control(order=8)

@@ -5,7 +5,7 @@
     python projects/atsc/atsc_live.py list 35               # decode channel 35 and print its programs (PSIP names, streams)
     python projects/atsc/atsc_live.py watch 35 3.1          # decode live and play virtual channel 3.1 (or a program number) of channel 35 in ffplay
     python projects/atsc/atsc_live.py --player file:ch35.ts watch 35      # ... or write the transport stream (--player vlc, --player stdout)
-    python projects/atsc/atsc_live.py --remote tcp://HOST:5555      # use a pysdrlib server's HackRF (or set PYSDRLIB_REMOTE)
+    python projects/atsc/atsc_live.py --remote tcp://HOST:5555      # use a pysdrlib server's radio (or set PYSDRLIB_RADIO=HOST/)
     python projects/atsc/atsc_live.py --replay data/atsc/atsc35_6s.cf32 --replay-channel 35 --replay-cf 604M    # no radio: play a capture as if it were air
 
 How it works. A sweep tunes each channel (lower edge + 8 MHz, 20 MS/s, so the HackRF's DC spike is outside the 6 MHz) and measures the pilot over the data around it (cheap: an FFT).
@@ -75,7 +75,6 @@ class Radio:
 
     def __init__(self, remote=None, driver=None, channels=None, serial=None, label=None, program="RPPS atsc"):
         """channels: the TV channels this will tune across: a remote server is told the span and the sample rate it needs, so it hands out a radio that can (and not, say, an HF-only one)"""
-        remote = remote or os.environ.get("PYSDRLIB_REMOTE")
         cfs = [centre(c) for c in channels or CHANNELS]
         self.sdr = radio_io.open_radio(cf=500e6, fs=FS, remote=remote, driver=driver, program=program, serial=serial, label=label,
                                        need=dict(freq=(min(cfs), max(cfs)), rate=FS), want=dict(freq=cfs[0], rate=FS))

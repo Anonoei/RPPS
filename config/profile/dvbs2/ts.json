@@ -12,6 +12,7 @@
     "SYNCD per frame, the CRC-8s made. Serial (no parallel region: the BBHEADER drives the packet step after it)"
   ],
   "ref": "EN 302 307-1 5.1.3-5.1.6, annex D.3",
+  "loopback": {"data": "ts", "bytes": 4136, "comment": "22 whole transport packets"},
   "steps": {
     "+end": [
       {

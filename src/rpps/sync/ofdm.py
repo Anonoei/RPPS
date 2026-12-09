@@ -280,8 +280,9 @@ class PilotAlign(Stage):
                     st.est["found"] = True
                     anchor(meta, self, st.pos + st.n*N, 0)
                     break
-                st.n += self.window
-                grid = grid[self.window:]
+                step = max(self.window//2, 1) # (half a window on: a signal starting late in this one is found in the
+                st.n += step                  # next with its first symbols, not after them)
+                grid = grid[step:]
             meta.stream.est[self.name] = dict(st.est)
             if st.found is None: # Held until a whole window is in
                 st.buf = np.concatenate((grid.reshape(-1), st.buf))

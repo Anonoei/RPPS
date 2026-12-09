@@ -30,7 +30,7 @@ ARGS = [
     ("file", "Capture file", "fileselect", "Raw samples, .npy or a SigMF recording (or a radio below)", "Source"),
     ("server", "Radio servers", "string", "pysdrlib servers to look for radios on (10.0.10.35 or tcp://10.0.10.35:5555), comma separated; this machine's are always listed", "Source"),
     ("radio", "Radio", "selector", "The radios found here and on the servers (the refresh button beside it looks again), instead of a capture file", "Source"),
-    ("device", "Radio (by name)", "string", "Instead of the list: a driver (hackrf, hackrf@SERIAL), a radio on a pysdrlib server (10.0.10.35/b210) or raw I/Q over TCP (tcpiq://host:port)", "Source"),
+    ("device", "Radio (by name)", "string", "Instead of the list: a driver (hackrf, hackrf@SERIAL), a radio on a pysdrlib server (10.0.10.35/b210) or raw I/Q from the network (tcpiq://host:port, udpiq://:port)", "Source"),
     ("fs", "Sample rate [Hz]", "string", "As 2.4M; a SigMF recording says its own", "Tuning"),
     ("cf", "Centre frequency [Hz]", "string", "As 433.92M", "Tuning"),
     ("gain", "Gain", "string", "A fraction 0-1 of the radio's range, decibels (30dB) or auto", "Tuning"),

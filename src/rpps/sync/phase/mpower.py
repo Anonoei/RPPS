@@ -39,7 +39,9 @@ class MPower(Stage):
     8PSK, and DVB-S2's pi/2-BPSK under M = 8; pi for QPSK at 45 degrees under M = 4).
     max_frequency: the acquisition searches |f| up to it only (cycles per symbol; None: all it can tell), where the M-th
     power has other lines (offset QPSK's samples before the rails are realigned: one at the sample rate's half).
-    Until it acquires, symbols pass unchanged. Estimates in stream.est[name]: frequency (cycles per symbol), phase, SNR,
+    Until it acquires, symbols pass unchanged, a window late: the window before the one that acquires is corrected by the
+    line it acquires, carried back (a signal that starts late in a window, too few symbols to show the line, has its
+    first symbols there). Estimates in stream.est[name]: frequency (cycles per symbol), phase, SNR,
     latency (seconds)."""
     CONTROLS = {"order": "live"}
 
@@ -62,7 +64,8 @@ class MPower(Stage):
         return 1.0
 
     def new_state(self, meta):
-        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, tr=track.new(), snr=0.0, snap=None, gidx=None)
+        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, tr=track.new(), snr=0.0, snap=None, gidx=None,
+                               held=None) # (a window before the carrier was acquired, waiting for the next to say)
 
     ACQUIRE = 4 # Windows the loop runs wide (bandwidth 0.6) and measures one at a time while it pulls in
 
@@ -131,14 +134,31 @@ class MPower(Stage):
         def done(a0, b):
             lines.append((a0, b, track.at(tr, a0), tr.rate) if tr.started else (a0, b, 0.0, 0.0))
 
+        def release(by_line): # the window held before the carrier was acquired: by the line, else as it came
+            if st.held is not None:
+                a, e = st.held
+                lines.append((a, e, track.at(tr, a), tr.rate) if by_line else (a, e, 0.0, 0.0))
+                st.held = None
+
         i = 0
         while i < len(wins):
             a0, b = wins[i]
             if b - a0 < 8:
+                release(tr.started)
                 done(a0, b)
                 i += 1
                 continue
-            if not tr.started or tr.missed >= self.relock:
+            if not tr.started: # Held a window until the next says: a signal that starts late in it is corrected by
+                self._acquiring(st, a0, b, group) # the line the next acquires, carried back (its first symbols: a
+                if tr.started:                    # frame's sync word)
+                    release(True)
+                    done(a0, b)
+                else:
+                    release(False)
+                    st.held = (a0, b)
+                i += 1
+                continue
+            if tr.missed >= self.relock:
                 self._acquiring(st, a0, b, group)
                 done(a0, b)
                 i += 1
@@ -177,8 +197,11 @@ class MPower(Stage):
                 i += 1
                 if tr.missed >= self.relock: # (the rest are acquired again)
                     break
+        if meta.flush:
+            release(tr.started)
         out = self._turn(st, lines)
-        track.keep(st, (st.k - group + 1)*st.W) # (the windows a long acquisition takes with the next)
+        keep = (st.k - group + 1)*st.W # (the windows a long acquisition takes with the next, and the one held)
+        track.keep(st, keep if st.held is None else min(keep, st.held[0]))
         W, tr = st.W, st.tr
         meta.stream.est[self.name] = dict(frequency=tr.rate/(2*np.pi) if tr.started else None,
                                           phase=float(tr.value % (2*np.pi/M)) if tr.started else None, snr=st.snr,

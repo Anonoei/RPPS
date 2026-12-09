@@ -11,6 +11,9 @@ Without `length` the frames are whatever a profile's control delimits (`frame`, 
 receive): the word goes before each, and is stripped from the start of each (Mode S: a preamble before frames of 56 or 112
 bits). Soft values pass through; the decoded data's `errors` holds the word's mismatched bits per frame stripped.
 
+tail: transmitting, a word after each frame of no fixed length (the CLTU tail sequence: the receiver's code rejects it,
+which ends the frame), sent before the next frame's word or at the stream's end. Receiving leaves it to that code.
+
 restore: the word is known structure the channel does not carry (an MPEG sync byte a segment sync takes the place of), so
 the sides turn round: receive puts the word before each `length` bits, transmit takes it off each frame of word + length
 bits (and counts what differs in nothing). It needs `length`.
@@ -31,8 +34,11 @@ class Marker(Pipe):
     # or is stripped; sequence: another word (a word sequence definition) from here on, as a burst's type says
     _start = True
 
-    def __init__(self, word, bits=None, length=None, order="msb", restore=False):
+    def __init__(self, word, bits=None, length=None, order="msb", restore=False, tail=None):
         self.word = word_bits(word, bits, order)
+        self.tail = np.zeros(0, bool) if tail is None else np.asarray(tail, bool)
+        if len(self.tail) and length is not None:
+            raise ValueError("Marker: a tail follows frames of no fixed length (a profile's control starts them)")
         self.n = len(self.word)
         self.length = None if length is None else int(length)
         if self.length is not None and self.length <= 0:
@@ -70,12 +76,20 @@ class Marker(Pipe):
             x = align(ctx, (self, "tx"), x, self.n + self.length, pad=True)
             y = x.reshape(-1, self.n + self.length)[:, self.n:].reshape(-1)
             return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
-        if self.length is None: # One frame per call (from a frame start): the word, then the bits (none yet: the word waits)
+        if self.length is None: # One frame per call (from a frame start): the word, then the bits (none yet: the word waits);
+            parts = []              # the tail of the frame before goes first, the last one's at the end
             if len(x) and self._start:
                 self._start = False
-                anchor(data.meta, self, data.meta.pos, self.n) # The frame's first bit follows the word
-                x = np.concatenate((self.word, x))
-            return data.derive(x, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
+                if ctx.pop((self, "open"), False):
+                    parts.append(self.tail)
+                anchor(data.meta, self, data.meta.pos, len(self.tail)*bool(parts) + self.n) # Its first bit follows the word
+                parts.append(self.word)
+                ctx[(self, "open")] = len(self.tail) > 0
+            parts.append(x)
+            if data.flush and ctx.pop((self, "open"), False):
+                parts.append(self.tail)
+            y = np.concatenate(parts) if len(parts) > 1 else x
+            return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
         x = align(ctx, (self, "tx"), x, self.length, pad=True)
         frames = x.reshape(-1, self.length)
         y = np.concatenate((np.broadcast_to(self.word, (len(frames), self.n)), frames), axis=1).reshape(-1)

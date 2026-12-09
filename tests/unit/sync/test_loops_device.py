@@ -52,6 +52,20 @@ def test_timing_as_the_host(block):
         _close(got[c], _host(OerderMeyr(SPS), x[c], FS, SPS), 2e-4)
 
 @needs_gpu
+@pytest.mark.parametrize("block", (97, 4096, 100_000))
+def test_timing_where_a_signal_starts_and_ends_part_way_into_windows(block):
+    """Zeros around a signal (a squelch's), its ends inside windows (8192 samples): the window it starts in is held, the
+    loop starting on the next, and the one it ends in coasts; a burst within two windows starts on the stronger"""
+    rng = np.random.default_rng(2)
+    x = np.zeros((3, 100_000), np.complex64)
+    x[0, 5000:70_000] = _shaped(rng, 65_000, 20)
+    x[1, 12_000:60_500] = _shaped(rng, 48_500, 10, -30)
+    x[2, 30_000:39_000] = _shaped(rng, 9000, 20)
+    got = _timing(x, block)
+    for c in range(len(x)):
+        _close(got[c], _host(OerderMeyr(SPS), x[c], FS, SPS), 2e-4)
+
+@needs_gpu
 def test_timing_refuses():
     with pytest.raises(ValueError, match="samples a symbol"):
         GPU.timing_rows(1, 2.5, 8192)

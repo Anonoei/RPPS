@@ -21,7 +21,7 @@ Difficulty: advanced. Needs a supported SDR, or a saved cf32 capture. Find the c
 
 One radio covers the control channel and the voice channels of the system (they must sit inside `--fs`, about 80% of it usable). The control channel's grants list the talkgroups and their voice frequencies; a decoder follows every granted frequency, so a call is caught from its first frame. The page lists talkgroups as clear, encrypted (grant flag or algorithm ID) or phase 2, and plays a chosen talkgroup, or scans all clear ones. Encrypted talkgroups are never followed or decoded. `--ppm` is the radio's clock error (default 15). Binds 127.0.0.1 only; audio is kept in memory, not saved.
 The page also shows the radio's tuning (live spectrum with the decoded channels, centre, decodable span, gain), a log of grants, calls and encryption decisions, the control channel's message counts, and the last clear calls for playback. "Test sound" checks the browser's audio path without the radio.
-With the radio on another machine: `--remote tcp://host:5555` (or `PYSDRLIB_REMOTE`, see [../README.md](../README.md)).
+With the radio on another machine: `--remote tcp://host:5555` (or `PYSDRLIB_RADIO=host/`, see [../README.md](../README.md)).
 
 ## Phase 2 (TDMA): p25p2.py, p25p2_voice.py, p25p2_audio.py
 

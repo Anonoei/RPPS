@@ -3,22 +3,15 @@ extensions they use, the machine, the GPU, the libraries, the config and the set
 (`python -m rpps bench` does that) and nothing is written"""
 import os
 import platform
-import sys
 from pathlib import Path
 
 from . import _accel, _env
 
 
 def _cpu():
-    """The CPU's model name (as the platform gives it)"""
-    try:
-        for line in Path("/proc/cpuinfo").read_text().splitlines():
-            if line.lower().startswith(("model name", "hardware", "cpu model")):
-                return line.split(":", 1)[1].strip()
-    except OSError:
-        pass
-    return platform.processor() or platform.machine()
-
+    """The CPU's model name: pysdrlib's (`pysdrlib.info.cpu`)"""
+    from pysdrlib import info
+    return info.cpu()
 
 def _installation():
     import rpps

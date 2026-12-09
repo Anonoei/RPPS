@@ -59,9 +59,12 @@ def test_a_loopback_gets_the_data_back(name, params, n):
     assert all(ok == count for count, ok in r.loopback["messages"].values())
 
 
+LONG = {"gps/l2c": "74 M samples, 6 GB", "gps/l5": "246 M samples, 6 GB, a minute"} # (a message 12 s / 6 s at Mchip/s)
+
 def _looped():
-    return [f"{fam}/{m}" for fam, modes in rp.profile.ls().items() for m in modes
-            if rp._config.read(rp._config.find("profile", f"{fam}/{m}")).get("loopback")]
+    return [pytest.param(n, marks=pytest.mark.slow) if n in LONG else n
+            for n in (f"{fam}/{m}" for fam, modes in rp.profile.ls().items() for m in modes)
+            if rp._config.read(rp._config.find("profile", n)).get("loopback")]
 
 @pytest.mark.parametrize("name", _looped())
 def test_every_profiles_own_loopback_works(name):
@@ -71,6 +74,26 @@ def test_every_profiles_own_loopback_works(name):
     assert r.ok and b["error"] is None, r.text()
     got, of = b["recovered"] or (0, 0)
     assert any(ok for _, ok in b["messages"].values()) or got > of//2, r.text()
+
+def test_over_the_air():
+    """The loopback through a pysdrlib air: a run a lead (and one ending with the signal), each found in full here"""
+    r = rp.profile.check("ble/adv", air={"leads": (0, 3000), "snr": 25.0, "offset": 2e3})
+    a = r.loopback["air"]
+    assert [label for label, _ in a["runs"]] == ["lead 0", "lead 3000", "ends with the signal"]
+    assert all(found == of > 0 for _, (found, of) in a["runs"]) and not r.warnings, r.text()
+    assert "over the air (4096-sample blocks, 25 dB SNR, the transmitter 2000 Hz off)" in r.text()
+
+def test_over_the_air_a_step_at_a_time(monkeypatch):
+    """A transmission longer than an air's ring holds (2^24 samples) goes through it a step at a time: written, then heard;
+    the same found with steps that cut the lead, the signal and the tail"""
+    monkeypatch.setattr(rp.profile.settings.check, "AIR_STEP", 777)
+    r = rp.profile.check("ble/adv", air={"leads": (1000,), "snr": 25.0})
+    assert all(found == of > 0 for _, (found, of) in r.loopback["air"]["runs"]) and not r.warnings, r.text()
+
+def test_less_over_the_air_is_a_warning(monkeypatch):
+    """A run that finds less than the plain loopback says where: here the noise drowns the signal"""
+    r = rp.profile.check("ble/adv", air={"leads": (0,), "snr": -20.0})
+    assert any("over the air, lead 0" in w for w in r.warnings), r.text()
 
 def test_a_loopback_that_cannot_run_says_why():
     r = rp.profile.check("lte/downlink", loopback=True)

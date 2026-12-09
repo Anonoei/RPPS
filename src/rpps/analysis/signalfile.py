@@ -159,7 +159,8 @@ class SignalFile:
         s = self.source
         Fs, cf = s["Fs"], s["cf"]
         if s.get("device") is not None:
-            kw = {"sample_format": s.get("format") or "cf32"} if s["device"].startswith("tcpiq://") else {}
+            from pysdrlib import targets
+            kw = {"sample_format": s.get("format") or "cf32"} if targets.is_stream(s["device"]) else {}
             dev = sources.Device(s["device"], cf=cf, Fs=Fs, rx_gain=s.get("gain"), **kw)
             return sources.Memory.capture(dev, int(seconds*Fs))
         name = str(self.file)

@@ -6,7 +6,7 @@
     "Pilots on -21 -7 7 21: the port's pattern for this number of streams, turned round the four carriers symbol by",
     "symbol, times the polarity p_(n+3) of data symbol n. cp: the data symbols' prefix (8: the short guard interval;",
     "the training fields' stays 16). The streams' cyclic shifts are not in the values:",
-    "they are part of the channel the training fields give"
+    "they are part of the channel the training fields give. Sent normalized by its 56 carriers (the legacy fields' 52)"
   ],
   "ref": "IEEE 802.11-05/1102r4 3.6.4-3.6.5, 4.6 (tables 10, 11, 16), 4.7.5; the IEEE 802.11n joint proposal",
   "tags": ["ieee-802.11n"],
@@ -22,6 +22,7 @@
   },
   "n_fft": 64,
   "cp": {"param": "cp"},
+  "scale": "(52/56)**0.5",
   "carriers": {"from": -28, "to": 28},
   "null": [0],
   "cps": {"expr": "[16]*(1 + nltf)"},
@@ -32,7 +33,27 @@
     "polarity": [{"sequence": "ieee80211a_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
   },
   "cells": [
-    {"role": "reserved", "symbols": 0},
+    {"role": "null", "symbols": 0},
+    {
+      "role": "reserved",
+      "symbols": 0,
+      "carriers": [-24, -20, -16, -12, -8, -4, 4, 8, 12, 16, 20, 24],
+      "values": [
+        [1, 1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1]
+      ],
+      "boost": "(7/3)**0.5"
+    },
     {
       "role": "training",
       "symbols": 1,

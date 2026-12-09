@@ -305,3 +305,20 @@ def test_a_step_read_on_its_laurent_approximation():
     assert np.array_equal(sent.data, (rp.Data(bits, Fs=1.0, flush=True) + rp.wave.CPM("gmsk/gsm", 4)).data)
     with pytest.raises(ConfigError, match="binary modulation of one index"):
         Profile("t", {"steps": [{"wave": "cpm", "name": "multih/artm", "sps": 4, "receive": "laurent"}]}).rx()
+
+@pytest.mark.parametrize("name", ["gmsk/bt0p3", "soqpsk/irig106"])
+@pytest.mark.parametrize("lead", [1, 3])
+def test_a_lead_of_noise_does_not_start_the_loop(name, lead):
+    """Whole windows of noise before the signal (a capture started early): their lines are not there, so the timing
+    loop starts on the signal's first window, not on noise it then has to pull out of; the one window before it comes
+    out too (the signal may start in it)"""
+    mod = load(name)
+    b = bits_of(12, 6000*mod.bits_per_symbol)
+    x = received(mod, b, 8.0, 20.0)
+    rng = np.random.default_rng(4) # (the noise of x's 20 dB)
+    noise = (np.sqrt(8.0/mod.bits_per_symbol/2/100)*(rng.standard_normal(lead*512*8) + 1j*rng.standard_normal(lead*512*8)))
+    llr, last = run(np.concatenate((noise, x)).astype(np.complex64), 8.0, rp.sync.CPMSync(mod, window=512), rp.wave.CPMDemod(mod))
+    extra = len(llr) - len(b)
+    assert 0 <= extra <= 512 + 8 # (one window of the noise, no more)
+    k = mod.bits_per_symbol
+    assert errors(llr < 0, b, mod, skip=600, shifts=range(extra//k - 10, extra//k + 3)) == 0

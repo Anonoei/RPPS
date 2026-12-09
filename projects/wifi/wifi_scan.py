@@ -66,11 +66,12 @@ def main(argv=None):
     ap.add_argument("--seconds", type=seconds, default=2.0)
     ap.add_argument("--files", help="saved captures instead of the radio; {} is replaced by the channel number")
     ap.add_argument("--keep", help="save the captures here as wifi_ch<N>.cf32")
+    radio_io.add_radio_args(ap, channels=True)
     a = ap.parse_args(argv)
     chans = a.channels or list(range(1, 14))
     sdr = None
     if not a.files:
-        sdr = radio_io.open_radio(); radio_io.start_rx(sdr)
+        sdr = radio_io.open_radio(**radio_io.chosen(a)); radio_io.start_rx(sdr, a.rx_channels)
     aps = {}
     kinds = Counter(); per_chan = {}
     try:

@@ -171,7 +171,11 @@ def cmd_check(args):
     if Path(args.ref).is_dir():
         return _check_folder(rp, Path(args.ref))
     try:
-        r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, **_params(args.param))
+        air = None
+        if args.air:
+            air = {"snr": args.snr, "offset": args.offset, "block": args.block}
+        r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, air=air,
+                             **_params(args.param))
     except (FileNotFoundError, rp.errors.ConfigError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -187,7 +191,7 @@ def cmd_trace(args):
     if args.file:
         f = Path(args.file)
         x = np.load(f) if f.suffix == ".npy" else np.fromfile(f, np.complex64 if args.fmt == "cf32" else np.float32 if args.fmt == "f32" else np.int16)
-        if args.fmt == "ci16t" and x.dtype == np.int16:
+        if args.fmt == "ci16" and x.dtype == np.int16:
             x = (x[0::2] + 1j*x[1::2]).astype(np.complex64)/32768
     def jv(text):
         try:
@@ -337,6 +341,11 @@ def add_check(sub):
     p_ck.add_argument("--loopback", action="store_true", help="transmit random bytes through the profile and receive them")
     p_ck.add_argument("--bytes", type=_size, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
                       "else 4096)")
+    p_ck.add_argument("--air", action="store_true", help="the loopback also through a pysdrlib air: after quiet of several "
+                      "lengths and ending with the signal, in blocks (a warning where it finds less)")
+    p_ck.add_argument("--snr", type=float, help="--air: noise this many dB under the signal, over the sample rate")
+    p_ck.add_argument("--offset", type=float, default=0.0, help="--air: the transmitter this many Hz off")
+    p_ck.add_argument("--block", type=int, help="--air: samples a receiver call (default 4096)")
     p_ck.set_defaults(fn=cmd_check)
 
 def add_trace(sub):
@@ -345,7 +354,7 @@ def add_trace(sub):
     p_t.add_argument("file", nargs="?", help="a capture: raw cf32 (--fmt), or .npy")
     p_t.add_argument("--fs", type=float, help="the capture's sample rate [Hz]")
     p_t.add_argument("--sps", type=float, help="samples per symbol of the capture (default: the profile's)")
-    p_t.add_argument("--fmt", default="cf32", choices=["cf32", "ci16t", "f32"], help="the capture's format")
+    p_t.add_argument("--fmt", default="cf32", choices=["cf32", "ci16", "f32"], help="the capture's format")
     p_t.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
     p_t.add_argument("--loopback", action="store_true", help="instead of a capture, what the profile transmits (its \"loopback\")")
     p_t.add_argument("--until", metavar="STEP", help="stop after this step (its id)")

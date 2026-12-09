@@ -55,6 +55,16 @@
     "min_samples": "Fs*0.1",
     "comment": "baud: the subcarrier spacing (8 MHz channels)"
   },
+  "idle": {
+    "unit": {"bits": 1504, "head": "0x471FFF10", "fill": 255},
+    "tail": 16,
+    "frame": 8,
+    "comment": [
+      "MPEG null packets after the last data, as dvbs/qpsk: it ends after the outer interleaver has given out the last",
+      "data, on a whole group. No warm-up: it starts as one switched on, on a super-frame (dropping a warm-up's output",
+      "would start it part way through one)"
+    ]
+  },
   "loopback": {"data": "ts", "bytes": 37600},
   "steps": [
     {

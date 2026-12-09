@@ -13,6 +13,7 @@
   ],
   "ref": "TIA-102.BBAB",
   "tags": ["p25-phase2"],
+  "receive_only": "only the ISCH and each slot's burst type are read: a transmitter would send them without the bursts' signalling and voice",
   "identify": false,
   "params": {"sps": {"default": 8, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 8)"}},
   "requires": {"baud": "6000", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.4"},

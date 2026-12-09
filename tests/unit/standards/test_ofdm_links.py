@@ -110,8 +110,8 @@ def test_dvbt(params, snr, offset):
     packets = LINKS["ts_packets"](rng, 120)
     y = LINKS["channel"](LINKS["dvbt"](packets, **params), rng, snr, offset/n, ((0, 1), (7, 0.5j), (23, -0.25)))
     got = LINKS["receive"]("dvbt/native", y, 64e6/7, **params)
-    good = [bytes(m.payload) for m in got if m.crc_ok]
-    assert good == packets[:len(good)] and len(good) == len(got) >= len(packets) - 11
+    good = [bytes(m.payload) for m in got if m.crc_ok and bytes(m.payload)[1:3] != b"\x1f\xff"] # (not the null packets)
+    assert good == packets and all(m.crc_ok for m in got) # every packet: the transmitter drains its interleaver
     if not params:
         again = LINKS["receive"]("dvbt/native", y, 64e6/7, cuts_of(len(y), rng, 40000) + [len(y)], **params)
         assert keys(again) == keys(got)

@@ -2,7 +2,7 @@
 
     python examples/streaming_io.py
 
-Blocks come from a source (`rp.source.File`, `SigMF`, `Wav`, `Socket`, `Device` for a radio through pysdrlib,
+Blocks come from a source (`rp.source.File`, `SigMF`, `Wav`, `Device` for a radio or a tcpiq/udpiq stream through pysdrlib,
 `Memory` for an array or a capture held in memory) called with a block length. Stages added to the blocks run on
 each one as it comes; `>>` writes them to a sink. Every block carries the stream's state, so a stage picks up exactly
 where the last block left off:

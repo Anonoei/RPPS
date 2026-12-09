@@ -168,7 +168,21 @@ def test_the_profile_transmits_the_standards_frame():
     tx = rp.profile.load("gps/cnav2").tx()
     frame = {"toi": np.zeros(0, bool), "sf2": np.array(sf2[49:576], bool), "sf3": np.array(sf3[14:250], bool)}
     fields = {"toi": {"toi": 123}, "sf2": dict(fields2), "sf3": {"prn": 23, "page": 4}}
-    parts = [tx(frame, fields=fields, rate=50), tx.flush()]
+    parts = [tx(frame, fields=fields, rate=100), tx.flush()]
     x = np.concatenate([np.asarray(o.data) for o in parts if o is not None and len(o.data)])
     want = np.array(frame_symbols(123, sf2, sf3), bool)
     assert len(x) >= 1800 and np.array_equal(np.real(x[:1800]) < 0, want)
+
+def test_a_capture_of_one_frame_is_read():
+    """A frame alone, a few symbols either side: the frame search at the stream's end tries the offsets it holds whole
+    frames at (no period more to wait for), so its messages come out"""
+    rng = np.random.default_rng(6)
+    syms = np.concatenate((rng.integers(0, 2, 30), frame_symbols(77, *subframes(rng, 9, 2)), rng.integers(0, 2, 20)))
+    x = (1 - 2*syms.astype(np.float32))*np.exp(0.4j)
+    rx, st, got = rp.profile.load("gps/cnav2").rx(), None, []
+    for a in range(0, len(x), 256):
+        d = rp.Data(x[a:a + 256].astype(np.complex64), Fs=100, sps=1, stream=st, flush=a + 256 >= len(x))
+        st = d.stream
+        rx(d)
+        got += rx.take_messages()
+    assert {m.kind for m in got if m.crc_ok} == {"sf2", "sf3"} and any(m.kind == "toi" and m.fields["toi"] == 77 for m in got)

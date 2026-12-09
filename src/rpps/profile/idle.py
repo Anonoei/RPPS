@@ -7,8 +7,11 @@ its memories (an interleaver's delay lines, a scrambler's phase) always hold wha
              "warm": 104,      filler units sent before the first data, their output not: the transmitter starts as one that
                                has been running (an interleaver's lines full of filler, not zeros, which no running one sends)
              "tail": 52,       filler units after the last data at least: through every memory (an interleaver's delay)
-             "frame": 312}     ... and then to a whole frame of units, counted from the warm-up's start (a field: 312
+             "frame": 312,     ... and then to a whole frame of units, counted from the warm-up's start (a field: 312
                                packets), so the transmission ends where a frame does
+             "at": "tsh"}      the units are what this step gives, transmitting (transport packets); the steps from it on
+                               (in receive order) make them of the data (sections), and the filler goes in after them.
+                               Default: the transmitter's input. A control may not drive across it
 
 `p.tx()` then gives an IdleTxRunner around the transform runner: data goes in whole units (a stream whose data is not
 whole units at its end is refused), the output starts after the warm-up (its positions count from there), and a flush
@@ -20,13 +23,14 @@ from ..base.data import Data, DataBlock
 from ..base.meta import Meta
 from ..errors import ConfigError
 
-KEYS = {"unit", "warm", "tail", "frame", "comment"}
+KEYS = {"unit", "warm", "tail", "frame", "at", "comment"}
 
 
 class IdleTxRunner:
     """A transform runner (rpps.profile.runner.Runner) with a continuous transmitter's idle fill (see the module)"""
 
-    def __init__(self, runner, spec, name):
+    def __init__(self, runner, spec, name, units=None):
+        """units: the runner of the steps that make the units of the data (`at`), else None"""
         from ..link.packets import filler
         spec = dict(spec)
         if set(spec) - KEYS or "unit" not in spec:
@@ -34,7 +38,7 @@ class IdleTxRunner:
         unit = dict(spec["unit"])
         if set(unit) - {"bits", "head", "fill"} or "bits" not in unit:
             raise ConfigError(f"{name}: \"idle\" \"unit\" takes bits, head and fill (needs bits), not {sorted(unit)}")
-        self.runner, self.name = runner, name
+        self.runner, self.name, self.units, self.upstream = runner, name, units, None
         self.unit = filler(int(unit["bits"]), unit.get("head", "0x"), unit.get("fill", 0))
         self.warm, self.tail, self.frame = (int(spec.get(k, d)) for k, d in (("warm", 0), ("tail", 0), ("frame", 1)))
         if min(self.warm, self.tail) < 0 or self.frame < 1:
@@ -43,7 +47,7 @@ class IdleTxRunner:
 
     @property
     def ops(self):
-        return self.runner.ops
+        return (self.units.ops if self.units is not None else []) + self.runner.ops
 
     def __iter__(self):
         return iter(self.ops)
@@ -96,6 +100,14 @@ class IdleTxRunner:
         if data is None and self.stream is None:
             return None
         flush = flush or bool(data is not None and data.flush)
+        if self.units is not None: # The data made into units first (a section's transport packets)
+            if data is None:
+                data = Data(np.zeros(0, bool), Fs=self.meta.Fs, sps=self.meta.sps, flush=True, stream=self.upstream)
+            self.upstream = data.stream
+            data = self.units(data, **({"fields": fields} if fields is not None else {}))
+            fields = None
+            if flush:
+                self.upstream = None
         self._start(data)
         bits = self._bits(data) if data is not None else np.zeros(0, bool)
         self.given += len(bits)

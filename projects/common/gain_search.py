@@ -9,7 +9,7 @@ Every step of the gain range is captured and scored. What counts against a setti
                  the receiver's control (a real carrier or the radio's own spur, e.g. multiples of 20 MHz); one that only
                  appears at some gains is overload or intermodulation the gain made
   weak signal    SNR is what is left to maximise
-Use `search()` from other scripts: the answer is the gain fraction and the table of what was tried. Any pysdrlib radio (see radio_io.py); with $RPPS_CHANNELS=2 on a B210
+Use `search()` from other scripts: the answer is the gain fraction and the table of what was tried. Any pysdrlib radio (see radio_io.py); with --rx-channels 2 on a B210
 (the same signal on both inputs) two settings are measured per capture.
 """
 import argparse
@@ -101,9 +101,10 @@ def main():
     ap.add_argument("--sig", type=mhz, nargs=2, required=True, metavar=("LO", "HI"), help="The signal's band [Hz, as 409M]")
     ap.add_argument("--vac", type=mhz, nargs=2, required=True, metavar=("LO", "HI"), help="An empty band near it [Hz, as 409M]")
     ap.add_argument("--quiet", action="store_true", help="Only print the answer")
+    radio_io.add_radio_args(ap, channels=True)
     a = ap.parse_args()
     cf, Fs = a.freq*1e6, a.fs*1e6
-    sdr = radio_io.open_radio(cf=cf, fs=Fs); radio_io.start_rx(sdr)
+    sdr = radio_io.open_radio(cf=cf, fs=Fs, **radio_io.chosen(a)); radio_io.start_rx(sdr, a.rx_channels)
     try:
         gain, rows = search(sdr, cf, Fs, [v*1e6 for v in a.sig], [v*1e6 for v in a.vac], verbose=not a.quiet)
     finally:

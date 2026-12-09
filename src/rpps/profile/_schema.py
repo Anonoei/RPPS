@@ -42,8 +42,9 @@ KEYS = {
     "identify": ({"type": "boolean"}, "false: identify does not try it"),
     "loopback": ({"anyOf": [_OBJ, {"type": "null"}]}, "what `rpps check --loopback` sends (rpps.profile.check)"),
     "idle": ({"anyOf": [_OBJ, {"type": "null"}]},
-             "a continuous transmitter's filler: unit, warm-up, tail, frame (rpps.profile.idle)"),
-    "receive_only": ({"anyOf": [{"type": "string"}, {"type": "null"}]},
+             "a continuous transmitter's filler: unit, warm-up, tail, frame, the step it goes in at (rpps.profile.idle)"),
+    "receive_only": ({"anyOf": [{"type": "string"}, {"type": "null"},
+                                {"type": "object", "anyOf": [{"required": [k]} for k in _FILLED]}]},
                      "why it has no transmit side: `tx()` refuses, saying so (a child that transmits sets it null)"),
     "variants": (_OBJ, "param sets to try (rpps.profile.variants)"),
     "examples": ({}, "example captures or uses"),
@@ -72,7 +73,7 @@ def schema():
     branch = {"type": "object", "required": ["branch", "branches"], "additionalProperties": False,
               "properties": {"branch": {"type": "string"}, "branches": {"type": "object", "additionalProperties": {
                   "anyOf": [{"$ref": "#/$defs/chain"}, {"$ref": "#/$defs/filled"}]}},
-                  **{k: {} for k in ("order", "frame", "take", "select", "tx", "unit", "known", "points", "transmit_only", "id",
+                  **{k: {} for k in ("order", "frame", "take", "select", "tx", "unit", "known", "points", "transmit_only", "counters", "id",
                                          "comment", "when", "$use", "$with",
                                          "from", "default", "identify")}}}
     step["not"] = {"required": ["branch"]}

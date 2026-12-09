@@ -53,11 +53,12 @@ def main(argv=None):
     ap.add_argument("--keep", help="save the 4 MS/s captures here as ble_<channel>.cf32")
     ap.add_argument("--hide-names", action="store_true", help="do not print local names (shown by default)")
     ap.add_argument("--hide-addresses", action="store_true", help="do not print full device addresses (printed by default)")
+    import radio_io
+    radio_io.add_radio_args(ap, channels=True)
     a = ap.parse_args(argv)
     sdr = None
     if not a.files:
-        import radio_io
-        sdr = radio_io.open_radio(); radio_io.start_rx(sdr)
+        sdr = radio_io.open_radio(**radio_io.chosen(a)); radio_io.start_rx(sdr, a.rx_channels)
     packets = []; per_ch = {}
     try:
         for ch in (37, 38, 39):

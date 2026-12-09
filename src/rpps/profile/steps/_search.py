@@ -46,7 +46,9 @@ def _search(kind, spec, rep, ctx):
 def _follow(kind, spec, rep, ctx):
     """A continuous spreading code found and followed (rpps.sync.PatternTrack): {"sync": "follow", "sequence", "args",
     "indices", "freq", "step", "pfa", "window", "spacing", "bw", "misses", "output": "prompt" | "samples", "samples",
-    "sps", "carrier"}. Transmitting (rpps.sync.FollowTx): each prompt times a period of the (first) pattern's code"""
+    "sps", "carrier"}. Transmitting (rpps.sync.FollowTx): each prompt times a period of the (first) pattern's code,
+    "pilot": {"sequence", "args", "overlay" (a sequence), "sps", "turn", "mode", "level_db" (its power over the channel's)} a component with no data sent beside it
+    (rpps.sync.Pilot)"""
     from ... import sync
     where = "sync follow"
     if rep is not None and rep != Rep.SAMPLES:
@@ -58,8 +60,26 @@ def _follow(kind, spec, rep, ctx):
                                name=spec.get("id", "follow"))
     except ValueError as e:
         raise ConfigError(f"{where}: {e}") from None
-    tx = [] if spec.get("output", "prompt") != "prompt" else [(STAGE, sync.FollowTx(first, spec.get("id", "follow")))]
+    tx = [] if spec.get("output", "prompt") != "prompt" else [(STAGE, sync.FollowTx(first, spec.get("id", "follow"),
+                                                                                       _pilot(spec.get("pilot"), where)))]
     return [(STAGE, op)], tx, Rep.SAMPLES
+
+def _pilot(spec, where):
+    if spec is None:
+        return None
+    from ... import sequence, sync
+    bad = set(spec) - {"sequence", "args", "overlay", "sps", "turn", "mode", "level_db", "comment"}
+    if bad or "sequence" not in spec or "sps" not in spec:
+        raise ConfigError(f"{where}: pilot is {{\"sequence\", \"args\", \"sps\", \"overlay\", \"turn\", \"mode\", \"level_db\"}}, "
+                          f"not {spec!r}")
+    s = sequence.load(spec["sequence"], **(spec.get("args") or {}))
+    code = s.chips[0] if hasattr(s, "chips") else s.symbols # (chips, or complex symbols: a quadrature pair)
+    overlay = None if spec.get("overlay") is None else sequence.load(spec["overlay"]).chips[0]
+    try:
+        return sync.Pilot(code, spec["sps"], overlay, spec.get("turn", 0.0), spec.get("mode", "add"),
+                         10**(float(spec.get("level_db", 0.0))/20)) # (its power over the channel's)
+    except ValueError as e:
+        raise ConfigError(f"{where}: {e}") from None
 
 # ---- the keys these steps take (rpps._config.Key), checked when a profile loads
 
@@ -73,4 +93,5 @@ declare_steps("sync",
     "derotate": "bool take off offset and drift", "normalize": "bool scale", "rep": "str{samples,symbols} given",
     **BURST_TX},
     follow={**_PATTERN, "spacing": "float correlator spacing", "bw": BW, "misses": "int before it searches again",
-    "output": "str{prompt,samples} given", "samples": "int", "sps": "int samples a chip", "carrier": "any carrier loop"})
+    "output": "str{prompt,samples} given", "samples": "int", "sps": "int samples a chip", "carrier": "any carrier loop",
+    "pilot": "dict transmit: a component with no data beside it"})

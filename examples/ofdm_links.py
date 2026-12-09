@@ -231,12 +231,13 @@ def main():
     assert frames == [f[:-4] for f, _ in sent]
     print(f"802.11a/g: {len(frames)} of {len(sent)} PSDUs, rates", [m.fields["rate"] for m in got if m.kind == "signal"])
 
-    # DVB-T 2K, 16-QAM 2/3: a few subcarriers off. The last 11 packets stay in the outer interleaver
+    # DVB-T 2K, 16-QAM 2/3: a few subcarriers off. The transmitter sends null packets after the data until its outer
+    # interleaver has given it all out, so every packet comes back
     packets = ts_packets(rng, 80)
     got = receive("dvbt/native", channel(dvbt(packets, constellation="16qam", rate="2/3"), rng, 20, 3.4/2048), 64e6/7,
                   constellation="16qam", rate="2/3")
-    good = [bytes(m.payload) for m in got if m.crc_ok]
-    assert good == packets[:len(good)] and len(good) >= len(packets) - 11
+    good = [bytes(m.payload) for m in got if m.crc_ok and m.payload[1:3] != b"\x1f\xff"] # (not the null packets)
+    assert good == packets
     print(f"DVB-T: {len(good)} of {len(packets)} TS packets")
 
     # DAB+: the carrier 5.3 kHz off; the sub-channel of a service, found by the FIC. The first 15 logical frames fill the

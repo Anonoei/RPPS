@@ -24,7 +24,6 @@ tool for deciding what is real. Meant to be upstreamed into RPPS.
 """
 import argparse
 import json
-import os
 import sys
 import threading
 import time
@@ -272,7 +271,7 @@ class Sweeper:
     def source_name(self):
         """The radio for the status page. Finding it can fail (none plugged in, a server that does not answer): the
         status still has to answer, with that as the name, while the sweep loop retries"""
-        remote = self.remote or os.environ.get("PYSDRLIB_REMOTE")
+        remote = self.remote
         try:
             name = radio_io.driver_name(self.driver, remote)
         except (*radio_io.ERRORS, ImportError) as e:

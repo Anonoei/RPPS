@@ -29,6 +29,13 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
                                                           holds (LTE's DCI to a C-RNTI nobody gave)
      "payload": "length*signal//10",                      receive: payload bits after the header, from the fields (and
                                                           `length`, a framed header's frame length: "length - 48 - 32*ocf")
+     "payload": {"until": "c == 3 or c == 23",            or units read until one the expression holds for (c: its value, most
+                 "max": 222, "unit": 8,                   significant bit first; that unit is the payload's last), at most
+                 "parity": "odd", "end": 3},              "max" of them; "parity": each unit's first bit (in its value: its top bit) a
+                                                          parity bit over the rest, set transmitting and cleared in the payload given
+                                                          out (a message keeps it); "end": transmitting, the unit added
+                                                          after a payload whose last unit does not end it (ACARS's text to ETX)
+     "postamble": {"word": "0x7F", "bits": 8},            transmit: known bits after the FCS (ACARS's DEL)
      "whiten": "lora_whiten",                             a sequence XORed onto the payload alone (not the header or the FCS), from
                                                           its first bit: the payload is whitened as sent, the FCS is over the plain one;
                                                           {"name": "ble_whiten", "args": {"channel": 37}} loads it with arguments
@@ -49,7 +56,8 @@ Receiving, each frame starts where a profile applies a change (a delimiter befor
 `length` bits after the last. The header's fields, with "bits" (the payload's length), are published from the payload's
 first bit for the payload's length, and {"frame_bits": header + payload} from the frame's first bit (rp.base.control.publish),
 so a profile can drive the rate of the payload and the length of the frame. A header whose CRC fails is counted, and its
-frame dropped; so is a frame whose FCS fails (`fcs_failed`). Out come the payloads. Every frame is also emitted as a
+frame dropped; so is a frame whose FCS fails (`fcs_failed`); units of a payload ended by a unit whose parity bit
+disagrees are counted (`parity_failed`), the FCS still the frame's verdict. Out come the payloads. Every frame is also emitted as a
 message (rpps.profile.message) from its first bit: its fields, its payload, and crc_ok (the FCS's verdict, else the
 header CRC's, else None); a failed one too (crc_ok False, the fields as far as they were read). `select` ({field: value}) keeps only
 the frames whose fields have those values: the others are used up, counted (`skipped`), and neither given nor published
@@ -72,10 +80,12 @@ A profile step may ask for more of what a receiving header knows ("publish", a l
 
 A failed header's other fields are never published, and a frame not among `select`'s publishes nothing.
 Transmitting, a frame starts at each change a profile applies: its fields are the controlled values; framed, its payload
-is `length` minus the header, else everything until the next frame start (one frame per call). The fields are published
-from the payload's first bit, and {"frame_bits": the frame's bits} from the frame's first bit after the preamble, so the
-steps after the header can restart per frame (a whitening sequence, a sync marker) where a profile's controls say so.
+is what `payload` says (the rest padded; one naming a field worked out from the payload: `length` minus the header),
+else everything until the next frame start (one frame per call). The fields are published from the payload's first bit,
+and {"frame_bits": the frame's bits} from the frame's first bit after the preamble, so the steps after the header can
+restart per frame (a whitening sequence, a sync marker) where a profile's controls say so.
 """
+import ast
 from types import SimpleNamespace
 
 import numpy as np
@@ -155,14 +165,38 @@ class Header(Pipe):
                 raise ConfigError(f"header {name}: the fcs mask is {w} bits (as long as the check), not {len(bits)}")
             self.fcs_mask = np.array(bits, bool)
         self.check_name = fcs or crc # The check behind a message's crc_ok (Message.check)
+        self.until = None # A payload of units ended by one (see the module)
+        if isinstance(payload, dict):
+            if set(payload) - {"until", "unit", "max", "end", "parity"} or not {"until", "max"} <= set(payload) \
+                    or payload.get("parity") not in (None, "odd", "even"):
+                raise ConfigError(f"header {name}: a payload ended by a unit is {{\"until\": an expression over c, \"max\": "
+                                  f"units, \"unit\": bits, \"end\": c, \"parity\": \"odd\" | \"even\"}}, not {payload}")
+            self.until = SimpleNamespace(expr=str(payload["until"]), unit=int(payload.get("unit", 8)), max=int(payload["max"]),
+                                         end=payload.get("end"), parity=payload.get("parity"))
+            value_bits = self.until.unit - (1 if self.until.parity else 0)
+            if not 0 < value_bits <= 16:
+                raise ConfigError(f"header {name}: a payload's units are 1 to 16 bits (a parity bit more), not {self.until.unit}")
+            where = f"header {name} payload until" # (the units that end it, looked up rather than worked out each time)
+            self.until.ends = np.array([bool(_config.evaluate(self.until.expr, {"c": c}, where))
+                                        for c in range(1 << value_bits)])
+            if (self.payload_lsb and self.until.unit != 8) or whiten is not None or framed:
+                raise ConfigError(f"header {name}: a payload ended by a unit is not framed or whitened, its units bytes "
+                                  f"when sent least significant bit first")
+            payload = None
         self.payload = payload
         self.framed = bool(framed)
+        # Transmitting a framed header, its payload takes what `payload` says, unless that names a field worked out from
+        # the payload (DVB-S2's DFL): then the frame's room
+        names = set() if payload is None or isinstance(payload, (int, float)) else \
+            {n.id for n in ast.walk(ast.parse(str(payload), mode="eval")) if isinstance(n, ast.Name)}
+        self.payload_given = payload is not None and not names & {f["name"] for f in self.fields if "tx" in f}
         self.crc_bits = self.crc.width if self.crc is not None else 0
         self.field_bits = self.schema.fixed_bits # None: the header's size follows its fields (read as they come)
         self.header_bits = None if self.field_bits is None else self.field_bits + self.crc_bits
         if framed and self.header_bits is None:
             raise ConfigError(f"header {name}: a framed header has fields of fixed size")
         from .. import sequence
+        self.postamble = np.zeros(0, bool) # Transmitting: known bits after the FCS (`load`)
         self.preamble = np.zeros(0, dtype=bool) if not preamble else np.concatenate((
             np.ones(int(preamble.get("ones", 0)), dtype=bool),
             self._value_bits(preamble["word"], int(preamble["bits"])) if "word" in preamble else np.zeros(0, bool),
@@ -340,6 +374,49 @@ class Header(Pipe):
                                      f"{v[f['name']]}, more than its {w} bits hold")
         return v
 
+    # ---- a payload ended by a unit
+
+    def _unit_value(self, bits):
+        """A unit's value (most significant bit first), its parity bit, the first, left out"""
+        b = np.asarray(bits, np.int64)[1 if self.until.parity else 0:]
+        return int(b @ (1 << np.arange(len(b) - 1, -1, -1))) if len(b) else 0
+
+    def _ends(self, c):
+        return bool(self.until.ends[c])
+
+    def _parity_ok(self, unit):
+        """Whether a unit's bits (its parity bit with them) have the parity the payload says"""
+        return int(np.count_nonzero(unit)) % 2 == (1 if self.until.parity == "odd" else 0)
+
+    def _plain(self, body):
+        """The payload given out: each unit's parity bit cleared"""
+        if self.until is None or not self.until.parity or not len(body):
+            return body
+        u = np.array(body, bool).reshape(-1, self.until.unit)
+        u[:, 0] = False
+        return u.reshape(-1)
+
+    def _units_tx(self, x):
+        """Transmitting: the payload's units, `end` after them unless the last ends it, each unit's parity bit set"""
+        u = self.until
+        if len(x) % u.unit:
+            raise ValueError(f"header {self.name}: a payload of {len(x)} bits is not whole units of {u.unit}")
+        units = np.array(x, bool).reshape(-1, u.unit)
+        ends = [self._ends(self._unit_value(r)) for r in units]
+        if any(ends[:-1]):
+            raise ValueError(f"header {self.name}: a payload ends at its last unit, not before (unit {ends.index(True)})")
+        if not ends or not ends[-1]:
+            if u.end is None:
+                raise ValueError(f"header {self.name}: a payload ends with a unit `until` holds for (no \"end\" to add)")
+            n = u.unit - (1 if u.parity else 0)
+            units = np.vstack((units, (int(u.end) >> np.arange(u.unit - 1, -1, -1)) & 1)).astype(bool)
+            units[-1, :u.unit - n] = False
+        if len(units) > u.max:
+            raise ValueError(f"header {self.name}: a payload of {len(units)} units, more than its {u.max}")
+        if u.parity:
+            units[:, 0] = (units[:, 1:].sum(axis=1) + (1 if u.parity == "odd" else 0)) % 2 == 1
+        return units.reshape(-1)
+
     def payload_bits(self, fields):
         """The payload's bits: the `payload` expression over the fields (and `length`, a framed header's frame length)"""
         if self.payload is None:
@@ -432,6 +509,7 @@ class Header(Pipe):
         est.setdefault("fec_failed", 0)
         est.setdefault("fcs_failed", 0)
         est.setdefault("skipped", 0)
+        est.setdefault("parity_failed", 0)
         failed = failed_of(data) # What the decoders before could not decode: those frames are dropped
         out, n_out, i = [], 0, 0
         if self._start:
@@ -468,24 +546,24 @@ class Header(Pipe):
                     est["fec_failed"] += 1 # The code under it failed: its header passing its CRC proves nothing about the data
                     emit(data.meta, self, None, fields, None, False, st.start)
                     self._failed_header(data.meta, st, hb, n_out)
-                    st.mode, st.left = "drop", (n or 0) + fb
+                    st.mode, st.left = ("drop" if n is not None else "skip"), (n or 0) + fb
                     continue
                 if (self.select and any(fields.get(k) != v for k, v in self.select.items())) \
                         or (self.where is not None and not self._kept(fields)):
                     est["skipped"] += 1 # Not one of the frames kept
-                    st.mode, st.left = "drop", (n or 0) + fb
+                    st.mode, st.left = ("drop" if n is not None else "skip"), (n or 0) + fb
                     continue
                 if not fb:
                     est["frames"] += 1
                 est["last"] = fields
                 at = st.start + hb
-                whole = hb + n + fb
-                said = {**fields, "bits": n, **({"ok": True} if "failed" in self.publishes else {})}
+                said = {**fields, **({"bits": n} if n is not None else {}), **({"ok": True} if "failed" in self.publishes else {})}
                 publish(data.meta, self, said, at=at, out=n_out, span=n, group=st.start)
                 st.said_at = (at, n) # (a free mask is published here when the FCS has said it)
-                publish(data.meta, self, {"frame_bits": whole}, at=st.start, out=None, span=whole, group=st.start)
+                if n is not None: # (a payload ended by a unit: its frame's bits once it ends)
+                    publish(data.meta, self, {"frame_bits": hb + n + fb}, at=st.start, out=None, span=hb + n + fb, group=st.start)
                 anchor(data.meta, self, at, n_out)
-                st.mode, st.left, st.body, st.fields, st.part = "payload", n, np.zeros(0, bool), fields, np.zeros(0, bool)
+                st.mode, st.left, st.body, st.fields, st.part = "payload" if n is not None else "units", n, np.zeros(0, bool), fields, np.zeros(0, bool)
                 if n == 0 and not fb: # A header that is the whole frame: done now, not when more bits come
                     st.mode = "skip"
                     self._emit(data.meta, st.fields, self._bytes_order(st.body), True if self.crc is not None else None, st.start,
@@ -512,6 +590,30 @@ class Header(Pipe):
                         good = self.payload_ok(st.fields, body)
                         self._emit(data.meta, st.fields, body, good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
                         self._after(data.meta, st, body, good, pos0 + i, n_out)
+            elif st.mode == "units": # A payload ended by a unit: one unit at a time
+                u = self.until
+                take = min(u.unit - len(st.part), len(x) - i)
+                st.part = np.concatenate((st.part, x[i:i + take]))
+                i += take
+                self._used(st, take)
+                if len(st.part) < u.unit:
+                    break
+                st.body, st.part = np.concatenate((st.body, st.part)), np.zeros(0, bool)
+                unit = self._bytes_order(st.body[-u.unit:])
+                if u.parity and not self._parity_ok(unit):
+                    est["parity_failed"] += 1 # (units: the FCS says whether the frame is good)
+                if not self._ends(self._unit_value(unit)) and len(st.body) < u.max*u.unit:
+                    continue
+                whole = len(st.held) + len(st.body) + st.fb
+                publish(data.meta, self, {"frame_bits": whole}, at=st.start, out=None, span=whole, group=st.start)
+                st.mode, st.tail = ("fcs" if st.fb else "skip"), np.zeros(0, bool)
+                if not st.fb:
+                    body = self._bytes_order(st.body)
+                    good = self.payload_ok(st.fields, body)
+                    out.append(self._plain(body))
+                    n_out += len(body)
+                    self._emit(data.meta, st.fields, body, good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
+                    self._after(data.meta, st, body, good, pos0 + i, n_out)
             elif st.mode == "fcs": # The frame check sequence over header and payload
                 take = min(st.fb - len(st.tail), len(x) - i)
                 st.tail = np.concatenate((st.tail, x[i:i + take]))
@@ -534,7 +636,7 @@ class Header(Pipe):
                 body = self._bytes_order(st.body) # (the FCS is over the bits as sent)
                 good = good and self.payload_ok(st.fields, body)
                 if good:
-                    out.append(body)
+                    out.append(self._plain(body))
                     n_out += len(body)
                     est["frames"] += 1
                 else:
@@ -578,6 +680,8 @@ class Header(Pipe):
         out, n_out = [], 0
         def frame(payload, at):
             nonlocal n_out
+            if self.until is not None:
+                payload = self._units_tx(payload)
             payload = self._bytes_order(payload) # As sent: the FCS is over these
             v = self._tx_values(len(payload))
             pad = np.zeros(0, bool)
@@ -592,6 +696,7 @@ class Header(Pipe):
             tail = np.zeros(0, bool) if not self.frame_fcs(v) else self._masked(self.fcs.field(covered), v)
             anchor(data.meta, self, at, n_out)
             publish(data.meta, self, {**v, "bits": len(payload)}, at=at, out=n_out + len(head), span=len(payload))
+            tail = np.concatenate((tail, self.postamble))
             if self.trailer or self.pad_to: # (zeros after the frame: a tail, then to a whole number of units)
                 n = len(hdr) + len(payload) + len(tail) + len(pad) + self.trailer
                 pad = np.concatenate((pad, np.zeros(self.trailer + (-n % self.pad_to if self.pad_to else 0), bool)))
@@ -599,8 +704,12 @@ class Header(Pipe):
             publish(data.meta, self, {"frame_bits": whole}, at=at, out=n_out + len(self.preamble), span=None, group=at) # (no end: the next frame start ends it)
             out.append(np.concatenate((head, self._white(payload, 0), tail, pad)))
             n_out += len(head) + len(payload) + len(tail) + len(pad)
+        # The payload a frame takes: what `payload` says (the rest of the frame padding: spare bits, GPS's parity bits
+        # worked out after), else the frame's room
+        per = None if not self.framed or not self.length else \
+            self.payload_bits(self.values) if self.payload_given else self.length - self.header_bits - self.fcs_bits
         # One frame per call, from a frame start: no frame length, or one that leaves a payload no room
-        if not self.framed or not self.length or self.length == self.header_bits + self.fcs_bits:
+        if per is None or per <= 0:
             if len(x) or (self._start and (self._start is not FIRST or data.flush)): # (an empty block makes a frame of
                 self._start = False # fields alone where a control starts one, or the stream ends: at its start, it waits)
                 frame(x, pos)
@@ -613,7 +722,6 @@ class Header(Pipe):
             if st.pend_pos is None:
                 st.pend_pos = pos
             st.pend = np.concatenate((st.pend, x))
-            per = self.length - self.header_bits - self.fcs_bits
             while len(st.pend) >= per:
                 frame(st.pend[:per], st.pend_pos)
                 st.pend, st.pend_pos = st.pend[per:], st.pend_pos + per
@@ -634,6 +742,11 @@ class Header(Pipe):
         h.valid, h.valid_with = obj.get("valid"), dict(obj.get("with") or {})
         h.pvalid = obj.get("payload_valid")
         h.trailer = int(obj.get("trailer", 0)) # Transmitting: zeros after the frame (a tail)
+        if obj.get("postamble"): # Transmitting: known bits after the FCS (ACARS's DEL)
+            post = obj["postamble"]
+            if set(post) - {"word", "bits"} or not {"word", "bits"} <= set(post):
+                raise ConfigError(f"header {name}: postamble is {{\"word\": ..., \"bits\": n}}, not {post}")
+            h.postamble = h._value_bits(post["word"], int(post["bits"]))
         if obj.get("length") is not None: # A framed header's frame length until a control says another
             if not h.framed:
                 raise ConfigError(f"header {name}: `length` is the frame length of a framed header (\"framed\": true)")

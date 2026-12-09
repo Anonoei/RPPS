@@ -8,7 +8,7 @@ from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
 from .common import (_params, _configured, _options, _capture, _capture_args, _device, _hz, _time, _count, _size, _rate,
-                     _hold, _gain, _units)
+                     _hold, _gain, _units, _radio_args, _radio)
 
 def cmd_rx(args):
     """Receive a capture (or a radio, --device) with a profile: the data bits out, as bytes (most significant bit first)
@@ -435,7 +435,7 @@ def cmd_tx(args):
     def put(o):
         nonlocal sink, n_out
         if sink is None:
-            sink = (rp.source.DeviceSink(args.device, cf=args.cf, Fs=o.meta.Fs, tx_gain=args.gain) if args.device
+            sink = (rp.source.DeviceSink(_radio(args), cf=args.cf, Fs=o.meta.Fs, tx_gain=args.gain) if args.device
                     else rp.source.Sink(args.fmt, args.out))
         sink.write(o)
         n_out += len(o)
@@ -524,12 +524,9 @@ def add_rx(sub):
     p_rx.add_argument("profile", help="profile, e.g. dvbs2/normal; or a signals file (`rpps identify`'s): --out is then a "
                       "folder, a signal each")
     p_rx.add_argument("file", nargs="?", help="capture: raw samples, .npy, or a SigMF recording (or --device)")
-    p_rx.add_argument("--device", help="receive from a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL), "
-                      "tcpiq://host:port (a sender of raw I/Q to connect to) or tcpiq://:port (listen for one)")
-    p_rx.add_argument("--gain", type=_gain, default=None, help="--device: receive gain, a fraction 0-1 of its range, "
-                      "decibels (30dB) or auto")
+    _radio_args(p_rx, "receive from a radio instead")
     p_rx.add_argument("--fs", type=_hz, help="sample rate [Hz] (a SigMF recording says its own)")
-    p_rx.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// stream (default: cf32)")
+    p_rx.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// or udpiq:// stream (default: cf32)")
     p_rx.add_argument("--cf", type=_hz, default=0.0, help="centre frequency [Hz]")
     p_rx.add_argument("--sps", type=float, default=0.0, help="samples per symbol (default: the profile's sps parameter)")
     p_rx.add_argument("--block", type=_count, default=1 << 16, help="samples per block (default: 65536)")
@@ -693,10 +690,8 @@ def add_tx(sub):
     p_tx = sub.add_parser("tx", help="transmit data or packets with a profile into a sample file or out of a radio")
     p_tx.add_argument("profile", help="profile, e.g. ble/adv")
     p_tx.add_argument("out", nargs="?", help="sample file to write (or --device)")
-    p_tx.add_argument("--device", help="transmit with a radio instead: a pysdrlib driver or target")
+    _radio_args(p_tx, "transmit with a radio instead", gain="transmit gain, a fraction 0-1 of its range, or decibels (30dB)")
     p_tx.add_argument("--cf", type=_hz, default=None, help="--device: transmit frequency [Hz]")
-    p_tx.add_argument("--gain", type=_gain, default=None, help="--device: transmit gain, a fraction 0-1 of its range, or "
-                      "decibels (30dB)")
     p_tx.add_argument("--rate", type=_rate, required=True, help="rate of the data at the profile's first step (bits or symbols a second)")
     p_tx.add_argument("--fmt", help="sample format (default: what the output's extension names, else cf32)")
     src = p_tx.add_mutually_exclusive_group(required=True)

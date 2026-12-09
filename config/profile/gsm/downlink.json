@@ -62,10 +62,7 @@
       "id": "slots",
       "unit": {"param": "sps"},
       "take": {"sch": [[0, 148]], "ccch": [[0, 148]]},
-      "select": {
-        "sch": {"step": "fs", "when": "since == 0"},
-        "ccch": {"step": "fs", "when": "since >= 1 and since <= 8"}
-      },
+      "select": {"sch": {"step": "fs", "when": "since == 0"}, "ccch": {"step": "slots", "when": "t3 % 10 >= 2"}},
       "points": [1, -1],
       "known": [
         {
@@ -103,6 +100,19 @@
         {"range": [1094, 1242], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148},
         {"range": [1242, 1250], "word": "0xff", "bits": 8}
       ],
+      "counters": {
+        "fn": {
+          "step": "sch",
+          "rx": "51*((10*(2*t3h + t3l) + 1 - t2) % 26) + 10*(2*t3h + t3l) + 1 + 1326*(512*t1h + 2*t1m + t1l)",
+          "tx": "fn0 + k",
+          "mod": 2715648,
+          "values": {"fn0": {"param": "fn0"}},
+          "comment": "the TDMA frame number, from the SCH's T1, T2 and T3' (45.002 4.3.3)"
+        },
+        "t1": "fn // 1326",
+        "t2": "fn % 26",
+        "t3": "fn % 51"
+      },
       "branches": {
         "sch": [
           {"sync": "timing", "id": "sch_pick", "method": "fixed", "sps": {"param": "sps"}, "offset": 0},
@@ -138,32 +148,18 @@
         ]
       },
       "tx": {
-        "plan": {
-          "values": {"bcc": {"param": "bcc"}, "ncc": {"param": "ncc"}, "fn0": {"param": "fn0"}},
-          "counters": {
-            "fn": "(fn0 + k) % 2715648",
-            "t1": "fn // 1326",
-            "t2": "fn % 26",
-            "t3": "fn % 51",
-            "tp": "(t3 - 1) // 10"
-          },
-          "rules": [
-            {
-              "fields": {
-                "fs": {"t3": {"calc": "t3"}, "since": {"calc": "(t3 - 1) % 10 if t3 > 0 else 10"}},
-                "sch": {
-                  "t1h": {"calc": "t1 // 512"},
-                  "bcc": {"calc": "bcc"},
-                  "ncc": {"calc": "ncc"},
-                  "t1m": {"calc": "(t1 // 2) % 256"},
-                  "t3h": {"calc": "tp // 2"},
-                  "t2": {"calc": "t2"},
-                  "t1l": {"calc": "t1 % 2"},
-                  "t3l": {"calc": "tp % 2"}
-                }
-              }
-            }
-          ]
+        "fields": {
+          "fs": {"since": "(t3 - 1) % 10 if t3 > 0 else 10"},
+          "sch": {
+            "t1h": "t1 // 512",
+            "bcc": {"param": "bcc"},
+            "ncc": {"param": "ncc"},
+            "t1m": "(t1 // 2) % 256",
+            "t3h": "(t3 - 1) // 10 // 2",
+            "t2": "t2",
+            "t1l": "t1 % 2",
+            "t3l": "(t3 - 1) // 10 % 2"
+          }
         }
       }
     }

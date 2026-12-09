@@ -9,17 +9,17 @@
     "tail). A frame is 32 bits: a start-of-message bit, then 31 of a message capsule, MSG_LENGTH first;",
     "the capsule that passes its CRC-30 is the Sync Channel Message:",
     "protocol revision, system and network ids, the base station's pilot PN offset and the system time. One path.",
-    "Receive only"
+    "Receive only: transmitting builds the pilot and the channel's chips, not the start-of-message bits"
   ],
   "ref": "3GPP2 C.S0002-E 3.1.3.3, 3GPP2 C.S0004-E 2.1.1.5, 3GPP2 C.S0005-E 3.7.2.3.2.26",
   "tags": ["cdma2000"],
-  "receive_only": "the pilot the frame is found by is not sent (the frame step has no transmit side), only the Sync Channel",
+  "receive_only": "the start-of-message bit of the frame each capsule starts in, and capsules on superframes, are not built (the pilot, the code and the chips are)",
   "params": {
     "sps": {"default": 4, "type": "int", "comment": "samples a chip (4: 4.9152 MS/s, what the baseband filter is for)"}
   },
   "requires": {"baud": "1.2288e6", "Fs": "baud*sps", "bw": "1.5e6", "min_samples": "Fs*0.12"},
   "steps": [
-    {"signal": "filter", "id": "baseband", "name": "fir/taps/cdma2000_baseband"},
+    {"wave": "shape", "id": "baseband", "filter": "fir/taps/cdma2000_baseband", "sps": {"param": "sps"}},
     {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 2000, "gate": 0, "clock": false},
     {
       "sync": "frame",
@@ -28,7 +28,13 @@
       "length": 32768,
       "threshold": 0.1,
       "search": 0.006,
-      "segments": 384
+      "segments": 384,
+      "pilot": {
+        "sequence": "cdma2000_pn",
+        "sps": 1,
+        "level_db": 9,
+        "comment": "Walsh 0: the PN alone, 9 dB over the Sync Channel (pilot Ec/Ior -7 dB, sync -16 dB, typical)"
+      }
     },
     {"symbol": "scramble", "id": "descramble", "sequence": "cdma2000_pn"},
     {"symbol": "spread", "id": "despread", "sequence": "cdma2000_sync_walsh"},

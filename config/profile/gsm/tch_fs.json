@@ -1,19 +1,23 @@
 {
+  "extends": "gsm/downlink",
   "comment": [
-    "GSM full rate speech (TCH/FS) on one timeslot of a cell's broadcast carrier, as profile/gsm/downlink receives it:",
-    "the synchronization bursts of timeslot 0 time the frames and give the BCC, the timeslot's training sequence code.",
-    "The channel is frames 0-11 and 13-24 of each 26-multiframe (12 is the SACCH, 25 idle).",
-    "The frame number comes from the SCH (its T2 is FN mod 26) and is counted on over the frames since it (a select's",
-    "`age`); reading starts at a block's first frame after the first SCH decoded.",
-    "Each block of 456 bits is deinterleaved across its eight bursts, its class 1 bits Viterbi decoded, the class 1a",
-    "CRC checked: speech messages of 260 bits in TS 45.003's order d(0..259) (class1a, then the payload), crc_ok false",
-    "for a bad (or stolen: FACCH) frame. The speech codec is not decoded"
+    "GSM full rate speech (TCH/FS) on timeslot `timeslot` of a cell's broadcast carrier, beside gsm/downlink's",
+    "timeslot 0: frames 0-11 and 13-24 of each 26-multiframe carry speech, frame 12 (an even timeslot) or 25 (odd) the",
+    "SACCH, a block over four 26-multiframes (45.002 7, table 1), and the other frame is idle.",
+    "The frame number is counted on from the SCH (the branch step's `counters`), and reading starts at a block's first",
+    "frame after the first SCH decoded. Each speech block of 456 bits is deinterleaved across its eight bursts (block",
+    "diagonal), its class 1 bits Viterbi decoded, the class 1a CRC checked:",
+    "speech messages of 260 bits in TS 45.003's order d(0..259) (class1a, then the payload), crc_ok false for a bad",
+    "(or stolen: FACCH) frame; each SACCH block a `sacch` message of 23 octets. The speech codec is not decoded.",
+    "Transmit: gsm/downlink's carrier with the traffic channel in its timeslot, `tx({\"tch\":",
+    "[260-bit speech frames], \"sacch\": [23 octets, ...], \"ccch\": [...]}, frames=n, rate=1625e3/6)`;",
+    "the idle frame a dummy burst. The whole-symbol timeslots (`slots` \"integer\") alone are sent"
   ],
   "ref": "3GPP TS 45.002, 45.003 3.1, 45.004",
-  "tags": ["gsm"],
-  "receive_only": "one traffic timeslot: the carrier's other timeslots and multiframe are not described to transmit",
+  "receive_only": {
+    "expr": "'timeslots of 156.25 symbols are received; a transmitter sends the whole-symbol option (slots: integer)' if slots == 'equal' else ''"
+  },
   "params": {
-    "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
     "timeslot": {"default": 2, "type": "int", "min": 1, "max": 7, "comment": "the traffic channel's timeslot"},
     "slots": {
       "default": "equal",
@@ -22,72 +26,67 @@
       "comment": "timeslots of 156.25 symbols each, or the whole-symbol option (157 for timeslots 0 and 4, else 156)"
     }
   },
-  "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_bw": "bw/4", "min_samples": "Fs*0.5"},
+  "requires": {"min_samples": "Fs*0.5"},
   "derive": {
-    "slot_start": "([0, 625, 1250, 1875, 2500, 3125, 3750, 4375][timeslot] if slots == 'equal' else 4*[0, 157, 313, 469, 625, 782, 938, 1094][timeslot])*sps//4"
+    "slot_start": "(625*timeslot)//4 if slots == 'equal' else [0, 157, 313, 469, 625, 782, 938, 1094][timeslot]",
+    "slot_offset": "(625*timeslot) % 4*sps//4 if slots == 'equal' else 0"
   },
-  "define": {"timeslot_burst": [[{"param": "slot_start"}, {"expr": "slot_start + 148*sps"}]]},
-  "steps": [
-    {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
-    {
-      "sync": "frame",
-      "id": "fs",
-      "sequence": "gsm_sch",
-      "cpm": "gmsk/gsm",
-      "sps": {"param": "sps"},
-      "trim": 2,
-      "before": {"expr": "(79*sps)//2"},
-      "period": {"expr": "1250*sps"},
-      "slack": {"expr": "2*sps"},
-      "threshold": 0.7,
-      "cfo": true
-    },
-    {"wave": "cpm", "name": "gmsk/gsm", "sps": {"param": "sps"}, "receive": "laurent"},
-    {
-      "branch": "slots",
-      "id": "slots",
-      "take": {"sch": [[0, {"expr": "148*sps"}]], "tch": {"$use": "timeslot_burst"}},
+  "define": {
+    "burst": [[{"param": "slot_start"}, {"expr": "slot_start + 148"}]],
+    "pick": {"sync": "timing", "method": "fixed", "sps": {"param": "sps"}, "offset": {"param": "slot_offset"}},
+    "eq": {
+      "sync": "equalize",
+      "method": "mlse",
+      "layout": "gsm/normal_burst",
+      "args": {"tsc": 0},
+      "constellation": "bpsk",
+      "channel": 5,
+      "pre": 2,
+      "alone": true
+    }
+  },
+  "steps": {
+    "slots": {
+      "take": {"tch": {"$use": "burst"}, "sacch": {"$use": "burst"}},
       "select": {
-        "sch": {"step": "fs", "when": "since == 0"},
-        "tch": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"}
+        "tch": {"step": "slots", "when": "t2 % 13 != 12", "start": "t2 % 13 % 4 == 0"},
+        "sacch": {"step": "slots", "when": "sacch", "start": "sacch_start"}
+      },
+      "counters": {
+        "fn": {"values": {"tn": {"param": "timeslot"}}},
+        "sacch": "t2 == 12 + 13*(tn % 2)",
+        "sacch_start": "fn % 104 == 12 + 13*tn"
       },
       "branches": {
-        "sch": [
-          {"sync": "timing", "id": "sch_pick", "method": "fixed", "sps": {"param": "sps"}},
-          {
-            "sync": "equalize",
-            "id": "sch_eq",
-            "method": "mlse",
-            "layout": "gsm/sync_burst",
-            "constellation": "bpsk",
-            "channel": 5,
-            "pre": 2,
-            "alone": true
-          },
-          {"code": "block", "id": "sch_code", "name": "uep/gsm_sch"},
-          {"link": "header", "id": "sch", "name": "gsm_sch"}
-        ],
         "tch": [
-          {"sync": "timing", "id": "tch_pick", "method": "fixed", "sps": {"param": "sps"}},
-          {
-            "sync": "equalize",
-            "id": "tch_eq",
-            "method": "mlse",
-            "layout": "gsm/normal_burst",
-            "args": {"tsc": 0},
-            "constellation": "bpsk",
-            "channel": 5,
-            "pre": 2,
-            "alone": true
-          },
+          {"$use": "pick", "id": "tch_pick"},
+          {"$use": "eq", "id": "tch_eq"},
           {"code": "interleave", "id": "diagonal", "name": "forney/gsm_tch_fs"},
-          {"code": "interleave", "id": "deinterleave", "name": "block/gsm_burst4"},
-          {"code": "block", "id": "code", "name": "concat/gsm_tch_fs"},
+          {"code": "interleave", "id": "tch_deinterleave", "name": "block/gsm_burst4"},
+          {"code": "block", "id": "tch_code", "name": "concat/gsm_tch_fs"},
           {"code": "interleave", "id": "reorder", "name": "block/gsm_tch_fs_reorder"},
           {"link": "header", "id": "speech", "name": "gsm_tch_fs"}
+        ],
+        "sacch": [
+          {"$use": "pick", "id": "sacch_pick"},
+          {"$use": "eq", "id": "sacch_eq"},
+          {"code": "interleave", "id": "sacch_deinterleave", "name": "block/gsm_burst4"},
+          {"code": "block", "id": "sacch_code", "name": "uep/gsm_xcch"},
+          {"link": "header", "id": "sacch", "name": "gsm_xcch"}
         ]
       }
     }
-  ],
-  "controls": {"fs": {"drive": {"slots": {"frame": "frame"}}}, "sch": {"drive": {"tch_eq": {"args.tsc": "bcc"}}}}
+  },
+  "idle": {
+    "branch": "tch",
+    "unit": {"bits": 210},
+    "comment": "at the end, speech frames of zeros until the last block's second half is out (block diagonal)"
+  },
+  "controls": {"sch": {"drive": {"tch_eq": {"args.tsc": "bcc"}, "sacch_eq": {"args.tsc": "bcc"}}}},
+  "loopback": {
+    "params": {"slots": "integer"},
+    "plan": {"ccch": 184, "tch": 210, "sacch": 184},
+    "frames": 208,
+    "comment": "two 104-multiframes of whole-symbol slots"
+  }
 }

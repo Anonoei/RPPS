@@ -50,3 +50,21 @@ def test_hdlc_bad_fcs_flagged(name, rng):
     got, aborts = h.deframe(bits)
     assert list(status) == [0 if ok else -1 for _, ok in got]
     assert sum(ok for _, ok in got) < len(frames) and ((status < 0).sum() + aborts) >= 1
+
+@pytest.mark.parametrize("name", ["hdlc_nrzi", "kiss"])
+def test_lead_flags_go_before_a_streams_first_frame_only(name, rng):
+    """`lead` (a TNC's TXDELAY): that many more flags before the first frame of a stream, none before the next ones"""
+    pk = [bytes(rng.integers(0, 256, n).astype(np.uint8)) for n in (20, 33)]
+    def sent(lead):
+        fr, ctx, bits = rp.link.load(f"frame/{name}"), None, []
+        fr.lead = lead
+        for p in pk:
+            o = (rp.Data(p) if ctx is None else rp.Data(p, ctx=ctx)) * fr
+            ctx = o.ctx
+            bits.append(np.asarray(o.data))
+        return bits
+    plain, led = sent(0), sent(30)
+    assert len(led[0]) == len(plain[0]) + 30*8 and np.array_equal(led[1], plain[1])
+    fr = rp.link.load(f"frame/{name}")
+    assert np.array_equal(hard(as_data_bits(np.concatenate(led), flush=True) / fr),
+                          np.unpackbits(np.frombuffer(b"".join(pk), np.uint8)).astype(bool))

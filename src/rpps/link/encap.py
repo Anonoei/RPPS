@@ -114,7 +114,8 @@ class Frame(Encap):
     """Framing (HDLC: bit stuffing; bytes: byte stuffing, SLIP / KISS / PPP) defined by config; the FCS is another config,
     `fcs`, from config/crc
 
-    As an operator: `packet * frame` gives one frame's bits (flags, stuffing, FCS) per call; `bits / frame` the payload bits of
+    As an operator: `packet * frame` gives one frame's bits (flags, stuffing, FCS) per call, `lead` more flags before a
+    stream's first; `bits / frame` the payload bits of
     the frames whose FCS checks out, however the stream is cut (an open frame waits for its closing flag in the next block)
 
     Receiving, each good frame's payload starts with a publication, {"frame": where the frame starts, "frame_bits": its
@@ -124,6 +125,7 @@ class Frame(Encap):
     EMITS = True # Every frame, good or not, is a message (rpps.profile.message)
     payload_schema = None # "payload_fields": what a good frame's payload says, in its message (rpps.link.fields)
     check_name = None # The FCS's definition (Message.check)
+    lead = 0 # Transmitting, flags before a stream's first frame (a TNC's TXDELAY: the receiver's timing settles on them)
 
     def _block(self, enc):
         return 8 if enc else 1
@@ -132,7 +134,9 @@ class Frame(Encap):
         if enc:
             if not len(x):
                 return np.zeros(0, dtype=bool), None
-            return coder.encode([np.packbits(np.asarray(x, dtype=np.uint8)).tobytes()]), None
+            first = not ctx.get((self, "led"))
+            ctx[(self, "led")] = True
+            return coder.encode([np.packbits(np.asarray(x, dtype=np.uint8)).tobytes()], lead=self.lead if first else 0), None
         key = (self, "held")
         prev = ctx.pop(key, np.zeros(0, np.uint8))
         frames = []

@@ -15,7 +15,7 @@ def add_source_args(ap, fs=15.36, seconds=0.6, gain=0.45, freq_required=True):
 
 def source(a, file=None):
     """A source with `peek` from the parsed arguments: the file (`file` overrides --file), else `seconds` of the radio
-    (radio_io: $RPPS_RADIO, PYSDRLIB_REMOTE) captured into memory with its receive context"""
+    (radio_io: $PYSDRLIB_RADIO) captured into memory with its receive context"""
     import rpps as rp
     Fs, cf = a.fs*1e6, (a.freq or 0.0)*1e6
     path = file or a.file
@@ -25,7 +25,7 @@ def source(a, file=None):
             return rp.source.SigMF(path)
         return rp.source.File(rp.source.formats.of(path, a.fmt).name, path, Fs=Fs, cf=cf)
     import radio_io
-    dev = radio_io.device()
+    dev = radio_io.device(want={"freq": cf, "rate": Fs})
     try:
         live = rp.source.Device(dev, cf=cf, Fs=Fs, rx_gain=a.gain)
         return rp.source.Memory.capture(live, int(a.seconds*Fs), skip=int(0.45*Fs)) # (a retuned radio delivers the old frequency a while)

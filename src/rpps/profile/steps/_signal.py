@@ -1,4 +1,4 @@
-"""signal steps (receive only, but a known rotation: shift by `cycles`)"""
+"""signal steps (receive only, but a known rotation, shift by `cycles`, and a subcarrier's phase modulation)"""
 from ... import _config
 from ...errors import ConfigError
 from ._core import STAGE, register_step, _one, _need, _given, declare_steps
@@ -39,6 +39,15 @@ def _shift(kind, spec, rep, ctx):
         c = spec["cycles"]
         return [(STAGE, signal.filters.ShiftFreqIdx(c, phase))], [(STAGE, signal.filters.ShiftFreqIdx(-c, -phase))], rep
     return [(STAGE, signal.filters.ShiftFreq(spec["freq"], phase))], [], rep
+
+@register_step("signal", "subcarrier")
+def _subcarrier(kind, spec, rep, ctx):
+    """A sine subcarrier phase modulating the carrier (PCM/PSK/PM): receiving, its upper sideband shifted to 0 (a
+    lowpass after it keeps the data); transmitting, the data (real NRZ) on the subcarrier at `index` radians peak"""
+    from ... import signal
+    f, phase = _need(spec, "freq", "signal subcarrier"), spec.get("phase", 0.0)
+    return ([(STAGE, signal.filters.ShiftFreq(-f, -phase))],
+            [(STAGE, signal.Subcarrier(f, spec.get("index", 1.0), phase))], rep)
 
 @register_step("signal", "conjugate")
 @_one
@@ -93,6 +102,8 @@ declare_steps("signal",
     "oversample": "float output rate, in widths"},
     shift={"freq": "float frequency shift [Hz] (or cycles)", "cycles": "float turns a sample (or freq): transmitted too",
            "phase": "float turns at the first sample"},
+    subcarrier={"freq": "float! the subcarrier [Hz]", "index": "float transmitting: the peak phase deviation [rad]",
+                "phase": "float the subcarrier's turns at the first sample"},
     conjugate={},
     dc_block={"r": "float the pole's radius"},
     deemphasis={"tau": "float time constant [s]"})

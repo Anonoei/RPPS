@@ -175,7 +175,7 @@ def main(argv=None):
     ap.add_argument("--min-metric", type=float, default=0.3, help="A PSS group's mean metric to decode (noise stays ~0.15)")
     a = ap.parse_args(argv)
     fs = a.fs*1e6
-    x = capture_file.load(a.path, a.seconds, fs, fmt={"cs16": "ci16t", None: None}.get(a.format, a.format))
+    x = capture_file.load(a.path, a.seconds, fs, fmt={"cs16": "ci16", None: None}.get(a.format, a.format))
     print(f"{a.path}: {len(x)/fs:.3f} s at {a.fs} MS/s")
     found = 0
     for c in (mhz_span(v)*1e6 for v in a.centres.split(",")):

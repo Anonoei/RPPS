@@ -14,7 +14,7 @@ class Known(Stage):
 
     With a matched filter fused in (`fuse`, which a profile does for the filter just before it) the filter is evaluated only at
     those instants, a dot product of its taps with the signal per symbol: `sps` times less work than filtering every sample and
-    keeping every `sps`-th, the same symbols. The estimators that need the filter's output at every sample (Oerder & Meyr) have
+    keeping every `sps`-th, the same symbols (and, as Matched, the filter's delay at the stream's end). The estimators that need the filter's output at every sample (Oerder & Meyr) have
     nothing to fuse
 
     anchor: the name of a preamble (rpps.sync.Preamble) in the stream's estimates: the grid starts at its first symbol's
@@ -38,6 +38,8 @@ class Known(Stage):
 
     def step(self, samples, st, meta):
         sps = int(self.sps or meta.isps)
+        if meta.flush and st.taps is not None: # (a fused matched filter gives its delay at the end, as Matched does)
+            samples = np.concatenate((samples, np.zeros((len(st.taps) - 1)//2, np.asarray(samples).dtype)))
         delay = meta.delay + (0.0 if st.taps is None else (len(st.taps) - 1)/2/meta.Fs) # (the filter's group delay)
         if st.next is None and self.anchor is not None:
             est = meta.stream.est.get(self.anchor) or {}

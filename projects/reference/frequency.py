@@ -1,6 +1,6 @@
 """Measure a receiver's own errors from signals of known frequency or rate: its reference (ppm) and an LNB's LO
 
-    python projects/reference/frequency.py --freq 751M --fs 15.36M                 # the radio (RPPS_RADIO, PYSDRLIB_REMOTE)
+    python projects/reference/frequency.py --freq 751M --fs 15.36M                 # the radio (PYSDRLIB_RADIO)
     python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36M --freq 751M
 
 Prints what it measured and where pysdrlib keeps it: a radio's `"ppm"` and `"ppm_accuracy"` in its frontends file entry

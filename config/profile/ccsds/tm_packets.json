@@ -64,5 +64,5 @@
       "fields": ["channel", "apid", "seq_count"]
     }
   },
-  "loopback": {"bytes": 3000}
+  "loopback": {"data": "space", "bytes": 3000}
 }

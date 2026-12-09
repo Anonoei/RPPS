@@ -27,6 +27,8 @@ from ..base.control import of, anchor
 from . import types as types
 
 
+_KEEP = object() # control(): the definition left as it is
+
 class Decision(Enum):
     """Coding decision type: does the decoder get hard bits or LLRs"""
     HARD = 0
@@ -85,22 +87,28 @@ class Coding(base.rpps.Pipe):
 
     # ---- header-driven control (rpps.profile.control): which definition this is, changed at a frame boundary
 
-    CONTROLS = {"name": "live"} # Block codes and block interleavers; a code with memory restarts (Convolutional, Forney)
+    CONTROLS = {"name": "live", "frame": "live"} # Block codes and block interleavers; a code with memory restarts
     folder = None # The definition kind it was loaded from ("block", "interleave"): what `control(name=...)` loads
 
-    def control(self, name):
+    def control(self, name=_KEEP, frame=None):
         """Become another definition of the same kind (`name`: "ldpc/dvbs2_64800_3_5"), or nothing at all (None: the
         bits pass as they are, an interleaver a modulation does not use). Applied between codewords, it keeps nothing
-        of the old code; a profile applies it where a header says the new code starts"""
-        if name is None:
-            self.encoder = self.decoder = None
-        else:
-            new = cached(f"{self.folder or type(self).__name__.lower()}/{name}", **self.load_args)
-            self.encoder, self.decoder = new.encoder, new.decoder
-        self.name = name or "none"
+        of the old code; a profile applies it where a header says the new code starts.
+        frame (transmit): a frame of this many bits starts here; where it ends, its last codeword is completed with the
+        definition's `fill` (zeros without one) and sent, not held for the next frame"""
+        if name is not _KEEP:
+            if name is None:
+                self.encoder = self.decoder = None
+            else:
+                new = cached(f"{self.folder or type(self).__name__.lower()}/{name}", **self.load_args)
+                self.encoder, self.decoder = new.encoder, new.decoder
+            self.name = name or "none"
+        if frame is not None:
+            self._frame_bits = int(frame)
         self._restart = True # A frame starts here: a codeword never spans two
 
     _restart = False
+    _frame_bits = None # (a frame's length a control gave, until the frame starts: then the stream's)
     load_args = {} # The arguments its definitions are loaded with (a profile step's "args")
 
     def batch_key(self, n):
@@ -138,6 +146,23 @@ class Coding(base.rpps.Pipe):
             of(data.meta.stream).reports.append({"what": "cut short", "step": str(self.name), "items": int(len(held)),
                                                  "at": int(data.meta.pos)})
         anchor(data.meta, self, data.meta.pos, 0) # The frame's first item is where the output goes on from
+        if enc and self._frame_bits is not None: # (its length, so its end is filled)
+            ctx[(self, "left")], self._frame_bits = self._frame_bits, None
+
+    def _frame_end(self, ctx, x, block):
+        """Encoding a frame of known length: whole codewords of x, the frame's last completed with the fill where it ends"""
+        left = ctx.get((self, "left"))
+        if left is None or len(x) < left:
+            if left is not None:
+                ctx[(self, "left")] = left - len(x)
+            return align(ctx, (self, True), x, block, pad=True, log=self.log)
+        del ctx[(self, "left")]
+        held = ctx.pop((self, True), None)
+        head = x[:left] if held is None else np.concatenate((held, x[:left]))
+        n = -len(head) % block
+        fill = getattr(self.encoder, "fill", None)
+        head = np.concatenate((head, np.resize(np.asarray(fill, x.dtype), n) if fill and n else np.zeros(n, x.dtype)))
+        return np.concatenate((head, align(ctx, (self, True), x[left:], block, pad=True, log=self.log)))
 
     def pos_rate(self, decode):
         """Output bits per input bit (rpps.profile positions)"""
@@ -164,7 +189,10 @@ class Coding(base.rpps.Pipe):
             x = data.bits()
         ctx = dict(data.ctx)
         self._frame_start(data, ctx, enc)
-        x = align(ctx, (self, enc), x, self._block(enc), pad=enc, log=self.log)
+        if enc:
+            x = self._frame_end(ctx, np.asarray(x), self._block(enc))
+        else:
+            x = align(ctx, (self, enc), x, self._block(enc), pad=enc, log=self.log)
         y, errs = self._process(self.encoder if enc else self.decoder, x, ctx, enc)
         rep = self.ENCODE_GIVES if enc else self.DECODE_GIVES
         if np.asarray(y).dtype.kind == "f": # Soft values that went through (an interleaver): still LLRs
@@ -431,6 +459,8 @@ class Block(Coding):
             keys["extend"] = True
         if keys:
             enc, dec = arranged(log, enc, **keys), arranged(log, enc, dec=dec, **keys)
+        if obj.get("fill") is not None: # (the bits completing a frame's last codeword, from its first fill bit on)
+            enc.fill = [int(b) for b in obj["fill"]]
         out = _impl(Block, name)(enc, dec)
         out.folder = "block"
         return out
@@ -657,6 +687,13 @@ class Interleaver(Coding):
             out.CONTROLS = {"name": "restart"} # What it carries (delay lines, a block count) is the old one's
             out.SCOPE = STREAM
         return out
+
+    @property
+    def held_bits(self):
+        """Bits a transmitter sends after its data for the last of it to come out of the deinterleaver: a Forney
+        interleaver's delay (a block one's blocks are whole)"""
+        delay = getattr(self.encoder, "delay", None)
+        return 0 if delay is None else int(delay)*int(self.encoder.symbol)
 
     def pos_rate(self, decode):
         sent = getattr(self.encoder, "coded_bits", None) # (a padded block: longer sent than interleaved)

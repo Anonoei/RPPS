@@ -17,11 +17,30 @@ def _pulse(name):
     kind = _config.read(f).get("kind", "symbol")
     return (lambda: signal.filters.load(f"pulse/{name}")), kind
 
+def _squelch(given):
+    """The noise squelch an fm step's "squelch" asks for, right at the discriminator (where its noise is): true, or
+    rpps.sync.NoiseSquelch's settings"""
+    from ... import sync
+    if not given:
+        return []
+    if given is not True and not isinstance(given, dict):
+        raise ConfigError(f"wave fm: \"squelch\" is true or {{cutoff, threshold_db, hysteresis_db, span}}, not {given!r}")
+    args = {} if given is True else dict(given)
+    if bad := sorted(set(args) - {"cutoff", "threshold_db", "hysteresis_db", "span"}):
+        raise ConfigError(f"wave fm: \"squelch\" takes cutoff, threshold_db, hysteresis_db and span, not {bad}")
+    return [(STAGE, sync.NoiseSquelch(**args))]
+
 def _wave(kind, spec, rep, ctx):
     from ... import wave, signal
     sps = spec.get("sps", ctx["params"].get("sps")) if kind in ("shape", "fm") else None
     if kind == "shape":
-        make, pulse_kind = _pulse(_need(spec, "pulse", "wave shape"))
+        if ("pulse" in spec) == ("filter" in spec):
+            raise ConfigError("wave shape: a \"pulse\" (config/pulse) or a \"filter\" (a filter definition's taps at the "
+                              "samples a symbol: a standard's baseband filter), one of the two")
+        if "filter" in spec:
+            make, pulse_kind = (lambda: signal.filters.load(spec["filter"])), "symbol"
+        else:
+            make, pulse_kind = _pulse(spec["pulse"])
         sent = _pulse(spec["tx_pulse"])[0] if spec.get("tx_pulse") else make # (a transmit filter of its own: NXDN's)
         tx = [(STAGE, wave.Shape(int(_need({"sps": sps}, "sps", "wave shape")), sent(), spec.get("held", False)))]
         rx = [(STAGE, wave.Matched(make()))] if pulse_kind == "symbol" else [] # (a frequency pulse has no matched filter)
@@ -30,12 +49,13 @@ def _wave(kind, spec, rep, ctx):
         d = spec.get("delay", 0.5)
         return [(STAGE, wave.Stagger("i", d))], [(STAGE, wave.Stagger("q", d))], Rep.SAMPLES
     if kind == "fm":
+        squelch = _squelch(spec.get("squelch"))
         if "deviation" in spec: # Analog: the levels in, the levels out (audio), nothing per symbol
             dev = spec["deviation"]
-            return [(STAGE, wave.FMDemod(deviation=dev))], [(STAGE, wave.FM(deviation=dev))], Rep.SAMPLES
+            return [(STAGE, wave.FMDemod(deviation=dev)), *squelch], [(STAGE, wave.FM(deviation=dev))], Rep.SAMPLES
         h, step = _need(spec, "h", "wave fm"), spec.get("step", 2.0)
         sps = _need({"sps": sps}, "sps", "wave fm")
-        rx = [(STAGE, wave.FMDemod(wave.fm_gain(h, sps, step))),
+        rx = [(STAGE, wave.FMDemod(wave.fm_gain(h, sps, step))), *squelch,
               (STAGE, wave.Matched(signal.filters.ShapingRect(int(sps), int(sps), 1/int(sps)), unit=False))] # (integrate over the symbol)
         return rx, [(STAGE, wave.FM(h, step))], Rep.SAMPLES
     if kind == "am": # The envelope: on transmit the levels through their pulse are the envelope already
@@ -203,7 +223,11 @@ def _code(kind, spec, rep, ctx):
         return _pair(make(), make(), Rep.DATA)
     if kind == "marker":
         word, bits, order = _word(spec, "code marker")
-        make = lambda: code.Marker(word, bits, spec.get("length"), order, spec.get("restore", False))
+        tail = None
+        if spec.get("tail") is not None:
+            from ...sequence.word import word_bits
+            tail = word_bits(*_word(spec["tail"], "code marker tail"))
+        make = lambda: code.Marker(word, bits, spec.get("length"), order, spec.get("restore", False), tail)
         return _pair(make(), make(), Rep.DATA)
     if kind == "surround": # Transmit only: a preamble before the first frame, an end word after the last (rpps.code.surround)
         from ...sequence.word import word_bits
@@ -253,6 +277,8 @@ def _link(kind, spec, rep, ctx):
                 if not op.framed:
                     raise ConfigError(f"link header {name}: `length` is a framed header's frame length")
                 op.length = int(spec["length"])
+            if kind == "frame" and spec.get("lead"): # Transmitting, flags before the first frame
+                op.lead = int(np.ceil(float(spec["lead"])))
             if kind == "header" and spec.get("publish"): # (what more it publishes: rpps.link.header)
                 op.publish_also(spec["publish"])
             return op
@@ -301,12 +327,14 @@ def _whole(module, keys):
     return {k: f"any see rpps.link.{module}" for k in sorted(keys - {"link", "id", "comment"})}
 
 declare_steps("wave",
-    shape={"pulse": "str! the pulse definition (config/pulse)", "sps": SPS,
+    shape={"pulse": "str the pulse definition (config/pulse)",
+    "filter": "str or a filter definition's taps at the samples a symbol (a standard's baseband filter)", "sps": SPS,
     "held": "bool transmit: a held level comes out as it is (a symbol pulse before FM)",
     "tx_pulse": "str transmit: this pulse instead (one that makes up for the receiver's, NXDN's x / sin x)"},
     stagger={"delay": "float Q's delay in symbols"},
     fm={"h": "float modulation index (FSK; or deviation)", "sps": SPS, "step": "float the levels' spacing",
-    "deviation": "float analog FM's deviation [Hz]"},
+    "deviation": "float analog FM's deviation [Hz]",
+    "squelch": "bool|dict receive: zeros while the discriminator gives noise (rpps.sync.NoiseSquelch; its settings)"},
     am={"alpha": "float the carrier mean's tracking rate (null keeps the mean)"},
     ssb={"bw": "float audio bandwidth [Hz]", "sideband": "str{usb,lsb} which", "taps": "int the filter's length"},
     ofdm={"map": "str|dict a resource map's time structure", "args": ARGS, "n_fft": "int FFT size (without a map)",
@@ -357,13 +385,14 @@ declare_steps("code",
     uncoded={},
     line={"name": "str! invert, nrzi, nrzm, manchester, thomas..."},
     marker={"sequence": "str the word (or word, bits)", "word": "int|str the word inline", "bits": "int its length",
-    "order": "str{msb,lsb} bit order", "length": "int bits a frame", "restore": "any put back the word not sent"},
+    "order": "str{msb,lsb} bit order", "length": "int bits a frame", "restore": "any put back the word not sent",
+    "tail": "dict transmitting, a word after each frame ({\"word\", \"bits\"}: the CLTU tail sequence)"},
     surround={"lead": "dict transmit: a word before the first frame (word, bits or sequence; repeat)",
     "tail": "dict transmit: a word after the last (word, bits or sequence; repeat)"})
 
 declare_steps("link",
     crc={**_LINK, "scramble": "str a scrambler taken off after the check"},
-    frame=_LINK,
+    frame={**_LINK, "lead": "int|float transmit: flags before a stream's first frame (a TNC's TXDELAY; rounded up)"},
     compression=_LINK,
     header={**_LINK, "select": "dict only frames with these field values", "where": "str only frames this holds for",
     "values": "dict constants `where` names", "length": "int a framed header's frame length",

@@ -23,9 +23,12 @@ rpps.profile.units (frames cut into messages), rpps.profile.blocks (blocks cut a
 """
 import copy
 
+import numpy as np
+
 from .. import events
 from ..errors import ConfigError
 from ..base.rpps import FLUSH
+from ..base import dtype
 from . import blocks
 from . import control as _ctl
 from .changes import ChangeControl
@@ -222,6 +225,11 @@ class Runner(ChangeControl, Rerun, Reporting):
 
     def _call(self, data, fields=None):
         self._calls += 1
+        if self.direction == "tx" and data.DT == dtype.BYTES: # Bits from here on: a frame's items and every position
+            meta = data.meta.fork() # are in bits, whatever a call gave (a link step counts its input in bits)
+            meta.pos = data.meta.pos*8 # (Fs stays: a transmitter's input rate is its bits', bytes given or bits)
+            data = data.derive(np.unpackbits(np.asarray(data.data, np.uint8)).astype(bool), data.CAT, dtype.BITS, ctx=data.ctx,
+                               meta=meta, rep=data.REP)
         self._stream = data.meta.stream
         self._input = (data.meta.Fs or 1.0, data.meta.cf)
         self._forget()

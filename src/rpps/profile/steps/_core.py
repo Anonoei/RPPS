@@ -229,6 +229,7 @@ _SYNC_DEFAULTS = {
     "puncture": {"method": "reencode"},
     "pilots": {"method": "ls"},
     "agc": {"method": "agc"},
+    "squelch": {"method": "power"},
     "frame": {"method": "preamble"},
     "equalize": {"method": "ls"},        # first class: block least squares per window
     "delimit": {"method": "word"},

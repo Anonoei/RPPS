@@ -226,7 +226,7 @@ def test_dvbs_rate_measured_then_decoded():
     good = [m for m in msgs if m.crc_ok and m.kind == "packet"]
     assert len(good) >= len(pk) - 40
     rows = {r.tobytes() for r in pk}
-    assert all(m.payload in rows for m in good[1:])
+    assert all(m.payload in rows for m in good[1:] if m.fields["pid"] != 0x1FFF) # (the transmitter's null packets too)
 
 def test_lte_through_a_resampler():
     from support.gridref import lte

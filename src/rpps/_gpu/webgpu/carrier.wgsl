@@ -219,6 +219,11 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
     let start = next*u.W;
     let first_end = (u.group - 1u) - (s.base + next) % u.group;      // lane 0's copy is what counts
     var total = 0u;
+    // (lane 0) a window that failed to acquire before the loop started: out once the next says how, corrected by the
+    // line it acquires or as it came; left last, it is tried again by the next call, as the host holds it
+    var pend_k = 0u;
+    var pend_n = 0u;
+    var fresh = false;
     for (var k = 0u; k < u.K; k++) {
         // is window next + k whole (or, at the end, begun)?
         if (lane == 0u) {
@@ -247,6 +252,8 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
                 }
                 shared_ = vec4<f32>(0.0, s.snap_value + s.snap_rate*(f32(a0) - s.snap_at), s.snap_rate, 0.0);
             }
+            fresh = (s.flags & 1u) == 0u;
+            if (mode == 0u && pend_n != 0u) { total += pend_n; pend_n = 0u; }
             flag = mode;
         }
         let mode = workgroupUniformLoad(&flag);
@@ -313,10 +320,24 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
             var out = vec2<f32>(0.0);
             if ((s.flags & 1u) != 0u) { out = vec2<f32>(s.value + s.rate*(f32(a0) - s.at), s.rate); }
             rec[c*u.K + k] = out;
-            total += n;
+            if (mode == 1u && fresh) {
+                if ((s.flags & 1u) != 0u) { // acquired: the window held too, by the line carried back
+                    if (pend_n != 0u) {
+                        rec[c*u.K + pend_k] = vec2<f32>(s.value + s.rate*(f32(pend_k*u.W + start) - s.at), s.rate);
+                        total += pend_n; pend_n = 0u;
+                    }
+                    total += n;
+                } else {                    // not: the one held goes as it came, this one is held
+                    total += pend_n;
+                    pend_k = k; pend_n = n;
+                }
+            } else {
+                total += n;
+            }
         }
         workgroupBarrier();
     }
+    if (lane == 0u && u.flush != 0u) { total += pend_n; } // (the end: as it came)
     if (lane == 0u && c < u.rows) {
         // the windows done; what lies before the group a long measurement would take goes
         var done_ = 0u;

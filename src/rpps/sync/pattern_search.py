@@ -598,8 +598,8 @@ class PatternSearch(Pipe):
                     continue
             near = dt <= r.near_t and df <= r.near_f
             side = dt < r.guard_t and df < r.guard_f
-            weak, strong = sorted((other, h), key=lambda x: x["power"])
-            if near or side and weak["power"] - 1 < r.ratio*(strong["power"] - 1):
+            weak, strong = sorted((other, h), key=_excess) # (in one unit: windows have levels of their own)
+            if near or side and _excess(weak) < r.ratio*_excess(strong):
                 if weak is h:
                     return
                 if other in st.pending:
@@ -672,6 +672,11 @@ class PatternSearch(Pipe):
             b = _as_symbols(b)
         return b
 
+
+def _excess(h):
+    """A detection's correlation power over the noise, in the noise of all windows' units: its window's level times
+    the power over it (a strong signal raises the level of the windows it fills, so their powers alone don't compare)"""
+    return (h["power"] - 1)*float(h["noise"][0])
 
 def _as_symbols(d):
     """The block as symbols: each sample a chip (rp.symbol.Keying's input)"""

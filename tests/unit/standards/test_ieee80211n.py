@@ -195,7 +195,7 @@ def legacy_fields(cells, nchain, wide=False):
     both = twice if wide else dict
     for d in CSD_LEGACY[nchain - 1]:
         d *= w
-        parts = [ofdm(both({k: v*(1 + 1j)*np.sqrt(13/6) for k, v in STF.items()}), 12*w, 160*w, 0, d, 64*w),
+        parts = [ofdm(both({k: v*(1 + 1j)*np.sqrt(1/2) for k, v in STF.items()}), 12*w, 160*w, 0, d, 64*w),
                  ofdm(both({k: LTF[k + 26] for k in range(-26, 27) if k}), 52*w, 160*w, 32*w, d, 64*w)]
         for p, row in enumerate(cells):
             c = dict(zip(L_DATA, row))
@@ -237,7 +237,7 @@ def burst(psdu, mcs=0, seed=93, ldpc=0, short_gi=0, stbc=0, wide=False, **sig):
         cells = [a, b]
     # L-SIG: 6 Mb/s, a length that covers the PPDU
     nltf = [1, 2, 4, 4][nsts - 1]
-    length = 3*(nsym + nltf + 3) - 3
+    length = 3*(nltf + 3 + (-(-9*nsym//10) if short_gi else nsym)) - 3 # (TXTIME: short GI symbols 3.6 us)
     lsig = [1, 1, 0, 1, 0] + lsb(length, 12)
     lsig += [sum(lsig) & 1] + [0]*6
     f = {"mcs": mcs, "cbw": int(wide), "length": L, "smoothing": 1, "not_sounding": 1, "reserved": 1, "aggregation": 0,
@@ -526,3 +526,38 @@ def test_ieee80211n_any_block_cut(rx):
     key = lambda got: [(m.kind, m.crc_ok, bytes(m.payload) if m.payload is not None else None) for m in got]
     assert key(cut) == key(whole)
     assert [good(whole, k) for k in ("psdu_ldpc", "psdu", "legacy_psdu")] == [body([f]) for f in sent]
+
+# ---- the transmitter
+
+def profile_burst(psdu, wide=False, **fields):
+    """The profile's own transmitter: one burst of an MPDU (less its FCS, which the link adds), the HT-SIG's fields
+    given, the scrambler seeded as burst() seeds it"""
+    tx = rp.profile.load("ieee80211n/ht40_mixed" if wide else "ieee80211n/ht_mixed").tx()
+    bits = np.unpackbits(np.frombuffer(psdu[:-4], np.uint8)).astype(bool)
+    out = [o for o in (tx({"ht": bits}, fields={"htsig": fields, "ht_scr": {"seed": 93}}, rate=40e6 if wide else 20e6),
+                       tx.flush()) if o is not None and len(o.data)]
+    x = np.concatenate([np.asarray(o.data) for o in out])
+    on = np.flatnonzero(x)
+    return x[on[0]:on[-1] + 1]
+
+@pytest.mark.parametrize("wide", [False, True])
+def test_ieee80211n_transmits_one_stream(wide):
+    """tx(): L-STF to the last data symbol as burst() writes them (each field normalized by its own carriers, all by
+    the legacy fields' factor of the profile's transmitters) for every one-stream MCS, both guard intervals, an MPDU
+    alone or in an A-MPDU, 20 and 40 MHz (the legacy fields and HT-SIG on both halves): L-SIG's LENGTH (the burst's
+    TXTIME), HT-SIG's, the service, tail and pad bits made; and received again"""
+    rng = np.random.default_rng(11)
+    gain = np.sqrt(52)/8 # (the legacy fields' 52 carriers of 64, 104 of 128)
+    sent = []
+    for mcs in range(8):
+        for sgi, agg in ((0, 0), (1, 1), (mcs & 1, 1 - (mcs & 1))):
+            f = frame(rng, int(rng.integers(20, 400)))
+            x = profile_burst(f, wide, mcs=mcs, short_gi=sgi, aggregation=agg)
+            want = burst(a_mpdu([f]) if agg else f, mcs, short_gi=sgi, aggregation=agg, wide=wide)[:, 0]
+            assert len(x) == len(want) and np.abs(x/gain - want).max() < 1e-4, (mcs, sgi, agg)
+            sent.append((f, x))
+    got = receive(channel([x[:, None]/gain for _, x in sent[:6]], rng, cfo=120e3/(40e6 if wide else 20e6)), wide=wide)
+    assert good(got, "psdu") == body([f for f, _ in sent[:6]])
+    with pytest.raises(ValueError, match="only receives"):
+        rp.profile.load("ieee80211n/ht_mixed").tx()({"ht_ldpc": np.zeros(80, bool)}, fields={"htsig": {"mcs": 0, "ldpc": 1}},
+                                                    rate=20e6)

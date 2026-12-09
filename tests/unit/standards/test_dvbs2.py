@@ -37,6 +37,13 @@ def test_dvbs2_transmit_frames(s2_signal):
     ntaps = next(s.ntaps for s in o.stream.states.values() if hasattr(s, "ntaps")) # the shaping filter's (its stream state)
     assert len(o) == 4*sum(symbols) + 4*(-(-(ntaps - 1)//4)) # and the last pulses' tail, whole symbols of it
 
+def test_dvbs2_transmit_bytes_frames_each_bbframe(s2_signal):
+    """Bytes given: the frames still fall every DFL bits (and each has its pilots), as with bits"""
+    p, x, o, data, dfl = s2_signal
+    b = p.tx()(rp.Data(np.packbits(data).tobytes(), Fs=1e6, sps=1, flush=True), fields=FRAMES)
+    assert [at for _, _, at in b.stream.control.fields("pls")] == [0, dfl[0], dfl[0] + dfl[1]]
+    assert np.array_equal(b.data, o.data)
+
 def test_dvbs2_vcm_loopback(s2_signal):
     p, x, o, data, dfl = s2_signal
     got, st = s2_receive(p, x, o, noise=0.1) # about 11 dB Es/N0 and a carrier phase

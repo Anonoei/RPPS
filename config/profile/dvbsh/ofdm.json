@@ -14,11 +14,11 @@
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.5, 5.7; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
   "loopback": {
-    "params": {"mode": "1k"},
+    "params": {"mode": "1k", "start": "tps"},
     "branches": {"data": 23936},
     "frames": 2,
     "rate": 1.0,
-    "comment": "16 packets a frame at 1K, the rest of the frame padding"
+    "comment": "16 packets a frame at 1K, the rest of the frame padding; frames found by the TPS, as over the air"
   },
   "params": {
     "mode": {

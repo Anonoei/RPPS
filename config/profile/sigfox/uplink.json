@@ -40,7 +40,13 @@
     },
     {"wave": "shape", "pulse": "rect/symbol", "sps": {"param": "sps"}},
     {"sync": "timing"},
-    {"sync": "carrier", "method": "costas", "order": 2, "bw": 0.2},
+    {
+      "sync": "carrier",
+      "method": "mpower",
+      "order": 2,
+      "min_symbols": 32,
+      "comment": "what the preamble left: block estimation, a window 32 symbols"
+    },
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "nrzi"},
     {"sync": "delimit", "id": "pre", "sequence": "sigfox_ul_preamble", "errors": 2, "keep": true},

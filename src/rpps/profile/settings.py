@@ -21,6 +21,16 @@ class chart_render: # rpps.profile._chart_render, the page's flow chart [px]
 class check: # rpps.profile._check
     BYTES = 4096   # A loopback's data, unless the profile or the caller says
     CHUNK = 64     # Bits of the sent data looked for in what comes out, piece by piece
+    BLOCK = 1 << 22 # Samples a call the plain loopback receives (a long transmission's memory bounded)
+    AIR_LEADS = (0, 1000, 2048, 4096, 10000) # Samples of quiet before the signal, a run each over the air (window grids
+                                             # are often 2048 or 4096: a signal that starts on or just after one)
+    AIR_TAIL = 4096 # Quiet after it (one run ends with the signal instead)
+    AIR_BLOCK = 4096 # Samples a call of the receiver
+    AIR_FREQ = 100e6 # Where the air's receiver is tuned (the transmitter `offset` from it)
+    AIR_STEP = 1 << 22 # Samples written into the air, then heard, at a time (its ring holds 2^24 at most)
+
+class branch_tx: # rpps.profile.branch_tx
+    FLUSH_FRAMES = 4096 # Frames in a row the end tries that place none of what the branches hold before it gives up (and drops them)
 
 class catalogue: # rpps.profile.catalogue
     TOL = 0.05 # A measured rate or width this close (relative) to a profile's agrees: blind estimates are good to a percent or so

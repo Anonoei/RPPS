@@ -554,7 +554,7 @@ def add_identify(sub):
         if action.dest == "file":
             action.help = "a capture, symbols or bits: raw, .npy, or a SigMF recording (or --device)"
         if action.dest == "fmt":
-            action.help = "sample format of a capture, symbols or a tcpiq:// stream, see rp.source.formats.ls() (default: cf32)"
+            action.help = "sample format of a capture, symbols or a tcpiq:// or udpiq:// stream, see rp.source.formats.ls() (default: cf32)"
     p.set_defaults(cf=0.0)
     p.epilog = ("A .json (or -) is a signals file (`rpps survey -o`), filled in; --out keeps each signal's report. "
                 "A radio, --fs or a SigMF recording is a capture (signals); --format is bits; --fmt without --fs is "

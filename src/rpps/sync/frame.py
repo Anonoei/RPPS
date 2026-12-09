@@ -262,11 +262,29 @@ class FrameSync(Stage):
     def new_state(self, meta):
         return SimpleNamespace(buf=np.zeros(0, np.complex128), base=None, searched=None, start=None, phase=0.0, k=0,
                                metric=0.0, p=None, info=None, queue=[], floor=None, last=None, real=None, modulation=None,
-                               est={}, found=0, R=0j, w=None, n=0, sig=None, since=0, top=[])
+                               est={}, found=0, R=0j, w=None, n=0, sig=None, since=0, top=[], loudest=0.0)
 
     @property
     def _plain(self):
         return len(self.pres) == 1 and self.segments == 1 and self.polarity and self.search is None
+
+    def _audible(self, st, peaks, lo, hi):
+        """The peaks whose preamble holds more than `settings.frame.DUST` of the energy of the loudest preamble-long stretch
+        the stream has had (as far as searched): the match is scale-free, so a squelch's zeros, with a filter's rounding
+        in them, would otherwise match as well as a signal"""
+        L, y = self.L, st.buf
+        a, b = max(lo, 0), min(max(hi, lo) + L - 1, len(y))
+        energy = None
+        if b - a >= L:
+            cs = np.concatenate(([0.0], np.cumsum(y[a:b].real**2 + y[a:b].imag**2)))
+            energy = cs[L:] - cs[:-L] # (of the stretch from each index a + j: the peaks' too)
+            st.loudest = max(st.loudest, float(np.max(energy)))
+        floor = settings.frame.DUST*st.loudest
+        def held(i):
+            if energy is not None and 0 <= i - a < len(energy):
+                return float(energy[i - a])
+            return float(np.sum(np.abs(y[i:i + L])**2))
+        return [pk for pk in peaks if held(pk[0]) > floor]
 
     def _peaks(self, y, lo, hi):
         """Preamble starts in y[lo:hi) (indices into y): above threshold and the largest within L, as (index, phase,
@@ -408,6 +426,7 @@ class FrameSync(Stage):
         lo = st.searched - st.base
         hi = len(st.buf) - (L if flush else 2*L) - self.n + 1
         peaks, _ = self._peaks(st.buf, lo, hi)
+        peaks = self._audible(st, peaks, lo, hi)
         st.searched = max(st.searched, st.base + max(hi, lo))
         out, n_out = [], 0
         for i, ph, m, alt, *w in peaks:

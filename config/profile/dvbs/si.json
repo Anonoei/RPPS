@@ -6,10 +6,11 @@
     "PIDs (0x00-0x1F) and on `pids` (the PMTs), each read by header/link/dvb_si:",
     "a message a section, its table by `table_id.name`, its CRC-32 checked (the TDT has none).",
     "Transmitting, a call is a section: its payload, `fields={table_id, ..., \"pid\"}`;",
-    "its loopback gets fewer than all back (the receiver's warm-up and the interleaver's latency)"
+    "its transport packets go among the null packets dvbs/qpsk idles on (\"idle\" \"at\" the transport packets)"
   ],
   "ref": "ETSI EN 300 468 5.1.3, 5.2; ISO/IEC 13818-1 2.4.4",
   "params": {"pids": {"default": [], "comment": "more PIDs to read sections of: the PMTs' (the PAT's programs)"}},
+  "idle": {"at": "tsh"},
   "loopback": {"bytes": 200, "frames": 40, "fields": {"table_id": 66, "pid": 17}},
   "steps": {
     "frames": {"publish": true},

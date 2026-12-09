@@ -7,6 +7,31 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- RPPS needs pysdrlib 0.9.0. Format names are pysdrlib's common ones: `ci8`, `ci16`, `ci32`, `cu8` (not `ci8t`, `ci16t`,
+  `ci32t`, `cui8`), from `pysdrlib.Formats` (`rp.source.formats` keeps no names of its own).
+- `rp.source.Socket` is gone: raw I/Q in UDP datagrams is a radio, `rp.source.Device("udpiq://:5004", sample_format=...)`
+  (pysdrlib's udpiq; a stream that stops is a read's `timeout`).
+- `rp.source.Device` and `DeviceSink` open a driver name, target or stream as pysdrlib's options do
+  (`pysdrlib.options.request`), when made: such a device is closed by `close()` or when it is lost, not when its blocks end.
+- The commands' `--device` takes pysdrlib's options (`--remote`, `--serial`, `--label`, `--init`, `--arg`; "host/": the
+  server picks a radio that can tune and sample as asked) and udpiq:// streams; `rpps tx --device` too.
+- projects/: `RPPS_RADIO`, `PYSDRLIB_REMOTE`, `RPPS_CHANNELS` and `RPPS_ANTENNA` are gone: `--radio` and pysdrlib's
+  options, else `PYSDRLIB_RADIO` (`host/` for a server's choice) or `PYSDRLIB_SERVERS`; `--rx-channels 2` for two
+  receive channels, each one's port picked by pysdrlib by the frequency.
+- `dvbs/qpsk` (and the profiles extending it) transmitting is a running transmitter's: the output starts after a warm-up
+  of MPEG null packets (the interleaver full of them) on an energy dispersal group, and ends on a whole group after the
+  interleaver has given out the last data (`"idle"`); every packet sent comes back. Its data is whole transport packets.
+- `dvbt/native` transmitting ends as a running transmitter does: MPEG null packets after the data until the outer
+  interleaver has given it all out, on a whole group of 8; every packet sent comes back (the last 11 stayed in the
+  interleaver before). Its data is whole transport packets.
+- `header/acars` reads its text as the payload, the characters up to and with the suffix (ETX or ETB), not as fields
+  `t0` to `t221`; its check is the frame's FCS. `acars/vhf` transmitting takes the header's characters as fields (their
+  parity bits set) and the text as data (ETX added unless it ends with ETX or ETB), and sends DEL after the BCS itself.
+- `header/gps_lnav_subframe`'s payload is 190 bits: word 10's last two are its parity's (IS-GPS-200 20.3.5.2), not
+  data; `gps/lnav` and `gps/l1ca` transmit 190 bits a subframe.
+- `ccsds/tc`, `tc_clear` transmitting is PLOP-2 (CCSDS 231.0-B-4 7.5): the acquisition sequence (`acquisition` octets),
+  then each frame's CLTU with its tail sequence and an idle octet; a frame's last codeword is completed with the fill
+  pattern (alternating from a 0), not zeros.
 - `atsc/8vsb` transmitting: the output starts after a warm-up (the interleaver filled with null packets, that output
   dropped) and ends on a whole field of null packets, as a continuous transmitter's would.
 - `header/uat_basic`, `uat_long`: the bytes after the address are the payload, not a `data` field.
@@ -23,19 +48,54 @@ what to use instead.
 - Branch steps describe the whole frame, and transmit with no `"tx"`: a branch transmitter's `"tx"` `"fill"` is the
   branch step's `"known"` (its sync word may be `{"step": id}`, the frame sync's word for the frame), and branches only
   a transmitter sends are ordinary branches the step's `"transmit_only"` names. The branch profiles that can't transmit
-  yet say so (`"receive_only"`: OFDM training and reference signals, 802.11n/ac/ax/be training fields, GSM traffic
-  timeslots alone).
+  yet say so (`"receive_only"`: OFDM training and reference signals, 802.11n/ac/ax/be training fields).
+- `gsm/tch_fs` is `gsm/downlink` with a traffic timeslot (`extends`): its params, the broadcast carrier's steps, and the
+  SACCH's blocks as `sacch` messages (`header/gsm_xcch`).
 - `gsm/downlink` receiving: a control block's 23 octets are the `block` message's payload (`header/gsm_xcch`, its Fire
   code an FCS), not an `l2` field.
 
 ### Added
+- `sync frame` takes a `pilot` for its transmit side: the pilot its frames are found by, added beside the channel
+  (`rp.sync.PilotTx`; a `Pilot` may be complex, a quadrature PN pair, with a `gain`; a profile's `pilot` says
+  `level_db`, its power over the channel's). `wave shape` takes a `filter` in place of a `pulse`: a standard's baseband
+  filter given as taps (`cdma2000/sync` uses its own, so its transmit side upsamples). `cdma2000/sync` transmits its pilot and the Sync Channel's chips; it stays receive only until the
+  start-of-message bits and capsules on superframes are built.
+- `rpps check --loopback`: `"data": "space"` sends CCSDS space packets (whole primary headers); `ccsds/tm_packets`,
+  `aos_packets` and the GOES and Meteor profiles extending it loop them back whole (13 of 13 packets, every piece).
+- A link header's payload may end at a unit (`"payload": {"until": "c == 3 or c == 23", "max": 222, "unit": 8,
+  "parity": "odd", "end": 3}`): units read until the expression holds, each with a parity bit set transmitting (and
+  counted where it disagrees receiving, `parity_failed`), and `"end"` added where the payload does not end itself;
+  `"postamble"`: known bits after the FCS. `acars/vhf` round-trips its own transmission (it gave none back before).
+- The `link frame` step's `lead`: transmitting, flags before a stream's first frame (a TNC's TXDELAY); `ax25/afsk1200`
+  and `ax25/g3ruh9600` send `txdelay` (0.3 s, Dire Wolf's default) of them, so the first frame comes back too.
+- A profile's `"idle"` takes `"at"`: the step whose transmit output its units are; the steps from it on make them of
+  the data, and the filler goes in after them (`dvbs/si`: sections in transport packets among null packets).
+- A branch profile's `"idle"` (`{"branch", "unit"}`): at the end, filler units go into that branch until its
+  interleaver has given out the data (`Interleaver.held_bits`); `dvbsh/tdm` ends on null transport packets once its
+  time interleaver drains, and every packet sent comes back.
+- `rpps.sync.NoiseSquelch`: zeros while an FM discriminator gives noise (its power above the signal's band, over a span
+  centred on each sample, so a transmission is kept whole, the noise beside it cut to within half a symbol); a
+  profile's `squelch` sync step takes a method (`power`, the default: `rpps.sync.Squelch`; `noise`), and the `fm` wave
+  step's `"squelch"` (true or its settings) puts it right after the discriminator.
+- `rpps check --air` (`rp.profile.check(..., air={})`): the loopback also through a pysdrlib air, after quiet of
+  several lengths and once ending with the signal, read in blocks, with noise (`--snr`) and a frequency offset
+  (`--offset`); a run that finds less than the plain loopback is a warning.
+- The `signal subcarrier` step (`rpps.signal.Subcarrier`): receiving, a subcarrier's upper sideband shifted to 0;
+  transmitting, the data on a sine subcarrier phase modulating the carrier (PCM/PSK/PM) at `index` radians.
+  `ccsds/tc_pm` transmits, checked against PLOP-2's bits written from CCSDS 231.0-B-4.
+- `code marker`'s `tail`: a word after each frame of no fixed length (the CLTU tail sequence).
+- Block codes: a `frame` control (transmitting, the frame's length: its last codeword is completed where it ends) and
+  the definition key `fill` (the bits that complete it, repeated; zeros without it).
 - Profiles: `"receive_only"`, why a profile has no transmit side (`tx()` refuses, saying it; `rpps check` shows it), set on
-  those whose transmitter would not be a real one's (`cdma2000/sync`, `ccsds/tc_pm`, `lora/explicit`, `tetra/downlink_sync`,
-  `umts/pccpch`, `gps/l2c`, `gps/l5`, `gps/l1c`, `dvbsh/tdm_auto`, `p25/channel`, `dvbrcs2/forward`).
+  those whose transmitter would not be a real one's (`cdma2000/sync`, `lora/explicit`, `tetra/downlink_sync`,
+  `umts/pccpch`, `gps/l1c`, `dvbsh/tdm_auto`, `p25/channel`, `dvbrcs2/forward`).
 - Profiles: `"idle"`, a continuous transmitter's filler (`rpps.profile.idle`): units of null packets warm it up (their output
   dropped), pad its end to a whole frame, and `tx.idle(n)` sends n of them. `atsc/8vsb` has it.
 - `rpps.sync.FollowTx`: a `follow` step transmits, each value times a period of its code (`gps/l1ca` sends the C/A signal,
   checked sample by sample against IS-GPS-200).
+- `rpps.sync.Pilot`: a `follow` step's `"pilot"`, a code with no data sent beside the spread data, in quadrature or in
+  alternate chips. `gps/l2c` (the CL code between the CM chips) and `gps/l5` (the Q5 code times NH20) transmit, checked
+  against IS-GPS-200 3.2.3 and IS-GPS-705 3.3.1.5.
 - Words codes: `"solve"`, data bits set so that parity bits come out zero (`words/gps_lnav`'s t bits).
 - The `signal shift` step's `phase` (turns at the first sample); one by `cycles` is a known rotation and transmits
   (`dvbrcs2/return`, `return_spread`: pi/2-BPSK, checked against the standard's bursts).
@@ -94,9 +154,36 @@ what to use instead.
   the frames, where nothing else says it.
 - The `wave cpm` step's `"receive": "laurent"`: the samples turned back by the modulation's rotation (pi h a symbol), for
   a linear receiver after it, and the modulator on transmit (`gsm/downlink`, `gsm/tch_fs` in place of their shift).
+- Branch steps: `"counters"`, frame counters both ways: one from a step's fields on receive (counted on by their age), from
+  the frames sent on transmit, the rest expressions over it; a `select` or signalled `take` names the branch step for
+  them, and a transmitter's frames carry them (for `select`, `known`, `"tx"` `"fields"`; `frames=n` without a plan).
+  `gsm/downlink`, `gsm/tch_fs` and `gsm/edge_mcs5` count the TDMA frame number from the SCH (their selects over `t2`,
+  `t3`); `gsm/downlink` transmits from it with no plan.
 - Branch transmitters with a plan: a branch the plan doesn't place is in the frames its `select` holds for, and a list
   given by a branch's name is drawn on whenever its frames take more than it has made, kept from call to call (GSM's
   `tx({"ccch": [blocks]}, frames=n)`: a plan of counters and fields alone). The `rpps check` loopback's `"plan"`.
+  An item may be a message as the receiver gives it out (`{"payload": bits, "fields": {...}}` or a `Message`), its
+  fields the branch's header's for the frame it goes in.
+- `gsm/tch_fs` transmits (params `timeslot`, `slots="integer"`, `bcc`, `ncc`, `fn0`; `tx({"ccch": [...], "tch": [speech
+  messages], "sacch": [23 octets, ...]}, frames=n, rate=1625e3/6)`): gsm/downlink's carrier with the speech channel on
+  its 26-multiframe and the SACCH in its frame of each, matching TS 45.002/45.003's text sample by sample; a
+  `"loopback"`. `rpps check --loopback` transmits with the loopback's params where the defaults receive only.
+- `ieee80211n/ht_mixed` and `ht40_mixed` transmit one stream with the convolutional code (a burst `{"ht": an MPDU's
+  bits less its FCS}`, fields `{"htsig": {"mcs": 0-7, "short_gi", "aggregation"}}`): L-STF to the last data symbol as
+  the test's transmitter written from the joint proposal writes them, L-SIG's LENGTH from the burst's TXTIME, HT-SIG's,
+  the service, tail and pad bits made, at 40 MHz the legacy fields and HT-SIG on both halves; a `"loopback"`. HT-SIG
+  sends its tail (`header/ieee80211n_htsig` `"trailer"`), the HT maps their HT-STF. `ht_mixed` takes `width` (20 or
+  40 MHz), and `ht40_mixed` is it at 40 MHz (`extends`).
+- `link delimited` transmits: a frame's bits one record behind its delimiter (or none: `delimited` false), its check,
+  a `"trailer"` and the `pad_to` control's pad.
+- OFDM maps: `"scale"`, the amplitude a map's symbols are sent with (a field normalized by its own carriers: 802.11n's
+  HT fields after the legacy ones); receivers have it in the channel.
+- OFDM map cells: `"copy"`, reserved cells that send what another carrier of the symbol does (802.11n's legacy fields
+  duplicated on a 40 MHz channel's upper half).
+- Branch transmitters: `"combine": "overlay"` where takes overlap keeps the first branch's items; a header that
+  publishes `"failed"` sends `"ok"` with its fields, as it is received (a select on it holds); the frame's headers' tx
+  fields read those worked out before them (`fields['htsig']['length']`) and the `"tx"` `"values"` (constants: a
+  profile's params); one port's carriers take one layer's items.
 - `rp.wave.CPM` takes a binary modulation's symbols (+1 a 0, -1 a 1). Codes: `"pad"` as `{"bits", "value": 1}` (ones:
   GSM's stealing flags, now 1 on its control channels).
 - DMR: `header/dmr_tact`, `dmr_short_lc`, `fec/block/product/dmr_short_lc`, `interleave/block/dmr_short_lc`;
@@ -155,6 +242,59 @@ what to use instead.
   are the same; identify of a 100 MS/s capture takes 10 to 25% less time.
 
 ### Fixed
+- `sync align` with a check locks at the stream's end on what it holds: a capture whose last frame has less than a
+  period after it (one frame alone) reads it. Before, acquisition waited for a period more that never came.
+- `gps/cnav2` (and `gps/l1c`) take the carrier by block estimation (`mpower`, 1 s windows, the search within 0.01
+  cycles a symbol), not a Costas loop, which drifted on noise before the signal and lost a frame after a quiet lead.
+  Its loopback and documentation transmit at the symbol rate, 100 a second (they said 50). `gps/cnav` (`gps/l2c`,
+  `gps/cnav_l5`, `gps/l5`) the same, its search within 0.03 cycles a symbol.
+- `sigfox/uplink` takes what the preamble left of the carrier by block estimation (`mpower`, 32-symbol windows), not a
+  Costas loop (the same packets over the air).
+- A branch transmitter of a plan's or counters' frames sends every block it began: at the end, frames go on until what
+  the branches made is out (padded with the 0 point). Before, `gsm/tch_fs` cut its last control, speech and SACCH
+  blocks short at the last frame asked for. A profile's `"idle"` drains a branch through the plan's next frames, and
+  `gsm/tch_fs` sends a speech frame of zeros at the end, for the last block's second half (block diagonal). The drain
+  counts the interleaver's delay in the branch's items (after the codes and bursts that follow it), and frames that place
+  nothing the branches hold are dropped when the end gives up on them (warned), not sent as padding.
+- A profile transmitting bytes frames them as it does bits: the runner takes a call's bytes as bits (positions too), so
+  a `frame` of DFL bits falls every DFL bits. Before, `dvbs2/normal` given bytes in one call made one frame's controls
+  only (the frames after it went out without pilots, and were lost), and `dvbs2/ts` mixed byte and bit positions.
+  `dvbs2/ts`'s loopback sends whole transport packets.
+- `gps/l2c` and `gps/l5` say what their loopback sends (three and four messages, at the symbol rate): `rpps check
+  --loopback` fed them data at the chip rate (l5: an allocation of 126 GiB). The plain loopback receives in blocks, its
+  noise added a block at a time, and a transmitted pilot is added a piece at a time: l5's takes 6 GB, not 17.
+- `rpps check --air` passes a long transmission through the air a step at a time (`settings.check.AIR_STEP`): an air's
+  ring holds 2^24 samples at most, and `gps/l1ca`'s 37 million were heard from the 20 millionth on (0 of 8 found).
+- `rpps.sync.phase.MPower` corrects the window before the one it acquires in (a signal starting late in a window), by
+  the line carried back: the window is held until the next says how (on the device too).
+- `rpps.sync.ofdm.PilotAlign` slides half a window past a window it can't align, not a whole one, so a frame start
+  late in a window is still found; `dvbsh/ofdm`'s loopback finds frames by the TPS, as over the air.
+- A framed header transmitting puts in each frame the payload its `payload` says, the rest padded (it filled the frame:
+  `drm_sdc`'s spare bits, GPS word 10's parity bits); one naming a field worked out from the payload still fills it.
+- `rp.wave.Matched` gives its delay at the stream's end (half its taps, of zeros), as do a matched filter fused into
+  `timing: known` or `mat` and its device form: `Shape` sends the pulse's tail, so a stream that ends with the signal
+  keeps its last symbols (`dpmr/fdma` lost its last frame, `ccsds/tm_concat` its last transfer frame). The device
+  Oerder & Meyr timing ends its stream with the last block's samples, as the host stage does.
+- `rpps.sync.time.OerderMeyr` where a signal starts or ends part way into a window (a half of silence or a squelch's
+  zeros): the window it starts in is held and timed by the next, whole one (or by itself where that is weaker); one it
+  ends in does not move the loop; a window of zeros says nothing at any gate. Its device form does the same. The FM
+  voice profiles lost a frame at the start or end of a transmission after quiet.
+- `rpps.sync.FrameSync` does not match a preamble in the rounding left in zeros (a squelch's) by its FFT correlation:
+  a window under `settings.frame.DUST` of the loudest preamble's energy matches nothing.
+- `dmr/voice`, `dpmr/fdma`, `nxdn/traffic`, `ysf/dn` squelch the discriminator's noise (`"squelch": true` on the `fm`
+  step), so the timing and frame sync see the transmission, not the noise around it.
+- The profile schema takes a `"receive_only"` that is an expression (`gsm/tch_fs`).
+- `rp.link.Text` (prefix codes, Varicode) does not read a character the stream ends in before its separator: it was
+  cut, or is noise (PSK31 gave a stray character for the symbol after the signal).
+- `rpps.sync.CPMSync` (MSK, GMSK, SOQPSK) does not start its timing loop on a window of noise (its lines against the
+  power a quarter symbol rate off them, `settings.cpm.GATE`): a capture with a whole window of silence before the signal
+  locked on the noise (`irig106/soqpsk_tg`, `milstd188181/soqpsk` read 1 bit in 5 right). The window before the first
+  that passes comes out too, timed by it (the signal may start in it, or be too weak there to pass).
+- `rpps.sync.PatternSearch` compares detections of different windows in one unit: a clean, strong frame raised its own
+  window's noise level, so a partial match in the quieter window before it won (`lora/*` read a frame 4 symbols early,
+  wrong, at high SNR).
+- A block code transmitting frames of a stream held a frame's last bits over into the next one's first codeword (CCSDS
+  telecommand put the next start sequence inside a codeword): a profile's `frame` control drives it to complete the frame.
 - A link header sent a frame of its fields alone when the first block reaching it was empty (data still on its way).
 - `meteor/lrpt_oqpsk` took its carrier, for some data, from the line offset QPSK's 4th power has at half the sample
   rate (nothing then decoded); it searches within 0.06 cycles a sample.

@@ -20,6 +20,18 @@
     "min_samples": "sps*40000",
     "comment": "any symbol rate: given, or measured"
   },
+  "idle": {
+    "unit": {"bits": 1504, "head": "0x471FFF10", "fill": 255},
+    "warm": 16,
+    "tail": 16,
+    "frame": 8,
+    "comment": [
+      "MPEG null packets when there is no data. Two groups of 8 warm it up:",
+      "the interleaver's 11 packets of delay hold filler, and the transmission starts on a group (the energy",
+      "dispersal's, its first sync byte inverted). It ends after the interleaver has given out the last data, on a",
+      "whole group"
+    ]
+  },
   "loopback": {"data": "ts", "bytes": 18800},
   "steps": [
     {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},

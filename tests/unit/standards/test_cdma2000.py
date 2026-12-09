@@ -123,3 +123,22 @@ def test_any_block_cut():
     got = receive(y, cuts=[100003]*(len(y)//100003 + 1))
     assert len(got) >= 3
     check(got, sent)
+
+def test_the_transmit_side_sends_the_pilot_through_the_baseband_filter():
+    """The frame step's pilot (the PN, Walsh 0) beside what it is given, from the stream's start, in any block cut; the
+    shape step puts the chips through the baseband filter at four samples a chip, as the station built here does"""
+    steps = {s.id: s.tx[0][1] for s in rp.profile.load("cdma2000/sync").steps if s.id in ("frame", "baseband")}
+    n, stream, out = 40000, None, []
+    for a, b in [(0, 1000), (1000, 1000), (1000, 33000), (33000, n)]:
+        d = rp.Data(np.zeros(b - a, np.complex64), Fs=1.2288e6, sps=1, stream=stream, flush=b == n)
+        stream = d.stream
+        out.append(np.asarray((d + steps["frame"]).data))
+    chips = np.concatenate(out)
+    assert np.allclose(chips, 10**(9/20)*np.resize(pilot_pn(), n), atol=1e-5)
+    y = np.asarray((rp.Data(chips, Fs=1.2288e6, sps=1, flush=True) + steps["baseband"]).data)
+    x = np.zeros(n*SPS, complex)
+    x[::SPS] = chips
+    want = np.convolve(x, H.taps(FS, SPS))[:len(x)]
+    k = int(np.argmax(np.abs(np.correlate(y[:4000], want[:2000], "valid")))) # (the shape's own delay)
+    assert np.allclose(y[k:k + len(want) - 200]/np.vdot(want[:4000], y[k:k + 4000])*np.vdot(want[:4000], want[:4000]),
+                       want[:len(want) - 200], atol=1e-3)

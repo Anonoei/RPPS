@@ -23,7 +23,15 @@ class OerderMeyr(Stage):
     block-rate loop (rpps.sync.track) carries the phase and the clock's rate (ppm: the transmitter's clock fast by that much) from window to window, so a clock some ppm
     off is followed and each symbol's instant comes from the line, not a step per window. A window whose line is weaker
     than `gate` (its SNR, |X| / sum|x|^2 * sqrt(n): noise alone is about 1) is skipped, the loop coasting through it (a gap
-    between bursts). Symbols are interpolated from the samples (cubic, or a windowed sinc under 4 samples a symbol:
+    between bursts), as is a window of zeros at any gate (a squelch's: rpps.sync.NoiseSquelch).
+
+    Where a signal starts or ends part way into a window (one half under `settings.om.HALVES` of the other's line and
+    energy: silence or a squelch's zeros there), the window's line is a few symbols' and would mistime them. The window a
+    signal starts in is held: the loop starts on the next one when that is whole and reads the held window's symbols by
+    it (else on the held one, the stronger of a burst's two); a window it ends in does not move a running loop, which
+    coasts through it (one a later burst starts in moves it: that burst's own timing). Noise in the empty half (no squelch) makes the window whole, as before.
+
+    Symbols are interpolated from the samples (cubic, or a windowed sinc under 4 samples a symbol:
     rpps._effort.interp_taps); any sps from 1, fractional too (under 2: a 30 MBd carrier in 50 MS/s), and any block cut.
 
     Block based: every window a call completes is summed first, then the loop runs over the sums, then all their symbols
@@ -31,7 +39,7 @@ class OerderMeyr(Stage):
     without one, and under 4 samples a symbol).
 
     Latency: a window, as `latency` (seconds) in stream.est[name] with the phase, the rate (ppm) and the line's SNR.
-    Nothing comes out before the first window that passes the gate. The
+    Nothing comes out before the window before the first that passes the gate (or the window held). The
     loop itself is the host's (under 4 samples a symbol the upsampled window is made on the host too).
     """
     CONTROLS = {}
@@ -50,7 +58,8 @@ class OerderMeyr(Stage):
 
     def new_state(self, meta):
         return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), snr=0.0,
-                               begin=None, out=False) # (the stream's first position; whether a symbol has been given)
+                               begin=None, out=False, # (the stream's first position; whether a symbol has been given)
+                               held=None) # (a window the signal starts in, before the loop starts: its tau, |X| and (start, end))
 
     def _sums(self, st, seg, a0, u, sps):
         """(X, sum of the first half, of the second, sum |x|^2) of p = |x|^2 e^{-j 2 pi n / (sps u)} over the window"""
@@ -80,26 +89,47 @@ class OerderMeyr(Stage):
         # 30 MBd carrier in 50 MS/s: the samples hold the signal, its square wants more of them)
         u = 1 if sps >= 4 else 1 << int(np.ceil(np.log2(4/sps)))
         sets = [] # the symbols wanted, a line each: (first symbol, count, value - rate at, rate)
-        for (a0, b, seg), found in zip(wins, self._all_sums(st, wins, u, sps, gpu, held)):
+        for i, ((a0, b, seg), found) in enumerate(zip(wins, self._all_sums(st, wins, u, sps, gpu, held))):
             if found is not None:
                 n = len(seg)*u
                 X, first, second, energy = found
                 st.snr = float(np.abs(X)/max(energy, 1e-30)*np.sqrt(n/u))
-                if st.snr >= self.gate:
+                weak, strong = sorted((abs(first), abs(second)))
+                steady = weak > 0 and weak >= settings.om.HALVES*strong # (the line in both halves: its rate says something)
+                e1, e2 = self._halves(seg)
+                whole = steady or (min(e1, e2) > 0 and min(e1, e2) >= settings.om.HALVES*max(e1, e2)) # (the signal in
+                # the whole window: where it starts or ends, a few symbols' line)
+                ends = not whole and abs(first) > abs(second) # (where it ends, its line in the first half, noise
+                # having none; a burst's next starting part way into a window is timed by it)
+                if st.tr.started and ends: # A window the signal ends part way into does not move the loop: it would
+                    track.miss(st.tr, (a0 + b)/2) # for its own last symbols (a burst's last frame)
+                elif energy > 0 and st.snr >= self.gate: # (a window of zeros, squelched, says nothing at any gate)
                     tau = (-np.angle(X)*sps/(2*np.pi)) % sps
                     rate = None
                     if not st.tr.started: # The clock's rate to start from: the two halves of the window
                         h = n//2
-                        weak, strong = sorted((abs(first), abs(second)))
-                        if weak > 0 and weak >= settings.om.HALVES*strong: # (a half of noise or zeros, where a signal
-                            # starts, says nothing: its rate can lock the loop a symbol a window off)
+                        if steady: # (a half of noise or zeros can lock the loop a symbol a window off)
                             rate = track.wrap(-np.angle(second/first)*sps/(2*np.pi), sps)/(h/u)
-                    bw = self.bw if st.tr.windows >= self.ACQUIRE else max(self.bw, 0.6) # Wide while it pulls in
-                    track.update(st.tr, tau, (a0 + b)/2, sps, bw, rate if self.clock else 0.0)
-                    if not self.clock:
-                        st.tr.rate = 0.0
+                        if not whole and st.held is None and not (meta.flush and i == len(wins) - 1):
+                            # A window the signal starts part way into: a few symbols' estimate. Held, the loop starts
+                            # on the next window when that one is whole, and reads this one's symbols by it
+                            st.held = (tau, abs(X), (a0, b))
+                            continue
+                        if st.held is not None:
+                            self._start_held(st, sps, not whole and abs(X) < st.held[1], sets)
+                    if st.tr.started and ends: # (the held window started it: this one, where a burst ends, coasts)
+                        track.miss(st.tr, (a0 + b)/2)
+                    else:
+                        bw = self.bw if st.tr.windows >= self.ACQUIRE else max(self.bw, 0.6) # Wide while it pulls in
+                        track.update(st.tr, tau, (a0 + b)/2, sps, bw, rate if self.clock else 0.0)
+                        if not self.clock:
+                            st.tr.rate = 0.0
                 else:
+                    if st.held is not None: # (the window after the one held says nothing: a burst within it)
+                        self._start_held(st, sps, True, sets)
                     track.miss(st.tr, (a0 + b)/2)
+            elif st.held is not None: # (the stream ends too soon after it for another window)
+                self._start_held(st, sps, True, sets)
             if st.tr.started: # The first time from what is held: the window before, too (a signal that starts part way into a
                 # window gated out has its first symbols there: a frame's preamble)
                 start = a0 if st.m is not None else max(st.base, a0 - st.W)
@@ -123,6 +153,23 @@ class OerderMeyr(Stage):
         meta.op.Fs = meta.Fs/sps
         meta.op.sps = 1
         return out
+
+    @staticmethod
+    def _halves(seg):
+        """The energy of each half of a window: neither under `settings.om.HALVES` of the other, the signal fills it (a
+        squelch's zeros or silence in one: it starts or ends there). Asked only where the line's halves differ (a weak
+        line differs by the data alone), which they always do where a half is empty"""
+        h = len(seg)//2
+        return float(np.sum(np.abs(seg[:h])**2)), float(np.sum(np.abs(seg[h:])**2))
+
+    def _start_held(self, st, sps, use, sets):
+        """The window held (`use`: its estimate starts the loop and reads its symbols, the signal starting in it; else it
+        is dropped, the next window starting the loop and reading them)"""
+        tau, _, (a0, b) = st.held
+        st.held = None
+        if use:
+            track.update(st.tr, tau, (a0 + b)/2, sps, max(self.bw, 0.6), 0.0)
+            self._wanted(st, max(st.base, a0), b, sps, sets)
 
     @staticmethod
     def _time(st, m, sps):
@@ -188,5 +235,5 @@ class OerderMeyr(Stage):
         if W % int(sps):
             return None
         stage = gpu.timing_rows(rows, int(sps), W, self.gate, self.bw, self.clock, block=i.cap)
-        return DeviceForm(lambda x, flush: stage.push(x) if x is not None or flush else None, # (push(None): the end)
+        return DeviceForm(lambda x, flush: stage.push(x, flush) if x is not None or flush else None,
                           DeviceIn(SYMBOLS, stage.cap, i.Fs/sps, 1), stage=stage)

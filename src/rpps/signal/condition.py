@@ -1,4 +1,4 @@
-"""Conditioning: DC removal, FM de-emphasis, spectral inversion"""
+"""Conditioning: DC removal, FM de-emphasis, spectral inversion; phase modulation by a subcarrier"""
 from types import SimpleNamespace
 
 import numpy as np
@@ -42,3 +42,22 @@ class Conjugate(Stage):
     def step(self, samples, st, meta):
         x = np.asarray(samples)
         return np.conj(x) if x.dtype.kind == "c" else x
+
+
+class Subcarrier(Stage):
+    """Phase modulation by a sine subcarrier (PCM/PSK/PM: CCSDS telecommand and telemetry on a residual carrier): the
+    input's real part (NRZ) times sin(2 pi freq t + phase) phase modulates a carrier at `index` radians peak,
+    y = exp(j index Re(x) sin(...)), the subcarrier at `phase` turns at the stream's first sample. Its upper sideband,
+    J1(index) times the data, is what a receiver shifts to 0 (`ShiftFreq(-freq)`). freq 0: plain phase modulation"""
+    __slots__ = ("freq", "index", "phase")
+    def __init__(self, freq, index=1.0, phase=0.0):
+        self.freq, self.index, self.phase = float(freq), float(index), float(phase)
+
+    def new_state(self, meta):
+        return SimpleNamespace(n=0)
+
+    def step(self, samples, st, meta):
+        x = np.real(np.asarray(samples))
+        m = x if not self.freq else x*np.sin(2*np.pi*(self.freq*(st.n + np.arange(len(x)))/meta.Fs + self.phase))
+        st.n += len(x)
+        return np.exp(1j*self.index*m).astype(np.complex64)

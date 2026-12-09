@@ -20,7 +20,7 @@ python -m rpps identify --device hackrf --cf 433.92e6 --fs 2e6 --capture 2 # a r
 python -m rpps survey capture.cf32 --fs 2e6 --watch                       # the signals as they come and go
 python -m rpps survey --device hackrf --cf 433.92e6 --fs 2e6 --watch      # ... on a radio (Ctrl-C stops)
 python -m rpps identify symbols.npy --mod qpsk                            # which code timed symbols carry
-python -m rpps identify symbols.cs16 --fmt ci16t --as symbols            # ... in any sample format
+python -m rpps identify symbols.cs16 --fmt ci16 --as symbols            # ... in any sample format
 ```
 
 It lists the signals, shows what it is trying with the share done and the time left, prints each profile as it

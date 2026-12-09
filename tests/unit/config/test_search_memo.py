@@ -64,7 +64,7 @@ def test_a_search_shares_a_constellation_and_a_header_but_each_caller_has_its_ow
 
 def test_a_shared_profile_runs_as_a_fresh_one(rng):
     import numpy as np
-    bits = rng.integers(0, 2, 4000).astype(bool)
+    bits = rng.integers(0, 2, 3*1504).astype(bool) # (whole transport packets: dvbs/qpsk)
     def run(name):
         p = rp.profile.load(name)
         return np.asarray(p.tx()(rp.Data(bits, Fs=1e6, sps=1, flush=True)).data)

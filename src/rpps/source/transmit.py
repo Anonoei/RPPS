@@ -10,7 +10,7 @@ or make the sink at the block's rate). Receive with rp.source.Device.
 import numpy as np
 
 from .. import base
-from .source import open_device, parse_gain
+from .source import open_device
 
 class DeviceSink:
     """Transmit blocks with a pysdrlib device: `block >> sink`, `blocks >> sink`
@@ -35,7 +35,8 @@ class DeviceSink:
             self.sdr.set_tx_freq(cf, channel=channel)
         if Fs is not None:
             self.sdr.set_tx_sample_rate(Fs, channel=channel)
-        gain = parse_gain(tx_gain)
+        from pysdrlib import units
+        gain = units.parse_gain(tx_gain) if isinstance(tx_gain, str) else tx_gain
         if isinstance(gain, str):
             raise ValueError('DeviceSink: "auto" finds a receive gain; give a fraction or decibels')
         if gain is not None:

@@ -25,7 +25,8 @@
       "choices": ["p1", "p2"],
       "identify": false,
       "comment": "the data's puncturing scheme, which the header's CPS field says (TS 44.060, not read here)"
-    }
+    },
+    "fn0": {"default": 0, "identify": false, "comment": "transmit: the TDMA frame number of the first frame"}
   },
   "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_bw": "bw/4", "min_samples": "Fs*0.5"},
   "derive": {
@@ -77,8 +78,21 @@
       },
       "select": {
         "sch": {"step": "fs", "when": "since == 0"},
-        "header": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"},
-        "data": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"}
+        "header": {"step": "slots", "when": "t2 % 13 != 12", "start": "t2 % 13 % 4 == 0"},
+        "data": {"step": "slots", "when": "t2 % 13 != 12", "start": "t2 % 13 % 4 == 0"}
+      },
+      "counters": {
+        "fn": {
+          "step": "sch",
+          "rx": "51*((10*(2*t3h + t3l) + 1 - t2) % 26) + 10*(2*t3h + t3l) + 1 + 1326*(512*t1h + 2*t1m + t1l)",
+          "tx": "fn0 + k",
+          "mod": 2715648,
+          "values": {"fn0": {"param": "fn0"}},
+          "comment": "the TDMA frame number, from the SCH's T1, T2 and T3' (45.002 4.3.3)"
+        },
+        "t1": "fn // 1326",
+        "t2": "fn % 26",
+        "t3": "fn % 51"
       },
       "branches": {
         "sch": [

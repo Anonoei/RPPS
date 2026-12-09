@@ -4,7 +4,9 @@
 struct Params { rows: u32, n: u32, F: u32, W: u32, K: u32, cap: u32, sps: u32, held: u32,
                 next: u32, windows: u32, flush: u32, begun: u32, shift: u32, drop: u32, gate: f32, bw: f32,
                 clock: u32, halves: f32 };
-struct State { value: f32, rate: f32, at: f32, windows: u32, m: i32, flags: u32, from_: u32, b: u32 };
+// flags: 1 started, 2 symbols begun, 4 a window held (the signal starts in it: its tau and |X|, the window before the next)
+struct State { value: f32, rate: f32, at: f32, windows: u32, m: i32, flags: u32, from_: u32, b: u32,
+               held_tau: f32, held_x: f32, c0: u32, c1: u32 };
 @group(0) @binding(0) var<uniform> u: Params;
 @group(0) @binding(1) var<storage, read> src: array<vec2<f32>>;
 @group(0) @binding(2) var<storage, read_write> dst: array<vec2<f32>>;
@@ -12,7 +14,7 @@ struct State { value: f32, rate: f32, at: f32, windows: u32, m: i32, flags: u32,
 @group(0) @binding(4) var<storage, read_write> rec: array<vec4<u32>>;  // (symbol index, outputs before, value - rate at, rate)
 @group(0) @binding(5) var<storage, read_write> count: array<u32>;
 var<workgroup> part: array<vec4<f32>, 256>;
-var<workgroup> power: array<f32, 256>;
+var<workgroup> power: array<vec2<f32>, 256>; // (each half's)
 
 //#include common
 
@@ -39,10 +41,11 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
     let c = w.y*wg.x + w.x;
     let sps = f32(u.sps);
     var value = 0.0; var rate = 0.0; var at = 0.0; var windows = 0u; var m = 0; var flags = 0u;
+    var held_tau = 0.0; var held_x = 0.0;
     if (c < u.rows) {
         let s = state[c];
         value = s.value; rate = s.rate; at = s.at - f32(u.shift); windows = s.windows;
-        m = s.m - i32(u.shift/u.sps); flags = s.flags;
+        m = s.m - i32(u.shift/u.sps); flags = s.flags; held_tau = s.held_tau; held_x = s.held_x;
     }
     // a row restarted holds nothing before here
     var from_ = 0u;
@@ -54,14 +57,13 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
         let run = c < u.rows && k < u.windows && b > a0 && a0 >= from_;
         let n = select(0u, b - a0, run);
         var line = vec4<f32>(0.0);
-        var energy = 0.0;
+        var energy = vec2<f32>(0.0);
         for (var i = lane; i < n; i += 256u) {
             let y = src[c*u.F + a0 + i];
             let p = dot(y, y);
             let angle = TAU*f32((a0 + i) % u.sps)/sps;
             let q = p*vec2<f32>(cos(angle), -sin(angle));
-            if (i < n/2u) { line += vec4<f32>(q, 0.0, 0.0); } else { line += vec4<f32>(0.0, 0.0, q); }
-            energy += p;
+            if (i < n/2u) { line += vec4<f32>(q, 0.0, 0.0); energy.x += p; } else { line += vec4<f32>(0.0, 0.0, q); energy.y += p; }
         }
         part[lane] = line;
         power[lane] = energy;
@@ -75,14 +77,41 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
             if (run) {
                 let first = part[0].xy; let second = part[0].zw; let X = first + second;
                 let mid = 0.5*f32(a0 + b);
-                if (n >= 16u*u.sps) {
-                    let snr = length(X)/max(power[0], 1e-30)*sqrt(f32(n));
-                    if (snr >= u.gate) {
-                        let tau = -atan2(X.y, X.x)*sps/TAU;
+                let total = power[0].x + power[0].y;
+                // the line in both halves; the signal in the whole window (where it starts or ends, a few symbols')
+                let weak = min(length(first), length(second));
+                let steady = weak > 0.0 && weak >= u.halves*max(length(first), length(second));
+                let thin = min(power[0].x, power[0].y);
+                let full = steady || (thin > 0.0 && thin >= u.halves*max(power[0].x, power[0].y));
+                let last = u.flush != 0u && k + 1u == u.windows;
+                if (n < 16u*u.sps) {
+                    if ((flags & 5u) == 4u) { // (the stream ends too soon after the window held: it starts the loop)
+                        flags = (flags & ~4u) | 1u; value = held_tau; at = f32(a0) - 0.5*f32(u.W); windows = 1u; rate = 0.0;
+                    }
+                } else {
+                    let snr = length(X)/max(total, 1e-30)*sqrt(f32(n));
+                    let tau_ = -atan2(X.y, X.x)*sps/TAU;
+                    let tau = tau_ - sps*floor(tau_/sps);
+                    let passes = total > 0.0 && snr >= u.gate; // (a window of zeros says nothing)
+                    var hold = false;
+                    if ((flags & 1u) == 0u && passes && !full && (flags & 4u) == 0u && !last) {
+                        flags |= 4u; held_tau = tau; held_x = length(X); hold = true;
+                    }
+                    if (!hold && (flags & 5u) == 4u) { // (the window held, and now the next: it starts the loop when
+                        // this one is not whole and weaker, or says nothing)
+                        flags &= ~4u;
+                        if (!passes || (!full && length(X) < held_x)) {
+                            flags |= 1u; value = held_tau; at = f32(a0) - 0.5*f32(u.W); windows = 1u; rate = 0.0;
+                        }
+                    }
+                    if (hold) {
+                    } else if ((flags & 1u) != 0u && !full && length(first) > length(second)) { // (where the
+                        // signal ends part way, its line in the first half: coast; a burst starting in it is timed by it)
+                        value += rate*(mid - at); at = mid;
+                    } else if (passes) {
                         if ((flags & 1u) == 0u) {
-                            flags |= 1u; value = tau - sps*floor(tau/sps); at = mid; windows = 1u; rate = 0.0;
-                            let weak = min(length(first), length(second));
-                            if (u.clock != 0u && weak > 0.0 && weak >= u.halves*max(length(first), length(second))) {
+                            flags |= 1u; value = tau; at = mid; windows = 1u; rate = 0.0;
+                            if (u.clock != 0u && steady) {
                                 let d = vec2<f32>(second.x*first.x + second.y*first.y, second.y*first.x - second.x*first.y);
                                 rate = wrap(-atan2(d.y, d.x)*sps/TAU, sps)/f32(n/2u);
                             }
@@ -124,7 +153,7 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
     }
     if (lane == 0u && c < u.rows) {
         count[c] = total;
-        state[c] = State(value, rate, at, windows, m, flags, from_, 0u);
+        state[c] = State(value, rate, at, windows, m, flags, from_, 0u, held_tau, held_x, 0u, 0u);
     }
 }
 

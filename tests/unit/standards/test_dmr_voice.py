@@ -78,6 +78,9 @@ def signal(seed, esn0=None):
     return fsk(levels, 10, 4800, 648.0, rc(16), esn0, seed), lcs, voices
 
 def check(msgs, lcs, voices):
+    # (each slot's superframe comes out when its LC is read, so which call gives a slot's messages depends on the cuts:
+    # the order checked is the one in the stream)
+    msgs = sorted(msgs, key=lambda m: m.sample)
     of = lambda kind: [m for m in msgs if m.kind == kind and m.crc_ok is not False]
     lc = of("lc")
     assert len(lc) == 4 and all(m.crc_ok for m in lc)

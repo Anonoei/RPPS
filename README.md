@@ -34,7 +34,7 @@ assert out.as_bytes().hex == msg.as_bytes().hex
 Receiving: stages added together make a pipeline, and blocks flow through it with their state carried along.
 ```python
 # docs: skip
-src = rp.source.File("ci16t", "capture.cs16", Fs=100e6, cf=1.0e9)       # or rp.source.Device("hackrf", cf=..., Fs=...)
+src = rp.source.File("ci16", "capture.cs16", Fs=100e6, cf=1.0e9)       # or rp.source.Device("hackrf", cf=..., Fs=...)
 rx = (rp.signal.filters.ShiftFreq(22.3e6) + rp.signal.filters.low_pass(401, 3e6, 100e6) + rp.signal.sample.down.Decimate(8)
       + rp.sync.Acquire() + rp.sync.time.Mat() + rp.sync.phase.FFCarrier())
 for out in src(16384) + rx:

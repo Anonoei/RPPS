@@ -40,7 +40,7 @@
   "controls": {
     "header": {
       "on": "tx",
-      "frame": 192,
+      "frame": 190,
       "drive": {
         "header": {
           "preamble": "preamble",
@@ -54,7 +54,8 @@
         }
       },
       "comment": [
-        "transmitting, each subframe's telemetry and handover words (the preamble 0x8B unless given), over 192 bits"
+        "transmitting, each subframe's telemetry and handover words (the preamble 0x8B unless given), over 190 bits",
+        "(word 10's last two, its parity's, are set by the words code)"
       ]
     }
   }

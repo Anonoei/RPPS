@@ -104,11 +104,12 @@ def main(argv=None):
     ap.add_argument("--seconds", type=seconds, default=8.0); ap.add_argument("--max", type=int, default=6, help="classify at most this many channels per window")
     ap.add_argument("--min-peak", type=db, default=10.0, help="channels must reach this many dB over the window median"); ap.add_argument("--wav-dir")
     ap.add_argument("--no-tune", action="store_true", help="skip the per-band gain search: highest gain that does not clip, per window")
+    radio_io.add_radio_args(ap, channels=True)
     a = ap.parse_args(argv)
     bands = [mhz_range(b) for b in a.bands.split(",")] if a.bands else BANDS
     if a.wav_dir:
         Path(a.wav_dir).mkdir(parents=True, exist_ok=True)
-    sdr = radio_io.open_radio(cf=100e6, fs=FS); radio_io.start_rx(sdr)
+    sdr = radio_io.open_radio(cf=100e6, fs=FS, **radio_io.chosen(a)); radio_io.start_rx(sdr, a.rx_channels)
     results = []
     try:
         for blo, bhi in bands:

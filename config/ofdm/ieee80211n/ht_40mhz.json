@@ -3,7 +3,8 @@
     "IEEE 802.11n HT, 40 MHz (40 MS/s), the HT part of a mixed-format PPDU as transmit port `port` of `ports` sends",
     "it, as ht_20mhz: 108 data carriers of 114 (-58..-2 and 2..58), pilots on -53 -25 -11 11 25 53, their pattern",
     "turning round the six symbol by symbol. Everything on the upper half is sent turned 90 degrees.",
-    "The training sequence is the 802.11a one about -32 and +32, the carriers between them and at +-32 filled"
+    "The training sequence is the 802.11a one about -32 and +32, the carriers between them and at +-32 filled;",
+    "sent normalized by its 114 carriers (the legacy fields' 104)"
   ],
   "ref": "IEEE 802.11-05/1102r4 3.6.5, 4.6 (table 17), 4.7.3; the IEEE 802.11n joint proposal",
   "tags": ["ieee-802.11n"],
@@ -19,6 +20,7 @@
   },
   "n_fft": 128,
   "cp": {"param": "cp"},
+  "scale": "(104/114)**0.5",
   "carriers": {"from": -58, "to": 58},
   "null": [-1, 0, 1],
   "cps": {"expr": "[32]*(1 + nltf)"},
@@ -30,7 +32,39 @@
     "polarity": [{"sequence": "ieee80211a_ofdm", "index": "(l + 2 - [0, 1, 2, 4, 4][ports]) % 127", "map": [1, -1]}]
   },
   "cells": [
-    {"role": "reserved", "symbols": 0},
+    {"role": "null", "symbols": 0},
+    {
+      "role": "reserved",
+      "symbols": 0,
+      "carriers": [-56, -52, -48, -44, -40, -36, -28, -24, -20, -16, -12, -8, 8, 12, 16, 20, 24, 28, 36, 40, 44, 48, 52, 56],
+      "values": [
+        [1, 1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1]
+      ],
+      "boost": "(19/8)**0.5"
+    },
     {
       "role": "training",
       "symbols": 1,

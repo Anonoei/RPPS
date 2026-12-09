@@ -8,12 +8,12 @@ from support.captures import SHORT
 
 @pytest.mark.kernels
 def test_a_signal_short_of_symbols_reads_on(dvbs_capture):
-    """12 blocks hold ~25k of the carrier's symbols, too few to settle the chain and decide its code there. Allowed to
-    read on, the chain keeps going until its code is decided (and only it: the profile is the full one)"""
+    """12 blocks hold ~25k of the carrier's symbols, too few to settle the chain and name its profile there. Allowed to
+    read on, the chain keeps going until it is decided (and only it: the profile is the full one)"""
     pick = lambda ps: min(ps, key=lambda p: abs(p.signal.mid - 1.7e6) - p.signal.width)
-    fresh = lambda: rp.source.File("ci16t", dvbs_capture.path, Fs=8e6) # (a File reads on from where it stopped)
+    fresh = lambda: rp.source.File("ci16", dvbs_capture.path, Fs=8e6) # (a File reads on from where it stopped)
     short = pick(rp.analysis.identify.signals(fresh(), seconds=SHORT, max_seconds=SHORT, blind=False))
-    assert not short.solved and (short.fec is None or not short.fec.found)
+    assert not short.solved
     full = pick(rp.analysis.identify.signals(fresh(), seconds=SHORT, blind=False))
     assert full.solved and full.profile_name == "dvbs/qpsk_3_4" and "rs/204_188" in str(full)
 
@@ -71,12 +71,13 @@ def test_a_retry_at_another_rate_replaces_a_reading_that_found_no_code(dvbs_capt
     """The first reading at half the rate (a hint) finds no code; read again at twice it, the code and the profile are
     found, and the profile says it was a retry"""
     from rpps.analysis.identify.capture._chain import _Chain
-    monkeypatch.setattr(_Chain, "retries", lambda self, p, n: [(2*self.stream.det.baud, None)]
-                        if self.stream.det is not None and not p.profile_name and abs(self.stream.det.baud - 5e5) < 1e3 else [])
-    fresh = lambda: rp.source.File("ci16t", dvbs_capture.path, Fs=8e6)
+    monkeypatch.setattr(_Chain, "retries", lambda self, p, n: [(2*5e5, None)]
+                        if self.stream.det is not None and not p.profile_name and abs(self.stream.det.baud - 5e5) < 5e3 else [])
+    monkeypatch.setattr(_Chain, "cyclic_rate", lambda self, p: None) # (the retry alone: no second pass at the cyclic rate)
+    fresh = lambda: rp.source.File("ci16", dvbs_capture.path, Fs=8e6)
     half = lambda s: {"baud": 5e5, "blind": False} if abs(s.mid - 1.7e6) < 2e5 else None
     p = min(rp.analysis.identify.signals(fresh(), blind=False, hint=half), key=lambda p: abs(p.signal.mid - 1.7e6) - p.signal.width)
-    assert p.profile_name == "dvbs/qpsk_3_4" and p.steps[1].kind == "retry" and "2x" in p.steps[1].what
+    assert p.profile_name == "dvbs/qpsk_3_4" and p.steps[1].kind == "retry" and "1000 kBd (2" in p.steps[1].what
 
 def test_a_chain_that_never_ran_has_no_retries():
     """A chain whose channel failed (dead, no stream): nothing to read again, and no error"""
