@@ -1,0 +1,10 @@
+{
+  "type": "codebook",
+  "comment": [
+    "Wireless M-Bus T-mode's 3-out-of-6 code (EN 13757-4): each 4-bit nibble is a 6-chip word of three ones and three",
+    "zeros (never more than four equal chips in a row; 010101 is left to the C-mode sync word)"
+  ],
+  "ref": "EN 13757-4 (table of the 3-out-of-6 code, as in Zhang, thesis Appendix A)",
+  "tags": ["wmbus"],
+  "words": ["010110", "001101", "001110", "001011", "011100", "011001", "011010", "010011", "101100", "100101", "100110", "100011", "110100", "110001", "110010", "101001"]
+}

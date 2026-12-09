@@ -1,0 +1,23 @@
+{
+  "extends": "ieee802154/oqpsk_915",
+  "comment": [
+    "IEEE 802.15.4 902-928 MHz O-QPSK frames, as ieee802154/frames does at 2.4 GHz:",
+    "the SHR (eight zero symbols, the SFD 0xA7) found and taken off, the PHY header read, each PSDU a message captured",
+    "for Wireshark as 802.15.4 with FCS"
+  ],
+  "ref": "IEEE 802.15.4-2006 6.3, 6.8",
+  "loopback": {"bytes": 100, "frames": 3, "comment": "PSDUs of 100 octets (127 at most)"},
+  "steps": {
+    "interleave": null,
+    "+end": [
+      {"sync": "delimit", "id": "shr", "sequence": "ieee802154_shr", "errors": 2, "keep": true},
+      {"code": "marker", "id": "sync", "sequence": "ieee802154_shr"},
+      {"link": "header", "id": "phr", "name": "ieee802154_phr"}
+    ]
+  },
+  "controls": {
+    "shr": {"drive": {"sync": {"frame": "frame"}, "phr": {"frame": "frame"}}},
+    "phr": {"on": "tx", "default": {"reserved": 0}, "drive": {"sync": {"frame": "frame_bits"}}}
+  },
+  "capture": {"phr": {"linktype": "ieee802_15_4", "include": ["payload"], "fields": ["frame_length"]}}
+}

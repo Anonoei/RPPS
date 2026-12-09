@@ -119,6 +119,7 @@ _fec("linear", {"n": "int codeword bits", "k": "int message bits", "g": "list ge
     "osd": "dict ordered statistics (with \"decoder\": \"osd\")"})
 _fec("repeat", {"count": "int! copies"})
 _fec("rm", {"m": "int! variables", "r": "int! order"})
+_fec("codebook", {"words": "list! the code word of each message value (strings of bits)"})
 _fec("rs", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
     "basis": "str{conventional,dual} the symbols' basis", "beta": "int the dual basis' element"})
 _fec("rs_soft", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",

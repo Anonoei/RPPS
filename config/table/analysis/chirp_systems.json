@@ -1,9 +1,10 @@
 {
   "comment": [
-    "Chirp-spread-spectrum systems the burst trial (rpps.analysis.burst.trial) tries on bursts that sweep: the profile that",
-    "reads their frames (taking `sf`, `bw`, `sync1`, `sync2`, `ldro`, `max_length`), the network's sync word (two nibbles:",
-    "the two symbols after the preamble are 8 x each nibble) and the bandwidths (Hz) a transmitter may use; a sweep's",
-    "bandwidth is snapped to the nearest of them all, and the sync word that the frames correlate best with names the system"
+    "Chirp-spread-spectrum systems the burst trial (rpps.analysis.burst.trial) tries on bursts that sweep:",
+    "the profile that reads their frames (taking `sf`, `bw`, `sync1`, `sync2`, `ldro`, `max_length`), the network's",
+    "sync word (two nibbles: the two symbols after the preamble are 8 x each nibble) and the bandwidths (Hz) a",
+    "transmitter may use; a sweep's bandwidth is snapped to the nearest of them all, and the sync word that the frames",
+    "correlate best with names the system"
   ],
   "ref": "Semtech AN1200.22; gr-lora_sdr",
   "key": ["name"],

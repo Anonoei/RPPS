@@ -1,0 +1,21 @@
+{
+  "type": "link",
+  "comment": [
+    "Wireless M-Bus link layer, frame format A (EN 13757-4, IEC 60870-5 FT3):",
+    "the first block L, C, M and A (ten octets, the multi-octet fields as sent:",
+    "low octet first) with its CRC, then the data in blocks of 16 octets (the CI field first), each with its own CRC,",
+    "the last block shorter. L counts the octets after it, the CRCs left out. Each frame is a message;",
+    "one whose block CRC fails has crc_ok False (and blocks_ok each block's verdict), and is not given"
+  ],
+  "ref": "EN 13757-4 (frame format A)",
+  "tags": ["wmbus"],
+  "fields": [
+    {"name": "l", "bits": 8, "tx": "9 + bits//8"},
+    {"name": "c", "bits": 8},
+    {"name": "m", "bits": 16},
+    {"name": "a", "bits": 48}
+  ],
+  "crc": "crc16_en13757",
+  "payload": "8*((l - 9) + 2*((l - 9 + 15)//16))",
+  "blocks": {"crc": "crc16_en13757", "bytes": [16]}
+}

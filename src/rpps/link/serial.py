@@ -81,7 +81,7 @@ _config.declare_definition("header", {"fields": "list! the header's fields", "cr
     "framed": "bool fixed frames", "groups": "dict", "length": "int", "order": "str{msb,lsb}", "payload": "str|int|dict its length",
     "payload_fields": "list", "payload_order": "str", "preamble": "dict known bits before", "postamble": "dict transmitting, known bits after the FCS",
     "whiten": "str|dict a sequence XORed onto the payload alone", "valid": "str an expression over the fields: where it fails the header failed", "payload_valid": "str an expression over the fields and the payload's: where it fails the frame failed",
-    "with": "dict numbers `valid` may use",
+    "with": "dict numbers `valid` may use", "blocks": "dict the payload as blocks of data bytes each with a CRC ({\"crc\", \"bytes\"})",
     "trailer": "int transmitting, zero bits after the frame (a tail; a `pad_to` control pads on to a multiple)"}, "link")
 _config.declare_definition("header", {"code": "dict! the short code", "constellation": "str! its points", "fields": "list! the fields", "known": "dict known symbols",
     "cycle": "int", "max_errors": "int", "phase": "int", "rotate": "int|float", "turn": "dict"}, "physical")

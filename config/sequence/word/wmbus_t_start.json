@@ -1,0 +1,12 @@
+{
+  "type": "word",
+  "comment": [
+    "Wireless M-Bus T mode frame start as sent: nineteen 01 chip pairs and the sync word 0000111101 (3-out-of-6 coded",
+    "data follows), most significant chip first"
+  ],
+  "ref": "EN 13757-4 (the 2011 edition's chip sequences; the 2019 edition may differ for C mode)",
+  "tags": ["wmbus"],
+  "word": "0x55555555543D",
+  "bits": 48,
+  "order": "msb"
+}

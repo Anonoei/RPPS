@@ -27,6 +27,15 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
                                                           known, but read from the FCS as the field `rnti`, and the frame is good
                                                           where "valid" (an expression over the fields and "with": {name: number})
                                                           holds (LTE's DCI to a C-RNTI nobody gave)
+     "blocks": {"crc": "crc16_en13757", "bytes": [16]},   the payload is blocks of data bytes, each followed by its CRC (Wireless M-Bus
+                                                          frame A: 16 bytes, the last shorter; the first block, the fields,
+                                                          has the header's `crc`): `bytes` the blocks' sizes in order, the last one
+                                                          repeated (frame B: [115, 255]: a block of up to 115, then the rest).
+                                                          `payload` counts the bits on the wire, the CRCs too; what comes out is
+                                                          the data alone, the frame given when every block passes (else
+                                                          `fcs_failed`), its message's crc_ok their verdict and "blocks_ok" each
+                                                          block's. Transmitting, the payload is the data: the CRCs are put in
+                                                          (a `tx` field counts "bits" of data)
      "payload": "length*signal//10",                      receive: payload bits after the header, from the fields (and
                                                           `length`, a framed header's frame length: "length - 48 - 32*ocf")
      "payload": {"until": "c == 3 or c == 23",            or units read until one the expression holds for (c: its value, most
@@ -106,7 +115,7 @@ class Header(Pipe):
     EMITS = True # Every frame, good or failed, is a message (rpps.profile.message)
 
     def __init__(self, name, fields, order="msb", crc=None, payload=None, preamble=None, framed=False, fcs=None,
-                 payload_order="msb", payload_fields=None, groups=None, whiten=None):
+                 payload_order="msb", payload_fields=None, groups=None, whiten=None, blocks=None):
         from .fields import Schema
         self.name = name
         if payload_order not in ("msb", "lsb"):
@@ -185,6 +194,16 @@ class Header(Pipe):
             payload = None
         self.payload = payload
         self.framed = bool(framed)
+        self.blocks = None # Blocks of data each followed by a CRC (see the module)
+        if blocks is not None:
+            if not isinstance(blocks, dict) or set(blocks) != {"crc", "bytes"} or not isinstance(blocks["bytes"], list) or not blocks["bytes"] \
+                    or not all(isinstance(b, int) and b > 0 for b in blocks["bytes"]):
+                raise ConfigError(f"header {name}: blocks is {{\"crc\": a crc name, \"bytes\": [block sizes]}}, not {blocks}")
+            if fcs is not None or whiten is not None or framed or self.until is not None or self.payload_lsb or payload is None:
+                raise ConfigError(f"header {name}: blocks need a `payload` length on the wire, and take no fcs, whiten, framed, "
+                                  f"payload_order or units")
+            self.blocks = SimpleNamespace(crc=_crc(blocks["crc"]), sizes=[8*b for b in blocks["bytes"]])
+
         # Transmitting a framed header, its payload takes what `payload` says, unless that names a field worked out from
         # the payload (DVB-S2's DFL): then the frame's room
         names = set() if payload is None or isinstance(payload, (int, float)) else \
@@ -308,23 +327,25 @@ class Header(Pipe):
         except (Short, ValueError, ConfigError):
             return None
 
-    def _emit(self, meta, fields, body, ok, at, held=None, tail=None):
-        fields, frame, parts = self.said(fields, body, ok, held, tail)
+    def _emit(self, meta, fields, body, ok, at, held=None, tail=None, wire=None):
+        fields, frame, parts = self.said(fields, body, ok, held, tail, wire)
         emit(meta, self, None, fields, body, ok, at, frame=frame, parts=parts)
 
-    def said(self, fields, body, ok, held=None, tail=None):
+    def said(self, fields, body, ok, held=None, tail=None, wire=None):
         """(fields, frame, parts) of a frame's message: its payload's own fields with the header's, and the whole frame as
         on the wire, its header's and FCS's bits each byte in the order sent (`order`, `payload_order`). body: the payload
-        (bytes most significant bit first), held / tail: the header's and FCS's bits"""
+        (bytes most significant bit first), held / tail: the header's and FCS's bits, wire: the payload as sent where that is
+        not the body (blocks' CRCs among it)"""
         vals = self.payload_values(body, fields) if ok is not False else None
         frame = parts = None
         if held is not None:
             h = self.wire_order(held, self.order == "lsb")
             t = self.wire_order(tail, self.payload_lsb) if tail is not None and len(tail) else np.zeros(0, bool)
-            frame = np.concatenate((h, np.asarray(body, bool), t))
-            parts = {"header": (0, len(h)), "payload": (len(h), len(body))}
+            sent = np.asarray(body if wire is None else wire, bool)
+            frame = np.concatenate((h, sent, t))
+            parts = {"header": (0, len(h)), "payload": (len(h), len(sent))}
             if len(t):
-                parts["fcs"] = (len(h) + len(body), len(t))
+                parts["fcs"] = (len(h) + len(sent), len(t))
         return fields if vals is None else {**fields, "payload": vals}, frame, parts
 
     def _kept(self, fields):
@@ -572,7 +593,7 @@ class Header(Pipe):
             elif st.mode == "payload":
                 take = min(st.left, len(x) - i)
                 chunk = self._white(x[i:i + take], len(st.body)) # (plain from here on)
-                if not st.fb: # (with an FCS: held until it says the frame is good)
+                if not st.fb and self.blocks is None: # (with an FCS or blocks: held until they say the frame is good)
                     part = np.concatenate((st.part, chunk)) if self.payload_lsb else chunk
                     give = len(part)//8*8 if self.payload_lsb and st.left > take else len(part) # whole bytes, then the rest
                     out.append(self._bytes_order(part[:give]))
@@ -585,7 +606,17 @@ class Header(Pipe):
                 if st.left <= 0:
                     st.mode = "skip" if not st.fb else "fcs"
                     st.tail = np.zeros(0, bool)
-                    if not st.fb:
+                    if not st.fb and self.blocks is not None:
+                        body, oks = self._unblock(st.body)
+                        good = all(oks) and self.payload_ok(st.fields, body)
+                        if good:
+                            out.append(body)
+                            n_out += len(body)
+                        else:
+                            est["fcs_failed"] += 1
+                        self._emit(data.meta, {**st.fields, "blocks_ok": oks}, body, bool(good), st.start, st.held, wire=st.body)
+                        self._after(data.meta, st, body, bool(good), pos0 + i, n_out)
+                    elif not st.fb:
                         body = self._bytes_order(st.body)
                         good = self.payload_ok(st.fields, body)
                         self._emit(data.meta, st.fields, body, good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
@@ -684,6 +715,8 @@ class Header(Pipe):
                 payload = self._units_tx(payload)
             payload = self._bytes_order(payload) # As sent: the FCS is over these
             v = self._tx_values(len(payload))
+            if self.blocks is not None:
+                payload = self._block(payload) # (a tx field counted the data; the wire has the CRCs)
             pad = np.zeros(0, bool)
             if self.framed and self.length:
                 if len(payload) > self.length - self.header_bits - self.fcs_bits:
@@ -738,7 +771,7 @@ class Header(Pipe):
             raise ConfigError(f"header {name}: needs 'fields'")
         h = Header(name, obj["fields"], obj.get("order", "msb"), obj.get("crc"), obj.get("payload"), obj.get("preamble"),
                    obj.get("framed", False), obj.get("fcs"), obj.get("payload_order", "msb"), obj.get("payload_fields"),
-                   obj.get("groups"), obj.get("whiten"))
+                   obj.get("groups"), obj.get("whiten"), obj.get("blocks"))
         h.valid, h.valid_with = obj.get("valid"), dict(obj.get("with") or {})
         h.pvalid = obj.get("payload_valid")
         h.trailer = int(obj.get("trailer", 0)) # Transmitting: zeros after the frame (a tail)
@@ -752,6 +785,39 @@ class Header(Pipe):
                 raise ConfigError(f"header {name}: `length` is the frame length of a framed header (\"framed\": true)")
             h.length = int(obj["length"])
         return h
+
+    # ---- blocks of data and CRC
+
+    def _block_size(self, i):
+        sizes = self.blocks.sizes
+        return sizes[min(i, len(sizes) - 1)]
+
+    def _unblock(self, wire):
+        """(the data of a payload of blocks, each block's CRC verdict): a last block with no room for its CRC fails"""
+        w, crc = self.blocks.crc.width, self.blocks.crc
+        wire = np.asarray(wire, bool)
+        data, oks, at, i = [], [], 0, 0
+        while at < len(wire):
+            room = len(wire) - at - w
+            if room < 0:
+                oks.append(False)
+                break
+            n = min(self._block_size(i), room)
+            block = wire[at:at + n]
+            data.append(block)
+            oks.append(bool(np.array_equal(crc.field(block), wire[at + n:at + n + w])))
+            at, i = at + n + w, i + 1
+        return (np.concatenate(data) if data else np.zeros(0, bool)), oks
+
+    def _block(self, data):
+        """Transmitting: the data as blocks, each with its CRC"""
+        data = np.asarray(data, bool)
+        out, at, i = [], 0, 0
+        while at < len(data):
+            n = min(self._block_size(i), len(data) - at)
+            out += [data[at:at + n], np.asarray(self.blocks.crc.field(data[at:at + n]), bool)]
+            at, i = at + n, i + 1
+        return np.concatenate(out) if out else np.zeros(0, bool)
 
 def _crc(name, args=None):
     from .serial import load

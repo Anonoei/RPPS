@@ -1,0 +1,11 @@
+{
+  "type": "chips",
+  "comment": [
+    "IEEE 802.15.4 868 and 915 MHz BPSK: the 15-chip sequence of a differentially encoded bit 0 (c0 first, a 1 chip",
+    "+1); a bit 1 sends its complement. 300 kchip/s (868 MHz, 20 kb/s) or 600 kchip/s (915 MHz, 40 kb/s)"
+  ],
+  "ref": "IEEE 802.15.4-2006 6.6.2.3, Table 27",
+  "tags": ["ieee-802.15.4"],
+  "rate": 600000.0,
+  "chips": [1, 1, 1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, -1, -1]
+}

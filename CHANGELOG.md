@@ -69,6 +69,18 @@ what to use instead.
   code an FCS), not an `l2` field.
 
 ### Added
+- `wmbus/t1`, `c1_a`, `c1_b`: Wireless M-Bus T1 and C1 (100 kchip/s 2-FSK, 3-out-of-6 or NRZ, frame formats A and B), received and
+  transmitted. Built from the standard's published chip sequences and the open CRC catalogue; the FSK deviation (100 kHz apart) and pulse
+  are assumptions, a chip 1 the higher frequency. S1 and R2 (Manchester, 32.768 and 4.8 kchip/s) are not there.
+- `link header` takes `blocks`: a payload of data blocks each followed by its CRC (`{"crc": ..., "bytes": [16]}`, the last size repeated),
+  checked per block, the CRCs taken out on receive and put in on transmit; the message's `blocks_ok` says which failed. `header/wmbus_a` and
+  `wmbus_b` (Wireless M-Bus frame formats A and B) and `crc/crc16_en13757` use it.
+- `codebook` FEC type: a code given as its table of code words, decoded by maximum likelihood (hard or soft); `block/codebook/wmbus_3of6` is
+  Wireless M-Bus T-mode's 3-out-of-6 code (EN 13757-4).
+- `ieee802154/oqpsk_915` and `oqpsk_868` (with `frames_oqpsk_915`, `frames_oqpsk_868`): the 802.15.4 sub-GHz O-QPSK PHY (IEEE 802.15.4-2006 6.8):
+  16-chip symbols (`sequence/set/ieee802154_oqpsk16`), 1 Mchip/s (250 kb/s) and 400 kchip/s (100 kb/s).
+- `ieee802154/bpsk_915` and `bpsk_868` (with `frames_bpsk_915`, `frames_bpsk_868`): the mandatory sub-GHz BPSK PHY (6.6): differential
+  bits, 15-chip sequences (`sequence/chips/ieee802154_bpsk15`), raised cosine pulses of roll-off 1 (`pulse/rc/1p00`), 40 and 20 kb/s.
 - `rp.analysis.burst.find`, `BurstFinder`, `Inventory`: every burst of a capture at every frequency in one pass (a short-time
   spectrum, each bin's floor from its quiet frames, connected cells by union-find; time, frequency, width, SNR, level;
   the radio's LO, band edges and a strong burst's keying marked as artifacts; the same under any block cut; about 20 MS/s).
@@ -297,6 +309,8 @@ what to use instead.
   are the same; identify of a 100 MS/s capture takes 10 to 25% less time.
 
 ### Fixed
+- `sync.SpreadSync` gates by its code's own ratio when that is under `settings.spread.GATE` (`settings.spread.SELF`): a code of 8
+  chip pairs shows 1.6 over its median offset at best, and never locked.
 - `rpps identify --out` on a SigMF recording named by its stem (`cap.sigmf`): it reads the `-data` file (pysdrlib's
   `sigmf.paths`) and a rerun skips the signals it wrote.
 - The survey's floor keeps its last fit where a refit would follow a signal (a wide carrier read as the floor), and

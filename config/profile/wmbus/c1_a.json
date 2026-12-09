@@ -1,0 +1,14 @@
+{
+  "extends": "t1",
+  "comment": [
+    "Wireless M-Bus C1 (EN 13757-4), frame format A: as T1 in the air (100 kchip/s 2-FSK, the same first 48 chips) but",
+    "NRZ, each chip a bit: the T-mode start, 01010100 and 11001101 (the format), then frame format A (link header",
+    "`wmbus_a`). The 2011 edition's sync word; the 2019 edition's may differ. Not checked against real telegrams"
+  ],
+  "steps": {
+    "sync_wave": {"sequence": "wmbus_c_a_start"},
+    "sync": {"sequence": "wmbus_c_a_start"},
+    "start": {"sequence": "wmbus_c_a_start"},
+    "block": null
+  }
+}

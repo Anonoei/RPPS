@@ -47,6 +47,17 @@ class SpreadSync(Stage):
         self.window = int(settings.spread.WINDOW if window is None else window)
         if self.window < 1:
             raise ValueError("SpreadSync: a window of one symbol or more")
+        self.gate = self._gate()
+
+    def _gate(self):
+        """The gate: settings.spread.GATE, or less for a code that cannot show that much over its own median offset"""
+        rng = np.random.default_rng(0)
+        symbols = 126
+        pick = rng.integers(0, len(self.waveforms), symbols + 2)
+        x = np.concatenate([self.waveforms[i] for i in pick])
+        E = self._energies(x, 1, symbols)[0]
+        ratio = float(E.max()/max(np.median(E), 1e-30))
+        return settings.spread.GATE if ratio >= settings.spread.GATE else 1.0 + settings.spread.SELF*(ratio - 1.0)
 
     def __str__(self):
         return f"SpreadSync({self.code.name})"
@@ -83,7 +94,7 @@ class SpreadSync(Stage):
         """Take the offset a window's energies point to"""
         best = int(np.argmax(E))
         st.metric = float(E[best]/max(median, 1e-30))
-        if st.metric >= settings.spread.GATE and (not st.found or best == st.offset or E[best] >= settings.spread.HOLD*E[st.offset]):
+        if st.metric >= self.gate and (not st.found or best == st.offset or E[best] >= settings.spread.HOLD*E[st.offset]):
             st.moves += st.found and best != st.offset
             st.offset, st.found = best, True
 

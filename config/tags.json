@@ -24,6 +24,7 @@
     "dab": {"comment": "Digital Audio Broadcasting", "ref": "ETSI EN 300 401"},
     "dmr": {"comment": "Digital Mobile Radio", "ref": "ETSI TS 102 361-1"},
     "zwave": {"comment": "Z-Wave sub-GHz mesh", "ref": "ITU-T G.9959"},
+    "wmbus": {"comment": "Wireless M-Bus, metering", "ref": "EN 13757-4"},
     "ysf": {"comment": "Yaesu System Fusion C4FM digital voice", "ref": "g4klx MMDVMHost"},
     "nxdn": {"comment": "NXDN narrowband digital land mobile radio", "ref": "NXDN TS 1-A"},
     "dpmr": {"comment": "Digital private mobile radio (6.25 kHz FDMA)", "ref": "ETSI TS 102 658"},

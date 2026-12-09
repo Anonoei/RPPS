@@ -9,6 +9,8 @@ workers read this file. What never changes (a standard's numbers, a value a C++ 
 class spread: # rpps.sync.spread
     WINDOW = 64 # Symbols a window's offset is estimated over
     GATE = 2.0  # The best offset's despread energy over the median offset's, to count (noise alone: about 1.3 over 64 symbols)
+    SELF = 0.6 # A code whose own best offset is under GATE over its median (few offsets, shifted copies of itself) gates at this
+               # fraction of the way from 1 to what it shows on random symbols with no noise
     HOLD = 1.15 # What it must beat the offset in use by, to move (802.15.4's codes are shifts of each other: 1.28 at 2 off)
     LAGS = 2**13 # Chip offsets correlated in one matrix product: bounded memory
 

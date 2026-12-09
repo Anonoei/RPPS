@@ -81,6 +81,7 @@ nav = [
     "profiles/tetra.md",
     "profiles/uat.md",
     "profiles/umts.md",
+    "profiles/wmbus.md",
     "profiles/wspr.md",
     "profiles/ysf.md",
     "profiles/zwave.md",

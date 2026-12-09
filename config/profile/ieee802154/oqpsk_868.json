@@ -1,0 +1,28 @@
+{
+  "comment": [
+    "IEEE 802.15.4 868-868.6 MHz (optional) O-QPSK PHY: 4 bits pick one of 16 sixteen-chip sequences, even chips on I",
+    "and odd on Q, half-sine pulses, Q a chip late; octets go least significant bit first. 400 kchip/s, 100 kb/s.",
+    "As the 2.4 GHz PHY (ieee802154/2450): no carrier estimator for a staggered signal yet, so the carrier must come",
+    "off before this profile (or the source)"
+  ],
+  "ref": "IEEE 802.15.4-2006 6.8",
+  "tags": ["ieee-802.15.4"],
+  "params": {"sps": {"default": 4, "comment": "samples per chip pair (an I and a Q chip), even"}},
+  "requires": {
+    "baud": "200000",
+    "Fs": "baud*sps",
+    "bw": "400000",
+    "min_samples": "Fs*1e-3",
+    "comment": "chip pairs (an I and a Q chip) at 200 kHz: 400 kchip/s"
+  },
+  "defaults": {"carrier": {"method": "none"}},
+  "steps": [
+    {"sync": "carrier"},
+    {"wave": "stagger", "delay": 0.5},
+    {"wave": "shape", "pulse": "halfsine/halfsine", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"sync": "spread", "sequence": "ieee802154_oqpsk16", "pair": true},
+    {"symbol": "keying", "name": "ieee802154_oqpsk16", "pair": true},
+    {"code": "interleave", "name": "block/lsb_first"}
+  ]
+}
