@@ -101,7 +101,9 @@ class Try(Pipe):
         self.reads = tuple(p for p in sorted(params) if re.search(rf"\b{re.escape(p)}\b", said))
         self._made = {} # (hypothesis, the live values read) -> its chain
         self._screen = {} # (frame length, live values) -> what can be screened
-        if not params: # (chains that nothing live decides are made now, and any mistake shows when the profile loads)
+        # Chains that nothing live decides are made now, and any mistake shows when the profile loads. Not within a blind
+        # search (the definitions it tries are not what is being written): most of the profiles it builds never see a frame
+        if not params and _config.search_memo() is None:
             for hyp in hypotheses:
                 self._chain(hyp)
 

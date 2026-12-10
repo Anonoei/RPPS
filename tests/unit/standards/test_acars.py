@@ -149,3 +149,14 @@ def test_a_text_character_s_parity_is_counted():
         d / rp.link.load("header/acars")
         est = d.meta.stream.est["acars"]
         assert (est["parity_failed"], est["fcs_failed"]) == want
+
+@pytest.mark.parametrize("Fs, offset", [(FS, 0.0), (96e3, 20e3), (2.4e6, -300e3)])
+def test_through_a_decoder_at_any_rate(Fs, offset):
+    """As `rpps rx` and `rpps monitor` receive it: the AM channel somewhere in a capture"""
+    x = am([block("HELLO")]*2, np.random.default_rng(1))
+    if Fs != FS:
+        x = rp.signal.sample.fractional.fractional_resample(x, Fs/FS)
+    x = (x*np.exp(2j*np.pi*offset/Fs*np.arange(len(x)))).astype(np.complex64)
+    dec = rp.profile.Decoder("acars/vhf", Fs, offset=offset)
+    got = dec.feed(x) + dec.close()
+    assert [m.crc_ok for m in got] == [True, True]

@@ -3,6 +3,8 @@ import numpy as np
 import pytest
 
 from rpps import _accel, code as coding
+from rpps.code.types.viterbi import viterbi
+from rpps.logger import Logger
 
 pytestmark = pytest.mark.kernels
 
@@ -58,3 +60,29 @@ def test_a_random_trellis_with_the_distance_metric(monkeypatch, rng, S, W):
     for isa in ("generic", "avx2", "avx512"):
         monkeypatch.setenv("RPPS_SIMD", isa)
         assert all(np.array_equal(a, b) for a, b in zip(want, run())), isa
+
+
+@pytest.mark.parametrize("K,n", [(3, 2), (4, 2), (7, 2), (9, 2), (7, 3), (7, 4), (5, 1)])
+@pytest.mark.parametrize("metric", [0, 1])
+def test_one_sequence_of_a_butterfly_trellis(monkeypatch, rng, K, n, metric):
+    """viterbi_forward's vector step against its plain loop: ties (whole values) and unreached states (inf) included"""
+    d = viterbi(Logger(), 1, n, K, rng.integers(0, 2, (n, K)))
+    x = rng.integers(-2, 3, (97, n)).astype(np.float64)
+    pm0 = np.full(d.n_states, np.inf)
+    pm0[0] = 0.0
+    run = lambda: _accel.native.viterbi_forward(x, d.patterns, metric, d._pred, d._pat, pm0)
+    monkeypatch.setenv("RPPS_SIMD", "generic")
+    dec, pm = run()
+    back = _accel.native.viterbi_traceback(dec, d._pred, int(np.argmin(pm)))[0]
+    monkeypatch.delenv("RPPS_SIMD")
+    got = run()
+    assert np.array_equal(got[0], dec) and np.array_equal(got[1], pm)
+    s, want = int(np.argmin(pm)), []
+    for t in range(len(dec) - 1, -1, -1):
+        want.append(s)
+        s = d.prev[s, dec[t, s]]
+    assert np.array_equal(back, want[::-1])
+    if metric == 1:
+        monkeypatch.setattr(_accel, "native", None)
+        py = d._forward(x, pm0)
+        assert np.array_equal(py[0], dec) and np.array_equal(py[1], pm)

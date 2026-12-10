@@ -31,7 +31,7 @@
       "identify": false
     }
   },
-  "requires": {"baud": "2400", "Fs": "baud*10", "bw": "6e3", "min_samples": "Fs*0.5"},
+  "requires": {"baud": "2400", "Fs": "baud*10", "sps": 10, "bw": "6e3", "min_samples": "Fs*0.5"},
   "defaults": {
     "timing": {
       "method": "oerder_meyr",

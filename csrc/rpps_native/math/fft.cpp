@@ -70,6 +70,15 @@ template <class T> py::array_t<std::complex<T>> into(const py::object &out, long
     return a;
 }
 
+// Long transforms side by side contend for memory: past 2^16 points more threads are slower, so unasked they are capped
+// to this many points in flight (measured on three machines, Zen 3 to Zen 5)
+constexpr long long IN_FLIGHT = 1LL << 19;
+
+int fft_threads(long long rows, long long n, int threads) {
+    if (threads > 0) return threads;
+    return static_cast<int>(std::min<long long>(thread_count(rows, 0), std::max(1LL, IN_FLIGHT/n)));
+}
+
 template <class T>
 py::array_t<std::complex<T>> fft_rows(carray<std::complex<T>> x_a, bool inverse, int threads, py::object out_o) {
     if (x_a.ndim() != 2) throw std::invalid_argument("fft_rows: x of (rows, n)");
@@ -82,7 +91,7 @@ py::array_t<std::complex<T>> fft_rows(carray<std::complex<T>> x_a, bool inverse,
         py::gil_scoped_release nogil;
         const auto p = plan<T>(n);
         // (rows enough for about 64k points a thread's turn: a thread costs more than a short row)
-        parallel_chunks(rows, std::max(1LL, (1LL << 16)/n), threads, [&](long long a, long long b) {
+        parallel_chunks(rows, std::max(1LL, (1LL << 16)/n), fft_threads(rows, n, threads), [&](long long a, long long b) {
             T *work = scratch<T>(4*n);
             for (long long r = a; r < b; r++)
                 fft_lanes(x + r*n, n, p->tw.data(), p->join.data(), inverse, work, o + r*n);
@@ -101,7 +110,7 @@ py::array_t<cf32> fft_hops(carray<cf32> x_a, long long n, long long hop, long lo
     {
         py::gil_scoped_release nogil;
         const auto p = plan<float>(n);
-        parallel_chunks(rows, std::max(1LL, (1LL << 16)/n), threads, [&](long long a, long long b) {
+        parallel_chunks(rows, std::max(1LL, (1LL << 16)/n), fft_threads(rows, n, threads), [&](long long a, long long b) {
             float *work = scratch<float>(4*n);
             for (long long r = a; r < b; r++)
                 fft_lanes(x + r*hop, n, p->tw.data(), p->join.data(), false, work, o + r*n);
@@ -128,7 +137,7 @@ py::array_t<cf32> ifft_bins(carray<cf32> X_a, carray<std::int64_t> bins_a, carra
     {
         py::gil_scoped_release nogil;
         const auto p = plan<float>(m);
-        parallel_chunks(rows, std::max(1LL, (1LL << 15)/m), threads, [&](long long a, long long b) {
+        parallel_chunks(rows, std::max(1LL, (1LL << 15)/m), fft_threads(rows, m, threads), [&](long long a, long long b) {
             float *work = scratch<float>(4*m);
             static thread_local std::vector<cf32> in, y;
             if (static_cast<long long>(in.size()) < m) { in.resize(m); y.resize(m); }

@@ -93,12 +93,16 @@ class Shared:
     def __contains__(self, key):
         return key in self._keys
 
-    def add(self, key, c):
-        """The signal from here on -> the first frame it is given: what is before it is its backlog's (`backlog`)"""
+    def add(self, key, c, x=None, start=0):
+        """The signal from here on. x: the samples before, x[0] at input index `start`, if it is to have them -> {key:
+        (frame, Y)} of those, up to the bank's own first frame for it (empty without x)"""
         n = max(self.bank.n, 0) if self._primed else self.bank.n # (those before 0 lack the samples before `origin`)
         first = self.origin//self.bank.hop + n
         self._keys[key] = (c, first)
-        return first
+        if x is None:
+            return {}
+        item = backlog(self.Fs, c, x, start, first)
+        return {key: item} if len(item[1]) else {}
 
     def _columns(self, key):
         return self.bank.columns(self._keys[key][0].span)
@@ -228,9 +232,11 @@ class Banked:
     def _start(self, position, history=None):
         self._ask(self.bank._start, position, history)
 
-    def add(self, key, c):
+    def add(self, key, c, x=None, start=0):
+        """As Shared.add; what it gives comes with later calls, before the signal's own frames (not waited for: a long
+        backlog takes a while)"""
         self._keys.add(key)
-        return self._ask(self.bank.add, key, c)
+        self._in.put((self.bank.add, (key, c, x, start), None))
 
     def remove(self, key):
         """-> [(index, samples)]: what the channel finished and has not been given, and what it still held"""
@@ -272,19 +278,17 @@ class Banked:
         self._thread.join(timeout=5.0)
 
 
-def backlog(own, Fs, c, x, start, frame):
-    """The signal of the samples x, x[0] at input index `start`, up to the frame where the shared bank takes over ->
-    (index, samples). own: the signal's Receiving, which the bank's frames then go on into"""
+def backlog(Fs, c, x, start, frame):
+    """The signal's channels of the samples x, x[0] at input index `start`, up to `frame`, where the shared bank takes over
+    -> (frame, Y), which the bank's own go on from. A bank of its own over them, a piece at a time"""
     b = bank(Fs)
     pad = start % b.M
-    first = start - pad # (a multiple of M, as the shared bank's origin: the same phases and frame numbers)
-    x = np.concatenate((np.zeros(pad, np.complex64), x))
-    columns, parts, index = [b.columns(c.span)], [], 0
-    for a in range(0, len(x), settings.receive.PIECE):
-        n, (Y,) = b.step(x[a:a + settings.receive.PIECE], columns)
-        n += first//b.hop
-        j, y = own(n, Y[:max(frame - n, 0)])
-        if len(y):
-            index = index if parts else j
-            parts.append(y)
-    return index, np.concatenate(parts) if parts else np.zeros(0, np.complex64)
+    first = (start - pad)//b.hop # (a bank begun at a multiple of M: the same phases and frame numbers as the shared one's)
+    columns, parts, at = [b.columns(c.span)], [], first + b.n
+    pieces = [np.zeros(pad, np.complex64)] + [x[a:a + settings.receive.PIECE] for a in range(0, len(x), settings.receive.PIECE)]
+    for piece in pieces:
+        n, (Y,) = b.step(piece, columns)
+        if first + n >= frame:
+            break
+        parts.append(Y[:frame - first - n])
+    return at, np.concatenate(parts) if parts else np.zeros((0, c.span.count), np.complex64)

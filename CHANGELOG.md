@@ -6,6 +6,21 @@ what to use instead.
 
 ## Unreleased
 
+### Receive speed
+- Fixed: `python -m rpps build` over an already built module failed on Windows ("Access is denied": the command had
+  the module loaded), and a build that failed still exited 0.
+- Fixed: `acars/vhf` could not be received through `rp.profile.Decoder` (so by `rpps rx` and `rpps monitor`): its
+  requirements did not say its samples a symbol.
+- The streaming Viterbi decoder runs a feed-forward code's butterflies side by side (AVX2): about 5x faster, the same
+  bits. A 2 MBd DVB-S carrier now fits in one core.
+- A receiver started with a backlog is cut out of it by the shared filter bank in the parent: only its own channels are
+  sent to it, not the whole band.
+- FFTs of 2^17 points and more use fewer threads when none are asked for (more were slower): up to 2.6x faster, and the
+  long-FFT filter bank at 100 MS/s about 2x.
+- Header fields are parsed faster (every framed receiver: a few percent for ADS-B, about 10% for DVB-S).
+- Blind identification builds a `try` step's chains when a frame first needs them: about 20% faster on a Bluetooth LE
+  signal.
+
 ### A polyphase bank for wideband receiving
 - `rp.signal.PFBank`: the band cut into equal channels, twice oversampled, with any run of them put together again
   (`span`, `synthesis`). Its work does not grow with the signals taken from it.

@@ -15,6 +15,7 @@ VARIABLES = {
     "RPPS_GPU": "none or wgpu (rpps._accel)",
     "RPPS_MAX_MEMORY": "bytes, or with K, M, G (rpps._memory)",
     "RPPS_NO_NATIVE": "any value: never load the C++ kernels",
+    "RPPS_REQUIRE_NATIVE": "any value: a kernel build that fails is an error (setup.py; set by rpps build)",
     "RPPS_SELECT_PATHS": "the config paths blind tools try, comma separated",
     "RPPS_SELECT_TAGS": "the tags selected, comma separated",
     "RPPS_SIMD": "generic, avx2 or avx512: the vector paths' cap",

@@ -236,9 +236,8 @@ def test_a_channel_added_late_continues_from_its_backlog(low):
     late.add(0, cut_at(-1e6))
     for i in range(0, join, 7000):
         late.feed(x[i:i + 7000], i)
-    frame = late.add(1, c)
     start = 33_333
-    parts = [shared.backlog(own, Fs, c, x[start:join], start, frame)]
+    parts = [own(*late.add(1, c, x[start:join], start)[1])]
     parts += [own(*p[1]) for i in range(join, len(x), 7000) if 1 in (p := late.feed(x[i:i + 7000], i))]
     parts.append(own(*late.remove(1)))
     first, got = joined([p for p in parts if len(p[1])])
@@ -253,7 +252,7 @@ def test_a_bank_started_late_is_made_of_the_samples_before_it(low):
     c, join, start = cut_at(1e6), 70_003, 20_001
     b, own = shared.Shared(Fs), shared.Receiving(Fs, c)
     b._start(join, x[:join])
-    parts = [shared.backlog(own, Fs, c, x[start:join], start, b.add(1, c))]
+    parts = [own(*b.add(1, c, x[start:join], start)[1])]
     parts += [own(*p[1]) for i in range(join, len(x), 7000) if 1 in (p := b.feed(x[i:i + 7000], i))]
     parts.append(own(*b.remove(1)))
     first, got = joined([p for p in parts if len(p[1])])

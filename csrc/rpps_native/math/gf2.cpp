@@ -106,7 +106,7 @@ using Poly = std::vector<uint64_t>; // bit k of the words (little-endian): the c
 
 long long degree(const Poly &a) {
     for (long long w = static_cast<long long>(a.size()) - 1; w >= 0; w--)
-        if (a[w]) return w*64 + 63 - __builtin_clzll(a[w]);
+        if (a[w]) return w*64 + top64(a[w]);
     return -1;
 }
 

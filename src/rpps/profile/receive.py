@@ -114,7 +114,7 @@ def _why(e):
 def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, inbox, outbox, done):
     """A signal's process: blocks from inbox until None, its files written, packets and status to outbox. done: its
     counter of the ring's blocks. cut: None where the blocks are the stream's; else frames of its channels
-    (rpps.profile.shared), and ("backlog", samples, start, frame) for what came before"""
+    (rpps.profile.shared), those of what came before first"""
     out, read = None, Reader(done)
     try:
         rp = _setup(paths, effort, nice)
@@ -139,19 +139,13 @@ def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, 
             return {k: s[k] for k in ("state", "why", "messages", "good", "failed", "load")}
 
         while (item := inbox.get()) is not None:
-            if item[0] == "backlog":
-                _, x, start, frame = item
-                start, x = shared.backlog(own, rate, cut, x, start, frame)
-                if not len(x): # (too little of it for a sample)
+            start, x = item
+            if isinstance(x, tuple):
+                x = read(x)
+            if own is not None: # (frames of its channels)
+                start, x = own(start, x)
+                if not len(x):
                     continue
-            else:
-                start, x = item
-                if isinstance(x, tuple):
-                    x = read(x)
-                if own is not None: # (frames of its channels)
-                    start, x = own(start, x)
-                    if not len(x):
-                        continue
             take(dec.feed(x, start=start)) # (what was lost before it is the decoder's to see)
             taken += 1
             span += len(x)
@@ -346,10 +340,8 @@ class Receiver:
             if self._bank is None or not len(self._bank): # (nothing was fed to it while it had no signal)
                 self._bank = self._bank or shared.Banked(self.Fs)
                 self._bank._start(self.position, None if not n else np.asarray(backlog, np.complex64))
-            frame = self._bank.add(key, cut)
+            self._bank.add(key, cut, np.asarray(backlog, np.complex64) if n else None, self.position - n)
             self.status[key]["decimated"] = cut.D
-            if n: # (up to the bank's first frame for it)
-                self._put(key, p, inbox, ("backlog", held, self.position - n, frame))
         elif n:
             self._put(key, p, inbox, (self.position - n, held))
 

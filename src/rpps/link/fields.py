@@ -131,7 +131,10 @@ class Schema:
     def _group(self, fields, b, start, outer):
         vals, at = {}, start
         for f in fields:
-            scope = {**outer, **_flat(vals)}
+            # (the fields before as a scope only for a field with an expression to evaluate over them)
+            plain = "if" not in f and "from" not in f and "fields" not in f and (
+                isinstance(f.get("bits"), int) or isinstance(f.get("bytes"), int) or f.get("bytes") == "*")
+            scope = None if plain else {**outer, **_flat(vals)}
             if "if" in f and not self._eval(f["if"], scope, at, len(b)):
                 continue
             if "from" in f:
@@ -198,8 +201,7 @@ class Schema:
                 if f.get("endian") == "little": # (bytes sent low first: the integer's own order within each)
                     seg = seg.reshape(-1, 8)[::-1].reshape(-1)
                 order = f.get("order", self.order)
-                w = 1 << (np.arange(n, dtype=object) if order == "lsb" else np.arange(n - 1, -1, -1, dtype=object))
-                raw = int(sum(int(x)*int(y) for x, y in zip(seg, w)))
+                raw = _integer(seg, order == "lsb")
                 if kind == "mjd":
                     vals[name] = mjd_date(raw)
                     continue
@@ -335,6 +337,13 @@ class Schema:
             elif "repeat" in g or "until" in g:
                 env.setdefault(g["name"], [])
         return env
+
+_DIGITS = bytes.maketrans(b"\x00\x01", b"01")
+
+def _integer(bits, lsb):
+    """The unsigned integer of a bool array, the first most significant (lsb: least), of any length"""
+    s = bits.tobytes().translate(_DIGITS)
+    return int(s[::-1] if lsb else s, 2) if s else 0
 
 def _flat(vals):
     """The values a later expression can name: a group's scalars (lists and dicts are not numbers)"""

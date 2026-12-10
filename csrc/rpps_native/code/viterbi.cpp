@@ -8,11 +8,73 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 namespace rpps::viterbi {
 
 namespace {
+
+// ---------------------------------------------------------------- Viterbi, one sequence, a butterfly trellis
+// A feed-forward code's states: s and s + S/2 both come from 2s (branch 0) and 2s + 1 (branch 1), so four butterflies'
+// predecessor metrics are two contiguous loads. The arithmetic is Trellis::forward's (adds, a compare, a select, a
+// minimum), so the decisions are the same. Up to four patterns (rate 1/2) a step's costs sit in one register.
+#ifdef RPPS_X86
+template <bool PERMUTE>
+RPPS_TARGET("avx2")
+void butterfly_avx2(long long S, int C, int m, int metric, const int32_t *pat, const double *tab, const double *x,
+                    long long T, double *pm, uint8_t *dec) {
+    const long long H = S/2;
+    const uint32_t spread[16] = {0x00000000, 0x00000001, 0x00000100, 0x00000101, 0x00010000, 0x00010001, 0x00010100,
+                                 0x00010101, 0x01000000, 0x01000001, 0x01000100, 0x01000101, 0x01010000, 0x01010001,
+                                 0x01010100, 0x01010101}; // bit l of a mask -> byte l
+    // For each state, which cost each branch takes: as a register permutation (pairs of 32-bit lanes) or gather indices
+    const int W = PERMUTE ? 8 : 4;
+    std::vector<int32_t> idx(static_cast<std::size_t>(2*S/4*W));
+    for (long long s = 0; s < S; s++)
+        for (int j = 0; j < 2; j++) {
+            int32_t *at = idx.data() + (s/4*2 + j)*W;
+            const int32_t q = pat[s*2 + j];
+            if (PERMUTE) { at[(s % 4)*2] = 2*q; at[(s % 4)*2 + 1] = 2*q + 1; }
+            else at[s % 4] = q;
+        }
+    std::vector<double> cost(std::max(C, 4)), other(static_cast<std::size_t>(S));
+    double *now = pm, *next = other.data();
+    for (long long t = 0; t < T; t++) {
+        for (int c = 0; c < C; c++) cost[c] = branch_sum(x + t*m, tab + static_cast<std::size_t>(c)*m, m, metric);
+        const __m256d all = _mm256_loadu_pd(cost.data());
+        const auto take = [&](long long group, int j) RPPS_TARGET("avx2") {
+            const int32_t *at = idx.data() + (group*2 + j)*W;
+            if constexpr (PERMUTE)
+                return _mm256_castps_pd(_mm256_permutevar8x32_ps(_mm256_castpd_ps(all),
+                                        _mm256_loadu_si256(reinterpret_cast<const __m256i *>(at))));
+            else
+                return _mm256_i32gather_pd(cost.data(), _mm_loadu_si128(reinterpret_cast<const __m128i *>(at)), 8);
+        };
+        __m256d mn = _mm256_set1_pd(INF);
+        uint8_t *dt = dec + t*S;
+        for (long long k = 0; k < H; k += 4) {
+            const __m256d u = _mm256_loadu_pd(now + 2*k), v = _mm256_loadu_pd(now + 2*k + 4);
+            const __m256d even = _mm256_permute4x64_pd(_mm256_unpacklo_pd(u, v), 0xD8);
+            const __m256d odd = _mm256_permute4x64_pd(_mm256_unpackhi_pd(u, v), 0xD8);
+            for (long long half = 0; half < 2; half++) {
+                const long long s = k + half*H;
+                const __m256d c0 = _mm256_add_pd(even, take(s/4, 0)), c1 = _mm256_add_pd(odd, take(s/4, 1));
+                const __m256d lt = _mm256_cmp_pd(c1, c0, _CMP_LT_OQ);
+                const __m256d best = _mm256_blendv_pd(c0, c1, lt);
+                _mm256_storeu_pd(next + s, best);
+                mn = _mm256_min_pd(best, mn);
+                std::memcpy(dt + s, &spread[_mm256_movemask_pd(lt)], 4);
+            }
+        }
+        __m128d low = _mm_min_pd(_mm256_castpd256_pd128(mn), _mm256_extractf128_pd(mn, 1));
+        const __m256d least = _mm256_set1_pd(_mm_cvtsd_f64(_mm_min_sd(low, _mm_unpackhi_pd(low, low))));
+        for (long long s = 0; s < S; s += 4) _mm256_storeu_pd(next + s, _mm256_sub_pd(_mm256_loadu_pd(next + s), least));
+        std::swap(now, next);
+    }
+    if (now != pm) std::copy(now, now + S, pm);
+}
+#endif
 
 // ---------------------------------------------------------------- Viterbi
 // A step t has m inputs x[t]. Branch j into state s comes from pred[s][j] and sends pattern pat[s][j]; the
@@ -23,12 +85,27 @@ struct Trellis {
     const int32_t *pred, *pat;
     const double *tab;
 
+    // The layout `butterfly_avx2` and `traceback` have a short way for
+    bool butterfly() const {
+        if (P != 2 || S < 8 || (S & (S - 1))) return false;
+        for (int s = 0; s < S; s++)
+            if (pred[s*2] != 2*(s & (S/2 - 1)) || pred[s*2 + 1] != pred[s*2] + 1) return false;
+        return true;
+    }
+
     void costs(const double *x, double *cost) const {
         for (int c = 0; c < C; c++) cost[c] = branch_sum(x, tab + static_cast<std::size_t>(c)*m, m, metric);
     }
 
     // T steps from path metrics pm (S, updated): decisions dec (T, S)
     void forward(const double *x, long long T, double *pm, uint8_t *dec) const {
+#ifdef RPPS_X86
+        if (simd_level() >= Simd::avx2 && butterfly()) {
+            const auto step = C <= 4 ? butterfly_avx2<true> : butterfly_avx2<false>;
+            step(S, C, m, metric, pat, tab, x, T, pm, dec);
+            return;
+        }
+#endif
         std::vector<double> cost(C), nm(S);
         for (long long t = 0; t < T; t++) {
             costs(x + t*m, cost.data());
@@ -50,11 +127,12 @@ struct Trellis {
     // Path back from state `end` after the last step: states[t] (the state after step t) and the branch taken
     void traceback(const uint8_t *dec, long long T, int end, int32_t *states, uint8_t *branch) const {
         int s = end;
+        const bool twos = butterfly();
         for (long long t = T - 1; t >= 0; t--) {
             const int j = dec[t*S + s];
             states[t] = s;
             branch[t] = static_cast<uint8_t>(j);
-            s = pred[s*P + j];
+            s = twos ? ((s & (S/2 - 1)) << 1) | j : pred[s*P + j]; // (no second load in the chain)
         }
     }
 };
@@ -106,8 +184,9 @@ py::tuple viterbi_traceback(carray<uint8_t> dec, carray<int32_t> pred, int end) 
     auto branch = empty<uint8_t>(static_cast<std::size_t>(T));
     {
         py::gil_scoped_release nogil;
-        for (long long i = 0; i < T*S; i++)
-            if (dec.data()[i] >= P) throw std::invalid_argument("decision out of range");
+        uint8_t most = 0; // (a branch a byte costs more than the path back: take the largest)
+        for (long long i = 0; i < T*S; i++) most = std::max(most, dec.data()[i]);
+        if (most >= P) throw std::invalid_argument("decision out of range");
         tr.traceback(dec.data(), T, end, states.mutable_data(), branch.mutable_data());
     }
     return py::make_tuple(states, branch);

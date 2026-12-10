@@ -1,4 +1,7 @@
 """info, build, cache, bench: this machine (rpps.cli)"""
+import os
+from contextlib import contextmanager
+from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
 from .. import _env
 
@@ -59,12 +62,44 @@ def cmd_build(args):
         print(f"rpps build: no C++ sources next to {Path(__file__).resolve().parents[1]}: the kernels are built from a source "
               f"checkout (git clone, pip install -e .); an installed package has them prebuilt, or runs the Python loops")
         return 1
-    for cmd in ([sys.executable, "-m", "pip", "install", "setuptools>=77", "pybind11>=2.12"], # (build_ext runs without isolation)
-                [sys.executable, "setup.py", "build_ext", "-i"]):
-        print("Running", " ".join(cmd), flush=True)
-        if subprocess.run(cmd, cwd=root).returncode:
+    pip = [sys.executable, "-m", "pip", "install", "setuptools>=77", "pybind11>=2.12"] # (build_ext runs without isolation)
+    print("Running", " ".join(pip), flush=True)
+    if subprocess.run(pip, cwd=root).returncode:
+        return 1
+    build = [sys.executable, "setup.py", "build_ext", "-i"]
+    print("Running", " ".join(build), flush=True)
+    with _set_aside(root / "src" / "rpps") as built:
+        _env.put("RPPS_REQUIRE_NATIVE", 1) # (asked for: a build that fails is an error here, not setup.py's warning)
+        if subprocess.run(build, cwd=root).returncode:
             return 1
+        built()
     return subprocess.run([sys.executable, "-m", "rpps", "info"]).returncode # (the new build, in a process that loads it)
+
+@contextmanager
+def _set_aside(package):
+    """This Python's rpps._native in `package` moved out of a build's way, and back unless `built()` is called. The
+    process running `rpps build` has the module loaded, as others may: Windows lets a loaded one be renamed, not
+    replaced. What was moved is removed once nothing holds it (this build or a later one)"""
+    moved = []
+    for suffix in EXTENSION_SUFFIXES:
+        module = package / f"_native{suffix}"
+        if module.is_file():
+            aside = package / f"_native.old{os.getpid()}{suffix}"
+            module.replace(aside)
+            moved.append((aside, module))
+    done = []
+    try:
+        yield lambda: done.append(True)
+    finally:
+        if not done:
+            for aside, module in moved:
+                if not module.is_file():
+                    aside.replace(module)
+        for old in package.glob("_native.old*"):
+            try:
+                old.unlink()
+            except OSError: # (still loaded)
+                pass
 
 def cmd_bench(args):
     """Measure this machine and report: CPU types and I/Q formats, each GPU against the CPU, a drive"""
