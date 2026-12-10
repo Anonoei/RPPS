@@ -49,6 +49,10 @@ class frame: # rpps.sync.frame
                 # no frame: what an FFT filter's rounding leaves in a squelch's zeros matches, scale-free, as well as a signal
 
 class matrack: # rpps.sync.time.matrack
+    PHASES = 128      # Rows of the matched filter's matrix: instants are taken to this part of a sample
+    MEASURE = 1024    # Symbols of a window the timing is measured on, about (a window has 2048 or more; 512 loses 0.5 dB)
+    HALVES = 0.5      # The first window's halves give the clock's starting rate when the weaker one's energy swings this
+                      # share of the stronger's, at least
     GPU_MIN = 49152 # Samples held in a call from which "gpu" filters and reads on the GPU (break-even 32k on 5 AMD GPUs)
 
 class squelch: # rpps.sync.squelch

@@ -25,13 +25,17 @@ class Rows_:
 
 class TimingRows:
     """Oerder & Meyr over rows of samples: push(samples (rows, n), n <= block) gives symbols as Rows_; flush (or
-    push(None)): the rest too, the stream's end"""
-    def __init__(self, core, rows, sps, window, gate, bw, clock, block):
+    push(None)): the rest too, the stream's end. mat: (delta, relock, group, grid) runs MatTrack's loop instead, the
+    samples being matched filtered"""
+    def __init__(self, core, rows, sps, window, gate, bw, clock, block, mat=None):
         if int(sps) != sps or sps < 4 or window % int(sps):
             raise ValueError(f"timing_rows: an integer 4 or more samples a symbol, windows of whole symbols, not {sps} "
                              f"and {window}")
         self.core, self.rows, self.sps, self.W, self.block = core, int(rows), int(sps), int(window), int(block)
         self.gate, self.bw, self.clock = float(gate), float(bw), bool(clock)
+        self.mat = None if mat is None else (float(mat[0]), int(mat[1]), int(mat[2]), int(mat[3]))
+        if self.mat is not None and not 3 <= self.mat[3] <= 64:
+            raise ValueError(f"timing_rows: a grid of 3 to 64 phases, not {self.mat[3]}")
         self.F = 3*self.W + self.block + 32
         self.K = (self.block + self.W + 32)//self.W + 2
         self.cap = self.K*self.W//self.sps + 8
@@ -61,6 +65,39 @@ class TimingRows:
         state = np.zeros(12, np.uint32)
         state[6] = self.held + self.shift # (where it begins; the next pass takes `shift` off)
         self.core.clear_row(self.state, row, 48, state)
+
+
+class MatRows:
+    """rpps.sync.time.MatTrack over rows of samples: its matched filter (a FirRows, or None) and its loop. push as
+    TimingRows"""
+    def __init__(self, core, fir, timing):
+        self.core, self.fir, self.timing = core, fir, timing
+        self.cap = timing.cap
+        self.tail = 0 if fir is None else (len(fir.h) - 1)//2
+
+    def push(self, x, flush=False):
+        flush = flush or x is None
+        if flush and self.tail: # (the filter's delay, of zeros, at the stream's end: once)
+            x = np.zeros((self.timing.rows, 0), np.complex64) if x is None else \
+                x if isinstance(x, np.ndarray) else x.numpy()
+            x = np.concatenate((x, np.zeros((self.timing.rows, self.tail), np.complex64)), axis=1)
+        if self.fir is not None and x is not None and x.shape[1]:
+            x = self.fir.push(x)
+        return self.timing.push(x, flush)
+
+    def kept(self):
+        return ([] if self.fir is None else self.fir.kept()) + self.timing.kept()
+
+    def counters(self):
+        return self.timing.counters()
+
+    def set_counters(self, counters):
+        self.timing.set_counters(counters)
+
+    def restart(self, row):
+        if self.fir is not None:
+            self.fir.restart(row)
+        self.timing.restart(row)
 
 
 class CarrierRows:
@@ -106,6 +143,12 @@ class Loops:
         """A TimingRows: windows of `window` samples; block: the most a push brings"""
         return TimingRows(self, rows, sps, window, gate, bw, clock, block)
 
+    def mat_rows(self, rows, taps, sps, window, delta, gate=0.02, bw=0.25, relock=4, group=16, grid=16, block=65536):
+        """A MatRows: `taps` the matched filter (1 tap: none), the rest as rpps.sync.time.MatTrack's"""
+        fir = self.fir_stream(rows, taps) if len(taps) > 1 else None
+        most = block + (len(taps) - 1)//2
+        return MatRows(self, fir, TimingRows(self, rows, sps, window, gate, bw, True, most, (delta, relock, group, grid)))
+
     def carrier_rows(self, rows, order, offset=0.0, window=1024, gate=3.0, bw=0.25, relock=4, acquire=16384, incap=16384):
         """A CarrierRows: windows of `window` symbols; incap: the most symbols a row a push brings"""
         return CarrierRows(self, rows, order, offset, window, gate, bw, relock, acquire, incap)
@@ -123,11 +166,12 @@ class Loops:
     @operation
     def _timing(self, t, x, flush=False):
         flush = flush or x is None
-        steps = []
+        steps, clear = [], []
         n = 0
         if x is not None:
             if isinstance(x, DeviceArray):
                 steps += x.steps
+                clear = x.clear
                 data, (rows, n) = x.buffer, x.shape
                 x.steps = []
             else:
@@ -137,10 +181,12 @@ class Loops:
             if rows != t.rows or n > t.block:
                 raise ValueError(f"timing: {t.rows} rows of {t.block} samples at most, not {(rows, n)}")
         a, b = t.fifo
+        delta, relock, group, grid = t.mat or (0.0, 0, 0, 0)
+        halves = sync_settings.om.HALVES if t.mat is None else sync_settings.matrack.HALVES
         def u(drop=0, windows=0, held=t.held):
             return self.uniform(t.rows, n, t.F, t.W, t.K, t.cap, t.sps, held, t.next, windows, int(flush),
-                                int(t.dropped != 0), t.shift, drop, t.gate, t.bw, int(t.clock),
-                                float(sync_settings.om.HALVES))
+                                int(t.dropped != 0), t.shift, drop, t.gate, t.bw, int(t.clock), float(halves),
+                                t.dropped//t.W, group, relock, grid, delta)
         if n:
             steps.append(self.step("timing", "append", {0: u(), 1: data, 2: a}, self._groups(t.rows*n)))
             t.held += n
@@ -151,7 +197,7 @@ class Loops:
         whole = min(whole, t.K)
         uw = u(windows=whole, held=t.held)
         x_, y_ = self._grid(t.rows)
-        steps.append(self.step("timing", "track", {0: uw, 1: a, 3: t.state, 4: t.rec, 5: t.counts}, (x_, y_)))
+        steps.append(self.step("timing", "track" if t.mat is None else "track_mat", {0: uw, 1: a, 3: t.state, 4: t.rec, 5: t.counts}, (x_, y_)))
         steps.append(self.step("timing", "read_symbols", {0: uw, 1: a, 2: t.out, 4: t.rec, 5: t.counts},
                                self._groups(t.rows*t.cap)))
         t.next += whole
@@ -164,7 +210,7 @@ class Loops:
             t.held -= drop
             t.next -= drop//t.W
             t.dropped += drop
-        self.run(steps)
+        self.run(steps, clear=clear)
         return Rows_(self, DeviceArray(self, t.out, (t.rows, t.cap), np.complex64, []), t.counts)
 
     @operation

@@ -20,6 +20,17 @@ what to use instead.
 - Header fields are parsed faster (every framed receiver: a few percent for ADS-B, about 10% for DVB-S).
 - Blind identification builds a `try` step's chains when a frame first needs them: about 20% faster on a Bluetooth LE
   signal.
+- `wave.Matched` leaves out the ends of its pulse that hold under 0.01% of its energy (`rp.wave.settings.shape.TAIL`):
+  DVB-S about 12% faster, the same packets.
+- DVB-S receives with `timing: mat`, which on the CPU now evaluates its matched filter at the symbols only: about a
+  quarter faster again. It starts from a measured clock rate, so it locks with the clock 300 ppm off (before, under
+  100), and has a form of its own on a GPU, for `rp.parallel.Channels` and grouped receivers.
+- BPSK and QPSK are demapped in closed form (about 25x faster, the same LLRs), and a row's noise is estimated from at
+  most 1024 of its symbols (was 4096).
+- Searching for a bit stream's alignment is about 10x faster, the same result: a DVB-S signal too weak to decode takes
+  a third of the CPU it did.
+- 802.11b is received more than twice as fast, the same bits: a burst runs as one piece, cut only where its header
+  changes something (`rp.profile.settings.runner.WHOLE`), and a header's changes no longer read definition files.
 
 ### A polyphase bank for wideband receiving
 - `rp.signal.PFBank`: the band cut into equal channels, twice oversampled, with any run of them put together again

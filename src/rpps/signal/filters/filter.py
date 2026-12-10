@@ -13,7 +13,8 @@ class Filter(Stage):
     pass
 
 class FIR(Filter):
-    """Causal FIR that carries its history across blocks: len(out) == len(in)"""
+    """Causal FIR that carries its history across blocks: len(out) == len(in). Zeros at the ends of its taps are not
+    multiplied (they still delay)"""
     def make_taps(self, meta: Meta):
         raise NotImplementedError()
 
@@ -30,15 +31,20 @@ class FIR(Filter):
         if len(samples) == 0:
             return samples, hist
         buf = np.concatenate((hist, samples))
+        kept = buf[len(buf)-keep:]
         taps = np.asarray(taps)
+        live = np.flatnonzero(taps)
+        if len(live) and len(live) < len(taps): # (the taps between the first and last that are not zero, on the part of
+            first, last = live[0], live[-1]     # the buffer they reach)
+            buf, taps = buf[keep - last:len(buf) - first], taps[first:last + 1]
         if (_accel.native is not None and buf.dtype == np.complex64 and taps.dtype.kind == "f"
                 and (len(taps) <= settings.filter.NATIVE_TAPS or not fft_pays(len(buf), len(taps)))):
             # The C++ dot products (vectorised, on several threads) beat FFT blocks up to a few hundred taps, and
             # np.convolve (neither) wherever that would run
-            out = _accel.native.fir_decimate(buf, np.ascontiguousarray(taps, dtype=np.float64), keep, 1, len(samples))
+            out = _accel.native.fir_decimate(buf, np.ascontiguousarray(taps, dtype=np.float64), len(taps) - 1, 1, len(samples))
         else:
             out = convolve(buf, taps, "valid") # FFT blocks for a long filter on a long block, else np.convolve
-        return out, buf[len(buf)-keep:]
+        return out, kept
 
     def step(self, samples, st, meta: Meta):
         out, st.hist = self.stream(samples, st.taps, st.hist)

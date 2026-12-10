@@ -43,7 +43,7 @@ def _held(n=200_000, seed=0, cplx=False):
     h = np.hanning(33)
     h = (h + 1j*np.roll(h, 3)*0.3) if cplx else h
     return SimpleNamespace(buf=(rng.normal(size=n) + 1j*rng.normal(size=n)).astype(np.complex64), base=1000, taps=h/np.sum(np.abs(h)),
-                           y=None, dy=None)
+                           y=None, dy=None, rows=None, padded=None)
 
 @needs_gpu
 @pytest.mark.parametrize("cplx", [False, True])
@@ -97,3 +97,67 @@ def test_frame_sync_on_the_device_finds_the_frames_the_host_does(s2, monkeypatch
     a, b = found[False], found[True]
     assert [p[0] for p in a] == [p[0] for p in b] and len(a) == len(FRAMES)
     assert max(abs(p[1] - q[1]) for p, q in zip(a, b)) < 1e-4 and max(abs(p[2] - q[2]) for p, q in zip(a, b)) < 1e-4
+
+def test_the_rows_read_what_filtering_every_sample_would():
+    """The matched filter as a matrix of rows, a row a fraction of a sample, read at the symbols only: the filtered
+    stream's values (a band-limited input, which the reference's cubic reading of it follows closely)"""
+    rng = np.random.default_rng(3)
+    taps = np.asarray(rp.signal.filters.load("pulse/rrc/0p35").new_state(rp.Data(np.zeros(0, np.complex64), sps=4).meta).taps, dtype=np.float64)
+    syms = np.zeros(40_000, np.complex128)
+    syms[::4] = rng.choice([-1, 1], 10_000) + 1j*rng.choice([-1, 1], 10_000)
+    x = np.convolve(syms, taps)[:40_000].astype(np.complex64)
+    m = MatTrack(sps=4)
+    tr = SimpleNamespace(value=1.3, rate=-2e-5, at=5000.0)
+    sets = [m._window(tr, a, a + 4096, 4.0, 0.0) for a in range(2000, 30_000, 4096)]
+    held = lambda rows: SimpleNamespace(buf=x, base=1000, taps=taps, y=None, dy=None, rows=rows, padded=None, gpu=None)
+    ref, got = m._values(held(None), sets, 4.0), m._values(held(m._rows_of(taps)), sets, 4.0)
+    assert ref.shape == got.shape and np.sqrt(np.mean(np.abs(ref - got)**2)) < 0.01*np.sqrt(np.mean(np.abs(ref)**2))
+
+def _bursty(ppm, seed, n=60_000):
+    """QPSK at 4 samples a symbol before its matched filter, the clock off by `ppm`, a little noise"""
+    from rpps.signal.sample.fractional import fractional_resample
+    rng = np.random.default_rng(seed)
+    pulse = np.asarray(rp.signal.filters.load("pulse/rrc/0p35").new_state(rp.Data(np.zeros(0, np.complex64), sps=4).meta).taps)
+    syms = np.zeros(4*n, np.complex128)
+    syms[::4] = (rng.choice([-1, 1], n) + 1j*rng.choice([-1, 1], n))/np.sqrt(2)
+    x = fractional_resample(np.convolve(syms, pulse).astype(np.complex64), 1 + ppm*1e-6)
+    x = x + 0.02*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
+    return x.astype(np.complex64)
+
+def _rows_run(stage, x, block):
+    got = [[] for _ in x]
+    for a in range(0, x.shape[1] + block, block):
+        out = stage.push(x[:, a:a + block] if a < x.shape[1] else None)
+        for r, y in enumerate(out.numpy()):
+            got[r].append(y)
+    return [np.concatenate(g) for g in got]
+
+@needs_gpu
+def test_the_form_over_rows_gives_the_hosts_symbols():
+    """MatTrack's own form (rp.parallel.Channels): each row's symbols as the host's stage reads them, with the clock off
+    (the rate it starts from), the same however the stream is cut, and a row restarted as the others go on"""
+    ppm = (0.0, 150.0, -60.0)
+    signals = [_bursty(p, k) for k, p in enumerate(ppm)]
+    n = min(map(len, signals))
+    x = np.stack([s[:n] for s in signals])
+    meta = rp.Data(x[0, :1], Fs=4e6, sps=4).meta
+    matched = rp.wave.Matched(rp.signal.filters.load("pulse/rrc/0p35"))
+    host = MatTrack(sps=4)
+    host.fuse(matched)
+    taps = np.asarray(matched.new_state(meta).taps)
+    W = max(int(round(host.window*4e6)), host.min_symbols*4)
+    make = lambda: GPU.mat_rows(len(x), taps, 4, W, 1.0, block=65536)
+    got = _rows_run(make(), x, 65536)
+    for r, y in enumerate(got):
+        want = np.asarray(rp.Data(x[r], Fs=4e6, sps=4, flush=True) + host)
+        assert abs(len(y) - len(want)) <= 2
+        m = min(len(y), len(want))
+        error = np.abs(y[:m] - want[:m])
+        assert np.sqrt(np.mean(error**2)) < 0.05 and np.mean(error > 0.3) < 1e-3, (ppm[r], len(y), len(want))
+    for r, y in enumerate(_rows_run(make(), x, 10_007)):
+        assert len(y) == len(got[r]) and np.max(np.abs(y - got[r])) < 0.02, ppm[r]
+    stage = make()
+    stage.push(x[:, :65536]).numpy()
+    stage.restart(1)
+    after = stage.push(x[:, 65536:131072]).numpy()
+    assert len(after[1]) > 8000 and np.mean(np.abs(np.abs(after[1][-4000:]) - 1) < 0.2) > 0.99

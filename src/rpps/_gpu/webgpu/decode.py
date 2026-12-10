@@ -2,6 +2,7 @@
 import numpy as np
 
 from .. import settings
+from ...math import settings as math_settings
 from .core import DeviceArray, operation
 from .loops import Rows_
 
@@ -51,10 +52,11 @@ class Decode:
         return out
 
     @operation
-    def demap_rows(self, symbols, points, labels, maxlog=False, iters=8, floor=1e-6, em=4096):
+    def demap_rows(self, symbols, points, labels, maxlog=False, iters=8, floor=1e-6, em=None):
         """LLRs of symbols as Rows_, each row its own count: Rows_ of float32 (rows, cap*bps), counts*bps of each meant,
         a row's noise from its own symbols as rpps.math.demap.llr_rows (so from what this call brings), from at most
-        `em` of them (rpps.math.demap's EM_SYMBOLS). Nothing is submitted yet: it goes with what takes the result"""
+        `em` of them (None: rpps.math's setting). Nothing is submitted yet: it goes with what takes the result"""
+        em = math_settings.demap.EM_SYMBOLS if em is None else em
         x = symbols.data
         rows, cap = x.shape
         P, bps = labels.shape

@@ -5,7 +5,8 @@ The pulses themselves are definitions (config/pulse, built by rp.signal.filters.
     Shape(sps, pulse)   transmit: `sps` samples a symbol, each symbol carrying the pulse (zero stuffing and the pulse, in
                         polyphase form, so the zeros are never multiplied: the same output as `Zeros(sps) + pulse`)
     Matched(pulse)      receive: the pulse time-reversed and conjugated, scaled so that pulse and matched filter give a
-                        symbol back at the amplitude it was sent (unit=False: the taps as they are, an integrate-and-dump)
+                        symbol back at the amplitude it was sent (unit=False: the taps as they are, an integrate-and-dump).
+                        Its ends that hold next to none of its energy (settings.shape.TAIL) are zero, and not multiplied
 
 It does not choose the sampling instant: that is timing recovery (rpps.sync.time).
 """
@@ -18,6 +19,7 @@ from ..base.data import Data
 from ..base.device import DeviceForm
 from ..signal.filters.filter import FIR
 from ..signal.sample.up import Interpolate
+from . import settings
 
 class Shape(Interpolate):
     """Symbols to `sps` samples a symbol, each carrying `pulse` (an FIR stage, a pulse definition)
@@ -52,7 +54,16 @@ class Matched(FIR):
         return f"Matched({self.pulse})"
 
     def make_taps(self, meta):
-        return np.conj(np.asarray(self.pulse.new_state(meta).taps)[::-1])
+        taps = np.conj(np.asarray(self.pulse.new_state(meta).taps)[::-1])
+        # As many from each end as together hold no more than TAIL of the energy: a root-raised-cosine of 25 symbols
+        # keeps 11 of them at a roll-off of 0.35, nearly all at 0.05
+        power = np.abs(taps)**2
+        ends = np.cumsum(power[:len(taps)//2] + power[::-1][:len(taps)//2])
+        cut = int(np.searchsorted(ends, settings.shape.TAIL*power.sum(), side="right"))
+        # (zeroed, not cut off: the filter's delay, which says where a burst's symbols fall, stays the pulse's)
+        taps[:cut] = 0
+        taps[len(taps) - cut:] = 0
+        return taps
 
     def new_state(self, meta):
         taps = np.asarray(self.make_taps(meta))

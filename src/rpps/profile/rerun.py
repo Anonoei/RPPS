@@ -133,10 +133,17 @@ class Rerun:
         ctx = dict(D.ctx)
         outs, cur, first, rewinds = [], start, True, 0
         seg, keep = self._segment()
+        # Not with a decoder in the span: run over a whole frame at the old settings it marks the payload failed, and a
+        # header then drops the frame before it says what the settings are
+        whole = flush and len(D) <= settings.runner.WHOLE and not any(
+            s.step.category == "code" and s.step.kind != "scramble" for s in self._span_slots())
         while cur < end or first:
             first = False
             cuts = [x.s0 for x in self.changes if x.s0 is not None and cur < x.s0 < end]
-            nxt = min([end, (cur//seg + 1)*seg] + [int(round(x)) for x in cuts])
+            # (a packet's burst has one header, so one re-run: pieces would only cost. A buffer of many frames re-runs
+            # again and again, each time from its last checkpoint: pieces keep that near)
+            piece = end if whole and rewinds < 2 else (cur//seg + 1)*seg
+            nxt = min([end, piece] + [int(round(x)) for x in cuts])
             nxt = max(nxt, cur + 1) if cur < end else end
             self._checkpoint(cur, ctx, len(outs))
             x = self._piece(cur, nxt, ctx, flush and nxt == end, D)

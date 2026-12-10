@@ -19,3 +19,6 @@ class cpm_demod: # rpps.wave.cpm.stages.CPMDemod
 
 class trellis: # rpps.wave.cpm.trellis
     MAX_STATES = 1 << 14
+
+class shape: # rpps.wave.shape
+    TAIL = 1e-4 # Of a matched filter's energy that may be left off its ends (inter-symbol interference stays under -44 dB)

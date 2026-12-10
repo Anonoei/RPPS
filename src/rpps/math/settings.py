@@ -7,8 +7,8 @@ workers read this file. What never changes (a standard's numbers, a value a C++ 
 """
 
 class demap: # rpps.math.demap
-    EM_SYMBOLS = 4096 # A row's noise is estimated from at most this many of its symbols, evenly strided (`em_stride`): the
-                      # variance of thousands of symbols is known to a few percent, and it only scales the LLRs
+    EM_SYMBOLS = 1024 # A row's noise is estimated from at most this many of its symbols, evenly strided (`em_stride`): the
+                      # variance from a thousand symbols is known to about 3 %, and it only scales the LLRs
 
 class rolling: # rpps.math.rolling
     CHUNK = 1 << 23 # Elements of the window matrix built at a time

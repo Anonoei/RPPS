@@ -88,11 +88,20 @@ def test_80211b_through_noise(b_signal):
     p, x, o, packets, rates = b_signal
     b_check(*b_receive(p, x, o, esn0=15), packets, rates)
 
+def test_80211b_a_burst_in_one_piece_is_a_burst_in_pieces(b_signal, monkeypatch):
+    """settings.runner.WHOLE: a burst is run whole and cut only at the header's changes; the same bits as in pieces"""
+    p, x, o, packets, rates = b_signal
+    whole, _ = b_receive(p, x, o)
+    monkeypatch.setattr(rp.profile.settings.runner, "WHOLE", 0)
+    pieces, _ = b_receive(p, x, o)
+    assert len(whole) == len(pieces) and all(np.array_equal(a, b) for a, b in zip(whole, pieces))
+
 def test_too_late_is_dropped_and_reported(b_signal, monkeypatch):
     """A buffer too short for the header's reach: the change is applied from the oldest position still held, and the drop
     reported (which change, from where, how much was lost)"""
     p, x, o, packets, rates = b_signal
     monkeypatch.setattr(rp.profile.settings.runner, "MIN_SEGMENT", 4)
+    monkeypatch.setattr(rp.profile.settings.runner, "WHOLE", 0) # (whole, a burst is never too late)
     p = rp.profile.load("ieee80211b/long")
     p.controls["plcp"].reach = 1
     _, streams = b_receive(p, x, o)

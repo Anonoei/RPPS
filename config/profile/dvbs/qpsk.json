@@ -33,6 +33,7 @@
     ]
   },
   "loopback": {"data": "ts", "bytes": 18800},
+  "defaults": {"timing": {"method": "mat"}},
   "steps": [
     {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
     {"sync": "timing"},

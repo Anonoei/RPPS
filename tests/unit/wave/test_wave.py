@@ -214,6 +214,19 @@ def test_matched_gives_symbols_back_at_unit_gain(rng):
     got = y[delay::8][20:300].real
     assert np.allclose(got, sym[20:300].real, atol=0.05)
 
+def test_matched_leaves_out_the_ends_that_hold_next_to_nothing(rng):
+    """Zeroed, not cut off (the delay stays the pulse's), and not multiplied: the same as convolving every tap"""
+    meta = rp.Data(np.zeros(0, np.complex64), sps=4).meta
+    pulse = np.asarray(_pulse().new_state(meta).taps)
+    taps = rp.wave.Matched(_pulse()).make_taps(meta)
+    kept = np.flatnonzero(taps)
+    assert len(taps) == len(pulse) and kept[0] == len(taps) - 1 - kept[-1] > 0
+    assert 1 - np.sum(np.abs(taps)**2)/np.sum(np.abs(pulse)**2) <= rp.wave.settings.shape.TAIL
+    x = (rng.standard_normal(3000) + 1j*rng.standard_normal(3000)).astype(np.complex64)
+    got = run(lambda: rp.wave.Matched(_pulse()), x, [1, 0, 7, 1500, 1492], sps=4)
+    full = np.convolve(x, taps/np.sum(np.abs(taps)**2)) # (unit: a symbol of 1 comes back as 1)
+    assert len(got) == len(x) and np.allclose(got, full[:len(got)], atol=1e-5)
+
 def test_shape_and_matched_are_wave():
     assert rp.wave.Shape.CATEGORY == rp.Category.WAVE and rp.wave.Matched.CATEGORY == rp.Category.WAVE
     assert rp.sync.time.Known.CATEGORY == rp.Category.SYNC

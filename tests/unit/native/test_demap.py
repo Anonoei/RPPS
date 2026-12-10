@@ -56,7 +56,7 @@ def test_native_demap_empty_and_single_symbol(numpy_demap):
     np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-4)
 
 
-@pytest.mark.parametrize("shape", [(4, 2), (4, 4), (8, 8), (16, 16)])
+@pytest.mark.parametrize("shape", [(2, 2), (4, 2), (4, 4), (8, 8), (16, 16)])
 @pytest.mark.parametrize("kw", [{}, {"maxlog": True}, {"noise_var": 0.002}])
 @pytest.mark.parametrize("weighted", [False, True])
 def test_native_demap_of_grid_constellations_equals_numpy(numpy_demap, shape, kw, weighted):
@@ -76,3 +76,17 @@ def test_native_demap_of_grid_constellations_equals_numpy(numpy_demap, shape, kw
         kw = {**kw, "weights": rng.choice([0.0, 0.3, 1.0], (2, 5000, 2))}
     a, b = numpy_demap(y, c, **kw)
     np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-3)
+
+@pytest.mark.parametrize("kw", [{}, {"maxlog": True}, {"noise_var": 0.3}])
+@pytest.mark.parametrize("weighted", [False, True])
+def test_native_demap_of_two_points_equals_numpy(numpy_demap, kw, weighted):
+    """Two points need no distances (a closed form): any two, not centred, either label first, weights"""
+    from types import SimpleNamespace
+    rng = np.random.default_rng(7)
+    for labels in ([[0], [1]], [[1], [0]]):
+        points = np.array([0.9 + 0.4j, -0.2 - 0.7j])
+        c = SimpleNamespace(points=points, labels=lambda: np.array(labels))
+        y = rng.normal(size=(2, 3000)) + 1j*rng.normal(size=(2, 3000))
+        more = {"weights": rng.choice([0.0, 0.3, 1.0], (2, 3000, 2))} if weighted else {}
+        a, b = numpy_demap(y, c, **kw, **more)
+        np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-3)

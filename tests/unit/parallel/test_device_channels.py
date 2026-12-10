@@ -47,7 +47,7 @@ def test_without_a_gpu_it_is_the_receiver(dvbs):
 def test_dvbs(dvbs, messages):
     p, sent, x = dvbs
     rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, block=32768, messages=messages)
-    assert rx.on_device == 11, rx.describe()
+    assert rx.on_device == 10, rx.describe()
     got = _run(rx, x, 50_000)
     said = rx.take_messages()
     for c in range(3):

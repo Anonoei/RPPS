@@ -48,10 +48,15 @@ def find(bits, word, errors=0):
 
 def _units(bits, unit):
     """The value of the `unit` bits (most significant first) starting at each position of `bits`"""
-    b = np.asarray(bits).astype(np.int64) & 1
+    b = np.asarray(bits, dtype=np.uint8) & 1
     if len(b) < unit:
         return np.zeros(0, np.int64)
-    return np.lib.stride_tricks.sliding_window_view(b, unit) @ (1 << np.arange(unit - 1, -1, -1))
+    count = len(b) - unit + 1
+    v = b[:count].astype(np.int32 if unit < 31 else np.int64)
+    for i in range(1, unit): # (a shift and an or over the whole array a bit of the unit: no product of windows)
+        v <<= 1
+        v |= b[i:i + count]
+    return v
 
 def periodic_scores(bits, span, unit, allowed, periods=None, polarity=True):
     """Periodic marker fit.
@@ -67,13 +72,18 @@ def periodic_scores(bits, span, unit, allowed, periods=None, polarity=True):
     if n <= 0:
         return out
     v = _units(b[:n*span + unit - 1] if span >= unit else b, unit)
-    heads = np.empty((span, n), np.int64)
-    k = np.arange(n)
-    heads[:] = v[np.arange(span)[:, None] + k[None, :]*span] # [offset, period]: the unit starting each period
-    pos = (np.arange(L)[:, None] + k[None, :]) % L # [first position, period]: the pattern position of each period
+    heads = v[np.arange(n)[:, None]*span + np.arange(span)[None, :]] # [period, offset]: the unit starting each period
+    # A pattern has few different rows (DVB-S: 0xB8 once, 0x47 seven times). Each is looked up once a head, and a
+    # product with which periods want it from each first position counts the fits
+    found = {} # a row's bytes -> its index (np.unique of rows costs more than the whole search)
+    which = np.array([found.setdefault(r.tobytes(), len(found)) for r in allowed])
+    rows = [allowed[np.argmax(which == u)] for u in range(len(found))]
+    wants = which[(np.arange(L)[:, None] + np.arange(n)[None, :]) % L] # [first position, period]: its row
+    use = [(wants == u).astype(np.float32) for u in range(len(rows))]
     top = (1 << unit) - 1
     for f, h in enumerate((heads, top - heads) if polarity else (heads,)): # (inverted bits: every unit's complement)
-        out[f] = allowed[pos[None, :, :], h[:, None, :]].mean(axis=2)
+        fits = sum(use[u] @ rows[u][h].astype(np.float32) for u in range(len(rows))) # [first position, offset]
+        out[f] = fits.T.astype(np.float64)/n
     return out
 
 def unstuff(bits, starts, ends, stuff=5):
