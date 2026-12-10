@@ -6,6 +6,11 @@ what to use instead.
 
 ## Unreleased
 
+### Docker
+- `docker/`: a Dockerfile of the released wheel and one built from the checkout (`Dockerfile.source`), compose files
+  that run a monitor of a radio, add its page (`rpps serve`) or hand it a GPU, and a guide. The image has what a GPU is
+  reached through. It replaces the `Dockerfile` at the root and its `gpu` and `nvidia` targets.
+
 ### Long monitor runs
 - Fixed: `rpps monitor` on a wide live band ran out of memory within minutes. Memory it had freed stayed with the
   allocator (gigabytes after a few minutes at 32 MS/s): it is now given back as it runs, by the identify processes too.

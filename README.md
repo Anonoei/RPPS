@@ -13,6 +13,7 @@ python3 -m pip install rpps          # rpps[viz] adds matplotlib for rp.viz
 Definitions (codes, scramblers, modulations, whole signals) ship with the package. The per-sample loops and decoders run
 in C++ with a Python fallback; from a checkout, `python -m rpps build` builds them (pybind11 and a C++17 compiler). The guides and examples ship
 too: `rpps docs`. To add a definition of your own: `rpps new`, then `rpps check`.
+In a container: [Docker](https://anonoei.github.io/RPPS/guide/docker/).
 
 ## Usage
 Everything is driven by operators: `*` encodes / modulates / scrambles, `/` undoes it, `+` runs a DSP stage. The data

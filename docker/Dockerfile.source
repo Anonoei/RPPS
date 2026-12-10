@@ -1,0 +1,37 @@
+# syntax=docker/dockerfile:1
+# RPPS in a container, built from this checkout (docs/guide/docker.md)
+#
+#   cd docker && docker compose -f compose.yaml -f compose.source.yaml up -d --build      a monitor and its page
+#   docker build -f docker/Dockerfile.source -t rpps:source .      only the image (from the repository's root)
+#
+# The released wheel instead: Dockerfile
+
+# ---- the wheel, with its C++ kernels
+FROM python:3.13-slim-trixie AS build
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+RUN pip wheel --no-cache-dir --no-deps -w /wheels .
+
+# ---- RPPS
+FROM python:3.13-slim-trixie
+# (a home any --user can write: caches, and the images a USRP or bladeRF downloads)
+RUN useradd --uid 1000 --create-home rpps \
+    && install -d -o rpps -g rpps /data /home/rpps/.cache \
+    && chmod 1777 /home/rpps /home/rpps/.cache
+ENV HOME=/home/rpps PYTHONUNBUFFERED=1
+WORKDIR /data
+# What a GPU is reached through: the Vulkan loader, Mesa's drivers (AMD, Intel), and what NVIDIA's own driver loads
+RUN apt-get update && apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers libegl1 libgl1 libxext6 \
+    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=bind,from=build,source=/wheels,target=/wheels \
+    pip install --no-cache-dir "$(echo /wheels/*.whl)[gpu,ui]" "pysdrlib[remote]"
+# (the kernels were built: a failed build is only a warning to setup.py)
+RUN python -c "import rpps._native"
+USER rpps
+# `rpps serve`
+EXPOSE 8350
+# (`monitor` stops cleanly on SIGINT; the first process of a container ignores SIGTERM)
+STOPSIGNAL SIGINT
+ENTRYPOINT ["rpps"]
+CMD ["info"]

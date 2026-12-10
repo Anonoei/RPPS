@@ -1,0 +1,28 @@
+# A monitor of a radio, from the released wheel, run from this folder:  mkdir data && docker compose up -d
+# This checkout in place of the release: compose.source.yaml.  A GPU: compose.gpu.yaml, compose.nvidia.yaml
+# (named here: else the project is the folder's name)
+name: rpps
+
+services:
+  rpps:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: rpps:release
+    # The radio, the band, and the gain (a fraction of the radio's range): change them to yours
+    command: ["monitor", "--device", "rtl_sdr", "--cf", "433.92M", "--fs", "2.4M", "--gain", "0.5", "--out", "monitor", "--pcaps"]
+    volumes:
+      - ./data:/data                    # what it finds: make the folder first, for uid 1000
+      - /dev/bus/usb:/dev/bus/usb
+      - cache:/home/rpps/.cache
+    device_cgroup_rules:
+      - "c 189:* rmw"   # every USB device, also one that comes back with a new number
+    # The group the host's udev rules give the radios, by number: RPPS isn't root. 46 is plugdev on Debian and Ubuntu;
+    # put the host's here if it differs (getent group plugdev)
+    group_add:
+      - "46"
+    init: true
+    restart: unless-stopped
+
+volumes:
+  cache:

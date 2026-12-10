@@ -39,3 +39,6 @@ docs/llms-full.txt
 
 # Local notes on work in progress (not committed)
 WORKING.md
+
+# What the containers write (docker/compose.yaml)
+docker/data/

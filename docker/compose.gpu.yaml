@@ -1,0 +1,8 @@
+# An AMD or Intel GPU:  docker compose -f compose.yaml -f compose.gpu.yaml up -d
+services:
+  rpps:
+    devices:
+      - /dev/dri:/dev/dri
+    # The group of the host's /dev/dri/renderD*, by number: put the host's here (getent group render)
+    group_add:
+      - "992"

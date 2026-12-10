@@ -1,0 +1,12 @@
+# An NVIDIA GPU, with the NVIDIA container toolkit on the host:  docker compose -f compose.yaml -f compose.nvidia.yaml up -d
+services:
+  rpps:
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: compute,graphics,utility    # graphics: Vulkan, which wgpu uses
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

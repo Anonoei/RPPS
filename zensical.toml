@@ -20,6 +20,7 @@ nav = [
     "guide/speed.md",
     "guide/wireshark.md",
     "guide/ui.md",
+    "guide/docker.md",
     "guide/integrating.md",
   ] },
   { "Examples" = "examples.md" },
