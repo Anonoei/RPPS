@@ -6,6 +6,17 @@ what to use instead.
 
 ## Unreleased
 
+### A polyphase bank for wideband receiving
+- `rp.signal.PFBank`: the band cut into equal channels, twice oversampled, with any run of them put together again
+  (`span`, `synthesis`). Its work does not grow with the signals taken from it.
+- `rp.profile.Receiver` (and so `rpps rx` and `rpps monitor`) uses it instead of one long-transform `FFTBank`: channels
+  settings.receive.SPACING (50 kHz) apart, each signal's put together in its own process. Narrow signals and streams
+  from a few MS/s up are banked too; only a signal too wide for that gets the whole stream. Measured on an 8-core Ryzen
+  5700G at 100 MS/s, the bank takes about 0.4 of real time, from 0.9.
+- Fixed: `rpps monitor` could call a banked signal's receiver stalled while it was working, and identify it again: a
+  file ran far ahead of such receivers, and their counts came seldom (`settings.receive.STATUS_SECONDS`).
+- **Breaking:** `settings.receive.BANK_D`, `BANK_WIDTH` and `BANK_N` are gone (`SPACING`).
+
 ### Testing a receiver: fuzzing and replies
 - `rp.profile.fuzz.variants` and `rpps tx --sweep FIELD=SPEC / --fuzz N / --log`: header fields swept or changed at
   random, lengths sent wrong, wrong checks. `rp.profile.Encoder.single` makes one frame complete in itself, and

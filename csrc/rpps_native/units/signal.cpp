@@ -2,6 +2,7 @@
 #include "core/module.cpp"
 #include "signal/iir.cpp"
 #include "signal/fir.cpp"
+#include "signal/pfb.cpp"
 #include "math/fft.cpp"
 #include "signal/resample.cpp"
 #include "symbol/despread.cpp"

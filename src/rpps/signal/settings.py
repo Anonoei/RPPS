@@ -20,6 +20,14 @@ class fftbank: # rpps.signal.fftbank
     BATCH = 128 # Hops transformed together (one 2-D FFT, each channel's bins of all of them at once): the numpy calls are per batch, not per hop and channel
     HELD = 1 << 23     # The most samples of those transforms a bank holds between calls (64 MB); a larger batch's are new each time
 
+class pfbank: # rpps.signal.pfbank
+    TAPS = 8         # The prototype's length in channel periods
+    BETA = 8.0       # ... its Kaiser window
+    GUARD = 1.3      # A signal's channels pass this many times its width
+    EDGE = 0.2       # ... a run of channels is flat this far (in spacings) past its end channels' centres
+    OVERSAMPLE = 2.0 # ... and its samples come out at this many times its width at least (a receiver filters and resamples them)
+    BATCH = 64       # Frames folded and transformed together (they stay in the cache)
+
 class filter: # rpps.signal.filters.filter
     NATIVE_TAPS = 256 # Up to this many taps the native direct filter is faster than FFT blocks at any block length
 

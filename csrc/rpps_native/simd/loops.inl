@@ -118,6 +118,26 @@ static void fir_run(const float *x, const double *h, long long nh, long long cou
     for (long long k = 0; k < count; k++) dot_back(x + 2*k*step, h, nh, out + 2*k*stride, out + 2*k*stride + 1);
 }
 
+// out[j] = sum_p h[p n + j] x[p stride + j], j < n, p < taps (stride may be negative): the filter bank's sums (pfb.cpp)
+static void lane_sum(const float *x, long long stride, const float *h, long long n, long long taps, float *out) {
+    long long j = 0;
+    for (; j + 16 <= n; j += 16) {
+        v8f a0 = zero8(), a1 = zero8();
+        for (long long p = 0; p < taps; p++) {
+            const float *s = x + p*stride + j, *t = h + p*n + j;
+            a0 = add8(a0, mul8(ld(s), ld(t)));
+            a1 = add8(a1, mul8(ld(s + 8), ld(t + 8)));
+        }
+        store8(out + j, a0);
+        store8(out + j + 8, a1);
+    }
+    for (; j < n; j++) {
+        float a = 0;
+        for (long long p = 0; p < taps; p++) a += x[p*stride + j]*h[p*n + j];
+        out[j] = a;
+    }
+}
+
 // c[j] = sum_k y[j+k] conj(pre[k]) for the positions j = 0 .. n-1, in single precision. The AVX2 build takes sixteen
 // positions at a time, each adding its own terms in the same order as one alone: the same bits
 static void correlate_run(const float *y, const float *pre, long long L, long long n, float *c) {
@@ -738,6 +758,6 @@ extern const Hot RPPS_HOT_TABLE = {
     RPPS_HOT::fir_run, RPPS_HOT::correlate_run, RPPS_HOT::mmf_row, RPPS_HOT::mmf_dot<float>, RPPS_HOT::mmf_dot<double>,
     RPPS_HOT::em_step, RPPS_HOT::tile_distances, RPPS_HOT::tile_distances_w, RPPS_HOT::tile_terms, RPPS_HOT::read_complex,
     RPPS_HOT::read_real, RPPS_HOT::best_word, RPPS_HOT::rotate_run, RPPS_HOT::fft_lanes,
-    RPPS_HOT::fft_lanes_d, RPPS_HOT::despread_power};
+    RPPS_HOT::fft_lanes_d, RPPS_HOT::despread_power, RPPS_HOT::lane_sum};
 
 } // namespace rpps

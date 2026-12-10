@@ -19,10 +19,10 @@ runs on a device) are received together, a process a group; the others as before
 signal differs from one of its own: its messages' positions are those of the pass that gave them, and a backlog reaches
 back no further than its group has been receiving (a new group: all of it).
 
-A stream is split once (rpps.profile.shared): a signal whose channel can be cut
-out BANK_D times narrower is sent its channel alone, from a filter bank all of them share; its status says
-"decimated". Its messages' samples are still of the stream fed, on a grid of that many; its filtering differs a little
-from a Decoder's own.
+A stream is split once (rpps.profile.shared): one filter bank (signal.PFBank) cuts it into channels, and each signal's
+process is sent those it lies in and puts them together; its status says "decimated". Only a signal too wide for that is
+sent the stream itself. A banked signal's messages' samples are still of the stream fed, on a grid of that many; its
+filtering differs a little from a Decoder's own.
 
 A block is written to shared memory once for every process (rpps.profile.ring).
 
@@ -113,20 +113,21 @@ def _why(e):
 
 def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, inbox, outbox, done):
     """A signal's process: blocks from inbox until None, its files written, packets and status to outbox. done: its
-    counter of the ring's blocks. cut: None where the blocks are the stream's; else its channel's alone
-    (rpps.profile.shared), and ("backlog", samples, start, origin, end) for what came before"""
+    counter of the ring's blocks. cut: None where the blocks are the stream's; else frames of its channels
+    (rpps.profile.shared), and ("backlog", samples, start, frame) for what came before"""
     out, read = None, Reader(done)
     try:
         rp = _setup(paths, effort, nice)
         out = _Output(key, folder, again, packets, outbox)
-        D = 1
-        if cut is not None: # The channel, at its centre
+        D, own = 1, None
+        if cut is not None: # The bank's channels the signal lies in, put together here
             from . import shared
             D, rate = cut.D, Fs
-            Fs, cf = Fs/D, None if cf is None else cf + cut.offset
-            demod = demod | {"offset": 0.0}
+            own = shared.Receiving(rate, cut)
+            Fs, cf = Fs/D, None if cf is None else cf + own.centre
+            demod = demod | {"offset": own.offset}
         dec = rp.profile.Decoder.from_demod(demod, Fs, cf=cf, data=out.bits, gather=settings.receive.BLOCK)
-        said, taken = 0, 0
+        said, taken, span = 0, 0, 0 # (span: samples fed since it last said)
 
         def take(msgs):
             for m in msgs: # (placed in the stream fed, not the channel)
@@ -139,18 +140,23 @@ def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, 
 
         while (item := inbox.get()) is not None:
             if item[0] == "backlog":
-                _, x, start, origin, end = item
-                start, x = shared.backlog(rate, cut, x, start, origin, end)
-                if not len(x): # (the bank still holds all of it)
+                _, x, start, frame = item
+                start, x = shared.backlog(own, rate, cut, x, start, frame)
+                if not len(x): # (too little of it for a sample)
                     continue
             else:
                 start, x = item
                 if isinstance(x, tuple):
                     x = read(x)
+                if own is not None: # (frames of its channels)
+                    start, x = own(start, x)
+                    if not len(x):
+                        continue
             take(dec.feed(x, start=start)) # (what was lost before it is the decoder's to see)
             taken += 1
-            if taken - said >= settings.receive.STATUS_BLOCKS:
-                said = taken
+            span += len(x)
+            if taken - said >= settings.receive.STATUS_BLOCKS or span >= settings.receive.STATUS_SECONDS*Fs:
+                said, span = taken, 0
                 out.say("status", counts())
         take(dec.close())
         out.say("done", counts())
@@ -337,15 +343,13 @@ class Receiver:
         self._signals[key] = (p, inbox)
         self.status[key]["from"] = self.position - n
         if cut is not None:
-            if self._bank is None:
-                self._bank = shared.Banked(self.Fs)
-                self._bank._start(self.position)
-            elif not len(self._bank): # (nothing was fed to it while it had no signal)
-                self._bank._start(self.position)
-            end = self._bank.add(key, cut)
+            if self._bank is None or not len(self._bank): # (nothing was fed to it while it had no signal)
+                self._bank = self._bank or shared.Banked(self.Fs)
+                self._bank._start(self.position, None if not n else np.asarray(backlog, np.complex64))
+            frame = self._bank.add(key, cut)
             self.status[key]["decimated"] = cut.D
-            if n: # (up to where the bank takes over, which is a little before here: its held samples)
-                self._put(key, p, inbox, ("backlog", held, self.position - n, self._bank.origin, end))
+            if n: # (up to the bank's first frame for it)
+                self._put(key, p, inbox, ("backlog", held, self.position - n, frame))
         elif n:
             self._put(key, p, inbox, (self.position - n, held))
 
@@ -441,7 +445,7 @@ class Receiver:
         return self.poll()
 
     def _channel(self, key, item):
-        """Samples of its channel (index, samples) to a signal's process"""
+        """Frames of its channels (frame, Y) to a signal's process"""
         if key not in self._signals:
             return
         p, inbox = self._signals[key]
@@ -449,7 +453,7 @@ class Receiver:
             try:
                 inbox.put_nowait(item)
             except queue.Full:
-                self._dropped([key], len(item[1])*self.status[key]["decimated"])
+                self._dropped([key], len(item[1])*self._bank.hop)
         else:
             self._put(key, p, inbox, item)
 
@@ -524,6 +528,9 @@ class Receiver:
 
     def poll(self):
         """[(key, [capture packets])] that have come since the last call"""
+        if self._bank is not None: # (what the bank has finished since the last block goes on now)
+            for key, item in self._bank.ready():
+                self._channel(key, item)
         self._read()
         for key in list(self._closing):
             self._reap(key)

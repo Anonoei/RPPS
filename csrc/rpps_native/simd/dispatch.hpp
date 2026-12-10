@@ -24,6 +24,9 @@ inline const double *flat(const cf64 *x) { return reinterpret_cast<const double 
 inline void fir_run(const cf32 *x, const double *h, long long nh, long long count, long long step, cf32 *out, long long stride) {
     hot().fir_run(flat(x), h, nh, count, step, reinterpret_cast<float *>(out), stride);
 }
+inline void lane_sum(const float *x, long long stride, const float *h, long long n, long long taps, float *out) {
+    hot().lane_sum(x, stride, h, n, taps, out);
+}
 inline void rotate_run(const cf32 *x, long long n, double ph, double w, cf32 *out) {
     hot().rotate_run(flat(x), n, ph, w, reinterpret_cast<float *>(out));
 }

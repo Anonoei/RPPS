@@ -270,14 +270,7 @@ def test_the_survey_has_bins_no_wider_than_2_khz_up_to_32768_points(tmp_path):
 
 # ---- each signal cut out of the stream, the survey reads the newest frames only
 
-@pytest.fixture
-def wide(monkeypatch):
-    from rpps.analysis import settings as a
-    from rpps.profile import settings as p
-    monkeypatch.setattr(p.receive, "BANK_D", 2)
-    monkeypatch.setattr(p.receive, "BANK_WIDTH", 2e5)
-
-def test_a_wide_stream_gives_identify_each_signals_own_channel_and_the_answer_is_the_streams(tmp_path, wide):
+def test_a_wide_stream_gives_identify_each_signals_own_channel_and_the_answer_is_the_streams(tmp_path):
     a = burst("ccsds/tm_rs", 1.5, 0)
     y = capture(3.0, [(a, A, 0.0), (burst("ccsds/tm_rs", 2.0, 1), B, 0.5)])
     sent = []
@@ -298,7 +291,7 @@ def test_a_wide_stream_gives_identify_each_signals_own_channel_and_the_answer_is
         assert got and got[0][1] == "ccsds/tm_rs", got
     assert {round(e["demod"]["offset"]/1e5) for e in mon.file.signals if e.get("demod", {}).get("profile")} == {round(A/1e5), round(B/1e5)}
 
-def test_the_survey_reads_the_newest_frames_of_a_look_only(tmp_path, wide):
+def test_the_survey_reads_the_newest_frames_of_a_look_only(tmp_path):
     mon = rp.analysis.Monitor(Fs, tmp_path)
     assert mon._need == mon.finder.need() # (8 MS/s: a look is under the budget, all of it is read)
     seen = []

@@ -28,9 +28,9 @@ dropped and counted, not waited for), blocks are BLOCK seconds long. The survey 
 SURVEY_SAMPLES samples of each look and holds the frames of several; its FFT size follows BIN_HZ up to MAX_NFFT (32768 points
 at 100 MS/s, 3 kHz bins). Identify is given each signal cut out of the backlog (`channels.narrow`: one FFT bank pass for
 all asked at a time, in a thread; the signal at baseband, at its own rate, `shift` putting the answer back where the
-stream has it). Receivers are cut from the stream by one bank of the Receiver's (rpps.profile.shared, in a thread of its
-own, BANK_WIDTH narrowest), and are given what came before their signal was identified up to BACKLOG_SAMPLES (a wide
-stream's is a transform of all of it).
+stream has it). Receivers are cut from the stream by one polyphase bank of the Receiver's
+(rpps.profile.shared, in a thread of its own: channels SPACING apart, a signal's put together in its own process), and are
+given what came before their signal was identified up to BACKLOG_SAMPLES (a bank of their own over it).
 
 **Which, when not all can be.** No more than `max_signals` are received. A radio's receivers run below its stream, and
 identify below them (NICE, settings.receive.NICE); while receivers lose samples anyway, one fewer is received (PACE,
