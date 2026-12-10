@@ -4,7 +4,7 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
-## Unreleased
+## 0.11.0 (Unreleased)
 
 ### Docker
 - `docker/`: a Dockerfile of the released wheel and one built from the checkout (`Dockerfile.source`), compose files

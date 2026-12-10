@@ -324,7 +324,7 @@ at, searching by halves in a temporary worktree.
 | `deploy-docs.yml` | push to `main` | `python tools/builder.py -d` (Zensical) to GitHub Pages |
 | `python-publish.yml` | a GitHub release | cibuildwheel, a job a wheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`), checks the tag against the version, publishes by trusted publishing |
 
-To release: move CHANGELOG.md's "Unreleased" under the new version (every rename or removal under **Breaking**, with
+To release: give CHANGELOG.md's "(Unreleased)" heading its date (every rename or removal under **Breaking**, with
 what replaces it); `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and
 `src/rpps/__init__.py`, commits, does not tag); merge to `main`; publish a GitHub release tagged exactly `v<version>`.
 
