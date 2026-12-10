@@ -9,6 +9,6 @@
     "subcarrier_baud": 1187.5,
     "baud": 1187.5,
     "modulation": ["bpsk"],
-    "frequency": [[87500000.0, 108000000.0]]
+    "frequency": [[76000000.0, 108000000.0]]
   }
 }

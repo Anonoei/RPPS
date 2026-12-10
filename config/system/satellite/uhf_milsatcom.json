@@ -1,8 +1,11 @@
 {
-  "comment": "MIL-STD-188-181 SOQPSK: what the identifier matches a measured signal against",
-  "ref": "MIL-STD-188-181C",
+  "comment": [
+    "MIL-STD-188-181 SOQPSK: what the identifier matches a measured signal against. Frequencies:",
+    "receive (downlink) and transmit (uplink) tuning ranges of 188-181A 5.1 and 5.2"
+  ],
+  "ref": "MIL-STD-188-181A",
   "tags": ["milstd188181"],
   "title": "MIL-STD-188-181 SOQPSK",
   "profile": "milstd188181/soqpsk",
-  "features": {"modulation": ["soqpsk"], "frequency": [[243000000.0, 318000000.0]]}
+  "features": {"modulation": ["soqpsk"], "frequency": [[243000000.0, 270000000.0], [291000000.0, 318000000.0]]}
 }

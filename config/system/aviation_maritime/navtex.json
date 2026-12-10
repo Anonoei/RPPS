@@ -1,5 +1,8 @@
 {
-  "comment": "SITOR-B / NAVTEX: what the identifier matches a measured signal against",
+  "comment": [
+    "SITOR-B / NAVTEX: what the identifier matches a measured signal against. Frequencies:",
+    "NAVTEX 490, 518 and 4209.5 kHz; the HF maritime mobile bands (RR Appendix 17)"
+  ],
   "ref": "ITU-R M.476, M.540",
   "tags": ["sitor", "navtex"],
   "title": "SITOR-B / NAVTEX",
@@ -8,6 +11,17 @@
     "modulation": ["2fsk"],
     "baud": 100,
     "bandwidth": 400,
-    "frequency": [[489000.0, 519000.0], [4200000.0, 4220000.0]]
+    "frequency": [
+      [489000.0, 519000.0],
+      [4063000.0, 4438000.0],
+      [6200000.0, 6525000.0],
+      [8195000.0, 8815000.0],
+      [12230000.0, 13200000.0],
+      [16360000.0, 17410000.0],
+      [18780000.0, 18900000.0],
+      [19680000.0, 19800000.0],
+      [22000000.0, 22855000.0],
+      [25070000.0, 25210000.0]
+    ]
   }
 }

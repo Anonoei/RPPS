@@ -11,6 +11,9 @@ what to use instead.
   IRIG 106, P25 phase 2) and gains entries for DECT-2020, DRM, RDS, DVB-SH, GPS L2C and L5, MIL-STD-188-181, 802.15.4g, Z-Wave,
   wM-Bus, NAVTEX and the amateur modes. A system's `also` lists other profiles whose decode counts as it (802.11a and
   ac for Wi-Fi OFDM, which a decode by `ieee80211a/ofdm` used to count against).
+- `config/system` frequencies and rates checked against the standards and the ITU allocations: DECT-2020's operating
+  bands, the amateur bands (FT8, WSPR, PSK31, JT65), the HF maritime bands (SITOR), DRM's broadcasting bands, UHF
+  SATCOM's receive and transmit ranges, further SUN FSK bands and 300 kbaud, wM-Bus C2's 50 kbaud.
 - `rpps identify` lists, for a signal no profile names, the systems its measures fit (`SignalID.systems`).
 - `rp.symbol.DFTSpread(size)` / `{"symbol": "dft", "size": ...}`: transform precoding (SC-FDMA, DFT-s-OFDM), so
   the cellular uplinks' waveform can be defined. No uplink profile yet.

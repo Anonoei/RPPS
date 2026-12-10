@@ -1,5 +1,8 @@
 {
-  "comment": "RTTY: what the identifier matches a measured signal against",
+  "comment": [
+    "RTTY: what the identifier matches a measured signal against. Frequencies:",
+    "LF weather broadcasts and HF (amateur, fixed and maritime services)"
+  ],
   "ref": "ITA2 on FSK",
   "tags": ["rtty"],
   "title": "RTTY",
@@ -8,6 +11,6 @@
     "modulation": ["2fsk"],
     "baud": [45.45, 50, 75],
     "bandwidth": 260,
-    "frequency": [[1600000.0, 30000000.0]]
+    "frequency": [[135700.0, 150000.0], [1600000.0, 30000000.0]]
   }
 }

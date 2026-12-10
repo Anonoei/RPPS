@@ -1,5 +1,8 @@
 {
-  "comment": "Wireless M-Bus: what the identifier matches a measured signal against",
+  "comment": [
+    "Wireless M-Bus: what the identifier matches a measured signal against. The 868 MHz modes (S, T, C, R);",
+    "the 433 MHz (F) and 169 MHz (N) modes have no profile and are left out"
+  ],
   "ref": "EN 13757-4",
   "tags": ["wmbus"],
   "title": "Wireless M-Bus",
@@ -7,7 +10,7 @@
   "also": ["wmbus/c1_a", "wmbus/c1_b"],
   "features": {
     "modulation": ["2fsk", "gfsk"],
-    "baud": [32768, 100000],
+    "baud": [32768, 50000, 100000],
     "burst": true,
     "frequency": [[868000000.0, 870000000.0]]
   }

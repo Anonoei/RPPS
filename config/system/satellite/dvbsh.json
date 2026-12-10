@@ -1,5 +1,8 @@
 {
-  "comment": "DVB-SH: what the identifier matches a measured signal against",
+  "comment": [
+    "DVB-SH: what the identifier matches a measured signal against. Frequencies:",
+    "the 2 GHz mobile-satellite downlink and L band"
+  ],
   "ref": "ETSI EN 302 583",
   "tags": ["dvb-sh"],
   "title": "DVB-SH",
@@ -8,7 +11,7 @@
   "features": {
     "modulation": ["qpsk", "8psk", "16apsk", "ofdm"],
     "beta": [0.15, 0.25, 0.35],
-    "frequency": [[2170000000.0, 2200000000.0]],
+    "frequency": [[1452000000.0, 1492000000.0], [2170000000.0, 2200000000.0]],
     "burst": false
   }
 }
