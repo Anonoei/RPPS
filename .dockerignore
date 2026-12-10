@@ -1,0 +1,2 @@
+# The Dockerfile copies nothing in: keep captures and everything else out of the build context
+*
