@@ -4,6 +4,7 @@ import os
 import signal
 from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
 
+from ... import _memory
 from .. import settings
 from ...profile.ring import InPieces
 from ..identify.capture._jobs import processes
@@ -41,10 +42,12 @@ def _identify(entry, samples, Fs, cf, kw, shift=0.0):
     from ...source import Memory
     f = SignalFile({"file": "stream", "Fs": Fs, "cf": cf}, [entry])
     f.identify(source=Memory(samples, Fs=Fs, cf=cf), save=False, jobs=1, **kw)
+    _memory.release() # (a process kept for hours: not what its largest signal took)
     return [_shifted(s, shift) for s in f.signals]
 
 def _try(offset, samples, Fs, cf, known, shift=0.0):
     """The first of the demods `known` that reads the signal at `offset` of the samples, there; None"""
+    _memory.release() # (what the trial before this one left)
     from ...profile import Decoder
     for d in known:
         d = {**d, "offset": offset}
@@ -72,13 +75,13 @@ def _pass(job, future):
 class Identifier:
     """Fills in the `demod` of the signals present. file: the monitor's SignalFile; tracks: its Tracks;
     tell(event, id, **info); capture: seconds; jobs: signals identified at once; kw: identify.signals' arguments;
-    nice: of its processes"""
-    def __init__(self, file, tracks, tell, Fs, cf, capture, jobs, kw, nice=0):
+    nice: of its processes; live: a radio's (one more is identified at once only where memory holds it)"""
+    def __init__(self, file, tracks, tell, Fs, cf, capture, jobs, kw, nice=0, live=False):
         from ..._config import current
         from ..._effort import level
         self.file, self.tracks, self.tell = file, tracks, tell
         self.Fs, self.cf, self.capture, self.kw = Fs, cf, capture, kw
-        self.jobs = processes(int(jobs), capture*Fs)
+        self.jobs, self.live = processes(int(jobs), capture*Fs), live
         self.known = [] # demods (but their offset) whose receivers have given something good
         self.cutter = ThreadPoolExecutor(1, "rpps-cut") # (the channels asked are cut apart from the stream, one burst at a time)
         method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
@@ -127,18 +130,31 @@ class Identifier:
         again = track.trials < settings.monitor.TRIES and position - track.tried_at >= settings.monitor.RETRY*self.Fs
         return list(self.known) if again else []
 
+    def _room(self, running):
+        """Whether to identify one more signal beside the `running` ones. A radio's: only where memory holds what each
+        may take, theirs still to be taken (one always runs)"""
+        if running >= self.jobs:
+            return False
+        if not running or not self.live:
+            return True
+        size = settings.monitor.IDENTIFY_BYTES
+        return _memory.holds(size, used=running*size, coming=running*size, spare=size//4)
+
     def _present(self, track):
         """Whether the survey found it in most looks of late (one the stream just split off has none: it is)"""
         looks = track.looks
         return not looks or sum(found for _, found in looks) >= settings.monitor.PRESENT*len(looks)
 
-    def ask(self, position, backlog, entry, settled=True):
+    def ask(self, position, backlog, entry, settled=True, covered=None):
         """Try and identify what is present without a demod, as processes are free (a trial at a time). backlog: the
-        monitor's; entry(id): the file's; settled False: however briefly it has been there"""
+        monitor's; entry(id): the file's; settled False: however briefly it has been there; covered(entry): whether it is a
+        piece of what a receiver has"""
         want = {} # id: the demods to try on it
         for key, track in self.tracks.here():
             e = entry(key)
             if e is None or e.get("skip") or track.trial is not None or not self._unnamed(track, e):
+                continue
+            if covered is not None and covered(e):
                 continue
             todo = self._to_try(track, position)
             if not todo and not self._due(track, e, position):
@@ -150,6 +166,7 @@ class Identifier:
         trying = any(t.trial is not None for t in self.tracks.values())
         asked = sum(t.job is not None for t in self.tracks.values())
         go = [] # (id, the demods to try on it): what is asked now
+        room = {} # {identify running: whether there is room for another}: asked once (it reads the system's files)
         order = sorted(ranked(want, entry), key=lambda k: (self.tracks[k].answers, self.tracks[k].trials)) # (the untried first)
         for key in order:
             track, e, todo = self.tracks[key], entry(key), want[key]
@@ -157,8 +174,13 @@ class Identifier:
                 if not track.trials: # (its first trial comes before identify; a repeat doesn't hold that up)
                     continue
                 todo = []
-            if not todo and (asked >= self.jobs or not self._due(track, e, position)):
-                continue
+            if not todo:
+                if not self._due(track, e, position):
+                    continue
+                if asked not in room:
+                    room[asked] = self._room(asked)
+                if not room[asked]:
+                    continue
             go.append((key, todo))
             if todo:
                 trying = True

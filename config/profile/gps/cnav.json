@@ -9,7 +9,7 @@
   ],
   "ref": "IS-GPS-200N 3.3.3.1.1, 30.3",
   "tags": ["gps"],
-  "requires": {"baud": "50", "Fs": "baud", "bw": "50", "min_samples": "Fs*30"},
+  "requires": {"band": [[1164000000.0, 1610000000.0]], "baud": "50", "Fs": "baud", "bw": "50", "min_samples": "Fs*30"},
   "defaults": {
     "carrier": {
       "method": "mpower",

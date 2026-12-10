@@ -29,7 +29,13 @@
     },
     "periods": {"default": 4, "type": "int", "min": 1, "identify": false, "comment": "code periods the search adds up"}
   },
-  "requires": {"baud": "1023000", "Fs": "baud*sps", "bw": "4092000", "min_samples": "Fs*40"},
+  "requires": {
+    "band": [[1164000000.0, 1610000000.0]],
+    "baud": "1023000",
+    "Fs": "baud*sps",
+    "bw": "4092000",
+    "min_samples": "Fs*40"
+  },
   "steps": {
     "+start": [
       {

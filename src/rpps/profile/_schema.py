@@ -36,7 +36,7 @@ KEYS = {
     "defaults": (_OBJ, "sync methods and loop settings by step kind (rpps.profile)"),
     "controls": ({"anyOf": [_OBJ, {"type": "null"}]}, "headers and frames that drive other steps (rpps.profile.control)"),
     "detect": ({}, "params found on the first samples, again when lost (rpps.profile.detect)"),
-    "requires": (_OBJ, "baud, Fs, bw, min_samples, input, from_cf (rpps.profile.catalogue)"),
+    "requires": (_OBJ, "baud, Fs, bw, min_samples, input, from_cf, band (rpps.profile.catalogue)"),
     "capture": (_OBJ, "each message kind as a packet of a link type (rpps.link.capture)"),
     "parallel": ({}, "the step the parallel region starts at (rpps.profile.parallel)"),
     "identify": ({"type": "boolean"}, "false: identify does not try it"),

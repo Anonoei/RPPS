@@ -26,3 +26,13 @@ def test_a_slot_is_free_once_each_reader_has_taken_it_or_ended():
     ring._readers = [[(b, ended, 10**9)]]*2
     assert ring.put(x[3], []) is not None
     ring.close()
+
+def test_the_slots_a_reader_has_still_to_read():
+    ring = Ring(4, 8)
+    alive = SimpleNamespace(is_alive=lambda: True)
+    slow, quick = RawValue("q", 0), RawValue("q", 0)
+    x = np.zeros(8, np.complex64)
+    for _ in range(3):
+        Reader(quick)(ring.put(x, [(slow, alive), (quick, alive)]))
+    assert (ring.held(slow), ring.held(quick)) == (3, 0)
+    ring.close()

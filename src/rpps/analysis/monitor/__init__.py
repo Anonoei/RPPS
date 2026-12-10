@@ -17,7 +17,8 @@ wider box on a carrier's centre is its skirt, not a signal (SKIRT, CENTRED).
 since a momentary box), is identified from the samples held, in processes of their own (`jobs`), again after a while if
 no profile was found (RETRY, TRIES). Profiles already received are tried on it first, and each one learned later, in
 one more process, a signal at a time: one that reads it takes it (TRIAL_GOOD). A failed trial is repeated (the signal
-may have been quiet).
+may have been quiet). A box inside the channel of a running receiver is a piece of its signal, and is not
+identified while that runs.
 
 **Received.** Each signal with a profile has a receiver (rp.profile.Receiver), which starts from a little before where
 the signal was first seen (LEAD), as far back as the samples are held, and stops when it is gone. One that gives nothing

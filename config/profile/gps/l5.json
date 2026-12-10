@@ -27,7 +27,13 @@
       "comment": "code periods the search adds up"
     }
   },
-  "requires": {"baud": "10230000", "Fs": "baud*sps", "bw": "20.46e6", "min_samples": "Fs*30"},
+  "requires": {
+    "band": [[1164000000.0, 1610000000.0]],
+    "baud": "10230000",
+    "Fs": "baud*sps",
+    "bw": "20.46e6",
+    "min_samples": "Fs*30"
+  },
   "loopback": {
     "params": {"sps": 1},
     "bits": 952,

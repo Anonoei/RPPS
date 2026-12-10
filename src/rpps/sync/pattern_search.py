@@ -201,9 +201,10 @@ class _Searcher:
             r.rows = [np.unique(np.concatenate([self.bins + s for k, (_, v, _) in enumerate(p.segments) if v == u
                                                 for s in np.unique(r.shifts[:, k])])) for u in range(len(p.waves))]
 
-    def _correlate(self, X, r, u, valid):
-        """|c|^2 of waveform u at its frequency rows and every delay of the grid, and each row's noise in it (its median
-        over the delays, as a mean)"""
+    def _correlate(self, X, r, u, valid, columns):
+        """|c|^2 of waveform u at its frequency rows and the first `columns` delays of the grid (those read: a long
+        pattern's transform has many times as many), and each row's noise in it (its median over the `valid` delays, as
+        a mean)"""
         N, M, rows = self.N, self.M, r.rows[u]
         lo, width = r.bands[u]
         if M >= N:
@@ -211,7 +212,7 @@ class _Searcher:
         elif width > M:
             width = M
         k = (lo + np.arange(width)) % N
-        out = np.empty((len(rows), M), np.float32)
+        out = np.empty((len(rows), columns), np.float32)
         S = (np.conj(r.S[u][k])*(M/N)).astype(np.complex64)
         # The samples' spectrum from every start, as views of it written twice (X[(k + m) % N] for each row m)
         moved = np.lib.stride_tricks.sliding_window_view(np.concatenate((X, X)), width)
@@ -225,6 +226,7 @@ class _Searcher:
                 Q = np.zeros((len(m), M), np.complex64)
                 Q[:, k % M] = part
             c = ifft(Q, axis=1)
+            c = c[:, :columns]
             out[i:i + len(m)] = c.real**2 + c.imag**2
         at = np.flatnonzero(valid)
         return out, np.median(out[:, at[::max(1, len(at)//settings.pattern_search.MEDIAN)]], axis=1)/np.log(2)
@@ -265,7 +267,9 @@ class _Searcher:
                 valid = (lags >= max(first, min(ats))) & (lags <= min(count + max(ats), end - len(w)))
                 if valid.sum() < 8:
                     valid = (lags >= first) & (lags <= max(end - len(w), first + 8*S))
-                raw.append(self._correlate(X, r, u, valid))
+                read = M0 + usable + max((int(np.rint(at/S)) for at in ats), default=0)
+                columns = max(read, int(np.flatnonzero(valid).max(initial=-1)) + 1)
+                raw.append(self._correlate(X, r, u, valid, min(columns, self.M)))
             T, noise, overall = self._levels(r, raw)
             K = len(p.segments) # A detection needs a quarter of the segments (2 of 3 or more) at the threshold's level
             cap = r.threshold*r.W/max(2, (K + 3)//4) if K >= 3 else np.inf

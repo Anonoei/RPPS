@@ -1,9 +1,20 @@
 """Which signals are received: a receiver each for those present that have a profile"""
 from pysdrlib import units
+from ...errors import OutOfMemory
 from .. import settings
 from ..signalfile import RECEIVED
 from .pace import Pace
 from .tracks import ranked
+
+def _channel(demod):
+    """The width [Hz] of the channel a demod's receiver takes, None where it doesn't say"""
+    from ...profile import info
+    if demod.get("bw"):
+        return demod["bw"]
+    try:
+        return info(demod["profile"], baud=demod.get("baud"), **demod.get("params", {})).requires["bw"]
+    except Exception: # (the receiver says what is wrong with it)
+        return None
 
 class Receivers:
     """Starts and stops rp.profile.Receiver's signals. file: the monitor's SignalFile; tracks: its Tracks;
@@ -14,6 +25,7 @@ class Receivers:
         self.max_signals, self.stale, self.live = max_signals, stale, live
         self.pace = Pace()
         self.names = {} # id: its name for people
+        self._widths = {} # `_width`'s
 
     def keep_pace(self, now):
         """now: the clock [s]"""
@@ -74,13 +86,28 @@ class Receivers:
         return found
 
     def _received(self, key, demod, entry):
-        """The id of a running receiver that is on this one's channel with its profile, None"""
-        width = entry(key)["width"]
+        """The id of a running receiver that is on this one's channel with its profile, None. (A box may be a fragment of
+        its signal, far narrower: the channel is the profile's, where it says one)"""
         for k, track in self.tracks.running():
             o = track.demod
-            if o["profile"] == demod["profile"] and abs(o["offset"] - demod["offset"]) <= 0.5*min(width, entry(k)["width"]):
+            width = self._width(o) or min(entry(key)["width"], entry(k)["width"])
+            if o["profile"] == demod["profile"] and abs(o["offset"] - demod["offset"]) <= 0.5*width:
                 return k
         return None
+
+    def covering(self):
+        """-> covered(entry): whether its signal lies in the channel a receiver is on now, a piece of what that receives
+        (identify is not asked about it while it does)"""
+        on = [(track.demod["offset"], width) for _, track in self.tracks.running()
+              if (width := self._width(track.demod)) is not None]
+        return lambda e: any(e["width"] <= width and abs(e["offset"] - offset) <= 0.5*width for offset, width in on)
+
+    def _width(self, demod):
+        """`_channel`, worked out once a kind of demod (it reads the profile's file; this is asked every block)"""
+        key = repr((demod["profile"], demod.get("baud"), demod.get("bw"), demod.get("params")))
+        if key not in self._widths:
+            self._widths[key] = _channel(demod)
+        return self._widths[key]
 
     def _waits(self, key, track, why):
         if not track.told:
@@ -100,7 +127,11 @@ class Receivers:
             self.count(entry)
         track.before = dict((entry(key) or {}).get("received", {}))
         back = backlog.since(max(track.since - int(settings.monitor.LEAD*self.receiver.Fs), position - settings.monitor.BACKLOG_SAMPLES, 0))
-        self.receiver.add(key, demod, backlog=back)
+        try:
+            self.receiver.add(key, demod, backlog=back)
+        except OutOfMemory: # (it was taken since `holds` was asked)
+            self._waits(key, track, "the memory free holds no more")
+            return found
         track.demod, track.good, track.grew, track.told = demod, 0, position, False
         self.names[key] = f"{key} {units.format(((self.receiver.cf or 0.0) + demod['offset']), 'Hz', precision=4, prefix='M')} {demod['profile']}"
         self.tell("receiving", key, **self.receiver.status[key])

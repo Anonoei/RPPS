@@ -53,7 +53,14 @@
     "ptype": "5 if bytes == 10 else (6 if bytes == 20 else 7)",
     "pbits": "80 if bytes == 10 else (160 if bytes == 20 else 240)"
   },
-  "requires": {"baud": "1e6", "Fs": "baud*sps", "bw": "2e6", "min_bw": "bw/4", "min_samples": "Fs*300e-6"},
+  "requires": {
+    "band": [[2400000000.0, 2483500000.0]],
+    "baud": "1e6",
+    "Fs": "baud*sps",
+    "bw": "2e6",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*300e-6"
+  },
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
     {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.0003},

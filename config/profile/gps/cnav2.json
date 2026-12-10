@@ -10,7 +10,13 @@
   ],
   "ref": "IS-GPS-800J 3.2, 3.3, 3.5",
   "tags": ["gps"],
-  "requires": {"baud": "100", "Fs": "baud", "bw": "100", "min_samples": "Fs*40"},
+  "requires": {
+    "band": [[1164000000.0, 1610000000.0]],
+    "baud": "100",
+    "Fs": "baud",
+    "bw": "100",
+    "min_samples": "Fs*40"
+  },
   "defaults": {
     "carrier": {
       "method": "mpower",

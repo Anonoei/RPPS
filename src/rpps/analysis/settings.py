@@ -144,6 +144,8 @@ class monitor: # rpps.analysis.monitor
     MARGIN = 0.5       # Seconds of samples held past CAPTURE (a file)
     LIVE_MARGIN = 5.0  # ... a radio: what identifying takes
     LEAST = 2**15      # Samples to identify from, at least
+    IDENTIFY_BYTES = 3 << 29 # A radio's: what identifying one signal may take (a profile's long code search over a wide band does): a
+                       # second at once only where there is room for it
     FILL = 0.05        # The longest gap in the stream held as zeros [s]; at a longer one the samples held before it go
     LEAD = 0.5         # Seconds before a signal was first seen that its receiver starts (the survey sees it a little late)
     KEEP_DB = 3.0      # A signal already seen stays while its band's mean is this far over the floor, boxed or not

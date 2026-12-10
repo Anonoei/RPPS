@@ -300,7 +300,7 @@ def _pulse_bits(chips, words):
     d.meta.flush = True
     return np.asarray((d / Line("prefix", words)).data, np.uint8)
 
-def _profiles(stream, Fs_b, baud, width, names=None):
+def _profiles(stream, Fs_b, baud, width, names=None, cf=None):
     """[(name, params, passed, failed, found)] of the shipped profiles `baud` and `width` fit, run on `stream` (at Fs_b)
     resampled to each one's rate: messages whose check passed and failed, and every message found; those that found
     any, the most passed first, then the most found"""
@@ -310,7 +310,7 @@ def _profiles(stream, Fs_b, baud, width, names=None):
     from ...signal.sample import resample_poly
     out, seen = [], set()
     # The rate read may be the profile's bits or its chips (Manchester: twice), or a half of its symbols
-    tries = [(name, params) for r in (baud, 2*baud, baud/2) for name, params in profile.candidates(names, baud=r, bw=width)]
+    tries = [(name, params) for r in (baud, 2*baud, baud/2) for name, params in profile.candidates(names, baud=r, bw=width, measured={"cf": cf})]
     for name, params in tries:
         key = (name, tuple(sorted(params.items())))
         if key in seen:
@@ -582,7 +582,7 @@ def trial(group, source, max_bursts=SENTINEL, profiles=True):
                         pass
     if profiles and baud:
         x = _joined(gated, Fs_b, noise)
-        t.profiles = _profiles(x, Fs_b, baud, group.width)
+        t.profiles = _profiles(x, Fs_b, baud, group.width, cf=float(np.median(group.channels)) if cf else None)
         if t.profiles and _names(t.profiles[0], len(gated)):
             t.named = t.profiles[0][0]
     return t

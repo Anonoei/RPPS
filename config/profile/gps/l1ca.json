@@ -30,7 +30,13 @@
     "acquire": {"default": 2, "type": "int", "min": 1, "identify": false, "comment": "subframes scored to lock"}
   },
   "loopback": {"bits": 570, "rate": 50, "params": {"acquire": 1}, "comment": "three subframes' payload, at 50 bit/s"},
-  "requires": {"baud": "1023000", "Fs": "baud*sps", "bw": "2046000", "min_samples": "Fs*24"},
+  "requires": {
+    "band": [[1164000000.0, 1610000000.0]],
+    "baud": "1023000",
+    "Fs": "baud*sps",
+    "bw": "2046000",
+    "min_samples": "Fs*24"
+  },
   "defaults": {
     "timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false},
     "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window": 0}

@@ -338,7 +338,8 @@ class Receiver:
         self.status[key]["from"] = self.position - n
         if cut is not None:
             if self._bank is None or not len(self._bank): # (nothing was fed to it while it had no signal)
-                self._bank = self._bank or shared.Banked(self.Fs)
+                if self._bank is None: # (one with no signals is as false as none)
+                    self._bank = shared.Banked(self.Fs)
                 self._bank._start(self.position, None if not n else np.asarray(backlog, np.complex64))
             self._bank.add(key, cut, np.asarray(backlog, np.complex64) if n else None, self.position - n)
             self.status[key]["decimated"] = cut.D
@@ -347,9 +348,17 @@ class Receiver:
 
     @property
     def _depth(self):
-        """Blocks a process's queue holds (a radio's: room for what comes while a receiver works through its backlog)"""
+        """Items a process's queue holds at most (a radio's: room for what comes while a receiver works through its
+        backlog; its blocks of the stream are counted in the ring, `_blocks`)"""
         s = settings.receive
-        return max(s.QUEUE, int(s.LIVE_SECONDS*self.Fs/65536)) if self.drop else s.QUEUE
+        return max(s.QUEUE, int(s.LIVE_SECONDS*self.Fs/s.SLOT)) if self.drop else s.QUEUE
+
+    def _blocks(self, size):
+        """Blocks of `size` samples a process may be behind by"""
+        s = settings.receive
+        if not self.drop:
+            return s.QUEUE
+        return max(s.QUEUE, min(int(s.LIVE_SECONDS*self.Fs/size), s.RING_BYTES//(8*size)))
 
     def _inbox(self, depth=None):
         return self._mp.Queue(depth or self._depth)
@@ -419,7 +428,8 @@ class Receiver:
         # (a radio's reader that is behind gets nothing: it holds no slot)
         if self.drop:
             for inbox, (p, keys) in list(to.items()):
-                if inbox.full():
+                if inbox.full() or (self._ring is not None
+                                    and self._ring.held(self._read_by[inbox][0]) >= self._blocks(self._ring.size)):
                     del to[inbox]
                     self._dropped(keys, len(x))
         item = (self.position, self._shared(x, to))
@@ -459,8 +469,9 @@ class Receiver:
         if not to or not len(x):
             return x
         if self._ring is None:
-            # (as many as a process's queue holds, and some for those at work on one)
-            self._ring = Ring(self._depth + settings.receive.SPARE, max(len(x), settings.receive.SLOT))
+            size = max(len(x), settings.receive.SLOT)
+            # (as many as a process may be behind by, and some for those that keep up)
+            self._ring = Ring(self._blocks(size) + settings.receive.SPARE, size)
         if len(x) > self._ring.size:
             return x
         while True:
@@ -485,12 +496,17 @@ class Receiver:
         """A process that ended without saying why"""
         if key in self._signals:
             p, inbox = self._signals.pop(key)
-            inbox.cancel_join_thread()
+            self._forget(inbox)
             self.status[key].update(state="failed", why=f"its process ended ({p.exitcode})")
             if (g := self._grouped(key)) is not None: # (the others of its group with it)
                 self._groups.remove(g)
                 for other in g.keys - {key}:
                     self._gone(other)
+
+    def _forget(self, inbox):
+        """A process that has ended: its queue goes (with its pipe and thread), and what it never took"""
+        inbox.cancel_join_thread()
+        self._read_by.pop(inbox, None)
 
     def _read(self, wait=None):
         """Take what the signals have said"""
@@ -515,6 +531,7 @@ class Receiver:
                         continue
                     self._groups.remove(g)
                 p.join()
+                self._forget(inbox)
             elif kind == "done":
                 self.status[key]["state"] = "done"
 
@@ -571,6 +588,7 @@ class Receiver:
         if self.status[key]["state"] in ("done", "failed"):
             if group is None: # (its process was this signal's own, or ends with it)
                 p.join()
+                self._read_by.pop(inbox, None)
             del self._closing[key]
 
     def _wait(self, key):

@@ -18,3 +18,17 @@ def test_a_signal_without_a_folder_writes_nothing(tmp_path):
     each.write([(1, ["packet"])], {1: {"folder": None}}, {1: "one"})
     assert each.sinks == {} and not list(tmp_path.iterdir())
     each.close()
+
+def test_a_file_is_closed_when_its_receiver_ends_and_added_to_when_it_starts_again(tmp_path):
+    packet = rp.link.capture.Packet(rp.link.capture.LinkType("user0", 147), b"\x01\x02", profile="p", kind="frame")
+    status, names = {1: {"folder": str(tmp_path), "state": "locked"}}, {1: "one"}
+    each = streams.SignalPcaps(rp, "wall")
+    each.write([(1, [packet])], status, names)
+    status[1]["state"] = "done"
+    each.write([], status, names)
+    assert each.sinks == {}
+    first = (tmp_path/"packets.pcapng").stat().st_size
+    status[1]["state"] = "starting"
+    each.write([(1, [packet])], status, names)
+    each.close()
+    assert (tmp_path/"packets.pcapng").stat().st_size == 2*first # (a section like the first, after it)

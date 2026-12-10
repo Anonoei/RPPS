@@ -23,7 +23,13 @@
     },
     "periods": {"default": 2, "type": "int", "min": 1, "identify": false, "comment": "code periods the search adds up"}
   },
-  "requires": {"baud": "511500", "Fs": "baud*sps", "bw": "1.023e6", "min_samples": "Fs*30"},
+  "requires": {
+    "band": [[1164000000.0, 1610000000.0]],
+    "baud": "511500",
+    "Fs": "baud*sps",
+    "bw": "1.023e6",
+    "min_samples": "Fs*30"
+  },
   "loopback": {"bits": 714, "rate": 50, "comment": "three messages' payload, given at the symbol rate (as gps/cnav)"},
   "steps": {
     "+start": [

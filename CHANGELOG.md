@@ -6,6 +6,29 @@ what to use instead.
 
 ## Unreleased
 
+### Long monitor runs
+- Fixed: `rpps monitor` on a wide live band ran out of memory within minutes. Memory it had freed stayed with the
+  allocator (gigabytes after a few minutes at 32 MS/s): it is now given back as it runs, by the identify processes too.
+- `rpps monitor` finds a signal's entry at once, however many it holds: with a thousand it spent a quarter of a block's
+  time on that, and lost samples for it.
+- Fixed: `rpps monitor` stopped with `OutOfMemory` when memory ran short just as it started a receiver.
+- A radio's monitor identifies a second signal at once only where memory holds it
+  (`rp.analysis.settings.monitor.IDENTIFY_BYTES`).
+- A code search over many frequencies (a profile's long pattern, such as GPS L2C) holds only the delays it searches:
+  several hundred MB less, the same results.
+- Fixed: `rp.profile.Receiver` kept the queue, pipe and thread of every signal it had ever received, and started a
+  new filter bank and its thread each time it received again after having nothing to.
+- Fixed: a radio's signal too wide for the filter bank could be 40 s behind, in gigabytes of shared memory, where blocks
+  are long (a wide stream). It is now at most `LIVE_SECONDS` behind, in at most `rp.profile.settings.receive.RING_BYTES`.
+- Fixed: `--pcaps` kept a file open for every signal ever received. A signal received again adds a section to its file.
+- Fixed: `status.jsonl` wrote every ended receiver's status again each second (gigabytes over a day). A status is now
+  written when it changes.
+- A profile's `requires` may name the radio bands it is used in (`band`), and a search leaves it out for a carrier
+  outside them: DME is no longer "received" on a 2.4 GHz band, nor GPS searched for there. Set for DME, GPS, ADS-B, AIS,
+  Bluetooth and Bluetooth LE; `rp.profile.settings.catalogue.BANDS = False` for recordings made through a converter.
+- `rpps monitor` takes a narrow box inside a running receiver's channel as a piece of its signal (not identified, and not
+  received twice).
+
 ### Header-driven receivers
 - Fixed: a frame was dropped when its header and a payload the decoder could not yet decode were processed together:
   the header's settings were never applied (`lora/explicit` lost frames with a large `rp.profile.settings.runner.MIN_SEGMENT`).

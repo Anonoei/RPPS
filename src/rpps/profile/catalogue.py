@@ -11,6 +11,8 @@ Each profile's "requires" (config/profile, rpps.profile) says, as expressions ov
     min_samples   enough samples for one message
     input         "baseband" (complex samples of the channel, default) or "audio" (an FM channel's audio: AX.25)
     from_cf       params that follow from the signal's centre frequency `cf` (BLE's advertising channel, NR's fc)
+    band          the radio bands it is used in, [[low, high], ...] [Hz] (optional: where what the signal is fixes them, as
+                  DME's or GPS's; not where anyone may use a waveform anywhere)
 
     rp.profile.info("dvbs2/normal", baud=27.5e6).requires["Fs"]      # 110e6 at 4 samples a symbol
     [i.name for i in rp.profile.catalogue() if i.requires["Fs"] and i.requires["Fs"] <= 20e6]
@@ -36,6 +38,8 @@ They narrow a search, too: what a signal was measured to be rules out the profil
     seconds   how long the samples there are last: at least a message's worth (min_samples). Worst case: a profile
               whose frames vary (DVB-S2's short frames) can decode from less, so a search that may see those leaves it out
     input     "baseband" or "audio"
+    cf        the signal's carrier [Hz]: in one of the profile's bands (`rp.profile.settings.catalogue.BANDS` False: not
+              held against them, for a recording whose centre is a converter's output). 0 is a recording that doesn't say
 A measure not given rules nothing out; neither does one a profile can't say (a width before its open rate is known).
 
 What was measured also picks choices: a param that says "from" has the one choice `matched` gives for it:
@@ -67,7 +71,7 @@ from . import settings
 from .._sentinel import SENTINEL
 
 KEYS = ("baud", "Fs", "bw", "min_samples") # Every profile's requires has these, in this order (each may use those before)
-OTHER = ("min_bw", "input", "from_cf", "sps", "comment")
+OTHER = ("min_bw", "input", "from_cf", "sps", "band", "comment")
 INPUTS = ("baseband", "audio")
 FIELDS = {"mod": ("mod", "constellation"), "rolloff": ("rolloff", "pulse"), # What a param can be picked by ("from"),
           "baud": ("baud",), "bw": ("bw",), "cf": ("cf",)}                  # and the fields a choice says it in
@@ -107,7 +111,11 @@ def requirements(req, values, baud=None, name="profile"):
         raise ConfigError(f"{name}: requires has no {sorted(unknown)} (takes {list(KEYS + OTHER)})")
     if req.get("input", "baseband") not in INPUTS:
         raise ConfigError(f"{name}: requires input {req['input']!r}, not one of {list(INPUTS)}")
-    out = {"input": req.get("input", "baseband"), "from_cf": dict(req.get("from_cf") or {}), "comment": req.get("comment")}
+    band = req.get("band")
+    if band is not None and not (isinstance(band, list) and all(isinstance(b, list) and len(b) == 2 and b[0] < b[1] for b in band)):
+        raise ConfigError(f"{name}: requires band is [[low, high], ...] in Hz, not {band!r}")
+    out = {"input": req.get("input", "baseband"), "from_cf": dict(req.get("from_cf") or {}), "comment": req.get("comment"),
+           "band": None if band is None else [[float(a), float(b)] for a, b in band]}
     v = dict(values)
     for k in KEYS:
         e = req.get(k)
@@ -175,13 +183,15 @@ def info(name, baud=None, **params):
     return ProfileInfo(name, obj.get("comment", ""), obj.get("ref"), list(obj.get("tags") or []), ps,
                        requirements(req, values, baud, f"profile/{name}"), params)
 
-def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTINEL, **params):
+def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTINEL, cf=None, **params):
     """Why a signal measured so can't be profile `name` (with these params): a str, or None when it may be (see module)"""
     if tol is SENTINEL:
         tol = settings.catalogue.TOL
     r = info(name, **params).requires
     if input is not None and input != r["input"]:
         return f"it takes {r['input']}, not {input}"
+    if cf and r["band"] is not None and settings.catalogue.BANDS and not any(a <= float(cf) <= b for a, b in r["band"]):
+        return f"it is used in {', '.join(f'{a/1e6:g}-{b/1e6:g} MHz' for a, b in r['band'])}, not at {float(cf)/1e6:g} MHz"
     if baud is not None:
         if r["baud"] is not None:
             if not math.isclose(r["baud"], float(baud), rel_tol=tol):
@@ -206,7 +216,7 @@ def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None
         tol = settings.catalogue.TOL
     measured = {"baud": baud, "bw": bw, **(measured or {})}
     return [(n, v) for n in (_names() if names is None else names) for v in variants(n, limit, measured=measured)
-            if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, **v) is None]
+            if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, cf=measured.get("cf"), **v) is None]
 
 def unreachable(name):
     """Why a blind search (rp.analysis.identify.signals) can never name profile `name`: a str, or None when it may. A search

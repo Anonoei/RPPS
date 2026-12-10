@@ -276,9 +276,9 @@ def test_a_wide_stream_gives_identify_each_signals_own_channel_and_the_answer_is
     sent = []
     from rpps.analysis.monitor import ask
     real = ask.Identifier.ask
-    def spy(self, position, backlog, entry, settled=True):
+    def spy(self, position, backlog, entry, **kw):
         n = len(sent)
-        real(self, position, backlog, entry, settled)
+        real(self, position, backlog, entry, **kw)
         sent.extend((k, t.job) for k, t in self.tracks.items() if t.job is not None and (k, t.job) not in sent)
         return None
     ask.Identifier.ask = spy
@@ -346,3 +346,37 @@ def test_a_narrow_signals_box_stays_near_its_width_at_every_rate(rate):
         finder.gap()
         sv = finder.step(x[i*400_000:i*400_000 + finder.need()]) or sv
     assert len(sv) == 1 and abs(sv[0].mid - 1.3e6) < 15e3 and 15e3 <= sv[0].width <= 60e3, [(b.mid, b.width) for b in sv]
+
+def test_a_radio_identifies_a_second_signal_only_where_memory_holds_it(monkeypatch, tmp_path):
+    size = rp.analysis.settings.monitor.IDENTIFY_BYTES
+    with rp.analysis.Monitor(1e6, tmp_path, live=True, jobs=2) as mon:
+        ids = mon.identifier
+        ids.jobs = 2 # (whatever the machine holds)
+        monkeypatch.setenv("RPPS_MAX_MEMORY", str(size)) # (room for the one that always runs)
+        assert ids._room(0) and not ids._room(1)
+        monkeypatch.setenv("RPPS_MAX_MEMORY", str(3*size))
+        assert ids._room(1) and not ids._room(2)
+
+def test_a_fragment_in_a_receivers_channel_is_that_signal(tmp_path):
+    with rp.analysis.Monitor(8e6, tmp_path, cf=2402e6, live=True) as mon:
+        track = mon.tracks[1]
+        track.demod = {"profile": "ble/adv", "offset": 0.0}
+        fragment = {"offset": 0.3e6, "width": 20e3}
+        entries = {1: {"offset": 0.0, "width": 30e3}, 2: fragment}
+        covered = mon.receivers.covering()
+        assert covered(fragment)
+        assert mon.receivers._received(2, {"profile": "ble/adv", "offset": 0.3e6}, entries.get) == 1
+        assert not covered({"offset": 1.5e6, "width": 20e3}) # (outside its 2 MHz)
+        assert not covered({"offset": 0.0, "width": 5e6})    # (wider: something else)
+        track.demod = None
+
+def test_memory_taken_since_it_was_asked_leaves_a_signal_waiting(tmp_path, monkeypatch):
+    def full(*a, **k):
+        raise rp.errors.OutOfMemory("none left")
+    said = []
+    with rp.analysis.Monitor(8e6, tmp_path, live=True, report=lambda e, k, i: said.append((e, k))) as mon:
+        monkeypatch.setattr(mon.receiver, "add", full)
+        mon.tracks[1].since = 0
+        entry = {"offset": 0.0, "width": 1e6}
+        mon.receivers._start(1, mon.tracks[1], {"profile": "ble/adv", "offset": 0.0}, 0, mon.backlog, lambda k: entry)
+        assert mon.tracks[1].demod is None and said == [("waiting", 1)]

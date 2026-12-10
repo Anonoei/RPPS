@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ... import _memory
 from .. import settings
 from ..signalfile import SignalFile
 from .backlog import Backlog
@@ -54,6 +55,7 @@ class Monitor:
             self.file.signals = SignalFile.load(path).signals
         self._written, self._stamp = None, None # (what the file last said, and its time then)
         self._broken = False                    # (it can't be read: being edited)
+        self._index = (None, 0, {})             # `_entry`'s
         nfft = survey_nfft(self.Fs)
         self.finder = Finder(self.Fs, nfft=nfft, cf=self.cf, frames=max(32, min(256, int(self.Fs/nfft/2))),
                              hold=0.0) # (signals are held here, by id)
@@ -65,7 +67,7 @@ class Monitor:
         self.backlog = Backlog(seconds*self.Fs, fill=s.FILL*self.Fs)
         self.identifier = Identifier(self.file, self.tracks, self._tell, self.Fs, self.cf, self.capture, jobs,
                                      {"blind": False, **(identify or {})}, # (the blind tools: only when asked for)
-                                     nice=s.NICE if live else 0)
+                                     nice=s.NICE if live else 0, live=self.live)
         stale = s.STALE if stale is None else float(stale)
         self.receivers = Receivers(self.receiver, self.file, self.tracks, self._tell, self.identifier.learn,
                                    max_signals=max_signals, stale=stale*self.Fs, live=self.live)
@@ -91,7 +93,7 @@ class Monitor:
         # (identify and the receivers each block: bursts are short)
         ids = self.identifier
         ids.answers(self.position, self._entry) # (what is done first: its process is free for the next)
-        ids.ask(self.position, self.backlog, self._entry)
+        ids.ask(self.position, self.backlog, self._entry, covered=self.receivers.covering())
         if not self.live:
             ids.answers(self.position, self._entry, wait=True)
         self.receivers.keep_pace(self.clock())
@@ -100,6 +102,7 @@ class Monitor:
         self.position = self.receiver.position
         self.backlog.add(x, self.position - len(x))
         self.receivers.failures()
+        _memory.release() # (blocks freed by several threads stay the allocator's: hours of them are gigabytes)
         if look:
             self._save()
         return found
@@ -137,7 +140,7 @@ class Monitor:
         self._thread.shutdown(wait=True)
         if not self.live:
             while True:
-                self.identifier.ask(self.position, self.backlog, self._entry, settled=False)
+                self.identifier.ask(self.position, self.backlog, self._entry, settled=False, covered=self.receivers.covering())
                 if not self.identifier.busy:
                     break
                 self.identifier.answers(self.position, self._entry, wait=True)
@@ -213,7 +216,12 @@ class Monitor:
     # ---- the file
 
     def _entry(self, key):
-        return next((s for s in self.file.signals if s["id"] == key), None)
+        """The file's entry of a signal, None. (Asked of every signal present at every block: not searched for each time.
+        The file's list is made anew by an update, and grows by a split)"""
+        signals = self.file.signals
+        if self._index[0] is not signals or self._index[1] != len(signals):
+            self._index = (signals, len(signals), {s["id"]: s for s in signals})
+        return self._index[2].get(key)
 
     def _tell(self, event, key, **info):
         if self.report is not None:

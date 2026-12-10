@@ -33,6 +33,7 @@ class branch_tx: # rpps.profile.branch_tx
     FLUSH_FRAMES = 4096 # Frames in a row the end tries that place none of what the branches hold before it gives up (and drops them)
 
 class catalogue: # rpps.profile.catalogue
+    BANDS = True # A search leaves out a profile whose "requires" bands the signal's carrier is outside
     TOL = 0.05 # A measured rate or width this close (relative) to a profile's agrees: blind estimates are good to a percent or so
 
 class decoder: # rpps.profile.decoder
@@ -59,7 +60,8 @@ class reply: # rpps.profile.reply
 
 class receive: # rpps.profile.receive
     QUEUE = 8          # Blocks waiting for a signal's process, at most (a file)
-    LIVE_SECONDS = 4.0 # ... a radio: seconds of 65536-sample blocks, then they are dropped
+    LIVE_SECONDS = 4.0 # ... a radio: seconds of the stream, then they are dropped
+    RING_BYTES = 1 << 29 # ... or this much of it, where that is less (a wide stream's blocks, in shared memory)
     SLOT = 65536       # Samples a slot of the shared ring holds at least (and the first block's; a longer block is sent whole)
     SPARE = 8          # Slots of the shared ring beyond a queue's blocks (a radio's finds none free: the block is dropped)
     BLOCK = 0.02       # Seconds of samples a signal's decoder gathers after its front end (rp.profile.Decoder(gather=))

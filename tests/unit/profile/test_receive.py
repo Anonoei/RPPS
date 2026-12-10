@@ -3,6 +3,7 @@ import itertools
 import json
 import os
 import signal
+import threading
 import time
 from pathlib import Path
 
@@ -343,3 +344,29 @@ def test_a_gap_starts_the_bank_over_and_a_removed_signal_leaves_the_others(two, 
     assert rx.status[1]["state"] == rx.status[2]["state"] == "done"
     assert two_ and max(m["sample"] for m in two_) < half
     assert any(m["sample"] > int(Fs) + half and m["crc_ok"] is not False for m in one)
+
+def test_nothing_is_kept_of_a_process_that_has_ended():
+    before = set(threading.enumerate())
+    with rp.profile.Receiver(Fs) as rx:
+        for key in range(3):
+            rx.add(key, demod(0.0))
+            rx.feed(np.zeros(BLOCK, np.complex64))
+            rx.remove(key)
+        assert not rx._read_by and rx.status[2]["state"] == "done"
+        assert sum(t.name == "rpps-bank" for t in set(threading.enumerate()) - before) == 1 # (not one a signal)
+
+def test_how_far_behind_a_process_may_be_is_a_length_of_stream_not_a_count_of_blocks():
+    rx, s = rp.profile.Receiver(32e6, drop=True), settings.receive
+    for size in (s.SLOT, 638976, 1 << 22):
+        n = rx._blocks(size)
+        assert n*size <= max(s.LIVE_SECONDS*32e6, s.QUEUE*size) and 8*n*size <= max(s.RING_BYTES, 8*s.QUEUE*size)
+    assert rp.profile.Receiver(32e6)._blocks(638976) == s.QUEUE
+    rx.close()
+
+def test_a_search_leaves_out_a_profile_whose_band_the_carrier_is_outside(monkeypatch):
+    assert rp.profile.fits("dme/pair", cf=1000e6) is None and rp.profile.fits("dme/pair") is None
+    assert "960-1215 MHz" in rp.profile.fits("dme/pair", cf=2418e6)
+    names = lambda cf: {n for n, _ in rp.profile.candidates(["dme/pair", "ble/adv"], measured={"cf": cf})}
+    assert names(2402e6) == {"ble/adv"} and names(1000e6) == {"dme/pair"} and names(0.0) == {"dme/pair", "ble/adv"}
+    monkeypatch.setattr(settings.catalogue, "BANDS", False)
+    assert names(2402e6) == {"dme/pair", "ble/adv"}

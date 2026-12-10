@@ -123,20 +123,28 @@ def _is_signals_file(name):
 class SignalPcaps:
     """`--pcaps`: a packets.pcapng in each signal's folder (made when its first packet comes), the signal's own packets"""
     def __init__(self, rp, clock):
-        self.rp, self.clock, self.sinks = rp, clock, {}
+        self.rp, self.clock = rp, clock
+        self.sinks, self._written = {}, set() # {folder: (sink, its file)} of those open; folders written before
 
     def write(self, found, status, names):
         """found: (key, packets) pairs; status: {key: the receiver's status, with its folder}; names: {key: interface name}"""
         for key, some in found:
             folder = (status.get(key) or {}).get("folder")
             if folder:
-                if folder not in self.sinks:
-                    self.sinks[folder] = self.rp.source.PcapSink(Path(folder)/"packets.pcapng", clock=self.clock)
-                self.sinks[folder].write(some, interface=names.get(key))
+                if folder not in self.sinks: # (a signal received again adds a section to its file)
+                    f = open(Path(folder)/"packets.pcapng", "ab" if folder in self._written else "wb", buffering=0)
+                    self.sinks[folder] = (self.rp.source.PcapSink(f, clock=self.clock), f)
+                    self._written.add(folder)
+                self.sinks[folder][0].write(some, interface=names.get(key))
+        if self.sinks: # (a run of hours has hundreds of receivers: no file stays open for one that has ended)
+            ended = {st.get("folder") for st in status.values() if st.get("state") in ("done", "failed")}
+            for folder in ended & set(self.sinks):
+                self.sinks.pop(folder)[1].close()
 
     def close(self):
-        for sink in self.sinks.values():
-            sink.close()
+        for _, f in self.sinks.values():
+            f.close()
+        self.sinks.clear()
 
 # What `rx signals.json` takes: the file says what each signal's receiver is
 ONE_PROFILE = ("sps", "param", "sync", "branch", "messages", "kinds", "pcap_rpps", "tun", "tap")
@@ -703,6 +711,7 @@ def cmd_monitor(args):
             each.write(found, mon.status, mon.names)
 
     stopped, t0, reported = False, time.monotonic(), time.monotonic()
+    logged = {} # id: the status last written (one that has ended says the same for the rest of the run)
     identify = {"paths": args.config if args.only else None, "tags": None if not args.tags else args.tags.split(","),
                 "blind": args.blind}
     try:
@@ -724,7 +733,9 @@ def cmd_monitor(args):
             if now - reported >= 1.0:
                 reported = now
                 for key, st in mon.status.items():
-                    log.write(json.dumps({"event": "status", "id": key, "time": mon.position/mon.Fs, **st}, default=str) + "\n")
+                    if logged.get(key) != st:
+                        logged[key] = dict(st)
+                        log.write(json.dumps({"event": "status", "id": key, "time": mon.position/mon.Fs, **st}, default=str) + "\n")
                     if args.status and st["state"] != "done":
                         say(f"  {mon.names[key]}: " + _counts(st))
     except KeyboardInterrupt:

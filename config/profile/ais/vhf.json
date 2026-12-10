@@ -21,7 +21,13 @@
       "comment": "each burst starts with the training sequence: take the carrier offset from it"
     }
   },
-  "requires": {"baud": "9600", "Fs": "baud*sps", "bw": "25e3", "min_samples": "Fs*0.1"},
+  "requires": {
+    "band": [[156000000.0, 163000000.0]],
+    "baud": "9600",
+    "Fs": "baud*sps",
+    "bw": "25e3",
+    "min_samples": "Fs*0.1"
+  },
   "defaults": {
     "timing": {
       "method": "oerder_meyr",
