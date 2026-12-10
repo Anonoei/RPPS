@@ -133,10 +133,7 @@ class Rerun:
         ctx = dict(D.ctx)
         outs, cur, first, rewinds = [], start, True, 0
         seg, keep = self._segment()
-        # Not with a decoder in the span: run over a whole frame at the old settings it marks the payload failed, and a
-        # header then drops the frame before it says what the settings are
-        whole = flush and len(D) <= settings.runner.WHOLE and not any(
-            s.step.category == "code" and s.step.kind != "scramble" for s in self._span_slots())
+        whole = flush and len(D) <= settings.runner.WHOLE
         while cur < end or first:
             first = False
             cuts = [x.s0 for x in self.changes if x.s0 is not None and cur < x.s0 < end]

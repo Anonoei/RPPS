@@ -106,6 +106,16 @@ def test_explicit_frames(sf, cr, has_crc, ldro, length):
     got = receive_explicit(x, sf, ldro=ldro, max_length=24)
     assert [m.payload for m in got if m.payload is not None and len(m.payload)] == [payload], got
 
+def test_explicit_in_pieces_of_any_size(monkeypatch):
+    """The header's coding rate arrives after the payload was decoded at another: the frame comes out whether the re-run
+    runs its pieces (settings.runner.WHOLE 0) or the burst whole, header and payload together"""
+    x, payload = explicit_capture(8, 7, 12, 1, 1, 0)
+    for whole, segment in ((0, 1024), (0, 1 << 16), (1 << 16, 1024)):
+        monkeypatch.setattr(rp.profile.settings.runner, "WHOLE", whole)
+        monkeypatch.setattr(rp.profile.settings.runner, "MIN_SEGMENT", segment)
+        got = receive_explicit(x, 7, max_length=24)
+        assert [m.payload for m in got] == [payload], (whole, segment, got)
+
 def test_explicit_in_blocks_and_noise():
     """Cut anywhere, the frames come out the same; in noise 10 dB below the signal (SF7) the header and payload hold"""
     x, payload = explicit_capture(5, 7, 14, 2, 1, 0)

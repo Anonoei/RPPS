@@ -80,8 +80,7 @@ class receive: # rpps.profile.receive
 class runner: # rpps.profile.runner
     MIN_SEGMENT = 1024 # Items at the re-run span's first step per piece, at least
     WHOLE = 1 << 16    # A call that ends its stream (a burst) of up to this many items runs as one piece, cut only where
-                       # a change applies: no checkpoint every piece. A second re-run in it goes back to pieces. Not where a
-                       # decoder is in the re-run span
+                       # a change applies: no checkpoint every piece. A second re-run in it goes back to pieces
     MAX_REWINDS = 256  # Re-runs in one call before late changes are only reported
     # What a long stream would otherwise keep for ever (the oldest go first):
     KEYS = 16384      # publications remembered, so a re-run doesn't apply one twice

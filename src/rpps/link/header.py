@@ -569,6 +569,13 @@ class Header(Pipe):
                 if failed is not None and failed[max(0, i - hb):i + (n or 0) + fb].any():
                     est["fec_failed"] += 1 # The code under it failed: its header passing its CRC proves nothing about the data
                     emit(data.meta, self, None, fields, None, False, st.start)
+                    if not failed[max(0, i - hb):i].any():
+                        # Only the payload failed, perhaps for want of what this header says (a decoder before still at
+                        # another rate): said to the steps before (out None: nothing of it follows), a re-run decodes it
+                        publish(data.meta, self, {**fields, **({"bits": n} if n is not None else {})}, at=st.start + hb,
+                                span=n, group=st.start)
+                        if n is not None:
+                            publish(data.meta, self, {"frame_bits": hb + n + fb}, at=st.start, span=hb + n + fb, group=st.start)
                     self._failed_header(data.meta, st, hb, n_out)
                     st.mode, st.left = ("drop" if n is not None else "skip"), (n or 0) + fb
                     continue

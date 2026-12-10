@@ -6,6 +6,11 @@ what to use instead.
 
 ## Unreleased
 
+### Header-driven receivers
+- Fixed: a frame was dropped when its header and a payload the decoder could not yet decode were processed together:
+  the header's settings were never applied (`lora/explicit` lost frames with a large `rp.profile.settings.runner.MIN_SEGMENT`).
+  A header whose own bits decoded now drives the steps before it even when the payload failed.
+
 ### Receive speed
 - Fixed: `python -m rpps build` over an already built module failed on Windows ("Access is denied": the command had
   the module loaded), and a build that failed still exited 0.
