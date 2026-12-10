@@ -1,5 +1,6 @@
 data/
 logs/
+rpps_work/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

@@ -53,6 +53,10 @@ class OptionalBuildExt(build_ext):
             with ThreadPoolExecutor(jobs) as pool:
                 return [o for objects in pool.map(one, sources) for o in objects]
         compiler.compile = compile_each
+        if compiler.compiler_type != "msvc":
+            # 32-byte vectors pass only between simd/loops.inl's inlined helpers: GCC's note that their calling convention
+            # changed in 4.6 is about none of ours, and a #pragma does not reach it
+            ext.extra_compile_args = [*ext.extra_compile_args, "-Wno-psabi"]
         if compiler.compiler_type != "msvc" and self.plat_name.lower().endswith(("x86_64", "amd64")):
             # No multiply fused with an add, whatever the compiler targets by default (Ubuntu 26.04's, -march=native):
             # the kernels' paths give the same bits. FMA only where simd/loops.inl asks for it

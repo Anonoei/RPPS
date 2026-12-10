@@ -110,6 +110,23 @@ def dual(sdr):
     """True when the receive stream carries two channels"""
     return len(sdr.rx_channels) > 1
 
+def tune(sdr, freq, flush=True):
+    """Tune channel 0 to `freq` Hz; False, saying so, where the radio can't (pysdrlib refuses: a scan goes on without it)"""
+    try:
+        sdr.set_rx_freq(freq, flush=flush)
+    except pysdrlib.err.InvalidValue as e:
+        print(f"skipping {freq/1e6:g} MHz: {e}", flush=True)
+        return False
+    return True
+
+def reachable(sdr, freqs):
+    """Of `freqs` Hz, those channel 0 can be tuned to (nothing is tuned), saying how many were left out"""
+    ranges = sdr.get_rx_freq_range()
+    got = [f for f in freqs if any(f in r for r in ranges)]
+    if len(got) < len(freqs):
+        print(f"skipping {len(freqs) - len(got)} of {len(freqs)} frequencies: out of the radio's range", flush=True)
+    return got
+
 def set_gain(sdr, gain, channel=0, flush=True):
     """Set a channel's receive gain, as `pysdrlib.units.parse_gain` gives it: a fraction 0-1 of the radio's range,
     `units.dB(30)`, or "auto" (`find_gain` on the signal there is now). flush: while receiving, the next read starts after

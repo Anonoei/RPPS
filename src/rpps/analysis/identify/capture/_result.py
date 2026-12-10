@@ -1,6 +1,7 @@
 """A signal profile's steps and how sure each is (rpps.analysis.identify.capture)"""
 import json
 import textwrap
+from fractions import Fraction
 
 import numpy as np
 
@@ -61,7 +62,7 @@ def weights(hyps, top=5):
 class SignalID:
     """The steps that process one signal (see the module). solved: every step found or guessed, none unsolved"""
     __slots__ = ("name", "signal", "steps", "fec", "det", "profile_name", "profile_params", "symbols", "seconds",
-                 "inverted", "systems", "tone", "fsk")
+                 "inverted", "systems", "tone", "fsk", "ofdm")
 
     def __init__(self, name="", signal=None):
         self.name, self.signal = name, signal
@@ -70,6 +71,7 @@ class SignalID:
         self.seconds = 0.0 # Time spent working it out
         self.tone = None # The frequency from the signal's centre [Hz] of a tone cancelled to read it (_tone)
         self.fsk = False # Its envelope is constant and it was read as FM or FSK: lines in it are its own
+        self.ofdm = None # (tu, tcp) [s] of a signal read as plain OFDM (a pilot comb has none)
         self.systems = [] # Where no profile names it, the systems its measures fit (rpps.analysis.catalogue.Match)
         self.inverted = None # The named profile's spectrum sense where `fec` doesn't say it (framed profiles)
 
@@ -92,11 +94,31 @@ class SignalID:
         """The first unsolved step, or None"""
         return next((s for s in self.steps if s.status == UNSOLVED), None)
 
+    def _ofdm_steps(self):
+        """Plain OFDM: the capture brought to the rate at which a useful symbol is a power of two samples, symbol timing
+        and the fraction of the frequency offset off the prefix, then the FFT: every carrier's value, symbol by symbol
+        (rotated and scaled by the channel: no pilots are known)"""
+        sig = self.signal
+        tu, tcp = self.ofdm
+        offset = float(sig.mid)
+        n = 1 << int(np.ceil(np.log2(max(sig.width*tu*settings.result.OFDM_ROOM, settings.result.OFDM_SIZE))))
+        ratio = Fraction(n/tu/sig.Fs).limit_denominator(settings.result.RATIO)
+        steps = []
+        if abs(offset) > settings.result.OFDM_OFFSET/tu:
+            steps.append({"signal": "shift", "freq": round(-offset, 1)})
+        if ratio != 1:
+            steps.append({"signal": "resample", "up": ratio.numerator, "down": ratio.denominator})
+        grid = {"n_fft": n, "n_cp": int(round(tcp/tu*n))}
+        return steps + [{"sync": "ofdm", "method": "cp", **grid}, {"wave": "ofdm", **grid}]
+
     def symbol_steps(self):
         """Profile steps from the capture's samples to this signal's symbols, and the samples a symbol of the capture
-        they take: (steps, sps, None), for a linear modulation whose rate was found. (None, None, why) otherwise. The
-        symbols keep the modulation's own turns (and a mirrored spectrum's): rp.analysis.identify.symbols finds them"""
+        they take: (steps, sps, None), for a linear modulation whose rate was found, and for plain OFDM (sps None: its
+        symbols are the carriers'). (None, None, why) otherwise. The symbols keep the modulation's own turns (and a
+        mirrored spectrum's): rp.analysis.identify.symbols finds them"""
         from .... import _config
+        if self.ofdm is not None and getattr(self.signal, "Fs", None) is not None:
+            return self._ofdm_steps(), None, None
         acq = next((st for st in self.steps if st.kind == "acquire"), None)
         sig, det = self.signal, self.det
         if (det is None or not det.baud or acq is None or acq.status == UNSOLVED

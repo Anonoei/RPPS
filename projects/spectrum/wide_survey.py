@@ -46,6 +46,10 @@ def sweep(sdr, lo, hi, gain=None):
     while cf - STEP/2 < hi:
         cfs.append(cf); cf += STEP
 
+    cfs = radio_io.reachable(sdr, cfs)
+    if not cfs:
+        return np.zeros(0), np.zeros(0)
+
     # "auto": the highest gain that doesn't clip, per tile. A fixed, lower gain is for where, at high gains, the HackRF makes broad
     # plateaus around its tuned frequency that follow the tuning
     for cf, x in sdr.sweep(cfs, count=2**21, gain="auto" if gain is None else gain):

@@ -1,7 +1,8 @@
 # In a browser
 
-`rpps serve` does two things in a browser: it shows what a monitor writes, while it runs or after, and it takes a file
-of I/Q samples, symbols or bits apart into a profile (the workbench). It is **experimental**: the page and what it takes
+`rpps serve` does two things in a browser: the **Monitor** view runs `rpps monitor` or shows what one writes, while it
+runs or after, and the **Workbench** takes I/Q samples, symbols or bits apart into a profile, from a file, a stream or a
+signal a monitor found. It is **experimental**: the page and what it takes
 may change, and it is not part of the stable API. It needs one more package:
 
 ```
@@ -24,10 +25,19 @@ Open the address it prints. The page has:
 
 It only reads the folder, so it can be a copy from another machine.
 
-## Taking a file apart (the workbench)
+**Running one from the page.** Above the map, under **New run**, choose what to monitor (a stream, a recording made here, or the file open
+in the workbench), then **Start**. It runs as `rpps monitor` in a process of its own, into `--work` (default
+`rpps_work`); the line under the controls is what it says, and **Stop** ends it in order. It keeps running when the page
+is closed, and ends with `rpps serve`. **Show run** brings up an earlier one.
+
+**Taking a signal apart.** A run started here keeps each signal's own samples (`rpps monitor --keep`, in
+`captures/` of its folder: the newest 4 million, of 500 signals at most). Choose a signal and press **Open in
+workbench**. A monitor started in a shell does the same with `--keep`.
+
+## Taking samples apart (the workbench)
 
 ```
-rpps serve                                          # then "Open file…", or drop a file on the page
+rpps serve                                          # then "Choose a file…", or drop a file on the page
 rpps serve capture.cf32 --fs 4M --dest my_config    # or give it one
 ```
 
@@ -39,8 +49,34 @@ The file may hold:
 | symbols, one complex value a symbol | a complex `.npy` | or `--as symbols` for a raw file |
 | bits | anything else | one a byte, packed (first bit the most significant) or `.npy` |
 
-Say what it holds yourself with the list beside **Open file…** (or `--as`). Up to 2^21 samples or symbols are looked
+The first card, **Source**, is where the signal comes from: a **File**, a **Radio** or a **Recording**, each with its
+own settings (✎ opens them again). For a file, say what it holds yourself with **Holds** (or `--as`). Up to 2^21 samples or symbols are looked
 at a time, from the start of the file until you pick another part (below); of bits, the first 2^23.
+
+**From a stream.** Choose **Stream** and what kind it is:
+
+- **Radio or server**: a pysdrlib radio or stream. The list holds what is attached to the serving machine, the streams
+  published in its shared memory (`shm@NAME`), and the radios of pysdrlib servers on the network that announce
+  themselves; name one that doesn't under **Also ask** (`host` or `host:port`). Click one, or type its target
+  (`hackrf`, `HOST/hackrf-0`, `sim`). Frequency, rate and gain left empty are the radio's own.
+- **TCP I/Q**: raw samples from a sender at an address and port, or, with the address empty, one that connects to the
+  port. Say how the samples are laid out and at what rate.
+- **UDP I/Q**: raw samples in datagrams sent to a port.
+
+Then:
+
+- **Watch live**: the newest samples (**Live window**, 0.5 s unless you say) run through your steps, again and again,
+  and the views follow. A setting changed is taken up at once. **❚❚ Freeze** stops on what is shown and keeps it as a
+  recording; a search, a cut or a change of rate freezes by itself, as they need samples that stay.
+- **Record** (**Record length**): a SigMF file in `--work`, which opens as any file does. **↻ Again** takes a new
+  stretch of the same stream and runs the steps you have on it, to see whether they hold on what comes next.
+
+**Recording** opens an earlier one.
+
+**Finding the signals.** **Survey**, above the views, boxes the signals in the spectra and waterfalls shown (what
+`rp.analysis.survey` finds: on a waterfall, over the time each is on). Hold the pointer on a box's label for its
+frequency, width, SNR and symbol rate; click it to cut the signal out. **keep surveying** does it again each time what
+is shown changes, as a live view does. The sidelobes of a strong signal can come out as signals of their own.
 
 **Picking a signal and a time.** On a waterfall of samples, drag a box round what you want and press **Cut this out**.
 Its time becomes the part of the file that is read, and its band a shift to the centre and a resampling to eight times
@@ -49,17 +85,17 @@ Draw the box round all of the signal; one wider than an eighth of the sample rat
 lists each signal in it. The **whole file** view is the waterfall of the entire
 recording, however long, with the part in use marked: pick from anywhere in it. A box as tall as the plot keeps the
 time, one as wide keeps the band. **↶ Undo** takes it back. The part can also be typed, in seconds, with ✎ on the
-input card.
+source card.
 
-The left pane is the profile being made: the input, then a card a step, each saying what it gave: samples, symbols,
+The left pane is the profile being made: the source, then a card a step, each saying what it gave: samples, symbols,
 bits or messages (a decoder also how many of its words it could read, the check that a step is right). Click a card to
-see its layer, ✎ to change its settings (on the input: the sample rate and the samples a symbol), ✕ to take it out, and
+see its layer, ✎ to change its settings (on the source: also the sample rate and the samples a symbol), ✕ to take it out, and
 drag one onto another to reorder.
 
 A step's settings (✎) are named in words, with what each is for beneath it, and apply as you change them. **↶ Undo**
 and **↷ Redo** (Ctrl+Z, Ctrl+Shift+Z) take back any change of the chain, a whole **Search all** at once.
 
-**Start from a profile** puts a shipped profile's chain (or one of yours) on the file, to see how far it gets: the first
+**Start from a profile** (under **Profile**, below the chain) puts a shipped profile's chain (or one of yours) on the file, to see how far it gets: the first
 card that gives nothing is where to look. A capture at another rate than the profile expects is resampled first;
 symbols or bits start at the first step that takes them. A step that only runs together with those after it says so.
 
@@ -89,16 +125,21 @@ gives them), again as a step. A search of symbols tries inverted turns when no u
 **+ Add next step** has both ways of finding one step:
 
 - **A search** of what the last layer is (`rpps.analysis.identify`), each result with the steps it adds:
-    - of samples, **Identify signals** (set the sample rate first): two-tone FSK and on-off keyed signals, continuous or
-      in bursts, with the steps to their bits; else each linear modulation's rate, and the shift, matched filter, timing
-      and carrier recovery that give its symbols. Bursts come out one message each; **Line up** starts each at the word
-      they all hold, so **Read the messages** can compare them;
+    - of samples, **Identify signals** (set the sample rate first): FSK of two or four tones and on-off keyed signals,
+      continuous, in bursts or hopping, with the steps to their bits; else each linear modulation's rate, and the shift,
+      matched filter, timing and carrier recovery that give its symbols; and OFDM, to the values of its carriers (found
+      when the samples are at about the signal's own rate). Bursts come out one message each; **Line up** starts each at
+      the word they all hold, so **Read the messages** can compare them;
     - of symbols, **Look for a code**: a known code and its steps, or, where there is none, what the bits show when the
       symbols are demapped at each turn the constellation can't tell apart;
     - of bits, **Search these bits**: Reed-Solomon, block codes, scramblers, HDLC, each "strong" or "weak", and, where
       none of those explains them, fixed-length frames (**Cut into frames**);
     - of messages, **Read the messages**: their types, fields and check, shown as a report (see Packets below).
 - **Pick one**: type to filter every step and definition that works on the layer (`rs 204`, `hdlc`, `timing`).
+
+**Preview** (on a search's result, in a step's settings, or **try** beside a step in the list) runs it without adding
+it: the views show what it gives, and its dashed card has **Add** and **Discard**. Where a search names a shipped
+profile, **Open** *profile* puts that profile's whole chain on the signal.
 
 **Packets.** Once frames are cut, **Read the messages** shows which bits are constant, which count, which are random,
 and which CRC or checksum they carry. Where a check ends them, **Check** adds a header step that verifies it and names
@@ -109,7 +150,7 @@ frame's start (**Search all** tries them), or edit the word with ✎.
 All of the looking and searching is the library's: `rpps.analysis.chain.Chain` does the same from a script (`search`,
 `apply`, `build` for **Search all**, `save`).
 
-**Save**, at the top, writes an ordinary profile into `--dest` (default: the first of `$RPPS_CONFIG`, else `my_config`),
+**Save**, under **Profile**, writes an ordinary profile into `--dest` (default: the first of `$RPPS_CONFIG`, else `my_config`),
 with any definition a search guessed, and says how to run it with `rpps rx`:
 
 ```
@@ -136,5 +177,6 @@ ssh -L 8350:127.0.0.1:8350 user@host rpps serve run/
 ```
 
 `--host 0.0.0.0` listens on every address instead. **There is no password** and the connection is not encrypted: anyone
-who can reach the port sees what was decoded off the air, and can open files and save profiles. Only on a network you
-trust. (Other web pages in your own browser are kept out: the server answers its own page, by an address of its own.)
+who can reach the port sees what was decoded off the air, can open files and save profiles, and can use the radios this
+machine reaches (record from them, run monitors on them; it never transmits), and can have it connect to a host and
+port, or listen on a port, for raw samples. Only on a network you trust. (Other web pages in your own browser are kept out: the server answers its own page, by an address of its own.)

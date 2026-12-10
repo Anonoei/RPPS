@@ -44,7 +44,7 @@ def keyed(x, Fs, tries=SENTINEL, region=None):
         for g in groups:
             events.emit("trying", f"bursts at {g.channels[0]/1e3:+.1f} kHz: FSK or on-off keying?")
             t = trial(g, x, profiles="keyed")
-            steps, sps, _ = t.symbol_steps()
+            steps, sps, _ = t.symbol_steps(Fs)
             if steps is not None:
                 out.append(Keyed(g.channels[0], g, t, steps, sps))
         return out

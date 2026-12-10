@@ -100,7 +100,27 @@ what to use instead.
 - Fixed: `identify.bits` missed a scrambler where a blind block code explained the same bits (by where they start).
 - Fixed: `framing.payload.fixed_word` found nothing over hundreds of frames with several constant fields.
 - Fixed: `framing.bits.frame_length` dropped a frame length that was a multiple of a much weaker short lag.
-- `SignalID.symbol_steps()`: the profile steps from a capture's samples to an identified signal's symbols.
+- `SignalID.symbol_steps()`: the profile steps from a capture's samples to an identified signal's symbols, for linear
+  modulations and plain OFDM (to its carriers' values).
+- `analysis.burst.keyed` gives steps for four-tone FSK and for hoppers (each carrier's bursts cut and demodulated) too.
+- `rpps serve` records a stream into the workbench, and records it again running the same steps; runs and stops
+  `rpps monitor` on a stream, a recording or the open file; and opens a signal the monitor found in the workbench. Its
+  recordings and runs go into `--work` (default `rpps_work`).
+- Workbench: a **Source** card (file, stream or recording). A stream is a pysdrlib radio or shared-memory stream, found
+  here or on servers announcing themselves, or raw I/Q over TCP or UDP; watched live, its newest samples run through your
+  steps and retuned as you go; **Survey** boxes the signals on the spectrum and waterfall, once or as they change, and
+  a box cuts its signal out. `rpps[ui]` brings `pysdrlib[remote]`, for finding servers.
+- Fixed: `rpps monitor` stopped while it was still starting ended with a traceback.
+- `rp.source.Latest(source, count)`: the newest `count` samples of a live source, read in a thread of its own.
+  `rp.source.Blocks.close()` lets go of a stream not read to its end.
+- `rp.source.Device.stop()` ends its blocks from another thread, also while they wait on a silent sender (`tcpiq`,
+  `udpiq`).
+- Workbench: **Preview** runs a step without adding it, and a profile a search names opens on its signal.
+- `rpps monitor --keep`: each signal's own samples, `<out>/captures/<id>.sigmf`.
+- `rpps monitor` ends in order on SIGTERM (a service manager, `docker stop`) as on Ctrl-C.
+- `rp.source.Device.record(path, seconds)`: a stretch of a radio into a recording, giving up on one that is silent.
+- `analysis.chain.Chain.preview`, `open_found` and `reread`.
+- The C++ kernels build without GCC warnings.
 - Fixed: a `wave shape` or `wave fm` step with no samples a symbol raised a TypeError instead of saying it needs `sps`.
 - Fixed: `Profile.rx` with no step left to run raised a TypeError instead of saying so.
 
@@ -108,6 +128,14 @@ what to use instead.
 - Fixed: a frame was dropped when its header and a payload the decoder could not yet decode were processed together:
   the header's settings were never applied (`lora/explicit` lost frames with a large `rp.profile.settings.runner.MIN_SEGMENT`).
   A header whose own bits decoded now drives the steps before it even when the payload failed.
+
+### pysdrlib 0.10.0
+- **Breaking:** RPPS needs pysdrlib 0.10.0. Its radios now refuse a frequency they can't tune, and a transmit rate out
+  of range (a HackRF below 2 MS/s), instead of moving to the nearest: `rp.source.Device` and `DeviceSink` raise
+  pysdrlib's `err.InvalidValue` (a `ValueError`), closing a radio they opened.
+- Transmitting through a pysdrlib server now needs it started with `--allow-tx`.
+- `--device` without `--cf` leaves the radio or stream at its own frequency instead of tuning to 0 Hz.
+- The scanners under `projects/` skip, saying so, the frequencies their radio can't reach.
 
 ### Receive speed
 - Fixed: `python -m rpps build` over an already built module failed on Windows ("Access is denied": the command had

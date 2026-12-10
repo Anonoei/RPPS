@@ -88,7 +88,8 @@ class Folder:
 
         {"monitor": {"folder", "Fs", "cf", "time" (the stream's seconds), "ended", "written" (when, epoch seconds)},
          "signals": [{"id", "offset", "width", "snr", "baud", "duty", "present", "state", "profile", "unsolved",
-                      "why", "folder", "messages", "good", "failed", "bits", "dropped"}],
+                      "why", "folder", "capture" (its samples are kept), "messages", "good", "failed", "bits",
+                      "dropped"}],
          "spans": [{"n", "id", "from", "to" (None: still there), "offset", "width"}]}
     """
     def __init__(self, path):
@@ -104,6 +105,7 @@ class Folder:
         self.signals = {}
         self.spans = deque() # oldest first
         self._open = {}      # id -> its span still running
+        self._captures = {}  # id -> the file of its samples, as signals.json names it
         self._n = 0
         self._stamp = None   # signals.json's time and size when last read
         self.monitor = {"folder": self.path.resolve().name, "Fs": None, "cf": 0.0, "time": 0.0, "ended": False, "written": None}
@@ -112,8 +114,19 @@ class Folder:
         if key not in self.signals:
             self.signals[key] = {"id": key, "offset": None, "width": None, "snr": None, "baud": None, "duty": None,
                                  "present": False, "state": None, "profile": None, "unsolved": None, "why": None,
-                                 "folder": None, **dict.fromkeys(COUNTS, 0)}
+                                 "folder": None, "capture": False, **dict.fromkeys(COUNTS, 0)}
         return self.signals[key]
+
+    def capture(self, key):
+        """The recording of signal `key`'s samples (`rpps monitor --keep`). ValueError: none, or one outside the folder's
+        captures (signals.json is a file anyone may have edited)"""
+        name = self._captures.get(key)
+        if not isinstance(name, str):
+            raise ValueError(f"signal {key} has no samples kept (rpps monitor --keep)")
+        path = self.path/name
+        if path.resolve().parent != (self.path/"captures").resolve() or not path.with_suffix(".sigmf-meta").is_file():
+            raise ValueError(f"signal {key}: no recording {name}")
+        return path
 
     def poll(self):
         """-> what changed, as `state` gives it (only the signals and spans that did), or None; "reset": all of it, the
@@ -159,6 +172,9 @@ class Folder:
             s = self._signal(entry["id"])
             was = dict(s)
             s.update({k: entry.get(k) for k in ("offset", "width", "snr", "baud", "duty")})
+            if kept := entry.get("capture"):
+                self._captures[entry["id"]] = kept.get("file") if isinstance(kept, dict) else None
+                s["capture"] = True
             if demod := entry.get("demod"):
                 s.update(profile=demod.get("profile"), unsolved=demod.get("unsolved"))
             for k, v in (entry.get("received") or {}).items():

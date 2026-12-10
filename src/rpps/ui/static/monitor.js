@@ -1,5 +1,5 @@
 "use strict";
-// The monitor view: a monitor's folder. What is shown (names, fields, payloads) came off the air: it goes in as text,
+// The monitor view: a monitor's folder, and the runs that make them. What is shown (names, fields, payloads) came off the air: it goes in as text,
 // never as HTML
 {
 
@@ -7,20 +7,67 @@ const ROWS = 300;      // rows drawn in the table
 const MESSAGES = 300;  // messages kept on the page
 const signals = new Map(); // id -> signal
 const spans = new Map();   // n -> span of presence
-let monitor = {folder: "", Fs: null, cf: 0, time: 0, ended: false, written: null};
-let chosen = null, pending = false;
+const NOTHING = {folder: "", Fs: null, cf: 0, time: 0, ended: false, written: null};
+let monitor = NOTHING;
+let chosen = null, pending = false, detailed = ""; // detailed: what the detail shows, drawn again only when it changes
 
-function handle(msg) {
-    if (msg.type === "messages") {
-        if (msg.id === chosen) addMessages(msg.items, msg.reset);
-        return;
+// the folder as it is (state: all of it, anew) and what came since (update)
+function folder(msg) {
+    if (msg.type === "state") {
+        signals.clear();
+        spans.clear();
+        if (monitor.folder !== msg.monitor?.folder) { chosen = null; unchosen(); }
     }
-    if (msg.type === "state") { signals.clear(); spans.clear(); }
-    monitor = msg.monitor;
+    monitor = msg.monitor ?? NOTHING;
     for (const s of msg.signals) signals.set(s.id, s);
     for (const s of msg.spans) spans.set(s.n, s);
     redraw();
 }
+
+function unchosen() {
+    detailed = "";
+    $("detail").className = "muted";
+    $("detail").textContent = "Choose a signal on the map or in the table.";
+    $("messages").replaceChildren();
+}
+
+const options = (select, names, first) => {
+    const was = select.value;
+    select.replaceChildren(...[...first === undefined ? [] : [["", first]], ...names.map(n => [n, n])].map(([value, text]) => {
+        const o = document.createElement("option");
+        o.value = value;
+        o.textContent = text;
+        return o;
+    }));
+    if (names.includes(was)) select.value = was;
+};
+
+// the recordings and runs there are, and the run going
+function work(msg) {
+    options($("captures"), msg.captures);
+    options($("run-capture"), msg.captures);
+    $("no-captures").hidden = !!msg.captures.length;
+    $("open-capture").disabled = !msg.captures.length;
+    options($("runs"), msg.runs, msg.runs.length ? "choose…" : "none yet");
+    $("run-file").textContent = msg.file ?? "no file of samples is open";
+    $("start-run").disabled = !!msg.running;
+    $("halt").disabled = !msg.running;
+    const said = msg.log.length > 0;
+    $("log").hidden = !said;
+    if (!said) return;
+    $("log").querySelector("summary").textContent = msg.running ? `running: ${msg.log.at(-1)}` :
+        `ended${msg.code ? ` (${msg.code})` : ""}: ${msg.log.at(-1)}`;
+    $("log").querySelector("pre").textContent = msg.log.join("\n");
+}
+
+const HEARD = {
+    state: folder,
+    update: folder,
+    work,
+    messages: msg => { if (msg.id === chosen) addMessages(msg.items, msg.reset); },
+    error: msg => { $("note").textContent = msg.text; },
+};
+const handle = msg => HEARD[msg.type]?.(msg);
 
 function redraw() {
     if (pending) return;
@@ -40,9 +87,9 @@ function what(s) {
 
 function header() {
     if (!shell.is("monitor")) return;
-    $("folder").textContent = monitor.folder;
+    $("folder").textContent = monitor.folder || "no run shown";
     $("source").textContent = monitor.Fs ? `${(monitor.cf / 1e6).toFixed(3)} MHz, ${(monitor.Fs / 1e6).toFixed(3)} MS/s` : "";
-    $("clock").textContent = `${monitor.time.toFixed(0)} s` + (monitor.ended ? ", ended" : "");
+    $("clock").textContent = monitor.folder ? `${monitor.time.toFixed(0)} s` + (monitor.ended ? ", ended" : "") : "";
     let now = 0, got = 0;
     for (const s of signals.values()) { now += there(s); got += received(s); }
     $("counts").textContent = `${signals.size} signals, ${now} there now, ${got} received`;
@@ -116,12 +163,22 @@ function detail() {
         received(s) ? `${s.messages} messages, ${s.good} good, ${s.failed} failed, ${s.bits} bits` + (s.dropped ? `, ${s.dropped} samples dropped` : "") : "",
         !s.profile && s.unsolved ? `not identified: ${s.unsolved}` : "",
     ];
+    const now = JSON.stringify([title.textContent, lines, s.capture]);
+    if (now === detailed) return; // (a button drawn again while pressed would miss its click)
+    detailed = now;
     box.className = "";
     box.replaceChildren(title, ...lines.filter(Boolean).map(text => {
         const line = document.createElement("div");
         line.textContent = text;
         return line;
     }));
+    if (!s.capture) return;
+    const take = document.createElement("button");
+    take.type = "button";
+    take.textContent = "Open in workbench";
+    take.title = "take this signal's samples apart";
+    take.addEventListener("click", () => { $("note").textContent = ""; shell.send({type: "take", id: s.id}); });
+    box.append(take);
 }
 
 function choose(id) {
@@ -179,6 +236,25 @@ $("map").addEventListener("click", e => {
     if (best) choose(best.id);
 });
 window.addEventListener("resize", redraw);
+
+const tuned = shell.stream($("run-stream"), {rate: true});
+$("of").addEventListener("change", () => {
+    for (const part of $("run").querySelectorAll("[data-of]")) {
+        part.hidden = part.dataset.of !== $("of").value;
+        if (part.tagName === "FIELDSET") part.disabled = part.hidden; // (not checked while another is chosen)
+    }
+});
+$("run").addEventListener("submit", e => {
+    e.preventDefault();
+    $("note").textContent = "";
+    const of = $("of").value;
+    const what = {stream: tuned, capture: () => ({name: $("run-capture").value}), file: () => ({})}[of]();
+    shell.send({type: "start", from: of, blind: $("blind").checked, ...what});
+});
+$("halt").addEventListener("click", () => shell.send({type: "halt"}));
+$("runs").addEventListener("change", () => {
+    if ($("runs").value) shell.send({type: "run", name: $("runs").value});
+});
 
 shell.view("monitor", {
     handle,

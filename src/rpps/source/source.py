@@ -15,7 +15,9 @@ import contextvars
 import queue
 import sys
 import threading
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 from pysdrlib import units
@@ -114,6 +116,10 @@ class Blocks:
 
     def __iter__(self):
         return iter(self._gen)
+
+    def close(self):
+        """Stop a stream that is not read to its end: its source and threads are let go"""
+        _close(self._gen)
 
     def _map(self, fn):
         def gen(src=self._gen):
@@ -463,6 +469,8 @@ class Device(Source):
         device's range (the same on any radio), decibels (`pysdrlib.units.dB(30)` or "30dB"), a {stage: gain} dict, or "auto"
         (pysdrlib's `find_gain`: the highest that doesn't clip the signal there is when the blocks start)"""
         self.lost = None
+        self._stopping = threading.Event() # `stop` was called
+        self._waiting = None               # asked as samples are waited for: True ends the blocks too
         device, open_args, self._opened = open_device(device, open_args)
         self.sdr = device
         self.rx_gain = rx_gain
@@ -482,10 +490,14 @@ class Device(Source):
         if mine:
             sdr.open(**self._open_args)
         try:
-            if self.cf is not None and sdr.state["rx"]: # Already receiving: skip what is still settling from the tune
-                sdr.set_rx_freq(self.cf, flush=True)
-            gain = self.rx_gain
-            sdr.initialize(freq=self.cf, rate=self.Fs, rx_gain=units.parse_gain(gain) if isinstance(gain, str) else gain)
+            try:
+                if self.cf is not None and sdr.state["rx"]: # Already receiving: skip what is still settling from the tune
+                    sdr.set_rx_freq(self.cf, flush=True)
+                gain = self.rx_gain
+                sdr.initialize(freq=self.cf, rate=self.Fs, rx_gain=units.parse_gain(gain) if isinstance(gain, str) else gain)
+            except BaseException: # (a frequency the radio can't tune: one opened here is not left open)
+                self.close()
+                raise
             self.cf, self.Fs = sdr.get_rx_freq(), sdr.get_rx_sample_rate() # What the hardware settled on
             self.stream.src_Fs = self.Fs
             self.set_context(sdr.get_rx_context())
@@ -494,7 +506,8 @@ class Device(Source):
             from pysdrlib import err
             try:
                 # Exactly `count` samples a block, cut short where the frequency or rate changes; starts and stops receiving
-                with sdr.stream(count, meta=True, cut=True) as rx:
+                stop = SimpleNamespace(is_set=lambda: self._stopping.is_set() or bool(self._waiting and self._waiting()))
+                with sdr.stream(count, meta=True, cut=True, stop=stop) as rx:
                     for x, m in rx:
                         changed = [e for e in m.events if e.kind in ("freq", "rate") and e.offset == 0]
                         if changed:
@@ -520,7 +533,7 @@ class Device(Source):
                         s.pos = max(s.pos, base + m.index) # Samples the radio lost (or discarded settling) are counted
                         s.dropped += m.dropped
                         yield self._block(x)
-                if getattr(sdr, "eof", False): # A recording played back ran out: what the stages hold comes out
+                if stop.is_set() or getattr(sdr, "eof", False): # Stopped, or a recording ran out: what the stages hold comes out
                     yield self._block(np.zeros(0, np.complex64), flush=True)
             except err.Lost as e: # The device (or a shared-memory publisher) is gone: the stream ends here
                 self.lost = str(e)
@@ -533,8 +546,50 @@ class Device(Source):
                 if self._opened:
                     self.close()
         finally:
+            self._stopping.clear()
             if mine and sdr.state["open"]:
                 sdr.close()
+
+    def stop(self):
+        """End the blocks being read, from another thread, also while they wait for samples (a sender that is silent).
+        Called with none being read, it ends the next"""
+        self._stopping.set()
+
+    def record(self, path, seconds, block=1 << 16, silence=10.0):
+        """`seconds` of the radio into `path` (a `Sink`'s: a SigMF recording says its rate and frequency), then it stops
+        receiving. Progress and a stop are as any long work's (rpps.events): a stop leaves what there was by then.
+        It gives up when no block has come for `silence` seconds (and the time a block takes).
+        -> the samples written (0: nothing came, and no file is made). Samples the radio lost are in `stream.dropped`
+
+            rp.source.Device("hackrf", cf=433.92e6, Fs=2e6).record("cap.sigmf", seconds=2)
+        """
+        if not seconds > 0:
+            raise ValueError(f"record: seconds above 0, not {seconds}")
+        blocks, out, got, want = self(block), None, 0, None
+        last = time.monotonic()
+        def quiet():
+            events.checkpoint()
+            return time.monotonic() - last > silence + block/(self.Fs or 1.0)
+        self._waiting = quiet
+        try:
+            for blk in blocks:
+                last = time.monotonic()
+                if not len(blk.data):
+                    continue
+                if out is None: # (the rate and frequency the radio settled on)
+                    out, want = Sink("cf32", str(path), Fs=self.Fs, cf=self.cf), int(round(seconds*self.Fs))
+                x = np.asarray(blk.data)[:want - got]
+                out.write(x)
+                got += len(x)
+                events.emit("trying", "recording", done=got, total=want)
+                if got >= want:
+                    break
+        finally:
+            self._waiting = None
+            blocks.close()
+            if out is not None:
+                out.close()
+        return got
 
     def close(self):
         """Close a device this opened from a target string (one opened by name is closed when its blocks end)"""

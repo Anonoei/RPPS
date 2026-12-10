@@ -6,6 +6,16 @@ class folder: # rpps.ui.folder
     READ = 1 << 24 # Bytes of a file read in one look (a long run's is taken up over several)
     SPANS = 20000 # Spans of presence kept for the map, the newest
 
+class work: # rpps.ui.work
+    STOP = 30.0 # Seconds a run asked to stop has to write what it has
+    LOG_LINES = 12 # Of what a run says, shown
+    LOG_BYTES = 1 << 14 # read back from the end of its log for them
+    RECORD = 60.0 # Seconds a recording made from the page holds at most
+    SECONDS = 2.0 # and where the browser says none
+    HEARD = 1.5 # Seconds the first look for radios waits for servers to announce themselves
+    WINDOW = 0.5 # Seconds a live view holds, where the browser says none
+    FIRST = 10.0 # Seconds a radio has to give its first window
+
 class server: # rpps.ui.server
     PORT = 8350
     POLL = 0.5 # Seconds between looks at the folder
@@ -21,6 +31,7 @@ class plots: # rpps.ui.plots
     RANGE = 70.0 # dB a waterfall's colours span, at most
     LABELS = 256 # A constellation of more points than this is drawn without its bits
     POINTS = 1 << 16 # Samples or symbols sent to be drawn as they are, at most
+    BOXES = 100 # Signals of a survey drawn, the strongest
 
 class workbench: # rpps.ui.workbench (and source)
     BITS = 1 << 23 # Bits of a file looked at, from its start

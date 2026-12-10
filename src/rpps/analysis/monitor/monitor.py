@@ -42,9 +42,11 @@ class Monitor:
     samples held (None: capture, LEAD and a margin, more when live); packets: `feed` gives the signals' capture packets;
     report(event, id, info): as things happen ("appeared", "identified", "receiving", "stopped", "gone", "stalled",
     "failed", "waiting", "pruned"); identify: more of rp.analysis.identify.signals' arguments (blind: False unless
-    given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver)"""
+    given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver); keep: also write each
+    signal's channel samples into out/captures/<id>.sigmf as it is taken to be identified, for looking into it afterwards
+    (its entry's `capture` says which; settings.monitor.KEEP_SAMPLES of it, KEEP_SIGNALS signals)"""
     def __init__(self, Fs, out, cf=0.0, live=False, jobs=2, max_signals=None, hold=None, capture=None, stale=None,
-                 backlog=None, packets=False, report=None, identify=None, gpu=False):
+                 backlog=None, packets=False, report=None, identify=None, gpu=False, keep=False):
         from ...profile import Receiver
         from ..spectrum.boxes import Finder
         s = settings.monitor
@@ -75,6 +77,7 @@ class Monitor:
         self.identifier = Identifier(self.file, self.tracks, self._tell, self.Fs, self.cf, self.capture, jobs,
                                      {"blind": False, **(identify or {})}, # (the blind tools: only when asked for)
                                      nice=s.NICE if live else 0, live=self.live,
+                                     keep=self.out/"captures" if keep else None,
                                      channels=_channels(self.cf, self.Fs, identify or {}))
         stale = s.STALE if stale is None else float(stale)
         self.receivers = Receivers(self.receiver, self.file, self.tracks, self._tell, self.identifier.learn,
@@ -106,8 +109,8 @@ class Monitor:
         ids.ask(self.position, self.backlog, self._entry, covered=covered)
         if not self.live:
             ids.answers(self.position, self._entry, wait=True)
-        for demod, width in ids.channel_answers(wait=not self.live):
-            self._on_channel(demod, width)
+        for demod, width, cut in ids.channel_answers(wait=not self.live):
+            self._on_channel(demod, width, cut)
         self.receivers.keep_pace(self.clock())
         found = self.receivers.follow(self.position, self.backlog, self._entry)
         found += self.receiver.feed(x, start=start)
@@ -225,7 +228,7 @@ class Monitor:
             self.tracks[key].gone()
             self._tell("gone", key)
 
-    def _on_channel(self, demod, width):
+    def _on_channel(self, demod, width, cut=None):
         """A profile read its fixed channel: that channel is one signal. It takes the id of what the survey had there
         (the lowest, of those with no demod; the others were pieces of it), or one of its own"""
         offset, now = demod["offset"], self.position
@@ -243,6 +246,7 @@ class Monitor:
             else:
                 e = self.file.add(offset, width, demod={**demod, "solved": True})
             self.tracks[e["id"]].made = True
+        self.identifier.hold(e["id"], e, cut)
         for other in free:
             if other is not e and not other.get("received"):
                 if self.tracks[other["id"]].since is not None:

@@ -65,7 +65,9 @@ def sweep(sdr, lo, hi, step=16e6, nfft=2**14):
     radio_io.start_rx(sdr, RX_CHANNELS)
     cf = lo + step/2
     while cf - step/2 < hi:
-        sdr.set_rx_freq(cf, flush=True)
+        if not radio_io.tune(sdr, cf):
+            cf += step
+            continue
         g = quick_gain(sdr); gains.append(g)
         x = grab(sdr, 2**21)
         seg = x[:len(x)//nfft*nfft].reshape(-1, nfft)*np.hanning(nfft)
@@ -75,6 +77,8 @@ def sweep(sdr, lo, hi, step=16e6, nfft=2**14):
         frs.append(fr[keep]); dbs.append(10*np.log10(P[keep] + 1e-20))
         cf += step
     sdr.stop_rx()
+    if not frs:
+        return np.zeros(0), np.zeros(0), gains
     return np.concatenate(frs), np.concatenate(dbs), gains
 
 # ---------------------------------------------------------------------------------------------------------------- detection
@@ -170,7 +174,8 @@ def capture(sdr, carrier_mhz, cls, seconds, tune=True, keep=None, psd=None):
     sig = (carrier_mhz*1e6 - cls[1]*1e6/2*0.9, carrier_mhz*1e6 + cls[1]*1e6/2*0.9)
     radio_io.start_rx(sdr, RX_CHANNELS)
     try:
-        sdr.set_rx_freq(cf, flush=True)
+        if not radio_io.tune(sdr, cf):
+            return None
         if tune:
             g, _ = gain_search.search(sdr, cf, CAPTURE_FS, sig, vac, verbose=False)
         else:
@@ -422,6 +427,8 @@ def main(argv=None):
             for lo, hi in (a.range or DEFAULT_RANGES):
                 print(f"sweeping {lo:.0f}-{hi:.0f} MHz ...", flush=True)
                 fr, db, gains = sweep(sdr, lo*1e6, hi*1e6)
+                if not gains: # none of the range is within the radio's
+                    continue
                 runs = detect(fr, db)
                 psds.append((fr, db))
                 print(f"  {len(gains)} tiles, gains used {sorted(set(gains))}; {len(runs)} plateau(s): "
@@ -433,7 +440,10 @@ def main(argv=None):
         results = []
         for carrier, cls, run in cands:
             print(f"\n=== {carrier:.1f} MHz, {cls[0]} MHz class ===", flush=True)
-            path, fs, cf, g, clip = capture(sdr, carrier, cls, a.seconds, tune=not a.no_tune, keep=a.keep, psd=psd)
+            got = capture(sdr, carrier, cls, a.seconds, tune=not a.no_tune, keep=a.keep, psd=psd)
+            if got is None:
+                continue
+            path, fs, cf, g, clip = got
             print(f"  gain {g:.2f}, clipped {clip:.0e}; capture {a.seconds:g} s at {units.format(fs, 'S/s')}, centre {units.format(cf, 'Hz', precision=2, prefix='M')}")
             info = identify(path, fs, cf, carrier, asn=a.asn)
             print("  " + describe(carrier, info))

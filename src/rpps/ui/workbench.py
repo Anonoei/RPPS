@@ -144,12 +144,14 @@ def _names(resource, folder, category):
     return sorted(n.removeprefix(folder + "/") for n in out if n.startswith(folder + "/")) # (fec: within block/ or conv/)
 
 class Workbench(chain.Chain):
-    """See rpps.ui.workbench. kind, format, fmt, fs, sps: what the file holds (rpps.ui.source.read)"""
-    def __init__(self, path, format=None, dest=None, kind=None, fmt=None, fs=None, sps=None):
+    """See rpps.ui.workbench. kind, format, fmt, fs, sps: what the file holds (rpps.ui.source.read). record: the Input
+    itself, of what is no file yet (a live radio; `path` then only names it)"""
+    def __init__(self, path, format=None, dest=None, kind=None, fmt=None, fs=None, sps=None, record=None):
         self.path = Path(path)
-        read = source.read(self.path, kind, format, fmt, fs, sps)
+        read = source.read(self.path, kind, format, fmt, fs, sps) if record is None else record
         self.dest = None if dest is None else Path(dest)
         self._undo, self._redo, self._within = [], [], False
+        self._tried = None # the last `show`: (the input, the steps then, the steps tried, found, the layer they gave)
         super().__init__(read)
 
     remove = _undoable(chain.Chain.remove)
@@ -157,6 +159,48 @@ class Workbench(chain.Chain):
     apply = _undoable(chain.Chain.apply)
     build = _undoable(chain.Chain.build)
     start_from = _undoable(chain.Chain.start_from)
+    open_found = _undoable(chain.Chain.open_found)
+
+    def show(self, step=None, found=None):
+        """Try a step, or the i-th thing found, on the last layer: its layer is drawn (`state`'s last, "preview") until the
+        chain changes; nothing of the chain does"""
+        if found is not None:
+            layer, steps = self.preview_found(found), self._found(found)["steps"]
+        else:
+            _refuse(step)
+            layer, steps = self.preview(step), [step]
+        self._tried = (self.input, list(self.steps), steps, found, layer)
+
+    def unshow(self):
+        self._tried = None
+
+    @property
+    def tried(self):
+        """(the steps, which thing found, the layer) of the last `show`, while the chain is as it was"""
+        if self._tried is None or self._tried[0] is not self.input or self._tried[1] != self.steps:
+            return None
+        return self._tried[2:]
+
+    def drawn(self):
+        """The layers there are to look at: the chain's, and the one being tried"""
+        return self.layers if self.tried is None else [*self.layers, self.tried[2]]
+
+    def reread(self, record):
+        """Other samples in place of the input (rpps.analysis.chain.Chain.reread), an Input or a recording's path: the
+        steps run on them, what is being tried is tried on them, and `undo` still takes the steps back (without the
+        parts of the old record they looked at)"""
+        path = None if isinstance(record, chain.Input) else Path(record)
+        tried = self.tried
+        super().reread(record if path is None else source.read(path))
+        if path is not None:
+            self.path = path
+        self._undo = [(*kept[:-1], None) for kept in self._undo]
+        self._redo = [(*kept[:-1], None) for kept in self._redo]
+        if tried is not None and tried[1] is None: # (a step tried; what a search found went with the old samples)
+            try:
+                self.show(tried[0][-1])
+            except Exception: # (it ran on the last samples, not on these)
+                self.unshow()
 
     @_undoable
     def add(self, *steps):
@@ -249,11 +293,17 @@ class Workbench(chain.Chain):
             how = f"--as {i.kind}"
         return f"rpps rx {ref} {shlex.quote(self.path.name)} {how} --config {shlex.quote(folder)} --messages"
 
+    @staticmethod
+    def _told(step, y):
+        return {"step": step, "turned": chain.turned(step), "rep": y["rep"], "count": int(len(y["data"])), "complex": np.iscomplexobj(y["data"]),
+                "Fs": y["Fs"], "sps": y["sps"], "messages": len(y["messages"]), "words": y["words"], "error": y["error"], "note": y["note"],
+                "bursts": y["bursts"]}
+
     def state(self):
-        layers = [{"step": step, "turned": chain.turned(step), "rep": y["rep"], "count": int(len(y["data"])), "complex": np.iscomplexobj(y["data"]),
-                   "Fs": y["Fs"], "sps": y["sps"], "messages": len(y["messages"]), "words": y["words"], "error": y["error"], "note": y["note"],
-                   "bursts": y["bursts"]}
-                  for step, y in zip([None, *self.steps], self.layers)]
+        layers = [self._told(step, y) for step, y in zip([None, *self.steps], self.layers)]
+        if self.tried is not None:
+            steps, found, y = self.tried
+            layers.append({**self._told(steps[-1], y), "preview": {"found": found, "steps": steps}})
         return {"file": self.path.name, "kind": self.input.kind, "undo": bool(self._undo), "redo": bool(self._redo),
                 "start": self.input.start, "total": self.input.total,
                 "profile": None if self.base is None else self.base["ref"], "layers": layers, "found": self.found,
@@ -266,8 +316,8 @@ class Workbench(chain.Chain):
         from .. import symbol
         from ..base.data import Data
         from ..profile import Profile
-        x = self.layers[layer]["data"]
-        if self.layers[layer]["rep"] != Kind.SYMBOLS or not np.iscomplexobj(x) or not len(x):
+        x = self.drawn()[layer]["data"]
+        if self.drawn()[layer]["rep"] != Kind.SYMBOLS or not np.iscomplexobj(x) or not len(x):
             return None, []
         ahead = self.steps[layer:]
         between = 0
@@ -302,11 +352,11 @@ class Workbench(chain.Chain):
         if read is None:
             raise ValueError(f"no plot {plot!r}")
         more, data = read(layer, start, count, mod)
-        return {"layer": layer, "plot": plot, "Fs": self.layers[layer]["Fs"], **more}, data
+        return {"layer": layer, "plot": plot, "Fs": self.drawn()[layer]["Fs"], **more}, data
 
     def _soft(self, layer):
         """Layer's samples or symbols; none of a layer of bits"""
-        y = self.layers[layer]
+        y = self.drawn()[layer]
         return y["data"] if y["rep"] in (Kind.SAMPLES, Kind.SYMBOLS) else np.zeros(0, np.complex64)
 
     def _view_file(self, layer, start, count, mod):
@@ -319,7 +369,7 @@ class Workbench(chain.Chain):
         return {**more, "Fs": i.Fs, "taken": span}, data
 
     def _view_bits(self, layer, start, count, mod):
-        y = self.layers[layer]
+        y = self.drawn()[layer]
         x = np.zeros(0, np.uint8) if y["rep"] in (Kind.SAMPLES, Kind.SYMBOLS) else y["data"]
         start = max(0, min(int(start), len(x)))
         bits = x[start:start + max(0, min(int(count), settings.workbench.VIEW))]
@@ -327,7 +377,7 @@ class Workbench(chain.Chain):
 
     def _view_spectrum(self, layer, start, count, mod, plot=plots.spectrum):
         x = self._soft(layer)
-        return plot(x[max(0, min(int(start), len(x))):], self.layers[layer]["Fs"] or 1.0)
+        return plot(x[max(0, min(int(start), len(x))):], self.drawn()[layer]["Fs"] or 1.0)
 
     def _view_waterfall(self, layer, start, count, mod):
         return self._view_spectrum(layer, start, count, mod, plots.waterfall)
@@ -341,5 +391,25 @@ class Workbench(chain.Chain):
             more["mod"], more["labels"] = self.labels(layer, mod)
         return more, data
 
+    def survey(self, layer, start=0):
+        """The signals rp.analysis.survey finds in layer's samples from `start` (as a plot is drawn from there):
+        [{"low", "high" [Hz from the centre], "snr" [dB], "baud" (or None), "from", "to" (shares of the time shown it
+        is on in: 0, 1 of one that does not stop)}], the strongest first"""
+        from ..analysis import survey
+        y = self.drawn()[layer]
+        x = self._soft(layer)
+        x = x[max(0, min(int(start), len(x))):]
+        if y["rep"] != Kind.SAMPLES or not np.iscomplexobj(x) or len(x) < settings.workbench.SHORTEST:
+            return []
+        seconds = len(x)/y["Fs"]
+        found = []
+        for s in sorted(survey(x, y["Fs"]), key=lambda s: -(s.snr if s.snr is not None else s.height))[:settings.plots.BOXES]:
+            t0, t1 = getattr(s, "t0", None), getattr(s, "t1", None)
+            found.append({"low": float(s.lo), "high": float(s.hi), "snr": None if s.snr is None else float(s.snr),
+                          "baud": None if s.baud_est is None else float(s.baud_est),
+                          "from": 0.0 if t0 is None else max(0.0, float(t0)/seconds),
+                          "to": 1.0 if t1 is None else min(1.0, float(t1)/seconds)})
+        return found
+
     def messages(self, layer):
-        return self.layers[layer]["messages"][:settings.workbench.MESSAGES]
+        return self.drawn()[layer]["messages"][:settings.workbench.MESSAGES]

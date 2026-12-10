@@ -216,7 +216,8 @@ class _Reading:
         """Signal k read again without the strongest line in its band, where no modulation was read in it (_tone): the
         reading that gives one, whose chain then stands for the signal, else p"""
         ch = self.chains[k]
-        if ch.dead or p.fsk or p.solved or p.profile_name or self.spent(ch) or p.symbol_steps()[0] is not None:
+        linear = lambda q: q.ofdm is None and q.symbol_steps()[0] is not None # (the retry is for a modulation of one carrier)
+        if ch.dead or p.fsk or p.solved or p.profile_name or self.spent(ch) or linear(p):
             return p
         x, width = ch.samples(), getattr(ch.sig, "width", None)
         if not width or (freq := _tone.find(x, ch.ch.Fs, width)) is None:
@@ -232,7 +233,7 @@ class _Reading:
         q = self.build(c)
         ch.seconds += c.seconds
         q.tone = freq
-        if q.symbol_steps()[0] is None:
+        if not linear(q):
             p.seconds = ch.seconds
             return p
         q.steps.insert(1, Step("tone", what, GUESS, note="no modulation was read with it"))

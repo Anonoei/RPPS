@@ -63,7 +63,7 @@ input, button { background: var(--bg-light); color: var(--text); border: 1px sol
 button { cursor: pointer; }
 button:disabled { opacity: 0.4; cursor: default; }
 .side { width: 24em; flex: none; overflow: auto; padding: 8px; border-right: 1px solid var(--border); }
-#save { display: flex; gap: 6px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+#save { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
 #save input { flex: 1; min-width: 0; }
 #saved { overflow-wrap: anywhere; }
 #saved pre { white-space: pre-wrap; font-size: 0.75rem; background: var(--bg-light); padding: 4px 6px; margin: 4px 0; }
@@ -89,7 +89,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .entry { display: flex; gap: 8px; padding: 2px 4px; cursor: pointer; border-bottom: 1px solid var(--border-muted); }
 .entry:hover { background: var(--border-muted); }
 .entry span:first-child { width: 8em; flex: none; }
-.entry span:last-child { overflow-wrap: anywhere; min-width: 0; }
+.entry span:nth-child(2) { overflow-wrap: anywhere; min-width: 0; }
 #from { display: flex; gap: 6px; margin: 0 0 6px; }
 #from input { flex: 1; min-width: 0; }
 #history { display: flex; gap: 6px; margin: 0 0 6px; }
@@ -126,7 +126,10 @@ button:disabled { opacity: 0.4; cursor: default; }
 .content.messages pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .content.spectrum, .content.waterfall, .content.file, .content.iq, .content.constellation { overflow: hidden; background: var(--bg-dark); }
 .content canvas { display: block; }
-.content.picks { position: relative; }
+.content.picks, .content.spectrum { position: relative; }
+.content .signal { position: absolute; border: 1px solid var(--warning); box-sizing: border-box; pointer-events: none; }
+.content .signal button { position: absolute; left: -1px; top: -1px; pointer-events: auto; font-size: 0.7rem; padding: 0 3px; white-space: nowrap;
+    max-width: 100%; min-width: 8px; height: 1.4em; overflow: hidden; box-sizing: border-box; }
 .content.picks canvas { cursor: crosshair; touch-action: none; }
 .content .box { position: absolute; border: 1px solid var(--success); outline: 1px solid var(--bg-dark); pointer-events: none; }
 #adder .head { gap: 6px; flex-wrap: wrap; }
@@ -145,3 +148,44 @@ footer .right { margin-left: auto; }
 body.offline footer { background: hsl(9 55% 20%); }
 /* what can't be done without the server looks it */
 body.offline .toolbar, body.offline .body { opacity: 0.45; pointer-events: none; }
+
+.groups { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border-bottom: 1px solid var(--border); align-items: stretch; }
+.group { border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px 6px; }
+.group h4 { margin: 0 0 4px; font-size: 0.72rem; font-weight: normal; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+#run { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-end; flex: 1; align-content: flex-start; }
+#run h4 { flex-basis: 100%; margin: 0; }
+.stack { display: flex; flex-direction: column; gap: 2px; font-size: 0.78rem; }
+fieldset.stream { border: none; margin: 0; padding: 0; min-width: 0; }
+.tune { display: flex; flex-wrap: wrap; gap: 6px 10px; flex-basis: 100%; }
+.tune label { display: flex; flex-direction: column; gap: 2px; font-size: 0.78rem; }
+.tune input { width: 9em; }
+.tune input[name=device] { width: 15em; }
+.found { display: flex; flex-direction: column; max-height: 11em; overflow: auto; margin: 4px 0; }
+.tune .found { flex-basis: 100%; max-height: 7em; }
+.found button { display: flex; justify-content: space-between; gap: 8px; text-align: left; border-radius: 0; border-color: var(--border-muted); flex: none; }
+.found button span { overflow-wrap: anywhere; }
+.found button.chosen { border-color: var(--success); }
+.found:empty { display: none; }
+#profile-group { margin-top: 14px; }
+.segments { display: flex; margin: 6px 0; }
+.segments button { flex: 1; border-radius: 0; background: var(--bg); color: var(--text-muted); }
+.segments button:first-child { border-radius: 3px 0 0 3px; }
+.segments button:last-child { border-radius: 0 3px 3px 0; }
+.segments button.chosen { color: var(--text); border-color: var(--success); background: var(--border-muted); }
+#sourcebox { cursor: default; }
+.rows label { display: grid; grid-template-columns: 11em minmax(0, 1fr); column-gap: 6px; align-items: center; margin: 5px 0; }
+.rows input, .rows select { min-width: 0; width: 100%; box-sizing: border-box; }
+.actions { display: flex; gap: 6px; margin: 6px 0 2px; }
+.actions button { flex: 1; padding: 3px; }
+#rate .fields { border-top: 1px solid var(--border-muted); margin-top: 8px; }
+#freeze { border-color: var(--success); }
+.divider { align-self: stretch; border-left: 1px solid var(--border); }
+#log { border-bottom: 1px solid var(--border); padding: 2px 6px; font-size: 0.78rem; }
+#log summary { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#log pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow: auto; margin: 4px 0; }
+#detail button { margin-top: 4px; }
+.layer.preview { border-style: dashed; border-color: var(--warning); }
+.hit { flex-wrap: wrap; }
+.hit span:first-child { flex-basis: 100%; }
+.entry button { margin-left: auto; padding: 0 4px; font-size: 0.75rem; visibility: hidden; }
+.entry:hover button, .entry button:focus-visible { visibility: visible; }

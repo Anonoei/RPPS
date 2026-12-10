@@ -80,16 +80,22 @@ def _pass(job, future):
 class Identifier:
     """Fills in the `demod` of the signals present. file: the monitor's SignalFile; tracks: its Tracks;
     tell(event, id, **info); capture: seconds; jobs: signals identified at once; kw: identify.signals' arguments;
-    nice: of its processes; live: a radio's (one more is identified at once only where memory holds it)"""
-    def __init__(self, file, tracks, tell, Fs, cf, capture, jobs, kw, nice=0, live=False, channels=()):
+    nice: of its processes; live: a radio's (one more is identified at once only where memory holds it); keep: a folder
+    each signal's channel samples are written into as they are taken (None: not written)"""
+    def __init__(self, file, tracks, tell, Fs, cf, capture, jobs, kw, nice=0, live=False, keep=None, channels=()):
         from ..._config import current
         from ..._effort import level
         self.file, self.tracks, self.tell = file, tracks, tell
         self.Fs, self.cf, self.capture, self.kw = Fs, cf, capture, kw
         self.jobs, self.live = processes(int(jobs), capture*Fs), live
         self.known = [] # demods (but their offset) whose receivers have given something good
+        self.keep = keep
+        self.kept = {}  # id: what its entry says of the samples written ({"file", "offset": the channel's centre})
+        if keep is not None:
+            keep.mkdir(parents=True, exist_ok=True)
         self.channels = list(channels) # [(profile, offset, width)]: the fixed carriers the stream holds
         self._channel_jobs, self._channel_tried = {}, {} # {(profile, offset): its trial; where it was asked}
+        self._channel_cuts = {} # {(profile, offset): the samples its trial read, to keep once it has an id}
         self.cutter = ThreadPoolExecutor(1, "rpps-cut") # (the channels asked are cut apart from the stream, one burst at a time)
         method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
         had = {v: os.environ.get(v) for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
@@ -137,13 +143,16 @@ class Identifier:
         self.cutter.submit(self._send, items, backlog.pieces(position - n))
 
     def channel_answers(self, wait=False):
-        """-> [(demod, width)] of the fixed channels a trial has read since the last call (wait: of all asked)"""
+        """-> [(demod, width, samples to `hold` or None)] of the fixed channels a trial has read since the last call
+        (wait: of all asked)"""
         found = []
         for key, (job, width) in list(self._channel_jobs.items()):
             if wait or job.done():
+                failed = job.exception() is not None # (waits for it: till then the cutter knows it for a channel's)
                 del self._channel_jobs[key]
-                if job.exception() is None and (d := job.result()) is not None:
-                    found.append((d, width))
+                cut = self._channel_cuts.pop(key, None)
+                if not failed and (d := job.result()) is not None:
+                    found.append((d, width, cut))
         return found
 
     def _unnamed(self, track, e):
@@ -244,6 +253,10 @@ class Identifier:
             for key, todo, e, future in items:
                 Fs, y = cut[key]
                 cf, shift, samples = self.cf + e["offset"], e["offset"], InPieces(y)
+                if key not in self._channel_jobs:
+                    self._keep(key, y, Fs, cf, shift)
+                elif self.keep is not None: # (a fixed channel's: no signal yet)
+                    self._channel_cuts[key] = (y, Fs, cf, shift)
                 e = _shifted(e, -shift)
                 if todo:
                     job = self.tries.submit(_try, e["offset"], samples, Fs, cf, todo, shift)
@@ -254,6 +267,32 @@ class Identifier:
             for _, _, _, future in items:
                 if not future.done():
                     future.set_exception(err)
+
+    def _keep(self, key, y, Fs, cf, offset):
+        """Write a signal's channel (the newest KEEP_SAMPLES), as <keep>/<id>.sigmf"""
+        s = settings.monitor
+        if self.keep is None or not len(y) or (key not in self.kept and len(self.kept) >= s.KEEP_SIGNALS):
+            return
+        from ...source import Sink
+        path = self.keep/f"{key}.sigmf"
+        try:
+            with Sink("cf32", str(path), Fs=Fs, cf=cf) as out:
+                out.write(y[-s.KEEP_SAMPLES:])
+        except OSError as err: # (a full disk costs the copy, not the signal)
+            self.tell("failed", key, why=f"keeping its samples: {err}")
+            return
+        self.kept[key] = {"file": f"{self.keep.name}/{path.name}", "offset": float(offset)}
+
+    def hold(self, key, e, cut):
+        """Keep a fixed channel's samples (`channel_answers`) as signal `key`'s, its entry saying where"""
+        if cut is not None:
+            self._keep(key, *cut)
+            self._held(key, e)
+
+    def _held(self, key, e, of=None):
+        """The entry says where the samples of signal `of` (default: its own) are"""
+        if (had := self.kept.get(key if of is None else of)) is not None:
+            e["capture"] = had
 
     def answers(self, position, entry, wait=False):
         """Take what has been found into the file (wait: all that was asked)"""
@@ -270,6 +309,7 @@ class Identifier:
         if d is None or e is None or e.get("skip") or not self._unnamed(track, e):
             return # (left to identify)
         e["demod"] = {**d, "solved": True}
+        self._held(key, e)
         track.made = True
         self.tell("identified", key, profile=d["profile"], unsolved=None, known=True)
 
@@ -292,6 +332,7 @@ class Identifier:
                 mine = self.file._next_id()
                 self.file.signals.append({**s, "id": mine})
                 self.tracks[mine].since = position if track.since is None else track.since
+            self._held(mine, e if n == 0 else self.file.signals[-1], of=key)
             self.tracks[mine].made = True
             self.tell("identified", mine, profile=s["demod"].get("profile"), unsolved=s["demod"].get("unsolved"))
 

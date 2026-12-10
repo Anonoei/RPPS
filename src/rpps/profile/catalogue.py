@@ -227,7 +227,7 @@ def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None
             if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, cf=measured.get("cf"), **v) is None]
 
 def channels(cf, Fs, names=None):
-    """[(name, offset, bandwidth)] [Hz]: the fixed carriers ("requires" channels) of profiles `names` (default: those a
+    """[(name, offset, bandwidth)], in Hz: the fixed carriers ("requires" channels) of profiles `names` (default: those a
     search tries) whose channel a capture at `cf` of `Fs` samples a second holds whole; none where `cf` is 0 (not said)"""
     out = []
     for name in (_names() if names is None else names) if cf else ():

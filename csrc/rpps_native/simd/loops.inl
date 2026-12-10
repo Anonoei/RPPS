@@ -52,7 +52,6 @@ static inline float fold8(v8f a, float *odd) {
     return _mm_cvtss_f32(w);
 }
 #elif defined(__GNUC__)
-#pragma GCC diagnostic ignored "-Wpsabi" // (passed only between this file's inlined helpers)
 typedef float v8f __attribute__((vector_size(32), may_alias));
 static RPPS_INLINE v8f zero8() { return v8f{}; }
 static RPPS_INLINE v8f ld(const float *p) { v8f v; __builtin_memcpy(&v, p, sizeof v); return v; }
@@ -280,15 +279,16 @@ template <> struct Wide<double> { typedef v8d type; };
 // aligned to 64 bytes). Inverse (scaled 1/n): re and im swapped going in and coming out.
 // An element of the transform is eight lanes of re and of im (C8), 16 numbers in work: a cache line of floats, two of doubles. v8f for floats, v8d for doubles. No multiply is
 // fused with an add, so every build gives the same bits
-template <class V> struct C8 { V r, i; };
-template <class V> static RPPS_INLINE C8<V> operator+(C8<V> a, C8<V> b) { return {add8(a.r, b.r), add8(a.i, b.i)}; }
-template <class V> static RPPS_INLINE C8<V> operator-(C8<V> a, C8<V> b) { return {sub8(a.r, b.r), sub8(a.i, b.i)}; }
-template <class V> static RPPS_INLINE C8<V> turn(C8<V> a, V wr, V wi) { return {sub8(mul8(a.r, wr), mul8(a.i, wi)), add8(mul8(a.r, wi), mul8(a.i, wr))}; }
-template <class T> static RPPS_INLINE C8<typename Wide<T>::type> load_c(const T *p) { return {ld(p), ld(p + 8)}; }
-template <class T, class V> static RPPS_INLINE void store_c(T *p, C8<V> a) { store8(p, a.r); store8(p + 8, a.i); }
+// (by the element, float or double: a vector type as a template argument loses its attributes, may_alias among them)
+template <class T> struct C8 { typename Wide<T>::type r, i; };
+template <class T> static RPPS_INLINE C8<T> operator+(C8<T> a, C8<T> b) { return {add8(a.r, b.r), add8(a.i, b.i)}; }
+template <class T> static RPPS_INLINE C8<T> operator-(C8<T> a, C8<T> b) { return {sub8(a.r, b.r), sub8(a.i, b.i)}; }
+template <class T> static RPPS_INLINE C8<T> turn(C8<T> a, typename Wide<T>::type wr, typename Wide<T>::type wi) { return {sub8(mul8(a.r, wr), mul8(a.i, wi)), add8(mul8(a.r, wi), mul8(a.i, wr))}; }
+template <class T> static RPPS_INLINE C8<T> load_c(const T *p) { return {ld(p), ld(p + 8)}; }
+template <class T> static RPPS_INLINE void store_c(T *p, C8<T> a) { store8(p, a.r); store8(p + 8, a.i); }
 
 // x[0 .. 15] (eight complex) to lanes of re and of im (swap: the other way round), and back
-static RPPS_INLINE C8<v8f> split(const float *x, bool swap) {
+static RPPS_INLINE C8<float> split(const float *x, bool swap) {
     v8f re, im;
 #ifdef __AVX2__
     const __m256 a = _mm256_loadu_ps(x), b = _mm256_loadu_ps(x + 8);
@@ -300,7 +300,7 @@ static RPPS_INLINE C8<v8f> split(const float *x, bool swap) {
     for (int l = 0; l < 8; l++) { r[l] = x[2*l]; i[l] = x[2*l + 1]; }
     re = ld(r); im = ld(i);
 #endif
-    return swap ? C8<v8f>{im, re} : C8<v8f>{re, im};
+    return swap ? C8<float>{im, re} : C8<float>{re, im};
 }
 static RPPS_INLINE void join_up(v8f re, v8f im, float *x) {
 #ifdef __AVX2__
@@ -333,7 +333,7 @@ static RPPS_INLINE void transpose(v8f *r) {
 #endif
 }
 
-static RPPS_INLINE C8<v8d> split(const double *x, bool swap) {
+static RPPS_INLINE C8<double> split(const double *x, bool swap) {
     v8d re, im;
 #ifdef __AVX2__
     for (int h = 0; h < 2; h++) {
@@ -345,7 +345,7 @@ static RPPS_INLINE C8<v8d> split(const double *x, bool swap) {
 #else
     for (int l = 0; l < 8; l++) { re.v[l] = x[2*l]; im.v[l] = x[2*l + 1]; }
 #endif
-    return swap ? C8<v8d>{im, re} : C8<v8d>{re, im};
+    return swap ? C8<double>{im, re} : C8<double>{re, im};
 }
 static RPPS_INLINE void join_up(v8d re, v8d im, double *x) {
 #ifdef __AVX2__
@@ -381,19 +381,20 @@ static RPPS_INLINE void transpose(v8d *r) {
 #endif
 }
 
-template <class V> static RPPS_INLINE void dft4(C8<V> a, C8<V> b, C8<V> c, C8<V> d, C8<V> &y0, C8<V> &y1, C8<V> &y2, C8<V> &y3) {
-    const C8<V> apc = a + c, amc = a - c, bpd = b + d, bmd = b - d;
+template <class T> static RPPS_INLINE void dft4(C8<T> a, C8<T> b, C8<T> c, C8<T> d, C8<T> &y0, C8<T> &y1, C8<T> &y2, C8<T> &y3) {
+    const C8<T> apc = a + c, amc = a - c, bpd = b + d, bmd = b - d;
     y0 = apc + bpd; y2 = apc - bpd;
     y1 = {add8(amc.r, bmd.i), sub8(amc.i, bmd.r)};
     y3 = {sub8(amc.r, bmd.i), add8(amc.i, bmd.r)};
 }
-template <class T, class V> static RPPS_INLINE void dft8(const C8<V> *z, C8<V> *o) { // o[r] = sum_l z[l] exp(-2 pi j l r/8)
-    C8<V> e0, e1, e2, e3, f0, f1, f2, f3;
+template <class T> static RPPS_INLINE void dft8(const C8<T> *z, C8<T> *o) { // o[r] = sum_l z[l] exp(-2 pi j l r/8)
+    typedef typename Wide<T>::type V;
+    C8<T> e0, e1, e2, e3, f0, f1, f2, f3;
     dft4(z[0], z[2], z[4], z[6], e0, e1, e2, e3);
     dft4(z[1], z[3], z[5], z[7], f0, f1, f2, f3);
     const V h = all8(static_cast<T>(0.7071067811865476)), mh = all8(static_cast<T>(-0.7071067811865476));
-    const C8<V> g1 = {mul8(h, add8(f1.r, f1.i)), mul8(h, sub8(f1.i, f1.r))};
-    const C8<V> g3 = {mul8(h, sub8(f3.i, f3.r)), mul8(mh, add8(f3.r, f3.i))};
+    const C8<T> g1 = {mul8(h, add8(f1.r, f1.i)), mul8(h, sub8(f1.i, f1.r))};
+    const C8<T> g3 = {mul8(h, sub8(f3.i, f3.r)), mul8(mh, add8(f3.r, f3.i))};
     o[0] = e0 + f0; o[4] = e0 - f0;
     o[1] = e1 + g1; o[5] = e1 - g1;
     o[2] = {add8(e2.r, f2.i), sub8(e2.i, f2.r)};
@@ -410,7 +411,7 @@ static void fft_any(const T *x, long long n, const T *tw, const T *join, bool in
     if (m > 8) { // the first pass reads x
         const long long q = m/4;
         for (long long p = 0; p < q; p++, tw += 6) {
-            C8<V> y0, y1, y2, y3;
+            C8<T> y0, y1, y2, y3;
             dft4(split(x + 16*p, inverse), split(x + 16*(p + q), inverse), split(x + 16*(p + 2*q), inverse),
                  split(x + 16*(p + 3*q), inverse), y0, y1, y2, y3);
             T *o = b + 64*p;
@@ -431,7 +432,7 @@ static void fft_any(const T *x, long long n, const T *tw, const T *join, bool in
             const T *i0 = a + step*p, *i1 = i0 + step*q, *i2 = i1 + step*q, *i3 = i2 + step*q;
             T *o = b + 4*step*p;
             for (long long j = 0; j < step; j += 16) {
-                C8<V> y0, y1, y2, y3;
+                C8<T> y0, y1, y2, y3;
                 dft4(load_c(i0 + j), load_c(i1 + j), load_c(i2 + j), load_c(i3 + j), y0, y1, y2, y3);
                 store_c(o + j, y0);
                 store_c(o + step + j, turn(y1, w1r, w1i));
@@ -444,16 +445,16 @@ static void fft_any(const T *x, long long n, const T *tw, const T *join, bool in
     // the last pass, with no twiddles: m is 8, 4 or 2
     for (long long j = 0, step = 16*s; j < step; j += 16) {
         if (m == 8) {
-            C8<V> z[8], o[8];
+            C8<T> z[8], o[8];
             for (int l = 0; l < 8; l++) z[l] = load_c(a + j + step*l);
             dft8<T>(z, o);
             for (int l = 0; l < 8; l++) store_c(b + j + step*l, o[l]);
         } else if (m == 4) {
-            C8<V> y0, y1, y2, y3;
+            C8<T> y0, y1, y2, y3;
             dft4(load_c(a + j), load_c(a + j + step), load_c(a + j + 2*step), load_c(a + j + 3*step), y0, y1, y2, y3);
             store_c(b + j, y0); store_c(b + j + step, y1); store_c(b + j + 2*step, y2); store_c(b + j + 3*step, y3);
         } else {
-            const C8<V> u = load_c(a + j), v = load_c(a + j + step);
+            const C8<T> u = load_c(a + j), v = load_c(a + j + step);
             store_c(b + j, u + v); store_c(b + j + step, u - v);
         }
     }
@@ -463,9 +464,9 @@ static void fft_any(const T *x, long long n, const T *tw, const T *join, bool in
         for (int v = 0; v < 8; v++) { re[v] = ld(b + 16*(k + v)); im[v] = ld(b + 16*(k + v) + 8); }
         transpose(re);
         transpose(im);
-        C8<V> z[8], o[8];
+        C8<T> z[8], o[8];
         z[0] = {re[0], im[0]};
-        for (int l = 1; l < 8; l++, join += 16) z[l] = turn(C8<V>{re[l], im[l]}, ld(join), ld(join + 8));
+        for (int l = 1; l < 8; l++, join += 16) z[l] = turn(C8<T>{re[l], im[l]}, ld(join), ld(join + 8));
         dft8<T>(z, o);
         for (int r = 0; r < 8; r++) {
             const V yr = mul8(o[r].r, scale), yi = mul8(o[r].i, scale);

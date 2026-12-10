@@ -27,22 +27,27 @@ class DeviceSink:
         if not self.sdr.state["open"]:
             self.sdr.open(**open_args)
             self._opened = True
-        if not self.sdr.caps.channels.get("tx"): # (what the device can do as opened: a sim made with transmit=True can)
-            name = type(self.sdr).NAME
-            self.close()
-            raise ValueError(f"DeviceSink: {name} can't transmit")
-        if cf is not None:
-            self.sdr.set_tx_freq(cf, channel=channel)
-        if Fs is not None:
-            self.sdr.set_tx_sample_rate(Fs, channel=channel)
-        from pysdrlib import units
-        gain = units.parse_gain(tx_gain) if isinstance(tx_gain, str) else tx_gain
-        if isinstance(gain, str):
-            raise ValueError('DeviceSink: "auto" finds a receive gain; give a fraction or decibels')
-        if gain is not None:
-            self.sdr.set_tx_gain(gain, channel=channel)
-        self.cf, self.Fs = self.sdr.get_tx_freq(channel=channel), self.sdr.get_tx_sample_rate(channel=channel)
-        self.sdr.start_tx([channel])
+        try:
+            if not self.sdr.caps.channels.get("tx"): # (what the device can do as opened: a sim made with transmit=True can)
+                name = type(self.sdr).NAME
+                raise ValueError(f"DeviceSink: {name} can't transmit")
+            if cf is not None:
+                self.sdr.set_tx_freq(cf, channel=channel)
+            if Fs is not None:
+                self.sdr.set_tx_sample_rate(Fs, channel=channel)
+            from pysdrlib import units
+            gain = units.parse_gain(tx_gain) if isinstance(tx_gain, str) else tx_gain
+            if isinstance(gain, str):
+                raise ValueError('DeviceSink: "auto" finds a receive gain; give a fraction or decibels')
+            if gain is not None:
+                self.sdr.set_tx_gain(gain, channel=channel)
+            self.cf, self.Fs = self.sdr.get_tx_freq(channel=channel), self.sdr.get_tx_sample_rate(channel=channel)
+            self.sdr.start_tx([channel])
+        except BaseException: # (a setting the radio refuses: one opened here is not left open; nothing to stop yet)
+            if self._opened and self.sdr.state["open"]:
+                self.sdr.close()
+            self.sdr = None
+            raise
         self.count = 0
 
     def write(self, data):

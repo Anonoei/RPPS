@@ -76,7 +76,8 @@ BANDS = [(30, 88), (118, 174), (174, 230), (230, 400), (400, 440), (440, 512), (
 def tune_band(sdr, lo, hi, seconds=2.0):
     """The band's gain by gain_search.search: probe the middle of the band, take its strongest line as the signal and its quietest stretch as the empty band. None when the probe sees nothing"""
     cf = (lo + hi)/2*1e6 if hi - lo < 8 else (lo + 4)*1e6 + (hi - lo - 8)/2*1e6
-    sdr.set_rx_freq(cf, flush=True)
+    if not radio_io.tune(sdr, cf):
+        return None, "out of the radio's range"
     x, g, _ = radio_io.capture_clean(sdr, FS, seconds, check_seconds=0.3); x = x.astype(np.complex64)
     chs, _, _ = channel_watch.channels(x, FS, cf, cf - STEP/2, cf + STEP/2, 12.5e3, 0.02, 8.0, 0.01, 10.0)
     chs = [c for c in chs if not c["spur"] and abs(c["freq"]*1e6 - cf) > 400e3]
@@ -121,7 +122,9 @@ def main(argv=None):
                 print(f"\nband {blo:g}-{bhi:g} MHz", flush=True)
             cf = blo*1e6 + FS/2
             while cf - FS/2 < bhi*1e6:
-                sdr.set_rx_freq(cf, flush=True)
+                if not radio_io.tune(sdr, cf):
+                    cf += STEP
+                    continue
                 if gain is not None:
                     radio_io.set_gain(sdr, gain)
                     x = radio_io.grab(sdr, int(FS*a.seconds)); clip = radio_io.clipped(x); g = gain

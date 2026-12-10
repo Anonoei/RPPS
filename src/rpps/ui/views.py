@@ -1,5 +1,5 @@
 """What each view says over the socket (rpps.ui, **The socket**): `Server` gives a browser's words to `App`, which has
-the views there are: the workbench always, and the monitor when a folder is served"""
+the two views: the workbench, and the monitor, which follows a folder served or a run it starts"""
 import asyncio
 import tempfile
 import threading
@@ -10,8 +10,10 @@ from pathlib import Path
 from typing import Callable
 
 from .. import __version__, events
-from . import settings
+from ..analysis.chain import Input, Kind
+from . import settings, work
 from .folder import Folder, plain
+from .work import From, Work
 from .workbench import Workbench, forms, profiles
 
 class Ask(StrEnum):
@@ -34,7 +36,21 @@ class Ask(StrEnum):
     MOVE = "move"
     UNDO = "undo"
     REDO = "redo"
-    SELECT = "select" # (the monitor's: a signal chosen)
+    OPEN_FOUND = "open_found"
+    PREVIEW = "preview"
+    DISCARD = "discard"
+    RECORD = "record"
+    AGAIN = "again"
+    LIVE = "live"
+    FREEZE = "freeze"
+    SURVEY = "survey"
+    OPEN = "open"       # a recording of the work folder's
+    SELECT = "select"   # (the monitor's, from here: a signal chosen)
+    TAKE = "take"       # a signal's samples into the workbench
+    START = "start"     # a run
+    HALT = "halt"
+    RUN = "run"         # follow a run there is
+    DEVICES = "devices"
 
 class Say(StrEnum):
     """What the server says of the workbench"""
@@ -48,42 +64,148 @@ class Say(StrEnum):
     MESSAGES = "messages"
     SAVED = "saved"
     ERROR = "error"
+    DEVICES = "devices"
+    WORK = "work" # the recordings and runs there are
+    SHOW = "show" # turn to a view
+    LIVE = "live" # a live view's layers made of newer samples
+    BOXES = "boxes" # what a survey of a layer found
 
 class Monitor:
-    """A monitor's folder: followed, and the messages of the signal each browser chose"""
-    def __init__(self, path):
-        self.folder = Folder(path)
-        self.chosen = {} # browser -> [signal, its Tail]
+    """A monitor's folder: followed, and the messages of the signal each browser chose; and the runs of the work folder,
+    started, stopped and chosen among"""
+    def __init__(self, path, work_, bench):
+        self.folder = None if path is None else Folder(path)
+        self.work, self.bench = work_, bench
+        self.chosen = {}     # browser -> [signal, its Tail]
+        self._wanted = None  # a run just started: followed once it has written
+        self._told = None    # the work folder as the browsers last heard it
         self._lock = asyncio.Lock() # (one at the folder at a time, and a browser's state before its updates)
+        self._looking = set()       # (tasks looking for radios)
+        self.finder = work.Finder()
 
     async def start(self):
-        await asyncio.to_thread(self.folder.poll)
+        if self.folder is not None:
+            await asyncio.to_thread(self.folder.poll)
+
+    def _state(self):
+        state = {"monitor": None, "signals": [], "spans": []} if self.folder is None else self.folder.state()
+        return {"type": Say.STATE, "view": "monitor", **state}
+
+    def _work_state(self):
+        self.work.poll()
+        return {"type": Say.WORK, "view": "monitor", "captures": self.work.captures(), "runs": self.work.runs(),
+                "running": self.work.running, "code": self.work.code, "log": self.work.log(),
+                "file": self.bench.samples_file()}
 
     async def join(self, ws, server):
         async with self._lock:
-            await server.send(ws, {"type": Say.STATE, "view": "monitor", **self.folder.state()})
+            await server.send(ws, self._state())
             self.chosen[ws] = [None, None]
+
+    async def tell(self, ws, server):
+        """The recordings and runs there are (after every view's state)"""
+        now = self._work_state()
+        if self._told is None: # (what `follow` says again only once it changes)
+            self._told = now
+        await server.send(ws, now)
 
     def leave(self, ws):
         self.chosen.pop(ws, None)
 
     async def message(self, ws, msg, server):
-        if msg.get("type") != Ask.SELECT:
-            return
+        takes = {Ask.SELECT: self._select, Ask.START: self._start, Ask.HALT: self._halt, Ask.RUN: self._follow_run,
+                 Ask.DEVICES: self._devices, Ask.TAKE: self._take}
+        try:
+            await takes[msg.get("type")](ws, msg, server)
+        except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
+            await server.send(ws, {"type": Say.ERROR, "view": "monitor", "text": str(e) or type(e).__name__})
+
+    async def _select(self, ws, msg, server):
         key = msg.get("id")
         async with self._lock:
-            tail = self.folder.tail(key) if isinstance(key, int) else None
+            tail = self.folder.tail(key) if isinstance(key, int) and self.folder is not None else None
             self.chosen[ws] = [key, tail]
             items = [] if tail is None else await asyncio.to_thread(tail.read)
             await server.send(ws, {"type": Say.MESSAGES, "view": "monitor", "id": key, "items": items, "reset": True})
 
+    def _of_stream(self, msg):
+        s = work.stream(msg)
+        if s["fs"] is None:
+            raise ValueError("a monitor needs the sample rate")
+        args = [f"--device={s['device']}"]
+        args += [f"--{key}={s[key]}" for key in ("fs", "cf", "gain", "fmt") if s[key] is not None]
+        return args, s["device"]
+
+    def _of_capture(self, msg):
+        path = self.work.capture(msg.get("name"))
+        return [str(path.resolve())], path.stem
+
+    def _of_file(self, msg):
+        return self.bench.monitor_args()
+
+    async def _start(self, ws, msg, server):
+        of = {From.STREAM: self._of_stream, From.CAPTURE: self._of_capture, From.FILE: self._of_file}
+        args, name = of[From(msg.get("from"))](msg)
+        if msg.get("blind"):
+            args.append("--blind")
+        if self.bench.dest is not None and self.bench.dest.is_dir(): # (your own definitions, as the workbench has them)
+            args.append(f"--config={self.bench.dest.resolve()}")
+        self._wanted = await asyncio.to_thread(self.work.start, args, name)
+        await self.follow(server)
+
+    async def _halt(self, ws, msg, server):
+        self.work.stop()
+
+    async def _follow_run(self, ws, msg, server):
+        path = self.work.run(msg.get("name"))
+        async with self._lock:
+            await self._show(path, server)
+
+    async def _show(self, path, server):
+        """Follow `path` instead, every browser told anew (the lock held)"""
+        folder = Folder(path)
+        await asyncio.to_thread(folder.poll)
+        self.folder, self._wanted = folder, None
+        for ws in list(self.chosen):
+            self.chosen[ws] = [None, None]
+            server.push(ws, self._state())
+
+    async def _devices(self, ws, msg, server):
+        async def look(): # (it listens for a while: the browser's other messages don't wait for it)
+            try:
+                said = {"type": Say.DEVICES, **await asyncio.to_thread(self.finder, msg.get("servers"))}
+            except Exception as e:
+                said = {"type": Say.ERROR, "text": str(e) or type(e).__name__}
+            server.push(ws, {"view": "monitor", **said})
+        task = asyncio.create_task(look())
+        self._looking.add(task)
+        task.add_done_callback(self._looking.discard)
+
+    async def _take(self, ws, msg, server):
+        key = msg.get("id")
+        if self.folder is None:
+            raise ValueError("no run is shown")
+        path = self.folder.capture(key)
+        s = self.folder.signals.get(key, {})
+        said = f"signal {key} of {self.folder.monitor['folder']}" + (
+            f", identified as {s['profile']}: open that profile to receive it" if s.get("profile") else "")
+        await self.bench.take(ws, server, path, said)
+
     async def follow(self, server):
         async with self._lock:
-            update = await asyncio.to_thread(self.folder.poll)
+            now = self._work_state()
+            if self._wanted in now["runs"]:
+                await self._show(self.work.run(self._wanted), server)
+            update = None if self.folder is None else await asyncio.to_thread(self.folder.poll)
+            told, self._told = self._told, now
             for ws, chosen in list(self.chosen.items()):
+                if now != told:
+                    server.push(ws, now)
                 key, tail = chosen
                 if update is not None:
                     server.push(ws, {"type": Say.STATE if update.get("reset") else "update", "view": "monitor", **update})
+                if self.folder is None:
+                    continue
                 if tail is None and key is not None: # (chosen before it was received)
                     tail = chosen[1] = self.folder.tail(key)
                 if tail is not None and (items := await asyncio.to_thread(tail.read)):
@@ -94,7 +216,9 @@ class _Work:
     """What a browser asks that changes the chain. what: as the page says it is doing; method: the Workbench's; args:
     its arguments from the browser's message; before, after: what to send ahead of and after the new state, from what
     the method returns; stopped: what to say of one stopped; stoppable; shared: an error is every browser's, and the
-    state is sent after it too (a search leaves what it was); marks: set on the bench while it runs"""
+    state is sent after it too (a search leaves what it was); marks: set on the bench while it runs; own: the method
+    is the Bench's (it opens a file: none need be open); still: it needs samples that stay, so a live view is frozen
+    first"""
     what: str
     method: str
     args: Callable = lambda m: ()
@@ -104,6 +228,8 @@ class _Work:
     stoppable: bool = True
     shared: bool = False
     marks: tuple = ()
+    own: bool = False
+    still: bool = False
 
 def _said(text):
     return {"type": Say.SAID, "text": text}
@@ -115,16 +241,25 @@ def _mod(m):
     return m.get("mod") or None,
 
 WORK = {
-    Ask.SEARCH: _Work("Search", "search", _mod, shared=True, marks=("searching",), stopped="stopped"),
-    Ask.BUILD: _Work("Search all", "build", _mod, after=_said, shared=True, marks=("searching", "building"),
+    Ask.SEARCH: _Work("Search", "search", _mod, shared=True, marks=("searching",), stopped="stopped", still=True),
+    Ask.BUILD: _Work("Search all", "build", _mod, after=_said, shared=True, marks=("searching", "building"), still=True,
                    stopped="stopped: what was found so far is kept (Undo takes it back)"),
     Ask.CUT: _Work("Cutting out", "select", lambda m: (int(m["layer"]), *(float(m[k]) for k in
-                 ("f_low", "f_high", "t_low", "t_high")), bool(m.get("whole"))), after=_said),
+                 ("f_low", "f_high", "t_low", "t_high")), bool(m.get("whole"))), after=_said, still=True),
     Ask.PROFILE: _Work("Opening a profile", "start_from", lambda m: (str(m["name"]),), after=_said),
     Ask.ROTATE: _Work("Rotating", "rotate", lambda m: (int(m["layer"]), float(m.get("degrees", 0)), bool(m.get("invert"))),
                     before=lambda moved: {"type": Say.MOVED, **moved}), # (before the state: the views follow the symbols)
-    Ask.SOURCE: _Work("Reading again", "set_source", lambda m: (m.get("fs"), m.get("sps"), m.get("start"), m.get("seconds"))),
+    Ask.SOURCE: _Work("Reading again", "set_source", lambda m: (m.get("fs"), m.get("sps"), m.get("start"), m.get("seconds")),
+                      still=True),
     Ask.APPLY: _Work("Adding", "apply", lambda m: (int(m["layer"]),)),
+    Ask.OPEN_FOUND: _Work("Opening a profile", "open_found", lambda m: (int(m["layer"]),), after=_said),
+    Ask.PREVIEW: _Work("Trying", "show", lambda m: (m.get("step"), None if m.get("found") is None else int(m["found"]))),
+    Ask.DISCARD: _Work("Discarding", "unshow", stoppable=False),
+    Ask.RECORD: _Work("Recording", "record", lambda m: (work.stream(m), m.get("seconds")), after=_said, own=True),
+    Ask.AGAIN: _Work("Recording again", "again", after=_said, own=True),
+    Ask.OPEN: _Work("Opening", "open_capture", lambda m: (str(m["name"]),), after=_said, own=True),
+    Ask.LIVE: _Work("Starting the radio", "go_live", lambda m: (work.stream(m), m.get("seconds")), own=True),
+    Ask.FREEZE: _Work("Freezing", "freeze", after=lambda said: _said(said or "not live"), own=True, stoppable=False),
     Ask.ADD: _Work("Adding a step", "add", lambda m: (m["step"],)),
     Ask.REPLACE: _Work("Changing a step", "replace", lambda m: (int(m["step"]), m["value"])),
     Ask.REMOVE: _Work("Removing a step", "remove", _step),
@@ -137,11 +272,23 @@ WORK = {
 class _Stopped(BaseException):
     """Raised by the progress callback of work a browser stopped: not an Exception, so no handler on the way takes it"""
 
+def _why(latest, src):
+    why = latest.error or src.lost
+    return "" if not why else f": {why}"
+
 class Bench:
-    """The workbench: one file at a time, the one given or the last a browser sent; every browser sees the same one"""
-    def __init__(self, path=None, format=None, dest=None, **source):
-        self.dest = dest
-        self.bench = None if path is None else Workbench(path, format, dest, **source)
+    """The workbench: one file at a time (the one given, the last a browser sent or recorded, a signal a monitor kept);
+    every browser sees the same one"""
+    def __init__(self, work_, path=None, format=None, dest=None, **held):
+        self.dest = None if dest is None else Path(dest)
+        self.work = work_
+        self.bench = None if path is None else Workbench(path, format, dest, **held)
+        self._fmt = held.get("fmt") # (the sample format of a raw file, for a monitor of it)
+        self._stream = None          # of a file recorded here, or a live view: ({"device", "fs", "cf", "gain"}, seconds)
+        self._live = None           # (rp.source.Latest, its Device) while the radio is watched
+        self._tick = 0              # how many times a live view has been made again
+        self._swap = threading.RLock() # (the file is not changed under a live view being made again)
+        self._refreshing = None     # the task making it
         self.browsers = set()
         self._coming = {}    # browser -> {"name", "format", "kind", "fmt", "meta"} of the file whose bytes follow
         self._sent = None    # the folder the file a browser sent is in
@@ -155,6 +302,7 @@ class Bench:
     def close(self):
         if self._running is not None:
             self._running["stop"].set()
+        self._stop_live()
         if self.bench is not None:
             self.bench.close()
         if self._sent is not None:
@@ -163,7 +311,9 @@ class Bench:
     def _state(self):
         empty = {"file": None, "kind": None, "layers": [], "found": None, "searching": False, "mod": "qpsk",
                  "dest": None if self.dest is None else str(self.dest)}
-        return {"type": Say.STATE, "view": "workbench", **(empty if self.bench is None else self.bench.state())}
+        stream = None if self._stream is None else {**self._stream[0], "seconds": self._stream[1]}
+        return {"type": Say.STATE, "view": "workbench", "stream": stream, "live": self._live is not None,
+                **(empty if self.bench is None else self.bench.state())}
 
     async def join(self, ws, server):
         self.browsers.add(ws)
@@ -175,6 +325,8 @@ class Bench:
     def leave(self, ws):
         self.browsers.discard(ws)
         self._coming.pop(ws, None)
+        if not self.browsers and self._live is not None: # (a radio is not held for nobody)
+            self._stop_live()
 
     def _everyone(self, server):
         for ws in list(self.browsers):
@@ -200,8 +352,164 @@ class Bench:
         except BaseException:
             folder.cleanup()
             raise
-        self.close()
-        self.bench, self._sent = bench, folder
+        self._replace(bench, folder, fmt=coming["fmt"])
+
+    def _replace(self, bench, folder=None, radio=None, fmt=None):
+        """`bench` in place of the file there is"""
+        with self._swap:
+            self._stop_live()
+            if self.bench is not None:
+                self.bench.close()
+            if self._sent is not None:
+                self._sent.cleanup()
+            self.bench, self._sent, self._stream, self._fmt = bench, folder, radio, fmt
+
+    def open_capture(self, name, said=None):
+        self._replace(Workbench(self.work.capture(name), dest=self.dest))
+        return said or f"opened {name}"
+
+    def _record(self, radio, seconds):
+        """-> (the recording made of the radio, what to say of it)"""
+        path = self.work.new_capture(radio["device"])
+        src = work.device(radio)
+        try:
+            got = src.record(path, seconds)
+        finally:
+            src.close()
+        if not got:
+            raise ValueError(f"{radio['device']} gave no samples" + (f": {src.lost}" if src.lost else ""))
+        lost = src.stream.dropped
+        return path, f"recorded {got/src.Fs:.3g} s of {radio['device']}" + (f", {lost:,} samples lost" if lost else "")
+
+    def record(self, radio, seconds=None):
+        """Record a radio into the work folder and open it"""
+        seconds = settings.work.SECONDS if seconds in (None, "") else work.number(seconds, "seconds", 0)
+        if seconds > settings.work.RECORD:
+            raise ValueError(f"seconds: {settings.work.RECORD:g} at most")
+        path, said = self._record(radio, seconds)
+        self._replace(Workbench(path, dest=self.dest), radio=(radio, seconds))
+        return said
+
+    def again(self):
+        """Record the same radio again and run the steps there are on it"""
+        if self._stream is None or self.bench is None:
+            raise ValueError("record from a radio first")
+        path, said = self._record(*self._stream)
+        self.bench.reread(path)
+        return said
+
+    def _stop_live(self):
+        """Let the radio go (the samples last read stay as they are)"""
+        with self._swap:
+            if self._live is None:
+                return
+            latest, src = self._live
+            self._live = None
+            latest.close()
+            src.close()
+
+    def _newest(self, latest, src, timeout=0.0):
+        """The Input of the newest samples of a live radio, None: nothing new"""
+        if (got := latest.read(timeout)) is None:
+            return None
+        return Input(Kind.SAMPLES, got[0], float(src.Fs), settings.workbench.SPS)
+
+    def go_live(self, radio, seconds=None):
+        """Watch a radio: the newest `seconds` of it run through the steps there are (of a file from a radio; else
+        through none), made again as more comes. What was live already is retuned"""
+        from ..source import Latest
+        seconds = settings.work.WINDOW if seconds in (None, "") else work.number(seconds, "seconds", 0)
+        self._stop_live()
+        src = work.device(radio)
+        latest = Latest(src, max(settings.workbench.SHORTEST, min(int(round(seconds*src.Fs)), settings.workbench.SAMPLES)))
+        try:
+            until = time.monotonic() + settings.work.FIRST + seconds
+            while (record := self._newest(latest, src, 0.1)) is None:
+                events.checkpoint()
+                if latest.ended or time.monotonic() > until:
+                    raise ValueError(f"{radio['device']} gave no samples" + _why(latest, src))
+            if self.bench is not None and self._stream is not None and self.bench.input.kind == Kind.SAMPLES:
+                self.bench.reread(record)
+            else:
+                self._replace(Workbench(f"live {radio['device']}", dest=self.dest, record=record))
+        except BaseException:
+            latest.close()
+            src.close()
+            raise
+        with self._swap:
+            self._live, self._stream, self._tick = (latest, src), (radio, seconds), 0
+            self.bench.path = Path(f"live {radio['device'].replace('://', ' ').replace('/', ' ')}")
+
+    def freeze(self):
+        """Stop a live view on the samples it shows, kept as a recording. -> what to say, None: it was not live"""
+        from ..source import Sink
+        with self._swap:
+            if self._live is None:
+                return None
+            cf = self._live[1].cf
+            self._stop_live()
+            path = self.work.new_capture(self._stream[0]["device"])
+            with Sink("cf32", str(path), Fs=self.bench.input.Fs, cf=cf) as out:
+                out.write(self.bench.input.data)
+            self.bench.path = path
+            return f"frozen: kept as {path.name}"
+
+    def _refresh(self):
+        """Run a live view's steps on what has come. -> (the message to send, or None; why it ended, or None)"""
+        with self._swap:
+            if self._live is None:
+                return None, None
+            latest, src = self._live
+            record = self._newest(latest, src)
+            if record is not None:
+                self.bench.reread(record)
+                self._tick += 1
+            if latest.ended:
+                why = f"{self._stream[0]['device']} stopped" + _why(latest, src)
+                self.freeze()
+                return None, why
+            if record is None:
+                return None, None
+            return {"type": Say.LIVE, "tick": self._tick, "layers": self.bench.state()["layers"]}, None
+
+    async def follow(self, server):
+        """Make a live view again, when the last time is done and nothing else is changing the chain"""
+        if self._live is None or self._running is not None or (self._refreshing is not None and not self._refreshing.done()):
+            return
+        async def go():
+            msg, why = await asyncio.to_thread(self._refresh)
+            if why is not None:
+                self._tell(server, {"type": Say.ERROR, "text": why})
+                self._everyone(server)
+            elif msg is not None and self._running is None:
+                self._tell(server, msg)
+        self._refreshing = asyncio.create_task(go())
+
+    def samples_file(self):
+        """The name of the file open, when it is one a monitor can read (a live view is none until frozen)"""
+        b = self.bench
+        return b.path.name if b is not None and self._live is None and b.input.kind == "samples" else None
+
+    def monitor_args(self):
+        """-> (what `rpps monitor` is given to read the file open, a name for the run)"""
+        from pysdrlib.file.sigmf import is_sigmf
+        if self.samples_file() is None:
+            raise ValueError("open a file of samples in the workbench first")
+        b = self.bench
+        args = [str(b.path.resolve())]
+        if not is_sigmf(args[0]):
+            args += [f"--fs={b.input.Fs!r}"] + ([f"--fmt={self._fmt}"] if self._fmt else [])
+        return args, b.path.stem
+
+    async def take(self, ws, server, path, said):
+        """Open the recording at `path` (a monitor's, of one signal) and turn the browser to it"""
+        if self._running is not None:
+            raise ValueError(f"{self._running['what']} is running: wait for it, or stop it")
+        def call():
+            self._replace(Workbench(path, dest=self.dest))
+            return said
+        await server.send(ws, {"type": Say.SHOW, "view": "workbench"})
+        self._begin(ws, server, _Work("Opening", "", after=_said), call)
 
     def _tell(self, server, obj):
         for ws in list(self.browsers):
@@ -211,13 +519,13 @@ class Bench:
     def _busy_with(running):
         return {"type": Say.BUSY, "view": "workbench", "what": running["what"], "seconds": time.monotonic() - running["since"]}
 
-    async def _run(self, ws, server, running, work, call):
+    async def _run(self, ws, server, running, asked, call):
         """One change of the chain, off the loop, so that what else a browser says (a stop among it) is heard: its
         events go to every browser, and `running["stop"]` set ends it at the next one"""
         loop = asyncio.get_running_loop()
         last = [0.0]
         def stop():
-            if work.stoppable and running["stop"].is_set():
+            if asked.stoppable and running["stop"].is_set():
                 raise _Stopped
         def progress(ev):
             if (now := time.monotonic()) - last[0] >= settings.server.PROGRESS or ev.done == ev.total:
@@ -232,16 +540,16 @@ class Bench:
         try:
             done = await asyncio.to_thread(run)
         except _Stopped:
-            after = _said(work.stopped)
+            after = _said(asked.stopped)
         except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
-            changed = work.shared
-            for to in list(self.browsers) if work.shared else [ws]:
+            changed = asked.shared
+            for to in list(self.browsers) if asked.shared else [ws]:
                 server.push(to, {"type": Say.ERROR, "view": "workbench", "text": str(e) or type(e).__name__})
         else:
-            if work.before is not None:
-                server.push(ws, {"view": "workbench", **work.before(done)})
-            if work.after is not None:
-                after = work.after(done)
+            if asked.before is not None:
+                server.push(ws, {"view": "workbench", **asked.before(done)})
+            if asked.after is not None:
+                after = asked.after(done)
         finally:
             self._running = None
         if changed:
@@ -251,12 +559,20 @@ class Bench:
         self._tell(server, {"type": Say.IDLE})
 
     def _start(self, ws, server, kind, msg):
-        work, b = WORK[kind], self.bench
-        method, args = getattr(b, work.method), work.args(msg) # (a message that lacks what it takes fails here)
-        self._running = running = {"what": work.what, "stop": threading.Event(), "since": time.monotonic()}
-        for mark in work.marks:
-            setattr(b, mark, True)
-        task = asyncio.create_task(self._run(ws, server, running, work, lambda: method(*args)))
+        asked = WORK[kind]
+        method = getattr(self if asked.own else self.bench, asked.method)
+        args = asked.args(msg) # (a message that lacks what it takes fails here)
+        def call():
+            if asked.still:
+                self.freeze()
+            return method(*args)
+        self._begin(ws, server, asked, call)
+
+    def _begin(self, ws, server, asked, call):
+        self._running = running = {"what": asked.what, "stop": threading.Event(), "since": time.monotonic()}
+        for mark in asked.marks:
+            setattr(self.bench, mark, True)
+        task = asyncio.create_task(self._run(ws, server, running, asked, call))
         self._busy.add(task)
         task.add_done_callback(self._busy.discard)
 
@@ -270,16 +586,22 @@ class Bench:
 
     async def _view(self, ws, server, msg):
         layer = int(msg["layer"])
-        if not 0 <= layer < len(self.bench.layers):
+        if not 0 <= layer < len(self.bench.drawn()):
             return # (asked before the browser heard the chain got shorter, or another file came)
         head, data = await asyncio.to_thread(self.bench.view, layer, str(msg["plot"]), int(msg.get("start", 0)),
                                              int(msg.get("count", 0)), str(msg.get("mod") or "") or None)
         await self._say(ws, server, {"type": Say.DATA, "pane": msg.get("pane"), **head})
         await ws.send(data) # (a browser's words are taken one at a time: these follow what says they are)
 
+    async def _survey(self, ws, server, msg):
+        layer = int(msg["layer"])
+        if 0 <= layer < len(self.bench.drawn()):
+            found = await asyncio.to_thread(self.bench.survey, layer, int(msg.get("start", 0)))
+            await self._say(ws, server, {"type": Say.BOXES, "layer": layer, "items": plain(found)})
+
     async def _messages(self, ws, server, msg):
         layer = int(msg["layer"])
-        if 0 <= layer < len(self.bench.layers):
+        if 0 <= layer < len(self.bench.drawn()):
             await self._say(ws, server, {"type": Say.MESSAGES, "pane": msg.get("pane"), "layer": layer,
                                          "items": plain(self.bench.messages(layer))})
 
@@ -306,14 +628,14 @@ class Bench:
     async def message(self, ws, msg, server):
         kind = msg.get("type")
         anytime = {Ask.UPLOAD: self._upload, Ask.STOP: self._stop} # (these need no file open)
-        reads = {Ask.VIEW: self._view, Ask.MESSAGES: self._messages, Ask.SAVE: self._save}
+        reads = {Ask.VIEW: self._view, Ask.MESSAGES: self._messages, Ask.SAVE: self._save, Ask.SURVEY: self._survey}
         try:
             if kind in anytime:
                 await anytime[kind](ws, server, msg)
                 return
             if kind not in reads and kind not in WORK:
                 return
-            if self.bench is None:
+            if self.bench is None and not (kind in WORK and WORK[kind].own):
                 raise ValueError("open a file first")
             if kind in reads:
                 await reads[kind](ws, server, msg)
@@ -326,42 +648,43 @@ class Bench:
 
 class App:
     """The views of a path: a folder is a monitor's, a file opens in the workbench, None: nothing yet"""
-    def __init__(self, path=None, format=None, dest=None, **source):
+    def __init__(self, path=None, format=None, dest=None, work_folder="rpps_work", **held):
         if path is not None:
             path = Path(path)
             if not path.exists():
                 raise ValueError(f"{path}: no such file or folder")
-        self.monitor = Monitor(path) if path is not None and path.is_dir() else None
-        self.bench = Bench(None if self.monitor is not None else path, format, dest, **source)
+        folder = path is not None and path.is_dir()
+        self.work = Work(work_folder)
+        self.bench = Bench(self.work, None if folder else path, format, dest, **held)
+        self.monitor = Monitor(path if folder else None, self.work, self.bench)
+        # (the page opens on the view of the first state it is sent)
+        self.views = (self.monitor, self.bench) if folder else (self.bench, self.monitor)
 
     async def start(self):
-        if self.monitor is not None:
-            await self.monitor.start()
-        await self.bench.start()
+        for view in self.views:
+            await view.start()
 
     def close(self):
         self.bench.close()
+        self.work.close()
+        self.monitor.finder.close()
 
     async def join(self, ws, server):
-        if self.monitor is not None:
-            await self.monitor.join(ws, server) # (the first state: the view the page opens on)
-        await self.bench.join(ws, server)
+        for view in self.views:
+            await view.join(ws, server)
+        await self.monitor.tell(ws, server)
 
     def leave(self, ws):
-        if self.monitor is not None:
-            self.monitor.leave(ws)
-        self.bench.leave(ws)
+        for view in self.views:
+            view.leave(ws)
 
     async def message(self, ws, msg, server):
-        if msg.get("type") == Ask.SELECT:
-            if self.monitor is not None:
-                await self.monitor.message(ws, msg, server)
-        else:
-            await self.bench.message(ws, msg, server)
+        monitors = (Ask.SELECT, Ask.TAKE, Ask.START, Ask.HALT, Ask.RUN, Ask.DEVICES)
+        await (self.monitor if msg.get("type") in monitors else self.bench).message(ws, msg, server)
 
     async def binary(self, ws, data, server):
         await self.bench.binary(ws, data, server)
 
     async def follow(self, server):
-        if self.monitor is not None:
-            await self.monitor.follow(server)
+        await self.bench.follow(server)
+        await self.monitor.follow(server)

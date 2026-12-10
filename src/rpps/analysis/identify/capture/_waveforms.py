@@ -5,6 +5,7 @@ from ._measures import _waveform_detail, carrier_share
 from ._result import FOUND, GUESS, SignalID, Step, UNSOLVED
 from .... import events
 from ... import settings
+from ...spectrum.waveform import numerologies
 
 def telemetry_steps(chain, p):
     """A residual carrier under the signal: PM telemetry (rpps.analysis.framing.telemetry), its subcarriers demodulated; or
@@ -97,6 +98,8 @@ def waveform_steps(chain, p):
         q.add("demodulate", "nothing: unmodulated carrier" + ("s" if len(w.tones.lines) > 1 else ""))
     elif kind == "ofdm":
         sy = w.ofdm.systems[0][0] if w.ofdm.systems else None
+        if not w.ofdm.comb: # (a system's own symbol length where one fits: the lag measured is a whole sample)
+            q.ofdm = next(((tu*1e-6, cp*1e-6) for name, tu, cp in numerologies() if name == sy), (w.ofdm.tu, w.ofdm.tcp))
         if w.ofdm.comb:
             note = (f"a pilot comb, every {w.ofdm.comb} subcarriers: FFT {w.ofdm.comb*w.ofdm.tu*chain.ch.Fs:.0f} at this "
                     "rate; the cell search tools name the cell" + (f"; {sy}" if sy else ""))

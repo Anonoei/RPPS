@@ -174,6 +174,8 @@ class monitor: # rpps.analysis.monitor
     RESUME = 30.0      # Seconds keeping up before a pruned signal is let back (doubled when that proves too many)
     SKIRT = 3.0        # A box holding one on its centre and at most this many times as wide is that one's skirt
     CENTRED = 0.1      # Of the narrower's width: how far apart two centres are for that
+    KEEP_SAMPLES = 1 << 22 # keep: the most of a signal's channel written for it, the newest (32 MB)
+    KEEP_SIGNALS = 500 # ... and the signals written for, the first ones (a long run over Wi-Fi makes thousands)
     TRIAL_GOOD = 3     # Messages not failed, more than those failed, for a profile already received to take a new signal
     PRESENT = 0.7      # Share of the looks over CAPTURE that must find a signal (not held stale) before it is identified
 
@@ -242,6 +244,10 @@ class result: # rpps.analysis.identify.capture._result
     CHANNEL = 1.3 # The channel `demod` gives a profile of open rate, x the signal's width (its pulse skirts reach past it)
     OFFSET = 1e-4 # `symbol_steps` shifts a signal further off than this, x its symbol rate
     SPS = 4 # and decimates down to this many samples a symbol, or the least above it
+    OFDM_ROOM = 1.1 # OFDM's FFT is a power of two holding this much more than the occupied width
+    OFDM_SIZE = 16 # and this many carriers at least
+    OFDM_OFFSET = 0.05 # A centre offset under this share of the carrier spacing is left
+    RATIO = 1000 # Largest denominator of a resampling
     MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
 
 class checksum: # rpps.analysis.framing.checksum

@@ -12,7 +12,7 @@ def cmd_serve(args):
     try:
         serve(args.path, host=args.host, port=args.port, format=args.format,
               dest=args.dest or (own[0] if own else Path("my_config")), # (as `rpps new` does)
-              kind=args.input, fmt=args.fmt, fs=args.fs, sps=args.sps)
+              work=args.work, kind=args.input, fmt=args.fmt, fs=args.fs, sps=args.sps)
     except KeyboardInterrupt:
         pass
     except (ValueError, OSError, ImportError) as e:
@@ -34,6 +34,8 @@ def add_serve(sub):
     p.add_argument("--format", choices=("bits", "bytes", "npy"), help="bits: one a byte, packed, or .npy (default: by what it holds)")
     p.add_argument("--dest", help="where the workbench saves profiles: a config directory (default: the first of "
                    "$RPPS_CONFIG, else my_config)")
+    p.add_argument("--work", default="rpps_work", help="where the page keeps the recordings it makes and the monitor "
+                   "runs it starts (default: rpps_work)")
     p.add_argument("--host", default="127.0.0.1", help="the address to listen on (default: this machine only; 0.0.0.0: "
                    "all, to anyone on the network)")
     p.add_argument("--port", type=int, help="default: settings.server.PORT (8350)")

@@ -320,7 +320,8 @@ class Sweeper:
             if self.stop.is_set() or self.restart:
                 return
             tt = time.time(); gain = p["gain"]
-            self.sdr.set_rx_freq(cf*1e6, flush=True)   # the next read is at the new frequency, after its settling
+            if not radio_io.tune(self.sdr, cf*1e6):   # the next read is at the new frequency, after its settling
+                continue
             if p["settle"]:   # and the extra settle time asked for
                 self.sdr.read(int(p["settle"]*fs*1e6), timeout=3.0)
             if gain is not None:

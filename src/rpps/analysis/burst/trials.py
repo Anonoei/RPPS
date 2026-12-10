@@ -48,6 +48,10 @@ def chirp_systems():
     rows = _config.read(_config.find("table", "analysis/chirp_systems"))["rows"]
     return [(n, p, int(w, 0), tuple(b)) for n, p, w, b in rows]
 
+# The demap of FSK's levels, by its tones (two: the higher is a one; four: as P25 and DMR label them)
+FSK_DEMAP = {2: {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+             4: {"symbol": "constellation", "name": "ask/4level"}}
+
 class BurstLook:
     """One burst as `trial` saw it: t0, t1 (s), freq (Hz, absolute), kind ("constant", "linear", "ook", "chirp"),
     kurtosis (noise taken out), low (share of its smoothed power at the noise), slope (Hz/s), sweep (Hz), snr (dB)"""
@@ -83,45 +87,53 @@ class Trial:
 
     def symbol_steps(self, Fs=None):
         """Profile steps from a capture's samples (at Fs; default the one tried) to this group's chips or bits, for
-        two-tone FSK and on-off keying on one channel: (steps, the samples a symbol of the capture, None), else (None,
+        FSK of two or four tones and on-off keying: (steps, the samples a symbol of the capture, None), else (None,
         None, why). Bursts are cut out first (framing.messages.common_word then says where to line them up); a signal that
-        is on most of the time is demodulated as it comes"""
+        is on most of the time is demodulated as it comes. A hopper's bursts are cut on each of its carriers
+        (rp.sync.Bursts) and demodulated alike"""
         S, g = settings.trial_steps, self.group
         Fs = float(Fs or self.Fs)
-        if self.fsk is not None and self.fsk.M == 2:
+        if self.fsk is not None and self.fsk.M in FSK_DEMAP:
             baud, centre = self.fsk.baud, self.fsk.centre
             cutoff = self.fsk.deviation + S.FSK_PASS*baud
         elif self.fsk is None and self.ook is not None:
             baud, centre = self.ook["rate"], 0.0
             cutoff = S.OOK_PASS*baud
         else:
-            return None, None, "only two-tone FSK and on-off keying have steps"
-        if len(g.channels) != 1:
-            return None, None, "it hops between channels: no one chain follows it"
+            return None, None, "only FSK of two or four tones and on-off keying have steps"
         sps = Fs/baud
+        hops = len(g.channels) > 1
+        down = 1 if hops else max(1, int(sps//S.SPS))
+        left = S.SPS if hops else round(sps/down, 4)
         steps = []
         offset = g.channels[0] + centre
-        if abs(offset) > S.OFFSET*baud:
-            steps.append({"signal": "shift", "freq": round(-offset, 1)})
-        if cutoff < 0.45*Fs:
-            steps.append({"signal": "lowpass", "cutoff": round(cutoff, 1),
-                          "transition": round(min(S.TRANSITION*baud, 0.5*Fs - cutoff), 1), "atten_db": 40})
-        down = int(sps//S.SPS)
-        if down > 1:
-            steps.append({"signal": "resample", "up": 1, "down": down})
-        left = round(sps/max(down, 1), 4)
-        lengths = g.inventory.duration
-        if g.duty < S.CONTINUOUS:
+        if not hops:
+            if abs(offset) > S.OFFSET*baud:
+                steps.append({"signal": "shift", "freq": round(-offset, 1)})
+            if cutoff < 0.45*Fs:
+                steps.append({"signal": "lowpass", "cutoff": round(cutoff, 1),
+                              "transition": round(min(S.TRANSITION*baud, 0.5*Fs - cutoff), 1), "atten_db": 40})
+            if down > 1:
+                steps.append({"signal": "resample", "up": 1, "down": down})
+        if hops or g.duty < S.CONTINUOUS:
             # (on-off keying is off for bits at a time: its gate is smoothed over several)
             win = max(8, int(round(left*(S.OOK_SMOOTH if self.fsk is None else 1))))
-            steps.append({"sync": "burst", "factor": 6.0, "win": win,
-                          "min_s": float(f"{S.SHORTEST*np.percentile(lengths, 10):.3g}"),
-                          "max_s": float(f"{S.LONGEST*lengths.max():.3g}")})
+            lengths = g.inventory.duration
+            cut = {"sync": "burst", "factor": 6.0, "win": win,
+                   "min_s": float(f"{S.SHORTEST*np.percentile(lengths, 10):.3g}"),
+                   "max_s": float(f"{S.LONGEST*lengths.max():.3g}")}
+            if hops: # (each carrier its own channel, at SPS samples a symbol)
+                cut["carriers"] = [{"freq": round(float(f) + centre, 1), "width": round(2*cutoff, 1),
+                                    "rate": round(float(baud), 3)} for f in g.channels]
+                cut["sps"] = S.SPS
+            steps.append(cut)
         if self.fsk is not None:
-            steps += [{"wave": "fm", "h": round(self.fsk.h, 3), "sps": left},
-                      {"wave": "shape", "pulse": "gaussian/bt0p5" if self.fsk.gaussian else "rect/symbol", "sps": left},
-                      {"sync": "timing", "sps": left},
-                      {"symbol": "constellation", "name": "bpsk", "mapping": "R180"}] # (the higher tone is a one)
+            fm = {"wave": "fm", "h": round(self.fsk.h, 3), "sps": left}
+            if self.fsk.M > 2: # (the demap's levels have unit power)
+                fm["step"] = round(float(2*np.sqrt(3/(self.fsk.M**2 - 1))), 9)
+            steps += [fm,
+                      {"wave": "shape", "pulse": "gaussian/bt0p5" if self.fsk.gaussian else "rect/frequency", "sps": left},
+                      {"sync": "timing", "sps": left}, dict(FSK_DEMAP[self.fsk.M])]
         else:
             steps += [{"wave": "am", "alpha": None},
                       {"sync": "agc", "method": "peak", "target": 1.4142, "decay": 0.9995},

@@ -1,9 +1,12 @@
 """rx, tx, wireshark: a profile run on samples (rpps.cli)"""
 import argparse
+import contextlib
 import json
 import os
 import shutil
+import signal
 import sys
+import threading
 import time
 from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
@@ -560,7 +563,7 @@ def cmd_reply(args):
         if args.out is not None:
             sink = rp.source.Sink(args.out_fmt, args.out)
         else: # (one radio, full duplex, unless --tx-device names another)
-            sink = rp.source.DeviceSink(args.tx_device or src.sdr, cf=args.tx_cf or args.cf, Fs=rate, tx_gain=args.tx_gain)
+            sink = rp.source.DeviceSink(args.tx_device or src.sdr, cf=args.tx_cf or args.cf or src.cf, Fs=rate, tx_gain=args.tx_gain)
         block = args.block or max(int(src.Fs*1e-3), 1) # (a millisecond: what a reply waits for)
         for b in src(block):
             for m in dec.feed(b.data):
@@ -712,9 +715,31 @@ def _read(src, block, mon):
     return src(n).threaded(depth=max(2, int(s.QUEUE*src.Fs/n)), drop=mon.live)
 
 
+@contextlib.contextmanager
+def _interruptible():
+    """Ctrl-C and a plain kill (docker stop, a service manager, rpps serve) both end a run in order, though the shell that
+    started it had interrupts ignored. Only from the main thread: elsewhere there is nothing to set"""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    before = {sig: signal.signal(sig, signal.default_int_handler) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for sig, handler in before.items():
+            signal.signal(sig, signal.SIG_DFL if handler is None else handler)
+
 def cmd_monitor(args):
     """Follow a capture or a radio (rp.analysis.Monitor): its signals surveyed as it goes, identified in the background
     and received; --out holds signals.json (edit it as it runs), a folder a signal and status.jsonl"""
+    with _interruptible():
+        try:
+            return _monitor(args)
+        except KeyboardInterrupt: # (stopped before it was reading, or a second time: nothing more to keep)
+            print("stopped", file=sys.stderr)
+            return 130
+
+def _monitor(args):
     import time
     import rpps as rp
     try:
@@ -763,7 +788,8 @@ def cmd_monitor(args):
     try:
         mon = rp.analysis.Monitor(src.Fs, out, cf=src.cf, live=args.device is not None, jobs=args.jobs,
                                   max_signals=args.max, hold=args.hold, capture=args.capture, stale=args.stale,
-                                  packets=sink is not None or each is not None, report=report, identify=identify, gpu=args.gpu)
+                                  packets=sink is not None or each is not None, report=report, identify=identify, gpu=args.gpu,
+                                  keep=args.keep)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
@@ -828,6 +854,8 @@ def add_monitor(sub):
     p.add_argument("--blind", action="store_true", help="also the blind tools where no definition fits (slower)")
     p.add_argument("--block", type=_count, default=None, help="samples per block (default: settings.monitor.BLOCK seconds of the stream, 65536 samples at least)")
     p.add_argument("--status", action="store_true", help="each signal's counts as it goes")
+    p.add_argument("--keep", action="store_true",
+                   help="also each signal's samples, as <out>/captures/<id>.sigmf, to look into afterwards")
     p.add_argument("--gpu", action="store_true", help="receive signals of one profile together on a GPU where they can be")
     _options(p, search=True)
     p.set_defaults(fn=cmd_monitor)

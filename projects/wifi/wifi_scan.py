@@ -34,7 +34,8 @@ def freq_mhz(ch, band5=False):
 
 def capture(sdr, ch, seconds, band5=False):
     f = freq_mhz(ch, band5)*1e6
-    sdr.set_rx_freq(f, flush=True)
+    if not radio_io.tune(sdr, f):
+        return None
     x, g, clip = radio_io.capture_clean(sdr, 20e6, seconds)
     return x.astype(np.complex64), g, clip
 
@@ -79,7 +80,10 @@ def main(argv=None):
             if a.files:
                 x = capture_file.load(a.files.format(ch)); g = None; clip = 0.0
             else:
-                x, g, clip = capture(sdr, ch, a.seconds, a.band5)
+                got = capture(sdr, ch, a.seconds, a.band5)
+                if got is None:
+                    continue
+                x, g, clip = got
                 if a.keep:
                     capture_file.save(Path(a.keep)/f"wifi_ch{ch}.cf32", x)
             frames, nb, floor = analyse(x)

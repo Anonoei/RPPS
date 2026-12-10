@@ -37,8 +37,8 @@ class Server:
     server gave (the request's Origin), and the server answers only to addresses that are its own (the Host: an IP
     address, "localhost" or this machine's name, so a name pointed here by someone else is refused)
     """
-    def __init__(self, path=None, host="127.0.0.1", port=None, poll=None, format=None, dest=None, **source):
-        self.app = App(path, format, dest, **source) # (source: what the file holds, as rpps.ui.source.read takes)
+    def __init__(self, path=None, host="127.0.0.1", port=None, poll=None, format=None, dest=None, work="rpps_work", **source):
+        self.app = App(path, format, dest, work, **source) # (source: what the file holds, as rpps.ui.source.read takes)
         self.host = host
         self.port = settings.server.PORT if port is None else port
         self.poll = settings.server.POLL if poll is None else poll
@@ -136,10 +136,10 @@ class Server:
             await asyncio.sleep(self.poll)
             await self.app.follow(self)
 
-def serve(path=None, host="127.0.0.1", port=None, format=None, dest=None, **source):
+def serve(path=None, host="127.0.0.1", port=None, format=None, dest=None, work="rpps_work", **source):
     """Serve until interrupted, printing the address to open"""
     async def run():
-        async with Server(path, host, port, format=format, dest=dest, **source) as s:
+        async with Server(path, host, port, format=format, dest=dest, work=work, **source) as s:
             print(f"rpps serve: {s.url}", flush=True)
             if host not in ("127.0.0.1", "localhost", "::1"):
                 print("reachable from other machines, with no password and not encrypted: for a network you trust", flush=True)

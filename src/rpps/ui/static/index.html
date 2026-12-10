@@ -15,27 +15,36 @@
         <button type="button" data-tab="monitor">Monitor</button>
         <button type="button" data-tab="workbench">Workbench</button>
     </span>
-    <button type="button" id="open">Open file…</button>
-    <select id="format" title="what the file holds">
-        <option value="">holds: by name and content</option>
-        <option value="samples::cf32">I/Q samples, cf32</option>
-        <option value="samples::ci16">I/Q samples, ci16</option>
-        <option value="samples::ci8">I/Q samples, ci8</option>
-        <option value="samples::cu8">I/Q samples, cu8</option>
-        <option value="symbols::cf32">symbols, cf32</option>
-        <option value="bits:bits:">bits, one a byte</option>
-        <option value="bits:bytes:">bits, packed bytes</option>
-        <option value="bits:npy:">bits, .npy</option>
-    </select>
-    <input type="file" id="file" multiple hidden>
     <span id="folder"></span>
     <span id="source" class="muted"></span>
     <span id="clock" class="muted"></span>
     <span id="note" class="warning"></span>
     <span class="right muted" id="counts"></span>
 </div>
+<datalist id="radios"></datalist>
 <div class="body" id="view-monitor" hidden>
     <div class="left">
+        <div class="groups">
+            <form id="run" class="group">
+                <h4>New run</h4>
+                <label class="stack">Of <select id="of">
+                    <option value="stream">a stream</option>
+                    <option value="capture">a recording</option>
+                    <option value="file">the workbench's file</option>
+                </select></label>
+                <fieldset data-of="stream" id="run-stream" class="stream tune"></fieldset>
+                <label class="stack" data-of="capture" hidden>Recording <select id="run-capture"></select></label>
+                <span data-of="file" class="muted" id="run-file" hidden></span>
+                <label title="also the blind tools where no definition fits (slower)"><input type="checkbox" id="blind"> blind</label>
+                <button id="start-run">Start</button>
+                <button type="button" id="halt" disabled>Stop</button>
+            </form>
+            <div class="group">
+                <h4>Show run</h4>
+                <label class="stack">Run <select id="runs"></select></label>
+            </div>
+        </div>
+        <details id="log" hidden><summary class="muted"></summary><pre></pre></details>
         <canvas id="map" title="signals over frequency (across) and time (down, newest at the bottom): click one"></canvas>
         <div class="toolbar">
             <label>Show <select id="show">
@@ -59,23 +68,52 @@
 </div>
 <div class="body" id="view-workbench" hidden>
     <div class="side">
-        <form id="save">
-            <strong>Profile</strong>
-            <input id="name" placeholder="family/mode" required title="what to save these steps as">
-            <button id="save-button">Save</button>
-        </form>
-        <div id="saved"></div>
-        <form id="from">
-            <input id="profile" list="profiles" placeholder="start from a profile" required
-                   title="a shipped profile's chain, or one of yours, to see how far this file gets">
-            <datalist id="profiles"></datalist>
-            <button>Open</button>
-        </form>
         <div id="history">
             <button id="undo" title="take the last change back (Ctrl+Z)">↶ Undo</button>
             <button id="redo" title="make it again (Ctrl+Shift+Z)">↷ Redo</button>
         </div>
-        <div id="chain"></div>
+        <div id="chain">
+            <div id="sourcebox" hidden>
+                <div id="kinds" class="segments" role="group" aria-label="where the signal comes from">
+                    <button type="button" data-kind="file">File</button>
+                    <button type="button" data-kind="stream">Stream</button>
+                    <button type="button" data-kind="capture">Recording</button>
+                </div>
+                <div data-source="file" class="rows">
+                    <label><span>Holds</span>
+                    <select id="format" title="what the file holds">
+                        <option value="">by name and content</option>
+                        <option value="samples::cf32">I/Q samples, cf32</option>
+                        <option value="samples::ci16">I/Q samples, ci16</option>
+                        <option value="samples::ci8">I/Q samples, ci8</option>
+                        <option value="samples::cu8">I/Q samples, cu8</option>
+                        <option value="symbols::cf32">symbols, cf32</option>
+                        <option value="bits:bits:">bits, one a byte</option>
+                        <option value="bits:bytes:">bits, packed bytes</option>
+                        <option value="bits:npy:">bits, .npy</option>
+                    </select>
+                    </label>
+                    <div class="actions"><button type="button" id="open">Choose a file…</button></div>
+                    <small class="muted">or drop it anywhere on the page</small>
+                    <input type="file" id="file" multiple hidden>
+                </div>
+                <form data-source="stream" id="tune" class="rows">
+                    <div id="tune-stream" class="stream"></div>
+                    <label title="live: the newest this many seconds run through your steps, again and again"><span>Live window [s]</span><input name="window" type="number" step="any" min="0" placeholder="0.5"></label>
+                    <label title="how much a recording holds"><span>Record length [s]</span><input name="seconds" type="number" step="any" min="0" placeholder="2"></label>
+                    <div class="actions">
+                        <button type="button" id="live">Watch live</button>
+                        <button id="record" title="into a recording, kept in the work folder">Record</button>
+                    </div>
+                </form>
+                <form data-source="capture" id="kept" class="rows">
+                    <label><span>Recording</span><select id="captures"></select></label>
+                    <div class="actions"><button id="open-capture">Open</button></div>
+                    <small class="muted" id="no-captures">none yet: record from a stream first</small>
+                </form>
+                <div id="rate"></div>
+            </div>
+        </div>
         <div id="nexts">
             <button type="button" id="next">+ Add next step</button>
             <button type="button" id="build" title="search layer after layer from the last one, and add what is found">Search all</button>
@@ -95,13 +133,30 @@
             <input type="search" id="filter" placeholder="filter: rs 204, hdlc, invert…">
             <div id="picker"></div>
         </div>
+        <section id="profile-group" class="group">
+            <h4>Profile</h4>
+            <form id="from">
+                <input id="profile" list="profiles" placeholder="start from a profile" required
+                       title="a shipped profile's chain, or one of yours, to see how far this file gets">
+                <datalist id="profiles"></datalist>
+                <button>Open</button>
+            </form>
+            <form id="save">
+                <input id="name" placeholder="save as family/mode" required title="what to save these steps as">
+                <button id="save-button">Save</button>
+            </form>
+            <div id="saved"></div>
+        </section>
     </div>
     <div class="main">
         <div class="toolbar">
             <button type="button" id="add-pane">Add view</button>
             <button type="button" id="arrange">Side by side</button>
             <label title="the first sample, symbol or bit the views show">From <input id="start" type="number" min="0" value="0"></label>
-            <span class="muted">drop a file anywhere to open it</span>
+            <span class="divider"></span>
+            <button type="button" id="survey" title="find the signals in the spectra and waterfalls shown, and box them">Survey</button>
+            <label title="again each time what is shown changes"><input type="checkbox" id="surveying"> keep surveying</label>
+            <span id="surveyed" class="muted"></span>
         </div>
         <div id="panes"></div>
     </div>

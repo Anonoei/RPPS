@@ -381,6 +381,26 @@ def test_memory_taken_since_it_was_asked_leaves_a_signal_waiting(tmp_path, monke
         mon.receivers._start(1, mon.tracks[1], {"profile": "ble/adv", "offset": 0.0}, 0, mon.backlog, lambda k: entry)
         assert mon.tracks[1].demod is None and said == [("waiting", 1)]
 
+def test_each_signals_samples_are_kept_when_asked(tmp_path):
+    y = capture(1.2, [(burst("ccsds/tm_rs", 1.0, 0), A, 0.0)])
+    mon, events = follow(y, tmp_path/"kept", keep=True)
+    key, name = received(mon, events, A)[0]
+    entry = next(s for s in rp.analysis.SignalFile.load(tmp_path/"kept"/"signals.json").signals if s["id"] == key)
+    assert entry["capture"]["file"] == f"captures/{key}.sigmf" and abs(entry["capture"]["offset"] - A) < 5e4
+    src = rp.source.SigMF(str(tmp_path/"kept"/entry["capture"]["file"]))
+    assert abs(src.cf - A) < 5e4 and 1e6 < src.Fs <= Fs and src.max_samp > 0.2*src.Fs
+    got = rp.analysis.identify.signals(src, seconds=0.2, blind=False)
+    assert name in [g.profile_name for g in got]
+    follow(y, tmp_path/"not")
+    assert not (tmp_path/"not"/"captures").exists()
+
+def test_a_monitor_stopped_before_it_reads_says_so(monkeypatch, capsys):
+    from rpps.cli import streams
+    def stopped(args):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(streams, "_monitor", stopped)
+    assert streams.cmd_monitor(None) == 130 and "stopped" in capsys.readouterr().err
+
 def test_a_fixed_channel_is_tried_without_a_box_and_is_one_signal(tmp_path):
     from rpps.analysis.monitor import monitor
     Fs_, cf = 8e6, 2402e6
@@ -394,7 +414,8 @@ def test_a_fixed_channel_is_tried_without_a_box_and_is_one_signal(tmp_path):
     for at in range(int(0.02*Fs_), len(x) - len(one), max(int(0.04*Fs_), len(one))):
         x[at:at + len(one)] += one
     events = []
-    mon = monitor.Monitor(Fs_, tmp_path, cf=cf, identify={"tags": ["ble"]}, report=lambda e, k, i: events.append((e, k, i)))
+    mon = monitor.Monitor(Fs_, tmp_path, cf=cf, identify={"tags": ["ble"]}, keep=True,
+                          report=lambda e, k, i: events.append((e, k, i)))
     assert [c[0] for c in mon.identifier.channels] == ["ble/adv"]
     mon.identifier.ask = lambda *a, **kw: None # (no identify of the boxes: the channel's own trial is what is tested)
     for i in range(0, len(x), 65536):
@@ -404,3 +425,6 @@ def test_a_fixed_channel_is_tried_without_a_box_and_is_one_signal(tmp_path):
     assert len(found) == 1 and found[0][1]["time"] < 1.0
     assert [e["id"] for e in mon.file.signals if abs(e["offset"]) < 1e6] == [found[0][0]]
     assert mon.status[found[0][0]]["good"] >= 3
+    entry = next(e for e in mon.file.signals if e["id"] == found[0][0]) # (and its samples are kept as any signal's)
+    assert entry["capture"]["file"] == f"captures/{entry['id']}.sigmf"
+    assert [p.name for p in (tmp_path/"captures").glob("*.sigmf-meta")] == [f"{entry['id']}.sigmf-meta"]

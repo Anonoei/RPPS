@@ -9,6 +9,9 @@
     c.cut(rp.analysis.Region(100e3, 300e3, 2.0, 3.5))      # that band and time of the input
     c.rotate(2, 90)            # layer 2's symbols a quarter turn counterclockwise
     c.start_from("ax25/afsk1200")      # a shipped (or your own) profile's chain, to see how far the input gets
+    c.open_found(0)            # the profile a search named, on the signal it found
+    c.preview({"signal": "conjugate"})     # the layer a step would give, nothing changed
+    c.reread(record)           # the same steps on another record (an Input: a radio recorded again)
     c.save("mine/downlink", "my_config")     # an ordinary profile (and the definitions a search guessed)
     c.close()
 
@@ -185,6 +188,17 @@ class Chain:
             self.input, self.span, self.base, Fs, sps = before
             self.input.Fs, self.input.sps = Fs, sps
             raise
+
+    def reread(self, record):
+        """Another record (an Input of the same kind: a radio recorded again) in place of the input: the steps are kept
+        and run on it, at the samples a symbol there were"""
+        if record.kind != self.input.kind:
+            raise ValueError(f"the chain starts from {self.input.kind}, not {record.kind}")
+        with self.lock, self._whole():
+            record.sps = self.input.sps
+            self.input, self.span = record, None
+            self._rebuild(self.steps, anew=True)
+            self._record = record
 
     def set_sps(self, sps):
         """The samples a symbol of the input: every layer is made again"""
@@ -379,9 +393,10 @@ class Chain:
             self._rebuild(steps)
             return {"at": layer, "to": to, "delta": delta}
 
-    def start_from(self, ref):
-        """Put a profile's chain in place of this one, from the step that takes what the file holds. For samples at
-        another rate than it expects, a resampling step goes first. -> what was done, in words"""
+    def start_from(self, ref, before=()):
+        """Put a profile's chain in place of this one, from the step that takes what the file holds, or (before: steps
+        kept ahead of it) what those give. For samples at another rate than it expects, a resampling step goes first.
+        -> what was done, in words"""
         from .. import _config
         from ..profile import info, load
         p = load(ref)
@@ -390,34 +405,42 @@ class Chain:
         steps = plain(list(p.obj["steps"]))
         params = _config.declared(p.obj)
         i, said = self.input, [f"opened {ref}"]
+        before = [dict(s) for s in before]
+        if before:
+            with self.lock:
+                at_layer = self.layers[len(before)] if before == self.steps[:len(before)] else self._run(before)
+            kind, Fs = at_layer["rep"], at_layer["Fs"]
+        else:
+            kind, Fs = i.kind, i.Fs
         baud = info(ref).requires.get("baud")
-        if i.kind == "samples":
+        if kind == "samples":
             sps = params.get("sps")
             need = baud*sps if baud and sps else info(ref).requires.get("Fs")
         else:
-            takes = (Rep.SYMBOLS,) if i.kind == Kind.SYMBOLS else (Rep.CHANNEL, Rep.DATA)
+            takes = (Rep.SYMBOLS,) if kind == Kind.SYMBOLS else (Rep.CHANNEL, Rep.DATA)
             at = next((k for k, s in enumerate(p.steps) if s.takes in takes), None)
             if at is None:
-                raise ValueError(f"{ref} has no step that takes {i.kind}")
+                raise ValueError(f"{ref} has no step that takes {kind}")
             steps, sps, need = steps[at:], i.sps, None
             if at:
-                said.append(f"from step {at + 1}, the first that takes {i.kind}")
+                said.append(f"from step {at + 1}, the first that takes {kind}")
         if "detect" in p.obj:
             said.append("with its default parameters (the profile detects them itself)")
         with self.lock, self._whole():
-            before = self.base, i.sps, self.steps, self.layers
+            was = self.base, i.sps, self.steps, self.layers
             if need:
-                ratio = Fraction(need/i.Fs).limit_denominator(settings.chain.RATIO)
+                ratio = Fraction(need/Fs).limit_denominator(settings.chain.RATIO)
                 if ratio.numerator and abs(float(ratio) - 1) > 1e-3:
                     steps = [{"signal": "resample", "up": ratio.numerator, "down": ratio.denominator}, *steps]
-                    said.append(f"resampling {i.Fs:g} to {need:g} samples a second first")
+                    said.append(f"resampling {Fs:g} to {need:g} samples a second first")
             if i.kind == "samples":
                 i.sps = i.Fs/baud if baud else sps or i.sps
             self.base = {"ref": ref, "obj": obj, "params": params, "baud": baud}
-            self._rebuild(steps, anew=True)
-            if len(self.layers) > 1 and all(y["error"] for y in self.layers[1:]):
-                error = self.layers[1]["error"]
-                self.base, i.sps, self.steps, self.layers = before
+            self._rebuild(before + steps, anew=True)
+            after = self.layers[len(before) + 1:]
+            if after and all(y["error"] for y in after):
+                error = after[0]["error"]
+                self.base, i.sps, self.steps, self.layers = was
                 raise ValueError(f"{ref} does not run on this file: {error}")
         return "; ".join(said)
 
@@ -494,11 +517,13 @@ class Chain:
 
     @staticmethod
     def _item(what, steps=(), button="Add", strength="", z=None, name=None, why=None, detail=None, sps=None, drop=0,
-              report=None):
-        """One thing found. drop: steps at the chain's end that `steps` stand in for; report: text to read"""
+              report=None, profile=None, offset=0.0, turns=()):
+        """One thing found. drop: steps at the chain's end that `steps` stand in for; report: text to read; profile: a
+        shipped (or your own) profile that reads it (`open_found`), offset: its centre in the samples searched [Hz],
+        turns: the steps its symbols need ahead of the profile's"""
         return {"what": what, "steps": list(steps), "button": button, "strength": strength,
                 "z": None if z is None else round(float(z), 1), "name": name, "why": why, "detail": detail, "sps": sps,
-                "drop": drop, "report": report}
+                "drop": drop, "report": report, "profile": profile, "offset": float(offset), "turns": list(turns)}
 
     def _band_of(self, steps):
         """Half the width of the band cut out that the layer after `steps` still holds at its centre, or None: that of
@@ -528,13 +553,15 @@ class Chain:
             offset = getattr(s.signal, "mid", 0.0)
             if half is not None and abs(offset) > half:
                 continue
-            what = f"{s.det.mod.upper()} at {_rate(s.det.baud)}" if steps else "signal"
+            what = ("signal" if not steps else "OFDM" if s.ofdm is not None else
+                    f"{s.det.mod.upper()} at {_rate(s.det.baud)}")
             what += f", {offset/1e3:+.1f} kHz"
             if s.profile_name:
                 what += f": profile {s.profile_name}"
             # (sps is of the layer searched: the file's, scaled back by what the steps so far did to the rate)
             found.append(self._item(what, steps or (), why=why, detail=s.text(), name=s.profile_name,
-                                    sps=None if sps is None else round(sps*self.input.Fs/Fs, 4)))
+                                    sps=None if sps is None else round(sps*self.input.Fs/Fs, 4),
+                                    profile=s.profile_name, offset=offset))
         return found
 
     def _search_keyed(self, x, Fs, region=None):
@@ -549,7 +576,8 @@ class Chain:
             if t.named:
                 what += f": profile {t.named}"
             found.append(self._item(what, k.steps, strength="strong" if t.crc or t.checksum or t.named else "",
-                                    name=t.named, detail=str(t), sps=round(k.sps*self.input.Fs/Fs, 4)))
+                                    name=t.named, detail=str(t), sps=round(k.sps*self.input.Fs/Fs, 4),
+                                    profile=t.named, offset=k.freq))
         return found
 
     def _search_symbols(self, layer, mod):
@@ -564,10 +592,12 @@ class Chain:
             steps = [{"signal": "conjugate"}] if conj else []
             if turn := turn_step(float(np.degrees(angle))):
                 steps.append(turn)
+            turns = list(steps)
             steps += [s for s in d.steps if s.get("sync") not in ("timing", "carrier")] # (symbols have both done)
             what = f"{d.kind} {d.name} on {mod}" + (f": profile {d.profile_name}" if d.profile_name else "")
             found.append(self._item(what, steps, name=d.name, z=d.z, detail=str(d),
-                                    strength="strong" if d.z >= settings.chain.STRONG else "weak"))
+                                    strength="strong" if d.z >= settings.chain.STRONG else "weak",
+                                    profile=d.profile_name, turns=turns))
         name = {"name": mod} if _config.find("constellation", mod) is not None else {"shape": mod}
         demap = {"symbol": "constellation", **name}
         if not d.found:
@@ -711,11 +741,41 @@ class Chain:
             out.append(self._item(f"or start the frames at {word}", [new], RECUT, drop=1))
         return out[:settings.chain.TRIES]
 
-    def apply(self, i):
-        """The steps of the i-th thing found"""
+    def preview(self, *steps, drop=0, sps=None):
+        """The layer the chain would end in with `steps` added (in place of its last `drop`; sps: another samples a
+        symbol of the input): run, and nothing changed. ValueError where they do not run"""
+        if not steps:
+            raise ValueError("no step to preview")
+        with self.lock:
+            return self._run(self.steps[:len(self.steps) - drop] + [dict(s) for s in steps], sps)
+
+    def preview_found(self, i):
+        """`preview` of the i-th thing found"""
+        item = self._found(i)
+        return self.preview(*item["steps"], drop=item["drop"], sps=item["sps"])
+
+    def _found(self, i):
         if not self.found or not 0 <= i < len(self.found):
             raise ValueError("nothing of that number was found")
-        item = self.found[i]
+        return self.found[i]
+
+    def open_found(self, i):
+        """The profile of the i-th thing found, on its signal: after the steps so far, one that shifts to it (samples) or
+        turns its symbols, then the profile's chain (`start_from`). -> what was done, in words"""
+        item = self._found(i)
+        if not item["profile"]:
+            raise ValueError("no profile was found to read it")
+        before = list(self.steps)
+        if self.layers[-1]["rep"] == Kind.SAMPLES:
+            if item["offset"]:
+                before.append({"signal": "shift", "freq": round(-item["offset"], 1)})
+        else:
+            before += item["turns"]
+        return self.start_from(item["profile"], before)
+
+    def apply(self, i):
+        """The steps of the i-th thing found"""
+        item = self._found(i)
         if not item["steps"]:
             raise ValueError(item["why"] or "no step comes of it")
         if item["drop"]:

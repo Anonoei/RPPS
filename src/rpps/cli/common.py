@@ -153,7 +153,8 @@ def _source(rp, args):
     if args.file is not None:
         raise ValueError("a capture file or --device, one of them")
     u = _units()
-    return _device(rp, args), f"{args.device}: {u.format(args.fs, 'S/s')} at {u.format(args.cf, 'Hz')}"
+    src = _device(rp, args)
+    return src, f"{args.device}: {u.format(args.fs, 'S/s')} at {u.format(src.cf or 0.0, 'Hz')}"
 
 def _device(rp, args, **kw):
     """The radio --device names (`_radio`), as a source. ValueError: what is wrong, a device that can't be opened too"""
@@ -162,9 +163,10 @@ def _device(rp, args, **kw):
     from rpps.source import formats
     pysdrlib = formats.pysdrlib()
     err = pysdrlib.err
+    cf = args.cf or None # (not given: where the radio or stream is, as one published in shared memory has its own)
     try:
-        src = rp.source.Device(_radio(args, {"freq": args.cf, "rate": args.fs}), cf=args.cf, Fs=args.fs,
-                               rx_gain=args.gain, **kw)
+        want = {"rate": args.fs, **({} if cf is None else {"freq": cf})}
+        src = rp.source.Device(_radio(args, want), cf=cf, Fs=args.fs, rx_gain=args.gain, **kw)
     except (OSError, err.NoDevice, err.Busy, err.NotSupported, err.InvalidValue, err.RemoteError) as e:
         raise ValueError(f"{args.device}: {e}") from None
     if pysdrlib.targets.is_stream(args.device) and pysdrlib.targets.parse_stream(args.device)[1].get("listen"):

@@ -32,7 +32,7 @@ from . import settings
 
 VERSION = 1
 SOURCE = ("file", "device", "format", "Fs", "cf", "gain")
-SIGNAL = ("id", "offset", "width", "snr", "baud", "duty", "demod", "skip", "priority", "received")
+SIGNAL = ("id", "offset", "width", "snr", "baud", "duty", "demod", "skip", "priority", "received", "capture")
 RECEIVED = ("messages", "good", "failed", "bits", "dropped") # Counts `received` holds
 RECEIVE = ("profile", "params", "offset", "baud", "bw", "inverted_spectrum") # What a Decoder takes of `demod`
 DEMOD = (*RECEIVE, "solved", "unsolved")
@@ -421,7 +421,7 @@ def _measured(sig):
 
 def _again(was, entry):
     """A signal found again: the new measurements, with what was said of it"""
-    return {"id": was["id"], **entry, **{k: was[k] for k in ("demod", "skip", "priority", "received") if k in was}}
+    return {"id": was["id"], **entry, **{k: was[k] for k in ("demod", "skip", "priority", "received", "capture") if k in was}}
 
 def _both(a, b):
     """The width [Hz] two entries' bands share"""

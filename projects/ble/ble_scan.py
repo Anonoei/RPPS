@@ -65,7 +65,8 @@ def main(argv=None):
             if a.files:
                 x = capture_file.load(a.files.format(ch)); g = None; clip = 0.0
             else:
-                sdr.set_rx_freq(FREQ[ch], flush=True)
+                if not radio_io.tune(sdr, FREQ[ch]):
+                    continue
                 x20, g, clip = radio_io.capture_clean(sdr, 20e6, a.seconds, check_seconds=1.0)
                 x = resample_poly(x20.astype(np.complex64), 1, 5).astype(np.complex64)
                 if a.keep:

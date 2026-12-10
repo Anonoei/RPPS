@@ -22,6 +22,11 @@ let adding = false, editing = null; // the panel under the chain is open; the la
 let moved = null; // symbols just turned: where they are in the state to come
 let panes = saved("views", [{}, {}]).map(p => pane(p));
 let side_by_side = saved("side_by_side", false);
+const sourcebox = $("sourcebox"), rate = $("rate"); // (held: the source card is drawn again round them)
+let source_kind = saved("source_kind", "file");
+if (![...$("kinds").children].some(b => b.dataset.kind === source_kind)) source_kind = "file"; // (one kept of old)
+const surveys = new Map(); // layer -> {start, items}: the signals a survey found in it
+const asked = new Map();   // layer -> the start of the survey asked for and not yet answered
 
 function saved(key, otherwise) {
     try { return JSON.parse(localStorage.getItem(key)) ?? otherwise; } catch { return otherwise; }
@@ -69,7 +74,8 @@ function parts(step) {
     return [form.verb, detail.join(", ")];
 }
 const named = step => parts(step).join(" ").trim();
-const last = () => state.layers[state.layers.length - 1];
+const chained = layers => layers.filter(l => !l.preview); // (without the one being tried, which comes after them)
+const last = () => chained(state.layers).at(-1);
 const hz = (v, unit = "Hz") => {
     const [scale, prefix] = Math.abs(v) >= 1e9 ? [1e9, "G"] : Math.abs(v) >= 1e6 ? [1e6, "M"] : Math.abs(v) >= 1e3 ? [1e3, "k"] : [1, ""];
     return `${Number((v / scale).toPrecision(5))} ${prefix}${unit}`;
@@ -111,19 +117,26 @@ function stated(msg) {
     if (msg.upload) shell.limit(msg.upload);
     if (msg.forms) { forms = msg.forms; constellations(); busy(null); } // (joined: "busy" follows if it is)
     if (msg.profiles) $("profiles").replaceChildren(...msg.profiles.map(p => el("option", p)));
-    const another = !state || msg.file !== state.file;
+    // (a live view frozen is the same file under its recording's name)
+    const another = !state || (msg.file !== state.file && !(state.live && !msg.live && msg.stream));
     const changed = another || JSON.stringify(msg.layers) !== JSON.stringify(state.layers);
+    const carded = changed || msg.live !== state.live || !msg.stream !== !state.stream || msg.file !== state.file;
     const grew = another || msg.layers.length > state.layers.length;
     const steps = state && !another ? state.layers.length : 0;
+    const before = state && !another ? chained(state.layers).length : 0;
     const mod = state?.mod;
     const edited = !another && editing !== null ? state.layers[editing]?.step : null;
     state = msg;
-    if (another) { adding = state.layers.length === 1; editing = null; $("saved").replaceChildren(); $("filter").value = ""; }
-    else if (state.layers.length > steps) { adding = false; editing = null; }
-    if (changed) {
+    // (a radio starting to be watched keeps its settings open, to retune)
+    if (another) { adding = state.layers.length === 1; editing = state.live ? 0 : null; $("saved").replaceChildren(); $("filter").value = ""; }
+    else if (chained(state.layers).length > before) { adding = false; editing = null; }
+    if (changed) { surveys.clear(); asked.clear(); $("surveyed").textContent = ""; }
+    if (changed && editing !== 0) {
         // (the settings stay open while the step they are of stays where it is)
         const now = edited && state.layers.length === steps ? state.layers[editing].step : null;
         if (!now || kindOf(now).category !== kindOf(edited).category || kindOf(now).kind !== kindOf(edited).kind) editing = null;
+    }
+    if (changed) {
         $("saved").replaceChildren();
         $("built").textContent = "";
     }
@@ -142,15 +155,41 @@ function stated(msg) {
     if (another) $("built").textContent = "";
     if (another) $("start").value = 0;
     header();
-    if (changed || msg.forms) { chain(); picker(); }
+    if (state.live) source_kind = "stream";
+    sources();
+    if (carded || msg.forms) { chain(); picker(); }
     adder();
-    if (changed) { if (another) build(); else look(); }
+    if (changed) {
+        if (another) build(); else look();
+        if ($("surveying").checked) survey();
+    }
 }
 
 // what the server says, by its type
 const HEARD = {
     state: stated,
     moved: msg => { moved = msg; },
+    // newer samples through the same steps: what each gave and the views, with the cards and their buttons left alone
+    live: msg => {
+        if (!state?.live || msg.layers.length !== state.layers.length) return;
+        state.layers = msg.layers;
+        [...document.querySelectorAll("#chain .layer")].forEach((card, i) => {
+            const l = state.layers[i], said = card.querySelector(".gave");
+            said.textContent = l.error ?? l.note ?? gave(l);
+            said.className = `gave ${l.error || (l.words && l.words.failed) ? "warning" : "muted"}`;
+            card.classList.toggle("failed", !!l.error);
+        });
+        $("clock").textContent = shell.is("workbench") ? `live, ${msg.tick}` : $("clock").textContent;
+        look();
+        if ($("surveying").checked) survey();
+    },
+    boxes: msg => {
+        if (!asked.has(msg.layer)) return; // (of what was shown before)
+        surveys.set(msg.layer, {start: asked.get(msg.layer), items: msg.items});
+        asked.delete(msg.layer);
+        $("surveyed").textContent = `${msg.items.length} signal${msg.items.length === 1 ? "" : "s"}`;
+        panes.forEach(boxed);
+    },
     busy: msg => busy({what: msg.what, since: performance.now() - msg.seconds * 1000}),
     progress: msg => {
         $("busy-text").textContent = msg.total ? `${msg.text} (${msg.done} of ${msg.total})` : msg.text;
@@ -172,7 +211,7 @@ const HEARD = {
         how.append(el("summary", "how to run it"), el("pre", msg.use));
         $("saved").replaceChildren(el("div", `Saved ${msg.files.join(", ")}`, "received"), how);
     },
-    error: msg => { $("note").textContent = msg.text; },
+    error: msg => { asked.clear(); $("note").textContent = msg.text; },
 };
 
 const handle = msg => HEARD[msg.type]?.(msg);
@@ -189,7 +228,7 @@ function header() {
     if (!shell.is("workbench")) return;
     $("folder").textContent = state.file ?? "no file open";
     $("source").textContent = state.kind ? `holds ${state.kind}` : "";
-    $("clock").textContent = "";
+    $("clock").textContent = state.live ? "live" : "";
     $("counts").textContent = state.dest ? `saves to ${state.dest}` : "";
 }
 
@@ -225,10 +264,10 @@ function source_fields() {
         box.append(row);
         return input;
     };
-    const fs = field(state.kind === "symbols" ? "symbol rate" : "sample rate", first.Fs, "in Hz: 2.4M, 48k");
-    const sps = state.kind === "samples" ? field("samples a symbol", first.sps, "a search of samples finds it") : null;
+    const fs = field(state.kind === "symbols" ? "Symbol rate [Hz]" : "Sample rate [Hz]", first.Fs, "in Hz: 2.4M, 48k");
+    const sps = state.kind === "samples" ? field("Samples a symbol", first.sps, "a search of samples finds it") : null;
     // the part of a recording that is read: left as it is unless typed over
-    const part = state.kind === "bits" ? [] : [["from [s]", state.start], ["length [s]", first.count]].map(([label, n]) =>
+    const part = state.kind === "bits" || state.live ? [] : [["From [s]", state.start], ["Length [s]", first.count]].map(([label, n]) =>
         field(label, Number((n / first.Fs).toPrecision(6)), `of the file's ${Number((state.total / first.Fs).toPrecision(4))} s`));
     box.append(el("button", "Change"));
     box.addEventListener("submit", e => {
@@ -245,27 +284,63 @@ function source_fields() {
     return box;
 }
 
+// the source's controls: those of the kind chosen
+function sources() {
+    for (const b of $("kinds").children) b.classList.toggle("chosen", b.dataset.kind === source_kind);
+    for (const part of sourcebox.querySelectorAll("[data-source]")) part.hidden = part.dataset.source !== source_kind;
+    $("live").textContent = state?.live ? "Retune" : "Watch live";
+}
+
+// the first card: where the signal comes from. Open while nothing is, and to change it
+function source_card() {
+    const l = state.layers[0], open = !l || editing === 0;
+    const row = el("div", undefined, `layer ${l && layer === 0 ? "chosen" : ""} ${l?.error ? "failed" : ""}`);
+    const top = el("div", undefined, "title");
+    top.append(el("strong", "Source"), el("span", state.file ?? "nothing open", "detail"));
+    const send = type => () => { $("note").textContent = ""; shell.send({type}); };
+    if (state.live) {
+        const freeze = button("❚❚ Freeze", send("freeze"));
+        freeze.id = "freeze";
+        freeze.title = "stop on what is shown, and keep it as a recording";
+        top.append(freeze);
+    } else if (state.stream) {
+        const again = button("↻ Again", send("again"));
+        again.id = "again";
+        again.title = "record the same stream again, and run the steps on what comes";
+        top.append(again);
+    }
+    if (l) {
+        const edit = button("✎", () => { editing = open ? null : 0; chain(); });
+        edit.title = "another source, or its settings";
+        top.append(edit);
+    }
+    row.append(top);
+    if (l) row.append(el("div", l.error ?? l.note ?? gave(l), `gave ${l.error ? "warning" : "muted"}`));
+    sourcebox.hidden = !open;
+    rate.replaceChildren(...open && l && state.kind !== "bits" ? [source_fields()] : []);
+    row.append(sourcebox);
+    if (l) row.addEventListener("click", () => { layer = 0; chain(); look(); });
+    return row;
+}
+
 function chain() {
     const at = document.activeElement?.closest?.("#chain .fields") ? document.activeElement.name : null;
-    const cards = state.layers.map((l, i) => {
+    const held = sourcebox.contains(document.activeElement) && !at ? document.activeElement : null;
+    const cards = state.layers.slice(1).map((l, k) => {
+        const i = k + 1;
+        if (l.preview) return tried(l, i);
         const row = el("div", undefined, `layer ${i === layer ? "chosen" : ""} ${l.error ? "failed" : ""}`);
         const top = el("div", undefined, "title");
-        const edit = () => button("✎", () => { editing = editing === i ? null : i; chain(); });
-        if (i) {
-            const [verb, detail] = parts(l.step);
-            top.append(el("span", "⠿", "grip"), el("strong", `${i}  ${verb}`), el("span", detail, "detail"),
-                "branch" in l.step ? el("span") : edit(),
-                button("✕", () => { $("note").textContent = ""; editing = null; shell.send({type: "remove", step: i - 1}); }));
-            top.children[3].title = "change its settings";
-            top.children[4].title = "take it out";
-        } else {
-            top.append(el("strong", "Input"), el("span", state.file, "detail"));
-            if (state.kind !== "bits") { top.append(edit()); top.lastChild.title = "the sample rate"; }
-        }
+        const [verb, detail] = parts(l.step);
+        top.append(el("span", "⠿", "grip"), el("strong", `${i}  ${verb}`), el("span", detail, "detail"),
+            "branch" in l.step ? el("span") : button("✎", () => { editing = editing === i ? null : i; chain(); }),
+            button("✕", () => { $("note").textContent = ""; editing = null; shell.send({type: "remove", step: i - 1}); }));
+        top.children[3].title = "change its settings";
+        top.children[4].title = "take it out";
         row.append(top, el("div", l.error ?? l.note ?? gave(l), `gave ${l.error || (l.words && l.words.failed) ? "warning" : "muted"}`));
-        if (i) drag(row, i - 1);
+        drag(row, i - 1);
         if (editing === i) {
-            const settings = i ? fields(l.step, step => shell.send({type: "replace", step: i - 1, value: step})) : source_fields();
+            const settings = fields(l.step, step => shell.send({type: "replace", step: i - 1, value: step}));
             settings.addEventListener("click", e => e.stopPropagation());
             row.draggable = false;
             row.append(settings);
@@ -273,15 +348,31 @@ function chain() {
         row.addEventListener("click", () => { layer = i; chain(); look(); });
         return row;
     });
-    $("chain").replaceChildren(...cards.flatMap((c, i) => i ? [el("div", "↓", "arrow muted"), c] : [c]));
+    $("chain").replaceChildren(source_card(), ...cards.flatMap(c => [el("div", "↓", "arrow muted"), c]));
+    held?.focus();
     if (at) $("chain").querySelector(`.fields [name="${CSS.escape(at)}"]`)?.focus(); // (a change redraws the chain)
     $("nexts").hidden = !state.layers.length;
-    $("from").hidden = !state.layers.length;
+    $("profile-group").hidden = !state.layers.length;
     undoable();
     $("history").hidden = !state.layers.length;
-    $("save-button").disabled = state.layers.length < 2 || state.layers.some(l => l.error);
+    $("save-button").disabled = chained(state.layers).length < 2 || chained(state.layers).some(l => l.error);
     for (const p of panes) if (p.box) layers_of(p);
 }
+
+// the card of what is being tried: added, or thrown away
+function tried(l, i) {
+    const row = el("div", undefined, `layer preview ${i === layer ? "chosen" : ""}`), top = el("div", undefined, "title");
+    const [verb, detail] = parts(l.step), more = l.preview.steps.length - 1;
+    const accept = l.preview.found === null ? {type: "add", step: l.step} : {type: "apply", layer: l.preview.found};
+    top.append(el("em", "Preview"), el("strong", verb), el("span", detail + (more ? ` (and ${more} before it)` : ""), "detail"),
+        button("Add", () => { $("note").textContent = ""; shell.send(accept); }),
+        button("Discard", () => shell.send({type: "discard"})));
+    row.append(top, el("div", gave(l), "gave muted"));
+    row.addEventListener("click", () => { layer = i; chain(); look(); });
+    return row;
+}
+
+const try_step = step => { $("note").textContent = ""; shell.send({type: "preview", step}); };
 
 // a step dragged onto another takes its place
 function drag(row, step) {
@@ -327,8 +418,14 @@ function adder() {
                 strength.title = `z ${f.z}`;
                 row.append(strength);
             }
-            if (f.steps.length) row.append(button(f.button, () => { $("note").textContent = ""; shell.send({type: "apply", layer: i}); }));
+            if (f.steps.length) row.append(button(f.button, () => { $("note").textContent = ""; shell.send({type: "apply", layer: i}); }),
+                button("Preview", () => { $("note").textContent = ""; shell.send({type: "preview", found: i}); }));
             else row.title = f.why || "";
+            if (f.profile) {
+                const open = button(`Open ${f.profile}`, () => { $("note").textContent = ""; shell.send({type: "open_found", layer: i}); });
+                open.title = "that profile's chain, on this signal";
+                row.append(open);
+            }
             if (!f.detail && !f.report) return row;
             const more = el("details");
             more.open = !!f.report; // (a report is what was asked for)
@@ -382,8 +479,13 @@ function picker() {
             const needs = Object.entries(e.form.keys).some(([name, key]) => key.required && !(name in e.step));
             if (!needs && (e.form.pick || !Object.keys(e.form.keys).length)) { shell.send({type: "add", step: e.step}); return; }
             if (row.nextElementSibling?.tagName === "FORM") { row.nextElementSibling.remove(); return; }
-            row.after(fields(e.step, step => shell.send({type: "add", step}), "Add"));
+            row.after(fields(e.step, step => shell.send({type: "add", step}), "Add", try_step));
         });
+        if (!(!words.length && n > 1)) { // (a step that can be added as it is can be tried as it is)
+            const look_ = button("try", () => try_step(e.step));
+            look_.title = "see what it gives without adding it";
+            row.append(look_);
+        }
         return row;
     });
     if (words.length && all.length > SHOWN) rows.push(el("div", `${all.length - SHOWN} more: type to narrow`, "muted"));
@@ -431,7 +533,7 @@ function control(key, now, id) {
     return [input, input, () => input.value === "" ? undefined : plain ? input.value : value(input.value)];
 }
 // the settings of a step. label: the button that gives them to `go`; without one, each change is applied as it is made
-function fields(step, go, label) {
+function fields(step, go, label, trying) {
     const {category, kind, form} = kindOf(step);
     const box = el("form", undefined, "fields"), read = new Map(), rest = el("details");
     const filter = el("input");
@@ -440,7 +542,7 @@ function fields(step, go, label) {
     rest.append(el("summary", "more settings", "muted"));
     rest.open = opened.has(`${category} ${kind}`);
     rest.addEventListener("toggle", () => rest.open ? opened.add(`${category} ${kind}`) : opened.delete(`${category} ${kind}`));
-    const give = () => {
+    const give = (to = go) => {
         $("note").textContent = "";
         const out = {...step};
         for (const [name, get] of read) {
@@ -449,7 +551,7 @@ function fields(step, go, label) {
             else out[name] = v;
         }
         out[category] = kind;
-        go(out);
+        to(out);
     };
     for (const [name, key] of Object.entries(form.keys)) {
         const [shown, input, get] = control(key, step[name], `choices-${name}`);
@@ -475,6 +577,7 @@ function fields(step, go, label) {
     if (more.length) box.append(rest);
     if (!read.size) box.append(el("div", "this step has no settings", "muted"));
     if (label) box.append(el("button", label));
+    if (trying) box.append(button("Preview", () => { if (box.reportValidity()) give(trying); }));
     box.addEventListener("submit", e => {
         e.preventDefault();
         if (label) give();
@@ -687,7 +790,7 @@ function look_at(p) {
     if (!state || !p.box) return;
     const body = p.box.children[1];
     if (!state.layers.length) {
-        body.replaceChildren(el("div", "Open a file of I/Q samples, symbols or bits: the button above, or drop it on the page.", "muted"));
+        body.replaceChildren(el("div", "Choose a source on the left, or drop a file of I/Q samples, symbols or bits on the page.", "muted"));
         p.type = null;
         return;
     }
@@ -738,6 +841,54 @@ function draw(p, turn = 0) {
     if (!count || !canvas.width || !canvas.height) return;
     PLOTS[p.type](p, g, canvas.width, canvas.height, buffer, colour, turn);
     if (p.type in p.spans) where.textContent = `${l.rep} ${start} to ${start + count} of ${total}`;
+    boxed(p);
+}
+
+// ---- the survey: the signals in the spectra and waterfalls shown, boxed
+
+const BOXED = {spectrum: false, waterfall: true}; // the views boxes go on: whether they show time
+const first_shown = () => Math.max(0, Math.floor(Number($("start").value) || 0));
+
+function survey() {
+    const start = first_shown();
+    let any = false;
+    for (const p of panes) {
+        if (!p.box || !(p.type in BOXED) || p.rep !== "samples") continue;
+        any = true;
+        const at = layer_of(p);
+        if (asked.has(at)) continue; // (one at a time: the next change asks again)
+        asked.set(at, start);
+        shell.send({type: "survey", layer: at, start});
+    }
+    return any;
+}
+
+function boxed(p) {
+    const body = p.box.children[1];
+    body.querySelectorAll(".signal").forEach(b => b.remove());
+    if (!(p.type in BOXED) || !p.shown?.Fs) return;
+    const found = surveys.get(p.shown.layer);
+    if (!found || found.start !== first_shown()) return;
+    const across = f => 100 * Math.min(1, Math.max(0, f / p.shown.Fs + 0.5));
+    for (const s of found.items) {
+        const box = el("div", undefined, "signal"), [from, to] = BOXED[p.type] ? [s.from, s.to] : [0, 1];
+        box.style.left = `${across(s.low)}%`;
+        box.style.width = `${across(s.high) - across(s.low)}%`;
+        box.style.top = `${100 * from}%`;
+        box.style.height = `${100 * (to - from)}%`;
+        const name = button(hz(s.high - s.low), () => {
+            $("note").textContent = "";
+            editing = null;
+            const room = (s.high - s.low) / 10;
+            shell.send({type: "cut", layer: p.shown.layer, whole: false, f_low: s.low - room, f_high: s.high + room,
+                        t_low: 0, t_high: 1});
+        });
+        name.title = [`at ${hz((s.low + s.high) / 2)}`, `${hz(s.high - s.low)} wide`, s.snr !== null && `SNR ${s.snr.toFixed(0)} dB`,
+            s.baud && hz(s.baud, "Bd"), "click to cut it out"].filter(Boolean).join(", ");
+        name.addEventListener("pointerdown", e => e.stopPropagation()); // (not the start of a box dragged)
+        box.append(name);
+        body.append(box);
+    }
 }
 
 function hex(p, body, bytes, start) {
@@ -943,7 +1094,53 @@ $("save").addEventListener("submit", e => {
     $("note").textContent = "";
     shell.send({type: "save", name: $("name").value});
 });
-$("start").addEventListener("change", look);
+$("start").addEventListener("change", () => { look(); if ($("surveying").checked) survey(); });
+$("survey").addEventListener("click", () => {
+    $("note").textContent = "";
+    if (!survey()) $("note").textContent = "a survey needs a spectrum or waterfall of samples shown";
+});
+$("surveying").addEventListener("change", () => {
+    if ($("surveying").checked) { survey(); return; }
+    surveys.clear();
+    asked.clear();
+    $("surveyed").textContent = "";
+    panes.forEach(p => p.box && boxed(p));
+});
+const tuned = shell.stream($("tune-stream"));
+const recorded = () => ({...tuned(), seconds: $("tune").elements.namedItem("seconds").value});
+for (const name of ["window", "seconds"]) {
+    const input = $("tune").elements.namedItem(name);
+    input.value = saved(`stream-${name}`, "");
+    input.addEventListener("change", () => localStorage.setItem(`stream-${name}`, JSON.stringify(input.value)));
+}
+shell.hold(() => state?.live || !!working); // (the radios are not looked through under one in use)
+$("tune").addEventListener("submit", e => {
+    e.preventDefault();
+    $("note").textContent = "";
+    shell.send({type: "record", ...recorded()});
+});
+// the stream watched, as the form says it now
+function watch() {
+    if (!$("tune").reportValidity()) return;
+    $("note").textContent = "";
+    shell.send({type: "live", ...recorded(), seconds: $("tune").elements.namedItem("window").value});
+}
+$("live").addEventListener("click", watch);
+// (watching: a setting changed is taken up at once)
+$("tune").addEventListener("change", e => { if (state?.live && !["seconds", "via"].includes(e.target.name)) watch(); });
+$("kinds").addEventListener("click", e => {
+    if (!e.target.dataset.kind) return;
+    source_kind = e.target.dataset.kind;
+    localStorage.setItem("source_kind", JSON.stringify(source_kind));
+    sources();
+});
+sourcebox.addEventListener("click", e => e.stopPropagation()); // (not a click on the card)
+$("kept").addEventListener("submit", e => {
+    e.preventDefault();
+    $("note").textContent = "";
+    shell.send({type: "open", name: $("captures").value});
+});
+
 $("add-pane").addEventListener("click", () => {
     panes.push(pane());
     keep();
@@ -952,6 +1149,7 @@ $("add-pane").addEventListener("click", () => {
 $("arrange").addEventListener("click", () => { side_by_side = !side_by_side; keep(); build(); });
 window.addEventListener("resize", look);
 
+sources();
 build();
 shell.view("workbench", {handle, binary, reopen() {}, shown() { if (state) { header(); look(); } }});
 }

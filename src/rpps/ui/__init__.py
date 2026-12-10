@@ -3,27 +3,42 @@
     rpps serve run/                              # a folder `rpps monitor --out run/` writes, as it runs or after
     rpps serve capture.cf32 --fs 4M --dest my_config    # a file taken apart into a profile (the workbench)
     rpps serve demod.bin                         # of samples, symbols or bits
-    rpps serve                                   # the workbench: open a file in the page
+    rpps serve                                   # the workbench: open a file in the page, or a stream
+    rpps serve --work DIR                        # where the page's recordings and monitor runs go
 
 Which file does what: `folder` (a monitor's folder followed as it grows), `source` (what a workbench's file holds),
-`workbench` (the file, the steps applied to it and the searches), `plots` (the numbers a plot takes), `views` (what each
+`workbench` (the file, the steps applied to it and the searches), `work` (recordings and `rpps monitor` runs, each a
+process of its own), `plots` (the numbers a plot takes), `views` (what each
 view says over the socket), `server` (the page and one websocket a browser), `static/` (the page: plain JavaScript,
 nothing to build; `shell.js` and a script a view). No signal processing is done here: the steps run as a profile, and the
 searches and spectra are rpps.analysis. Nothing imports this package but the command line.
 
-**The socket.** The server first sends {"type": "state", "view"} of each view it has; every message from it names its
-view. Monitor: {"type": "update"} follows as the folder grows (the monitor's, the signals and spans that changed);
-{"type": "select", "id"} asks for a signal's {"type": "messages"}, the newest and then what follows.
+**The socket.** The server first sends {"type": "state", "view"} of both views, then {"type": "work"} (the recordings
+and runs there are, the run going and what it last said), again whenever it changes; every message names its view.
+Monitor: {"type": "update"} follows as the folder grows (the monitor's, the signals and spans that changed);
+{"type": "select", "id"} asks for a signal's {"type": "messages"}, the newest and then what follows. "start" {"from":
+"stream" | "capture" | "file", a stream's | "name", "blind"} runs a monitor, which is then followed;
+"halt" stops it; "run" {"name"} follows an earlier one; "take" {"id"} opens a signal's kept samples in the workbench
+({"type": "show"}); "devices" {"servers"} gives {"type": "devices", "radios", "problems"} (`work.Finder`). A stream is
+{"via": "radio", "device", "gain"} or {"via": "tcp" | "udp", "host", "port", "fmt"}, with "fs" and "cf" (`work.stream`).
 Workbench: {"type": "upload", "name", "kind", "format", "fmt", "meta"} (what the file holds, null: by name and content;
 "meta": a SigMF recording's metadata as text) and then the file as one binary message opens it; "source" {"fs", "sps"},
 "search" {"mod"}, "apply" {"layer"}, "add" {"step"}, "replace" {"step", "value"}, "remove" {"step"}, "move" {"step",
 "to"}, "rotate" {"layer", "degrees", "invert"} (first {"type": "moved"}: where those symbols now are), "build" {"mod"}
 (search and add until there is nothing more: {"type": "progress", "text"} as it goes) each answer with a new state to every browser; "view" {"pane", "layer", "plot", "start", "count", "mod"} gives {"type":
 "data"} and then the plot's numbers as a binary message (`workbench.Workbench.view`); "messages" {"pane", "layer"};
-"save" {"name"} gives {"type": "saved"}. A refusal is {"type": "error", "text"}.
+"save" {"name"} gives {"type": "saved"}. "preview" {"step" | "found"} adds a last layer marked "preview" until
+"discard" or a change; "open_found" {"layer"} opens the profile a search named; "record" {a stream's,
+"seconds"}, "again" and "open" {"name"} (a recording) change the file. "live" (as "record"; seconds: the window)
+watches a stream: a state with "live", then {"type": "live", "layers", "tick"} as the layers are made of newer samples,
+until "freeze" keeps what is shown, or a change that needs samples that stay. "survey" {"layer", "start"} gives
+{"type": "boxes", "layer", "items"}: the signals in it (`workbench.Workbench.survey`). A refusal is {"type": "error",
+"text"}.
+No message carries a path of the server's: recordings and runs go by the names "work" lists.
 
-**Who may look.** There is no password: whoever reaches the port sees what is decoded off the air and can save profiles
-into `--dest` (never a "class" step, which runs code of its own). So the server listens on the loopback address unless
+**Who may look.** There is no password: whoever reaches the port sees what is decoded off the air, can record from the
+radios this machine reaches and run monitors on them, have it connect out or listen for raw samples, and can save profiles into `--dest` (never a "class" step, which
+runs code of its own). So the server listens on the loopback address unless
 told otherwise, and answers only its own page, by an address of its own (`server.Server`): another web page open in the
 same browser can't use it.
 """

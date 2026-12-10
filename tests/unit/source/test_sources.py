@@ -135,7 +135,7 @@ def test_an_old_pysdrlib_is_refused_by_name(monkeypatch):
     """A source refuses a pysdrlib older than it needs with the version and the fix, rather than giving samples """
     pysdrlib = pytest.importorskip("pysdrlib")
     monkeypatch.setattr(pysdrlib, "__version__", "0.8.0")
-    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.9\.0, this is 0\.8\.0"):
+    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.10\.0, this is 0\.8\.0"):
         rp.source.formats.get("cf32")
 
 def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path):

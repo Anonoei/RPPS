@@ -111,7 +111,7 @@ def test_over_the_socket_a_file_is_sent_and_taken_apart(rs_file, tmp_path):
                     while True:
                         got = await ws.recv()
                         got = got if isinstance(got, bytes) else json.loads(got)
-                        if isinstance(got, bytes) or got["type"] not in ("busy", "progress", "idle"):
+                        if isinstance(got, bytes) or got["view"] == "workbench" and got["type"] not in ("busy", "progress", "idle"):
                             return got
             async def say(**msg):
                 await ws.send(json.dumps(msg))
@@ -393,3 +393,17 @@ def test_a_search_a_browser_stops(rs_file, tmp_path, monkeypatch):
     kinds = [m["type"] for m in said]
     assert "busy" in kinds and "progress" in kinds and kinds[-1] == "idle"
     assert said[-2]["text"].startswith("stopped"), said[-2]
+
+def test_a_survey_of_a_layer(tmp_path):
+    rng = np.random.default_rng(0)
+    n = 1 << 18
+    x = np.zeros(n, complex)
+    x[n//4:n//2] = np.exp(2j*np.pi*np.cumsum(np.repeat(rng.choice([-1, 1], n//64), 16)*10e3/1e6 + 0.2))
+    x += 0.01*(rng.standard_normal(n) + 1j*rng.standard_normal(n))
+    x.astype(np.complex64).tofile(tmp_path/"x.cf32")
+    with Workbench(tmp_path/"x.cf32", fs=1e6) as w:
+        best = w.survey(0)[0]
+        assert best["low"] < 200e3 < best["high"] and best["snr"] > 20
+        assert abs(best["from"] - 0.25) < 0.05 and abs(best["to"] - 0.5) < 0.05, best
+        w.add({"signal": "resample", "up": 1, "down": 2})
+        assert w.survey(1) and w.survey(0, start=n//2 + 4096) == []

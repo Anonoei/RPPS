@@ -153,7 +153,8 @@ def main(argv=None):
             if a.files:
                 x = capture_file.load(a.files.format(f"{cf/1e6:g}")).astype(np.complex128); g = None; clip = 0.0
             else:
-                sdr.set_rx_freq(cf, flush=True)
+                if not radio_io.tune(sdr, cf):
+                    continue
                 x, g, clip = radio_io.capture_clean(sdr, FS, a.seconds, check_seconds=0.5)
                 x = x.astype(np.complex64)
                 if a.keep:

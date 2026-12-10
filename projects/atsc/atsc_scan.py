@@ -41,7 +41,8 @@ def main(argv=None):
     try:
         for n in a.channels:
             lo = lower_edge(n); cf = (lo + 9)*1e6
-            sdr.set_rx_freq(cf, flush=True)
+            if not radio_io.tune(sdr, cf):
+                continue
             best = None
             for g in GAINS:
                 radio_io.set_gain(sdr, g)
