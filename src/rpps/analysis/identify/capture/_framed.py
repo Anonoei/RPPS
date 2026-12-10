@@ -458,6 +458,19 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
             if got is None:
                 continue
             ver, ref = evidence(got[1], _weak(prof), _searches(prof))
+            if not ver and not syncs and (wide := _reached(name, params, r["bw"], w or width)):
+                # (a box's centre is where the survey put it: a signal of sync signals here and there, its fragment's.
+                # The profile's own search of carrier offsets goes as far as the channel leaves room for)
+                try:
+                    prof_w = _load(name, **{**params, **wide})
+                except Exception:
+                    prof_w = None
+                if prof_w is not None:
+                    found, syncs = {}, {}
+                    got_w = _run(prof_w, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]), found=found, syncs=syncs)
+                    if got_w is not None:
+                        got, prof, params = got_w, prof_w, {**params, **wide}
+                        ver, ref = evidence(got[1], _weak(prof), _searches(prof))
             if ver and not ref:
                 if prof.detect is not None: # With what it searched for and found (left unset: rp.profile.variants)
                     params = {**params, **{k: v for k, v in found.items() if k in prof.detect.params}}
@@ -475,6 +488,18 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
                                                          "width": w, "inverted": best[2], "syncs": (best[1], best[0])}))
                 _given(done[k_ran], out, synced, width)
     return _ranked(out, synced)
+
+def _reached(name, params, bw, width):
+    """{param: value}: what the params of profile `name` that say "reach" (the carrier offsets it searches) come to when
+    searched as far as a channel of bandwidth `bw` leaves room about a box of `width`, at most settings.framed.REACH; {}
+    when that is no more than they are"""
+    from .... import _config
+    out = {}
+    room = min(max(float(bw) - float(width or 0), 0.0)/2, settings.framed.REACH)
+    for k, spec in (_config.read(_config.find("profile", name)).get("params") or {}).items():
+        if isinstance(spec, dict) and spec.get("reach") and room > float(params.get(k, spec.get("default", 0.0))):
+            out[k] = room
+    return out
 
 def _given(ran, out, synced, width):
     """A profile's run (`shipped`'s `done`) put where this box's results go: its band's width this box's where none was

@@ -361,6 +361,11 @@ one branch:
 
 A choice with none of those fields is compared by its name (`"9600"`, `"0p20"`).
 
+**A param with `"reach": true`** is a range of carrier offsets the profile searches by its own sync signals (a cell
+search). A blind search that found no sync in a candidate's channel runs it again with the param as wide as the channel
+leaves room about the box, at most `settings.framed.REACH`: where a signal's sync is sparse in time (an NR cell's SS/PBCH
+block), the survey's box is a fragment of it and its centre is off by more than the default.
+
 **A branch with `"from"`** is a param of the branch's name whose choices are its branches: `load(name, coding="2000000")`
 sets it, and a search tries it like any other. The chosen branch's steps stand where the branch step is, so steps may
 follow it and a branch may be empty. It takes `"default"` (the first branch where not said), `"identify"`, `"comment"`

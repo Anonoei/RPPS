@@ -70,6 +70,8 @@ what to use instead.
   code an FCS), not an `l2` field.
 
 ### Added
+- `config/system/aviation_maritime/link16.json`: Link 16 (JTIDS/MIDS) is recognised by its features (MSK chips at 5 Mchip/s, 7.8125 ms
+  slots, hops over 960-1215 MHz); its hop pattern is keyed, so no profile receives it.
 - `wmbus/t1`, `c1_a`, `c1_b`: Wireless M-Bus T1 and C1 (100 kchip/s 2-FSK, 3-out-of-6 or NRZ, frame formats A and B), received and
   transmitted. Built from the standard's published chip sequences and the open CRC catalogue; the chip rate, nominal deviation (T1 ±50 kHz,
   C1 ±45 kHz) and sync words agree with TI AN121 and rtl_433; the pulse is an assumption. Checked on real telegrams (rtl-wmbus's RTL-SDR captures): chip 1 the higher frequency, the T1 and C1 format A frames and CRCs; the chips are timed by a loop (a meter's chip rate wanders up to 0.5% within a frame) and the start word is matched to 2 errors. S1 and R2 (Manchester, 32.768 and 4.8 kchip/s) are not there.
@@ -265,6 +267,9 @@ what to use instead.
   process them. `rpps survey` lists them after the signals.
 
 ### Changed
+- Identify names NR downlink on a survey that only sees a fragment of it: a profile whose param says `"reach": true` (the carrier
+  offsets its cell search covers: `lte/downlink` and `nr/downlink` `span`) is run again, found no sync, with it as wide as its channel
+  leaves room about the box (`settings.framed.REACH`, 500 kHz at most). `bench_ident` NR: unnamed in 17.8 s, named in 7 s.
 - Faster identify on bursts and CRCs: a burst's runner is reset and used again for the next burst (a copy of every operator
   per burst was most of a BLE capture's time), the blind CRC search's polynomial GCDs run in a C++ kernel (`rpps.math.gf2.pgcd_ends`,
   the Python loop its reference; a 802.15.4g capture took 77 s, now 9), and its shipped-CRC list and x^n tables are kept; registers shifted by x^n come from them.

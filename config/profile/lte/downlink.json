@@ -18,7 +18,7 @@
   "receive_only": "its reference and synchronization signals are not built to transmit",
   "params": {
     "offset": {"default": 0.0, "comment": "where the carrier is from the centre of the samples [Hz]"},
-    "span": {"default": 50000.0, "comment": "carrier offsets searched about it [Hz]"},
+    "span": {"default": 50000.0, "reach": true, "comment": "carrier offsets searched about it [Hz]"},
     "pci": {"default": -1, "comment": "the cell to receive, among those on the carrier (-1: the strongest)"},
     "duplex": {"default": "auto", "comment": "fdd, tdd, or auto: where the SSS is says"},
     "n_rb": {

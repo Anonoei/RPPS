@@ -47,6 +47,10 @@ What was measured also picks choices: a param that says "from" has the one choic
 A choice is compared by its field of that name (else "constellation" for a mod, "pulse" for a rolloff), else by itself:
 "8psk", 9600, "0p20", "rrc/0p20".
 
+A param that says `"reach": true` is a range of carrier offsets the profile searches (its sync signals are found by it):
+a search that found no sync in the channel runs the profile again with it as wide as the channel leaves room about the
+box (`settings.framed.REACH` at most), where the box's centre is a fragment's.
+
 A search also tries no branch twice. The params a profile's "detect" searches or learns are left to it (`variants`: one
 candidate, not one a value), and a profile marked "identify": false, whose signals another finds itself (dvbt/native beside
 dvbt/auto), isn't one of `candidates`' unless named; it loads by name as any does.

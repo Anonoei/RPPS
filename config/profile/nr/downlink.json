@@ -20,6 +20,7 @@
     },
     "span": {
       "default": 60000.0,
+      "reach": true,
       "comment": "carrier offsets searched about it [Hz]: a LEO pass at S-band moves it by up to some 50 kHz"
     },
     "scs": {"default": 15000, "choices": [15000, 30000], "comment": "the SS/PBCH block's subcarrier spacing [Hz]"},
