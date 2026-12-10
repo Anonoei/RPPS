@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
@@ -441,8 +442,20 @@ def cmd_tx(args):
         n_out += len(o)
         if status is not None:
             status.sent(o)
+    fuzzing = bool(args.sweep or args.fuzz)
+    if fuzzing and packets:
+        raise SystemExit("tx: --sweep and --fuzz change frames of --in or --random data, not of packets")
+    if args.log and not fuzzing:
+        raise SystemExit("tx: --log lists the variants of --sweep and --fuzz")
     try:
-        if packets:
+        if fuzzing:
+            data = Path(args.input).read_bytes() if args.input else \
+                np.random.default_rng(args.seed).integers(0, 256, args.random, dtype=np.uint8).tobytes()
+            sent, skipped = _tx_variants(rp, args, enc, data[:args.packet] if args.packet else data, put)
+            print(f"{args.out or args.device}: {sent} variants sent through {args.profile}"
+                  + (f", {skipped} that can't be built skipped" if skipped else ""))
+            return 0
+        elif packets:
             if args.from_pcap: # (each packet of its own link type: one the rule's converts from, or the rule's)
                 from rpps.link.capture import by_dlt
                 items = ((r.data, by_dlt(r.dlt)) for r in rp.source.Pcap(args.from_pcap))
@@ -477,6 +490,87 @@ def cmd_tx(args):
     print(f"{args.out or args.device}: {n_out} samples at {_units().format(enc.Fs, 'Hz')} ({n_in} bytes"
           + (f" in {enc.count} packets" if packets else "") + f" through {args.profile})")
     return 0
+
+def _tx_variants(rp, args, enc, payload, put):
+    """--sweep and --fuzz: each variant a frame of its own with quiet after it, and a JSON line of it to --log. (sent,
+    those that could not be built)"""
+    import numpy as np
+    gap = rp.profile.settings.fuzz.GAP if args.gap is None else args.gap
+    sweeps = dict(kv.split("=", 1) for kv in args.sweep)
+    log = open(args.log, "w") if args.log else None
+    sent = skipped = 0
+    try:
+        for v in rp.profile.fuzz.variants(enc.header(), payload, sweeps, args.fuzz, args.seed):
+            try:
+                out = enc.single(v.payload, override=v.override, spoil=v.spoil)
+                said = v.to_dict()
+            except ValueError as e: # (a value or a length the frame can't hold)
+                out, said, skipped = None, {**v.to_dict(), "skipped": str(e)}, skipped + 1
+            if log is not None: # (before it goes out: what a receiver fell over on is the last line)
+                log.write(json.dumps(said) + "\n")
+                log.flush()
+            if out is None:
+                continue
+            quiet = np.zeros(int(round(gap*out.meta.Fs)), np.complex64)
+            put(rp.Data(np.concatenate((out.data, quiet)), Fs=out.meta.Fs))
+            sent += 1
+    finally:
+        if log is not None:
+            log.close()
+    return sent, skipped
+
+def cmd_reply(args):
+    """Answer what a profile receives (rp.profile.Responder, its rules a JSON file): from a radio or a capture, the replies
+    out of a radio or into a sample file, one JSON line a reply on stdout"""
+    import numpy as np
+    import rpps as rp
+    try:
+        _configured(rp, args)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    if (args.file is None) == (args.device is None):
+        raise SystemExit("reply: a capture file or --device, one of them")
+    if args.out is None and args.tx_device is None and args.device is None:
+        raise SystemExit("reply: --out FILE, --tx-device, or the --device that receives")
+    params = _params(args.param)
+    sink = src = None
+    try:
+        src = _device(rp, args) if args.device else _capture(rp, args)[0]
+        dec = rp.profile.Decoder(args.profile, Fs=src.Fs, cf=src.cf or None, **params)
+        enc = rp.profile.Encoder(args.profile, args.rate, **params)
+        answer = rp.profile.Responder(enc, args.rules, limit=args.count)
+        rate = enc.single(b"\0").meta.Fs # (the replies' sample rate)
+        if args.out is not None:
+            sink = rp.source.Sink(args.out_fmt, args.out)
+        else: # (one radio, full duplex, unless --tx-device names another)
+            sink = rp.source.DeviceSink(args.tx_device or src.sdr, cf=args.tx_cf or args.cf, Fs=rate, tx_gain=args.tx_gain)
+        block = args.block or max(int(src.Fs*1e-3), 1) # (a millisecond: what a reply waits for)
+        for b in src(block):
+            for m in dec.feed(b.data):
+                _reply(answer, m, sink, args)
+        for m in dec.close():
+            _reply(answer, m, sink, args)
+    except KeyboardInterrupt:
+        pass
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    finally:
+        if sink is not None:
+            sink.close()
+    print(f"reply: {answer.sent} sent", file=sys.stderr)
+    return 0
+
+def _reply(answer, message, sink, args):
+    t = time.perf_counter()
+    out = answer(message)
+    if out is None:
+        return
+    sink.write(out)
+    name, payload, fields = answer.last
+    print(json.dumps({"rule": name, "sample": message.sample, "fields": fields, "payload": payload.hex(),
+                      "made_ms": round(1e3*(time.perf_counter() - t), 2)}), flush=True)
 
 def _wireshark_plugins():
     """Wireshark's personal Lua plugins folder"""
@@ -709,9 +803,31 @@ def add_tx(sub):
     p_tx.add_argument("--rate-out", type=_hz, default=None, help="a burst profile: output sample rate (the bursts' own otherwise)")
     p_tx.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
     p_tx.add_argument("--field", action="append", default=[], metavar="[STEP.]NAME=VALUE", help="a header field of every frame (repeatable)")
+    p_tx.add_argument("--sweep", action="append", default=[], metavar="FIELD=SPEC", help="test a receiver: a frame for each "
+                      "value of a header field (all, edges, lo..hi, a,b,c) or of payload_bytes (repeatable; rp.profile.fuzz)")
+    p_tx.add_argument("--fuzz", type=_count, default=0, metavar="N", help="test a receiver: N frames made wrong at random "
+                      "(--seed repeats them)")
+    p_tx.add_argument("--log", metavar="FILE", help="--sweep, --fuzz: a JSON line of each frame, written before it is sent")
     p_tx.add_argument("--status", action="store_true", help="on stderr as it goes: bytes and packets in, samples out")
     _options(p_tx)
     p_tx.set_defaults(fn=cmd_tx)
+
+def add_reply(sub):
+    p = sub.add_parser("reply", help="answer what a profile receives, by rules (rp.profile.Responder)")
+    p.add_argument("profile", help="profile, e.g. zwave/r2")
+    p.add_argument("rules", help="the rules: a JSON file (rpps.profile.reply)")
+    _capture_args(p, radio=True)
+    p.add_argument("--rate", type=_rate, required=True, help="rate of the data at the profile's first transmit step")
+    p.add_argument("--tx-device", help="transmit with this radio (default: --device, which then has to be full duplex)")
+    p.add_argument("--tx-cf", type=_hz, default=None, help="transmit frequency [Hz] (default: --cf)")
+    p.add_argument("--tx-gain", type=_gain, default=None, help="transmit gain, a fraction 0-1 of its range, or decibels (30dB)")
+    p.add_argument("--out", help="write the replies to a sample file instead of transmitting")
+    p.add_argument("--out-fmt", help="--out's sample format (default: what its extension names, else cf32)")
+    p.add_argument("--count", type=_count, default=None, help="stop answering after this many replies")
+    p.add_argument("--block", type=_size, default=0, help="samples a read (default: a millisecond)")
+    p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
+    _options(p)
+    p.set_defaults(fn=cmd_reply)
 
 def add_wireshark(sub):
     p_ws = sub.add_parser("wireshark", help="where RPPS's Wireshark dissector is (rpps rx --pcap-rpps), or install it with the profile RPPS "

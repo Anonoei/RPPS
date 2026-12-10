@@ -37,6 +37,25 @@ diagram, page = c.mermaid(), c.html()
 --8<-- "examples/profile_loopback.py"
 ```
 
+## Testing a receiver
+
+For equipment you own or may test: frames made wrong on purpose (`rp.profile.fuzz`), and a station that answers
+(`rp.profile.Responder`, its rules in `rpps.profile.reply`).
+
+```
+python -m rpps tx zwave/r2 --device hackrf --cf 908.4M --gain 0.1 --rate 40e3 --random 12 \
+    --sweep header_type=all --fuzz 200 --seed 1 --log sent.jsonl     # each frame logged before it goes out
+python -m rpps reply zwave/r2 ack.json --device uhd --fs 320k --cf 908.4M --rate 40e3     # a full-duplex radio
+```
+
+```python
+--8<-- "examples/testing_receivers.py"
+```
+
+A reply is sent as soon as it is made, after the whole frame (and a burst profile's `gap_s` of quiet) has arrived.
+Host work is a few milliseconds; the radio's own buffering comes on top, and there is no timed transmission, so a
+standard's turnaround of microseconds (802.15.4, BLE) is not met this way.
+
 ## Checking one
 
 ```

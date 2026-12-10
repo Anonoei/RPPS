@@ -6,6 +6,13 @@ what to use instead.
 
 ## Unreleased
 
+### Testing a receiver: fuzzing and replies
+- `rp.profile.fuzz.variants` and `rpps tx --sweep FIELD=SPEC / --fuzz N / --log`: header fields swept or changed at
+  random, lengths sent wrong, wrong checks. `rp.profile.Encoder.single` makes one frame complete in itself, and
+  `Encoder.bits(override=..., spoil=...)` forces header values and a bad check.
+- `rp.profile.Responder` and `rpps reply`: rules (JSON, or Python functions) answer decoded messages, with a state for
+  exchanges of several steps, a rate limit and a guard against answering itself.
+
 ### Systems, on-off keyed remotes and message analysis
 - `config/system` links the profiles that now exist (GSM, EDGE, DAB, DVB-T, ISDB-T, DVB-S2X, DVB-RCS2, Bluetooth BR,
   IRIG 106, P25 phase 2) and gains entries for DECT-2020, DRM, RDS, DVB-SH, GPS L2C and L5, MIL-STD-188-181, 802.15.4g, Z-Wave,

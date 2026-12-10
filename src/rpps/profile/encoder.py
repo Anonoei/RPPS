@@ -57,9 +57,14 @@ class Encoder:
 
     # ---- bits
 
-    def bits(self, bits, fields=None, last=False):
+    def bits(self, bits, fields=None, last=False, override=None, spoil=False):
         """The samples of these bits (bool, MSB first; or bytes) sent as one frame, or burst (a profile that ends in
-        branches: those of the frames that are full by now)"""
+        branches: those of the frames that are full by now)
+
+        override, spoil: a frame made wrong on purpose (rpps.profile.fuzz): `override` is {header field: value} sent as
+        it is, the fields the header works out (a length) too; spoil sends a wrong check"""
+        if override or spoil:
+            return self._forced(dict(override or {}), spoil, lambda: self.bits(bits, fields, last))
         import rpps as rp
         if isinstance(bits, (bytes, bytearray)):
             bits = np.unpackbits(np.frombuffer(bytes(bits), np.uint8)).astype(bool)
@@ -84,6 +89,57 @@ class Encoder:
         self.Fs = o.Fs
         self.count += 1
         return rp.Data(x, Fs=o.Fs)
+
+    def single(self, bits, fields=None, override=None, spoil=False):
+        """One frame or burst complete in itself, from a transmitter started anew: what a reply or a test sends, nothing
+        held back for the next one"""
+        if self.branches:
+            raise ConfigError(f"{self.profile.name} ends in branches: no single frames")
+        if self.bursts:
+            self.tx.burst_tx.reset()
+        else:
+            self.tx, self.stream = self.profile.tx(), None
+        out = self.bits(bits, fields, last=True, override=override, spoil=spoil)
+        if self.bursts:
+            self.tx.burst_tx.reset()
+        return out
+
+    def header(self):
+        """The link header the frames are built with (rpps.link.header.Header)"""
+        from ..link.header import Header
+        found = [op for _, op in self.tx.ops if isinstance(op, Header)]
+        if len(found) > 1:
+            name = getattr(self.rule()[1], "name", None)
+            found = [op for op in found if op.name == name] or found
+        if not found:
+            raise ConfigError(f"{self.profile.name} sends no link header: no fields to set")
+        return found[0]
+
+    def _forced(self, override, spoil, send):
+        """send() with the header of the transmitter made to send a wrong frame"""
+        if self.branches:
+            raise ConfigError(f"{self.profile.name} ends in branches: its headers can't be forced")
+        name = self.header().name
+        set_ = []
+        def force(run):
+            for _, op in run.ops:
+                if getattr(op, "name", None) == name and hasattr(op, "override"):
+                    op.override, op.spoil = override, spoil
+                    set_.append(op)
+            return run
+        make = None
+        if self.bursts: # (each burst gets a runner of its own)
+            make = self.tx.make_post
+            self.tx.make_post = lambda *a: force(make(*a))
+        else:
+            force(self.tx)
+        try:
+            return send()
+        finally:
+            if make is not None:
+                self.tx.make_post = make
+            for op in set_:
+                op.override, op.spoil = {}, False
 
     def flush(self):
         """A burst or branch profile: the samples not given yet (the stream ends); otherwise nothing"""

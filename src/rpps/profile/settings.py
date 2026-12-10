@@ -39,6 +39,12 @@ class decoder: # rpps.profile.decoder
     AUDIO_TRANSITION = 0.2 # The skirt of the channel filter before an FM discriminator, x the channel's width
     EVIDENCE = 10.0 # nats the modulation must lead by before it picks a param (rpps.sync.detect: 10 never named noise)
 
+class fuzz: # rpps.profile.fuzz
+    MUTATIONS = 3   # Changes a random variant has at most
+    PAYLOAD = 1024  # Bytes the longest payload a random variant tries
+    ALL_BITS = 16   # The widest field "all" sweeps
+    GAP = 0.05      # Seconds of quiet after each variant `rpps tx` sends, unless --gap says
+
 class group: # rpps.profile.group
     ROWS = 8        # Signals a group holds at most (a row without one still costs its share of a pass)
     BLOCK = 131072  # Samples a row of a pass on the device (a pass costs much the same for fewer: output waits this long)
@@ -46,6 +52,10 @@ class group: # rpps.profile.group
     WIDTH = 0.2     # ... and channel widths this close share its filters
     PASSES = 4096   # Passes remembered, for how far back a row added late can start
     FILL = 0.05     # The longest gap in the samples filled with zeros [s] (rp.profile.Decoder's `fill`)
+
+class reply: # rpps.profile.reply
+    RATE = 100   # Replies a second at most (two stations answering each other stop here)
+    ECHO_S = 0.5 # A frame like one just sent is heard as our own for this long [s]
 
 class receive: # rpps.profile.receive
     QUEUE = 8          # Blocks waiting for a signal's process, at most (a file)

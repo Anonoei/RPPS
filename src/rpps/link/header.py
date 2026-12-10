@@ -227,6 +227,7 @@ class Header(Pipe):
         self.publishes = frozenset() # What more it publishes receiving: "failed", "payload" (see the module)
         self._start = FIRST
         self.trailer, self.pad_to = 0, None # Transmitting: zeros after the frame, then to a multiple of pad_to bits
+        self.override, self.spoil = {}, False # Transmitting wrong frames on purpose (rpps.profile.fuzz): `Encoder` sets them
         self.CONTROLS = {"frame": "live", "length": "live", "pad_to": "live", **{f["name"]: "live" for f in self.fields}}
 
     def __str__(self):
@@ -385,9 +386,11 @@ class Header(Pipe):
         return np.concatenate((bits[:whole].reshape(-1, 8)[:, ::-1].reshape(-1), bits[whole:]))
 
     def _tx_values(self, nbits):
-        v = dict(self.values)
+        if unknown := set(self.override) - set(self.values):
+            raise ConfigError(f"header {self.name}: no field {sorted(unknown)}")
+        v = {**self.values, **self.override} # (an override is sent as it is, a worked-out field's too)
         for f in self.fields:
-            if "tx" in f:
+            if "tx" in f and f["name"] not in self.override:
                 v[f["name"]] = int(_config.evaluate(f["tx"], {**v, "bits": nbits}, f"header {self.name}"))
                 w = f.get("bits")
                 if isinstance(w, int) and not 0 <= v[f["name"]] < 1 << w:
@@ -729,6 +732,10 @@ class Header(Pipe):
             tail = np.zeros(0, bool) if not self.frame_fcs(v) else self._masked(self.fcs.field(covered), v)
             anchor(data.meta, self, at, n_out)
             publish(data.meta, self, {**v, "bits": len(payload)}, at=at, out=n_out + len(head), span=len(payload))
+            if self.spoil: # (a wrong check: the FCS's last bit, else the header CRC's)
+                bad = tail if len(tail) else head if self.crc is not None else None
+                if bad is not None:
+                    bad[-1] ^= True
             tail = np.concatenate((tail, self.postamble))
             if self.trailer or self.pad_to: # (zeros after the frame: a tail, then to a whole number of units)
                 n = len(hdr) + len(payload) + len(tail) + len(pad) + self.trailer
