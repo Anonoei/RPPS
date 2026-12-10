@@ -138,7 +138,7 @@ class _Spectrum:
     def bin_hz(self):
         return self.Fs/self.nfft
 
-    @property
+    @functools.cached_property
     def freq(self):
         return (np.arange(self.nfft) - self.nfft//2)*self.bin_hz
 
