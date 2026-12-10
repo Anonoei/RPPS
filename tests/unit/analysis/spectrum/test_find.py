@@ -234,3 +234,25 @@ def test_a_floor_over_a_narrow_usable_band():
     A = np.r_[np.ones(32), np.full(32, 10.0)]
     floor = _Floor(A, 21, 44, 64).first()
     assert len(floor) == 64 and np.all(np.isfinite(floor))
+
+def _bursty(seed, duty, spectrum):
+    """A carrier with this spectrum on for `duty` of a capture, from its middle"""
+    Fs, N = 20e6, 1 << 21
+    rng = np.random.default_rng(seed)
+    x = psd_noise(rng, N, Fs, lambda f: 1 + 0*f)
+    y = psd_noise(rng, N, Fs, spectrum)
+    on = (np.arange(N) >= N//2) & (np.arange(N) < N//2 + int(duty*N))
+    return (x + y*on).astype(np.complex64), Fs
+
+def test_a_burst_too_weak_over_the_whole_capture_to_stand_alone_is_found_and_timed():
+    x, Fs = _bursty(3, 0.05, lambda f: 10*rc(f - 2e6, 200e3)) # (its mean over the capture is under the threshold)
+    sv = [s for s in rp.analysis.survey(x, Fs, baud=False) if abs(s.mid - 2e6) < 1e5]
+    assert len(sv) == 1 and sv[0].bursts
+    T = len(x)/Fs
+    t0, t1 = sv[0].bursts[0]
+    assert abs(t0 - 0.5*T) < 0.02*T and abs(t1 - 0.55*T) < 0.02*T
+
+def test_a_box_steady_on_a_burst_has_its_bursts():
+    x, Fs = _bursty(4, 0.1, lambda f: 30*rc(f - 2e6, 200e3) + 90*rc(f - 2e6, 40e3))
+    sv = [s for s in rp.analysis.survey(x, Fs, baud=False) if abs(s.mid - 2e6) < 1e5]
+    assert len(sv) >= 2 and all(s.bursts for s in sv)

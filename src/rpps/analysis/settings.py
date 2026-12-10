@@ -264,6 +264,10 @@ class read: # rpps.analysis.spectrum.boxes.read
                        # of it or more (a comb flush beside a carrier)
     COARSE = (4, 16)   # a region is read again with the line's smoothing this many times wider (weak wide carriers; the step
                        # follows the noise left), what it finds where no finer reading found a thing added
+    BURSTY = 4.0       # a span's frames' band power varies this many times what a continuous signal's does (var / mean^2 over 2 / dof):
+                       # timed on the shorter frames (bursts: median 16-50; continuous signals: 0.3)
+    BURST_FRAMES = 8   # a Finder's span too weak over all its frames to stand alone is timed as bursts on this many frames or more (the tail of a
+                       # burst gone is a box of a few frames, and a new id)
     CUT_FAR = 4        # (the far erosion over this many times the near)
     CLIP = 0.2         # a thing at an end of the spectrum has one side to show: it falls over this much of the thing's
                        # width or more is a hump (a filter's skirt, a band edge's ripple), not a carrier clipped (carriers there

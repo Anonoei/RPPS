@@ -552,6 +552,8 @@ def _box(c, e0, e1, local, over, min_snr, line=None):
     b0 = int(np.clip(np.floor(e0 + 0.5), 0, c.nfft - 1))
     b1 = int(np.clip(np.ceil(e1 + 0.5), b0 + 1, c.nfft))
     on_k, bursts_k, duty_k = _on(c, b0, b1, local)
+    if bursts_k is None and over is not None and over.bursts: # (steady over what it stands on, which is on part of the time: on when it is)
+        on_k, bursts_k, duty_k = over.frames, over.bursts, over.duty
     sel = on_k if on_k is not None else slice(None)
     bp = c.band(b0, b1)[sel]
     m = max(1, int(bp.sum()**2/max(np.sum(bp**2), 1e-30)))
@@ -576,7 +578,7 @@ def _box(c, e0, e1, local, over, min_snr, line=None):
                 peak_freq=float(c.freq[b0 + int(np.argmax(band))]), duty=duty_k, resolved=(e1 - e0) >= c.min_across,
                 Fs=c.Fs, cf=c.cf, bin_hz=c.bin_hz, clipped=e0 <= a_use + d + 1 or e1 >= b_use - d - 1)
     sg.line = bool(line)
-    sg.bursts = bursts_k
+    sg.bursts, sg.frames = bursts_k, on_k
     sg.over = over
     if over is not None and not sg.line:
         over.holds = (over.holds or 0) + 1

@@ -267,6 +267,12 @@ what to use instead.
   process them. `rpps survey` lists them after the signals.
 
 ### Changed
+- The survey times bursts it used to call continuous. A box whose frames' band power varies far more than a continuous signal's
+  (`settings.read.BURSTY`) is gated into bursts however weak its mean is over the capture (a 5% duty burst at 10x the
+  noise was dropped: its mean over the capture did not pass the detector) and timed on frames shorter than its bursts when
+  they are shorter than one; a box steady over a box that is on part of the time is on when it is (it was measured over
+  the whole capture: too weak to pass, or called continuous). A Finder times such bursts too (a 25% duty carrier of 4 frames a
+  burst was steady in every step), on `settings.read.BURST_FRAMES` frames or more.
 - Identify names NR downlink on a survey that only sees a fragment of it: a profile whose param says `"reach": true` (the carrier
   offsets its cell search covers: `lte/downlink` and `nr/downlink` `span`) is run again, found no sync, with it as wide as its channel
   leaves room about the box (`settings.framed.REACH`, 500 kHz at most). `bench_ident` NR: unnamed in 17.8 s, named in 7 s.
