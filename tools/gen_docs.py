@@ -84,6 +84,11 @@ def docstring(path):
     return ast.get_docstring(ast.parse(path.read_text())) or ""
 
 
+def named(name):
+    """Front matter titling a package's page: with none, the site capitalizes the file's name ("Ui", "Rpps")"""
+    return f"---\ntitle: {name}\n---\n\n"
+
+
 def api_pages(docs=DOCS):
     tops = {p.name: p for p in packages()}
     missing = set(tops) - set(ORDER)
@@ -95,10 +100,10 @@ def api_pages(docs=DOCS):
         old.unlink()
     rows = ["| Package | What it is |", "|---|---|", f"| [rpps](rpps.md) | {first_line(docstring(SRC / '__init__.py'))} |"]
     root = ["::: rpps\n    options:\n      members: false"] + [f"::: {m}" for m in ROOT_EXTRA]
-    (out / "rpps.md").write_text("\n\n".join(root) + "\n")
+    (out / "rpps.md").write_text(named("rpps") + "\n\n".join(root) + "\n")
     for name in ORDER:
         pkg = tops[name]
-        (out / f"{name}.md").write_text("\n\n".join(block(pkg)) + "\n")
+        (out / f"{name}.md").write_text(named(name) + "\n\n".join(block(pkg)) + "\n")
         rows.append(f"| [rpps.{name}]({name}.md) | {first_line(docstring(pkg / '__init__.py'))} |")
     with shipped(): # (importing rpps registers the step kinds)
         from rpps.profile import steps
