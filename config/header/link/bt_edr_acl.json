@@ -7,7 +7,7 @@
     "It follows the synchronization sequence; the length is in the header, so no length is tried"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.6.2, 7.1",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "uap": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the master's UAP (the CRC's start)"}
   },

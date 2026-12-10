@@ -6,7 +6,7 @@
     "the talkgroup and the source unit), the manufacturer ID, and the 56 bits of arguments, 72 bits a frame"
   ],
   "ref": "TIA-102.BAAA-A 5.5, Figure 5-6; TIA-102.AABF-B",
-  "tags": ["p25"],
+  "tags": ["p25-phase1"],
   "order": "msb",
   "fields": [{"name": "lcf", "bits": 8}, {"name": "mfid", "bits": 8}, {"name": "args", "type": "bytes", "bytes": 7}],
   "payload": "0",

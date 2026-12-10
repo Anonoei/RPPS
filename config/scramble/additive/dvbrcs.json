@@ -1,0 +1,10 @@
+{
+  "type": "additive",
+  "comment": [
+    "DVB-RCS return link energy dispersal 1 + x^14 + x^15 from 100101010000000 (the DVB-S sequence), restarted for",
+    "every burst at the first bit after the preamble"
+  ],
+  "ref": "ETSI EN 301 790 V1.5.1 6.3",
+  "tags": ["dvb-rcs"],
+  "sequence": "dvb_energy"
+}

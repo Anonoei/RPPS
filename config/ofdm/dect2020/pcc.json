@@ -1,0 +1,42 @@
+{
+  "comment": [
+    "DECT-2020 NR packet at subcarrier scaling 1 and Fourier scaling 1 (27 kHz subcarriers, 64-point DFT at 1.728",
+    "MS/s, 56 occupied carriers, DC empty): symbol 0 the synchronization training field, then the data field's",
+    "symbols, of which this map reads the Physical Control Channel, its 98 resource elements:",
+    "symbol 1 (the carriers the demodulation reference signal leaves) and symbol 2, in order of carrier (ETSI TS 103",
+    "636-3 5.2.4: for this size the interleaving matrix selects all that is left, so the order is the sorted one).",
+    "The Physical Data Channel's cells are reserved here. The STF is 7 repetitions of a 16-sample sequence (14",
+    "carriers, every fourth) each signed by the cover sequence (6.3.7), its prefix 3/4 of a symbol (48 samples), sent",
+    "at twice the amplitude so it has the power of the others;",
+    "the DRS pilots sit on every fourth carrier, shifted by two on every second sending, in symbols 1, 6, 11...",
+    "Not validated against a real DECT-2020 signal: written from the text of the specification"
+  ],
+  "ref": "ETSI TS 103 636-3 V1.5.1 4.3, 5.2, 6.3.5-6.3.7",
+  "tags": ["dect-2020"],
+  "n_fft": 64,
+  "cp": 8,
+  "cps": [48],
+  "covers": [{"block": 16, "signs": [1, -1, 1, 1, -1, -1, -1]}],
+  "carriers": {"from": -28, "to": 28},
+  "null": [0],
+  "head": 11,
+  "period": 10,
+  "cells": [
+    {"role": "reserved"},
+    {"role": "data", "symbols": [1, 2]},
+    {
+      "role": "reserved",
+      "symbols": 0,
+      "carriers": [-28, -24, -20, -16, -12, -8, -4, 4, 8, 12, 16, 20, 24, 28],
+      "phases": [1, 5, 1, 1, 5, 1, 1, 5, 1, 1, 1, 5, 5, 5],
+      "order": 8,
+      "boost": 2
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 1, "to": 21, "step": 5},
+      "where": "((l - 1) % 5 == 0) & (i % 4 == 2*(((l - 1)//5) % 2))",
+      "values": [1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, 1, 1, 1]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "type": "link",
+  "comment": [
+    "GBAS VDB burst, the start of the scrambled data (3.6.3.3.1, 3.6.3.3.2):",
+    "the station slot identifier (A to H as 0 to 7) and the transmission length (the bits of the message block and its",
+    "48-bit application FEC), each sent least significant bit first, then the message block.",
+    "The training sequence FEC (3.6.3.3.3) is the code's. Checked against Annex 10 Vol I Table D-7."
+  ],
+  "ref": "ICAO Annex 10 Vol I Appendix B 3.6.3.3",
+  "tags": ["gbas"],
+  "order": "lsb",
+  "params": {"bytes": {"default": 61, "comment": "bytes of the message block"}},
+  "fields": [{"name": "ssid", "bits": 3}, {"name": "length", "bits": 17, "tx": "bits + 48"}],
+  "payload": {"expr": "8*bytes"}
+}

@@ -1,0 +1,43 @@
+{
+  "type": "turbo",
+  "comment": [
+    "VDES terrestrial turbo code at rate 1/2 (Puncturing pattern 6):",
+    "the 3GPP2 constituent codes (feedback 1 + D^2 + D^3, outputs 1 + D + D^3 and 1 + D + D^2 + D^3), the CCSDS-style",
+    "interleaver with the link's primes, every other parity bit of each encoder, the six termination periods punctured",
+    "by Table 6 (6: 12 bits, 6a: 10 bits). Link ID 11 (25 kHz, k = 432), 14 (50 kHz, k = 896) and 17 (100 kHz, k =",
+    "1872) Not validated against a real VDES signal."
+  ],
+  "ref": "Rec. ITU-R M.2092-2 A2-1.2.4 (Tables 4, 5, 6)",
+  "tags": ["vdes"],
+  "params": {
+    "k": {"default": 432},
+    "k1": {"default": 2},
+    "k2": {"default": 216},
+    "p": {"default": [127, 191, 241, 5, 83, 109, 107, 179]},
+    "ending": {
+      "default": "6a",
+      "choices": {
+        "6": {"tail": [["0a:0", "1a:0"], ["0a:1", "1a:1"], ["0a:2", "1a:2"], ["0b:0", "1b:0"], ["0b:1", "1b:1"], ["0b:2", "1b:2"]]},
+        "6a": {"tail": [["0a:0", "1a:0"], ["0a:1", "1a:1"], ["0a:2"], ["0b:0", "1b:0"], ["0b:1", "1b:1"], ["0b:2"]]}
+      },
+      "comment": "the termination's puncturing (Table 6): 6 (12 bits) or 6a (10 bits)"
+    },
+    "pad": {
+      "default": 0,
+      "comment": "zero bits after the termination (Table 8: 30 for Link ID 14), scrambled with the rest"
+    }
+  },
+  "length": {"param": "k"},
+  "g0": "0o13",
+  "constraint": 4,
+  "forward": {"1": "0o15", "2": "0o17"},
+  "interleave": {
+    "name": "block/vdes_turbo",
+    "args": {"k": {"param": "k"}, "k1": {"param": "k1"}, "k2": {"param": "k2"}, "p": {"param": "p"}}
+  },
+  "outputs": [["0a", "1a"], ["0a", "1b"]],
+  "tail": {"param": "ending.tail"},
+  "iters": 10,
+  "scale": 0.75,
+  "pad": {"param": "pad"}
+}

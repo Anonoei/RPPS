@@ -7,7 +7,7 @@
     "with no CRC the header's own TYPE and the payload's length field (`valid`) are what says which"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.4, 6.5.4.2, 6.6.2, 7.1",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "uap": {
       "default": 0,

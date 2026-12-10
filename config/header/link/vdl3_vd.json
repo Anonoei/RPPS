@@ -1,0 +1,12 @@
+{
+  "type": "link",
+  "comment": [
+    "VDL Mode 3 V/D burst content: the 12-bit header (its fields are in the Manual on VDL Mode 3, not read) and 62",
+    "bytes of user data (RS input). Not validated against a real VDL Mode 3 signal."
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4.3",
+  "tags": ["vdl3"],
+  "order": "msb",
+  "fields": [{"name": "header", "bits": 12}],
+  "payload": 496
+}

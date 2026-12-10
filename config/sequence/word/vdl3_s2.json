@@ -1,0 +1,12 @@
+{
+  "type": "word",
+  "comment": [
+    "VDL Mode 3 V/D burst training sequence S2: 16 D8PSK symbols as the 48 data bits (3 per symbol) the differential",
+    "encoder takes. Not validated against a real VDL Mode 3 signal."
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4",
+  "tags": ["vdl3"],
+  "word": "0x1DA10A95E3AF",
+  "bits": 48,
+  "order": "msb"
+}

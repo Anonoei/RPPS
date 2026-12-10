@@ -1,0 +1,12 @@
+{
+  "type": "word",
+  "comment": [
+    "VDL Mode 3 M downlink burst sequence S1: 16 D8PSK symbols as the 48 data bits (3 per symbol) the differential",
+    "encoder takes. Not validated against a real VDL Mode 3 signal."
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4",
+  "tags": ["vdl3"],
+  "word": "0x1C958399F565",
+  "bits": 48,
+  "order": "msb"
+}

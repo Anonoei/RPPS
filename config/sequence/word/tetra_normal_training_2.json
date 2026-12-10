@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "TETRA normal training sequence 2, p1..p22 (pi/4-DQPSK), p1 first: two half-slot channels (STCH, SCH/HD)",
+  "ref": "ETSI EN 300 392-2 9.4.4.3.2",
+  "tags": ["tetra"],
+  "word": "0x1e90de",
+  "bits": 22,
+  "order": "msb"
+}

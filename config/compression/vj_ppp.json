@@ -8,7 +8,7 @@
     "a link whose packets were captured before the checksum was made needs it off)"
   ],
   "ref": "RFC 1144, RFC 1332",
-  "tags": ["ppp", "tcp-ip"],
+  "tags": ["ppp"],
   "params": {
     "contexts": {"default": 16, "type": "int", "min": 1, "max": 256},
     "verify": {"default": 1, "choices": [0, 1]}

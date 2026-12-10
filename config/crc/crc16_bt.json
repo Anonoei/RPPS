@@ -7,7 +7,7 @@
     "09 gives 6d d2 (each byte sent least significant bit first)"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 7.1.2, Vol 2 Part G 5",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {"init": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the UAP"}},
   "width": 16,
   "poly": "0x1021",

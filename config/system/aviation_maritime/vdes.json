@@ -1,0 +1,18 @@
+{
+  "comment": [
+    "VDES terrestrial (VDE-TER): what the identifier matches a measured signal against (pi/4-QPSK, 19.2 / 38.4 / 76.8",
+    "kBd in 25 / 50 / 100 kHz, one burst a slot, maritime VHF);",
+    "received with the vdes/ter_11, ter_14 and ter_17 profiles. Not validated against a real VDES signal."
+  ],
+  "ref": "Rec. ITU-R M.2092-2",
+  "tags": ["vdes"],
+  "title": "VDES terrestrial",
+  "profile": "vdes/ter_11",
+  "features": {
+    "modulation": ["pi4qpsk", "qpsk"],
+    "baud": [19200.0, 38400.0, 76800.0],
+    "burst": true,
+    "bandwidth": [25000.0, 50000.0, 100000.0],
+    "frequency": [[156000000.0, 163000000.0]]
+  }
+}

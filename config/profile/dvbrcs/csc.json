@@ -1,0 +1,55 @@
+{
+  "extends": "dvbrcs/return",
+  "comment": [
+    "DVB-RCS common signalling channel (CSC) burst (ETSI EN 301 790 V1.5.1 6.2.3, Table 1):",
+    "the terminal's logon burst, the 112 bits of capabilities, MAC address, route ID, protocol version and burst type",
+    "with their CRC-16 of the randomized bits (mandatory on turbo coded CSC bursts), 16 bytes, coded and shaped as",
+    "dvbrcs/return. The CRC and the randomizer are undone together (their combined sequence:",
+    "sequence/recurrence/dvbrcs_csc_dispersal). Out come the fields (the capability fields' bits are numbered from the",
+    "least significant, Tables 2, 3 and 5; not split here), the CRC checked.",
+    "Transmitting, a call's `fields={\"packet\": {...}}` (a CSC burst of zeros with the burst type 1 and the version",
+    "1.5 without) NOT VALIDATED against a real DVB-RCS return link"
+  ],
+  "params": {"bytes": {"default": 16}},
+  "steps": {"scramble": {"name": "additive/dvbrcs_csc"}, "packet": {"name": "dvbrcs_csc", "args": null}},
+  "controls": {
+    "packet": {
+      "on": "tx",
+      "frame": "call",
+      "default": {
+        "capability_a": 0,
+        "mac": 0,
+        "route_id": 0,
+        "capability_b": 0,
+        "version": 2,
+        "capability_c": 0,
+        "reserved": 0,
+        "burst_type": 1
+      },
+      "drive": {
+        "packet": {
+          "capability_a": "capability_a",
+          "mac": "mac",
+          "route_id": "route_id",
+          "capability_b": "capability_b",
+          "version": "version",
+          "capability_c": "capability_c",
+          "reserved": "reserved",
+          "burst_type": "burst_type"
+        }
+      }
+    }
+  },
+  "loopback": {
+    "bits": 0,
+    "frames": 3,
+    "fields": {
+      "capability_a": 1193046,
+      "mac": 1250999896491,
+      "route_id": 48879,
+      "capability_b": 19,
+      "version": 2,
+      "capability_c": 165
+    }
+  }
+}

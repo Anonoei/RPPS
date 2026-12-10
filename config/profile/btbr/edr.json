@@ -14,7 +14,7 @@
     "The capture is one channel at `sps` samples per symbol (4 MS/s: 4)"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part A 3.2, Part B 6.1.2, 6.6",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol (4 MS/s: 4)"},
     "mod": {"default": 2, "type": "int", "choices": [2, 3], "comment": "2: pi/4-DQPSK (2 Mb/s), 3: 8DPSK (3 Mb/s)"},

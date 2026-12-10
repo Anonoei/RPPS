@@ -1,0 +1,10 @@
+{
+  "type": "additive",
+  "comment": [
+    "VDES bit scrambler 1 + x^-14 + x^-15, started from 100101010000000 for every packet (the DVB energy dispersal",
+    "sequence), the first output bit on the first bit Not validated against a real VDES signal."
+  ],
+  "ref": "Rec. ITU-R M.2092-2 A2-1.2.6, Fig. 9",
+  "tags": ["vdes"],
+  "sequence": "dvb_energy"
+}

@@ -1,0 +1,10 @@
+{
+  "type": "additive",
+  "comment": [
+    "DECT-2020 NR Physical Control Channel scrambling (ETSI TS 103 636-3 7.5.4):",
+    "the length-31 Gold sequence of 6.2 (the one LTE uses) started with c_init = 0x44454354, the ASCII of \"DECT\""
+  ],
+  "ref": "ETSI TS 103 636-3 V1.5.1 6.2, 7.5.4",
+  "tags": ["dect-2020"],
+  "sequence": {"name": "lte_gold", "args": {"c_init": 1145389908}}
+}

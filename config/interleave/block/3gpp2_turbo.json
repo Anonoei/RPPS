@@ -6,7 +6,7 @@
     "block length or more skipped). The two block lengths EN 302 583 gives a table for"
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.3.3, tables 5.4, 5.5",
-  "tags": ["3gpp2", "dvb-sh"],
+  "tags": ["cdma2000", "dvb-sh"],
   "params": {
     "length": {
       "default": 12282,

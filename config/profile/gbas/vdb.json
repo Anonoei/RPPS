@@ -1,0 +1,84 @@
+{
+  "comment": [
+    "GBAS VHF data broadcast (VDB), ICAO Annex 10 Vol I Appendix B 3.6:",
+    "D8PSK at 10 500 symbols/s (31.5 kbit/s), 25 kHz channels in 108-117.975 MHz, a burst a time slot (8 slots of 62.5",
+    "ms in 500 ms frames). A burst is 15 bits of ramp-up, the 48-bit synchronization field, then the scrambled data:",
+    "the station slot identifier, the transmission length, the (25,20) training sequence FEC, the message block(s)",
+    "(header, message, CRC-32Q) and the Reed-Solomon (255,249) application FEC, scrambled with 1 + x + x^15, three",
+    "bits a symbol as phase changes (Table B-58) shaped by a raised cosine of alpha 0.6 (split here into a root raised",
+    "cosine each side: assumed). Received burst by burst: the burst is cut, the synchronization field found by its",
+    "waveform (it gives the carrier phase and offset and places the symbols), then the differential decoder and the",
+    "map, the descrambler, the FEC; out come the message block (identifier, GBAS ID, type, length, the message and",
+    "whether its CRC is right). The message's own fields are not split out.",
+    "`bytes` is the message block's length in bytes (header and CRC included;",
+    "a Type 1 message with four satellites is 61): the profile reads one length, as the transmission length is not yet",
+    "read from the burst (one profile for each of the lengths a station uses).",
+    "Checked against the standard's example (Table D-7: scrambler, symbol phases, FEC, CRC);",
+    "the RF side (the filter split, ramps) is not."
+  ],
+  "ref": "ICAO Annex 10 Vol I Appendix B 3.6.2, 3.6.3; Attachment D 7.15",
+  "tags": ["gbas"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per symbol"},
+    "bytes": {
+      "default": 61,
+      "type": "int",
+      "min": 12,
+      "max": 222,
+      "identify": false,
+      "comment": "bytes of the message block: header, message and CRC (a Type 1 message of four satellites: 61)"
+    }
+  },
+  "requires": {"baud": "10500", "Fs": "baud*sps", "bw": "25e3", "min_samples": "Fs*0.07"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "1.0*10500"}, "transition": {"expr": "0.4*10500"}, "atten_db": 40},
+    {"sync": "burst", "factor": 5.0, "win": 8, "min_s": 0.004, "max_s": 0.065, "gap_s": 0.004, "lead": 64, "tail": 4},
+    {"sync": "preamble", "id": "sync_wave", "name": "sync_wave", "sequence": "gbas_sync", "gate": 0.2, "correct": true},
+    {"wave": "shape", "pulse": "rrc/0p60", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "sync_wave"},
+    {"symbol": "differential"},
+    {"symbol": "constellation", "name": "psk/8psk", "mapping": "bluetooth"},
+    {
+      "sync": "delimit",
+      "id": "sync",
+      "sequence": "gbas_sync",
+      "errors": 6,
+      "keep": true,
+      "length": {"expr": "73 + 8*bytes"}
+    },
+    {"code": "marker", "id": "start", "sequence": "gbas_sync", "length": {"expr": "73 + 8*bytes"}},
+    {"code": "scramble", "id": "scramble", "name": "additive/vdl_pn15"},
+    {"code": "interleave", "id": "order", "name": "block/gbas_out", "args": {"bytes": {"param": "bytes"}}},
+    {"code": "block", "id": "fec", "name": "concat/gbas_burst", "args": {"bytes": {"param": "bytes"}}},
+    {"code": "interleave", "id": "bytes", "name": "block/gbas_bytes", "args": {"bytes": {"param": "bytes"}}},
+    {"link": "header", "id": "train", "name": "gbas_train", "args": {"bytes": {"param": "bytes"}}},
+    {"link": "header", "id": "packet", "name": "gbas_block", "args": {"bytes": {"param": "bytes"}}}
+  ],
+  "controls": {
+    "sync": {
+      "drive": {
+        "start": {"frame": "frame"},
+        "scramble": {"frame": "frame"},
+        "order": {"frame": "frame"},
+        "fec": {"frame": "frame"},
+        "bytes": {"frame": "frame"},
+        "train": {"frame": "frame"},
+        "packet": {"frame": "frame"}
+      }
+    },
+    "packet": {
+      "on": "tx",
+      "frame": "call",
+      "default": {"block_id": 170, "gbas_id": 0, "type": 1},
+      "drive": {"packet": {"block_id": "block_id", "gbas_id": "gbas_id", "type": "type"}}
+    },
+    "train": {
+      "on": "tx",
+      "frame": "call",
+      "frame_step": "train",
+      "default": {"ssid": 0},
+      "drive": {"train": {"ssid": "ssid"}}
+    }
+  },
+  "loopback": {"bits": 408, "frames": 3}
+}

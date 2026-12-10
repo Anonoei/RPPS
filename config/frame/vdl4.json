@@ -1,0 +1,13 @@
+{
+  "extends": "hdlc",
+  "comment": [
+    "VDL Mode 4 burst frames: flags 0x7E, bit stuffing after five ones, the bytes sent least significant bit first,",
+    "and a 16-bit FCS. The FCS is ASSUMED the HDLC X.25 one (ISO 13239), as the ETSI text names a CRC without its",
+    "polynomial; the source address (27 bits), burst id, information and slot reservation are not split into fields",
+    "(ICAO Doc 9816 not read), so out come the bytes between the flags without the FCS.",
+    "NOT VALIDATED against a real VDL Mode 4 signal"
+  ],
+  "ref": "ETSI EN 302 842-1 6.2.13; ICAO Doc 9816 (not read)",
+  "tags": ["vdl4", "hdlc"],
+  "min_bytes": 6
+}

@@ -6,7 +6,7 @@
     "25"
   ],
   "ref": "TIA-102.BAAA-A Table 7-4",
-  "tags": ["p25"],
+  "tags": ["p25-phase1"],
   "symbol": 2,
   "map": "to",
   "perm": {"n": 98, "each": "[0, 26, 50, 74][(i % 8)//2] + 2*(i//8) + i % 2 if i < 96 else i - 72"}

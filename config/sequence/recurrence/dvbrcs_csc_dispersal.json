@@ -1,0 +1,20 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "DVB-RCS CSC burst energy dispersal as one 128-bit word, repeated: the first 112 bits of the 1 + x^14 + x^15",
+    "sequence (from 100101010000000), then the CRC-16 of those 112 bits.",
+    "The standard randomizes the data and then appends the CRC of the randomized bits;",
+    "the CRC (zero start, no final xor) is linear, so the CRC field is the plain data's CRC XOR this tail, and XORing",
+    "the whole 128 bits turns a received burst into the plain data and its CRC (a register of 128 bits that only",
+    "repeats)"
+  ],
+  "ref": "ETSI EN 301 790 V1.5.1 6.3, 6.4.1",
+  "tags": ["dvb-rcs"],
+  "sequences": [
+    {
+      "length": 128,
+      "taps": [0],
+      "init": [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+    }
+  ]
+}

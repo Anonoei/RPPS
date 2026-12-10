@@ -1,11 +1,13 @@
 {
   "comment": [
     "Link 16 (JTIDS/MIDS): what the identifier matches a measured signal against (MSK chips at 5 Mchip/s in pulses",
-    "that hop over 51 carriers 3 MHz apart in 960-1215 MHz, in 7.8125 ms time slots); recognised by its features only:",
-    "the hop pattern and the message security are keyed, so no profile receives it.",
-    "rpps.analysis.spectrum.hopping measures the hops (dwell, set, spacing)"
+    "that hop over 51 carriers 3 MHz apart in 960-1215 MHz, in 7.8125 ms time slots).",
+    "link16/pulse reads its dehopped symbols with the user's own cover and its ASSUMED structure:",
+    "not validated against the standard or a real signal; the hop pattern and the message security are keyed, so the",
+    "identifier never decodes it"
   ],
   "ref": "MIL-STD-6016, STANAG 5516",
+  "tags": ["link16"],
   "title": "Link 16",
   "features": {
     "modulation": ["msk"],

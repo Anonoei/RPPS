@@ -1,93 +1,208 @@
 {
   "comment": [
     "The tags a definition can carry (\"tags\": [...]): the standards and systems that use it.",
-    "A tag is listed here before it is used (tests check it);",
-    "`python -m rpps ls --tag <tag>` lists what carries one, `rp.tagged(tag)` in code"
+    "A tag is listed here before it is used (tests check it). A tag may be `in` others (\"in\": [\"wifi\"]):",
+    "an umbrella stands for all that is in it, `python -m rpps ls --tag wifi`, `rp.tagged(\"wifi\")`, `--tags wifi`",
+    "narrowing a blind search; put a tag on a definition for the most specific standard it belongs to, and the",
+    "umbrellas follow. A tag earns its place by grouping several definitions across resources or by narrowing a",
+    "search: one definition alone (a scrambler) is untagged and tried always.",
+    "`python -m rpps ls --tags` shows the tree"
   ],
   "tags": {
-    "3gpp2": {"comment": "3GPP2 (cdma2000) channel coding", "ref": "3GPP2 C.S0002"},
-    "umts": {"comment": "3GPP UMTS (WCDMA) FDD", "ref": "3GPP TS 25.211"},
-    "cdma2000": {"comment": "3GPP2 cdma2000 (CDMA 1x)", "ref": "3GPP2 C.S0002-E"},
-    "3gpp-umts": {"comment": "3GPP UMTS (WCDMA) channel coding", "ref": "3GPP TS 25.212"},
-    "acars": {"comment": "VHF ACARS aircraft datalink", "ref": "ARINC 618"},
-    "adsb": {"comment": "ADS-B / Mode S extended squitter, 1090 MHz", "ref": "ICAO Annex 10 Vol IV, RTCA DO-260"},
-    "ais": {"comment": "Automatic Identification System (maritime VHF)", "ref": "ITU-R M.1371"},
-    "atsc": {"comment": "ATSC 1.0 8VSB digital television", "ref": "ATSC A/53"},
-    "ax.25": {"comment": "AX.25 amateur packet radio", "ref": "AX.25 v2.2"},
-    "ble": {"comment": "Bluetooth Low Energy", "ref": "Bluetooth Core Vol 6"},
-    "template": {
-      "comment": "Working starting points for new profiles (rpps new --template)",
-      "ref": "docs/contributing.md"
+    "3gpp": {"comment": "3GPP mobile networks", "in": ["cellular"]},
+    "acars": {"comment": "VHF ACARS aircraft datalink", "ref": "ARINC 618", "in": ["aviation"]},
+    "adsb": {
+      "comment": "ADS-B / Mode S extended squitter, 1090 MHz",
+      "ref": "ICAO Annex 10 Vol IV, RTCA DO-260",
+      "in": ["aviation"]
     },
-    "bluetooth": {"comment": "Bluetooth BR/EDR (classic)", "ref": "Bluetooth Core Vol 2"},
-    "ccsds": {"comment": "CCSDS space data link and channel coding", "ref": "CCSDS 131.0-B"},
-    "dab": {"comment": "Digital Audio Broadcasting", "ref": "ETSI EN 300 401"},
-    "dmr": {"comment": "Digital Mobile Radio", "ref": "ETSI TS 102 361-1"},
-    "zwave": {"comment": "Z-Wave sub-GHz mesh", "ref": "ITU-T G.9959"},
-    "wmbus": {"comment": "Wireless M-Bus, metering", "ref": "EN 13757-4"},
-    "ysf": {"comment": "Yaesu System Fusion C4FM digital voice", "ref": "g4klx MMDVMHost"},
-    "nxdn": {"comment": "NXDN narrowband digital land mobile radio", "ref": "NXDN TS 1-A"},
-    "dpmr": {"comment": "Digital private mobile radio (6.25 kHz FDMA)", "ref": "ETSI TS 102 658"},
-    "uat": {"comment": "Universal Access Transceiver, 978 MHz", "ref": "RTCA DO-282"},
-    "dstar": {"comment": "D-STAR digital voice and data (JARL)", "ref": "JARL STD 7.0"},
-    "drm": {"comment": "Digital Radio Mondiale", "ref": "ETSI ES 201 980"},
-    "dvb-rcs": {"comment": "DVB-RCS interactive satellite return link, first generation", "ref": "EN 301 790"},
+    "ais": {"comment": "Automatic Identification System (maritime VHF)", "ref": "ITU-R M.1371", "in": ["maritime"]},
+    "amateur": {"comment": "Amateur radio modes"},
+    "atsc": {"comment": "ATSC 1.0 8VSB digital television", "ref": "ATSC A/53", "in": ["broadcast"]},
+    "aviation": {"comment": "Aircraft and air traffic links: data links, surveillance, navigation aids"},
+    "ax.25": {"comment": "AX.25 amateur packet radio", "ref": "AX.25 v2.2", "in": ["amateur"]},
+    "ble": {"comment": "Bluetooth Low Energy", "ref": "Bluetooth Core Vol 6", "in": ["bluetooth"]},
+    "bluetooth": {"comment": "Bluetooth, classic and low energy", "in": ["short-range"]},
+    "bluetooth-classic": {
+      "comment": "Bluetooth BR/EDR (classic)",
+      "ref": "Bluetooth Core Specification",
+      "in": ["bluetooth"]
+    },
+    "broadcast": {"comment": "Broadcast radio and television"},
+    "ccsds": {"comment": "CCSDS space data link and channel coding", "ref": "CCSDS 131.0-B", "in": ["satellite"]},
+    "cdma2000": {"comment": "3GPP2 cdma2000 (CDMA 1x)", "ref": "3GPP2 C.S0002-E", "in": ["cellular"]},
+    "cellular": {"comment": "Cellular networks, every generation"},
+    "dab": {"comment": "Digital Audio Broadcasting", "ref": "ETSI EN 300 401", "in": ["broadcast"]},
+    "dect": {"comment": "DECT, the first generation and DECT-2020 NR", "in": ["short-range"]},
+    "dect-2020": {"comment": "DECT-2020 NR (new radio) packets", "ref": "ETSI TS 103 636", "in": ["dect"]},
+    "dect-classic": {
+      "comment": "DECT cordless telephony (the first generation: GAP, voice)",
+      "ref": "ETSI EN 300 175",
+      "in": ["dect"]
+    },
+    "dme": {"comment": "DME and TACAN pulse pairs, 962-1213 MHz", "ref": "ICAO Annex 10 Vol I 3.5", "in": ["aviation"]},
+    "dmr": {"comment": "Digital Mobile Radio", "ref": "ETSI TS 102 361-1", "in": ["land-mobile"]},
+    "dpmr": {
+      "comment": "Digital private mobile radio (6.25 kHz FDMA)",
+      "ref": "ETSI TS 102 658",
+      "in": ["land-mobile"]
+    },
+    "drm": {"comment": "Digital Radio Mondiale", "ref": "ETSI ES 201 980", "in": ["broadcast"]},
+    "dstar": {
+      "comment": "D-STAR digital voice and data (JARL)",
+      "ref": "JARL STD 7.0",
+      "in": ["land-mobile", "amateur"]
+    },
+    "dvb": {"comment": "DVB digital video broadcasting, satellite, terrestrial and return links"},
+    "dvb-rcs": {
+      "comment": "DVB-RCS interactive satellite return link, first generation",
+      "ref": "EN 301 790",
+      "in": ["dvb", "satellite"]
+    },
     "dvb-rcs2": {
       "comment": "DVB-RCS2 interactive satellite: MF-TDMA return link, burst time plan in the forward link",
-      "ref": "EN 301 545-2"
+      "ref": "EN 301 545-2",
+      "in": ["dvb", "satellite"]
     },
-    "sigfox": {"comment": "Sigfox ultra narrow band uplink", "ref": "ETSI TR 103 435"},
-    "tetra": {"comment": "TETRA trunked radio", "ref": "ETSI EN 300 392-2"},
-    "dect": {"comment": "DECT cordless telephony", "ref": "ETSI EN 300 175"},
-    "dvb-s": {"comment": "DVB-S satellite television", "ref": "EN 300 421"},
-    "dvb-s2": {"comment": "DVB-S2 satellite television and data", "ref": "EN 302 307-1"},
-    "dvb-sh": {"comment": "DVB-SH satellite services to handhelds", "ref": "ETSI EN 302 583"},
-    "dvb-t": {"comment": "DVB-T terrestrial television", "ref": "ETSI EN 300 744"},
-    "dvb-t2": {"comment": "DVB-T2 terrestrial television", "ref": "ETSI EN 302 755"},
-    "dvb-s2x": {"comment": "DVB-S2X, the extensions of DVB-S2", "ref": "EN 302 307-2"},
+    "dvb-s": {"comment": "DVB-S satellite television", "ref": "EN 300 421", "in": ["dvb", "satellite"]},
+    "dvb-s2": {"comment": "DVB-S2 satellite television and data", "ref": "EN 302 307-1", "in": ["dvb", "satellite"]},
+    "dvb-s2x": {"comment": "DVB-S2X, the extensions of DVB-S2", "ref": "EN 302 307-2", "in": ["dvb", "satellite"]},
+    "dvb-sh": {
+      "comment": "DVB-SH satellite services to handhelds",
+      "ref": "ETSI EN 302 583",
+      "in": ["dvb", "satellite"]
+    },
+    "dvb-t": {"comment": "DVB-T terrestrial television", "ref": "ETSI EN 300 744", "in": ["dvb", "broadcast"]},
+    "dvb-t2": {"comment": "DVB-T2 terrestrial television", "ref": "ETSI EN 302 755", "in": ["dvb", "broadcast"]},
     "example": {
       "comment": [
         "Made up to show a feature (examples, tests, docs), used by no real system:",
         "loadable by name, never a candidate of the blind tools (identify, survey, solve, the catalogue)"
       ]
     },
-    "ft4": {"comment": "FT4 weak signal mode (WSJT-X)", "ref": "QEX July/August 2020"},
-    "ft8": {"comment": "FT8 weak signal mode (WSJT-X)", "ref": "QEX July/August 2020"},
-    "gps": {"comment": "GPS L1 C/A, L2C and L5", "ref": "IS-GPS-200"},
-    "gsm": {"comment": "GSM", "ref": "3GPP TS 45.004, 45.003"},
-    "hdlc": {"comment": "HDLC framing (ISO 13239) and the links built on it", "ref": "ISO/IEC 13239"},
-    "ieee-802.11a": {"comment": "IEEE 802.11a/g OFDM Wi-Fi", "ref": "IEEE 802.11-2020 17"},
-    "ieee-802.11b": {"comment": "IEEE 802.11b DSSS / CCK Wi-Fi", "ref": "IEEE 802.11-2020 15, 16"},
-    "ieee-802.11ac": {"comment": "IEEE 802.11ac VHT Wi-Fi", "ref": "IEEE 802.11-2020 21"},
-    "ieee-802.11ax": {"comment": "IEEE 802.11ax HE Wi-Fi", "ref": "IEEE 802.11-2020 27"},
-    "ieee-802.11be": {"comment": "IEEE 802.11be EHT Wi-Fi", "ref": "IEEE 802.11be-2024"},
-    "ieee-802.11n": {"comment": "IEEE 802.11n HT Wi-Fi", "ref": "IEEE 802.11-2020 19"},
-    "ieee-802.15.4g": {"comment": "IEEE 802.15.4g smart utility networks (Wi-SUN)", "ref": "IEEE 802.15.4-2020 20"},
-    "ieee-802.15.4": {"comment": "IEEE 802.15.4 (Zigbee) O-QPSK PHY", "ref": "IEEE 802.15.4-2020 12"},
-    "iess-308": {"comment": "Intelsat IESS-308/309 SCPC satellite modems", "ref": "IESS-308, IESS-309"},
+    "ft4": {"comment": "FT4 weak signal mode (WSJT-X)", "ref": "QEX July/August 2020", "in": ["wsjt"]},
+    "ft8": {"comment": "FT8 weak signal mode (WSJT-X)", "ref": "QEX July/August 2020", "in": ["wsjt"]},
+    "gbas": {
+      "comment": "GBAS VHF data broadcast, D8PSK TDMA, 108-117.975 MHz",
+      "ref": "ICAO Annex 10 Vol I Appendix B 3.6",
+      "in": ["aviation"]
+    },
+    "gps": {"comment": "GPS L1 C/A, L2C and L5", "ref": "IS-GPS-200", "in": ["satellite"]},
+    "gsm": {"comment": "GSM", "ref": "3GPP TS 45.004, 45.003", "in": ["3gpp"]},
+    "hdlc": {
+      "comment": "HDLC framing (ISO 13239) and the links built on it",
+      "ref": "ISO/IEC 13239",
+      "in": ["protocol"]
+    },
+    "ieee-802.11a": {"comment": "IEEE 802.11a/g OFDM Wi-Fi", "ref": "IEEE 802.11-2020 17", "in": ["wifi"]},
+    "ieee-802.11ac": {"comment": "IEEE 802.11ac VHT Wi-Fi", "ref": "IEEE 802.11-2020 21", "in": ["wifi"]},
+    "ieee-802.11ax": {"comment": "IEEE 802.11ax HE Wi-Fi", "ref": "IEEE 802.11-2020 27", "in": ["wifi"]},
+    "ieee-802.11b": {"comment": "IEEE 802.11b DSSS / CCK Wi-Fi", "ref": "IEEE 802.11-2020 15, 16", "in": ["wifi"]},
+    "ieee-802.11be": {"comment": "IEEE 802.11be EHT Wi-Fi", "ref": "IEEE 802.11be-2024", "in": ["wifi"]},
+    "ieee-802.11n": {"comment": "IEEE 802.11n HT Wi-Fi", "ref": "IEEE 802.11-2020 19", "in": ["wifi"]},
+    "ieee-802.15.4": {
+      "comment": "IEEE 802.15.4 (Zigbee) O-QPSK PHY",
+      "ref": "IEEE 802.15.4-2020 12",
+      "in": ["short-range"]
+    },
+    "ieee-802.15.4g": {
+      "comment": "IEEE 802.15.4g smart utility networks (Wi-SUN)",
+      "ref": "IEEE 802.15.4-2020 20",
+      "in": ["ieee-802.15.4"]
+    },
+    "iess-308": {
+      "comment": "Intelsat IESS-308/309 SCPC satellite modems",
+      "ref": "IESS-308, IESS-309",
+      "in": ["satellite"]
+    },
     "irig106": {"comment": "IRIG 106 telemetry: PCM/FM, SOQPSK-TG, ARTM CPM", "ref": "IRIG 106-23 Chapter 2"},
-    "imbe": {"comment": "IMBE vocoder frames (P25 phase 1 voice)", "ref": "TIA-102.BABA"},
-    "isdb-t": {"comment": "ISDB-T terrestrial television (13 segments)", "ref": "ARIB STD-B31"},
-    "jt65": {"comment": "JT65 weak signal mode (WSJT-X)", "ref": "QEX May/June 2016"},
-    "lora": {"comment": "LoRa chirp spread spectrum", "ref": "gr-lora_sdr (J. Tapparel, EPFL)"},
-    "lte": {"comment": "LTE", "ref": "3GPP TS 36.211, 36.212"},
-    "milstd188110": {"comment": "HF data modems, serial tone waveforms", "ref": "MIL-STD-188-110B"},
-    "milstd188181": {"comment": "UHF SATCOM 5 and 25 kHz channels", "ref": "MIL-STD-188-181A"},
-    "m17": {"comment": "M17 digital voice and data", "ref": "M17 Protocol Specification"},
-    "morse": {"comment": "International Morse code", "ref": "ITU-R M.1677-1"},
-    "mpeg-ts": {"comment": "MPEG-2 transport stream", "ref": "ISO/IEC 13818-1"},
-    "navtex": {"comment": "NAVTEX maritime safety broadcasts", "ref": "ITU-R M.540"},
-    "nr": {"comment": "5G NR", "ref": "3GPP TS 38.211, 38.212"},
-    "p25": {"comment": "APCO Project 25 phase 1", "ref": "TIA-102.BAAA"},
-    "p25-phase2": {"comment": "APCO Project 25 phase 2 TDMA", "ref": "TIA-102.BBAC"},
+    "isdb-t": {"comment": "ISDB-T terrestrial television (13 segments)", "ref": "ARIB STD-B31", "in": ["broadcast"]},
+    "jt65": {"comment": "JT65 weak signal mode (WSJT-X)", "ref": "QEX May/June 2016", "in": ["wsjt"]},
+    "land-mobile": {"comment": "Land mobile radio: public safety, business and amateur digital voice and data"},
+    "link16": {
+      "comment": "Link 16 (JTIDS/MIDS), 960-1215 MHz: assumed structure, not validated",
+      "ref": "MIL-STD-6016, STANAG 5516",
+      "in": ["aviation"]
+    },
+    "lora": {"comment": "LoRa chirp spread spectrum", "ref": "gr-lora_sdr (J. Tapparel, EPFL)", "in": ["short-range"]},
+    "lte": {"comment": "LTE", "ref": "3GPP TS 36.211, 36.212", "in": ["3gpp"]},
+    "m17": {
+      "comment": "M17 digital voice and data",
+      "ref": "M17 Protocol Specification",
+      "in": ["land-mobile", "amateur"]
+    },
+    "maritime": {"comment": "Ship and shore links"},
+    "milstd188181": {"comment": "UHF SATCOM 5 and 25 kHz channels", "ref": "MIL-STD-188-181A", "in": ["satellite"]},
+    "morse": {"comment": "International Morse code", "ref": "ITU-R M.1677-1", "in": ["amateur"]},
+    "mpeg-ts": {"comment": "MPEG-2 transport stream", "ref": "ISO/IEC 13818-1", "in": ["protocol"]},
+    "navtex": {"comment": "NAVTEX maritime safety broadcasts", "ref": "ITU-R M.540", "in": ["maritime"]},
+    "nr": {"comment": "5G NR", "ref": "3GPP TS 38.211, 38.212", "in": ["3gpp"]},
+    "nxdn": {"comment": "NXDN narrowband digital land mobile radio", "ref": "NXDN TS 1-A", "in": ["land-mobile"]},
+    "p25": {"comment": "APCO Project 25, both phases", "in": ["land-mobile"]},
+    "p25-phase1": {
+      "comment": "APCO Project 25 phase 1 (FDMA, C4FM / CQPSK, IMBE voice)",
+      "ref": "TIA-102",
+      "in": ["p25"]
+    },
+    "p25-phase2": {"comment": "APCO Project 25 phase 2 TDMA", "ref": "TIA-102.BBAC", "in": ["p25"]},
     "pocsag": {"comment": "POCSAG radio paging (ITU-R radio-paging code No. 1)", "ref": "ITU-R M.584-2"},
-    "wspr": {"comment": "WSPR weak signal propagation reporting (WSJT-X)", "ref": "WSJT-X lib/wsprd"},
-    "ppp": {"comment": "The Point-to-Point Protocol and the compression it negotiates", "ref": "RFC 1661, RFC 1962"},
-    "psk31": {"comment": "PSK31 amateur keyboard mode", "ref": "QEX July/August 1999"},
-    "rds": {"comment": "Radio Data System / RBDS on FM broadcast", "ref": "IEC 62106, NRSC-4"},
-    "rtty": {"comment": "Radioteletype (ITA2, start-stop FSK)", "ref": "ITU-T S.1"},
-    "sitor": {"comment": "Maritime narrow-band direct printing (SITOR)", "ref": "ITU-R M.476, M.625"},
-    "tcp-ip": {"comment": "TCP/IP over serial links", "ref": "RFC 791, RFC 793"},
-    "v.35": {"comment": "ITU-T V.35 / V.38 scrambler family", "ref": "ITU-T V.35"}
+    "ppp": {
+      "comment": "The Point-to-Point Protocol, and the TCP/IP header compression used on serial links",
+      "ref": "RFC 1661",
+      "in": ["protocol"]
+    },
+    "protocol": {"comment": "Link and network protocols that ride on many signals"},
+    "psk31": {"comment": "PSK31 amateur keyboard mode", "ref": "QEX July/August 1999", "in": ["amateur"]},
+    "rds": {"comment": "Radio Data System / RBDS on FM broadcast", "ref": "IEC 62106, NRSC-4", "in": ["broadcast"]},
+    "rtty": {"comment": "Radioteletype (ITA2, start-stop FSK)", "ref": "ITU-T S.1", "in": ["amateur"]},
+    "satellite": {"comment": "Satellite links and navigation"},
+    "short-range": {
+      "comment": "Short range and low power networks: metering, home, personal area, long range low power"
+    },
+    "sigfox": {"comment": "Sigfox ultra narrow band uplink", "ref": "ETSI TR 103 435", "in": ["short-range"]},
+    "sitor": {
+      "comment": "Maritime narrow-band direct printing (SITOR)",
+      "ref": "ITU-R M.476, M.625",
+      "in": ["maritime"]
+    },
+    "tacan": {
+      "comment": "TACAN: DME pulse pairs plus bearing, 962-1213 MHz",
+      "ref": "MIL-STD-291C",
+      "in": ["aviation"]
+    },
+    "template": {
+      "comment": "Working starting points for new profiles (rpps new --template)",
+      "ref": "docs/contributing.md"
+    },
+    "tetra": {"comment": "TETRA trunked radio", "ref": "ETSI EN 300 392-2", "in": ["land-mobile"]},
+    "uat": {"comment": "Universal Access Transceiver, 978 MHz", "ref": "RTCA DO-282", "in": ["aviation"]},
+    "umts": {"comment": "3GPP UMTS (WCDMA) FDD", "ref": "3GPP TS 25.211", "in": ["3gpp"]},
+    "vdes": {
+      "comment": [
+        "VHF Data Exchange System, terrestrial (VDE-TER), pi/4-QPSK with turbo coding in the maritime VHF band"
+      ],
+      "ref": "Rec. ITU-R M.2092-2",
+      "in": ["maritime"]
+    },
+    "vdl3": {
+      "comment": "VDL Mode 3, TDMA voice and data link, D8PSK, 118-137 MHz",
+      "ref": "ICAO Annex 10 Vol III 6.4",
+      "in": ["aviation"]
+    },
+    "vdl4": {
+      "comment": "VDL Mode 4, self-organising TDMA data link, 112-137 MHz",
+      "ref": "ETSI EN 302 842-1",
+      "in": ["aviation"]
+    },
+    "wifi": {"comment": "IEEE 802.11 wireless LAN, every PHY"},
+    "wmbus": {"comment": "Wireless M-Bus, metering", "ref": "EN 13757-4", "in": ["short-range"]},
+    "wsjt": {"comment": "WSJT-X weak signal modes", "in": ["amateur"]},
+    "wspr": {"comment": "WSPR weak signal propagation reporting (WSJT-X)", "ref": "WSJT-X lib/wsprd", "in": ["wsjt"]},
+    "ysf": {
+      "comment": "Yaesu System Fusion C4FM digital voice",
+      "ref": "g4klx MMDVMHost",
+      "in": ["land-mobile", "amateur"]
+    },
+    "zwave": {"comment": "Z-Wave sub-GHz mesh", "ref": "ITU-T G.9959", "in": ["short-range"]}
   }
 }

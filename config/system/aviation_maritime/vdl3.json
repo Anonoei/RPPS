@@ -1,0 +1,17 @@
+{
+  "comment": [
+    "VDL Mode 3: what the identifier matches a measured signal against (D8PSK, 10.5 kBd, 25 kHz channels, 118-137 MHz,",
+    "one burst a TDMA slot); received with the vdl3/burst profile. Not validated against a real signal."
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4",
+  "tags": ["vdl3"],
+  "title": "VDL Mode 3",
+  "profile": "vdl3/burst",
+  "features": {
+    "modulation": ["8psk", "d8psk"],
+    "baud": 10500.0,
+    "burst": true,
+    "bandwidth": 25000.0,
+    "frequency": [[118000000.0, 136975000.0]]
+  }
+}

@@ -214,3 +214,33 @@ def test_selected_tags_narrow_what_the_blind_tools_try(monkeypatch):
     finally:
         rp.select_tags(None)
     assert {n for n, _ in candidates()} == every
+
+def test_the_tags_form_a_tree_that_umbrellas_expand():
+    kids = _config.tag_children() # (every umbrella is a tag, and none is in itself)
+    assert "wifi" in kids and "ieee-802.11ax" in kids["wifi"]
+    assert {"ieee-802.11a", "ieee-802.11ax"} <= _config.expand_tags(["wifi"])
+    assert _config.expand_tags(["dme"]) == {"dme"}
+    wifi = _config.tagged("wifi")
+    assert set(_config.tagged("ieee-802.11ax")["profile"]) <= set(wifi["profile"])
+    both = _config.tagged("dme,gbas")
+    assert set(both["profile"]) == set(_config.tagged("dme")["profile"]) | set(_config.tagged("gbas")["profile"])
+    with pytest.raises(ConfigError, match="No tag"):
+        _config.tagged("wifi,no-such-tag-anywhere")
+
+def test_a_narrowed_search_keeps_the_members_of_an_umbrella():
+    with rp.selecting(tags=["wifi"]):
+        names = rp.profile.ls(blind=True)
+    flat = {n for v in names.values() for n in v}
+    assert "ofdm" in {n.split("/")[-1] for n in flat} or any("ieee80211" in k for k in names)
+    assert not any(k.startswith("dvb") for k in names)
+
+def test_a_tag_in_itself_or_a_missing_umbrella_is_refused(tmp_path, config_layer):
+    root = tmp_path/"cfg"
+    root.mkdir()
+    (root/"tags.json").write_text(json.dumps({"tags": {"a": {"comment": "a", "in": ["b"]}, "b": {"comment": "b", "in": ["a"]}}}))
+    config_layer(str(root))
+    with pytest.raises(ConfigError, match="in itself"):
+        _config.tag_children()
+    (root/"tags.json").write_text(json.dumps({"tags": {"a": {"comment": "a", "in": ["nowhere"]}}}))
+    with pytest.raises(ConfigError, match="no tag"):
+        _config.tag_children()

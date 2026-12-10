@@ -57,7 +57,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
       product     block product code: "rows", "cols" (block definitions), "reserved", "lead", "iters" (DMR BPTC);
                   "chase": p decodes it soft as a turbo product code (Chase-Pyndiah)
       rs          "n", "k", "m": 8, "poly": field polynomial, "fcr": 0, "prim": 1, "puncture": codeword positions not
-                  sent (negative from the end; decoded as erasures), "basis": "dual" + "beta" (CCSDS: 117)
+                  sent (negative from the end; decoded as erasures), "basis": "dual" + "beta" (CCSDS: 117),
+                  "zero_fill": symbols of virtual zero fill after the message (VDL Mode 2, GBAS)
     Every block decoder leaves `errors` per codeword after a decode: bits (RS: symbols) corrected, -1 for a failure.
       bch         "n", "k", "t", "m": 16, "poly": "0x1002D"
       ldpc        "n" and the checks as "checks" (positions per check), "h" (dense rows), "table" + "k" + "group" (DVB-S2 address
@@ -121,7 +122,8 @@ _fec("repeat", {"count": "int! copies"})
 _fec("rm", {"m": "int! variables", "r": "int! order"})
 _fec("codebook", {"words": "list! the code word of each message value (strings of bits)"})
 _fec("rs", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
-    "basis": "str{conventional,dual} the symbols' basis", "beta": "int the dual basis' element"})
+    "basis": "str{conventional,dual} the symbols' basis", "beta": "int the dual basis' element",
+    "zero_fill": "int symbols of virtual zero fill after the message, not sent"})
 _fec("rs_soft", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
     "basis": "str the symbols' basis", "beta": "int", "chase": "int unreliable symbols tried", "factor": "float",
     "margin": "float", "seed": "int", "trials": "int decodes tried"})

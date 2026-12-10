@@ -5,7 +5,7 @@
     "significant bit first"
   ],
   "ref": "TIA-102.BAAA-A 8.3",
-  "tags": ["p25"],
+  "tags": ["p25-phase1"],
   "word": "0x5575F5FF77FF",
   "bits": 48,
   "order": "msb"

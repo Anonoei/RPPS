@@ -5,7 +5,7 @@
     "(octal 65), the 10 information bits first (the first one the highest power) and the 5 parity bits after them"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 7.5",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "n": 15,
   "k": 10,
   "poly": "0x35"

@@ -9,7 +9,7 @@ from .paths import roots
 from .registry import _ensure, domains
 from .disk import _isdir, _subdirs
 from .reading import _head
-from .selection import state, tags
+from .selection import expand_tags, state, tags
 from .files import _files, find
 from .definitions import _current, read
 from .params import examples, resolve
@@ -17,7 +17,9 @@ from .keys import load_obj
 from .listing import file_tags, ls, map_tags
 
 def tagged(tag=None, all=False):
-    """Definitions carrying `tag`: {resource: [refs below it]}. No tag: {tag: {resource: [refs]}} for every tag in use.
+    """Definitions carrying `tag`: {resource: [refs below it]}. A tag can be an umbrella (`"wifi"`: tags.json says which tags
+    are `in` it): everything under it counts. Several tags, a list or comma separated: any of them. No tag:
+    {tag: {resource: [refs]}} for every tag in use (each as the definitions name it).
     A map that carries a tag of its own lists as "<ref> (<map>)", e.g. "psk/qpsk (DVB-S2)": `rp.symbol.load(ref, map)`.
     all: abstract parents too"""
     found: dict = {}
@@ -37,10 +39,16 @@ def tagged(tag=None, all=False):
                         lst.append(r)
     if tag is None:
         return dict(sorted(found.items()))
-    t = str(tag).lower()
-    if t not in found and t not in tags():
-        raise ConfigError(f"No tag {tag!r}, have {sorted(tags())}")
-    return found.get(t, {})
+    wanted = [t.strip().lower() for t in (tag.split(",") if isinstance(tag, str) else tag) if t.strip()]
+    unknown = [t for t in wanted if t not in found and t not in tags()]
+    if unknown:
+        raise ConfigError(f"No tag {unknown[0]!r}, have {sorted(tags())}")
+    out: dict = {}
+    for t in sorted(expand_tags(wanted)):
+        for res, refs in found.get(t, {}).items():
+            lst = out.setdefault(res, [])
+            lst.extend(r for r in refs if r not in lst)
+    return {res: sorted(refs) if len(wanted) > 1 or len(expand_tags(wanted)) > 1 else refs for res, refs in out.items()}
 _RESOLVED_KEPT = 256
 
 def resolve_file(file, params=None, name="definition", strict=True):

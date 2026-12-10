@@ -241,7 +241,7 @@ class Runner(ChangeControl, Rerun, Reporting):
         if len(self.framers) > 1 and fields and (not isinstance(fields, dict) or set(fields) - set(self.framers)):
             raise ConfigError(f"{self.name}: several controls frame the transmit side: fields are {{header: fields}} of "
                               f"{sorted(self.framers)}, not {fields}")
-        self._frame_fields = {h: (fields.get(h) if len(self.framers) > 1 else fields) for h in self.framers}
+        self._frame_fields = {h: ((fields or {}).get(h) if len(self.framers) > 1 else fields) for h in self.framers}
         if fields and not self.framers:
             raise ConfigError(f"{self.name}: given fields {fields}, but no header's controls take them on transmit")
         s0 = self.span if self.span is not None else self.stop

@@ -6,7 +6,7 @@
     "header 0xCCCC ...)"
   ],
   "ref": "ETSI TS 102 361-1 B.3.8, TIA-102.BAAA",
-  "tags": ["p25", "dmr"],
+  "tags": ["p25-phase1", "dmr"],
   "width": 16,
   "poly": "0x1021",
   "init": "0x0",

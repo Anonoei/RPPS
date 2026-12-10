@@ -32,7 +32,7 @@ from .disk import (SNAPSHOT_FORMAT, _Snap, cache_dir, _snapshot_file, _read_tree
 from .reading import (read_raw, _prefetch, _snap_file, _json, _variant, _exists, variants, 
     _head)
 from .selection import (selected_paths, selecting, _effective, _tag_tuple, select_tags, 
-    selected_tags, _check_tags, restore, state, tags)
+    selected_tags, _check_tags, restore, state, tags, tag_children, expand_tags)
 from .files import (layers, find_file, find_config, _roots, _files, _resolved, _real, 
     _index, _lookup, _parts, config_cache, frozen, _drop, shared, locate, find)
 from .definitions import (read, _CHOSEN_KEYS, chosen_branches, _branched, _written_out, 

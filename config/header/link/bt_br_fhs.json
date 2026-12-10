@@ -7,7 +7,7 @@
     "first"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.5.1.4, 6.6.2, 7.1",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "uap": {
       "default": 0,

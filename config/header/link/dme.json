@@ -1,0 +1,9 @@
+{
+  "type": "link",
+  "comment": "DME/TACAN pulse pair: no fields and no data, the pair is the message",
+  "ref": "ICAO Annex 10 Vol I 3.5.4.1",
+  "tags": ["dme", "tacan"],
+  "order": "msb",
+  "fields": [],
+  "payload": 0
+}

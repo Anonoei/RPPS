@@ -67,7 +67,7 @@ def _wave(kind, spec, rep, ctx):
             from ... import symbol
             t = symbol.load_map(spec["map"], **(spec.get("args") or {})).timing()
         else:
-            t = {"n_fft": spec.get("n_fft", 64), "n_cp": spec.get("n_cp", 16), **_given(spec, ("cps", "frame"))}
+            t = {"n_fft": spec.get("n_fft", 64), "n_cp": spec.get("n_cp", 16), **_given(spec, ("cps", "frame", "covers"))}
         return [(STAGE, wave.OFDMRx(**t, **_given(spec, ("back", "carrier", "carrier_period"))))], [(STAGE, wave.OFDMTx(**t))], Rep.SYMBOLS
 
 # ---- symbol, code, link (operators that encode and decode)
@@ -109,6 +109,10 @@ def _symbol(kind, spec, rep, ctx):
         return _pair(make(), make(), Rep.DATA)
     if kind == "differential": # {"symbol": "differential", "lag": 1, "on": true}
         make = lambda: symbol.Differential(**_given(spec, ("lag", "on")))
+        return _pair(make(), make(), Rep.SYMBOLS)
+    if kind == "turn": # {"symbol": "turn", "degrees": [45, 0], "offset": 0}
+        degrees = _need(spec, "degrees", "symbol turn")
+        make = lambda: symbol.Turn(degrees, **_given(spec, ("offset",)))
         return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "spread":
         code = sequence.load(_need(spec, "sequence", "symbol spread"), **spec.get("args", {}))
@@ -314,7 +318,7 @@ _LOADING = {("wave", "ofdm"): ("args", lambda spec: _source("ofdm", spec, "map")
             **{("link", k): ("args", _link_source(k)) for k in ("crc", "frame", "header", "compression")}}
 
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
-                          ("symbol", _symbol, ("constellation", "take", "qdelay", "multilevel", "differential", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
+                          ("symbol", _symbol, ("constellation", "take", "qdelay", "multilevel", "differential", "turn", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
                           ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity", "take", "surround")),
                           ("link", _link, ("crc", "frame", "header", "encapsulation", "packets", "delimited", "reassemble", "text", "compression"))):
     for _k in _kinds:
@@ -340,7 +344,8 @@ declare_steps("wave",
     am={"alpha": "float the carrier mean's tracking rate (null keeps the mean)"},
     ssb={"bw": "float audio bandwidth [Hz]", "sideband": "str{usb,lsb} which", "taps": "int the filter's length"},
     ofdm={"map": "str|dict a resource map's time structure", "args": ARGS, "n_fft": "int FFT size (without a map)",
-    "n_cp": "int cyclic prefix", "cps": "list prefix of each symbol of a slot", "frame": "int|list symbols a frame",
+    "n_cp": "int cyclic prefix", "cps": "list prefix of each symbol of a slot",
+    "covers": "list [block, signs] a sign each block of a first symbol (null: none)", "frame": "int|list symbols a frame",
     "back": "int samples the window starts into the prefix",
     "carrier": "float [Hz] the carrier phase each symbol is turned by, from the start of each carrier_period (0: none)",
     "carrier_period": "int samples a carrier phase is counted in (a subframe)"})
@@ -354,6 +359,7 @@ declare_steps("symbol",
     qdelay={"length": "int! symbols a block", "delay": "int Q's cyclic delay"},
     multilevel={"name": "str! the multilevel definition", "args": ARGS},
     differential={"lag": "int symbols apart", "on": "bool off: passes through"},
+    turn={"degrees": "list! degrees symbol k is turned by (k % length), repeating", "offset": "int symbols before the pattern starts"},
     spread={"sequence": "str! the chip sequence", "args": ARGS},
     keying={"name": "str! the waveform set", "args": ARGS, "phase": "any a constellation the sign is keyed with",
     "coherent": "bool coherent detection", "noise": "float|str noise variance for soft output, or \"estimate\"",

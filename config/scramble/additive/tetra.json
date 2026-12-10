@@ -1,0 +1,21 @@
+{
+  "type": "additive",
+  "comment": [
+    "TETRA scrambling of every block but the BSCH's: the sequence of the extended colour code (MCC, MNC and colour",
+    "code the base station's synchronization broadcast gives) XORed onto a block, restarting at each block of `period`",
+    "bits"
+  ],
+  "ref": "ETSI EN 300 392-2 8.2.5",
+  "tags": ["tetra"],
+  "params": {
+    "mcc": {"default": 0, "comment": "mobile country code (10 bits)"},
+    "mnc": {"default": 0, "comment": "mobile network code (14 bits)"},
+    "cc": {"default": 0, "comment": "colour code (6 bits)"},
+    "period": {"default": 168, "comment": "bits a block (168: SCH/HU, 216: a half slot, 432: a full slot)"}
+  },
+  "sequence": {
+    "name": "tetra_scramble",
+    "args": {"mcc": {"param": "mcc"}, "mnc": {"param": "mnc"}, "cc": {"param": "cc"}}
+  },
+  "period": {"param": "period"}
+}

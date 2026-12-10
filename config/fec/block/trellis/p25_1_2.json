@@ -8,7 +8,7 @@
     "checked on air (TSBK CRCs pass)"
   ],
   "ref": "TIA-102.BAAA",
-  "tags": ["p25"],
+  "tags": ["p25-phase1"],
   "k": 2,
   "n": 4,
   "next": {"each": "i % 4", "n": 16},

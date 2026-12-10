@@ -27,9 +27,29 @@ def cmd_ls(args):
     if rp._config.selected_tags():
         print(f"Searches try only tags {', '.join(rp._config.selected_tags())} and untagged definitions ($RPPS_SELECT_TAGS)")
     if args.tags:
-        used = rp.tagged()
-        _show("Tags  (python -m rpps ls --tag <tag>)", {t: [f"{v.get('comment', '')} ({sum(len(r) for r in used.get(t, {}).values())})"]
-                                                      for t, v in rp.tags().items()}, width)
+        known, kids = rp.tags(), rp._config.tag_children()
+        counts = {}
+
+        def count(t):
+            if t not in counts:
+                counts[t] = sum(len(r) for r in rp.tagged(t).values())
+            return counts[t]
+        rows = {}
+
+        def add(t, depth, seen):
+            rows[f"{'  '*depth}{t} ({count(t)})"] = [known[t].get("comment", "")] if isinstance(known[t].get("comment", ""), str) \
+                else [" ".join(known[t]["comment"])]
+            for k in sorted(kids.get(t, [])):
+                if k not in seen:
+                    add(k, depth + 1, {*seen, t})
+        inside = {k for v in kids.values() for k in v}
+        for t in sorted(known):
+            if t not in inside and t in kids:
+                add(t, 0, set())
+        loose = [t for t in sorted(known) if t not in inside and t not in kids]
+        for t in loose:
+            add(t, 0, set())
+        _show("Tags  (python -m rpps ls --tag <tag>; a tag with others under it stands for them all, --tag a,b for either)", rows, width)
         return 0
     if args.tag:
         _show(f"Tagged {args.tag}  (rp.tagged({args.tag!r}))", rp.tagged(args.tag, all=args.all), width)
@@ -299,7 +319,7 @@ def cmd_fmt(args):
 def add_ls(sub):
     p_ls = sub.add_parser("ls", help="list the definitions there are, by resource")
     p_ls.add_argument("category", nargs="*", choices=list(CATEGORIES), help="limit output to these categories (default: all)")
-    p_ls.add_argument("--tag", help="only the definitions with this tag (a standard or system: dvb-s2, ccsds, ...), across every resource")
+    p_ls.add_argument("--tag", help="only the definitions with this tag (a standard, a system or a family of them: dvb-s2, dvb, wifi, aviation; several with commas), across every resource")
     p_ls.add_argument("--path", help="only the definitions of this config path (its name; builtin: the shipped ones)")
     p_ls.add_argument("--tags", action="store_true", help="list the tags and how many definitions carry each")
     p_ls.add_argument("--all", action="store_true", help="also the abstract parents other definitions extend")

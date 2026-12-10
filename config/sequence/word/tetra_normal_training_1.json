@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "TETRA normal training sequence 1, n1..n22 (pi/4-DQPSK), n1 first: full-slot channels (TCH, SCH/F)",
+  "ref": "ETSI EN 300 392-2 9.4.4.3.2",
+  "tags": ["tetra"],
+  "word": "0x343a74",
+  "bits": 22,
+  "order": "msb"
+}

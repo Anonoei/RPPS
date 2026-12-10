@@ -1,0 +1,16 @@
+{
+  "type": "block",
+  "comment": [
+    "GBAS VDB: the code's output (training FEC, message block, six check symbols in the polynomial's order) put in the",
+    "order sent: the message block's bytes turned back (least significant bit first) and the check symbols sent b0",
+    "first. Its own inverse. Verified against Table D-7 of Annex 10 Vol I (a Type 1 message block)."
+  ],
+  "ref": "ICAO Annex 10 Vol I Appendix B 3.6.3.3.5.5",
+  "tags": ["gbas"],
+  "params": {"bytes": {"default": 61}},
+  "map": "from",
+  "perm": {
+    "n": {"expr": "25 + 8*bytes + 48"},
+    "each": "i if i < 25 else (25 + 8*((i - 25)//8) + 7 - (i - 25) % 8) if i < 25 + 8*bytes else (25 + 8*bytes + 8*(5 - (i - 25 - 8*bytes)//8) + (i - 25 - 8*bytes) % 8)"
+  }
+}

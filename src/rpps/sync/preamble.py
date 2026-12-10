@@ -40,7 +40,7 @@ class Preamble(Stage):
     times the samples a symbol; None: all of it); pending: the template comes later (`set_template`: a profile makes it
     from its own transmit side). `attach_tx()`: the transmit side, which sends this template (PreambleTx).
     Estimates in stream.est[name]: found, pos (absolute), start (where the output begins), metric, cfo [Hz] (with repeat), and where the symbols are:
-    first (the absolute sample of the first symbol's peak), delay and Fs (the group delay and rate there; known timing
+    phase [rad] (a complex template, with `correct`: the carrier's phase at the match, taken off too), first (the absolute sample of the first symbol's peak), delay and Fs (the group delay and rate there; known timing
     with an `anchor` places its grid by them)."""
     CONTROLS = {}
 
@@ -173,6 +173,18 @@ class Preamble(Stage):
             a = np.dot(w - w.mean(), t - t.mean())/max(np.sum((t - t.mean())**2), 1e-30)
             st.est["level"] = float(w.mean() - a*t.mean())
             st.level = st.est["level"] if self.correct else 0.0
+        st.phase = 0.0
+        if self.correct and self.template is not None and self.template.dtype.kind == "c" and st.buf.ndim == 1:
+            t = self.template
+            seg = st.buf[i:i + len(t)].astype(np.complex128)
+            if "cfo" not in st.est and len(seg) == len(t) and len(t) >= 8: # Data-aided: the turn between the template's halves
+                z, lag = seg*np.conj(t), max(len(t)//8, 1) # (the lagged product weighs by power: the template's weak stretches count little)
+                st.est["cfo"] = float(np.angle(np.sum(z[lag:]*np.conj(z[:-lag])))*meta.Fs/(2*np.pi*lag))
+                st.w = 2*np.pi*st.est["cfo"]/meta.Fs
+            if "cfo" in st.est:
+                seg = seg*np.exp(-2j*np.pi*st.est["cfo"]/meta.Fs*np.arange(len(seg)))
+            st.phase = float(np.angle(np.sum(seg[:len(t)]*np.conj(t[:len(seg)]))))
+            st.est["phase"] = st.phase
         st.start = st.base + max(i + self.offset, 0) # (a start before the stream's first sample is clamped)
         st.w = 2*np.pi*st.est.get("cfo", 0.0)/meta.Fs if self.correct else 0.0
         st.est["start"] = st.start # (where the output begins: before the template's match with a negative `offset`)
@@ -185,10 +197,10 @@ class Preamble(Stage):
     def _out(self, x, pos, st, meta):
         if getattr(st, "level", 0.0) and len(x):
             return (x - st.level).astype(x.dtype)
-        if not st.w or not len(x):
+        if not (st.w or st.phase) or not len(x):
             return x
         n = pos - st.start + np.arange(len(x)) # Samples since the output's start: the correction's phase is continuous
-        turn = np.exp(-1j*st.w*n)
+        turn = np.exp(-1j*(st.w*n + st.phase))
         return x*(turn if x.ndim == 1 else turn[:, None])
 
 

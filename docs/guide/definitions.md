@@ -459,10 +459,15 @@ the blocks' sizes, filler and bits sent from the block's size in expressions.
 ## Tags
 `"tags": ["dvb-s2"]` says which standards or systems use a definition. The folders say what a thing is; tags say who uses
 it; `ref` cites the clause. Tags come from [tags.json](https://github.com/Anonoei/RPPS/blob/main/config/tags.json) (a tag not listed there fails the tests), and children
-inherit their parent's.
+inherit their parent's. Put the most specific tag on a definition (`ieee-802.11ax`, `dvb-s2`): tags.json says which
+**umbrellas** a tag is `in` (`"in": ["wifi", "short-range"]`), so `wifi`, `dvb`, `aviation`, `amateur`, `satellite`... stand for
+everything under them. A tag earns its place by grouping several definitions or by narrowing a blind search; a single
+scrambler is better untagged (the blind tools then always try it).
 ```
-python -m rpps ls --tags              # every tag and how many definitions carry it
+python -m rpps ls --tags              # the tags as a tree, how many definitions each stands for
 python -m rpps ls --tag dvb-s2        # constellations, codes, interleavers, header, table and profile of DVB-S2
+python -m rpps ls --tag aviation      # everything of every aviation system; --tag dme,gbas: either
+python -m rpps identify cap.cf32 --tags wifi,lte     # try only these (and the untagged generic ones)
 rp.tagged("ccsds")                    # {resource: [refs]}
 ```
 

@@ -67,3 +67,50 @@ def test_ofdm_streams_in_chunks(rng):
         got.append((d + rx + eq).data)
     ref = (rp.Data(whole) + rp.wave.OFDMRx(64, 16) + rp.sync.PilotEqualizer(carriers)).data
     assert np.allclose(np.concatenate(got), ref, atol=1e-5)
+
+# --- a signed repetition (a covered training symbol) ---
+COVER = [1, -1, 1, 1, -1, -1, -1]
+
+def covered(**more):
+    return {"n_fft": 64, "cp": 8, "cps": [48], "covers": [{"block": 16, "signs": COVER}], "carriers": {"from": -28, "to": 28},
+            "null": [0], "head": 3, "period": 1,
+            "cells": [{"role": "reserved", "symbols": 0, "carriers": list(range(-28, 0, 4)) + list(range(4, 29, 4)), "value": 1, **more}]}
+
+def test_a_cover_signs_the_repeated_blocks_and_is_taken_off(rng):
+    m = rp.symbol.load_map(covered())
+    tx = rp.wave.OFDMTx(**m.timing())
+    grids = np.stack([m.grid(0)] + [rng.standard_normal(64) + 0j for _ in range(2)]).astype(np.complex64)
+    x = np.asarray((rp.Data(grids.reshape(-1), Fs=1.0) + tx).data)
+    assert len(x) == 112 + 72 + 72
+    blocks = x[:112].reshape(7, 16)
+    assert np.allclose(blocks, np.array(COVER)[:, None]*blocks[0], atol=1e-5) # the sixteen samples repeat, signed
+    assert np.allclose(x[:112], m.waveform(0), atol=1e-6)
+    back = np.asarray((rp.Data(x, Fs=1.0) + rp.wave.OFDMRx(**m.timing())).data).reshape(3, 64)
+    assert np.allclose(back, grids, atol=1e-5) # (the carrier values come back, the signs off)
+
+def test_a_covered_symbol_does_not_depend_on_how_the_input_is_cut(rng):
+    m = rp.symbol.load_map(covered())
+    grids = np.stack([m.grid(0)] + [rng.standard_normal(64) + 0j for _ in range(3)]).astype(np.complex64)
+    vals = grids.reshape(-1)
+    whole = np.asarray((rp.Data(vals, Fs=1.0) + rp.wave.OFDMTx(**m.timing())).data)
+    tx, s, outs = rp.wave.OFDMTx(**m.timing()), None, []
+    for a, b in ((0, 40), (40, 41), (41, 100), (100, len(vals))):
+        d = rp.Data(vals[a:b], Fs=1.0, stream=s)
+        s = d.stream
+        outs.append(np.asarray((d + tx).data))
+    assert np.allclose(np.concatenate(outs), whole, atol=1e-6)
+    rx, s, got = rp.wave.OFDMRx(**m.timing(), back=3), None, []
+    for a, b in ((0, 60), (60, 61), (61, 150), (150, len(whole))):
+        d = rp.Data(whole[a:b], Fs=1.0, stream=s)
+        s = d.stream
+        got.append(np.asarray((d + rx).data))
+    ref = np.asarray((rp.Data(whole, Fs=1.0) + rp.wave.OFDMRx(**m.timing(), back=3)).data)
+    assert np.allclose(np.concatenate(got), ref, atol=1e-5)
+
+def test_a_cover_must_fit_its_symbol():
+    import pytest
+    from rpps.errors import ConfigError
+    with pytest.raises(ConfigError):
+        rp.symbol.load_map({**covered(), "covers": [{"block": 16, "signs": [1, -1, 1]}]})
+    with pytest.raises(ConfigError):
+        rp.symbol.load_map({**covered(), "cps": [], "covers": [{"block": 16, "signs": COVER}]})

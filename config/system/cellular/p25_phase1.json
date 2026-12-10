@@ -4,7 +4,7 @@
     "received with the p25/tsdu profile"
   ],
   "ref": "TIA-102.BAAA",
-  "tags": ["p25"],
+  "tags": ["p25-phase1"],
   "title": "APCO P25 phase 1",
   "profile": "p25/tsdu",
   "features": {"modulation": ["4fsk", "c4fm"], "baud": 4800, "bandwidth": 12500.0}

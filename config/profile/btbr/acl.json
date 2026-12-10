@@ -12,7 +12,7 @@
     "Transmitting sends `bytes` of data"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.3, 6.4, 6.6, 7.1.1, 7.2, 7.4, 7.5",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "sps": {"default": 4, "comment": "samples per bit (4 MS/s: 4)"},
     "lap": {

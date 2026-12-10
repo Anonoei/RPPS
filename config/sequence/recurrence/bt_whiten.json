@@ -7,7 +7,7 @@
     "the slot's number modulo 32 and a half-slot bit)"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 7.2",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {"clk": {"default": 0, "type": "int", "min": 0, "max": 63, "comment": "CLK6-1"}},
   "sequences": [
     {"register": "galois", "length": 7, "taps": [4], "state": {"each": "1 if i == 6 else (clk >> i) & 1", "n": 7}}

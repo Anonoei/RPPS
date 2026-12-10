@@ -1,0 +1,11 @@
+{
+  "type": "rrc",
+  "comment": [
+    "Root-raised-cosine, roll-off 0.6: VDL Modes 2 and 3 (D8PSK, a raised cosine alpha = 0.6 over transmitter and",
+    "receiver, split as root-raised-cosine each) ASSUMED split"
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4",
+  "tags": ["vdl3"],
+  "kind": "symbol",
+  "beta": 0.6
+}

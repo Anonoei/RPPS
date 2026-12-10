@@ -8,7 +8,7 @@
     "the control types (NULL, POLL, FHS, DM1) hold on every link"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.4, 6.5, 7.1.1",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "uap": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the master's UAP (the HEC's start)"}
   },

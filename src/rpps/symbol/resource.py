@@ -9,6 +9,9 @@ definition, config/ofdm/<group>/<name>.json, `rp.symbol.load_map("<group>/<name>
      "carriers": {"from": -26, "to": 26},      the active carriers, signed (0: DC): a range (both ends included, "step"), a list
      "null": [0],                              carriers left out of it
      "cps": [96, 32, 0],                       the first symbols' own prefixes (of a frame, or of a burst); the rest: "cp"
+     "covers": [{"block": 16, "signs": [1, -1, 1, 1, -1, -1, -1]}],   a sign each `block` samples of a symbol (prefix included),
+                                               for the first symbols like "cps" (null: none): a training field repeated and
+                                               covered (DECT-2020's STF); the symbol's FFT window has it taken off
      "frame": 76,                              symbols a frame: the layout repeats ("frames": after how many frames)
      "head": 3, "period": 127,                 no "frame" (a burst): "head" symbols once, then the layout repeats every "period"
      "gap": {"preamble": "preamble/..", "values": {...}},      before each frame's first symbol, samples that are no symbol:
@@ -126,7 +129,7 @@ class ResourceMap:
     KEPT = 4096 # symbol layouts remembered
 
     def __init__(self, n_fft, cp, carriers, cells=(), null=(), cps=(), frame=None, frames=1, head=None, period=1,
-                 differential=None, name="ofdm", params=None, gap=0, turn=None, scale=1):
+                 differential=None, name="ofdm", params=None, gap=0, turn=None, scale=1, covers=()):
         self.name = name
         self.n_fft, self.cp = int(n_fft), int(cp)
         if self.n_fft < 2 or self.cp < 0:
@@ -141,6 +144,9 @@ class ResourceMap:
         self.cps = tuple(int(c) for c in cps)
         self.frame = None if frame is None else int(frame)
         self.frames = int(frames)
+        self.covers = tuple(None if c is None else self._cover(c, j) for j, c in enumerate(covers))
+        if len(self.covers) > len(self.cps):
+            raise ConfigError(f"{name}: a cover for a symbol whose prefix is not its own (covers go with cps)")
         self.head = len(self.cps) if head is None else int(head)
         self.period = int(period)
         if (self.frame is not None and self.frame < 1) or self.frames < 1 or self.period < 1 or self.head < 0:
@@ -231,9 +237,26 @@ class ResourceMap:
             raise ConfigError(f"{self.name}: no frames (a burst's layout)")
         return self.offset(self.frame) # (the gap, then the symbols)
 
+    def _cover(self, spec, j):
+        if not isinstance(spec, dict) or set(spec) - {"block", "signs", "comment"} or {"block", "signs"} - set(spec):
+            raise ConfigError(f"{self.name} covers {j}: {{\"block\": samples, \"signs\": [..]}} or null")
+        block, signs = int(spec["block"]), tuple(float(x) for x in spec["signs"])
+        if block < 1 or len(signs)*block != self.n_fft + self.cp_of(j):
+            raise ConfigError(f"{self.name} covers {j}: {len(signs)} signs of {block} samples are not the symbol's "
+                              f"{self.n_fft + self.cp_of(j)}")
+        return block, signs
+
+    def cover_of(self, l):
+        """Symbol l's cover, a sign on each of its samples (prefix included), or None"""
+        j = l % self.frame if self.frame else l
+        c = self.covers[j] if j < len(self.covers) else None
+        return None if c is None else np.repeat(np.array(c[1]), c[0])
+
     def timing(self):
         """The arguments rp.wave.OFDMTx and OFDMRx take"""
         out = {"n_fft": self.n_fft, "n_cp": self.cp, "cps": self.cps, "frame": self.frame}
+        if any(c is not None for c in self.covers):
+            out["covers"] = self.covers
         if self.gap:
             out["gap"] = self.gap if self.preamble is None else self.preamble_waveform()
         return out
@@ -535,7 +558,9 @@ class ResourceMap:
     def waveform(self, l):
         """Symbol l's samples (prefix included) from its known values alone, as rp.wave.OFDMTx sends them"""
         t = ifft(self.grid(l))*(np.sqrt(self.n_fft)*self.scale)
-        return t[(np.arange(self.length(l)) - self.cp_of(l)) % self.n_fft].astype(np.complex64)
+        x = t[(np.arange(self.length(l)) - self.cp_of(l)) % self.n_fft]
+        cover = self.cover_of(l)
+        return (x if cover is None else x*cover).astype(np.complex64)
 
     @property
     def data_per_symbol(self):
@@ -571,13 +596,13 @@ class ResourceMap:
 
 _config.declare_definition("ofdm", {"n_fft": "int! FFT size", "cp": "int! cyclic prefix", "carriers": "dict|list! the carriers used",
     "cells": "list pilots, preambles, reserved cells", "null": "list empty carriers", "cps": "list each symbol's prefix",
-    "frame": "int symbols a frame", "frames": "int|list frames that differ", "head": "int symbols before",
+    "covers": "list a sign each block of a first symbol", "frame": "int symbols a frame", "frames": "int|list frames that differ", "head": "int symbols before",
     "period": "int a pattern's period", "differential": "str differential cells", "gap": "dict a gap before a frame",
     "turn": "str the cells' turn", "scale": "float|str amplitude sent"})
 
 DOMAIN = _config.register_domain("ofdm", {"ofdm": lambda name, obj: _load(name, obj)})
 
-_KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "frame", "frames", "head", "period", "differential", "gap", "turn", "scale")
+_KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "covers", "frame", "frames", "head", "period", "differential", "gap", "turn", "scale")
 
 def _load(name, obj):
     for k in ("n_fft", "cp", "carriers"):

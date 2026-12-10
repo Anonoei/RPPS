@@ -6,7 +6,7 @@
     "Whitening and de-whitening are the same"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 7.2",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {"clk": {"default": 0, "comment": "CLK6-1, 0 to 63"}},
   "sequence": {"name": "bt_whiten", "args": {"clk": {"param": "clk"}}}
 }

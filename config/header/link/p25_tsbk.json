@@ -6,7 +6,7 @@
     "inverted) over the 10 octets before it, 96 bits a block"
   ],
   "ref": "TIA-102.BAAA-A 7.3; TIA-102.AABB-B 5.2",
-  "tags": ["p25"],
+  "tags": ["p25-phase1"],
   "order": "msb",
   "fields": [
     {"name": "lb", "bits": 1},

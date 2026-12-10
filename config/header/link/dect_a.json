@@ -5,7 +5,7 @@
     "first) and the R-CRC over the 48 bits before it, sent a0 first"
   ],
   "ref": "ETSI EN 300 175-3 7.1, 7.2, 6.2.5.2",
-  "tags": ["dect"],
+  "tags": ["dect-classic"],
   "fields": [
     {
       "name": "ta",

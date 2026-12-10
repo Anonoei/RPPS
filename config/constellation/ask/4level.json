@@ -4,7 +4,7 @@
     "dibit 01 = +3, 00 = +1, 10 = -1, 11 = -3"
   ],
   "ref": "TIA-102.BAAA-A Table 9-1; ETSI TS 102 361-1 Table 10.3",
-  "tags": ["p25", "dmr"],
+  "tags": ["p25-phase1", "dmr"],
   "points": [[-3, 0], [-1, 0], [1, 0], [3, 0]],
   "maps": [{"map": [3, 2, 0, 1], "comment": "TIA / ETSI"}]
 }

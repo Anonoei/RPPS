@@ -5,7 +5,7 @@
     "interleaved and unprotected by this layer: a vocoder takes them whole), 1296 bits a frame, kept as the payload"
   ],
   "ref": "TIA-102.BAAA-A 8.2.2, Figures 8-3 and 8-4; TIA-102.BABA 7",
-  "tags": ["p25"],
+  "tags": ["p25-phase1"],
   "order": "msb",
   "fields": [],
   "payload": "length",

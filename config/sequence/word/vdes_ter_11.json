@@ -1,0 +1,13 @@
+{
+  "type": "word",
+  "comment": [
+    "VDES terrestrial burst start for Link ID 11: the 27-symbol syncword (1, Barker 13, inverted Barker 13:",
+    "bit 1 is symbol 11, bit 0 symbol 00) and the 16-symbol Link ID 11 code word (Table 3, already scrambled), 43",
+    "symbols as 86 channel bits Not validated against a real VDES signal."
+  ],
+  "ref": "Rec. ITU-R M.2092-2 A2-1.2.3.2, A2-1.2.3.4 (Tables 1, 3)",
+  "tags": ["vdes"],
+  "word": "0x3FFC3CCC00F0CCED2EC27C",
+  "bits": 86,
+  "order": "msb"
+}

@@ -25,25 +25,32 @@ class rs(CodeType):
     list of positions per word. e erasures and r errors are corrected while 2r + e <= n - k.
     Soft input (LLRs, positive = 0): a word that fails errors-only decoding is tried again with its least reliable
     symbols erased (2, 4, ... up to n - k), the generalized minimum distance idea.
+    zero_fill: symbols of virtual zero fill after the message, in the low-order terms of m(x) and not sent (VDL Mode 2's and
+    GBAS's "virtual fill of trailing zeros"): `num` is then the message the caller gives, k - fill symbols, and the
+    parity is that of the whole k. Not a shortened code (that is `n` and `k` less, the zeros before the message): the
+    two give different check symbols. The decoder takes the fill as known zeros, not erasures.
     After a decode, `errors` is the number of corrected symbols per codeword (-1: uncorrectable).
     """
     soft = True
-    own_keys = ("puncture",) # In symbols
+    own_keys = ("puncture", "zero_fill") # In symbols
 
     @classmethod
     def from_config(cls, log, obj):
         return cls(log, obj["k"], obj["n"], obj.get("m", 8), _int(obj.get("poly", 0x11D)), obj.get("fcr", 0), obj.get("prim", 1),
-                   obj.get("puncture"), obj.get("basis", "conventional"), obj.get("beta"))
+                   obj.get("puncture"), obj.get("basis", "conventional"), obj.get("beta"), obj.get("zero_fill", 0))
 
-    def __init__(self, log, num: int, den: int, m=8, poly=0x11D, fcr=0, prim=1, puncture=None, basis="conventional", beta=None):
+    def __init__(self, log, num: int, den: int, m=8, poly=0x11D, fcr=0, prim=1, puncture=None, basis="conventional", beta=None, fill=0):
         n = den
         if n > 2**m - 1:
             raise ValueError(f"RS({n}, {num}) is longer than GF(2^{m}) allows ({2**m - 1})")
         punct = sorted({p % n for p in (puncture or ())})
-        super().__init__(log, None, num, n - len(punct))
+        if not 0 <= fill < num:
+            raise ValueError(f"RS({n}, {num}): fill {fill} symbols, the message has {num}")
+        super().__init__(log, None, num - fill, n - len(punct) - fill)
         self.n = n # Codeword length before puncturing; `den` is what is sent
+        self.k, self.fill = num, fill # The code's message, and the zeros of it that are not sent
         self.puncture = np.array(punct, dtype=np.int64)
-        self.sent = np.setdiff1d(np.arange(n), self.puncture)
+        self.sent = np.setdiff1d(np.arange(n), np.concatenate((self.puncture, np.arange(num - fill, num))))
         self.gf = GF(m, poly)
         self.m, self.fcr, self.prim = m, fcr, prim
         self.nroots = n - num
@@ -115,16 +122,17 @@ class rs(CodeType):
     def encode(self, bits, symbols=False):
         msg = np.asarray(bits) if symbols else self.to_symbols(bits)
         msg = msg[:len(msg)//self.num*self.num].reshape(-1, self.num).astype(np.int64)
+        msg = np.concatenate((msg, np.zeros((len(msg), self.fill), dtype=np.int64)), axis=1)
         out = np.zeros((len(msg), self.n), dtype=np.int64)
-        out[:, :self.num] = msg
+        out[:, :self.k] = msg
         rem = msg.copy()
         rem = np.concatenate((rem, np.zeros((len(msg), self.nroots), dtype=np.int64)), axis=1)
-        for i in range(self.num):
+        for i in range(self.k):
             coef = rem[:, i].copy()
             nz = coef != 0
             for j in range(1, len(self.gen)):
                 rem[nz, i+j] ^= self.gf.mul(coef[nz], self.gen[j])
-        out[:, self.num:] = rem[:, self.num:]
+        out[:, self.k:] = rem[:, self.k:]
         out = out[:, self.sent].reshape(-1)
         return out if symbols else self.to_bits(out)
 
@@ -234,7 +242,7 @@ class rs(CodeType):
 
     def device_form(self, i, gpu, rows):
         """rpps.base.device: errors only, in GF(256) (a subclass decodes otherwise: no form)"""
-        if type(self) is not rs or i.kind != BITS or self.m != 8 or len(self.puncture) \
+        if type(self) is not rs or i.kind != BITS or self.m != 8 or len(self.puncture) or self.fill \
                 or not (self.den - self.num <= 64 and self.den <= 255):
             return None
         return bits_of(gpu.rs_rows(rows, self.gf.exp, self.gf.log, self.den, self.num, self.fcr, self.prim, incap=i.cap,

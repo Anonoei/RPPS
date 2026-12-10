@@ -6,7 +6,7 @@
     "the fm step's integrate-and-dump takes its place"
   ],
   "ref": "TIA-102.BAAA-A 9.2; ETSI TS 102 361-1 10.2",
-  "tags": ["p25", "dmr"],
+  "tags": ["p25-phase1", "dmr"],
   "kind": "frequency",
   "beta": 0.2
 }

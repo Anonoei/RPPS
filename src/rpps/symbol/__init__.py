@@ -4,7 +4,7 @@ A signal is built from explicit pieces, and a new kind of signal is a new config
 
 | Layer | Pieces | Operator | What flows |
 |---|---|---|---|
-| **Symbol** (`rp.symbol`; codes and waveform sets from `rp.sequence`) | `Constellation`, `Differential`, `Spread`, `Keying`, `Carriers` | `*` encodes, `/` decodes | bits, symbols, chips (a `Pipe` each; decoding ends in LLRs) |
+| **Symbol** (`rp.symbol`; codes and waveform sets from `rp.sequence`) | `Constellation`, `Differential`, `Turn`, `Spread`, `Keying`, `Carriers` | `*` encodes, `/` decodes | bits, symbols, chips (a `Pipe` each; decoding ends in LLRs) |
 | **Waveform** (`rp.wave`; pulses from `rp.signal.filters.load("pulse/...")`) | `Shape` / `Matched`, `Stagger`, `FM`, `FMDemod` | `+` | symbols and samples (a streaming `Stage` each; any block length) |
 
 ## Constellations
@@ -29,6 +29,12 @@ phase *changes*. 802.11b DQPSK is `psk/qpsk_axes` + `Differential()`; pi/4-DQPSK
 `Differential()`. `Differential(lag=n)` takes the change from the symbol `n` before (n interleaved differential streams,
 as the same carrier of consecutive OFDM symbols sent in turn); a profile says `{"symbol": "differential", "lag": n}`.
 Bit-level differential coding (NRZ-M, NRZ-I) is `rp.code.Line`.
+
+## Turned symbols
+
+`Turn([45, 0])` turns symbol k by the k-th angle of a list that repeats: pi/4-QPSK as an absolute mapping (VDES: the points
+on the axes, then those at 45 degrees, alternately) is `psk/pi4_qpsk` then `Turn`; a profile says
+`{"symbol": "turn", "degrees": [45, 0]}`. The count starts at the stream's first symbol (`offset` moves it).
 
 ## Waveform sets
 
@@ -137,6 +143,7 @@ from . import shapes
 from .mapping import Mapping
 from .constellation import Constellation, PSK, QAM, APSK, ASK
 from .differential import Differential
+from .turn import Turn
 from .spread import Spread
 from .despread import Despread, correlate
 from .keying import Keying

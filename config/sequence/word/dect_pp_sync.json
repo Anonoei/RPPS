@@ -5,7 +5,7 @@
     "(the PP's is the RFP's inverted)"
   ],
   "ref": "ETSI EN 300 175-2 4.6",
-  "tags": ["dect"],
+  "tags": ["dect-classic"],
   "word": "0x55551675",
   "bits": 32,
   "order": "msb"

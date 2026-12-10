@@ -1,0 +1,12 @@
+{
+  "extends": "psk/qpsk",
+  "comment": [
+    "pi/4-QPSK as VDES labels it (Rec. ITU-R M.2092 Fig. 11): the points on the axes, Gray:",
+    "11 at 0, 01 at 90, 00 at 180, 10 at 270 degrees; the second set, the same labels 45 degrees on, is this one after",
+    "`symbol turn` [45, 0] (the first symbol of a burst on that set, the next on this one, alternately)"
+  ],
+  "ref": "Rec. ITU-R M.2092-2 A2-1.2.9, Fig. 11",
+  "tags": ["vdes"],
+  "maps": [{"map": [3, 1, 0, 2], "comment": "VDES Gray"}],
+  "rotate": -45
+}

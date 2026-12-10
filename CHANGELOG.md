@@ -7,6 +7,9 @@ what to use instead.
 ## Unreleased
 
 ### Breaking
+- Tags are a tree. Renamed: `bluetooth` is `bluetooth-classic`, `dect` is `dect-classic`, `p25` is `p25-phase1` (and now the umbrella of both
+  phases); gone: `3gpp-umts` (`umts`), `3gpp2` (`cdma2000`), `imbe` (`p25-phase1`), `tcp-ip` (`ppp`), and `v.35` and `milstd188110`, which one
+  definition carried each (untagged, so a narrowed blind search always tries them). `ls --tags` prints the tree.
 - pysdrlib 0.9.1 is the oldest RPPS takes (`rx_rates`, which `projects/common/radio_io.rate_limits` reads: a radio now receives at rates below and between its hardware's). The RX-888's sample scale changed in 0.9.1 (a full-scale tone is amplitude 1 at any model and rate), so a level calibration made on an RX-888 before it is off: run `projects/reference/power.py` again.
 - `rp.analysis.survey` reads its spectrum at a fixed bin width, `settings.capture.BIN_HZ` (1.53 kHz, or `bin_hz=`),
   whatever the sample rate: the same signals give the same boxes at 25, 50 or 100 MS/s. It reads at least
@@ -70,8 +73,64 @@ what to use instead.
   code an FCS), not an `l2` field.
 
 ### Added
+- Umbrella tags: tags.json says which tags a tag is `in` (`"in": ["wifi"]`), and an umbrella stands for everything under it: `ls --tag wifi`,
+  `rp.tagged("dvb")`, `--tags aviation` (and `$RPPS_SELECT_TAGS`) narrowing a blind search to a whole family. `--tag a,b` (`rp.tagged("a,b")`)
+  is either. New umbrellas: `wifi`, `dvb`, `3gpp`, `cellular`, `bluetooth`, `dect`, `p25`, `wsjt`, `aviation`, `maritime`, `land-mobile`,
+  `amateur`, `broadcast`, `satellite`, `short-range`, `protocol`.
 - `config/system/aviation_maritime/link16.json`: Link 16 (JTIDS/MIDS) is recognised by its features (MSK chips at 5 Mchip/s, 7.8125 ms
   slots, hops over 960-1215 MHz); its hop pattern is keyed, so no profile receives it.
+- `dme/x`, `dme/y_reply`, `dme/y_interrogation`: DME and TACAN pulse pairs (3.5 us pulses, 12, 30 or 36 us apart), received (each pair is a
+  message at its position) and transmitted (rectangular chips, not the standard's Gaussian shape). Spacings and pulse width from public sources
+  citing ICAO Annex 10; TACAN's bearing and ident are not read. `config/system/aviation_maritime/dme.json` for the identifier.
+- `link16/pulse`: Link 16 message symbols from one dehopped hop channel (MSK chips, 32-chip CCSK, RS(31,15), 75-bit words), received and
+  transmitted, with the user's own PN cover (`cover` param). **Not validated** against the standard or a real signal: the structure is assumed
+  from public theses (S0 and the shift rule are public; the cover, hop, sync, interleaver, header code and RS generator are not) and every
+  definition says so. Link 16 stays recognised by `config/system/aviation_maritime/link16.json`.
+- `vdl4/gfsk`: VDL Mode 4 bursts (19200 bit/s GFSK, index 0.25, BT 0.28, NRZI, 24-bit training sequence, HDLC flags and stuffing, FCS), received
+  and transmitted burst by burst. From ETSI EN 302 842-1; the FCS polynomial is assumed to be HDLC's and the frame's fields (source address, burst
+  id, reservation) are not split out (ICAO Doc 9816 not read): **not validated** against a real signal. `pulse/gaussian/bt0p28`,
+  `frame/vdl4` and `config/system/aviation_maritime/vdl4.json` go with it.
+- `gbas/vdb`: GBAS VHF data broadcast bursts (D8PSK at 10 500 symbols/s, the 48-bit synchronization field, SSID, transmission length and (25,20) training
+  FEC, a message block with its header and CRC-32Q, Reed-Solomon (255,249) application FEC, the 1 + x + x^15 scrambler), received and transmitted burst by
+  burst. Checked against the standard's own examples (Annex 10 Vol I Attachment D 7.15, Tables D-7, D-7A, D-9, D-10A: scrambler input, symbols, FEC, CRC).
+  The message block's length is a profile param (`bytes`, one length a profile) rather than read from the transmission length; the message's own fields
+  (3.6.6) are not split out; the raised cosine's split into a root raised cosine each side is assumed. `fec/block/rs` takes `zero_fill` (virtual zero
+  fill after the message, VDL Mode 2's and GBAS's: not the same code as a shortened one); `crc/crc32_gbas`, `fec/block/linear/vdl_header_25_20`,
+  `scramble/additive/vdl_pn15` and `config/system/aviation_maritime/gbas.json` go with it.
+- `tetra/uplink` (control burst, SCH/HU), `tetra/uplink_f` (normal burst with training sequence 1: one SCH/F block over both halves) and
+  `tetra/uplink_hd` (training sequence 2: two SCH/HD or STCH blocks): a TETRA mobile's bursts (ETSI EN 300 392-2: pi/4-DQPSK at 18 ksym/s, tail bits,
+  extended or normal training sequence, block code, rate 2/3 RCPC, the (K, a) block interleaver and the extended-colour-code scrambler), received burst by
+  burst and transmitted, checked against a mobile written from the standard's text. The base station's colour code is the params `mcc`, `mnc` and `cc`
+  (the synchronization burst gives them: `tetra/downlink_sync`); the MAC PDU's fields are not read, and a traffic channel (the same training
+  sequence 1) is not decoded. **Not validated** against a real signal. `scramble/additive/tetra`, `interleave/block/tetra`, `header/link/tetra_mac`
+  and three training sequences go with it; `sequence/recurrence/tetra_scramble` takes the colour code (zero by default).
+- `dvbrcs/return` (traffic bursts, `bytes`: ATM cells or MPEG2-TS) and `dvbrcs/csc` (the common signalling channel burst, its fields and CRC-16): DVB-RCS
+  (first generation, ETSI EN 301 790 V1.5.1) return link MF-TDMA bursts, QPSK with the root raised cosine at 0.35, the preamble the network's choice
+  (params `preamble` and `preamble_bits`; a placeholder is the default), randomized and duo-binary turbo coded (the existing `fec/block/turbo/dvbrcs`) at
+  any rate and order; received burst by burst and transmitted, checked against a terminal written from the standard's text. **Not validated** against a
+  real signal; the concatenated Reed-Solomon and convolutional option, SYNC and ACQ bursts and the burst time plan are not made.
+  `scramble/additive/dvbrcs`, `dvbrcs_csc` (the randomizer and the CRC together), `header/link/dvbrcs_csc` and `dvbrcs_trf` go with it.
+- OFDM resource maps take `covers` (and `rp.wave.OFDMTx` / `OFDMRx` `covers=`): a sign on each `block` samples of a first symbol, prefix
+  included, for a training field that repeats a short sequence under a cover sequence (DECT-2020's STF: seven 16-sample repetitions under
+  1 -1 1 1 -1 -1 -1); the receiver takes the signs off before the FFT, so the symbol's carrier values read as sent, and `map.waveform(l)` (the
+  template of `sync preamble` with a `map`) has them. `dect2020/type1` and `dect2020/type2`: a DECT-2020 NR packet's Physical Control Channel
+  (ETSI TS 103 636-3 and -4; 27 kHz subcarriers, 64-point DFT at 1.728 MS/s): the STF found by its waveform, the DRS pilots on every fourth carrier,
+  the 98 control resource elements (QPSK, the Gold sequence of 0x44454354, the LTE turbo code rate matched to 196 bits, CRC-16) and the Type 1 (40 bit)
+  or Type 2 (80 bit) Physical Layer Control Field, checked against a transmitter written from the specification's text. **Not validated** against
+  a real signal; receive only (the data channel, packets of their whole length and other numerologies are not made, nor the CRC masks of closed loop
+  and beamforming). `ofdm/dect2020/pcc`, `scramble/additive/dect2020_pcc` and `header/link/dect2020_pcc1` and `dect2020_pcc2` go with it.
+- `vdl3/burst` (variants `vd`, `m_up`, `m_up_3t`, `h`, `m_down`, `m_entry`): VDL Mode 3 bursts (D8PSK at 10 500 symbols/s, training sequences S2, S2* and S1, extended
+  Golay (24,12), RS (72,62) over GF(256), X^15 + X + 1 scrambler), received and transmitted burst by burst, checked against a transmitter written
+  from ICAO Annex 10 Vol III 6.4. **Not validated** against a real signal; the scrambler's taps, the RS bit order and the root-raised-cosine split
+  of the alpha = 0.6 raised cosine are assumptions, the V/D header's fields and the voice vocoder are not read. `config/system/aviation_maritime/vdl3.json`,
+  `fec/block/linear/vdl3_golay`, `fec/block/rs/vdl3_72_62`, `pulse/rrc/0p60` and `scramble/additive/vdl_pn15` go with it.
+- `vdes/ter_11`, `ter_14`, `ter_17`: VDES terrestrial bursts (ITU-R M.2092-2 VDE-TER: pi/4-QPSK at 19.2 / 38.4 / 76.8 kBd, syncword and Link ID,
+  scrambler, rate-1/2 turbo code with the link's interleaver and puncturing, CRC-32), received and transmitted. Checked against an independent
+  transmitter written from the Recommendation's text; **not validated** against a real signal. `config/system/aviation_maritime/vdes.json`,
+  `fec/block/turbo/vdes`, `interleave/block/vdes_turbo`, `constellation/psk/pi4_qpsk` and `scramble/additive/vdes` go with it.
+- `symbol.Turn` and the `symbol turn` step: a cyclic per-symbol rotation (pi/4-QPSK's alternating 45 degrees), the count kept in the stream.
+- `sync preamble` with `correct` and a complex template also takes the carrier phase of the match and, without `repeat`, a data-aided carrier
+  offset (the lagged product of the match) off the output; `est["phase"]`.
 - `wmbus/t1`, `c1_a`, `c1_b`: Wireless M-Bus T1 and C1 (100 kchip/s 2-FSK, 3-out-of-6 or NRZ, frame formats A and B), received and
   transmitted. Built from the standard's published chip sequences and the open CRC catalogue; the chip rate, nominal deviation (T1 ±50 kHz,
   C1 ±45 kHz) and sync words agree with TI AN121 and rtl_433; the pulse is an assumption. Checked on real telegrams (rtl-wmbus's RTL-SDR captures): chip 1 the higher frequency, the T1 and C1 format A frames and CRCs; the chips are timed by a loop (a meter's chip rate wanders up to 0.5% within a frame) and the start word is matched to 2 errors. S1 and R2 (Manchester, 32.768 and 4.8 kchip/s) are not there.

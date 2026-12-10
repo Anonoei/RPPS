@@ -1,0 +1,88 @@
+{
+  "comment": [
+    "VDL Mode 3 physical layer (ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4):",
+    "D8PSK, 10 500 symbols/s, 3 bits a symbol, in 25 kHz channels, one burst a TDMA slot (4 slots of 30 ms in a 120 ms",
+    "frame). Three burst types, the variants: `vd` (voice/data: ramp-up, 16-symbol sequence S2, 12-bit header as a",
+    "Golay (24,12) word, 496 user bits as RS (72,62), ramp-down), `m_up` (management uplink, sequence S2*, 48 bits as",
+    "four Golay words) and `m_down` (management downlink, sequence S1, 24 bits as two Golay words).",
+    "The bits after the training sequence are scrambled with X^15 + X + 1. Received burst by burst:",
+    "the burst is cut, the training sequence found by its waveform (it gives the carrier phase and offset and places",
+    "the symbols), the differential decoder and the Gray map of Table 6-1 give the bits.",
+    "Out come the 12-bit header and 62 bytes (vd) or the system data (m_up, m_down);",
+    "a burst with more than three bit errors in a Golay word is lost, and the RS code's check is not reported (no",
+    "CRC). NOT VALIDATED against a real VDL Mode 3 signal: written from ICAO Annex 10 Vol III alone. Assumed:",
+    "the root-raised-cosine split of the alpha = 0.6 raised cosine, the RS bit order (most significant first), where",
+    "its virtual fill goes (after the data, as in VDL Mode 2 and GBAS);",
+    "the scrambler is GBAS's, checked against Annex 10 Vol I Table D-7.",
+    "Also `m_up_3t` (the 3T configuration, 192 bits), `h` (handoff check, 60 bits) and `m_entry` (net entry request,",
+    "sequence S1*). Not made: the voice vocoder, the header's fields, ramp shaping and slot timing."
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4, Tables 6-1, 6-2",
+  "tags": ["vdl3"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per symbol"},
+    "burst": {
+      "default": "vd",
+      "choices": {
+        "vd": {"word": "vdl3_s2", "bits": 600, "header": "vdl3_vd", "fec": "concat/vdl3_vd"},
+        "m_up": {"word": "vdl3_s2s", "bits": 96, "header": "vdl3_m_up", "fec": "concat/vdl3_m_up"},
+        "m_down": {"word": "vdl3_s1", "bits": 48, "header": "vdl3_m_down", "fec": "concat/vdl3_m_down"},
+        "m_up_3t": {"word": "vdl3_s2s", "bits": 384, "header": "vdl3_m_up_3t", "fec": "concat/vdl3_m_up_3t"},
+        "h": {"word": "vdl3_s2s", "bits": 120, "header": "vdl3_h", "fec": "concat/vdl3_h"},
+        "m_entry": {"word": "vdl3_s1s", "bits": 48, "header": "vdl3_m_down", "fec": "concat/vdl3_m_down"}
+      },
+      "comment": "the burst type: its training sequence, bits with it, header and FEC"
+    }
+  },
+  "requires": {"baud": "10500", "Fs": "baud*sps", "bw": "25e3", "min_samples": "Fs*0.03"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "1.0*10500"}, "transition": {"expr": "0.4*10500"}, "atten_db": 40},
+    {"sync": "burst", "factor": 5.0, "win": 8, "min_s": 0.002, "max_s": 0.03, "gap_s": 0.004, "lead": 64, "tail": 8},
+    {
+      "sync": "preamble",
+      "id": "sync_wave",
+      "name": "sync_wave",
+      "sequence": {"param": "burst.word"},
+      "gate": 0.2,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "rrc/0p60", "sps": {"param": "sps"}},
+    {"sync": "timing", "method": "known", "anchor": "sync_wave"},
+    {"symbol": "differential"},
+    {"symbol": "constellation", "name": "psk/8psk", "mapping": "bluetooth"},
+    {
+      "sync": "delimit",
+      "id": "sync",
+      "sequence": {"param": "burst.word"},
+      "errors": 6,
+      "keep": true,
+      "length": {"param": "burst.bits"}
+    },
+    {"code": "marker", "id": "start", "sequence": {"param": "burst.word"}, "length": {"param": "burst.bits"}},
+    {"code": "scramble", "id": "scramble", "name": "additive/vdl_pn15"},
+    {"code": "block", "id": "fec", "name": {"param": "burst.fec"}},
+    {"link": "header", "id": "packet", "name": {"param": "burst.header"}}
+  ],
+  "controls": {
+    "sync": {
+      "drive": {
+        "start": {"frame": "frame"},
+        "scramble": {"frame": "frame"},
+        "fec": {"frame": "frame"},
+        "packet": {"frame": "frame"}
+      }
+    }
+  },
+  "loopback": {"bits": 496, "frames": 3},
+  "variants": {
+    "columns": ["name", "params.burst", "loopback.bits", "comment"],
+    "rows": [
+      ["vd", "vd", 496, "voice/data burst: 12-bit header, 62 user bytes"],
+      ["m_up", "m_up", 48, "management uplink burst: 48 system data bits"],
+      ["m_down", "m_down", 24, "management downlink burst: 24 system data bits"],
+      ["m_up_3t", "m_up_3t", 192, "management uplink burst, 3T configuration: 192 system data bits"],
+      ["h", "h", 60, "handoff check message burst: 60 bits"],
+      ["m_entry", "m_entry", 24, "management downlink net entry request (sequence S1*): 24 system data bits"]
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "type": "rs",
+  "comment": [
+    "GBAS VDB application FEC (Appendix B 3.6.3.3.5): Reed-Solomon (255,249) over GF(256), x^8 + x^7 + x^2 + x + 1,",
+    "roots alpha^120..alpha^125, six check symbols. The message block is `bytes` bytes, then 249 - `bytes` bytes of",
+    "virtual zero fill AFTER it (the fill is the low-order terms of m(x)), `zero_fill`:",
+    "the code's message is shorter, its parity that of all 249.",
+    "Symbols are the bytes with the first bit sent the least significant (the profile's interleave steps turn them)",
+    "and the check symbols are sent b0 first, the other way round.",
+    "Verified against Table D-7 of Annex 10 Vol I (a Type 1 message block)."
+  ],
+  "ref": "ICAO Annex 10 Vol I Appendix B 3.6.3.3.5",
+  "tags": ["gbas"],
+  "params": {
+    "bytes": {
+      "default": 222,
+      "comment": [
+        "bytes of the message block (the longest, 222, by default: a short one is a code a blind search finds by",
+        "chance)"
+      ]
+    }
+  },
+  "n": 255,
+  "k": 249,
+  "m": 8,
+  "poly": 391,
+  "fcr": 120,
+  "prim": 1,
+  "zero_fill": {"expr": "249 - bytes"}
+}

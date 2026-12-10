@@ -7,7 +7,7 @@
     "48 kS/s. Receive"
   ],
   "ref": "TIA-102.BAAA-A 7, 8, 9",
-  "tags": ["p25", "p25-phase2"],
+  "tags": ["p25-phase1", "p25-phase2"],
   "receive_only": "it follows a trunked channel of either phase: p25/tsdu transmits phase 1",
   "requires": {
     "baud": "4800 if phase == '4800' else 6000",

@@ -1,0 +1,13 @@
+{
+  "type": "word",
+  "comment": [
+    "GBAS VDB synchronization and ambiguity resolution field (3.6.3.2.1): 48 bits, the rightmost bit of the sequence",
+    "in the standard sent first, so the 16 symbols 000 010 011 110 000 001 101 110 001 100 011 111 101 111 100 010 in",
+    "the order sent (the same as VDL Mode 2's unique word). Checked against Annex 10 Vol I Table D-7."
+  ],
+  "ref": "ICAO Annex 10 Vol I Appendix B 3.6.3.2.1",
+  "tags": ["gbas"],
+  "word": "0x09E06E31FBE2",
+  "bits": 48,
+  "order": "msb"
+}

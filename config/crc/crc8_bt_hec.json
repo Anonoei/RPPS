@@ -8,7 +8,7 @@
     "the register's start is the UAP's"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 7.1.1",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {"init": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the UAP (or DCI, 0)"}},
   "width": 8,
   "poly": "0xa7",

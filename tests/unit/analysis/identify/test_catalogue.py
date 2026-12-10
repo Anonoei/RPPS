@@ -50,7 +50,7 @@ def test_pm_ttc_in_c_and_ku_is_not_against_its_band():
     assert m[0].name.startswith("PM TT&C") and m[0].score > 0.5
 
 def test_weak_evidence_is_no_match():
-    assert C.match(dict(modulation="bpsk", baud=19.2e3, frequency=11.5e9))[0].score <= 0
+    assert C.match(dict(modulation="bpsk", baud=17.3e3, frequency=11.5e9))[0].score <= 0
     assert all(x.score <= 0 for x in C.match(dict(frequency=3.7e9)))
     m = C.match(dict(modulation="cw", frequency=3.7e9))
     assert m[0].name.startswith("Unmodulated") and m[0].score > 0

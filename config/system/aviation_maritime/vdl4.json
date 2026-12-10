@@ -1,0 +1,20 @@
+{
+  "comment": [
+    "VDL Mode 4: what the identifier matches a measured signal against (GFSK, 19.2 kBd, modulation index 0.25, BT",
+    "0.28, 112-137 MHz, one burst a slot of a self-organising TDMA);",
+    "received with the vdl4/gfsk profile (the frame's fields are not split out)"
+  ],
+  "ref": "ETSI EN 302 842-1; ICAO Annex 10 Vol III",
+  "tags": ["vdl4"],
+  "title": "VDL Mode 4",
+  "profile": "vdl4/gfsk",
+  "features": {
+    "modulation": ["gfsk", "2fsk"],
+    "baud": 19200.0,
+    "bt": 0.28,
+    "h": 0.25,
+    "burst": true,
+    "bandwidth": 25000.0,
+    "frequency": [[112000000.0, 136975000.0]]
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "comment": [
+    "VDL Mode 4 (self-organising TDMA, 112-137 MHz, 25 kHz channels):",
+    "19200 bit/s GFSK, modulation index 0.25, BT 0.28, NRZI, a 24-bit 0101...",
+    "training sequence, HDLC flags and bit stuffing, a 16-bit FCS, one burst a slot.",
+    "Modulation, rate, training and flags are from ETSI EN 302 842-1;",
+    "the FCS polynomial is ASSUMED to be HDLC's (X.25) and the frame's fields (27-bit station address, burst id,",
+    "information, reservation) are not split out (ICAO Doc 9816 not read): out come each burst's frame bytes.",
+    "NOT VALIDATED against a real VDL Mode 4 signal. The channel is low-passed and received burst by burst;",
+    "the training sequence gives the carrier offset as in the ais/vhf profile. training false:",
+    "for a signal without it (this profile's transmit side sends flags, stuffing, FCS, NRZI and GFSK, a burst a call,",
+    "not the training sequence, slot timing or power ramp)"
+  ],
+  "ref": "ETSI EN 302 842-1 5.2, 6.2.13; ICAO Annex 10 Vol III; ICAO Doc 9816 (not read)",
+  "tags": ["vdl4", "hdlc"],
+  "params": {
+    "sps": {"default": 5, "type": "int", "min": 2, "comment": "samples per bit (96 kS/s: 5)"},
+    "training": {
+      "default": true,
+      "choices": [true, false],
+      "identify": false,
+      "comment": "each burst starts with the training sequence: take the carrier offset from it"
+    }
+  },
+  "requires": {"baud": "19200", "Fs": "baud*sps", "bw": "25e3", "min_samples": "Fs*0.05"},
+  "defaults": {
+    "timing": {
+      "method": "mm",
+      "comment": [
+        "a loop over each burst's training and frame: block estimation (Oerder & Meyr) lost one burst in ten at high",
+        "SNR on this modulation index"
+      ]
+    }
+  },
+  "loopback": {"params": {"training": false}, "bytes": 21, "frames": 4},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 15000.0, "transition": 8000.0, "atten_db": 40},
+    {"sync": "burst", "factor": 5.0, "win": 4, "min_s": 0.004, "max_s": 0.05, "gap_s": 0.0015},
+    {
+      "sync": "preamble",
+      "id": "training",
+      "name": "training",
+      "repeat": {"expr": "4*sps"},
+      "window": {"expr": "12*sps"},
+      "search": {"expr": "80*sps"},
+      "gate": 0.5,
+      "correct": true,
+      "when": "training"
+    },
+    {"wave": "fm", "h": 0.25, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "gaussian/bt0p28", "sps": {"param": "sps"}},
+    {"sync": "timing"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {"code": "line", "name": "nrzi"},
+    {"link": "frame", "name": "vdl4"}
+  ]
+}

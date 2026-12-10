@@ -6,7 +6,7 @@
     "packets' 2/3 FEC is not here)"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.4, 6.5.4, 7.4",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "bits": {
       "default": 40,
