@@ -63,6 +63,15 @@ def _why(c, reason, a, b):
     if DEBUG is not None:
         DEBUG.append((reason, (a - c.nfft//2)*c.bin_hz, (b - c.nfft//2)*c.bin_hz))
 
+def _median(x):
+    """The median of each row of x (np.median's, without its NaN checks and copies: a partition at the middle)"""
+    n = x.shape[1]
+    k = n//2
+    if n % 2:
+        return np.partition(x, k, axis=1)[:, k]
+    p = np.partition(x, [k - 1, k], axis=1)
+    return 0.5*(p[:, k - 1] + p[:, k])
+
 def _runs(y, L):
     """The runs of y over L: (starts, ends)"""
     over = y > L
@@ -493,7 +502,7 @@ def _region(c, a, b, r0, r1, min_snr):
     # the noise with it, keeping the edges of what is wider)
     h = settings.read.LINE_BINS
     pad = np.concatenate((np.full(h, spec[0]), spec, np.full(h, spec[-1])))
-    ys = np.median(np.lib.stride_tricks.sliding_window_view(pad, 2*h + 1), axis=1)
+    ys = _median(np.lib.stride_tricks.sliding_window_view(pad, 2*h + 1))
     y = 10*np.log10(np.maximum(ys, 1e-30))
     # (a point's deviation: the median of 2 settings.read.LINE_BINS + 1 is 1.15 times a mean of as many, measured on
     # noise)
@@ -506,9 +515,9 @@ def _region(c, a, b, r0, r1, min_snr):
         nb = len(spec)//mult
         if nb < 4*(2*h + 1):
             break
-        blk = np.median(spec[:nb*mult].reshape(nb, mult), axis=1)
+        blk = _median(spec[:nb*mult].reshape(nb, mult))
         pad = np.concatenate((np.full(h, blk[0]), blk, np.full(h, blk[-1])))
-        y2 = 10*np.log10(np.maximum(np.median(np.lib.stride_tricks.sliding_window_view(pad, 2*h + 1), axis=1), 1e-30))
+        y2 = 10*np.log10(np.maximum(_median(np.lib.stride_tricks.sliding_window_view(pad, 2*h + 1)), 1e-30))
         seen = np.zeros(nb*mult, bool) # (what a finer reading made things of is not read again: the floor to it)
         for u in things:
             seen[max(0, int(u["lo"])):max(0, int(u["hi"]))] = True

@@ -270,6 +270,7 @@ what to use instead.
 - Identify names NR downlink on a survey that only sees a fragment of it: a profile whose param says `"reach": true` (the carrier
   offsets its cell search covers: `lte/downlink` and `nr/downlink` `span`) is run again, found no sync, with it as wide as its channel
   leaves room about the box (`settings.framed.REACH`, 500 kHz at most). `bench_ident` NR: unnamed in 17.8 s, named in 7 s.
+- The survey's boxes reading takes its running medians by a partition at the middle (the same values as `np.median`, about a tenth less time a recording).
 - Faster identify on bursts and CRCs: a burst's runner is reset and used again for the next burst (a copy of every operator
   per burst was most of a BLE capture's time), the blind CRC search's polynomial GCDs run in a C++ kernel (`rpps.math.gf2.pgcd_ends`,
   the Python loop its reference; a 802.15.4g capture took 77 s, now 9), and its shipped-CRC list and x^n tables are kept; registers shifted by x^n come from them.
