@@ -4,12 +4,14 @@
 const $ = id => document.getElementById(id);
 
 const shell = (() => {
-    const views = new Map(); // name -> {handle(msg), binary(buffer), reopen(), shown()}
+    const views = new Map(); // name -> {handle(msg), binary(buffer), reopen(), lost(), shown()}
     const here = new Set();  // the views the server has
     let ws = null, active = null;
 
+    const online = () => !!ws && ws.readyState === WebSocket.OPEN;
+
     function send(msg) {
-        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+        if (online()) ws.send(JSON.stringify(msg));
     }
 
     function show(name) {
@@ -20,8 +22,11 @@ const shell = (() => {
         views.get(name).shown();
     }
 
-    // whether the server is there: said in the footer, and across the top once it has not been
+    // whether the server is there: said in the footer, and across the top once it has not been. Without it what is on
+    // the page can still be looked through (style.css says which controls need it)
     function linked(is) {
+        if (!is && !document.body.classList.contains("offline"))
+            for (const name of here) views.get(name).lost?.();
         document.body.classList.toggle("offline", !is);
         $("offline").hidden = is;
         $("dot").className = `status ${is ? "connected" : "disconnected"}`;
@@ -113,9 +118,10 @@ const shell = (() => {
         ["host", "Address", ["tcp", "udp"], {}],
         ["port", "Port", ["tcp", "udp"], {type: "number", min: 1, max: 65535, required: ""}],
         ["fmt", "Samples", ["tcp", "udp"], {options: Object.fromEntries(FORMATS.map(f => [f, f]))}],
-        ["mhz", "Frequency [MHz]", null, {type: "number", step: "any", min: 0, placeholder: "as it is"}],
-        ["msps", "Sample rate [MS/s]", null, {type: "number", step: "any", min: 0}],
-        ["gain", "Gain", ["radio"], {placeholder: "auto, 0.5, 30dB"}],
+        ["cf", "Frequency", null, {title: "the centre: 433.92M, 1.09G, 162.025 MHz", autocomplete: "off"}],
+        ["rate", "Sample rate", null, {list: "rates", title: "2.4M, 250k, 20 MS/s", autocomplete: "off"}],
+        ["gain", "Gain", ["radio"], {options: {"": "as the radio has it", auto: "automatic", set: "set it"}}],
+        ["level", "Level", ["radio"], {type: "range", min: 0, max: 1, step: 0.01}],
         ["servers", "Also ask", ["radio"], {placeholder: "host or host:port",
             title: "a server that does not announce itself (those that do are found without being named)"}],
     ];
@@ -142,6 +148,7 @@ const shell = (() => {
             for (const [k, v] of Object.entries(attributes)) input.setAttribute(k, v);
             input.name = name;
             if (was[name] !== undefined) input.value = was[name];
+            else if (name === "level") input.value = 0.5;
             row.append(make("span", label), input);
             box.append(row);
             inputs[name] = input;
@@ -157,17 +164,23 @@ const shell = (() => {
         const shape = () => {
             for (const [row, vias] of rows) {
                 row.hidden = vias !== null && !vias.includes(via());
+                if (row.contains(inputs.level)) row.hidden ||= inputs.gain.value !== "set";
                 const input = row.querySelector("input, select");
                 if (input && row.tagName === "LABEL") input.disabled = row.hidden; // (not checked, not sent)
             }
             inputs.host.placeholder = HOSTS[via()] ?? "";
-            inputs.msps.placeholder = rate ? "needed" : RATES[via()];
-            inputs.msps.required = rate || via() !== "radio";
+            inputs.cf.placeholder = via() === "radio" ? "433.92M" : "if known";
+            inputs.rate.placeholder = rate ? "2.4M (needed)" : RATES[via()];
+            inputs.rate.required = rate || via() !== "radio";
+            said();
         };
+        const said = () => { inputs.level.previousSibling.textContent = `Level ${Math.round(100 * inputs.level.value)}%`; };
+        box.addEventListener("input", e => { if (e.target === inputs.level) said(); });
         const kept = () => localStorage.setItem(`stream-${box.id}`,
             JSON.stringify(Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, input.value]))));
         box.addEventListener("change", e => {
             kept();
+            if (e.target === inputs.gain) shape();
             if (e.target === inputs.via) { shape(); look(true); }
             if (e.target === inputs.servers) { e.stopPropagation(); look(true); } // (not a setting of the stream)
         });
@@ -185,7 +198,7 @@ const shell = (() => {
                 b.append(make("span", r.label), make("small", r.state, "muted"));
                 b.addEventListener("click", () => {
                     inputs.device.value = r.target;
-                    if (r.fixed) inputs.mhz.value = inputs.msps.value = inputs.gain.value = "";
+                    if (r.fixed) { inputs.cf.value = inputs.rate.value = inputs.gain.value = ""; shape(); }
                     mark();
                     inputs.device.dispatchEvent(new Event("change", {bubbles: true}));
                 });
@@ -194,13 +207,22 @@ const shell = (() => {
             problems.textContent = said.join("; ");
             mark();
         }});
-        return () => {
+        const settings = () => {
             const v = name => inputs[name].disabled ? "" : inputs[name].value.trim();
-            const hertz = name => v(name) === "" ? "" : Number(v(name)) * 1e6;
-            return {via: via(), device: v("device"), host: v("host"), port: v("port"), fmt: v("fmt"), cf: hertz("mhz"),
-                    fs: hertz("msps"), gain: v("gain")};
+            return {via: via(), device: v("device"), host: v("host"), port: v("port"), fmt: v("fmt"), cf: v("cf"),
+                    fs: v("rate"), gain: v("gain") === "set" ? v("level") : v("gain")};
         };
+        // another centre frequency [Hz], as if typed
+        settings.tune = hz => { inputs.cf.value = `${Number((hz / 1e6).toFixed(6))}M`; kept(); };
+        return settings;
     }
+
+    // a waterfall's colours, weakest (0) to strongest (255)
+    const SCALE = [[8, 8, 20], [38, 50, 110], [40, 120, 140], [140, 180, 90], [250, 230, 120]];
+    const shade = v => {
+        const at = v / 255 * (SCALE.length - 1), i = Math.min(SCALE.length - 2, Math.floor(at)), f = at - i;
+        return SCALE[i].map((c, k) => c + (SCALE[i + 1][k] - c) * f);
+    };
 
     // radios are looked for while a list of them can be seen: at once when one first is, then every LOOK
     function look(now = false) {
@@ -218,6 +240,6 @@ const shell = (() => {
         for (const s of streams) s.show(msg.radios, msg.problems);
     }
 
-    return {send, stream, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), is: name => active === name,
+    return {send, stream, shade, online, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), is: name => active === name,
         limit: bytes => { limit = bytes; }};
 })();

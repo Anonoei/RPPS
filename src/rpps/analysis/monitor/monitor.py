@@ -12,6 +12,7 @@ from ..signalfile import SignalFile
 from .backlog import Backlog
 from .ask import Identifier
 from .receive import Receivers
+from .spectrum import SpectrumLog
 from .tracks import Tracks
 
 def _skirt(box, other):
@@ -44,9 +45,10 @@ class Monitor:
     "failed", "waiting", "pruned"); identify: more of rp.analysis.identify.signals' arguments (blind: False unless
     given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver); keep: also write each
     signal's channel samples into out/captures/<id>.sigmf as it is taken to be identified, for looking into it afterwards
-    (its entry's `capture` says which; settings.monitor.KEEP_SAMPLES of it, KEEP_SIGNALS signals)"""
+    (its entry's `capture` says which; settings.monitor.KEEP_SAMPLES of it, KEEP_SIGNALS signals); spectrum: also write the
+    stream's spectrum into out/spectrum.jsonl, for a display (monitor.spectrum)"""
     def __init__(self, Fs, out, cf=0.0, live=False, jobs=2, max_signals=None, hold=None, capture=None, stale=None,
-                 backlog=None, packets=False, report=None, identify=None, gpu=False, keep=False):
+                 backlog=None, packets=False, report=None, identify=None, gpu=False, keep=False, spectrum=False):
         from ...profile import Receiver
         from ..spectrum.boxes import Finder
         s = settings.monitor
@@ -69,6 +71,8 @@ class Monitor:
         self.finder = Finder(self.Fs, nfft=nfft, cf=self.cf, frames=max(32, min(256, int(self.Fs/nfft/2))),
                              hold=0.0) # (signals are held here, by id)
         self._need = min(self.finder.need(), max(s.SURVEY_SAMPLES, nfft)) # (a look reads this much: the window is filled over several)
+        self._spectrum = SpectrumLog(self.out/"spectrum.jsonl") if spectrum else None
+        self._drawn = -np.inf   # where its last row ends
         self.receiver = Receiver(self.Fs, cf=self.cf, out=self.out, packets=packets, drop=live, gpu=gpu)
         self.position = 0
         self.clock = time.monotonic
@@ -201,6 +205,9 @@ class Monitor:
     def _look(self, sv):
         """The survey into the file; what appeared and what is gone"""
         now, s = self.position, settings.monitor
+        if self._spectrum is not None and now - self._drawn >= s.SPECTRUM_EVERY*self.Fs:
+            self._drawn = now
+            self._spectrum.add(now/self.Fs, *self.finder.spectrum(s.SPECTRUM_BINS))
         remember = max(s.REMEMBER, self.hold)*self.Fs
         keep = {k for k, t in self.tracks.items() if t.seen is not None and now - t.seen <= remember}
         boxes = [b for b in sv if not (b.holds and any(_skirt(b, o) for o in sv))]

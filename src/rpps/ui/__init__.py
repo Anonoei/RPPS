@@ -15,12 +15,13 @@ searches and spectra are rpps.analysis. Nothing imports this package but the com
 
 **The socket.** The server first sends {"type": "state", "view"} of both views, then {"type": "work"} (the recordings
 and runs there are, the run going and what it last said), again whenever it changes; every message names its view.
-Monitor: {"type": "update"} follows as the folder grows (the monitor's, the signals and spans that changed);
+Monitor: {"type": "update"} follows as the folder grows (the monitor's, the signals and spans that changed, the
+spectrum's new rows);
 {"type": "select", "id"} asks for a signal's {"type": "messages"}, the newest and then what follows. "start" {"from":
 "stream" | "capture" | "file", a stream's | "name", "blind"} runs a monitor, which is then followed;
 "halt" stops it; "run" {"name"} follows an earlier one; "take" {"id"} opens a signal's kept samples in the workbench
 ({"type": "show"}); "devices" {"servers"} gives {"type": "devices", "radios", "problems"} (`work.Finder`). A stream is
-{"via": "radio", "device", "gain"} or {"via": "tcp" | "udp", "host", "port", "fmt"}, with "fs" and "cf" (`work.stream`).
+{"via": "radio", "device", "gain"} or {"via": "tcp" | "udp", "host", "port", "fmt"}, with "fs" and "cf" as text with units, "2.4M" (`work.stream`).
 Workbench: {"type": "upload", "name", "kind", "format", "fmt", "meta"} (what the file holds, null: by name and content;
 "meta": a SigMF recording's metadata as text) and then the file as one binary message opens it; "source" {"fs", "sps"},
 "search" {"mod"}, "apply" {"layer"}, "add" {"step"}, "replace" {"step", "value"}, "remove" {"step"}, "move" {"step",
@@ -34,6 +35,7 @@ watches a stream: a state with "live", then {"type": "live", "layers", "tick"} a
 until "freeze" keeps what is shown, or a change that needs samples that stay. "survey" {"layer", "start"} gives
 {"type": "boxes", "layer", "items"}: the signals in it (`workbench.Workbench.survey`). A refusal is {"type": "error",
 "text"}.
+With the server gone the page keeps what it was last told, and can still be looked through.
 No message carries a path of the server's: recordings and runs go by the names "work" lists.
 
 **Who may look.** There is no password: whoever reaches the port sees what is decoded off the air, can record from the

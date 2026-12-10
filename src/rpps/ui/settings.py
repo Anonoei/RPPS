@@ -5,6 +5,7 @@ class folder: # rpps.ui.folder
     TAIL_BYTES = 1 << 21 # Read back at most, from the end of its messages file
     READ = 1 << 24 # Bytes of a file read in one look (a long run's is taken up over several)
     SPANS = 20000 # Spans of presence kept for the map, the newest
+    ROWS = 400 # Rows of the spectrum kept for the page, the newest
 
 class work: # rpps.ui.work
     STOP = 30.0 # Seconds a run asked to stop has to write what it has
@@ -15,6 +16,7 @@ class work: # rpps.ui.work
     HEARD = 1.5 # Seconds the first look for radios waits for servers to announce themselves
     WINDOW = 0.5 # Seconds a live view holds, where the browser says none
     FIRST = 10.0 # Seconds a radio has to give its first window
+    LOWEST = 1e4 # A frequency under this [Hz] is taken for a unit left off
 
 class server: # rpps.ui.server
     PORT = 8350

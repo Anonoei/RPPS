@@ -6,7 +6,7 @@
 
 Which file does what: `monitor` (the stream, the survey into the signals file), `ask` (what each signal is),
 `receive` (which are received), `pace` (how many a radio's host keeps up with), `tracks` (what is held of a signal),
-`backlog` (the samples held).
+`backlog` (the samples held), `spectrum` (the stream's, in a file for a display).
 
 **Found.** The survey is a spectrum.boxes.Finder over about half a second, stepped once a look
 (settings.monitor.PERIOD). A signal seen stays while the survey finds it or its band is above the floor (KEEP_DB), and

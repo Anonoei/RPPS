@@ -35,6 +35,8 @@ select { background: var(--bg-light); color: var(--text); border: 1px solid var(
 [hidden] { display: none !important; }
 .left { flex: 3; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
 .right-panel { flex: 2; min-width: 0; display: flex; flex-direction: column; }
+#spectrum { width: 100%; height: 22%; flex: none; background: var(--bg-dark); cursor: crosshair; }
+#spectrum:not([hidden]) + #map { height: 28%; }
 #map { width: 100%; height: 40%; flex: none; background: var(--bg-dark); border-bottom: 1px solid var(--border); cursor: crosshair; }
 .table { flex: 1; overflow: auto; }
 table { width: 100%; border-collapse: collapse; }
@@ -146,8 +148,10 @@ footer { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-
 footer .right { margin-left: auto; }
 #offline { background: hsl(9 55% 32%); color: #fff; padding: 6px 10px; text-align: center; }
 body.offline footer { background: hsl(9 55% 20%); }
-/* what can't be done without the server looks it */
-body.offline .toolbar, body.offline .body { opacity: 0.45; pointer-events: none; }
+/* what can't be done without the server looks it and takes no click; the rest can still be looked through */
+body.offline :is(#run, #runs, #detail button, #sourcebox [data-source], #rate, #history, #nexts, #adder, #profile-group,
+    #busy, #chain button, #chain .grip, #chain .fields, #start, #survey, #surveying, .signal button,
+    .pane .toolbar :is(button:not(.right), input, select.mapping)) { opacity: 0.45; pointer-events: none; }
 
 .groups { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border-bottom: 1px solid var(--border); align-items: stretch; }
 .group { border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px 6px; }

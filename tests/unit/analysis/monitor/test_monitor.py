@@ -469,3 +469,27 @@ def test_a_fixed_channel_is_tried_without_a_box_and_is_one_signal(tmp_path):
     entry = next(e for e in mon.file.signals if e["id"] == found[0][0]) # (and its samples are kept as any signal's)
     assert entry["capture"]["file"] == f"captures/{entry['id']}.sigmf"
     assert [p.name for p in (tmp_path/"captures").glob("*.sigmf-meta")] == [f"{entry['id']}.sigmf-meta"]
+
+def test_the_spectrum_of_the_stream_is_written_when_asked(tmp_path):
+    from rpps.analysis.monitor.spectrum import powers
+    y = capture(1.2, [(burst("ccsds/tm_rs", 1.0, 0), A, 0.0)])
+    follow(y, tmp_path/"s", spectrum=True)
+    rows = [json.loads(line) for line in (tmp_path/"s"/"spectrum.jsonl").read_text().splitlines()]
+    assert len(rows) >= 2 and all(0.4 < b["time"] - a["time"] < 1.0 for a, b in zip(rows, rows[1:]))
+    both = [powers(r) for r in rows]
+    at = int((A/Fs + 0.5)*1024)   # (a row's bins are from -Fs/2 up)
+    mean, peak = max(both, key=lambda b: b[1][at])
+    assert len(mean) == 1024 and np.all(peak >= mean - 1) and peak[at] > np.median(peak) + 10
+    follow(y, tmp_path/"not")
+    assert not (tmp_path/"not"/"spectrum.jsonl").exists()
+
+def test_the_spectrum_file_stays_small(tmp_path, monkeypatch):
+    from rpps.analysis import settings
+    from rpps.analysis.monitor.spectrum import SpectrumLog
+    monkeypatch.setattr(settings.monitor, "SPECTRUM_ROWS", 5)
+    log = SpectrumLog(tmp_path/"spectrum.jsonl")
+    v = np.linspace(-90.0, -20.0, 64)
+    for k in range(40):
+        log.add(float(k), v, v + 1)
+        times = [json.loads(line)["time"] for line in log.path.read_text().splitlines()]
+        assert min(k + 1, 5) <= len(times) < 10 and times[-1] == k and times == sorted(times)

@@ -1,4 +1,5 @@
-"""A monitor's folder (`rpps monitor --out`) followed as it grows: signals.json, status.jsonl, a folder a signal
+"""A monitor's folder (`rpps monitor --out`) followed as it grows: signals.json, status.jsonl, spectrum.jsonl, a folder
+a signal
 
     f = Folder("run")
     f.poll()               # -> what changed since the last poll
@@ -90,7 +91,8 @@ class Folder:
          "signals": [{"id", "offset", "width", "snr", "baud", "duty", "present", "state", "profile", "unsolved",
                       "why", "folder", "capture" (its samples are kept), "messages", "good", "failed", "bits",
                       "dropped"}],
-         "spans": [{"n", "id", "from", "to" (None: still there), "offset", "width"}]}
+         "spans": [{"n", "id", "from", "to" (None: still there), "offset", "width"}],
+         "spectrum": [{"time", "lo", "hi", "mean", "peak"}]}    (rpps.analysis.monitor.spectrum; with --spectrum)
     """
     def __init__(self, path):
         self.path = Path(path)
@@ -104,6 +106,8 @@ class Folder:
     def _clear(self):
         self.signals = {}
         self.spans = deque() # oldest first
+        self.spectrum = deque(maxlen=settings.folder.ROWS) # its newest rows
+        self._rows = Lines(self.path/"spectrum.jsonl")
         self._open = {}      # id -> its span still running
         self._captures = {}  # id -> the file of its samples, as signals.json names it
         self._n = 0
@@ -137,6 +141,7 @@ class Folder:
         if reset:
             self._clear()
         changed, spans = set(), {}
+        rows = self._spectrum()
         self._file(changed)
         for e in events:
             self._event(e, changed, spans)
@@ -146,14 +151,23 @@ class Folder:
             pass
         if reset:
             return {**self.state(), "reset": True}
-        if not (changed or spans or self.monitor != before):
+        if not (changed or spans or rows or self.monitor != before):
             return None
         return {"monitor": dict(self.monitor), "signals": [dict(self.signals[k]) for k in sorted(changed)],
-                "spans": [dict(s) for s in spans.values()]}
+                "spans": [dict(s) for s in spans.values()], "spectrum": rows}
 
     def state(self):
         return {"monitor": dict(self.monitor), "signals": [dict(s) for _, s in sorted(self.signals.items())],
-                "spans": [dict(s) for s in self.spans]}
+                "spans": [dict(s) for s in self.spans], "spectrum": list(self.spectrum)}
+
+    def _spectrum(self):
+        """-> the rows of spectrum.jsonl not had before (the file is written again, without its oldest, as it grows)"""
+        last = self.spectrum[-1]["time"] if self.spectrum else -math.inf
+        new = [r for r in self._rows.read() if isinstance(r.get("time"), (int, float)) and r["time"] > last
+               and all(isinstance(r.get(k), (int, float)) for k in ("lo", "hi"))
+               and all(isinstance(r.get(k), str) for k in ("mean", "peak"))]
+        self.spectrum.extend(new)
+        return new[-self.spectrum.maxlen:]
 
     def _file(self, changed):
         """signals.json, when it has been written again (kept as it was while it can't be read: being edited)"""

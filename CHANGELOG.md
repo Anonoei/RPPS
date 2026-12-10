@@ -121,6 +121,13 @@ what to use instead.
   `udpiq`).
 - Workbench: **Preview** runs a step without adding it, and a profile a search names opens on its signal.
 - `rpps monitor --keep`: each signal's own samples, `<out>/captures/<id>.sigmf`.
+- `rpps monitor --spectrum`: the stream's spectrum as it goes, `<out>/spectrum.jsonl` (`analysis.monitor.spectrum`; a
+  file that stays small). `analysis.spectrum.boxes.Finder.spectrum()` gives the mean and peak it holds.
+- Monitor page: the live spectrum, signals shaded on it, above a waterfall with each signal outlined.
+- Workbench streams: frequency and rate are typed with units (`433.92M`, `2.4 MS/s`, pysdrlib's `units`), gain is
+  automatic, the radio's own or a slider; the plots show absolute frequencies and a double-click on a live spectrum or
+  waterfall tunes there.
+- With `rpps serve` gone the page can still be looked through: what was seen stays, what needs the server is greyed.
 - `rpps monitor` ends in order on SIGTERM (a service manager, `docker stop`) as on Ctrl-C.
 - `rp.source.Device.record(path, seconds)`: a stretch of a radio into a recording, giving up on one that is silent.
 - `analysis.chain.Chain.preview`, `open_found` and `reread`.

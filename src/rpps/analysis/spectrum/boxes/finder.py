@@ -299,6 +299,18 @@ class Finder:
         mean = self._sum[lo:hi]/len(self._P)/self._fit.floor[lo:hi]
         return float(10*np.log10(max(float(np.mean(mean)), 1e-12)))
 
+    def spectrum(self, bins=None):
+        """-> (mean, peak) power [dB] of the frames now held, from -Fs/2 up; None before a frame. bins: reduced to as
+        many (when fewer than nfft), each the strongest of those it covers"""
+        if not len(self._P):
+            return None
+        P = self._P.view
+        both = (P.mean(axis=0), P.max(axis=0))
+        if bins is not None and bins < self.nfft:
+            at = np.arange(bins)*self.nfft//bins
+            both = tuple(np.maximum.reduceat(v, at) for v in both)
+        return tuple(10*np.log10(v + 1e-20) for v in both)
+
     def step(self, block):
         """Take a block of samples; the Survey of the frames now held (None while there are fewer than 2)"""
         x = np.asarray(block, np.complex64)

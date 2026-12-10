@@ -5,8 +5,13 @@
 
 const ROWS = 300;      // rows drawn in the table
 const MESSAGES = 300;  // messages kept on the page
+const ROWS_HELD = 400; // rows of the spectrum
+const SPAN = [20, 70]; // dB the waterfall's colours span, at least and at most
 const signals = new Map(); // id -> signal
 const spans = new Map();   // n -> span of presence
+const heard = new Map();   // id -> its messages as last had: shown at once when it is chosen again
+let rows = [];             // the spectrum's, oldest first: {time, mean, peak} (dB, from -Fs/2 up)
+let image = null;          // the waterfall of them, a pixel a bin and row; null: to be made
 const NOTHING = {folder: "", Fs: null, cf: 0, time: 0, ended: false, written: null};
 let monitor = NOTHING;
 let chosen = null, pending = false, detailed = ""; // detailed: what the detail shows, drawn again only when it changes
@@ -16,12 +21,24 @@ function folder(msg) {
     if (msg.type === "state") {
         signals.clear();
         spans.clear();
-        if (monitor.folder !== msg.monitor?.folder) { chosen = null; unchosen(); }
+        rows = [];
+        image = null;
+        if (monitor.folder !== msg.monitor?.folder) { chosen = null; heard.clear(); unchosen(); }
     }
     monitor = msg.monitor ?? NOTHING;
     for (const s of msg.signals) signals.set(s.id, s);
     for (const s of msg.spans) spans.set(s.n, s);
+    if (msg.spectrum?.length) {
+        rows = [...rows, ...msg.spectrum.map(powers)].slice(-ROWS_HELD);
+        image = null;
+    }
     redraw();
+}
+
+// a row of the spectrum as sent (rpps.analysis.monitor.spectrum) -> its powers [dB]
+function powers({time, lo, hi, mean, peak}) {
+    const dB = text => Float32Array.from(atob(text), c => lo + c.charCodeAt(0) * (hi - lo) / 255);
+    return {time, mean: dB(mean), peak: dB(peak)};
 }
 
 function unchosen() {
@@ -64,7 +81,10 @@ const HEARD = {
     state: folder,
     update: folder,
     work,
-    messages: msg => { if (msg.id === chosen) addMessages(msg.items, msg.reset); },
+    messages: msg => {
+        heard.set(msg.id, [...msg.reset ? [] : heard.get(msg.id) ?? [], ...msg.items].slice(-MESSAGES));
+        if (msg.id === chosen) addMessages(msg.items, msg.reset);
+    },
     error: msg => { $("note").textContent = msg.text; },
 };
 const handle = msg => HEARD[msg.type]?.(msg);
@@ -72,7 +92,7 @@ const handle = msg => HEARD[msg.type]?.(msg);
 function redraw() {
     if (pending) return;
     pending = true;
-    requestAnimationFrame(() => { pending = false; header(); table(); map(); detail(); });
+    requestAnimationFrame(() => { pending = false; header(); table(); spectrum(); map(); detail(); });
 }
 
 const received = s => s.folder !== null;
@@ -117,37 +137,132 @@ function table() {
     }));
 }
 
-function map() {
-    const canvas = $("map"), ratio = window.devicePixelRatio || 1;
+const colour = name => getComputedStyle(document.body).getPropertyValue(name);
+const colours = () => ({received: colour("--success"), identified: colour("--info"), "": colour("--highlight")});
+
+// a canvas as large as it is shown, cleared -> [its context, width, height, pixels a CSS pixel]
+function cleared(canvas) {
+    const ratio = window.devicePixelRatio || 1;
     const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const g = canvas.getContext("2d");
     g.clearRect(0, 0, w, h);
-    if (!monitor.Fs || !monitor.time) return;
-    const colour = name => getComputedStyle(document.body).getPropertyValue(name);
-    const colours = {received: colour("--success"), identified: colour("--info"), "": colour("--highlight")};
-    const x = f => (f / monitor.Fs + 0.5) * w, y = t => t / monitor.time * h;
-    // the unknown first and faint: many fragments of one thing must not hide what is read
-    const rank = span => ["", "identified", "received"].indexOf(kindOf(signals.get(span.id)));
-    const drawn = [...spans.values()].filter(span => signals.has(span.id) && span.offset !== null);
-    for (const span of drawn.sort((a, b) => rank(a) - rank(b))) {
-        const s = signals.get(span.id);
-        g.fillStyle = colours[kindOf(s)];
-        g.globalAlpha = kindOf(s) ? 1 : 0.35;
-        const wide = Math.max(2, span.width / monitor.Fs * w), top = y(span.from);
-        g.fillRect(x(span.offset) - wide / 2, top, wide, Math.max(2, y(span.to ?? monitor.time) - top));
-        g.globalAlpha = 1;
-        if (span.id === chosen) {
-            g.strokeStyle = colour("--text");
-            g.strokeRect(x(span.offset) - wide / 2, top, wide, Math.max(2, y(span.to ?? monitor.time) - top));
-        }
-    }
-    g.fillStyle = colour("--text-muted");
     g.font = `${11 * ratio}px Arial`;
+    return [g, w, h, ratio];
+}
+
+// the frequencies across, along the bottom
+function frequencies(g, w, h, ratio) {
+    g.fillStyle = colour("--text-muted");
     for (let i = 0; i <= 4; i++) {
         g.textAlign = i === 0 ? "left" : i === 4 ? "right" : "center";
         g.fillText(((monitor.cf + (i / 4 - 0.5) * monitor.Fs) / 1e6).toFixed(2), i / 4 * w, h - 3 * ratio);
     }
+    g.textAlign = "left";
+}
+
+const middle = values => Float32Array.from(values).sort()[values.length >> 1];
+
+// the spectrum as it is now: its mean and, faint, its peaks, the signals there now marked under them
+function spectrum() {
+    const canvas = $("spectrum");
+    canvas.hidden = !rows.length || !monitor.Fs;
+    if (canvas.hidden) return;
+    const [g, w, h, ratio] = cleared(canvas);
+    const {mean, peak} = rows.at(-1), foot = h - 16 * ratio;
+    const lo = middle(mean) - 8, hi = Math.max(lo + SPAN[0], ...rows.slice(-20).map(r => r.peak.reduce((a, b) => Math.max(a, b)))) + 4;
+    const y = v => foot * (hi - v) / (hi - lo), paint = colours();
+    for (const s of signals.values()) {
+        if (!there(s) || s.offset === null) continue;
+        const wide = Math.max(2, s.width / monitor.Fs * w), left = (s.offset / monitor.Fs + 0.5) * w - wide / 2;
+        g.fillStyle = paint[kindOf(s)];
+        g.globalAlpha = s.id === chosen ? 0.45 : 0.18;
+        g.fillRect(left, 0, wide, foot);
+        g.globalAlpha = 1;
+    }
+    g.fillStyle = colour("--text-muted");
+    g.strokeStyle = colour("--border-muted");
+    for (let v = Math.ceil(lo / 10) * 10; v < hi; v += 10) {
+        g.beginPath();
+        g.moveTo(0, y(v));
+        g.lineTo(w, y(v));
+        g.stroke();
+        g.fillText(`${v} dB`, 4 * ratio, y(v) - 2);
+    }
+    for (const [values, alpha] of [[peak, 0.4], [mean, 1]]) {
+        // (a column of pixels shows the strongest bin in it)
+        const cols = Math.min(w, values.length), top = new Float32Array(cols).fill(-Infinity);
+        for (let i = 0; i < values.length; i++) {
+            const c = Math.floor(i * cols / values.length);
+            top[c] = Math.max(top[c], values[i]);
+        }
+        g.globalAlpha = alpha;
+        g.strokeStyle = colour("--info");
+        g.beginPath();
+        top.forEach((v, i) => i ? g.lineTo((i + 0.5) * w / cols, y(v)) : g.moveTo(0.5 * w / cols, y(v)));
+        g.stroke();
+        g.globalAlpha = 1;
+    }
+    frequencies(g, w, h, ratio);
+}
+
+// the waterfall of the rows held, in the colours the latest noise floor and the strongest of them span
+function waterfall() {
+    const bins = rows.at(-1).peak.length, small = document.createElement("canvas");
+    small.width = bins;
+    small.height = rows.length;
+    const pixels = new ImageData(bins, rows.length);
+    const floor = middle(rows.at(-1).peak) - 3;
+    const most = rows.reduce((a, r) => r.peak.reduce((b, v) => Math.max(b, v), a), -Infinity);
+    const span = Math.min(SPAN[1], Math.max(SPAN[0], most - floor));
+    rows.forEach((r, row) => {
+        for (let i = 0; i < bins; i++)
+            pixels.data.set([...shell.shade(Math.min(255, Math.max(0, 255 * (r.peak[i] - floor) / span))), 255], 4 * (row * bins + i));
+    });
+    small.getContext("2d").putImageData(pixels, 0, 0);
+    return small;
+}
+
+// the time the map spans: that of the spectrum's rows where there are any, else the whole run
+function times() {
+    const from = rows.length ? Math.max(0, rows[0].time - (rows[1] ? rows[1].time - rows[0].time : rows[0].time)) : 0;
+    return [from, Math.max(from + 1e-3, monitor.time, rows.at(-1)?.time ?? 0)];
+}
+
+function map() {
+    const canvas = $("map"), [g, w, h, ratio] = cleared(canvas);
+    if (!monitor.Fs || !monitor.time) return;
+    const [from, to] = times(), paint = colours();
+    const x = f => (f / monitor.Fs + 0.5) * w, y = t => (t - from) / (to - from) * h;
+    if (rows.length) {
+        image ??= waterfall();
+        g.imageSmoothingEnabled = false;
+        let top = y(from);
+        rows.forEach((r, i) => {
+            g.drawImage(image, 0, i, image.width, 1, 0, top, w, Math.max(1, y(r.time) - top));
+            top = y(r.time);
+        });
+    }
+    // the unknown first and faint: many fragments of one thing must not hide what is read
+    const rank = span => ["", "identified", "received"].indexOf(kindOf(signals.get(span.id)));
+    const drawn = [...spans.values()].filter(span => signals.has(span.id) && span.offset !== null && (span.to ?? to) >= from);
+    for (const span of drawn.sort((a, b) => rank(a) - rank(b))) {
+        const kind = kindOf(signals.get(span.id));
+        const wide = Math.max(2, span.width / monitor.Fs * w), top = y(Math.max(from, span.from));
+        const box = [x(span.offset) - wide / 2, top, wide, Math.max(2, y(span.to ?? to) - top)];
+        g.globalAlpha = kind ? 1 : rows.length ? 0.7 : 0.35;
+        g.fillStyle = g.strokeStyle = span.id === chosen ? colour("--text") : paint[kind];
+        g.lineWidth = (span.id === chosen ? 2 : 1) * ratio;
+        if (rows.length) g.strokeRect(...box); // (over the waterfall: round the signal, which shows)
+        else {
+            g.fillStyle = paint[kind];
+            g.fillRect(...box);
+            if (span.id === chosen) g.strokeRect(...box);
+        }
+    }
+    g.globalAlpha = 1;
+    g.lineWidth = 1;
+    if (!rows.length) frequencies(g, w, h, ratio); // (else the spectrum above says them)
 }
 
 function detail() {
@@ -184,6 +299,9 @@ function detail() {
 function choose(id) {
     chosen = id;
     $("messages").replaceChildren();
+    if (heard.has(id)) addMessages(heard.get(id), true);
+    else if (!shell.online()) $("messages").replaceChildren(Object.assign(document.createElement("div"),
+        {className: "muted", textContent: "its messages were not looked at before the server went"}));
     shell.send({type: "select", id});
     redraw();
 }
@@ -225,15 +343,23 @@ $("map").addEventListener("click", e => {
     if (!monitor.Fs || !monitor.time) return;
     const box = e.target.getBoundingClientRect();
     const f = ((e.clientX - box.left) / box.width - 0.5) * monitor.Fs;
-    const t = (e.clientY - box.top) / box.height * monitor.time;
-    const slack = monitor.Fs * 4 / box.width, tall = monitor.time * 4 / box.height;
+    const [from, to] = times();
+    const t = from + (e.clientY - box.top) / box.height * (to - from);
+    const slack = monitor.Fs * 4 / box.width, tall = (to - from) * 4 / box.height;
     let best = null;
     for (const span of spans.values()) {
-        if (t < span.from - tall || t > (span.to ?? monitor.time) + tall) continue;
+        if (t < span.from - tall || t > (span.to ?? to) + tall) continue;
         if (Math.abs(f - span.offset) > span.width / 2 + slack) continue;
         if (!best || span.width < best.width) best = span;
     }
     if (best) choose(best.id);
+});
+// on the spectrum: the signal there now under the pointer, the narrowest of them
+$("spectrum").addEventListener("click", e => {
+    const box = e.target.getBoundingClientRect();
+    const f = ((e.clientX - box.left) / box.width - 0.5) * monitor.Fs, slack = monitor.Fs * 4 / box.width;
+    const under = [...signals.values()].filter(s => there(s) && s.offset !== null && Math.abs(f - s.offset) <= s.width / 2 + slack);
+    if (under.length) choose(under.reduce((a, b) => b.width < a.width ? b : a).id);
 });
 window.addEventListener("resize", redraw);
 

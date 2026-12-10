@@ -149,6 +149,7 @@ class Workbench(chain.Chain):
     def __init__(self, path, format=None, dest=None, kind=None, fmt=None, fs=None, sps=None, record=None):
         self.path = Path(path)
         read = source.read(self.path, kind, format, fmt, fs, sps) if record is None else record
+        self.cf = None if record is not None else source.center(self.path) # [Hz], where the input says one
         self.dest = None if dest is None else Path(dest)
         self._undo, self._redo, self._within = [], [], False
         self._tried = None # the last `show`: (the input, the steps then, the steps tried, found, the layer they gave)
@@ -193,7 +194,7 @@ class Workbench(chain.Chain):
         tried = self.tried
         super().reread(record if path is None else source.read(path))
         if path is not None:
-            self.path = path
+            self.path, self.cf = path, source.center(path)
         self._undo = [(*kept[:-1], None) for kept in self._undo]
         self._redo = [(*kept[:-1], None) for kept in self._redo]
         if tried is not None and tried[1] is None: # (a step tried; what a search found went with the old samples)
@@ -305,7 +306,7 @@ class Workbench(chain.Chain):
             steps, found, y = self.tried
             layers.append({**self._told(steps[-1], y), "preview": {"found": found, "steps": steps}})
         return {"file": self.path.name, "kind": self.input.kind, "undo": bool(self._undo), "redo": bool(self._redo),
-                "start": self.input.start, "total": self.input.total,
+                "start": self.input.start, "total": self.input.total, "cf": self.cf,
                 "profile": None if self.base is None else self.base["ref"], "layers": layers, "found": self.found,
                 "searching": self.searching, "mod": self.mod_of(self.steps), "dest": None if self.dest is None else str(self.dest)}
 

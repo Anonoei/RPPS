@@ -18,8 +18,10 @@ rpps serve run/                                                 # in another
 
 Open the address it prints. The page has:
 
+- the **spectrum** now (mean, and peaks faint), the signals there shaded on it. It needs `rpps monitor --spectrum`,
+  which a run started from the page has;
 - a **map** of the signals, frequency across and time down, the newest at the bottom: green received, blue identified,
-  grey not (yet);
+  grey not (yet). With a spectrum it is a waterfall of the newest few minutes, each signal outlined;
 - a **table**, those received first, with what each is (or why it is unknown) and its message counts;
 - for the signal chosen, its **messages** as they come, a click showing all of one (red: its check failed).
 
@@ -49,7 +51,7 @@ The file may hold:
 | symbols, one complex value a symbol | a complex `.npy` | or `--as symbols` for a raw file |
 | bits | anything else | one a byte, packed (first bit the most significant) or `.npy` |
 
-The first card, **Source**, is where the signal comes from: a **File**, a **Radio** or a **Recording**, each with its
+The first card, **Source**, is where the signal comes from: a **File**, a **Stream** or a **Recording**, each with its
 own settings (✎ opens them again). For a file, say what it holds yourself with **Holds** (or `--as`). Up to 2^21 samples or symbols are looked
 at a time, from the start of the file until you pick another part (below); of bits, the first 2^23.
 
@@ -58,15 +60,19 @@ at a time, from the start of the file until you pick another part (below); of bi
 - **Radio or server**: a pysdrlib radio or stream. The list holds what is attached to the serving machine, the streams
   published in its shared memory (`shm@NAME`), and the radios of pysdrlib servers on the network that announce
   themselves; name one that doesn't under **Also ask** (`host` or `host:port`). Click one, or type its target
-  (`hackrf`, `HOST/hackrf-0`, `sim`). Frequency, rate and gain left empty are the radio's own.
+  (`hackrf`, `HOST/hackrf-0`, `sim`).
 - **TCP I/Q**: raw samples from a sender at an address and port, or, with the address empty, one that connects to the
   port. Say how the samples are laid out and at what rate.
 - **UDP I/Q**: raw samples in datagrams sent to a port.
 
+Frequency and sample rate are written with their units: `433.92M`, `1.09 GHz`, `250k`, `2.4 MS/s`. Left empty they are
+the radio's own. Gain is the radio's own, **automatic**, or a level you slide. Press Enter to watch.
+
 Then:
 
 - **Watch live**: the newest samples (**Live window**, 0.5 s unless you say) run through your steps, again and again,
-  and the views follow. A setting changed is taken up at once. **❚❚ Freeze** stops on what is shown and keeps it as a
+  and the views follow. A setting changed is taken up at once, and a double-click on the spectrum or waterfall tunes a
+  radio there. **❚❚ Freeze** stops on what is shown and keeps it as a
   recording; a search, a cut or a change of rate freezes by itself, as they need samples that stay.
 - **Record** (**Record length**): a SigMF file in `--work`, which opens as any file does. **↻ Again** takes a new
   stretch of the same stream and runs the steps you have on it, to see whether they hold on what comes next.
@@ -112,7 +118,8 @@ be wrong.
 While a search or any other slow change runs, the page says what it is trying and for how long, with **Cancel**. A
 cancelled **Search all** keeps what it had found (**Undo** takes it back); any other cancelled change is not made. The
 footer says which RPPS is serving and whether the page is connected; when it is not, a banner says so and the page
-tries again by itself.
+tries again by itself. Meanwhile what is on it can still be looked through (signals and their messages, layers and views
+you had opened); what needs the server is greyed.
 
 **Rotating symbols.** On the constellation of a layer of symbols, drag the plot (it settles on a multiple of 45° close
 by), or use ↶ 90°, ↷ 90° and the angle. The rotation is a step in the chain, and the layers after it follow: with a view

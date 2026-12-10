@@ -309,7 +309,7 @@ class Bench:
             self._sent.cleanup()
 
     def _state(self):
-        empty = {"file": None, "kind": None, "layers": [], "found": None, "searching": False, "mod": "qpsk",
+        empty = {"file": None, "kind": None, "cf": None, "layers": [], "found": None, "searching": False, "mod": "qpsk",
                  "dest": None if self.dest is None else str(self.dest)}
         stream = None if self._stream is None else {**self._stream[0], "seconds": self._stream[1]}
         return {"type": Say.STATE, "view": "workbench", "stream": stream, "live": self._live is not None,
@@ -383,7 +383,7 @@ class Bench:
 
     def record(self, radio, seconds=None):
         """Record a radio into the work folder and open it"""
-        seconds = settings.work.SECONDS if seconds in (None, "") else work.number(seconds, "seconds", 0)
+        seconds = work.seconds(seconds, settings.work.SECONDS)
         if seconds > settings.work.RECORD:
             raise ValueError(f"seconds: {settings.work.RECORD:g} at most")
         path, said = self._record(radio, seconds)
@@ -418,7 +418,7 @@ class Bench:
         """Watch a radio: the newest `seconds` of it run through the steps there are (of a file from a radio; else
         through none), made again as more comes. What was live already is retuned"""
         from ..source import Latest
-        seconds = settings.work.WINDOW if seconds in (None, "") else work.number(seconds, "seconds", 0)
+        seconds = work.seconds(seconds, settings.work.WINDOW)
         self._stop_live()
         src = work.device(radio)
         latest = Latest(src, max(settings.workbench.SHORTEST, min(int(round(seconds*src.Fs)), settings.workbench.SAMPLES)))
@@ -438,6 +438,7 @@ class Bench:
             raise
         with self._swap:
             self._live, self._stream, self._tick = (latest, src), (radio, seconds), 0
+            self.bench.cf = src.cf or None
             self.bench.path = Path(f"live {radio['device'].replace('://', ' ').replace('/', ' ')}")
 
     def freeze(self):

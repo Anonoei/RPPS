@@ -20,6 +20,8 @@ const FIRST = ["Shift frequency", "Resample", "Low-pass", "Matched filter", "Rec
 let state = null, forms = {}, layer = 0, next = 1, awaiting = null; // awaiting: the pane the next bytes are for
 let adding = false, editing = null; // the panel under the chain is open; the layer whose settings are (0: the input's)
 let moved = null; // symbols just turned: where they are in the state to come
+// what the server last sent of each view of each layer, to look through once it is gone: "layer plot" -> it
+const seen = new Map();
 let panes = saved("views", [{}, {}]).map(p => pane(p));
 let side_by_side = saved("side_by_side", false);
 const sourcebox = $("sourcebox"), rate = $("rate"); // (held: the source card is drawn again round them)
@@ -120,7 +122,7 @@ function stated(msg) {
     // (a live view frozen is the same file under its recording's name)
     const another = !state || (msg.file !== state.file && !(state.live && !msg.live && msg.stream));
     const changed = another || JSON.stringify(msg.layers) !== JSON.stringify(state.layers);
-    const carded = changed || msg.live !== state.live || !msg.stream !== !state.stream || msg.file !== state.file;
+    const carded = changed || msg.cf !== state.cf || msg.live !== state.live || !msg.stream !== !state.stream || msg.file !== state.file;
     const grew = another || msg.layers.length > state.layers.length;
     const steps = state && !another ? state.layers.length : 0;
     const before = state && !another ? chained(state.layers).length : 0;
@@ -130,7 +132,7 @@ function stated(msg) {
     // (a radio starting to be watched keeps its settings open, to retune)
     if (another) { adding = state.layers.length === 1; editing = state.live ? 0 : null; $("saved").replaceChildren(); $("filter").value = ""; }
     else if (chained(state.layers).length > before) { adding = false; editing = null; }
-    if (changed) { surveys.clear(); asked.clear(); $("surveyed").textContent = ""; }
+    if (changed) { surveys.clear(); asked.clear(); seen.clear(); $("surveyed").textContent = ""; }
     if (changed && editing !== 0) {
         // (the settings stay open while the step they are of stays where it is)
         const now = edited && state.layers.length === steps ? state.layers[editing].step : null;
@@ -204,6 +206,7 @@ const HEARD = {
     },
     messages: msg => {
         const p = panes.find(p => p.id === msg.pane);
+        seen.set(`${msg.layer} messages`, msg);
         if (p) items(p, msg);
     },
     saved: msg => {
@@ -221,6 +224,7 @@ function binary(buffer) {
     awaiting = null;
     if (!p || !p.shown) return;
     p.shown.buffer = buffer;
+    seen.set(`${p.shown.layer} ${p.shown.plot}`, p.shown);
     draw(p);
 }
 
@@ -296,7 +300,8 @@ function source_card() {
     const l = state.layers[0], open = !l || editing === 0;
     const row = el("div", undefined, `layer ${l && layer === 0 ? "chosen" : ""} ${l?.error ? "failed" : ""}`);
     const top = el("div", undefined, "title");
-    top.append(el("strong", "Source"), el("span", state.file ?? "nothing open", "detail"));
+    const at = state.cf ? ` · ${Number((state.cf / 1e6).toFixed(4))} MHz` : "";
+    top.append(el("strong", "Source"), el("span", `${state.file ?? "nothing open"}${at}`, "detail"));
     const send = type => () => { $("note").textContent = ""; shell.send({type}); };
     if (state.live) {
         const freeze = button("❚❚ Freeze", send("freeze"));
@@ -656,6 +661,7 @@ function frame(p, rep, type) {
     body.className = `content ${type}${turns ? " turns" : ""}${picks ? " picks" : ""}`;
     body.replaceChildren();
     body.title = "";
+    body.ondblclick = type in BOXED ? e => retune(p, e) : null;
     body.onwheel = body.onpointerdown = body.onpointermove = body.onpointerup = null;
     if (!["hex", "messages"].includes(type)) {
         body.append(el("canvas"));
@@ -716,7 +722,12 @@ function drag_turn(p, body) {
         const box = body.getBoundingClientRect();
         return Math.atan2(box.top + box.height / 2 - e.clientY, e.clientX - box.left - box.width / 2) * 180 / Math.PI;
     };
-    body.onpointerdown = e => { from = angle(e); by = 0; body.setPointerCapture(e.pointerId); };
+    body.onpointerdown = e => {
+        if (!shell.online()) return;
+        from = angle(e);
+        by = 0;
+        body.setPointerCapture(e.pointerId);
+    };
     body.onpointermove = e => {
         if (from === null) return;
         by = ((angle(e) - from + 540) % 360) - 180;
@@ -748,6 +759,7 @@ function drag_box(p, body, head) {
     };
     body.onpointerdown = e => {
         clear();
+        if (!shell.online()) return;
         from = at(e);
         box = el("div", undefined, "box");
         body.append(box);
@@ -800,6 +812,7 @@ function look_at(p) {
     const turned = p.box.querySelector(".angle");
     if (turned) turned.value = l.turned ?? 0;
     if (l.error) p.box.querySelector(".where").textContent = l.error;
+    if (!shell.online()) { recall(p, at, type); return; }
     if (type === "messages") { shell.send({type: "messages", pane: p.id, layer: at}); return; }
     const start = Math.max(0, Math.floor(Number($("start").value) || 0));
     const count = type === "hex" ? 128 * 200 : type === "raster" ? p.width * Math.ceil((body.clientHeight || 400) / cell(p, body)) :
@@ -807,10 +820,25 @@ function look_at(p) {
     shell.send({type: "view", pane: p.id, layer: at, plot: type, start, count, mod: type === "constellation" ? p.bits : ""});
 }
 
+// a view without the server: what it last sent of it
+function recall(p, at, type) {
+    const had = seen.get(`${at} ${type}`);
+    if (type === "messages") {
+        if (had) items(p, had);
+        else p.box.children[1].replaceChildren();
+    } else {
+        p.shown = had ?? null;
+        if (had) draw(p);
+        else frame(p, p.rep, type);
+    }
+    if (!had) p.box.querySelector(".where").textContent = "not looked at before the server went";
+}
+
 const cell = (p, body) => Math.max(1, Math.min(12, Math.floor((body.clientWidth || 800) / p.width)));
 
 function wheel(e, p) {
     if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // (sideways: the browser's own)
+    if (!shell.online()) return;
     e.preventDefault();
     const total = state.layers.length ? state.layers[layer_of(p)].count : 0;
     const by = p.type === "raster" ? 8 * p.width : Math.ceil(p.spans[p.type] / 4);
@@ -844,6 +872,22 @@ function draw(p, turn = 0) {
     boxed(p);
 }
 
+// the centre [Hz] a pane's plot is of, where it is the source's own and the source says one; else offsets are shown
+const centre = p => p.shown.layer === 0 ? state.cf ?? 0 : 0;
+const across = (p, k) => { // the frequency a fraction k of the way across the plot
+    const f = centre(p) + (k - 0.5) * (p.shown.Fs ?? 1);
+    return centre(p) ? `${Number((f / 1e6).toFixed(4))} MHz` : hz(f);
+};
+
+// a radio watched is tuned to where its spectrum or waterfall is double-clicked
+const tunable = p => !!state.live && state.stream?.fmt === null && !!state.cf && p.shown?.layer === 0 && p.type in BOXED;
+function retune(p, e) {
+    if (!shell.online() || !tunable(p)) return;
+    const box = p.box.children[1].getBoundingClientRect();
+    tuned.tune(state.cf + ((e.clientX - box.left) / box.width - 0.5) * p.shown.Fs);
+    watch();
+}
+
 // ---- the survey: the signals in the spectra and waterfalls shown, boxed
 
 const BOXED = {spectrum: false, waterfall: true}; // the views boxes go on: whether they show time
@@ -869,11 +913,11 @@ function boxed(p) {
     if (!(p.type in BOXED) || !p.shown?.Fs) return;
     const found = surveys.get(p.shown.layer);
     if (!found || found.start !== first_shown()) return;
-    const across = f => 100 * Math.min(1, Math.max(0, f / p.shown.Fs + 0.5));
+    const percent = f => 100 * Math.min(1, Math.max(0, f / p.shown.Fs + 0.5));
     for (const s of found.items) {
         const box = el("div", undefined, "signal"), [from, to] = BOXED[p.type] ? [s.from, s.to] : [0, 1];
-        box.style.left = `${across(s.low)}%`;
-        box.style.width = `${across(s.high) - across(s.low)}%`;
+        box.style.left = `${percent(s.low)}%`;
+        box.style.width = `${percent(s.high) - percent(s.low)}%`;
         box.style.top = `${100 * from}%`;
         box.style.height = `${100 * (to - from)}%`;
         const name = button(hz(s.high - s.low), () => {
@@ -883,7 +927,7 @@ function boxed(p) {
             shell.send({type: "cut", layer: p.shown.layer, whole: false, f_low: s.low - room, f_high: s.high + room,
                         t_low: 0, t_high: 1});
         });
-        name.title = [`at ${hz((s.low + s.high) / 2)}`, `${hz(s.high - s.low)} wide`, s.snr !== null && `SNR ${s.snr.toFixed(0)} dB`,
+        name.title = [`at ${across(p, (s.low + s.high) / 2 / p.shown.Fs + 0.5)}`, `${hz(s.high - s.low)} wide`, s.snr !== null && `SNR ${s.snr.toFixed(0)} dB`,
             s.baud && hz(s.baud, "Bd"), "click to cut it out"].filter(Boolean).join(", ");
         name.addEventListener("pointerdown", e => e.stopPropagation()); // (not the start of a box dragged)
         box.append(name);
@@ -924,12 +968,6 @@ function raster(p, body, bytes, start, count) {
     }
 }
 
-// a waterfall's colours, weakest first
-const SCALE = [[8, 8, 20], [38, 50, 110], [40, 120, 140], [140, 180, 90], [250, 230, 120]];
-const shade = v => {
-    const at = v / 255 * (SCALE.length - 1), i = Math.min(SCALE.length - 2, Math.floor(at)), f = at - i;
-    return SCALE[i].map((c, k) => c + (SCALE[i + 1][k] - c) * f);
-};
 
 // the largest distance from 0 all but the farthest 0.5% are within
 function reach(v) {
@@ -945,7 +983,7 @@ function line(g, count, x, y) {
 
 const PLOTS = {
     spectrum(p, g, w, h, buffer, colour) {
-        const db = new Float32Array(buffer), Fs = p.shown.Fs ?? 1;
+        const db = new Float32Array(buffer);
         // a column of pixels shows the strongest bin that falls in it: a narrow signal is not lost
         const cols = Math.min(w, db.length), top = new Float32Array(cols).fill(-Infinity);
         for (let i = 0; i < db.length; i++) {
@@ -961,7 +999,7 @@ const PLOTS = {
             g.fillText(`${v} dB`, 4, y(v) - 2);
         }
         for (let k = 0; k <= 4; k++) {
-            const x = k * w / 4, text = hz((k / 4 - 0.5) * Fs);
+            const x = k * w / 4, text = across(p, k / 4);
             line(g, 2, () => x, i => i * (h - 16));
             g.fillText(text, Math.max(0, Math.min(w - g.measureText(text).width, x - g.measureText(text).width / 2)), h - 3);
         }
@@ -971,14 +1009,15 @@ const PLOTS = {
     waterfall(p, g, w, h, buffer) {
         const cells = new Uint8Array(buffer), {rows, bins} = p.shown;
         const image = new ImageData(bins, rows);
-        for (let i = 0; i < cells.length; i++) image.data.set([...shade(cells[i]), 255], 4 * i);
+        for (let i = 0; i < cells.length; i++) image.data.set([...shell.shade(cells[i]), 255], 4 * i);
         const small = document.createElement("canvas");
         small.width = bins;
         small.height = rows;
         small.getContext("2d").putImageData(image, 0, 0);
         g.imageSmoothingEnabled = false;
         g.drawImage(small, 0, 0, w, h);
-        p.box.querySelector(".where").textContent = `${hz(-p.shown.Fs / 2)} to ${hz(p.shown.Fs / 2)}, time downwards`;
+        p.box.querySelector(".where").textContent = `${across(p, 0)} to ${across(p, 1)}, time downwards` +
+            (tunable(p) ? ", double-click to tune" : "");
     },
     // the whole file, however long, with the part being looked at marked
     file(p, g, w, h, buffer, colour) {
@@ -1114,18 +1153,23 @@ for (const name of ["window", "seconds"]) {
     input.addEventListener("change", () => localStorage.setItem(`stream-${name}`, JSON.stringify(input.value)));
 }
 shell.hold(() => state?.live || !!working); // (the radios are not looked through under one in use)
-$("tune").addEventListener("submit", e => {
-    e.preventDefault();
+$("record").addEventListener("click", () => {
+    if (!$("tune").reportValidity()) return;
     $("note").textContent = "";
     shell.send({type: "record", ...recorded()});
 });
 // the stream watched, as the form says it now
+let sent = "", when = 0;
 function watch() {
     if (!$("tune").reportValidity()) return;
+    const ask = {type: "live", ...recorded(), seconds: $("tune").elements.namedItem("window").value};
+    // (Enter in a field is a change and a submit: one ask of the two)
+    if (JSON.stringify(ask) === sent && performance.now() - when < 500) return;
+    [sent, when] = [JSON.stringify(ask), performance.now()];
     $("note").textContent = "";
-    shell.send({type: "live", ...recorded(), seconds: $("tune").elements.namedItem("window").value});
+    shell.send(ask);
 }
-$("live").addEventListener("click", watch);
+$("tune").addEventListener("submit", e => { e.preventDefault(); watch(); });
 // (watching: a setting changed is taken up at once)
 $("tune").addEventListener("change", e => { if (state?.live && !["seconds", "via"].includes(e.target.name)) watch(); });
 $("kinds").addEventListener("click", e => {
@@ -1151,5 +1195,16 @@ window.addEventListener("resize", look);
 
 sources();
 build();
-shell.view("workbench", {handle, binary, reopen() {}, shown() { if (state) { header(); look(); } }});
+shell.view("workbench", {
+    handle,
+    binary,
+    reopen() {},
+    lost() {
+        busy(null);
+        asked.clear();
+        awaiting = null;
+        if (state?.live) $("clock").textContent = "was live";
+    },
+    shown() { if (state) { header(); look(); } },
+});
 }

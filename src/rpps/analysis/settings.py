@@ -136,6 +136,9 @@ class signalfile: # rpps.analysis.signalfile (a stream followed)
     EXTENT = 0.05  # How far a signal's offset and width move towards each box of it
 
 class monitor: # rpps.analysis.monitor
+    SPECTRUM_EVERY = 0.5  # Seconds of the stream between the spectrum's rows (spectrum.jsonl)
+    SPECTRUM_BINS = 1024  # ... a row's bins at most
+    SPECTRUM_ROWS = 600   # ... and rows kept (5 min of them)
     NFFT = 4096        # The survey's FFT, at least: a wide capture has more (BIN_HZ)
     BIN_HZ = 2000.0    # The widest bin of the survey [Hz]: at 16 MS/s a 4096-point FFT has 3.9 kHz bins, a 9 kHz signal is 2 of them and its box
                        # comes out 20 kHz wide (identification then fails); 8192 points read it as 12 kHz and name it

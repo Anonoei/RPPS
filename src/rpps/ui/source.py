@@ -59,6 +59,12 @@ def read(path, kind=None, format=None, fmt=None, fs=None, sps=None, start=0, cou
         raise ValueError("the sample rate and the samples a symbol are above 0")
     return Input(kind, x, Fs, sps, start, total, at, settings.workbench.SAMPLES)
 
+def center(path):
+    """The centre frequency [Hz] of what a file holds, None: it says none"""
+    from pysdrlib.file.sigmf import is_sigmf
+    from .. import source
+    return (source.SigMF(str(path)).cf or None) if is_sigmf(str(path)) else None
+
 def _named(path):
     """Whether the file's name says an I/Q sample format"""
     from pysdrlib import Formats

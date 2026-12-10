@@ -789,7 +789,7 @@ def _monitor(args):
         mon = rp.analysis.Monitor(src.Fs, out, cf=src.cf, live=args.device is not None, jobs=args.jobs,
                                   max_signals=args.max, hold=args.hold, capture=args.capture, stale=args.stale,
                                   packets=sink is not None or each is not None, report=report, identify=identify, gpu=args.gpu,
-                                  keep=args.keep)
+                                  keep=args.keep, spectrum=args.spectrum)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
@@ -856,6 +856,8 @@ def add_monitor(sub):
     p.add_argument("--status", action="store_true", help="each signal's counts as it goes")
     p.add_argument("--keep", action="store_true",
                    help="also each signal's samples, as <out>/captures/<id>.sigmf, to look into afterwards")
+    p.add_argument("--spectrum", action="store_true",
+                   help="also the stream's spectrum as it goes, as <out>/spectrum.jsonl, for a display")
     p.add_argument("--gpu", action="store_true", help="receive signals of one profile together on a GPU where they can be")
     _options(p, search=True)
     p.set_defaults(fn=cmd_monitor)

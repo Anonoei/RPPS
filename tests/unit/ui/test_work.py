@@ -172,10 +172,16 @@ def test_a_stream_is_read_and_checked():
     plain = {"device": "sim", "fs": None, "cf": None, "gain": None, "fmt": None}
     assert stream({"device": "sim", "fs": "", "cf": "", "gain": ""}) == plain
     assert stream({"via": "radio", "device": "sim", "fs": "1e6"}) == {**plain, "fs": 1e6}
+    # as written, with units (pysdrlib.units)
+    said = stream({"device": "sim", "fs": "2.4 MS/s", "cf": "433.92M", "gain": "30dB"})
+    assert said == {**plain, "fs": 2.4e6, "cf": 433.92e6, "gain": "30dB"}
+    assert stream({"device": "sim", "fs": "250k", "cf": "1.09 GHz", "gain": "0.5"})["cf"] == 1.09e9
+    with pytest.raises(ValueError, match="433.92M"): # (the unit left off)
+        stream({"device": "sim", "cf": "433.92"})
     assert stream({"via": "tcp", "port": "1234", "fs": 1e6}) == {**plain, "device": "tcpiq://:1234", "fs": 1e6, "fmt": "cf32"}
     assert stream({"via": "udp", "host": "::1", "port": 5, "fs": 1e6, "fmt": "ci16"})["device"] == "udpiq://[::1]:5"
     for bad in ({"device": "--out=/tmp"}, {"device": "sim", "fs": 0}, {"device": "sim", "fs": "nan"},
-                {"device": "sim", "gain": "--keep"}, {"via": "file", "device": "x"}, {"via": "tcp", "port": 1234},
+                {"device": "sim", "gain": "--keep"}, {"device": "sim", "gain": "loud"}, {"device": "sim", "cf": "-1M"}, {"via": "file", "device": "x"}, {"via": "tcp", "port": 1234},
                 {"via": "tcp", "fs": 1e6}, {"via": "tcp", "port": 99999, "fs": 1e6},
                 {"via": "tcp", "host": "a/b", "port": 1, "fs": 1e6}, {"via": "tcp", "port": 1, "fs": 1e6, "fmt": "wav"}):
         with pytest.raises(ValueError):
@@ -221,7 +227,8 @@ def test_a_run_on_a_stream(tmp_path):
                 assert state["monitor"]["folder"].endswith("-sim")
                 await say(ws, type="halt")
                 done = await until(ws, "work", check=lambda m: m["running"] is None, seconds=120)
-                assert done["code"] in (0, 130), done["log"]
+                # (stopped while still starting it now and then ends by the interrupt itself, -2, having said "stopped")
+                assert done["code"] in (0, 130, -2), done["log"]
     asyncio.run(run())
 
 def test_a_signals_samples_stay_inside_the_folder(tmp_path):

@@ -3,7 +3,7 @@ monitor runs it starts, each run `rpps monitor` in a process of its own
 
     w = Work("rpps_work")
     path = w.new_capture("hackrf")                       # captures/<when>-hackrf.sigmf, to record into
-    name = w.start(["capture.sigmf"], "capture")         # runs/<when>-capture/, `rpps monitor --keep` into it
+    name = w.start(["capture.sigmf"], "capture")         # runs/<when>-capture/, `rpps monitor --keep --spectrum` into it
     w.running, w.log()                                   # its name while it runs, and the last it said
     w.stop()
 
@@ -46,19 +46,53 @@ def number(v, what, above=None):
         raise ValueError(f"{what}: a number" + ("" if above is None else f" above {above:g}"))
     return v
 
-def _given(m, key, what, above=None):
-    """A number of the browser's, None: left to the stream"""
-    return None if m.get(key) in (None, "") else number(m[key], what, above)
+def _units():
+    from ..source import formats
+    formats.pysdrlib()
+    from pysdrlib import units
+    return units
+
+def _said(v, what, read):
+    """What `read` (of pysdrlib.units) makes of a browser's text, None: nothing said. ValueError: it names the field"""
+    if v is None or str(v).strip() == "":
+        return None
+    try:
+        return read(v.strip() if isinstance(v, str) else v)
+    except ValueError as e:
+        raise ValueError(f"{what}: {e}") from None
+
+def frequency(v):
+    """A browser's centre frequency [Hz]: "433.92M", "1.09 GHz", 1e8; None: none said"""
+    units = _units()
+    hz = _said(v, "frequency", units.parse_hz)
+    if hz is None:
+        return None
+    if hz < settings.work.LOWEST: # ("433.92" is hardly meant as that many hertz)
+        raise ValueError(f"frequency: {str(v).strip()} is {units.format(hz, 'Hz')}; write it with its unit, as 433.92M")
+    return hz
+
+def rate(v):
+    """A browser's sample rate [S/s]: "2.4M", "250 kS/s"; None: none said"""
+    units = _units()
+    fs = _said(v, "sample rate", units.Quantity("a sample rate such as 2.4M", unit="S/s", minimum=0))
+    if fs == 0:
+        raise ValueError("sample rate: above 0")
+    return fs
+
+def seconds(v, otherwise):
+    """A browser's length of time [s]: "2", "500ms"; `otherwise`: none said"""
+    t = _said(v, "seconds", _units().parse_time)
+    if t == 0:
+        raise ValueError("seconds: above 0")
+    return otherwise if t is None else t
 
 def _radio(m):
     device = str(m.get("device") or "").strip()
     if not device or device.startswith("-"):
         raise ValueError("a device: a driver or target such as hackrf or sim")
     gain = str(m.get("gain") or "").strip()
-    if gain.startswith("-") and not gain.lower().endswith("db"):
-        raise ValueError("gain: a fraction 0-1, decibels (30dB) or auto")
-    return {"device": device, "fs": _given(m, "fs", "sample rate", 0), "cf": _given(m, "cf", "frequency"),
-            "gain": gain or None, "fmt": None}
+    _said(gain, "gain", _units().parse_gain) # (checked: the device and `rpps monitor` take the text)
+    return {"device": device, "fs": rate(m.get("fs")), "cf": frequency(m.get("cf")), "gain": gain or None, "fmt": None}
 
 def _raw(scheme):
     """What reads a browser's raw I/Q stream of `scheme`"""
@@ -73,14 +107,16 @@ def _raw(scheme):
         fmt = str(m.get("fmt") or "cf32")
         if fmt not in tcpiq.FORMATS:
             raise ValueError(f"samples: one of {', '.join(tcpiq.FORMATS)}")
-        return {"device": device, "fs": number(m.get("fs"), "sample rate", 0), "cf": _given(m, "cf", "frequency"),
-                "gain": None, "fmt": fmt}
+        if (fs := rate(m.get("fs"))) is None:
+            raise ValueError("sample rate: the sender's, which raw I/Q does not say")
+        return {"device": device, "fs": fs, "cf": frequency(m.get("cf")), "gain": None, "fmt": fmt}
     return of
 
 _STREAMS = {Via.RADIO: _radio, Via.TCP: _raw("tcpiq"), Via.UDP: _raw("udpiq")}
 
 def stream(m):
-    """A browser's stream: {"device" (a pysdrlib target), "fs", "cf" [Hz] (None: as the stream has it), "gain" (0-1,
+    """A browser's stream (its frequency and rate as text with units): {"device" (a pysdrlib target), "fs", "cf" [Hz]
+    (None: as the stream has it), "gain" (0-1,
     "30dB", "auto" or None), "fmt" (a raw stream's samples, else None)}"""
     return _STREAMS[Via(m.get("via") or Via.RADIO)](m)
 
@@ -186,7 +222,7 @@ class Work:
         out = self._new("runs", name)
         out.mkdir()
         with open(out/"monitor.log", "wb") as log:
-            self._process = subprocess.Popen([sys.executable, "-m", "rpps", "monitor", *args, "--out", str(out), "--keep"],
+            self._process = subprocess.Popen([sys.executable, "-m", "rpps", "monitor", *args, "--out", str(out), "--keep", "--spectrum"],
                                              stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
         self.running = self.last = out.name
         self.code = self._killing = None

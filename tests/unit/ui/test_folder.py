@@ -39,6 +39,18 @@ def test_a_folder_is_followed_as_it_grows(tmp_path):
     write(tmp_path/"status.jsonl", {"event": "end", "id": 1, "time": 4.0, "state": "locked"})
     assert f.poll()["monitor"]["ended"] and f.signals[1]["state"] == "stopped"
 
+def test_the_spectrums_rows_are_followed_through_a_rewrite(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings.folder, "ROWS", 4)
+    row = lambda t: {"time": t, "lo": -90.0, "hi": -20.0, "mean": "AAA=", "peak": "//8="}
+    write(tmp_path/"status.jsonl", APPEARED)
+    write(tmp_path/"spectrum.jsonl", *map(row, range(6)), {"time": 7, "lo": "x"})
+    f = Folder(tmp_path)
+    assert [r["time"] for r in f.poll()["spectrum"]] == [2, 3, 4, 5]
+    assert f.poll() is None
+    write(tmp_path/"spectrum.jsonl", *map(row, range(4, 8)), mode="w") # written again, without the oldest
+    assert [r["time"] for r in f.poll()["spectrum"]] == [6, 7]
+    assert [r["time"] for r in f.state()["spectrum"]] == [4, 5, 6, 7]
+
 def test_a_run_begun_again_starts_over(tmp_path):
     write(tmp_path/"status.jsonl", APPEARED, {**APPEARED, "id": 2})
     f = Folder(tmp_path)
