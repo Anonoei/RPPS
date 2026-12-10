@@ -19,8 +19,9 @@ is tried on each the stream holds, from its first CHANNEL_CAPTURE seconds and ev
 received there, whatever the survey has boxed: a check that passes there makes the channel one signal, received.
 
 **Identified.** One there for `capture` seconds, found in most looks of the last `capture` (PRESENT: not one only held
-since a momentary box), is identified from the samples held, in processes of their own (`jobs`), again after a while if
-no profile was found (RETRY, TRIES). Profiles already received are tried on it first, and each one learned later, in
+since a momentary box), is identified from the samples held, in processes of their own (`jobs`). One no profile was found for is identified
+again (RETRY apart, TRIES times) only with something new to see: the last read nothing of it, or it is RETRY_DB
+stronger now. What overlaps a signal left unnamed waits for what does not. Profiles already received are tried on it first, and each one learned later, in
 one more process, a signal at a time: one that reads it takes it (TRIAL_GOOD). A failed trial is repeated (the signal
 may have been quiet). A box inside the channel of a running receiver is a piece of its signal, and is not
 identified while that runs.
@@ -42,6 +43,10 @@ given what came before their signal was identified up to BACKLOG_SAMPLES (a bank
 identify below them (NICE, settings.receive.NICE); while receivers lose samples anyway, one fewer is received (PACE,
 BEHIND), and one is let back after they have kept up (RESUME). The order is the signals file's `priority` (the higher
 first, 0 where not given), then those running, then the strongest.
+
+**Stopped.** A file's monitor closes when everything is identified and read. A radio's, or an interrupted one, stops at
+once: the identify processes end whatever they are at, and the receivers leave unread what waits for them (STOP seconds
+to give out what their decoders hold).
 
 **The file.** out/signals.json (rp.analysis.SignalFile) is the state, and is read again when it is edited: `skip` leaves
 a signal alone, a `demod` written by hand is used and never replaced. Beside it each signal's folder, as `rpps rx`

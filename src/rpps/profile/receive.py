@@ -111,9 +111,9 @@ def _setup(paths, effort, nice):
 def _why(e):
     return {"state": "failed", "why": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()}
 
-def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, inbox, outbox, done):
+def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, inbox, outbox, done, stop):
     """A signal's process: blocks from inbox until None, its files written, packets and status to outbox. done: its
-    counter of the ring's blocks. cut: None where the blocks are the stream's; else frames of its channels
+    counter of the ring's blocks; stop: once set, the blocks still waiting are left unread. cut: None where the blocks are the stream's; else frames of its channels
     (rpps.profile.shared), those of what came before first"""
     out, read = None, Reader(done)
     try:
@@ -139,6 +139,8 @@ def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, 
             return {k: s[k] for k in ("state", "why", "messages", "good", "failed", "load")}
 
         while (item := inbox.get()) is not None:
+            if stop.value:
+                continue
             start, x = item
             if isinstance(x, tuple):
                 x = read(x)
@@ -160,7 +162,7 @@ def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, 
         if out is not None:
             out.close()
 
-def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox, done):
+def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox, done, stop):
     """A group's process: from inbox ("add", key, folder, again, packets, offset, start, backlog or None),
     ("remove", key), (start, samples) and None for the end"""
     rows, members = {}, {} # {key: row}, {row: [_Output, counts]}
@@ -203,7 +205,7 @@ def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox, done):
                 take(group.add(r, offset, backlog, start))
             elif item[0] == "remove":
                 finish(item[1])
-            else:
+            elif not stop.value:
                 start, x = item
                 if isinstance(x, tuple):
                     x = read(x)
@@ -259,6 +261,7 @@ class Receiver:
         self._closing = {} # key: [process, inbox, whether the end is still to be sent] of one removed without waiting
         self.position = 0
         self._ring = None
+        self._stop = None # (shared with the processes: set, they read no more)
         self._bank = None # rpps.profile.shared.Shared, once a signal's channel is cut out here
         self._read_by = {} # {inbox: (its process's counter of the ring's blocks, the process)}
         self._folders = set() # (written in: a signal added again adds to its files)
@@ -369,9 +372,11 @@ class Receiver:
         from .._effort import level
         paths = [str(d) for d in reversed(current._EXTRA)] # (added in code: the workers add them again, in order)
         done = self._mp.RawValue("q", 0)
+        if self._stop is None:
+            self._stop = self._mp.RawValue("b", 0)
         p = self._mp.Process(target=work, daemon=True, args=(*args, paths, level(),
                                                              settings.receive.NICE if self.drop else 0, inbox,
-                                                             self._results, done))
+                                                             self._results, done, self._stop))
         had = {v: os.environ.get(v) for v in THREADS}
         try:
             for v in THREADS: # (a worker a signal: a BLAS thread each. Set where the user has not)
@@ -597,8 +602,13 @@ class Receiver:
             if key in self._closing:
                 self._read(wait=0.05)
 
-    def close(self):
-        """Stop every signal -> the last packets (grouped ones too give out what they hold)"""
+    def close(self, timeout=None):
+        """Stop every signal -> the last packets (grouped ones too give out what they hold). timeout: seconds to be done
+        in: what a signal has not read yet is left unread (what its decoder holds still comes out), and a process not
+        done by then is killed (its status says why)"""
+        end = None if timeout is None else time.monotonic() + timeout
+        if end is not None and self._stop is not None:
+            self._stop.value = 1
         for g in list(self._groups):
             keys = [k for k in self._signals if k in g.keys]
             for i, key in enumerate(keys):
@@ -606,18 +616,40 @@ class Receiver:
                 self._closing[key] = [p, inbox, [None] if i == 0 else [], None]
             self._groups.remove(g)
         if self._bank is not None:
-            for key, item in self._bank.flush():
-                self._channel(key, item)
+            if end is None:
+                for key, item in self._bank.flush():
+                    self._channel(key, item)
             self._bank.close()
             self._bank = None
         for key in list(self._signals):
             self._end(key)
-        for key in list(self._closing):
-            self._wait(key)
+        killed = False
+        while self._closing:
+            for key in list(self._closing):
+                self._reap(key, timeout=0.01)
+            if self._closing:
+                self._read(wait=0.01)
+                if end is not None and time.monotonic() >= end:
+                    self._kill()
+                    killed = True
         if self._ring is not None:
             self._ring.close()
             self._ring = None
-        return self.poll()
+        if self._stop is not None:
+            self._stop.value = 0 # (one added later reads)
+        if not killed:
+            return self.poll()
+        out, self._found = self._found, [] # (what a killed process was saying may be cut short: not read)
+        return out
+
+    def _kill(self):
+        """End the processes still closing: their files are as far as they got"""
+        for key, (p, inbox, _, _) in self._closing.items():
+            p.kill()
+            p.join()
+            self._forget(inbox)
+            self.status[key].update(state="done", why="stopped before it had finished")
+        self._closing.clear()
 
     def __enter__(self):
         return self

@@ -17,6 +17,10 @@ what to use instead.
   - `requires` `band` for ATSC, DAB, DVB-T and T2, ISDB-T, UMTS and cdma2000: none is tried on a signal outside their
     bands where the capture's centre frequency is known (`rp.profile.settings.catalogue.BANDS = False` tries all).
   - A radio's identify processes use one kernel thread each (`rp.analysis.settings.monitor.IDENTIFY_THREADS`).
+  - A signal read and left unnamed is not identified again unless it is 6 dB stronger (`RETRY_DB`), and what overlaps
+    one waits for what does not. `requires` `band` for NR leaves it out of the 2.4 GHz ISM band.
+- `rpps monitor` stops in under a second on a radio, or on Ctrl-C: identify under way is dropped, and the receivers do
+  not work through what waits for them (`Monitor.close(finish=)`, `rp.profile.Receiver.close(timeout=)`).
 - A profile may name the carriers it is always on (`requires` `channels`; `rp.profile.channels(cf, Fs)`), and the
   monitor tries those directly: Bluetooth LE advertising, ADS-B and AIS are received in about a second, not after the
   survey and identify get to them.

@@ -166,8 +166,10 @@ class monitor: # rpps.analysis.monitor
     KEEP_DB = 3.0      # A signal already seen stays while its band's mean is this far over the floor, boxed or not
     REMEMBER = float("inf") # Seconds one gone, with no answer yet, keeps its id for when it returns (a bursting carrier is one
                        # signal however long it was quiet; the ids are as many as the band has places for)
-    TRIES = 3          # Times a signal no profile was found for is identified, while it stays
+    TRIES = 3          # Times at most a signal no profile was found for is identified, while it stays
     RETRY = 5.0        # Seconds between them
+    RETRY_DB = 6.0     # ... and one that was read and left unnamed only when it is this much stronger than then
+    STOP = 0.5         # Seconds a radio's receivers (and an interrupted file's) have to finish when the monitor closes
     NICE = 10          # A radio's identify and trial processes: how far below the stream they run (os.nice)
     PACE = 2.0         # A radio: seconds between checks that the host keeps up
     BEHIND = 2         # Checks in a row with a receiver dropping samples before a signal is pruned

@@ -1,5 +1,6 @@
 """A stream followed: signals that come, change and go (rp.analysis.Monitor, `rpps monitor`)"""
 import json
+import time
 from concurrent.futures import Future
 
 import numpy as np
@@ -214,13 +215,53 @@ def test_no_profile_is_tried_again(tmp_path, monkeypatch):
     monkeypatch.setattr(rp.analysis.settings.monitor, "RETRY", 0.4)
     mon = rp.analysis.Monitor(Fs, tmp_path, capture=0.3)
     mon.identifier.pool.shutdown()
-    mon.identifier.pool = pool = _Answers({"profile": None, "solved": True},
+    mon.identifier.pool = pool = _Answers({"profile": None, "solved": False, "unsolved": "not found in the samples taken"},
                                 {"profile": "ccsds/tm_rs", "params": {"depth": 2}, "offset": A, "baud": 1e6})
     y = capture(1.6, [(burst("ccsds/tm_rs", 1.6, 0), A, 0.0)])
     for i in range(0, len(y), 65536):
         mon.feed(y[i:i + 65536])
     mon.close()
     assert pool.asked == 2 and [s["state"] for s in mon.status.values()] == ["done"]
+
+def test_one_read_and_left_unnamed_is_not_asked_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(rp.analysis.settings.monitor, "RETRY", 0.3)
+    mon = rp.analysis.Monitor(Fs, tmp_path, capture=0.3)
+    mon.identifier.pool.shutdown()
+    mon.identifier.pool = pool = _Answers({"profile": None, "solved": False, "unsolved": "fec: no definition fits"})
+    y = capture(1.6, [(burst("ccsds/tm_rs", 1.6, 0), A, 0.0)])
+    for i in range(0, len(y), 65536):
+        mon.feed(y[i:i + 65536])
+    mon.close()
+    assert pool.asked == 1
+
+def test_what_overlaps_one_left_unnamed_waits_for_what_is_new(tmp_path):
+    with rp.analysis.Monitor(8e6, tmp_path, live=True, jobs=1) as mon:
+        ids, asked = mon.identifier, []
+        ids._send = lambda items, blocks: asked.extend(k for k, *_ in items)
+        mon.file.add(0.0, 1e6, demod={"profile": None, "solved": False, "unsolved": "fec: no definition fits"})
+        mon.file.add(0.1e6, 0.5e6, snr=30.0) # (a piece of it, the strongest)
+        mon.file.add(2e6, 0.5e6, snr=10.0)
+        for k in (2, 3):
+            mon.tracks[k].since = 0
+        mon.backlog.add(np.zeros(1 << 16, np.complex64), 0)
+        entries = {e["id"]: e for e in mon.file.signals}
+        ids.ask(1 << 16, mon.backlog, entries.get, settled=False)
+        ids.cutter.shutdown(wait=True)
+        assert asked == [3]
+
+def test_a_radios_monitor_stops_at_once_whatever_is_under_way(tmp_path):
+    mon = rp.analysis.Monitor(8e6, tmp_path, live=True)
+    mon.identifier.pool.submit(time.sleep, 60)
+    mon.identifier.tries.submit(time.sleep, 60)
+    mon.receiver.add(1, {"profile": "ble/adv", "offset": 0.0})
+    r = np.random.default_rng(0)
+    x = (r.standard_normal(1 << 20) + 1j*r.standard_normal(1 << 20)).astype(np.complex64)
+    for _ in range(20): # (more than the receiver has read by now)
+        mon.receiver.feed(x)
+    time.sleep(2.0)
+    t = time.monotonic()
+    mon.close()
+    assert time.monotonic() - t < 1.0 and mon.status[1]["state"] == "done"
 
 def test_a_failed_trial_is_repeated(tmp_path, monkeypatch):
     monkeypatch.setattr(rp.analysis.settings.monitor, "RETRY", 0.3)

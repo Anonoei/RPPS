@@ -2,6 +2,7 @@
 import multiprocessing
 import os
 import signal
+import threading
 from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
 
 import numpy as np
@@ -14,14 +15,25 @@ from ..signalfile import SignalFile
 from .channels import narrow
 from .tracks import ranked
 
+NOTHING = "not found in the samples taken" # (an answer of identify's that read nothing)
+
 # ---- in the processes
 
-def _start(paths, effort, nice, threads):
+def _until(parent):
+    """End this process when the parent says so, or is gone: whatever it is working on"""
+    try:
+        parent.recv_bytes()
+    except (EOFError, OSError):
+        pass
+    os._exit(0)
+
+def _start(paths, effort, nice, threads, parent):
     """A process: the config paths and effort of the one that made it, `nice` below it (the CPU's priority), its kernels
     on `threads` (0: as they would be)"""
     if threads and not _env.get("RPPS_THREADS"):
         _env.put("RPPS_THREADS", threads)
     signal.signal(signal.SIGINT, signal.SIG_IGN) # (Ctrl-C is the parent's: it closes the processes)
+    threading.Thread(target=_until, args=(parent,), daemon=True).start()
     if nice and hasattr(os, "nice"):
         os.nice(nice)
     import rpps as rp
@@ -98,14 +110,16 @@ class Identifier:
         self._channel_cuts = {} # {(profile, offset): the samples its trial read, to keep once it has an id}
         self.cutter = ThreadPoolExecutor(1, "rpps-cut") # (the channels asked are cut apart from the stream, one burst at a time)
         method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
+        context = multiprocessing.get_context(method)
+        self._parent, self._stop = context.Pipe(duplex=False) # (the processes' end, and the one whose closing ends them)
         had = {v: os.environ.get(v) for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
         for v in had:
             os.environ.setdefault(v, "1")
         try:
             threads = settings.monitor.IDENTIFY_THREADS if live else 0
-            start = (_start, ([str(d) for d in reversed(current._EXTRA)], level(), nice, threads))
-            self.pool = ProcessPoolExecutor(self.jobs, multiprocessing.get_context(method), *start)
-            self.tries = ProcessPoolExecutor(1, multiprocessing.get_context(method), *start) # (never behind identify)
+            start = (_start, ([str(d) for d in reversed(current._EXTRA)], level(), nice, threads, self._parent))
+            self.pool = ProcessPoolExecutor(self.jobs, context, *start)
+            self.tries = ProcessPoolExecutor(1, context, *start) # (never behind identify)
         finally:
             for v, value in had.items():
                 if value is None:
@@ -160,9 +174,12 @@ class Identifier:
         return e.get("demod") is None or (track.made and not e["demod"].get("profile"))
 
     def _again(self, track, e, position):
-        """Whether to identify once more a signal whose answer, made here, had no profile"""
-        return track.made and not e["demod"].get("profile") and 0 < track.answers < settings.monitor.TRIES \
-            and position - track.answered >= settings.monitor.RETRY*self.Fs
+        """Whether to identify once more a signal whose answer, made here, had no profile: only with something new to see
+        (the last read nothing, or the signal is RETRY_DB stronger than the one it read), TRIES times in all"""
+        s = settings.monitor
+        return track.made and not e["demod"].get("profile") and 0 < track.answers < s.TRIES \
+            and position - track.answered >= s.RETRY*self.Fs \
+            and (track.unread or (e.get("snr") or 0.0) - track.snr >= s.RETRY_DB)
 
     def _due(self, track, e, position):
         """Whether identify may be asked about it now"""
@@ -190,6 +207,11 @@ class Identifier:
         looks = track.looks
         return not looks or sum(found for _, found in looks) >= settings.monitor.PRESENT*len(looks)
 
+    def _unnamed_bands(self):
+        """[(lo, hi)] of the signals identify read and named nothing for"""
+        return [(e["offset"] - 0.5*e["width"], e["offset"] + 0.5*e["width"]) for e in self.file.signals
+                if e.get("demod") is not None and not e["demod"].get("profile") and not e.get("skip")]
+
     def ask(self, position, backlog, entry, settled=True, covered=None):
         """Try and identify what is present without a demod, as processes are free (a trial at a time). backlog: the
         monitor's; entry(id): the file's; settled False: however briefly it has been there; covered(entry): whether it is a
@@ -212,7 +234,14 @@ class Identifier:
         asked = sum(t.job is not None for t in self.tracks.values())
         go = [] # (id, the demods to try on it): what is asked now
         room = {} # {identify running: whether there is room for another}: asked once (it reads the system's files)
-        order = sorted(ranked(want, entry), key=lambda k: (self.tracks[k].answers, self.tracks[k].trials)) # (the untried first)
+        if trying and asked >= self.jobs: # (nothing can be asked now)
+            return
+        unnamed = self._unnamed_bands()
+        def again(k): # (a piece of what was read and left unnamed, or the same again: after what is new)
+            e = entry(k)
+            lo, hi = e["offset"] - 0.5*e["width"], e["offset"] + 0.5*e["width"]
+            return any(min(hi, b) - max(lo, a) >= 0.5*min(hi - lo, b - a) for a, b in unnamed)
+        order = sorted(ranked(want, entry), key=lambda k: (self.tracks[k].answers, again(k), self.tracks[k].trials)) # (the untried first)
         for key in order:
             track, e, todo = self.tracks[key], entry(key), want[key]
             if todo and trying:
@@ -322,9 +351,11 @@ class Identifier:
         if e is None or e.get("skip") or not self._unnamed(track, e): # (gone, or filled in by hand meanwhile)
             return
         track.answers, track.answered = track.answers + 1, position
+        why = (got[0].get("demod") or {"unsolved": NOTHING}).get("unsolved") or ""
+        track.unread, track.snr = why == NOTHING or why.startswith("identify:"), e.get("snr") or 0.0
         for n, s in enumerate(got):
             if s.get("demod") is None:
-                s = {**s, "demod": {"profile": None, "solved": False, "unsolved": "not found in the samples taken"}}
+                s = {**s, "demod": {"profile": None, "solved": False, "unsolved": NOTHING}}
             if n == 0:
                 e.update({k: s[k] for k in ("offset", "width", "demod") if k in s})
                 mine = key
@@ -337,7 +368,9 @@ class Identifier:
             self.tell("identified", mine, profile=s["demod"].get("profile"), unsolved=s["demod"].get("unsolved"))
 
     def close(self, wait):
+        """wait: what was asked is finished first; else the processes end at once"""
         if self.cutter is not None:
             self.cutter.shutdown(wait=wait, cancel_futures=True)
         for pool in (self.tries, self.pool):
             pool.shutdown(wait=wait, cancel_futures=True)
+        self._stop.close()

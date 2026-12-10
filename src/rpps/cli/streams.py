@@ -815,7 +815,7 @@ def _monitor(args):
     except BrokenPipeError:
         say("monitor: the packet reader closed its end")
     finally:
-        found = mon.close()
+        found = mon.close(finish=False if stopped else None) # (interrupted: stop now, whatever is under way)
         if sink is not None or each is not None:
             try:
                 packets(found)

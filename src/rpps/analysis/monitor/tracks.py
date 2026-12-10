@@ -15,6 +15,8 @@ class Track:
     job: Future = None      # identify, under way
     answers: int = 0        # identify's answers, this appearance
     answered: int = 0       # where the last came
+    unread: bool = False    # the last read nothing of it
+    snr: float = 0.0        # its SNR then [dB]
     trial: Future = None    # a trial of received demods, under way
     tried: int = 0          # how many of those learned have been tried
     trials: int = 0         # trials this appearance

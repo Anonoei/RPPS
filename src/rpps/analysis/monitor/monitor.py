@@ -149,19 +149,22 @@ class Monitor:
         self._look(sv)
         return True
 
-    def close(self):
-        """The stream's end: what was not identified yet is (from what is held; not a radio's), the receivers finish"""
+    def close(self, finish=None):
+        """The end. finish (default: a file's True, a radio's False): what was not identified yet is, from what is held,
+        and the receivers read all they were given. False stops at once: identify's processes end, and the receivers have
+        settings.monitor.STOP seconds"""
+        finish = not self.live if finish is None else finish
         found = []
         self._thread.shutdown(wait=True)
-        if not self.live:
+        if finish:
             while True:
                 self.identifier.ask(self.position, self.backlog, self._entry, settled=False, covered=self.receivers.covering())
                 if not self.identifier.busy:
                     break
                 self.identifier.answers(self.position, self._entry, wait=True)
             found += self.receivers.follow(self.position, self.backlog, self._entry)
-        self.identifier.close(wait=not self.live)
-        found += self.receiver.close()
+        self.identifier.close(wait=finish)
+        found += self.receiver.close(None if finish else settings.monitor.STOP)
         self.receivers.failures()
         self._edited()
         self.receivers.count(self._entry)
