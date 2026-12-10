@@ -7,12 +7,29 @@ from .steps import _core
 _FILLED = ("param", "expr", "each", "$use") # An object that stands for a value, filled in when the definition loads
 _ANY = ("id", "comment", "when", "per_channel", "message", "$use", "$with", "method")
 
+# A setting's name in plain words, where its key alone doesn't say it (else the key, "_" as spaces)
+TITLES = {"Fs": "Sample rate", "alpha": "Smoothing", "args": "Definition's parameters", "atten_db": "Stopband attenuation [dB]",
+          "bits": "Length in bits", "bw": "Loop bandwidth", "cf": "Centre frequency", "cfo": "Remove frequency offset",
+          "conv": "Convolutional code", "cp": "Cyclic prefix", "cpm": "CPM modulation", "cps": "Cyclic prefixes",
+          "fc": "Block's frequency [Hz]", "fmax": "Largest offset", "gap_s": "Gap between bursts [s]", "h": "Modulation index",
+          "hysteresis_db": "Hysteresis [dB]", "ident": "Cell wanted", "iters": "Passes", "ki": "Integral gain",
+          "kp": "Loop gain", "max_s": "Longest [s]", "min_s": "Shortest [s]", "mu": "Step size", "n_cp": "Prefix samples",
+          "n_fft": "FFT size", "ns": "Samples used a symbol", "pad_to": "Pad to a multiple of",
+          "pfa": "False alarm rate", "r": "Pole radius", "ramp_s": "Power ramp [s]", "rep": "Representation",
+          "scs": "Subcarrier spacing [Hz]", "snr": "Assumed SNR [dB]", "sps": "Samples a symbol", "tau": "Time constant [s]",
+          "ted": "Timing detector", "threshold_db": "Threshold [dB]", "tol": "Timing tolerance [s]", "tx": "Transmit hypothesis",
+          "win": "Smoothing samples", "zc": "Zadoff-Chu set"}
+
+def title(key):
+    """A step setting's name in plain words (the schema's "title")"""
+    return TITLES.get(key) or key.replace("_", " ").capitalize()
+
 def _kind(category, kind):
     """What a step of this kind may hold, applied where the step says it"""
     keys = _core.step_keys(category, kind)
     then = {}
     if keys is not None:
-        props = {category: {}, **{k: {} for k in _ANY}, **{k: value_schema(v) for k, v in keys.items()}}
+        props = {category: {}, **{k: {} for k in _ANY}, **{k: {"title": title(k), **value_schema(v)} for k, v in keys.items()}}
         then = {"properties": props, "additionalProperties": False}
     rule = {"if": {"required": [category], "properties": {category: {"const": kind}}}, "then": then}
     required = [k for k, v in (keys or {}).items() if v.required]

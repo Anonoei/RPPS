@@ -36,6 +36,7 @@ import functools
 import numpy as np
 from pysdrlib import units
 
+from ... import events
 from ... import _config
 from ..._sentinel import SENTINEL
 from .. import settings
@@ -79,6 +80,54 @@ class Trial:
         self.named = None
         self.bursts = []
         self.why = []
+
+    def symbol_steps(self, Fs=None):
+        """Profile steps from a capture's samples (at Fs; default the one tried) to this group's chips or bits, for
+        two-tone FSK and on-off keying on one channel: (steps, the samples a symbol of the capture, None), else (None,
+        None, why). Bursts are cut out first (framing.messages.common_word then says where to line them up); a signal that
+        is on most of the time is demodulated as it comes"""
+        S, g = settings.trial_steps, self.group
+        Fs = float(Fs or self.Fs)
+        if self.fsk is not None and self.fsk.M == 2:
+            baud, centre = self.fsk.baud, self.fsk.centre
+            cutoff = self.fsk.deviation + S.FSK_PASS*baud
+        elif self.fsk is None and self.ook is not None:
+            baud, centre = self.ook["rate"], 0.0
+            cutoff = S.OOK_PASS*baud
+        else:
+            return None, None, "only two-tone FSK and on-off keying have steps"
+        if len(g.channels) != 1:
+            return None, None, "it hops between channels: no one chain follows it"
+        sps = Fs/baud
+        steps = []
+        offset = g.channels[0] + centre
+        if abs(offset) > S.OFFSET*baud:
+            steps.append({"signal": "shift", "freq": round(-offset, 1)})
+        if cutoff < 0.45*Fs:
+            steps.append({"signal": "lowpass", "cutoff": round(cutoff, 1),
+                          "transition": round(min(S.TRANSITION*baud, 0.5*Fs - cutoff), 1), "atten_db": 40})
+        down = int(sps//S.SPS)
+        if down > 1:
+            steps.append({"signal": "resample", "up": 1, "down": down})
+        left = round(sps/max(down, 1), 4)
+        lengths = g.inventory.duration
+        if g.duty < S.CONTINUOUS:
+            # (on-off keying is off for bits at a time: its gate is smoothed over several)
+            win = max(8, int(round(left*(S.OOK_SMOOTH if self.fsk is None else 1))))
+            steps.append({"sync": "burst", "factor": 6.0, "win": win,
+                          "min_s": float(f"{S.SHORTEST*np.percentile(lengths, 10):.3g}"),
+                          "max_s": float(f"{S.LONGEST*lengths.max():.3g}")})
+        if self.fsk is not None:
+            steps += [{"wave": "fm", "h": round(self.fsk.h, 3), "sps": left},
+                      {"wave": "shape", "pulse": "gaussian/bt0p5" if self.fsk.gaussian else "rect/symbol", "sps": left},
+                      {"sync": "timing", "sps": left},
+                      {"symbol": "constellation", "name": "bpsk", "mapping": "R180"}] # (the higher tone is a one)
+        else:
+            steps += [{"wave": "am", "alpha": None},
+                      {"sync": "agc", "method": "peak", "target": 1.4142, "decay": 0.9995},
+                      {"wave": "shape", "pulse": "rect/symbol", "sps": left}, {"sync": "timing", "sps": left},
+                      {"symbol": "constellation", "shape": "OOK"}]
+        return steps, round(sps, 4), None
 
     def describe(self):
         return {"kind": self.kind, "Fs": self.Fs, "fsk": None if self.fsk is None else str(self.fsk),
@@ -310,8 +359,10 @@ def _profiles(stream, Fs_b, baud, width, names=None, cf=None):
     from ...signal.sample import resample_poly
     out, seen = [], set()
     # The rate read may be the profile's bits or its chips (Manchester: twice), or a half of its symbols
-    tries = [(name, params) for r in (baud, 2*baud, baud/2) for name, params in profile.candidates(names, baud=r, bw=width, measured={"cf": cf})]
-    for name, params in tries:
+    tries = [(name, params) for r in (baud, 2*baud, baud/2)
+             for name, params in profile.candidates(names, baud=r, bw=width, measured={"cf": cf})]
+    for i, (name, params) in enumerate(tries):
+        events.emit("trying", f"profile {name}", done=i + 1, total=len(tries))
         key = (name, tuple(sorted(params.items())))
         if key in seen:
             continue
@@ -464,7 +515,8 @@ def _sync_word(y, start, sf):
 
 def trial(group, source, max_bursts=SENTINEL, profiles=True):
     """A Trial of a Group's bursts (see the module), read again from `source` (the inventory's: an array, or a source
-    with peek). profiles: also run the shipped profiles that fit"""
+    with peek). profiles: also run the shipped profiles that fit; "keyed": only for what `symbol_steps` receives (two-tone
+    FSK, on-off keying), and bursts of anything else are told apart and left"""
     s = settings.burst
     most = s.TRIAL_BURSTS if max_bursts is SENTINEL else int(max_bursts)
     inv = group.inventory
@@ -546,7 +598,7 @@ def trial(group, source, max_bursts=SENTINEL, profiles=True):
             unit, rate, coding, words, rows = o
             t.ook = {"unit": unit, "rate": rate, "coding": coding, "words": words}
             baud = rate
-    else:
+    elif profiles != "keyed":
         from . import demod
         x = _joined(gated, Fs_b, noise)
         try:
@@ -580,7 +632,7 @@ def trial(group, source, max_bursts=SENTINEL, profiles=True):
                             t.checksum = fit
                     except Exception:
                         pass
-    if profiles and baud:
+    if profiles and baud and (profiles != "keyed" or t.symbol_steps()[0] is not None):
         x = _joined(gated, Fs_b, noise)
         t.profiles = _profiles(x, Fs_b, baud, group.width, cf=float(np.median(group.channels)) if cf else None)
         if t.profiles and _names(t.profiles[0], len(gated)):

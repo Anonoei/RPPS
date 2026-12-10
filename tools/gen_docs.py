@@ -30,7 +30,7 @@ SITE = "https://anonoei.github.io/RPPS"
 
 # Top-level packages in the order data runs through them (rpps, Where things are), then the support packages
 ORDER = ["source", "signal", "sync", "wave", "symbol", "code", "link", "profile", "parallel", "sequence", "plan",
-         "analysis", "base", "math", "utils", "viz"]
+         "analysis", "base", "math", "utils", "viz", "ui"]
 # Private modules worth reading: rendered on the rpps page
 ROOT_EXTRA = ["rpps._effort", "rpps.errors"]
 NO_PAGE = ["cli"] # The command line: `rpps --help` and the guides document it, not the API pages

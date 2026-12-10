@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rpps</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="offline" role="alert" hidden><strong>Not connected to rpps serve.</strong> What is shown is out of date and nothing
+    can be changed; trying again…</div>
+<div class="toolbar">
+    <strong>rpps</strong>
+    <span id="tabs" hidden>
+        <button type="button" data-tab="monitor">Monitor</button>
+        <button type="button" data-tab="workbench">Workbench</button>
+    </span>
+    <button type="button" id="open">Open file…</button>
+    <select id="format" title="what the file holds">
+        <option value="">holds: by name and content</option>
+        <option value="samples::cf32">I/Q samples, cf32</option>
+        <option value="samples::ci16">I/Q samples, ci16</option>
+        <option value="samples::ci8">I/Q samples, ci8</option>
+        <option value="samples::cu8">I/Q samples, cu8</option>
+        <option value="symbols::cf32">symbols, cf32</option>
+        <option value="bits:bits:">bits, one a byte</option>
+        <option value="bits:bytes:">bits, packed bytes</option>
+        <option value="bits:npy:">bits, .npy</option>
+    </select>
+    <input type="file" id="file" multiple hidden>
+    <span id="folder"></span>
+    <span id="source" class="muted"></span>
+    <span id="clock" class="muted"></span>
+    <span id="note" class="warning"></span>
+    <span class="right muted" id="counts"></span>
+</div>
+<div class="body" id="view-monitor" hidden>
+    <div class="left">
+        <canvas id="map" title="signals over frequency (across) and time (down, newest at the bottom): click one"></canvas>
+        <div class="toolbar">
+            <label>Show <select id="show">
+                <option value="all">all</option>
+                <option value="present">there now</option>
+                <option value="received">received</option>
+            </select></label>
+            <span id="shown" class="muted"></span>
+        </div>
+        <div class="table">
+            <table>
+                <thead><tr><th>MHz</th><th>kHz wide</th><th>SNR dB</th><th>what</th><th>messages</th><th>failed</th></tr></thead>
+                <tbody id="signals"></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="right-panel">
+        <div id="detail" class="muted">Choose a signal on the map or in the table.</div>
+        <div id="messages"></div>
+    </div>
+</div>
+<div class="body" id="view-workbench" hidden>
+    <div class="side">
+        <form id="save">
+            <strong>Profile</strong>
+            <input id="name" placeholder="family/mode" required title="what to save these steps as">
+            <button id="save-button">Save</button>
+        </form>
+        <div id="saved"></div>
+        <form id="from">
+            <input id="profile" list="profiles" placeholder="start from a profile" required
+                   title="a shipped profile's chain, or one of yours, to see how far this file gets">
+            <datalist id="profiles"></datalist>
+            <button>Open</button>
+        </form>
+        <div id="history">
+            <button id="undo" title="take the last change back (Ctrl+Z)">↶ Undo</button>
+            <button id="redo" title="make it again (Ctrl+Shift+Z)">↷ Redo</button>
+        </div>
+        <div id="chain"></div>
+        <div id="nexts">
+            <button type="button" id="next">+ Add next step</button>
+            <button type="button" id="build" title="search layer after layer from the last one, and add what is found">Search all</button>
+        </div>
+        <div id="busy" hidden>
+            <div class="head"><span id="busy-what"></span><button type="button" id="stop">Cancel</button></div>
+            <progress id="busy-bar" max="1"></progress>
+            <div id="busy-text" class="muted"></div>
+        </div>
+        <div id="built" class="muted"></div>
+        <div id="adder" hidden>
+            <div class="head"><strong>Suggestions</strong>
+                <span><select id="mod" title="the symbols' constellation" hidden></select> <button type="button" id="search">Search</button></span>
+            </div>
+            <div id="found"></div>
+            <div class="head"><strong>Or pick one</strong></div>
+            <input type="search" id="filter" placeholder="filter: rs 204, hdlc, invert…">
+            <div id="picker"></div>
+        </div>
+    </div>
+    <div class="main">
+        <div class="toolbar">
+            <button type="button" id="add-pane">Add view</button>
+            <button type="button" id="arrange">Side by side</button>
+            <label title="the first sample, symbol or bit the views show">From <input id="start" type="number" min="0" value="0"></label>
+            <span class="muted">drop a file anywhere to open it</span>
+        </div>
+        <div id="panes"></div>
+    </div>
+</div>
+<footer>
+    <span id="dot" class="status disconnected"></span>
+    <span id="link">connecting…</span>
+    <span class="right muted" id="version"></span>
+</footer>
+<script src="shell.js"></script>
+<script src="monitor.js"></script>
+<script src="workbench.js"></script>
+</body>
+</html>

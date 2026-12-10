@@ -14,6 +14,11 @@ def add_config_path(path, name=None):
         current._NAMES[str(Path(path))] = _check_name(name)
     current._EXTRA.insert(0, Path(path))
 
+def remove_config_path(path):
+    """Take away what `add_config_path` added (nothing when it was not)"""
+    if Path(path) in current._EXTRA:
+        current._EXTRA.remove(Path(path))
+
 def path_name(root):
     """The name of a config directory (see `add_config_path`)"""
     root = Path(root)

@@ -17,6 +17,8 @@ def cmd_rx(args):
     its link type (the profile's capture rules), pcapng to a file, a FIFO, "-" (stdout: `| wireshark -k -i -`) or
     pipe:NAME (a Windows named pipe); --tun / --tap: onto a Linux interface
 
+    A profile that starts after demodulation (the workbench's) reads a file of symbols or bits (--as, `_rx_input`)
+
     `rx signals.json` receives every signal of a signals file instead (_rx_signals)"""
     if _is_signals_file(args.profile):
         return _rx_signals(args)
@@ -43,7 +45,13 @@ def cmd_rx(args):
     rx = p.rx(kinds=args.kinds.split(",") if args.kinds else None)
     sps = args.sps or p.params.get("sps", 0.0)
     try:
-        src = _device(rp, args, sps=sps) if args.device else _capture(rp, args, sps=sps)[0]
+        what = "samples" if args.device else _rx_input(p, args)
+        if args.device:
+            src = _device(rp, args, sps=sps)
+        elif what == "samples":
+            src = _capture(rp, args, sps=sps)[0]
+        else:
+            src = _decided(rp, args, what)
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -627,6 +635,10 @@ def add_rx(sub):
                       "folder, a signal each")
     p_rx.add_argument("file", nargs="?", help="capture: raw samples, .npy, or a SigMF recording (or --device)")
     _radio_args(p_rx, "receive from a radio instead")
+    p_rx.add_argument("--as", dest="input", choices=("samples", "symbols", "bits"), help="what the file holds (default: "
+                      "by the file and what the profile's first step takes)")
+    p_rx.add_argument("--format", choices=("bits", "bytes", "npy"), help="how a file of bits holds them (default: by what "
+                      "it holds: one a byte, or packed)")
     p_rx.add_argument("--fs", type=_hz, help="sample rate [Hz] (a SigMF recording says its own)")
     p_rx.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// or udpiq:// stream (default: cf32)")
     p_rx.add_argument("--cf", type=_hz, default=0.0, help="centre frequency [Hz]")
@@ -656,6 +668,40 @@ def add_rx(sub):
                       "then stop")
     _options(p_rx)
     p_rx.set_defaults(fn=cmd_rx)
+
+def _rx_input(p, args):
+    """What `rpps rx` was given: "samples", "symbols" (one complex value a symbol) or "bits". --as says it; else --format
+    is bits, a complex .npy with no --fs symbols, and otherwise what the profile's first step takes (a conjugate or a
+    skip aside, which take any)"""
+    if args.input:
+        return args.input
+    if args.format is not None:
+        return "bits"
+    if args.fs is None and str(args.file).endswith(".npy") and Path(args.file).is_file():
+        import numpy as np
+        if np.iscomplexobj(np.load(args.file, mmap_mode="r")):
+            return "symbols"
+    first = next((s for s in p.steps if (s.category, s.kind) not in (("signal", "conjugate"), ("sync", "skip"))), None)
+    if first is None:
+        return "samples"
+    if first.category == "symbol":
+        return "symbols"
+    if first.category in ("code", "link") or (first.category, first.kind) in (("sync", "delimit"), ("sync", "align")):
+        return "bits"
+    return "samples"
+
+def _decided(rp, args, what):
+    """The source of a file of symbols or of bits. Bits: one a byte, packed (first bit the most significant) or .npy
+    (--format; else by what it holds)"""
+    import numpy as np
+    from .analyze import _read_samples
+    path = str(args.file)
+    if what == "symbols":
+        x = np.asarray(_read_samples(rp, path, args.fmt)).reshape(-1)
+        if not np.iscomplexobj(x):
+            raise ValueError(f"{path}: symbols are complex values (--as bits for bits)")
+        return rp.source.Memory(x.astype(np.complex64), Fs=args.fs or 1.0, sps=1)
+    return rp.source.Memory(rp.source.read_bits(path, args.format).astype(bool), Fs=args.fs or 1.0, sps=1)
 
 def _read(src, block, mon):
     """The blocks of a source, read in a thread of their own: the processing is never what the source waits for. A radio's queue

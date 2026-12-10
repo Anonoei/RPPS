@@ -25,6 +25,7 @@ import copy
 
 import numpy as np
 
+from ..events import checkpoint
 from .. import events
 from ..errors import ConfigError
 from ..base.rpps import FLUSH
@@ -276,6 +277,7 @@ class Runner(ChangeControl, Rerun, Reporting):
 
     def _run_slot(self, i, data):
         """Slot i on a block: split where changes for it fall, apply them in between, then carry the others' positions on"""
+        checkpoint()
         slot = self.slots[i]
         for h, at in self.framers.items(): # (framed where the first step it drives reads)
             if at == i:

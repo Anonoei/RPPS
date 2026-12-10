@@ -298,6 +298,7 @@ def header_fields(chain, q, label, maps, bits=256, min_frames=8):
 def fsk_steps(chain, q, x):
     """A constant envelope: FSK / MSK / GMSK by the instantaneous frequency (rpps.analysis.modulation.fsk), else unsolved"""
     events.emit("trying", "FSK")
+    q.fsk = True
     from ...modulation import fsk
     try:
         r = fsk.analyze(x, chain.ch.Fs)

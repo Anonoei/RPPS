@@ -70,7 +70,7 @@ def correlate(x, t):
 
 class CorrelationBank:
     """Many short templates, each at its own offset, correlated with one signal: c_j[n] = sum_i x[n + offsets[j] + i]
-    conj(templates[j][i]) (a long word correlated in segments: template j its segment j, offset j where that starts)
+    conj(`templates[j][i]`) (a long word correlated in segments: template j its segment j, offset j where that starts)
 
         bank = CorrelationBank([t0, t1, ...], [0, 85, ...])
         for start, C in bank.correlate(x, count):   # C: (templates, m) complex64, the outputs start .. start + m - 1

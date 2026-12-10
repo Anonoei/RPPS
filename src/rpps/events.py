@@ -46,6 +46,16 @@ the signal and its frequency, and kinds of its own. A callback written for Event
 The callback runs on the caller's thread (work done in other processes has its events brought there). One that raises
 ends the work with its exception. str(event) stays within 80 columns.
 
+Work can be stopped part way: a callback that raises does it at the next event. Long searches have places between
+events with nothing worth saying (`checkpoint`), and `stopping` says what is called at those and at every event, to
+stop the work by raising:
+
+    def stop():
+        if flag.is_set():
+            raise Stopped               # a BaseException: no handler on the way takes it for a failure
+    with rp.events.stopping(stop):
+        chain.build()
+
 For code that does work: `emit` does nothing unless a caller is `watching`, which also says what Event class the work
 makes. The sink, and the fields `on` gives the events of what is at hand, are context variables, so nothing is passed
 down to it. `advance` says how far the run is; inside `within`, an event's `done` of `total` advances it too.
@@ -131,6 +141,22 @@ class _Sink:
 _SINK: ContextVar = ContextVar("rpps_events", default=None)
 _ABOUT: ContextVar = ContextVar("rpps_events_about", default=None)
 _WITHIN: ContextVar = ContextVar("rpps_events_within", default=None)
+_STOP: ContextVar = ContextVar("rpps_events_stop", default=None)
+
+@contextmanager
+def stopping(stop):
+    """Call `stop` at every checkpoint and event inside, to end the work by raising (see the module)"""
+    token = _STOP.set(stop)
+    try:
+        yield
+    finally:
+        _STOP.reset(token)
+
+def checkpoint():
+    """A place the work may be stopped at, nothing unless a caller is `stopping`: where one batch of a search starts,
+    and what is part done can be dropped"""
+    if (stop := _STOP.get()) is not None:
+        stop()
 
 @contextmanager
 def watching(callback, cls=Event):
@@ -203,6 +229,11 @@ def within(lo, hi):
 def watched():
     return _SINK.get() is not None
 
+def callback():
+    """The watcher's callback, to hand to work that takes a `progress` of its own (which replaces the watcher), or None"""
+    s = _SINK.get()
+    return None if s is None else s.callback
+
 def advance(percent):
     """The run is this far (0-100); it never goes back"""
     sink = _SINK.get()
@@ -210,7 +241,8 @@ def advance(percent):
         sink.percent = max(sink.percent, min(100.0, float(percent)))
 
 def emit(kind, what="", **kw):
-    """An event, about the signal `on` names; nothing without a watcher"""
+    """An event, about the signal `on` names; nothing without a watcher. A checkpoint too"""
+    checkpoint()
     sink = _SINK.get()
     if sink is None:
         return

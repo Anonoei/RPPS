@@ -11,6 +11,7 @@ from collections import Counter
 
 import numpy as np
 
+from ...events import checkpoint
 from ...math.prob import deviance_z
 from .. import settings
 from ..._sentinel import SENTINEL
@@ -95,6 +96,7 @@ def _find(bits, marker, max_errors=SENTINEL, min_frames=4):
     L = len(m)
     if len(b) < min_frames*L:
         return None
+    checkpoint() # (a marker a call)
     corr = np.correlate(b, m, "valid") # (a marker is at most 64 bits: N x L products, eight times the FFT's speed)
     need = L - 2*max_errors - 0.5
     best = None

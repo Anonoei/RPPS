@@ -719,6 +719,8 @@ class Delimiter(BitStage):
         self.word = word.bits if isinstance(word, Word) else word_bits(word, bits, order)
         self.n, self.errors, self.name = len(self.word), int(errors), name
         self.length = None if length is None else int(length)
+        if self.length is not None and self.length < 0 or self.errors < 0:
+            raise ValueError(f"{name}: `length` and `errors` are 0 or more, not {self.length} and {self.errors}")
         self.keep, self.polarity = bool(keep), bool(polarity)
 
     def __str__(self):

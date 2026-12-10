@@ -20,7 +20,7 @@ frame to the next: a chirp's diagonal stays one burst), found from the runs of e
 frames in Python; a burst open at a segment's end is carried into the next.
 
 A steady signal sets its bins' level and is not a burst: the survey (rp.analysis.survey) lists those. A burst on the
-capture's centre no wider than a few bins (the receiver's LO leaking through) or within `EDGE` of a band edge (the
+capture's centre no wider than a tone (the receiver's LO leaking through; a modulated signal there is not) or within `EDGE` of a band edge (the
 anti-alias filter's roll-off) is marked an artifact, not dropped; so is a burst of a few frames that starts or ends beside
 one `SPLATTER_DB` stronger (that one's keying spreading over the band).
 
@@ -451,7 +451,7 @@ class BurstFinder:
         snr = 10*np.log10(np.maximum(g["Z"]/np.maximum(g["cells"], 1) - 1, 1e-3))
         level = 10*np.log10(np.maximum(g["E"]/frames/self._norm, 1e-30))
         art = np.zeros(len(freq), np.uint8)
-        art[(np.abs(freq) <= s.CENTRE_BINS*df) & (width <= (2*s.CENTRE_BINS + 1)*df)] = CENTRE
+        art[(np.abs(freq) <= s.CENTRE_BINS*df) & (width <= s.CENTRE_WIDTH*df)] = CENTRE
         art[np.abs(freq) + width/2 > (0.5 - s.EDGE)*Fs] = EDGE
         return {"t0": g["r0"]*n/Fs, "t1": (g["r1"] + 1)*n/Fs, "freq": freq, "width": width, "snr": snr, "level": level,
                 "cells": g["cells"], "artifact": art}

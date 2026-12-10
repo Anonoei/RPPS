@@ -367,6 +367,14 @@ def _skip(spec, ctx):
     from ... import sync
     return sync.Skip(_need(spec, "count", "sync skip"))
 
+@register_step("sync", "cancel_tones")
+@_one
+def _cancel_tones(spec, ctx):
+    """Tones estimated and subtracted, window by window (rpps.sync.CancelTones): a jammer, a carrier leaking, a spur.
+    {"sync": "cancel_tones"}, or {"count": 1, "band": [-5e3, 5e3]}"""
+    from ... import sync
+    return sync.CancelTones(**_given(spec, ("count", "win", "strength", "band")), name=spec.get("id", "tones"))
+
 @register_step("sync", "spread")
 @_one
 def _spread(spec, ctx):
@@ -803,6 +811,8 @@ declare_merged(
     "history": "int runs kept", "name": NAME, "sps": SPS, "ramp": "float transmit ramp"})
 
 declare_steps("sync",
+    cancel_tones={"count": "int tones a window at most", "win": "int samples a window",
+                  "strength": "float a line over the floor around it", "band": "list [low, high] looked in [Hz]"},
     burst={"factor": "float detection over the floor", "win": "int samples smoothed", "min_s": "float shortest [s]",
     "max_s": "float longest [s]", "percentile": "float the floor's", "history": "int samples kept",
     "settle": "int samples before", "quiet": "float end of a burst", "tail": "int samples after", "lead": "int samples before the first window above the threshold",

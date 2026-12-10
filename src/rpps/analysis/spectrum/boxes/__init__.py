@@ -22,6 +22,7 @@ signals, so nothing after the survey processes it.
 `rp.analysis.identify.signals` alone then runs join.join_boxes on what it is to profile (and reads a box's cyclic rate to
 join or part it), so its boxes can differ from the survey's.
 """
+from .region import Region
 from .types import Signal, Burst, Survey, Channel
 from .frames import spectrogram
 from .floor import FloorFit, fit_floor

@@ -6,6 +6,7 @@ import numpy as np
 from .. import settings
 from ...code.coding import puncture_period
 from ... import events
+from ...math.prob import z_critical
 from ..result import Hypothesis, Report
 from ..code.conv.mother import guess_conv
 from ..framing.bits import scan_hdlc
@@ -35,6 +36,9 @@ def bits(x, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=Non
     2. a binary block code (rpps.analysis.code.block.linear.solve_block: BCH / cyclic, product, LDPC or any linear code, by rank)
     3. a feedthrough scrambler (rpps.analysis.sequence.scrambler.search, up to `max_taps` taps); if one is found, the same codes on
        what it gives, then HDLC framing. A scrambler hypothesis with no taps means the bits already had structure.
+       A blind block code of 2 gives way to a scrambler that leaves the bits far more structured than they were
+       (settings.streams.SCRAMBLER_GAIN): a scrambler's own taps are parity checks wherever its data has constant bits
+       (text, HDLC), which a rank test takes for a code
     4. none found (descrambled data that is random itself, compressed or encrypted, stays white): Reed-Solomon behind each
        configured feedthrough scrambler (its structure is algebraic: a scrambler search can't see it)
     frame: bits a frame, when the bits are frames' payloads end to end: what an additive scrambler that restarts with
@@ -57,8 +61,15 @@ def bits(x, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=Non
     events.emit("trying", "blind: Reed-Solomon, block codes and scramblers on the bits")
     x = np.asarray(x, dtype=np.uint8)
     found = code_layer(x) if codes else []
+    taken = None # The feedthrough search, where it was made already
     if found:
-        return found
+        if found[0][0].kind != "block-blind":
+            return found
+        taken = scrambler.search(x, max_taps=max_taps)
+        h = taken[0]
+        if not (h and h[0].params["taps"] and h[0].params["score"]
+                > settings.streams.SCRAMBLER_GAIN*max(scrambler.structure(x)["score"], z_critical(len(x)))):
+            return found
     # The whole stream an LFSR sequence (a PRBS, or scramblers over repeating data): that explains every bit, and a
     # feedthrough search would only find a part of it
     events.emit("trying", "blind: an additive scrambler")
@@ -66,7 +77,7 @@ def bits(x, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=Non
     if ha and ha[0].params["holds"] > 0.95:
         return [(ha[0], ga)]
     events.emit("trying", "blind: a feedthrough scrambler")
-    h, t, g = scrambler.search(x, max_taps=max_taps)
+    h, t, g = taken or scrambler.search(x, max_taps=max_taps)
     if not h and ha: # Not a feedthrough scrambler: an additive one showing through constant stretches
         return [(ha[0], ga)]
     if not h and not codes:
@@ -84,11 +95,11 @@ def bits(x, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=Non
     out = [(h[0], g)]
     taps = h[0].params["taps"]
     d = Feedthrough.descramble(x, taps) if taps else x
+    hd = Report(*scan_hdlc({"bits": d}), None).verdict
     if taps:
         found = code_layer(d)
-        if found:
+        if found and not (found[0][0].kind == "block-blind" and hd is not None): # (HDLC's own check says more)
             return out + found
-    hd = Report(*scan_hdlc({"bits": d}), None).verdict
     if hd is not None:
         out.append((hd, None))
     return out

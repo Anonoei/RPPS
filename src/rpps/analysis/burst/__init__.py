@@ -10,6 +10,7 @@
              positions, each bin's noise level a low percentile of its quiet frames, cells over two thresholds (a false-alarm
              rate), connected cells (union-find, no loop over frames) one burst; the same under any cut into blocks;
              the radio's own (LO, band edges) and a strong burst's keying are marked artifacts, not dropped
+  keyed      `keyed`: the FSK and on-off keyed signals of a block, bursts or steady, each with the steps to its bits
   grouping   `group`, `Group`: bursts of one width, then one channel grid, then bursts that never overlap and move between
              channels (a hopper), its lengths, period and duty
   trials     `trial`, `Trial`: each burst of a group cut to baseband (an FFT cut, no filter design) and looked at: envelope
@@ -79,3 +80,4 @@ from .plan import Units, units, NoPlan, learn_plan, PlanCheck, check_plan
 from .inventory import Inventory, BurstFinder, find
 from .grouping import Group, group
 from .trials import Trial, BurstLook, trial
+from .keyed import Keyed, keyed

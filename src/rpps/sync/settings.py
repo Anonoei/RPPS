@@ -6,6 +6,12 @@ Each is read where it is used, so a change takes effect at the next call. It hol
 workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
 """
 
+class cancel: # rpps.sync.cancel
+    WIN = 8192 # Samples a window: tones are told apart, and followed, at about Fs/WIN
+    COUNT = 4 # Tones taken off a window, at most
+    STRENGTH = 20.0 # A line's power over the floor around it, at least (13 dB)
+    PFA = 1e-6 # and its chance of being noise's
+
 class spread: # rpps.sync.spread
     WINDOW = 64 # Symbols a window's offset is estimated over
     GATE = 2.0  # The best offset's despread energy over the median offset's, to count (noise alone: about 1.3 over 64 symbols)

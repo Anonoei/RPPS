@@ -126,3 +126,16 @@ def test_a_narrow_signal_gets_a_long_frame():
     x[int(0.5*Fs):int(1.5*Fs)] += (1.5*np.exp(2j*np.pi*20e3/Fs*np.arange(int(Fs)))).astype(np.complex64)
     inv = burst.find(x, Fs, nfft=n)
     assert len(inv) == 1 and abs(inv.freq[0] - 20e3) < 100 and abs(inv.t1[0] - inv.t0[0] - 1.0) < 0.1
+
+def test_a_modulated_signal_at_the_centre_is_not_the_radios():
+    """FSK some 3 bins wide at 0 Hz (a channel shifted there, or a transmitter on the tuning) is a signal: the LO is a
+    tone, a bin wide"""
+    rng = np.random.default_rng(6)
+    Fs, sps = 1e6, 20
+    x = noise(rng, 400_000)*0.06
+    for a in range(20_000, 380_000, 30_000):
+        bits = rng.integers(0, 2, 500)
+        x[a:a + 500*sps] += np.exp(2j*np.pi*np.cumsum(np.repeat(2.0*bits - 1, sps)*25e3)/Fs).astype(np.complex64)
+    inv = burst.find(x, Fs)
+    on = np.abs(inv.freq) < 25e3
+    assert on.sum() >= 10 and not (inv.artifact[on] == burst.inventory.CENTRE).any(), inv.rows()

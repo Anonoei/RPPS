@@ -94,6 +94,8 @@ bits; strong codes at low SNR are beyond them on channel bits.
 |---|---|---|
 | frame period and unique word on symbols | `framing.frames.find`, `fold`, `cut`, `bursts` | coherence per position over candidate periods; a weak word's positions summed first (`fold`) |
 | sync markers, frame length, HDLC | `framing.bits.find_sync`, `frame_length`, `scan_hdlc` | hits at a period, autocorrelation, flags and FCS against chance |
+| all of it, layer after layer, into a profile | `chain.Chain` | each layer searched by what it is, the steps tried against each other; `rpps serve` shows it |
+| the length and sync word of fixed-length frames | `framing.messages.cut` | a known word, else bits constant at a length the stream repeats at |
 | frames behind a sync marker, their scrambler and code | `framing.marked.layer` | a marker at one period; scramblers restarted per frame; RS words decoding at each depth, against chance |
 | PM telemetry end to end | `framing.telemetry.analyze` | BPSK per subcarrier, line code, frame period, counters |
 | the types of message in a set of frames, their fields and check | `framing.messages.read` | types by length and a type field; `fields.map` a type, one CRC or checksum for all; a hex table showing what changes |
@@ -109,10 +111,10 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | encrypted, or only compressed | `framing.randomness.test` | NIST SP 800-22 frequency, block, runs, serial, approximate entropy, cusum; byte chi-square and entropy |
 """
 from . import spectrum, modulation, sequence, code, framing, burst
-from . import result, identify
+from . import result, identify, chain
 from . import catalogue
 from .identify import SignalID, SignalEvent
 from .signalfile import SignalFile
 from .monitor import Monitor
-from .spectrum.boxes import Signal, Burst, Survey, Channel, measure_band, survey, welch, noise_floor
+from .spectrum.boxes import Signal, Burst, Survey, Channel, Region, measure_band, survey, welch, noise_floor
 from .spectrum.psd import psd, vbw, vbw_calc

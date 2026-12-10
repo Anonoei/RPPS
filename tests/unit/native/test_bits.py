@@ -53,3 +53,24 @@ def test_hdlc_frames_the_same_either_way(name):
     (f0, a0), (f1, a1) = both(lambda: h.frames_at(x))
     assert f0 == f1 and a0 == a1
     assert sum(ok for _, _, ok, _ in f1) >= 20
+
+@pytest.mark.parametrize("n", [0, 5, 8, 9, 31, 4099])
+def test_fir_byte_counts(n):
+    rng = np.random.default_rng(n)
+    b = rng.integers(0, 2, n).astype(np.uint8)
+    taps = np.array([[0, 0], [1, 0], [7, 6], [23, 18], [40, 3]]) # (a tap past the bits too)
+    if n < 8: # (no byte to count: the Python loop either way)
+        counts, ones = bits.fir_byte_counts(b, taps)
+        assert not counts.any() and ones[0] == b.sum()
+        return
+    (ref, ref_ones), (got, got_ones) = both(lambda: bits.fir_byte_counts(b, taps))
+    assert np.array_equal(ref, got) and np.array_equal(ref_ones, got_ones)
+    assert got.shape == (len(taps), 8, 256) and got[0].sum() == n - 7 and got_ones[0] == b.sum()
+
+def test_every_rotation_of_a_flag_is_counted():
+    """HDLC idle: flags back to back from any bit, 0x7E at one alignment of the eight and its rotations at the rest"""
+    flags = np.tile(np.unpackbits(np.array([0x7E], np.uint8)), 100)[3:]
+    counts, _ = bits.fir_byte_counts(flags, np.zeros((1, 0), np.int64))
+    assert counts[0, :, 0x7E].sum() == len(bits.find(flags, np.unpackbits(np.array([0x7E], np.uint8)))) == 99
+    rotations = {(0x7E << k | 0x7E >> (8 - k)) & 0xFF for k in range(8)}
+    assert {int(np.argmax(row)) for row in counts[0]} == rotations

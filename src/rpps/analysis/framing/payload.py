@@ -289,7 +289,12 @@ def fixed_word(bits, max_period=16384, z_min=8.0, min_bits=8, agree=0.75, alpha=
         # short of `agree`
         # breaks no word); then taken only if chance could not have made it, over every position and candidate
         h2 = np.concatenate((hot, hot))
-        sc = np.where(h2, log(settings.payload.WORD_AGREE) - lp, log(1 - settings.payload.WORD_AGREE) - np.log1p(-np.exp(lp)))
+        gain_hot = log(settings.payload.WORD_AGREE) - lp
+        # (and a position against costs enough that no segment gains under the density a word must have: over many frames
+        # a constant position is worth so much that it would otherwise reach across the data to the next constant field)
+        D = settings.payload.WORD_DENSITY
+        loss = min(log(1 - settings.payload.WORD_AGREE) - np.log1p(-np.exp(lp)), -gain_hot*D/(1 - D))
+        sc = np.where(h2, gain_hot, loss)
         S = np.concatenate(([0.0], np.cumsum(sc)))
         lo = np.minimum.accumulate(S)
         at = np.arange(len(S))

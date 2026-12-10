@@ -37,6 +37,7 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | bursts | `Burst` splits a stream into bursts, `BurstTx` places them; `Bursts` on many carriers, placed in a burst time plan (rpps.plan) whose origin it acquires and tracks, `PlanTx` places them by one; `Preamble` finds each one's preamble (`attach_tx()`: its `PreambleTx`) | `burst`, `preamble` |
 | whether an FM signal is there | `NoiseSquelch`: the discriminator's power above the signal's band, over a span centred on each sample; zeros while it is noise (a timing estimator then sees the signal's windows, not the noise around it). `Squelch`: the input's power over a threshold | `squelch: noise`, `squelch: power` |
 | a pilot tone | `ToneLock` (FM stereo's 19 kHz, a vestigial sideband's carrier; `search`: found within a span first) | `tone` |
+| tones on a signal (a jammer, carrier leakage, spurs) | `CancelTones`: each window's strongest lines estimated and subtracted (rpps.sync.cancel) | `cancel_tones` |
 | a decoded signal's place, to take it out | `cancel`: delay, frequency and complex amplitude of a reference by least squares, subtracted; `successive`: decode and subtract until nothing is left | |
 
 Rules for feedforward estimators:
@@ -114,6 +115,7 @@ from .ofdm import CPSync, PilotAlign, OFDMFrameSync, cp_modes, OFDMWordSync, fin
 from .repeated import RepeatedPreambleSync
 from .burst import Burst, BurstTx
 from .tone import ToneLock
+from .cancel import CancelTones
 from .preamble import Preamble, PreambleTx
 from .plan import Bursts, PlanTx
 from .cpm import CPMSync

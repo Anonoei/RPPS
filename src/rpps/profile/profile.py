@@ -487,7 +487,7 @@ class Profile:
             prune = lambda steps: self._prune(steps, need)
         steps = prune([st for st in self._build() if keep(st)])
         if not steps:
-            raise ConfigError(f"profile {self.name}: no step left to receive {sorted(kinds)} with")
+            raise ConfigError(f"profile {self.name}: no step left to receive{'' if kinds is None else f' {sorted(kinds)}'} with")
         if (k := next((i for i, st in enumerate(steps) if self._cuts(st)), None)) is not None:
             run = self._burst_rx(steps, k, lambda p: prune([st for st in p._build() if keep(st)]), parallel)
         elif steps[-1].category == "branch":

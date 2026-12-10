@@ -22,7 +22,7 @@ from . import common, current, paths, registry, disk, reading, selection, files,
 from .common import (BYTE_ORDER, _HERE, PATH_CONFIG, BUILTIN, _NAME, KEEP, close, 
     suggest, LISTED, hint, _copy)
 from .current import (_env_paths, _check_name, search_memo, _ENV_CACHE, _PROCESS_KEPT)
-from .paths import (SHIPPED_ONLY, add_config_path, path_name, config_paths, select_paths, 
+from .paths import (SHIPPED_ONLY, add_config_path, remove_config_path, path_name, config_paths, select_paths, 
     _check_paths, use_shipped, roots)
 from .registry import (Domain, register_domain, _LAZY_DOMAINS, _ensure, domains, EXAMPLE)
 from .disk import (SNAPSHOT_FORMAT, _Snap, cache_dir, _snapshot_file, _read_tree, 

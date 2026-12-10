@@ -5,6 +5,7 @@ import textwrap
 import numpy as np
 
 from ... import settings
+from . import _tone
 
 FOUND, GUESS, UNSOLVED = "found", "guess", "unsolved"
 WIDTH = 79 # The longest line str(profile) gives
@@ -60,13 +61,15 @@ def weights(hyps, top=5):
 class SignalID:
     """The steps that process one signal (see the module). solved: every step found or guessed, none unsolved"""
     __slots__ = ("name", "signal", "steps", "fec", "det", "profile_name", "profile_params", "symbols", "seconds",
-                 "inverted", "systems")
+                 "inverted", "systems", "tone", "fsk")
 
     def __init__(self, name="", signal=None):
         self.name, self.signal = name, signal
         self.steps, self.fec, self.det, self.profile_name, self.symbols = [], None, None, None, 0
         self.profile_params = None # The values of the profile's params that make it (a variant), {} for its defaults
         self.seconds = 0.0 # Time spent working it out
+        self.tone = None # The frequency from the signal's centre [Hz] of a tone cancelled to read it (_tone)
+        self.fsk = False # Its envelope is constant and it was read as FM or FSK: lines in it are its own
         self.systems = [] # Where no profile names it, the systems its measures fit (rpps.analysis.catalogue.Match)
         self.inverted = None # The named profile's spectrum sense where `fec` doesn't say it (framed profiles)
 
@@ -88,6 +91,37 @@ class SignalID:
     def unsolved(self):
         """The first unsolved step, or None"""
         return next((s for s in self.steps if s.status == UNSOLVED), None)
+
+    def symbol_steps(self):
+        """Profile steps from the capture's samples to this signal's symbols, and the samples a symbol of the capture
+        they take: (steps, sps, None), for a linear modulation whose rate was found. (None, None, why) otherwise. The
+        symbols keep the modulation's own turns (and a mirrored spectrum's): rp.analysis.identify.symbols finds them"""
+        from .... import _config
+        acq = next((st for st in self.steps if st.kind == "acquire"), None)
+        sig, det = self.signal, self.det
+        if (det is None or not det.baud or acq is None or acq.status == UNSOLVED
+                or getattr(sig, "Fs", None) is None or getattr(sig, "mid", None) is None):
+            return None, None, "no linear modulation at a known rate was found"
+        mod = det.mod
+        if _config.find("constellation", mod) is None:
+            return None, None, f"no constellation definition {mod!r}"
+        sps = float(sig.Fs/det.baud)
+        steps = []
+        offset = float(sig.mid + det.cfo)
+        if abs(offset) > settings.result.OFFSET*det.baud:
+            steps.append({"signal": "shift", "freq": round(-offset, 1)})
+
+        down = int(sps//settings.result.SPS)
+        if down > 1:
+            steps.append({"signal": "resample", "up": 1, "down": down})
+        if self.tone is not None:
+            steps += [dict(s) for s in _tone.STEPS]
+        rolloffs = {float(n.replace("p", ".")): n for n in _config.ls("pulse").get("rrc", ()) if n.replace("p", "").isdigit()}
+        pulse = rolloffs[min(rolloffs, key=lambda b: abs(b - (det.beta or 0.35)))]
+        left = round(sps/max(down, 1), 4)
+        steps += [{"wave": "shape", "pulse": f"rrc/{pulse}", "sps": left}, {"sync": "timing", "method": "mat", "sps": left},
+                  {"sync": "carrier", "constellation": mod}]
+        return steps, round(sps, 4), None
 
     @property
     def demod(self):

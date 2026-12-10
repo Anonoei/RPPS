@@ -55,6 +55,32 @@ class Messages:
             out.append(f"       ... {len(t.frames) - most} more")
         return "\n".join(out)
 
+    def header(self, check):
+        """The frames as a link header definition (config/header/link) that names their leading fields and verifies the
+        check found, saved as `check` (a crc definition): a profile's {"link": "header", "length": n} step then gives
+        each frame as a message with its fields and crc_ok. None when a header can't say it: no check, frames of several
+        lengths, a check that doesn't end the frame, or a checksum no crc definition says"""
+        fit = self.crc or self.checksum
+        lengths = {len(r) for r in self.rows}
+        if fit is None or fit.guess is None or len(lengths) != 1 or getattr(fit, "tail", 0):
+            return None
+        n = lengths.pop()
+        fields, at = [], 0
+        for e, f in zip(*_named(_fields.map(self.rows))):
+            if f.start != at or f.kind in ("random", "varying") or at + f.width > n - fit.width:
+                break
+            fields.append(e)
+            at += f.width
+        start = getattr(fit, "start", 0)
+        if start and start != at:
+            fields, at = [{"name": "head", "bits": int(start)}], int(start)
+        if not fields:
+            at = min(8, n - fit.width)
+            fields = [{"name": "head", "bits": at}]
+        fcs = {"crc": check, "over": "payload"} if start else check
+        return {"base": "header", "type": "link", "order": "msb", "framed": True, "length": n, "fields": fields,
+                "payload": f"length - {at + fit.width}", "fcs": fcs}
+
     def __str__(self):
         fit = self.crc or self.checksum
         out = [f"{len(self.rows)} frames, {len(self.types)} types; check: {fit if fit is not None else 'none found'}"]
@@ -66,6 +92,10 @@ class Messages:
         return "\n".join(out)
 
     __repr__ = __str__
+
+def _named(fm):
+    """(a FieldMap's fields as a header's entries, the fields)"""
+    return (fm.guess.definition["fields"], fm.fields) if fm.fields else ((), ())
 
 def _hex(bits):
     """Bits, MSB first, as hex digits (a last part digit padded with zeros)"""
@@ -100,6 +130,53 @@ def _type_field(F):
             if gain > 0 and (best is None or gain > best[0]):
                 best = (gain, a, width, v)
     return None if best is None else best[1:]
+
+def common_word(frames):
+    """The word frames that start anywhere (bursts as demodulated) all hold near their start: the longest run of bits
+    that settings.messages.COMMON of them contain, of settings.messages.WORD or more, as an array of bits, or None. A
+    preamble with the sync word after it: where each frame lines up"""
+    S = settings.messages
+    heads = [bytes(np.asarray(f, np.uint8)[:S.HEADS]) for f in frames]
+    if len(heads) < S.MIN_FRAMES:
+        return None
+    need = int(np.ceil(S.COMMON*len(heads)))
+    def shared(k):
+        """A k-bit word enough of them hold, or None (the first few say which to ask for: one may be damaged)"""
+        asked = set()
+        for h in heads[:S.ASKED]:
+            for a in range(len(h) - k + 1):
+                if (w := h[a:a + k]) not in asked:
+                    asked.add(w)
+                    if sum(w in x for x in heads) >= need:
+                        return w
+        return None
+    lo, hi, best = S.WORD, max(len(h) for h in heads), None
+    while lo <= hi: # (a shared word's parts are shared: the longest by halving)
+        k = (lo + hi)//2
+        if w := shared(k):
+            best, lo = w, k + 1
+        else:
+            hi = k - 1
+    return None if best is None else np.frombuffer(best, np.uint8).copy()
+
+def cut(bits):
+    """Fixed-length frames in a bit stream, by the word they start with: a known one (framing.payload.sync_words), else
+    whatever is constant at a period (`fixed_word`, held to the lengths framing.bits.frame_length sees, the strongest
+    first: at a multiple of one a counter's bits look constant too), of settings.messages.WORD bits or more. -> (period,
+    the word as hex text, its length in bits), or None. (`fixed_word` gives the longest constant stretch, which a
+    payload's constant text can be)"""
+    from . import payload
+    from .bits import frame_length
+    b = np.asarray(bits, dtype=np.uint8).reshape(-1)
+    if f := payload.sync_words(b):
+        for name, word, k, _ in payload.known_words():
+            if f.name.startswith(f"{name} ") and f.period and f.period > k:
+                return int(f.period), f"{word:#0{(k + 3)//4 + 2}x}", int(k)
+    for period in [*(n for n, _ in frame_length(b)), None]:
+        f = payload.fixed_word(b) if period is None else payload.fixed_word(b, max_period=period)
+        if f and settings.messages.WORD <= f.bits < f.period:
+            return int(f.period), f.word, int(f.bits)
+    return None
 
 def read(frames, groups=None, checks=True):
     """Messages of the frames (bit arrays as sent; bytes are unpacked MSB first). groups: a label a frame (a terminal),

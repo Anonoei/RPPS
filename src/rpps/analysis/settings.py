@@ -36,6 +36,7 @@ class bits: # rpps.analysis.framing.bits
     MARKER_PERIODS = 64  # Codewords enough to find a pattern of up to 16 markers (frame_markers: three of each, past the first half)
 
 class frames: # rpps.analysis.framing.frames
+    MULTIPLE = 0.5 # bits.frame_length: a multiple of a shorter length this much as strong is dropped
     PLAIN_TOP = 8 # Lags `comb_lags` also takes by their own correlation alone
     FOLD_WIDTHS = (32, 64, 128, 256) # `fold`'s box widths: a short word stands out at the narrow, a long one at the wide
     FOLD_OVER = 2.0 # `find` takes `fold`'s word over the per-position run's where its length x coherence over the floor is this much more
@@ -81,6 +82,8 @@ class streams: # rpps.analysis.identify._streams
     FLOOR_SYMBOLS = 2**14 # The fewest a first window is halved to (`window_symbols`: only when every profile asks for less than MIN_SYMBOLS)
     MIN_SYMBOLS = 2**16 # The fewest symbols blind analysis starts on: the blind tools do not run on fewer, and rpps.sync.AcquireFEC's
                         # first window is this many (sync.settings.acquire_fec.WINDOW). A profile that verifies on fewer takes fewer
+    SCRAMBLER_GAIN = 20 # `bits`: a blind block code gives way to a feedthrough scrambler whose output is this many times more
+                        # structured than the bits (measured: 75 to 1700 where the "code" was the scrambler's taps, 6 on Golay)
     CONV_SYMBOLS = 2**15 # Symbols the convolutional and block scans look at (the inner layers use all there are)
 
 class burst: # rpps.analysis.burst.find, .group, .trial
@@ -100,7 +103,8 @@ class burst: # rpps.analysis.burst.find, .group, .trial
     EDGE = 0.04        # find: a burst within this share of Fs of a band edge is the anti-alias filter's (an artifact)
     SPLATTER_FRAMES = 3  # find: a burst this many frames long or less ...
     SPLATTER_DB = 10   # ... that starts or ends within a frame of one this many dB stronger is that one's keying (an artifact)
-    CENTRE_BINS = 2    # find: a burst this many bins of the centre and no wider than twice that is the LO's (an artifact)
+    CENTRE_BINS = 2    # find: a burst this many bins of the centre
+    CENTRE_WIDTH = 2.0 # and no wider than this many bins is the LO's (an artifact): a leak reads 1, FSK of 3 bins up not one
     JOIN = 1e-3        # group: bursts on one frequency less than this apart [s] are one (an OOK packet's pulses)
     WIDTH_TOL = 0.25   # group: bursts of one system are this close in width (a share of it)
     MIN_FRAMES = 3     # group: bursts at least this many frames long (shorter ones are noise pulses and keying)
@@ -217,14 +221,25 @@ class replica: # rpps.analysis.framing.replica
     MAX_DEGREE = 8 # The longest filter (taps before the bit itself) a copy is tried through
     MIN_CHECKS = 24 # Equations a start must keep beyond the unknown taps: a relation over fewer proves nothing (2^-24 a start)
 
+class tone: # rpps.analysis.identify.capture._tone
+    SAMPLES = 1 << 17 # Channel samples looked at for a line
+    PFA = 1e-9 # Chance of noise (or the signal's own spectrum, taken as noise) showing one that strong
+    STRENGTH = 20.0 # A line's power over the floor around it, at least
+
 class result: # rpps.analysis.identify.capture._result
     CHANNEL = 1.3 # The channel `demod` gives a profile of open rate, x the signal's width (its pulse skirts reach past it)
+    OFFSET = 1e-4 # `symbol_steps` shifts a signal further off than this, x its symbol rate
+    SPS = 4 # and decimates down to this many samples a symbol, or the least above it
     MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
 
 class checksum: # rpps.analysis.framing.checksum
     TAILS = 5 # Tail lengths tried: 0 .. TAILS - 1 bits after the field (a stop pulse)
 
 class messages: # rpps.analysis.framing.messages
+    HEADS = 256 # `common_word` looks this far into each frame
+    COMMON = 0.8 # for a word this share of them hold
+    ASKED = 3 # taken from one of the first few
+    WORD = 16 # `cut`: a constant stretch shorter than this is not taken for the word frames start with
     MIN_FRAMES = 4 # A type's fields are mapped from this many frames
     MOST_VALUES = 8 # A type field takes at most this many values
     HEAD = 32 # and starts within this many bits
@@ -292,3 +307,34 @@ class scf: # rpps.analysis.spectrum.scf
 
 class waveform: # rpps.analysis.spectrum.waveform
     COMB = 0.3 # The correlation at twice the lag, over the peak's, of a comb
+
+class trial_steps: # rpps.analysis.burst.trials (Trial.symbol_steps) and keyed
+    TRIES = 4 # Groups of bursts (or boxes) keyed signals are read from, at most
+    SPS = 8 # Samples a symbol the capture is brought down towards
+    OFFSET = 1e-3 # A carrier offset under this share of the symbol rate is left
+    FSK_PASS = 0.6 # The low-pass of FSK: its deviation and this many symbol rates
+    OOK_PASS = 2.0 # and of on-off keying, in symbol rates
+    TRANSITION = 0.4 # its transition, in symbol rates
+    CONTINUOUS = 0.9 # A signal on this share of the time is not cut into bursts
+    OOK_SMOOTH = 16 # Chips the gate of on-off keyed bursts is smoothed over
+    SHORTEST = 0.5 # The bursts taken: from this much of the short ones
+    LONGEST = 2.0 # to this much of the longest
+
+class chain: # rpps.analysis.chain
+    SPS = 4 # Samples a symbol taken until a search finds a signal's own
+    SEARCH_SYMBOLS = 1 << 17 # Symbols of a layer the code search is given
+    TURN_BITS = 1 << 18 # Bits searched at each turn of symbols no code was found in
+    DEPTH = 8 # Searches `build` makes one after another, at most
+    TRIES = 4 # and readings of a layer it tries
+    SEARCH = 1 << 20 # Bits of a layer the searches are given
+    MARKER = 24 # Bits of a shipped marker, at least, taken to frame bits with no code inside (a shorter one turns up in data)
+    RECUT = 16 # Bits of a constant field, at least, offered as where frames start instead
+    FRAMES = 2000 # Messages of a layer read for their fields and check
+    STRONG = 20.0 # z of a found layer called "strong" (else "weak")
+    SHORTEST = 64 # Samples a part of the input holds at least
+    RATIO = 1000 # Largest denominator of a resampling
+
+class region: # rpps.analysis.spectrum.boxes.region
+    RATE = 8.0 # The rate a band taken out is brought to, in its widths (searches read 34 of 40 cuts at 4, 39 at 8)
+    RATIO = 1000 # Largest denominator of the resampling
+    SPS = 4 # Samples a symbol taken of a band taken out, where the capture's would leave under half that

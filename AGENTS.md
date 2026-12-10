@@ -22,6 +22,7 @@ python -m rpps docs [name] [--copy DIR]                    # the guides and exam
 python -m rpps cache                # the config as one local file (slow storage); cache status / clear
 python -m rpps monitor <capture or --device> --out DIR [--pcaps | --pcap -]   # every signal found, identified and received into a folder each
 python -m rpps extcap --install     # RPPS and RPPS monitor as Wireshark capture interfaces; rpps wireshark --install: dissector, profile
+python -m rpps serve [DIR|FILE]     # in a browser: a monitor folder, or samples/symbols/bits to take apart (rpps.ui, experimental; rpps[ui])
 python -m rpps info                 # version, kernels and CPU extensions, machine, GPU, libraries, settings (nothing measured)
 python -m rpps bench                # measure this machine and report (CPU, GPUs, storage); changes nothing
 ```
@@ -57,7 +58,7 @@ Full design: the `rpps.base` docstring (model, rule, categories, contracts, grey
 
 | Path | What |
 |---|---|
-| `src/rpps/<pkg>/` | one package per category: source, signal, sync, wave, symbol, code, link, profile, parallel, sequence, plan, analysis, base, math, utils, viz |
+| `src/rpps/<pkg>/` | one package per category: source, signal, sync, wave, symbol, code, link, profile, parallel, sequence, plan, analysis, base, math, utils, viz, ui |
 | `src/rpps/<pkg>/__init__.py` | **the package's documentation** (its docstring), rendered in the API reference |
 | `config/<resource>/` | JSON definitions: constellation, pulse, filter, sequence, scramble, fec, interleave, crc, frame, header, ofdm, beacon, linktype, table, plan, profile; `tags.json` |
 | `csrc/rpps_native/` | C++17 kernels (pybind11), a folder per package, compiled via `units/`; the Python loop in the calling stage is the reference |

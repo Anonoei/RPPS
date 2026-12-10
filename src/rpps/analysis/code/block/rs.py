@@ -19,6 +19,7 @@ import math
 
 import numpy as np
 
+from ....events import checkpoint
 from ...result import Hypothesis, Guess
 from ...framing.bits import frame_length
 from ....math.prob import deviance_z
@@ -144,6 +145,7 @@ def search(bits, lengths=None, hints=(), words=8, depths=(1,), polys=PRIMITIVE, 
     EXP, LOG = _tables(polys)
     hyps, trials, seen = [], 0, set()
     for n in lens:
+        checkpoint()
         if V.shape[1] < n*(words + 2):
             continue
         z0, z1 = _count_zeros(V, n, EXP, LOG, words)

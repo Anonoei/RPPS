@@ -25,6 +25,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from ..events import checkpoint
 from .. import events
 from ..base import Stage
 from ..errors import ConfigError, NoLock
@@ -280,6 +281,7 @@ def score(y, pts, iters=8, esn0=None):
 
 def _score(y, pts, iters=8, esn0=None):
     """`score` and the variance per real axis it used"""
+    checkpoint()
     if esn0 is None:
         ll, var, _ = mixture_fit(y, pts, iters)
     else:

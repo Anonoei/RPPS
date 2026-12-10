@@ -551,8 +551,9 @@ def gate(x, Fs, smooth=4e-6, contrast=2.5, min_len=64e-6, hang=8e-6, touching=Tr
         return np.convolve(p, np.ones(w)/w, mode="same")
     e = avg(max(Fs*smooth, 64*sym))
     lo, hi = np.percentile(e, 5), np.percentile(e, 99)
-    if hi < contrast*lo:
+    if hi <= 0 or hi < contrast*lo:
         return []
+    lo = max(lo, hi*1e-12) # (a capture with stretches of exact zeros has no noise level to divide by)
     n_sym = float(np.clip((4/(np.sqrt(hi/lo) - 1))**2, 2, 64))
     w = max(Fs*smooth, n_sym*sym)
     on = avg(w) > np.sqrt(lo*hi)

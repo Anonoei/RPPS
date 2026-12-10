@@ -46,6 +46,25 @@ def find(bits, word, errors=0):
     """Where `word` starts in `bits` with at most `errors` bits wrong"""
     return np.nonzero(distance(bits, word) <= errors)[0]
 
+def fir_byte_counts(bits, taps):
+    """For each row of `taps` (delays; under 1: none), d = the bits through that GF(2) FIR (math.gf2.fir: a feedthrough
+    descrambler) -> (counts (rows, 8, 256), ones (rows,)): counts[r, a, v] positions i = a mod 8 of d where the 8 bits
+    from i read v (most significant first: every byte alignment, and every rotation of a repeated byte, such as HDLC's
+    idle flags), and d's ones. In C++ for all rows at once; else, and as the reference, a row at a time"""
+    from .. import _accel
+    from .gf2 import fir
+    b = np.ascontiguousarray(bits, dtype=np.uint8) & 1
+    taps = np.ascontiguousarray(taps, dtype=np.int64)
+    if _accel.native is not None and len(b) >= 8:
+        return _accel.native.fir_byte_counts(b, taps)
+    counts, ones = np.zeros((len(taps), 8, 256), np.uint32), np.zeros(len(taps), np.int64)
+    place = 256*(np.arange(max(len(b) - 7, 0)) & 7)
+    for r, row in enumerate(taps):
+        d = fir(b, [int(t) for t in row if t > 0])
+        counts[r] = np.bincount(_units(d, 8) + place, minlength=8*256).reshape(8, 256)
+        ones[r] = d.sum()
+    return counts, ones
+
 def _units(bits, unit):
     """The value of the `unit` bits (most significant first) starting at each position of `bits`"""
     b = np.asarray(bits, dtype=np.uint8) & 1

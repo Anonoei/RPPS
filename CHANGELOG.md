@@ -29,6 +29,61 @@ what to use instead.
 - `rpps monitor` takes a narrow box inside a running receiver's channel as a piece of its signal (not identified, and not
   received twice).
 
+### A page in the browser (experimental)
+- `rpps serve <folder>`: a `rpps monitor` folder in a browser, as it runs or after: a frequency-time map of its signals,
+  a table of what each is, and the messages of the one chosen. A new package, `rpps.ui`, and extra, `rpps[ui]`
+  (websockets).
+- `rpps serve <file>`: the workbench, for I/Q samples, symbols or bits: each layer seen as it is (spectrum, waterfall,
+  I/Q, constellation, raster, hex, messages), searched for what is in it, steps applied one on another (suggested by the
+  search or picked from a filtered list), changed in place and reordered by dragging, saved as an ordinary profile
+  (`--dest`). `rpps serve` alone opens a file from the page. There is no password: it listens on this machine alone.
+  **Search all** builds the chain, search after search; symbols are rotated by dragging their constellation, which is
+  marked with each point's bits; the spectrum of samples or symbols is inverted with a button.
+  **Packets:** bits are cut into frames (a shipped marker, a known or constant sync word), and messages read for their
+  types, fields and check, with a button that adds the header verifying the CRC and naming the fields.
+- `analysis.chain.Chain`: samples, symbols or bits and the steps on them, searched and built from a script as the
+  workbench does it (`search`, `apply`, **Search all** as `build`, `cut`, `rotate`, `start_from` a profile, `save`).
+- `analysis.Region`: a band and a time of a capture, for the survey's signals in it (`of`) or to take it out of the
+  samples (`span`, `steps`).
+- `analysis.burst.keyed(x, Fs)`: two-tone FSK and on-off keyed signals, bursts or steady, with the steps to their bits
+  (`Trial.symbol_steps`). The workbench takes them from samples, each burst a message.
+- `rpps serve`: what is running is shown with its time and what it is trying, and can be cancelled (a cancelled
+  "Search all" keeps what it found). A footer says the version and whether the server is there, a banner when it is not.
+  Plots arrive in a third to half the time (the socket no longer compresses).
+- `analysis.chain.Chain.search` and `build` take `progress` (rp.events); `chain.Kind` names what a layer holds.
+- "Search all" is faster where nothing is keyed (a QPSK file: 79 s to 27 s): bursts that are neither FSK nor on-off keying
+  are no longer demodulated and run through profiles (`analysis.burst.trial(..., profiles="keyed")`).
+- Cancel takes under a second or two in the worst case (was up to 7): `rp.events.stopping` and `checkpoint`, a stop
+  point between events in the long searches.
+- Faster: blind searches' autocorrelations are padded to a fast transform length (`math.fft.autocorrelation`); a
+  scrambler search of 200 000 bits took 1.3 s, now 0.23 s, and faster again with a byte-counting kernel
+  (`math.bits.fir_byte_counts`).
+- `sync.CancelTones` (step `{"sync": "cancel_tones"}`): tones on a signal (a jammer, a carrier leaking through, a spur)
+  are estimated window by window and subtracted, leaving the signal around them.
+- `identify.signals` reads a signal with a strong tone on it: where no modulation was read and a line stands in its
+  band, it is read again with the tones cancelled (a QPSK with a tone 3 dB under it read as 16QAM, with no steps). The
+  steps it gives cancel them too.
+- Fixed: after a box is cut out, searches keep to the signals centred in its band; they took the neighbours, still
+  in the samples, for the signal picked. `analysis.burst.keyed` takes a `region`.
+- Fixed: a divide-by-zero warning from burst gating on captures that hold exact zeros.
+- Fixed: `analysis.burst.find` marked a modulated signal a few bins wide at 0 Hz as the radio's own leakage.
+- Workbench: drag a box on a waterfall to cut a signal and a time out of a capture; a **whole file** view picks from
+  anywhere in a long recording (`Workbench.select`).
+- `rp.source.read_bits(path)`: the bits of a file, one a byte, packed or `.npy`.
+- `rpps rx` reads a file of symbols or bits (`--as`, `--format`) for a profile that starts after demodulation.
+- Workbench: undo and redo, and a chain started from a profile (`Workbench.start_from`) to see how far a file gets.
+- The workbench's settings forms come from the profile schema: plain names, the help under each field, a control by
+  type, applied as you change them. `rpps schema` gives each step setting that "title" (`rpps.profile.title`).
+- Fixed: `sync.Delimiter` took a negative `length` or `errors`.
+- `framing.messages.cut(bits)`: the length and sync word of fixed-length frames. `Messages.header(crc)`: a link header
+  definition of their leading fields and check.
+- Fixed: `identify.bits` missed a scrambler where a blind block code explained the same bits (by where they start).
+- Fixed: `framing.payload.fixed_word` found nothing over hundreds of frames with several constant fields.
+- Fixed: `framing.bits.frame_length` dropped a frame length that was a multiple of a much weaker short lag.
+- `SignalID.symbol_steps()`: the profile steps from a capture's samples to an identified signal's symbols.
+- Fixed: a `wave shape` or `wave fm` step with no samples a symbol raised a TypeError instead of saying it needs `sps`.
+- Fixed: `Profile.rx` with no step left to run raised a TypeError instead of saying so.
+
 ### Header-driven receivers
 - Fixed: a frame was dropped when its header and a payload the decoder could not yet decode were processed together:
   the header's settings were never applied (`lora/explicit` lost frames with a large `rp.profile.settings.runner.MIN_SEGMENT`).

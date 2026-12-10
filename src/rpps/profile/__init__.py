@@ -85,7 +85,7 @@ from .runner import Runner
 from .detect import DetectRunner
 from ._check import Check, check
 from ._trace import Trace, trace
-from ._schema import schema, keys_text
+from ._schema import schema, keys_text, title
 from .parallel import Region
 from .steps import Step
 from .control import table, Table

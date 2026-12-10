@@ -12,6 +12,7 @@ from . import formats
 from .source import Source, Blocks, File, Memory, Device, Sink
 from .wav import write_wav, WavSink, Wav
 from .sigmf import SigMF
+from .bits import read_bits
 from .shm import ShmSink
 from .pcap import PcapSink, Pcap
 from .tun import Tun

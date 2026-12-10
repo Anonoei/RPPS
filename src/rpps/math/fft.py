@@ -80,6 +80,14 @@ def fast_length(n):
         p2 *= 2
     return best
 
+def autocorrelation(x, lags):
+    """sum x[i] x[i + k] over what there is, for k = 0 .. lags-1, of real x (no mean taken off, not normalised). The
+    transform is a power of 2 long: padding to twice len(x), where that has a large prime factor, takes 10x the time"""
+    x = np.asarray(x)
+    lags = min(int(lags), len(x))
+    n = 1 << (len(x) + lags - 1).bit_length() if lags else 1
+    return np.fft.irfft(np.abs(np.fft.rfft(x, n))**2, n)[:lags]
+
 def fft(a, n=None, axis=-1, norm=None, out=None):
     """np.fft.fft"""
     return _transform(a, n, axis, norm, False, out)

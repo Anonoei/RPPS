@@ -42,7 +42,7 @@ def _wave(kind, spec, rep, ctx):
         else:
             make, pulse_kind = _pulse(spec["pulse"])
         sent = _pulse(spec["tx_pulse"])[0] if spec.get("tx_pulse") else make # (a transmit filter of its own: NXDN's)
-        tx = [(STAGE, wave.Shape(int(_need({"sps": sps}, "sps", "wave shape")), sent(), spec.get("held", False)))]
+        tx = [(STAGE, wave.Shape(int(_need({"sps": sps} if sps is not None else {}, "sps", "wave shape")), sent(), spec.get("held", False)))]
         rx = [(STAGE, wave.Matched(make()))] if pulse_kind == "symbol" else [] # (a frequency pulse has no matched filter)
         return rx, tx, Rep.SAMPLES
     if kind == "stagger":
@@ -54,7 +54,7 @@ def _wave(kind, spec, rep, ctx):
             dev = spec["deviation"]
             return [(STAGE, wave.FMDemod(deviation=dev)), *squelch], [(STAGE, wave.FM(deviation=dev))], Rep.SAMPLES
         h, step = _need(spec, "h", "wave fm"), spec.get("step", 2.0)
-        sps = _need({"sps": sps}, "sps", "wave fm")
+        sps = _need({"sps": sps} if sps is not None else {}, "sps", "wave fm")
         rx = [(STAGE, wave.FMDemod(wave.fm_gain(h, sps, step))), *squelch,
               (STAGE, wave.Matched(signal.filters.ShapingRect(int(sps), int(sps), 1/int(sps)), unit=False))] # (integrate over the symbol)
         return rx, [(STAGE, wave.FM(h, step))], Rep.SAMPLES

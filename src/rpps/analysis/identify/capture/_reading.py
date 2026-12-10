@@ -13,6 +13,7 @@ from ._result import GUESS, SignalID, Step, UNSOLVED
 from ...spectrum.boxes import join_boxes
 from ._verify import _Shipped, _named
 from ._systems import name_systems
+from . import _tone
 
 @sharing() # (the profiles a search loads share their codes)
 def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18, max_blocks=None,
@@ -198,7 +199,8 @@ class _Reading:
         # another, a second pass at that rate; the rest are finished at once
         again = {}
         for k, ch in enumerate(chains):
-            p = out[k] = self.build(ch)
+            p = out[k] = self.untoned(k, self.build(ch))
+            ch = chains[k]
             events.check()
             baud = ch.cyclic_rate(p) if not p.solved else None
             if baud and not (ch.stream.det is not None and abs(baud - ch.stream.det.baud) < 0.01*baud): # (not the same again)
@@ -209,6 +211,34 @@ class _Reading:
             self.second_pass(chains, out, again)
         events.advance(100)
         return out
+
+    def untoned(self, k, p):
+        """Signal k read again without the strongest line in its band, where no modulation was read in it (_tone): the
+        reading that gives one, whose chain then stands for the signal, else p"""
+        ch = self.chains[k]
+        if ch.dead or p.fsk or p.solved or p.profile_name or self.spent(ch) or p.symbol_steps()[0] is not None:
+            return p
+        x, width = ch.samples(), getattr(ch.sig, "width", None)
+        if not width or (freq := _tone.find(x, ch.ch.Fs, width)) is None:
+            return p
+        what = f"with the tone at {units.format(freq, 'Hz', precision=1, prefix='k', sign=True)} of its centre cancelled"
+        with events.on(**_about(ch.tag)):
+            events.emit("trying", what)
+        c = _Chain(ch.sig, self.source.Fs, ch.blind, ch=ch.ch, mods=ch.mods, named=ch.named,
+                   cf=getattr(self.source, "cf", None) or None)
+        c.tag, c.clean = ch.tag, ch.clean
+        with events.on(**_about(c.tag)):
+            c.step(_tone.cancelled(x, ch.ch.Fs), last=True)
+        q = self.build(c)
+        ch.seconds += c.seconds
+        q.tone = freq
+        if q.symbol_steps()[0] is None:
+            p.seconds = ch.seconds
+            return p
+        q.steps.insert(1, Step("tone", what, GUESS, note="no modulation was read with it"))
+        c.seconds = q.seconds = ch.seconds
+        self.chains[k] = c
+        return q
 
     def second_pass(self, chains, out, again):
         """The signals to read again at another rate (`again`: {chain: (signal, rate)}), put into out"""
