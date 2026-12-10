@@ -53,7 +53,7 @@ receive and transmit is in `rpps.wave`.
 | Only some kinds | `profile.kinds()`, `profile.rx(kinds={"pbch"})`: hands out only those and builds only the steps they need (`profile.needed`) | `rpps.profile.profile` |
 | Captures | `"capture"`: each message kind as a packet of a link type, for Wireshark (pcapng) and interfaces, and back to transmit (`Encoder`) | `rpps.link.capture`, `rpps.source.pcap`, `rpps.source.tun`, `rpps.profile.encoder` |
 | Testing a receiver | frames with fields forced or a wrong check (`fuzz.variants`, `Encoder.single`), and replies by rules to what is received (`Responder`) | `rpps.profile.fuzz`, `rpps.profile.reply` |
-| Requirements | `"requires"`: `baud`, `Fs`, `bw`, `min_samples`, `input`, `from_cf` as expressions, evaluated when asked | `rpps.profile.catalogue` (`fits`, `candidates`: what a measured signal can be), `rpps.profile.Decoder` |
+| Requirements | `"requires"`: `baud`, `Fs`, `bw`, `min_samples`, `input`, `from_cf` as expressions, `band` and `channels`, evaluated when asked | `rpps.profile.catalogue` (`fits`, `candidates`: what a measured signal can be), `rpps.profile.Decoder` |
 
 **Sources that start later in the chain:** the runner skips every receive step before what the source gives
 (`Source.REP`, `APPLIED`): timed symbols with the carrier on skip signal, wave and timing; a BBFRAME stream skips
@@ -74,7 +74,7 @@ which needs the PCFICH, which needs the PBCH. A kind the profile doesn't give is
 from .profile import Profile, load, ls
 from ._chart import Chart, chart
 from .message import Message
-from .catalogue import ProfileInfo, info, catalogue, variants, matched, rolloffs, fits, candidates, lineage, unreachable
+from .catalogue import ProfileInfo, info, catalogue, variants, matched, rolloffs, fits, candidates, channels, lineage, unreachable
 from .decoder import Decoder
 from .encoder import Encoder
 from .reply import Responder

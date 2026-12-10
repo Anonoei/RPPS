@@ -27,6 +27,13 @@ def survey_nfft(Fs):
     return min(s.MAX_NFFT, max(s.NFFT, 2**math.ceil(math.log2(Fs/s.BIN_HZ))))
 
 
+def _channels(cf, Fs, identify):
+    """The fixed carriers the stream holds (rp.profile.channels), of the profiles `identify`'s paths and tags leave"""
+    from ... import _config, profile
+    paths, tags = identify.get("paths"), identify.get("tags")
+    with _config.selecting(_config.KEEP if paths is None else paths, _config.KEEP if tags is None else tags):
+        return profile.channels(cf, Fs)
+
 class Monitor:
     """Follow a stream (see rpps.analysis.monitor)
 
@@ -67,7 +74,8 @@ class Monitor:
         self.backlog = Backlog(seconds*self.Fs, fill=s.FILL*self.Fs)
         self.identifier = Identifier(self.file, self.tracks, self._tell, self.Fs, self.cf, self.capture, jobs,
                                      {"blind": False, **(identify or {})}, # (the blind tools: only when asked for)
-                                     nice=s.NICE if live else 0, live=self.live)
+                                     nice=s.NICE if live else 0, live=self.live,
+                                     channels=_channels(self.cf, self.Fs, identify or {}))
         stale = s.STALE if stale is None else float(stale)
         self.receivers = Receivers(self.receiver, self.file, self.tracks, self._tell, self.identifier.learn,
                                    max_signals=max_signals, stale=stale*self.Fs, live=self.live)
@@ -93,9 +101,13 @@ class Monitor:
         # (identify and the receivers each block: bursts are short)
         ids = self.identifier
         ids.answers(self.position, self._entry) # (what is done first: its process is free for the next)
-        ids.ask(self.position, self.backlog, self._entry, covered=self.receivers.covering())
+        covered = self.receivers.covering()
+        ids.ask_channels(self.position, self.backlog, covered)
+        ids.ask(self.position, self.backlog, self._entry, covered=covered)
         if not self.live:
             ids.answers(self.position, self._entry, wait=True)
+        for demod, width in ids.channel_answers(wait=not self.live):
+            self._on_channel(demod, width)
         self.receivers.keep_pace(self.clock())
         found = self.receivers.follow(self.position, self.backlog, self._entry)
         found += self.receiver.feed(x, start=start)
@@ -212,6 +224,39 @@ class Monitor:
         for key in sorted(k for k, _ in self.tracks.here() if k not in here):
             self.tracks[key].gone()
             self._tell("gone", key)
+
+    def _on_channel(self, demod, width):
+        """A profile read its fixed channel: that channel is one signal. It takes the id of what the survey had there
+        (the lowest, of those with no demod; the others were pieces of it), or one of its own"""
+        offset, now = demod["offset"], self.position
+        here = [e for e in self.file.signals if abs(e["offset"] - offset) <= 0.5*width and e["width"] <= width]
+        mine = [e for e in here if (e.get("demod") or {}).get("profile") == demod["profile"]]
+        if any(e.get("skip") for e in here):
+            return
+        free = [e for e in here if not (e.get("demod") or {}).get("profile")]
+        if mine:
+            e = mine[0]
+        else:
+            if free:
+                e = min(free, key=lambda e: e["id"])
+                e.update(offset=offset, width=width, demod={**demod, "solved": True})
+            else:
+                e = self.file.add(offset, width, demod={**demod, "solved": True})
+            self.tracks[e["id"]].made = True
+        for other in free:
+            if other is not e and not other.get("received"):
+                if self.tracks[other["id"]].since is not None:
+                    self._tell("gone", other["id"])
+                del self.tracks[other["id"]]
+                self.file.signals = [s for s in self.file.signals if s is not other]
+        track = self.tracks[e["id"]]
+        track.seen = now
+        if track.since is None: # (its receiver starts with what the trial read)
+            track.since = max(now - int(settings.monitor.CHANNEL_CAPTURE*self.Fs), 0)
+            self._tell("appeared", e["id"], offset=offset, width=width, snr=e.get("snr"))
+        if not mine:
+            self._tell("identified", e["id"], profile=demod["profile"], unsolved=None, known=True)
+        self._save()
 
     # ---- the file
 

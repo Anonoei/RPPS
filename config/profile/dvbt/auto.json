@@ -51,6 +51,7 @@
     "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
   },
   "requires": {
+    "band": [[47000000.0, 862000000.0]],
     "baud": "64e6/7/mode.n",
     "Fs": "64e6/7",
     "bw": "7.61e6",

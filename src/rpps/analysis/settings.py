@@ -128,6 +128,13 @@ class fsk: # rpps.analysis.modulation.fsk
     SPLIT = 2.5 # Width a cluster must shrink by when split for its halves to be two tones
     ISI_GAUSSIAN = 0.06 # Neighbours pulling a symbol this far (tone spacings) off its tone: a pulse longer than a symbol
 
+class signalfile: # rpps.analysis.signalfile (a stream followed)
+    OVERLAP = 0.3  # A box is a signal's when the share of their two bands together that both cover is this much
+    INSIDE = 0.8   # ... a piece of it when this much of the box is in its band
+    STEADY = 0.8   # A piece found in this share of the last LOOKS surveys is a carrier of its own
+    LOOKS = 30     # (3 s of them: settings.monitor.PERIOD)
+    EXTENT = 0.05  # How far a signal's offset and width move towards each box of it
+
 class monitor: # rpps.analysis.monitor
     NFFT = 4096        # The survey's FFT, at least: a wide capture has more (BIN_HZ)
     BIN_HZ = 2000.0    # The widest bin of the survey [Hz]: at 16 MS/s a 4096-point FFT has 3.9 kHz bins, a 9 kHz signal is 2 of them and its box
@@ -148,12 +155,17 @@ class monitor: # rpps.analysis.monitor
     MARGIN = 0.5       # Seconds of samples held past CAPTURE (a file)
     LIVE_MARGIN = 5.0  # ... a radio: what identifying takes
     LEAST = 2**15      # Samples to identify from, at least
+    CHANNEL_CAPTURE = 0.5 # Seconds a profile's fixed channel is tried on (rp.profile.channels: BLE passes 7 checks in 0.25 s)
+    CHANNEL_RETRY = 5.0   # Seconds between tries of a fixed channel nothing is received on
     IDENTIFY_BYTES = 3 << 29 # A radio's: what identifying one signal may take (a profile's long code search over a wide band does): a
                        # second at once only where there is room for it
+    IDENTIFY_THREADS = 1 # Kernel threads a radio's identify and trial processes each use (RPPS_THREADS set: that): 8 are done
+                       # 8% sooner for up to 2.5 times the CPU, which the stream and the receivers then do without
     FILL = 0.05        # The longest gap in the stream held as zeros [s]; at a longer one the samples held before it go
     LEAD = 0.5         # Seconds before a signal was first seen that its receiver starts (the survey sees it a little late)
     KEEP_DB = 3.0      # A signal already seen stays while its band's mean is this far over the floor, boxed or not
-    REMEMBER = 300.0   # Seconds one gone, with no answer yet, keeps its id for when it returns
+    REMEMBER = float("inf") # Seconds one gone, with no answer yet, keeps its id for when it returns (a bursting carrier is one
+                       # signal however long it was quiet; the ids are as many as the band has places for)
     TRIES = 3          # Times a signal no profile was found for is identified, while it stays
     RETRY = 5.0        # Seconds between them
     NICE = 10          # A radio's identify and trial processes: how far below the stream they run (os.nice)

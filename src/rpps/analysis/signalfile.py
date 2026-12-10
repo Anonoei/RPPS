@@ -28,6 +28,7 @@ import re
 from pathlib import Path
 
 from .._sentinel import SENTINEL
+from . import settings
 
 VERSION = 1
 SOURCE = ("file", "device", "format", "Fs", "cf", "gain")
@@ -92,6 +93,7 @@ class SignalFile:
         self.signals, self.config = [dict(s) for s in signals], [str(c) for c in config]
         self.path = None if path is None else Path(path)
         self._high = 0 # (ids given: one is not given again while this object lives)
+        self._looked, self._steady = 0, [] # `_follow`'s: surveys taken, and pieces seen: [[lo, hi], [the surveys]]
         check(self.to_dict())
 
     @classmethod
@@ -205,6 +207,12 @@ class SignalFile:
         return [{k: c[k] if k != "ids" else sorted(c[k]) for k in ("offset", "profile", "ids", "received")}
                 for c in sorted(channels, key=lambda c: c["offset"])]
 
+    def add(self, offset, width, **said):
+        """A signal not out of a survey -> its entry, with an id of its own. said: the entry's other keys (`demod`, ...)"""
+        entry = {"id": self._next_id(), "offset": float(offset), "width": float(width), **said}
+        self.signals = [*self.signals, entry] # (a new list: a reader of the old one goes on with it)
+        return entry
+
     def _next_id(self):
         self._high = max([self._high, *(s["id"] for s in self.signals)]) + 1
         return self._high
@@ -212,48 +220,93 @@ class SignalFile:
     def update(self, survey, near=False, keep=()):
         """Take a survey of the source: a signal found again keeps its id, `demod` and `skip` and gets the new
         measurements; a new one is added. One not found stays if it has `demod`, `skip` or `received` or is in `keep`
-        (ids), else goes. near: a signal's box whose width fluttered is still it, when its centre is within half the narrower of the
-        two (a stream followed, rp.analysis.Monitor); the narrower reading is then kept. `self.found`: the ids found"""
-        old, found, new, rest = list(self.signals), [], [], []
+        (ids), else goes. `self.found`: the ids found
 
-        def measured(sig):
-            return {"offset": float(sig.mid), "width": float(sig.width),
-                    "snr": None if sig.snr is None else round(float(sig.snr), 1),
-                    "baud": None if sig.baud_est is None else float(sig.baud_est),
-                    "duty": None if sig.duty is None else round(float(sig.duty), 3)}
-
-        def take(was, entry):
-            old.remove(was)
-            found.append({"id": was["id"], **entry, **{k: was[k] for k in ("demod", "skip", "priority", "received") if k in was}})
-
-        for sig in sorted(survey, key=lambda s: -(s.snr or 0.0)): # (the strongest choose first)
-            same = [s for s in old if _same(s, sig.mid, sig.width)]
-            if same:
-                take(min(same, key=lambda s: abs(s["offset"] - sig.mid)), measured(sig))
-            else:
-                rest.append(sig)
-        for sig in rest: # (after every box of about its width has taken its own)
-            entry = measured(sig)
-            close = [s for s in old if near and abs(s["offset"] - sig.mid) <= 0.5*min(s["width"], sig.width)]
-            if not close:
-                new.append(entry)
-                continue
-            was = min(close, key=lambda s: abs(s["offset"] - sig.mid))
-            if entry["width"] > was["width"]:
-                entry.update(offset=was["offset"], width=was["width"])
-            take(was, entry)
-        self.found = {s["id"] for s in found}
+        near: a stream followed (rp.analysis.Monitor), one id a signal over its bursts, whose boxes come whole, short or
+        in pieces. A box is the signal whose band it overlaps most (settings.signalfile.OVERLAP of the two together), and
+        that signal's `offset` and `width` follow its boxes slowly (EXTENT), staying put once it has a `demod`. A box
+        that is no signal's and lies in one's band (INSIDE) is a piece of it: that signal is found, and no other is
+        added, unless the piece stays where it is (STEADY of the last LOOKS surveys: a carrier of its own)"""
+        old = list(self.signals)
+        found, new = self._follow(old, survey) if near else self._match(old, survey)
+        self.found = set(found)
         covers = [s for s in old if s.get("demod") is not None or s.get("skip")]
-        kept = [s for s in old if s in covers or "received" in s or "priority" in s or s["id"] in keep]
+        rest = [s for s in old if s["id"] not in found]
+        kept = [s for s in rest if s in covers or "received" in s or "priority" in s or s["id"] in keep]
         for entry in sorted(new, key=lambda s: s["offset"]):
             lo, hi = entry["offset"] - entry["width"]/2, entry["offset"] + entry["width"]/2
             if any(lo <= s["offset"] <= hi for s in covers): # (a box over what identify split or fitted another way)
                 continue
-            self._high = max([self._high, *(s["id"] for s in self.signals), *(s["id"] for s in found)]) + 1
-            found.append({"id": self._high, **entry})
+            self._high = max([self._high, *(s["id"] for s in self.signals), *found]) + 1
+            found[self._high] = {"id": self._high, **entry}
             self.found.add(self._high)
-        self.signals = sorted(found + kept, key=lambda s: s["id"])
+        self.signals = sorted([*found.values(), *kept], key=lambda s: s["id"])
         return self
+
+    def _match(self, old, survey):
+        """-> ({id: entry} of those found again, [measurements] of the new): by centre and width"""
+        found, new = {}, []
+        for sig in sorted(survey, key=lambda s: -(s.snr or 0.0)): # (the strongest choose first)
+            same = [s for s in old if s["id"] not in found and _same(s, sig.mid, sig.width)]
+            if not same:
+                new.append(_measured(sig))
+                continue
+            was = min(same, key=lambda s: abs(s["offset"] - sig.mid))
+            found[was["id"]] = _again(was, _measured(sig))
+        return found, new
+
+    def _follow(self, old, survey):
+        """`_match` of a stream followed (`update`'s near)"""
+        s = settings.signalfile
+        self._looked += 1
+        boxes = [_measured(sig) for sig in sorted(survey, key=lambda s: -(s.snr or 0.0))]
+        pairs = []
+        for i, box in enumerate(boxes):
+            for k, was in enumerate(old):
+                both = _both(box, was)
+                if both > 0 and (share := both/(box["width"] + was["width"] - both)) >= s.OVERLAP:
+                    pairs.append((share, i, k))
+        found, taken = {}, set()
+        for _, i, k in sorted(pairs, reverse=True):
+            was = old[k]
+            if i in taken or was["id"] in found:
+                continue
+            box = dict(boxes[i])
+            for key in ("offset", "width"): # (not each box's own: the signal's band, as its boxes have it over time)
+                box[key] = was[key] if was.get("demod") is not None else was[key] + s.EXTENT*(box[key] - was[key])
+            found[was["id"]] = _again(was, box)
+            taken.add(i)
+        new = []
+        for i, box in enumerate(boxes):
+            if i in taken:
+                continue
+            of = [was for was in old if _both(box, was) >= s.INSIDE*box["width"]]
+            if of and not self._stays(box):
+                was = min(of, key=lambda s: s["width"])
+                found.setdefault(was["id"], was)
+            else:
+                new.append(box)
+        self._steady = [p for p in self._steady if p[1][-1] > self._looked - s.LOOKS]
+        return found, new
+
+    def _stays(self, box):
+        """Whether a piece of a signal has been where it is for most of the last surveys: a carrier of its own"""
+        s = settings.signalfile
+        lo, hi = box["offset"] - box["width"]/2, box["offset"] + box["width"]/2
+        for p in self._steady:
+            both = min(hi, p[0][1]) - max(lo, p[0][0])
+            if both > 0 and both >= 0.5*(hi - lo + p[0][1] - p[0][0] - both):
+                break
+        else:
+            p = [(lo, hi), []]
+            self._steady.append(p)
+        if not p[1] or p[1][-1] != self._looked:
+            p[1].append(self._looked)
+        p[1] = p[1][-s.LOOKS:]
+        if sum(n > self._looked - s.LOOKS for n in p[1]) < s.STEADY*s.LOOKS:
+            return False
+        self._steady.remove(p)
+        return True
 
     def identify(self, ids=None, redo=False, samples=SENTINEL, capture=1.0, report=None, save=True, source=None, **kw):
         """Fill in `demod` (rpps.analysis.identify.signals), the file written after each signal
@@ -358,6 +411,22 @@ def _umask():
     mask = os.umask(0)
     os.umask(mask)
     return mask
+
+def _measured(sig):
+    """A survey's box as the file's measurements"""
+    return {"offset": float(sig.mid), "width": float(sig.width),
+            "snr": None if sig.snr is None else round(float(sig.snr), 1),
+            "baud": None if sig.baud_est is None else float(sig.baud_est),
+            "duty": None if sig.duty is None else round(float(sig.duty), 3)}
+
+def _again(was, entry):
+    """A signal found again: the new measurements, with what was said of it"""
+    return {"id": was["id"], **entry, **{k: was[k] for k in ("demod", "skip", "priority", "received") if k in was}}
+
+def _both(a, b):
+    """The width [Hz] two entries' bands share"""
+    return min(a["offset"] + a["width"]/2, b["offset"] + b["width"]/2) \
+        - max(a["offset"] - a["width"]/2, b["offset"] - b["width"]/2)
 
 def _same(entry, mid, width):
     """Whether a box is the file's signal: centre within half its width, widths within 3 to 4"""

@@ -6,6 +6,21 @@ what to use instead.
 
 ## 0.11.0 (Unreleased)
 
+### Monitor: one id a signal, fixed channels at once
+- `rpps monitor` gives a signal one id for the run: boxes are matched by how their bands overlap, a box inside a
+  signal's band is a piece of it (unless it stays where it is: a carrier of its own), and ids are not forgotten. On
+  five minutes of a 2.4 GHz band: 58 ids, from 906. `offset` and `width` in the signals file now follow a signal's
+  boxes slowly, and stay put once it has a `demod`.
+- Identifying is faster, most of all in `rpps monitor`:
+  - A `try` step's screen takes headers whose payload is sent least significant bit first: `btbr/edr`'s eSCO search
+    (64 clocks by every length) is some seven times quicker.
+  - `requires` `band` for ATSC, DAB, DVB-T and T2, ISDB-T, UMTS and cdma2000: none is tried on a signal outside their
+    bands where the capture's centre frequency is known (`rp.profile.settings.catalogue.BANDS = False` tries all).
+  - A radio's identify processes use one kernel thread each (`rp.analysis.settings.monitor.IDENTIFY_THREADS`).
+- A profile may name the carriers it is always on (`requires` `channels`; `rp.profile.channels(cf, Fs)`), and the
+  monitor tries those directly: Bluetooth LE advertising, ADS-B and AIS are received in about a second, not after the
+  survey and identify get to them.
+
 ### Docker
 - `docker/`: a Dockerfile of the released wheel and one built from the checkout (`Dockerfile.source`), compose files
   that run a monitor of a radio, add its page (`rpps serve`) or hand it a GPU, and a guide. The image has what a GPU is

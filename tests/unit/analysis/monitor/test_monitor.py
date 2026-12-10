@@ -380,3 +380,27 @@ def test_memory_taken_since_it_was_asked_leaves_a_signal_waiting(tmp_path, monke
         entry = {"offset": 0.0, "width": 1e6}
         mon.receivers._start(1, mon.tracks[1], {"profile": "ble/adv", "offset": 0.0}, 0, mon.backlog, lambda k: entry)
         assert mon.tracks[1].demod is None and said == [("waiting", 1)]
+
+def test_a_fixed_channel_is_tried_without_a_box_and_is_one_signal(tmp_path):
+    from rpps.analysis.monitor import monitor
+    Fs_, cf = 8e6, 2402e6
+    from rpps.signal.sample import resample_poly
+    p = rp.profile.load("ble/adv")
+    r = np.random.default_rng(1)
+    o = p.tx()([rp.Data(r.integers(0, 2, 8*20).astype(bool), Fs=1e6, sps=1) for _ in range(4)],
+               fields={"type": 2, "txadd": 1}, flush=True)
+    one = resample_poly(np.asarray(o.data, np.complex64), int(Fs_//o.Fs), 1).astype(np.complex64)
+    x = 0.01*(r.standard_normal(int(1.5*Fs_)) + 1j*r.standard_normal(int(1.5*Fs_))).astype(np.complex64)
+    for at in range(int(0.02*Fs_), len(x) - len(one), max(int(0.04*Fs_), len(one))):
+        x[at:at + len(one)] += one
+    events = []
+    mon = monitor.Monitor(Fs_, tmp_path, cf=cf, identify={"tags": ["ble"]}, report=lambda e, k, i: events.append((e, k, i)))
+    assert [c[0] for c in mon.identifier.channels] == ["ble/adv"]
+    mon.identifier.ask = lambda *a, **kw: None # (no identify of the boxes: the channel's own trial is what is tested)
+    for i in range(0, len(x), 65536):
+        mon.feed(x[i:i + 65536])
+    mon.close()
+    found = [(k, i) for e, k, i in events if e == "identified" and i["profile"] == "ble/adv"]
+    assert len(found) == 1 and found[0][1]["time"] < 1.0
+    assert [e["id"] for e in mon.file.signals if abs(e["offset"]) < 1e6] == [found[0][0]]
+    assert mon.status[found[0][0]]["good"] >= 3

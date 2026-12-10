@@ -51,6 +51,10 @@ What was measured also picks choices: a param that says "from" has the one choic
 A choice is compared by its field of that name (else "constellation" for a mod, "pulse" for a rolloff), else by itself:
 "8psk", 9600, "0p20", "rrc/0p20".
 
+`channels` are the carriers a profile is always on [Hz] (BLE's three advertising channels, ADS-B's 1090 MHz), beside
+`band`: `rp.profile.channels(cf, Fs)` lists those a capture holds, and `rpps monitor` tries each directly, without
+waiting for a survey to box and identify a signal there.
+
 A param that says `"reach": true` is a range of carrier offsets the profile searches (its sync signals are found by it):
 a search that found no sync in the channel runs the profile again with it as wide as the channel leaves room about the
 box (`settings.framed.REACH` at most), where the box's centre is a fragment's.
@@ -71,7 +75,7 @@ from . import settings
 from .._sentinel import SENTINEL
 
 KEYS = ("baud", "Fs", "bw", "min_samples") # Every profile's requires has these, in this order (each may use those before)
-OTHER = ("min_bw", "input", "from_cf", "sps", "band", "comment")
+OTHER = ("min_bw", "input", "from_cf", "sps", "band", "channels", "comment")
 INPUTS = ("baseband", "audio")
 FIELDS = {"mod": ("mod", "constellation"), "rolloff": ("rolloff", "pulse"), # What a param can be picked by ("from"),
           "baud": ("baud",), "bw": ("bw",), "cf": ("cf",)}                  # and the fields a choice says it in
@@ -116,6 +120,10 @@ def requirements(req, values, baud=None, name="profile"):
         raise ConfigError(f"{name}: requires band is [[low, high], ...] in Hz, not {band!r}")
     out = {"input": req.get("input", "baseband"), "from_cf": dict(req.get("from_cf") or {}), "comment": req.get("comment"),
            "band": None if band is None else [[float(a), float(b)] for a, b in band]}
+    at = req.get("channels")
+    if at is not None and not (isinstance(at, list) and all(isinstance(f, (int, float)) and f > 0 for f in at)):
+        raise ConfigError(f"{name}: requires channels is [carrier, ...] in Hz, not {at!r}")
+    out["channels"] = None if at is None else [float(f) for f in at]
     v = dict(values)
     for k in KEYS:
         e = req.get(k)
@@ -217,6 +225,18 @@ def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None
     measured = {"baud": baud, "bw": bw, **(measured or {})}
     return [(n, v) for n in (_names() if names is None else names) for v in variants(n, limit, measured=measured)
             if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, cf=measured.get("cf"), **v) is None]
+
+def channels(cf, Fs, names=None):
+    """[(name, offset, bandwidth)] [Hz]: the fixed carriers ("requires" channels) of profiles `names` (default: those a
+    search tries) whose channel a capture at `cf` of `Fs` samples a second holds whole; none where `cf` is 0 (not said)"""
+    out = []
+    for name in (_names() if names is None else names) if cf else ():
+        try:
+            r = info(name).requires
+        except Exception: # (one that doesn't read is not tried)
+            continue
+        out += [(name, f - cf, r["bw"]) for f in r["channels"] or () if r["bw"] and abs(f - cf) + r["bw"]/2 <= Fs/2]
+    return out
 
 def unreachable(name):
     """Why a blind search (rp.analysis.identify.signals) can never name profile `name`: a str, or None when it may. A search

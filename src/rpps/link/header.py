@@ -469,7 +469,7 @@ class Header(Pipe):
         after them but a payload of fixed size, the check over both (or all payload)"""
         p = self._fixed_payload()
         return (self.fcs is not None and self.fcs_if is None and self.crc is None and not self.framed and not len(self.preamble)
-                and self.fcs_free is None and not self.fcs_skip and self.header_bits is not None and p is not None and not self.payload_lsb
+                and self.fcs_free is None and not self.fcs_skip and self.header_bits is not None and p is not None and self.whiten is None
                 and (not p or self.fcs_header or not self.header_bits) and n == self.header_bits + p + self.fcs_bits)
 
     def _fixed_payload(self):
@@ -478,15 +478,16 @@ class Header(Pipe):
         return int(v) if v.isdigit() else None
 
     def passes(self, rows):
-        """Of rows of bits (W, n; `screens(n)`), which have the FCS their message asks for"""
+        """Of rows of bits (W, n; `screens(n)`; LLRs are decided, as `decode` does), which have the FCS their message asks for"""
         k = self.header_bits + self._fixed_payload()
         got = self._affine.get(k)
         if got is None: # (a CRC is affine in its message: its check of no bits, and what each bit adds to it)
             zero = np.asarray(self.fcs.field(np.zeros(k, bool)), bool)
-            G = np.array([np.asarray(self.fcs.field(row), bool) ^ zero for row in np.eye(k, dtype=bool)], np.float32)
+            G = np.array([np.asarray(self.fcs.field(row), bool) ^ zero for row in np.eye(k, dtype=bool)], np.float32).reshape(k, len(zero))
             got = self._affine[k] = (G, zero)
         G, zero = got
-        rows = np.asarray(rows).astype(bool)
+        rows = np.asarray(rows)
+        rows = rows < 0 if rows.dtype.kind == "f" else rows.astype(bool)
         check = ((rows[:, :k].astype(np.float32) @ G).astype(np.int64) & 1).astype(bool) ^ zero
         return (self._masked(check) == rows[:, k:]).all(axis=1)
 

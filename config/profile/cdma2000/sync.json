@@ -19,7 +19,13 @@
   "params": {
     "sps": {"default": 4, "type": "int", "comment": "samples a chip (4: 4.9152 MS/s, what the baseband filter is for)"}
   },
-  "requires": {"baud": "1.2288e6", "Fs": "baud*sps", "bw": "1.5e6", "min_samples": "Fs*0.12"},
+  "requires": {
+    "band": [[410000000.0, 2200000000.0]],
+    "baud": "1.2288e6",
+    "Fs": "baud*sps",
+    "bw": "1.5e6",
+    "min_samples": "Fs*0.12"
+  },
   "steps": [
     {"wave": "shape", "id": "baseband", "filter": "fir/taps/cdma2000_baseband", "sps": {"param": "sps"}},
     {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 2000, "gate": 0, "clock": false},

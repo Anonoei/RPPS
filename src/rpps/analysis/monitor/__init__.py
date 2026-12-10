@@ -11,7 +11,12 @@ Which file does what: `monitor` (the stream, the survey into the signals file), 
 **Found.** The survey is a spectrum.boxes.Finder over about half a second, stepped once a look
 (settings.monitor.PERIOD). A signal seen stays while the survey finds it or its band is above the floor (KEEP_DB), and
 is gone after `hold` seconds without either; one that returns has its id back (REMEMBER, for one with no answer yet). A
-wider box on a carrier's centre is its skirt, not a signal (SKIRT, CENTRED).
+wider box on a carrier's centre is its skirt, not a signal (SKIRT, CENTRED). Every id is kept for the run: a bursting
+carrier has one, however long it is quiet, and a box in pieces is not as many signals (rp.analysis.SignalFile.update).
+
+**Fixed channels.** A profile that is always on the same carriers ("requires" channels: BLE advertising, ADS-B, AIS)
+is tried on each the stream holds, from its first CHANNEL_CAPTURE seconds and every CHANNEL_RETRY while nothing is
+received there, whatever the survey has boxed: a check that passes there makes the channel one signal, received.
 
 **Identified.** One there for `capture` seconds, found in most looks of the last `capture` (PRESENT: not one only held
 since a momentary box), is identified from the samples held, in processes of their own (`jobs`), again after a while if

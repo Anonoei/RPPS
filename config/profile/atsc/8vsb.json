@@ -14,7 +14,13 @@
     "taps": {"default": 64, "comment": "equalizer taps, a symbol apart: 24 reach back, the rest ahead (echoes)"},
     "search": {"default": 0.005, "comment": "carrier search either side, as a fraction of the symbol rate (54 kHz)"}
   },
-  "requires": {"baud": 10762237.762237761, "Fs": "baud*sps", "bw": 6000000.0, "min_samples": "sps*1000000"},
+  "requires": {
+    "band": [[54000000.0, 806000000.0]],
+    "baud": 10762237.762237761,
+    "Fs": "baud*sps",
+    "bw": 6000000.0,
+    "min_samples": "sps*1000000"
+  },
   "idle": {
     "unit": {"bits": 1504, "head": "0x471FFF10", "fill": 255},
     "warm": 624,

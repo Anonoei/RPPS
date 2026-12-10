@@ -4,7 +4,9 @@ import os
 import signal
 from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
 
-from ... import _memory
+import numpy as np
+
+from ... import _env, _memory
 from .. import settings
 from ...profile.ring import InPieces
 from ..identify.capture._jobs import processes
@@ -14,8 +16,11 @@ from .tracks import ranked
 
 # ---- in the processes
 
-def _start(paths, effort, nice):
-    """A process: the config paths and effort of the one that made it, `nice` below it (the CPU's priority)"""
+def _start(paths, effort, nice, threads):
+    """A process: the config paths and effort of the one that made it, `nice` below it (the CPU's priority), its kernels
+    on `threads` (0: as they would be)"""
+    if threads and not _env.get("RPPS_THREADS"):
+        _env.put("RPPS_THREADS", threads)
     signal.signal(signal.SIGINT, signal.SIG_IGN) # (Ctrl-C is the parent's: it closes the processes)
     if nice and hasattr(os, "nice"):
         os.nice(nice)
@@ -76,20 +81,23 @@ class Identifier:
     """Fills in the `demod` of the signals present. file: the monitor's SignalFile; tracks: its Tracks;
     tell(event, id, **info); capture: seconds; jobs: signals identified at once; kw: identify.signals' arguments;
     nice: of its processes; live: a radio's (one more is identified at once only where memory holds it)"""
-    def __init__(self, file, tracks, tell, Fs, cf, capture, jobs, kw, nice=0, live=False):
+    def __init__(self, file, tracks, tell, Fs, cf, capture, jobs, kw, nice=0, live=False, channels=()):
         from ..._config import current
         from ..._effort import level
         self.file, self.tracks, self.tell = file, tracks, tell
         self.Fs, self.cf, self.capture, self.kw = Fs, cf, capture, kw
         self.jobs, self.live = processes(int(jobs), capture*Fs), live
         self.known = [] # demods (but their offset) whose receivers have given something good
+        self.channels = list(channels) # [(profile, offset, width)]: the fixed carriers the stream holds
+        self._channel_jobs, self._channel_tried = {}, {} # {(profile, offset): its trial; where it was asked}
         self.cutter = ThreadPoolExecutor(1, "rpps-cut") # (the channels asked are cut apart from the stream, one burst at a time)
         method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
         had = {v: os.environ.get(v) for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
         for v in had:
             os.environ.setdefault(v, "1")
         try:
-            start = (_start, ([str(d) for d in reversed(current._EXTRA)], level(), nice))
+            threads = settings.monitor.IDENTIFY_THREADS if live else 0
+            start = (_start, ([str(d) for d in reversed(current._EXTRA)], level(), nice, threads))
             self.pool = ProcessPoolExecutor(self.jobs, multiprocessing.get_context(method), *start)
             self.tries = ProcessPoolExecutor(1, multiprocessing.get_context(method), *start) # (never behind identify)
         finally:
@@ -109,6 +117,34 @@ class Identifier:
     @property
     def busy(self):
         return any(t.job is not None or t.trial is not None for t in self.tracks.values())
+
+    def ask_channels(self, position, backlog, covered):
+        """Try each profile on its fixed channels that nothing is received on, every CHANNEL_RETRY seconds from the
+        first CHANNEL_CAPTURE of the stream on. covered(entry): as `ask`'s"""
+        s = settings.monitor
+        n = int(s.CHANNEL_CAPTURE*self.Fs)
+        due = [c for c in self.channels if c[:2] not in self._channel_jobs
+               and position - self._channel_tried.get(c[:2], -np.inf) >= s.CHANNEL_RETRY*self.Fs
+               and not covered({"offset": c[1], "width": c[2]})]
+        if not due or backlog.count(max(position - n, 0)) < n:
+            return
+        items = []
+        for name, offset, width in due:
+            self._channel_tried[name, offset] = position
+            future = Future()
+            self._channel_jobs[name, offset] = future, width
+            items.append(((name, offset), [{"profile": name}], {"offset": offset, "width": width}, future))
+        self.cutter.submit(self._send, items, backlog.pieces(position - n))
+
+    def channel_answers(self, wait=False):
+        """-> [(demod, width)] of the fixed channels a trial has read since the last call (wait: of all asked)"""
+        found = []
+        for key, (job, width) in list(self._channel_jobs.items()):
+            if wait or job.done():
+                del self._channel_jobs[key]
+                if job.exception() is None and (d := job.result()) is not None:
+                    found.append((d, width))
+        return found
 
     def _unnamed(self, track, e):
         """Whether the signal has no demod, or no profile was found for it here"""

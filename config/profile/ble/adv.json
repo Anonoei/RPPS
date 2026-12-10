@@ -20,6 +20,7 @@
     "rate": {"default": 1000000.0, "type": "float", "choices": [1000000.0], "comment": "bit/s: ble/adv_2m is LE 2M's"}
   },
   "requires": {
+    "channels": [2402000000.0, 2426000000.0, 2480000000.0],
     "band": [[2400000000.0, 2483500000.0]],
     "baud": "1e6",
     "Fs": "baud*sps",

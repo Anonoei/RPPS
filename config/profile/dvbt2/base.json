@@ -66,6 +66,7 @@
     }
   },
   "requires": {
+    "band": [[47000000.0, 862000000.0], [1452000000.0, 1492000000.0]],
     "baud": "bandwidth.fs/fft.n",
     "Fs": "bandwidth.fs",
     "bw": "bandwidth.bw",

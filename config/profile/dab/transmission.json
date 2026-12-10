@@ -42,6 +42,7 @@
     "shifts": {"default": 16, "comment": "carriers of frequency offset searched either way"}
   },
   "requires": {
+    "band": [[47000000.0, 240000000.0], [1452000000.0, 1492000000.0]],
     "baud": "mode.baud",
     "Fs": "2.048e6",
     "bw": "1.537e6",

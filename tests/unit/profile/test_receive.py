@@ -370,3 +370,8 @@ def test_a_search_leaves_out_a_profile_whose_band_the_carrier_is_outside(monkeyp
     assert names(2402e6) == {"ble/adv"} and names(1000e6) == {"dme/pair"} and names(0.0) == {"dme/pair", "ble/adv"}
     monkeypatch.setattr(settings.catalogue, "BANDS", False)
     assert names(2402e6) == {"dme/pair", "ble/adv"}
+
+def test_the_fixed_channels_a_capture_holds():
+    got = rp.profile.channels(2414e6, 32e6, ["ble/adv", "adsb/mode_s", "dme/pair"])
+    assert got == [("ble/adv", -12e6, 2e6), ("ble/adv", 12e6, 2e6)]
+    assert rp.profile.channels(0.0, 32e6) == [] and rp.profile.channels(2402e6, 1e6, ["ble/adv"]) == []
