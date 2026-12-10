@@ -60,13 +60,14 @@ def weights(hyps, top=5):
 class SignalID:
     """The steps that process one signal (see the module). solved: every step found or guessed, none unsolved"""
     __slots__ = ("name", "signal", "steps", "fec", "det", "profile_name", "profile_params", "symbols", "seconds",
-                 "inverted")
+                 "inverted", "systems")
 
     def __init__(self, name="", signal=None):
         self.name, self.signal = name, signal
         self.steps, self.fec, self.det, self.profile_name, self.symbols = [], None, None, None, 0
         self.profile_params = None # The values of the profile's params that make it (a variant), {} for its defaults
         self.seconds = 0.0 # Time spent working it out
+        self.systems = [] # Where no profile names it, the systems its measures fit (rpps.analysis.catalogue.Match)
         self.inverted = None # The named profile's spectrum sense where `fec` doesn't say it (framed profiles)
 
     def add(self, *a, **kw):
@@ -121,6 +122,7 @@ class SignalID:
     def to_dict(self):
         return {"name": self.name, "solved": self.solved, "profile": self.profile_name, "params": self.profile_params,
                 "demod": self.demod,
+                "systems": [{"name": m.name, "score": m.score} for m in self.systems],
                 "symbols": self.symbols, "seconds": round(self.seconds, 3),
                 "steps": [s.to_dict() for s in self.steps]}
 
@@ -134,6 +136,8 @@ class SignalID:
         prof = _named(self.profile_name, self.profile_params) if self.profile_name else None
         head = self.name + (f"  -> {'profile ' + prof if prof else 'solved' if self.solved else 'UNSOLVED'}")
         out = [_wrap(head, 4)]
+        if self.systems:
+            out.append(_wrap("    by its measures: " + ", ".join(f"{m.name} ({m.score:.2f})" for m in self.systems), 6))
         w = max([len(s.kind) for s in self.steps] + [4])
         for i, s in enumerate(self.steps, 1):
             at = w + 8 # (where a step's words start)

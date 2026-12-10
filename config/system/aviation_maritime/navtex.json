@@ -1,0 +1,13 @@
+{
+  "comment": "SITOR-B / NAVTEX: what the identifier matches a measured signal against",
+  "ref": "ITU-R M.476, M.540",
+  "tags": ["sitor", "navtex"],
+  "title": "SITOR-B / NAVTEX",
+  "profile": "sitor/b",
+  "features": {
+    "modulation": ["2fsk"],
+    "baud": 100,
+    "bandwidth": 400,
+    "frequency": [[489000.0, 519000.0], [4200000.0, 4220000.0]]
+  }
+}

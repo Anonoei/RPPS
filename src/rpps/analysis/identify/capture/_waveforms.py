@@ -105,7 +105,7 @@ def waveform_steps(chain, p):
                     f"{w.ofdm.tcp*chain.ch.Fs:.0f} samples" + (f"; {sy}" if sy else ""))
         prof = _ofdm_profile(sy)
         if prof:
-            note += f"; the catalogue's profile for it: {prof} (run it on the {chain.ch.Fs/1e6:g} MS/s capture, or one 20 MHz channel of it)"
+            note += f"; the catalogue's profile for it: {prof} (at that profile's own sample rate)"
             q.add("demodulate", f"OFDM: {sy}", GUESS, detail={"profile": prof}, note=note)
         else:
             q.add("demodulate", "OFDM receiver", UNSOLVED, note=note)
@@ -205,6 +205,7 @@ def frame_checks(q, label, maps, min_frames=6):
         except Exception:
             fit = None
         if fit is None or fit.hits < max(min_frames, fit.frames//2) or fit.log10_chance > -6:
+            _checksum(q, label, rows, min_frames)
             continue
         named = _profiles_with_crc(fit.names)
         q.add("check", f"{fit.width}-bit CRC in {label}" + (f": {fit.name}" if fit.name else ""), GUESS,
@@ -224,6 +225,21 @@ def frame_checks(q, label, maps, min_frames=6):
                 q.add("replica", f"a burst of {label} is another's bits through a filter: {rep}", GUESS,
                       note="rpps.analysis.framing.replica.search")
         return
+
+def _checksum(q, label, rows, min_frames):
+    """A checksum the bursts' bits carry where no CRC does (framing.checksum.search), noted once"""
+    from ...framing import checksum
+    if any(s.kind == "check" for s in q.steps):
+        return
+    try:
+        fit = checksum.search(rows, digests=False)
+    except Exception:
+        return
+    if fit is None or fit.hits < max(min_frames, fit.frames//2) or fit.log10_chance > -6:
+        return
+    q.add("check", f"{fit.algorithm} checksum in {label}", GUESS,
+          detail={"algorithm": fit.algorithm, "width": fit.width, "start": fit.start, "hits": fit.hits,
+                  "frames": fit.frames}, note=f"rpps.analysis.framing.checksum.search: {fit}")
 
 def _profiles_with_crc(names):
     """The profiles whose headers check one of these crc definitions"""

@@ -1,0 +1,14 @@
+{
+  "comment": "FT8: what the identifier matches a measured signal against",
+  "ref": "Franke, Somerville, Taylor, QEX 2020",
+  "tags": ["ft8"],
+  "title": "FT8",
+  "profile": "ft8/standard",
+  "features": {
+    "modulation": ["8fsk", "gfsk"],
+    "baud": 6.25,
+    "bandwidth": 50,
+    "burst": true,
+    "frequency": [[1600000.0, 30000000.0], [50000000.0, 54000000.0]]
+  }
+}

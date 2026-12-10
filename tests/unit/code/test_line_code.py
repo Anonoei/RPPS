@@ -99,3 +99,49 @@ def test_two_level_codes_without_a_loop_are_the_state_machine(name, rng):
         ctx, i = o.ctx, i + c
         outs.append(hard(o))
     assert np.array_equal(np.concatenate(outs), machine(b))
+
+# ---- the prefix code (unequal words)
+
+PREFIX = (["10", "1000"], ["10", "1110"], ["100", "110"], ["0", "11"])
+
+def _cut(L, chips, cuts, soft=False):
+    outs, ctx, i = [], None, 0
+    for k, c in enumerate(cuts):
+        last = k == len(cuts) - 1
+        part = chips[i:i + c]
+        kw = {} if ctx is None else {"ctx": ctx}
+        d = as_llr(as_data_bits(part, Rep.CHANNEL)) if soft else as_data_bits(part, Rep.CHANNEL, **kw)
+        if soft and ctx is not None:
+            d = d.derive(d.data, d.CAT, d.DT, ctx=ctx, rep=d.REP)
+        d.meta.flush = last
+        o = d / L
+        ctx, i = o.ctx, i + c
+        outs.append(hard(o))
+    return np.concatenate(outs)
+
+@pytest.mark.parametrize("words", PREFIX)
+def test_prefix_code_any_block_cut(words, rng):
+    b = rng.integers(0, 2, 200).astype(bool)
+    L = rp.code.Line("prefix", words)
+    chips = hard(rp.Data(b) * L)
+    assert len(chips) == sum(len(words[int(v)]) for v in b)
+    for size in (len(chips), 1, 3, 7):
+        cuts = [size]*(len(chips)//size) + ([len(chips) % size] if len(chips) % size else [])
+        assert np.array_equal(_cut(L, chips, cuts), b), size
+
+def test_prefix_code_soft_and_strays():
+    L = rp.code.Line("prefix", ["10", "1000"])
+    chips = np.array([0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 0], bool) # idle, 0, 1, a stray 1, 0
+    d = as_data_bits(chips, Rep.CHANNEL)
+    d.meta.flush = True
+    out = d / L
+    assert np.array_equal(hard(out), [0, 1, 0]) and np.array_equal(out.failed, [False, False, True])
+    s = as_llr(as_data_bits(chips, Rep.CHANNEL))
+    s.meta.flush = True
+    o = s / L
+    assert o.DT == rp.dtype.LLR and np.array_equal(hard(o), [0, 1, 0])
+
+def test_prefix_code_needs_its_words():
+    for bad in (dict(name="prefix"), dict(name="nrzi", words=["1", "0"]), dict(name="prefix", words=["1", "1"])):
+        with pytest.raises(ValueError):
+            rp.code.Line(**bad)

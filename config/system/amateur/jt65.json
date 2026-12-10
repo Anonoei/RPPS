@@ -1,0 +1,8 @@
+{
+  "comment": "JT65: what the identifier matches a measured signal against",
+  "ref": "K1JT, QEX 2005",
+  "tags": ["jt65"],
+  "title": "JT65",
+  "profile": "jt65/a",
+  "features": {"baud": 2.6917, "bandwidth": 178, "burst": true}
+}

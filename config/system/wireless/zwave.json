@@ -1,0 +1,14 @@
+{
+  "comment": "Z-Wave: what the identifier matches a measured signal against",
+  "ref": "ITU-T G.9959",
+  "tags": ["zwave"],
+  "title": "Z-Wave",
+  "profile": "zwave/r2",
+  "also": ["zwave/r1", "zwave/r3"],
+  "features": {
+    "modulation": ["2fsk", "gfsk"],
+    "baud": [19200, 40000, 100000],
+    "burst": true,
+    "frequency": [[865000000.0, 870000000.0], [908000000.0, 917000000.0], [919800000.0, 926500000.0]]
+  }
+}

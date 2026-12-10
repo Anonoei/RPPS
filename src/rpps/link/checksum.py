@@ -1,6 +1,6 @@
-"""Checksums that are not CRCs: sums, ones' complement (Internet), Fletcher, Adler, XOR (LRC)
+"""Checksums that are not CRCs: sums, ones' complement (Internet), Fletcher, Adler, XOR (LRC), parity, LFSR digests
 
-    {"base": "crc", "type": "checksum", "algorithm": "internet",   sum | internet | fletcher | adler | xor | parity
+    {"base": "crc", "type": "checksum", "algorithm": "internet",   sum | internet | fletcher | adler | xor | parity | lfsr
      "width": 16,                                                   bits of the value (sum, xor: 8, 16 or 32; a sum
                                                                     with a `modulus` also any narrower, its field
                                                                     sent in that many bits: DMR's 5, mod 31)
@@ -28,6 +28,10 @@
     adler     Adler-32 (zlib): sums of bytes mod 65521, value s2 << 16 | s1
     parity    each check bit the XOR of chosen message bits (LoRa's 5-bit header checksum), over a message of any
               number of bits
+    lfsr      the digest many battery sensors send: a key register steps once a message bit (a Galois LFSR with the
+              generator `poly`, "shift": "right" (default) or "left"), and the key at each 1 is XORed into the value;
+              `key` is the register's start. Any number of message bits, in the order sent (rtl_433's lfsr_digest8:
+              refin false, shift right)
 
 It has the `crc` interface (width, compute, compute_bits, to_bytes, to_bits, field, syndrome, encode, decode), so it goes
 wherever a CRC does: an HDLC or byte-stuffed frame's `fcs`, a link header's `crc` or `fcs`, a composite check's part.
@@ -37,11 +41,24 @@ import numpy as np
 from ..code.types.code_type import CodeType
 from ..errors import ConfigError
 
-ALGORITHMS = ("sum", "internet", "fletcher", "adler", "xor", "parity")
+ALGORITHMS = ("sum", "internet", "fletcher", "adler", "xor", "parity", "lfsr")
+
+def lfsr_keys(poly, key, width, n, shift="right"):
+    """The key register at each of n message bits (uint32)"""
+    out = np.empty(n, dtype=np.uint32)
+    mask, top = (1 << width) - 1, 1 << (width - 1)
+    k = key & mask
+    for i in range(n):
+        out[i] = k
+        if shift == "right":
+            k = (k >> 1) ^ (poly if k & 1 else 0)
+        else:
+            k = ((k << 1) & mask) ^ (poly if k & top else 0)
+    return out
 
 class checksum(CodeType):
     def __init__(self, log, algorithm="sum", width=8, word=8, endian="big", negate=False, xorout=0, refin=False,
-                 order="big", check=None, name="checksum", modulus=None, taps=None):
+                 order="big", check=None, name="checksum", modulus=None, taps=None, poly=None, key=None, shift="right"):
         super().__init__(log, None, 1, 1)
         if (algorithm == "parity") != (taps is not None):
             raise ConfigError(f"{name}: taps go with the parity algorithm, and only with it")
@@ -52,6 +69,11 @@ class checksum(CodeType):
             width = len(taps)
         if algorithm not in ALGORITHMS:
             raise ConfigError(f"{name}: algorithm is one of {ALGORITHMS}, not {algorithm!r}")
+        if (algorithm == "lfsr") != (poly is not None and key is not None):
+            raise ConfigError(f"{name}: poly and key go with the lfsr algorithm, which needs both")
+        if algorithm == "lfsr" and (not 1 <= width <= 32 or shift not in ("right", "left")):
+            raise ConfigError(f"{name}: an lfsr digest is 1 to 32 bits wide, shifting right or left")
+        self.poly, self.key, self.shift = poly, key, shift
         if algorithm == "internet":
             width, word = 16, 16
         elif algorithm == "adler":
@@ -88,7 +110,7 @@ class checksum(CodeType):
         """The checksum of bytes"""
         data = bytes(data)
         a = self.algorithm
-        if a == "parity":
+        if a in ("parity", "lfsr"):
             return self.compute_bits(np.unpackbits(np.frombuffer(data, np.uint8), bitorder="little" if self.refin else "big"))
         if a == "sum":
             v = sum(self._words(data, self.word)) % self.modulus
@@ -127,6 +149,10 @@ class checksum(CodeType):
             v = 0
             for t in self.taps:
                 v = v << 1 | (int(np.bitwise_xor.reduce(bits[[i for i in t if i < len(bits)]])) if any(i < len(bits) for i in t) else 0)
+            return (v ^ self.xorout) & self.mask
+        if self.algorithm == "lfsr":
+            keys = lfsr_keys(self.poly, self.key, self.width, len(bits), self.shift)
+            v = int(np.bitwise_xor.reduce(keys[bits.astype(bool)])) if bits.any() else 0
             return (v ^ self.xorout) & self.mask
         if len(bits) % 8:
             raise ValueError(f"{len(bits)} bits: a checksum is over whole bytes")

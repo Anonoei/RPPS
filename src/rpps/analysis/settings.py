@@ -219,6 +219,18 @@ class result: # rpps.analysis.identify.capture._result
     CHANNEL = 1.3 # The channel `demod` gives a profile of open rate, x the signal's width (its pulse skirts reach past it)
     MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
 
+class checksum: # rpps.analysis.framing.checksum
+    TAILS = 5 # Tail lengths tried: 0 .. TAILS - 1 bits after the field (a stop pulse)
+
+class messages: # rpps.analysis.framing.messages
+    MIN_FRAMES = 4 # A type's fields are mapped from this many frames
+    MOST_VALUES = 8 # A type field takes at most this many values
+    HEAD = 32 # and starts within this many bits
+
+class systems: # rpps.analysis.identify.capture._systems
+    SCORE = 0.5 # A system is listed from this score (rpps.analysis.catalogue.match)
+    TOP = 3 # and at most this many
+
 class cyclic: # rpps.analysis.spectrum.cyclic
     HARMONICS = 12 # The highest harmonic of a rate a line is taken to be (lines weaken; any R has a high one near any f)
     CONSTANT_ENVELOPE = 1.2 # E|x|^4/(E|x|^2)^2 under this: FM, FSK, MSK, CPM (filtered PSK is 1.3 and more)

@@ -1,0 +1,14 @@
+{
+  "comment": "Wireless M-Bus: what the identifier matches a measured signal against",
+  "ref": "EN 13757-4",
+  "tags": ["wmbus"],
+  "title": "Wireless M-Bus",
+  "profile": "wmbus/t1",
+  "also": ["wmbus/c1_a", "wmbus/c1_b"],
+  "features": {
+    "modulation": ["2fsk", "gfsk"],
+    "baud": [32768, 100000],
+    "burst": true,
+    "frequency": [[868000000.0, 870000000.0]]
+  }
+}

@@ -12,6 +12,7 @@ from ._chain import _Chain
 from ._result import GUESS, SignalID, Step, UNSOLVED
 from ...spectrum.boxes import join_boxes
 from ._verify import _Shipped, _named
+from ._systems import name_systems
 
 @sharing() # (the profiles a search loads share their codes)
 def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18, max_blocks=None,
@@ -264,6 +265,7 @@ class _Reading:
         t0 = time.monotonic()
         with events.on(**_about(tag)):
             q = _named(self.look, [p])[0]
+            name_systems(q, self.cf)
             q.seconds = p.seconds + time.monotonic() - t0
             p = q
             self.reach(tag, 1.0)

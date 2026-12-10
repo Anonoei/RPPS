@@ -1,0 +1,14 @@
+{
+  "comment": "WSPR: what the identifier matches a measured signal against",
+  "ref": "K1JT, WSPR 2.0",
+  "tags": ["wspr"],
+  "title": "WSPR",
+  "profile": "wspr/wspr2",
+  "features": {
+    "modulation": ["4fsk"],
+    "baud": 1.4648,
+    "bandwidth": 6,
+    "burst": true,
+    "frequency": [[1600000.0, 30000000.0]]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "comment": "IEEE 802.15.4g MR-FSK (Wi-SUN): what the identifier matches a measured signal against",
+  "ref": "IEEE 802.15.4-2020 20",
+  "tags": ["ieee-802.15.4g"],
+  "title": "IEEE 802.15.4g MR-FSK (Wi-SUN)",
+  "profile": "ieee802154g/fsk",
+  "also": ["ieee802154g/fsk_coded"],
+  "features": {
+    "modulation": ["2fsk", "gfsk", "4fsk"],
+    "baud": [50000.0, 100000.0, 150000.0, 200000.0],
+    "h": [0.5, 1.0],
+    "burst": true,
+    "frequency": [[863000000.0, 870000000.0], [902000000.0, 928000000.0], [2400000000.0, 2483500000.0]]
+  }
+}

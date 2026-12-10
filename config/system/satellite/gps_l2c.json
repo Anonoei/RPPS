@@ -1,0 +1,9 @@
+{
+  "comment": "GPS L2C: what the identifier matches a measured signal against",
+  "ref": "IS-GPS-200",
+  "tags": ["gps"],
+  "title": "GPS L2C",
+  "profile": "gps/l2c",
+  "also": ["gps/cnav"],
+  "features": {"modulation": ["bpsk"], "chip_rate": 1023000.0, "baud": 50, "frequency": [[1227000000.0, 1228500000.0]]}
+}

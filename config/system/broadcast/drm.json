@@ -1,0 +1,15 @@
+{
+  "comment": "DRM: what the identifier matches a measured signal against",
+  "ref": "ETSI ES 201 980",
+  "tags": ["drm"],
+  "title": "DRM",
+  "profile": "drm/am",
+  "also": ["drm/plus"],
+  "features": {
+    "modulation": ["ofdm"],
+    "scs": [41.6667, 46.875, 68.1818, 107.1429, 444.4444],
+    "cp": [0.0026667, 0.0053333, 0.0073333, 0.00025],
+    "bandwidth": [4500.0, 5000.0, 9000.0, 10000.0, 18000.0, 20000.0, 100000.0],
+    "burst": false
+  }
+}

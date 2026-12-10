@@ -6,6 +6,24 @@ what to use instead.
 
 ## Unreleased
 
+### Systems, on-off keyed remotes and message analysis
+- `config/system` links the profiles that now exist (GSM, EDGE, DAB, DVB-T, ISDB-T, DVB-S2X, DVB-RCS2, Bluetooth BR,
+  IRIG 106, P25 phase 2) and gains entries for DECT-2020, DRM, RDS, DVB-SH, GPS L2C and L5, MIL-STD-188-181, 802.15.4g, Z-Wave,
+  wM-Bus, NAVTEX and the amateur modes. A system's `also` lists other profiles whose decode counts as it (802.11a and
+  ac for Wi-Fi OFDM, which a decode by `ieee80211a/ofdm` used to count against).
+- `rpps identify` lists, for a signal no profile names, the systems its measures fit (`SignalID.systems`).
+- `rp.symbol.DFTSpread(size)` / `{"symbol": "dft", "size": ...}`: transform precoding (SC-FDMA, DFT-s-OFDM), so
+  the cellular uplinks' waveform can be defined. No uplink profile yet.
+- `{"code": "line", "name": "prefix", "words": [..., ...]}` / `rp.code.Line("prefix", words)`: pulse-distance and
+  pulse-width coding (words of unequal length).
+- Checksum `"algorithm": "lfsr"`: the LFSR digest many battery sensors send.
+- `rpps new --template ook_burst`: an on-off keyed remote or sensor.
+- `rp.analysis.framing.checksum.search`: sums, XOR, nibble sums, Fletcher, Internet and LFSR digests, where
+  `crc.search` finds nothing. `rp.analysis.framing.messages.read`: the types of message in a set of frames, each one's
+  fields, the check and a hex table of what changes (`rpps bursts --messages`).
+- The burst trial reads pulse-width and pulse-distance keying as data bits (it gave chips), and its on-off unit no
+  longer runs short at high SNR.
+
 ### Breaking
 - Tags are a tree. Renamed: `bluetooth` is `bluetooth-classic`, `dect` is `dect-classic`, `p25` is `p25-phase1` (and now the umbrella of both
   phases); gone: `3gpp-umts` (`umts`), `3gpp2` (`cdma2000`), `imbe` (`p25-phase1`), `tcp-ip` (`ppp`), and `v.35` and `milstd188110`, which one

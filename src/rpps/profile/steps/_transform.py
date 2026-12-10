@@ -99,6 +99,10 @@ def _symbol(kind, spec, rep, ctx):
         every = _need(spec, "every", "symbol take")
         make = lambda: symbol.Take(every, **_given(spec, ("first", "count", "unit")))
         return _pair(make(), make(), Rep.SYMBOLS)
+    if kind == "dft": # {"symbol": "dft", "size": 48}: transform precoding (rpps.symbol.DFTSpread)
+        size = _need(spec, "size", "symbol dft")
+        make = lambda: symbol.DFTSpread(size)
+        return _pair(make(), make(), Rep.SYMBOLS)
     if kind == "qdelay": # {"symbol": "qdelay", "length": 8100, "delay": 1}: a rotated constellation's cyclic Q delay
         length = _need(spec, "length", "symbol qdelay")
         make = lambda: symbol.QDelay(length, **_given(spec, ("delay",)))
@@ -223,7 +227,7 @@ def _code(kind, spec, rep, ctx):
     if kind == "uncoded":
         return _pair(code.Uncoded(), code.Uncoded(), Rep.DATA)
     if kind == "line":
-        make = lambda: code.Line(_need(spec, "name", "code line"))
+        make = lambda: code.Line(_need(spec, "name", "code line"), spec.get("words"))
         return _pair(make(), make(), Rep.DATA)
     if kind == "marker":
         word, bits, order = _word(spec, "code marker")
@@ -318,7 +322,7 @@ _LOADING = {("wave", "ofdm"): ("args", lambda spec: _source("ofdm", spec, "map")
             **{("link", k): ("args", _link_source(k)) for k in ("crc", "frame", "header", "compression")}}
 
 for _cat, _fn, _kinds in (("wave", _wave, ("shape", "stagger", "fm", "am", "ssb", "ofdm")),
-                          ("symbol", _symbol, ("constellation", "take", "qdelay", "multilevel", "differential", "turn", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
+                          ("symbol", _symbol, ("constellation", "take", "qdelay", "dft", "multilevel", "differential", "turn", "interleave", "spread", "keying", "carriers", "header", "pilots", "scramble", "marker", "puncture")),
                           ("code", _code, ("block", "conv", "interleave", "scramble", "uncoded", "line", "marker", "words", "diversity", "take", "surround")),
                           ("link", _link, ("crc", "frame", "header", "encapsulation", "packets", "delimited", "reassemble", "text", "compression"))):
     for _k in _kinds:
@@ -357,6 +361,7 @@ declare_steps("symbol",
     take={"every": "int! out of every this many units", "first": "int from this one", "count": "int this many",
     "unit": "int symbols a unit"},
     qdelay={"length": "int! symbols a block", "delay": "int Q's cyclic delay"},
+    dft={"size": "int! data symbols a block: the data cells of an OFDM symbol"},
     multilevel={"name": "str! the multilevel definition", "args": ARGS},
     differential={"lag": "int symbols apart", "on": "bool off: passes through"},
     turn={"degrees": "list! degrees symbol k is turned by (k % length), repeating", "offset": "int symbols before the pattern starts"},
@@ -392,7 +397,8 @@ declare_steps("code",
     "fill": "str a scrambler filling the rest on transmit",
     "start": "list transmit: the rest's bits in a block a frame starts in (a start-of-message flag)"},
     uncoded={},
-    line={"name": "str! invert, nrzi, nrzm, manchester, thomas..."},
+    line={"name": "str! invert, nrzi, nrzm, manchester, thomas..., prefix",
+    "words": "list prefix: the channel bits of a 0 and of a 1, as strings"},
     marker={"sequence": "str the word (or word, bits)", "word": "int|str the word inline", "bits": "int its length",
     "order": "str{msb,lsb} bit order", "length": "int bits a frame", "restore": "any put back the word not sent",
     "tail": "dict transmitting, a word after each frame ({\"word\", \"bits\"}: the CLTU tail sequence)"},

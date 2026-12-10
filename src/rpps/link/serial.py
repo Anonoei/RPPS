@@ -41,7 +41,8 @@ _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|st
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"}, "crc")
 _config.declare_definition("crc", {"width": "int bits", "algorithm": "str the checksum", "check": "int|str", "endian": "str", "modulus": "int",
     "negate": "bool", "word": "int bits a word", "xorout": "int|str", "refin": "bool", "order": "str",
-    "taps": "list parity: message bit positions per check bit"}, "checksum")
+    "taps": "list parity: message bit positions per check bit", "poly": "int|str lfsr: the generator",
+    "key": "int|str lfsr: the key register's start", "shift": "str{right,left} lfsr: which way it shifts"}, "checksum")
 _config.declare_definition("crc", {"parts": "list! checks over views of the message", "combine": "str concatenated or XORed", "width": "int",
     "check": "int|str", "xorout": "int|str"}, "composite")
 

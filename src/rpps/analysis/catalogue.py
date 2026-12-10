@@ -66,12 +66,14 @@ def load_system(name, obj):
     if unknown:
         raise ConfigError(f"system/{name}: no features {sorted(unknown)} (has {sorted(WEIGHTS)})")
     return {"name": obj.get("title", name), "ref": obj.get("ref"), "id": name, "profile": obj.get("profile"),
+            "also": list(obj.get("also") or []),
             "tags": list(obj.get("tags") or []),
             **{k_: _value(k_, v) for k_, v in (obj.get("features") or {}).items()}}
 
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
-_config.declare_definition("system", {"title": "str its name", "features": "dict what is measured", "profile": "str the profile that decodes it"})
+_config.declare_definition("system", {"title": "str its name", "features": "dict what is measured", "profile": "str the profile that decodes it",
+                                      "also": "list other profiles whose decode counts as it"})
 
 DOMAIN = _config.register_domain("system", {"system": load_system})
 
@@ -155,7 +157,10 @@ def match(feats, systems=None, tolerance=None, top=None, prior=2.0):
             if s.get(key) is None or key not in WEIGHTS:
                 continue
             w = WEIGHTS[key][0]
-            ok, how = _agrees(key, s[key], val, tol[key] or 0.0)
+            want = s[key]
+            if key == "profile" and s.get("also"):
+                want = [*([want] if isinstance(want, str) else want), *s["also"]]
+            ok, how = _agrees(key, want, val, tol[key] or 0.0)
             most += w
             if ok:
                 got += w

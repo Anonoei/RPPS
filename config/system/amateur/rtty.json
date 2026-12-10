@@ -1,0 +1,13 @@
+{
+  "comment": "RTTY: what the identifier matches a measured signal against",
+  "ref": "ITA2 on FSK",
+  "tags": ["rtty"],
+  "title": "RTTY",
+  "profile": "rtty/ita2",
+  "features": {
+    "modulation": ["2fsk"],
+    "baud": [45.45, 50, 75],
+    "bandwidth": 260,
+    "frequency": [[1600000.0, 30000000.0]]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "comment": "PSK31: what the identifier matches a measured signal against",
+  "ref": "G3PLX, RadCom 1998",
+  "tags": ["psk31"],
+  "title": "PSK31",
+  "profile": "psk31/bpsk",
+  "features": {
+    "modulation": ["bpsk", "qpsk"],
+    "baud": 31.25,
+    "bandwidth": 62.5,
+    "frequency": [[1600000.0, 30000000.0]]
+  }
+}

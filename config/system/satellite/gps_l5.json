@@ -1,0 +1,14 @@
+{
+  "comment": "GPS L5: what the identifier matches a measured signal against",
+  "ref": "IS-GPS-705",
+  "tags": ["gps"],
+  "title": "GPS L5",
+  "profile": "gps/l5",
+  "also": ["gps/cnav_l5"],
+  "features": {
+    "modulation": ["qpsk", "bpsk"],
+    "chip_rate": 10230000.0,
+    "code_length": 10230,
+    "frequency": [[1176000000.0, 1177000000.0]]
+  }
+}

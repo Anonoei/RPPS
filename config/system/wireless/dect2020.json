@@ -1,0 +1,16 @@
+{
+  "comment": "DECT-2020 NR: what the identifier matches a measured signal against, at subcarrier scaling 1 (27 kHz)",
+  "ref": "ETSI TS 103 636-3",
+  "tags": ["dect-2020"],
+  "title": "DECT-2020 NR",
+  "profile": "dect2020/type1",
+  "also": ["dect2020/type2"],
+  "features": {
+    "modulation": ["ofdm"],
+    "scs": 27000.0,
+    "cp": 4.62962962962963e-06,
+    "bandwidth": 1512000.0,
+    "burst": true,
+    "frequency": [[1880000000.0, 1930000000.0]]
+  }
+}

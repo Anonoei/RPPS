@@ -137,3 +137,8 @@ def test_the_capture_and_spec_table_tools(tmp_path):
         z.writestr("word/document.xml", xml)
     assert spec_table.tables(d)[0][1:] == ("Table 1-1", [["a", "b"]])
     assert spec_table.main([str(d), "--table", "0", "--json"]) == 0
+
+def test_the_ook_template_reads_pulse_width_and_pulse_distance():
+    for words in (["100", "110"], ["10", "1000"]):
+        r = rp.profile.check("template/ook_burst", loopback=True, words=words)
+        assert r.loopback["messages"] == {"pdu": (3, 3)}, words

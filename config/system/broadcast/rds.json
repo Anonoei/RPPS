@@ -1,0 +1,14 @@
+{
+  "comment": "RDS (on FM broadcast): what the identifier matches a measured signal against",
+  "ref": "IEC 62106",
+  "tags": ["rds"],
+  "title": "RDS (on FM broadcast)",
+  "profile": "rds/groups",
+  "features": {
+    "subcarrier": 57000,
+    "subcarrier_baud": 1187.5,
+    "baud": 1187.5,
+    "modulation": ["bpsk"],
+    "frequency": [[87500000.0, 108000000.0]]
+  }
+}

@@ -15,7 +15,7 @@ analysed, the way config/ and the implementation packages do:
    trellis-coded modulation), block (linear: length, alignment and checks by rank, BCH / cyclic, product; ldpc; rs;
    polar), interleave (block and Forney interleavers)
  - framing: how the stream is cut. frames (frame period and unique word on symbols), payload (what decoded bits carry),
-   telemetry (PM telemetry end to end), crc (the CRC frames carry: generator, init, xorout, what it covers), fields
+   telemetry (PM telemetry end to end), crc (the CRC frames carry: generator, init, xorout, what it covers), checksum (a sum, XOR or digest instead), messages (frames by type), fields
    (what each bit of a header is), marked (frames behind a sync marker, their scrambler and RS code)
  - code/conv/mother, framing/bits: a convolutional mother code's generators; sync markers, frame length and HDLC on bits
  - identify: what a signal is and how to receive it, a function an input: `signals(source)`, every step that processes
@@ -96,11 +96,13 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | sync markers, frame length, HDLC | `framing.bits.find_sync`, `frame_length`, `scan_hdlc` | hits at a period, autocorrelation, flags and FCS against chance |
 | frames behind a sync marker, their scrambler and code | `framing.marked.layer` | a marker at one period; scramblers restarted per frame; RS words decoding at each depth, against chance |
 | PM telemetry end to end | `framing.telemetry.analyze` | BPSK per subcarrier, line code, frame period, counters |
+| the types of message in a set of frames, their fields and check | `framing.messages.read` | types by length and a type field; `fields.map` a type, one CRC or checksum for all; a hex table showing what changes |
 | what each header bit is | `framing.fields.map` | constants, counters (either bit order, per terminal), ids, length fields, enums, random; a link header definition |
 | code blocks a burst is made of | `burst.units` | burst lengths as overhead + n units, the unit to a symbol or so |
 | a burst time plan, and whether one explains the bursts | `burst.learn_plan`, `check_plan` | BTU, frame, slots from the starts; each burst in a slot of its carrier and kind, the plan's origin and clock fitted (`rp.viz.bursts`, `burst_timing`, `plan_evidence` draw them) |
 | a burst's layout, and how many transmitters | `burst.demodulate` with `rp.viz.burst_stack`, `burst_terminals` | the bursts of a kind lined up on their known symbols (where they agree); a cluster per transmitter in offset and power |
 | which CRC, over which bits | `framing.crc.search` | GCD of frame differences (RevEng's method on bit streams); init and xorout from two lengths; config/crc names |
+| a checksum that is not a CRC | `framing.checksum.search` | sums, XOR, nibble sums, Fletcher, Internet, 8-bit LFSR digests: every start, bit order and tail, against chance |
 | one frame sent again in another form (a copy through a short filter) | `framing.replica.search` | GF(2) equations for the taps from each start; the earliest start and simplest filter that hold, in either direction, then a ratio of two filters; chance 2^-(equations - taps) |
 | framing in decoded bits | `framing.payload.signatures` | E1/T1, ATM, GFP, HDLC, IPv4, sync words (CCSDS ASM, MPEG-TS), fixed bits, each against chance |
 | structured, scrambled or random | `framing.payload.verdict` | signatures, bias, linear complexity, compressibility |

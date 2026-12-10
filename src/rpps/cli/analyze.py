@@ -59,6 +59,15 @@ def cmd_survey(args):
         plt.show()
     return 0
 
+def _messages(t):
+    """The messages of a trial's bursts: their types, fields and check (rpps.analysis.framing.messages)"""
+    from rpps.analysis.framing import messages
+    rows = t.payloads or t.bits
+    if not rows:
+        print("      messages: no bits were demodulated")
+        return
+    print("\n".join("      " + line for line in str(messages.read(rows)).splitlines()))
+
 def cmd_bursts(args):
     """Every burst of a capture or a radio, grouped into systems and tried: the width, channels, rate, modulation"""
     import rpps as rp
@@ -113,6 +122,8 @@ def cmd_bursts(args):
                     print(f"      trial: {e}")
                 else:
                     print(f"      {t}")
+                    if args.messages:
+                        _messages(t)
             _json_line(args.json, {"file": name, "group": i, **g.describe(), **({} if t is None else {"trial": t.describe()})})
     return 0
 
@@ -614,6 +625,7 @@ def add_bursts(sub):
     p.add_argument("--min-bursts", type=_count, help="bursts a group has at least (default: settings.burst.MIN_BURSTS)")
     p.add_argument("--max-bursts", type=_count, help="bursts of a group each trial reads (default: settings.burst.TRIAL_BURSTS)")
     p.add_argument("--no-trial", action="store_true", help="the groups only: no modulation tried")
+    p.add_argument("--messages", action="store_true", help="after each trial, its bursts as messages: types, fields, check")
     p.add_argument("--json", help="also append each burst (--list) and group as a JSON line here")
     _options(p)
     p.set_defaults(fn=cmd_bursts)

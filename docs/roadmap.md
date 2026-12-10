@@ -69,6 +69,7 @@ What is in each part of RPPS, and what is not yet.
     - [X] V.35
     - [X] Line codes: NRZI, NRZ-M, Manchester, inversion; sync markers (CCSDS ASM, preambles) attached and stripped
     - [X] Line codes: Bi-phi-M/S and delay modulation (IRIG-106)
+    - [X] Line codes: pulse width and pulse distance (unequal words)
     - [ ] Line codes: 4B5B, 8b/10b
 - [ ] [Link](https://github.com/Anonoei/RPPS/tree/main/src/rpps/link)
     - [X] CRC, checksums, composite checks
@@ -121,12 +122,12 @@ What is in each part of RPPS, and what is not yet.
 - [X] [Analysis](https://github.com/Anonoei/RPPS/tree/main/src/rpps/analysis): blind survey and identification of unknown signals
     - [X] Signals in a capture (`survey` read by level, a streaming `Finder`, `measure_band`), symbol rate, modulation (PSK/QAM/APSK, FSK index, CPM/SOQPSK offline), OFDM and its pilots, TDMA bursts, their kinds and their time plan
     - [X] Codes (hard or soft): convolutional (mother code, puncturing, RSC and turbo, TCM), linear block, Reed-Solomon, polar, quasi-cyclic LDPC (generator and sparse checks); scramblers, interleavers, frame markers
-    - [X] CRCs: generator, init, xorout and coverage from frames (`framing.crc`); header fields (`framing.fields`); randomness (NIST SP 800-22)
+    - [X] CRCs: generator, init, xorout and coverage from frames (`framing.crc`); header fields (`framing.fields`); checksums that are not CRCs and message types (`framing.checksum`, `framing.messages`); randomness (NIST SP 800-22)
     - [X] Step by step through a receive chain to a profile, or what is still unsolved (`analysis.profile`, `rpps identify`)
     - [X] Naming by evidence: a profile's own checks verify it, a deeper profile only when its layers do; one signal over
       the survey's pieces (spread spectrum, OFDM); FSK, pulse and OFDM signals by the shipped profile that decodes them;
       other readings of a lock no code fits; a drifting carrier (Doppler rate) measured and taken off
-- [X] Starting points for a new profile (`rpps new --template`): `template/gfsk_burst`, `template/psk_burst`, `template/ofdm_burst`
+- [X] Starting points for a new profile (`rpps new --template`): `template/gfsk_burst`, `template/psk_burst`, `template/ofdm_burst`, `template/ook_burst`
 - [X] [Viz](https://github.com/Anonoei/RPPS/tree/main/src/rpps/viz): time, frequency, eye, constellation, spectrogram, survey, bursts and plans
 
 ## Not yet built

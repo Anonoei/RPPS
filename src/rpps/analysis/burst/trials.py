@@ -3,7 +3,7 @@
     g = rp.analysis.burst.find(src, seconds=10).groups()[0]
     t = rp.analysis.burst.trial(g, src)        # src: the source the inventory read (File/SigMF: read again), or the array
     print(t)    # "chirps (LoRa-like): SF7 at 125 kHz, sync word 0x12: lora/explicit, 9 of 10 frames' CRCs hold" ...
-    t.kind, t.fsk, t.linear, t.ook, t.lora, t.sync_word, t.crc, t.profiles, t.named, t.bursts
+    t.kind, t.fsk, t.linear, t.ook, t.lora, t.sync_word, t.crc, t.checksum, t.profiles, t.named, t.bursts
 
 Up to TRIAL_BURSTS of the group's bursts, the strongest spread over its channels, are read again and each cut to
 baseband on its own centre (one FFT of the burst and a margin, the bins about its centre kept, back at Fs/D, D the
@@ -22,11 +22,12 @@ The group is what most of its bursts are, and then:
     LoRaWAN (0x34) and Meshtastic (0x2B), the one whose frames' header and payload checks hold kept;
   - constant envelope: rpps.analysis.modulation.fsk on the longest bursts one at a time (their symbol timings are their
     own: joined, their rate lines don't add), the commonest rate, then each burst's tones at it (fsk.demodulate): bits;
-  - on-off keying: the pulses' unit (the shortest common on or off run), the bit rate, and the coding (pulse widths
-    that pair to one period: PWM; runs of one and two units only: Manchester; else NRZ): bits;
+  - on-off keying: the pulses' unit (from the short on and off runs), the chip rate, and the coding (two pulse widths
+    that pair to one period: PWM; one width and two spaces: pulse distance; runs of one and two units only:
+    Manchester; else NRZ): bits, the data's under PWM or pulse distance, else the chips;
   - else rpps.analysis.burst.demodulate on the bursts laid end to end (each on its preamble), bits from its symbols.
 On bits: the leading bits the bursts share (a preamble and sync word: each burst slid by up to 16 bits onto the first),
-a CRC over the rest (rpps.analysis.framing.crc.search). Then every shipped profile the measured rate and width fit
+a CRC over the rest (rpps.analysis.framing.crc.search), else a checksum (framing.checksum.search). Then every shipped profile the measured rate and width fit
 (rp.profile.candidates) is run on the bursts laid end to end at its rate: those whose frames' checks pass, the most
 first, `named` the first when its checks pass more than fail.
 """
@@ -61,8 +62,8 @@ class BurstLook:
 class Trial:
     """Result of `trial` (see the module). kind: what most bursts are; Fs: the bursts' baseband rate; fsk
     (rpps.analysis.modulation.fsk.FSK), linear (rpps.analysis.burst.BurstResult), ook ({"unit", "rate", "coding"}), lora
-    ({"sf", "bw", "slope", "sync"}): the one that applies, else None; bits: [bits a burst] when demodulated; sync_word:
-    the leading bits the bursts share (None: under 8); crc: framing.crc.search's fit (None); profiles: [(name, params,
+    ({"sf", "bw", "slope", "sync"}): the one that applies, else None; bits: [bits a burst] when demodulated; payloads: each burst's bits past the shared leading ones; sync_word:
+    the leading bits the bursts share (None: under 8); crc: framing.crc.search's fit (None); checksum: framing.checksum.search's, where no CRC fits (None); profiles: [(name, params,
     checks passed, failed, frames found)]; named: the profile name the bursts are, or None; bursts: [BurstLook]; why: notes"""
     def __init__(self, group):
         self.group = group
@@ -70,8 +71,10 @@ class Trial:
         self.Fs = None
         self.fsk = self.linear = self.ook = self.lora = None
         self.bits = None
+        self.payloads = None
         self.sync_word = None
         self.crc = None
+        self.checksum = None
         self.profiles = []
         self.named = None
         self.bursts = []
@@ -82,6 +85,7 @@ class Trial:
                 "linear": None if self.linear is None else str(self.linear), "ook": self.ook, "lora": self.lora,
                 "sync_word": None if self.sync_word is None else "".join(map(str, self.sync_word)),
                 "crc": None if self.crc is None else str(self.crc),
+                "checksum": None if self.checksum is None else str(self.checksum),
                 "profiles": [[n, dict(p), a, b, f] for n, p, a, b, f in self.profiles], "named": self.named,
                 "why": self.why}
 
@@ -105,6 +109,8 @@ class Trial:
                         ("..." if len(self.sync_word) > 64 else ""))
         if self.crc is not None:
             bits.append(f"CRC: {self.crc}")
+        if self.checksum is not None:
+            bits.append(f"checksum: {self.checksum}")
         for n, p, a, b, f in self.profiles[:3]:
             bits.append(f"{n}{'' if not p else ' ' + str(p)}: {f} frames, {a} checks passed, {b} failed")
         bits.append(f"named {self.named}" if self.named else "not named")
@@ -222,18 +228,41 @@ def _shared_bits(rows, search=16, agree=0.6):
         return None, None, None
     return used[0][offs[0]:offs[0] + n + 1].copy(), offs, used
 
+def _common(lengths):
+    """The run lengths (units) that make up at least 15% of `lengths`, ascending"""
+    v, c = np.unique(lengths[lengths > 0], return_counts=True)
+    return [int(x) for x, n in zip(v, c) if n >= 0.15*c.sum()]
+
+def _pulse_words(on_u, off_u, pairs):
+    """(coding, [the chips of a 0, of a 1] or None) of on and off run lengths in units; pairs: (on, off) of each mark
+    and the space after it. Two mark lengths with one period are pulse width; one mark and two spaces, pulse distance"""
+    on, off = _common(on_u), _common(off_u)
+    if len(on) == 2 and len(pairs):
+        period = pairs.sum(axis=1)
+        values, counts = np.unique(period[np.isin(pairs[:, 0], on)], return_counts=True)
+        P = int(values[np.argmax(counts)])
+        if counts.max() >= 0.7*counts.sum() and P > on[1]:
+            return f"pulse width (PWM): a period of {P} units", ["1"*a + "0"*(P - a) for a in on]
+    if len(on) == 1 and len(off) == 2:
+        return f"pulse distance: marks of {on[0]}, spaces of {off[0]} or {off[1]} units", ["1"*on[0] + "0"*b for b in off]
+    if set(on) <= {1, 2} and set(off) <= {1, 2}:
+        return "Manchester or NRZ (runs of one and two units)", None
+    return "NRZ", None
+
 def _ook(bursts, Fs_b, N):
-    """(unit s, rate b/s, coding, [bits a burst]) of on-off keyed bursts"""
-    ons, offs, masks = [], [], []
+    """(unit s, rate chips/s, coding, words or None, [bits a burst]) of on-off keyed bursts. With words (pulse width or
+    pulse distance) the bits are the data's (rp.code.Line("prefix", words)); else the chips"""
+    ons, offs, marks = [], [], []
     for y, n0 in zip(bursts, N):
         p = np.abs(y)**2
         w = 4
         sm = np.convolve(p, np.ones(w)/w, mode="same")
         top = np.percentile(sm, 90)
-        m = sm > np.sqrt(max(n0, 1e-30)*top) # halfway (in dB) between the noise and the top
-        masks.append(m)
+        # Half the pulses' amplitude, where edges keep their widths; halfway (in dB) to the noise where that is higher
+        m = sm > max(np.sqrt(max(n0, 1e-30)*top), 0.25*top)
         d = np.diff(np.concatenate(([0], m.astype(np.int8), [0])))
         a, b = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+        marks.append((b - a, a[1:] - b[:-1]))
         ons += list(b - a)
         offs += list(a[1:] - b[:-1])
     runs = np.array(ons + offs, float)
@@ -242,18 +271,34 @@ def _ook(bursts, Fs_b, N):
     u0 = np.percentile(runs, 10)
     near = runs[np.abs(runs - u0) < 0.35*u0]
     unit = float(np.median(near)) if len(near) else u0
-    on_u = np.round(np.array(ons)/unit)
-    off_u = np.round(np.array(offs)/unit) if offs else np.zeros(0)
-    on_set = set(on_u[on_u > 0].astype(int)) if len(on_u) else set()
-    off_set = set(off_u[off_u > 0].astype(int)) if len(off_u) else set()
-    if len(on_set) == 2 and len(ons) > 4 and np.std(on_u[:len(off_u)] + off_u[:len(on_u)]) < 0.5:
-        coding = "pulse width (PWM): a period of " + f"{int(np.median(on_u[:len(off_u)] + off_u[:len(on_u)]))} units"
-    elif on_set <= {1, 2} and off_set <= {1, 2}:
-        coding = "Manchester or NRZ (runs of one and two units)"
-    else:
-        coding = "NRZ"
-    bits = [m[int(unit/2)::max(int(round(unit)), 1)].astype(np.uint8) for m in masks]
-    return unit/Fs_b, Fs_b/unit, coding, bits
+    for _ in range(2): # Every short run says what a unit is: marks and spaces, so an edge's bias cancels
+        n = np.round(runs/unit)
+        use = (n >= 1) & (n <= 4)
+        if use.any():
+            unit = float(runs[use].sum()/n[use].sum())
+    units_ = lambda r: np.maximum(np.round(r/unit), 1).astype(int)
+    pairs = [np.stack((units_(on[:len(off)]), units_(off)), axis=1) for on, off in marks if len(off)]
+    coding, words = _pulse_words(units_(np.array(ons, float)), units_(np.array(offs, float)) if offs else
+                                 np.zeros(0, int), np.concatenate(pairs) if pairs else np.zeros((0, 2), int))
+    rows = []
+    for on, off in marks: # Each run by itself: a rate a little off does not slip
+        levels = np.ones(len(on) + len(off), np.uint8)
+        levels[1::2] = 0
+        lengths = np.empty(len(levels), int)
+        lengths[0::2], lengths[1::2] = units_(on), units_(off) if len(off) else off
+        rows.append(np.repeat(levels, lengths))
+    if words is not None:
+        rows = [_pulse_bits(r, words) for r in rows]
+    return unit/Fs_b, Fs_b/unit, coding, words, rows
+
+def _pulse_bits(chips, words):
+    """The data bits of a burst's chips by the words of a 0 and a 1 (the spaces the burst's end cuts put back)"""
+    from ...base import Data
+    from ...code import Line
+    padded = np.concatenate((chips, np.zeros(max(len(w) for w in words) - 1, np.uint8))).astype(bool)
+    d = Data(padded)
+    d.meta.flush = True
+    return np.asarray((d / Line("prefix", words)).data, np.uint8)
 
 def _profiles(stream, Fs_b, baud, width, names=None):
     """[(name, params, passed, failed, found)] of the shipped profiles `baud` and `width` fit, run on `stream` (at Fs_b)
@@ -498,8 +543,8 @@ def trial(group, source, max_bursts=SENTINEL, profiles=True):
     elif t.kind == "ook":
         o = _ook(gated, Fs_b, noise)
         if o is not None:
-            unit, rate, coding, rows = o
-            t.ook = {"unit": unit, "rate": rate, "coding": coding}
+            unit, rate, coding, words, rows = o
+            t.ook = {"unit": unit, "rate": rate, "coding": coding, "words": words}
             baud = rate
     else:
         from . import demod
@@ -518,6 +563,7 @@ def trial(group, source, max_bursts=SENTINEL, profiles=True):
             t.sync_word = word
             pays = [r[o + len(word):] for r, o in zip(used, starts)]
             pays = [p for p in pays if len(p) >= 24]
+            t.payloads = pays
             if len(pays) >= 6:
                 from ..framing import crc
                 try:
@@ -526,6 +572,14 @@ def trial(group, source, max_bursts=SENTINEL, profiles=True):
                         t.crc = fit
                 except Exception:
                     pass
+                if t.crc is None:
+                    from ..framing import checksum
+                    try:
+                        fit = checksum.search(pays)
+                        if fit is not None and fit.hits >= max(6, fit.frames//2) and fit.log10_chance <= -6:
+                            t.checksum = fit
+                    except Exception:
+                        pass
     if profiles and baud:
         x = _joined(gated, Fs_b, noise)
         t.profiles = _profiles(x, Fs_b, baud, group.width)
