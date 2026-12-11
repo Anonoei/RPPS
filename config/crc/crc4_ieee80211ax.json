@@ -1,16 +1,18 @@
 {
   "type": "crc",
   "comment": [
-    "IEEE 802.11ax HE-SIG-A CRC: x^4+x+1 over the 42 bits before it as sent, register started at all ones, sent",
-    "inverted, C3 first"
+    "IEEE 802.11ax HE-SIG-A (and 802.11be U-SIG) CRC: the 4 most significant bits (C7 to C4) of HT-SIG's CRC-8",
+    "(x^8+x^2+x+1, register started at all ones, sent inverted) over the 42 bits before it as sent, C7 first.",
+    "Checked on real HE PPDUs"
   ],
-  "ref": "IEEE 802.11ax-2021 27.3.11.7.3",
+  "ref": "IEEE 802.11ax-2021 27.3.11.7.3 (as 802.11n 20.3.9.4.4)",
   "tags": ["ieee-802.11ax"],
-  "width": 4,
-  "poly": "0x3",
-  "init": "0xF",
+  "width": 8,
+  "poly": "0x07",
+  "init": "0xFF",
+  "xorout": "0xFF",
+  "keep": 4,
   "refin": false,
   "refout": false,
-  "xorout": "0xF",
-  "check": "0xB"
+  "check": "0x0"
 }

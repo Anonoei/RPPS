@@ -26,12 +26,12 @@ def scramble(bits, seed):
 POLARITY = 1 - 2.0*scramble(np.zeros(127, int), 127)
 
 def crc4(bits):
-    """x^4 + x + 1, all ones to start, sent inverted, c3 first"""
-    reg = 0xF
+    """The 4 most significant bits of HT-SIG's CRC-8 (x^8 + x^2 + x + 1, all ones to start, sent inverted), c7 first"""
+    reg = 0xFF
     for b in bits:
-        top = (reg >> 3) ^ int(b)
-        reg = ((reg << 1) & 0xF) ^ (0x3 if top else 0)
-    return [((reg ^ 0xF) >> i) & 1 for i in range(3, -1, -1)]
+        top = (reg >> 7) ^ int(b)
+        reg = ((reg << 1) & 0xFF) ^ (0x07 if top else 0)
+    return [((reg ^ 0xFF) >> i) & 1 for i in range(7, 3, -1)]
 
 def convolve(bits):
     x = np.concatenate((np.zeros(6, np.uint8), np.asarray(bits, np.uint8)))

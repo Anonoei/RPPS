@@ -142,3 +142,12 @@ def test_the_ook_template_reads_pulse_width_and_pulse_distance():
     for words in (["100", "110"], ["10", "1000"]):
         r = rp.profile.check("template/ook_burst", loopback=True, words=words)
         assert r.loopback["messages"] == {"pdu": (3, 3)}, words
+
+def test_trace_of_a_capture_takes_the_profiles_samples_a_symbol():
+    """As `rpps rx` does: without it a profile at 4 samples a chip is traced as at 1, and the wrong step is blamed"""
+    p = rp.profile.load("ieee80211b/long")
+    o = p.tx()([rp.Data(np.zeros(800, bool), Fs=1e6, sps=1)], flush=True)
+    quiet = np.zeros(20000, np.complex64)
+    x = np.concatenate((quiet, np.asarray(o.data), quiet))
+    t = rp.profile.trace("ieee80211b/long", x, Fs=o.Fs)
+    assert t.first_empty is None and t.messages["plcp"] == (1, 1)

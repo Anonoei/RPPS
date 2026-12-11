@@ -100,7 +100,8 @@ def test_tm_transmits_space_packets_as_the_standard_does(tm):
             ys.append(tx(d, fields={"vcid": 1, "scid": 42}))
             if i >= len(bits):
                 break
-        assert np.array_equal(np.concatenate([y.data for y in ys]), want)
+        got = np.concatenate([y.data for y in ys])
+        assert len(got) == len(want) and np.allclose(got, want, rtol=0, atol=1e-6) # (the shaping filter's rounding)
 
 def test_a_lost_frame_drops_only_what_crossed_it(tm):
     a, b, fa, frames = tm

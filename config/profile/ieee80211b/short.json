@@ -1,0 +1,61 @@
+{
+  "comment": [
+    "IEEE 802.11b with the short PLCP: SYNC (56 scrambled zeros) and SFD at 1 Mb/s DBPSK, the PLCP header at 2 Mb/s",
+    "DQPSK, then the PSDU at the header's rate (2, 5.5 or 11 Mb/s). As ieee80211b/long, whose steps these are:",
+    "the SFD found, the demapper takes the header at DQPSK (re-run from there), and the scrambler starts from the",
+    "reversed seed"
+  ],
+  "ref": "IEEE 802.11-2020 16.2.2.3",
+  "tags": ["ieee-802.11b"],
+  "params": {
+    "sps": {"default": 2, "comment": "samples per chip (2 reads as well as 4, at less work)"},
+    "signal": {
+      "default": 20,
+      "comment": "transmit: the PSDU rate in 100 kb/s, 10, 20, 55 or 110, unless the caller gives one per packet"
+    }
+  },
+  "requires": {
+    "baud": "11e6",
+    "Fs": "baud*sps",
+    "bw": "22e6",
+    "min_samples": "Fs*400e-6",
+    "comment": "chips at 11 Mchip/s"
+  },
+  "loopback": {"bytes": 100, "frames": 4},
+  "steps": [
+    {"sync": "burst", "factor": 2.0, "win": 88, "min_s": 0.0001, "gap_s": 2e-05, "tail": 88},
+    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"sync": "timing", "sequence": "barker11"},
+    {"sync": "carrier", "order": 4, "max_frequency": 0.0114},
+    {"sync": "spread", "sequence": "barker11", "hold": 2},
+    {"symbol": "keying", "id": "map", "name": "barker11", "phase": "bpsk", "noise": "estimate"},
+    {"code": "scramble", "name": "feedthrough/ieee80211b_short"},
+    {"sync": "delimit", "id": "sfd", "word": "0x05CF", "bits": 16, "order": "lsb"},
+    {"link": "header", "id": "plcp", "name": "ieee80211b_plcp_short"}
+  ],
+  "controls": {
+    "sfd": {"drive": {"plcp": {"frame": "frame"}, "map": {"phase": {"calc": "'qpsk_axes'"}}}},
+    "plcp": {
+      "table": "ieee80211b/rate",
+      "key": "signal",
+      "default": {"signal": 20, "frame_bits": null},
+      "schedule": [{"signal": {"param": "signal"}}],
+      "reach": 64,
+      "hold": true,
+      "drive": {
+        "plcp": {"signal": "signal"},
+        "map": {"name": "waveforms", "phase": "constellation"},
+        "sfd": {"length": "frame_bits"}
+      },
+      "values": {"signal": 20}
+    }
+  },
+  "capture": {
+    "plcp": {
+      "linktype": "ieee802_11_radiotap",
+      "include": ["payload", "fcs"],
+      "transform": [{"header": "radiotap", "rate": "signal//5"}],
+      "fields": ["signal", "service", "length"]
+    }
+  }
+}

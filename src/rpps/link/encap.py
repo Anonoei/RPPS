@@ -87,7 +87,7 @@ class CRC(Encap):
         else:
             i_code = _crc_code(log, obj["width"], _int(obj, "poly"), _int(obj, "init"), obj.get("refin", False),
                                obj.get("refout", False), _int(obj, "xorout"), _int(obj, "check") if "check" in obj else None,
-                               obj.get("pad", 0), obj.get("reject_zero", False))
+                               obj.get("pad", 0), obj.get("reject_zero", False), obj.get("keep"))
         impl = type(name, (CRC,), dict())
         impl.name = name
         return impl(i_code, i_code)

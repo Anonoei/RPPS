@@ -22,6 +22,19 @@ what to use instead.
   the despread power where there is no chip line.
 - Fixed: at 5.5 and 11 Mb/s `sync spread` moved its chip alignment on the CCK payload, losing the end of packets.
   New `hold`: windows agreeing after which the alignment stays.
+- New `ieee80211b/short`: 802.11b with the short PLCP (header at 2 Mb/s), with `header/ieee80211b_plcp_short` and
+  `scramble/feedthrough/ieee80211b_short`. A header's `preamble` takes `zeros`.
+- Fixed: `rpps trace` on a capture took 1 sample a symbol where none was given, not the profile's, and could blame the
+  wrong step.
+- Fixed: `crc4_ieee80211ax`, HE-SIG-A's and EHT U-SIG's check, was the wrong polynomial: it is the first 4 bits of
+  HT-SIG's CRC-8. Real HE headers passed 1 time in 16, by chance. CRC definitions take `keep`.
+- Faster: a burst profile that ends in branches (`ieee80211a/ofdm`, `ieee80211n/ht_mixed`, the TETRA uplinks, `uat/adsb`)
+  built its receiver anew for every burst; it is now reused. On a busy 5 GHz channel `ieee80211a/ofdm` takes half the
+  time and `ht_mixed` a third.
+- Faster: `sync burst` measures window powers with less work.
+- `ieee80211b/long` and `ieee80211b/short` run at 2 samples a chip (22 MS/s, was 44): as good, and less work.
+- `rpps monitor` tries Wi-Fi's common channels (2.4 GHz 1, 6, 11; 5 GHz 36-48, 149-165) without waiting to identify
+  them: `ieee80211b/long` and `ieee80211a/ofdm` have `requires` `channels`.
 - `ieee80211b/long` and `header/ieee80211b_plcp` check the PSDU's CRC-32: a frame is good, and given out, only when it
   passes. New `rpps.sync.spread.despread_power`.
 

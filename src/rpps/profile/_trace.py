@@ -144,6 +144,8 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
         raise ConfigError("trace: give samples (x and Fs) or loopback=True")
     if Fs is None:
         raise ConfigError("trace: the sample rate Fs")
+    if sps is None:
+        sps = p.params.get("sps") # (the profile's, as rpps rx takes it)
     t = Trace(name)
     specs = _set(specs, set or {})
     targets = _targets(p, specs)

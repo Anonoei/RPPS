@@ -35,7 +35,8 @@ KINDS = ("crc", "frame", "header", "compression")
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
 _CRC = {"width": "int bits", "poly": "int|str polynomial", "init": "int|str", "xorout": "int|str", "check": "int|str the check value",
-    "refin": "bool", "refout": "bool", "pad": "int", "reject_zero": "bool fail an all zero frame"}
+    "refin": "bool", "refout": "bool", "pad": "int", "reject_zero": "bool fail an all zero frame",
+    "keep": "int the check is the register's most significant bits, this many"}
 
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"})
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"}, "crc")

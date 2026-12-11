@@ -35,15 +35,21 @@ class crc(CodeType):
     bit first, or least significant first when `refout` is set (HDLC's FCS, BLE). A received frame passes when the CRC
     over the message equals the CRC field.
 
+    keep: only the register's `keep` most significant bits are the check (802.11ax's HE-SIG-A sends 4 of HT's CRC-8):
+    `width` is then those, `size` the register's.
+
     mask: XORed onto the CRC value by encode / decode / syndrome, for standards that overlay something on it (LTE's
     antenna port mask or RNTI, the Mode S address). syndrome(bits) is the received CRC field XOR the computed one: 0 for
     a good frame, the overlay (or an error pattern) otherwise.
     """
-    def __init__(self, log, width=16, poly=0x1021, init=0, refin=False, refout=False, xorout=0, check=None, pad=0, reject_zero=False):
+    def __init__(self, log, width=16, poly=0x1021, init=0, refin=False, refout=False, xorout=0, check=None, pad=0, reject_zero=False, keep=None):
         super().__init__(log, None, 1, 1)
         if not 1 <= width <= 64:
             raise ValueError(f"CRC width {width}: need 1 to 64 bits")
-        self.width, self.poly, self.init = width, poly, init
+        if keep is not None and not 1 <= keep <= width:
+            raise ValueError(f"CRC keep {keep}: 1 to the width, {width}")
+        self.size, self.poly, self.init = width, poly, init
+        self.width = width if keep is None else keep # (the bits of the check)
         self.pad = int(pad) # Zeros the CRC is computed over after the message (FT8: 77 bits as 82), not sent
         self.reject_zero = bool(reject_zero) # A frame of all zeros fails, though its CRC of 0 agrees (FT8)
         self.refin, self.refout, self.xorout = refin, refout, xorout
@@ -55,20 +61,20 @@ class crc(CodeType):
 
     def _table(self):
         """Register update for one byte, most significant bit first (the register in its unreflected form)"""
-        return _byte_table(self.width, self.poly, self.mask)
+        return _byte_table(self.size, self.poly, self.mask)
 
     # ------------------------------------------------------------------ register
     def _feed_bytes(self, c, data):
         """Shift whole bytes into the register, most significant bit first"""
         if self.table is None:
             return self._feed_bits(c, np.unpackbits(np.frombuffer(bytes(data), np.uint8)))
-        sh, m, t = self.width - 8, self.mask, self.table
+        sh, m, t = self.size - 8, self.mask, self.table
         for b in bytes(data):
             c = ((c << 8) & m) ^ t[((c >> sh) ^ b) & 0xFF]
         return c
 
     def _feed_bits(self, c, bits):
-        top, m, p = self.width - 1, self.mask, self.poly
+        top, m, p = self.size - 1, self.mask, self.poly
         for b in bits:
             fb = ((c >> top) ^ int(b)) & 1
             c = (c << 1) & m
@@ -78,8 +84,8 @@ class crc(CodeType):
 
     def _finish(self, c):
         if self.refout:
-            c = reflect(c, self.width)
-        return (c ^ self.xorout) & self.mask
+            c = reflect(c, self.size)
+        return ((c ^ self.xorout) & self.mask) >> (self.size - self.width)
 
     def compute(self, data):
         """CRC of bytes (catalogue convention: `refin` feeds each byte least significant bit first)"""

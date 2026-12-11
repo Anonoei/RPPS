@@ -55,7 +55,8 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
                                                           field the profile tried, with no FCS to say which)
      "trailer": 6,                                        transmitting, zero bits after the frame (802.11's tail); a
                                                           `pad_to` control pads them on to a multiple (its symbols)
-     "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16},   transmit: sent before the header (in `order`); "sequence": a
+     "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16},   transmit: sent before the header (in `order`; "zeros": as
+                                                          "ones", 802.11b's short SYNC); "sequence": a
                                                           word definition of any length, its bits as they are (after the rest)
      "framed": true,                                      frames of `length` bits (a controlled parameter: DVB-S2 Kbch),
                                                           the payload padded to fill them
@@ -217,7 +218,7 @@ class Header(Pipe):
         from .. import sequence
         self.postamble = np.zeros(0, bool) # Transmitting: known bits after the FCS (`load`)
         self.preamble = np.zeros(0, dtype=bool) if not preamble else np.concatenate((
-            np.ones(int(preamble.get("ones", 0)), dtype=bool),
+            np.ones(int(preamble.get("ones", 0)), dtype=bool), np.zeros(int(preamble.get("zeros", 0)), dtype=bool),
             self._value_bits(preamble["word"], int(preamble["bits"])) if "word" in preamble else np.zeros(0, bool),
             np.asarray(sequence.load(preamble["sequence"]).bits, dtype=bool) if "sequence" in preamble else np.zeros(0, bool)))
         self.values = {f["name"]: f.get("default", 0) for f in self.fields}

@@ -38,6 +38,14 @@ from ..base.meta import Stream
 from ..base.data import Data
 
 
+def _powers(x, windows):
+    """The mean power of each of `windows` equal runs of x (all channels' together), float64"""
+    x = np.ascontiguousarray(x)
+    if x.dtype.kind not in "fc":
+        x = x.astype(np.float64)
+    v = (x.view(x.real.dtype) if x.dtype.kind == "c" else x).reshape(windows, -1) # (I and Q side by side: no square roots)
+    return np.einsum("ij,ij->i", v, v, dtype=np.float64)/(x.size//windows)
+
 class Burst(Pipe):
     """Bursts of a stream of samples, each a block of its own stream (see the module)
 
@@ -106,7 +114,7 @@ class Burst(Pipe):
         off = len(st.back) # (the `lead` samples before buf, which a burst starting at its start may take)
         ext = np.concatenate((st.back, buf)) if off else buf
         if nw:
-            e = (np.abs(buf[:used].astype(np.complex128))**2).reshape(nw, -1).mean(axis=1) # (all channels' together)
+            e = _powers(buf[:used], nw)
             st.hist = np.concatenate((st.hist, e))[-self.history:]
             st.new += nw
             if st.floor is None or st.new*16 >= len(st.hist):

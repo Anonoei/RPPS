@@ -98,6 +98,18 @@ def test_80211a_every_rate(mbps, snr):
         assert keys(again) == keys(got)
 
 
+def test_80211a_one_burst_after_another_with_another_rate():
+    """A burst's chain is used again for the next: nothing the last header set (rate, length, lock) may carry over"""
+    rng = np.random.default_rng(5)
+    frames = [(54, 1000), (6, 14), (36, 333), (6, 500), (54, 14), (12, 200)]
+    sent = [LINKS["wifi_frame"](rng, n) for _, n in frames]
+    gap = np.zeros(700, np.complex64)
+    air = np.concatenate([np.concatenate((LINKS["wifi_burst"](f, mbps, 93), gap)) for (mbps, _), f in zip(frames, sent)])
+    got = LINKS["receive"]("ieee80211a/ofdm", LINKS["channel"](air, rng, 32, 40e3/20e6), 20e6)
+    assert [bytes(m.payload) for m in got if m.kind == "psdu" and m.crc_ok] == [f[:-4] for f in sent]
+    assert [m.fields["length"] for m in got if m.kind == "signal"] == [n for _, n in frames]
+
+
 @pytest.mark.parametrize("params, snr, offset", [
     (dict(), 8, 3.37), (dict(constellation="16qam", rate="2/3", guard="1/8"), 18, -5.6),
     (dict(constellation="64qam", rate="3/4", guard="1/16"), 25, 0.4),

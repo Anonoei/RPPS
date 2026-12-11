@@ -13,7 +13,7 @@
   "ref": "IEEE 802.11-2020 16.2, 16.4",
   "tags": ["ieee-802.11b"],
   "params": {
-    "sps": {"default": 4, "comment": "samples per chip"},
+    "sps": {"default": 2, "comment": "samples per chip (2 reads as well as 4, at less work)"},
     "signal": {
       "default": 20,
       "comment": "transmit: the PSDU rate in 100 kb/s, 10, 20, 55 or 110, unless the caller gives one per packet"
@@ -24,7 +24,8 @@
     "Fs": "baud*sps",
     "bw": "22e6",
     "min_samples": "Fs*400e-6",
-    "comment": "chips at 11 Mchip/s"
+    "channels": [2412e6, 2437e6, 2462e6],
+    "comment": "chips at 11 Mchip/s. channels: 1, 6 and 11, where most networks beacon (rpps monitor tries them)"
   },
   "loopback": {"bytes": 100, "frames": 4},
   "steps": [

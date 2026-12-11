@@ -542,8 +542,9 @@ class Profile:
                 return idle[p].pop().reset()
             post = copy.deepcopy(made[p])
             if post and post[-1].category == "branch": # Every burst's own trunk and branches
-                return p._branch_rx(post, None)
-            run = Runner(p._slots(post), f"{self.name} rx (burst)", p.controls, "rx", profile=self.name)
+                run = p._branch_rx(post, None)
+            else:
+                run = Runner(p._slots(post), f"{self.name} rx (burst)", p.controls, "rx", profile=self.name)
             run.release = idle.setdefault(p, []).append
             return run
         return BurstRunner(pre, steps[k].obj, make_post, f"{self.name} rx", entry)

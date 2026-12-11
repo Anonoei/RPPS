@@ -168,7 +168,7 @@ def _shipped(state):
             c = link.load(f"crc/{name}").encoder
         except Exception: # a definition that does not load is not a candidate
             continue
-        if hasattr(c, "width") and hasattr(c, "poly") and hasattr(c, "init"):
+        if hasattr(c, "width") and hasattr(c, "poly") and hasattr(c, "init") and getattr(c, "size", c.width) == c.width: # (not a truncated one)
             out.append(((c.width, c.poly), name, c.init, c.xorout, c.refin, c.refout))
     return tuple(out)
 

@@ -272,7 +272,7 @@ def test_80211b_from_raw_samples():
     def bursts(cuts): # a block a packet, each a stream of its own
         r, st, out, i = p.rx(), None, [], 0
         for k, n in enumerate(cuts):
-            d = rp.Data(x[i:i + n], Fs=o.Fs, sps=4, stream=st, flush=k == len(cuts) - 1)
+            d = rp.Data(x[i:i + n], Fs=o.Fs, sps=o.sps, stream=st, flush=k == len(cuts) - 1)
             st, i = d.stream, i + n
             out += r(d)
         return out
