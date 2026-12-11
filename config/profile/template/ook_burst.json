@@ -2,7 +2,8 @@
   "comment": [
     "A starting point for an on-off keyed remote or sensor (`python -m rpps new profile/<family>/<mode> --template",
     "ook_burst`), and a profile that works as it is: bursts cut from the capture, the envelope scaled by the pulses'",
-    "peak, sliced into chips, a sync word found among them, the chips after it read as pulse width or pulse distance",
+    "peak, the chips placed from the sync word each packet starts with (a short packet gives a timing estimator little",
+    "to work on) and sliced, the word found among them, the chips after it read as pulse width or pulse distance",
     "(`words`: the chips of a 0 and of a 1), then a link header: length, payload, CRC-16.",
     "A stop pulse ends each packet (the `surround` step's): with pulse distance the last bit cannot be read without",
     "one. Change, in this order: `rate` (chips a second:",
@@ -32,7 +33,7 @@
     {"wave": "am", "alpha": null},
     {"sync": "agc"},
     {"wave": "shape", "pulse": "rect/symbol", "sps": {"param": "sps"}},
-    {"sync": "timing"},
+    {"sync": "timing", "method": "preamble", "word": {"param": "word"}, "bits": {"param": "word_bits"}},
     {"symbol": "constellation", "shape": "OOK"},
     {
       "sync": "delimit",

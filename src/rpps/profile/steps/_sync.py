@@ -61,6 +61,19 @@ def _known(m, rep, ctx):
     from ... import sync
     return sync.time.Known(m.get("sps", ctx["params"].get("sps")), anchor=m.get("anchor"))
 
+@register_sync_method("timing", "preamble")
+def _preamble_timing(m, rep, ctx):
+    """Frames sent whenever there is one: the symbol grid placed anew at every preamble found (a `sequence` word, or
+    `word` + `bits`: its bits are the symbols' levels) and the frame's start published, as sync delimit does
+    (rpps.sync.time.PreambleTiming)"""
+    from ... import sync
+    word, bits, order = _word(m, "timing preamble")
+    if bits: # inline: a number and its length
+        value = int(word, 0) if isinstance(word, str) else int(word)
+        word = [value >> k & 1 for k in (range(bits - 1, -1, -1) if order == "msb" else range(bits))]
+    return sync.time.PreambleTiming(word, m.get("sps", ctx["params"].get("sps")), m.get("gate"), m.get("hold", 0),
+                                     m.get("name", m.get("id", "preamble")))
+
 @register_sync_method("timing", "fixed")
 def _fixed(m, rep, ctx):
     """Every `sps`-th sample from sample `offset`, as symbols: instants that are known (a grid frames were cut on)"""
@@ -425,7 +438,8 @@ def _puncture(m, ctx):
             rot = bit_rotations(c.points, c.mapping.arr, c.bits_per_symbol)
         except Exception:
             rot = None
-    return sync.Puncture(code.load(f'conv/{_need(m, "conv", "puncture")}'), m.get("window", 4000), rotations=rot) # {"sync": "puncture", "conv": "k7_171_133/3_4"}
+    return sync.Puncture(code.load(f'conv/{_need(m, "conv", "puncture")}'), m.get("window", 4000), rotations=rot,
+                         rails=m.get("rails", False)) # {"sync": "puncture", "conv": "k7_171_133/3_4"}
 
 def _map(m, where):
     """The resource map a step names ("map", with "args"; rpps.symbol.resource)"""
@@ -719,6 +733,9 @@ declare_methods("timing",
     "gpu": "bool on the GPU", "name": NAME},
     known={"sps": SPS, "anchor": "str the preamble step whose find starts the grid"},
     fixed={"sps": SPS, "offset": "int the first sample taken"},
+    preamble={"sps": SPS, "sequence": "str the preamble's word", "word": "int|str or inline", "bits": "int its length",
+    "order": "str{msb,lsb} bit order", "gate": "float the correlation coefficient a find needs",
+    "hold": "int symbols only a stronger find moves the grid (the longest frame)", "name": NAME},
     mm={"alpha": "float loop gain", "interp": "int interpolation", "biphase": "bool Manchester symbols"},
     gardner={"alpha": "float loop gain"},
     tll={"sps": SPS, "bw": "float loop bandwidth, of the symbol rate", "damping": "float damping", "name": NAME,
@@ -799,7 +816,8 @@ declare_merged(
     "start": "str which marker starts", "publish": "any publish the frames", "check": "str|dict a check instead",
     "ok": "float the share that must pass", "acquire": "int periods to lock", "threshold": "float match needed",
     "misses": "int before it searches again", "stride": "int items between tries"},
-    puncture={"conv": "str! the punctured code", "window": "int bits a decision", "rotations": "bool try the turns"},
+    puncture={"conv": "str! the punctured code", "window": "int bits a decision", "rotations": "bool try the turns",
+    "rails": "bool offset QPSK: try either rail a symbol late too"},
     pilots={**MAP, "span": "list [early, late] channel spread", "snr": "float assumed SNR [dB]",
     "neighbors": "int pilots a cell reads", "name": NAME},
     quality={"constellation": "str the points (default: the detected)", "bits": "int bits a symbol",

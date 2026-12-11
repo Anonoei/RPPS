@@ -17,6 +17,35 @@ what to use instead.
 - `rp.source.Device(notch=)` and `--notch FREQ[:WIDTH]` take a strong signal out of the stream.
 - A sample rate the radio is expected to lose samples at is warned of.
 
+### Mode S between the samples
+
+- `adsb/mode_s` reads frames wherever they fall between a 2 MS/s receiver's samples: half a sample off it read none,
+  at any signal level, and it now reads over 9 in 10 at 30 dB. More frames at every level (12 dB, a quarter sample off:
+  144 of 200, was 48). Costs: about 1300 frames a second that fail their parity on noise alone (was 220), and 2.9 MS/s
+  through busy air (was 4.2).
+- New `sync timing` method `preamble` (`rp.sync.time.PreambleTiming`): frames sent whenever there is one, the symbol
+  grid placed anew at every preamble the samples correlate with, the frame's start published as `sync delimit` does.
+- `code line` takes `check` (`rp.code.Line(..., check=False)`): equal halves of a Manchester pair do not fail the frame.
+- New pulse `rect/sample` (no receive filter).
+- `template/ook_burst` times each packet from its sync word with it: half a sample off it lost one packet in three.
+- **Breaking:** `adsb/mode_s` runs at `sps` 4 by default (was 1): give `sps=1` to transmit at 2 MS/s. Its `delimit`
+  and `agc` steps are gone; the step publishing the frames is still `preamble`.
+
+### Meteor offset QPSK
+
+- `meteor/lrpt_oqpsk` reads wherever the signal starts: depending on that, neither `quadrature` value read it. A quarter
+  turn of offset QPSK's carrier is also half a symbol of timing, so either rail can come out a symbol early.
+- `sync puncture` takes `rails` (`rp.sync.Puncture(..., rails=True)`): each rail a symbol late is tried too.
+- **Breaking:** `meteor/lrpt_oqpsk` has no `quadrature` parameter.
+
+### VDES bursts under noise
+
+- `vdes/ter_*` read nothing with noise 40 dB or less under the signal, and read at 60 dB: the burst was cut where the
+  power rose, after the start of the syncword's waveform. `rp.sync.Preamble` with a shaped complex template now finds
+  it with the tail ahead of its first symbol cut off (any burst and preamble profile gains this).
+- `vdes/ter_*` search their 4th power's line within 0.005 cycles a symbol: 2 bursts in 40 were lost to noise taken for
+  the line.
+
 ### Bursts
 
 - Fixed: a burst the stream ended in lost its last samples short of a detector window, and with them often a packet

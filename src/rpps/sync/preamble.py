@@ -86,15 +86,26 @@ class Preamble(Stage):
             n = max(n, self.window + self.repeat)
         return n
 
+    def _lead(self, x):
+        """Samples of the template that may lie before the stream's first: the tail a complex template's pulses leave
+        ahead of its first symbol (`first`, the symbol's peak), which holds next to no energy. A burst cut where the
+        power rises starts inside it"""
+        if self.template is None or self.template.dtype.kind != "c" or x.dtype.kind != "c":
+            return 0
+        return self.first
+
     def _locate(self, x):
         """(index, metric) of the preamble in x, or None"""
         if self.template is None and self.repeat is None:
             raise ValueError(f"{self}: no template yet (a profile makes it: set_template)")
         real = x.dtype.kind != "c" and (self.template is None or self.template.dtype.kind != "c")
         x = x.astype(np.float64 if real else np.complex128)
+        before = self._lead(x)
         if self.template is not None:
             t = self.template
             L = len(t)
+            if before:
+                x = np.concatenate((np.zeros((before, *x.shape[1:]), x.dtype), x))
             if len(x) < L:
                 return None
             power = np.abs(x)**2 if x.ndim == 1 else np.sum(np.abs(x)**2, axis=1)
@@ -111,9 +122,9 @@ class Preamble(Stage):
                 c = np.abs(np.correlate(x, t, mode="valid")) # sum x[n+i] t*[i]
             m = c/np.sqrt(np.maximum(ex, 1e-30)*np.sum(np.abs(t)**2))
             if self.search is not None:
-                m = m[:self.search]
+                m = m[:self.search + before]
             i = int(np.argmax(m))
-            return (i, float(m[i])) if m[i] >= self.gate else None
+            return (i - before, float(m[i])) if m[i] >= self.gate else None
         lag, W = self.repeat, self.window
         if len(x) < W + lag:
             return None
@@ -161,6 +172,12 @@ class Preamble(Stage):
             meta.stream.est[self.name] = dict(st.est)
             return x[:0]
         i, metric = hit
+        if i < 0: # The template's leading tail is before the stream: as zeros there
+            st.buf = np.concatenate((np.zeros((-i, *st.buf.shape[1:]), st.buf.dtype), st.buf))
+            st.base, i = st.base + i, 0
+            first_held = -hit[0]
+        else:
+            first_held = 0
         st.found = True
         st.est = {"found": True, "pos": st.base + i, "metric": metric, "first": st.base + i + self.first, "delay": meta.delay,
                   "Fs": meta.Fs}
@@ -185,7 +202,7 @@ class Preamble(Stage):
                 seg = seg*np.exp(-2j*np.pi*st.est["cfo"]/meta.Fs*np.arange(len(seg)))
             st.phase = float(np.angle(np.sum(seg[:len(t)]*np.conj(t[:len(seg)]))))
             st.est["phase"] = st.phase
-        st.start = st.base + max(i + self.offset, 0) # (a start before the stream's first sample is clamped)
+        st.start = st.base + max(i + self.offset, first_held) # (a start before the stream's first sample is clamped)
         st.w = 2*np.pi*st.est.get("cfo", 0.0)/meta.Fs if self.correct else 0.0
         st.est["start"] = st.start # (where the output begins: before the template's match with a negative `offset`)
         meta.stream.est[self.name] = dict(st.est)

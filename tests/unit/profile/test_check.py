@@ -139,9 +139,7 @@ SHORT_OVER_THE_AIR = {
     "ieee802154/2450": "ending with the signal: the last symbol",
     "ieee802154/oqpsk_868": "its chip sequences are rotations of each other: bare chips don't say where a symbol starts",
     "ieee802154/oqpsk_915": "as oqpsk_868",
-    "meteor/lrpt_oqpsk": "ending with the signal: nothing (open)",
-    "vdes/ter_14": "ending with the signal (open)",
-    "vdl4/gfsk": "depends on where the signal starts (open)",
+    "vdl4/gfsk": "a clean burst without its training sequence (the transmit side sends none): the timing loop misses frames",
 }
 
 @pytest.mark.slow

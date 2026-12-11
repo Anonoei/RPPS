@@ -227,7 +227,7 @@ def _code(kind, spec, rep, ctx):
     if kind == "uncoded":
         return _pair(code.Uncoded(), code.Uncoded(), Rep.DATA)
     if kind == "line":
-        make = lambda: code.Line(_need(spec, "name", "code line"), spec.get("words"))
+        make = lambda: code.Line(_need(spec, "name", "code line"), spec.get("words"), spec.get("check", True))
         return _pair(make(), make(), Rep.DATA)
     if kind == "marker":
         word, bits, order = _word(spec, "code marker")
@@ -398,7 +398,8 @@ declare_steps("code",
     "start": "list transmit: the rest's bits in a block a frame starts in (a start-of-message flag)"},
     uncoded={},
     line={"name": "str! invert, nrzi, nrzm, manchester, thomas..., prefix",
-    "words": "list prefix: the channel bits of a 0 and of a 1, as strings"},
+    "words": "list prefix: the channel bits of a 0 and of a 1, as strings",
+    "check": "bool manchester, thomas: a pair of two equal halves fails its frame (default true)"},
     marker={"sequence": "str the word (or word, bits)", "word": "int|str the word inline", "bits": "int its length",
     "order": "str{msb,lsb} bit order", "length": "int bits a frame", "restore": "any put back the word not sent",
     "tail": "dict transmitting, a word after each frame ({\"word\", \"bits\"}: the CLTU tail sequence)"},

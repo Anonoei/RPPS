@@ -8,6 +8,8 @@
     "symbol of the syncword on the second set. Received burst by burst:",
     "the burst is cut, the syncword (with the Link ID of the link this profile is for) found by its waveform, which",
     "gives the carrier phase and offset and places the symbols; the Link ID is not read from the burst.",
+    "The 4th power takes off what is left, searched within 0.005 cycles a symbol:",
+    "over 64 symbols a wider search now and then took noise for the line and lost the burst.",
     "Out come the data bytes of each burst whose CRC-32 is right. NOT VALIDATED against a real VDES signal:",
     "written from Rec. ITU-R M.2092-2 alone. Not made: ramp shaping, slot timing, the other Link IDs (8-PSK and",
     "16-QAM)"
@@ -56,7 +58,8 @@
       "constellation": "psk/pi4_qpsk",
       "window": 0,
       "min_symbols": 64,
-      "gate": 0
+      "gate": 0,
+      "max_frequency": 0.005
     },
     {"symbol": "constellation", "name": "psk/pi4_qpsk"},
     {

@@ -54,6 +54,12 @@ class frame: # rpps.sync.frame
     DUST = 1e-6 # FrameSync: a preamble-long stretch with less than this share of the loudest one's energy (60 dB down) holds
                 # no frame: what an FFT filter's rounding leaves in a squelch's zeros matches, scale-free, as well as a signal
 
+class preamble: # rpps.sync.time.preamble
+    GATE = 0.8 # the correlation coefficient of the word and the samples a find needs
+    CAPTURE = 1.4 # within a find's `hold`, another takes the grid only with this many times its correlation (3 dB)
+    PLATEAU = 0.995 # offsets within a symbol reaching this share of a find's correlation: it is placed at their middle
+
+
 class matrack: # rpps.sync.time.matrack
     PHASES = 128      # Rows of the matched filter's matrix: instants are taken to this part of a sample
     MEASURE = 1024    # Symbols of a window the timing is measured on, about (a window has 2048 or more; 512 loses 0.5 dB)

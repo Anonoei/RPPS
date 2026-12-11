@@ -14,6 +14,7 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | symbol timing | `time.OerderMeyr`: square-law, cubic interpolation; follows a clock 200 ppm off | `timing: oerder_meyr` (default) |
 | symbol timing, the matched filter fused in | `time.MatTrack`: the matched filter's energy maximum (MatRRC), read only at the instants; on a GPU too | `timing: mat` |
 | symbol timing and segment alignment from a word every segment | `time.WordTiming` (a small roll-off, many levels, a vestigial sideband) | `timing: word` |
+| symbol timing and framing of frames sent whenever there is one, each with a preamble (Mode S) | `time.PreambleTiming`: the grid placed anew where the preamble correlates, the frame's start published | `timing: preamble` |
 | frames of a layout found and equalized to real levels | `equalize.FrameLS`: widely linear least squares on the known symbols and decisions (vestigial sideband) | `equalize: frame` |
 | carrier frequency and phase | `phase.MPower`: M-th power of the phase, FFT acquisition | `carrier: mpower` (default) |
 | channel | `equalize.BlockLS`: least squares per window against decisions; `blind=True`: constant modulus by least squares until the eye opens; `layout`: known symbols as targets, `feedback`: decision feedback | `equalize: ls` (default), `"blind": true`, `"layout"`, `"feedback"` |

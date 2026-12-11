@@ -49,7 +49,7 @@ class Known(Stage):
             r = meta.Fs/est["Fs"]
             first = int(round(est["first"]*r + (delay - est["delay"])*meta.Fs)) # where the preamble put it, delayed since
             st.next = first if first >= meta.pos else first + -(-(meta.pos - first)//sps)*sps
-            back = int((est["pos"] - est.get("start", est["pos"]))*r)//sps*sps # (a preamble `offset` kept symbols before its template)
+            back = int(max(est["pos"] - est.get("start", est["pos"]), 0)*r)//sps*sps # (a preamble `offset` kept symbols before its template)
             if back and st.next - back >= meta.pos:
                 st.next -= back
         if st.next is None:

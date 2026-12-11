@@ -71,20 +71,17 @@ def test_meteor_oqpsk_takes_the_carrier_not_the_staggers_line(seed):
     rng = np.random.default_rng(seed)
     w = rp.profile.load("meteor/lrpt_oqpsk").tx()(rp.Data(rng.integers(0, 256, 12000).astype(np.uint8), Fs=72e3, sps=1,
                                                           flush=True))
-    got = [receive(rp.profile.load("meteor/lrpt_oqpsk", quadrature=q), impair(w.data, w.sps, lead=2048), w.Fs, w.sps)
-           for q in (0, 1)]
-    assert max(sum(m.kind == "aos" for m in g) for g in got) == 14
+    got = receive(rp.profile.load("meteor/lrpt_oqpsk"), impair(w.data, w.sps, lead=2048), w.Fs, w.sps)
+    assert sum(m.kind == "aos" for m in got) == 14
 
 @pytest.mark.parametrize("phase", [0.0, 0.4, 1.2, 2.0, 2.8, 3.6, 4.4, 5.2])
 def test_meteor_oqpsk(phase):
-    """The carrier comes off to a quarter turn: one of the two `quadrature` choices decodes, whatever the phase"""
+    """The carrier comes off to a quarter turn, which for offset QPSK is also half a symbol of timing: whatever the
+    phase and timing, the puncture sync finds the turn and the rail that came out early"""
     seed = int(phase*10)
     w, sent, packets = link("meteor/lrpt_oqpsk", seed=seed)
     x = impair(w.data, w.sps, 7.0, cfo=0.001, phase=phase, tau=0.37*seed % 4, seed=seed)
-    got = [receive(rp.profile.load("meteor/lrpt_oqpsk", quadrature=q), x, w.Fs, w.sps) for q in (0, 1)]
-    found = [m for m in got if m]
-    assert len(found) == 1
-    check(found[0], sent, packets)
+    check(receive(rp.profile.load("meteor/lrpt_oqpsk"), x, w.Fs, w.sps), sent, packets)
 
 @pytest.mark.parametrize("name", ["goes/hrit", "meteor/lrpt_oqpsk"])
 def test_does_not_depend_on_the_blocks(name):

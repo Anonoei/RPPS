@@ -21,7 +21,9 @@ Bi-phase-M/S and Miller are 2 channel bits a data bit and decode from the two ha
 so they need no reference level and ignore an inverted signal.
 
 Decoding keeps soft values soft: an inversion negates LLRs, a differential code takes the box-plus of neighbours
-(sign times the smaller magnitude), Manchester the difference of the two halves. In a profile: {"code": "line", "name": "nrzi"}.
+(sign times the smaller magnitude), Manchester the difference of the two halves. A pair of two equal halves, both
+clear, marks its bit failed (silence or a collision); `check=False` leaves that to the frame's check, where noise on
+one half is ordinary (pulse position keying). In a profile: {"code": "line", "name": "nrzi"}.
 Manchester as a pulse (first half +1, second -1, at the sample level) is `rp.signal.filters.ShapingBiphase` instead
 (rpps.base, Grey areas): this is the bit-level form, 2 channel bits per data bit.
 """
@@ -40,7 +42,7 @@ class Line(Pipe):
     CONTROLS = {"frame": "live"} # A frame starts here: Manchester pairs align to it, a differential code starts from a 0
     _restart = False
 
-    def __init__(self, name="nrzi", words=None):
+    def __init__(self, name="nrzi", words=None, check=True):
         if name not in NAMES and name != "prefix":
             raise ValueError(f"line code is one of {NAMES + ('prefix',)}, not {name!r}")
         if (name == "prefix") != (words is not None):
@@ -50,7 +52,7 @@ class Line(Pipe):
             if len(words) != 2 or words[0] == words[1] or any(not w or set(w) - {"0", "1"} for w in words):
                 raise ValueError(f"line: words are the channel bits of a 0 and of a 1, two strings that differ, not {words}")
             words = tuple(np.array([c == "1" for c in w]) for w in words)
-        self.name, self.words = name, words
+        self.name, self.words, self.check = name, words, bool(check)
         self.pairs = name in ("manchester", "thomas") or name in MID
 
     def control(self, frame=None):
@@ -169,7 +171,7 @@ class Line(Pipe):
         else:
             out = data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.DATA)
         if self.pairs:
-            out.failed = bad if bad.any() else None
+            out.failed = bad if self.check and bad.any() else None
         return out
 
     def _decode_prefix(self, data, ctx, key, x, soft):

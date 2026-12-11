@@ -1,0 +1,10 @@
+{
+  "type": "rect",
+  "comment": [
+    "One sample, whatever the samples a symbol: no receive filter, for pulses in a capture hardly wider than their",
+    "rate (Mode S at 2 MS/s), where integrating over a symbol spreads each pulse into its neighbours.",
+    "A step's `tx_pulse` gives what is sent"
+  ],
+  "sps": 1,
+  "kind": "symbol"
+}

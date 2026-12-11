@@ -20,7 +20,7 @@ def run(p, x, Fs, sps, delay=0.0, cuts=None, cf=0.0, kinds=None):
 @pytest.fixture(scope="module")
 def adsb():
     rng = np.random.default_rng(12)
-    p = rp.profile.load("adsb/mode_s")
+    p = rp.profile.load("adsb/mode_s", sps=1)
     payloads = [rng.integers(0, 2, 83).astype(bool) for _ in range(3)]
     tx, s, waves, starts, at = p.tx(), None, [], [], 25
     for i, m in enumerate(payloads):

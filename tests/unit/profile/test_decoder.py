@@ -79,7 +79,7 @@ def test_candidates_are_the_variants_that_fit():
 from rpps.signal.sample.fractional import fractional_resample
 
 def adsb_capture(rng, frames=3):
-    p = rp.profile.load("adsb/mode_s")
+    p = rp.profile.load("adsb/mode_s", sps=1)
     payloads = [rng.integers(0, 2, 83).astype(bool) for _ in range(frames)]
     tx, s, waves, starts, at = p.tx(), None, [], [], 4000
     for i, m in enumerate(payloads):
@@ -99,6 +99,22 @@ def foreign(x, Fs, ratio, shift):
     rng = np.random.default_rng(9)
     return (y + 0.01*(rng.normal(size=len(y)) + 1j*rng.normal(size=len(y)))).astype(np.complex64)
 
+@pytest.mark.parametrize("late", [0, 3, 6, 8, 10, 13])
+def test_adsb_between_the_samples_of_a_2_msps_receiver(late):
+    """Transmitters share no clock with the receiver: a frame sampled `late` sixteenths of a chip off reads"""
+    rng = np.random.default_rng(4)
+    x, payloads, _ = adsb_capture(rng, frames=20)
+    fine = np.zeros(16*len(x), np.complex128) # 16 samples a chip, through a receiver 1.4 times the chip rate wide
+    spectrum = np.fft.fft(np.repeat(x, 16))
+    f = np.fft.fftfreq(len(fine), 1/16)
+    fine = np.fft.ifft(spectrum*np.exp(-0.5*(f/0.7)**8))
+    y = fine[late + 8::16]
+    y = (y + 0.015*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))).astype(np.complex64) # 27 dB under
+    dec = rp.profile.Decoder("adsb/mode_s", Fs=2e6, cf=1090e6)
+    good = {m.payload for m in dec.feed(y, flush=True) if m.crc_ok}
+    sent = {np.packbits(b).tobytes() for b in payloads}
+    assert good <= sent and len(good) >= (16 if late == 8 else 20) # (half a chip: every sample on an edge)
+
 def test_adsb_at_another_rate_and_offset():
     x, payloads, starts = adsb_capture(np.random.default_rng(1))
     y = foreign(x, 2e6, 1.2, 150e3) # 2.4 MS/s, the channel at +150 kHz
@@ -113,7 +129,7 @@ def test_adsb_at_another_rate_and_offset():
         assert 0 <= m.sample - s <= 1.2*(16 + 12)
         assert m.time == pytest.approx(100.0 + m.sample/2.4e6, abs=1e-6) and m.freq == pytest.approx(1090e6)
     st = dec.status
-    assert st["state"] == "locked" and st["good"] == 3 and st["Fs"] == 2e6 and st["load"] is not None
+    assert st["state"] == "locked" and st["good"] == 3 and st["Fs"] == 8e6 and st["load"] is not None
     json.dumps(st)
 
 def test_gathering_after_the_front_end_gives_the_same():
@@ -180,7 +196,8 @@ def test_requires_may_leave_out_all_but_the_rate(tmp_path, monkeypatch, given):
     and without min_samples a good message counts for WINDOW_S"""
     own = _config.read(_config.find("profile", "adsb/mode_s"))
     own.pop("base", None)
-    full = rp.profile.info("adsb/mode_s").requires
+    own["params"]["sps"]["default"] = 1 # (without requires Fs the samples given are the demodulator's: 2 MS/s)
+    full = rp.profile.info("adsb/mode_s", sps=1).requires
     own["requires"] = {"baud": full["baud"], **{k: full[k] for k in given}}
     d = tmp_path / "profile" / "demo"
     d.mkdir(parents=True)
