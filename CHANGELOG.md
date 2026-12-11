@@ -19,6 +19,10 @@ what to use instead.
   - A radio's identify processes use one kernel thread each (`rp.analysis.settings.monitor.IDENTIFY_THREADS`).
   - A signal read and left unnamed is not identified again unless it is 6 dB stronger (`RETRY_DB`), and what overlaps
     one waits for what does not. `requires` `band` for NR leaves it out of the 2.4 GHz ISM band.
+- `rpps monitor` removes a receiver only while one goes on losing a tenth of the stream (for ten seconds), and then
+  that one: a stall of a second no longer costs a signal minutes.
+- A box identify named for the signal beside it, which a receiver already has, is listed unnamed, not as that signal
+  again.
 - `rpps monitor` stops in under a second on a radio, or on Ctrl-C: identify under way is dropped, and the receivers do
   not work through what waits for them (`Monitor.close(finish=)`, `rp.profile.Receiver.close(timeout=)`).
 - A profile may name the carriers it is always on (`requires` `channels`; `rp.profile.channels(cf, Fs)`), and the

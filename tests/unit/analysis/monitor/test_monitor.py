@@ -123,27 +123,30 @@ def test_a_host_that_falls_behind_receives_fewer():
     s, now, pace = rp.analysis.settings.monitor, [0.0], Pace()
     dropped = {1: 0, 2: 0, 3: 0}
 
-    def check(more=0):
+    def check(more=0.0):
         now[0] += s.PACE
-        dropped[1] += more
+        dropped[1] += more # [s of the stream]
         pace.check(now[0], dict(dropped))
         return pace.cap
 
+    lots, little = 0.5*s.PACE, 0.5*s.LOSS*s.PACE
+    def behind(times):
+        return [check(lots) for _ in range(times)][-1]
+
     assert check() is None and check() is None
-    assert check(100) is None                  # (once may be chance)
-    assert check() is None and check(100) is None
-    assert check(100) == 2                     # a receiver losing samples, twice in a row
+    assert behind(s.BEHIND - 1) is None and check() is None            # (a stall is not falling behind)
+    assert [check(little) for _ in range(4*s.BEHIND)][-1] is None      # (nor is losing a little all along)
+    assert behind(s.BEHIND) == 2                                       # losing much of it, check after check
     del dropped[3]
-    assert check(100) == 2
-    assert check(100) == 1
+    assert behind(s.BEHIND - 1) == 2
+    assert check(lots) == 1 and pace.losing == 1                       # (the one that goes)
     del dropped[2]
-    assert check(100) == 1 and check(100) == 1 # (the last one stays)
+    assert behind(2*s.BEHIND) == 1                                     # (the last one stays)
     for _ in range(int(s.RESUME/s.PACE)):
         check()
-    assert pace.cap == 2                       # let back
+    assert pace.cap == 2 and pace.losing is None                       # let back
     dropped[2] = 0
-    check(100)
-    assert check(100) == 1 and pace._resume == 2*s.RESUME # too soon: longer next time
+    assert behind(s.BEHIND) == 1 and pace._resume == 2*s.RESUME        # too soon: longer next time
 
 def test_a_skirt_is_not_a_signal_of_its_own():
     from types import SimpleNamespace as Box
@@ -409,7 +412,25 @@ def test_a_fragment_in_a_receivers_channel_is_that_signal(tmp_path):
         assert mon.receivers._received(2, {"profile": "ble/adv", "offset": 0.3e6}, entries.get) == 1
         assert not covered({"offset": 1.5e6, "width": 20e3}) # (outside its 2 MHz)
         assert not covered({"offset": 0.0, "width": 5e6})    # (wider: something else)
+        assert covered(fragment, "ble/adv") and not covered(fragment, "ais/vhf") # (not what receives there)
         track.demod = None
+
+def test_a_box_named_for_the_signal_beside_it_is_not_that_signal(tmp_path):
+    said = []
+    with rp.analysis.Monitor(8e6, tmp_path, cf=2402e6, live=True, report=lambda e, k, i: said.append((e, k))) as mon:
+        demod = {"profile": "ble/adv", "offset": 0.0, "solved": True}
+        mon.file.add(0.0, 2e6, demod=dict(demod))
+        mon.file.add(-1.7e6, 3.2e6, demod=dict(demod)) # (identify read its neighbour in the cut)
+        entries = {e["id"]: e for e in mon.file.signals}
+        for k in (1, 2):
+            mon.tracks[k].since, mon.tracks[k].made = 0, True
+        mon.tracks[1].demod = mon.file.demod(entries[1])
+        mon.receiver.status[1] = {"state": "locked"}
+        mon.receivers.follow(0, mon.backlog, entries.get)
+        assert entries[2]["demod"]["profile"] is None and "signal 1" in entries[2]["demod"]["unsolved"]
+        assert said == [("identified", 2)] and mon.tracks[2].demod is None
+        mon.tracks[1].demod = None
+        del mon.receiver.status[1]
 
 def test_memory_taken_since_it_was_asked_leaves_a_signal_waiting(tmp_path, monkeypatch):
     def full(*a, **k):

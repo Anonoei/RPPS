@@ -140,12 +140,13 @@ class Identifier:
 
     def ask_channels(self, position, backlog, covered):
         """Try each profile on its fixed channels that nothing is received on, every CHANNEL_RETRY seconds from the
-        first CHANNEL_CAPTURE of the stream on. covered(entry): as `ask`'s"""
+        first CHANNEL_CAPTURE of the stream on. covered(entry, profile): whether that profile receives there already
+        (another's receiver may well span the channel: a carrier shares a wider one's band)"""
         s = settings.monitor
         n = int(s.CHANNEL_CAPTURE*self.Fs)
         due = [c for c in self.channels if c[:2] not in self._channel_jobs
                and position - self._channel_tried.get(c[:2], -np.inf) >= s.CHANNEL_RETRY*self.Fs
-               and not covered({"offset": c[1], "width": c[2]})]
+               and not covered({"offset": c[1], "width": c[2]}, c[0])]
         if not due or backlog.count(max(position - n, 0)) < n:
             return
         items = []

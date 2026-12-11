@@ -28,6 +28,7 @@ class Track:
     before: dict = field(default_factory=dict) # the file's `received` when the receiver started
     failed: dict = None     # the demod a receiver failed with (not started with it again)
     told: bool = False      # why it waits has been said
+    twin: int = None        # the signal it was last said to be received as
 
     def gone(self):
         """This appearance is over"""

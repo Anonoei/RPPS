@@ -30,7 +30,7 @@ class Receivers:
     def keep_pace(self, now):
         """now: the clock [s]"""
         # (a file's signals drop nothing: only memory prunes them)
-        dropped = {k: self.receiver.status[k].get("dropped", 0) for k, _ in self.tracks.running()}
+        dropped = {k: self.receiver.status[k].get("dropped", 0)/self.receiver.Fs for k, _ in self.tracks.running()}
         if self.pace.check(now, dropped, short=self.receiver.short):
             for _, track in self.tracks.here(): # (what still waits is said again)
                 if track.demod is None:
@@ -45,7 +45,12 @@ class Receivers:
                 found += self.stop(key)
         limit = min((n for n in (self.max_signals, self.pace.cap) if n is not None), default=None)
         count = 0
-        for key in ranked(want, entry, first={k for k, _ in self.tracks.running()}):
+        order = ranked(want, entry, first={k for k, _ in self.tracks.running()})
+        if self.pace.losing in order: # (the one to go is the one that does not keep up, of its priority)
+            order.remove(self.pace.losing)
+            mine = entry(self.pace.losing).get("priority") or 0
+            order.insert(sum((entry(k).get("priority") or 0) >= mine for k in order), self.pace.losing)
+        for key in order:
             track, full = self.tracks[key], limit is not None and count >= limit
             if track.demod is not None:
                 if not full:
@@ -57,7 +62,15 @@ class Receivers:
             elif track.failed == want[key]:
                 continue
             elif track.made and (other := self._received(key, want[key], entry)) is not None:
-                self._waits(key, track, f"received already, as signal {other}")
+                if self._beside(entry(key), want[key]):
+                    self._unname(key, other, want[key], entry)
+                elif self.tracks[other].made and self._beside(entry(other), self.tracks[other].demod):
+                    demod = self.tracks[other].demod
+                    found += self.stop(other) # (this one is where it is: received from the next block)
+                    self._unname(other, key, demod, entry)
+                elif track.twin != other: # (said once, however often it comes and goes)
+                    track.twin = other
+                    self.tell("waiting", key, why=f"received already, as signal {other}")
             elif full:
                 self._waits(key, track, self._why_full())
             elif not self.receiver.holds(want[key]):
@@ -95,12 +108,24 @@ class Receivers:
                 return k
         return None
 
+    def _beside(self, e, demod):
+        """Whether a signal's box lies outside the channel its demod reads: it was named for what is beside it"""
+        width = self._width(demod)
+        return width is not None and abs(e["offset"] - demod["offset"]) > 0.5*width
+
+    def _unname(self, key, other, demod, entry):
+        """A signal whose answer was its neighbour's, which has it: no profile of its own"""
+        why = f"what was read there is signal {other}'s {demod['profile']}, beside it"
+        entry(key)["demod"] = {"profile": None, "solved": False, "unsolved": why}
+        self.tell("identified", key, profile=None, unsolved=why)
+
     def covering(self):
-        """-> covered(entry): whether its signal lies in the channel a receiver is on now, a piece of what that receives
-        (identify is not asked about it while it does)"""
-        on = [(track.demod["offset"], width) for _, track in self.tracks.running()
+        """-> covered(entry, profile=None): whether its signal lies in the channel a receiver is on now (`profile`: one
+        of that profile), a piece of what that receives (identify is not asked about it while it does)"""
+        on = [(track.demod["offset"], width, track.demod["profile"]) for _, track in self.tracks.running()
               if (width := self._width(track.demod)) is not None]
-        return lambda e: any(e["width"] <= width and abs(e["offset"] - offset) <= 0.5*width for offset, width in on)
+        return lambda e, profile=None: any(e["width"] <= width and abs(e["offset"] - offset) <= 0.5*width
+                                           and profile in (None, name) for offset, width, name in on)
 
     def _width(self, demod):
         """`_channel`, worked out once a kind of demod (it reads the profile's file; this is asked every block)"""

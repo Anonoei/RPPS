@@ -175,7 +175,8 @@ class monitor: # rpps.analysis.monitor
     STOP = 0.5         # Seconds a radio's receivers (and an interrupted file's) have to finish when the monitor closes
     NICE = 10          # A radio's identify and trial processes: how far below the stream they run (os.nice)
     PACE = 2.0         # A radio: seconds between checks that the host keeps up
-    BEHIND = 2         # Checks in a row with a receiver dropping samples before a signal is pruned
+    BEHIND = 5         # Checks in a row with a receiver losing LOSS of the stream before a signal is pruned
+    LOSS = 0.1         # ... that much of it: less, and receiving one signal fewer would lose more than it saves
     RESUME = 30.0      # Seconds keeping up before a pruned signal is let back (doubled when that proves too many)
     SKIRT = 3.0        # A box holding one on its centre and at most this many times as wide is that one's skirt
     CENTRED = 0.1      # Of the narrower's width: how far apart two centres are for that
