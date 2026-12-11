@@ -136,9 +136,9 @@ class signalfile: # rpps.analysis.signalfile (a stream followed)
     EXTENT = 0.05  # How far a signal's offset and width move towards each box of it
 
 class monitor: # rpps.analysis.monitor
-    SPECTRUM_EVERY = 0.5  # Seconds of the stream between the spectrum's rows (spectrum.jsonl)
+    SPECTRUM_EVERY = 0.1  # Seconds of the stream between the spectrum's rows (spectrum.jsonl)
     SPECTRUM_BINS = 1024  # ... a row's bins at most
-    SPECTRUM_ROWS = 600   # ... and rows kept (5 min of them)
+    SPECTRUM_ROWS = 600   # ... and rows kept (a minute of them)
     NFFT = 4096        # The survey's FFT, at least: a wide capture has more (BIN_HZ)
     BIN_HZ = 2000.0    # The widest bin of the survey [Hz]: at 16 MS/s a 4096-point FFT has 3.9 kHz bins, a 9 kHz signal is 2 of them and its box
                        # comes out 20 kHz wide (identification then fails); 8192 points read it as 12 kHz and name it
@@ -179,6 +179,10 @@ class monitor: # rpps.analysis.monitor
     LOSS = 0.1         # ... that much of it: less, and receiving one signal fewer would lose more than it saves
     RESUME = 30.0      # Seconds keeping up before a pruned signal is let back (doubled when that proves too many)
     SKIRT = 3.0        # A box holding one on its centre and at most this many times as wide is that one's skirt
+    CLICK_SPAN = 0.9   # Bursty boxes spanning this much of the sample rate, end to end,
+    CLICK_FILL = 0.5   # ... this much of it theirs,
+    CLICK_DB = 10.0    # ... each under this [dB, in its band]
+    CLICK_ALIKE = 4.0  # ... and as strong as each other to this [dB], on at the same times: a click, not signals
     CENTRED = 0.1      # Of the narrower's width: how far apart two centres are for that
     KEEP_SAMPLES = 1 << 22 # keep: the most of a signal's channel written for it, the newest (32 MB)
     KEEP_SIGNALS = 500 # ... and the signals written for, the first ones (a long run over Wi-Fi makes thousands)
@@ -294,6 +298,17 @@ class read: # rpps.analysis.spectrum.boxes.read
     LINE_BINS = 8      # a line is this wide or less [bins: 12 kHz at capture.BIN_HZ]; a median over twice as many takes
                        # them out of what is read (narrower leaves more fragments)
     LINE_HELD = 0.98   # of a narrow box's power in LINE_BINS adjacent bins: a line (a tone holds 0.999 and more)
+    JOIN_TIME = 0.8    # boxes on at the same times (this much of the shorter one's inside the other's) are pieces of one
+                       # keyed signal (join.join_keyed),
+    JOIN_LONGER = 2.0  # ... the longer on-time at most this x the shorter,
+    JOIN_GAP = 1.2     # ... no further apart than this x the widest of them,
+    JOIN_FILL = 0.5    # ... covering this much of what they span,
+    JOIN_SNR = 6.0     # ... the strongest of them at least this [dB, in its band],
+    JOIN_HZ = 150e3    # ... and together no wider than this [Hz]: the tones of a narrow keyed radio, not carriers
+    SIDE_DB = 12.0     # a box this far under a burst beside it [dB, each in its band], on when it is, is its sidelobe,
+    SIDE_GAP = 0.2     # ... no further from it, or from its other sidelobes, than this x the burst's width,
+    SIDE_WIDE = 1.5    # ... no wider than this x it,
+    SIDE_LONGER = 3.0  # ... and on only while it is, as timed this much longer than it at most (weak ones are timed coarsely)
     MIN_SNR = -3.0     # [dB, in its band] the detector passed it at its width: under this is no signal anyway (3 dB dropped
                        # 49 right boxes 1-3 dB over the floor, 1 MHz wide, for no fewer false ones)
     # One spread signal (DSSS: 802.11b, 802.15.4) reads as things side by side split at its spectrum's nulls; it is a

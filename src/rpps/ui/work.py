@@ -91,8 +91,14 @@ def _radio(m):
     if not device or device.startswith("-"):
         raise ValueError("a device: a driver or target such as hackrf or sim")
     gain = str(m.get("gain") or "").strip()
-    _said(gain, "gain", _units().parse_gain) # (checked: the device and `rpps monitor` take the text)
-    return {"device": device, "fs": rate(m.get("fs")), "cf": frequency(m.get("cf")), "gain": gain or None, "fmt": None}
+    from ..source.source import parse_gain
+    _units()
+    _said(gain, "gain", parse_gain) # (checked: the device and `rpps monitor` take the text)
+    lo = str(m.get("lo") or "").strip()
+    if lo not in ("", "auto"):
+        raise ValueError("DC leakage: auto, or left where it is")
+    return {"device": device, "fs": rate(m.get("fs")), "cf": frequency(m.get("cf")), "gain": gain or None,
+            "lo_offset": lo or None, "fmt": None}
 
 def _raw(scheme):
     """What reads a browser's raw I/Q stream of `scheme`"""
@@ -109,7 +115,7 @@ def _raw(scheme):
             raise ValueError(f"samples: one of {', '.join(tcpiq.FORMATS)}")
         if (fs := rate(m.get("fs"))) is None:
             raise ValueError("sample rate: the sender's, which raw I/Q does not say")
-        return {"device": device, "fs": fs, "cf": frequency(m.get("cf")), "gain": None, "fmt": fmt}
+        return {"device": device, "fs": fs, "cf": frequency(m.get("cf")), "gain": None, "lo_offset": None, "fmt": fmt}
     return of
 
 _STREAMS = {Via.RADIO: _radio, Via.TCP: _raw("tcpiq"), Via.UDP: _raw("udpiq")}
@@ -117,13 +123,13 @@ _STREAMS = {Via.RADIO: _radio, Via.TCP: _raw("tcpiq"), Via.UDP: _raw("udpiq")}
 def stream(m):
     """A browser's stream (its frequency and rate as text with units): {"device" (a pysdrlib target), "fs", "cf" [Hz]
     (None: as the stream has it), "gain" (0-1,
-    "30dB", "auto" or None), "fmt" (a raw stream's samples, else None)}"""
+    "30dB", "auto" or None), "lo_offset" ("auto" or None; sent as "lo"), "fmt" (a raw stream's samples, else None)}"""
     return _STREAMS[Via(m.get("via") or Via.RADIO)](m)
 
 def device(s):
     """The source of a `stream`"""
     from ..source import Device
-    return Device(s["device"], cf=s["cf"], Fs=s["fs"], rx_gain=s["gain"],
+    return Device(s["device"], cf=s["cf"], Fs=s["fs"], rx_gain=s["gain"], lo_offset=s["lo_offset"],
                   **({} if s["fmt"] is None else {"sample_format": s["fmt"]}))
 
 class Finder:

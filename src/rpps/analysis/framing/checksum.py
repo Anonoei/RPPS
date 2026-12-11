@@ -156,23 +156,72 @@ class _Search:
             self.rank = rank
             self.best = ChecksumFit(constant=int(values[i]), hits=hits, frames=len(K), log10_chance=float(lc), **kw)
 
+def _table(frames, tail, width, unit, phase, order):
+    """The frames whose field starts `phase` bits past a whole number of units: (their units from bit `phase` to the
+    field, left aligned and zero after: (rows, units); how many each holds; their fields)"""
+    rows = [f for f in frames if (len(f) - tail - width - phase) % unit == 0]
+    n = np.array([(len(f) - tail - width - phase)//unit for f in rows], dtype=np.int64)
+    U = np.zeros((len(rows), int(n.max(initial=0))), np.int64)
+    for i, f in enumerate(rows):
+        U[i, :n[i]] = _units(f[None, phase:phase + n[i]*unit], unit, order)[0]
+    if not rows:
+        return U, n, n
+    fields = np.array([f[len(f) - tail - width:len(f) - tail] for f in rows])
+    return U, n, _field(fields, order)
+
+def _after(U, op=np.add):
+    """Each row's `op` over its units from every unit to its end"""
+    return op.accumulate(U[:, ::-1], axis=1)[:, ::-1]
+
+def _values(algorithm, U, n):
+    """`_value` of each row of a `_table` from every unit on: (rows, starts)"""
+    if algorithm == "xor8":
+        return _after(U, np.bitwise_xor)
+    total = _after(U)
+    if algorithm in ("sum8", "nibblesum8"):
+        return total & 0xFF
+    if algorithm == "nibblesum4":
+        return total & 0xF
+    if algorithm == "sum16":
+        return total & 0xFFFF
+    j = np.arange(U.shape[1])
+    if algorithm.startswith("fletcher16"):
+        m = 256 if algorithm.endswith("256") else 255
+        return (((n[:, None]*total - _after(U*j)) % m) << 8) | (total % m)
+    even = _after(U*(1 - j % 2)) # internet16: the high bytes are the units an even number after the start
+    high = np.where(j % 2 == 0, even, total - even)
+    s = 256*high + (total - high)
+    return ~np.where(s > 0, (s - 1) % 0xFFFF + 1, 0) & 0xFFFF
+
 def _sums(S):
-    lengths = sorted({len(f) for f in S.F})
+    shortest = min(len(f) for f in S.F)
     for tail in range(settings.checksum.TAILS):
+        tables = {} # (units laid out once for the algorithms that share them)
         for name, width, unit, relations in _SUMS:
-            for start in range(0, max(0, lengths[0] - tail - width - 2*unit + 1)):
-                groups = [np.array([f for f in S.F if len(f) == L]) for L in lengths
-                          if (L - tail - width - start) % unit == 0]
-                if sum(len(g) for g in groups) < 3:
-                    continue
-                for order in ("msb", "lsb"):
-                    value = np.concatenate([_value(name, _units(g[:, start:g.shape[1] - tail - width], unit, order))
-                                            for g in groups])
-                    field = np.concatenate([_field(g[:, g.shape[1] - tail - width:g.shape[1] - tail], order)
-                                            for g in groups])
-                    for relation in relations:
-                        S.consider(_relate(field, value, relation, width), algorithm=name, width=width,
-                                   start=start, tail=tail, order=order, relation=relation)
+            last = shortest - tail - width - 2*unit # the latest start
+            found = {} # {(start, order, relation): K}, for the starts at which enough frames agree to be looked at
+            for phase in range(min(unit, last + 1)):
+                for o, order in enumerate(("msb", "lsb")):
+                    key = (width, unit, phase, order)
+                    if key not in tables:
+                        tables[key] = _table(S.F, tail, width, unit, phase, order)
+                    U, n, field = tables[key]
+                    rows = len(n)
+                    if rows < 3:
+                        continue
+                    value = _values(name, U, n)[:, :(last - phase)//unit + 1]
+                    for r, relation in enumerate(relations):
+                        K = _relate(field[:, None], value, relation, width)
+                        mid = np.sort(K, axis=0)
+                        # (a value half the frames or more share is a middle one of them sorted)
+                        hits = np.maximum((K == mid[rows//2]).sum(axis=0), (K == mid[(rows - 1)//2]).sum(axis=0))
+                        good = hits >= max(3, (rows + 1)//2)
+                        S.tried += int(np.count_nonzero(~good))
+                        for k in np.flatnonzero(good):
+                            found[(phase + int(k)*unit, o, r)] = K[:, k]
+            for start, o, r in sorted(found):
+                S.consider(found[start, o, r], algorithm=name, width=width, start=start, tail=tail,
+                           order=("msb", "lsb")[o], relation=relations[r])
 
 def _digests(S, most=16, longest=256):
     """8-bit LFSR digests over the frames of the most common length: every generator and key at once"""

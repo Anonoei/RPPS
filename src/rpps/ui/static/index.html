@@ -22,10 +22,15 @@
     <span class="right muted" id="counts"></span>
 </div>
 <datalist id="radios"></datalist>
-<datalist id="rates"><option value="250k"><option value="1M"><option value="2.4M"><option value="4M"><option value="8M"><option value="10M"><option value="20M"></datalist>
 <div class="body" id="view-monitor" hidden>
     <div class="left">
-        <div class="groups">
+        <div class="toolbar">
+            <button type="button" id="fold" aria-expanded="true" aria-controls="setup" title="show or hide the source and runs">▾ Source</button>
+            <button id="start-run" form="run">Start</button>
+            <button type="button" id="halt" disabled>Stop</button>
+            <span id="folded" class="muted"></span>
+        </div>
+        <div class="groups" id="setup">
             <form id="run" class="group">
                 <h4>New run</h4>
                 <label class="stack">Of <select id="of">
@@ -37,8 +42,6 @@
                 <label class="stack" data-of="capture" hidden>Recording <select id="run-capture"></select></label>
                 <span data-of="file" class="muted" id="run-file" hidden></span>
                 <label title="also the blind tools where no definition fits (slower)"><input type="checkbox" id="blind"> blind</label>
-                <button id="start-run">Start</button>
-                <button type="button" id="halt" disabled>Stop</button>
             </form>
             <div class="group">
                 <h4>Show run</h4>
@@ -46,8 +49,21 @@
             </div>
         </div>
         <details id="log" hidden><summary class="muted"></summary><pre></pre></details>
-        <canvas id="spectrum" title="the spectrum now, its peaks faint; signals there are shaded: click one" hidden></canvas>
-        <canvas id="map" title="signals over frequency (across) and time (down, newest at the bottom): click one"></canvas>
+        <div class="toolbar" id="spectrum-bar" hidden>
+            <label title="the highest each frequency has been"><input type="checkbox" id="hold-max"> max hold</label>
+            <label title="the lowest each frequency has been"><input type="checkbox" id="hold-min"> min hold</label>
+            <label title="signals boxed on the spectrum"><input type="checkbox" id="boxes" checked> boxes</label>
+            <label title="boxes of signals that are gone stay, dashed"><input type="checkbox" id="hold-boxes"> box hold</label>
+            <button type="button" id="hold-clear" title="begin the max and min holds again, and drop the held boxes">Clear holds</button>
+            <label title="the most time the waterfall shows: up to it the rows grow thinner, past it they roll off the foot">Waterfall <select id="span">
+                <option value="10">10 s</option>
+                <option value="20">20 s</option>
+                <option value="30" selected>30 s</option>
+                <option value="60">60 s</option>
+            </select></label>
+        </div>
+        <canvas id="spectrum" title="the spectrum now, its peaks faint; signals are boxed: click one" hidden></canvas>
+        <canvas id="map" title="signals over frequency (across) and time (down, newest at the top): click one"></canvas>
         <div class="toolbar">
             <label>Show <select id="show">
                 <option value="all">all</option>
@@ -73,6 +89,10 @@
         <div id="history">
             <button id="undo" title="take the last change back (Ctrl+Z)">↶ Undo</button>
             <button id="redo" title="make it again (Ctrl+Shift+Z)">↷ Redo</button>
+        </div>
+        <div id="restore" hidden>
+            <span id="restore-what"></span>
+            <div class="actions"><button type="button" id="restore-go">Restore</button> <button type="button" id="restore-no">Dismiss</button></div>
         </div>
         <div id="chain">
             <div id="sourcebox" hidden>

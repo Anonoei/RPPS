@@ -55,8 +55,10 @@ _hold = _quantity(lambda u: u.Quantity("a time such as 2 or 500ms, -1 for good",
                                        suffixes=u.parse_time.suffixes)) # (negative allowed)
 
 def _gain(text):
-    """--gain: a fraction 0-1, "auto" or decibels ("30dB"), as pysdrlib.units.parse_gain reads it"""
-    return _units().parse_gain(text)
+    """--gain, as rpps.source.source.parse_gain reads it: a fraction 0-1, decibels ("30dB"), "auto", or a mode kept"""
+    from rpps.source.source import parse_gain
+    _units() # (pysdrlib missing: said as for the others)
+    return parse_gain(text)
 
 def _show(title, groups, width):
     """Print a title, then one wrapped, aligned line per group"""
@@ -115,13 +117,22 @@ def _capture_args(p, optional=False, radio=False):
     if radio:
         _radio_args(p, "read a radio instead")
 
-def _radio_args(p, what, gain="receive gain, a fraction 0-1 of its range, decibels (30dB) or auto"):
-    """--device and pysdrlib's options that choose the radio (--remote, --serial, --label, --init, --arg), and --gain"""
+def _lo(text):
+    """--lo-offset: "auto", or a frequency"""
+    return "auto" if text == "auto" else _hz(text)
+
+def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibels (30dB), auto or auto-snr (set once), or track, track-snr or agc (kept adjusting)", receive=True):
+    """--device and pysdrlib's options that choose the radio (--remote, --serial, --label, --init, --arg), and --gain;
+    receive: --lo-offset too"""
     from pysdrlib import options
     options.add_device_args(p, flag="--device", help=f"{what}: a pysdrlib driver or target (hackrf, hackrf@SERIAL, "
                             "HOST/DRIVER, HOST/: the server picks), tcpiq://HOST:PORT (a sender of raw I/Q to connect "
                             "to), tcpiq://:PORT (listen for one) or udpiq://:PORT (datagrams)")
     p.add_argument("--gain", type=_gain, default=None, help=f"--device: {gain}")
+    if receive:
+        p.add_argument("--lo-offset", type=_lo, default=None, help="--device: tune the LO this far off (Hz, or auto) "
+                       "and shift back in software, so the radio's DC leakage is outside the band; it must have room "
+                       "to run faster")
 
 def _radio(args, want=None):
     """The radio --device and pysdrlib's options name, opened (`pysdrlib.options.request`); --fmt: a stream's sample
@@ -166,7 +177,8 @@ def _device(rp, args, **kw):
     cf = args.cf or None # (not given: where the radio or stream is, as one published in shared memory has its own)
     try:
         want = {"rate": args.fs, **({} if cf is None else {"freq": cf})}
-        src = rp.source.Device(_radio(args, want), cf=cf, Fs=args.fs, rx_gain=args.gain, **kw)
+        src = rp.source.Device(_radio(args, want), cf=cf, Fs=args.fs, rx_gain=args.gain,
+                               lo_offset=getattr(args, "lo_offset", None), **kw)
     except (OSError, err.NoDevice, err.Busy, err.NotSupported, err.InvalidValue, err.RemoteError) as e:
         raise ValueError(f"{args.device}: {e}") from None
     if pysdrlib.targets.is_stream(args.device) and pysdrlib.targets.parse_stream(args.device)[1].get("listen"):

@@ -6,11 +6,6 @@ what to use instead.
 
 ## 0.11.0 (Unreleased)
 
-### Breaking
-
-- `header/ieee80211b_plcp`: the payload is the PSDU less its FCS. Transmitting appends the CRC-32 (LENGTH counts it);
-  receiving takes it off and drops frames that fail.
-
 ### FFT
 
 - `rpps.math.fft` runs on pysdrlib's FFT in place of its own kernel (bit-identical on the powers of two it had, and as
@@ -29,6 +24,28 @@ what to use instead.
   New `hold`: windows agreeing after which the alignment stays.
 - `ieee80211b/long` and `header/ieee80211b_plcp` check the PSDU's CRC-32: a frame is good, and given out, only when it
   passes. New `rpps.sync.spread.despread_power`.
+
+### Radio gain
+- `rp.source.Device(lo_offset=)`, `--lo-offset` and the page's **DC leakage**: the LO off the frequency, so the radio's
+  DC spike is outside the band (pysdrlib's `set_rx_lo_offset`).
+- `auto` (`rp.source.Device(rx_gain="auto")`, `--gain auto`) searches over a tenth of a second a step, so bursts are seen,
+  and sets 6 dB under the highest gain that doesn't clip (`rp.source.settings.source`). `track` and `track-snr` search
+  the same way.
+- `rpps serve` starts a radio on `auto`.
+- A gain changed while receiving (`track`, `track-snr`) is noted at `meta.stream.gain_at`, and `rpps monitor` and
+  `survey --watch` start their noise floor again there: the step could read as a signal over the whole band.
+
+### Fewer false boxes
+- A survey (`find`, `Finder`, `rpps monitor`, the page) makes one box of the pieces of a narrow keyed signal: a burst of
+  unshaped FSK read as its tones, what is between them and its skirts. Boxes are joined only where they are on at the
+  same times, side by side and under 150 kHz together (`rp.analysis.settings.read.JOIN_*`).
+- A streaming survey (`Finder`) reads a bursty signal's SNR from the frames it is on at every step; between readings it
+  could be off by 10 dB.
+- A strong burst's sidelobes (12 dB and more under it, beside it, on when it is) are not boxed as signals of their own.
+- `rpps monitor --keep` also keeps the samples of a bursty signal it never gets to identify, so it can be opened in the
+  workbench.
+- `rpps monitor` leaves out clicks: weak bursts boxed over nearly the whole band, whole or as what is left either side of
+  a signal (`rp.analysis.settings.monitor.CLICK_*`).
 
 ### Monitor: one id a signal, fixed channels at once
 - `rpps monitor` gives a signal one id for the run: boxes are matched by how their bands overlap, a box inside a
@@ -114,7 +131,7 @@ what to use instead.
   are estimated window by window and subtracted, leaving the signal around them.
 - `identify.signals` reads a signal with a strong tone on it: where no modulation was read and a line stands in its
   band, it is read again with the tones cancelled (a QPSK with a tone 3 dB under it read as 16QAM, with no steps). The
-  steps it gives cancel them too.
+  steps it gives cancel them too. A signal read as bursts is not read again.
 - Fixed: after a box is cut out, searches keep to the signals centred in its band; they took the neighbours, still
   in the samples, for the signal picked. `analysis.burst.keyed` takes a `region`.
 - Fixed: a divide-by-zero warning from burst gating on captures that hold exact zeros.
@@ -151,10 +168,18 @@ what to use instead.
 - `rpps monitor --keep`: each signal's own samples, `<out>/captures/<id>.sigmf`.
 - `rpps monitor --spectrum`: the stream's spectrum as it goes, `<out>/spectrum.jsonl` (`analysis.monitor.spectrum`; a
   file that stays small). `analysis.spectrum.boxes.Finder.spectrum()` gives the mean and peak it holds.
-- Monitor page: the live spectrum, signals shaded on it, above a waterfall with each signal outlined.
-- Workbench streams: frequency and rate are typed with units (`433.92M`, `2.4 MS/s`, pysdrlib's `units`), gain is
-  automatic, the radio's own or a slider; the plots show absolute frequencies and a double-click on a live spectrum or
+- Monitor page: the source and runs fold away.
+- Monitor page: the waterfall says how much time it shows, and rolls at the span chosen (10 to 60 s).
+- Monitor page: the live spectrum, about ten times a second, signals boxed on it, with max hold, min hold and box
+  hold, above a waterfall with each signal outlined.
+- Workbench streams: frequency and rate are typed with units (`433.92M`, `2.4 MS/s`, pysdrlib's `units`), gain is a
+  slider, decibels, the radio's own or any of pysdrlib's automatic ones; the plots show absolute frequencies and a double-click on a live spectrum or
   waterfall tunes there.
+- `rp.source.Device(rx_gain=)` and `--gain` also take `track`, `track-snr` and `agc`: gains kept adjusting
+  (`set_rx_gain_mode`); `auto-snr` is named beside `auto`.
+- The page's address keeps its view and settings: a reload or bookmark comes back to the view, run, signal, stream
+  settings, layout and source tab; a recording and the steps on it are offered back with **Restore**. Nothing is started
+  by opening a link.
 - With `rpps serve` gone the page can still be looked through: what was seen stays, what needs the server is greyed.
 - `rpps monitor` ends in order on SIGTERM (a service manager, `docker stop`) as on Ctrl-C.
 - `rp.source.Device.record(path, seconds)`: a stretch of a radio into a recording, giving up on one that is silent.
@@ -242,6 +267,8 @@ what to use instead.
   longer runs short at high SNR.
 
 ### Breaking
+- `header/ieee80211b_plcp`: the payload is the PSDU less its FCS. Transmitting appends the CRC-32 (LENGTH counts it);
+  receiving takes it off and drops frames that fail.
 - Tags are a tree. Renamed: `bluetooth` is `bluetooth-classic`, `dect` is `dect-classic`, `p25` is `p25-phase1` (and now the umbrella of both
   phases); gone: `3gpp-umts` (`umts`), `3gpp2` (`cdma2000`), `imbe` (`p25-phase1`), `tcp-ip` (`ppp`), and `v.35` and `milstd188110`, which one
   definition carried each (untagged, so a narrowed blind search always tries them). `ls --tags` prints the tree.

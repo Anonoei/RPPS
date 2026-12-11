@@ -9,6 +9,7 @@ import numpy as np
 from ... import _memory
 from .. import settings
 from ..signalfile import SignalFile
+from ..spectrum.boxes.join import together
 from .backlog import Backlog
 from .ask import Identifier
 from .receive import Receivers
@@ -20,6 +21,22 @@ def _skirt(box, other):
     s = settings.monitor
     return box is not other and other.width < box.width <= s.SKIRT*other.width \
         and abs(box.mid - other.mid) <= s.CENTRED*other.width
+
+def _clicks(boxes, Fs):
+    """The boxes that are clicks, not signals (a spike a few samples long, a switch, ignition noise: power spread over all
+    the receiver passes): there only in bursts, weak, and over nearly the whole band, as one box or as several on at the
+    same times and as strong (what is left of a click either side of a signal)"""
+    s = settings.monitor
+    weak = [b for b in boxes if getattr(b, "bursts", None) and b.snr < s.CLICK_DB]
+    out = []
+    for w in weak:
+        if any(w is b for b in out):
+            continue
+        group = [b for b in weak if abs(b.snr - w.snr) <= s.CLICK_ALIKE and together(w.bursts, b.bursts)]
+        if max(b.hi for b in group) - min(b.lo for b in group) >= s.CLICK_SPAN*Fs \
+                and sum(b.width for b in group) >= s.CLICK_FILL*Fs:
+            out += [b for b in group if not any(b is o for o in out)]
+    return out
 
 def survey_nfft(Fs):
     """The FFT size of a live survey of a stream at `Fs`: `settings.monitor.NFFT`, or more where the bins would be wider than BIN_HZ,
@@ -89,6 +106,8 @@ class Monitor:
         self._updated = -np.inf # where the survey was last looked at
         self._unseen = []       # blocks the survey has not had
         self._unseen_n, self._skipped = 0, False
+        self._regained = False  # (`regain`)
+        self._framed = 0        # the survey's frames at the spectrum's last row
         self._pending = None    # the survey being made in its thread
         self._thread = ThreadPoolExecutor(1, "rpps-survey") # (the survey is made apart from the stream, at any rate; a file's is waited for)
         self._save()
@@ -126,6 +145,11 @@ class Monitor:
             self._save()
         return found
 
+    def regain(self):
+        """The radio's gain changed here: the survey starts its floor again with the samples fed from now on (those
+        before are at another level, which reads as a signal over the whole band)"""
+        self._unseen, self._unseen_n, self._skipped, self._regained = [], 0, False, True
+
     def _survey(self):
         """Take up a survey that has finished, and start one when it is time -> whether the file was looked at. A live wide
         stream's survey runs in a thread of its own (the stream is not stood still for it); a file's is waited for"""
@@ -138,6 +162,9 @@ class Monitor:
             seen = seen[-self._need:]
             self.finder.gap()
         self._unseen, self._unseen_n, self._skipped = [], 0, False
+        if self._regained: # (here, no step is running)
+            self.finder.refloor()
+            self._regained = False
         self._pending, self._updated = self._thread.submit(self.finder.step, seen), self.position
         if not self.live: # (a file: what the survey finds does not depend on how fast the machine is)
             return self._survey_done() or looked
@@ -207,10 +234,13 @@ class Monitor:
         now, s = self.position, settings.monitor
         if self._spectrum is not None and now - self._drawn >= s.SPECTRUM_EVERY*self.Fs:
             self._drawn = now
-            self._spectrum.add(now/self.Fs, *self.finder.spectrum(s.SPECTRUM_BINS))
+            # (a row is of the frames since the last one: a waterfall of them is not smeared over the survey's window)
+            self._spectrum.add(now/self.Fs, *self.finder.spectrum(s.SPECTRUM_BINS, last=self.finder.made - self._framed))
+            self._framed = self.finder.made
         remember = max(s.REMEMBER, self.hold)*self.Fs
         keep = {k for k, t in self.tracks.items() if t.seen is not None and now - t.seen <= remember}
-        boxes = [b for b in sv if not (b.holds and any(_skirt(b, o) for o in sv))]
+        clicks = {id(b) for b in _clicks(sv, self.Fs)}
+        boxes = [b for b in sv if not (id(b) in clicks or b.holds and any(_skirt(b, o) for o in sv))]
         self.file.update(boxes, near=True, keep=keep) # (one back after a while has its id)
         for key in self.file.found:
             self.tracks[key].seen = now

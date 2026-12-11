@@ -214,10 +214,11 @@ class _Reading:
 
     def untoned(self, k, p):
         """Signal k read again without the strongest line in its band, where no modulation was read in it (_tone): the
-        reading that gives one, whose chain then stands for the signal, else p"""
+        reading that gives one, whose chain then stands for the signal, else p. Bursts are not read again: cancelling a
+        tone leaves them bursts, and their code search is the long part"""
         ch = self.chains[k]
         linear = lambda q: q.ofdm is None and q.symbol_steps()[0] is not None # (the retry is for a modulation of one carrier)
-        if ch.dead or p.fsk or p.solved or p.profile_name or self.spent(ch) or linear(p):
+        if ch.dead or p.fsk or p.bursts or p.solved or p.profile_name or self.spent(ch) or linear(p):
             return p
         x, width = ch.samples(), getattr(ch.sig, "width", None)
         if not width or (freq := _tone.find(x, ch.ch.Fs, width)) is None:

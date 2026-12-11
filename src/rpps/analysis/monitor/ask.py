@@ -103,6 +103,7 @@ class Identifier:
         self.known = [] # demods (but their offset) whose receivers have given something good
         self.keep = keep
         self.kept = {}  # id: what its entry says of the samples written ({"file", "offset": the channel's centre})
+        self._cutting = set() # ids whose samples are being cut only to be kept (`_keep_unasked`)
         if keep is not None:
             keep.mkdir(parents=True, exist_ok=True)
         self.channels = list(channels) # [(profile, offset, width)]: the fixed carriers the stream holds
@@ -217,6 +218,7 @@ class Identifier:
         """Try and identify what is present without a demod, as processes are free (a trial at a time). backlog: the
         monitor's; entry(id): the file's; settled False: however briefly it has been there; covered(entry): whether it is a
         piece of what a receiver has"""
+        self._keep_unasked(position, backlog, entry)
         want = {} # id: the demods to try on it
         for key, track in self.tracks.here():
             e = entry(key)
@@ -275,6 +277,31 @@ class Identifier:
             else:
                 track.job = items[-1][3]
         self.cutter.submit(self._send, items, backlog.pieces(start))
+
+    def _keep_unasked(self, position, backlog, entry):
+        """A signal identify is not asked about (a bursty one, found in too few looks) has its samples kept all the same,
+        cut once, at a look that finds it"""
+        if self.keep is None:
+            return
+        todo = {} # id: its (offset, width)
+        for key, track in self.tracks.here():
+            e = entry(key)
+            if e is None or e.get("capture") or e.get("skip"):
+                continue
+            if key in self.kept:
+                self._held(key, e)
+            elif key not in self._cutting and track.job is None and track.trial is None and track.looks \
+                    and track.looks[-1][1] and position - track.since >= self.capture*self.Fs and not self._present(track) \
+                    and len(self.kept) + len(self._cutting) < settings.monitor.KEEP_SIGNALS:
+                todo[key] = (e["offset"], e["width"])
+        start = max(position - int(self.capture*self.Fs), 0)
+        if todo and backlog.count(start) >= settings.monitor.LEAST:
+            self._cutting.update(todo)
+            self.cutter.submit(self._cut_to_keep, todo, backlog.pieces(start))
+
+    def _cut_to_keep(self, todo, blocks):
+        for key, (Fs, y) in narrow(self.Fs, blocks, todo).items():
+            self._keep(key, y, Fs, self.cf + todo[key][0], todo[key][0])
 
     def _send(self, items, blocks):
         """Send each of the items (id, the demods to try, its entry, its future) to a process: its own channel of the blocks"""

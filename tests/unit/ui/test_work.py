@@ -169,13 +169,16 @@ def test_a_run_started_stopped_and_a_signal_taken(tmp_path):
     asyncio.run(run())
 
 def test_a_stream_is_read_and_checked():
-    plain = {"device": "sim", "fs": None, "cf": None, "gain": None, "fmt": None}
+    plain = {"device": "sim", "fs": None, "cf": None, "gain": None, "lo_offset": None, "fmt": None}
     assert stream({"device": "sim", "fs": "", "cf": "", "gain": ""}) == plain
     assert stream({"via": "radio", "device": "sim", "fs": "1e6"}) == {**plain, "fs": 1e6}
     # as written, with units (pysdrlib.units)
     said = stream({"device": "sim", "fs": "2.4 MS/s", "cf": "433.92M", "gain": "30dB"})
     assert said == {**plain, "fs": 2.4e6, "cf": 433.92e6, "gain": "30dB"}
     assert stream({"device": "sim", "fs": "250k", "cf": "1.09 GHz", "gain": "0.5"})["cf"] == 1.09e9
+    for gain in ("auto", "auto-snr", "track", "track-snr", "agc"):
+        assert stream({"device": "sim", "gain": gain})["gain"] == gain
+    assert stream({"device": "sim", "lo": "auto"})["lo_offset"] == "auto"
     with pytest.raises(ValueError, match="433.92M"): # (the unit left off)
         stream({"device": "sim", "cf": "433.92"})
     assert stream({"via": "tcp", "port": "1234", "fs": 1e6}) == {**plain, "device": "tcpiq://:1234", "fs": 1e6, "fmt": "cf32"}

@@ -135,8 +135,14 @@ def test_over_the_socket_a_file_is_sent_and_taken_apart(rs_file, tmp_path):
             assert (await read())["type"] == "error"
             await say(type="add", step={"code": "line", "name": "invert"})
             assert (await read())["layers"][1]["step"] == {"code": "line", "name": "invert"}
-            await say(type="add", step={"code": "line", "name": "nrzi"})
-            assert len((await read())["layers"]) == 3
+            await say(type="remove", step=0)
+            await read()
+            # several at once, as an address's Restore sends them: none of them when one is refused
+            invert, nrzi = {"code": "line", "name": "invert"}, {"code": "line", "name": "nrzi"}
+            await say(type="add", steps=[invert, {"code": "class", "class": "os.system"}])
+            assert (await read())["type"] == "error"
+            await say(type="add", steps=[invert, nrzi])
+            assert [l["step"] for l in (await read())["layers"][1:]] == [invert, nrzi]
             await say(type="move", step=1, to=0)
             assert (await read())["layers"][1]["step"]["name"] == "nrzi"
             await say(type="search")

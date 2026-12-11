@@ -16,16 +16,23 @@ rpps monitor --device hackrf --cf 2414M --fs 20M --out run/     # in one shell
 rpps serve run/                                                 # in another
 ```
 
-Open the address it prints. The page has:
+Open the address it prints. **▾ Source** folds the source and runs away, leaving Start and Stop. The page has:
 
-- the **spectrum** now (mean, and peaks faint), the signals there shaded on it. It needs `rpps monitor --spectrum`,
-  which a run started from the page has;
-- a **map** of the signals, frequency across and time down, the newest at the bottom: green received, blue identified,
-  grey not (yet). With a spectrum it is a waterfall of the newest few minutes, each signal outlined;
+- the **spectrum** now (mean, and peaks faint), about ten times a second, the signals there boxed and numbered on it.
+  It needs `rpps monitor --spectrum`, which a run started from the page has. **max hold** and **min hold** keep the
+  highest and lowest each frequency has been, **box hold** keeps the boxes of signals now gone (dashed), and
+  ticking max or min hold begins it again, and **Clear holds** begins both and drops the held boxes;
+- a **map** of the signals, frequency across and time down, the newest at the top: green received, blue identified,
+  grey not (yet). With a spectrum it is a waterfall, its times marked down the left, each signal outlined: it grows to the **Waterfall**
+  span chosen (30 s unless you say, up to a minute) and then rolls;
 - a **table**, those received first, with what each is (or why it is unknown) and its message counts;
 - for the signal chosen, its **messages** as they come, a click showing all of one (red: its check failed).
 
 It only reads the folder, so it can be a copy from another machine.
+
+**Coming back.** The address keeps the view and its settings (`?view=monitor&run=...&signal=3`, a stream's `device`,
+`cf`, `rate`, `gain`), so a reload or a bookmark shows them again. Opening a link starts nothing: no radio, no run. In
+the workbench the recording and the steps on it are kept too, and offered back with **Restore**.
 
 **Running one from the page.** Above the map, under **New run**, choose what to monitor (a stream, a recording made here, or the file open
 in the workbench), then **Start**. It runs as `rpps monitor` in a process of its own, into `--work` (default
@@ -66,7 +73,26 @@ at a time, from the start of the file until you pick another part (below); of bi
 - **UDP I/Q**: raw samples in datagrams sent to a port.
 
 Frequency and sample rate are written with their units: `433.92M`, `1.09 GHz`, `250k`, `2.4 MS/s`. Left empty they are
-the radio's own. Gain is the radio's own, **automatic**, or a level you slide. Press Enter to watch.
+the radio's own. Any sample rate will do: pysdrlib's DDC makes those the radio has not. Press Enter to watch.
+
+**Gain** is yours to choose; a radio picked from the page starts on `auto`. `rpps monitor --gain` takes the same words.
+
+| gain | what it does | use it when |
+|---|---|---|
+| `auto` | searched once at the start (a tenth of a second a step), set 6 dB under the highest that doesn't clip | signals come and go |
+| `auto-snr` | searched once: the least gain with the best SNR | one steady band, weak signals |
+| `track`, `track-snr` | the same two, headroom and all, searched again on a retune, on clipping and when the noise floor moves | the band changes over a long run |
+| `agc` | the radio's own loop (RTL-SDR, B210, bladeRF) | rarely: it moves with every burst |
+| a level, decibels | what you say | you know the right one |
+| as the radio has it | nothing | another program sets it |
+
+**DC leakage** (`--lo-offset auto`): a radio puts a spike, and a skirt round it, at the frequency it is tuned to, which
+reads as a signal there. **moved out** tunes the radio off to the side and shifts the samples back, so the spike falls
+outside what you see. The radio must have room to run faster (more USB and CPU): an RTL-SDR at 2.4 MS/s has none, and a
+radio on a server needs a server that can.
+
+A search skips a moment of the stream. With `track`, after one strong burst the gain stays low until the floor moves or
+you retune. When the gain does change, the monitor starts its noise floor again.
 
 Then:
 

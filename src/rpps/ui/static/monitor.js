@@ -5,16 +5,27 @@
 
 const ROWS = 300;      // rows drawn in the table
 const MESSAGES = 300;  // messages kept on the page
-const ROWS_HELD = 400; // rows of the spectrum
-const SPAN = [20, 70]; // dB the waterfall's colours span, at least and at most
+const ROWS_HELD = 600; // rows of the spectrum
+const TICKS = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800, 3600, 7200]; // seconds between the map's times
+const SLOW = 500;      // ms between the table's redraws while a run goes: the spectrum is drawn as it comes
+const SPAN = [20, 45]; // dB the waterfall's colours span, at least and at most (stronger is all one colour)
 const signals = new Map(); // id -> signal
 const spans = new Map();   // n -> span of presence
 const heard = new Map();   // id -> its messages as last had: shown at once when it is chosen again
 let rows = [];             // the spectrum's, oldest first: {time, mean, peak} (dB, from -Fs/2 up)
-let image = null;          // the waterfall of them, a pixel a bin and row; null: to be made
+const image = document.createElement("canvas"); // their waterfall, a pixel a bin and row, the newest at the bottom
+let drawn = null;          // what it was coloured with {floor, span}; null: to be made
+let fresh = 0;             // rows not yet in it
+let held = null;           // {max, min} of the spectrum since each was last begun
+const dropped = new Set(); // ids of signals gone whose held boxes were cleared
 const NOTHING = {folder: "", Fs: null, cf: 0, time: 0, ended: false, written: null};
 let monitor = NOTHING;
-let chosen = null, pending = false, detailed = ""; // detailed: what the detail shows, drawn again only when it changes
+let chosen = null, pending = false, slow = null, listed = 0, detailed = ""; // detailed: what the detail shows, drawn again only when it changes
+let runs = []; // the runs of the work folder
+// what the address (or a server come back) asks to be shown again, until it is
+const asked = shell.opened.query.view === "monitor" ? shell.opened.query : {};
+let wantRun = asked.run ?? null, wantSignal = asked.signal === undefined ? null : Number(asked.signal);
+let wantRecording = asked.recording ?? null;
 
 // the folder as it is (state: all of it, anew) and what came since (update)
 function folder(msg) {
@@ -22,23 +33,45 @@ function folder(msg) {
         signals.clear();
         spans.clear();
         rows = [];
-        image = null;
+        drawn = held = null;
+        dropped.clear();
         if (monitor.folder !== msg.monitor?.folder) { chosen = null; heard.clear(); unchosen(); }
     }
     monitor = msg.monitor ?? NOTHING;
     for (const s of msg.signals) signals.set(s.id, s);
     for (const s of msg.spans) spans.set(s.n, s);
     if (msg.spectrum?.length) {
-        rows = [...rows, ...msg.spectrum.map(powers)].slice(-ROWS_HELD);
-        image = null;
+        const came = msg.spectrum.map(powers);
+        rows = [...rows, ...came].slice(-ROWS_HELD);
+        fresh += came.length;
+        came.forEach(hold);
     }
-    redraw();
+    if (monitor.folder === wantRun) wantRun = null;
+    again();
+    redraw(msg.type === "state");
+}
+
+// the signal asked for, once its run is shown and has it
+function again() {
+    if (wantRun === null && wantSignal !== null && signals.has(wantSignal)) {
+        const id = wantSignal;
+        wantSignal = null;
+        choose(id);
+    }
 }
 
 // a row of the spectrum as sent (rpps.analysis.monitor.spectrum) -> its powers [dB]
 function powers({time, lo, hi, mean, peak}) {
     const dB = text => Float32Array.from(atob(text), c => lo + c.charCodeAt(0) * (hi - lo) / 255);
-    return {time, mean: dB(mean), peak: dB(peak)};
+    return {time, mean: dB(mean), peak: dB(peak), top: hi};
+}
+
+function hold({mean, peak}) {
+    if (held?.max.length !== peak.length) { held = {max: peak.slice(), min: mean.slice()}; return; }
+    for (let i = 0; i < peak.length; i++) {
+        held.max[i] = Math.max(held.max[i], peak[i]);
+        held.min[i] = Math.min(held.min[i], mean[i]);
+    }
 }
 
 function unchosen() {
@@ -63,10 +96,21 @@ const options = (select, names, first) => {
 function work(msg) {
     options($("captures"), msg.captures);
     options($("run-capture"), msg.captures);
+    document.dispatchEvent(new Event("captures")); // (the workbench's too: what it offers back may be one)
     $("no-captures").hidden = !!msg.captures.length;
     $("open-capture").disabled = !msg.captures.length;
     options($("runs"), msg.runs, msg.runs.length ? "choose…" : "none yet");
+    runs = msg.runs;
+    if (wantRecording !== null && msg.captures.includes(wantRecording)) {
+        $("run-capture").value = wantRecording;
+        wantRecording = null;
+    }
+    if (wantRun !== null && monitor.folder !== wantRun) {
+        if (runs.includes(wantRun)) shell.send({type: "run", name: wantRun});
+        else { $("note").textContent = `no run ${wantRun} here`; wantRun = wantSignal = null; }
+    } else wantRun = null;
     $("run-file").textContent = msg.file ?? "no file of samples is open";
+    chosen_source();
     $("start-run").disabled = !!msg.running;
     $("halt").disabled = !msg.running;
     const said = msg.log.length > 0;
@@ -89,10 +133,14 @@ const HEARD = {
 };
 const handle = msg => HEARD[msg.type]?.(msg);
 
-function redraw() {
+// the spectrum and map at the next frame; the rest too, at most every SLOW unless it was asked for now
+function redraw(now = true) {
+    const due = now ? 0 : Math.max(0, listed + SLOW - performance.now());
+    if (now) { clearTimeout(slow); slow = null; }
+    if (slow === null) slow = setTimeout(() => { slow = null; listed = performance.now(); header(); table(); detail(); }, due);
     if (pending) return;
     pending = true;
-    requestAnimationFrame(() => { pending = false; header(); table(); spectrum(); map(); detail(); });
+    requestAnimationFrame(() => { pending = false; spectrum(); map(); });
 }
 
 const received = s => s.folder !== null;
@@ -163,33 +211,36 @@ function frequencies(g, w, h, ratio) {
 
 const middle = values => Float32Array.from(values).sort()[values.length >> 1];
 
-// the spectrum as it is now: its mean and, faint, its peaks, the signals there now marked under them
+const boxed = () => [...signals.values()].filter(s => {
+    if (there(s)) dropped.delete(s.id); // (back: its box is held again when it next goes)
+    return s.offset !== null && (there(s) || $("hold-boxes").checked && !dropped.has(s.id));
+});
+
+// the spectrum as it is now: its mean and, faint, its peaks; the holds asked for; the signals boxed
 function spectrum() {
     const canvas = $("spectrum");
-    canvas.hidden = !rows.length || !monitor.Fs;
+    canvas.hidden = $("spectrum-bar").hidden = !rows.length || !monitor.Fs;
     if (canvas.hidden) return;
     const [g, w, h, ratio] = cleared(canvas);
     const {mean, peak} = rows.at(-1), foot = h - 16 * ratio;
-    const lo = middle(mean) - 8, hi = Math.max(lo + SPAN[0], ...rows.slice(-20).map(r => r.peak.reduce((a, b) => Math.max(a, b)))) + 4;
+    const most = $("hold-max").checked ? held.max : null, least = $("hold-min").checked ? held.min : null;
+    // (the scale in steps of 5 dB: it holds still while the numbers move)
+    const strongest = rows.slice(-50).reduce((a, r) => Math.max(a, r.top), most ? most.reduce((a, b) => Math.max(a, b)) : -Infinity);
+    const lo = 5 * Math.floor((middle(least ?? mean) - 6) / 5), hi = 5 * Math.ceil(Math.max(lo + SPAN[0], strongest + 3) / 5);
     const y = v => foot * (hi - v) / (hi - lo), paint = colours();
-    for (const s of signals.values()) {
-        if (!there(s) || s.offset === null) continue;
-        const wide = Math.max(2, s.width / monitor.Fs * w), left = (s.offset / monitor.Fs + 0.5) * w - wide / 2;
-        g.fillStyle = paint[kindOf(s)];
-        g.globalAlpha = s.id === chosen ? 0.45 : 0.18;
-        g.fillRect(left, 0, wide, foot);
-        g.globalAlpha = 1;
-    }
     g.fillStyle = colour("--text-muted");
     g.strokeStyle = colour("--border-muted");
-    for (let v = Math.ceil(lo / 10) * 10; v < hi; v += 10) {
+    const step = [10, 20, 50, 100].find(d => (hi - lo) / d <= 6) ?? 200; // (as many lines as can be read)
+    for (let v = Math.ceil(lo / step) * step; v < hi; v += step) {
         g.beginPath();
         g.moveTo(0, y(v));
         g.lineTo(w, y(v));
         g.stroke();
         g.fillText(`${v} dB`, 4 * ratio, y(v) - 2);
     }
-    for (const [values, alpha] of [[peak, 0.4], [mean, 1]]) {
+    const lines = [[peak, 0.35, "--info"], [mean, 1, "--info"], [most, 0.9, "--warning"], [least, 0.9, "--success"]];
+    for (const [values, alpha, name] of lines) {
+        if (!values) continue;
         // (a column of pixels shows the strongest bin in it)
         const cols = Math.min(w, values.length), top = new Float32Array(cols).fill(-Infinity);
         for (let i = 0; i < values.length; i++) {
@@ -197,59 +248,125 @@ function spectrum() {
             top[c] = Math.max(top[c], values[i]);
         }
         g.globalAlpha = alpha;
-        g.strokeStyle = colour("--info");
+        g.strokeStyle = colour(name);
         g.beginPath();
         top.forEach((v, i) => i ? g.lineTo((i + 0.5) * w / cols, y(v)) : g.moveTo(0.5 * w / cols, y(v)));
         g.stroke();
         g.globalAlpha = 1;
     }
+    if ($("boxes").checked) boxes(g, w, foot, ratio, y, paint);
     frequencies(g, w, h, ratio);
 }
 
-// the waterfall of the rows held, in the colours the latest noise floor and the strongest of them span
-function waterfall() {
-    const bins = rows.at(-1).peak.length, small = document.createElement("canvas");
-    small.width = bins;
-    small.height = rows.length;
-    const pixels = new ImageData(bins, rows.length);
-    const floor = middle(rows.at(-1).peak) - 3;
-    const most = rows.reduce((a, r) => r.peak.reduce((b, v) => Math.max(b, v), a), -Infinity);
-    const span = Math.min(SPAN[1], Math.max(SPAN[0], most - floor));
-    rows.forEach((r, row) => {
-        for (let i = 0; i < bins; i++)
-            pixels.data.set([...shell.shade(Math.min(255, Math.max(0, 255 * (r.peak[i] - floor) / span))), 255], 4 * (row * bins + i));
-    });
-    small.getContext("2d").putImageData(pixels, 0, 0);
-    return small;
+// each signal from just over its strongest down to the foot, numbered where there is room
+function boxes(g, w, foot, ratio, y, paint) {
+    const {mean} = rows.at(-1), bins = mean.length;
+    const bin = f => Math.max(0, Math.min(bins - 1, Math.floor((f / monitor.Fs + 0.5) * bins)));
+    let free = [0, 0]; // where the last number of each of two lines ended
+    for (const s of boxed().sort((a, b) => a.offset - b.offset)) {
+        const wide = Math.max(2, s.width / monitor.Fs * w), left = (s.offset / monitor.Fs + 0.5) * w - wide / 2;
+        const strongest = (there(s) ? mean : held.max).subarray(bin(s.offset - s.width / 2), bin(s.offset + s.width / 2) + 1).reduce((a, b) => Math.max(a, b));
+        const top = Math.max(1, Math.min(foot - 8 * ratio, y(strongest) - 6 * ratio));
+        g.strokeStyle = g.fillStyle = s.id === chosen ? colour("--text") : paint[kindOf(s)];
+        g.setLineDash(there(s) ? [] : [4 * ratio, 3 * ratio]);
+        g.globalAlpha = s.id === chosen ? 0.25 : 0.08;
+        g.fillRect(left, top, wide, foot - top);
+        g.globalAlpha = there(s) || s.id === chosen ? 1 : 0.5;
+        g.lineWidth = (s.id === chosen ? 2 : 1) * ratio;
+        g.strokeRect(left, top, wide, foot - top);
+        const line = left >= free[0] ? 0 : left >= free[1] ? 1 : null;
+        if (line !== null) {
+            const at = Math.max((11 + 11 * line) * ratio, top - (2 + 11 * line) * ratio);
+            g.fillText(`${s.id}`, left, at);
+            free[line] = left + g.measureText(`${s.id} `).width;
+        }
+        g.globalAlpha = 1;
+    }
+    g.setLineDash([]);
+    g.lineWidth = 1;
 }
 
-// the time the map spans: that of the spectrum's rows where there are any, else the whole run
+const SHADES = Uint32Array.from({length: 256}, (_, v) => { // (the colours as an image's pixels, little end first)
+    const [r, gr, b] = shell.shade(v);
+    return (255 << 24 | b << 16 | gr << 8 | r) >>> 0;
+});
+
+// the waterfall brought up to the rows held: the new ones added at its foot, all coloured again only when the noise
+// floor or the strongest of them has moved
+function waterfall() {
+    const bins = rows.at(-1).peak.length;
+    const floor = middle(rows.at(-1).peak) - 3;
+    const most = rows.reduce((a, r) => Math.max(a, r.top), -Infinity);
+    const span = Math.min(SPAN[1], Math.max(SPAN[0], most - floor));
+    const all = !drawn || image.width !== bins || fresh >= rows.length ||
+        Math.abs(floor - drawn.floor) > 3 || Math.abs(span - drawn.span) > 5;
+    if (!all && !fresh) return;
+    if (all) { drawn = {floor, span}; image.width = bins; image.height = ROWS_HELD; }
+    const added = rows.slice(all ? 0 : -fresh), g = image.getContext("2d");
+    fresh = 0;
+    if (!all) g.drawImage(image, 0, -added.length);
+    const pixels = new ImageData(bins, added.length), out = new Uint32Array(pixels.data.buffer);
+    added.forEach((r, row) => {
+        for (let i = 0; i < bins; i++)
+            out[row * bins + i] = SHADES[Math.min(255, Math.max(0, 255 * (r.peak[i] - drawn.floor) / drawn.span)) | 0];
+    });
+    g.putImageData(pixels, 0, ROWS_HELD - added.length);
+}
+
+// the time the map spans: with a spectrum, that of its rows up to the span chosen, then rolling; else the whole run
 function times() {
-    const from = rows.length ? Math.max(0, rows[0].time - (rows[1] ? rows[1].time - rows[0].time : rows[0].time)) : 0;
-    return [from, Math.max(from + 1e-3, monitor.time, rows.at(-1)?.time ?? 0)];
+    const first = rows.length ? Math.max(0, rows[0].time - (rows[1] ? rows[1].time - rows[0].time : rows[0].time)) : 0;
+    const to = Math.max(first + 1e-3, monitor.time, rows.at(-1)?.time ?? 0);
+    const from = rows.length ? Math.max(first, to - Number($("span").value)) : 0;
+    return [from, to];
+}
+
+// how long ago, down the left, and how much is shown, at the foot
+function ages(g, h, ratio, from, to) {
+    const step = TICKS.find(s => (to - from) / s <= 6) ?? TICKS.at(-1);
+    const said = (text, y) => {
+        g.fillStyle = colour("--bg-dark");
+        g.globalAlpha = 0.7;
+        g.fillRect(0, y - 11 * ratio, g.measureText(text).width + 8 * ratio, 14 * ratio);
+        g.globalAlpha = 1;
+        g.fillStyle = colour("--text");
+        g.fillText(text, 4 * ratio, y);
+    };
+    const length = to - from;
+    said(`${length < 10 ? length.toFixed(1) : Math.round(length)} s shown`, h - 4 * ratio);
+    for (let ago = step; ago < length; ago += step) {
+        const y = h * ago / length;
+        if (y > h - 20 * ratio) break;
+        g.fillStyle = colour("--text");
+        g.fillRect(0, y, 6 * ratio, ratio);
+        said(`-${ago} s`, y - 2 * ratio);
+    }
 }
 
 function map() {
     const canvas = $("map"), [g, w, h, ratio] = cleared(canvas);
     if (!monitor.Fs || !monitor.time) return;
     const [from, to] = times(), paint = colours();
-    const x = f => (f / monitor.Fs + 0.5) * w, y = t => (t - from) / (to - from) * h;
+    const x = f => (f / monitor.Fs + 0.5) * w, y = t => (to - t) / (to - from) * h; // (the newest at the top)
     if (rows.length) {
-        image ??= waterfall();
+        waterfall();
         g.imageSmoothingEnabled = false;
-        let top = y(from);
+        g.globalCompositeOperation = "lighten"; // (several rows to a pixel: the brightest shows, a short burst with it)
+        let before = from; // (a row is of the time since the one before it: drawn above that one)
         rows.forEach((r, i) => {
-            g.drawImage(image, 0, i, image.width, 1, 0, top, w, Math.max(1, y(r.time) - top));
-            top = y(r.time);
+            if (r.time <= from) return; // (rolled off)
+            g.drawImage(image, 0, ROWS_HELD - rows.length + i, image.width, 1, 0, y(r.time), w, Math.max(1, y(before) - y(r.time)));
+            before = r.time;
         });
+        g.globalCompositeOperation = "source-over";
     }
     // the unknown first and faint: many fragments of one thing must not hide what is read
     const rank = span => ["", "identified", "received"].indexOf(kindOf(signals.get(span.id)));
     const drawn = [...spans.values()].filter(span => signals.has(span.id) && span.offset !== null && (span.to ?? to) >= from);
     for (const span of drawn.sort((a, b) => rank(a) - rank(b))) {
         const kind = kindOf(signals.get(span.id));
-        const wide = Math.max(2, span.width / monitor.Fs * w), top = y(Math.max(from, span.from));
-        const box = [x(span.offset) - wide / 2, top, wide, Math.max(2, y(span.to ?? to) - top)];
+        const wide = Math.max(2, span.width / monitor.Fs * w), top = y(span.to ?? to);
+        const box = [x(span.offset) - wide / 2, top, wide, Math.max(2, y(Math.max(from, span.from)) - top)];
         g.globalAlpha = kind ? 1 : rows.length ? 0.7 : 0.35;
         g.fillStyle = g.strokeStyle = span.id === chosen ? colour("--text") : paint[kind];
         g.lineWidth = (span.id === chosen ? 2 : 1) * ratio;
@@ -262,6 +379,7 @@ function map() {
     }
     g.globalAlpha = 1;
     g.lineWidth = 1;
+    ages(g, h, ratio, from, to);
     if (!rows.length) frequencies(g, w, h, ratio); // (else the spectrum above says them)
 }
 
@@ -277,6 +395,7 @@ function detail() {
             s.baud && `${(s.baud / 1e3).toFixed(1)} kBd`, s.duty !== null && `${(s.duty * 100).toFixed(1)}% on`].filter(Boolean).join(", "),
         received(s) ? `${s.messages} messages, ${s.good} good, ${s.failed} failed, ${s.bits} bits` + (s.dropped ? `, ${s.dropped} samples dropped` : "") : "",
         !s.profile && s.unsolved ? `not identified: ${s.unsolved}` : "",
+        s.capture ? "" : "no samples of it are kept (yet): nothing to open in the workbench",
     ];
     const now = JSON.stringify([title.textContent, lines, s.capture]);
     if (now === detailed) return; // (a button drawn again while pressed would miss its click)
@@ -338,13 +457,30 @@ $("signals").addEventListener("click", e => {
     const row = e.target.closest("tr");
     if (row) choose(Number(row.dataset.id));
 });
-$("show").addEventListener("change", redraw);
+$("show").addEventListener("change", () => redraw());
+const HOLDS = {max: "hold-max", min: "hold-min", boxes: "hold-boxes"}; // as the address names them
+for (const id of [...Object.values(HOLDS), "boxes", "span"]) $(id).addEventListener("change", () => redraw());
+// a hold begun again from the row now shown: by Clear holds, and when it is ticked anew (the first tick shows what has
+// been held all along, as of a run that has ended)
+const BEGIN = {max: "peak", min: "mean"};
+const begin = name => { if (held && rows.length) held[name] = rows.at(-1)[BEGIN[name]].slice(); };
+const used = new Set(); // holds ticked or unticked here
+for (const name of Object.keys(BEGIN)) $(HOLDS[name]).addEventListener("change", e => {
+    if (e.target.checked && used.has(name)) begin(name);
+    used.add(name);
+    redraw();
+});
+$("hold-clear").addEventListener("click", () => {
+    Object.keys(BEGIN).forEach(begin);
+    for (const s of signals.values()) if (!there(s)) dropped.add(s.id);
+    redraw();
+});
 $("map").addEventListener("click", e => {
     if (!monitor.Fs || !monitor.time) return;
     const box = e.target.getBoundingClientRect();
     const f = ((e.clientX - box.left) / box.width - 0.5) * monitor.Fs;
     const [from, to] = times();
-    const t = from + (e.clientY - box.top) / box.height * (to - from);
+    const t = to - (e.clientY - box.top) / box.height * (to - from);
     const slack = monitor.Fs * 4 / box.width, tall = (to - from) * 4 / box.height;
     let best = null;
     for (const span of spans.values()) {
@@ -358,18 +494,38 @@ $("map").addEventListener("click", e => {
 $("spectrum").addEventListener("click", e => {
     const box = e.target.getBoundingClientRect();
     const f = ((e.clientX - box.left) / box.width - 0.5) * monitor.Fs, slack = monitor.Fs * 4 / box.width;
-    const under = [...signals.values()].filter(s => there(s) && s.offset !== null && Math.abs(f - s.offset) <= s.width / 2 + slack);
+    const under = boxed().filter(s => Math.abs(f - s.offset) <= s.width / 2 + slack);
     if (under.length) choose(under.reduce((a, b) => b.width < a.width ? b : a).id);
 });
-window.addEventListener("resize", redraw);
+// (a canvas is drawn at the size it has: again when that changes, as the table under it fills or the window does)
+const sized = new ResizeObserver(() => redraw(false));
+for (const id of ["spectrum", "map"]) sized.observe($(id));
 
-const tuned = shell.stream($("run-stream"), {rate: true});
+const tuned = shell.stream($("run-stream"), {rate: true, view: "monitor"});
 $("of").addEventListener("change", () => {
     for (const part of $("run").querySelectorAll("[data-of]")) {
         part.hidden = part.dataset.of !== $("of").value;
         if (part.tagName === "FIELDSET") part.disabled = part.hidden; // (not checked while another is chosen)
     }
 });
+// the source and runs, shown or folded away to the line above them, which then says what Start would run
+function fold(away) {
+    $("setup").hidden = away;
+    $("fold").setAttribute("aria-expanded", !away);
+    $("fold").textContent = `${away ? "▸" : "▾"} Source`;
+    localStorage.setItem("monitor-folded", away ? "1" : "");
+    chosen_source();
+}
+const SOURCE = {
+    stream: () => { const s = tuned.link(); return [s.device ?? s.via, s.cf, s.rate && `${s.rate}S/s`, s.gain].filter(Boolean).join(" · ") || "no stream named"; },
+    capture: () => $("run-capture").value || "no recording",
+    file: () => $("run-file").textContent,
+};
+const chosen_source = () => { $("folded").textContent = $("setup").hidden ? SOURCE[$("of").value]() : ""; };
+$("fold").addEventListener("click", () => fold(!$("setup").hidden));
+$("run").addEventListener("change", chosen_source);
+// (a field left out can only be pointed at while it shows)
+$("start-run").addEventListener("click", () => { if (!$("run").checkValidity()) fold(false); });
 $("run").addEventListener("submit", e => {
     e.preventDefault();
     $("note").textContent = "";
@@ -377,6 +533,24 @@ $("run").addEventListener("submit", e => {
     const what = {stream: tuned, capture: () => ({name: $("run-capture").value}), file: () => ({})}[of]();
     shell.send({type: "start", from: of, blind: $("blind").checked, ...what});
 });
+function link() {
+    const of = $("of").value, shown = $("show").value;
+    return {query: {run: wantRun ?? (runs.includes(monitor.folder) ? monitor.folder : ""), signal: wantSignal ?? chosen,
+        show: shown === "all" ? "" : shown, hold: Object.keys(HOLDS).filter(k => $(HOLDS[k]).checked).join(","),
+        boxes: $("boxes").checked ? "" : 0, span: $("span").value === "30" ? "" : $("span").value, source: $("setup").hidden ? 0 : "", of: of === "stream" ? "" : of, blind: $("blind").checked ? 1 : "",
+        ...of === "capture" ? {recording: wantRecording ?? $("run-capture").value} : of === "stream" ? tuned.link() : {}}};
+}
+// the form as the address says it
+for (const [id, value] of [["of", asked.of], ["show", asked.show]]) {
+    if (![...$(id).options].some(o => o.value === value)) continue;
+    $(id).value = value;
+    $(id).dispatchEvent(new Event("change"));
+}
+if (asked.blind) $("blind").checked = true;
+for (const name of (asked.hold ?? "").split(",")) if (Object.hasOwn(HOLDS, name)) $(HOLDS[name]).checked = true;
+if (asked.boxes === "0") $("boxes").checked = false;
+if ([...$("span").options].some(o => o.value === asked.span)) $("span").value = asked.span;
+fold(asked.source === "0" || asked.source === undefined && !!localStorage.getItem("monitor-folded"));
 $("halt").addEventListener("click", () => shell.send({type: "halt"}));
 $("runs").addEventListener("change", () => {
     if ($("runs").value) shell.send({type: "run", name: $("runs").value});
@@ -384,7 +558,11 @@ $("runs").addEventListener("change", () => {
 
 shell.view("monitor", {
     handle,
-    reopen() { if (chosen !== null) shell.send({type: "select", id: chosen}); },
-    shown: redraw,
+    link,
+    reopen() { // (a server begun again shows another folder: the run and signal on the page are asked for)
+        if (runs.includes(monitor.folder)) wantRun = monitor.folder;
+        if (chosen !== null) { wantSignal = chosen; shell.send({type: "select", id: chosen}); }
+    },
+    shown: () => redraw(),
 });
 }

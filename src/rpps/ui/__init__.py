@@ -21,10 +21,10 @@ spectrum's new rows);
 "stream" | "capture" | "file", a stream's | "name", "blind"} runs a monitor, which is then followed;
 "halt" stops it; "run" {"name"} follows an earlier one; "take" {"id"} opens a signal's kept samples in the workbench
 ({"type": "show"}); "devices" {"servers"} gives {"type": "devices", "radios", "problems"} (`work.Finder`). A stream is
-{"via": "radio", "device", "gain"} or {"via": "tcp" | "udp", "host", "port", "fmt"}, with "fs" and "cf" as text with units, "2.4M" (`work.stream`).
+{"via": "radio", "device", "gain", "lo"} or {"via": "tcp" | "udp", "host", "port", "fmt"}, with "fs" and "cf" as text with units, "2.4M" (`work.stream`).
 Workbench: {"type": "upload", "name", "kind", "format", "fmt", "meta"} (what the file holds, null: by name and content;
 "meta": a SigMF recording's metadata as text) and then the file as one binary message opens it; "source" {"fs", "sps"},
-"search" {"mod"}, "apply" {"layer"}, "add" {"step"}, "replace" {"step", "value"}, "remove" {"step"}, "move" {"step",
+"search" {"mod"}, "apply" {"layer"}, "add" {"step" | "steps"}, "replace" {"step", "value"}, "remove" {"step"}, "move" {"step",
 "to"}, "rotate" {"layer", "degrees", "invert"} (first {"type": "moved"}: where those symbols now are), "build" {"mod"}
 (search and add until there is nothing more: {"type": "progress", "text"} as it goes) each answer with a new state to every browser; "view" {"pane", "layer", "plot", "start", "count", "mod"} gives {"type":
 "data"} and then the plot's numbers as a binary message (`workbench.Workbench.view`); "messages" {"pane", "layer"};
@@ -35,6 +35,7 @@ watches a stream: a state with "live", then {"type": "live", "layers", "tick"} a
 until "freeze" keeps what is shown, or a change that needs samples that stay. "survey" {"layer", "start"} gives
 {"type": "boxes", "layer", "items"}: the signals in it (`workbench.Workbench.survey`). A refusal is {"type": "error",
 "text"}.
+The page's address keeps its view and settings (`static/shell.js`, **the address**).
 With the server gone the page keeps what it was last told, and can still be looked through.
 No message carries a path of the server's: recordings and runs go by the names "work" lists.
 

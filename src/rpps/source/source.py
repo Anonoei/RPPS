@@ -29,6 +29,7 @@ from ..base import Stream, Data
 from ..base.types import Rep
 from ..errors import StreamError
 from . import formats as fmts
+from . import settings
 
 def _close(it):
     """Close a generator: its `finally` runs now (a radio stops, a thread exits)"""
@@ -440,6 +441,33 @@ def open_device(device, open_args):
         return req.open(program=program), {}, True
     return device, open_args, False
 
+# gains that are not set once but kept: the radio's own AGC, and pysdrlib's, searched again as the signal changes
+GAIN_MODES = ("agc", "track", "track-snr")
+_SEARCH = {"auto": "clip", "auto-snr": "snr"} # a gain searched for once, when the blocks start: find_gain's goal
+
+def _keep_gain(sdr, mode):
+    """`set_rx_gain_mode`; pysdrlib's tracking searches as `_find_gain` does"""
+    s = settings.source
+    how = {"track": {"seconds": s.AUTO_SECONDS, "headroom_db": s.AUTO_HEADROOM_DB},
+           "track-snr": {"seconds": s.AUTO_SECONDS}}
+    sdr.set_rx_gain_mode(mode, **how.get(mode, {}))
+
+def _find_gain(sdr, goal):
+    """pysdrlib's gain search over settings.source.AUTO_SECONDS a step, "clip" with headroom for what comes later"""
+    s = settings.source
+    n = int(min(max(s.AUTO_SECONDS*sdr.get_rx_sample_rate(), s.AUTO_LEAST), s.AUTO_MOST))
+    sdr.find_gain(goal=goal, count=n, headroom_db=s.AUTO_HEADROOM_DB if goal == "clip" else 0.0)
+
+def parse_gain(gain):
+    """A receive gain as written: a mode of GAIN_MODES, or what `pysdrlib.units.parse_gain` reads (a fraction 0-1,
+    "30dB", "auto", "auto-snr"). ValueError: neither"""
+    if gain in GAIN_MODES:
+        return gain
+    try:
+        return units.parse_gain(gain)
+    except ValueError as e:
+        raise ValueError(f"{e}; or kept adjusting: {', '.join(GAIN_MODES)}") from None
+
 class Device(Source):
     """Samples from a pysdrlib device (RTL-SDR, HackRF, ..., "sim", or "remote"): blocks until the loop is left. A device
     that is open already (pysdrlib.open gives one) stays open; one this opens (from a name) is closed by `close()`, or
@@ -459,21 +487,27 @@ class Device(Source):
     `err.Lost`), the blocks end, the last one flushing, and `lost` says why. A recording played back as a device
     (the "file" driver without `loop`) ends the blocks too, with an empty flushing one.
     """
-    def __init__(self, device, cf=None, Fs=None, rx_gain=None, sps=0.0, correct=True, **open_args):
+    def __init__(self, device, cf=None, Fs=None, rx_gain=None, sps=0.0, correct=True, lo_offset=None, **open_args):
         """device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "shm@rpps.ch3",
         "radiohost/hackrf-0", "radiohost/": the server picks), a raw I/Q stream ("tcpiq://host:port" connects to a sender,
         "tcpiq://:port" listens for one; "udpiq://:port" takes datagrams; its layout is `sample_format=`, default cf32),
         all opened here (`open_args`: what the device's open takes) and closed by `close()` or when it is lost; a
         `pysdrlib.Radio` or `DeviceInfo`, or a device you made
         (rp.source.Device(pysdrlib.device("sim", realtime=False))). rx_gain: the receive gain as a fraction 0-1 of the
-        device's range (the same on any radio), decibels (`pysdrlib.units.dB(30)` or "30dB"), a {stage: gain} dict, or "auto"
-        (pysdrlib's `find_gain`: the highest that doesn't clip the signal there is when the blocks start)"""
+        device's range (the same on any radio), decibels (`pysdrlib.units.dB(30)` or "30dB"), a {stage: gain} dict, "auto"
+        (pysdrlib's `find_gain` when the blocks start, settings.source.AUTO_SECONDS a step: the highest that doesn't clip,
+        less AUTO_HEADROOM_DB; "auto-snr": the least below it with the best SNR), or kept adjusting (GAIN_MODES,
+        `set_rx_gain_mode`: "track", "track-snr", searched the same way, and "agc" where the radio has one). A gain changed while receiving is
+        noted at `stream.gain_at`, the position it holds from. lo_offset: the LO this far [Hz] below the frequency
+        (pysdrlib's `set_rx_lo_offset`; "auto": settings.source.LO_SHARE of the rate), so the radio's DC leakage falls
+        outside the band; the radio then runs faster and its DDC brings the stream back, where it has room to Fs: any rate, those the radio has not through pysdrlib's DDC"""
         self.lost = None
         self._stopping = threading.Event() # `stop` was called
         self._waiting = None               # asked as samples are waited for: True ends the blocks too
         device, open_args, self._opened = open_device(device, open_args)
         self.sdr = device
         self.rx_gain = rx_gain
+        self.lo_offset = lo_offset
         self._open_args = open_args
         super().__init__(Fs if Fs is not None else self.sdr.get_rx_sample_rate(), cf if cf is not None else self.sdr.get_rx_freq(), sps,
                          correct=correct) # (the context once the radio is set up: `_samples`)
@@ -493,8 +527,17 @@ class Device(Source):
             try:
                 if self.cf is not None and sdr.state["rx"]: # Already receiving: skip what is still settling from the tune
                     sdr.set_rx_freq(self.cf, flush=True)
-                gain = self.rx_gain
-                sdr.initialize(freq=self.cf, rate=self.Fs, rx_gain=units.parse_gain(gain) if isinstance(gain, str) else gain)
+                gain = parse_gain(self.rx_gain) if isinstance(self.rx_gain, str) else self.rx_gain
+                mode = gain if isinstance(gain, str) and gain in GAIN_MODES else None
+                goal = _SEARCH.get(gain) if isinstance(gain, str) else None
+                sdr.initialize(freq=self.cf, rate=self.Fs, rx_gain=None if mode or goal else gain)
+                if self.lo_offset is not None: # (before a gain is searched for: it is of what the radio then reads)
+                    sdr.set_rx_lo_offset(settings.source.LO_SHARE*sdr.get_rx_sample_rate() if self.lo_offset == "auto"
+                                         else self.lo_offset)
+                if mode:
+                    _keep_gain(sdr, mode)
+                if goal:
+                    _find_gain(sdr, goal)
             except BaseException: # (a frequency the radio can't tune: one opened here is not left open)
                 self.close()
                 raise
@@ -532,6 +575,9 @@ class Device(Source):
                                 s.t0 = t - s.pos/self.Fs
                         s.pos = max(s.pos, base + m.index) # Samples the radio lost (or discarded settling) are counted
                         s.dropped += m.dropped
+                        if any(e.kind == "gain" for e in m.events): # (tracking, or another program, moved it: from here)
+                            self.set_context(sdr.get_rx_context())
+                            s.gain_at = s.pos
                         yield self._block(x)
                 if stop.is_set() or getattr(sdr, "eof", False): # Stopped, or a recording ran out: what the stages hold comes out
                     yield self._block(np.zeros(0, np.complex64), flush=True)

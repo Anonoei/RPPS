@@ -62,7 +62,7 @@ def weights(hyps, top=5):
 class SignalID:
     """The steps that process one signal (see the module). solved: every step found or guessed, none unsolved"""
     __slots__ = ("name", "signal", "steps", "fec", "det", "profile_name", "profile_params", "symbols", "seconds",
-                 "inverted", "systems", "tone", "fsk", "ofdm")
+                 "inverted", "systems", "tone", "fsk", "bursts", "ofdm")
 
     def __init__(self, name="", signal=None):
         self.name, self.signal = name, signal
@@ -71,6 +71,7 @@ class SignalID:
         self.seconds = 0.0 # Time spent working it out
         self.tone = None # The frequency from the signal's centre [Hz] of a tone cancelled to read it (_tone)
         self.fsk = False # Its envelope is constant and it was read as FM or FSK: lines in it are its own
+        self.bursts = False # It was read as bursts, each on its preamble
         self.ofdm = None # (tu, tcp) [s] of a signal read as plain OFDM (a pilot comb has none)
         self.systems = [] # Where no profile names it, the systems its measures fit (rpps.analysis.catalogue.Match)
         self.inverted = None # The named profile's spectrum sense where `fec` doesn't say it (framed profiles)

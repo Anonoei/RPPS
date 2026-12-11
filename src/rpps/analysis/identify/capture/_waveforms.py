@@ -120,6 +120,7 @@ def burst_steps(chain, q, x):
     """TDMA bursts (rpps.analysis.burst.demodulate: each acquired on its kind's preamble) into q, and for each
     kind the code laid out from where its payload starts (linear.frame_units on every bit map: one rotation is
     common to all bursts and unknown), else what the payload bits are like"""
+    q.bursts = True
     events.emit("trying", "bursts, each on its preamble")
     from ... import burst
     from ...code.block.linear import frame_units, solve_block

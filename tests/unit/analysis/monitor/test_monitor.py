@@ -209,6 +209,16 @@ def test_one_that_returns_unanswered_keeps_its_id(tmp_path):
     ids = [k for e, k, i in events if e == "appeared" and abs(i["offset"] - A) < 1e5]
     assert len(ids) == 2 and ids[0] == ids[1]
 
+def test_a_bursty_ones_samples_are_kept_though_it_is_not_identified(tmp_path):
+    r = np.random.default_rng(3)
+    blip = (r.standard_normal(int(0.02*Fs)) + 1j*r.standard_normal(int(0.02*Fs))).astype(np.complex64)
+    blip = np.convolve(blip, np.ones(80)/80, "same").astype(np.complex64)*20
+    mon, events = follow(capture(3.0, [(blip, A, t) for t in (0.3, 1.0, 1.7, 2.4)]), tmp_path, keep=True,
+                         identify={"tags": ["ble"]}) # (few to try: identifying a blip is not what is tested)
+    entry = next(s for s in rp.analysis.SignalFile.load(tmp_path/"signals.json").signals if abs(s["offset"] - A) < 1e5)
+    assert entry["capture"]["file"] == f"captures/{entry['id']}.sigmf"
+    assert rp.source.SigMF(str(tmp_path/entry["capture"]["file"])).max_samp > 0
+
 def test_blind_only_when_asked_for(tmp_path):
     for given, want in ((None, False), ({"blind": True}, True)):
         with rp.analysis.Monitor(Fs, tmp_path, identify=given) as mon:
@@ -496,7 +506,7 @@ def test_the_spectrum_of_the_stream_is_written_when_asked(tmp_path):
     y = capture(1.2, [(burst("ccsds/tm_rs", 1.0, 0), A, 0.0)])
     follow(y, tmp_path/"s", spectrum=True)
     rows = [json.loads(line) for line in (tmp_path/"s"/"spectrum.jsonl").read_text().splitlines()]
-    assert len(rows) >= 2 and all(0.4 < b["time"] - a["time"] < 1.0 for a, b in zip(rows, rows[1:]))
+    assert len(rows) >= 6 and all(0.05 < b["time"] - a["time"] < 0.5 for a, b in zip(rows, rows[1:]))
     both = [powers(r) for r in rows]
     at = int((A/Fs + 0.5)*1024)   # (a row's bins are from -Fs/2 up)
     mean, peak = max(both, key=lambda b: b[1][at])

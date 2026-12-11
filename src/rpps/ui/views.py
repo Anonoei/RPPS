@@ -133,7 +133,8 @@ class Monitor:
         if s["fs"] is None:
             raise ValueError("a monitor needs the sample rate")
         args = [f"--device={s['device']}"]
-        args += [f"--{key}={s[key]}" for key in ("fs", "cf", "gain", "fmt") if s[key] is not None]
+        args += [f"--{key.replace('_', '-')}={s[key]}" for key in ("fs", "cf", "gain", "lo_offset", "fmt")
+                 if s[key] is not None]
         return args, s["device"]
 
     def _of_capture(self, msg):
@@ -260,7 +261,7 @@ WORK = {
     Ask.OPEN: _Work("Opening", "open_capture", lambda m: (str(m["name"]),), after=_said, own=True),
     Ask.LIVE: _Work("Starting the radio", "go_live", lambda m: (work.stream(m), m.get("seconds")), own=True),
     Ask.FREEZE: _Work("Freezing", "freeze", after=lambda said: _said(said or "not live"), own=True, stoppable=False),
-    Ask.ADD: _Work("Adding a step", "add", lambda m: (m["step"],)),
+    Ask.ADD: _Work("Adding a step", "add", lambda m: tuple(m["steps"]) if "steps" in m else (m["step"],)),
     Ask.REPLACE: _Work("Changing a step", "replace", lambda m: (int(m["step"]), m["value"])),
     Ask.REMOVE: _Work("Removing a step", "remove", _step),
     Ask.MOVE: _Work("Moving a step", "move", lambda m: (int(m["step"]), int(m["to"]))),

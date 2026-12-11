@@ -29,6 +29,7 @@ How it works, each step a known detector:
    where it meets another is a thing, held or not. Carriers side by side are only themselves, not a row. Pieces side
    by side that mirror each other (a spread signal split at its spectrum's nulls: 802.11b, 802.15.4) are one signal.
    Lines (a few bins wide: tones, spurs) are taken out first: no signal.
+   Pieces of one burst (an FSK burst's tones and what is between them) switch together and are joined (join.py).
 6. Each signal's edges: where it falls `drop_db` under its top, or halfway to where it came up (the floor, a notch, a
    pedestal) when that is less; it passes the detector at its own width and has an SNR of `settings.read.MIN_SNR` or more
    (what can't be processed is no signal; one clipped by an end of the spectrum, with a long slope for its one side, is
@@ -45,6 +46,7 @@ import numpy as np
 from .... import _effort
 from .detect import _Detector
 from .floor import fit_floor
+from .join import join_keyed
 from .frames import _Spectrum, _close, _nfft_for, spectrogram
 from .read import Memory, boxes
 from .types import Burst, Signal, Survey
@@ -135,7 +137,7 @@ def _find_frames(P, hop, x, Fs, cf, fit, pfa, edge, drop_db, min_bins, min_acros
             if s_.bursts:
                 s_.bursts = [(u + t_start, v + t_start) for u, v in s_.bursts]
     lines = sorted((s_ for s_ in out if s_.line), key=lambda s_: s_.mid) # (seen, not signals: Survey.lines)
-    out = [s_ for s_ in out if not s_.line]
+    out = join_keyed([s_ for s_ in out if not s_.line])
     # (a box half inside another, not standing on it: a skirt measured from a span of its own)
     if len(out) > 1:
         lo, hi = np.array([s.lo for s in out]), np.array([s.hi for s in out])
@@ -284,6 +286,13 @@ class Finder:
         """Samples were left out here: the next ones start a new frame"""
         self._raw = np.zeros(0, np.complex64)
 
+    def refloor(self):
+        """The level of what is received changed (the radio's gain): the frames held and the floor go, what was found
+        stays, with its ids"""
+        survey, n = self.survey, self._n
+        self.reset()
+        self.survey, self._n = survey, n
+
     def need(self):
         """The newest samples that make all the frames held: what a step needs of a longer stretch"""
         return (self.frames - 1)*self.hop + self.nfft
@@ -299,12 +308,17 @@ class Finder:
         mean = self._sum[lo:hi]/len(self._P)/self._fit.floor[lo:hi]
         return float(10*np.log10(max(float(np.mean(mean)), 1e-12)))
 
-    def spectrum(self, bins=None):
+    @property
+    def made(self):
+        """Frames made of the stream so far"""
+        return self._n
+
+    def spectrum(self, bins=None, last=None):
         """-> (mean, peak) power [dB] of the frames now held, from -Fs/2 up; None before a frame. bins: reduced to as
-        many (when fewer than nfft), each the strongest of those it covers"""
+        many (when fewer than nfft), each the strongest of those it covers. last: of the newest so many frames only"""
         if not len(self._P):
             return None
-        P = self._P.view
+        P = self._P.view if last is None else self._P.view[-max(1, last):]
         both = (P.mean(axis=0), P.max(axis=0))
         if bins is not None and bins < self.nfft:
             at = np.arange(bins)*self.nfft//bins

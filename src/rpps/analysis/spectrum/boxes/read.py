@@ -465,19 +465,24 @@ def _same(regions, a, b, lvl):
 def _remeasure(c, sigs):
     """Copies of a region's Signals measured again on this step's spectrum (a Finder's region that has not moved): SNR
     (as read, moved by the change of the power over the floor across its reach, Signal._range), power, and the bursts
-    of one that had them (at the frames' resolution: the finer times come with a reading)"""
+    of one that had them (at the frames' resolution: the finer times come with a reading). A bursty one's SNR is of the
+    frames it is on, as a reading's: over all of them its power is mostly the noise's, and moves with that"""
     out = _copies(sigs)
     for g in out:
         if g is None:
             continue
         x0, x1, i0, i1, loc = g._range
         excess = float(np.sum(c.Z[x0:x1]/loc - 1.0))
-        if excess > 0 and g._excess > 0:
+        if not g.bursts and excess > 0 and g._excess > 0:
             g.snr = float(g._snr0 + 10*np.log10(excess/g._excess))
         g.power = float(10*np.log10(c.A[i0:i1].sum()*c.bin_hz + 1e-30))
         g.t0, g.t1 = 0.0, c.T
         if g.bursts:
             on, g.bursts, g.duty = _on(c, i0, i1, loc, fine=False)
+            if on is not None:
+                over = float(np.mean(c.Pw[on, x0:x1].mean(axis=0)/loc)) - 1.0
+                if over > 0:
+                    g.snr = float(10*np.log10(over))
             if g.bursts:
                 g.t0, g.t1 = g.bursts[0][0], g.bursts[-1][1]
     return out

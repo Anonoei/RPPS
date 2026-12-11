@@ -1,9 +1,89 @@
-"""Boxes that are one signal, joined: a spread signal the finder cut at its dips, an OFDM signal cut into blocks, an
-OFDM signal whose pilots stand out of it"""
+"""Boxes that are one signal, joined: pieces of a burst that switch together (`join_keyed`, part of every survey); and,
+where a profile of them is made (`join_boxes`), a spread signal the finder cut at its dips, an OFDM signal cut into
+blocks, an OFDM signal whose pilots stand out of it"""
 import copy
 
 import numpy as np
 from ....math.fft import fft, ifft
+from ... import settings
+
+def together(a, b):
+    """Whether two on-times [(t0, t1)] are one signal's: the shorter inside the longer (settings.read.JOIN_TIME of it),
+    which is not much longer (JOIN_LONGER: a narrow piece is timed on longer frames)"""
+    both = sum(max(0.0, min(a1, b1) - max(a0, b0)) for a0, a1 in a for b0, b1 in b)
+    short, long_ = sorted((sum(t1 - t0 for t0, t1 in a), sum(t1 - t0 for t0, t1 in b)))
+    return short > 0 and both >= settings.read.JOIN_TIME*short and long_ <= settings.read.JOIN_LONGER*short
+
+def join_keyed(sigs):
+    """The survey's boxes with the pieces of one keyed signal made one: an FSK burst reads as its two tones, what is
+    between them and their skirts, side by side. Pieces switch together (`together`),
+    lie no further apart than the widest of them (JOIN_GAP) and fill what they span (JOIN_FILL: a click across the band
+    leaves narrow boxes switching together all over it); carriers of their own don't switch together, and a steady
+    signal is never joined. Grown from the strongest, which
+    stands clear of the noise (JOIN_SNR: weak wide boxes switching together are a click), the nearest first. -> the boxes, a joined one a copy of its
+    strongest over them all"""
+    s = settings.read
+    narrow = lambda b: b.bursts and b.width <= s.JOIN_HZ
+    left = sorted((b for b in sigs if narrow(b)), key=lambda b: -b.snr)
+    out = [b for b in sigs if not narrow(b)]
+    into = {} # a piece -> what it is now part of
+    while left:
+        first, left = left[0], left[1:]
+        part, lo, hi, widest, filled = [first], first.lo, first.hi, first.width, first.width
+        alike = [b for b in left if together(first.bursts, b.bursts)] if first.snr >= s.JOIN_SNR else []
+        while alike:
+            for b in sorted(alike, key=lambda b: max(b.lo - hi, lo - b.hi)):
+                span = max(hi, b.hi) - min(lo, b.lo)
+                inside = max(0.0, min(hi, b.hi) - max(lo, b.lo))
+                if span <= s.JOIN_HZ and max(b.lo - hi, lo - b.hi) <= s.JOIN_GAP*max(widest, b.width) \
+                        and filled + b.width - inside >= s.JOIN_FILL*span:
+                    break
+            else:
+                break
+            part.append(b)
+            alike = [a for a in alike if a is not b]
+            left = [a for a in left if a is not b]
+            lo, hi = min(lo, b.lo), max(hi, b.hi)
+            widest, filled = max(widest, b.width), filled + b.width - inside
+        if len(part) == 1:
+            out.append(first)
+            continue
+        m = copy.copy(first)
+        power = sum(10**(b.snr/10)*b.width for b in part) # (each's, in noise densities x Hz)
+        m.lo, m.hi, m.mid, m.width = lo, hi, (lo + hi)/2, hi - lo
+        m.snr = float(10*np.log10(power/m.width))
+        m.holds = 0
+        if any(m.over is b for b in part):
+            m.over = None
+        into.update({id(b): m for b in part})
+        out.append(m)
+    for b in out: # (what stood on a piece stands on the whole)
+        if b.over is not None and id(b.over) in into:
+            b.over = into[id(b.over)]
+    return _without_sidelobes(out)
+
+def _without_sidelobes(sigs):
+    """The boxes without a strong burst's sidelobes: far weaker than it (SIDE_DB), beside it or beside one of those
+    (SIDE_GAP), no wider than it, and on only when it is. Both stand on the floor: what stands on another box has its SNR
+    over that one, not to be compared"""
+    s = settings.read
+    on = lambda b: sum(t1 - t0 for t0, t1 in b.bursts)
+    gone = set()
+    floor = [b for b in sigs if b.bursts and b.over is None]
+    for main in sorted(floor, key=lambda b: -b.snr):
+        if id(main) in gone:
+            continue
+        lo, hi = main.lo, main.hi
+        weak = [b for b in floor if b is not main and not b.holds and main.snr - b.snr >= s.SIDE_DB
+                and min(b.hi, main.hi) - max(b.lo, main.lo) <= s.SIDE_GAP*b.width
+                and b.width <= s.SIDE_WIDE*main.width and on(b) <= s.SIDE_LONGER*on(main)
+                # (each time it is on, the burst is: one heard also when it is not is a signal of its own)
+                and all(any(t0 < u1 and u0 < t1 for u0, u1 in main.bursts) for t0, t1 in b.bursts)]
+        for b in sorted(weak, key=lambda b: abs(b.mid - main.mid)): # (outwards: each next to the last)
+            if max(b.lo - hi, lo - b.hi) <= s.SIDE_GAP*main.width:
+                lo, hi = min(lo, b.lo), max(hi, b.hi)
+                gone.add(id(b))
+    return [b for b in sigs if id(b) not in gone] # (what one stood on still holds it: its skirt is told by that)
 
 def _band(X, Fs, mid, width):
     """The capture's spectrum X (one FFT of it, shared by every box) cut to `width` about `mid` [Hz] and brought to about

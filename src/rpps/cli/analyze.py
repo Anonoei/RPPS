@@ -156,9 +156,12 @@ def _watch(rp, args, src, said):
                                 **({} if args.pfa is None else {"pfa": args.pfa}))
     view = SignalList(cf=float(getattr(src, "cf", 0.0) or 0.0))
     print(said)
-    n, sv = 0, None
+    n, sv, regained = 0, None, None
     try:
         for block in src(65536):
+            if block.meta.stream.gain_at != regained: # (the radio's gain moved: the floor with it)
+                finder.refloor()
+                regained = block.meta.stream.gain_at
             x = block.data
             n += len(x)
             sv = finder.step(x)

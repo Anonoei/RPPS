@@ -795,7 +795,12 @@ def _monitor(args):
         return 1
     try:
         on_block = getattr(args, "on_block", None) # (what `rpps extcap` sets: the spectrum)
+        regained = None
         for block in _read(src, args.block, mon):
+            at = block.meta.stream.gain_at
+            if at is not None and at != regained and block.meta.pos >= at: # (the blocks queued before it are the old gain's)
+                mon.regain()
+                regained = at
             found = mon.feed(block.data, start=block.meta.pos)
             if on_block is not None:
                 on_block(block, sink, mon.present)
@@ -871,7 +876,7 @@ def add_tx(sub):
     p_tx = sub.add_parser("tx", help="transmit data or packets with a profile into a sample file or out of a radio")
     p_tx.add_argument("profile", help="profile, e.g. ble/adv")
     p_tx.add_argument("out", nargs="?", help="sample file to write (or --device)")
-    _radio_args(p_tx, "transmit with a radio instead", gain="transmit gain, a fraction 0-1 of its range, or decibels (30dB)")
+    _radio_args(p_tx, "transmit with a radio instead", gain="transmit gain, a fraction 0-1 of its range, or decibels (30dB)", receive=False)
     p_tx.add_argument("--cf", type=_hz, default=None, help="--device: transmit frequency [Hz]")
     p_tx.add_argument("--rate", type=_rate, required=True, help="rate of the data at the profile's first step (bits or symbols a second)")
     p_tx.add_argument("--fmt", help="sample format (default: what the output's extension names, else cf32)")

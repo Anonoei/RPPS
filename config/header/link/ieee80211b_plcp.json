@@ -3,9 +3,9 @@
   "comment": [
     "IEEE 802.11b long PLCP: SYNC (128 ones) and SFD 0xF3A0 before the header, then SIGNAL (the PSDU's rate in 100",
     "kb/s: 10, 20, 55, 110), SERVICE, LENGTH (the PSDU's duration in microseconds) and a CRC-16 over those 32 bits,",
-    "every field least significant bit first. The PSDU's last 4 octets are the CRC-32 over the others (`payload` is the",
-    "PSDU less it; transmitting, it is appended). At 11 Mb/s a number of microseconds can stand for two octet counts:",
-    "SERVICE bit 7 (the length extension) then says the smaller. Rates of 1, 2, 5.5 and 11 Mb/s (CCK)"
+    "every field least significant bit first. The PSDU's last 4 octets are the CRC-32 over the others (`payload` is",
+    "the PSDU less it; transmitting, it is appended). At 11 Mb/s a number of microseconds can stand for two octet",
+    "counts: SERVICE bit 7 (the length extension) then says the smaller. Rates of 1, 2, 5.5 and 11 Mb/s (CCK)"
   ],
   "ref": "IEEE 802.11-2020 16.2.2",
   "tags": ["ieee-802.11b"],

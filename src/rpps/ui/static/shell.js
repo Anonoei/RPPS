@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id);
 
 const shell = (() => {
-    const views = new Map(); // name -> {handle(msg), binary(buffer), reopen(), lost(), shown()}
+    const views = new Map(); // name -> {handle(msg), binary(buffer), reopen(), lost(), shown(), link()}
     const here = new Set();  // the views the server has
     let ws = null, active = null;
 
@@ -14,8 +14,31 @@ const shell = (() => {
         if (online()) ws.send(JSON.stringify(msg));
     }
 
+    // ---- the address: the view and its settings, so that a reload or a bookmark comes back to them. A view's link() is
+    // {query, hash}; what the page was opened with is `opened`. Opening a link starts nothing: no radio, no run
+
+    const params = text => Object.fromEntries(new URLSearchParams(text));
+    const opened = {query: params(location.search), hash: params(location.hash.slice(1))};
+    let wanted = ["monitor", "workbench"].includes(opened.query.view) ? opened.query.view : null;
+
+    function save(push = false) {
+        if (!active || wanted) return; // (the view asked for has not come yet)
+        const {query = {}, hash = {}} = views.get(active).link();
+        const text = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== "" && v != null)).toString();
+        const tail = text(hash);
+        const url = `${location.pathname}?${text({view: active, ...query})}${tail ? `#${tail}` : ""}`;
+        if (url !== location.pathname + location.search + location.hash) history[push ? "pushState" : "replaceState"](null, "", url);
+    }
+    // (after what the change or click itself does)
+    for (const kind of ["change", "click"]) document.addEventListener(kind, () => setTimeout(save), true);
+    window.addEventListener("popstate", () => {
+        const view = params(location.search).view;
+        if (here.has(view) && view !== active) show(view);
+    });
+
     function show(name) {
         active = name;
+        document.title = `rpps · ${name}`;
         for (const [n] of views) $(`view-${n}`).hidden = n !== name;
         $("tabs").hidden = here.size < 2;
         for (const tab of $("tabs").children) tab.classList.toggle("chosen", tab.dataset.tab === name);
@@ -51,15 +74,17 @@ const shell = (() => {
                 return;
             }
             const msg = JSON.parse(e.data);
-            if (msg.type === "show") { show(msg.view); return; }
+            if (msg.type === "show") { show(msg.view); save(true); return; }
             if (msg.type === "devices") { devices(msg); return; }
             if (msg.version) $("version").textContent = `RPPS ${msg.version}`;
             if (msg.type === "state") {
                 here.add(msg.view);
-                if (!active) show(msg.view); // (the first the server sends is the view of what it serves)
+                if (msg.view === wanted) { wanted = null; show(msg.view); }
+                else if (!active) show(msg.view); // (the first the server sends is the view of what it serves)
                 else $("tabs").hidden = here.size < 2;
             }
             views.get(msg.view).handle(msg);
+            save();
         };
         ws.onclose = () => {
             linked(false);
@@ -98,7 +123,11 @@ const shell = (() => {
     const files = e => [...e.dataTransfer.types].includes("Files");
     window.addEventListener("dragover", e => { if (files(e)) e.preventDefault(); });
     window.addEventListener("drop", e => { if (files(e)) { e.preventDefault(); open(e.dataTransfer.files); } });
-    $("tabs").addEventListener("click", e => { if (e.target.dataset.tab) show(e.target.dataset.tab); });
+    $("tabs").addEventListener("click", e => {
+        if (!e.target.dataset.tab) return;
+        show(e.target.dataset.tab);
+        save(true);
+    });
 
     // a page come back to does not wait for the next try
     document.addEventListener("visibilitychange", () => {
@@ -119,9 +148,16 @@ const shell = (() => {
         ["port", "Port", ["tcp", "udp"], {type: "number", min: 1, max: 65535, required: ""}],
         ["fmt", "Samples", ["tcp", "udp"], {options: Object.fromEntries(FORMATS.map(f => [f, f]))}],
         ["cf", "Frequency", null, {title: "the centre: 433.92M, 1.09G, 162.025 MHz", autocomplete: "off"}],
-        ["rate", "Sample rate", null, {list: "rates", title: "2.4M, 250k, 20 MS/s", autocomplete: "off"}],
-        ["gain", "Gain", ["radio"], {options: {"": "as the radio has it", auto: "automatic", set: "set it"}}],
+        ["rate", "Sample rate", null, {title: "any rate: 2.4M, 192k, 1.234567 MS/s (pysdrlib's DDC makes those the radio has not)",
+            autocomplete: "off"}],
+        ["gain", "Gain", ["radio"], {title: "auto suits signals that come and go; track follows a band that changes",
+            options: {auto: "auto: set once, with headroom", "auto-snr": "auto-snr: best SNR, set once",
+            track: "track: kept unclipped", "track-snr": "track-snr: kept at best SNR",
+            agc: "agc: the radio's own (some radios)", set: "a level", db: "decibels", "": "as the radio has it"}}],
         ["level", "Level", ["radio"], {type: "range", min: 0, max: 1, step: 0.01}],
+        ["db", "Decibels", ["radio"], {type: "number", step: "any", required: ""}],
+        ["lo", "DC leakage", ["radio"], {title: "tune the radio off and shift back, so its own spike is outside what you see; " +
+            "it must have room to run faster", options: {"": "at the centre", auto: "moved out (LO offset)"}}],
         ["servers", "Also ask", ["radio"], {placeholder: "host or host:port",
             title: "a server that does not announce itself (those that do are found without being named)"}],
     ];
@@ -137,10 +173,21 @@ const shell = (() => {
         return e;
     };
 
+    const STREAM = ["via", "device", "host", "port", "fmt", "cf", "rate", "lo"]; // what a link says of a stream, and its gain
+
     // the settings in `box`, kept for next time -> () => them, as the server takes a stream
-    function stream(box, {rate = false} = {}) { // rate: the sample rate must be said
+    function stream(box, {rate = false, view} = {}) { // rate: the sample rate must be said; view: whose link is of it
         let was = {};
         try { was = JSON.parse(localStorage.getItem(`stream-${box.id}`)) ?? {}; } catch { /* nothing kept */ }
+        const q = opened.query;
+        if (q.view === view && (q.device || q.port)) { // (a link's settings, whole, in place of those kept)
+            was = {via: "radio", servers: was.servers, level: was.level, ...Object.fromEntries(STREAM.map(k => [k, q[k] ?? ""]))};
+            if (!was.via) was.via = "radio";
+            const db = /^(.*)db$/i.exec(q.gain ?? "");
+            was.gain = db ? "db" : !q.gain ? "" : Number.isNaN(Number(q.gain)) ? q.gain : "set";
+            if (db) was.db = db[1];
+            if (was.gain === "set") was.level = q.gain;
+        }
         const inputs = {}, rows = [];
         const field = (name, label, vias, {options, ...attributes}) => {
             const row = make("label"), input = make(options ? "select" : "input");
@@ -165,6 +212,7 @@ const shell = (() => {
             for (const [row, vias] of rows) {
                 row.hidden = vias !== null && !vias.includes(via());
                 if (row.contains(inputs.level)) row.hidden ||= inputs.gain.value !== "set";
+                if (row.contains(inputs.db)) row.hidden ||= inputs.gain.value !== "db";
                 const input = row.querySelector("input, select");
                 if (input && row.tagName === "LABEL") input.disabled = row.hidden; // (not checked, not sent)
             }
@@ -198,7 +246,7 @@ const shell = (() => {
                 b.append(make("span", r.label), make("small", r.state, "muted"));
                 b.addEventListener("click", () => {
                     inputs.device.value = r.target;
-                    if (r.fixed) { inputs.cf.value = inputs.rate.value = inputs.gain.value = ""; shape(); }
+                    if (r.fixed) { inputs.cf.value = inputs.rate.value = inputs.gain.value = inputs.lo.value = ""; shape(); }
                     mark();
                     inputs.device.dispatchEvent(new Event("change", {bubbles: true}));
                 });
@@ -210,7 +258,14 @@ const shell = (() => {
         const settings = () => {
             const v = name => inputs[name].disabled ? "" : inputs[name].value.trim();
             return {via: via(), device: v("device"), host: v("host"), port: v("port"), fmt: v("fmt"), cf: v("cf"),
-                    fs: v("rate"), gain: v("gain") === "set" ? v("level") : v("gain")};
+                    fs: v("rate"), lo: v("lo"),
+                    gain: {set: () => v("level"), db: () => v("db") && `${v("db")}dB`}[v("gain")]?.() ?? v("gain")};
+        };
+        // what a link says of them: nothing where no stream is named
+        settings.link = () => {
+            const {via, device, host, port, fmt, cf, fs, gain, lo} = settings();
+            if (!(via === "radio" ? device : port)) return {};
+            return {via: via === "radio" ? "" : via, device, host, port, fmt, cf, rate: fs, gain, lo};
         };
         // another centre frequency [Hz], as if typed
         settings.tune = hz => { inputs.cf.value = `${Number((hz / 1e6).toFixed(6))}M`; kept(); };
@@ -240,6 +295,6 @@ const shell = (() => {
         for (const s of streams) s.show(msg.radios, msg.problems);
     }
 
-    return {send, stream, shade, online, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), is: name => active === name,
+    return {send, stream, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), is: name => active === name,
         limit: bytes => { limit = bytes; }};
 })();

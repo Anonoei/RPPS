@@ -5,7 +5,7 @@ class folder: # rpps.ui.folder
     TAIL_BYTES = 1 << 21 # Read back at most, from the end of its messages file
     READ = 1 << 24 # Bytes of a file read in one look (a long run's is taken up over several)
     SPANS = 20000 # Spans of presence kept for the map, the newest
-    ROWS = 400 # Rows of the spectrum kept for the page, the newest
+    ROWS = 600 # Rows of the spectrum kept for the page, the newest
 
 class work: # rpps.ui.work
     STOP = 30.0 # Seconds a run asked to stop has to write what it has
@@ -20,7 +20,7 @@ class work: # rpps.ui.work
 
 class server: # rpps.ui.server
     PORT = 8350
-    POLL = 0.5 # Seconds between looks at the folder
+    POLL = 0.1 # Seconds between looks at the folder
     UPLOAD = 1 << 25 # Bytes of a file a browser may send
     PROGRESS = 0.1 # Seconds between the progress of a change that is sent
 

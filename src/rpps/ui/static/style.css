@@ -35,10 +35,10 @@ select { background: var(--bg-light); color: var(--text); border: 1px solid var(
 [hidden] { display: none !important; }
 .left { flex: 3; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
 .right-panel { flex: 2; min-width: 0; display: flex; flex-direction: column; }
-#spectrum { width: 100%; height: 22%; flex: none; background: var(--bg-dark); cursor: crosshair; }
-#spectrum:not([hidden]) + #map { height: 28%; }
-#map { width: 100%; height: 40%; flex: none; background: var(--bg-dark); border-bottom: 1px solid var(--border); cursor: crosshair; }
-.table { flex: 1; overflow: auto; }
+#spectrum { width: 100%; height: 22%; min-height: 80px; flex: 0 1 auto; background: var(--bg-dark); cursor: crosshair; }
+#spectrum:not([hidden]) + #map { height: 26%; }
+#map { width: 100%; height: 40%; min-height: 80px; flex: 0 1 auto; background: var(--bg-dark); border-bottom: 1px solid var(--border); cursor: crosshair; }
+.table { flex: 1; min-height: 110px; overflow: auto; }
 table { width: 100%; border-collapse: collapse; }
 th { position: sticky; top: 0; background: var(--bg-light); font-weight: normal; color: var(--text-muted); }
 th, td { padding: 1px 8px; text-align: right; white-space: nowrap; }
@@ -149,8 +149,8 @@ footer .right { margin-left: auto; }
 #offline { background: hsl(9 55% 32%); color: #fff; padding: 6px 10px; text-align: center; }
 body.offline footer { background: hsl(9 55% 20%); }
 /* what can't be done without the server looks it and takes no click; the rest can still be looked through */
-body.offline :is(#run, #runs, #detail button, #sourcebox [data-source], #rate, #history, #nexts, #adder, #profile-group,
-    #busy, #chain button, #chain .grip, #chain .fields, #start, #survey, #surveying, .signal button,
+body.offline :is(#run, #start-run, #halt, #runs, #detail button, #sourcebox [data-source], #rate, #history, #nexts, #adder, #profile-group,
+    #busy, #restore-go, #chain button, #chain .grip, #chain .fields, #start, #survey, #surveying, .signal button,
     .pane .toolbar :is(button:not(.right), input, select.mapping)) { opacity: 0.45; pointer-events: none; }
 
 .groups { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border-bottom: 1px solid var(--border); align-items: stretch; }
@@ -170,6 +170,8 @@ fieldset.stream { border: none; margin: 0; padding: 0; min-width: 0; }
 .found button span { overflow-wrap: anywhere; }
 .found button.chosen { border-color: var(--success); }
 .found:empty { display: none; }
+#restore { border: 1px solid var(--info); border-radius: 4px; padding: 6px 8px; margin: 6px 0; overflow-wrap: anywhere; }
+#restore .actions { margin-top: 5px; }
 #profile-group { margin-top: 14px; }
 .segments { display: flex; margin: 6px 0; }
 .segments button { flex: 1; border-radius: 0; background: var(--bg); color: var(--text-muted); }

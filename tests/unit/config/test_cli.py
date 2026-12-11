@@ -292,7 +292,7 @@ def test_tx_status(tmp_path, capsys):
 def test_profile_captures_from_a_radio(monkeypatch, capsys):
     x, _ = shaped(np.random.default_rng(6), [1, 1j, -1, -1j], 2**16, 4, snr_db=20.0)
     asked = []
-    def device(driver, cf, Fs, rx_gain):
+    def device(driver, cf, Fs, rx_gain, lo_offset=None):
         asked.append((driver, cf, Fs, rx_gain))
         return rp.source.Memory(x, Fs=Fs, cf=cf)
     monkeypatch.setattr(rp.source, "Device", device)

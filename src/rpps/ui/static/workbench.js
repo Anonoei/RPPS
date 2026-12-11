@@ -22,10 +22,22 @@ let adding = false, editing = null; // the panel under the chain is open; the la
 let moved = null; // symbols just turned: where they are in the state to come
 // what the server last sent of each view of each layer, to look through once it is gone: "layer plot" -> it
 const seen = new Map();
-let panes = saved("views", [{}, {}]).map(p => pane(p));
-let side_by_side = saved("side_by_side", false);
+const asked_of = shell.opened.query.view === "workbench" ? shell.opened : {query: {}, hash: {}};
+const read = text => { try { return JSON.parse(text); } catch { return null; } };
+const asked_panes = read(asked_of.hash.panes);
+let panes = (Array.isArray(asked_panes) && asked_panes.length ? asked_panes.slice(0, 8) : saved("views", [{}, {}])).map(p => pane(p ?? {}));
+let side_by_side = asked_of.query.side === undefined ? saved("side_by_side", false) : asked_of.query.side === "1";
+// a file and the steps on it that the address (or the page, over a server begun again) had: offered, not done
+let offer = null;
+{
+    const steps = read(asked_of.hash.steps), at = read(asked_of.hash.at);
+    const {capture = "", file = capture, from = ""} = asked_of.query;
+    if (file && (capture || Array.isArray(steps))) offer = {capture, file, from, source: at, steps: Array.isArray(steps) ? steps : []};
+}
+let queue = [], restoring = false; // what restoring still has to ask, one change at a time
 const sourcebox = $("sourcebox"), rate = $("rate"); // (held: the source card is drawn again round them)
 let source_kind = saved("source_kind", "file");
+if (asked_of.query.source) source_kind = asked_of.query.source;
 if (![...$("kinds").children].some(b => b.dataset.kind === source_kind)) source_kind = "file"; // (one kept of old)
 const surveys = new Map(); // layer -> {start, items}: the signals a survey found in it
 const asked = new Map();   // layer -> the start of the survey asked for and not yet answered
@@ -165,6 +177,76 @@ function stated(msg) {
         if (another) build(); else look();
         if ($("surveying").checked) survey();
     }
+    offered();
+}
+
+// ---- what the address keeps of the chain, and putting it back
+
+const steps_of = layers => chained(layers).slice(1).map(l => l.step);
+
+// the file and steps there are now, in the words of `offer`
+function held() {
+    const first = state?.layers[0];
+    if (!first) return null;
+    const source = state.kind === "bits" || state.live ? null : {
+        fs: first.Fs, sps: state.kind === "samples" ? first.sps : null, start: state.start ? state.start / first.Fs : null,
+        seconds: first.count < state.total ? first.count / first.Fs : null};
+    const captures = [...$("captures").options].map(o => o.value);
+    return {capture: captures.includes(state.file) ? state.file : "", file: state.file, from: Number($("start").value) || "",
+            source, steps: steps_of(state.layers)};
+}
+
+function offered() {
+    if (offer && state && state.file === offer.file && JSON.stringify(steps_of(state.layers)) === JSON.stringify(offer.steps)) {
+        if (offer.from) { $("start").value = offer.from; look(); }
+        offer = null;
+        restoring = false;
+    }
+    $("restore").hidden = !offer || !state;
+    if ($("restore").hidden) return;
+    const open = state.file === offer.file;
+    const can = open || [...$("captures").options].some(o => o.value === offer.capture);
+    const steps = offer.steps.length ? `${offer.steps.length} step${offer.steps.length > 1 ? "s" : ""} on ` : "";
+    $("restore-what").textContent = `This page had ${steps}${offer.file}.` +
+        (can ? "" : offer.file.startsWith("live ") ? " Watch that stream, then restore." : " Open that file, then restore.");
+    $("restore-go").disabled = !can || restoring;
+}
+
+function restore() {
+    const open = state.file === offer.file;
+    queue = open ? steps_of(state.layers).map((_, i) => ({type: "remove", step: i})).reverse()
+                 : [{type: "open", name: offer.capture}];
+    if (offer.source) queue.push({type: "source", ...offer.source});
+    if (offer.steps.length) queue.push({type: "add", steps: offer.steps});
+    restoring = true;
+    $("note").textContent = "";
+    shell.send(queue.shift());
+    offered();
+}
+
+// the change before is done: the next, and after the last the offer is over
+function restored() {
+    if (!restoring) return;
+    if (queue.length) { shell.send(queue.shift()); return; }
+    restoring = false;
+    if (offer?.from) { $("start").value = offer.from; look(); }
+    offer = null;
+    offered();
+}
+
+function link() {
+    const at = offer ?? held();
+    const query = {source: source_kind === "file" ? "" : source_kind, side: side_by_side ? 1 : "",
+                   survey: $("surveying").checked ? 1 : ""};
+    if (source_kind === "stream") Object.assign(query, tuned.link(), {window: $("tune").elements.namedItem("window").value,
+                                                                     seconds: $("tune").elements.namedItem("seconds").value});
+    const hash = {panes: JSON.stringify(panes.map(({prefer, pin, width, spans, bits}) => ({prefer, pin, width, spans, bits})))};
+    if (at) {
+        Object.assign(query, {capture: at.capture, file: at.file === at.capture ? "" : at.file, from: at.from});
+        if (at.steps.length) hash.steps = JSON.stringify(at.steps);
+        if (at.source) hash.at = JSON.stringify(at.source);
+    }
+    return {query, hash};
 }
 
 // what the server says, by its type
@@ -198,7 +280,7 @@ const HEARD = {
         if (msg.total) $("busy-bar").value = msg.done / msg.total;
         else $("busy-bar").removeAttribute("value"); // (how much is left is not known)
     },
-    idle: () => busy(null),
+    idle: () => { busy(null); restored(); },
     said: msg => { $("built").textContent = msg.text; },
     data: msg => {
         awaiting = panes.find(p => p.id === msg.pane) || null;
@@ -214,7 +296,7 @@ const HEARD = {
         how.append(el("summary", "how to run it"), el("pre", msg.use));
         $("saved").replaceChildren(el("div", `Saved ${msg.files.join(", ")}`, "received"), how);
     },
-    error: msg => { asked.clear(); $("note").textContent = msg.text; },
+    error: msg => { asked.clear(); queue = []; restoring = false; $("note").textContent = msg.text; offered(); },
 };
 
 const handle = msg => HEARD[msg.type]?.(msg);
@@ -1145,13 +1227,17 @@ $("surveying").addEventListener("change", () => {
     $("surveyed").textContent = "";
     panes.forEach(p => p.box && boxed(p));
 });
-const tuned = shell.stream($("tune-stream"));
+const tuned = shell.stream($("tune-stream"), {view: "workbench"});
 const recorded = () => ({...tuned(), seconds: $("tune").elements.namedItem("seconds").value});
 for (const name of ["window", "seconds"]) {
     const input = $("tune").elements.namedItem(name);
-    input.value = saved(`stream-${name}`, "");
+    input.value = asked_of.query[name] ?? saved(`stream-${name}`, "");
     input.addEventListener("change", () => localStorage.setItem(`stream-${name}`, JSON.stringify(input.value)));
 }
+if (asked_of.query.survey) $("surveying").checked = true;
+$("restore-go").addEventListener("click", restore);
+document.addEventListener("captures", () => { offered(); shell.save(); });
+$("restore-no").addEventListener("click", () => { offer = null; queue = []; restoring = false; offered(); });
 shell.hold(() => state?.live || !!working); // (the radios are not looked through under one in use)
 $("record").addEventListener("click", () => {
     if (!$("tune").reportValidity()) return;
@@ -1198,7 +1284,8 @@ build();
 shell.view("workbench", {
     handle,
     binary,
-    reopen() {},
+    link,
+    reopen() { offer ??= held(); }, // (a server begun again has none of it: offered once it has said what it has)
     lost() {
         busy(null);
         asked.clear();
