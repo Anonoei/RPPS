@@ -135,19 +135,18 @@ def test_the_air_s_impairments_are_said_and_checked():
 
 # Over the air with a lead of quiet and ending with the signal, these find less than the plain loopback
 SHORT_OVER_THE_AIR = {
-    "dmr/voice": "the first run, a burst short",
-    "ieee802154/2450": "ending with the signal: the last symbol",
+    "ieee802154/2450": "bare symbols don't say where an octet starts (ieee802154/frames finds it)",
     "ieee802154/oqpsk_868": "its chip sequences are rotations of each other: bare chips don't say where a symbol starts",
     "ieee802154/oqpsk_915": "as oqpsk_868",
-    "vdl4/gfsk": "a clean burst without its training sequence (the transmit side sends none): the timing loop misses frames",
 }
 
 @pytest.mark.slow
 @pytest.mark.parametrize("name", [f"{f}/{m}" for f, modes in rp.profile.ls().items() for m in modes if f"{f}/{m}" not in LONG])
 def test_every_profiles_loopback_over_the_air(name):
     """Where a signal starts and ends is not what a receiver reads: through an air (pysdrlib.air) after quiet, and ending
-    the stream, as much comes out as from the plain loopback"""
-    r = rp.profile.check(name, air={"leads": (1000,)})
+    the stream, as much comes out as from the plain loopback. With noise 30 dB under the signal: a detector that needs
+    the silence cleaner than any radio gives it reads at 60 dB and not here"""
+    r = rp.profile.check(name, air={"leads": (1000,), "snr": 30.0})
     b = r.loopback
     if b["error"] or not (b["recovered"] or (0,))[0] or not b["air"]:
         pytest.skip(b["error"] or "the plain loopback gives no data to look for")

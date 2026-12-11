@@ -18,6 +18,7 @@
     "data_cus": {"default": 816, "type": "int", "min": 0}
   },
   "symbol": 126,
+  "fill": "random",
   "trim": true,
   "delays": {
     "each": "max((late_taps - 1)*common_multiplier, (slices - 1)*(data_cus//3)*slice_distance + (((48 - late_taps)//max(1, slices - (1 if late_taps else 0))) - 1)*common_multiplier*non_late_increment if late_taps < 48 else 0) - (i*common_multiplier if i < late_taps else ((1 if late_taps else 0) + (i - late_taps)//((48 - late_taps)//max(1, slices - (1 if late_taps else 0))))*(data_cus//3)*slice_distance + ((i - late_taps) % ((48 - late_taps)//max(1, slices - (1 if late_taps else 0))))*common_multiplier*non_late_increment)",

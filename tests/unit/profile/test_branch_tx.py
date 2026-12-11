@@ -203,8 +203,9 @@ def test_dvbsh_hierarchical(rng):
     params = {"mode": "1k", "common_multiplier": 1, "hierarchy": "2"}
     x = _send("dvbsh/ofdm", [{"hp": bits["hp"][k], "lp": bits["lp"][k]} for k in range(2)], [{}, {}], 1.0, **params)
     assert len(x) == len(reference)
-    # The scattered pilots as the reference's, and the signal's power as its
-    assert abs(np.mean(np.abs(x)**2)/np.mean(np.abs(reference)**2) - 1) < 0.01
+    # The scattered pilots as the reference's, and the signal's power as its (within what the interleaver's start-up
+    # differs: the reference's delay lines hold zeros, which are corner points, ours pseudo-random units)
+    assert abs(np.mean(np.abs(x)**2)/np.mean(np.abs(reference)**2) - 1) < 0.03
     y = np.concatenate((x, np.zeros(3000, np.complex64)))
     _, got = _receive("dvbsh/ofdm", y, len(y), 64e6/7/8, 1, **params)
     # (the streams come out as their interleavers give them: past the first frame's words)

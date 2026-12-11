@@ -10,6 +10,8 @@
   ],
   "ref": "ITU-R M.1371-5 Annex 2 3.2.2, 3.3.7; Annex 8 3",
   "tags": ["ais", "hdlc"],
+  "training": "010101010101010101010101",
+  "idle": 0,
   "min_bytes": 9,
   "define": {
     "character": [

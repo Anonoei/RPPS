@@ -8,8 +8,8 @@
     "information, reservation) are not split out (ICAO Doc 9816 not read): out come each burst's frame bytes.",
     "NOT VALIDATED against a real VDL Mode 4 signal. The channel is low-passed and received burst by burst;",
     "the training sequence gives the carrier offset as in the ais/vhf profile. training false:",
-    "for a signal without it (this profile's transmit side sends flags, stuffing, FCS, NRZI and GFSK, a burst a call,",
-    "not the training sequence, slot timing or power ramp)"
+    "for a signal without it. Transmitting sends the training sequence, a flag, the stuffed frame, its FCS and a flag,",
+    "NRZI and GFSK, a burst a call: not the power ramp or the slot timing"
   ],
   "ref": "ETSI EN 302 842-1 5.2, 6.2.13; ICAO Annex 10 Vol III; ICAO Doc 9816 (not read)",
   "tags": ["vdl4", "hdlc"],
@@ -32,7 +32,7 @@
       ]
     }
   },
-  "loopback": {"params": {"training": false}, "bytes": 21, "frames": 4},
+  "loopback": {"bytes": 21, "frames": 4},
   "steps": [
     {"signal": "lowpass", "cutoff": 15000.0, "transition": 8000.0, "atten_db": 40},
     {"sync": "burst", "factor": 5.0, "win": 4, "min_s": 0.004, "max_s": 0.05, "gap_s": 0.0015},

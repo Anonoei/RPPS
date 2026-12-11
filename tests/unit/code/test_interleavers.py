@@ -38,3 +38,17 @@ def test_lte_subblock(D):
 def test_block_interleaver_rejects_non_permutation():
     with pytest.raises(ValueError):
         rp.code.types.block_interleaver(rp.logger.Logger(), [0, 1, 1])
+
+def test_a_filled_forney_interleaver_starts_as_a_running_one(rng):
+    """"fill": "random": the delay lines hold units rather than zeros, the same each time, cut anywhere, and the
+    deinterleaver reads what it did (its trim takes the start-up off)"""
+    code = rp.code.load("interleave/forney/dvbsh").encoder
+    row = 126*48
+    bits = rng.integers(0, 2, row*260).astype(bool)
+    sent = code.encode(bits)
+    assert 0.45 < sent[row - 126:row].mean() < 0.55 # (the last branch: nothing of the input has come through it)
+    state = {}
+    cut = np.concatenate([code.encode(bits[a:a + row*37], state=state) for a in range(0, len(bits), row*37)])
+    assert np.array_equal(cut, sent)
+    back = code.decode(sent)
+    assert np.array_equal(back[:row*20], bits[:row*20])

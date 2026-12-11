@@ -177,7 +177,8 @@ _config.declare_definition("interleave", {"perm": "list|dict the permutation", "
     "map": "str{from,to} which way perm reads", "length": "int", "symbol": "int bits an item", "fill": "str",
     "pad": "int|list", "period": "int", "shift": "dict from block to block"}, "block")
 _config.declare_definition("interleave", {"I": "int branches", "M": "int a branch's delay step", "delays": "list each branch's delay",
-    "symbol": "int bits an item", "trim": "bool|int take off the delay"}, "forney")
+    "symbol": "int bits an item", "trim": "bool|int take off the delay",
+    "fill": "str{random} what the interleaver's delay lines start with (left out: zeros)"}, "forney")
 
 INTERLEAVE = _config.register_domain("interleave", {"interleave": coding.Interleaver.load})
 

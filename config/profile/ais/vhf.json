@@ -6,9 +6,9 @@
     "The 24-bit training sequence, which after NRZI repeats every 4 bits, gives the carrier offset (up to +-1.2 kHz)",
     "from its repetition; the discriminator reads the bits (integrated over each bit), block timing (Oerder & Meyr,",
     "rpps.sync) places them and the frames' messages come out. training false:",
-    "no offset estimate (for a signal without the training sequence, as this profile's transmit side makes:",
-    "it sends the flags, stuffing, FCS, NRZI and GMSK of a message, a burst a call, not the training sequence, slot",
-    "timing or power ramp)"
+    "no offset estimate (for a signal without the training sequence).",
+    "Transmitting sends the training sequence, a flag, the stuffed message, its FCS and a flag, NRZI and GMSK, a burst",
+    "a call: not the power ramp or slot timing"
   ],
   "ref": "ITU-R M.1371-5 Annex 2",
   "tags": ["ais", "hdlc"],
@@ -39,7 +39,7 @@
       "gate": 0
     }
   },
-  "loopback": {"params": {"training": false}, "bytes": 21, "frames": 4},
+  "loopback": {"bytes": 21, "frames": 4},
   "steps": [
     {"signal": "lowpass", "cutoff": 7500.0, "transition": 5000.0, "atten_db": 40},
     {"sync": "burst", "factor": 5.0, "win": 4, "min_s": 0.008, "max_s": 0.2, "gap_s": 0.003},

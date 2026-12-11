@@ -20,11 +20,15 @@ what to use instead.
 ### Mode S between the samples
 
 - `adsb/mode_s` reads frames wherever they fall between a 2 MS/s receiver's samples: half a sample off it read none,
-  at any signal level, and it now reads over 9 in 10 at 30 dB. More frames at every level (12 dB, a quarter sample off:
-  144 of 200, was 48). Costs: about 1300 frames a second that fail their parity on noise alone (was 220), and 2.9 MS/s
-  through busy air (was 4.2).
+  at any signal level. At 30 dB it now reads every frame at any offset (frames 2 us apart or more); under that, where
+  two transmitters' pulses share a sample, 97 in 100 or better. More frames at every level (12 dB, a quarter sample off:
+  138 of 200, was 48). Costs: about 2000 frames a second that fail their parity on noise alone (was 220), and 2.1 MS/s
+  through busy air (was 4.2; a 2 MS/s capture).
 - New `sync timing` method `preamble` (`rp.sync.time.PreambleTiming`): frames sent whenever there is one, the symbol
   grid placed anew at every preamble the samples correlate with, the frame's start published as `sync delimit` does.
+  With `pairs` (pulse position bits), a frame whose pulses spill into their neighbours is decided as a sequence
+  through the pulse its own preamble was received with (kernel `pair_path`), and a shorter frame does not hold off
+  the one sent after it.
 - `code line` takes `check` (`rp.code.Line(..., check=False)`): equal halves of a Manchester pair do not fail the frame.
 - New pulse `rect/sample` (no receive filter).
 - `template/ook_burst` times each packet from its sync word with it: half a sample off it lost one packet in three.
@@ -50,6 +54,18 @@ what to use instead.
 
 - Fixed: a burst the stream ended in lost its last samples short of a detector window, and with them often a packet
   (`template/ofdm_burst` read nothing when the capture stopped with the signal).
+
+### Over the air at 30 dB
+
+- Fixed: `btbr/fhs`, `sco`, `dv` and `ev` read little or nothing with noise on the signal: the burst gate started inside
+  the access code (`sync burst` keeps 32 samples before it).
+- Fixed: `dmr/voice` had bit errors in the first burst after quiet; its timing is estimated over 1024 symbols (213 ms).
+- `ais/vhf` and `vdl4/gfsk` transmit their training sequence and one flag a side, as their standards have it, and
+  `vdl4/gfsk` no longer loses frames of a clean signal. HDLC frame definitions take `training` (bits sent before the
+  flags) and `idle` (flags either side besides a frame's own).
+- DVB-SH transmitters start the time interleaver with pseudo-random units in its delay lines, as a running one has
+  (`"fill": "random"` of a `forney` interleaver), not zeros, which made spikes of whole OFDM symbols. A frame given
+  less data than it holds is still zeros there.
 
 ### Testing a profile over the air
 

@@ -113,7 +113,7 @@ def test_adsb_between_the_samples_of_a_2_msps_receiver(late):
     dec = rp.profile.Decoder("adsb/mode_s", Fs=2e6, cf=1090e6)
     good = {m.payload for m in dec.feed(y, flush=True) if m.crc_ok}
     sent = {np.packbits(b).tobytes() for b in payloads}
-    assert good <= sent and len(good) >= (16 if late == 8 else 20) # (half a chip: every sample on an edge)
+    assert good == sent # (late 8: every sample on a chip's edge)
 
 def test_adsb_at_another_rate_and_offset():
     x, payloads, starts = adsb_capture(np.random.default_rng(1))

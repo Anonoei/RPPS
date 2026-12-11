@@ -51,7 +51,8 @@ _config.declare_definition("crc", {"parts": "list! checks over views of the mess
 _FRAME = {"flag": "str|int the flag", "min_bytes": "int the shortest frame", "fcs": "str|dict its check",
     "payload_fields": "list fields read of the payload"}
 
-_config.declare_definition("frame", {**_FRAME, "fcs": "str|dict! its check", "stuff": "int ones before a stuffed 0", "nrzi": "bool", "order": "str{msb,lsb}"}, "hdlc")
+_config.declare_definition("frame", {**_FRAME, "fcs": "str|dict! its check", "stuff": "int ones before a stuffed 0", "nrzi": "bool", "order": "str{msb,lsb}",
+    "training": "str bits sent before a transmission's flags (a modem's run-in)", "idle": "int flags either side of the frames"}, "hdlc")
 _config.declare_definition("frame", {**_FRAME, "escape": "str|int the escape byte", "escaped": "list", "escapes": "dict", "xor": "str|int", "refin": "bool"}, "bytes")
 
 

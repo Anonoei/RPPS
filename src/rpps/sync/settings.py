@@ -58,6 +58,10 @@ class preamble: # rpps.sync.time.preamble
     GATE = 0.8 # the correlation coefficient of the word and the samples a find needs
     CAPTURE = 1.4 # within a find's `hold`, another takes the grid only with this many times its correlation (3 dB)
     PLATEAU = 0.995 # offsets within a symbol reaching this share of a find's correlation: it is placed at their middle
+    FADE = 0.25 # pulse position pairs: a pair summing under this share of a pulse (as the word had them) ends the frame
+    SPILL = 0.1 # pairs are sequence detected when the fitted pulse's larger neighbour passes this share of its middle
+    SPILL_NOISE = 1.0 # plus this many times the fit's residual (a noisy fit shows spill that is not there)
+    TOUCH = 0.25 # a find starting before the frame before is silent: its weakest pulse at least this share of that one's
 
 
 class matrack: # rpps.sync.time.matrack

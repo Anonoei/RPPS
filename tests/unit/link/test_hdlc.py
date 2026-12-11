@@ -68,3 +68,15 @@ def test_lead_flags_go_before_a_streams_first_frame_only(name, rng):
     fr = rp.link.load(f"frame/{name}")
     assert np.array_equal(hard(as_data_bits(np.concatenate(led), flush=True) / fr),
                           np.unpackbits(np.frombuffer(b"".join(pk), np.uint8)).astype(bool))
+
+@pytest.mark.parametrize("name", ["ais", "vdl4"])
+def test_a_training_sequence_goes_before_the_one_opening_flag(name):
+    """ITU-R M.1371 and ETSI EN 302 842-1: 24 bits 0101..., a flag, the frame, a flag"""
+    code = rp.link.load(f"frame/{name}").encoder
+    payload = bytes(range(21))
+    bits = code.encode([payload]).astype(int)
+    flag = [0, 1, 1, 1, 1, 1, 1, 0]
+    assert bits[:32].tolist() == [0, 1]*12 + flag and bits[-8:].tolist() == flag
+    assert len(bits) == 24 + len(code.frame(payload))
+    frames, aborts = code.deframe(bits)
+    assert [(bytes(p), bool(ok)) for p, ok in frames] == [(payload, True)] and not aborts

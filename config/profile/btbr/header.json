@@ -64,7 +64,7 @@
   },
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
-    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.0003},
+    {"sync": "burst", "factor": 6.0, "win": 8, "lead": 32, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.0003},
     {"wave": "fm", "h": 0.32, "sps": {"param": "sps"}},
     {
       "sync": "preamble",

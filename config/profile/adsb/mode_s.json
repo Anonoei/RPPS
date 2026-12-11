@@ -4,12 +4,14 @@
     "the first (1) or the second (0) half of its microsecond, after a preamble of four pulses.",
     "The capture is the channel at 2 MS/s or more (one half-microsecond chip a sample, interpolated to `sps` samples),",
     "and every frame is timed on its own from its preamble: transmitters share no clock, and at one sample a chip a",
-    "frame half a sample off has every sample on a chip's edge. the envelope;",
-    "no level is set, since only chips of one pair are ever compared.",
+    "frame half a sample off has every sample on a chip's edge. From the envelope;",
+    "no level is set, since only chips of one frame are ever compared.",
     "The preamble is found by its correlation with the samples, which places the chips and starts the frame (the",
     "preamble sliced into exact bits would be lost to half a sample of timing).",
-    "Each bit is the two chips of its pair compared (Thomas sense;",
-    "equal chips fail nothing), the downlink format gives the length and the 24-bit parity accepts the frame.",
+    "Each bit is the two chips of its pair compared (Thomas sense; equal chips fail nothing).",
+    "Where the preamble shows the pulses spilling into their neighbours (the samples between the chips), a pair alone",
+    "does not tell: the frame's bits are then the most likely sequence through that pulse (timing's `pairs`).",
+    "The downlink format gives the length and the 24-bit parity accepts the frame.",
     "Out come the bits between DF and parity of every clean reply. Transmitting: `fields={\"df\":",
     "17}` per frame (default 17), the preamble chips before each"
   ],
@@ -32,7 +34,9 @@
     "min_samples": "Fs*200e-6",
     "comment": "chips (half-microseconds) at 2 MS/s; a reply is 120 us"
   },
-  "defaults": {"timing": {"method": "preamble", "sequence": "mode_s_preamble", "hold": 240}},
+  "defaults": {
+    "timing": {"method": "preamble", "sequence": "mode_s_preamble", "hold": 240, "pairs": true, "gate": 0.77}
+  },
   "loopback": {"bits": 83, "frames": 4, "fields": {"df": 17}},
   "steps": [
     {"wave": "am", "alpha": null},

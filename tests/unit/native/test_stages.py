@@ -234,3 +234,22 @@ def test_oerder_meyr_sums_and_cubic_reads_are_the_python_ones(rng):
     a, _ = run(lambda: rp.sync.time.OerderMeyr(), y, [160000], True, Fs=4e6, sps=4)
     b, _ = run(lambda: rp.sync.time.OerderMeyr(), y, [33333, 77777, 160000 - 111110], False, Fs=4e6, sps=4)
     assert len(a) == len(b) and np.allclose(a, b, atol=1e-4)
+
+@pytest.mark.parametrize("seed", range(3))
+def test_pulse_position_pairs(seed):
+    """PreambleTiming's sequence detector (pair_path), on frames of noise enough for every state to be taken"""
+    rng = np.random.default_rng(seed)
+    word = [1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]
+    parts = []
+    for _ in range(12):
+        bits = rng.integers(0, 2, 56 if rng.random() < 0.5 else 112)
+        parts += [np.zeros(30), np.concatenate((word, np.stack((bits, 1 - bits), 1).ravel()))]
+    x = np.repeat(np.concatenate(parts + [np.zeros(300)]), 4)
+    x = np.convolve(x, np.ones(7)/7, "same") # a pulse spilling into its neighbours: the sequence detector runs
+    x = (x + 0.15*rng.standard_normal(len(x))).astype(np.float32)
+    make = lambda: rp.sync.time.PreambleTiming(word, 4, hold=240, pairs=True)
+    blocks = [1000]*(len(x)//1000) + [len(x) % 1000]
+    ref, _ = run(make, x, blocks, native=False, Fs=8e6, sps=4)
+    got, _ = run(make, x, blocks, native=True, Fs=8e6, sps=4)
+    assert len(ref) > 500
+    np.testing.assert_array_equal(got, ref)

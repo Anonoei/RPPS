@@ -9,5 +9,7 @@
   ],
   "ref": "ETSI EN 302 842-1 6.2.13; ICAO Doc 9816 (not read)",
   "tags": ["vdl4", "hdlc"],
+  "training": "010101010101010101010101",
+  "idle": 0,
   "min_bytes": 6
 }

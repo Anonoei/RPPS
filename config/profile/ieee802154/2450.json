@@ -3,7 +3,8 @@
     "IEEE 802.15.4 2.4 GHz O-QPSK PHY: 4 bits pick one of 16 32-chip sequences, even chips on I and odd on Q,",
     "half-sine pulses, Q half a symbol late; octets go least significant bit first (the low nibble's symbol first).",
     "2 Mchip/s. There is no carrier estimator for a staggered signal yet, so the carrier must come off before this",
-    "profile (or the source)"
+    "profile (or the source). Symbols alone: where an octet starts is not found, so a stream after quiet may read half",
+    "an octet off (`ieee802154/frames` finds the frames)"
   ],
   "ref": "IEEE 802.15.4-2020 12",
   "tags": ["ieee-802.15.4"],

@@ -19,6 +19,9 @@ class forney(CodeType):
     "trim": the deinterleaver drops its start-up (`delay` symbols, which carry no data), so what comes out begins with
     the first symbol the interleaver took: codewords after it need no further alignment. Or a number of symbols to drop
     (a transmitter's delay adjustment, or the start-up with what a frame boundary is short of).
+    "fill": "random" starts the interleaver's delay lines with pseudo-random symbols (the same every time), as a
+    transmitter that has been running has them, rather than zeros: where a whole frame's cells come from the delay lines,
+    equal cells are a spike in an OFDM symbol, not a signal. The deinterleaver is unchanged.
     Works on symbols of `symbol` bits (8: bytes; any width: an interleaving unit of 126). The first symbol must sit on branch 0 (a packet sync byte).
     The deinterleaver has a start-up of `delay` symbols ((I-1)*I*M) before it carries data.
     LLRs go through as LLRs (each symbol's bits kept together; the start-up gives 0: unknown), so the Reed-Solomon decoder
@@ -31,13 +34,16 @@ class forney(CodeType):
         if "delays" in obj:
             if "I" in obj or "M" in obj:
                 raise ValueError("forney: \"delays\" (one per branch), or \"I\" and \"M\", not both")
-            return cls(log, symbol=obj.get("symbol", 8), delays=obj["delays"], trim=obj.get("trim", False))
+            return cls(log, symbol=obj.get("symbol", 8), delays=obj["delays"], trim=obj.get("trim", False), fill=obj.get("fill"))
         if not ("I" in obj and "M" in obj):
             raise ConfigError("forney: needs 'delays' (one per branch), or 'I' and 'M'")
-        return cls(log, obj["I"], obj["M"], obj.get("symbol", 8), trim=obj.get("trim", False))
+        return cls(log, obj["I"], obj["M"], obj.get("symbol", 8), trim=obj.get("trim", False), fill=obj.get("fill"))
 
-    def __init__(self, log, I=12, M=17, symbol=8, delays=None, trim=False):
+    def __init__(self, log, I=12, M=17, symbol=8, delays=None, trim=False, fill=None):
         super().__init__(log, None, 1, 1)
+        if fill not in (None, "random"):
+            raise ValueError(f"forney: fill is \"random\" or left out (zeros), not {fill!r}")
+        self.fill = fill
         if delays is None:
             self.M = M
             delays = [j*M for j in range(I)]
@@ -64,6 +70,14 @@ class forney(CodeType):
     def _to_bits(self, sym):
         return ((np.asarray(sym)[:, None] >> np.arange(self.symbol-1, -1, -1)) & 1).astype(bool).reshape(-1)
 
+    def _line(self, shape, sym, rev, seed):
+        """A delay line before anything has gone in: zeros, or (the interleaver's, with `fill`) pseudo-random symbols"""
+        if self.fill is None or rev:
+            return np.zeros(shape, dtype=sym.dtype)
+        # (a row of a symbol's bits, or the symbol as a number)
+        top = 2 if sym.ndim > 1 or self.symbol == 1 else 1 << self.symbol
+        return np.random.default_rng(seed).integers(0, top, shape).astype(sym.dtype)
+
     def _run(self, sym, rev, state=None):
         """state: a dict holding each branch's delay line between calls (sym must then start on branch 0, hold whole rows of I)"""
         out = np.zeros_like(sym)
@@ -78,7 +92,7 @@ class forney(CodeType):
                 continue
             line = state.get((rev, j))
             if line is None:
-                line = np.zeros((d,) + sym.shape[1:], dtype=sym.dtype) # (rows of LLRs: a symbol's bits)
+                line = self._line((d,) + sym.shape[1:], sym, rev, j) # (rows of LLRs: a symbol's bits)
             both = np.concatenate((line, x))
             out[j::self.I] = both[:len(x)]
             state[(rev, j)] = both[len(x):]
@@ -95,7 +109,7 @@ class forney(CodeType):
             x = rows[:, cols]
             line = state.get((rev, "rows", int(d))) if state is not None else None
             if line is None:
-                line = np.zeros((d,) + x.shape[1:], dtype=sym.dtype)
+                line = self._line((d,) + x.shape[1:], sym, rev, int(d))
             both = np.concatenate((line, x))
             done[:, cols] = both[:len(x)]
             if state is not None:
@@ -112,6 +126,8 @@ class forney(CodeType):
         return out if symbols else self._to_bits(out)
 
     def encode(self, bits, symbols=False, state=None):
+        if state is None and self.fill is not None:
+            state = {} # (the delay lines to start from)
         return self._apply(bits, symbols, state, False)
 
     def _decode(self, bits, symbols=False, state=None):
