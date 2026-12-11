@@ -62,6 +62,36 @@ def join_keyed(sigs):
             b.over = into[id(b.over)]
     return _without_sidelobes(out)
 
+def join_halves(sigs):
+    """The boxes with a burst cut in two made one, whatever its width: a flat one, read from the few frames it is on, is
+    cut at a ripple. The pieces share an edge (HALF_GAP), are as strong (HALF_DB), stand clear of the noise (JOIN_SNR)
+    and switch together; not those far under a burst on with them (SIDE_DB), which are about its skirts. For what follows signals through a stream (`rpps monitor`), where each piece would be
+    another id: not part of a survey"""
+    s = settings.read
+    out, into, last = [], {}, None
+    keyed = [b for b in sigs if b.bursts]
+    for b in sorted(sigs, key=lambda b: b.lo):
+        fits = b.bursts and b.over is None and b.snr >= s.JOIN_SNR \
+            and not any(o.snr - b.snr >= s.SIDE_DB and together(o.bursts, b.bursts) for o in keyed)
+        if fits and last is not None and abs(b.lo - last.hi) <= s.HALF_GAP*min(b.width, last.width) \
+                and abs(b.snr - last.snr) <= s.HALF_DB and together(last.bursts, b.bursts):
+            m = copy.copy(max(last, b, key=lambda x: x.snr))
+            power = 10**(last.snr/10)*last.width + 10**(b.snr/10)*b.width
+            m.lo, m.hi = last.lo, max(b.hi, last.hi)
+            m.mid, m.width, m.holds = (m.lo + m.hi)/2, m.hi - m.lo, last.holds + b.holds
+            m.snr = float(10*np.log10(power/(last.width + b.width)))
+            into.update({id(last): m, id(b): m})
+            out[next(i for i, x in enumerate(out) if x is last)] = m
+            last = m
+            continue
+        out.append(b)
+        if fits:
+            last = b
+    for b in out: # (what stood on a piece stands on the whole)
+        while b.over is not None and id(b.over) in into:
+            b.over = into[id(b.over)]
+    return sorted(out, key=lambda b: b.mid)
+
 def _without_sidelobes(sigs):
     """The boxes without a strong burst's sidelobes: far weaker than it (SIDE_DB), beside it or beside one of those
     (SIDE_GAP), no wider than it, and on only when it is. Both stand on the floor: what stands on another box has its SNR

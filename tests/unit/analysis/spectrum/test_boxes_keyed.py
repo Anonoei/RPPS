@@ -72,3 +72,17 @@ def test_what_is_not_one_signal_stays():
     assert len(join_keyed(weak)) == 2
     wide = [box(0.0, 400e3), box(420e3, 400e3)] # (carriers, not a keyed radio's tones)
     assert len(join_keyed(wide)) == 2
+
+def test_a_burst_cut_in_two_is_one_to_a_monitor():
+    from rpps.analysis.spectrum.boxes.join import join_halves
+    def box(lo, hi, snr=11.0, at=((0.0, 0.01),)):
+        b = Burst((lo + hi)/2, hi - lo, 0.0, 1.0, snr, lo=lo, hi=hi)
+        b.bursts = list(at)
+        return b
+    got = join_halves([box(-830e3, -715e3), box(-715e3, -571e3)])
+    assert [(b.lo, b.hi) for b in got] == [(-830e3, -571e3)] and got[0].snr == pytest.approx(11.0)
+    for other in (box(-715e3, -571e3, snr=17.0), box(-690e3, -571e3), box(-715e3, -571e3, at=((0.5, 0.51),)),
+                  box(-715e3, -571e3, at=())):
+        assert len(join_halves([box(-830e3, -715e3), other])) == 2, other
+    # (pieces far under a burst on with them are about its skirts, not halves of one)
+    assert len(join_halves([box(-830e3, -715e3), box(-715e3, -571e3), box(0.0, 200e3, snr=40.0)])) == 3

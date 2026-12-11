@@ -9,7 +9,7 @@ import numpy as np
 from ... import _memory
 from .. import settings
 from ..signalfile import SignalFile
-from ..spectrum.boxes.join import together
+from ..spectrum.boxes.join import join_halves, together
 from .backlog import Backlog
 from .ask import Identifier
 from .receive import Receivers
@@ -22,13 +22,19 @@ def _skirt(box, other):
     return box is not other and other.width < box.width <= s.SKIRT*other.width \
         and abs(box.mid - other.mid) <= s.CENTRED*other.width
 
-def _clicks(boxes, Fs):
+def _clicks(boxes, Fs, rise):
     """The boxes that are clicks, not signals (a spike a few samples long, a switch, ignition noise: power spread over all
-    the receiver passes): there only in bursts, weak, and over nearly the whole band, as one box or as several on at the
-    same times and as strong (what is left of a click either side of a signal)"""
+    the receiver passes): there only in bursts, and either standing little higher than the whole band does while they
+    are on (`rise`: `Finder.band_rise`; what was found of it), or weak and over nearly the whole band, as one box or
+    as several on at the same times and as strong (what is left of a click either side of a signal)"""
     s = settings.monitor
     weak = [b for b in boxes if getattr(b, "bursts", None) and b.snr < s.CLICK_DB]
     out = []
+    for b in boxes:
+        if getattr(b, "bursts", None) and b.over is None: # (one standing on another has its SNR over that, not the floor)
+            up = rise(b.bursts)
+            if up >= s.CLICK_RISE and 10**(b.snr/10) <= up*10**(s.CLICK_OVER/10):
+                out.append(b)
     for w in weak:
         if any(w is b for b in out):
             continue
@@ -239,8 +245,8 @@ class Monitor:
             self._framed = self.finder.made
         remember = max(s.REMEMBER, self.hold)*self.Fs
         keep = {k for k, t in self.tracks.items() if t.seen is not None and now - t.seen <= remember}
-        clicks = {id(b) for b in _clicks(sv, self.Fs)}
-        boxes = [b for b in sv if not (id(b) in clicks or b.holds and any(_skirt(b, o) for o in sv))]
+        clicks = {id(b) for b in _clicks(sv, self.Fs, self.finder.band_rise)}
+        boxes = join_halves([b for b in sv if not (id(b) in clicks or b.holds and any(_skirt(b, o) for o in sv))])
         self.file.update(boxes, near=True, keep=keep) # (one back after a while has its id)
         for key in self.file.found:
             self.tracks[key].seen = now

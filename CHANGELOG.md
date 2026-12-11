@@ -118,6 +118,9 @@ what to use instead.
   workbench.
 - `rpps monitor` leaves out clicks: weak bursts boxed over nearly the whole band, whole or as what is left either side of
   a signal (`rp.analysis.settings.monitor.CLICK_*`).
+- `rpps monitor` also leaves out what stands little higher than the whole band does while it is on (a burst of noise
+  across the receiver, of which the survey boxed whatever part it found): `Finder.band_rise`.
+- `rpps monitor` makes one signal of a flat burst the survey cut in two (`join_halves`); each half had an id of its own.
 
 ### Monitor: one id a signal, fixed channels at once
 - `rpps monitor` gives a signal one id for the run: boxes are matched by how their bands overlap, a box inside a

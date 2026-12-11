@@ -20,8 +20,10 @@
     "bw": "16.6e6",
     "min_bw": "bw/4",
     "min_samples": "Fs*100e-6",
-    "channels": [2412e6, 2437e6, 2462e6, 5180e6, 5200e6, 5220e6, 5240e6, 5745e6, 5765e6, 5785e6, 5805e6, 5825e6],
-    "comment": "baud: the subcarrier spacing. channels: 2.4 GHz 1, 6, 11 and 5 GHz 36-48, 149-165 (rpps monitor tries them)"
+    "channels": [2412000000.0, 2437000000.0, 2462000000.0, 5180000000.0, 5200000000.0, 5220000000.0, 5240000000.0, 5745000000.0, 5765000000.0, 5785000000.0, 5805000000.0, 5825000000.0],
+    "comment": [
+      "baud: the subcarrier spacing. channels: 2.4 GHz 1, 6, 11 and 5 GHz 36-48, 149-165 (rpps monitor tries them)"
+    ]
   },
   "steps": [
     {

@@ -183,6 +183,8 @@ class monitor: # rpps.analysis.monitor
     CLICK_FILL = 0.5   # ... this much of it theirs,
     CLICK_DB = 10.0    # ... each under this [dB, in its band]
     CLICK_ALIKE = 4.0  # ... and as strong as each other to this [dB], on at the same times: a click, not signals
+    CLICK_RISE = 0.2   # or: where the whole band stands this much over its floor while a bursty box is on (power, as a share),
+    CLICK_OVER = 4.0   # ... a box no more than this [dB] over that rise is part of it
     CENTRED = 0.1      # Of the narrower's width: how far apart two centres are for that
     KEEP_SAMPLES = 1 << 22 # keep: the most of a signal's channel written for it, the newest (32 MB)
     KEEP_SIGNALS = 500 # ... and the signals written for, the first ones (a long run over Wi-Fi makes thousands)
@@ -305,6 +307,9 @@ class read: # rpps.analysis.spectrum.boxes.read
     JOIN_FILL = 0.5    # ... covering this much of what they span,
     JOIN_SNR = 6.0     # ... the strongest of them at least this [dB, in its band],
     JOIN_HZ = 150e3    # ... and together no wider than this [Hz]: the tones of a narrow keyed radio, not carriers
+    HALF_GAP = 0.03    # `join_halves`, a burst cut in two: its pieces this near edge to edge (x the narrower)
+    HALF_DB = 3.0      # ... and as strong as each other to this [dB, each in its band]
+    BAND = 0.2         # `Finder.band_rise`: the whole band rose where the quietest this much of its bins did
     SIDE_DB = 12.0     # a box this far under a burst beside it [dB, each in its band], on when it is, is its sidelobe,
     SIDE_GAP = 0.2     # ... no further from it, or from its other sidelobes, than this x the burst's width,
     SIDE_WIDE = 1.5    # ... no wider than this x it,

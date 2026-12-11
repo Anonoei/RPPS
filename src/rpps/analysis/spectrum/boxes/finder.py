@@ -44,6 +44,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .... import _effort
+from ... import settings
 from .detect import _Detector
 from .floor import fit_floor
 from .join import join_keyed
@@ -250,6 +251,7 @@ class Finder:
         self._fit = None
         self._fit_held = 0                    # frames held at the floor's last fit
         self._memory = Memory()
+        self._low = -1, None                  # `band_rise`'s, and the frame count it is of
         self.survey = None
 
     def _refit_now(self):
@@ -307,6 +309,22 @@ class Finder:
         hi = max(min(int(np.floor((offset + width/2)/df)) + self.nfft//2 + 1, self.nfft), lo + 1)
         mean = self._sum[lo:hi]/len(self._P)/self._fit.floor[lo:hi]
         return float(10*np.log10(max(float(np.mean(mean)), 1e-12)))
+
+    def band_rise(self, bursts):
+        """How far the whole band stood over its floor while on [(t0, t1)] (as a Signal's bursts): the power over the
+        usual (linear, 0: no higher) of the quietest `settings.read.BAND`th of the bins, so that it is a rise only where
+        nearly every bin rose"""
+        if not len(self._Pw):
+            return 0.0
+        if self._low[0] != self._n: # (once a step: every box asks)
+            low = np.quantile(self._Pw.view, settings.read.BAND, axis=1)
+            self._low = self._n, low/np.median(low)
+        low = self._low[1]
+        first, per = self._n - len(low), self.Fs/self.hop # (the held frames' first, and frames a second)
+        on = np.zeros(len(low), bool)
+        for t0, t1 in bursts:
+            on[max(int(t0*per) - first, 0):max(int(np.ceil(t1*per)) - first, 0)] = True
+        return float(np.mean(low[on])) - 1.0 if on.any() else 0.0
 
     @property
     def made(self):

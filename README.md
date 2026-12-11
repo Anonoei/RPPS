@@ -70,6 +70,15 @@ Guides: [unknown signals](https://anonoei.github.io/RPPS/guide/unknown-signals/)
 [Wireshark and interfaces](https://anonoei.github.io/RPPS/guide/wireshark/) (the extcap interfaces, a live spectrum
 window with the signals found).
 
+## In a browser
+Without writing code: `rpps serve` shows what a monitor finds, and takes an unknown signal apart into a profile, step by
+step or with one search (experimental; `pip install "rpps[ui]"`). [Guide](https://anonoei.github.io/RPPS/guide/ui/),
+[gallery](https://anonoei.github.io/RPPS/gallery/).
+
+![The Monitor view: spectrum, waterfall, the signals found, and one signal's messages](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_monitor.png)
+
+![The Workbench: the chain of steps on the left; messages, constellation and spectrum on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
+
 ## Learn more
 | | |
 |---|---|

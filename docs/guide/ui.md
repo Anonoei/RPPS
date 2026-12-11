@@ -9,12 +9,16 @@ may change, and it is not part of the stable API. It needs one more package:
 pip install "rpps[ui]"
 ```
 
+More pictures of it are in the [gallery](https://anonoei.github.io/RPPS/gallery/).
+
 ## A monitor's signals
 
 ```
 rpps monitor --device hackrf --cf 2414M --fs 20M --out run/     # in one shell
 rpps serve run/                                                 # in another
 ```
+
+![The Monitor view: spectrum, waterfall, the signals found, and one signal's messages](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_monitor.png)
 
 Open the address it prints. **▾ Source** folds the source and runs away, leaving Start and Stop. The page has:
 
@@ -49,6 +53,8 @@ workbench**. A monitor started in a shell does the same with `--keep`.
 rpps serve                                          # then "Choose a file…", or drop a file on the page
 rpps serve capture.cf32 --fs 4M --dest my_config    # or give it one
 ```
+
+![The Workbench: the chain of steps on the left; messages, constellation and spectrum on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
 
 The file may hold:
 
@@ -199,6 +205,37 @@ These have layers you know, so you can check what you find:
 ```python
 --8<-- "examples/workbench_files.py"
 ```
+
+Running the script with a folder writes them there. The first is I/Q samples of text in HDLC frames:
+
+```
+python examples/workbench_files.py practice/
+rpps serve practice/qpsk_hdlc.cf32 --fs 4M --dest my_config
+```
+
+1. Press **Search all**. The chain it builds goes from the samples to the messages: a shift, a matched filter, timing
+   and carrier recovery, a turn of the constellation, the demapper, the descrambler and the HDLC deframer. The line
+   under it says how many messages have a good check.
+2. Click a card to look at its layer. **Add view** and the list beside each view's kind keep one view on a layer: the
+   messages, the constellation after **Recover carrier** and the file's spectrum, as pictured above.
+3. Name it under **Profile** (`mine/downlink`), press **Save**, and run it with the `rpps rx` line it gives.
+
+## A signal nobody has named
+
+A monitor says what it can of a signal it has no profile for ("unknown: demodulate: FM, FSK or CPM"). To go on from
+there:
+
+1. Choose it in the table and press **Open in workbench** (its samples are kept by a run started from the page, or by
+   `rpps monitor --keep`).
+2. Press **Search all**. For a keyed remote this finds the shift, a low-pass, the bursts, the demodulator, the symbol
+   timing and the demapper: the bits of each burst.
+3. In a **raster** view, set the row to one burst's length (here 492 bits in 3 bursts: 164). The preamble, the sync
+   word and whatever else repeats line up; the strip above the rows marks the constant columns.
+
+![An unknown remote's bursts in the Workbench: its bits as a raster, a burst a row, and as hex](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_unknown.png)
+
+From there **Read the messages** compares the bursts for fields, counters and checks; it has more to go on the more
+bursts there are, so **Record** or keep a longer stretch if three are not enough.
 
 ## From another machine
 

@@ -24,7 +24,7 @@
     "Fs": "baud*sps",
     "bw": "22e6",
     "min_samples": "Fs*400e-6",
-    "channels": [2412e6, 2437e6, 2462e6],
+    "channels": [2412000000.0, 2437000000.0, 2462000000.0],
     "comment": "chips at 11 Mchip/s. channels: 1, 6 and 11, where most networks beacon (rpps monitor tries them)"
   },
   "loopback": {"bytes": 100, "frames": 4},

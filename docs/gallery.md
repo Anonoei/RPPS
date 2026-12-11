@@ -1,0 +1,22 @@
+# Gallery
+
+The browser view, [`rpps serve`](guide/ui.md). Every signal pictured here is synthetic.
+
+## A monitor's signals
+
+![The Monitor view: spectrum, waterfall, the signals found, and one signal's messages](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_monitor.png)
+
+Signals found in 8 MHz: a CCSDS downlink and Bluetooth LE advertisements received, a keyed remote nothing names, and a
+click on a message shows all of it.
+
+## From samples to messages
+
+![The Workbench: the chain of steps on the left; messages, constellation and spectrum on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
+
+One **Search all** on a file of I/Q samples: eight steps to its text messages.
+
+## An unknown remote
+
+![An unknown remote's bursts in the Workbench: its bits as a raster, a burst a row, and as hex](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_unknown.png)
+
+A signal opened from the monitor, taken down to its bits.
