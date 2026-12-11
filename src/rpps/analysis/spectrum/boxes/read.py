@@ -26,6 +26,11 @@ its width and has an SNR of settings.read.MIN_SNR or more. One as narrow as a li
 a tone, an unmodulated carrier, a spur), is marked a line (Signal.line): seen, not a signal to process (find puts it in
 Survey.lines, not among the signals).
 
+A bursty region is read on its on-frames, its step and cuts sized by one burst's of them (frames over bursts): what
+repeats in each burst (a packet sent again, a preamble) repeats its spectrum's ripple, which more bursts do not lower; a
+Bluetooth advertisement was cut into nine. One with nothing found so is read again with the step of all its frames (a
+weak one).
+
 In a Finder each region's reading is kept from step to step: one whose span and level hold keeps its things, measured
 again, and is read again when they move or once a window (see boxes).
 """
@@ -242,11 +247,13 @@ def _merge(v, gap):
             out.append(x)
     return out
 
-def _cut(c, y, things, r0, r1):
+def _cut(c, y, things, r0, r1, on=None, bursts=()):
     """Things cut at the valleys of their line (settings.read.CUT_K); same order and indices as _read's, a cut thing's pieces
     in place of it (one that few things stand on, covering a share of it, settings.read.CUT_HELD, is cut where none stands:
     a comb under a carrier; one under many is a signal with lines on it). The line is read at each scale of settings.read.CUT_NEAR_HZ (a
-    carrier's core and its notches show at the scale of the carrier), the valleys of every scale together"""
+    carrier's core and its notches show at the scale of the carrier), the valleys of every scale together. `on`, `bursts`:
+    a bursty region's frames and their times, as it was read. Its valleys are measured against the ripple of one burst's
+    frames: bursts that repeat what they send repeat their ripple, which averaging them does not lower"""
     S = settings.read
     scales = sorted({max(1, int(round(h/c.bin_hz))) for h in S.CUT_NEAR_HZ})
     if not any(t["hi"] - t["lo"] > 2*(scales[0] + 1) for t in things):
@@ -255,8 +262,10 @@ def _cut(c, y, things, r0, r1):
     for near in scales:
         n, far = max(3, (near + 1)//2*2 + 1), S.CUT_FAR*near
         a0, a1 = max(0, r0 - far - n), min(c.nfft, r1 + far + n)
-        m = 10*np.log10(np.convolve(np.pad(c.A[a0:a1], n//2, mode="edge"), np.ones(n)/n, "valid") + 1e-30)
-        prom = S.CUT_K*4.343*np.sqrt(2/periodogram_dof(c.nfft, c.hop, c.M, 1))/np.sqrt(n)
+        spec = c.A[a0:a1] if on is None else c.Pw[on, a0:a1].mean(axis=0, dtype=np.float64)
+        M = c.M if on is None else max(1, int(on.sum())//max(1, len(bursts)))
+        m = 10*np.log10(np.convolve(np.pad(spec, n//2, mode="edge"), np.ones(n)/n, "valid") + 1e-30)
+        prom = S.CUT_K*4.343*np.sqrt(2/periodogram_dof(c.nfft, c.hop, M, 1))/np.sqrt(n)
         lines.append((0.5*(_run_min(m, near) + _run_min(m, far)), prom, a0, n))
     kids = {}
     for t in things:
@@ -314,7 +323,7 @@ def _spread(y, things, step):
             for j in range(k + 1, len(sib)):
                 if lo[j] - hi[j - 1] > max(4, min(width[j - 1], width[j])): # (apart: no run goes on past it)
                     break
-                if _palindrome(sides[k:j + 1], width[k:j + 1]):
+                if _palindrome(sides[k:j + 1], width[k:j + 1], [things[i]["top"] for i in sib[k:j + 1]]):
                     best = j
             if best is None:
                 k += 1
@@ -345,9 +354,9 @@ def _spread(y, things, step):
         out.append(dict(t, over=o))
     return out
 
-def _palindrome(sides, width):
-    """Whether pieces side by side (their _sides, widths) read the same mirrored: each piece's widths and slopes those
-    of its mirror's, mirrored (settings.read.MIRROR: sides compared by slope, so a floor uneven under them does not
+def _palindrome(sides, width, tops):
+    """Whether pieces side by side (their _sides, widths, tops [dB]) read the same mirrored: each piece's level (to
+    settings.read.MIRROR_DB: a burst and a sidelobe are no pair), widths and slopes those of its mirror's, mirrored (settings.read.MIRROR: sides compared by slope, so a floor uneven under them does not
     matter); and the outer two lopsided, a long gentle slope outside and a steep one into the null inside
     (settings.read.LOPSIDED), the long one LONG of the piece or more and inside it: carriers side by side have both sides
     alike, steep, a small part of each"""
@@ -358,7 +367,7 @@ def _palindrome(sides, width):
     for p in range(n//2 + n % 2):
         q = n - 1 - p
         (lp, rp), (lq, rq) = sides[p], sides[q]
-        if None in (lp, rp, lq, rq):
+        if None in (lp, rp, lq, rq) or abs(tops[p] - tops[q]) > S.MIRROR_DB:
             return False
         if not (alike(lp[1], rq[1]) and alike(rp[1], lq[1]) and alike(width[p], width[q], 4)):
             return False
@@ -495,7 +504,7 @@ def _copies(sigs):
             s.over = new.get(id(s.over), s.over)
     return [None if s is None else new[id(s)] for s in sigs]
 
-def _region(c, a, b, r0, r1, min_snr):
+def _region(c, a, b, r0, r1, min_snr, alone=True):
     """The Signals of one region (the detector's span a..b, read over r0..r1)"""
     if r1 - r0 < settings.read.LINE_BINS:
         return []
@@ -511,10 +520,10 @@ def _region(c, a, b, r0, r1, min_snr):
     y = 10*np.log10(np.maximum(ys, 1e-30))
     # (a point's deviation: the median of 2 settings.read.LINE_BINS + 1 is 1.15 times a mean of as many, measured on
     # noise)
-    sd1 = 1.15*4.343/np.sqrt(periodogram_dof(c.nfft, c.hop, Mon, 2*settings.read.LINE_BINS + 1))
+    sd1 = 1.15*4.343/np.sqrt(periodogram_dof(c.nfft, c.hop, c.M if on is None else max(1, Mon//max(1, len(bursts))) if alone else Mon, 2*settings.read.LINE_BINS + 1))
     step = max(settings.read.STEP_DB, settings.read.STEP_K*sd1)
     ends = (r0 <= c.cut[0], r1 >= c.cut[1])
-    things = _spread(y, _cut(c, y, _read(y, step, c.drop_db, ends), r0, r1), step)
+    things = _spread(y, _cut(c, y, _read(y, step, c.drop_db, ends), r0, r1, on, bursts), step)
     for mult in settings.read.COARSE: # (a weak wide carrier shows on a coarser smoothing, its noise lower, its step finer: the
         # spectrum in blocks of `mult` bins, their medians read as the fine one is, then back to bins)
         nb = len(spec)//mult
@@ -547,7 +556,10 @@ def _region(c, a, b, r0, r1, min_snr):
         local = 10**(things[t["over"]]["top"]/10) if over is not None else 1.0 # (what it stands on)
         sigs.append(_box(c, e0, e1, local, None if over is not None and over.line else over, min_snr,
                          line=True if narrow else None))
-    return [s for s in sigs if s is not None]
+    out = [s for s in sigs if s is not None]
+    if not out and alone and on is not None: # (too weak for the steps of one burst: read as all its frames)
+        return _region(c, a, b, r0, r1, min_snr, alone=False)
+    return out
 
 def _box(c, e0, e1, local, over, min_snr, line=None):
     """The Signal of bins e0..e1 of spectrum c over `local` (what it stands on, `over`; 1: the floor), or None when the

@@ -363,7 +363,8 @@ def plan_evidence(axs, guess):
         a.set_xlabel("q [ms]")
         a.set_ylabel("mean cos(2 pi d / q)")
         why = {"": (STATUS["slot"][0], "taken"), "purity": ("0.6", "impure"), "repeats": (TX[0], "no slot used twice"),
-               "short": (TX[3], "shorter than a burst"), "overlap": (STATUS["long"][0], "slots collide")}
+               "short": (TX[3], "shorter than a burst"), "overlap": (STATUS["long"][0], "slots collide"),
+               "sparse": (TX[1], "slots mostly empty")}
         fr = sc["frames"]
         for w, (col, name) in why.items():
             sel = [(T, p) for T, p, ww in fr if ww == w]

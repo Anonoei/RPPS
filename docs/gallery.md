@@ -20,3 +20,9 @@ One **Search all** on a file of I/Q samples: eight steps to its text messages.
 ![An unknown remote's bursts in the Workbench: its bits as a raster, a burst a row, and as hex](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_unknown.png)
 
 A signal opened from the monitor, taken down to its bits.
+
+## Bursts and their plans
+
+![The Bursts tab: every burst on time against frequency, a hopper's channels, and its bursts folded on its 120 ms frame](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_bursts.png)
+
+A 16-channel hopper's channels and hop sequence, learned from its bursts.

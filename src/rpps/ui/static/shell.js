@@ -19,7 +19,7 @@ const shell = (() => {
 
     const params = text => Object.fromEntries(new URLSearchParams(text));
     const opened = {query: params(location.search), hash: params(location.hash.slice(1))};
-    let wanted = ["monitor", "workbench"].includes(opened.query.view) ? opened.query.view : null;
+    let wanted = ["monitor", "workbench", "bursts"].includes(opened.query.view) ? opened.query.view : null;
 
     function save(push = false) {
         if (!active || wanted) return; // (the view asked for has not come yet)

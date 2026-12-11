@@ -237,6 +237,30 @@ there:
 From there **Read the messages** compares the bursts for fields, counters and checks; it has more to go on the more
 bursts there are, so **Record** or keep a longer stretch if three are not enough.
 
+## Bursts, time plans and frequency plans
+
+The **Bursts** tab looks through the whole of the workbench's file (its first minute) for bursts, at every frequency at
+once, for what comes and goes: TDMA, hoppers, remotes.
+
+![The Bursts tab: every burst on time against frequency, a hopper's channels, and its bursts folded on its 120 ms frame](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_bursts.png)
+
+1. Open the file in the workbench, then press **Find bursts**. Each burst is drawn on time (across) against frequency
+   (up): the wheel zooms the time (with Shift, the frequency), a drag moves, a click says what one burst is, and a
+   double-click cuts it out in the workbench to be taken apart.
+2. The bursts are sorted into **systems**: those of one width, on one grid of channels. Choosing one lists its channels
+   (its frequency plan) and how many bursts each holds. Grey bursts are the radio's own (its leakage at the centre, the
+   band edges, a strong burst's keying) and are in no system.
+3. **Time plan** learns when its bursts come: the unit (slot) they are timed in, the frame that repeats, and its slots.
+   Below, the bursts are folded on the frame, a row a channel, with the slots boxed; the line under it gives the channels
+   in the frame's time order (a hopper's sequence). The line beside **Fold every** says how many bursts the plan
+   explains: check it. Type another length (or **÷2**, **×2**) to see for yourself whether the bursts line up.
+4. **What is it?** demodulates some of its bursts and says their modulation and rate, or the shipped profile that reads
+   them.
+5. **Save** writes the plan into `--dest`, as `plan/guess/<name>`, which `rp.plan.load("guess/<name>")` reads.
+
+The same from a script is `rp.analysis.burst`: `find`, `.groups()`, `learn_plan`, `check_plan`, `trial`. Carriers whose
+bands touch can be seen as one wide burst where they send at once.
+
 ## From another machine
 
 The server listens on this machine alone. To reach one on another, forward its port over ssh and open the address it

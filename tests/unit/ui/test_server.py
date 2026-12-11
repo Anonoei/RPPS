@@ -63,6 +63,7 @@ def test_state_messages_and_what_follows(tmp_path):
                 state = await read(ws)
                 assert (state["type"], state["view"], state["signals"][0]["id"]) == ("state", "monitor", 1)
                 assert (await read(ws))["view"] == "workbench" # (there too, with no file yet)
+                assert (await read(ws))["view"] == "bursts"
                 assert (await read(ws))["type"] == "work"
                 await ws.send("not json") # (passed over)
                 await ws.send(json.dumps({"type": "select", "id": 1}))

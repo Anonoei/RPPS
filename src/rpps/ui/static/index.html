@@ -14,6 +14,7 @@
     <span id="tabs" hidden>
         <button type="button" data-tab="monitor">Monitor</button>
         <button type="button" data-tab="workbench">Workbench</button>
+        <button type="button" data-tab="bursts">Bursts</button>
     </span>
     <span id="folder"></span>
     <span id="source" class="muted"></span>
@@ -183,6 +184,41 @@
         <div id="panes"></div>
     </div>
 </div>
+<div class="body" id="view-bursts" hidden>
+    <div class="side">
+        <div class="actions">
+            <button type="button" id="bursts-find" title="every burst of the workbench's file, at every frequency">Find bursts</button>
+        </div>
+        <div id="bursts-said" class="muted"></div>
+        <div id="systems"></div>
+        <section id="system" class="group" hidden>
+            <h4 id="system-name"></h4>
+            <div id="system-text"></div>
+            <div class="actions">
+                <button type="button" id="bursts-plan" title="its unit, frame and slots, from when its bursts come">Time plan</button>
+                <button type="button" id="bursts-try" title="demodulate some of its bursts and try the shipped profiles">What is it?</button>
+            </div>
+            <div id="system-trial"></div>
+            <table id="channels"><thead><tr><th>channel</th><th>MHz</th><th>bursts</th></tr></thead><tbody></tbody></table>
+        </section>
+    </div>
+    <div class="main">
+        <div class="toolbar">
+            <span id="bursts-where" class="muted">time across, frequency up: wheel zooms, drag moves, click a burst, double-click opens it in the workbench</span>
+            <button type="button" id="bursts-whole">Whole file</button>
+        </div>
+        <div class="map"><canvas id="burst-map"></canvas></div>
+        <div class="toolbar">
+            <label title="the bursts laid over one another every this long">Fold every <input id="fold-ms" type="number" step="any" min="0"> ms</label>
+            <button type="button" id="fold-half">÷2</button>
+            <button type="button" id="fold-twice">×2</button>
+            <span id="plan-text" class="muted"></span>
+            <form id="plan-save" hidden><input id="plan-name" placeholder="save plan as" required> <button>Save</button></form>
+        </div>
+        <div class="map"><canvas id="burst-fold"></canvas></div>
+        <div id="plan-slots" class="muted"></div>
+    </div>
+</div>
 <footer>
     <span id="dot" class="status disconnected"></span>
     <span id="link">connecting…</span>
@@ -191,5 +227,6 @@
 <script src="shell.js"></script>
 <script src="monitor.js"></script>
 <script src="workbench.js"></script>
+<script src="bursts.js"></script>
 </body>
 </html>

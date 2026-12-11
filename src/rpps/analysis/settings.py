@@ -121,6 +121,10 @@ class burst: # rpps.analysis.burst.find, .group, .trial
     LORA_PAD = 24      # ... symbols of noise after a frame (the search reads its longest frame's length)
     LORA_PROBE = 3     # ... the sync word is chosen on this many (each word tried on them), the rest read with it
     TAIL = 0.35        # trial: share of a burst (its end: past the preamble) an FSK burst's rate is measured on
+    FRAMES = 3         # learn_plan: a longer frame is looked for up to the capture over this many
+    FILL = 0.5         # ... taken when its used slots are filled this share of their turns or more,
+    FILL_GAIN = 1.5    # ... and this many times as often as the shortest's,
+    FILL_NEAR = 0.9    # ... the shortest of those filled this near the best
 
 class fsk: # rpps.analysis.modulation.fsk
     ENVELOPE = 1.25 # E|x|^4/(E|x|^2)^2 in band over this: not constant envelope (8PSK RRC 0.35 is ~1.3-1.6)
@@ -326,6 +330,7 @@ class read: # rpps.analysis.spectrum.boxes.read
     LONG = 0.33        # and its long side this much of its width or more, and no more than all of it (802.11b's
                        # sidelobes 0.57, 802.15.4's outer lobes 0.4; carriers in a row 0.05 to 0.2 of theirs)
     MIRROR = 2.0       # a piece's sides' slopes and its width alike to its mirror's to this ratio
+    MIRROR_DB = 9.0    # ... and its top to its mirror's to this [dB]
     CUT_K = 8.0        # a thing is cut at a valley of its line (CUT_NEAR_HZ and CUT_FAR_HZ) that this many noise deviations
                        # of the smoothed spectrum deep or more (carriers side by side with a notch between; lower cuts
                        # more true carriers apart, and adds false boxes)

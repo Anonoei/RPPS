@@ -7,13 +7,14 @@
     rpps serve --work DIR                        # where the page's recordings and monitor runs go
 
 Which file does what: `folder` (a monitor's folder followed as it grows), `source` (what a workbench's file holds),
-`workbench` (the file, the steps applied to it and the searches), `work` (recordings and `rpps monitor` runs, each a
+`workbench` (the file, the steps applied to it and the searches), `bursts` (every burst of the workbench's file, its
+systems and their time plans), `work` (recordings and `rpps monitor` runs, each a
 process of its own), `plots` (the numbers a plot takes), `views` (what each
 view says over the socket), `server` (the page and one websocket a browser), `static/` (the page: plain JavaScript,
 nothing to build; `shell.js` and a script a view). No signal processing is done here: the steps run as a profile, and the
 searches and spectra are rpps.analysis. Nothing imports this package but the command line.
 
-**The socket.** The server first sends {"type": "state", "view"} of both views, then {"type": "work"} (the recordings
+**The socket.** The server first sends {"type": "state", "view"} of every view, then {"type": "work"} (the recordings
 and runs there are, the run going and what it last said), again whenever it changes; every message names its view.
 Monitor: {"type": "update"} follows as the folder grows (the monitor's, the signals and spans that changed, the
 spectrum's new rows);
@@ -35,6 +36,9 @@ watches a stream: a state with "live", then {"type": "live", "layers", "tick"} a
 until "freeze" keeps what is shown, or a change that needs samples that stay. "survey" {"layer", "start"} gives
 {"type": "boxes", "layer", "items"}: the signals in it (`workbench.Workbench.survey`). A refusal is {"type": "error",
 "text"}.
+Bursts: "bursts_find" looks through the workbench's file (a new state: its bursts and systems); "bursts_plan"
+{"group"} gives {"type": "plan"}, "bursts_try" {"group"} {"type": "trial"}, "bursts_save" {"group", "name"} writes the
+plan learned into `--dest`, and "bursts_open" {"burst"} cuts that burst out in the workbench.
 The page's address keeps its view and settings (`static/shell.js`, **the address**).
 With the server gone the page keeps what it was last told, and can still be looked through.
 No message carries a path of the server's: recordings and runs go by the names "work" lists.

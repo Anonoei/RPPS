@@ -34,6 +34,7 @@ class Group:
     share of the time it is on, any channel), period (s, the median start to start), inventory (its bursts, an
     Inventory)"""
     def __init__(self, inv, index, channels, spacing, counts):
+        self.index = np.asarray(index) # (its bursts' places in the inventory grouped: after `join`, close_gaps'd)
         self.inventory = inv[index]
         self.channels = [float(c) for c in channels]
         self.spacing = float(spacing)
@@ -60,6 +61,12 @@ class Group:
         """The channel (its index) nearest each of `freqs` (absolute Hz)"""
         c = np.asarray(self.channels)
         return np.argmin(np.abs(np.asarray(freqs, float)[:, None] - c[None, :]), axis=1)
+
+    def records(self):
+        """The bursts as learn_plan and check_plan take them: {freq (its channel's, Hz from the centre), start, length}"""
+        b = self.inventory
+        return [{"freq": self.channels[c] - b.cf, "start": float(a), "length": float(z - a)}
+                for a, z, c in zip(b.t0, b.t1, self.channel_of(b.mid))]
 
     def describe(self):
         return {"bursts": len(self), "channels": self.channels, "spacing": self.spacing, "width": self.width,

@@ -12,7 +12,8 @@ from .views import App
 
 STATIC = Path(__file__).parent/"static"
 FILES = {"/": ("index.html", "text/html"), "/shell.js": ("shell.js", "text/javascript"), "/monitor.js": ("monitor.js", "text/javascript"),
-         "/workbench.js": ("workbench.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+         "/workbench.js": ("workbench.js", "text/javascript"), "/bursts.js": ("bursts.js", "text/javascript"),
+         "/style.css": ("style.css", "text/css")}
 # What is shown came off the air: the page runs nothing but its own script, and is not put in another's frame
 HEADERS = {"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
            "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"}

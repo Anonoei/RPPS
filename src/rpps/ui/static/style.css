@@ -195,3 +195,17 @@ fieldset.stream { border: none; margin: 0; padding: 0; min-width: 0; }
 .hit span:first-child { flex-basis: 100%; }
 .entry button { margin-left: auto; padding: 0 4px; font-size: 0.75rem; visibility: hidden; }
 .entry:hover button, .entry button:focus-visible { visibility: visible; }
+/* the bursts view */
+#view-bursts .toolbar { flex-wrap: wrap; }
+#view-bursts .toolbar label, #plan-save { white-space: nowrap; }
+.map { flex: 1; min-height: 120px; position: relative; background: var(--bg-dark); border-bottom: 1px solid var(--border); overflow: hidden; }
+.map canvas { position: absolute; left: 0; top: 0; }
+#burst-map { cursor: crosshair; touch-action: none; }
+#systems { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+button.system { display: grid; grid-template-columns: 12px 1fr; column-gap: 8px; align-items: center; text-align: left; padding: 4px 6px; }
+button.system.chosen { border-color: var(--info); }
+button.system small { grid-column: 2; }
+.swatch { width: 12px; height: 12px; border-radius: 2px; }
+#system-text, #system-trial { margin: 4px 0; overflow-wrap: anywhere; }
+#channels th:nth-child(n), #channels td:nth-child(n) { width: auto; text-align: right; }
+#plan-slots { padding: 3px 6px; overflow-wrap: anywhere; }

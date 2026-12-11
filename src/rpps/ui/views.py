@@ -1,5 +1,5 @@
 """What each view says over the socket (rpps.ui, **The socket**): `Server` gives a browser's words to `App`, which has
-the two views: the workbench, and the monitor, which follows a folder served or a run it starts"""
+the views: the workbench, the bursts of its file, and the monitor, which follows a folder served or a run it starts"""
 import asyncio
 import tempfile
 import threading
@@ -12,6 +12,7 @@ from typing import Callable
 from .. import __version__, events
 from ..analysis.chain import Input, Kind
 from . import settings, work
+from .bursts import Finding
 from .folder import Folder, plain
 from .work import From, Work
 from .workbench import Workbench, forms, profiles
@@ -51,6 +52,11 @@ class Ask(StrEnum):
     HALT = "halt"
     RUN = "run"         # follow a run there is
     DEVICES = "devices"
+    FIND_BURSTS = "bursts_find" # (the bursts view's, from here)
+    BURSTS_PLAN = "bursts_plan"
+    BURSTS_TRY = "bursts_try"
+    BURSTS_SAVE = "bursts_save"
+    BURSTS_OPEN = "bursts_open"
 
 class Say(StrEnum):
     """What the server says of the workbench"""
@@ -69,6 +75,8 @@ class Say(StrEnum):
     SHOW = "show" # turn to a view
     LIVE = "live" # a live view's layers made of newer samples
     BOXES = "boxes" # what a survey of a layer found
+    PLAN = "plan"   # a system's burst time plan
+    TRIAL = "trial" # what a system is
 
 class Monitor:
     """A monitor's folder: followed, and the messages of the signal each browser chose; and the runs of the work folder,
@@ -503,6 +511,13 @@ class Bench:
             args += [f"--fs={b.input.Fs!r}"] + ([f"--fmt={self._fmt}"] if self._fmt else [])
         return args, b.path.stem
 
+    async def cut(self, ws, server, box):
+        """Cut a box (Workbench.select's, of the whole file) out of the file open, and turn the browser to it"""
+        if self._running is not None:
+            raise ValueError(f"{self._running['what']} is running: wait for it, or stop it")
+        await server.send(ws, {"type": Say.SHOW, "view": "workbench"})
+        self._start(ws, server, Ask.CUT, {"layer": 0, "whole": True, **dict(zip(("f_low", "f_high", "t_low", "t_high"), box))})
+
     async def take(self, ws, server, path, said):
         """Open the recording at `path` (a monitor's, of one signal) and turn the browser to it"""
         if self._running is not None:
@@ -648,6 +663,100 @@ class Bench:
         except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
             await self._say(ws, server, {"type": Say.ERROR, "text": str(e) or type(e).__name__})
 
+class Bursts:
+    """The bursts of the workbench's file (rpps.ui.bursts): every browser sees the same ones"""
+    def __init__(self, bench):
+        self.bench = bench
+        self.browsers = set()
+        self._of = None      # the Workbench whose file `found` is of
+        self.found = None    # a bursts.Finding
+        self._busy = None    # what is being done
+        self._tasks = set()
+        self._told = None    # the file as the browsers last heard it
+
+    async def start(self):
+        pass
+
+    def _file(self):
+        return self.bench.samples_file()
+
+    def _state(self):
+        if self.bench.bench is not self._of:
+            self._of, self.found = self.bench.bench, None
+        return {"type": Say.STATE, "view": "bursts", "file": self._file(), "busy": self._busy,
+                "found": None if self.found is None else self.found.state()}
+
+    async def join(self, ws, server):
+        self.browsers.add(ws)
+        self._told = (self.bench.bench, self._file())
+        await server.send(ws, self._state())
+
+    def leave(self, ws):
+        self.browsers.discard(ws)
+
+    def _tell(self, server, obj):
+        for ws in list(self.browsers):
+            server.push(ws, {"view": "bursts", **obj})
+
+    async def follow(self, server):
+        now = (self.bench.bench, self._file())
+        if now != self._told:
+            self._told = now
+            self._tell(server, self._state())
+
+    def _find(self, msg):
+        b = self.bench.bench
+        if self._file() is None:
+            raise ValueError("open a file of samples in the workbench first")
+        self._of, self.found = b, Finding(b.input, b.cf or 0.0)
+        return self._state()
+
+    def _plan(self, msg):
+        return {"type": Say.PLAN, **self._have().plan(int(msg["group"]))}
+
+    def _try(self, msg):
+        return {"type": Say.TRIAL, **self._have().trial(int(msg["group"]))}
+
+    def _save(self, msg):
+        file = self._have().save(int(msg["group"]), str(msg["name"]), self.bench.dest)
+        return {"type": Say.SAVED, "files": [str(file)]}
+
+    def _have(self):
+        if self.found is None or self.bench.bench is not self._of:
+            raise ValueError("find the bursts first")
+        return self.found
+
+    async def _work(self, ws, server, what, method, msg):
+        self._busy = what
+        self._tell(server, {"type": Say.BUSY, "what": what})
+        try:
+            said = await asyncio.to_thread(method, msg)
+        except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
+            server.push(ws, {"type": Say.ERROR, "view": "bursts", "text": str(e) or type(e).__name__})
+        else:
+            self._busy = None
+            if said["type"] == Say.STATE:
+                said = self._state()
+            self._tell(server, said)
+        finally:
+            self._busy = None
+            self._tell(server, {"type": Say.IDLE})
+
+    async def message(self, ws, msg, server):
+        does = {Ask.FIND_BURSTS: ("finding the bursts", self._find), Ask.BURSTS_PLAN: ("learning the time plan", self._plan),
+                Ask.BURSTS_TRY: ("trying what it is", self._try), Ask.BURSTS_SAVE: ("saving", self._save)}
+        try:
+            if msg.get("type") == Ask.BURSTS_OPEN:
+                await self.bench.cut(ws, server, self._have().region(int(msg["burst"])))
+                return
+            if self._busy is not None:
+                raise ValueError(f"{self._busy}: wait for it")
+            task = asyncio.create_task(self._work(ws, server, *does[msg.get("type")], msg))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+        except Exception as e:
+            await server.send(ws, {"type": Say.ERROR, "view": "bursts", "text": str(e) or type(e).__name__})
+
 class App:
     """The views of a path: a folder is a monitor's, a file opens in the workbench, None: nothing yet"""
     def __init__(self, path=None, format=None, dest=None, work_folder="rpps_work", **held):
@@ -660,7 +769,8 @@ class App:
         self.bench = Bench(self.work, None if folder else path, format, dest, **held)
         self.monitor = Monitor(path if folder else None, self.work, self.bench)
         # (the page opens on the view of the first state it is sent)
-        self.views = (self.monitor, self.bench) if folder else (self.bench, self.monitor)
+        self.bursts = Bursts(self.bench)
+        self.views = ((self.monitor, self.bench) if folder else (self.bench, self.monitor)) + (self.bursts,)
 
     async def start(self):
         for view in self.views:
@@ -681,8 +791,10 @@ class App:
             view.leave(ws)
 
     async def message(self, ws, msg, server):
-        monitors = (Ask.SELECT, Ask.TAKE, Ask.START, Ask.HALT, Ask.RUN, Ask.DEVICES)
-        await (self.monitor if msg.get("type") in monitors else self.bench).message(ws, msg, server)
+        of = {self.monitor: (Ask.SELECT, Ask.TAKE, Ask.START, Ask.HALT, Ask.RUN, Ask.DEVICES),
+              self.bursts: (Ask.FIND_BURSTS, Ask.BURSTS_PLAN, Ask.BURSTS_TRY, Ask.BURSTS_SAVE, Ask.BURSTS_OPEN)}
+        view = next((view for view, takes in of.items() if msg.get("type") in takes), self.bench)
+        await view.message(ws, msg, server)
 
     async def binary(self, ws, data, server):
         await self.bench.binary(ws, data, server)
@@ -690,3 +802,4 @@ class App:
     async def follow(self, server):
         await self.bench.follow(server)
         await self.monitor.follow(server)
+        await self.bursts.follow(server)

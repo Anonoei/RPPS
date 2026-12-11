@@ -107,7 +107,17 @@ what to use instead.
 - A gain changed while receiving (`track`, `track-snr`) is noted at `meta.stream.gain_at`, and `rpps monitor` and
   `survey --watch` start their noise floor again there: the step could read as a signal over the whole band.
 
+### Burst time plans
+- `rpps serve` has a **Bursts** tab (experimental): every burst of a file on time against frequency, its systems and
+  their channels, each system's time plan learned and drawn folded on its frame, and saved as a plan definition.
+- `rp.analysis.burst.Group.records()` gives a system's bursts as `learn_plan` and `check_plan` take them, and
+  `Group.index` says which bursts of the inventory it holds.
+- `rp.analysis.burst.learn_plan` finds the whole period of a pattern that also holds together at a divisor of it (a hop
+  sequence, slots of one length): it took the shortest.
+
 ### Fewer false boxes
+- A short burst that repeats (a Bluetooth advertisement) is one box, in a survey and a monitor: it was cut at the ripple
+  of its own spectrum into several narrow ones.
 - A survey (`find`, `Finder`, `rpps monitor`, the page) makes one box of the pieces of a narrow keyed signal: a burst of
   unshaped FSK read as its tones, what is between them and its skirts. Boxes are joined only where they are on at the
   same times, side by side and under 150 kHz together (`rp.analysis.settings.read.JOIN_*`).
