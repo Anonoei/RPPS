@@ -317,6 +317,53 @@ at, searching by halves in a temporary worktree.
 - `projects/tests` hold the worked examples' tests; they need no radio. Run them on their own (`pytest projects/tests`).
 
 
+## Changelog
+
+A change a user can see gets an entry in CHANGELOG.md under the "(Unreleased)" heading, in the change that makes it. It
+is written for someone upgrading, not for whoever wrote the code.
+
+A release has these sections, in this order, leaving out those with nothing in them:
+
+```markdown
+## 0.12.0 (Unreleased)
+
+### Highlights
+
+- The few things someone deciding whether to upgrade should know, a line each.
+
+### Breaking
+
+#### Radios, sources and commands
+- `rp.source.Socket` is gone: `rp.source.Device("udpiq://:5004", sample_format=...)`.
+
+### Added
+
+#### Profiles
+- `wmbus/t1`, `wmbus/c1_a`: Wireless M-Bus meters.
+
+### Changed
+
+#### Speed
+- Viterbi about 5x faster.
+
+### Fixed
+
+#### Monitor and long runs
+- Ran out of memory within minutes on a wide live band.
+```
+
+- **One or two lines an entry.** Say what changed for the user. Measurements, causes and internals go in the commit
+  message and the docstrings.
+- **No new heading for a piece of work.** Put the entry under Breaking, Added, Changed or Fixed, in the `####` area that
+  fits (add an area where none does). A section named after a branch or a feature scatters the breaking changes.
+- **Merge into the entry that is there** when a change continues one already listed.
+- **Breaking** takes every rename, removal and changed default or output, with what to use instead. No `Breaking:`
+  or `Fixed:` prefixes: the section says it.
+- **Fixed** is for what was wrong in a release. A fix to something still unreleased changes its entry under Added.
+- **A new profile is named in full** (`` `family/mode` ``, not `family/*`): `tools/register.py` looks for it, and so
+  does a reader.
+- **Say what is not validated** against a real signal.
+
 ## CI and releases
 
 | Workflow | When | Does |
@@ -325,8 +372,8 @@ at, searching by halves in a temporary worktree.
 | `deploy-docs.yml` | push to `main` | `python tools/builder.py -d` (Zensical) to GitHub Pages |
 | `python-publish.yml` | a GitHub release | cibuildwheel, a job a wheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`), checks the tag against the version, publishes by trusted publishing |
 
-To release: give CHANGELOG.md's "(Unreleased)" heading its date (every rename or removal under **Breaking**, with
-what replaces it); `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and
+To release: check CHANGELOG.md's section against [Changelog](#changelog) and give its "(Unreleased)" heading its
+date; `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and
 `src/rpps/__init__.py`, commits, does not tag); merge to `main`; publish a GitHub release tagged exactly `v<version>`.
 
 

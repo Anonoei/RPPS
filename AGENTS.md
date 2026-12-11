@@ -110,5 +110,6 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 - **Statistical tests** assert with a margin measured over many seeds.
 - **Docs live with what they describe:** concepts in the package/module docstring, usage in a guide that embeds an
   example script. Python blocks in README.md and `docs/` run in the tests (mark untestable ones
-  `# docs: skip`). User-facing changes go in CHANGELOG.md under Unreleased; renames and removals under **Breaking**.
+  `# docs: skip`). User-facing changes go in CHANGELOG.md under Unreleased: a line or
+  two under Breaking, Added, Changed or Fixed and its area, no heading per feature (`docs/contributing.md`, Changelog).
 - Branch from `dev`; `main` is released.
