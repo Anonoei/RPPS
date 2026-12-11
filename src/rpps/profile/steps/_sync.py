@@ -24,7 +24,7 @@ def _om(m, rep, ctx):
     from ... import sync
     return sync.time.OerderMeyr(m.get("sps"), m.get("window", 1e-3), m.get("min_symbols", 2048), m.get("bw", 0.25),
                                 m.get("gate", 2.0), m.get("name", "timing"), m.get("clock", True),
-                                m.get("gpu", False))
+                                m.get("gpu", False), code=m.get("sequence"))
 
 @register_sync_method("timing", "mm")
 def _mm(m, rep, ctx):
@@ -378,10 +378,12 @@ def _cancel_tones(spec, ctx):
 @register_step("sync", "spread")
 @_one
 def _spread(spec, ctx):
-    """Chips aligned to a spreading code's symbols (rpps.sync.SpreadSync): {"sync": "spread", "sequence", "window", "pair"}"""
+    """Chips aligned to a spreading code's symbols (rpps.sync.SpreadSync): {"sync": "spread", "sequence", "window", "pair",
+    "hold"}"""
     from ... import sync
     return sync.SpreadSync(_need(spec, "sequence", "sync spread"), window=spec.get("window"),
-                           name=spec.get("id", "spread_sync"), pair=bool(spec.get("pair", False)))
+                           name=spec.get("id", "spread_sync"), pair=bool(spec.get("pair", False)),
+                           hold=spec.get("hold"))
 
 @register_step("sync", "startstop")
 def _startstop(kind, spec, rep, ctx):
@@ -711,7 +713,7 @@ for _kind in ("timing", "carrier", "agc", "ofdm", "squelch"):
 
 declare_methods("timing",
     oerder_meyr={"sps": SPS, **WINDOW, "bw": BW, "gate": GATE, "name": NAME, "clock": "float|bool track the clock",
-    "gpu": "bool on the GPU"},
+    "gpu": "bool on the GPU", "sequence": "str a spreading code: the line is the despread power's, a code symbol long (chips filtered with no excess bandwidth have none of their own)"},
     mat={"sps": SPS, **WINDOW, "bw": BW, "delta": "float the energy search's step", "grid": "int instants a symbol",
     "gate": GATE, "relock": "int windows off before it acquires again", "group": "int windows a batch",
     "gpu": "bool on the GPU", "name": NAME},
@@ -835,4 +837,5 @@ declare_steps("sync",
     "fc": "float the block's absolute frequency [Hz], where known", "pattern": "str the candidate blocks' pattern",
     "confirm": "list the steps of the read that places the frame (\"$pci\", \"$nfft\", \"$back\", \"$block\": the cell's identity, the FFT size, the window's start, the block's items)"},
     spread={"sequence": "str! a chip sequence or waveform set", "window": "int symbols an estimate takes",
-    "pair": "bool chips even on I, odd on Q (complex chips at half rate)"})
+    "pair": "bool chips even on I, odd on Q (complex chips at half rate)",
+    "hold": "int windows running on one offset after which it stays for the stream (else followed for ever)"})

@@ -72,6 +72,9 @@ class om: # rpps.sync.time.om
     HALVES = 0.5 # The first window's halves give the clock's starting rate when the weaker line is this share of the stronger;
                  # a window is whole (the signal in both halves) when its line's or its energy's halves are this close
     GPU_MIN = 1 << 19 # Samples held in a call from which "gpu" sums and reads on the GPU (break-even 230k to 500k on 5 AMD GPUs)
+    CODE_BLOCK = 32 # `code`: code symbols judged together
+    CODE_LINE = 0.2 # `code`: a block's line over its despread power from which the code spreads it (802.11's Barker word:
+                    # 0.27 at 0 dB a chip, 0.9 clean, about 0.8 on air; CCK and noise under 0.1)
 
 class pattern_search: # rpps.sync.pattern_search
     ENERGY = 0.98     # Of a waveform's energy, the band it is correlated over

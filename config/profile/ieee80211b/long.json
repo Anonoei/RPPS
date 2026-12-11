@@ -30,9 +30,9 @@
   "steps": [
     {"sync": "burst", "factor": 2.0, "win": 88, "min_s": 0.00015, "gap_s": 2e-05, "tail": 88},
     {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
-    {"sync": "timing"},
-    {"sync": "carrier", "order": 4},
-    {"sync": "spread", "sequence": "barker11"},
+    {"sync": "timing", "sequence": "barker11"},
+    {"sync": "carrier", "order": 4, "max_frequency": 0.0114},
+    {"sync": "spread", "sequence": "barker11", "hold": 2},
     {"symbol": "keying", "id": "map", "name": "barker11", "phase": "bpsk", "noise": "estimate"},
     {"code": "scramble", "name": "feedthrough/ieee80211b"},
     {"sync": "delimit", "id": "sfd", "header": "ieee80211b_plcp"},
@@ -46,6 +46,7 @@
       "default": {"signal": 10, "frame_bits": null},
       "schedule": [{"signal": {"param": "signal"}}],
       "reach": 64,
+      "hold": true,
       "drive": {
         "plcp": {"signal": "signal"},
         "map": {"name": "waveforms", "phase": "constellation"},
@@ -56,7 +57,7 @@
   "capture": {
     "plcp": {
       "linktype": "ieee802_11_radiotap",
-      "include": ["payload"],
+      "include": ["payload", "fcs"],
       "transform": [{"header": "radiotap", "rate": "signal//5"}],
       "fields": ["signal", "service", "length"]
     }

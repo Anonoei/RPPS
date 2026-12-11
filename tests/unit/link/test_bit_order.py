@@ -2,6 +2,8 @@
 first (a header's `payload_order`, the `interleave/block/lsb_first` definition). Expected bits are built from the
 standards' rules, not from RPPS's transmitters, so a receiver and transmitter that agree with each other but not with
 the air would fail here"""
+import zlib
+
 import numpy as np
 
 import rpps as rp
@@ -28,17 +30,17 @@ def test_ble_adv_pdu_bits_before_whitening():
     assert np.packbits(np.asarray(back.data).astype(np.uint8)).tobytes() == payload
 
 def test_80211b_psdu_after_the_plcp_header():
-    """802.11-2020 16.2.2 / 16.2.3: the PLCP fields and the PSDU's octets go LSB first"""
+    """802.11-2020 16.2.2 / 16.2.3: the PLCP fields and the PSDU's octets go LSB first, its CRC-32 (FCS) last"""
     h = rp.link.load("header/ieee80211b_plcp")
     psdu = bytes.fromhex("08014a")
     got = np.asarray((rp.Data(psdu, flush=True) * h).data).astype(bool)
-    assert np.array_equal(got[-8*len(psdu):], air(psdu))
+    assert np.array_equal(got[-8*len(psdu) - 32:], air(psdu + zlib.crc32(psdu).to_bytes(4, "little")))
     rx = rp.link.load("header/ieee80211b_plcp")
     back = rp.Data(got[len(h.preamble):], flush=True) / rx # (SYNC and SFD: a delimit step takes them off)
     assert np.packbits(np.asarray(back.data).astype(np.uint8)).tobytes() == psdu
 
 def test_80211b_psdu_any_block_cut(rng):
-    """No FCS: the PSDU comes out byte by byte as it arrives, however the bits are cut"""
+    """The PSDU comes out once its CRC is checked, however the bits are cut"""
     psdu = bytes(rng.integers(0, 256, 37).astype(np.uint8))
     tx = rp.link.load("header/ieee80211b_plcp")
     bits = np.asarray((rp.Data(psdu, flush=True) * tx).data).astype(bool)[len(tx.preamble):]

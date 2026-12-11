@@ -183,9 +183,9 @@ def test_link_header_round_trip():
     h = rp.link.load("header/ieee80211b_plcp")
     h.control(signal=20)
     out = rp.Data(bits(200, 3)) * h
-    assert len(out) == 128 + 16 + 48 + 200
+    assert len(out) == 128 + 16 + 48 + 200 + 32 # (the PSDU's CRC-32 appended)
     fields, ok = h.parse(np.asarray(out.data)[144:192])
-    assert ok and fields == {"signal": 20, "service": 0, "length": 100}
+    assert ok and fields == {"signal": 20, "service": 0, "length": 116}
     bad = np.asarray(out.data)[144:192].copy()
     bad[5] ^= True
     assert not h.parse(bad)[1]

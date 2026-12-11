@@ -28,12 +28,42 @@ from ..base.rpps import Stage
 from . import settings
 
 
+def despread_power(x, waveforms):
+    """The despread power at every alignment: the largest |sum_k x[n + k] conj(w[k])|^2 over the waveforms (count, N),
+    at each of the len(x) - N + 1 places one fits, x one sample a chip. float32"""
+    W = np.conj(np.atleast_2d(waveforms)).astype(np.complex64)
+    N = W.shape[1]
+    x = np.ascontiguousarray(x, np.complex64)
+    lags = len(x) - N + 1
+    if lags <= 0:
+        return np.zeros(0, np.float32)
+    if _accel.native is not None:
+        return _accel.native.spread_power(x, W)
+    parts = (x,)
+    if not np.any(W.imag): # Real waveforms: each rail on its own, half the multiplications
+        parts, W = (x.real, x.imag), W.real
+    E = np.empty(lags, np.float32)
+    for a in range(0, lags, settings.spread.LAGS):
+        n = min(settings.spread.LAGS, lags - a)
+        power = 0.0
+        for part in parts:
+            chips = np.empty((N, n), part.dtype) # (chip j of every lag in row j: contiguous for the product and the max)
+            for j in range(N):
+                chips[j] = part[a + j:a + j + n]
+            r = W @ chips
+            power = power + (r*r if r.dtype == np.float32 else r.real*r.real + r.imag*r.imag)
+        E[a:a + n] = power.max(axis=0)
+    return E
+
 class SpreadSync(Stage):
     """Align chips to a spreading code's symbols (see the module)
 
     code: a chip sequence or waveform set, or its name (rp.sequence.load); window: symbols an estimate takes;
-    pair: the chips go on two rails, even on I and odd on Q"""
-    def __init__(self, code, window=None, name="spread_sync", pair=False):
+    pair: the chips go on two rails, even on I and odd on Q; hold: once that many windows running agree on an offset,
+    it stays for the rest of the stream (None: followed for ever). For a burst a stream of its own whose later part is
+    spread otherwise (802.11b's CCK payload after a Barker header): the chips, timed, do not move, and a payload
+    without the code would move the offset"""
+    def __init__(self, code, window=None, name="spread_sync", pair=False, hold=None):
         if isinstance(code, str):
             from ..sequence import load
             code = load(code)
@@ -47,6 +77,9 @@ class SpreadSync(Stage):
         self.window = int(settings.spread.WINDOW if window is None else window)
         if self.window < 1:
             raise ValueError("SpreadSync: a window of one symbol or more")
+        self.hold = None if hold is None else int(hold)
+        if self.hold is not None and self.hold < 1:
+            raise ValueError("SpreadSync: hold is 1 window or more")
         self.gate = self._gate()
 
     def _gate(self):
@@ -64,39 +97,27 @@ class SpreadSync(Stage):
 
     def new_state(self, meta):
         # buf: the chips from N before the next window (zeros before the stream)
-        return SimpleNamespace(buf=np.zeros(self.length, np.complex64), offset=0, found=False, windows=0, moves=0, metric=0.0)
+        return SimpleNamespace(buf=np.zeros(self.length, np.complex64), offset=0, found=False, windows=0, moves=0, metric=0.0,
+                               agreed=0) # (windows running on the offset in use)
 
     def _energies(self, x, windows, symbols):
         """(windows, N): the energy despread at every offset, over each of `windows` runs of `symbols` symbols from x on"""
         N = self.length
-        lags = windows*symbols*N
-        W = np.conj(self.waveforms)
-        if _accel.native is not None:
-            E = _accel.native.spread_power(x[:lags + N - 1], W)
-            return E.reshape(windows, symbols, N).sum(axis=1, dtype=np.float64)
-        parts = (x,)
-        if not np.any(W.imag): # Real waveforms: each rail on its own, half the multiplications
-            parts, W = (x.real, x.imag), W.real
-        E = np.empty(lags, np.float32)
-        for a in range(0, lags, settings.spread.LAGS):
-            n = min(settings.spread.LAGS, lags - a)
-            power = 0.0
-            for part in parts:
-                chips = np.empty((N, n), part.dtype) # (chip j of every lag in row j: contiguous for the product and the max)
-                for j in range(N):
-                    chips[j] = part[a + j:a + j + n]
-                r = W @ chips
-                power = power + (r*r if r.dtype == np.float32 else r.real*r.real + r.imag*r.imag)
-            E[a:a + n] = power.max(axis=0)
+        E = despread_power(x[:windows*symbols*N + N - 1], self.waveforms)
         return E.reshape(windows, symbols, N).sum(axis=1, dtype=np.float64)
 
     def _take(self, st, E, median):
         """Take the offset a window's energies point to"""
+        if self.hold is not None and st.agreed >= self.hold:
+            return
         best = int(np.argmax(E))
         st.metric = float(E[best]/max(median, 1e-30))
         if st.metric >= self.gate and (not st.found or best == st.offset or E[best] >= settings.spread.HOLD*E[st.offset]):
+            st.agreed = st.agreed + 1 if st.found and best == st.offset else 1
             st.moves += st.found and best != st.offset
             st.offset, st.found = best, True
+        else:
+            st.agreed = 0
 
     def _moved(self, st, count):
         """`count` chips of the window at buf[N], moved by the offset the short way round (zeros past the end)"""

@@ -6,6 +6,7 @@ from ...base import Stage
 from ...base.control import anchor
 from ...base.device import DeviceForm, DeviceIn, SAMPLES, SYMBOLS
 from .. import settings, track
+from ..spread import despread_power
 from ... import _accel, _effort
 from ...math import interp
 
@@ -31,6 +32,13 @@ class OerderMeyr(Stage):
     it (else on the held one, the stronger of a burst's two); a window it ends in does not move a running loop, which
     coasts through it (one a later burst starts in moves it: that burst's own timing). Noise in the empty half (no squelch) makes the window whole, as before.
 
+    `code`: a spreading code parts of the signal are made of, one value a chip, `sps` samples a chip (802.11's Barker
+    word, or its name: rp.sequence.load). A window whose chip line is under `gate` is timed by the despread power's line
+    instead, once a code symbol: chips filtered with no excess bandwidth have no line of their own, the despread peaks
+    still do. Only the stretches the code spreads count in it (`settings.om.CODE_BLOCK` code symbols at a time, those
+    whose line is `settings.om.CODE_LINE` of their despread power), so noise and parts spread otherwise (CCK) move
+    nothing. Out come the chips, one each, either way.
+
     Symbols are interpolated from the samples (cubic, or a windowed sinc under 4 samples a symbol:
     rpps._effort.interp_taps); any sps from 1, fractional too (under 2: a 30 MBd carrier in 50 MS/s), and any block cut.
 
@@ -47,7 +55,12 @@ class OerderMeyr(Stage):
 
 
     def __init__(self, sps=None, window=1e-3, min_symbols=2048, bw=0.25, gate=2.0, name="timing", clock=True,
-                 gpu=False):
+                 gpu=False, code=None):
+        if isinstance(code, str):
+            from ...sequence import load
+            code = load(code)
+        # (the code's chips, a symbol's: None for the chip-rate line)
+        self.code = None if code is None else np.asarray(getattr(code, "waveforms", code), np.complex64).reshape(-1)
         self.sps, self.window, self.min_symbols, self.bw, self.gate, self.name = sps, window, min_symbols, bw, gate, name
         self.use_gpu = bool(gpu)
         self.clock = bool(clock) # False: the phase only, no clock rate (a burst a few windows long: two windows' phases
@@ -72,10 +85,42 @@ class OerderMeyr(Stage):
         first, second = np.sum(p[:h]), np.sum(p[h:])
         return np.sum(p), first, second, float(np.sum(np.abs(seg)**2))
 
+    def _code_sums(self, seg, a0, u, sps):
+        """`_sums` of the despread power's line (a code symbol long), of the stretches the code spreads"""
+        step = int(round(sps*u)) # samples a chip
+        h = len(seg)//2
+        n = len(seg) - (len(self.code) - 1)*step # (where the whole code lies within the window: a window then says
+        if n <= 0:                               # the same however the stream is cut)
+            return 0j, 0j, 0j, 0.0
+        power = np.empty(n, np.float32)
+        for phase in range(step): # One sample a chip from each phase of the chip: SpreadSync's despreading
+            power[phase::step] = despread_power(seg[phase::step], self.code)[:len(power[phase::step])]
+        period = sps*len(self.code)
+        p = power*track.line_phasor(2*np.pi*a0/period, 2*np.pi/(period*u), len(power))
+        block = int(round(settings.om.CODE_BLOCK*period*u))
+        halves, energy = [], 0.0
+        for lo, hi in ((0, min(h, len(power))), (min(h, len(power)), len(power))):
+            if hi <= lo:
+                halves.append(0j)
+                continue
+            starts = np.arange(0, max(hi - lo - block//2, 1), block) # (a short end goes with the block before it)
+            line = np.add.reduceat(p[lo:hi], starts)
+            total = np.add.reduceat(power[lo:hi], starts, dtype=np.float64)
+            spread = np.abs(line) >= settings.om.CODE_LINE*np.maximum(total, 1e-30)
+            halves.append(np.sum(line[spread]))
+            energy += float(np.sum(total[spread]))
+        return halves[0] + halves[1], halves[0], halves[1], energy
+
+    def _weight(self, st, X):
+        """What two windows' estimates are weighed by (the lines of a code and of chips differ in scale: their SNRs)"""
+        return abs(X) if self.code is None else st.snr
+
     def step(self, x, st, meta):
         sps = float(self.sps or meta.sps)
         if sps < 1:
             raise ValueError(f"OerderMeyr needs a sample a symbol or more, got {sps}")
+        if self.code is not None and sps != int(sps):
+            raise ValueError(f"OerderMeyr with a code needs a whole number of samples a chip, got {sps}")
         W = max(int(round(self.window*meta.Fs)), int(np.ceil(self.min_symbols*sps)))
         if st.begin is None:
             st.begin = meta.pos
@@ -94,6 +139,12 @@ class OerderMeyr(Stage):
                 n = len(seg)*u
                 X, first, second, energy = found
                 st.snr = float(np.abs(X)/max(energy, 1e-30)*np.sqrt(n/u))
+                period = sps # (the line's: a chip's)
+                if self.code is not None and st.snr < self.gate: # No chip line: the despread power's, a code symbol long
+                    samples = seg if u == 1 else interp.upsampled(st.buf, a0, b, st.base, u)
+                    X, first, second, energy = self._code_sums(samples, a0, u, sps)
+                    st.snr = float(np.abs(X)/max(energy, 1e-30)*np.sqrt(n/u))
+                    period = sps*len(self.code)
                 weak, strong = sorted((abs(first), abs(second)))
                 steady = weak > 0 and weak >= settings.om.HALVES*strong # (the line in both halves: its rate says something)
                 whole = steady # (the signal in the whole window: where it starts or ends, a few symbols' line)
@@ -105,19 +156,19 @@ class OerderMeyr(Stage):
                 if st.tr.started and ends: # A window the signal ends part way into does not move the loop: it would
                     track.miss(st.tr, (a0 + b)/2) # for its own last symbols (a burst's last frame)
                 elif energy > 0 and st.snr >= self.gate: # (a window of zeros, squelched, says nothing at any gate)
-                    tau = (-np.angle(X)*sps/(2*np.pi)) % sps
+                    tau = (-np.angle(X)*period/(2*np.pi)) % sps
                     rate = None
                     if not st.tr.started: # The clock's rate to start from: the two halves of the window
                         h = n//2
                         if steady: # (a half of noise or zeros can lock the loop a symbol a window off)
-                            rate = track.wrap(-np.angle(second/first)*sps/(2*np.pi), sps)/(h/u)
+                            rate = track.wrap(-np.angle(second/first)*period/(2*np.pi), period)/(h/u)
                         if not whole and st.held is None and not (meta.flush and i == len(wins) - 1):
                             # A window the signal starts part way into: a few symbols' estimate. Held, the loop starts
                             # on the next window when that one is whole, and reads this one's symbols by it
-                            st.held = (tau, abs(X), (a0, b))
+                            st.held = (tau, self._weight(st, X), (a0, b))
                             continue
                         if st.held is not None:
-                            self._start_held(st, sps, not whole and abs(X) < st.held[1], sets)
+                            self._start_held(st, sps, not whole and self._weight(st, X) < st.held[1], sets)
                     if st.tr.started and ends: # (the held window started it: this one, where a burst ends, coasts)
                         track.miss(st.tr, (a0 + b)/2)
                     else:
@@ -230,7 +281,7 @@ class OerderMeyr(Stage):
     def device_form(self, i, gpu, rows):
         """rpps.base.device: a whole number of 4 or more samples a symbol, windows of whole symbols"""
         sps = float(self.sps or i.sps or 0)
-        if i.kind != SAMPLES or sps < 4 or sps != int(sps):
+        if i.kind != SAMPLES or sps < 4 or sps != int(sps) or self.code is not None:
             return None
         W = max(int(round(self.window*i.Fs)), int(np.ceil(self.min_symbols*sps)))
         if W % int(sps):

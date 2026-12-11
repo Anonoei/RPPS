@@ -6,6 +6,23 @@ what to use instead.
 
 ## 0.11.0 (Unreleased)
 
+### Breaking
+
+- `header/ieee80211b_plcp`: the payload is the PSDU less its FCS. Transmitting appends the CRC-32 (LENGTH counts it);
+  receiving takes it off and drops frames that fail.
+
+### 802.11 on real air
+
+- Fixed: `ieee80211b/long` could take the carrier from a side line of the chips' 4th power (every 250 kHz, from an echo
+  and the repeating Barker word) and read almost nothing of real packets. The carrier step now searches +-125 kHz.
+- Fixed: real transmitters that filter their chips to the chips' own bandwidth gave `ieee80211b/long` no timing at all.
+  Oerder & Meyr (`sync timing`, `rp.sync.time.OerderMeyr`) takes a spreading code (`sequence`, `code=`) and times by
+  the despread power where there is no chip line.
+- Fixed: at 5.5 and 11 Mb/s `sync spread` moved its chip alignment on the CCK payload, losing the end of packets.
+  New `hold`: windows agreeing after which the alignment stays.
+- `ieee80211b/long` and `header/ieee80211b_plcp` check the PSDU's CRC-32: a frame is good, and given out, only when it
+  passes. New `rpps.sync.spread.despread_power`.
+
 ### Monitor: one id a signal, fixed channels at once
 - `rpps monitor` gives a signal one id for the run: boxes are matched by how their bands overlap, a box inside a
   signal's band is a piece of it (unless it stays where it is: a carrier of its own), and ids are not forgotten. On

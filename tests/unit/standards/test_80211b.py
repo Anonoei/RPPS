@@ -59,7 +59,7 @@ def b_check(got, streams, packets, rates):
     """Every packet back whole, its header read and its payload re-run at the header's rate"""
     assert [len(g) for g in got] == [len(b) for b in packets]
     for g, ref, st, r in zip(got, packets, streams, rates):
-        assert np.mean(g[:-8] != ref[:-8]) < 2e-3 # (the end of a burst may cut its last pulse's tail)
+        assert np.array_equal(g, ref) # (a frame comes out only when its CRC-32 passes)
         assert [f["signal"] for _, f, _ in st.control.fields("plcp") if "signal" in f] == [r]
         assert st.control.rerun == 1 and not st.control.reports
 
@@ -131,7 +131,7 @@ def test_80211b_complementary_code_rates(cck_signal):
     b_check(got, streams, packets, rates)
     heads = [f for st in streams for _, f, _ in st.control.fields("plcp") if "signal" in f]
     assert [f["bits"] for f in heads] == [len(b) for b in packets]
-    for f, n in zip(heads, [len(b)//8 for b in packets]):
+    for f, n in zip(heads, [len(b)//8 + 4 for b in packets]): # (the PSDU: the data and its CRC-32)
         if f["signal"] > 20: # 18.2.3.5: LENGTH is the PSDU's time in us, rounded up; at 11 Mb/s bit 7 of SERVICE says the smaller count
             exact = n*8/(f["signal"]/10)
             assert f["length"] == np.ceil(exact - 1e-9)
@@ -156,6 +156,57 @@ def test_80211b_complementary_code_from_raw_samples():
         + ch.AWGN(esn0_db=12, power=power, seed=3)
     out = p.rx()(y)
     b_check([np.asarray(b.data).astype(bool) for b in out], [b.stream for b in out], packets, rates)
+
+def test_80211b_carrier_through_an_echo():
+    """An echo between the chips puts lines in their 4th power every 250 kHz (the Barker word repeats each 11 chips):
+    the carrier is searched only where a transmitter can be, so a side line can't be taken for it"""
+    packets, rates = [bits(8*200, 4)], [10]
+    p, x, o = b_transmit(packets, rates)
+    power = float(np.mean(np.abs(x[np.abs(x) > 0.1])**2))
+    x = np.concatenate([np.zeros(20000, np.complex64), x, np.zeros(20000, np.complex64)])
+    echoed = x.copy()
+    echoed[6:] += 0.8*np.exp(1.0j)*x[:-6] # 1.5 chips later
+    y = rp.Data(echoed, Fs=44e6, sps=4, flush=True) + ch.CFO(-65e3) + ch.AWGN(esn0_db=15, power=power, seed=3)
+    out = p.rx()(y)
+    assert len(out) == 1
+    assert [f["signal"] for _, f, _ in out[0].stream.control.fields("plcp") if "signal" in f] == rates
+
+@pytest.mark.parametrize("rate", [55, 110])
+@pytest.mark.parametrize("octets", [40, 100])
+def test_80211b_complementary_code_to_the_last_octet(rate, octets):
+    """The payload has no Barker word: the chip alignment found on the header holds (a move would lose its end)"""
+    packets = [bits(8*octets, 1), bits(8*octets, 2)]
+    p, x, o = b_transmit(packets, [rate, rate])
+    pad = np.zeros(20000, np.complex64)
+    got, streams = b_receive(p, np.concatenate([pad, x, pad]), o)
+    assert len(got) == 2 and all(map(np.array_equal, got, packets))
+
+def test_80211b_chips_with_no_excess_bandwidth():
+    """A transmitter filtering its chips to their own bandwidth leaves no chip-rate line: timing takes the Barker
+    word's, and however the stream is cut"""
+    packets = [bits(8*300, 1), bits(8*120, 2)]
+    p, x, o = b_transmit(packets, [10, 20])
+    x = np.concatenate([np.zeros(20000, np.complex64), x, np.zeros(20000, np.complex64)])
+    f = np.fft.fftfreq(len(x), 1/44e6)
+    x = np.fft.ifft(np.fft.fft(x)*(np.abs(f) < 5.5e6)).astype(np.complex64) # +-half the chip rate
+    power = float(np.mean(np.abs(x[np.abs(x) > 0.1])**2))
+    y = rp.Data(x, Fs=44e6, sps=4, flush=True) + ch.TimingOffset(0.37) + ch.ClockDrift(20) + ch.CFO(36e3) \
+        + ch.AWGN(esn0_db=15, power=power, seed=3)
+    got, streams = b_receive(p, np.asarray(y.data), o)
+    assert len(got) == 2 and all(map(np.array_equal, got, packets))
+    n = len(y.data)
+    cut, _ = b_receive(p, np.asarray(y.data), o, [4096]*(n//4096) + [n % 4096])
+    assert len(cut) == 2 and all(map(np.array_equal, cut, got))
+
+@pytest.mark.parametrize("rate", [10, 20, 55, 110])
+def test_80211b_a_packet_lasts_what_its_length_says(rate):
+    """16.2.3: the preamble and PLCP header are 192 us at 1 Mb/s, then the PSDU, FCS and all, for LENGTH us at its rate.
+    (A loopback would not see the FCS sent at another rate: both ends would agree)"""
+    octets = 220
+    p, x, o = b_transmit([bits(8*octets, 1)], [rate])
+    on = np.flatnonzero(np.abs(x) > 0.1)
+    length = np.ceil((octets + 4)*80/rate - 1e-9)
+    assert (on[-1] - on[0])/44 == pytest.approx(192 + length, abs=2) # us, at 44 samples each
 
 @pytest.mark.parametrize("n", range(1, 24))
 def test_80211b_length_gives_back_the_octets(n):
