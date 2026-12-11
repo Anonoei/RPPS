@@ -13,7 +13,7 @@ from rpps.analysis import identify
 COMMANDS = {
     "survey": (survey,
                {"source": "file", "Fs": "fs", "cf": "cf", "samples": "samples", "more": "more", "baud": "no_baud",
-                "bin_hz": "bin_hz"},
+                "bin_hz": "bin_hz", "band": "band"},
                {"kw": "the detector's settings: --pfa is the one given",
                 "nested": "a display's choice"}),
     "identify:signals": (identify.signals,

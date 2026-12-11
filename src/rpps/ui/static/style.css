@@ -132,7 +132,15 @@ button:disabled { opacity: 0.4; cursor: default; }
 .content .signal { position: absolute; border: 1px solid var(--warning); box-sizing: border-box; pointer-events: none; }
 .content .signal button { position: absolute; left: -1px; top: -1px; pointer-events: auto; font-size: 0.7rem; padding: 0 3px; white-space: nowrap;
     max-width: 100%; min-width: 8px; height: 1.4em; overflow: hidden; box-sizing: border-box; }
+.content .signal.drawn { border-color: var(--success); }
 .content.picks canvas { cursor: crosshair; touch-action: none; }
+#marked { flex: none; font-size: 0.8rem; margin-top: 4px; }
+#marked summary { cursor: pointer; }
+#marked summary button { margin-left: 8px; }
+#marked ol { list-style: none; margin: 4px 0 0; padding: 0; max-height: 9em; overflow-y: auto; }
+#marked li { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
+#marked li b { min-width: 2em; text-align: right; }
+#marked li span { font-family: monospace; min-width: 34em; }
 .content .box { position: absolute; border: 1px solid var(--success); outline: 1px solid var(--bg-dark); pointer-events: none; }
 #adder .head { gap: 6px; flex-wrap: wrap; }
 #mod { max-width: 8em; }
@@ -196,11 +204,16 @@ fieldset.stream { border: none; margin: 0; padding: 0; min-width: 0; }
 .entry button { margin-left: auto; padding: 0 4px; font-size: 0.75rem; visibility: hidden; }
 .entry:hover button, .entry button:focus-visible { visibility: visible; }
 /* the bursts view */
-#view-bursts .toolbar { flex-wrap: wrap; }
-#view-bursts .toolbar label, #plan-save { white-space: nowrap; }
-.map { flex: 1; min-height: 120px; position: relative; background: var(--bg-dark); border-bottom: 1px solid var(--border); overflow: hidden; }
+#view-workbench:not(.bursting) .of-bursts { display: none; }
+#bursts-top { flex: none; border-bottom: 1px solid var(--border); }
+#bursts-top summary { cursor: pointer; font-size: 0.8rem; padding: 2px 6px; }
+#bursts-top .toolbar { flex-wrap: wrap; }
+#bursts-top .toolbar label, #plan-save { white-space: nowrap; }
+.map { height: 24vh; min-height: 120px; position: relative; background: var(--bg-dark); border-bottom: 1px solid var(--border); overflow: hidden; }
 .map canvas { position: absolute; left: 0; top: 0; }
 #burst-map { cursor: crosshair; touch-action: none; }
+#folding .map { height: 18vh; }
+#bursts-side { border-bottom: 1px solid var(--border); margin-bottom: 8px; padding-bottom: 8px; }
 #systems { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 button.system { display: grid; grid-template-columns: 12px 1fr; column-gap: 8px; align-items: center; text-align: left; padding: 4px 6px; }
 button.system.chosen { border-color: var(--info); }

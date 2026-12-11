@@ -64,6 +64,12 @@ class Finding:
         """What the system is (rpps.analysis.burst.trial)"""
         return {"group": k, "text": str(burst.trial(self._group(k), _File(self.data.at)))}
 
+    def steps(self, k):
+        """The system's receive steps: to its bits where rpps.analysis.burst has them (FSK, on-off keying), else the one
+        that cuts its bursts out, for steps to follow"""
+        t = burst.trial(self._group(k), _File(self.data.at), profiles=False)
+        return t.symbol_steps(self.data.Fs)[0] or t.cut_steps()
+
     def save(self, k, name, dest):
         if k not in self.plans:
             raise ValueError("learn the system's time plan first")

@@ -11,7 +11,7 @@ from .floor import fit_floor
 from .frames import _nfft_at, _nfft_for, spectrogram
 from .types import Signal, _whole
 from ...._sentinel import SENTINEL
-from ....math.fft import fft
+from ....math.fft import fft, ifft
 
 def _segments(samps, nfft, overlap):
     """Windowed periodogram of each segment (rows)"""
@@ -86,7 +86,7 @@ def _signals(samps, Fs, cf, nested, kw, bin_hz):
             s.id = i
     return sv
 
-def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested=True, bin_hz=SENTINEL, **kw):
+def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested=True, bin_hz=SENTINEL, band=None, **kw):
     """Look at a source (rp.source.File, Device) or an array, and find the signals in it
 
     bin_hz: the spectrum's bins [settings.capture.BIN_HZ]: the same at every sample rate, so a capture gives the same
@@ -99,6 +99,9 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
     nested: keep the boxes that hold other signals (a pedestal, a carrier a narrower one jams: Signal.holds). False: only
         what stands on them
     nfft: the FFT size instead [the 5-smooth size nearest Fs/bin_hz, samples/settings.capture.FRAMES or under]
+    band: (low, high) [Hz from the centre]: look only there, for samples a filter has been through. Outside it is no
+        noise to measure a floor on, and inside it the noise the filter passed would stand far over that as a signal.
+        The boxes are in the capture's own frequencies, as without it
     The rest (pfa, edge, drop_db, min_bins, min_across) is for boxes.find: how it works is there.
     Returns a Survey of Signal sorted by frequency, ids 0, 1... in that order; Survey.head is what was read.
     """
@@ -115,6 +118,10 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
         if Fs is None:
             raise ValueError("An array needs Fs")
         head, cf = np.asarray(source), (0.0 if cf is None else cf)
+    if band is not None:
+        y, F, mid = _within(head, Fs, band)
+        sv = survey(y, F, cf, more=0, baud=baud, nested=nested, bin_hz=bin_hz, **kw)
+        return _back(sv, mid, Fs, head)
     sv = _signals(head, Fs, cf, nested, kw, bin_hz)
     cap = min(2*len(head), more or 0)
     if cap > len(head) and hasattr(source, "peek") and any(not s.resolved for s in sv):
@@ -139,6 +146,30 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
             for s in sv:
                 estimate(s)
         reject_spur_bauds(sv)
+    return sv
+
+def _within(x, Fs, band):
+    """The samples of x in `band` (low, high [Hz]) alone, at about its width: those bins of one FFT, transformed back.
+    -> (samples, their rate, where their centre was [Hz])"""
+    low, high = max(float(band[0]), -Fs/2), min(float(band[1]), Fs/2)
+    X = fft(_whole(x))
+    n = len(X)
+    m = int((high - low)*n/Fs)
+    s = max(m.bit_length() - 6, 0) # (a length whose transform is fast, as _whole's)
+    m = (m >> s) << s
+    if m < 64:
+        raise ValueError(f"survey: the band {low:g} to {high:g} Hz holds too few bins to look at")
+    k = int(round(0.5*(low + high)*n/Fs))
+    off = np.rint(np.fft.fftfreq(m)*m).astype(np.int64)
+    return (ifft(X[(k + off) % n])*(m/n)).astype(np.complex64), m*Fs/n, k*Fs/n
+
+def _back(sv, mid, Fs, head):
+    """A survey of `_within`'s samples as one of the capture's: every frequency `mid` further up, the capture's rate and
+    samples"""
+    for s in {id(s): s for s in [*sv, *sv.lines, *(s.over for s in sv if s.over is not None)]}.values():
+        s.mid, s.lo, s.hi, s.peak_freq, s.Fs = s.mid + mid, s.lo + mid, s.hi + mid, s.peak_freq + mid, Fs
+    sv.freq = None if sv.freq is None else sv.freq + mid
+    sv.Fs, sv.head = Fs, head
     return sv
 
 def reject_spur_bauds(signals, tol=0.005, min_count=3, spread=1.5):

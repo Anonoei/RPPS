@@ -24,7 +24,7 @@ def cmd_survey(args):
         return _watch(rp, args, src, said)
     try:
         with configured:
-            sv = rp.analysis.survey(src, samples=args.samples, more=args.more, baud=not args.no_baud, bin_hz=args.bin_hz,
+            sv = rp.analysis.survey(src, samples=args.samples, more=args.more, baud=not args.no_baud, bin_hz=args.bin_hz, band=args.band,
                                     **({} if args.pfa is None else {"pfa": args.pfa}))
     except ValueError as e: # (too few samples: a short file, a device lost before it gave any)
         print(f"{args.file or args.device}: {getattr(src, 'lost', None) or e}", file=sys.stderr)
@@ -607,6 +607,8 @@ def add_survey(sub):
     p_sv.add_argument("--bin-hz", type=float, default=SENTINEL, help="the spectrum's bin width [Hz] (default: settings.capture.BIN_HZ, 3.05 kHz, whatever the rate)")
     p_sv.add_argument("--more", type=_count, default=0, help="samples read at most (up to twice the first read) where a narrow signal needs finer bins (default 0: never)")
     p_sv.add_argument("--no-baud", action="store_true", help="no symbol rate estimates")
+    p_sv.add_argument("--band", type=_hz, nargs=2, metavar=("LOW", "HIGH"), help="look only from LOW to HIGH [Hz from the "
+                      "centre]: for a capture a filter has been through (not with --watch)")
     p_sv.add_argument("--pfa", type=float, help="the detector's false-alarm rate (default: 1e-3)")
     p_sv.add_argument("--watch", action="store_true", help="keep reading, the signals redrawn as they are (Ctrl-C stops)")
     p_sv.add_argument("--seconds", type=_time, help="--watch: stop after this much of the source")

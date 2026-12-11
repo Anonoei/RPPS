@@ -107,15 +107,26 @@ what to use instead.
 - A gain changed while receiving (`track`, `track-snr`) is noted at `meta.stream.gain_at`, and `rpps monitor` and
   `survey --watch` start their noise floor again there: the step could read as a signal over the whole band.
 
+### Boxes in the workbench
+- Boxes are drawn by hand (on a spectrum or a waterfall) or found by **Survey**, and are kept: numbered on the views,
+  listed under them, each cut out or removed on its own. A box is cut with its time as well as its band.
+
 ### Burst time plans
 - `rpps serve` has a **Bursts** tab (experimental): every burst of a file on time against frequency, its systems and
-  their channels, each system's time plan learned and drawn folded on its frame, and saved as a plan definition.
+  their channels, each system's time plan learned and drawn folded on its frame, and saved as a plan definition. It is
+  the workbench with these added: **Demodulate** puts a system's receive steps in the chain, and each step after runs on
+  each burst.
+- `rp.analysis.burst.Trial.cut_steps()` gives the step that cuts a system's bursts out, whatever their modulation, and
+  `rp.analysis.chain.Chain.set_steps` puts a list of steps in place of a chain's.
 - `rp.analysis.burst.Group.records()` gives a system's bursts as `learn_plan` and `check_plan` take them, and
   `Group.index` says which bursts of the inventory it holds.
 - `rp.analysis.burst.learn_plan` finds the whole period of a pattern that also holds together at a divisor of it (a hop
   sequence, slots of one length): it took the shortest.
 
 ### Fewer false boxes
+- `rp.analysis.survey(x, Fs, band=(low, high))` (`rpps survey --band LOW HIGH`) looks only inside a band, for samples a filter has been through. The
+  workbench's **Survey** and **Search** pass what a low-pass or channelize step before them left: behind a sharp low-pass
+  they listed dozens of boxes of its stopband and the noise it passed.
 - A short burst that repeats (a Bluetooth advertisement) is one box, in a survey and a monitor: it was cut at the ripple
   of its own spectrum into several narrow ones.
 - A survey (`find`, `Finder`, `rpps monitor`, the page) makes one box of the pieces of a narrow keyed signal: a burst of

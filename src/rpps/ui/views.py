@@ -57,6 +57,7 @@ class Ask(StrEnum):
     BURSTS_TRY = "bursts_try"
     BURSTS_SAVE = "bursts_save"
     BURSTS_OPEN = "bursts_open"
+    BURSTS_DEMOD = "bursts_demod"
 
 class Say(StrEnum):
     """What the server says of the workbench"""
@@ -512,11 +513,19 @@ class Bench:
         return args, b.path.stem
 
     async def cut(self, ws, server, box):
-        """Cut a box (Workbench.select's, of the whole file) out of the file open, and turn the browser to it"""
+        """Cut a box (Workbench.select's, of the whole file) out of the file open"""
         if self._running is not None:
             raise ValueError(f"{self._running['what']} is running: wait for it, or stop it")
-        await server.send(ws, {"type": Say.SHOW, "view": "workbench"})
         self._start(ws, server, Ask.CUT, {"layer": 0, "whole": True, **dict(zip(("f_low", "f_high", "t_low", "t_high"), box))})
+
+    async def put(self, ws, server, what, steps):
+        """Put what `steps()` gives in place of the chain's steps"""
+        if self._running is not None:
+            raise ValueError(f"{self._running['what']} is running: wait for it, or stop it")
+        def call():
+            self.freeze()
+            self.bench.set_steps(steps())
+        self._begin(ws, server, _Work(what, ""), call)
 
     async def take(self, ws, server, path, said):
         """Open the recording at `path` (a monitor's, of one signal) and turn the browser to it"""
@@ -749,6 +758,10 @@ class Bursts:
             if msg.get("type") == Ask.BURSTS_OPEN:
                 await self.bench.cut(ws, server, self._have().region(int(msg["burst"])))
                 return
+            if msg.get("type") == Ask.BURSTS_DEMOD:
+                found, k = self._have(), int(msg["group"])
+                await self.bench.put(ws, server, "Demodulating", lambda: found.steps(k))
+                return
             if self._busy is not None:
                 raise ValueError(f"{self._busy}: wait for it")
             task = asyncio.create_task(self._work(ws, server, *does[msg.get("type")], msg))
@@ -792,7 +805,7 @@ class App:
 
     async def message(self, ws, msg, server):
         of = {self.monitor: (Ask.SELECT, Ask.TAKE, Ask.START, Ask.HALT, Ask.RUN, Ask.DEVICES),
-              self.bursts: (Ask.FIND_BURSTS, Ask.BURSTS_PLAN, Ask.BURSTS_TRY, Ask.BURSTS_SAVE, Ask.BURSTS_OPEN)}
+              self.bursts: (Ask.FIND_BURSTS, Ask.BURSTS_PLAN, Ask.BURSTS_TRY, Ask.BURSTS_SAVE, Ask.BURSTS_OPEN, Ask.BURSTS_DEMOD)}
         view = next((view for view, takes in of.items() if msg.get("type") in takes), self.bench)
         await view.message(ws, msg, server)
 

@@ -118,10 +118,7 @@ class Trial:
         if hops or g.duty < S.CONTINUOUS:
             # (on-off keying is off for bits at a time: its gate is smoothed over several)
             win = max(8, int(round(left*(S.OOK_SMOOTH if self.fsk is None else 1))))
-            lengths = g.inventory.duration
-            cut = {"sync": "burst", "factor": 6.0, "win": win,
-                   "min_s": float(f"{S.SHORTEST*np.percentile(lengths, 10):.3g}"),
-                   "max_s": float(f"{S.LONGEST*lengths.max():.3g}")}
+            cut = {"sync": "burst", "factor": 6.0, "win": win, **self._lengths()}
             if hops: # (each carrier its own channel, at SPS samples a symbol)
                 cut["carriers"] = [{"freq": round(float(f) + centre, 1), "width": round(2*cutoff, 1),
                                     "rate": round(float(baud), 3)} for f in g.channels]
@@ -140,6 +137,27 @@ class Trial:
                       {"wave": "shape", "pulse": "rect/symbol", "sps": left}, {"sync": "timing", "sps": left},
                       {"symbol": "constellation", "shape": "OOK"}]
         return steps, round(sps, 4), None
+
+    def cut_steps(self):
+        """The profile step that cuts this group's bursts out of the capture, whatever their modulation, for steps to
+        follow: each of its channels brought to the centre, at `settings.trial_steps.SPS` samples a symbol where the
+        symbol rate was measured"""
+        S, g = settings.trial_steps, self.group
+        fsk = self.fsk if self.fsk is not None and self.fsk.M else None # (an unsolved reading's rate is not one)
+        found = fsk or self.linear
+        baud = found.baud if found is not None else self.ook["rate"] if self.ook is not None else None
+        centre = fsk.centre if fsk is not None else 0.0
+        width = round(float(max(g.width, g.inventory.Fs/g.inventory.nfft)), 1)
+        carriers = [{"freq": round(float(f) + centre, 1), "width": width,
+                     **({} if baud is None else {"rate": round(float(baud), 3)})} for f in g.channels]
+        return [{"sync": "burst", "factor": 6.0, "win": S.SPS, **self._lengths(), "carriers": carriers, # (about a symbol)
+                 **({} if baud is None else {"sps": S.SPS})}]
+
+    def _lengths(self):
+        """The shortest and longest bursts a burst step takes of this group's [s]"""
+        S, lengths = settings.trial_steps, self.group.inventory.duration
+        return {"min_s": float(f"{S.SHORTEST*np.percentile(lengths, 10):.3g}"),
+                "max_s": float(f"{S.LONGEST*lengths.max():.3g}")}
 
     def describe(self):
         return {"kind": self.kind, "Fs": self.Fs, "fsk": None if self.fsk is None else str(self.fsk),

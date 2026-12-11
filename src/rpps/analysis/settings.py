@@ -264,6 +264,7 @@ class result: # rpps.analysis.identify.capture._result
     OFDM_SIZE = 16 # and this many carriers at least
     OFDM_OFFSET = 0.05 # A centre offset under this share of the carrier spacing is left
     RATIO = 1000 # Largest denominator of a resampling
+    PASSBAND = 0.9 # A filter that leaves less than this share of the rate has what is outside it left out of searches
     MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
 
 class checksum: # rpps.analysis.framing.checksum
@@ -382,6 +383,7 @@ class chain: # rpps.analysis.chain
     STRONG = 20.0 # z of a found layer called "strong" (else "weak")
     SHORTEST = 64 # Samples a part of the input holds at least
     RATIO = 1000 # Largest denominator of a resampling
+    PASSBAND = 0.9 # A filter that leaves less than this share of the rate has what is outside it left out of searches
 
 class region: # rpps.analysis.spectrum.boxes.region
     RATE = 8.0 # The rate a band taken out is brought to, in its widths (searches read 34 of 40 cuts at 4, 39 at 8)

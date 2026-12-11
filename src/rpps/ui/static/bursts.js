@@ -1,6 +1,6 @@
 "use strict";
-// The bursts view: every burst of the workbench's file on time against frequency, its systems, and one system's bursts
-// folded on its frame
+// The bursts view: the workbench (its steps, views and boxes: workbench.js) with every burst of its file on time against
+// frequency, their systems, and one system's bursts folded on its frame
 
 {
 const COLOURS = [210, 45, 140, 0, 280, 180, 320, 90]; // hues, a system each, around again
@@ -57,7 +57,7 @@ function map() {
     g.restore();
     g.globalAlpha = 1;
     g.fillStyle = "hsl(0 0% 69%)";
-    for (const f of ticks(f0, f1, 6)) g.fillText(hz(f + found.cf), 2, y(f) + 4);
+    for (const f of ticks(f0, f1, 6)) g.fillText(hz(f + found.cf), 2, Math.max(10, y(f) + 4)); // (the top one within the canvas)
     for (const t of ticks(t0, t1, 8)) g.fillText(sec(t), x(t), h - 3);
 }
 
@@ -91,7 +91,7 @@ function fold() {
 
 function side() {
     $("bursts-find").disabled = !file || !!busy;
-    $("bursts-said").textContent = busy ?? refused ?? (!file ? "open a file of samples in the workbench first" : !found ? `${file}: not looked through yet` :
+    $("bursts-said").textContent = busy ?? refused ?? (!file ? "open a file of samples first" : !found ? `${file}: not looked through yet` :
         `${found.total} bursts in ${sec(found.seconds)} of ${file}${found.seconds < 0.999 * found.length ? ` (of ${sec(found.length)})` : ""}` +
         `${found.total > found.bursts.length ? `, the ${found.bursts.length} biggest drawn` : ""}`);
     $("systems").replaceChildren(...(found?.groups ?? []).map((s, k) => {
@@ -153,7 +153,7 @@ const SAID = {
     },
     busy(msg) { busy = `${msg.what}…`; refused = null; side(); },
     idle() { busy = null; side(); },
-    plan(msg) { plans.set(msg.group, msg); choose(msg.group); },
+    plan(msg) { plans.set(msg.group, msg); $("folding").open = true; choose(msg.group); },
     trial(msg) { trials.set(msg.group, msg.text); side(); },
     saved(msg) { $("plan-text").textContent = `saved ${msg.files.join(", ")}`; },
     error(msg) { refused = msg.text; side(); },
@@ -213,6 +213,7 @@ $("burst-map").addEventListener("wheel", e => {
 
 $("bursts-find").addEventListener("click", () => shell.send({type: "bursts_find"}));
 $("bursts-plan").addEventListener("click", () => shell.send({type: "bursts_plan", group: chosen}));
+$("bursts-demod").addEventListener("click", () => shell.send({type: "bursts_demod", group: chosen}));
 $("bursts-try").addEventListener("click", () => shell.send({type: "bursts_try", group: chosen}));
 $("bursts-whole").addEventListener("click", () => { whole(); map(); });
 $("fold-ms").addEventListener("input", fold);
@@ -225,11 +226,13 @@ $("plan-save").addEventListener("submit", e => {
     shell.send({type: "bursts_save", group: chosen, name: $("plan-name").value.trim()});
 });
 window.addEventListener("resize", () => { if (shell.is("bursts")) redraw(); });
+// (the map or the fold opened or shut: what is under them is another height)
+for (const id of ["bursts-top", "folding"]) $(id).addEventListener("toggle", () => window.dispatchEvent(new Event("resize")));
 
 shell.view("bursts", {
     handle: msg => SAID[msg.type]?.(msg),
-    link: () => ({}),
+    link: () => shell.part("workbench").link(),
     reopen() {},
-    shown: () => redraw(),
+    shown() { redraw(); shell.part("workbench").shown(); },
 });
 }

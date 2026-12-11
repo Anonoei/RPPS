@@ -36,10 +36,14 @@ const shell = (() => {
         if (here.has(view) && view !== active) show(view);
     });
 
+    // the element each view is: the bursts view is the workbench with the burst map and systems added
+    const BODIES = {monitor: "view-monitor", workbench: "view-workbench", bursts: "view-workbench"};
+
     function show(name) {
         active = name;
         document.title = `rpps · ${name}`;
-        for (const [n] of views) $(`view-${n}`).hidden = n !== name;
+        for (const id of new Set(Object.values(BODIES))) $(id).hidden = id !== BODIES[name];
+        $("view-workbench").classList.toggle("bursting", name === "bursts");
         $("tabs").hidden = here.size < 2;
         for (const tab of $("tabs").children) tab.classList.toggle("chosen", tab.dataset.tab === name);
         views.get(name).shown();
@@ -114,7 +118,7 @@ const shell = (() => {
         const [kind, format, fmt] = ($("format").value || "::").split(":");
         send({type: "upload", name: file.name, kind, format, fmt, meta: meta ? await meta.text() : null});
         ws.send(data);
-        show("workbench");
+        if (BODIES[active] !== "view-workbench") show("workbench"); // (the bursts view takes a file too)
     }
 
     $("open").addEventListener("click", () => $("file").click());
@@ -295,6 +299,6 @@ const shell = (() => {
         for (const s of streams) s.show(msg.radios, msg.problems);
     }
 
-    return {send, stream, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), is: name => active === name,
+    return {send, stream, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
         limit: bytes => { limit = bytes; }};
 })();

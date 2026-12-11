@@ -158,6 +158,7 @@ class Workbench(chain.Chain):
     remove = _undoable(chain.Chain.remove)
     move = _undoable(chain.Chain.move)
     apply = _undoable(chain.Chain.apply)
+    set_steps = _undoable(chain.Chain.set_steps)
     build = _undoable(chain.Chain.build)
     start_from = _undoable(chain.Chain.start_from)
     open_found = _undoable(chain.Chain.open_found)
@@ -404,7 +405,9 @@ class Workbench(chain.Chain):
             return []
         seconds = len(x)/y["Fs"]
         found = []
-        for s in sorted(survey(x, y["Fs"]), key=lambda s: -(s.snr if s.snr is not None else s.height))[:settings.plots.BOXES]:
+        steps = self.tried[0] if self.tried is not None and layer > len(self.steps) else self.steps[:layer]
+        band = chain.passband(steps, self.input.Fs) if self.input.Fs else None
+        for s in sorted(survey(x, y["Fs"], band=band), key=lambda s: -(s.snr if s.snr is not None else s.height))[:settings.plots.BOXES]:
             t0, t1 = getattr(s, "t0", None), getattr(s, "t1", None)
             found.append({"low": float(s.lo), "high": float(s.hi), "snr": None if s.snr is None else float(s.snr),
                           "baud": None if s.baud_est is None else float(s.baud_est),

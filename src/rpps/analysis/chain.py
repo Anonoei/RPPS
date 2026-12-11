@@ -105,6 +105,38 @@ def turn_step(degrees):
     back = round(-float(degrees) % 360, 3) % 360
     return {"symbol": "turn", "degrees": [back]} if back else None
 
+def passband(steps, Fs):
+    """(low, high) [Hz from the centre] of what a filter among `steps` left of samples at Fs, in the layer they give, or
+    None: no filter cut them. A low-pass or a channelize sets it, a shift or an inversion moves it, a lower rate clips it.
+    What is outside holds no noise to measure against: a survey or a search of that layer looks inside (survey `band`)"""
+    low = high = None
+    rate = float(Fs)
+    def clip(a, b):
+        return (a if low is None else max(a, low)), (b if high is None else min(b, high))
+    def lowpass(s):
+        c = float(np.ravel(s["cutoff"])[0])
+        return (*clip(-c, c), rate)
+    def channelize(s):
+        f, w = float(s.get("freq", 0.0)), float(s["width"])
+        a, b = (None, None) if low is None else (low - f, high - f)
+        return (-w/2 if a is None else max(a, -w/2)), (w/2 if b is None else min(b, w/2)), rate
+    def shift(s):
+        f = float(s.get("freq", 0.0))
+        return (None, None, rate) if low is None else (low + f, high + f, rate)
+    def conjugate(s):
+        return (None, None, rate) if low is None else (-high, -low, rate)
+    def resample(s):
+        r = rate*float(s["up"])/float(s["down"])
+        return (low, high, r) if low is None else (*clip(-min(r, rate)/2, min(r, rate)/2), r)
+    moves = {"lowpass": lowpass, "channelize": channelize, "shift": shift, "conjugate": conjugate, "resample": resample}
+    for s in steps:
+        if (move := moves.get(s.get("signal"))) is not None:
+            low, high, rate = move(s)
+    if low is None:
+        return None
+    low, high = max(low, -rate/2), min(high, rate/2)
+    return (low, high) if 0 < high - low < settings.chain.PASSBAND*rate else None
+
 @dataclass
 class Input:
     """What a chain starts from. kind: "samples", "symbols" or "bits" (0/1, uint8); Fs, sps: of samples and symbols.
@@ -314,6 +346,14 @@ class Chain:
                 layers.append(self._run(new))
             self.steps, self.layers, self.found = new, layers, None
 
+    def set_steps(self, steps):
+        """These steps in place of the chain's, on the whole record; nothing changes when one fails"""
+        with self.lock, self._whole():
+            self.look_at(None)
+            self._rebuild([dict(s) for s in steps], anew=True)
+            if error := next((y["error"] for y in self.layers if y["error"]), None):
+                raise ValueError(error)
+
     def look_at(self, span):
         """The input as the part (start, count) of its record (None: as it came), at the rates it has; the layers are
         not run again"""
@@ -500,7 +540,8 @@ class Chain:
         """What `layer`, the one `steps` give, is"""
         if layer["messages"] and not layer["bursts"]:
             return self._search_messages(layer, steps)
-        search = {Kind.SAMPLES: functools.partial(self._search_samples, half=self._band_of(steps)),
+        search = {Kind.SAMPLES: functools.partial(self._search_samples, half=self._band_of(steps),
+                                                  band=passband(steps, self.input.Fs) if self.input.Fs else None),
                   Kind.SYMBOLS: self._search_symbols, Kind.BITS: self._search_bits}
         if layer["rep"] not in search:
             return []
@@ -534,20 +575,23 @@ class Chain:
             if steps[k - 1].get("signal") in ("shift", "channelize"):
                 break
 
-    def _search_samples(self, layer, mod, half=None):
-        """half: of a layer a band was cut to, half the band's width [Hz]: signals centred further off are left"""
+    def _search_samples(self, layer, mod, half=None, band=None):
+        """half: of a layer a band was cut to, half the band's width [Hz]: signals centred further off are left. band:
+        what a filter left of it (`passband`): looked at alone"""
         from .. import source as sources
         from . import identify
+        from .spectrum.boxes import survey
         from .spectrum.boxes.region import Region
         region = None if half is None else Region(-half, half)
         x, Fs = layer["data"], layer["Fs"]
         if not np.iscomplexobj(x):
             raise ValueError("only I/Q samples are searched: pick a step for a demodulated level")
         # (keyed signals first: the signal search reads linear modulations, and splits a keyed one into pieces)
-        if found := self._search_keyed(x, Fs, region):
+        if found := self._search_keyed(x, Fs, region, band):
             return found
         found = []
-        for s in identify.signals(sources.Memory(x, Fs=Fs), blind=False, seconds=len(x)/Fs,
+        inside = None if band is None else survey(x, Fs, band=band)
+        for s in identify.signals(sources.Memory(x, Fs=Fs), blind=False, seconds=len(x)/Fs, survey=inside,
                                   progress=events.callback()):
             steps, sps, why = s.symbol_steps()
             offset = getattr(s.signal, "mid", 0.0)
@@ -564,11 +608,11 @@ class Chain:
                                     profile=s.profile_name, offset=offset))
         return found
 
-    def _search_keyed(self, x, Fs, region=None):
+    def _search_keyed(self, x, Fs, region=None, band=None):
         """The FSK and on-off keyed signals among the samples (burst.keyed), each with the steps that give its bits"""
         from .burst import keyed
         found = []
-        for k in keyed(x, Fs, settings.chain.TRIES, region):
+        for k in keyed(x, Fs, settings.chain.TRIES, region, band):
             t, g = k.trial, k.group
             what = (f"{t.fsk.name} at {_rate(t.fsk.baud)}" if t.fsk is not None else
                     f"on-off keying at {_rate(t.ook['rate'])}")

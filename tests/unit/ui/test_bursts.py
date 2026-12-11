@@ -1,4 +1,4 @@
-"""The bursts view (rpps.ui.bursts): a file's bursts, a system's time plan, and a burst opened in the workbench"""
+"""The bursts view (rpps.ui.bursts): a file's bursts, a system's time plan, a burst cut out and a system's receive steps"""
 import asyncio
 import json
 from pathlib import Path
@@ -61,4 +61,11 @@ def test_find_plan_save_and_open(tmp_path):
                 await send(type="bursts_open", burst=next(i for i, b in enumerate(found["bursts"]) if b[5] == 0 and i > 3))
                 said = await until(ws, "state", "workbench")
                 assert [layer["step"] is None for layer in said["layers"]][:1] == [True] and len(said["layers"]) > 1
+                await until(ws, "idle", "workbench")
+                await send(type="bursts_demod", group=0) # (its steps, in place of the burst cut out)
+                said = await until(ws, "state", "workbench")
+                assert said["layers"][1]["step"]["sync"] == "burst" and len(said["layers"][1]["step"]["carriers"]) == CHANNELS
+                last = said["layers"][-1]
+                cut = last["count"]/last["Fs"] # [s]: the bursts, one after another
+                assert last["rep"] == "samples" and not last["error"] and 40*2e-3 < cut < 99*3e-3
     asyncio.run(run())

@@ -111,19 +111,28 @@ Then:
 
 **Recording** opens an earlier one.
 
-**Finding the signals.** **Survey**, above the views, boxes the signals in the spectra and waterfalls shown (what
-`rp.analysis.survey` finds: on a waterfall, over the time each is on). Hold the pointer on a box's label for its
-frequency, width, SNR and symbol rate; click it to cut the signal out. **keep surveying** does it again each time what
-is shown changes, as a live view does. The sidelobes of a strong signal can come out as signals of their own.
+**Boxing the signals.** A box marks a signal: its band and, on a waterfall, its time. There are two ways to get them:
 
-**Picking a signal and a time.** On a waterfall of samples, drag a box round what you want and press **Cut this out**.
-Its time becomes the part of the file that is read, and its band a shift to the centre and a resampling to eight times
-the box's width (`analysis.Region`), as steps after the layer shown (those that came after it are replaced).
-Draw the box round all of the signal; one wider than an eighth of the sample rate leaves the band alone, and a search
-lists each signal in it. The **whole file** view is the waterfall of the entire
-recording, however long, with the part in use marked: pick from anywhere in it. A box as tall as the plot keeps the
-time, one as wide keeps the band. **↶ Undo** takes it back. The part can also be typed, in seconds, with ✎ on the
-source card.
+- **Draw one.** Drag across a signal on a spectrum (the band), or round it on a waterfall or the **whole file** view
+  (the band and the time; a box as tall as the plot keeps all of the time).
+- **Survey**, above the views, boxes every signal in the spectra and waterfalls shown (what `rp.analysis.survey` finds:
+  on a waterfall, over the time each is on). **keep surveying** does it again each time what is shown changes, as a live
+  view does. The sidelobes of a strong signal can come out as signals of their own.
+
+The boxes are numbered, drawn on every view of those samples and listed under the views with their frequency, width,
+time, SNR and symbol rate. A new survey takes the place of the last one's boxes and leaves the ones you drew. **✕** (or a
+right-click on a box's label) removes one, **Clear** all of them.
+
+**Cutting one out.** Click a box's label, or **Cut out** in the list. Its time becomes the part of the file that is read,
+and its band a shift to the centre and a resampling to eight times the box's width (`analysis.Region`), as steps after
+the layer it is on (those that came after it are replaced). A box a survey found is cut with a tenth more on each side;
+one you drew, as drawn, so draw round all of the signal. One wider than an eighth of the sample rate leaves the band
+alone, and a search lists each signal in it. The other boxes stay in the list: cut the next one when you are done with
+this one. **↶ Undo** takes a cut back. The part of the file can also be typed, in seconds, with ✎ on the source card.
+
+Behind a low-pass or channelize step, **Survey** and **Search** look only inside what it passed. For a file filtered
+before it got here there is no step to tell by: cut the band out first, or in a script pass
+`rp.analysis.survey(x, Fs, band=(-100e3, 100e3))`.
 
 The left pane is the profile being made: the source, then a card a step, each saying what it gave: samples, symbols,
 bits or messages (a decoder also how many of its words it could read, the check that a step is right). Click a card to
@@ -239,26 +248,32 @@ bursts there are, so **Record** or keep a longer stretch if three are not enough
 
 ## Bursts, time plans and frequency plans
 
-The **Bursts** tab looks through the whole of the workbench's file (its first minute) for bursts, at every frequency at
-once, for what comes and goes: TDMA, hoppers, remotes.
+The **Bursts** tab is the workbench with the bursts added: the same file, steps, views and boxes, with a map of every
+burst above the views and the systems they make above the steps. It is for what comes and goes: TDMA, hoppers, remotes.
+It looks through the whole file (its first minute), at every frequency at once.
 
 ![The Bursts tab: every burst on time against frequency, a hopper's channels, and its bursts folded on its 120 ms frame](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_bursts.png)
 
-1. Open the file in the workbench, then press **Find bursts**. Each burst is drawn on time (across) against frequency
+1. Open a file, then press **Find bursts**. Each burst is drawn on time (across) against frequency
    (up): the wheel zooms the time (with Shift, the frequency), a drag moves, a click says what one burst is, and a
-   double-click cuts it out in the workbench to be taken apart.
+   double-click cuts it out, as a box does.
 2. The bursts are sorted into **systems**: those of one width, on one grid of channels. Choosing one lists its channels
    (its frequency plan) and how many bursts each holds. Grey bursts are the radio's own (its leakage at the centre, the
    band edges, a strong burst's keying) and are in no system.
 3. **Time plan** learns when its bursts come: the unit (slot) they are timed in, the frame that repeats, and its slots.
-   Below, the bursts are folded on the frame, a row a channel, with the slots boxed; the line under it gives the channels
+   Under **Folded on the frame**, the bursts are folded on it, a row a channel, with the slots boxed; the line under it gives the channels
    in the frame's time order (a hopper's sequence). The line beside **Fold every** says how many bursts the plan
    explains: check it. Type another length (or **÷2**, **×2**) to see for yourself whether the bursts line up.
-4. **What is it?** demodulates some of its bursts and says their modulation and rate, or the shipped profile that reads
+4. **Demodulate** puts the system's receive steps in place of the chain's. For FSK and on-off keying that is all the way
+   to bits. For anything else it is one step, **Find bursts**, which cuts every burst out of every channel of the system:
+   then **Search** (or **+ Add next step**) as on any file, and each step runs on each burst. At the end of the chain a
+   burst is a message. **↶ Undo** takes it back.
+5. **What is it?** demodulates some of its bursts and says their modulation and rate, or the shipped profile that reads
    them.
-5. **Save** writes the plan into `--dest`, as `plan/guess/<name>`, which `rp.plan.load("guess/<name>")` reads.
+6. **Save** writes the plan into `--dest`, as `plan/guess/<name>`, which `rp.plan.load("guess/<name>")` reads.
 
-The same from a script is `rp.analysis.burst`: `find`, `.groups()`, `learn_plan`, `check_plan`, `trial`. Carriers whose
+The same from a script is `rp.analysis.burst`: `find`, `.groups()`, `learn_plan`, `check_plan`, `trial`,
+and a trial's `symbol_steps` and `cut_steps`. Carriers whose
 bands touch can be seen as one wide burst where they send at once.
 
 ## From another machine

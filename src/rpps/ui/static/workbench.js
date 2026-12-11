@@ -39,8 +39,8 @@ const sourcebox = $("sourcebox"), rate = $("rate"); // (held: the source card is
 let source_kind = saved("source_kind", "file");
 if (asked_of.query.source) source_kind = asked_of.query.source;
 if (![...$("kinds").children].some(b => b.dataset.kind === source_kind)) source_kind = "file"; // (one kept of old)
-const surveys = new Map(); // layer -> {start, items}: the signals a survey found in it
-const asked = new Map();   // layer -> the start of the survey asked for and not yet answered
+const kept = new Map(); // the samples (`samples_of`) -> {layer, items}: the boxes on them, drawn or surveyed
+const asked = new Map(); // layer -> the survey asked for and not yet answered
 
 function saved(key, otherwise) {
     try { return JSON.parse(localStorage.getItem(key)) ?? otherwise; } catch { return otherwise; }
@@ -83,7 +83,10 @@ function parts(step) {
     const detail = Object.entries(step).filter(([k]) => ![category, "id", "message"].includes(k)).map(([k, v]) => {
         if (k === form.pick) return String(v).replace(/\/guess\/\S+/, " (guessed)");
         const t = form.keys[k]?.title ?? k, title = /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
-        return typeof v === "boolean" ? (v ? title : `${title}: no`) : `${title} ${typeof v === "string" ? v : JSON.stringify(v)}`;
+        if (typeof v === "boolean") return v ? title : `${title}: no`;
+        // (a long list, a burst step's carriers: how many; ✎ shows them)
+        const told = typeof v === "string" ? v : JSON.stringify(v);
+        return `${title} ${Array.isArray(v) && told.length > 40 ? `(${v.length})` : told}`;
     });
     return [form.verb, detail.join(", ")];
 }
@@ -144,7 +147,8 @@ function stated(msg) {
     // (a radio starting to be watched keeps its settings open, to retune)
     if (another) { adding = state.layers.length === 1; editing = state.live ? 0 : null; $("saved").replaceChildren(); $("filter").value = ""; }
     else if (chained(state.layers).length > before) { adding = false; editing = null; }
-    if (changed) { surveys.clear(); asked.clear(); seen.clear(); $("surveyed").textContent = ""; }
+    if (another) kept.clear();
+    if (changed) { asked.clear(); seen.clear(); $("surveyed").textContent = ""; }
     if (changed && editing !== 0) {
         // (the settings stay open while the step they are of stays where it is)
         const now = edited && state.layers.length === steps ? state.layers[editing].step : null;
@@ -177,6 +181,7 @@ function stated(msg) {
         if (another) build(); else look();
         if ($("surveying").checked) survey();
     }
+    list_boxes();
     offered();
 }
 
@@ -263,16 +268,14 @@ const HEARD = {
             said.className = `gave ${l.error || (l.words && l.words.failed) ? "warning" : "muted"}`;
             card.classList.toggle("failed", !!l.error);
         });
-        $("clock").textContent = shell.is("workbench") ? `live, ${msg.tick}` : $("clock").textContent;
+        $("clock").textContent = here() ? `live, ${msg.tick}` : $("clock").textContent;
         look();
         if ($("surveying").checked) survey();
     },
     boxes: msg => {
         if (!asked.has(msg.layer)) return; // (of what was shown before)
-        surveys.set(msg.layer, {start: asked.get(msg.layer), items: msg.items});
+        surveyed(msg.layer, asked.get(msg.layer), msg.items);
         asked.delete(msg.layer);
-        $("surveyed").textContent = `${msg.items.length} signal${msg.items.length === 1 ? "" : "s"}`;
-        panes.forEach(boxed);
     },
     busy: msg => busy({what: msg.what, since: performance.now() - msg.seconds * 1000}),
     progress: msg => {
@@ -310,8 +313,10 @@ function binary(buffer) {
     draw(p);
 }
 
+const here = () => shell.is("workbench") || shell.is("bursts"); // (the bursts view is this one with more)
+
 function header() {
-    if (!shell.is("workbench")) return;
+    if (!here()) return;
     $("folder").textContent = state.file ?? "no file open";
     $("source").textContent = state.kind ? `holds ${state.kind}` : "";
     $("clock").textContent = state.live ? "live" : "";
@@ -733,7 +738,7 @@ function frame(p, rep, type) {
     if (type === "raster") amount(p.width, 8, 8192, "bits a row: set it to a frame's length and its constant columns line up", v => { p.width = v; });
     if (type in p.spans) amount(p.spans[type], 16, 65536, `${rep} drawn`, v => { p.spans[type] = v; });
     const turns = type === "constellation" && rep === "symbols";
-    const picks = rep === "samples" && (type === "waterfall" || type === "file");
+    const picks = rep === "samples" && (type in BOXED || type === "file");
     if (turns) turner(p, head);
     else if (rep === "samples" && ["spectrum", "waterfall", "constellation"].includes(type)) head.append(inverter(p));
     const close = button("✕", () => { panes = panes.filter(q => q !== p); keep(); build(); });
@@ -757,8 +762,8 @@ function frame(p, rep, type) {
             drag_turn(p, body);
         }
         if (picks) {
-            body.title = "drag a box round a signal to cut it out";
-            drag_box(p, body, head);
+            body.title = "drag a box round a signal";
+            drag_box(p, body);
         }
     }
     layers_of(p);
@@ -828,20 +833,18 @@ function drag_turn(p, body) {
     };
 }
 
-// a box dragged on a waterfall: the band and the time to cut out
-function drag_box(p, body, head) {
+// a box dragged round a signal is kept (**the boxes**): its band, and on a waterfall its time
+function drag_box(p, body) {
     let from = null, box = null;
     const at = e => {
         const r = body.getBoundingClientRect();
-        return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
+        const y = p.type === "spectrum" ? null : Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+        return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y];
     };
-    const clear = () => {
-        body.querySelector(".box")?.remove();
-        head.querySelectorAll(".cut").forEach(b => b.remove());
-    };
+    const span = to => [[Math.min(from[0], to[0]), Math.max(from[0], to[0])],
+                        from[1] === null ? [0, 1] : [Math.min(from[1], to[1]), Math.max(from[1], to[1])]];
     body.onpointerdown = e => {
-        clear();
-        if (!shell.online()) return;
+        if (!shell.online() || !p.shown?.Fs) return;
         from = at(e);
         box = el("div", undefined, "box");
         body.append(box);
@@ -849,30 +852,20 @@ function drag_box(p, body, head) {
     };
     body.onpointermove = e => {
         if (from === null) return;
-        const to = at(e);
-        for (const [side, k] of [["left", 0], ["top", 1]]) box.style[side] = `${100 * Math.min(from[k], to[k])}%`;
-        box.style.width = `${100 * Math.abs(to[0] - from[0])}%`;
-        box.style.height = `${100 * Math.abs(to[1] - from[1])}%`;
+        const [[left, right], [top, bottom]] = span(at(e));
+        Object.assign(box.style, {left: `${100 * left}%`, width: `${100 * (right - left)}%`,
+                                  top: `${100 * top}%`, height: `${100 * (bottom - top)}%`});
     };
     body.onpointerup = e => {
         if (from === null) return;
-        const to = at(e), [a, b] = [from, to];
+        const [[left, right], [top, bottom]] = span(at(e));
         from = null;
-        if (Math.abs(a[0] - b[0]) * body.clientWidth < 4 || Math.abs(a[1] - b[1]) * body.clientHeight < 4 || !p.shown?.Fs) {
-            clear();
-            return;
-        }
-        const l = state.layers[p.shown.layer], whole = p.type === "file";
-        // (a waterfall drawn from the "From" box shows what comes after it)
-        const skipped = whole || !l.count ? 0 : Math.min(1, (Number($("start").value) || 0) / l.count);
-        const time = v => skipped + v * (1 - skipped);
-        const choice = {type: "cut", layer: p.shown.layer, whole, f_low: (Math.min(a[0], b[0]) - 0.5) * p.shown.Fs,
-                        f_high: (Math.max(a[0], b[0]) - 0.5) * p.shown.Fs,
-                        t_low: time(Math.min(a[1], b[1])), t_high: time(Math.max(a[1], b[1]))};
-        const cut = button("Cut this out", () => { $("note").textContent = ""; editing = null; clear(); shell.send(choice); });
-        const drop = button("Cancel", clear);
-        cut.className = drop.className = "cut";
-        head.querySelector(".where").before(cut, drop);
+        box.remove();
+        if ((right - left) * body.clientWidth < 4 || (p.type !== "spectrum" && (bottom - top) * body.clientHeight < 4)) return;
+        const set = boxes_of(box_layer(p));
+        const time = p.type === "spectrum" || state.live || bottom - top >= 0.97 ? null : [seconds_at(p, top), seconds_at(p, bottom)];
+        set.items.push({low: (left - 0.5) * p.shown.Fs, high: (right - 0.5) * p.shown.Fs, time, drawn: true});
+        list_boxes();
     };
 }
 
@@ -970,51 +963,138 @@ function retune(p, e) {
     watch();
 }
 
-// ---- the survey: the signals in the spectra and waterfalls shown, boxed
+// ---- the boxes: round the signals, drawn by hand or found by a survey
 
-const BOXED = {spectrum: false, waterfall: true}; // the views boxes go on: whether they show time
+// A box is a band [Hz from the centre] and a time [seconds of the file; null: all of it] of a layer's samples. They are
+// kept while those samples are the same ones: cut one out, go back, and the others are still there
+const BOXED = {spectrum: false, waterfall: true}; // the views a survey is of: whether they show time
 const first_shown = () => Math.max(0, Math.floor(Number($("start").value) || 0));
+const samples_of = k => JSON.stringify([state.cf, state.layers[0].Fs, ...state.layers.slice(1, k + 1).map(l => l.step)]);
+const box_layer = p => p.type === "file" ? 0 : p.shown.layer; // (the whole file's waterfall is of the input)
+
+function boxes_of(layer) {
+    const key = samples_of(layer);
+    if (!kept.has(key)) kept.set(key, {layer, items: []});
+    return kept.get(key);
+}
+
+// the boxes of the chain as it is, in the order they are numbered
+const listed = () => [...kept].filter(([key, set]) => set.layer < state.layers.length && samples_of(set.layer) === key)
+    .sort(([, a], [, b]) => a.layer - b.layer)
+    .flatMap(([, set]) => set.items.map(box => ({set, box})));
+
+// the part of the file looked at, which the layers' samples come from
+const looked = () => ({from: state.start / state.layers[0].Fs, length: state.layers[0].count / state.layers[0].Fs});
+
+// how far down a waterfall of `layer` begins: it is drawn from the "From" box on
+const skipped = layer => Math.min(0.999, first_shown() / (state.layers[layer].count || 1));
+
+// the time [s] a share of the way down a pane's waterfall, and the share of the way down a time is
+function seconds_at(p, y) {
+    if (p.type === "file") return y * state.total / p.shown.Fs;
+    const {from, length} = looked(), top = skipped(p.shown.layer);
+    return from + (top + y * (1 - top)) * length;
+}
+
+function share_at(p, seconds) {
+    if (p.type === "file") return seconds * p.shown.Fs / state.total;
+    const {from, length} = looked(), top = skipped(p.shown.layer);
+    return ((seconds - from) / length - top) / (1 - top);
+}
 
 function survey() {
-    const start = first_shown();
     let any = false;
     for (const p of panes) {
         if (!p.box || !(p.type in BOXED) || p.rep !== "samples") continue;
         any = true;
-        const at = layer_of(p);
+        const at = layer_of(p), start = first_shown();
         if (asked.has(at)) continue; // (one at a time: the next change asks again)
-        asked.set(at, start);
+        asked.set(at, {start, ...looked()});
         shell.send({type: "survey", layer: at, start});
     }
     return any;
 }
 
+// what a survey found takes the place of what the last one of those samples did; the boxes drawn stay
+function surveyed(layer, {start, from, length}, found) {
+    const set = boxes_of(layer), top = Math.min(1, start / (state.layers[layer].count || 1));
+    const seconds = share => from + (top + share * (1 - top)) * length;
+    set.items = [...set.items.filter(box => box.drawn), ...found.map(s => ({
+        low: s.low, high: s.high, snr: s.snr, baud: s.baud,
+        time: state.live || (s.from <= 0 && s.to >= 1) ? null : [seconds(s.from), seconds(s.to)]}))];
+    $("surveyed").textContent = `${found.length} signal${found.length === 1 ? "" : "s"} found`;
+    list_boxes();
+}
+
+// a box taken out as steps (the server's `cut`). One a survey found is given some room round it
+function cut_out({set, box}) {
+    if (!shell.online()) return;
+    const whole = set.layer === 0, room = box.drawn ? 0 : 0.1;
+    const wider = ([low, high]) => [low - room * (high - low), high + room * (high - low)];
+    const [f_low, f_high] = wider([box.low, box.high]);
+    let [t_low, t_high] = [0, 1];
+    if (box.time) {
+        const {from, length} = whole ? {from: 0, length: state.total / state.layers[0].Fs} : looked();
+        [t_low, t_high] = wider(box.time).map(t => (t - from) / length);
+    }
+    $("note").textContent = "";
+    editing = null;
+    shell.send({type: "cut", layer: set.layer, whole, f_low, f_high, t_low, t_high});
+}
+
+function drop_box({set, box}) {
+    set.items = set.items.filter(b => b !== box);
+    list_boxes();
+}
+
+const duration = s => s < 1e-3 ? `${Number((s * 1e6).toPrecision(3))} µs` : s < 1 ? `${Number((s * 1e3).toPrecision(3))} ms`
+    : `${Number(s.toPrecision(3))} s`;
+
+// where a box is, in words
+function told({set, box}) {
+    const middle = (box.low + box.high) / 2, cf = set.layer === 0 ? state.cf : null;
+    return [cf ? `${Number(((cf + middle) / 1e6).toFixed(4))} MHz` : hz(middle), `${hz(box.high - box.low)} wide`,
+        box.time && `${duration(box.time[0])} for ${duration(box.time[1] - box.time[0])}`,
+        box.snr !== undefined && box.snr !== null && `SNR ${box.snr.toFixed(0)} dB`,
+        box.baud && hz(box.baud, "Bd")].filter(Boolean).join(", ");
+}
+
+function list_boxes() {
+    const all = state?.layers.length ? listed() : [];
+    $("marked").hidden = !all.length;
+    $("marked-count").textContent = `${all.length} box${all.length === 1 ? "" : "es"}`;
+    $("marked-list").replaceChildren(...all.map((entry, i) => {
+        const row = el("li");
+        const where = entry.set.layer ? ` (layer ${entry.set.layer})` : "";
+        const cut = button("Cut out", () => cut_out(entry)), drop = button("✕", () => drop_box(entry));
+        drop.title = "remove this box";
+        row.append(el("b", String(i + 1)), el("span", told(entry) + where), cut, drop);
+        return row;
+    }));
+    panes.forEach(p => p.box && boxed(p));
+}
+
 function boxed(p) {
     const body = p.box.children[1];
     body.querySelectorAll(".signal").forEach(b => b.remove());
-    if (!(p.type in BOXED) || !p.shown?.Fs) return;
-    const found = surveys.get(p.shown.layer);
-    if (!found || found.start !== first_shown()) return;
-    const percent = f => 100 * Math.min(1, Math.max(0, f / p.shown.Fs + 0.5));
-    for (const s of found.items) {
-        const box = el("div", undefined, "signal"), [from, to] = BOXED[p.type] ? [s.from, s.to] : [0, 1];
-        box.style.left = `${percent(s.low)}%`;
-        box.style.width = `${percent(s.high) - percent(s.low)}%`;
-        box.style.top = `${100 * from}%`;
-        box.style.height = `${100 * (to - from)}%`;
-        const name = button(hz(s.high - s.low), () => {
-            $("note").textContent = "";
-            editing = null;
-            const room = (s.high - s.low) / 10;
-            shell.send({type: "cut", layer: p.shown.layer, whole: false, f_low: s.low - room, f_high: s.high + room,
-                        t_low: 0, t_high: 1});
-        });
-        name.title = [`at ${across(p, (s.low + s.high) / 2 / p.shown.Fs + 0.5)}`, `${hz(s.high - s.low)} wide`, s.snr !== null && `SNR ${s.snr.toFixed(0)} dB`,
-            s.baud && hz(s.baud, "Bd"), "click to cut it out"].filter(Boolean).join(", ");
+    if (!(p.type in BOXED || p.type === "file") || p.rep !== "samples" || !p.shown?.Fs || !state.layers[p.shown.layer]) return;
+    const percent = share => 100 * Math.min(1, Math.max(0, share));
+    listed().forEach((entry, i) => {
+        const {set, box} = entry;
+        if (set.layer !== box_layer(p)) return;
+        const [top, bottom] = box.time && p.type !== "spectrum" ? box.time.map(t => share_at(p, t)) : [0, 1];
+        if (bottom <= 0 || top >= 1) return; // (before or after the time shown)
+        const frame = el("div", undefined, box.drawn ? "signal drawn" : "signal");
+        const left = percent(box.low / p.shown.Fs + 0.5);
+        Object.assign(frame.style, {left: `${left}%`, width: `${percent(box.high / p.shown.Fs + 0.5) - left}%`,
+                                    top: `${percent(top)}%`, height: `${percent(bottom) - percent(top)}%`});
+        const name = button(`${i + 1} · ${hz(box.high - box.low)}`, () => cut_out(entry));
+        name.title = `${told(entry)}: click to cut it out, right-click to remove it`;
         name.addEventListener("pointerdown", e => e.stopPropagation()); // (not the start of a box dragged)
-        box.append(name);
-        body.append(box);
-    }
+        name.addEventListener("contextmenu", e => { e.preventDefault(); drop_box(entry); });
+        frame.append(name);
+        body.append(frame);
+    });
 }
 
 function hex(p, body, bytes, start) {
@@ -1221,11 +1301,13 @@ $("survey").addEventListener("click", () => {
     if (!survey()) $("note").textContent = "a survey needs a spectrum or waterfall of samples shown";
 });
 $("surveying").addEventListener("change", () => {
-    if ($("surveying").checked) { survey(); return; }
-    surveys.clear();
-    asked.clear();
+    if ($("surveying").checked) survey();
+});
+$("marked-clear").addEventListener("click", () => {
+    kept.clear();
+    $("surveying").checked = false;
     $("surveyed").textContent = "";
-    panes.forEach(p => p.box && boxed(p));
+    list_boxes();
 });
 const tuned = shell.stream($("tune-stream"), {view: "workbench"});
 const recorded = () => ({...tuned(), seconds: $("tune").elements.namedItem("seconds").value});
