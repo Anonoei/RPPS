@@ -18,6 +18,7 @@ import math
 import os
 import platform
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -73,6 +74,65 @@ def default_jobs(each=2**30):
     holds at `each` bytes a process (the system kills what finds none)"""
     from rpps import _memory
     return _memory.fits(max(1, (os.cpu_count() or 2)*9//16), each)
+
+def memory_each(pid=None):
+    """{pid: bytes} a process and all it started hold now (their PSS: a page shared is counted once over them); empty
+    where it can't be read (not Linux)"""
+    pid = os.getpid() if pid is None else pid
+    children = {}
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            parent = int(stat.read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError): # (it ended)
+            continue
+        children.setdefault(parent, []).append(int(stat.parent.name))
+    each, todo = {}, [pid]
+    while todo:
+        one = todo.pop()
+        todo += children.get(one, [])
+        try:
+            lines = Path(f"/proc/{one}/smaps_rollup").read_text().splitlines()
+        except OSError:
+            continue
+        each[one] = sum(int(line.split()[1])*1024 for line in lines if line.startswith("Pss:"))
+    return each
+
+def memory(pid=None):
+    """`memory_each` summed; None where unknown"""
+    each = memory_each(pid)
+    return sum(each.values()) if each else None
+
+class Peak:
+    """The most memory held by this process and its children while inside (`memory`, looked at every `every` s)
+
+        with Peak() as m:
+            ...
+        m.peak, m.start    # bytes; None where unknown
+    """
+    def __init__(self, every=0.1):
+        self.every, self.start, self.peak = every, None, None
+        self._done = threading.Event()
+        self._thread = threading.Thread(target=self._watch, daemon=True)
+
+    def look(self):
+        now = memory()
+        if now is not None:
+            self.peak = now if self.peak is None else max(self.peak, now)
+        return now
+
+    def _watch(self):
+        while not self._done.wait(self.every):
+            self.look()
+
+    def __enter__(self):
+        self.start = self.look()
+        self._thread.start()
+        return self
+
+    def __exit__(self, *a):
+        self._done.set()
+        self._thread.join()
+        self.look()
 
 def add_args(ap):
     g = ap.add_argument_group("results (.benchmarks/, per machine)")

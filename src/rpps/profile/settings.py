@@ -87,9 +87,10 @@ class runner: # rpps.profile.runner
                        # a change applies: no checkpoint every piece. A second re-run in it goes back to pieces
     MAX_REWINDS = 256  # Re-runs in one call before late changes are only reported
     # What a long stream would otherwise keep for ever (the oldest go first):
-    KEYS = 16384      # publications remembered, so a re-run doesn't apply one twice
-    LOG = 65536       # entries of the control log and of its reports (`stream.control`)
-    ANCHORS = 65536   # of each step's position map
+    # (about 2.5 KB of all three a frame, up to twice the limit of the last two between trims: some 40 MB a receiver)
+    KEYS = 8192       # publications remembered, so a re-run doesn't apply one twice
+    LOG = 8192        # entries of the control log and of its reports (`stream.control`)
+    ANCHORS = 8192    # of each step's position map
     MESSAGES = 262144 # decoded and not yet taken (`take_messages()`)
     FRAMES = 4096     # frames a branch reading part of them keeps the positions of
 

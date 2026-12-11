@@ -53,7 +53,7 @@ projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 
 data/                captures (git-ignored)
 tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
                      benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
-                     finder, effort, lte, parallel, wgpu, resample, catalogue), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
+                     finder, effort, lte, parallel, wgpu, resample, catalogue, monitor), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
                      (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
 setup.py             builds the native module and copies config/
 ```

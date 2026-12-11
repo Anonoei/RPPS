@@ -38,6 +38,7 @@ results in `.benchmarks/<name>/` (git-ignored: they are of this machine). Run th
 | `bench_parallel.py` | DVB-S2 frames a second, serial against the parallel runner (`--gpu`) |
 | `bench_wgpu.py` | every GPU against the host: whole receivers by channels, each kernel by batch size |
 | `bench_resample.py` | the fractional polyphase resampler |
+| `bench_monitor.py` | a whole `rpps monitor` run: speed, memory (its own and its processes'), what it keeps; `--minutes` for a soak |
 | `bench_lte.py` | real-time factor of the LTE downlink profile |
 
 **Changing a shader or a device stage:** run `bench_wgpu.py --update-baseline` before and `--check` after, on discrete

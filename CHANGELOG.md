@@ -33,6 +33,8 @@ what to use instead.
 #### Library and config
 - `rpps.math.fft.SHORTEST` is gone: `rpps.math.fft.kernel_takes(n)`.
 - `settings.receive.BANK_D`, `BANK_WIDTH`, `BANK_N` are gone: `SPACING`.
+- `rp.profile.settings.runner.LOG`, `ANCHORS` and `KEYS` default to 8192 (were 65536, 65536, 16384): a receiver of
+  many short frames holds far less on a long run.
 - The root `Dockerfile` and its `gpu` and `nvidia` targets are gone: see `docker/`.
 - Tags are a tree. `bluetooth` is `bluetooth-classic`, `dect` is `dect-classic`, `p25` is `p25-phase1` (`p25` now covers
   both phases). Gone: `3gpp-umts` (`umts`), `3gpp2` (`cdma2000`), `imbe` (`p25-phase1`), `tcp-ip` (`ppp`), `v.35`,

@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 import rpps as rp
+from rpps import _memory
 from rpps.signal import channel as ch
 
 import _bench
@@ -259,7 +260,9 @@ def main(argv=None):
         try:
             p, x, Fs, sps, sent = SIGNALS[name](name, rng, a.seconds)
             x = impair(x, Fs, sps, max(a.esn0, ESN0_MIN.get(name, a.esn0)), k)
-            run(p, x, Fs, sps, a.block) # (warm up)
+            _memory.release() # (what the profile before left)
+            with _bench.Peak() as mem:
+                run(p, x, Fs, sps, a.block) # (warm up; measured apart from the timed runs)
             dt, air, busy, got = min((run(p, x, Fs, sps, a.block) for _ in range(a.repeat)), key=lambda r: r[0])
         except Exception as e:
             print(f"{name:18s} skipped: {type(e).__name__}: {str(e)[:100]}")
@@ -267,6 +270,8 @@ def main(argv=None):
         total = sum(busy.values()) or 1e-12
         rt = dt/air
         rec.add(f"{name} real time", rt, "x", "lower")
+        if mem.peak is not None:
+            rec.add(f"{name} memory added", (mem.peak - mem.start)/2**20, "MB", "lower", tol=64.0)
         got_s = f"{got}/{sent} bits" if sent else f"{got} bits"
         print(f"{name:18s} {rt:7.3f}x real time  ({air*1e3:6.1f} ms of air, {got_s}; steps {100*total/dt:3.0f}% of the wall time)")
         for lab, v in sorted(busy.items(), key=lambda kv: -kv[1])[:a.top]:
