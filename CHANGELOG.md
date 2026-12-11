@@ -13,6 +13,14 @@ what to use instead.
   powers of two from 64 and numpy for the rest: single precision at those lengths is 4 to 6 times numpy's rate.
   pysdrlib is now a build requirement. `rpps.math.fft.SHORTEST` is gone; `kernel_takes(n)` says what runs on the kernel.
 
+### FFT: real input, and a stale build
+
+- New `rpps.math.fft.rfft` (as `np.fft.rfft`, plus `out`) on pysdrlib's real-input FFT, for real samples of 16 M points, M
+  of no prime factors but 2, 3 and 5: about 15 times numpy's rate in single precision, 2 to 5 in double. The
+  correlations, `sync.rate`, FM and PM analysis, spreading-code spectra and the overlap-add `signal.filters.convolve`
+  of real signals use it (convolution 1.5 to 1.8 times faster). Complex input and other lengths are numpy's.
+- `rpps._native` is reported stale when pysdrlib's FFT headers changed since it was built, not only RPPS's own sources.
+
 ### 802.11 on real air
 
 - Fixed: `ieee80211b/long` could take the carrier from a side line of the chips' 4th power (every 250 kHz, from an echo

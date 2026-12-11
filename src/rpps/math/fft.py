@@ -1,13 +1,14 @@
 """FFTs: np.fft.fft and np.fft.ifft with a kernel behind them
 
-    from rpps.math.fft import fft, ifft
+    from rpps.math.fft import fft, ifft, rfft
     X = fft(x)                      # as np.fft.fft(x, n=None, axis=-1, norm=None, out=None), and ifft as np.fft.ifft
     fft(y, out=X)                   # into an array held between calls
 
 The kernel (rpps._native: pysdrlib's FFT) takes 8 M points, M of no prime factors but 2, 3 and 5 (64, 96, 120, 8192, 8640...),
-along any axis, in the precision of x: single stays single, anything else is double. It spreads each transform over eight
-SIMD lanes and the transforms over threads: several times numpy's rate. A transform's result doesn't depend on how many
-come at once, or on the CPU's vector level. Other lengths are numpy's. rpps calls these, not np.fft's.
+along any axis, in the precision of x: single stays single, anything else is double. `rfft` takes 16 M points of real
+samples, in half the time of the complex transform. It spreads each transform over eight SIMD lanes and the transforms
+over threads: several times numpy's rate. A transform's result doesn't depend on how many come at once, or on the CPU's
+vector level. Other lengths are numpy's. rpps calls these, not np.fft's.
 
 `out`: the result's array, of its exact shape and dtype. For a large batch transformed again and again it saves the
 memory of a new result being mapped each call (on Windows a large part of the time)."""
@@ -85,7 +86,7 @@ def autocorrelation(x, lags):
     x = np.asarray(x)
     lags = min(int(lags), len(x))
     n = 1 << (len(x) + lags - 1).bit_length() if lags else 1
-    return np.fft.irfft(np.abs(np.fft.rfft(x, n))**2, n)[:lags]
+    return np.fft.irfft(np.abs(rfft(x, n))**2, n)[:lags]
 
 def fft(a, n=None, axis=-1, norm=None, out=None):
     """np.fft.fft"""
@@ -94,6 +95,43 @@ def fft(a, n=None, axis=-1, norm=None, out=None):
 def ifft(a, n=None, axis=-1, norm=None, out=None):
     """np.fft.ifft"""
     return _transform(a, n, axis, norm, True, out)
+
+def rfft(a, n=None, axis=-1, norm=None, out=None):
+    """np.fft.rfft: the bins from 0 Hz to half the sample rate of real a, n // 2 + 1 of them. The kernel takes n of 16 M, M of
+    no prime factors but 2, 3 and 5 (half the work of fft of the same samples); complex a, and other lengths, are numpy's"""
+    x = np.asarray(a)
+    t = x.dtype.type
+    if x.ndim and x.size and (t is np.float32 or t in _DOUBLE and not x.dtype.kind == "c") and norm in (None, "backward", "ortho", "forward"):
+        length = x.shape[axis] if n is None else n
+        if _accel.native is not None and _accel.native.rfft_fits(length):
+            single = t is np.float32
+            if axis != -1 and axis != x.ndim - 1:
+                x = np.moveaxis(x, axis, -1)
+            if x.shape[-1] != length: # (cut, or zeros after it)
+                y = np.zeros(x.shape[:-1] + (length,), x.dtype)
+                y[..., :min(length, x.shape[-1])] = x[..., :length]
+                x = y
+            x = np.ascontiguousarray(x, np.float32 if single else np.float64)
+            last = axis == -1 or axis == x.ndim - 1
+            bins = length//2 + 1
+            dtype = np.dtype(np.complex64 if single else np.complex128)
+            direct = None
+            if out is not None:
+                _fits(out, x.shape[:-1] + (bins,) if last else np.moveaxis(np.empty(x.shape[:-1] + (bins,), bool), -1, axis).shape, dtype)
+                if last and out.flags.c_contiguous and out.flags.writeable:
+                    direct = out.reshape(-1, bins)
+            run = _accel.native.rfft_rows if single else _accel.native.rfft_rows_d
+            y = run(x.reshape(-1, length), out=direct).reshape(x.shape[:-1] + (bins,))
+            if norm in ("ortho", "forward"): # (the kernel's is "backward": none on the way out)
+                y *= y.real.dtype.type(1/np.sqrt(length) if norm == "ortho" else 1/length)
+            if direct is not None:
+                return out
+            y = y if last else np.moveaxis(y, -1, axis)
+            if out is None:
+                return y
+            out[...] = y
+            return out
+    return _given(np.fft.rfft(a, n, axis, norm), out)
 
 def _given(y, out):
     """y, or `out` holding it"""

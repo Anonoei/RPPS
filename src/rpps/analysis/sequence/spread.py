@@ -23,7 +23,7 @@ import numpy as np
 
 from ...math import spectral
 from ..spectrum import cyclic
-from ...math.fft import fft, ifft
+from ...math.fft import fft, ifft, rfft
 
 class Period:
     """Result of `period`: lag (samples), fine (the lag between samples, from the peak's shape), seconds, chips (when
@@ -191,7 +191,7 @@ def chip_rate(x, Fs, lag, min_sps=2.0, pfa=1e-3, fluct=None, fine=None):
         z = np.abs(x)**2
         z = (z - z.mean())*np.hanning(len(z))
         N = 1 << int(np.ceil(np.log2(4*len(z))))
-        S = np.abs(np.fft.rfft(z, N))**2
+        S = np.abs(rfft(z, N))**2
         ks = np.arange(max(2, int(0.5*k0)), int(2.0*k0) + 2)
         bins = np.round(ks*Fs/lag/(Fs/N)).astype(int)
         ok = bins < len(S) - 3

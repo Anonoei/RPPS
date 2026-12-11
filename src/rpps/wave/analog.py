@@ -10,7 +10,7 @@ from ..signal.filters.filter import FIR
 from ..signal.filters.impl.designer import designer
 from .fm import discriminate
 from . import settings
-from ..math.fft import fft, ifft
+from ..math.fft import fft, ifft, rfft
 
 class AMDemod(Stage):
     """Envelope detector: |x| with the carrier (DC) removed by a slow running mean (alpha: how fast the mean follows, the
@@ -91,7 +91,7 @@ def _band_real(a, Fs, hi):
     """Real a with only the frequencies up to hi Hz kept (as _band, on the half spectrum); a itself when that is all"""
     if hi >= Fs/2:
         return a
-    A = np.fft.rfft(a)
+    A = rfft(a)
     A[np.fft.rfftfreq(len(a), 1/Fs) > hi] = 0
     return np.fft.irfft(A, len(a))
 
@@ -101,7 +101,7 @@ def _tone(audio, Fs):
     if len(a) < 64:
         return None, None
     a = a - a.mean()
-    p = np.abs(np.fft.rfft(a*np.hanning(len(a))))**2
+    p = np.abs(rfft(a*np.hanning(len(a))))**2
     p[0] = 0.0
     k = int(np.argmax(p))
     tone = p[max(k - 3, 0):k + 4].sum() # The Hann window's main lobe and a little of its skirt

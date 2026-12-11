@@ -95,7 +95,7 @@ def native_extensions():
     # The kernel files are compiled through units/ (each includes several); the hot loops need their own flags
     srcs = sorted(str(p.relative_to(ROOT)) for pattern in ("units/*.cpp", "simd/loops_*.cpp", "simd/fft_*.cpp") for p in src_dir.glob(pattern))
     args = ["/O2"] if sys.platform == "win32" else ["-O3"]
-    macros = [("RPPS_SRC_HASH", source_hash(src_dir))] # rpps._accel warns when the sources have moved on since
+    macros = [("RPPS_SRC_HASH", source_hash(src_dir, pysdrlib_include()))] # rpps._accel warns when the sources have moved on since
     return [Pybind11Extension("rpps._native", srcs, include_dirs=["csrc/rpps_native", pysdrlib_include()], cxx_std=17, extra_compile_args=args,
                               define_macros=macros, depends=sorted(str(p.relative_to(ROOT)) for p in src_dir.rglob("*")
                                               if p.suffix in (".cpp", ".hpp", ".inl")))]
@@ -105,12 +105,12 @@ def pysdrlib_include():
     import pysdrlib
     return pysdrlib.get_include()
 
-def source_hash(src_dir):
+def source_hash(src_dir, *headers):
     """rpps._srchash.source_hash, loaded by path: setup.py cannot import rpps"""
     spec = importlib.util.spec_from_file_location("_rpps_srchash", ROOT / "src" / "rpps" / "_srchash.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.source_hash(src_dir)
+    return mod.source_hash(src_dir, *headers)
 
 setup(
     name="rpps",

@@ -27,6 +27,7 @@ import zlib
 import numpy as np
 
 from ... import _config
+from ...math.fft import rfft
 from ...math.prob import deviance_z, z_critical
 
 from ...math.gf2 import berlekamp_massey
@@ -266,7 +267,7 @@ def fixed_word(bits, max_period=16384, z_min=8.0, min_bits=8, agree=0.75, alpha=
     x = 1 - 2*b.astype(np.float64)
     x = x - x.mean()
     v = max(float(np.mean(x**2)), 1e-12)
-    F = np.fft.rfft(x, 1 << int(np.ceil(np.log2(2*n))))
+    F = rfft(x, 1 << int(np.ceil(np.log2(2*n))))
     za = np.abs(np.fft.irfft(np.abs(F)**2)[:n])/(v*np.sqrt(n - np.arange(n)))
     cands = [L for L, _ in comb_lags(za, 8, max_period, mean=HALF_NORMAL_MEAN, var=HALF_NORMAL_VAR)]
     cands = sorted({c//d for c in cands for d in range(1, 7) if c % d == 0 and c//d >= 8}) # their submultiples too

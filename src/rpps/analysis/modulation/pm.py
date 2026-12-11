@@ -24,7 +24,7 @@ from ...math import spectral
 from ..spectrum import cyclic
 from ..spectrum.cyclic import comb_rate
 from .. import settings
-from ...math.fft import fft, ifft
+from ...math.fft import fft, ifft, rfft
 
 class PM:
     """Result of `analyze`. carrier: offset (Hz) of the residual carrier, None if there is none; share: the carrier's part
@@ -108,7 +108,7 @@ def analyze(x, Fs, pfa=1e-6, loop=200.0, lo=None, candidates=4, max_samples=2**2
     # phi's spectrum in coarse bins, against its floor: where a band (a subcarrier with data on it) is
     nb = 256
     seg = len(phi)//nb
-    S = np.mean(np.abs(np.fft.rfft(phi[:seg*nb].reshape(seg, nb)*np.hanning(nb), axis=1))**2, axis=0)
+    S = np.mean(np.abs(rfft(phi[:seg*nb].reshape(seg, nb)*np.hanning(nb), axis=1))**2, axis=0)
     fS = np.fft.rfftfreq(nb, 1/Fs)
     floor = np.median(S) # phi's own floor: most of its bins are noise (below it the band mask's -20 dB, no floor at all)
     S = np.convolve(S, np.ones(3)/3, mode="same")

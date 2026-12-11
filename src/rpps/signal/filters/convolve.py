@@ -3,7 +3,7 @@ import numpy as np
 
 from .. import settings
 from ..._sentinel import SENTINEL
-from ...math.fft import fft, ifft
+from ...math.fft import fft, ifft, rfft
 
 def fft_pays(nx, nh):
     """Is convolving nx samples with nh taps cheaper by FFT blocks than directly"""
@@ -30,7 +30,7 @@ def convolve(x, h, mode="full"):
         cplx = np.iscomplexobj(x) or np.iscomplexobj(h)
         n = 1 << int(np.ceil(np.log2(8*nh)))        # FFT size: each block gives n - nh + 1 new samples
         step = n - nh + 1
-        fwd = fft if cplx else np.fft.rfft
+        fwd = fft if cplx else rfft
         dt = (np.complex64 if single else np.complex128) if cplx else (np.float32 if single else np.float64) # (numpy 2 keeps single precision through the FFT)
         H = fwd(h.astype(dt), n)
         nout = nx + nh - 1

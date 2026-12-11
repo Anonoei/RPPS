@@ -6,7 +6,7 @@ import numpy as np
 
 from ..math.interp import parabolic_offset
 from . import settings
-from ..math.fft import fft, ifft
+from ..math.fft import fft, ifft, rfft
 
 def find_baud(x, Fs, lo=None, hi=None, pad=4):
     """Find the symbol rate from IQ samples using the |x|^2 cyclostationary line
@@ -46,7 +46,7 @@ def _line(x, Fs, lo, hi, pad):
     z = np.abs(x)**2
     z = (z - z.mean()) * _hann(n)
     N = 1 << int(np.ceil(np.log2(pad*n))) # (padded `pad` times or a little more: a power of two transforms fastest)
-    spec = np.abs(np.fft.rfft(z, N))
+    spec = np.abs(rfft(z, N))
     freq = np.fft.rfftfreq(N, 1/Fs)
     k = min(int(64*N/n)//2*2 + 1, len(spec)//2*2 - 1) # (the floor: a mean over 64 bins of the unpadded spectrum)
     floor = _box(spec, k)

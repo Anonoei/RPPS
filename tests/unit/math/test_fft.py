@@ -124,3 +124,37 @@ def test_fft_hops_and_ifft_bins_take_lengths_of_3_and_5(rng, n, hop):
     bins, mask = rng.integers(0, n, m), rng.random(m).astype(np.float32)
     ref = np.fft.ifft(X[:, bins]*mask, axis=-1)[:, 5:5 + m//2]*ramp[None, :]*turn[:, None]
     np.testing.assert_allclose(fft.ifft_bins(X, bins, mask, 5, ramp, turn), ref, atol=1e-4*np.max(np.abs(ref)))
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int16, np.bool_])
+@pytest.mark.parametrize("n", [16, 32, 48, 192, 1024, 8192, 17280])
+@pytest.mark.parametrize("norm", [None, "ortho", "forward"])
+def test_rfft_as_numpy(rng, dtype, n, norm):
+    x = (100*rng.standard_normal((5, n))).astype(dtype)
+    got, want = fft.rfft(x, norm=norm), np.fft.rfft(x, norm=norm)
+    assert got.dtype == want.dtype and got.shape == want.shape
+    np.testing.assert_allclose(got, want, atol=(1e-5 if want.dtype == np.complex64 else 1e-12)*np.abs(want).max())
+    np.testing.assert_array_equal(fft.rfft(x[-1], norm=norm), got[-1]) # (alone, or among others)
+
+
+@pytest.mark.parametrize("n,axis", [(None, 0), (None, 1), (256, -1), (64, 0), (100, 1), (512, -2), (48, 1)])
+def test_rfft_numpys_arguments_and_out(rng, n, axis):
+    x = (100*rng.standard_normal((128, 300))).astype(np.float32)
+    got, want = fft.rfft(x, n, axis), np.fft.rfft(x, n, axis)
+    assert got.dtype == want.dtype and got.shape == want.shape
+    np.testing.assert_allclose(got, want, atol=1e-5*np.abs(want).max())
+    held = np.empty_like(want)
+    assert fft.rfft(x, n, axis, out=held) is held
+    np.testing.assert_array_equal(held, got)
+
+
+def test_rfft_leaves_complex_input_and_other_lengths_to_numpy(rng):
+    z = rng.standard_normal(64) + 1j*rng.standard_normal(64) # (a length the kernel has)
+    for dtype in (np.complex64, np.complex128):
+        with pytest.raises(TypeError): # (not cast to real: numpy refuses it)
+            fft.rfft(z.astype(dtype))
+    for n in (7, 24, 100, 56):
+        x = rng.standard_normal(n)
+        np.testing.assert_array_equal(fft.rfft(x), np.fft.rfft(x))
+    with pytest.raises(ValueError):
+        fft.rfft(np.zeros(32), 0)

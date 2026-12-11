@@ -10,7 +10,7 @@ import numpy as np
 from ....math.prob import deviance_z
 from ....math import gf2
 from ....math.gf2 import pgcd
-from ....math.fft import fast_length
+from ....math.fft import fast_length, rfft
 from ....code.coding import puncture_period, mismatch, mismatch_batch, cached
 from ...result import Hypothesis, Guess
 from ... import settings
@@ -88,7 +88,7 @@ def _period(s, z_min=7.0):
     """
     s = s[:fast_length(len(s))]
     x = s.astype(np.float64) - s.mean()
-    spec = np.abs(np.fft.rfft(x))
+    spec = np.abs(rfft(x))
     spec[:3] = 0
     k = int(np.argmax(spec))
     z = float(spec[k]/np.sqrt(np.mean(spec[3:]**2) + 1e-30))/1.5

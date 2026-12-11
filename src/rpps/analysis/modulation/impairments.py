@@ -22,7 +22,7 @@ import numpy as np
 
 from ..spectrum.cyclic import spectrum_floor
 from ...sync.quality import fit_scale, decide
-from ...math.fft import fft
+from ...math.fft import fft, rfft
 
 
 class Amplifier:
@@ -117,7 +117,7 @@ def phase_noise(y, points, nfft=1024):
     rms = float(np.sqrt(np.mean(th**2)))
     nfft = int(min(nfft, 2**int(np.log2(max(len(th)//8, 16)))))
     seg = len(th)//nfft
-    S = np.mean(np.abs(np.fft.rfft(th[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0)
+    S = np.mean(np.abs(rfft(th[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0)
     f = np.fft.rfftfreq(nfft)
     flat = np.median(S[f > 0.25]) # white part's level, from the fast half
     excess = np.maximum(S - flat, 0)

@@ -43,6 +43,15 @@ template <class T> T *scratch(long long size) {
     return work.data() + ((64 - at % 64) % 64)/sizeof(T);
 }
 
+template <class T> std::shared_ptr<const pysdrlib::fft::RealPlan<T>> real_plan(long long n) {
+    static std::mutex lock;
+    static std::map<long long, std::shared_ptr<const pysdrlib::fft::RealPlan<T>>> made;
+    std::lock_guard<std::mutex> g(lock);
+    auto &p = made[n];
+    if (!p) p = std::make_shared<const pysdrlib::fft::RealPlan<T>>(n);
+    return p;
+}
+
 template <class T> std::shared_ptr<const pysdrlib::fft::Plan<T>> plan(long long n) {
     static std::mutex lock;
     static std::map<long long, std::shared_ptr<const pysdrlib::fft::Plan<T>>> made; // (a few dozen lengths at most)
@@ -88,6 +97,27 @@ py::array_t<std::complex<T>> fft_rows(carray<std::complex<T>> x_a, bool inverse,
             T *work = scratch<T>(4*n);
             for (long long r = a; r < b; r++)
                 run(*p, x + r*n, inverse, work, o + r*n);
+        });
+    }
+    return out;
+}
+
+// The transforms of the rows of real x (rows, n): (rows, n/2 + 1) bins from 0 Hz to half the sample rate, as numpy's rfft
+template <class T>
+py::array_t<std::complex<T>> rfft_rows(carray<T> x_a, int threads, py::object out_o) {
+    if (x_a.ndim() != 2) throw std::invalid_argument("rfft_rows: x of (rows, n)");
+    const long long rows = x_a.shape(0), n = x_a.shape(1);
+    if (!pysdrlib::fft::fits_real(n)) throw std::invalid_argument("rfft_rows: n 16 times a number of no prime factors but 2, 3 and 5");
+    auto out = into<T>(out_o, rows, n/2 + 1);
+    std::complex<T> *o = out.mutable_data();
+    const T *x = x_a.data();
+    {
+        py::gil_scoped_release nogil;
+        const auto p = real_plan<T>(n);
+        parallel_chunks(rows, std::max(1LL, (1LL << 16)/n), fft_threads(rows, n, threads), [&](long long a, long long b) {
+            T *work = scratch<T>(3*n);
+            for (long long r = a; r < b; r++)
+                pysdrlib::fft::transform_real(kernels(), *p, x + r*n, T(1), work, flat(o + r*(n/2 + 1)));
         });
     }
     return out;
@@ -158,6 +188,11 @@ void bind(py::module_ &m) {
           py::arg("x"), py::arg("inverse") = false, py::arg("threads") = 0, py::arg("out") = py::none());
     m.def("fft_rows_d", &fft_rows<double>, "fft_rows in double precision (complex128)", py::arg("x"), py::arg("inverse") = false,
           py::arg("threads") = 0, py::arg("out") = py::none());
+    m.def("rfft_rows", &rfft_rows<float>, "rfft_rows(x float32 (rows, n = 16 x 2^a 3^b 5^c), threads, out) -> (rows, n/2 + 1) complex64 bins, as numpy's rfft",
+          py::arg("x"), py::arg("threads") = 0, py::arg("out") = py::none());
+    m.def("rfft_rows_d", &rfft_rows<double>, "rfft_rows in double precision (float64, complex128)", py::arg("x"), py::arg("threads") = 0,
+          py::arg("out") = py::none());
+    m.def("rfft_fits", &pysdrlib::fft::fits_real, "rfft_fits(n): whether the kernel transforms n real points", py::arg("n"));
     m.def("fft_hops", &fft_hops, "fft_hops(x complex64, n, hop, rows, threads) -> fft_rows of x[r hop .. r hop + n)",
           py::arg("x"), py::arg("n"), py::arg("hop"), py::arg("rows"), py::arg("threads") = 0, py::arg("out") = py::none());
     m.def("ifft_bins", &ifft_bins,
