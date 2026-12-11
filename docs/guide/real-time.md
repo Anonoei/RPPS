@@ -53,6 +53,14 @@ print(out.stream.realtime(window=2)) # one number, over the last 2 s of signal: 
 The pipelined threads and their load are shown end to end in
 [streaming_io.py](receiving.md#sources-sinks-and-carried-state).
 
+## What the radio says
+
+A source counts what the radio lost (`stream.dropped`, and positions move on past it). Where the radio runs a software
+down-converter (an LO offset, a rate its hardware doesn't make), a strong signal outside the band can overload the
+converter without showing in the samples: `stream.overload` is the worst share of it at full scale, and a progress
+callback gets an `overload` event. `rp.source.Device(notch=[freq])` (`--notch`) takes a strong signal at a known
+frequency out of the stream. `lo_offset="auto"` moves the radio's DC leakage out of the band.
+
 ## More than one signal
 
 When one process is not enough (`stream.realtime()` over 1.0), there are three ways to split the work:

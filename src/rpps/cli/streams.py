@@ -795,8 +795,11 @@ def _monitor(args):
         return 1
     try:
         on_block = getattr(args, "on_block", None) # (what `rpps extcap` sets: the spectrum)
-        regained = None
+        regained, overloaded = None, 0.0
         for block in _read(src, args.block, mon):
+            if (share := block.meta.stream.overload) > 2*overloaded: # (said again only when much worse)
+                overloaded = share
+                say(f"monitor: the radio's converter is overloaded ({share:.2%} at full scale): lower the gain, or --notch")
             at = block.meta.stream.gain_at
             if at is not None and at != regained and block.meta.pos >= at: # (the blocks queued before it are the old gain's)
                 mon.regain()

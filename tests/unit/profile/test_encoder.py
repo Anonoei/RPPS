@@ -71,9 +71,11 @@ class FakeRadio:
     def get_tx_sample_rate(self, channel=0):
         return self.rate
     def start_tx(self, channels=None):
+        self.state["tx"] = True
         self.calls.append(("start", channels))
-    def stop_tx(self):
-        self.calls.append("stop")
+    def stop_tx(self, drain=False):
+        self.state["tx"] = False
+        self.calls.append(("stop", drain))
     def write(self, x, timeout=None, channel=None):
         self.written.append(np.array(x))
         return len(x)
@@ -87,7 +89,7 @@ def test_device_sink():
         with pytest.raises(ValueError, match="resample"):
             sink.write(rp.Data(np.ones(10, np.complex64), Fs=48e3))
     assert sink.count == 120 and np.allclose(np.concatenate(radio.written), 0.5)
-    assert radio.calls == [("gain", 0.2), ("start", [0]), "stop", "close"] # Opened here, so closed here
+    assert radio.calls == [("gain", 0.2), ("start", [0]), ("stop", True), "close"] # Opened here, so closed here
 
 def test_a_receiver_cannot_be_a_sink():
     class Receiver(FakeRadio):

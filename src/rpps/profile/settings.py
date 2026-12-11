@@ -27,6 +27,8 @@ class check: # rpps.profile._check
     AIR_TAIL = 4096 # Quiet after it (one run ends with the signal instead)
     AIR_BLOCK = 4096 # Samples a call of the receiver
     AIR_FREQ = 100e6 # Where the air's receiver is tuned (the transmitter `offset` from it)
+    AIR_DELAY_SNR = 40.0 # With a fractional delay and no snr: its ringing on a hard-edged burst is faint, and over a
+                         # floor 60 dB down a burst detector takes it for the burst
     AIR_STEP = 1 << 22 # Samples written into the air, then heard, at a time (its ring holds 2^24 at most)
 
 class branch_tx: # rpps.profile.branch_tx

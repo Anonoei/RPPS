@@ -108,8 +108,10 @@ class Burst(Pipe):
             st.rest = buf
             return []
         used = nw*win
-        st.rest = buf[used:] if not data.flush else buf[:0] # (a partial window at the end of the stream is dropped)
-        st.pos = pos0 + used
+        # The stream's last samples short of a window are not judged: they go with a burst still open, else are dropped
+        last = len(buf) if data.flush else used
+        st.rest = buf[last:]
+        st.pos = pos0 + last
         out = []
         off = len(st.back) # (the `lead` samples before buf, which a burst starting at its start may take)
         ext = np.concatenate((st.back, buf)) if off else buf
@@ -143,8 +145,8 @@ class Burst(Pipe):
             if len(rises) > len(ends): # One left open
                 st.start, st.held, st.n_held, st.long = max(pos0 + int(rises[-1]) - self.lead, pos0 - off), [], 0, False
                 st.on = True
-            if st.on: # Still open at the end of the block: hold what it has so far
-                self._take(st, ext, pos0 - off, off + used, meta.Fs, off)
+        if st.on and last: # Still open at the end of the block: hold what it has so far
+            self._take(st, ext, pos0 - off, off + last, meta.Fs, off)
         st.back = ext[:off + used][-self.lead:] if self.lead else ext[:0]
         if data.flush and st.on: # The end of the stream ends the burst
             out += self._close(st, data, st.pos)

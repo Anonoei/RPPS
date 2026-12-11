@@ -28,7 +28,10 @@ What `check` is given (params, `data_bytes`) goes over what the profile says.
 `air` sends the same transmission through a pysdrlib air (pysdrlib.air, on its samples clock: exact and repeatable) as
 a receiver would hear it: after each lead of quiet in `settings.check.AIR_LEADS` and once ending with the signal, read in
 blocks of `AIR_BLOCK` samples, with noise at `snr` dB (over the sample rate) and the transmitter `offset` Hz off when
-given. A receiver's output must not depend on where a signal starts or on the blocks: a run that finds less than the
+given. Also when given: the carrier moving `drift` Hz/s, the signal `delay` samples (a fraction) late (the noise then
+`settings.check.AIR_DELAY_SNR` dB down unless `snr` says), the two ends'
+sample clocks `clock` ppm apart (the carrier is `offset`'s), and `channel`, a stage of `rpps.signal` (multipath,
+fading: `rpps.signal.channel`). A receiver's output must not depend on where a signal starts or on the blocks: a run that finds less than the
 plain loopback is a warning.
 """
 import contextlib
@@ -40,7 +43,9 @@ import numpy as np
 from .. import _config
 from ..base.data import Data
 from ..base.types import Rep
+from ..signal.sample.fractional import fractional_resample
 from ..errors import ConfigError, ConfigWarning
+from ..math.fft import fft, ifft
 from .catalogue import info, unreachable, variants
 from .profile import load
 from . import settings
@@ -92,7 +97,7 @@ def check(ref, loopback=False, data_bytes=None, air=None, **params):
     params: values of its "params" (a profile's other choices are still tried); loopback: transmit data (`data_bytes` bytes a
     send, else what the profile's "loopback" says)
     through a profile and receive them; air: also through a pysdrlib air, a dict ({} for the defaults: "leads", "block",
-    "snr", "offset"; see the module). Returns a Check"""
+    "snr", "offset", "drift", "delay", "clock", "channel"; see the module). Returns a Check"""
     import rpps  # noqa: F401 (every domain registered)
     ref, loopback = str(ref), loopback or air is not None
     if ref.endswith(".json"):
@@ -232,6 +237,8 @@ def _steps_of(p):
 
 # ---- loopback
 
+AIR = {"leads", "block", "snr", "offset", "drift", "delay", "clock", "channel"}
+
 LOOPBACK = {"params", "bytes", "bits", "frames", "data", "fields", "branches", "plan", "rate", "comment"}
 
 def _data(kind, n, rng):
@@ -369,15 +376,22 @@ def _over_air(name, params, parts, x, sent, air):
     """The transmission through a pysdrlib air (samples clock: exact, repeatable), received in blocks with each lead of
     quiet before it and one that ends with it: {"block", "snr", "offset", "runs": [(label, (found, of) or None)]}.
     air: {"leads", "block", "snr" (dB, the signal's power over the noise's at the sample rate; None: a floor 60 dB
-    down), "offset" (Hz, the transmitter's)}"""
+    down), "offset" (Hz, the transmitter's), "drift" (Hz/s), "delay" (samples), "clock" (ppm), "channel" (a stage)}"""
     from pysdrlib.air import Air
     c = settings.check
     leads, block = air.get("leads") or c.AIR_LEADS, int(air.get("block") or c.AIR_BLOCK)
     snr, offset = air.get("snr"), float(air.get("offset") or 0.0)
+    if unknown := sorted(set(air) - AIR):
+        raise ConfigError(f"air takes {sorted(AIR)}, not {unknown}")
+    channel = air.get("channel")
+    drift, delay, clock = (float(air.get(k) or 0.0) for k in ("drift", "delay", "clock"))
     real = x.dtype.kind != "c" # (audio: the air carries it as I, the receiver takes I back)
     Fs, f0 = float(parts[0].Fs), c.AIR_FREQ
     runs = [(f"lead {n}", n, c.AIR_TAIL) for n in leads] + [("ends with the signal", leads[-1], 0)]
-    out = {"block": block, "snr": snr, "offset": offset, "runs": []}
+    if delay and snr is None:
+        snr = c.AIR_DELAY_SNR
+    out = {"block": block, "snr": snr, "offset": offset, "drift": drift, "delay": delay, "clock": clock,
+           "channel": None if channel is None else type(channel).__name__, "runs": []}
     level = float(np.sqrt(np.mean(np.abs(x)**2)))
     for k, (label, lead, tail) in enumerate(runs):
         total = lead + len(x) + tail
@@ -397,6 +411,8 @@ def _over_air(name, params, parts, x, sent, air):
         finally:
             tx.close()
             rx_ch.close()
+        y = _impair(y, parts[0], drift, delay, clock, channel)
+        total = len(y)
         if snr is not None:
             rng = np.random.default_rng(3 + k)
             y = y + (level*10**(-snr/20)/np.sqrt(2)*(rng.standard_normal(total) + 1j*rng.standard_normal(total))).astype(np.complex64)
@@ -404,6 +420,25 @@ def _over_air(name, params, parts, x, sent, air):
         (got, messages), _ = _receive(name, params, parts, y, noise=0.0 if snr is not None else 1e-3, block=block, seed=3 + k)
         out["runs"].append((label, _found(sent, got, messages)))
     return out
+
+def _impair(y, like, drift, delay, clock, channel):
+    """What the air doesn't do, on what was heard: a carrier drifting, a fraction of a sample late, the sample clocks
+    apart (a windowed sinc: linear interpolation would add a distortion no radio has) and a channel stage"""
+    Fs = float(like.Fs)
+    if drift:
+        t = np.arange(len(y))/Fs
+        y = (y*np.exp(1j*np.pi*drift*t*t)).astype(np.complex64)
+    if delay: # (exactly, over the whole of it: no filter of its own for a receiver to fail on)
+        keep = len(y) + max(int(np.ceil(delay)), 0) # (what ends the signal ends that much later)
+        n = 1 << (keep + 64).bit_length() # (the next power of two up, with room: the delay is circular)
+        y = ifft(fft(y, n)*np.exp(-2j*np.pi*np.fft.fftfreq(n)*delay))[:keep].astype(np.complex64)
+    if channel is not None:
+        y = np.asarray((Data(y, Fs=Fs, sps=like.sps, flush=True) + channel).data, np.complex64)
+    if clock: # (the interpolator ends half its filter short of its input: quiet after, then the length that is due)
+        ratio = 1 + clock*1e-6
+        out = fractional_resample(np.concatenate((y, np.zeros(256, np.complex64))), ratio)
+        y = np.asarray(out[:int(round(len(y)*ratio))], np.complex64)
+    return y
 
 def _bits(got):
     """The hard bits of whatever a runner gave: one block, a list (bursts), or a dict (branches)"""
@@ -451,6 +486,10 @@ def _loop_text(b):
     if a := b.get("air"):
         noise = "noise 60 dB down" if a["snr"] is None else f"{a['snr']:g} dB SNR"
         shift = f", the transmitter {a['offset']:g} Hz off" if a["offset"] else ""
+        shift += f", drifting {a['drift']:g} Hz/s" if a["drift"] else ""
+        shift += f", {a['delay']:g} samples late" if a["delay"] else ""
+        shift += f", clocks {a['clock']:g} ppm apart" if a["clock"] else ""
+        shift += f", through {a['channel']}" if a["channel"] else ""
         out.append(f"  over the air ({a['block']}-sample blocks, {noise}{shift}): " + ", ".join(
             f"{label} {r[0]} of {r[1]}" if r else f"{label} -" for label, r in a["runs"]))
     out.append("  (a loopback shows the profile agrees with itself, not with the standard: test it against packets written from the "

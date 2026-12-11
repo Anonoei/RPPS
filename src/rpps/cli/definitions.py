@@ -193,7 +193,8 @@ def cmd_check(args):
     try:
         air = None
         if args.air:
-            air = {"snr": args.snr, "offset": args.offset, "block": args.block}
+            air = {"snr": args.snr, "offset": args.offset, "block": args.block, "drift": args.drift,
+                   "delay": args.delay, "clock": args.clock}
         r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, air=air,
                              **_params(args.param))
     except (FileNotFoundError, rp.errors.ConfigError) as e:
@@ -365,6 +366,9 @@ def add_check(sub):
                       "lengths and ending with the signal, in blocks (a warning where it finds less)")
     p_ck.add_argument("--snr", type=float, help="--air: noise this many dB under the signal, over the sample rate")
     p_ck.add_argument("--offset", type=float, default=0.0, help="--air: the transmitter this many Hz off")
+    p_ck.add_argument("--drift", type=float, default=0.0, help="--air: the carrier moving this many Hz a second")
+    p_ck.add_argument("--delay", type=float, default=0.0, help="--air: the signal this many samples (a fraction) late")
+    p_ck.add_argument("--clock", type=float, default=0.0, help="--air: the sample clocks this many ppm apart")
     p_ck.add_argument("--block", type=int, help="--air: samples a receiver call (default 4096)")
     p_ck.set_defaults(fn=cmd_check)
 

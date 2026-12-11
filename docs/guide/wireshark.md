@@ -174,4 +174,6 @@ the packet before), however the stream is cut.
 Without a radio, pysdrlib's simulated radios share an air (`pysdrlib.air`, pysdrlib 0.5.1):
 `rp.source.DeviceSink("sim", air="lab", transmit=True, ...)` sends into it, and
 `rp.source.Device("sim", air="lab", ...)` receives it, in this process or another, at its own frequency and rate (the
-loop `tests/unit/profile/test_encoder.py` runs in real time).
+loop `tests/unit/profile/test_encoder.py` runs in real time). A simulated radio hears the air 0.1 s late, in blocks of
+131,072 samples; for a reply loop ask for less (`Air("lab", latency=0.002, poll=0.001, lead=0.002)` and
+`block_samples` of a millisecond on both radios).

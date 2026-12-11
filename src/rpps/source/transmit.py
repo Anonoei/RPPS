@@ -3,7 +3,8 @@
     with rp.source.DeviceSink("hackrf", cf=433.92e6, Fs=2e6, tx_gain=0.3) as radio:
         enc.packet(pkt) >> radio                          # rp.profile.Encoder: a packet's samples
 
-The device starts transmitting when the sink is made and stops when it is closed; `write` queues samples (complex, full
+The device starts transmitting when the sink is made and stops when it is closed, after what is queued has gone out (a
+`with` block left by an error or Ctrl-C drops it instead); `write` queues samples (complex, full
 scale +-1) and blocks while the device's queue is full. A block's rate must be the sink's (be explicit: resample first,
 or make the sink at the block's rate). Receive with rp.source.Device.
 """
@@ -72,11 +73,14 @@ class DeviceSink:
             self.write(b)
         return self
 
-    def close(self):
+    def close(self, drain=True):
+        """Stop transmitting. drain: first wait until everything written has been transmitted (pysdrlib's
+        `stop_tx(drain=True)`; `err.StreamStalled` if the radio stops taking it); False drops what is queued"""
         if self.sdr is None:
             return
         try:
-            self.sdr.stop_tx()
+            if self.sdr.state["open"] and self.sdr.state.get("tx"):
+                self.sdr.stop_tx(drain=drain)
         finally:
             if self._opened and self.sdr.state["open"]:
                 self.sdr.close()
@@ -84,5 +88,5 @@ class DeviceSink:
 
     def __enter__(self):
         return self
-    def __exit__(self, *a):
-        self.close()
+    def __exit__(self, kind, *a):
+        self.close(drain=kind is None)

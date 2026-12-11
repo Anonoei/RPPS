@@ -26,6 +26,7 @@ The data path reports too, as `StreamEvent`: what changes in a stream, not every
 
     read      samples a source has read (`done` of `total` where it has an end), a few times a second
     dropped   samples a source or radio has lost, `done` in all
+    overload  a radio's converter at full scale, a worse share than before (`what` says it)
     sent      samples a sink has written, a few times a second
     found     a frame decoded (`message`, its check passed or it has none)
     failed    a frame whose check failed (`message`)

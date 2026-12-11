@@ -121,9 +121,13 @@ def _lo(text):
     """--lo-offset: "auto", or a frequency"""
     return "auto" if text == "auto" else _hz(text)
 
+def _notch(text):
+    """--notch: FREQ, or FREQ:WIDTH"""
+    return tuple(_hz(part) for part in text.split(":", 1))
+
 def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibels (30dB), auto or auto-snr (set once), or track, track-snr or agc (kept adjusting)", receive=True):
     """--device and pysdrlib's options that choose the radio (--remote, --serial, --label, --init, --arg), and --gain;
-    receive: --lo-offset too"""
+    receive: --lo-offset and --notch too"""
     from pysdrlib import options
     options.add_device_args(p, flag="--device", help=f"{what}: a pysdrlib driver or target (hackrf, hackrf@SERIAL, "
                             "HOST/DRIVER, HOST/: the server picks), tcpiq://HOST:PORT (a sender of raw I/Q to connect "
@@ -133,6 +137,8 @@ def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibe
         p.add_argument("--lo-offset", type=_lo, default=None, help="--device: tune the LO this far off (Hz, or auto) "
                        "and shift back in software, so the radio's DC leakage is outside the band; it must have room "
                        "to run faster")
+        p.add_argument("--notch", type=_notch, action="append", default=[], metavar="FREQ[:WIDTH]",
+                       help="--device: take a strong signal at this frequency out of the stream (repeatable; Hz, width 10k)")
 
 def _radio(args, want=None):
     """The radio --device and pysdrlib's options name, opened (`pysdrlib.options.request`); --fmt: a stream's sample

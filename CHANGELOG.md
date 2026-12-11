@@ -6,6 +6,28 @@ what to use instead.
 
 ## 0.11.0 (Unreleased)
 
+### Radios
+
+- Fixed: `rp.source.DeviceSink` (`rpps tx`, `rpps reply`) could cut off the end of a transmission: closing it dropped
+  what the radio had queued (up to a quarter of a second, more over a server). It now waits for it to go out; a `with`
+  block left by an error or Ctrl-C still drops it (`close(drain=False)`).
+- A radio's converter at full scale is said even where the samples can't show it (a strong signal outside the band, with
+  a software down-converter): `stream.overload`, `stream.overload_at`, an `overload` stream event, and `rpps monitor`
+  says it.
+- `rp.source.Device(notch=)` and `--notch FREQ[:WIDTH]` take a strong signal out of the stream.
+- A sample rate the radio is expected to lose samples at is warned of.
+
+### Bursts
+
+- Fixed: a burst the stream ended in lost its last samples short of a detector window, and with them often a packet
+  (`template/ofdm_burst` read nothing when the capture stopped with the signal).
+
+### Testing a profile over the air
+
+- `rpps check --air` can also drift the carrier (`--drift`), delay by a fraction of a sample (`--delay`) and set the
+  sample clocks apart (`--clock`), and from Python go through a channel stage (`air={"channel": ...}`). An unknown key of
+  `air` is an error.
+
 ### FFT
 
 - `rpps.math.fft` runs on pysdrlib's FFT in place of its own kernel (bit-identical on the powers of two it had, and as

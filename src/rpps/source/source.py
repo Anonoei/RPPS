@@ -16,6 +16,7 @@ import queue
 import sys
 import threading
 import time
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -247,7 +248,7 @@ class Source:
 
     def _reported(self, blocks, keep):
         tally = events.Tally("read", type(self).__name__, self._total())
-        dropped = 0
+        dropped, overload = 0, 0.0
         try:
             for block in blocks:
                 with events.using(keep):
@@ -256,7 +257,10 @@ class Source:
                     if lost != dropped:
                         events.report("dropped", "samples", step=type(self).__name__, done=int(lost))
                         dropped = lost
-                    if block.meta.flush:
+                    if block.meta.stream.overload > overload: # (a worse one than any said)
+                        overload = block.meta.stream.overload
+                        events.report("overload", f"{overload:.2%} of the converter at full scale", step=type(self).__name__)
+                    if block.flush:
                         tally.close()
                 yield block
             with events.using(keep):
@@ -487,7 +491,8 @@ class Device(Source):
     `err.Lost`), the blocks end, the last one flushing, and `lost` says why. A recording played back as a device
     (the "file" driver without `loop`) ends the blocks too, with an empty flushing one.
     """
-    def __init__(self, device, cf=None, Fs=None, rx_gain=None, sps=0.0, correct=True, lo_offset=None, **open_args):
+    def __init__(self, device, cf=None, Fs=None, rx_gain=None, sps=0.0, correct=True, lo_offset=None, notch=(),
+                 **open_args):
         """device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "shm@rpps.ch3",
         "radiohost/hackrf-0", "radiohost/": the server picks), a raw I/Q stream ("tcpiq://host:port" connects to a sender,
         "tcpiq://:port" listens for one; "udpiq://:port" takes datagrams; its layout is `sample_format=`, default cf32),
@@ -500,7 +505,10 @@ class Device(Source):
         `set_rx_gain_mode`: "track", "track-snr", searched the same way, and "agc" where the radio has one). A gain changed while receiving is
         noted at `stream.gain_at`, the position it holds from. lo_offset: the LO this far [Hz] below the frequency
         (pysdrlib's `set_rx_lo_offset`; "auto": settings.source.LO_SHARE of the rate), so the radio's DC leakage falls
-        outside the band; the radio then runs faster and its DDC brings the stream back, where it has room to Fs: any rate, those the radio has not through pysdrlib's DDC"""
+        outside the band; the radio then runs faster and its DDC brings the stream back, where it has room. notch: signals to
+        take out of the stream before anything decimates it (pysdrlib's `add_rx_notch`): frequencies over the air [Hz], or
+        (frequency, width) pairs, for a strong one at a known frequency. Fs: any rate, those the radio has not through
+        pysdrlib's DDC; one above what the radio carries without losing samples is warned of"""
         self.lost = None
         self._stopping = threading.Event() # `stop` was called
         self._waiting = None               # asked as samples are waited for: True ends the blocks too
@@ -508,6 +516,7 @@ class Device(Source):
         self.sdr = device
         self.rx_gain = rx_gain
         self.lo_offset = lo_offset
+        self.notch = [tuple(map(float, n)) if np.ndim(n) else (float(n),) for n in notch]
         self._open_args = open_args
         super().__init__(Fs if Fs is not None else self.sdr.get_rx_sample_rate(), cf if cf is not None else self.sdr.get_rx_freq(), sps,
                          correct=correct) # (the context once the radio is set up: `_samples`)
@@ -534,6 +543,12 @@ class Device(Source):
                 if self.lo_offset is not None: # (before a gain is searched for: it is of what the radio then reads)
                     sdr.set_rx_lo_offset(settings.source.LO_SHARE*sdr.get_rx_sample_rate() if self.lo_offset == "auto"
                                          else self.lo_offset)
+                for n in self.notch:
+                    sdr.add_rx_notch(*n)
+                most = sdr.caps.max_rate()
+                if most is not None and sdr.get_rx_sample_rate() > most:
+                    warnings.warn(f"{type(sdr).NAME} at {units.format(sdr.get_rx_sample_rate(), 'S/s')}: over "
+                                  f"{units.format(most, 'S/s')} it is expected to lose samples", stacklevel=2)
                 if mode:
                     _keep_gain(sdr, mode)
                 if goal:
@@ -575,6 +590,8 @@ class Device(Source):
                                 s.t0 = t - s.pos/self.Fs
                         s.pos = max(s.pos, base + m.index) # Samples the radio lost (or discarded settling) are counted
                         s.dropped += m.dropped
+                        if m.overload is not None and m.overload >= settings.source.OVERLOAD:
+                            s.overload, s.overload_at = max(s.overload, float(m.overload)), s.pos
                         if any(e.kind == "gain" for e in m.events): # (tracking, or another program, moved it: from here)
                             self.set_context(sdr.get_rx_context())
                             s.gain_at = s.pos

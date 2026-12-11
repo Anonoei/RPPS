@@ -69,9 +69,11 @@ says everything wrong at once: each failed step, each key nothing reads, in ever
 lists the steps with the representation each takes and gives, and whether the profile transmits. `--loopback`
 transmits random bytes and receives them: how many items each step read (the first that read none is where it stops),
 the messages and how many passed their checks, and how much of what was sent came out. It is a smoke test on a clean
-signal. `--air` sends it through a pysdrlib air too (`pysdrlib.air`): after quiet of several lengths and once
-ending with the signal, read in blocks of 4096 samples, with noise (`--snr`) and the transmitter off frequency
-(`--offset`) if you ask; a run that finds less than the plain loopback is a warning, as a receiver's output must not
+signal. `--air` sends it through a pysdrlib air too (`pysdrlib.air`): after quiet of several lengths and once ending with the
+signal, read in blocks of 4096 samples, with noise (`--snr`) and the transmitter off frequency (`--offset`), the
+carrier drifting (`--drift`), the signal a fraction of a sample late (`--delay`; its noise is then 40 dB down unless
+`--snr` says) and the sample clocks apart (`--clock`, ppm) if you ask, or through a channel stage from Python
+(`air={"channel": ...}`); a run that finds less than the plain loopback is a warning, as a receiver's output must not
 depend on where a signal starts or how the samples are cut. A profile says in `"loopback"` what a transmission of its own takes, which `check` then uses; yours should too:
 
 ```json
