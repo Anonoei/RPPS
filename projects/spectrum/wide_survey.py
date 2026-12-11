@@ -50,9 +50,9 @@ def sweep(sdr, lo, hi, gain=None):
     if not cfs:
         return np.zeros(0), np.zeros(0)
 
-    # "auto": the highest gain that doesn't clip, per tile. A fixed, lower gain is for where, at high gains, the HackRF makes broad
+    # "auto-clip": the highest gain that doesn't clip, per tile. A fixed, lower gain is for where, at high gains, the HackRF makes broad
     # plateaus around its tuned frequency that follow the tuning
-    for cf, x in sdr.sweep(cfs, count=2**21, gain="auto" if gain is None else gain):
+    for cf, x in sdr.sweep(cfs, count=2**21, gain="auto-clip" if gain is None else gain):
         seg = x[:len(x)//NFFT*NFFT].reshape(-1, NFFT)*np.hanning(NFFT)
         P = np.mean(np.abs(np.fft.fftshift(np.fft.fft(seg, axis=1), axes=1))**2, 0)
         fr = np.fft.fftshift(np.fft.fftfreq(NFFT, 1/FS)) + cf

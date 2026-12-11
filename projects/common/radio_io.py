@@ -129,7 +129,7 @@ def reachable(sdr, freqs):
 
 def set_gain(sdr, gain, channel=0, flush=True):
     """Set a channel's receive gain, as `pysdrlib.units.parse_gain` gives it: a fraction 0-1 of the radio's range,
-    `units.dB(30)`, or "auto" (`find_gain` on the signal there is now). flush: while receiving, the next read starts after
+    `units.dB(30)`, "auto" or "auto-clip" (`find_gain` on the signal there is now: for SNR, or the most without clipping). flush: while receiving, the next read starts after
     the change has settled (pysdrlib discards what came before)"""
     sdr.set_rx_gain(gain, channel=channel, flush=flush)
 

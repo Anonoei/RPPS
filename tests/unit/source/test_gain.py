@@ -7,7 +7,7 @@ import pytest
 import rpps as rp
 from rpps.analysis.spectrum.boxes import Finder
 
-@pytest.mark.parametrize("gain, goal, headroom", [("auto", "clip", 6.0), ("auto-snr", "snr", 0.0)])
+@pytest.mark.parametrize("gain, goal, headroom", [("auto", "snr", 0.0), ("auto-clip", "clip", 6.0)])
 def test_a_search_spans_bursts(gain, goal, headroom, monkeypatch):
     pysdrlib = pytest.importorskip("pysdrlib")
     sdr = pysdrlib.device("sim", realtime=False)
@@ -20,7 +20,7 @@ def test_a_search_spans_bursts(gain, goal, headroom, monkeypatch):
     finally:
         sdr.close()
 
-@pytest.mark.parametrize("gain, how", [("track", {"seconds": 0.1, "headroom_db": 6.0}), ("track-snr", {"seconds": 0.1})])
+@pytest.mark.parametrize("gain, how", [("track", {"seconds": 0.1}), ("track-clip", {"seconds": 0.1, "headroom_db": 6.0})])
 def test_tracking_searches_as_auto_does(gain, how, monkeypatch):
     pysdrlib = pytest.importorskip("pysdrlib")
     sdr = pysdrlib.device("sim", realtime=False)

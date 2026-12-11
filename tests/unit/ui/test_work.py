@@ -176,7 +176,7 @@ def test_a_stream_is_read_and_checked():
     said = stream({"device": "sim", "fs": "2.4 MS/s", "cf": "433.92M", "gain": "30dB"})
     assert said == {**plain, "fs": 2.4e6, "cf": 433.92e6, "gain": "30dB"}
     assert stream({"device": "sim", "fs": "250k", "cf": "1.09 GHz", "gain": "0.5"})["cf"] == 1.09e9
-    for gain in ("auto", "auto-snr", "track", "track-snr", "agc"):
+    for gain in ("auto", "auto-clip", "track", "track-clip", "agc"):
         assert stream({"device": "sim", "gain": gain})["gain"] == gain
     assert stream({"device": "sim", "lo": "auto"})["lo_offset"] == "auto"
     with pytest.raises(ValueError, match="433.92M"): # (the unit left off)

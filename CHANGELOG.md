@@ -26,6 +26,8 @@ what to use instead.
 - `rp.source.Device` and `DeviceSink` open their radio when made; it closes by `close()` or when lost.
 - `rp.source.Socket` is gone: `rp.source.Device("udpiq://:5004", sample_format=...)`.
 - Format names are pysdrlib's: `ci8`, `ci16`, `ci32`, `cu8` (not `ci8t`, `ci16t`, `ci32t`, `cui8`).
+- `--gain auto` (`rx_gain="auto"`) is now the least gain with about the best SNR. For the highest that doesn't clip,
+  what `auto` was, use `auto-clip`.
 - RX-888 sample scale changed (pysdrlib 0.9.1): redo level calibrations with `projects/reference/power.py`.
 - projects/: `RPPS_RADIO`, `PYSDRLIB_REMOTE`, `RPPS_CHANNELS`, `RPPS_ANTENNA` are gone: `--radio`, pysdrlib's options,
   `PYSDRLIB_RADIO` or `PYSDRLIB_SERVERS`, and `--rx-channels 2`.
@@ -69,7 +71,7 @@ what to use instead.
 ### Added
 
 #### Radios and sources
-- `notch=` (`--notch`), `lo_offset=` (`--lo-offset`), and gain modes `track`, `track-snr`, `agc` on `rp.source.Device`.
+- `notch=` (`--notch`), `lo_offset=` (`--lo-offset`), and gain modes `track`, `track-clip`, `agc` on `rp.source.Device`.
 - `rp.source.Device.record`, `rp.source.Latest`, `rp.source.Blocks.close`, `rp.source.read_bits`.
 - `rpps rx` reads a file of symbols or bits (`--as`, `--format`) for a profile that starts after demodulation.
 
@@ -134,7 +136,7 @@ what to use instead.
 ### Changed
 
 #### Radios
-- `--gain auto` searches long enough to see bursts and sets 6 dB under clipping; `rpps serve` starts on it.
+- A gain search looks long enough to see bursts. `auto-clip` sets 6 dB under clipping, and `rpps serve` starts on it.
 - Overload is reported even where the samples can't show it, and a rate likely to lose samples is warned of.
 
 #### Monitor and survey

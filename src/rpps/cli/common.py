@@ -55,7 +55,8 @@ _hold = _quantity(lambda u: u.Quantity("a time such as 2 or 500ms, -1 for good",
                                        suffixes=u.parse_time.suffixes)) # (negative allowed)
 
 def _gain(text):
-    """--gain, as rpps.source.source.parse_gain reads it: a fraction 0-1, decibels ("30dB"), "auto", or a mode kept"""
+    """--gain, as rpps.source.source.parse_gain reads it: a fraction 0-1, decibels ("30dB"), "auto",
+    "auto-clip", or a mode kept"""
     from rpps.source.source import parse_gain
     _units() # (pysdrlib missing: said as for the others)
     return parse_gain(text)
@@ -125,7 +126,7 @@ def _notch(text):
     """--notch: FREQ, or FREQ:WIDTH"""
     return tuple(_hz(part) for part in text.split(":", 1))
 
-def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibels (30dB), auto or auto-snr (set once), or track, track-snr or agc (kept adjusting)", receive=True):
+def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibels (30dB), auto or auto-clip (set once), or track, track-clip or agc (kept adjusting)", receive=True):
     """--device and pysdrlib's options that choose the radio (--remote, --serial, --label, --init, --arg), and --gain;
     receive: --lo-offset and --notch too"""
     from pysdrlib import options
