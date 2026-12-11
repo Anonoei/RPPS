@@ -81,13 +81,13 @@ at a time, from the start of the file until you pick another part (below); of bi
 Frequency and sample rate are written with their units: `433.92M`, `1.09 GHz`, `250k`, `2.4 MS/s`. Left empty they are
 the radio's own. Any sample rate will do: pysdrlib's DDC makes those the radio has not. Press Enter to watch.
 
-**Gain** is yours to choose; a radio picked from the page starts on `auto-clip`. `rpps monitor --gain` takes the same words.
+**Gain** is yours to choose; a radio picked from the page starts on `auto`. `rpps monitor --gain` takes the same words.
 
 | gain | what it does | use it when |
 |---|---|---|
-| `auto-clip` | searched once at the start (a tenth of a second a step), set 6 dB under the highest that doesn't clip | signals come and go |
-| `auto` | searched once: the least gain with about the best SNR | one steady band, weak signals |
-| `track-clip`, `track` | the same two, headroom and all, searched again on a retune, on clipping and when the noise floor moves | the band changes over a long run |
+| `auto` | searched once at the start (a tenth of a second a step): the least gain with about the best SNR | most bands |
+| `auto-clip` | searched once: the highest gain that doesn't clip | you want the signal high in the converter's range |
+| `track`, `track-clip` | the same two, searched again on a retune, on clipping and when the noise floor moves | the band changes over a long run |
 | `agc` | the radio's own loop (RTL-SDR, B210, bladeRF) | rarely: it moves with every burst |
 | a level, decibels | what you say | you know the right one |
 | as the radio has it | nothing | another program sets it |
@@ -97,8 +97,9 @@ reads as a signal there. **moved out** tunes the radio off to the side and shift
 outside what you see. The radio must have room to run faster (more USB and CPU): an RTL-SDR at 2.4 MS/s has none, and a
 radio on a server needs a server that can.
 
-A search skips a moment of the stream. With `track` or `track-clip`, after one strong burst the gain stays low until the floor moves or
-you retune. When the gain does change, the monitor starts its noise floor again.
+Where signals come and go, a search stays 6 dB under clipping. A search skips a moment of the stream. With `track` or
+`track-clip`, after one strong burst the gain stays low until the floor moves or you retune. When the gain does change,
+the monitor starts its noise floor again.
 
 Then:
 

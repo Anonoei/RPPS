@@ -451,16 +451,13 @@ _SEARCH = {"auto": "snr", "auto-clip": "clip"} # a gain searched for once, when 
 
 def _keep_gain(sdr, mode):
     """`set_rx_gain_mode`; pysdrlib's tracking searches as `_find_gain` does"""
-    s = settings.source
-    how = {"track": {"seconds": s.AUTO_SECONDS},
-           "track-clip": {"seconds": s.AUTO_SECONDS, "headroom_db": s.AUTO_HEADROOM_DB}}
-    sdr.set_rx_gain_mode(mode, **how.get(mode, {}))
+    sdr.set_rx_gain_mode(mode, **({} if mode == "agc" else {"seconds": settings.source.AUTO_SECONDS}))
 
 def _find_gain(sdr, goal):
-    """pysdrlib's gain search over settings.source.AUTO_SECONDS a step, "clip" with headroom for what comes later"""
+    """pysdrlib's gain search over settings.source.AUTO_SECONDS a step (its own headroom: 6 dB over bursts)"""
     s = settings.source
     n = int(min(max(s.AUTO_SECONDS*sdr.get_rx_sample_rate(), s.AUTO_LEAST), s.AUTO_MOST))
-    sdr.find_gain(goal=goal, count=n, headroom_db=s.AUTO_HEADROOM_DB if goal == "clip" else 0.0)
+    sdr.find_gain(goal=goal, count=n)
 
 def parse_gain(gain):
     """A receive gain as written: a mode of GAIN_MODES, or what `pysdrlib.units.parse_gain` reads (a fraction 0-1,
@@ -501,7 +498,7 @@ class Device(Source):
         (rp.source.Device(pysdrlib.device("sim", realtime=False))). rx_gain: the receive gain as a fraction 0-1 of the
         device's range (the same on any radio), decibels (`pysdrlib.units.dB(30)` or "30dB"), a {stage: gain} dict, "auto"
         (pysdrlib's `find_gain` when the blocks start, settings.source.AUTO_SECONDS a step: the least gain with about the
-        best SNR; "auto-clip": the highest that doesn't clip, less AUTO_HEADROOM_DB), or kept adjusting (GAIN_MODES,
+        best SNR; "auto-clip": the highest that doesn't clip; over bursts, both stay 6 dB under clipping), or kept adjusting (GAIN_MODES,
         `set_rx_gain_mode`: "track", "track-clip", searched the same way, and "agc" where the radio has one). A gain changed while receiving is
         noted at `stream.gain_at`, the position it holds from. lo_offset: the LO this far [Hz] below the frequency
         (pysdrlib's `set_rx_lo_offset`; "auto": settings.source.LO_SHARE of the rate), so the radio's DC leakage falls

@@ -7,8 +7,8 @@ import pytest
 import rpps as rp
 from rpps.analysis.spectrum.boxes import Finder
 
-@pytest.mark.parametrize("gain, goal, headroom", [("auto", "snr", 0.0), ("auto-clip", "clip", 6.0)])
-def test_a_search_spans_bursts(gain, goal, headroom, monkeypatch):
+@pytest.mark.parametrize("gain, goal", [("auto", "snr"), ("auto-clip", "clip")])
+def test_a_search_spans_bursts(gain, goal, monkeypatch):
     pysdrlib = pytest.importorskip("pysdrlib")
     sdr = pysdrlib.device("sim", realtime=False)
     sdr.open()
@@ -16,11 +16,11 @@ def test_a_search_spans_bursts(gain, goal, headroom, monkeypatch):
         said = {}
         monkeypatch.setattr(sdr, "find_gain", lambda **kw: said.update(kw))
         next(iter(rp.source.Device(sdr, cf=1e8, Fs=1e6, rx_gain=gain)(4096)))
-        assert said == {"goal": goal, "count": 100_000, "headroom_db": headroom}
+        assert said == {"goal": goal, "count": 100_000}
     finally:
         sdr.close()
 
-@pytest.mark.parametrize("gain, how", [("track", {"seconds": 0.1}), ("track-clip", {"seconds": 0.1, "headroom_db": 6.0})])
+@pytest.mark.parametrize("gain, how", [("track", {"seconds": 0.1}), ("track-clip", {"seconds": 0.1}), ("agc", {})])
 def test_tracking_searches_as_auto_does(gain, how, monkeypatch):
     pysdrlib = pytest.importorskip("pysdrlib")
     sdr = pysdrlib.device("sim", realtime=False)

@@ -136,7 +136,7 @@ what to use instead.
 ### Changed
 
 #### Radios
-- A gain search looks long enough to see bursts. `auto-clip` sets 6 dB under clipping, and `rpps serve` starts on it.
+- A gain search looks long enough to see bursts. `rpps serve` starts on `auto`.
 - Overload is reported even where the samples can't show it, and a rate likely to lose samples is warned of.
 
 #### Monitor and survey

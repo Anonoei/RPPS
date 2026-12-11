@@ -7,4 +7,3 @@ class source: # rpps.source.source
     AUTO_MOST = 1 << 21    # ... and at most
     LO_SHARE = 0.6         # lo_offset="auto": the LO this much of the sample rate off (over half: DC leaves the band)
     OVERLOAD = 1e-3        # This share of a converter's samples at full scale is an overload (`stream.overload`)
-    AUTO_HEADROOM_DB = 6.0 # "auto-clip", "track-clip": set this far under the highest gain that didn't clip, for what comes later
