@@ -66,7 +66,8 @@ def _preamble_timing(m, rep, ctx):
     """Frames sent whenever there is one: the symbol grid placed anew at every preamble found (a `sequence` word, or
     `word` + `bits`: its bits are the symbols' levels) and the frame's start published, as sync delimit does
     (rpps.sync.time.PreambleTiming). `pairs`: pulse position bits follow (one of each two symbols on), decided as a
-    sequence over the `hold` symbols of a frame"""
+    sequence over the `hold` symbols of a frame. `above`: of an on-off envelope, a find's pulses are this many times the
+    receiver's quiet level, or it is noise"""
     from ... import sync
     word, bits, order = _word(m, "timing preamble")
     if bits: # inline: a number and its length
@@ -74,7 +75,7 @@ def _preamble_timing(m, rep, ctx):
         word = [value >> k & 1 for k in (range(bits - 1, -1, -1) if order == "msb" else range(bits))]
     return sync.time.PreambleTiming(word, m.get("sps", ctx["params"].get("sps")), m.get("gate"), m.get("hold", 0),
                                      m.get("name", m.get("id", "preamble")),
-                                     m.get("pairs", False))
+                                     m.get("pairs", False), m.get("above"))
 
 @register_sync_method("timing", "fixed")
 def _fixed(m, rep, ctx):
@@ -738,7 +739,8 @@ declare_methods("timing",
     preamble={"sps": SPS, "sequence": "str the preamble's word", "word": "int|str or inline", "bits": "int its length",
     "order": "str{msb,lsb} bit order", "gate": "float the correlation coefficient a find needs",
     "hold": "int symbols only a stronger find moves the grid (the longest frame)", "name": NAME,
-    "pairs": "bool pulse position bits follow the word, decided as a sequence"},
+    "pairs": "bool pulse position bits follow the word, decided as a sequence",
+    "above": "float a find's pulses are this many times the quiet level, of an on-off envelope (left out: not checked)"},
     mm={"alpha": "float loop gain", "interp": "int interpolation", "biphase": "bool Manchester symbols"},
     gardner={"alpha": "float loop gain"},
     tll={"sps": SPS, "bw": "float loop bandwidth, of the symbol rate", "damping": "float damping", "name": NAME,

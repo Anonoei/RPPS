@@ -22,7 +22,7 @@ import numpy as np
 
 from ..base import Mod, Digital, dtype
 from ..base.device import bits_of, BITS
-from ..base.rpps import Pipe, align, failed_of
+from ..base.rpps import Pipe, align, failed_of, frame_pieces
 from ..base.types import Category, Rep
 from ..sequence.word import word_bits
 from ..base.control import anchor
@@ -152,6 +152,44 @@ class Marker(Pipe):
         out.errors = errors
         if self.restore:
             out.failed = failed
+        return out
+
+    def decode_frames(self, data, starts):
+        """`decode` with a frame starting at each of `starts` (items): the word is stripped from each"""
+        if self.length is not None or self.restore:
+            return None
+        ctx = dict(data.ctx)
+        soft = isinstance(data, Mod) and data.is_soft
+        x = np.asarray(data.data, dtype=np.float64) if soft else np.asarray(data.bits()).astype(bool)
+        key, flush = (self, "strip"), ctx.get("flush")
+        if self._starting(ctx):
+            ctx[key] = np.zeros(0, dtype=x.dtype)
+        parts, n_out, errors = [], 0, None
+        pieces = frame_pieces(len(x), starts)
+        for a, b, new in pieces:
+            if new:
+                ctx[key] = np.zeros(0, dtype=x.dtype)
+            held = ctx.pop(key, None)
+            y = x[a:b]
+            if held is not None:
+                head = np.concatenate((held, y))
+                if len(head) < self.n and not (flush and b == len(x)):
+                    ctx[key] = head
+                    y = x[:0]
+                else:
+                    w = head[:self.n]
+                    hard = w < 0 if soft else w.astype(bool)
+                    errors = np.array([int(np.count_nonzero(hard != self.word[:len(hard)]))])
+                    y = head[self.n:]
+                    anchor(data.meta, self, data.meta.pos + a + self.n - len(held), n_out)
+            parts.append(y)
+            n_out += len(y)
+        y = np.concatenate(parts) if parts else x
+        if soft:
+            out = data.derive(y.astype(dtype.LLR.dtype), self.CATEGORY, dtype.LLR, Mod, ctx, rep=Rep.DATA)
+        else:
+            out = data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.DATA)
+        out.errors = errors if len(pieces) == 1 else None
         return out
 
     def device_form(self, i, gpu, rows):

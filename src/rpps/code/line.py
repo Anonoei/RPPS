@@ -30,7 +30,7 @@ Manchester as a pulse (first half +1, second -1, at the sample level) is `rp.sig
 import numpy as np
 
 from ..base import Mod, Digital, dtype
-from ..base.rpps import Pipe, align
+from ..base.rpps import Pipe, align, frame_pieces, FLUSH
 from ..base.types import Category, Rep
 from ..base.control import anchor
 
@@ -130,6 +130,47 @@ class Line(Pipe):
         if self.words is not None:
             return self._decode_prefix(data, ctx, key, x, soft)
         self._frame_start(data, ctx, key)
+        y, bad = self._read(ctx, key, x, soft)
+        return self._out(data, ctx, y, bad, soft)
+
+    def decode_frames(self, data, starts):
+        """`decode` with a frame starting at each of `starts` (items)"""
+        if self.words is not None:
+            return None
+        ctx = dict(data.ctx)
+        soft = isinstance(data, Mod) and data.is_soft
+        x = np.asarray(data.data, dtype=np.float64) if soft else np.asarray(data.bits()).astype(bool)
+        key, flush = (self, "rx"), ctx.get(FLUSH, False)
+        self._frame_start(data, ctx, key)
+        ys, bads, n_out = [], [], 0
+        for a, b, new in frame_pieces(len(x), starts):
+            if new:
+                ctx.pop(key, None)
+                anchor(data.meta, self, data.meta.pos + a, n_out)
+            ctx[FLUSH] = flush and b == len(x) # (what a frame left over goes with the next start, not as dropped)
+            y, bad = self._read(ctx, key, x[a:b], soft)
+            ys.append(y)
+            bads.append(bad)
+            n_out += len(y)
+        ctx[FLUSH] = flush
+        if not ys:
+            y, bad = self._read(ctx, key, x, soft)
+            return self._out(data, ctx, y, bad, soft)
+        bad = np.concatenate(bads) if self.pairs else None
+        return self._out(data, ctx, np.concatenate(ys), bad, soft)
+
+    def _out(self, data, ctx, y, bad, soft):
+        if soft:
+            out = data.derive(y.astype(dtype.LLR.dtype), self.CATEGORY, dtype.LLR, Mod, ctx, rep=Rep.DATA)
+        else:
+            out = data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.DATA)
+        if self.pairs:
+            out.failed = bad if self.check and bad.any() else None
+        return out
+
+    def _read(self, ctx, key, x, soft):
+        """(bits or LLRs, which pairs failed) of x, going on from what `ctx` holds"""
+        bad = None
         if self.name == "invert":
             y = -x if soft else ~x
         elif self.name in ("nrzi", "nrzm"):
@@ -166,13 +207,7 @@ class Line(Pipe):
             else:
                 y = b if self.name == "manchester" else a
                 bad = a == b # Manchester: an invalid pair (00, 11) is marked `failed` (a link header drops its frame)
-        if soft:
-            out = data.derive(y.astype(dtype.LLR.dtype), self.CATEGORY, dtype.LLR, Mod, ctx, rep=Rep.DATA)
-        else:
-            out = data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.DATA)
-        if self.pairs:
-            out.failed = bad if self.check and bad.any() else None
-        return out
+        return y, bad
 
     def _decode_prefix(self, data, ctx, key, x, soft):
         held, bad = ctx.get(key, (x[:0], False))

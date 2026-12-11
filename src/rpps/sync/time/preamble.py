@@ -65,11 +65,17 @@ class PreambleTiming(Stage):
     found. `hold` is then the longest frame, not every frame's length: after one that has been silent for a pair (under
     settings.preamble.FADE of a pulse as the preamble had them) a preamble found takes the grid however weak.
 
+    above: of an on-off envelope: a find's pulses (the word's high symbols) are this many times the quiet level, or it is
+    not one. The correlation coefficient says nothing of level, and noise takes the word's shape often enough that finds in
+    it cost more than the frames. The quiet level is the receiver's floor, which stays while frames come and go: what
+    settings.preamble.QUIET of a stretch of settings.preamble.AROUND symbols are under, the least over the find's stretch
+    and the settings.preamble.BEHIND before it (stretches back to back from the stream's first sample).
+
     sps: samples per symbol, an integer (None: the stream's); 4 or more places the grid within an eighth of a symbol.
     The frame's length does not matter and the clock is not tracked within it (a frame short enough that its clock error
     is a fraction of a symbol: 120 us at 50 ppm is 6 ns).
     """
-    def __init__(self, word, sps=None, gate=None, hold=0, name="preamble", pairs=False):
+    def __init__(self, word, sps=None, gate=None, hold=0, name="preamble", pairs=False, above=None):
         w = np.real(np.asarray(word)).astype(np.float64)
         if w.ndim != 1 or len(w) < 2 or not np.any(w - w.mean()):
             raise ConfigError("PreambleTiming: a word of 2 or more symbols, not constant")
@@ -81,6 +87,7 @@ class PreambleTiming(Stage):
         self.hold, self.name = int(hold), name
         self.gate = float(settings.preamble.GATE if gate is None else gate)
         self.pairs = bool(pairs)
+        self.above = None if above is None else float(above)
         if self.pairs:
             if self.hold < len(w) + 2:
                 raise ConfigError("PreambleTiming: pairs needs hold, the word's symbols and the pairs after them")
@@ -106,7 +113,7 @@ class PreambleTiming(Stage):
         # buf: samples from absolute index `base`; next: the grid's next instant; done: candidates decided up to here
         # held: finds not yet passed on (pairs); start: the find the grid is on; frame: it too, while its pairs are to decide
         return SimpleNamespace(sps=sps, buf=np.zeros(0), base=meta.pos, next=meta.pos, done=meta.pos, until=meta.pos, level=0.0, k=0,
-                               held=[], frame=None, start=meta.pos, last=meta.pos)
+                               held=[], frame=None, start=meta.pos, last=meta.pos, origin=meta.pos, floors=np.zeros(0), floor0=0)
 
     def _match(self, x, sps):
         """(index, coefficient, correlation) of the word with x[n], x[n + sps], ... at every n that passes the screen:
@@ -127,6 +134,45 @@ class PreambleTiming(Stage):
         corr = v @ self.word
         norm = np.sqrt(np.maximum(((v - v.mean(axis=1, keepdims=True))**2).sum(axis=1), 0)*np.dot(self.word, self.word))
         return at, np.divide(corr, norm, out=np.zeros_like(corr), where=norm > 1e-12), corr
+
+    def _quiet(self, st, flush):
+        """The quiet level of every stretch now in (a symbol's sample each), and of what is left at the end"""
+        sps, S = st.sps, settings.preamble.AROUND
+        have = st.floor0 + len(st.floors)
+        start = st.origin + have*S*sps - st.base
+        v = st.buf[start::sps]
+        n = (len(st.buf) - start)//(S*sps)
+        at = int(settings.preamble.QUIET*(S - 1))
+        if n > 0:
+            st.floors = np.concatenate((st.floors, np.partition(v[:n*S].reshape(n, S), at, axis=1)[:, at]))
+        if flush:
+            rest = v[max(n, 0)*S:]
+            if len(rest):
+                at = int(settings.preamble.QUIET*(len(rest) - 1))
+                st.floors = np.append(st.floors, np.partition(rest, at)[at])
+
+    def _stands(self, st, at):
+        """Whether the word's pulses at each of `at` stand `above` times over the quiet level there"""
+        if not len(at) or not len(st.floors):
+            return np.ones(len(at), bool)
+        behind = settings.preamble.BEHIND
+        padded = np.concatenate((np.full(behind, np.inf), st.floors))
+        floor = np.lib.stride_tricks.sliding_window_view(padded, behind + 1).min(axis=1)
+        high = at[:, None] - st.base + st.sps*self.high
+        k = (at - st.origin)//(settings.preamble.AROUND*st.sps) - st.floor0
+        return st.buf[high].mean(axis=1) >= self.above*floor[k]
+
+    @staticmethod
+    def _peaks(at, corr, guard):
+        """Which of the candidates match with the most energy of those within `guard` samples (the first of equals)"""
+        peak = np.ones(len(at), bool)
+        for k in range(1, len(at)): # (neighbours k candidates apart; `at` ascends, so none further once none is this near)
+            near = at[k:] - at[:-k] <= guard
+            if not near.any():
+                break
+            peak[k:] &= ~near | (corr[k:] > corr[:-k])
+            peak[:-k] &= ~near | (corr[:-k] >= corr[k:])
+        return peak
 
     def _length(self, st, f, n):
         """Symbols of the frame at `f`, of at most `n`: up to its first pair with neither of the two on"""
@@ -202,8 +248,13 @@ class PreambleTiming(Stage):
         sps, L = st.sps, len(self.word)
         guard = L # Samples either side a find is the best of
         ahead = max(guard, 4*sps) if self.pairs else guard # (a find's first two pairs are looked at)
+        around = 0 if self.above is None else settings.preamble.AROUND*sps
+        if around: # The whole stretch of every candidate a find is compared with is in
+            ahead = max(ahead, guard + around - (L - 1)*sps)
         st.buf = np.concatenate((st.buf, np.real(np.asarray(samples)).astype(np.float64)))
         end = st.base + len(st.buf)
+        if around:
+            self._quiet(st, meta.flush)
         # Candidates whose neighbourhood is all in: the finds before `limit` are final
         limit = end if meta.flush else max(end - (L - 1)*sps - ahead, st.done)
         finds = []
@@ -212,21 +263,25 @@ class PreambleTiming(Stage):
             at, coef, corr = self._match(st.buf[lo - st.base:], sps)
             good = coef >= self.gate
             at, corr = at[good] + lo, corr[good]
-            for j in range(np.searchsorted(at, st.done), np.searchsorted(at, limit)):
+            if around:
+                at, corr = at[at <= limit + guard], corr[at <= limit + guard] # (further ones decide nothing here)
+                stands = self._stands(st, at)
+                at, corr = at[stands], corr[stands]
+            peaks = np.flatnonzero(self._peaks(at, corr, guard))
+            for j in peaks[(at[peaks] >= st.done) & (at[peaks] < limit)]:
                 f, c = int(at[j]), float(corr[j])
                 before, after = np.searchsorted(at, f - guard), np.searchsorted(at, f + guard, "right")
-                if c > corr[before:j].max(initial=-np.inf) and c >= corr[j + 1:after].max(initial=-np.inf):
-                    # The middle of the samples that match as well: a flat pulse ties over all of its width
-                    near = at[before:after][corr[before:after] >= settings.preamble.PLATEAU*c]
-                    f = int(near[np.abs(near - f) < sps].mean() + 0.5)
-                    over = f >= st.until or c > settings.preamble.CAPTURE*st.level
-                    if self.pairs and not over:
-                        over = self._after(st, st.last, f)
-                    if over:
-                        finds.append(f)
-                        # (short of the whole frame, for one sent right after, found a little early, not to be in this one)
-                        st.until = f + max(self.hold - (1 if self.pairs else 2), 0)*sps
-                        st.level, st.last = c, f
+                # The middle of the samples that match as well: a flat pulse ties over all of its width
+                near = at[before:after][corr[before:after] >= settings.preamble.PLATEAU*c]
+                f = int(near[np.abs(near - f) < sps].mean() + 0.5)
+                over = f >= st.until or c > settings.preamble.CAPTURE*st.level
+                if self.pairs and not over:
+                    over = self._after(st, st.last, f)
+                if over:
+                    finds.append(f)
+                    # (short of the whole frame, for one sent right after, found a little early, not to be in this one)
+                    st.until = f + max(self.hold - (1 if self.pairs else 2), 0)*sps
+                    st.level, st.last = c, f
             st.done = limit
         stop_at = limit if meta.flush else limit - sps//2
         if self.pairs:
@@ -265,6 +320,10 @@ class PreambleTiming(Stage):
         keep = min(st.next, st.done - guard)
         if self.pairs: # The symbols before a frame still to be decided
             keep = min([keep] + [f - 3*sps for f in st.held]) # (two, and half of one to either side)
+        if around: # The stretch not yet in, and the levels a find to come looks back on
+            keep = min(keep, st.origin + (st.floor0 + len(st.floors))*around)
+            old = max((st.done - guard - st.origin)//around - settings.preamble.BEHIND - st.floor0, 0)
+            st.floors, st.floor0 = st.floors[old:], st.floor0 + old
         keep = max(keep, st.base)
         st.buf, st.base = st.buf[keep - st.base:], keep
         meta.op.Fs, meta.op.sps = meta.Fs/sps, 1

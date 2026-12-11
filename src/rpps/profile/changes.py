@@ -169,12 +169,16 @@ class ChangeControl:
         if live:
             op.control(**live)
 
+    def _keep_built(self, slot):
+        """The step's operators as built, for reset, before the first change to them"""
+        for s in self.slots:
+            if s.step is slot.step and s.index not in self._built:
+                self._built[s.index] = (s.op, s.op.params_snapshot())
+
     def apply_params(self, slot, params, pos):
         """Apply controlled parameters to a slot from input position `pos`: in place (live) or by rebuilding (restart)"""
         st = slot.step
-        for s in self.slots: # (as built, for reset)
-            if s.step is st and s.index not in self._built:
-                self._built[s.index] = (s.op, s.op.params_snapshot())
+        self._keep_built(slot)
         params = self._given(st, params)
         build, again, live = self._split(slot, params)
         if again:

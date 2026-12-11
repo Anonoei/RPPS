@@ -62,6 +62,9 @@ class preamble: # rpps.sync.time.preamble
     SPILL = 0.1 # pairs are sequence detected when the fitted pulse's larger neighbour passes this share of its middle
     SPILL_NOISE = 1.0 # plus this many times the fit's residual (a noisy fit shows spill that is not there)
     TOUCH = 0.25 # a find starting before the frame before is silent: its weakest pulse at least this share of that one's
+    AROUND = 64 # Symbols of a stretch whose quiet level is taken (PreambleTiming `above`)
+    BEHIND = 16 # Stretches before a find's own that its quiet level is the least of
+    QUIET = 0.3 # A stretch's quiet level: the sample this share of them are under
 
 
 class matrack: # rpps.sync.time.matrack

@@ -22,13 +22,17 @@ what to use instead.
 - `adsb/mode_s` reads frames wherever they fall between a 2 MS/s receiver's samples: half a sample off it read none,
   at any signal level. At 30 dB it now reads every frame at any offset (frames 2 us apart or more); under that, where
   two transmitters' pulses share a sample, 97 in 100 or better. More frames at every level (12 dB, a quarter sample off:
-  138 of 200, was 48). Costs: about 2000 frames a second that fail their parity on noise alone (was 220), and 2.1 MS/s
-  through busy air (was 4.2; a 2 MS/s capture).
+  138 of 200, was 48). Costs: about 640 frames a second that fail their parity on noise alone (was 220), and
+  3.3-4 MS/s through busy air (was 4; a 2 MS/s capture).
+- Profiles of many short frames (`adsb/mode_s`, `dme`, `ieee802154/frames`, `acars/vhf`, `p25/tsdu`) receive faster:
+  `link header`, `code marker` and `code line` take all of a block's frame starts in one call (an operator's
+  `decode_frames`) instead of the block being cut at each. The same output, messages and positions.
 - New `sync timing` method `preamble` (`rp.sync.time.PreambleTiming`): frames sent whenever there is one, the symbol
   grid placed anew at every preamble the samples correlate with, the frame's start published as `sync delimit` does.
   With `pairs` (pulse position bits), a frame whose pulses spill into their neighbours is decided as a sequence
   through the pulse its own preamble was received with (kernel `pair_path`), and a shorter frame does not hold off
-  the one sent after it.
+  the one sent after it. With `above` (an on-off envelope), a preamble's pulses stand that many times over the
+  receiver's quiet level, so noise taking the preamble's shape is not a frame; `adsb/mode_s` sets 3.5.
 - `code line` takes `check` (`rp.code.Line(..., check=False)`): equal halves of a Manchester pair do not fail the frame.
 - New pulse `rect/sample` (no receive filter).
 - `template/ook_burst` times each packet from its sync word with it: half a sample off it lost one packet in three.

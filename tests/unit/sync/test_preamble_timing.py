@@ -129,3 +129,24 @@ def test_pairs_of_short_frames_close_together_cut_anywhere(seed):
     x, _ = pulse_positions(rng, [int(rng.choice([56, 112])) for _ in range(8)], gap=int(rng.integers(0, 12)))
     cuts = sorted(set(rng.integers(0, len(x), 40).tolist()) | {0, len(x)})
     np.testing.assert_array_equal(run(x, cuts, hold=240, pairs=True), run(x, [0, len(x)], hold=240, pairs=True))
+
+def finds(x, **kw):
+    stage = rp.sync.time.PreambleTiming(WORD, SPS, **kw)
+    d = rp.Data(x, Fs=8e6, sps=SPS, flush=True)
+    y = np.asarray((d + stage).data)
+    return d.stream.est["preamble"]["frames"], y
+
+def test_above_the_quiet_level_leaves_noise_alone_and_keeps_the_frames():
+    rng = np.random.default_rng(11)
+    noise = np.abs(0.03*(rng.standard_normal(200000) + 1j*rng.standard_normal(200000))).astype(np.float32)
+    assert finds(noise, above=3.5)[0] < finds(noise)[0]/2
+    x, sent = pulse_positions(rng, [112]*30, gap=100, late=5)
+    assert pairs_found(finds(x, hold=240, pairs=True, above=3.5)[1], sent) == 30
+
+@pytest.mark.parametrize("block", [1, 63, 777, 4096])
+def test_above_block_cuts_change_nothing(block):
+    x, _ = pulse_positions(np.random.default_rng(13), [112, 56, 112], gap=300)
+    x = x if block > 1 else x[:3000]
+    cuts = sorted(set(range(0, len(x), block)) | {len(x)})
+    kw = dict(hold=240, pairs=True, above=3.5)
+    np.testing.assert_array_equal(run(x, cuts, **kw), run(x, [0, len(x)], **kw))

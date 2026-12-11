@@ -29,6 +29,8 @@ from ..events import checkpoint
 from .. import events
 from ..errors import ConfigError
 from ..base.rpps import FLUSH
+from ..base.data import expect
+from ..base.meta import timed
 from ..base import dtype
 from . import blocks
 from . import control as _ctl
@@ -297,6 +299,17 @@ class Runner(ChangeControl, Rerun, Reporting):
         here = self.direction == "tx" and start == end
         todo = sorted((int(round(p)), s, ch) for p, s, ch in todo if int(round(p)) < end or here and int(round(p)) == end)
         idle = self._idle(slot, i, todo)
+        starts = self._starts_only(slot, i, data, todo, idle)
+        out = None if starts is None else self._run_frames(slot, data, starts)
+        if out is not None:
+            for _, seq, ch in todo:
+                if seq not in idle:
+                    slot.params.update(self._given(slot.step, ch.params[i]))
+                if i in ch.back:
+                    del ch.back[i]
+                else:
+                    ch.fwd.discard(i)
+            return self._went(slot, i, out, end)
         cuts = sorted({start, end} | {p for p, s, _ in todo if p > start and s not in idle})
         segments = list(zip(cuts[:-1], cuts[1:])) or [(start, end)]
         flush = data.flush
@@ -330,7 +343,68 @@ class Runner(ChangeControl, Rerun, Reporting):
                 del ch.back[i]
             else:
                 ch.fwd.discard(i)
-        out = blocks.join(outs)
+        return self._went(slot, i, blocks.join(outs), end)
+
+    def _starts_only(self, slot, i, data, todo, idle):
+        """The item offsets of the block where frames start, when that is all the changes in it say and there are several:
+        the operator may then take them in one call (decode_frames) instead of the block being cut at each. None: not so"""
+        if (len(todo) < 2 or slot.how != DECODE or not hasattr(slot.op, "decode_frames") or self.direction != "rx"
+                or (self.span is not None and i >= self.span) or i in self.units or data.weights is not None
+                or data.csi is not None or _ctl.rate_of(slot.op, slot.how) is None):
+            return None
+        st, start, at = slot.step, data.meta.pos, set()
+        if st.controls.get("frame") != _ctl.LIVE or st.is_load_arg("frame"):
+            return None
+        for p, seq, ch in todo:
+            if seq in idle:
+                continue
+            if p < start or set(self._given(st, ch.params[i])) != {"frame"}:
+                return None
+            at.add(p - start)
+        return sorted(at) if len(at) > 1 else None
+
+    def _run_frames(self, slot, data, starts):
+        """The block through the slot's operator in one call, frames starting at `starts`; None: it can't as it is set up.
+        What it reports is placed as if each piece had been run: a frame start is an anchor of the slot's map, then what the
+        operator said of that frame"""
+        op = slot.op
+        expect(op, data, op.takes(False), False)
+        self._keep_built(slot)
+        out = timed(self._stream, op, op.decode_frames, data, starts)
+        if out is None:
+            return None
+        rate = _ctl.rate_of(op, slot.how)
+        m = out.meta.fork()
+        if slot.out_next is None:
+            slot.out_next = int(round(data.meta.pos*rate))
+        m.pos = slot.out_next
+        slot.out_next += len(out)
+        out.meta = m
+        ctl = self._stream.control
+        messages = _taken(ctl.messages, op) if ctl is not None and ctl.messages else ()
+        anchors = _taken(ctl.anchors, op) if ctl is not None and ctl.anchors else ()
+        if not slot.map and not starts[0] == 0:
+            slot.map.add(data.meta.pos, out.meta.pos, rate)
+        k = 0
+        anchors = sorted(anchors, key=lambda a: a[1]) # (stable: those of one place stay in the order said)
+        for s in starts:
+            p = data.meta.pos + s
+            while k < len(anchors) and anchors[k][1] < p:
+                _, at, o, r, back = anchors[k]
+                slot.map.add(at, out.meta.pos + o, r if r is not None else rate, back)
+                k += 1
+            slot.map.add(p, slot.map.fwd(p), rate)
+        for _, at, o, r, back in anchors[k:]:
+            slot.map.add(at, out.meta.pos + o, r if r is not None else rate, back)
+        for op_, kind, fields, bits, ok, at, frame in messages:
+            self._message(slot, kind, fields, bits, ok, at, op_.check_name, frame)
+        if ctl is not None and ctl.published:
+            for _, fields, at, o, span, group in _taken(ctl.published, op):
+                self._accept(slot.index, fields, at, None if o is None else out.meta.pos + o, span, slot.step.id, group)
+        return out
+
+    def _went(self, slot, i, out, end):
+        """After a slot ran a block ending at `end` of its input, giving `out`: changes waiting at it go on"""
         slot.in_end = max(slot.in_end, end)
         # Changes waiting at this slot's input go on to its output once the slot has read past them
         for ch in self.changes:

@@ -102,7 +102,7 @@ import numpy as np
 
 from .. import _config
 from ..base import Digital, dtype
-from ..base.rpps import Pipe, FRAME, failed_of
+from ..base.rpps import Pipe, FRAME, failed_of, frame_pieces
 from ..base.types import Category, Rep
 from ..errors import ConfigError
 from ..base.control import publish, anchor, emit
@@ -525,7 +525,11 @@ class Header(Pipe):
         ctx[key] = st
         return st
 
-    def decode(self, data):
+    def decode_frames(self, data, starts):
+        """`decode` with a frame starting at each of `starts` (items)"""
+        return self.decode(data, starts)
+
+    def decode(self, data, starts=()):
         ctx = dict(data.ctx)
         st = self._state(ctx, False)
         x = data.bits() if hasattr(data, "bits") else np.asarray(data.data)
@@ -537,169 +541,173 @@ class Header(Pipe):
         est.setdefault("skipped", 0)
         est.setdefault("parity_failed", 0)
         failed = failed_of(data) # What the decoders before could not decode: those frames are dropped
-        out, n_out, i = [], 0, 0
+        out, n_out = [], 0
         if self._start:
             self._start = False
             self._restart(st, pos0)
-        while i < len(x):
-            if (self.framed and self.length and st.frame_left is not None and st.frame_left <= 0
-                    and (st.mode == "skip" or (st.mode == "header" and not len(st.held)))):
-                self._restart(st, pos0 + i) # Framed: the next frame follows this one (once this one is read)
-            if st.mode == "header":
-                need = self.need(st.held)
-                if len(st.held) < need: # (a header whose fields size it: what is read so far says how much more)
-                    take = min(need - len(st.held), len(x) - i)
-                    st.held = np.concatenate((st.held, x[i:i + take]))
+        for a, end, new in frame_pieces(len(x), starts):
+            if new:
+                self._restart(st, pos0 + a)
+            i = a
+            while i < end:
+                if (self.framed and self.length and st.frame_left is not None and st.frame_left <= 0
+                        and (st.mode == "skip" or (st.mode == "header" and not len(st.held)))):
+                    self._restart(st, pos0 + i) # Framed: the next frame follows this one (once this one is read)
+                if st.mode == "header":
+                    need = self.need(st.held)
+                    if len(st.held) < need: # (a header whose fields size it: what is read so far says how much more)
+                        take = min(need - len(st.held), end - i)
+                        st.held = np.concatenate((st.held, x[i:i + take]))
+                        i += take
+                        self._used(st, take)
+                        if len(st.held) < need:
+                            break
+                        if len(st.held) < self.need(st.held): # (what it read says there is more)
+                            continue
+                    fields, ok = self.parse(st.held) # (now: the block may end with the header)
+                    hb = len(st.held)
+                    if not ok:
+                        est["crc_failed"] += 1
+                        emit(data.meta, self, None, fields, None, False, st.start)
+                        self._failed_header(data.meta, st, hb, n_out)
+                        st.mode = "skip"
+                        continue
+                    n = self.payload_bits(fields)
+                    fb = st.fb = self.frame_fcs(fields)
+                    if self.framed and self.length:
+                        n = min(n if n is not None else self.length, self.length - self.header_bits - self.fcs_bits)
+                    if failed is not None and failed[max(a, i - hb):min(end, i + (n or 0) + fb)].any():
+                        est["fec_failed"] += 1 # The code under it failed: its header passing its CRC proves nothing about the data
+                        emit(data.meta, self, None, fields, None, False, st.start)
+                        if not failed[max(a, i - hb):i].any():
+                            # Only the payload failed, perhaps for want of what this header says (a decoder before still at
+                            # another rate): said to the steps before (out None: nothing of it follows), a re-run decodes it
+                            publish(data.meta, self, {**fields, **({"bits": n} if n is not None else {})}, at=st.start + hb,
+                                    span=n, group=st.start)
+                            if n is not None:
+                                publish(data.meta, self, {"frame_bits": hb + n + fb}, at=st.start, span=hb + n + fb, group=st.start)
+                        self._failed_header(data.meta, st, hb, n_out)
+                        st.mode, st.left = ("drop" if n is not None else "skip"), (n or 0) + fb
+                        continue
+                    if (self.select and any(fields.get(k) != v for k, v in self.select.items())) \
+                            or (self.where is not None and not self._kept(fields)):
+                        est["skipped"] += 1 # Not one of the frames kept
+                        st.mode, st.left = ("drop" if n is not None else "skip"), (n or 0) + fb
+                        continue
+                    if not fb:
+                        est["frames"] += 1
+                    est["last"] = fields
+                    at = st.start + hb
+                    said = {**fields, **({"bits": n} if n is not None else {}), **({"ok": True} if "failed" in self.publishes else {})}
+                    publish(data.meta, self, said, at=at, out=n_out, span=n, group=st.start)
+                    st.said_at = (at, n) # (a free mask is published here when the FCS has said it)
+                    if n is not None: # (a payload ended by a unit: its frame's bits once it ends)
+                        publish(data.meta, self, {"frame_bits": hb + n + fb}, at=st.start, out=None, span=hb + n + fb, group=st.start)
+                    anchor(data.meta, self, at, n_out)
+                    st.mode, st.left, st.body, st.fields, st.part = "payload" if n is not None else "units", n, np.zeros(0, bool), fields, np.zeros(0, bool)
+                    if n == 0 and not fb: # A header that is the whole frame: done now, not when more bits come
+                        st.mode = "skip"
+                        self._emit(data.meta, st.fields, self._bytes_order(st.body), True if self.crc is not None else None, st.start,
+                                   st.held)
+                        self._after(data.meta, st, self._bytes_order(st.body), True, pos0 + i, n_out)
+                elif st.mode == "payload":
+                    take = min(st.left, end - i)
+                    chunk = self._white(x[i:i + take], len(st.body)) # (plain from here on)
+                    if not st.fb and self.blocks is None: # (with an FCS or blocks: held until they say the frame is good)
+                        part = np.concatenate((st.part, chunk)) if self.payload_lsb else chunk
+                        give = len(part)//8*8 if self.payload_lsb and st.left > take else len(part) # whole bytes, then the rest
+                        out.append(self._bytes_order(part[:give]))
+                        n_out += give
+                        st.part = part[give:]
+                    st.body = np.concatenate((st.body, chunk))
+                    i += take
+                    st.left -= take
+                    self._used(st, take)
+                    if st.left <= 0:
+                        st.mode = "skip" if not st.fb else "fcs"
+                        st.tail = np.zeros(0, bool)
+                        if not st.fb and self.blocks is not None:
+                            body, oks = self._unblock(st.body)
+                            good = all(oks) and self.payload_ok(st.fields, body)
+                            if good:
+                                out.append(body)
+                                n_out += len(body)
+                            else:
+                                est["fcs_failed"] += 1
+                            self._emit(data.meta, {**st.fields, "blocks_ok": oks}, body, bool(good), st.start, st.held, wire=st.body)
+                            self._after(data.meta, st, body, bool(good), pos0 + i, n_out)
+                        elif not st.fb:
+                            body = self._bytes_order(st.body)
+                            good = self.payload_ok(st.fields, body)
+                            self._emit(data.meta, st.fields, body, good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
+                            self._after(data.meta, st, body, good, pos0 + i, n_out)
+                elif st.mode == "units": # A payload ended by a unit: one unit at a time
+                    u = self.until
+                    take = min(u.unit - len(st.part), end - i)
+                    st.part = np.concatenate((st.part, x[i:i + take]))
                     i += take
                     self._used(st, take)
-                    if len(st.held) < need:
+                    if len(st.part) < u.unit:
                         break
-                    if len(st.held) < self.need(st.held): # (what it read says there is more)
+                    st.body, st.part = np.concatenate((st.body, st.part)), np.zeros(0, bool)
+                    unit = self._bytes_order(st.body[-u.unit:])
+                    if u.parity and not self._parity_ok(unit):
+                        est["parity_failed"] += 1 # (units: the FCS says whether the frame is good)
+                    if not self._ends(self._unit_value(unit)) and len(st.body) < u.max*u.unit:
                         continue
-                fields, ok = self.parse(st.held) # (now: the block may end with the header)
-                hb = len(st.held)
-                if not ok:
-                    est["crc_failed"] += 1
-                    emit(data.meta, self, None, fields, None, False, st.start)
-                    self._failed_header(data.meta, st, hb, n_out)
-                    st.mode = "skip"
-                    continue
-                n = self.payload_bits(fields)
-                fb = st.fb = self.frame_fcs(fields)
-                if self.framed and self.length:
-                    n = min(n if n is not None else self.length, self.length - self.header_bits - self.fcs_bits)
-                if failed is not None and failed[max(0, i - hb):i + (n or 0) + fb].any():
-                    est["fec_failed"] += 1 # The code under it failed: its header passing its CRC proves nothing about the data
-                    emit(data.meta, self, None, fields, None, False, st.start)
-                    if not failed[max(0, i - hb):i].any():
-                        # Only the payload failed, perhaps for want of what this header says (a decoder before still at
-                        # another rate): said to the steps before (out None: nothing of it follows), a re-run decodes it
-                        publish(data.meta, self, {**fields, **({"bits": n} if n is not None else {})}, at=st.start + hb,
-                                span=n, group=st.start)
-                        if n is not None:
-                            publish(data.meta, self, {"frame_bits": hb + n + fb}, at=st.start, span=hb + n + fb, group=st.start)
-                    self._failed_header(data.meta, st, hb, n_out)
-                    st.mode, st.left = ("drop" if n is not None else "skip"), (n or 0) + fb
-                    continue
-                if (self.select and any(fields.get(k) != v for k, v in self.select.items())) \
-                        or (self.where is not None and not self._kept(fields)):
-                    est["skipped"] += 1 # Not one of the frames kept
-                    st.mode, st.left = ("drop" if n is not None else "skip"), (n or 0) + fb
-                    continue
-                if not fb:
-                    est["frames"] += 1
-                est["last"] = fields
-                at = st.start + hb
-                said = {**fields, **({"bits": n} if n is not None else {}), **({"ok": True} if "failed" in self.publishes else {})}
-                publish(data.meta, self, said, at=at, out=n_out, span=n, group=st.start)
-                st.said_at = (at, n) # (a free mask is published here when the FCS has said it)
-                if n is not None: # (a payload ended by a unit: its frame's bits once it ends)
-                    publish(data.meta, self, {"frame_bits": hb + n + fb}, at=st.start, out=None, span=hb + n + fb, group=st.start)
-                anchor(data.meta, self, at, n_out)
-                st.mode, st.left, st.body, st.fields, st.part = "payload" if n is not None else "units", n, np.zeros(0, bool), fields, np.zeros(0, bool)
-                if n == 0 and not fb: # A header that is the whole frame: done now, not when more bits come
-                    st.mode = "skip"
-                    self._emit(data.meta, st.fields, self._bytes_order(st.body), True if self.crc is not None else None, st.start,
-                               st.held)
-                    self._after(data.meta, st, self._bytes_order(st.body), True, pos0 + i, n_out)
-            elif st.mode == "payload":
-                take = min(st.left, len(x) - i)
-                chunk = self._white(x[i:i + take], len(st.body)) # (plain from here on)
-                if not st.fb and self.blocks is None: # (with an FCS or blocks: held until they say the frame is good)
-                    part = np.concatenate((st.part, chunk)) if self.payload_lsb else chunk
-                    give = len(part)//8*8 if self.payload_lsb and st.left > take else len(part) # whole bytes, then the rest
-                    out.append(self._bytes_order(part[:give]))
-                    n_out += give
-                    st.part = part[give:]
-                st.body = np.concatenate((st.body, chunk))
-                i += take
-                st.left -= take
-                self._used(st, take)
-                if st.left <= 0:
-                    st.mode = "skip" if not st.fb else "fcs"
-                    st.tail = np.zeros(0, bool)
-                    if not st.fb and self.blocks is not None:
-                        body, oks = self._unblock(st.body)
-                        good = all(oks) and self.payload_ok(st.fields, body)
-                        if good:
-                            out.append(body)
-                            n_out += len(body)
-                        else:
-                            est["fcs_failed"] += 1
-                        self._emit(data.meta, {**st.fields, "blocks_ok": oks}, body, bool(good), st.start, st.held, wire=st.body)
-                        self._after(data.meta, st, body, bool(good), pos0 + i, n_out)
-                    elif not st.fb:
+                    whole = len(st.held) + len(st.body) + st.fb
+                    publish(data.meta, self, {"frame_bits": whole}, at=st.start, out=None, span=whole, group=st.start)
+                    st.mode, st.tail = ("fcs" if st.fb else "skip"), np.zeros(0, bool)
+                    if not st.fb:
                         body = self._bytes_order(st.body)
                         good = self.payload_ok(st.fields, body)
+                        out.append(self._plain(body))
+                        n_out += len(body)
                         self._emit(data.meta, st.fields, body, good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
                         self._after(data.meta, st, body, good, pos0 + i, n_out)
-            elif st.mode == "units": # A payload ended by a unit: one unit at a time
-                u = self.until
-                take = min(u.unit - len(st.part), len(x) - i)
-                st.part = np.concatenate((st.part, x[i:i + take]))
-                i += take
-                self._used(st, take)
-                if len(st.part) < u.unit:
-                    break
-                st.body, st.part = np.concatenate((st.body, st.part)), np.zeros(0, bool)
-                unit = self._bytes_order(st.body[-u.unit:])
-                if u.parity and not self._parity_ok(unit):
-                    est["parity_failed"] += 1 # (units: the FCS says whether the frame is good)
-                if not self._ends(self._unit_value(unit)) and len(st.body) < u.max*u.unit:
-                    continue
-                whole = len(st.held) + len(st.body) + st.fb
-                publish(data.meta, self, {"frame_bits": whole}, at=st.start, out=None, span=whole, group=st.start)
-                st.mode, st.tail = ("fcs" if st.fb else "skip"), np.zeros(0, bool)
-                if not st.fb:
-                    body = self._bytes_order(st.body)
-                    good = self.payload_ok(st.fields, body)
-                    out.append(self._plain(body))
-                    n_out += len(body)
-                    self._emit(data.meta, st.fields, body, good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
-                    self._after(data.meta, st, body, good, pos0 + i, n_out)
-            elif st.mode == "fcs": # The frame check sequence over header and payload
-                take = min(st.fb - len(st.tail), len(x) - i)
-                st.tail = np.concatenate((st.tail, x[i:i + take]))
-                i += take
-                self._used(st, take)
-                if len(st.tail) < st.fb:
-                    break
-                covered = np.concatenate((st.held, st.body)) if self.fcs_header else st.body[self.fcs_skip:]
-                if self.fcs_free is not None: # (the mask is a field: the check says nothing but where `valid` holds)
-                    mask = np.asarray(self.fcs.field(covered), bool) ^ st.tail
-                    st.fields[self.fcs_free] = int("".join("1" if b else "0" for b in mask), 2)
-                    if getattr(st, "said_at", None) is not None:
-                        at, n = st.said_at
-                        publish(data.meta, self, {self.fcs_free: st.fields[self.fcs_free]}, at=at, out=n_out, span=n, group=st.start)
-                    good = self.fcs_valid is None or bool(_config.evaluate(
-                        self.fcs_valid, {**self.fcs_with, **{k: v for k, v in st.fields.items() if not isinstance(v, (list, dict))}},
-                        f"header {self.name}"))
-                else:
-                    good = np.array_equal(self._masked(self.fcs.field(covered)), st.tail)
-                body = self._bytes_order(st.body) # (the FCS is over the bits as sent)
-                good = good and self.payload_ok(st.fields, body)
-                if good:
-                    out.append(self._plain(body))
-                    n_out += len(body)
-                    est["frames"] += 1
-                else:
-                    est["fcs_failed"] += 1
-                self._emit(data.meta, st.fields, body, bool(good), st.start, st.held, st.tail)
-                self._after(data.meta, st, body, bool(good), pos0 + i, n_out)
-                st.mode = "skip"
-            elif st.mode == "drop": # A failed frame's payload: used up, not given out
-                take = min(st.left, len(x) - i)
-                i += take
-                st.left -= take
-                self._used(st, take)
-                if st.left <= 0:
+                elif st.mode == "fcs": # The frame check sequence over header and payload
+                    take = min(st.fb - len(st.tail), end - i)
+                    st.tail = np.concatenate((st.tail, x[i:i + take]))
+                    i += take
+                    self._used(st, take)
+                    if len(st.tail) < st.fb:
+                        break
+                    covered = np.concatenate((st.held, st.body)) if self.fcs_header else st.body[self.fcs_skip:]
+                    if self.fcs_free is not None: # (the mask is a field: the check says nothing but where `valid` holds)
+                        mask = np.asarray(self.fcs.field(covered), bool) ^ st.tail
+                        st.fields[self.fcs_free] = int("".join("1" if b else "0" for b in mask), 2)
+                        if getattr(st, "said_at", None) is not None:
+                            at, n = st.said_at
+                            publish(data.meta, self, {self.fcs_free: st.fields[self.fcs_free]}, at=at, out=n_out, span=n, group=st.start)
+                        good = self.fcs_valid is None or bool(_config.evaluate(
+                            self.fcs_valid, {**self.fcs_with, **{k: v for k, v in st.fields.items() if not isinstance(v, (list, dict))}},
+                            f"header {self.name}"))
+                    else:
+                        good = np.array_equal(self._masked(self.fcs.field(covered)), st.tail)
+                    body = self._bytes_order(st.body) # (the FCS is over the bits as sent)
+                    good = good and self.payload_ok(st.fields, body)
+                    if good:
+                        out.append(self._plain(body))
+                        n_out += len(body)
+                        est["frames"] += 1
+                    else:
+                        est["fcs_failed"] += 1
+                    self._emit(data.meta, st.fields, body, bool(good), st.start, st.held, st.tail)
+                    self._after(data.meta, st, body, bool(good), pos0 + i, n_out)
                     st.mode = "skip"
-            else: # Skip to the next frame
-                take = len(x) - i if st.frame_left is None else min(len(x) - i, max(st.frame_left, 0))
-                i += take
-                self._used(st, take)
-                if st.frame_left is None:
-                    break
+                elif st.mode == "drop": # A failed frame's payload: used up, not given out
+                    take = min(st.left, end - i)
+                    i += take
+                    st.left -= take
+                    self._used(st, take)
+                    if st.left <= 0:
+                        st.mode = "skip"
+                else: # Skip to the next frame
+                    take = end - i if st.frame_left is None else min(end - i, max(st.frame_left, 0))
+                    i += take
+                    self._used(st, take)
+                    if st.frame_left is None:
+                        break
         y = np.concatenate(out) if out else np.zeros(0, bool)
         return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.PACKETS)
 
