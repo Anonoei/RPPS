@@ -4,10 +4,10 @@
     X = fft(x)                      # as np.fft.fft(x, n=None, axis=-1, norm=None, out=None), and ifft as np.fft.ifft
     fft(y, out=X)                   # into an array held between calls
 
-The kernel (rpps._native) takes a power of two points, SHORTEST or more, along any axis, in the precision of x: single
-stays single, anything else is double. It spreads each transform over eight SIMD lanes and the transforms over threads:
-several times numpy's rate. A transform's result doesn't depend on how many come at once, or on the CPU's vector level.
-Other lengths are numpy's. rpps calls these, not np.fft's.
+The kernel (rpps._native: pysdrlib's FFT) takes 8 M points, M of no prime factors but 2, 3 and 5 (64, 96, 120, 8192, 8640...),
+along any axis, in the precision of x: single stays single, anything else is double. It spreads each transform over eight
+SIMD lanes and the transforms over threads: several times numpy's rate. A transform's result doesn't depend on how many
+come at once, or on the CPU's vector level. Other lengths are numpy's. rpps calls these, not np.fft's.
 
 `out`: the result's array, of its exact shape and dtype. For a large batch transformed again and again it saves the
 memory of a new result being mapped each call (on Windows a large part of the time)."""
@@ -15,13 +15,12 @@ import numpy as np
 
 from .. import _accel
 
-SHORTEST = 64 # The kernel's: eight lanes of eight
 _SINGLE = (np.float32, np.complex64)
 _DOUBLE = (np.float64, np.complex128, np.int64, np.int32, np.int16, np.int8, np.uint8, np.bool_)
 
 def kernel_takes(n):
     """Whether transforms of n points run on the kernel"""
-    return _accel.native is not None and n >= SHORTEST and not n & (n - 1)
+    return _accel.native is not None and _accel.native.fft_fits(n)
 
 def _fits(out, shape, dtype):
     if out.shape != shape or out.dtype != dtype:

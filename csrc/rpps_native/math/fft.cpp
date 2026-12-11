@@ -1,8 +1,10 @@
-// FFTs of rows, single or double precision (rpps.math.fft): each row in eight SIMD lanes (simd/loops.inl fft_lanes), rows on several
-// threads
+// FFTs of rows, single or double precision (rpps.math.fft): pysdrlib's kernel (pysdrlib/fft/fft.hpp, built twice: simd/fft_generic.cpp and
+// simd/fft_avx2.cpp), rows on several threads
 #include "core/common.hpp"
 #include "core/parallel.hpp"
-#include "simd/dispatch.hpp"
+#include "simd/cpu.hpp"
+
+#include "pysdrlib/fft/fft.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,30 +19,21 @@ namespace rpps::fft {
 
 namespace {
 
-// The twiddles of a length, made once
-template <class T> struct Plan {
-    std::vector<T> tw, join;
-    explicit Plan(long long n) {
-        const long long M = n/8;
-        const double turn = -6.283185307179586;
-        for (long long m = M; m > 8; m /= 4)
-            for (long long p = 0; p < m/4; p++)
-                for (int k = 1; k <= 3; k++) {
-                    const double a = turn*static_cast<double>(k*p)/static_cast<double>(m);
-                    tw.push_back(static_cast<T>(std::cos(a)));
-                    tw.push_back(static_cast<T>(std::sin(a)));
-                }
-        join.resize(14*M);
-        T *j = join.data();
-        for (long long k = 0; k < M; k += 8)
-            for (long long l = 1; l < 8; l++, j += 16)
-                for (int v = 0; v < 8; v++) {
-                    const double a = turn*static_cast<double>(l*(k + v))/static_cast<double>(n);
-                    j[v] = static_cast<T>(std::cos(a));
-                    j[8 + v] = static_cast<T>(std::sin(a));
-                }
-    }
-};
+// The kernel of the build this CPU runs (RPPS_SIMD caps it, as for the hot loops)
+const pysdrlib::fft::Kernels &kernels() {
+#ifdef RPPS_X86
+    if (simd_level() >= Simd::avx2) return pysdrlib::fft::kernels_avx2;
+#endif
+    return pysdrlib::fft::kernels_generic;
+}
+
+template <class T> const T *flat(const std::complex<T> *x) { return reinterpret_cast<const T *>(x); }
+template <class T> T *flat(std::complex<T> *x) { return reinterpret_cast<T *>(x); }
+
+// One transform: the inverse is scaled 1/n, as numpy's
+template <class T> void run(const pysdrlib::fft::Plan<T> &plan, const std::complex<T> *x, bool inverse, T *work, std::complex<T> *out) {
+    pysdrlib::fft::transform(kernels(), plan, flat(x), inverse, inverse ? static_cast<T>(1.0/plan.size()) : T(1), work, flat(out));
+}
 
 // This thread's scratch of at least `size` numbers, from a cache line's start
 template <class T> T *scratch(long long size) {
@@ -50,12 +43,12 @@ template <class T> T *scratch(long long size) {
     return work.data() + ((64 - at % 64) % 64)/sizeof(T);
 }
 
-template <class T> std::shared_ptr<const Plan<T>> plan(long long n) {
+template <class T> std::shared_ptr<const pysdrlib::fft::Plan<T>> plan(long long n) {
     static std::mutex lock;
-    static std::map<long long, std::shared_ptr<const Plan<T>>> made; // (a dozen lengths at most: powers of two)
+    static std::map<long long, std::shared_ptr<const pysdrlib::fft::Plan<T>>> made; // (a few dozen lengths at most)
     std::lock_guard<std::mutex> g(lock);
     auto &p = made[n];
-    if (!p) p = std::make_shared<const Plan<T>>(n);
+    if (!p) p = std::make_shared<const pysdrlib::fft::Plan<T>>(n);
     return p;
 }
 
@@ -83,7 +76,7 @@ template <class T>
 py::array_t<std::complex<T>> fft_rows(carray<std::complex<T>> x_a, bool inverse, int threads, py::object out_o) {
     if (x_a.ndim() != 2) throw std::invalid_argument("fft_rows: x of (rows, n)");
     const long long rows = x_a.shape(0), n = x_a.shape(1);
-    if (n < 64 || (n & (n - 1))) throw std::invalid_argument("fft_rows: n a power of two, 64 or more");
+    if (!pysdrlib::fft::fits(n)) throw std::invalid_argument("fft_rows: n 8 times a number of no prime factors but 2, 3 and 5");
     auto out = into<T>(out_o, rows, n);
     std::complex<T> *o = out.mutable_data();
     const std::complex<T> *x = x_a.data();
@@ -94,7 +87,7 @@ py::array_t<std::complex<T>> fft_rows(carray<std::complex<T>> x_a, bool inverse,
         parallel_chunks(rows, std::max(1LL, (1LL << 16)/n), fft_threads(rows, n, threads), [&](long long a, long long b) {
             T *work = scratch<T>(4*n);
             for (long long r = a; r < b; r++)
-                fft_lanes(x + r*n, n, p->tw.data(), p->join.data(), inverse, work, o + r*n);
+                run(*p, x + r*n, inverse, work, o + r*n);
         });
     }
     return out;
@@ -102,7 +95,7 @@ py::array_t<std::complex<T>> fft_rows(carray<std::complex<T>> x_a, bool inverse,
 
 // fft_rows of the hops of x: row r is x[r hop .. r hop + n), read where it lies
 py::array_t<cf32> fft_hops(carray<cf32> x_a, long long n, long long hop, long long rows, int threads, py::object out_o) {
-    if (n < 64 || (n & (n - 1))) throw std::invalid_argument("fft_hops: n a power of two, 64 or more");
+    if (!pysdrlib::fft::fits(n)) throw std::invalid_argument("fft_hops: n 8 times a number of no prime factors but 2, 3 and 5");
     if (rows < 0 || hop < 1 || (rows && (rows - 1)*hop + n > x_a.size())) throw std::invalid_argument("fft_hops: hops outside the signal");
     auto out = into<float>(out_o, rows, n);
     cf32 *o = out.mutable_data();
@@ -113,7 +106,7 @@ py::array_t<cf32> fft_hops(carray<cf32> x_a, long long n, long long hop, long lo
         parallel_chunks(rows, std::max(1LL, (1LL << 16)/n), fft_threads(rows, n, threads), [&](long long a, long long b) {
             float *work = scratch<float>(4*n);
             for (long long r = a; r < b; r++)
-                fft_lanes(x + r*hop, n, p->tw.data(), p->join.data(), false, work, o + r*n);
+                run(*p, x + r*hop, false, work, o + r*n);
         });
     }
     return out;
@@ -125,7 +118,7 @@ py::array_t<cf32> ifft_bins(carray<cf32> X_a, carray<std::int64_t> bins_a, carra
                             carray<cf32> ramp_a, carray<cf32> turn_a, int threads, py::object out_o) {
     if (X_a.ndim() != 2) throw std::invalid_argument("ifft_bins: X of (rows, n)");
     const long long rows = X_a.shape(0), n = X_a.shape(1), m = bins_a.size(), keep = ramp_a.size();
-    if (m < 64 || (m & (m - 1)) || mask_a.size() != m || turn_a.size() != rows || first < 0 || first + keep > m)
+    if (!pysdrlib::fft::fits(m) || mask_a.size() != m || turn_a.size() != rows || first < 0 || first + keep > m)
         throw std::invalid_argument("ifft_bins: bad bins, mask, ramp or turn");
     const std::int64_t *bins = bins_a.data();
     for (long long j = 0; j < m; j++)
@@ -143,7 +136,7 @@ py::array_t<cf32> ifft_bins(carray<cf32> X_a, carray<std::int64_t> bins_a, carra
             if (static_cast<long long>(in.size()) < m) { in.resize(m); y.resize(m); }
             for (long long r = a; r < b; r++) {
                 for (long long j = 0; j < m; j++) in[j] = X[r*n + bins[j]]*mask[j];
-                fft_lanes(in.data(), m, p->tw.data(), p->join.data(), true, work, y.data());
+                run(*p, in.data(), true, work, y.data());
                 const float tr = turn[r].real(), ti = turn[r].imag();
                 for (long long j = 0; j < keep; j++) {
                     const float cr = ramp[j].real()*tr - ramp[j].imag()*ti, ci = ramp[j].real()*ti + ramp[j].imag()*tr;
@@ -159,7 +152,8 @@ py::array_t<cf32> ifft_bins(carray<cf32> X_a, carray<std::int64_t> bins_a, carra
 } // namespace
 
 void bind(py::module_ &m) {
-    m.def("fft_rows", &fft_rows<float>, "fft_rows(x complex64 (rows, n = 2^k >= 64), inverse, threads, out) -> each row's transform (inverse: scaled 1/n),"
+    m.def("fft_fits", &pysdrlib::fft::fits, "fft_fits(n): whether the kernel transforms n points", py::arg("n"));
+    m.def("fft_rows", &fft_rows<float>, "fft_rows(x complex64 (rows, n = 8 x 2^a 3^b 5^c), inverse, threads, out) -> each row's transform (inverse: scaled 1/n),"
           " in `out` (rows, n; not x) when given",
           py::arg("x"), py::arg("inverse") = false, py::arg("threads") = 0, py::arg("out") = py::none());
     m.def("fft_rows_d", &fft_rows<double>, "fft_rows in double precision (complex128)", py::arg("x"), py::arg("inverse") = false,

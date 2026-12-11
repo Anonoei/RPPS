@@ -11,6 +11,13 @@ what to use instead.
 - `header/ieee80211b_plcp`: the payload is the PSDU less its FCS. Transmitting appends the CRC-32 (LENGTH counts it);
   receiving takes it off and drops frames that fail.
 
+### FFT
+
+- `rpps.math.fft` runs on pysdrlib's FFT in place of its own kernel (bit-identical on the powers of two it had, and as
+  fast). It takes every length 8 M, M of no prime factors but 2, 3 and 5 (24, 96, 120, 8640...), where it used
+  powers of two from 64 and numpy for the rest: single precision at those lengths is 4 to 6 times numpy's rate.
+  pysdrlib is now a build requirement. `rpps.math.fft.SHORTEST` is gone; `kernel_takes(n)` says what runs on the kernel.
+
 ### 802.11 on real air
 
 - Fixed: `ieee80211b/long` could take the carrier from a side line of the chips' 4th power (every 250 kHz, from an echo

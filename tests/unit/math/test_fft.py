@@ -5,7 +5,7 @@ import pytest
 from rpps.math import fft
 
 @pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
-@pytest.mark.parametrize("n", [1, 8, 64, 128, 256, 512, 4096, 8192, 32768])
+@pytest.mark.parametrize("n", [1, 8, 24, 64, 96, 120, 128, 256, 512, 960, 4096, 8192, 8640, 15000, 32768])
 @pytest.mark.parametrize("rows", [1, 3, 19])
 @pytest.mark.parametrize("name", ["fft", "ifft"])
 def test_as_numpy(n, rows, name, dtype):
@@ -107,3 +107,20 @@ def test_fast_length_is_the_longest_2_3_5_smooth_up_to_n():
         m = fast_length(n)
         assert m <= n and smooth(m) and not any(smooth(k) for k in range(m + 1, n + 1)), n
     assert fast_length(0) == 0
+
+
+@pytest.mark.parametrize("n,native", [(7, False), (8, True), (56, False), (96, True), (100, False), (120, True), (8640, True), (8*7*7, False)])
+def test_the_kernel_takes_8_times_2_3_5_smooth_lengths(n, native):
+    assert fft.kernel_takes(n) == native
+
+
+@pytest.mark.parametrize("n,hop", [(96, 72), (120, 90), (960, 700)])
+def test_fft_hops_and_ifft_bins_take_lengths_of_3_and_5(rng, n, hop):
+    cplx = lambda *shape: (rng.normal(size=shape) + 1j*rng.normal(size=shape)).astype(np.complex64)
+    x, m = cplx(n*6), 96
+    want = np.stack([x[r*hop:r*hop + n] for r in range(4)])
+    np.testing.assert_allclose(fft.fft_hops(x, n, hop, 4), np.fft.fft(want), atol=1e-3)
+    X, ramp, turn = cplx(4, n), cplx(m//2), cplx(4)
+    bins, mask = rng.integers(0, n, m), rng.random(m).astype(np.float32)
+    ref = np.fft.ifft(X[:, bins]*mask, axis=-1)[:, 5:5 + m//2]*ramp[None, :]*turn[:, None]
+    np.testing.assert_allclose(fft.ifft_bins(X, bins, mask, 5, ramp, turn), ref, atol=1e-4*np.max(np.abs(ref)))

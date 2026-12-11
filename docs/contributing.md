@@ -176,7 +176,8 @@ Stages look `rpps._accel.native` up when they run, so tests can switch it off.
 `namespace rpps::<name>` with its functions in an anonymous namespace and a `bind(m)`.
 
 **Compile units.** pybind11's headers cost seconds in every file compiled, so `setup.py` compiles `units/*.cpp`, each
-including several kernel files, plus the two builds of the hot loops.
+including several kernel files, plus the two builds of the hot loops and of pysdrlib's FFT (`simd/fft_*.cpp`, which
+include its header from `pysdrlib.get_include()`: pysdrlib is a build requirement).
 
 **Vector paths** (`simd/`). A kernel with an AVX2, AVX-512 or GFNI path marks it `RPPS_TARGET`, picks it by
 `simd_level()` (`cpu.hpp`) and keeps a portable loop, which is all `CPPFLAGS=-DRPPS_NO_SIMD` builds. Loops several
