@@ -34,6 +34,7 @@ what to use instead.
 
 #### Library and config
 - `rpps.math.fft.SHORTEST` is gone: `rpps.math.fft.kernel_takes(n)`.
+- `out=` of `rpps.math.fft.fft`, `ifft` and `rfft` must be a writable C-order array (a strided one raises).
 - `settings.receive.BANK_D`, `BANK_WIDTH`, `BANK_N` are gone: `SPACING`.
 - `rp.profile.settings.runner.LOG`, `ANCHORS` and `KEYS` default to 8192 (were 65536, 65536, 16384): a receiver of
   many short frames holds far less on a long run.
@@ -151,7 +152,8 @@ what to use instead.
 - DVB-S (now `timing: mat`), 802.11b, BPSK/QPSK demapping, alignment search and FFTs are faster.
 - Many-frame profiles (`adsb/mode_s`, `dme`, `acars/vhf`, `p25/tsdu`) and burst branch profiles are faster.
 - Identify and survey are several times faster in places (CRC search, `FrameSync`, DVB-S2, symbol rates).
-- `rpps.math.fft` runs on pysdrlib's FFT (more lengths); pysdrlib is now needed to build.
+- `rpps.math.fft` calls `pysdrlib.fft` (more lengths), with its threads bounded at `RPPS_THREADS` and its vector level at
+  `RPPS_SIMD`; pysdrlib is now needed to build.
 
 #### Receivers and profiles
 - `ieee80211b` checks the PSDU's CRC-32: only frames that pass are given out. The monitor tries Wi-Fi's channels.

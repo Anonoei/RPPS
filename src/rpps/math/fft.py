@@ -1,67 +1,40 @@
-"""FFTs: np.fft.fft and np.fft.ifft with a kernel behind them
+"""FFTs: np.fft's, on pysdrlib's kernel where it takes the length
 
     from rpps.math.fft import fft, ifft, rfft
     X = fft(x)                      # as np.fft.fft(x, n=None, axis=-1, norm=None, out=None), and ifft as np.fft.ifft
     fft(y, out=X)                   # into an array held between calls
 
-The kernel (rpps._native: pysdrlib's FFT) takes 8 M points, M of no prime factors but 2, 3 and 5 (64, 96, 120, 8192, 8640...),
-along any axis, in the precision of x: single stays single, anything else is double. `rfft` takes 16 M points of real
-samples, in half the time of the complex transform. It spreads each transform over eight SIMD lanes and the transforms
-over threads: several times numpy's rate. A transform's result doesn't depend on how many come at once, or on the CPU's
-vector level. Other lengths are numpy's. rpps calls these, not np.fft's.
+These are `pysdrlib.fft`'s (its kernel, its plans, its threads; its docstring says what lengths it takes), with the
+threads bounded at RPPS_THREADS and the vector level at RPPS_SIMD, and numpy's where the kernel isn't there
+(RPPS_NO_NATIVE). rpps calls these, not np.fft's.
 
-`out`: the result's array, of its exact shape and dtype. For a large batch transformed again and again it saves the
-memory of a new result being mapped each call (on Windows a large part of the time)."""
+`fft_hops` and `ifft_bins` are RPPS's own kernels (rpps._native), on the same transform."""
+import os
+
 import numpy as np
+from pysdrlib import fft as _fft
 
-from .. import _accel
+from .. import _accel, _env
 
-_SINGLE = (np.float32, np.complex64)
-_DOUBLE = (np.float64, np.complex128, np.int64, np.int32, np.int16, np.int8, np.uint8, np.bool_)
+_SET = None # the (threads, vector level) pysdrlib.fft was given
+
+def _follow():
+    """Bound pysdrlib.fft's threads at RPPS_THREADS (else the CPUs) and its vector level at RPPS_SIMD, as the kernels of
+    rpps._native are, when those changed"""
+    global _SET
+    now = (_env.get("RPPS_THREADS"), _env.get("RPPS_SIMD"))
+    if now != _SET:
+        _SET = now
+        _fft.set_threads(max(1, int(now[0] or 0) or os.cpu_count() or 1))
+        _fft.set_simd(now[1] or None)
 
 def kernel_takes(n):
     """Whether transforms of n points run on the kernel"""
     return _accel.native is not None and _accel.native.fft_fits(n)
 
 def _fits(out, shape, dtype):
-    if out.shape != shape or out.dtype != dtype:
-        raise ValueError(f"fft: out must be {dtype} of shape {shape}, not {out.dtype} of {out.shape}")
-
-def _transform(a, n, axis, norm, inverse, out):
-    x = np.asarray(a)
-    t = x.dtype.type
-    if x.ndim and x.size and (t in _SINGLE or t in _DOUBLE):
-        length = x.shape[axis] if n is None else n
-        if kernel_takes(length) and norm in (None, "backward", "ortho", "forward"):
-            run = _accel.native.fft_rows if t in _SINGLE else _accel.native.fft_rows_d
-            if axis != -1 and axis != x.ndim - 1:
-                x = np.moveaxis(x, axis, -1)
-            if x.shape[-1] != length: # (cut, or zeros after it)
-                y = np.zeros(x.shape[:-1] + (length,), x.dtype)
-                y[..., :min(length, x.shape[-1])] = x[..., :length]
-                x = y
-            dtype = np.dtype(np.complex64 if t in _SINGLE else np.complex128)
-            x = np.ascontiguousarray(x, dtype)
-            last = axis == -1 or axis == x.ndim - 1
-            direct = None # (the kernel writes into `out` itself where it can)
-            if out is not None:
-                _fits(out, x.shape if last else np.moveaxis(x, -1, axis).shape, dtype)
-                if last and out.flags.c_contiguous and out.flags.writeable:
-                    direct = out.reshape(-1, length)
-                    if np.shares_memory(out, x):
-                        x = x.copy()
-            y = run(x.reshape(-1, length), inverse, out=direct).reshape(x.shape)
-            if norm in ("ortho", "forward"): # (the kernel's is "backward": 1/n on the way back)
-                scale = np.sqrt(length) if norm == "ortho" else length
-                y *= y.real.dtype.type(scale if inverse else 1/scale)
-            if direct is not None:
-                return out
-            y = y if last else np.moveaxis(y, -1, axis)
-            if out is None:
-                return y
-            out[...] = y
-            return out
-    return _given((np.fft.ifft if inverse else np.fft.fft)(a, n, axis, norm), out)
+    if out.shape != shape or out.dtype != dtype or not (out.flags.c_contiguous and out.flags.writeable):
+        raise ValueError(f"fft: out must be a writable C-order {dtype} array of shape {shape}, not {out.dtype} of {out.shape}")
 
 def fast_length(n):
     """The longest length up to n whose only prime factors are 2, 3 and 5: numpy transforms it several times faster than
@@ -88,50 +61,23 @@ def autocorrelation(x, lags):
     n = 1 << (len(x) + lags - 1).bit_length() if lags else 1
     return np.fft.irfft(np.abs(rfft(x, n))**2, n)[:lags]
 
+def _run(name, a, n, axis, norm, out):
+    if _accel.native is None: # (the Python loops: numpy's)
+        return _given(getattr(np.fft, name)(a, n, axis, norm), out)
+    _follow()
+    return getattr(_fft, name)(a, n, axis, norm, out)
+
 def fft(a, n=None, axis=-1, norm=None, out=None):
     """np.fft.fft"""
-    return _transform(a, n, axis, norm, False, out)
+    return _run("fft", a, n, axis, norm, out)
 
 def ifft(a, n=None, axis=-1, norm=None, out=None):
     """np.fft.ifft"""
-    return _transform(a, n, axis, norm, True, out)
+    return _run("ifft", a, n, axis, norm, out)
 
 def rfft(a, n=None, axis=-1, norm=None, out=None):
-    """np.fft.rfft: the bins from 0 Hz to half the sample rate of real a, n // 2 + 1 of them. The kernel takes n of 16 M, M of
-    no prime factors but 2, 3 and 5 (half the work of fft of the same samples); complex a, and other lengths, are numpy's"""
-    x = np.asarray(a)
-    t = x.dtype.type
-    if x.ndim and x.size and (t is np.float32 or t in _DOUBLE and not x.dtype.kind == "c") and norm in (None, "backward", "ortho", "forward"):
-        length = x.shape[axis] if n is None else n
-        if _accel.native is not None and _accel.native.rfft_fits(length):
-            single = t is np.float32
-            if axis != -1 and axis != x.ndim - 1:
-                x = np.moveaxis(x, axis, -1)
-            if x.shape[-1] != length: # (cut, or zeros after it)
-                y = np.zeros(x.shape[:-1] + (length,), x.dtype)
-                y[..., :min(length, x.shape[-1])] = x[..., :length]
-                x = y
-            x = np.ascontiguousarray(x, np.float32 if single else np.float64)
-            last = axis == -1 or axis == x.ndim - 1
-            bins = length//2 + 1
-            dtype = np.dtype(np.complex64 if single else np.complex128)
-            direct = None
-            if out is not None:
-                _fits(out, x.shape[:-1] + (bins,) if last else np.moveaxis(np.empty(x.shape[:-1] + (bins,), bool), -1, axis).shape, dtype)
-                if last and out.flags.c_contiguous and out.flags.writeable:
-                    direct = out.reshape(-1, bins)
-            run = _accel.native.rfft_rows if single else _accel.native.rfft_rows_d
-            y = run(x.reshape(-1, length), out=direct).reshape(x.shape[:-1] + (bins,))
-            if norm in ("ortho", "forward"): # (the kernel's is "backward": none on the way out)
-                y *= y.real.dtype.type(1/np.sqrt(length) if norm == "ortho" else 1/length)
-            if direct is not None:
-                return out
-            y = y if last else np.moveaxis(y, -1, axis)
-            if out is None:
-                return y
-            out[...] = y
-            return out
-    return _given(np.fft.rfft(a, n, axis, norm), out)
+    """np.fft.rfft: the bins from 0 Hz to half the sample rate of real a, n // 2 + 1 of them"""
+    return _run("rfft", a, n, axis, norm, out)
 
 def _given(y, out):
     """y, or `out` holding it"""

@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 
+from rpps import _accel
 from rpps.math import fft
 
 @pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
@@ -38,7 +39,7 @@ def test_what_numpy_refuses_is_refused():
 
 
 @pytest.mark.parametrize("n,hop,rows", [(64, 48, 1), (512, 384, 7), (96, 80, 3), (256, 192, 0)])
-def test_fft_hops_is_fft_rows_of_the_hops(rng, n, hop, rows):
+def test_fft_hops_is_fft_of_the_hops(rng, n, hop, rows):
     x = (rng.normal(size=1000*4) + 1j*rng.normal(size=1000*4)).astype(np.complex64)
     want = np.stack([x[r*hop:r*hop + n] for r in range(rows)]) if rows else np.zeros((0, n), np.complex64)
     np.testing.assert_allclose(fft.fft_hops(x, n, hop, rows), fft.fft(want) if rows else want, atol=1e-3)
@@ -70,8 +71,8 @@ def test_out_takes_the_result(dtype, shape, axis, norm):
         f(over, axis=axis, norm=norm, out=over)
         np.testing.assert_array_equal(over, want)
         strided = np.empty(want.shape[:-1] + (2*want.shape[-1],), want.dtype)[..., ::2]
-        f(x, axis=axis, norm=norm, out=strided)
-        np.testing.assert_array_equal(strided, want)
+        with pytest.raises(ValueError): # (a held array is written in place: C order, or refused)
+            f(x, axis=axis, norm=norm, out=strided)
 
 def test_out_of_another_shape_or_dtype_is_refused():
     x = np.ones(256, np.complex64)
@@ -111,6 +112,8 @@ def test_fast_length_is_the_longest_2_3_5_smooth_up_to_n():
 
 @pytest.mark.parametrize("n,native", [(7, False), (8, True), (56, False), (96, True), (100, False), (120, True), (8640, True), (8*7*7, False)])
 def test_the_kernel_takes_8_times_2_3_5_smooth_lengths(n, native):
+    if _accel.native is None:
+        pytest.skip("the C++ kernels are off")
     assert fft.kernel_takes(n) == native
 
 
