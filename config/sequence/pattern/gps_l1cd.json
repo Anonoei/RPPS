@@ -8,7 +8,7 @@
   "ref": "IS-GPS-800J 3.3",
   "tags": ["gps"],
   "params": {
-    "prn": {"default": 1, "type": "int", "min": 1, "max": 63, "comment": "satellite PRN signal number"},
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 210, "comment": "satellite PRN signal number"},
     "sps": {
       "default": 4,
       "type": "int",

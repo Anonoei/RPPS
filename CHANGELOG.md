@@ -130,6 +130,8 @@ what to use instead.
 - Umbrella tags (`wifi`, `dvb`, `cellular`, `aviation` and more) to list by or narrow a blind search.
 
 #### Profiles
+- `gps/l1c` and the L1CP/L1CD ranging codes take PRN 64 to 210 (IS-GPS-800J table 6.3-1), each checked against the table's first and
+  last 24 chips.
 - Steps `signal level` (a level taken away, a gain) and `signal erase` (spans muted or deleted); `sync timing` method `fixed`
   takes a `sps` that is not whole (it reads between the samples) and an `offset` that is not.
 - Aviation and maritime: `dme/pair`, `dme/x`, `dme/y_reply`, `dme/y_interrogation`, `vdl3/burst`, `vdl4/gfsk`,
@@ -220,6 +222,8 @@ what to use instead.
 - `rp.sync.detect` named 32QAM only from 15 dB (5.5 dB before 2026-11-26): `constellation/apsk/16apsk` `gamma` defaults to 3.15 again (2.7 read 32QAM as 16APSK; 32APSK's `gamma1`, `gamma2` to 2.84, 5.27, DVB-S2 3/4), and the carrier drift fitted in `correct` needs 6 standard errors, not 4 (a dense QAM's weak 4th power gave false drifts). 16APSK and the rest keep their thresholds.
 
 #### Profiles
+- `nxdn/traffic` at 4800 symbols a second (9600 bit/s) sent and read a deviation of 700 Hz between symbols instead of the standard's
+  1600 Hz (TS 1-A table 3.3-1); the test signal had it wrong the same way.
 - A profile of bits with no frame (`ieee802154/bpsk_868`, `bpsk_915`) says `"loopback": {"unframed": true}`: where its octets start is not known, so `rpps check --loopback` no longer fails it for data that comes back misaligned.
 
 #### Monitor and long runs

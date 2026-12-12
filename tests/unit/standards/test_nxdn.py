@@ -57,6 +57,7 @@ def tx_pulse(sps=10):
     return np.fft.fftshift(np.fft.ifft(comp/np.where(np.abs(f) < 0.7, np.sinc(f), 1.0)).real)[n//2 - 80:n//2 + 81]
 
 PULSE = tx_pulse()
+DEVIATION = {2400: 350.0, 4800: 800.0}      # Hz at the +-1 symbol, 4800 and 9600 bit/s (TS 1-A table 3.3-1)
 
 def signal(seed, esn0=None, invert=False, symbol_rate=2400):
     rng = np.random.default_rng(seed)
@@ -73,7 +74,7 @@ def signal(seed, esn0=None, invert=False, symbol_rate=2400):
     levels = np.array([LEVEL[tuple(map(int, p))] for p in bits.reshape(-1, 2)], float)
     quiet = lambda: rng.choice([-3.0, -1.0, 1.0, 3.0], 200)
     levels = np.concatenate((quiet(), levels, quiet()))
-    x = fsk(-levels if invert else levels, 10, symbol_rate, 350.0*symbol_rate/2400, PULSE, esn0, seed)
+    x = fsk(-levels if invert else levels, 10, symbol_rate, DEVIATION[symbol_rate], PULSE, esn0, seed)
     return x, msg, parts, facch, long
 
 def check(msgs, msg, parts, facch, long):

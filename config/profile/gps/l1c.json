@@ -12,7 +12,7 @@
   "loopback": null,
   "receive_only": "the pilot component L1CP (three quarters of the power, TMBOC, its overlay code) is not sent",
   "params": {
-    "prn": {"default": 1, "type": "int", "min": 1, "max": 63, "comment": "satellite PRN signal number"},
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 210, "comment": "satellite PRN signal number"},
     "sps": {
       "default": 4,
       "type": "int",
