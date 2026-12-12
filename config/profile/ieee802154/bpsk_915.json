@@ -6,9 +6,9 @@
     "Octets go least significant bit first. The carrier must come off before this profile (no differential-aware loop",
     "yet)"
   ],
-  "loopback": {"unframed": true, "comment": "frames_bpsk_915 is the one that loops back"},
   "ref": "IEEE 802.15.4-2006 6.6",
   "tags": ["ieee-802.15.4"],
+  "loopback": {"unframed": true, "comment": "frames_bpsk_915 is the one that loops back"},
   "params": {"sps": {"default": 4, "comment": "samples per chip"}},
   "requires": {
     "baud": "600000",
