@@ -148,11 +148,26 @@ class PatternTrack(Stage):
 
     def _correlate(self, st, starts, offsets, f):
         """Prompt correlations (periods, offsets) with the code starting at starts + offset, f cycles a sample taken off"""
-        n = np.arange(self.period)
-        at = starts[:, None, None] + np.asarray(offsets)[None, :, None] + n[None, None, :]
-        y = _cubic(st.buf, at - st.base)
-        y = y*np.exp(-1j*(st.phase + 2*np.pi*f*(at - st.at)))
-        return y @ st.code
+        P = self.period
+        n = np.arange(P)
+        base = (starts[:, None] + np.asarray(offsets)[None, :]).reshape(-1) # (every code start, as a position)
+        i = np.floor(base - st.base).astype(np.int64)
+        if i.min() < 1 or i.max() + P + 2 > len(st.buf):
+            at = starts[:, None, None] + np.asarray(offsets)[None, :, None] + n[None, None, :]
+            y = _cubic(st.buf, at - st.base)
+            y = y*np.exp(-1j*(st.phase + 2*np.pi*f*(at - st.at)))
+            return y @ st.code
+        # The code starts the same fraction of a sample after a sample at every one of its samples: the interpolation
+        # is four taps (the same for the whole period), the oscillator one turn a sample times one at the start
+        u = (base - st.base - i)[:, None]
+        taps = (-0.5*u*(1 - u)**2, 1 - 2.5*u**2 + 1.5*u**3, 0.5*u*(1 + 4*u - 3*u**2), -0.5*u**2*(1 - u))
+        w = st.code*np.exp(-2j*np.pi*f*n)
+        rows = np.lib.stride_tricks.sliding_window_view(st.buf, P)
+        out = np.zeros(len(base), np.complex128)
+        for k in range(4):
+            out += taps[k][:, 0]*(rows[i - 1 + k] @ w)
+        out *= np.exp(-1j*(st.phase + 2*np.pi*f*(base - st.at)))
+        return out.reshape(len(starts), -1)
 
     def _follow(self, st, meta, out):
         P, Fs = self.period, meta.Fs or 1.0
@@ -255,6 +270,9 @@ class FollowTx(Stage):
     def __str__(self):
         return f"FollowTx({self.name})"
 
+    def pos_rate(self, decode):
+        return float(len(self.wave)) # (a value a code period: the samples of its code)
+
     def new_state(self, meta):
         return SimpleNamespace(at=0)
 
@@ -266,7 +284,7 @@ class FollowTx(Stage):
             raise ValueError(f"FollowTx({self.name}): a value a code period is {self.rate/n:g}/s, not {meta.Fs:g}")
         meta.op.Fs, meta.op.sps = Fs, (meta.sps or 1)*n
         if self.pilot is not None:
-            y = self.pilot.add(y, st.at)
+            y = self.pilot.add(y, st.at, inplace=True)
         st.at += len(y)
         return y
 
@@ -286,13 +304,17 @@ class Pilot:
         if mode not in ("add", "alternate") or self.sps < 1 or (mode == "alternate" and self.sps % 2):
             raise ValueError(f"Pilot: mode is \"add\" or \"alternate\" (an even sps), not {mode!r} with sps {sps}")
 
-    def add(self, y, at):
+    def add(self, y, at, inplace=False):
         """y, whose first sample is the stream's `at`-th, with the pilot (a piece at a time: a long y's indices are not
-        all held at once)"""
+        all held at once). inplace: y is complex64 and the caller's own to change: the pilot is added into it, so a long
+        one is never held twice"""
         n = settings.follow.PILOT_PIECE
-        if len(y) > n:
-            return np.concatenate([self._add(y[a:a + n], at + a) for a in range(0, len(y), n)])
-        return self._add(y, at)
+        if len(y) <= n:
+            return self._add(y, at)
+        out = y if inplace else np.empty(len(y), np.complex64)
+        for a in range(0, len(y), n):
+            out[a:a + n] = self._add(y[a:a + n], at + a)
+        return out
 
     def _add(self, y, at):
         i = at + np.arange(len(y))

@@ -25,7 +25,7 @@ def test_a_weak_carrier_between_neighbours_is_fitted_above_the_floor():
     """A carrier 7 dB over the noise between two like it 520 kHz away, its box narrow and off to one side: the fit
     stops halfway down to the floor, where the neighbours' gaps are, instead of walking through the noise into them"""
     import copy
-    from rpps.analysis.spectrum.boxes import refit_boxes
+    from rpps.analysis.survey import refit_boxes
     src = _carriers([1.0, 1.0, 1.0], 520e3, 7, seed=4)
     sv = list(rp.analysis.survey(src))
     box = copy.copy(sv[0])

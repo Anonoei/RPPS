@@ -290,7 +290,7 @@ def test_a_reset_receiver_of_branches_reads_the_next_stream_as_a_new_one(name):
     from rpps import _config
     from rpps.profile._check import send
     spec = _config.read(_config.find("profile", name))["loopback"]
-    parts, _ = send(name, spec.get("params", {}), spec, rp.profile.info(name).requires["baud"])
+    parts = list(send(name, spec.get("params", {}), spec, rp.profile.info(name).requires["baud"], []))
     x = np.concatenate([np.asarray(p.data).reshape(-1) for p in parts])
     def read(rx):
         d = rp.Data(x, Fs=parts[0].Fs, sps=parts[0].sps, flush=True)

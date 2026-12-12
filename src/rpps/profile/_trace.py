@@ -22,6 +22,7 @@ from .. import _config
 from ..base.data import Data
 from ..base.types import Rep
 from ..errors import ConfigError, ConfigWarning
+from ._check import hard_bits
 
 def expected(value):
     """Bits from what a standard's sample data gives: a string of 0 and 1 (spaces and underscores ignored), "0x..." or
@@ -106,15 +107,6 @@ def _size(got):
     x = np.asarray(got.data)
     return int(x.shape[-1]) if x.ndim else int(x.size), ("samples" if x.dtype.kind == "c" else "values" if x.dtype.kind == "f" else "bits" if x.dtype.kind == "b" else "items")
 
-def _hard(got):
-    """The hard bits of whatever a step gave (soft values by sign: positive is 0), a burst's one after another"""
-    if isinstance(got, dict):
-        got = list(got.values())
-    if isinstance(got, (list, tuple)):
-        return np.concatenate([_hard(g) for g in got] or [np.zeros(0, np.uint8)])
-    x = np.asarray(got.data).reshape(-1)
-    return (x < 0).astype(np.uint8) if x.dtype.kind == "f" else x.astype(np.uint8) & 1
-
 def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-3, expect=None, set=None, show=0, **params):
     """Run the profile up to each of its steps (or `until`), on the samples `x` at `Fs` (and `sps` a symbol) or on what it
     transmits (`loopback`: its definition's "loopback" says what to send). `expect`: bits a standard's sample data gives
@@ -129,7 +121,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     if loopback:
         spec = dict(_config.read(_config.find("profile", name)).get("loopback") or {})
         baud = _check.info(name, **params).requires.get("baud")
-        parts, _ = _check.send(name, {**spec.get("params", {}), **params}, spec, baud)
+        parts = list(_check.send(name, {**spec.get("params", {}), **params}, spec, baud, []))
         if not parts:
             raise ConfigError(f"profile {name}: nothing was transmitted")
         x = np.concatenate([np.asarray(q.data).reshape(-1) for q in parts])
@@ -182,7 +174,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
                             t.shown[m.kind].append({"sample": m.sample, "crc_ok": m.crc_ok, **{k: v for k, v in m.fields.items()}})
             row["items"], row["unit"] = _size(got)
             if k == last and expect is not None:
-                t.match = align(_hard(got), expected(expect))
+                t.match = align(hard_bits(got).astype(np.uint8), expected(expect))
             if not row["items"] and msgs: # (a header alone gives messages, no bits)
                 row["note"] = f"(no data bits: {len(msgs)} messages)"
         except ConfigError as e:

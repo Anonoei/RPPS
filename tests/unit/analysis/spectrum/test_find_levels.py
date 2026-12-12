@@ -1,4 +1,4 @@
-"""rp.analysis.spectrum.boxes.read: the finder's level reading (find(...)), and the Finder streaming it:
+"""rp.analysis.survey.read: the finder's level reading (find(...)), and the Finder streaming it:
 a region kept from step to step, signals not found again held stale, bursts as Burst"""
 import tracemalloc
 
@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from rpps.analysis import Burst
-from rpps.analysis.spectrum.boxes import Finder, find, read
-from rpps.analysis.spectrum.boxes.finder import _Tail
+from rpps.analysis.survey import Finder, find, read
+from rpps.analysis.survey.finder import _Tail
 
 from support.signals import psd_noise, rc
 

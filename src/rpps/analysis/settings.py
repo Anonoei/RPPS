@@ -200,7 +200,7 @@ class pm: # rpps.analysis.modulation.pm
     PATTERN = 0.8 # sign agreement at some lag up to 64 symbols over this: a pattern of tones, not data
     MIN_SHARE = 0.05 # A carrier line holding less of the power than this is a pilot or a leak, not a PM carrier
 
-class capture: # rpps.analysis.spectrum.boxes.capture
+class capture: # rpps.analysis.survey.capture
     BIN_HZ = 100e6/65536 # A survey's bins [Hz] (1525.88), whatever the rate: the same capture at 25, 50 or 100 MS/s gives the
                          # same boxes. 3 kHz bins find fewer signals
     MIN_BINS = 4096 # ... and at least this many bins across the band: BIN_HZ holds from 6.25 MS/s up; a narrower capture is
@@ -288,10 +288,10 @@ class cyclic: # rpps.analysis.spectrum.cyclic
     CONSTANT_ENVELOPE = 1.2 # E|x|^4/(E|x|^2)^2 under this: FM, FSK, MSK, CPM (filtered PSK is 1.3 and more)
     REACH = 8
 
-class spectrogram: # rpps.analysis.spectrum.boxes.frames.spectrogram
+class spectrogram: # rpps.analysis.survey.frames.spectrogram
     FFT_BINS = 1 << 16 # Bins transformed at once: more and the temporaries leave the cache (2x the time at 2**24)
 
-class read: # rpps.analysis.spectrum.boxes.read
+class read: # rpps.analysis.survey.read
     TRACK_DB = 0.5 # a region's level moving more than this since it was read: read again
     STEP_K = 3.0       # the line's step [noise deviations of the spectrum read: finer breaks sides on the noise,
                        # coarser misses weak signals]
@@ -312,6 +312,11 @@ class read: # rpps.analysis.spectrum.boxes.read
     JOIN_FILL = 0.5    # ... covering this much of what they span,
     JOIN_SNR = 6.0     # ... the strongest of them at least this [dB, in its band],
     JOIN_HZ = 150e3    # ... and together no wider than this [Hz]: the tones of a narrow keyed radio, not carriers
+    JOIN_TONE_SNR = 12.0 # `join_tones`: tones at most this strong [dB, in its band] (a strong tone shows its skirts: 2-FSK at 20 dB stays two boxes),
+    JOIN_TONE_DB = 6.0 # `join_tones`: two tones of one weak FSK signal as strong as each other to this [dB, each in its band],
+    JOIN_TONE_NEAR = 2.0 # ... no nearer than this x the widest of them (nearer joins carriers side by side),
+    JOIN_TONE_GAP = 8.0 # ... no further apart than this x the widest of them,
+    JOIN_TONE_K = 4.0  # ... with what lies between them over the floor by this many standard errors of its mean
     HALF_GAP = 0.03    # `join_halves`, a burst cut in two: its pieces this near edge to edge (x the narrower)
     HALF_DB = 3.0      # ... and as strong as each other to this [dB, each in its band]
     BAND = 0.2         # `Finder.band_rise`: the whole band rose where the quietest this much of its bins did
@@ -385,7 +390,7 @@ class chain: # rpps.analysis.chain
     RATIO = 1000 # Largest denominator of a resampling
     PASSBAND = 0.9 # A filter that leaves less than this share of the rate has what is outside it left out of searches
 
-class region: # rpps.analysis.spectrum.boxes.region
+class region: # rpps.analysis.survey.region
     RATE = 8.0 # The rate a band taken out is brought to, in its widths (searches read 34 of 40 cuts at 4, 39 at 8)
     RATIO = 1000 # Largest denominator of the resampling
     SPS = 4 # Samples a symbol taken of a band taken out, where the capture's would leave under half that

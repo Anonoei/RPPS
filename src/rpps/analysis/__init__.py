@@ -2,10 +2,11 @@ r"""Analysis: blind estimation and measurement at any representation, outside th
 analysed, the way config/ and the implementation packages do:
 
  - spectrum: what is in a capture and at what rate. find (the signals' boxes at a false-alarm rate, the streaming
-   Finder), boxes (the survey: survey, Survey), psd, cyclic (symbol rate and carrier lines with a calibrated
+   Finder; the boxes are in `survey`), psd, cyclic (symbol rate and carrier lines with a calibrated
    false alarm, the SCF), scf (every cycle frequency, FRESH), pencil (matrix-pencil lines), waveform (tones, OFDM and
    which system, bursts, envelope), ofdm_pilots (an OFDM grid and its pilots), burst (TDMA bursts on a shared preamble),
    separate (two co-channel signals), hopping (frequency hopping)
+ - survey: the signals of a capture as boxes: find, Finder, survey, Survey (the files and their order: its docstring)
  - modulation: what carries the symbols (rate, timing, modulation, offset and phase are rp.sync.detect). fsk (FSK / MSK / GMSK), cpm (GMSK and SOQPSK offline, by a per-survivor detector; the stream receiver is rpps.wave.CPMDemod), pm (residual-carrier
    PM and its subcarriers), quality (a gate on hard decisions; Es/N0 is rp.sync.quality), impairments (compression, IQ imbalance,
    phase noise, neighbours), cancel (regenerate and subtract: what hides under a signal)
@@ -116,5 +117,5 @@ from . import catalogue
 from .identify import SignalID, SignalEvent
 from .signalfile import SignalFile
 from .monitor import Monitor
-from .spectrum.boxes import Signal, Burst, Survey, Channel, Region, measure_band, survey, welch, noise_floor
+from .survey import Signal, Burst, Survey, Channel, Region, measure_band, survey, welch, noise_floor
 from .spectrum.psd import psd, vbw, vbw_calc

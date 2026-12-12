@@ -96,20 +96,22 @@ def get_eye_mf(syms, sps, phase, beta, span=8, width=1.0, derotate=None, lock=No
         mesh = mesh * np.exp(-1j*np.angle(c**derotate)/derotate)[:, None]
     return mesh/np.max([mesh.real, mesh.imag])
 
-def I(ax, syms, sps):
+def _trace(ax, syms, sps, part, colour):
+    """The eye of one part of the symbols (`part`: "real" or "imag"): one line a trace, made on a new axes or set in the
+    lines of an earlier call (`ax` a list of them)"""
     ax = axes(ax)
     eye_list = get_eye(syms, sps)
     x_len = eye_list.shape[1]
     alpha = min(1.0, 30/max(1, eye_list.shape[0])) # (fainter the more traces; none at the end of a stream is no error)
     x = np.arange(0, x_len)/(x_len-1) - 0.5
     if isinstance(ax, list):
-        for idx, syms in enumerate(eye_list):
-            ax[idx].set_data(x, syms.real)
+        for idx, trace in enumerate(eye_list):
+            ax[idx].set_data(x, getattr(trace, part))
         lines = ax
     else:
         lines = []
-        for syms in eye_list:
-            line, = ax.plot(x, syms.real, "-", c="r", alpha=alpha)
+        for trace in eye_list:
+            line, = ax.plot(x, getattr(trace, part), "-", c=colour, alpha=alpha)
             lines.append(line)
         ax.grid(True)
         ax.set_xlabel("Time [symbols]")
@@ -118,27 +120,11 @@ def I(ax, syms, sps):
         ax.set_ylim(-1.2, 1.2)
     return lines
 
+def I(ax, syms, sps):
+    return _trace(ax, syms, sps, "real", "r")
+
 def Q(ax, syms, sps):
-    ax = axes(ax)
-    eye_list = get_eye(syms, sps)
-    x_len = eye_list.shape[1]
-    alpha = min(1.0, 30/max(1, eye_list.shape[0])) # (fainter the more traces; none at the end of a stream is no error)
-    x = np.arange(0, x_len)/(x_len-1) - 0.5
-    if isinstance(ax, list):
-        for idx, syms in enumerate(eye_list):
-            ax[idx].set_data(x, syms.imag)
-        lines = ax
-    else:
-        lines = []
-        for syms in eye_list:
-            line, = ax.plot(x, syms.imag, "-", c="b", alpha=alpha)
-            lines.append(line)
-        ax.grid(True)
-        ax.set_xlabel("Time [symbols]")
-        ax.set_ylabel("Amplitude")
-        ax.set_xlim(-0.5, 0.5)
-        ax.set_ylim(-1.2, 1.2)
-    return lines
+    return _trace(ax, syms, sps, "imag", "b")
 
 def IQ(ax, syms, sps, phase=None, width=1.0, derotate=None, beta=None, lock=None):
     """phase: sampling instant [samples] in syms (see sync_phase), centres the eye on it. None: fixed grid

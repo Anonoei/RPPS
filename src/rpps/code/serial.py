@@ -255,6 +255,14 @@ def find(ref: str, path=None) -> Path:
     """File of a definition (see `locate`)"""
     return locate(ref, path)[0]
 
+def permutation(ref):
+    """The permutation an "interleave" key of a code's definition names: a definition's name (config/interleave), or {"name",
+    "args"}; anything else (a list of indices) as it is"""
+    if not isinstance(ref, (str, dict)):
+        return ref
+    name, args = (ref, {}) if isinstance(ref, str) else (ref["name"], ref.get("args", {}))
+    return load(f"interleave/{name}", **args).encoder.src
+
 def load(ref: str, path=None, decoder=None, **params) -> coding.Coding:
     """Load a code: `load("block/rs/204_188")`, `load("conv/k7_171_133/3_4")`, `load("interleave/forney/12_17")`
     (config/fec/<kind>/..., config/interleave/...; or below `path` instead of the shipped config)

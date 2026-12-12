@@ -7,7 +7,7 @@ import pytest
 from support.paths import ROOT
 
 import rpps as rp
-from rpps.analysis.spectrum.boxes import centre_band
+from rpps.analysis.survey import centre_band
 from rpps.analysis.identify.capture import _framed as F
 
 def _adsb(rng, n=40):

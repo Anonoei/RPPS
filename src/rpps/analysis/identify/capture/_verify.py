@@ -11,7 +11,7 @@ class _Shipped:
     def __init__(self, source, samples=2**22):
         self.source, self.samples = source, samples
         self._synced = {}
-        self._x, self._found, self._spectra = None, {}, {} # (the spectra: shared by the signals, spectrum.boxes.centre_band)
+        self._x, self._found, self._spectra = None, {}, {} # (the spectra: shared by the signals, boxes.centre_band)
         self._done = {} # Each profile's run on a band (_framed.shipped): another box on the same band gives the same
         self._burst_named, self._inventory = {}, {} # What the burst tooling made of each box, and its inventory
         self._clean = set() # Signals a linear chain locked onto cleanly

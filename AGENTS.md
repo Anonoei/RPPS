@@ -25,6 +25,7 @@ python -m rpps extcap --install     # RPPS and RPPS monitor as Wireshark capture
 python -m rpps serve [DIR|FILE]     # in a browser: a monitor folder, or samples/symbols/bits to take apart (rpps.ui, experimental; rpps[ui])
 python -m rpps info                 # version, kernels and CPU extensions, machine, GPU, libraries, settings (nothing measured)
 python -m rpps bench                # measure this machine and report (CPU, GPUs, storage); changes nothing
+python tools/find_regression.py GOOD --bench NAME [--metric TEXT] | --test ID   # the commit a benchmark or test got worse at
 ```
 
 A stale `rpps._native` warns at import: rebuild (`-c`) after touching `csrc/`.
@@ -87,7 +88,7 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 | Effort levels and measured gains | `rpps._effort` |
 | Making it faster | `docs/guide/speed.md` |
 | How to use it for a task | `docs/guide/*.md` |
-| Setup, test markers, kernel pitfalls, CI, releases | `docs/contributing.md` |
+| Setup, test markers, kernel pitfalls, CI, releases, finding a regression | `docs/contributing.md` |
 | Everything at once | `docs/llms-full.txt` (after `python tools/gen_docs.py`) |
 
 ## Conventions

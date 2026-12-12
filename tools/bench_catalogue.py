@@ -138,7 +138,7 @@ def signal(name, params, seed):
     spec = rp.profile.load(name, **params).obj.get("loopback", {})
     frames = max(3, spec.get("frames", 3))
     while True:  # (more frames until there are the symbols a search starts with)
-        parts, _ = _check._send(name, params, {**spec, "frames": frames}, 1e6)
+        parts = list(_check.send(name, params, {**spec, "frames": frames}, 1e6, []))
         x = np.concatenate([np.asarray(q.data).reshape(-1) for q in parts])
         if len(x)/parts[0].meta.sps >= getattr(rp.analysis.settings.streams, "MIN_SYMBOLS", 2**16) or frames >= 4096:
             return x, parts[0].Fs, parts[0].meta.sps

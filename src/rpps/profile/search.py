@@ -32,6 +32,7 @@ from ..base.control import publish, emit
 from ..base.meta import timed, Stream
 from ..errors import ConfigError
 from ..logger import Logger
+from .batch import alone
 from .steps._core import STAGE, DECODE
 
 
@@ -231,13 +232,7 @@ class Try(Pipe):
     def _piece(self, data, frame):
         """One frame as a block of its own, on a stream of its own: what a chain reads"""
         x, csi, weights = frame
-        meta = data.meta.fork()
-        stream = Stream(data.meta.stream.src_Fs)
-        meta.state, meta.op = data.meta.state.copy(), data.meta.state.copy()
-        meta.stream, meta.gen, meta.flush, meta.pos = stream, stream.gen, True, 0
-        piece = type(data)(x, data.CAT, data.DT, {FLUSH: True}, meta, data.REP) # (a frame ends where it does)
-        piece.csi, piece.weights = csi, weights
-        return piece
+        return alone(data, x, csi, weights)
 
     def _restart(self, d):
         """What a chain's leading steps gave, on a stream of its own for the rest of another chain"""

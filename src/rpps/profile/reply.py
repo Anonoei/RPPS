@@ -25,7 +25,7 @@ needs a cipher, a counter kept elsewhere, another program.
 
 A radio that hears itself would answer its own frames: one like a frame just sent is left alone for
 settings.reply.ECHO_S, and no more than settings.reply.RATE replies are sent a second. The reply goes out as soon as it
-is made (no timed transmission), after the receiver has the whole frame: a burst profile has it once its `burst` step's
+is made (or at `--delay` after the frame began, timed transmit), after the receiver has the whole frame: a burst profile has it once its `burst` step's
 `gap_s` of quiet follows. Use it on equipment you own or may test, in a band you may use.
 """
 import json

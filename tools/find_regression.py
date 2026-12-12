@@ -4,11 +4,15 @@
     python tools/find_regression.py v0.8.1 --test tests/unit/sync/test_lock.py::test_x
     python tools/find_regression.py v0.8.1 --bench fec --args "--only ldpc"
     python tools/find_regression.py dev --bad my-branch --test tests/unit/code/test_new.py --carry
+    python tools/find_regression.py v0.10.1 --bench modclass --args "--mods 32QAM --detectors detect" --metric "32QAM detect"
 
 GOOD is a commit where it was fine, --bad (default HEAD) one where it isn't; both are checked first. The commits
 between them (first parents) are searched by halves in a temporary worktree: this checkout is not touched. The C++
 kernels are rebuilt where csrc/ differs. A benchmark's baseline is taken at GOOD and each commit is compared with it
-(--check), a worse one run twice before it counts. --carry: the test files as in this checkout (with tests/support),
+(--check), a worse one run twice before it counts; --metric: only a worse result whose name holds that text counts (the
+benchmark's other results may be noisy or have changed on purpose). A benchmark's script is the commit's own: tools/bench_<name>.py,
+or tools/<name>_bench.py before 2026-11-30. If the commits tried do not go from good to bad once (a noisy or marginal
+result), it says so: the commit it names is then one of several. --carry: the test files as in this checkout (with tests/support),
 for a test written after the commit that broke it, committed or not. A commit that doesn't build, or has no such test, is stepped over.
 """
 import argparse
@@ -79,14 +83,21 @@ class Tree:
         if self.a.test:
             r = self.run("-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", *self.a.test)
             return {0: GOOD, 1: BAD}.get(r.returncode, SKIP) # (4, 5: no such test here; 2: it doesn't import)
-        script = f"tools/bench_{self.a.bench}.py"
-        if not (self.path / script).exists():
+        script = next((f for f in (f"tools/bench_{self.a.bench}.py", f"tools/{self.a.bench}_bench.py")
+                       if (self.path / f).exists()), None)
+        if script is None:
             return SKIP
         for _ in range(2):
             r = self.run(script, "--check", *shlex.split(self.a.args))
-            if r.returncode == 0:
+            if "compared" not in r.stdout:
+                return SKIP
+            if not self.worse(r.stdout):
                 return GOOD
-        return BAD if r.returncode == 1 and "compared" in r.stdout else SKIP
+        return BAD
+
+    def worse(self, out):
+        """Whether the benchmark reported a worse result (one whose name holds --metric, when given)"""
+        return any("WORSE" in line and self.a.metric in line for line in out.splitlines())
 
 
 def main(argv=None):
@@ -96,6 +107,7 @@ def main(argv=None):
     what = ap.add_mutually_exclusive_group(required=True)
     what.add_argument("--test", nargs="+", help="pytest node ids or files")
     what.add_argument("--bench", help="a benchmark's name: tools/bench_<name>.py")
+    ap.add_argument("--metric", default="", help="with --bench: only a worse result whose name holds this counts")
     ap.add_argument("--args", default="", help="more options for the benchmark, as one string")
     ap.add_argument("--carry", action="store_true", help="run the tests as written in this checkout")
     a = ap.parse_args(argv)
@@ -110,8 +122,11 @@ def main(argv=None):
         git("worktree", "add", "-q", "--detach", str(path), a.good)
         tree = Tree(path, a)
 
+        tried = {}
+
         def state(commit):
             result = tree.check() if tree.at(commit) else SKIP
+            tried[commit] = result
             print(f"  {result:<7} {title(commit)}", flush=True)
             return result
 
@@ -127,6 +142,10 @@ def main(argv=None):
             return 2
         good, bad = search(commits, state)
         suspects = commits[good + 1:bad + 1]
+        order = [tried[c] for c in [a.good, *commits, a.bad] if c in tried and tried[c] != SKIP]
+        if any(x == BAD and y == GOOD for x, y in zip(order, order[1:])):
+            print("\nWARNING: a commit was good after one that was bad: a noisy or marginal result, not one change;"
+                  " the commit named is one of several")
         print(("\nfirst bad commit:" if len(suspects) == 1 else "\none of these (the others could not be run):"),
               *map(title, suspects), sep="\n  ")
         return 0

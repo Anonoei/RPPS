@@ -9,7 +9,7 @@ import numpy as np
 from ... import _memory
 from .. import settings
 from ..signalfile import SignalFile
-from ..spectrum.boxes.join import join_halves, together
+from ..survey.join import join_halves, together
 from .backlog import Backlog
 from .ask import Identifier
 from .receive import Receivers
@@ -73,7 +73,7 @@ class Monitor:
     def __init__(self, Fs, out, cf=0.0, live=False, jobs=2, max_signals=None, hold=None, capture=None, stale=None,
                  backlog=None, packets=False, report=None, identify=None, gpu=False, keep=False, spectrum=False):
         from ...profile import Receiver
-        from ..spectrum.boxes import Finder
+        from ..survey import Finder
         s = settings.monitor
         self.Fs, self.cf, self.live = float(Fs), float(cf or 0.0), bool(live)
         self.hold = s.HOLD if hold is None else float(hold)

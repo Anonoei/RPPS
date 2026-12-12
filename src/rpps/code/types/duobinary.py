@@ -49,11 +49,8 @@ class turbo_duo(CodeType):
     @classmethod
     def from_config(cls, log, obj):
         k = int(obj["length"])
-        il = obj["interleave"]
-        if isinstance(il, (str, dict)):
-            from ..serial import load
-            name, args = (il, {}) if isinstance(il, str) else (il["name"], il.get("args", {}))
-            il = load(f"interleave/{name}", **args).encoder.src
+        from ..serial import permutation
+        il = permutation(obj["interleave"])
         return cls(log, k, obj["g0"], obj["inputs"], obj["forward"], obj["constraint"], il, obj.get("swap"),
                    obj.get("outputs"), obj.get("puncture"), obj.get("iters", 8), obj.get("scale", 0.75), obj.get("maxlog", True))
 

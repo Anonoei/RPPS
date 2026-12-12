@@ -1,10 +1,10 @@
 """Step 4: when a span is on, and its bursts"""
 import numpy as np
 
-from ....math.mask import runs
-from ....math.prob import gamma_isf
-from ....math.spectral import periodogram_dof
-from ... import settings
+from ...math.mask import runs, held_runs
+from ...math.prob import gamma_isf
+from ...math.spectral import periodogram_dof
+from .. import settings
 from .frames import spectrogram
 
 def _on(c, a, b, local, fine=True):
@@ -46,12 +46,9 @@ def _on(c, a, b, local, fine=True):
 
 def _gate(band, hi, lo):
     """Frames on: runs over `lo` that reach `hi` (hysteresis)"""
-    seed, grow = band > hi, band > lo
-    cs = np.concatenate(([0], np.cumsum(seed)))
     on = np.zeros(len(band), bool)
-    for p, q in zip(*runs(grow)):
-        if cs[q] > cs[p]:
-            on[p:q] = True
+    for p, q in zip(*held_runs(band > lo, band > hi)):
+        on[p:q] = True
     return on
 
 def _mean(local, a, b):

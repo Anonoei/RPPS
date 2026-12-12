@@ -95,7 +95,7 @@ docker build -f Dockerfile.source -t rpps:source ..                      # only 
 Give both `-f` files to later `docker compose` commands too, or they act on the release's image. The build context
 holds only what the package is built from (`Dockerfile.source.dockerignore`).
 
-`rpps serve` is not in the release 0.10.1: it needs this build until the next one.
+`rpps serve` is in the release image too (it installs the `ui` extra).
 
 **The page and the network.** `compose.source.yaml` publishes it to this machine only, as it asks nobody for a
 password. Dropping `127.0.0.1:` opens it to whoever can reach the host (Docker publishes ports ahead of the host's
@@ -109,12 +109,15 @@ and stop that service first: one program holds a radio.
 
 ## The image
 
-No image is published to a registry: `docker compose` builds it from the `Dockerfile` the first time.
+Each release's image is published to `ghcr.io/anonoei/rpps` and `anonoei/rpps` on Docker Hub (tags `X.Y.Z` and `latest`, for
+amd64 and arm64): `docker run --rm ghcr.io/anonoei/rpps info`. `docker compose` builds the same image from the `Dockerfile` the
+first time (`--build-arg RPPS_VERSION=X.Y.Z` for another release).
 
 | To | Run |
 | --- | --- |
 | Build or rebuild it | `docker compose build` |
-| Move to another release | Change the versions in the `Dockerfile`, `docker compose build --pull`, then `docker compose up -d` |
+| Move to another release | Change `RPPS_VERSION` (and `PYSDRLIB_SPEC`) in the `Dockerfile`, `docker compose build --pull`, then `docker compose up -d` |
 | Move it to a machine without internet | `docker save rpps:release \| ssh HOST docker load` |
 
-The release 0.10.1 works with pysdrlib before 0.9, which the `Dockerfile` holds it to.
+The `Dockerfile` installs RPPS 0.11.0 and a pysdrlib of 0.10.0 or later (`PYSDRLIB_SPEC`). An older RPPS needs the pysdrlib it was
+made with: 0.10.1 works with pysdrlib before 0.9.

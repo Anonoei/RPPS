@@ -1,10 +1,10 @@
-"""Pieces of one keyed signal are one box (rpps.analysis.spectrum.boxes.join.join_keyed)"""
+"""Pieces of one keyed signal are one box (rpps.analysis.survey.join.join_keyed)"""
 import numpy as np
 import pytest
 
-from rpps.analysis.spectrum.boxes import find
-from rpps.analysis.spectrum.boxes.join import join_keyed
-from rpps.analysis.spectrum.boxes.types import Burst
+from rpps.analysis.survey import find
+from rpps.analysis.survey.join import join_keyed
+from rpps.analysis.survey.types import Burst
 
 Fs = 2.4e6
 
@@ -74,7 +74,7 @@ def test_what_is_not_one_signal_stays():
     assert len(join_keyed(wide)) == 2
 
 def test_a_burst_cut_in_two_is_one_to_a_monitor():
-    from rpps.analysis.spectrum.boxes.join import join_halves
+    from rpps.analysis.survey.join import join_halves
     def box(lo, hi, snr=11.0, at=((0.0, 0.01),)):
         b = Burst((lo + hi)/2, hi - lo, 0.0, 1.0, snr, lo=lo, hi=hi)
         b.bursts = list(at)
@@ -86,3 +86,36 @@ def test_a_burst_cut_in_two_is_one_to_a_monitor():
         assert len(join_halves([box(-830e3, -715e3), other])) == 2, other
     # (pieces far under a burst on with them are about its skirts, not halves of one)
     assert len(join_halves([box(-830e3, -715e3), box(-715e3, -571e3), box(0.0, 200e3, snr=40.0)])) == 3
+
+
+def test_the_tones_of_a_weak_fm_afsk_signal_are_one_box():
+    """AX.25 on an FM channel at 8 dB a symbol, in a capture twice its audio rate: its tones stand apart over the floor, its
+    skirts between them only over their sum. One box on it, where the tones alone are three (join_tones), over three seeds (those where the capture shows the tones 1 kHz apart)"""
+    import numpy as np
+    import rpps as rp
+    from rpps.analysis import settings
+    def survey(seed):
+        rng = np.random.default_rng(seed)
+        p = rp.profile.load("ax25/afsk1200", centre=0, sps=10)
+        tx, s, waves = p.tx(), None, []
+        for i in range(30):
+            d = rp.Data(bytes(rng.integers(0, 256, 40).astype(np.uint8)), Fs=1200.0, sps=1, stream=s, flush=i == 29)
+            s = d.stream
+            o = tx(d)
+            waves += [np.asarray(o.data), np.zeros(len(o.data)//4, np.complex64)]
+        x, Fs = np.concatenate(waves), o.Fs
+        audio = np.real(x*np.exp(2j*np.pi*1700/Fs*np.arange(len(x))))
+        fm = np.exp(2j*np.pi*3000*np.cumsum(audio)/Fs)
+        n = len(fm)
+        up = np.zeros(2*n, complex)
+        V = np.fft.fft(fm)
+        h = n//2
+        up[:h], up[2*n - (n - h):] = V[:h], V[h:]
+        z = np.fft.ifft(up)*2*np.exp(2j*np.pi*3000/(2*Fs)*np.arange(2*n))
+        sigma = np.sqrt(0.5*(2*Fs/1200.0)*10**(-0.8)*np.mean(np.abs(z[np.abs(z) > 0])**2)) # (8 dB a symbol over the capture)
+        r = np.random.default_rng(seed + 50)
+        z = z + sigma*(r.standard_normal(2*n) + 1j*r.standard_normal(2*n))
+        return list(rp.analysis.survey(rp.source.Memory(z.astype(np.complex64), Fs=2*Fs))), 3000.0
+    for seed in (0, 2, 4):
+        sv, centre = survey(seed)
+        assert any(abs(b.mid - centre) < 600 and b.width > 2000 for b in sv), (seed, [(round(b.mid), round(b.width), round(b.snr, 1)) for b in sv])

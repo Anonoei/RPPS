@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.analysis.spectrum.boxes.finder import find
+from rpps.analysis.survey.finder import find
 
 pysdrlib = pytest.importorskip("pysdrlib")
 pytestmark = pytest.mark.filterwarnings("ignore:Simulated") # (its watchdog, when this machine is slow to read)
@@ -135,3 +135,109 @@ def test_what_is_queued_goes_out_when_the_sink_closes(fails):
     sent = sum(len(b) for b in sdr.transmitted[0])
     sdr.close()
     assert sent < len(x)//2 if fails else sent == len(x)
+
+def test_a_radios_lock_and_stall_events_are_stream_events_at_their_place():
+    from pysdrlib.base.stream import RxEvent
+    sdr = pysdrlib.device("sim", block_samples=4096)
+    src = rp.source.Device(sdr, cf=100e6, Fs=1e6)
+    said = []
+    for i, b in enumerate(src(4096, progress=said.append)):
+        if i == 5:
+            sdr._emit(RxEvent("unlocked", 0, 0, detail="the reference"))
+            sdr._emit(RxEvent("overload", 0, 0, value=0.5)) # (said from the blocks' own meta: not twice)
+        if i == 8:
+            sdr._emit(RxEvent("locked", 0, 0, detail="the reference"))
+            sdr._emit(RxEvent("stall", 0, 0, detail="no samples for 1 s"))
+        if i >= 12:
+            break
+    got = [(e.kind, e.what) for e in said if e.kind in ("unlocked", "relocked", "stalled")]
+    assert got == [("unlocked", "lost lock: the reference"), ("relocked", "locked again: the reference"),
+                   ("stalled", "the radio stopped delivering: no samples for 1 s")]
+    assert all(e.sample is not None for e in said if e.kind in ("unlocked", "relocked", "stalled"))
+    assert not sdr._listeners # (the listener is taken off when the blocks end)
+
+def test_a_stall_in_the_stream_is_said_where_the_samples_stop():
+    try:
+        sdr = pysdrlib.device("sim", block_samples=4096, stall_timeout=0.3)
+    except TypeError:
+        pytest.skip("pysdrlib's sim takes no stall_timeout")
+    src = rp.source.Device(sdr, cf=100e6, Fs=1e6)
+    said = []
+    with pytest.raises(pysdrlib.err.StreamStalled):
+        for i, b in enumerate(src(4096, progress=said.append)):
+            if i == 5:
+                sdr.stall(1.0)
+    stalled = [e for e in said if e.kind == "stalled"]
+    if not stalled:
+        pytest.skip("pysdrlib does not announce a stall inside `stream()` yet")
+    assert len(stalled) == 1 and 6*4096 <= stalled[0].sample <= 8*4096
+
+def test_a_sim_losing_its_reference_lock_is_said_then_said_again_when_it_returns(monkeypatch):
+    sdr = pysdrlib.device("sim", block_samples=4096)
+    if not hasattr(sdr, "set_locked"):
+        pytest.skip("pysdrlib's sim cannot flip a lock")
+    from pysdrlib.base import settings
+    monkeypatch.setattr(settings.events, "LOCK_CHECK", 0.0)
+    src = rp.source.Device(sdr, cf=100e6, Fs=1e6)
+    said = []
+    for i, b in enumerate(src(4096, progress=said.append)):
+        if i == 4:
+            sdr.set_locked(ref=False)
+        if i == 10:
+            sdr.set_locked(ref=True)
+        if i >= 16:
+            break
+    kinds = [e.kind for e in said if e.kind in ("unlocked", "relocked")]
+    if not kinds:
+        pytest.skip("this radio gives no lock sensor")
+    assert kinds == ["unlocked", "relocked"]
+
+def test_a_recording_says_where_the_reference_lost_lock_and_where_samples_were_lost(tmp_path, monkeypatch):
+    sdr = pysdrlib.device("sim", block_samples=4096)
+    if not hasattr(sdr, "set_locked"):
+        pytest.skip("pysdrlib's sim cannot flip a lock")
+    from pysdrlib.base import settings
+    monkeypatch.setattr(settings.events, "LOCK_CHECK", 0.0)
+    src = rp.source.Device(sdr, cf=100e6, Fs=1e6)
+    path = tmp_path / "cap"
+    said = []
+    with rp.source.Sink("cf32", str(path), Fs=1e6, cf=100e6) as sink:
+        for i, b in enumerate(src(4096, progress=said.append)):
+            if i == 4:
+                sdr.set_locked(ref=False)
+            if i == 9:
+                sdr.set_locked(ref=True)
+            if i == 12:
+                sdr.stall(0.05)
+            sink.write(b)
+            if i >= 20:
+                break
+    notes = {a.get("core:label"): a["core:sample_start"] for a in rp.source.SigMF(path).meta.annotations if "core:label" in a}
+    if "unlocked" not in notes:
+        pytest.skip("this radio gives no lock sensor")
+    assert 4*4096 <= notes["unlocked"] <= 7*4096 and 9*4096 <= notes["locked"] <= 12*4096
+
+def test_samples_a_radio_lost_are_said_where_they_began():
+    sdr = pysdrlib.device("sim", block_samples=4096)
+    src = rp.source.Device(sdr, cf=100e6, Fs=1e6)
+    said = []
+    for i, b in enumerate(src(4096, progress=said.append)):
+        if i == 6:
+            sdr.stall(0.1)
+        if i >= 16:
+            break
+    lost = [e for e in said if e.kind == "dropped"]
+    assert lost and lost[0].done >= 0.05e6 and 6*4096 <= lost[0].sample <= 8*4096 # (the stall began after block 6)
+
+def test_a_radios_transmit_underrun_and_stall_are_stream_events():
+    from pysdrlib.base.stream import RxEvent
+    sdr = pysdrlib.device("sim", transmit=True)
+    said = []
+    with rp.events.watching(said.append, rp.events.StreamEvent):
+        sink = rp.source.DeviceSink(sdr, cf=100e6, Fs=1e6, tx_gain=0.0)
+        sdr._emit(RxEvent("underrun", 0, 4000, missing=500))
+        sdr._emit(RxEvent("tx_stall", 0, 9000, detail="no room"))
+        sink.close(drain=False)
+    got = [(e.kind, e.done, e.sample) for e in said if e.kind in ("underrun", "stalled")]
+    assert got == [("underrun", 500, 4000), ("stalled", None, 9000)]
+    assert not sdr._listeners

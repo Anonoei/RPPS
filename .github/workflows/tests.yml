@@ -154,6 +154,21 @@ jobs:
           /tmp/clean/bin/rpps docs definitions > /dev/null
           /tmp/clean/bin/rpps new crc/mine --from crc32_mpeg2 --dir /tmp/mine
 
+  # The image built from the checkout (docker/Dockerfile.source). The release's image installs from PyPI, so
+  # python-publish.yml builds that one, once there is a release
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the compose files
+        run: |
+          docker compose -f docker/compose.yaml config -q
+          docker compose -f docker/compose.yaml -f docker/compose.source.yaml config -q
+      - run: docker build -f docker/Dockerfile.source -t rpps:source .
+      - run: docker run --rm rpps:source info
+
   docs:
     # Same build as deploy-docs (strict), so a broken docstring cross-reference or snippet path fails the pull request
     name: Docs build

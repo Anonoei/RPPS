@@ -5,13 +5,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from ... import settings
+from .. import settings
 from .finder import find
 from .floor import fit_floor
 from .frames import _nfft_at, _nfft_for, spectrogram
 from .types import Signal, _whole
-from ...._sentinel import SENTINEL
-from ....math.fft import fft, ifft
+from ..._sentinel import SENTINEL
+from ...math.fft import fft, ifft
 
 def _segments(samps, nfft, overlap):
     """Windowed periodogram of each segment (rows)"""

@@ -4,7 +4,7 @@ import copy
 import numpy as np
 
 from .capture import survey
-from ....math.fft import fft
+from ...math.fft import fft
 
 def carriers_in(sig, samples, Fs, depth=4.0, q=95, bins=400, min_frac=1/40, ripple=4.0, edge=15.0):
     """The carriers in box `sig` that a fine spectrum of `samples` (its channel: centred on it, at `Fs`) shows apart: the box's
@@ -77,7 +77,7 @@ def split_at_rate(sig, samples, Fs, baud, beta=0.35, fill=0.6):
     and when more pieces than carriers at this rate fit in the box are found"""
     if not len(samples) or (1 + beta)*baud >= fill*sig.width or getattr(sig, "merged", None):
         return [] # (a box join_boxes made: one spread signal, its rate far under its width by what it is)
-    from ....source import Memory
+    from ...source import Memory
     try:
         subs = survey(Memory(samples, Fs=Fs), baud=False)
     except Exception:

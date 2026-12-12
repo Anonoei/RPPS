@@ -1,6 +1,6 @@
 """Signals in a capture: centre, width, SNR and when they are on, with a false-alarm rate you set
 
-    sv = rp.analysis.spectrum.boxes.find(x, Fs, cf=cf)       # a Survey of Signal (the same types as rp.analysis.survey)
+    sv = rp.analysis.survey.find(x, Fs, cf=cf)       # a Survey of Signal (the same types as rp.analysis.survey)
     for s in sv: s.lo, s.hi, s.snr, s.t0, s.t1, s.bursts
 
 How it works, each step a known detector:
@@ -43,11 +43,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .... import _effort
-from ... import settings
+from ... import _effort
+from .. import settings
 from .detect import _Detector
 from .floor import fit_floor
-from .join import join_keyed
+from .join import join_keyed, join_tones
 from .frames import _Spectrum, _close, _nfft_for, spectrogram
 from .read import Memory, boxes
 from .types import Burst, Signal, Survey
@@ -138,7 +138,7 @@ def _find_frames(P, hop, x, Fs, cf, fit, pfa, edge, drop_db, min_bins, min_acros
             if s_.bursts:
                 s_.bursts = [(u + t_start, v + t_start) for u, v in s_.bursts]
     lines = sorted((s_ for s_ in out if s_.line), key=lambda s_: s_.mid) # (seen, not signals: Survey.lines)
-    out = join_keyed([s_ for s_ in out if not s_.line])
+    out = join_tones(c, join_keyed([s_ for s_ in out if not s_.line]))
     # (a box half inside another, not standing on it: a skirt measured from a span of its own)
     if len(out) > 1:
         lo, hi = np.array([s.lo for s in out]), np.array([s.hi for s in out])

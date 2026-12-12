@@ -70,6 +70,11 @@ def llr_rows(xp, y, points, labels, masks, noise_var=None, maxlog=False, iters=8
     weights: how reliable each symbol is, (rows, L), or each of its dimensions (I, Q), (rows, L, 2): the noise variance of
     a dimension of weight w is the row's (noise_var, or its estimate) over w. A channel's |H|^2 after zero forcing
     (y = r/H); 0 erases. None: all 1"""
+    if weights is not None and noise_var is None: # (the noise is estimated over the weights: only their relative sizes say anything, and the floor is of unit weights, not of a channel gain)
+        w = weights_of(xp, weights, np.shape(y), check=False)
+        positive = w > 0
+        mean = (w*positive).sum(axis=(1, 2))/xp.maximum(positive.sum(axis=(1, 2)), 1)
+        weights = w/xp.where(mean > 0, mean, 1.0)[:, None, None]
     if xp is np and _accel.native is not None: # C++: a row at a time on several threads, only the exponentials that count
         nv = np.zeros(0) if noise_var is None else np.asarray(noise_var, dtype=np.float64).reshape(-1)
         args = (np.ascontiguousarray(y, dtype=np.complex128), np.asarray(points, dtype=np.complex128),

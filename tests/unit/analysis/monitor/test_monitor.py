@@ -186,7 +186,7 @@ class _Answers:
         pass
 
 def test_one_not_boxed_stays_while_its_band_is_up(tmp_path, monkeypatch):
-    from rpps.analysis.spectrum.boxes import Finder, Survey
+    from rpps.analysis.survey import Finder, Survey
     step, done = Finder.step, [0]
 
     def lost(self, x): # (after half a second the survey no longer boxes anything)
@@ -387,7 +387,7 @@ def test_channels_cut_a_tone_to_baseband_at_a_lower_rate():
 def test_a_narrow_signals_box_stays_near_its_width_at_every_rate(rate):
     # (a 30 kHz signal read 60 kHz wide at 16 MS/s once; under 8 bins is a line, so it is wider than that at every rate, and was not identified: the box width is what the survey gives identify)
     from rpps.analysis.monitor.monitor import survey_nfft
-    from rpps.analysis.spectrum.boxes import Finder
+    from rpps.analysis.survey import Finder
     n = 1 << 22
     r = np.random.default_rng(0)
     w = r.standard_normal(n) + 1j*r.standard_normal(n)

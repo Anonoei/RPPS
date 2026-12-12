@@ -8,7 +8,7 @@
 from dataclasses import dataclass
 from fractions import Fraction
 
-from ... import settings
+from .. import settings
 
 @dataclass(frozen=True)
 class Region:

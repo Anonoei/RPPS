@@ -59,11 +59,7 @@ def _load(name, obj):
 def load_layers(ref, **params):
     """A layer map: a definition's name (`load_layers("round_robin", layers=2)`, config/layers), a definition as a dict,
     or a `LayerMap` (given back)"""
-    if isinstance(ref, LayerMap):
-        return ref
-    if isinstance(ref, dict):
-        return _config.load_obj("layers", "inline", {"base": "layers", **ref}, params or None)
-    return _config.load("layers", ref, params=params)
+    return _config.load_given("layers", LayerMap, ref, params)
 
 class Layers(Modulation):
     """Symbols (n,) <-> spatial layers (m, L)

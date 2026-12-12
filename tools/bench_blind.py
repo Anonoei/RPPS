@@ -167,7 +167,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--cases", nargs="+", default=CASES, choices=CASES)
     ap.add_argument("--esn0", type=float, nargs="+", default=[10.0, 6.0, 3.0])
-    ap.add_argument("--symbols", type=int, nargs="+", default=[8192, 32768, 131072])
+    ap.add_argument("--symbols", type=int, nargs="+", default=[8192, 32768, 65536, 131072])
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=_bench.default_jobs())
     _bench.add_args(ap)

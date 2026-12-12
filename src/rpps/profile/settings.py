@@ -86,6 +86,8 @@ class runner: # rpps.profile.runner
     WHOLE = 1 << 16    # A call that ends its stream (a burst) of up to this many items runs as one piece, cut only where
                        # a change applies: no checkpoint every piece. A second re-run in it goes back to pieces
     MAX_REWINDS = 256  # Re-runs in one call before late changes are only reported
+    OUT_BLOCK = 1 << 22 # Items a transmitter's step gives at most at once in `Runner.blocks`: the step is given its input a
+                        # piece at a time, so a message of many millions of samples is never all in memory
     # What a long stream would otherwise keep for ever (the oldest go first):
     # (about 2.5 KB of all three a frame, up to twice the limit of the last two between trims: some 40 MB a receiver)
     KEYS = 8192       # publications remembered, so a re-run doesn't apply one twice

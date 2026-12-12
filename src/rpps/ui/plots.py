@@ -1,5 +1,5 @@
 """What the page draws of a layer of samples or symbols: the numbers a plot takes, as float32 or bytes. Spectra are the
-library's (rpps.analysis.spectrum.boxes); here they are only cut to what a screen can show"""
+library's (rpps.analysis.survey); here they are only cut to what a screen can show"""
 from enum import StrEnum
 
 import numpy as np
@@ -21,7 +21,7 @@ def _nfft(n, most):
 
 def spectrum(x, Fs):
     """-> ({"nfft", "count": values}, power in dB from -Fs/2 up, float32), empty when there are too few samples"""
-    from ..analysis.spectrum.boxes.capture import welch
+    from ..analysis.survey.capture import welch
     nfft = _nfft(len(x), settings.plots.NFFT)
     if nfft < settings.plots.MIN_NFFT:
         return {"nfft": 0, "count": 0}, b""
@@ -32,7 +32,7 @@ def spectrum(x, Fs):
 def waterfall(x, Fs):
     """-> ({"rows", "bins", "lo", "hi", "count"}, a byte a cell from lo to hi dB, the earliest row first). Rows past what
     a screen holds are put together by their strongest value"""
-    from ..analysis.spectrum.boxes.frames import spectrogram
+    from ..analysis.survey.frames import spectrogram
     nfft = _nfft(len(x)//4, settings.plots.BINS)
     if nfft < settings.plots.MIN_NFFT:
         return {"rows": 0, "bins": 0, "count": 0}, b""
@@ -52,7 +52,7 @@ def _cells(P, nfft):
 def overview(at, total, Fs):
     """The waterfall of a whole file, however long: a row each from as many places spread along it (at(start, count)
     reads there) -> as `waterfall`"""
-    from ..analysis.spectrum.boxes.frames import spectrogram
+    from ..analysis.survey.frames import spectrogram
     nfft = _nfft(total//4, settings.plots.BINS)
     if nfft < settings.plots.MIN_NFFT:
         return {"rows": 0, "bins": 0, "count": 0}, b""

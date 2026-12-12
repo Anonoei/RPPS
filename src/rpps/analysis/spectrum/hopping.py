@@ -13,8 +13,9 @@ the smallest differences, then refined over all of them).
 import numpy as np
 from pysdrlib import units
 
+from ...math.mask import clusters
 from .cyclic import spectrum_floor
-from ...math.fft import fft
+from ..survey.frames import spectrogram
 
 class Dwell:
     __slots__ = ("start", "end", "freq", "power")
@@ -43,12 +44,6 @@ class Hops:
 
     __repr__ = __str__
 
-def _spectrogram(x, nfft, hop):
-    n = (len(x) - nfft)//hop + 1
-    idx = np.arange(nfft)[None, :] + hop*np.arange(n)[:, None]
-    S = np.abs(np.fft.fftshift(fft(x[idx]*np.hanning(nfft), axis=1), axes=1))**2
-    return S
-
 def spacing(channels):
     """The greatest common step of channel frequencies (Hz): the smallest difference as a start, then the step that puts
     every channel a whole number of steps from the first, by least squares; 0 for fewer than two channels"""
@@ -70,7 +65,7 @@ def track(x, Fs, nfft=256, hop=None, snr_db=6.0, merge=None, width=None):
     frame's peak its frequency is the power centroid of (default nfft/32)"""
     x = np.asarray(x, dtype=np.complex128)
     hop = hop or nfft//2
-    S = _spectrogram(x, nfft, hop)
+    S = spectrogram(x, 1.0, nfft, hop=hop)[0]
     k = np.argmax(S, axis=1)
     peak = S[np.arange(len(S)), k]
     floor = np.median(S, axis=1)
@@ -87,13 +82,9 @@ def track(x, Fs, nfft=256, hop=None, snr_db=6.0, merge=None, width=None):
     T = len(x)/Fs
     # 1: the channels: active frames' frequencies clustered (a histogram's peaks, a bin apart at least)
     merge = merge or 2*Fs/nfft
-    fa = np.sort(fr[on])
-    chans = []
-    for fq in fa:
-        if chans and fq - chans[-1][-1] < merge:
-            chans[-1].append(fq)
-        else:
-            chans.append([fq])
+    fa = fr[on]
+    lab, n = clusters(fa, merge)
+    chans = [fa[lab == k] for k in range(n)]
     chans = [c for c in chans if len(c) >= 2] # a frame alone is noise or a transition
     channels = [float(np.median(c)) for c in chans]
     spacing_ = spacing(channels)

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from rpps.analysis.spectrum.boxes.read import _median
+from rpps.analysis.survey.read import _median
 
 
 @pytest.mark.parametrize("n", [1, 2, 4, 5, 16, 17])

@@ -32,10 +32,12 @@ every frequency.
 import numpy as np
 
 from ..._sentinel import SENTINEL
-from ...math.fft import fft
+from ...math.mask import runs_2d
+from ...math.rolling import box_mean
 from ...math.prob import gamma_isf
 from ...math.spectral import periodogram_dof
 from .. import settings
+from ..survey.frames import spectrogram
 
 CENTRE, EDGE, SPLATTER = 1, 2, 3 # Inventory.artifact: the receiver's LO at the centre, a band edge, another burst's keying
 _HANN_VAR = 1/3 # bins^2: the power-weighted variance of a tone in a Hann periodogram (its neighbours a quarter of its bin)
@@ -162,16 +164,6 @@ def _nfft(Fs):
     n = 1 << int(round(np.log2(max(Fs*s.FRAME, 1))))
     return int(np.clip(n, s.MIN_NFFT, s.MAX_NFFT))
 
-def _runs(mask):
-    """(row, start, stop) of the True runs along each row of a 2-D mask, sorted by row then start"""
-    r, c = mask.shape
-    pad = np.zeros((r, c + 2), np.int8)
-    pad[:, 1:-1] = mask
-    d = np.diff(pad, axis=1)
-    rs, ss = np.nonzero(d == 1)
-    _, es = np.nonzero(d == -1)
-    return rs, ss, es
-
 def _components(n, u, v):
     """Labels (the smallest node of each) of the graph of n nodes with edges u-v: hooking and pointer jumping, as
     Shiloach-Vishkin (O(log n) rounds of array operations)"""
@@ -219,8 +211,7 @@ class BurstFinder:
         self.nfft = _nfft(Fs) if nfft is SENTINEL else int(nfft)
         self.pfa = s.PFA if pfa is SENTINEL else float(pfa)
         n = self.nfft
-        self._win = np.hanning(n).astype(np.float32)
-        self._norm = float(n*np.sum(self._win.astype(np.float64)**2)) # |X|^2 summed over bins / this = mean |x|^2
+        self._norm = float(n*np.sum(np.hanning(n).astype(np.float32).astype(np.float64)**2))  # |X|^2 summed over bins / this = mean |x|^2
         k = s.BINS
         dof = periodogram_dof(n, n, 1, k)
         self._hi, self._lo = gamma_isf(self.pfa, dof), gamma_isf(s.PFA_LO, dof)
@@ -249,9 +240,7 @@ class BurstFinder:
         m = len(x)//n
         self._tail = x[m*n:].copy()
         if m:
-            X = fft(x[:m*n].reshape(m, n)*self._win, axis=1)
-            P = (X.real**2 + X.imag**2).astype(np.float32)
-            self._pending.append(np.fft.fftshift(P, axes=1))
+            self._pending.append(spectrogram(x[:m*n], self.Fs, n, 0.0, density=False)[0])
         seg = settings.burst.SEGMENT
         have = sum(len(p) for p in self._pending)
         out = []
@@ -304,18 +293,6 @@ class BurstFinder:
             near = np.maximum(np.maximum(top[at - 1], top[at]), top[at + 1])
             inv.artifact[short & (inv.artifact == 0) & (near >= inv.level + s.SPLATTER_DB)] = SPLATTER
 
-    def _box(self, Z):
-        """The mean of BINS bins, centred (the ends average what they have)"""
-        k = settings.burst.BINS
-        if k <= 1:
-            return Z
-        c = np.zeros((len(Z), Z.shape[1] + 1), np.float32)
-        np.cumsum(Z, axis=1, out=c[:, 1:])
-        nb = Z.shape[1]
-        lo = np.clip(np.arange(nb) - k//2, 0, nb)
-        hi = np.clip(np.arange(nb) - k//2 + k, 0, nb)
-        return (c[:, hi] - c[:, lo])/(hi - lo)
-
     def _floor(self, P):
         """The noise level a bin for a segment P: the low percentile of its quiet frames (under the low threshold over
         the level before: a burst longer than the segment does not raise it), into the history, its median. A bin with
@@ -329,7 +306,7 @@ class BurstFinder:
             self._busy = np.zeros(P.shape[1], np.int64)
         else:
             prev = np.maximum(np.median(np.array(self._levels), axis=0), 1e-30).astype(np.float32)
-        loud = self._box(P/prev) > self._lo
+        loud = box_mean(P/prev, settings.burst.BINS, axis=1, dtype=np.float32) > self._lo
         quiet = n - loud.sum(axis=0)
         Q = np.where(loud, np.inf, P)
         Q.sort(axis=0)
@@ -353,8 +330,8 @@ class BurstFinder:
         s = settings.burst
         mu = self._floor(P)
         Z = P/mu
-        Zs = self._box(Z)
-        rows, starts, stops = _runs(Zs > self._lo)
+        Zs = box_mean(Z, settings.burst.BINS, axis=1, dtype=np.float32)
+        rows, starts, stops = runs_2d(Zs > self._lo)
         f0 = self._frame
         self._frame += len(P)
         # Each run's sums: the excess power over the noise (for the level and the centroid), the ratio (the SNR), cells

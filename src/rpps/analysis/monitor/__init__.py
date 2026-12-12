@@ -8,7 +8,7 @@ Which file does what: `monitor` (the stream, the survey into the signals file), 
 `receive` (which are received), `pace` (how many a radio's host keeps up with), `tracks` (what is held of a signal),
 `backlog` (the samples held), `spectrum` (the stream's, in a file for a display).
 
-**Found.** The survey is a spectrum.boxes.Finder over about half a second, stepped once a look
+**Found.** The survey is a boxes.Finder over about half a second, stepped once a look
 (settings.monitor.PERIOD). A signal seen stays while the survey finds it or its band is above the floor (KEEP_DB), and
 is gone after `hold` seconds without either; one that returns has its id back (REMEMBER, for one with no answer yet). A
 wider box on a carrier's centre is its skirt, not a signal (SKIRT, CENTRED). Every id is kept for the run: a bursting

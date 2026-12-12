@@ -289,8 +289,4 @@ DOMAIN = _config.register_domain("layout", {"layout": Layout.load})
 def load_layout(ref, **params):
     """A layout: a definition's name (`load_layout("dvbs2/pilots")`, config/layout), a definition as a dict, or a `Layout`
     (given back)"""
-    if isinstance(ref, Layout):
-        return ref
-    if isinstance(ref, dict):
-        return _config.load_obj("layout", "inline", {"base": "layout", **ref}, params or None)
-    return _config.load("layout", ref, params=params)
+    return _config.load_given("layout", Layout, ref, params)

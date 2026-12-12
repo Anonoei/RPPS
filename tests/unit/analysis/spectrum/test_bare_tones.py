@@ -1,4 +1,4 @@
-"""A bare tone is a line, not a signal, wherever it falls between two bins (rpps.analysis.spectrum.boxes.read): seen, in
+"""A bare tone is a line, not a signal, wherever it falls between two bins (rpps.analysis.survey.read): seen, in
 Survey.lines"""
 import numpy as np
 import pytest

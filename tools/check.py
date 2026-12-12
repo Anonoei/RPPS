@@ -25,6 +25,7 @@ TESTS = "tests/unit"
 
 # src/rpps/analysis/<part>: the folders of tests/unit/analysis to run (docs/contributing.md has the same table)
 ANALYSIS = {
+    "survey": ("spectrum", "identify"),
     "burst": ("burst",),
     "code": ("code", "identify"),
     "framing": ("framing", "identify"),

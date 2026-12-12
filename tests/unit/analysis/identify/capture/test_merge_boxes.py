@@ -1,11 +1,12 @@
-"""One signal the survey cut into several boxes, profiled as one (rpps.analysis.spectrum.boxes.join_boxes): a spread
+"""One signal the survey cut into several boxes, profiled as one (rpps.analysis.survey.join_boxes): a spread
 signal's pieces each show its code's period, an OFDM signal's pieces share a subcarrier grid and a symbol clock; carriers
 side by side stay apart"""
 import numpy as np
 
 import rpps as rp
-from rpps.analysis.spectrum import boxes as R
-from rpps.analysis.spectrum.boxes import Signal
+from rpps.analysis.survey import join_boxes
+class R: join_boxes = staticmethod(join_boxes)
+from rpps.analysis.survey import Signal
 
 def _up(v, u):
     n = len(v)

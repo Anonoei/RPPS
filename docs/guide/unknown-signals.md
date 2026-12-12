@@ -57,7 +57,8 @@ python -m rpps rx signals.json --out out/ --pcap all.pcapng
 ```
 
 `out/<id>_<MHz>_<profile>/` holds each signal's `bits.bin` and `messages.jsonl`, `out/status.jsonl` what was added,
-removed, failed and counted; the pcapng has an interface per signal. Edit the file while it runs: a signal added, or
+removed, failed and counted (with `--device`, also the radio's own `status()` whenever it changes: tuning, clock
+lock, temperature, sensors); the pcapng has an interface per signal. Edit the file while it runs: a signal added, or
 given another `demod`, starts there, one removed or skipped stops. The source is the file's (a radio that outruns a
 signal loses its blocks, counted in its status), or give a capture or `--device`. With `--gpu`, signals of one profile
 are received together on a GPU where they can be ([speed](speed.md#signals-of-one-capture)); `--explain` says which.
@@ -153,7 +154,7 @@ milliseconds and its boxes hardly change from one to the next. A signal it no lo
 ```
 
 How it works (the floor, the detector, the levels it reads signals at) is in
-[`rpps.analysis.spectrum.boxes`](../api/analysis.md).
+[`rpps.analysis.survey`](../api/analysis.md).
 
 ## Bursts
 

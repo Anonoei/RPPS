@@ -4,23 +4,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ....math.fft import kernel_takes
+from ...math.fft import kernel_takes
 
-from ....math.mask import runs
-from ... import settings
-from ....math.fft import fft
-
-def _box(z, k):
-    """Centred mean of k bins (same length; the ends average what they have)"""
-    k = int(k)
-    if k <= 1:
-        return np.asarray(z, float)
-    n = len(z)
-    c = np.concatenate(([0.0], np.cumsum(z, dtype=np.float64)))
-    i = np.arange(n)
-    lo = np.clip(i - k//2, 0, n)
-    hi = np.clip(i - k//2 + k, 0, n)
-    return (c[hi] - c[lo])/(hi - lo)
+from ...math.mask import runs
+from .. import settings
+from ...math.fft import fft
 
 def _close(m, gap=3):
     """A mask with its holes of up to `gap` points filled (where widths' detections meet they can leave a bin out)"""
@@ -45,10 +33,11 @@ def _paint(n, starts, stops, values=None):
         np.maximum.at(v, idx, np.repeat(np.asarray(values, np.float32), lens))
     return m, v
 
-def spectrogram(x, Fs, nfft, overlap=0.5):
-    """P[t, f] (fftshifted, power per Hz) and the hop"""
+def spectrogram(x, Fs, nfft, overlap=0.5, hop=None, density=True):
+    """P[t, f] (fftshifted, Hann window; power per Hz, or with `density` False |X|^2 as the transform gives it) and the
+    hop (`hop` samples, or nfft*(1 - overlap)). The one framed spectrum of the survey, the burst inventory and hopping"""
     x = np.ascontiguousarray(x, dtype=np.complex64)
-    hop = max(1, int(nfft*(1 - overlap)))
+    hop = max(1, int(nfft*(1 - overlap))) if hop is None else int(hop)
     M = (len(x) - nfft)//hop + 1
     if M < 1:
         raise ValueError(f"Need at least {nfft} samples")
@@ -64,7 +53,8 @@ def spectrogram(x, Fs, nfft, overlap=0.5):
         p += X.imag**2
         P[i:i + step, :half] = p[:, nfft - half:] # (fftshift)
         P[i:i + step, half:] = p[:, :nfft - half]
-    P *= np.float32(1/(np.sum(win**2)*Fs))
+    if density:
+        P *= np.float32(1/(np.sum(win**2)*Fs))
     return P, hop
 
 @functools.lru_cache(maxsize=16)
@@ -102,7 +92,7 @@ def _nfft_at(Fs, bin_hz, N=None, frames=1):
     """The FFT size for bins of bin_hz at Fs: the 5-smooth size nearest Fs/bin_hz, settings.capture.MIN_BINS at least
     (a narrow capture is read finer), 64 to 2^18; at most N/frames, the 5-smooth size under it (a capture too short for
     that width is read coarser)"""
-    from ... import settings
+    from .. import settings
     sm = _smooth()
     n = int(sm[np.argmin(np.abs(sm - max(Fs/bin_hz, settings.capture.MIN_BINS)))])
     if N is not None:

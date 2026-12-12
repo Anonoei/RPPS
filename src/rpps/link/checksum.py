@@ -106,41 +106,45 @@ class checksum(CodeType):
         data = bytes(data) + bytes(-len(data) % n) # a last part word padded with zeros
         return [int.from_bytes(data[i:i + n], self.endian) for i in range(0, len(data), n)]
 
+    def _sum(self, data):
+        v = sum(self._words(data, self.word)) % self.modulus
+        return -v % self.modulus if self.negate else v
+
+    def _xor(self, data):
+        v = 0
+        for w in self._words(data, self.word):
+            v ^= w
+        return v & self.mask
+
+    def _internet(self, data):
+        s = sum(int.from_bytes(data[i:i + 2].ljust(2, b"\0"), "big") for i in range(0, len(data), 2))
+        while s >> 16:
+            s = (s & 0xFFFF) + (s >> 16)
+        return ~s & 0xFFFF
+
+    def _fletcher(self, data):
+        half, mod = self.width//2, self.modulus
+        s1 = s2 = 0
+        for w in (data if half == 8 else self._words(data, 16)):
+            s1 = (s1 + w) % mod
+            s2 = (s2 + s1) % mod
+        if self.negate: # The two check values that bring both sums to 0
+            s1, s2 = s2, -(s1 + s2) % mod
+        return s2 << half | s1
+
+    def _adler(self, data):
+        s1, s2 = 1, 0
+        for b in data:
+            s1 = (s1 + b) % 65521
+            s2 = (s2 + s1) % 65521
+        return s2 << 16 | s1
+
     def compute(self, data):
         """The checksum of bytes"""
         data = bytes(data)
-        a = self.algorithm
-        if a in ("parity", "lfsr"):
+        if self.algorithm in ("parity", "lfsr"):
             return self.compute_bits(np.unpackbits(np.frombuffer(data, np.uint8), bitorder="little" if self.refin else "big"))
-        if a == "sum":
-            v = sum(self._words(data, self.word)) % self.modulus
-            v = -v % self.modulus if self.negate else v
-        elif a == "xor":
-            v = 0
-            for w in self._words(data, self.word):
-                v ^= w
-            v &= self.mask
-        elif a == "internet":
-            s = sum(int.from_bytes(data[i:i + 2].ljust(2, b"\0"), "big") for i in range(0, len(data), 2))
-            while s >> 16:
-                s = (s & 0xFFFF) + (s >> 16)
-            v = ~s & 0xFFFF
-        elif a == "fletcher":
-            half, mod = self.width//2, self.modulus
-            s1 = s2 = 0
-            for w in (data if half == 8 else self._words(data, 16)):
-                s1 = (s1 + w) % mod
-                s2 = (s2 + s1) % mod
-            if self.negate: # The two check values that bring both sums to 0
-                s1, s2 = s2, -(s1 + s2) % mod
-            v = s2 << half | s1
-        else: # adler
-            s1, s2 = 1, 0
-            for b in data:
-                s1 = (s1 + b) % 65521
-                s2 = (s2 + s1) % 65521
-            v = s2 << 16 | s1
-        return (v ^ self.xorout) & self.mask
+        return (getattr(self, "_" + self.algorithm)(data) ^ self.xorout) & self.mask
 
     def compute_bits(self, bits):
         """The checksum of a bit stream in the order sent: whole bytes, each least significant bit first with `refin`"""

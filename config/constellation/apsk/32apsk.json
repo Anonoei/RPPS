@@ -5,8 +5,8 @@
   ],
   "ref": "EN 302 307-1 V1.2.1 5.4.4, figure 12",
   "params": {
-    "gamma1": {"default": 2.64, "type": "float", "min": 1, "comment": "the middle ring's radius over the inner's"},
-    "gamma2": {"default": 4.64, "type": "float", "min": 1, "comment": "the outer ring's radius over the inner's"}
+    "gamma1": {"default": 2.84, "type": "float", "min": 1, "comment": "the middle ring's radius over the inner's"},
+    "gamma2": {"default": 5.27, "type": "float", "min": 1, "comment": "the outer ring's radius over the inner's"}
   },
   "rings": [
     {"n": 4, "pha": 45},

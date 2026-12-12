@@ -76,6 +76,15 @@ def resolve_file(file, params=None, name="definition", strict=True):
             memo[("resolved", state(), *key)] = out
     return _copy(out)
 
+def load_given(domain, kind, ref, params):
+    """What a loader of one kind of definition takes as `ref`: a `kind` (given back), a definition as a dict (loaded as the
+    domain's own, its name "inline"), or a definition's name (see `load`)"""
+    if isinstance(ref, kind):
+        return ref
+    if isinstance(ref, dict):
+        return load_obj(domain, "inline", {"base": domain, **ref}, params or None)
+    return load(domain, ref, params=params)
+
 def load(domain, name, category=None, path=None, params=None, example=False):
     """Load `name` of a domain: find the file, then hand its object to the loader of its "base" category.
     params: values for the definition's parameters (see `resolve`). example: fill the others with their examples"""

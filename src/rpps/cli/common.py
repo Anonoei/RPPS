@@ -155,6 +155,10 @@ def _radio(args, want=None):
                          "format to say)")
     return req.open(program=program_name(), **({} if stream or not want else {"want": want}))
 
+def _param_arg(p, what="a profile parameter"):
+    """--param NAME=VALUE (repeatable): `what` it sets, in the help"""
+    p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help=f"{what} (repeatable)")
+
 def _options(p, search=False):
     """The options every command that loads definitions takes; search: it also looks through them"""
     p.add_argument("--config", action="append", metavar="DIR", help="a directory of definitions of your own (repeatable)")

@@ -1,9 +1,9 @@
 """Step 3: occupied bins of a whitened spectrum at a false-alarm rate"""
 import numpy as np
 
-from ....math.mask import runs
-from ....math.prob import gamma_isf, norm_isf
-from ....math.spectral import periodogram_dof
+from ...math.mask import held_runs
+from ...math.prob import gamma_isf, norm_isf
+from ...math.spectral import periodogram_dof
 from .frames import _paint
 
 class _Detector:
@@ -52,7 +52,7 @@ class _Detector:
         Returns (mask, score: dB over the high threshold, the most over widths; the narrowest width that marked each
         bin), each over Z's bins. The C++ kernel when built (rpps._native.occupied_bins), else _detect_py, the reference
         it mirrors"""
-        from .... import _accel
+        from ... import _accel
         if _accel.native is None:
             return self._detect_py(Z, m, local)
         Zx = np.array(np.atleast_2d(Z), np.float64)
@@ -109,10 +109,7 @@ class _Detector:
             seed = Y > hi
             if not seed.any():
                 continue
-            gs, ge = runs(Y > lo)
-            cs = np.concatenate(([0], np.cumsum(seed)))
-            keep = cs[ge] > cs[gs]
-            gs, ge = gs[keep], ge[keep]
+            gs, ge = held_runs(Y > lo, seed)
             # Each run's most: reduceat runs on to the next run's start, but the gap between is under the low
             # threshold and the run reaches over the high one
             best = 10*np.log10(np.maximum(np.maximum.reduceat(Y, gs), 1e-30)/hi).astype(np.float32)

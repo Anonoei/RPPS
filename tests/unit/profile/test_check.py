@@ -60,12 +60,12 @@ def test_a_loopback_gets_the_data_back(name, params, n):
     assert all(ok == count for count, ok in r.loopback["messages"].values())
 
 
-LONG = {"gps/l2c": "74 M samples, 6 GB", "gps/l5": "246 M samples, 6 GB, a minute"} # (a message 12 s / 6 s at Mchip/s)
+LONG = {"gps/l2c": "74 M samples", "gps/l5": "246 M samples, a minute"} # (a message 12 s / 6 s at Mchip/s: one at a time, 1.4 GB)
 
 def _looped():
     return [pytest.param(n, marks=pytest.mark.slow) if n in LONG else n
             for n in (f"{fam}/{m}" for fam, modes in rp.profile.ls().items() for m in modes)
-            if rp._config.read(rp._config.find("profile", n)).get("loopback")]
+            if (spec := rp._config.read(rp._config.find("profile", n)).get("loopback")) and not spec.get("unframed")]
 
 @pytest.mark.parametrize("name", _looped())
 def test_every_profiles_own_loopback_works(name):
@@ -154,3 +154,21 @@ def test_every_profiles_loopback_over_the_air(name):
     if name in SHORT_OVER_THE_AIR:
         pytest.xfail(SHORT_OVER_THE_AIR[name]) if short else pytest.fail("no longer short: take it off the list")
     assert not short, r.text()
+
+
+def test_a_loopback_that_gets_nothing_back_fails(monkeypatch):
+    """`ok` says the profile's loopback worked, not only that its definition loads: nothing heard is an error"""
+    from rpps.profile import _check
+    real = _check._receive
+
+    def deaf(name, params, like, chunks, *a, **k):
+        return real(name, params, like, [np.zeros_like(c) for c in chunks], *a, **k)
+    monkeypatch.setattr(_check, "_receive", deaf)
+    r = rp.profile.check("dvbs/qpsk", loopback=True)
+    assert not r.ok and any("pieces of the data and no message passed" in e for e in r.errors), r.text()
+
+
+def test_an_unframed_profile_is_not_failed_for_misaligned_octets():
+    """Bits with no frame: where a byte starts is not known, so what comes back misaligned is told, not an error"""
+    r = rp.profile.check("ieee802154/bpsk_868", loopback=True)
+    assert r.ok, r.text()

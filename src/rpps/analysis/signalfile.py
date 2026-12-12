@@ -320,7 +320,7 @@ class SignalFile:
         -> {id: SignalID}"""
         from .. import _config
         from .identify import signals as run
-        from .spectrum.boxes import Signal, survey
+        from .survey import Signal, survey
         for d in self.config:
             _config.add_config_path(d if self.path is None else str(self.path.parent/d))
         todo = [s for s in self.signals if not s.get("skip") and (redo or s.get("demod") is None)

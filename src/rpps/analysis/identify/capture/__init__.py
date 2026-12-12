@@ -29,7 +29,7 @@ Where it is:
     _framed     shipped profiles run on a signal and judged by their own checks; _verify: those of a fixed rate
     _result, _events, _measures, _receive    what comes out, what is reported, the thresholds, the receiver
 
-Boxes are found and changed in rpps.analysis.spectrum.boxes.
+Boxes are found and changed in rpps.analysis.survey.
 """
 from ._result import FOUND, GUESS, UNSOLVED, Step, SignalID, weights, _guess_steps
 from ._framed import framed, preamble_offset, _header_ids

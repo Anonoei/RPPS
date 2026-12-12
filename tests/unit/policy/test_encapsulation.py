@@ -34,9 +34,9 @@ analysis/identify/capture/_codes.py _deep
 analysis/identify/capture/_jobs.py _total
 analysis/monitor/ask.py _EXTRA
 analysis/monitor/ask.py _next_id
-analysis/spectrum/boxes/read.py _excess
-analysis/spectrum/boxes/read.py _range
-analysis/spectrum/boxes/read.py _snr0
+analysis/survey/read.py _excess
+analysis/survey/read.py _range
+analysis/survey/read.py _snr0
 cli/analyze.py _actions
 cli/definitions.py _SHIPPED
 cli/definitions.py _title

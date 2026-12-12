@@ -28,7 +28,7 @@ class Keyed:
 
 def _steady(x, Fs, region, band):
     """A group of one burst, all of x, for each of the survey's boxes, the widest first"""
-    from ..spectrum.boxes import survey
+    from ..survey import survey
     seconds, nfft = len(x)/Fs, BurstFinder(Fs).nfft
     boxes = survey(x, Fs, baud=False, band=band)
     for b in sorted(boxes if region is None else region.of(boxes), key=lambda b: -b.width):

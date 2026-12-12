@@ -25,8 +25,14 @@ The data path reports too, as `StreamEvent`: what changes in a stream, not every
         ...
 
     read      samples a source has read (`done` of `total` where it has an end), a few times a second
-    dropped   samples a source or radio has lost, `done` in all
+    dropped   samples a source or radio has lost, `done` in all (a radio's: `sample` is where the first lost ones began)
     overload  a radio's converter at full scale, a worse share than before (`what` says it)
+    stalled   a radio stopped delivering or taking samples (pysdrlib's "stall", "tx_stall"; `what` gives the reason)
+    underrun  a transmitting radio sent `done` samples of silence for want of samples (`sample`: sent before)
+    unlocked  a radio's reference or synthesizer lost lock, its samples are off until ...
+    relocked  ... it locks again (`what` says which: pysdrlib's `Device.on_event`; the radio is asked when a stream starts, a setting
+              changes or samples are lost, and every 2 s while a listener wants lock events)
+    reconnected  a radio that dropped out came back and receiving started again
     sent      samples a sink has written, a few times a second
     found     a frame decoded (`message`, its check passed or it has none)
     failed    a frame whose check failed (`message`)

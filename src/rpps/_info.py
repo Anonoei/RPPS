@@ -28,7 +28,8 @@ def _kernels():
         return {"loaded": False, "why": why}
     out = {"loaded": True, "level": native.simd(), "extensions": dict(native.cpu()), "capped_by": _env.get("RPPS_SIMD")}
     src = Path(__file__).resolve().parents[2] / "csrc" / "rpps_native"
-    out["stale"] = _accel.stale(native, src)
+    import pysdrlib
+    out["stale"] = _accel.stale(native, src, pysdrlib.get_include()) # (the headers it was built with: as `_accel`'s own check)
     return out
 
 

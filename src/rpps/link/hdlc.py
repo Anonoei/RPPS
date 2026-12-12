@@ -1,11 +1,12 @@
 import numpy as np
 
 from ..code.types.code_type import CodeType
+from ._flagged import FlaggedStream
 from ..math import bits as bitops
 
 _REVERSED = bytes(bitops.reflect(i, 8) for i in range(256)) # Each byte with its bits reversed
 
-class hdlc(CodeType):
+class hdlc(CodeType, FlaggedStream):
     """HDLC framing: flags, bit stuffing and an FCS, defined by config (see config/frame)
 
     fcs: a `crc` instance. flag: the flag byte (0x7E). stuff: ones before a zero is inserted (5)
@@ -113,14 +114,6 @@ class hdlc(CodeType):
             return max(0, len(b) - (n - 1) - (1 if self.nrzi else 0))
         return max(0, last - (1 if self.nrzi else 0)) # (NRZI: the bit before the flag is its reference)
 
-    def decode_stream(self, bits, held, frames=None):
-        """Decode `held` (what the last call kept) and `bits` together: (data bits of the good frames, what to hold).
-        frames: a list to append every frame found to, as `frames_at` gives them (index in held + bits)"""
-        buf = np.concatenate((np.asarray(held, dtype=np.uint8), np.asarray(bits, dtype=np.uint8)))
-        used = self.consumed(buf)
-        part = buf[:used + len(self.flag_bits) + (1 if self.nrzi else 0)]
-        out = self.decode(part) if used else np.zeros(0, bool)
-        if frames is not None and used:
-            frames += self.frames_at(part)[0]
-        # Frames between the flags before `used` are out; the flag at `used` opens the next one (decode found no frame after it)
-        return out, buf[used:]
+    @property
+    def closing(self):
+        return len(self.flag_bits) + (1 if self.nrzi else 0) # (the flag, and NRZI's reference bit before it)

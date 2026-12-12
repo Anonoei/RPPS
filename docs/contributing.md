@@ -287,7 +287,7 @@ The analysis tests have a folder for each part of `rpps.analysis`, so a change r
 | `identify/`, `catalogue.py` | `identify` |
 | `modulation/` | `modulation`, `identify` |
 | `sequence/` | `sequence`, `identify` |
-| `spectrum/` | `spectrum`, `identify` |
+| `survey/`, `spectrum/` | `spectrum`, `identify` |
 
 A change to a C++ kernel the analysis uses also runs `tests/unit/native/test_analysis.py`.
 
@@ -298,7 +298,12 @@ see the choice) and runs the tests and accuracy benchmarks side by side.
 rest of the machine's work falls on both alike.
 
 `python tools/find_regression.py GOOD --test <node id>` (or `--bench <name>`) finds the commit a test or a benchmark got worse
-at, searching by halves in a temporary worktree.
+at, searching by halves in a temporary worktree, running each commit's own script (so a benchmark renamed since still
+runs). `--bench` takes `--args` for the benchmark and `--metric TEXT`: only a worse result whose name holds TEXT counts
+(`--bench modclass --args "--mods 32QAM --detectors detect" --metric "32QAM detect"`). Use it instead of a hand-made
+`git bisect`: a benchmark script run from this checkout against another tree's `src` tests this checkout's code (they put
+their own `src` first on the path). It warns when a commit is good after one that was bad: a noisy or marginal result
+(a case on the edge of detecting) has no single commit.
 
 | Marker | Meaning |
 |---|---|

@@ -64,6 +64,7 @@ References: R. Frank, S. Reible, IEEE Trans. Sonics and Ultrasonics, 1977 (ambig
 Somerville, J. Taylor, QEX July/August 2020 (FT8's search); K. Borre et al., A Software-Defined GPS and Galileo
 Receiver, 2007 (the parallel code phase search).
 """
+import functools
 from types import SimpleNamespace
 
 import numpy as np
@@ -83,6 +84,7 @@ class PatternHit(SimpleNamespace):
     threshold, snr [dB per sample], gain (amplitude), phase [rad], fields (the pattern's)"""
 
 
+@functools.lru_cache(maxsize=256) # (a tracker asks the same every window)
 def gamma_threshold(shape, p):
     """The mean of `shape` unit exponentials' x with Q(shape, shape x) = p: what noise alone exceeds with probability p"""
     lo, hi = 1.0, 2.0
@@ -281,17 +283,23 @@ class _Searcher:
                 for k, (at, u, v) in enumerate(p.segments):
                     off = M0 + j0 + int(np.rint(at/S))
                     rows = np.searchsorted(r.rows[u], self.bins + r.shifts[d, k])
-                    part = T[u][:, off:off + J]
-                    part = (part[rows] if len(rows) != len(part) or r.shifts[d, k] else part)*np.float32(v)
-                    total += part
-                    power += part*(noise[u][rows]/overall[u]).astype(np.float32)[:, None]
-                    if capped is not total:
-                        capped += np.minimum(part, np.float32(cap))
+                    same = len(rows) == len(T[u]) and not r.shifts[d, k] # (every frequency, where it is)
+                    weight = (noise[u][rows]/overall[u]).astype(np.float32)
+                    for a in range(0, len(rows), settings.pattern_search.ROWS): # (a few frequencies at a time: no copy of it all)
+                        b = min(a + settings.pattern_search.ROWS, len(rows))
+                        part = (T[u][a:b, off:off + J] if same else T[u][rows[a:b], off:off + J])*np.float32(v)
+                        total[a:b] += part
+                        power[a:b] += part*weight[a:b, None]
+                        if capped is not total:
+                            capped[a:b] += np.minimum(part, np.float32(cap))
                 total /= r.W
                 power /= r.W
                 if capped is not total:
                     capped /= r.W
-                ok = (self._level(total, r) >= r.threshold) & (capped >= r.threshold)
+                ok = np.empty(total.shape, bool)
+                for a in range(0, len(total), settings.pattern_search.ROWS): # (a few frequencies at a time, as above)
+                    b = a + settings.pattern_search.ROWS
+                    ok[a:b] = (self._level(total[a:b], r) >= r.threshold) & (capped[a:b] >= r.threshold)
                 if value is None:
                     value, metric, passed, best = power, total, ok, np.zeros(power.shape, np.int16)
                 else:
@@ -299,6 +307,7 @@ class _Searcher:
                     value, metric = np.where(more, power, value), np.where(more, total, metric)
                     best = np.where(more, d, best)
                     passed |= ok
+            del T, raw # (the correlations are done with: the peaks are looked for in what they gave)
             found += self._peaks(r, value, metric, passed, best, j0, overall)
         return sorted(found, key=lambda h: -h["power"])[:self.limit]
 
@@ -311,7 +320,8 @@ class _Searcher:
         return r.median + (M - centre)/wide
 
     def _peaks(self, r, value, metric, passed, best, j0, overall):
-        v = np.where(passed, value, -np.inf)
+        v = value # (the values are not used after: the ones that did not pass are blanked in place)
+        v[~passed] = -np.inf
         out = []
         S = self.stride
         fs = self.bins/self.N
@@ -325,10 +335,15 @@ class _Searcher:
             dt = np.abs(t - t[j])
             if self.period:
                 dt = np.minimum(dt, np.abs(self.period - dt))
-            df = np.abs(fs - fs[m])[:, None]
-            near = (df <= r.near_f) & (dt[None, :] <= r.near_t)
-            side = (df < r.guard_f) & (dt[None, :] < r.guard_t) & (v - 1 < r.ratio*(top - 1))
-            v[near | side] = -np.inf
+            df = np.abs(fs - fs[m])
+            ms = np.flatnonzero((df <= r.near_f) | (df < r.guard_f)) # (only around the peak: no full-size masks)
+            js = np.flatnonzero((dt <= r.near_t) | (dt < r.guard_t))
+            at = np.ix_(ms, js)
+            sub = v[at]
+            near = (df[ms] <= r.near_f)[:, None] & (dt[js] <= r.near_t)[None, :]
+            side = (df[ms] < r.guard_f)[:, None] & (dt[js] < r.guard_t)[None, :] & (sub - 1 < r.ratio*(top - 1))
+            sub[near | side] = -np.inf
+            v[at] = sub
             out.append({"ref": r, "start": float(t[j]), "freq": float(fs[m]), "drift": float(self.drifts[best[m, j]]),
                         "metric": float(metric[m, j]), "power": top, "noise": np.array(overall)})
         return out

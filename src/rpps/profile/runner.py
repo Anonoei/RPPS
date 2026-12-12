@@ -227,6 +227,55 @@ class Runner(ChangeControl, Rerun, Reporting):
     # ---- one call
 
     def _call(self, data, fields=None):
+        data, s0 = self._begin(data, fields)
+        return self._finish(self._run_to(data, s0))
+
+    def blocks(self, data, fields=None, limit=None):
+        """A transmitter's output a block at a time: what `runner(data, fields)` gives, in blocks of about `limit` items
+        (settings.runner.OUT_BLOCK) at most, each made and given up before the next: a step that makes many items of each
+        it takes (a code spread over a period, a pulse shaped) is given its input a piece at a time, from the first step
+        after the framing. Joined (rpps.profile.blocks.join) they are what the call gives"""
+        limit = settings.runner.OUT_BLOCK if limit is None else limit
+        data, s0 = self._begin(data, fields)
+        if self.direction != "tx" or s0 < self.stop:
+            yield self._finish(self._run_to(data, s0))
+            return
+        last = None
+        for last in self._sliced(data, 0, s0, limit):
+            yield self._finish(last)
+        if last is not None:
+            self.ctx = dict(last.ctx)
+
+    def _run_to(self, data, s0):
+        for i in range(s0):
+            data = self._run_slot(i, data)
+        if s0 < self.stop:
+            data = self._run_span(data)
+        self.ctx = dict(data.ctx)
+        return data
+
+    def _sliced(self, data, i, s0, limit):
+        """Slots i to s0 on data, each slot's input cut where its output would pass `limit` items: the blocks the last gives"""
+        if i >= s0:
+            yield data
+            return
+        expand = 1.0
+        for slot in self.slots[i:s0]:
+            expand *= slot.map.r0
+        n = len(data)
+        if limit and n > 1 and i > max(self.framers.values(), default=-1) and n*expand > limit:
+            step, ctx = max(1, int(limit/expand)), data.ctx
+            for a in range(0, n, step):
+                b = min(a + step, n)
+                piece = blocks.cut(data, a, b, ctx, data.flush and b == n)
+                for out in self._sliced(self._run_slot(i, piece), i + 1, s0, limit):
+                    ctx = out.ctx # (the state of every step, on to the next piece)
+                    yield out
+        else:
+            yield from self._sliced(self._run_slot(i, data), i + 1, s0, limit)
+
+    def _begin(self, data, fields):
+        """Before the steps: the block as the runner takes it, and where its own steps end"""
         self._calls += 1
         if self.direction == "tx" and data.DT == dtype.BYTES: # Bits from here on: a frame's items and every position
             meta = data.meta.fork() # are in bits, whatever a call gave (a link step counts its input in bits)
@@ -247,13 +296,7 @@ class Runner(ChangeControl, Rerun, Reporting):
         self._frame_fields = {h: ((fields or {}).get(h) if len(self.framers) > 1 else fields) for h in self.framers}
         if fields and not self.framers:
             raise ConfigError(f"{self.name}: given fields {fields}, but no header's controls take them on transmit")
-        s0 = self.span if self.span is not None else self.stop
-        for i in range(s0):
-            data = self._run_slot(i, data)
-        if s0 < self.stop:
-            data = self._run_span(data)
-        self.ctx = dict(data.ctx)
-        return self._finish(data)
+        return data, (self.span if self.span is not None else self.stop)
 
     def _forget(self):
         """Before a block: drop the oldest of what would grow with the stream (everything of one block is kept until the

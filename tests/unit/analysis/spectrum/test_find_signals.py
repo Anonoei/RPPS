@@ -175,7 +175,7 @@ def test_a_carrier_on_a_raised_floor_has_its_snr_over_that_floor():
 def test_a_strong_carrier_in_many_groups_of_frames_grows_only_over_itself(rng):
     # Thousands of groups tested together (a long read at a low rate): the most of them is over the low threshold of one
     # in some group of every bin, so growth over it would mark the whole band from one carrier
-    from rpps.analysis.spectrum.boxes.detect import _Detector
+    from rpps.analysis.survey.detect import _Detector
     nfft, g, R = 648, 2, 1600
     Z = rng.gamma(g, 1/g, (R, nfft)) # (groups of g frames of noise, frames apart: means of g unit exponentials, by bin)
     Z[:, 300:303] *= 30

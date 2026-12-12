@@ -351,12 +351,25 @@ class RunningMean:
             z[0][0] = (1 - self.alpha)*np.array([np.real(x[0]), np.imag(x[0])])
         return self.iir._run(x, z), z
 
-BIQUADS = ("lowpass", "highpass", "bandpass", "notch", "allpass", "peaking", "lowshelf", "highshelf")
+# The RBJ cookbook's rows [b0, b1, b2, a0, a1, a2] by shape, from c = cos(w0), alpha, A = 10**(gain/40), sa = 2 sqrt(A) alpha
+_BIQUAD = {
+    "lowpass": lambda c, alpha, A, sa: [(1 - c)/2, 1 - c, (1 - c)/2, 1 + alpha, -2*c, 1 - alpha],
+    "highpass": lambda c, alpha, A, sa: [(1 + c)/2, -(1 + c), (1 + c)/2, 1 + alpha, -2*c, 1 - alpha],
+    "bandpass": lambda c, alpha, A, sa: [alpha, 0, -alpha, 1 + alpha, -2*c, 1 - alpha],
+    "notch": lambda c, alpha, A, sa: [1, -2*c, 1, 1 + alpha, -2*c, 1 - alpha],
+    "allpass": lambda c, alpha, A, sa: [1 - alpha, -2*c, 1 + alpha, 1 + alpha, -2*c, 1 - alpha],
+    "peaking": lambda c, alpha, A, sa: [1 + alpha*A, -2*c, 1 - alpha*A, 1 + alpha/A, -2*c, 1 - alpha/A],
+    "lowshelf": lambda c, alpha, A, sa: [A*((A + 1) - (A - 1)*c + sa), 2*A*((A - 1) - (A + 1)*c), A*((A + 1) - (A - 1)*c - sa),
+                                         (A + 1) + (A - 1)*c + sa, -2*((A - 1) + (A + 1)*c), (A + 1) + (A - 1)*c - sa],
+    "highshelf": lambda c, alpha, A, sa: [A*((A + 1) + (A - 1)*c + sa), -2*A*((A - 1) + (A + 1)*c), A*((A + 1) + (A - 1)*c - sa),
+                                          (A + 1) - (A - 1)*c + sa, 2*((A - 1) - (A + 1)*c), (A + 1) - (A - 1)*c - sa],
+}
+BIQUADS = tuple(_BIQUAD)
 
 def biquad(shape, f0, q=0.7071067811865476, gain_db=0.0):
     """One RBJ audio-EQ cookbook biquad. f0: centre/corner as a fraction of the sample rate; q: quality factor;
     gain_db: for peaking and the shelves"""
-    if shape not in BIQUADS:
+    if shape not in _BIQUAD:
         raise ValueError(f"biquad shape must be one of {BIQUADS}, not {shape!r}")
     if not 0 < f0 < 0.5:
         raise ValueError(f"f0 must lie in (0, 0.5) of the sample rate, not {f0}")
@@ -364,23 +377,5 @@ def biquad(shape, f0, q=0.7071067811865476, gain_db=0.0):
         raise ValueError("q must be positive")
     w0 = 2*np.pi*f0
     c, alpha, A = np.cos(w0), np.sin(w0)/(2*q), 10**(gain_db/40)
-    sa = 2*np.sqrt(A)*alpha
-    if shape == "lowpass":
-        row = [(1 - c)/2, 1 - c, (1 - c)/2, 1 + alpha, -2*c, 1 - alpha]
-    elif shape == "highpass":
-        row = [(1 + c)/2, -(1 + c), (1 + c)/2, 1 + alpha, -2*c, 1 - alpha]
-    elif shape == "bandpass":
-        row = [alpha, 0, -alpha, 1 + alpha, -2*c, 1 - alpha]
-    elif shape == "notch":
-        row = [1, -2*c, 1, 1 + alpha, -2*c, 1 - alpha]
-    elif shape == "allpass":
-        row = [1 - alpha, -2*c, 1 + alpha, 1 + alpha, -2*c, 1 - alpha]
-    elif shape == "peaking":
-        row = [1 + alpha*A, -2*c, 1 - alpha*A, 1 + alpha/A, -2*c, 1 - alpha/A]
-    elif shape == "lowshelf":
-        row = [A*((A + 1) - (A - 1)*c + sa), 2*A*((A - 1) - (A + 1)*c), A*((A + 1) - (A - 1)*c - sa),
-               (A + 1) + (A - 1)*c + sa, -2*((A - 1) + (A + 1)*c), (A + 1) + (A - 1)*c - sa]
-    else:
-        row = [A*((A + 1) + (A - 1)*c + sa), -2*A*((A - 1) + (A + 1)*c), A*((A + 1) + (A - 1)*c - sa),
-               (A + 1) - (A - 1)*c + sa, 2*((A - 1) - (A + 1)*c), (A + 1) - (A - 1)*c - sa]
+    row = _BIQUAD[shape](c, alpha, A, 2*np.sqrt(A)*alpha)
     return as_sos([row])

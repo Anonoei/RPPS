@@ -108,14 +108,13 @@ def _field(rows, order):
         at = np.concatenate([np.arange(8) + w - 8*(i + 1) for i in range(w//8)])
     return (rows.astype(np.int64) << at).sum(axis=1)
 
+# The plain sums: the mask of the total
+_SUM_MASK = {"sum8": 0xFF, "nibblesum8": 0xFF, "nibblesum4": 0xF, "sum16": 0xFFFF}
+
 def _value(algorithm, u):
     """The checksum of each row of units"""
-    if algorithm in ("sum8", "nibblesum8"):
-        return u.sum(axis=1) & 0xFF
-    if algorithm == "nibblesum4":
-        return u.sum(axis=1) & 0xF
-    if algorithm == "sum16":
-        return u.sum(axis=1) & 0xFFFF
+    if algorithm in _SUM_MASK:
+        return u.sum(axis=1) & _SUM_MASK[algorithm]
     if algorithm == "xor8":
         return np.bitwise_xor.reduce(u, axis=1)
     if algorithm.startswith("fletcher16"):
@@ -178,12 +177,8 @@ def _values(algorithm, U, n):
     if algorithm == "xor8":
         return _after(U, np.bitwise_xor)
     total = _after(U)
-    if algorithm in ("sum8", "nibblesum8"):
-        return total & 0xFF
-    if algorithm == "nibblesum4":
-        return total & 0xF
-    if algorithm == "sum16":
-        return total & 0xFFFF
+    if algorithm in _SUM_MASK:
+        return total & _SUM_MASK[algorithm]
     j = np.arange(U.shape[1])
     if algorithm.startswith("fletcher16"):
         m = 256 if algorithm.endswith("256") else 255

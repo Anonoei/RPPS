@@ -11,6 +11,8 @@ kernels), and a radio is drained while the stages work:
 
     src(16384).threaded(drop=True).pipelined(agc + timing + carrier) >> sink
 """
+import collections
+import contextlib
 import contextvars
 import queue
 import sys
@@ -246,6 +248,14 @@ class Source:
         """Samples in all, where the source has an end"""
         return None
 
+    def _first_lost(self):
+        """Where the samples lost since the last look began (None: a source that doesn't know)"""
+        return None
+
+    def _radio_said(self):
+        """What a radio told since the last look, [(kind, what, sample)]: nothing, for a source that is no radio"""
+        return ()
+
     def _reported(self, blocks, keep):
         tally = events.Tally("read", type(self).__name__, self._total())
         dropped, overload = 0, 0.0
@@ -255,16 +265,23 @@ class Source:
                     tally.add(len(block))
                     lost = block.meta.stream.dropped
                     if lost != dropped:
-                        events.report("dropped", "samples", step=type(self).__name__, done=int(lost))
+                        events.report("dropped", "samples", step=type(self).__name__, done=int(lost), sample=self._first_lost())
                         dropped = lost
                     if block.meta.stream.overload > overload: # (a worse one than any said)
                         overload = block.meta.stream.overload
                         events.report("overload", f"{overload:.2%} of the converter at full scale", step=type(self).__name__)
+                    for kind, what, sample in self._radio_said():
+                        events.report(kind, what, step=type(self).__name__, sample=sample)
                     if block.flush:
                         tally.close()
                 yield block
             with events.using(keep):
                 tally.close()
+        except Exception: # (the stream ends in an error: what the radio reported before it is still said)
+            with events.using(keep):
+                for kind, what, sample in self._radio_said():
+                    events.report(kind, what, step=type(self).__name__, sample=sample)
+            raise
         finally:
             _close(blocks)
 
@@ -508,6 +525,10 @@ class Device(Source):
         pysdrlib's DDC; one above what the radio carries without losing samples is warned of"""
         self.lost = None
         self._stopping = threading.Event() # `stop` was called
+        self._heard = collections.deque()  # what the radio reported (pysdrlib's RxEvents), until the blocks say it
+        self._changes = collections.deque() # ... of its settings: a new frequency, rate or gain, a reconnect
+        self._said = collections.deque()   # ... placed in the stream: (kind, what, sample)
+        self._lost_at = collections.deque() # where samples were lost (the first of those a "dropped" event says)
         self._waiting = None               # asked as samples are waited for: True ends the blocks too
         device, open_args, self._opened = open_device(device, open_args)
         self.sdr = device
@@ -523,6 +544,46 @@ class Device(Source):
         that follow (rp.analysis.survey keeps them in Survey.head)"""
         for blk in self._samples(count):
             return np.asarray(blk.data)
+
+    # What a radio's own events (pysdrlib's `Device.on_event`) are called here, and what they say
+    _RADIO = {"loss": None, "stall": ("stalled", "the radio stopped delivering"), "unlocked": ("unlocked", "lost lock"),
+              "locked": ("relocked", "locked again")}
+
+    _SETTINGS = ("freq", "rate", "gain", "reconnect") # (pysdrlib's others, "bandwidth" and "antenna", change nothing here)
+
+    def _changed(self):
+        """The settings the radio changed since the last block, [RxEvent]"""
+        got = list(self._changes)
+        self._changes.clear()
+        return got
+
+    def _first_lost(self):
+        got = next((at for at in self._lost_at if at is not None), None)
+        self._lost_at.clear()
+        return got
+
+    def _radio_said(self):
+        said = self._said
+        while said:
+            yield said.popleft()
+
+    def _place(self, base):
+        """Put what the radio reported where it happened: the stream's position (`base` + its index)"""
+        heard = self._heard
+        while heard:
+            ev = heard.popleft()
+            at = None if base is None else int(base + ev.index)
+            if ev.kind == "loss":
+                self._lost_at.append(None if at is None else max(0, at - int(ev.missing))) # (`index` is the first sample after the gap)
+                continue
+            kind, what = self._RADIO[ev.kind]
+            if ev.kind in ("unlocked", "locked"): # (kept in the stream, for a recording to say)
+                held = self.stream.unlocked
+                if ev.kind == "unlocked":
+                    held.append([self.stream.pos if at is None else at, None])
+                elif held and held[-1][1] is None:
+                    held[-1][1] = self.stream.pos if at is None else at
+            self._said.append((kind, f"{what}: {ev.detail}" if ev.detail else what, at))
 
     def _samples(self, count):
         sdr = self.sdr
@@ -559,12 +620,16 @@ class Device(Source):
             s = self.stream
             base = None
             from pysdrlib import err
+            def listen(ev): # (in the thread that reads: placed from the loop, where the stream's position is known)
+                (self._heard if ev.kind in self._RADIO else self._changes).append(ev)
+            sdr.on_event(listen, kinds=set(self._RADIO) | set(self._SETTINGS)) # (loss and overload come in the blocks' meta)
             try:
                 # Exactly `count` samples a block, cut short where the frequency or rate changes; starts and stops receiving
                 stop = SimpleNamespace(is_set=lambda: self._stopping.is_set() or bool(self._waiting and self._waiting()))
                 with sdr.stream(count, meta=True, cut=True, stop=stop) as rx:
                     for x, m in rx:
-                        changed = [e for e in m.events if e.kind in ("freq", "rate") and e.offset == 0]
+                        moved = self._changed() # (what the radio changed as this block was read: pysdrlib's on_event)
+                        changed = [e for e in moved if e.kind in ("freq", "rate")]
                         if changed:
                             for ev in changed:
                                 if ev.kind == "freq":
@@ -589,10 +654,15 @@ class Device(Source):
                         s.dropped += m.dropped
                         if m.overload is not None and m.overload >= settings.source.OVERLOAD:
                             s.overload, s.overload_at = max(s.overload, float(m.overload)), s.pos
-                        if any(e.kind == "gain" for e in m.events): # (tracking, or another program, moved it: from here)
+                        self._place(base)
+                        for e in moved:
+                            if e.kind == "reconnect": # (the radio came back and receiving started again)
+                                self._said.append(("reconnected", "the radio came back", s.pos))
+                        if any(e.kind == "gain" for e in moved): # (tracking, or another program, moved it: from here)
                             self.set_context(sdr.get_rx_context())
                             s.gain_at = s.pos
                         yield self._block(x)
+                self._place(base)
                 if stop.is_set() or getattr(sdr, "eof", False): # Stopped, or a recording ran out: what the stages hold comes out
                     yield self._block(np.zeros(0, np.complex64), flush=True)
             except err.Lost as e: # The device (or a shared-memory publisher) is gone: the stream ends here
@@ -602,9 +672,14 @@ class Device(Source):
                 if tm is not None and base is not None: # placed by its index, a gap before it counted as any other
                     s.pos = max(s.pos, base + tm.index)
                     s.dropped += tm.dropped
+                self._place(base)
                 yield self._block(np.zeros(0, np.complex64) if tail is None else np.asarray(tail, np.complex64), flush=True)
                 if self._opened:
                     self.close()
+            finally:
+                self._place(base) # (a stall's event comes before the error that ends the stream)
+                with contextlib.suppress(Exception):
+                    sdr.off_event(listen)
         finally:
             self._stopping.clear()
             if mine and sdr.state["open"]:
@@ -639,7 +714,7 @@ class Device(Source):
                 if out is None: # (the rate and frequency the radio settled on)
                     out, want = Sink("cf32", str(path), Fs=self.Fs, cf=self.cf), int(round(seconds*self.Fs))
                 x = np.asarray(blk.data)[:want - got]
-                out.write(x)
+                out.write(blk if len(x) == len(blk.data) else x) # (a whole block says what it knows: samples lost, a lock lost)
                 got += len(x)
                 events.emit("trying", "recording", done=got, total=want)
                 if got >= want:
@@ -711,7 +786,7 @@ class Sink:
     def _say(self, data):
         """Put into the SigMF metadata what the block says of the recording"""
         first = self._followed.Fs is None
-        retuned, missing = self._followed.take(data)
+        retuned, missing, notes = self._followed.take(data)
         sink = self._sink
         if first:
             if sink.rate is None:
@@ -724,6 +799,8 @@ class Sink:
             sink.retune(retuned)
         if missing:
             sink.missing(missing)
+        for at, label, comment in notes: # (what the radio said of its lock: SigMF annotations, at the sample it applies to)
+            sink.annotate(comment, start=sink.count + at, label=label)
 
     def close(self):
         self._sent.close()

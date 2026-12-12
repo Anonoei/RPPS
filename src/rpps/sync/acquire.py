@@ -228,7 +228,7 @@ def worth_scoring(cands, M):
         keep.append(min((n for n in cands if n not in keep), key=lambda n: abs(len(cands[n]) - size)))
     return {n: p for n, p in cands.items() if n in keep}
 
-def drift(y, M, blocks=32, min_block=64, sigmas=4.0, segments=8, min_segment=256, offset=False):
+def drift(y, M, blocks=32, min_block=64, sigmas=6.0, segments=8, min_segment=256, offset=False):
     """The phase curvature c (radians a symbol^2) a drifting carrier leaves on symbols y.
 
     phase(t) = c (t - centre)^2 after a frequency is taken off: the frequency moves 2c radians a symbol^2 (a Doppler

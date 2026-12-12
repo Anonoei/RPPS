@@ -153,7 +153,6 @@ from ..base.meta import Stream
 from ..base.rpps import join_weights
 from .control import field_key
 from ..base import control
-from .changes import Change
 from .runner import Runner, Reporting
 from . import settings
 
@@ -296,6 +295,15 @@ class Counters:
     def transmit(self, k):
         """The counters of frame k sent"""
         return self._from(_config.evaluate(self.tx, {**self.values, "k": int(k)}, f"{self.where} {self.name}"))
+
+def select_holds(label, name, rule, fields, key="when"):
+    """Whether branch `name`'s select rule's expression (`key`) holds for these fields (`label`: the profile's, for errors)"""
+    if not fields:
+        return bool(rule.get("missing"))
+    try:
+        return bool(_config.evaluate(rule[key], {**(rule.get("values") or {}), **fields}, f"{label} select {name}"))
+    except ConfigError: # a field the expression needs was not published for this frame
+        return False
 
 def select_rules(rule):
     """A `select` rule and those its "and" adds, each to hold"""
@@ -521,13 +529,7 @@ class BranchChain(Runner):
         slots = {i: dict(params) for i in self.step_slots.get(sid, [])}
         if not slots:
             return
-        ch = Change()
-        ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(params), -1, pos, slots, EXIT
-        self._seq += 1
-        ch.seq = self._seq
-        ch.fwd, ch.hop, ch.pos = set(slots), 0, pos
-        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, False
-        self._add_change(ch)
+        self._add_change(self._from_outside(key, params, pos, slots, EXIT))
 
     def inject(self, entry, fields, pos, key):
         """A change from another branch's header, at `pos` of this branch's input (a trunk position)"""
@@ -823,12 +825,12 @@ class BranchRunner(Reporting):
         for j, rule in enumerate(self.select.get(name, ())):
             source = [(rule["step"], self.select_from.get((name, j)))]
             fields = self._fields(("select", name, j), rule, source, frames, data, subs)
-            here = [self._holds(name, rule, f) for f in fields]
+            here = [select_holds(self.name, name, rule, f) for f in fields]
             if "start" in rule: # Nothing until the first frame where it holds too
                 state = data.meta.stream.states.setdefault((self, "start", name, j), [False])
                 for k, f in enumerate(fields):
                     if not state[0]:
-                        state[0] = here[k] = here[k] and self._holds(name, rule, f, "start")
+                        state[0] = here[k] = here[k] and select_holds(self.name, name, rule, f, "start")
             if rule.get("latch"):
                 held = data.meta.stream.states.setdefault((self, "latch", name, j), [False])
                 for k, r in enumerate(here):
@@ -870,17 +872,6 @@ class BranchRunner(Reporting):
             fields = {"items": int(items), "frame": count[0]}
             chain.inject(self.lengths, fields, start, (self.lengths.header, chain.branch, int(start)))
             count[0] += 1
-
-    def _holds(self, name, rule, fields, key="when"):
-        """Whether branch `name`'s select rule's expression (`key`) holds for these fields"""
-        from .. import _config
-        if not fields:
-            return bool(rule.get("missing"))
-        try:
-            return bool(_config.evaluate(rule[key], {**(rule.get("values") or {}), **fields},
-                                         f"{self.name} select {name}"))
-        except ConfigError: # a field the expression needs was not published for this frame
-            return False
 
     def _fields(self, key, rule, sources, frames, data, subs):
         """The fields that decide each of `frames` for a `select` rule or a signalled `take` (key): those of its steps

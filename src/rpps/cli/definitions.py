@@ -3,7 +3,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
-from .common import (CATEGORIES, _show, _params, _size)
+from .common import (CATEGORIES, _show, _params, _param_arg, _size)
 from .._definitions_doc import rows as _rows
 
 def cmd_ls(args):
@@ -358,7 +358,7 @@ def add_show(sub):
 def add_check(sub):
     p_ck = sub.add_parser("check", help="whether a definition or profile is right: every error at once, a loopback")
     p_ck.add_argument("ref", help="a profile's name, <resource>/<name>, a .json file, or a config directory")
-    p_ck.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    _param_arg(p_ck, "a parameter")
     p_ck.add_argument("--loopback", action="store_true", help="transmit random bytes through the profile and receive them")
     p_ck.add_argument("--bytes", type=_size, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
                       "else 4096)")
@@ -379,7 +379,7 @@ def add_trace(sub):
     p_t.add_argument("--fs", type=float, help="the capture's sample rate [Hz]")
     p_t.add_argument("--sps", type=float, help="samples per symbol of the capture (default: the profile's)")
     p_t.add_argument("--fmt", default="cf32", choices=["cf32", "ci16", "f32"], help="the capture's format")
-    p_t.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    _param_arg(p_t, "a parameter")
     p_t.add_argument("--loopback", action="store_true", help="instead of a capture, what the profile transmits (its \"loopback\")")
     p_t.add_argument("--until", metavar="STEP", help="stop after this step (its id)")
     p_t.add_argument("--expect", metavar="BITS", help="bits from the standard's sample data (0/1 or 0x hex): the last step's output is matched "
@@ -404,7 +404,7 @@ def add_new(sub):
 def add_graph(sub):
     p_gr = sub.add_parser("graph", help="what a definition does and needs, as a flow chart: gsm/downlink, crc/crc32_ieee")
     p_gr.add_argument("ref", help="a profile's name, or <resource>/<name>")
-    p_gr.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    _param_arg(p_gr, "a parameter")
     out = p_gr.add_mutually_exclusive_group()
     out.add_argument("--mermaid", action="store_true", help="a Mermaid flowchart")
     out.add_argument("--html", metavar="FILE", help="write a self-contained page")

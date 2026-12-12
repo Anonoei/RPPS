@@ -73,6 +73,17 @@ class ChangeControl:
             touched.update(params)
         return out
 
+    def _from_outside(self, key, fields, pos, params, step, lead=False):
+        """A change that comes from outside this runner: `fields` (what it says), `params` {slot: values} from `pos` of
+        its input, `step`: what made it"""
+        ch = Change()
+        ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(fields), -1, pos, params, step
+        self._seq += 1
+        ch.seq = self._seq
+        ch.fwd, ch.hop, ch.pos = set(params), 0, pos
+        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, lead
+        return ch
+
     def inject(self, entry, fields, pos, key, lead=False):
         """Fields a step outside this runner published (another branch's header, a burst cutter's labels), driving this
         runner's steps from `pos` of its input, as its own header's would"""
@@ -82,13 +93,7 @@ class ChangeControl:
         params = {i: dict(ps) for sid, ps in values.items() for i in self.step_slots.get(sid, [])}
         if not params or not self._news(entry, params):
             return
-        ch = Change()
-        ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(fields), -1, pos, params, entry.header
-        self._seq += 1
-        ch.seq = self._seq
-        ch.fwd, ch.hop, ch.pos = set(params), 0, pos
-        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, lead
-        self._add_change(ch)
+        self._add_change(self._from_outside(key, fields, pos, params, entry.header, lead))
 
     def _add_change(self, ch):
         """A change from outside, waiting for its position. One still untouched at the same place that sets the same
@@ -110,13 +115,7 @@ class ChangeControl:
             self.apply_params(self.slots[0], slots.pop(0), pos)
         if not slots or not self._remember(key):
             return
-        ch = Change()
-        ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(params), -1, pos, slots, sid
-        self._seq += 1
-        ch.seq = self._seq
-        ch.fwd, ch.hop, ch.pos = set(slots), 0, pos
-        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, False
-        self.changes.append(ch)
+        self.changes.append(self._from_outside(key, params, pos, slots, sid))
 
     def to_input(self, pos):
         """A position in this runner's output, in its input (the stream it was given)"""

@@ -63,7 +63,7 @@ from ..base.data import Data, DataBlock
 from ..base.types import Category
 from ..errors import ConfigError
 from . import blocks, settings
-from .branch import TakeRule, Counters, signalled, take_spec, take_index, select_rules
+from .branch import TakeRule, Counters, signalled, take_spec, take_index, select_rules, select_holds
 
 _log = logging.getLogger("rpps.profile")
 
@@ -396,22 +396,13 @@ class BranchTxRunner:
             out.update(self._fields_of(sid, fields))
         return {"age": 0, **out} if out else {}
 
-    def _holds(self, name, rule, fields, key):
-        if not fields:
-            return bool(rule.get("missing"))
-        try:
-            return bool(_config.evaluate(rule[key], {**(rule.get("values") or {}), **fields},
-                                         f"{self.name} select {name}"))
-        except ConfigError:
-            return False
-
     def _selected(self, name, k):
         out = True
         for j, rule in enumerate(self.rules.get(name, ())):
             fields = self._rule_fields(rule, [rule["step"]], k)
-            here = self._holds(name, rule, fields, "when")
+            here = select_holds(self.name, name, rule, fields, "when")
             if "start" in rule and (name, j) not in self._started:
-                here = here and self._holds(name, rule, fields, "start")
+                here = here and select_holds(self.name, name, rule, fields, "start")
                 if here:
                     self._started.add((name, j))
             if rule.get("latch"):

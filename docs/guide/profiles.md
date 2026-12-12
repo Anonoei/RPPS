@@ -53,8 +53,13 @@ python -m rpps reply zwave/r2 ack.json --device uhd --fs 320k --cf 908.4M --rate
 ```
 
 A reply is sent as soon as it is made, after the whole frame (and a burst profile's `gap_s` of quiet) has arrived.
-Host work is a few milliseconds; the radio's own buffering comes on top, and there is no timed transmission, so a
-standard's turnaround of microseconds (802.15.4, BLE) is not met this way.
+Host work is a few milliseconds; the radio's own buffering comes on top, so a standard's turnaround of microseconds
+(802.15.4, BLE) is not met this way. `--delay SECONDS` (with `--device`) sends the reply at a time instead: its first
+sample leaves that long after the received frame began, by pysdrlib's timed transmit (`start_tx(at=)`, on radios that
+have `caps.timed_tx`; others start by the computer's clock). A delay already past sends at once and marks the line `"late"`.
+
+Transmitting through a pysdrlib server (`--device radiohost/hackrf-0`) needs a server started with `--allow-tx` (pysdrlib 0.10.0
+on: without it every radio is hosted as one that only receives).
 
 ## Checking one
 

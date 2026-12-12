@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.analysis.spectrum.boxes import Finder
+from rpps.analysis.survey import Finder
 
 from support.signals import psd_noise, rc
 

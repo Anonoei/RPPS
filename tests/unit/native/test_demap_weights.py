@@ -53,3 +53,17 @@ def test_bad_weights_are_refused(bad):
         from support.native import kernels
         with kernels(on), pytest.raises(ValueError):
             llr(c, y, weights=w)
+
+
+@pytest.mark.parametrize("scale", [1e-9, 1e-3, 1e4])
+def test_weights_say_only_how_reliable_symbols_are_relative_to_each_other(scale):
+    """A channel's |H|^2 is no unit: weights a factor smaller or larger (a signal 60 dB weaker) give the LLRs they gave,
+    the noise floor being of unit weights"""
+    c = named("16QAM")
+    y = noisy_symbols(c, 3000, 2, 0.08, 15).astype(np.complex128)
+    w = weights(y.shape + (2,), seed=5)
+    for kw in ({}, {"maxlog": True}):
+        a, b = both(lambda: llr(c, y, weights=w, **kw))
+        s, t = both(lambda: llr(c, y, weights=w*scale, **kw))
+        np.testing.assert_allclose(s, a, rtol=1e-4, atol=1e-2)
+        np.testing.assert_allclose(t, b, rtol=1e-4, atol=1e-2)

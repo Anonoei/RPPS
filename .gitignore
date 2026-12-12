@@ -43,3 +43,4 @@ WORKING.md
 
 # What the containers write (docker/compose.yaml)
 docker/data/
+practice/

@@ -121,7 +121,7 @@ def test_lag_any_block_cut(lag):
             assert np.allclose(np.concatenate(outs), ref, atol=1e-5)
 
 def test_lag_as_a_profile_step():
-    rx, tx, _ = rp.profile.steps._transform._symbol("differential", {"symbol": "differential", "lag": 4}, rp.Rep.SYMBOLS, {})
+    rx, tx, _ = rp.profile.steps._transform._symbol_differential("differential", {"symbol": "differential", "lag": 4}, rp.Rep.SYMBOLS, {})
     assert rx[0][1].lag == tx[0][1].lag == 4
 
 @pytest.mark.parametrize("lag", [0, -1, 1.5])

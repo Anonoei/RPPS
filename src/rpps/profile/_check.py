@@ -21,7 +21,10 @@ profile says what a transmission of its own takes in "loopback" (random bytes, 4
                  "branches": {"data": 1496},  a profile that transmits frames of branches: each branch's bits a send
                  "plan": {"ccch": 184},       or of its plan (or counters): `frames` of it in one send, each item
                                               it names (or a branch draws on) n bits
-                 "rate": 4800}                with it: the data's rate
+                 "rate": 4800,                with it: the data's rate
+                 "unframed": true}            bits with no frame, so no way to tell where a byte starts (a sync that loses a
+                                              number of bits not a multiple of 8 reverses octets across the cut): the
+                                              data coming back misaligned is not an error
 
 What `check` is given (params, `data_bytes`) goes over what the profile says.
 
@@ -35,8 +38,10 @@ fading: `rpps.signal.channel`). A receiver's output must not depend on where a s
 plain loopback is a warning.
 """
 import contextlib
+import itertools
 import warnings
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -48,6 +53,7 @@ from ..errors import ConfigError, ConfigWarning
 from ..math.fft import fft, ifft
 from .catalogue import info, unreachable, variants
 from .profile import load
+from .runner import Runner
 from . import settings
 
 class Check:
@@ -215,7 +221,12 @@ def _check(full, domain, name, file, loopback, n_bytes, params, air=None):
             if n_bytes is not None:
                 spec = {**{k: v for k, v in spec.items() if k != "bits"}, "bytes": n_bytes}
             found.loopback = _loopback(name, {**base, **spec.get("params", {}), **params}, spec, air)
+            if found.loopback.get("error"):
+                found.errors.append(f"{full}: the loopback failed: {found.loopback['error']}")
             best = found.loopback.get("recovered")
+            passed = any(ok for _, ok in found.loopback["messages"].values())
+            if best and best[1] and best[0] <= best[1]//2 and not passed and not spec.get("unframed"): # (the loopback's own test: most of the data, or a message)
+                found.errors.append(f"{full}: the loopback got back {best[0]} of {best[1]} pieces of the data and no message passed")
             for label, r in (found.loopback.get("air") or {}).get("runs", []):
                 if best and (r is None or r[0] < best[0]):
                     found.warnings.append(f"{full}: over the air, {label}: {r[0] if r else 0} of {best[1]} pieces found "
@@ -239,23 +250,26 @@ def _steps_of(p):
 
 AIR = {"leads", "block", "snr", "offset", "drift", "delay", "clock", "channel"}
 
-LOOPBACK = {"params", "bytes", "bits", "frames", "data", "fields", "branches", "plan", "rate", "comment"}
+LOOPBACK = {"params", "bytes", "bits", "frames", "data", "fields", "branches", "plan", "rate", "unframed", "comment"}
+
+_TEXT = np.frombuffer(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ ", np.uint8)
+
+def _ts(size, rng):
+    x = rng.integers(0, 256, size).astype(np.uint8)
+    x[::188] = 0x47
+    return x
+
+# What `loopback` data can be: bytes of `size`, made from the generator
+_DATA = {"ts": _ts, "space": lambda size, rng: _space_packets(size, rng),
+         "text": lambda size, rng: _TEXT[rng.integers(0, 27, size)]}
 
 def _data(kind, n, rng):
-    """n bits to send: random, MPEG transport packets, or text"""
+    """n bits to send: random, MPEG transport packets, space packets or text"""
     if kind == "random":
         return rng.integers(0, 2, n).astype(bool)
-    size = (n + 7)//8
-    if kind == "ts":
-        x = rng.integers(0, 256, size).astype(np.uint8)
-        x[::188] = 0x47
-    elif kind == "space":
-        x = _space_packets(size, rng)
-    elif kind == "text":
-        x = np.frombuffer(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ ", np.uint8)[rng.integers(0, 27, size)]
-    else:
-        raise ConfigError(f"loopback data is random, ts, space or text, not {kind!r}")
-    return np.unpackbits(x)[:n].astype(bool)
+    if kind not in _DATA:
+        raise ConfigError(f"loopback data is random, {', '.join(_DATA)}, not {kind!r}")
+    return np.unpackbits(_DATA[kind]((n + 7)//8, rng))[:n].astype(bool)
 
 def _space_packets(size, rng):
     """`size` bytes of CCSDS space packets (CCSDS 133.0-B-2 4.1): each a primary header (version 0, telemetry, APID 0 to
@@ -271,37 +285,55 @@ def _space_packets(size, rng):
         size, k = size - n, (k + 1) % 16384
     return np.concatenate(out) if out else np.zeros(0, np.uint8)
 
-def send(name, params, spec, baud):
-    """(the transmitted blocks, the bits sent, in the runs a receiver gives back)"""
+def send(name, params, spec, baud, sent):
+    """The transmitted blocks, one at a time as they are made (a long transmission is never all in memory unless the
+    caller keeps them). `sent` is filled with the bits sent, in the runs a receiver gives back"""
     rng = np.random.default_rng(1)
     tx = load(name, **params).tx()
     kind, frames = spec.get("data", "random"), int(spec.get("frames", 1))
     fields = {"fields": spec["fields"]} if "fields" in spec else {}
     branches = spec.get("branches")
     bits = int(spec["bits"]) if "bits" in spec else 8*int(spec.get("bytes", settings.check.BYTES))
-    parts, sent = [], []
     if (named := spec.get("plan")) is not None: # (one send of `frames` frames of the transmitter's plan)
         planned = () if tx.plan is None else tx.plan.data # (without a plan: the branch step's counters)
         uses = [n for k in range(frames) for n in tx.plan.entry(k).branches.values() if n is not None] if planned else []
         data = {n: [_data(kind, int(b), rng) for _ in range(uses.count(n) if n in planned else frames)]
                 for n, b in named.items()} # (a branch's: as many as it may draw on)
-        parts.append(tx(data, frames=frames, rate=spec.get("rate", baud or 1.0), **fields))
+        yield from _kept([tx(data, frames=frames, rate=spec.get("rate", baud or 1.0), **fields)])
         sent += [x for n, v in data.items() for x in v[:len(v) - len(tx.chains[n].queue if n in tx.chains else ())]]
         frames = 0
     for k in range(frames):
         if branches:
             data = {b: _data(kind, int(n), rng) for b, n in branches.items()}
             sent += data.values()
-            parts.append(tx(data, rate=spec.get("rate", baud or 1.0), **fields))
+            yield from _kept([tx(data, rate=spec.get("rate", baud or 1.0), **fields)])
         else:
             x = _data(kind, bits, rng)
             sent.append(x)
             data = Data(np.packbits(x).tobytes() if bits % 8 == 0 else x, Fs=spec.get("rate", baud or 1e6), sps=1,
                         flush=k == frames - 1, **({"stream": data.stream} if k else {}))
-            parts.append(tx(data, **fields))
+            yield from _kept(tx.blocks(data, **fields) if isinstance(tx, Runner) else [tx(data, **fields)])
     if hasattr(tx, "flush"): # (a burst or branch transmitter keeps what comes before the next start)
-        parts.append(tx.flush())
-    return [p for p in parts if p is not None and len(p)], sent
+        yield from _kept([tx.flush()])
+
+def _kept(parts):
+    """What of a transmitter's output is samples"""
+    return (p for p in parts if p is not None and len(p))
+
+def _like(part):
+    """What the receiver needs of a transmitted block besides its samples: its rate, samples a symbol and representation"""
+    return SimpleNamespace(Fs=part.Fs, sps=part.sps, REP=part.REP)
+
+def _arrays(holder, rest, quiet):
+    """The transmission as flat arrays between two quiet stretches, each given up as soon as it has been taken: a
+    transmission of many millions of samples is in memory a block at a time (`holder`: [the first block])"""
+    yield quiet
+    for p in itertools.chain(map(holder.pop, [0]), rest):
+        a = np.asarray(p.data).reshape(-1)
+        del p
+        yield a
+        del a # (given up before the next is made)
+    yield quiet
 
 def _loopback(name, params, spec, air=None):
     out = {"samples": 0, "bits": 0, "recovered": None, "steps": [], "messages": {}, "params": spec.get("params", {}),
@@ -311,22 +343,29 @@ def _loopback(name, params, spec, air=None):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ConfigWarning)
             baud = info(name, **params).requires.get("baud")
-            parts, sent = send(name, params, spec, baud)
-            if not parts:
+            sent = []
+            parts = send(name, params, spec, baud, sent)
+            first = next(parts, None)
+            if first is None:
                 out["error"] = "nothing was transmitted (give more data)"
                 return out
-            pieces = [np.asarray(p.data).reshape(-1) for p in parts]
-            quiet = np.zeros(2048, pieces[0].dtype)
-            heard = np.concatenate([quiet, *pieces, quiet]) # (the transmission between quiet, made once)
-            del pieces
-            x = heard[len(quiet):len(heard) - len(quiet)]
-            out["samples"] = len(x)
-            stage = "receive"
-            got, rx = _receive(name, params, parts, heard, noise=1e-3, block=settings.check.BLOCK)
+            like, quiet = _like(first), np.zeros(2048, np.asarray(first.data).dtype)
+            heard = _arrays([first], parts, quiet)
+            del first
+            if air is not None: # (the transmission again, for each run: all of it is kept)
+                heard = np.concatenate(list(heard))
+                x = heard[len(quiet):len(heard) - len(quiet)]
+                stage = "receive"
+                got, rx, _ = _receive(name, params, like, [heard], noise=1e-3, block=settings.check.BLOCK)
+                out["samples"] = len(x)
+                if x.dtype.kind in "fc":
+                    stage = "the air"
+                    out["air"] = _over_air(name, params, like, x, sent, dict(air))
+            else:
+                stage = "receive"
+                got, rx, out["samples"] = _receive(name, params, like, heard, noise=1e-3, block=settings.check.BLOCK)
+                out["samples"] -= 2*len(quiet)
             out["steps"] = _read(rx)
-            if air is not None and x.dtype.kind in "fc":
-                stage = "the air"
-                out["air"] = _over_air(name, params, parts, x, sent, dict(air))
     except Exception as e:
         out["error"] = f"{stage}: {type(e).__name__}: {e}"
         return out
@@ -334,45 +373,96 @@ def _loopback(name, params, spec, air=None):
     for m in messages:
         n, ok = out["messages"].get(m.kind, (0, 0))
         out["messages"][m.kind] = (n + 1, ok + (m.crc_ok is not False))
-    out["bits"] = len(_bits(got_out))
+    out["bits"] = len(hard_bits(got_out))
     out["recovered"] = _found(sent, got_out, messages)
     return out
 
-def _receive(name, params, parts, x, noise=0.0, block=None, seed=2):
-    """((the runner's outputs, its messages), the runner) of the samples x, `block` samples a call (None: one), a
-    little noise (`noise` of x's level) added a call at a time: the detectors measure the floor"""
-    sigma, rng = 0.0, np.random.default_rng(seed)
-    if noise and x.dtype.kind in "fc":
-        sigma = noise*float(np.sqrt(np.mean(np.abs(x[::max(1, len(x)//(1 << 20))])**2))) # (the level: from a million samples at most)
+def _blocks(chunks, step):
+    """(block, last) of `step` samples out of arrays of any length, the last block the short one left (step None: all in
+    one). Only a block's worth is copied: a chunk of millions of samples is cut, not joined"""
+    if step is None:
+        yield np.concatenate([np.asarray(c) for c in chunks] or [np.zeros(0, np.complex64)]), True
+        return
+    held, n, prev, dtype = [], 0, None, np.complex64
+    for c in chunks:
+        dtype = c.dtype
+        if len(c):
+            held.append(c)
+            n += len(c)
+        while n >= step:
+            take, need = [], step
+            while need:
+                c = held[0]
+                if len(c) <= need:
+                    take.append(held.pop(0))
+                    need -= len(c)
+                else:
+                    take.append(c[:need])
+                    held[0], need = c[need:], 0
+            n -= step
+            if prev is not None:
+                yield prev, False
+            prev = take[0].copy() if len(take) == 1 else np.concatenate(take) # (not a view: that holds all of its chunk)
+        del c
+    tail = np.concatenate(held) if held else np.zeros(0, dtype)
+    if len(tail) or prev is None:
+        if prev is not None:
+            yield prev, False
+        yield tail, True
+    else:
+        yield prev, True
+
+def _receive(name, params, like, chunks, noise=0.0, block=None, seed=2):
+    """((the runner's outputs, its messages), the runner, the samples read) of the samples in `chunks` (arrays), `block`
+    samples a call (None: one), a little noise (`noise` of the level of the first that has any) added a call at a time:
+    the detectors measure the floor"""
+    sigma, level, rng = 0.0, None, np.random.default_rng(seed)
     def noisy(v):
+        nonlocal sigma, level
+        if noise and level is None and v.dtype.kind in "fc" and v.any():
+            level = float(np.sqrt(np.mean(np.abs(v[::max(1, len(v)//(1 << 20))])**2))) # (from a million samples at most)
+            sigma = noise*level
         if not sigma:
             return v
-        n = rng.standard_normal(len(v), np.float32) + (1j*rng.standard_normal(len(v), np.float32) if np.iscomplexobj(v) else 0)
-        return (v + sigma*n).astype(v.dtype)
+        draws = rng.standard_normal(len(v)*(2 if np.iscomplexobj(v) else 1), np.float32)
+        if np.iscomplexobj(v): # (the real parts drawn first, then the imaginary)
+            n = np.empty(len(v), np.complex64)
+            n.real, n.imag = draws[:len(v)], draws[len(v):]
+        else:
+            n = draws
+        n *= np.float32(sigma)
+        n += v
+        return n.astype(v.dtype, copy=False)
     rx = load(name, **params).rx()
     takes = rx.ops[0][1].takes(False) if rx.ops else None
-    rep = Rep.SAMPLES if takes is None or Rep.SAMPLES in takes else parts[0].REP # (samples at 1 a symbol too)
-    outs, messages, stream = [], [], None
-    step = block or max(len(x), 1)
-    for a in range(0, max(len(x), 1), step):
-        d = Data(noisy(x[a:a + step]), Fs=parts[0].Fs, sps=parts[0].sps, flush=a + step >= len(x), stream=stream)
+    rep = Rep.SAMPLES if takes is None or Rep.SAMPLES in takes else like.REP # (samples at 1 a symbol too)
+    outs, messages, stream, count = [], [], None, 0
+    for x, last in _blocks(chunks, block):
+        count += len(x)
+        d = Data(noisy(x), Fs=like.Fs, sps=like.sps, flush=last, stream=stream)
         stream = d.stream
         outs.append(rx(d.derive(d.data, d.CAT, d.DT, rep=rep)))
         messages += rx.take_messages()
-    return ((outs[0] if len(outs) == 1 else [o for o in outs if o is not None]), messages), rx
+    return ((outs[0] if len(outs) == 1 else [o for o in outs if o is not None]), messages), rx, count
 
 def _found(sent, got, messages):
     """(pieces of the sent data found in the output or the messages' payloads, of) or None"""
-    have = b"\x02".join([_bits(got).astype(np.uint8).tobytes(),
+    have = b"\x02".join([hard_bits(got).astype(np.uint8).tobytes(),
                         *(np.unpackbits(np.frombuffer(bytes(m.payload), np.uint8)).tobytes() for m in messages
                           if m.payload is not None and len(m.payload))])
     chunks = []
     for x in sent: # (a short frame's own length a piece)
         want, n = x.astype(np.uint8).tobytes(), min(settings.check.CHUNK, len(x))
         chunks += [want[i:i + n] for i in range(0, len(want) - n + 1, n)] if n >= 8 else []
-    return (sum(c in have for c in chunks), len(chunks)) if chunks else None
+    found, at = 0, 0
+    for c in chunks: # (in the order sent they are found in order: look on from the last one first)
+        i = have.find(c, at)
+        i = have.find(c) if i < 0 else i
+        found += i >= 0
+        at = i if i >= 0 else at
+    return (found, len(chunks)) if chunks else None
 
-def _over_air(name, params, parts, x, sent, air):
+def _over_air(name, params, like, x, sent, air):
     """The transmission through a pysdrlib air (samples clock: exact, repeatable), received in blocks with each lead of
     quiet before it and one that ends with it: {"block", "snr", "offset", "runs": [(label, (found, of) or None)]}.
     air: {"leads", "block", "snr" (dB, the signal's power over the noise's at the sample rate; None: a floor 60 dB
@@ -386,7 +476,7 @@ def _over_air(name, params, parts, x, sent, air):
     channel = air.get("channel")
     drift, delay, clock = (float(air.get(k) or 0.0) for k in ("drift", "delay", "clock"))
     real = x.dtype.kind != "c" # (audio: the air carries it as I, the receiver takes I back)
-    Fs, f0 = float(parts[0].Fs), c.AIR_FREQ
+    Fs, f0 = float(like.Fs), c.AIR_FREQ
     runs = [(f"lead {n}", n, c.AIR_TAIL) for n in leads] + [("ends with the signal", leads[-1], 0)]
     if delay and snr is None:
         snr = c.AIR_DELAY_SNR
@@ -411,13 +501,13 @@ def _over_air(name, params, parts, x, sent, air):
         finally:
             tx.close()
             rx_ch.close()
-        y = _impair(y, parts[0], drift, delay, clock, channel)
+        y = _impair(y, like, drift, delay, clock, channel)
         total = len(y)
         if snr is not None:
             rng = np.random.default_rng(3 + k)
             y = y + (level*10**(-snr/20)/np.sqrt(2)*(rng.standard_normal(total) + 1j*rng.standard_normal(total))).astype(np.complex64)
         y = y.real.astype(x.dtype) if real else y.astype(x.dtype)
-        (got, messages), _ = _receive(name, params, parts, y, noise=0.0 if snr is not None else 1e-3, block=block, seed=3 + k)
+        (got, messages), _, _ = _receive(name, params, like, [y], noise=0.0 if snr is not None else 1e-3, block=block, seed=3 + k)
         out["runs"].append((label, _found(sent, got, messages)))
     return out
 
@@ -440,12 +530,13 @@ def _impair(y, like, drift, delay, clock, channel):
         y = np.asarray(out[:int(round(len(y)*ratio))], np.complex64)
     return y
 
-def _bits(got):
-    """The hard bits of whatever a runner gave: one block, a list (bursts), or a dict (branches)"""
+def hard_bits(got):
+    """The hard bits of whatever a runner or step gave (soft values by sign: positive is 0; integers nonzero): one block, a list
+    (bursts, one after another), or a dict (branches)"""
     if isinstance(got, dict):
         got = list(got.values())
     if isinstance(got, (list, tuple)):
-        return np.concatenate([_bits(g) for g in got] or [np.zeros(0, bool)])
+        return np.concatenate([hard_bits(g) for g in got] or [np.zeros(0, bool)])
     x = np.asarray(got.data).reshape(-1)
     return x < 0 if x.dtype.kind == "f" else x.astype(bool) if x.dtype.kind in "bui" else np.zeros(0, bool)
 

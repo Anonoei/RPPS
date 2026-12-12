@@ -14,7 +14,7 @@ what to use instead.
 - Transmitters that mimic real ones for many more profiles (DMR, GSM, 802.11n, D-STAR, M17, NXDN, YSF and more).
 - New profiles: DME, VDL Mode 3 and 4, GBAS, VDES, TETRA uplink, DVB-RCS, DECT-2020, Wireless M-Bus, 802.15.4 sub-GHz.
 - Faster receiving: Viterbi, a polyphase filter bank for wide streams, DVB-S, 802.11b, identify.
-- Needs pysdrlib 0.10.0. Docker images and compose files in `docker/`.
+- Needs pysdrlib 0.10.0. Docker images and compose files in `docker/`; each release's image is published to `ghcr.io/anonoei/rpps` and Docker Hub (`anonoei/rpps`).
 
 ### Breaking
 
@@ -33,6 +33,14 @@ what to use instead.
   `PYSDRLIB_RADIO` or `PYSDRLIB_SERVERS`, and `--rx-channels 2`.
 
 #### Library and config
+- `rpps.analysis.spectrum.boxes` is `rpps.analysis.survey` (the box finder and survey are not a spectrum tool); the
+  burst inventory and `hopping.track` share its `spectrogram`, and `rpps.math.mask` has `held_runs`, `runs_2d` and `clusters`, and `rpps.math.rolling.box_mean` is the one centred box mean
+  (three copies are gone).
+- One copy where there were two or three: `rpps.profile.branch.select_holds`, `rpps.profile.batch.alone` (search's `_piece`),
+  `rpps.profile.changes` outside changes, `rpps.profile._check.hard_bits` (trace's `_hard`), `rpps.base.control.cut_short`
+  (multilevel and coding frame starts), `rpps.code.serial.permutation` (turbo and duobinary interleavers), `rpps.link._flagged`
+  (`decode_stream` of byte stuffing and HDLC), `rpps._config.load_given` (layers, layout, space-time loaders) and `--param`
+  of the commands (`cli.common._param_arg`); `rp.viz.eye.I` and `Q` share one body.
 - `rpps.math.fft.SHORTEST` is gone: `rpps.math.fft.kernel_takes(n)`.
 - `out=` of `rpps.math.fft.fft`, `ifft` and `rfft` must be a writable C-order array (a strided one raises).
 - `settings.receive.BANK_D`, `BANK_WIDTH`, `BANK_N` are gone: `SPACING`.
@@ -72,9 +80,15 @@ what to use instead.
 ### Added
 
 #### Radios and sources
+- `rpps reply --delay SECONDS` sends the reply at a time (pysdrlib timed transmit); `DeviceSink(bursts=True).write(x, at=)` sends one burst at a time. `rpps monitor --device` writes the radio's `status()` (tuning, lock, temperature) into `status.jsonl` when it changes.
 - `notch=` (`--notch`), `lo_offset=` (`--lo-offset`), and gain modes `track`, `track-clip`, `agc` on `rp.source.Device`.
 - `rp.source.Device.record`, `rp.source.Latest`, `rp.source.Blocks.close`, `rp.source.read_bits`.
 - `rpps rx` reads a file of symbols or bits (`--as`, `--format`) for a profile that starts after demodulation.
+- A radio's own reports (pysdrlib's `Device.on_event`) reach `rp.events` as `stalled`, `unlocked`, `relocked` and `reconnected`
+  `StreamEvent`s, placed at the sample they happened; `rpps monitor` says them.
+  `stream.unlocked` keeps where a reference or oscillator was unlocked; a recording (`Device.record`, `Sink`) annotates
+  it (`unlocked`, `locked`), and `dropped` events say where the lost samples began.
+- `rp.source.DeviceSink` says a transmitting radio's `underrun` (silence sent for want of samples) and `stalled` events.
 
 #### Monitor
 - `rpps monitor --keep` (each signal's samples) and `--spectrum` (the stream's spectrum as it goes).
@@ -152,6 +166,12 @@ what to use instead.
 - DVB-S (now `timing: mat`), 802.11b, BPSK/QPSK demapping, alignment search and FFTs are faster.
 - Many-frame profiles (`adsb/mode_s`, `dme`, `acars/vhf`, `p25/tsdu`) and burst branch profiles are faster.
 - Identify and survey are several times faster in places (CRC search, `FrameSync`, DVB-S2, symbol rates).
+- A transmitter can give its output a block at a time (`Runner.blocks(data, limit=)`, `settings.runner.OUT_BLOCK`): a step that
+  makes many samples of each item it takes (`FollowTx`, GPS L5's 6 s messages) is given its input in pieces, so a long
+  loopback (`rpps check --loopback`, GPS L5: 245 M samples) takes 0.7 GB, was 5.7 GB. The blocks joined are what a call gives.
+  `rp.sync.Pilot.add(inplace=True)` adds the pilot without a second copy.
+- `PatternTrack` (GPS, CDMA code tracking) is about 4x faster, same results (the GPS L2C loopback takes 5 s, was 19 s); `PatternSearch` needs
+  less memory (GPS L2C 0.96 GB, was 1.35 GB) and `rpps check --loopback` finds the sent data faster.
 - `rpps.math.fft` calls `pysdrlib.fft` (more lengths), with its threads bounded at `RPPS_THREADS` and its vector level at
   `RPPS_SIMD`; pysdrlib is now needed to build.
 
@@ -163,6 +183,15 @@ what to use instead.
 
 ### Fixed
 
+#### Survey
+- The survey joins the tones of a weak FSK signal (`join.join_tones`, `settings.read.JOIN_TONE_*`): two boxes of one strength, apart by 2 to 8 of their widths, with the floor between them raised over their sum (the skirts), are one box. AX.25 on an FM channel at 8 dB a symbol read as three narrow boxes and none of them its own; it is one box again.
+
+#### Blind analysis
+- `rp.sync.detect` named 32QAM only from 15 dB (5.5 dB before 2026-11-26): `constellation/apsk/16apsk` `gamma` defaults to 3.15 again (2.7 read 32QAM as 16APSK; 32APSK's `gamma1`, `gamma2` to 2.84, 5.27, DVB-S2 3/4), and the carrier drift fitted in `correct` needs 6 standard errors, not 4 (a dense QAM's weak 4th power gave false drifts). 16APSK and the rest keep their thresholds.
+
+#### Profiles
+- A profile of bits with no frame (`ieee802154/bpsk_868`, `bpsk_915`) says `"loopback": {"unframed": true}`: where its octets start is not known, so `rpps check --loopback` no longer fails it for data that comes back misaligned.
+
 #### Monitor and long runs
 - Ran out of memory within minutes on a wide live band.
 - Kept threads, queues and pcap files of ended receivers; `status.jsonl` grew by gigabytes a day.
@@ -170,6 +199,8 @@ what to use instead.
 - Stopped on `OutOfMemory`, or with a traceback while starting, or called a working receiver stalled.
 
 #### Receiving
+- `rpps check --loopback` failed nothing: a profile that got back none of the data, or whose loopback raised, was reported ok. It is now an error (`ieee802154/bpsk_868` and `bpsk_915` get back none of their data in it).
+- `ieee80211a/ofdm` and `ieee80211n/ht40_mixed` read little or nothing from a signal a thousand times weaker than the transmitter's: the demapper's noise floor was of the channel's gain, not of unit symbols.
 - `adsb/mode_s` read nothing half a sample off its 2 MS/s grid.
 - `ieee80211b` read almost nothing of real packets (carrier, timing, CCK alignment).
 - `meteor/lrpt_oqpsk` failed depending on where the signal started or on its data.
@@ -193,6 +224,7 @@ what to use instead.
 - `identify` results depending on `jobs`; missed scramblers, constant words and frame lengths.
 - `rpps identify --out` on SigMF stems; `rpps trace` assuming 1 sample a symbol.
 - `python -m rpps build` on Windows; TypeErrors from steps with no `sps` and from `Profile.rx` with no steps.
+- `rpps info` no longer says a fresh kernel build is stale (it left out pysdrlib's headers when it compared).
 
 ## 0.10.1 (2026-12-07)
 

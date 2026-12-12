@@ -22,7 +22,7 @@ from ..base import Mod, Digital, dtype
 from ..base.types import Category, Rep
 from ..base.device import DeviceIn, streamed, bits_of, SOFT, BITS
 from ..base.rpps import align, FLUSH, FRAME, STREAM, failed_of
-from ..base.control import of, anchor
+from ..base.control import cut_short
 
 from . import types as types
 
@@ -141,11 +141,7 @@ class Coding(base.rpps.Pipe):
         if not self._restart:
             return
         self._restart = False
-        held = ctx.pop((self, enc), None)
-        if held is not None and len(held):
-            of(data.meta.stream).reports.append({"what": "cut short", "step": str(self.name), "items": int(len(held)),
-                                                 "at": int(data.meta.pos)})
-        anchor(data.meta, self, data.meta.pos, 0) # The frame's first item is where the output goes on from
+        cut_short(data, self, ctx, enc) # (the frame's first item is where the output goes on from)
         if enc and self._frame_bits is not None: # (its length, so its end is filled)
             ctx[(self, "left")], self._frame_bits = self._frame_bits, None
 

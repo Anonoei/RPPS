@@ -1,11 +1,12 @@
 """Step 2: the noise floor as a function of frequency, fitted to a spectrogram"""
 import numpy as np
 
-from ....math.mask import runs
+from ...math.mask import runs
 from .detect import _Detector
-from ....math.prob import gamma_isf
-from ....math.spectral import periodogram_dof
-from .frames import _box, _paint, _run_min
+from ...math.prob import gamma_isf
+from ...math.spectral import periodogram_dof
+from ...math.rolling import box_mean
+from .frames import _paint, _run_min
 
 class _Floor:
     """The noise floor per bin, fitted block by block over the usable bins a..b (the module's step 2)"""
@@ -37,7 +38,7 @@ class _Floor:
         lv = np.percentile(self._blocks(s), 2, axis=1)
         # (kept: a block with no noise left to fit is held to its notches, the least of its 4-bin means: a notch is a few
         # bins of ~1000, under any percentile; the offset the noise blocks show takes the bias out)
-        self.low = np.min(self._blocks(10*np.log10(_box(self.A, 4) + 1e-30)), axis=1)
+        self.low = np.min(self._blocks(10*np.log10(box_mean(self.A, 4) + 1e-30)), axis=1)
         u = np.linspace(-1, 1, self.nb)
         keep = np.ones(self.nb, bool)
         for _ in range(12):
@@ -80,7 +81,7 @@ def _rolloff(A, cut, bs):
     over a block: the floor between carriers, which carriers don't lift) is more than 1.5 dB under that envelope's level a
     few blocks in"""
     n = len(A)
-    s = 10*np.log10(_box(A, max(1, bs//4)) + 1e-30)
+    s = 10*np.log10(box_mean(A, max(1, bs//4)) + 1e-30)
     env = _run_min(s, max(1, bs//2))
     a, b = cut, n - cut
     span = max(4*bs, 8)
@@ -121,7 +122,7 @@ def fit_floor(P, hop, edge=0.005, blocks=64, sys_db=None):
     for _ in range(3):
         Z = A/floor
         occ, _s, _k = fine.detect(Z, M)
-        occ |= 10*np.log10(_box(Z, max(1, fl.bs//8)) + 1e-30) > 1.5
+        occ |= 10*np.log10(box_mean(Z, max(1, fl.bs//8)) + 1e-30) > 1.5
         busy = occ
         # Widen each cut with its signal: the floor beside a wide hump is fitted past its flanks, not up them
         s0, s1 = runs(occ)
@@ -136,7 +137,7 @@ def fit_floor(P, hop, edge=0.005, blocks=64, sys_db=None):
         noise = ~occ & ~lone
         noise[:a_use] = noise[b_use:] = False
         kr = max(1, fl.bs//4)
-        r = 10*np.log10(_box(Z, kr) + 1e-30)[noise]
+        r = 10*np.log10(box_mean(Z, kr) + 1e-30)[noise]
         if len(r) > 8*kr:
             emp = 1.4826*np.median(np.abs(r - np.median(r)))
             sys = np.sqrt(max(0.0, emp**2 - (4.343/np.sqrt(periodogram_dof(nfft, hop, M, kr)))**2))/4.343

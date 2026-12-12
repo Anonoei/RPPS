@@ -57,6 +57,10 @@ class FakeRadio:
         self.freq, self.rate = 0.0, 1e6
     def open(self, **kw):
         self.state["open"] = True
+    def on_event(self, callback, kinds=None):
+        self.listeners = [*getattr(self, "listeners", []), callback]
+    def off_event(self, callback):
+        self.listeners.remove(callback)
     def close(self):
         self.state["open"] = False
         self.calls.append("close")
@@ -70,9 +74,9 @@ class FakeRadio:
         return self.freq
     def get_tx_sample_rate(self, channel=0):
         return self.rate
-    def start_tx(self, channels=None):
+    def start_tx(self, channels=None, at=None):
         self.state["tx"] = True
-        self.calls.append(("start", channels))
+        self.calls.append(("start", channels) if at is None else ("start", channels, at))
     def stop_tx(self, drain=False):
         self.state["tx"] = False
         self.calls.append(("stop", drain))
@@ -150,3 +154,49 @@ def test_over_the_air_of_pysdrlib_sims(tmp_path):
             break
     sender.join()
     assert [k.data for k in p.capture.packets(rx.take_messages())] == frames
+
+
+def test_a_burst_leaves_at_the_time_it_is_given(tmp_path):
+    """DeviceSink(bursts=True).write(x, at=T) between two simulated radios in an air: pysdrlib's timed transmit puts the
+    burst's first sample at T (plus the air's own delay) of the receiver's clock, whatever block the receiver reads"""
+    pytest.importorskip("pysdrlib.air")
+    import threading, time
+    from pysdrlib.sim import Sim
+    from pysdrlib.air import Air
+    Fs, lag = 100e3, 0.1
+    air = Air("timed", directory=str(tmp_path), latency=lag)
+    burst = np.full(2000, 0.5, np.complex64)
+    start = time.time() + 0.6
+    tx = rp.source.DeviceSink(Sim(transmit=True, air=air), cf=433e6, Fs=Fs, bursts=True)
+    sender = threading.Thread(target=lambda: tx.write(burst, at=start))
+    src = rp.source.Device(Sim(air=air, block_samples=1000), cf=433e6, Fs=Fs)
+    seen = None
+    for block in src(1000):
+        if block.meta.pos == 0:
+            sender.start()
+        power = np.abs(block.data)**2
+        if seen is None and power.max() > 0.1:
+            k = int(np.argmax(power > 0.1))
+            seen = block.meta.time_of(k)
+        if block.meta.pos > 1.5*Fs:
+            break
+    sender.join()
+    tx.close()
+    # (a simulated radio does not stamp its samples: the receiver's time is when a block was read, a block (10 ms) late at most)
+    assert seen is not None and -5e-3 < seen - (start + lag) < 25e-3, (seen, start + lag)
+
+
+def test_device_sink_bursts_start_and_stop_each_write():
+    radio = FakeRadio()
+    sink = rp.source.DeviceSink(radio, cf=433.92e6, Fs=12e3, bursts=True)
+    assert not radio.calls or all(c[0] != "start" for c in radio.calls if isinstance(c, tuple))
+    sink.write(np.ones(10, np.complex64), at=123.5)
+    sink.write(np.ones(5, np.complex64))
+    starts = [c for c in radio.calls if isinstance(c, tuple) and c[0] == "start"]
+    assert starts == [("start", [0], 123.5), ("start", [0])]
+    assert [c for c in radio.calls if isinstance(c, tuple) and c[0] == "stop"] == [("stop", True)]*2
+    assert [len(w) for w in radio.written] == [10, 5]
+    sink.close()
+    with rp.source.DeviceSink(FakeRadio(), cf=1e6, Fs=12e3) as plain:
+        with pytest.raises(ValueError, match="bursts"):
+            plain.write(np.ones(3, np.complex64), at=1.0)

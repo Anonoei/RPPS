@@ -2,7 +2,7 @@
 import numpy as np
 
 from rpps.analysis.monitor.monitor import _clicks
-from rpps.analysis.spectrum.boxes import Finder
+from rpps.analysis.survey import Finder
 
 FS = 2.4e6
 

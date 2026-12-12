@@ -1,4 +1,4 @@
-"""The finder's steps 4-6 (rpps.analysis.spectrum.boxes): a line lowered from the top; a signal is what holds its sides
+"""The finder's steps 4-6 (rpps.analysis.survey): a line lowered from the top; a signal is what holds its sides
 as the line comes down
 
 In a region the detector marked, a line is lowered from its top to the floor a step at a time (settings.read.STEP_K
@@ -24,7 +24,7 @@ from the top down, each before the row they stand on. Its top is the middle of i
 (settings.read.LINE_BINS wide or less) are taken out first (a median over twice that). A box passes the detector at
 its width and has an SNR of settings.read.MIN_SNR or more. One as narrow as a line, or whose power is one's (`_is_line`:
 a tone, an unmodulated carrier, a spur), is marked a line (Signal.line): seen, not a signal to process (find puts it in
-Survey.lines, not among the signals).
+Survey.lines, not among the signals). The tones of a weak FSK signal, apart over a floor their skirts raise, are joined after (`join.join_tones`).
 
 A bursty region is read on its on-frames, its step and cuts sized by one burst's of them (frames over bursts): what
 repeats in each burst (a packet sent again, a preamble) repeats its spectrum's ripple, which more bursts do not lower; a
@@ -39,9 +39,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ....math.mask import runs
-from ... import settings
-from ....math.spectral import periodogram_dof
+from ...math.mask import runs
+from .. import settings
+from ...math.spectral import periodogram_dof
 from .frames import _run_min
 from .timing import _on
 from .types import Signal

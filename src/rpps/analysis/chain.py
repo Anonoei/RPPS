@@ -580,8 +580,8 @@ class Chain:
         what a filter left of it (`passband`): looked at alone"""
         from .. import source as sources
         from . import identify
-        from .spectrum.boxes import survey
-        from .spectrum.boxes.region import Region
+        from .survey import survey
+        from .survey.region import Region
         region = None if half is None else Region(-half, half)
         x, Fs = layer["data"], layer["Fs"]
         if not np.iscomplexobj(x):

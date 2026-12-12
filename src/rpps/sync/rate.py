@@ -5,6 +5,7 @@ from functools import lru_cache
 import numpy as np
 
 from ..math.interp import parabolic_offset
+from ..math.rolling import box_mean
 from . import settings
 from ..math.fft import fft, ifft, rfft
 
@@ -49,7 +50,7 @@ def _line(x, Fs, lo, hi, pad):
     spec = np.abs(rfft(z, N))
     freq = np.fft.rfftfreq(N, 1/Fs)
     k = min(int(64*N/n)//2*2 + 1, len(spec)//2*2 - 1) # (the floor: a mean over 64 bins of the unpadded spectrum)
-    floor = _box(spec, k)
+    floor = box_mean(spec, k, zeros=True)
     ratio = spec/(floor + 1e-30)
     band = np.where((freq >= lo) & (freq <= hi), ratio, 0.0)
     k = int(np.argmax(band))
@@ -62,13 +63,6 @@ def _hann(n):
     w = np.hanning(n)
     w.flags.writeable = False
     return w
-
-def _box(v, k):
-    """The mean of the k points (odd) centred on each of v's, those past its ends zero (np.convolve with a box of k,
-    "same"), by a running sum"""
-    h = k//2
-    c = np.concatenate(([0.0], np.cumsum(np.concatenate((np.zeros(h), v, np.zeros(h))))))
-    return (c[k:] - c[:-k])/k
 
 def find_rate(syms):
     """Find symbol rate (as a fraction of the sample rate) from IQ samples"""

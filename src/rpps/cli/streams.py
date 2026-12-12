@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
-from .common import (_params, _configured, _options, _capture, _capture_args, _device, _hz, _time, _count, _size, _rate,
+from .common import (_params, _param_arg, _configured, _options, _capture, _capture_args, _device, _hz, _time, _count, _size, _rate,
                      _hold, _gain, _units, _radio_args, _radio)
 
 def cmd_rx(args):
@@ -552,6 +552,9 @@ def cmd_reply(args):
         raise SystemExit("reply: a capture file or --device, one of them")
     if args.out is None and args.tx_device is None and args.device is None:
         raise SystemExit("reply: --out FILE, --tx-device, or the --device that receives")
+    if args.delay is not None and (args.tx_device is not None or args.device is None):
+        raise SystemExit("reply: --delay is a time of the receiving radio's clock, which the transmitting radio is: --device, "
+                         "no --tx-device")
     params = _params(args.param)
     sink = src = None
     try:
@@ -563,10 +566,11 @@ def cmd_reply(args):
         if args.out is not None:
             sink = rp.source.Sink(args.out_fmt, args.out)
         else: # (one radio, full duplex, unless --tx-device names another)
-            sink = rp.source.DeviceSink(args.tx_device or src.sdr, cf=args.tx_cf or args.cf or src.cf, Fs=rate, tx_gain=args.tx_gain)
+            sink = rp.source.DeviceSink(args.tx_device or src.sdr, cf=args.tx_cf or args.cf or src.cf, Fs=rate, tx_gain=args.tx_gain,
+                                        bursts=args.delay is not None)
         block = args.block or max(int(src.Fs*1e-3), 1) # (a millisecond: what a reply waits for)
         for b in src(block):
-            for m in dec.feed(b.data):
+            for m in dec.feed(b.data, start=b.meta.pos, time=b.meta.time_of(0)):
                 _reply(answer, m, sink, args)
         for m in dec.close():
             _reply(answer, m, sink, args)
@@ -582,14 +586,26 @@ def cmd_reply(args):
     return 0
 
 def _reply(answer, message, sink, args):
+    from pysdrlib import err
+    from rpps.source import DeviceSink
     t = time.perf_counter()
     out = answer(message)
     if out is None:
         return
-    sink.write(out)
+    made = round(1e3*(time.perf_counter() - t), 2)
+    late = False
+    if args.delay is not None and isinstance(sink, DeviceSink):
+        try:
+            sink.write(out, at=message.time + args.delay)
+        except err.InvalidValue: # (the time had passed by the time the reply was made: it goes now)
+            late = True
+            sink.write(out)
+    else:
+        sink.write(out)
     name, payload, fields = answer.last
     print(json.dumps({"rule": name, "sample": message.sample, "fields": fields, "payload": payload.hex(),
-                      "made_ms": round(1e3*(time.perf_counter() - t), 2)}), flush=True)
+                      "made_ms": made, **({"late": True} if late else {})}), flush=True)
+
 
 def _wireshark_plugins():
     """Wireshark's personal Lua plugins folder"""
@@ -647,7 +663,7 @@ def add_rx(sub):
     p_rx.add_argument("--cf", type=_hz, default=0.0, help="centre frequency [Hz]")
     p_rx.add_argument("--sps", type=float, default=0.0, help="samples per symbol (default: the profile's sps parameter)")
     p_rx.add_argument("--block", type=_count, default=1 << 16, help="samples per block (default: 65536)")
-    p_rx.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
+    _param_arg(p_rx)
     p_rx.add_argument("--sync", action="append", default=[], metavar="KIND=METHOD", help="a sync method, e.g. timing=known (repeatable)")
     p_rx.add_argument("--out", help="write the bits out as bytes here")
     p_rx.add_argument("--branch", help="a profile that branches: the branch whose bits go out (default: the last)")
@@ -782,6 +798,7 @@ def _monitor(args):
             each.write(found, mon.status, mon.names)
 
     stopped, t0, reported = False, time.monotonic(), time.monotonic()
+    radio_last = None # (the radio's own status, pysdrlib's Device.status(): written when it changes)
     logged = {} # id: the status last written (one that has ended says the same for the rest of the run)
     identify = {"paths": args.config if args.only else None, "tags": None if not args.tags else args.tags.split(","),
                 "blind": args.blind}
@@ -793,6 +810,11 @@ def _monitor(args):
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
+    def radio_said(ev): # (the radio's own report: its lock, a stall; its lost samples and overload are said below)
+        if ev.kind in ("unlocked", "relocked", "stalled", "reconnected"):
+            say(f"monitor: {ev.what} (sample {ev.sample})")
+    watching = contextlib.ExitStack()
+    watching.enter_context(rp.events.watching(radio_said, rp.events.StreamEvent))
     try:
         on_block = getattr(args, "on_block", None) # (what `rpps extcap` sets: the spectrum)
         regained, overloaded = None, 0.0
@@ -812,6 +834,15 @@ def _monitor(args):
             now = time.monotonic()
             if now - reported >= 1.0:
                 reported = now
+                if args.device and hasattr(src.sdr, "status"):
+                    try:
+                        radio = src.sdr.status()
+                    except Exception: # (a radio that went away says so through its events)
+                        radio = None
+                    shown = None if radio is None else {k: v for k, v in radio.items() if k != "time"} # (its clock always moves)
+                    if shown is not None and shown != radio_last:
+                        radio_last = shown
+                        log.write(json.dumps({"event": "radio", "time": mon.position/mon.Fs, **radio}, default=str) + "\n")
                 for key, st in mon.status.items():
                     if logged.get(key) != st:
                         logged[key] = dict(st)
@@ -823,6 +854,7 @@ def _monitor(args):
     except BrokenPipeError:
         say("monitor: the packet reader closed its end")
     finally:
+        watching.close()
         found = mon.close(finish=False if stopped else None) # (interrupted: stop now, whatever is under way)
         if sink is not None or each is not None:
             try:
@@ -896,7 +928,7 @@ def add_tx(sub):
     p_tx.add_argument("--gap", type=_time, default=None, help="seconds between packets (a burst profile: its gap_s otherwise)")
     p_tx.add_argument("--hop", default="", metavar="F1,F2,...", help="a burst profile: carrier offsets [Hz] cycled burst by burst")
     p_tx.add_argument("--rate-out", type=_hz, default=None, help="a burst profile: output sample rate (the bursts' own otherwise)")
-    p_tx.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
+    _param_arg(p_tx)
     p_tx.add_argument("--field", action="append", default=[], metavar="[STEP.]NAME=VALUE", help="a header field of every frame (repeatable)")
     p_tx.add_argument("--sweep", action="append", default=[], metavar="FIELD=SPEC", help="test a receiver: a frame for each "
                       "value of a header field (all, edges, lo..hi, a,b,c) or of payload_bytes (repeatable; rp.profile.fuzz)")
@@ -918,9 +950,13 @@ def add_reply(sub):
     p.add_argument("--tx-gain", type=_gain, default=None, help="transmit gain, a fraction 0-1 of its range, or decibels (30dB)")
     p.add_argument("--out", help="write the replies to a sample file instead of transmitting")
     p.add_argument("--out-fmt", help="--out's sample format (default: what its extension names, else cf32)")
+    p.add_argument("--delay", type=float, default=None, metavar="SECONDS",
+                   help="a reply's first sample leaves this long after the received frame began, by the radio's clock "
+                        "(pysdrlib's timed transmit: a USRP to the sample, another radio by the computer's clock); default: "
+                        "as soon as it is made")
     p.add_argument("--count", type=_count, default=None, help="stop answering after this many replies")
     p.add_argument("--block", type=_size, default=0, help="samples a read (default: a millisecond)")
-    p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a profile parameter (repeatable)")
+    _param_arg(p)
     _options(p)
     p.set_defaults(fn=cmd_reply)
 

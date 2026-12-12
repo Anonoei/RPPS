@@ -25,6 +25,7 @@ import numpy as np
 from pysdrlib import units
 
 from ..._sentinel import SENTINEL
+from ...math.mask import clusters
 from ..spectrum.hopping import spacing as grid_step
 from .. import settings
 
@@ -113,15 +114,9 @@ def _width_cluster(logw, tol):
 
 def _channels(freqs, width):
     """(centres, label a burst): freqs clustered where consecutive sorted ones are within half the width"""
-    o = np.argsort(freqs)
-    s = freqs[o]
-    cut = np.flatnonzero(np.diff(s) > max(width/2, 1.0)) + 1
-    lab_sorted = np.zeros(len(s), int)
-    lab_sorted[cut] = 1
-    lab_sorted = np.cumsum(lab_sorted)
-    lab = np.empty(len(s), int)
-    lab[o] = lab_sorted
-    centres = np.array([np.median(s[lab_sorted == k]) for k in range(lab_sorted[-1] + 1)]) if len(s) else np.zeros(0)
+    freqs = np.asarray(freqs, float)
+    lab, n = clusters(freqs, max(width/2, 1.0))
+    centres = np.array([np.median(freqs[lab == k]) for k in range(n)]) if n else np.zeros(0)
     return centres, lab
 
 def _grid(centres, counts, width, tol):

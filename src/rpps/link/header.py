@@ -96,6 +96,7 @@ and {"frame_bits": the frame's bits} from the frame's first bit after the preamb
 restart per frame (a whitening sequence, a sync marker) where a profile's controls say so.
 """
 import ast
+from enum import Enum
 from types import SimpleNamespace
 
 import numpy as np
@@ -106,6 +107,11 @@ from ..base.rpps import Pipe, FRAME, failed_of, frame_pieces
 from ..base.types import Category, Rep
 from ..errors import ConfigError
 from ..base.control import publish, anchor, emit
+
+class Mode(Enum):
+    """Where a stream is in a frame: HEADER (reading it), PAYLOAD (a counted length), UNITS (ended by a unit), FCS (the check),
+    DROP (a failed frame's payload, used up), SKIP (between frames)"""
+    HEADER, PAYLOAD, UNITS, FCS, DROP, SKIP = range(6)
 
 FIRST = object() # (the start at the stream's start: truthy)
 
@@ -520,7 +526,7 @@ class Header(Pipe):
         key = (self, "tx" if enc else "rx")
         st = ctx.get(key)
         st = SimpleNamespace(**vars(st)) if st is not None else SimpleNamespace(
-            mode="header", held=np.zeros(0, bool), start=None, left=0, frame_left=None, pend=np.zeros(0, bool), pend_pos=None,
+            mode=Mode.HEADER, held=np.zeros(0, bool), start=None, left=0, frame_left=None, pend=np.zeros(0, bool), pend_pos=None,
             body=np.zeros(0, bool), tail=np.zeros(0, bool), fields=None, part=np.zeros(0, bool), fb=self.fcs_bits)
         ctx[key] = st
         return st
@@ -551,9 +557,9 @@ class Header(Pipe):
             i = a
             while i < end:
                 if (self.framed and self.length and st.frame_left is not None and st.frame_left <= 0
-                        and (st.mode == "skip" or (st.mode == "header" and not len(st.held)))):
+                        and (st.mode == Mode.SKIP or (st.mode == Mode.HEADER and not len(st.held)))):
                     self._restart(st, pos0 + i) # Framed: the next frame follows this one (once this one is read)
-                if st.mode == "header":
+                if st.mode == Mode.HEADER:
                     need = self.need(st.held)
                     if len(st.held) < need: # (a header whose fields size it: what is read so far says how much more)
                         take = min(need - len(st.held), end - i)
@@ -570,7 +576,7 @@ class Header(Pipe):
                         est["crc_failed"] += 1
                         emit(data.meta, self, None, fields, None, False, st.start)
                         self._failed_header(data.meta, st, hb, n_out)
-                        st.mode = "skip"
+                        st.mode = Mode.SKIP
                         continue
                     n = self.payload_bits(fields)
                     fb = st.fb = self.frame_fcs(fields)
@@ -587,12 +593,12 @@ class Header(Pipe):
                             if n is not None:
                                 publish(data.meta, self, {"frame_bits": hb + n + fb}, at=st.start, span=hb + n + fb, group=st.start)
                         self._failed_header(data.meta, st, hb, n_out)
-                        st.mode, st.left = ("drop" if n is not None else "skip"), (n or 0) + fb
+                        st.mode, st.left = (Mode.DROP if n is not None else Mode.SKIP), (n or 0) + fb
                         continue
                     if (self.select and any(fields.get(k) != v for k, v in self.select.items())) \
                             or (self.where is not None and not self._kept(fields)):
                         est["skipped"] += 1 # Not one of the frames kept
-                        st.mode, st.left = ("drop" if n is not None else "skip"), (n or 0) + fb
+                        st.mode, st.left = (Mode.DROP if n is not None else Mode.SKIP), (n or 0) + fb
                         continue
                     if not fb:
                         est["frames"] += 1
@@ -604,13 +610,13 @@ class Header(Pipe):
                     if n is not None: # (a payload ended by a unit: its frame's bits once it ends)
                         publish(data.meta, self, {"frame_bits": hb + n + fb}, at=st.start, out=None, span=hb + n + fb, group=st.start)
                     anchor(data.meta, self, at, n_out)
-                    st.mode, st.left, st.body, st.fields, st.part = "payload" if n is not None else "units", n, np.zeros(0, bool), fields, np.zeros(0, bool)
+                    st.mode, st.left, st.body, st.fields, st.part = Mode.PAYLOAD if n is not None else Mode.UNITS, n, np.zeros(0, bool), fields, np.zeros(0, bool)
                     if n == 0 and not fb: # A header that is the whole frame: done now, not when more bits come
-                        st.mode = "skip"
+                        st.mode = Mode.SKIP
                         self._emit(data.meta, st.fields, self._bytes_order(st.body), True if self.crc is not None else None, st.start,
                                    st.held)
                         self._after(data.meta, st, self._bytes_order(st.body), True, pos0 + i, n_out)
-                elif st.mode == "payload":
+                elif st.mode == Mode.PAYLOAD:
                     take = min(st.left, end - i)
                     chunk = self._white(x[i:i + take], len(st.body)) # (plain from here on)
                     if not st.fb and self.blocks is None: # (with an FCS or blocks: held until they say the frame is good)
@@ -624,7 +630,7 @@ class Header(Pipe):
                     st.left -= take
                     self._used(st, take)
                     if st.left <= 0:
-                        st.mode = "skip" if not st.fb else "fcs"
+                        st.mode = Mode.SKIP if not st.fb else Mode.FCS
                         st.tail = np.zeros(0, bool)
                         if not st.fb and self.blocks is not None:
                             body, oks = self._unblock(st.body)
@@ -641,7 +647,7 @@ class Header(Pipe):
                             good = self.payload_ok(st.fields, body)
                             self._emit(data.meta, st.fields, body, good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
                             self._after(data.meta, st, body, good, pos0 + i, n_out)
-                elif st.mode == "units": # A payload ended by a unit: one unit at a time
+                elif st.mode == Mode.UNITS: # A payload ended by a unit: one unit at a time
                     u = self.until
                     take = min(u.unit - len(st.part), end - i)
                     st.part = np.concatenate((st.part, x[i:i + take]))
@@ -657,7 +663,7 @@ class Header(Pipe):
                         continue
                     whole = len(st.held) + len(st.body) + st.fb
                     publish(data.meta, self, {"frame_bits": whole}, at=st.start, out=None, span=whole, group=st.start)
-                    st.mode, st.tail = ("fcs" if st.fb else "skip"), np.zeros(0, bool)
+                    st.mode, st.tail = (Mode.FCS if st.fb else Mode.SKIP), np.zeros(0, bool)
                     if not st.fb:
                         body = self._bytes_order(st.body)
                         good = self.payload_ok(st.fields, body)
@@ -665,7 +671,7 @@ class Header(Pipe):
                         n_out += len(body)
                         self._emit(data.meta, st.fields, body, good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
                         self._after(data.meta, st, body, good, pos0 + i, n_out)
-                elif st.mode == "fcs": # The frame check sequence over header and payload
+                elif st.mode == Mode.FCS: # The frame check sequence over header and payload
                     take = min(st.fb - len(st.tail), end - i)
                     st.tail = np.concatenate((st.tail, x[i:i + take]))
                     i += take
@@ -694,14 +700,14 @@ class Header(Pipe):
                         est["fcs_failed"] += 1
                     self._emit(data.meta, st.fields, body, bool(good), st.start, st.held, st.tail)
                     self._after(data.meta, st, body, bool(good), pos0 + i, n_out)
-                    st.mode = "skip"
-                elif st.mode == "drop": # A failed frame's payload: used up, not given out
+                    st.mode = Mode.SKIP
+                elif st.mode == Mode.DROP: # A failed frame's payload: used up, not given out
                     take = min(st.left, end - i)
                     i += take
                     st.left -= take
                     self._used(st, take)
                     if st.left <= 0:
-                        st.mode = "skip"
+                        st.mode = Mode.SKIP
                 else: # Skip to the next frame
                     take = end - i if st.frame_left is None else min(end - i, max(st.frame_left, 0))
                     i += take
@@ -712,7 +718,7 @@ class Header(Pipe):
         return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.PACKETS)
 
     def _restart(self, st, pos):
-        st.mode, st.held, st.start, st.left = "header", np.zeros(0, bool), pos, 0
+        st.mode, st.held, st.start, st.left = Mode.HEADER, np.zeros(0, bool), pos, 0
         st.frame_left = self.length if self.framed and self.length else None
 
     @staticmethod

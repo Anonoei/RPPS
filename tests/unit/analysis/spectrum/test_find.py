@@ -1,10 +1,10 @@
-"""rp.analysis.spectrum.boxes: boxes on signals at a false-alarm rate (tools/bench_finder.py scores it on many more scenes)"""
+"""rp.analysis.survey: boxes on signals at a false-alarm rate (tools/bench_finder.py scores it on many more scenes)"""
 import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.analysis.spectrum.boxes import Finder, find
-from rpps.analysis.spectrum.boxes.frames import _run_min
+from rpps.analysis.survey import Finder, find
+from rpps.analysis.survey.frames import _run_min
 from rpps.math.prob import gamma_isf, norm_isf
 
 from support.signals import shaped
@@ -230,7 +230,7 @@ def test_samples_that_are_not_finite_are_refused(bad):
 
 def test_a_floor_over_a_narrow_usable_band():
     """So few usable bins that the floor has two blocks: the refit once indexed a third"""
-    from rpps.analysis.spectrum.boxes.floor import _Floor
+    from rpps.analysis.survey.floor import _Floor
     A = np.r_[np.ones(32), np.full(32, 10.0)]
     floor = _Floor(A, 21, 44, 64).first()
     assert len(floor) == 64 and np.all(np.isfinite(floor))

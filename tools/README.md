@@ -20,7 +20,7 @@ Scripts for working on RPPS: none of them is part of the installed package. Run 
 | Script | What it does |
 |---|---|
 | `compare.py` | speed against another commit, both run side by side |
-| `find_regression.py` | the commit a test or a benchmark got worse at |
+| `find_regression.py` | the commit a test or a benchmark got worse at (`--bench NAME --metric TEXT`: by halves in a worktree; not a hand-made `git bisect`) |
 | `fuzz.py` | damaged signals into the blind and receive tools, which must answer or say why not |
 
 ## Benchmarks

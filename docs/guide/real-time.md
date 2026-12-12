@@ -61,6 +61,12 @@ converter without showing in the samples: `stream.overload` is the worst share o
 callback gets an `overload` event. `rp.source.Device(notch=[freq])` (`--notch`) takes a strong signal at a known
 frequency out of the stream. `lo_offset="auto"` moves the radio's DC leakage out of the band.
 
+The rest of what a radio reports (pysdrlib's `on_event`) is kept too, as events (`rpps.events`; a
+source's `progress=` callback gets them, and `rpps monitor` logs them): `stalled` (the radio stopped sending), `unlocked`
+and `relocked` (its reference lost and regained lock: the stream keeps the ranges in `stream.unlocked`, and a recording's
+annotations mark them), `reconnected` (it dropped out and came back), and `dropped` says where the lost samples began. A
+radio you transmit on says when it ran short of samples (`underrun`) or stopped taking them (`stalled`).
+
 ## More than one signal
 
 When one process is not enough (`stream.realtime()` over 1.0), there are three ways to split the work:

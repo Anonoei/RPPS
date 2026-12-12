@@ -236,19 +236,26 @@ def test_l2c_sends_the_cl_code_between_the_cm_chips():
 
 @pytest.mark.slow
 def test_gps_l2c_receives_its_transmitter():
-    """The profile's own transmission (CM and CL, five messages' data), with noise and Doppler, read back"""
+    """The profile's own transmission (CM and CL, five messages' data), with noise and Doppler, read back: a message at a
+    time and a block of it at a time, as a long transmission is (a message is 12 s: 25 M samples)"""
     rng = np.random.default_rng(2)
     sent = rng.integers(0, 2, 238*5).astype(bool)
-    tx = rp.profile.load("gps/l2c", prn=9).tx()
-    x = np.asarray(tx(rp.Data(sent, Fs=50.0, sps=1, flush=True)).data)
-    n = np.arange(len(x))
-    x = x*np.exp(1j*(2*np.pi*1500.0*n/2.046e6 + 0.3))
-    x = (x + np.sqrt(2.046e6/10**(44/10)/2)*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
-    rx, st, got = rp.profile.load("gps/l2c", prn=9).rx(), None, []
-    for a in range(0, len(x), 1 << 20):
-        d = rp.Data(x[a:a + (1 << 20)], Fs=2.046e6, sps=4, stream=st, flush=a + (1 << 20) >= len(x))
-        st = d.stream
-        rx(d)
-        got += [m for m in rx.take_messages() if m.crc_ok]
+    tx, rx = rp.profile.load("gps/l2c", prn=9).tx(), rp.profile.load("gps/l2c", prn=9).rx()
+    sigma, block, sent_at, tx_stream, st, got = np.sqrt(2.046e6/10**(44/10)/2), 1 << 20, 0, None, None, []
+    for k in range(5):
+        d = rp.Data(sent[238*k:238*(k + 1)], Fs=50.0, sps=1, flush=k == 4, **({"stream": tx_stream} if k else {}))
+        x = np.asarray(tx(d).data)
+        tx_stream = d.stream
+        for a in range(0, len(x), block):
+            y = x[a:a + block]
+            y = y*np.exp(1j*(2*np.pi*1500.0*(sent_at + a + np.arange(len(y)))/2.046e6 + 0.3))
+            y = (y + sigma*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))).astype(np.complex64)
+            last = k == 4 and a + block >= len(x)
+            r = rp.Data(y, Fs=2.046e6, sps=4, stream=st, flush=last)
+            st = r.stream
+            rx(r)
+            got += [m for m in rx.take_messages() if m.crc_ok]
+        sent_at += len(x)
+        del x
     payloads = [sent[238*k:238*(k + 1)].tolist() for k in range(5)]
     assert got and all(np.unpackbits(np.frombuffer(m.payload, np.uint8))[:238].astype(bool).tolist() in payloads for m in got)

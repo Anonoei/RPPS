@@ -10,7 +10,7 @@ from ... import settings
 from ._receive import receive_steps
 from ._chain import _Chain
 from ._result import GUESS, SignalID, Step, UNSOLVED
-from ...spectrum.boxes import join_boxes
+from ...survey import join_boxes
 from ._verify import _Shipped, _named
 from ._systems import name_systems
 from . import _tone
@@ -52,7 +52,7 @@ def bank_length(Fs, signals):
 
 def _choose(source, signals, freq, survey):
     """(the survey, the signals of it to profile)"""
-    from ...spectrum.boxes import survey as _survey
+    from ...survey import survey as _survey
     sv = survey
     if signals is not None and not isinstance(signals, (int, np.integer)) and all(hasattr(s, "channel") for s in signals):
         picked = list(signals)
@@ -85,7 +85,7 @@ class _Reading:
         """Chains for these signals, their channels from one rp.signal.FFTBank (one FFT of the capture a hop for all
         of them), and which bank channel each reads (its index); mods: the constellations each one's Acquire tries (None: all)"""
         from ....signal import FFTBank
-        from ...spectrum.boxes import Channel
+        from ...survey import Channel
         live = [s for s in sigs if not getattr(s, "holds", 0)]
         # (the length every reading of this capture takes, or more for carriers narrower than all its boxes: a signal's
         # channel is then the same whichever others share the bank, so whatever the jobs)

@@ -7,7 +7,7 @@ from ....sync.rolloff import measured_rolloff
 
 import numpy as np
 
-from ...spectrum.boxes import centre_band
+from ...survey import centre_band
 from .... import events
 from ... import settings
 

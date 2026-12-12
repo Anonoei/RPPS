@@ -45,7 +45,7 @@ def test_a_batch_reads_through_a_bank_as_long_as_all_the_signals_take():
     """A process given some of the signals cuts their channels as a run of all of them does: the bank's length is all
     of theirs (bank_length), not its batch's, so a signal's reading doesn't depend on `jobs`"""
     from rpps.analysis.identify.capture._reading import _Reading, bank_length
-    from rpps.analysis.spectrum.boxes import Signal
+    from rpps.analysis.survey import Signal
     Fs = 8e6
     wide, narrow = Signal(1e6, 200e3, 0.0, 10.0, 10.0), Signal(-2e6, 10e3, 0.0, 10.0, 10.0)
     src = rp.source.Memory(np.zeros(2**16, np.complex64), Fs=Fs)

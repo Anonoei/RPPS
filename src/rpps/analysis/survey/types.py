@@ -3,8 +3,8 @@ from collections import namedtuple
 
 import numpy as np
 from pysdrlib import units
-from ....math.fft import fft, ifft
-from ... import settings
+from ...math.fft import fft, ifft
+from .. import settings
 
 Channel = namedtuple("Channel", "front Fs decimation delay settle")
 
@@ -84,16 +84,16 @@ class Signal:
         the decimation lets through: passband to `guard`*width/2 (the pulse skirts reach past the 99% width).
         Returns Channel(front, Fs, decimation, delay, settle): `block + channel.front`.
         """
-        from ....signal.filters import low_pass_kaiser
-        from ....signal import channelize as _channel
-        from ....base import Pipeline
+        from ...signal.filters import low_pass_kaiser
+        from ...signal import channelize as _channel
+        from ...base import Pipeline
         if self.Fs is None:
             raise ValueError("This signal doesn't know its capture's Fs: build it from rp.analysis.survey")
         front, Fs, D = _channel(self.mid, self.width, self.Fs, oversample)
         if self.width*guard < Fs:
             sel = low_pass_kaiser(0.5*self.width*guard, 0.2*self.width, atten_db, Fs)
             front = Pipeline(front, sel)
-        from ....base import Data
+        from ...base import Data
         delay = (Data(np.zeros(1, np.complex64), Fs=self.Fs) + front).meta.delay # (a stream of its own: front holds no state)
         return Channel(front, Fs, D, delay, int(np.ceil(2*delay*Fs)))
 
@@ -126,7 +126,7 @@ class Signal:
         """Fill baud_est from samples of the capture (this signal is channelized first)
 
         spectrum: np.fft.fft of `_whole(samps)`, when the caller has it (a survey: one for all its signals)"""
-        from ....sync.rate import find_baud
+        from ...sync.rate import find_baud
         X = fft(_whole(samps)) if spectrum is None else spectrum
         x, Fs = self._baseband(X)
         if len(x) < 512:
@@ -285,7 +285,7 @@ class Survey(list):
 
     def plot(self, ax=None, chosen=None):
         """Draw the spectrum with every signal shaded and numbered. Returns the axes"""
-        from ....viz.plots.survey import survey as _plot
+        from ...viz.plots.survey import survey as _plot
         return _plot(ax, self, chosen)
 
     def choose(self):

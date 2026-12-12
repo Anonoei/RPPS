@@ -16,9 +16,11 @@ WORKDIR /data
 # What a GPU is reached through: the Vulkan loader, Mesa's drivers (AMD, Intel), and what NVIDIA's own driver loads
 RUN apt-get update && apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers libegl1 libgl1 libxext6 \
     && rm -rf /var/lib/apt/lists/*
-# The release installed, and the pysdrlib it works with: 0.10.1 names sample formats as pysdrlib did before 0.9, though
-# it does not refuse a newer one (--only-binary: no wheel is an error, not a build without the kernels)
-RUN pip install --no-cache-dir --only-binary=rpps,pysdrlib "rpps[gpu]==0.10.1" "pysdrlib[remote]<0.9" \
+# The release installed, and the pysdrlib it works with (the release workflow passes the tag's version; these defaults are
+# the current one's). --only-binary: no wheel is an error, not a build without the kernels
+ARG RPPS_VERSION=0.11.0
+ARG PYSDRLIB_SPEC="pysdrlib[remote]>=0.10.0"
+RUN pip install --no-cache-dir --only-binary=rpps,pysdrlib "rpps[gpu,ui]==$RPPS_VERSION" "$PYSDRLIB_SPEC" \
     && python -c "import rpps._native"
 USER rpps
 # (`monitor` stops cleanly on SIGINT; the first process of a container ignores SIGTERM)

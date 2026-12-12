@@ -12,7 +12,7 @@ REF = "ccsds/tm_rs"
 def capture(tmp_path):
     """Samples of CCSDS TM frames, as the profile's own loopback sends them"""
     spec = dict(rp._config.read(rp._config.find("profile", REF)).get("loopback") or {})
-    parts, _ = _check.send(REF, spec.get("params", {}), spec, info(REF).requires.get("baud"))
+    parts = list(_check.send(REF, spec.get("params", {}), spec, info(REF).requires.get("baud"), []))
     x = np.concatenate([np.asarray(q.data).ravel() for q in parts]).astype(np.complex64)
     path = tmp_path/"tm.cf32"
     np.concatenate((np.zeros(2048, np.complex64), x, np.zeros(2048, np.complex64))).tofile(path)

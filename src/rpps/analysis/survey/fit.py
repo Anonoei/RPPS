@@ -2,7 +2,7 @@
 import copy
 
 import numpy as np
-from ....math.fft import fft
+from ...math.fft import fft
 
 def refit_boxes(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0.08, widths=(0.8, 1.3)):
     """The survey's boxes fitted to their signals in a fine spectrum of the capture: `samples` read once (source.peek),

@@ -4,8 +4,8 @@ blocks, an OFDM signal whose pilots stand out of it"""
 import copy
 
 import numpy as np
-from ....math.fft import fft, ifft
-from ... import settings
+from ...math.fft import fft, ifft
+from .. import settings
 
 def together(a, b):
     """Whether two on-times [(t0, t1)] are one signal's: the shorter inside the longer (settings.read.JOIN_TIME of it),
@@ -61,6 +61,65 @@ def join_keyed(sigs):
         if b.over is not None and id(b.over) in into:
             b.over = into[id(b.over)]
     return _without_sidelobes(out)
+
+def join_tones(c, sigs):
+    """The boxes with the tones of one weak FSK signal made one: two weak boxes (JOIN_TONE_SNR: a strong tone shows its skirts) of the same strength (JOIN_TONE_DB), apart by
+    JOIN_TONE_NEAR to JOIN_TONE_GAP of the wider (carriers side by side are nearer: tones leave a gap wider than themselves), with what lies between them over the floor by JOIN_TONE_K standard errors of its mean
+    (the skirts of two tones: too weak per bin to show, over the gap not), steady or switching together. Carriers of their
+    own leave the floor between them. Taken from the strongest, the nearest first; a joined box is a copy of the stronger over
+    both. `c`: the spectrum read (its floor-relative power Z per bin)"""
+    from ...math.spectral import periodogram_dof
+    s = settings.read
+    free = sorted((b for b in sigs if not b.holds and b.over is None and not b.line and b.snr <= s.JOIN_TONE_SNR),
+                  key=lambda b: -b.snr)
+    if len(free) < 2:
+        return sigs
+    gone, made = set(), []
+    bin_at = lambda f: int(round(f/c.bin_hz)) + c.nfft//2
+    for first in free:
+        if id(first) in gone:
+            continue
+        part, lo, hi = [first], first.lo, first.hi
+        grew = True
+        while grew:
+            grew = False
+            for b in sorted(free, key=lambda b: max(b.lo - hi, lo - b.hi)):
+                if id(b) in gone or b in part or abs(b.snr - first.snr) > s.JOIN_TONE_DB:
+                    continue
+                gap = max(b.lo - hi, lo - b.hi)
+                wide = max(b.width, first.width, hi - lo)
+                if gap < s.JOIN_TONE_NEAR*wide or gap > s.JOIN_TONE_GAP*wide or max(hi, b.hi) - min(lo, b.lo) > s.JOIN_HZ:
+                    continue
+                if b.lo >= hi:
+                    g0, g1 = bin_at(hi), bin_at(b.lo)
+                else:
+                    g0, g1 = bin_at(b.hi), bin_at(lo)
+                f0, f1 = (hi, b.lo) if b.lo >= hi else (b.hi, lo)
+                if any(o is not b and o is not first and o not in part and o.lo < f1 and o.hi > f0 for o in sigs): # (a box between: not tones)
+                    continue
+                if g1 - g0 < 2 or (first.bursts and b.bursts and not together(first.bursts, b.bursts)):
+                    continue
+                z = float(np.mean(c.Z[g0:g1]))
+                dof = periodogram_dof(c.nfft, c.hop, c.M, g1 - g0)
+                if z - 1.0 < s.JOIN_TONE_K*np.sqrt(2.0/dof):
+                    continue
+                part.append(b)
+                lo, hi = min(lo, b.lo), max(hi, b.hi)
+                grew = True
+                break
+        if len(part) < 2:
+            continue
+        m = copy.copy(first)
+        power = sum(10**(b.snr/10)*b.width for b in part)
+        m.lo, m.hi, m.mid, m.width = lo, hi, (lo + hi)/2, hi - lo
+        m.snr = float(10*np.log10(power/m.width))
+        m.holds = 0
+        gone.update(id(b) for b in part)
+        made.append((part, m))
+    if not made:
+        return sigs
+    out = [b for b in sigs if id(b) not in gone] + [m for _, m in made]
+    return out
 
 def join_halves(sigs):
     """The boxes with a burst cut in two made one, whatever its width: a flat one, read from the few frames it is on, is
@@ -201,7 +260,7 @@ def join_boxes(source, sigs, sv, samples=2**20, gap=0.25, same=0.01, spread=2.0,
 
 def _spread(X, Fs, r, same, spread, union):
     """join_boxes's spread-spectrum test on a run of boxes: into `union` when they show one rate far under their widths"""
-    from ..cyclic import features
+    from ..spectrum.cyclic import features
     rates = []
     for b in r:
         y, F = _band(X, Fs, b.mid, b.width)
@@ -228,7 +287,7 @@ def _ofdm_holders(X, Fs, holders, sv, union):
     reference signals, every 45 kHz) or a centre boosted over the rest (its sync and broadcast channels) stand out of
     it as narrower boxes; a raised floor (a transponder's noise and intermodulation) has no prefix. The outermost that
     shows one is the signal"""
-    from ..waveform import ofdm
+    from ..spectrum.waveform import ofdm
     def chain(b):
         o = getattr(b, "over", None)
         while o is not None:
@@ -263,7 +322,7 @@ def _one_ofdm(X, Fs, run, grid=0.05, clock=0.05, bin_s=0.5e-6):
     from different transmitters, their own symbol clock. Not told apart: carriers of one site, time aligned, a gap
     narrower than the gap join_boxes allows between them. A box between two that agree, too narrow to show a prefix, goes
     with them"""
-    from ..waveform import ofdm, numerologies
+    from ..spectrum.waveform import ofdm, numerologies
     rows = {name: (tu*1e-6, cp*1e-6) for name, tu, cp in numerologies()}
     reads = []
     for b in run:
