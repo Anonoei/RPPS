@@ -2,8 +2,9 @@
 import ast
 import functools
 import math as _math
+import warnings
 import numpy as _np
-from ..errors import ConfigError
+from ..errors import ConfigError, ConfigWarning
 from .common import suggest
 from .files import find
 from .definitions import chosen_branches, read, spliced
@@ -125,13 +126,19 @@ def _choice(choices, value):
             return c
     raise KeyError(value)
 _TYPES = {"int": (int,), "float": (int, float), "str": (str,), "bool": (bool,)}
+PARAM_KEYS = ("default", "example", "comment", "type", "min", "max", "choices", "identify", "table", "reach", "from") # what a param may say
 
 def typed(obj, values, name="definition"):
     """Check each param against its "type" (int, float, str, bool), "min" and "max", where it says them: a value of the
     wrong kind is an error when loading, not a failure later in a step"""
     for k, spec in (obj.get("params") or {}).items():
         v = values.get(k)
-        if not isinstance(spec, dict) or v is None:
+        if not isinstance(spec, dict):
+            continue
+        if unknown := [s for s in spec if s not in PARAM_KEYS]:
+            warnings.warn(f"{name}: param {k}: {', '.join(map(repr, unknown))} not a setting of a param "
+                          f"({', '.join(PARAM_KEYS)}){''.join(suggest(s, PARAM_KEYS) for s in unknown)}", ConfigWarning, stacklevel=3)
+        if v is None:
             continue
         t = spec.get("type")
         if t is not None:

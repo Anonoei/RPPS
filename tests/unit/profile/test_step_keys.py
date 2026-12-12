@@ -105,3 +105,27 @@ def test_every_top_level_key_of_a_profile_is_listed(capsys):
     assert main(["keys", "profile"]) == 0
     said = capsys.readouterr().out
     assert all(f"  {k} " in said for k in KEYS)
+
+def test_a_key_the_methods_of_a_kind_take_as_different_types_takes_them_all():
+    """sync timing: `preamble` takes `word` as a number or text, `word` as a list of levels: a profile with either is valid"""
+    word = _core.step_keys("sync", "timing")["word"]
+    assert "any" in word.type.split("|") or "list" in word.type.split("|")
+
+def test_a_failed_step_names_every_mistake_of_it():
+    """a wrong value says what the key is for, and a key the step does not take what it may have meant: all in one error"""
+    with pytest.raises(ConfigError) as e:
+        rp.profile.steps.build({"sync": "tone", "search": "lots", "frequency": 1}, None, {"params": {}})
+    text = str(e.value)
+    assert "'search' takes a number, not 'lots'" in text and "does not take 'frequency' (did you mean 'freq'?)" in text
+
+def test_a_param_with_a_key_that_is_not_one_is_warned_about():
+    obj = {"params": {"sps": {"deafult": 2, "type": "int"}}}
+    with pytest.warns(ConfigWarning, match=r"param sps: 'deafult'.*did you mean 'default'"):
+        _config.params.typed(obj, {"sps": 2})
+
+def test_the_schema_lists_the_methods_of_a_sync_kind_with_what_each_does():
+    s = rp.profile.schema()
+    rule = next(r for r in s["$defs"]["step"]["allOf"] if r.get("if", {}).get("properties", {}).get("sync", {}).get("const") == "timing")
+    names = rule["then"]["properties"]["method"]["anyOf"][0]
+    assert set(names["enum"]) == set(_core.METHODS["timing"]) and "word" in names["enum"]
+    assert len(names["enumDescriptions"]) == len(names["enum"]) and all(names["enumDescriptions"])

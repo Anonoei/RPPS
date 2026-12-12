@@ -195,14 +195,20 @@ def definition_keys(domain, base=None, type=None):
     return current.DEFINITION_TYPES.get((domain, base, type), current.DEFINITION_TYPES.get((domain, base, "*")))
 
 def validate_keys(values, keys, where, common=()):
-    """The missing required keys and wrong values of a definition or step, all in one ConfigError (values read without
-    being recorded as used: `Keys`). common: keys that are not its own, left out of the suggestions"""
+    """The missing required keys, wrong values and keys it does not take of a definition or step, all in one ConfigError
+    (values read without being recorded as used: `Keys`): each wrong value says what the key is for, each key it does not
+    take what it may have meant. Keys that are fine alone are not an error: an unused key is a warning, said once it loads.
+    common: keys that are not its own, left out of the suggestions"""
     missing = [k for k, key in keys.items() if key.required and not dict.__contains__(values, k)]
-    wrong = [f"{k!r} {why}" for k, key in keys.items()
+    wrong = [f"{k!r} {why}" + (f" ({key.help})" if key.help else "") for k, key in keys.items()
              if dict.__contains__(values, k) and (why := key.wrong(dict.__getitem__(values, k)))]
     if missing:
         near = "".join(f"; is {k!r} meant to be {hit[0]!r}?" for k in dict.keys(values)
                        if k not in keys and k not in common and (hit := close(k, missing)))
         wrong.insert(0, f"needs {', '.join(repr(k) for k in missing)}{near}")
     if wrong:
+        other = [k for k in dict.keys(values) if k not in keys and k not in common and k not in missing]
+        if other:
+            say = lambda k: repr(k) + (f" (did you mean {' or '.join(map(repr, hit))}?)" if (hit := close(k, keys)) else "")
+            wrong.append(f"it does not take {', '.join(map(say, other))}; it takes {', '.join(sorted(keys))}")
         raise ConfigError(f"{where}: {'; '.join(wrong)}")

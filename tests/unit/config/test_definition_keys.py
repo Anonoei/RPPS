@@ -90,3 +90,32 @@ def test_the_schemas_hold_every_shipped_definition():
     crc = made["crc"]
     base = {"type": "crc", "comment": "x", "width": 8, "poly": "0x07"}
     assert crc.is_valid(base) and not crc.is_valid({**base, "width": "x"}) and not crc.is_valid({**base, "widht": 8})
+
+def test_schema_vscode_writes_the_schemas_and_a_setting_that_gives_each_file_one(tmp_path, capsys):
+    """`rpps schema --vscode`: every schema into .vscode/schemas, a settings.json that applies each to its folder, no file to two"""
+    import re
+    work = tmp_path/".vscode"/"schemas"
+    assert main(["schema", "--vscode", str(work)]) == 0
+    settings = json.loads((tmp_path/".vscode"/"settings.json").read_text())["json.schemas"]
+    assert all((tmp_path/e["url"][2:]).is_file() for e in settings)
+    def regex(glob):
+        out, i = "", 0
+        while i < len(glob):
+            if glob.startswith("**/", i):
+                out, i = out + "(?:.*/)?", i + 3
+            elif glob[i] == "*":
+                out, i = out + "[^/]*", i + 1
+            else:
+                out, i = out + re.escape(glob[i]), i + 1
+        return re.compile(out + "$")
+    patterns = [([regex(m) for m in e["fileMatch"] if m[0] != "!"], [regex(m[1:]) for m in e["fileMatch"] if m[0] == "!"], e["url"])
+                for e in settings]
+    root = _config.PATH_CONFIG.parent
+    for f in sorted(_config.PATH_CONFIG.rglob("*.json")):
+        if f.parent == _config.PATH_CONFIG:
+            continue
+        at = f.relative_to(root).as_posix()
+        hits = [u for yes, no, u in patterns if any(r.match(at) for r in yes) and not any(r.match(at) for r in no)]
+        assert len(hits) == 1, (f, hits)
+    main(["schema", "--vscode", str(tmp_path/"other")])
+    assert '"json.schemas"' in capsys.readouterr().out

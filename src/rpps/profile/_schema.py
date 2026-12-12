@@ -30,6 +30,8 @@ def _kind(category, kind):
     then = {}
     if keys is not None:
         props = {category: {}, **{k: {} for k in _ANY}, **{k: {"title": title(k), **value_schema(v)} for k, v in keys.items()}}
+        if category == "sync" and (methods := _core.METHODS.get(kind)):
+            props["method"] = _method(methods)
         then = {"properties": props, "additionalProperties": False}
     rule = {"if": {"required": [category], "properties": {category: {"const": kind}}}, "then": then}
     required = [k for k, v in (keys or {}).items() if v.required]
@@ -38,6 +40,16 @@ def _kind(category, kind):
                                         "not": {"required": ["$use"]}},
                                  "then": {"required": required}}]}
     return rule
+
+def _method(methods):
+    """A sync kind's `method`: one of those it has, each with the first line of what it does (an editor lists them and
+    flags a misspelt one); or a value filled in when the profile loads"""
+    names = sorted(methods)
+    said = [" ".join(((methods[m].__doc__ or "").strip().split("\n\n")[0]).split()) for m in names]
+    return {"title": "Method", "description": "how the step does it: " + ", ".join(names),
+            "anyOf": [{"enum": names, "enumDescriptions": said},
+                      {"type": "object", "anyOf": [{"required": [k]} for k in _FILLED]},
+                      {"type": "string", "pattern": "\\{.+\\}"}]}
 
 _TEXT = {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
 _OBJ = {"type": "object"}

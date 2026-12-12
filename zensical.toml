@@ -11,17 +11,27 @@ site_dir = "site"
 nav = [
   { "Home" = "index.md" },
   { "Guides" = [
-    "guide/data-model.md",
-    "guide/receiving.md",
-    "guide/profiles.md",
-    "guide/definitions.md",
-    "guide/unknown-signals.md",
-    "guide/real-time.md",
-    "guide/speed.md",
-    "guide/wireshark.md",
-    "guide/ui.md",
-    "gallery.md",
-    "guide/docker.md",
+    "guide/index.md",
+    { "Concepts" = [
+      "guide/data-model.md",
+      "guide/receiving.md",
+    ] },
+    { "Signals you know" = [
+      "guide/profiles.md",
+      "guide/definitions.md",
+      "guide/editor.md",
+    ] },
+    { "Signals you do not" = [
+      "guide/unknown-signals.md",
+      "guide/ui.md",
+      "gallery.md",
+    ] },
+    { "Running it" = [
+      "guide/real-time.md",
+      "guide/speed.md",
+      "guide/wireshark.md",
+      "guide/docker.md",
+    ] },
     "guide/integrating.md",
   ] },
   { "Examples" = "examples.md" },

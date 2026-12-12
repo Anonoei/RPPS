@@ -510,8 +510,8 @@ type is an error naming the definition when it loads.
 
 ```
 python -m rpps keys fec/block rs        # a Reed-Solomon code's keys; `rpps keys` lists the resources
-python -m rpps schema crc -o crc.schema.json     # a JSON Schema, for an editor
-python -m rpps schema --all .vscode/schemas      # every resource's, and the profiles' (tools/builder.py -s does)
+python -m rpps schema --vscode                   # every resource's JSON Schema and VS Code's setting for them
+python -m rpps schema crc -o crc.schema.json     # one, for another editor ([Editor setup](editor.md))
 ```
 
 [Definition keys](../api/keys.md) lists them all. A definition of your own kind declares its keys where you register

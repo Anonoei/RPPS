@@ -118,14 +118,9 @@ reversed*. Most first attempts are a bit order, a polarity or an off-by-one; thi
 ## Writing one
 
 [Profile steps](../api/steps.md) lists every kind and method with the keys it takes; a missing key or a value of the
-wrong type is an error naming the step when the profile loads. An editor can complete and check them from a JSON Schema:
-`python -m rpps schema -o .vscode/schemas/profile.schema.json` and, in VS Code's settings,
-
-```json
-"json.schemas": [{"fileMatch": ["**/config/profile/**/*.json"], "url": "./.vscode/schemas/profile.schema.json"}]
-```
-
-(`tools/builder.py -s` writes every resource's schema in a checkout, whose settings name them.)
+wrong type is an error naming the step when the profile loads, and `python -m rpps check` lists every mistake of a
+profile at once. An editor can complete and check them as you type: `python -m rpps schema --vscode` sets up VS Code
+([Editor setup](editor.md), also for other editors).
 
 A profile lives in `config/profile/<family>/<mode>.json` (or your own config directory: [Definitions](definitions.md)).
 One list of steps, in receive order: a transform step (wave, symbol, code, link) runs as written on receive and

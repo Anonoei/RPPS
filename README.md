@@ -15,6 +15,16 @@ in C++ with a Python fallback; from a checkout, `python -m rpps build` builds th
 too: `rpps docs`. To add a definition of your own: `rpps new`, then `rpps check`.
 In a container: [Docker](https://anonoei.github.io/RPPS/guide/docker/).
 
+## Where to start
+| I want to... | Go to |
+|---|---|
+| receive or transmit a standard that ships (BLE, ADS-B, DVB-S2, LTE, ...) | [Profiles](https://anonoei.github.io/RPPS/guide/profiles/), [the list](https://anonoei.github.io/RPPS/profiles/) |
+| find what is in a capture I know nothing about | [Unknown signals](https://anonoei.github.io/RPPS/guide/unknown-signals/) |
+| watch a band or a radio in a browser | [In a browser](https://anonoei.github.io/RPPS/guide/ui/) |
+| receive stage by stage, or build on the library | [Receiving](https://anonoei.github.io/RPPS/guide/receiving/), [the data model](https://anonoei.github.io/RPPS/guide/data-model/) |
+| describe a signal of my own, with completion in my editor | [Definitions](https://anonoei.github.io/RPPS/guide/definitions/), [Editor setup](https://anonoei.github.io/RPPS/guide/editor/) |
+| see a working script | [Examples](https://anonoei.github.io/RPPS/examples/) |
+
 ## Usage
 Everything is driven by operators: `*` encodes / modulates / scrambles, `/` undoes it, `+` runs a DSP stage. The data
 carries its sample rate and the state of every stage from block to block.

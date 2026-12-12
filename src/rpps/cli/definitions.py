@@ -106,6 +106,8 @@ def cmd_schema(args):
     resource's ("fec/block": its declared keys). --all DIR writes every one"""
     import rpps as rp
     from rpps import _definitions_doc as D
+    if args.vscode is not None:
+        return _vscode(args)
     if args.all:
         out = Path(args.all)
         out.mkdir(parents=True, exist_ok=True)
@@ -154,6 +156,42 @@ def cmd_show(args):
     obj.pop("base", None) # (the folder says it: what is printed can be saved as a file)
     print(f"# {where}{extended}  (loader: {base})")
     print(_config.format_json(obj))
+    return 0
+
+def _vscode(args):
+    """Write every schema into a folder (default .vscode/schemas) and say the VS Code setting that applies each to its
+    files: "json.schemas", a block of {"fileMatch", "url"}. A workspace with no settings.json gets one; to an existing one
+    (VS Code's may hold comments) the block is printed, to paste in"""
+    import rpps as rp
+    from rpps import _definitions_doc as D
+    out = Path(args.vscode)
+    out.mkdir(parents=True, exist_ok=True)
+    kinds = D.kinds()
+    bases = {}
+    for domain, base in kinds:
+        bases.setdefault(domain, []).append(base)
+    entries = []
+    for name, schema in [("profile", rp.profile.schema()), *((D._title(d, b), D.schema(D._title(d, b))) for d, b in kinds)]:
+        file = out / f"{name.replace('/', '-')}.schema.json"
+        file.write_text(json.dumps(schema, indent=1) + "\n")
+        domain, _, base = name.partition("/")
+        if not base and bases.get(domain) and domain not in bases[domain] and domain != "profile":
+            continue # (only its folders hold definitions)
+        # (a resource's own files are those not in the folders under it that have a schema of their own: "!" leaves them out)
+        match = [f"{args.root}/{name}/**/*.json"]
+        if not base:
+            match += [f"!{args.root}/{domain}/{b}/**/*.json" for b in bases.get(domain, ()) if b != domain]
+        inside = out.parent.name == ".vscode" and out.name == "schemas"
+        url = f"./.vscode/schemas/{file.name}" if inside else file.resolve().as_uri()
+        entries.append({"fileMatch": match, "url": url})
+    block = json.dumps({"json.schemas": entries}, indent=4)[2:-2]
+    settings = out.parent / "settings.json"
+    print(f"wrote {len(entries)} schemas to {out}")
+    if out.parent.name == ".vscode" and not settings.exists():
+        settings.write_text("{\n" + block + "\n}\n")
+        print(f"wrote {settings}")
+    else:
+        print(f'add to VS Code\'s settings.json (your workspace\'s .vscode/settings.json, or the user\'s):\n\n{block}')
     return 0
 
 def _check_folder(rp, root):
@@ -346,6 +384,10 @@ def add_schema(sub):
     p_sc.add_argument("resource", nargs="?", help="profile (default), or a resource: crc, fec/block...")
     p_sc.add_argument("-o", "--out", help="write it here (default: stdout)")
     p_sc.add_argument("--all", metavar="DIR", help="write every resource's schema into this directory")
+    p_sc.add_argument("--vscode", nargs="?", const=".vscode/schemas", metavar="DIR",
+                      help="every schema into DIR (default .vscode/schemas) and the VS Code setting that applies each to its files")
+    p_sc.add_argument("--root", default="**/config", metavar="GLOB",
+                      help="with --vscode: the folder the resource folders are in (default **/config; yours: my_config)")
     p_sc.set_defaults(fn=cmd_schema)
 
 def add_show(sub):

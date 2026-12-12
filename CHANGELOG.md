@@ -222,6 +222,10 @@ what to use instead.
 - `rp.sync.detect` named 32QAM only from 15 dB (5.5 dB before 2026-11-26): `constellation/apsk/16apsk` `gamma` defaults to 3.15 again (2.7 read 32QAM as 16APSK; 32APSK's `gamma1`, `gamma2` to 2.84, 5.27, DVB-S2 3/4), and the carrier drift fitted in `correct` needs 6 standard errors, not 4 (a dense QAM's weak 4th power gave false drifts). 16APSK and the rest keep their thresholds.
 
 #### Profiles
+- A step that fails says every mistake of it at once: what each wrong value's key is for, the keys it does not take with the one meant
+  and the ones it takes. A param with a setting that is not one (`deafult`) is warned about, with the one meant.
+- `rpps schema` rejected `atsc/8vsb` (a `sync timing` `word` as a list): a key that the methods of one step kind take as different
+  types now takes them all.
 - `nxdn/traffic` at 4800 symbols a second (9600 bit/s) sent and read a deviation of 700 Hz between symbols instead of the standard's
   1600 Hz (TS 1-A table 3.3-1); the test signal had it wrong the same way.
 - A profile of bits with no frame (`ieee802154/bpsk_868`, `bpsk_915`) says `"loopback": {"unframed": true}`: where its octets start is not known, so `rpps check --loopback` no longer fails it for data that comes back misaligned.

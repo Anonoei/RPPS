@@ -71,9 +71,15 @@ def step_keys(category, kind, method=None):
     if not methods_:
         return own
     out = dict(own or {})
+    mine = set(out)
     for keys in methods_.values():
         for k, v in keys.items():
-            out.setdefault(k, Key(v.type, v.help, False, v.choices))
+            have = out.get(k)
+            if have is None:
+                out[k] = Key(v.type, v.help, False, v.choices)
+            elif k not in mine and have.type != v.type: # (methods that take a key as other types: all of them are allowed)
+                joined = "any" if "any" in (have.type + "|" + v.type).split("|") else "|".join(dict.fromkeys((have.type + "|" + v.type).split("|")))
+                out[k] = Key(joined, have.help, False, have.choices)
     return out
 
 def _allowed(keys):
@@ -217,7 +223,7 @@ def _sync_method(kind, spec, ctx):
     keys = step_keys("sync", kind, method if method in METHODS.get(kind, {}) else None)
     if keys is not None and (method in METHODS.get(kind, {}) or kind not in METHODS):
         if not ctx.get("cache"): # (a header's changes are the operators' to check)
-            _config.validate_keys(chosen, keys, f"sync {kind}" + (f" {method}" if kind in METHODS else ""), COMMON)
+            _config.validate_keys(chosen, keys, f"sync {kind}" + (f" {method}" if kind in METHODS else ""), (*COMMON, *REGISTRY, "method"))
         if _config.current.STRICT and (kind not in METHODS or (kind, method) in METHOD_KEYS):
             chosen.allowed = _allowed(keys)
     ctx.setdefault("method_reads", {}).setdefault(kind, []).append(chosen.read)
@@ -271,7 +277,7 @@ def build(spec, rep, ctx):
     keys, given = KEYS.get((cat, kind)), spec
     if keys is not None and not (cat == "sync" and kind in MERGED): # (those are checked merged: `_sync_method`)
         if not ctx.get("cache"):
-            _config.validate_keys(spec, keys, f"{cat} {kind}", COMMON)
+            _config.validate_keys(spec, keys, f"{cat} {kind}", (*COMMON, *REGISTRY, "method"))
         if _config.current.STRICT:
             given = spec if isinstance(spec, _config.Keys) else _config.Keys(spec)
             given.allowed = _allowed(keys)
